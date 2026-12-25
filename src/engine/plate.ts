@@ -22,6 +22,7 @@ import { stageClocks } from '../lib/stageClocks';
 import { makeReadVideoFrame } from './frame/room';
 import { makeGestures } from './gesture';
 import { makeHeldGestures } from './heldGestures';
+import { makeBuild } from './build';
 import { makeLay } from './lay';
 import type { EngineInbox } from './mount';
 import { makePalette } from './palette';
@@ -31,11 +32,12 @@ import type { EngineState } from './state';
 export function makePlate(state: EngineState, inbox: EngineInbox) {
   const palette = makePalette(state, inbox);
   const gestures = makeGestures(state, inbox, palette);
-  const lay = makeLay(state, inbox, palette);
+  const build = makeBuild(state, inbox, palette.harmonyFromContract);
+  const lay = makeLay(state, inbox, palette, build);
   // A hand's gesture held until a fixed delay after it started (PLAN 54i-2): the handle's
   // `applyGesture` holds through it, the frame's head lets them go.
   const held = makeHeldGestures(inbox.settingsRef, gestures.performGestureBanked);
-  return { ...palette, ...gestures, ...lay, ...held, readVideoFrame: makeReadVideoFrame(state), clocks: stageClocks() };
+  return { ...palette, ...gestures, ...lay, ...held, build, readVideoFrame: makeReadVideoFrame(state), clocks: stageClocks() };
 }
 
 /** What `makePlate` gives back: what the mount and the component's handle call. */

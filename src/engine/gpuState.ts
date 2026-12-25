@@ -128,7 +128,31 @@ export function makeGpuState(): GpuState {
 }
 
 /**
- * Record a fatal GPU failure on `gpu` before telling React's failure screen.
+ * What the engine says of its device (PLAN 50d-5c-1): why there is none to draw
+ * with (null takes the "needs WebGPU" screen down), whether it was lost and is
+ * being brought back (the "rebuilding" caption), and that the plate must be
+ * built again from its host's side (`rebuild`), which only a host can do: the
+ * mount is running inside the thing to be built again.
+ *
+ * These were React's `setGpuFailure`, `setGlLost` and `setGlEpoch`, lent to the
+ * mount by the component, so a host with no React had to make three functions
+ * shaped like setters (the last one taking `(n) => n + 1` and ignoring it). A
+ * word is what every other thing the engine says is already. They are not in
+ * `messages.ts`: its `status` is the strip's report, whole or not at all, and
+ * its `fault` carries a loss without the screen's reason, and the set is the
+ * owner's to widen. The worker's lane carries the first two as they stand here
+ * (`workerLane.ts`); the third never leaves the worker, which rebuilds itself.
+ */
+export type DeviceWord =
+  | { type: 'failure'; failure: GpuFailure | null }
+  | { type: 'lost'; lost: boolean }
+  | { type: 'rebuild' };
+
+/** The host's ear for `DeviceWord`s (`EngineHost.device`). */
+export type TellDevice = (word: DeviceWord) => void;
+
+/**
+ * Record a fatal GPU failure on `gpu` before telling the page's failure screen.
  *
  * The frame loop's `useEffect` only reruns on `[noise2D, glEpoch]`, so a
  * failure set after the effect started never updates a closure snapshot of the
@@ -136,9 +160,9 @@ export function makeGpuState(): GpuState {
  * `gpuRenderer.debug()` current, including when `WebGPUStage.start` fails
  * before a renderer exists (PLAN 50c-6b).
  */
-export function failGpu(gpu: GpuState, setGpuFailure: (failure: GpuFailure | null) => void, failure: GpuFailure): void {
+export function failGpu(gpu: GpuState, tellDevice: TellDevice, failure: GpuFailure): void {
   gpu.failure = failure;
-  setGpuFailure(failure);
+  tellDevice({ type: 'failure', failure });
 }
 
 /**

@@ -24,14 +24,10 @@
  *     to place a hand (`drawnRect`) and a wall point (`wallToPlate`).
  *   - `rect`: the canvas's box on the page, which the frame reads as the
  *     element's size (`clientWidth`); and `frame`, the desk's preview hole.
- *   - `failure`, `lost`, `retry`: React's setters the mount was lent (the
- *     "needs WebGPU" screen, the "rebuilding" caption) and the screen's retry.
+ *   - `failure`, `lost`, `retry`: what the engine says of its device (the
+ *     "needs WebGPU" screen, the "rebuilding" caption; `gpuState.ts`'s
+ *     `DeviceWord`, PLAN 50d-5c-1) and the screen's retry.
  *     The set's `fault` carries a loss, not the screen's reason.
- *   - `film` and `pour` (PLAN 50d-5e-2, `workerPictures.ts`): whether the
- *     page's film is on and which kind, and the poured video's frames (null
- *     when it pauses). The set's `picture` carries the film's frames, the
- *     still and the mark; it has no word for a film's kind or for the pour's
- *     frames (50d-5e-2b).
  *   - `draw`: the projector's and the checks' frame ask
  *     (`window.__chromaglassFrame` on the page, PLAN 50d-5e-3), with the
  *     refresh's time on the page's clock, which is the worker's too
@@ -49,7 +45,17 @@
  *     pushed ten times a second so the page's handle answers at once with
  *     the last; the rest are `ask`s, answered by id (the `?debug` report
  *     too: `window.chromaglassDebug` on the page answers with the last one
- *     and asks for the next).
+ *     and asks for the next). `backFree` is among them (PLAN 50d-5e-5):
+ *     `pinBack` answers yes or no in the call, because the deck Go that
+ *     asks goes on by the answer, and an ask answered by id comes too late.
+ *   - `media` (PLAN 50d-5e-5): the page's answers to the engine's media
+ *     queries, all of them, whenever one changes (`workerGlobals.ts`
+ *     `watchMedia`). `open` carries the first; a window dragged from an HDR
+ *     panel to a projector changes them under a running plate.
+ *   - `handMark` (PLAN 50d-5e-6c): a gesture that makes a sound, by its
+ *     event's stamp in seconds on the page's clock (the worker's too). A room's
+ *     readings come on the ear's port, past the page where the operator's
+ *     own clicks are marked (`lib/handSounds.ts`), so the marks follow.
  *   - `take` and `takeFrame` (PLAN 50c-2m, `lib/takeFrame.ts`): the Record
  *     button's take is asked for one frame per image the plate draws, from
  *     the frame task, and here the frame task is the worker's while the take
@@ -59,6 +65,16 @@
  *     asked and its film was one frame. A recording is a browser page's
  *     business, not the engine's: the Mac helper films its Metal plate
  *     itself, so neither word crosses to it (`macWire.ts`).
+ *   - `copies`, `copyFrame` and `copied` (PLAN 50d-5e-8, `lib/copies/frameCopies.ts`):
+ *     the pad's picture, the Live Show, a TV and NDI Out are fed from the
+ *     frame task too, by modules whose sender, encoder and port are the
+ *     page's, and so are the two holds a copy puts on the frame (every
+ *     refresh drawn, an HDR frame finished in standard range). `copies` tells
+ *     the worker what is wanted, on a change; `copyFrame` tells the page an
+ *     image is drawn, with the stream's own picture where the page has no
+ *     canvas to read it from; `copied` answers it, so a page held up is owed
+ *     two at most. As with the take, the Mac helper has its own Metal plate
+ *     and none of the three crosses to it.
  *
  * Types only: both sides import them.
  */
@@ -67,9 +83,7 @@ import type { GpuFailure } from '../gpu/device';
 import type { PageGlobals, StoreWrite } from './workerGlobals';
 import type { CrashCarry } from '../lib/crashLog';
 import type { FingerMap } from './fingerLane';
-
-/** The film's kind, as the engine's `filmRef` holds it. */
-export type FilmKind = 'none' | 'file' | 'camera' | 'window';
+import type { FrameCopyWants } from '../lib/copies/frameCopies';
 
 /**
  * Which film the page's `<video>` plays, as the Mac app can open it again
@@ -104,8 +118,6 @@ export type ToWorker =
   | WorkerOpen
   | Exclude<EngineIn, OpenMsg>
   | { type: 'tilt'; x: number; y: number; at: number }
-  | { type: 'film'; kind: FilmKind }
-  | { type: 'pour'; frame: { bitmap: ImageBitmap; source: string } | null }
   | { type: 'draw'; ts?: number }
   /** The engine's end of the ear's own port (PLAN 50d-5e-6): the worklet posts its readings on it (`workerEar.ts`). */
   | { type: 'earPort'; port: MessagePort }
@@ -114,18 +126,25 @@ export type ToWorker =
   | { type: 'calls'; calls: WorkerOpen['calls'] }
   | { type: 'visibility'; visibility: DocumentVisibilityState }
   | { type: 'license' }
+  | { type: 'media'; media: Record<string, boolean> }
+  | { type: 'handMark'; at: number }
   | { type: 'retry' }
   /** Where the page's picture sits, for the Mac helper's finger lane (13-native-6b-4, `fingerLane.ts`): a worker's pointer is the page's own, so a worker ignores it. */
   | { type: 'fingerMap'; map: FingerMap }
   /** The film's transport, for the Mac app's own decoder (13-native-6b-3b, `macFilm.ts`): a worker has the page's frames, so a worker ignores it. */
   | { type: 'filmPlay'; src: FilmPlaySrc; paused: boolean; time: number; rate: number }
   /** The Record button's take, for the thread that draws its frames (PLAN 50c-2m, `lib/takeFrame.ts`): its frame rate while one runs, null when it ends. */
-  | { type: 'take'; fps: number | null };
+  | { type: 'take'; fps: number | null }
+  /** What the page copies off the wall's canvas (PLAN 50d-5e-8, `lib/copies/frameCopies.ts`), null for nothing; and its answer to one `copyFrame`. */
+  | { type: 'copies'; wants: FrameCopyWants | null }
+  | { type: 'copied' };
 
 /** The answers pushed ten times a second (see the header). */
 export interface WorkerReads {
   kicks: number;
   macroCentre: { x: number; y: number } | null;
+  /** Whether a `pinBack` would take now (`handle.ts`). */
+  backFree: boolean;
 }
 
 /** What the worker sends the page. */
@@ -140,4 +159,6 @@ export type FromWorker =
   /** The worker's crash-log lines and frame counts, for the page's one log (`lib/crashLog.ts` `carryTo`, PLAN 50c-2c). */
   | { type: 'crashLog'; carry: CrashCarry }
   /** The worker drew an image the page's take is to keep (50c-2m): the page asks its capture track for it (`keepTakeFrame`). */
-  | { type: 'takeFrame' };
+  | { type: 'takeFrame' }
+  /** An image is drawn that the page wants a copy of; `stack` (transferred) when the stream takes the Mixer stack. */
+  | { type: 'copyFrame'; stack: ImageBitmap | null };

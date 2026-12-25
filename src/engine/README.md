@@ -101,11 +101,11 @@ that stood here is what it grew from. In short:
 | Direction | Messages | Rate (most a second) |
 |---|---|---|
 | page → engine | `hello` (the port's clock origin), `open`, `resize`, `close` | on an act |
-| page → engine | `settings` (a patch, `source: 'ride'` for a MIDI fader, sent at once), `desk` (layer, liquid, tool, amount, the room's `output`, the sound bindings) | 60 |
+| page → engine | `settings` (a patch and the names `gone`, `source: 'ride'` for a MIDI fader, sent at once from its write), `desk` (layer, liquid, tool, amount, the room's `output`, the sound bindings) | 60 |
 | page → engine | `hands` (pointer samples, each with its event time, mapped with the last `shot`), `cover` (the cover glass's press, a held level per layer, 50d-5e-1b), `gesture` (the phone, a pad, the assistant) | 60 |
 | page → engine | `command` (the handle's acts, one `op` each, the counters included), `ask` (the handle's questions, by id), `render` (a song render) | 10, or on an act |
 | ear → engine | `ear` (the bands and the reading, on the ear's own port; from the Mac ear an optional `heard`, when the tap heard it, PLAN 54i-13a) | 60 |
-| page → engine | `tempo` (on a change), `scene` (the room's or the film's reading), `picture` (by reference: a transferred bitmap in a worker, an IOSurface id on the Mac, base64 pixels only for a still) | 2, 20, 30 |
+| page → engine | `tempo` (on a change), `scene` (the room's or the film's reading), `picture` (by reference: a transferred bitmap in a worker, an IOSurface id on the Mac, base64 pixels only for a still, and for the mark where the thread takes no bitmap, at most 256 by 256, PLAN 37x-12e) | 2, 20, 30 |
 | engine → page | `ready`, `shot` (each frame: the closeup camera, the layers' turns), `status`, `phase`, `event` (the component's callbacks), `answer`, `fault`, `clockReply` | `shot` 120, the rest 10 or on an act |
 
 The rules it keeps, each written at length in `messages.ts`:
@@ -166,15 +166,21 @@ same engine runs on the page and each message is a call (Safari's worker support
   writer: it applies one `settings` (a patch), `desk`, `command` (`seed`, `clear`, `drain`,
   `spinFlick`; false for a command this slice does not take) or `ear` (the engine's own
   `AudioData` made from the bands and the reading, `null` for no ear, turned down while a
-  render holds the plate) when it arrives, between frames, where the component's copies were made. `settingsPatch(prev, next)` is the sender's half
-  of a `settings` message (a key taken away goes as `undefined`). `OpenCounts` (the counters
+  render holds the plate) when it arrives, between frames, where the component's copies were made. `settingsChange(prev, next)` is the sender's half
+  of a `settings` message: the `patch`, and under `gone` the names of the settings the look no longer has, since JSON drops a key
+  whose value is `undefined` and the Mac helper's lane is JSON (50d-5b-2); `settingsAfter(prev, patch, gone?)` is the receiver's half, the
+  one place a patch is laid, used by `take` and by the Mac helper's lane. `settingsPatch(prev, next)` (a key taken away as `undefined`)
+  is kept for what never crosses a codec: the ride's overlay against its base. `OpenCounts` (the counters
   the engine opens with; defined with `OpenMsg` in `messages.ts` and named here as well). `Emit`, the engine's voice back: the `status` and the `event`s
   that were the component's callbacks, which every stage that called one now sends
   (`clocks.ts`, `debug.ts`, `frame/grid.ts`, `frame/magnet.ts`, `frame/stepHands.ts`,
   `frame/tick.ts`). The page's side, posting the props and turning events back into the
   callbacks, is `components/plateInbox.ts`'s `usePlateInbox`. The fader's ride stays a
   function the frame calls on the page; the worker's host lays what the page's ride changes,
-  sent as `settings` with `source: 'ride'` (50d-5e). `heard()` (50d-5d-3): the last `ear` that
+  sent as `settings` with `source: 'ride'` (50d-5e). Since 50d-5b-1 that message leaves from the fader's own write and not from the
+  page's next frame: `components/plateRide.ts`'s `makeRideSender` (`RideSender`: `frame`, `desk`, `ridden`, `close`; `RIDE_DUES`) listens
+  to the ride's `news`, posts the overlay stamped with the hand's time, posts again by a timer when a write held by Input Delay comes
+  due, and wraps the desk's own `settings` so React's flush cannot put a held value on the plate early. Checked by `npm run ridewire`. `heard()` (50d-5d-3): the last `ear` that
   arrived, render or not, which the frame reads at its top when its host has no ear to ask.
 - `plate.ts` (50d-5d): `makePlate(state, inbox)`, the plate's own helpers, made once by the host
   (the component: `useState(() => makePlate(state, inbox))`) and handed to the mount and the
@@ -185,7 +191,12 @@ same engine runs on the page and each message is a call (Safari's worker support
   `harmonyFromContract`, `musicDice`, `layOptsRef`, `musicSink`); `gesture.ts`
   `makeGestures(state, inbox, palette)` (`spinHandOf`, `floodPour`, `handPoursFerro`,
   `performGesture`, `performGestureBanked`), with `PlateGesture` (named by
-  `handle.ts`) and `c01`; `lay.ts` `makeLay(state, inbox, palette)`
+  `handle.ts`) and `c01`; `build.ts` `makeBuild(state, inbox, harmonyFromContract)` (`Build`: `take`,
+  `fill`, `watch`, `retake`, `partsOf`, given back as `build`), which takes up the parts of a look
+  picked by hand (its dyes, pour styles, liquids, areas and opening picture, `lib/lookBuild.ts`, PLAN
+  59-54) at the lay, the handover and the adopt, and once a frame through the fold's `watchBuild`,
+  with `registerLookBuild(id, build)` for a look laid by id elsewhere (the back plate, a harness);
+  `lay.ts` `makeLay(state, inbox, palette, build)`
   (`layPlate`, `layPhase`, `layPlateRef`, `layPhaseRef`); `heldGestures.ts`
   `makeHeldGestures(settingsRef, performGestureBanked)` (`applyGestureAt`, `actAt`, `releaseHeld`,
   `heldCount`, `landed` (the last lays and frames' heads, for `chromaglassDebug().landed()`; PLAN 54i-2c);
@@ -205,7 +216,10 @@ same engine runs on the page and each message is a call (Safari's worker support
   layers' report, Undo's snapshot and restore, themes, the back plate, the stage), made once by
   the host and given as its handle. `ActsPage`: the page's two parts (`emit`, `film`; the
   stage's flag goes out as a `staged` event and the sound is the inbox's, 50d-5d-2); the film's six acts make a `<video>` and open captures, so they are
-  the page's (`components/plateFilm.ts` `pageFilm(state)`) and pass through. `npm run enginestate`
+  the page's (`components/plateFilm.ts` `pageFilm(boxes)`, over the film's two boxes, `FilmBoxes`;
+  `keptFilm(state, keep)` hands a plate mounted in another's place the boxes the one before it
+  held, kept in the wrapper's `FilmKeep`, so a film plays on through the Mac's take-back,
+  13-native-6b-14i-2, `npm run metalpage` line 17b) and pass through. `npm run enginestate`
   makes them in plain Node and holds that each writes the state it was made from.
 - `handle.ts` (50d-5d-1, was `components/visualizerHandle.ts`): `LiquidVisualizerHandle`, what the
   app may ask of the plate, `PlateSnapshot`, and `FilmActs` (the film's six, the page's).
@@ -216,10 +230,12 @@ same engine runs on the page and each message is a call (Safari's worker support
 - `mount.ts` (50d-5c): `mountEngine(canvas, state, inbox, plate, lends, host)` gives back the unmount:
   the component's one long effect moved as it was. `EngineHost`: `emit` and the page's own
   parts (window resize, the frame ask, never a draft's, the pointer, the `?debug` report); the
-  page's is `components/plateHost.ts` `pageHost(emit, hear)`. `EngineHost.hear` (50d-5d-3): the
+  page's is `components/plateHost.ts` `pageHost(emit, hear, device)`. `EngineHost.hear` (50d-5d-3): the
   ear asked at the frame's top, the page's; left out, the frame reads `inbox.heard()`.
-  `plate`: the helpers (`plate.ts`, 5d). `MountLends`: what the component lends (11 since
-  5d-3: the props' boxes and React's three setters; the staged flag is a `staged` event),
+  `EngineHost.device` (50d-5c-1): a `DeviceWord` for each thing that became of the GPU's device;
+  the page's `hearDevice` turns it into React's state, a worker posts it or mounts itself again.
+  `plate`: the helpers (`plate.ts`, 5d). `MountLends`: what the component lends (8 since
+  5c-1, the props' boxes and nothing of React's; the staged flag is a `staged` event),
   typed by the stages it is handed to, so the mount bundles with no React (`npm run
   enginestate`); the worker's host makes its own of each.
 - `layers.ts` (50d-5e): `fitLayers(state, noise2D, settings)`, the plate's layers fitted to
@@ -232,14 +248,15 @@ same engine runs on the page and each message is a call (Safari's worker support
   `workerGlobals.ts`, `installPageGlobals(globals, store)` (the page's `location`, window size,
   `localStorage` copy written back, `matchMedia` answers for `ENGINE_MEDIA`, a `document` that
   makes `OffscreenCanvas`es, and the page's clock) with the page's half `pageGlobals()`,
-  `PageGlobals` and `StoreWrite`; `workerHost.ts`, `runEngine(open, post, globals, surface?)`, which
+  `PageGlobals` and `StoreWrite`, and `watchMedia(tell)`, which tells every one of those answers
+  when one changes (a window dragged to another screen), so the worker's lists turn and fire
+  (50d-5e-5); `workerHost.ts`, `runEngine(open, post, globals, surface?)`, which
   makes the state, inbox, plate and acts, mounts on the transferred canvas and routes every
   message as the component routes its props (commands to the acts, asks answered by id, the
   pointer's samples to `makeHands`), and pushes the `shot` on its own animation frame when
   it moved; `workerLane.ts`, the host's own lane beside `messages.ts` (`WorkerOpen`,
   `ToWorker`, `FromWorker`, `WorkerReads`, `PageRect`): the page's globals, its storage, the
-  canvas's box, the film's kind and the poured video's frames (`film`, `pour`, stand-ins until
-  the set has words for them, 50d-5e-2b), the projector's frame ask (`draw`, 50d-5e-3), the
+  canvas's box, the projector's frame ask (`draw`, 50d-5e-3), the
   engine's end of the ear's own port (`earPort`, 50d-5e-6), where the picture sits for the
   Mac helper's finger lane (`fingerMap`, 13-native-6b-4; a worker ignores it), the desk's film transport
   for the Mac app's own decoder (`filmPlay`, its film named by a `FilmPlaySrc`, 13-native-6b-3b: a file
@@ -248,26 +265,40 @@ same engine runs on the page and each message is a call (Safari's worker support
   to the page's one ring (`crashLog`, a `CrashCarry`, 50c-2c), the
   Record button's take for the thread that draws its frames (`take`, the take's frame rate while one
   runs and null when it ends; `takeFrame` back, each image that rate keeps, which the page asks its
-  capture track for, 50c-2m, `lib/takeFrame.ts`), the
+  capture track for, 50c-2m, `lib/takeFrame.ts`), the frame copies the pad, a TV, NDI Out and the
+  Live Show are fed from (`copies`, which of them the page wants, said when that changes; `copyFrame`
+  back after each frame drawn while any does, with the Mixer's stack as a bitmap when the Live Show
+  takes it, and `copied`, the page's answer once its copies are made, 50d-5e-8, `lib/copies`'s `carryFrameCopies` and `keepFrameCopies`),
+  the screen's answers when they change (`media`),
+  when the operator's hand made a sound on the glass (`handMark`, 50d-5e-6c), whether the back plate
+  can be pinned (`WorkerReads.backFree`, 50d-5e-5), the
   drawing buffer's size and letterbox (`drawn`), the setters the mount was
   lent, and the reads pushed ten times a second (and `FilmKind`); `workerPictures.ts`,
   `makeWorkerPictures(state, acts, surface?)`, which puts each picture where the frame reads it (the
   film's frame in `filmRef.frame`, a bitmap or, on the Mac helper, a `HostPicture` its
   `SurfaceOpener` made of an IOSurface the app named (13-native-6b-3), the pour's in `pourFrameRef`, a still through
-  `injectImage`, the mark through `loadMark`) and answers the worker's `__cgVideo`
-  (`WorkerPicturesSeen`), and `filmFrameIsNew(frame, up, upN)`, the draw's test for a film
+  `injectImage`, the mark through `loadMark`, or, sent as its pixels by a page whose thread takes
+  no bitmap, kept as `markRef`'s `pixels` with no picture to draw, PLAN 37x-12e) and answers the worker's `__cgVideo`
+  (`WorkerPicturesSeen`; the worker's own `__cgVideo` adds `reveal`, the Logo Reveal's run, for `npm run engineworker`), and `filmFrameIsNew(frame, up, upN)`, the draw's test for a film
   frame not yet copied up: one box is refilled each frame, so a frame is new by its count `n`,
   not by the box (13-native-6b-3c); `workerEar.ts`, `makeWorkerEar(heard)` (`WorkerEar`: `port`,
-  `hear`, `page`, `state`, `close`), the ear's AudioWorklet's readings on the port the page
+  `hand`, `hear`, `page`, `state`, `close`), the ear's AudioWorklet's readings on the port the page
   lent it, run through the page's own `EarWorkletReadings` and laid over the last `ear`'s
-  bands as the host's `hear` while the port hears (not a room's, which the page keeps), and
+  bands as the host's `hear` while the port hears, a room's too, less the hits the page's `handMark`s
+  say the operator's own hand made (50d-5e-6c), and
   the worker's `__cgEarPort` (the kicks each way, for `npm run engineworker`). The page's half is `components/plateWorker.ts`, which runs the page's
   half of the pointer and offers `window.__chromaglassFrame`, and
-  `components/plateWorkerPictures.ts`, `makePagePictures(post, boxes, live, bitmaps, without)`, which sends the
+  `components/plateWorkerPictures.ts`, `makePagePictures(post, boxes, live, bitmaps, without, read)`, which sends the
   videos' new frames each page frame; for a thread that takes no bitmap (`bitmaps()` false: the
   Mac app's helper) it makes none and tells `without` what it went without (`PictureWithout`,
   PLAN 13-native-6c), save the film, which it names by its transport instead (`filmPlay`,
-  `macFilm.ts`, 13-native-6b-3b) for the app's own decoder.
+  `macFilm.ts`, 13-native-6b-3b) for the app's own decoder. The mark is the other exception
+  (PLAN 37x-12e): to such a thread it goes once, when a logo is loaded, as a `pixels` picture read at no more
+  than `MARK_PIXELS` (256×256 of area, in the logo's own shape, never made larger) by a `PixelReader`
+  (`readPixels` by default, the sixth argument for a check's stand-in), so Reveal logo has a logo to
+  pour; `without` hears of the mark only when its pixels cannot be read. `plateWorker.ts` also registers
+  the page's Reveal logo carrier (`lib/logoReveal.ts` `carryLogoReveal`) while its thread is open, and
+  sends each press as the command `logoReveal`.
 - `macWire.ts` (13-native-6b-7): `wireOf(m)` (`MacWire`), which says of every `ToWorker`
   whether it crosses to the Mac app's Dawn helper as a JSON line or stays on the page with a
   reason (the worker's `open` crosses as the engine's `OpenMsg` alone, with an empty
@@ -276,9 +307,11 @@ same engine runs on the page and each message is a call (Safari's worker support
   (`p3` when that half-float wall's layer is extended Display P3, so the helper's engine draws in
   P3's primaries as the page's does, 13-native-6b-19), and the page's press counts (`counts`, 50d-5b-5), so a helper
   opened mid-show starts where the page stands; resize, the page canvas's box, frame asks, ports, bitmaps
-  and pours stay, and since 50c-2m the take's rate (`take`), which only a Chromium page's take sends and the app's page is not one), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
-  (`tilt`, `retry`, and since 13-native-6b-3 `film`; `cover` left it when the set took the cover glass's press as its own word, 50d-5e-1b, whose frames the app sends as
-  IOSurfaces it decoded the film into), `MAC_APP_WORDS`, the worker's words the Mac app itself acts on (`rect`, the page canvas's box in CSS px, which the app turns into the Metal layer's frame under the page and the surfaces' size, 13-native-6b-14; `filmPlay`, 13-native-6b-3b, the desk's film transport, which the app's own decoder follows in `mac/Sources/ChromaGlassNative/FilmFollow.swift`, and the helper never hears), and
+  and pours stay, as do the frame copies' wants (50d-5e-8: the app copies its own Metal frames), and since 50c-2m the take's rate (`take`), which only a Chromium page's take sends and the app's page is not one), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
+  (`tilt`, `retry`; `cover` left it when the set took the cover glass's press as its own word,
+  50d-5e-1b, and `film` when the film's kind became a command, 50d-5e-2b: the app still says that one
+  as its older line, `MAC_FILM_LINE`, a `MacFilmLine`, which `wireOf` writes from the command and the
+  helper reads back into one with `filmCommand`; the film's frames come as IOSurfaces the app decoded it into), `MAC_APP_WORDS`, the worker's words the Mac app itself acts on (`rect`, the page canvas's box in CSS px, which the app turns into the Metal layer's frame under the page and the surfaces' size, 13-native-6b-14; `filmPlay`, 13-native-6b-3b, the desk's film transport, which the app's own decoder follows in `mac/Sources/ChromaGlassNative/FilmFollow.swift`, and the helper never hears), and
   `MAC_HELPER_WORDS`, the words the helper keeps for itself and never hands its engine (`fingerMap`,
   13-native-6b-4). The page's half is `components/plateMac.ts` (`macEngineDoor`,
   `macThread`): in a debug Mac app started `--dawn-plate … --from-page` the page plays its
@@ -295,7 +328,12 @@ same engine runs on the page and each message is a call (Safari's worker support
   hook `useHelperLost` give a `HelperLost` (which plate, the Lost slot's item, the remote's
   sentence, when) set once at the take-back, which the desk's and the phone's Lost slot and the
   iPhone remote (`RemoteState.plateLost`) show for the rest of the launch. Checked by `npm run enginewire` and, on the built page,
-  `npm run metalpage`.
+  `npm run metalpage`. In a stepped film (`--film-step`, 13-native-film-1c) the app also steps
+  the page's own show clock: `macThread` answers the app's `stepped` (fix the clock at the
+  film's rate) and `showStep` (tick it to a frame) itself, in `components/plateMacStep.ts`
+  (`macStepLine`, `MAC_STEP_WORDS`), before any line reaches the engine's reader, and lays the
+  ride after each step through the thread's `afterStep`, so `macThread` now returns
+  `EngineThread & { counts, afterStep }`. Checked by `npm run macstep`.
 - `macFilm.ts` (13-native-6b-3b): `lookOf(f, at)` (`FilmLook`, from the film box `FilmBoxRead`, whose
   `stream` since 13-native-6b-3e names a camera by its track's label; a camera or window reads as
   paused at 0, so only a change of source and the beat send a line) and
@@ -314,11 +352,12 @@ same engine runs on the page and each message is a call (Safari's worker support
   `pointerOnPlate` maps with the page's `fingerMap` and the helper's own camera, the page's
   moves for it dropped. Every hop is timed: Swift's from its wall-clock stamp, the page's
   through the port's origin. Run by `scripts/dawnplate-host.mjs`; checked by `npm run enginehop`.
-- `macEar.ts` (13-native-6b-15): `makeMacEar(send, now?, origin?)` (`MacEar`; `port(p, heard?)` takes the tap's `HeardClock` from `lib/tapClock.ts`, and then each `ear` line carries `heard`, when the Mac's tap heard that reading's sound, on the page's clock less `origin()` (`performance.timeOrigin` by default), PLAN 54i-13a). A `MessagePort` cannot
+- `macEar.ts` (13-native-6b-15): `makeMacEar(send, now?, origin?, hands?)` (`MacEar`; `port(p, heard?)` takes the tap's `HeardClock` from `lib/tapClock.ts`, and then each `ear` line carries `heard`, when the Mac's tap heard that reading's sound, on the page's clock less `origin()` (`performance.timeOrigin` by default), PLAN 54i-13a). A `MessagePort` cannot
   cross the Mac lane, so in the Mac page mode the page reads the ear worklet's lent port itself
   (`EarWorkletReadings`) and sends each new reading to the helper as an `ear` message, sixty a
   second and on every hit, with the page's last bands; the page's own ten-a-second ear is held
-  back while the port is live, and goes again when the worklet hears the room or falls stale.
+  back while the port is live, and goes again when the worklet falls stale. A room's readings go
+  too, with the hits the page's own hand marks (`hands`) cover taken out (50d-5e-6c).
   Its page half is `components/plateWorker.ts`. Checked by `npm run enginehop`.
 - `macTake.ts` (13-native-9b): the page's Record and Save a still on the Mac app's door, `recordLine`, `STILL_LINE`, and the app's answers (`MacTakeAnswer`, `MAC_TAKE_ANSWERS`, `isTakeAnswer`, `fileName`). Pure; no answer is named like an engine message. `components/plateMac.ts` routes the answers to `hearMacTake`; checked by `npm run enginewire`.
 - `messages.ts` (50d-3, the owner's OK 2026-12-12; carried by both hosts: the Mac helper's lane,
@@ -329,6 +368,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   the owner's word added 50d-5e-1b), `WireReading`, `WireScene`),
   `ENGINE_WIRE_VERSION`, `ENGINE_IN_RATES`/`ENGINE_OUT_RATES` and the type lists made from
   them, the pipe's guards `readEngineIn`/`readEngineOut`, and the two readings' wire forms
+  `bytesToB64`/`bytesFromB64` (bytes as the text a JSON line carries: the mark's pixels, 37x-12e),
   `wireReading`, `wireEar` (an `ear` line with its bands, reading and the tap's `heard`), `wireScene`,
   `sceneFromWire`. The `?debug` report crosses as `Ask` `debug`
   (its values) and `debugCall` (its reads and acts by name, 50c-2b, `reportParts.ts`); a crash
@@ -416,7 +456,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   `refs` are 69 of the component's refs and its `clocks`; no getters. Never called in a frame.
 
 - `liquidRing.ts`: the liquid kept every few seconds and laid on a new device (PLAN 54r-4): `LiquidRing`, `makeLiquidRing()` (`?ring=<ms>`, 0 off), `keepLiquid` (the frame's, after the readback), `ringLost`, `ringLay` (the newest kept moment that is all numbers as each layer's `carry`), `ringHeld`, `ringFade` (the plate's dimmer factor, a 0.6 s fade up from black), `ringReport` (`chromaglassDebug().ring()`, with `opened`, each layer's `openedOnCarry`, and `spareBytes`); `LiquidRing.spare` holds the memory of moments fallen off a layer's end, which `keepLiquid` hands to the next keep (`readKept`'s `take`, 54r-1n-l), so a full ring makes no fresh plain memory per keep; `RING_EVERY_MS`, `RING_SIZE`, `RING_TRIES`, `FADE_MS`. The box is `liquidRingRef` in `state.ts`, handed to `start.ts`, `frame/loop.ts` and `frame/present.ts`.
-- `gpuState.ts`: `GpuState` (with `ahead`, the show's frames on the GPU unfinished, counted by `drawFrame` and read by the draw gate, PLAN 13-native-1c, `npm run ahead`), `makeGpuState()`, `releaseGrabs(gpu)` (the pad's and NDI's GPU reads let go at teardown, PLAN 13.3-9), `failGpu(gpu, setGpuFailure, failure)` (records `gpu.failure` alongside React's failure screen, PLAN 50c-6b): the GPU state the frame loop owns, one plain
+- `gpuState.ts`: `GpuState` (with `ahead`, the show's frames on the GPU unfinished, counted by `drawFrame` and read by the draw gate, PLAN 13-native-1c, `npm run ahead`), `makeGpuState()`, `releaseGrabs(gpu)` (the pad's and NDI's GPU reads let go at teardown, PLAN 13.3-9), `failGpu(gpu, tellDevice, failure)` (records `gpu.failure` alongside the page's failure screen, PLAN 50c-6b), `DeviceWord` and `TellDevice` (`failure`, `lost`, `rebuild`: what the engine tells its host of the device, PLAN 50d-5c-1): the GPU state the frame loop owns, one plain
   object per device's life (the renderer, the stage, the camera, output, probe, pad grab,
   post chain and compositor passes, the projector sources last drawn, `cancelled`, the
   frame's CPU cost, the two recovery timers, the device still being prepared and `failure`). Its
@@ -534,7 +574,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   picked, plus the canvas and the exposure's histogram) returns `(currentSettings,
   currentAudioData, realDt) => MacroView`: after the housekeeping, before what the frame is.
   How far in the camera is from the Macro Zoom alone, a fresh subject on the way in, the
-  camera's move on the active layer while the plate is live, the shot pulled to the middle
+  camera's move on the active layer while the plate is live (in Follow with ferrofluid,
+  polling coarse phase readbacks through `readPhaseAsync` a few times a second, locating
+  the drop with `ferroDropAt`, easing between reads and passing `drop`), the shot pulled to the middle
   over the travel in; then the film's exposure from the plate's density histogram, held
   under the patch in view and slewed. `MacroView` (`macroOn`, `macroAmount`, `shot`) is one
   object made once and refilled. 12 KB.

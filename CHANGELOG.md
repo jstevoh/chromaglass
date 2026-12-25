@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The clear part of a foam cell under **Foam Optics** showed the lamp's azure ground at about a tenth of white: a lit blue pane. Measured on the owner's reference film the middle of a cell is about a fiftieth of white. The ground is now a quarter as bright (the middle of a cell at 0.027 of white where it was 0.10), so the borders and the ring's reflections stand against dark glass. This changes how **Foam Light** looks on its own settings, on purpose; no setting moved
 
+### Added — Build a Look: pickers for a look's dyes, pours, liquids, areas and opening picture (PLAN 59-54)
+
+- **Build a Look** (Settings → Look, the phone's Looks sheet and the remote): what a built-in look is made of besides its dials can now be picked. **Dyes** from the palette; **Pour styles** (Drop, Pour, Streak, Spray, Splat); the **Liquids on the dish** (tap one again for more of it); the **Areas of the dish**, put, dragged and sized on a drawing of the dish, each with its liquid, its part of the music and up to three of the look's dyes; the **Opening picture**, any built-in's, laid in this look's dyes; and the two **Paper** colours. Each shows what the look has now, and "Its own" puts back what it came with. They are five settings (`lookDyes`, `lookPours`, `lookLiquids`, `lookAreas`, `lookOpening`), empty by default, so every look made before plays as it did, and they are saved, sequenced, sent to the wall and undone as any setting is. **Lay the plate now** lays the look again to see its picture and pools.
+- **New** now starts a blank look: a fresh palette, drops, no liquids and no areas. It used to keep the last look's dyes, pour styles and liquids.
+
 ### Added — Pour Sweep, and Macro Bead opens full again (PLAN 59-20f)
 
 - **Pour Sweep** (Settings → Pour → Manual Interaction, the phone and remote, MIDI, the desks): how much of a poured colour the film a milk or glycerine pour spreads drags out to its rim. 1, the default, is every look as it was. **Macro Bead** runs at 0.3, so its pours stay full on the app's grid without the dot screen that used to fill them.

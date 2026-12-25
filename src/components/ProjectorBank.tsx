@@ -4,6 +4,7 @@ import { Slider, LIT } from './ui';
 import { PIN_RANGE } from '../lib/deskPins';
 import { readSetting } from '../lib/readout';
 import { bankHasTwo } from '../lib/projectorBank';
+import { darkDeck } from '../lib/deckDissolve';
 
 /**
  * The projector bank, drawn (PLAN 51a, lib/projectorBank.ts): each
@@ -49,6 +50,8 @@ const valueOf = (s: VisualizerSettings, k: BankKey): number => {
 export function ProjectorBank({ settings, onSetting, touch = false, chips, testId = 'bank' }: ProjectorBankProps) {
   // The plate's own question (lib/projectorBank.ts), on the look's Lamp Ground: a film in the lamp raises the plate's, which the panel cannot see.
   const two = bankHasTwo(settings, Math.round(settings.layerCount ?? 1), settings.renderStyle === 'photo' ? 0 : settings.lampGround ?? 0);
+  const decksOn = two && valueOf(settings, 'projDeck') > 0.5;
+  const nextDeck = darkDeck(valueOf(settings, 'projCross')) === 0 ? 'A' : 'B';
   const slider = (k: BankKey, label: string) => {
     const spec = PIN_RANGE.get(k) ?? { min: 0, max: 1 };
     const v = valueOf(settings, k);
@@ -92,6 +95,15 @@ export function ProjectorBank({ settings, onSetting, touch = false, chips, testI
           <div className="flex items-start gap-2">{slider('projLampB', 'Lamp B')}{shutter('projShutterB', 'Projector B')}</div>
           {slider('projFocusB', 'Focus B')}
           <div className="flex items-start gap-2">{slider('projCross', 'A/B Crossfade')}{decks()}</div>
+          {decksOn && (
+            <p
+              data-testid={`${testId}-dark`}
+              data-deck={nextDeck}
+              className={`${touch ? 'text-[13px]' : 'text-[12px]'} pb-1 leading-snug text-text-2`}
+            >
+              Projector {nextDeck} is dark: the next look goes there.
+            </p>
+          )}
         </>
       ) : (
         <p className={`${touch ? 'text-[13px]' : 'text-[12px]'} pb-1 leading-snug text-muted`}>

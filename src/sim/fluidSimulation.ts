@@ -20,7 +20,7 @@ import { layBreath, holdBreath, breatheHeld, breathDimple, type HeldBreath } fro
 import { fingerCarry, blowCarry, carryDyeAlong, blowDye, blowOil, BLOW_STRENGTH } from '../lib/handCarry';
 import { VisualizerSettings } from '../types';
 import { lookTarget as dyeLookTarget } from '../lib/dyeTarget';
-import { ownPreset } from '../presets';
+import { seedBudgetOf } from './seedBudget';
 import { plateLook } from '../presetPlate';
 import { layLavaLamp, layOilShare, layFoamCells } from '../lib/oilLay';
 import { plateAreas, areaFamily, OWN_SEED_AREAS, type PlateArea } from '../lib/plateAreas';
@@ -1093,7 +1093,7 @@ export class FluidSimulation {
     return this.owed.lay(!this.gpu && this.seeds.plain(), look, noise2D, () => this.layLook(look, noise2D, dyes), dyes);
   }
 
-  private layLook(look: string, noise2D: Noise2D, dyes: readonly number[] | null = null): number[] {
+  private layLook(look: string, noise2D: Noise2D, dyes: readonly number[] | null): number[] {
     this.seeds.beginLay();
     const presetId = plateLook(look);
     const S = this.size;
@@ -1105,7 +1105,7 @@ export class FluidSimulation {
     const dishSum = () => dishMean(this.density, S, this.dishArea);
     const beforeMean = dishSum();
 
-    const areas = plateAreas(presetId);
+    const areas = plateAreas(presetId, look);
     if (areas && !OWN_SEED_AREAS.has(presetId)) {
       this.layAreas(areas, col);
       if (presetId === 'cell-bloom') {
@@ -1143,7 +1143,7 @@ export class FluidSimulation {
         }
       }
       this.seedMean = Math.max(0, dishSum() - beforeMean);
-      this.seedBudget = ownPreset(look)?.settings.dyeBudget ?? 0.85;
+      this.seedBudget = seedBudgetOf(look);
       return harmony;
     }
 
@@ -1310,7 +1310,7 @@ export class FluidSimulation {
           had no bell to find (PLAN 25b-6, 25h). The same draws are made, so
           the rest of the seed is laid as it was.
         */
-        const bells = plateAreas('jellyfish-bloom')!;
+        const bells = plateAreas(presetId, '')!;
         for (let jf = 0; jf < 4; jf++) {
           const bell = bells[jf];
           this.rng.centred(); this.rng.centred();
@@ -1499,33 +1499,24 @@ export class FluidSimulation {
       }
 
       case 'magnet-garden': {
-        // The ferrofluid is dark and only reads against something bright, so
-        // the plate starts as a full pool of light dye for it to stand on.
+        // Light gold over #fff6e6 (PLAN 9ag): 2.2 clamped at 6.0 and turned red.
         for (let i = 0; i < 7; i++) {
           const a = (i / 7) * Math.PI * 2, d = S * (i === 0 ? 0 : 0.26);
           const c = col(i);
-          this.splatBlob(cx + Math.cos(a) * d, cy + Math.sin(a) * d, S * 0.2, 2.2, c.r, c.g, c.b);
+          this.splatBlob(cx + Math.cos(a) * d, cy + Math.sin(a) * d, S * 0.2, 0.20, c.r, c.g, c.b);
         }
         break;
       }
 
       case 'ferro-paint': {
-        // A patchwork of the three dyes over the whole plate, touching, so
-        // the ferrofluid fingers through colour everywhere and amber meets
-        // teal (the references' green) along the seams.
-        //
-        // Each patch a Gaussian of sigma 0.09 of the plate, on a
-        // grid a quarter of the plate apart. The radius was S × 0.15 in
-        // splatBlob's 128-grid units, which it scales by GRID_SCALE again:
-        // 0.225 of the plate, nearly the spacing, so the sixteen patches lay
-        // on top of each other and the plate opened as one mixed green
-        // (the Mac gallery at 12 s and 30 s: a green plate with black
-        // holes, where Colored I and II hold amber, teal and coral apart).
+        // Warm (j < 2) and cool (j >= 2) halves over #fff6e6 (PLAN 9ag, 28i-7i):
+        // alternating cells went muddy (col 73 vs 89); 2.6 went dark red (0.28).
+        // Horizontal split keeps both sides mixed under ferrofront's x<L/2 swap.
         for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
-          const c = col(i + j * 2);
+          const c = col(j < 2 ? (i + j) % 3 : 3 + (i % 2));
           const x = S * (0.14 + i * 0.24) + Math.sin(j * 1.7 + i) * 4 * k;
           const y = S * (0.14 + j * 0.24) + Math.cos(i * 1.3 + j) * 4 * k;
-          this.splatBlob(x, y, (S * 0.09) / k, 2.6, c.r, c.g, c.b);
+          this.splatBlob(x, y, (S * 0.09) / k, 0.45, c.r, c.g, c.b);
         }
         break;
       }
@@ -1718,7 +1709,7 @@ export class FluidSimulation {
     }
 
     this.seedMean = Math.max(0, dishSum() - beforeMean + this.seeds.took());
-    this.seedBudget = ownPreset(look)?.settings.dyeBudget ?? 0.85;
+    this.seedBudget = seedBudgetOf(look);
     return harmony;
   }
 

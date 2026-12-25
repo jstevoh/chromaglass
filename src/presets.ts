@@ -3,6 +3,7 @@ import { layLooks } from './presetsLay';
 import { heldStandIn, HELD_PRESETS } from './lib/lavaHold';
 import { FOAM_CELLS, FOAM_LIGHT } from './presetsFoam';
 import { SOAP_FILM } from './presetsSoap';
+import { FERRO_DROP } from './presetsFerro';
 export { NEW_LOOK } from './lib/musicCords';
 
 export interface Preset {
@@ -1613,7 +1614,7 @@ export const PRESETS: Preset[] = [
       centerGravity: 0.2,
       ledPlatform: true,
       ledMode: 'single',
-      ledColor: '#1a1408',
+      ledColor: '#fff6e6',
       ledSpeed: 0.0,
       diffusionRate: 0,
       buoyancy: 0.25,
@@ -1875,7 +1876,7 @@ export const PRESETS: Preset[] = [
   {
     id: 'ferro-paint',
     name: 'Ferro Paint',
-    description: 'Ferrofluid worked through yellow, coral and pink dye under a wandering magnet: black channels and beads between bright cells of colour, wet and glossy, as in Colored I and II.',
+    description: 'Ferrofluid worked through yellow, orange, coral and blue dye under a wandering magnet: black channels and beads between bright cells of colour, wet and glossy, as in Colored I and II.',
     settings: {
       ferroLabyrinth: 1,
       globalSpeed: 0.01125,
@@ -1937,6 +1938,8 @@ export const PRESETS: Preset[] = [
       audioMappings: { velocity: 'bass', density: 'mid', color: 'treble', rotation: 'none' },
     }
   },
+  // 29e: one black drop walked calmly through three dyes (presetsFerro.ts).
+  FERRO_DROP,
   {
     id: 'roy',
     name: 'Roy, 1963',

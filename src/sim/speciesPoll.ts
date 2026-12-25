@@ -126,6 +126,8 @@ export function stepPlateBubbles(
 ): void {
   bubbles.gapMetres = lead?.gpu?.coverMetres ?? DISH_GAP_METRES;
   bubbles.dishMetres = lead?.gpu?.dishMetres ?? DISH_METRES;
+  // The curve the gap field was laid with, so the pack reads each pocket's own gap (38h-16e).
+  bubbles.gapCurve = lead?.gpu?.restCurve ?? 0;
   bubbles.liquid(currentSettings);
   const thinGap = (currentSettings.thinGap ?? 1) > 0 && !!lead?.thinGap;
   const snap = thinGap && lead ? lead.speciesPoll.latest : null;

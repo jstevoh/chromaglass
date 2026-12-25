@@ -119,7 +119,7 @@ fn faces(x: i32, y: i32, n: i32, mi: f32, ui: f32, vi: f32, mode: i32, b: f32) -
   for (var k = 0; k < 4; k++) {
     let q = vec2i(x, y) + o[k];
     if (!hsIn(q.x, q.y, n)) {
-      if (A.a.x > 0.5) { e += hsHarm(mi, 55.0 * mi) * ui * vi; }
+      if (A.a.x > 0.5 && !hsRimDirPinned(x + y * n, hsDirBit(o[k]), n)) { e += hsHarm(mi, 55.0 * mi) * ui * vi; }
       continue;
     }
     let mn = mob[q.x + q.y * n];

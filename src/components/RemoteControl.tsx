@@ -17,12 +17,14 @@ import { plateScaleOf, scaleZoomOf, withPlateScale, withScaleZoom } from '../lib
 import { useWakeLock } from '../hooks/useWakeLock';
 import { MixerPanel } from './MixerPanel';
 import { LiveRemoteChip } from './LiveRemoteChip';
+import { standbyOffer } from './StandbyPill';
 import { NdiRemoteRow } from './NdiRemoteRow';
 import { GuestsKill, GuestsRemoteCard } from './GuestsControls';
 import { useGuests } from '../lib/guests';
 import { RemotePourText } from './RemotePourText';
 import { PhoneInkTitle } from './phone/PhoneInkTitle';
 import { PhoneCutGels } from './phone/PhoneCutGels';
+import { PhoneLookBuild } from './phone/PhoneLookBuild';
 import { PhoneSlitScan } from './phone/PhoneSlitScan';
 import { PhoneVideoLoop } from './phone/PhoneVideoLoop';
 import { PhoneVideoSignal } from './phone/PhoneVideoSignal';
@@ -843,7 +845,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
       className="min-h-screen bg-[#0a0a0a] text-white"
       style={{
         paddingTop: 'env(safe-area-inset-top)',
-        paddingBottom: `calc(env(safe-area-inset-bottom) + ${6.5 + (state?.live ? 3.5 : 0) + (guestsOpen ? 3.75 : 0)}rem)`,   // clear of the fixed transport bar, and the live chip and the guests' kill on it
+        paddingBottom: `calc(env(safe-area-inset-bottom) + ${6.5 + (state?.live || standbyOffer(state) ? 3.5 : 0) + (guestsOpen ? 3.75 : 0)}rem)`,   // clear of the fixed transport bar, and the live chip and the guests' kill on it
         paddingLeft: 'env(safe-area-inset-left)',
         paddingRight: 'env(safe-area-inset-right)',
         touchAction: 'manipulation',
@@ -1010,6 +1012,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 <Slider label="Print Drift" field="turingDrift" step={0.05} value={value('turingDrift') as number | undefined} {...sliderProps} connected={connected} />
               </>
             )}
+            {settings && <PhoneLookBuild settings={settings as VisualizerSettings} onSetting={patchThrottled} lookId={state?.plateLookId ?? state?.activePresetId} />}
             {settings && <PhoneCutGels settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
             {settings && <PhoneSlitScan settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
             {settings && <PhoneVideoLoop settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
@@ -1397,9 +1400,9 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 0.75rem)' }}
         data-testid="remote-transport"
       >
-        {state?.live && (
+        {(state?.live || standbyOffer(state)) && (
           <div className="mx-auto mb-3 flex max-w-6xl">
-            <LiveRemoteChip live={state.live} action={action} className="flex-1" />
+            <LiveRemoteChip state={state} action={action} className="flex-1" />
           </div>
         )}
         {state?.outputs?.ndi && (

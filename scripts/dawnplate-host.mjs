@@ -284,6 +284,13 @@ const surfaces = [];
  * into it is a validation error, and no frame (13-native-6b-11).
  */
 let surfaceIds = [], surfacesOn = null, surfacesW = 0, surfacesH = 0, surfacesLost = false, surfacesFormat = 'bgra8unorm';
+/*
+ * The last resize failed (13-native-6b-27b): the engine may have the new box
+ * while the surfaces are the old ones or none, so nothing is drawn until
+ * surfaces are laid again (openSurfaces clears it: a resize that works, or an
+ * open).
+ */
+let unsized = false;
 /* The engine's lifetimes, for the readback: opens, closes, resizes (6b-14), surfaces imported again on a new device, frames skipped while the device was gone. */
 // The engine device the film's counts last heard of (see `film.down` in the draw).
 let filmDevice = null;
@@ -374,6 +381,11 @@ async function handle(m) {
       film.down(false);
       d.lost.then(() => { if (filmDevice === d) film.down(true); });
     }
+    if (app && unsized) {
+      // The resize before this failed and was answered so: a frame here is not drawn and keeps the last, rather than a bare error that would leave the app's frame in flight.
+      drawn(i, n, 0, performance.now(), performance.now(), { drew: false, display: '', kept: true, ts });
+      return;
+    }
     if (app && surfacesOn !== app.device) {
       // The engine replaced a lost device (6b-11): the surfaces again, on the new one, before it draws into them.
       await openSurfaces(app.device, surfaceIds);
@@ -462,7 +474,7 @@ function drawn(i, n, encodeMs, submitted, at, more) {
  * on a host with no screen.
  */
 async function openSurfaces(device, ids, format = surfacesFormat) {
-  surfaceIds = [...ids]; surfacesOn = device; surfacesW = width; surfacesH = height; surfacesLost = false; surfacesFormat = format;
+  surfaceIds = [...ids]; surfacesOn = device; surfacesW = width; surfacesH = height; surfacesLost = false; surfacesFormat = format; unsized = false;
   device.lost.then(() => { if (surfacesOn === device) surfacesLost = true; });
   // The app's engine warmed itself in openApp (two frames into its own texture); 6a's lab plate warms here.
   if (!app) {
@@ -549,9 +561,22 @@ async function resizeTo(r) {
   if (!app) { say({ resized: null, error: 'no engine to resize' }); return; }
   const whole = (v) => Number.isInteger(v) && v > 0;
   const named = Array.isArray(r.pixels) && r.pixels.length === 2 && r.pixels.every(whole) ? { width: r.pixels[0], height: r.pixels[1] } : null;
-  ({ width, height } = named ?? surfacePixels(r.width, r.height, r.dpr));
-  const canvas = app.resize(Number(r.width), Number(r.height), Number(r.dpr) > 0 ? Number(r.dpr) : 1, named ?? undefined);
-  await openSurfaces(app.device, r.surfaces ?? surfaceIds);
+  let canvas;
+  try {
+    ({ width, height } = named ?? surfacePixels(r.width, r.height, r.dpr));
+    canvas = app.resize(Number(r.width), Number(r.height), Number(r.dpr) > 0 ? Number(r.dpr) : 1, named ?? undefined);
+    await openSurfaces(app.device, r.surfaces ?? surfaceIds);
+  } catch (e) {
+    /*
+     * A failed resize is answered as a resize (13-native-6b-27b). The bare
+     * `error` line the input chain says for a throw is not an answer the app
+     * knows one by: its "a resize is on its way" mark came down at `resized`
+     * alone, so it asked for no frame until a later resize worked.
+     */
+    unsized = true;
+    say({ resized: null, error: String(e?.stack ?? e).slice(0, 600) });
+    return;
+  }
   lives.resizes++;
   say({ resized: { width, height, points: { width: Number(r.width), height: Number(r.height) }, dpr: r.dpr, canvas, surfaces: surfaces.length } });
 }
@@ -618,16 +643,22 @@ async function engineIn(raw) {
   /*
    * The worker's own words (PLAN 13-native-6b-7, src/engine/macWire.ts's
    * MAC_WORKER_WORDS): the page's plate, played on this helper, sends the
-   * worker's lane, and three of its messages are the worker's and not the
-   * engine shape's (the phone's tilt, the sheet's retry, and the film's kind,
-   * 6b-3). The cover glass's press was a fourth until the shape took it as
-   * `cover` (50d-5e-1b): the reader below reads it now, and it goes to the
-   * app's engine with the rest the reader passes. The app's engine serves them as a worker does, so they go to it;
+   * worker's lane, and two of its messages are the worker's and not the
+   * engine shape's (the phone's tilt and the sheet's retry). The cover
+   * glass's press was another until the shape took it as `cover`
+   * (50d-5e-1b): the reader below reads it now, and it goes to the app's
+   * engine with the rest the reader passes. The app's engine serves them as a worker does, so they go to it;
    * the shape's reader would refuse them as unknown.
    */
   if (app && plate.MAC_WORKER_WORDS.includes(raw?.type)) {
     forwarded[raw.type] = (forwarded[raw.type] ?? 0) + 1;
     app.send(raw);
+    return;
+  }
+  // The film's kind (6b-3), in the app's own old form, whoever wrote it, the app or the page's wire: the command it is in the shape (50d-5e-2b, macWire.ts).
+  if (app && raw?.type === plate.MAC_FILM_LINE) {
+    forwarded.film = (forwarded.film ?? 0) + 1;
+    app.send(plate.filmCommand(raw, performance.now()));
     return;
   }
   let m = plate.readEngineIn(raw);

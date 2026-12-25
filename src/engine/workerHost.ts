@@ -15,7 +15,9 @@
  *     that moves the layer count fits the layers after it, as the effect did.
  *     A fader's ride (`source: 'ride'`) is the page's `ride` applied there:
  *     the values it lays over the look, kept here and laid by the frame at its
- *     top through the inbox's ride box, as the page's function is.
+ *     top through the inbox's ride box, as the page's function is. The page
+ *     sends one from the fader's own write and when a held write comes due
+ *     (`components/plateRide.ts`, 50d-5b-1), so this side only keeps the last.
  *   - the handle's acts as `command`s, one `op` each (`runCommand`); its
  *     questions as `ask`s, answered by id (`answerAsk`), the three a page asks
  *     on every move pushed as `reads` instead (`workerLane.ts`).
@@ -34,9 +36,9 @@
  * again: here it is the same unmount and mount, a task later, as React's
  * effect ran after the render that asked for it.
  *
- *   - the pictures (`picture`, and the lane's `film` and `pour`): the film's
- *     and the poured video's frames, a poured still and the mark, each as a
- *     transferred bitmap, where the frame reads its pictures
+ *   - the pictures (`picture`, and the `film` command that says which film is
+ *     on): the film's and the poured video's frames, a poured still and the
+ *     mark, each as a transferred bitmap, where the frame reads its pictures
  *     (`workerPictures.ts`, PLAN 50d-5e-2).
  *   - the projector's and the checks' frame ask (the lane's `draw`) to the
  *     run's `askFrame`, the one the page's plate puts on
@@ -73,9 +75,11 @@ import type { PlateGesture } from './gesture';
 import type { installPageGlobals } from './workerGlobals';
 import type { ToWorker, FromWorker, WorkerOpen, PageRect } from './workerLane';
 import { PatchBay } from '../lib/sceneMap';
+import { askLogoReveal } from '../lib/logoReveal';
 import * as crashLog from '../lib/crashLog';
 import { introCarry } from '../lib/intro';
 import { TakeFrames, holdTakeFrames } from '../lib/takeFrame';
+import { frameCopied, holdFrameCopies } from '../lib/copies/frameCopies';
 import type { TempoSource } from '../lib/tempo';
 import type { VisualizerSettings } from '../types';
 
@@ -115,7 +119,16 @@ export function runEngine(
   const ear = makeWorkerEar(inbox.heard);
   // The checks' read of the pour and the film (`npm run engineworker`, `lib/checkHooks.ts`), in this global as on the page's; and of the ear's port.
   if (new URLSearchParams((globalThis as unknown as { window: { location: URL } }).window.location.search).has('debug')) {
-    (globalThis as unknown as { __cgVideo?: () => unknown }).__cgVideo = () => pictures.report();
+    /*
+      With the Logo Reveal's run beside the pictures (PLAN 37x-12e): whether a
+      reveal is waiting to pour or lying on the plate. A press made on the page
+      has to arrive here to change it, which is what `npm run engineworker`
+      reads after pressing.
+    */
+    (globalThis as unknown as { __cgVideo?: () => unknown }).__cgVideo = () => {
+      const run = state.inkTitleRef.current.reveal;
+      return { ...pictures.report(), reveal: run ? { pending: !!run.pending, phase: run.phase } : null };
+    };
     (globalThis as unknown as { __cgEarPort?: () => unknown }).__cgEarPort = () => ear.state();
   }
 
@@ -134,16 +147,13 @@ export function runEngine(
     getBoundingClientRect: { value: () => new DOMRect(rect.left, rect.top, rect.width, rect.height) },
   });
 
-  // What the component lent from its props and setters, made here (`MountLends`).
+  // What the component lent from its props, made here (`MountLends`).
   const tempoRef: { current: TempoSource | null } = { current: null };
   let calls = open.calls;
   const lends: MountLends = {
     sceneRef: { current: null },
     filmSenseRef: { current: null },
     tempoRef,
-    setGpuFailure: (failure) => post({ type: 'failure', failure }),
-    setGlLost: (lost) => post({ type: 'lost', lost }),
-    setGlEpoch: () => { setTimeout(remount, 0); },
     isDraftRef: { current: open.role === 'draft' },
     ridingRef: { current: { frames: 0, laid: 0, drawn: open.settings } },
     onAimRef: { current: undefined },
@@ -160,6 +170,9 @@ export function runEngine(
   let frameAsk: ((ts?: number) => void) | null = null;
   const host: EngineHost = {
     emit,
+    // The page's screens hear of the device in the lane's own words; the plate built again is this worker's to do
+    // (PLAN 50d-5c-1), after the call that asked returns, since it unmounts the engine that is asking.
+    device: (word) => { if (word.type === 'rebuild') setTimeout(remount, 0); else post(word); },
     /*
       The frame's ear: the last `ear` that arrived (PLAN 50d-5d-3), with the
       worklet's own reading laid over it while its port is hearing (50d-5e-6).
@@ -219,8 +232,11 @@ export function runEngine(
       }
       case 'envelopes': acts.fireEnvelopes(c.velocity, c.from, at); break;
       case 'noteVoice': acts.noteVoice?.(c.event, c.target, at); break;
+      case 'film': pictures.film(c.kind); break;
       case 'stopFilm': acts.stopPourVideo(); pictures.pour(null); break;
       case 'clearMark': acts.clearMark(); pictures.clearMark(); break;
+      // The Logo Reveal's press, asked again here where the frame that takes it runs (lib/logoReveal.ts, "when the plate is not in this realm").
+      case 'logoReveal': askLogoReveal(c.beats); break;
       case 'stage': acts.setStage(c.size); break;
       case 'snapshot':
         if (c.act === 'take') snapshots.set(c.snapshotId, acts.takeSnapshot?.() ?? null);
@@ -276,7 +292,7 @@ export function runEngine(
 
   // What the page asks on every move, pushed ten times a second (`workerLane.ts`).
   const reads = setInterval(() => {
-    post({ type: 'reads', reads: { kicks: acts.kicks(), macroCentre: acts.macroCentre() } });
+    post({ type: 'reads', reads: { kicks: acts.kicks(), macroCentre: acts.macroCentre(), backFree: acts.backFree() } });
   }, 100);
 
   /*
@@ -376,11 +392,11 @@ export function runEngine(
         return;
       }
       case 'picture': pictures.picture(m); return;
-      case 'film': pictures.film(m.kind); return;
-      case 'pour': pictures.pour(m.frame); return;
       case 'draw': frameAsk?.(m.ts); return;
       case 'earPort': ear.port(m.port); return;
+      case 'handMark': ear.hand(m.at); return;
       case 'visibility': globals.visibility(m.visibility); return;
+      case 'media': globals.media(m.media); return;
       case 'license': state.reladderRef.current(); state.resizeRef.current(); return;
       // The page's take (lib/takeFrame.ts, PLAN 50c-2m). A take is asked for a frame from the frame task, and the
       // frame task is here while the take and its capture track are the page's: until this word a worker's copy of
@@ -389,6 +405,9 @@ export function runEngine(
       // take's half that judges is held here, at the page's frame rate, on the clock of the images as they are
       // drawn, and each image it keeps is a `takeFrame` the page asks its track with.
       case 'take': holdTakeFrames(m.fps ? new TakeFrames(m.fps, () => post({ type: 'takeFrame' })) : null); return;
+      // The page's other copies of the wall (lib/copies, PLAN 50d-5e-8), broken here for the take's own reason.
+      case 'copies': holdFrameCopies(m.wants, (stack) => post({ type: 'copyFrame', stack }, stack ? [stack] : [])); return;
+      case 'copied': frameCopied(); return;
       case 'retry':
         state.recoveryTriesRef.current = 0;
         state.gpuSupportedRef.current = null;
@@ -400,7 +419,7 @@ export function runEngine(
       case 'close':
         clearInterval(reads);
         cancelAnimationFrame(shotFrame);
-        holdTakeFrames(null);
+        holdTakeFrames(null); holdFrameCopies(null);
         unmount();
         pictures.close();
         ear.close();
