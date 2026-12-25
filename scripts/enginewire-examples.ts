@@ -73,7 +73,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     pourText: { op: 'pourText', rows: [{ text: 'School', weight: 1.2 }, { text: 'of Rock' }], colour: 'contrast', logo: { picture: pixels, aspect: 2 } },
     envelopes: { op: 'envelopes', velocity: 0.9, from: 'pad' },
     noteVoice: { op: 'noteVoice', event: { kind: 'noteon', channel: 1, number: 60, value: 100 }, target: { kind: 'voices', tool: 'dropper', liquid: 'oil', attack: 0.02, release: 0.4, cap: 8, area: 0.3 } },
-    stopFilm: { op: 'stopFilm' }, clearMark: { op: 'clearMark' },
+    film: { op: 'film', kind: 'camera' }, stopFilm: { op: 'stopFilm' }, clearMark: { op: 'clearMark' },
     stage: { op: 'stage', size: { width: 3840, height: 2160 } },
     snapshot: { op: 'snapshot', act: 'take', snapshotId: 3 },
   };
@@ -158,6 +158,8 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     ...Object.values(renderActs).map((render, i): EngineIn => ({ type: 'render', id: i, render })),
     { type: 'picture', at, use: 'mark', picture: pixels },
     { type: 'picture', at, use: 'image', picture: surface },
+    { type: 'picture', at, use: 'pour', source: '1:clip', picture: surface },
+    { type: 'picture', at, use: 'pour', source: '', picture: null },
     { type: 'ear', at, bands, reading: null },
     { type: 'ear', at, bands: null, reading: null },
     { type: 'scene', at, which: 'film', reading: null },

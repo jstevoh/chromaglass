@@ -8,10 +8,10 @@
  * is `workerLane.ts`) and the Mac helper's engine lane (13-native-6b-1,
  * `scripts/dawnplate-engine.ts`, which serves hello, settings, desk and
  * clock so far and counts the rest). A word this set does not have yet
- * (a film's kind, the pour's frames: 50d-5e-2b) waits in the worker's own
- * lane until the owner adds it here; the cover glass's press was one such
- * word, and joined the set as `cover` (50d-5e-1b, proposed in the plan as
- * the owner's word, in the set the owner OK'd).
+ * waits in the worker's own lane until the owner adds it here. Three have:
+ * the cover glass's press joined as `cover` (50d-5e-1b), and a film's kind
+ * and the poured video's frames as the `film` command and a `picture` for
+ * the `pour` (50d-5e-2b, the owner's yes of 2026-12-25).
  * `npm run enginewire` reads both hosts for drift: each must name these
  * unions, neither lane may name a message of its own like one of these, and
  * the worker's switch has a case for every type.
@@ -109,6 +109,9 @@ export type PictureRef =
   | { kind: 'bitmap'; bitmap: unknown; width: number; height: number }
   | { kind: 'surface'; id: number; width: number; height: number }
   | { kind: 'pixels'; width: number; height: number; rgba: string };
+
+/** The film's kind, as the engine's `filmRef` holds it. */
+export type FilmKind = 'none' | 'file' | 'camera' | 'window';
 
 // ─── Host → engine ───────────────────────────────────────────
 
@@ -301,6 +304,8 @@ export type Command =
   | { op: 'pourText'; rows: { text: string; weight?: number }[]; colour?: string; logo?: { picture: PictureRef; aspect: number } }
   | { op: 'envelopes'; velocity?: number; from?: 'note' | 'pad' }
   | { op: 'noteVoice'; event: MidiEvent; target: Extract<MidiTarget, { kind: 'voices' }> }
+  /** The film on or off, and which kind; its frames follow as `picture`s (50d-5e-2b). */
+  | { op: 'film'; kind: FilmKind }
   | { op: 'stopFilm' }
   | { op: 'clearMark' }
   | { op: 'stage'; size: { width: number; height: number } | null }
@@ -356,10 +361,19 @@ export interface SceneMsg { type: 'scene'; at: SenderMs; which: 'room' | 'film';
  * or the mark (`mark`, a logo or title card, once). A film's frame never
  * goes as `pixels`: a small one is 300 KB of base64, seven megabytes a second
  * at the film's rate, which is the lane the pictures were taken off.
+ *
+ * A poured video's frame (`pour`, 50d-5e-2b) is a film's frame in all of
+ * that but where it goes: onto the plate as liquid, every frame until the
+ * next arrives, not over it as light. `picture` null takes it back (the
+ * video paused or stopped), because a frame left standing would go on being
+ * poured; a film left standing is only a still. `source` names the hand-over
+ * it came from: another one is another video, whose first frame is a cut and
+ * not motion, so the pour starts afresh (`frame/room.ts`).
  */
 export type PictureMsg =
   | { type: 'picture'; at: SenderMs; use: 'image' | 'mark'; picture: PictureRef }
-  | { type: 'picture'; at: SenderMs; use: 'film'; picture: Exclude<PictureRef, { kind: 'pixels' }> };
+  | { type: 'picture'; at: SenderMs; use: 'film'; picture: Exclude<PictureRef, { kind: 'pixels' }> }
+  | { type: 'picture'; at: SenderMs; use: 'pour'; source: string; picture: Exclude<PictureRef, { kind: 'pixels' }> | null };
 
 /**
  * A song render (the handle's `render()`): the plate stepped offline, a frame

@@ -42,10 +42,16 @@
  *   reaches the helper as `ear` messages instead: since 6b-15 the page reads
  *   the worklet's lent port itself, `macEar.ts`, and sends each new reading,
  *   sixty a second and on every hit) and a `picture` by bitmap. A pour's
- *   frames are still bitmaps the page reads off its `<video>`, so `pour`
- *   stays too: its kind without its frames would leave the engine waiting on
- *   a picture that never comes.
- * - `film` crosses (13-native-6b-3): its frames come from the app, which
+ *   frames are still bitmaps the page reads off its `<video>`, so a
+ *   `picture` for the `pour` stays too, the null that ends one with it: the
+ *   helper's engine was never sent a frame to stop pouring.
+ * - The film's kind crosses in the app's own old form, `{ type: 'film' }`
+ *   (`MAC_FILM_LINE`, 13-native-6b-3). In the set it is a command since
+ *   50d-5e-2b, but the app says that line itself (its own film for a soak,
+ *   DawnPlate.swift) and knows the page's by it, to keep the page's quiet
+ *   under its own. So the line is written here and read back into the
+ *   command (`filmCommand`) by the helper: both halves of the one old word
+ *   in one file, until the app says the command. Its frames come from the app, which
  *   decodes the film into IOSurfaces (FilmFrames.swift) and names each
  *   frame's surface in a `picture` the helper opens on its own device. Where
  *   the app sends none (a build before 6b-3, or no film it can decode) the
@@ -57,6 +63,8 @@
  *   desk's film reaches the Metal plate as the app's IOSurfaces. The helper
  *   never sees it: its frames are the app's `picture` lines.
  * - `license` stays: the helper reads no page storage.
+ * - `copies` and `copied` stay (50d-5e-8): they are for the page's copies
+ *   off the canvas a web worker draws on; the helper draws on none.
  * - `take` stays (PLAN 50c-2m): it tells a web worker that the page's take
  *   is asking its capture track for each image, which only a Chromium page
  *   does (`lib/takeFrame.ts`, `canAskFrames`). The app's page is WebKit and
@@ -64,15 +72,20 @@
  *   door (`plateWorker.ts`), so the drop here is the backstop.
  * - Everything else goes as it is, the engine's `cover` (its word since
  *   50d-5e-1b, read by the helper's reader like any engine message) and the
- *   worker's own `tilt`, `retry` and `film` with it (`MAC_WORKER_WORDS`),
+ *   worker's own `tilt` and `retry` with it (`MAC_WORKER_WORDS`),
  *   which the helper's engine takes as the worker does, and `fingerMap` (`MAC_HELPER_WORDS`), which the helper
  *   keeps for its finger lane (13-native-6b-4, fingerLane.ts).
  */
-import type { OpenMsg } from './messages';
+import type { CommandMsg, FilmKind, OpenMsg } from './messages';
 import type { ToWorker } from './workerLane';
 
 /** The worker's own words (not the engine's shape) that the helper hands its engine as they are. */
-export const MAC_WORKER_WORDS = ['tilt', 'retry', 'film'] as const;
+export const MAC_WORKER_WORDS = ['tilt', 'retry'] as const;
+
+/** The film's kind as the Mac app writes and reads it (see the header): the page's command is put in this form, and the helper reads the command back out of it. */
+export interface MacFilmLine { type: 'film'; kind: FilmKind }
+export const MAC_FILM_LINE = 'film';
+export const filmCommand = (line: MacFilmLine, at: number): CommandMsg => ({ type: 'command', at, source: 'desk', command: { op: 'film', kind: line.kind } });
 
 /**
  * The worker's words that cross for the Mac app itself, which reads them and
@@ -90,7 +103,7 @@ export const MAC_APP_WORDS = ['rect', 'filmPlay'] as const;
 export const MAC_HELPER_WORDS = ['fingerMap'] as const;
 
 /** One message for the helper: a JSON-safe line, or why it stays on the page. */
-export type MacWire = { line: Exclude<ToWorker, { type: 'open' }> | OpenMsg } | { drop: string };
+export type MacWire = { line: Exclude<ToWorker, { type: 'open' }> | OpenMsg | MacFilmLine } | { drop: string };
 
 /** What the page's `post` hands the Mac app for one worker message (see the header). */
 export function wireOf(m: ToWorker): MacWire {
@@ -108,14 +121,15 @@ export function wireOf(m: ToWorker): MacWire {
       return { drop: 'a page canvas\'s, not the helper plate\'s' };
     case 'draw': return { drop: 'the app\'s wall asks the helper\'s frames' };
     case 'earPort': return { drop: 'a port cannot cross; the ear goes as ear messages' };
-    case 'pour': return { drop: 'a pour\'s frames are the page\'s bitmaps, which cannot cross (13-native-6b-3 moves the film only)' };
     case 'picture':
+      if (m.use === 'pour') return { drop: 'a pour\'s frames are the page\'s bitmaps, which cannot cross (13-native-6b-3 moves the film only)' };
       return m.picture.kind === 'bitmap' ? { drop: 'a bitmap cannot cross; pictures are the IOSurface lane (13-native-6b-3)' } : { line: m };
     case 'license': return { drop: 'the helper reads no page storage' };
     case 'take': return { drop: 'only a Chromium page asks a take\'s frames; the app\'s page holds no such take' };
     case 'copies': case 'copied': return { drop: 'the page\'s copies off a worker\'s canvas; the helper\'s plate is not on one' };
-    case 'tilt': case 'retry': case 'film': case 'fingerMap': case 'filmPlay':
-    case 'hello': case 'settings': case 'desk': case 'hands': case 'cover': case 'gesture': case 'command':
+    case 'command': return { line: m.command.op === 'film' ? { type: MAC_FILM_LINE, kind: m.command.kind } : m };
+    case 'tilt': case 'retry': case 'fingerMap': case 'filmPlay':
+    case 'hello': case 'settings': case 'desk': case 'hands': case 'cover': case 'gesture':
     case 'ear': case 'tempo': case 'scene': case 'render': case 'ask': case 'clock': case 'close':
       return { line: m };
     default: {
