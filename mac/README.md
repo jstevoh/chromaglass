@@ -246,6 +246,10 @@ helper's plate. Under the cover both what the wall shows and what it is fed must
 fifths of the clear rate, over the whole 30 s and over the last three by themselves.
 A cover with a title bar and a shadow is not enough: macOS goes on counting the window
 under it as seen, and the reading proves nothing.
+With an outside screen plugged in, the check's launch keeps off it like any other check's
+(`WallPermit.swift`) and the wall opens on the show's screen; `CHROMAGLASS_WALL=1` in the
+command puts the wall on the outside screen, which is where the freeze was seen. The
+"wall in view" line says which of the two was read.
 
 ## The screen's own rate
 

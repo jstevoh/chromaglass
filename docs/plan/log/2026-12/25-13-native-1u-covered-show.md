@@ -52,7 +52,8 @@ the last three seconds held alone and the feed line. The same pass tightened the
 "in the clear" are now shown to be clear, the wall must be in view when the cover goes up as well
 as at its end, a `CG_DAWN_NODE` that names a missing file is a red line and no longer a note, and
 every bar of the judge has a known answer that turns red when the bar is dropped or moved
-(seventeen such changes tried by hand, seventeen caught; before, ten of them passed unseen).
+(eighteen such changes tried by hand, eighteen caught; the ten of those bars the first version
+already had were all changed there without one of its known answers turning red).
 
 Checked in the cloud: `npm run lint`, `npm run sizes`, the judge's twenty-eight lines through node. The
 Swift compiles only on a Mac (it did, first time, on the Air) and in the Native Mac app job.
