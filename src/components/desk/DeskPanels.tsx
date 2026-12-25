@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { usePortalBody } from '../portalBody';
 import { ImagePlus, Palette, SlidersHorizontal, Video } from 'lucide-react';
@@ -8,6 +8,9 @@ import {
   SECTION_SETTING_KEYS, bottlesEqual, cuesEqual, dyesEqual, knobsEqual,
   mixerBodyEqual, recipeEqual, ridesEqual, sectionBodyEqual, toolsEqual,
 } from './deskEqual';
+import { GuestsControls } from '../GuestsControls';
+import { useDeskNow } from '../../app/deskNow';
+import { QrCodeImage } from './QrCodeImage';
 import { MixerPanel } from '../MixerPanel';
 import { LiveShowPanel } from '../LiveShowPanel';
 import { ReadyPanel } from '../ReadyPanel';
@@ -22,7 +25,6 @@ import { PIN_RANGE, type DeskSpec } from '../../lib/deskPins';
 import { PANEL_BY_ID, drawnElsewhere, whereIs } from '../../lib/deskLayout';
 import { relayInfo, type RelayInfo } from '../../lib/remoteProtocol';
 import { useAccountShows, joinAccountShow } from '../../lib/accountShows';
-import { encodeQr, qrPath } from '../../lib/qr';
 import { bottleSwatch, isClearLiquid, isNatural } from '../../lib/liquidColour';
 import type { PlateScale, VisualizerSettings } from '../../types';
 import { plateScaleOf, scaleZoomOf, withPlateScale, withScaleZoom } from '../../lib/plateScale';
@@ -1248,6 +1250,8 @@ const PhoneBody = memo(function PhoneBody({ p }: { p: DeskProps }) {
     : `${window.location.origin}${at(SHOW_PATH)}`;
 
   const showCode = p.status.phone === 0 || moreOpen;
+  // The plates on the stage, not the look's: a look sent to the back plate stands over a one-plate front.
+  const plates = useDeskNow().hand?.layers ?? p.settings.layerCount;
 
   return (
     <div className="flex flex-col gap-1.5 text-[13px]" data-testid="phone-link">
@@ -1318,42 +1322,14 @@ const PhoneBody = memo(function PhoneBody({ p }: { p: DeskProps }) {
               </div>
             </div>
           )}
+          {hasRelay && info && (
+            <GuestsControls origin={`http://${info.hosts[0]}:${info.port}`} plates={plates} className="mt-2 border-t border-border pt-3" />
+          )}
         </>
       )}
     </div>
   );
-}, (a, b) => a.p.status.phone === b.p.status.phone);
-
-/*
-  The link as a QR code (PLAN 8f): the address is sixty-odd characters with a
-  key in it, typed on a phone in a dark room, and a camera reads this instead.
-  Drawn from `lib/qr.ts`, one path of a unit per module, black on white with
-  the standard's four-module quiet zone: a reader needs the light border and
-  the dark-on-light polarity, so it is white in a dark panel on purpose, and
-  sized in whole pixels per module so no module blurs across two.
-*/
-function QrCodeImage({ text, maxPx = 168 }: { text: string; maxPx?: number }) {
-  const code = useMemo(() => encodeQr(text), [text]);
-  if (!code) return null;
-  const span = code.size + 8;
-  const px = Math.max(2, Math.floor(maxPx / span)) * span;
-  return (
-    <svg
-      viewBox={`0 0 ${span} ${span}`}
-      width={px}
-      height={px}
-      shapeRendering="crispEdges"
-      className="shrink-0 rounded-sm"
-      role="img"
-      aria-label="QR code of the address"
-      data-testid="phone-link-qr"
-      data-qr-version={code.version}
-    >
-      <rect width={span} height={span} fill="#fff" />
-      <path d={qrPath(code)} fill="#000" />
-    </svg>
-  );
-}
+}, (a, b) => a.p.status.phone === b.p.status.phone && a.p.settings.layerCount === b.p.settings.layerCount);
 
 // ── Which body ───────────────────────────────────────────────────────
 
