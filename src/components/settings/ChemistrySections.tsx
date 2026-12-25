@@ -269,6 +269,16 @@ export const OilSection = ({ c }: { c: SectionCtx }) => {
           onChange={(v: number) => onUpdate({ filmHold: v })}
           settingKey="filmHold"
         />
+        {/* A foam ageing (PLAN 53-21): gas passes through the films from the cells at higher pressure, so small cells shrink away and the rest grow. Needs Film Hold. */}
+        <Slider
+          label="Foam Coarsening"
+          value={settings.foamCoarsen ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ foamCoarsen: v })}
+          settingKey="foamCoarsen"
+        />
         {/* Each drop's edge the half-round wall it is in the gap (PLAN 47b-7): a foam's borders become two curved lenses with a clear core. */}
         <Slider
           label="Meniscus"
