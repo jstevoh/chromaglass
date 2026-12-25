@@ -57,6 +57,44 @@ export function soapThin(nm: number | undefined): number {
   return Number.isFinite(nm) ? Math.max(0, Math.min(SOAP_THIN_MOST, nm as number)) : 0;
 }
 
+/**
+ * Film Stir (soapFilmStir, PLAN 59-50b): how hard the plate's flow pushes the
+ * air over the film, in times the push the film was built with
+ * (gpu/soapAir.ts SOAP_AIR_K_STIR), 0 to SOAP_STIR_MOST. 1 is every look as
+ * it was made.
+ *
+ * What was reported. The owner, of Soap Film beside a real show: the show
+ * "has a lot more contrast and interesting shapes"; of the film with its
+ * colour fixed (59-50): "the original version had more and better
+ * shapes/textures as well. This is washed out a little"; and of Black Card,
+ * which shows the same film through its cut-outs: "the shapes blending
+ * together a lot".
+ *
+ * What was measured (the Mac app's films of the look to one song, a frame
+ * every 3 s). A film just drawn is the picture wanted: bold bands and curls,
+ * a dozen colours across the frame. Three seconds later the frame is one big
+ * whirl, by six it is one colour from edge to edge, and it stays one colour
+ * while it thins through the orders together. With Plate Rock and Slosh off
+ * it was the same film, and on a grid twice as fine the same. With the push
+ * at a quarter (this dial at 0.25) the bands and curls were there in every
+ * frame of the 38 s, and at a twelfth they sorted into the stripes a hanging
+ * film has, with curls along them.
+ *
+ * Why. The push was sized (SOAP_AIR_K_STIR's own account) so that a
+ * half-second stir in the lab carried the film about as far as the dye, and
+ * a stir held steady leaves the air turning at four times the dye's speed.
+ * A look played to music is a stir held steady: the hands pour on every kick
+ * and the mids push all the time. So the air never rests, the film is wound
+ * tighter every second, and bands wound finer than the film's cells are
+ * averaged away. A real film has no such limit (its thickness does not
+ * diffuse), so the honest cure on this grid is a gentler hand, which is what
+ * a performer blowing on a real frame uses.
+ */
+const SOAP_STIR_MOST = 2;
+export function soapStir(v: number | undefined): number {
+  return Number.isFinite(v) ? Math.max(0, Math.min(SOAP_STIR_MOST, v as number)) : 1;
+}
+
 /** The gain on the film's reflected light and on the plate seen through it, for a Film Lamp setting. 1 and 1 with no lamp. */
 export function soapLampGains(lamp: number | undefined): { film: number; plate: number } {
   const l = Number.isFinite(lamp) ? Math.max(1, Math.min(SOAP_LAMP_MOST, lamp as number)) : 1;

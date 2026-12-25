@@ -49,6 +49,15 @@ export const SpecialSection = ({ c }: { c: SectionCtx }) => {
             <Slider label="Thinner Film" value={settings.soapFilmThin ?? 0} min={0} max={300} step={10} onChange={(v: number) => onUpdate({ soapFilmThin: v })}
               settingKey="soapFilmThin"
             />
+            {/* 59-50b: how hard the plate's flow stirs the film (at 1 it is
+                wound to one colour in seconds), and the film's own colour in
+                place of the photograph's grade (lib/soapLamp.ts, soapFilmLut). */}
+            <Slider label="Film Stir" value={settings.soapFilmStir ?? 1} min={0} max={2} step={0.05} onChange={(v: number) => onUpdate({ soapFilmStir: v })}
+              settingKey="soapFilmStir"
+            />
+            <Slider label="Film Colour" value={settings.soapFilmColour ?? 0} min={0} max={1} step={0.05} onChange={(v: number) => onUpdate({ soapFilmColour: v })}
+              settingKey="soapFilmColour"
+            />
           </>
         )}
         {/* The water's glow (PLAN 48c): plankton in the plate's water flash

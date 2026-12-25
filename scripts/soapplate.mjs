@@ -168,6 +168,9 @@ try {
     film().film.write(Float32Array.from(o.h));
     o.bare = Array.from(await lab.render(R, bare, cam));
     o.angled = Array.from(await lab.render(R, { ...bare, soapFilmAngle: 45 }, cam));
+    // 10: the same film drawn at Film Colour 0 (named, where `bare` leaves it out) and at 1.
+    o.graded = Array.from(await lab.render(R, { ...bare, soapFilmColour: 0 }, cam));
+    o.own = Array.from(await lab.render(R, { ...bare, soapFilmColour: 1 }, cam));
     // Turned off, the film goes (and the next time it is a fresh one).
     await lab.step(1, { soapFilm: 0 });
     o.keptOff = lab.solver().fields.soapFilm !== null;
@@ -180,21 +183,26 @@ try {
     // in the plate's upper left (plate uv 0.35, 0.7, which is the film's cell
     // 0.275 across and 0.2 down: the film's rows run down the picture), so a
     // flow read upside down would stir the film's lower left instead.
-    const stirred = async (stir) => {
+    const stirred = async (stir, filmStir) => {
+      const film1 = filmStir === undefined ? { soapFilm: 1 } : { soapFilm: 1, soapFilmStir: filmStir };
       await lay();
-      await lab.step(5, { soapFilm: 1 });
+      await lab.step(5, film1);
       for (let k = 0; k < 30; k++) {
         if (stir) {
           const a = k * 0.6;
           lab.vel(0.35, 0.7, 0.08, [1.5 * Math.cos(a), 1.5 * Math.sin(a), 0, 0]);
           lab.flush();
         }
-        await lab.step(1, { soapFilm: 1 });
+        await lab.step(1, film1);
       }
       return Array.from((await film().read()).h);
     };
     o.hStir = await stirred(true);
     o.hStill = await stirred(false);
+    // 11: the same stir at Film Stir 0, a quarter and 2 (the two above are at its default, 1).
+    o.hStir0 = await stirred(true, 0);
+    o.hStirQ = await stirred(true, 0.25);
+    o.hStir2 = await stirred(true, 2);
 
     // 5: a drained film, drawn again.
     await lay();
@@ -707,6 +715,65 @@ const reported = (px) => {
   const share = rms / res.filmStill;
   check('the film\'s own plumes set the air over it moving (no plate flow): air at 0.3 to 2 times the film\'s speed', Number.isFinite(share) && share > 0.3 && share < 2,
     `air ${(rms * 1e3).toFixed(3)} mm/s, film ${(res.filmStill * 1e3).toFixed(3)} mm/s, ${share.toFixed(2)}`);
+}
+
+// ── 10. Film Colour: the film's own colour in place of the grade ─────
+/*
+  What was reported (PLAN 59-50b): the owner called the look's film "washed
+  out a little" beside the take before it. The table the plate drew from
+  carries a grade fitted to a photograph (lib/soapFilm.ts, shortcut (f)): each
+  colour's lowest channel lifted to 7% of its highest and a third of its
+  chroma pulled to grey. Film Colour mixes that table toward the same film
+  with the grade off. Held here on one film, read back and drawn twice with
+  nothing else changed: at 0 the picture is the one drawn with the setting
+  left out, to the byte (every look made before the dial); at 1 the film's
+  mean chroma (the highest channel less the lowest, of the frame's film) is
+  at least a quarter more, and the darkest tenth of the frame is darker, which
+  is the range of light the grade's floor took. The control is the first
+  line: a dial that reached nothing would pass it and fail the other two.
+*/
+{
+  const stats = (px) => {
+    let chroma = 0; const lum = [];
+    for (let k = 0; k < px.length; k += 4) {
+      const r = px[k] / 255, g = px[k + 1] / 255, b = px[k + 2] / 255;
+      chroma += Math.max(r, g, b) - Math.min(r, g, b);
+      lum.push(luma(r, g, b));
+    }
+    lum.sort((x, y) => x - y);
+    let dark = 0; const tenth = Math.floor(lum.length / 10);
+    for (let k = 0; k < tenth; k++) dark += lum[k];
+    return { chroma: chroma / (px.length / 4), dark: dark / tenth };
+  };
+  let same = 0;
+  for (let k = 0; k < res.bare.length; k++) if (res.bare[k] !== res.graded[k]) same++;
+  check('Film Colour at 0 is the film as it was drawn before the dial, to the byte', same === 0, `${same} bytes differ`);
+  const g = stats(res.graded), o = stats(res.own);
+  check('at 1 the film\'s colour is stronger: mean chroma at least a quarter more', o.chroma > 1.25 * g.chroma, `${g.chroma.toFixed(3)} to ${o.chroma.toFixed(3)}`);
+  check('and its dark bands are darker: the darkest tenth of the frame at most 0.8 of what it was', o.dark < 0.8 * g.dark, `${g.dark.toFixed(3)} to ${o.dark.toFixed(3)}`);
+}
+
+// ── 11. Film Stir: how much of the plate's push the film's air takes ─
+/*
+  What was reported (PLAN 59-50b): in the Mac app's films of the look to a
+  song, a film just drawn was bold bands and one second later a whirl, and by
+  the sixth second one colour: the music's push, held all the time, wound the
+  film finer than its cells (lib/soapLamp.ts, soapStir). Film Stir is the
+  share of that push the air takes. Held here on section 4's own stir: at 0
+  the stirred film is the still one (the plate's flow reaches the film through
+  this and nothing else); at a quarter it has moved, and by between an eighth
+  and a half of what it moves at 1 (the push is linear in the dial, the air's
+  own carry is not, so a band and not a number); at 2 it has moved more than
+  at 1. A dial wired to nothing reads the same film at every setting and
+  fails the first and the last.
+*/
+{
+  const b = res.hStill;
+  const moved = (a) => { let d = 0; for (let i = 0; i < b.length; i++) d += (a[i] - b[i]) ** 2; return Math.sqrt(d / b.length); };
+  const m0 = moved(res.hStir0), mq = moved(res.hStirQ), m1 = moved(res.hStir), m2 = moved(res.hStir2);
+  check('Film Stir at 0: the plate\'s flow does not reach the film (stirred against still under 0.01 nm RMS)', m0 < 0.01, `${m0.toExponential(2)} nm`);
+  check('at a quarter the film moves, by an eighth to a half of what it does at 1', mq > m1 / 8 && mq < m1 / 2, `${mq.toFixed(2)} nm against ${m1.toFixed(2)} nm`);
+  check('and at 2 by more than at 1', m2 > 1.2 * m1, `${m2.toFixed(2)} nm against ${m1.toFixed(2)} nm`);
 }
 
 console.log(`\n${passed}/${passed + failed} checks passed`);

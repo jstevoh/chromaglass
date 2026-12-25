@@ -147,6 +147,7 @@ const UNITS: Record<string, (v: number) => string> = {
   soapFilmTilt: v => `${Math.round(v)}°`,
   soapFilmLamp: v => `×${Math.round(v)}`,
   soapFilmThin: v => `${Math.round(v)} nm`,
+  soapFilmStir: v => `×${v.toFixed(2)}`,
   glowShear:  v => `${Math.round(v)} mPa`,
   glowRecharge: v => `${v.toFixed(1)} s`,
   lensStop:   v => `f/${v.toFixed(1)}`,

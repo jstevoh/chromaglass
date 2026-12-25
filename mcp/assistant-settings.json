@@ -2564,6 +2564,14 @@
   "learnable": true,
   "help": "The angle the soap film is seen from. Leaning it moves every band of colour to a thicker film."
  },
+ "soapFilmColour": {
+  "label": "Film Colour",
+  "min": 0,
+  "max": 1,
+  "section": "special",
+  "learnable": true,
+  "help": "The soap film's colour: at zero as a photograph under a wide soft box shows it, pale; at one its own strong colours under a small lamp."
+ },
  "soapFilmLamp": {
   "label": "Film Lamp",
   "min": 1,
@@ -2579,6 +2587,14 @@
   "section": "special",
   "learnable": true,
   "help": "How fast the soap film runs: drains, swirls and is drawn again. One is a real film's pace sped up for the stage."
+ },
+ "soapFilmStir": {
+  "label": "Film Stir",
+  "min": 0,
+  "max": 2,
+  "section": "special",
+  "learnable": true,
+  "help": "How hard the music and the hands stir the soap film. Low, the film keeps its bands and curls; at one it is wound smooth within seconds."
  },
  "soapFilmThin": {
   "label": "Thinner Film",

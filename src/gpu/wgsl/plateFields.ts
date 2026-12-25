@@ -152,6 +152,7 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'soapCosT', type: 'f32', note: "cos of the refracted angle in the film at Soap Film Angle: the path is 2 n h cos θ_t" },
   { name: 'soapLamp', type: 'f32', note: "gain on the film's reflected light: Film Lamp times the iris that closes for it, 1 with no lamp (lib/soapLamp.ts, PLAN 59-50)" },
   { name: 'soapIris', type: 'f32', note: "gain on the plate seen through the film: that iris alone, 1 with no lamp" },
+  { name: 'soapColour', type: 'f32', note: "Film Colour: the film's table from the photograph's grade (0) to its own colour (1) (lib/soapFilm.ts soapFilmLutPair, PLAN 59-50b)" },
   { name: 'faraday', type: 'f32', note: "1 while the dish sits on a shaker (Shaker above 0 Hz, PLAN 48f): the light through its standing waves, plateFaraday.ts" },
   { name: 'glow', type: 'f32', note: "the water's bioluminescence over the plate, 0 off (PLAN 48c, plateGlow.ts)" },
   { name: 'time', type: 'f32' },

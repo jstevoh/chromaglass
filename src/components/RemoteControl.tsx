@@ -1314,6 +1314,8 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 <Slider label="Frame Tilt" field="soapFilmTilt" step={1} value={value('soapFilmTilt') as number | undefined} {...sliderProps} connected={connected} />
                 <Slider label="Film Lamp" field="soapFilmLamp" step={1} value={value('soapFilmLamp') as number | undefined} {...sliderProps} connected={connected} />
                 <Slider label="Thinner Film" field="soapFilmThin" step={10} value={value('soapFilmThin') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Film Stir" field="soapFilmStir" step={0.05} value={value('soapFilmStir') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Film Colour" field="soapFilmColour" step={0.05} value={value('soapFilmColour') as number | undefined} {...sliderProps} connected={connected} />
               </>
             )}
             <Slider label="Water Glass" field="waterGlass" step={0.05} value={value('waterGlass') as number | undefined} {...sliderProps} connected={connected} />

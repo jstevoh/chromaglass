@@ -234,6 +234,8 @@ export interface GpuStepParams {
   soapFilmTilt?: number;
   /** Nanometres thinner the film is drawn (default 0, most SOAP_THIN_MOST; PLAN 59-50, gpu/soapFilmPlate.ts freshFilm). */
   soapFilmThin?: number;
+  /** Film Stir (default 1): the plate's push on the film's air, in times SOAP_AIR_K_STIR (PLAN 59-50b, lib/soapLamp.ts soapStir). */
+  soapFilmStir?: number;
   /** Glow (0 off, else the light's brightness, 1 a fully charged sea at the stage's strength): the water's dinoflagellates flash where the flow shears them (PLAN 48c, gpu/glow.ts). The front plate's only. */
   glow?: number;
   /** The shear rate that fires them, per second (default 30, 0.03 Pa in seawater). */

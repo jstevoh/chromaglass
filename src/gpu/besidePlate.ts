@@ -8,7 +8,7 @@
  * One spread in the sim's step params (`sim/fluidSimulation.ts`) for all, so
  * a solver added beside the plate is added here and not in that file.
  */
-import { soapFilmStep } from './soapFilmPlate';
+import { soapFilmStep, type SoapFilmAsk } from './soapFilmPlate';
 import { tankStep, type TankStepParams } from './tankPlate';
 import { faradayStep, type FaradayStepParams } from './faraday';
 import { glowStep, type GlowStepParams } from './glow';
@@ -16,7 +16,7 @@ import { gardenWater } from '../lib/garden';
 
 type GardenStepParams = { waterGlass?: number };
 type DryStepParams = { dryTime?: number };
-type BesideSettings = { soapFilm?: number; soapFilmRate?: number; soapFilmTilt?: number; soapFilmThin?: number } & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams & DryStepParams;
+type BesideSettings = SoapFilmAsk & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams & DryStepParams;
 
 type BesideStepResult = ReturnType<typeof soapFilmStep> & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams & DryStepParams;
 
@@ -30,9 +30,9 @@ export function besideStep(s: BesideSettings, layer: number, out?: Partial<Besid
   const dry = Number.isFinite(s.dryTime) && (s.dryTime as number) > 0 ? (s.dryTime as number) : undefined;
   if (out) {
     if (layer > 0) {
-      out.soapFilm = undefined; out.soapFilmRate = undefined; out.soapFilmTilt = undefined; out.soapFilmThin = undefined;
+      out.soapFilm = undefined; out.soapFilmRate = undefined; out.soapFilmTilt = undefined; out.soapFilmThin = undefined; out.soapFilmStir = undefined;
     } else {
-      out.soapFilm = s.soapFilm ?? 0; out.soapFilmRate = s.soapFilmRate ?? 1; out.soapFilmTilt = s.soapFilmTilt ?? 90; out.soapFilmThin = s.soapFilmThin ?? 0;
+      out.soapFilm = s.soapFilm ?? 0; out.soapFilmRate = s.soapFilmRate ?? 1; out.soapFilmTilt = s.soapFilmTilt ?? 90; out.soapFilmThin = s.soapFilmThin ?? 0; out.soapFilmStir = s.soapFilmStir ?? 1;
     }
     out.tank = tank.tank; out.tankFeed = tank.tankFeed; out.tankWeight = tank.tankWeight;
     out.tankNozzle = tank.tankNozzle; out.tankDrain = tank.tankDrain; out.tankHue = tank.tankHue;

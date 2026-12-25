@@ -34,7 +34,7 @@ import { Disposer, PipelineCache, bindGroup, type Prep } from './kit';
 import type { Opening } from './opening';
 import { createSoapFilmGpu, type SoapFilmGpu } from './soapFilm';
 import { SoapAir } from './soapAir';
-import { soapThin } from '../lib/soapLamp';
+import { soapStir, soapThin } from '../lib/soapLamp';
 import { SOAP_KERNELS } from './wgsl/soapFilm';
 import { NOISE_CELLS, SOAP_PLATE_KERNELS, type SoapPlateKernel } from './wgsl/soapFilmPlate';
 
@@ -71,13 +71,14 @@ const PULL_SECONDS = 2;
 const MAX_STEP = 0.25;
 
 /**
- * What the step asks of the film (GpuStepParams.soapFilm, soapFilmRate, soapFilmTilt, soapFilmThin): the
+ * What the step asks of the film (GpuStepParams.soapFilm, soapFilmRate, soapFilmTilt, soapFilmThin, soapFilmStir): the
  * front plate's alone. The frame hangs in front of the plates, and the plate
  * draws the front layer's film, so a back plate never runs one (and Soap Film
  * is not a setting a patch can aim at one plate, npm run panel).
  */
-export function soapFilmStep(s: { soapFilm?: number; soapFilmRate?: number; soapFilmTilt?: number; soapFilmThin?: number }, layer: number): { soapFilm?: number; soapFilmRate?: number; soapFilmTilt?: number; soapFilmThin?: number } {
-  return layer > 0 ? {} : { soapFilm: s.soapFilm ?? 0, soapFilmRate: s.soapFilmRate ?? 1, soapFilmTilt: s.soapFilmTilt ?? 90, soapFilmThin: s.soapFilmThin ?? 0 };
+export interface SoapFilmAsk { soapFilm?: number; soapFilmRate?: number; soapFilmTilt?: number; soapFilmThin?: number; soapFilmStir?: number }
+export function soapFilmStep(s: SoapFilmAsk, layer: number): SoapFilmAsk {
+  return layer > 0 ? {} : { soapFilm: s.soapFilm ?? 0, soapFilmRate: s.soapFilmRate ?? 1, soapFilmTilt: s.soapFilmTilt ?? 90, soapFilmThin: s.soapFilmThin ?? 0, soapFilmStir: s.soapFilmStir ?? 1 };
 }
 
 /** A fresh film's mean thickness, nm: the mean of Mysels' √z from top to bottom. */
@@ -161,6 +162,8 @@ export class SoapFilmPlate {
   lean = 1;
   /** Nanometres thinner the next film is drawn (soapThin): 0 the full film. */
   thin = 0;
+  /** Film Stir (soapStir): the plate's push on the film's air, in times the push it was built with. */
+  stir = 1;
 
   /**
    * The film's pipelines, for the show to build before it opens (gpu/prepare.ts):
@@ -180,16 +183,17 @@ export class SoapFilmPlate {
 
   /**
    * The step's film: the one hanging, or a fresh one the first time Soap Film
-   * is up, held as the step asks (Frame Tilt, Thinner Film). The tilt is the
-   * frame's and acts on the film that hangs; Thinner Film is the hand's pull,
-   * so it is in the film that opens and in every film drawn after it, never a
-   * change to the one hanging.
+   * is up, held as the step asks (Frame Tilt, Thinner Film, Film Stir). The
+   * tilt is the frame's and acts on the film that hangs, and so does the
+   * stir; Thinner Film is the hand's pull, so it is in the film that opens
+   * and in every film drawn after it, never a change to the one hanging.
    */
-  static held(device: GPUDevice, plate: SoapFilmPlate | null, p: { soapFilmTilt?: number; soapFilmThin?: number }): SoapFilmPlate {
+  static held(device: GPUDevice, plate: SoapFilmPlate | null, p: { soapFilmTilt?: number; soapFilmThin?: number; soapFilmStir?: number }): SoapFilmPlate {
     const lean = soapLean(p.soapFilmTilt), thin = soapThin(p.soapFilmThin);
     const film = plate ?? new SoapFilmPlate(device, undefined, lean, thin);
     film.lean = lean;
     film.thin = thin;
+    film.stir = soapStir(p.soapFilmStir);
     return film;
   }
 
@@ -250,13 +254,13 @@ export class SoapFilmPlate {
    * seconds times the drain rate). `vel` is the plate's flow and `travel`
    * the metres of the frame a unit of it carries the dye on this step: the
    * stir the film's air takes up, at the speed the plate carries its dye,
-   * whatever the drain rate. With no flow the air turns only with what the
-   * film's own plumes give it.
+   * whatever the drain rate, times Film Stir. With no flow the air turns only
+   * with what the film's own plumes give it.
    */
   step(enc: GPUCommandEncoder, seconds: number, vel: GPUTexture | null, travel: number): void {
     const dt = Math.min(MAX_STEP, seconds);
     if (!(dt > 0)) return;
-    const airScale = travel / dt;
+    const airScale = (travel / dt) * this.stir;
     const { nx, ny } = this.film;
     this.seed = (this.seed * 1103515245 + 12345) >>> 0;
     this.u32[0] = nx;

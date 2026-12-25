@@ -30,7 +30,7 @@ import { DISH_REST_GAP } from '../lib/turntable';
 import { BeadMask } from './beadMask';
 import type { BeadField } from '../lib/beads';
 import { BEAD_FLOATS } from '../lib/beadPack';
-import { SOAP_LUT_MAX_NM, SOAP_LUT_STEP_NM, soapFilmLut } from '../lib/soapFilm';
+import { SOAP_LUT_MAX_NM, SOAP_LUT_STEP_NM, soapFilmLutPair } from '../lib/soapFilm';
 import { GLINT_SCENE_FORMAT, PlateGlint } from './glint';
 import { FOCUS_SCENE_FORMAT, FOCUS_SHARE_FORMAT, PlateFocus } from './focus';
 import { PROJECTOR_LENS_FORMAT, PlateProjectorLens } from './projectorLens';
@@ -530,7 +530,7 @@ export class WebGPUPlate {
     this.lumiaGrid = makeLumiaGrid(device, this.disposer);
     this.blankSoapLut = this.disposer.track(device.createBuffer({
       label: 'blank soap lut',
-      size: (Math.round(SOAP_LUT_MAX_NM / SOAP_LUT_STEP_NM) + 1) * 16,
+      size: (Math.round(SOAP_LUT_MAX_NM / SOAP_LUT_STEP_NM) + 1) * 32,
       usage: GPUBufferUsage.UNIFORM,
     }));
     this.blankSpecies = this.disposer.track(device.createTexture({
@@ -1347,7 +1347,7 @@ export class WebGPUPlate {
     // The soap film's thickness, or in its slot the foam's surface (plateFoam.ts): never both.
     const soap = fields[0]?.soapFilm?.h ?? this.foam.buf ?? null;
     if (soap && !this.soapLut) {
-      const lut = soapFilmLut();
+      const lut = soapFilmLutPair();
       this.soapLut = this.disposer.track(this.device.createBuffer({ label: 'soap film colour', size: lut.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
       this.device.queue.writeBuffer(this.soapLut, 0, lut);
     }

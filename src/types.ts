@@ -1165,6 +1165,8 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   soapFilmAngle: number;      // degrees from straight on that the film is seen at: every band moves to a thicker film (32d)
   soapFilmTilt: number;       // the frame's tilt from flat, degrees: 90 hangs it (gravity along the film is g sin of it, 32h)
   soapFilmLamp: number;       // the lamp on the film, in times the plate's own light: 1 is the film in the plate's light alone; past it the iris closes for the film and the plate behind dims (soapLampGains, 59-50)
+  soapFilmStir: number;       // how hard the plate's flow pushes the air over the film, in times the push it was built with: under 1 the film keeps its bands, at 1 it is wound smooth in seconds (soapStir, 59-50b)
+  soapFilmColour: number;     // the film's colour from the grade of a photograph under a wide soft box (0) to its own colour under a small lamp (1) (soapFilmLut, 59-50b)
   soapFilmThin: number;       // nanometres thinner the film is drawn, 0 to 300: the first, strongest orders of colour in place of the pale high ones (freshFilm, 59-50)
   glow: number;               // the water's bioluminescence, 0 (off) to 2: blue light where a stroke shears it past a threshold, tiring as it is spent (PLAN 48c)
   glowShear: number;          // the shear stress threshold, in millipascals (0.03 Pa = 30/s in seawater): lower and a gentle stir lights, higher and only a hard stroke does, and thicker liquids stress more (48c, 48c-2)
@@ -1585,6 +1587,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   soapFilmTilt: 90,
   soapFilmLamp: 1,          // no lamp of its own: the film every look was made with
   soapFilmThin: 0,          // drawn at its full thickness
+  soapFilmStir: 1,          // the push every look was made with
+  soapFilmColour: 0,        // the photograph's grade, as every look was made
   glow: 0,                  // the water is dark: every look but the ones that glow
   glowShear: 30,
   glowRecharge: 8,

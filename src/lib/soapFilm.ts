@@ -1233,3 +1233,32 @@ export function soapFilmLut(opts: Omit<SoapFilmRgbOptions, 'cosI' | 'gain' | 'so
   }
   return out;
 }
+
+/**
+ * The plate's table with the film's own colour after it (Film Colour,
+ * PLAN 59-50b): soapFilmLut as it is, then the same table with the grade
+ * off (`notchFloor` 0, `chromaRetention` 1), one buffer of twice the entries.
+ *
+ * Why there are two. The grade is shortcut (f) above: it lifts each colour's
+ * lowest channel and pulls a third of its chroma to grey, so that the film
+ * matches a photograph taken under a soft box as wide as the frame, where
+ * 15% of the picture is saturated. That is the right film for that
+ * photograph. Filmed in the Mac app as a show's look, lit by its own lamp
+ * (Film Lamp), the graded film read "washed out" to the owner beside a real
+ * show; the same film drawn from the ungraded table, every other thing
+ * equal, is the gold, magenta and deep blue of Newton's series, and its dark
+ * bands are dark (the first-order blue and the purple under it reflect a
+ * few percent of what the white beside them does, where the grade's floor
+ * holds them at 7% of the brightest channel). The ungraded table is Airy's
+ * reflectance through the 4-point path spread on the dark ground and nothing
+ * else: a film under a small lamp, seen by an eye. The plate mixes the two
+ * by the dial, in linear light, so 0 is every look as it was made.
+ */
+export function soapFilmLutPair(): Float32Array {
+  const graded = soapFilmLut();
+  const own = soapFilmLut({ notchFloor: 0, chromaRetention: 1 });
+  const out = new Float32Array(graded.length + own.length);
+  out.set(graded, 0);
+  out.set(own, graded.length);
+  return out;
+}

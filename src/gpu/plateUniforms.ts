@@ -262,6 +262,7 @@ const B_SOAP_FILM = plateBase('soapFilm');
 const B_SOAP_COS_T = plateBase('soapCosT');
 const B_SOAP_LAMP = plateBase('soapLamp');
 const B_SOAP_IRIS = plateBase('soapIris');
+const B_SOAP_COLOUR = plateBase('soapColour');
 const B_FARADAY = plateBase('faraday');
 const B_GLOW = plateBase('glow');
 
@@ -351,6 +352,7 @@ function fillPlateDyeAndFilmOptics(pack: UniformPack, s: VisualizerSettings): vo
   const lamp = soapLampGains(s.soapFilmLamp);
   pack.write1(B_SOAP_LAMP, lamp.film);
   pack.write1(B_SOAP_IRIS, lamp.plate);
+  pack.write1(B_SOAP_COLOUR, Number.isFinite(s.soapFilmColour) ? clamp01(s.soapFilmColour as number) : 0);
   const gain = Number.isFinite(s.faradayGain) ? clamp(s.faradayGain as number, 1, FARADAY_GAIN_MAX) : 1;
   pack.write1(B_FARADAY, (s.faradayHz ?? 0) > 0 ? gain : 0);
   pack.write1(B_GLOW, Number.isFinite(s.glow) ? clamp(s.glow as number, 0, 2) : 0);
