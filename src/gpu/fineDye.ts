@@ -50,7 +50,7 @@
  * comes in past the window's edge is the grid's.
  */
 
-import { FINE_LAYOUT, FINE_ADVECT_WGSL, FINE_DIFFUSE_WGSL, FINE_REDUCE_WGSL, FINE_DETAIL_WGSL } from './wgsl/fineDye';
+import { FINE_LAYOUT, FINE_ADVECT_WGSL, FINE_DIFFUSE_WGSL, FINE_REDUCE_WGSL, FINE_WIDEN_WGSL, FINE_DETAIL_WGSL } from './wgsl/fineDye';
 import { D_MOLECULAR, PLATE_METRES } from './fluid/constants';
 import { UniformPack } from './uniforms';
 import { PipelineCache, type Prep } from './kit';
@@ -100,8 +100,10 @@ export const FINE_DIFF_MAX_SUBS = 64;
   poured column's edge as a row of regular teeth that held all fifteen
   seconds: the grid's own edge is a staircase at its cells, softened by the
   Catmull-Rom read, and sharpening a softened staircase gives back the
-  stairs. Only the flow sharpens now, as it does in the dish (47a-3 is the
-  edge carried as an interface instead).
+  stairs. With Fine Edges at 0 only the flow sharpens, as it does in the
+  dish. With it up a field is born through `sharpRead` (wgsl/fineDye.ts,
+  PLAN 47a-3), which puts the edge on the grid's half-way contour read
+  through a smoothing spline, so the stairs are not in it.
 */
 
 const WG = 8;
@@ -125,6 +127,9 @@ export class FineDye {
   /** Each field's block means; sized for the smallest block (`WINDOW_MIN_CELL`). */
   private l0: GPUTexture | null = null;
   private l1: GPUTexture | null = null;
+  /** The same means over three blocks each way, which the detail reads when the fields are born sharp (`FINE_WIDEN_WGSL`). */
+  private w0: GPUTexture | null = null;
+  private w1: GPUTexture | null = null;
   /** What the plate multiplies the grid's dye by: the fine dye over the grid's, channel by channel. */
   private detailTex: GPUTexture | null = null;
   /** Which of each pair holds the fields now. */
@@ -132,6 +137,8 @@ export class FineDye {
   /** Where the camera looks and how much it wants (`setWindow`), for the next step. */
   private want: CloseupWindow | null = null;
   private amount = 0;
+  /** Fine Edges, 0 to 1: how far a field is born with its edges sharp (`sharpRead`, PLAN 47a-3). */
+  private edge = 0;
   /** The window the fields and the detail are in now: the last step's. Null while there is none. */
   private held: CloseupWindow | null = null;
   /** Each field's age, seconds. */
@@ -154,6 +161,8 @@ export class FineDye {
       cache.computePrep('fine advect', FINE_ADVECT_WGSL, !open.closeup),
       cache.computePrep('fine diffuse', FINE_DIFFUSE_WGSL, !open.closeup),
       cache.computePrep('fine reduce', FINE_REDUCE_WGSL, !open.closeup),
+      // Behind the show always: only a look with Fine Edges up asks for it, and it is nine loads a block.
+      cache.computePrep('fine widen', FINE_WIDEN_WGSL, true),
       cache.computePrep('fine detail', FINE_DETAIL_WGSL, !open.closeup),
     ];
   }
@@ -163,10 +172,14 @@ export class FineDye {
     this.uniform = device.createBuffer({ label: 'fine dye', size: this.pack.bytes.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   }
 
-  /** Where the closeup looks and how much fine dye it shows (closeupWindow.ts); null or 0 stops it. Taken by the next step. */
-  setWindow(w: CloseupWindow | null, amount: number): void {
+  /**
+   * Where the closeup looks and how much fine dye it shows (closeupWindow.ts); null or 0 stops it.
+   * `edge` is Fine Edges: 0 is a field born as the grid's dye is, 1 with its edges sharp. Taken by the next step.
+   */
+  setWindow(w: CloseupWindow | null, amount: number, edge = 0): void {
     this.want = w;
     this.amount = amount;
+    this.edge = Math.max(0, Math.min(1, edge || 0));
   }
 
   /** The window the detail is in, which the plate reads it through; null when there is none. */
@@ -198,15 +211,17 @@ export class FineDye {
     const lx = Math.ceil(w.texX / WINDOW_MIN_CELL), ly = Math.ceil(w.texY / WINDOW_MIN_CELL);
     this.l0 = tex(d, 'fine dye means 0', lx, ly);
     this.l1 = tex(d, 'fine dye means 1', lx, ly);
+    this.w0 = tex(d, 'fine dye wide means 0', lx, ly);
+    this.w1 = tex(d, 'fine dye wide means 1', lx, ly);
     this.detailTex = tex(d, 'fine dye detail', w.texX, w.texY);
     this.read = 0;
     return true;
   }
 
   private release(): void {
-    for (const t of [...(this.f0 ?? []), ...(this.f1 ?? []), this.l0, this.l1, this.detailTex]) t?.destroy();
+    for (const t of [...(this.f0 ?? []), ...(this.f1 ?? []), this.l0, this.l1, this.w0, this.w1, this.detailTex]) t?.destroy();
     this.f0 = this.f1 = null;
-    this.l0 = this.l1 = this.detailTex = null;
+    this.l0 = this.l1 = this.w0 = this.w1 = this.detailTex = null;
   }
 
   /**
@@ -241,7 +256,10 @@ export class FineDye {
     const diffuse = this.pipelines.computePipeline('fine diffuse', FINE_DIFFUSE_WGSL);
     const reduce = this.pipelines.computePipeline('fine reduce', FINE_REDUCE_WGSL);
     const detail = this.pipelines.computePipeline('fine detail', FINE_DETAIL_WGSL);
-    if (!advect || !diffuse || !reduce || !detail) { this.held = null; return; }
+    // Asked for only with Fine Edges up, so a look without it never compiles the kernel.
+    const sharp = this.edge > 0.001;
+    const widen = sharp ? this.pipelines.computePipeline('fine widen', FINE_WIDEN_WGSL) : null;
+    if (!advect || !diffuse || !reduce || !detail || (sharp && !widen)) { this.held = null; return; }
     // Fresh when there was no window, or its textures were made again: both
     // fields are born from the grid now, half a life apart in age.
     const fresh = this.ensure(w) || !this.held;
@@ -285,7 +303,8 @@ export class FineDye {
       .set('w0', tri(this.a0))
       .set('w1', tri(this.a1))
       .set('diff0', diff0)
-      .set('diff1', diff1);
+      .set('diff1', diff1)
+      .set('edge', sharp ? this.edge : 0);
     this.device.queue.writeBuffer(this.uniform, 0, this.pack.bytes);
 
     const r = this.read;
@@ -308,8 +327,14 @@ export class FineDye {
     pass.setPipeline(reduce);
     pass.setBindGroup(0, groupOf(this.device, reduce, [this.uniform, f0[cur], f1[cur], this.l0!, this.l1!, dye]));
     pass.dispatchWorkgroups(Math.ceil(lx / WG), Math.ceil(ly / WG));
+    // Born sharp, a field is held to the grid's dye over three cells and not one (FINE_WIDEN_WGSL says why).
+    if (widen) {
+      pass.setPipeline(widen);
+      pass.setBindGroup(0, groupOf(this.device, widen, [this.uniform, this.l0!, this.l1!, this.w0!, this.w1!]));
+      pass.dispatchWorkgroups(Math.ceil(lx / WG), Math.ceil(ly / WG));
+    }
     pass.setPipeline(detail);
-    pass.setBindGroup(0, groupOf(this.device, detail, [this.uniform, f0[cur], f1[cur], this.l0!, this.l1!, dye, this.detailTex!]));
+    pass.setBindGroup(0, groupOf(this.device, detail, [this.uniform, f0[cur], f1[cur], widen ? this.w0! : this.l0!, widen ? this.w1! : this.l1!, dye, this.detailTex!]));
     pass.dispatchWorkgroups(gx, gy);
     pass.end();
     this.read = cur;

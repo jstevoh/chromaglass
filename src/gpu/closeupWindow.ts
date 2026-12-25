@@ -86,6 +86,15 @@ export function closeupFine(s: Partial<VisualizerSettings>, macroAmount: number)
 }
 
 /**
+ * Fine Edges (PLAN 47a-3): how far a fine field is born with its dye's edges
+ * sharp, where the grid holds them a cell or two wide (`sharpRead` in
+ * wgsl/fineDye.ts). It needs no share of the closeup of its own: it only
+ * changes what the fine dye is, and Fine Detail already fades that in.
+ */
+export function closeupEdge(s: Partial<VisualizerSettings>): number {
+  return Math.max(0, Math.min(1, s.macroEdge ?? 0));
+}
+/**
  * The window the camera sees on a layer, or null where there should be no
  * fine dye: at 1x, under the kaleidoscope or the dish spread (which map the
  * screen to the plate their own ways), while the frame still covers most of
