@@ -12,7 +12,9 @@ folds, slid a little, and both takes open on the same picture.
 seconds (`lib/stageClocks.ts` `turnLumia`), walked on the frame's real seconds while the show runs, so a change
 of speed carries on from where the metal stands and at 1 the lead is 0 whatever the frames were: Drifting Light,
 Spark Field and Soapy Mess are drawn as before. It learns to MIDI, takes a cord, sits beside Lumia in Lamp &
-Light and is greyed while Lumia is down. Evolve leaves it alone, as it leaves Lumia.
+Light, reads as a multiple ("3.0×") and is greyed while Lumia is down. Evolve leaves it alone, as it leaves
+Lumia, and a Lucky roll deals it at 1. The phone reaches it as it reaches Gel Speed (the settings sheet, the
+rides and the patch bay); the remote has no dial for either.
 
 Measured. `npm run kindlooks` 10 to 10d (new, no GPU): over 20.65 s of uneven frames the metal's seconds are
 20.65 at 1, to the bit, 61.96 at 3 and 0.00 at 0; a change from 1 to 5 moves the next frame 0.100 s, where a
@@ -32,6 +34,14 @@ with the song's level on the dial (`docs/plan/needs/59-48-drifting-light-pace.md
   with the show, so two takes open on one arrangement of folds whatever the seed, which is half of "the two
   takes look alike". Start the metal from the look's seed, with the still kept as the seed-0 picture; it
   belongs with the openings that vary at startup (59-55).
+
+- **59-48c** (S, open): a look's still is drawn without the lumia's seconds. `scripts/lookstills-entry.ts`
+  builds its own view with neither `seconds` nor `lumiaSeconds`, so a still turns the metal by the look's slowed
+  clock and would not show a pace a look sets. Hand it both before Drifting Light takes one.
+- **59-48d** (S, open): `lumiaSeconds` has no tag among the display's words (`src/gpu/plate.ts`
+  `DISPLAY_WORD_TAGS`). It changes every frame the show runs, Lumia up or down, so a kept display pass may
+  never be found the same. Read from the code, not measured; older than this change. Tag it as `time` is and
+  measure the passes kept before and after.
 
 ## Notes
 - **59-48**: the dial is in and no look sets it. Drifting Light takes a pace on the owner's pick of a film.
