@@ -22,7 +22,7 @@ back 3% lighter reads 25.63% changed and fails.
 ## Found
 
 - **19ak-88** (S, Claude, done here) the text edges above. The launch option changes how the check's
-  browser draws, so the owner is asked to confirm it: `docs/plan/needs/19ak-88-metalpage-owner.md`.
+  browser draws, and the owner agreed to it on 2026-12-25.
 
 ## Notes
 
