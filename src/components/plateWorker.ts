@@ -75,6 +75,7 @@ import { carryLogoReveal } from '../lib/logoReveal';
 import { workerEngineAsked } from '../lib/engineAddress';
 import * as crashLog from '../lib/crashLog';
 import { carryTakeFrames, keepTakeFrame } from '../lib/takeFrame';
+import { carryFrameCopies, keepFrameCopies } from '../lib/copies/frameCopies';
 import type { TellDevice } from '../engine/gpuState';
 import type { EarPortMaker } from '../lib/tapClock';
 import type { SceneReading } from '../lib/sceneSense';
@@ -224,7 +225,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
   /*
     The Mac helper's finger lane (13-native-6b-4, engine/fingerLane.ts) maps
     Swift's fingers with the page's map of its picture: sent on the helper's
-    lane whenever it changes (the window, the desk's layer or tool) and before
+    lane whenever it changes (the window, the desk's layer or tool, the
+    picture's own shape when a projector's stage comes or goes) and before
     any down, so the lane has it when Swift's next finger lands. Only on the
     Mac (`macFingers`); a worker's pointer is this page's own.
   */
@@ -419,7 +421,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       case 'failure': case 'lost': calls.device(m); return;
       case 'aim': calls.aim()?.(m.x, m.y); return;
       case 'shot': shot = m; return;
-      case 'drawn': drawn = { width: m.width, height: m.height, boxed: m.boxed }; return;
+      case 'drawn': drawn = { width: m.width, height: m.height, boxed: m.boxed }; sendFingerMap(); return;
       case 'store':
         try {
           if (m.write.value === null) localStorage.removeItem(m.write.key);
@@ -428,6 +430,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
         return;
       case 'crashLog': crashLog.carried(m.carry); return;
       case 'takeFrame': keepTakeFrame(); return;   // the worker kept an image for the take: ask the track for it, here where the track is (50c-2m)
+      case 'copyFrame': if (live) keepFrameCopies(live.canvas, m.stack); else m.stack?.close(); post({ type: 'copied' }); return;   // a stack still on its way when the plate closed is let go here, or its pixels wait for the collector
       case 'fault': console.error(`[engine worker] ${m.kind}: ${m.message}`); return;
       case 'ready': case 'phase': case 'clockReply': return;
     }
@@ -516,6 +519,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       (`canAskFrames`), which the Mac app's page is not.
     */
     const uncarry = draft || mac ? null : carryTakeFrames((fps) => post({ type: 'take', fps }));
+    const uncopy = draft || mac ? null : carryFrameCopies((wants) => post({ type: 'copies', wants }));   // the pad, the stream, a TV and NDI (50d-5e-8)
     /*
       The ear's own port (PLAN 50d-5e-6). The ear on the audio clock posts
       each reading to this page and, from here on, to the worker as well, on
@@ -718,6 +722,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       clearInterval(readings);
       sized.disconnect();
       for (const [t, type, fn] of listeners) t.removeEventListener(type, fn);
+      uncopy?.();
       unwatch?.();
       uncarry?.();   // before the close: a take's word after it would be held for the next worker, which is told by its own open
       w.postMessage({ type: 'close' } satisfies ToWorker);

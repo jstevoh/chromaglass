@@ -10,8 +10,8 @@ import { padCaption } from '../../lib/padCaption';
 import type { MidiTarget } from '../../lib/midi';
 
 /**
- * The APC40's grid on the phone (PLAN 30c): the same three layouts, the same
- * pads, held as long as a finger is on them, through the same engine
+ * The APC40's grid on the phone (PLAN 30c, 51c-5): the same four layouts,
+ * the liquid pads held as long as a finger is on them, through the same engine
  * (lib/padDoor.ts into app/usePadHits.ts). Every feature ships its phone
  * version, and this is the controller's: a phone in the other hand is a
  * grid of pads too.
@@ -20,8 +20,10 @@ import type { MidiTarget } from '../../lib/midi';
  * from the APC40: row for row and pad for pad it is the same grid, and the
  * row of pickers under it is Track Select. A pen's pressure is the squeeze
  * (aftertouch's); a finger has none a browser can read, so it is a full one.
+ * Projectors shows its Decks pad here read-only; Decks and the crossfade are
+ * played on the phone's Mix sheet.
  */
-const LAYOUTS: PadLayout[] = ['tools-colours', 'liquids-colours', 'liquids-tools'];
+const LAYOUTS: PadLayout[] = ['tools-colours', 'liquids-colours', 'liquids-tools', 'projectors'];
 const ROWS = 5, COLS = 8;
 const liquidOf = (id?: string) => DEFAULT_LIQUID_TYPES.find(l => l.id === id);
 
@@ -29,12 +31,14 @@ const liquidOf = (id?: string) => DEFAULT_LIQUID_TYPES.find(l => l.id === id);
 function swatch(t: MidiTarget): string {
   if (t.kind === 'pad' && t.dye !== undefined) return PALETTE[t.dye]?.hex ?? '#888888';
   if (t.kind === 'dye') return PALETTE[t.paletteIndex]?.hex ?? '#888888';
+  if (t.kind === 'setting') return '#94a3b8';
   const liq = t.kind === 'pad' || t.kind === 'hand' ? liquidOf(t.liquid) : undefined;
   return liq?.own ?? liq?.color ?? '#5b6472';
 }
 function caption(t: MidiTarget, layout: PadLayout): string {
   if (t.kind === 'dye') return PALETTE[t.paletteIndex]?.name.split(' ').pop() ?? '';
   if (t.kind === 'hand') return t.tool ? PAD_TOOL_LABELS[t.tool] : liquidOf(t.liquid)?.name ?? '';
+  if (t.kind === 'setting') return t.key === 'projDeck' ? 'Decks' : '';
   if (t.kind !== 'pad') return '';
   // The grid's first column names its row, and Liquids × Tools' top row its columns.
   if (layout === 'liquids-tools') return t.tool ? PAD_TOOL_LABELS[t.tool] : '';
@@ -53,9 +57,13 @@ export function PhonePads({ testId = 'phone-pads', door, disabled = false }: {
   const doorRef = useRef<PadDoor | null>(null);
   doorRef.current = door !== undefined ? door : padDoor();
   const all = padLayoutBindings(layout, []);
-  const grid: (PadTarget | null)[] = Array.from({ length: ROWS * COLS }, () => null);
-  for (const b of all) if (b.source.number < ROWS * COLS && b.target.kind === 'pad') grid[(ROWS - 1 - Math.floor(b.source.number / COLS)) * COLS + (b.source.number % COLS)] = b.target;
-  const pickers = all.filter(b => b.source.number >= ROWS * COLS).sort((a, b) => a.source.channel - b.source.channel);
+  const grid: (MidiTarget | null)[] = Array.from({ length: ROWS * COLS }, () => null);
+  for (const b of all) {
+    if (b.source.kind === 'note' && b.source.number < ROWS * COLS && (b.target.kind === 'pad' || b.target.kind === 'setting')) {
+      grid[(ROWS - 1 - Math.floor(b.source.number / COLS)) * COLS + (b.source.number % COLS)] = b.target;
+    }
+  }
+  const pickers = all.filter(b => b.source.kind === 'note' && b.source.number >= ROWS * COLS).sort((a, b) => a.source.channel - b.source.channel);
 
   const squeezeOf = (e: ReactPointerEvent) => (e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 1);
   const down = (i: number, t: PadTarget) => (e: ReactPointerEvent<HTMLButtonElement>) => {
@@ -78,7 +86,7 @@ export function PhonePads({ testId = 'phone-pads', door, disabled = false }: {
 
   return (
     <div className="flex flex-col gap-1.5" data-testid={testId}>
-      <div className="grid grid-cols-3 gap-1" role="radiogroup" aria-label="Pad layout">
+      <div className="grid grid-cols-4 gap-1" role="radiogroup" aria-label="Pad layout">
         {LAYOUTS.map(l => (
           <button
             key={l}
@@ -115,14 +123,14 @@ export function PhonePads({ testId = 'phone-pads', door, disabled = false }: {
         {grid.map((t, i) => t && (
           <button
             key={`${layout}-${i}`}
-            onPointerDown={down(i, t)}
-            onPointerMove={move(i)}
-            onPointerUp={up(i)}
-            onPointerCancel={up(i)}
-            onLostPointerCapture={up(i)}
+            onPointerDown={t.kind === 'pad' ? down(i, t) : undefined}
+            onPointerMove={t.kind === 'pad' ? move(i) : undefined}
+            onPointerUp={t.kind === 'pad' ? up(i) : undefined}
+            onPointerCancel={t.kind === 'pad' ? up(i) : undefined}
+            onLostPointerCapture={t.kind === 'pad' ? up(i) : undefined}
             onContextMenu={e => e.preventDefault()}
-            disabled={disabled}
-            aria-label={padTargetLabel(t, id => liquidOf(id)?.name ?? id, d => PALETTE[d]?.name ?? `Dye ${d + 1}`)}
+            disabled={disabled || t.kind !== 'pad'}
+            aria-label={t.kind === 'pad' ? padTargetLabel(t, id => liquidOf(id)?.name ?? id, d => PALETTE[d]?.name ?? `Dye ${d + 1}`) : `Pad ${i + 1}: ${caption(t, layout)}`}
             className="group aspect-square min-h-[40px] p-0.5 disabled:opacity-65"
             data-testid={`${testId}-pad-${i}`}
           >
@@ -169,7 +177,11 @@ export function PhonePads({ testId = 'phone-pads', door, disabled = false }: {
           </button>
         ))}
       </div>
-      <p className="text-[13px] leading-snug text-muted">{PAD_LAYOUT_HELP[layout]} Hold a pad and it keeps going: Drip drips, Pour pours, Press presses.</p>
+      <p className="text-[13px] leading-snug text-muted">
+        {layout === 'projectors'
+          ? `${PAD_LAYOUT_HELP[layout]} On the phone, switch Decks and move the crossfade in Mix.`
+          : `${PAD_LAYOUT_HELP[layout]} Hold a pad and it keeps going: Drip drips, Pour pours, Press presses.`}
+      </p>
     </div>
   );
 }

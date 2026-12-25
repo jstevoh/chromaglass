@@ -28,6 +28,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { stallMark, STALL_SECONDS } from './nativesoakPage.mjs';
+import { domainAnswer } from './nativesoakOwn.mjs';
 import {
   framesShort, gapsRead, listProcesses, ourProcesses, plateSlow, PROBE_MAX_HOLD, PROBE_MAX_SHARE, PROBE_TOOLS, probeBlind, probeHold, probeMark,
   probePoll, probeReport, probesSeen, probeSpans, probeState, probeWatcher, psRows, stampMinutes, stampPageRows,
@@ -56,22 +57,24 @@ const base = [
   '  200    50 node scripts/nativesoak.mjs --minutes 180',
 ];
 const NET = '  152     1 ' + WK + '/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking';
+// `launchctl print pid/N`'s services block, naming these processes.
+const domain = (...pids) => `pid/101 = {\n\tservices = {\n${pids.map((p) => `\t\t ${p}      -  \tcom.apple.WebKit.x\n`).join('')}\t}\n}\n`;
 const seenIn = (extra) => {
   const rows = psRows([...base, ...extra].join('\n'));
-  return probesSeen(rows, ourProcesses(rows, 100, new Set([90]), 'ChromaGlassNative'));
+  return probesSeen(rows, ourProcesses(rows, 100, new Set([150, 151, 152]), 'ChromaGlassNative'));
 };
 {
   const rows = psRows(base.join('\n') + '\n\nnot a row\n  12 x y\n');
   check('ps: seven rows read, and a line that is not two numbers and a command is left out', rows.length === 7 && rows[3].pid === 101 && rows[3].ppid === 100 && rows[3].args.endsWith('/tmp/q.js'), `${rows.length} rows`);
-  const ours = ourProcesses(rows, 100, new Set([90]), 'ChromaGlassNative');
-  check('ours: the app under the caffeinate, and the page and GPU processes that began after the soak; not the caffeinate, which draws nothing', same([...ours.pids].sort((a, b) => a - b), [101, 150, 151]), [...ours.pids].join(' '));
+  const ours = ourProcesses(rows, 100, new Set([150, 151, 152]), 'ChromaGlassNative');
+  check('ours: the app under the caffeinate, and its page and GPU processes; not the caffeinate, which draws nothing', same([...ours.pids].sort((a, b) => a - b), [101, 150, 151]), [...ours.pids].join(' '));
   // A soak that starts the app with nothing in front of it: the pid it was given is the app, and stays.
   const bare = psRows(base.filter((l) => !/caffeinate/.test(l)).join('\n'));
-  check('ours: an app started with no caffeinate in front is still ours', ourProcesses(bare, 101, new Set([90]), 'ChromaGlassNative').pids.has(101));
+  check('ours: an app started with no caffeinate in front is still ours', ourProcesses(bare, 101, new Set([150, 151, 152]), 'ChromaGlassNative').pids.has(101));
   // The Networking process began after the soak too, but it draws no frame.
   const net = psRows([...base, NET].join('\n'));
-  check('ours: a WebKit process that does not draw (Networking) is not', !ourProcesses(net, 100, new Set([90]), 'ChromaGlassNative').pids.has(152) && ourProcesses(net, 100, new Set([90]), 'ChromaGlassNative').pids.has(151));
-  check('ours: a WebKit process that was there before the soak is not', !ours.pids.has(90));
+  check('ours: a WebKit process that does not draw (Networking) is not', !ourProcesses(net, 100, new Set([150, 151, 152]), 'ChromaGlassNative').pids.has(152) && ourProcesses(net, 100, new Set([150, 151, 152]), 'ChromaGlassNative').pids.has(151));
+  check('ours: a WebKit process launchd does not list as the app\'s is not', !ours.pids.has(90));
 
   const aimed = [
     ['heap on the WebContent by pid', ['  300   250 heap 150']],
@@ -112,10 +115,33 @@ const seenIn = (extra) => {
 
   // A probe row names WebKit in its arguments; if it were taken for a WebKit process it would become one of ours, and then a second probe aimed at the first probe's pid would count.
   const r2 = psRows([...base, '  300   250 heap com.apple.WebKit.WebContent', '  301   250 vmmap 300'].join('\n'));
-  const o2 = ourProcesses(r2, 100, new Set([90]), 'ChromaGlassNative');
+  const o2 = ourProcesses(r2, 100, new Set([150, 151, 152]), 'ChromaGlassNative');
   check('ours: a probe that names the page is not itself one of our processes', !o2.pids.has(300) && same(probesSeen(r2, o2).map((p) => p.pid), [300]));
   const gone = psRows(['    1     0 /sbin/launchd', '  300   250 heap 4242'].join('\n'));
   check('ours: with the app gone from the list, nothing else becomes ours', probesSeen(gone, ourProcesses(gone, 100, new Set(), 'ChromaGlassNative')).length === 0);
+}
+
+// ── 1b. Whose page a probe is on (54r-1n-s13) ────────────────────────────────────────────────────
+/*
+  The watcher end to end with a made list: a browser's page process (400)
+  that began after the soak, beside the app's (150). Before, "began after the
+  soak" made 400 the soak's, and a heap on it forgave the soak its seconds.
+*/
+{
+  const theirs = '  400     1 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent';
+  const look = async (probeRow) => {
+    const w = probeWatcher({ appPid: 100, appBin: '/opt/cg/mac/.build/release/ChromaGlassNative', ps: async () => [...base, theirs, probeRow].join('\n'), domainText: async (pid) => (pid === 101 ? domain(150, 151) : domain()), clock: () => 1000 });
+    await w.look();
+    return w.state.open;
+  };
+  const other = await look('  300   250 heap 400'), mine = await look('  300   250 heap 150');
+  check('watcher: a heap on another app\'s page process is not seen', !other, JSON.stringify(other));
+  check('watcher: a heap on the app\'s own page process is', !!mine && same(mine.tools, ['heap']), JSON.stringify(mine));
+  // launchd could not be asked: a probe on a page nobody can place is a look that could not see.
+  const w = probeWatcher({ appPid: 100, appBin: '/opt/cg/mac/.build/release/ChromaGlassNative', ps: async () => [...base, '  300   250 heap 150'].join('\n'), domainText: async () => null, clock: () => 1000 });
+  await w.look();
+  check('watcher: a heap on a page launchd could not be asked about is a blind look, not a clean one', w.state.blind === 1 && w.state.polls === 0, `${w.state.blind} blind, ${w.state.polls} clean or seen`);
+  check('launchctl: a process with no domain of its own (exit 125) has answered; any other failure has not', domainAnswer({ code: 125 }, '') === '' && domainAnswer({ code: 1 }, '') === null && domainAnswer({ killed: true }, '') === null && domainAnswer(null, 'x') === 'x');
 }
 
 // ── 2. Looks into spans ──────────────────────────────────────────────────────────────────────────
@@ -373,7 +399,7 @@ const says = (v) => `short ${JSON.stringify(v.short)}, slow ${JSON.stringify(v.s
   try {
     const app = start('cg-soak-standin');
     const child = start('cg-soak-child');
-    const w = probeWatcher({ appPid: app.pid, webkitBefore: new Set(), appBin: '/opt/cg/cg-soak-standin', ps });
+    const w = probeWatcher({ appPid: app.pid, appBin: '/opt/cg/cg-soak-standin', ps });
     for (let i = 0; i < 50 && !(listed(app, 'cg-soak-standin') && listed(child, 'cg-soak-child')); i++) { await w.look(); await sleep(100); }
     check('live: ps answers here and lists the stand-in app under its name', listed(app, 'cg-soak-standin') && w.state.polls > 0 && w.state.blind === 0, `${w.state.polls} looks, ${w.state.blind} blind, ${psRows(last).length} rows`);
     check('live: with no probe running, none is seen', w.state.spans.length === 0 && !w.state.open);
@@ -411,7 +437,7 @@ const says = (v) => `short ${JSON.stringify(v.short)}, slow ${JSON.stringify(v.s
   // The watcher's own promises, with a ps that is made to fail.
   let calls = 0, answer = () => Promise.reject(new Error('no ps'));
   let now = 1000;
-  const w = probeWatcher({ appPid: 100, webkitBefore: new Set([90]), appBin: '/opt/cg/mac/.build/release/ChromaGlassNative', ps: () => { calls++; return answer(); }, clock: () => now });
+  const w = probeWatcher({ appPid: 100, appBin: '/opt/cg/mac/.build/release/ChromaGlassNative', ps: () => { calls++; return answer(); }, domainText: async (pid) => (pid === 101 ? domain(150, 151) : domain()), clock: () => now });
   await w.look(); answer = () => { throw new Error('thrown, not rejected'); }; await w.look(); answer = async () => ''; await w.look();
   check('watcher: a ps that rejects, throws or prints nothing is a blind look, and nothing is thrown', w.state.blind === 3 && w.state.polls === 0 && w.spans().length === 0 && calls === 3);
   let release; answer = () => new Promise((r) => { release = r; });
@@ -436,7 +462,7 @@ const says = (v) => `short ${JSON.stringify(v.short)}, slow ${JSON.stringify(v.s
   const src = readFileSync(new URL('./nativesoak.mjs', import.meta.url), 'utf8');
   const code = src.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
   const has = (re) => re.test(code);
-  check('wiring: the soak looks every second, in its minute loop', has(/await sleep\(1000\);\s*\n\s*probes\.look\(\);/) && has(/const probes = probeWatcher\(\{ appPid: child\.pid, webkitBefore, appBin \}\)/));
+  check('wiring: the soak looks every second, in its minute loop', has(/await sleep\(1000\);\s*\n\s*probes\.look\(\);/) && has(/const probes = probeWatcher\(\{ appPid: child\.pid, appBin \}\)/));
   check('wiring: the frames, plate and gap marks are judged through the probe sums, and the old lines are gone', has(/const short = judged\.filter\(\(m\) => framesShort\(m, FPS\)\);/) && has(/const slowPlate = pageRows\.filter\(\(r\) => plateSlow\(r, FPS\)\);/) && has(/stream\(gapRead\.left === 0\)/) && !has(/m\.video < need/) && !has(/stream\(s\.gapsOver2s === 0\)/) && !has(/r\.plateFps >= 0\.9 \* FPS/));
   const iStamp = code.indexOf('stampPageRows(page?.rows, probeSpans);'), iPage = code.indexOf("writeFileSync(join(OUT, 'page.json')"), iWatch = code.indexOf('watchMarks(page?.rows');
   check('wiring: the page\'s rows are stamped before page.json is written and before the stall mark reads them', iStamp > 0 && iStamp < iPage && iStamp < iWatch && has(/await probes\.settled\(\);\s*\n\s*const probeSpans = probes\.spans\(\);\s*\n\s*stampMinutes\(minutes, probeSpans, tStream\);/));
