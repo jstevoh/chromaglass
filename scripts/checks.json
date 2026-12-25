@@ -2816,6 +2816,38 @@
       ]
     },
     {
+      "name": "The Metal wall keeps two frames waiting when its refresh asks for them",
+      "shard": "logic",
+      "run": "npm run wallqueue",
+      "why": [
+        "PLAN 13-native-1h-2n: on the show Mac the 4K projector wall presented 57.9 frames a second of 60, with 93",
+        "repeated refreshes and 93 thrown frames in ninety seconds: the wall kept one frame waiting, so a frame that",
+        "landed a hair after its refresh cost that refresh (a repeat) and then the frame behind it (a drop). The rule",
+        "is now native/metal/CGWallQueue.h, plain C++, which this check compiles with the machine's own compiler and",
+        "runs against a made producer worked by hand: one slot gives a repeat and a drop for every late frame (90 and",
+        "90 at the reading's rate), two slots give 1 repeat and no drop, in order, nothing lost or shown twice, never",
+        "more than two waiting; a free-running producer keeps the newest-wins rule. It also holds the skipped-refresh",
+        "and pause arithmetic, pins CGMetalWall.mm to the rule, and holds the app's copy as a link. Whether the wall",
+        "then shows every refresh is the show Mac's reading (docs/plan/needs/13-native-1h-2n-mbp.md), never a gate."
+      ]
+    },
+    {
+      "name": "The laptop's plate returns to the rung it was left on when a wall closes",
+      "shard": "logic",
+      "run": "npm run rungsreturn",
+      "why": [
+        "PLAN 13-native-1h-2m: on the show Mac, closing the 4K projector wall left the laptop's plate at half its",
+        "pixels (663x342 of 1326x684) at 4 and 24 seconds and whole again only by 44. The wall's ladder and the",
+        "laptop's share no rung the plate had climbed to, so the governor reopened the laptop on its launch rung",
+        "and climbed again. src/engine/governor.ts now remembers the rung each ladder was left on and opens there",
+        "when a stage comes or goes. This drives the engine's own feed as setStage does, on made frames: left on",
+        "512 at 2, back on 512 at 2 in the same call (before: 512 at 1), held for twenty seconds, and the wall",
+        "attached again opens where the wall was left. Controls: a launch with the wall up opens the laptop as",
+        "before, a wall resized keeps a rung it fell to, a fresh renderer forgets. What it cannot see is the Mac's",
+        "own clock after the wall closes (docs/plan/needs/13-native-1h-2n-mbp.md)."
+      ]
+    },
+    {
       "name": "The plate's surfaces by mach port: the helper's choice, the edits to Dawn, the reader of the app's line",
       "shard": "logic",
       "run": "npm run surfaceports",
@@ -6294,8 +6326,9 @@
         "Classic's fastest face went 2.75 times sixty's, capped, 579 cells a step on",
         "the MacBook Pro. A step twice as long must carry about twice as far (2.4 at",
         "most, the window's end too), nothing capped, and a control lab with a film's",
-        "pull whole at the thread's width must fail (19ak-54: a film's pull is slowed",
-        "as a thread's is). About 15 minutes on SwiftShader at 512²."
+        "pull whole at the thread's width must move as much and grow too fast. Since",
+        "13-native-1h-2i a film's edge is laid as a body's, with Film Hold's push on",
+        "it. About 15 minutes on SwiftShader at 512²."
       ]
     },
     {
@@ -7056,6 +7089,23 @@
         "Shape 0.6 goes in, on -0.6 out, between flat glasses it stays put; two",
         "drops on one radius close; no oil made or lost. 600 steps on the Mac;",
         "about twenty minutes on software WebGPU at its least, 150."
+      ]
+    },
+    {
+      "name": "An edge of oil keeps no steps at the solver grid's pitch",
+      "shard": "plate",
+      "run": "npm run edgesteps",
+      "timeout": 15,
+      "why": [
+        "PLAN 13-native-1h-2i: on a 4K projector every edge of oil stood in",
+        "square steps about eight pixels long, one cell of the 512² grid. The",
+        "tension was laid by two laws along one edge, and teeth grew where",
+        "they met: Classic's rims strayed 0.136 of a cell from their own",
+        "smooth line after three steps, from 0.042 as laid. Asked at 512² and",
+        "384², at most 0.05 (0.10 at the 95th percentile) and smoother than",
+        "the lay; round drops read 0.015, a drop with teeth 0.121, and the",
+        "control (each cell choosing its own law) 0.130 and must fail. About",
+        "three minutes on software WebGPU."
       ]
     },
     {
