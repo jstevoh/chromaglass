@@ -57,7 +57,7 @@ const check = (what, ok, why) => { console.log(`${ok ? 'ok  ' : 'FAIL'}  ${what}
   'none' (a page with no `heard` in its debug state). `blind: [from, to]` is a
   page whose debug state cannot be read between those times, though it draws.
 */
-function standIn({ stall = null, heard = 'music', live = true, blind = null, still = false } = {}) {
+function standIn({ stall = null, heard = 'music', live = true, blind = null, still = false, sound = null } = {}) {
   let now = 0, seq = 0;
   const timers = [];
   const calls = { keysSet: 0, keysRemove: 0, start: [], state: 0, stop: 0 };
@@ -78,6 +78,12 @@ function standIn({ stall = null, heard = 'music', live = true, blind = null, sti
     chromaglassMusic: (src) => { songAt = now; audio.currentSrc = `https://x${src}`; return { src }; },
     chromaglassGo: (id) => { plate = id; },
     chromaglassDebug: () => { if (blind && now >= blind[0] && now < blind[1]) throw new Error('no debug state'); return ({ webgpu: { frames: still ? 0 : Math.floor(drawn() / 1000 * 30) + 61 }, plate, ...(heard === 'none' ? {} : { heard: { volume: level(), energy: 0 } }) }); },
+  };
+  // The door on the song's road (src/app/soundDoor.ts): a level on the element's node that is there one second in thirty, and the states a test names.
+  let asked = 0;
+  if (sound) window.chromaglassSound = () => {
+    if (sound.throws) throw new Error('no road');
+    return { element: { t: audio.currentTime, d: 100, muted: false, volume: 1, error: null }, road: sound.noRoad ? null : { state: 'running', track: 'live', peak: sound.unread || !asked++ ? null : now % 30_000 < 1000 ? sound.peak : 0 }, ear: { stream: 'live', context: { state: sound.ear ?? 'running' } } };
   };
   if (live) window.__cgLive = {
     keys: { set: async () => { calls.keysSet++; }, remove: async () => { calls.keysRemove++; } },
@@ -296,6 +302,14 @@ const W = 1; // nativesoak.mjs's WARMUP, in minutes
   const row = out.rows.find((r) => r.t > 120 && r.t <= 180);
   check('show, a page that cannot be read for 3 s: nobody saw a frame, so the stall mark fails', stall.ok === false && row.stall >= 3 && row.stall <= 3.6, stall.why);
   check('show, a page that cannot be read for 3 s: those looks count as no level, and a minute of music still passes', sound.ok === true && row.heard.deaf >= 5 && row.heard.deaf <= 7, `${row.heard.deaf} looks with no level; ${sound.why}`);
+}
+{
+  // A silent ear, and the row that says where the sound stopped (54r-1n-s6).
+  const rowsOf = async (sound) => (await ask({ stream: false, page: { heard: 'silent', sound } })).out;
+  const downstream = await rowsOf({ peak: 0.6, ear: 'suspended' }), dry = await rowsOf({ peak: 0 }), own = await rowsOf({ noRoad: true }), unread = await rowsOf({ unread: true }), broken = await rowsOf({ throws: true }), old = await rowsOf(null);
+  check("a silent minute whose song reached its own node says so, with the ear's context beside it", downstream.rows.length >= 4 && downstream.rows.every((r) => r.road === 0.6 && r.sound.ear.context.state === 'suspended' && r.sound.element.d === 100), JSON.stringify(downstream.rows[1]));
+  check('a silent minute whose song gave its node nothing reads 0 there, not null', dry.rows.length >= 4 && dry.rows.every((r) => r.road === 0), dry.rows.map((r) => r.road).join(' '));
+  check('no such node (Chromium), a level never read, a door that throws, or an app without the door: the level is null and the soak goes on', [own, unread, broken, old].every((o) => !o.error && o.rows.length >= 4 && o.rows.every((r) => r.road === null)) && /no road/.test(broken.rows[0].sound.error) && old.rows[0].sound === null, '');
 }
 for (const [heard, what] of [['silent', 'a silent page'], ['held', 'a page whose level never moves'], ['none', 'a page that reports no level']]) {
   const { out } = await ask({ stream: false, page: { heard } });

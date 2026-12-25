@@ -20,7 +20,7 @@
 import { createServer } from 'node:http';
 import { createServer as createTlsServer } from 'node:https';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { extname, join, normalize, resolve } from 'node:path';
 import { hostname, networkInterfaces } from 'node:os';
@@ -38,6 +38,7 @@ import { LOOPBACK, isLaptop } from './laptop.js';
 import { createAssistantGuard, readAssistantMode } from './assistant.js';
 import { assistantLicensed, assistantRefusal, effectiveAssistantMode, writeAssistantSwitch } from './assistantLicence.js';
 import { serveMusicFile } from './assistantMusic.js';
+import { sendFile } from './sendFile.js';
 import { updatesCall } from './assistantUpdates.js';
 import { OSC_IN_BINDS, RELAY_OUTPUTS, oscInMode, outputsCall } from './assistantOutputs.js';
 import { createTvPairing, TV_KEY } from './tv-pairing.js';
@@ -156,6 +157,8 @@ const MIME = {
   // octet-stream than a desktop browser, which sniffs it.
   '.mp4': 'video/mp4',
   '.webm': 'video/webm',
+  // The music shelf. Sent as octet-stream until 54r-1n-s6.
+  '.mp3': 'audio/mpeg',
 };
 
 if (!existsSync(DIST)) {
@@ -267,11 +270,11 @@ const handle = (req, res) => {
     filePath = join(DIST, 'index.html');   // SPA fallback, same as Firebase
   }
 
-  res.writeHead(200, {
-    'Content-Type': MIME[extname(filePath)] ?? 'application/octet-stream',
-    'Cache-Control': 'no-cache',
+  sendFile(req, res, filePath, {
+    type: MIME[extname(filePath)] ?? 'application/octet-stream',
+    size: statSync(filePath).size,
+    cache: 'no-cache',
   });
-  createReadStream(filePath).pipe(res);
 };
 const server = createServer(handle);
 
