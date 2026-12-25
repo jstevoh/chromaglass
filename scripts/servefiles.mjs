@@ -32,8 +32,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { port } from './ports.mjs';
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = Number(process.env.SERVEFILES_PORT ?? 4391);
+const PORT = port(4391, 'SERVEFILES_PORT');
 const DIR = mkdtempSync(join(tmpdir(), 'servefiles-'));
 const DIST = join(DIR, 'dist');
 /** Large enough that a dropped request leaves the server mid-file, with bytes that say where they came from. */
