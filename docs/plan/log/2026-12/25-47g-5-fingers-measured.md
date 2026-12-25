@@ -41,9 +41,13 @@ The ripple grows 2.6 times in 100 s with the oil and not at all without it (the 
 
 **The check.** `scripts/layerpull.mjs`, three lines on that heap:
 
-- **3. heap**: within 10 s the film ahead of the drop is under 0.8 of its depth and a rim over 1.2 stands past it, the water kept to 1e-5. Reads 0.584 at 9.1 mm, 1.48 at 11.4 mm, 7.1e-8.
-- **c3. no oil**: the same heap with no oil keeps the film ahead within 5%. Reads 0.999 and 1.00.
-- **4. fingers** (only with `--fingers`; eleven minutes on a software GPU): the band's ring ripples by 0.1 at four cells or more by 100 s. FINGERS_LINE. `--owed=fingers` excuses it only while the cell is coarser than 0.1 mm; `--n=512` (step shortened by the cell's square, so the sub-steps stay at 17 and the limiter of 47g-11 stays out of it) must pass.
+- **3. heap**: within 10 s the film just ahead of the drop is under 0.8 of its depth (within half a heap radius of the edge) and a rim over 1.2 stands past it (within one radius), the water kept to 1e-5 with and without oil. Reads 0.584 at 9.1 mm, 1.48 at 11.4 mm (the edge is at 8 mm), 6.1e-6 over the 100 s run.
+- **c3. no oil**: the same heap with no oil, read over the seven rings where the oil made its shape (9.1 to 11.4 mm), keeps the film within 5%, and the heap itself has moved. Reads 0.999 to 1.001; moved 0.038 of the film's depth.
+- **4. fingers** (only with `--fingers`; over twenty minutes on a software GPU): by 100 s the rings from the drop's edge to the rim ripple by 0.1, six cells or more crest to crest, and by twice the no-oil heap's ripple over the same rings. Reads owed at 128: 0.0059 at the start, 0.0071 at 10 s, 0.0156 at 100 s on the ring at 9.9 mm, against 0.0055 with no oil; strongest mode 22 round the ring, 2.82 mm crest to crest, 7.2 cells. `--owed=fingers` excuses it only while the cell is coarser than 0.1 mm and the ripple is still twice the control's; `--n=512` (step shortened by the cell's square, so the sub-steps stay at 17 and the limiter of 47g-11 stays out of it) is run without `--owed` and must pass.
+
+The modes the measure leaves out as the square grid's own (multiples of 4) are printed beside it: 0.054 at 100 s, three times the ripple. So on this grid the square's print on a round front is still louder than the instability, one more reason the look is not there at 128.
+
+One review pass of the check (the check-skeptic) found twelve ways the first draft could pass or be excused on nothing; all are closed in the script and said in its comments. The ones that changed a bar: the control was read at its own thinnest ring and not where the oil made its shape; "just ahead" was a word and not a position; the spacing bar of four cells could not fail (the measure drops anything shorter); an owed line was excused even at zero ripple; a malformed `--n` ran 128 without saying so. The numbers above are from the run after those changes and match the run before them.
 
 `npm run layerpull` reads 5 of 9 in the cloud where main reads 3 of 7: the four reds are lines 1 and 2, 47g-10's, to the digit as on main.
 
@@ -55,5 +59,5 @@ The ripple grows 2.6 times in 100 s with the oil and not at all without it (the 
 ## Notes
 - **47g-5**: stays open, narrowed again. The instability is in the layer (ripple 0.0059 → 0.0156 in 100 s on the GPU, 0.021 → 0.172 in 200 s on the strip; flat without oil), and line 4 of `layerpull` is the measure the 47g-2 note asked for. What it waits on: the reading at 512 on a Mac (`docs/plan/needs/47g-5-fingers-metal.md`), then 47g-18. Not a look: at the layer's viscosity floor it takes minutes of plate time to reach a tenth, on a drop a twentieth of a millimetre deep.
 - **47g-11**: not needed for the reading at 512 if the step is shortened by the cell's square, as line 4 does (17 sub-steps at any grid). It is still needed for the app, whose step is not shortened.
-- **47g-10**: untouched; its four reds read as on main (dye off 4.56e-5 and 1.45e-5, the alcohol rim 0.121 → 0.158 → 0.154 → 0.193, the soap centre 0.991).
+- **47g-10**: `layerpull` is in no shard of `scripts/checks.json`, so nothing runs lines 3 and c3 but a hand; it cannot be registered while its four reds stand, so registering it (lines 3 and c3 in a lab shard, about 7 minutes) is part of closing 47g-10. Otherwise untouched; its four reds read as on main (dye off 4.56e-5 and 1.45e-5, the alcohol rim 0.121 → 0.158 → 0.154 → 0.193, the soap centre 0.991).
 - **38w-3b**, **38w-3g**: the pour's streaks line is not helped by this. Its plate is 1 mm deep with no heap; this instability wants a drop twenty times thinner on a film five hundred times thinner.

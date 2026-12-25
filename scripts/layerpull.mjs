@@ -21,10 +21,12 @@
  *                 times thinner: within 10 s the film just ahead of the drop
  *                 is pulled to under 0.8 of its depth and a rim over 1.2
  *                 stands ahead of that; the layer's water kept within 1e-5.
- *   c3. no oil    The same heap with no oil on it: the film ahead keeps its
- *                 depth within 5%.
- *   4.  fingers   (`--fingers` only) by 100 s the thinned band's ring ripples
- *                 by 0.1 of its own depth at a spacing of four cells or more.
+ *   c3. no oil    The same heap with no oil on it: over the rings where the
+ *                 oil thinned and heaped the film, it keeps its depth within
+ *                 5%, while the heap itself has moved (the layer stepped).
+ *   4.  fingers   (`--fingers` only) by 100 s the rings from the drop's edge
+ *                 to the rim ripple by 0.1 of their own depth, six cells or
+ *                 more crest to crest, and by twice the no-oil heap's ripple.
  *
  * The heaped drop (PLAN 47g-5). Troian, Herbolzheimer and Safran (PRL 65, 333,
  * 1990) put the fingers of a spreading surfactant drop down to "a thin layer
@@ -61,29 +63,47 @@
  *   equations, and nothing in them picks its spacing: the cut-off is under
  *   the cell. That is why line 4 is owed for the grid and not for a kernel.
  *
- * Line 4 is slow (100 s of plate time is eleven minutes on a software GPU),
- * so it runs only when asked, and it takes the grid: `--n=512` reads a 0.1 mm
+ * Line 4 is slow (100 s of plate time, with and without oil, is over twenty
+ * minutes on a software GPU), so it runs only when asked, and it takes the grid: `--n=512` reads a 0.1 mm
  * cell, with the step shortened by the square of the cell so the layer takes
  * the same seventeen sub-steps a step it takes at 128 (under its ceiling of
  * 32; with the step left at 0.05 s a 512 grid asks for about 260 and the face
  * limiter, not the physics, shapes the ring: PLAN 47g-11). `--owed=fingers`
  * excuses it only while the cell is coarser than 0.1 mm, the size at which
- * the plan asks for the reading; on a finer grid it must pass.
+ * the plan asks for the reading, and only while the ripple is still twice
+ * the no-oil heap's; on a finer grid it must pass.
  *
  *   npm run layerpull
  *   npm run layerpull -- --fingers --owed=fingers            (128: owed)
- *   npm run layerpull -- --fingers --n=512 --owed=fingers    (a Mac: must pass)
+ *   npm run layerpull -- --fingers --n=512                   (a Mac: must pass)
+ *
+ * The last line carries no `--owed`: a line that passes while owed fails
+ * ("no longer owed"), and at 512 a miss is not excused either, so with the
+ * id there neither outcome could print green.
  */
 import { openLab } from './lab.mjs';
 
 const IDS = ['fingers'];
 const flag = process.argv.find((a) => a.startsWith('--owed='));
 const owed = new Set(flag ? flag.slice('--owed='.length).split(',').filter(Boolean) : []);
+/*
+  A number argument is read strictly. The first draft fell back to the
+  default on anything it could not read, so `--n 512` (a space, not `=`) or
+  `--n=abc` ran the 128 grid and printed a green owed line for a reading that
+  was never taken. Now a malformed or unknown argument is a FAIL before the
+  lab opens.
+*/
+const badArgs = [];
 const num = (key, fallback) => {
-  const a = process.argv.find((x) => x.startsWith(`--${key}=`));
-  const v = a ? Number(a.slice(key.length + 3)) : NaN;
-  return Number.isFinite(v) && v > 0 ? v : fallback;
+  const a = process.argv.slice(2).find((x) => x === `--${key}` || x.startsWith(`--${key}=`));
+  if (!a) return fallback;
+  const v = Number(a.slice(key.length + 3));
+  if (a === `--${key}` || !Number.isFinite(v) || v <= 0) { badArgs.push(`${a} (write --${key}=<number>)`); return fallback; }
+  return v;
 };
+for (const a of process.argv.slice(2)) {
+  if (!(a === '--fingers' || a.startsWith('--owed=') || a === '--n' || a.startsWith('--n=') || a === '--seconds' || a.startsWith('--seconds='))) badArgs.push(`${a} (not an argument of this check)`);
+}
 const FINGERS = process.argv.includes('--fingers');
 
 let failed = 0, passed = 0;
@@ -117,9 +137,25 @@ const HEAP_N = Math.round(num('n', 128));
 const HEAP_STEP = STEP * (128 / HEAP_N) ** 2;
 const HEAP_SECONDS = 10;
 const FINGER_SECONDS = num('seconds', 100);
+/*
+  Two limits on those arguments, both found by review. The layer caps one step
+  at 0.1 s (stepCarrierWet), so a grid coarser than 128, whose scaled step
+  would be longer than that, would run less time than the line prints. And a
+  `--seconds` at or under the heap line's 10 s asks for a negative number of
+  steps. Either is refused rather than run.
+*/
+if (!Number.isInteger(num('n', 128)) || HEAP_N < 128) badArgs.push(`--n=${num('n', 128)} (a whole number, 128 or more: the layer caps a step at 0.1 s, so a coarser grid's scaled step would not run its seconds)`);
+if (FINGER_SECONDS <= HEAP_SECONDS) badArgs.push(`--seconds=${FINGER_SECONDS} (more than the heap line's ${HEAP_SECONDS} s)`);
 const FINGER_BAR = 0.1;
 const FINGER_CELL_MM = 0.1;
+const FINGER_CELLS = 6;
+const HEAP_MOVED = 0.001;
 
+if (badArgs.length) {
+  check('every argument is one this check reads', false, [...new Set(badArgs)].join('; '));
+  console.log(`${passed}/${passed + failed}`);
+  process.exit(1);
+}
 const { page, close } = await openLab();
 try {
   const run = (mode, depth, times) => page.evaluate(async ([N, STEP, R0, THIN, mode, depth, times]) => {
@@ -231,6 +267,9 @@ try {
     and none shorter than four cells crest to crest, which a grid cannot
     carry as a shape. What is left, as an rms over the ring's own mean, is
     the measure the plan's CPU studies used (bar 0.1), so the numbers compare.
+    The multiples of 4 are not thrown away unseen: their rms is returned as
+    `grid` and printed beside the ripple, so a finger that happens to come at
+    20 or 24 round the ring shows in the line instead of vanishing from it.
   */
   const heap = (cover, times) => page.evaluate(async ([n, step, H, cover, times]) => {
     await lab.create(n, n, true, H.DISH);
@@ -259,17 +298,17 @@ try {
         mean += v[k];
       }
       mean /= M;
-      let pow = 0, top = 0, topM = 0;
+      let pow = 0, grid = 0, top = 0, topM = 0;
       const mMax = Math.floor((Math.PI * rc) / 2);
       for (let m = 6; m <= mMax; m++) {
-        if (m % 4 === 0) continue;
         let re = 0, im = 0;
         for (let k = 0; k < M; k++) { const a = (2 * Math.PI * m * k) / M; re += v[k] * Math.cos(a); im += v[k] * Math.sin(a); }
         const amp = (2 * Math.hypot(re, im)) / M / Math.max(mean, 1e-9);
+        if (m % 4 === 0) { grid += (amp * amp) / 2; continue; }
         pow += (amp * amp) / 2;
         if (amp > top) { top = amp; topM = m; }
       }
-      return { rc, mean, ripple: Math.sqrt(pow), topM };
+      return { rc, mean, ripple: Math.sqrt(pow), grid: Math.sqrt(grid), topM };
     };
     const read = async (t) => {
       const layer = await lab.solver().readLayer();
@@ -283,8 +322,9 @@ try {
     const reads = [await read(0)];
     let t = 0;
     for (const target of times) {
+      // In runs of 200, not one call: at 512 the 100 s are 28,800 steps, and one call that long gives the page no turn until it ends.
       const steps = Math.round((target - t) / step);
-      await lab.step(steps, params);
+      for (let left = steps; left > 0; left -= 200) await lab.step(Math.min(200, left), params);
       t += steps * step;
       reads.push(await read(t));
     }
@@ -293,45 +333,91 @@ try {
 
   const cellMm = (1000 * HEAP.DISH) / HEAP_N;
   const edge = HEAP.R * HEAP_N;
+  const edgeMm = 1000 * HEAP.DISH * HEAP.R;
   const filmH = HEAP.FILM_MM / HEAP.DROP_MM;
   /*
     The shape of one read, in units of the film's depth: the thinnest ring
     past the heap's edge, the highest ring past THAT (the rim, which is ahead
     of the thinned band; without "past that" the drop's own foot, which is
     thicker than any rim, is what a maximum finds), and the worst ripple on
-    the rings from the heap's edge out to the rim.
+    the rings from the heap's edge out to the rim. That stretch takes in the
+    drop's advancing foot as well as the thinned film, on purpose: the
+    experiments' fingers grow at the drop's front, where it meets the film it
+    has thinned. So that a foot rippling for a reason of its own cannot count,
+    line 4 reads the no-oil heap over the same rings at the same time and asks
+    for twice its ripple.
   */
-  const shape = (read) => {
+  const shape = (read, to = null) => {
     const out = read.rings.filter((q) => q.rc > edge);
     const thinnest = out.reduce((a, q) => (q.mean < a.mean ? q : a));
     const ahead = out.filter((q) => q.rc > thinnest.rc);
     const rimRing = ahead.length ? ahead.reduce((a, q) => (q.mean > a.mean ? q : a)) : thinnest;
-    const band = out.filter((q) => q.rc <= rimRing.rc);
+    const band = out.filter((q) => q.rc <= (to ?? rimRing.rc));
     const worst = (band.length ? band : out).reduce((a, q) => (q.ripple > a.ripple ? q : a));
-    return { thin: thinnest.mean / filmH, thinMm: thinnest.rc * cellMm, rim: rimRing.mean / filmH, rimMm: rimRing.rc * cellMm, ripple: worst.ripple, rippleMm: worst.rc * cellMm, topM: worst.topM, spacingMm: worst.topM ? (2 * Math.PI * worst.rc * cellMm) / worst.topM : 0 };
+    return { thin: thinnest.mean / filmH, thinRc: thinnest.rc, thinMm: thinnest.rc * cellMm, rim: rimRing.mean / filmH, rimRc: rimRing.rc, rimMm: rimRing.rc * cellMm, ripple: worst.ripple, grid: worst.grid, rippleMm: worst.rc * cellMm, topM: worst.topM, spacingMm: worst.topM ? (2 * Math.PI * worst.rc * cellMm) / worst.topM : 0 };
   };
   const said = (s) => `film ahead ${s.thin.toFixed(3)} of its depth at ${s.thinMm.toFixed(1)} mm, rim ${s.rim.toFixed(2)} at ${s.rimMm.toFixed(1)} mm`;
 
-  const oiled = await heap(HEAP.COVER, FINGERS ? [HEAP_SECONDS, FINGER_SECONDS] : [HEAP_SECONDS]);
-  const bare = await heap(0, [HEAP_SECONDS]);
+  const times = FINGERS ? [HEAP_SECONDS, FINGER_SECONDS] : [HEAP_SECONDS];
+  const oiled = await heap(HEAP.COVER, times);
+  const bare = await heap(0, times);
   const made = oiled.every((r) => r.rings) && bare.every((r) => r.rings);
-  if (!made) {
-    check('3. heap: the heaped drop has a layer to read', false, 'readLayer gave nothing for the heap');
+  const finite = made && [...oiled, ...bare].every((r) => Number.isFinite(r.sum) && r.rings.every((q) => Number.isFinite(q.mean) && Number.isFinite(q.ripple)));
+  if (!made || !finite) {
+    check('3. heap: the heaped drop has a layer to read', false, made ? 'a ring of the layer read as not a number' : 'readLayer gave nothing for the heap');
   } else {
-    const at10 = shape(oiled[1]), bare10 = shape(bare[1]);
-    const kept = Math.max(...oiled.map((r) => Math.abs(r.sum / oiled[0].sum - 1)));
-    check(`3. heap: the film ahead of an oil-laden drop thins under 0.8 and a rim over 1.2 stands ahead of it within ${HEAP_SECONDS} s`,
-      kept <= 1e-5 && at10.thin <= 0.8 && at10.rim >= 1.2 && at10.rimMm > at10.thinMm,
-      `${HEAP_N} cells of ${cellMm.toFixed(3)} mm, t ${oiled[1].t.toFixed(1)} s: ${said(at10)} (bars ≤ 0.8, ≥ 1.2, rim past the thin ring); water off by ${kept.toExponential(2)} (bar 1e-5)`);
-    check('c3. no oil: the same heap leaves the film ahead at its depth',
-      bare10.thin >= 0.95 && bare10.rim <= 1.05,
-      `t ${bare[1].t.toFixed(1)} s: ${said(bare10)} (bars ≥ 0.95, ≤ 1.05)`);
+    const at10 = shape(oiled[1]);
+    const off = (run) => Math.max(...run.map((r) => Math.abs(r.sum / run[0].sum - 1)));
+    const kept = Math.max(off(oiled), off(bare));
+    /*
+      "Just ahead of the drop" is a bar, not a word in the name: the first
+      draft asked only that the rim be past the thin ring, which the way the
+      rim is found makes true of any profile. The thin ring has to lie within
+      half a heap radius of the heap's edge and the rim within one radius
+      (measured: 1.1 mm and 3.4 mm past an edge at 8 mm), so a dip or a bump
+      out by the wall is not this shape.
+    */
+    const near = at10.thinMm <= edgeMm * 1.5 && at10.rimMm > at10.thinMm && at10.rimMm <= edgeMm * 2;
+    check(`3. heap: the film just ahead of an oil-laden drop thins under 0.8 and a rim over 1.2 stands ahead of it within ${HEAP_SECONDS} s`,
+      kept <= 1e-5 && at10.thin <= 0.8 && at10.rim >= 1.2 && near,
+      `${HEAP_N} cells of ${cellMm.toFixed(3)} mm, t ${oiled[1].t.toFixed(1)} s: ${said(at10)} (bars ≤ 0.8 within ${(edgeMm * 1.5).toFixed(0)} mm, ≥ 1.2 past it within ${(edgeMm * 2).toFixed(0)} mm; the heap's edge is at ${edgeMm.toFixed(0)} mm); water off by ${kept.toExponential(2)} with and without oil (bar 1e-5)`);
+    /*
+      The control is read where the oil made its shape, not where the control's
+      own profile happens to be lowest. The first draft looked for the bare
+      heap's thinnest ring (noise, out at 16 mm) and a rim past that, so a bare
+      heap that grew the same rim at 11 mm would have passed it. Every ring
+      from the oiled run's thin ring to its rim has to stay at the film's
+      depth, and the bare heap has to have moved at all (its foot relaxes
+      under its weight), or a layer that never stepped would pass by standing
+      still.
+    */
+    const between = bare[1].rings.filter((q) => q.rc >= at10.thinRc && q.rc <= at10.rimRc).map((q) => q.mean / filmH);
+    const lo = Math.min(...between), hi = Math.max(...between);
+    const moved = Math.max(...bare[1].rings.map((q, k) => Math.abs(q.mean - bare[0].rings[k].mean) / filmH));
+    check('c3. no oil: the same heap leaves the film at its depth where the oil thinned and heaped it',
+      between.length > 0 && lo >= 0.95 && hi <= 1.05 && moved >= HEAP_MOVED,
+      `t ${bare[1].t.toFixed(1)} s, the ${between.length} rings from ${at10.thinMm.toFixed(1)} to ${at10.rimMm.toFixed(1)} mm: ${lo.toFixed(3)} to ${hi.toFixed(3)} of the film's depth (bars ≥ 0.95, ≤ 1.05); the heap itself moved by ${moved.toFixed(3)} of the film's depth at its most (bar ≥ ${HEAP_MOVED}: the layer stepped)`);
     if (FINGERS) {
+      /*
+        Line 4. Three bars, each one a way the first draft could pass or be
+        excused on nothing. The ripple reaches the plan's 0.1. Its strongest
+        mode is six cells or more crest to crest: the measure itself drops
+        anything under four cells, so "four or more" could never fail, and
+        four to six cells is where the CPU strip's ripple sat on both of its
+        grids, the grid's own spacing and not the liquid's. And it is twice
+        the no-oil heap's ripple over the same rings at the same time
+        (measured 0.0156 against 0.0055), which holds even while the line is
+        owed: an owed line is excused for the grid being coarse, not for the
+        instability being absent.
+      */
       const start = shape(oiled[0]), end = shape(oiled[2]);
-      line('fingers', `4. fingers: the thinned band's ring ripples by ${FINGER_BAR} of its depth at four cells or more by ${FINGER_SECONDS} s`,
-        end.ripple >= FINGER_BAR && end.spacingMm >= 4 * cellMm,
-        `ripple ${start.ripple.toFixed(4)} at the start, ${at10.ripple.toFixed(4)} at ${HEAP_SECONDS} s, ${end.ripple.toFixed(4)} at ${oiled[2].t.toFixed(0)} s on the ring at ${end.rippleMm.toFixed(1)} mm (bar ≥ ${FINGER_BAR}); strongest mode ${end.topM} round the ring, ${end.spacingMm.toFixed(2)} mm crest to crest, ${(end.spacingMm / cellMm).toFixed(1)} cells of ${cellMm.toFixed(3)} mm (bar ≥ 4 cells); ${said(end)}`,
-        cellMm > FINGER_CELL_MM);
+      const ctl = shape(bare[2], end.rimRc);
+      const cells = end.spacingMm / cellMm;
+      const grows = end.ripple >= 2 * ctl.ripple;
+      line('fingers', `4. fingers: the rings from the drop's edge to the rim ripple by ${FINGER_BAR} of their depth, ${FINGER_CELLS} cells or more crest to crest, by ${FINGER_SECONDS} s`,
+        end.ripple >= FINGER_BAR && cells >= FINGER_CELLS && grows,
+        `ripple ${start.ripple.toFixed(4)} at the start, ${at10.ripple.toFixed(4)} at ${HEAP_SECONDS} s, ${end.ripple.toFixed(4)} at ${oiled[2].t.toFixed(0)} s on the ring at ${end.rippleMm.toFixed(1)} mm (bar ≥ ${FINGER_BAR}); with no oil ${ctl.ripple.toFixed(4)} over the same rings (bar: twice it, ${grows ? 'met' : 'MISSED'}); strongest mode ${end.topM} round the ring, ${end.spacingMm.toFixed(2)} mm crest to crest, ${cells.toFixed(1)} cells of ${cellMm.toFixed(3)} mm (bar ≥ ${FINGER_CELLS} cells); the grid's own modes (multiples of 4) ${end.grid.toFixed(4)}; ${said(end)}`,
+        cellMm > FINGER_CELL_MM && grows);
     }
   }
 } finally {
