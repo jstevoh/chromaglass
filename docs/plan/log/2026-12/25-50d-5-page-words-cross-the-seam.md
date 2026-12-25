@@ -60,7 +60,7 @@ shard's.
   can post a mark after the frame that took the knock, which lets that one through; and a real
   kick inside the quarter second after a gesture is taken out with the knock (as on the page).
 - **50d-5b-1g** *(S, V1)*: `ridewire`'s "a write that is sent costs under 100 us" is wall time, so
-  it reads the machine's load as well as the write: about 40 us alone, 106 to 119 us and red with
+  it reads the machine's load as well as the write: about 40 us alone, 106 to 174 us and red with
   fifteen copies running on four cores (its other 46 lines stayed green in all 60 runs). It should
   time the write by the thread's own work; the bar is left as it was.
 
