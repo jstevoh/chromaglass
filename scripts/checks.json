@@ -2091,6 +2091,23 @@
       ]
     },
     {
+      "name": "A song render and the governor's reading cross to a worker's engine",
+      "shard": "logic",
+      "run": "npm run renderwire",
+      "why": [
+        "PLAN 50d-5c-2, 50d-5e-3b (scripts/renderwire.mjs, components/plateWorkerRender.ts,",
+        "engine/renderLane.ts, engine/governorReading.ts): with the engine in a worker the plate",
+        "answered null for render() and governor(), so Render Song and the loop render found no",
+        "plate on a wall that was drawing. The real modules on both sides of a structured clone",
+        "that moves what is transferred: begin, a step a frame, digest, settle and end go as",
+        "messages answered by id, the frame arrives as the worker's own object, the worker's clock",
+        "stands at frame n for frame n and its look is laid from the page's seed, both given back",
+        "at the end, at a refused begin and at a close, and the governor crosses as a plain reading",
+        "of all sixteen values. Two realms whose clock and seed do not follow each other are the",
+        "control. Node only, about a second."
+      ]
+    },
+    {
       "name": "The small words between the page and its engine",
       "shard": "logic",
       "run": "npm run seamwords",
