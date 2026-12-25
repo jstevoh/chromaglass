@@ -162,6 +162,7 @@ struct Out {
 }
 
 @fragment fn fs(o: Out) -> @location(0) vec4f {
-  return vec4f(o.light, 0.0, 0.0);
+  // The dyed part first, the light second: how the plate has to read them back (wgsl/plate/bubbleLit.ts, landedTexel).
+  return vec4f(o.light.y, o.light.x, 0.0, 0.0);
 }
 `;

@@ -29,6 +29,7 @@ import { groupOf, viewOf } from './groupCache';
 import { DISH_METRES } from '../lib/turntable';
 import { LAMP_HALF_ANGLE } from './wgsl/caustic';
 import { BUBBLE_CAUSTIC_WGSL, BUBBLE_LAMP_POINTS } from './wgsl/bubbleCaustic';
+import { AIR_GEO_NBR_VEC4S } from './wgsl/bubbleShape';
 
 /** The target's side, texels. The most is 0.1 mm to a texel, ten across a meniscus. */
 const SIDE_LEAST = 512;
@@ -42,12 +43,14 @@ const ARGS_BYTES = 32;
 /** What the pass keeps between frames: held only while a throw is on and a bubble is in the plate. */
 export interface BubbleCausticHold {
   tex: GPUTexture | null;
+  /** The bubbles' list with the landed light laid inside it, as the plate reads both (landedLayout). */
+  lit: GPUBuffer | null;
   args: GPUBuffer | null;
   side: number;
   key: string;
 }
 
-export const emptyBubbleCaustic = (): BubbleCausticHold => ({ tex: null, args: null, side: 0, key: '' });
+export const emptyBubbleCaustic = (): BubbleCausticHold => ({ tex: null, lit: null, args: null, side: 0, key: '' });
 
 const recipe = (device: GPUDevice): RenderRecipe => (module) => ({
   layout: device.createPipelineLayout({
@@ -79,8 +82,10 @@ export function prepareBubbleCaustic(device: GPUDevice, cache: PipelineCache): P
 
 function release(disposer: Disposer, hold: BubbleCausticHold): void {
   if (hold.tex) disposer.release(hold.tex);
+  if (hold.lit) disposer.release(hold.lit);
   if (hold.args) disposer.release(hold.args);
   hold.tex = null;
+  hold.lit = null;
   hold.args = null;
   hold.side = 0;
   hold.key = '';
@@ -92,6 +97,25 @@ export function bubbleCausticSide(throwMetres: number): number {
   let side = SIDE_LEAST;
   while (side < SIDE_MOST && DISH_METRES / side > texel * 1.01) side *= 2;
   return side;
+}
+
+const VEC4 = 16;
+/**
+ * How many bubbles the joined list claims room for, so the light fits in it.
+ *
+ * The plate's shader already reads all sixteen textures and all eight storage
+ * buffers a stage may, so the landed light cannot have a slot of its own: a
+ * seventeenth texture is refused and the plate draws black. It rides in the
+ * bubbles' own list instead. That list is the discs and rims, two vec4s a
+ * bubble, then every bubble's neighbours, and its readers find the neighbours
+ * from the list's length. So the joined list is laid out as a longer one: the
+ * real discs first, the light where the discs of bubbles nobody has would be,
+ * and the neighbours where that longer list keeps them. Its readers need no
+ * change, and the light's side comes back out of the length
+ * (wgsl/plate/bubbleLit.ts).
+ */
+export function landedRoom(cap: number, side: number): number {
+  return cap + (side * side) / 8;
 }
 
 /**
@@ -108,7 +132,7 @@ export function holdBubbleCaustic(
   view: GPUTexture | null | undefined,
   throwMetres: number,
   na: number,
-): GPUTexture | null {
+): GPUBuffer | null {
   if (!geo || !view || geo.count === 0 || Math.abs(throwMetres) < THROW_LEAST) {
     release(disposer, hold);
     return null;
@@ -116,13 +140,20 @@ export function holdBubbleCaustic(
   const pipe = pipelines.renderPipeline('bubbleCaustic', recipe(device));
   if (!pipe) return null;
   const side = bubbleCausticSide(throwMetres);
-  if (hold.side !== side || !hold.tex || !hold.args) {
+  const cap = geo.data.size / (VEC4 * (2 + AIR_GEO_NBR_VEC4S));
+  const roomy = landedRoom(cap, side);
+  if (hold.side !== side || !hold.tex || !hold.args || !hold.lit) {
     release(disposer, hold);
     hold.tex = disposer.track(device.createTexture({
       label: 'bubble caustic',
       size: [side, side],
       format: 'rg16float',
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC,
+    }));
+    hold.lit = disposer.track(device.createBuffer({
+      label: 'bubbles and their light',
+      size: roomy * (2 + AIR_GEO_NBR_VEC4S) * VEC4,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     }));
     hold.args = disposer.track(device.createBuffer({
       label: 'bubble caustic args',
@@ -152,5 +183,9 @@ export function holdBubbleCaustic(
   pass.setBindGroup(0, groupOf(device, pipe, [hold.args, geo.data, view]));
   pass.draw(sectors * rings * 6, geo.count * points);
   pass.end();
-  return hold.tex;
+  const pairs = cap * 2 * VEC4;
+  encoder.copyBufferToBuffer(geo.data, 0, hold.lit, 0, pairs);
+  encoder.copyTextureToBuffer({ texture: hold.tex }, { buffer: hold.lit, offset: pairs, bytesPerRow: side * 4 }, [side, side]);
+  encoder.copyBufferToBuffer(geo.data, pairs, hold.lit, roomy * 2 * VEC4, cap * AIR_GEO_NBR_VEC4S * VEC4);
+  return hold.lit;
 }

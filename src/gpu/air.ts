@@ -189,7 +189,8 @@ export class WebGPUAir {
     this.geo = {
       data: this.disposer.track(device.createBuffer({
         label: 'air geo stamped', size: cap * (2 + AIR_GEO_NBR_VEC4S) * STRIDE,
-        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+        // Copied out of by bubbleCaustic.ts, which hands the plate the list and the bubbles' light as one buffer.
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
       })),
       count: 0,
     };
