@@ -5,11 +5,6 @@ import { plateScaleOf, scaleZoomOf } from '../lib/plateScale';
 import type { PlateScale, VisualizerSettings } from '../types';
 
 /**
- * Floating scale / zoom / camera chip over the plate (extracted from App.tsx
- * to keep App.tsx under its size ceiling, PLAN 58-1).
- */
-
-/**
  * Under this plate width the chip goes short (55-40-zoomchip). The Reg / Macro
  * pair (58-1) made the chip 471 px wide, and the plate of a desk 1024 wide is
  * 393: the chip's ends hung over the panels on both sides, up to 39 px each.
@@ -18,9 +13,15 @@ import type { PlateScale, VisualizerSettings } from '../types';
  * and on its own dial, and the wide letter spacing. It stays one row rather
  * than wrapping to two because Blackout's chip hangs under it at a fixed step
  * (`BlackoutChip`), and a second row would land on that. 500 is the full
- * chip's 471, the 8 px it keeps at each side, and room for a longer cut time.
+ * chip's 471, the 8 px it keeps at each side, and room for a longer cut time
+ * (12.5 s makes it 484).
  */
 const FULL_CHIP_PLATE_PX = 500;
+
+/**
+ * Floating scale / zoom / camera chip over the plate (extracted from App.tsx
+ * to keep App.tsx under its size ceiling, PLAN 58-1).
+ */
 export function MacroZoomChip({
   settings,
   frame,
