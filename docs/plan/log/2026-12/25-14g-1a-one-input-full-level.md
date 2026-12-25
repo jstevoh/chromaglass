@@ -39,8 +39,7 @@ What the move does cost: for the two seconds or so that the level climbs, once, 
 starts, a note the band plays can also be heard as a snare or a hat (3 extra of 734 hits in 24 s, all on
 notes heard anyway, none where nothing was struck). Slower moves, up to 6 s, were tried and heard as many.
 
-The lab part `lab48` had passed its 18 minutes on main (18.4), which made `npm run checks` red on every
-pull request; `bubbleraft` (0.7 min) moved to `lab20`, which has room. `src/lib/README.md` was at its size
+`src/lib/README.md` was at its size
 limit, so its Sound paragraph lost some words.
 
 ## Found

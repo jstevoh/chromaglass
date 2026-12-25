@@ -8870,7 +8870,7 @@
     },
     {
       "name": "Air pockets pressed together share one wall",
-      "shard": "lab20",
+      "shard": "lab48",
       "run": "npm run bubbleraft",
       "minutes": 0.7,
       "timeout": 6,
