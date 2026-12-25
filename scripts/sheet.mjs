@@ -323,13 +323,18 @@ const solveAt = (s) => s.profile(0.5, 0.5, MM.length, 0.002 / 0.2);
     volume after nine steps at that spring, the finger held down throughout (a kick's hold is longer
     than nine 60ths), read with volumeWithin over the dent's reach.
 
-    The bar is 3%, not the 2% §6 keeps, and that is a named shortcut: the hold (src/lib/sheetHold.ts)
-    keeps the sheet from the spring only under the fingertip's own Gaussian (FINGER_SIGMA, 5 mm),
-    while the dent reaches 25 mm, so the suction still pulls at its shoulders and the default oil's
-    default kick reads 97.48% of the stamp (water 98.25%, glycerine 100.37%, its full kick 101.65%).
-    38r-11b spreads the press's load through the sheet's stiffness, as a real plate under a finger
-    carries it, and then this bar goes back to 2%. With no hold at all (the keep let go while the
-    finger presses, src/lib/sheet.ts's hasHold false) the default oil reads 96.54% and fails.
+    The bar is 3%, not the 2% §6 keeps. It was written at 3% for a named shortcut: 38r-11's hold
+    kept the sheet from the spring only under the fingertip's own Gaussian (FINGER_SIGMA, 5 mm),
+    while the dent reaches 25 mm, so the suction still pulled at its shoulders and the default oil's
+    default kick read 97.48% of the stamp (water 98.25%, glycerine 100.37%, its full kick 101.65%).
+    38r-11b (src/lib/sheetHold.ts) spreads the press's load through the sheet's stiffness, as a real
+    plate under a finger carries it, and the same four rows read 100.32%, 100.13%, 102.47% and
+    102.47%. The bar against the stamp stays 3% all the same, because the stamp is not what a
+    perfect hold keeps: with no spring at all glycerine's dent settles to 102.47% of it in the same
+    nine steps, so 2% against the stamp would fail a hold that is exact. The 2% is 6c's, read
+    against the dent's own volume with no spring. With no hold at all (the keep let go while the
+    finger presses, src/lib/sheet.ts's hasHold false) the default oil read 96.54% and failed when
+    38r-11 was built.
     Capped rows (the middle at SHEET_DEEPEST) stay short of the stamp and hold their own volume,
     read one step after the press with no spring as §6 reads it, to the same 3%: a capped dent the
     spring pulled shut would otherwise pass on "short of the stamp" alone.
@@ -346,19 +351,21 @@ const solveAt = (s) => s.profile(0.5, 0.5, MM.length, 0.002 / 0.2);
     const c = new RhythmSheet(); c.setLiquid(nu); c.pressVolume(0.5, 0.5, want, R, T); c.step(L, T, 0, new Float32Array(L * L));
     rows.push({ name, k, want, got: s.volumeWithin(0.5, 0.5, R), own: c.volumeWithin(0.5, 0.5, R), capped: Math.abs(mid / SHEET_DEEPEST - 1) < 1e-9 });
   }
-  check('and held so on the app\'s spring: nine steps at 0.00048 with the finger down, the dent\'s volume within its reach is the stamp\'s to 3% (2% once 38r-11b spreads the load), or capped and its own unsprung volume\'s to 3%',
+  check('and held so on the app\'s spring: nine steps at 0.00048 with the finger down, the dent\'s volume within its reach is the stamp\'s to 3% (6c holds 2%, against the same dent with no spring), or capped and its own unsprung volume\'s to 3%',
     rows.every((r) => (r.capped ? r.got < r.want && Math.abs(r.got / r.own - 1) < 0.03 : Math.abs(r.got / r.want - 1) < 0.03)) && rows.some((r) => !r.capped),
     rows.map((r) => `${r.name} ${r.k} ${(100 * r.got / r.want).toFixed(2)}%${r.capped ? ` (capped, ${(100 * r.got / r.own).toFixed(2)}% of its own)` : ''}`).join(', '));
 }
 // ── 6c. The held dent keeps its own volume on the app's spring (PLAN 38r-11c, owed until 38r-11b) ──
 {
   /*
-    6b holds the sprung dent's volume to 3% of the stamp only because the hold (src/lib/sheet.ts's
-    call of sheetUnheldWeights with FINGER_SIGMA) keeps the sheet from the spring under the
-    fingertip's own 5 mm Gaussian while the dent reaches 25 mm, so the default oil reads 97.48% of
-    the stamp (2.52% short). 6b's own comment says the bar goes back to the 2% §6 keeps once 38r-11b
-    spreads the press's load through the sheet's stiffness. This line is that bar, written first and
-    beside 6b rather than in its place, so nothing is loosened while it is owed.
+    6b held the sprung dent's volume to 3% of the stamp only because 38r-11's hold
+    (src/lib/sheet.ts's call of sheetUnheldWeights with FINGER_SIGMA) kept the sheet from the spring
+    under the fingertip's own 5 mm Gaussian while the dent reaches 25 mm, so the default oil read
+    97.48% of the stamp (2.52% short). This line is the 2% §6 keeps, written first and beside 6b
+    rather than in its place, so nothing was loosened while it was owed. On that hold it read the
+    default oil's default kick at 97.18% of its own and glycerine's at 97.95%; 38r-11b (the press's
+    load spread through the sheet's stiffness, src/lib/sheetHold.ts) reads 100.00% on all six rows,
+    so scripts/checks.json no longer passes --owed=hold2 and this is a plain bar.
 
     It is read against the dent's own volume, not the stamp's: the same nine steps with no spring at
     all (the finger down, nothing pulling) are what a perfect hold keeps, and a dent with no spring
@@ -381,7 +388,7 @@ const solveAt = (s) => s.profile(0.5, 0.5, MM.length, 0.002 / 0.2);
     rows.push({ name, k, got: run(SP), free: run(0) });
   }
   const miss = rows.filter((r) => !(Math.abs(r.got / r.free - 1) < 0.02));
-  // Main's own reading: the default oil's default kick 97.18% of its own and glycerine's default
+  // The reading on 38r-11's hold: the default oil's default kick 97.18% of its own and glycerine's default
   // 97.95%, the two rows out of bar; every row stays between 95.5% and 102%, so a worse hold, or
   // one that overshoots, is red and not owed.
   const mainsMiss = miss.some((r) => r.name === 'the default oil' && r.k === 'def') && rows.every((r) => r.got / r.free > 0.955 && r.got / r.free < 1.02);
@@ -389,6 +396,82 @@ const solveAt = (s) => s.profile(0.5, 0.5, MM.length, 0.002 / 0.2);
   owedCheck('hold2', 'and held so on the app\'s spring at 2%: nine steps at 0.00048 with the finger down keep the dent\'s volume within its reach to 2% of the same nine steps with no spring (38r-11b spreads the load)',
     miss.length === 0,
     rows.map((r) => `${r.name} ${r.k} ${(100 * r.got / r.free).toFixed(2)}%`).join(', '), shortcut && mainsMiss);
+}
+// ── 6d. Two fingers down at once, off the middle (PLAN 38r-11c) ────────
+{
+  /*
+    6c presses once, at the middle of the plate, and that is the one place a wrong hold can hide:
+    there every even mode of the plate is zero and x reads the same as y, and with one press down
+    there is no second load for the hold to keep beside the first. A skeptic pass on 38r-11b's
+    hold (src/lib/sheetHold.ts) planted three faults that left 6c at 100.00% on all six rows: the
+    hold kept for the newest press alone, so a second finger let the first one's dent go; every
+    even x mode dropped from the held sum; and the hold summed at the mirrored place (x and y
+    swapped), which only 8b's water row caught, and only once its bar was seven tenths.
+
+    So this row holds two fingers down together, neither at the middle nor on the diagonal: the
+    first at (0.30, 0.42), three steps, then the second at (0.70, 0.55), six more, all nine inside
+    the first one's hold as in 6c (a kick's hold is nine 60ths). Each dent is read within its own
+    reach against the same nine steps with no spring, to the 2% §6 keeps, at the default kick in
+    the three liquids. 38r-11b reads 100.00% on all six. With the newest press alone held the
+    first dent reads 96.97%, 96.61% and 96.03%; with the even x modes dropped glycerine's two
+    dents read 97.47% and 97.36%; with the hold mirrored the default oil's read 96.57% and 96.00%
+    and glycerine's 94.67% and 96.45%.
+  */
+  const L = 192, SP = 0.00048, A = [0.3, 0.42], B = [0.7, 0.55], rows = [];
+  for (const [name, nu] of Object.entries(LIQUIDS)) {
+    const R = kickPress(nu, 0).radii[0] / 128, want = stampedVolume(AMOUNT.def, R);
+    const run = (spring) => {
+      const s = new RhythmSheet(); s.setLiquid(nu);
+      const buf = new Float32Array(L * L);
+      s.pressVolume(A[0], A[1], want, R, T);
+      for (let n = 0; n < 3; n++) s.step(L, 1 / 60, spring, buf);
+      s.pressVolume(B[0], B[1], want, R, T);
+      for (let n = 0; n < 6; n++) s.step(L, 1 / 60, spring, buf);
+      return [s.volumeWithin(A[0], A[1], R), s.volumeWithin(B[0], B[1], R)];
+    };
+    const got = run(SP), free = run(0);
+    rows.push({ name, first: got[0] / free[0], second: got[1] / free[1] });
+  }
+  check('and held so under two fingers at once, off the middle: a press at (0.30, 0.42), three steps, another at (0.70, 0.55), six more at 0.00048, and each dent keeps its volume within its reach to 2% of the same steps with no spring',
+    rows.every((r) => Math.abs(r.first - 1) < 0.02 && Math.abs(r.second - 1) < 0.02),
+    rows.map((r) => `${r.name} first ${(100 * r.first).toFixed(2)}%, second ${(100 * r.second).toFixed(2)}%`).join(', '));
+}
+// ── 6e. A finger lifted inside a step (PLAN 38r-11c) ───────────────────
+{
+  /*
+    Every row above steps at a 60th, and a kick's hold is nine of those, so the finger always
+    lifts on a step's edge, and the part of src/lib/sheetHold.ts that handles a lift inside a step
+    (the press held for its share of the step, then let go for the rest of it) never ran in this
+    check: planted, a hold that treats the lifting step as held throughout left every line green.
+    The app's step is not always a 60th (a plate at thirty steps a second lifts halfway through
+    its fifth), so that path is live.
+
+    This row steps at a 50th: seven steps are 0.14 s, and the eighth crosses the lift at 0.15 s.
+    It asks that taking the eighth step whole leaves the dent that cutting it at the lift leaves:
+    the held piece, then the released piece, each on the spring's share for its own length
+    (1 − (1 − s)^(d/D), so the two pieces' shares compose to the whole step's). Nothing else
+    differs between the two runs, so what is left is how one step treats the lift inside it.
+    38r-11b reads 100.018%, 100.026% and 100.031% of the cut step (water, the default oil,
+    glycerine); the planted fault reads 100.753%, 100.664% and 100.643%. The bar is 0.2%.
+  */
+  const L = 192, SP = 0.00048, D = 1 / 50, N = 7, at = [0.3, 0.42], rows = [];
+  for (const [name, nu] of Object.entries(LIQUIDS)) {
+    const R = kickPress(nu, 0).radii[0] / 128, want = stampedVolume(AMOUNT.def, R);
+    const run = (cut) => {
+      const s = new RhythmSheet(); s.setLiquid(nu);
+      const buf = new Float32Array(L * L);
+      s.pressVolume(at[0], at[1], want, R, T);
+      for (let n = 0; n < N; n++) s.step(L, D, SP, buf);
+      const held = T - N * D;
+      if (cut) for (const d of [held, D - held]) s.step(L, d, 1 - (1 - SP) ** (d / D), buf);
+      else s.step(L, D, SP, buf);
+      return s.volumeWithin(at[0], at[1], R);
+    };
+    rows.push({ name, whole: run(false), cut: run(true) });
+  }
+  check('a finger lifted inside a step leaves what the step cut at the lift leaves: at a 50th of a second the eighth step crosses the lift at 0.15 s, and the dent\'s volume within its reach is within 0.2% of seven steps, the held piece, then the released piece',
+    rows.every((r) => r.cut > 0 && Math.abs(r.whole / r.cut - 1) < 0.002),
+    rows.map((r) => `${r.name} ${(100 * r.whole / r.cut).toFixed(3)}%`).join(', '));
 }
 // ── 7. The ring opens the gap ──────────────────────────────────────────
 {
@@ -503,15 +586,24 @@ const solveAt = (s) => s.profile(0.5, 0.5, MM.length, 0.002 / 0.2);
     The spring is the plate's, so it acts on every dent the sheet holds, and a finger pressing one
     place must not stop it pulling at another. Before 38r-11 a live press skipped the spring's keep
     everywhere (the hold was all or nothing), so an earlier dent 25 cells away froze: its drop from
-    the spring read 0.00% in every liquid while the press lasted. The hold now keeps the sheet only
-    under the finger, and this line asks that the far dent's share of its drop that is the spring's
-    (its drop with the spring less its drop without, nine steps at 1/60) stays at least half of
-    what it is with no press at all, at 25 cells and across the plate, in all three liquids.
+    the spring read 0.00% in every liquid while the press lasted. The hold now keeps from the spring
+    only what the finger's own load holds down, and this line asks that the far dent's share of its
+    drop that is the spring's (its drop with the spring less its drop without, nine steps at 1/60)
+    stays at least seven tenths of what it is with no press at all, at 25 cells and across the
+    plate, in all three liquids.
 
     The press's own run (B alone) is taken off the dent's reach first, so only the earlier dent is
     read. That subtraction is not exact, since the gap the spring acts on goes as its cube and B
-    changes the gap near A: water at 25 cells keeps 63% (1.25 against 1.97), the oil 90%,
-    glycerine 96%. 38r-11b (the press's load spread through the sheet) is where that gets tighter.
+    changes the gap near A, so no row reads the whole of its drop with no press.
+
+    Why seven tenths (PLAN 38r-11c). 38r-11 held the sheet only under the fingertip's Gaussian
+    (FINGER_SIGMA), and on that hold water at 25 cells kept 63% (1.25 against 1.97), the oil 90%
+    and glycerine 96%; the bar stood at a half because no better hold was built. 38r-11b holds
+    what the finger's load holds through the sheet's own stiffness (src/lib/sheetHold.ts), and the
+    same three rows keep 74% (1.63 against 2.20), 93% and 96%, with 83%, 95% and 97% across the
+    plate. Seven tenths sits between the two readings of the worst row: the Gaussian hold put back
+    goes red here (main's two sheet files under this script read water at 25 cells 1.25% against
+    1.97%), and the built hold clears the bar by four points.
   */
   const L = 192, SP = 0.00048, DEF = stampedDepth(AMOUNT.def), rows = [];
   for (const [where, ax, ay, bx, by] of [['25 cells', 0.35, 0.5, 0.48, 0.5], ['across the plate', 0.30, 0.35, 0.85, 0.85]])
@@ -530,8 +622,8 @@ const solveAt = (s) => s.profile(0.5, 0.5, MM.length, 0.002 / 0.2);
       const drop = (B, sp) => { const a = run(true, B, sp), b = B ? run(false, true, sp) : [0, 0]; return 1 - (a[1] - b[1]) / (a[0] - b[0]); };
       rows.push({ where, name, free: drop(false, SP) - drop(false, 0), pressed: drop(true, SP) - drop(true, 0) });
     }
-  check('an earlier dent keeps settling on the spring while another is pressed: 25 cells away and across the plate, in every liquid, at least half the spring\'s share of its drop with no press',
-    rows.every((r) => r.free > 0.01 && r.pressed >= 0.5 * r.free),
+  check('an earlier dent keeps settling on the spring while another is pressed: 25 cells away and across the plate, in every liquid, at least seven tenths of the spring\'s share of its drop with no press',
+    rows.every((r) => r.free > 0.01 && r.pressed >= 0.7 * r.free),
     rows.map((r) => `${r.name} ${r.where} ${(100 * r.pressed).toFixed(2)}% against ${(100 * r.free).toFixed(2)}%`).join(', '));
 }
 // Its cost, printed: the app pays this each step while the sheet moves.

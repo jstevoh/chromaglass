@@ -17,11 +17,12 @@ export interface VideoSignalSettings {
   raster: number;         // Scan Relief: the picture drawn by a beam its own brightness lifts
   rasterLines: number;    // the scan lines it is drawn with
   rasterHeight: number;   // how far white lifts a line, frame heights
+  rasterSmooth: number;   // the deflection's bandwidth: how far along a line its lift is averaged (0 a point, 1 three segments either way)
 }
 
 export const VIDEO_SIGNAL_DEFAULTS: VideoSignalSettings = {
   tape: 0, tapeTear: 0.35, tapeRoll: 0, tapeSmear: 0.6, tapeSnow: 0.3, tapeLines: 0.4,
   glitch: 0,
   colorizer: 0, colorizerBands: 7, colorizerTurn: 0,
-  raster: 0, rasterLines: 90, rasterHeight: 0.2,
+  raster: 0, rasterLines: 90, rasterHeight: 0.2, rasterSmooth: 0,
 };

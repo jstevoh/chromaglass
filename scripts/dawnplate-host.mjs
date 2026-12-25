@@ -27,8 +27,12 @@
  *                             refresh's target and the ask's own time on the app's clock
  *   host {"drawn":i,"frame":n,"encodeMs":…,"gpuGapMs":…,"at":…,"ts":…}  finished on the GPU; `at` is
  *        process.hrtime in ms, `ts` the frame time the frame was made with (scripts/dawnplate-clock.mjs)
- *        (with the app's engine also `drew` and `display`, the display pipeline the plate drew with)
+ *        (with the app's engine also `drew` and `display`, the display pipeline the plate drew with,
+ *        and `canvas`:[w,h], the engine's own canvas on that frame: a share of a large stage, so not
+ *        always the surface's size, which the frame is drawn up to; 13-native-1h-2)
  *   app  {"resize":{"width":w,"height":h,"dpr":s,"surfaces":[id,…]}}   the canvas box changed: new surfaces, same engine (6b-14)
+ *        {"resize":{…,"pixels":[w,h]}}   the same, with surfaces of that many pixels and not the box's
+ *                             (13-native-1h-2: a projector's wall is up and the plate is drawn at its size)
  *   host {"resized":{"width":px,"height":px,"canvas":{…},…}}
  *   app  {"quit":true}
  * The app asks for a frame only into a surface its wall has finished with
@@ -409,7 +413,7 @@ async function handle(m) {
       // Either way: a device lost with this frame on it still owes the app its `drawn`, or the app's frames on their way never empty.
       // `dev`: which of the engine's devices the frame ran on (a check counts frames after a loss only on a new one).
       const dev = app.devices;
-      const more = { drew: f.drew, display: f.display, dev, ts: at, ...(stepped.fps > 0 ? { stepped: stepped.frames } : {}) };
+      const more = { drew: f.drew, display: f.display, canvas: f.canvas, dev, ts: at, ...(stepped.fps > 0 ? { stepped: stepped.frames } : {}) };
       const done = () => drawn(i, n, f.encodeMs, submitted, performance.now(), more);
       app.device.queue.onSubmittedWorkDone().then(done, done);
       return;
@@ -523,11 +527,23 @@ function surfacePixels(w, h, dpr) {
  * at the new size. The app asks this only with no frame on its way (it stops
  * asking and waits for every `drawn`), so no frame is drawn into a surface
  * that is going.
+ *
+ * `pixels` (13-native-1h-2) names the surfaces' size when it is not the box's:
+ * with a projector's wall up the app draws the plate at the wall's pixels
+ * (3840 by 2160, say) while its box in the laptop's window stays 663 by 342
+ * points. The box is still told, for the pointer; the engine's canvas takes
+ * that size through its own stage rule (`setStage`, src/engine/acts.ts), and
+ * the app sends the stage's line just before this one, so the canvas is
+ * already the surfaces' size when it is checked against them here. Without
+ * `pixels` the surfaces would be imported at the box's size and the check
+ * would call the staged canvas past them.
  */
 async function resizeTo(r) {
   if (!app) { say({ resized: null, error: 'no engine to resize' }); return; }
-  ({ width, height } = surfacePixels(r.width, r.height, r.dpr));
-  const canvas = app.resize(Number(r.width), Number(r.height), Number(r.dpr) > 0 ? Number(r.dpr) : 1);
+  const whole = (v) => Number.isInteger(v) && v > 0;
+  const named = Array.isArray(r.pixels) && r.pixels.length === 2 && r.pixels.every(whole) ? { width: r.pixels[0], height: r.pixels[1] } : null;
+  ({ width, height } = named ?? surfacePixels(r.width, r.height, r.dpr));
+  const canvas = app.resize(Number(r.width), Number(r.height), Number(r.dpr) > 0 ? Number(r.dpr) : 1, named ?? undefined);
   await openSurfaces(app.device, r.surfaces ?? surfaceIds);
   lives.resizes++;
   say({ resized: { width, height, points: { width: Number(r.width), height: Number(r.height) }, dpr: r.dpr, canvas, surfaces: surfaces.length } });
