@@ -130,6 +130,8 @@ const onHit = (feature: 'kickHit' | 'snareHit', setting: SceneMapping['setting']
 interface BeatLook {
   /** Settings set on the look (the reel's patch, where it held). */
   set?: Partial<VisualizerSettings>;
+  /** Color route override laid before musicCordsFor (34a-9i-6: walk all bottles instead of pinning timbre). */
+  color?: AudioFeature;
   /** The press's depth (the music's hand, `withMusicHand`), where the look presses harder than laid. */
   press?: number;
   /** Cords added to the look's own. */
@@ -139,12 +141,19 @@ interface BeatLook {
 }
 
 /*
-  The music's stir traded for a stir on the kick (PLAN 34a-9i, 34a-9i-2):
+  The music's stir traded for a stir on the kick (PLAN 34a-9i, 34a-9i-2, 34a-9i-6):
   the mids on Turbulence dropped, a hit's cord on Turbulence in its place.
-  The kick's depth is Acid Trip's own, which it carried already.
+  `KICK_STIR` stays ungated for the still mandalas (`finishKindLooks`,
+  `npm run kindlooks`), while the fixed looks in `BEAT_LOOKS` use the gated
+  `FIXED_KICK_STIR` (threshold 0.3, release 0.08 s): at 128 bpm (0.47 s/beat)
+  an ungated 0.25 s tail stayed above zero on 87-88% of all frames, putting
+  the stirring stick right back in the water between beats and collapsing hues
+  over three minutes (Cyberpunk 28.5° → 3.3°, Acid Trip 77.6° → 14.4°, Macro
+  Bead 76.6° → 18.6°).
 */
 const MIDS_STIR = { setting: 'turbulenceScale', feature: 'mid' } as const;
 const KICK_STIR: SceneMapping = { source: 'hits', feature: 'kickHit', setting: 'turbulenceScale', depth: 0.25 };
+const FIXED_KICK_STIR: SceneMapping = onHit('kickHit', 'turbulenceScale', 0.18, 0.08);
 
 /*
   The palm on the clap (PLAN 59-38, 2026-12-24).
@@ -211,8 +220,17 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
     the pull and the heat lift off and both Turbulence cords pulled).
   */
   cyberpunk: {
-    drop: [{ setting: 'beads', feature: 'hatsHit' }, MIDS_STIR],
-    add: [onHit('snareHit', 'lampHotspot', 0.55, 0.25)],
+    /*
+      34a-9i-6: lie flat on the projector stage (plateUpright 0, as Fractal Dream
+      and Aurora Borealis in 34a-9i-2: 0.25 drove a downhill gravity-current
+      conveyor that collapsed hues 28.2° → 6.7° even in silence), walk all five
+      neon bottles on treble instead of timbre pinning 51% to bottle 0, and gate
+      the kick's stir so the stick leaves the water between beats.
+    */
+    set: { plateUpright: 0 },
+    color: 'treble',
+    drop: [{ setting: 'beads', feature: 'hatsHit' }, MIDS_STIR, { setting: 'turbulenceScale', feature: 'kickHit' }],
+    add: [FIXED_KICK_STIR, onHit('snareHit', 'lampHotspot', 0.55, 0.25)],
   },
   /*
     The other looks whose colours are dyes in one water and went to one
@@ -248,7 +266,17 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
     and the tilt off) and Ferro Paint (56%, 69% calm) mix by something not
     found yet (34a-9i-5).
   */
-  'acid-trip': { drop: [MIDS_STIR] },
+  /*
+    34a-9i-6: lie flat on the projector stage (plateUpright 0, removing the 15°
+    downhill conveyor), gate the kick's stir so the water rests between beats,
+    and trigger surfactant soap bursts on the snare instead of running
+    continuous level-driven Marangoni shear across quiet passages.
+  */
+  'acid-trip': {
+    set: { plateUpright: 0 },
+    drop: [MIDS_STIR, { setting: 'turbulenceScale', feature: 'kickHit' }, { setting: 'surfactantFlow', feature: 'level' }],
+    add: [FIXED_KICK_STIR, onHit('snareHit', 'surfactantFlow', 0.25, 0.12)],
+  },
   /*
     Lava Lamp: the bulb on the kick, and no hand on the bottle (PLAN 59-37).
     It had the squeeze (Sound Drive 0.35), and with it came the mids' stir at
@@ -280,10 +308,10 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
     (the tonal mids on Oil Tension), so its kick's cells and snare's lacing
     stay.
   */
-  'macro-bead': { drop: [MIDS_STIR, { setting: 'oilTension', feature: 'tonalMid' }], add: [KICK_STIR] },
-  'stardust-collapse': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'kickHit' }], add: [KICK_STIR, CLAP_PRESS] },
+  'macro-bead': { color: 'treble', drop: [MIDS_STIR, { setting: 'oilTension', feature: 'tonalMid' }], add: [FIXED_KICK_STIR] },
+  'stardust-collapse': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'kickHit' }], add: [FIXED_KICK_STIR, CLAP_PRESS] },
   galaxy: { add: [CLAP_PRESS] },
-  'fractal-dream': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'snareHit' }], add: [{ ...KICK_STIR, feature: 'snareHit' }] },
+  'fractal-dream': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'snareHit' }], add: [{ ...FIXED_KICK_STIR, feature: 'snareHit' }] },
 };
 
 /** Before the stir and the music's hands are laid (presetsLay.ts): the silent looks get Sound Drive and a press on the kick, and no pulse; the looks here their dials. */
@@ -295,7 +323,15 @@ export function prepBeatLooks(looks: Preset[]): void {
     p.settings.audioImpact = drive;
     p.settings.audioMappings = { ...am, velocity: am.velocity === 'none' ? 'bass' : am.velocity, density: am.density === 'none' ? 'bass' : am.density };
   }
-  for (const p of looks) { const b = BEAT_LOOKS[p.id]; if (b?.set) Object.assign(p.settings, b.set); }
+  for (const p of looks) {
+    const b = BEAT_LOOKS[p.id];
+    if (!b) continue;
+    if (b.set) Object.assign(p.settings, b.set);
+    if (b.color) {
+      const am = p.settings.audioMappings ?? { velocity: 'bass', density: 'bass', color: 'treble', rotation: 'none' };
+      p.settings.audioMappings = { ...am, color: b.color };
+    }
+  }
 }
 
 /** A look's cords with the always-on pours out, the press as a squeeze on the kick, and the pulse under Kick Bloom where that is 0. */
