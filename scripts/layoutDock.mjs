@@ -589,6 +589,36 @@ export async function dockWindowLines({ browser, URL, check }) {
       fails.length === 0, out.join(' | '));
     await ctx.close();
   }
+  /*
+    14ae-4b: the drawer started under the header, which was clear of every
+    button until 55-40 moved Record and Blackout down into the plate bar, at
+    the right, exactly where the drawer lies. With Settings open the show had
+    no Blackout button and no Record button, and `npm run soundwords` stopped
+    at the click on Record options. Asked of what is under the pointer at each
+    button's middle, on the bar's one row and on its two. Run red with the
+    drawer's `dockTop` taken off: all three under the panel at both sizes.
+  */
+  {
+    const out = [];
+    for (const [w, h] of [[1440, 900], [1280, 720]]) {
+      const { ctx, pg } = await openDesk(browser, URL, { w, h, mode: 'perform' });
+      await clickAt(pg, 'open-all-settings').catch(() => {});
+      if (!(await until(pg, async () => (await pg.getByTestId('settings-panel').count()) > 0, 3000))) out.push(`${w}: Settings did not open`);
+      else {
+        await pg.waitForTimeout(400);
+        const under = await pg.evaluate(() => ['blackout-button', 'record-button', 'record-options-button'].filter(id => {
+          const el = document.querySelector(`[data-testid="${id}"]`);
+          if (!el) return true;
+          const r = el.getBoundingClientRect();
+          return !el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+        }));
+        if (under.length) out.push(`${w}: covered or missing: ${under.join(', ')}`);
+      }
+      await ctx.close();
+    }
+    check('Blackout, Record and Record options stay in reach with Settings open on the desk',
+      out.length === 0, out.join(' | ') || 'all three on top at 1440×900 and 1280×720');
+  }
   // 55-44's home ghosts, in a module of their own (this file is near 40 KB).
   await homeGhostLines({ browser, URL, check });
 }
