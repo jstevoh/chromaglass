@@ -6493,6 +6493,46 @@
       ]
     },
     {
+      "name": "Ferro Paint and Magnet Garden lit from the front, owed",
+      "shard": "lab48",
+      "run": "npm run ferrofront -- --owed=paintlight,painthue,gardenlight",
+      "minutes": 3,
+      "timeout": 12,
+      "why": [
+        "Written before its build (scripts/ferrofront.mjs, PLAN 9ag): the two looks as they",
+        "ship, through the real solver and plate shader. Ferro Paint's middle luminance (0.177",
+        "today, bar 0.45), its lit colours not all warm (99% today, bar 85%, both sides a fifth",
+        "of the way round), Magnet Garden's ground bright round black hands (0.23, bar 0.6).",
+        "Held now: colourfulness, the black kept, and made pictures that pass and that fail.",
+        "The build takes its ids out of --owed and leaves the bars alone. Under two minutes."
+      ]
+    },
+    {
+      "name": "The Ferro Drop look, owed",
+      "shard": "logic",
+      "run": "npm run ferrodroplook -- --owed=look,onedrop,follow",
+      "why": [
+        "Written before its build (scripts/ferrodroplook.mjs, PLAN 29e): a shipped look with one",
+        "drop among three dyes, its magnet walking calmly and its cells off; a pour that lays one",
+        "round drop and not a ring or a scatter; and the closeup's camera riding that drop when",
+        "it moves, handed it by the frame's loop. Controls: ring and scatter read as not one",
+        "drop, a made drop reads as one, and today's camera does not follow. Node only, seconds."
+      ]
+    },
+    {
+      "name": "The ferrofluid drop's dials on the desk and the phone, owed",
+      "shard": "browser4",
+      "run": "npm run dropcontrols -- --owed=bead,light,size",
+      "why": [
+        "Written before its build (scripts/dropcontrols.mjs, PLAN 29f): how much the drop beads,",
+        "how big it is and where the light is, each in reach on the phone at 44 px and moving its",
+        "setting end to end; and the light's dial turning the highlight the plate shader draws",
+        "(0 today's picture exactly, 90 a quarter turn, 180 the other side). Held now: the desk's",
+        "Relief / 3D and Domain Size, the phone's Heat by the same probe, and a slider nobody",
+        "made not found. About a minute and the build."
+      ]
+    },
+    {
       "name": "The ferrofluid drop at rest on the thin gap",
       "shard": "open",
       "run": "npm run ferrorest",
