@@ -8,17 +8,17 @@ paths:
 
 # CI and the Mac runner
 
-`checks.yml` runs on every PR, beside every deploy and in the nightly sweep: `Measure` (ubuntu, 43 parts since PLAN.md 19ak-57)
+`checks.yml` runs on every PR, in `Main checks` (`mainchecks.yml`, one run per batch of merges to main, started by `scripts/mainchecksdue.mjs` and never cancelled) and in the nightly sweep: `Measure` (ubuntu, 43 parts since PLAN.md 19ak-57)
 and `WebGPU (macOS)` (Metal, sharded; the nightly sweep only, on the MacBook Pro, since PLAN.md 50h-10). **A PR runs only Measure's `logic`, `sound` and `sound2` (the
 typecheck, the build, the node harnesses) and no Mac shard; the browser, lab and Mac checks
-run on main only** (PLAN.md 19ak-20, the owner, 2026-11-22): a deploy runs the lab and
-browser checks its merge reaches when they are few and no Mac shard, and the nightly `sweep.yml` runs every
+run on main only** (PLAN.md 19ak-20, the owner, 2026-11-22): `Main checks` runs the lab and
+browser checks its merges reach when they are few and no Mac shard, and the nightly `sweep.yml` runs every
 part and the Mac shards, with `npm run culprit -- --reds` on a red (19ak-70, 2026-12-21; no watchdog re-runs). So before pushing a
 change the plate draws, run its lab or harness yourself (`npm run quick`, the `look`
 skill). What each part runs is `scripts/checks.json`; what a PR runs is
 `scripts/reach.mjs`; when a deploy trusts a PR's run, or skips the
 checks, is `scripts/deploygate.sh` (which since 19ak-21 only decides whether a deploy
-publishes anything and whether its after-the-fact checks run); the MacBook Pro takes the
+publishes anything); the MacBook Pro takes the
 nightly sweep's Mac shards under its own label unless `scripts/maclanes.json` holds it for a
 rehearsal or a show, and never a PR's or a deploy's (`docs/mac-runner.md`); a reading or a show
 job goes ahead of them with `maclock run --priority reading|show`. The whole account is

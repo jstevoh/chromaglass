@@ -20,18 +20,30 @@
  * frame takes at its top; the worker's clock is the page's
  * (`workerGlobals.ts` shifts it), so the stamps are the same.
  *
+ * A room's readings (PLAN 50d-5e-6c). When the ear hears the room through a
+ * microphone it hears the operator's own clicks on the desk as well, and they
+ * are taken out by the gestures' times (`lib/handSounds.ts`), which only the
+ * page has. This file used to give a room's readings back to the page for
+ * that, so a microphone, the usual source at a live show, was still heard
+ * ten times a second. The page now posts each gesture's stamp (the lane's
+ * `handMark`), and the marks kept here take the clicks out as the page's do.
+ * A mark and its knock race here, by a post from the page's thread and by the
+ * audio thread's: the readings judge a room's hit as it arrives and again as
+ * the frame takes it (`EarWorkletReadings.publish`), by when the mark is
+ * usually in. A page held for longer than that (a long task as the hand
+ * lands) lets that one knock through as a kick, as the page's own ear does
+ * when its thread is held.
+ *
  * What stays the page's. The bands (volume, bass, mid, treble and the rest)
  * are the page's AnalyserNode's, read on the page's frames, and still come as
  * `ear` messages: this lays the port's onsets reading over the last of them.
- * And a room's readings: when the ear hears the room through a microphone,
- * the operator's own clicks on the glass are taken out on the page, where the
- * gestures are marked, so while the worklet says `room` this reads the page's
- * readings as before. So does a port gone quiet (EAR_WORKLET_STALE_S: no
- * worklet, a suspended context, `?earframes`), which is when the page's ear
- * reads on frames.
+ * And every reading while the port is quiet (EAR_WORKLET_STALE_S: no worklet,
+ * a suspended context, `?earframes`), which is when the page's ear reads on
+ * frames.
  */
 import { EarWorkletReadings } from '../lib/earWorkletReadings';
 import { EAR_WORKLET_STALE_S, type EarWorkletMessage } from '../lib/earHop';
+import { HandSounds } from '../lib/handSounds';
 import type { AudioData } from '../lib/audioData';
 import type { AudioReading } from '../lib/audioFeatures';
 import type { EarMsg } from './messages';
@@ -62,6 +74,8 @@ class KickTally {
 export interface WorkerEar {
   /** The lane's `earPort`: listen on it (a new one replaces and closes the last, as when the ear restarts). */
   port: (p: MessagePort) => void;
+  /** The lane's `handMark`: a gesture that makes a sound, at `at` seconds on the page's clock. */
+  hand: (at: number) => void;
   /** What the frame asks at its top (`EngineHost.hear`): the page's last bands with the port's reading laid over, or the page's alone. */
   hear: () => AudioData | null;
   /** An `ear` from the page, tallied (the kicks it brought, as `state` reports them beside the port's). */
@@ -72,32 +86,35 @@ export interface WorkerEar {
 }
 
 export function makeWorkerEar(heard: () => AudioData | null): WorkerEar {
-  let readings = new EarWorkletReadings(null);
+  // Kept across ports: a hand that landed as the ear restarted is still in the room.
+  const hands = new HandSounds();
+  let readings = new EarWorkletReadings(hands);
   let port: MessagePort | null = null;
   let room = false;
   let arrivals = 0;
   const portKicks = new KickTally(), pageKicks = new KickTally();
   let lastH: AudioData | null = null, lastR: AudioReading | null = null, merged: AudioData | null = null;
-  const live = () => !!port && !room && performance.now() / 1000 - readings.arrivedAt <= EAR_WORKLET_STALE_S;
+  const live = () => !!port && performance.now() / 1000 - readings.arrivedAt <= EAR_WORKLET_STALE_S;
   return {
     port: (p) => {
       port?.close();
       // A fresh reader: a restarted ear is a new context, on a clock of its own.
-      readings = new EarWorkletReadings(null);
+      readings = new EarWorkletReadings(hands);
       lastR = null; merged = null;
       room = false;
       port = p;
       p.onmessage = (e: MessageEvent<EarWorkletMessage>) => {
         arrivals++;
         room = !!e.data.room;
-        // A room's readings are the page's (see the header); the operator's clicks are not marked here.
-        if (room) return;
         const now = performance.now() / 1000;
-        readings.receive(e.data, now, false);
+        const own = readings.swallowed.kick;
+        readings.receive(e.data, now, room);
         const k = e.data.reading.onsets.kick;
-        if (k.hit && k.at !== null) portKicks.see(readings.toPage(k.at), now);
+        // The operator's own knock is no kick brought.
+        if (k.hit && k.at !== null && readings.swallowed.kick === own) portKicks.see(readings.toPage(k.at), now);
       };
     },
+    hand: (at) => hands.mark(at),
     /*
       As the page's own `hear` behaves: the same reading, the same object,
       until something new comes (a reading on the port, or the page's next
