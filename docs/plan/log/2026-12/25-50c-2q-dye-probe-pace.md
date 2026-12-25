@@ -31,6 +31,18 @@ Before and after on the Air, `--mode=live`, 60 s, four readings each, steps a se
 | worker | 1.87, 1.82, 1.66, 1.23 | 30.83, 29.85, 29.84, 30.16 |
 | page | 1.98, 1.78, 2.20, 1.39 | 33.76, 29.97, 29.26, 28.08 |
 
+The finished code, on the Air again, every reading at the thirty steps a second the engine was asked for:
+
+| run | seconds | pace of each reading | said at the end |
+|---|---|---|---|
+| worker, 384 | 60 | 1.02, 0.995, 1.005, 0.995 | 0.995, not slow |
+| worker, `--sim=768` | 60 | 0.077, 0.039, 0.043, 0.04 | 0.04, slow |
+| worker, 384, machine busy | 120 | 1.056, 0.995, 0.993, 0.754, 0.952, 0.753, 0.789 | 0.871, not slow |
+| page, 384, machine busy | 120 | 0.966, 0.963, 0.932, 0.515, 0.969, 0.905, 0.975 | 0.948, not slow |
+
+The two long runs were made one commit earlier, with the same grid and pace, while other work had the
+machine's load between 10 and 21; the dips are most likely that, and a dip shows in its own reading.
+
 Each live reading now carries its `pace`, the steps made over the steps asked for, and the run ends
 with `slow` true, false, or null when that is not known: when half the readings were lost, when the
 engine ran in lockstep (`PW_WEBGPU=1`, where any plate reads real time), or when the plate read was on
@@ -44,3 +56,11 @@ lines; a review planted 21 faults in the first version and 19 stayed green, so i
   from 3.9 to 22. A likely reading, not measured: a late frame makes the solver take a longer step, the
   longer step costs more to carry the liquid through, and the next frame is later still. It matters
   wherever a machine is asked for a grid just past what it holds. Measure it with the step length pinned.
+
+## Notes
+- **50c-2d**: the last of its Mac readings is in, so its needs file is gone. `dyeprobe -- --worker
+  --mode=live --seconds=120` on the Air ran through with no "never beat steadily" line, and every
+  reading carried `dye`, `ledger` and `dials`. A live run makes a contact sheet, not `film.mp4`, so
+  the missing film noted in the earlier readings was never a fault. `bottles --worker` was already 45
+  of 45; the reds `bubbles --worker` still shows are the page path's own (46j-4b), not the worker's.
+- **50c-2e**: read already, `crash --worker` 42 of 42 with a painted screenshot, on both Macs.
