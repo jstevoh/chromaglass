@@ -62,6 +62,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stayedFree } from './macdeploy.mjs';
+import { LAB, PART_ROOM, lane, laneBody, laneKey, laneShards, labpartsSelftest, packLab, partMinutes } from './labparts.mjs';
 import { treeOf, signalAll, leftovers, reap, blockPorts, describe } from './harnessreap.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -171,13 +172,15 @@ export function parseManifest(text, where = 'scripts/checks.json') {
   for (const [i, c] of m.checks.entries()) {
     const at = `check ${i + 1} (${c?.name ?? 'no name'})`;
     if (typeof c.name !== 'string' || !c.name.trim()) bad(`${at} has no name`);
-    if (!all.includes(c.shard)) bad(`${at} is on shard ${c.shard}, which is not one of ${all.join(', ')}`);
+    // A lab check's number is only a hint (labparts.mjs gives it its part), so
+    // it need not be listed; a shard of any other kind is.
+    if (!all.includes(c.shard) && !(LAB.test(c.shard) && measure.some((s) => LAB.test(s)))) bad(`${at} is on shard ${c.shard}, which is not one of ${all.join(', ')}`);
     if (typeof c.run !== 'string' || !c.run.trim()) bad(`${at} has no command`);
     if (c.env != null && (typeof c.env !== 'object' || Object.values(c.env).some((v) => typeof v !== 'string'))) bad(`${at}'s env is not names to strings`);
     if (c.timeout != null && !(c.timeout > 0)) bad(`${at}'s timeout is not a number of minutes`);
     if (c.minutes != null && !(c.minutes > 0)) bad(`${at}'s minutes is not a number of minutes`);
     if (c.always != null && c.always !== true) bad(`${at}'s always is not true`);
-    if (c.always && !measure.includes(c.shard)) bad(`${at} is always but not on a Measure shard`);
+    if (c.always && mac.includes(c.shard)) bad(`${at} is always but not on a Measure shard`);
     if (c.why != null && !(Array.isArray(c.why) && c.why.every((l) => typeof l === 'string'))) bad(`${at}'s why is not a list of lines`);
     if (c.quarantine != null) {
       if (!Array.isArray(c.quarantine) || !c.quarantine.length) bad(`${at}'s quarantine is not a list of lines`);
@@ -194,12 +197,12 @@ export function parseManifest(text, where = 'scripts/checks.json') {
     }
     const extra = Object.keys(c).filter((k) => !['name', 'shard', 'run', 'env', 'timeout', 'minutes', 'why', 'always', 'quarantine'].includes(k));
     if (extra.length) bad(`${at} has keys the runner does not read: ${extra.join(', ')}`);
-    const key = `${c.shard}\u0000${c.name}`;
-    if (seen.has(key)) bad(`${at} is named twice on ${c.shard}`);
+    const key = laneKey(c);
+    if (seen.has(key)) bad(`${at} is named twice on ${lane(c.shard)}`);
     seen.add(key);
   }
-  for (const s of all) if (!m.checks.some((c) => c.shard === s)) bad(`shard ${s} has no checks`);
-  return { shards: { measure, mac, ...(pr ? { pr } : {}) }, checks: m.checks };
+  for (const s of new Set(all.map(lane))) if (!m.checks.some((c) => lane(c.shard) === s)) bad(`shard ${s} has no checks`);
+  return packLab({ shards: { measure, mac, ...(pr ? { pr } : {}) }, checks: m.checks });
 }
 
 export const loadManifest = () => parseManifest(fs.readFileSync(MANIFEST, 'utf8'), path.relative(ROOT, MANIFEST));
@@ -275,17 +278,19 @@ export const reads = (set, file) => set.has(file) || [...set].some((r) => file.s
 // The entries that differ between two manifests: added, removed or changed in
 // anything but `why`, and, for a shard whose surviving entries run in another
 // order, those entries (a reorder is not a prose edit: a check that builds
-// what the next one reads, or holds a port the next one wants, moved).
+// what the next one reads, or holds a port the next one wants, moved). The lab
+// is one place here, whatever part a check runs in: its parts are packed anew
+// from the minutes (labparts.mjs), so neither a check's part nor its place in
+// one is anybody's edit, and no lab check leans on the one before it.
 export function diffEntries(before, after) {
-  const key = (c) => `${c.shard}\u0000${c.name}`;
-  const body = (c) => JSON.stringify({ ...c, why: undefined });
+  const key = laneKey, body = laneBody;
   const a = new Map(before.checks.map((c) => [key(c), c]));
   const b = new Map(after.checks.map((c) => [key(c), c]));
   const changed = [];
   for (const [k, c] of a) if (!b.has(k) || body(b.get(k)) !== body(c)) changed.push(c);
   for (const [k, c] of b) if (!a.has(k) || body(a.get(k)) !== body(c)) changed.push(c);
   const order = (m, shard, keep) => m.checks.filter((c) => c.shard === shard && keep.has(key(c))).map(key);
-  for (const shard of new Set(after.checks.map((c) => c.shard))) {
+  for (const shard of new Set(after.checks.map((c) => c.shard).filter((s) => !LAB.test(s)))) {
     const keep = new Set([...b.keys()].filter((k) => a.has(k)));
     if (order(before, shard, keep).join('\n') !== order(after, shard, keep).join('\n')) changed.push(...after.checks.filter((c) => c.shard === shard && keep.has(key(c))));
   }
@@ -332,7 +337,7 @@ function selectCore(files, { before, after, root = ROOT, docs = false, readsOf =
   for (const f of files) {
     if (f === 'scripts/checks.json') {
       if (!before.manifest) return every('the manifest is new');
-      if (JSON.stringify(before.manifest.shards) !== JSON.stringify(after.manifest.shards)) return every('the manifest\'s shards changed');
+      if (JSON.stringify(laneShards(before.manifest.shards)) !== JSON.stringify(laneShards(after.manifest.shards))) return every('the manifest\'s shards changed');
       add(diffEntries(before.manifest, after.manifest), 'the manifest\'s changed entries');
       continue;
     }
@@ -425,8 +430,8 @@ export function selectMeasure(files, ctx) {
   // Mac's queue, and its harnesses read src/ in ways no bundle shows.
   const r = selectCore(files, { ...ctx, docs: true, readsOf: null, mac: false });
   if (r.all) return { all: true, names: [], parts: [...measure], why: r.why };
-  const keys = new Set(r.hit.map((c) => `${c.shard}\u0000${c.name}`));
-  const picked = m.checks.filter((c) => measure.includes(c.shard) && (c.always || keys.has(`${c.shard}\u0000${c.name}`)));
+  const keys = new Set(r.hit.map(laneKey));
+  const picked = m.checks.filter((c) => measure.includes(c.shard) && (c.always || keys.has(laneKey(c))));
   return {
     all: false,
     names: [...new Set(picked.map((c) => c.name))],
@@ -480,10 +485,10 @@ export function selectMain(files, ctx) {
   const r = ctx.readsOf
     ? selectCore(files, { ...ctx, docs: true, mac: false, apart: true })
     : { all: true, why: 'what the lab and browser checks import is unknown (esbuild did not load)' };
-  const keys = new Set(r.all ? [] : r.hit.map((c) => `${c.shard}\u0000${c.name}`));
-  const reached = r.all ? swept.length : swept.filter((c) => keys.has(`${c.shard}\u0000${c.name}`)).length;
+  const keys = new Set(r.all ? [] : r.hit.map(laneKey));
+  const reached = r.all ? swept.length : swept.filter((c) => keys.has(laneKey(c))).length;
   const deferred = reached > WIDE * swept.length;
-  const picked = inMeasure.filter((c) => !SWEPT.test(c.shard) || c.always || (!deferred && keys.has(`${c.shard}\u0000${c.name}`)));
+  const picked = inMeasure.filter((c) => !SWEPT.test(c.shard) || c.always || (!deferred && keys.has(laneKey(c))));
   const all = picked.length === inMeasure.length;
   const why = r.all ? r.why.replace(/^every check: /, '') : r.why;
   return {
@@ -645,41 +650,10 @@ export const ROOM = { mac: 18, measure: 21 };
 export function roomWarning(shard, secs, manifest) {
   const kind = manifest.shards.mac.includes(shard) ? 'mac' : 'measure';
   if (secs <= ROOM[kind] * 60) return null;
-  return `::warning title=${escProp(`${shard}: ${fmtSecs(secs)} of checks`)}::${escData(`Past the ${ROOM[kind]} minutes a ${kind === 'mac' ? 'Mac shard' : 'Measure part'}'s checks are held to (PLAN.md 19k-13); the job's bound is room for a slow runner, so move a check out before it is reached`)}`;
+  return `::warning title=${escProp(`${shard}: ${fmtSecs(secs)} of checks`)}::${escData(`Past the ${ROOM[kind]} minutes a ${kind === 'mac' ? 'Mac shard' : 'Measure part'}'s checks are held to (PLAN.md 19k-13); the job's bound is room for a slow runner, so ${LAB.test(shard) ? 'raise the `minutes` of the checks that took longer than theirs say, and the parts pack again' : 'move a check out'} before it is reached`)}`;
 }
-/*
-  What a lab part's checks take, written beside each check (PLAN 19ak-57).
-  The room line above only warns once a part has run past it, and nobody
-  reads a warning on a green run: from 12-09 to 12-14 the parts filled again
-  after 19ak-40's rebalance, as new checks joined parts that had no room
-  (smear in lab8, four bubble checks in lab13, soapheap and mixpace in lab14,
-  gardenpump in lab19, backfoam in lab22), and 7 to 10 of them were cut at
-  the job's 25 minutes on every main deploy, so their checks (and the reds
-  behind them) never reported. So every check in a `lab` part says how long
-  it takes in `minutes`, the slowest of main's recent runs on GitHub's
-  runners (which draw tiers about 1.6 times apart), and a part of two or
-  more checks whose minutes add past PART_ROOM fails this file's selftest,
-  on the pull request that overfills it, before main ever runs it. 18 is the
-  job's 25 less a runner's setup (about a minute) and a margin for a runner
-  slower than any measured, about a third. A check alone in its part is
-  held by the bound itself (it has nowhere to move; a check past the room
-  alone is split with its own `--part`, as faraday's, garden's and
-  satellites' are; faraday's `break` was the last, two parts since 19ak-40b).
-  The minutes are a reading, not a bar: when a check grows, its line here
-  is raised with the run that measured it, and its part rebalanced.
-*/
-export const PART_ROOM = 18;
-export function partMinutes(manifest) {
-  const parts = manifest.shards.measure.filter((s) => /^lab\d*$/.test(s));
-  const unmeasured = [], over = [], sums = {};
-  for (const s of parts) {
-    const here = manifest.checks.filter((c) => c.shard === s);
-    for (const c of here) if (!(c.minutes > 0)) unmeasured.push(`${s}: ${c.name}`);
-    sums[s] = Math.round(10 * here.reduce((t, c) => t + (c.minutes > 0 ? c.minutes : 0), 0)) / 10;
-    if (here.length > 1 && sums[s] > PART_ROOM) over.push(`${s} ${sums[s]} min (${here.map((c) => `${c.run.replace(/^npm run /, '')} ${c.minutes}`).join(', ')})`);
-  }
-  return { parts, sums, unmeasured, over };
-}
+// What a lab part holds, and which part each lab check gets: labparts.mjs.
+export { PART_ROOM, partMinutes };
 const SITE_BUILD = { name: 'The site, built first', run: 'node node_modules/vite/bin/vite.js build', timeout: 5 };
 
 // `only`: the names of the checks to run (reach.mjs's Measure selection,
@@ -794,6 +768,11 @@ async function selftest() {
   }
   say(!missing.length, `every check's npm scripts and files exist${missing.length ? `; missing ${missing.slice(0, 5).join(', ')}` : ''}`);
 
+  labpartsSelftest(say, {
+    raw: JSON.parse(fs.readFileSync(MANIFEST, 'utf8')),
+    parse: (t) => parseManifest(t, 'made up'),
+    select: (a, b) => selectMeasure(['scripts/checks.json'], { before: { manifest: a, pkg: {} }, after: { manifest: b, pkg: {} } }).names.filter((n) => !b.checks.some((c) => c.name === n && c.always)),
+  });
   // Every lab part fits its room (PLAN 19ak-57), on the manifest and on
   // controls: an unmeasured check, and two checks past the room together,
   // each fail; one check alone past it does not (the bound holds it).
