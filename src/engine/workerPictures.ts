@@ -28,7 +28,10 @@
  *     premultiplied, so where the still is not opaque its colour comes back
  *     within a level of colour × alpha, which is what the pour lays by;
  *   - the mark (`use: 'mark'`) handed to the handle's `loadMark` as its
- *     source, with the size the page gave for it.
+ *     source, with the size the page gave for it. To a thread that takes no
+ *     bitmap (the Mac app's helper) it comes as `pixels` instead (PLAN
+ *     37x-12e) and goes in `markRef` as pixels with no source: enough for
+ *     the reveal and the melt, and no watermark (`picture` below says why).
  *
  * A film's or a pour's bitmap is closed when the next one takes its place:
  * each holds a decoded frame, thirty a second, and the collector would let
@@ -47,7 +50,7 @@
  * the GPU (`WebGPUPlate.setSourceTexture`): no pixel of the film reaches the
  * CPU. A web worker is given no `surface` and drops such a message, as before.
  */
-import type { FilmKind, PictureMsg } from './messages';
+import { bytesFromB64, type FilmKind, type PictureMsg } from './messages';
 import type { FilmFrame, HostPicture } from '../sim/frameTypes';
 import type { EngineState } from './state';
 
@@ -162,6 +165,27 @@ export function makeWorkerPictures(
         if (!h) return;
         seen.got.film++;
         filmFrame(h);
+        return;
+      }
+      if (p.kind === 'pixels') {
+        /*
+          The mark for a thread that takes no bitmap (PLAN 37x-12e): the Mac
+          app's helper. Reveal logo poured nothing there (the owner,
+          2026-12-23) because the logo never left the page; it comes now as
+          its pixels, once, small (`components/plateWorkerPictures.ts` says
+          how small). It is put in the mark's box as pixels and no picture:
+          the reveal and the melt read pixels (`lib/logoMelt.ts`,
+          `logoRaster`), and the watermark, which wants a texture's picture,
+          is not drawn from it (`drawnLogo`). The handle's `loadMark` is not
+          asked, because what it takes is a picture a canvas can draw. Only
+          the mark comes this way: a still as pixels is nobody's yet.
+        */
+        if (m.use !== 'mark' || !(p.width > 0) || !(p.height > 0)) return;
+        const data = bytesFromB64(p.rgba);
+        if (data.length < p.width * p.height * 4) return;   // cut short on the way: no mark, and not a torn one
+        seen.got.mark++;
+        markRef.current = { source: null, pixels: { width: p.width, height: p.height, data }, aspect: p.width / p.height, dirty: false };
+        seen.mark = { aspect: p.width / p.height, width: p.width, height: p.height };
         return;
       }
       if (p.kind !== 'bitmap') return;

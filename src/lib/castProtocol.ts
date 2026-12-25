@@ -13,6 +13,7 @@
 
 import type { VisualizerSettings } from '../types';
 import type { OutputConfig } from './outputConfig';
+import type { extrasOf } from './userPresets';
 
 /** The BroadcastChannel a popup receiver listens on (same origin, same machine). */
 export const CAST_CHANNEL = 'chromaglass-cast';
@@ -42,6 +43,12 @@ export interface CastState {
   /** The preset last applied and how many times one has been; the receiver re-seeds when the count rises. */
   presetId: string | null;
   presetSeq: number;
+  /**
+   * What `presetId` carries when it is a saved look: its dyes, pour styles,
+   * liquids and the built-in it came from (PLAN 59-53). The receiver has no list
+   * of saved looks, and without this it laid a saved look as a bare id.
+   */
+  presetExtras?: ReturnType<typeof extrasOf> | null;
   /** The user's palette lock as palette indices, or null. */
   harmonyLock: number[] | null;
   /** The picture palette's four dyes when the lock is on it (lib/picturePalette.ts, PLAN 43d): the receiver writes them into its own slots first. */
@@ -102,4 +109,13 @@ export type CastMessage =
    * show opens or the performer presses Warn, so the projector window draws
    * the same card over its canvas without sharing a document.
    */
-  | { type: 'show-warning'; elapsedMs: number | null };
+  | { type: 'show-warning'; elapsedMs: number | null }
+  /**
+   * The stand-by card (PLAN 54r-0c-2, lib/liveStandby.ts): up or down. Only
+   * the switch travels. The clip is part of the site, so the receiver plays
+   * its own copy (components/StandbyLayer.tsx) at the wall's full size, and a
+   * receiver on another device needs no picture sent to it. Sent on every
+   * press and again, on or off, to a wall that has just arrived: a show that
+   * reloaded has no card up, and the wall that waited for it must be told.
+   */
+  | { type: 'standby'; on: boolean };

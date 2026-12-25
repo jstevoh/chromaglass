@@ -179,6 +179,14 @@ function rig({ news = true, through = true, delay = 0, old = false } = {}) {
   return {
     ride, sender, log, react, render, effect, set, lay,
     drawn: () => inbox.settingsRef.current.dimmer,
+    /** What the engine draws this setting by, and what the page's half of the hand reads for it (plateWorker.ts's `view.settings`, held to the source by part 7). */
+    has: (key) => inbox.settingsRef.current[key],
+    page: (key) => {
+      const ridden = sender.ridden();
+      for (const _ in ridden) return { ...live, ...ridden }[key];
+      return live[key];
+    },
+    props: (key) => live[key],
     rides: () => log.filter((l) => l.source === 'ride'),
     setGain: (g) => { gain = g; },
     use: (l) => { which = l; },
@@ -444,6 +452,39 @@ console.log('\n5. the frame\'s backstop, a new ride function, a closed sender');
   check('a plate with no ride sends no overlay, and its desk patch passes straight through', posts === 0 && passed === 1);
 }
 
+/*
+  50d-5e-1c: where the finger lands. The pointer's page half turns a finger's
+  place on the glass into a place in the dish, and that depends on how far the
+  dish is spread and on the closeup, both of which a fader or a cord can ride.
+  The engine draws by the ridden value from the moment it is sent, so a page
+  that placed the hand by its props' settings would put the colour beside the
+  finger for as long as the ride lasted. The page's reading is the desk's
+  settings with the sender's last ride laid over; it must be the engine's
+  number at each step, on the write and not a frame later.
+*/
+{
+  T = 200_000;
+  const a = rig();
+  const off = [], unridden = [];
+  const at = (when) => {
+    for (const k of ['dishSpread', 'macroZoom']) {
+      if (a.page(k) !== a.has(k)) off.push(`${when}: ${k} page ${a.page(k)}, engine ${a.has(k)}`);
+      if (a.props(k) !== a.has(k)) unridden.push(when);
+    }
+  };
+  at('at rest');
+  const rest = unridden.length;
+  a.ride.write('dishSpread', 0.6, T); at('the spread ridden');
+  T += 4; a.ride.write('macroZoom', 3, T); at('the closeup ridden too');
+  const rode = a.has('dishSpread') === 0.6 && a.has('macroZoom') === 3;
+  T += 4; a.render(); at('React holds them, its patch not sent');
+  a.effect(); at('the patch sent');
+  T += FRAME; a.sender.frame(); at('the next frame');
+  a.use((base) => base); T += FRAME; a.sender.frame(); at('the ride taken away');
+  check('the page places the hand by the spread and the closeup the engine draws, at every step of a ride', rode && off.length === 0, off.join('; ') || 'seven steps, both settings');
+  check('control: the desk\'s settings alone (the page with no ride laid over) are not the engine\'s while the ride is ahead of them', rest === 0 && unridden.length >= 2, `differed at: ${[...new Set(unridden)].join(', ') || 'none'}`);
+}
+
 // ------------------------------------------------------------ 6. what a write costs
 console.log('\n6. what a write costs on the page\'s thread');
 {
@@ -504,6 +545,8 @@ console.log('\n7. the wiring');
   check('the page frame calls the sender\'s backstop, and the plate\'s stop closes it',
     page.includes('const rideFrame = () => { frame = requestAnimationFrame(rideFrame); pictures.pump(); sender.frame(); }; frame = requestAnimationFrame(rideFrame);')
     && page.includes('cancelAnimationFrame(frame); sender.close(); if (riding === sender) riding = null;'));
+  check('the pointer\'s page half reads the settings with the ride laid over, as this run\'s model does (50d-5e-1c)',
+    page.includes('settings: () => { const base = props.settings(); const ridden = riding?.ridden(); for (const _ in ridden) return { ...base, ...ridden }; return base; },'));
   check('the page\'s plate no longer lays the ride itself', !/settingsPatch\(/.test(page) && !/source: 'ride'/.test(page));
   const viz = code('src/components/LiquidVisualizer.tsx');
   check('the component hands the plate its ride prop as it is (the function and its `news`)', /ride: \(\) => propsRef\.current!\.ride/.test(viz));

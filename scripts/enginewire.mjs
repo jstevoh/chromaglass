@@ -60,6 +60,7 @@ import {
   readEngineIn, readEngineOut, wireReading, wireScene, sceneFromWire,
 } from '../src/engine/messages.ts';
 import { engineExamples } from './enginewire-examples.ts';
+import { filmBoxChecks } from './enginewire-films.mjs';
 import { AnalyserEmulator, AudioFeatures } from '../src/lib/audioFeatures.ts';
 import { SCENE_LATTICE } from '../src/lib/sceneSense.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
@@ -70,9 +71,11 @@ import { wireOf, filmCommand, MAC_FILM_LINE, MAC_WORKER_WORDS, MAC_HELPER_WORDS,
 import { lookOf, makeFilmFollow } from '../src/engine/macFilm.ts';
 import { macThread, macEngineDoor, hearMacTake } from '../src/components/plateMac.ts';
 import { isTakeAnswer, recordLine, STILL_LINE, MAC_TAKE_ANSWERS, fileName } from '../src/engine/macTake.ts';
-import { makePagePictures } from '../src/components/plateWorkerPictures.ts';
+import { makePagePictures, MARK_PIXELS } from '../src/components/plateWorkerPictures.ts';
+import { bytesFromB64 } from '../src/engine/messages.ts';
 import { makeInbox, settingsAfter, settingsChange, settingsPatch } from '../src/engine/inbox.ts';
-import { filmFrameIsNew, makeWorkerPictures } from '../src/engine/workerPictures.ts';
+import { logoRevealInks } from '../src/lib/logoReveal.ts';
+import { makeWorkerPictures } from '../src/engine/workerPictures.ts';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -393,6 +396,8 @@ const worker = {
   retry: { type: 'retry' },
   fingerMap: { type: 'fingerMap', map: { left: 0, top: 40, width: 1440, height: 860, layer: 0, spread: 0, reach: false } },
   filmPlay: { type: 'filmPlay', src: { kind: 'file', name: 'drift.mov', size: 123456 }, paused: false, time: 12.345, rate: 1 },
+  media: { type: 'media', media: { '(dynamic-range: high)': true, '(color-gamut: p3)': true, '(pointer: coarse)': false, '(any-pointer: fine)': true } },
+  handMark: { type: 'handMark', at: 81.234 },
   take: { type: 'take', fps: 60 },
   copies: { type: 'copies', wants: { pad: true, live: { kind: 'stack', size: { width: 1920, height: 1080 } }, tv: false, ndi: true, every: false, sdr: false } },
   copied: { type: 'copied' },
@@ -438,9 +443,12 @@ earChannel.port1.close();
 // Mac app, which places its Metal layer under it and sizes the helper's surfaces from it
 // (and never sends it on to the helper, checked below). `take` joined it in 50c-2m: the word
 // tells a web worker that the page's take asks its capture track for each image, which only
-// a Chromium page does (lib/takeFrame.ts `canAskFrames`), and the app's page is WebKit. The
-// frame copies' two words (50d-5e-8) read the web worker's canvas, which the app has none of.
-const STAYS = ['resize', 'draw', 'earPort', 'frame', 'calls', 'visibility', 'license', 'take', 'copies', 'copied'];
+// a Chromium page does (lib/takeFrame.ts `canAskFrames`), and the app's page is WebKit.
+// `media` and `handMark` joined it with 50d-5e-5 and 50d-5e-6c: the helper has no page to answer
+// a media query for (the app asks the system what its screen can show, and tells it), and the
+// Mac's ear is read on the page itself (engine/macEar.ts), beside the marks of the hands.
+// The frame copies' two words (50d-5e-8) read the web worker's canvas, which the app has none of.
+const STAYS = ['resize', 'draw', 'earPort', 'frame', 'calls', 'visibility', 'license', 'media', 'handMark', 'take', 'copies', 'copied'];
 check('6b-7: exactly the page\'s own business stays on the page', same(stayed, STAYS),
   `stays ${stayed.join(', ')}; expected ${STAYS.join(', ')}`);
 check('6b-7: every engine message but resize crosses (resize: the helper\'s plate is the app\'s square)', ENGINE_IN_TYPES.every((t) => t === 'resize' || crossed.includes(t)) && stayed.includes('resize'),
@@ -977,9 +985,24 @@ const macEngineDoorIn = (win, draft) => {
 
   The same four pictures are given twice. To a thread that takes bitmaps
   each is made and posted, which is the control: the stand-ins are videos
-  the pump accepts and the counter counts. To one that does not, none is
-  made, none is posted, the owner is told what it went without, and the
-  film's kind still crosses, because the helper plays a file by its kind.
+  the pump accepts and the counter counts. To one that does not, no bitmap
+  is made, no frame or still is posted, the owner is told what it went
+  without, and the film's kind still crosses, because the helper plays a
+  file by its kind.
+
+  The mark is the exception since PLAN 37x-12e. Reveal logo did nothing in
+  the Mac app (the owner, 2026-12-23) and one cause was this gate: the
+  helper never had the logo to pour. It goes now as its pixels in a line of
+  text, read on the page at a bounded size. Node has no canvas, so the read
+  is a stand-in here that hands back a pattern whose every byte is known
+  (a red top half over a white bottom half, with a clear column at the
+  right), and the lines below follow that pattern the whole way: off the
+  page as a `pixels` picture, through the wire's JSON, into the engine's
+  mark box, and through the ink split with no canvas, which is the realm
+  the helper runs in. The controls: a logo larger than the bound is sent at
+  the bound and never above its own size; a reader that cannot read sends
+  nothing and the owner is told; a line cut short on the way leaves no
+  mark; and a mark with neither picture nor pixels makes no ink.
 */
 {
   const was = globalThis.createImageBitmap;
@@ -990,15 +1013,23 @@ const macEngineDoorIn = (win, draft) => {
     const v = { readyState: 4, videoWidth: 320, paused: false, currentTime: 0, currentSrc: '', frames: 1, getVideoPlaybackQuality: () => ({ totalVideoFrames: v.frames }) };
     return v;
   };
-  const run = async (carried) => {
+  // The stand-in logo at any size: red over white, the last column clear.
+  const pattern = (w, h) => {
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w - 1; x++) data.set(y < h / 2 ? [216, 30, 40, 255] : [255, 255, 255, 255], (y * w + x) * 4);
+    return data;
+  };
+  const asked = [];
+  const reader = (source, w, h) => { asked.push([w, h]); return { width: w, height: h, data: pattern(w, h) }; };
+  const run = async (carried, read = reader, size = [128, 32]) => {
     made = 0;
     const posts = []; const told = [];
     const fv = video(), pv = video();
     const pictures = makePagePictures((m) => posts.push(m), { filmRef: { current: { kind: 'file', video: fv } }, videoPourRef: { current: pv } },
-      () => true, () => carried, (what) => told.push(what));
+      () => true, () => carried, (what) => told.push(what), read);
     for (let i = 0; i < 3; i++) { fv.frames++; pv.frames++; pictures.pump(); await settle(); }
     pictures.acts.injectImage({ width: 2, height: 2, data: new Uint8ClampedArray(16) });
-    pictures.acts.loadMark({}, 128, 32);
+    pictures.acts.loadMark({}, size[0], size[1]);
     await settle();
     const count = (f) => posts.filter(f).length;
     return {
@@ -1006,18 +1037,100 @@ const macEngineDoorIn = (win, draft) => {
       kinds: posts.filter((m) => m.type === 'command' && m.command.op === 'film').map((m) => m.command.kind).join(),
       film: count((m) => m.type === 'picture' && m.use === 'film'), pour: count((m) => m.type === 'picture' && m.use === 'pour'),
       image: count((m) => m.type === 'picture' && m.use === 'image'), mark: count((m) => m.type === 'picture' && m.use === 'mark'),
+      markMsg: posts.find((m) => m.type === 'picture' && m.use === 'mark') ?? null,
     };
   };
   const yes = await run(true);
   const no = await run(false);
+  const big = await run(false, reader, [2048, 512]);
+  const small = await run(false, reader, [40, 10]);
+  const blind = await run(false, () => null);
   globalThis.createImageBitmap = was;
   const show = (r) => `${r.made} bitmaps made; posted film kind [${r.kinds}], ${r.film} film frames, ${r.pour} pour frames, ${r.image} stills, ${r.mark} marks; told: ${r.told || 'nothing'}`;
   check('control: for a thread that takes bitmaps the page makes and posts each film frame, pour frame, still and mark',
-    yes.made === 8 && yes.kinds === 'file' && yes.film === 3 && yes.pour === 3 && yes.image === 1 && yes.mark === 1 && yes.told === '', show(yes));
-  check('6c: for a thread that takes none the page makes no bitmap and posts no picture or pour, and the film\'s kind still crosses',
-    no.made === 0 && no.kinds === 'file' && no.film === 0 && no.pour === 0 && no.image === 0 && no.mark === 0, show(no));
-  check('6c: and its owner is told each of the four it went without',
-    no.told === 'a poured still, the film\'s frames, the mark, the poured video\'s frames', no.told || 'nothing');
+    yes.made === 8 && yes.kinds === 'file' && yes.film === 3 && yes.pour === 3 && yes.image === 1 && yes.mark === 1 && yes.markMsg.picture.kind === 'bitmap' && yes.told === '', show(yes));
+  check('6c: for a thread that takes none the page makes no bitmap and posts no film frame, pour frame or still, and the film\'s kind still crosses',
+    no.made === 0 && no.kinds === 'file' && no.film === 0 && no.pour === 0 && no.image === 0, show(no));
+  check('6c: and its owner is told each of the three it went without',
+    no.told === 'a poured still, the film\'s frames, the poured video\'s frames', no.told || 'nothing');
+
+  const pic = no.markMsg?.picture;
+  const bytes = pic?.kind === 'pixels' ? bytesFromB64(pic.rgba) : new Uint8Array(0);
+  const want = pattern(128, 32);
+  check('37x-12e: to such a thread the mark goes once as its pixels, every byte as it was read, and the owner is not told it went without',
+    no.mark === 1 && pic?.kind === 'pixels' && pic.width === 128 && pic.height === 32 && bytes.length === want.length && bytes.every((v, i) => v === want[i]) && !no.told.includes('the mark'),
+    `${no.mark} posted, ${pic?.kind} ${pic?.width}x${pic?.height}, ${bytes.length} bytes of ${want.length}`);
+  const bp = big.markMsg?.picture, sp = small.markMsg?.picture;
+  check('37x-12e: a logo larger than the bound is read at the bound in its own shape, and a smaller one at its own size (never made larger)',
+    bp?.width === 512 && bp?.height === 128 && bp.width * bp.height <= MARK_PIXELS && sp?.width === 40 && sp?.height === 10,
+    `2048x512 sent as ${bp?.width}x${bp?.height} (${bp ? bp.width * bp.height : 0} of ${MARK_PIXELS} pixels, ${bp?.rgba.length} characters); 40x10 sent as ${sp?.width}x${sp?.height}`);
+  check('control: a page that cannot read the logo\'s pixels posts no mark, and the owner is told',
+    blind.mark === 0 && blind.told.includes('the mark'), show(blind));
+
+  // The engine's side, in this realm: Node, where no canvas is, as the Mac app's helper is.
+  const engine = (line) => {
+    const state = { filmRef: { current: { kind: 'none', frame: null } }, pourFrameRef: { current: null }, markRef: { current: null }, videoPourReadsRef: { current: null } };
+    let asks = 0;
+    const pics = makeWorkerPictures(state, { loadMark() { asks++; }, injectImage() { asks++; } });
+    pics.picture(line);
+    return { mark: state.markRef.current, seen: pics.seen, asks };
+  };
+  const crossed = wireOf(no.markMsg);
+  const got = crossed.line ? engine(JSON.parse(JSON.stringify(crossed.line))) : { mark: null, seen: null, asks: 0 };
+  const mk = got.mark;
+  check('37x-12e: the wire carries it as a line, and the engine keeps it as the mark\'s pixels with its shape, with no picture to draw and no act asked',
+    !!crossed.line && !!mk && mk.source === null && mk.pixels.width === 128 && mk.pixels.height === 32 && mk.aspect === 4 && mk.dirty === false
+      && mk.pixels.data.length === want.length && mk.pixels.data.every((v, i) => v === want[i]) && got.seen.got.mark === 1 && got.seen.mark?.aspect === 4 && got.asks === 0,
+    `crossed ${crossed.line ? 'as a line' : `dropped (${crossed.drop})`}; mark ${mk ? `${mk.pixels?.width}x${mk.pixels?.height} aspect ${mk.aspect} source ${mk.source}` : 'none'}; acts asked ${got.asks}`);
+  const torn = engine({ ...no.markMsg, picture: { ...pic, rgba: pic.rgba.slice(0, 4000) } });
+  const still = engine({ ...no.markMsg, use: 'image' });
+  check('control: a line cut short leaves no mark, and pixels sent as a still are nobody\'s',
+    torn.mark === null && torn.seen.got.mark === 0 && still.mark === null && still.asks === 0,
+    `cut short: mark ${torn.mark ? 'set' : 'none'}; as a still: mark ${still.mark ? 'set' : 'none'}, acts asked ${still.asks}`);
+
+  /*
+    And it pours: the reveal's ink split, here where `inkCanvas` is null. The
+    known answer is the pattern's own. Laid 0.5 of a 64-cell plate across at
+    four to one it is 32 cells by 8, centred: cells 16..47 across and 28..35
+    up. Its top half is red and the plate counts rows up, so the red ink lies
+    in rows 32..35 and the pale one in 28..31; the clear last column is a
+    quarter of a cell here, so the inks are near halves (red a hue, white a
+    neutral) and the right edge's cells are thinner than the rest.
+  */
+  const N = 64;
+  const split = mk ? logoRevealInks(mk, 0.5, N) : { inks: [], union: new Float32Array(N * N), box: [0, 0, 0, 0] };
+  const rows = (mask) => { const r = []; for (let j = 0; j < N; j++) { let t = 0; for (let i = 0; i < N; i++) t += mask[j * N + i]; if (t > 0.5) r.push(j); } return r.length ? `${r[0]}..${r[r.length - 1]}` : 'none'; };
+  const cols = (mask) => { const c = []; for (let i = 0; i < N; i++) { let t = 0; for (let j = 0; j < N; j++) t += mask[j * N + i]; if (t > 0.5) c.push(i); } return c.length ? `${c[0]}..${c[c.length - 1]}` : 'none'; };
+  /*
+    Which ink is which is read from its colour, never from its place in the
+    list. An ink's `rgb` is what it takes from white light, per channel: the
+    white half takes almost nothing from any (measured 0.051/0.073/0.105), the
+    red half almost no red and nearly all the green and blue
+    (0.041/1.974/1.686). A sampler that swapped red and blue would make the
+    hue ink take red instead, so the line holds the red ink's red under 0.2
+    with both others more than 1 above it, and green above blue as the made
+    red (216, 30, 40) has it. With no pale ink found the line is red: there
+    is no falling back to the first.
+  */
+  const pale = split.inks.find((k) => k.rgb.every((v) => v < 0.15)), red = split.inks.find((k) => k !== pale);
+  const isRed = !!red && red.rgb[0] < 0.2 && red.rgb[1] > red.rgb[0] + 1 && red.rgb[2] > red.rgb[0] + 1 && red.rgb[1] > red.rgb[2];
+  const cover = split.union.reduce((t, v) => t + v, 0);
+  check('37x-12e: with no canvas the ink split still makes the logo\'s two inks from those pixels, each where it lies and upright (known answer: a red top half over a white bottom half)',
+    split.inks.length === 2 && !!pale && isRed && Math.abs(red.share - 0.5) < 0.01 && Math.abs(pale.share - 0.5) < 0.01
+      && rows(red.mask) === '32..35' && rows(pale.mask) === '28..31' && cols(split.union) === '16..47' && Math.abs(cover - (32 - 0.25) * 8) < 0.5,
+    `${split.inks.length} inks, shares ${split.inks.map((k) => k.share.toFixed(3)).join(' and ')}; the red ink takes ${red ? red.rgb.map((v) => v.toFixed(3)).join('/') : 'none'} and the pale ${pale ? pale.rgb.map((v) => v.toFixed(3)).join('/') : 'none'}; red in rows ${red ? rows(red.mask) : 'none'}, pale in rows ${pale ? rows(pale.mask) : 'none'}, columns ${cols(split.union)}, cover ${cover.toFixed(2)} cells (want ${(31.75 * 8).toFixed(2)})`);
+  const turned = mk ? logoRevealInks(mk, 0.5, N, Math.PI / 2) : split;
+  const none = logoRevealInks({ source: null, aspect: 4 }, 0.5, N);
+  /*
+    The union alone reads the same turned either way, so the line also holds
+    which side each half lands on: a quarter turn this way puts the red half
+    in columns 32..35 and the pale in 28..31 (measured), and the other way
+    would swap them.
+  */
+  const tPale = turned.inks.find((k) => k.rgb.every((v) => v < 0.15)), tRed = turned.inks.find((k) => k !== tPale);
+  check('37x-12e: turned a quarter it stands on end, the red half to one side (control: a mark with neither picture nor pixels makes no ink)',
+    rows(turned.union) === '16..47' && cols(turned.union) === '28..35' && !!tPale && !!tRed && cols(tRed.mask) === '32..35' && cols(tPale.mask) === '28..31' && none.inks.length === 0,
+    `turned: rows ${rows(turned.union)}, columns ${cols(turned.union)}, red in columns ${tRed ? cols(tRed.mask) : 'none'}, pale in columns ${tPale ? cols(tPale.mask) : 'none'}; neither: ${none.inks.length} inks`);
 }
 
 // The Swift side cannot build here (no toolchain): hold that its pieces name each other.
@@ -1154,66 +1267,8 @@ const macEngineDoorIn = (win, draft) => {
   check('6b-7: the Mac app\'s pieces name each other (read, not built: the MBP builds it)', !missing.length, missing.join('; ') || Object.keys(seams).length + ' seams');
 }
 
-/*
- * The film's frames on the worker refill one box (13-native-6b-3c). A film
- * sends thirty or sixty frames a second, and each one made a new `FilmFrame`
- * box and a new size pair, garbage for the worker's collector in the middle
- * of a show. Run the real `makeWorkerPictures` on a film of 120 frames (a
- * size change at frame 60) and a pour of 120: how many distinct boxes held
- * them, how many size pairs `seen` was given, and that nothing was lost by
- * the reuse: each frame's picture is the one the box holds after it, the one
- * before it is closed, `n` moves on by one, and the draw's count of frames
- * it copied up still counts.
- *
- * The draw went by the box itself to tell a new frame (`film.frame !==
- * filmUp`), which a refilled box defeats: the control is a reader by box
- * alone, which must see only the first of the 120 frames, and the draw's
- * own source must test `n` too (read, not built: the draw needs a device).
- */
-{
-  const fakePic = (width, height) => ({ width, height, closed: false, close() { this.closed = true; } });
-  const state = {
-    filmRef: { current: { video: null, kind: 'file', stream: null, url: null, frame: null } },
-    pourFrameRef: { current: null }, markRef: { current: null }, videoPourReadsRef: { current: 0 },
-  };
-  const pics = makeWorkerPictures(state, { loadMark() {}, injectImage() {} });
-  const boxes = new Set(), sizes = new Set(), sent = [];
-  let lost = 0, stepped = 0, byBox = 0, byN = 0, up = null, upN = 0, upBox = null;
-  for (let i = 0; i < 120; i++) {
-    const b = fakePic(i < 60 ? 640 : 1280, i < 60 ? 360 : 720);
-    const before = state.filmRef.current.frame?.n ?? 0;
-    pics.picture({ type: 'picture', use: 'film', picture: { kind: 'bitmap', bitmap: b, width: b.width, height: b.height } });
-    sent.push(b);
-    const f = state.filmRef.current.frame;
-    boxes.add(f); sizes.add(pics.seen.filmSize);
-    if (f.picture !== b || !f.fresh || (i > 0 && !sent[i - 1].closed)) lost++;
-    if (f.n === before + 1) stepped++;
-    // A draw every other frame: the draw's own rule (`filmFrameIsNew`, which draw.ts calls) and the control's (box alone).
-    if (i % 2 === 0) {
-      if (filmFrameIsNew(f, up, upN)) { byN++; f.fresh = false; up = f; upN = f.n; }
-      if (f !== upBox) { byBox++; upBox = f; }
-    }
-  }
-  const pourBoxes = new Set();
-  for (let i = 0; i < 120; i++) {
-    pics.pour({ bitmap: fakePic(320, 180), source: i < 60 ? 'a.mp4' : 'b.mp4' });
-    pourBoxes.add(state.pourFrameRef.current);
-  }
-  const pourSource = state.pourFrameRef.current.source;
-  pics.pour(null);
-  // That the draw calls this rule, and remembers the count it took: comments of both kinds stripped first.
-  const draw = readFileSync('src/engine/frame/draw.ts', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
-  const drawTestsN = /filmFrameIsNew\(film\.frame, filmUp, filmUpN\)/.test(draw) && /filmUpN = f\.n;/.test(draw);
-  check('6b-3c: a film\'s 120 frames refill one box on the worker, and two size pairs for its two sizes',
-    boxes.size === 1 && sizes.size === 2, `${boxes.size} film box(es), ${sizes.size} size pair(s), ${pourBoxes.size} pour box(es) over 120 frames each`);
-  check('6b-3c: nothing is lost to the reuse (each frame held, the last closed, n steps by one, copies counted)',
-    lost === 0 && stepped === 120 && pics.seen.filmCopied === 60 && pics.seen.got.film === 120,
-    `${lost} lost, ${stepped}/120 stepped, ${pics.seen.filmCopied} counted copied of 60 drawn`);
-  check('6b-3c: the pour refills one box too, carrying each new source, and lets it go when it stops',
-    pourBoxes.size === 1 && pourSource === 'b.mp4' && state.pourFrameRef.current === null, `${pourBoxes.size} box(es), last source ${pourSource}`);
-  check('6b-3c: the draw takes each new frame by its count: by box alone it would see 1 of 60 drawn',
-    drawTestsN && byN === 60 && byBox === 1, `by box and count ${byN}, by box alone ${byBox} (the control); draw.ts calls filmFrameIsNew: ${drawTestsN}`);
-}
+// The film's frames on the worker refill one box (13-native-6b-3c).
+filmBoxChecks(check);
 
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} enginewire checks pass`);

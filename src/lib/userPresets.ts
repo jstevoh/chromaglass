@@ -113,6 +113,16 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 
 export const isUserPresetId = (id: string | null | undefined): boolean => !!id && id.startsWith('user-');
 
+/**
+ * What a saved look hands an engine besides its settings (engine/messages.ts
+ * PresetExtras): its dyes, pour styles and liquids, and the built-in it came
+ * from, which an engine in a worker or the projector window has no file of
+ * saved looks to learn from (lib/lookOrigin.ts, PLAN 59-53).
+ */
+export const extrasOf = (p: UserPreset) => ({
+  contract: p.contract ?? null, injectStyles: p.injectStyles ?? null, liquids: p.liquids ?? null, fromPreset: p.fromPreset ?? null,
+});
+
 function cleanFromPreset(fromPreset: unknown): string | undefined {
   if (typeof fromPreset !== 'string') return undefined;
   const trimmed = fromPreset.trim();

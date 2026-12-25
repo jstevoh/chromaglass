@@ -34,7 +34,7 @@ and a film or a pour started from the phone takes the same new words.
 copies before; after, pad 60, stream 60, TV 60, NDI 30, the same counts an engine on the page gives.
 Each alone is fed alone within a tenth of a second. A page held up for a second and a half is owed 2
 frames and not 90. 61 stack bitmaps made, 61 closed. Broken 36 ways, each turned a line red.
-`npm run enginewire` 151 of 151.
+`npm run enginewire` 160 of 160 with main in. Its file reached the 100 KB limit there, so its film box block is now `scripts/enginewire-films.mjs`, word for word.
 Not measured: the mended app on a real GPU. The software GPU never finishes a read of the plate's
 canvas, on the page's own road either (116 frames offered to NDI, 0 posted), so the after is proven
 in Node only and the reading is owed in `docs/plan/needs/50d-5e-8-worker-copies-mac.md`.

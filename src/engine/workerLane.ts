@@ -24,8 +24,9 @@
  *     to place a hand (`drawnRect`) and a wall point (`wallToPlate`).
  *   - `rect`: the canvas's box on the page, which the frame reads as the
  *     element's size (`clientWidth`); and `frame`, the desk's preview hole.
- *   - `failure`, `lost`, `retry`: React's setters the mount was lent (the
- *     "needs WebGPU" screen, the "rebuilding" caption) and the screen's retry.
+ *   - `failure`, `lost`, `retry`: what the engine says of its device (the
+ *     "needs WebGPU" screen, the "rebuilding" caption; `gpuState.ts`'s
+ *     `DeviceWord`, PLAN 50d-5c-1) and the screen's retry.
  *     The set's `fault` carries a loss, not the screen's reason.
  *   - `draw`: the projector's and the checks' frame ask
  *     (`window.__chromaglassFrame` on the page, PLAN 50d-5e-3), with the
@@ -44,7 +45,17 @@
  *     pushed ten times a second so the page's handle answers at once with
  *     the last; the rest are `ask`s, answered by id (the `?debug` report
  *     too: `window.chromaglassDebug` on the page answers with the last one
- *     and asks for the next).
+ *     and asks for the next). `backFree` is among them (PLAN 50d-5e-5):
+ *     `pinBack` answers yes or no in the call, because the deck Go that
+ *     asks goes on by the answer, and an ask answered by id comes too late.
+ *   - `media` (PLAN 50d-5e-5): the page's answers to the engine's media
+ *     queries, all of them, whenever one changes (`workerGlobals.ts`
+ *     `watchMedia`). `open` carries the first; a window dragged from an HDR
+ *     panel to a projector changes them under a running plate.
+ *   - `handMark` (PLAN 50d-5e-6c): a gesture that makes a sound, by its
+ *     event's stamp in seconds on the page's clock (the worker's too). A room's
+ *     readings come on the ear's port, past the page where the operator's
+ *     own clicks are marked (`lib/handSounds.ts`), so the marks follow.
  *   - `take` and `takeFrame` (PLAN 50c-2m, `lib/takeFrame.ts`): the Record
  *     button's take is asked for one frame per image the plate draws, from
  *     the frame task, and here the frame task is the worker's while the take
@@ -115,6 +126,8 @@ export type ToWorker =
   | { type: 'calls'; calls: WorkerOpen['calls'] }
   | { type: 'visibility'; visibility: DocumentVisibilityState }
   | { type: 'license' }
+  | { type: 'media'; media: Record<string, boolean> }
+  | { type: 'handMark'; at: number }
   | { type: 'retry' }
   /** Where the page's picture sits, for the Mac helper's finger lane (13-native-6b-4, `fingerLane.ts`): a worker's pointer is the page's own, so a worker ignores it. */
   | { type: 'fingerMap'; map: FingerMap }
@@ -130,6 +143,8 @@ export type ToWorker =
 export interface WorkerReads {
   kicks: number;
   macroCentre: { x: number; y: number } | null;
+  /** Whether a `pinBack` would take now (`handle.ts`). */
+  backFree: boolean;
 }
 
 /** What the worker sends the page. */

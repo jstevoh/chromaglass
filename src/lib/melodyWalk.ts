@@ -74,6 +74,7 @@
  * Arithmetic only, no DOM or GPU, so `npm run melody` drives it with the
  * readings of a made-up tune and the visualizer lays what it returns.
  */
+import { lookOrigin } from './lookOrigin';
 import type { AudioReading } from './audioFeatures.ts';
 
 /** Where a look's melody is drawn, in the plate's own 0..1. */
@@ -128,7 +129,7 @@ export const MELODY_LINES: Readonly<Record<string, MelodyLine>> = {
 };
 
 export const melodyLine = (presetId: string | null | undefined): MelodyLine =>
-  (presetId && MELODY_LINES[presetId]) || DEFAULT_MELODY_LINE;
+  (presetId && MELODY_LINES[lookOrigin(presetId)]) || DEFAULT_MELODY_LINE;
 
 /** How long after the onset the pitch is read if the reading does not say: 8 of the ear's 15 readings at 60 a second. */
 export const SETTLE_DEFAULT_S = 0.15;
