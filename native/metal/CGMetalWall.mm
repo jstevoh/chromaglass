@@ -62,6 +62,7 @@
  * file and give it a layer of its own (`initWithLayer:`).
  */
 #import "CGMetalWall.h"
+#include "CGWallQueue.h"
 
 #import <Metal/Metal.h>
 #import <MetalFX/MetalFX.h>
@@ -124,6 +125,12 @@ struct WallFrame {
  * free to be written: four. With all four busy the display has stalled, and
  * the frame is refused and counted (`poolFull`) rather than a fifth made, so a
  * stalled wall cannot grow without bound.
+ *
+ * One pending, not two: every caller of `pushPixels:` today (the page's and
+ * the ray's frames in the Mac app, Electron's) paints on a clock of its own
+ * and leaves `onRefresh` unset, so its wall keeps one frame waiting
+ * (`cgWallKeeps`, CGWallQueue.h). A painter that both sends bytes and is
+ * asked by `onRefresh` would have two waiting and need a fifth surface here.
  */
 static const size_t POOL_SURFACES = 4;
 struct PooledSurface {
@@ -179,16 +186,30 @@ struct PooledSurface {
   int _scalerIn[2], _scalerOut[2];
   BOOL _scalerRefused;
   NSMutableDictionary<NSNumber *, id<MTLTexture>> *_textures;
+  CFTimeInterval _previousTarget;    // the last refresh's presentation time, for the skipped count
 
   // The pushing thread only.
   std::vector<PooledSurface> _pool;
 
   // Shared, under the lock.
   std::mutex _lock;
-  WallFrame _pending;
+  // The frames pushed and not yet taken by a refresh, oldest first: one, or two when this
+  // wall's own refresh asks its painter for them. CGWallQueue.h says why, at length.
+  CGWallQueue<WallFrame> _waiting;
   uint32_t _seq;
   std::vector<uint32_t> _inflight;
   uint64_t _received, _presented, _presentedFX, _gpuErrors, _dropped, _repeats, _vsyncs, _poolFull;
+  /*
+    Where a refresh went that showed no new frame (PLAN 13-native-1h-2n). `repeats` says the
+    link called and nothing was waiting. These say the rest. `_skipped`: refreshes the link
+    never called for, counted from the gap between one call's presentation time and the
+    next (two refreshes apart is one skipped). `_pauses`: gaps of over a quarter second,
+    which are the display asleep or the window covered and are not counted as skips.
+    `_noDrawable`: a frame taken from the queue and let go because the link gave no
+    drawable or the surface made no texture, which until now was counted nowhere, so a
+    frame could be received, never presented and never dropped.
+  */
+  uint64_t _skipped, _pauses, _noDrawable;
   double _gpuMsLast, _gpuMsSum, _latencyMsSum, _latencyMsMax;
   uint64_t _gpuCount;
   // The GPU's time on frames that went through MetalFX and on the rest, apart, so one run with the
@@ -313,7 +334,13 @@ struct PooledSurface {
   return wall;
 }
 
-/* The main thread: keep the newest surface and return. */
+/*
+  The pushing thread: put the surface at the back of the queue and return. What the queue
+  had no room for comes back in `thrown`, oldest first, and is counted as dropped and let
+  go outside the lock. How many may wait is asked on every push, not once at init, because
+  a host sets and clears `onRefresh` while the wall lives (the Mac app's plate hands the
+  asking to a projector's wall and takes it back).
+*/
 - (uint32_t)pushSurface:(IOSurfaceRef)surface visibleWidth:(int)vw visibleHeight:(int)vh {
   CFRetain(surface);
   WallFrame next;
@@ -323,15 +350,17 @@ struct PooledSurface {
   next.visibleWidth = vw > 0 && vw <= next.width ? vw : next.width;
   next.visibleHeight = vh > 0 && vh <= next.height ? vh : next.height;
   next.arrived = CACurrentMediaTime();
-  IOSurfaceRef replaced = NULL;
+  const int keeps = cgWallKeeps(self.onRefresh != nil);
+  WallFrame thrown[CG_WALL_QUEUE_SLOTS];
+  int out = 0;
   {
     std::lock_guard<std::mutex> hold(_lock);
     next.seq = ++_seq;
-    if (_pending.surface) { replaced = _pending.surface; _dropped++; }
-    _pending = next;
+    out = _waiting.push(next, keeps, thrown);
+    _dropped += (uint64_t)out;
     _received++;
   }
-  if (replaced) CFRelease(replaced);
+  for (int i = 0; i < out; i++) CFRelease(thrown[i].surface);
   return next.seq;
 }
 
@@ -351,8 +380,8 @@ struct PooledSurface {
   {
     std::lock_guard<std::mutex> hold(_lock);
     for (PooledSurface &p : _pool) {
-      const bool pending = _pending.surface && _pending.seq == p.seq;
-      if (!pending && std::find(_inflight.begin(), _inflight.end(), p.seq) == _inflight.end()) { slot = &p; break; }
+      const bool waiting = _waiting.holds(p.seq);
+      if (!waiting && std::find(_inflight.begin(), _inflight.end(), p.seq) == _inflight.end()) { slot = &p; break; }
     }
     if (!slot && _pool.size() >= POOL_SURFACES) { _poolFull++; return 0; }
   }
@@ -382,7 +411,7 @@ struct PooledSurface {
   std::lock_guard<std::mutex> hold(_lock);
   NSMutableArray<NSNumber *> *out = [NSMutableArray array];
   for (uint32_t seq : _inflight) [out addObject:@(seq)];
-  if (_pending.surface) [out addObject:@(_pending.seq)];
+  for (int i = 0; i < _waiting.size(); i++) [out addObject:@(_waiting.at(i).seq)];
   return out;
 }
 
@@ -570,19 +599,30 @@ struct PooledSurface {
     a beat that is not the screen's. `targetPresentationTimestamp` is the refresh's own time,
     the same for every caller and evenly spaced, which is what an engine that reads its frame
     rate from the gaps between its frames' times needs (src/lib/drawGate.ts says why the time
-    at the callback is not). Called before the newest frame is taken: what the host asks for
-    now is for a later refresh, and this one shows what was already pushed.
+    at the callback is not). Called before the oldest waiting frame is taken: what the host
+    asks for now is for a later refresh, and this one shows what was already pushed.
   */
   void (^refresh)(CFTimeInterval, CFTimeInterval) = self.onRefresh;
   if (refresh) refresh(update.targetPresentationTimestamp, CACurrentMediaTime());
+  /*
+    The refreshes between the last call and this one that the link did not call for
+    (13-native-1h-2n). `_previousTarget` is this thread's alone. The rate is the one the
+    wall was opened with: `CAMetalDisplayLinkUpdate` carries no duration, and nothing tells
+    the wall when its screen's mode changes (13-native-1h-2l), so on a screen now running
+    slower than it opened at every refresh reads as a skip; `vsyncs` beside it shows that.
+  */
+  const CFTimeInterval refreshAt = update.targetPresentationTimestamp;
+  const int skipped = cgWallSkipped(_previousTarget, refreshAt, _hz);
+  const bool paused = cgWallPaused(_previousTarget, refreshAt);
+  _previousTarget = refreshAt;
   WallFrame frame;
   BOOL snap = NO;
   {
     std::lock_guard<std::mutex> hold(_lock);
     _vsyncs++;
-    frame = _pending;
-    _pending = WallFrame();
-    if (frame.surface) {
+    _skipped += (uint64_t)skipped;
+    if (paused) _pauses++;
+    if (_waiting.take(&frame)) {
       _inflight.push_back(frame.seq);
       snap = _snapWanted;
       _snapWanted = NO;
@@ -598,6 +638,7 @@ struct PooledSurface {
   if (!drawable || !source) {
     std::lock_guard<std::mutex> hold(_lock);
     _inflight.erase(std::remove(_inflight.begin(), _inflight.end(), frame.seq), _inflight.end());
+    _noDrawable++;
     CFRelease(frame.surface);
     return;
   }
@@ -696,6 +737,8 @@ struct PooledSurface {
   NSDictionary *out = @{
     @"received": @(_received), @"presented": @(_presented), @"presentedMetalFX": @(_presentedFX), @"gpuErrors": @(_gpuErrors),
     @"dropped": @(_dropped), @"repeats": @(_repeats), @"vsyncs": @(_vsyncs),
+    @"skipped": @(_skipped), @"pauses": @(_pauses), @"noDrawable": @(_noDrawable),
+    @"queueHigh": @(_waiting.high()), @"queueKeeps": @(cgWallKeeps(self.onRefresh != nil)),
     @"gpuMsLast": @(_gpuMsLast), @"gpuMsMean": @(_gpuCount ? _gpuMsSum / _gpuCount : 0),
     @"latencyMsMean": @(_gpuCount ? _latencyMsSum / _gpuCount : 0), @"latencyMsMax": @(_latencyMsMax),
     @"inWidth": @(_in[0]), @"inHeight": @(_in[1]), @"outWidth": @(_out[0]), @"outHeight": @(_out[1]),
@@ -708,6 +751,8 @@ struct PooledSurface {
   };
   if (reset) {
     _received = _presented = _presentedFX = _gpuErrors = _dropped = _repeats = _vsyncs = _poolFull = 0;
+    _skipped = _pauses = _noDrawable = 0;
+    _waiting.resetHigh();
     _gpuMsSum = _latencyMsSum = _latencyMsMax = 0;
     _gpuCount = 0;
     _gpuMsSumFX = _gpuMsSumOther = 0;
@@ -734,13 +779,13 @@ struct PooledSurface {
     dispatch_semaphore_wait(_stopped, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)));
     _thread = nil;
   }
-  IOSurfaceRef left = NULL;
+  WallFrame left[CG_WALL_QUEUE_SLOTS];
+  int waiting = 0;
   {
     std::lock_guard<std::mutex> hold(_lock);
-    left = _pending.surface;
-    _pending = WallFrame();
+    waiting = _waiting.drain(left);
   }
-  if (left) CFRelease(left);
+  for (int i = 0; i < waiting; i++) CFRelease(left[i].surface);
   for (PooledSurface &p : _pool) CFRelease(p.surface);
   _pool.clear();
   [_window orderOut:nil];
