@@ -16,8 +16,22 @@ name: Nightly sweep
 # What it runs: checks.yml as the deploy calls it, so its jobs carry the same
 # names ("Checks / Measure · lab12") and `npm run culprit` walks sweeps and
 # deploys as one history. checks.yml's reach job runs every part on an event
-# that is neither a push nor a pull request. No Mac shard: those still run on
-# each deploy, on the owner's Macs when they are free (`mac: false` here).
+# that is neither a push nor a pull request.
+#
+# The Mac shards run here too, once a night, on the MacBook Pro alone (the dev
+# audit of 2026-12-24, fix 2). Until then every deploy sent its five WebGPU
+# shards to whichever of the owner's two Macs was idle. On 2026-12-23 all 65
+# of those shards failed, 22 Mac hours of them, after a median 16 minutes in
+# line; they held the Air's film lock for 2 h 40 min ahead of the readings a
+# session was waiting to take, and 229 jobs asked of GitHub's Macs never got a
+# runner. A check that is red on one Mac and green on the other also flipped
+# from run to run as the shards changed Macs, so nobody could say which red was
+# new. One Mac, once a night, is one answer a day that means the same thing
+# each time, and the Macs are the show's the rest of the day. The `mac` job
+# below asks whether tonight is the MacBook Pro's to give (it is the show rig:
+# scripts/maclanes.json holds its rehearsal and show days) and whether its
+# runner is there; if not, the sweep runs as before with no Mac shard, and
+# never on GitHub's Macs or the Air instead.
 #
 # Never cancelled mid-run: a sweep that answers is the bracket culprit needs,
 # and one cancelled for a newer tree answered nothing (19ak-55 measured that
@@ -31,7 +45,10 @@ name: Nightly sweep
 #
 # Run it by hand (Actions, "Nightly sweep", Run workflow) for a release
 # candidate: the release train does that at its cut and promotes a commit only
-# when its sweep is green (PLAN.md 19ak-70c).
+# when its sweep is green (PLAN.md 19ak-70c). A hand run leaves the Mac alone
+# unless `mac` is ticked: the train cuts at midday, when the MacBook Pro is the
+# owner's seat, and a shard that waited two hours for it and went red would
+# hold a release for nothing the candidate did.
 
 on:
   schedule:
@@ -47,6 +64,10 @@ on:
     inputs:
       if_due:
         description: "Stand down if tonight's sweep has already started (set by the merge that asks for it)"
+        type: boolean
+        default: false
+      mac:
+        description: "Also run the Mac shards on the MacBook Pro (a hand run leaves it alone otherwise; the hold calendar still decides)"
         type: boolean
         default: false
 
@@ -84,14 +105,59 @@ jobs:
           IF_DUE: ${{ inputs.if_due }}
         run: node scripts/sweepdue.mjs --fresh
 
+  # Whether tonight's Mac shards run, and on which runner (scripts/macrunner.mjs,
+  # which has the reasons at length). It answers a JSON list of shard names,
+  # every one or none, and the label only the MacBook Pro's runner carries;
+  # `checks` waits for the answer and never for the Mac. None is the answer on
+  # a day the calendar keeps the MacBook Pro for a rehearsal or a show, on the
+  # night before one (a run that starts now can still be going in the morning),
+  # when its runner is offline or does not carry its own label yet, and when
+  # anything at all goes wrong asking: `continue-on-error` and the `!cancelled()`
+  # below mean a probe that broke costs the night its Mac shards, never its
+  # sweep.
+  #
+  # Asked on the night's own run (the cron, or the merge that starts it) and on
+  # a hand run that ticked `mac`; only on main, because the environment that
+  # holds the token is main's alone and a branch's run would stop there.
+  mac:
+    name: Does the MacBook Pro take tonight's Mac shards
+    needs: fresh
+    if: >-
+      ${{ needs.fresh.outputs.sweep == 'true' && github.ref == 'refs/heads/main' &&
+          (github.event_name == 'schedule' || inputs.if_due || inputs.mac) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Where MAC_RUNNER_PROBE lives: an environment that only main can use, as
+    # firebase-live is, so a branch's workflow cannot read the token (it is
+    # fine-grained, this repository only, Administration: read, which is what
+    # listing the repository's runners asks for).
+    environment: mac-runner
+    permissions:
+      contents: read
+    outputs:
+      shards: ${{ steps.probe.outputs.shards }}
+      label: ${{ steps.probe.outputs.label }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: probe
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.MAC_RUNNER_PROBE }}
+        run: node scripts/macrunner.mjs
+
   checks:
     name: Checks
-    needs: fresh
-    if: ${{ needs.fresh.outputs.sweep == 'true' }}
+    # Written out with `!cancelled()` because `mac` is skipped on a hand run
+    # that did not ask for the Mac, and a job whose need was skipped is skipped
+    # with it unless its condition says otherwise. `fresh` must still have said
+    # to sweep: a `fresh` that failed has no output, which is not 'true'.
+    needs: [fresh, mac]
+    if: ${{ !cancelled() && needs.fresh.outputs.sweep == 'true' }}
     uses: ./.github/workflows/checks.yml
     with:
-      mac: false
-      local: '[]'
+      mac: ${{ needs.mac.outputs.shards != '' && needs.mac.outputs.shards != '[]' }}
+      local: ${{ needs.mac.outputs.shards || '[]' }}
+      mac_label: ${{ needs.mac.outputs.label || 'owner-mac' }}
 
   culprit:
     name: Which merge turned it red
