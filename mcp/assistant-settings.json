@@ -208,6 +208,14 @@
   "learnable": true,
   "help": "How strongly edges show with Projector Focus off 50%, from half way up on one layer, and the back plate's rim with 2 Layers."
  },
+ "bubbleFizz": {
+  "label": "Fizz",
+  "min": 0,
+  "max": 1,
+  "section": "texture",
+  "learnable": true,
+  "help": "Bubbles the liquid makes by itself, like a fizzy drink: they start tiny on the glass, grow and let go, most where the lamp is hot. Off is flat liquid."
+ },
  "bubbleMelt": {
   "label": "Bubble Melt",
   "min": 0,

@@ -371,6 +371,10 @@ export class BubbleGas {
     for (let n = 0; n < bs.length; n++) {
       const b = bs[n];
       if (b.held || b.inject > 0 || b.venting) continue;
+      // Gone back into the liquid whole. The plate's own step takes it away, and
+      // until it does its skin's 1/r is a division by nothing that would spread
+      // from its ring to the whole field.
+      if (b.r <= 0) continue;
       const own = this.cellAt(b.x, b.y);
       if (own < 0) continue;
       let past = 0, hold = 0;
