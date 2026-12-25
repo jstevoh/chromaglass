@@ -69,7 +69,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { drawsLine } from './helperdraws.mjs';
+import { drawsLine, helperQuery } from './helperdraws.mjs';
 import { EngineLane, stepOver, gridOf, ENGINE_WIRE_VERSION } from './dawnplate-engine.ts';
 import { sizeRun, pixelsOf, sameShape, OPEN as SIZE_OPEN, TURN as SIZE_TURN } from './enginehelper-size.mjs';
 import { openFailRun, openFailBars } from './enginehelper-open.mjs';
@@ -181,7 +181,7 @@ if (!args.includes('--lane-only')) {
    * a pin at sixty is the pace the bars were set on, not a slower one, and it
    * makes two runs share one dt without loosening any bar.
    */
-  const QUERY = '?lockstep=1&debug&seed=5&steps=60';
+  const QUERY = helperQuery('&steps=60');
   // What the app's engine holds at the read (scripts/dawnplate-app.ts, AppReport).
   const app = (k) => runs[k].read?.lane?.app;
 

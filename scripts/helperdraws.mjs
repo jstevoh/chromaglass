@@ -60,3 +60,34 @@ export function drawsLine(got, lane) {
   const stamps = clock ? `; ${clock.stamped} stamped, ${clock.unstamped} unstamped` : '';
   return `${g.frames} draws asked ${f(g.median)} ms apart at the median (${f(g.least)} to ${f(g.most)}), ${g.undrawn} came back undrawn; ${held}${stamps}`;
 }
+
+/**
+ * The page flag a check's helper is opened with when no display paces its draws.
+ *
+ * The app draws for a screen: Swift stamps each ask with the refresh it is for,
+ * and on a 120 or 240 Hz screen at sixty steps the engine's gate draws each
+ * image once and keeps the frame between (47p-7c-2w), which is what the owner
+ * wanted there and what `npm run rungs` holds. These three checks have no
+ * screen. They ask for the next frame the moment the last one answers, with no
+ * stamp, and their bars count draws: four wall frames after a grab, the same
+ * picture from two runs of the same asks, thirty film frames blitted in thirty
+ * draws. On a Mac fast enough to answer a draw in about a 120 Hz refresh the
+ * gate read those asks as a fast screen and kept frames, so the count the check
+ * made depended on how quickly the machine happened to answer: red on the
+ * MacBook Pro's shard since deploy 2108, green on the slower Mac and in the
+ * cloud, where the asks are 16 ms and hundreds of ms apart (19ak-77c).
+ *
+ * The gate already has the word for "there is no screen to draw once an image
+ * for": `?draws=every` builds it without a step rate, so every ask is judged on
+ * the two clocks and the frames-ahead cap alone. Saying it here keeps the app's
+ * way untouched (the helper could not tell a check's unstamped ask from the
+ * app's `--clock view`, where the frame between is rightly kept) and makes the
+ * checks ask what they mean: every draw asked is a draw owed. What the gate
+ * does with a real screen's stamps stays `rungs`' to hold, and its images case
+ * pins both sides of this flag on the checks' own queries.
+ */
+export const NO_DISPLAY = '&draws=every';
+/** The page flags of a Dawn plate check's helper: lockstep, the debug hook, a fixed seed, `more`, and no display. */
+export const helperQuery = (more = '') => `?lockstep=1&debug&seed=5${more}${NO_DISPLAY}`;
+/** The same flags as they were before 19ak-77c, kept only for `rungs` to show what they did on a fast screen. */
+export const helperQueryBefore = (more = '') => `?lockstep=1&debug&seed=5${more}`;

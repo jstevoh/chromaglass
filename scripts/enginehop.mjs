@@ -96,7 +96,7 @@ import { attachPagePointer } from '../src/engine/pointer.ts';
 import { GRID_SIZE } from '../src/sim/constants.ts';
 import { AnalyserEmulator, AudioFeatures } from '../src/lib/audioFeatures.ts';
 import { renderBand } from './band.mjs';
-import { drawsLine } from './helperdraws.mjs';
+import { drawsLine, helperQuery } from './helperdraws.mjs';
 import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
 
@@ -348,7 +348,7 @@ if (!existsSync(index)) {
   if (r.status !== 0) throw new Error('npm could not install webgpu');
 }
 const N = 256, size = 256, before = 4, after = 12;
-const QUERY = '?lockstep=1&debug&seed=5';
+const QUERY = helperQuery();
 /*
  * Classic, with the camera in and off the middle (the closeup's zoom, held
  * where it is aimed): Classic's own camera is the whole plate, square on,

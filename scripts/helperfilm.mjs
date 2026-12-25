@@ -58,7 +58,7 @@ import { build } from 'esbuild';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { drawsLine } from './helperdraws.mjs';
+import { drawsLine, helperQuery } from './helperdraws.mjs';
 import { ENGINE_WIRE_VERSION } from './dawnplate-engine.ts';
 import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
@@ -163,7 +163,7 @@ grab('after');
 
 function run(capSecs = 300) {
   return new Promise((done) => {
-    const child = spawn(process.execPath, [join(root, 'scripts/dawnplate-host.mjs'), join(cache, 'plate.mjs')], { env: { ...process.env, CG_DAWN_NPM: index, CG_HELPER_QUERY: '?lockstep=1&debug&seed=5' }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [join(root, 'scripts/dawnplate-host.mjs'), join(cache, 'plate.mjs')], { env: { ...process.env, CG_DAWN_NPM: index, CG_HELPER_QUERY: helperQuery() }, stdio: ['pipe', 'pipe', 'pipe'] });
     const send = (o) => child.stdin.write(`${JSON.stringify(o)}\n`);
     const grabs = {}, marks = {}, faults = [], got = [];
     let buf = '', at = 0, frame = 0, newDrawn = 0, waited = 0, lostAt = 0, ended = false;
