@@ -23,6 +23,7 @@ import { OIL_TENSION_SIGMA, LIES_B0, BZ_GRID, CHEM_REF, CHEM_STABLE, CHEM_MOST, 
 import { SurfaceHeight } from '../surfaceHeight';
 import { FluidPasses } from './passes';
 import type { CoverState } from '../../lib/cover';
+import { KEEP_BUILDS } from './behind';
 import { KeepPool, keepSmall } from './keep';
 import { mixBox } from './mixBox';
 import { captureFluidSnapshot, restoreFluidSnapshot, type FieldSnapshot, type SnapshotScalars, type SnapshotTargets } from './snapshot';
@@ -1459,6 +1460,7 @@ export class FluidInputs extends FluidPasses {
     if (this.disposed) return null;
     const small = at > 0 && at < this.N ? at : 0;
     // A keep (small) uses only kernels already built and is skipped, whole, until they are (keep.ts, 53-12d); a move builds what it needs.
+    if (small && !this.pipelines.startsBuilt(KEEP_BUILDS)) return null;
     const pipe = (name: string, format: GPUTextureFormat) => (small ? this.builtPipeline(name, format) : this.pipeline(name, format));
     const beadWanted = !!(this.mix && this.mixLive && this.mixGap);
     const beadPipe = beadWanted ? pipe('mixBeadFold', 'rgba32float') : null;
@@ -1507,7 +1509,10 @@ export class FluidInputs extends FluidPasses {
       this.simWrite();
       const pass = enc.beginComputePass({ label: 'fold beads' });
       pass.setPipeline(beadPipe);
-      pass.setBindGroup(0, bindGroup(this.device, beadPipe, [this.sim, this.arg('bead fold', [this.mixGap.size >= 3 * this.N * this.N * 4 ? 1 : 0, 0, 0, 0]), this.mix.read, t, this.mixGap]));
+      // A keep binds the group its scratch owns (54r-1n-j), one a side of the mix; the arguments are written each time, and mixGap is made once a solver.
+      const args = this.arg('bead fold', [this.mixGap.size >= 3 * this.N * this.N * 4 ? 1 : 0, 0, 0, 0]), src = this.mix.read, beads = this.mixGap;
+      const group = () => bindGroup(this.device, beadPipe, [this.sim, args, src, t, beads]);
+      pass.setBindGroup(0, pool ? pool.group(t, src, beadPipe, group) : group());
       const w = Math.ceil(this.N / 8);
       pass.dispatchWorkgroups(w, w);
       pass.end();

@@ -21,7 +21,7 @@ import type { LookPhase } from '../sim/frameTypes';
 */
 export type Handoff = {
   start: number; dur: number; last: number; poured: number; dosed: number;
-  seeds: (Float32Array[] | null)[] | null; plates?: number; phase?: LookPhase; dyeOnly?: boolean;
+  seeds: (Float32Array[] | null)[] | null; plates?: number; phase?: LookPhase; dyeOnly?: boolean; opened?: boolean;
 };
 
 /**

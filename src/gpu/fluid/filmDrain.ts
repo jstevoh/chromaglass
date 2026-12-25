@@ -1,16 +1,18 @@
 /**
  * Reynolds film drainage clock for touching oil drops (PLAN 47z-3 / 28k-2).
  *
- * Kept in a layer of its own between `FluidFilmCarry` and `WebGPUFluid` so
+ * Kept in a layer of its own between `FluidOilDyeCarry` and `WebGPUFluid` so
  * `gpu/fluid.ts` stays under its 100 KB ceiling (`npm run sizes`).
  */
 
 import type { GpuStepParams } from '../solverTypes';
 import { bindGroup, type PingPong } from '../kit';
 import { carrierViscosity, WATER_NU } from '../../lib/turntable';
-import { FILM_MU, FILM_PUSH, FILM_RUPTURE_PULL, GAP_METRES, LIQUID_DENSITY, R32, REST_GAP, RGBA32, THIN_GAP_THICKNESS, thinGapViscosity } from './constants';
+import { FILM_MU, FILM_PUSH, FILM_RUPTURE_PULL, GAP_METRES, LIQUID_DENSITY, R32, REST_GAP, RGBA32, THIN_GAP_THICKNESS, thinGapViscosity, VEL } from './constants';
 import { MIX_CH_MAX_M, MIX_PHASE_CH, mixAcidStep, mixCHPlan, mixPhasePlan, mixRelaxPlan } from './phase';
-import { FluidFilmCarry } from './filmCarry';
+import { kernel } from '../wgsl/fluid';
+import { named } from './behind';
+import { FluidOilDyeCarry } from './oilDyeCarry';
 import { MIX_POURS_MOST, pourHole, poursOil } from './mixPour';
 
 /**
@@ -23,7 +25,44 @@ export const FILM_DRAIN_FACTOR = 7200;
 /** Seconds over which separated open water heals its drainage clock back to 0. */
 export const FILM_HEAL_SECONDS = 1.5;
 
-export class FluidFilmDrain extends FluidFilmCarry {
+/**
+ * Film Hold's four kernels, started together: the clock carried and wound on
+ * (`filmDrainAdvect`, `filmDrainStep`), its potential in the oil's phase
+ * field (`mixFilmMu`) and its push on the flow (`mixFilm`).
+ *
+ * They were in the opening of every look with oil and Film Hold up, so the
+ * show waited for them: `npm run openingtime -- --bar` on main ac67618
+ * (software WebGPU, 2026-12-25) had Classic ask for 76 pipelines before its
+ * first step against the owner's bar of 52 (53-12d-4). The film they hold is
+ * the water draining from between two drops, which takes the drops coming
+ * within a few cells of each other and then the best part of a second: a
+ * step without them is a step in which no film has drained yet, and the
+ * clock starts from nought when they are in, as it does for any two drops
+ * that have just met. All four or none: the clock alone would drain films
+ * nothing was holding, and the push alone would hold them for ever.
+ *
+ * On the open thin gap and in a bottle the push is laid with the oil's own
+ * pull, on the edge itself (`filmPush`, wgsl/fluid/capFace.ts), so there it
+ * starts with that pull (`CAP_BUILDS`, behind.ts). A clock not yet running
+ * reads nought, which is a film still whole: the drops are held.
+ *
+ * They are the very first built behind the show (`prepareShow`,
+ * `startsFirst`), ahead of the levelling and the slump, because two drops
+ * that join in the meantime do not come apart again: four kernels on two
+ * lanes at 70 ms each are in within some ten steps on a Mac.
+ */
+export const FILM_BUILDS = named([['filmDrainAdvect', R32], ['filmDrainStep', R32], ['mixFilmMu', R32], ['mixFilm', VEL]]);
+
+/**
+ * The kernel that gives a pour's volume to the oil it lands in (`mixPour`),
+ * waited for the same way. Only a pour asks for it, and no look pours on its
+ * first step (Classic asked for it in the opening and not once in the forty
+ * steps after, 53-12d-4b). A pour made before it is built is not lost: it
+ * stays on the list (`mixPours`) and lands on the step that finds it built.
+ */
+const POUR_BUILDS = named([['mixPour', RGBA32]]);
+
+export class FluidFilmDrain extends FluidOilDyeCarry {
   private readonly relaxNums = new Float64Array(3);
   private oilSubBuf: GPUBuffer | null = null;
   /** Volume poured since the last step, for the oil it landed in (mixPour.ts): eight numbers each, `mixPour`'s two vectors. */
@@ -33,7 +72,7 @@ export class FluidFilmDrain extends FluidFilmCarry {
   private readonly holeNums = new Float64Array(2);
 
   /** A pour with volume is kept for the mix's next step, once every body it lays is down (mixPour.ts). */
-  override pour(...a: Parameters<FluidFilmCarry['pour']>): void {
+  override pour(...a: Parameters<FluidOilDyeCarry['pour']>): void {
     super.pour(...a);
     const [x, y, radius, take, , volume = true, what] = a;
     if (!volume || !this.hsPour || !(radius > 0) || !(take > 0)) return;
@@ -67,20 +106,26 @@ export class FluidFilmDrain extends FluidFilmCarry {
   }
   private readonly chNums = new Float64Array(3);
 
-  static filmDrainBuilds(filmHold: boolean): [string, GPUTextureFormat[], boolean][] {
+  /** Film Hold's clock, behind the show always: it starts when built (`FILM_BUILDS`). */
+  static filmDrainBuilds(): [string, GPUTextureFormat[], boolean][] {
     return [
-      ['filmDrainAdvect', [R32], filmHold],
-      ['filmDrainStep', [R32], filmHold],
+      ['filmDrainAdvect', [R32], false],
+      ['filmDrainStep', [R32], false],
     ];
   }
 
-  /** Conservative phase-field and Film Hold chemical-potential pipelines alongside `mixUpdate`. */
-  static mixBuilds(open: { mix: boolean; oil: boolean; oilPull: boolean; filmHold: boolean }): [string, GPUTextureFormat[], boolean][] {
+  /** Conservative phase-field and Film Hold chemical-potential pipelines alongside `mixUpdate`. A pour's and Film Hold's start when built (`POUR_BUILDS`, `FILM_BUILDS`). */
+  static mixBuilds(open: { mix: boolean; oil: boolean; oilPull: boolean; oilBodies: boolean }, dye: GPUTextureFormat): [string, GPUTextureFormat[], boolean][] {
     return [
-      ['mixUpdate', [RGBA32], open.mix || open.oil],
-      ['mixPhase', [RGBA32], open.oilPull],
-      ['mixPour', [RGBA32], open.mix || open.oil],
-      ['mixFilmMu', [R32], open.filmHold && open.oilPull],
+      // With Oil Bodies the mix stage runs the booked pair in their place, and
+      // the oil's dye after them (oilDyeCarry.ts): one pipeline more, not three.
+      ['mixUpdate', [RGBA32], (open.mix || open.oil) && !open.oilBodies],
+      ['mixPhase', [RGBA32], open.oilPull && !open.oilBodies],
+      ['mixUpdateBooked', [RGBA32], open.oilBodies],
+      ['mixPhaseBooked', [RGBA32], open.oilBodies],
+      ['dyeWithOil', [dye], open.oilBodies],
+      ['mixPour', [RGBA32], false],
+      ['mixFilmMu', [R32], false],
       ['mixMu', [RGBA32], open.oilPull && MIX_PHASE_CH > 0],
     ];
   }
@@ -108,11 +153,12 @@ export class FluidFilmDrain extends FluidFilmCarry {
     sq: GPUTexture,
     muFilm: GPUTexture,
     sub: GPUBuffer,
+    book: GPUBuffer | null,
   ): GPUBindGroup {
     let at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'mixPhase'), pipe), args), src);
     at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(at, dst), vel), sq), muFilm);
     at = this.groupAt(at, sub);
-    if (!at.group) at.group = bindGroup(this.device, pipe, [this.sim, args, src, dst, vel, sq, muFilm, sub]);
+    if (!at.group) at.group = bindGroup(this.device, pipe, book ? [this.sim, args, src, dst, vel, sq, muFilm, sub, book] : [this.sim, args, src, dst, vel, sq, muFilm, sub]);
     return at.group;
   }
 
@@ -136,6 +182,7 @@ export class FluidFilmDrain extends FluidFilmCarry {
       }
       return;
     }
+    if (!this.pipelines.startsBuilt(FILM_BUILDS)) return;
     const fd = this.ensureFilmDrain();
     const nu = thin ? thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS) : carrierViscosity(p.visc <= 1 ? 'thin' : 'thick');
     const muClear = LIQUID_DENSITY * nu;
@@ -169,7 +216,7 @@ export class FluidFilmDrain extends FluidFilmCarry {
     mixNums: Float64Array,
   ): void {
     this.advectFilmDrain(pass, p, disp, thin);
-    if (this.mixPours) this.stepMixPours(pass, m);
+    if (this.mixPours && this.pipelines.startsBuilt(POUR_BUILDS)) this.stepMixPours(pass, m);
     if (thin) {
       this.carrySubsteps(pass, 'mixAdvect', m, this.arg('mix advect thin', [+sealed, 0, 0, 0, 0, disp, 1, REST_GAP]), undefined, this.mixArgs(+sealed, disp, this.mixGapPrimed, this.airCarry ? Math.max(0, Math.min(1, p.bubbleClear ?? 1)) : 0));
       this.runMixGapSeen(pass);
@@ -179,11 +226,13 @@ export class FluidFilmDrain extends FluidFilmCarry {
     }
     // The gap the oil's shares are shares of: mixUpdate and mixPhase move volumes, c·h.
     const sq = thin ? this.squeeze.read : this.blank('r');
+    // From here on oil moves by itself, not with the flow that has just carried it and its dye: the
+    // book keeps what crosses each face, and the dye is sent after it when the oil is done.
+    const book = oil > 0 ? this.openOilBook() : null;
     const relax = mixRelaxPlan(p.magnetSeconds, this.N, this.relaxNums);
     const relaxArgs = relax[0] > 0 ? this.arg('mix relax', [0, 0, 0, 0, 0, 0, 1, relax[1]]) : null;
     for (let k = 0; k < relax[0]; k++) {
-      this.run(pass, 'mixUpdate', m.write, [m.read, sq], relaxArgs!);
-      m.swap();
+      this.runMixUpdate(pass, m, sq, relaxArgs!, book);
     }
     this.stepFilmDrain(pass, p, thin);
     const acid = mixAcidStep(p.magnetSeconds, this.N, this.dishMetres);
@@ -192,7 +241,7 @@ export class FluidFilmDrain extends FluidFilmCarry {
       m.swap();
       return;
     }
-    const hold = Math.max(0, Math.min(1, p.filmHold ?? 0));
+    const asked = Math.max(0, Math.min(1, p.filmHold ?? 0)), hold = asked > 0 && this.pipelines.startsBuilt(FILM_BUILDS) ? asked : 0;
     const drain = this.drainTex();
     // The hybrid (53-16): a share of today's Cahn-Hilliard step beside Jain's field, for what
     // Jain's flux has no term for: an edge's curvature relaxing (a lumpy drop rounds) and the
@@ -226,8 +275,7 @@ export class FluidFilmDrain extends FluidFilmCarry {
       for (let k = 0; k < subs; k++) {
         this.run(pass, 'mixMu', m.write, [m.read, drain], none);
         m.swap();
-        this.run(pass, 'mixUpdate', m.write, [m.read, sq], upd);
-        m.swap();
+        this.runMixUpdate(pass, m, sq, upd, book);
       }
     }
     let muFilm = this.blank('r');
@@ -235,7 +283,7 @@ export class FluidFilmDrain extends FluidFilmCarry {
       muFilm = this.scratch();
       this.run(pass, 'mixFilmMu', muFilm, [m.read, drain], this.arg('mix mu', [FILM_MU * hold, 0, 0, 0]));
     }
-    const pipe = this.pipeline('mixPhase', m.format);
+    const pipe = this.pipeline(book ? 'mixPhaseBooked' : 'mixPhase', m.format);
     if (!pipe) return;
     const pace = mixPhasePlan(p.magnetSeconds, this.N, mixNums, this.dishMetres);
     const vel = thin ? this.ride() : this.velForced;
@@ -246,12 +294,12 @@ export class FluidFilmDrain extends FluidFilmCarry {
     const aLater = this.arg('mix phase oil', [pace[1], 0, 0, 0, 1, 0, filmStep, pace[0]]);
     const w = Math.ceil(this.N / 8);
     pass.setPipeline(pipe);
-    pass.setBindGroup(0, this.mixPhaseGroup(pipe, a0, m.read, m.write, vel, sq, muFilm, sub));
+    pass.setBindGroup(0, this.mixPhaseGroup(pipe, a0, m.read, m.write, vel, sq, muFilm, sub, book));
     pass.dispatchWorkgroups(w, w);
     m.swap();
     const pacePairs = Math.floor((Math.max(1, pace[0]) - 1) / 2);
-    const gRead = this.mixPhaseGroup(pipe, aLater, m.read, m.write, vel, sq, muFilm, sub);
-    const gWrite = this.mixPhaseGroup(pipe, aLater, m.write, m.read, vel, sq, muFilm, sub);
+    const gRead = this.mixPhaseGroup(pipe, aLater, m.read, m.write, vel, sq, muFilm, sub, book);
+    const gWrite = this.mixPhaseGroup(pipe, aLater, m.write, m.read, vel, sq, muFilm, sub, book);
     if (subThin) {
       for (let k = 0; k < this.pairsNow; k++) {
         pass.setBindGroup(0, gRead);
@@ -273,6 +321,7 @@ export class FluidFilmDrain extends FluidFilmCarry {
         m.swap();
       }
     }
+    if (book) this.dyeFollowsOil(pass, m.read, sq, p.magnetSeconds ?? 1 / 60, book);
   }
 
   /**
@@ -280,6 +329,7 @@ export class FluidFilmDrain extends FluidFilmCarry {
    * bridge pull (`A.a.z`) once `filmDrain` reaches rupture (`mixFilm`).
    */
   protected stepMixFilm(pass: GPUComputePassEncoder, mixRead: GPUTexture, smooth: GPUTexture, pull: number, cells: number, hold: number): void {
+    if (!this.pipelines.startsBuilt(FILM_BUILDS)) return;
     this.run(pass, 'mixFilm', this.vel.write, [this.vel.read, mixRead, smooth, this.drainTex()],
       this.arg('mix film', [pull * FILM_PUSH * hold, cells, pull * FILM_RUPTURE_PULL, 0]));
     this.vel.swap();

@@ -31,9 +31,15 @@ import type { LookBuildSettings } from '../lib/lookBuild';
   tools lay the liquid no wider than the Dropper does, and a Pour is a held
   Dropper's worth of the liquid (with its own, wider colour).
 */
-/** What a look asks of the ferrofluid: how much is drawn (Ferrofluid) and the size it is poured at (Scale). */
-// And the parts of the look picked by hand (lib/lookBuild.ts), which the lay needs as early as the ferrofluid.
-export type LookPhase = { phaseAmount?: number; phaseScale?: number } & Partial<LookBuildSettings>;
+/**
+ * What a look asks of its lay, sent with the look because the plate's settings
+ * are still the last look's when it is laid: how much ferrofluid is drawn
+ * (Ferrofluid) and the size it is poured at (Scale), and how its opening
+ * picture is set down (Opening Variety and Same Opening, PLAN 59-55), and
+ * the parts of the look picked by hand (lib/lookBuild.ts, PLAN 59-54), which
+ * the lay needs as early as the ferrofluid.
+ */
+export type LookPhase = { phaseAmount?: number; phaseScale?: number; openingVariety?: number; openingSame?: boolean } & Partial<LookBuildSettings>;
 
 /**
  * What a rendered frame was drawn from, apart from its pixels: for

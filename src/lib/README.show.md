@@ -37,6 +37,7 @@ modulators: shapes.
 padColours: pad palette.
 performanceTake: takes.
 lookOrigin: a saved look's built-in (`lookOrigin`, `registerSavedPresetOrigin`; 59-53).
+openingSame: Same Opening, a look laid from one fixed number every night (`openLook(event, same)`, asked for every look laid, `OPENING_STREAMS`, `OPENING_SEED`; rng's `restartStreams(event, prefix, fixed?)`; 59-55, `npm run opening`).
 plateAreas: dish areas (`PRESET_AREAS`, `plateAreas`, a saved look's by its origin, 25h-5), and the square dish a look with them is laid on (layAngle).
 ride: fader ride (`SettingRide`: `write(key, value, at?)` holds a write to its stamp plus Input Delay, an unstamped one the delay from arrival; `lay` is the view a plate draws, each write once it has landed, `ahead` the newest value written, for the cast; one `rideSlot` per reader and view; `rideOfPatch(patch, delay)` is the keys of a phone's patch when it is a ride, numbers only and a delay above 0, else null; 54i-2d, `npm run inputstamp`).
 rng: show seed.

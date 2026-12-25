@@ -206,6 +206,18 @@
       ]
     },
     {
+      "name": "A look's opening varies and holds",
+      "shard": "logic",
+      "run": "npm run opening",
+      "why": [
+        "A look opened on the same composition every night: its pools are",
+        "places typed into the lay (PLAN.md 59-55). Opening Variety moves them",
+        "by one smooth map and Same Opening lays from a fixed number. With no",
+        "variety the lay is the old one to the cell; with it the dish keeps its",
+        "dye and a look with areas keeps its pools on them."
+      ]
+    },
+    {
       "name": "A saved copy behaves like its look",
       "shard": "logic",
       "run": "npm run savedcopy",
@@ -2598,12 +2610,16 @@
         "The native Mac app's ray tracer (mac/Sources/ChromaGlassRay, PLAN 52-13c)",
         "draws with Metal's shading language, and its laws of light are",
         "src/gpu/wgsl/optics.ts rewritten by scripts/opticsmsl.mjs, never typed a",
-        "third time. `--core` holds the one line a machine with no Metal can: the",
+        "third time. `--core` holds the lines a machine with no Metal can: the",
         "file in the repository is what the rewrite gives today, so a law changed",
-        "in the shared module and not carried across is red. The lines that draw",
+        "in the shared module and not carried across is red; and the kernel's own",
+        "text, compiled for the runner's processor (g++), tells the denoiser the",
+        "right depth, normal, passed and mirrored light, looks where the frame",
+        "says, and shares its rays without moving a bit of the picture (52-13i,",
+        "52-13h). The lines that draw",
         "(Metal's answers against the CPU's, still water's Fresnel, a bubble's",
         "bright core by Snell, colours parting by Cauchy, a dome's film colour by",
-        "Airy, the denoiser against a reference) need Metal ray tracing: `npm run",
+        "Airy, the denoiser against a reference, still and moving) need Metal ray tracing: `npm run",
         "raytrace` by hand on the owner's Mac, under its lock, until a Mac shard",
         "takes it (52-13e)."
       ]
@@ -3256,6 +3272,38 @@
         "every second of it, the click within ±30 ms of where the page made it, and a",
         "source opened on air stepping in on the stream's clock. Measured 12-23: 69 ms",
         "late on the output mapping, 20 ms once stamped at the rendering."
+      ]
+    },
+    {
+      "name": "The camera's shutter blurs what moved, by as far as it moved",
+      "shard": "lab",
+      "run": "npm run shutter",
+      "minutes": 1.5,
+      "env": {"PW_WEBGPU":"1"},
+      "why": [
+        "PLAN 52-9b, scripts/shutter.mjs: one frame with the Shutter open against",
+        "the average, in light, of the instants of the same exposure drawn one by",
+        "one. Of what the sharp frame leaves, a turning plate, a pan with a push in",
+        "and a dish on its stage each leave under 0.15, mirrors turning under 0.07,",
+        "zooming under 0.1 and turning with the plate under 0.15, moving liquid under",
+        "0.2 and trailing within a tenth of the instants, and one dot pushed on a",
+        "turned plate under 0.22 (it catches a flow looked up or turned the wrong",
+        "way); an arc is speed times time long and none on the axis; the light is",
+        "kept; and off, paused or across a cut the frame is the same to the byte."
+      ]
+    },
+    {
+      "name": "The shutter's speeds are the motion's own, and a cut has none",
+      "shard": "logic",
+      "run": "npm run shutterclock",
+      "minutes": 0.1,
+      "why": [
+        "PLAN 52-9b, scripts/shutterclock.mjs, in node: what ShutterClock",
+        "(src/lib/shutter.ts) reads off made-up frames whose speeds are known.",
+        "Steady motion at 24, 60 and 120 frames a second and across both wraps,",
+        "a move that has ended, a cut of the turn, pan, zoom or mirrors in the",
+        "middle of a move, liquid stepping on every other frame, a pause, a clock",
+        "that ran back and a long gap."
       ]
     },
     {
@@ -5991,30 +6039,31 @@
       ]
     },
     {
-      "name": "The opening waits for fewer pipelines, owed",
+      "name": "The opening waits for fewer pipelines",
       "shard": "browser4",
-      "run": "node scripts/openingtime.mjs --bar --runs 1 --owed=count",
+      "run": "node scripts/openingtime.mjs --bar --runs 1",
       "env": {
         "PW_WEBGPU": "1"
       },
       "why": [
         "Classic's opening counted (scripts/openingtime.mjs --bar, PLAN.md 46a):",
-        "at most 52 pipelines asked of WebGPU before the first step. Main asks",
-        "for 88 (2026-12-05: Classic is Lava Pop now, and its ledger lists 86,",
+        "at most 52 pipelines asked of WebGPU before the first step. Main asked",
+        "for 88 (2026-12-05: Classic is Lava Pop now, and its ledger listed 86,",
         "plus two later builds that start first; on the owner's Mac, 2026-11-08,",
         "the old Classic's 65 built in 13.51 s and the first step came at 15.48 s).",
-        "Since 2026-12-25 (53-12d-4) it asks for 76: the surface's levelling and",
-        "the dye's slump start when built, behind the show, 12 fewer in the ledger",
-        "(71), and five later builds start before the 50 ms poll sees the first step.",
         "The owner chose on 2026-12-05 to keep 52 and mark it owed (PLAN.md",
-        "19ak-30c): reaching it is the kernel fusion of 53's 12d, and that PR",
-        "takes `--owed=count` out, which the line demands the day it passes. A count, not",
+        "19ak-30c). It was 76 on 2026-12-25 once the surface's levelling and the",
+        "dye's slump started when built, and it is met since the same day",
+        "(53-12d-4): every part the first step can do without starts when its",
+        "kernels are built behind the show, and `--owed=count` is out of the run",
+        "line. A count, not",
         "seconds, because a cold Mac's opening varies by seconds on one commit",
         "and the Mac's compiler sets the pace (14v-10), so the seconds follow",
         "the count; they are printed beside it. The count is the same on any",
-        "GPU, so it runs here on software WebGPU (about ten seconds) rather",
+        "GPU, so it runs here on software WebGPU rather",
         "than in the Mac's queue, last in browser2 (browser4 since PLAN.md 19ak-40, after shelf's build), after the part's builds of",
-        "the site. Owed until 53's 12d ships."
+        "the site. A new kernel in an opening that turns this red belongs behind",
+        "the show (src/gpu/fluid/behind.ts), not in a higher number."
       ]
     },
     {
@@ -8312,7 +8361,9 @@
         "device after the old one is destroyed: the ferrofluid, oil, soap, acid",
         "and dye the same amounts in the same places, where today's recovery",
         "(the control) had none of the mix or the ferrofluid; and a keep after",
-        "the first makes no textures or buffers (54r-1n-i). Beside regrid."
+        "the first makes no textures, buffers or bind groups (54r-1n-i, -j),",
+        "and a solver let go mid-keep still gives its moment (54r-1n-k).",
+        "Beside regrid."
       ]
     },
     {
@@ -8725,9 +8776,11 @@
         "the frame task, and with the engine in its worker that task is the",
         "worker's while the capture is the page's, so nobody asked and every",
         "worker film was one frame (film read it as 0.3 s of 120 and silent).",
-        "Two takes by the palette's Record command, one on the page as the",
-        "control and one in the worker: the asks counted on the capture's",
-        "track, the frames counted where the engine is, and the saved file",
+        "Three takes by the palette's Record command, one on the page as the",
+        "control, one in the worker and one in the worker as a portrait clip,",
+        "which records from a canvas the take's ask paints (50c-2n, held to",
+        "9:16 and to pictures that are not black): the asks counted on the",
+        "capture's track, the frames counted where the engine is, and the saved file",
         "read by ffprobe and ffmpeg for its pictures, its length and its",
         "sound. A real GPU holds every bar, so it is the Mac's; a cloud",
         "session holds the asks, more than one picture and the sound, and",
@@ -9360,6 +9413,31 @@
       ]
     },
     {
+      "name": "Off the thin gap a bubble keeps the plate's total of everything the liquid holds",
+      "shard": "lab",
+      "run": "npm run bubblecarry -- --owed=liquids,chem,grow",
+      "minutes": 1.2,
+      "timeout": 8,
+      "why": [
+        "PLAN 38h-16z, 38h-16ab, 38h-16ag (scripts/bubblecarry.mjs). A bubble is air: it makes and",
+        "destroys nothing the liquid holds, so the plate's total of each must not move. bubbleair and",
+        "bubblelevel read that for the dye under a drifting and a standing bubble; nothing read the",
+        "poured liquids or the chemistry, or a bubble that grows. One pool of dye, two poured liquids",
+        "and reagent on a 128-cell plate with Thin Gap off; a bubble put down, standing, popped,",
+        "drifting fast and slow, and growing; each family's worst channel against 0.1% of its total.",
+        "Held now (35 lines): the pool holds every channel the lines name and no other, no bubble",
+        "keeps each to 0.02%, every bubble empties the cell at its middle (on its first step too) and",
+        "the pop refills it, the drifting bubble moves every channel cell by cell (so a total kept is",
+        "a carry that conserves and not a field left alone), the dye through all but growth (drift",
+        "-0.019%, held to 0.04% as well; put-down +0.055%), and the poured liquids and chemistry put",
+        "down, standing and popped. Owed: liquids and chem (38h-16z: a drift loses the poured liquid",
+        "0.60% and 0.79%, the chemistry up to 4.5%, on the plain kernel) and grow (38h-16ag: a growing",
+        "bubble adds 0.57% of the dye and takes 0.40% and 0.34% of the others: the air's displacement",
+        "is counted by the carry and again by the exclusion). An owed line is still red past one and",
+        "a half times what main leaves on it. About 55 s on SwiftShader."
+      ]
+    },
+    {
       "name": "Air pockets pressed together share one wall",
       "shard": "lab48",
       "run": "npm run bubbleraft",
@@ -9430,6 +9508,23 @@
         "drop has no volume): the plan log entry of 2026-12-25 carries them as items. 5 min 22 s on",
         "SwiftShader here, so 5.4 x 1.65 = 8.9 minutes, in a part of its own, lab49 (lab45 holds",
         "15.8 of PART_ROOM's 18)."
+      ]
+    },
+    {
+      "name": "An oil's dye goes where its oil goes, and what is found in water goes home",
+      "shard": "lab",
+      "run": "npm run oildyecarry",
+      "minutes": 5,
+      "timeout": 12,
+      "why": [
+        "PLAN 47z-1d-carry (scripts/oildyecarry.mjs): the oil's edge moves oil every step, and the",
+        "dye of the cell it leaves goes with it. A hazy disc un-mixes for a second and the dye in",
+        "each unit of oil stays within 0.6% of what was laid (0.29%; 2.2% with the oil's fluxes never",
+        "booked, the control). Stray dye laid in the water on four sides of a small drop is home in it",
+        "in a second and a half (99.9%; 33% with the way home taken out, the control) and never in the",
+        "larger drop across the water; the drops keep one strength within 2%. Every colour's total is",
+        "kept, in the dye the plate draws and in the oil's share of it. About 3 min on SwiftShader here",
+        "beside other checks, so 3 x 1.65 = 5 minutes."
       ]
     }
   ]

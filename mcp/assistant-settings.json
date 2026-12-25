@@ -248,6 +248,15 @@
   "learnable": true,
   "help": "The lens as a whole: refraction, depth of field, bloom and the sensor's roll-off. Zero is off."
  },
+ "cameraShutter": {
+  "label": "Shutter",
+  "min": 0,
+  "max": 2,
+  "curve": 3,
+  "section": "camera",
+  "learnable": true,
+  "help": "How long the camera's shutter stays open: what moves smears along its path. 1/48 s is film; Off is sharp."
+ },
  "cellophaneAngle": {
   "label": "Cellophane Angle",
   "min": 0,
@@ -2043,6 +2052,14 @@
   "section": "oil",
   "learnable": true,
   "help": "How heavy the oil is against the water. Right, it sinks like a lava lamp's wax and the lamp lifts it. Needs Gravity."
+ },
+ "openingVariety": {
+  "label": "Opening Variety",
+  "min": 0,
+  "max": 1,
+  "section": "show",
+  "learnable": true,
+  "help": "How differently the look's first picture is set down each time it opens. At zero the pools go where the look has them."
  },
  "pacing": {
   "label": "Pacing",
