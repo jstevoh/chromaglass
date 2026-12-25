@@ -131,7 +131,7 @@ export const PHONE_STAGE_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = A
   'soapBreakdown', 'alcoholBurst', 'dryTime', 'filmRing',
   'moireSheetA', 'moireSheetB', 'moireAmount', 'moireAngle', 'moireSpin',
   'cutGels', 'cutKind', 'cutSpeed', 'cutCount', 'cutSize', 'cutHue', 'cutSpread', 'cutLiquid', 'cutLift', 'cutKick', 'cutSnare', 'cutHats',
-  'slitScan', 'slitShape', 'slitSpeed', 'slitReach', 'slitAt', 'slitSweep', 'slitTurn', 'slitFlash',
+  'slitScan', 'slitShape', 'slitSpeed', 'slitReach', 'slitAt', 'slitSweep', 'slitTurn', 'slitFlash', 'slitGel', 'slitShut',
   'feedback', 'feedbackZoom', 'feedbackTurn', 'feedbackKey',
   'dyeIndexBoost', 'heat',
   'faradayHz', 'faraday', 'faradayRock', 'faradayGain', 'faraday2', 'faradayHz2',

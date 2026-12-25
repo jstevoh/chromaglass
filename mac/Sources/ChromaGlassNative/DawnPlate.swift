@@ -1055,13 +1055,12 @@ final class DawnPlate: NSObject {
         if let type = m["type"] as? String {
             // Every `ready` answers one open, the oldest unanswered: the helper has looked that
             // open's surfaces up and holds them itself now (13-native-6b-27). Said here and
-            // not under the guard below, because a second open's `ready` arrives with
-            // `engineReady` already set by the first's.
+            // not under the guard below, which passes only the newest open's `ready`.
             if type == "ready" { named.answered() }
             // The engine's own voice (page mode): the page hears every typed line as the
-            // helper wrote it. Its `ready` starts the frames, and lets the waiting lines go;
-            // a later engine's `ready` (a second open) lets its own lines go, on the same link.
-            if type == "ready", !engineReady {
+            // helper wrote it. The newest open's `ready` starts the frames and lets the
+            // waiting lines go, never an older open's (6b-27d).
+            if type == "ready", !engineReady, named.noneOwed(kept: heldOpen != nil) {
                 engineReady = true
                 // The canvas's box may have changed size while the open was unanswered, when no
                 // resize was sent (`placed`): one resize now, to the latest box, before any frame
