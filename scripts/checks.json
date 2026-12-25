@@ -7938,6 +7938,21 @@
       ]
     },
     {
+      "name": "The rim carries both phases counter-current",
+      "shard": "fifth",
+      "run": "npm run rimflux",
+      "timeout": 4,
+      "why": [
+        "On an open rim face where oil is squeezed out while water is drawn back",
+        "in (PLAN 18g-8e, 18g-8i), the oil carry moved only the face's net flux,",
+        "taking out about half the oil the solve drove out (1.06 against 2.15 by",
+        "step 108 on the 128² edge lens). Now the oil carry takes the oil",
+        "sub-face's own flux per face while the net flux stays with the liquid:",
+        "within 10% of driven, and total liquid and oil kept to 0.5%. In the",
+        "fifth shard beside rimhold."
+      ]
+    },
+    {
       "name": "Drops of oil crowd without merging",
       "shard": "fifth",
       "run": "npm run filmhold",

@@ -674,6 +674,79 @@ fn lipIn(d: vec2i, t: vec2i, n: i32) -> f32 {
       its body rule (c ≥ ½, 18g-12).
     */
     .replace('  if (mx(dish, n).r < 0.5) { return 0.0; }', '  if (A.a.z < 0.5 && mx(dish, n).r < 0.5) { return 0.0; }')
+    /*
+      Counter-current two-phase flux across the open rim (PLAN 18g-8i).
+      Since 18g-8e an open rim face has two sub-faces: oil (share c) driven to
+      e_o = 2σ_o·sinθ/h − P (J = c·e_o in mob[2·nn + d]) and water (share 1 − c)
+      at p = 0. When the glass outweighs the oil's edge (e_o < 0) and water is
+      drawn back in (p′ < 0), the two phases cross the face in opposite
+      directions, so carrying only the face's net velocity vOut moved about a
+      third to a half of the oil the solve drove out (128² edge lens by step
+      108: 64.272 against 210.417 on Metal, ratio 0.305; 1.06 against 2.15 on
+      SwiftShader, ratio 0.49; 3161 of 3167 open face-steps counter-current).
+
+      The face's exact oil velocity out of dish cell d into trough cell t is
+        vOil = c·vOut + (1 − c)·vJ,  with  vJ = −n·G·J / hf1
+      because vOut = (star_out + n·G·(p′ − c·e_o)) / hf1, so
+        c·vOut + (1 − c)·(−n·G·c·e_o / hf1) = c·(star_out + n·G·(p′ − e_o)) / hf1.
+      Adding the water sub-face (1 − c)·vOut − (1 − c)·vJ recovers vOut
+      exactly, so total liquid across the face still matches the solve and the
+      trough bead's wFlux. Computed per face from mob (m, b, J) and carryFaces
+      (vOut), so a corner cell's two rim faces never mix and a face whose net
+      velocity is zero or inward still sends its oil out.
+
+      Scaled to the substep as rFlux is (hf1·disp·sub[0]·n; hf0 cancels) and
+      held so neither dish nor trough goes negative: outward oil takes at most
+      0.95/nRim of the dish cell's oil per substep (two rim faces on a corner
+      cell take at most 0.95 together), and inward oil (only possible when last
+      step's valve stayed open as p′ fell below e_o) takes at most min(c_d, c_t)
+      of the inward net flux and 0.45 of the trough cell's oil (reading src and
+      mixGap's read-only h0 plane so it never races trough writes to mixGap's
+      bead planes). Interior faces and the sealed bottle (A.a.x > 0.5) return
+      immediately with zero extra reads; a shut oil valve (b > 0) passes none.
+    */
+    .replace('fn flux(a: vec2i, e: vec2i, n: i32) -> vec3f {', `fn rimOilFlux(a: vec2i, e: vec2i, ve: f32, n: i32, rFlux: f32, lipC: f32) -> f32 {
+  let b = a + e;
+  let nf = f32(n);
+  let ra = rimSide(a, nf);
+  if (ra == rimSide(b, nf)) { return rFlux; }
+  if (A.a.x > 0.5) { return 0.0; }
+  let nn = n * n;
+  if (A.a.z < 0.5 || arrayLength(&mob) < u32(3 * nn)) { return rFlux * lipShare(a, e, lipC, n); }
+  let d = select(a, b, ra);
+  let t = select(b, a, ra);
+  let kd = d.x + d.y * n;
+  let kt = t.x + t.y * n;
+  let md = mob[kd];
+  let mt = abs(mob[kt]);
+  if (md < 0.0 || mob[kt] >= 0.0) { return rFlux * lipShare(a, e, lipC, n); }
+  let bd = clamp(mob[nn + kd], 0.0, 1.0);
+  if (bd > 0.0) { return 0.0; }
+  let cd = clamp(mx(d, n).r, 0.0, 1.0);
+  if (cd <= 0.0) { return 0.0; }
+  let sOut = select(1.0, -1.0, ra);
+  let vOut = sOut * ve;
+  let hf1 = 0.5 * (tfGap(d) + tfGap(t));
+  let G = 2.0 * md * mt / max(md + mt, 1e-20);
+  let jd = mob[2 * nn + kd];
+  let vJ = -nf * G * jd / max(hf1, 1e-9);
+  let vOil = cd * vOut + (1.0 - cd) * vJ;
+  let scale = hf1 * A.b.y * sub[0] * nf;
+  var qOut = vOil * scale;
+  if (qOut >= 0.0) {
+    let nRim = f32(select(0, 1, rimSide(d + vec2i(1, 0), nf)) + select(0, 1, rimSide(d - vec2i(1, 0), nf)) + select(0, 1, rimSide(d + vec2i(0, 1), nf)) + select(0, 1, rimSide(d - vec2i(0, 1), nf)));
+    let hd0 = mixGapAt(d, n, A.a.y * sub[0]);
+    qOut = min(qOut, (0.95 / max(nRim, 1.0)) * cd * hd0);
+  } else {
+    let ct = clamp(mx(t, n).r, 0.0, 1.0);
+    let ht0 = mixGapAt(t, n, A.a.y * sub[0]);
+    let phi = min(cd, ct);
+    qOut = max(qOut, -max(0.0, -min(vOut, 0.0) * scale) * phi);
+    qOut = max(qOut, -0.45 * ct * ht0);
+  }
+  return sOut * qOut;
+}
+fn flux(a: vec2i, e: vec2i, n: i32) -> vec3f {`)
     .replace('  return vec3f(f.r * lipShare(a, e, c, n), f.g, f.b);',
       `  var rFlux = f.r;
   if (A.a.z > 0.5) {
@@ -690,7 +763,7 @@ fn lipIn(d: vec2i, t: vec2i, n: i32) -> f32 {
     }
     rFlux = hf0 * co * ro;
   }
-  return vec3f(rFlux * lipShare(a, e, c, n), f.g, f.b);`)
+  return vec3f(rimOilFlux(a, e, ve, n, rFlux, c), f.g, f.b);`)
     .replace('  let m = here.rgb - d;',
       `  var m = here.rgb - d;
   if (A.a.z > 0.5) {
