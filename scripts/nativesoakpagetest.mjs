@@ -83,7 +83,7 @@ function standIn({ stall = null, heard = 'music', live = true, blind = null, sti
   let asked = 0;
   if (sound) window.chromaglassSound = () => {
     if (sound.throws) throw new Error('no road');
-    return { element: { t: audio.currentTime, d: 100, muted: false, volume: 1, error: null }, road: sound.noRoad ? null : { state: 'running', track: 'live', peak: sound.unread || !asked++ ? null : now % 30_000 < 1000 ? sound.peak : 0 }, ear: { stream: 'live', context: { state: sound.ear ?? 'running' } } };
+    return { element: { t: audio.currentTime, d: 100, muted: false, volume: 1, error: null }, road: sound.noRoad ? null : { state: 'running', track: 'live', peak: sound.unread || !asked++ ? null : now % 30_000 < 1000 && now < (sound.until ?? Infinity) ? sound.peak : 0 }, ear: { stream: 'live', context: { state: sound.ear ?? 'running' } } };
   };
   if (live) window.__cgLive = {
     keys: { set: async () => { calls.keysSet++; }, remove: async () => { calls.keysRemove++; } },
@@ -306,9 +306,10 @@ const W = 1; // nativesoak.mjs's WARMUP, in minutes
 {
   // A silent ear, and the row that says where the sound stopped (54r-1n-s6).
   const rowsOf = async (sound) => (await ask({ stream: false, page: { heard: 'silent', sound } })).out;
-  const downstream = await rowsOf({ peak: 0.6, ear: 'suspended' }), dry = await rowsOf({ peak: 0 }), own = await rowsOf({ noRoad: true }), unread = await rowsOf({ unread: true }), broken = await rowsOf({ throws: true }), old = await rowsOf(null);
+  const downstream = await rowsOf({ peak: 0.6, ear: 'suspended' }), dry = await rowsOf({ peak: 0 }), own = await rowsOf({ noRoad: true }), unread = await rowsOf({ unread: true }), broken = await rowsOf({ throws: true }), died = await rowsOf({ peak: 0.6, until: 120_000 }), old = await rowsOf(null);
   check("a silent minute whose song reached its own node says so, with the ear's context beside it", downstream.rows.length >= 4 && downstream.rows.every((r) => r.road === 0.6 && r.sound.ear.context.state === 'suspended' && r.sound.element.d === 100), JSON.stringify(downstream.rows[1]));
   check('a silent minute whose song gave its node nothing reads 0 there, not null', dry.rows.length >= 4 && dry.rows.every((r) => r.road === 0), dry.rows.map((r) => r.road).join(' '));
+  check('a song that stops reaching its node after two minutes reads its level before and 0 after: each minute is its own', died.rows[0].road === 0.6 && died.rows.filter((r) => r.t > 181).length >= 2 && died.rows.filter((r) => r.t > 181).every((r) => r.road === 0), died.rows.map((r) => `${r.t}:${r.road}`).join(' '));
   check('no such node (Chromium), a level never read, a door that throws, or an app without the door: the level is null and the soak goes on', [own, unread, broken, old].every((o) => !o.error && o.rows.length >= 4 && o.rows.every((r) => r.road === null)) && /no road/.test(broken.rows[0].sound.error) && old.rows[0].sound === null, '');
 }
 for (const [heard, what] of [['silent', 'a silent page'], ['held', 'a page whose level never moves'], ['none', 'a page that reports no level']]) {

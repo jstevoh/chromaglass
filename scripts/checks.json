@@ -1903,7 +1903,7 @@
         "request's file open. The real server on a folder made for the test: the type, the length,",
         "bytes 0-1, a middle part byte for byte, an open end, a tail, a part past the end, HEAD,",
         "an empty file, the page and the single-page fallback unchanged, and thirty dropped",
-        "requests leaving no file open (Linux). Two of its twelve lines passed before the fix.",
+        "requests leaving no file open (Linux). Three of its seventeen lines passed before the fix.",
         "Seconds, no browser, no build."
       ]
     },

@@ -141,7 +141,7 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
   // how many found the level changed from the look before (music moves it at every look; a paused
   // track, a dead ear or a stuck analyser hold it), the peak, and the looks that found no level at all.
   // road is the loudest sample those looks found on the song's own node, before the stream that carries
-  // it to the ear (src/app/soundDoor.ts), and null until a look finds such a node: with the ear silent it
+  // it to the ear (src/app/soundDoor.ts), and null while no look finds such a node with its context running: with the ear silent it
   // says on which side of that stream the sound was lost (54r-1n-s6).
   const soundState = () => { try { return window.chromaglassSound ? window.chromaglassSound() : null; } catch (e) { return { error: String(e) }; } };
   const watch = { on: true, stall: 0, reads: 0, moved: 0, peak: 0, deaf: 0, road: null, level: null, frames: lastFrames, at: performance.now() };

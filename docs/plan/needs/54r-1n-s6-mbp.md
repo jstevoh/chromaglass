@@ -12,8 +12,10 @@ is not needed.
 How to read a row. `heard.peak` above 0: the ear hears, and the server's answers were the cause.
 Still 0 with `road` above 0: the song reaches its own node and is lost between the stream
 destination and the ear (`sound.road.track`, `sound.ear.stream`, `sound.ear.same`). `road` 0: the
-element gives its graph nothing (`sound.element.muted`, `.volume`, `.error`). A `state` that is not
-`running` is a suspended context. The before-reading, if it is wanted, is the parent commit with
+element gives its graph nothing (`sound.element.muted`, `.volume`, `.error`). `road` null
+with a `sound.road.state` that is not `running` is a suspended context. `sound.element.d` reading
+`endless`, or a clock past it, is a player that never learned the song's length, and a set that never
+moves on: say so even if the ear hears. The before-reading, if it is wanted, is the parent commit with
 `scratch/ear-probe.js` from commit 0830cbd (`--check-eval`): it compares the song from the server
 with the same bytes from a blob, which tells the server from the graph in one run.
 

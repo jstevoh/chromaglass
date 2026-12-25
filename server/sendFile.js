@@ -18,8 +18,9 @@ import { pipeline } from 'node:stream';
 
 export function sendFile(req, res, path, { type, size, cache }) {
   let start = 0, end = size - 1, code = 200;
-  const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''));
-  if (m && (m[1] || m[2])) {
+  // A part is GET's alone, and one that ends before it starts is no part: both are answered as if not asked (RFC 9110, 14.2).
+  const m = req.method === 'GET' ? /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? '')) : null;
+  if (m && (m[1] || m[2]) && !(m[1] && m[2] && Number(m[2]) < Number(m[1]))) {
     if (m[1]) { start = Number(m[1]); if (m[2]) end = Math.min(Number(m[2]), size - 1); } else start = Math.max(0, size - Number(m[2]));
     if (start > end || start >= size) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); res.end(); return; }
     code = 206;

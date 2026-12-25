@@ -266,13 +266,19 @@ const handle = (req, res) => {
     res.writeHead(403).end('Forbidden');
     return;
   }
-  if (!existsSync(filePath) || statSync(filePath).isDirectory()) {
+  // Looked at once, and allowed to fail: a build replaces dist under a running
+  // server, and a file gone between two looks threw here and took the show down.
+  const look = (p) => { try { const s = statSync(p); return s.isFile() ? s : null; } catch { return null; } };
+  let found = look(filePath);
+  if (!found) {
     filePath = join(DIST, 'index.html');   // SPA fallback, same as Firebase
+    found = look(filePath);
   }
+  if (!found) { res.writeHead(503, { 'Retry-After': '1' }).end('The show is being rebuilt'); return; }
 
   sendFile(req, res, filePath, {
     type: MIME[extname(filePath)] ?? 'application/octet-stream',
-    size: statSync(filePath).size,
+    size: found.size,
     cache: 'no-cache',
   });
 };

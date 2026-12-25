@@ -149,6 +149,7 @@ async function road(label, withCapture, suspended = false) {
     AudioContext.prototype.createMediaElementSource = function (...a) {
       window.__made.sources++;
       music.add(this);
+      window.__musicCtx = this;
       if (suspended) { window.__made.suspends = (window.__made.suspends ?? 0) + 1; void this.suspend(); }
       return src.apply(this, a);
     };
@@ -241,6 +242,20 @@ async function road(label, withCapture, suspended = false) {
       && atThird.ear.stream === 'live' && atThird.ear.context?.state === 'running' && still.element?.paused === true
       && (withCapture ? r === null : r?.state === 'running' && r.track === 'live' && r.peak > 0.01 && atThird.ear.same === true && still.road.peak !== null && still.road.peak < 0.001),
     JSON.stringify({ playing: atThird, pausedPeak: still.road?.peak ?? null }));
+
+  // A context that stops under a playing song keeps its last samples, and the
+  // meter on it hands them back for as long as anybody asks: a dead road that
+  // reads loud. The door has to say null there, and the state beside it why.
+  if (!withCapture) {
+    await page.click('[data-testid="music-play"]');
+    await page.waitForTimeout(1000);
+    const before = await door();
+    await page.evaluate(() => window.__musicCtx.suspend());
+    const cut = await door();
+    check(`${label}: its context stopped mid-song, the door gives no level and says it is suspended`,
+      before.road?.peak > 0.01 && cut.road?.state === 'suspended' && cut.road.peak === null,
+      `${before.road?.peak ?? null} before, ${cut.road?.peak ?? null} and ${cut.road?.state} after`);
+  }
 
   const made = await page.evaluate(() => window.__made);
   if (withCapture) {

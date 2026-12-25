@@ -17,8 +17,15 @@ import { useEffect, type RefObject } from 'react';
  * AnalyserNode hung on that node the first time somebody asks, so a show
  * nobody is debugging has none. That first answer is null, not 0: nothing has
  * passed the node yet, and `npm run secondsong` read a playing song as 0 there.
- * `road` is null where the element gives its
- * own stream (Chromium), which has no such node.
+ * Null too when the node's context has not moved since the last look: a stopped
+ * context hands back the samples it stopped on, so a song cut off by one would
+ * read as loud as its last moment for the rest of the night. `road.state` says
+ * which it was. `road` is null where the element gives its own stream
+ * (Chromium), which has no such node.
+ *
+ * `element.d` is 'endless' for a player that takes the file for a stream with no
+ * end, null only while the length is unknown: the soak whose clock ran to
+ * 10,864 s on a song of 386 s looks like the first, and JSON writes both as null.
  */
 interface SoundDoorDeps {
   musicElRef: RefObject<HTMLAudioElement | null>;
@@ -38,7 +45,7 @@ const clock = (ctx: AudioContext) => ({ state: ctx.state as string, t: Math.roun
 export function useSoundDoor({ musicElRef, musicCtxRef, audioStream }: SoundDoorDeps) {
   useEffect(() => {
     if (!new URLSearchParams(window.location.search).has('debug')) return;
-    let tap: { of: AudioNode; node: AnalyserNode; buf: Float32Array<ArrayBuffer> } | null = null;
+    let tap: { of: AudioNode; node: AnalyserNode; buf: Float32Array<ArrayBuffer>; at: number } | null = null;
     window.chromaglassSound = () => {
       const el = musicElRef.current, held = musicCtxRef.current;
       let peak: number | null = null;
@@ -47,8 +54,9 @@ export function useSoundDoor({ musicElRef, musicCtxRef, audioStream }: SoundDoor
           const node = held.ctx.createAnalyser();
           node.fftSize = 2048;
           held.src.connect(node);
-          tap = { of: held.src, node, buf: new Float32Array(2048) };
-        } else {
+          tap = { of: held.src, node, buf: new Float32Array(2048), at: held.ctx.currentTime };
+        } else if (held.ctx.state === 'running' && held.ctx.currentTime > tap.at) {
+          tap.at = held.ctx.currentTime;
           tap.node.getFloatTimeDomainData(tap.buf);
           peak = tap.buf.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
         }
@@ -56,7 +64,7 @@ export function useSoundDoor({ musicElRef, musicCtxRef, audioStream }: SoundDoor
       const earContext = (window as unknown as { __earContext?: AudioContext }).__earContext;
       return {
         element: el ? {
-          t: el.currentTime, d: Number.isFinite(el.duration) ? el.duration : null, paused: el.paused, ended: el.ended,
+          t: el.currentTime, d: Number.isFinite(el.duration) ? el.duration : el.duration === Infinity ? 'endless' : null, paused: el.paused, ended: el.ended,
           muted: el.muted, volume: el.volume, error: el.error?.code ?? null, ready: el.readyState,
         } : null,
         road: held ? { ...clock(held.ctx), track: trackWords(held.dest.stream), peak } : null,

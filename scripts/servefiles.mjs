@@ -26,7 +26,7 @@
  * by the `sound` field of `npm run nativesoak`'s page rows.
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -40,7 +40,8 @@ const DIST = join(DIR, 'dist');
 const SIZE = 3_000_017;
 const SONG = Buffer.alloc(SIZE);
 for (let i = 0; i < SIZE; i++) SONG[i] = (i * 31 + (i >> 8) * 17) & 255;
-const PAGE = '<!doctype html><title>the show</title>';
+/** Named for this run, so a server another run left on the port cannot answer for ours. */
+const PAGE = `<!doctype html><title>the show ${process.pid} ${Date.now()}</title>`;
 mkdirSync(join(DIST, 'music'), { recursive: true });
 writeFileSync(join(DIST, 'index.html'), PAGE);
 writeFileSync(join(DIST, 'music', 'song.mp3'), SONG);
@@ -83,10 +84,10 @@ const same = (r, from, to) => r.body.equals(SONG.subarray(from, to + 1));
 try {
   let up = false;
   for (let i = 0; i < 100 && !up; i++) {
-    up = await ask('/').then((r) => r.code === 200, () => false);
+    up = await ask('/').then((r) => r.code === 200 && r.body.toString() === PAGE, () => false);
     if (!up) await wait(100);
   }
-  if (!up) throw new Error(`the show server never answered:\n${said.slice(-800)}`);
+  if (!up) throw new Error(`this run's own show server never answered on ${PORT} (${server.exitCode === null ? 'it runs' : `it stopped, ${server.exitCode}`}):\n${said.slice(-800)}`);
 
   const S = '/music/song.mp3';
   const whole = await ask(S);
@@ -109,6 +110,15 @@ try {
   const head = await ask(S, { method: 'HEAD' });
   check('HEAD gives the length and no body', head.code === 200 && head.h['content-length'] === String(SIZE) && head.body.length === 0, say(head));
 
+  const over = await ask(S, { range: 'bytes=2999990-99999999' });
+  check('a part that asks past the end stops at the end', over.code === 206 && over.h['content-range'] === `bytes 2999990-${SIZE - 1}/${SIZE}` && same(over, 2999990, SIZE - 1), say(over));
+  const long = await ask(S, { range: 'bytes=-99999999' });
+  check('a last part longer than the file is the file', long.code === 206 && same(long, 0, SIZE - 1), say(long));
+  const back = await ask(S, { range: 'bytes=5-2' });
+  check('a part that ends before it starts is no part: the whole file', back.code === 200 && same(back, 0, SIZE - 1), say(back));
+  const headPart = await ask(S, { method: 'HEAD', range: 'bytes=0-1' });
+  check('HEAD does not answer in parts', headPart.code === 200 && headPart.h['content-length'] === String(SIZE), say(headPart));
+
   // What was already right stays right.
   const page = await ask('/');
   check('the page itself is still served, as html, never cached', page.code === 200 && page.body.toString() === PAGE
@@ -121,8 +131,9 @@ try {
   // A player drops its request on every seek and every change of song. A read
   // stream that is only piped is then never closed; the night of a show has
   // hundreds of them. /proc is Linux's, so a Mac says so and does not count.
-  const fds = () => { try { return readdirSync(`/proc/${server.pid}/fd`).length; } catch { return null; } };
-  const before = fds();
+  // On Linux a count that cannot be read is a dead server, and throws.
+  const fds = () => readdirSync(`/proc/${server.pid}/fd`).length;
+  const before = process.platform === 'linux' ? fds() : null;
   if (before === null) console.log('      (open files not counted: no /proc on this machine)');
   else {
     for (let i = 0; i < 30; i++) {
@@ -136,6 +147,14 @@ try {
     const after = fds();
     check('thirty dropped requests leave no file open', after - before <= 2, `${before} open before, ${after} after`);
   }
+
+  // A build takes dist away for a moment under a running show.
+  renameSync(DIST, `${DIST}-gone`);
+  const gone = await ask('/').catch((e) => ({ code: e.message }));
+  renameSync(`${DIST}-gone`, DIST);
+  const again = await ask('/').catch((e) => ({ code: e.message, body: '' }));
+  check('with the site gone from under it the server says so, and serves again once it is back',
+    gone.code === 503 && again.code === 200 && again.body.toString() === PAGE && server.exitCode === null, `${gone.code}, then ${again.code}`);
 } catch (e) {
   check('the run finished', false, e.message);
 } finally {

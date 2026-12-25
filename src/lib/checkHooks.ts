@@ -113,7 +113,7 @@ declare global {
     chromaglassMusic?: (src?: string) => unknown;
     /** Where the song is on its road to the ear: the element, its audio graph, the ear (`app/soundDoor.ts`). No grid. */
     chromaglassSound?: () => {
-      element: { t: number; d: number | null; paused: boolean; ended: boolean; muted: boolean; volume: number; error: number | null; ready: number } | null;
+      element: { t: number; d: number | 'endless' | null; paused: boolean; ended: boolean; muted: boolean; volume: number; error: number | null; ready: number } | null;
       road: { state: string; t: number; track: string | null; peak: number | null } | null;
       ear: { stream: string | null; same: boolean | null; context: { state: string; t: number } | null };
     };
