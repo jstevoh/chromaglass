@@ -948,6 +948,20 @@
       ]
     },
     {
+      "name": "Plate Rock rides the bar at real hand tilt",
+      "shard": "sound",
+      "run": "npm run rockbeat",
+      "why": [
+        "Plate Rock on the beat (PLAN 57-7): the ear, beat clock, bar grid and",
+        "lib/plateRock.ts driving thin-gap Darcy flow u = (h²/12μ) Δρ g sinθ on",
+        "club 128 bpm, the built-in band 122 bpm and rock 110 bpm. Plate Rock 3",
+        "reaches a real hand tilt (≥ 45°, |sinθ| < 1), locks clearly above main's",
+        "0.06 across tracks (pred 0 and default pred 0.5), paces across 90 and",
+        "140 bpm with alternating drift cancellation and zero whole-frame motion",
+        "at Frame Sway 0. Arithmetic only, about five seconds."
+      ]
+    },
+    {
       "name": "The beat without a kick drum",
       "shard": "sound2",
       "run": "npm run pulse",
