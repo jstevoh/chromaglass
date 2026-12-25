@@ -94,7 +94,8 @@ Not seen by them: the glare is read on a 512 px square in green, so a halo drawn
   it its own figures in `src/lib/lensAxial.ts`.
 - **52-9g** (S, open): the lateral and the axial half carry their colour figures apart: the lateral as
   0.35 of a V of 58, the axial from the glasses. A lens spec could carry one prescription and both read it.
-- `docs/guide.md` has two rows named Film Stock / Lens; the first is an older text left by a merge.
+- **52-9h** (XS, open): `docs/guide.md` has two rows named Film Stock / Lens; the first is an older
+  text left by a merge, so the row to keep is the second.
 
 ## Notes
 - **52-9b**: shipped apart (#2311), checked and not touched here.
