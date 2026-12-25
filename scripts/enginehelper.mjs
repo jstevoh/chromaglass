@@ -71,6 +71,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EngineLane, stepOver, gridOf, ENGINE_WIRE_VERSION } from './dawnplate-engine.ts';
 import { sizeRun, pixelsOf, sameShape, OPEN as SIZE_OPEN, TURN as SIZE_TURN } from './enginehelper-size.mjs';
+import { openFailRun, openFailBars } from './enginehelper-open.mjs';
 import { stageRun, BOX as STAGE_BOX, TURNED as STAGE_TURNED, STAGE } from './enginehelper-stage.mjs';
 import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
@@ -382,6 +383,30 @@ if (!args.includes('--lane-only')) {
     console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0);
   }
 
+  /*
+   * 13-native-6b-29: an open the helper cannot finish says `opened: null`,
+   * once, straight after its fault, and nothing else says it
+   * (scripts/enginehelper-open.mjs says why a word and not a rule about
+   * faults, and what the one helper is sent). Bars: the fault that costs
+   * nothing (an unknown message) came first and the failed open's fault after
+   * it, or the run measured nothing; exactly one answer in the whole life
+   * carries `opened`, it is null with the import's error, and it is the very
+   * next answer after that fault; the open after it answered `ready`, once
+   * (the helper outlived the failed one, which is the case the app could not
+   * see); the device lost after that said its own fault and two frames drew
+   * on the new device, with no second word; the helper ended by itself, 0.
+   * Before the word the same life ran whole and read 0 words.
+   */
+  async function openLine() {
+    const to = performance.now();
+    const o = openFailBars(await openFailRun({ root, cache, index, query: QUERY, wire: ENGINE_WIRE_VERSION, open: { settings: { ...classic, simResolution: N }, desk } }));
+    line(o.ok, `an open the helper cannot finish says so, and only that does (${((performance.now() - to) / 1000).toFixed(0)} s): answers carrying \`opened\` ${o.words} (bar exactly 1), at answer ${o.wordAt} straight after the failed open's fault at ${o.failed} (bar the next answer), saying ${JSON.stringify(o.wordError)} (bar null with the import's error); the unknown message's fault before it at ${o.unknown} (bar said, and no word for it); \`ready\` ${o.readies} time(s) at ${o.ready} (bar once, after the word: the helper outlived the open); the device lost after it said its fault at ${o.lost} (bar after the ready) and ${o.drewAfter} frames drew on the new device (bar ≥ 2); the helper ended ${o.code} (bar 0)`);
+  }
+  if (args.includes('--open-only')) {
+    await openLine();
+    console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0);
+  }
+
   /**
    * The engine's own picture of the plate (13-native-6b-10) and the app's HDR
    * surfaces (6b-9), on one helper each. `before` + `after` frames, a `grab`
@@ -532,6 +557,7 @@ if (!args.includes('--lane-only')) {
     line(ok, `the helper drawn at a stage's pixels and back on the same engine (${((performance.now() - ts) / 1000).toFixed(0)} s): the box ${STAGE_BOX.width} × ${STAGE_BOX.height} points at ${STAGE_BOX.dpr} read ${a?.width ?? '?'} × ${a?.height ?? '?'} (bar ${p0.width} × ${p0.height}); under a stage of ${STAGE.width} × ${STAGE.height}: surfaces ${ra?.width ?? '?'} × ${ra?.height ?? '?'} (bar the stage's), engine canvas ${ra?.canvas?.width ?? '?'} × ${ra?.canvas?.height ?? '?'} (bar the stage's own pixels), ${st.drew[0]} frames drawn (bar 8), read ${b?.width ?? '?'} × ${b?.height ?? '?'}, a look ${isLook(b)}, the engine's grab ${st.grab?.width ?? '?'} × ${st.grab?.height ?? '?'} (bar the stage's own pixels) a look ${isLook(st.grab)}; lifted and turned: surfaces ${rb?.width ?? '?'} × ${rb?.height ?? '?'} (bar ${p1.width} × ${p1.height}), engine canvas ${rb?.canvas?.width ?? '?'} × ${rb?.canvas?.height ?? '?'}, ${st.drew[1]} frames drawn (bar 8), read ${c?.width ?? '?'} × ${c?.height ?? '?'}, a look ${isLook(c)}; opens ${lv?.opens ?? '?'} (bar 1), resizes ${lv?.resizes ?? '?'} (bar 2), devices ${c?.lane?.app?.devices ?? '?'} (bar 1), faults ${st.faults.length} (bar 0)${st.faults.length ? ` ${JSON.stringify(st.faults).slice(0, 300)}` : ''}; control, the stage with a resize that names no pixels: ${said ? `said "${said}"` : `NOT said (${JSON.stringify(st.control).slice(0, 300)})`}`);
   }
   if (args.includes('--size-only')) { console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0); }
+  await openLine();
   const tg = performance.now();
   const grabImport = await grabRun('bgra8unorm', true, 'p3');
   const grabHdr = await grabRun('rgba16float', false);

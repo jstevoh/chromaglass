@@ -32,6 +32,8 @@ export interface ProjectorScreen {
   left: number; top: number;
   availLeft: number; availTop: number; availWidth: number; availHeight: number;
   isInternal?: boolean;
+  /** The performer picked this one for the show in the Mac app's Projector menu (mac/ screens.js). */
+  isWall?: boolean;
 }
 
 interface ScreenDetailsLike {
@@ -49,12 +51,18 @@ export const loadProjectorMode = (): ProjectorMode => {
   try { const v = localStorage.getItem(MODE_KEY); return v === 'auto' || v === 'off' || v === 'ask' ? v : fallback; } catch { return fallback; }
 };
 
-/** The screen that is not built in and not this one; failing that, any other screen. */
+/**
+ * The screen picked in the Mac app's Projector menu, if it is here; else the one that is
+ * not built in and not this one; failing that, any other screen. A venue may have two
+ * outside screens (a projector and a stage monitor), and the first is not always the wall.
+ */
 export function pickProjector(d: { screens: ProjectorScreen[]; currentScreen: ProjectorScreen }): ProjectorScreen | null {
   const cur = d.currentScreen;
   const notHere = (sc: ProjectorScreen) => sc.left !== cur.left || sc.top !== cur.top;
-  return d.screens.find(sc => sc.isInternal === false && notHere(sc)) ?? d.screens.find(notHere) ?? null;
+  return d.screens.find(sc => sc.isWall === true && notHere(sc)) ?? d.screens.find(sc => sc.isInternal === false && notHere(sc)) ?? d.screens.find(notHere) ?? null;
 }
+
+const screenKey = (p: ProjectorScreen) => `${p.left},${p.top},${p.availWidth}x${p.availHeight}`;
 
 export function useProjector(opts: {
   /** Open the show on that screen; must be called from a user gesture. */
@@ -93,10 +101,24 @@ export function useProjector(opts: {
     if (!w.getScreenDetails) { setPermission('unsupported'); return null; }
     try {
       const d = await w.getScreenDetails();
+      // The same object every time it is asked for: a second look must not listen twice.
+      const first = detailsRef.current !== d;
       detailsRef.current = d;
       setPermission('granted');
       const onChange = () => readScreens();
-      if (d.addEventListener) d.addEventListener('screenschange', onChange); else d.onscreenschange = onChange;
+      if (!d.addEventListener) d.onscreenschange = onChange;
+      else if (first) d.addEventListener('screenschange', onChange);
+      // The Projector menu's "Put the Show on the Projector" (the Mac app's own event).
+      // Said by hand, so it opens on any other screen and whatever the mode, and again on
+      // one it was already sent to and closed. The screens are read afresh: the desks may
+      // have just moved to another one, which is no `screenschange`.
+      if (first) d.addEventListener?.('projectorsend', () => {
+        const p = pickProjector(d);
+        if (!p || castingRef.current) return;
+        sentRef.current = screenKey(p);
+        setProjector({ ...p, label: p.label || 'second screen' });
+        sendRef.current(p);
+      });
       readScreens();
       return pickProjector(d);
     } catch {
@@ -125,7 +147,7 @@ export function useProjector(opts: {
   // Auto mode: the moment a projector is there and nothing is casting, wait
   // for the next gesture anywhere and send the show in it.
   useEffect(() => {
-    const key = projector ? `${projector.left},${projector.top},${projector.availWidth}x${projector.availHeight}` : null;
+    const key = projector ? screenKey(projector) : null;
     if (mode !== 'auto' || !projector || opts.casting || sentRef.current === key) { setArmed(false); return; }
     const go = () => {
       if (modeRef.current !== 'auto' || castingRef.current) return;
@@ -137,9 +159,10 @@ export function useProjector(opts: {
     // for a screen that is known not to be built in. `pickProjector` falls
     // back to any other screen, and a laptop opened on an external monitor
     // would otherwise send the show, full screen, to its own panel on every
-    // launch. That case keeps the gesture. A timer, not a call in the
+    // launch. That case keeps the gesture, unless the performer picked that very
+    // screen in the Projector menu. A timer, not a call in the
     // effect, so the send happens outside React's render.
-    if (isDesktopApp() && projector.isInternal === false) {
+    if (isDesktopApp() && (projector.isInternal === false || projector.isWall === true)) {
       const t = setTimeout(go, 0);
       return () => clearTimeout(t);
     }
@@ -166,7 +189,7 @@ export function useProjector(opts: {
   const sendNow = useCallback(async () => {
     let p = projector;
     if (!p) p = await watch();
-    if (p) { sentRef.current = `${p.left},${p.top},${p.availWidth}x${p.availHeight}`; sendRef.current(p); }
+    if (p) { sentRef.current = screenKey(p); sendRef.current(p); }
   }, [projector, watch]);
 
   return { mode, setMode, projector, permission, armed, sendNow, watch };

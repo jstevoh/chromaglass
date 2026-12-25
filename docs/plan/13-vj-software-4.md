@@ -18,16 +18,13 @@ The open native-app items on the launch path (tier N) are in [`60-native-app.md`
   - 2026-12-19, #1937: its SPIR-V line is still its own thread's; this PR does not touch it.
   - 2026-12-18, #2006: the stray SPIR-V line on llvmpipe came back once in two cloud runs here.
   - 2026-12-19, #2006: its SPIR-V line is still its own thread's; this PR does not touch it.
+  - 2026-12-18, #2097: the stray SPIR-V line on llvmpipe came back once in two cloud runs here.
+  - 2026-12-19, #2097: its SPIR-V line is still its own thread's; this PR does not touch it.
 
 - **13-native-6b-14f** (S, open): a resize during a Record take (13-native-9) remakes the
   surfaces under a recorder made at the old size, and the held indices point at the old set;
   end the take, or refuse the resize, before `makeSurfaces`. Unreachable until 6g lets the page
   record with Metal on.
-
-- **13-native-6b-14j** (S, open): the page has no "helper lost" message of its own; the note is
-  put on by the app. A page-side line (`plateMac.ts`) would let the desk show it in its own
-  place and let the phone hear of it.
-  - 2026-12-23, #2045: — Its follow-ups 14m (Preview alone drops the helper, Swift) and 14n (the app   drops its 8 s note) wait on PR 1882, another thread's: docs/plan/needs/13-native-6b-14mn.md.
 
 - **13-native-6b-24** (S, open): `scripts/sameapp.mjs`, the 50i parity run of main against a branch,
   opens both in Playwright Chromium and has no native or Metal host, so it cannot answer Gate B
@@ -35,6 +32,11 @@ The open native-app items on the launch path (tier N) are in [`60-native-app.md`
   `--film-step` path or the helper's grab) before Gate B is read.
 
 - **13-native-6** itself, behind View → Plate Drawn by Metal, off until 13-native-6g.
+  - 2026-12-19, #2097: the switch exists (debug, next launch); 6g makes it the default.
+  - 2026-12-19, #2097: the wall is in; the switch can go on by default (6g) once 6c-2 has an   answer for Preview.
+  - 2026-12-19, #2097: its line "off until 13-native-6g" is now "on by default where the app   carries the helper; the page's plate where it does not, where the performer unticked it, or   in a build whose helper failed".
+  - 2026-12-19, #2097: the native app on Metal is now the only Mac path after the launch; Gate A's   items moved from tier G into N (2026-12-19).
+  - 2026-12-24, #2097: group E, a few odd ones, out of the set until the shows are played:   13-native-6b-3d, 13-native-6b-12, 13-native-6b-14f, 13-native-6b-24, 54r-0c-3, 54p-2 and   55-22. The first five are still covered by a family key (13-native-6, 54n-2, 54r), so the   set's block names them, with 54n-2b and 54n-2d, on a line that starts "After the shows";   the picker reads that line and gives those ids no tier.
 
 - **13-native-9b-2** (S, open): a portrait clip (9:16) is not cut from the app's take: under
   the Metal plate Record makes the landscape take only. The crop belongs in `SurfaceRecorder`
@@ -51,27 +53,28 @@ The open native-app items on the launch path (tier N) are in [`60-native-app.md`
 - **13-native-9c-sound-c** (S, Claude, open) the take's sound (`SurfaceRecorder`, 9b) and the stream's are now two
   readers of two taps; one tap for both would keep a take and the stream in step.
   - 2026-12-24, #2065: one tap for the take and the stream is still open; the stream's sound   is still the page's.
+  - 2026-12-24, #2097: one tap for the take and the stream is still open; the stream's sound   is still the page's.
 
 - **13-native-9c-2** (S, Claude, open) the stand-by card goes to the app as a JPEG every tick
   (about 30 a second per output, near 6 MB/s at 1080p over the bridge); the app should play
   `standby.mp4` itself, as `FilmFrames` plays films, and the page send only its strength.
 
-- **13-native-9c-3** (S, Claude, open) a plate taken back by the page mid-stream
-  (`ShowWindow.takePlateBack`, 6b-14e) leaves the app's streamer repeating its last frame until
-  the stream stops; the page should switch the stream to its own encoder at the hand-back.
+- **13-native-9c-3b** (S, Claude, open) after the hand-back each output's AVC config goes to the
+  RTMP helper again mid-stream (`desktop/live.js` `videoConfig`, at timestamp 0). YouTube's
+  ingest takes a new sequence header mid-stream in the spec, but it has not been watched doing
+  so: the MBP reading in docs/plan/needs/13-native-9c-3-5-mbp.md says.
 
-- **13-native-9c-4** (S, Claude, open) the `'stack'` source (the plate with the desk's layers)
-  under the Metal plate is still encoded by the page, so it is black there; it needs the stack
-  drawn over the surface in the app, or the source refused with a word on the panel.
+- **13-native-9c-3c** (S, Claude, open) the hand-back holds the picture about 0.6 s (the
+  encoder's speed probe and the first page frame); probing once at the start and keeping the
+  answer would bring it near one frame.
 
-- **13-native-9c-5** (S, Claude, open) the app's counts' field names (`encoded`, `keys`,
-  `bytes`, `behind`, `repeats`, `failed`, `unwritten`) are copied by hand between
-  `SurfaceStreamer.counts()` and `appVideoCounts`; a probe verb printing them would let
-  macshell-live hold the two equal.
+- **13-native-9c-4b** (M, Claude, open) stream the stack under Metal: the app composes the
+  stack's plates over its surfaces itself, instead of refusing.
 
 - **13-native-9d** (S, open): check the HLG take's diffuse white against the grab on the XDR;
   Core Image's extended-sRGB to HLG mapping may put page white at the wrong level.
   - 2026-12-24, #2065: the HLG take's white is still open; this stream is SDR whatever the surfaces'   format, so a half-float surface is tone-mapped by Core Image's working space, not by 9d's rule.
+  - 2026-12-24, #2097: the HLG take's white is still open; this stream is SDR whatever the surfaces'   format, so a half-float surface is tone-mapped by Core Image's working space, not by 9d's rule.
 - **13-native-speed**: the Mac's web engine against Chromium on the same looks, frame and
   step times side by side. If it is slower by more than a tenth, stage 1 stays a second
   download and 13-native-6 moves up.
