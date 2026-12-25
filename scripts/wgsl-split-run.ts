@@ -11,6 +11,12 @@
   of the drawing and building, and returns a tally (`HalvesPart`); `sumHalves` adds the tallies and says the check's lines. The
   bars are read off the sum only: a lane alone cannot know whether an output varied or a value was used somewhere else.
 
+  And in two parts, each a check of its own on a runner of its own (`npm run halves -- --part 1/2`). Lanes were not enough: on
+  main's first run of it a hosted runner with four of them was stopped at 20 minutes with nothing said, so the check had never once
+  given its answer there. The displays are dealt out to the parts the way they are to the lanes, and each part is held to every
+  bar by itself, so no part leans on what another one saw. The one bar that is about the run as a whole is the reach, and it is
+  shared out by name (`OWED_BY_TWO`). Without `--part` one run does it all.
+
   Held to its reach. The echo proves each value the splitter chose to carry; it cannot see one the splitter wrongly left out, and
   nor can the picture on a path no picture takes. So the run asks of every carried value, by name, that at least one picture
   somewhere changes when it is turned (`REACH` below).
@@ -32,7 +38,7 @@ export interface HalvesPart {
   limits: string;
   /** The most floats a cut may carry there. */
   budget: number;
-  /** Displays in the whole run, and pictures it set out to draw: the same in every lane, or the lanes were not one run. */
+  /** Displays dealt to this part of the run (all of them, in a run of one part), and pictures it set out to draw: the same in every lane, or the lanes were not one run. */
   displays: number;
   chosen: number;
   /** Displays this lane compiled and built in halves without a complaint. */
@@ -62,7 +68,23 @@ export interface HalvesPart {
  * picture when it is turned, and that these do not: a name here that opens has lost its reason, and fails until it is taken off.
  */
 const DYE_THROUGH = 'the light left after the dye is a module variable that every decode sets before it changes it, and the second half reads it only after a decode of its own, so what crosses is always written over; the splitter carries it because it does not follow the order inside a called function';
-const SHUT: Record<string, string> = { 'dyeThrough.x': DYE_THROUGH, 'dyeThrough.y': DYE_THROUGH, 'dyeThrough.z': DYE_THROUGH };
+const GLOW_RED = 'the glow of the dye under a black lamp is blue, with no red in it (`GLOW_BLUE`, plateGlow.ts, whose first number is 0), so what the dye lets through of red is multiplied by nothing';
+const SHUT: Record<string, string> = { 'dyeThrough.x': DYE_THROUGH, 'dyeThrough.y': DYE_THROUGH, 'dyeThrough.z': DYE_THROUGH, 'glowFilter.x': GLOW_RED };
+
+/**
+ * The display's text with one constant changed, for this run only, so that "the same picture" can go on meaning the same to the last
+ * bit. The glasses' gap is read as `hi.z * 0.06` and used as `view.gap * 66.66667`. Inside one shader a compiler may fold the two
+ * into `hi.z * 4.0`, one rounding where the text has two; with the cut between them it cannot, and each half is right on its own.
+ * Measured on software WebGPU, on the camera's lean display (`U.cameraOn > 1`) once the view texture held real fractions: 437 of
+ * 73,728 values differed, the worst by 1.2e-7, one step of a 32-bit float; with 0.0625, a power of two, whose product is exact
+ * folded or not, 0 did. Neither a tolerance (which would forgive a wrong value as soon as a rounded one, on every display) nor a
+ * gap of nothing (which leaves the paths behind it shut) was taken. The cut, the carry and every statement are the plate's own.
+ */
+const GAP_READ = 'hi.z * 0.06,';
+export function exactGap(whole: string): string {
+  if (whole.split(GAP_READ).length !== 2) throw new Error(`npm run halves: the display no longer reads the gap once as \`${GAP_READ}\` (view.ts)`);
+  return whole.replace(GAP_READ, 'hi.z * 0.0625,');
+}
 
 interface Cut { shown: Shown; split: DisplaySplit }
 
@@ -90,8 +112,9 @@ interface Cut { shown: Shown; split: DisplaySplit }
 function choose(cuts: Cut[], budget: number): Set<Cut> {
   const seen = new Set<string>();
   const drawn = new Set<Cut>();
-  const first = [...cuts.filter((c) => c.shown.always), ...cuts.filter((c) => !c.shown.always)];
-  for (const c of first) {
+  // In the order the displays come, the ones always drawn in their own place and not ahead of the rest: ahead, Classic's values are
+  // taken off everyone behind it and the cover shrinks from 16 displays to 14, which is two pictures fewer for nothing gained.
+  for (const c of cuts) {
     if (!c.shown.draw) continue;
     const { split } = c;
     const holds = [...split.carried.map((v) => `${v.scalars.join(' ')}: ${v.type}`), `replays ${split.replayed}`, `early ${split.early}`];
@@ -103,6 +126,18 @@ function choose(cuts: Cut[], budget: number): Set<Cut> {
   }
   return drawn;
 }
+
+/** Which share of the run this is: part `at` (from 0) of `of`. */
+export interface Share { at: number; of: number }
+
+/**
+ * The carried names the second part of a run in two answers for; the first answers for every other one. A value opens only on some
+ * displays (`dish1` on the one with two dishes spread), so the reach cannot be asked of each part whole, and a list per part would
+ * let a name nobody listed go unasked. With one list, a name is owed by exactly one part whatever it is: a new one falls to the
+ * first until it is put here. A name here that no cut carries any more fails the run, and a change in the cuts that moves a name's
+ * only opening to the other part's displays fails the part that owes it, by name.
+ */
+const OWED_BY_TWO: string[] = [];
 
 /** A display that is not drawn: both halves as pipelines, on the layouts `pictureSame` draws with. Returns the refusals as lines. */
 async function halvesBuild(rig: SplitRig, label: string, split: DisplaySplit): Promise<string[]> {
@@ -124,13 +159,14 @@ async function halvesBuild(rig: SplitRig, label: string, split: DisplaySplit): P
  * use (the second half's with the carry's group beside the display's own, so a half that needed a seventeenth sampled texture, or a
  * target this adapter does not grant, is refused here and not on a show machine). The first version of this check compiled the
  * modules only for the displays it did not draw, 63 of 74, and said "compile and build" of all of them; the review caught it.
- * The drawn displays are dealt to the lanes one at a time, and then the others, so no lane gets all the slow ones.
+ * The drawn displays are dealt one at a time to the parts, and each part's to its lanes, and then the others, so none gets all the
+ * slow ones. The parts are dealt first, so that which display a part draws does not hang on how many processors its machine has.
  */
-export async function halvesLane(shown: Shown[], lane: number, lanes: number): Promise<HalvesPart | string> {
+export async function halvesLane(shown: Shown[], lane: number, lanes: number, share: Share): Promise<HalvesPart | string> {
   const rig = await splitRig();
   if (typeof rig === 'string') return rig;
   const part: HalvesPart = {
-    limits: rig.limits, budget: rig.budget, displays: shown.length, chosen: 0, built: 0, restored: 0, pictures: 0, values: 0, most: new Array<number>(FINALS).fill(0),
+    limits: rig.limits, budget: rig.budget, displays: 0, chosen: 0, built: 0, restored: 0, pictures: 0, values: 0, most: new Array<number>(FINALS).fill(0),
     blankLeast: 1, crossLeast: 1e9, floats: 0, echoed: 0, carried: [], open: [], cuts: [], said: [], errors: [],
   };
   const cuts: Cut[] = [];
@@ -138,17 +174,20 @@ export async function halvesLane(shown: Shown[], lane: number, lanes: number): P
     try {
       cuts.push({ shown: d, split: cutFor(d.code, rig.budget) });
     } catch (e) {
-      // Every lane meets it; one says it.
+      // Every lane meets it; one of each part says it.
       if (lane === 0) part.errors.push(`${d.label} split: ${(e as Error).message}`);
     }
   }
   const drawn = choose(cuts, rig.budget);
-  part.chosen = drawn.size;
+  const mine = [...drawn, ...cuts.filter((c) => !drawn.has(c))].filter((_, i) => i % share.of === share.at);
+  // A display the splitter threw on is an error above, and still one this run owed: counted, so that "n of n" cannot come true without it.
+  part.displays = mine.length + (shown.length - cuts.length);
+  part.chosen = mine.filter((c) => drawn.has(c)).length;
   part.carried = [...new Set(cuts.flatMap((c) => c.split.carried.flatMap((v) => v.scalars)))];
   part.cuts = cuts.map((c) => ({ floats: c.split.floats, targets: c.split.targets }));
   const inputs = new Inputs(rig.device, NOISE[0]);
   const open = new Set<string>();
-  const dealt = [...drawn, ...cuts.filter((c) => !drawn.has(c))].filter((_, i) => i % lanes === lane);
+  const dealt = mine.filter((_, i) => i % lanes === lane);
   for (const c of dealt) {
     const { label, code } = c.shown;
     const refused = await halvesModules(rig, label, c.split);
@@ -164,12 +203,14 @@ export async function halvesLane(shown: Shown[], lane: number, lanes: number): P
     }
     // A display that is drawn builds its pipelines there, inside the picture's own error scope; building them here too would
     // only pay its two backend compiles twice.
+    const asked = performance.now();
     const picture = await pictureSame(rig, label, code, c.split);
     part.floats += picture.floats;
     if (picture.errors.length) { part.errors.push(...picture.errors); continue; }
     part.built++;
     part.pictures++;
-    part.said.push(picture.said);
+    // The time is printed and judged by nobody: it is what the check's `minutes` are read from, display by display. The names are what `OWED_BY_TWO` is written from.
+    part.said.push(`${picture.said}; ${((performance.now() - asked) / 1000).toFixed(0)} s; open: ${picture.open.join(' ')}`);
     part.values += picture.total;
     part.echoed += picture.echoed;
     part.blankLeast = Math.min(part.blankLeast, picture.blankShare);
@@ -186,7 +227,7 @@ export async function halvesLane(shown: Shown[], lane: number, lanes: number): P
  * The lanes added up and held to the run's bars; the lines it returns are the check's own, so one that starts with neither
  * `display halves:` nor `control ok:` is an error and fails the run.
  */
-export function sumHalves(parts: HalvesPart[]): string[] {
+export function sumHalves(parts: HalvesPart[], share: Share): string[] {
   const out = parts.flatMap((p) => p.errors);
   const [head] = parts;
   if (!head) return ['display halves were asked for and no lane ran'];
@@ -205,11 +246,15 @@ export function sumHalves(parts: HalvesPart[]): string[] {
   out.push(`display halves: ${sum((p) => p.echoed)} of ${sum((p) => p.floats)} carried floats came back through the restores as sent, each turned alone, over ${pictures} pictures`);
   // REACH: every carried name opens somewhere, but those with a reason not to; and those do not.
   const open = new Set(parts.flatMap((p) => p.open));
-  const reachable = head.carried.filter((n) => !SHUT[n]);
+  const owed = (n: string) => share.of === 1 || OWED_BY_TWO.includes(n) === (share.at === 1);
+  const reachable = head.carried.filter((n) => !SHUT[n] && owed(n));
   const missed = reachable.filter((n) => !open.has(n));
   const reopened = head.carried.filter((n) => SHUT[n] && open.has(n));
   const closed = head.carried.filter((n) => SHUT[n] && !open.has(n));
   out.push(`display halves: ${reachable.length - missed.length} of ${reachable.length} names a cut carries change some picture when turned${closed.length ? `; ${closed.join(' ')} cannot (${[...new Set(closed.map((n) => SHUT[n]))].join('; ')})` : ''}`);
+  if (share.of > 1) out.push(`display halves: the other ${head.carried.filter((n) => !SHUT[n]).length - reachable.length} names are part ${2 - share.at}'s to open`);
+  const gone = OWED_BY_TWO.filter((n) => !head.carried.includes(n) || SHUT[n]);
+  if (gone.length) out.push(`reach: OWED_BY_TWO lists ${gone.join(' ')}, which no cut carries, or which SHUT says cannot open`);
   if (missed.length) out.push(`reach: turning ${missed.join(' ')} changed no picture over ${HANDS.length} hands, so the statements that read ${missed.length > 1 ? 'them' : 'it'} ran in neither the one pass nor the two, and a value left out of the carry there would not be seen`);
   if (reopened.length) out.push(`reach: turning ${reopened.join(' ')} changed a picture, and SHUT says it cannot: its reason no longer holds`);
   const blankLeast = Math.min(...parts.map((p) => p.blankLeast)), crossLeast = Math.min(...parts.map((p) => p.crossLeast));

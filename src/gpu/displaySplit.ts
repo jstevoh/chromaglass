@@ -495,8 +495,8 @@ export interface Facts {
   stmtWrites: Set<string>[];
   stmtPure: boolean[];
   locals: Map<string, number>;
-  /** Which floats of a value a statement (by its index) or a function (by its name) reads, by their place in `layoutOf`. */
-  reads: (where: number | string, name: string, type: string) => Set<number>;
+  /** Which floats of a value a statement (by its index) or a function (by its name) reads, by their place in `layoutOf`; with `updates` false, not counting `x *= 2.0;` as a read of `x`. */
+  reads: (where: number | string, name: string, type: string, updates?: boolean) => Set<number>;
 }
 
 export const assignsTo = (text: string, name: string): boolean =>
@@ -555,12 +555,12 @@ function facts(m: Model): Facts {
   const host = { structs: m.structs, fn: (name: string) => m.fns.get(name)?.shape };
   const params = new Map<string, Set<number>>();
   const known = new Map<string, Set<number>>();
-  const reads = (where: number | string, name: string, type: string): Set<number> => {
-    const key = `${where} ${name}`;
+  const reads = (where: number | string, name: string, type: string, updates = true): Set<number> => {
+    const key = `${where} ${name} ${updates}`;
     let r = known.get(key);
     if (!r) {
       const fn = typeof where === 'string' ? m.fns.get(where)! : null;
-      known.set(key, r = readsIn(host, fn ? m.code.slice(fn.bodyStart, fn.end) : m.stmts[where as number].text, name, type, params));
+      known.set(key, r = readsIn(host, fn ? m.code.slice(fn.bodyStart, fn.end) : m.stmts[where as number].text, name, type, params, updates));
     }
     return r;
   };

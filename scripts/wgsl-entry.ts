@@ -26,7 +26,7 @@ import { GLOW_KERNELS } from '../src/gpu/wgsl/glow';
 import { displayGateTests, displayMayMask, gateBit, leanDisplayWgsl, leanDisplayWgslCounted } from '../src/gpu/displayLean';
 import { stripDeadWgsl } from '../src/gpu/wgslStrip';
 import { splitRig, timeHalves } from './wgsl-split';
-import { halvesLane, sumHalves, type Shown } from './wgsl-split-run';
+import { exactGap, halvesLane, sumHalves, type Share, type Shown } from './wgsl-split-run';
 import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
 
@@ -266,22 +266,28 @@ function leanMasks(): Map<number, string> {
   cloud's software adapter, in a nightly part that already runs 19 to 25 minutes of the 35 its job is given, and on the Mac shard
   it would have asked Metal for a float-for-float picture nobody has read there yet (needs file 50e-7d). The plate does not draw in
   halves, so nothing a look shows waits on this: it keeps the splitter honest while 50e-7 is open. `runHalves` does one lane of
-  `lanes` and `sumHalves` adds them up; `scripts/wgsl.mjs` gives each lane a browser of its own.
+  `lanes`, of one share of the run or of all of it, and `sumHalves` adds them up; `scripts/wgsl.mjs` gives each lane a browser of its own.
 */
 Object.assign(window, {
   sumHalves,
-  runHalves: async (lane: number, lanes: number) => {
-    const whole = plateWgsl(DISPLAY_MAIN);
+  runHalves: async (lane: number, lanes: number, share: Share) => {
+    const whole = exactGap(plateWgsl(DISPLAY_MAIN));
     const masks = leanMasks();
     const shown: Shown[] = [{ label: 'plate.display whole', code: stripDeadWgsl(whole), draw: false }];
     let least = Infinity, most = 0;
+    // One value crosses only where two gates are open together, the second dish's edge (`dish1`: a second plate, and dishes that
+    // spread), and no look opens just those two: on the lists above only the whole display carries it, which this rig cannot draw.
+    const spread = ['U.layerCount > 1', 'U.dishSpread > 0.001'].map((t) => displayGateTests().indexOf(t));
+    if (spread.includes(-1)) throw new Error('npm run halves: the gate on the second plate or on the dish spread has another text now');
+    const both = spread.reduce((m, i) => m + gateBit(i), 0);
+    if (!masks.has(both)) masks.set(both, '');
     for (const [m, look] of masks) {
       const code = leanDisplayWgsl(whole, m);
       least = Math.min(least, code.length); most = Math.max(most, code.length);
       shown.push({ label: look ? `plate.display lean ${m} (${look})` : `plate.display lean ${m}`, code, draw: true, always: look === 'classic' });
     }
     const said = `lean displays: ${masks.size} to cut, ${(least / 1000).toFixed(1)}–${(most / 1000).toFixed(1)} KB each against ${(whole.length / 1000).toFixed(1)} KB whole`;
-    return { said, part: await halvesLane(shown, lane, lanes) };
+    return { said, part: await halvesLane(shown, lane, lanes, share) };
   },
 });
 

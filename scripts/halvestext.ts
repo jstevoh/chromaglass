@@ -102,6 +102,11 @@ is('the replay stops before the line that bends `uv`', /uv \+=/.test(halves.seco
 const late = display().replace('let still = uv;', '').replace('let bent =', 'let still = uv;\n  let bent =');
 is('copied after the bend, it crosses instead', crosses(at(late)), 'still.x still.y four.z lamp.y');
 
+// `wide` is read only to be written back to itself, so nothing hangs on it. Read once more anywhere, it crosses whole.
+const spun = display().replace('let wide =', 'var wide =');
+is('a value only ever updated does not cross', crosses(at(spun.replace('let mark = 1.0;', `let mark = 1.0;\n  wide *= mark;`))), 'four.z lamp.y');
+is('one updated and then read does', crosses(at(spun.replace('let mark = 1.0;', `let mark = 1.0;\n  wide *= mark;`).replace('one * mark', 'one * wide.x'))), 'four.z wide.x wide.y wide.z wide.w lamp.y');
+
 // Four floats of `four` and `wide` are read only to make two: those two cross.
 const early = at(display('let pair = four.xy + wide.zw;').replace('one * mark', 'one * mark + pair.x + pair.y'));
 is('a sum of four floats is worked out early as two', [early.early, crosses(early)], [1, 'four.z pair.x pair.y lamp.y']);

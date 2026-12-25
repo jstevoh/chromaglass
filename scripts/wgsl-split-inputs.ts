@@ -96,7 +96,9 @@ export function layoutEntry(b: Bound): GPUBindGroupLayoutEntry {
  * with every dial past its top the display drew one flat colour, two distinct values in the picture, and a flat picture cannot tell
  * two programs apart); integers are small (0 to 2), because the
  * display loops to counts it reads from them (bubbles, layers, a tile's beads) and a loop to four billion would never come back; a
- * struct's array (the beads' list) is zeros for the same reason, its counts being fields of it. The plate's own uniform is filled by
+ * struct's array (the beads' list) is zeros for the same reason, its counts being fields of it. The one texture of integers is the
+ * exception and gets whole random words: its texels are packed fractions (`view0`, unpacked by `viewTexel`), and in words of 0 to 2
+ * every fraction came out as nothing, so the reaction's clock never ran and one carried value (`view.phase`) reached no picture. The plate's own uniform is filled by
  * its layout, `PLATE_LAYOUT`, so an integer field is an integer whatever is added to it later, and `resolution` is the target's.
  */
 export class Inputs {
@@ -118,6 +120,12 @@ export class Inputs {
   private ints(n: number, seed: number): ArrayBuffer {
     const next = seeded(seed);
     return Uint32Array.from({ length: n }, () => Math.floor(next() * 3)).buffer;
+  }
+
+  /** Whole random words, for the view texture (`viewTexel`, view.ts), whose texels are packed fractions and never a count. */
+  private words(n: number, seed: number): Uint32Array {
+    const next = seeded(seed);
+    return Uint32Array.from({ length: n }, () => Math.floor(next() * 4294967296));
   }
 
   private plate(): ArrayBuffer {
@@ -167,7 +175,7 @@ export class Inputs {
     else if (b.type === 'texture_2d<f32>') {
       const next = seeded(seed);
       made = this.texture('rgba8unorm', Uint8Array.from({ length: INPUT_SIDE * INPUT_SIDE * 4 }, () => Math.floor(next() * 256)), 4);
-    } else if (b.type === 'texture_2d<u32>') made = this.texture('rgba32uint', new Uint32Array(this.ints(INPUT_SIDE * INPUT_SIDE * 4, seed)), 16);
+    } else if (b.type === 'texture_2d<u32>') made = this.texture('rgba32uint', this.words(INPUT_SIDE * INPUT_SIDE * 4, seed), 16);
     else {
       const usage = b.access === 'uniform' ? GPUBufferUsage.UNIFORM : GPUBufferUsage.STORAGE;
       const sized = /^array<\s*(\w+)\s*(?:,\s*(\d+)\s*)?>$/.exec(b.type);

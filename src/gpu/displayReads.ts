@@ -14,7 +14,9 @@
  * field that field's. Handed on whole to one of the shader's own functions, the value is read
  * as far as that function's parameter is, found the same way in its body, and so on down: this
  * is what sees through `mixSourcesAt(..., normal0)` to a film layer that asks for nothing but
- * its x and y. Being the target of a plain `=` is not a read (of `x += 1.0` it is).
+ * its x and y. Being the target of a plain `=` is not a read. Being that of `x += 1.0` is, but
+ * one that comes to nothing if no other place reads `x`; `updates` lets the caller, who sees
+ * every place, ask for the others alone (displayCarry.ts, `carry`).
  *
  * Everything else reads the whole value: an index, a `&`, a builtin's argument, a name this
  * could not place. So the answer can only err by carrying a float too many, never one too few:
@@ -111,9 +113,11 @@ function callAround(text: string, start: number, end: number): { fn: string; arg
 
 /**
  * Which floats of `name`, a value of type `type`, the text reads, by their place in
- * `layoutOf`. `memo` keeps what each function's parameters read, so one shader's texts share it.
+ * `layoutOf`. `memo` keeps what each function's parameters read, so one shader's texts share it
+ * (a parameter is never the target of anything in WGSL, so it is the same answer either way).
+ * With `updates` false, a place that only updates the value (`x *= 2.0;`) is passed over.
  */
-export function readsIn(host: ReadHost, text: string, name: string, type: string, memo: Map<string, Set<number>>): Set<number> {
+export function readsIn(host: ReadHost, text: string, name: string, type: string, memo: Map<string, Set<number>>, updates = true): Set<number> {
   const whole: Part = { type, at: layoutOf(host.structs, type).map((_, i) => i) };
   const out = new Set<number>();
   for (const m of text.matchAll(new RegExp(`(?<![.\\w])${name}\\b`, 'g'))) {
@@ -126,6 +130,7 @@ export function readsIn(host: ReadHost, text: string, name: string, type: string
       end += dot[0].length;
     }
     if (/^\s*=(?!=)/.test(text.slice(end, end + 200))) continue;
+    if (!updates && /^\s*(?:[-+*/%&|^]|<<|>>)=/.test(text.slice(end, end + 200))) continue;
     const call = callAround(text, m.index, end);
     const callee = call && host.fn(call.fn);
     const param = callee?.params[call!.arg];

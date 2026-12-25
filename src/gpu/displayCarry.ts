@@ -81,9 +81,17 @@ function planWith(f: Facts, cut: number, early: number[]): Plan {
   const secondFns = new Set<string>();
   for (const i of second) for (const x of f.stmtFns[i]) secondFns.add(x);
   const carry = (name: string, type: string, global: boolean): Carried => {
-    const read = new Set<number>();
-    for (const i of second) if (m.stmts[i].ids.has(name)) for (const k of f.reads(i, name, type)) read.add(k);
-    if (global) for (const fn of secondFns) for (const k of f.reads(fn, name, type)) read.add(k);
+    const readBy = (updates: boolean): Set<number> => {
+      const read = new Set<number>();
+      for (const i of second) if (m.stmts[i].ids.has(name)) for (const k of f.reads(i, name, type, updates)) read.add(k);
+      if (global) for (const fn of secondFns) for (const k of f.reads(fn, name, type, updates)) read.add(k);
+      return read;
+    };
+    // A value read only to be written back to itself (`glowFilter *= dish0.x;`, with the one function
+    // it was meant for stripped of the line that used it) decides nothing, so none of it crosses. If
+    // anything else reads any of it, the updates count again and all they read crosses: which float
+    // of an update feeds which float of its answer is not worked out here.
+    const read = readBy(false).size ? readBy(true) : new Set<number>();
     f.types.pack(type, name); // throws for a type no channel can hold
     const scalars = layoutOf(m.structs, type).map((path) => name + path).filter((_, k) => read.has(k));
     return { name, type, scalars, floats: scalars.length, global };
