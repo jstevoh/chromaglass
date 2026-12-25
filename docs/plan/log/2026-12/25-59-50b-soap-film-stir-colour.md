@@ -46,12 +46,16 @@ and seed, 2560 by 1440, 38 s, read as sheets of a frame every 3 s, the look as i
 the same build with the old values passed in (Film Stir 1, Film Colour 0, Thinner Film 200): the
 old values are one pale colour from 6 s to the end; the new hold bands and curls in every frame,
 and a fresh film is drawn near 30 s. The film from the branch is the trial take of the same
-values to the byte of its sheet. Black Card the same: bands in each piece. Film Stir 0.12 holds
+values to the byte of its sheet. Black Card the same: bands in each piece. Read by reelreader (960 by 540 copies, old values to new): Soap Film's
+range of light 0.57 to 1.59 stops, its darkest tone (p5) 0.505 to 0.239, brightest (p95) 0.805
+to 0.876, colourfulness 64 to 150, hue spread 0.060 to 0.555, black 0% to 0%; Black Card 8.70 to
+9.69 stops, colourfulness 56 to 98, hue spread 0.019 to 0.611, forms 7 to 13, black 52% to 53%.
+So the film is no longer washed out, and it still has no black. Film Stir 0.12 holds
 finer curls but shows more of the black speckle at the thin edge and a comb at the redip, 0.3 is
 nearer the whirl; 0.2 stays.
 
-`npm run soapplate` holds both dials (eight new lines; on the cloud's software GPU, the section's
-own film): Film Colour left out is Film Colour 0 to the byte; at 1 the mean chroma goes 0.143 to
+`npm run soapplate` holds both dials (eight new lines; the same numbers on the cloud's software GPU and
+on the MacBook Pro's, where the whole check passes, 41 of 41): Film Colour left out is Film Colour 0 to the byte; at 1 the mean chroma goes 0.143 to
 0.217 (bar 1.25 times), the mean lowest channel 0.139 to 0.087 (bar 0.85) and the picture follows
 the reference's ungraded film at r = 0.954 (bar 0.9); Film Stir 0 leaves a stirred film 0 nm from
 a still one (bar 0.01), a quarter moves it 1.12 nm against 4.46 nm at 1 (bar an eighth to a half,
