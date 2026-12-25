@@ -113,6 +113,7 @@ const SECTION_OF: Record<string, string> = {
   edgeRelief: 'look',
   crispEdges: 'look',
   projectorFocus: 'look',
+  bubbleFocus: 'look',
   lacing: 'texture',
   benDay: 'look',
   lightPlay: 'lamp',

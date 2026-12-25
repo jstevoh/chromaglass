@@ -631,6 +631,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'crispEdges',      label: 'Crisp Edges',      min: 0, max: 1 },
   { key: 'pourSweep',       label: 'Pour Sweep',       min: 0, max: 1 },
   { key: 'projectorFocus',  label: 'Projector Focus',  min: 0, max: 1 },
+  { key: 'bubbleFocus',     label: 'Bubble Focus',     min: -1, max: 1 },
   { key: 'lacing',          label: 'Lacing',           min: 0, max: 1 },
   // The Roy look's own: the plate printed as a comic, a knob to print it by.
   { key: 'benDay',          label: 'Ben-Day Dots',     min: 0, max: 1 },

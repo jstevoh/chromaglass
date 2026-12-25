@@ -4,7 +4,7 @@
  */
 
 import { STAGE_METRES } from '../lampField';
-import { LAMP_STRAY_FLOOR } from '../../../lib/bubbleOptics';
+import { LAMP_BULB_W, LAMP_STRAY_FLOOR } from '../../../lib/bubbleOptics';
 import { DISH_GAP_FIELD_METRES, DISH_GAP_METRES } from '../../../lib/turntable';
 import { AUX_HEIGHT_MAX_MM } from '../../../lib/lens';
 
@@ -88,6 +88,21 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
     above.
   */
   let fuvAir = rim0 - beadShift;
+  /*
+    The rim's light landed beside the bubble (PLAN 38h-16al, plate/bubbleLit.ts):
+    with the lens focused past the liquid, light the rim bent aside arrives
+    here as well as the lamp's own, tinted by the wedge of dye it crossed. The
+    dye is read at this point rather than at the rim it came from, a millimetre
+    or two away. Added in light, over the lamp ground only: a dark ground has no
+    lamp behind it to bend.
+  */
+  let landed = landedShare() * select(0.0, 1.0, U.bubbleStrength > 0.001) * (1.0 - dropCam) * (1.0 - clamp(U.darkField, 0.0, 1.0)) * U.lampGround;
+  if (landed > 0.0) {
+    let lit = landedAt(fuvAir);
+    let lampHere = max(lampBg * hotSpot, vec3f(1e-4));
+    let dyeHere = clamp(outColor / lampHere, vec3f(1e-4), vec3f(1.0));
+    outColor = displayOf(lightOf(outColor) + lightOf(lampHere * pow(dyeHere, vec3f(lit.y))) * ${LAMP_BULB_W.toFixed(6)} * lit.x * landed);
+  }
   if (U.bubbleStrength > 0.001) {
     // A screen pixel in plate uv (uvToFluid, above).
     let spx = 1.0 / (max(U.resolution.x, U.resolution.y) * 1.5 * U.camZoom);
@@ -313,11 +328,13 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         let liqUse = mix(liqIn, liqB, toRim);
         let thrUse = mix(inThrough, liqThrough, toRim);
         let iridP = clamp((U.iridescence - 0.25) / 0.75, 0.0, 1.0) * (0.4 + 0.6 * k3);
+        let landedHere = landedShare();
         for (var k = 0; k < 8; k++) {
           let rk = max(rB + (f32(k) - 3.5) * 0.125 * spx, 0.0);
           if (rk >= rimB) {
             cp += outColor;
           } else {
+            if (landedHere > 0.0) { bubbleLanded = vec3f(landedAt(centreB + outB * rk), landedHere); }
             let sk = dropBand(rk / max(rimB, 1e-6), rimB, rhoA);
             cp += projectorFilm(bubbleLight(sk, ball, liqUse, thrUse, bgColor, lampBg) * hotSpot, filmC, filmP, iridP);
           }

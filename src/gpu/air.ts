@@ -31,8 +31,8 @@ const NBR_FLOATS = AIR_GEO_NBR_VEC4S * 4;
 const MAX_NBRS = NBR_FLOATS * 2;
 const NBR_PACK_BASE = 1024;
 
-/** The bubbles as the field was last stamped from them (38h-15): interleaved disc (x, y, r, opacity) and rim (fingering, count, phase, film) pairs. */
-export type AirGeo = { readonly data: GPUBuffer };
+/** The bubbles as the field was last stamped from them (38h-15): interleaved disc (x, y, r, opacity) and rim (fingering, count, phase, film) pairs. `count` is how many it holds this frame. */
+export type AirGeo = { readonly data: GPUBuffer; count: number };
 
 /**
  * The splat's pipeline, apart from the class so `WebGPUAir.prepare` builds
@@ -191,6 +191,7 @@ export class WebGPUAir {
         label: 'air geo stamped', size: cap * (2 + AIR_GEO_NBR_VEC4S) * STRIDE,
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
       })),
+      count: 0,
     };
     this.uniform = this.disposer.track(device.createBuffer({
       label: 'air uniforms',
@@ -365,6 +366,7 @@ export class WebGPUAir {
     // Into the one that is not current, which then becomes current: what was
     // there is last frame's air, which is what the push differences against.
     this.which = 1 - this.which;
+    this.geo.count = this.live;
     if (this.live > 0) {
       enc.copyBufferToBuffer(this.geoStaging, 0, this.geo.data, 0, this.live * 2 * STRIDE);
       const nbrOff = this.cap * 2 * STRIDE;

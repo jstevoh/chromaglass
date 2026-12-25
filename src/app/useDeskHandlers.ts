@@ -372,6 +372,7 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
     onLampGround: (v: number) => latest.current.updateSettings({ lampGround: v }),
     onTwoProjectors: (v: number) => latest.current.updateSettings({ twoProjectors: v }),
     onProjectorFocus: (v: number) => latest.current.updateSettings({ projectorFocus: v }),
+    onBubbleFocus: (v: number) => latest.current.updateSettings({ bubbleFocus: v }),
     onSlosh: (v: number) => latest.current.updateSettings({ slosh: v }),
     onPhoneSettings: () => { const c = latest.current; c.setSettingsSection(null); c.setShowSettings(true); c.setShowHelp(false); },
     onPhoneSongs: () => { const c = latest.current; c.setShowSongs(true); c.setShowTrackPanel(false); },
