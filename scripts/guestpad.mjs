@@ -155,6 +155,8 @@ async function thePages(desk, heard) {
   const { guest, finger } = await guestOn(link);
   const badge = await until(() => guest.getByTestId('guest-you').textContent({ timeout: 300 }).catch(() => ''));
   check('the code opens the pad, which says who they are', badge === 'Guest 1 · Plate 1', badge || 'nothing');
+  const held = await guest.locator('[data-testid^="guest-dye-"][aria-pressed="true"]').evaluateAll((b) => b.map((x) => x.dataset.testid));
+  check('they already hold a dye, the one their number gives them', held.join() === 'guest-dye-7', held.join() || 'none');
   const other = await guest.evaluate(() => ({ canvas: document.querySelectorAll('canvas').length, remote: document.querySelectorAll('[data-testid^="remote-"],[data-testid^="mode-"]').length, ranges: document.querySelectorAll('input').length }));
   check('and nothing else: no show behind it, no remote, no slider', other.canvas === 0 && other.remote === 0 && other.ranges === 0, JSON.stringify(other));
   const small = await guest.evaluate(() => [...document.querySelectorAll('button')].filter((b) => { const r = b.getBoundingClientRect(); return r.height < 44 || r.width < 44; }).length);

@@ -48,7 +48,12 @@ export default function GuestPad() {
   const [you, setYou] = useState<{ n: number; plate: number; level: number } | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const [hand, setHand] = useState<Hand>('drop');
-  const [dye, setDye] = useState(() => Math.floor(Math.random() * PALETTE.length));
+  /** The dye they picked, or none yet. Until they pick, their number in the queue picks for them:
+      seven along the palette per guest, which shares no factor with its 24 dyes, so a room of
+      people who never touch the row still hold different colours. It was a random draw, and what
+      a guest drops reaches the plate, where nothing may be drawn outside the show's seed. */
+  const [pickedDye, setPickedDye] = useState<number | null>(null);
+  const dye = pickedDye ?? ((you?.n ?? 0) * 7) % PALETTE.length;
   const [dot, setDot] = useState<{ x: number; y: number } | null>(null);
   const pad = useRef<HTMLDivElement>(null);
   const stroke = useRef<Stroke | null>(null);
@@ -187,7 +192,7 @@ export default function GuestPad() {
         {PALETTE.map((c, i) => (
           <button
             key={c.name}
-            onClick={() => setDye(i)}
+            onClick={() => setPickedDye(i)}
             aria-label={c.name}
             aria-pressed={i === dye}
             data-testid={`guest-dye-${i}`}

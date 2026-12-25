@@ -24,7 +24,7 @@ says it has, so with another look sent to the back plate over a one-plate front 
 be put on the back one. They now get the plates on the stage, on the desk, the phone and the landing.
 
 Measured: `npm run showkey` 33 ok and 15 red with the check written first, 56 of 56 after.
-`npm run guestpad` (new): 24 of 24, the desk, the remote and a guest's phone over a real server.
+`npm run guestpad` (new): 25 of 25, the desk, the remote and a guest's phone over a real server.
 `npm run guestpad -- --glass`: a guest's drop changes the plate by 24.2 of 255 where they
 touched high on the left against 0.1 at its mirror, 34.4 low on the right against 0.7, 0.0 with
 no hand.
