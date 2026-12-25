@@ -567,6 +567,36 @@ export function surfacesCore({ check, probeSays, root }) {
   check('an open kept back and replaced by a newer one before either was sent is one open to the helper: one `ready` ends the wait',
     same(twiceKept.owed, [true, true, true, false]), waits(twiceKept));
 
+  // A close (13-native-6b-27f). The page can close its engine while the helper is still
+  // starting it; the helper takes its lines in order, so the open's `ready` still comes,
+  // after the close was written. With no open owed by then the plate took it for the
+  // answer it waited for: it set itself up as ready, fitted the canvas's box and asked
+  // for frames of an engine the helper closed on its very next line. The close stays
+  // held (the helper looks the set up before it reads the close), and the core says
+  // that `ready` is not one the plate waits for.
+  const reads = (r) => `wanted at each \`ready\` ${JSON.stringify(r.wanted)}, ${read(r)}`;
+  const shut = says('held', 'name', 'close', 'box', 'answered');
+  check('a close sent before the open\'s `ready`: the set stays held until that `ready` comes, and it is not one the plate waits for',
+    same(shut.wanted, [false]) && same(shut.held, [1, 1, 1, 0]) && same(shut.alive, [[0], [0], [0, 1], [1]]), reads(shut));
+  const reopened = says('held', 'name', 'close', 'name', 'answered', 'answered');
+  check('an open after that close: the closed open\'s `ready` is passed by and the new open\'s is the one that ends the wait',
+    same(reopened.wanted, [false, true]) && same(reopened.owed, [true, true, true, true, false]), `${reads(reopened)}, ${waits(reopened)}`);
+  const settled = says('held', 'name', 'answered', 'close', 'name', 'answered');
+  check('a close after the open was answered closes nothing still to come: the next open\'s `ready` is wanted',
+    same(settled.wanted, [true, true]), reads(settled));
+  const two = says('held', 'name', 'name', 'close', 'name', 'answered', 'answered', 'answered');
+  check('two opens unanswered at a close are both passed by, and only the one sent after it is wanted',
+    same(two.wanted, [false, false, true]), reads(two));
+  const again = says('held', 'name', 'close', 'name', 'close', 'name', 'answered', 'answered', 'answered');
+  check('a second close before any `ready` counts every open sent so far, the ones the first close had and the one after it',
+    same(again.wanted, [false, false, true]), reads(again));
+  const gone = says('held', 'name', 'close', 'ended', 'name', 'answered');
+  check('the helper\'s end forgets the closes with the sets: nothing of them is carried to a later open',
+    same(gone.wanted, [true]), reads(gone));
+  const keptShut = says('held', 'keep', 'close', 'name', 'answered');
+  check('an open still kept back when the close comes was never sent, so it closes nothing: the next open\'s `ready` is wanted',
+    same(keptShut.wanted, [true]) && same(keptShut.owed, [true, false, true, false]), `${reads(keptShut)}, ${waits(keptShut)}`);
+
   const badHow = probeSays('platesurfaces', 'kept', 'name').status;
   const badStep = probeSays('platesurfaces', 'held', 'name', 'forgotten').status;
   check('a way of holding or a step this probe does not know is refused, not guessed', badHow === 64 && badStep === 64, `status ${badHow} and ${badStep}`);
@@ -578,8 +608,12 @@ export function surfacesCore({ check, probeSays, root }) {
     kept === 'leta="cg://x"letd=1', `a line with a string, a trailing comment and a nested block comment read as ${kept}`);
   const plate = code('mac/Sources/ChromaGlassNative/DawnPlate.swift');
 
-  const atOpen = plate.includes('frames.sync{resizing=false}named.name(surfaces)send(m)');
-  const atReady = plate.includes('iftype=="ready"{named.answered()}');
+  // Both of the page's opens are named: the one sent under the page once its box is known,
+  // and the one sent in its own window as it comes, or a close there would count nothing.
+  const atOpen = plate.includes('frames.sync{resizing=false}named.name(surfaces)send(m)') && plate.includes('m["dpr"]=1named.name(surfaces)send(m)');
+  const passBy = 'iftype=="ready"{letwanted=named.answered()guardwanted,named.noneOwed(kept:heldOpen!=nil)else{return}}';
+  const atReady = plate.includes(passBy);
+  const atClose = plate.includes('closes+=1engineReady=falsenamed.closed()');
   const atEnd = count(plate, 'named.ended()');
   // Where the two ends stand, not only how many: after the helper is marked ended, and
   // after the plate's own quit. And nothing else touches the hold: one declaration, never
@@ -588,10 +622,10 @@ export function surfacesCore({ check, probeSays, root }) {
   // and four uses in all, the naming, the answer and the two ends.
   const endsStand = plate.includes('helperEnded=truenamed.ended()') && plate.includes('if!helperEnded{send(["quit":true])}named.ended()');
   // The fifth use reads the hold and changes nothing in it: `noneOwed`, below (6b-27d).
-  const touched = [count(plate, 'named='), count(plate, 'named.answered()'), count(plate, 'named.name('), count(plate, 'named.')];
-  check('the app holds an open\'s set from before the open is sent until a `ready` answers it, lets every set go when the helper ends and when the plate is let go, and touches the hold nowhere else',
-    atOpen && atReady && atEnd === 2 && endsStand && plate.includes('privatevarnamed=NamedSets<[IOSurfaceRef]>()') && same(touched, [1, 1, 1, 5]),
-    `held before the open is sent ${atOpen}, let go at ready ${atReady}, let go at an end in ${atEnd} places (2), each end where it belongs ${endsStand}; declared, answered, named, used ${touched.join(', ')} times (1, 1, 1, 5)`);
+  const touched = [count(plate, 'named='), count(plate, 'named.answered()'), count(plate, 'named.name('), count(plate, 'named.closed()'), count(plate, 'named.')];
+  check('the app holds an open\'s set from before the open is sent until a `ready` answers it, tells the hold of a close, lets every set go when the helper ends and when the plate is let go, and touches the hold nowhere else',
+    atOpen && atReady && atClose && atEnd === 2 && endsStand && plate.includes('privatevarnamed=NamedSets<[IOSurfaceRef]>()') && same(touched, [1, 1, 2, 1, 7]),
+    `held before each open is sent ${atOpen}, let go at ready ${atReady}, told of a close ${atClose}, let go at an end in ${atEnd} places (2), each end where it belongs ${endsStand}; declared, answered, named, closed, used ${touched.join(', ')} times (1, 1, 2, 1, 7)`);
 
   // The wait ends in one place, and only on the core's word (13-native-6b-27d): the `ready`
   // is counted first, whatever the guard then says, and the guard asks whether any open is
@@ -601,9 +635,16 @@ export function surfacesCore({ check, probeSays, root }) {
   // until this check is taught what it owes the wait.
   const plateFiles = readdirSync(join(root, 'mac/Sources/ChromaGlassNative')).filter((f) => /^DawnPlate.*\.swift$/.test(f)).sort();
   const everyPlate = plateFiles.map((f) => code(`mac/Sources/ChromaGlassNative/${f}`)).join('');
-  const waitEnds = plate.includes('iftype=="ready"{named.answered()}iftype=="ready",!engineReady,named.noneOwed(kept:heldOpen!=nil){engineReady=true');
+  const waitEnds = plate.includes(passBy + 'iftype=="ready",!engineReady{engineReady=true');
   const setsReady = count(everyPlate, 'engineReady=true');
   const keeps = [count(everyPlate, 'heldOpen=m'), count(everyPlate, 'heldOpen=nil'), count(everyPlate, 'heldOpen=')];
+  // And the `ready` passed by goes no further (13-native-6b-27g): not to the page, which was
+  // told `ready` once for each open, nor to the launch's readings, which stamped the first
+  // one as the plate being ready. The one telling of the page's lines stands after it.
+  const telling = plate.indexOf('tell(text,type:type)');
+  check('a `ready` for a closed or an older open is not passed to the page: the return stands ahead of the one telling',
+    plate.indexOf(passBy) >= 0 && telling > plate.indexOf(passBy) && count(plate, 'tell(text,type:type)') === 1,
+    `the return at ${plate.indexOf(passBy)}, the telling at ${telling}, ${count(plate, 'tell(text,type:type)')} telling (1)`);
   check('the app ends its wait only at a `ready` that leaves no open owed, sent or kept back, and nowhere else',
     waitEnds && setsReady === 1 && plateFiles.includes('DawnPlate.swift') && same(keeps, [1, 2, 3]),
     `the guard reads the core's answer after the count ${waitEnds}; the wait is ended in ${setsReady} place (1) across ${plateFiles.join(', ')}; an open is kept back, let go, either ${keeps.join(', ')} times (1, 2, 3)`);
@@ -618,7 +659,7 @@ export function surfacesCore({ check, probeSays, root }) {
   const noResize = plate.includes('}elseifmoved,engineOpen,engineReady,!fits(px){fitToPlace()}elseifmoved,engineOpen,engineReady,stage!=nil{send(["type":"rect",');
   const noRescale = plate.includes('guardengineOpen,engineReady,!helperEnded,letp=place,letfirst=surfaces.first,') && plate.includes(',stage==nilelse{ifstage!=nil{fitToPlace()};return}');
   const noStage = plate.includes('privatefuncstaged(_to:(width:Int,height:Int)?,byline:[String:Any]?){stage=toifletline{stageLine=line}fitToPlace()}');
-  const oneFit = plate.includes('iftype=="ready",!engineReady,named.noneOwed(kept:heldOpen!=nil){engineReady=truefitToPlace()')
+  const oneFit = plate.includes('iftype=="ready",!engineReady{engineReady=truefitToPlace()')
     && plate.includes('privatefuncfitToPlace(){guardoptions.under,engineOpen,engineReady,!helperEnded,letp=placeelse{return}'
       + 'letpx=PlateStage.pixels(stage:stage,box:p.pixels(scale:pageDpr),inside:options.draft)guard!fits(px)else{ifletline=stageOwed(px){send(line)};return}'
       + 'guardmakeSurfaces(width:px.width,height:px.height)else{errors.append("nosurfacesof\\(px.width)×\\(px.height)");return}'

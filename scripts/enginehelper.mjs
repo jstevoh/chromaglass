@@ -574,6 +574,20 @@ if (!args.includes('--lane-only')) {
       && lv?.opens === 1 && lv?.resizes === 1 && b?.lane?.app?.devices === 1
       && sameShape(sz.grab?.width, sz.grab?.height, p1) && isLook(sz.grab) && sz.faults.length === 0;
     line(ok, `the helper opened at the page canvas's box and resized on the same engine (${((performance.now() - ts) / 1000).toFixed(0)} s): ${SIZE_OPEN.width} × ${SIZE_OPEN.height} points at ${SIZE_OPEN.dpr} read ${a?.width ?? '?'} × ${a?.height ?? '?'} (bar ${p0.width} × ${p0.height}), a look ${isLook(a)}; turned to ${SIZE_TURN.width} × ${SIZE_TURN.height}: surfaces ${sz.resized?.width ?? '?'} × ${sz.resized?.height ?? '?'} (bar ${p1.width} × ${p1.height}), engine canvas ${cv?.width ?? '?'} × ${cv?.height ?? '?'} (bar: that shape, no larger), ${sz.drewAfter} frames drawn after (bar ≥ 8), read ${b?.width ?? '?'} × ${b?.height ?? '?'}, a look ${isLook(b)} (${b?.colours ?? 0} colours); opens ${lv?.opens ?? '?'}, resizes ${lv?.resizes ?? '?'}, devices ${b?.lane?.app?.devices ?? '?'} (bars 1, 1, 1); the engine's grab ${sz.grab?.width ?? '?'} × ${sz.grab?.height ?? '?'}, a look ${isLook(sz.grab)}; ${sz.faults.length} faults${sz.faults.length ? `: ${JSON.stringify(sz.faults.slice(0, 2))}` : ''}`);
+    /*
+     * 13-native-6b-27b: a resize whose import throws. The helper said only a
+     * bare `error` line, and the app lifts its "a resize is on its way" mark at
+     * `resized` alone, so it asked for no frame again until a later resize
+     * worked. Bars: the failed resize is answered `resized: null` with the
+     * reason; a draw asked for while the helper has no surfaces of this size
+     * is answered as not drawn and kept (never an error, never silence, or the
+     * app's frame stays in flight); the next resize works and its draw draws;
+     * no other fault.
+     */
+    const { failed: f, failedDraw: fd, good: g, goodDraw: gd } = sz.bad;
+    const why = String(f?.error ?? '').split('\n')[0].slice(0, 120);
+    line(f?.resized === null && !!why && fd?.drawn !== undefined && fd.drew === false && fd.kept === true && !!g?.resized && gd?.drew === true && sz.lateFaults.length === 0,
+      `a resize whose import throws is answered, and the next one draws again: answered ${f ? (f.resized === null ? 'resized: null' : f.resized ? 'resized' : 'a bare error') : 'nothing'} ("${why}"); the draw after it ${fd ? (fd.drawn !== undefined ? `drawn: false ${fd.drew === false}, kept ${fd.kept === true}` : 'an error') : 'nothing'}; the next resize ${g?.resized ? 'resized' : 'not'}, its draw drew ${gd?.drew === true}; ${sz.lateFaults.length} other faults (bar 0)`);
   }
   {
     /*
