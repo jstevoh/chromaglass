@@ -411,7 +411,7 @@ function session(each, env = {}, cost = null) {
     // `said` is its first alone, the run's own; the fill's and the timed asks' answers are counted, and the last kept, in `timed`.
     child.on('exit', (code) => {
       const said = got.filter((m) => m.lane !== undefined && m.read === undefined).map((m) => m.lane);
-      done({ code, draws: drawsLine(got, said[0]), lines, wait, read: got.find((m) => m.read !== undefined), said: cost ? said.slice(0, 1) : said, timed: cost ? { trips, answers: said.length, last: said[said.length - 1] } : null, faults: got.filter((m) => m.type === 'fault' || m.error || m.gpuError) });
+      done({ code, draws: drawsLine(got, said[said.length - 1]), lines, wait, read: got.find((m) => m.read !== undefined), said: cost ? said.slice(0, 1) : said, timed: cost ? { trips, answers: said.length, last: said[said.length - 1] } : null, faults: got.filter((m) => m.type === 'fault' || m.error || m.gpuError) });
     });
     send({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin: performance.timeOrigin });
     send({ type: 'open', width: size, height: size, dpr: 1, target: { kind: 'surfaces', ids: [] }, role: 'show', settings: { ...classic, simResolution: N }, desk });

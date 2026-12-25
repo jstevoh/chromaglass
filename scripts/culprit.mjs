@@ -300,11 +300,23 @@ export function newestFirst(lists) {
 // earlier readings are. The walk of one check asks for none, as before.
 export const windowOf = (list, back, sweeps = 0) => [...list.slice(0, back), ...list.slice(back).filter((r) => r.kind === 'sweep').slice(0, sweeps)];
 
+// How many of a workflow's listed runs the window can use: all of them when
+// the report starts at the newest run, only those at or before the run asked
+// for when it starts further back (run ids rise with time, across workflows).
+// The listing used to stop at the first page that held `back` runs, counted
+// from the newest. Measured 2026-12-25 on `--standing --run` of deploy 2143,
+// a day old: it read 37 runs, then 33 a few hours later, as newer deploys
+// pushed that run down the one page of 100, and four checks' earlier readings
+// fell off the end with them; another day and the run would not have been
+// found at all. So the pages are read until the run asked for has a whole
+// window behind it.
+export const inHand = (mine, at) => (at ? mine.filter((r) => Number(r.id) <= Number(at)).length : mine.length);
+
 export async function mainRuns(back, at = null, { sweeps = 0 } = {}) {
   const runs = [];
   for (const wf of WORKFLOWS) {
     const mine = [];
-    for (let page = 1; mine.length < back && page <= 10; page++) {
+    for (let page = 1; inHand(mine, at) < back + sweeps && page <= 10; page++) {
       let res;
       try { res = await api(`actions/workflows/${wf}/runs?branch=main&status=completed&per_page=100&page=${page}`); } catch (e) { if (wf === 'deploy.yml') throw e; break; }
       const list = res.workflow_runs ?? [];
@@ -513,6 +525,7 @@ async function selftest() {
   const six = ['deploy', 'deploy', 'sweep', 'deploy', 'sweep', 'sweep'].map((kind, i) => ({ id: 6 - i, kind }));
   say(windowOf(six, 2, 2).map((r) => r.id).join() === '6,5,4,2', `the standing report's window is the newest runs and, past them, the sweeps before (19ak-77b): 2 runs and 2 sweeps of six read ${windowOf(six, 2, 2).map((r) => r.id).join()} (bar 6,5,4,2)`);
   say(windowOf(six, 2).map((r) => r.id).join() === '6,5' && windowOf(six, 4, 1).map((r) => r.id).join() === '6,5,4,3,2', 'control: asked for no sweeps the window is the newest runs alone, and a sweep inside it is not read twice');
+  say(inHand([{ id: 9 }, { id: 7 }, { id: 5 }], '7') === 2 && inHand([{ id: 9 }, { id: 7 }, { id: 5 }], null) === 3 && inHand([{ id: 9 }], 7) === 0, 'the listing counts, towards a window that starts at an older run, only the runs at or before it (so it reads on past the first page): 2 of 3 at run 7, all 3 at the newest, none of a page that is all newer');
   say(WORKFLOWS.includes('sweep.yml') && existsSync(join(ROOT, '.github/workflows/sweep.yml')), 'the sweep workflow walked here exists');
 
   const commits = [
@@ -538,7 +551,7 @@ async function selftest() {
   say(real.ownEntry({ sha: '0000000000000000000000000000000000000000' }) === false, 'a commit whose tree is not here is not claimed to have changed the entry');
   say(prOf('Fix the thing (#1642)') === 1642 && prOf('Merge branch main') === null, 'the PR number is read from a squash subject, and only from one');
   const { standingSelftest } = await import('./standingreds.mjs');
-  standingSelftest(say);
+  await standingSelftest(say, { macOf, pool });
   console.log(bad ? `${bad} FAIL` : 'culprit: all ok');
   process.exitCode = bad ? 1 : 0;
 }
