@@ -1416,7 +1416,9 @@ export class FluidPasses extends FluidFields {
     const S = Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * pair;
     // A thread's and beads' pull slowed by THREAD_PULL (capPull) and spread at the slowed S's width.
     const slow = Math.min(1, THREAD_PULL * Math.abs(a[1]) / Math.max(a[0], 1e-20));
-    const args = this.arg('cap face', [a[0], a[1], a[2], spreadOf(S * capPaceOf(p.magnetSeconds)), this.capHist ? 1 : 0, spreadOf(S * slow)]);
+    // S at sixty's step, whatever the step: the body's width, and whether the edges vote (VOTE_S_LEAST).
+    const S60 = S * capPaceOf(p.magnetSeconds);
+    const args = this.arg('cap face', [a[0], a[1], a[2], spreadOf(S60), this.capHist ? 1 : 0, spreadOf(S * slow), S60]);
     // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
     const last = this.capKs[this.capLast], now = this.capKs[1 - this.capLast];
     this.run2(pass, 'capCurve', now, this.capHs[1 - this.capLast], [soft, gap, oil, this.capHs[this.capLast], last, this.drainTex()], args);

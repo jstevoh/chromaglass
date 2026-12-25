@@ -483,6 +483,8 @@ const VOTE_CELLS = `max(2, i32(round(S.n * ${VOTE_REACH.toFixed(6)})))`;
 export const VOTE_SLOW = 0.85;
 /** The least share of it that must be a thread's own (oil narrower than the gap) for that law to be slowed at all. */
 export const VOTE_THREAD = 0.2;
+/** The least S at sixty's step (cells³, A.b.z) the vote runs at: under it each cell's own read decides (the vote's account). */
+export const VOTE_S_LEAST = 8;
 // A cell whose pull the faces lay (capCurve's kinds over 0.7).
 const ON_FACES = /* wgsl */ `
 fn onFaces(kind: f32) -> bool { return kind >= 0.7; }
@@ -615,7 +617,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let wide = tw.x == 0.0 && tw.y > 0.5;
   // The edge's law (the vote's account above CAP_REACH): slowed where last step's vote round here says a thread's
   // (capFace's .w: 1.5 slowed, 1 whole, 1.25 no edge near), whole everywhere else, a step with no history too.
-  let vote = select(1.25, textureLoad(prevF, p, 0).w, A.b.x > 0.5);
+  // Under VOTE_S_LEAST the cell's own read is the law.
+  let vote = select(select(1.5, 1.0, wide), select(1.25, textureLoad(prevF, p, 0).w, A.b.x > 0.5), A.b.z > ${VOTE_S_LEAST.toFixed(1)});
   let slowed = vote > 1.4;
   let k0 = select(curvMid(vec2f(p) + g / gl * d, n), kappa / clamp(1.0 - kappa * d, 0.5, 2.0), slowed);
   // σκ, and on a slowed edge σ(κ + 2/w − 2/h) by THREAD_PULL's share. (capPull slows what its tw reads as a thread
