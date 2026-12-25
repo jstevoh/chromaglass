@@ -87,7 +87,7 @@ export function closeupFine(s: Partial<VisualizerSettings>, macroAmount: number)
 
 /**
  * Fine Edges (PLAN 47a-3): how far a fine field is born with its dye's edges
- * sharp, where the grid holds them a cell or two wide (`sharpRead` in
+ * sharp, where the grid holds them soft (`sharpRead` in
  * wgsl/fineDye.ts). It needs no share of the closeup of its own: it only
  * changes what the fine dye is, and Fine Detail already fades that in.
  */

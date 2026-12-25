@@ -16,23 +16,26 @@
  * Asked here on a 256² plate under the camera at 2.5x, turned 0.6 rad, a
  * 768-pixel frame: a solver cell is 11 screen pixels and 5.6 window texels,
  * which is Macro Bead in the app (zoom 2 on 512², a 1920-pixel frame). Three
- * plates, each never stirred unless said, each drawn with Fine Edges at 0 and
- * at 1 from a window made afresh (so both fine fields are born with that
- * setting):
+ * plates, each never stirred unless said, each drawn with Fine Edges at 0, at
+ * a half (the near reach, and only what is plainly an edge) and at 1 (the far
+ * reach, a soft rim taken as a body's edge), each from a window made afresh
+ * (so both fine fields are born with that setting):
  *
  *   1. an edge is drawn thin: a hard disc of thin dye at the camera's centre,
  *      left twenty steps for the grid to blur it. Along rays from the frame's
  *      centre, the distance between a tenth and nine tenths of the way from
- *      the ground to the disc's light, the median ray: at 1 it is at most
- *      THIN of what it is at 0
+ *      the ground to the disc's light, the median ray: at a half and at 1 it
+ *      is at most THIN of what it is at 0
  *   2. and no teeth: the radius where each ray crosses half, less its running
- *      mean over TREND rays, has a spread at 1 of no more than at 0 plus
- *      TEETH pixels. (The first try at this, a backward heat step on the
+ *      mean over TREND rays, has a spread at a half and at 1 of no more than
+ *      at 0 plus TEETH pixels. (The first try at this, a backward heat step on the
  *      seed, drew a row of teeth on a still poured column on the owner's Mac
  *      in 2026-11 and was taken out.)
- *   3. a slope is not an edge: a soft blob (the lab's `dye`, a parabola of
- *      thickness six cells in radius) at the camera's centre. Inside 0.7 of
- *      its radius no pixel differs between 0 and 1 by more than SLOPE of 255.
+ *   3. a slope is not an edge, up to half the dial: a soft blob (the lab's
+ *      `dye`, a parabola of thickness fifteen cells in radius) at the camera's
+ *      centre. Inside 0.7 of its radius no pixel differs between 0 and a half
+ *      by more than SLOPE of 255. (Past a half the dial is asked to draw a
+ *      soft rim as an edge, so 1 is not held to this.)
  *      A remap that could not tell a slope from an edge cut this into flat
  *      steps (the toy: rows of dots within forty steps of a compression flux)
  *   4. it moves no dye further than the blur had: the grid's thickness times
@@ -49,6 +52,10 @@
  *      at 0
  *   6. left at 0 it is not there: the frame with Fine Edges left out is the
  *      same bytes as with it at 0, and the app starts at 0
+ *   7. the reach is a length on the plate, not a count of cells: `edgeDial`
+ *      gives the same reach in plate widths on 256², 512² and 1024² at a half
+ *      and at 1, twice as far at 1 as at a half, and maps never over EDGE_MAP
+ *      cells across (no lab: the numbers the kernels are told)
  *
  * Shortcuts, named: the lab lays its discs on a 192² grid, so a disc's rim
  * has the lumps of that grid in it at 0 and at 1 alike, and line 2 asks that
@@ -70,10 +77,12 @@ const bundle = async (entry) => {
   return import(`data:text/javascript;base64,${Buffer.from(o.outputFiles[0].text).toString('base64')}`);
 };
 const { DEFAULT_SETTINGS } = await bundle('src/types.ts');
+const { edgeDial, EDGE_MAP, EDGE_NEAR, EDGE_FAR } = await bundle('src/gpu/wgsl/fineDye.ts');
 
 const N = 256, SIZE = 768, ZOOM = 2.5, SETTLE = 20, STIR = 60, OMEGA = 5;
 const CAM = { zoom: ZOOM, macroAmount: 1, cx: 0.5, cy: 0.5, rotation: 0.6 };
 const DISC_R = 0.045, BLOB_R = 0.06;
+// BLOB_R is fifteen cells of 256: its parabola falls a fifteenth of its height a cell at the steepest, far from an edge.
 const THIN = 0.5, TEETH = 0.5, TREND = 25, SLOPE = 3, KEEP = 0.05, KEEP90 = 0.2, CARRIED = 1.25;
 /** Screen pixels a length of plate covers: the plate shader's `uvToFluid`, a pixel is 1 / (1.5 · size · zoom) of fluid uv. */
 const PX = 1.5 * SIZE * ZOOM;
@@ -165,8 +174,8 @@ const steep = (L) => { const g = [];
 
 const { page, close } = await openLab();
 try {
-  const disc = await run('disc', [0, 1, null], false);
-  const blob = await run('blob', [0, 1], false);
+  const disc = await run('disc', [0, 0.5, 1, null], false);
+  const blob = await run('blob', [0, 0.5], false);
   const stirred = await run('disc', [0, 1], true);
   if (out) {
     fs.mkdirSync(out, { recursive: true });
@@ -176,16 +185,16 @@ try {
           const c = new OffscreenCanvas(W, W); c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(f), W, W), 0, 0);
           const a = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer()); let s = ''; for (const x of a) s += String.fromCharCode(x); return btoa(s);
         }, { f, W });
-        fs.writeFileSync(path.join(out, `fineedge-${tag}-${['edge0', 'edge1', 'leftout'][k]}.png`), Buffer.from(b64, 'base64'));
+        fs.writeFileSync(path.join(out, `fineedge-${tag}-${(tag === 'disc' ? ['edge0', 'half', 'edge1', 'leftout'] : tag === 'blob' ? ['edge0', 'half'] : ['edge0', 'edge1'])[k]}.png`), Buffer.from(b64, 'base64'));
       }
     }
   }
   const held = disc.keeps.every((k) => k.held) && blob.keeps.every((k) => k.held) && stirred.keeps.every((k) => k.held);
-  const r0 = rim(lum(disc.frames[0])), r1 = rim(lum(disc.frames[1]));
-  check(`1. an edge is drawn thin: the rim's 10-to-90 width at 1 is at most ${THIN} of at 0`, held && r1.width <= THIN * r0.width && r0.width > 2,
-    `${r0.width.toFixed(2)} px at 0, ${r1.width.toFixed(2)} px at 1 (${(r1.width / r0.width).toFixed(2)} of it)${held ? '' : '; the solver held no fine detail'}`);
-  check(`2. and no teeth: the half-way radius's spread at 1 is no more than at 0 plus ${TEETH} px`, held && r1.rough <= r0.rough + TEETH,
-    `${r0.rough.toFixed(2)} px at 0, ${r1.rough.toFixed(2)} px at 1`);
+  const r0 = rim(lum(disc.frames[0])), rh = rim(lum(disc.frames[1])), r1 = rim(lum(disc.frames[2]));
+  check(`1. an edge is drawn thin: the rim's 10-to-90 width at a half and at 1 is at most ${THIN} of at 0`, held && rh.width <= THIN * r0.width && r1.width <= THIN * r0.width && r0.width > 2,
+    `${r0.width.toFixed(2)} px at 0, ${rh.width.toFixed(2)} px at a half (${(rh.width / r0.width).toFixed(2)} of it), ${r1.width.toFixed(2)} px at 1 (${(r1.width / r0.width).toFixed(2)})${held ? '' : '; the solver held no fine detail'}`);
+  check(`2. and no teeth: the half-way radius's spread at a half and at 1 is no more than at 0 plus ${TEETH} px`, held && rh.rough <= r0.rough + TEETH && r1.rough <= r0.rough + TEETH,
+    `${r0.rough.toFixed(2)} px at 0, ${rh.rough.toFixed(2)} px at a half, ${r1.rough.toFixed(2)} px at 1`);
 
   let worst = 0, n = 0; const rr = (0.7 * BLOB_R * PX) ** 2, b0 = blob.frames[0], b1 = blob.frames[1];
   for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
@@ -193,21 +202,27 @@ try {
     n++; for (let c = 0; c < 3; c++) worst = Math.max(worst, Math.abs(b0[(y * W + x) * 4 + c] - b1[(y * W + x) * 4 + c]));
   }
   const lit = lum(b0)[(W / 2) * W + W / 2];
-  check(`3. a slope is not an edge: inside a soft blob no pixel differs by more than ${SLOPE} of 255`, held && worst <= SLOPE && lit > 0.1,
+  check(`3. a slope is not an edge, up to half the dial: inside a soft blob no pixel differs between 0 and a half by more than ${SLOPE} of 255`, held && worst <= SLOPE && lit > 0.1,
     `${worst} of 255 at the worst of ${n} pixels (the blob's middle is lit ${lit.toFixed(2)})`);
 
-  const k1 = disc.keeps[1];
+  const kh = disc.keeps[1], k1 = disc.keeps[2];
   check(`4. it moves no dye further than the blur had: over three cells each way, the median within ${KEEP * 100}% of the grid's thickness and nine in ten within ${KEEP90 * 100}%`,
-    k1.held && k1.cells > 50 && k1.p50 <= KEEP && k1.p90 <= KEEP90,
-    `at 1: median ${k1.p50.toFixed(3)}, nine in ten under ${k1.p90.toFixed(3)}, of ${k1.cells} neighbourhoods (at 0: ${disc.keeps[0].p50.toFixed(3)} and ${disc.keeps[0].p90.toFixed(3)})`);
+    kh.held && k1.held && k1.cells > 50 && kh.p50 <= KEEP && kh.p90 <= KEEP90 && k1.p50 <= KEEP && k1.p90 <= KEEP90,
+    `at a half: median ${kh.p50.toFixed(3)}, nine in ten under ${kh.p90.toFixed(3)}; at 1: ${k1.p50.toFixed(3)} and ${k1.p90.toFixed(3)}, of ${k1.cells} neighbourhoods (at 0: ${disc.keeps[0].p50.toFixed(3)} and ${disc.keeps[0].p90.toFixed(3)})`);
 
   const s0 = steep(lum(stirred.frames[0])), s1 = steep(lum(stirred.frames[1]));
   check(`5. carried, not redrawn: after ${STIR} stirred steps the steepest hundredth of the frame is at least ${CARRIED} times as steep born at 1 as born at 0`, held && s1 >= CARRIED * s0,
     `${s0.toFixed(4)} at 0, ${s1.toFixed(4)} at 1 (${(s1 / s0).toFixed(2)} times)`);
 
-  let differ = 0; for (let i = 0; i < disc.frames[0].length; i++) if (disc.frames[0][i] !== disc.frames[2][i]) differ++;
+  let differ = 0; for (let i = 0; i < disc.frames[0].length; i++) if (disc.frames[0][i] !== disc.frames[3][i]) differ++;
   check('6. left at 0 it is not there: the frame with Fine Edges left out is the same bytes as at 0, and the app starts at 0', differ === 0 && DEFAULT_SETTINGS.macroEdge === 0,
     `${differ} bytes differ; the default setting is ${DEFAULT_SETTINGS.macroEdge}`);
+  const reach = (dial, grid) => { const d = edgeDial(dial, grid); return d.reach * d.block / grid; };
+  const grids = [256, 512, 1024];
+  const near = grids.map((g) => reach(0.5, g)), far = grids.map((g) => reach(1, g)), maps = grids.map((g) => edgeDial(1, g).map);
+  check('7. the reach is a length on the plate: the same on 256, 512 and 1024 cells, twice as far at 1 as at a half, the maps never over EDGE_MAP across',
+    near.every((x) => Math.abs(x - EDGE_NEAR) < 1e-9) && far.every((x) => Math.abs(x - EDGE_FAR) < 1e-9) && Math.abs(EDGE_FAR - 2 * EDGE_NEAR) < 1e-9 && maps.every((m) => m <= EDGE_MAP) && edgeDial(0, 512).edge === 0,
+    `at a half ${near.map((x) => x.toFixed(5)).join(', ')} of the plate (bar ${EDGE_NEAR.toFixed(5)}); at 1 ${far.map((x) => x.toFixed(5)).join(', ')} (bar ${EDGE_FAR.toFixed(5)}); maps ${maps.join(', ')} cells (bar ${EDGE_MAP})`);
 } finally {
   await close();
 }
