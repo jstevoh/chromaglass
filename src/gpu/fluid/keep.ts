@@ -43,6 +43,10 @@
  * a dye a frame old beside a mix three seconds old would put colour where
  * the oil no longer is. The plate comes back whole, a few seconds old.
  *
+ * Since 53-12d-4 a keep also waits for its four kernels in the order the
+ * behind list builds them (`KEEP_BUILDS`, behind.ts), rather than asking for
+ * them itself on the first frame, ahead of what the plate is waiting for.
+ *
  * Why a keep never builds a kernel (53-12d). The ring keeps first on the
  * show's first frame (its clock starts at zero), and `carryArea` for each
  * field's format and `mixBeadFold` are built behind the show, not ahead: a

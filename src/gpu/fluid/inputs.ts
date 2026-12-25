@@ -23,6 +23,7 @@ import { OIL_TENSION_SIGMA, LIES_B0, BZ_GRID, CHEM_REF, CHEM_STABLE, CHEM_MOST, 
 import { SurfaceHeight } from '../surfaceHeight';
 import { FluidPasses } from './passes';
 import type { CoverState } from '../../lib/cover';
+import { KEEP_BUILDS } from './behind';
 import { KeepPool, keepSmall } from './keep';
 import { mixBox } from './mixBox';
 import { captureFluidSnapshot, restoreFluidSnapshot, type FieldSnapshot, type SnapshotScalars, type SnapshotTargets } from './snapshot';
@@ -1459,6 +1460,7 @@ export class FluidInputs extends FluidPasses {
     if (this.disposed) return null;
     const small = at > 0 && at < this.N ? at : 0;
     // A keep (small) uses only kernels already built and is skipped, whole, until they are (keep.ts, 53-12d); a move builds what it needs.
+    if (small && !this.pipelines.startsBuilt(KEEP_BUILDS)) return null;
     const pipe = (name: string, format: GPUTextureFormat) => (small ? this.builtPipeline(name, format) : this.pipeline(name, format));
     const beadWanted = !!(this.mix && this.mixLive && this.mixGap);
     const beadPipe = beadWanted ? pipe('mixBeadFold', 'rgba32float') : null;
