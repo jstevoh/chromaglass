@@ -2,6 +2,7 @@
 // the old video machines on their own, with a drawn picture for a plate.
 import { VideoSignal, type SignalSettings } from '../src/gpu/videoSignal';
 import { WebGPUPostChain } from '../src/gpu/post';
+import { VIDEO_LOOKS } from '../src/presetsVideo';
 
 const F = 'rgba8unorm' as const;
 let device: GPUDevice | null = null;
@@ -110,6 +111,19 @@ const api = {
     await settle(d);
     post.dispose();
     return res;
+  },
+  /**
+   * A video look's own scan processor dials, off the look list, as the loop's lab reads a look's
+   * loop dials (59-19h): a line about a look reads the look as it ships, so that a dial taken out
+   * of the look, or one a later retune lowers, turns its line red where a copy of the number
+   * written into the check would go on passing. A dial the look does not carry comes back as 0,
+   * which is what the plate draws for it.
+   */
+  look(id: string): { rasterLines: number; rasterHeight: number; rasterSmooth: number } {
+    const look = VIDEO_LOOKS.find((v) => v.id === id);
+    if (!look) throw new Error(`no video look called ${id}`);
+    const dial = (key: string) => { const v = (look.settings as Record<string, unknown>)[key]; return typeof v === 'number' && Number.isFinite(v) ? v : 0; };
+    return { rasterLines: dial('rasterLines'), rasterHeight: dial('rasterHeight'), rasterSmooth: dial('rasterSmooth') };
   },
 };
 (window as unknown as { vsig: typeof api }).vsig = api;

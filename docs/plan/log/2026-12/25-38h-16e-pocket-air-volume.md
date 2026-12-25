@@ -57,13 +57,16 @@ of its liquid, not a third to three quarters of it, so small bubbles' relief and
   for a small pocket beside a big one is the neighbour. Both go when the deposit goes.
 - **38h-16z** (S, open): a rig that hands a hole in as the whole column (a share of exactly 1, lab
   rigs only) keeps the old soft disc, 0.7688 of its area. The rigs should pack a real share.
+- **19ai-5b** (S, open): `src/lib/README.md` carries its 17 KB "Fluid physics" paragraph twice (two
+  slightly different copies, one after the other) and is under 2 KB from the sizes limit. Folding
+  them into one is its own small PR.
 
 ## Notes
 - **38h-16d** (a ball's own volume in `syncGap`, `inject` and the dissolve's Laplace pressure) is
   not in this PR. Conserving volume, not area, changes what four lines of `npm run bubblephysics`
   expect (two merged radii, the tear's ratio, the melt clock), and an existing check's expectation
   changes only on the owner's answer: `docs/plan/needs/38h-16d-volume-checks-owner.md`.
-- **38h-16h is overtaken by 38h-16f, and is not shipped: close it into 15g-8c.** It asked that the
+- **38h-16h** is overtaken by 38h-16f and is not shipped: close it into 15g-8c. It asked that the
   CPU's ring deposit (`depositBubbleRims`, Thin Gap off only) stop skipping pockets under 0.7
   cells, written when `airExclude` deleted the dye under a pocket. Since 38h-16f (2026-12-24) the
   solver hands that dye to the liquid beside the pocket itself. Measured here in the lab with Thin
@@ -76,10 +79,7 @@ of its liquid, not a third to three quarters of it, so small bubbles' relief and
   worked not measured): that is 15g-8c's "then the CPU's half goes", whose owed lines are in
   `npm run bubbleair` (`oldplate`). 15g-8c is no longer waiting on the old carries' accounting
   for the dye total; what is left of it is removing the deposit and the hole's fill line.
-- `npm run bubblelook` is red on main and on this change with the same numbers ("a big bubble keeps
-  its band on the lamp ground": the meniscus at 47% and 50% of the plate against under 50%). Not
-  this PR's; it needs its own look.
-- `gapCurve` is not in the bubble snapshot: `stepPlateBubbles` sets it every step.
-- `src/lib/README.md` carries its 17 KB "Fluid physics" paragraph twice (lines 41 and 43, two
-  slightly different copies) and is 1.6 KB under the sizes limit. Folding them into one is its own
-  small PR.
+- **38h-16g** `npm run bubblelook` is red on main and on this change with the same numbers ("a big
+  bubble keeps its band on the lamp ground": the meniscus at 47% and 50% of the plate against
+  under 50%). Not this change's; it needs its own look.
+- **38h-16e** `gapCurve` is not in the bubble snapshot: `stepPlateBubbles` sets it every step.

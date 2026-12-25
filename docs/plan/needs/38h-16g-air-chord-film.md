@@ -1,5 +1,6 @@
 # 38h-16g: a before and after film of bubbles laid as their chord
 Need: mac
+Mac: mbp
 Item: 38h-16g
 Run: a before (c8f6924) and after film of a bubble crowd at zoom 1 and Regular 2x, Classic, MacBook Pro
 Waits: the Mac's queue; nothing holds the merge

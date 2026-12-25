@@ -35,3 +35,191 @@ export async function tabBottlesRead(page, tap) {
   const ok = body === 1 && button === 0 && count >= 2 && shortest >= 44 && picked && !!before && checked === 1;
   return { ok, detail: `bottles body ${body}, button ${button}, ${count} bottles, shortest ${shortest.toFixed(0)} px, ${before ?? 'none'} → ${id ?? 'none'} picked ${picked}, ${checked} checked after` };
 }
+
+/*
+ * The other seven desk-own panels in the same sheet (PLAN 8-tabs-b), one line
+ * each: cues, rides, tools, dyes, recipe, mixer, score.
+ *
+ * Why. The bottles had their line above; the other seven were drawn in place
+ * by the same change and nothing looked at any of them, so a body that came up
+ * empty, shrank to the desk's 24 px controls or drew controls that went nowhere
+ * left every line green. Each line asks the three things the bottles' one does:
+ *
+ *   in place   the panel's own body is inside `phone-tab-panel-<id>`, and the
+ *              button that opened a separate sheet (what the tab drew before
+ *              8-tabs-b) is not there;
+ *   a finger   every control the panel shows is 44 px tall or more. A control
+ *              with no box (the dyes' file pickers, opened by their buttons) is
+ *              nobody's target and is left out; a panel with no controls fails;
+ *   it works   one real touch changes what the panel shows, and only that: the
+ *              tool, colour or cue that was picked before lets go, the slider
+ *              beside the one touched stays put, the shutter and the nudge go
+ *              back on a second touch. A body that lit everything it was
+ *              touched on would pass "something changed" and fails these.
+ *
+ * What the panel shows is React's own state read back, which is the claim here
+ * (the sheet's copy of the control is live). Whether the plate then follows is
+ * the desk's checks' business: it is the same handler.
+ *
+ * Its own page, as phoneEarRecord.mjs has: the shutter, a cue and a dimmer at a
+ * quarter would change what every later line of phone.mjs reads.
+ */
+
+const SONG = { artist: 'Phone Tabs Check', title: 'Heard Before' };
+
+/**
+ * The app's name for a song tagged by hand: `pseudoIsrc` in src/lib/evolution.ts
+ * (FNV-1a), copied because this harness runs unbundled and that file's own
+ * imports do not resolve under plain node. If the app's changes, the seeded map
+ * is not found, the Score panel has no sections, and the score line goes red.
+ */
+const isrcOf = ({ artist, title }) => {
+  let h = 0x811c9dc5;
+  for (const c of `${artist}::${title}`.toLowerCase()) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193);
+  return `LOCAL-${(h >>> 0).toString(16).padStart(8, '0')}`;
+};
+
+/** Put a heard-through map of SONG in the app's own store: Score has nothing to draw without one. */
+const seedSong = (page) => page.evaluate((map) => new Promise((resolve, reject) => {
+  const req = indexedDB.open('chromaglass-music');
+  req.onerror = () => reject(req.error);
+  req.onsuccess = () => {
+    const tx = req.result.transaction('songMaps', 'readwrite');
+    tx.objectStore('songMaps').put(map);
+    tx.oncomplete = () => { req.result.close(); resolve(); };
+    tx.onerror = () => reject(tx.error);
+  };
+}), {
+  isrc: isrcOf(SONG), ...SONG, durationSec: 120, frameRate: 4, generatedAt: Date.now(),
+  sections: [{ start: 0, end: 40, label: 'verse', energy: 0.4 }, { start: 40, end: 120, label: 'chorus', energy: 0.9 }],
+  pitchCurve: new Array(480).fill(0), energyCurve: new Array(480).fill(0.5),
+});
+
+/** The panel as it stands: its body, the old button, and every control with a box. */
+const panelRead = (page, id) => page.evaluate((id) => {
+  const panel = document.querySelector(`[data-testid="phone-tab-panel-${id}"]`);
+  if (!panel) return { body: 0, button: 0, targets: 0, shortest: 0, short: [] };
+  const boxes = [...panel.querySelectorAll('button, a[href], input, select, textarea, [role="radio"], [role="switch"], [role="slider"]')]
+    .map((e) => ({ h: e.getBoundingClientRect().height, name: e.dataset.testid || e.getAttribute('aria-label') || e.textContent.trim().slice(0, 24) }))
+    .filter((b) => b.h > 0);
+  return {
+    body: panel.querySelectorAll(`[data-testid="phone-tab-${id}"]`).length,
+    button: panel.querySelectorAll(`[data-testid="phone-tab-open-${id}"]`).length,
+    targets: boxes.length,
+    shortest: boxes.length ? Math.min(...boxes.map((b) => b.h)) : 0,
+    short: boxes.filter((b) => b.h < 43.9).map((b) => `${b.name} ${b.h.toFixed(0)} px`).slice(0, 4),
+  };
+}, id);
+
+/** Touch something on the panel, a quarter of the way along it when asked, and let the app settle. */
+const touch = async (page, loc, along = 0.5) => {
+  await loc.scrollIntoViewIfNeeded();
+  const b = await loc.boundingBox();
+  await loc.tap({ position: { x: b.width * along, y: b.height / 2 } });
+  await page.waitForTimeout(350);
+};
+
+/** The names of the radios (or the cues) lit in a panel. */
+const lit = (panel, sel) => panel.locator(sel).evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') || e.dataset.testid));
+
+/** Two sliders of a panel: touch the first a quarter along; it goes there and the second stays. */
+async function slide(page, panel) {
+  const at = () => panel.locator('input[type="range"]').evaluateAll((els) => els.map((e) => ({ name: e.getAttribute('aria-label'), at: (e.value - e.min) / (e.max - e.min) })));
+  const a = await at();
+  await touch(page, panel.locator('input[type="range"]').first(), 0.25);
+  const b = await at();
+  const moved = b.filter((s, i) => Math.abs(s.at - a[i]?.at) > 0.005);
+  return {
+    ok: a.length >= 2 && moved.length === 1 && moved[0] === b[0] && Math.abs(a[0].at - 0.25) > 0.1 && Math.abs(b[0].at - 0.25) < 0.08,
+    detail: `${a[0]?.name} ${a[0]?.at.toFixed(2)} → ${b[0]?.at.toFixed(2)} on a touch a quarter along, ${moved.length} of ${b.length} sliders moved`,
+  };
+}
+
+/** Touch one that is not lit, then another: each lights and the one before lets go. */
+async function pickTwo(page, panel, all, on, names) {
+  const start = await lit(panel, on);
+  const seen = [];
+  for (const n of names) {
+    await touch(page, panel.locator(`[data-testid="${n}"], [aria-label="${n}"]`).first());
+    seen.push(await lit(panel, on));
+  }
+  return {
+    ok: !start.includes(names[0]) && seen.every((s, i) => s.length === 1 && s[0] === names[i]),
+    detail: `lit ${start.join('+') || 'none'} → ${seen.map((s) => s.join('+') || 'none').join(' → ')}, of ${await panel.locator(all).count()}`,
+  };
+}
+
+/** Seven lines, one a panel. `ctx` is phone.mjs's context: only its browser is used. */
+export async function tabPanelLines(ctx, page, check) {
+  const own = await ctx.browser().newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  try {
+    const p = await own.newPage();
+    p.setDefaultTimeout(8_000);
+    const open = async () => {
+      await p.getByTestId('phone-stage').waitFor({ timeout: 60_000 });
+      await p.waitForTimeout(600);
+      for (const id of ['phone-open-more', 'phone-tabs']) await touch(p, p.getByTestId(id).first());
+    };
+    await p.goto(page.url(), { waitUntil: 'load' });
+    await open();
+    await touch(p, p.getByTestId('mode-segmented-perform'));
+    await touch(p, p.getByTestId('phone-tab-add'));
+    await touch(p, p.getByTestId('phone-tab-add-mixer'));
+
+    const line = async (id, does, act) => {
+      const panel = p.getByTestId(`phone-tab-panel-${id}`);
+      const r = await panelRead(p, id);
+      // One panel's fault is its own line's: a control that is missing or covered
+      // makes the touch time out, and the panels after it are still read.
+      const did = r.body ? await act(panel).catch((e) => ({ ok: false, detail: String(e.message).split('\n')[0] })) : { ok: false, detail: 'no body to touch' };
+      check(`More › Tabs draws ${id} in place, every control 44 px or taller, and ${does}`,
+        r.body === 1 && r.button === 0 && r.targets > 0 && r.short.length === 0 && did.ok,
+        `body ${r.body}, old button ${r.button}, ${r.targets} controls, shortest ${r.shortest.toFixed(0)} px${r.short.length ? ` (${r.short.join(', ')})` : ''}; ${did.detail}`);
+    };
+
+    await line('cues', 'a touch on a look cues it for Go, letting go of the one cued before', async (panel) => {
+      const go = panel.getByTestId('phone-tab-go-button');
+      const said = [await go.innerText()];
+      const r = await pickTwo(p, panel, '[data-testid^="phone-tab-cue-"][data-state]', '[data-state="next"]', ['phone-tab-cue-comet', 'phone-tab-cue-pop-mandala']);
+      said.push(await go.innerText());
+      return { ok: r.ok && /nothing/i.test(said[0]) && /^go to/i.test(said[1]), detail: `${r.detail}; Go says "${said.join('" → "')}"` };
+    });
+    await line('rides', 'a touch moves the one ride touched', (panel) => slide(p, panel));
+    await line('tools', 'a touch picks a tool, letting go of the last', (panel) =>
+      pickTwo(p, panel, '[data-testid^="phone-tab-tool-"][role="radio"]', '[data-testid^="phone-tab-tool-"][role="radio"][aria-checked="true"]', ['phone-tab-tool-spray', 'phone-tab-tool-splatter']));
+    await line('dyes', 'a touch picks a colour, letting go of the last', (panel) =>
+      pickTwo(p, panel, '[aria-label="Dye colour"] [role="radio"]', '[aria-label="Dye colour"] [role="radio"][aria-checked="true"]', ['Colour #FF7B00', 'Colour #FFEA00']));
+    await line('recipe', 'a touch moves the one dial touched', (panel) => slide(p, panel));
+    await line('mixer', 'a touch shuts the projector\'s shutter and a second opens it', async (panel) => {
+      const b = panel.getByTestId('phone-tab-mixer-bank-projShutterA');
+      const says = async () => `${await b.innerText()}/${await b.getAttribute('aria-pressed')}`;
+      const s = [await says()];
+      for (let i = 0; i < 2; i++) { await touch(p, b); s.push(await says()); }
+      return { ok: s[0].endsWith('/false') && s[1].endsWith('/true') && s[2] === s[0], detail: `shutter ${s.join(' → ')}` };
+    });
+
+    // Score is the Sequence tab's, and draws a song it has heard through: seed one, and tag it.
+    await seedSong(p);
+    await p.reload({ waitUntil: 'load' });
+    await open();
+    await touch(p, p.getByTestId('mode-segmented-sequence'));
+    await p.evaluate(({ artist, title }) => window.__tagSong(artist, title), SONG);
+    await p.getByTestId('phone-tab-panel-score').getByTestId('score-nudge-later').waitFor({ timeout: 10_000 }).catch(() => {});
+    await line('score', 'a touch nudges the song later and Reset takes it back', async (panel) => {
+      const reset = panel.getByTestId('score-nudge-reset');
+      // `score-section-<n>` is a section on the lane; `score-section-now` is a nudge button, not one.
+      const sections = await panel.locator('[data-testid^="score-section-"]')
+        .evaluateAll(all => all.filter(e => /^score-section-\d+$/.test(e.dataset.testid)).length);
+      const s = [await reset.count()];
+      await touch(p, panel.getByTestId('score-nudge-later'));
+      s.push(await reset.count());
+      // Reset's own words carry the nudge and its sign: later is a plus.
+      const says = s[1] ? await reset.innerText() : '';
+      await touch(p, reset);
+      s.push(await reset.count());
+      return { ok: sections === 2 && s.join() === '0,1,0' && says.includes('+'), detail: `${sections} sections, Reset shown ${s.join(' → ')}, reading "${says}"` };
+    });
+  } finally {
+    await own.close();
+  }
+}

@@ -1,0 +1,35 @@
+name: On a label
+
+# The one listener for the labels that ask for Mac pictures or measurements:
+# `gallery`, `lamp-gallery`, `showreel`, `pixels` and `controls`. Each of those
+# four workflows used to listen for `labeled` itself, so every label put on any
+# pull request started four runs, and in the week to 2026-12-24 all of them
+# were skipped (PLAN.md, the dev audit's fix 5). Now a label starts one run and
+# this calls the workflow it asks for. A session still asks by label: it gets a
+# 403 on `workflow_dispatch`.
+#
+# `on: pull_request` cannot filter by label name, so the one run stays.
+
+on:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  gallery:
+    if: github.event.label.name == 'gallery' || github.event.label.name == 'lamp-gallery'
+    uses: ./.github/workflows/gallery.yml
+
+  showreel:
+    if: github.event.label.name == 'showreel'
+    uses: ./.github/workflows/showreel.yml
+
+  pixels:
+    if: github.event.label.name == 'pixels'
+    uses: ./.github/workflows/pixels.yml
+
+  controls:
+    if: github.event.label.name == 'controls'
+    uses: ./.github/workflows/controls.yml

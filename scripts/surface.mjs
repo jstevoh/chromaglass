@@ -25,10 +25,10 @@
  *       Classic to the byte (nothing Physical leaves behind reaches it);
  *       and Physical with its surface held (lab.holdSurface, which the
  *       tone path's check, npm run hdr, uses) writes none and draws
- *       Classic's geometry: both discs' images stay where Classic's are,
- *       within 0.02 px, while with the surface the back disc moves (Light's
- *       tone curve changes the levels, 52-2, so the geometry is read by
- *       where the discs land, not byte for byte);
+ *       Classic's geometry, under (f)'s steep top: both discs' images stay
+ *       where Classic's are, within 0.02 px, while with the surface the back
+ *       disc moves (Light's tone curve changes the levels, 52-2, so the
+ *       geometry is read by where the discs land, not byte for byte);
  *   (d) the top glass tilted by 0.015 (the gap laid as a wedge), a dye
  *       disc on the back plate, Back Depth 75 mm: the back disc's image
  *       moves by the exact answer (Snell into the water at the top's
@@ -44,6 +44,14 @@
  *       disc's blue image lands past its red by the difference of their two
  *       rays (each band's index by Cauchy's law for water), within 20%, and
  *       the front's own disc there moves by its own ray (0.29 px), within 20%.
+ *
+ * (c)'s held line and (f) read each disc as the light it takes away: every
+ * frame divided by the same frame drawn before any dye was laid. The steep
+ * top shades the lamp's ground from 156 to 254 levels across the window and
+ * Physical's tone curve draws that ramp to 224, so a disc weighed against the
+ * raw frame's middle level "moved" by 0.12 px between two lights that put
+ * every pixel in the same place (52-8e): six times the held line's bar.
+ * Over its own ground the same pair reads 0.000 px.
  *
  * Controls: `--control=flat` lays no height, and (a), (b), (d), (e) and (f)
  * must fail, and so does (c)'s held line (the curvature is 0 and nothing
@@ -146,32 +154,59 @@ try {
     // (c) Classic
     await lab.render(64, { lightModel: 0 }, plain);
     const classic = await lab.plateSurface();
-    // (d) a tilted top over a back disc; (e) a level top over a tilted oil underside.
-    lab.dyeDisc(0.7, 0.5, 0.02, [0.2, 0.2, 0.2], 3);
-    lab.flush();
     const back = { ...plain, backPlate: true, backRotation: Math.PI };
     // The look's saturation grade at 1 (no push), so each band's picture is its own (saturate3 moves the bands together above 1).
     const two = { layerCount: 2, backDepth: 1, saturationBoost: 1 };
-    const shot = async (set) => Array.from(new Uint8ClampedArray(await lab.render(SIZE, { ...two, ...set }, back)));
+    /*
+      Each picture goes back as base64: eleven of these as arrays of numbers
+      are eleven million values, and the browser refuses an answer that size
+      ("Object is too large to be returned by value"), which Playwright
+      reports as a destroyed page (lampzero's 53-16g).
+    */
+    const sent = (buffer) => new Promise((done) => {
+      const reader = new FileReader();
+      reader.onload = () => done(reader.result.slice(reader.result.indexOf(',') + 1));
+      reader.readAsDataURL(new Blob([new Uint8Array(buffer)]));
+    });
+    const shot = async (set, opts = back) => sent(await lab.render(SIZE, { ...two, ...set }, opts));
+    /*
+      (f)'s scene, and (c)'s held line: a steep top, 0.15 for 12 mm either
+      side of the back disc's ray (the gap's 4 mm is the most it holds), so
+      the bands part by more than the tenth of a pixel backFluid draws from.
+      Drawn once on the clean plate, for the ground each disc is read over,
+      and once with the dye down.
+    */
+    const steep = async () => {
+      oil(null);
+      top((x, y) => g0 + Math.min(0.0018, Math.max(-0.0018, SIGN * STEEP * (y - c))));
+      const classicLight = await shot({ lightModel: 0, lampGround: 1 }), physical = await shot({ lightModel: 1, lampGround: 1 });
+      lab.holdSurface(true);
+      const held = await shot({ lightModel: 1, lampGround: 1 });
+      const heldBuf = await lab.plateSurface();
+      lab.holdSurface(false);
+      return { classic: classicLight, physical, held, heldBuf };
+    };
+    const ground = await steep();
+    // (d) a tilted top over a back disc; (e) a level top over a tilted oil underside.
+    lab.dyeDisc(0.7, 0.5, 0.02, [0.2, 0.2, 0.2], 3);
+    lab.flush();
     top((x, y) => g0 + SIGN * TOP * (y - c));
     oil(null);
     const d0 = await shot({ lightModel: 0 }), d1 = await shot({ lightModel: 1 });
-    // (c) the same scene: Physical held, and Classic on a fresh plate (keepPlate off) after the kept plate's Physical frames.
-    lab.holdSurface(true);
-    const dHeld = await shot({ lightModel: 1 });
-    const heldBuf = await lab.plateSurface();
-    lab.holdSurface(false);
-    const dFresh = Array.from(new Uint8ClampedArray(await lab.render(SIZE, { ...two, lightModel: 0 }, { ...back, keepPlate: false })));
+    // (c) the same scene in Classic on a fresh plate (keepPlate off), after the kept plate's Physical frames, held and not.
+    const dFresh = await shot({ lightModel: 0 }, { ...back, keepPlate: false });
     top(() => g0);
     oil((x, y) => Math.min(g0, Math.max(0, g0 / 2 + SIGN * OIL * (y - c))));
     const e0 = await shot({ lightModel: 0 }), e1 = await shot({ lightModel: 1 });
-    // (f) a steep top, 0.15 for 12 mm either side of the back disc's ray (the gap's 4 mm is the most it holds): the bands part by more than the tenth of a pixel backFluid draws from.
-    oil(null);
-    top((x, y) => g0 + Math.min(0.0018, Math.max(-0.0018, SIGN * STEEP * (y - c))));
-    const big = async (set) => Array.from(new Uint8ClampedArray(await lab.render(SIZE, { ...two, ...set }, back)));
-    const f0 = await big({ lightModel: 0, lampGround: 1 }), f1 = await big({ lightModel: 1, lampGround: 1 });
-    return { dome, wave, classic, heldBuf, d0, d1, dHeld, dFresh, e0, e1, f0, f1 };
+    return { dome, wave, classic, d0, d1, dFresh, e0, e1, ground, steep: await steep() };
   }, { N, DISH, R, BASE, A, WAVES, TOP, OIL, STEEP, SIZE, flat: control === 'flat', SIGN });
+  const picture = (text) => {
+    const p = Uint8ClampedArray.from(Buffer.from(text, 'base64'));
+    if (p.length !== 4 * SIZE * SIZE) throw new Error(`a picture came back ${p.length} bytes long, not ${4 * SIZE * SIZE}`);
+    return p;
+  };
+  for (const name of ['d0', 'd1', 'dFresh', 'e0', 'e1']) r[name] = picture(r[name]);
+  for (const scene of [r.ground, r.steep]) for (const name of ['classic', 'physical', 'held']) scene[name] = picture(scene[name]);
 
   const dx = DISH / N;
   // A surface the kernel wrote at all, and its header: the tag (the caustic trace's reader declines it) and the grid side.
@@ -272,38 +307,64 @@ try {
       check(`${name.slice(0, 3)} the front plate's own disc moves by under 0.13 px (its 2 mm of liquid alone)`, f.w > 0 && f.wq > 0.5 * f.w && f.got < frontWant + 0.1,
         `moved ${f.got.toFixed(3)} px; its own ray ${frontWant.toFixed(3)}`);
     }
-    // (c), held: the same scene as (d), its geometry read where the discs land (the tone curve moves the levels, not the places).
+    /*
+      Where a disc is drawn, by the light it takes away: one band of the frame
+      over the same frame without the dye, each pixel weighed by how much more
+      than half of the disc's deepest shade it holds. The ground's own ramp is
+      in both frames and divides out. A tone curve divides out only where it is
+      straight, and these discs lie where it is: the ground there is about 156
+      levels, under the knee Physical's curve starts to bend at. That is what
+      lets (c) ask for 0.02 px between two lights.
+    */
+    const shade = (light, k, x) => {
+      const p = r.steep[light], blank = r.ground[light];
+      const x0 = Math.round(SIZE * (x - 0.1)), x1 = Math.round(SIZE * (x + 0.1)), y0 = Math.round(SIZE * 0.4), y1 = Math.round(SIZE * 0.6);
+      const taken = (xx, y) => 1 - p[4 * (y * SIZE + xx) + k] / Math.max(1, blank[4 * (y * SIZE + xx) + k]);
+      let deepest = 0;
+      for (let y = y0; y < y1; y++) for (let xx = x0; xx < x1; xx++) deepest = Math.max(deepest, taken(xx, y));
+      let w = 0, sx = 0, sy = 0;
+      for (let y = y0; y < y1; y++) for (let xx = x0; xx < x1; xx++) {
+        const d = Math.max(0, taken(xx, y) - deepest / 2);
+        w += d; sx += d * (xx + 0.5); sy += d * (y + 0.5);
+      }
+      return { x: sx / Math.max(w, 1e-9), y: sy / Math.max(w, 1e-9), w };
+    };
+    // Same meaning as `moved` above: w is Classic's weight, wq the other light's.
+    const shifted = (light, k, x) => { const p = shade('classic', k, x), q = shade(light, k, x); return { got: Math.hypot(q.x - p.x, q.y - p.y), dy: q.y - p.y, w: p.w, wq: q.w }; };
+    /*
+      Both pictures hold a disc, and about the same one. The upper bound is for
+      a picture gone black or dim all over: every pixel of the window then takes
+      light away, its middle is the window's middle, and that is where the disc
+      was laid, so a frame with no disc in it read 0.0006 px out. It weighs some
+      fifty times a disc.
+    */
+    const seen = (m) => m.w > 0 && m.wq > 0.5 * m.w && m.wq < 2 * m.w;
+    // (c), held: (f)'s scene, its geometry read where the discs land (the tone curve moves the levels, not the places).
     {
-      const hb = moved(r.d0, r.dHeld, 0.2), hf = moved(r.d0, r.dHeld, 0.8), lit = moved(r.d0, r.d1, 0.2);
-      check('(c) Physical with its surface held writes none and keeps Classic\'s geometry: both discs within 0.02 px of Classic\'s; with its surface the back disc moves', r.heldBuf === null
-        && hb.wq > 0.5 * hb.w && hf.wq > 0.5 * hf.w && hb.got < 0.02 && hf.got < 0.02 && lit.got > 1,
-        `held: ${r.heldBuf === null ? 'no buffer' : 'a buffer'}, back ${hb.got.toFixed(3)} px, front ${hf.got.toFixed(3)} px; with the surface the back ${lit.got.toFixed(3)} px`);
+      const heldBuf = r.steep.heldBuf;
+      const hb = shifted('held', 1, 0.2), hf = shifted('held', 1, 0.8), lit = shifted('physical', 1, 0.2);
+      // Held is still Physical's light: its curve draws the bright end of the ground darker than Classic does, so a held frame that quietly drew Classic is caught here.
+      let curve = 0;
+      for (let i = 1; i < r.ground.held.length; i += 4) curve = Math.max(curve, r.ground.classic[i] - r.ground.held[i]);
+      check('(c) Physical with its surface held writes none and keeps Classic\'s geometry: both discs within 0.02 px of Classic\'s; with its surface the back disc moves', heldBuf === null
+        && curve > 10 && seen(hb) && seen(hf) && hb.got < 0.02 && hf.got < 0.02 && lit.got > 1,
+        `held: ${heldBuf === null ? 'no buffer' : 'a buffer'}, back ${hb.got.toFixed(3)} px, front ${hf.got.toFixed(3)} px; with the surface the back ${lit.got.toFixed(3)} px; its weight over Classic's ${(hb.wq / hb.w).toFixed(2)} and ${(hf.wq / hf.w).toFixed(2)}, the bright ground ${curve} levels under Classic's`);
     }
     // (f) each band's own index (Cauchy): the back disc's red and blue images land apart by the difference of their two rays.
     {
       const S = SIZE;
-      const chan = (p, k, x) => {
-        const x0 = Math.round(S * (x - 0.1)), x1 = Math.round(S * (x + 0.1)), y0 = Math.round(S * 0.4), y1 = Math.round(S * 0.6);
-        let hi = 0, lo = 255;
-        for (let y = y0; y < y1; y++) for (let xx = x0; xx < x1; xx++) { const v = p[4 * (y * S + xx) + k]; hi = Math.max(hi, v); lo = Math.min(lo, v); }
-        // On the lamp's white ground the disc is a shadow: each pixel weighed by how far it lies below the middle level.
-        const g = (hi + lo) / 2;
-        let w = 0, sy = 0;
-        for (let y = y0; y < y1; y++) for (let xx = x0; xx < x1; xx++) { const d = Math.max(0, g - p[4 * (y * S + xx) + k]); w += d; sy += d * (y + 0.5); }
-        return sy / Math.max(w, 1e-9);
-      };
-      const shiftOf = (k) => chan(r.f1, k, 0.2) - chan(r.f0, k, 0.2);
+      const [red, green, blue] = [0, 1, 2].map((k) => shifted('physical', k, 0.2));
       const band = (nm) => 1.333 + 3046 * (1 / nm ** 2 - 1 / 589 ** 2);
       const at = (nm) => Math.abs(rayShift({ mTop: STEEP, nW: band(nm), water: g0, depth: 0.075 })) * 1.5 * S;
-      const got = shiftOf(2) - shiftOf(0), want = at(465) - at(610);
+      const got = blue.dy - red.dy, want = at(465) - at(610);
       check(`(f) dispersion: through a top tilted by ${STEEP}, the back disc's blue lands past its red by their two rays' difference (Cauchy's water), within 20%`,
-        Math.abs(got - want) < 0.2 * want,
-        `red ${shiftOf(0).toFixed(3)} px, green ${shiftOf(1).toFixed(3)}, blue ${shiftOf(2).toFixed(3)}: blue past red by ${got.toFixed(3)} px against ${want.toFixed(3)} at ${S} px (green alone ${at(550).toFixed(2)})`);
+        seen(red) && seen(green) && seen(blue) && Math.abs(got - want) < 0.2 * want,
+        `red ${red.dy.toFixed(3)} px, green ${green.dy.toFixed(3)}, blue ${blue.dy.toFixed(3)}: blue past red by ${got.toFixed(3)} px against ${want.toFixed(3)} at ${S} px (green alone ${at(550).toFixed(2)})`);
       // The front's own disc, inside the steep band too: its own ray through 2 mm, the shift the thin-layer bound above cannot see.
-      const front = chan(r.f1, 1, 0.8) - chan(r.f0, 1, 0.8);
+      const front = shifted('physical', 1, 0.8);
       const frontWant = rayShift({ mTop: STEEP, nW: band(550), water: g0, depth: 0 }) * 1.5 * S;
-      check(`(f) the front plate's own disc through the same tilt moves by its own ray, within 20%, signed`, Math.abs(front - frontWant) < 0.2 * Math.abs(frontWant),
-        `moved ${front.toFixed(3)} px against ${frontWant.toFixed(3)}`);
+      check(`(f) the front plate's own disc through the same tilt moves by its own ray, within 20%, signed`, seen(front) && Math.abs(front.dy - frontWant) < 0.2 * Math.abs(frontWant),
+        `moved ${front.dy.toFixed(3)} px against ${frontWant.toFixed(3)}`);
     }
   }
 } finally { await close(); }
