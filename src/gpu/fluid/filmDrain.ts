@@ -11,6 +11,7 @@ import { carrierViscosity, WATER_NU } from '../../lib/turntable';
 import { FILM_MU, FILM_PUSH, GAP_METRES, LIQUID_DENSITY, R32, REST_GAP, RGBA32, THIN_GAP_THICKNESS, thinGapViscosity, VEL } from './constants';
 import { MIX_CH_MAX_M, MIX_PHASE_CH, mixAcidStep, mixCHPlan, mixPhasePlan, mixRelaxPlan } from './phase';
 import { kernel } from '../wgsl/fluid';
+import { named } from './behind';
 import { FluidFilmCarry } from './filmCarry';
 import { MIX_POURS_MOST, pourHole, poursOil } from './mixPour';
 
@@ -32,10 +33,6 @@ export const FILM_HEAL_SECONDS = 1.5;
  * on `filmHold`.
  */
 export const FILM_RUPTURE_PULL = 2.0;
-
-/** The kernels a part of the mix's stage waits for, as the pipeline cache names them (`PipelineCache.startsBuilt`). */
-const named = (list: readonly (readonly [string, GPUTextureFormat])[]): readonly (readonly [string, string])[] =>
-  list.map(([name, fmt]) => [`${name}:${fmt}`, kernel(name, fmt)] as const);
 
 /**
  * Film Hold's four kernels, started together: the clock carried and wound on

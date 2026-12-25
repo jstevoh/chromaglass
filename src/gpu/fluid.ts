@@ -61,6 +61,7 @@ import { phaseCHPlan, phaseCapillaryPull, phaseMazeField, phaseSharpForHand, pha
 import { heatViscPlan, mixForceArgs } from './fluid/heat';
 import { bottleAt, bottleMost } from './fluid/bottle';
 import { soapPlan, soapStrength } from './fluid/soap';
+import { disperseBuilds, HEAT_BUILDS, thinWaits } from './fluid/behind';
 import { slumpBuilds, slumpPlan } from './fluid/slump';
 import { OPEN_RIM } from '../lib/turntable';
 
@@ -135,7 +136,7 @@ export class WebGPUFluid extends FluidAlcohol {
       ['addFaraday', [VEL], open.faraday],
       // Viscosity diffuses velocity only; no caller diffuses dye via jacobi.
       ['jacobi', [VEL], true],
-      ['dyeDisperse', [dye], true],
+      ['dyeDisperse', [dye], false],
       ['forcesB', [VEL], true],
       ['currentForces', [VEL], !open.thinGap],
       ['curDivergence', [R32], !open.thinGap],
@@ -147,7 +148,7 @@ export class WebGPUFluid extends FluidAlcohol {
       ['decay', [dye], !open.oilBodies],
       ['decayBodies', [dye], open.oilBodies],
       ['packView', ['rgba32uint'], true],
-      ['downsample', [RGBA32], true],
+      ['downsample', [RGBA32], false],
       // Pigment coordinates ride along via advect:rgba32float (counted by encode) and reseed via seedGrain.
       ...(opts.float32Filterable ? [
         ['advect', [RGBA32], true] as [string, GPUTextureFormat[], boolean],
@@ -207,8 +208,8 @@ export class WebGPUFluid extends FluidAlcohol {
       ['bodyLand', [dye], open.oilBodies],
       // The dye's two shares in one pass (PLAN 38w-33); the split and join for the water's own spreading (12-tv-loops-5u).
       ['bodyAdvectSplit', [dye], open.oilBodies && !open.thinGap],
-      ['bodyWater', [dye], open.oilBodies],
-      ['bodyJoin', [dye], open.oilBodies],
+      ['bodyWater', [dye], false],
+      ['bodyJoin', [dye], false],
       ['bodyAdvectSharp', [dye], false],
       ['mixCarry', [RGBA32], false],
       ['dyePress', [dye], !open.thinGap],
@@ -308,7 +309,7 @@ export class WebGPUFluid extends FluidAlcohol {
     */
     if (open.standing) for (const [k, c] of filmBuilds()) add(k, c, true);
     if (open.thinGap) {
-      for (const [key, code] of WebGPUFluid.thinBuilds(dye)) add(key, code, !WebGPUFluid.thinSpares(key, dye) || (key === 'hsKrylov:thin' ? open.walls : !open.oilBodies || open.chemistry));
+      for (const [key, code] of WebGPUFluid.thinBuilds(dye)) add(key, code, !thinWaits(key, dye) && (!WebGPUFluid.thinSpares(key, dye) || (key === 'hsKrylov:thin' ? open.walls : !open.oilBodies || open.chemistry)));
       // The dye's slump starts when built, first behind the show (53-12d-4, `slumpBuilds`).
       for (const [key, code] of slumpBuilds(dye)) add(key, code, false);
       for (const name of THIN_GAP_LATER_KERNELS) add(`${name}:thin`, kernel(name, 'rgba16float'), false);
@@ -974,7 +975,7 @@ export class WebGPUFluid extends FluidAlcohol {
     const dispCap = 0.25;
     // Gated on its own coefficients in passes.ts (disperseDye, PLAN 46k).
     const bodiesDisperse = bodiesOn && !bodiesFresh;
-    if (this.disperseWanted(dm, kappaT, dispCells, bodiesDisperse)) {
+    if (this.disperseWanted(dm, kappaT, dispCells, bodiesDisperse) && this.pipelines.startsBuilt(disperseBuilds(this.dyeFormat))) {
       const pass = this.stage('dye disperse');
       this.disperseDye(pass, dm, kappaT, dispCells, dispCap, bodiesDisperse);
     }
@@ -1147,7 +1148,7 @@ export class WebGPUFluid extends FluidAlcohol {
     }
     // The lamp's heat, carried with the colour (PLAN 38f, carryHeat).
     if (thin && this.wetDirty) this.shedWetDye(this.stage('wet shed'));
-    if (thin && !this.boilLive) this.carryHeat(this.stage('carry heat'), disp, thinAt);
+    if (thin && !this.boilLive && this.pipelines.startsBuilt(HEAT_BUILDS)) this.carryHeat(this.stage('carry heat'), disp, thinAt);
     // The grid's checkerboard out of the dye, the old plate's alone (dampGrids, PLAN 18a-8b/8c).
     const gridDiff = (8 * dm) / (1 + 8 * dm);
     const gridTop = ((p.gridDamp ?? (thin ? 0 : GRID_DAMP)) - gridDiff) / (1 - gridDiff);
@@ -1581,7 +1582,7 @@ export class WebGPUFluid extends FluidAlcohol {
       with the real rates), so the two can change apart.
     */
     const slump = thin ? slumpPlan({ seconds: p.magnetSeconds, thickness: p.gapThickness, dyeWeight: p.solutalBuoyancy, upright: p.plateUpright, oilSigma: this.mixLive && (p.oilTension ?? 0) > 0.001 ? this.oilSigma : 0 }, this.N, this.coverGap, this.dishMetres) : null;
-    if (slump && this.pipelines.startsBuilt(slumpBuilds(this.dyeFormat))) this.stepSlump(this.stage('slump'), slump, mix && this.mixLive ? mix.read : this.blank('rgba'), bodiesOn);
+    if (slump && this.pipelines.startsBuilt(slumpBuilds(this.dyeFormat)) && (!bodiesOn || this.pipelines.startsBuilt(disperseBuilds(this.dyeFormat)))) this.stepSlump(this.stage('slump'), slump, mix && this.mixLive ? mix.read : this.blank('rgba'), bodiesOn);
 
     // 10. Decay: damping, the speed limit, evaporation, the cap, heat decay
     // Oil Bodies: water's share only (decayKernel).
@@ -1720,6 +1721,6 @@ export class WebGPUFluid extends FluidAlcohol {
 
   /** Whether every pipeline a thin step needs is already built (at the opening, by prepare). */
   private thinBuilt(): boolean {
-    return WebGPUFluid.thinBuilds(this.dyeFormat).every(([key, code]) => WebGPUFluid.thinSpares(key, this.dyeFormat) || this.pipelines.hasCompute(key, code));
+    return WebGPUFluid.thinBuilds(this.dyeFormat).every(([key, code]) => WebGPUFluid.thinSpares(key, this.dyeFormat) || thinWaits(key, this.dyeFormat) || this.pipelines.hasCompute(key, code));
   }
 }
