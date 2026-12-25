@@ -29,7 +29,7 @@
  */
 
 import { dueActions, sectionsAt, newId } from '../src/lib/songShows.ts';
-import { scoreOf, playhead, nudgeFor, nudgeStep, pinWhen, sectionName, nudgeLabel, songDuration, SongPosition } from '../src/lib/songScore.ts';
+import { scoreOf, playhead, nudgeFor, nudgeStep, pinWhen, sectionName, nudgeLabel, songDuration, SongPosition, remoteScoreMapOf, REMOTE_ENERGY_SAMPLES } from '../src/lib/songScore.ts';
 import {
   clampLanePoint, normalizeLanePoints, parseAutomationLanes, withParsedLanes, sampleLane, sampleLanesAt,
   drawLaneSegment, addAutomationLane, hasActiveAutomation,
@@ -347,6 +347,43 @@ const shiftedLanes = shiftSongMap({ ...plainMap, sections: [{ start: 0, end: 100
 check('moving a map to the song\'s seconds keeps its lanes and adds none to a map without them',
   !('automationLanes' in shiftedPlain) && shiftedLanes.automationLanes?.[0] === ramp,
   `plain keys ${Object.keys(shiftedPlain).includes('automationLanes') ? 'with' : 'without'} lanes; lanes ${shiftedLanes.automationLanes?.length}`);
+
+/*
+  What the phone is sent (34e). The display publishes its song map cut down by
+  remoteScoreMapOf, and the socket carries it as JSON, so the lanes are read
+  after a real stringify and parse and played: the same value at the same
+  second as the display's own. That second is 40 of 100, between two points of
+  the ramp: at 60 it sits on the last one, where a wire that kept only each
+  lane's last point would have read the same. A dropped `automationLanes` field gives nothing
+  to sample, which is what the phone would then draw. The control is a second
+  curve through the same lane key: the two must read apart at that second, or
+  "the same value" would hold for any curve at all.
+*/
+const wireMap = {
+  ...plainMap, isrc: 'W', title: 'W', artist: 'A', generatedAt: 1,
+  sections: [{ start: 0, end: 100, label: 'verse', energy: 0.5 }],
+  energyCurve: Array.from({ length: 1600 }, (_, i) => (i >= 800 && i < 803 ? 1 : 0)),
+  pitchCurve: new Array(1600).fill(1), chroma: new Array(1600).fill([1]),
+  automationLanes: [ramp, { ...ramp, id: 'off', enabled: false }],
+};
+const flatLane = { ...ramp, points: ramp.points.map((q) => ({ ...q, v: ramp.points[0].v })) };
+const wire = JSON.parse(JSON.stringify(remoteScoreMapOf(wireMap)));
+const rideAt = (lanes) => sampleLanesAt(lanes ?? [], 40, 100)[ramp.key];
+check('the map sent to the phone carries its lanes: over the wire they play what the display plays, switch and all',
+  rideAt(wire.automationLanes) !== undefined && rideAt(wire.automationLanes) === rideAt(wireMap.automationLanes)
+    && rideAt([flatLane]) !== rideAt(wire.automationLanes)
+    && wire.automationLanes.length === 2 && wire.automationLanes[1].enabled === false
+    && parseAutomationLanes(wire.automationLanes).length === 2,
+  `${ramp.key} at 40 s: display ${rideAt(wireMap.automationLanes)}, phone ${rideAt(wire.automationLanes)}, a flat curve ${rideAt([flatLane])}`);
+// The rest of the slice: the heavy curves stay home, a three-sample burst in
+// 1600 still shows after the cut to 160 (averaged, 3 of its 10 samples), and
+// no map or no lanes sends neither.
+const burst = wire.energyCurve[80];
+check('and leaves the heavy curves home, keeps a short loud burst, and sends no lanes key when there are none',
+  !('chroma' in wire) && !('pitchCurve' in wire) && wire.energyCurve.length === REMOTE_ENERGY_SAMPLES
+    && burst === 0.3 && wire.energyCurve[79] === 0 && wire.sections.length === 1 && wire.durationSec === 100
+    && remoteScoreMapOf(null) === null && !('automationLanes' in remoteScoreMapOf({ ...wireMap, automationLanes: [] })),
+  `${wire.energyCurve.length} samples, burst ${burst}, keys ${Object.keys(wire).join(' ')}`);
 
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} score checks pass`);
