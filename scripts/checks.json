@@ -3290,8 +3290,15 @@
         "(10%) with its light all kept at focus; a ridge folds into bright lines",
         "where the map says; three domes of 1, 2 and 4 cells light three peaks; a",
         "ripple follows I = 1/|1 - c sin kx| (6%) and first folds between c 0.9 and 2",
-        "(47j); the display traces at Focus 0.8 and not at 0.5. --first-order (the",
-        "old shadowgraph's law) fails lines 3, 4 and 7."
+        "(47j); the display traces at Focus 0.8 and not at 0.5. Under Light =",
+        "Physical (52-4d) the same kernel refracts at each layer's own surface and",
+        "writes the surface buffer's tail: a dome in the top glass focuses at",
+        "Rc/(nW - 1) and a dome of oil at Rc/0.137, each read back from the lens law",
+        "at three throws within 6% with over 8 lamps at focus (the oil's dome off",
+        "the plate's middle, read where it stands), with no trace the tail's header",
+        "is cleared after a traced frame, and the display draws over 1% of the plate",
+        "differently with the trace than without. --first-order (the old",
+        "shadowgraph's law) fails lines 3, 4, 6, 7, 8, 10 and the four of 12."
       ]
     },
     {
@@ -5461,7 +5468,8 @@
       "run": "npm run surface",
       "why": [
         "Under Light = Physical each layer's surface is the physics' own (PLAN 52-4): a cap's curvature 2/R within 2% and its slope by component within 1%, a wave's A·k² within 5%; Classic writes none, Classic after Physical frames is a fresh plate's to the byte, and Physical with its surface held keeps Classic's geometry (both discs within 0.02 px).",
-        "The lens's rays through it (52-6): the back plate's image moves by Snell at a tilted top and at a tilted oil underside within 5%, signed, and its blue past its red by Cauchy's water within 20%; `-- --control=flat` fails a, b, d, e, f and the held line, `-- --control=mirror` fails d, e and f."
+        "The lens's rays through it (52-6): the back plate's image moves by Snell at a tilted top and at a tilted oil underside within 5%, signed, and its blue past its red by Cauchy's water within 20%; `-- --control=flat` fails a, b, d, e, f, g and the held line, `-- --control=mirror` fails d, e, f and g.",
+        "The shaken dish's wave (52-4e) is solved on its own 256 grid and read between its samples on any other plate: a lopsided wave of known slope and curvature (17 crests one way, 15 the other, so a swapped or mirrored read fails) is compared with what the pass's own stencil makes of the true wave: slope and curvature within 0.5% on a 256 plate, slope within 1% on a 384 and a 512, curvature within 4% on the 384; read along straight lines between samples (the old read) the slopes are 3.0% and 2.9% out and the 384 plate's curvature 13.9%, and both lines fail."
       ]
     },
     {
