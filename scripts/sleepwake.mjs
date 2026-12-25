@@ -22,17 +22,23 @@
  * are not here: they stop this script too, and belong to the owner's hands
  * (docs/plan/needs/54r-0e-sleep-lid-mbp.md).
  *
- * Its first run (2026-12-24, an untouched laptop) came back whole on both arms,
- * with the page's frames arriving 120 a second right through the sleep, so the
- * sleep alone does not make the fault. What that launch had and the reported one
- * may not have had is therefore a choice here: `--query` the address the app
- * opens (the look, the tier), `--not-on-top` the show's window left at its
- * ordinary level, `--settle` how long the wall plays before the sleep, and
- * `--tap` so many seconds before the sleep the page starts to listen to the
- * Mac's own sound, as a show does: the reported run had begun to 5 s before it
- * slept, and its page had fallen from 118 frames a second to 84 in those 5 s,
- * the displays still awake. `--no-sleep` is the same reading with the displays
- * left alone, which tells a step the sleep caused from one that was coming.
+ * What it has read so far (2026-12-24, one run of each). The page's plate came
+ * back whole from two sleeps of three, and in a run with no sleep at all it
+ * shrank just the same: its frames fell from 120 a second to about 75 by
+ * themselves and the governor answered. So a reading here says two things apart,
+ * whether the wall was whole when the sleep began and whether it is whole after,
+ * and `--no-sleep` is the same reading with the displays left alone.
+ *
+ * Under the helper the surface keeps the wall's size whatever was drawn into it,
+ * so the size judged there is the engine's own canvas (`drawn`), and the column
+ * `given/s` is how many frames a second the wall was handed: through a sleep it
+ * says who is asking for frames nobody can see, and how fast.
+ *
+ * The other choices are what the reported launch had and a clean one may not:
+ * `--query` the address the app opens (the look, the tier), `--not-on-top` the
+ * show's window left at its ordinary level, `--settle` how long the wall plays
+ * before the sleep, and `--tap` so many seconds before the sleep the page starts
+ * to listen to the Mac's own sound, as a show does.
  *
  * Mac only, a projector plugged in, under the Mac's lock. Exit 1 when the wall
  * did not come back as it was.
@@ -73,8 +79,13 @@ const question = (arm, seconds, tapAt) => `
     for (let end = performance.now() + 10000; performance.now() < end && !s.open; await sleep(200)) s = await m.state();
   }
   if (!s.open) return JSON.stringify({ error: 'the wall did not open', state: s });
-  const samples = [], fed = [];
-  let heard = gov() ? gov().fedCount : 0, last = performance.now();
+  // The page draws nothing under the helper, so its own governor is silent there: the one that
+  // decides is the helper's, which ?debug carries across as plain fields (no getters), an answer
+  // old by one ask. Its clock is its own, so a move is dated by the second it was first seen in.
+  const samples = [], fed = [], moved = [];
+  const gone = (g) => (g && g.moveLog ? g.moveLog.length : 0);
+  dbg(); await sleep(1000);
+  let heard = gov() ? gov().fedCount : 0, last = performance.now(), told = helper ? gone((dbg() || {}).governor) : 0;
   await m.stats(true);
   const began = Date.now(), end = began + ${seconds * 1000}, native = window.__CHROMAGLASS_NATIVE__;
   let tapped = null, packets = 0;
@@ -88,18 +99,21 @@ const question = (arm, seconds, tapAt) => `
       for (const ms of n > 0 ? g.fedLog.slice(-n) : []) fed.push([Date.now(), Math.round(ms * 10) / 10]);
       heard = g.fedCount;
     }
+    const theirs = helper && d ? d.governor : null, st = (d && d.status) || {}, r = p.receiver || {};
+    if (theirs && theirs.moveLog) { for (const v of theirs.moveLog.slice(told)) moved.push({ ...v, wall: Date.now() }); told = gone(theirs); }
     samples.push({
       wall: Date.now(), seconds: (now - last) / 1000, presented: (p.wall && p.wall.presented) || 0, vsyncs: (p.wall && p.wall.vsyncs) || 0,
       surfaces: (p.receiver && p.receiver.surfaces) || 0, received: (p.receiver && p.receiver.received) || 0, size: p.wall && p.wall.inWidth ? p.wall.inWidth + 'x' + p.wall.inHeight : (p.receiver && p.receiver.size) || '',
       screen: p.wall ? p.wall.drawableWidth + 'x' + p.wall.drawableHeight + ' at ' + Math.round(p.wall.hz) + ' Hz' : '',
       gpuErrors: (p.wall && p.wall.gpuErrors) || 0, hidden: document.hidden, focus: document.hasFocus(), look: d && (d.look || d.preset) || null,
-      rung: g ? g.rungIndex : null, stepRate: g ? g.stepRate : null, frameMs: g ? g.frameMs : null, lagMs: g ? g.lagMs : null, grid: d && d.status ? d.status.grid : null,
+      drawn: r.drawn || '', drawnLeast: r.drawnLeast || '', dropped: (p.wall && p.wall.dropped) || 0,
+      rung: g ? g.rungIndex : theirs ? theirs.index : null, stepRate: g ? g.stepRate : st.stepRate ?? null, frameMs: g ? g.frameMs : st.frameMs ?? null, lagMs: g ? g.lagMs : st.gpuLagMs ?? null, grid: st.grid ?? null,
       packets, sound,
     });
     last = now;
   }
   const g = gov();
-  return JSON.stringify({ state: await m.state(), samples, fed, tapped, base: Date.now() - performance.now(), trail: g ? g.trail : [], moves: g ? g.moveLog : [] });
+  return JSON.stringify({ state: await m.state(), samples, fed, tapped, base: Date.now() - performance.now(), governed: !!g || told > 0 || samples.some((s) => s.rung !== null), trail: g ? g.trail : [], moves: g ? g.moveLog : moved });
 `;
 
 async function main() {
@@ -156,16 +170,16 @@ async function main() {
   // Everything on one clock, in seconds from the sleep.
   const at = (ms) => (ms - sleep) / 1000;
   const samples = a.samples.map((s) => ({ ...s, at: at(s.wall) }));
-  const moves = a.moves.map((m) => ({ ...m, at: at(a.base + m.at * 1000) }));
-  console.log('   s   shown/s refresh/s   size       grid rung steps frameMs lagMs   longest fed ms');
+  const moves = a.moves.map((m) => ({ ...m, at: at(m.wall ?? a.base + m.at * 1000) }));
+  console.log('   s   shown/s refresh/s given/s   drawn      grid rung steps frameMs lagMs   longest fed ms');
   if (a.tapped) console.log(`the page began to listen to the Mac's sound at ${at(a.tapped).toFixed(1)} s; heard ${samples.at(-1)?.packets} packets by the end`);
   for (const s of samples.filter((x) => x.at > -Math.max(16, tapS + 10))) {
     const f = a.fed.filter(([t]) => t <= s.wall && t > s.wall - s.seconds * 1000).map(([, ms]) => ms);
-    console.log(`${s.at.toFixed(1).padStart(6)} ${(s.presented / s.seconds).toFixed(1).padStart(7)} ${(s.vsyncs / s.seconds).toFixed(1).padStart(8)}   ${s.size.padEnd(10)} ${String(s.grid).padStart(5)} ${String(s.rung).padStart(4)} ${String(s.stepRate).padStart(5)} ${(s.frameMs ?? 0).toFixed(1).padStart(7)} ${(s.lagMs ?? 0).toFixed(1).padStart(5)}   ${f.length ? `${Math.max(...f).toFixed(0)} of ${f.length}` : '-'}`);
+    console.log(`${s.at.toFixed(1).padStart(6)} ${(s.presented / s.seconds).toFixed(1).padStart(7)} ${(s.vsyncs / s.seconds).toFixed(1).padStart(8)} ${((s.surfaces || s.received) / s.seconds).toFixed(1).padStart(7)}   ${(s.drawn || s.size).padEnd(10)} ${String(s.grid).padStart(5)} ${String(s.rung).padStart(4)} ${String(s.stepRate).padStart(5)} ${(s.frameMs ?? 0).toFixed(1).padStart(7)} ${(s.lagMs ?? 0).toFixed(1).padStart(5)}   ${f.length ? `${Math.max(...f).toFixed(0)} of ${f.length}` : '-'}`);
   }
-  console.log(`the wall's screen: ${samples.at(-1)?.screen}; the page's moves:\n  ${a.trail.join('\n  ')}`);
+  console.log(`the wall's screen: ${samples.at(-1)?.screen}; the moves:\n  ${(a.trail.length ? a.trail : moves.map((m) => `${m.at.toFixed(1)} s ${m.why} → rung ${m.rung}, ${m.stepRate} steps`)).join('\n  ')}`);
   let failed = 0;
-  for (const [line, ok, detail] of judgeSleep({ samples, sleep: 0, wake: at(wake), moves })) {
+  for (const [line, ok, detail] of judgeSleep({ samples, sleep: 0, wake: at(wake), moves, governed: a.governed })) {
     if (noSleep && line.startsWith('the displays really slept')) continue;
     if (!ok) failed++;
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${line} — ${detail}`);

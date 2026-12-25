@@ -7,15 +7,12 @@
  * slept 20 s, and the wall came back by itself at 1440x810 where it had been
  * 1920x1080, with 34 to 43 new frames a second where it had had 59, and was
  * still so half a minute later. 1440x810 is exactly the ladder's fourth rung on
- * that stage, and half the steps is its other lever, so the suspect was the
- * governor: a sleeping display hands out frame ticks slowly, and a frame that
- * waited for a tick reads the same as a frame the machine could not draw in time.
+ * that stage, and half the steps is its other lever, so what shrank the wall was
+ * the governor. What is asked here is whether the sleep itself can make it.
  *
- * Replayed here with the real governor and the ladder that show had. Its verdict
- * on the reported case is the first line below. The lines after it are the ones a
- * cure must not break: a machine that truly cannot keep up still steps down,
- * whatever its frames are over, and one long gap (a link that stops outright)
- * goes on changing nothing.
+ * Frames that stop cannot. Frames that keep coming at the pace they had cannot.
+ * Frames that come faster than the wall ever asked for them can. The control is the
+ * line a cure must not break: a machine that truly cannot keep up still steps down.
  *
  * And the Mac's own reading of the same thing (scripts/sleepwake.mjs) is judged
  * by a function kept pure for this: its known answers are the last lines.
@@ -55,27 +52,42 @@ export function linesSleep({ check, ladderAt, QualityGovernor }) {
   };
   const said = ({ before, after, moves }) => `rung ${before.rung} at ${before.steps} steps, then rung ${after.rung} at ${after.steps}${moves.length ? ` (${moves.join(', ')})` : ''}`;
 
-  const ticks = throughSleep(() => 1);
-  check('a display asleep for 20 s, its ticks a second apart, leaves the quality where it was (54r-0e)', ticks.same, said(ticks));
   const gap = throughSleep(() => null);
-  check('and one long gap, the ticks stopped outright, changes nothing', gap.same && gap.moves.length === 0, said(gap));
+  check('a display asleep for 20 s, its frames stopped outright, leaves the quality where it was (54r-0e)', gap.same && gap.moves.length === 0, said(gap));
 
-  // The control: the same one-second frames, spent drawing. It must go on stepping down.
+  // The same plate as the helper draws it on a 4K wall, read on that Mac at 9 ms of GPU a
+  // frame. Asked by the wall 60 times a second it holds; asked by the laptop's 120, which is
+  // what a sleeping wall's silence hands it to, it gives up pixels, and here half a minute awake
+  // again has not brought them back. So the pace is what a sleep must not change: PlateClock.
+  const WALL = { workMs: 3, gpuMs: 9, stepMs: 1.5 };
+  const paced = throughSleep(() => 1 / 60, () => WALL);
+  check('a 4K plate still asked 60 times a second through the sleep keeps its quality', paced.same && paced.moves.length === 0, said(paced));
+  const raced = throughSleep(() => 1 / 120, () => WALL);
+  check('the control: the same plate asked 120 times a second through it does step down, so the pace is what must hold', raced.moves.length > 0, said(raced));
+
+  // The control: a second a frame, spent drawing. It must go on stepping down.
   const drowned = throughSleep(() => 1, (dt) => (dt > 0.5 ? { workMs: 3, gpuMs: 950, stepMs: 400 } : EASY));
   check('and a GPU that really needs a second a frame still steps down', !drowned.same && drowned.after.rung > drowned.before.rung, said(drowned));
 
   // The Mac reading's judge, on the case reported and on a clean one.
+  const WHOLE = { size: '1920x1080', grid: 512, rate: 59 };
   const reading = (after) => {
     const samples = [];
     for (let at = -15; at <= 80; at++) {
-      const s = at < 0 ? { size: '1920x1080', rate: 59 } : at < 20 ? { size: '1920x1080', rate: 0 } : after;
-      samples.push({ at, seconds: 1, presented: s.rate, size: s.size });
+      const s = at < 0 ? { ...WHOLE } : at < 20 ? { ...WHOLE, rate: 0 } : { ...WHOLE, ...after };
+      samples.push({ at, seconds: 1, presented: s.rate, size: s.size, drawn: s.drawn, grid: s.grid });
     }
     return samples;
   };
-  const clean = judgeSleep({ samples: reading({ size: '1920x1080', rate: 59 }), sleep: 0, wake: 20, moves: [] });
+  const clean = judgeSleep({ samples: reading({}), sleep: 0, wake: 20, moves: [] });
   const shrunk = judgeSleep({ samples: reading({ size: '1440x810', rate: 38 }), sleep: 0, wake: 20, moves: [{ at: 10, why: 'frames', rung: 3, stepRate: 30 }] });
   const red = (lines) => lines.filter(([, ok]) => !ok).map(([name]) => name);
   check('the Mac reading of a sleep passes a wall that came back whole', clean.length > 0 && red(clean).length === 0, red(clean).join('; ') || `${clean.length} lines green`);
+  // Under the helper the surface keeps the wall's size whatever was drawn into it.
+  const soft = judgeSleep({ samples: reading({ drawn: '960x540', grid: 384 }), sleep: 0, wake: 20, moves: [{ at: 25, why: 'dropping', rung: 5, stepRate: 60 }] });
+  const early = judgeSleep({ samples: reading({}).map((s) => (s.at < -10 ? { ...s, size: '3840x2160' } : s)), sleep: 0, wake: 20, moves: [] });
+  const deaf = judgeSleep({ samples: reading({}), sleep: 0, wake: 20, moves: [], governed: false });
   check('and fails the wall as it was reported, on its size, its rate and its quality step', red(shrunk).length === 3, red(shrunk).join('; '));
+  check('and fails a full-size surface with half a picture drawn into it, and a coarser grid', red(soft).length === 3, red(soft).join('; '));
+  check('and fails a wall that had shrunk before the sleep began, and a governor nobody heard', red(early).length === 1 && red(deaf).length === 1, [...red(early), ...red(deaf)].join('; '));
 }
