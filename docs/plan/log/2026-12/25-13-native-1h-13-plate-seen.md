@@ -43,14 +43,28 @@ what the page paints over the plate's box (`cover`: five points in the box, what
 each, by name). `npm run plateseen` reads the report and says one word: `lit` only when the plate is
 up, its surface has light in it (2% of samples or more) and nothing opaque is over it, and otherwise
 which of those failed (no report, stale, no reading, no frame, dark, not showing, cover unread, no
-plate in the page, covered). `--expect covered` is its control. Neither reading looks at the screen,
+plate in the page, covered). `--expect covered` is its control.
+
+One skeptic read of the verdict found six ways a plate nobody can see still read lit, each made
+as a report and red before its fix: a helper that crashed (the app writes its last report with
+the last surface still in it), the last launch's file (its fixed path outlives the app, and a
+smoke that starts a new app reads it within the 45 s), a plate that froze while the report went
+on being written, a plate canvas with no size or off the page (nothing is over a box of nothing),
+a report with no `under` (it skipped every page reading), and a file dated in the future. The
+report now says whose it is (`pid`), whether its helper has ended (`helperEnded`) and how long
+ago the last frame was drawn (`frameAge`); the page's answer carries its view beside the box; and
+the verdict has five more words (another launch with `--pid`, helper ended, stalled past
+`FRAME_AGE = 2` s, no box under `BOX_MIN = 64` points or off the view), fourteen in all, and
+reads lit only when every field it needs is there and right. Neither reading looks at the screen,
 so neither needs the screen-recording permission, an unlocked screen or a display.
 
 What it measured. The Mac core check `npm run macshell -- --core` 336 lines before, 348 after, all
 ok (the surface reading on made surfaces, 8-bit and half-float; the cover script on fifteen made
-pages; the verdict on nineteen made reports). `npm run metalpage` 25 lines before, 28 after, all ok:
+pages; the verdict on thirty-eight made reports, nineteen before the skeptic's read; eleven
+lines of the app's source it rests on, six before; 362 of 362 on today's main). `npm run metalpage` 25 lines before, 28 after, all ok:
 8b the splash, 8c the app's cover reading on the built page (5 of 5 points covered with the splash
-up, 0 of 5 once it has left, 5 of 5 with the clear style taken out, the control), 8d the picture
+up, 0 of 5 once it has left, 5 of 5 with the clear style taken out, the control; the same three
+answers through the verdict read covered, lit, covered, the box 548 by 190 in a view 1280 by 720), 8d the picture
 above. Before the desk fix 8c was red on the built page, 5 of 5 points covered by the desk's root,
 which is how the second cause was found. `npm run enginewire` 139 of 139, `npm run enginehelper`
 all ok with the new line.
@@ -77,7 +91,14 @@ Mac (13-native-1h-13a).
   `overflow: hidden`; several half-transparent layers each under 0.5 are not summed; another canvas
   over the box is named `unread`, not judged; and it names an element by `#id` or its tag and first
   class only, so the desk reads as `div.fixed`. A finer grid and summed alpha would close the first
-  and third.
+  and third. It reads `#liquid-canvas` only, so the Preview's plate and a wall's have no cover
+  reading; and the built page is read at 1280 by 720 on the desk alone.
+- **13-native-1h-13f** (S, open): what the verdict's new words still take on trust. A stepped film
+  or a measuring run that has finished draws no frame between reports and so reads `stalled`, which
+  is right for a smoke and wrong for those runs (they should pass `--expect stalled` or read before
+  they stop). The checks of the app's half pin the source's text (where `helperEnded`, `frameAge`
+  and the shown surface are set), not what a running app writes: a helper killed on a Mac, read as
+  `helper ended`, is the proof, and belongs with 13a's reading.
 - **13-native-1h-13c** (S, open): a macOS prompt, "node" wants to record the screen and audio, has
   stood unanswered on the show Mac since the afternoon of 2026-12-24. It is not the cause of the
   dark captures (a capture without that permission shows the desktop picture only, and these showed

@@ -115,6 +115,12 @@ public enum PlateSeen {
     ///
     /// - `canvas`: whether the page has the plate's canvas (`#liquid-canvas`) at all.
     /// - `box`: that canvas's rectangle in the page, in points.
+    /// - `view`: the page's own width and height, in points. A box with no size, or one whose
+    ///   middle is outside the view, has nothing over it and no plate in it either, so the
+    ///   reader of this answer holds the box to the view (`npm run plateseen` says `no box`).
+    ///   The canvas's own `visibility` and `opacity` are not asked: the plate is the Metal
+    ///   layer behind the page, the canvas only marks its hole, and hiding the marker does
+    ///   not hide the layer.
     /// - `covered`: the share of five points in the box (its middle and the middles of its
     ///   quarters) that some element paints over, 0 to 1.
     /// - `by`: the names of up to eight elements that do (`#id`, or the tag and first class).
@@ -171,6 +177,7 @@ public enum PlateSeen {
       return JSON.stringify({
         canvas: true,
         box: [box.left, box.top, box.width, box.height],
+        view: [innerWidth, innerHeight],
         covered: hit.filter(Boolean).length / hit.length,
         by, unread,
         ms: Math.round((performance.now() - began) * 10) / 10,

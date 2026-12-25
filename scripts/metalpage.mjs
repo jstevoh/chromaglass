@@ -204,7 +204,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { launchChromium, port, untilServing } from './chromium.mjs';
-import { clearScriptFromSource, coverScriptFromSource } from './plateseen.mjs';
+import { clearScriptFromSource, coverScriptFromSource, verdict } from './plateseen.mjs';
 
 const PORT = port(4399);
 const QUERY = 'debug&gpu=mid&tier=local&look=classic&sim=128';
@@ -842,12 +842,20 @@ try {
       `before ${spSay(sp?.before)}; after \`staged\` ${spSay(sp?.other)}; after \`plateFrame\` ${spSay(sp?.after)}${sp?.heard ? '' : '; the door kept no listener'}`);
     const cvSay = (c) => (c ? `${Math.round(c.covered * 5)} of 5 points${c.by?.length ? ` by ${c.by.join(', ')}` : ''}${c.unread?.length ? ` (unread: ${c.unread.join(', ')})` : ''}, ${c.ms} ms` : 'unread');
     const up = sp?.coverUp, gone = sp?.coverGone, bare = sp?.coverBare;
+    // The real page's three answers through `npm run plateseen`'s own verdict, under a made
+    // surface that is lit, alive and just drawn: the only thing left to decide the word is what
+    // this page says of the plate's box and of what it paints over it (13-native-1h-13; the
+    // verdict's made pages are 1000 by 800 with a box put there by hand, this one is the app's).
+    const word = (cover) => verdict({ under: true, showing: true, frames: 1, helperEnded: false, frameAge: 0,
+      lit: { mean: 0.3, share: 0.9, peak: 1, samples: 2304 }, cover }).verdict;
+    const words = [up, gone, bare].map(word);
     line('door: the app\'s cover reading on this page says the splash covers the plate while it stands, nothing does once it has left, and the page\'s own black does with the app\'s clear style out (the control)',
       d.wall && !!sp?.styled && !!up?.canvas && up.covered === 1 && up.by.includes('#cg-intro')
         && !!gone?.canvas && gone.covered === 0 && gone.by.length === 0
         && !!bare?.canvas && bare.covered === 1 && !bare.by.includes('#cg-intro') && bare.by.length > 0
-        && [up, gone, bare].every((c) => c.box[2] > 100 && c.box[3] > 100 && c.ms < 50),
-      `splash up: ${cvSay(up)}; splash gone: ${cvSay(gone)}; clear style out: ${cvSay(bare)}; the plate's box ${gone?.box ? `${Math.round(gone.box[2])} x ${Math.round(gone.box[3])}` : 'unread'}${sp?.styled ? '' : '; the clear style was not in the page'}`);
+        && [up, gone, bare].every((c) => c.box[2] > 100 && c.box[3] > 100 && c.ms < 50)
+        && words.join(' / ') === 'covered / lit / covered',
+      `splash up: ${cvSay(up)}; splash gone: ${cvSay(gone)}; clear style out: ${cvSay(bare)}; the verdict's words ${words.join(' / ')}; the plate's box ${gone?.box ? `${Math.round(gone.box[2])} x ${Math.round(gone.box[3])}` : 'unread'}${gone?.view ? ` in a view ${gone.view.join(' x ')}` : ''}${sp?.styled ? '' : '; the clear style was not in the page'}`);
     const gl = sp?.glass;
     const pct = (v) => (v === undefined || v === null ? '?' : `${(v * 100).toFixed(2)}%`);
     const glSay = (g) => (g ? `box ${pct(g.clear)} clear, outside ${pct(g.changed)} changed and ${pct(g.bare)} clear` : 'unread');

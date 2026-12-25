@@ -24,7 +24,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import vm from 'node:vm';
 import { bare } from './macshell-plate.mjs';
-import { coverScriptFromSource, verdict, LIT_SHARE } from './plateseen.mjs';
+import { coverScriptFromSource, verdict, LIT_SHARE, FRAME_AGE, BOX_MIN } from './plateseen.mjs';
 
 /// A page made of boxes, enough for the cover script: each element has a rectangle, a
 /// computed style and a parent. `plate` is the plate's canvas, always there unless
@@ -58,6 +58,7 @@ function runCover(script, elements, { noPlate = false } = {}) {
     },
     getComputedStyle: (el) => el.style,
     JSON, Math, Number,
+    innerWidth: 1000, innerHeight: 800,
   });
   return JSON.parse(vm.runInContext(script, context, { timeout: 5000 }));
 }
@@ -154,10 +155,10 @@ export function plateSeenCore({ check, probeSays, root }) {
       got = runCover(script, elements);
     }
     const ok = got.canvas === true && got.covered === covered && JSON.stringify(got.by) === JSON.stringify(by)
-      && JSON.stringify(got.box) === JSON.stringify(box);
+      && JSON.stringify(got.box) === JSON.stringify(box) && JSON.stringify(got.view) === '[1000,800]';
     if (!ok) wrong.push(`${what}: covered ${got.covered} by ${JSON.stringify(got.by)}, expected ${covered} by ${JSON.stringify(by)}`);
   }
-  check(`the cover script on ${pages.length} made pages with known answers: opaque boxes, pictures and the plate's own canvas painted cover it; clear, faded, hidden, sizeless and beside-it boxes do not`,
+  check(`the cover script on ${pages.length} made pages with known answers: opaque boxes, pictures and the plate's own canvas painted cover it; clear, faded, hidden, sizeless and beside-it boxes do not; each answer carries the plate's box and the page's view`,
     wrong.length === 0, wrong.length ? wrong.join('; ') : `${pages.length} of ${pages.length}`);
 
   const noPlate = runCover(script, [], { noPlate: true });
@@ -168,16 +169,30 @@ export function plateSeenCore({ check, probeSays, root }) {
 
   // ── 3. the one word a check goes by ──
   const litSurface = { mean: 0.31, share: 0.917, peak: 1, samples: 2304 };
-  const clear = { canvas: true, box, covered: 0, by: [], unread: [] };
-  const good = { under: true, showing: true, frames: 2400, lit: litSurface, cover: clear };
+  const clear = { canvas: true, box, view: [1000, 800], covered: 0, by: [], unread: [] };
+  const good = { under: true, showing: true, frames: 2400, pid: 4242, helperEnded: false, frameAge: 0.008, lit: litSurface, cover: clear };
+  const own = { under: false, showing: false, frames: 2400, pid: 4242, helperEnded: false, frameAge: 0.008, lit: litSurface };
+  const without = (report, key) => Object.fromEntries(Object.entries(report).filter(([k]) => k !== key));
   const cases = [
     ['a lit plate under a clear page', good, {}, 'lit'],
     ['the same report, 46 s old', good, { age: 46 }, 'stale'],
     ['the same report at 45 s', good, { age: 45 }, 'lit'],
+    ['the same report dated 9999 s in the future', good, { age: -9999 }, 'stale'],
+    ['the same report dated 1 s in the future (a clock\'s grain)', good, { age: -1 }, 'lit'],
+    ['the same report, asked for as the app that wrote it', good, { pid: 4242 }, 'lit'],
+    ['the same report, asked for as another app (the last launch\'s file)', good, { pid: 4243 }, 'another launch'],
+    ['a report with no app named, asked for as one', without(good, 'pid'), { pid: 4242 }, 'another launch'],
     ['no report', null, {}, 'no report'],
     ['a build from before the reading', { under: true, showing: true, frames: 2400 }, {}, 'no reading'],
+    ['a lit surface whose helper has ended (the crash the report is written on)', { ...good, helperEnded: true, errors: ['the helper ended (9) after 2400 frames'] }, {}, 'helper ended'],
+    ['a report that does not say whether the helper is alive', without(good, 'helperEnded'), {}, 'no reading'],
     ['nothing on screen yet', { ...good, lit: null }, {}, 'no frame'],
     ['a surface that gave no samples', { ...good, lit: { mean: 0, share: 0, peak: 0, samples: 0 } }, {}, 'no reading'],
+    ['a lit surface last drawn 20 s before the report (a frozen plate, the report still written)', { ...good, frameAge: 20 }, {}, 'stalled'],
+    ['a lit surface last drawn just over the bar', { ...good, frameAge: FRAME_AGE + 0.01 }, {}, 'stalled'],
+    ['a lit surface last drawn at the bar', { ...good, frameAge: FRAME_AGE }, {}, 'lit'],
+    ['a lit surface with no frame ever timed (-1)', { ...good, frameAge: -1 }, {}, 'stalled'],
+    ['a report that does not say when the last frame was', without(good, 'frameAge'), {}, 'stalled'],
     ['a black surface under a clear page', { ...good, lit: { mean: 0, share: 0, peak: 0, samples: 2304 } }, {}, 'dark'],
     ['a surface just under the bar', { ...good, lit: { ...litSurface, share: LIT_SHARE - 0.001 } }, {}, 'dark'],
     ['a surface at the bar', { ...good, lit: { ...litSurface, share: LIT_SHARE } }, {}, 'lit'],
@@ -187,15 +202,22 @@ export function plateSeenCore({ check, probeSays, root }) {
     ['a lit surface, the page failed to answer', { ...good, cover: { error: 'the page gave no answer' } }, {}, 'cover unread'],
     ['a lit surface, a page with no plate canvas', { ...good, cover: { canvas: false, box: [], covered: 0, by: [], unread: [] } }, {}, 'no plate in the page'],
     ['a lit surface, the plate taken back', { ...good, showing: false }, {}, 'not showing'],
-    ['a lit plate in its own window, no page', { under: false, showing: false, frames: 2400, lit: litSurface }, {}, 'lit'],
-    ['a dark plate in its own window', { under: false, showing: false, frames: 2400, lit: { mean: 0, share: 0, peak: 0, samples: 2304 } }, {}, 'dark'],
-    ['a cover with no number for covered', { ...good, cover: { canvas: true, by: [] } }, {}, 'covered'],
+    ['a lit plate in its own window, no page', own, {}, 'lit'],
+    ['a dark plate in its own window', { ...own, lit: { mean: 0, share: 0, peak: 0, samples: 2304 } }, {}, 'dark'],
+    ['a lit report that does not say whether it is under the page (it skipped every page reading)', without(good, 'under'), {}, 'no reading'],
+    ['a lit surface, a plate canvas with no size and nothing over it', { ...good, cover: { ...clear, box: [100, 100, 0, 0] } }, {}, 'no box'],
+    ['a lit surface, a plate box one point under the least each way', { ...good, cover: { ...clear, box: [100, 100, BOX_MIN - 1, BOX_MIN - 1] } }, {}, 'no box'],
+    ['a lit surface, a plate box at the least each way', { ...good, cover: { ...clear, box: [100, 100, BOX_MIN, BOX_MIN] } }, {}, 'lit'],
+    ['a lit surface, a plate box off the page\'s view', { ...good, cover: { ...clear, box: [-5000, 100, 400, 300] } }, {}, 'no box'],
+    ['a lit surface, a plate box below the page\'s view', { ...good, cover: { ...clear, box: [100, 900, 400, 300] } }, {}, 'no box'],
+    ['a lit surface, a page that did not say its view', { ...good, cover: without(clear, 'view') }, {}, 'no box'],
+    ['a cover with no number for covered', { ...good, cover: { canvas: true, box, view: [1000, 800], by: [] } }, {}, 'covered'],
   ];
   const off = cases.filter(([, report, opts, word]) => verdict(report, opts).verdict !== word)
     .map(([what, report, opts, word]) => `${what}: ${verdict(report, opts).verdict}, expected ${word}`);
   const words = new Set(cases.map(([, , , word]) => word));
-  check(`the plate's verdict on ${cases.length} made reports: lit only when the plate is up, its surface has light and nothing opaque is over it; each other way of not being seen gets its own word (${words.size} words)`,
-    off.length === 0 && words.size === 10, off.length ? off.join('; ') : `${cases.length} of ${cases.length}`);
+  check(`the plate's verdict on ${cases.length} made reports: lit only when the report is this launch's and fresh, the helper is alive and still drawing, the plate is up, its surface has light, its box has a size in the page's view and nothing opaque is over it; each other way of not being seen gets its own word (${words.size} words)`,
+    off.length === 0 && words.size === 14, off.length ? off.join('; ') : `${cases.length} of ${cases.length}`);
 
   // ── the app's glue, compiled only on a Mac: its code with comments left out ──
   const code = (path) => bare(readFileSync(join(root, path), 'utf8'));
@@ -209,8 +231,15 @@ export function plateSeenCore({ check, probeSays, root }) {
     ['the reading is the core\'s, on the surface\'s own row length and format', plumbing.includes('PlateSeen.lit(bytes,width:w,height:h,row:row,half:half)') && plumbing.includes('row=IOSurfaceGetBytesPerRow(surface)') && plumbing.includes('lethalf=IOSurfaceGetPixelFormat(surface)==0x5247_6841')],
     ['the surface is locked while it is read', plumbing.includes('IOSurfaceLock(surface,.readOnly,nil)defer{IOSurfaceUnlock(surface,.readOnly,nil)}')],
     ['the page is asked with the core\'s script, and only while the plate is up under it', underPage.includes('guardup,letwebelse{done(["error":"theplateisnotunderthepage"]);return}web.evaluateJavaScript(PlateSeen.coverScript)')],
+    // What the verdict's words rest on (13-native-1h-13): each is a line of the app that, if
+    // it moved, would let a plate nobody can see read lit again.
+    ['the report says whose it is, whether its helper has ended and how long ago the last frame was drawn', plate.includes('out["pid"]=Int(ProcessInfo.processInfo.processIdentifier)out["helperEnded"]=helperEndedout["frameAge"]=frames.sync{drewLast>0?CACurrentMediaTime()-drewLast:-1}')],
+    ['the time of the last frame is taken where a frame is counted, and nowhere else', plate.includes('drewLast=CACurrentMediaTime()drawn+=1') && plate.split('drewLast=CACurrentMediaTime()').length - 1 === 1],
+    ['a helper that ends is marked ended before its last report is written', plate.includes('ifoptions.page{helperEnded=truenamed.ended()') && /helperEnded=truenamed\.ended\(\)errors\.append\(.{0,90}\)report\(\)/.test(plate)],
+    ['the surface the report reads is named only where a frame was handed to the wall, and forgotten when the surfaces are made again', plate.includes('fedCarried[i]=feed.push(surfaces[i])}shown=i') && plate.includes('asked=[:]shown=nil}') && plate.split('shown=').length - 1 === 2],
+    ['a retired plate no longer says it is showing, the wall\'s as well as the Preview\'s', underPage.includes('wall.also=nilup=false}else{plate.isHidden=trueup=false}')],
   ];
   const missing = glue.filter(([, ok]) => !ok).map(([what]) => what);
-  check('the app\'s code puts both readings in its report: the surface on screen read by the core, and the page asked with the core\'s script',
+  check('the app\'s code puts both readings in its report, and what keeps them honest: the surface on screen read by the core, the page asked with the core\'s script, whose report it is, whether the helper is alive and when it last drew',
     missing.length === 0, missing.length ? `not found in the code: ${missing.join('; ')}` : `${glue.length} of ${glue.length} calls found, comments left out`);
 }

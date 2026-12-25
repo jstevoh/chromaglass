@@ -211,7 +211,11 @@ final class PlateUnderPage {
             wall.also = nil
             up = false
         } else {
+            // Hidden for good (nothing shows this view again), so it no longer says it is
+            // showing: the report of a plate whose helper ended read `showing` true and so
+            // passed for a lit plate (13-native-1h-13).
             plate.isHidden = true
+            up = false
         }
         CATransaction.commit()
     }
