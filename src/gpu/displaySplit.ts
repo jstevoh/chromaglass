@@ -62,23 +62,27 @@
  * stripped text (KB of 1,024 characters):
  *
  *   display          statements  budget     best cut  first / second KB  floats, targets
- *   whole            118         8 targets  102       138.0 / 28.4       29, 8
- *   whole            118         even       91 to 95  104 / 110          50 to 51, 13
- *   Classic's lean   101         8 targets  78        58.5 / 45.4        31, 8
- *   Classic's lean   101         2 targets  25        7.1 / 80.2         5, 2
- *   Classic's lean   101         even       73 to 77  48.8 / 54.5        43 to 47, 11 to 12
+ *   whole            118         8 targets  102       137.7 / 28.4       29, 8
+ *   whole            118         even       91 to 95  103 / 110          50 to 51, 13
+ *   Classic's lean   101         8 targets  78        58.2 / 43.8        31, 8
+ *   Classic's lean   101         2 targets  25        7.1 / 79.9         5, 2
+ *   Classic's lean   101         even       73 to 77  48.5 / 52.9        43 to 47, 11 to 12
  *
  * The middle of `fs` is where the most is alive: both layers' normals, colours, optics
- * and the bubbles' state are all still to be composited. And the first half keeps nearly
- * every helper function whatever the cut (88.0 of 94.5 KB at Classic's best legal cut),
- * because the functions are called early. Timed as real pipelines on software WebGPU
- * (`npm run wgsl -- --time`, medians of the larger half over the one display, three runs):
- * the best cut a device can carry 0.86, 0.98 and 0.91, against the plan's bar of 0.6; the most
- * even cut 0.45, 0.42 and 0.53, which passes and cannot be carried. So this module is the measurement and the tool,
- * and the plate (plate.ts) does not draw with these halves: see the plan log entry of
- * 2026-12-25 for 50e-7 and docs/plan/needs/ for the Mac readings still owed.
+ * and the bubbles' state are all still to be composited. Before the carry was cut to the
+ * floats the second half reads (50e-7g) Classic's most even cut that fits 32 floats was at
+ * statement 90, 77.4 / 11.8 KB, and the even cut needed 60 floats.
  *
- * `fold` exists for that last timing only. It sums the scalars past the budget onto the
+ * Timed as real pipelines on software WebGPU (`npm run wgsl -- --time`, Classic, the median
+ * of four rounds): the larger half of the cut a device can carry builds in 0.54 of the one
+ * display's time, where it was 0.86 to 0.98 before 50e-7g, and both halves asked for at once
+ * in 0.75. The plan's bar is the second number under 0.6. This adapter builds
+ * two displays mostly one after the other (1.69 of one), which holds its second number well
+ * above the first; Metal builds them side by side (1.13 of one on the owner's Air), which
+ * puts a Mac's second number near the first. Close to the bar, so a Mac has to say (50e-7d in docs/plan/needs/),
+ * and until one does the plate (plate.ts) does not draw with these halves.
+ *
+ * `fold` exists for timing the most even cut only. It sums the scalars past the budget onto the
  * budget's channels, so an uncarriable cut still compiles into two halves of the right
  * size and shape; the picture is wrong, and nothing but `--time` may ask for it.
  *

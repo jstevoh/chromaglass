@@ -36,7 +36,8 @@ const OPEN = {
   lampGround: 0.7, exposure: 0.8, derivedOn: 1, layerCount: 2, projA: [0.9, 0.7, 0.8, 1], twoProjectors: 0,
   filmOn: 1, filmRing: 0, filmMix: 0.7, filmKey: 0.1, mixLevel: [0.8, 0.9, 0.7, 0.8], mixBlend: [0, 0, 0, 0],
   markRect: [0.5, 0.5, 0.4, 0.4], markOn: 1, bubbleStrength: 0.8, camZoom: 1,
-  moireAmount: 0.8, moireSheetA: 1, moireSheetB: 2, moireDensity: 12, moireGap: 6, blendMode: 0, backBlend: 0, darkField: 1, ringInner: [1, 0.6, 0.2], ringOuter: [0.2, 0.5, 1], logicalGrid: 4,
+  moireAmount: 0.8, moireSheetA: 1, moireSheetB: 2, moireDensity: 12, moireGap: 6,
+  blendMode: 0, backBlend: 0, darkField: 1, ringInner: [1, 0.6, 0.2], ringOuter: [0.2, 0.5, 1], logicalGrid: 4,
 };
 
 /**
@@ -54,6 +55,10 @@ const OPEN = {
  * 192 on a real plate, whose gradients are small. These textures are noise, a full swing from one texel to the next, so at 192
  * nearly every pixel bends past the ring into the dark (77 distinct values among the share's 4,096) and at the 0 to 1 the seeds give
  * few reach it. At 4 the share took 2,969 values on Microscopic Chaos; at 1, 2,567; at 20, 875.
+ *
+ * The moire sheets are the one reader of the plate's normal's z: where the glass tilts, the lower sheet is seen moved by its
+ * distance from the liquid times the tilt. At the 0 to 1 lines a frame and the 0 to 1 mm that the seeds deal, that move is a sliver
+ * of one line and no pixel changed, so `normal0.z` crossed the cut on trust. Twelve lines a frame at 6 mm make it one that shows.
  *
  * A name a display's gates have stripped is simply not read, so the same hands serve every lean display.
  */
