@@ -301,6 +301,9 @@ final class DawnPlate: NSObject {
     /// From asking for a frame to hearing it is finished on the GPU: the paint half of paint to light.
     var turns: [Double] = []
     var drawn = 0
+    /// When the last frame was drawn (0 before the first), so a plate that stopped drawing
+    /// cannot go on reading lit from the surface it last showed (13-native-1h-13).
+    var drewLast = 0.0
     /// The surface the wall was last handed, for the closing picture.
     var shown: Int?
     /// The Preview's first frame since its engine opened is still to come: when it lands,
@@ -368,6 +371,14 @@ final class DawnPlate: NSObject {
     /// for yet, kept alive here (13-native-6b-27; the rule and its reasons are the core's
     /// NamedSets). The main thread's own, as `opened` and `heldOpen` are.
     private var named = NamedSets<[IOSurfaceRef]>()
+    /// PLAN 13-native-6a-1: the helper asks for a surface by port (PlateSurfacePorts.swift); nil
+    /// unless CG_SURFACE_PORTS=1. In the process that made it a number finds a surface for as
+    /// long as anything here holds it, global or not (the two-process check's `local`), so a
+    /// set an `open` named and the helper has not answered for is found without reading the hold.
+    private lazy var ports: PlateSurfacePorts? = PlateSurfacePorts { [weak self] id, pid in
+        guard let self, pid == self.child.processIdentifier else { return nil }
+        return IOSurfaceLookup(id)
+    }
     /// The stage (PLAN 13-native-1h-2): the size the page asked its plate to be drawn at
     /// because a projector wall is up, which is the wall's own pixels, and nil while no wall
     /// is. Read on the show Mac (2026-12-24) the plate's box in the laptop's window was 663
@@ -518,11 +529,13 @@ final class DawnPlate: NSObject {
             bundle = packed.appendingPathComponent("plate.mjs").path
             child.currentDirectoryURL = packed
             child.environment = PackedPlateHelper.environment(env, folder: packed)
+            child.environment?[PlateSurfacePorts.key] = ports?.name
         } else {
             script = repository.appendingPathComponent("scripts/dawnplate-host.mjs")
             bundle = env["CG_DAWNPLATE_BUNDLE"] ?? repository.appendingPathComponent("node_modules/.cache/dawnplate/plate.mjs").path
             child.currentDirectoryURL = repository
             child.environment = env
+            child.environment?[PlateSurfacePorts.key] = ports?.name
         }
         child.executableURL = URL(fileURLWithPath: node[0])
         child.arguments = Array(node.dropFirst()) + [script.path, bundle]
@@ -562,7 +575,7 @@ final class DawnPlate: NSObject {
             kIOSurfaceWidth: width, kIOSurfaceHeight: height,
             kIOSurfaceBytesPerElement: half ? 8 : 4, kIOSurfaceBytesPerRow: row,
             kIOSurfacePixelFormat: half ? 0x5247_6841 : 0x4247_5241, // 'RGhA' (RGBA half) or 'BGRA'
-            kIOSurfaceIsGlobal: true,
+            kIOSurfaceIsGlobal: ports == nil,
         ]
         var made: [IOSurfaceRef] = []
         for _ in 0..<(options.inFlight + 3) {
@@ -795,6 +808,7 @@ final class DawnPlate: NSObject {
             m["width"] = options.size
             m["height"] = options.size
             m["dpr"] = 1
+            named.name(surfaces)
             send(m)
             stage("engineOpen")
         case "close":
@@ -802,6 +816,8 @@ final class DawnPlate: NSObject {
             // asked for until an open's engine says `ready`, so the wall keeps the last one.
             closes += 1
             engineReady = false
+            // An open written and not yet answered is closed with it: its `ready` ends no wait (13-native-6b-27f).
+            named.closed()
             frames.async { [weak self] in self?.asking = false }
             engineOpen = false
             heldOpen = nil
@@ -1016,13 +1032,16 @@ final class DawnPlate: NSObject {
     func took(_ m: [String: Any], line: Data) {
         if let type = m["type"] as? String {
             // Every `ready` answers one open, the oldest unanswered: the helper has looked that
-            // open's surfaces up and holds them itself now (13-native-6b-27). Said here and
-            // not under the guard below, because a second open's `ready` arrives with
-            // `engineReady` already set by the first's.
-            if type == "ready" { named.answered() }
-            // The engine's own voice (page mode): the page hears every typed line as the
-            // helper wrote it. Its `ready` starts the frames, and lets the waiting lines go;
-            // a later engine's `ready` (a second open) lets its own lines go, on the same link.
+            // open's surfaces up and holds them itself now (13-native-6b-27). One for an open
+            // the page has since closed (6b-27f) or opened again over (6b-27d) stops here: it
+            // ends no wait, stamps no launch reading and is not told to the page (6b-27g).
+            if type == "ready" {
+                let wanted = named.answered()
+                guard wanted, named.noneOwed(kept: heldOpen != nil) else { return }
+            }
+            // The engine's own voice (page mode): the page hears every other typed line as the
+            // helper wrote it. The wanted `ready` starts the frames and lets the waiting
+            // lines go.
             if type == "ready", !engineReady {
                 engineReady = true
                 // The canvas's box may have changed size while the open was unanswered, when no
@@ -1094,6 +1113,7 @@ final class DawnPlate: NSObject {
             kept += 1
             return
         }
+        drewLast = CACurrentMediaTime()
         drawn += 1
         if !options.draft { PlateMinuteMeter.shared.took(fed: feed != nil) }
         // The time the engine drew this frame at (the helper's clock): the frame clock's gaps.
@@ -1328,7 +1348,10 @@ final class DawnPlate: NSObject {
         let surfacePixels: [Int] = surfaces.first.map { [IOSurfaceGetWidth($0), IOSurfaceGetHeight($0)] } ?? []
         let drawablePixels: [Double] = under?.drawableSize ?? []
         let headroomScreen = window?.screen ?? under?.container.window?.screen ?? NSScreen.main
+        // What the surface on screen holds, read from its own pixels (13-native-1h-13).
+        let lit: Any = c.shown.map { seen(surfaces[$0]) as Any } ?? NSNull()
         var out: [String: Any] = [
+            "lit": lit,
             "grid": options.grid, "size": options.size, "steps": options.steps, "inFlight": options.inFlight, "seconds": seconds,
             "frames": c.drawn, "framesPerSecond": seconds > 0 ? Double(c.drawn) / seconds : 0,
             "refreshHz": vsyncs > 0 && seconds > 0 ? vsyncs / seconds : 0,
@@ -1378,8 +1401,27 @@ final class DawnPlate: NSObject {
         out["windows"] = PlateWindows.now(plate: window)
         out["appActive"] = NSApp.isActive
         out["refreshArrivals"] = frames.sync { () -> [String: Any] in arrivals.report }
+        // What keeps the reading honest (13-native-1h-13). `lit` is read from the surface last
+        // shown, and that surface stays lit after the helper has died or stopped drawing, and
+        // this file stays in the temp folder after the app has quit. So the report says whose
+        // it is, whether its helper has ended, and how long ago the last frame was drawn (-1
+        // before the first): `npm run plateseen` refuses each of those by name.
+        out["pid"] = Int(ProcessInfo.processInfo.processIdentifier)
+        out["helperEnded"] = helperEnded
+        out["frameAge"] = frames.sync { drewLast > 0 ? CACurrentMediaTime() - drewLast : -1 }
         if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: options.out)
+        }
+        // Then the page is asked what it paints over the box, and the report is written
+        // again with its answer (13-native-1h-13). Twice, a few milliseconds apart: a page
+        // that never answers still leaves the report above, and a reader that finds no
+        // `cover` reads the file once more.
+        under?.cover { [out, to = options.out] cover in
+            var covered = out
+            covered["cover"] = cover
+            if let data = try? JSONSerialization.data(withJSONObject: covered, options: [.prettyPrinted, .sortedKeys]) {
+                try? data.write(to: to)
+            }
         }
         if let url = options.png, let i = c.shown { writePNG(surfaces[i], to: url) }
         // The next report carries this grab's answer (the helper answers between frames).

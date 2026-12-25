@@ -90,6 +90,7 @@ import { cpus } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { makeFrameClock } from './dawnplate-clock.mjs';
 import { makeFilmSurfaces } from './dawnplate-film.mjs';
+import { surfaceRoute, surfaceWord } from './dawnplate-surfaces.mjs';
 
 const args = process.argv.slice(2);
 const bundle = args[0];
@@ -283,6 +284,13 @@ const surfaces = [];
  * into it is a validation error, and no frame (13-native-6b-11).
  */
 let surfaceIds = [], surfacesOn = null, surfacesW = 0, surfacesH = 0, surfacesLost = false, surfacesFormat = 'bgra8unorm';
+/*
+ * The last resize failed (13-native-6b-27b): the engine may have the new box
+ * while the surfaces are the old ones or none, so nothing is drawn until
+ * surfaces are laid again (openSurfaces clears it: a resize that works, or an
+ * open).
+ */
+let unsized = false;
 /* The engine's lifetimes, for the readback: opens, closes, resizes (6b-14), surfaces imported again on a new device, frames skipped while the device was gone. */
 // The engine device the film's counts last heard of (see `film.down` in the draw).
 let filmDevice = null;
@@ -338,14 +346,14 @@ async function handle(m) {
     return;
   }
   if (m.open) {
-    if (typeof dawn.importIOSurface !== 'function') throw new Error('this dawn.node has no importIOSurface: build it with mac/dawn/build.sh');
+    surfaceRoute(dawn); // throws, by name, if this dawn.node cannot import the way the app hands its surfaces (13-native-6a-1)
     ({ size, steps = 1 } = m.open);
     width = height = size;
     run = await plate.openClassic(m.open.N ?? 512, m.open.seed ?? 5);
     run.device.addEventListener('uncapturederror', (e) => say({ gpuError: e.error.message.slice(0, 300) }));
     await openSurfaces(run.device, m.open.surfaces, 'bgra8unorm'); // the classic plate draws 8-bit only (6b-9 is the engine's)
     const adapter = await gpu.requestAdapter();
-    say({ ready: { adapter: adapter?.info?.description ?? '', features: [...run.device.features], surfaces: surfaces.length } });
+    say({ ready: { adapter: adapter?.info?.description ?? '', features: [...run.device.features], surfaces: surfaces.length, by: surfaceRoute(dawn).by } });
   } else if (m.draw !== undefined) {
     const i = m.draw, n = ++frame;
     // The frame's time, on the display's clock when the app stamped the ask (13-native-7, scripts/dawnplate-clock.mjs).
@@ -372,6 +380,11 @@ async function handle(m) {
       const d = (filmDevice = app.device);
       film.down(false);
       d.lost.then(() => { if (filmDevice === d) film.down(true); });
+    }
+    if (app && unsized) {
+      // The resize before this failed and was answered so: a frame here is not drawn and keeps the last, rather than a bare error that would leave the app's frame in flight.
+      drawn(i, n, 0, performance.now(), performance.now(), { drew: false, display: '', kept: true, ts });
+      return;
     }
     if (app && surfacesOn !== app.device) {
       // The engine replaced a lost device (6b-11): the surfaces again, on the new one, before it draws into them.
@@ -461,7 +474,7 @@ function drawn(i, n, encodeMs, submitted, at, more) {
  * on a host with no screen.
  */
 async function openSurfaces(device, ids, format = surfacesFormat) {
-  surfaceIds = [...ids]; surfacesOn = device; surfacesW = width; surfacesH = height; surfacesLost = false; surfacesFormat = format;
+  surfaceIds = [...ids]; surfacesOn = device; surfacesW = width; surfacesH = height; surfacesLost = false; surfacesFormat = format; unsized = false;
   device.lost.then(() => { if (surfacesOn === device) surfacesLost = true; });
   // The app's engine warmed itself in openApp (two frames into its own texture); 6a's lab plate warms here.
   if (!app) {
@@ -473,7 +486,8 @@ async function openSurfaces(device, ids, format = surfacesFormat) {
   for (const old of surfaces) if (old.own) old.texture.destroy();
   surfaces.length = 0;
   if (ids.length) {
-    if (typeof dawn.importIOSurface !== 'function') throw new Error('this dawn.node has no importIOSurface: build it with mac/dawn/build.sh');
+    // By number, or by a mach port from the service the app named (13-native-6a-1, scripts/dawnplate-surfaces.mjs).
+    const route = surfaceRoute(dawn);
     for (const id of ids) {
       /*
        * The format as a fifth argument (13-native-6b-9): a dawn.node built
@@ -481,10 +495,11 @@ async function openSurfaces(device, ids, format = surfacesFormat) {
        * on half-float surfaces would draw a garbled plate, so a texture not
        * in the asked format is refused here, by name.
        */
-      const s = dawn.importIOSurface(device, id, width, height, format);
+      const s = route.open(device, id, width, height, format);
       if (s.texture.format !== format) throw new Error(`the surface imported as ${s.texture.format}, not ${format}: rebuild dawn.node with mac/dawn/build.sh`);
       surfaces.push({ ...s, used: false });
     }
+    console.error(surfaceWord(route, ids.length)); // to the app's own stderr: which way this run's surfaces came
   } else {
     /*
      * TEXTURE_BINDING as well as COPY_SRC: the app's engine configures its
@@ -546,9 +561,22 @@ async function resizeTo(r) {
   if (!app) { say({ resized: null, error: 'no engine to resize' }); return; }
   const whole = (v) => Number.isInteger(v) && v > 0;
   const named = Array.isArray(r.pixels) && r.pixels.length === 2 && r.pixels.every(whole) ? { width: r.pixels[0], height: r.pixels[1] } : null;
-  ({ width, height } = named ?? surfacePixels(r.width, r.height, r.dpr));
-  const canvas = app.resize(Number(r.width), Number(r.height), Number(r.dpr) > 0 ? Number(r.dpr) : 1, named ?? undefined);
-  await openSurfaces(app.device, r.surfaces ?? surfaceIds);
+  let canvas;
+  try {
+    ({ width, height } = named ?? surfacePixels(r.width, r.height, r.dpr));
+    canvas = app.resize(Number(r.width), Number(r.height), Number(r.dpr) > 0 ? Number(r.dpr) : 1, named ?? undefined);
+    await openSurfaces(app.device, r.surfaces ?? surfaceIds);
+  } catch (e) {
+    /*
+     * A failed resize is answered as a resize (13-native-6b-27b). The bare
+     * `error` line the input chain says for a throw is not an answer the app
+     * knows one by: its "a resize is on its way" mark came down at `resized`
+     * alone, so it asked for no frame until a later resize worked.
+     */
+    unsized = true;
+    say({ resized: null, error: String(e?.stack ?? e).slice(0, 600) });
+    return;
+  }
   lives.resizes++;
   say({ resized: { width, height, points: { width: Number(r.width), height: Number(r.height) }, dpr: r.dpr, canvas, surfaces: surfaces.length } });
 }

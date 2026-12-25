@@ -69,6 +69,12 @@ export interface MacroField {
   vy?: Float32Array;
   /** Grid edge length (density.length === size * size). */
   size: number;
+  /**
+   * Middle of the ferrofluid drop in plate coordinates (0..1), when Follow
+   * should ride the dark drop instead of the dye it pushed aside (PLAN 29e).
+   * Null or omitted keeps Follow on the dye.
+   */
+  drop?: { x: number; y: number } | null;
 }
 
 export interface MacroCameraOptions {
@@ -208,6 +214,8 @@ export class MacroCamera {
   private lastSize = 0;
   /** Hold and Follow coming in on bare glass go to liquid first (macroLanding.ts, QA-32). */
   private readonly land = newLanding();
+  /** True on frames Follow rode `field.drop`, so transitioning from dye resets the lead velocity. */
+  private hadDrop = false;
 
   /**
    * The jitter on which drop wins a cut and how long the shot holds. Seeded
@@ -233,6 +241,7 @@ export class MacroCamera {
     this.whipLeft = 0;
     this.lastAimX = NaN;
     this.lastAimY = NaN;
+    this.hadDrop = false;
     clearLanding(this.land, true);
   }
 
@@ -443,6 +452,8 @@ export class MacroCamera {
     this.punchLeft = Math.max(0, this.punchLeft - step / 0.6);
     if (opts.beat && m.bass > 0.6) this.punchLeft = Math.max(this.punchLeft, (m.bass - 0.6) * 2.5 * m.move);
 
+    const drop = mode === 'follow' && field.drop && Number.isFinite(field.drop.x) && Number.isFinite(field.drop.y)
+      ? field.drop : null;
     // A hand moving the aim during the closeup is where it wants to look,
     // liquid or not: it is no longer coming in.
     if (aimMoved && !first) clearLanding(this.land, false);
@@ -458,25 +469,38 @@ export class MacroCamera {
     // Regular shows more, never less, of what was being looked at.
     else if (isScaleCut(this.smoothZoom, opts.zoom) && opts.zoom > this.smoothZoom) clearLanding(this.land, true);
     const riding = mode === 'follow' && !first;
-    const landed = steerLanding(this.land, field, ax, ay, opts,
+    // While Follow rides a ferrofluid drop, skip bare-glass dye landing: the
+    // drop pushes dye out of its spot, so landing on dye would yank it away.
+    const landed = drop ? false : steerLanding(this.land, field, ax, ay, opts,
       riding ? this.beadX : NaN, riding ? this.beadY : NaN, size * EDGE_MARGIN, step);
-    const settled = settledLanding(this.land, size);
-    if (settled) opts.onLand?.(settled.x, settled.y);
-    const wantX = Number.isFinite(this.land.x) ? this.land.x : ax;
-    const wantY = Number.isFinite(this.land.y) ? this.land.y : ay;
+    if (!drop) {
+      const settled = settledLanding(this.land, size);
+      if (settled) opts.onLand?.(settled.x, settled.y);
+    }
+    const wantX = !drop && Number.isFinite(this.land.x) ? this.land.x : ax;
+    const wantY = !drop && Number.isFinite(this.land.y) ? this.land.y : ay;
 
     let targetX = wantX, targetY = wantY;
     if (mode === 'follow') {
-      if (aimMoved || landed) this.lockNear(field, wantX, wantY);
-      const tracked = this.recenter(field);
-      // Lost it (it thinned away, or ran into the wall): find what is nearest
-      // where it was, rather than cutting across the plate.
-      if (tracked.mass < this.beadMass * 0.18 || tracked.mass < 0.5) this.lockNear(field, this.beadX, this.beadY);
+      if (drop) {
+        if (!this.hadDrop) { this.leadVx = 0; this.leadVy = 0; this.leadFromX = NaN; this.leadFromY = NaN; }
+        this.hadDrop = true;
+        this.beadX = clamp(drop.x, 0, 1) * size;
+        this.beadY = clamp(drop.y, 0, 1) * size;
+      } else {
+        this.hadDrop = false;
+        if (aimMoved || landed) this.lockNear(field, wantX, wantY);
+        const tracked = this.recenter(field);
+        // Lost it (it thinned away, or ran into the wall): find what is nearest
+        // where it was, rather than cutting across the plate.
+        if (tracked.mass < this.beadMass * 0.18 || tracked.mass < 0.5) this.lockNear(field, this.beadX, this.beadY);
+      }
       const margin = size * EDGE_MARGIN;
       this.beadX = clamp(this.beadX, margin, size - margin);
       this.beadY = clamp(this.beadY, margin, size - margin);
       [targetX, targetY] = this.leadTarget(step, opts.chase);
     } else {
+      this.hadDrop = false;
       this.beadX = wantX; this.beadY = wantY;
     }
     if (first || landed) { this.camX = targetX; this.camY = targetY; }
@@ -721,6 +745,50 @@ export class MacroCamera {
     if (half >= 0.5) return 0.5;
     return clamp(c, half, 1 - half);
   }
+}
+
+/**
+ * Reusable flood-fill scratch for `ferroDropAt`, grown only when the caller's
+ * field grows so polling makes no garbage in the frame loop.
+ */
+let dropSeen = new Uint8Array(0);
+let dropStack = new Int32Array(0);
+
+/**
+ * Middle of the biggest connected body of ferrofluid (>= 0.5) in a square
+ * phase field (0 clear, 1 full), in plate coordinates (0..1), leaving out
+ * smaller detached droplets; null when there is none (PLAN 29e).
+ */
+export function ferroDropAt(phase: Float32Array, size: number): { x: number; y: number } | null {
+  if (!(size > 0) || !Number.isInteger(size)) return null;
+  const total = size * size;
+  if (phase.length < total) return null;
+  if (dropSeen.length < total) {
+    dropSeen = new Uint8Array(total);
+    dropStack = new Int32Array(total);
+  }
+  dropSeen.fill(0, 0, total);
+  let bestCount = 0, bestX = 0, bestY = 0;
+  for (let k = 0; k < total; k++) {
+    if (dropSeen[k] || !(phase[k] >= 0.5)) continue;
+    let top = 0, count = 0, sx = 0, sy = 0;
+    dropSeen[k] = 1;
+    dropStack[top++] = k;
+    while (top > 0) {
+      const c = dropStack[--top];
+      const i = c % size;
+      const j = (c - i) / size;
+      count++;
+      sx += i + 0.5;
+      sy += j + 0.5;
+      if (i > 0 && !dropSeen[c - 1] && phase[c - 1] >= 0.5) { dropSeen[c - 1] = 1; dropStack[top++] = c - 1; }
+      if (i < size - 1 && !dropSeen[c + 1] && phase[c + 1] >= 0.5) { dropSeen[c + 1] = 1; dropStack[top++] = c + 1; }
+      if (j > 0 && !dropSeen[c - size] && phase[c - size] >= 0.5) { dropSeen[c - size] = 1; dropStack[top++] = c - size; }
+      if (j < size - 1 && !dropSeen[c + size] && phase[c + size] >= 0.5) { dropSeen[c + size] = 1; dropStack[top++] = c + size; }
+    }
+    if (count > bestCount) { bestCount = count; bestX = sx; bestY = sy; }
+  }
+  return bestCount > 0 ? { x: bestX / bestCount / size, y: bestY / bestCount / size } : null;
 }
 
 type CameraMode = 'hold' | 'follow' | 'auto';

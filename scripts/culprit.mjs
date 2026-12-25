@@ -32,10 +32,13 @@
 //
 // From the newest deploy where the check is red (or the one named with
 // --run), it walks older deploys of main until the check last printed ✓.
-// Since PLAN.md 19ak-70 a deploy runs only the lab and browser checks its
-// merge reaches, when they are few, and the nightly sweep (sweep.yml) runs
-// them all: both are walked as one list, newest first, and each is named as
-// a deploy or a sweep in the report.
+// Main's checks are their own workflow since 2026-12-25 (mainchecks.yml, one
+// run per batch of merges; they were jobs of the deploy before). A run does only the lab and browser checks its merges
+// reach, when they are few, and the nightly sweep (sweep.yml) runs them all
+// (19ak-70). All three workflows are walked as one list, newest first, and
+// each run is named as checks, a sweep or a deploy in the report; a deploy
+// from after the move holds no check, so it is stepped over as "did not run".
+// "Deploy" below means whichever of the three ran the check.
 // The oldest red of that unbroken run is where it went red; the green below
 // it is the last good tree. The pull requests merged between the two are the
 // suspects, and each is set against what the check reads: its own scripts and
@@ -279,52 +282,88 @@ function pickChecks(text) {
   return { man, list };
 }
 
-// The workflows whose runs on main carry `Checks / …` jobs: every merge's
-// deploy, and the nightly sweep of every lab and browser check (19ak-70b).
-export const WORKFLOWS = ['deploy.yml', 'sweep.yml'];
+// The workflows whose runs on main carry `Checks / …` jobs: main's own batched
+// run, the nightly sweep of every lab and browser check (19ak-70b), and the
+// deploys, which carried main's checks until 2026-12-25. A deploy since then has
+// none and is left out (withoutBareDeploys); once forty newer runs of the other
+// two cover the window that matters, the deploys can go.
+export const WORKFLOWS = ['mainchecks.yml', 'sweep.yml', 'deploy.yml'];
 
 // One list of main's runs from several workflows, newest first, each marked
-// with the kind it is ("sweep" or "deploy") so the report says which ran it.
+// with the kind it is ("checks", "sweep" or "deploy") so the report says which ran it.
 export function newestFirst(lists) {
   return lists.flat()
-    .map((r) => ({ ...r, kind: /\/sweep\.yml(@|$)/.test(r.path ?? '') ? 'sweep' : 'deploy' }))
+    .map((r) => ({ ...r, kind: { sweep: 'sweep', mainchecks: 'checks' }[/\/(sweep|mainchecks)\.yml(@|$)/.exec(r.path ?? '')?.[1]] ?? 'deploy' }))
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
 }
 
-// Main's completed deploys and sweeps, newest first, from the run `at` (an
+// Without the deploys that could not have run a check: every one made after the
+// first of main's own check runs. Merges outnumber suites several to one, so
+// left in they fill the runs a walk reads (forty, for --standing) and a red
+// that has stood for days shows only its newest few runs.
+export function withoutBareDeploys(list) {
+  const first = Math.min(...list.filter((r) => r.kind === 'checks').map((r) => Date.parse(r.created_at)));
+  return list.filter((r) => r.kind !== 'deploy' || Date.parse(r.created_at) < first);
+}
+
+// The runs read: the newest `back`, and past them the next `sweeps` sweeps.
+// Since 12-24 (50h-10) the Mac shards run in the nightly sweep only, and
+// forty runs of main are a day or so of batches, so the standing report
+// (19ak-77b) asks for the sweeps before them as well: those are where a Mac's
+// earlier readings are. The walk of one check asks for none, as before.
+export const windowOf = (list, back, sweeps = 0) => [...list.slice(0, back), ...list.slice(back).filter((r) => r.kind === 'sweep').slice(0, sweeps)];
+
+// How many of a workflow's listed runs the window can use: all of them when
+// the report starts at the newest run, only those at or before the run asked
+// for when it starts further back (run ids rise with time, across workflows).
+// The listing used to stop at the first page that held `back` runs, counted
+// from the newest. Measured 2026-12-25 on `--standing --run` of deploy 2143,
+// a day old: it read 37 runs, then 33 a few hours later, as newer deploys
+// pushed that run down the one page of 100, and four checks' earlier readings
+// fell off the end with them; another day and the run would not have been
+// found at all. So the pages are read until the run asked for has a whole
+// window behind it.
+export const inHand = (mine, at) => (at ? mine.filter((r) => Number(r.id) <= Number(at)).length : mine.length);
+
+// Main's completed check runs, sweeps and (older) deploys, newest first, from the run `at` (an
 // id) back, `back` of them. Shared by walkOne and --standing.
-export async function mainRuns(back, at = null) {
+export async function mainRuns(back, at = null, { sweeps = 0 } = {}) {
   const runs = [];
   for (const wf of WORKFLOWS) {
     const mine = [];
-    for (let page = 1; mine.length < back && page <= 10; page++) {
+    for (let page = 1; inHand(mine, at) < back + sweeps && page <= 10; page++) {
       let res;
-      try { res = await api(`actions/workflows/${wf}/runs?branch=main&status=completed&per_page=100&page=${page}`); } catch (e) { if (wf === 'deploy.yml') throw e; break; }
+      try { res = await api(`actions/workflows/${wf}/runs?branch=main&status=completed&per_page=100&page=${page}`); } catch (e) {
+        // Main's checks run in mainchecks.yml, so a walk without it would name
+        // a culprit from the sweeps alone: say so instead. A 404 is the one
+        // exception, a history from before that workflow was on main.
+        if (wf === 'mainchecks.yml' && !/\b404\b/.test(e.message)) throw e;
+        break;
+      }
       const list = res.workflow_runs ?? [];
       mine.push(...list);
       if (list.length < 100) break;
     }
     runs.push(mine);
   }
-  let list = newestFirst(runs);
+  let list = withoutBareDeploys(newestFirst(runs));
   // A sweep's own culprit job runs while its run is still in progress, so the
   // run named with --run may not be among the completed ones: read it alone.
   if (at && !list.some((r) => String(r.id) === String(at))) {
     try { list = newestFirst([list, [await api(`actions/runs/${at}`)]]); } catch { /* said below */ }
   }
-  if (at) { const i = list.findIndex((r) => String(r.id) === String(at)); if (i < 0) throw new Error(`run ${at} is not among the last ${list.length} deploys and sweeps of main`); list = list.slice(i); }
-  list = list.slice(0, back);
-  return list;
+  if (at) { const i = list.findIndex((r) => String(r.id) === String(at)); if (i < 0) throw new Error(`run ${at} is not among the last ${list.length} check runs, sweeps and deploys of main`); list = list.slice(i); }
+  return windowOf(list, back, sweeps);
 }
 
 async function walkOne(check, man, { at, back, line }) {
   const mac = man.shards.mac.includes(check.shard);
   const jobName = `Checks / ${mac ? 'WebGPU (macOS)' : 'Measure'} · ${check.shard}`;
-  // Since PLAN.md 19ak-70 a deploy runs only the lab and browser checks its
-  // merge reaches, and only when they are few; the rest run in the nightly
+  // Since PLAN.md 19ak-70 main's own run does only the lab and browser checks
+  // its merges reach, and only when they are few; the rest run in the nightly
   // sweep (sweep.yml), which calls the same checks.yml, so its jobs carry the
-  // same names. Both are read, newest first, so a red first seen by the sweep
-  // walks back through the deploys that ran the check and the sweeps before.
+  // same names. All are read, newest first, so a red first seen by the sweep
+  // walks back through the runs that ran the check and the sweeps before.
   const list = await mainRuns(back, at);
   const read = await pool(list, 6, async (run) => {
     const jobs = (await api(`actions/runs/${run.id}/jobs?per_page=100`)).jobs ?? [];
@@ -367,9 +406,9 @@ function print({ check, jobName, read, walk, ranked, same, verdict: v }, pad = '
   const at = (r) => `${r.kind ?? 'deploy'} ${r.number} ${r.sha.slice(0, 7)} ${r.when.slice(0, 16).replace('T', ' ')}Z${r.runner ? ` on ${r.runner}` : ''}`;
   const console = { log: (t) => globalThis.console.log(`${pad}${t}`) };
   if (check) console.log(`check   ${check.name} (${jobName})`);
-  if (read) console.log(`read    ${read.length} runs of main (deploys and sweeps), ${read.filter((r) => r.state === 'absent').length} did not run it`);
+  if (read) console.log(`read    ${read.length} runs of main (its checks, sweeps and older deploys), ${read.filter((r) => r.state === 'absent').length} did not run it`);
   if (walk.start && !walk.notRed) {
-    console.log(`red     ${at(walk.start)}${walk.streak > 1 ? `, red on ${walk.streak} deploys running` : ''}`);
+    console.log(`red     ${at(walk.start)}${walk.streak > 1 ? `, red on ${walk.streak} runs in a row` : ''}`);
     console.log(`first   ${at(walk.first)}`);
     if (walk.green) console.log(`green   ${at(walk.green)} (last ✓)`);
   }
@@ -430,7 +469,7 @@ async function main() {
   if (opt('--reds')) return reds(opt('--reds'), Number(opt('--back') ?? 40));
   if (args.includes('--standing')) {
     const { standingReport } = await import('./standingreds.mjs');
-    await standingReport({ at: opt('--run'), back: Number(opt('--back') ?? 40), json: args.includes('--json') }, { mainRuns, api, jobLog, pool });
+    await standingReport({ at: opt('--run'), back: Number(opt('--back') ?? 40), json: args.includes('--json') }, { mainRuns, api, jobLog, pool, macOf });
     return;
   }
   const text = opt('--check');
@@ -501,7 +540,21 @@ async function selftest() {
     [{ id: 20, path: '.github/workflows/sweep.yml', created_at: '2026-12-22T11:17:00Z' }],
   ]);
   say(mixed.map((r) => r.id).join() === '30,20,10' && mixed[1].kind === 'sweep' && mixed[0].kind === 'deploy', `the nightly sweep is walked between the deploys around it, marked as a sweep (got ${mixed.map((r) => `${r.id}:${r.kind}`).join(' ')})`);
+  const cut = withoutBareDeploys(newestFirst([
+    Array.from({ length: 50 }, (_, i) => ({ id: 100 + i, path: '.github/workflows/deploy.yml', created_at: `2026-12-26T00:${String(i + 1).padStart(2, '0')}:00Z` })),
+    [{ id: 2, path: '.github/workflows/mainchecks.yml', created_at: '2026-12-26T00:00:00Z' }, { id: 1, path: '.github/workflows/deploy.yml', created_at: '2026-12-22T00:00:00Z' }],
+  ]));
+  say(cut.map((r) => r.id).join() === '2,1', `fifty deploys that ran no check do not crowd out the runs that did; one from before main's own runs stays (got ${cut.map((r) => r.id).join()})`);
+  say(withoutBareDeploys(mixed).length === 3, 'control: with no run of main\'s own, every deploy is walked');
+  say(newestFirst([[{ id: 2, path: '.github/workflows/mainchecks.yml', created_at: '2026-12-25T00:00:00Z' }]])[0].kind === 'checks', "a run of main's own checks is named so");
+  say(WORKFLOWS[0] === 'mainchecks.yml' && existsSync(join(ROOT, '.github/workflows/mainchecks.yml')), "main's checks are walked, and their workflow exists");
   say(newestFirst([[{ id: 1, path: '.github/workflows/deploy.yml', created_at: '2026-12-22T00:00:00Z' }]])[0].kind === 'deploy', 'control: a deploy alone is a deploy');
+  // 19ak-77b: the standing report's window. Six runs newest first, sweeps at
+  // the third, fifth and sixth places.
+  const six = ['deploy', 'deploy', 'sweep', 'deploy', 'sweep', 'sweep'].map((kind, i) => ({ id: 6 - i, kind }));
+  say(windowOf(six, 2, 2).map((r) => r.id).join() === '6,5,4,2', `the standing report's window is the newest runs and, past them, the sweeps before (19ak-77b): 2 runs and 2 sweeps of six read ${windowOf(six, 2, 2).map((r) => r.id).join()} (bar 6,5,4,2)`);
+  say(windowOf(six, 2).map((r) => r.id).join() === '6,5' && windowOf(six, 4, 1).map((r) => r.id).join() === '6,5,4,3,2', 'control: asked for no sweeps the window is the newest runs alone, and a sweep inside it is not read twice');
+  say(inHand([{ id: 9 }, { id: 7 }, { id: 5 }], '7') === 2 && inHand([{ id: 9 }, { id: 7 }, { id: 5 }], null) === 3 && inHand([{ id: 9 }], 7) === 0, 'the listing counts, towards a window that starts at an older run, only the runs at or before it (so it reads on past the first page): 2 of 3 at run 7, all 3 at the newest, none of a page that is all newer');
   say(WORKFLOWS.includes('sweep.yml') && existsSync(join(ROOT, '.github/workflows/sweep.yml')), 'the sweep workflow walked here exists');
 
   const commits = [
@@ -527,7 +580,7 @@ async function selftest() {
   say(real.ownEntry({ sha: '0000000000000000000000000000000000000000' }) === false, 'a commit whose tree is not here is not claimed to have changed the entry');
   say(prOf('Fix the thing (#1642)') === 1642 && prOf('Merge branch main') === null, 'the PR number is read from a squash subject, and only from one');
   const { standingSelftest } = await import('./standingreds.mjs');
-  standingSelftest(say);
+  await standingSelftest(say, { macOf, pool });
   console.log(bad ? `${bad} FAIL` : 'culprit: all ok');
   process.exitCode = bad ? 1 : 0;
 }

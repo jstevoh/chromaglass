@@ -176,11 +176,27 @@ export interface ResizeMsg { type: 'resize'; width: number; height: number; dpr:
  * The look's settings that changed, as a patch: never the whole object after
  * `open` (it is about 6 KB, and a fader would send it sixty times a second).
  * A desk's or a preset's changes go at most once a page frame. A MIDI
- * fader's ride (`source: 'ride'`) goes at once, from the MIDI handler, with
- * the driver's time in `at`: today the frame asks `ride()` for it, so a fader
- * lands on the frame after the handler ran; stamped, it lands where it moved.
+ * fader's ride (`source: 'ride'`) goes at once, from the write the MIDI
+ * handler makes, with the driver's time in `at` (50d-5b-1; the page's sender
+ * is `components/plateRide.ts`): its patch is the whole overlay the ride lays
+ * over the look just then, and an empty one ends the ride. A write held by
+ * Input Delay goes when it comes due, stamped with that time.
+ *
+ * `gone` (50d-5b-2) names the settings the look no longer has: a look laid
+ * without one of the optional settings takes the key away, and the plate must
+ * go back to that setting's own default. The patch cannot say so by itself.
+ * On the page a key taken away was a key left `undefined` in the patch, which
+ * a worker's structured clone keeps and every JSON codec drops (the Mac
+ * helper's lines, the script message handler), so the helper kept drawing the
+ * old value with nothing to tell it otherwise. A list of names is plain JSON,
+ * a few bytes on the rare message that needs it, and absent on every other:
+ * a receiver that does not read it (a helper built before it) keeps the key,
+ * which is what it did before.
  */
-export interface SettingsMsg { type: 'settings'; at: SenderMs; source: InputSource; patch: Partial<VisualizerSettings> }
+export interface SettingsMsg {
+  type: 'settings'; at: SenderMs; source: InputSource; patch: Partial<VisualizerSettings>;
+  gone?: (keyof VisualizerSettings)[];
+}
 
 /**
  * What the desk holds that is not the look: the layer, liquid and tool in
@@ -250,7 +266,11 @@ export interface WireGesture {
 export interface GestureMsg { type: 'gesture'; at: SenderMs; source: InputSource; gesture: WireGesture }
 
 /** What a look, a preset or a plate carries besides its settings (the handle's `extras`). */
-export interface PresetExtras { contract?: number[] | null; injectStyles?: string[] | null; liquids?: string[] | null }
+// `fromPreset` is the built-in a saved look was copied from. It rides with the
+// dyes because a worker, the Mac's helper and a cast screen have no list of
+// saved looks to ask, and everything keyed by a built-in's id (lib/lookOrigin)
+// has to answer for the copy there too.
+export interface PresetExtras { contract?: number[] | null; injectStyles?: string[] | null; liquids?: string[] | null; fromPreset?: string | null }
 
 /**
  * The handle's acts, one `op` each (components/visualizerHandle.ts). The
@@ -451,7 +471,16 @@ export type EngineEvent =
    * `setStage`): the page fits its canvas inside its box while it is (PLAN
    * 50d-5d-2; it was a state setter the page lent the engine).
    */
-  | { event: 'staged'; staged: boolean };
+  | { event: 'staged'; staged: boolean }
+  /**
+   * The first frame drawn after the plate stepped (with the show paused, the
+   * first frame drawn at all): what the opening picture was covering for
+   * (`introPlateFrame` in `lib/intro.ts`). Said only by an engine that runs
+   * away from the page, a worker or the Mac app's helper, whose frame loop has
+   * no document to take the picture down in (13-native-1h-13: under the helper
+   * it stood over a lit plate for its whole sixty second cap).
+   */
+  | { event: 'plateFrame' };
 export interface EventMsg { type: 'event'; at: SenderMs; event: EngineEvent }
 
 /** The answer to an `ask`, a `command` with an id, or a `render` act; `error` in place of `value` when it failed. */
@@ -461,7 +490,7 @@ export type AnswerValue =
   | { what: 'macroCentre'; centre: { x: number; y: number } | null }
   | { what: 'layerReport'; layers: { index: number; fill: number; colour: string }[] }
   | { what: 'dyeRoom'; room: number }
-  | { what: 'describePlate'; contract: number[] | null; injectStyles: string[]; liquids: string[] }
+  | { what: 'describePlate'; contract: number[] | null; injectStyles: string[]; liquids: string[]; fromPreset: string | null }
   | { what: 'plateReading'; reading: { wetness: number; colour: [number, number, number]; cells: number[]; flow: number; swirl: number } | null }
   | { what: 'digest'; digest: FrameDigest | null }
   | { what: 'debug'; value: unknown }

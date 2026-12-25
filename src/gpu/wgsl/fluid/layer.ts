@@ -22,20 +22,29 @@
  *
  * The equations. With H = h / h₀ the layer's thickness over its resting depth,
  * Π the surface pressure of the film (the tension it removes, wet.ts `filmAt`),
- * μ the carrier's viscosity, ρ g the weight:
+ * μ the carrier's viscosity, ρ g the weight, σ the water's surface tension:
  *
  *   ∂h/∂t + ∇·q = 0,   q = h² ∇Π / (2 μ)  [Couette: the stress drags the layer]
- *                          − ρ g h³ ∇h / (3 μ)  [Poiseuille: gravity levels it]
+ *                          − ρ g h³ ∇p / (3 μ)  [Poiseuille: its own head levels it]
  *
  * and the surface (which carries the film, ∂Γ/∂t + ∇·(Γ u_s) = 0) moves at
  *
- *   u_s = h ∇Π / μ − ρ g h² ∇h / (2 μ).
+ *   u_s = h ∇Π / μ − ρ g h² ∇p / (2 μ).
  *
- * In grid units per sub-step, with kM = h₀ Δt / (2 μ Δx²) and
- * kG = ρ g h₀³ Δt / (3 μ Δx²) (wet layer, `stepLayer` in gpu/fluid/layer.ts):
+ * p is the layer's own pressure head, its height less what the surface's
+ * curvature holds up: p = h − (σ / ρ g) ∇²h, with √(σ / ρ g) = 2.7 mm water's
+ * capillary length. The second half is capillary levelling (PLAN 47g-2). Over
+ * a centimetre it is a few percent of gravity's; over the rim's own front, a
+ * millimetre or two wide, it is the larger of the two, and it is what rounds
+ * the rim and sets its width in millimetres whatever the grid.
  *
- *   T   = kM H_f² ΔΠ + kG H_f³ ΔH        (volume through a face, in H)
- *   v_s = 2 kM H_f ΔΠ + 1.5 kG H_f² ΔH    (surface cells moved through a face)
+ * In grid units, with kM = h₀ Δt / (2 μ Δx²), kG = ρ g h₀³ Δt / (3 μ Δx²)
+ * (`stepLayer` in gpu/fluid/layer.ts) and P = H − ℓ² ∇²H, ℓ² = σ / (ρ g Δx²)
+ * the capillary length squared in cells (3 at 128 across the 200 mm plate, 48
+ * at 512):
+ *
+ *   T   = kM H_f² ΔΠ + kG H_f³ ΔP        (volume through a face, in H)
+ *   v_s = 2 kM H_f ΔΠ + 1.5 kG H_f² ΔP    (surface cells moved through a face)
  *
  * with H_f the face's mean thickness and Δ the difference across the face
  * (here minus there, so a positive value flows from here to there).
@@ -46,15 +55,55 @@
  * as RM-D's does. Every face is computed the same way by the two cells that
  * share it, so H, the dye and the film are conserved to rounding.
  *
- * Shortcuts, named (PLAN 47g-2): the capillary term (σ h³ ∇∇²h / 3μ), which
- * rounds the rim on a scale under a millimetre, is left out; the gravity face
- * conductance is capped at LAYER_GRAVITY_CAP and the volume through a face at
- * LAYER_FACE_LIMIT of the giving cell, so a coarse step can never drive H
- * negative (the sub-step count keeps both from biting in the drop's own range);
- * the surface velocity is clamped at 0.22 of a cell a sub-step, as RM-D's is.
+ * Why the levelling is implicit (PLAN 47g-2). Levelling is a diffusion of H
+ * with a fourth-order part: the fastest mode on the grid decays at
+ * 8 kG H³ (1 + 8 ℓ²) a step, which at a sixtieth of a second is 2.4 at 128
+ * on 0.3 mm and past 10⁴ at 512 on 1 mm, where an explicit step is stable
+ * only under 2. The layer used to
+ * leave the capillary part out and cap the gravity face conductance at 0.06
+ * (`LAYER_GRAVITY_CAP`), which slowed levelling below the real rate on fine
+ * grids and deep layers. Now each step first solves, once, the linearly
+ * implicit system for the layer after the step, u, and its pressure head, p,
  *
+ *   u − ∇·(M ∇p) = H,   p − u + ℓ² ∇²u = 0,   M = kG H_f³ on each face,
+ *
+ * and the sub-steps then move the layer, the dye and the film down that p,
+ * held still for the step, beside the film's pull, which stays explicit. A
+ * pressure solved for the end of the step cannot overshoot, so no cap is
+ * needed and a deep layer levels at its real rate; the conductance H_f³ is the
+ * step's own (the scheme is first order in time, like the rest of the layer).
+ *
+ * How it is solved: geometric multigrid on the pair (u, p), two V(2,2)
+ * cycles a step with p started from the last step's. Each cell's two unknowns
+ * are solved together (a 2×2 block, red cells then black) because eliminating
+ * either one leaves a fourth-order operator a point smoother does not damp.
+ * The coarse grids take the fine grid's FACE conductances and open weights,
+ * averaged over the two fine faces behind each coarse face, not a conductance
+ * from the averaged H: the thin floor behind a rim is one or two cells wide,
+ * and a cell average opens a path the fine grid does not have (measured on a
+ * CPU model of this solve: with cell averages the residual stalls or grows
+ * from 512 on 1 mm; with face averages each cycle leaves 0.09–0.37 of it from
+ * 128 to 1024). Restriction is the mean of four cells' residuals, prolongation
+ * the parent's correction added to each open child; the coarsest grid (4 to 7
+ * cells across) takes eight sweeps.
+ *
+ * Shortcuts, named: the volume through a face is held at LAYER_FACE_LIMIT of
+ * the giving cell, so a coarse step can never drive H negative; the surface
+ * velocity is clamped at 0.22 of a cell a sub-step, as RM-D's is; the film's
+ * pull is explicit, so past the sub-step ceiling (gpu/fluid/layer.ts) its
+ * fastest faces are held by that limit (PLAN 47g-11); capillarity uses clean
+ * water's σ under the film too, which lowers it by up to a third (47g-12).
+ *
+ *   - `layerCoef`, `layerCoarsen`: the solve's face conductances and open
+ *     weights (+x, +y of each cell: M_x, M_y, w_x, w_y), on the plate's grid
+ *     from H and on each coarser grid from the one above.
+ *   - `layerStart`: the solve's first guess (u = H, p from the last step or,
+ *     cold, H − ℓ² ∇²H) and its right side, as (u, p, f, g).
+ *   - `layerSmooth`, `layerRestrict`, `layerProlong`: the multigrid's sweep
+ *     of one colour, its residual taken down a grid and its correction brought
+ *     back up. These take their grid's size from `A.a.x`, not `S.n`.
  *   - `layerH` (`r32float`): one sub-step of the layer's thickness H.
- *   - `layerMove`: one sub-step of a carried field (bound at 6) through the
+ *   - `layerMove`: one sub-step of a carried field (bound at 7) through the
  *     same faces. `A.a.w` 0 moves the dye with the volume (amount ∝ c·h: what
  *     the eye sees through the layer), conservative and never negative;
  *     `A.a.w` 1 moves the film (`rgba32float` Γ, Γ·S₀, tracer) with the
@@ -65,9 +114,14 @@
  * converted back to N/m and added to the film's Π so a squirt of soap or
  * alcohol thins the shallow pool and pushes up a rim just as a pour film does.
  * A 1×1 blank texture contributes zero, leaving pour-film and RM-D runs unchanged.
+ * `pT` (binding 6) is the solve's (u, p, f, g); a 1×1 blank there means no
+ * levelling this step.
  *
- * Args: `A.a.x` kM, `A.a.y` kG, `A.a.z` the film's keep per sub-step, `A.a.w`
- * the mode, `A.b.x` the dish's open rim (0: the whole plate).
+ * Args of the face kernels: `A.a.x` kM, `A.a.y` kG, `A.a.z` the film's keep
+ * per sub-step, `A.a.w` the mode, `A.b.x` the dish's open rim (0: the whole
+ * plate). `layerCoef` takes the whole step's kG in the same place. The
+ * multigrid's: `A.a.x` the grid's size, `A.a.y` the colour swept or 1 for a
+ * cold start, `A.a.z` ℓ² on that grid (a quarter of the finer grid's).
  */
 
 import { HEAD, W } from './shared';
@@ -76,35 +130,49 @@ import { SOAP_DROP } from '../../fluid/soap';
 
 /** Most of a cell's layer one face may pass in a sub-step: four faces at 0.24 leave it 4%. */
 export const LAYER_FACE_LIMIT = 0.24;
-/** Ceiling on the gravity face conductance kG·H³, under explicit diffusion's 0.25 a face and low enough not to ring with the film (below). */
-export const LAYER_GRAVITY_CAP = 0.06;
 /*
   The film's share on a face over a finite layer, under FILM_FACE_SHARE
   because here the film has a second mover. Its pull heaps the water where the
   film is thin, and the heap's own weight then slides the film back: two
   steps, each steady alone, that ring together. A CPU model of the two (milk
   on 1 mm at 512, this kernel's 32 sub-steps; it reads the GPU's own 72% of
-  tiles checkered at a share of a quarter over a cap of 0.12) is clean at 0.18
-  over 0.06 and checkered at 0.18 over 0.12, so both come down: 0.15 over 0.06.
+  tiles checkered at a share of a quarter over a gravity cap of 0.12) was
+  clean at 0.18 over a cap of 0.06 and checkered at 0.18 over 0.12, so it came
+  down to 0.15. The cap is gone (the weight's side is implicit now, 47g-2);
+  the share stays where it was measured clean.
 */
 const LAYER_FILM_SHARE = 0.15;
 
-const LAYER_FACE = `
+/*
+  Which faces carry anything, shared by the sub-steps and the solve so the two
+  agree on the layer's shape: both cells inside the dish's rim and wet.
+*/
+const LAYER_OPEN = `
 @group(0) @binding(2) var hT: texture_2d<f32>;${FILM_FACE}
+fn hAt(q: vec2i, n: i32) -> f32 {
+  return max(textureLoad(hT, clamp(q, vec2i(0), vec2i(n - 1)), 0).r, 0.0);
+}
+fn openFace(a: vec2i, b: vec2i, n: i32) -> bool {
+  if (!insideDish(a, n) || !insideDish(b, n)) { return false; }
+  return wetAt(a) > 0.02 && wetAt(b) > 0.02;
+}`;
+
+const LAYER_FACE = `${LAYER_OPEN}
 @group(0) @binding(5) var driveT: texture_2d<f32>;
+@group(0) @binding(6) var pT: texture_2d<f32>;
 // Soap's and ethanol's pull at a cell, N/m (tensionDrive): 0 where neither is on.
 fn driveAt(q: vec2i, n: i32) -> f32 {
   if (textureDimensions(driveT).x <= 1) { return 0.0; }
   return wetAt(q) * max(textureLoad(driveT, clamp(q, vec2i(0), vec2i(n - 1)), 0).g, 0.0) * ${SOAP_DROP};
 }
-fn hAt(q: vec2i, n: i32) -> f32 {
-  return max(textureLoad(hT, clamp(q, vec2i(0), vec2i(n - 1)), 0).r, 0.0);
+// The layer's pressure head P = H − ℓ²∇²H at the end of the step, from the solve.
+fn headAt(q: vec2i, n: i32) -> f32 {
+  return textureLoad(pT, clamp(q, vec2i(0), vec2i(n - 1)), 0).g;
 }
 // The face from a to a + e: (volume T in H, surface cells moved v, the giving cell's H).
 fn layerFace(a: vec2i, e: vec2i, n: i32) -> vec3f {
   let b = a + e;
-  if (!insideDish(a, n) || !insideDish(b, n)) { return vec3f(0.0); }
-  if (wetAt(a) <= 0.02 || wetAt(b) <= 0.02) { return vec3f(0.0); }
+  if (!openFace(a, b, n)) { return vec3f(0.0); }
   let ha = hAt(a, n); let hb = hAt(b, n);
   let hf = 0.5 * (ha + hb);
   let fa = filmAt(a, n); let fb = filmAt(b, n);
@@ -112,22 +180,151 @@ fn layerFace(a: vec2i, e: vec2i, n: i32) -> vec3f {
   // Soap's and ethanol's pull is added whole: these faces do not carry it, so it has nothing to ring against.
   let pull = 0.5 * filmHold(2.0 * A.a.x * hf, ${LAYER_FILM_SHARE}, fa, fb) * (fa.x - fb.x)
     + A.a.x * hf * (driveAt(a, n) - driveAt(b, n));
-  let dH = ha - hb;
-  let g = min(A.a.y * hf * hf * hf, ${LAYER_GRAVITY_CAP});
+  var dP = 0.0;
+  if (textureDimensions(pT).x > 1) { dP = headAt(a, n) - headAt(b, n); }
+  if (!finite1(dP)) { dP = 0.0; }
+  let g = A.a.y * hf * hf * hf;
   /*
-    The surface goes downhill by the same held conductance as the water under
-    it (3/2 of its mean, g / H a cell). It was given the whole kG·H², past the
-    cap the water is held to, so a ripple in H threw the film further than it
-    moved the water (PLAN 59-20f, npm run filmgrid).
+    The surface goes downhill by the same conductance as the water under it
+    (3/2 of its mean, g / H a cell), so a ripple in H cannot throw the film
+    further than it moves the water (PLAN 59-20f, npm run filmgrid).
   */
-  let t = clamp(pull * hf + g * dH, -${LAYER_FACE_LIMIT} * hb, ${LAYER_FACE_LIMIT} * ha);
-  let v = clamp(2.0 * pull + 1.5 * g / max(hf, 1e-6) * dH, -0.22, 0.22);
+  let t = clamp(pull * hf + g * dP, -${LAYER_FACE_LIMIT} * hb, ${LAYER_FACE_LIMIT} * ha);
+  let v = clamp(2.0 * pull + 1.5 * g / max(hf, 1e-6) * dP, -0.22, 0.22);
   return vec3f(t, v, select(hb, ha, t >= 0.0));
 }`;
 
+/*
+  The solve's two textures on one grid and the sums every one of its kernels
+  needs at a cell: over the four faces, the conductances M and M·p of the
+  cell across, and ℓ² times the open weights w and w·u of the cell across.
+  A cell's +x and +y faces are its own; its −x and −y faces are its
+  neighbours' +x and +y. Past the grid's edge there is no face (zero).
+*/
+const LAYER_MG = `
+@group(0) @binding(2) var stT: texture_2d<f32>;
+@group(0) @binding(3) var cfT: texture_2d<f32>;
+fn cf(q: vec2i, n: i32) -> vec4f {
+  if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n) { return vec4f(0.0); }
+  return textureLoad(cfT, q, 0);
+}
+fn st(q: vec2i, n: i32) -> vec4f { return textureLoad(stT, clamp(q, vec2i(0), vec2i(n - 1)), 0); }
+struct Sums { m: f32, mp: f32, w: f32, wu: f32 }
+fn sums(q: vec2i, n: i32, l2: f32) -> Sums {
+  let x = vec2i(1, 0); let y = vec2i(0, 1);
+  let c = cf(q, n); let cx = cf(q - x, n); let cy = cf(q - y, n);
+  let e = st(q + x, n); let w = st(q - x, n); let o = st(q + y, n); let s = st(q - y, n);
+  var r: Sums;
+  r.m = c.x + cx.x + c.y + cy.y;
+  r.mp = c.x * e.y + cx.x * w.y + c.y * o.y + cy.y * s.y;
+  r.w = l2 * (c.z + cx.z + c.w + cy.w);
+  r.wu = l2 * (c.z * e.x + cx.z * w.x + c.w * o.x + cy.w * s.x);
+  return r;
+}
+fn onGrid(id: vec3u, n: i32) -> bool { return i32(id.x) < n && i32(id.y) < n; }`;
+
 export const LAYER_KERNELS: Record<string, string> = {
+  layerCoef: `${HEAD}${LAYER_OPEN}
+@group(0) @binding(5) var dst: texture_storage_2d<rgba32float, write>;
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy); let n = i32(S.n);
+  let x = vec2i(1, 0); let y = vec2i(0, 1);
+  var out = vec4f(0.0);
+  let h = hAt(p, n);
+  if (p.x + 1 < n && openFace(p, p + x, n)) {
+    let hf = 0.5 * (h + hAt(p + x, n));
+    out.x = A.a.y * hf * hf * hf; out.z = 1.0;
+  }
+  if (p.y + 1 < n && openFace(p, p + y, n)) {
+    let hf = 0.5 * (h + hAt(p + y, n));
+    out.y = A.a.y * hf * hf * hf; out.w = 1.0;
+  }
+  textureStore(dst, p, select(vec4f(0.0), out, finite4(out)));
+}`,
+
+  // A coarse face is two fine faces side by side over twice the distance: half their summed flux for a cell of four, so a quarter of their mean conductance; the open weight is their mean (ℓ² carries its own quarter).
+  layerCoarsen: `${HEAD}
+@group(0) @binding(2) var fineT: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<rgba32float, write>;
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  let n = i32(A.a.x) / 2;
+  if (i32(id.x) >= n || i32(id.y) >= n) { return; }
+  let p = vec2i(id.xy);
+  let a = textureLoad(fineT, 2 * p + vec2i(1, 0), 0);
+  let b = textureLoad(fineT, 2 * p + vec2i(1, 1), 0);
+  let c = textureLoad(fineT, 2 * p + vec2i(0, 1), 0);
+  textureStore(dst, p, vec4f(0.125 * (a.x + b.x), 0.125 * (c.y + b.y), 0.5 * (a.z + b.z), 0.5 * (c.w + b.w)));
+}`,
+
+  // stT is the layer's H here (its red channel is the solve's first u).
+  layerStart: `${HEAD}${LAYER_MG}
+@group(0) @binding(4) var prevT: texture_2d<f32>;
+@group(0) @binding(5) var dst: texture_storage_2d<rgba32float, write>;
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy); let n = i32(S.n);
+  let h = max(textureLoad(stT, p, 0).r, 0.0);
+  let s = sums(p, n, A.a.z);
+  let cold = (1.0 + s.w) * h - s.wu;
+  let warm = textureLoad(prevT, p, 0).g;
+  let head = select(warm, cold, A.a.y > 0.5 || !finite1(warm));
+  textureStore(dst, p, vec4f(h, head, h, 0.0));
+}`,
+
+  /*
+    One colour's cells, each solved for its own (u, p) with its neighbours
+    held: from p − (1 + ℓ²Σw) u + ℓ²Σw u' = g, p = b + c u with
+    b = g − ℓ²Σw u' and c = 1 + ℓ²Σw; into u + ΣM p − ΣM p' = f.
+  */
+  layerSmooth: `${HEAD}${LAYER_MG}
+@group(0) @binding(4) var dst: texture_storage_2d<rgba32float, write>;
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  let n = i32(A.a.x);
+  if (!onGrid(id, n)) { return; }
+  let p = vec2i(id.xy);
+  let s0 = textureLoad(stT, p, 0);
+  if (((p.x + p.y) & 1) != i32(A.a.y)) { textureStore(dst, p, s0); return; }
+  let s = sums(p, n, A.a.z);
+  let b = s0.w - s.wu;
+  let c = 1.0 + s.w;
+  let u = (s0.z + s.mp - s.m * b) / (1.0 + s.m * c);
+  let out = vec4f(u, b + c * u, s0.z, s0.w);
+  textureStore(dst, p, select(s0, out, finite4(out)));
+}`,
+
+  layerRestrict: `${HEAD}${LAYER_MG}
+@group(0) @binding(4) var dst: texture_storage_2d<rgba32float, write>;
+fn resid(q: vec2i, n: i32) -> vec2f {
+  let s0 = textureLoad(stT, q, 0);
+  let s = sums(q, n, A.a.z);
+  return vec2f(s0.z - (s0.x + s.m * s0.y - s.mp), s0.w - (s0.y - (1.0 + s.w) * s0.x + s.wu));
+}
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  let n = i32(A.a.x);
+  if (!onGrid(id, n / 2)) { return; }
+  let p = vec2i(id.xy); let q = 2 * p;
+  let r = 0.25 * (resid(q, n) + resid(q + vec2i(1, 0), n) + resid(q + vec2i(0, 1), n) + resid(q + vec2i(1, 1), n));
+  textureStore(dst, p, vec4f(0.0, 0.0, select(vec2f(0.0), r, finite1(r.x) && finite1(r.y))));
+}`,
+
+  layerProlong: `${HEAD}${LAYER_MG}
+@group(0) @binding(4) var coarseT: texture_2d<f32>;
+@group(0) @binding(5) var dst: texture_storage_2d<rgba32float, write>;
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  let n = i32(A.a.x);
+  if (!onGrid(id, n)) { return; }
+  let p = vec2i(id.xy);
+  let s0 = textureLoad(stT, p, 0);
+  let c = cf(p, n); let cx = cf(p - vec2i(1, 0), n); let cy = cf(p - vec2i(0, 1), n);
+  let e = textureLoad(coarseT, p / 2, 0);
+  // A cell with no open face is not in the system: it keeps u = H.
+  let open = c.z + cx.z + c.w + cy.w > 0.0;
+  textureStore(dst, p, select(s0, s0 + vec4f(e.x, e.y, 0.0, 0.0), open));
+}`,
+
   layerH: `${HEAD}${LAYER_FACE}
-@group(0) @binding(6) var dst: texture_storage_2d<r32float, write>;
+@group(0) @binding(7) var dst: texture_storage_2d<r32float, write>;
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy); let n = i32(S.n);
@@ -138,8 +335,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
   layerMove: `${HEAD}${LAYER_FACE}
-@group(0) @binding(6) var src: texture_2d<f32>;
-@group(0) @binding(7) var dst: texture_storage_2d<DYE_FORMAT, write>;
+@group(0) @binding(7) var src: texture_2d<f32>;
+@group(0) @binding(8) var dst: texture_storage_2d<DYE_FORMAT, write>;
 fn moved(a: vec2i, e: vec2i, n: i32) -> vec4f {
   let f = layerFace(a, e, n);
   let byFilm = A.a.w > 0.5;

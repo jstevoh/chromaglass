@@ -36,9 +36,81 @@
  * it was built to slide. `npm run glassstill` holds every look to it.
  */
 import type { SceneMapping, VisualizerSettings } from '../types';
+import { DISH_METRES } from './turntable';
+import { COVER_ROOM } from './plateRock';
+import { hypot } from './hypot';
 
 /** Glass Smear's travel, 0..3: the desk's and the patch bay's (deskPins.ts). `npm run glassstill` checks they agree. */
 export const GLASS_TRAVEL = 3;
+
+/**
+ * How far a hand sliding the top cover glass strokes it from the dish's middle
+ * along `glassSmearAngle` before turning back, in metres (PLAN 34a-9i-6).
+ *
+ * A 12 cm cover glass resting in a 20 cm bottom clock glass (`DISH_METRES`,
+ * `COVER_ROOM = 0.04` m in lib/plateRock.ts) cannot slide 10 cm in one
+ * direction without leaving the dish. Until 34a-9i-6, LFO 1 (0..1) drove
+ * `glassSmearVec` strictly in `+cos θ, +sin θ` on every wave forever: on
+ * Acid Trip (0.9 peak) the Couette film marched 0.51 plate widths right over
+ * three minutes, dumping dye off the open rim and drawing clear water in from
+ * the left (L/R 31% / 80%, coverage 83.4% → 55.3% silent). Tracking the cover
+ * glass's real offset `(x, y)` on the dish and turning the stroke back at rest
+ * (the foot of an LFO wave) or at `GLASS_STROKE` keeps the shear inside the
+ * clock glass's bowl (`±2.5 cm` cover travel, `±1.25 cm` fluid mean) with zero
+ * net conveyor flush.
+ */
+export const GLASS_STROKE = 0.025;
+
+/**
+ * The top cover glass's slide position on the bottom dish (metres from centre)
+ * and current stroke direction (`+1` along `glassSmearAngle`, `-1` returning).
+ * Reset on `FluidSimulation.forgetHistory()` so deterministic renders begin
+ * centred.
+ */
+export class CoverSlide {
+  x = 0;
+  y = 0;
+  dir: 1 | -1 = 1;
+
+  reset(): void {
+    this.x = 0;
+    this.y = 0;
+    this.dir = 1;
+  }
+
+  /**
+   * Bound one step's `smearX, smearY` to a physical back-and-forth stroke inside
+   * the dish (`±GLASS_STROKE`). Preserves speed magnitude (`hypot(smearX, smearY)`)
+   * on every step and leaves single-step reads from rest unchanged.
+   */
+  bound(p: { smearX: number; smearY: number }, smear: number, angleDeg: number, disp: number): void {
+    const rad = ((Number.isFinite(angleDeg) ? angleDeg : 0) * Math.PI) / 180;
+    const ux = Math.cos(rad), uy = Math.sin(rad);
+    const along = this.x * ux + this.y * uy;
+    if (!(smear > 0.005)) {
+      if (along * this.dir > 0.001) this.dir = this.dir === 1 ? -1 : 1;
+      return;
+    }
+    const mag = hypot(p.smearX, p.smearY);
+    if (!(mag > 0)) return;
+    // Fluid Couette mean advances 0.25 * smear * disp plate widths, so the top glass advances twice that.
+    const plateUv = 0.5 * mag * Math.max(0, disp);
+    const stepM = plateUv * DISH_METRES;
+    if (along * this.dir + stepM > GLASS_STROKE) this.dir = this.dir === 1 ? -1 : 1;
+    if (this.dir < 0) {
+      p.smearX = -p.smearX;
+      p.smearY = -p.smearY;
+    }
+    this.x += this.dir * ux * stepM;
+    this.y += this.dir * uy * stepM;
+    const r = hypot(this.x, this.y);
+    if (r > COVER_ROOM) {
+      const k = COVER_ROOM / r;
+      this.x *= k;
+      this.y *= k;
+    }
+  }
+}
 
 /**
  * The cover glass's per-step slide along `angleDeg` (degrees from +x, PLAN 38u-17).

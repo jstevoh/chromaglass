@@ -94,6 +94,20 @@ const media: Record<string, boolean> = {};
  * worker's globals move only at a `resize`, so the size is set here at every
  * open rather than only at the first.
  */
+/**
+ * The draw gate's counts out of the engine's debug report, for `report().gate`.
+ * The gate counts by who offered (the frame's own clock, or an ask from another
+ * window); a helper has one window, so the two are summed and nothing a second
+ * source held can hide. The cap's own holds are counted apart by the gate, and
+ * stay apart here.
+ */
+function gateOf(g: unknown): { drawn: number; held: number; ahead: number | null; refreshMs: number; twoClocks: boolean } | null {
+  const d = g as { drawn?: Record<string, number>; skipped?: Record<string, number>; ahead?: { held?: number } | null; refreshMs?: number; twoClocks?: boolean } | undefined;
+  if (!d?.drawn || !d.skipped) return null;
+  const sum = (o: Record<string, number>) => Object.values(o).reduce((a, v) => a + v, 0);
+  return { drawn: sum(d.drawn), held: sum(d.skipped), ahead: d.ahead?.held ?? null, refreshMs: d.refreshMs ?? NaN, twoClocks: !!d.twoClocks };
+}
+
 function installFrames(width: number, height: number, dpr: number) {
   if (installed) { installed.resized(width, height, dpr); return installed; }
   const g = globalThis as unknown as Mutable;
@@ -137,6 +151,19 @@ export interface AppReport {
   step: { dt: number; turbScale: number; advection: number; time: number } | null;
   stepsPerSec: number | null;
   /**
+   * What the solver is asked for and what a step costs it, beside the rate it
+   * reached above: the step rate the governor (or `?steps=`) asks, the grid
+   * and the frame's scale the engine's own status says it is running (not
+   * the governor's rung: a pinned grid turns the governor off, and its rung
+   * then says nothing of the plate), whether the governor is choosing, and
+   * the solver's own time for a step in ms. 13-native-120d read thirty steps
+   * a second in the app against a browser's sixty-one at one grid, and the
+   * question it left is which of these sits lower in the app: the rate
+   * asked, the grid, or the time. `npm run dawnplate -- --app --page --sim
+   * <edge>` prints them; null before the engine has a status.
+   */
+  solver: { stepRate: number | null; grid: number | null; dpr: number | null; governed: boolean | null; simMs: number | null } | null;
+  /**
    * The lead plate's count of solver steps taken since it opened
    * (WebGPUFluid.swirlCount.steps, read through the debug report's
    * `webgpu.swirl()`): the step's clock is only the time it was handed, so
@@ -153,6 +180,31 @@ export interface AppReport {
    */
   stamp: number | null;
   stampFallbacks: number | null;
+  /**
+   * The engine's draw gate as its debug report hands it, for the Mac line
+   * that grades it (PLAN 13-native-7b, scripts/dawnplate-gate.mjs): the
+   * refresh the gate has measured from the times it was offered (ms, the
+   * median of its last eight gaps), the time of the last offer it drew (ms on
+   * the clock it was offered, which is what lets the grade count the link's
+   * refreshes between two readings), the offers it drew and turned down by
+   * source (`frame` is the show's own clock, the only one the helper runs;
+   * `ask` is a second window's), whether it is drawing once an image at this
+   * instant, and the step rate that rule reads. The helper hands its engine
+   * times on the display link's grid (13-native-7); this is what the engine
+   * made of them, which the app's own `frameClock` cannot say. Null without
+   * `debug` in the query, and `stepRate` null before the governor exists.
+   */
+  drawGate: { refreshMs: number; lastDraw: number; drawn: { frame: number; ask: number }; skipped: { frame: number; ask: number }; onceAnImage: boolean; stepRate: number | null } | null;
+  /**
+   * The draw gate's own counts for this window's frames (19ak-77c): offers it
+   * drew and offers it turned down (the once-an-image floor and the two-clock
+   * rule count here), what the frames-ahead cap held (counted apart; null with
+   * no cap), the refresh it is working to and whether it sees two clocks. A
+   * check's draws carry no refresh, and a red "drawn 1 of 4" did not say whether
+   * the gate held the rest or the engine never got them: `scripts/helperdraws.mjs`
+   * prints these beside the asks' spacing.
+   */
+  gate: { drawn: number; held: number; ahead: number | null; refreshMs: number; twoClocks: boolean } | null;
   rotation: unknown;
   turntable: unknown;
   /** The dyes the look's dish was laid in (the lay's harmony: seedPreset's own list, or the pinned palette's). */
@@ -422,8 +474,24 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
   let shots = 0;
   const dropped: Record<string, number> = {};
   let failure: string | null = null;
+  /*
+   * 13-native-1h-13: the engine's word that its first frame is drawn
+   * (`plateFrame`, src/engine/messages.ts) takes the page's opening picture
+   * off the plate. Here the engine's first frames are the warm ones below,
+   * drawn on a texture nobody sees while the pipelines build, before `ready`
+   * and before any of the app's surfaces is imported: the first run of the
+   * check (`npm run enginehelper`, 2026-12-25) read the word two lines ahead
+   * of `ready`, eighteen seconds ahead of a picture on software Vulkan. A
+   * page that believed it would lift its sheet off an empty layer. So the
+   * word is held until a frame has drawn into a surface the app shows
+   * (`frame`, below), and goes out inside that frame, ahead of its answer;
+   * an engine that says it later than that (it steps nothing in the warm
+   * frames) is passed straight on.
+   */
+  let firstWord: FromWorker | null = null, surfaced = false;
   const post = (o: FromWorker) => {
     if (closed) { lateOne(o.type); return; }
+    if (o.type === 'event' && o.event.event === 'plateFrame' && !surfaced) { firstWord = o; return; }
     switch (o.type) {
       case 'shot': lastShot = o; shots++; return;
       case 'failure':
@@ -551,6 +619,7 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
       const threw = flush(ts);
       const encodeMs = performance.now() - t0;
       current = null;
+      if (draws > before && !surfaced) { surfaced = true; if (firstWord) { say(firstWord); firstWord = null; } }
       return { drew: draws > before, threw, encodeMs, display: lastDisplayName(), canvas: [Number(canvas.width), Number(canvas.height)] };
     },
     shot: () => lastShot,
@@ -559,7 +628,8 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
       const call = (k: string) => (typeof dbg?.[k] === 'function' ? (dbg[k] as () => unknown)() : dbg?.[k]);
       const fluids = dbg?.fluids as Array<{ lastStep?: { dt: number; turbScale: number; advection: number; time: number } }> | undefined;
       const p = fluids?.[0]?.lastStep;
-      const solver = call('solver') as { stepsPerSec?: number } | undefined;
+      const solver = call('solver') as { stepsPerSec?: number; stepRate?: number; simMs?: number } | undefined;
+      const status = dbg?.status as { grid?: number; dpr?: number; governed?: boolean } | null | undefined;
       const shot = lastShot as ShotMsg | null;
       return {
         debug: !!dbg,
@@ -569,8 +639,14 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
         frameAt: (dbg?.frameAt as number | undefined) ?? null,
         step: p ? { dt: p.dt, turbScale: p.turbScale, advection: p.advection, time: p.time } : null,
         stepsPerSec: solver?.stepsPerSec ?? null,
+        solver: solver ? { stepRate: solver.stepRate ?? null, grid: status?.grid ?? null, dpr: status?.dpr ?? null, governed: status?.governed ?? null, simMs: solver.simMs ?? null } : null,
         stamp: ((dbg?.drawGate as { lastDraw?: number } | undefined)?.lastDraw) ?? null,
         stampFallbacks: ((dbg?.drawGate as { stampFallbacks?: number } | undefined)?.stampFallbacks) ?? null,
+        drawGate: (() => {
+          const g = dbg?.drawGate as NonNullable<AppReport['drawGate']> | undefined;
+          return g ? { refreshMs: g.refreshMs, lastDraw: g.lastDraw, drawn: { ...g.drawn }, skipped: { ...g.skipped }, onceAnImage: g.onceAnImage, stepRate: g.stepRate ?? null } : null;
+        })(),
+        gate: gateOf(dbg?.drawGate),
         steps: ((dbg?.webgpu as { swirl?: () => Array<{ steps: number } | null> } | undefined)?.swirl?.()?.[0]?.steps) ?? null,
         rotation: dbg?.rotation ?? null,
         turntable: dbg?.turntable ?? null,

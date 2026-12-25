@@ -3,6 +3,7 @@ import { layLooks } from './presetsLay';
 import { heldStandIn, HELD_PRESETS } from './lib/lavaHold';
 import { FOAM_CELLS, FOAM_LIGHT } from './presetsFoam';
 import { SOAP_FILM } from './presetsSoap';
+import { FERRO_DROP } from './presetsFerro';
 export { NEW_LOOK } from './lib/musicCords';
 
 export interface Preset {
@@ -373,13 +374,18 @@ export const PRESETS: Preset[] = [
   {
     id: 'bass-drop',
     name: 'Bass Drop',
-    description: 'Every bass hit drops a heavy splash from height: crimson and ultramarine thrown across ice, the plate squeezed on the kick.',
+    description: 'Every bass hit drops a heavy splash from height: crimson and ultramarine thrown across ice, the plate squeezed on the kick, with a second plate answering underneath.',
     settings: {
       globalSpeed: 0.02248,
       beads: 0.25,
       surge: 1.0,
       layerCount: 2,
       blendMode: 'lighter',
+      // Second plate (59-40, as Soap Film 59-22): calmer backdrop at a larger scale, swept by LFO 1 (presetsBass.ts).
+      backgroundLoop: 0.3,
+      layerScaleVariety: 1,
+      cometAngle: 20,
+      lfo1Bars: 4,
       gooeyEffect: 0.6,
       rotationSpeed: 0.008,      // low steady turn so the plate rests between gusts and leaps on the drop (PLAN 28i-2: peak >= 2.5x median)
       centerGravity: 0.15,       // was 0.4, which slid every well's dye into the middle (PLAN 25b-3)
@@ -1070,6 +1076,10 @@ export const PRESETS: Preset[] = [
     name: 'Macro Bead',
     description: 'The camera chases one travelling bead — teal, amber and coral on a deep sea-green ground — the beads domed and wet, with razor edges, filling the frame.',
     settings: {
+      // The milk pours' films carry three tenths of the colour out with them (Pour Sweep): with the whole of
+      // it the frame opened as thin threads on dark once the film stopped ringing on the app's grid (PLAN
+      // 59-20f; `npm run poursweep`).
+      pourSweep: 0.3,
       macroMode: true,
       macroCamera: 'auto',       // 28i-2: cuts across contrasting beads every few seconds so the closeup walks ≥2 hues and ≥6 colour changes/min
       macroZoom: 2,              // 28i-2: fully in the closeup (>=2x) while wide enough to frame contrasting neighbour beads (>=2 hues/frame)
@@ -1928,6 +1938,8 @@ export const PRESETS: Preset[] = [
       audioMappings: { velocity: 'bass', density: 'mid', color: 'treble', rotation: 'none' },
     }
   },
+  // 29e: one black drop walked calmly through three dyes (presetsFerro.ts).
+  FERRO_DROP,
   {
     id: 'roy',
     name: 'Roy, 1963',

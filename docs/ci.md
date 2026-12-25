@@ -3,8 +3,8 @@
 Moved out of `CLAUDE.md` (PLAN 19ai-1) because `CLAUDE.md` is loaded on every step of
 every session; read this when a PR's checks or a deploy need explaining.
 
-`.github/workflows/checks.yml`, on every PR and called by `deploy.yml` before a
-deploy.
+`.github/workflows/checks.yml`, on every PR, called by `mainchecks.yml` for each batch of
+merges to main and by `sweep.yml` every night.
 
 **A pull request runs only the fast, deterministic checks** (PLAN.md 19ak-20, the
 owner's call of 2026-11-22, after 52 of 93 PR runs in the week to 11-21 went red on
@@ -12,10 +12,9 @@ browser, lab and Mac lines that time a page or a plate on a slow runner): the Me
 parts `shards.pr` names in `scripts/checks.json` (`logic` and `sound`: the typecheck,
 the site's build, the scripts parsing, the workflows linted and the node harnesses),
 and no Mac shard. Every other Measure part (Chromium, the lab on SwiftShader) runs on
-**main only** (a deploy or the nightly sweep), and every Mac shard in **the nightly sweep
-only** (PLAN.md 50h-10, 2026-12-24, below); the deploy gate never trusts a PR's run
-for them, so a blank or broken plate still stops the deploy. A GPU regression is found
-on main, not on its PR: the steward of main's deploys fixes it there. Where a bullet
+**main only** (Main checks or the nightly sweep), and every Mac shard in **the nightly sweep
+only** (PLAN.md 50h-10, 2026-12-24, below). A GPU regression is found
+on main, not on its PR: main's steward fixes it there. Where a bullet
 below says what a PR's run does, it is history kept for its numbers.
 
 **Main runs only what a merge reaches; the rest is swept nightly** (PLAN.md 19ak-70, the
@@ -23,16 +22,19 @@ owner, 2026-12-21: "are we over testing? question everything"). In the week to 2
 main's deploys ran every Measure part after every merge: about 255 Linux job-hours a day,
 69% of it the 44 lab shards (about 9 CPU-hours a merge), 46% of lab shards cancelled and
 102 of 184 runs re-reporting a known lab red. Now:
-- **A deploy** (`reach.mjs` on a push, `selectMain` in `scripts/checks.mjs`) runs the node
+- **Main checks** (`mainchecks.yml`, below; `reach.mjs` on main, `selectMain` in `scripts/checks.mjs`) runs the node
   parts (`logic`, `sound`, `sound2`) and the `always` checks every time, and the lab and
-  browser checks the merge's diff reaches when they are at most a quarter of them (`WIDE`).
+  browser checks the batch's diff reaches when they are at most a quarter of them (`WIDE`).
   A wider reach, or one it cannot read, defers the lab and browser to the sweep. Replayed
   on 235 merges of that week: 157 deferred, 78 narrow.
 - **The nightly sweep** (`sweep.yml`, started by the first merge after 07:00 UTC, else by
   its 11:17 UTC cron, and by hand: the release train starts one at its cut) runs every Measure part on main's head on GitHub's Linux runners, and
   every Mac shard on the MacBook Pro when its probe says the Mac is the checks' tonight (below), never cancelled, and skips a tree it has already swept green. On a red, its
-  `Which merge turned it red` job runs `npm run culprit -- --reds <run>`, walking deploys
-  and sweeps as one list to the merge that turned each check red.
+  `Which merge turned it red` job runs `npm run culprit -- --reds <run>`, walking main's
+  checks and sweeps as one list to the merge that turned each check red. Its next step prints
+  `npm run culprit -- --standing --run <run>`: which reds are new and which were red
+  already, each Mac's against its own earlier nights (19ak-77b; a red only one Mac has
+  is that Mac's standing red, not a new one each time the shards change Macs).
 - **Why a merge starts it:** the cron came six hours forty late (2026-12-22 and 12-23).
   The last step of `deploy.yml`'s first job runs `scripts/sweepdue.mjs --dispatch`, and the
   sweep asks the same question as it starts, so one night is swept once: a run stands down
@@ -42,7 +44,8 @@ main's deploys ran every Measure part after every merge: about 255 Linux job-hou
 - **No watchdog** (19ak-70c): its `hosted` re-runs were every-part runs (a
   `workflow_dispatch` is not a push), about 108 Linux job-hours that week.
 - Estimate: main about 32 Linux job-hours a day (from about 255); PR runs about 35,
-  unchanged. A hand run of `deploy.yml` still runs every part.
+  unchanged. For every part by hand, run `sweep.yml`; a hand run of
+  `deploy.yml` only publishes.
 
 **Two channels** (PLAN.md 13-train-5, the owner, 2026-12-18: offer the newest build beside a
 stable one). One Firebase site carries both: Stable at the root of chromaglass.art, Latest under
@@ -69,14 +72,26 @@ service worker leaves /latest/ alone and the /latest/ one is scoped to it (`npm 
 would much rather release shit that crashes and deal with a couple bugs here and there.
 Let's get shit live quicker."). `deploy.yml`'s `Build and deploy` job needs only the
 gate (`verified`, a few seconds): a merge is live in minutes, built from the tree its PR
-ran the fast checks on. The `checks` job (the Measure parts its merge reaches; no Mac shard since 50h-10) runs
-beside it on the same tree as a report; its red turns the run red and, twice running,
-holds main (`npm run mainhold`), but the site is already up, so a red there is a live
-bug to fix. Only the deploy job holds the `firebase-hosting-live` group; the checks hold
-`main-checks-<ref>`, where a running suite finishes and GitHub keeps only the newest run
-waiting behind it (PLAN.md 50h-9d, 2026-12-17: with merges every 8 to 30 minutes and a
-newer push cancelling, 28 of a day's 40 deploys were cancelled and none went green, so
-`npm run culprit` had nothing to read). A broken build still publishes
+ran the fast checks on. The Measure parts are a report beside it, and a red there is a
+live bug to fix.
+
+**Main's checks are a run of their own, one per batch of merges** (`mainchecks.yml`, the dev
+audit of 2026-12-24, fix 4). They were a job of `deploy.yml` until 2026-12-25, one suite at a
+time with one waiting (50h-9d). In the week to 2026-12-24 that workflow ran 399 times on main
+and no run was green as a whole: 293 cancelled (a waiting suite replaced by a newer merge's)
+and 104 red. Now `deploy.yml` answers "is it live" and `mainchecks.yml` "is main good":
+- **When one starts** (`scripts/mainchecksdue.mjs`, asked by every deploy's first job and by
+  each suite's last): 5 merges since the last suite's head, or 30 minutes since it started,
+  and never while one is waiting or running. So a started suite always finishes, and none is
+  ever cancelled for a newer tree. Replayed on 51 merges 12 minutes apart with a 45-minute
+  suite: 13 suites, none overlapping, every merge answered within 103 minutes.
+- **What is left at the end of a burst** (under five merges, inside the half hour) waits for
+  the next merge or the nightly sweep. To have it now: Actions, "Main checks", Run workflow.
+- **Which merge broke it**: a suite covers every merge since the last one that answered, and
+  `npm run culprit` ranks them by what the red check reads. `npm run mainhold` (two red in a
+  row), `flakes` and `fingerprints` read this workflow's runs, and `deploy.yml`'s older ones.
+
+A broken build still publishes
 nothing (the build step fails first).
 
 - **Measure** (ubuntu, eight parts side by side, 6–21 min each; GitHub's runners come in
@@ -158,6 +173,16 @@ nothing (the build step fails first).
   refuses all but main's `sweep.yml` (and main's `deploy.yml`, which no longer asks). A
   hand run of `sweep.yml` takes the Mac only with `mac` ticked. Setup, pausing it for a
   show, the calendar and what a job there can reach: `docs/mac-runner.md` (PLAN.md 19ah).
+- **Some Measure parts can run on the owner's Macs, at night, behind a switch** (PLAN.md
+  50h-4b). The repository variable `HOME_PARTS` (a runner's own label to a list of parts;
+  unset, the default, is off) is read only by main's `sweep.yml`: its job `Which Measure
+  parts the owner's Macs take` (`scripts/homeparts.mjs`) gives a part to a Mac when exactly
+  one runner carries the label, online, and the calendar does not hold that Mac, and
+  `checks.yml`'s `home` input routes it there. Only `logic`, `sound` and `sound2` qualify
+  (no page, no install); a pull request's and a deploy's parts are always GitHub's. On the
+  Mac the part runs inside `maclock run --priority film`, behind readings and shows.
+  `gh variable set HOME_PARTS --body '{}'` turns it off. The rest: `docs/mac-runner.md`,
+  "Measure parts on a Mac".
 - **Readings and show jobs go ahead of shards** (50h-10): `maclock run --priority
   show|reading` (or `CG_FILM_PRIORITY`) puts a job ahead of every waiting film and of the
   shard's next turn, never ahead of whoever holds the lock now. A shard gives a show job

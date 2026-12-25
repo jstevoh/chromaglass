@@ -25,7 +25,7 @@
       PLAN 12-tv), which plays the show's picture and not the show.
     -->
     <script>
-      if (/[?&](remote|cast)(=|&|$)/.test(location.search) || /^(\/latest)?\/tv\/?$/.test(location.pathname)) document.documentElement.classList.add('cg-no-intro');
+      if (/[?&](remote|cast|guest)(=|&|$)/.test(location.search) || /^(\/latest)?\/tv\/?$/.test(location.pathname)) document.documentElement.classList.add('cg-no-intro');
     </script>
     <!--
       One address (PLAN.md 23.16). The owner asked, 2026-10-24, for

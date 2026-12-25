@@ -9,13 +9,13 @@ name: Nightly sweep
 # 2,055 Linux job-hours, and it bought little: 46% of those lab jobs were
 # cancelled before they answered (a newer merge, or the watchdog's re-run),
 # and 102 of the 184 deploy runs carried a lab red that an earlier run had
-# already reported. A deploy now runs only the lab and browser checks its
-# merge reaches, and only when they are few (a quarter of them or fewer:
-# `selectMain` in scripts/checks.mjs); every other merge leaves them here.
+# already reported. Main's own checks (mainchecks.yml, once per batch of
+# merges) now run only the lab and browser checks those merges reach, and only when they are few (a quarter of them or fewer:
+# `selectMain` in scripts/checks.mjs); everything wider is left to this run.
 #
-# What it runs: checks.yml as the deploy calls it, so its jobs carry the same
-# names ("Checks / Measure · lab12") and `npm run culprit` walks sweeps and
-# deploys as one history. checks.yml's reach job runs every part on an event
+# What it runs: checks.yml as mainchecks.yml calls it, so its jobs carry the
+# same names ("Checks / Measure · lab12") and `npm run culprit` walks both, and
+# the deploys that ran them until 2026-12-25, as one history. checks.yml's reach job runs every part on an event
 # that is neither a push nor a pull request.
 #
 # The Mac shards run here too, once a night, on the MacBook Pro alone (the dev
@@ -145,19 +145,58 @@ jobs:
           GH_TOKEN: ${{ secrets.MAC_RUNNER_PROBE }}
         run: node scripts/macrunner.mjs
 
+  # Which Measure parts run on the owner's Macs tonight rather than GitHub's
+  # Linux (scripts/homeparts.mjs, which has the reasons at length; PLAN.md
+  # 50h-4b). The switch is the repository variable HOME_PARTS, a JSON object of
+  # runner label to part names, and with it unset, empty or `{}` this job does
+  # not start and every part runs on GitHub's as before: `gh variable set
+  # HOME_PARTS --body '{}'` is the whole of turning it off. The probe gives a
+  # Mac a part only when exactly one runner carries the label, it is online
+  # and the hold calendar does not keep it; anything else, and anything that
+  # goes wrong asking, answers `{}` with a warning, so a probe that broke
+  # costs nothing but the Macs' help. Only node parts: one that draws is
+  # measured on Linux's software renderer and stays there.
+  #
+  # Only on main, like the probe above and for its reason, and for a second
+  # one: while the repository is public nothing but main's own tree runs on
+  # the owner's machines. A hand run on main asks too, which is how a change
+  # to the switch is proved without waiting for the night.
+  home:
+    name: Which Measure parts the owner's Macs take
+    needs: fresh
+    if: >-
+      ${{ needs.fresh.outputs.sweep == 'true' &&
+          github.ref == 'refs/heads/main' && vars.HOME_PARTS != '' && vars.HOME_PARTS != '{}' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: mac-runner
+    permissions:
+      contents: read
+    outputs:
+      map: ${{ steps.probe.outputs.map }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: probe
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.MAC_RUNNER_PROBE }}
+          HOME_PARTS: ${{ vars.HOME_PARTS }}
+        run: node scripts/homeparts.mjs
+
   checks:
     name: Checks
     # Written out with `!cancelled()` because `mac` is skipped on a hand run
     # that did not ask for the Mac, and a job whose need was skipped is skipped
     # with it unless its condition says otherwise. `fresh` must still have said
     # to sweep: a `fresh` that failed has no output, which is not 'true'.
-    needs: [fresh, mac]
+    needs: [fresh, mac, home]
     if: ${{ !cancelled() && needs.fresh.outputs.sweep == 'true' }}
     uses: ./.github/workflows/checks.yml
     with:
       mac: ${{ needs.mac.outputs.shards != '' && needs.mac.outputs.shards != '[]' }}
       local: ${{ needs.mac.outputs.shards || '[]' }}
       mac_label: ${{ needs.mac.outputs.label || 'owner-mac' }}
+      home: ${{ needs.home.outputs.map || '{}' }}
 
   culprit:
     name: Which merge turned it red
@@ -183,3 +222,15 @@ jobs:
         run: |
           node scripts/culprit.mjs --reds "$GITHUB_RUN_ID" | tee culprit.txt
           { echo '### Which merge turned it red'; echo '```'; cat culprit.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      # Which of the night's reds are new and which were red already, each Mac's
+      # against its own earlier nights (19ak-77b). Main's checks print the same
+      # report for the Linux checks; since 50h-10 the Mac shards run here only,
+      # so this is the one place a Mac's reds are sorted. A report that cannot
+      # be read (GitHub's API) must not hide the culprit above: its own step.
+      - if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/culprit.mjs --standing --run "$GITHUB_RUN_ID" | tee standing.txt
+          { echo '### Which reds are new, Mac by Mac'; echo '```'; cat standing.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

@@ -59,6 +59,18 @@ export const InteractionSection = ({ c }: { c: SectionCtx }) => {
           onChange={(v: number) => onUpdate({ dropHeight: v })}
           settingKey="dropHeight"
         />
+        {/* A milk or glycerine pour spreads a film that drags the colour under it
+            out to the rim. At 1 it takes all of it; lower, more of the colour
+            stays where it was poured and the middle stays full. */}
+        <Slider
+          label="Pour Sweep"
+          value={settings.pourSweep ?? 1}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ pourSweep: v })}
+          settingKey="pourSweep"
+        />
       </section>
       )}
     </>

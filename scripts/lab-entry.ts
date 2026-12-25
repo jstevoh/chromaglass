@@ -2,6 +2,7 @@
 // canvas, driven step by step so a physics change can be measured on any
 // adapter that computes (a Linux box's software one included).
 import { WebGPUFluid, DISPLACE_PUSH, DISPLACE_INSIDE, CARRY_SUBSTEPS, thinGapViscosity, thinGapDragSeconds, FERRO_NU, FILM_MAX, DYE_LAYER, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, NU_REF, LIQUID_DENSITY, REST_GAP, REST_GAP_METRES, GAP_METRES, PLATE_METRES, STEFAN_FILM } from '../src/gpu/fluid';
+import { DropDye } from '../src/gpu/fluid/dropDye';
 import { FILM_DYE_DEPTH } from '../src/gpu/wgsl/filmDye';
 import { capillaryCells } from '../src/gpu/fluid/constants';
 import { FILM_PRECURSOR } from '../src/gpu/wgsl/film';
@@ -25,6 +26,7 @@ import { normalizeOutput, type OutputConfig } from '../src/lib/outputConfig';
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../src/types';
 import type { GpuStepParams } from '../src/gpu/solverTypes';
 import { CELL_TRAVEL, advanceCellClock, stepDisplacement } from '../src/lib/detailFlow';
+import { carreau, carreauIndex, SHEAR_TIME_S, SHEAR_WALL, SHEAR_SETTLE_S } from '../src/lib/rheology';
 import { phasePour, type PhasePourShape } from '../src/lib/phasePour';
 import { clockGlassBodies, clockGlassPours, clockGlassCell, splodascopeCell, splodascopeDiscs, classicDiscs, classicCell, LAVA_BODIES, lavaLampCell, foamSeeds, foamCell, FOAM_WASH, FOAM_CELL_DYE } from '../src/lib/oilLay';
 import { PRESETS } from '../src/presets';
@@ -692,13 +694,19 @@ const api = {
    */
   async displacePasses(n: number, push: number, inside: number) {
     const s = lab!.solver as unknown as {
-      device: GPUDevice; dye: { read: GPUTexture; write: GPUTexture; swap(): void }; phase: { read: GPUTexture };
-      arg(name: string, v: number[]): GPUBuffer; run(pass: GPUComputePassEncoder, name: string, dst: GPUTexture, reads: GPUTexture[], args: GPUBuffer): void;
+      device: GPUDevice; disposer: Disposer; N: number;
+      dye: { read: GPUTexture; write: GPUTexture; swap(): void };
+      phase: { read: GPUTexture }; squeeze: { read: GPUTexture };
+      arg(name: string, v: number[]): GPUBuffer;
+      fill(pass: GPUComputePassEncoder, dst: GPUTexture, value: [number, number, number, number], size: number): void;
+      run(pass: GPUComputePassEncoder, name: string, dst: GPUTexture, reads: GPUTexture[], args: GPUBuffer): void;
     };
     const enc = s.device.createCommandEncoder({ label: 'displace passes' });
     const pass = enc.beginComputePass();
+    const dd = new DropDye(s.device, s.disposer, s.N, s);
+    const hTex = dd.solve(pass, s.phase.read, s.squeeze.read);
     const args = s.arg('lab displace', [push, inside, 0, 0]);
-    for (let k = 0; k < n; k++) { s.run(pass, 'phaseDisplace', s.dye.write, [s.dye.read, s.phase.read], args); s.dye.swap(); }
+    for (let k = 0; k < n; k++) { s.run(pass, 'phaseDisplace', s.dye.write, [s.dye.read, s.phase.read, hTex, s.squeeze.read], args); s.dye.swap(); }
     pass.end();
     s.device.queue.submit([enc.finish()]);
     await s.device.queue.onSubmittedWorkDone();
@@ -882,6 +890,8 @@ const api = {
     lab!.solver.setSurfaceHeight(new Float32Array(data), props);
   },
   surfaceLevelling(on: boolean) { lab!.solver.setSurfaceLevelling(on); },
+  /** The show's state while its later pipelines build behind it (`PipelineCache.setBehind`), which a lab never enters by itself: with it on, a part that starts when built (`startsBuilt`, PLAN 53-12d-4) waits here as it does there. */
+  behind(on: boolean) { PipelineCache.setBehind(lab!.solver['device'] as GPUDevice, on); },
   /** Marangoni pool layer thickness H = h / h₀ and resting depth in mm (PLAN 47g-4). */
   setLayer(data: number[] | number, depthMm: number) {
     lab!.solver.setLayer(Array.isArray(data) ? new Float32Array(data) : data, depthMm);
@@ -971,6 +981,14 @@ const api = {
   DISH_METRES,
   DISH_REST_GAP,
   DISH_GAP_METRES,
+  /**
+   * The shear-thinning liquid's law as the TypeScript states it (lib/rheology.ts,
+   * PLAN 53-17), and the gap one solver unit of gap stands for, in metres:
+   * `npm run shearthin` works each cell's shear rate in /s from the velocity
+   * and the gap it reads back, asks this for the viscosity Carreau's law gives
+   * there, and holds the kernel's own cell to it. The kernel never calls this.
+   */
+  shear: { carreau, carreauIndex, SHEAR_TIME_S, SHEAR_WALL, SHEAR_SETTLE_S, GAP_FIELD_METRES: GAP_METRES },
   /**
    * The magnet's field as the solver and the plate both include it
    * (wgsl/spikes.ts with wgsl/magnetDisc.ts), and the TypeScript the solver
