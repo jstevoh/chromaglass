@@ -51,8 +51,9 @@
 // pull_request run that commit is GitHub's merge of the head into the base, so
 // the first parent is the base and the diff is exactly what merging would
 // change, however many commits the PR has. Any other event (a deploy calling
-// the workflow, a push) reaches the Mac unless the deploy's gate passed
-// `mac: false` (its rule 5, CALL_MAC here).
+// the workflow, a push) reaches the Mac unless its caller passed
+// `mac: false` (CALL_MAC here): every deploy does since the Mac shards moved
+// to the nightly sweep, and the sweep does on a night the MacBook Pro is held.
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -461,10 +462,11 @@ async function selftest() {
     return r;
   };
   diffs.push(
-    [call({ GITHUB_EVENT_NAME: 'push', CALL_MAC: 'false' }), `mac=false ${ALL}`, 'a deploy whose gate said disjoint skips the Mac'],
-    [call({ GITHUB_EVENT_NAME: 'push', CALL_MAC: 'true' }), `mac=true ${ALL}`, 'a deploy that did not runs every shard'],
+    [call({ GITHUB_EVENT_NAME: 'push', CALL_MAC: 'false' }), `mac=false ${ALL}`, 'a deploy, which always leaves the Mac out now, runs no Mac shard'],
+    [call({ GITHUB_EVENT_NAME: 'push', CALL_MAC: 'true' }), `mac=true ${ALL}`, 'a caller that asked for the Mac on a push would still get every shard'],
     [call({ GITHUB_EVENT_NAME: 'workflow_dispatch', CALL_MAC: '' }), `mac=true ${ALL}`, 'a run by hand runs every shard'],
-    [call({ GITHUB_EVENT_NAME: 'schedule', CALL_MAC: 'false' }), `mac=false ${ALL}`, 'the nightly sweep runs no Mac shard'],
+    [call({ GITHUB_EVENT_NAME: 'schedule', CALL_MAC: 'false' }), `mac=false ${ALL}`, 'the nightly sweep runs no Mac shard on a night its probe named none'],
+    [call({ GITHUB_EVENT_NAME: 'schedule', CALL_MAC: 'true' }), `mac=true ${ALL}`, 'and every Mac shard on a night the MacBook Pro is free'],
     [(() => { try { return call({ GITHUB_EVENT_NAME: 'pull_request', CALL_MAC: 'false', PR_HEAD: '' }); } catch { return 'refused'; } })(), 'refused', 'a PR run ignores the deploy\'s switch (and, outside a merge commit, is refused)'],
   );
   for (const [raw, want, what] of diffs) {
@@ -495,10 +497,12 @@ if (!isMain) {
   let parts = loadManifest().shards.measure;
   let only = '';
   if (event !== 'pull_request' && process.env.CALL_MAC === 'false') {
-    // The deploy, when its gate's rule 5 held: the PR's run passed the Mac
-    // and the site files it changed are apart from main's newer ones.
+    // The caller left the Mac out. Every deploy does since the Mac shards
+    // moved to the nightly sweep (the dev audit of 2026-12-24, fix 2;
+    // deploy.yml has what was measured), and the sweep does on a night its
+    // probe did not find the MacBook Pro free (scripts/macrunner.mjs).
     mac = false;
-    why = 'the deploy gate found the PR\'s site files apart from main\'s newer changes; Measure runs, the Mac does not';
+    why = 'the caller left the Mac out (every deploy does; the sweep does on a night the MacBook Pro is not free); Measure runs, the Mac does not';
   }
   if (event === 'push') {
     // Main's deploy (PLAN.md 19ak-70a): every Measure part that is not lab or

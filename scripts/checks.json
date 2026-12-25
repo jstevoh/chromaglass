@@ -1902,7 +1902,15 @@
         "show with no stream by the page's own watch, so the same stand-in must fail its marks:",
         "a 4 s freeze the minute's average hides (28 fps against a bar of 27), a freeze across",
         "a minute's turn, a state that cannot be read, a silent page, a level held at one value",
-        "and no level at all; music with a 10 s gap a minute must pass. Node only, a second."
+        "and no level at all; music with a 10 s gap a minute must pass. The Metal arm (`--metal`,",
+        "`--wall`, 54r-1n-s2) asks the app what the helper's plate did each minute, so the stand-in",
+        "answers `plate-minute` and the wall's stats, and must fail its marks too: a helper that",
+        "stops, one that draws under nine tenths of the frames asked, a wall that presents under",
+        "95% of its display's refreshes, a wall that falls from 3840x2160 to 1920x1080, a process",
+        "that grows over 50 MB an hour, a missing process; and, after a reviewing pass, a minute",
+        "the app does not answer, minutes that are missing, a wall presenting with none of the",
+        "plate's surfaces on it, a display that falls to 30 Hz, a size asked for that is not a",
+        "size, a process no longer read or replaced part way. Node only, a second."
       ]
     },
     {
@@ -5195,7 +5203,10 @@
         "Picking an input changes what the show hears at once (scripts/",
         "inputpick.mjs, PLAN.md 14s): Chromium's fake devices, Input 1 and then",
         "Input 2 picked in the settings, each opened by its id and the earlier",
-        "ones closed. Media, not the plate, so no GPU; on the same dist/."
+        "ones closed. Then a stereo feed (14g-1): both channels asked for, and",
+        "a tone on input 2 alone heard as loudly as on input 1, from a stand-in",
+        "that gives an ask for one channel input 1 only.",
+        "Media, not the plate, so no GPU; on the same dist/."
       ]
     },
     {
@@ -5226,6 +5237,8 @@
         "devicechange fires: the source must fall to none with a loud warning on",
         "the desk and on the phone, reopen by the saved id when the device comes",
         "back, and stay put if the operator picked another source meanwhile.",
+        "In the Mac app (14g-1) an input missing at launch is named and waited",
+        "for, and one back under a new id is known by its name.",
         "The projector's screen list is edited under a live window opened by the",
         "palette: screenschange moves it back and sizes it to the projector, and",
         "does nothing with the screen gone or the window closed. The decode part",
@@ -5316,7 +5329,8 @@
         "The app opens with the sound Source on Off (scripts/opensource.mjs,",
         "PLAN.md 14y): on the desk and the phone, on three looks, a click starts",
         "no sound and opens no device, the Band when chosen is kept through a",
-        "reload of the tab, and a new tab opens on Off again. The sound the show",
+        "reload of the tab, and a new tab opens on Off again. The Mac app alone",
+        "comes back on System audio (14y-2) or the Microphone (14g-1). The sound the show",
         "hears and the controls' state, not the plate, so no GPU; on the same dist/."
       ]
     },
