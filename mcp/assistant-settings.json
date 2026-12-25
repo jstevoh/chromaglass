@@ -329,6 +329,15 @@
   "learnable": true,
   "help": "Dyes the clear film, so the lace takes a colour, deeper where it is thick, and its holes show the water."
  },
+ "closestViewers": {
+  "label": "Closest Viewers",
+  "min": 0,
+  "max": 2,
+  "step": 1,
+  "section": "master",
+  "learnable": true,
+  "help": "How near the front row sits. Nearer makes whole-picture presses, sway and spin smaller; the liquid's own flow stays."
+ },
  "colorizer": {
   "label": "Colouriser",
   "min": 0,
@@ -743,6 +752,14 @@
   "section": "videoloop",
   "learnable": true,
   "help": "How long one trip round the loop takes: short smears, long leaves separate copies marching in step. Needs Video Feedback above 0."
+ },
+ "feedbackEdge": {
+  "label": "Loop Edge",
+  "min": 0,
+  "max": 1,
+  "section": "videoloop",
+  "learnable": true,
+  "help": "The screen falls away round and soft at its edge, so a zoomed-out loop shows no straight frame. Needs Video Feedback above 0."
  },
  "feedbackFocus": {
   "label": "Loop Blur",
@@ -2278,6 +2295,14 @@
   "learnable": true,
   "help": "How many lines the relief is drawn with. Needs Scan Relief above 0."
  },
+ "rasterSmooth": {
+  "label": "Relief Smooth",
+  "min": 0,
+  "max": 1,
+  "section": "signal",
+  "learnable": true,
+  "help": "Averages a line's lift along it: fine-grained liquid draws smooth ridges, not a sawtooth. Needs Scan Relief above 0."
+ },
  "rays": {
   "label": "Rays",
   "min": 0,
@@ -2531,6 +2556,14 @@
   "learnable": true,
   "help": "The angle the soap film is seen from. Leaning it moves every band of colour to a thicker film."
  },
+ "soapFilmLamp": {
+  "label": "Film Lamp",
+  "min": 1,
+  "max": 64,
+  "section": "special",
+  "learnable": true,
+  "help": "A lamp on the soap film alone. The iris closes for it, so the film's colours carry the picture and the plate behind dims."
+ },
  "soapFilmRate": {
   "label": "Drain Rate",
   "min": 0.25,
@@ -2538,6 +2571,14 @@
   "section": "special",
   "learnable": true,
   "help": "How fast the soap film runs: drains, swirls and is drawn again. One is a real film's pace sped up for the stage."
+ },
+ "soapFilmThin": {
+  "label": "Thinner Film",
+  "min": 0,
+  "max": 300,
+  "section": "special",
+  "learnable": true,
+  "help": "How much thinner the soap film is drawn, in nanometres. A thinner film shows the strong first colours: gold, magenta, deep blue."
  },
  "soapFilmTilt": {
   "label": "Frame Tilt",

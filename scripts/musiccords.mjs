@@ -527,6 +527,40 @@ REF.sceneMappings = musicCordsFor(REF, null);
   }
 }
 
+// ── 11. Saffron Lace's palm on the kick (59-38c) ──
+{
+  const FULL = { ...LOUD, bass: 100 };
+  const maps = (id) => PRESETS.find(p => p.id === id).settings.sceneMappings ?? [];
+  const press = (id) => maps(id).filter(m => m.role === 'press');
+  const own = (id) => maps(id).filter(m => !m.role && m.setting === 'areaPress');
+  const [bass] = press('saffron-lace'), palm = own('saffron-lace');
+  const soap = PRESET_AREAS['saffron-lace'].findIndex(a => a.liquid === 'soap');
+  // Same area, same reach, no roam: that is one spot, so the two pushes add (lib/areaCords.ts). Anywhere else the deeper would hide the other.
+  const oneSpot = press('saffron-lace').length === 1 && palm.length === 1 && palm[0].source === 'hits' && palm[0].feature === 'kickHit' && palm[0].mode === 'gate'
+    && soap >= 0 && palm[0].area === soap && bass.area === soap && palm[0].size === bass.size && !palm[0].wander && !bass.wander && palm[0].masters?.includes('audioImpact');
+  check('Saffron Lace carries one palm on the kick, gated, under Sound Drive, on the spot in the soap pool that the bass\'s palm presses',
+    oneSpot, `${palm.length} of its own, area ${palm[0]?.area} reach ${palm[0]?.size} against the bass's area ${bass?.area} reach ${bass?.size}`);
+
+  if (oneSpot) {
+    const on = (list, o) => play(list, { areas: PRESET_AREAS['saffron-lace'], ...o });
+    const alone = on([bass], { sound: FULL, kick: 0 }), lone = on(palm, { sound: QUIET, kick: 1 }), both = on([bass, ...palm], { sound: FULL, kick: 1 });
+    const sum = Math.min(PRESS_MAX, alone.press + lone.press);
+    check('and on a kick under a full bass the glass is pushed by the two summed, further than the bass\'s palm alone took it, in the same place',
+      alone.press > 0 && lone.press === PRESS_DEPTH * palm[0].depth && Math.abs(both.press - sum) < 1e-12 && both.press > alone.press * 1.3
+        && both.pressSpot === alone.pressSpot && alone.pressSpot !== '',
+      `${alone.press.toFixed(4)} + ${lone.press.toFixed(4)} = ${both.press.toFixed(4)} at ${both.pressSpot}`);
+  }
+
+  /*
+    The two looks copied from it. Lace Mandala's music press is already a kick palm on that spot, so
+    the house look's would be a second one, seen eight times in the mirror; Slit Gate takes none of a
+    look's own hits. A look takes a palm only where its own film shows it.
+  */
+  const copies = ['lace-mandala', 'slit-gate'].map(id => ({ id, own: own(id).length, press: press(id).length }));
+  check('Lace Mandala and Slit Gate, copied from Saffron Lace, do not take its palm: each keeps the music\'s one press and no other',
+    copies.every(c => c.own === 0 && c.press === 1), copies.map(c => `${c.id}: ${c.press} music press, ${c.own} of its own`).join('; '));
+}
+
 const failed = checks.filter(c => !c.ok);
 console.log(`\n${checks.length - failed.length} passed, ${failed.length} failed`);
 process.exit(failed.length ? 1 : 0);

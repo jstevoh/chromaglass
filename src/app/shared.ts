@@ -5,6 +5,7 @@ import { RIG_KEYS } from '../lib/lookFade';
 import { stream } from '../lib/rng';
 import { openingPool, pickLook } from '../lib/lookPick';
 import { isPackLocked } from '../lib/tierGates';
+import { isDesktopApp } from '../lib/platform';
 import type { VisualizerSettings } from '../types';
 
 /**
@@ -53,12 +54,67 @@ export const AUDIO_SOURCE_KEY = 'chromaglass-audio-source';
  * the middle of a stream rehearsal: "I shouldn't have to click the system
  * audio ever." System audio in the Mac app asks for nothing at open (macOS
  * asks once, the first time, and remembers), plays nothing and is what a
- * live stream is run with, so it alone is kept across launches, and only in
+ * live stream is run with, so it is kept across launches (the only other is
+ * the Microphone, MAC_MICROPHONE_KEY below), and only in
  * the Mac app: in a browser it is a tab picker, which may never open itself.
  * Its own key, not AUDIO_SOURCE_KEY's: a pick an older version left in
  * `localStorage` under that one must still not come back (`npm run opensource`).
  */
 export const MAC_SYSTEM_AUDIO_KEY = 'chromaglass-mac-system-audio';
+
+/**
+ * The Mac app's kept Microphone (PLAN 14g-1), in `localStorage` as the System
+ * audio above and for the same reason: there while Microphone is the source,
+ * gone at any other pick, Off included. A show in a room hears the desk
+ * through an audio interface, and an app that quit in the middle of one came
+ * back with the interface still chosen in the picker and the source on Off,
+ * so the plate went deaf until somebody noticed. 14y's rule stands for
+ * everything else: only what was live when the app closed comes back, and a
+ * browser, where the microphone is a prompt, never opens it by itself.
+ *
+ * It holds the input's id and its name, not a '1', because an interface that
+ * is not plugged in at launch has to be named in the warning, and WebKit
+ * names no input before one is open.
+ */
+export const MAC_MICROPHONE_KEY = 'chromaglass-mac-microphone';
+
+/** Keeps System audio for the next launch of the Mac app, or lets it go. Does nothing in a browser. */
+export function keepMacSystemAudio(on: boolean): void {
+  if (!isDesktopApp()) return;
+  try {
+    if (on) localStorage.setItem(MAC_SYSTEM_AUDIO_KEY, '1');
+    else localStorage.removeItem(MAC_SYSTEM_AUDIO_KEY);
+  } catch { /* private */ }
+}
+
+/**
+ * Music took over from what the Mac app was hearing. It starts without going
+ * through the source handler, so for a while a track played after the
+ * microphone left the microphone kept, and the next launch opened it.
+ */
+export function letMacSourceGo(): void {
+  keepMacSystemAudio(false);
+  keepMacMicrophone(null);
+}
+
+/** Keeps the microphone for the next launch of the Mac app, or with null lets it go. Does nothing in a browser. */
+export function keepMacMicrophone(mic: { id: string; name: string } | null): void {
+  if (!isDesktopApp()) return;
+  try {
+    if (mic) localStorage.setItem(MAC_MICROPHONE_KEY, JSON.stringify(mic));
+    else localStorage.removeItem(MAC_MICROPHONE_KEY);
+  } catch { /* private */ }
+}
+
+/** The microphone the Mac app closed on (with an id, only if it is that one), or null. */
+export function keptMacMicrophone(id?: string): { id: string; name: string } | null {
+  if (!isDesktopApp()) return null;
+  try {
+    const mic = JSON.parse(localStorage.getItem(MAC_MICROPHONE_KEY) ?? 'null') as { id?: unknown; name?: unknown } | null;
+    if (typeof mic?.id !== 'string' || (id !== undefined && mic.id !== id)) return null;
+    return { id: mic.id, name: typeof mic.name === 'string' ? mic.name : '' };
+  } catch { return null; }
+}
 
 /**
  * The room camera lives outside the settings: a preset carries how hard the

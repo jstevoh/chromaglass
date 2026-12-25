@@ -21,6 +21,9 @@
 //   /blow x y [amount] [dx dy]       air at a point (0..1, y up)
 //   /drop x y [amount]               dye at a point
 //   /press x y [amount]              press the glass at a point
+//   /wall/blow x y [amount] [dx dy]  same, in wall space (mapped by the display)
+//   /wall/drop x y [amount]          same, in wall space
+//   /wall/press x y [amount]         same, in wall space
 //   /tilt x y                        rock the plate (-1..1)
 //   /dye <#rrggbb>                   the dropper's colour
 //
@@ -156,6 +159,9 @@ const normalizeOscTarget = (raw) => {
   if (['blow', 'drop', 'press', 'tilt', 'dye'].includes(what) && rest.length === 0) {
     return { to: raw, settingKey: null };
   }
+  if (what === 'wall' && rest.length === 1 && ['blow', 'drop', 'press'].includes(rest[0])) {
+    return { to: raw, settingKey: null };
+  }
   return null;
 };
 
@@ -211,6 +217,21 @@ export function parseOscInMap(spec) {
 }
 
 const num = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'boolean' ? (v ? 1 : 0) : d);
+// Build one of the three plate/wall hand messages (PLAN 8-draw-a-3). Keeping
+// `wall` absent on the plain addresses preserves the old plate-point contract
+// bit for bit; setting `wall: true` lets the display's `onWall` map the point
+// (and turn a blow's lean) through the camera and dish rotation.
+const oscHandMessage = (kind, args, wall) => {
+  const base = {
+    type: kind,
+    x: num(args[0], 0.5),
+    y: num(args[1], 0.5),
+    layer: 0,
+    amount: num(args[2], 0.5),
+    ...(kind === 'blow' && args.length >= 5 ? { dx: num(args[3]), dy: num(args[4]) } : {}),
+  };
+  return wall ? { ...base, wall: true } : base;
+};
 export const oscToMessage = ({ address, args = [] }, inMap = null) => {
   const mapped = inMap instanceof Map ? inMap.get(address) : undefined;
   if (mapped?.range) {
@@ -248,9 +269,15 @@ export const oscToMessage = ({ address, args = [] }, inMap = null) => {
       const id = rest[0] ?? (typeof args[0] === 'string' ? args[0] : null);
       return id && /^[a-zA-Z0-9_-]+$/.test(id) && (rest[0] === undefined || num(args[0], 1) !== 0) ? { type: 'preset', presetId: id } : null;
     }
-    case 'blow': return { type: 'blow', x: num(args[0], 0.5), y: num(args[1], 0.5), layer: 0, amount: num(args[2], 0.5), ...(args.length >= 5 ? { dx: num(args[3]), dy: num(args[4]) } : {}) };
-    case 'drop': return { type: 'drop', x: num(args[0], 0.5), y: num(args[1], 0.5), layer: 0, amount: num(args[2], 0.5) };
-    case 'press': return { type: 'press', x: num(args[0], 0.5), y: num(args[1], 0.5), layer: 0, amount: num(args[2], 0.5) };
+    case 'blow':
+    case 'drop':
+    case 'press': return oscHandMessage(what, args, false);
+    case 'wall': {
+      const hand = rest[0];
+      return rest.length === 1 && (hand === 'blow' || hand === 'drop' || hand === 'press')
+        ? oscHandMessage(hand, args, true)
+        : null;
+    }
     case 'tilt': return { type: 'tilt', x: Math.max(-1, Math.min(1, num(args[0]))), y: Math.max(-1, Math.min(1, num(args[1]))) };
     case 'dye': return typeof args[0] === 'string' && /^#?[0-9a-fA-F]{6}$/.test(args[0]) ? { type: 'dye', color: args[0].startsWith('#') ? args[0] : `#${args[0]}` } : null;
     default: return null;

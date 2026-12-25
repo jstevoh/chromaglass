@@ -64,7 +64,8 @@ import { rigInTheApp } from './macshell-rig.mjs';
 import { gateCore, gateInTheApp } from './macshell-gate.mjs';
 import { handoverCore } from './macshell-handover.mjs';
 import { plateCore } from './macshell-plate.mjs';
-import { wallsCore, pageCore, wallInTheApp } from './macshell-platewall.mjs';
+import { wallsCore, stageCore, clockCore, pageCore, wallInTheApp } from './macshell-platewall.mjs';
+import { minuteCore } from './macshell-plateminute.mjs';
 import { projectorCore } from './macshell-projector.mjs';
 import { wallCore, projectorInTheApp } from './macshell-wall.mjs';
 import { ambientCore, ambientInTheApp } from './macshell-ambient.mjs';
@@ -704,6 +705,9 @@ try {
 // ── 2i. which surface the helper draws into next when its frames go to two walls (scripts/macshell-platewall.mjs, PLAN 13-native-1h) ──
 try {
   wallsCore({ check, probeSays });
+  stageCore({ check, probeSays, root });
+  clockCore({ check, probeSays, root });
+  minuteCore({ check, probeSays, root });
   await pageCore({ check, root, scratch });
 } catch (err) {
   check('the plate walls part ran to its end', false, String(err?.stack ?? err));

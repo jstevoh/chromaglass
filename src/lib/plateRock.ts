@@ -52,6 +52,8 @@ export type RockHand = {
   fromX?: number; fromY?: number; fromVX?: number; fromVY?: number; toX?: number; toY?: number; t?: number; dur?: number;
   /** Which side the last lean went (±1), and seconds since it began. */
   side?: number; since?: number;
+  /** Bar-paced beat period (s) and two-beat rock-and-return cycle state (PLAN 57-7). */
+  beat?: number; stage?: number; curToX?: number; curToY?: number;
 };
 /** The spring as it was (27a to 27f-2), kept for `npm run rides`'s before. */
 export type RockSpring = { x: number; y: number; vx: number; vy: number; phase: number };
@@ -161,13 +163,36 @@ export function reach(p0: number, v0: number, p1: number, tau: number): [number,
 }
 
 /**
- * A kick: the hand tips the dish to its next side if this kick is where a
- * lean falls. `place` is the kick's place in the bar (`BarGrid.placeAt`: 0
- * the one, 2 three, STRONG_BEAT one or three, null where the grid is unsure)
- * and `beat` the grid's beat period in seconds (0 unknown). Whether it leant.
+ * Bar-paced hand tilt (PLAN 57-7): on a 2 mm thin gap under oil's viscosity,
+ * Darcy flow u = (h²/12μ) Δρ g sinθ relaxes in τ ≈ 15 ms, so liquid speed
+ * tracks |sinθ(t)|. A slow 1.6-beat hold at ROCK_LEAN (0.55 → 21° at Plate
+ * Rock 3) kept |sinθ| high off-beat and left beat lock at 0.06. Each strong
+ * beat now drives a two-beat (half-bar) alternating rock-and-return paced by
+ * BarGrid's beat period: tip to peak on the strong beat (ROCK_BEAT_RISE),
+ * return level before the off-beat (ROCK_BEAT_FALL), then counter-tip to the
+ * opposite side (ROCK_BEAT_COUNTER) on the next beat and return level before
+ * the next half-bar. Because the hand returns level between beats instead of
+ * holding a lean for a full second, the peak hand lean is ROCK_BEAT_LEAN
+ * (~8.4° at 0.45, ~18.7° at 1, ~56°–61° at Plate Rock 3), converted through
+ * exact sin(θ) capped at ROCK_MAX_ANGLE (70°, sinθ = 0.94 < 1).
+ */
+const ROCK_BEAT_LEAN = 1.45;
+const ROCK_BEAT_RISE = 0.18;
+const ROCK_BEAT_HOLD = 0.14;
+const ROCK_BEAT_FALL = 0.46;
+const ROCK_BEAT_COUNTER = 0.95;
+const ROCK_MAX_ANGLE = (70 * Math.PI) / 180;
+
+/**
+ * A kick: the hand tips the dish on the strong beats and paces a two-beat
+ * alternating rock-and-return by `BarGrid`'s beat period. `place` is the
+ * kick's place in the bar (`BarGrid.placeAt`: 0 the one, 2 three, STRONG_BEAT
+ * one or three, null where the grid is unsure) and `beat` the grid's beat
+ * period in seconds (0 unknown). Whether it leant.
  */
 export function kickRock(rock: RockHand, bass01: number, accent: number, place: number | null = null, beat = 0): boolean {
-  const every = ROCK_BEATS * (beat > 0 && Number.isFinite(beat) ? beat : ROCK_BEAT_GUESS);
+  const b = beat > 0 && Number.isFinite(beat) ? beat : ROCK_BEAT_GUESS;
+  const every = ROCK_BEATS * b;
   const since = rock.since ?? Infinity;
   const strong = place === 0 || place === 2 || place === STRONG_BEAT;
   /*
@@ -178,31 +203,76 @@ export function kickRock(rock: RockHand, bass01: number, accent: number, place: 
   */
   const due = place === null ? since >= 0.9 * every : (strong && since >= 0.45 * every) || since >= 2.5 * every;
   if (!due || !(accent > 0)) return false;
-  const lean = ROCK_LEAN * (0.6 + 0.4 * Math.max(0, Math.min(1, Number.isFinite(bass01) ? bass01 : 0))) * accent;
+  const lean = ROCK_BEAT_LEAN * (0.6 + 0.4 * Math.max(0, Math.min(1, Number.isFinite(bass01) ? bass01 : 0))) * accent;
   rock.side = -(rock.side ?? -1);
   rock.phase += ROCK_TURN;
   rock.fromX = rock.x; rock.fromY = rock.y; rock.fromVX = rock.vx; rock.fromVY = rock.vy;
   rock.toX = rock.side * lean * Math.cos(rock.phase);
   rock.toY = rock.side * lean * Math.sin(rock.phase);
-  rock.t = 0; rock.dur = ROCK_REACH * every; rock.since = 0;
+  rock.t = 0; rock.dur = ROCK_BEAT_RISE * b; rock.beat = b; rock.stage = 0; rock.since = 0;
   return true;
 }
 
-/** One step of `dt` seconds: the hand along its reach, or putting the dish down after the kicks stop. */
+/** One step of `dt` seconds: the hand along its bar-paced rock-and-return cycle, resting level on off-beats and in silence. */
 export function stepRock(rock: RockHand, dt: number): void {
   if (!(dt > 0) || !Number.isFinite(dt)) return;
   rock.since = (rock.since ?? Infinity) + dt;
   if (rock.dur === undefined || rock.toX === undefined || rock.toY === undefined) { rock.vx = 0; rock.vy = 0; return; }
-  if (rock.since > ROCK_LEVEL_AFTER && (rock.toX !== 0 || rock.toY !== 0)) {
-    rock.fromX = rock.x; rock.fromY = rock.y; rock.fromVX = rock.vx; rock.fromVY = rock.vy;
-    rock.toX = 0; rock.toY = 0; rock.t = 0; rock.dur = ROCK_LEVEL_MOVE;
+  const b = rock.beat ?? ROCK_BEAT_GUESS;
+  let rem = dt;
+  while (rem > 1e-12) {
+    const stage = rock.stage ?? 7;
+    if (stage === 7) { rock.x = 0; rock.y = 0; rock.vx = 0; rock.vy = 0; return; }
+    if (stage === 3) {
+      // Level rest on the off-beat until the counter-beat at t = 1 beat.
+      const curTime = rock.since - rem;
+      const gap = b - curTime;
+      if (rem < gap) { rock.x = 0; rock.y = 0; rock.vx = 0; rock.vy = 0; return; }
+      rem -= Math.max(0, gap);
+      rock.stage = 4;
+      rock.fromX = 0; rock.fromY = 0; rock.fromVX = 0; rock.fromVY = 0;
+      rock.curToX = -ROCK_BEAT_COUNTER * rock.toX;
+      rock.curToY = -ROCK_BEAT_COUNTER * rock.toY;
+      rock.t = 0; rock.dur = ROCK_BEAT_RISE * b;
+      continue;
+    }
+    if (stage === 1 || stage === 5) {
+      // Brief dwell at the tipped peak so Darcy flow carries the pool before returning level.
+      const take = Math.min(rem, Math.max(0, rock.dur - (rock.t ?? 0)));
+      rock.t = (rock.t ?? 0) + take;
+      rem -= take;
+      rock.vx = 0; rock.vy = 0;
+      if (rock.t >= rock.dur - 1e-12) {
+        rock.stage = stage + 1;
+        rock.fromX = rock.x; rock.fromY = rock.y; rock.fromVX = 0; rock.fromVY = 0;
+        rock.t = 0; rock.dur = ROCK_BEAT_FALL * b;
+      }
+      continue;
+    }
+    const D = Math.max(1e-6, rock.dur);
+    const take = Math.min(rem, Math.max(0, D - (rock.t ?? 0)));
+    rock.t = (rock.t ?? 0) + take;
+    rem -= take;
+    const tau = rock.t / D;
+    const tx = stage === 0 ? rock.toX : stage === 4 ? (rock.curToX ?? 0) : 0;
+    const ty = stage === 0 ? rock.toY : stage === 4 ? (rock.curToY ?? 0) : 0;
+    const [x, dx] = reach(rock.fromX ?? 0, (rock.fromVX ?? 0) * D, tx, tau);
+    const [y, dy] = reach(rock.fromY ?? 0, (rock.fromVY ?? 0) * D, ty, tau);
+    rock.x = x; rock.y = y;
+    rock.vx = tau < 1 ? dx / D : 0; rock.vy = tau < 1 ? dy / D : 0;
+    if (rock.t >= D - 1e-12) {
+      if (stage === 0) {
+        rock.stage = 1; rock.t = 0; rock.dur = ROCK_BEAT_HOLD * b;
+      } else if (stage === 2) {
+        rock.stage = 3; rock.x = 0; rock.y = 0; rock.vx = 0; rock.vy = 0;
+      } else if (stage === 4) {
+        rock.stage = 5; rock.t = 0; rock.dur = ROCK_BEAT_HOLD * b;
+      } else {
+        rock.stage = 7; rock.x = 0; rock.y = 0; rock.vx = 0; rock.vy = 0;
+        return;
+      }
+    }
   }
-  rock.t = (rock.t ?? 0) + dt;
-  const D = rock.dur, tau = rock.t / D;
-  const [x, dx] = reach(rock.fromX ?? 0, (rock.fromVX ?? 0) * D, rock.toX, tau);
-  const [y, dy] = reach(rock.fromY ?? 0, (rock.fromVY ?? 0) * D, rock.toY, tau);
-  rock.x = x; rock.y = y;
-  rock.vx = tau < 1 ? dx / D : 0; rock.vy = tau < 1 ? dy / D : 0;
 }
 
 /** The old hand's kick (27a to 27f-2): the spring shoved on every kick, each a different way round. */
@@ -221,9 +291,25 @@ export function springStep(rock: RockSpring, dt: number): void {
   rock.x += rock.vx * dt; rock.y += rock.vy * dt;
 }
 
-/** The swing the plate takes, for the slider `R` and the sway's noise (−1 to 1 each way). */
+/**
+ * The swing the plate takes, for the slider `R` and the sway's noise (−1 to 1
+ * each way). The dial scales the dish's tilt angle θ (radians = swing ×
+ * (10·HOLD_TILT + CUR_ROCK)) and returns the swing whose `plateSin` is exact
+ * sin(θ), capped at ROCK_MAX_ANGLE (70°, sinθ = 0.94 < 1) so steep show tilts
+ * stay strictly physical. Between-beat sway stays bounded past R = 1 so random
+ * wander does not drown the beat at high Plate Rock.
+ */
 export function rockSwing(rock: { x: number; y: number }, R: number, swayX: number, swayY: number): [number, number] {
-  return [(rock.x + swayX * ROCK_SWAY) * R, (rock.y + swayY * ROCK_SWAY) * R];
+  if (!(R > 0) || !Number.isFinite(R)) return [0, 0];
+  const sw = Math.min(R, 1);
+  const rx = rock.x * R + swayX * ROCK_SWAY * sw;
+  const ry = rock.y * R + swayY * ROCK_SWAY * sw;
+  const mag = hypot(rx, ry);
+  if (!(mag > 1e-12)) return [0, 0];
+  const unit = HOLD_TILT * 10 + CUR_ROCK;
+  const theta = Math.min(ROCK_MAX_ANGLE, mag * unit);
+  const k = (Math.sin(theta) / unit) / mag;
+  return [rx * k, ry * k];
 }
 
 /*
@@ -263,6 +349,7 @@ export function rockSwing(rock: { x: number; y: number }, R: number, swayX: numb
 export type CoverGlass = { x: number; y: number; vx: number; vy: number };
 import { DISH_METRES, DISH_GAP_METRES, thicknessViscosity } from './turntable';
 import { hypot } from './hypot';
+import { viewerScaled } from './viewers';
 /** The cover's mass per area, kg/m²: 2 mm of glass at 2,500 kg/m³. */
 export const COVER_KG_M2 = 5;
 /*
@@ -400,6 +487,19 @@ export const FRAME_SWAY_DEFAULT = 0;
 /** The dial, clamped, with a NaN read as off. */
 export function frameSway(v: number | undefined): number {
   return Number.isFinite(v) ? Math.max(0, Math.min(1, v as number)) : FRAME_SWAY_DEFAULT;
+}
+/**
+ * The dial as the room allows it: clamped as above, times the share the
+ * room's Closest Viewers gives a whole-picture movement (lib/viewers.ts: 1
+ * from two picture-widths back, a half from one, a quarter from half). What
+ * every reader of the dial that moves the picture takes, so the frame's
+ * slide, the lamp's follow, the camera's push and the dish's slosh all come
+ * down together. It takes the settings and not the two numbers because one
+ * of its callers is the simulation's file, which is held at its size
+ * (`npm run sizes`): the call there is shorter than the one it replaced.
+ */
+export function roomSway(s: { frameSway?: number; closestViewers?: number }): number {
+  return viewerScaled(frameSway(s.frameSway), s.closestViewers);
 }
 /*
   The looks that may move the frame with the music (the owner, 2026-10-11,

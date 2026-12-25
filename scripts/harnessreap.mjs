@@ -146,19 +146,25 @@ export async function blockPorts(env = process.env) {
 */
 export function leftovers({ root = ROOT, ports }) {
   if (!ports?.length) throw new Error('no harness ports to look at (scripts/ports.mjs --list printed none)');
-  const l = spawnSync('lsof', ['-nP', `-iTCP:${ports.join(',')}`, '-sTCP:LISTEN', '-Fpn'], { encoding: 'utf8' });
+  // Every TCP listener, then this block's: `-iTCP:<list>` takes 100 ports and no
+  // more ("network address limit (100) exceeded"), and the harnesses asked for a
+  // 101st on 2026-12-24, so nothing was looked for and no leftover was stopped.
+  const l = spawnSync('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN', '-Fpn'], { encoding: 'utf8' });
   if (l.error) throw new Error(`lsof: ${l.error.message}`);
   const listeners = parseListeners(l.stdout ?? '');
   if (!listeners.length) {
     if (l.status !== 0 && (l.stderr ?? '').trim()) throw new Error(`lsof: ${l.stderr.trim().slice(0, 200)}`);
     return [];
   }
-  const pids = [...new Set(listeners.map((x) => x.pid))];
+  const wanted = new Set(ports.map(Number));
+  const ours = listeners.filter((x) => wanted.has(x.port));
+  if (!ours.length) return [];
+  const pids = [...new Set(ours.map((x) => x.pid))];
   const c = spawnSync('lsof', ['-a', '-p', pids.join(','), '-d', 'cwd', '-Fpn'], { encoding: 'utf8' });
   const cwds = parseCwds(c.stdout ?? '');
   const blind = pids.filter((p) => !cwds.has(p) && alive(p));
   if (blind.length) throw new Error(`lsof gave no working folder for pid ${blind.join(', ')}`);
-  return pick(listeners, cwds, root);
+  return pick(ours, cwds, root);
 }
 
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
@@ -250,6 +256,14 @@ async function selftest() {
   check('the other folder\'s server is untouched', alive(theirs));
   signalAll([theirs], 'SIGKILL');
 
+  // More ports than lsof takes on one `-i` (100): the harnesses' own list is past it.
+  const p6 = await freePort();
+  const many = await orphan(ckout, p6, 'many');
+  let seen = [];
+  try { seen = leftovers({ root: ckout, ports: [...Array.from({ length: 150 }, (_, i) => 20000 + i), p6] }); } catch (e) { seen = e.message; }
+  check('a list of 151 ports still finds the server', Array.isArray(seen) && seen.length === 1 && seen[0].pid === many, JSON.stringify(seen).slice(0, 200));
+  signalAll([many].filter(Boolean), 'SIGKILL');
+
   // checks.mjs's own timeout, with a harness that serves detached and then
   // waits, as qa.mjs does, and has no SIGTERM handler, as qa.mjs has none.
   // In a process of its own: checks.mjs imports this file, which is still
@@ -302,6 +316,18 @@ async function selftest() {
   check('--ci: a red check\'s leftover in this checkout is stopped, and named', withReap.pid && !withReap.up && withReap.said, JSON.stringify(withReap));
   const without = await red(false);
   check('control, without reap (selftest, quick): the same leftover stays up', without.pid && without.up && !without.said, JSON.stringify(without));
+
+  // macports.sh's own wait reads the same list: with lsof refusing it, and its
+  // errors thrown away, it read "free" over a held port. A server from another
+  // folder (so it is waited for, never stopped) on qa's port in the third block.
+  const held = await orphan(other, 34178, 'held');
+  const wait = () => spawnSync('bash', [path.join(ROOT, 'scripts/macports.sh'), '0'], { encoding: 'utf8', timeout: 60_000, env: { ...process.env, HARNESS_PORT_SHIFT: '30000' } });
+  const w1 = wait();
+  check('macports.sh sees a held port among all the harnesses\' and says so', !!held && w1.status === 1 && /:34178 \(LISTEN\)/.test(w1.stdout), `exit ${w1.status}`);
+  signalAll([held].filter(Boolean), 'SIGKILL');
+  for (let t = 0; t < 3000 && held && alive(held); t += 100) await sleep(100);
+  const w2 = wait();
+  check('and reads free once it has gone', w2.status === 0 && /harness ports free/.test(w2.stdout), `exit ${w2.status}`);
 
   // The control: the group alone, as checks.mjs did before.
   const p4 = await freePort();

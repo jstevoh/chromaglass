@@ -83,21 +83,99 @@ export function reachOf(half: number): number {
 }
 
 /**
+ * The spatial warp of the projector head lens (`wgsl/projectorLens.ts`,
+ * PLAN 31f-2, 8-draw-d): equidistant fisheye (`mapping: 1`, `r = f · θ`) and
+ * Brown–Conrady radial distortion (`k1`, `k2`). Falloff and colour spread do
+ * not move a point, so only these five numbers are read when mapping a wall
+ * point back onto the undistorted plate frame.
+ */
+export interface ProjectorLensMap {
+  mapping: number;
+  focalLengthMm: number;
+  sensorWidthMm: number;
+  k1: number;
+  k2: number;
+}
+
+/**
+ * Invert the projector head lens at wall coordinate `(u, v)` (normalised, y up)
+ * to the undistorted plate-screen coordinate it displays, matching
+ * `src/gpu/wgsl/projectorLens.ts` line for line. Returns `(u, v)` unchanged on
+ * rectilinear lenses with no distortion.
+ */
+export function unwarpProjectorUv(
+  u: number, v: number, w: number, h: number, lens: ProjectorLensMap,
+): { u: number; v: number } {
+  const hasDist = lens.k1 !== 0 || lens.k2 !== 0;
+  const isFish = lens.mapping > 0.5;
+  if (!hasDist && !isFish) return { u, v };
+  const aspect = w / Math.max(1, h);
+  const sensorMmPerRad = lens.sensorWidthMm / Math.max(aspect, 1);
+  const fMm = Math.max(1, lens.focalLengthMm);
+  const radX = (u - 0.5) * aspect;
+  const radY = v - 0.5;
+  const px = (radX * sensorMmPerRad) / fMm;
+  const py = (radY * sensorMmPerRad) / fMm;
+  const rd = hypot(px, py);
+  let ux = px;
+  let uy = py;
+  if (rd >= 1e-6 && hasDist) {
+    let ru = rd;
+    for (let i = 0; i < 6; i++) {
+      const r2 = ru * ru;
+      const r4 = r2 * r2;
+      const g = ru * (1 + lens.k1 * r2 + lens.k2 * r4) - rd;
+      const gp = Math.max(0.1, 1 + 3 * lens.k1 * r2 + 5 * lens.k2 * r4);
+      ru = Math.max(0, ru - g / gp);
+    }
+    const s = ru / rd;
+    ux *= s;
+    uy *= s;
+  }
+  const ru = hypot(ux, uy);
+  let rx = ux;
+  let ry = uy;
+  if (isFish && ru > 1e-5) {
+    const theta = Math.min(ru, 1.55);
+    const s = Math.tan(theta) / ru;
+    rx *= s;
+    ry *= s;
+  }
+  const back = fMm / sensorMmPerRad;
+  return { u: (rx * back) / aspect + 0.5, v: ry * back + 0.5 };
+}
+
+/**
  * A point on the screen as a point on the plate, in cells of a `grid`-wide
  * plate, not rounded. `px`, `py` are from the drawn picture's top left in CSS
  * pixels (y down), `w`, `h` its size. `angle` is the layer's turn, `cx`, `cy`,
  * `zoom` the camera's shot, `spread` the layers spread into dishes, `view` the
- * second layer's own zoom and drift. `reach` asks for the band above.
+ * second layer's own zoom and drift. `reach` asks for the band above. `lens`,
+ * when a distorting projector head lens is active (such as Dome fisheye),
+ * unwarps the wall point back into the undistorted plate frame before the
+ * camera and dish transforms run.
  */
 export function pointerOnPlate(
   px: number, py: number, w: number, h: number, layer: number, angle: number,
   cx: number, cy: number, zoom: number, spread: number,
   view: { zoom: number; dx: number; dy: number }, grid: number, reach = false,
+  lens: ProjectorLensMap | null = null,
 ): { x: number; y: number } {
+  const warped = !!(lens && w > 0 && h > 0 && (lens.mapping > 0.5 || lens.k1 !== 0 || lens.k2 !== 0));
+  if (warped) {
+    const s = unwarpProjectorUv(px / w, 1 - py / h, w, h, lens!);
+    px = s.u * w;
+    py = (1 - s.v) * h;
+  }
   let cxp = px - w / 2;
   let cyp = -(py - h / 2); // the plate's uv counts up, CSS counts down
   const long = Math.max(w, h) * PLATE_SPAN;
-  const reaching = reach && zoom <= 1.0001 && spread <= 0.001 && w > 0 && h > 0;
+  // A distorting projector lens (such as Dome fisheye) pulls the plate's edge
+  // inward from the wall's border, so the hidden dish apron is already
+  // reachable in the dark margin outside the lit picture; running the edge
+  // band after unwarping would push visible edge drops (like 0.85 on a 16:9
+  // dome) off the picture by > 3%.
+  const reaching = reach && !warped && zoom <= 1.0001 && spread <= 0.001 && w > 0 && h > 0;
   if (reaching) {
     // Written back only where the band moved it, so the rest of the screen is the old point to the bit.
     const ax = cxp / (w / 2), bx = reachAxis(ax, reachOf(w / 2 / long));

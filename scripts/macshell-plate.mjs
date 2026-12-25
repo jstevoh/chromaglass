@@ -256,7 +256,10 @@ export function plateCore({ check, probeSays, scratch, root }) {
 //   - an ended Preview helper is made again at the page's next `open` and at nothing else;
 //   - a move to a screen of another backing scale scales the page's ratio (its zoom kept)
 //     and asks the helper for surfaces of the new size, and none when they already fit;
-//   - the note reaches the page as text: no character in it can end the script or make markup.
+//   - the note reaches the page as text: no character in it can end the script or make markup;
+//   - an open the helper gave up on (its own word `{ opened: null, error }`, 13-native-6b-29)
+//     is read as one, with its reason, and no other line of the helper's is: not the fault
+//     beside it, not a lost device's fault, not a failed resize or grab.
 export function fallbackCore({ check, probeSays, root }) {
   const says = (...args) => {
     const r = probeSays('platefallback', ...args);
@@ -276,6 +279,42 @@ export function fallbackCore({ check, probeSays, root }) {
     wrongStep.length === 0, wrongStep.length ? `wrong: ${wrongStep.map((c) => c.join(' ')).join('; ')}` : `${cases.length} cases`);
   const badArgs = probeSays('platefallback', 'step', 'projector', '1', '1').status;
   check('an ending of a plate that is neither wall nor Preview is refused, not guessed', badArgs === 64, `status ${badArgs}`);
+
+  // ── an open the helper gave up on (13-native-6b-29) ──
+  // Seen on the laptop: the helper threw in its open (a surface the app named was gone by
+  // the time it was imported), said a `crash` fault and lived on, so nothing ended, nothing
+  // told the app, and the stage waited on "Starting the graphics" for a `ready` that could
+  // not come. A fault alone cannot be the rule: a lost device says one too and comes back
+  // on a new device, and a line the helper cannot read says one and harms nothing. So the
+  // helper says its own word after the fault, only when an `open` will not be answered, and
+  // these are that word's known answers: the reason is the error's first line (the rest is
+  // a stack, no use in a note or a report), cut at 200 characters, and "no reason given"
+  // when there is none. The lines that must NOT read as a failed open are the ones that
+  // travel beside it on the same pipe: the engine's typed messages (whatever else they
+  // carry), the helper's other words, and an answer that did open.
+  const stack = 'Error: importIOSurface: no IOSurface 280\n    at openSurfaces (scripts/dawnplate-host.mjs:476:13)\n    at engineIn';
+  const long = 'x'.repeat(300);
+  const gaveUp = [
+    [{ opened: null, error: stack }, 'Error: importIOSurface: no IOSurface 280'],
+    [{ opened: null, error: '  spaces kept out  \r\nsecond line' }, 'spaces kept out'],
+    [{ opened: null }, 'no reason given'], [{ opened: null, error: '' }, 'no reason given'], [{ opened: null, error: '\n\n' }, 'no reason given'],
+    [{ opened: null, error: 7 }, 'no reason given'], [{ opened: false, error: 'x' }, 'x'], [{ opened: null, error: long }, long.slice(0, 200)],
+    [{ type: 'fault', kind: 'crash', message: stack }, null], [{ type: 'fault', kind: 'deviceLost', message: 'device lost' }, null],
+    [{ type: 'fault', kind: 'crash', message: stack, opened: null, error: stack }, null], [{ type: 'ready', opened: null }, null],
+    [{ opened: { width: 640, height: 360 } }, null], [{ resized: null, error: 'no such size' }, null], [{ grab: null, error: 'no frame yet' }, null],
+    [{ error: 'opened' }, null], [{ drawn: 3 }, null], [{}, null],
+  ].map(([line, want]) => [JSON.stringify(line), want]).concat([['["opened"]', null], ['"opened"', null], ['opened', null], ['', null]]);
+  const heard = gaveUp.map(([line, want]) => [line, want, says('openfailed', line)]);
+  const misheard = heard.filter(([, want, got]) => got.failed !== want);
+  const status = heard[0][2].status;
+  check('an open the helper gave up on is read as one, with the first line of its reason (cut at 200), and no other line of the helper\'s is: not a fault, a lost device, a failed resize or grab, or an open that opened',
+    misheard.length === 0, misheard.length ? `misread: ${misheard.map(([l, want, got]) => `${l.slice(0, 80)} → ${JSON.stringify(got.failed)} (want ${JSON.stringify(want)})`).join('; ')}` : `${gaveUp.length} lines`);
+  // The status the plate ends with on that word is a number no process ends with (an exit is
+  // 0…255, a signal's is positive), so a report tells a failed open from a helper that died;
+  // and it must ask for what a helper's own ending asks for, or the word changes nothing.
+  const asks = [says('step', 'wall', String(status), '1').step, says('step', 'draft', String(status), '1').step, says('step', 'wall', String(status), '0').step];
+  check('a failed open ends the plate with a status no process ends with, and it asks what a helper\'s ending asks: the wall\'s plate back, a Preview\'s told, a measuring run\'s left',
+    Number.isInteger(status) && status < 0 && same(asks, ['takeBack', 'previewDown', 'nothing']), `status ${status}: wall ${asks[0]}, Preview ${asks[1]}, not chosen ${asks[2]}`);
 
   // ── the scripts that come out ──
   const kept = says('keep', JSON.stringify(['door', 'engine', 'clear']), JSON.stringify(['bridge', 'midi', 'door', 'screens', 'engine', 'clear', 'check', 'engine'])).kept;
@@ -376,6 +415,32 @@ export function fallbackCore({ check, probeSays, root }) {
     && /privatefuncfit\(\)->\(width:Int,height:Int\)\{[^}]*?rescale\(\)guardletp=place/.test(under);
   check('the app acts on each: a wall\'s end takes the plate back in place (reloading only a page that cannot) with the note, a Preview\'s is told and remade at its next open, a scale change resizes the helper',
     wired && told && remade && rescaled, `take back wired ${wired}, taken in place or reloaded ${told}, Preview remade ${remade}, rescaled ${rescaled}`);
+
+  // ── the failed open, said by the helper and acted on by the plate (13-native-6b-29) ──
+  // Read from the sources, as the lines above: the helper says the word in the one place an
+  // open can fail (the catch around it; the wire's reader looks at the `type` alone, so a
+  // line it drops is never an open and that branch says the fault and nothing more), after
+  // the fault and never for another message; the plate hears it before its catch-all `error`
+  // branch (which only records), counts as ended from then on (so the app makes a Preview's
+  // helper again at its next open), refuses the build as a helper's ending does, and tells
+  // `onEnded` once with the core's status, the same closure a helper's own ending runs.
+  // Whether the stage really leaves "Starting the graphics" is the Mac's reading
+  // (docs/plan/needs/13-native-6b-29-mbp.md); the helper's half runs for real in
+  // `npm run enginehelper -- --open-only`.
+  const host = tight('scripts/dawnplate-host.mjs');
+  const said = host.includes("functionopenFailed(message){say({opened:null,error:message});}")
+    && /say\(\{type:'fault',kind:'crash',message\}\);if\(m\.type==='open'\)openFailed\(message\);\}/.test(host)
+    && /if\(!m\)\{say\(\{type:'fault',kind:'crash',message:`[^`]*`\}\);return;\}/.test(host)
+    && host.split('openFailed(').length - 1 === 2;
+  const acted = /\}elseifletwhy=PlateFallback\.openFailed\(m\)\{openGaveUp\(why\)\}elseiflete=m\["error"\]as\?String\{/.test(plate)
+    && plate.includes('varended:Bool{helperEnded||gaveUp}')
+    // The app's two closures take the status straight to the core's rule, nothing between
+    // (a guard on the status's sign there would drop this one, which is below zero).
+    && app.includes('plate.onEnded={[weakself,weakshow]statusinguardletself,letshow,letwall=self.dawnPlateas?DawnPlateelse{return}guardPlateFallback.step(plate:.wall,status:status,chosen:wall.chosen)==.takeBackelse{return}show.engine=nil')
+    && app.includes('plate.onEnded={[weakshow]statusinifPlateFallback.step(plate:.draft,status:status,chosen:true)==.previewDown{show?.note(PlateFallback.note(.draft))}}')
+    && /privatefuncopenGaveUp\(_why:String\)\{errors\.append\([^)]*\\\(why\)"\)guardoptions\.page,!helperEnded,!gaveUpelse\{return\}gaveUp=truestopAsking\(\)report\(\)ifoptions\.draft\{under\?\.show\(false\)\}ifoptions\.chosen\{PlateByMetalChoice\.refuse\([^)]*\\\(why\)"\)\}lettell=onEndedonEnded=niltell\?\(PlateFallback\.openFailedStatus\)\}/.test(plate);
+  check('the helper says the word after the fault wherever an open fails and for no other message; the plate hears it before its catch-all, counts as ended, refuses the build and tells the app once',
+    said && acted, `helper says it ${said}, plate acts on it ${acted}`);
 }
 
 // What keeps a set of surfaces there for the helper that was told its numbers, and what row
@@ -503,24 +568,37 @@ export function surfacesCore({ check, probeSays, root }) {
     atOpen && atReady && atEnd === 2 && endsStand && plate.includes('privatevarnamed=NamedSets<[IOSurfaceRef]>()') && same(touched, [1, 1, 1, 4]),
     `held before the open is sent ${atOpen}, let go at ready ${atReady}, let go at an end in ${atEnd} places (2), each end where it belongs ${endsStand}; declared, answered, named, used ${touched.join(', ')} times (1, 1, 1, 4)`);
 
-  const noResize = plate.includes('}elseifmoved,engineOpen,engineReady,!fits(px){');
-  const noRescale = plate.includes('guardengineOpen,engineReady,!helperEnded,letp=place,letfirst=surfaces.first,');
+  // Since PLAN 13-native-1h-2 the plate has a second size to be, the stage (a projector's
+  // wall, 3840 by 2160 say), and one function fits it to either: a new box asks
+  // `fitToPlace`, a new scale under a stage asks it too, and so does a stage that comes or
+  // goes (`staged`). So the guard that waits for the first `ready` is read where it now
+  // stands, at the head of `fitToPlace`, and each of those ways in is read to be that call
+  // and nothing more. A new scale with no stage keeps its own guard, as before, and that
+  // guard's last condition is what hands a new scale under a stage to `fitToPlace`.
+  const noResize = plate.includes('}elseifmoved,engineOpen,engineReady,!fits(px){fitToPlace()}elseifmoved,engineOpen,engineReady,stage!=nil{send(["type":"rect",');
+  const noRescale = plate.includes('guardengineOpen,engineReady,!helperEnded,letp=place,letfirst=surfaces.first,') && plate.includes(',stage==nilelse{ifstage!=nil{fitToPlace()};return}');
+  const noStage = plate.includes('privatefuncstaged(_to:(width:Int,height:Int)?,byline:[String:Any]?){stage=toifletline{stageLine=line}fitToPlace()}');
   const oneFit = plate.includes('iftype=="ready",!engineReady{engineReady=truefitToPlace()')
     && plate.includes('privatefuncfitToPlace(){guardoptions.under,engineOpen,engineReady,!helperEnded,letp=placeelse{return}'
-      + 'letpx=p.pixels(scale:pageDpr)guard!fits(px)else{return}'
+      + 'letpx=PlateStage.pixels(stage:stage,box:p.pixels(scale:pageDpr),inside:options.draft)guard!fits(px)else{ifletline=stageOwed(px){send(line)};return}'
       + 'guardmakeSurfaces(width:px.width,height:px.height)else{errors.append("nosurfacesof\\(px.width)×\\(px.height)");return}'
-      + 'frames.sync{resizing=true}send(["resize":["width":p.width,"height":p.height,"dpr":pageDpr,"surfaces":surfaces.map{IOSurfaceGetID($0)}]])}');
+      + 'frames.sync{resizing=true}ifletline=stageOwed(px){send(line)}'
+      + 'varask:[String:Any]=["width":p.width,"height":p.height,"dpr":pageDpr,"surfaces":surfaces.map{IOSurfaceGetID($0)}]'
+      + 'ifstage!=nil{ask["pixels"]=[px.width,px.height]}send(["resize":ask])}');
   // The three guards above are only the claim if they are the only ways in: the word is
   // set in one place (set at the open as well, every guard would pass at once), and the
-  // file makes a set in five places and sends a resize in three, each read above or at the
+  // file makes a set in four places and sends a resize in two, each read above or at the
   // open. One more of either is a new way to name a set the helper may not have taken.
+  // (Five and three before 13-native-1h-2: a new box made its own set and sent its own
+  // resize, the same lines as `fitToPlace`'s; it calls `fitToPlace` now, so the count fell
+  // by one of each and no way in was taken away.)
   const ways = [count(plate, 'engineReady=true'), count(plate, 'makeSurfaces('), count(plate, 'send(["resize"')];
   // What this line does not claim (PLAN 13-native-6b-27d): `engineReady` says a `ready`
   // has arrived, not that every open is answered, so on a second open sent before the
   // first one's `ready` a new box can still resize ahead of the second answer.
-  check('until the helper\'s first `ready` the app makes no new set and sends no resize, for a new box or a new scale; at that `ready` it fits the latest box once, marked as resizing, and the file has no other way to make a set or send a resize',
-    noResize && noRescale && oneFit && same(ways, [1, 6, 3]),
-    `a new box waits ${noResize}, a new scale waits ${noRescale}, fitted whole at ready ${oneFit}; the word set, sets made (with the function itself), resizes sent in ${ways.join(', ')} places (1, 6, 3)`);
+  check('until the helper\'s first `ready` the app makes no new set and sends no resize, for a new box, a new scale or a new stage; at that `ready` it fits the latest box or stage once, marked as resizing, and the file has no other way to make a set or send a resize',
+    noResize && noRescale && noStage && oneFit && same(ways, [1, 5, 2]),
+    `a new box waits ${noResize}, a new scale waits ${noRescale}, a new stage waits ${noStage}, fitted whole at ready ${oneFit}; the word set, sets made (with the function itself), resizes sent in ${ways.join(', ')} places (1, 5, 2)`);
 
   const asked = plate.includes('letrow=IOSurfaceAlignProperty(kIOSurfaceBytesPerRow,width*(half?8:4))') && plate.includes('kIOSurfaceBytesPerRow:row,');
   const byHand = count(plate, 'kIOSurfaceBytesPerRow:width');

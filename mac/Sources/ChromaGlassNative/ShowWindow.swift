@@ -475,6 +475,11 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             // The projector drawn by Metal: the show's window alone may ask.
             guard message.webView === web else { replyHandler(nil, "the show's window only"); return }
             replyHandler(metalProjector((body as? [String: Any])?["op"] as? String ?? "state", body as? [String: Any]), nil)
+        case "plate-minute":
+            // What the helper's plate did since it was last asked (the soak, PLAN 54r-1n-s2;
+            // PlateMinuteReport.swift): the show's window alone.
+            guard message.webView === web else { replyHandler(nil, "the show's window only"); return }
+            replyHandler(PlateMinuteMeter.shared.report(reset: (body as? [String: Any])?["reset"] as? Bool ?? false), nil)
         case "live":
             // The stream: the show's window alone, as only Electron's show window hears it.
             guard message.webView === web else { replyHandler(nil, "the show's window only"); return }

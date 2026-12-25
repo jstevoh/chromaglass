@@ -48,6 +48,8 @@ export const VideoSignalSection = ({ c }: { c: SectionCtx }) => {
         onChange={(v: number) => onUpdate({ rasterLines: v })} settingKey="rasterLines" />
       <Slider label="Relief Height" disabled={settingDisabledReason('rasterHeight', settings)} value={settings.rasterHeight ?? 0.2} min={0} max={0.6} step={0.01}
         onChange={(v: number) => onUpdate({ rasterHeight: v })} settingKey="rasterHeight" />
+      <Slider label="Relief Smooth" disabled={settingDisabledReason('rasterSmooth', settings)} value={settings.rasterSmooth ?? 0} min={0} max={1} step={0.05}
+        onChange={(v: number) => onUpdate({ rasterSmooth: v })} settingKey="rasterSmooth" />
     </section>
     )}
     </>
