@@ -1093,9 +1093,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     thin gap, where nothing clips it (PLAN 38e-2b). A.a.z = the post-rupture
     van der Waals / capillary bridge pull once the drained film ruptures
     (drainF -> 0), pulling the facing interfaces across mixFilm's 4-6 cell
-    equilibrium gap until the oil bridges (h -> -1). The waist's pull the
-    blur makes in a film is taken back where the pull itself is laid
-    (capFace's take-back on the open thin gap, PLAN 38e-2).
+    equilibrium gap until the oil bridges (h -> -1).
+
+    On the open thin gap, where the tension is laid at the faces, this pass
+    is not run: capCurve's filmPush (capFace.ts) lays the same push and draw
+    there, on the edge's own pressure jump (PLAN 13-native-1h-2i). Here is
+    the sealed bottle's and the old plate's, whose tension the cells lay too.
   */
   mixFilm: `${HEAD}${CAPILLARY}${FILM_DRAIN_READ_WGSL}
 @group(0) @binding(2) var vel: texture_2d<f32>;

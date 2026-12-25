@@ -19,7 +19,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44","lab45","lab46","lab47","lab48"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44","lab45","lab46","lab47","lab48","lab49"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -74,14 +74,28 @@
     {
       "name": "What the page hands the rays is the scene the physics has",
       "shard": "logic",
-      "run": "npm run raycontract -- --owed=wall",
+      "run": "npm run raycontract -- --owed=wall,cells,borders",
       "why": [
         "PLAN 52-13j, 52-13n, 52-13l-2 (scripts/raycontract.mjs), in node: the foam's",
         "live satellite specks as spheres of air at their own radius; an oil layer as",
         "two surfaces with Cauchy's indices, and the live fields not sending the oil's",
         "layer as the liquid's top (held since 52-13n's page half); the dish's round",
         "glass wall in every body, owed until 52-13l-2 is built. The bubble list's",
-        "spheres held always. Seconds."
+        "spheres held always. Seconds.",
+        "PLAN 52-13g (scripts/raycontractCells.mjs, lines 9 to 13b): pressed bubbles reach",
+        "the body as whole crossing spheres today (the control, held: two pairs 1.50 and",
+        "1.18 mm into one another, a raft of seven with 12 pairs and 6 threes). Owed",
+        "(cells): each sphere carries one plane per neighbour it crosses, on the circle",
+        "where the two spheres meet (normals to 1e-5, offsets to 0.2 um), one film both",
+        "sides, from the live call too. Owed (borders): the raft's six Plateau borders,",
+        "each on the line its three walls share. On main the page's reader returns no",
+        "planes and no borders (0 of the raft's 24 walls, 0 of its 6 borders).",
+        "Three unequal bubbles at three heights (9b, 11b, 13) tell the meeting circle's",
+        "plane from one half way and the shared line from the mean of three centres;",
+        "a bubble wholly inside another carries no wall; a border's point lies inside",
+        "its three cells. And the walls and borders cross in the bytes (9c, 12b, 13b):",
+        "one sphere moved 0.6 mm in the encoded bytes, the reader must still return the",
+        "raft's walls as encoded, which a reader deriving them from the spheres cannot."
       ]
     },
     {
@@ -1937,6 +1951,21 @@
       ]
     },
     {
+      "name": "The fader's ride leaves the page where the fader moved",
+      "shard": "logic",
+      "run": "npm run ridewire",
+      "why": [
+        "PLAN 50d-5b-1 (scripts/ridewire.mjs, components/plateRide.ts, lib/ride.ts `news`): a plate",
+        "in a worker or the Mac helper was sent a fader's ride on the page's next frame, a mean of",
+        "8 ms late and never when the page's frames stopped, and with Input Delay React's own patch",
+        "drew a held value early. The real ride and the real inbox with a stand-in clock: a write",
+        "is posted in its own call stamped with the hand's time, a held one at its due time by a",
+        "timer, and the engine never shows a held value early, in the gap between React's render",
+        "and its patch too; each beside the page as it was as a control. One part runs the",
+        "sender's default timers on the real clock. Node only, about a second."
+      ]
+    },
+    {
       "name": "The show server sends a song with its length and in parts",
       "shard": "logic",
       "run": "npm run servefiles",
@@ -2280,8 +2309,12 @@
         "before the helper's first `ready`, with the places that make a set or",
         "send a resize counted so a new one is a red line; and each row's size",
         "asked of the system once, never set by hand as width times the bytes",
-        "of a pixel. Not covered (13-native-6b-27d): a second open sent before",
-        "the first one's `ready`.",
+        "of a pixel. Which `ready` ends that wait (13-native-6b-27d): the core",
+        "says after each step whether an open is still owed, one sent and not",
+        "answered or one kept back for its canvas's box, so with a second open",
+        "before the first one's `ready` the first `ready` leaves the wait on;",
+        "and the app's guard is read from source, across every DawnPlate file:",
+        "it asks the core after the count, and ends the wait in one place.",
         "Then (scripts/macshell-wall.mjs, 13-native-1i) a projector nobody has met:",
         "made-up displays from 720p to 4K in 16:9, 16:10 and 4:3, mirrored,",
         "linked slowly, two at once, the desks on the wrong one or the wall's",
@@ -2334,8 +2367,12 @@
         "before the helper's first `ready`, with the places that make a set or",
         "send a resize counted so a new one is a red line; and each row's size",
         "asked of the system once, never set by hand as width times the bytes",
-        "of a pixel. Not covered (13-native-6b-27d): a second open sent before",
-        "the first one's `ready`.",
+        "of a pixel. Which `ready` ends that wait (13-native-6b-27d): the core",
+        "says after each step whether an open is still owed, one sent and not",
+        "answered or one kept back for its canvas's box, so with a second open",
+        "before the first one's `ready` the first `ready` leaves the wait on;",
+        "and the app's guard is read from source, across every DawnPlate file:",
+        "it asks the core after the count, and ends the wait in one place.",
         "Then (scripts/macshell-plateseen.mjs, 13-native-1h-13) the plate's own",
         "reading, which the release and smoke checks use where a capture of the",
         "laptop's screen read black on a plate the owner saw lit: the lit share",
@@ -3482,7 +3519,7 @@
     },
     {
       "name": "The lamp's light is traced through the liquid to the wall (SwiftShader)",
-      "shard": "lab48",
+      "shard": "lab6",
       "run": "npm run caustics",
       "minutes": 2.2,
       "why": [
@@ -3497,7 +3534,10 @@
         "and under the dark-field ring it casts none: the ring's back plate is the",
         "focus pass's to blur, as backfoam holds it, and the same plates under the",
         "bulb do carry it. --first-order (the old shadowgraph's law) fails 8",
-        "of the 13. lab4 would have stood at 17.8 of its 18 minutes with these lines."
+        "of the 13. lab4 would have stood at 17.8 of its 18 minutes with these lines,",
+        "and lab48, where they went next, at 18.4 once bubblelevel's 3 minutes were merged",
+        "beside them seven minutes later (the manifest's own line red on main, 2026-12-25).",
+        "lab6 stands at 15.2 with them."
       ]
     },
     {
@@ -6343,8 +6383,9 @@
         "Classic's fastest face went 2.75 times sixty's, capped, 579 cells a step on",
         "the MacBook Pro. A step twice as long must carry about twice as far (2.4 at",
         "most, the window's end too), nothing capped, and a control lab with a film's",
-        "pull whole at the thread's width must fail (19ak-54: a film's pull is slowed",
-        "as a thread's is). About 15 minutes on SwiftShader at 512²."
+        "pull whole at the thread's width must move as much and grow too fast. Since",
+        "13-native-1h-2i a film's edge is laid as a body's, with Film Hold's push on",
+        "it. About 15 minutes on SwiftShader at 512²."
       ]
     },
     {
@@ -7105,6 +7146,23 @@
         "Shape 0.6 goes in, on -0.6 out, between flat glasses it stays put; two",
         "drops on one radius close; no oil made or lost. 600 steps on the Mac;",
         "about twenty minutes on software WebGPU at its least, 150."
+      ]
+    },
+    {
+      "name": "An edge of oil keeps no steps at the solver grid's pitch",
+      "shard": "plate",
+      "run": "npm run edgesteps",
+      "timeout": 15,
+      "why": [
+        "PLAN 13-native-1h-2i: on a 4K projector every edge of oil stood in",
+        "square steps about eight pixels long, one cell of the 512² grid. The",
+        "tension was laid by two laws along one edge, and teeth grew where",
+        "they met: Classic's rims strayed 0.136 of a cell from their own",
+        "smooth line after three steps, from 0.042 as laid. Asked at 512² and",
+        "384², at most 0.05 (0.10 at the 95th percentile) and smoother than",
+        "the lay; round drops read 0.015, a drop with teeth 0.121, and the",
+        "control (each cell choosing its own law) 0.130 and must fail. About",
+        "three minutes on software WebGPU."
       ]
     },
     {
@@ -8882,7 +8940,7 @@
     },
     {
       "name": "Off the thin gap a bubble's dye goes into the liquid's level, and a popped hole fills",
-      "shard": "lab48",
+      "shard": "lab49",
       "run": "npm run bubblelevel",
       "minutes": 3,
       "timeout": 12,
@@ -8942,6 +9000,38 @@
         "the same everywhere, within 0.02 at every cell across the spot, at Soap Bursts 1 and 0.5 alike, and",
         "a film of 0.15 cleared. On main heat moves neither. About 54 s on SwiftShader, so 0.9 x 1.65 = 1.5",
         "minutes, in lab48."
+      ]
+    },
+    {
+      "name": "Under the critical share a drop of alcohol and water sits on the oil",
+      "shard": "lab49",
+      "run": "npm run marangoniburst -- --owed=threshold",
+      "minutes": 8.9,
+      "timeout": 20,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "PLAN 47g-6, its first half (scripts/marangoniburst.mjs). Keiser et al. (PRL 118, 074504,",
+        "2017): a drop of alcohol and water on oil spreads, and sheds droplets, only over a critical",
+        "share of alcohol, where S = gamma(oil, air) - gamma(mixture, air) - gamma(mixture, oil) turns",
+        "positive; under it the drop sits as a lens. Alcohol Bursts (42n-1) follows the mixture's own",
+        "tension and never asks what the drop sits on. Held: the reader's known answer (one disc, a",
+        "disc with twelve round it); the strong drop stays put at Alcohol Bursts 0 with the oil",
+        "standing beside it; at 1 its colour and its ethanol are carried out across the oiled plate",
+        "(half-colour radius 5.9 to 33.2 mm in 2 s, x 5.67, bar x 3; the plate keeps the colour",
+        "within 5%); a drop a tenth ethanol still spreads on water (x 3.40 in 2 s, bar x 2.2), and",
+        "spreads the same with a patch of oil 90 mm away and none at the drop, so a fix that asks",
+        "only whether the plate has oil fails. Owed (threshold): on the oil that weak drop keeps its",
+        "half-colour radius and the radius holding half its ethanol within 15% at 2 and 5 s, is one",
+        "body, keeps its colour and leaves the oil standing beside it. Main: x 3.40 at 2 s and",
+        "x 4.20 at 5 s, the same on the oil as on water to the tenth of a millimetre, and the oil",
+        "beside the drop goes from 1.00 to 0.00. Absent is read as that: the weak drop grows on the",
+        "oil within 5% of what it grows on water; a build that is neither absent nor passing fails.",
+        "The droplets, the radius reached and the receding are not asked (sub-cell, and the plate's",
+        "drop has no volume): the plan log entry of 2026-12-25 carries them as items. 5 min 22 s on",
+        "SwiftShader here, so 5.4 x 1.65 = 8.9 minutes, in a part of its own, lab49 (lab45 holds",
+        "15.8 of PART_ROOM's 18)."
       ]
     }
   ]
