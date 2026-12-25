@@ -2652,6 +2652,22 @@
       ]
     },
     {
+      "name": "The Metal wall keeps two frames waiting when its refresh asks for them",
+      "shard": "logic",
+      "run": "npm run wallqueue",
+      "why": [
+        "PLAN 13-native-1h-2n: on the show Mac the 4K projector wall presented 57.9 frames a second of 60, with 93",
+        "repeated refreshes and 93 thrown frames in ninety seconds: the wall kept one frame waiting, so a frame that",
+        "landed a hair after its refresh cost that refresh (a repeat) and then the frame behind it (a drop). The rule",
+        "is now native/metal/CGWallQueue.h, plain C++, which this check compiles with the machine's own compiler and",
+        "runs against a made producer worked by hand: one slot gives a repeat and a drop for every late frame (90 and",
+        "90 at the reading's rate), two slots give 1 repeat and no drop, in order, nothing lost or shown twice, never",
+        "more than two waiting; a free-running producer keeps the newest-wins rule. It also holds the skipped-refresh",
+        "and pause arithmetic, pins CGMetalWall.mm to the rule, and holds the app's copy as a link. Whether the wall",
+        "then shows every refresh is the show Mac's reading (docs/plan/needs/13-native-1h-2n-mbp.md), never a gate."
+      ]
+    },
+    {
       "name": "The jitter run's sums",
       "shard": "logic",
       "run": "npm run jittermarks",
