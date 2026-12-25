@@ -33,3 +33,6 @@ every WebKit process (+1822.3); an unreadable listing fails the run.
   minute, so a WebKit process replaced halfway takes its growth with it (a made run: a GPU process
   leaking 900 MB/h, replaced at minute 100, reads +5%). The Metal arm's mark fails on a replaced
   process. Making this one as strict waits on seeing whether WebKit retires processes in a long run.
+- **54r-1n-s13** The probe watcher (54r-1n-e) still takes any WebKit process that began after the soak
+  as the soak's, so a heap or vmmap aimed at another app's page would have this soak's seconds excused.
+  The memory marks no longer go by that list; the watcher could ask launchd the same way they do.

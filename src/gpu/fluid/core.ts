@@ -20,6 +20,7 @@ import { ReadGate } from '../readGate';
 import { WebGPUParticles } from '../particles';
 import { WebGPUAir } from '../air';
 import { StandingFilm } from '../standing';
+import type { DropDye } from './dropDye';
 import { RowUploads } from '../../lib/deltaRows';
 import { carrySubstepsAt, carryShareOf, CARRY_SHARE_MOST, CARRY_PAIRS, OIL_TENSION_SIGMA, REST_GAP, MG_CYCLES, DIV_GROUPS, LIES_B0, BZ_GRID, LIES_GRID, VEL, R32, RGBA32, SIM_FLOATS, dishMetresOf, type GroupNode, type FieldStats } from './constants';
 
@@ -295,8 +296,8 @@ export class FluidCore {
   protected particles: WebGPUParticles | null = null;
   /** The air field (H6): where the bubbles are, so the dye can be taken out of it. */
   protected air: WebGPUAir | null = null;
-  /** Fixed-point displaced-dye buffer used by off-thin-gap `airExclude` (PLAN 38h-16f). */
-  protected airDispBuf: GPUBuffer | null = null;
+  /** The plate's sums of displaced dye and `airExclude`'s rise and fill from them (PLAN 38h-16f). */
+  protected airLiftBuf: GPUBuffer | null = null;
   /** How hard the arriving air pushes the liquid aside (H6); 0 switches it off. */
   protected airPush = 0;
   /** Whether any of the second phase is on the plate; nothing runs without it. */
@@ -640,6 +641,8 @@ export class FluidCore {
   protected phaseBlurT: GPUTexture | null = null;
   /** The ferrofluid's own phase velocity (phaseVelocity), for phaseAdvect and phaseCompress on a thin gap. */
   protected phaseVelT: GPUTexture | null = null;
+  /** Sessile drop height solver for dye over a ferrofluid drop (PLAN §29b). */
+  protected dropDye: DropDye | null = null;
   /*
     The ferrofluid standing up under a close magnet (standing.ts, PLAN §9t):
     the film, made the first time a magnet is that close, and the window the
@@ -1101,6 +1104,7 @@ export class FluidCore {
     // The gap the ferrofluid last saw is from before the clear: the next
     // step must carry it by area until phaseGapSeen has read the new one.
     this.phaseGapPrimed = false;
+    this.dropDye?.cool();
     this.mixGapPrimed = false;
     this.wetStarted = false;
     this.wetDirty = false;
