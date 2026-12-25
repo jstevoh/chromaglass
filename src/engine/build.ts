@@ -27,6 +27,7 @@
  * the look is next laid or its settings say otherwise; applying the built-in
  * again brings its settings, which are empty, and clears both.
  */
+import { pickHarmony } from '../constants';
 import { lookBuildOf, LOOK_BUILD_KEYS, type LookBuild, type LookBuildSettings } from '../lib/lookBuild';
 import { registerLookOpening } from '../lib/lookOrigin';
 import { melodyLine } from '../lib/melodyWalk';
@@ -67,10 +68,21 @@ export function makeBuild(state: EngineState, inbox: EngineInbox, harmonyFromCon
     areasRef.current = plateAreas(presetId);
   };
 
-  /** The live look's dyes turned by hand: the working palette follows, unless a palette is pinned. */
-  const recolour = (journeyOn: boolean) => {
+  /**
+   * Refill the boxes for the live look and, if its dyes are other than they
+   * were, turn the working palette to them: the contract's when the look now
+   * has one, a fresh pick when it has none (New after a look with dyes picked
+   * by hand, "Its own" on a look with no dyes of its own), which is what a
+   * look with no contract is laid in. A pinned palette still decides.
+   */
+  const retake = (id: string, from: Partial<LookBuildSettings>, journeyOn: boolean): LookBuild => {
+    const before = presetContractRef.current;
+    const b = take(id, from);
+    fill(id, b);
     const contract = presetContractRef.current;
-    if (contract && !harmonyLockRef.current) harmonyRef.current = harmonyFromContract(contract, journeyOn);
+    const same = before === contract || (!!before && !!contract && before.length === contract.length && before.every((d, i) => d === contract[i]));
+    if (!same && !harmonyLockRef.current) harmonyRef.current = contract ? harmonyFromContract(contract, journeyOn) : pickHarmony();
+    return b;
   };
 
   /** A picker turned on a live plate: what is poured from here changes, what is on the glass stays. */
@@ -82,17 +94,16 @@ export function makeBuild(state: EngineState, inbox: EngineInbox, harmonyFromCon
     if (!was || LOOK_BUILD_KEYS.every(k => was[k] === now[k])) return;
     const id = livePresetRef.current;
     if (!id) return;
-    fill(id, take(id, now));
+    retake(id, now, (now.hueJourney ?? 0) > 0);
     melodyLineRef.current = melodyLine(id);
     areaBottlesRef.current = true;
-    recolour((now.hueJourney ?? 0) > 0);
   };
 
   /** The parts in a look's phase when the app sent them, else the settings the plate holds. */
   const partsOf = (phase?: Partial<LookBuildSettings>): Partial<LookBuildSettings> =>
     (phase && phase.lookDyes !== undefined ? phase : settingsRef.current);
 
-  return { take, fill, watch, recolour, partsOf };
+  return { take, fill, watch, retake, partsOf };
 }
 
 /** What `makeBuild` gives back. */

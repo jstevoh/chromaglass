@@ -1011,7 +1011,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 <Slider label="Print Drift" field="turingDrift" step={0.05} value={value('turingDrift') as number | undefined} {...sliderProps} connected={connected} />
               </>
             )}
-            {settings && <PhoneLookBuild settings={settings as VisualizerSettings} onSetting={patchThrottled} lookId={state?.activePresetId} />}
+            {settings && <PhoneLookBuild settings={settings as VisualizerSettings} onSetting={patchThrottled} lookId={state?.plateLookId ?? state?.activePresetId} />}
             {settings && <PhoneCutGels settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
             {settings && <PhoneSlitScan settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
             {settings && <PhoneVideoLoop settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}

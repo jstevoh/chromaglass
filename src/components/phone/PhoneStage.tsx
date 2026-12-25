@@ -391,7 +391,7 @@ export interface PhoneStageProps {
     draw, at the phone's sizes, so the order and the grades are one thumb
     away like everything else here.
   */
-  mixer: { settings: VisualizerSettings; onSetting: (patch: Partial<VisualizerSettings>) => void; hasFilm: boolean; hasMark: boolean; takes?: MixTakes; backLook?: string | null };
+  mixer: { settings: VisualizerSettings; onSetting: (patch: Partial<VisualizerSettings>) => void; hasFilm: boolean; hasMark: boolean; takes?: MixTakes; backLook?: string | null; lookId?: string | null };
   // The rest
   onSettings: () => void;
   onSongs: () => void;
@@ -973,7 +973,6 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             reaction={p.reaction}
             onReaction={p.onReaction}
             mixer={p.mixer}
-            lookId={p.activeLookId}
           />
           {/* The second projector's look routing (§16a) is temporarily hidden per user request */}
           {groups.map(g => (

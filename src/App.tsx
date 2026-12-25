@@ -1673,7 +1673,7 @@ export default function App() {
   const {
     remoteLink, tv, dawStatus, sendDawNames,
   } = useRemote({
-    settings, activePresetId, isActive, isAutomated, overlaysVisible, musicIntel, sequencer,
+    settings, activePresetId, pinnedPresetId, isActive, isAutomated, overlaysVisible, musicIntel, sequencer,
     allPresets, blackout, recorder, cued, fadeSeconds, filmSource, markLoaded, rowFading,
     updateSettings, wallRef, setMirrorCount, setPhoneCount, relaySendRef, castState, cuePreset,
     cueLook, setCued, updateLiquidColor, selectedLiquidId, liquidTypes, setSelectedLiquidId, dawTapRef,
@@ -1910,7 +1910,7 @@ export default function App() {
       phone={phone}
       mixTakes={mixTakes}
       backLook={backLookName}
-      lookId={activePresetId}
+      lookId={pinnedPresetId ?? activePresetId}
       songDetection={musicSettings.enabled}
       onSongDetection={(on) => updateMusicSettings({ enabled: on })}
       settings={settings}
@@ -1968,7 +1968,7 @@ export default function App() {
   const sectionPanel = (id: string) => settingsPanel({ embed: id, focusSection: null, onGoTo: openSettingsAt, onClose: () => {} });
 
   const dh = useDeskHandlers({
-    deskTabs, deskTab, setDeskTab, deskLayout, onDeskLayout, songsScreen, sequencesScreen, sectionPanel,
+    pinnedPresetId, deskTabs, deskTab, setDeskTab, deskLayout, onDeskLayout, songsScreen, sequencesScreen, sectionPanel,
     setShowSongs, setShowSequencer, setShowTrackPanel, setShowStage, setShowSettings, setShowHelp, setHelpFocus,
     setShowPalette, setShowShortcuts, setShowRecordPanel, setAddingToSet, setSettingsSection, setBench,
     openSettingsAt, openAllSettings, openAccount, sendToWallRef, saveLook, replaceLook,

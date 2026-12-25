@@ -22,9 +22,8 @@ export interface PhoneLookControlsProps {
   onBenDay: (v: number) => void;
   reaction: { on: boolean; pattern: number; width: number; print: number; ink: number; drift: number };
   onReaction: (patch: Partial<Pick<VisualizerSettings, 'chemistryPattern' | 'chemistryWidth' | 'turingPrint' | 'turingInk' | 'turingDrift'>>) => void;
-  mixer: { settings: VisualizerSettings; onSetting: (patch: Partial<VisualizerSettings>) => void };
-  /** The look on the plate, for what Build a look calls "its own". */
-  lookId?: string | null;
+  /** `lookId`: the look on the plate, for what Build a look calls "its own". */
+  mixer: { settings: VisualizerSettings; onSetting: (patch: Partial<VisualizerSettings>) => void; lookId?: string | null };
 }
 
 /**
@@ -61,7 +60,7 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
               touch testId="phone-lamp-ground" />
             <p className="-mt-3 text-[12px] leading-snug text-dim">Black, or the lamp shining up through the dye: clear liquid white, deep dye dark.</p>
           </div>
-          <PhoneLookBuild settings={p.mixer.settings} onSetting={p.mixer.onSetting} lookId={p.lookId} />
+          <PhoneLookBuild settings={p.mixer.settings} onSetting={p.mixer.onSetting} lookId={p.mixer.lookId} />
           <PhoneCutGels settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
           <PhoneSlitScan settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
           <PhoneMoire settings={p.mixer.settings} onSetting={p.mixer.onSetting} />

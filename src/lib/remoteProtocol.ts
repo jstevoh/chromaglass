@@ -157,6 +157,8 @@ export interface RemoteSequencer {
 export interface RemoteState {
   settings: VisualizerSettings;
   activePresetId: string | null;
+  /** The look on the plate: it stays that look when a dial is turned, where `activePresetId` goes null (Build a look's "its own", PLAN 59-54). */
+  plateLookId?: string | null;
   isActive: boolean;
   isAutomated: boolean;
   /** False while the display is showing nothing but the liquid. */

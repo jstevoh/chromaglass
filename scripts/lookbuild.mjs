@@ -33,6 +33,8 @@
        parts before it draws its dice, the handover, the adopt and the back
        plate take them, the frame watches, and the app and the projector
        window hand them over with the look.
+   10. A deck Go carries the parts with the look's dish (lib/deckDissolve.ts),
+       so a Go to the back plate does not lay them over the front's settings.
 
   What a device draws from the lay, and the pickers themselves, are not
   measured here (`npm run panel` renders the sheet).
@@ -54,6 +56,7 @@ import {
   AREA_R_MIN, AREA_R_MAX, lookBuildOf, formatLookAreas, parseLookAreas, lookPhase, lookParts,
 } from '../src/lib/lookBuild.ts';
 import { registerLookBuild, makeBuild } from '../src/engine/build.ts';
+import { dishOf, drawingOf } from '../src/lib/deckDissolve.ts';
 
 let failed = 0;
 const check = (ok, name, detail) => {
@@ -260,11 +263,21 @@ check(tables() === tablesAtStart, 'no built-in table was written');
   build.watch();
   check(JSON.stringify(state.injectStyleRef.current) === JSON.stringify(PRESET_INJECT_STYLES.comet) && JSON.stringify(state.presetContractRef.current) === JSON.stringify(PRESET_CONTRACTS.comet ?? null),
     'an emptied string falls back to the look\'s tables');
+  // A look with no dyes of its own (New, after a look whose dyes were picked): a fresh palette, not the old one kept.
+  state.livePresetRef.current = 'default';
+  settingsRef.current = { ...settingsRef.current, lookDyes: '4,5' };
+  build.watch();
+  const held = JSON.stringify(state.harmonyRef.current);
+  settingsRef.current = { ...settingsRef.current, lookDyes: '' };
+  build.watch();
+  check(held === '[4,5]' && state.presetContractRef.current === null && JSON.stringify(state.harmonyRef.current) !== held && state.harmonyRef.current.length >= 2,
+    'a look left with no dyes of its own takes a fresh palette', `${held} then ${JSON.stringify(state.harmonyRef.current)}`);
+  state.livePresetRef.current = 'comet';
   // The faded change: the phase's parts are taken while the settings still hold the old look's.
   settingsRef.current = { ...settingsRef.current, lookPours: 'streak' };
   build.watch();
   state.livePresetRef.current = 'galaxy';
-  build.fill('galaxy', build.take('galaxy', build.partsOf(lookPhase({}))));
+  build.retake('galaxy', build.partsOf(lookPhase({})), false);
   settingsRef.current = { ...settingsRef.current, zoom: 3 };
   build.watch();
   check(JSON.stringify(state.injectStyleRef.current) === JSON.stringify(PRESET_INJECT_STYLES.galaxy), 'during a fade the old look\'s parts are not put back under the new look');
@@ -284,12 +297,22 @@ check(tables() === tablesAtStart, 'no built-in table was written');
   check(/build\.fill\(presetId, made\)/.test(layTs) && /made\.dyes \?\? PRESET_CONTRACTS\[presetId\]/.test(layTs), 'the lay fills the boxes from the parts');
   const acts = src('src/engine/acts.ts');
   const body = (act) => { const from = acts.indexOf(`\n    ${act}`); return from < 0 ? '' : acts.slice(from, acts.indexOf('\n    },', from)); };
-  check(/build\.take\(livePresetRef\.current, build\.partsOf\(phase\)\)/.test(body('handoff:')), 'a handover takes the incoming look\'s parts from its phase');
+  check(/build\.retake\(livePresetRef\.current, build\.partsOf\(phase\)/.test(body('handoff:')), 'a handover takes the incoming look\'s parts from its phase');
   check(/build\.fill\(presetId, build\.take\(presetId\)\)/.test(body('adoptPreset:')), 'an adopted look takes its parts');
   check(/registerLookBuild\(presetId, made\)/.test(body('sendBack:')) && /made\.dyes \?\?/.test(body('sendBack:')), 'the back plate\'s look takes its parts');
   check(/watchBuild\(\);/.test(src('src/engine/frame/fold.ts')) && /watchBuild: plate\.build\.watch/.test(src('src/engine/mount.ts')), 'the frame watches for a picker turned on a live plate');
   check(/import \{ lookPhase \} from '\.\/lib\/lookBuild'/.test(src('src/App.tsx')), 'the app hands a look\'s parts over with its phase');
+  check(/adoptPreset\(id, plate && isUserPresetId\(id\) \? plate : undefined\)/.test(src('src/app/useWallLook.ts')), 'Send to wall hands the wall a saved look\'s parts only, never a built-in\'s to write into its tables');
   check(/applyPreset\(state\.presetId, state\.presetExtras \?\? undefined, lookParts\(state\.settings\)\)/.test(src('src/components/CastDisplay.tsx')), 'the projector window hands them over too');
+}
+
+// ── 10. A deck Go: the hand-picked parts go with the dish, not with the rest of the look ──
+{
+  const now = { ...DEFAULT_SETTINGS, lookDyes: '1,2', lookAreas: 'none' };
+  const target = { ...DEFAULT_SETTINGS, lookDyes: '7,8', lookOpening: 'galaxy', zoom: 2 };
+  const dish = dishOf(target, now), rest = drawingOf(target, now);
+  check(dish.lookDyes === '7,8' && dish.lookOpening === 'galaxy' && dish.lookAreas === '' && rest.lookDyes === '1,2' && rest.lookAreas === 'none' && rest.lookOpening === '',
+    'a deck Go carries the parts with the dish and leaves them out of the rest of the look');
 }
 
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }

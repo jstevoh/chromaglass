@@ -192,7 +192,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   `makeGestures(state, inbox, palette)` (`spinHandOf`, `floodPour`, `handPoursFerro`,
   `performGesture`, `performGestureBanked`), with `PlateGesture` (named by
   `handle.ts`) and `c01`; `build.ts` `makeBuild(state, inbox, harmonyFromContract)` (`Build`: `take`,
-  `fill`, `watch`, `recolour`, `partsOf`, given back as `build`), which takes up the parts of a look
+  `fill`, `watch`, `retake`, `partsOf`, given back as `build`), which takes up the parts of a look
   picked by hand (its dyes, pour styles, liquids, areas and opening picture, `lib/lookBuild.ts`, PLAN
   59-54) at the lay, the handover and the adopt, and once a frame through the fold's `watchBuild`,
   with `registerLookBuild(id, build)` for a look laid by id elsewhere (the back plate, a harness);

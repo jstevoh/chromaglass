@@ -268,9 +268,9 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       handoffRef.current = { start: now, dur: seconds * 1000, last: now, poured: 0, dosed: 0, seeds: null, phase };
       // The look being handed to was adopted a line before the app called this, from
       // its tables; its hand-picked parts come with its phase (engine/build.ts).
-      const made = build.take(livePresetRef.current, build.partsOf(phase));
-      build.fill(livePresetRef.current, made);
-      if (made.dyes) build.recolour((settingsRef.current.hueJourney ?? 0) > 0);
+      // The adopt took the old look's from the settings the plate still holds; where the
+      // dyes differ, the palette turns to the new look's (build.ts retake).
+      build.retake(livePresetRef.current, build.partsOf(phase), (settingsRef.current.hueJourney ?? 0) > 0);
     },
     rack: (seconds, back, two) => rackStage(clocks, seconds, !!back, !backDyesRef.current, !!two),
     deck: (seconds, to) => rackDeck(clocks, seconds, to),

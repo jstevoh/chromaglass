@@ -29,7 +29,18 @@ its dye level, 68 of 68; before, 0 of 68 could be (the same blank look with noth
 another plate on 68 of 68). Hand-made areas hold mean dye 1.96 to 2.04 where they were put against
 0.025 outside them. No built-in table is written by any of it. `savedcopy` stays 68 of 68.
 
-Not measured: what a device draws from these lays, and the pickers under a real thumb.
+A review of the diff before the push found five faults, fixed here: the pickers read the look the
+settings still match, which is none once a dial is turned, so the next tap wrote a one-item list
+over the look's parts (they read the look on the plate now, and the remote is sent it as
+`plateLookId`); Send to wall handed a built-in's dyes to the wall's adopt, which wrote them into
+the built-in's tables; New after a look with hand-picked dyes kept that palette; a deck Go to the
+back plate laid the next look's parts over the front's settings; and two quick taps on the remote
+kept one, the settings coming back a round trip later. `lookbuild` holds the second, third and
+fourth by number or by reading the site, 48 lines in all.
+
+Not measured: what a device draws from these lays, the pickers under a real thumb, and the
+remote's held taps over a real link. `npm run checks` is red on main for a lab part past its 18
+minutes (lab49 20.9 min), not from this change.
 
 ## Found
 
@@ -43,3 +54,5 @@ Not measured: what a device draws from these lays, and the pickers under a real 
   picked.
 - **59-54d** (S, Claude, open) "Lay the plate now" is on the settings sheet only; the phone's
   Looks sheet and the remote say to save the look and Go to it.
+- **59-54e** (S, Claude, open) on a sequencer stage change with a slow fade and no handover, the
+  old look's hand-picked parts stay under the new look until the fade switches its strings.
