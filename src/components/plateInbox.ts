@@ -52,7 +52,9 @@ type Gesture = { tool: string; x: number; y: number; dx?: number; dy?: number; c
 interface PlateProps {
   audioData: AudioData | null;
   hear?: () => AudioData | null;
-  heardNews?: (fn: () => void) => () => void;
+  heardNews?: (fn: () => void, every?: boolean) => () => void;
+  /** The plate cannot ask for the sound (its engine is in a worker), so it is told of every reading and not ten a second. */
+  everyReading?: boolean;
   settings: VisualizerSettings;
   seedCount: number; clearTrigger: number; drainTrigger: number;
   spinFlick?: { seq: number; layer: number };
@@ -169,6 +171,8 @@ export function usePlateInbox(state: HostState, p: PlateProps, send?: (m: Settin
     Between frames (the opening, a covered window, a harness's `pour`) the
     same reading goes as an `ear` at each one the ear publishes, with no
     render (`npm run ears` reads the engine's copy), and at each new prop.
+    A worker's plate has no frame here to ask at, so it is sent every reading
+    as it is made (PLAN 50d-5e-6b).
   */
   const audioDataPropRef = useRef(p.audioData);
   audioDataPropRef.current = p.audioData;
@@ -183,8 +187,8 @@ export function usePlateInbox(state: HostState, p: PlateProps, send?: (m: Settin
       take(ear);
     };
     hearNow();
-    return p.heardNews?.(hearNow);
-  }, [p.audioData, p.heardNews]);
+    return p.heardNews?.(hearNow, p.everyReading);
+  }, [p.audioData, p.heardNews, p.everyReading]);
 
   /** Whether a stage holds the plate (a render's frame, the app's `setStage`): the canvas fits its box while it does. */
   const [staged, setStaged] = useState(false);

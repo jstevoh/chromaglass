@@ -62,6 +62,7 @@ import { makePagePictures } from './plateWorkerPictures';
 import { macEngineDoor, macThread, type EngineThread } from './plateMac';
 import { pageGlobals } from '../engine/workerGlobals';
 import { makeMacEar, type MacEar } from '../engine/macEar';
+import { isPageWord, watchPage } from './pageWords';
 import type { ToWorker, FromWorker, WorkerOpen, WorkerReads, PageRect } from '../engine/workerLane';
 import { attachPagePointer, type PagePointer, type PointerView, type PointerSink, type PointerBoxes } from '../engine/pointer';
 import type { HandSample, ShotMsg } from '../engine/messages';
@@ -70,10 +71,11 @@ import { makeRideSender, type RideSender } from './plateRide';
 import type { RideLay } from '../lib/ride';
 import { rackClock, startRack, startDeckRack } from '../lib/focusDissolve';
 import { showNow } from '../lib/showClock';
+import { carryLogoReveal } from '../lib/logoReveal';
 import { workerEngineAsked } from '../lib/engineAddress';
 import * as crashLog from '../lib/crashLog';
 import { carryTakeFrames, keepTakeFrame } from '../lib/takeFrame';
-import type { GpuFailure } from '../gpu/device';
+import type { TellDevice } from '../engine/gpuState';
 import type { EarPortMaker } from '../lib/tapClock';
 import type { SceneReading } from '../lib/sceneSense';
 import type { TempoSource, TempoReading } from '../lib/tempo';
@@ -119,8 +121,7 @@ interface WorkerProps {
 /** Where the worker's voice goes on the page. */
 interface WorkerCalls {
   emit: Emit;
-  failure: (f: GpuFailure | null) => void;
-  lost: (lost: boolean) => void;
+  device: TellDevice;
   aim: () => ((x: number, y: number) => void) | undefined;
   pinch: () => ((zoom: number) => void) | undefined;
 }
@@ -147,11 +148,11 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
   let held: [ToWorker, Transferable[]][] | null = [];
   /*
     Whether this plate's thread is the Mac app's door (13-native-6c-5). Under
-    the door five of the worker's words are a page canvas's and never reach
-    the helper: `resize` (the app sizes the helper's plate from the canvas's
+    the door seven of the worker's words are the page's own (`pageWords.ts`)
+    and never reach the helper: `resize` (the app sizes the helper's plate from the canvas's
     `rect`), `frame`, `calls` and `visibility` (the page's canvas's hole,
-    callbacks and tab, none of which the helper plate has) and `license` (the
-    helper reads no page storage). `macWire.ts` drops each one, so they did no
+    callbacks and tab, none of which the helper plate has), `license` (the
+    helper reads no page storage), `media` and `handMark`. `macWire.ts` drops each one, so they did no
     harm, but every one was still built here, run through the door's JSON
     test and counted as kept, and the mount's `frame` and `calls` (held until
     the open, then flushed) left a "stays on the page" line in every show's
@@ -160,7 +161,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
   */
   let door = false;
   const post = (m: ToWorker, transfer: Transferable[] = []) => {
-    if (door && (m.type === 'resize' || m.type === 'frame' || m.type === 'calls' || m.type === 'visibility' || m.type === 'license')) return;
+    if (door && isPageWord(m)) return;
     if (held) held.push([m, transfer]);
     else worker?.postMessage(m, transfer);
   };
@@ -259,7 +260,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
   };
 
   // ── The handle's questions: the last answers, and the asks in flight ──
-  let reads: WorkerReads = { kicks: 0, macroCentre: null };
+  let reads: WorkerReads = { kicks: 0, macroCentre: null, backFree: true };
   const answers = new Map<string, AnswerValue>();
   const waiting = new Map<number, string>();
   let nextId = 1;
@@ -331,7 +332,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
         Its bitmap crossed the wire as JSON, which is `{}`: a picture the
         helper could not read, made on the page for nothing. The words are
         words and cross; the logo waits for a carriage that does
-        (`PictureRef`'s `pixels`, which no engine reads yet).
+        (`PictureRef`'s `pixels`, which carries the mark since PLAN 37x-12e
+        and not yet a logo poured with words).
       */
       if (!bitmapsCross) { without('the poured words\' logo'); command({ op: 'pourText', rows, colour: opts?.colour }); return; }
       // The logo's picture by reference, a transferred bitmap (`messages.ts`, `PictureRef`).
@@ -352,8 +354,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     dyeRoom: () => asked({ what: 'dyeRoom' }, 'dyeRoom', (v) => (v as Extract<AnswerValue, { what: 'dyeRoom' }>).room, 1),
     describePlate: () => asked({ what: 'describePlate' }, 'describePlate', (v) => {
       const d = v as Extract<AnswerValue, { what: 'describePlate' }>;
-      return { contract: d.contract, injectStyles: d.injectStyles, liquids: d.liquids };
-    }, { contract: null, injectStyles: [], liquids: [] }),
+      return { contract: d.contract, injectStyles: d.injectStyles, liquids: d.liquids, fromPreset: d.fromPreset };
+    }, { contract: null, injectStyles: [], liquids: [], fromPreset: null }),
     adoptPreset: (presetId, extras) => command({ op: 'adoptPreset', presetId, extras }),
     handoff: (seconds, phase) => command({ op: 'handoff', seconds, phase }),
     rack: (seconds, back, two) => {
@@ -362,7 +364,15 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       return startRack(rack, showNow(), seconds, !back || !two, !!back || !two);
     },
     deck: (seconds, to) => { command({ op: 'deck', seconds, to }); startDeckRack(rack, showNow(), seconds, to); },
-    pinBack: (presetId, name) => { command({ op: 'pinBack', presetId, name }); return true; },
+    // Answered here and now, as the page's own plate answers: the deck Go that asks goes on by it. The worker's
+    // last word on it is at most a tenth of a second old; a pin sent makes it false until the next. The Mac's helper sends no such word, so there it stays yes.
+    pinBack: (presetId, name) => {
+      if (!reads.backFree) return false;
+      command({ op: 'pinBack', presetId, name });
+      if (!door) reads = { ...reads, backFree: false };
+      return true;
+    },
+    backFree: () => reads.backFree,
     sendBack: (presetId, look, seconds, name, extras) => command({ op: 'sendBack', presetId, look, seconds, name, extras }),
     setPaletteWindow: (size, lead) => command({ op: 'paletteWindow', size, lead }),
     setInjectStyle: (styles) => command({ op: 'injectStyle', styles }),
@@ -407,8 +417,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
         return;
       }
       case 'reads': reads = m.reads; return;
-      case 'failure': calls.failure(m.failure); return;
-      case 'lost': calls.lost(m.lost); return;
+      case 'failure': case 'lost': calls.device(m); return;
       case 'aim': calls.aim()?.(m.x, m.y); return;
       case 'shot': shot = m; return;
       case 'drawn': drawn = { width: m.width, height: m.height, boxed: m.boxed }; sendFingerMap(); return;
@@ -448,8 +457,9 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     */
     const mac = macEngineDoor(draft);
     let w: EngineThread;
+    let macW: ReturnType<typeof macThread> | null = null;
     bitmapsCross = !mac;
-    if (mac) w = macThread(mac, hear);
+    if (mac) w = macW = macThread(mac, hear);
     else {
       const real = new Worker(new URL('../engine/worker.ts', import.meta.url), { type: 'module', name: 'ChromaGlass engine' });
       real.onmessage = (e: MessageEvent<FromWorker>) => hear(e.data);
@@ -530,6 +540,18 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       return ch.port1;
     });
 
+    /*
+      The Logo Reveal's press (PLAN 37x-12e). Every way in (the desk's button,
+      the phone's, the remote's, a pad, a song show) asks the page's module
+      (`askLogoReveal`, lib/logoReveal.ts), whose state the frame takes; with
+      the frame in this thread that state was read by nobody, so the button
+      did nothing on a worker's plate or the Mac app's. While this thread is
+      open a press is carried to it as a command instead, and asked again
+      there. `beats` (a song show's hold) is left out of a plain press, not
+      sent undefined: the Mac's wire is JSON, which has no undefined.
+    */
+    const unReveal = carryLogoReveal((beats) => command(beats === undefined ? { op: 'logoReveal' } : { op: 'logoReveal', beats }));
+
     // What only the page sees (see the header).
     const listeners: [EventTarget, string, EventListener][] = [];
     const on = (t: EventTarget, type: string, fn: EventListener) => { t.addEventListener(type, fn); listeners.push([t, type, fn]); };
@@ -547,10 +569,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     };
     // Under the door a window's size is only a new box (`rect`), and the tab and licence are the page's (see `door`).
     on(window, 'resize', () => { if (!mac) post({ type: 'resize', width: innerWidth, height: innerHeight, dpr: devicePixelRatio }); rect(); });
-    if (!mac) {
-      on(document, 'visibilitychange', () => post({ type: 'visibility', visibility: document.visibilityState }));
-      for (const t of ['chromaglass:license-changed', 'cg-license-changed']) on(window, t, () => post({ type: 'license' }));
-    }
+    const unwatch = mac ? null : watchPage(post);
     const sized = new ResizeObserver(rect);
     sized.observe(canvas);
 
@@ -581,6 +600,10 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     */
     riding?.close();
     const sender = riding = makeRideSender({ ride: props.ride, settings: props.settings, had: at.settings, post, now });
+    // Laid once more after each show step of a stepped film from the Mac app
+    // (plateMacStep.ts, 13-native-film-1c), so a look fade the step moved
+    // reaches the helper before its frame.
+    const layRide = () => { pictures.pump(); sender.frame(); };
     let frame = 0;
     const rideFrame = () => {
       frame = requestAnimationFrame(rideFrame);
@@ -588,6 +611,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       sender.frame();
     };
     frame = requestAnimationFrame(rideFrame);
+    if (macW) macW.afterStep = layRide;
 
     /*
       The projector's and the checks' frame ask (PLAN 50d-5e-3), as the page's
@@ -681,6 +705,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
 
     const stop = () => {
       live = null;
+      unReveal();
       unEar?.();
       ear?.close();
       if (macEar === ear) macEar = null;
@@ -690,9 +715,11 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       cancelAnimationFrame(frame);
       sender.close();
       if (riding === sender) riding = null;
+      if (macW) macW.afterStep = null;
       clearInterval(readings);
       sized.disconnect();
       for (const [t, type, fn] of listeners) t.removeEventListener(type, fn);
+      unwatch?.();
       uncarry?.();   // before the close: a take's word after it would be held for the next worker, which is told by its own open
       w.postMessage({ type: 'close' } satisfies ToWorker);
       worker = null;

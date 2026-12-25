@@ -20,7 +20,7 @@ import { layBreath, holdBreath, breatheHeld, breathDimple, type HeldBreath } fro
 import { fingerCarry, blowCarry, carryDyeAlong, blowDye, blowOil, BLOW_STRENGTH } from '../lib/handCarry';
 import { VisualizerSettings } from '../types';
 import { lookTarget as dyeLookTarget } from '../lib/dyeTarget';
-import { ownPreset } from '../presets';
+import { seedBudgetOf } from './seedBudget';
 import { plateLook } from '../presetPlate';
 import { layLavaLamp, layOilShare, layFoamCells } from '../lib/oilLay';
 import { plateAreas, areaFamily, OWN_SEED_AREAS, type PlateArea } from '../lib/plateAreas';
@@ -1092,7 +1092,7 @@ export class FluidSimulation {
     return this.owed.lay(!this.gpu && this.seeds.plain(), look, noise2D, () => this.layLook(look, noise2D, dyes), dyes);
   }
 
-  private layLook(look: string, noise2D: Noise2D, dyes: readonly number[] | null = null): number[] {
+  private layLook(look: string, noise2D: Noise2D, dyes: readonly number[] | null): number[] {
     this.seeds.beginLay();
     const presetId = plateLook(look);
     const S = this.size;
@@ -1104,7 +1104,7 @@ export class FluidSimulation {
     const dishSum = () => dishMean(this.density, S, this.dishArea);
     const beforeMean = dishSum();
 
-    const areas = plateAreas(presetId);
+    const areas = plateAreas(presetId, look);
     if (areas && !OWN_SEED_AREAS.has(presetId)) {
       this.layAreas(areas, col);
       if (presetId === 'cell-bloom') {
@@ -1142,7 +1142,7 @@ export class FluidSimulation {
         }
       }
       this.seedMean = Math.max(0, dishSum() - beforeMean);
-      this.seedBudget = ownPreset(look)?.settings.dyeBudget ?? 0.85;
+      this.seedBudget = seedBudgetOf(look);
       return harmony;
     }
 
@@ -1309,7 +1309,7 @@ export class FluidSimulation {
           had no bell to find (PLAN 25b-6, 25h). The same draws are made, so
           the rest of the seed is laid as it was.
         */
-        const bells = plateAreas('jellyfish-bloom')!;
+        const bells = plateAreas(presetId, '')!;
         for (let jf = 0; jf < 4; jf++) {
           const bell = bells[jf];
           this.rng.centred(); this.rng.centred();
@@ -1717,7 +1717,7 @@ export class FluidSimulation {
     }
 
     this.seedMean = Math.max(0, dishSum() - beforeMean + this.seeds.took());
-    this.seedBudget = ownPreset(look)?.settings.dyeBudget ?? 0.85;
+    this.seedBudget = seedBudgetOf(look);
     return harmony;
   }
 

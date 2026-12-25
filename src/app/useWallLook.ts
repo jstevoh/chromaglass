@@ -187,7 +187,7 @@ export function useWallLook({
       setWallLook({
         settings: settingsRef.current, target: null, presetId: pinnedPresetId, castPresetId: activePresetId, presetSeq,
         seedCount, clearTrigger, drainTrigger, spinFlick, backLook, docId,
-        plate: plate ? { contract: plate.contract, injectStyles: plate.injectStyles, liquids: plate.liquids } : null,
+        plate,
       });
     } else if (!draftWanted && wallLookRef.current) {
       const w = wallLookRef.current;
@@ -249,11 +249,12 @@ export function useWallLook({
   const sendDraftToWall = () => {
     const w = wallLookRef.current;
     if (!w) return;
-    const raw = visualizerRef.current?.describePlate();
-    const plate = raw ? { contract: raw.contract, injectStyles: raw.injectStyles, liquids: raw.liquids } : null;
+    const plate = visualizerRef.current?.describePlate() ?? null;
     const to = settingsRef.current;
     const id = pinnedPresetId ?? w.presetId ?? OPENING_LOOK;
-    wallRef.current?.adoptPreset(id, plate ?? undefined);
+    // A saved look's parts only: handed a built-in's, the adopt would write them into the built-in's
+    // tables, and with dyes picked by hand (PLAN 59-54) the built-in would keep them. Those come in the settings.
+    wallRef.current?.adoptPreset(id, plate && isUserPresetId(id) ? plate : undefined);
     wallRef.current?.handoff(Math.max(1, fadeSeconds), lookPhase(to));
     const from = w.settings;
     setWallLook(prev => prev && { ...prev, target: to, presetId: id, castPresetId: activePresetId, presetSeq, plate, docId });

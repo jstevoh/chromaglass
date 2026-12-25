@@ -46,6 +46,7 @@
  * the read, which held the frame task 13 ms a frame (the show fell to 57.7).
  */
 
+import { standbyOn, subscribeStandby } from './liveStandby';
 import { encodeBgraCopy } from './metalBgra';
 import { wallWanted, type WallKind } from './wallKind';
 
@@ -79,6 +80,12 @@ export interface MetalProjectorState {
    * drawing, and in words why not when it was asked and is not.
    */
   rays?: { tier: string; lamp: string; drawing: boolean; reason?: string };
+  /**
+   * The stand-by card over an open wall (PLAN 54r-0c-2, mac/ WallCard.swift):
+   * asked for, on the glass with a picture in it, where its clip is, and in
+   * words why not. An app from before it says nothing.
+   */
+  standby?: { on: boolean; showing: boolean; seconds?: number; reason?: string };
 }
 
 interface MetalBridge {
@@ -89,6 +96,8 @@ interface MetalBridge {
   stats: (reset?: boolean) => Promise<unknown>;
   /** The rays' tier ('off' lets the plate's frames through again) and lamp; an app from before 52-13d has no such member. */
   rays?: (tier: string, lamp: string) => Promise<MetalProjectorState>;
+  /** The stand-by card over the wall; an app from before 54r-0c-2 has no such member. */
+  standby?: (on: boolean) => Promise<MetalProjectorState>;
   onChange: (fn: (s: MetalProjectorState) => void) => () => void;
 }
 
@@ -126,7 +135,21 @@ function wire(): void {
   if (!b) return;
   wired = true;
   b.onChange(take);
+  subscribeStandby(sendStandby);
   void b.state().then(take).catch(() => { /* an older app: no Metal projector */ });
+}
+
+/**
+ * Put the stand-by card over the Metal wall, or take it off (PLAN 54r-0c-2).
+ * There is no page in that window to hear the message a web wall hears
+ * (useCastFeed.ts), so the app plays the clip. Called on every press, and as a
+ * wall opens: one sent out with Stand by already pressed would otherwise show
+ * the plate to a room that was promised the card.
+ */
+function sendStandby(): void {
+  const b = bridge();
+  if (!open || !b?.standby) return;
+  void b.standby(standbyOn()).then(take).catch(() => { /* the app is going */ });
 }
 
 /** True when Send to wall should open the projector drawn by Metal. */
@@ -366,6 +389,7 @@ export async function openMetalProjector(trouble: (message: string) => void): Pr
   if (wallWanted(s) === 'web') { take(s); void b.close().then(take).catch(() => { /* the app is going */ }); return null; }
   open = true;
   take(s);
+  if (standbyOn()) sendStandby();
   onTrouble = trouble;
   tapStats = freshStats();
   windowAt = 0; windowDrawn = 0; windowSent = 0; behindWindows = 0; said = false;

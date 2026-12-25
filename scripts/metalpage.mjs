@@ -131,6 +131,9 @@
  *      canvas, an adapter asked for), the door hears the old plate's `close`
  *      and no second `open`;
  *  17. take-back: a second take-back is answered "taken" and mounts nothing;
+ * 17b. take-back: a film playing on the plate plays on through it, never
+ *      paused, emptied or loaded again, and the plate mounted in its place
+ *      holds the same element as its film (13-native-6b-14i-2);
  *  18. take-back with the Preview up: the wall's plate and the Preview's
  *      both come back to the page (two new canvases), each door hears its
  *      own `close` and neither a second `open`;
@@ -370,6 +373,28 @@ const PLAYING = () => {
   const of = (v) => (v ? { ready: v.readyState, w: v.videoWidth, paused: v.paused, t: v.currentTime } : null);
   return { film: of(f), pour: of(p) };
 };
+/*
+  The film's element, kept by the check, and what happens to it from here
+  (13-native-6b-14i-2). The take-back check takes the element from the wall
+  while the door's plate holds it, then counts the three events a film that
+  was put down and picked up again cannot avoid: `pause` (the stop pauses
+  it), `emptied` (its source was taken away or set again) and `loadstart` (a
+  source was loaded, the same or another). A loop's wrap fires none of them
+  (it seeks), so a film that only played on reads three zeros; measured on
+  main before 14i-2: 1 emptied (the stop's own pause is not heard: emptying
+  the element drops the event it had queued), and the element left paused
+  with no source. The element is kept on `window` because after the take-back the
+  page's engine finds no GPU here (the stand-in adapter answers "none") and
+  the wall's handle is not the way to it.
+*/
+const FILM_WATCH = () => {
+  const v = window.chromaglassWall?.()?.filmVideoEl?.() ?? null;
+  window.__takeBackFilm = v;
+  window.__takeBackFilmHeard = { pause: 0, emptied: 0, loadstart: 0 };
+  if (!v) return false;
+  for (const e of ['pause', 'emptied', 'loadstart']) v.addEventListener(e, () => { window.__takeBackFilmHeard[e]++; });
+  return true;
+};
 const FIXTURE = readFileSync(new URL('./fixtures/video/loop-16x9.webm', import.meta.url)).toString('base64');
 // The app's two scripts for the plate under the page, out of the Swift source (13-native-1h-13).
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -540,6 +565,8 @@ async function phase(browser, door) {
   await page.evaluate(() => {
     document.dispatchEvent(new Event('visibilitychange'));
     window.dispatchEvent(new Event('chromaglass:license-changed'));
+    // A key no desk listens for: every key is a sound in the room, so its mark is posted to a worker's ear (50d-5e-6c).
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F13' }));
   });
   await page.waitForTimeout(500);
   out.small = await mp();
@@ -715,6 +742,16 @@ async function takeBack(browser, door) {
       // the Metal helper went, where the app's eight-second note used to be
       // the only sign.
       lost: document.querySelector('[data-testid="stage-slot-lost"]')?.textContent ?? null,
+      // The film through the take-back (13-native-6b-14i-2): the element the
+      // check took from the wall before the event, what it is doing now, what
+      // it has been through since (`FILM_WATCH`), and whether the plate
+      // mounted at this moment holds that same element as its film.
+      film: (() => {
+        const v = window.__takeBackFilm ?? null;
+        if (!v) return null;
+        const held = window.__cgVideo?.() ?? null;
+        return { ready: v.readyState, w: v.videoWidth, paused: v.paused, t: v.currentTime, sourced: !!v.currentSrc && v.hasAttribute('src'), heard: { ...window.__takeBackFilmHeard }, held: !!held && held.film === v, kind: held?.filmKind ?? null };
+      })(),
     };
   });
   const mark = () => page.evaluate(() => {
@@ -752,15 +789,34 @@ async function takeBack(browser, door) {
         return t?.getAttribute('data-testid') ?? null;
       });
       await page.waitForTimeout(500);
+      // A film on the plate, playing, before the plate is taken back (13-native-6b-14i-2).
+      await page.evaluate(FILM, FIXTURE);
+      out.filmUp = !!(await until(async () => {
+        const a = (await page.evaluate(PLAYING)).film;
+        await page.waitForTimeout(250);
+        const b = (await page.evaluate(PLAYING)).film;
+        return (a && b && b.ready >= 2 && b.w > 0 && !b.paused && b.t !== a.t) || null;
+      }, 15_000));
+      await page.evaluate(FILM_WATCH);
     }
     await mark();
     out.before = await read();
+    // The hook the plate set as it mounted is taken away once "before" is
+    // read: a plate does not remove it when it unmounts, and the old plate's
+    // closure reads the same kept boxes the new one is handed, so left in
+    // place it would say "held" of a film that no plate mounted since holds
+    // (a check-skeptic finding on line 17b). Only a plate that mounts after
+    // this sets it again.
+    await page.evaluate(() => { delete window.__cgVideo; });
     out.taken = await fire(TAKEN_BACK);
     // The page's own engine asks for an adapter as it mounts: the door's plate never does.
     if (door) await until(() => page.evaluate((n) => window.__mp.adapter > n || null, out.before.adapter), 15_000);
     await page.waitForTimeout(1500);
     out.after = await read();
     if (door === true) {
+      // The film's time read again a little later: a film that plays on has moved.
+      await page.waitForTimeout(400);
+      out.later = await read();
       await mark();
       out.takenAgain = await fire(TAKEN_BACK);
       await page.waitForTimeout(1500);
@@ -803,9 +859,9 @@ try {
     const n = (k) => w[k] ?? 0;
     const sw = c.small?.worker ?? {};
     // `frame` and `calls` come with the plate's mount (its box in the frame, the checks' hooks), the
-    // other three from the events above: seen sent here, so the door's zero below is the door's.
-    const SMALL = ['resize', 'visibility', 'license', 'frame', 'calls'];
-    line('control: a resize, the tab\'s visibility, the licence changing, the plate\'s frame and its calls each reach the worker\'s thread',
+    // others from the events above: seen sent here, so the door's zero below is the door's.
+    const SMALL = ['resize', 'visibility', 'license', 'frame', 'calls', 'handMark'];
+    line('control: a resize, the tab\'s visibility, the licence changing, a key pressed, the plate\'s frame and its calls each reach the worker\'s thread',
       SMALL.every((k) => (sw[k] ?? 0) >= 1), SMALL.map((k) => `${k} ${sw[k] ?? 0}`).join(', '));
     line('control: the film and the pour play and the page posts their frames, the still and the mark to a thread that takes them',
       !!c.playing?.moved && n('picture:film') >= FRAMES_MIN && n('pour:frame') >= FRAMES_MIN && n('picture:image') >= 1 && n('picture:mark') >= 1
@@ -827,9 +883,10 @@ try {
     line('door: no picture, pour frame or draw was posted, to the door or short of it',
       d.wall && stray.length === 0, stray.length ? `posted: ${stray.map((k) => `${k} (${t[k] ? `${t[k]} crossed` : 'kept on the page'})`).join(', ')}` : 'none');
     const st = d.small?.types ?? {};
-    const leaked = SMALL.filter((k) => t[k] || kept(d, k));
+    // `media` has no control beside it: a headless browser's screen never changes its range.
+    const leaked = [...SMALL, 'media'].filter((k) => t[k] || kept(d, k));
     const rb = d.rectBox;
-    line('door: the small words (resize, visibility, licence, frame, calls) stay on the page, unposted, and the new box crosses',
+    line('door: the small words (resize, visibility, licence, frame, calls, hand marks, media) stay on the page, unposted, and the new box crosses',
       d.wall && leaked.length === 0 && d.rectMoved >= 1 && !!rb?.before && !!rb?.after && rb.after.width < rb.before.width,
       `${leaked.length ? `posted: ${leaked.map((k) => `${k} (${t[k] ? `${t[k]} crossed` : 'kept at the door'})`).join(', ')}` : 'none posted'}; rect ${d.rectMoved ?? 0} after the resize (${st.rect ?? 0} in all by then), width ${rb?.before?.width?.toFixed?.(0) ?? '?'} to ${rb?.after?.width?.toFixed?.(0) ?? '?'}`);
     line('door: the projector\'s frame ask is not set',
@@ -918,6 +975,33 @@ try {
     line('take-back: a second take-back is answered taken and mounts nothing',
       !!tb.takenAgain && !!tb.again?.oldCanvas && tb.again.adapter === tb.after.adapter && opens(tb.again) === 1,
       tbWhy(tb) || `taken ${tb.takenAgain}; same canvas ${tb.again?.oldCanvas}; adapter asks ${tb.after?.adapter} then ${tb.again?.adapter}`);
+    /*
+      The film through the take-back (13-native-6b-14i-2). A film playing on
+      the plate stopped at the take-back: the plate that went away stopped
+      its film as it unmounted, and the plate mounted in its place began with
+      no film at all, so the wall came back without its picture while the
+      Film panel (App()'s state, untouched) still said it was playing. The
+      film's page parts now stay with the visualizer across the remount
+      (`keptFilm`, components/plateFilm.ts), so the same element plays on and
+      the new plate reads it. Asked here, of the element taken from the wall
+      before the event: it was never paused, emptied or loaded again, it is
+      playing (ready, sourced, not paused, its time moved between two reads
+      400 ms apart), and the plate mounted after the take-back holds that
+      same element as a film of kind `file` (`__cgVideo`, the debug hook each
+      plate sets as it mounts; the check deletes the old plate's before it fires
+      the event, and asks for a new canvas too, so "held" is the new plate's
+      word, not the old one's). What this cannot say: that the page's engine draws the film
+      after the take-back. It has no GPU here; that is the Mac's reading,
+      docs/plan/needs/13-native-6b-14i-2-mbp.md.
+    */
+    const fb = tb.before?.film, fa = tb.after?.film, fl = tb.later?.film;
+    const heard = (f) => (f ? `${f.heard.pause} pause, ${f.heard.emptied} emptied, ${f.heard.loadstart} loadstart` : 'no element');
+    line('take-back: a film playing on the plate plays on, the same element, held by the plate mounted in its place',
+      !!tb.taken && !!tb.filmUp && !!fb?.held && fb.kind === 'file' && !!fa && !!fl
+        && fa.heard.pause + fa.heard.emptied + fa.heard.loadstart === 0 && fl.heard.pause + fl.heard.emptied + fl.heard.loadstart === 0
+        && !fl.paused && fl.ready >= 2 && fl.sourced && fl.t !== fa.t && fa.held && fa.kind === 'file' && fl.held
+        && !!tb.after.canvas && !tb.after.oldCanvas,
+      tbWhy(tb) || (!tb.filmUp ? 'the film never played before the take-back' : !fb?.held ? 'the door\'s plate did not hold the film\'s element before the take-back' : `since the take-back ${heard(fl)}; ${fl?.paused ? 'paused' : 'playing'}, ${fl?.sourced ? 'sourced' : 'no source'}, at ${fa?.t?.toFixed(2)} s then ${fl?.t?.toFixed(2)} s (before it ${fb.t.toFixed(2)} s); the new plate holds ${fa?.held ? 'the same element' : 'another or none'}, kind ${fa?.kind}`));
     const dOpens = (o) => o?.draft?.types?.open ?? 0;
     const dCloses = (o) => o?.draft?.types?.close ?? 0;
     line('take-back with the Preview: both plates come back to the page, each door hears its close and no second open',

@@ -125,6 +125,7 @@ export const PANEL_LEARNABLE: typeof LEARNABLE_SETTINGS = [
   { key: 'macroLacing', label: 'Macro Lacing', min: 0, max: 1 },
   { key: 'macroDepth', label: 'Depth / Focus', min: 0, max: 1 },
   { key: 'macroRelief', label: 'Relief / 3D', min: 0, max: 1 },
+  { key: 'dropLight', label: 'Drop Light', min: 0, max: 360 },
   { key: 'macroFine', label: 'Fine Detail', min: 0, max: 1 },
   { key: 'platePressure', label: 'Plate Pressure', min: 0, max: 1 },
   { key: 'phaseAmount', label: 'Ferrofluid', min: 0, max: 1 },

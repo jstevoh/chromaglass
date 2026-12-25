@@ -39,6 +39,14 @@ export class WebGPUStage {
   readonly profiler: GpuProfiler;
   /** Frames drawn since the start. */
   frames = 0;
+  /**
+   * Frames whose painter drew the plate (55-20d). `frames` counts submits, and
+   * a submit happens for a painter that declined and for a stage with no
+   * painter, which clears to black: a check that read `frames` as "the plate
+   * draws" passed on a black one. The engine's loop counts turns, not
+   * pictures (`crashLog.beat`), so neither is that answer. This one is.
+   */
+  paintedFrames = 0;
   /** Frames asked for while the canvas had no texture to give, and so not drawn (13-native-6b-17). */
   skipped = 0;
   /**
@@ -247,6 +255,7 @@ export class WebGPUStage {
     for (let i = 0; i < riders.length; i++) riders[i].submitted?.();
     this.profiler.afterSubmit();
     this.frames++;
+    if (this.painted) this.paintedFrames++;
     return target;
   }
 

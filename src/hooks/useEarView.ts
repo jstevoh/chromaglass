@@ -70,3 +70,24 @@ export function useEarView<T>(view: EarView, select: (a: AudioData | null) => T)
   const snapshot = useCallback(() => select(view.get()), [view, select]);
   return useSyncExternalStore(view.subscribe, snapshot);
 }
+
+/**
+ * The ear's news, for a plate whose engine cannot ask for a reading at the
+ * top of its frame (PLAN 50d-5e-6b): `fn` is called when there is something
+ * new to read, and the caller reads it where it always does.
+ *
+ * With `every`, each reading the ear makes, as it makes it, so a kick waits
+ * for no meter's tenth of a second. Without it the view's own calls, ten a
+ * second, which is all a desk shows.
+ *
+ * The stop is the view's to tell: no reading is made for it, so `onReading`
+ * never says it, and a worker left on that alone would go on drawing the last
+ * sound it was sent. The view's other calls are readings `onReading` has
+ * already told, so they are passed over.
+ */
+export function earNews(view: EarView, onReading: (fn: (a: AudioData) => void) => () => void, fn: () => void, every?: boolean): () => void {
+  if (!every) return view.subscribe(fn);
+  const readings = onReading(() => fn());
+  const stops = view.subscribe(() => { if (!view.get()) fn(); });
+  return () => { readings(); stops(); };
+}

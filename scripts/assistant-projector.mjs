@@ -63,11 +63,16 @@ const projectorOf = (st) => { try { return JSON.parse(st.text.slice(st.text.inde
 
 /** In Play: every call refused for want of Full, nothing at the display. */
 export async function projectorPlayLines({ mcp, display, check }) {
-  const t = Date.now();
+  let t = Date.now();
   const r = [await mcp.call('projector', { command: 'cast', on: true }), await mcp.call('projector', { command: 'test', on: true }), await mcp.call('wall', { gain: 1.2 })];
   await sleep(150);
   check('projector-full', 'projector and wall are refused in Play, for want of Full, and nothing reaches the display',
     r.every((x) => !x.ok && /Full mode is needed/.test(x.text)) && display.since(t, 'assistant-projector').length === 0, r.map((x) => x.text).join(' | ').slice(0, 200));
+  // The stand-by card (54r-0c-2) covers the show, so it is the owner's to give away with Full, as Blackout is.
+  t = Date.now();
+  const card = await mcp.call('show_action', { action: 'standby-on' });
+  await sleep(200);
+  check('-', 'Play: the stand-by card is refused, and nothing reaches the display', !card.ok && display.since(t, 'action').length === 0, card.text.slice(0, 160));
 }
 
 /** In Full. */
@@ -104,6 +109,14 @@ export async function projectorFullLines({ mcp, display, check, phone }) {
   check('projector-test', 'test on and identify reach the display as themselves, and show_state reads the card up',
     test.r.ok && test.sent.some((m) => m.do === 'test' && m.on === true) && ident.r.ok && ident.sent.some((m) => m.do === 'identify') && s3?.wall?.test === true && s3.wall.identifying === true,
     `${JSON.stringify(test.sent)} | ${JSON.stringify(ident.sent)}`.slice(0, 200));
+
+  // The card on the wall in place of the show (54r-0c-2): the same two actions a phone's Stand by sends.
+  const cardT = Date.now();
+  const cardUp = await mcp.call('show_action', { action: 'standby-on' });
+  const cardDown = await mcp.call('show_action', { action: 'standby-off' });
+  await sleep(200);
+  const cards = display.since(cardT, 'action').map((m) => m.action);
+  check('-', 'Full: the stand-by card goes up and comes down, in that order', cardUp.ok && cardDown.ok && cards.join() === 'standby-on,standby-off', `${cardUp.text} | ${cards.join(', ') || 'nothing sent'}`.slice(0, 160));
 
   const patch = await tryIt('wall', { flip_x: true, corners: KEYSTONE, mask_left: 0.1, gain: 1.3, gamma: 0.8 });
   const s4 = await state();

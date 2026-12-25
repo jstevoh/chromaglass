@@ -32,7 +32,7 @@
 // A check's state on a run is its own ✓/✗/⚠ line in its job's log, as in
 // culprit's checkState. A job that was skipped, never started, or whose log
 // could not be read says nothing, and is stepped over rather than read as
-// green. A deploy runs only the lab and browser checks its merge reaches
+// green. Main's checks run only the lab and browser checks their merges reach
 // (19ak-70), so a check missing from a run is common. A ⚠ line (red only on
 // quarantined lines) is neither red nor green: it is the quarantine working.
 //
@@ -41,8 +41,8 @@
 // seven that ran them, and 8 runs held two. Reading 40 takes about 13 s, its
 // job logs cached in culprit's cache.
 //
-// The deploy runs this on a red `checks` job and writes it to the run's
-// summary page (deploy.yml, job "Which reds are new"), and so does the
+// Main's checks run this on a red `checks` job and write it to the run's
+// summary page (mainchecks.yml, job "Which reds are new"), and so does the
 // nightly sweep (sweep.yml, job "Which merge turned it red").
 //
 // Each Mac has its own reds (19ak-77b). Deploy 2143 (12-24) printed 42 reds
@@ -72,7 +72,7 @@
 // place as before.
 //
 // Since 12-24 (50h-10) no deploy runs the Mac shards: the sweep runs them,
-// once a night, on one Mac. Forty runs of main are then a few hours of
+// once a night, on one Mac. Forty runs of main are then a day or so of
 // merges and hold one night's Mac reading or none, so every Mac red would
 // read "not seen on the runs before it here" every night. So beyond the forty
 // the report reads the eight sweeps before them as well (NIGHTS), a week of
@@ -162,7 +162,7 @@ export function sortReds(runs, at = null) {
 export function printSorted(s, say = console.log) {
   const at = (r) => `${r.kind ?? 'deploy'} ${r.number} ${String(r.sha).slice(0, 7)} ${String(r.when).slice(0, 16).replace('T', ' ')}Z`;
   const on = (x) => (x.mac ? ` [${x.mac}]` : '');
-  if (!s) { say('that run is not among the deploys and sweeps read'); return; }
+  if (!s) { say('that run is not among the runs of main read'); return; }
   const n = s.fresh.length + s.standing.length + s.first.length;
   say(`${at(s.run)}: ${n} red (${s.fresh.length} new, ${s.standing.length} standing${s.first.length ? `, ${s.first.length} with no earlier reading on its Mac` : ''}), ${s.cleared.length} gone green, from ${s.read} runs of main read${s.macs.length ? `; its Mac shards ran on ${s.macs.join(' and ')}` : ''}`);
   if (s.unread.all) say(`${s.unread.all} job log${s.unread.all === 1 ? '' : 's'} could not be read (${s.unread.here} on this run): a red in one is in no list here, and a streak that crosses one reads short`);

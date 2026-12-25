@@ -29,8 +29,8 @@
  * `at` is the helper's now on the page's clock, and a Swift hop is read
  * from the wall clock. The ear: no line before the page's first bands; then
  * each worklet message is one `ear` line and the page's own ten-a-second
- * messages are held back while the port is live; a room's stream and a port
- * gone quiet give the page its messages back.
+ * messages are held back while the port is live, a room's stream as a track's
+ * (50d-5e-6c); a port gone quiet gives the page its messages back.
  *
  * The helper on Dawn. Seven runs of one seeded plate (Classic with the
  * camera in to 1.8 and aimed off the middle, so a lane that skipped the
@@ -277,9 +277,14 @@ const bands = { volume: 0.61, bass: 0.72, mid: 0.44, treble: 0.31, energy: 0.58,
   line(ear.page({ ...page, at: now }) === false && ear.state().held === 1, 'while the port is live the page\'s own `ear` is held back');
   now += 300;
   line(ear.page({ ...page, at: now }) === true, 'a port quiet past the stale limit gives the page its messages back');
+  // Until 50d-5e-6c this line read the other way round: a room was left to the page's ten a second, because the operator's
+  // own knocks could only be taken out there. They are taken out in this ear now (`seamwords`), so a microphone goes as a track does.
   ch.port1.postMessage({ reading: structuredClone(reading), t: 3, hops: 70, room: true });
   await tick();
-  line(sent.length === 60 && ear.page({ ...page, at: now }) === true, 'a room\'s stream is not sent, and the page\'s messages go');
+  line(sent.length === 61 && sent[60].bands === bands && !!sent[60].reading && ear.page({ ...page, at: now }) === false,
+    `a room's stream is sent as a track's is (${sent.length - 60} line for one message), and the page's own \`ear\` is held back again`);
+  now += 300;
+  line(ear.page({ ...page, at: now }) === true, 'a room\'s port quiet past the limit gives the page its messages back too');
   ear.close(); ch.port1.close();
 }
 

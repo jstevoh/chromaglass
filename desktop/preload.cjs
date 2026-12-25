@@ -176,6 +176,7 @@ contextBridge.exposeInMainWorld('__CHROMAGLASS_NATIVE__', {
     choose: () => Promise.resolve({ available: false, chosen: false, open: false }),
     stats: () => Promise.resolve(null),
     rays: () => Promise.resolve({ available: false, chosen: false, open: false }),
+    standby: () => Promise.resolve({ available: false, chosen: false, open: false }),
     onChange: () => () => {},
   },
   /*

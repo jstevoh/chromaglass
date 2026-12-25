@@ -841,6 +841,7 @@ export class FluidInputs extends FluidPasses {
    */
   clearPhase(): void {
     this.phaseLive = false;
+    this.phaseClears++;
     this.resetFilm();
     const enc = this.device.createCommandEncoder({ label: 'clear phase' });
     const pass = enc.beginComputePass({ label: 'clear phase' });

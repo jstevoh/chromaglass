@@ -31,9 +31,11 @@ name: Deploy to Firebase Hosting
 # Run it by hand with `promote` empty to republish main to Latest (and Stable
 # as it is) without a code change: a changed VITE_* secret goes out that way.
 #
-# "Checked" means `checks.yml`: the numeric harnesses, the projector's
-# geometry, the flash guard, and a browser walked through a show night. Nothing
-# is published until they are green.
+# This workflow publishes and nothing else, so its colour is about the site: a
+# green run means the commit is live, a red one that it is not. Main's slow
+# checks run beside it in their own workflow, a batch of merges at a time
+# (mainchecks.yml), and the whole set runs every night (sweep.yml). What holds a
+# merge is its pull request's own run of checks.yml.
 #
 # FIREBASE_SERVICE_ACCOUNT is set, and deploys are live. These are the steps
 # that created it, kept for rotating the key or standing the project up again:
@@ -95,10 +97,15 @@ permissions:
   pull-requests: read
 
 # No run-wide group since PLAN.md 19ak-21: the deploy job holds the live
-# channel on its own (below), so a run's checks, which can take hours on
-# GitHub's Macs, never hold the next merge's deploy behind them.
+# channel on its own (below).
 
 jobs:
+  # Is there anything to publish? Of the gate's answers only `nothing` decides
+  # anything in this workflow now: it skips the deploy below. The others
+  # (`true`, `disjoint`) said how much of the checks this run still owed, and
+  # since the checks moved to mainchecks.yml nothing here reads them; they are
+  # printed in the job's log.
+  #
   # Was this exact tree already measured? A squash merge of a PR whose head
   # already contained main publishes, file for file, the tree its PR's
   # `Checks` run passed on. Running the four macOS shards over it again cannot
@@ -107,26 +114,26 @@ jobs:
   # every merge behind it and doubling the Mac queue. The reasoning, and the
   # four conditions, are in `scripts/deploygate.sh`; `npm run deploygate --
   # --history 20` replays it over recent merges (16 of 20 would have skipped).
-  # A run started by hand always checks: that is what someone reaching for the
-  # button usually wants.
+  # A run started by hand is not asked: it always builds and publishes.
   #
   # Since PLAN.md 19j a fourth answer comes first: `nothing`, when no file the
   # site is built from differs from the commit that is live (a docs-only or
   # check-only merge). Then nothing is checked or published, and the run is
   # green in seconds. Over the 30 merges to 2026-10-04 three would have
   # answered it, and one of them (#245, docs only) waited 79 minutes for the
-  # Mac. A run by hand still checks and deploys, and is how a changed build
+  # Mac. A run by hand still deploys, and is how a changed build
   # secret (VITE_*, above) goes live: a docs merge no longer carries one out.
   verified:
     name: Already checked on its PR
     # A promote run publishes a commit that already went out on Latest and was
     # checked there: it runs the `promote` job alone. Skipping this skips
-    # everything that needs it (the checks, the Latest deploy).
+    # what needs it (the Latest deploy).
     if: ${{ !inputs.promote }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      # write: the last step here may dispatch sweep.yml.
+      # write: the last two steps here may dispatch sweep.yml and
+      # mainchecks.yml.
       actions: write
       pull-requests: read
     outputs:
@@ -134,7 +141,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       # A gate that cannot answer (the API down, a rate limit) must not stop a
-      # deploy or wave one through: it leaves `tested` unset and the checks run.
+      # deploy or wave one through: it leaves `tested` unset and the build runs.
       - id: gate
         if: ${{ github.event_name == 'push' }}
         continue-on-error: true
@@ -153,122 +160,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/sweepdue.mjs --dispatch
-
-  # Until PLAN.md 19ak-21 nothing reached the live site until the app had been
-  # measured and driven here, or `verified` found the PR run that measured
-  # this same tree. The owner chose speed over that on 2026-11-22: the checks
-  # below now report on what went live (see `checks`).
-  #
-  # Since 2026-10-04 (the owner's choice, PLAN.md 19h-3) a third answer:
-  # `disjoint`, when the PR's run passed the Mac on an older main and the site
-  # files it changed are not ones main changed since. Then Measure runs on the
-  # exact tree and the Mac shards do not; the reasons are in deploygate.sh.
-  #
-  # No Mac shard runs here since the dev audit of 2026-12-24 (fix 2). From
-  # PLAN.md 19ah a job here, `mac`, asked whether one of the owner's Macs was
-  # online and idle and sent the five WebGPU shards to it, or to GitHub's Macs
-  # when it was not. That was right while a merge waited for its checks; it
-  # stopped being right once the checks only reported (19ak-21) and merges
-  # came every 8 to 30 minutes. Measured on 2026-12-23: all 65 shards the
-  # deploys sent to the owner's Macs failed, 22 Mac hours of them; a shard
-  # waited a median 16 minutes for its Mac; 229 jobs asked of GitHub's Macs
-  # never got a runner; and on the Air the shards held the film lock for
-  # 2 h 40 min while a session's readings waited behind them. A check that is
-  # red on one Mac and green on the other also changed colour from run to run
-  # as the shards changed Macs, which is most of why main's Mac reds could not
-  # be told new from standing. The shards now run once a night, on the
-  # MacBook Pro alone, from the nightly sweep (`sweep.yml`'s `mac` job and
-  # scripts/macrunner.mjs, which also keep them off it on a rehearsal or show
-  # day), and `checks` below is called with `mac: false` on every deploy. The
-  # gate's `disjoint` answer above therefore reads the same as an ordinary
-  # merge here: Measure runs, the Mac does not.
-
-  # No watchdog since PLAN.md 19ak-70c (2026-12-21). Until then a job beside
-  # the checks read this run's jobs and, when a shard queued for the owner's
-  # Mac sat unstarted for 15 minutes, started this workflow again with
-  # `hosted` and cancelled this run (19ah-3). A workflow_dispatch run is not a
-  # push, so `reach.mjs` gave that re-run every part: each one was a whole
-  # lab and browser sweep on top of the one it cancelled, and the watchdog
-  # itself held an ubuntu runner for up to 300 minutes. In the week to
-  # 2026-12-20 that was about 108 Linux job-hours, and its re-runs were most
-  # of the cancelled lab shards. Its risk is gone too: since 19ak-70a a
-  # deploy runs only the narrow lab and browser checks a merge reaches, and
-  # the sweep that used to need the watchdog is nightly (`sweep.yml`). Since
-  # the Mac shards left the deploy (above) no job here waits on a Mac at all,
-  # so there is no stuck shard for anyone to cancel and the `hosted` hand run
-  # that moved a deploy's shards to GitHub's Macs went with them.
-
-  # Since PLAN.md 19ak-21 (the owner, 2026-11-22: "I would much rather release
-  # shit that crashes and deal with a couple bugs here and there. Let's get
-  # shit live quicker.") the checks no longer stand between a merge and the
-  # live site. They run beside the deploy, on the tree it published, and a red
-  # one is a report for the steward of main (and `npm run mainhold`), not a
-  # stop.
-  #
-  # One suite at a time, and a running suite finishes (PLAN.md 50h-9d, found
-  # 2026-12-17). Until then a newer push to main cancelled the older run's
-  # checks, on the reasoning that only the newest tree's answer is worth a Mac.
-  # But merges land every 8 to 30 minutes and a whole suite takes 55 to 60, so
-  # in the 24 hours to 21:39Z on 2026-12-17, of 40 deploy runs on main 28 were
-  # cancelled, 8 failed and none passed: 47% of the GitHub job-minutes went to
-  # jobs later cancelled, and the owner's Mac ran 933 job-minutes of shards
-  # that never reported. No tree got an answer, so a red on main could not be
-  # pinned to a merge (`npm run culprit` walks back to the last ✓, and there
-  # was none). With `cancel-in-progress: false` a running suite runs to its
-  # end; GitHub keeps one pending run in the group, the newest, and cancels
-  # any older pending one, so the next suite to start is always the newest
-  # tree's, covering every merge since the last. Each answered tree is then a
-  # full ✓ or ✗, and culprit has a bracket to search. The deploy itself is in
-  # its own group (`firebase-hosting-live`) and never waits for this one.
-  checks:
-    name: Checks
-    needs: [verified]
-    concurrency:
-      group: main-checks-${{ github.ref }}
-      cancel-in-progress: false
-    if: >-
-      ${{ !cancelled() && needs.verified.result == 'success' &&
-          needs.verified.outputs.tested != 'true' && needs.verified.outputs.tested != 'nothing' }}
-    uses: ./.github/workflows/checks.yml
-    # No Mac shard on a deploy, whatever the gate answered: they run once a
-    # night from sweep.yml (the "No Mac shard runs here" comment above has
-    # what was measured).
-    with:
-      mac: false
-      local: '[]'
-
-  # Which of this run's reds are new? On 2026-12-22 the owner saw main "going
-  # red like crazy": deploy 2017 printed 29 red checks, and 24 of them had been
-  # red on every run that ran them since the morning, parked as needs with no
-  # thread owning them. Five were new that run, and nothing on the page said
-  # which five. This job reads the checks jobs of the last 40 deploys and
-  # sweeps of main (the Mac checks run on few of them, one sweep a night at
-  # most, so a shorter window sees too little) and writes, at the top of the run's summary, the reds
-  # that were green the last time they ran, then the standing reds with how
-  # long each has stood and where it was last green, then what went green.
-  # The new ones are where a merge just broke something; the standing ones are
-  # each owed a fixing thread (the plan run reads this with
-  # `npm run culprit -- --standing`). Only GitHub's API and node's own modules:
-  # no install, so it costs about a minute of ubuntu, never a Mac.
-  standing:
-    name: Which reds are new
-    needs: [checks]
-    if: ${{ !cancelled() && needs.checks.result == 'failure' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-      - env:
+      # Main's slow checks, once per five merges or thirty minutes, whichever
+      # comes first, and never while a suite is running (the rule, and what the
+      # one-suite-per-merge queue did instead, are in the script). Here for the
+      # sweep step's reasons: no runner of its own, and a failure is a warning.
+      - name: Start main's checks if a batch is due
+        if: ${{ github.event_name == 'push' }}
+        continue-on-error: true
+        env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          node scripts/culprit.mjs --standing --run "$GITHUB_RUN_ID" | tee standing.txt
-          { echo '### Which reds are new'; echo '```'; cat standing.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        run: node scripts/mainchecksdue.mjs --dispatch
+
+  # No checks run here, and no Mac. Until PLAN.md 19ak-21 (the owner,
+  # 2026-11-22) nothing reached the live site until the app had been measured;
+  # from then until 2026-12-25 the checks ran beside the deploy as jobs of this
+  # run, in a group that let one suite finish and kept one waiting. A waiting
+  # suite that a newer merge replaced was cancelled, and GitHub gives a run with
+  # a cancelled job the colour of the job: over the week to 2026-12-24, 293 of
+  # 399 deploys on main read "cancelled", 104 "failed" and none green, though
+  # the job that publishes the site had not failed in any run sampled. The
+  # checks are in mainchecks.yml now, which starts a suite only when a batch is
+  # due and none is running, so no suite is ever replaced. The Mac shards run once a night (sweep.yml's `mac` job and
+  # scripts/macrunner.mjs, PLAN.md 50h-10).
 
   # The deploy waits for nothing but the gate's answer (PLAN.md 19ak-21): what
   # holds a merge is its PR's run (the typecheck, the build and the node
@@ -288,6 +201,11 @@ jobs:
     concurrency:
       group: firebase-hosting-live
       cancel-in-progress: false
+    # Fifteen minutes, where 58 runs in the days to 2026-12-25 took 57 to 90
+    # seconds. That night one hung in its checkout for 46 minutes, and while it
+    # hung it held the group above, so no other merge could be published. With no
+    # bound here GitHub's own is six hours.
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     # Where FIREBASE_SERVICE_ACCOUNT lives (step 3 at the top): main only.
     environment: firebase-live
@@ -364,6 +282,8 @@ jobs:
     concurrency:
       group: firebase-hosting-live
       cancel-in-progress: false
+    # The same bound for the same reason: it holds the same group.
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     environment: firebase-live
     permissions:

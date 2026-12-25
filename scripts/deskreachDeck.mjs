@@ -185,10 +185,11 @@ export async function deckLines(open, check) {
     so localStorage is empty): the three lines are there, inside the preview
     and over it, and let the pointer through (pointer-events none, or the
     first stroke would land on the hint); the first press on the plate takes
-    them away, and the next load, no longer a first visit (the hint marks
-    the visit seen when it first draws), does not draw them. What is under
-    the preview's middle is read first, so a press that missed the plate's
-    canvas says what it landed on.
+    them away for that load. They teach a person's first three starts and no
+    more (lib/startHints.ts; the owner saw them at every start, 2026-12-24),
+    so the second and third loads draw them again and the fourth does not.
+    What is under the preview's middle is read first, so a press that missed
+    the plate's canvas says what it landed on.
   */
   {
     const { ctx, page } = await open(1440, 900);
@@ -210,7 +211,8 @@ export async function deckLines(open, check) {
     const shown = !hint.why && LINES.every((t) => hint.lines.includes(t)) && hint.inside && hint.pe === 'none';
     check('on the desk\'s first visit three lines over the preview say pour, pick a look and Space sends it, inside it, letting the pointer through (55-4)',
       shown, hint.why ?? `lines: ${hint.lines.join(' / ') || 'none'}; ${hint.inside ? 'inside' : 'not inside'} the preview; pointer-events ${hint.pe}`);
-    let afterPress = null, afterReload = null;
+    let afterPress = null;
+    const later = [];
     if (hint.at) {
       if (hint.at.noGpu) {
         // Without WebGPU (CI's Linux Chromium) the "needs WebGPU" screen lies
@@ -230,14 +232,16 @@ export async function deckLines(open, check) {
       }
       await page.waitForTimeout(400);
       afterPress = await page.getByTestId('desk-plate-hint').count();
-      await page.reload({ waitUntil: 'load' });
-      await page.waitForSelector('[data-desk]', { timeout: 60_000 }).catch(() => {});
-      await page.waitForTimeout(2500);
-      afterReload = await page.getByTestId('desk-plate-hint').count();
+      for (let start = 2; start <= 4; start++) {
+        await page.reload({ waitUntil: 'load' });
+        await page.waitForSelector('[data-desk]', { timeout: 60_000 }).catch(() => {});
+        await page.waitForTimeout(2500);
+        later.push(await page.getByTestId('desk-plate-hint').count());
+      }
     }
-    check('the first press on the plate takes the first-visit lines away, and the next load (no longer a first visit) does not draw them (55-4)',
-      shown && afterPress === 0 && afterReload === 0,
-      !hint.at ? hint.why : `${hint.at.noGpu ? 'no WebGPU here, the needs-WebGPU screen over the plate: pointerdown sent to #liquid-canvas' : `pressed on ${hint.at.under}`}; after the press ${afterPress} drawn, after a reload ${afterReload}`);
+    check('the first press on the plate takes the lines away, the second and third starts draw them again and the fourth does not (55-4)',
+      shown && afterPress === 0 && JSON.stringify(later) === '[1,1,0]',
+      !hint.at ? hint.why : `${hint.at.noGpu ? 'no WebGPU here, the needs-WebGPU screen over the plate: pointerdown sent to #liquid-canvas' : `pressed on ${hint.at.under}`}; after the press ${afterPress} drawn; drawn on starts 2, 3 and 4: ${later.join(', ')}`);
 
     /*
       The No sound chip (55-4). A player whose music did nothing to the plate
