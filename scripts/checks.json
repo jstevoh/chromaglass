@@ -7185,6 +7185,23 @@
       ]
     },
     {
+      "name": "A lens picked early draws Classic, never a frozen or black frame",
+      "shard": "open",
+      "run": "npm run lenspick",
+      "timeout": 8,
+      "why": [
+        "The owner changed the lens and the projector seemed to blank for a while",
+        "(PLAN 14r-13). A projector lens draws through two pipelines, its own pass",
+        "and the display that draws the picture it reads. Picked while the show",
+        "still prepares, with the second not built, the plate compiled it on the",
+        "frame (7 s, the picture frozen); with its build failed the lens ran over",
+        "a picture nothing had drawn (mean 0.00 where Classic drew 251.94). Now the",
+        "plate draws Classic until both are there: nothing built on the frame, the",
+        "frame lit and within half a level of Classic, and the lens's own picture",
+        "(18 levels from Classic) back once it can be. The lab, about a minute."
+      ]
+    },
+    {
       "name": "The A/B deck dissolve",
       "shard": "open",
       "run": "npm run decks",
