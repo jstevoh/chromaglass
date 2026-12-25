@@ -68,7 +68,7 @@ no code of its own.
 - **53-12d-4d**: its film part is here and its `hsLift` part shipped in #2227. The fusions are left, as
   53-12d-4f.
 - **50e-5**: not started here. Whether warming every launch look's display after an update is worth it is
-  the question `50e-5-warm-opening-air.md` in #2209 asks the owner's Air, and that pull request holds
-  the display code it would touch. It waits for that reading.
+  the question `docs/plan/needs/50e-5-warm-opening-air.md` asks the owner's Air (on main since #2209).
+  It waits for that reading.
 - **53-12d-4**: the Mac reading in `docs/plan/needs/53-12d-4-opening-mac.md` now covers these parts too,
   with a film of an oil look's first two seconds.
