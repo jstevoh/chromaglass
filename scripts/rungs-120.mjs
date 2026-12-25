@@ -33,8 +33,8 @@
  * 4.3 to 12.1 s at one in eight, 20 steps skipped on one seed. At ±0.1 ms
  * main all but passes, so how red main is on the owner's screen depends on
  * its scatter, which `npm run stutter -- --stamps` records (46e-2); the build
- * is held to both scatters here. At 60 Hz the same machine gives sixty up at 4.0 s every time, with no
- * step skipped after the opening.
+ * is held to both scatters here. At 60 Hz the same machine gives sixty up at
+ * 4.0 s every time, with no step skipped after the opening.
  *
  * What the replay is. The real frame loop's three pieces, the real ones:
  * `DrawGate` (offered every refresh's stamp, as `render` in
@@ -57,9 +57,10 @@
  *
  * Holding the loop for whole refreshes is a shortcut, and a named one: one
  * frame on the GPU at a time (`depth` 1), and the lines here are about that
- * machine. A real browser keeps a frame or two in flight, so a long frame can
- * show as a late present with the callbacks still on time; that is `depth` 2,
- * replayed in rungs-inflight.mjs with what it changes (46e-2, 46e-6). Whether
+ * machine. The app keeps the next frame waiting behind this one, so a long
+ * frame can show as a late present with the callbacks still on time; the Mac
+ * app's cap of two is `depth` 2, replayed in rungs-inflight.mjs with what it
+ * changes (46e-2, 46e-6). Whether
  * the app's real frames on the owner's 120 Hz screen look like this replay is
  * the Mac's to say (`npm run stutter`, 46c), not this file's; this is the
  * policy given that model, as the 60 Hz Poster replay is.
@@ -128,7 +129,8 @@ const HOLD_SLACK = 0.06;
  * `inTake` counts the frames drawn in the window and `rungsInTake` the rungs
  * they were drawn on.
  *
- * `depth` is how many frames may be on the GPU at once, and `screen` a real
+ * `depth` is how many frames may be on the GPU at once (`Infinity`: no cap, as
+ * on the web, where only this model's governor holds the queue), and `screen` a real
  * screen's recorded refreshes in place of the made ones (`readStamps(…).screen`,
  * screenstamps.mjs; pass its `hz` too). Both are PLAN 46e-2, and rungs-inflight.mjs
  * says what each changes. `seenUneven` of `seenHolds` is `uneven` judged where
@@ -165,7 +167,7 @@ export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz
   // Past a depth of one the app's own count of them (FramesAhead) turns the gate down, answered in the replay's time.
   const inFlight = [];
   const queue = { onSubmittedWorkDone: () => ({ then: (ok) => inFlight.push({ done: idleAt, ok }) }) };
-  const ahead = depth > 1 ? new FramesAhead(depth) : null;
+  const ahead = depth > 1 ? new FramesAhead(depth === Infinity ? 0 : depth) : null;
   if (ahead) gate.ahead = ahead;
   let seenUneven = 0, seenHolds = 0, lastSeen = -Infinity, lastSeenRate = 0;
   const rungsInTake = new Set();

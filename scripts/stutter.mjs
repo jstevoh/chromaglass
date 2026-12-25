@@ -46,8 +46,12 @@
  * own stamps and once-a-second readings, as JSON. `npm run rungs --
  * --stamps=FILE` replays the governor on them, here or on any other machine,
  * so the refreshes its bars are held on can be a panel's and not made up. The
- * bars above are judged the same with or without it. The file is written as
- * each part is done, so a run stopped early keeps what it had.
+ * bars above are judged the same with or without it. The run is then in a
+ * window, because headless Chromium keeps a clock of its own at 60 Hz whatever
+ * the screen (16.6 ms on a 120 Hz panel, PLAN.md 47p-7c-2t-e), and a recording
+ * of that clock would look like a perfect screen. The file is written as each
+ * part is done, so a run stopped early keeps what it had; a screen that cannot
+ * be read ends the run there, before any look has had its three minutes.
  *
  * Software WebGPU cannot answer this (a step costs it seconds): in a cloud
  * session the run is refused rather than passed.
@@ -56,8 +60,11 @@ import { launchChromium, port } from './chromium.mjs';
 import { spawn } from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { readStamps, readingText } from './screenstamps.mjs';
+
+/** Seconds of the empty page: long enough for a rate a tenth of a hertz off nominal to be a whole refresh out several times over. Above the run below, which awaits before the module has finished loading. */
+export const SCREEN_S = 60;
 
 if (path.basename(process.argv[1] ?? '') === 'stutter.mjs') {
   const PORT = port(4361);
@@ -69,29 +76,31 @@ if (path.basename(process.argv[1] ?? '') === 'stutter.mjs') {
   const LOOKS = arg('looks', 'poster-1969,classic,neon-coral-reef').split(',');
   const OPENING_S = 10;
   const STAMPS = arg('stamps', null);
+  if (STAMPS) mkdirSync(path.dirname(path.resolve(STAMPS)), { recursive: true });
 
   const chromium = await resolveChromium();
   if (!chromium) { console.error('playwright is not installed.'); process.exit(2); }
 
   const { stop } = await startPreviewServer(PORT);
 
-  const browser = await launchChromium(chromium);
+  const browser = await launchChromium(chromium, STAMPS ? { headless: false } : {});
   let failed = false;
   const verdict = (ok, what, detail) => {
     console.log(`  ${ok ? ' ok ' : 'FAIL'}  ${what} — ${detail}`);
     if (!ok) failed = true;
   };
 
-  const record = { screen: null, looks: {} };
+  const record = { headed: true, screen: null, looks: {} };
   const keep = () => { if (STAMPS) writeFileSync(STAMPS, JSON.stringify(record)); };
 
   try {
     if (STAMPS) {
       record.screen = await recordScreen(browser);
       keep();
-      console.log(`the screen, ${SCREEN_S} s of an empty page: ${readingText(readStamps(record.screen))}`);
+      const screen = readStamps(record.screen);
+      verdict(screen !== null, 'the screen was read', `${SCREEN_S} s of an empty page in a window: ${readingText(screen)}`);
     }
-    for (const look of LOOKS) {
+    for (const look of failed ? [] : LOOKS) {
       const { first, gpu, noGpu, ticks, moves, ladder, stamps } = await measureLookFrames(browser, PORT, look, { seconds: SECONDS, captureRaf: STAMPS !== null });
       if (!first) { verdict(false, `${look}: the plate drew`, 'no frame in a minute'); continue; }
       if (noGpu) {
@@ -147,9 +156,6 @@ if (path.basename(process.argv[1] ?? '') === 'stutter.mjs') {
   }
   process.exit(failed ? 1 : 0);
 }
-
-/** Seconds of the empty page: long enough for a rate a tenth of a hertz off nominal to be a whole refresh out several times over. */
-export const SCREEN_S = 60;
 
 /**
  * The screen's refreshes as an empty page is told them: one small square that

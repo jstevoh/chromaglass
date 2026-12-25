@@ -14,11 +14,12 @@
  * How they are told apart. A lone long interval is a missed refresh; eight or
  * more equal ones in a row (`RUN`) are the panel at another rate. On a page
  * that does work the second could also be a page missing every other refresh,
- * which is why the recording is of an empty one (`recordScreen`, stutter.mjs). The scatter is what is left
- * of each stamp after a straight line through its stretch, so a refresh of
- * 8.299 ms against a nominal 8.333 is a rate and not a scatter; and what
- * Chrome's own rounding puts there (a tenth of a millisecond, spread evenly,
- * is 0.029 ms rms) is taken out, because the replay rounds for itself.
+ * which is why the recording is of an empty one (`recordScreen`, stutter.mjs).
+ * The scatter is what is left of each stamp after a straight line through its
+ * stretch, so a refresh of 8.299 ms against a nominal 8.333 is a rate and not
+ * a scatter; and what Chrome's own rounding puts there (a tenth of a
+ * millisecond, spread evenly, is 0.029 ms rms) is taken out, because the
+ * replay rounds for itself.
  *
  * Plain JavaScript with no imports: stutter.mjs runs it in node as it stands.
  */

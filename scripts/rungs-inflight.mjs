@@ -12,20 +12,22 @@
  * What it was. Not one frame, and not the governor. `replayAt` let the loop
  * have one frame on the GPU at a time and made it wait out whole refreshes: a
  * frame of 15 ms on a 6.94 ms refresh takes three, 20.8 ms, and a step is due
- * every 16.7. So that machine draws 48 frames a second for sixty steps and
- * falls behind for good, one frame in every three drawing two steps, and the
+ * every 16.7. So that machine draws at most 48 frames a second for sixty steps
+ * (44, with the longer frames that catch up) and falls behind for good, and the
  * governor is right to give sixty up on it. (No step was counted as skipped
  * because the count opens at ten seconds, six after the move.) The machine is
  * what was wrong: 8 ms and 7 ms, sixty times a second, is nine tenths of a
- * GPU, and a real one starts the next frame the moment it has finished this
- * one. The waiting was the replay's.
+ * GPU, and a GPU with another frame waiting starts it the moment it has
+ * finished this one. The holding was the replay's.
  *
- * What a real one does. The loop hands over a frame and is asked for another
+ * What the app does. The loop hands over a frame and is asked for another
  * at the next refresh, with the last still on the GPU; the frames are done one
  * after another, and each comes on screen at the first refresh after it is
- * done. How many may wait is the browser's business on the web and
- * `FramesAhead`'s in the Mac app (two), so `depth` 2 here drives the gate
- * through that same class, and the governor hears the wait as the renderer
+ * done. In the Mac app, which is what plays a show, `FramesAhead` caps them at
+ * two, so `depth` 2 here drives the gate through that same class. On the web
+ * and in Electron nothing of ours caps them (Chromium answers too late to
+ * count on, framesAhead.ts) and what the browser itself does about a queue is
+ * not modelled: these lines are about the Mac app. The governor hears the wait as the renderer
  * tells it (`hearLag`), since a lag is how it learns of a queue that grows.
  * Nothing about the waiting is measured: on time is on time in this model, and
  * a compositor's own frame of delay is the same for every image and moves no
@@ -39,8 +41,10 @@
  * reads them (screenstamps.mjs) and replays every machine here on them, one
  * and two frames deep, beside the same machine on the made grid. For each look
  * the recording holds it also replays the costs the governor measured there,
- * and prints the frames a second and steps drawn in pairs beside what the app
- * itself did: whichever depth is nearer is the honest one. That is a report
+ * one deep, two deep and with no cap, and prints the frames a second and steps
+ * drawn in pairs beside what the app itself did. The recording is of the page
+ * in Chromium, which has no cap, so the last is the one to compare it with; it
+ * says how near this model comes to a real loop at all. That is a report
  * and not a bar. The bars below need no recording: the reader is held to
  * stamps made with known answers.
  */
@@ -97,13 +101,17 @@ export function linesInFlight({ check, ladderAt, QualityGovernor, DrawGate }) {
     one.every((r) => r.drawn / 4 < 55) && alone.every(gaveUp),
     `${one.map((r) => `${perS(r, 4)} frames/s in the first 4 s`).join(', ')}; ${alone.map(moves).join('; ')}`);
   const two = [0, 0.05].map((jitter) => run(dense, 144, 2, { jitter }));
-  check('46e-6: with the next frame waiting behind it, as a real GPU has it, the same plate keeps sixty at 144 Hz, makes no move and skips no step',
-    two.every((r) => r.moves.length === 0 && r.g.stepRate === 60 && r.skipped === 0 && r.drawn / 180 > 60), two.map(text).join('; '));
+  check('46e-6: with the Mac app’s cap of two frames, the next waiting behind this one, the same plate keeps sixty at 144 Hz, makes no move, skips no step, and the governor hears the wait',
+    two.every((r) => r.moves.length === 0 && r.g.stepRate === 60 && r.skipped === 0 && r.drawn / 180 > 60 && r.g.lagMs > 15),
+    `${two.map(text).join('; ')} (no hold is even there: a step’s 16.7 ms is no whole number of 6.94 ms refreshes)`);
 
   /*
+    The lag above is the frame's own 15 ms and what it waited: 0 would be a
+    governor that is never told of the queue.
+
     A queue that hid an overload would pass the line above for the wrong
     reason. 13 ms and 11 is 1,440 ms of GPU for sixty of each: no depth makes
-    that fit, and the governor has to hear it, at two deep as at one.
+    that fit, and the governor has to give it up, at two deep as at one.
   */
   const over = [60, 120, 144].map((hz) => ({ hz, r: run(of(13, 11), hz, 2) }));
   check('46e-2: two frames deep, a plate the GPU cannot give sixty (13 ms and 11) still gives it up within ten seconds on every screen',
@@ -131,12 +139,21 @@ export function linesInFlight({ check, ladderAt, QualityGovernor, DrawGate }) {
 
   /* A panel that changes its rate, and not a page missing every other refresh: three stretches, at the times they were made. */
   const parts = [{ hz: 120, seconds: 20 }, { hz: 60, seconds: 5 }, { hz: 80, seconds: 5 }, { hz: 120, seconds: 10 }];
-  const changing = readStamps(madeStamps(parts, { jitter: 0.05, drop: 97 }).stamps);
-  check('46e-2: a panel that goes from 120 Hz to 60, 80 and back is read as four rates, not as refreshes missed',
+  const changed = madeStamps(parts, { jitter: 0.05, drop: 97 });
+  const changing = readStamps(changed.stamps);
+  check('46e-2: a panel that goes from 120 Hz to 60, 80 and back is read as four rates, and only the refreshes taken out are missed',
     changing.stretches.length === 4 && changing.stretches.every((s, i) => Math.abs(s.hz - parts[i].hz) < 0.1 && Math.abs(s.seconds - parts[i].seconds) < 0.1)
-      && Math.abs(changing.hz - 120) < 0.01, readingText(changing));
+      && Math.abs(changing.hz - 120) < 0.01 && changed.dropped > 0 && changing.missed === changed.dropped, `${changed.dropped} taken out: ${readingText(changing)}`);
+  /*
+    One interval of 12 ms in a grid of 8 moves the grid under it. It is said
+    once, as one, and is not smeared over the stamps on either side as a
+    scatter they do not have (1.7 ms, before the line was started afresh there).
+  */
+  const slipped = readStamps(Array.from({ length: 200 }, (_, i) => i * 8 + (i > 100 ? 4 : 0)));
+  check('46e-2: one interval off the grid is counted as one, and put on no other stamp as scatter',
+    slipped.strays === 1 && slipped.missed === 0 && slipped.scatterMs < 0.01, readingText(slipped));
   check('46e-2: too few stamps, stamps that go back, and intervals that never repeat are refused, not read',
-    [null, [], [0, 8, 16], [0, 8, 16, 24, 20, 32, 40, 48, 56, 64, 72], Array.from({ length: 200 }, (_, i) => i * 14 + (i % 2) * 6)].every((s) => readStamps(s) === null), 'five runs, all null');
+    [null, [], [0, 8, 16], [...Array.from({ length: 12 }, (_, i) => i * 8), ...Array.from({ length: 10 }, (_, i) => 84 + i * 8)], Array.from({ length: 200 }, (_, i) => i * 14 + (i % 2) * 6)].every((s) => readStamps(s) === null), 'five runs, all null');
 
   /*
     And the replay on a recording is the replay: twenty seconds of a made
@@ -145,22 +162,29 @@ export function linesInFlight({ check, ladderAt, QualityGovernor, DrawGate }) {
     gives Classic, light and feather what the made grid gives them.
   */
   const recorded = readStamps(madeStamps([{ hz: 120, seconds: 20 }], { jitter: 0.05, drop: 97 }).stamps).screen;
+  // The stamps the loop is told, against the refreshes they stand for: made ±0.05 ms, so a third each early, late and within a sixtieth of a millisecond.
+  const offs = Array.from({ length: 2000 }, (_, i) => recorded.at(i) - recorded.edge(i));
+  const heard = [offs.filter((d) => d < -1 / 60), offs.filter((d) => Math.abs(d) <= 1 / 60), offs.filter((d) => d > 1 / 60)].map((l) => l.length / offs.length);
   const on = ['Classic', 'light', 'feather'].flatMap((name) => [1, 2].map((depth) => ({
     name: `${name} ${depth} deep`, a: run(machines[name], 120, depth, { jitter: 0.05 }), b: run(machines[name], recorded.hz, depth, { screen: recorded }),
   })));
-  check('46e-2: twenty recorded seconds of a 120 Hz screen, looped, replay as the made 120 Hz grid does',
-    on.every(({ a, b }) => moves(a) === moves(b) && b.skipped === 0 && b.seenUneven === 0 && Math.abs(a.drawn - b.drawn) <= 5), on.map(({ name, a, b }) => `${name}: ${moves(b)}, ${b.drawn} drawn (made ${a.drawn})`).join('; '));
+  check('46e-2: twenty recorded seconds of a 120 Hz screen, looped, replay as the made 120 Hz grid does, scatter and all',
+    heard.every((n) => n > 0.2) && on.every(({ a, b }) => moves(a) === moves(b) && b.skipped === 0 && b.seenUneven === 0 && Math.abs(a.drawn - b.drawn) <= 5), on.map(({ name, a, b }) => `${name}: ${moves(b)}, ${b.drawn} drawn (made ${a.drawn})`).join('; ') + `; stamps told early, on time and late: ${heard.map((n) => `${(n * 100).toFixed(0)} %`).join(', ')}`);
 
-  const file = process.argv.find((a) => a.startsWith('--stamps='))?.slice('--stamps='.length);
+  // `--stamps=FILE`, or `--stamps FILE` as stutter takes it.
+  const argv = process.argv, i = argv.indexOf('--stamps');
+  const file = argv.find((a) => a.startsWith('--stamps='))?.slice('--stamps='.length) ?? (i > 0 ? argv[i + 1] : undefined);
+  if (i > 0 && !file) throw new Error('--stamps needs the file `npm run stutter -- --stamps FILE` wrote');
   if (file) report(file, { ladder, machines, run, text });
 }
 
 /** `--stamps=FILE`: what a real screen's refreshes do to every machine, and how near each depth comes to what the app did. */
 function report(file, { ladder, machines, run, text }) {
-  const { screen: stamps, looks = {} } = JSON.parse(readFileSync(file, 'utf8'));
+  const { screen: stamps, looks = {}, headed } = JSON.parse(readFileSync(file, 'utf8'));
+  if (!headed) throw new Error(`${file}: not recorded in a window, so its refreshes are a clock headless Chromium keeps for itself`);
   const reading = readStamps(stamps);
   console.log(`\n${file}: ${readingText(reading)}`);
-  if (!reading) return;
+  if (!reading) throw new Error(`${file}: no screen in it to replay on`);
   const { screen } = reading;
   for (const [name, machine] of Object.entries(machines)) for (const depth of [1, 2]) {
     console.log(`  ${name}, ${depth} deep\n    recorded  ${text(run(machine, screen.hz, depth, { screen }))}\n    made      ${text(run(machine, screen.hz, depth, { jitter: 0.05 }))}`);
@@ -184,7 +208,7 @@ function report(file, { ladder, machines, run, text }) {
     console.log(`  ${look}: ${held}/s held longest, ${draw.toFixed(1)} ms of drawing and ${step.toFixed(1)} a step\n    the app   ${((count(b, 0) - count(a, 0)) / (b.at - a.at)).toFixed(0)} frames/s, `
       + `${count(b, 2) - count(a, 2)} frames of two steps in ${(b.at - a.at).toFixed(0)} s; its page's stamps one, two, three and more refreshes apart: ${spread}`);
     const machine = (r) => ({ draw: draw * (r.dpr / rung.dpr) ** 2, step: step * (r.grid / rung.grid) ** 2 });
-    for (const depth of [1, 2]) console.log(`    ${depth} deep    ${text(run(machine, screen.hz, depth, { screen }))}`);
+    for (const depth of [1, 2, Infinity]) console.log(`    ${depth === Infinity ? 'no cap, as the page ran' : `${depth} deep`}    ${text(run(machine, screen.hz, depth, { screen }))}`);
   }
   console.log(`  (ladder ${ladder.map((r) => `${r.grid}²@${r.dpr}`).join(', ')}; a look that ran on a rung this one lacks is replayed from its opening rung)`);
 }
