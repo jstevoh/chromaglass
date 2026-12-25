@@ -1,19 +1,20 @@
-# Four Antigravity PRs carried as one: thick walls, Ferro Drop, the show controls, drop dials
+# Three Antigravity PRs carried as one: Ferro Drop, the show controls, drop dials
 
 Ships: none
 
-The items themselves are shipped by the four entries carried with this one (`25-9h-thickwalls.md`,
-`25-29e-ferro-drop-look.md`, `25-55-40-55-10-showcontrols.md`, `25-29f-drop-dials.md`). This entry
-is the record of what the carry had to change so that the four could land together, and of what it
-found on the way.
+The items themselves are shipped by the three entries carried with this one
+(`25-29e-ferro-drop-look.md`, `25-55-40-55-10-showcontrols.md`, `25-29f-drop-dials.md`). This entry
+is the record of what the carry had to change so that the three could land together, and of what
+it found on the way.
 
 **What was wrong.** Thirteen Antigravity pull requests stood open against the feed's limit of ten,
 so the feed held every waiting brief. Five merged as they were (#2187 after its check review,
-#2198, #2217, #2220, #2223). Four could not: #2200, #2224 and #2225 each appended to the same
-`package.json` script lines and the same one-line README paragraphs, so each went `dirty` as soon
-as another merged, and #2216 was red on a pinned check that only this lane may move.
+#2198, #2217, #2220, #2223). Three could not: #2224 and #2225 each appended to the same
+one-line README paragraphs as the ones that merged, so each went `dirty` as soon as another
+merged, and #2216 was red on a pinned check that only this lane may move. #2200 (9h) stays open:
+see the note below.
 
-**What changed, beyond the four diffs.**
+**What changed, beyond the three diffs.**
 
 - `scripts/panel.mjs` pinned Blackout to the header's trailing slot and Send to wall to the
   header's Wall dot (`onWall={p.onSendToWall}`, no `send-to-wall` in `Desk.tsx`). 55-40 and 55-10
@@ -45,9 +46,9 @@ as another merged, and #2216 was red on a pinned check that only this lane may m
   cannot see a wrong type being sent: changing the streak send to `type: 'finger'` stayed
   `all ok`, on `main` before #2187 and after it. Match the types inside the `send(...)` calls only,
   and plant that mutation in `--break`.
-- **19ak-83** (S, Claude, open) `thickwalls`, `dropdye` (#2223) and `carryskip` (#2220) are in `package.json`
-  but not in `scripts/checks.json`, so nothing runs them after this merge. Register the three and
-  add their rows to `docs/checks-map.md` (19ak-81 lists last night's seven in the same state).
+- **19ak-83** (S, Claude, open) `dropdye` (#2223) and `carryskip` (#2220) are in `package.json`
+  but not in `scripts/checks.json`, so nothing runs them on `main`. Register the two (and
+  `thickwalls` when 9h lands) and add their rows to `docs/checks-map.md` (19ak-81 lists last night's seven in the same state).
 
 ## Notes
 
@@ -56,6 +57,13 @@ as another merged, and #2216 was red on a pinned check that only this lane may m
   owed and the needs file now lists only those.
 - **54i-2g-2** `25-54i-2g-2-touchtime-holes.md` lists the item under both `Ships:` and Found as
   open; it shipped with #2187 (seven planted mutations go red that stayed green before).
+- **9h** #2200 is not carried and stays open. By its own numbers it takes two registered plate
+  checks red, `npm run spikes` to 4/7 and `npm run fingers -- --owed=far` to 4/7, and it owes
+  check moves in `scripts/spikes.mjs` and `scripts/fingers.mjs` that are a judgement, not a
+  re-pin: under the full coil field the control below the spike onset grows rim fingers (5 where
+  the line asks none) and the dome and lit-foot counts change. Its `thickwalls`, `ferrolook`,
+  `maze`, `domes` and `ferropour` readings were also taken before its last edit
+  (`MAZE_UNIFORM` 0.45 to 1). What it waits on is in `docs/plan/needs/9h-spikes-fingers-checks.md`.
 - **9d** #2199 is closed unmerged; its branch `antigravity/feed-9d-ferrofaults` keeps the draft
   (the tighter labyrinth wall, the light-table filter, the meniscus roll-off, and the draft
   harness `scripts/ferrofaults.mjs`). It was stopped at its time limit with `npm run spikes` at

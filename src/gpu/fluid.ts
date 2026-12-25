@@ -49,7 +49,7 @@ import { stepDisplacement } from '../lib/detailFlow';
 import { hypot } from '../lib/hypot.ts';
 import { WebGPUAir } from './air';
 import { StandingFilm, filmBuilds } from './standing';
-import { COIL_TESLA, mazeAlphaScale, mazeFelt } from './fluid/mazeBond';
+import { COIL_TESLA, mazeFelt } from './fluid/mazeBond';
 import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_HP, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, VISC_ITERS, GRID_DAMP, MAX_SPEED, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, LIQUID_FALL, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, bodyInside, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
 import { airEdgeBuilds } from './fluid/cover';
 import { TAKE_OVER_KEYS, moveWay } from './fluid/move';
@@ -695,13 +695,7 @@ export class WebGPUFluid extends FluidAlcohol {
     const pull = bottle ? Math.min(whole, bottleMost(p.magnetSeconds) / Math.max(disp * N * this.capPair(p), 1e-20)) : whole;
     // The cap; negative on the open thin gap and in a bottle, a wide body's pull laid at the faces unclipped (capFace).
     const cells = (thin && (!sealed || bottle) ? -1 : 1) * (sealed && !bottle ? SEALED_CELLS : OIL_CELLS) / Math.max(disp * N, 1e-9);
-    // Skip phaseCapillary while mazeFlow runs: mazeForce already applies the
-    // ferrofluid's capillary term (`local = W f'(c) - ∇²c`) paired with the
-    // dipolar repulsion (`repel`). Running both double-counted surface tension
-    // (1.86× at 256², 2.30× at 384², 2.73× at 512² because phaseCapillary
-    // scales as N² while mazeForce scales as N) with no matching repulsion,
-    // coarsening the maze into thick blobs (PLAN 9h).
-    const phaseCapOn = thin && this.phaseLive && !mazeFlow && (p.magnetSeconds ?? 1 / 60) > 0;
+    const phaseCapOn = thin && this.phaseLive && (p.magnetSeconds ?? 1 / 60) > 0;
     if (phaseCapOn) {
       const pass = this.stage('phase capillary');
       const smooth = this.scratch();
@@ -1321,7 +1315,7 @@ export class WebGPUFluid extends FluidAlcohol {
       if (field > 0.001) {
         const m2f = 0.16 + (HAND_SCREEN - 0.16) * spikeAmt;
         const mazeArgs = this.arg('maze period', [p.magnetX, p.magnetY, p.magnetHeight, p.magnetStrength,
-          maze > 0.001 ? this.mazeMean * COIL_TESLA : 0, mazeDetailScale, m2f, mazeAlphaScale(m2f)]);
+          maze > 0.001 ? this.mazeMean * COIL_TESLA : 0, mazeDetailScale, m2f, 0]);
         this.run(pass, 'mazePeriod', mazeKT, [this.squeeze.read], mazeArgs);
         for (let k = 0; k < 16; k++) {
           this.run(pass, 'screenJacobi', psi.write, [psi.read, this.phase.read, mazeKT], none);
