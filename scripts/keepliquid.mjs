@@ -50,8 +50,10 @@
  *
  * What it is not: the app. Whether the show keeps the ring, lays it on its
  * new device and fades the plate in is `npm run crash`'s line 3 (on a device
- * that presents: the Mac). How long the plate is dark is 54r-3's to measure
- * and shorten; the pipelines a new device compiles are most of it.
+ * that presents: the Mac), and its section 8 for a GPU process that crashes.
+ * How long the plate is dark the engine times itself (engine/lossDark.ts, `npm
+ * run lossdark`); shortening it is 54r-3's, and the pipelines a new device
+ * compiles are most of it.
  *
  * No canvas, so it runs on any adapter that computes: Metal on a Mac, a
  * Linux box's software WebGPU anywhere else.

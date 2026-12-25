@@ -75,6 +75,8 @@ export interface PlateView {
   time: number;
   /** The show's own seconds, which Speed does not touch: what a motor beside the plate turns by. `time` where a caller has none. */
   seconds?: number;
+  /** The lumia's own seconds: the show's, run ahead or held back by Lumia Speed (lib/stageClocks.ts `turnLumia`). `seconds` where a caller has none. */
+  lumiaSeconds?: number;
   /** Where the macro camera is parked, in fluid UV, and how far in it is. */
   shot: { cx: number; cy: number; zoom: number };
   /** How far into the macro closeup: 0 at the plate, 1 once it is in. */
