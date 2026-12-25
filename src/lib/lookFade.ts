@@ -55,6 +55,10 @@ export const RIG_KEYS: ReadonlySet<keyof VisualizerSettings> = new Set<keyof Vis
   // The set's shape, not a look's: a pad laying a new look mid-set must not
   // flatten the scenes the sequence is playing.
   'pacing', 'songFollow',
+  // How near the nearest person sits (lib/viewers.ts): the room's, measured
+  // once when the chairs are out; a look that carried it would soften or
+  // sharpen every look after it.
+  'closestViewers',
   'markMix', 'markX', 'markY', 'markScale',
   // The song's title, as ink (PLAN 37x-10) or the corner caption (37x-10j): the show's, like the logo; no look sets it.
   'inkTitle', 'inkTitleColor', 'inkTitleSize', 'inkTitleY', 'inkTitleSweep',
@@ -198,6 +202,9 @@ export function lookStep(
 export const SETUP_KEYS: ReadonlySet<keyof VisualizerSettings> = new Set<keyof VisualizerSettings>([
   'autoCalibrate', 'beatPrediction', 'beatLead', 'inputDelay', 'onNewSong',
   'pacing', 'songFollow',
+  // Where the chairs are (lib/viewers.ts): a Back to the last look must not
+  // move the front row.
+  'closestViewers',
   'sceneDeadzone', 'sceneSmooth', 'scenePeople', 'sceneMirror',
   'simResolution',
   // Where the logo sits and how big it is: placed once for the room, like a
