@@ -22,6 +22,10 @@ Chromium at the iPad's sizes, not a real iPad: that reading is the owner's, befo
 
 ## Found
 
-- The remote's phone link offers only the laptop's first address (54n-4b), which matters more for an iPad on a cable:
-  the cable's own address is a 169.254 one and may change at every replug. Next PR.
-- The controller has no watchdog on a dead link: a pulled cable leaves the socket "open" until TCP gives up.
+- **54n-4b-2** (S, next PR) the controller has no watchdog on a dead link: a pulled cable leaves its socket "open"
+  until TCP gives up, minutes later, with the remote still saying "Linked".
+
+## Notes
+
+- **54n-4b**: it matters more for an iPad on a cable, whose own address is a 169.254 one and may change at every
+  replug. Next PR.
