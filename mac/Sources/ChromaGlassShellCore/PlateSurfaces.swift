@@ -36,6 +36,20 @@ import Foundation
 /// resize would succeed where it fails today, and its answer would start frames on the app's
 /// newest set while the helper still draws into an older one. The app sends no resize until
 /// the open is answered instead (DawnPlate's `placed`), so a resize needs no hold.
+///
+/// Which `ready` ends that wait (13-native-6b-27d). The plate took the first `ready` it heard
+/// for its open's answer. A page that rebuilds its plate while the helper is still starting
+/// sends a second open before the first one's `ready`, and that `ready` is the first
+/// engine's, which the helper closes next to mount the second. Taken for the second's, it
+/// let every new box make a set and send a resize that queued behind the second open, each
+/// but the last naming surfaces already gone when the helper reached it. With the second
+/// open still kept back for its canvas's box it did more harm: the lines kept for the new
+/// engine and its first frames' asking went to the old one, and the new engine's own `ready`
+/// then found the wait already over and was passed by. So the wait ends at the `ready` that
+/// leaves no open owed (`noneOwed`): the newest open's, since the helper answers in order.
+/// It cannot wait for ever on an open that failed: since 13-native-6b-29 a helper that
+/// cannot finish an open says so (`opened: null`, PlateFallback) and the app gives the
+/// plate back, which ends this hold and the wait with it.
 public struct NamedSets<Surfaces> {
     /// Oldest first: the order the opens were written in, which is the order the helper
     /// answers them in.
@@ -45,4 +59,8 @@ public struct NamedSets<Surfaces> {
     public mutating func name(_ set: Surfaces) { held.append(set) }
     public mutating func answered() { if !held.isEmpty { held.removeFirst() } }
     public mutating func ended() { held.removeAll() }
+    /// Asked after a `ready` is counted (`answered`): true when the helper owes no open an
+    /// answer, neither one named here nor one the plate still keeps back for its canvas's
+    /// box (`kept`), which it has not written yet and so cannot be in this list.
+    public func noneOwed(kept: Bool) -> Bool { held.isEmpty && !kept }
 }
