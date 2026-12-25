@@ -8,7 +8,8 @@
  */
 
 import { HEAD, W } from './shared';
-import { STEFAN_FILM } from '../../fluid/constants';
+import { HEAT_ROUND_WGSL } from '../halfStore';
+import { AIR_LIFT_GROUPS, STEFAN_FILM } from '../../fluid/constants';
 import { DISH_GAP_RANGE, DISH_REST_GAP } from '../../../lib/turntable';
 
 /* The gap field's rest number and its floor and ceiling, in gap units (lib/turntable.ts, PLAN 38r): one source for every kernel here. */
@@ -16,9 +17,20 @@ const GAP_REST = DISH_REST_GAP;
 const GAP_FLOOR = DISH_GAP_RANGE[0];
 const GAP_TOP = DISH_GAP_RANGE[1];
 
-/** Fixed-point scale for `airExclude`'s displaced-dye buffer (exact power of two; max ~262k per cell). */
-export const AIR_DISP_SCALE = 16384.0;
-const AIR_DISP_BAND = 4;
+/*
+  What `airLiftTiles` and `airExclude` must agree on to the bit, or the sums
+  the one takes are not of what the other stores: the liquid's share of a
+  cell's column with `a` of it air, how much of the cell's dye stays when
+  that share goes from `lWas` to `lNow` (the comment on `airLiftTiles`), and
+  the dye as both read it, never negative and never non-finite.
+*/
+const AIR_SHARE = /* wgsl */ `
+fn airLiquid(a: f32, clear: f32) -> f32 { return 1.0 - clear * clamp(a, 0.0, 1.0); }
+fn airKeep(lNow: f32, lWas: f32) -> f32 {
+  return select(select(1.0, lNow / lWas, lNow < lWas && lWas > 1e-6), 0.0, lNow <= 1e-5);
+}
+fn airDye(raw: vec4f) -> vec4f { return select(vec4f(0.0), max(raw, vec4f(0.0)), finite4(raw)); }
+`;
 
 export const GAP_KERNELS: Record<string, string> = {
   // The plate gap and its rate of change. A.a.x is 1 when there is a delta to fold in.
@@ -356,131 +368,232 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     `now = 1` still clears to 0 immediately. A pocket growing in steps
     telescopes to `1 - clear * now` regardless of step count.
 
-    The dye removed (`here - stay`) is not deleted: it is accumulated in
-    fixed point into `dispBuf` along the bubble's outward radial direction
-    (`air.gb` stores `a * (0.5 ± 0.5 * q)` in texture coordinates, for both
-    bubbles and boiling vapour), deposited across the first `AIR_DISP_BAND`
-    distinct free-liquid cells beside the pocket, and folded back into `dye`
-    by `airExcludeDeposit` (which atomically exchanges each slot back to 0).
-    At a bubble's exact centre where the radial vector vanishes, the displaced
-    dye splits evenly across the four cardinal rays.
+    Where the dye removed (`here - stay`) goes.
+
+    The first answer to that (38h-16f) laid it in the four free cells beside
+    the pocket, along the bubble's radius. That keeps the plate's total and it
+    is not what a liquid does. Reported by `npm run bubbleround`, red on main
+    from that merge on ("ray 92 goes from 2 to 42, no edge to read"): the
+    check reads a bubble's dark rim against the lit liquid just outside it,
+    and the liquid just outside every fresh bubble had gone dark. Measured in
+    the lab on the check's own row of four bubbles: resting dye 2.99 a cell,
+    the cells beside a bubble up to 8.07, 2.7 times their dye, so their
+    luminance fell from 53 to 15–20; and under a bubble drifting half a cell a
+    step the dye ahead of it piled to 8.58 while the wake behind stayed at
+    0.0 for the whole track, the total creeping up 0.23% in 80 steps against
+    the pile's cap.
+
+    A liquid is incompressible: the volume a bubble takes cannot be squeezed
+    into the liquid beside it, so the concentration there does not rise. What
+    the real dish does with it is two things, and this does those.
+
+    A bubble that moves displaces no volume on balance. The liquid ahead of
+    it goes round and closes in behind (in a slow flow each parcel ends
+    nearly where it began), so what the leading cells give up belongs in the
+    cells the trailing edge has just left: `fill`, the dye displaced over the
+    plate this step for each unit of liquid share displaced, times this
+    cell's gain in liquid share. In an evenly dyed layer that is exactly the
+    resting dye, so the wake fills level and nothing piles.
+
+    A bubble that grows does displace volume, and in an open dish that
+    volume has only one place to go, which is up: the level of the whole
+    layer rises. The rise crosses the plate as a shallow-water wave at
+    sqrt(g h), 0.14 m/s for a 2 mm layer, so across a 100 mm plate in under a
+    second; the dye field is an amount per cell (the column's dye, not a
+    concentration), so a higher level is every cell's dye scaled up by the
+    same factor, `1 + rise`. It is a factor and not an added amount so that
+    no colour appears in clear water. For the check's four bubbles it is
+    0.3% and cannot be seen, which is the point: a real bubble does not
+    announce itself by darkening the liquid round it.
+
+    So over the plate, each step, `airLiftTiles` and `airLiftFold` sum the
+    dye displaced where the liquid's share fell (`moved`), the liquid share
+    lost there and gained elsewhere, the dye that stays, and the dye found
+    in cells that are all air and were already (`leak`, what the carries'
+    interpolation lets back into a pocket). With `back` the share of the
+    lost volume that was given back somewhere (1 for a drift or a pop, 0 for
+    pure growth):
+
+      fill = moved / max(lost, gained)             per unit of share gained
+      rise = (moved * (1 - back) + leak) / stayed  on every cell's own dye
+
+    and sum(out) = stayed * (1 + rise) + fill * gained = stayed + moved +
+    leak: the plate's total is kept to the float. Two sums on the GPU and no
+    readback, as the projection's mean is found (`divTiles`), in place of the
+    buffer a plate's cells wide the band needed, its atomics, and a second
+    pass over the dye to fold it back.
+
+    What this does not draw, said plainly (PLAN 38h-16v, 38h-16w): it is the
+    quasi-static limit. The level is taken to have evened out within the
+    step, so the wave that carries it is not seen, and `fill` is the plate's
+    mean displaced dye, not the dye that was a cell ahead of this bubble, so
+    two bubbles drifting through different colours at once share their wakes'
+    colour. A bubble that only pops gets no dye back (nothing was displaced
+    that step); its footprint stays clear until the flow and diffusion close
+    it, as before. `rise` is held to 1 (a step cannot more than double the
+    layer), and a channel with no dye left outside the bubbles has nowhere to
+    put its displaced dye, which is then lost.
+
+    The dye is a half float on an adapter without float32-filterable
+    (`dyeFormat`, fluid/core.ts), whose steps are a 1024th to a 2048th of the
+    value: a rise of a few parts in ten thousand would round away in every
+    cell and the displaced dye would be deleted again, silently. So there
+    (`A.a.y` = 1) each changed channel is rounded to the half below or above
+    at random with the chance of its remainder (`heatRoundSeed`,
+    ../halfStore.ts, as the decay does for heat), which keeps the total in
+    expectation; a channel this pass did not change is stored as it was read.
 
     `A.a.x` is `bubbleClear`: 1 is the physical answer, and lower keeps some
     of the old shading for a look that wants it.
   */
-  airExclude: `${HEAD}
+  airLiftTiles: `${HEAD}
+${AIR_SHARE}
 @group(0) @binding(2) var dye: texture_2d<f32>;
 @group(0) @binding(3) var air: texture_2d<f32>;
 @group(0) @binding(4) var airPrev: texture_2d<f32>;
-@group(0) @binding(5) var dst: texture_storage_2d<DYE_FORMAT, write>;
-@group(0) @binding(6) var<storage, read_write> dispBuf: array<atomic<u32>>;
-
-fn addDispBand(cells: array<u32, ${AIR_DISP_BAND}>, count: u32, share: vec4f) {
-  if (count == 0u) { return; }
-  for (var c = 0u; c < 4u; c++) {
-    let total = u32(max(0.0, floor(share[c] * ${AIR_DISP_SCALE.toFixed(1)} + 0.5)));
-    if (total == 0u) { continue; }
-    let each = total / count;
-    let rem = total - each * count;
-    for (var k = 0u; k < count; k++) {
-      let add = each + select(0u, 1u, k < rem);
-      if (add > 0u) {
-        atomicAdd(&dispBuf[cells[k] * 4u + c], add);
-      }
-    }
-  }
-}
-
-fn depositRay(p: vec2i, n: i32, u: vec2f, selfAir: f32, share: vec4f) {
-  var exitQ = p;
-  var found = false;
-  var bestQ = p;
-  var bestA = selfAir;
-  var prev = p;
-  for (var s = 1; s < n; s++) {
-    let q = vec2i(round(vec2f(p) + u * f32(s)));
-    if (q.x == prev.x && q.y == prev.y) { continue; }
-    if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n) { break; }
-    prev = q;
-    let aq = clamp(textureLoad(air, q, 0).r, 0.0, 1.0);
-    if (aq < bestA) { bestA = aq; bestQ = q; }
-    if (aq < 1e-3) { exitQ = q; found = true; break; }
-  }
-  var cells = array<u32, ${AIR_DISP_BAND}>();
-  var count = 0u;
-  if (found) {
-    cells[0] = u32(exitQ.y * n + exitQ.x);
-    count = 1u;
-    var last = exitQ;
-    for (var k = 1; k < ${AIR_DISP_BAND * 2} && count < ${AIR_DISP_BAND}u; k++) {
-      let q = vec2i(round(vec2f(exitQ) + u * f32(k)));
-      if (q.x == last.x && q.y == last.y) { continue; }
-      if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n) { break; }
-      last = q;
-      if (clamp(textureLoad(air, q, 0).r, 0.0, 1.0) >= 1e-3) { break; }
-      cells[count] = u32(q.y * n + q.x);
-      count++;
-    }
-  } else {
-    cells[0] = u32(bestQ.y * n + bestQ.x);
-    count = 1u;
-  }
-  addDispBand(cells, count, share);
-}
-
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (!inGrid(id)) { return; }
-  let p = vec2i(id.xy);
-  let n = i32(S.n);
+@group(0) @binding(5) var<storage, read_write> lift: array<vec4f>;
+const TILE = 64u;
+var<workgroup> tMoved: array<vec4f, 64>;
+var<workgroup> tLeak: array<vec4f, 64>;
+var<workgroup> tStayed: array<vec4f, 64>;
+var<workgroup> tShare: array<vec4f, 64>;
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_id) lid: vec3u,
+        @builtin(workgroup_id) wid: vec3u, @builtin(num_workgroups) groups: vec3u) {
+  let n = u32(S.n);
+  let total = n * n;
+  let stride = TILE * groups.x;
   let clear = clamp(A.a.x, 0.0, 1.0);
-  let af = textureLoad(air, p, 0);
-  let now = clamp(af.r, 0.0, 1.0);
-  let was = clamp(textureLoad(airPrev, p, 0).r, 0.0, 1.0);
-  let lNow = 1.0 - clear * now;
-  let lWas = 1.0 - clear * was;
-  let keep = select(select(1.0, lNow / lWas, lNow < lWas && lWas > 1e-6), 0.0, lNow <= 1e-5);
-  let rawHere = textureLoad(dye, p, 0);
-  let here = select(vec4f(0.0), max(rawHere, vec4f(0.0)), finite4(rawHere));
-  let stay = here * keep;
-  let disp = here - stay;
-  textureStore(dst, p, stay);
-  if (disp.r + disp.g + disp.b + disp.a <= 1e-6) { return; }
-  let dir = select(vec2f(0.0), (af.gb / af.r) * 2.0 - vec2f(1.0), af.r > 1e-4);
-  let dl = length(dir);
-  if (dl > 1e-4) {
-    depositRay(p, n, dir / dl, now, disp);
-  } else {
-    let q = disp * 0.25;
-    depositRay(p, n, vec2f(1.0, 0.0), now, q);
-    depositRay(p, n, vec2f(-1.0, 0.0), now, q);
-    depositRay(p, n, vec2f(0.0, 1.0), now, q);
-    depositRay(p, n, vec2f(0.0, -1.0), now, q);
+  var moved = vec4f(0.0);
+  var leak = vec4f(0.0);
+  var stayed = vec4f(0.0);
+  var share = vec4f(0.0);
+  var i = gid.x;
+  loop {
+    if (i >= total) { break; }
+    let p = vec2i(i32(i % n), i32(i / n));
+    let lNow = airLiquid(textureLoad(air, p, 0).r, clear);
+    let lWas = airLiquid(textureLoad(airPrev, p, 0).r, clear);
+    let here = airDye(textureLoad(dye, p, 0));
+    let stay = here * airKeep(lNow, lWas);
+    stayed += stay;
+    if (lNow < lWas) { moved += here - stay; } else { leak += here - stay; }
+    share += vec4f(max(lWas - lNow, 0.0), max(lNow - lWas, 0.0), 0.0, 0.0);
+    i += stride;
+  }
+  tMoved[lid.x] = moved;
+  tLeak[lid.x] = leak;
+  tStayed[lid.x] = stayed;
+  tShare[lid.x] = share;
+  workgroupBarrier();
+  var s = TILE / 2u;
+  loop {
+    if (s == 0u) { break; }
+    if (lid.x < s) {
+      tMoved[lid.x] += tMoved[lid.x + s];
+      tLeak[lid.x] += tLeak[lid.x + s];
+      tStayed[lid.x] += tStayed[lid.x + s];
+      tShare[lid.x] += tShare[lid.x + s];
+    }
+    workgroupBarrier();
+    s = s / 2u;
+  }
+  if (lid.x == 0u) {
+    let at = wid.x * 4u;
+    lift[at] = tMoved[0];
+    lift[at + 1u] = tLeak[0];
+    lift[at + 2u] = tStayed[0];
+    lift[at + 3u] = tShare[0];
   }
 }`,
 
   /*
-    Fold the displaced dye accumulated by `airExclude` back into the dye field
-    and atomically reset each buffer slot to zero so no separate clear pass is
-    needed before the next step.
+    The tiles' partials into the step's two numbers, `rise` and `fill`
+    (above), written after the partials where `airExclude` reads them.
+    A.a.x = how many groups of partials. A volume under a billionth of a cell
+    for each cell of the plate is no bubble moving, only the divisor to keep
+    off zero.
   */
-  airExcludeDeposit: `${HEAD}
+  airLiftFold: `${HEAD}
+@group(0) @binding(2) var<storage, read_write> lift: array<vec4f>;
+const TILE = 64u;
+var<workgroup> tMoved: array<vec4f, 64>;
+var<workgroup> tLeak: array<vec4f, 64>;
+var<workgroup> tStayed: array<vec4f, 64>;
+var<workgroup> tShare: array<vec4f, 64>;
+@compute @workgroup_size(64)
+fn main(@builtin(local_invocation_id) lid: vec3u) {
+  let count = u32(A.a.x);
+  var moved = vec4f(0.0);
+  var leak = vec4f(0.0);
+  var stayed = vec4f(0.0);
+  var share = vec4f(0.0);
+  var i = lid.x;
+  loop {
+    if (i >= count) { break; }
+    moved += lift[i * 4u];
+    leak += lift[i * 4u + 1u];
+    stayed += lift[i * 4u + 2u];
+    share += lift[i * 4u + 3u];
+    i += TILE;
+  }
+  tMoved[lid.x] = moved;
+  tLeak[lid.x] = leak;
+  tStayed[lid.x] = stayed;
+  tShare[lid.x] = share;
+  workgroupBarrier();
+  var s = TILE / 2u;
+  loop {
+    if (s == 0u) { break; }
+    if (lid.x < s) {
+      tMoved[lid.x] += tMoved[lid.x + s];
+      tLeak[lid.x] += tLeak[lid.x + s];
+      tStayed[lid.x] += tStayed[lid.x + s];
+      tShare[lid.x] += tShare[lid.x + s];
+    }
+    workgroupBarrier();
+    s = s / 2u;
+  }
+  if (lid.x == 0u) {
+    let lost = tShare[0].x;
+    let gained = tShare[0].y;
+    let most = max(lost, gained);
+    let some = most > 1e-9 * S.n * S.n;
+    let back = select(0.0, gained / most, some);
+    let owed = tMoved[0] * (1.0 - back) + tLeak[0];
+    let has = tStayed[0] > vec4f(1e-6);
+    lift[count * 4u] = select(vec4f(0.0), min(owed / max(tStayed[0], vec4f(1e-6)), vec4f(1.0)), has);
+    lift[count * 4u + 1u] = select(vec4f(0.0), tMoved[0] / most, some);
+  }
+}`,
+
+  airExclude: `${HEAD}
+${AIR_SHARE}
+${HEAT_ROUND_WGSL}
 @group(0) @binding(2) var dye: texture_2d<f32>;
-@group(0) @binding(3) var dst: texture_storage_2d<DYE_FORMAT, write>;
-@group(0) @binding(4) var<storage, read_write> dispBuf: array<atomic<u32>>;
+@group(0) @binding(3) var air: texture_2d<f32>;
+@group(0) @binding(4) var airPrev: texture_2d<f32>;
+@group(0) @binding(5) var dst: texture_storage_2d<DYE_FORMAT, write>;
+@group(0) @binding(6) var<storage, read> lift: array<vec4f>;
 
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
-  let n = i32(S.n);
-  let base = u32(p.y * n + p.x) * 4u;
-  var add = vec4f(0.0);
-  for (var c = 0u; c < 4u; c++) {
-    let raw = atomicExchange(&dispBuf[base + c], 0u);
-    add[c] = f32(raw) * ${(1 / AIR_DISP_SCALE).toFixed(16)};
+  let clear = clamp(A.a.x, 0.0, 1.0);
+  let lNow = airLiquid(textureLoad(air, p, 0).r, clear);
+  let lWas = airLiquid(textureLoad(airPrev, p, 0).r, clear);
+  let here = airDye(textureLoad(dye, p, 0));
+  let stay = here * airKeep(lNow, lWas);
+  let rise = lift[${AIR_LIFT_GROUPS * 4}];
+  let fill = lift[${AIR_LIFT_GROUPS * 4 + 1}];
+  var out = stay + stay * rise + fill * max(lNow - lWas, 0.0);
+  if (A.a.y > 0.5) {
+    let seed = bitcast<u32>(S.time);
+    for (var c = 0u; c < 4u; c++) {
+      if (out[c] != here[c]) { out[c] = heatRoundSeed(out[c], p, seed ^ ((c + 1u) * 0x9e3779b9u)); }
+    }
   }
-  let rawHere = textureLoad(dye, p, 0);
-  let here = select(vec4f(0.0), max(rawHere, vec4f(0.0)), finite4(rawHere));
-  textureStore(dst, p, max(here + add, vec4f(0.0)));
+  textureStore(dst, p, out);
 }`,
 };
 

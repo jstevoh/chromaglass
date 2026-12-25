@@ -260,8 +260,8 @@ export class FluidCore {
   protected particles: WebGPUParticles | null = null;
   /** The air field (H6): where the bubbles are, so the dye can be taken out of it. */
   protected air: WebGPUAir | null = null;
-  /** Fixed-point displaced-dye buffer used by off-thin-gap `airExclude` (PLAN 38h-16f). */
-  protected airDispBuf: GPUBuffer | null = null;
+  /** The plate's sums of displaced dye and `airExclude`'s rise and fill from them (PLAN 38h-16f). */
+  protected airLiftBuf: GPUBuffer | null = null;
   /** How hard the arriving air pushes the liquid aside (H6); 0 switches it off. */
   protected airPush = 0;
   /** Whether any of the second phase is on the plate; nothing runs without it. */

@@ -278,7 +278,7 @@ export class WebGPUFluid extends FluidAlcohol {
       ...FluidAlcohol.alcoholBuilds(),
       ['sharpenDye', [dye], false],
       ['airExclude', [dye], false],
-      ['airExcludeDeposit', [dye], false],
+      ['airLiftTiles', [dye], false], ['airLiftFold', [dye], false],
       ['macCormackAir', [dye], false],
       ['depositChem', [dye], open.chemistry],
       ['grayScott', [dye], open.chemistry],
