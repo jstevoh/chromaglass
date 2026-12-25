@@ -34,7 +34,13 @@
  * together pass the display's refresh, the same rule as the probe's: it cannot
  * be shown on the refresh it was for. The refresh is measured on an empty page
  * first, because a plate that drops every other frame would otherwise
- * be held to half the display's rate and miss nothing.
+ * be held to half the display's rate and miss nothing. A thread that is
+ * blocked asks for one frame when it is let go, however many refreshes went by,
+ * so its stall is one late frame and hides from a percentile of them: on made
+ * data, a 100 ms block every forty frames at 120 Hz read 0.3 ms late at the
+ * 95th with a quarter of the refreshes drawn by nobody. So the refreshes that
+ * passed with no plate frame are counted too, from the stamps (`empty`), and a
+ * reading is both numbers together.
  *
  * What it does not judge. There is no bar on worker against page here. The bar
  * the probe carries ("at most a quarter") is the owner's call
@@ -81,7 +87,13 @@ const SETUP = ({ source, map }) => {
 /** In either global: record the animation frames that submit GPU work, until READ takes them. */
 const WATCH = () => {
   if (globalThis.__plate) return;
-  const rec = globalThis.__plate = { on: false, frames: [], other: 0 };
+  const rec = globalThis.__plate = { on: false, frames: [], other: 0, seen: {} };
+  // What the plate itself drew with, in whichever thread it is: the engine's own settings object, this frame's.
+  const KEYS = ['dimmer', 'gapThickness', 'automateRate', 'plateRock', 'beatSqueeze'];
+  const see = () => {
+    const drawn = globalThis.__cgRiding?.drawn;
+    if (drawn) for (const k of KEYS) (rec.seen[k] ??= new Set()).add(drawn[k]);
+  };
   let submits = 0;
   const submit = GPUQueue.prototype.submit;
   GPUQueue.prototype.submit = function (...a) { submits++; return submit.apply(this, a); };
@@ -90,21 +102,22 @@ const WATCH = () => {
     if (!rec.on) { cb(t); return; }
     const before = submits, began = performance.now();
     try { cb(t); } finally {
-      if (submits > before) rec.frames.push([t, began, performance.now()]);
+      if (submits > before) { rec.frames.push([t, began, performance.now()]); see(); }
       else rec.other++;
     }
   });
 };
-const START = () => { globalThis.__plate.frames = []; globalThis.__plate.other = 0; globalThis.__plate.on = true; };
-const READ = () => { globalThis.__plate.on = false; return { frames: globalThis.__plate.frames, other: globalThis.__plate.other }; };
+const START = () => { globalThis.__plate.frames = []; globalThis.__plate.other = 0; globalThis.__plate.seen = {}; globalThis.__plate.on = true; };
+const READ = () => { globalThis.__plate.on = false; return { frames: globalThis.__plate.frames, other: globalThis.__plate.other, seen: Object.fromEntries(Object.entries(globalThis.__plate.seen).map(([k, v]) => [k, v.size])) }; };
 
 /** What the engine's own global says of itself; `chromaglassDebug` is where the engine is. */
 const ENGINE = () => {
   const d = globalThis.chromaglassDebug?.();
   if (!d) return null;
-  const rung = d.governor?.rung, s = d.solver?.();
+  // The status and the solver's own size, never the governor's rung: `?sim=` pins the plate past the rung, which goes on saying what it would have picked.
+  const s = d.solver?.(), status = d.status;
   return {
-    label: String(d.engine?.label ?? d.engine ?? ''), grid: rung?.grid ?? 0, dpr: rung?.dpr ?? 0, stepRate: s?.stepRate ?? 0, stepsPerSec: s?.stepsPerSec ?? 0,
+    label: String(status?.label ?? ''), software: status?.gpu === 'software', renderer: status?.renderer ?? '', grid: d.gpuN ?? 0, dpr: status?.dpr ?? 0, stepRate: s?.stepRate ?? 0, stepsPerSec: s?.stepsPerSec ?? 0,
     frames: d.frames, laid: d.riding?.laid ?? 0, fresh: d.hearing?.fresh ?? 0,
   };
 };
@@ -132,18 +145,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const at = (sorted, q) => sorted[Math.floor(q * (sorted.length - 1))] ?? NaN;
 const median = (xs) => at([...xs].sort((a, b) => a - b), 0.5);
 
+/** The most values any setting but the Dimmer took on the plate: what a look fading in moves. */
+const moved = (seen) => Math.max(0, ...Object.entries(seen).filter(([k]) => k !== 'dimmer').map(([, n]) => n));
+
 function stats(frames, refresh, seconds) {
   const up = (xs) => xs.sort((a, b) => a - b);
   const late = up(frames.map(([t, a]) => a - t));
   const work = up(frames.map(([, a, b]) => b - a));
   const gap = up(frames.slice(1).map((f, i) => f[1] - frames[i][1]));
+  const passed = frames.length > 1 ? Math.round((frames.at(-1)[0] - frames[0][0]) / refresh) : 0;
+  const empty = passed ? Math.max(0, passed - (frames.length - 1)) / passed : NaN;
   const missed = frames.filter(([t, , b]) => b - t > refresh).length;
   return {
     frames: frames.length, fps: frames.length / seconds,
     late50: at(late, 0.5), late95: at(late, 0.95), lateWorst: late.at(-1) ?? NaN, earliest: late[0] ?? NaN,
     work50: at(work, 0.5), work95: at(work, 0.95),
     gap95: at(gap, 0.95), gapWorst: gap.at(-1) ?? NaN,
-    missed: frames.length ? missed / frames.length : NaN,
+    missed: frames.length ? missed / frames.length : NaN, empty,
   };
 }
 
@@ -159,9 +177,9 @@ async function window_(page, where, inWorker, refresh, seconds) {
   const pageFrames = inWorker ? (await page.evaluate(READ)).frames.length : own.frames.length;
   const a1 = await page.evaluate(APP), e1 = await where().evaluate(ENGINE);
   return {
-    ...stats(own.frames, refresh, spent), others: own.other, pageFrames,
+    ...stats(own.frames, refresh, spent), others: own.other, pageFrames, faded: moved(own.seen), dimmed: own.seen.dimmer ?? 0,
     renders: (a1.renders - a0.renders) / spent, laid: e1.laid - e0.laid, fresh: e1.fresh - e0.fresh,
-    grid: e1.grid, dpr: e1.dpr, stepRate: e1.stepRate, stepsPerSec: e1.stepsPerSec, engine: e1.label,
+    grid: e1.grid, dpr: e1.dpr, stepRate: e1.stepRate, stepsPerSec: e1.stepsPerSec, engine: e1.label, software: e1.software, renderer: e1.renderer,
   };
 }
 
@@ -254,19 +272,19 @@ export async function readApp({ seconds, tries, json, hosted, sim }) {
       runs.push(pair);
     }
     const engine = runs[0].page.band.engine;
-    const software = hosted || /swiftshader|llvmpipe|software/i.test(engine);
-    console.log(`\n  the real app, 1280×800, Perform desk, ${engine}; a display refresh is ${refresh.toFixed(1)} ms; ${tries} tr${tries === 1 ? 'y' : 'ies'} of ${seconds} s a load\n`);
+    const software = hosted || runs.some((r) => r.page.band.software || r.worker.band.software);
+    console.log(`\n  the real app, 1280×800, Perform desk, ${engine}, ${runs[0].page.band.renderer}; a display refresh is ${refresh.toFixed(1)} ms; ${tries} tr${tries === 1 ? 'y' : 'ies'} of ${seconds} s a load\n`);
     runs.forEach((r, k) => {
       for (const [id, name] of LOADS) for (const a of ['page', 'worker']) {
         const s = r[a][id];
-        console.log(`  try ${k + 1}, ${name.padEnd(15)}${a.padEnd(7)} late ${ms(s.late50)} / ${ms(s.late95)} / ${ms(s.lateWorst)} ms (middle, 95th, worst); script ${ms(s.work50)} / ${ms(s.work95)}; ${s.fps.toFixed(1)} plate frames/s, longest gap ${ms(s.gapWorst)}, ${(s.missed * 100).toFixed(0)}% missed; App ${s.renders.toFixed(1)}/s; ${s.grid}² at ${s.dpr}×, ${s.stepsPerSec.toFixed(0)} of ${s.stepRate} steps/s`);
+        console.log(`  try ${k + 1}, ${name.padEnd(15)}${a.padEnd(7)} late ${ms(s.late50)} / ${ms(s.late95)} / ${ms(s.lateWorst)} ms (middle, 95th, worst); script ${ms(s.work50)} / ${ms(s.work95)}; ${s.fps.toFixed(1)} plate frames/s, longest gap ${ms(s.gapWorst)}, ${(s.missed * 100).toFixed(0)}% missed, ${(s.empty * 100).toFixed(0)}% of refreshes empty; other callbacks ${s.others}; App ${s.renders.toFixed(1)}/s; ${s.grid}² at ${s.dpr}×, ${s.stepsPerSec.toFixed(0)} of ${s.stepRate} steps/s`);
       }
     });
     console.log(`\n  the middle of ${tries}, page → worker${software ? ' (a software GPU: these numbers are owed to a Mac)' : ''}`);
     for (const [id, name] of LOADS) {
       const mid = (a, key) => median(runs.map((r) => r[a][id][key]));
       const pair = (key, f = ms) => `${f(mid('page', key))} → ${f(mid('worker', key))}`;
-      console.log(`  ${name.padEnd(15)} late at the 95th ${pair('late95')} ms, at worst ${pair('lateWorst')}; ${pair('fps')} frames/s; longest gap ${pair('gapWorst')} ms; missed ${pair('missed', (x) => `${(x * 100).toFixed(0)}%`)}`);
+      console.log(`  ${name.padEnd(15)} late at the 95th ${pair('late95')} ms, at worst ${pair('lateWorst')}; ${pair('fps')} frames/s; longest gap ${pair('gapWorst')} ms; missed ${pair('missed', (x) => `${(x * 100).toFixed(0)}%`)}; refreshes empty ${pair('empty', (x) => `${(x * 100).toFixed(0)}%`)}; ${pair('stepsPerSec', (x) => x.toFixed(0))} steps/s`);
     }
     console.log('');
 
@@ -276,17 +294,17 @@ export async function readApp({ seconds, tries, json, hosted, sim }) {
     line(all((r) => LOADS.every(([id]) => r.page[id].frames > 0 && r.worker[id].frames > 0 && r.worker[id].pageFrames === 0)),
       'the plate is drawn on the page in one arm, and in its worker alone in the other',
       each((r) => `page arm ${LOADS.map(([id]) => r.page[id].frames).join('/')} plate frames; worker arm ${LOADS.map(([id]) => r.worker[id].frames).join('/')}, the page there drew ${LOADS.map(([id]) => r.worker[id].pageFrames).join('/')}`));
-    line(all((r) => cells(r).every((s) => s.grid === cells(r)[0].grid && s.dpr === cells(r)[0].dpr && s.stepRate === cells(r)[0].stepRate)),
-      'both arms solve one grid at one step rate and one sharpness',
+    line(all((r) => cells(r).every((s) => s.grid > 0 && s.dpr > 0 && s.stepRate > 0 && s.grid === cells(r)[0].grid && s.dpr === cells(r)[0].dpr && s.stepRate === cells(r)[0].stepRate)),
+      'both arms solve one grid at one sharpness, asked for one step rate',
       each((r) => [...new Set(cells(r).map((s) => `${s.grid}² at ${s.dpr}×, ${s.stepRate} steps/s`))].join(' and ')));
     line(all((r) => ['page', 'worker'].every((a) => r[a].band.fresh > 0)), 'the band is heard by the plate in both arms',
       each((r) => `${r.page.band.fresh} and ${r.worker.band.fresh} fresh readings`));
-    line(all((r) => ['page', 'worker'].every((a) => r[a].fader.laid > 0 && r[a].band.laid === 0)), "the fader's ride reaches the plate, and nothing rides before it",
-      each((r) => `${r.page.fader.laid} and ${r.worker.fader.laid} frames ridden, ${r.page.band.laid} and ${r.worker.band.laid} before`));
-    line(all((r) => ['page', 'worker'].every((a) => r[a].go.renders >= 10 && r[a].go.renders > 2 * r[a].band.renders)), 'Go fades: the App steps the look at least ten times a second',
-      each((r) => `${r.page.go.renders.toFixed(1)} and ${r.worker.go.renders.toFixed(1)} App renders/s, ${r.page.band.renders.toFixed(1)} and ${r.worker.band.renders.toFixed(1)} on the band alone`));
-    line(all((r) => cells(r).every((s) => s.earliest > -1)), "every frame's lateness is on the clock its stamp is on",
-      each((r) => `earliest ${ms(Math.min(...cells(r).map((s) => s.earliest)))} ms`));
+    line(all((r) => ['page', 'worker'].every((a) => r[a].fader.dimmed >= 20 && r[a].band.dimmed === 1 && r[a].band.laid === 0)), "the fader's ride moves the plate's Dimmer, and nothing rides before it",
+      each((r) => `${r.page.fader.dimmed} and ${r.worker.fader.dimmed} values of the Dimmer drawn, ${r.page.band.dimmed} and ${r.worker.band.dimmed} before; ${r.page.fader.laid} and ${r.worker.fader.laid} frames ridden, ${r.page.band.laid} and ${r.worker.band.laid} before`));
+    line(all((r) => ['page', 'worker'].every((a) => r[a].go.renders >= 10 && r[a].go.renders > 2 * r[a].band.renders && r[a].go.faded >= 20 && r[a].band.faded === 1)), 'Go fades: the App steps the look at least ten times a second, and the plate draws the steps',
+      each((r) => `${r.page.go.renders.toFixed(1)} and ${r.worker.go.renders.toFixed(1)} App renders/s, ${r.page.band.renders.toFixed(1)} and ${r.worker.band.renders.toFixed(1)} on the band alone; one setting drawn at ${r.page.go.faded} and ${r.worker.go.faded} values, ${r.page.band.faded} and ${r.worker.band.faded} on the band alone`));
+    line(all((r) => cells(r).every((s) => s.earliest > -1 && s.earliest < refresh)), "every frame's lateness is on the clock its stamp is on",
+      each((r) => `the earliest frame of a load ${ms(Math.min(...cells(r).map((s) => s.earliest)))} to ${ms(Math.max(...cells(r).map((s) => s.earliest)))} ms after its stamp`));
     if (software) console.log(' owed enough frames for a 95th percentile — a software GPU; read it on a Mac');
     else line(all((r) => cells(r).every((s) => s.frames >= 100)), 'every load drew at least 100 plate frames', each((r) => `fewest ${Math.min(...cells(r).map((s) => s.frames))}`));
     if (json) console.log(JSON.stringify({ refresh, engine, software, runs }));
