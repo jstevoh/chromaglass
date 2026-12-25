@@ -4,7 +4,7 @@
 // show's plate launch (13-native-1u) both need dawn.node, and both read it from
 // CG_DAWN_NODE only. A Mac that had built one with mac/dawn/build.sh, but ran a
 // plain `npm run macshell`, had it sitting in ~/cg-scratch/dawn and left every
-// one of those lines out, saying it had none. `npm run macpack` already looks
+// one of those lines out, saying it had none. `scripts/macpack.mjs` already looks
 // there (`dawnNodeToPack`), so the app that ships is packed with the dawn.node
 // the check would not read. This looks in the same place.
 //
