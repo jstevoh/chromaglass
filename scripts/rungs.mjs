@@ -43,6 +43,7 @@ import { QualityGovernor, STEP_RATES } from '../src/lib/governor';
 import { DrawGate } from '../src/lib/drawGate';
 import { owedLines } from './rungs-owed.mjs';
 import { linesPace } from './rungs-pace.mjs';
+import { linesRates } from './rungs-rates.mjs';
 
 const checks = [];
 const check = (what, ok, detail = '') => checks.push([what, ok, detail]);
@@ -1086,6 +1087,9 @@ await owedLines({ check, ladderAt, canvasPixelsFor, CAP, WINDOW, QualityGovernor
 
 // The steps owed after a governor move, a first frame and a lay (scripts/rungs-pace.mjs, 19ak-66i).
 linesPace({ check, ladderAt, QualityGovernor });
+
+// What a step costs at each step rate, and what the governor keeps across a rate change (scripts/rungs-rates.mjs, 53-2b).
+linesRates({ check, ladderAt, QualityGovernor });
 
 let failed = 0;
 for (const [what, ok, detail] of checks) {
