@@ -1,32 +1,16 @@
 import { memo, useEffect, useLayoutEffect, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-
-/** Whether this machine has already seen the desk's first-visit plate hint. */
-export const DESK_HINT_KEY = 'chromaglass-desk-intro';
+import { startHintsWanted } from '../../lib/startHints';
 
 /*
-  Checked once per page load so switching tabs or toggling clean screen during
-  the first visit does not consume the hint before the first stroke, while a
-  subsequent visit stays clear (matching PhonePlay's visit cache).
+  A stroke takes the lines away for the rest of this page load, so a tab switch or clean
+  screen does not bring them back under a hand that has already poured. Whether they are
+  drawn at all is the start count, shared with the phone's hint (lib/startHints.ts).
 */
-let firstVisitThisLoad: boolean | null = null;
 let strokedThisLoad = false;
 
-function isFirstVisit(): boolean {
-  if (firstVisitThisLoad !== null) return firstVisitThisLoad;
-  try {
-    const seen = localStorage.getItem(DESK_HINT_KEY) !== null;
-    if (!seen) localStorage.setItem(DESK_HINT_KEY, '1');
-    firstVisitThisLoad = !seen;
-  } catch {
-    // Private / restricted storage: treat the current load as the first visit.
-    firstVisitThisLoad = true;
-  }
-  return firstVisitThisLoad;
-}
-
 /**
- * Three-line first-visit hint over the desk's plate (PLAN 55-4).
+ * Three-line hint over the desk's plate on a person's first starts (PLAN 55-4).
  *
  * Portalled into `document.body` above the framed plate canvas (`z-20`) and
  * below floating panels (`z-30`) with `pointer-events-none`, so every pointer
@@ -37,9 +21,9 @@ export const DeskPlateHint = memo(function DeskPlateHint({
 }: {
   plateRef: RefObject<HTMLDivElement | null>;
 }) {
-  const [firstVisit] = useState(isFirstVisit);
+  const [wanted] = useState(startHintsWanted);
   const [dismissed, setDismissed] = useState(() => strokedThisLoad);
-  const show = firstVisit && !dismissed;
+  const show = wanted && !dismissed;
   const [rect, setRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
 
   useEffect(() => {

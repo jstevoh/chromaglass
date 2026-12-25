@@ -32,6 +32,10 @@
  *  12. Its film is Bretherton's for its own speed, kept when it stops.
  *  13. Beads drift at 2U / (1 + λ).
  *  14. It fills its column as its shape does: a ball 2R/3ρ, a pancake more.
+ *  15. That column is the gap where it sits: on the curved dish the same
+ *      pocket is a ball in the deep middle and a pancake at the shallow rim.
+ *  16. Across its disc the air is as deep as the solid is there: a ball's
+ *      chord, a pancake's flat core and round rim, averaging to its share.
  */
 import { build } from 'esbuild';
 
@@ -48,6 +52,7 @@ await build({ entryPoints: ['src/lib/beads.ts'], bundle: true, format: 'esm', pl
 const { BubbleField, voidShare } = await import(`../${outBubbles}`);
 const { BeadField } = await import(`../${outBeads}`);
 const { DISH_GAP_METRES } = await import('../src/lib/turntable.ts');
+const { airChord, chordRim } = await import('../src/lib/airChord.ts');
 
 const N = 192, dt = 1 / 60;
 const CPU = 0.05 * 190 * 60;   // solver units to cells a second (bubbles.ts)
@@ -755,6 +760,132 @@ const still = () => [0, 0];
   check('a pocket fills its column as its shape does: 2R/3ρ as a ball, 2/3 at the half-gap, rising to all of it as a pancake widens (38h-16b)',
     err < 1 && rising && voidShare(0, rho) === 0 && scale < 1e-12 && Math.abs(voidShare(1 + 1e-9, rho) - 2 / 3) < 1e-6,
     `R 0.3ρ ${voidShare(0.3, rho).toFixed(3)}, ρ ${voidShare(1, rho).toFixed(3)}, 2ρ ${voidShare(2, rho).toFixed(3)}, 8ρ ${voidShare(8, rho).toFixed(3)}, 40ρ ${voidShare(40, rho).toFixed(3)}`);
+}
+
+/*
+  The solid itself, for 15 and 16, written from its radius R and the half-gap
+  ρ and nothing in the code: how much of the gap the air fills a distance s
+  from the pocket's axis. A ball (R ≤ ρ) is 2√(R²−s²) deep in a gap of 2ρ. A
+  pancake is glass to glass out to R−ρ and then its half-round rim, a circle
+  of radius ρ. `filled` is that depth averaged over the pocket's disc, slice
+  by slice, which is the share of its column the air takes.
+*/
+const depthAt = (s, R, rho) => {
+  if (s >= R) return 0;
+  if (R <= rho) return Math.sqrt(R * R - s * s) / rho;
+  const out = s - (R - rho);
+  return out <= 0 ? 1 : Math.sqrt(Math.max(0, 1 - (out / rho) ** 2));
+};
+const filled = (R, rho, n = 400000) => {
+  let v = 0;
+  for (let k = 0; k < n; k++) { const s = ((k + 0.5) / n) * R; v += s * depthAt(s, R, rho); }
+  return (2 * v) / (n * R);
+};
+
+// ── 15. Packed by the gap where it sits (38h-16e) ────────────────
+// The default dish is curved (plateCurve 0.5): the cover's 2 mm is its gap
+// half-way out in area, 3 mm in the middle and 1 mm at the rim (fluid/gap.ts,
+// rest = cover − rest·curve·2·(r² − ½), r² = 4|uv − ½|²). A cell is 0.2 m /
+// 192 = 1.0417 mm, so the half-gap is 1.44 cells in the middle, 0.96 where
+// r² = ½ (67.88 cells out) and 0.576 where r² = 0.9 (91.07 cells out, inside
+// the open rim). A pocket one cell in radius is then a ball in the middle,
+// filling 2/(3·1.44) = 0.4630 of its column, a pancake barely touching both
+// glasses half-way out (0.6763), and a squeezed pancake near the rim
+// (0.7846); those three are worked from the solid above, not from
+// `voidShare`. pack() read the cover's one gap for all three, 0.6763
+// everywhere, while the plate drew each by the gap under it.
+{
+  const where = [[96, 96, 1.44, 0.4630], [96 + 67.88, 96, 0.96, 0.6763], [96, 96 - 91.07, 0.576, 0.7846]];
+  const packedAt = (curve, gap) => {
+    const f = new BubbleField(N);
+    f.gapCurve = curve;
+    if (gap) f.gapMetres = gap;
+    for (const [x, y] of where) put(f, x, y, 1);
+    f.pack();
+    return where.map((_, k) => f.packed[k * 4 + 3]);
+  };
+  const curved = packedAt(0.5), flat = packedAt(0);
+  const solid = where.map(([, , rho]) => filled(1, rho));
+  const pinned = where.every(([, , , want], k) => Math.abs(solid[k] - want) < 5e-4);
+  const worst = Math.max(...curved.map((w, k) => Math.abs(w - solid[k])));
+  const flatSame = flat.every((w) => Math.abs(w - solid[1]) < 2e-4);
+  // A thicker cover with the same bow: 4 mm less the middle's rise of 1 mm
+  // would be 5 mm, past the dish's deepest (0.06 of the field, 4 mm), so the
+  // middle is held at 4 mm, a half-gap of 1.92 cells: 2/(3·1.92) = 0.3472.
+  const deep = packedAt(0.5, 0.004)[0];
+  check('a pocket is packed by the gap where it sits: one cell in radius is a ball in the curved dish\'s 3 mm middle, a pancake at its shallow rim, and one share everywhere on a flat dish (38h-16e)',
+    pinned && worst < 2e-4 && flatSame && Math.abs(deep - 0.3472) < 2e-4 && curved[0] < curved[1] && curved[1] < curved[2],
+    `curved ${curved.map((w) => w.toFixed(4)).join(', ')} (the solid ${solid.map((w) => w.toFixed(4)).join(', ')}); flat ${flat.map((w) => w.toFixed(4)).join(', ')}; 4 mm cover, middle ${deep.toFixed(4)}`);
+
+  // The line above sets the curve on the field itself, so it would pass with
+  // the app never telling the field its dish (the review of this check: with
+  // the frame's one line of wiring deleted, every line here stayed green).
+  // Asked of the frame's own bubble step, then: handed a solver whose rest
+  // gap is curved, it leaves a pocket in the middle packed as the ball the
+  // 3 mm middle makes of it; handed a flat one, or none, as the pancake the
+  // cover's 2 mm makes of it. The pocket's radius is read after the step
+  // (a step may melt a little of it) and its share worked from the solid.
+  const { stepPlateBubbles } = await import('../node_modules/.cache/bubblephysics-speciespoll.mjs');
+  const stepped = (gpu) => {
+    const f = new BubbleField(N);
+    put(f, 96, 96, 1);
+    const lead = { thinGap: true, dt: 0.0004, dtSeconds: 0.03, speciesPoll: { latest: null }, applySquish: () => {}, ...(gpu ? { gpu } : {}) };
+    stepPlateBubbles(f, lead, { thinGap: 1, advection: 0.45 }, 0.03, 0, 0);
+    const count = f.pack();
+    const b = f.bubbles[0];
+    return { count, share: f.packed[3], r: b ? b.r : NaN, off: b ? Math.hypot(b.x - 96, b.y - 96) : NaN };
+  };
+  const bowed = stepped({ restCurve: 0.5 }), level = stepped({ restCurve: 0 }), bare = stepped(null);
+  const near = (v, rho) => Math.abs(v.share - filled(v.r, rho)) < 5e-4;
+  check('the frame\'s bubble step tells the field its dish: a pocket in a curved dish\'s middle is packed by the 3 mm there, and by the cover\'s 2 mm on a flat dish or with no solver (38h-16e)',
+    bowed.count === 1 && level.count === 1 && bare.count === 1 && bowed.off < 0.5 && bowed.r > 0.9
+      && near(bowed, 1.44) && near(level, 0.96) && near(bare, 0.96) && level.share - bowed.share > 0.15,
+    `curved ${bowed.share.toFixed(4)} (the solid at 1.44 cells ${filled(bowed.r, 1.44).toFixed(4)}), flat ${level.share.toFixed(4)} and no solver ${bare.share.toFixed(4)} (the solid at 0.96 cells ${filled(level.r, 0.96).toFixed(4)}); radius after the step ${bowed.r.toFixed(4)}`);
+}
+
+// ── 16. As deep across its disc as the solid is (38h-16g) ────────
+// The solver's splat lays a pocket's air by `airChord(s/R, share)`
+// (lib/airChord.ts; the splat's WGSL is built from its constants). It is
+// given only the share, so it has to find the rim's
+// width back from it; the solid above is given R and ρ. They must agree at
+// every distance, the pancake's rim included, and the chord's average over
+// the disc must be the share, or the air field holds more or less air than
+// the pocket has. It was the share laid flat with a soft edge, which summed
+// to 0.77 of it (0.42 for a pocket two cells across).
+{
+  const rho = 0.96;
+  let shape = 0, mean = 0, flatMean = 0;
+  const sizes = [0.3, 0.5, 0.96, 1.2, 2, 4, 9.6, 40];
+  for (const R of sizes) {
+    const share = voidShare(R, rho);
+    let sum = 0;
+    const n = 20000;
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n;
+      const a = airChord(t, share);
+      shape = Math.max(shape, Math.abs(a - depthAt(t * R, R, rho)));
+      sum += 2 * t * a;
+    }
+    mean = Math.max(mean, Math.abs(sum / n / filled(R, rho) - 1));
+  }
+  // The law it replaces, for the record: the share, flat, under a smoothstep
+  // over the outer quarter of the radius (soft 0.25, the app's). Printed and
+  // not asked: it is worked here from the old law's own formula and reads
+  // nothing of the code, so it could not fail (`npm run airchord` is where
+  // the field itself is read, and where main reads 0.77).
+  {
+    const n = 20000; let sum = 0;
+    for (let k = 0; k < n; k++) { const t = (k + 0.5) / n; const u = Math.max(0, Math.min(1, (t - 0.75) / 0.25)); sum += 2 * t * (1 - u * u * (3 - 2 * u)); }
+    flatMean = sum / n;
+  }
+  const ball = voidShare(0.48, rho);          // half the half-gap: the middle is R/ρ = 0.5 deep
+  const wide = voidShare(4 * rho, rho);       // rim a quarter of the radius
+  check('across its disc a pocket\'s air is as deep as the solid: a ball\'s chord, a pancake\'s flat core and half-round rim, averaging to its share (38h-16g)',
+    shape < 1e-6 && mean < 1e-4
+      && Math.abs(airChord(0, ball) - 0.5) < 1e-9 && airChord(1, ball) === 0 && Math.abs(airChord(0.6, ball) - 0.4) < 1e-9
+      && airChord(0.74, wide) === 1 && Math.abs(chordRim(wide) - 0.25) < 1e-6 && Math.abs(airChord(0.875, wide) - Math.sqrt(3) / 2) < 1e-5
+      && airChord(0.5, 0) === 0 && airChord(1.2, 0.9) === 0,
+    `depth off the solid by at most ${shape.toExponential(1)}, the disc's mean off the share by at most ${mean.toExponential(1)}, at R ${sizes.join(', ')} cells; the flat law it replaces held ${flatMean.toFixed(4)} of the share`);
 }
 
 const failed = checks.filter((c) => !c.ok);

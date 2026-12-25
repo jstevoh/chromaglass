@@ -87,9 +87,10 @@ export type RemoteAction =
    */
   | 'live-stop'
   /**
-   * The stand-by card on the Mac app's stream, or the show back (PLAN
-   * 54r-0c, lib/liveStandby.ts). Both ways from the phone, unlike Go: the
-   * card tells viewers the show is coming, and the next press undoes it.
+   * The stand-by card in place of the show, or the show back: on the Mac
+   * app's stream (PLAN 54r-0c, lib/liveStandby.ts) and on the wall
+   * (54r-0c-2), whichever of them there is. Both ways from the phone, unlike
+   * Go: the card says the show is coming, and the next press undoes it.
    */
   | 'standby-on' | 'standby-off'
   /**
@@ -204,11 +205,18 @@ export interface RemoteState {
      */
     destinations?: { name: string; phase: string; kbps: number; secondsBehind: number; dropping: boolean; reconnects: number; error: string | null }[];
     skipped?: number;
-    /** The stand-by card is on the stream (PLAN 54r-0c). Optional: a display one build older has none. */
+    /** The stand-by card is on the stream (PLAN 54r-0c). Optional: a display one build older has none. `standby` below is the newer word; this one stays for a phone page a build older than its display. */
     standby?: boolean;
     /** Why the stream's sound is silent, or null when it is heard (PLAN 13-native-9c-sound). Optional: an older display sends none. */
     silent?: string | null;
   } | null;
+  /**
+   * The stand-by card is up in place of the show, on the stream, the wall or
+   * both (PLAN 54r-0c-2). Sent whether or not anything is streaming: a show
+   * in a room has only the wall. Optional: an older display sends none, and
+   * puts the card on its stream alone.
+   */
+  standby?: boolean;
   /**
    * What can be streamed to before going live (PLAN 44j): the Live Show
    * panel's saved destinations by name, service and whether a key is kept,

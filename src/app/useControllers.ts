@@ -22,6 +22,7 @@ import type { ScreenLike } from '../hooks/useCastSession';
 import type { useShowSequencer } from '../hooks/useShowSequencer';
 import type { useHand } from './useHand';
 import { usePadHits } from './usePadHits';
+import { useMidiAutoSetup } from './useMidiAutoSetup';
 import { useProjectorNow } from './projectorNow';
 import { macroZoomForScale, plateScaleOf, scaleZoomOf } from '../lib/plateScale.ts';
 
@@ -150,6 +151,8 @@ export function useControllers({
     publishMidi({ supported: midi.supported, enabled: midi.enabled, open: midi.open, error: midi.error, inputs: midi.inputs, outputs: midi.outputs, ports: midi.ports, clocked: midi.clocked, map: midi.map });
   }, [midi.supported, midi.enabled, midi.open, midi.error, midi.inputs, midi.outputs, midi.ports, midi.clocked, midi.map]);
   useEffect(() => { setMidiDoor(midiDoorOf(() => midiNow.current)); return () => setMidiDoor(null); }, []);
+  // The native app switches MIDI on and lays out an APC40 when one is plugged in.
+  useMidiAutoSetup(midi);
   /*
     A trigger the music fired (sound learn, PLAN §5): the same action and
     preset doors a pad goes through, so a kick on Next Preset and a pad on
