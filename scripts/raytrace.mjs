@@ -514,17 +514,20 @@ for (const nm of [150, 320]) {
       // aside. The 0.4 mm drop pushes a fifth of it aside over a twentieth of the plate and moved the domed picture
       // 3.32 of 255 and the live one 1.99 (the same reading through that body's dimmer, 0.6), on the bar and not over
       // it; before the fix it read 65.4 and 32.3, nearly all of it the fault itself, in the drop body's bare cells.
+      // Which is why the drop's body is held to one level too, over the picture's left half, where there is none of
+      // the drop (it spans 0.50 to 0.74 of the dish across): bare cells beside oil are the ones a show has, a grid of
+      // nothing is never sent, and without this the fault itself would have carried the control over its bar.
       for (const [what, live] of [['under a domed top', false], ['level, as it is sent live', true]]) {
         const drawn = (key, thick) => {
           const at = `${tmp}/fields-oil-${key}${live ? '-live' : ''}.bin`; writeFileSync(at, oilBody({ live, thick, lamp: 'bright' }));
           const r = probe('live', at, '--tier', 'still', '--frames', '8', '--size', '640x400', '--png', at.replace('.bin', '.png'));
-          return { layers: r.layers?.length, seen: [...r.middle, r.meanR, r.meanB, ...r.halvesR] };
+          return { layers: r.layers?.length, seen: [...r.middle, r.meanR, r.meanB, ...r.halvesR], left: r.halvesR?.[0] };
         };
         const none = drawn('none', null), zero = drawn('zero', 0), drop = drawn('drop', OIL_CONTROL);
-        const apart = (a) => Math.max(...a.seen.map((v, i) => Math.abs(v - none.seen[i])));
+        const apart = (a) => Math.max(...a.seen.map((v, i) => Math.abs(v - none.seen[i]))), beside = Math.abs(drop.left - none.left);
         check(`7. a dish whose oil is nowhere, ${what}, is drawn as a dish with no oil: one face of air over water, not two in one place (PLAN 52-13n-3)`,
-          none.layers === 1 && zero.layers === 2 && apart(zero) < 1 && apart(drop) > 2,
-          `at most ${p3(apart(zero))} of 255 apart in the middle, the means and the halves, to 1; a 1.2 mm drop of oil moves them ${p3(apart(drop))}, over 2 (middle ${none.seen.slice(0, 3).map(p3).join('/')} with none, ${zero.seen.slice(0, 3).map(p3).join('/')} with a grid of nothing)`);
+          none.layers === 1 && zero.layers === 2 && apart(zero) < 1 && apart(drop) > 2 && beside < 1,
+          `at most ${p3(apart(zero))} of 255 apart in the middle, the means and the halves, to 1; a 1.2 mm drop of oil moves them ${p3(apart(drop))}, over 2, and the bare half beside it ${p3(beside)}, to 1 (middle ${none.seen.slice(0, 3).map(p3).join('/')} with none, ${zero.seen.slice(0, 3).map(p3).join('/')} with a grid of nothing)`);
       }
     }
     // The reader turns the liquid's travel into the denoiser's pixels: a uniform travel (du, dv) = (0.001, -0.0005)
