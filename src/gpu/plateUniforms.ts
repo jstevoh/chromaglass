@@ -35,6 +35,7 @@ import {
 } from '../lib/lens';
 import { backBoxPx, backDz, backRingOn } from '../lib/backDepth';
 import { SOAP } from '../lib/filmTable';
+import { soapLampGains } from '../lib/soapLamp';
 import { FARADAY_GAIN_MAX } from '../lib/faraday';
 import {
   clamp01,
@@ -259,6 +260,8 @@ const B_FILM_DYE = plateBase('filmDye');
 const B_THIN_FILM = plateBase('thinFilm');
 const B_SOAP_FILM = plateBase('soapFilm');
 const B_SOAP_COS_T = plateBase('soapCosT');
+const B_SOAP_LAMP = plateBase('soapLamp');
+const B_SOAP_IRIS = plateBase('soapIris');
 const B_FARADAY = plateBase('faraday');
 const B_GLOW = plateBase('glow');
 
@@ -345,6 +348,9 @@ function fillPlateDyeAndFilmOptics(pack: UniformPack, s: VisualizerSettings): vo
   pack.write1(B_SOAP_FILM, Number.isFinite(s.soapFilm) ? clamp01(s.soapFilm) : 0);
   const sinT = (SOAP.n0 / SOAP.n1) * Math.sin((clamp(s.soapFilmAngle || 0, 0, 80) * Math.PI) / 180);
   pack.write1(B_SOAP_COS_T, Math.sqrt(1 - sinT * sinT));
+  const lamp = soapLampGains(s.soapFilmLamp);
+  pack.write1(B_SOAP_LAMP, lamp.film);
+  pack.write1(B_SOAP_IRIS, lamp.plate);
   const gain = Number.isFinite(s.faradayGain) ? clamp(s.faradayGain as number, 1, FARADAY_GAIN_MAX) : 1;
   pack.write1(B_FARADAY, (s.faradayHz ?? 0) > 0 ? gain : 0);
   pack.write1(B_GLOW, Number.isFinite(s.glow) ? clamp(s.glow as number, 0, 2) : 0);

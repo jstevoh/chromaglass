@@ -188,6 +188,8 @@ stays open:
   - 2026-12-22, #1978: landed (PR 1960). In the cloud on main + that head: `npm run closeupdepth` 5/5, `npm run stillcloseup` 14/14. Its log's `Ships: none` stays until the Macro Zoom 3 foam and bubble lines are read.
   - 2026-12-22, #2006: `npm run lint`, `npm run sizes`, and `npm run build` passed. `node scripts/darkfield.mjs` passed its 5 node-law lines before waiting on `scripts/runnerhold.mjs` for 15 minutes. Waiting on GPU measurement for `npm run darkfield` and Macro Zoom 3 (`scratch/darkfield-closeup.mjs`), plus a repo check (`check owed`) mirroring `npm run darkfield` at Macro Zoom 3.
   - 2026-12-22, #2006: landed (PR 1960). In the cloud on main + that head: `npm run closeupdepth` 5/5, `npm run stillcloseup` 14/14. Its log's `Ships: none` stays until the Macro Zoom 3 foam and bubble lines are read.
+  - 2026-12-22, #2097: `npm run lint`, `npm run sizes`, and `npm run build` passed. `node scripts/darkfield.mjs` passed its 5 node-law lines before waiting on `scripts/runnerhold.mjs` for 15 minutes. Waiting on GPU measurement for `npm run darkfield` and Macro Zoom 3 (`scratch/darkfield-closeup.mjs`), plus a repo check (`check owed`) mirroring `npm run darkfield` at Macro Zoom 3.
+  - 2026-12-22, #2097: landed (PR 1960). In the cloud on main + that head: `npm run closeupdepth` 5/5, `npm run stillcloseup` 14/14. Its log's `Ships: none` stays until the Macro Zoom 3 foam and bubble lines are read.
 
 - **47b-5b** (S, open): physical camera height (`U.cameraOn > 1`) still shares `derived.z` with `shMm`, so the closeup's dark-field `oplGrad` skips that combination and keeps the camera's bright-field edges when a physical camera lens is active.
 - **47b-7b. The borders' own water.** Named shortcut in 47b-7: the wall is the wet limit the
@@ -472,6 +474,7 @@ a curling head need).
   their own colours and weights, each a concentration the flux form carries.
   - 2026-12-22, #1964: (2026-12-22, no code changed): blocked on missing checks on `main`, cross-domain export changes, and owner design decisions across all three parts: (1) a round jet (`(Q/v)^½`) requires choosing axisymmetric (loses off-axis `tankNozzle` and Cartesian lock exchange) vs. 3D tank, plus a new check (`scripts/tank.mjs` and `scripts/tankgpu.mjs` test only the 2D sheet); (2) glitter (`47e`) and side light (`47b-1`; the item cites `47v-7`'s red rake, which on `main` is "watching where the file can't be fetched") exist only in the dish's `PlateGlint` pass (skipped when `drawTank` runs), so carrying them in the tank needs `TankField`/`TankPlateField` to expose velocity buffers and a new check; (3) 2–3 dyes with separate weights and colours need new settings/defaults, `Tank`/`TankField`/`TankPlateField`/`TankStepParams` export changes, and a new check. A Claude Code brief choosing the scope/defaults and landing checks for the first sub-piece clears it.
   - 2026-12-22, #2006: (2026-12-22, no code changed): blocked on missing checks on `main`, cross-domain export changes, and owner design decisions across all three parts: (1) a round jet (`(Q/v)^½`) requires choosing axisymmetric (loses off-axis `tankNozzle` and Cartesian lock exchange) vs. 3D tank, plus a new check (`scripts/tank.mjs` and `scripts/tankgpu.mjs` test only the 2D sheet); (2) glitter (`47e`) and side light (`47b-1`; the item cites `47v-7`'s red rake, which on `main` is "watching where the file can't be fetched") exist only in the dish's `PlateGlint` pass (skipped when `drawTank` runs), so carrying them in the tank needs `TankField`/`TankPlateField` to expose velocity buffers and a new check; (3) 2–3 dyes with separate weights and colours need new settings/defaults, `Tank`/`TankField`/`TankPlateField`/`TankStepParams` export changes, and a new check. A Claude Code brief choosing the scope/defaults and landing checks for the first sub-piece clears it.
+  - 2026-12-22, #2097: (2026-12-22, no code changed): blocked on missing checks on `main`, cross-domain export changes, and owner design decisions across all three parts: (1) a round jet (`(Q/v)^½`) requires choosing axisymmetric (loses off-axis `tankNozzle` and Cartesian lock exchange) vs. 3D tank, plus a new check (`scripts/tank.mjs` and `scripts/tankgpu.mjs` test only the 2D sheet); (2) glitter (`47e`) and side light (`47b-1`; the item cites `47v-7`'s red rake, which on `main` is "watching where the file can't be fetched") exist only in the dish's `PlateGlint` pass (skipped when `drawTank` runs), so carrying them in the tank needs `TankField`/`TankPlateField` to expose velocity buffers and a new check; (3) 2–3 dyes with separate weights and colours need new settings/defaults, `Tank`/`TankField`/`TankPlateField`/`TankStepParams` export changes, and a new check. A Claude Code brief choosing the scope/defaults and landing checks for the first sub-piece clears it.
 - **47n-6. Open: the dish's solver rests while the tank shows.** With Tank up the plate's
   own solver still steps under it, unseen. Skipping it would hand the tank the frame's
   whole budget; it has to come back where it was when Tank goes off. Touches and pours land
@@ -498,6 +501,8 @@ a curling head need).
   - 2026-12-20, #1937: , **51a-5**, **29a-9**, **54i-3e**, **55-13b**, **30a-4**, **8e-1**, **28h-5**, **28h-11**: owed check lines landed (see above); their needs files are deleted.
   - 2026-12-19, #2006: `docs/plan/needs/47n-8-tankglow-chroma.md` records the owed check line (`tank, chroma at glow 0.25 within 5% of the dye's`).
   - 2026-12-20, #2006: , **51a-5**, **29a-9**, **54i-3e**, **55-13b**, **30a-4**, **8e-1**, **28h-5**, **28h-11**: owed check lines landed (see above); their needs files are deleted.
+  - 2026-12-19, #2097: `docs/plan/needs/47n-8-tankglow-chroma.md` records the owed check line (`tank, chroma at glow 0.25 within 5% of the dye's`).
+  - 2026-12-20, #2097: , **51a-5**, **29a-9**, **54i-3e**, **55-13b**, **30a-4**, **8e-1**, **28h-5**, **28h-11**: owed check lines landed (see above); their needs files are deleted.
 
 ## 47w. Found doing this: the watch tool keeps the audio and stops (S)
 
@@ -538,6 +543,7 @@ a curling head need).
   against `watch.mjs` on one clip both can read.
   - 2026-12-22, #1964: (2026-12-22, no code changed): blocked on the watch tool having moved out of this repository to `jstevoh/reelreader` (47p-7, #1081, pinned at `0.7.0` in `package.json`; `docs/watch.md` and `.claude/skills/watch/SKILL.md` send new watch scripts/measures there, not forked in `scripts/` or patched in `node_modules`) and no check existing in `scripts/checks.json` for `scripts/watchpage.js`. Checked `jstevoh/reelreader`: no `watchpage.js` or `47v-7` PR or PLAN entry exists there yet, and this run may only work inside this folder. A PR in `jstevoh/reelreader` adding `watchpage.js` checked against `watch.mjs` on a clip both can read, a release there, and a pin bump here (or a decision to keep a ChromaGlass-only copy with a check) clears it.
   - 2026-12-22, #2006: (2026-12-22, no code changed): blocked on the watch tool having moved out of this repository to `jstevoh/reelreader` (47p-7, #1081, pinned at `0.7.0` in `package.json`; `docs/watch.md` and `.claude/skills/watch/SKILL.md` send new watch scripts/measures there, not forked in `scripts/` or patched in `node_modules`) and no check existing in `scripts/checks.json` for `scripts/watchpage.js`. Checked `jstevoh/reelreader`: no `watchpage.js` or `47v-7` PR or PLAN entry exists there yet, and this run may only work inside this folder. A PR in `jstevoh/reelreader` adding `watchpage.js` checked against `watch.mjs` on a clip both can read, a release there, and a pin bump here (or a decision to keep a ChromaGlass-only copy with a check) clears it.
+  - 2026-12-22, #2097: (2026-12-22, no code changed): blocked on the watch tool having moved out of this repository to `jstevoh/reelreader` (47p-7, #1081, pinned at `0.7.0` in `package.json`; `docs/watch.md` and `.claude/skills/watch/SKILL.md` send new watch scripts/measures there, not forked in `scripts/` or patched in `node_modules`) and no check existing in `scripts/checks.json` for `scripts/watchpage.js`. Checked `jstevoh/reelreader`: no `watchpage.js` or `47v-7` PR or PLAN entry exists there yet, and this run may only work inside this folder. A PR in `jstevoh/reelreader` adding `watchpage.js` checked against `watch.mjs` on a clip both can read, a release there, and a pin bump here (or a decision to keep a ChromaGlass-only copy with a check) clears it.
 
 ## 47x. Watching in words, and what changed between two films (S–M)
 
@@ -700,9 +706,7 @@ The physics, in the order to build (each its own thread and PR):
   - 2026-12-17, #1822: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.
   - 2026-12-17, #1937: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.
   - 2026-12-17, #2006: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.
-- **47z-2e** (S, bug): `npm run filmhold`'s "the hold makes and loses no oil" is red on main
-  on SwiftShader (8d69dd5: 9377.2 → 9041.8, 3.6%; its no-hold control loses 4.3%), the same to
-  the digit on this branch, whose 60-step plate is unchanged. Find where the crowd's oil goes.
+  - 2026-12-17, #2097: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.
 - **47z-4. Each drop a lens.** A drop's curved meniscus bends the light: the projected drop
   has a bright core and a thin dark rim where light is turned out of the lens's aperture.
   That is **47y**'s rims, **18c-4** (lens or film by the spreading coefficient), **47j**
@@ -781,10 +785,6 @@ number it moves printed before and after.
 
 - **47g-3** (S, open): the layer is not carried across a regrid (a new grid starts at rest).
 
-- **47g-4** (M, open): the layer's H does not yet reach the plate's look: a thinned layer under
-  the glass should refract and tint less, and the rim more. Today only the dye it carries shows
-  it. Feed H to the plate's depth and refraction.
-
 - **47g-5** (M, open): fingering. Troian, Herbolzheimer & Safran (PRL 65, 1990) show the
   thinned region behind the rim is unstable and grows fingers. Nothing in a smooth start seeds
   them here, and whether the 128–192 grid resolves their wavelength is untested. Don't promise
@@ -816,3 +816,8 @@ number it moves printed before and after.
   path (a rigid-body velocity laid as a force), said in the guide meanwhile.
 
 - **47b-19**: Dark Field foam red on main. `npm run darkfield` fails two foam lines on main itself (d5da869, before PR 1960): cell middles mean 213.09 over 116734 pixels (bar: black), and 48880 of 194783 lit pixels on an edge. The 12-22 17:57Z sweep on 320fb98 passed lab37, so the red came in between; likely 38h-16b (PR 1870) or the clock-glass dish (PR 1872). Owed: `npm run culprit -- --check 'darkfield'`.
+
+- **47g-10** (S, open): `npm run layerpull` (47g-7, #2057) fails 4 of its 7 lines on `main` under
+  software WebGPU. The soap drop does not open the layer: its centre is at 0.999 of the depth against
+  a bar of 0.8. Dye is not kept: off by 4.5e-5 for alcohol and 2.2e-5 for soap against 1e-5. The run
+  on a real GPU that 47g-7 was owed at merge is still owed.

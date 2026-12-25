@@ -387,6 +387,17 @@
       ]
     },
     {
+      "name": "OSC /wall/ hands land through the wall mapping",
+      "shard": "logic",
+      "run": "npm run oscwall",
+      "why": [
+        "PLAN 8-draw-a-3 (scripts/oscwall.mjs, server/osc.js): /chromaglass/wall/blow, /wall/drop",
+        "and /wall/press carry wall: true through the real show server (including OSC_IN maps and",
+        "bundle timetags) so the display maps them through pointerOnPlate; plain /blow, /drop and",
+        "/press keep raw plate coordinates without wall."
+      ]
+    },
+    {
       "name": "The spun dish",
       "shard": "logic",
       "run": "npm run spinslosh",
@@ -945,6 +956,20 @@
         "smoothing, the control) and its fastest frame, the squeeze film's push, is",
         "at least twice the old one's; the stroke as deep and let up as before",
         "within 25%. Arithmetic only, about ten seconds."
+      ]
+    },
+    {
+      "name": "Plate Rock rides the bar at real hand tilt",
+      "shard": "sound",
+      "run": "npm run rockbeat",
+      "why": [
+        "Plate Rock on the beat (PLAN 57-7): the ear, beat clock, bar grid and",
+        "lib/plateRock.ts driving thin-gap Darcy flow u = (h²/12μ) Δρ g sinθ on",
+        "club 128 bpm, the built-in band 122 bpm and rock 110 bpm. Plate Rock 3",
+        "reaches a real hand tilt (≥ 45°, |sinθ| < 1), locks clearly above main's",
+        "0.06 across tracks (pred 0 and default pred 0.5), paces across 90 and",
+        "140 bpm with alternating drift cancellation and zero whole-frame motion",
+        "at Frame Sway 0. Arithmetic only, about five seconds."
       ]
     },
     {
@@ -1556,7 +1581,10 @@
         "through a stretched live take, and the nudge putting a late map's cue",
         "back on the song's turn without firing a section's cue twice; and a",
         "song's drawn automation lanes (PLAN 34e) sampled where they were drawn,",
-        "a slow drag kept whole, and a bad lane from a file writing nothing."
+        "a slow drag kept whole, and a bad lane from a file writing nothing.",
+        "And each reader that acts at an edge asks the live clock, not the",
+        "place set twice a second (44f-3), read in the source with the fault as",
+        "its control."
       ]
     },
     {
@@ -1877,7 +1905,15 @@
         "show with no stream by the page's own watch, so the same stand-in must fail its marks:",
         "a 4 s freeze the minute's average hides (28 fps against a bar of 27), a freeze across",
         "a minute's turn, a state that cannot be read, a silent page, a level held at one value",
-        "and no level at all; music with a 10 s gap a minute must pass. Node only, a second."
+        "and no level at all; music with a 10 s gap a minute must pass. The Metal arm (`--metal`,",
+        "`--wall`, 54r-1n-s2) asks the app what the helper's plate did each minute, so the stand-in",
+        "answers `plate-minute` and the wall's stats, and must fail its marks too: a helper that",
+        "stops, one that draws under nine tenths of the frames asked, a wall that presents under",
+        "95% of its display's refreshes, a wall that falls from 3840x2160 to 1920x1080, a process",
+        "that grows over 50 MB an hour, a missing process; and, after a reviewing pass, a minute",
+        "the app does not answer, minutes that are missing, a wall presenting with none of the",
+        "plate's surfaces on it, a display that falls to 30 Hz, a size asked for that is not a",
+        "size, a process no longer read or replaced part way. Node only, a second."
       ]
     },
     {
@@ -4933,9 +4969,11 @@
         "its state late as the app's does, and a phone. The owner's switch (off, from this Mac",
         "only, closed when turned off), Suggest, Play and Full, glides, Undo ten deep, the",
         "pace, the hand winning, a phone never starting the stream, the plate's picture, the",
-        "notes; the room keys against lookFade.ts; nothing public naming it. Then eighteen",
-        "mutants, each a rule removed from a copy of server/, each of which must fail its",
-        "own line. No GPU, no build; about a minute."
+        "notes; the room keys against lookFade.ts; nothing public naming it; what get_settings",
+        "says each setting is (44c-3); a picture's colours as the palette, and the files and",
+        "addresses it refuses (43d-3). Then the mutants, each a rule removed from a copy of",
+        "server/, each of which must fail its own line. No GPU, no build; two minutes, and",
+        "eight and a half with the mutants (2026-12-25, four cores)."
       ]
     },
     {
@@ -5170,7 +5208,10 @@
         "Picking an input changes what the show hears at once (scripts/",
         "inputpick.mjs, PLAN.md 14s): Chromium's fake devices, Input 1 and then",
         "Input 2 picked in the settings, each opened by its id and the earlier",
-        "ones closed. Media, not the plate, so no GPU; on the same dist/."
+        "ones closed. Then a stereo feed (14g-1): both channels asked for, and",
+        "a tone on input 2 alone heard as loudly as on input 1, from a stand-in",
+        "that gives an ask for one channel input 1 only.",
+        "Media, not the plate, so no GPU; on the same dist/."
       ]
     },
     {
@@ -5201,6 +5242,8 @@
         "devicechange fires: the source must fall to none with a loud warning on",
         "the desk and on the phone, reopen by the saved id when the device comes",
         "back, and stay put if the operator picked another source meanwhile.",
+        "In the Mac app (14g-1) an input missing at launch is named and waited",
+        "for, and one back under a new id is known by its name.",
         "The projector's screen list is edited under a live window opened by the",
         "palette: screenschange moves it back and sizes it to the projector, and",
         "does nothing with the screen gone or the window closed. The decode part",
@@ -5291,7 +5334,8 @@
         "The app opens with the sound Source on Off (scripts/opensource.mjs,",
         "PLAN.md 14y): on the desk and the phone, on three looks, a click starts",
         "no sound and opens no device, the Band when chosen is kept through a",
-        "reload of the tab, and a new tab opens on Off again. The sound the show",
+        "reload of the tab, and a new tab opens on Off again. The Mac app alone",
+        "comes back on System audio (14y-2) or the Microphone (14g-1). The sound the show",
         "hears and the controls' state, not the plate, so no GPU; on the same dist/."
       ]
     },
@@ -6709,6 +6753,19 @@
       ]
     },
     {
+      "name": "Oil stays at or below full in grooved glass channels",
+      "shard": "plate",
+      "run": "npm run oilpack",
+      "timeout": 15,
+      "why": [
+        "PLAN 59-14: oil over full-depth grooved glass packed past 1.8 at 128² and",
+        "7.98 at 512² because the plain V-cycles diverged on the 105× conductance",
+        "jump across the channel walls. With FCG(1) Krylov enabled for grooved",
+        "glass (matching the chemical garden's walls), max fraction stays <= 1.01",
+        "at both 128² and 512² with total oil kept within 0.5%."
+      ]
+    },
+    {
       "name": "Oil drops on a curved glass go to its deep middle",
       "shard": "plate",
       "run": "npm run domedrift",
@@ -7157,6 +7214,24 @@
         "quarter pixel of the law's own picture, in x and y; Classic, and a camera",
         "lens picked on the projected show, the plate to the byte; the picker and",
         "lens.ts one list in the stored order. The lab, about eight minutes."
+      ]
+    },
+    {
+      "name": "A lens picked early draws Classic, never a frozen or black frame",
+      "shard": "open",
+      "run": "npm run lenspick",
+      "timeout": 8,
+      "why": [
+        "The owner changed the lens and the projector seemed to blank for a while",
+        "(PLAN 14r-13). A projector lens draws through two pipelines, its own pass",
+        "and the display that draws the picture it reads. Picked while the show",
+        "still prepares, with the second not built, the plate compiled it on the",
+        "frame (7 s, the picture frozen); with its build failed the lens ran over",
+        "a picture nothing had drawn (a black frame, mean 0.00). Now the plate",
+        "draws Classic until both are there: nothing built on the frame, the frame",
+        "Classic's byte for byte and finished (every shot has the dimmer at a half,",
+        "which only the finish applies), and the lens's own picture (9 levels from",
+        "Classic) back once it can be. The lab, half a minute."
       ]
     },
     {
@@ -7833,6 +7908,29 @@
       ]
     },
     {
+      "name": "A take recorded from the engine's worker",
+      "shard": "show",
+      "run": "npm run workertake",
+      "timeout": 15,
+      "why": [
+        "The Record button with ?engine=worker (PLAN 50c-2m,",
+        "scripts/workertake.mjs): a take asks its capture for a picture from",
+        "the frame task, and with the engine in its worker that task is the",
+        "worker's while the capture is the page's, so nobody asked and every",
+        "worker film was one frame (film read it as 0.3 s of 120 and silent).",
+        "Two takes by the palette's Record command, one on the page as the",
+        "control and one in the worker: the asks counted on the capture's",
+        "track, the frames counted where the engine is, and the saved file",
+        "read by ffprobe and ffmpeg for its pictures, its length and its",
+        "sound. A real GPU holds every bar, so it is the Mac's; a cloud",
+        "session holds the asks, more than one picture and the sound, and",
+        "prints the length as a note. The bars are in",
+        "scripts/workertake-bars.mjs, held to made takes by `rungs` on the",
+        "pull request; the asked capture itself is src/lib/takeFrame.ts.",
+        "Its timeout covers the build and a slow first start on the Mac."
+      ]
+    },
+    {
       "name": "The phone's fingers",
       "shard": "show",
       "run": "PHONE_GPU=1 node --experimental-strip-types scripts/phone.mjs",
@@ -8284,7 +8382,9 @@
         "ends first, while time cues and the countdown keep time (28g-7); a take saved while the",
         "listen was nudged carries that nudge, so its replay starts where the owner heard it",
         "(28h-7). Each has a control that must not move. With the wait switched off or the",
-        "nudge dropped it fails 6 lines, 30/36. 36 lines, under a second."
+        "nudge dropped it fails 6 lines, 30/36. And a place that trembles across an edge fires",
+        "that section's cue once, not on every tremble (44f-3); on the old rule 3 lines fail.",
+        "59 lines, under a second."
       ]
     },
     {

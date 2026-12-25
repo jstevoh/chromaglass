@@ -124,6 +124,7 @@ nothing. A loop that needs less of a crossfade (a periodic stir locked to the ba
     the dye regulator reads a pale dye as "enough" sooner, or the plate lights it under the
     threshold, and keep a pale palette as lit as a vivid one. *Measure:* the lit share at 90 s
     with the Starry Night cover within 10% of the look's own.
+    - 2026-12-25, #2150: (2026-12-25, no code changed): blocked on Mac GPU availability during the deploy queue (run `51714868762` `open` shard held the Mac past 15 min, with `51722008574` and `51723158413` queued behind it), so Classic could not be measured over 60–90 s on Metal WebGPU to prove `scripts/palepalette.mjs` red on `main` before fixing. Source inspection ruled out the dye regulator (reads `dye.a` only, never `dye.rgb`); pure-Node Beer–Lambert math shows `pow(unit, 2.8 * d.a)` crushes muted/pale dyes under `y < 0.08` or `c < 0.04` where Classic's vivid dyes stay lit (`seenOnBothGrounds` checks `deltaE >= 40` at depth `1.0`, not `2.8 * d.a`). Re-run when the Mac deploy queue is clear to capture the live 0–90 s `y`/`c`/`meanDensity`/`dye` readings on Classic (own vs Starry Night cover), prove `scripts/palepalette.mjs` failing on `main`, and fix the measured loss.
   - **43d-9. `seedPresetScaled` is never called.** *(XS, found by 43d-6.)* The scaled twin
     of `FluidSimulation.seedPreset` has no caller anywhere in `src/`, so 43d-6 left it
     seeding from the look's own dyes. Delete it, or route it through `seedDyes` if a caller

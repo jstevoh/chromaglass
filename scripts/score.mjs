@@ -26,8 +26,12 @@
  *     chorus is heard, fires it then. "Section starts now", pressed when the
  *     show got there early, takes the position back to the section's start
  *     and does not fire its cue a second time.
+ *   - **The live clock.** Everything that acts on the song's place at an edge
+ *     (the show's tick, a sequence, the nudge, the lanes) asks the live clock,
+ *     never the position the page redraws with twice a second (PLAN 44f-3).
  */
 
+import { readFileSync } from 'node:fs';
 import { dueActions, sectionsAt, newId } from '../src/lib/songShows.ts';
 import { scoreOf, playhead, nudgeFor, nudgeStep, pinWhen, sectionName, nudgeLabel, songDuration, SongPosition } from '../src/lib/songScore.ts';
 import {
@@ -347,6 +351,75 @@ const shiftedLanes = shiftSongMap({ ...plainMap, sections: [{ start: 0, end: 100
 check('moving a map to the song\'s seconds keeps its lanes and adds none to a map without them',
   !('automationLanes' in shiftedPlain) && shiftedLanes.automationLanes?.[0] === ramp,
   `plain keys ${Object.keys(shiftedPlain).includes('automationLanes') ? 'with' : 'without'} lanes; lanes ${shiftedLanes.automationLanes?.length}`);
+
+// ── Everything that acts at an edge asks the live clock (44f-3) ─────────
+/*
+  The page keeps the song's place twice: `positionSec`, set every 500 ms for
+  the playhead and the lyrics, and `positionNow()`, the clock read at the
+  moment of asking. A cue, a sequence or a nudge that acted on the first came
+  up to half a second late, a whole beat at 120. Each reader was moved to the
+  live clock on its own, in its own file, and one put back would look right
+  everywhere but on the beat. They are React hooks, so none of them runs in
+  node; what is held here is the one expression each takes its position from.
+
+  An expression in a source file is weak evidence by itself (a pattern that
+  matches anything passes for ever), so each row is held twice: the pattern
+  finds its reader, and does not find it in the same file with every live
+  read turned back into the old one. The count beside it is every place that
+  file does the thing, so a second reader added on the old clock is caught
+  too: it raises the count and not the matches.
+*/
+const LIVE_READERS = [
+  ['the show asks at each tick', 'src/hooks/useSongShows.ts',
+    /songShowTime\(run, showNow\(\), x\.positionSec, x\.positionNow\)/g, /\bsongShowTime\(run/g],
+  ['a sequence is handed the live clock', 'src/app/useSongSequences.ts',
+    /positionNow: \(\) => \(hasTrackClockRef\.current \? positionNow\(\) : null\)/g, /\bpositionNow: /g],
+  ['a sequence starts where the song is', 'src/app/useSongSequences.ts',
+    /\.startAt\([\w.]+, positionNow\(\), true\)/g, /\.startAt\(/g],
+  ['a running sequence reads it every step', 'src/hooks/useShowSequencer.ts',
+    /src\?\.positionNow\?\.\(\) \?\? (?:argsRef\.current|a)\.songPositionNow\?\.\(\)/g, /\bsongPositionNow\?\.\(\)/g],
+  ['the nudge measures from the place now', 'src/hooks/useMusicIntelligence.ts',
+    /\? held\.place\.at\(now \/ 1000\)\.positionSec : posClockRef\.current\.at\(track, now\);\s+if \(!map \|\| pos === null\) return;\s+const d = nudgeFor\(map, pos, kind\)/g, /\bnudgeFor\(/g],
+  ['the show is handed the live clock', 'src/app/useSongScore.ts',
+    /positionNow: musicIntel\.positionNow,/g, /\bpositionNow: /g],
+  ['the lanes are sampled at the place now', 'src/app/useSongScore.ts',
+    /sampleLanesAt\(lanes, positionNow\(\), duration\)/g, /\bsampleLanesAt\(/g],
+];
+/*
+  Two ways the rows above could hold and the clock still be old. `positionNow`
+  is trusted by its name, so a file that made its own out of the twice-a-second
+  position would keep every row green: each file has to take it from the music
+  intelligence, whose own has to read the clock as it is called. And a lane
+  asked for the place now, but asked every half second, is half a second late.
+  Each has the fault as its control, written into the same file.
+*/
+const LIVE_ROOTS = [
+  ['the live clock itself is read as it is called', 'src/hooks/useMusicIntelligence.ts',
+    /const positionNow = useCallback\(\(\): number => \{[^}]*const now = performance\.now\(\);[^}]*held\.place\.at\(now \/ 1000\)\.positionSec : posClockRef\.current\.at\(track, now\) \?\? 0;\s+\}, \[\]\)/g,
+    (t) => t.replace(/return held && held\.isrc[^;]*\?\? 0;/, 'return positionSecRef.current;')],
+  ...['src/app/useSongScore.ts', 'src/app/useSongSequences.ts'].map((file) => ['its positionNow is the music intelligence\'s own', file,
+    /const \{[^}]*\bpositionNow\b[^}]*\} = musicIntel;/g,
+    (t) => t.replace(/,? positionNow \} = musicIntel;/, ' } = musicIntel; const positionNow = () => musicIntel.state.positionSec;')]),
+  ['the lanes are asked at the shows\' tick', 'src/app/useSongScore.ts',
+    /\}, SONG_SHOW_TICK_MS, 'song-lanes'\)/g, (t) => t.replace("SONG_SHOW_TICK_MS, 'song-lanes'", "500, 'song-lanes'")],
+];
+const hits = (text, re) => (text.match(re) ?? []).length;
+/** The file as it would be with the live reads taken back to the twice-a-second position. */
+const onOldClock = (text) => text
+  .replace(/held\.place\.at\(now \/ 1000\)\.positionSec : posClockRef\.current\.at\(track, now\)/g, 'positionSec : positionSec')
+  .replace(/positionNow\?\.\(\)|positionNow\(\)|(?<=[:.] ?|\.)positionNow\b(?!:)/g, 'positionSec');
+for (const [what, file, live, all] of LIVE_READERS) {
+  const text = readFileSync(file, 'utf8');   // npm runs this from the root
+  const n = hits(text, live), places = hits(text, all), old = hits(onOldClock(text), live);
+  check(`live clock: ${what} (44f-3)`, n > 0 && n === places && old === 0,
+    `${n} of ${places} in ${file.split('/').pop()}; on the old clock ${old}`);
+}
+for (const [what, file, live, broken] of LIVE_ROOTS) {
+  const text = readFileSync(file, 'utf8'), fault = broken(text);
+  const n = hits(text, live), old = hits(fault, live);
+  check(`live clock: ${what} (44f-3)`, n === 1 && fault !== text && old === 0,
+    `${n} in ${file.split('/').pop()}; with the fault written in ${fault === text ? 'the same file' : old}`);
+}
 
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} score checks pass`);

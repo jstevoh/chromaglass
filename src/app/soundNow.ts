@@ -26,7 +26,7 @@ export interface SoundNow { source: AudioSource; file: string | null; input: str
 export const ASSISTANT_SOURCES = ['none', 'microphone', 'system', 'simulated', 'drone'] as const;
 export type AssistantSource = typeof ASSISTANT_SOURCES[number];
 
-/** What the assistant names the default microphone by, as the picker's first row is "Default microphone". */
+/** What the assistant names the default input by, as the picker's first row is "Default input". */
 export const DEFAULT_INPUT = 'default';
 
 let now: SoundNow = { source: 'none', file: null, input: null, inputs: [] };
@@ -64,6 +64,8 @@ export function publishInputs(list: { id: string; label: string }[], chosenId: s
   now = { ...now, input, inputs };
   tell();
 }
+/** The inputs as last listed, with their ids: for `useSoundSource` to name one that is missing. */
+export function listedInputs(): readonly { id: string; label: string }[] { return devices; }
 export function setSoundDoor(d: SoundDoor | null): void { door = d; }
 /**
  * The relay's `assistant-sound`: the source changed, or why not. With
@@ -99,7 +101,7 @@ export const useSoundNow = () => useSyncExternalStore(subscribeSound, () => now,
 export function soundSourceShort(source: AudioSource, desktop = false): string | null {
   switch (source) {
     case 'none': return null;
-    case 'microphone': return 'Mic';
+    case 'microphone': return 'Input';
     case 'system': return desktop ? 'System' : 'Tab';
     case 'file': return 'File';
     case 'simulated': return 'Band';
@@ -115,7 +117,7 @@ export function soundSourceShort(source: AudioSource, desktop = false): string |
 export function soundSourceWords(s: Pick<SoundNow, 'source' | 'file' | 'input'>, desktop = false): string {
   switch (s.source) {
     case 'none': return 'silent';
-    case 'microphone': return s.input ? `Mic (${s.input})` : 'Mic';
+    case 'microphone': return s.input ? `Input (${s.input})` : 'Default input';
     case 'system': return desktop ? 'System audio' : 'Another tab';
     case 'file': return s.file ? `File (${s.file})` : 'Your file';
     case 'simulated': return 'A band in a box';

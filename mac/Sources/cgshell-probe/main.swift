@@ -505,6 +505,30 @@ case "plateclock":
     }
     out(json(["asks": asks]))
 
+case "plateminute":
+    // What the helper's plate did since it was last asked (PLAN 54r-1n-s2; PlateMinute.swift).
+    // The harness gives what happened in order, as [what, microseconds]: "began", a "frame",
+    // a frame "fed" to a wall as well, a "read", and a "reset" (a read that starts the counts
+    // again). The answer is one [frames, fed, microseconds counted, longest gap in
+    // microseconds] for each read and reset.
+    guard args.count == 1, let events = (try? JSONSerialization.jsonObject(with: Data(args[0].utf8))) as? [[Any]] else { exit(64) }
+    var minute = PlateMinute()
+    var reads: [[Int]] = []
+    for event in events {
+        guard event.count == 2, let what = event[0] as? String, let micros = event[1] as? Int else { exit(64) }
+        let now = Double(micros) / 1_000_000
+        switch what {
+        case "began": minute.began(at: now)
+        case "frame": minute.took(at: now, fed: false)
+        case "fed": minute.took(at: now, fed: true)
+        case "read", "reset":
+            let r = minute.read(at: now, reset: what == "reset")
+            reads.append([r.frames, r.fed, Int((r.seconds * 1_000_000).rounded()), Int((r.gap * 1_000_000).rounded())])
+        default: exit(64)
+        }
+    }
+    out(json(["reads": reads]))
+
 case "platefallback":
     // What an ended helper asks of the app, and what a change of screen asks of an open
     // engine (PLAN 13-native-6b-14e, 6c-8, 6b-14b; PlateFallback.swift). The harness gives
@@ -512,6 +536,7 @@ case "platefallback":
     //   step <wall|draft> <status> <0|1 chosen>   open <line>   keep <plates JSON> <sources JSON>
     //   dpr <page> <from> <to>   resize <rect line> <dpr> <width> <height>   note <wall|draft>
     //   takeback (the in-place take-back's event, the clear style's id and the script, 6b-14i)
+    //   openfailed <line> (the helper's word for an open it could not finish, 6b-29)
     guard let what = args.first else { exit(64) }
     let rest = Array(args.dropFirst())
     func plate(_ word: String) -> PlateFallback.Plate { guard let p = PlateFallback.Plate(rawValue: word) else { exit(64) }; return p }
@@ -543,6 +568,11 @@ case "platefallback":
         out(json(["script": PlateFallback.noteScript(rest[0])]))
     case ("takeback", 0):
         out(json(["event": PlateFallback.takenBackEvent, "styleId": PlateFallback.clearStyleId, "script": PlateFallback.takeBackScript]))
+    case ("openfailed", 1):
+        // One line of the helper's, as it wrote it. A line that is not a JSON object is no
+        // word of the helper's at all, so it reads as "not a failed open", never as an error.
+        let m = (try? JSONSerialization.jsonObject(with: Data(rest[0].utf8))) as? [String: Any] ?? [:]
+        out(json(["failed": PlateFallback.openFailed(m).map { $0 as Any } ?? NSNull(), "status": Int(PlateFallback.openFailedStatus)]))
     default:
         exit(64)
     }

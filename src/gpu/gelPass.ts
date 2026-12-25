@@ -29,15 +29,18 @@ function recipe(device: GPUDevice, name: string, code: string, entryPoint: strin
     primitive: { topology: 'triangle-list' as GPUPrimitiveTopology },
   });
 }
+function gelPipeName(name: string, format: GPUTextureFormat): string {
+  return `${name} ${format}`;
+}
 const recipes = (device: GPUDevice, format: GPUTextureFormat) => ({
-  'gel glass': recipe(device, 'gel glass', GEL_GLASS_WGSL, 'fs', format),
-  'gel pieces': recipe(device, 'gel pieces', GEL_PIECES_WGSL, 'gel', format, MULTIPLY),
-  'card holes': recipe(device, 'card holes', GEL_PIECES_WGSL, 'hole', format, LAID_OVER),
+  'gel glass': recipe(device, gelPipeName('gel glass', format), GEL_GLASS_WGSL, 'fs', format),
+  'gel pieces': recipe(device, gelPipeName('gel pieces', format), GEL_PIECES_WGSL, 'gel', format, MULTIPLY),
+  'card holes': recipe(device, gelPipeName('card holes', format), GEL_PIECES_WGSL, 'hole', format, LAID_OVER),
 });
 
 /** The pass's three pipelines, for `prepareShow`: in the opening when the look opens with pieces on the glass, behind the show otherwise. */
 export function prepareGels(device: GPUDevice, cache: PipelineCache, format: GPUTextureFormat, now: boolean): Prep[] {
-  return Object.entries(recipes(device, format)).map(([name, r]) => cache.renderPrep(name, r, !now));
+  return Object.entries(recipes(device, format)).map(([name, r]) => cache.renderPrep(gelPipeName(name, format), r, !now));
 }
 
 export class GelPass {
@@ -46,19 +49,27 @@ export class GelPass {
   readonly uniforms = new Float32Array(CUT_UNIFORMS);
   private readonly args: GPUBuffer;
   private readonly pieces: GPUBuffer;
-  private readonly made: ReturnType<typeof recipes>;
+  private readonly madeByFormat = new Map<GPUTextureFormat, ReturnType<typeof recipes>>();
 
   constructor(private readonly device: GPUDevice, private readonly pipelines: PipelineCache, disposer: Disposer, format: GPUTextureFormat) {
     this.args = disposer.track(device.createBuffer({ label: 'gel uniforms', size: CUT_UNIFORMS * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
     this.pieces = disposer.track(device.createBuffer({ label: 'gel pieces', size: CUT_MAX * CUT_FLOATS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }));
-    this.made = recipes(device, format);
+    this.madeByFormat.set(format, recipes(device, format));
+  }
+
+  private recipesFor(format: GPUTextureFormat): ReturnType<typeof recipes> {
+    let made = this.madeByFormat.get(format);
+    if (!made) { made = recipes(this.device, format); this.madeByFormat.set(format, made); }
+    return made;
   }
 
   /** Lay `count` pieces over `from` into `to`; false when a pipeline is not there, and the frame stays as it was. */
   run(encoder: GPUCommandEncoder, from: GPUTexture, to: GPUTexture, count: number): boolean {
+    const format = to.format;
+    const made = this.recipesFor(format);
     const name = this.uniforms[6] > 0.5 ? 'card holes' : 'gel pieces';
-    const glass = this.pipelines.renderPipeline('gel glass', this.made['gel glass']);
-    const pieces = this.pipelines.renderPipeline(name, this.made[name]);
+    const glass = this.pipelines.renderPipeline(gelPipeName('gel glass', format), made['gel glass']);
+    const pieces = this.pipelines.renderPipeline(gelPipeName(name, format), made[name]);
     if (!glass || !pieces) return false;
     this.device.queue.writeBuffer(this.args, 0, this.uniforms);
     if (count > 0) this.device.queue.writeBuffer(this.pieces, 0, this.list, 0, count * CUT_FLOATS);
