@@ -517,6 +517,7 @@
     "openingtime": "npm run build && node scripts/openingtime.mjs",
     "leandisplay": "node scripts/leandisplay.mjs",
     "samelook": "node scripts/samelook.mjs",
+    "samelookprograms": "node scripts/samelookprograms.mjs",
     "loadtime": "npm run build && node scripts/loadtime.mjs",
     "csp": "npm run build && node scripts/csp.mjs",
     "intro": "npm run build && PW_WEBGPU=1 node scripts/intro.mjs",
