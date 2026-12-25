@@ -84,6 +84,7 @@ export const CONTROL_HELP: Record<string, string> = {
   slosh: 'How much the dish\'s own momentum carries when it is tilted: the colour piles on the low edge and a wave rings back.',
   bubbles: 'Trapped air bubbles on the plate. A few go a long way.',
   bubbleMelt: 'How fast the bubbles\' air dissolves into the liquid, the small ones first. Off is nature\'s rate, where a bubble stays all night.',
+  bubbleFizz: 'Bubbles the liquid makes by itself, like a fizzy drink: they start tiny on the glass, grow and let go, most where the lamp is hot. Off is flat liquid.',
   saturationBoost: 'Colour strength of the finished picture, from washed out to vivid.',
   edgeRelief: 'The curved rim where a blob of liquid meets the glass: a dark edge and a bright refracted highlight.',
   dyeIndexBoost: 'How much the dye bends light. ×1 is real dye, too faint to see; turn it up for bright and dark lines at every dye edge out of focus.',

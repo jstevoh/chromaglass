@@ -101,6 +101,8 @@ export class SpeciesPoller {
 let sampleVx: Float32Array | undefined;
 let sampleVy: Float32Array | undefined;
 let sampleQk = 0;
+/** The solver's velocity readback, whose third number is the liquid's kelvin over 20 °C (0 where no heat was laid). */
+let sampleVel: Float32Array | null | undefined;
 
 function samplePlateVelocity(bx: number, by: number, out: [number, number]): void {
   if (!sampleVx || !sampleVy) { out[0] = 0; out[1] = 0; return; }
@@ -109,6 +111,14 @@ function samplePlateVelocity(bx: number, by: number, out: [number, number]): voi
   const idx = ix + iy * GRID_SIZE;
   out[0] = sampleVx[idx] * sampleQk;
   out[1] = sampleVy[idx] * sampleQk;
+}
+
+/** How far over a room's warmth the liquid is at a plate position, kelvin: what Fizz takes to say how much gas it can hold there. */
+export function samplePlateWarmth(bx: number, by: number): number {
+  if (!sampleVel) return 0;
+  const ix = Math.max(0, Math.min(GRID_SIZE - 1, Math.round(bx)));
+  const iy = Math.max(0, Math.min(GRID_SIZE - 1, Math.round(by)));
+  return sampleVel[(ix + iy * GRID_SIZE) * 4 + 2];
 }
 
 /**
@@ -135,11 +145,15 @@ export function stepPlateBubbles(
   sampleVx = lead?.readVx;
   sampleVy = lead?.readVy;
   sampleQk = particleFlowScale(lead, currentSettings);
+  sampleVel = lead?.gpu?.rbVelView;
+  bubbles.warmth = samplePlateWarmth;
   try {
     bubbles.step(simStepS, samplePlateVelocity, tiltX, tiltY);
   } finally {
     sampleVx = undefined;
     sampleVy = undefined;
+    sampleVel = undefined;
+    bubbles.warmth = null;
   }
   /*
     A bubble is air between the plates: the dye cannot sit under it. On the

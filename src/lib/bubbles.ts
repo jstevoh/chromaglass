@@ -25,6 +25,7 @@ import { DISH_METRES, DISH_REST_GAP, DISH_GAP_METRES, DISH_GAP_FIELD_METRES, DIS
 import { plateSin } from './plateRock';
 import { hypot } from './hypot';
 import type { PouredLiquid, SpeciesSnapshot } from './bubbleLiquid';
+import { BubbleGas, OIL_CO2, WATER_CO2, type BubbleGasHost } from './bubbleGas';
 import {
   BubbleStepScratch,
   FILM_COEF,
@@ -69,6 +70,8 @@ export interface Bubble {
   straw?: boolean;
   /** On the end of the straw this step: held there and growing. */
   held?: boolean;
+  /** Came out of the liquid itself (Fizz, lib/bubbleGas.ts): all gas the liquid knows, so it can go back in. */
+  born?: boolean;
 }
 
 export const MAX_BUBBLES = 128;
@@ -237,6 +240,24 @@ export class BubbleField {
    */
   dissolve = 1;
 
+  /**
+   * The Fizz dial, 0 to 1: how much gas the liquid gives up of itself, and
+   * how fast (lib/bubbleGas.ts). At 0 there is no gas phase at all: it is
+   * neither made nor stepped, and the plate is the one it always was.
+   */
+  fizz = 0;
+  /** The liquid's warmth over a room's at a plate position, kelvin; null when nobody reads it. Set for the length of a step (sim/speciesPoll.ts). */
+  warmth: ((x: number, y: number) => number) | null = null;
+  private gasBeta = OIL_CO2.beta;
+  private gasB = OIL_CO2.B;
+  /** The gas dissolved in the liquid and the beads it is making, while Fizz is up. */
+  gas: BubbleGas | null = null;
+  private readonly gasLiquid = { mu: LIQUID_MU, sigma: LIQUID_SIGMA, beta: OIL_CO2.beta, B: OIL_CO2.B };
+  private readonly gasHost: BubbleGasHost = {
+    bubbles: this.bubbles,
+    release: (x, y, r) => this.letGo(x, y, r),
+  };
+
   private snap: SpeciesSnapshot | null = null;
   private poured: PouredLiquid | null = null;
   private readonly scratch = new BubbleStepScratch();
@@ -281,8 +302,12 @@ export class BubbleField {
    * surface tension and how much air it dissolves. Bubble Melt scales how
    * fast that air leaves it.
    */
-  liquid(s: { thinGap?: number; gapThickness?: number; viscosity?: string; bubbleMelt?: number }): void {
+  liquid(s: { thinGap?: number; gapThickness?: number; viscosity?: string; bubbleMelt?: number; bubbleFizz?: number }): void {
     this.dissolve = meltFactor(s.bubbleMelt);
+    this.fizz = Number.isFinite(s.bubbleFizz) ? Math.max(0, Math.min(1, s.bubbleFizz!)) : 0;
+    const co2 = s.viscosity === 'thin' ? WATER_CO2 : OIL_CO2;
+    this.gasBeta = co2.beta;
+    this.gasB = co2.B;
     const c = s.viscosity === 'thin' ? WATER_AIR : OIL_AIR;
     this.liquidRho = c.rho;
     this.liquidSigma = c.sigma;
@@ -300,6 +325,7 @@ export class BubbleField {
     this.scratch.drain.clear();
     this.snap = null;
     this.poured = null;
+    this.gas = null;
     this.areaGap = Math.max(1e-6, this.gapMetres);
     this.nextId = 1;
   }
@@ -315,6 +341,7 @@ export class BubbleField {
       liquidRho: this.liquidRho,
       liquidOstwald: this.liquidOstwald,
       dissolve: this.dissolve,
+      gas: this.gas ? this.gas.snapshot() : null,
     };
   }
 
@@ -333,6 +360,9 @@ export class BubbleField {
     this.liquidRho = s.liquidRho;
     this.liquidOstwald = s.liquidOstwald;
     this.dissolve = s.dissolve;
+    // A state saved with no fizz (or before there was any) goes back to none.
+    if (s.gas) (this.gas ??= new BubbleGas(this.grid)).restore(s.gas);
+    else this.gas = null;
   }
 
   /**
@@ -346,6 +376,13 @@ export class BubbleField {
 
   /** Whether any bubble on the plate was blown by hand. */
   get anyBlown(): boolean { return this.bubbles.some((b) => b.straw); }
+
+  /** How many bubbles on the plate came out of the liquid. */
+  get bornCount(): number {
+    let n = 0;
+    for (let i = 0; i < this.bubbles.length; i++) if (this.bubbles[i].born) n++;
+    return n;
+  }
 
   /** The film a front moving at `cellsPerSecond` lays on the glass, as a fraction of the gap. */
   private filmAt(cellsPerSecond: number, mu = this.liquidMu, sigma = this.liquidSigma): number {
@@ -409,7 +446,24 @@ export class BubbleField {
     nb.inject = b.inject / 2;
     nb.venting = b.venting;
     nb.straw = b.straw;
+    nb.born = b.born;
     return nb;
+  }
+
+  /**
+   * A bead that has grown on the glass lets go (lib/bubbleGas.ts): the same
+   * pocket at the same size, now the plate's to move. It is not inflated as
+   * a `spawn` is, because it has already grown to this. Held to the same
+   * sixth of the plate, so fizz leaves the liquid showing.
+   */
+  private letGo(x: number, y: number, r: number): boolean {
+    const N = this.grid;
+    let under = r * r;
+    for (let i = 0; i < this.bubbles.length; i++) under += this.bubbles[i].r * this.bubbles[i].r + this.bubbles[i].inject;
+    if (Math.PI * under > N * N * 0.16) return false;
+    const b = this.make(x, y, r);
+    b.born = true;
+    return this.push(b);
   }
 
   /** Let `count` pockets of air in at (x, y), scattered within `spread` cells. Each inflates at a breath's rate. */
@@ -616,6 +670,17 @@ export class BubbleField {
     const held = scratch.held;
     held.length = 0;
     for (let i = 0; i < bs.length; i++) if (bs[i].held) held.push(bs[i]);
+
+    // The gas the liquid gives up, before anything moves: what it lets go
+    // this step moves with the rest.
+    if (this.fizz > 0) {
+      const l = this.gasLiquid;
+      l.mu = this.liquidMu;
+      l.sigma = this.liquidSigma;
+      l.beta = this.gasBeta;
+      l.B = this.gasB;
+      (this.gas ??= new BubbleGas(N)).step(this.gasHost, dt, this.fizz, l, m, gap, velocity, this.warmth);
+    } else if (this.gas) this.gas = null;
 
     stepBubbleMotions(this.stepHost, scratch, velocity, MAX_BUBBLES);
     stepBubbleMerges(this.stepHost, scratch, DRAINAGE_FILM_FACTOR);

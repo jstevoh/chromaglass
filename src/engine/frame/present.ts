@@ -174,7 +174,8 @@ export function makePresent(refs: PresentRefs) {
     {
       const bubbleAmt = c01(currentSettings.bubbles ?? 0);
       // And the ones blown by hand on a look with none of its own.
-      const count = bubbleAmt > 0 || bubblesRef.current.anyBlown ? bubblesRef.current.pack() : 0;
+      const fizz = c01(currentSettings.bubbleFizz ?? 0);
+      const count = bubbleAmt > 0 || fizz > 0 || bubblesRef.current.anyBlown ? bubblesRef.current.pack() : 0;
       bubbleDebugRef.current.count = Math.min(MAX_BUBBLES, count);
       bubbleDebugRef.current.strength = Math.min(0.9, 0.35 + bubbleAmt * 0.8);
       bubbleDebugRef.current.amount = bubbleAmt;
