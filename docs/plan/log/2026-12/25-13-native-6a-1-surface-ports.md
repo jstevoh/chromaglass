@@ -40,6 +40,7 @@ Measured:
 - `npm run macshell -- --core`: 336 of 336 (it read 335 of 336 on the first draft, which
   found the asked-for surface by reading the hold of named sets; the count of uses of that hold
   is pinned at four, so the lookup now goes by number inside the app and the hold is untouched).
+  With main brought in (the split of `DawnPlate.swift` and six more merges): 350 of 350.
 - The two-process proof runs only on a Mac, in the PR's `Native Mac app` job and on every
   packed app after it (`node scripts/macpack.mjs --check`, the line "a second process is handed
   a surface that is not global by mach port, and cannot find it by number"): the packed binary makes a non-global surface
