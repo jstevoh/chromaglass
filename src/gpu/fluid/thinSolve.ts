@@ -99,6 +99,18 @@ export const THIN_KRYLOV = true;
  */
 export const GARDEN_CYCLES = 2;
 
+/** The bound resources for one level of the thin multigrid (`passes.ts` `hsLevels`). */
+export interface ThinLevel {
+  mob: GPUBuffer;
+  smooth: (GPUBuffer | GPUTexture)[];
+  restrict: (GPUBuffer | GPUTexture)[];
+  prolong: GPUBuffer[];
+  zero: GPUBuffer[];
+  coarsen: GPUBuffer[];
+  warm: (GPUBuffer | GPUTexture)[];
+  krylov: (GPUBuffer | GPUTexture)[];
+}
+
 /** What the solve needs from the plate: a dispatch of one of the thin kernels, a V-cycle on the fine grid, and a named args buffer. */
 export interface ThinRig {
   run(pass: GPUComputePassEncoder, name: string, args: GPUBuffer, res: (GPUBuffer | GPUTexture)[], count?: number): void;

@@ -2055,6 +2055,20 @@
       ]
     },
     {
+      "name": "The pad, a TV, NDI Out and the Live Show get their pictures from a worker's engine",
+      "shard": "logic",
+      "run": "npm run framecopies",
+      "why": [
+        "PLAN 50d-5e-8 (scripts/framecopies.mjs, lib/copies, lib/frameTaps.ts, lib/liveFrame.ts):",
+        "all four copy the plate in the frame that drew it, on word from a page module the worker's",
+        "own copy of never hears, so with the engine in a worker none of them got a picture. The real",
+        "modules on both sides of a structured clone: a want reaches the engine when it changes and",
+        "only then, every frame drawn is said back, the mixer stack gets that frame's picture as a",
+        "bitmap it closes, and nothing is asked or sent when nobody wants one. The page's own taps",
+        "are the control. Node only, about a second."
+      ]
+    },
+    {
       "name": "The small words between the page and its engine",
       "shard": "logic",
       "run": "npm run seamwords",
