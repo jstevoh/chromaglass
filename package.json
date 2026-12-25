@@ -283,6 +283,7 @@
     "flakes": "node scripts/flakes.mjs",
     "fingerprints": "node scripts/fingerprints.mjs",
     "culprit": "node scripts/culprit.mjs",
+    "holdtrace": "node scripts/holdtrace.mjs",
     "sweepdue": "node scripts/sweepdue.mjs",
     "lasting": "node scripts/lasting.mjs",
     "scorecard": "node scripts/scorecard.mjs",

@@ -582,6 +582,19 @@
       ]
     },
     {
+      "name": "The opening's held stretch is read from the browser's trace: the silence, what ran under it, the teardown and its task",
+      "shard": "logic",
+      "run": "npm run holdtrace -- --selftest",
+      "why": [
+        "PLAN.md 19aa-7b (scripts/holdtrace.mjs): the tool that says what held the page's thread as",
+        "the show opened reads a Chromium trace, and a tool that misreads one names the wrong cause.",
+        "On a made opening: the one silence of the page's timer is found and a late or short one is",
+        "not, the slices under it are the long ones that overlap it, the compositor's teardown on the",
+        "page's thread is found with the task that posted it and its delay, another renderer's is",
+        "not the page's, and the flag that moves Chromium's delay keeps the features already on."
+      ]
+    },
+    {
       "name": "Lines still in place after 30 days are counted per PR, and repairs charged to the lane that broke",
       "shard": "logic",
       "run": "npm run lasting -- --selftest",
