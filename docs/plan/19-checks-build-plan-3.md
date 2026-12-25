@@ -95,6 +95,7 @@ Part 3 of 6 of §19; it begins at 19aa-9; 19ak-3 to 19ak-34 are in `19-checks-bu
     after a fast device (14v-7 sets held apart for the frame gaps; 1b counts it as own).
     - 2026-12-22, #1937: **19aa-7b audit (2026-12-22, no code changed)**: blocked on no existing check (PR #916 / `19ak-21` deleted `startup` 1b's assertion, leaving only a printed breakdown) and no cold-cache Mac reading (`STARTUP_COLD=1` clears `com.apple.metal` outside this workspace, and `maclock` is held by `owner-mac`); Claude Code either closing `19aa-7b` with dropped `19aa-7` or taking a cold `npm run startup` reading and writing a check with a target number clears it.
     - 2026-12-22, #2006: **19aa-7b audit (2026-12-22, no code changed)**: blocked on no existing check (PR #916 / `19ak-21` deleted `startup` 1b's assertion, leaving only a printed breakdown) and no cold-cache Mac reading (`STARTUP_COLD=1` clears `com.apple.metal` outside this workspace, and `maclock` is held by `owner-mac`); Claude Code either closing `19aa-7b` with dropped `19aa-7` or taking a cold `npm run startup` reading and writing a check with a target number clears it.
+    - 2026-12-22, #2097: **19aa-7b audit (2026-12-22, no code changed)**: blocked on no existing check (PR #916 / `19ak-21` deleted `startup` 1b's assertion, leaving only a printed breakdown) and no cold-cache Mac reading (`STARTUP_COLD=1` clears `com.apple.metal` outside this workspace, and `maclock` is held by `owner-mac`); Claude Code either closing `19aa-7b` with dropped `19aa-7` or taking a cold `npm run startup` reading and writing a check with a target number clears it.
   - **19aa-7c. Read again 2026-11-07, when main's deploy for 1787a41 went red on it twice.**
     The 34 `open` shard runs of 11-05 to 11-07 (PRs and main) had 14 reds on this line, two
     in five, against 18 of 116 the week before; #661 had sat unmerged since 11-01.
@@ -486,6 +487,7 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   sections read them; until then a new value a section reads is four edits for one name
   (App, the props, `SectionCtx` and the object the panel builds).
   - 2026-12-22, #2006: 51 props remain on `SettingsPanelProps` (including `readTempo` and `spinBpm` pinned by   `scripts/panel.mjs`, plus `audio*`, `mark*`, `projector*`, and shared shell/section props). Grouping   `audio`, `mark`, and `projector` once 19ai-8b gives each domain a hook result, or moving `readTempo`/   `spinBpm` checks if desired, can finish the remainder.
+  - 2026-12-22, #2097: 51 props remain on `SettingsPanelProps` (including `readTempo` and `spinBpm` pinned by   `scripts/panel.mjs`, plus `audio*`, `mark*`, `projector*`, and shared shell/section props). Grouping   `audio`, `mark`, and `projector` once 19ai-8b gives each domain a hook result, or moving `readTempo`/   `spinBpm` checks if desired, can finish the remainder.
 - **19ai-5a. Open: watch what the ratchet costs a feature.** In the two weeks to 2026-10-28,
   App.tsx grew in 8 merged PRs, SettingsPanel.tsx in 8 and LiquidVisualizer.tsx in 7. Each
   such PR now has to move as many bytes out as it adds, wiring lines included. If that turns
