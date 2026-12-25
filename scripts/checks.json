@@ -515,9 +515,9 @@
       "shard": "logic",
       "run": "npm run closedruns",
       "why": [
-        "The workflows' own wiring: closed.yml cancels a merged PR's runs by",
+        "The workflows' own wiring: status.yml cancels a merged PR's runs by",
         "joining their concurrency groups, which it spells by hand, and the",
-        "gallery runs on its label rather than on every push (PLAN.md 19a).",
+        "gallery runs on its label (labels.yml) rather than on every push (19a).",
         "A rename in one file would quietly undo either."
       ]
     },    {

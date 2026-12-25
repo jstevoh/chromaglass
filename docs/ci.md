@@ -193,11 +193,11 @@ nothing (the build step fails first).
   (up to ninety minutes, then it is red naming the holder). Variables: `CG_FILM_LOCK` (override lock path),
   `CG_FILM_LOCK_TIMEOUT_SEC` (default `5400`), `CG_FILM_LOCK_HELD` (set to the holder pid
   so nested child launches do not self-deadlock).
-- `ready.yml` labels an Antigravity PR (or one labelled `review-owed`)
+- `status.yml` labels an Antigravity PR (or one labelled `review-owed`)
   `ready-for-review` and comments `READY #<n> <item> head <sha>` when `Checks` goes
   green on its current head, and takes the label off on the next push or a red run
   (`docs/handoff.md`, "Ready, review, merge"; PLAN.md 19al).
-- **Main held red** (`hold.yml`, `scripts/mainhold.mjs`, PLAN.md 19am): while the same
+- **Main held red** (`status.yml`'s hold job, `scripts/mainhold.mjs`, PLAN.md 19am): while the same
   job (a Mac shard, a Measure part, the build; not the two summary jobs) is red at its
   newest two results on main, counting only the deploys that ran it (cancelled ones, a
   docs-only deploy and one with no Mac shards are left out for the jobs they did not
@@ -210,18 +210,19 @@ nothing (the build step fails first).
   red while main was held and green on a PR labelled `fixes-main`. With the Mac shards red
   on every full deploy from 2026-12-19 it marked every open PR red for five days, whatever
   the PR changed, and the owner had it taken off (19ak-77): nothing posts a red status now,
-  `hold.yml` no longer runs on pull requests, and there is no `fixes-main` label. After each
-  deploy `hold.yml` answers any red mark still on an open PR's head with a green one of the
-  same name (a status cannot be deleted) and prints the hold in its log.
+  the job no longer runs on pull requests, and there is no `fixes-main` label. Run by hand
+  (`PR status` → Run workflow), it answers any red mark still on an open PR's head with a
+  green one of the same name (a status cannot be deleted) and prints the hold in its log.
   A 5xx from GitHub is retried four times; a deploy whose jobs still cannot be read is
   left out with a log line.
 - Superseded PR runs are cancelled, and so are a PR's runs still queued or going
-  when it merges or closes (`closed.yml`). `gallery.yml` (every preset
+  when it merges or closes (`status.yml`). `gallery.yml` (every preset
   photographed), `controls.yml` (every control measured), `pixels.yml` (every
   look at a laptop's size, one to one, with the cell's lattice measured) and
   `film.yml` (every look filmed and measured against real shows: swells, calm,
   black, sync by section) run by hand; the first three also on a PR labelled
-  `gallery`, `controls` or `pixels`, which a session can add.
+  `gallery`, `controls`, `pixels` or `showreel`, which a session can add; `labels.yml` is the
+  one workflow that listens for those labels and calls the one asked for.
 - A pull request's Mac app job (`desktop.yml`, the native app) or iPhone app job
   (`ios.yml`) that GitHub cancels because it never got a Mac ("The job was not acquired by Runner of type hosted even after multiple
   attempts", GitHub's macOS arm64 capacity, 64 of 68 such cancels on 2026-12-22) is

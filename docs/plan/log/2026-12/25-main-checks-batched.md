@@ -31,9 +31,10 @@ lab18 on five runs of seven.
   sub-steps for one frame's step, 36 s on the software renderer, over and over. The same step from a
   cold start needs 15 at most. Every step now starts the pressure from nothing, and the sub-steps are
   capped at 256 (no real film came near it) with the speed held to what the cap can carry.
-  `npm run soapplate`: past 34 minutes and cut before, 33 of 33 in SOAP_TIME after, with new lines on
-  the sub-steps each redraw asks for and one that pushes the film a thousandfold too hard. On a Mac
-  the Soap Film look could stall the same way when a film drained and was redrawn.
+  `npm run soapplate`: past 34 minutes and cut before; 33 of 33 after, in about eight minutes on four
+  software cores, with new lines on the sub-steps each redraw asks for and one that pushes the film a
+  thousandfold too hard. On a Mac the Soap Film look could stall the same way when a film drained and
+  was redrawn.
 - *lab18, the breaking Faraday dishes.* Six dishes, 126 simulated seconds, in one part: 32:42 and
   34:09 on the two nights it finished, cut at the job's 35 minutes on the others. Now `--part=break2`
   (lab18, 80 of those seconds, so about 22 minutes) and `--part=break12` (lab49, 41, about 11). Every
