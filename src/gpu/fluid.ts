@@ -55,7 +55,7 @@ import { airEdgeBuilds } from './fluid/cover';
 import { TAKE_OVER_KEYS, moveWay } from './fluid/move';
 import { FluidWet } from './fluid/wet';
 import { FluidFilmDrain } from './fluid/filmDrain';
-import { FluidAlcohol } from './fluid/alcohol';
+import { FluidAirCarry } from './fluid/airCarry';
 import { phaseCHPlan, phaseCapillaryPull, phaseMazeField, phaseSharpForHand, phaseTiltDrive, phaseWellOf, planStandingPatches, magnetStepPlan, writeExtraMagnets } from './fluid/phase';
 import { heatViscPlan, mixForceArgs } from './fluid/heat';
 import { bottleAt, bottleMost } from './fluid/bottle';
@@ -69,7 +69,7 @@ import { OPEN_RIM } from '../lib/turntable';
 export { THIN_GAP_THICKNESS, FERRO_NU, CARRY_COURANT, CARRY_SUBSTEPS, CARRY_GRID, CARRY_RATE, FILM_GRID, FILM_MAX, FILM_RATE, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, STEFAN_FILM, NU_REF, ROCK_FALL, OIL_LIFT, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, thinGapDragSeconds, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, DISPLACE_INSIDE } from './fluid/constants';
 export type { FieldStats } from './fluid/constants';
 
-export class WebGPUFluid extends FluidAlcohol {
+export class WebGPUFluid extends FluidAirCarry {
   /**
    * For `npm run swirlcost` (PLAN 22k): the same plate with the swirl held
    * off, to read what it costs, and how many steps ran it of how many were
@@ -277,11 +277,8 @@ export class WebGPUFluid extends FluidAlcohol {
       // Film Hold's push, inside the mix force: starts when built, the first behind the show (FILM_BUILDS, filmDrain.ts).
       ['mixFilm', [VEL], false],
       ...FluidFilmDrain.filmDrainBuilds(),
-      ...FluidAlcohol.alcoholBuilds(),
+      ...FluidAirCarry.alcoholBuilds(), ...FluidAirCarry.airBuilds(dye),
       ['sharpenDye', [dye], false],
-      ['airExclude', [dye], false],
-      ['airLiftTiles', [dye], false], ['airLiftFold', [dye], false],
-      ['macCormackAir', [dye], false],
       ['depositChem', [dye], open.chemistry],
       ['grayScott', [dye], open.chemistry],
       ['addReagent', [dye], false],
@@ -1111,13 +1108,7 @@ export class WebGPUFluid extends FluidAlcohol {
         this.carrySolvent(pass, thinAdv, thinAt);
         break carried;
       }
-      if (!bodiesOn) { 
-        const skipAirDiv = !thin && !!this.air?.any && this.airPush > 0 && (p.bubbleClear ?? 1) > 0.001;
-        this.macCormack(pass, this.dye, this.velForced, disp, 'dye', skipAirDiv); 
-        this.carryLiquids(pass, 'mac', null, disp);
-        if (this.chemLive) this.macCormack(pass, this.ensureChem(), this.velForced, disp, 'dye'); 
-        break carried;
-      }
+      if (!bodiesOn) { this.carryOpen(pass, disp, p.bubbleClear ?? 1); break carried; }
       /*
         With Oil Bodies, the dye and the oil's share of it cross the same
         faces as the oil does (bodyAdvect, and why). A share left from an
