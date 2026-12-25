@@ -3,6 +3,7 @@ import { layLooks } from './presetsLay';
 import { heldStandIn, HELD_PRESETS } from './lib/lavaHold';
 import { FOAM_CELLS, FOAM_LIGHT } from './presetsFoam';
 import { SOAP_FILM } from './presetsSoap';
+import { FERRO_DROP } from './presetsFerro';
 export { NEW_LOOK } from './lib/musicCords';
 
 export interface Preset {
@@ -1937,6 +1938,8 @@ export const PRESETS: Preset[] = [
       audioMappings: { velocity: 'bass', density: 'mid', color: 'treble', rotation: 'none' },
     }
   },
+  // 29e: one black drop walked calmly through three dyes (presetsFerro.ts).
+  FERRO_DROP,
   {
     id: 'roy',
     name: 'Roy, 1963',

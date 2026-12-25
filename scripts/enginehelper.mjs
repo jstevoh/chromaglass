@@ -120,6 +120,22 @@ const desk = { activeLayer: 0, selectedLiquid: 'oil', activeTool: 'finger', tool
   off.take({ type: 'settings', at: 1000, source: 'desk', patch: {} }, 1007);
   line(off.lags[0] === 7 - 10_000, `control, an origin 10 s later: the same input reads ${off.lags[0]} ms, not 7`);
 
+  // 50d-5b-2: a setting the look no longer has. The lane's own clock and plate, a line as it comes off the pipe (JSON).
+  {
+    const warm = { ...classic, heat: 0.8, clearFilm: 0.4 };
+    const drop = new EngineLane(origin);
+    drop.take({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin }, 0);
+    const dropPlate = { settings: warm, over: stepOver(warm) };
+    drop.open({ type: 'open', width: 256, height: 256, dpr: 1, target: { kind: 'surfaces', ids: [] }, role: 'show', settings: warm, desk }, dropPlate);
+    const off = (m) => drop.take(JSON.parse(JSON.stringify(m)), 1001);
+    // The control first: the form before (the key `undefined` in the patch) is an empty patch once it is a line, and the lane keeps the value.
+    off({ type: 'settings', at: 1000, source: 'desk', patch: { heat: undefined } });
+    const keptBefore = dropPlate.settings.heat;
+    off({ type: 'settings', at: 1000, source: 'desk', patch: { lampWarmth: 2 }, gone: ['heat'] });
+    line(keptBefore === 0.8 && !('heat' in dropPlate.settings) && dropPlate.settings.clearFilm === 0.4 && dropPlate.settings.lampWarmth === 2
+      && Object.keys(dropPlate.settings).length === Object.keys(warm).length - 1,
+      `a setting taken away by name (gone: heat) leaves the lane's plate without it, the rest kept and the patch laid (control: said as undefined, the line kept heat ${keptBefore})`);
+  }
   const unserved = lane.take({ type: 'hands', samples: [{ id: 1, phase: 'down', x: 0.5, y: 0.5, at: 1030 }] }, 1031);
   line(unserved.length === 0 && lane.unserved.hands === 1 && plate.settings.lampWarmth === 3.75, 'a message the lane does not serve yet (hands) is counted, not acted on');
   const reply = lane.take({ type: 'clock', port: 'page', sent: 1040 }, 1041.5);
@@ -574,6 +590,32 @@ if (!args.includes('--lane-only')) {
       && lv?.opens === 1 && lv?.resizes === 1 && b?.lane?.app?.devices === 1
       && sameShape(sz.grab?.width, sz.grab?.height, p1) && isLook(sz.grab) && sz.faults.length === 0;
     line(ok, `the helper opened at the page canvas's box and resized on the same engine (${((performance.now() - ts) / 1000).toFixed(0)} s): ${SIZE_OPEN.width} × ${SIZE_OPEN.height} points at ${SIZE_OPEN.dpr} read ${a?.width ?? '?'} × ${a?.height ?? '?'} (bar ${p0.width} × ${p0.height}), a look ${isLook(a)}; turned to ${SIZE_TURN.width} × ${SIZE_TURN.height}: surfaces ${sz.resized?.width ?? '?'} × ${sz.resized?.height ?? '?'} (bar ${p1.width} × ${p1.height}), engine canvas ${cv?.width ?? '?'} × ${cv?.height ?? '?'} (bar: that shape, no larger), ${sz.drewAfter} frames drawn after (bar ≥ 8), read ${b?.width ?? '?'} × ${b?.height ?? '?'}, a look ${isLook(b)} (${b?.colours ?? 0} colours); opens ${lv?.opens ?? '?'}, resizes ${lv?.resizes ?? '?'}, devices ${b?.lane?.app?.devices ?? '?'} (bars 1, 1, 1); the engine's grab ${sz.grab?.width ?? '?'} × ${sz.grab?.height ?? '?'}, a look ${isLook(sz.grab)}; ${sz.faults.length} faults${sz.faults.length ? `: ${JSON.stringify(sz.faults.slice(0, 2))}` : ''}`);
+    /*
+     * 13-native-6b-27b: a resize whose import throws. The helper said only a
+     * bare `error` line, and the app lifts its "a resize is on its way" mark at
+     * `resized` alone, so it asked for no frame again until a later resize
+     * worked. Bars: the failed resize is answered `resized: null` with the
+     * reason; a draw asked for while the helper has no surfaces of this size
+     * is answered as not drawn and kept, for the surface it named, and the one
+     * after it too (never an error, never silence, or the app's frame stays in
+     * flight); the next resize works and its draw draws;
+     * no other fault.
+     */
+    const { failed: f, failedDraw: fd, failedDraw2: fd2, good: g, goodDraw: gd } = sz.bad;
+    const passed = (m, name) => m?.drawn !== undefined && m.drawn === sz.asked[name] && m.drew === false && m.kept === true;
+    const why = String(f?.error ?? '').split('\n')[0].slice(0, 120);
+    line(f?.resized === null && !!why && passed(fd, 'failedDraw') && passed(fd2, 'failedDraw2') && !!g?.resized && gd?.drew === true && sz.lateFaults.length === 0,
+      `a resize whose import throws is answered, and the next one draws again: answered ${f ? (f.resized === null ? 'resized: null' : f.resized ? 'resized' : 'a bare error') : 'nothing'} ("${why}"); the two draws after it not drawn and kept, each for its own surface: ${passed(fd, 'failedDraw')}, ${passed(fd2, 'failedDraw2')}; the next resize ${g?.resized ? 'resized' : 'not'}, its draw drew ${gd?.drew === true}; ${sz.lateFaults.length} other faults (bar 0)`);
+    // Three orders the run above cannot reach without a second engine or a lost device, read from
+    // the helper's code with its comments out: an open clears the mark with its new surfaces; the
+    // undrawn answer stands ahead of the lost device's re-import, which would import the numbers
+    // that just failed; and the engine's own resize is inside the answered `try`.
+    const host = readFileSync(join(root, 'scripts/dawnplate-host.mjs'), 'utf8').replace(/^\s*\/\*[\s\S]*?\*\//gm, '').replace(/(^|\s)\/\/.*$/gm, '$1').replace(/\s+/g, '');
+    const clears = host.includes('surfacesLost=false;surfacesFormat=format;unsized=false;');
+    const ahead = host.indexOf('if(app&&unsized){'), reimport = host.indexOf('if(app&&surfacesOn!==app.device){');
+    const inside = host.includes('try{({width,height}=named??surfacePixels(r.width,r.height,r.dpr));canvas=app.resize(');
+    line(clears && ahead >= 0 && reimport > ahead && inside,
+      `the helper's mark of a failed resize is cleared by an open ${clears}, read before a lost device's surfaces are imported again ${ahead >= 0 && reimport > ahead}, and set by a throw of the engine's own resize too ${inside}`);
   }
   {
     /*

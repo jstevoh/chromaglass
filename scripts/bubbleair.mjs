@@ -3,7 +3,7 @@
  * The rest of a bubble's air, its checks written before the builds (PLAN
  * 15g-8c, 15g-8e, 15g-8f and 15g-8g in docs/plan/15-tools-on-liquids.md).
  *
- *   npm run bubbleair -- --owed=oldplate,species,maze,donor,press,refill
+ *   npm run bubbleair -- --owed=species,maze,donor,press,refill
  *                             (the lab: any adapter that computes; in Measure's lab8 part)
  *
  * Each line under an id is printed as owed while what it asks for is absent,
@@ -67,6 +67,20 @@
  * red for four that hold. So the four built lines are plain lines now, which
  * hold on main and break the day a build breaks them, and `oldplate` is owed
  * for the drifting bubble alone. No bar, plate or reading changed.
+ *
+ * 2026-12-25, later the same day: the drifting bubble's line is built (PLAN
+ * 38h-16w), so `oldplate` is out of --owed and every line under it is a plain
+ * line. The 0.120% was the carry's: the colour is kept as an amount a cell,
+ * which steps down at a bubble's edge where air takes part of the column, and
+ * the carry mixed that step along the flow the air pushes as though it were
+ * the liquid's own unevenness. `macCormackAirKernel`
+ * (src/gpu/wgsl/fluid/macCormackAir.ts) now carries the colour per unit of
+ * liquid there and does not count the flow's spreading within two cells of
+ * where the air moved, where the projection only delivers it smeared. Read
+ * on this plate: the drift +0.010% (was +0.120%), whole and popped
+ * 0.043% (were 0.030% and 0.029%: the old carry thinned the ring beside a
+ * bubble by mistake, which hid a third of what putting one down adds; PLAN
+ * 38h-16aa has that). No bar, plate or reading changed.
  *
  * ## species, mix, maze (15g-8e)
  *
@@ -335,8 +349,10 @@ try {
     const end = r.popped ?? r.held;
     const kept = keptOf(r, end);
     console.log(`oldplate ${kind}: total ${f3(r.t0.t)} -> ${f3(end.t)} (${kept.toFixed(3)}%), deepest ${f3(r.held.mx)}, left under it ${f3(r.held.inside)}${r.popped ? `, the hole after ${f3(r.popped.inside)}` : ''}`);
-    // Built since 2026-12-25 for the bubble put down whole and the popped one (see the header), so
-    // those two are plain lines now; the drifting one is what `oldplate` is still owed for.
+    // Built since 2026-12-25 for the bubble put down whole and the popped one, and later that day
+    // for the drifting one (see the header): `oldplate` is out of --owed, so `line` reads the
+    // drifting one as the plain line the other two are, and it stays a `line` so the id still
+    // means this row if it is ever owed again.
     const keeps = `15g-8c: Thin Gap off, a bubble ${kind === 'move' ? 'drifting' : kind === 'pop' ? 'popped' : 'put down whole'} keeps the plate's colour to ${TOTAL_KEPT}%`;
     if (kind === 'move') line('oldplate', keeps, Math.abs(kept) < TOTAL_KEPT, `${kept.toFixed(3)}%`, oldPlateExclude);
     else check(keeps, Math.abs(kept) < TOTAL_KEPT, `${kept.toFixed(3)}%`);
