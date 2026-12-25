@@ -5,7 +5,7 @@
  * cell, which the plate adds to the grid's dye (`fineDye.ts` says why, and
  * `wgsl/fineWindow.ts` how the plate reads it).
  *
- * Three kernels, each over a texture of the window:
+ * Four kernels, each over a texture of the window:
  *
  * - `FINE_ADVECT_WGSL` carries both fine fields one step. Semi-Lagrangian,
  *   as the solver's dye is, but read back through a *clamped* Catmull-Rom
@@ -15,6 +15,10 @@
  *   an unclamped one adds at every edge. A field due to be born again takes
  *   the grid's dye where it is now; dye carried in from past the window's
  *   edge is the grid's dye there, which is all anyone knows of it.
+ * - `FINE_DIFFUSE_WGSL` runs Fick's law at the dye's real molecular
+ *   diffusivity (`D_MOLECULAR`, PLAN 47a-2) on both carried fields after
+ *   advection, with zero-flux boundaries so mass stays exact and a flat pool
+ *   never drifts.
  * - `FINE_REDUCE_WGSL` averages each fine field over blocks a solver cell
  *   across: what the grid could hold of it.
  * - `FINE_DETAIL_WGSL` scales each fine field so its mean round each cell
@@ -41,6 +45,8 @@ export const FINE_FIELDS: Field[] = [
   { name: 'ly', type: 'f32' },
   { name: 'w0', type: 'f32', note: "field 0's weight in the detail" },
   { name: 'w1', type: 'f32' },
+  { name: 'diff0', type: 'f32', note: "field 0's diffusion number D*dt/dx² per substep (0 on birth)" },
+  { name: 'diff1', type: 'f32', note: "field 1's diffusion number D*dt/dx² per substep (0 on birth)" },
 ];
 
 export const FINE_LAYOUT = layOut(FINE_FIELDS);
@@ -184,6 +190,42 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   }
   textureStore(dst0, id.xy, a);
   textureStore(dst1, id.xy, b);
+}`;
+
+/**
+ * One explicit conservative 5-point molecular diffusion substep on both fine
+ * fields (PLAN 47a-2). Zero-flux Neumann clamping at the window edges keeps
+ * total mass conserved and writes the exact input value back inside a flat
+ * pool (`l + r + d + u - 4*c == 0`). `FineDye.step` substeps whenever
+ * `D * dt / dx²` exceeds `FINE_DIFF_LIMIT` (0.2, inside the 2D stability
+ * limit 0.25), so weights stay positive and each axis's variance grows by
+ * exactly `2 * D * dt / dx²`. A field born this step carries `diff = 0` so
+ * its birth snapshot is not diffused before its first step of real time.
+ */
+export const FINE_DIFFUSE_WGSL = /* wgsl */ `${HEAD}
+@group(0) @binding(1) var src0: texture_2d<f32>;
+@group(0) @binding(2) var src1: texture_2d<f32>;
+@group(0) @binding(3) var dst0: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(4) var dst1: texture_storage_2d<rgba32float, write>;
+
+fn diffuseStep(t: texture_2d<f32>, p: vec2i, hi: vec2i, alpha: f32) -> vec4f {
+  let c = textureLoad(t, p, 0);
+  if (!(alpha > 0.0)) { return c; }
+  let l = textureLoad(t, clamp(p + vec2i(-1, 0), vec2i(0), hi), 0);
+  let r = textureLoad(t, clamp(p + vec2i(1, 0), vec2i(0), hi), 0);
+  let d = textureLoad(t, clamp(p + vec2i(0, -1), vec2i(0), hi), 0);
+  let u = textureLoad(t, clamp(p + vec2i(0, 1), vec2i(0), hi), 0);
+  return max(c + alpha * (l + r + d + u - 4.0 * c), vec4f(0.0));
+}
+
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) id: vec3u) {
+  let size = U.newTurn.zw;
+  if (f32(id.x) >= size.x || f32(id.y) >= size.y) { return; }
+  let p = vec2i(id.xy);
+  let hi = vec2i(size) - 1;
+  textureStore(dst0, id.xy, diffuseStep(src0, p, hi, U.diff0));
+  textureStore(dst1, id.xy, diffuseStep(src1, p, hi, U.diff1));
 }`;
 
 /** Each field's mean over a block a solver cell across (the last row and column hold what is left). */

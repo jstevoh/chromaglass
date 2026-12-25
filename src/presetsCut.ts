@@ -15,17 +15,28 @@ import type { Preset } from './presets';
  * camera makes of the liquid (gpu/slitScan.ts). Nothing here gives off light.
  *
  * Each is laid over the liquid of a look that already ships, which plays on
- * underneath as it always does, and no two over the same one, so a random pick
- * still reaches every liquid as often (lib/lookPick.ts). The slits stand over the two liquids that fill
+ * underneath as it always does. Gel Pool and Black Card are both over Soap
+ * Film's, and a random pick counts the two and Soap Film as one liquid between
+ * them, so it still reaches every liquid as often (lib/lookPick.ts). The slits stand over the two liquids that fill
  * the whole glass with fine marbling: over one that is mostly dark (Comet,
  * Aurora) the walls were black with a streak in them.
  *
  * The music, by parts, the owner's rule being that sound moves things only
  * through patch cords: the kick, the snare and the hats each land on their own
  * pieces, so each part of the drums is seen to do something of its own. On the
- * slit-scan looks the kick is the lamp behind the slit, a bright band that
- * runs down the walls, and the song's level is the film's speed: the tunnel
- * runs up through a build and coasts when it drops away.
+ * slit-scan looks each part is something done to the light on its way to the
+ * film: the kick fires the lamp behind the slit, the snare drops a gel in
+ * front of it, a hi-hat is the shutter's blade crossing. Each is a band on the
+ * film that runs off down the walls.
+ *
+ * The owner would not use either as they first shipped (round five,
+ * 2026-12-24): "I don't like either one of these", and of the tunnel in a dark
+ * club that it "isn't reactive to the music". The film was shown with its
+ * newest row at the far end, a dot in the middle of the frame, and at the
+ * speed they ran a kick's band took ten seconds to come out to the walls: by
+ * then it belonged to no beat. Now the newest film is at the rim and the old
+ * runs away from you (gpu/wgsl/slitScan.ts), the film runs twice as fast, and
+ * a hit is on the wall within a frame of being played (PLAN 59-46).
  *
  * The house look's own hits are left out (its cords that move a dial of the
  * liquid): three things on the drums is as many as can be read on a wall
@@ -41,10 +52,17 @@ const parts = (kick: number, snare: number, hats: number): SceneMapping[] => [
   { source: 'hits', feature: 'hatsHit', setting: 'cutHats', depth: hats },
 ];
 // None past 0.6: a deeper cord is seen to step as a look fades in (lib/cutGels.ts, `part`).
-const slit = (flash: number, build: number): SceneMapping[] => [
+/**
+ * The slit's three, and no fourth: a look carries three fast cords at most
+ * (`npm run soundpatch`), so the song's level on the film's speed, which these
+ * looks first shipped with, gave its place to the snare and the hats. The
+ * hats' is the shallowest: at 0.6 their hairlines alone flashed 18% of the
+ * frame at eight a second (`npm run cutgels` (l)).
+ */
+const slit = (flash: number): SceneMapping[] => [
   { source: 'hits', feature: 'kickHit', setting: 'slitFlash', depth: flash },
-  // The motor's own weight (gpu/slitScan.ts) is what makes this a run-up and not a lurch.
-  { source: 'bands', feature: 'level', setting: 'slitSpeed', depth: build },
+  { source: 'hits', feature: 'snareHit', setting: 'slitGel', depth: 0.6 },
+  { source: 'hits', feature: 'hatsHit', setting: 'slitShut', depth: 0.4 },
 ];
 
 export const CUT_LOOKS: readonly {
@@ -81,25 +99,43 @@ export const CUT_LOOKS: readonly {
     },
   },
   {
+    // The owner, of Cut Gels beside Black Card (round five, 2026-12-24): "I like the liquid in B, but A has better overall colors. It would be cool to combine the two" (PLAN 59-51). So Cut Gels' pieces and colours, on Black Card's liquid, left on the glass.
+    id: 'gel-pool',
+    name: 'Gel Pool',
+    description: 'Cut Gels\' pieces of coloured gel laid on a glass full of Soap Film\'s liquid: the disc, the half disc, the triangle and the strips colour the liquid under them and make a third colour where they cross, and it goes on moving through all of them. The kick taps the disc up off the glass, the snare fans the strips, the hats hop the dots.',
+    from: 'soap-film',
+    settings: {
+      cutGels: 1, glassSmear: 0, cutKind: 'gels', cutSpeed: 1, cutCount: 0.4, cutSize: 0.65, cutHue: 25, cutSpread: 1,
+      cutLiquid: 0.8, cutLift: 0.05, sceneMappings: parts(0.6, 0.6, 0.6),
+    },
+  },
+  {
     id: 'slit-tunnel',
     name: 'Slit Tunnel',
-    description: 'A camera films the liquid through a ring-shaped slit while its film runs past without stopping, and the film comes toward you as a tunnel whose walls are the liquid, a moment later all the way down. It runs faster as the song builds; a kick is a bright band down the walls.',
+    description: 'A camera films the liquid through a ring-shaped slit while its film runs past without stopping, and the film falls away from you down a tunnel whose walls are the liquid, a moment older all the way down. The newest film is at the rim, so the drums are seen as they are played: a kick is a flash of the lamp, a snare a pink gel dropped in front of it, a hi-hat the shutter\'s dark hairline, each a ring that runs off down the walls.',
     from: 'classical-vibe',
     settings: {
-      slitScan: 1, glassSmear: 0, melodyWalk: 0, slitShape: 'tunnel', slitSpeed: 0.9, slitReach: 1, slitAt: 0.55, slitSweep: 0.8, slitTurn: 0.25,
-      sceneMappings: slit(0.5, 0.3),
+      /*
+        The dish is not tipped or squeezed on the beat here. The film shows the liquid a frame at a
+        time, 50 pixels of wall to a frame at the rim, so a streak the beat throws sideways comes out
+        as a row of dashes, a saw's edge (the app's films of a song with a drop, 2026-12-24; the
+        steady song's had none). The drums are on the lamp, the gel and the shutter instead.
+      */
+      plateRock: 0, beatSqueeze: 0,
+      slitScan: 1, glassSmear: 0, melodyWalk: 0, slitShape: 'tunnel', slitSpeed: 1.5, slitReach: 1, slitAt: 0.55, slitSweep: 0.5, slitTurn: 0.25,
+      sceneMappings: slit(0.5),
     },
   },
   {
     id: 'slit-gate',
     name: 'Slit Gate',
-    description: 'Two straight slits and two walls of streaked liquid that meet at a line and roll slowly over, the way the star gate was filmed for the cinema in 1968. It runs faster as the song builds; a kick is a bright band down both walls.',
+    description: 'Two straight slits and two walls of streaked liquid that run away from you to the line they meet at and roll slowly over, the way the star gate was filmed for the cinema in 1968. The drums are bands down both walls as they are played: a kick the lamp\'s flash, a snare a pink gel, a hi-hat the shutter\'s hairline.',
     from: 'saffron-lace',
     settings: {
       // No dish edge: its slits run the width of the frame, so their ends filmed the black past Saffron Lace's rim, and the walls, folded, drew it as crooked black cracks running to the line.
       dishVignette: 0,
-      slitScan: 1, glassSmear: 0, slitShape: 'gate', slitSpeed: 1.1, slitReach: 1, slitAt: 0.4, slitSweep: 0.8, slitTurn: 0.12,
-      sceneMappings: slit(0.5, 0.3),
+      slitScan: 1, glassSmear: 0, slitShape: 'gate', slitSpeed: 1.5, slitReach: 1, slitAt: 0.4, slitSweep: 0.8, slitTurn: 0.12,
+      sceneMappings: slit(0.5),
     },
   },
 ];
@@ -126,14 +162,15 @@ export function layCutLooks(looks: Preset[]): void {
  * The two filmed through a slit, copied after every other pass as the video
  * looks are (presetsVideo.ts), because one of them films the owner's Classical
  * Vibe, which is laid last. What the liquid does with the song it still does,
- * all but the drum hits on its own dials: a look carries three fast cords at most
- * (`npm run soundpatch`), and the lamp's is the one that is seen here.
+ * all but the drum hits and the bands on its own dials: a look carries three
+ * fast cords at most (`npm run soundpatch`), and the slit's three are the ones
+ * that are seen here.
  */
 export function laySlitLooks(looks: Preset[]): void {
   for (const d of CUT_LOOKS) {
     const from = looks.find(p => p.id === d.from);
     if (!filmed(d) || !from || looks.some(p => p.id === d.id)) continue;
-    const kept = (from.settings.sceneMappings ?? []).filter(m => (m.source !== 'hits' || m.role) && m.setting !== 'glassSmear' && m.setting !== 'melodyWalk');
+    const kept = (from.settings.sceneMappings ?? []).filter(m => (m.source === 'sound' || m.role) && m.setting !== 'glassSmear' && m.setting !== 'melodyWalk');
     looks.push({ id: d.id, name: d.name, description: d.description, settings: { ...from.settings, ...d.settings, sceneMappings: [...kept, ...(d.settings.sceneMappings ?? [])] } });
   }
 }
