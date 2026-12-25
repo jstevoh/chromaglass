@@ -8,7 +8,7 @@ kept awake, is the offline copy complete, is the controller there, what is the G
 each answered somewhere different, and the load-in card (R4-card: Live | Test pattern, Identify)
 sat on Load-in's plate bar only. This PR gathers them into one list with one verdict.
 
-`src/lib/showReady.ts` is the list as a pure function. `showReady(signals)` takes what one page
+`src/lib/show/showReady.ts` is the list as a pure function. `showReady(signals)` takes what one page
 has read and returns seven lines (Sound, Projector, Wall, Awake, Offline copy, MIDI, Plate),
 each `ok`, `warn`, `fail` or `unknown`, each with a sentence saying what it read and, when it is
 not `ok`, the control to press, named as the app names it. The verdict is the worst line:
@@ -21,7 +21,7 @@ over unread lines names them ("Ready once you have looked at 1 thing; still read
 `src/app/readyNow.ts` gathers the live readings (`useShowReady`): the stores that already exist
 (projector, outputs, sound, the lost input), three readings no store held (engine status, the
 deaf ear, the wake lock, published by `useDeskHandlers`), the wall window's fill
-(`src/lib/wallFill.ts`, published by `useCastSession`), the level sampled every 250 ms while a
+(`src/lib/show/wallFill.ts`, published by `useCastSession`), the level sampled every 250 ms while a
 list is on screen, and the offline copy counted from the worker's cache against the build's
 manifest every 5 s until it is whole. `src/components/ReadyPanel.tsx` draws it: the Ready panel
 on the desk (an own panel in the Stage group, found in the panel browser and by search), and
@@ -64,10 +64,7 @@ Stage panels (77 of 78 before the name was added; the six earlier ids are held a
   `showready`, the panel by `panelkinds`, the phone card's place by `switches` and `phone`
   walking the sheet. A page check that plants a silent ear and reads `ready-line-sound` turn
   red would close the wiring.
-- **54r-6g** (S, open) `src/lib/README.md` is 52 bytes under the 102,400 byte limit after this
-  PR (main's was 101,705 when it merged in, and the Ready list's words were cut from 840 to 643
-  bytes to fit). The next export named there fails `npm run sizes`: split the file as a pure
-  move, by its bold paragraphs, in a PR of its own.
+- **54r-6g** (S, open) `src/lib/README.md` is 102,440 bytes on main, 40 over the 102,400 byte limit (two merges each fitted alone), so `npm run sizes` is red on any pull request that resizes it; this one was red at 102,791 and again at 103,083 as main moved under it. This PR leaves that file as main has it and puts the Ready list's two modules and their words in `src/lib/show/`, the first folder under `src/lib` with a README of its own, which `npm run readmes` already reads. Split `src/lib/README.md` as a pure move in a PR of its own, by its bold paragraphs, either into folders like this one or into files beside it that `scripts/readmedrift.mjs` learns to read.
 
 ## Notes
 

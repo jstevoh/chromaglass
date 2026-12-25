@@ -1,7 +1,7 @@
 import { memo, useCallback } from 'react';
 import { askProjector, useProjectorNow } from '../app/projectorNow';
 import { useShowReady } from '../app/readyNow';
-import type { ReadyState } from '../lib/showReady';
+import type { ReadyState } from '../lib/show/showReady';
 import { Button, Segmented } from './ui';
 
 const WALL_TEST_OPTIONS = [['live', 'Live'], ['test', 'Test pattern']] as const;
@@ -42,7 +42,7 @@ const WORD: Record<ReadyState, string> = { ok: 'fine', warn: 'look', fail: 'fix'
  * switch that takes it down should be under the sentence that asks for it.
  *
  * It takes no props and decides nothing: `useShowReady()` gathers the
- * readings and lib/showReady.ts holds every rule and every sentence
+ * readings and lib/show/showReady.ts holds every rule and every sentence
  * (`npm run showready` proves those against known answers). One component
  * for the desk's panel and the phone's card (`phone` only makes the two
  * controls a thumb's height), because the phone shares and never forks.

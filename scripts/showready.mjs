@@ -2,7 +2,7 @@
 /**
  * "Ready for the show" (PLAN 54r-6), measured with known answers: the list
  * the desk's Ready panel and the phone's Ready card both draw
- * (src/lib/showReady.ts) is given a show night whose state is known, and what
+ * (src/lib/show/showReady.ts) is given a show night whose state is known, and what
  * it says is compared with what is so.
  *
  *   npm run showready
@@ -38,7 +38,7 @@
  * docs/plan/needs/54r-6-ready-on-the-rig.md. What it does hold is that, given
  * true readings, the verdict is the right one.
  */
-import { showReady, soundMoving, readyCache, READY_SOUND_READS, READY_SLOW_STEPS } from '../src/lib/showReady.ts';
+import { showReady, soundMoving, readyCache, READY_SOUND_READS, READY_SLOW_STEPS } from '../src/lib/show/showReady.ts';
 
 let passed = 0, failed = 0;
 const check = (name, ok, detail = '') => { if (ok) passed++; else failed++; console.log(`${ok ? ' ok ' : ' FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`); };

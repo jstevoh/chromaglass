@@ -2,7 +2,7 @@
  * "Ready for the show" (PLAN 54r-6): the readings the Ready list is made
  * from, gathered in one place, and `useShowReady()`, which the desk's Ready
  * panel and the phone's Ready card both call. The rules and the sentences
- * are lib/showReady.ts's; nothing here decides what is ready.
+ * are lib/show/showReady.ts's; nothing here decides what is ready.
  *
  * Why a holder, as inputLostNow.ts and projectorNow.ts are: the panel is
  * drawn with no props (`PanelBody`'s own panels are, and a panel that took
@@ -12,7 +12,7 @@
  * grow (`npm run sizes`), so they are published from an effect in
  * useDeskHandlers.ts, which App() already calls on every layout, the phone's
  * included. Everything else the list needs is already in a holder of its own
- * (projectorNow, outputsNow, soundNow, inputLostNow, lib/wallFill) and is
+ * (projectorNow, outputsNow, soundNow, inputLostNow, lib/show/wallFill) and is
  * read from there, so no state has two owners.
  *
  * What costs something runs only while a Ready list is on screen: the
@@ -25,8 +25,8 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { BASE } from '../lib/basePath';
 import { isPhoneApp } from '../lib/appLink';
 import { isDesktopApp, type EngineStatus } from '../lib/platform';
-import { readyCache, showReady, soundMoving, type ReadyCache, type ReadyReport, type ReadySignals } from '../lib/showReady';
-import { readWallFill, subscribeWallFill } from '../lib/wallFill';
+import { readyCache, showReady, soundMoving, type ReadyCache, type ReadyReport, type ReadySignals } from '../lib/show/showReady';
+import { readWallFill, subscribeWallFill } from '../lib/show/wallFill';
 import { readLiveAudio } from './earNow';
 import { useInputLost } from './inputLostNow';
 import { midiChosenGone, useOutputsNow } from './outputsNow';

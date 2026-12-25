@@ -3,7 +3,7 @@ import { CAST_CHANNEL, type CastMessage } from '../lib/castProtocol';
 import { castBuildNote, castBuildTag } from '../lib/castBuild';
 import { isDesktopApp } from '../lib/platform';
 import { windowFills } from '../lib/windowFill';
-import { publishWallFill } from '../lib/wallFill';
+import { publishWallFill } from '../lib/show/wallFill';
 import { holdSdr } from '../lib/screenRange';
 import { isMetalWall, metalProjectorChosen, openMetalProjector, subscribeMetalProjector, wallKindOf } from '../lib/metalProjector';
 import { stageMoved, wallWanted } from '../lib/wallKind';
@@ -32,7 +32,7 @@ export function useCastSender(
   useEffect(() => { holdSdr('cast', isCasting); return () => holdSdr('cast', false); }, [isCasting]);
   /** For a window we opened: whether it fills its screen (the browser's own fullscreen, no title bar); null when unknown or not a window. */
   const [windowFullscreen, setWindowFullscreen] = useState<boolean | null>(null);
-  // The Ready list (54r-6) is drawn with no props, far from App(): it reads this from lib/wallFill.ts.
+  // The Ready list (54r-6) is drawn with no props, far from App(): it reads this from lib/show/wallFill.ts.
   useEffect(() => { publishWallFill(windowFullscreen); return () => publishWallFill(null); }, [windowFullscreen]);
   /**
    * The operator said "leave it" to the chip that asks for the projector

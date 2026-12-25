@@ -49,8 +49,8 @@
  * `components/desk/stageMode.ts`), a window that does not fill its screen is
  * `lib/windowFill.ts`'s read, the wake lock's words are the Wall panel's.
  */
-import type { EngineStatus } from './platform';
-import type { MidiNow, ProjectorNow } from './remoteProtocol';
+import type { EngineStatus } from '../platform';
+import type { MidiNow, ProjectorNow } from '../remoteProtocol';
 
 export type ReadyState = 'ok' | 'warn' | 'fail' | 'unknown';
 export type ReadyId = 'sound' | 'projector' | 'card' | 'awake' | 'cache' | 'midi' | 'gpu';
