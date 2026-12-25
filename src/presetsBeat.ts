@@ -311,6 +311,27 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'macro-bead': { color: 'treble', drop: [MIDS_STIR, { setting: 'oilTension', feature: 'tonalMid' }], add: [FIXED_KICK_STIR] },
   'stardust-collapse': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'kickHit' }], add: [FIXED_KICK_STIR, CLAP_PRESS] },
   galaxy: { add: [CLAP_PRESS] },
+  /*
+    Saffron Lace on the beat (59-38c). The owner's note on it in the rating round of 2026-12-23
+    was "a little more movement on the beat". Its hands all act in its small soap pool, and the
+    kick's own cords (Plate Pressure, the bottle's bloom) move next to nothing a film can see:
+    what changed on a hit was mostly new dye landing. So it takes a second palm, on the kick, on
+    the spot the bass's palm presses (the soap pool, `area` 1, the whole of it): the pool opens
+    outward on the beat and the lace is as full as before at 10, 25 and 36 s.
+
+    Eighteen ways were filmed in the Mac app to a 125 bpm song. With this one the picture was
+    carried 1.97x as far after a beat or a clap as before it, against 1.30x without (68 hits):
+    beat 1.18x to 1.38x, clap 1.34x to 2.18x, 48% of the change a slide (`npm run beatlock`).
+    A wide or deep palm (depth 0.32 and up at size 0.9, 0.6 at 0.42) wiped the lace to flat
+    yellow; Beat Squeeze and the kick on the glass wiped it too and did not follow the hits;
+    Plate Rock did nothing; a palm on the kick off the pool slid nearly the whole frame one way.
+    A soft palm over the whole plate measured higher (2.38x) but left the lace thinner at the
+    upper right, and may read as the picture pumping.
+
+    Lace Mandala is Saffron Lace through a mirror and leaves this palm out (presetsKinds.ts);
+    Slit Gate is copied from it without any look's own hits (presetsCut.ts `laySlitLooks`).
+  */
+  'saffron-lace': { add: [{ ...onHit('kickHit', 'areaPress', 0.6, 0.12), attack: 0.02, size: 1, area: 1, masters: ['audioImpact'] }] },
   'fractal-dream': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'snareHit' }], add: [{ ...FIXED_KICK_STIR, feature: 'snareHit' }] },
 };
 
