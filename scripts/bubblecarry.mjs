@@ -264,7 +264,7 @@ const runIn = (page, cfg) => page.evaluate(async (cfg) => {
   let put = null, putCells = null;
   for (let k = 0; k < STEPS; k++) {
     const at = where(k);
-    if (cfg.kind !== 'none') s.setBubbles(new Float32Array([at.x, at.y, at.r, 1]), 1, 0.25, new Float32Array(4));
+    if (cfg.kind !== 'none') s.setBubbles(new Float32Array([at.x, at.y, at.r, 1]), 1, new Float32Array(4));
     await lab.step(1, over);
     if (k === 0) { put = await sums(); putCells = cells; }
   }
@@ -282,7 +282,7 @@ const runIn = (page, cfg) => page.evaluate(async (cfg) => {
   if (lab.thinLive()) throw new Error('the plate is on the thin gap: this check reads the old plate');
   let popped = null;
   if (cfg.pop) {
-    s.setBubbles(new Float32Array(4), 0, 0.25, new Float32Array(4));
+    s.setBubbles(new Float32Array(4), 0, new Float32Array(4));
     await lab.step(30, over);
     popped = await sums();
   }

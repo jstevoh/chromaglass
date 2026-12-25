@@ -102,7 +102,7 @@ try {
     const got = await page.evaluate(async ({ raft, STEPS, SIZE, STIR }) => {
       if (STIR > 0) turn(STIR);
       const list = raft.flatMap((b) => [b.x, b.y, b.r, 1]);
-      lab.solver().setBubbles(new Float32Array(list), raft.length, 0.25, new Float32Array(raft.length * 4));
+      lab.solver().setBubbles(new Float32Array(list), raft.length, new Float32Array(raft.length * 4));
       await lab.step(STEPS, { bubbleClear: 1 });
       const [dye, vel] = [await lab.field('dye'), await lab.field('vel')];
       const shot = async (over) => {

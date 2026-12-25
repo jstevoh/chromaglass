@@ -125,7 +125,7 @@ try {
     for (let k = 0; k < STEPS; k++) {
       if (k % 10 === 0) lab.sheetPress(0.3 + 0.4 * rndA(), 0.3 + 0.4 * rndA(), KICK, 1e-6);
       // A bubble on the plate's middle, over the drops, and drifting a little.
-      if (plate === 'air') s.setBubbles(new Float32Array([0.4 + 0.2 * k / STEPS, 0.5, 0.06, 1]), 1, 0.25, new Float32Array(4));
+      if (plate === 'air') s.setBubbles(new Float32Array([0.4 + 0.2 * k / STEPS, 0.5, 0.06, 1]), 1, new Float32Array(4));
       lab.sheetStep();
       lab.flush();
       if (k === STEPS - 1) {

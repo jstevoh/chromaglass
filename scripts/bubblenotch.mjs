@@ -113,7 +113,7 @@ const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS, WHITE, BLA
   lab.flush(DT); await lab.step(10, over, true);
   // The pocket, a straw's, grown into the body's side a cell and a half deep, then held.
   const R = 0.05, X = BX + BR + R - 0.012;
-  const lay = (r) => lab.solver().setBubbles(new Float32Array([X, BY, r, 1]), 1, 0.25, new Float32Array([0, 0, 1.3, 0.5]));
+  const lay = (r) => lab.solver().setBubbles(new Float32Array([X, BY, r, 1]), 1, new Float32Array([0, 0, 1.3, 0.5]));
   for (let k = 1; k <= 20; k++) { lay(R * k / 20); await lab.step(1, { ...over, bubbleClear: 1 }); }
   await lab.step(30, { ...over, bubbleClear: 1 });
   const cx = X - 0.02;

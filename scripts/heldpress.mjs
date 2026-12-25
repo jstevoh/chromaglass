@@ -366,7 +366,7 @@ try {
     if (trapped) {
       const packed = new Float32Array(BUBBLES.length * 4);
       BUBBLES.forEach(([x, y, r], i) => packed.set([x, y, r / 384, 1], i * 4));
-      lab.solver().setBubbles(packed, BUBBLES.length, 0.25, new Float32Array(BUBBLES.length * 4));
+      lab.solver().setBubbles(packed, BUBBLES.length, new Float32Array(BUBBLES.length * 4));
       AT = [BUBBLES.reduce((a, b) => a + b[0], 0) / BUBBLES.length * L, BUBBLES.reduce((a, b) => a + b[1], 0) / BUBBLES.length * L];
     }
     // The far plate: every cell more than a third of the plate from the press.

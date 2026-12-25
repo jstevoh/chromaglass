@@ -148,7 +148,7 @@ try {
       // liquid by whatever small light the camera's wall adds over it.
       lab.dyeDisc(0.5, 0.5, 0.6, DIM, 0.4);
       lab.flush(); await lab.step(2);
-      lab.solver().setBubbles(new Float32Array([x, y, r / N, 1]), 1, 0.05, new Float32Array(4));
+      lab.solver().setBubbles(new Float32Array([x, y, r / N, 1]), 1, new Float32Array(4));
       await lab.step(2, { plateCurve: curve });
       const sq = await lab.squeeze();
       // No readback is an error, not a gap of nothing.

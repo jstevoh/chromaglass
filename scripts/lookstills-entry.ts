@@ -561,9 +561,9 @@ const lookStillsApi = {
             const ty = Number.isFinite(fluid.tiltY) ? fluid.tiltY : swingY * HOLD_TILT;
             stepPlateBubbles(bubbles, fluid, stepSettings, dt, tx, ty);
             const live = Math.min(bubbles.bubbles.length, MAX_BUBBLES);
-            solver.setBubbles(bubbles.packed, live, 0.25, bubbles.packedFinger);
+            solver.setBubbles(bubbles.packed, live, bubbles.packedFinger);
           } else {
-            solver.setBubbles(bubbles.packed, 0, 0.25, bubbles.packedFinger);
+            solver.setBubbles(bubbles.packed, 0, bubbles.packedFinger);
           }
         }
 

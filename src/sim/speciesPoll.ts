@@ -207,5 +207,5 @@ export function syncBubblesGpu(lead: FluidSimulation | undefined, bubbles: Bubbl
   if (!(gpu instanceof WebGPUFluid)) return;
   if (bubbles.bubbles.length <= 0 && !gpu.airLive) return;
   const live = Math.min(bubbles.pack(), MAX_BUBBLES);
-  gpu.setBubbles(bubbles.packed, live, 0.25, bubbles.packedFinger);
+  gpu.setBubbles(bubbles.packed, live, bubbles.packedFinger);
 }

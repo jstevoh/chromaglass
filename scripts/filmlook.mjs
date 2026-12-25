@@ -136,7 +136,7 @@ async function scene(labels) {
     const Ca = 3e-5 * Math.pow(10, k / (sizes.length - 1));
     rim[k * 4 + 3] = Math.log10(Math.cbrt(Ca * Ca) / 1e-4) / span;
   });
-  lab.solver().setBubbles(new Float32Array(bs), sizes.length, 0.05, rim);
+  lab.solver().setBubbles(new Float32Array(bs), sizes.length, rim);
   await lab.step(3);
   const QUIET = { macroCells: 0, macroLacing: 0, macroDepth: 0, macroEdgeDetail: 0, macroRelief: 0 };
   const views = {
@@ -167,7 +167,7 @@ async function scene(labels) {
   */
   if (want('closeup1T')) {
     rim.fill(0); for (let k = 0; k < sizes.length; k++) rim[k * 4 + 3] = 1;
-    lab.solver().setBubbles(new Float32Array(bs), sizes.length, 0.05, rim);
+    lab.solver().setBubbles(new Float32Array(bs), sizes.length, rim);
     await lab.step(3);
     const [quiet, cam] = views.closeup, at = { ...cam, time: T };
     await shot('closeupNoneT', { ...quiet, iridescence: 0 }, { ...at, bubbles: 0 });

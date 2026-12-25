@@ -195,8 +195,8 @@ try {
       if (k % 30 === 0) lab.sheetPress(0.3 + 0.4 * rnd(), 0.3 + 0.4 * rnd(), KICK, 1e-6);
       if (air && k % 60 === 0) { bx = 0.25 + 0.3 * rndB(); by = 0.3 + 0.4 * rndB(); }
       const x = bx + 0.2 * (k % 60) / 60;
-      if (air && k < n - 60) s.setBubbles(new Float32Array([x, by, 0.045, 1]), 1, 0.25, new Float32Array(4));
-      else if (air && k === n - 60) s.setBubbles(new Float32Array(4), 0, 0.25, new Float32Array(4));
+      if (air && k < n - 60) s.setBubbles(new Float32Array([x, by, 0.045, 1]), 1, new Float32Array(4));
+      else if (air && k === n - 60) s.setBubbles(new Float32Array(4), 0, new Float32Array(4));
       lab.sheetStep();
       lab.flush();
       await lab.step(1, { ...o, rockX: ROCK * Math.sin(2 * Math.PI * t / 3), rockY: ROCK * Math.cos(2 * Math.PI * t / 3) }, true);

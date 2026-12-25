@@ -233,7 +233,7 @@ try {
     {
       const N = 128, x = 0.3, y = 0.5;
       await lab.create(N); lab.flush(); await lab.step(2);
-      lab.solver().setBubbles(new Float32Array([x, y, 14 / N, 1]), 1, 0.05, new Float32Array(4));
+      lab.solver().setBubbles(new Float32Array([x, y, 14 / N, 1]), 1, new Float32Array(4));
       await lab.step(2);
       const cam = { ...BACK, bubbles: 1, cx: x, cy: y, zoom: 1, macroAmount: 0 };
       o.bubbleB = await r({ ...TWO, projCross: 1 }, cam);

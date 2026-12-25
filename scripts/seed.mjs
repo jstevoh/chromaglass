@@ -483,7 +483,7 @@ if (process.argv.includes('--lab')) {
       for (const b of p.blobs) lab.dye(b.x, b.y, b.r, b.rgb, b.d);
       for (const k of p.kicks) lab.vel(k.x, k.y, 0.08, k.v);
       lab.flush();
-      lab.solver().setBubbles(new Float32Array(p.bubbles.packed), p.bubbles.count, 0.8, new Float32Array(p.bubbles.finger));
+      lab.solver().setBubbles(new Float32Array(p.bubbles.packed), p.bubbles.count, new Float32Array(p.bubbles.finger));
       await lab.step(90);
       const dye = await lab.field('dye');
       const px = await lab.render(160, {}, { bubbles: 0.8 });

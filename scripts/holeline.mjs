@@ -228,7 +228,7 @@ const measure = (page) => page.evaluate(async ({ N, SIZE, SIZES, MOVED, HALO_OUT
   lab.flush(); await lab.step(10);
   const holes = SIZES.map((r, i) => ({ x: 0.3 + i * 0.09, y: 0.5, r: r / N }));
   const list = holes.flatMap((h) => [h.x, h.y, h.r, 1]);
-  lab.solver().setBubbles(new Float32Array(list), holes.length, 0.25, new Float32Array(holes.length * 4));
+  lab.solver().setBubbles(new Float32Array(list), holes.length, new Float32Array(holes.length * 4));
   await lab.step(2, { bubbleClear: 1 });
   const halo = [], plateA = await dials();
   for (const h of holes) {
@@ -346,7 +346,7 @@ const glow = (page) => page.evaluate(async ({ N, SIZE, SIZES, HOLE_FROM, HOLE_TO
   // where its v says (the display's rows), so the pixel it was cut at is found
   // by asking which of the two candidates is not dye. It is not reported as a hole.
   holes.push({ x: C, y: C - R + 16 / N, r: 3 / N, aside: true });
-  lab.solver().setBubbles(new Float32Array(holes.flatMap((h) => [h.x, h.y, h.r, 1])), holes.length, 0.25, new Float32Array(holes.length * 4));
+  lab.solver().setBubbles(new Float32Array(holes.flatMap((h) => [h.x, h.y, h.r, 1])), holes.length, new Float32Array(holes.length * 4));
   await lab.step(2, { bubbleClear: 1 });
   const on = await shot({}), off = await shot({ edgeRelief: 0 });
   const rgb = (p, i) => [p[4 * i], p[4 * i + 1], p[4 * i + 2]];

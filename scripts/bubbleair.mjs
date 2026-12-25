@@ -323,7 +323,7 @@ const runIn = (page, cfg) => page.evaluate(async (cfg) => {
     return out;
   };
   const t0 = await read(0.5, 0.5, cfg.r ?? 0.05);
-  const put = (x, y, rr) => s.setBubbles(new Float32Array([x, y, rr, 1]), 1, 0.25, new Float32Array(4));
+  const put = (x, y, rr) => s.setBubbles(new Float32Array([x, y, rr, 1]), 1, new Float32Array(4));
   let at = { x: 0.5, y: 0.5, r: cfg.r ?? 0.05 };
   for (let k = 0; k < 60; k++) {
     if (cfg.kind === 'move') at = { x: 0.4 + 0.2 * k / 60, y: 0.5, r: 0.04 };
@@ -335,7 +335,7 @@ const runIn = (page, cfg) => page.evaluate(async (cfg) => {
   const held = await read(at.x, at.y, at.r);
   const how = { species: s.lastSpeciesCarry, maze: !!s.mazeReady && !!s.phaseMuT };
   if (!cfg.pop) return { t0, held, how };
-  s.setBubbles(new Float32Array(4), 0, 0.25, new Float32Array(4));
+  s.setBubbles(new Float32Array(4), 0, new Float32Array(4));
   await lab.step(30, over);
   return { t0, held, popped: await read(at.x, at.y, at.r), how };
 }, cfg);
@@ -418,7 +418,7 @@ try {
       }
       if (inOil) { lab.solver().addMix(0.5, 0.5, 0.3, { oil: 1 }); lab.addOilDye(pool); } else lab.addDye(pool);
       lab.flush(DT); await lab.step(5, over, true);
-      const put = (rr) => lab.solver().setBubbles(new Float32Array([0.5, 0.5, rr, 1]), 1, 0.25, new Float32Array(4));
+      const put = (rr) => lab.solver().setBubbles(new Float32Array([0.5, 0.5, rr, 1]), 1, new Float32Array(4));
       for (let k = 0; k < 60; k++) { put(0.06 - 0.03 * k / 59); await lab.step(1, over); }
       await lab.step(10, over);
       const d = await lab.field('dye');

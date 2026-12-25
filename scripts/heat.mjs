@@ -541,7 +541,7 @@ try {
       }
       // An air pocket bigger than the disc read, stamped by a step with the lamp off; its share of the cell is the look's Bubble Clear.
       if (bubble > 0) {
-        lab.solver().setBubbles(new Float32Array([0.5, 0.5, 0.2, 1]), 1, 0.05, new Float32Array(4));
+        lab.solver().setBubbles(new Float32Array([0.5, 0.5, 0.2, 1]), 1, new Float32Array(4));
         await lab.step(1, off);
         p.bubbleClear = bubble;
       }
@@ -800,7 +800,7 @@ try {
           lab.breath(96 + 40 * Math.cos(blk), 96 + 40 * Math.sin(blk), 12, Math.cos(blk + k * 0.1), Math.sin(blk + k * 0.1), 3);
           const t = (blk * 30 + k) / 60, list = [];
           for (let b = 0; b < 6; b++) { const a = b * 1.05 + t * 0.8; list.push(0.5 + 0.3 * Math.cos(a), 0.5 + 0.3 * Math.sin(a), 0.035, 1); }
-          lab.solver().setBubbles(new Float32Array(list), 6, 0.25, new Float32Array(24));
+          lab.solver().setBubbles(new Float32Array(list), 6, new Float32Array(24));
           lab.glassStep();
           lab.flush(); await lab.step(1, over, true);
         }

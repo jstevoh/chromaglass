@@ -114,7 +114,7 @@ const owedCheck = (id, name, ok, detail, mainState) => {
       await lab.create(256);
       const solver = lab.solver();
       const cx = 0.6, cy = 0.4, r = 0.06;
-      solver.setBubbles(new Float32Array([cx, cy, r, 1]), 1, 0.1, new Float32Array([fing, 11, 0.7, 0]));
+      solver.setBubbles(new Float32Array([cx, cy, r, 1]), 1, new Float32Array([fing, 11, 0.7, 0]));
       await lab.step(1);
       const air = await solver.readAir();
       const n = air.n;
