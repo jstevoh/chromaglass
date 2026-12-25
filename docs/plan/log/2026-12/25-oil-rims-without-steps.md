@@ -1,0 +1,43 @@
+# 13-native-1h-2i: the square steps along the oil's edges
+
+Ships: 13-native-1h-2i
+
+With the wall fed its true 3840x2160, every edge of oil on it stood in square steps about eight pixels
+each: one cell of the 512² grid. They were in the liquid, not in the picture. The display reads every
+field smoothly between cells, a drawn circle comes back round through it, and the lay is smooth too.
+The steps grew in the solver, in Classic's first three.
+
+What grew them was the oil's surface tension following three different laws along one edge: a body's (its
+whole pull), a thread's (slowed, 47z-2d) and a held film's (its whole pull, spread by a third field,
+47p-7c-2w-d-3f). Every cell read for itself which it was, and a rim passes from one to the next many
+times. Where the law changes the pressure jumps, the jump pushes one cell of the rim out past its
+neighbour, and the tension that should take the tooth back is the thing the two laws disagree about.
+A real rim has one tension all the way round.
+
+So the held film has no law of its own now. Film Hold's push is a pressure in the film, so it is laid
+where the tension is, at the same face, as one more term of the edge's own pressure jump. It was a force
+at the cells before, and two forces that nearly cancel do not cancel when they are read in two places.
+Which law an edge has, a body's or a thread's, is voted by the edge round it, on every grid from 384² up.
+The films' own kind, its walk along the edge and the constants that tuned them are gone.
+No control changed, so the phone and the desks have nothing new.
+
+`npm run edgesteps` (new) lays Classic's plate, takes three steps and measures how far the rim strays
+from its own smooth line, in cells: the rms over every rim, and the 95th percentile.
+
+| | before | after |
+| --- | --- | --- |
+| 512², the wall's grid | 0.136 / 0.310 | 0.027 / 0.057 |
+| 384² | 0.130 / 0.295 (the vote off) | 0.029 / 0.062 |
+| round drops, which have no steps | 0.015 | 0.015 |
+
+@@GUARDS@@
+
+## Found
+- **13-native-1h-2i-1** (S, open): under S 8 (256² at sixty steps a second) each cell still reads its own
+  law, so a 256² grid keeps some of its stair. With the vote on there the plate was livelier: `npm run
+  substeps`' plate moved 23.7 grids over sixty steps with 33 cells at the fastest and one step capped,
+  against 14.7, 17 and none with each cell's own read. It starts as single teeth where a blob's convex
+  corner is voted whole. Why a corner minds at S 3.77 and not at 12.7 is not traced. The stage and the
+  desktop open at 512² and the governor's next grid is 384², so this reaches only the smallest grid.
+- **13-native-1h-2i-2** (S, open): the wall itself, before and after, at 3840x2160: the picture of an edge
+  one to one and the frames a second. Needs `docs/plan/needs/13-native-1h-2i-2-mbp.md`.

@@ -25,9 +25,13 @@
   at the two finest grids the wall runs at, and reads how far the oil's half
   contour strays from its own smooth line, in cells:
 
-    1. the reading's known answer: round drops, drawn with the soft rim the
+    1. the reading's known answers: round drops, drawn with the soft rim the
        solver holds, stray by less than ROUND_MOST. They have no steps, so
-       this is what the reading itself adds.
+       this is what the reading itself adds. And a drop with teeth four cells
+       apart, as tall as the reported stair's, reads as that stair does.
+       The smooth line follows any wave of SMOOTH cells or longer, so this
+       reads teeth up to about 8 cells apart and is blind to a slower ripple
+       (10 to 16 cells apart reads as a round drop).
     2. at 512² the rims stray by at most RIM_MOST after three steps.
     3. so do they at 384², where the wall steps down to under load.
     4. the control: at 384² with every cell picking its own law again, they
@@ -53,6 +57,24 @@ const GRID = 192, STEPS = 3;
   for other rounding on another machine; the stair is well over twice it.
 */
 const ROUND_MOST = 0.02, RIM_MOST = 0.05, STAIR_LEAST = 0.08;
+/*
+  A stair on a tenth of the rim, where one law met another, hides in an rms:
+  teeth on 8% of a made drop's rim read 0.047, inside RIM_MOST, and 0.124 at
+  the 95th percentile. The good runs read 0.057 and 0.062 there, the stair
+  0.295 to 0.311.
+*/
+const TOOTH_MOST = 0.10;
+/*
+  The lay itself strays 0.042, inside RIM_MOST, so a plate that never stepped
+  would pass on the bars alone. Three steps of tension smooth it to 0.64 of
+  that, and a stepped plate is asked to be at least a tenth smoother.
+*/
+const SMOOTHED = 0.9;
+/*
+  Classic's rims come to 10950 cells at 512² and 6783 at 384². A run that lost
+  a fifth of them has lost its oil and not its steps.
+*/
+const RIM_LEAST = { 512: 8700, 384: 5400 };
 const LEAST_LENGTH = 25;   // cells round: a drop smaller than this has no straight rim to stray from
 const SMOOTH = 9;          // cells: the shortest wave of a rim's smooth line, over a tooth and its gap, under the drops' own shape
 const FINE = 4;            // samples a cell, across the field and along the rim
@@ -164,6 +186,15 @@ const say = (r) => `${r.rms.toFixed(4)} cells rms, ${r.p95.toFixed(4)} at the 95
   }
   const round = stray(f, n), around = 2 * Math.PI * (12 + 30 + 21);
   line(round.rms <= ROUND_MOST && Math.abs(round.length - around) < 0.05 * around, `1. round drops stray ${say(round)} (at most ${ROUND_MOST}, and ${around.toFixed(0)} cells round by their radii)`);
+
+  // And one drop with the reported stair on it: 47 teeth round a radius of 30, four cells apart, 0.19 of a cell high (0.134 rms).
+  f.fill(0);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const dx = x - 128.4, dy = y - 127.7;
+    f[y * n + x] = 0.5 - 0.5 * Math.tanh(Math.hypot(dx, dy) - 30 - 0.19 * Math.cos(47 * Math.atan2(dy, dx)));
+  }
+  const toothed = stray(f, n);
+  line(toothed.rms >= 0.10 && toothed.rms <= 0.14 && toothed.p95 > TOOTH_MOST, `   a drop with teeth of 0.134 rms strays ${say(toothed)} (0.10 to 0.14, and past ${TOOTH_MOST} at the 95th percentile)`);
 }
 if (process.argv.includes('--reading')) process.exit(failed ? 1 : 0);
 
@@ -212,7 +243,7 @@ const cellsPick = {
 async function run(n, plugins, tag) {
   const { page, close } = await openLab({ plugins, tag });
   try {
-    const oil = await page.evaluate(async ({ n, lay, steps }) => {
+    const { laid, stepped } = await page.evaluate(async ({ n, lay, steps }) => {
       await lab.create(n, n);
       const sv = lab.solver(), s = lab.look('classic').settings;
       for (const m of lay.mixes) sv.addMix(m.x, m.y, m.r, { oil: m.oil });
@@ -220,21 +251,26 @@ async function run(n, plugins, tag) {
       const over = { thinGap: 1, advection: s.advection, plateCurve: s.plateCurve, depthDrag: s.depthDrag, platePressure: s.platePressure,
         oilTension: s.oilTension, oilBodies: s.oilBodies, filmHold: s.filmHold, diff: s.diffusionRate };
       if (!(over.oilTension > 0 && over.oilBodies > 0)) throw new Error('edgesteps: Classic holds no oil in tension');
+      const oil = async () => {
+        const mix = await lab.chemistry('mix'), each = mix.data.length / (mix.n * mix.n);
+        return Array.from({ length: mix.n * mix.n }, (_, i) => mix.data[i * each]);
+      };
+      const laid = await oil();
       await lab.step(steps, over, true);
-      const mix = await lab.chemistry('mix'), each = mix.data.length / (mix.n * mix.n);
-      return Array.from({ length: mix.n * mix.n }, (_, i) => mix.data[i * each]);
+      return { laid, stepped: await oil() };
     }, { n, lay: layLook(n), steps: STEPS });
-    if (oil.length !== n * n) throw new Error(`edgesteps: the oil came back as ${oil.length} cells, not ${n}²`);
-    return stray(oil, n);
+    if (laid.length !== n * n || stepped.length !== n * n) throw new Error(`edgesteps: the oil came back as ${stepped.length} cells, not ${n}²`);
+    return { ...stray(stepped, n), laid: stray(laid, n).rms };
   } finally { await close(); }
 }
 
 const t0 = Date.now();
 const [wall, less, ctl] = await Promise.all([run(512, [], 'edgesteps-512'), run(384, [], 'edgesteps-384'), run(384, [cellsPick], 'edgesteps-control')]);
-const RIM_LEAST = 1000;   // cells: Classic lays several thousand; an empty plate has nothing to stray
-line(wall.rms <= RIM_MOST && wall.length >= RIM_LEAST, `2. Classic at 512² after ${STEPS} steps: the oil's rims stray ${say(wall)} (at most ${RIM_MOST})`);
-line(less.rms <= RIM_MOST && less.length >= RIM_LEAST, `3. Classic at 384²: ${say(less)} (at most ${RIM_MOST})`);
+const smooth = (r, n) => r.rms <= RIM_MOST && r.p95 <= TOOTH_MOST && r.rms <= SMOOTHED * r.laid && r.length >= RIM_LEAST[n];
+const bars = (r, n) => `at most ${RIM_MOST} and ${TOOTH_MOST}, under ${SMOOTHED} of the lay's own ${r.laid.toFixed(4)}, over at least ${RIM_LEAST[n]} cells`;
+line(smooth(wall, 512), `2. Classic at 512² after ${STEPS} steps: the oil's rims stray ${say(wall)} (${bars(wall, 512)})`);
+line(smooth(less, 384), `3. Classic at 384²: ${say(less)} (${bars(less, 384)})`);
 if (!controlTook) throw new Error('edgesteps: the control lab was not built on the vote\'s line');
-line(ctl.rms >= STAIR_LEAST, `4. control, each cell picking its own law at 384²: ${say(ctl)} (must be at least ${STAIR_LEAST})`);
+line(ctl.rms >= STAIR_LEAST && ctl.length >= RIM_LEAST[384], `4. control, each cell picking its own law at 384²: ${say(ctl)} (must be at least ${STAIR_LEAST}, over at least ${RIM_LEAST[384]} cells)`);
 console.log(`(${((Date.now() - t0) / 60000).toFixed(1)} min)`);
 if (failed) { console.log(`${failed} FAIL`); process.exit(1); }

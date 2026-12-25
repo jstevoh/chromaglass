@@ -72,8 +72,10 @@
  *   2. The control: the same run on a lab built with a film's whole pull
  *      laid as a thread's, at the thread's width (lab.mjs's plugins, the
  *      line that says which law an edge is laid by, given the films back;
- *      the run throws if the plugin did not take it) fails ask 1, so the
- *      ask can see the fault.
+ *      the run throws if the plugin did not take it) moves as much at sixty
+ *      and grows too fast at thirty, or is capped there, so the ask can see
+ *      the fault. A control that had stopped the plate shows nothing, and is
+ *      a FAIL.
  *
  * And printed, not asked (it is arithmetic on capSpreadFor): on every grid
  * from 256² to 1024² and every step rate the governor takes, the linear
@@ -185,11 +187,12 @@ const kickA = app.kickDepth(settings.beatSqueeze ?? 0, 0.8, 1) * kp.share;
   whole, as before #1549, the fault this check was written for. A film has
   no kind of its own since 13-native-1h-2i, so the control finds the films
   as the kernel does, by filmPush's own answer (oil across less than
-  FILM_REACH cells of water), and hands those cells KIND_SLOW. Fails loudly
-  if the line it swaps has moved.
+  FILM_REACH cells of water), and lays those cells by the slowed law. Each
+  keeps its own read of its body, so the next step's vote is as it was and
+  only the law changes. Fails loudly if the line it swaps has moved.
 */
 const FILM_LINE = 'let kind = select(own, ownSlow, slowed);';
-const FILM_AS_THREAD = 'let kind = select(select(own, ownSlow, slowed), ${KIND_SLOW}, A.a.z > 0.0 && filmPush(vec2f(p) + 0.5 + g / gl * d, g / gl, drainF, n) != 0.0);';
+const FILM_AS_THREAD = 'let kind = select(own, ownSlow, slowed || (A.a.z > 0.0 && filmPush(vec2f(p) + 0.5 + g / gl * d, g / gl, drainF, n) != 0.0));';
 let controlTook = false;
 const asThread = {
   name: 'films-as-threads',
@@ -254,6 +257,7 @@ const now = await run([], '');
 line(asked(now), `1. the fastest face ${say(now)}: at most ${PACE} times (twice is the step's length), none capped, at least ${MOVING} at sixty`);
 const ctl = await run([asThread], 'filmrate-control');
 if (!controlTook) throw new Error('filmrate: the control lab was not built on the films\' pull line');
-line(!asked(ctl), `2. control, a film's pull whole at the thread's width: ${say(ctl)} (must fail ask 1)`);
+const tooFast = (r) => r.m60 >= MOVING && (r.m30 > PACE * r.m60 || r.late30 > PACE * r.m60 || r.capped > 0);
+line(tooFast(ctl), `2. control, a film's pull whole at the thread's width: ${say(ctl)} (must move at sixty and grow past ${PACE} times or be capped at thirty)`);
 console.log(`(${((Date.now() - t0) / 60000).toFixed(1)} min)`);
 if (failed) { console.log(`${failed} FAIL`); process.exit(1); }
