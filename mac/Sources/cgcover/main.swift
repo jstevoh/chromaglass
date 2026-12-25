@@ -10,17 +10,31 @@
 // mixer or a file window and it lands on top, the show's app no longer active.
 //
 // So the cover has to be a second process, and this is it: an ordinary app with one
-// ordinary titled window at an ordinary level, which comes to the front the way a
-// clicked app does. It draws nothing but a dark grey sheet. The app's check case
-// (`check-cover-app`, CoverCheck.swift) starts it with the show window's frame and
-// hands it the front; the page's question then counts frames at every stage while it
-// is up (scripts/macshell-covered.mjs).
+// window at an ordinary level, which comes to the front the way a clicked app does.
+// It draws nothing but a dark grey sheet. The app's check case (`check-cover-app`,
+// CoverCheck.swift) starts it over the show window and hands it the front; the
+// page's question then counts frames at every stage while it is up
+// (scripts/macshell-covered.mjs).
+//
+// The sheet has no frame, and that is a finding, not a taste. The first cover was a
+// titled window laid exactly on the show window's frame, and on the first reading
+// (2026-12-25, macOS 27.2.1) it took the front, sat above the show window and
+// measured as over 100% of it, yet macOS went on counting the show window as seen
+// (`occlusionState` kept `.visible`) and the page under it kept all 60 of its
+// animation frames a second: a titled window's corners are round, so four small
+// corners of the show window stayed in view, and a window with any of itself in view
+// is not a covered window to the system. What starves a window is the system
+// deciding nothing can see it (13-native-6b-22: a display link in such a window
+// falls to about one frame a second). So the sheet is square, opaque and without a
+// shadow, and whoever starts it asks for a rect a little larger than the window to
+// hide, so that not one point of it is left.
 //
 // Three things keep a forgotten cover off a show Mac. It ends when the app that
 // started it is gone (`--parent`, asked once a second: a killed check leaves no grey
 // sheet on the screen). It ends by itself after `--seconds` (two minutes unless
 // told), because a page that is starved while covered may never get to say "take it
-// off". And it has a title bar with a close button, so a person can always shut it.
+// off". And a click on it or any key shuts it, since it has no close button for a
+// person to reach.
 //
 //   cgcover --rect x,y,w,h [--parent <pid>] [--seconds <n>]
 //
@@ -51,6 +65,16 @@ while words.count >= 2 {
     }
 }
 
+/// A window without a frame cannot take the key by itself; this one says it can, so
+/// that its app becomes the active one the way a clicked app does. A click on it or
+/// a key shuts the cover: there is no close button to reach.
+final class Sheet: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+    override func mouseDown(with event: NSEvent) { exit(0) }
+    override func keyDown(with event: NSEvent) { exit(0) }
+}
+
 /// The cover's one object: it owns the window and the clock that asks for the front,
 /// watches the parent and ends the cover. A target and a selector rather than a
 /// closure, so nothing here depends on which thread a block is thought to run on.
@@ -65,18 +89,22 @@ final class Cover: NSObject {
     init(rect: NSRect, parent: pid_t, seconds: Double) {
         self.parent = parent
         self.seconds = seconds
-        // Titled and closable, at the normal level: the window a clicked app puts on
-        // top, not a panel or a floating sheet (those are what the in-app cover
-        // already measures).
-        window = NSWindow(contentRect: rect, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        // No frame, at the normal level: the level of the window a clicked app puts on
+        // top (a panel or a floating sheet is what the in-app cover already
+        // measures), with square corners so that it hides every point under it (see
+        // the top of this file).
+        window = Sheet(contentRect: rect, styleMask: [.borderless], backing: .buffered, defer: false)
         super.init()
         window.title = "cgcover"
         window.isReleasedWhenClosed = false
         window.isOpaque = true
+        window.hasShadow = false
+        window.level = .normal
         window.backgroundColor = NSColor(white: 0.13, alpha: 1)
-        // The frame asked for is the show window's frame, title bar and all, so the
-        // cover hides exactly it and nothing beside it (a wall window on the same
-        // screen has to stay in view: the check reads that too).
+        // The rect asked for is the cover's own frame, to the point: the app that
+        // starts it has already made it a little larger than the show window and has
+        // kept that much room between the show window and a wall on the same screen
+        // (the wall has to stay in view: the check reads that too).
         window.setFrame(rect, display: true)
     }
 

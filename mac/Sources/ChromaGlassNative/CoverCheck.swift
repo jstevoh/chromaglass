@@ -35,6 +35,10 @@ import CoreGraphics
 extension ShowWindow {
     private static var coverApp: Process?
     private static var beforeClear: NSRect?
+    /// Points by which the cover is larger than the show window on every side. Any
+    /// more than nothing would do for a square sheet; twelve is past the radius of a
+    /// window's corner, so the answer does not hang on how either window is drawn.
+    private static let coverMargin: CGFloat = 12
 
     func coverByAnotherApp(_ said: [String: Any], reply: @escaping (Any?, String?) -> Void) {
         switch (said["op"] as? String) ?? "state" {
@@ -48,12 +52,16 @@ extension ShowWindow {
                 reply(nil, "no cgcover beside the app (swift build --product cgcover)")
                 return
             }
-            let frame = window.frame
             let cover = Process()
             cover.executableURL = tool
             // The cover outlives the reading by a little and no more: it ends itself,
             // so a page starved under it cannot leave it on the screen.
             let life = max(10, (said["seconds"] as? Double) ?? 60)
+            // A little larger than the show window on every side, so that not one
+            // point of it stays in view: macOS starves a window only when it counts
+            // it as covered, and a cover of exactly the window's size was not counted
+            // (cgcover's own notes). `clear` kept this much room free around it.
+            let frame = window.frame.insetBy(dx: -Self.coverMargin, dy: -Self.coverMargin)
             cover.arguments = ["--rect", "\(frame.minX),\(frame.minY),\(frame.width),\(frame.height)",
                                "--parent", "\(ProcessInfo.processInfo.processIdentifier)", "--seconds", "\(life)"]
             do { try cover.run() } catch { reply(nil, "cgcover did not start: \(error.localizedDescription)"); return }
@@ -116,7 +124,9 @@ extension ShowWindow {
             return ["cleared": false, "why": "no room beside the wall", "show": NSStringFromRect(window.frame)]
         }
         if Self.beforeClear == nil { Self.beforeClear = window.frame }
-        window.setFrame(best, display: true)
+        // Inside that room by the cover's margin: the cover is larger than the show
+        // window by that much and must not reach the wall.
+        window.setFrame(best.insetBy(dx: Self.coverMargin, dy: Self.coverMargin), display: true)
         let still = wallWindows().contains { $0.screen == screen && $0.frame.intersects(window.frame) }
         return ["cleared": !still, "moved": true, "show": NSStringFromRect(window.frame)]
     }

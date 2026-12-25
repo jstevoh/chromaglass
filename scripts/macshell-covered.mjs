@@ -73,7 +73,7 @@ if (out.arm === 'plate') {
   if (!out.before || !out.before.byPlate) return JSON.stringify(Object.assign(out, { error: 'the app never said the plate can feed a wall (the helper did not open, or the page has the plate)' }));
   await sleep(5000);
 } else {
-  for (let end = performance.now() + 60000; performance.now() < end && frames() < 120; ) await sleep(250);
+  for (let end = performance.now() + 120000; performance.now() < end && frames() < 120; ) await sleep(250);
   out.before = await m.state();
   if (frames() < 120 || !out.before || !out.before.available) return JSON.stringify(Object.assign(out, { error: 'the page never drew its plate, or this Mac has no Metal wall', frames: frames() }));
   if (out.before.byPlate) return JSON.stringify(Object.assign(out, { error: 'the helper has the plate: this arm is the page-fed wall (CG_METAL_PLATE=0)' }));
@@ -117,6 +117,29 @@ const phase = async () => {
     visibility: document.visibilityState, focus: document.hasFocus(),
   };
 };
+// The clear reading is the bar the covered one is held to, so it must not start while
+// the show is still coming up: on the first reading (2026-12-25, a busy Mac) the
+// engine drew 5 to 26 frames a second for its first fourteen seconds and 60 from the
+// fifteenth, the clear phase fell in the slow part (9.9 new frames a second) and the
+// covered phase after it looked three times better than the clear. So wait, a second
+// at a time, until the wall takes in at least four fifths of what it can be given
+// (the lesser of the page's animation frames and the wall's own refreshes) for three
+// seconds running, and say so with the whole trail if two minutes do not bring it.
+out.warm = [];
+for (let end = performance.now() + 120000, good = 0; good < 3; ) {
+  if (performance.now() > end) return JSON.stringify(Object.assign(out, { error: 'the wall never came up to speed in the clear (frames taken in each second, of the frames on offer): ' + out.warm.join(', ') }));
+  await m.stats(true);
+  const a = read();
+  await sleep(1000);
+  const b = read();
+  const s = await m.stats(false);
+  const w = (s && s.projector && s.projector.wall) || {};
+  const r = (s && s.projector && s.projector.receiver) || {};
+  const took = Math.max(r.received || 0, r.surfaces || 0);
+  const offer = Math.min(b.raf - a.raf, (w.presented || 0) + (w.repeats || 0));
+  out.warm.push(took + '/' + offer);
+  good = offer >= 10 && took >= offer * 0.8 ? good + 1 : 0;
+}
 try {
   out.clear = await phase();
   out.coverOn = await app('check-cover-app', { op: 'on', seconds: ${PHASE_SECONDS + 15} });
@@ -166,9 +189,13 @@ export function judgeCovered(got, arm) {
   // and lost it again to the show (a page that asks for it back) read nothing.
   const on = a.coverOn ?? {};
   const end = a.coverOff?.atEnd ?? {};
-  const held = (c) => c.coverUp === true && c.coverFront === true && c.coverAbove === true && c.coverHides >= 0.95 && c.active === false;
+  // And macOS itself must count the show window as covered (not "seen"): that, not the
+  // rect arithmetic, is what starves a window. The first reading (2026-12-25) had a
+  // cover over 100% of the show window that macOS still saw the window through, and
+  // the page under it kept every animation frame: a reading of nothing.
+  const held = (c) => c.coverUp === true && c.coverFront === true && c.coverAbove === true && c.coverHides >= 0.95 && c.active === false && c.showSeen === false;
   const told = (c) => `cover running ${c.coverUp}, its app in front ${c.coverFront}, its window above the show's ${c.coverAbove} and over ${Math.round((c.coverHides ?? 0) * 100)}% of it, the show's app active ${c.active}, macOS counts the show window as seen ${c.showSeen}`;
-  say('another app\'s window took the front and hid the show window, from the start of the covered reading to its end',
+  say('another app\'s window took the front and hid the show window (macOS counts it as covered), from the start of the covered reading to its end',
     held(on) && held(end), `at the start: ${told(on)}; at the end: ${told(end)}`);
   // The wall this reading is about is the Metal one. With a projector it is on the
   // projector's screen and no cover on the laptop touches it; without, it is a window
@@ -210,6 +237,8 @@ export function coveredCore({ check }) {
   check('covered show, the judge: a wall cut to one frame a second under the cover is red too', same(slow, [4]), `red lines ${JSON.stringify(slow)}`);
   const never = reds(reading({ coverOn: cover({ coverFront: false, active: true }) }));
   check('covered show, the judge: a cover that never took the front is red, though the wall kept up', same(never, [2]), `red lines ${JSON.stringify(never)}`);
+  const through = reds(reading({ coverOn: cover({ showSeen: true }), coverOff: { atEnd: cover({ showSeen: true }) } }));
+  check('covered show, the judge: a cover macOS still sees the show window through is red, though it is over all of it and the wall kept up', same(through, [2]), `red lines ${JSON.stringify(through)}`);
   const lost = reds(reading({ coverOff: { atEnd: cover({ coverAbove: false }) } }));
   check('covered show, the judge: a cover the show window came back over before the end is red', same(lost, [2]), `red lines ${JSON.stringify(lost)}`);
   const part = reds(reading({ coverOn: cover({ coverHides: 0.6 }) }));
@@ -243,7 +272,7 @@ export async function coveredInTheApp({ ask, check, note, root }) {
     built.status === 0 ? '' : `${built.stdout}\n${built.stderr}`.split('\n').filter((l) => /error/.test(l)).slice(0, 8).join(' | '));
   if (built.status !== 0) return;
   const run = async (arm, extra) => {
-    const got = await ask(coveredQuestion(arm), { offline: true, timeoutMs: 240_000, extra });
+    const got = await ask(coveredQuestion(arm), { offline: true, timeoutMs: 360_000, extra });
     // The whole reading on one line, green or red: this check is also how the next
     // person finds which stage stopped, and a green line prints no detail.
     note(`covered show, ${NAMES[arm]}, the reading: ${typeof got.answer === 'string' ? got.answer : JSON.stringify(got.answer)}`);
