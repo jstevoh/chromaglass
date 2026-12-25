@@ -744,6 +744,14 @@
   "learnable": true,
   "help": "How long one trip round the loop takes: short smears, long leaves separate copies marching in step. Needs Video Feedback above 0."
  },
+ "feedbackEdge": {
+  "label": "Loop Edge",
+  "min": 0,
+  "max": 1,
+  "section": "videoloop",
+  "learnable": true,
+  "help": "The screen falls away round and soft at its edge, so a zoomed-out loop shows no straight frame. Needs Video Feedback above 0."
+ },
  "feedbackFocus": {
   "label": "Loop Blur",
   "min": 0,
@@ -2277,6 +2285,14 @@
   "section": "signal",
   "learnable": true,
   "help": "How many lines the relief is drawn with. Needs Scan Relief above 0."
+ },
+ "rasterSmooth": {
+  "label": "Relief Smooth",
+  "min": 0,
+  "max": 1,
+  "section": "signal",
+  "learnable": true,
+  "help": "Averages a line's lift along it: fine-grained liquid draws smooth ridges, not a sawtooth. Needs Scan Relief above 0."
  },
  "rays": {
   "label": "Rays",

@@ -23,6 +23,7 @@
  */
 
 import { PRESETS, RETIRED_PRESETS, findPreset } from '../src/presets.ts';
+import { LAVA_ON_HOLD, LAVA_HELD, HELD_PRESETS } from '../src/lib/lavaHold.ts';
 import { dyeAbsorbance } from '../src/lib/dye.ts';
 import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, PRESET_PHASE_POUR } from '../src/presetPlate.ts';
 import { PRESET_AREAS, plateAreas, areaForBand, areaDye, pointInArea, pickArea } from '../src/lib/plateAreas.ts';
@@ -46,7 +47,12 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? ' ok ' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`);
 };
 
-const ids = PRESETS.map(p => p.id);
+/*
+  The looks on hold (lib/lavaHold.ts, PLAN 54r-1n-n) are presets that exist, out of the
+  list only while they are held: their rows in the tables below are kept on purpose, so
+  they count as looks here and every per-look check still holds them to the same bar.
+*/
+const ids = [...PRESETS, ...HELD_PRESETS].map(p => p.id);
 const liquidIds = new Set(DEFAULT_LIQUID_TYPES.map(l => l.id));
 const behaviourOf = new Map(DEFAULT_LIQUID_TYPES.map(l => [l.id, l.behaviour]));
 
@@ -459,6 +465,21 @@ const behaviourOf = new Map(DEFAULT_LIQUID_TYPES.map(l => [l.id, l.behaviour]));
   check('the quiet looks are quieter than the loud ones',
     Math.max(...still.map(surgeOf)) < Math.min(...loud.map(surgeOf)),
     `${still.map(surgeOf).join('/')} against ${loud.map(surgeOf).join('/')}`);
+}
+
+// ── 5a. A look on hold is offered nowhere and still plays, as its stand-in ──
+{
+  // While held (lib/lavaHold.ts) no list may offer a held look, and a saved
+  // reference to one (a set list, a pad, `?look=`) has to lead to a look that
+  // ships; once the switch is off, every held look is back in the list.
+  const held = Object.keys(LAVA_HELD);
+  const listed = held.filter(id => PRESETS.some(p => p.id === id));
+  const kept = held.filter(id => !HELD_PRESETS.some(p => p.id === id));
+  const lost = held.filter(id => !PRESETS.some(p => p.id === LAVA_HELD[id]) || findPreset(id)?.id !== LAVA_HELD[id]);
+  check(LAVA_ON_HOLD ? 'the looks on hold are out of the list, kept aside, and play their stand-ins' : 'the looks taken off hold are back in the list',
+    LAVA_ON_HOLD ? listed.length === 0 && kept.length === 0 && lost.length === 0 : listed.length === held.length && HELD_PRESETS.length === 0,
+    LAVA_ON_HOLD ? `listed ${listed.join(', ') || 'none'}; not kept ${kept.join(', ') || 'none'}; no stand-in ${lost.join(', ') || 'none'} (${held.map(id => `${id}→${findPreset(id)?.id}`).join(', ')})`
+      : `${listed.length}/${held.length} back`);
 }
 
 // ── 5b. A retired look still plays, as its replacement (PLAN.md 28a) ───

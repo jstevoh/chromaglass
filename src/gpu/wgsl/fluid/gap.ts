@@ -16,6 +16,10 @@ const GAP_REST = DISH_REST_GAP;
 const GAP_FLOOR = DISH_GAP_RANGE[0];
 const GAP_TOP = DISH_GAP_RANGE[1];
 
+/** Fixed-point scale for `airExclude`'s displaced-dye buffer (exact power of two; max ~262k per cell). */
+export const AIR_DISP_SCALE = 16384.0;
+const AIR_DISP_BAND = 4;
+
 export const GAP_KERNELS: Record<string, string> = {
   // The plate gap and its rate of change. A.a.x is 1 when there is a delta to fold in.
   /*
@@ -334,39 +338,32 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     quarter of the cell, so nothing can push a cell below zero.
   */
   /*
-    Where air is, dye is not (H6 · A).
+    Where air is, dye is not — and it only moves when the air changes (PLAN
+    38h-16f, 38h-16k).
 
-    A multiply, and it was a multiply before, and the round trip is the
-    lesson. `dye *= 1 - air` empties a bubble perfectly — measured 0.000
-    against 1.492 — and destroys what it removes, so a bubble that drifts on
-    leaves a scar of clear plate and a plate with bubbles slowly loses its
-    colour. The check caught that, so the multiply was replaced by a
-    conserving exchange between neighbours, from more air to less.
+    Before this, `airExclude` multiplied the dye by `1 - bubbleClear * air` on
+    every step, so a column a ball filled a third of drained to nothing in
+    about a second (0.67^n), and every unit of dye removed was deleted.
 
-    That exchange conserves and **cannot empty a bubble**, for a reason that
-    is structural rather than a matter of tuning: it is driven by the
-    *difference* in air between neighbouring cells, and the inside of a
-    bubble is uniformly air, so there is no difference to flow down. The
-    radial profile says it exactly. With the air at 1.00 in the middle of a
-    bubble, the dye there measured **0.990** of what the same plate had with
-    no bubble on it — untouched — while the rim, where the gradient is, sat
-    at 0.85. A hole with its middle intact is not a hole.
+    A bubble displaces liquid, and the dye goes with the liquid it displaces.
+    So exclusion acts on the change in the air's share:
 
-    Three things were tried before believing that. A velocity down the air
-    gradient does nothing at all, because a gradient field is precisely what
-    the pressure projection removes. A source in the divergence the
-    projection solves does reach the flow and still leaves the middle: the
-    velocity of a radially symmetric source is zero at its centre, and the
-    dye's advection is semi-Lagrangian, which transports a value along a
-    characteristic and has no term to dilute it — so the centre cell
-    backtraces onto itself and keeps its dye for ever. Blurring the air
-    field to manufacture a slope made it worse.
+      keep = (1 - clear * now) / (1 - clear * was)   when now > was
+      keep = 1                                        otherwise
 
-    So: the multiply, which needs no transport and therefore reaches the
-    middle, and the dye it displaces is kept by the plate's own budget
-    servo rather than here — see `evapFactor` in `LiquidVisualizer`. The
-    conservation is global rather than at the rim; a rim ring of real
-    displaced dye is written up in `bubbles-plan.md` as what is left.
+    A still ball has `was == now`, so `keep == 1` and its column holds
+    `1 - share` indefinitely. A fresh pocket arriving from `was = 0` to
+    `now = 1` still clears to 0 immediately. A pocket growing in steps
+    telescopes to `1 - clear * now` regardless of step count.
+
+    The dye removed (`here - stay`) is not deleted: it is accumulated in
+    fixed point into `dispBuf` along the bubble's outward radial direction
+    (`air.gb` stores `a * (0.5 ± 0.5 * q)` in texture coordinates, for both
+    bubbles and boiling vapour), deposited across the first `AIR_DISP_BAND`
+    distinct free-liquid cells beside the pocket, and folded back into `dye`
+    by `airExcludeDeposit` (which atomically exchanges each slot back to 0).
+    At a bubble's exact centre where the radial vector vanishes, the displaced
+    dye splits evenly across the four cardinal rays.
 
     `A.a.x` is `bubbleClear`: 1 is the physical answer, and lower keeps some
     of the old shading for a look that wants it.
@@ -374,14 +371,135 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   airExclude: `${HEAD}
 @group(0) @binding(2) var dye: texture_2d<f32>;
 @group(0) @binding(3) var air: texture_2d<f32>;
-@group(0) @binding(4) var dst: texture_storage_2d<DYE_FORMAT, write>;
+@group(0) @binding(4) var airPrev: texture_2d<f32>;
+@group(0) @binding(5) var dst: texture_storage_2d<DYE_FORMAT, write>;
+@group(0) @binding(6) var<storage, read_write> dispBuf: array<atomic<u32>>;
+
+fn addDispBand(cells: array<u32, ${AIR_DISP_BAND}>, count: u32, share: vec4f) {
+  if (count == 0u) { return; }
+  for (var c = 0u; c < 4u; c++) {
+    let total = u32(max(0.0, floor(share[c] * ${AIR_DISP_SCALE.toFixed(1)} + 0.5)));
+    if (total == 0u) { continue; }
+    let each = total / count;
+    let rem = total - each * count;
+    for (var k = 0u; k < count; k++) {
+      let add = each + select(0u, 1u, k < rem);
+      if (add > 0u) {
+        atomicAdd(&dispBuf[cells[k] * 4u + c], add);
+      }
+    }
+  }
+}
+
+fn depositRay(p: vec2i, n: i32, u: vec2f, selfAir: f32, share: vec4f) {
+  var exitQ = p;
+  var found = false;
+  var bestQ = p;
+  var bestA = selfAir;
+  var prev = p;
+  for (var s = 1; s < n; s++) {
+    let q = vec2i(round(vec2f(p) + u * f32(s)));
+    if (q.x == prev.x && q.y == prev.y) { continue; }
+    if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n) { break; }
+    prev = q;
+    let aq = clamp(textureLoad(air, q, 0).r, 0.0, 1.0);
+    if (aq < bestA) { bestA = aq; bestQ = q; }
+    if (aq < 1e-3) { exitQ = q; found = true; break; }
+  }
+  var cells = array<u32, ${AIR_DISP_BAND}>();
+  var count = 0u;
+  if (found) {
+    cells[0] = u32(exitQ.y * n + exitQ.x);
+    count = 1u;
+    var last = exitQ;
+    for (var k = 1; k < ${AIR_DISP_BAND * 2} && count < ${AIR_DISP_BAND}u; k++) {
+      let q = vec2i(round(vec2f(exitQ) + u * f32(k)));
+      if (q.x == last.x && q.y == last.y) { continue; }
+      if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n) { break; }
+      last = q;
+      if (clamp(textureLoad(air, q, 0).r, 0.0, 1.0) >= 1e-3) { break; }
+      cells[count] = u32(q.y * n + q.x);
+      count++;
+    }
+  } else {
+    cells[0] = u32(bestQ.y * n + bestQ.x);
+    count = 1u;
+  }
+  addDispBand(cells, count, share);
+}
 
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
-  let a = clamp(textureLoad(air, p, 0).r, 0.0, 1.0);
-  let here = textureLoad(dye, p, 0);
-  let keep = 1.0 - clamp(A.a.x, 0.0, 1.0) * a;
-  textureStore(dst, p, max(here * keep, vec4f(0.0)));
+  let n = i32(S.n);
+  let clear = clamp(A.a.x, 0.0, 1.0);
+  let af = textureLoad(air, p, 0);
+  let now = clamp(af.r, 0.0, 1.0);
+  let was = clamp(textureLoad(airPrev, p, 0).r, 0.0, 1.0);
+  let lNow = 1.0 - clear * now;
+  let lWas = 1.0 - clear * was;
+  let keep = select(select(1.0, lNow / lWas, lNow < lWas && lWas > 1e-6), 0.0, lNow <= 1e-5);
+  let rawHere = textureLoad(dye, p, 0);
+  let here = select(vec4f(0.0), max(rawHere, vec4f(0.0)), finite4(rawHere));
+  let stay = here * keep;
+  let disp = here - stay;
+  textureStore(dst, p, stay);
+  if (disp.r + disp.g + disp.b + disp.a <= 1e-6) { return; }
+  let dir = select(vec2f(0.0), (af.gb / af.r) * 2.0 - vec2f(1.0), af.r > 1e-4);
+  let dl = length(dir);
+  if (dl > 1e-4) {
+    depositRay(p, n, dir / dl, now, disp);
+  } else {
+    let q = disp * 0.25;
+    depositRay(p, n, vec2f(1.0, 0.0), now, q);
+    depositRay(p, n, vec2f(-1.0, 0.0), now, q);
+    depositRay(p, n, vec2f(0.0, 1.0), now, q);
+    depositRay(p, n, vec2f(0.0, -1.0), now, q);
+  }
+}`,
+
+  /*
+    Fold the displaced dye accumulated by `airExclude` back into the dye field
+    and atomically reset each buffer slot to zero so no separate clear pass is
+    needed before the next step.
+  */
+  airExcludeDeposit: `${HEAD}
+@group(0) @binding(2) var dye: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<DYE_FORMAT, write>;
+@group(0) @binding(4) var<storage, read_write> dispBuf: array<atomic<u32>>;
+
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let n = i32(S.n);
+  let base = u32(p.y * n + p.x) * 4u;
+  var add = vec4f(0.0);
+  for (var c = 0u; c < 4u; c++) {
+    let raw = atomicExchange(&dispBuf[base + c], 0u);
+    add[c] = f32(raw) * ${(1 / AIR_DISP_SCALE).toFixed(16)};
+  }
+  let rawHere = textureLoad(dye, p, 0);
+  let here = select(vec4f(0.0), max(rawHere, vec4f(0.0)), finite4(rawHere));
+  textureStore(dst, p, max(here + add, vec4f(0.0)));
 }`,
 };
+
+/**
+ * Derive `macCormackAir` from `macCormack`: subtracts the air-arrival source
+ * divergence already put into `vel` by `project()` so the semi-Lagrangian
+ * Jacobian does not double-count displacement that `airExclude` applies at the
+ * exact `(1 - clear*now) / (1 - clear*was)` share (PLAN 38h-16f, 38h-16k).
+ */
+export function macCormackAirKernel(src: string): string {
+  const bind = '@group(0) @binding(6) var dst: texture_storage_2d<DYE_FORMAT, write>;\n@group(0) @binding(7) var lin: sampler;';
+  const divLine = 'let div = ((vR - vL) + (vU - vD)) * 0.5 * S.n;';
+  if (src.split(bind).length !== 2 || src.split(divLine).length !== 2) {
+    throw new Error('macCormackAirKernel: expected macCormack anchor lines moved');
+  }
+  return src
+    .replace(bind, `@group(0) @binding(6) var airCur: texture_2d<f32>;\n@group(0) @binding(7) var airPrev: texture_2d<f32>;\n@group(0) @binding(8) var dst: texture_storage_2d<DYE_FORMAT, write>;\n@group(0) @binding(9) var lin: sampler;`)
+    .replace(divLine, `let aNow = clamp(textureLoad(airCur, q, 0).r, 0.0, 1.0);
+    let aWas = clamp(textureLoad(airPrev, q, 0).r, 0.0, 1.0);
+    let airDiv = A.b.x * clamp((aNow - aWas) * A.b.y - A.b.z, -40.0, 40.0);
+    let div = ((vR - vL) + (vU - vD)) * 0.5 * S.n - airDiv;`);
+}

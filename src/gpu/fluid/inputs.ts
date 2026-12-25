@@ -22,7 +22,7 @@ import { OIL_TENSION_SIGMA, LIES_B0, BZ_GRID, CHEM_REF, CHEM_STABLE, CHEM_MOST, 
 import { SurfaceHeight } from '../surfaceHeight';
 import { FluidPasses } from './passes';
 import type { CoverState } from '../../lib/cover';
-import { keepSmall } from './keep';
+import { KeepPool, keepSmall } from './keep';
 import { mixBox } from './mixBox';
 import { captureFluidSnapshot, restoreFluidSnapshot, type FieldSnapshot, type SnapshotScalars, type SnapshotTargets } from './snapshot';
 
@@ -81,6 +81,8 @@ export class FluidInputs extends FluidPasses {
    * two at the grid's, and the deltas of the frames poured since the last
    * flush, which takes them with the CPU's. Made on the first frame poured.
    */
+  /** The keeps' scratch (handOver(at), keep.ts), made on the first and let go with the solver. */
+  private keepPool?: KeepPool;
   private videoSrc: GPUTexture | null = null;
   private videoFrames: PingPong | null = null;
   private videoDye: PingPong | null = null;
@@ -1363,32 +1365,33 @@ export class FluidInputs extends FluidPasses {
     let missing = false;
     const enc = this.device.createCommandEncoder({ label: 'hand over' });
     const made: GPUTexture[] = [];
+    // A keep (any `at`) copies through the solver's own scratch, made on the first keep and reused by every one after (keep.ts KeepPool, 54r-1n-i); a move's carry makes its own and lets them go.
+    const pool = at > 0 ? (this.keepPool ??= new KeepPool(this.device, this.disposer)) : undefined;
+    pool?.begin();
+    const texture = (label: string, w: number, h: number, format: GPUTextureFormat, usage: number): GPUTexture => {
+      if (pool) return pool.texture(w, h, format, usage);
+      const t = this.device.createTexture({ label, size: [w, h], format, usage });
+      made.push(t);
+      return t;
+    };
     const shrunk = (src: GPUTexture): GPUTexture | null => {
       const p = pipe('carryArea', src.format);
       if (!p) { missing = true; return null; }
-      return keepSmall(this.device, enc, p, this.sim, this.arg('keep small', [this.N, small, 0, 0]), src, small, made);
+      return keepSmall(this.device, enc, p, this.sim, this.arg('keep small', [this.N, small, 0, 0]), src, small, made, pool);
     };
     const copy = (pp: PingPong | null, live: boolean, whole = false): GPUTexture | null => {
       if (!pp || !live) return null;
       if (small && !whole) return pp.size[0] === this.N ? shrunk(pp.read) : null;
       const [w, h] = pp.size;
-      const t = this.device.createTexture({
-        label: `carried ${pp.read.label}`, size: [w, h], format: pp.format,
-        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
-      });
+      const t = texture(`carried ${pp.read.label}`, w, h, pp.format, GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST);
       enc.copyTextureToTexture({ texture: pp.read }, { texture: t }, [w, h]);
-      made.push(t);
       return t;
     };
     const copyTex = (src: GPUTexture | null): GPUTexture | null => {
       if (!src) return null;
       if (small) return src.width === this.N ? shrunk(src) : null;
-      const t = this.device.createTexture({
-        label: `carried ${src.label}`, size: [src.width, src.height], format: src.format,
-        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
-      });
+      const t = texture(`carried ${src.label}`, src.width, src.height, src.format, GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST);
       enc.copyTextureToTexture({ texture: src }, { texture: t }, [src.width, src.height]);
-      made.push(t);
       return t;
     };
     /*
@@ -1398,11 +1401,7 @@ export class FluidInputs extends FluidPasses {
     */
     const mixCarried = ((): GPUTexture | null => {
       if (!beadPipe || !this.mix || !this.mixGap) return copy(this.mix, this.mixLive);
-      const t = this.device.createTexture({
-        label: `carried ${this.mix.read.label}`, size: [this.N, this.N], format: 'rgba32float',
-        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
-      });
-      made.push(t);
+      const t = texture(`carried ${this.mix.read.label}`, this.N, this.N, 'rgba32float', GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST);
       this.simF[0] = this.N; this.simF[1] = this.L;
       this.simWrite();
       const pass = enc.beginComputePass({ label: 'fold beads' });
@@ -1440,6 +1439,7 @@ export class FluidInputs extends FluidPasses {
       chem: copy(this.chem, this.chemLive),
       reagentLive: this.reagentLive,
       carrierWet: copy(this.carrierWet, this.carrierWetLive),
+      pool,
       destroy: () => { for (const t of made.splice(0)) t.destroy(); },
     };
     if (missing) { carry.destroy(); return null; }

@@ -343,6 +343,7 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   feedbackKey: number;        // how bright the plate must be to cover the loop; below 0, how dark; at either end it is cut out
   feedbackGlass: number;      // the half-silvered glass: a second, mirrored view folded in
   feedbackGlassTurn: number;  // that view's own turn, degrees
+  feedbackEdge: number;       // how far the screen falls away round towards its edge: 0 a sharp frame
   onNewSong: OnNewSongMode;
   /*
     The song's title painted as ink, then swept away (PLAN 37x-10,
@@ -1268,6 +1269,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   feedbackKey: 0.6,
   feedbackGlass: 0,
   feedbackGlassTurn: 0,
+  feedbackEdge: 0,
   ...VIDEO_SIGNAL_DEFAULTS,  // off (typesVideo.ts)
   /*
     Keep, until the boundary can be trusted. This was 'preset', and the owner

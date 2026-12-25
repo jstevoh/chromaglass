@@ -1,3 +1,26 @@
+// Scratch buffers so every pointer event resolves the projector lens warp
+// through the same `lensToProjectorUniforms` path the GPU pass uses without
+// allocating per move (PLAN 8-draw-d).
+const PROJ_DIALS: ProjectorLensDials = {};
+const PROJ_UNIFORMS = emptyProjectorLensUniforms();
+const PROJ_INPUT: ProjectorLensInput = { lens: 'classic', dials: PROJ_DIALS, projectedShow: true, finishMode: 1 };
+
+function projectorLensMapFor(st: VisualizerSettings, w: number, h: number): ProjectorLensMap | null {
+  if (st.renderStyle === 'photo' || (st.camera ?? 0) > 0.001 || (st.tank ?? 0) > 0.001) return null;
+  const ownLens = decodeOwnLens(st.lensOwn);
+  const ownSpec = ownLensSpecFor(st.lensOwn);
+  const lens = ownLens && ownSpec
+    ? (ownLens.actsOn === 'projector' ? ownSpec : 'classic')
+    : projectorLensIdAt(st.lensType);
+  PROJ_INPUT.lens = lens;
+  PROJ_INPUT.projectedShow = true;
+  projectorDialsInto(PROJ_DIALS, st);
+  lensToProjectorUniforms(PROJ_UNIFORMS, PROJ_INPUT, w, h);
+  if (PROJ_UNIFORMS.enabled <= 0.5) return null;
+  if (PROJ_UNIFORMS.mapping <= 0.5 && PROJ_UNIFORMS.k1 === 0 && PROJ_UNIFORMS.k2 === 0) return null;
+  return PROJ_UNIFORMS;
+}
+
 /**
  * The plate's pointer and fingers: the mouse, the touches, the Spin tool's
  * hands, the closeup's Alt-drag and two-finger camera, and the cover glass's
@@ -41,7 +64,10 @@ import type { VisualizerSettings } from '../types';
 import type { MacroShot } from '../lib/macroCamera';
 import type { BlowDir } from '../lib/blowAim';
 import type { SpinHand } from '../lib/turntable';
-import { pointerOnPlate } from '../lib/pointerPlate';
+import { pointerOnPlate, type ProjectorLensMap } from '../lib/pointerPlate';
+import { emptyProjectorLensUniforms, lensToProjectorUniforms, type ProjectorLensDials, type ProjectorLensInput } from '../lib/lens';
+import { decodeOwnLens, ownLensSpecFor } from '../lib/lensFile';
+import { projectorDialsInto, projectorLensIdAt } from '../lib/lensUi';
 import { showNow, clockIsFixed } from '../lib/showClock';
 import { macroZoomOf, macroAmountOf, GRID_SIZE } from '../sim/constants';
 import type { FingerMap } from './fingerLane';
@@ -272,7 +298,7 @@ export function attachPagePointer(canvas: HTMLCanvasElement, view: PointerView, 
     // As the plate's uniforms have it: gathered back to one plate as the closeup comes in.
     const spread = c01(st.dishSpread ?? 0) * (1 - macroAmountOf(st));
     return pointerOnPlate(clientX - rect.left, clientY - rect.top, rect.width, rect.height, layer, turned ? view.turn(layer) : 0,
-      shot.cx, shot.cy, shot.zoom, spread, view.layer1View(), GRID_SIZE, reach);
+      shot.cx, shot.cy, shot.zoom, spread, view.layer1View(), GRID_SIZE, reach, projectorLensMapFor(st, rect.width, rect.height));
   };
   /*
     The same map as `fluidPointAt`, for the Mac helper (13-native-6b-4): the

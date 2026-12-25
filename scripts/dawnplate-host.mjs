@@ -27,8 +27,12 @@
  *                             refresh's target and the ask's own time on the app's clock
  *   host {"drawn":i,"frame":n,"encodeMs":…,"gpuGapMs":…,"at":…,"ts":…}  finished on the GPU; `at` is
  *        process.hrtime in ms, `ts` the frame time the frame was made with (scripts/dawnplate-clock.mjs)
- *        (with the app's engine also `drew` and `display`, the display pipeline the plate drew with)
+ *        (with the app's engine also `drew` and `display`, the display pipeline the plate drew with,
+ *        and `canvas`:[w,h], the engine's own canvas on that frame: a share of a large stage, so not
+ *        always the surface's size, which the frame is drawn up to; 13-native-1h-2)
  *   app  {"resize":{"width":w,"height":h,"dpr":s,"surfaces":[id,…]}}   the canvas box changed: new surfaces, same engine (6b-14)
+ *        {"resize":{…,"pixels":[w,h]}}   the same, with surfaces of that many pixels and not the box's
+ *                             (13-native-1h-2: a projector's wall is up and the plate is drawn at its size)
  *   host {"resized":{"width":px,"height":px,"canvas":{…},…}}
  *   app  {"quit":true}
  * The app asks for a frame only into a surface its wall has finished with
@@ -57,10 +61,13 @@
  * replaced gets the surfaces imported again on the new one before its next
  * frame.
  *
- * Two more on either lane, for checks and for the app's snapshot: `{"read":i}`
- * reads the helper's own surface i back (never an IOSurface), and
- * `{"grab":true}` (or a PNG's path) answers `{"grab":{…}}`, the engine's own
- * `grabFrame` of the plate (13-native-6b-10). The engine lane's `open` names
+ * Three more on either lane, for checks, for the app's snapshot and for its
+ * results file: `{"read":i}` reads the helper's own surface i back (never an
+ * IOSurface) with what the lane holds, `{"lane":true}` answers `{"lane":{…}}`,
+ * what the lane holds alone, on any surface (the fingers' and the ear's hops
+ * and the tap's age among it, 54i-13f), and `{"grab":true}` (or a PNG's
+ * path) answers `{"grab":{…}}`, the engine's own `grabFrame` of the plate
+ * (13-native-6b-10). The engine lane's `open` names
  * its surfaces' format in `target.format`: `rgba16float` when the app's
  * screen has HDR headroom, `bgra8unorm` (or none) otherwise (6b-9), and
  * the wall's primaries in `target.gamut`: `p3` when the app tagged that
@@ -317,6 +324,7 @@ lines.on('close', () => process.exit(0));
 async function handle(m) {
   if (m.type !== undefined) return engineIn(m);
   if (m.read !== undefined) return readBack(m.read);
+  if (m.lane !== undefined) { say({ lane: laneRead() }); return; }
   if (m.resize !== undefined) return resizeTo(m.resize);
   if (m.grab !== undefined) return grabBack(m.grab);
   if (m.film !== undefined) { say(film.standIn(m.film)); return; }
@@ -409,7 +417,7 @@ async function handle(m) {
       // Either way: a device lost with this frame on it still owes the app its `drawn`, or the app's frames on their way never empty.
       // `dev`: which of the engine's devices the frame ran on (a check counts frames after a loss only on a new one).
       const dev = app.devices;
-      const more = { drew: f.drew, display: f.display, dev, ts: at, ...(stepped.fps > 0 ? { stepped: stepped.frames } : {}) };
+      const more = { drew: f.drew, display: f.display, canvas: f.canvas, dev, ts: at, ...(stepped.fps > 0 ? { stepped: stepped.frames } : {}) };
       const done = () => drawn(i, n, f.encodeMs, submitted, performance.now(), more);
       app.device.queue.onSubmittedWorkDone().then(done, done);
       return;
@@ -523,11 +531,23 @@ function surfacePixels(w, h, dpr) {
  * at the new size. The app asks this only with no frame on its way (it stops
  * asking and waits for every `drawn`), so no frame is drawn into a surface
  * that is going.
+ *
+ * `pixels` (13-native-1h-2) names the surfaces' size when it is not the box's:
+ * with a projector's wall up the app draws the plate at the wall's pixels
+ * (3840 by 2160, say) while its box in the laptop's window stays 663 by 342
+ * points. The box is still told, for the pointer; the engine's canvas takes
+ * that size through its own stage rule (`setStage`, src/engine/acts.ts), and
+ * the app sends the stage's line just before this one, so the canvas is
+ * already the surfaces' size when it is checked against them here. Without
+ * `pixels` the surfaces would be imported at the box's size and the check
+ * would call the staged canvas past them.
  */
 async function resizeTo(r) {
   if (!app) { say({ resized: null, error: 'no engine to resize' }); return; }
-  ({ width, height } = surfacePixels(r.width, r.height, r.dpr));
-  const canvas = app.resize(Number(r.width), Number(r.height), Number(r.dpr) > 0 ? Number(r.dpr) : 1);
+  const whole = (v) => Number.isInteger(v) && v > 0;
+  const named = Array.isArray(r.pixels) && r.pixels.length === 2 && r.pixels.every(whole) ? { width: r.pixels[0], height: r.pixels[1] } : null;
+  ({ width, height } = named ?? surfacePixels(r.width, r.height, r.dpr));
+  const canvas = app.resize(Number(r.width), Number(r.height), Number(r.dpr) > 0 ? Number(r.dpr) : 1, named ?? undefined);
   await openSurfaces(app.device, r.surfaces ?? surfaceIds);
   lives.resizes++;
   say({ resized: { width, height, points: { width: Number(r.width), height: Number(r.height) }, dpr: r.dpr, canvas, surfaces: surfaces.length } });
@@ -744,13 +764,48 @@ async function readBack(i) {
   const s = surfaces[i];
   if (!s?.own) { say({ error: `surface ${i} is not the helper's own to read` }); return; }
   const px = await readTexture(surfacesOn, s.texture, surfacesW, surfacesH, surfacesFormat);
-  const held = { settings: lane.settings ? Object.keys(lane.settings).length : 0, desk: lane.desk, lags: lane.lags, looks: lane.looksTaken };
-  lives.late = {};
-  for (const a of closedApps) for (const [k, v] of Object.entries(a.late)) lives.late[k] = (lives.late[k] ?? 0) + v;
   // The texture's own sides, not the host's surfacesW/H: a check that the wall was remade at
   // the new size (enginehelper-size) must see the surface itself, or a resize that changed
   // the numbers and not the textures would read back its own claim.
-  say({ read: i, size: s.texture.width, width: s.texture.width, height: s.texture.height, ...frameStats(px, surfacesW, surfacesH), lane: app ? { ...held, forwarded, lives, clock: clock.state(), film: film.report(), fingers: hopsRead(), app: app.report() } : { ...held, lives, clock: clock.state(), unserved: lane.unserved, over: run?.over } });
+  say({ read: i, size: s.texture.width, width: s.texture.width, height: s.texture.height, ...frameStats(px, surfacesW, surfacesH), lane: laneRead() });
+}
+
+/*
+ * What the lane holds, as a `read` reply says it under `lane` and as
+ * `{"lane":true}` answers it alone (54i-13f): the settings and desk held, the
+ * lines forwarded, the lives, the clock, the film, the hops (`fingers`: the
+ * Swift and page fingers' hops, the ear's hop and the tap's age) and the
+ * engine's own report; with no engine open, the frame lane's few.
+ *
+ * Why a word of its own. A `read` reads a surface's pixels back first, and
+ * only the helper's own textures can be read, so in the Mac app, whose
+ * surfaces are IOSurfaces, this never left the helper: the MacBook Pro's
+ * readings of the tap's age (54i-13a, 54i-13e) each needed a print added to
+ * this file by hand, in a clone the reading then had to keep apart from the
+ * build it measured. The word reads no pixel, so it answers on any surface,
+ * and the app asks it every five seconds (DawnPlate.swift, `askLane` and
+ * `laneEvery`) and writes the latest answer in each results file with how
+ * old it is and how many have come (`lane`, `laneAge`, `laneAnswers`), where
+ * the reading now is: `lane.fingers.tapAge`. One function for both, so a
+ * `read` in a check and the app's file cannot come to say different things;
+ * `npm run enginehop` holds the two to the same fingers and keys, and asks
+ * the word of a helper whose surfaces `read` refuses.
+ *
+ * What an ask costs. It is answered in the helper's one line of work, so a
+ * frame asked for behind it waits. Each of the four lists of hops is sorted
+ * for its median, and the ear's two hold two thousand readings at the most
+ * (the cap where they are pushed). Measured on this harness with both full:
+ * 0.57 ms at the median and 1.26 ms at the most of twenty asks, once in five
+ * seconds, against a frame's 8.33 ms at 120 a second. `npm run enginehop`
+ * holds the median under 2 ms with the lists full and each at exactly its
+ * cap: with the cap taken off it read 2012 readings and went red, and with
+ * a 3 ms wait added here it read 3.69 ms and went red.
+ */
+function laneRead() {
+  const held = { settings: lane.settings ? Object.keys(lane.settings).length : 0, desk: lane.desk, lags: lane.lags, looks: lane.looksTaken };
+  lives.late = {};
+  for (const a of closedApps) for (const [k, v] of Object.entries(a.late)) lives.late[k] = (lives.late[k] ?? 0) + v;
+  return app ? { ...held, forwarded, lives, clock: clock.state(), film: film.report(), fingers: hopsRead(), app: app.report() } : { ...held, lives, clock: clock.state(), unserved: lane.unserved, over: run?.over };
 }
 
 /*
