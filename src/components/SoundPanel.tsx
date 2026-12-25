@@ -8,6 +8,7 @@ import { SCALES, NOTES, type DroneParams, type ScaleName, type Wave } from '../l
 import { isDesktopApp } from '../lib/platform';
 import { SystemSoundNote } from './SystemSoundNote';
 import { InputLostNote } from './InputLostNote';
+import { useInputLost } from '../app/inputLostNow';
 
 /**
  * Sound: where the show's music comes from, in one place you can find.
@@ -43,8 +44,10 @@ export const SOUND_SOURCES: ReadonlyArray<{
 }> = [
   { id: 'none', label: 'Silent', icon: Slash,
     blurb: 'No sound drives the plate. It still moves — the automation pours and stirs on its own.' },
-  { id: 'microphone', label: 'Microphone', icon: Mic,
-    blurb: 'The room, taken raw: no echo cancellation, no noise suppression, no auto gain. Those are tuned for speech on a call and treat a steady groove as noise to duck.' },
+  // "Audio input", not "Microphone": the owner, with an audio interface on the
+  // Mac and looking for it (2026-12-24), asked whether it sat under System audio.
+  { id: 'microphone', label: 'Audio input', icon: Mic,
+    blurb: 'A microphone, or an audio interface fed by a mixer or a player: pick which one under Input. Taken raw: no echo cancellation, no noise suppression, no auto gain. Those are tuned for speech on a call and treat a steady groove as noise to duck.' },
   { id: 'system', label: 'Another tab', icon: Monitor,
     blurb: 'Share a tab that is playing music and the show listens to it in stereo. The sound stays in that tab, so a video call sharing *this* tab will not carry it.' },
   { id: 'daw', label: 'DAW', icon: Radio,
@@ -79,7 +82,7 @@ export function SoundPanel({
 }: {
   source: AudioSource;
   onSource: (s: AudioSource) => void;
-  /** The section's microphone or interface picker, drawn under the sources while the Mic is the source (PLAN 35c-7). */
+  /** The section's microphone or interface picker, drawn under the sources while the Mic is the source (PLAN 35c-7) or its input is missing (14g-1). */
   inputPicker?: ReactNode;
   playing: boolean;
   time: { t: number; d: number };
@@ -103,6 +106,7 @@ export function SoundPanel({
   deaf?: boolean;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const inputLost = useInputLost();
   const desktop = isDesktopApp();
   const sources = soundSourcesFor(desktop);
   const chosen = sources.find(s => s.id === source) ?? sources[0];
@@ -279,7 +283,8 @@ export function SoundPanel({
           where it is drawn: under the source it belongs to, not after the
           shelf.
         */}
-        {source === 'microphone' && inputPicker}
+        {/* Also while an input is missing, when the source reads Off: this is where another one is chosen. */}
+        {(source === 'microphone' || inputLost) && inputPicker}
 
         <div className="my-5 border-t border-border" />
 

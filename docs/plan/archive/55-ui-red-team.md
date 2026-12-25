@@ -262,3 +262,26 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 
 - **55-47** — **Shipped** 2026-12-23, #2034 (`docs/plan/log/2026-12/23-laws-of-ux.md`). (S, Claude): the phone's Motion pads and Track Select under a fingertip's 44 px
   with dead gaps, and the corner report dot drawn over pad 31. Shipped here.
+
+## Show safety and what the performer sees (ranked)
+
+- **55-13c** — **Shipped** 2026-12-24, #2141 (`docs/plan/log/2026-12/24-55-13c-clippedcuts.md`).: real cuts outside 55-13's targets, reported by the new line and not failed (settings label column, patch bay envelope rows, phone pads, phone DAW line): `docs/plan/needs/55-13c-clipped-elsewhere.md`.
+
+## Chosen on 2026-12-05, and what is parked
+
+- **55-47b** — **Shipped** 2026-12-23, #2097 (`docs/plan/log/2026-12/23-laws-of-ux-hits-captions-doherty.md`). (S, ag-ui; beside 55-46): at 1280×800 the desk's 18 bottle chips are 20 px tall,
+  under WCAG 2.5.8's 24 px floor. On purpose: `short-desk:min-h-[20px]` in `BottlesBody` keeps
+  the last ride above the fold (35c-6a, `rides1280`). Fix: give each chip a 24 px hit area
+  that overlaps its neighbour's padding rather than a taller drawn chip, so the fold holds;
+  pass mark is `rides1280` green with no bottle under 24 px.
+
+- **55-47c** — **Shipped** 2026-12-23, #2097 (`docs/plan/log/2026-12/23-laws-of-ux-hits-captions-doherty.md`). (M, Claude): a Doherty-threshold check. Every press on the desk and the phone
+  should show its acknowledgment (the light, the value, the toast) within 400 ms, and the
+  show controls within one frame; nothing measures press-to-visible-change across all of them
+  today (`renders` counts commits, not their latency). A check that presses each control and
+  times the first frame its drawn state changes, the slow ones named.
+  - 2026-12-23, #2097: the Mac reading with the plate running is owed (needs/55-47c-doherty-mac.md); the   cloud figures above are with the software plate.
+
+- **55-47d** — **Shipped** 2026-12-23, #2097 (`docs/plan/log/2026-12/23-laws-of-ux-hits-captions-doherty.md`). (S, ag-ui): the phone pads' captions truncate ("Spla…", "Mag…") at 12 px in a
+  40.5 px swatch; a two-line caption or a shorter name per pad, so a performer reads the pad
+  without learning its colour first.

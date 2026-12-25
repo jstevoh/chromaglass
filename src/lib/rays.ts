@@ -20,6 +20,7 @@
  */
 import { DISH_GAP_METRES, DISH_METRES } from './turntable';
 import { physicalLight } from './lightModel';
+import { CAUCHY_OIL, CAUCHY_WATER } from './optics';
 
 /** Rays's steps, the setting's value as an index: off, then the tracer's own tiers (RayRenderer.swift) cheapest first. */
 export const RAY_TIERS = ['off', 'still', 'low', 'high', 'max'] as const;
@@ -188,6 +189,35 @@ export const RAY_FIELDS_HEADER = 64;
 export const RAY_FIELDS_MAGIC = 0x31524743;
 export const RAY_FIELDS_ROUTE = 'cgframe://frame/fields';
 
+/**
+ * The oil's tail (PLAN 52-13n): "CGO1", little-endian, then the grid's side,
+ * the oil's Cauchy A and B (n = A + B / λ², λ in nm), and side² f32 of the
+ * oil's thickness in metres.
+ *
+ * Why a tail and not a second grid beside the heights. What a light show's
+ * dish holds is two liquids that do not mix: water on the glass and oil
+ * floating on it, so a ray from the lamp meets two faces, air to oil and oil
+ * to water, each with its own index and so its own bend, its own Fresnel loss
+ * and its own colour fringe. The tracer has held two layers with their media
+ * since 52-13c; the page had only ever sent it one. Worse, the one it sent
+ * when the solver carried a SurfaceHeight was the wrong one: that field is the
+ * oil's own thickness (what plateSurface.ts reads it as), and it went out as
+ * the liquid's top, so a dish with a 0.4 mm drop on it was drawn as 0.4 mm of
+ * water where the drop was and bare glass everywhere else (found by
+ * `npm run raycontract` line 4, 50r-2b). So the oil travels as what it is, a
+ * thickness, and the reader stands it under the top it floats in.
+ *
+ * It goes after the spheres and after the finish's tail because every reader
+ * so far reads the fields by the header's four counts and stops: an app built
+ * before this reads the same heights, dye, motion, spheres and finish it
+ * always did and never looks at the oil, where a grid put before the spheres
+ * would have had it read thickness as bubbles. The indices ride with the
+ * grid so the law is typed once, in lib/optics.ts, and the app is told it.
+ */
+export const RAY_OIL_MAGIC = 0x314f4743;
+/** Bytes of the oil tail before its grid: the magic, the side, A and B. */
+export const RAY_OIL_HEADER = 16;
+
 export interface RayFieldsInput {
   frame: number;
   lamp: RayLampName;
@@ -203,6 +233,11 @@ export interface RayFieldsInput {
   /** The glint pass's satellite buffer read back whole (eight floats a speck: `Sat` in gpu/wgsl/satellites.ts), or null. */
   satellites?: Float32Array | null;
   dyeStrength: number;
+  /**
+   * The oil floating on the water (52-13n): its thickness in metres on a square grid (the solver's SurfaceHeight), or
+   * null or left out for a dish of water alone. Written as the oil's tail; the top stays `heights`.
+   */
+  oil?: { side: number; data: Float32Array } | null;
   /** The finish's dials; left out, no tail is written and the app finishes at a dimmer of 1 and the knee at the lamp. */
   finish?: RayFinishInput;
   /** What of the plate the picture frames (52-13l); left out, the whole dish. */
@@ -240,7 +275,10 @@ function writeSphere(body: Float32Array, o: number, u: number, v: number, r: num
  * satellite specks, 8 f32 each: centre x, y, z and radius in metres, the
  * film at the crown and the waterline in nm, its index, and the medium
  * inside, 0 for air), and, when `finish` is given, its tail
- * (RAY_FINISH_MAGIC above).
+ * (RAY_FINISH_MAGIC above), and, when `oil` is given, the oil's
+ * (RAY_OIL_MAGIC above: u32 magic, u32 side, f32 A, f32 B, then side² f32
+ * of thickness in metres). A tail is named by its magic and a reader walks
+ * them in turn, so either may be there without the other.
  */
 export function encodeRayFields(f: RayFieldsInput): Uint8Array {
   const dish = f.dish ?? DISH_METRES, depth = f.depth ?? DISH_GAP_METRES;
@@ -254,7 +292,9 @@ export function encodeRayFields(f: RayFieldsInput): Uint8Array {
   const spheres = n + liveSpecks;
   const floats = hs * hs + ds * ds * 4 + ms * ms * 2 + spheres * 8;
   const tail = f.finish ? RAY_FINISH_BYTES : 0;
-  const out = new Uint8Array(RAY_FIELDS_HEADER + floats * 4 + tail);
+  const os = f.oil ? Math.max(0, Math.floor(f.oil.side)) : 0;
+  const oilTail = os > 0 ? RAY_OIL_HEADER + os * os * 4 : 0;
+  const out = new Uint8Array(RAY_FIELDS_HEADER + floats * 4 + tail + oilTail);
   const head = new DataView(out.buffer, 0, RAY_FIELDS_HEADER);
   head.setUint32(0, RAY_FIELDS_MAGIC, true);
   head.setUint32(4, f.frame >>> 0, true);
@@ -305,5 +345,133 @@ export function encodeRayFields(f: RayFieldsInput): Uint8Array {
     t.setFloat32(8, Math.max(1e-3, unit(f.finish.knee, 1)), true);
     t.setFloat32(12, 1, true);
   }
+  if (oilTail) {
+    const at = RAY_FIELDS_HEADER + floats * 4 + tail, t = new DataView(out.buffer, at, oilTail);
+    t.setUint32(0, RAY_OIL_MAGIC, true);
+    t.setUint32(4, os, true);
+    t.setFloat32(8, CAUCHY_OIL.a, true);
+    t.setFloat32(12, CAUCHY_OIL.b, true);
+    // A thickness is never under nothing, and a cell the solver left unset (NaN) is no oil.
+    const d = f.oil!.data;
+    for (let i = 0; i < os * os; i++) t.setFloat32(RAY_OIL_HEADER + i * 4, Math.max(0, d[i] || 0), true);
+  }
   return out;
+}
+
+/** A medium a ray travels in: Cauchy's A and B (n = A + B / λ², λ in nm), and how much of the dye's absorbance it carries. */
+export interface RayMedium { a: number; b: number; dye: number }
+/** A surface between two media: its height over the dish's floor in metres on a square grid, and the media above and below it by their place in `media`. */
+export interface RayLayer { side: number; heights: Float32Array; above: number; below: number }
+export interface RaySphere { x: number; y: number; z: number; r: number; filmTopNm: number; filmWaterlineNm: number; filmIor: number; inside: number }
+/** The scene a body of fields is, as the tracer is to hold it (RayScene in the app's RayRenderer.swift). */
+export interface RayFieldsScene {
+  frame: number;
+  lamp: RayLampName;
+  dish: number;
+  depth: number;
+  dyeStrength: number;
+  view: RayView;
+  spheres: RaySphere[];
+  /** The media by index: air first, then (with oil) the oil, then the water. */
+  media: RayMedium[];
+  /** The surfaces, the upper first: the liquid's top, and with oil the oil's underside. */
+  layers: RayLayer[];
+  /** The finish's tail, or null where the body has none. */
+  finish: RayFinishInput | null;
+}
+
+/**
+ * The page's own reader of the bytes `encodeRayFields` writes: the scene the
+ * app is to make of them, in the page's language, so that what the page means
+ * by a body is written down where a check can hold it (`npm run raycontract`)
+ * and the app's reader can be held to the same answer (`npm run raytrace`
+ * line 7, on the Mac). It reads only the bytes: nothing of the frame that
+ * wrote them is kept, so a body read after another was written is still
+ * itself. Null for a body that is not the fields' (another magic, or shorter
+ * than its header says); the app refuses those too, and a few more this does
+ * not judge (a side past 4096, a lamp it does not know).
+ *
+ * The surfaces (52-13n). With no oil it is what the app has always built: one
+ * surface, the liquid's top (level at the depth where no heights were sent),
+ * air above it and water below. With oil there are two, as there are in the
+ * dish. The top is the top as sent, and it is now the oil's upper face: air
+ * above, oil below. The second is the oil's underside, the top less the oil's
+ * thickness there, oil above and water below, on the oil's own grid (the top
+ * read at the nearest of its cells where the two grids differ). The oil is
+ * held between the floor and the top: a thickness more than the liquid is
+ * deep is oil to the glass and no deeper. Where the oil is zero thick the
+ * two surfaces are in the same place, which is a dish of water there: the
+ * tracer has to cross both at once and lose light as one air to water face
+ * does, not as two (the app's half, docs/plan/needs).
+ *
+ * The media. Air is 1. The oil's index is the one sent in its tail. The
+ * water's is not in the bytes: the app types it (RayFields.swift) and this
+ * reader takes it from the same law in lib/optics.ts. The dye is the water's:
+ * the solver has one dye field and the plate draws it in the water, so the
+ * water carries the dye's strength and the oil none. A show's oil carries its
+ * own oil-soluble colour; that is a second dye field the solver has not got
+ * (raycontract's "not held").
+ *
+ * The levels. The top is level at the dish's depth with the oil hung under
+ * it, which is what `raycontract` line 4 asks and is right to a tenth of the
+ * oil's thickness: a floating lens stands proud of the water round it by
+ * its thickness × (1 − ρ oil / ρ water), 0.04 mm for a 0.4 mm drop of a
+ * mineral oil. That last tenth, and the meniscus at the lens's edge, are the
+ * plan's to add (found by 52-13n).
+ */
+export function decodeRayFields(bytes: Uint8Array): RayFieldsScene | null {
+  if (bytes.byteLength < RAY_FIELDS_HEADER) return null;
+  const h = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (h.getUint32(0, true) !== RAY_FIELDS_MAGIC) return null;
+  const hs = h.getUint32(8, true), ds = h.getUint32(12, true), ms = h.getUint32(16, true), n = h.getUint32(20, true);
+  const floats = hs * hs + ds * ds * 4 + ms * ms * 2 + n * 8;
+  let at = RAY_FIELDS_HEADER + floats * 4;
+  if (bytes.byteLength < at) return null;
+  const dish = h.getFloat32(32, true), depth = h.getFloat32(36, true), dyeStrength = h.getFloat32(40, true);
+  // A height that is no number is zero, as the app's reader makes it (RayFields.swift's `take`: a wrong field is
+  // zero, not poison), so the two readers say the same of a body with a NaN in it.
+  const grid = (from: number, count: number) => { const g = new Float32Array(count); for (let i = 0; i < count; i++) { const v = h.getFloat32(from + i * 4, true); g[i] = Number.isFinite(v) ? v : 0; } return g; };
+  const top: RayLayer = hs > 0
+    ? { side: hs, heights: grid(RAY_FIELDS_HEADER, hs * hs), above: 0, below: 1 }
+    : { side: 1, heights: new Float32Array([depth]), above: 0, below: 1 };
+  const spheres: RaySphere[] = [];
+  for (let i = 0, o = at - n * 32; i < n; i++, o += 32) {
+    const f = (k: number) => h.getFloat32(o + k * 4, true);
+    spheres.push({ x: f(0), y: f(1), z: f(2), r: f(3), filmTopNm: f(4), filmWaterlineNm: f(5), filmIor: f(6), inside: f(7) });
+  }
+  // The tails, each named by its magic, in whatever order they were written; the first word that is no tail's ends them.
+  let finish: RayFinishInput | null = null;
+  let oil: { side: number; a: number; b: number; from: number } | null = null;
+  while (at + 4 <= bytes.byteLength) {
+    const magic = h.getUint32(at, true);
+    if (magic === RAY_FINISH_MAGIC && at + RAY_FINISH_BYTES <= bytes.byteLength) {
+      finish = { dimmer: h.getFloat32(at + 4, true), knee: h.getFloat32(at + 8, true) };
+      at += RAY_FINISH_BYTES;
+    } else if (magic === RAY_OIL_MAGIC && at + RAY_OIL_HEADER <= bytes.byteLength) {
+      const side = h.getUint32(at + 4, true), end = at + RAY_OIL_HEADER + side * side * 4;
+      if (side < 1 || end > bytes.byteLength) break;
+      oil = { side, a: h.getFloat32(at + 8, true), b: h.getFloat32(at + 12, true), from: at + RAY_OIL_HEADER };
+      at = end;
+    } else break;
+  }
+  const air: RayMedium = { a: 1, b: 0, dye: 0 }, water: RayMedium = { a: CAUCHY_WATER.a, b: CAUCHY_WATER.b, dye: dyeStrength };
+  const lampAt = h.getUint32(24, true), span = h.getFloat32(52, true);
+  const scene: RayFieldsScene = {
+    frame: h.getUint32(4, true), lamp: RAY_LAMPS[lampAt] ?? RAY_LAMP_DEFAULT, dish, depth, dyeStrength,
+    view: span > 0 ? { cx: h.getFloat32(44, true), cy: h.getFloat32(48, true), span, turn: h.getFloat32(28, true) } : { ...RAY_VIEW_WHOLE },
+    spheres, media: [air, water], layers: [top], finish,
+  };
+  if (!oil) return scene;
+  const s = oil.side, under = new Float32Array(s * s);
+  for (let j = 0; j < s; j++) {
+    for (let i = 0; i < s; i++) {
+      // The top over this cell of the oil: the nearest of the top's own cells.
+      const ti = Math.min(top.side - 1, Math.floor(((i + 0.5) / s) * top.side)), tj = Math.min(top.side - 1, Math.floor(((j + 0.5) / s) * top.side));
+      const t = Math.max(0, top.heights[tj * top.side + ti]), thick = Math.max(0, h.getFloat32(oil.from + (j * s + i) * 4, true) || 0);
+      under[j * s + i] = t - Math.min(thick, t);
+    }
+  }
+  scene.media = [air, { a: oil.a, b: oil.b, dye: 0 }, water];
+  scene.layers = [{ ...top, above: 0, below: 1 }, { side: s, heights: under, above: 1, below: 2 }];
+  return scene;
 }
