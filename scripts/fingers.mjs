@@ -102,7 +102,9 @@
  * line was red there and owed (`--owed=far`) until PLAN 9h, where it reads
  * 0.85 on a real GPU; the band it asks of is 0.75
  * to 1.33 of the free width. The control is the no-magnet plate itself, which
- * must have grown a labyrinth to compare: a width between 0.02 and 0.06 over 10 to
+ * must have grown a labyrinth to compare: a width between 0.25 and 0.75 of the
+ * Bond-number wavelength (0.0104 to 0.0313 of the plate at 384²; the owner's answer,
+ * 2026-12-25, in place of main's 0.02 to 0.06, see the control below) over 10 to
  * 40% of the region that is also under 0.75 of the width the fourteen drops are
  * laid with (0.0542), because the laid drops alone already read 0.0542 over 25%,
  * inside any bar a labyrinth could be asked for, and a plate that never stepped
@@ -111,6 +113,10 @@
  * `FINGERS_ONLY=ramp,far` runs only those cases (a cloud session needs about
  * ten minutes a case); with it unset every case runs, as checks.json does.
  */
+import { build } from 'esbuild';
+import { mkdirSync, rmSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import path from 'node:path';
 import { openLab } from './lab.mjs';
 
 const checks = [];
@@ -134,6 +140,23 @@ const POUR = 0.25;
 // 0.4).
 const GARDEN = { ferroLabyrinth: 1, phaseSharp: 0.75, phaseTension: 0.3 * 0.45 };
 const S = 420;
+
+// The wavelength the far region's walls should take, as a share of the plate: the
+// solver's own law (`mazePeriodOf`, src/gpu/fluid/mazeBond.ts) at the look's field,
+// no finer than the twelve cells the grid can hold, as `thickwalls.mjs` asks it. The
+// law is TypeScript, so it is bundled once for node and thrown away, the same way
+// that script reads it; only the far line pays for it.
+const farWavelength = async (field, n) => {
+  const out = path.join(process.cwd(), 'node_modules/.cache', `fingers-lib-${process.pid}.mjs`);
+  mkdirSync(path.dirname(out), { recursive: true });
+  await build({
+    stdin: { contents: "export { mazePeriodOf } from './src/gpu/fluid/mazeBond.ts';", resolveDir: process.cwd(), loader: 'ts' },
+    bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error',
+  });
+  const { mazePeriodOf } = await import(pathToFileURL(out).href);
+  rmSync(out, { force: true });
+  return Math.max(12 / n, mazePeriodOf(field));
+};
 const CIRCLES = [0.06, 0.09, 0.12, 0.15];
 // Which cases to run: all, or FINGERS_ONLY=ramp,far (see the header).
 const ONLY = (process.env.FINGERS_ONLY || '').split(',').filter(Boolean);
@@ -296,6 +319,7 @@ try {
     return { start: read(before), end: read(after) };
   }, { over, STEPS, AT, FAR_FROM, EDGE });
   if (want('far')) {
+    const lam = await farWavelength(GARDEN.ferroLabyrinth, 384);
     const t0 = Date.now();
     const free = await farRun({ ...GARDEN, magnetStrength: 0 });
     const held = await farRun({ ...GARDEN, ...HAND });
@@ -314,8 +338,25 @@ try {
     // suspect, not isolated: no run took the magnet's far field away and left `close`
     // on, and one reading per arm is one reading.
     // The control comes first and is never owed: the free run is a labyrinth (a width
-    // between 0.02 and 0.06, cover between 10 and 40%), or the ratio below is of
-    // nothing. The line proper asks the held region's width to stay within 0.75 to 1.33
+    // between 0.25 and 0.75 of the wavelength the field sets, cover between 10 and
+    // 40%), or the ratio below is of nothing.
+    // The width's bars were 0.02 to 0.06 of the plate until PLAN 9h, set around the
+    // 0.0324 main grew. That 0.0324 was not the ferrofluid's own scale: main ran the
+    // plain capillary step on top of the maze's own tension, with no repulsion to
+    // match, and the walls coarsened to about twice what the magnetic Bond number
+    // asks (docs/plan/log/2026-12/25-9h-thickwalls.md). With the walls at the
+    // wavelength the same free region reads 0.0180 over 21.0% on a real GPU (Metal,
+    // 2026-12-25): a labyrinth by its cover, by its share of the laid width (0.33)
+    // and by `npm run thickwalls`, and under the old floor of 0.02. So the floor
+    // pinned the fault, not the labyrinth. The owner's answer (2026-12-25, on the
+    // before and after film) was to move it to the band `thickwalls` holds its walls
+    // to: 0.25 to 0.75 of `mazePeriodOf`'s wavelength, the same 2A/P width against
+    // the same length. At 384² and the look's field that is 0.0104 to 0.0313 of the
+    // plate (a wavelength of 16.0 cells), and it is asked of the solver's own law
+    // and not written as two numbers, so a change to the gap, the dish or the Bond
+    // number moves the bars with the walls. The control for the move is main: its
+    // 0.0324 is over 0.75 of the wavelength, so the walls 9h replaced now fail this
+    // line as too wide, where they passed the old one. The line proper asks the held region's width to stay within 0.75 to 1.33
     // of the free one's. It is owed only for the fault measured: a ratio between 0.45
     // and 0.7 with the held region still a labyrinth's cover (10 to 40%); a held region
     // gone to specks (a ratio near 0.1) or coarsened to blobs (above 1.45) is some
@@ -327,9 +368,9 @@ try {
     // dead solver would pass them and make the ratio below 1.00; under 0.75 of the laid
     // width is the change a labyrinth makes (measured 0.60).
     check('the free far region grows a labyrinth, the control for the next line',
-      free.end.width > 0.02 && free.end.width < 0.06 && free.end.cover > 0.1 && free.end.cover < 0.4 &&
+      free.end.width > 0.25 * lam && free.end.width < 0.75 * lam && free.end.cover > 0.1 && free.end.cover < 0.4 &&
         free.end.width < 0.75 * free.start.width,
-      `width ${free.end.width.toFixed(4)} from ${free.start.width.toFixed(4)} laid (needs under 0.75 of it), cover ${(free.end.cover * 100).toFixed(1)}%`);
+      `width ${free.end.width.toFixed(4)}, ${(free.end.width / lam).toFixed(2)} of the ${lam.toFixed(4)} wavelength (needs 0.25 to 0.75), from ${free.start.width.toFixed(4)} laid (needs under 0.75 of it), cover ${(free.end.cover * 100).toFixed(1)}%`);
     const ratio = held.end.width / free.end.width;
     owedCheck('far', 'a labyrinth far from the held hand magnet is the one it grows with none',
       ratio >= 0.75 && ratio <= 1.33,
