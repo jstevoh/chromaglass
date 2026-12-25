@@ -13,7 +13,7 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 
 - `App.tsx` owns the settings and passes them in as props, like the desk.
 - What a finger does is read in `lib/playGesture.ts`; the touch handlers on the plate are in `engine/pointer.ts`; tilt is `hooks/useDeviceTilt`.
-- Imports `src/lib`, `src/types`, `../ui`, `hooks/useEscape`, `hooks/useDeskLayout`, `desk/TabStrip`, `settings/FeedbackPane` (the More sheet's Feedback, the same pane as Settings) and a few siblings (`SoundPanel`, `SystemSoundNote`, `InputLostNote`, `MixerPanel`, `VideoShelf`, `SongScore`, `PanelGuard`, `CrashReportButton`). Never `src/gpu`.
+- Imports `src/lib`, `src/types`, `../ui`, `hooks/useEscape`, `hooks/useDeskLayout`, `desk/TabStrip`, `settings/FeedbackPane` (the More sheet's Feedback, the same pane as Settings) and a few siblings (`SoundPanel`, `SystemSoundNote`, `InputLostNote`, `InputFactsNote`, `MixerPanel`, `VideoShelf`, `SongScore`, `PanelGuard`, `CrashReportButton`). Never `src/gpu`.
 - `settings/PatchesSection.tsx` reuses `BandStrip` and `AreaPicker` on the laptop.
 - Every feature ships its phone version in the same PR.
 
@@ -33,7 +33,7 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `PhoneCutGels.tsx`: `PhoneCutGels`, Cut Gels on the Looks sheet and the remote: the pieces, how much of them, and their dials once they are down (PLAN 59-20).
 - `PhoneLookBuild.tsx`: `PhoneLookBuild`, Build a look on the Looks sheet and the remote: the sheet's own pickers (`settings/LookBuildPickers.tsx`) at thumb size behind one row (PLAN 59-54).
 - `PhoneSlitScan.tsx`: `PhoneSlitScan`, the slit-scan camera, the same way (PLAN 59-20).
-- `PhoneLens.tsx`: `PhoneLens`, the Lens Type picker and its dials (`f-number`, `Distortion`, `Dispersion`, `Prism Turn`) on the Looks sheet (PLAN 31f-4).
+- `PhoneLens.tsx`: `PhoneLens`, the Lens Type picker and its dials (`f-number`, `Distortion`, `Dispersion`, `Prism Turn`, `Shutter`) on the Looks sheet (PLAN 31f-4).
 - `PhoneLookControls.tsx`: `PhoneLookControls`, the Looks sheet's collapsed "Look controls" fold (Lamp Ground, Moiré, Two Projectors, Projector Focus, Lens Type, Dye Index Boost, Relief / 3D, Domain Size, Drop Light, Heat, Ben-Day Dots, Reaction, PLAN 55-3, 29f).
 - `PhoneUi.tsx`: `PhoneSheet`, `PhoneSheetStop`, `SectionLabel`, `Tile`, `pinSlider`, shared phone sheet primitives.
 - `PhoneBackup.tsx`: `PhoneBackup`, the More sheet's Backup: Back up everything and Restore…, the desk's Set menu's two through the same `lib/showKit.ts` functions, no props (PLAN 54n-2; `npm run showkitapp`).

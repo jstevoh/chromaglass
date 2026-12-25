@@ -24,6 +24,7 @@ import type { useHand } from './useHand';
 import { usePadHits } from './usePadHits';
 import { useMidiAutoSetup } from './useMidiAutoSetup';
 import { useProjectorNow } from './projectorNow';
+import { useStandby } from '../hooks/useStandby';
 import { macroZoomForScale, plateScaleOf, scaleZoomOf } from '../lib/plateScale.ts';
 
 /**
@@ -81,6 +82,7 @@ export function useControllers({
 }: ControllersDeps) {
   const pads = usePadHits({ visualizerRef, wallRef, activeLayer, selectedLiquid, hand, setSelectedLiquidId, selectDye });
   const projectorNow = useProjectorNow();
+  const standby = useStandby();
   const midi = useMidi(
     {
       getSetting: (key) => {
@@ -115,7 +117,7 @@ export function useControllers({
       },
       paletteColor: (i) => PALETTE_RGB[i] ?? null,
       padColor: pads.padColor, inHand: pads.inHand, handKey: pads.handKey,
-      toggles: { play: isActive, automate: isAutomated, overlays: overlaysVisible, sequencer: sequencer.status.running, blackout, record: recorder.recording, performance: !!musicIntel.performance.live, wallTest: !!projectorNow.wall?.test, plateScaleMacro: plateScaleOf(settings) === 'macro' },
+      toggles: { play: isActive, automate: isAutomated, overlays: overlaysVisible, sequencer: sequencer.status.running, blackout, record: recorder.recording, performance: !!musicIntel.performance.live, wallTest: !!projectorNow.wall?.test, standby: standby.on, plateScaleMacro: plateScaleOf(settings) === 'macro' },
     },
     allPresetIds,
     // The tempo, if the desk is sending it. Straight into the tempo source:

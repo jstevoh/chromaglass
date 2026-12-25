@@ -55,7 +55,7 @@ export function stageRun({ root, cache, index, query, wire, open, again = 8, cap
     const child = spawn(process.execPath, [join(root, 'scripts/dawnplate-host.mjs'), join(cache, 'plate.mjs')], { env: { ...process.env, CG_DAWN_NPM: index, CG_HELPER_QUERY: query, CG_HELPER_SURFACES: '' }, stdio: ['pipe', 'pipe', 'pipe'] });
     const send = (o) => child.stdin.write(`${JSON.stringify(o)}\n`);
     const stage = (size) => send({ type: 'command', at: performance.now(), source: 'desk', command: { op: 'stage', size } });
-    const got = [], reads = [], resized = [], drew = [0, 0], control = [];
+    const got = [], told = [], reads = [], resized = [], drew = [0, 0], control = [];
     // The steps in order: 'first' (the open's frames), 'staged', 'lifted', 'control'.
     let buf = '', frame = 0, phase = 'first', grab = null, ended = false, before = 0;
     const end = () => { if (!ended) { ended = true; send({ type: 'close' }); child.stdin.end(); } };
@@ -70,6 +70,8 @@ export function stageRun({ root, cache, index, query, wire, open, again = 8, cap
         let m;
         try { m = JSON.parse(text); } catch { process.stderr.write(`helper stdout: ${text}\n`); continue; }
         got.push(m);
+        // What the page is told of the picture and the camera, with the step it came in (13-native-1h-2c).
+        if (m.type === 'drawn' || m.type === 'shot') told.push({ step: phase, ...m });
         if (phase === 'control' && (m.type === 'fault' || m.error || m.gpuError)) control.push(m);
         if (ended) continue;
         if (m.type === 'ready' || m.drawn !== undefined) {
@@ -92,7 +94,7 @@ export function stageRun({ root, cache, index, query, wire, open, again = 8, cap
     child.on('exit', (code) => {
       clearTimeout(guard);
       const upTo = before || got.length;
-      done({ code, got, reads, resized, drew, grab, frames: frame, control, faults: got.slice(0, upTo).filter((m) => m.type === 'fault' || m.error || m.gpuError) });
+      done({ code, got, told, reads, resized, drew, grab, frames: frame, control, faults: got.slice(0, upTo).filter((m) => m.type === 'fault' || m.error || m.gpuError) });
     });
     send({ type: 'hello', port: 'page', version: wire, origin: performance.timeOrigin });
     send({ type: 'open', width: BOX.width, height: BOX.height, dpr: BOX.dpr, target: { kind: 'surfaces', ids: [] }, role: 'show', settings: open.settings, desk: open.desk });

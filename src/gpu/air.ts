@@ -20,6 +20,7 @@
 
 import { AIR_BOIL_WGSL, AIR_LOOK_SPAN, AIR_SPLAT_WGSL } from './wgsl/air';
 import { AIR_GEO_NBR_VEC4S } from './wgsl/bubbleShape';
+import type { Opening } from './opening';
 import { Disposer, PipelineCache, type Prep, layoutFromWgsl, type RenderRecipe } from './kit';
 import { groupOf, viewOf } from './groupCache';
 
@@ -44,8 +45,8 @@ function splatRecipe(device: GPUDevice): RenderRecipe {
       label: 'air splat',
       /*
         Both stages: `layoutFromWgsl` gives every binding the one
-        visibility it is handed, and the fragment shader reads `A.soft`
-        for the rim.
+        visibility it is handed, and the vertex shader reads the gap and
+        the grid for the rim.
 
         (This was my first guess at why the field was empty, and it was
         wrong — the layout error in the console was a cascade from an
@@ -135,11 +136,17 @@ export class WebGPUAir {
   private readonly uniformF32 = new Float32Array(this.uniformData, 4, 3);
   private disposed = false;
 
-  /** Its splat built before the show opens (`gpu/prepare.ts`), and the boil's pass behind it (Heat is 0 at opening). */
-  static prepare(device: GPUDevice): Prep[] {
+  /**
+   * Its splat built before the show opens where the look has bubbles in it,
+   * and the boil's pass behind it always (Heat is 0 at opening). With Bubbles
+   * at 0 the splat went unasked through Classic's first forty steps while the
+   * opening waited for it (53-12d-4b); behind the show it is built long before
+   * a hand brings Bubbles up, and a frame that finds it missing draws none.
+   */
+  static prepare(device: GPUDevice, open: Opening): Prep[] {
     const cache = PipelineCache.for(device, 'air');
     return [
-      cache.renderPrep('air splat', splatRecipe(device)),
+      cache.renderPrep('air splat', splatRecipe(device), !open.bubbles),
       cache.renderPrep('air boil', boilRecipe(device), true),
     ];
   }
@@ -243,9 +250,11 @@ export class WebGPUAir {
 
   /**
    * The bubbles as the field should hold them, from `BubbleField.packed`
-   * (x/N, y/N, r/N, opacity). `count` is how many of them are real.
+   * (x/N, y/N, r/N, share of its column). `count` is how many of them are
+   * real, `rho` half the layer's gap as a fraction of the plate: what a pocket
+   * packed as the whole column takes its shape from (pocketShare, wgsl/air.ts).
    */
-  setBubbles(packed: Float32Array, count: number, soft: number, finger?: Float32Array): void {
+  setBubbles(packed: Float32Array, count: number, rho: number, finger?: Float32Array): void {
     this.live = Math.max(0, Math.min(count, Math.floor(this.buffer.size / STRIDE)));
     this.packed = packed;
     if (this.live > 0) {
@@ -295,7 +304,7 @@ export class WebGPUAir {
     }
     if (this.any) this.clearLeft = 2;
     this.uniformU32[0] = this.live;
-    this.uniformF32[0] = soft;
+    this.uniformF32[0] = rho;
     this.uniformF32[1] = this.grid;
     this.uniformF32[2] = 0;
     this.device.queue.writeBuffer(this.uniform, 0, this.uniformData);

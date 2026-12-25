@@ -146,6 +146,7 @@ export const GLIDES: [keyof VisualizerSettings, number][] = [
   ['secondLamp', 0.05],
   ['lampHotspot', 0.05],
   ['camera', 0.05],
+  ['cameraShutter', 0.02],
   ['lensFNumber', 0.1],
   ['lensDistortion', 0.05],
   ['lensDispersion', 0.05],

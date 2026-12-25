@@ -43,6 +43,7 @@ import { PhoneVortex } from './PhoneVortex';
 import { PhoneSoundEar } from './PhoneSoundEar';
 import { SystemSoundNote } from '../SystemSoundNote';
 import { InputLostNote } from '../InputLostNote';
+import { InputFactsNote } from '../InputFactsNote';
 import { useInputLost, inputLostWords } from '../../app/inputLostNow';
 import { PhoneRecordExtras } from './PhoneRecordExtras';
 import { VORTEX_ON_HOLD } from '../../lib/vortexHold';
@@ -1154,6 +1155,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
           )}
           <SystemSoundNote className="mt-3 text-[13px]" testId="phone-sound-system-unheard" />
           <InputLostNote className="mt-3 text-[13px]" testId="phone-sound-input-lost" />
+          {p.audioSource === 'microphone' && <InputFactsNote className="mt-3 text-[13px]" testId="phone-sound-input-facts" />}
           {p.audioSource !== 'none' && (
             <p className="mt-3 text-[13px] leading-snug text-muted" data-testid="phone-song-shape">
               {p.songLine ? <>The song: <span className="text-text">{p.songLine}</span></> : 'Listening for builds, drops and breakdowns.'}

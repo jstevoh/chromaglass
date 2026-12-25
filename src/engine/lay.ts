@@ -28,6 +28,7 @@ import { restartStreams } from '../lib/rng';
 import { PRESET_CONTRACTS, phasePourShape, LAYS_BACK } from '../presetPlate';
 import { GRID_SIZE } from '../sim/constants';
 import { DICE } from '../sim/dice';
+import { openLook } from '../lib/openingSame';
 import type { LookPhase } from '../sim/frameTypes';
 import { doseLiquid } from '../sim/tools';
 import type { Build } from './build';
@@ -67,6 +68,15 @@ export function makeLay(state: EngineState, inbox: EngineInbox, palette: Pick<Pa
     // the named picture's, when the look names one (PLAN 59-54).
     const origin = lookOpening(presetId);
     restartStreams(`look:${origin}`, 'plate.');
+    /*
+      The look's opening (PLAN 59-55): kept the same every night when the look
+      asks (lib/openingSame.ts), and set down through a map of its own when it
+      has a variety (sim/openingPicture.ts). Read from the look's own words
+      when they came with it: `settingsRef` is the last look's until the
+      page's patch lands, which is after this.
+    */
+    const variety = phase?.openingVariety ?? settingsRef.current.openingVariety ?? 0;
+    openLook(`look:${origin}`, !!(phase?.openingSame ?? settingsRef.current.openingSame));
     laidPresetRef.current = presetId;
     /*
       A back plate with a look of its own (§16a) is not the front's to lay: a
@@ -94,7 +104,7 @@ export function makeLay(state: EngineState, inbox: EngineInbox, palette: Pick<Pa
     const fluid = fluidsRef.current[0];
     if (fluid) {
       // In the pinned palette's dyes when there is one (43d-6, FluidSimulation.seedPreset).
-      const seeded = fluid.seedPreset(presetId, noise2D, harmonyLockRef.current);
+      const seeded = fluid.seedPreset(presetId, noise2D, harmonyLockRef.current, variety);
       const contract = presetContractRef.current;
       harmonyRef.current = harmonyLockRef.current ?? (contract && paletteWindowRef.current.size !== null ? harmonyFromContract(contract, false) : seeded);
     }
@@ -143,7 +153,7 @@ export function makeLay(state: EngineState, inbox: EngineInbox, palette: Pick<Pa
         const ownAreas = plateAreas(own.id);
         if (ownAreas) layAreaLiquids(later, 1, ownAreas, 6);
         else for (let i = 0; i < 15; i++) doseLiquid(later, own.liquids, 10 + DICE.lay.float() * (GRID_SIZE - 20), 10 + DICE.lay.float() * (GRID_SIZE - 20), 1.2);
-      } else if (LAYS_BACK.has(origin)) later.seedPreset(presetId, noise2D, harmonyLockRef.current);
+      } else if (LAYS_BACK.has(origin)) later.seedPreset(presetId, noise2D, harmonyLockRef.current, variety);
     }
     build.fill(presetId, made);
     melodyLineRef.current = melodyLine(presetId);
