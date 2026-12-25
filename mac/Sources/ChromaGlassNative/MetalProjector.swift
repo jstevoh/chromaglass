@@ -4,6 +4,7 @@ import CGMetalWall
 import IOSurface
 import ChromaGlassShellCore
 import QuartzCore
+import WebKit
 
 /// The projector drawn by Metal (PLAN.md 13-native-1b): a window of the app's own with a
 /// CAMetalLayer in it, and the Metal wall (native/metal, `CGMetalWall`) presenting the
@@ -108,6 +109,9 @@ final class MetalProjector: NSObject {
     private let projectors: Projectors
     private var stats = Stats() // on `queue`
     private var shut = false
+    /// Asks the page for a frame when none comes, as while the show is in the Dock (54n-11g).
+    /// Set once, before the first frame can arrive, and only stopped after that.
+    private var asker: PageAsker?
     /// On `queue`: the ray tracer draws this wall, so the page's frames are not put on it.
     private var raysOwn = false
 
@@ -198,6 +202,7 @@ final class MetalProjector: NSObject {
     func close() {
         guard !shut else { return }
         shut = true
+        asker?.stop()
         // A frame being copied on the receiver's queue finishes before the wall lets its
         // surfaces go: `pushPixels:` and `close` must not meet (one thread at a time).
         queue.sync {}
@@ -212,8 +217,17 @@ final class MetalProjector: NSObject {
     /// The window has closed, by the page, the app or a hand on its close button
     /// (ShowWindow's `windowWillClose`, which also takes it off the projector list).
     func wentAway() {
-        if !shut { shut = true; queue.sync {}; wall.close(); card.close() }
+        if !shut { shut = true; asker?.stop(); queue.sync {}; wall.close(); card.close() }
         closed?()
+    }
+
+    /// From here on this wall asks `web`, the page that feeds it, for a frame whenever it has
+    /// gone without one (PageAsk). Called once, before the page's frames are routed here.
+    func askPage(_ web: WKWebView) {
+        asker = PageAsker(web: web, wall: window) { [weak self] in
+            guard let self, !self.shut else { return false }
+            return !self.byPlate
+        }
     }
 
     // MARK: What the page is told, and what the check reads
@@ -378,6 +392,9 @@ final class MetalProjector: NSObject {
 
     func take(_ data: Data) {
         let arrived = Date().timeIntervalSince1970 * 1000
+        // Before anything can turn the frame away: a frame that came is a page that draws,
+        // whatever this wall does with it (54n-11g).
+        asker?.arrived()
         if raysOwn { stats.yielded += 1; return }
         guard !shut, data.count >= Self.headerBytes else { stats.bad += 1; return }
         data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
