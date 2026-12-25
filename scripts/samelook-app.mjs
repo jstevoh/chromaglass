@@ -5,7 +5,8 @@
  *   npm run samelookapp                      this tree's app against where it left origin/main
  *   npm run samelookapp -- --ref <commit>    against another commit
  *   npm run samelookapp -- --looks classic,roy
- *   npm run samelookapp -- --selftest        the two verdicts on made-up numbers, no browser
+ *   npm run samelookapp -- --self            draw even when both trees build one app (the controls)
+ *   npm run samelookapp -- --selftest        the three verdicts on made-up numbers, no browser
  *
  * What was missing. `npm run samelook` is the guard every speed-up is held to,
  * and it runs the lab: the solver and the plate shader, driven by the lab's
@@ -23,19 +24,21 @@
  * by the frame's number and not by the clock on the wall, so a box with no GPU
  * draws the frames a fast one would. The live loop could not be compared: its
  * steps depend on how long each frame took. Chromium's software WebGPU
- * computes the same bytes for the same program, and two browsers side by side
- * do too, once each has drawn a short render first: a page's very first render
- * parts from the later ones at the second frame (in the readback, which the
- * live loop had begun before the render took the plate), so every look is
- * warmed with two frames that are thrown away.
+ * computes the same bytes for the same program, and two browsers do too, once
+ * three things have settled: the page is opened on the look it is to draw
+ * (`open`), every pipeline built behind the show has landed (`built`), and one
+ * short render has been thrown away (a page's very first parts from the later
+ * ones at the second frame, in the readback, which the live loop had begun
+ * before the render took the plate).
  *
- * Then two verdicts, because ten frames is all a software GPU can draw in the
- * time a person will wait:
+ * Then three verdicts, because ten frames is all a software GPU can draw in
+ * the time a person will wait:
  *
- *   - the pictures, with samelook's own bars (scripts/samelook-bars.mjs), after
- *     six solver steps (its bar for five) and after twenty. The pixels are
- *     read as the film's encoder is handed them, by a hook this check puts in
- *     the page, so neither tree's code is trusted to report its own picture.
+ *   - the pictures, all ten, with samelook's own bars (scripts/samelook-bars.mjs):
+ *     its bar for five steps up to the third frame, six steps in, and its bar
+ *     for twenty after. The pixels are read as the film's encoder is handed
+ *     them, by a hook this check puts in the page, so neither tree's code is
+ *     trusted to report its own picture.
  *
  *   - the numbers the frame is drawn from (`FrameDigest`, src/sim/frameTypes.ts):
  *     the clocks, the steps, the dish's angle, the gel wheel, the lamp, the
@@ -45,18 +48,35 @@
  *     far it travels. What the plate answers (the readback) is left out: the
  *     pictures judge that, and an honest rounding moves it.
  *
- * And the controls, every run, on this tree's app: a second browser, and the
- * same page again, must draw the same bytes; the settings a rounding apart must
- * pass both verdicts; the flow half as fast and the picture at half its pixels
- * must fail on the pictures; the loop at half its pace and at 29 frames a
- * second for 30 (three percent more show in each frame) must fail on the
- * numbers. Each page must have been served its own tree's files.
+ *   - the settings the plate is handed, each frame, after the song and the
+ *     patches have had their say: a mapping that hands one setting on changed
+ *     names it, before it has had the time to show.
  *
- * What it does not see: anything only the live app does (the governor that
- * lowers the quality when frames are late, pacing by the wall clock, the
- * desks, the phone), a look it does not draw, and what builds up over minutes.
- * And it compares one build of each tree, so it is a guard on the look, not a
- * measure of the speed (`npm run stages` and `npm run perf` are those).
+ * And the controls, every run, on this tree's app: a second browser, and the
+ * same page again, must draw the same bytes; a setting a rounding apart must
+ * reach the loop and pass all three verdicts; the flow half as fast must fail
+ * on that setting alone and on the pictures, and the picture at half its
+ * pixels on the pictures; the loop at half its pace and at 29 frames a second
+ * for 30 (three percent more show in each frame) must fail on the numbers.
+ * Each page must have been served its own tree's files. Two trees that build
+ * one app leave nothing to compare, and the run says so and ends with its own
+ * exit code, 3, neither green nor red.
+ *
+ * What it does not see. Anything only the live app does: the governor that
+ * lowers the quality when frames are late, pacing by the wall clock, the desks,
+ * the phone, hands on the plate, the room's camera, and a frame drawn while its
+ * pipelines are still being built. A look it does not draw, and what no look it
+ * draws uses: the close-up shot, the magnet, a second plate and its folds,
+ * Evolve, the lamp's rock, the mirror, moiré and cut gels (`--looks` takes any
+ * look that has them). A clock the digest does not carry (the moiré's, the
+ * lumia's, the shutters', the flow rate) is judged by its pictures alone, and a
+ * small error of pace there is too small for ten frames. And the whole display:
+ * the pages draw with the one compiled for their look, because the other is
+ * past what software WebGPU builds. Nor what builds up over minutes. A count
+ * of dice thrown that changes fails even when the picture is the same: another
+ * throw means another show later, so say why. It compares one build of each
+ * tree, so it is a guard on the look and not a measure of the speed
+ * (`npm run stages` and `npm run perf` are those).
  *
  * It is not `npm run sameapp`, which is the owner's Mac's nightly report: the
  * live app, on a real GPU, main against a branch, wide tolerances on readings
@@ -276,11 +296,12 @@ const PORT_THEN = port(4957), PORT_NOW = port(4958);
   Classic (dye on water, the opening look), Oil and Water (the second phase and
   its own film) and Roy (a print drawn at the pixel, where a difference shows
   first). Three and not samelook's six: what is asked here is the loop's work,
-  which every look shares, and a look costs two minutes.
+  which every look shares, and a look costs three minutes: most of it
+  is waiting for the app to finish building behind the show (`built`).
 */
 const LOOKS = arg('looks', 'classic,oil-and-water,roy').split(',').map((l) => l.trim()).filter(Boolean);
 /** Numbers that must be seen to move somewhere in the three looks above: one that stands still in both trees is guarded by nothing. */
-const MOVERS = ['simTime']; // TODO from run;
+const MOVERS = ['simTime', 'solverSteps', 'angle', 'spin', 'rockX', 'lampX', 'gel', 'kaleido', 'lfo1', 'phraseDrive', 'kicks'];
 
 /** The looks a tree has. The page lays an id it does not know by doing nothing, and would be compared on the look before it. */
 async function looksOf(tree) {
@@ -313,8 +334,22 @@ async function serve(tree, out, at) {
   await untilServing(at, { child });
 }
 
-/** One browser on one tree's app, with a song in it and its first render thrown away. */
-async function open(name, at) {
+/**
+ * One browser on one tree's app, opened on the look it is to draw.
+ *
+ * On the look, and a browser each, not one page laid with one look after
+ * another. The app draws a look with a display compiled for the look it
+ * opened on, and builds the whole one, every look's effects in it, behind the
+ * show for whatever comes next (src/gpu/displayLean.ts). Opened on Classic
+ * and laid with Roy, the page drew Roy's first frames without the effects
+ * Classic's display leaves out, then swapped to the whole one wherever in the
+ * render that landed (after two to eight frames, never the same twice), and
+ * on software WebGPU the swap ended the run: the whole display is past what
+ * SwiftShader builds, and its GPU process went down on the first draw with it
+ * (exit 11, four runs in four, 2026-12-25; PLAN.md 19ak-49 is the same
+ * crash in the lab).
+ */
+async function open(name, at, look) {
   const browser = await launchChromium(chromium, { present: true });
   browsers.push(browser);
   const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
@@ -346,6 +381,29 @@ async function open(name, at) {
       return encode.call(this, frame, ...rest);
     };
     /*
+      A live plate waits for its GPU. A page that is not rendering goes on
+      playing, and on software WebGPU it hands over frames twenty times faster
+      than they are drawn: seventeen seconds between two renders left 628
+      pieces of work in the queue, at four a second, and the next render stood
+      behind them for minutes with nothing drawn (2026-12-25). So the page's
+      own frames are called when the queue is empty, never before; and one a
+      second while the page is still building (`built`), which has nothing to
+      show and wants the processor. A render draws in its own loop and is not
+      slowed.
+    */
+    window.__cgRest = 0;
+    const queues = [], device = GPUAdapter.prototype.requestDevice, next = window.requestAnimationFrame, drop = window.cancelAnimationFrame, dropped = new Set();
+    GPUAdapter.prototype.requestDevice = async function (...a) { const d = await device.apply(this, a); queues.push(d.queue); return d; };
+    window.cancelAnimationFrame = (id) => { dropped.add(id); drop.call(window, id); };
+    window.requestAnimationFrame = (call) => {
+      const id = next.call(window, async () => {
+        await Promise.all(queues.map((q) => q.onSubmittedWorkDone().catch(() => {})));
+        if (window.__cgRest) await new Promise((go) => setTimeout(go, window.__cgRest));
+        if (!dropped.delete(id)) call(performance.now());
+      });
+      return id;
+    };
+    /*
       The digest carries its settings as a hash: enough to say they differ, not
       which nor by how much, and a tree with one setting more has another hash.
       The loop writes them out to take it (src/engine/frame/present.ts), so the
@@ -367,9 +425,9 @@ async function open(name, at) {
   // A step is a sixtieth of a second and a frame is exactly its steps (scripts/frame.mjs, `engineQuery`); the rung is
   // held, so the governor of a slow page never lowers the quality it is about to be compared at. The grid is asked for in
   // the address and not only with each look (`lay`): a page that opened on its own 512 took ten minutes over one look.
-  await page.goto(`http://localhost:${at}/?debug&gpu=mid&tier=local&look=classic&seed=7&dpr=0.25&steps=60&lockstep=1&rung=0&sim=${GRID}`);
+  await page.goto(`http://localhost:${at}/?debug&gpu=mid&tier=local&look=${look}&seed=7&dpr=0.25&steps=60&lockstep=1&rung=0&sim=${GRID}`);
   await page.waitForFunction(() => /WebGPU/.test(window.chromaglassDebug?.()?.engine ?? '') && window.chromaglassDebug().frames > 1 && window.chromaglassRender && window.chromaglassApplyPreset, null, { timeout: 300_000 });
-  return { name, page, errors, served: async () => { await Promise.all(reading); return served; } };
+  return { name, page, errors, close: () => browser.close(), served: async () => { await Promise.all(reading); return served; } };
 }
 
 /** A render that never ends says so, and how far it got, in place of a check that never answers. */
@@ -387,8 +445,21 @@ async function inTime(tab, frames, fps, render) {
 
 /** Seconds between the song's kicks. The render draws a third of a second, and a kick at nought has no rise before it to be heard by: half a second apart, the loop would draw all ten frames without one. */
 const KICK = 0.12;
+/**
+ * Until the plate has been handed the settings the page now has. They reach the
+ * loop on a live frame (src/engine/frame/fold.ts), and a render keeps the ones
+ * the last live frame left: asked in the same breath as a change, it drew all
+ * its frames with the settings from before it, the flow halved or not
+ * (2026-12-25). Three frames, since one may have begun already and the page
+ * hears of a change a frame late.
+ */
+async function taken(tab) {
+  const from = await tab.page.evaluate(() => window.chromaglassDebug().riding.frames);
+  await tab.page.waitForFunction((from) => window.chromaglassDebug().riding.frames >= from + 3, from, { timeout: 120_000, polling: 50 });
+}
 /** The app's first `frames` frames of the check's song. */
 async function render(tab, { frames = FRAMES, fps = FPS, size = RENDER } = {}) {
+  await taken(tab);
   const r = await inTime(tab, frames, fps, tab.page.evaluate(async ({ frames, fps, size, KICK }) => {
     const rate = 48000, n = rate * 2, song = new ArrayBuffer(44 + n * 4), v = new DataView(song);
     const s = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
@@ -410,6 +481,24 @@ async function render(tab, { frames = FRAMES, fps = FPS, size = RENDER } = {}) {
   return r;
 }
 
+/**
+ * Until the app has every pipeline it builds behind the show. While one is
+ * missing the plate draws without what needs it (the glints, the satellites,
+ * the whole display), so the same ten frames change on the frame each lands:
+ * two renders of one tree were 0.11 % of pixels apart, and the third and the
+ * fourth were the same to the byte (2026-12-25).
+ */
+async function built(tab, look) {
+  await tab.page.evaluate(() => { window.__cgRest = 1000; });
+  await tab.page.waitForFunction(() => {
+    const p = window.chromaglassDebug().pipelines().progress;
+    return p.some((x) => x.stage === 'later') && p.every((x) => x.done);
+  }, null, { timeout: 600_000, polling: 500 }).catch(async (e) => {
+    const p = await tab.page.evaluate(() => JSON.stringify(window.chromaglassDebug().pipelines().progress)).catch((x) => x.message);
+    throw new Error(`${tab.name}, ${look}: the pipelines behind the show never ended (${e.message.split('\n')[0]}; ${p.slice(0, 300)})`);
+  });
+  await tab.page.evaluate(() => { window.__cgRest = 0; });
+}
 /** A look put on the plate, at the check's grid, and its first render thrown away. */
 async function lay(tab, look, change = {}) {
   await tab.page.evaluate(({ look, GRID }) => {
@@ -417,16 +506,16 @@ async function lay(tab, look, change = {}) {
     window.chromaglassSettings({ simResolution: GRID });
   }, { look, GRID });
   await turn(tab, change);
+  await built(tab, look);
   await render(tab, { frames: 2 }).catch((e) => { throw new Error(`${look}, warming: ${e.message}`); });
 }
 /** Settings multiplied, through the app's own hook; answers what they were, to be put back. */
 const turn = (tab, change) => tab.page.evaluate((change) => {
-  const now = window.chromaglassSettings(), was = {};
+  const now = window.chromaglassSettings(), was = {}, next = {};
   for (const [k, by] of Object.entries(change)) {
     if (!(now[k] > 0)) throw new Error(`the look has no ${k} to turn (${now[k]})`);
-    was[k] = now[k]; now[k] *= by;
+    was[k] = now[k]; next[k] = now[k] * by;
   }
-  const next = Object.fromEntries(Object.keys(was).map((k) => [k, was[k] * change[k]]));
   if (Object.keys(next).length) window.chromaglassSettings(next);
   return was;
 }, change);
@@ -467,8 +556,7 @@ try {
   }
   const [builtThen, builtNow] = await Promise.all([build(dir, outThen), build(ROOT, outNow)]);
   /*
-    One program, and nothing to compare: said before a quarter of an hour is
-    spent, and answered with its own exit, so it is never read as a look that
+    One program, and nothing to compare: said before the time is spent, and answered with its own exit, so it is never read as a look that
     held. (An edit under `src/gpu` never lands here, not even a comment's: the
     app carries a hash of that folder's text, vite.config.ts.) `--self` draws
     it anyway, for whoever wants the controls.
@@ -477,15 +565,23 @@ try {
   if (oneProgram && !process.argv.includes('--self')) throw Object.assign(new Error('both trees build the same app: nothing that changed reaches it, and nothing was compared (`-- --self` runs the controls all the same)'), { nothing: true });
   await Promise.all([serve(dir, outThen, PORT_THEN), serve(ROOT, outNow, PORT_NOW)]);
 
-  // The two apps side by side, the same looks in the same order: a look keeps a little of the one before it.
-  const [tabThen, tabNow] = await Promise.all([open('the other tree', PORT_THEN), open('this tree', PORT_NOW)]);
-  const show = async (tab) => {
-    const got = {};
-    for (const look of LOOKS) { await lay(tab, look); got[look] = await render(tab); console.log(`  ${at()}: ${tab.name} drew ${look}`); }
-    return got;
+  // The two trees side by side, a look at a time.
+  const show = async (name, port) => {
+    const got = {}, tabs = [];
+    let tab;
+    for (const look of LOOKS) {
+      if (tab) await tab.close();
+      tab = await open(name, port, look);
+      await lay(tab, look);
+      got[look] = await render(tab);
+      tabs.push(tab);
+      console.log(`  ${at()}: ${name} drew ${look}`);
+    }
+    return { got, tabs, tab };
   };
-  const [then, now] = await Promise.all([show(tabThen), show(tabNow)]);
-  await tabThen.page.context().browser().close();
+  const [shownThen, shownNow] = await Promise.all([show('the other tree', PORT_THEN), show('this tree', PORT_NOW)]);
+  const then = shownThen.got, now = shownNow.got, tabNow = shownNow.tab;
+  await shownThen.tab.close();
 
   /*
     The controls, all on this tree's app: a second browser that has seen
@@ -501,9 +597,9 @@ try {
   };
   /*
     One browser at a time. A page that is not rendering plays its live plate,
-    and on a software GPU that is every core it can have: ten frames took 40
-    seconds alone and more than 150 beside a page that was only open. (The two
-    trees above are the exception: both are rendering, so neither waits long.)
+    and on a software GPU that is every core it can have, however it waits for
+    its queue. (The two trees above are the exception: both are building or
+    rendering, so neither waits long.)
   */
   const c2 = await inTurn(last, {
     again: () => render(tabNow),
@@ -514,9 +610,8 @@ try {
     three: () => render(tabNow, { frames: OPENS, fps: FPS - 1 }),
     back: () => render(tabNow, { frames: OPENS }),
   });
-  const served = await Promise.all([tabThen.served(), tabNow.served()]);
-  await tabNow.page.context().browser().close();
-  const second = await open('a second browser', PORT_NOW);
+  await tabNow.close();
+  const second = await open('a second browser', PORT_NOW, first);
   await lay(second, first);
   const c1 = await inTurn(first, {
     again: () => render(second),
@@ -526,18 +621,18 @@ try {
   });
 
   // The controls first: a comparison is only as good as what it can tell apart.
-  const [servedThen, servedNow] = served;
-  const servedSecond = await second.served();
+  const servedBy = (tabs) => Promise.all(tabs.map((t) => t.served()));
+  const servedThen = await servedBy(shownThen.tabs), servedNow = await servedBy([...shownNow.tabs, second]);
   /** A page's scripts that are not its tree's, or could not be read; and the page's own first script, if it was never served. */
   const strays = (whose, served, built, out) => [
     ...Object.keys(served).filter((f) => served[f] !== built[f]).map((f) => `${whose} ran ${f}${served[f] === 'unread' ? ', which could not be read' : ''}`),
     ...[...readFileSync(join(out, 'index.html'), 'utf8').matchAll(/<script[^>]+src="[^"]*\/assets\/([^"]+\.js)"/g)].map((m) => m[1]).concat([null])
       .filter((f, i, all) => (f ? !served[f] : all.length === 1)).map((f) => (f ? `${whose} never loaded ${f}` : `${whose} names no script of its own`)),
   ];
-  const wrong = [...strays('the other tree\'s page', servedThen, builtThen, outThen), ...strays('this tree\'s page', servedNow, builtNow, outNow), ...strays('the second browser', servedSecond, builtNow, outNow)];
-  const apart = Object.keys(servedNow).filter((f) => builtThen[f] !== servedNow[f]);
+  const wrong = [...servedThen.flatMap((x) => strays('a page of the other tree', x, builtThen, outThen)), ...servedNow.flatMap((x) => strays('a page of this tree', x, builtNow, outNow))];
+  const apart = Object.keys(servedNow[0]).filter((f) => builtThen[f] !== servedNow[0][f]);
   check('control: each page ran its own tree\'s app (every script it was served is the one that tree builds)',
-    wrong.length === 0, wrong.join('; ') || `${Object.keys(servedThen).length}, ${Object.keys(servedNow).length} and ${Object.keys(servedSecond).length} scripts, ${apart.length} of them not the other tree's`);
+    wrong.length === 0, wrong.join('; ') || `${servedThen.length} pages of the other tree and ${servedNow.length} of this one, ${Object.keys(servedNow[0]).length} scripts each, ${apart.length} of them not the other tree's`);
   const N = now[first], L = now[last];
   check(`control: ${first} in a second browser is the same, byte for byte, pictures and numbers`, identical(N, c1.again), `${pictures(N, c1.again).text}; ${follow(N.digests, c1.again.digests).text}`);
   check(`control: ${last} again in the same page is the same, byte for byte, and so are its first frames after the controls below`, identical(L, c2.again) && identical(opening(L), c2.back, OPENS), `${pictures(L, c2.again).text}; after, ${follow(opening(L).digests, c2.back.digests).text}`);
@@ -580,11 +675,11 @@ try {
   const still = [...stood].filter((k) => !stirred.has(k)).sort();
   if (!process.argv.includes('--looks')) {
     const stuck = MOVERS.filter((k) => !stirred.has(k));
-    check('the clocks, the dish, the lamp, the gel and the phrase each move in one of these looks, so their pace is guarded', stuck.length === 0, stuck.length ? `still in every one: ${stuck.join(', ')}` : MOVERS.join(', '));
+    check('the clock, the dish, the rock, the lamp, the gel, the mirror, the phrase and the kicks each move in one of these looks, so their pace is guarded', stuck.length === 0, stuck.length ? `still in every one: ${stuck.join(', ')}` : MOVERS.join(', '));
   }
   console.log(`  (still in every look here, so held to their size and not their pace: ${still.join(', ')})`);
-  const errors = [...tabNow.errors, ...second.errors];
-  check('nothing was thrown in this tree\'s page', errors.length === 0, errors.slice(0, 3).join('; '));
+  const errors = [...shownNow.tabs, second].flatMap((t) => t.errors);
+  check('nothing was thrown in this tree\'s pages', errors.length === 0, errors.slice(0, 3).join('; '));
   console.log(`  (${at()} in all)`);
 } catch (e) {
   if (!e.nothing) throw e;
