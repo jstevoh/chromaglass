@@ -1,7 +1,9 @@
 import { Repeat } from 'lucide-react';
 import { groupOf } from '../../lib/settingsMap';
 import { settingDisabledReason } from '../../lib/settingGate';
+import { tillerReadout } from '../../lib/videoLoopPlay';
 import { Info } from '../Info';
+import { CameraTiller, TrapButton } from '../ui/CameraTiller';
 import { Slider } from './controls';
 import type { SectionCtx } from './props';
 
@@ -26,6 +28,29 @@ export const VideoLoopSection = ({ c }: { c: SectionCtx }) => {
       </Info>
       <Slider label="Video Feedback" value={settings.feedback ?? 0} min={0} max={1} step={0.05}
         onChange={(v: number) => onUpdate({ feedback: v })} settingKey="feedback" />
+      <div className="col-span-full flex items-center gap-3">
+        <CameraTiller
+          settings={settings}
+          onSetting={onUpdate}
+          size={84}
+          disabled={!!settingDisabledReason('feedbackZoom', settings)}
+          testId="videoloop-tiller"
+        />
+        <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+          <TrapButton
+            settings={settings}
+            onSetting={onUpdate}
+            disabled={!!settingDisabledReason('feedbackKey', settings)}
+            testId="videoloop-trap"
+          />
+          <p className="font-mono text-[12px] text-faint" data-testid="videoloop-tiller-readout">
+            {tillerReadout(settings.feedbackZoom, settings.feedbackTurn)}
+          </p>
+          <p className="text-[12px] leading-snug text-muted">
+            Drag to turn and zoom the camera; double-click to centre. Trap cuts the live plate out so the loop lives on by itself.
+          </p>
+        </div>
+      </div>
       <Slider label="Loop Zoom" disabled={settingDisabledReason('feedbackZoom', settings)} value={settings.feedbackZoom ?? 0.9} min={0.6} max={1.25} step={0.005}
         onChange={(v: number) => onUpdate({ feedbackZoom: v })} settingKey="feedbackZoom" />
       <Slider label="Loop Turn" disabled={settingDisabledReason('feedbackTurn', settings)} value={settings.feedbackTurn ?? 8} min={-180} max={180} step={0.5}
@@ -52,6 +77,8 @@ export const VideoLoopSection = ({ c }: { c: SectionCtx }) => {
         onChange={(v: number) => onUpdate({ feedbackGlass: v })} settingKey="feedbackGlass" />
       <Slider label="Mirror Turn" disabled={settingDisabledReason('feedbackGlassTurn', settings)} value={settings.feedbackGlassTurn ?? 0} min={-180} max={180} step={1}
         onChange={(v: number) => onUpdate({ feedbackGlassTurn: v })} settingKey="feedbackGlassTurn" />
+      <Slider label="Loop Edge" disabled={settingDisabledReason('feedbackEdge', settings)} value={settings.feedbackEdge ?? 0} min={0} max={1} step={0.05}
+        onChange={(v: number) => onUpdate({ feedbackEdge: v })} settingKey="feedbackEdge" />
     </section>
     )}
     </>

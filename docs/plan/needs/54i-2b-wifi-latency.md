@@ -14,3 +14,5 @@ tail is heavier than the model, rerun the harness with it and say which Input De
 the spread to a frame.
 
 Reading 2026-12-22 at `4506f10` (screen on and display awake all night, checked before each run; plan log `docs/plan/log/2026-12/22-mbp-readings.md`): `npm run remotestamp` 53 of 53 ok on the model. A real phone on the show Wi-Fi is still owed.
+
+Reading 2026-12-24 on the MacBook Pro at `fda70ed91` (screen on: lock flag absent, display on, checked before the run; plan log `docs/plan/log/2026-12/24-late-mbp-air-readings.md`): the harness 67 ok, 0 FAIL (7 of 7 checks), from the harness's own sender, not the phone on the owner's show Wi-Fi, so the show reading is still owed.

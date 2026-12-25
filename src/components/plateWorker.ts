@@ -281,7 +281,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     awaiting.set(id, done);
     post({ type: 'ask', id, ask: a });
   });
-  const command = (c: Command) => post({ type: 'command', at: now(), source: 'desk', command: c });
+  const command = (c: Command, at?: number) => post({ type: 'command', at: at ?? now(), source: 'desk', command: c });
   /*
     Whether the open thread takes a bitmap (PLAN 13-native-6c, the wall). A
     worker does. The Mac app's Dawn helper does not: it is another process,
@@ -373,8 +373,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     plateReading: (voices) => asked({ what: 'plateReading', voices }, `plateReading:${voices}`, (v) => (v as Extract<AnswerValue, { what: 'plateReading' }>).reading, null),
     // The film's six acts are the page's own, as for the page's plate; `pump` sends its frames.
     ...film.acts,
-    fireEnvelopes: (velocity, from) => command({ op: 'envelopes', velocity, from }),
-    noteVoice: (event, target) => command({ op: 'noteVoice', event, target }),
+    fireEnvelopes: (velocity, from, at) => command({ op: 'envelopes', velocity, from }, at),
+    noteVoice: (event, target) => command({ op: 'noteVoice', event, target }, event.at),
     setStage: (size) => command({ op: 'stage', size }),
     takeSnapshot: () => {
       const id = snapshotId++;

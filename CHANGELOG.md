@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Closest Viewers, for a front row that sits near a big picture (PLAN 59-57)
+
+- **Closest Viewers** (Settings → Play → Master, the remote, the phone's look controls, MIDI) says how near the nearest person sits: **Far** (two picture-widths back or more), **Middle** (one width) or **Close** (half a width). What makes a movement of the whole picture jarring is the angle the picture fills in the eye, about 28°, 53° and 90° from those seats, not the size of the wall. At Middle and Close the beat's press of the whole glass bears on half and a quarter of the radius, Frame Sway moves the frame half and a quarter as far and the dish's motor and Auto Spin turn half and a quarter as fast, so the nearest seat sees the movement a seat two widths back sees today. The liquid's own flow and a hand's press are left alone. Far is the default and changes nothing. It belongs to the room: a look change, Evolve and the sound never move it.
+
+### Added — Loop Edge and Relief Smooth, two dials that are off until turned (PLAN 59-19o, 59-19p)
+
+- **Loop Edge** (Settings → Effects → Video Feedback, the phone and remote, MIDI): a lens that vignettes. Above 0 the screen comes back round the loop as an oval that falls away to black, softer the further up, so a loop zoomed out no longer shows its own straight frame inside itself. At 0 nothing changes
+- **Relief Smooth** (Settings → Effects → Analogue Video, the phone and remote, MIDI): Scan Relief's lines average their lift along the line. Over a fine-grained liquid the lines were a sawtooth; with the dial up they are smooth ridges, and anything wide keeps its height. At 0 nothing changes
+- No look uses either yet: Mirror Loop and Scan Relief are as they were
+
+### Fixed — Screen Maze is a maze again over its liquid (PLAN 59-19l)
+
+- **Screen Maze** since the flicker fix grew dots and short dashes in the app, and its dark parts stayed empty for about eleven seconds. The loop's camera has an automatic gain, as a video camera does: it closes down when the wall as a whole is bright, and over this look the liquid alone was bright enough to close it, before any maze had grown. The screen's gain is now at the top of its dial (Loop Gain 1.5, where it had 1.05) and less of the liquid is let into the loop (Loop Key 0.75, where it had 0.65), so the lines join up and the wall fills in the first few seconds. For a maze of your own over a bright liquid: Loop Gain up, and Loop Key high enough that the liquid covers a quarter of the wall or less
+
+### Fixed — Screen Maze flickered thirty times a second (PLAN 59-19h)
+
+- A **Video Feedback** loop with a Loop Delay of two frames or more was that many separate loops shown in turn. In **Screen Maze** each grew a maze of its own and the wall swapped between two of them on every frame. The camera now has the lag of a real camera tube: half of each picture stays for the next, which ties them into one moving picture at any delay. Anything bright that moves in the loop trails a short comet, as on old video. A trip still takes Loop Delay, down to two frames: the dial's bottom, 17 ms, now does what 33 ms does
+- **Screen Maze** has a camera that zooms out slowly and hardly turns (Loop Zoom 100.5%, Loop Turn 0.1°, where it had 101.2% and 0.7°). A tube that lags smears whatever the camera carries along, and with the old camera the maze was combed into stripes streaming out of the middle. Its colour knob is up (Loop Hue 1° a trip), so the lines run through the rainbow as they age. For a maze of your own, keep Loop Turn near 0: turning combs it more than zooming does
+
 ### Changed — the video looks as analogue as the machines they copy (PLAN 59-19g)
 
 - **Glitch** is now **Lost Sync**. It cut the picture into rectangles, which is how a file breaks; now stretches of the picture lean away in a curve and come back, ghosted, their hues running, as on a set that has lost its place. Broken Signal is that look, and saved shows and MIDI maps that use the dial keep it

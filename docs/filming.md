@@ -73,6 +73,26 @@ frame (`--size 2560x1440 --fps 60` unless told otherwise), with the song in the 
 are filmed this way on the MacBook Pro, never with the Record button in a browser and never on the
 Air (the owner, 2026-12-23). It holds the film lock for the run and keeps the films already made.
 
+A job may carry `set`, `pull` and `cords` (PLAN 59-38): settings laid over the look, cords taken
+out (`"snareHit>areaPress"`, the reading and what it moves) and cords added, laid as a hand on the
+desk lays them before the film's clock starts. That films a change before anyone writes it into a
+look, and films a look's before and after from one build, so the cord is the only difference.
+
+`npm run beatlock -- a.mp4 b.mp4` reads such films for whether the picture moves on the beat and on
+the clap (PLAN 57-4): the film's own sound through the show's ear for where the hits are, and how
+far the picture was carried in the 0.2 s after each against the 0.1 s before it, a row a film.
+1.00x is a picture that does not know the hit happened. Carried means a slide, solved in each small
+window with the brightness let go: a lamp that flashes, or dye that thins under a palm and moves
+nowhere, reads 1.00x, where a plain frame difference reads it as movement. Beside each number is
+how many hits it is over and how much of what those hits change is a slide: three quarters or
+more is liquid pushed, under a third is change that is not movement (new dye landing, rims that
+blink), and the film is for the eye. `clap over beat` is the clap's number over a plain kick's,
+for a song where a kick lies under every clap, and the last column is how far the film carries
+its picture over the whole of it. A film with too little in it to follow, or too few hits heard,
+is refused with the reason. `--track` prints the movement frame by frame round a hit, `--json`
+the numbers. It needs only ffmpeg, so it runs anywhere the films are; with no films it checks
+itself on films it draws (about a minute).
+
 ## What does not exist yet
 
 `film.mjs`, `sitefilms.mjs`, `jitter.mjs`, `smooth.mjs` and `clipApp.mjs` still open Chromium

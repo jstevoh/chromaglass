@@ -9,7 +9,7 @@ import { CALC_OPL_WGSL, VIEW_PROPS_WGSL } from '../plateView';
 import { DYE_INDEX_WGSL } from '../dyeIndex';
 import { RELIEF_GAIN } from '../plateTransmit';
 import { DECODE, HEAD, SAMPLING, VERT } from './shared';
-import { DISH_GAP_RANGE, DISH_REST_GAP } from '../../../lib/turntable';
+import { DISH_GAP_METRES, DISH_GAP_RANGE, DISH_REST_GAP } from '../../../lib/turntable';
 
 /**
  * The derive pass: the neighbourhood of each texel, worked out at the plate's
@@ -30,6 +30,8 @@ export const DERIVE_WGSL = `${HEAD}${SAMPLING}${DECODE}${VERT}
 @group(0) @binding(4) var speciesSrc: texture_2d<f32>;
 // The bubbles' air, 1x1 blank with none, read as missing dye (plateSlope.ts).
 @group(0) @binding(5) var airSrc: texture_2d<f32>;
+// Marangoni pool layer thickness H = h / h₀ (r32float, PLAN 47g, 47g-4); 1×1 blank when Pool Depth is 0.
+@group(0) @binding(9) var layerSrc: texture_2d<f32>;
 ${SURFACE_PATH_WGSL}
 // Water, n 1.333 (589 nm, room temperature); .w holds the path less it (38u-20).
 const N_CLEAR: f32 = 1.333;
@@ -85,8 +87,27 @@ fn dishRestDepth(uv: vec2f) -> f32 {
   return oplDepth(clamp(U.dishCover - ${DISH_REST_GAP} * U.dishCurve * (r2 - 0.5) * 2.0, ${DISH_GAP_RANGE[0]}, ${DISH_GAP_RANGE[1]}));
 }
 
+fn layerOn() -> bool { return U.layerDepthM > 0.0 && textureDimensions(layerSrc).x > 1u; }
+fn layerHAt(uv: vec2f) -> f32 {
+  let dims = vec2i(textureDimensions(layerSrc));
+  let p = uv * vec2f(dims) - 0.5;
+  let b = vec2i(floor(p));
+  let f = p - floor(p);
+  let hi = dims - 1;
+  let a = max(textureLoad(layerSrc, clamp(b, vec2i(0), hi), 0).r, 0.0);
+  let c = max(textureLoad(layerSrc, clamp(b + vec2i(1, 0), vec2i(0), hi), 0).r, 0.0);
+  let d = max(textureLoad(layerSrc, clamp(b + vec2i(0, 1), vec2i(0), hi), 0).r, 0.0);
+  let e = max(textureLoad(layerSrc, clamp(b + vec2i(1, 1), vec2i(0), hi), 0).r, 0.0);
+  return mix(mix(a, c, f.x), mix(d, e, f.x), f.y);
+}
+fn layerDepthRest(uv: vec2f) -> f32 { return U.layerDepthM * layerHAt(uv) / ${DISH_GAP_METRES}; }
+
 fn oplAt(dyeN: f32, uv: vec2f) -> f32 {
   let v = viewProps(uv);
+  if (layerOn()) {
+    let h = layerDepthRest(uv);
+    return (oplIor(dyeN, v, pouredDn(uv) + tempDn(uv, v)) - 1.0) * h - (N_CLEAR - 1.0) * dishRestDepth(uv);
+  }
   return calcOpl(dyeN, v, pouredDn(uv) + tempDn(uv, v)) - oplDepth(v.y) - (N_CLEAR - 1.0) * dishRestDepth(uv);
 }
 
@@ -124,7 +145,13 @@ fn deriveTexel(in: VsOut) -> vec4f {
   let cC = cellDye(src, airSrc, in.uv, vec2f(0.0), false);
   let dC = cC.x;
   let vC = viewProps(in.uv);
-  let oC = calcOpl(cC.y, vC, pouredDn(in.uv) + tempDn(in.uv, vC));
+  let useLayer = layerOn();
+  let hLayerC = select(0.0, layerDepthRest(in.uv), useLayer);
+  let oC = select(
+    calcOpl(cC.y, vC, pouredDn(in.uv) + tempDn(in.uv, vC)),
+    (oplIor(cC.y, vC, pouredDn(in.uv) + tempDn(in.uv, vC)) - 1.0) * hLayerC,
+    useLayer,
+  );
 
   /*
     Each tap's own view and poured index, always (PLAN 18e-13). The pass
@@ -174,7 +201,12 @@ fn deriveTexel(in: VsOut) -> vec4f {
       gs += k * (w * d);
       go += k * (w * o);
       // The dye's own share, on the middle's column (18e-13c below).
-      gd += k * (w * (calcOpl(c.y, vC, 0.0) - calcOpl(0.0, vC, 0.0)));
+      let gdTerm = select(
+        calcOpl(c.y, vC, 0.0) - calcOpl(0.0, vC, 0.0),
+        (oplIor(c.y, vC, 0.0) - oplIor(0.0, vC, 0.0)) * hLayerC,
+        useLayer,
+      );
+      gd += k * (w * gdTerm);
       m2 += f32(i * i) * w;
     }
   }
@@ -213,7 +245,7 @@ fn deriveTexel(in: VsOut) -> vec4f {
   let more = select(0.0, ${RELIEF_GAIN.toFixed(1)} * U.glossiness, U.glossiness >= 0.005);
   let oplGrad = length((go + more * gd) * (3.0 / m2) * dyeHere);
 
-  let outW = select(surfacePath(oC, vC, in.uv) - N_CLEAR, camPath, isCamera);
+  let outW = select(select(surfacePath(oC, vC, in.uv) - N_CLEAR, oC, useLayer), camPath, isCamera);
   return vec4f(g, oplGrad, outW);
 }
 `;

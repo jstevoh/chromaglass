@@ -47,6 +47,31 @@
  *      condenser's cone, a level plate passes the whole lamp, and the
  *      shader bakes the same numbers. (13 and 14 read the screen, so they
  *      put meniscusLight's light share on the screen's curve.)
+ *  16. The wall as a mirror (38h-16l): past 45 degrees of tilt the ray the
+ *      wall reflects heads down and outward, and where the glass no longer
+ *      traps it (water: from 0.912 of the wall) it leaves toward the
+ *      condenser, so the outline's outer thread shows the lamp by
+ *      reflection: the glow from 0.943, the bulb from 0.984, the whole lamp
+ *      at the outline itself, where the path through the dye is the
+ *      layer's own. Never where the ring is trapped, and the shader bakes
+ *      the same sine and path.
+ *  17. The layer's carried light (38h-16l): the light the dye scatters into
+ *      the angles the glass traps, in steady state against what the dye
+ *      takes back and what the guide loses in GUIDE_GAPS gaps. Nothing in
+ *      clear liquid (today's black ring stays black there, as a real air
+ *      bubble's border is), linear in a trace of dye, never above its
+ *      bound, falling again in dye too dark to carry light, and the dye's
+ *      albedo inside the measured span of pigment ink. The shader bakes the
+ *      same albedo and factor.
+ *  19. One lamp for every pass (38h-16m): the satellites' splat and the
+ *      plate's slope pass asked what a bent ray keeps of the bulb alone, so
+ *      a speck's band went pure black where a bubble's ring keeps the
+ *      condenser's glow. Both ask lampPass now: on a speck the glow lights
+ *      the refracted rays from where the bulb's image leaves the aperture
+ *      to where the glow's does, a ray the bulb lit is within the glow's
+ *      floor of what it was, and both shaders bake the call. (The lab's
+ *      reading of a speck's band, with a bulb-alone control, is
+ *      satellites.mjs's last line.)
  *
  *   The lab (the real solver and plate shader, Oil & Water's settings):
  *   8. Whole: the same bubble at the dial's 0.2 and at 0.9 is the same
@@ -63,6 +88,12 @@
  *  11. On the lamp (the default settings, the stage's full lamp): the window
  *      is the lamp as clear water shows it, and the
  *      band past the critical angle is dark.
+ *  18. On the lamp, in dye, the trapped ring carries the layer's light
+ *      (38h-16l): its pass channel reads what the CPU twin's meniscusLamp
+ *      says for the dye beside it, and a few hundredths of that dye's own
+ *      light. CONTROL: the same lab built with the dye's albedo at nought
+ *      (no light scattered sideways) draws the same dye beside the bubble
+ *      and today's black ring.
  */
 import { build } from 'esbuild';
 import { readFileSync } from 'node:fs';
@@ -78,7 +109,7 @@ const f3 = (v) => v.toFixed(3);
 const out = 'node_modules/.cache/bubbleoptics-cpu.mjs';
 await build({
   stdin: {
-    contents: "export * from './src/lib/bubbleOptics.ts'; export { BUBBLE_OPTICS_WGSL } from './src/gpu/wgsl/bubbleOptics.ts'; export { CAUCHY_OIL, CAUCHY_WATER, cauchy } from './src/lib/optics.ts'; export { DISH_GAP_FIELD_UV, DISH_REST_GAP } from './src/lib/turntable.ts';",
+    contents: "export * from './src/lib/bubbleOptics.ts'; export { BUBBLE_OPTICS_WGSL } from './src/gpu/wgsl/bubbleOptics.ts'; export { EDGE_LIGHT_WGSL } from './src/gpu/wgsl/plateTransmit.ts'; export { SAT_SPLAT_WGSL } from './src/gpu/wgsl/satellites.ts'; export { speckRay } from './src/lib/satellites.ts'; export { CAUCHY_OIL, CAUCHY_WATER, cauchy } from './src/lib/optics.ts'; export { DISH_GAP_FIELD_UV, DISH_REST_GAP } from './src/lib/turntable.ts';",
     resolveDir: '.', loader: 'ts',
   },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
@@ -252,6 +283,96 @@ const nG = B.N_WATER_RGB[1];
       Math.abs(floorDisplay - 0.15) <= 0.01 && glowDeg >= 30 && glowDeg <= 45 && Math.abs(level - 1) < 1e-9 && mono && pastBulb > 0 && pastBulb < B.LAMP_STRAY_FLOOR && B.lampPass(B.LAMP_STRAY_FILL + 1.01) === 0 && baked,
       `floor ${B.LAMP_STRAY_FLOOR.toFixed(5)} of the light, ${floorDisplay.toFixed(4)} on the screen; glow to ${glowDeg.toFixed(1)} deg; level plate ${level.toFixed(6)}; just past the bulb ${pastBulb.toFixed(5)}; shader ${baked ? 'baked' : 'NOT baked'}`);
   }
+
+  // 16. The wall as a mirror. The lens's ray, traced back, meets the wall at the tilt's own angle and its mirrored
+  // share leaves along (sin 2φ, cos 2φ): past 45° that is down and outward, toward the lamp. Nothing here is fitted:
+  // the places are Snell's law at the glass and the lamp's two discs.
+  {
+    const w = B.BUBBLE_OPTICS_WGSL;
+    const firstDown = (n) => { for (let i = 0; i <= 1000; i++) if (B.meniscusRay(i / 1000, n).down > 0) return i / 1000; return NaN; };
+    let ok = true, glowAt = NaN, bulbAt = NaN;
+    for (let i = 0; i <= 1000; i++) {
+      const s = i / 1000, r = B.meniscusRay(s, nG);
+      const trapped = 2 * s * Math.sqrt(1 - s * s) >= 1 / nG;
+      if (r.down > 0) {
+        ok = ok && s > Math.SQRT1_2 && !trapped && r.down <= r.escaped + 1e-12 && r.sinDown >= 0 && r.sinDown < 1 && r.downPath >= 0.5 * r.share - 1e-12;
+        const d = r.sinDown / B.BUBBLE_NA;
+        if (Number.isNaN(glowAt) && B.lampPass(d) > 0) glowAt = s;
+        if (Number.isNaN(bulbAt) && d < B.BUBBLE_BULB_FILL + 1) bulbAt = s;
+      } else {
+        ok = ok && r.sinDown === 0 && r.downPath === 0;
+      }
+    }
+    const first = firstDown(nG), firstOil = firstDown(B.N_OIL_RGB[1]);
+    const edge = B.meniscusRay(1, nG), edgeLamp = B.meniscusLamp(1, nG, 1.5);
+    // At the outline the wall stands upright: the mirror is whole, the ray runs straight down the layer, and the
+    // pocket's last thread is the dye beside it (one gap of dye over the whole lamp), so no seam is drawn there.
+    const seam = Math.abs(edge.down - 1) < 1e-9 && edge.sinDown === 0 && Math.abs(edge.downPath - 1) < 1e-9 && Math.abs(edgeLamp.mirror - Math.exp(-1.5)) < 1e-6;
+    const baked = /let sinM = n \* \(2\.0 \* ss \* ci\);/.test(w) && /displayOf\(lampM \* lampPass\(sinM \/ DROP_NA\)\)/.test(w)
+      && /pathM = 0\.5 \* \(share \+ \(2\.0 - share\) \/ max\(2\.0 \* ss \* ss - 1\.0, 1e-3\)\)/.test(w)
+      // The review of this law found two ways to put the mirror out in the shader with every line above still
+      // matching: its condition (past 45° of tilt and not trapped) turned to never, or the term dropped where
+      // the stop crossfades it to the ring light. The lab law (18) reads the layer's light alone, so neither
+      // would have shown there. Both lines are pinned as they stand.
+      && w.includes('let lampM = select(vec3f(0.0), Rf, vec3<bool>(ss > ci) & (sinM < vec3f(1.0)));')
+      && w.includes('let lampMirror = lampC * pow(thr, vec3f(pathM)) * mix(mirror, ringM, dfOn);');
+    check('16. the wall mirrors the lamp only where its reflected ray leaves the glass downward: the outline\'s outer thread, whole at the outline',
+      ok && first > 0.905 && first < 0.92 && firstOil > 0.925 && firstOil < 0.94 && glowAt > 0.935 && glowAt < 0.95 && bulbAt > 0.978 && bulbAt < 0.99 && seam && baked,
+      `water: leaves from s ${first.toFixed(3)}, the glow from ${glowAt.toFixed(3)}, the bulb from ${bulbAt.toFixed(3)}; oil leaves from ${firstOil.toFixed(3)}; at the outline mirror ${edge.down.toFixed(3)} over ${edge.downPath.toFixed(3)} gap; shader ${baked ? 'baked' : 'NOT baked'}`);
+  }
+
+  // 17. The layer's carried light: what the dye scatters into the trapped angles, kept until the dye takes it back or
+  // the guide loses it. The control inside the law is clear liquid, where there is nothing to scatter and the trapped
+  // ring is today's black.
+  {
+    const w = B.BUBBLE_OPTICS_WGSL;
+    const A = B.DYE_ALBEDO, kept = Math.sqrt(1 - 1 / (nG * nG));
+    const bound = B.LAMP_WHOLE * B.BUBBLE_NA ** 2 / (4 * nG * nG) * A / (1 - A * kept);
+    let ok = B.layerLight(0, nG) === 0, top = 0, topX = 0, prev = 0;
+    for (let i = 1; i <= 2000; i++) {
+      const x = i / 100, v = B.layerLight(x, nG);
+      ok = ok && v > 0 && v < bound && (x > 0.5 || v > prev);
+      if (v > top) { top = v; topX = x; }
+      prev = v;
+    }
+    const linear = B.layerLight(2e-4, nG) / B.layerLight(1e-4, nG);
+    const dark = B.layerLight(20, nG), hazy = B.layerLight(0, nG, 0.5);
+    const clear = B.meniscusLamp(0.8, nG, 0), dyed = B.meniscusLamp(0.8, nG, 1.93);
+    const black = clear.through === 0 && clear.mirror === 0 && clear.layer === 0;
+    const lit = dyed.through === 0 && dyed.mirror === 0 && dyed.layer > 0 && dyed.layer < top;
+    const baked = w.includes(`const DYE_ALBEDO: f32 = ${A.toFixed(6)};`) && /fn layerLight\(x: vec3f, n: vec3f, haze: f32\) -> vec3f/.test(w)
+      && w.includes(`${(B.LAMP_WHOLE * B.BUBBLE_NA ** 2 / 4).toFixed(6)} / (n * n)`)
+      && /displayOf\(guided \* layerLight\(-log\(lightOf\(thr\)\), n, 0\.0\)\)/.test(w)
+      && /let lampT = displayOf\(lightOf\(lampIn \* mix\(bulb, ring, dfOn\)\) \+ lightOf\(lampMirror\) \+ lightOf\(lampLayer\)\);/.test(w);
+    check('17. the layer\'s carried light is nothing in clear liquid, linear in a trace of dye, under its bound, and the dye\'s albedo is pigment ink\'s',
+      ok && black && lit && Math.abs(linear - 2) < 0.02 && top > 2 * dark && hazy > 0 && A > 0.1 && A < 0.2 && baked,
+      `albedo ${A}; most ${top.toFixed(6)} of the light at ${topX.toFixed(2)} of dye (bound ${bound.toFixed(6)}), ${dark.toFixed(6)} in dye of 20; the lab's dye at s 0.8: ${(255 * Math.pow(dyed.layer, 1 / 2.2)).toFixed(2)} of 255; clear water ${clear.layer}; shader ${baked ? 'baked' : 'NOT baked'}`);
+  }
+  // 19. One lamp for every pass (38h-16m). The satellites' splat and the plate's slope pass asked what a bent ray
+  // keeps of the bulb alone, so the band of a speck whose rays leave the bulb's image went pure black where a
+  // bubble's ring, since 38h-16j, keeps the condenser's glow. Both ask lampPass now. Walked over a speck's refracted
+  // rays: the glow lights those from where the bulb's image leaves the aperture (1.9 radii) to where the glow's does
+  // (3.36), never above the glow's floor, and a ray the bulb did light moves by no more than that floor (the 8% the
+  // glow takes from the bulb, less what it gives back). The slope pass reads the same share on the screen's curve.
+  {
+    const bulbAlone = (d) => B.pupilPass(d, B.BUBBLE_BULB_FILL);
+    let from = 0, to = 0, most = 0, same = true;
+    for (let i = 1; i < 749; i++) {
+      const sp = i / 1000, r = B.speckRay(sp), now = B.lampPass(r.bend), was = bulbAlone(r.bend);
+      if (was === 0 && now > 0) { if (!from) from = sp; to = sp; most = Math.max(most, r.share * now); }
+      if (was > 0 && Math.abs(now - was) > B.LAMP_STRAY_FLOOR + 1e-9) same = false;
+    }
+    const edge = (d) => Math.pow(B.lampPass(d), 1 / 2.2);
+    const e = B.EDGE_LIGHT_WGSL, sat = B.SAT_SPLAT_WGSL;
+    const baked = /let p = pupilPass\(vec3f\(bend, 0\.0, 0\.0\), vec3f\(CAMERA_FILL\)\);/.test(e)
+      && /return mix\(displayOf\(lampPass\(vec3f\(bend\)\)\)\.x, p\.x \/ p\.y, cam\);/.test(e)
+      && sat.split('fn lampPass(d: vec3f) -> vec3f').length === 2 && sat.includes(B.LAMP_STRAY_FILL.toFixed(6))
+      && /let keep = lampPass\(vec3f\(bend\)\)\.x;/.test(sat);
+    check('19. the satellites and the plate\'s slopes see the bubbles\' lamp: the glow lights a speck\'s band past the bulb, the bulb\'s own rays are as they were, baked in both shaders',
+      from > 0.5 && from < 0.6 && to > 0.65 && to < 0.72 && most > 0.005 && most < B.LAMP_STRAY_FLOOR && same
+      && Math.abs(edge(0) - 1) < 1e-9 && bulbAlone(2.2) === 0 && edge(2.2) > 0.05 && edge(2.2) <= 0.16 && edge(B.LAMP_STRAY_FILL + 1.01) === 0 && baked,
+      `a speck's band s ${from.toFixed(3)} to ${to.toFixed(3)}, most ${most.toFixed(5)} of the light (floor ${B.LAMP_STRAY_FLOOR.toFixed(5)}); a slope bent 2.2 radii ${edge(2.2).toFixed(3)} on the screen (bulb alone ${bulbAlone(2.2).toFixed(3)}); ${baked ? 'both shaders baked' : 'NOT baked'}`);
+  }
 }
 
 if (!LAW_ONLY) {
@@ -260,7 +381,7 @@ if (!LAW_ONLY) {
   const { page, close } = await openLab();
   try {
     const N = 192, SIZE = 512, ZOOM = 4, CELLS = 10;
-    const run = (opts) => page.evaluate(async ({ N, SIZE, ZOOM, CELLS, opts }) => {
+    const runOn = (pg) => (opts) => pg.evaluate(async ({ N, SIZE, ZOOM, CELLS, opts }) => {
       await lab.create(N, N);
       const look = lab.look('oil-and-water').settings;
       // Line 11 draws on the defaults, whose lamp is the stage's full white; Oil & Water's lamp is dimmed for its dye light.
@@ -278,6 +399,7 @@ if (!LAW_ONLY) {
       const p = await lab.render(SIZE, s, { zoom: ZOOM, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: opts.strength });
       return { px: Array.from(new Uint8ClampedArray(p)), u, v };
     }, { N, SIZE, ZOOM, CELLS, opts });
+    const run = runOn(page);
     const PER = SIZE * 1.5 * ZOOM, cell = PER / N, R = CELLS * cell;
     const rho = 0.5 * B.DISH_GAP_FIELD_UV * B.DISH_REST_GAP * PER;     // the real half gap at rest, px (wgsl/bubbleOptics.ts airHalfGap)
     const lumOf = (px) => (x, y) => {
@@ -286,6 +408,13 @@ if (!LAW_ONLY) {
       return (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
     };
     const centreOf = (r) => [SIZE / 2 + (r.u - 0.5) * PER, SIZE / 2 - (r.v - 0.5) * PER];
+    // One channel of the picture, read as lumOf reads the luma: the ring's light is the dye's pass colour, and a
+    // luma would weigh three different depths of dye into one number.
+    const chanOf = (px, ch) => (x, y) => {
+      const x0 = Math.floor(x - 0.5), y0 = Math.floor(y - 0.5), fx = x - 0.5 - x0, fy = y - 0.5 - y0;
+      const at = (i, j) => px[4 * (i + j * SIZE) + ch];
+      return (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
+    };
     const circle = (lum, c, rad) => { let m = 0; for (let k = 0; k < 192; k++) { const t = (k / 192) * Math.PI * 2; m += lum(c[0] + Math.cos(t) * rad, c[1] + Math.sin(t) * rad) / 192; } return m; };
     // The most two pictures differ within `reach` px of the centre.
     const diff = (a, b, c, reach) => {
@@ -360,6 +489,53 @@ if (!LAW_ONLY) {
       let band = Infinity; for (let s = sc + 1.5 / rho; s <= 0.9; s += 0.25 / rho) band = Math.min(band, circle(lum, cl, R - rho + s * rho));
       check('11. on the lamp the window is clear water\'s lamp and the trapped band is dark', clear > 20 && Math.abs(windowL - clear) <= 0.08 * clear && band <= 0.25 * windowL,
         `window ${windowL.toFixed(0)}, clear water ${clear.toFixed(0)}, band ${band.toFixed(0)}`);
+    }
+
+    // 18. On the lamp, in dye: the trapped ring carries the layer's light. Law 11's bubble again with the dye laid.
+    // The number is the ring's green (this dye's pass channel) against what meniscusLamp says for the dye read
+    // beside the bubble, at three places inside the trapped band and clear of both its ends (the outline's eight
+    // samples along the radius smooth each end into its neighbour).
+    // CONTROL: the same lab built with the dye's albedo at nought, so no light is scattered sideways and nothing
+    // else changes: the dye beside the bubble must read the same and the ring must be today's black (0.0 on main
+    // before 38h-16l).
+    {
+      const NO_SCATTER = {
+        name: 'no-dye-scatter',
+        setup(b) {
+          b.onLoad({ filter: /src[\\/]lib[\\/]bubbleOptics\.ts$/ }, async (a) => {
+            const { readFileSync } = await import('node:fs');
+            const src = readFileSync(a.path, 'utf8');
+            const line = 'export const DYE_ALBEDO = 0.16;';
+            const found = src.split(line).length - 1;
+            if (found !== 1) throw new Error(`bubbleoptics: the no-scatter control found ${found} of 1 "${line}" in lib/bubbleOptics.ts`);
+            return { contents: src.replace(line, 'export const DYE_ALBEDO = 0;'), loader: 'ts' };
+          });
+        },
+      };
+      const inDye = { ...base, plain: true, settings: { lampGround: 1 } };
+      const dyed = await run(inDye);
+      const dark = await openLab({ plugins: [NO_SCATTER], tag: NO_SCATTER.name });
+      let none;
+      try { none = await runOn(dark.page)(inDye); } finally { await dark.close(); }
+      const G = 1, out = R + 4 * cell;
+      const cd = centreOf(dyed), cn = centreOf(none);
+      const lampG = circle(chanOf(lamp.px, G), centreOf(lamp), out);
+      const beside = circle(chanOf(dyed.px, G), cd, out), besideNone = circle(chanOf(none.px, G), cn, out);
+      const x = -2.2 * Math.log(beside / lampG);               // the dye's optical depth over one gap, off the screen's curve
+      const lumD = lumOf(dyed.px), lumN = lumOf(none.px), besideLum = circle(lumD, cd, out);
+      let worst = 0, least = Infinity, blackest = 0;
+      const rows = [];
+      for (const s of [0.76, 0.8, 0.84]) {
+        const rad = R - rho + s * rho;
+        const got = circle(chanOf(dyed.px, G), cd, rad), want = lampG * Math.pow(B.meniscusLamp(s, nG, x).layer, 1 / 2.2);
+        worst = Math.max(worst, Math.abs(got / want - 1));
+        least = Math.min(least, circle(lumD, cd, rad) / besideLum);
+        blackest = Math.max(blackest, circle(lumN, cn, rad));
+        rows.push(`s ${s} ${got.toFixed(1)} for ${want.toFixed(1)}`);
+      }
+      check('18. on the lamp, in dye, the trapped ring carries the layer\'s light as the CPU twin says; without the dye\'s scatter it is today\'s black ring',
+        beside > 20 && beside < 0.8 * lampG && worst <= 0.25 && least >= 0.05 && Math.abs(besideNone - beside) <= 1 && blackest <= 0.5,
+        `green of 255: ${rows.join(', ')} (worst ${(100 * worst).toFixed(0)}% off); the ring is ${least.toFixed(3)} of the dye beside it (dye ${beside.toFixed(0)} of the lamp's ${lampG.toFixed(0)}, depth ${x.toFixed(2)}); control: dye ${besideNone.toFixed(0)}, ring ${blackest.toFixed(2)}`);
     }
   } finally {
     await close();

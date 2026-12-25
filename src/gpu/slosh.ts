@@ -4,8 +4,9 @@ import { groupOf } from './groupCache';
 import type { Opening } from './opening';
 import {
   SLOSH_N, SLOSH_G, SLOSH_REST_DEPTH, SLOSH_LENS, SLOSH_OIL_DENSITY, SLOSH_OIL_NU, SLOSH_PRESSES,
-  sloshSteps, sloshSpinFast, type SloshPress,
+  sloshSteps, sloshSpinFast, sloshAccelFast, type SloshPress,
 } from '../lib/slosh';
+import { hypot } from '../lib/hypot';
 
 /**
  * The slosh dish on the GPU (PLAN 18a-13a, 18a-13d): `SloshDish`'s scheme
@@ -46,6 +47,8 @@ export class WebGPUSlosh {
   private readonly data = new Float32Array(16 + 4 * SLOSH_PRESSES);
   /** The spin the step count is sized for (lib/slosh.ts sloshSpinFast). */
   private spinFast = 0;
+  /** The tilt acceleration the step count is sized for (lib/slosh.ts sloshAccelFast). */
+  private accelFast = 0;
   private disposed = false;
 
   static prepare(device: GPUDevice, open: Opening): Prep[] {
@@ -102,13 +105,16 @@ export class WebGPUSlosh {
     oil: { tex: GPUTexture; n: number } | null, level: boolean, timing?: GPUComputePassTimestampWrites, spin = 0, spinRate = 0): void {
     if (this.disposed) return;
     const w = Number.isFinite(spin) ? spin : 0, wd = Number.isFinite(spinRate) ? spinRate : 0;
-    // Sized for what the liquid may still carry once the glass stops (lib/slosh.ts sloshSpinFast, the reference's own envelope); laid level, it carries nothing.
-    this.spinFast = sloshSpinFast(level ? 0 : this.spinFast, w, (12 * Math.max(0, nu)) / (SLOSH_REST_DEPTH * SLOSH_REST_DEPTH), seconds);
-    const subs = sloshSteps(seconds, this.spinFast);
+    const fx = Number.isFinite(ax) ? ax : 0, fy = Number.isFinite(ay) ? ay : 0;
+    const r = (12 * Math.max(0, nu)) / (SLOSH_REST_DEPTH * SLOSH_REST_DEPTH);
+    // Sized for what the liquid may still carry once the glass stops or a steep tip lets go (lib/slosh.ts sloshSpinFast, sloshAccelFast); laid level, it carries nothing.
+    this.spinFast = sloshSpinFast(level ? 0 : this.spinFast, w, r, seconds);
+    this.accelFast = sloshAccelFast(level ? 0 : this.accelFast, hypot(fx, fy), r, seconds);
+    const subs = sloshSteps(seconds, this.spinFast, this.accelFast);
     const dt = seconds / subs;
     const d = this.data;
     d.fill(0);
-    d[0] = dt; d[1] = Number.isFinite(ax) ? ax : 0; d[2] = Number.isFinite(ay) ? ay : 0;
+    d[0] = dt; d[1] = fx; d[2] = fy;
     d[4] = SLOSH_G; d[5] = SLOSH_OIL_DENSITY; d[6] = Math.max(0, nu); d[7] = SLOSH_OIL_DENSITY * SLOSH_OIL_NU;
     d[8] = this.n; d[9] = SLOSH_REST_DEPTH; d[10] = SLOSH_LENS; d[11] = oil ? oil.n : 0;
     d[12] = w; d[13] = wd;

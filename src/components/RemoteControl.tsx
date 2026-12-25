@@ -322,7 +322,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
 
   const connected = status === 'connected' && state !== null;
   const remotePadDoor = useMemo<PadDoor>(() => ({
-    hit: (key, target, squeeze) => send({ type: 'pad-hold', do: 'hit', key, target, squeeze }),
+    hit: (key, target, squeeze, at) => send({ type: 'pad-hold', do: 'hit', key, target, squeeze }, at),
     press: (key, squeeze) => send({ type: 'pad-hold', do: 'press', key, squeeze }),
     lift: (key) => send({ type: 'pad-hold', do: 'lift', key }),
     pick: (target) => send({ type: 'pad-hold', do: 'pick', target }),
@@ -437,32 +437,34 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
   const padSend = (kind: PadTool, e: ReactPointerEvent, p: { x: number; y: number },
                    from?: { x: number; y: number }) => {
     const amount = Math.max(0.05, Math.min(1, pressureOf(e) * padAmount));
+    // Pass the event's own timeStamp so a phone slow to run its handler does not add that wait to the light (PLAN 54i-2g).
+    const at = e.timeStamp;
     if (kind === 'rings') { if (!from) ringFrom.current.set(e.pointerId, p); return; }
     if (kind === 'drop' || kind === 'spray' || kind === 'splatter') {
-      send({ type: kind, x: p.x, y: p.y, wall: true, layer: padLayer, amount, color: padColor ?? undefined });
+      send({ type: kind, x: p.x, y: p.y, wall: true, layer: padLayer, amount, color: padColor ?? undefined }, at);
     } else if (kind === 'pour') {
-      send({ type: 'pour', x: p.x, y: p.y, wall: true, layer: padLayer, amount, ...(from ? { dx: p.x - from.x, dy: p.y - from.y } : {}), color: padColor ?? undefined });
+      send({ type: 'pour', x: p.x, y: p.y, wall: true, layer: padLayer, amount, ...(from ? { dx: p.x - from.x, dy: p.y - from.y } : {}), color: padColor ?? undefined }, at);
     } else if (kind === 'streak') {
       if (!from) return;
       const dx = p.x - from.x, dy = p.y - from.y;
       if (dx === 0 && dy === 0) return;
-      send({ type: 'streak', x: p.x, y: p.y, wall: true, layer: padLayer, amount, dx, dy, color: padColor ?? undefined });
+      send({ type: 'streak', x: p.x, y: p.y, wall: true, layer: padLayer, amount, dx, dy, color: padColor ?? undefined }, at);
     } else if (kind === 'press' || kind === 'magnet') {
       padPressAmount.current.set(e.pointerId, amount);
-      send({ type: kind, x: p.x, y: p.y, wall: true, layer: padLayer, amount });
+      send({ type: kind, x: p.x, y: p.y, wall: true, layer: padLayer, amount }, at);
     } else if (kind === 'spin' || kind === 'stirbar') {
       // A finger on the dish (PLAN §22), or a stir bar under it (PLAN 47f): held still keeps sending.
       padPressAmount.current.set(e.pointerId, amount);
-      send({ type: kind, x: p.x, y: p.y, wall: true, layer: padLayer, amount, id: e.pointerId });
+      send({ type: kind, x: p.x, y: p.y, wall: true, layer: padLayer, amount, id: e.pointerId }, at);
     } else if (kind === 'finger') {
       if (!from) return;
       const dx = p.x - from.x, dy = p.y - from.y;
       if (dx === 0 && dy === 0) return;
-      send({ type: 'finger', x: p.x, y: p.y, wall: true, layer: padLayer, amount, dx, dy });
+      send({ type: 'finger', x: p.x, y: p.y, wall: true, layer: padLayer, amount, dx, dy }, at);
     } else {
       const t = tiltOf(e);
       padPressAmount.current.set(e.pointerId, amount);
-      send({ type: 'blow', x: p.x, y: p.y, wall: true, layer: padLayer, amount, ...(t ?? {}) });
+      send({ type: 'blow', x: p.x, y: p.y, wall: true, layer: padLayer, amount, ...(t ?? {}) }, at);
     }
   };
   const onPadDown = (e: ReactPointerEvent) => {
@@ -501,7 +503,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
     ringFrom.current.delete(e.pointerId);
     if (from && to && connected && e.type !== 'pointercancel') {
       const dx = to.x - from.x, dy = to.y - from.y, flick = Math.hypot(dx, dy) > 0.02;
-      send({ type: 'rings', x: from.x, y: from.y, wall: true, layer: padLayer, amount: Math.max(0.05, Math.min(1, pressureOf(e) * padAmount)), ...(flick ? { dx, dy } : {}) });
+      send({ type: 'rings', x: from.x, y: from.y, wall: true, layer: padLayer, amount: Math.max(0.05, Math.min(1, pressureOf(e) * padAmount)), ...(flick ? { dx, dy } : {}) }, e.timeStamp);
     }
     padTouches.current.delete(e.pointerId);
     padLastSend.current.delete(e.pointerId);
@@ -1155,6 +1157,8 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             <h2 className="mb-3 text-[12px] uppercase tracking-[0.25em] text-dim">Mix</h2>
             <Slider label="Dimmer" field="dimmer" step={0.01} value={value('dimmer') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Desk brightness" field="deskBrightness" step={0.01} value={value('deskBrightness') as number | undefined} {...sliderProps} connected={connected} />
+            {/* Where the room's front row sits: Far, Middle, Close (lib/viewers.ts). */}
+            <Slider label="Closest Viewers" field="closestViewers" step={1} value={value('closestViewers') as number | undefined} {...sliderProps} connected={connected} />
             {settings && (
               <details className="mb-7 rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="remote-mixer">
                 <summary className="flex min-h-11 cursor-pointer items-center py-2 text-[12px] font-bold uppercase tracking-[0.2em] text-text-2">Mixer</summary>

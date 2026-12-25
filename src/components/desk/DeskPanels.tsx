@@ -806,9 +806,19 @@ const BottlesBody = memo(function BottlesBody({ p }: { p: DeskProps }) {
     Silicone, BZ Activator, Glycerine, Ferrofluid); wrapped by their own
     widths all eighteen fit whole in five rows at both 1440×900 and 1280×800
     while keeping all eight Rides visible below (`npm run layout`,
-    `npm run deskreach`'s rides1280). On short windows (`short-desk`, under
-    900 px tall) the rows tighten to 20 px so the last ride stays above the
-    fold at 1280×800.
+    `npm run deskreach`'s rides1280).
+
+    On short windows (`short-desk`, under 900 px tall) the bottles are 24 px
+    tall, the least a target can be (WCAG 2.5.8, PLAN 55-47b), and fit in
+    four rows. They had been 20 px in five rows so the last ride stayed above
+    the fold at 1280×800, which left rows 22 px apart, so no bottle could
+    own a 24 px target however its padding was drawn, and the last ride
+    2 px from the fold. The gap between bottle and name is 1 px here rather
+    than 2: eighteen chips a pixel narrower wrap into four rows of the
+    Bench's 315 px at 1280 wide, and four rows of 24 (102 px with their gaps)
+    take less height than five of 20 (108), so the rides gained 6 px of
+    slack (last ride 448 → 442 against a fold at 450; deskreach's
+    bottle-target line and rides1280).
   */
   return (
     <div className="flex flex-wrap gap-0.5" role="radiogroup" aria-label="Bottles" data-testid="bench-left">
@@ -820,7 +830,7 @@ const BottlesBody = memo(function BottlesBody({ p }: { p: DeskProps }) {
           onClick={() => p.onBottle(l.id)}
           title={l.behaviour ? `${l.name}: changes the plate where it lands` : l.name}
           aria-label={l.name}
-          className={`flex min-h-[26px] min-w-0 flex-auto items-center gap-1 rounded-md border px-1 py-0.5 text-left transition-colors short-desk:min-h-[20px] short-desk:gap-0.5 short-desk:px-0.5 short-desk:py-0 short-desk:[&_svg]:h-[16px] short-desk:[&_svg]:w-auto ${
+          className={`flex min-h-[26px] min-w-0 flex-auto items-center gap-1 rounded-md border px-1 py-0.5 text-left transition-colors short-desk:min-h-[24px] short-desk:gap-px short-desk:px-0.5 short-desk:py-0 short-desk:[&_svg]:h-[16px] short-desk:[&_svg]:w-auto ${
             p.bottleId === l.id ? LIT : 'border-transparent text-muted hover:bg-hover hover:text-text'
           }`}
           data-testid={`bottle-${l.id}`}
