@@ -342,13 +342,29 @@ else {
     const b = put(f, 96, POCKET_Y, 20);
     b.sx = 0.3; b.sy = 0;
     const R = b.r * M;
-    f.step(dt, still, 0, 0, 0);
-    return { got: -dt / Math.log(b.sx / 0.3), law: (2 * want.mu * R ** 3) / (GAP * GAP * want.sigma) };
+    // The outline's stretch, as the log it falls exponentially in, is a mass on
+    // a spring in a drag: x'' + B x' + W x = 0 from rest at ln 1.3, W = 6σ/(ρR³)
+    // and B = 12μ/(ρb²) + 24μ/(ρR²). Where the drag wins, that is Paterson's
+    // τ₂ = B/W = 2μR³/(b²σ)·(1 + 2b²/R²). In alcohol it does not: the liquid's
+    // weight is as large, and it swings. Read at a τ₂ of its own liquid. (This
+    // line read the first frame's rate against the drag alone until the bubbles
+    // had a mass, and their liquid does nothing in its first frame but start.)
+    const W = (6 * want.sigma) / (want.rho * R ** 3);
+    const B = (12 * want.mu) / (want.rho * GAP * GAP) + (24 * want.mu) / (want.rho * R * R);
+    const law = B / W;
+    const n = Math.max(1, Math.round(law / dt)), t = n * dt;
+    for (let i = 0; i < n; i++) f.step(dt, still, 0, 0, 0);
+    const d2 = B * B / 4 - W, d = Math.sqrt(Math.abs(d2)), c = B / (2 * d);
+    // Past critical it is two plain exponentials (cosh alone overflows in syrup).
+    const x = Math.log(1.3) * (d2 < 0
+      ? Math.exp(-B * t / 2) * (Math.cos(d * t) + c * Math.sin(d * t))
+      : ((1 + c) * Math.exp((d - B / 2) * t) + (1 - c) * Math.exp(-(d + B / 2) * t)) / 2);
+    return { got: Math.log(1 + Math.hypot(b.sx, b.sy)), law: Math.abs(x), t };
   };
   const alc = tau(ALCOHOL), oil = tau(null), syr = tau(SYRUP);
   const ok = [alc, oil, syr].every((r) => rel(r.got, r.law) < 0.01);
   line('shape', 'a stretched pocket rounds off at Paterson\'s τ₂ = 2μR³/(b²σ) of its own liquid', ok,
-    [['alcohol', alc], ['oil', oil], ['syrup', syr]].map(([n, r]) => `${n} ${r.got.toFixed(3)} s (law ${r.law.toFixed(3)})`).join(', '),
+    [['alcohol', alc], ['oil', oil], ['syrup', syr]].map(([n, r]) => `${n} ${r.got.toFixed(4)} left of 0.2624 after ${r.t.toFixed(2)} s (law ${r.law.toFixed(4)})`).join(', '),
     mains);
 }
 
