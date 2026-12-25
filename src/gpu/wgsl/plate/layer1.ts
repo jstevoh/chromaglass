@@ -71,6 +71,8 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
     let bandK = vec3f(surfRay.z - 1.0, 0.0, surfRay.w - 1.0);
     var near1 = vec4f(0.0);
     var normal1 = vec3f(0.0, 0.0, 1.0);
+    // The dye's own normal, for the ring's light (dyeNormal0, layer0.ts, says why: PLAN 52-8e).
+    var dyeNormal1 = vec3f(0.0, 0.0, 1.0);
     var lit1Rgb = fluid1.rgb;
     var ring1 = vec3f(0.0);
     var reliefVec = vec3f(1.0);
@@ -86,10 +88,12 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
         // drift moves, is never read against this layer's dye.
         if (U.derivedOn > 0.5) { normalB = gradNormal(nearB.xy); } else { normalB = sobelNormal(layer1, air1, buv); }
       }
+      let dyeNormalB = reliefGain(normalB);
       normalB = reliefGain(surfaceNormal(1, buv, normalB));
       if (i == 1u) {
         near1 = nearB;
         normal1 = normalB;
+        dyeNormal1 = dyeNormalB;
       }
 
       // Per-band raw and contrasted coverage so each channel keeps its own
@@ -140,7 +144,7 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
         lit1Rgb[i] = bandRgb[i] * bandShare;
         reliefVec[i] = reliefOf(gradeMix(rBand, U.mixGrade[2]), tint1, aB);
         if (U.backRing > 0.5 && sharp1 && U.derivedOn > 0.5) {
-          ring1[i] = backRingLight(nearB, normalB)[i];
+          ring1[i] = backRingLight(nearB, dyeNormalB)[i];
         }
       } else {
         lit1Rgb = bandRgb;
@@ -226,7 +230,7 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
           wallB = lampScreen * filt1;
           lit1 = wallAdd(outColor, wallB);
         } else if (U.backRing > 0.5 && sharp1 && U.derivedOn > 0.5) {
-          wallB = backRingLight(near1, normal1) * filt1;
+          wallB = backRingLight(near1, dyeNormal1) * filt1;
           lit1 = wallAdd(lit1, wallB);
         }
         if (allBands && U.backRing > 0.5 && sharp1 && U.derivedOn > 0.5 && !(U.twoProjectors > 0.5 && U.layerCount > 1)) {

@@ -51,3 +51,13 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   Night Sea 2.03x -> 2.34x, 0.24 -> 0.24; Splodascope 1.44x -> 1.54x, 0.19 -> 0.20; Classic and
   Foam Light, whose hand is the kick squeeze and not the level, as they were (1.50x/1.41x and
   3.31x/3.19x, within a take's spread).
+- **57-7** — **Shipped** 2026-12-24, #2142 (`docs/plan/log/2026-12/24-57-7-rockbeat.md`). Rock is too gentle (beat lock 0.06 at Plate Rock 3): the thin gap's Darcy flow under
+  a tilt, u = (h²/12μ)ρg sinθ, is slow at 2 mm under oil's viscosity, so a tilt on the half bar
+  moves the liquid a few percent of the plate. A real dish is rocked further and faster on a
+  show; let the dial reach the tilt a hand gives (tens of degrees) and pace it by the bar.
+  - 2026-12-24, #2142: Existing `scripts/rides.mjs` was left untouched; two Node assertions pinning 27f-2's   old slow crossover fail on the new bar-paced rock (`scripts/rides.mjs:215`, `bar.kickShare <= 1`   reading `20.77×`; `scripts/rides.mjs:226`, peak lean within 15% of half the spring's reading   `1.334` vs `1.028`). The GPU lab half of `npm run rides` and a real WebGPU 2D dye-field beat-lock   check at Plate Rock 3 remain unrun because the run waited on deploy `51648363519` until the time   limit.
+- **57-10** — **Shipped** 2026-12-24, #2126 (`docs/plan/log/2026-12/24-57-10-kickpump.md`). The magnet pumps only a little on the kick: find whether it is the field (magnetPulse
+  caps at the dial), the spikes' growth time in the solver against a real ferrofluid's tens of
+  milliseconds, or the drift that walked the magnet off the frame in the reel's round 2.
+  - 2026-12-24, #2126: Neither fix alone cleared 2× on `magnet-garden` (measured via scratch probes before editing: demagnetised lift with the old gate gave `meanTopSwing = 0.1061`, and resetting the gate with the old lift gave `0.1297`); both together gave `0.2994` (3.87×).
+  - 2026-12-24, #2126: Mac GPU verification of `npm run standing`, `npm run spikes`, `npm run domes`, `npm run fingers`, and `npm run wgsl` was left pending because `maclock` stayed held by another session's `soapplate.mjs` past 15 min (`standing` timed out waiting at #2 of 2).

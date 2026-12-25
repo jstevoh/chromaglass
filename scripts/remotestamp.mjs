@@ -49,7 +49,9 @@
  *      (a bundle tagged 30 ms ago lands 30 ms before it was sent; a tag in
  *      the future is held until its time and stamped with it, a dye before a
  *      drop kept in order, one two seconds ahead laid at arrival as a wrong
- *      clock (PLAN 54i-2e); tilt carries no stamp, on purpose).
+ *      clock (PLAN 54i-2e); tilt carries no stamp, on purpose); and with
+ *      OSC_HELD_MAX of them waiting, one more goes at arrival, stamped so,
+ *      and the line holds again once they have gone (PLAN 54i-2e-cap).
  *   4. The measure. A phone tapping eight times a second through a modelled
  *      Wi-Fi hop, the relay, localhost and a busy display handler, on clocks
  *      that are a quarter of an hour apart and learned only by pinging, into
@@ -392,6 +394,63 @@ console.log('\n3. the show server');
     check('an immediate bundle and a loose message are stamped at arrival', p1?.at - d1?.at >= 0 && p1?.at - d1?.at <= 8, `${(p1?.at - d1?.at).toFixed(1)} ms apart`);
     check('a tag a second or more ahead is laid at arrival', b2?.at - p1?.at >= 15 && b2?.at - p1?.at <= 60 && b2._rx - aheadLocal < 120, `${(b2?.at - p1?.at).toFixed(1)} ms after the press, 20 ms sleep between`);
     check('tilt carries no stamp (undelayed on purpose)', tl && !('at' in tl));
+
+    // 54i-2e-cap: past OSC_HELD_MAX held at once a tagged message goes at
+    // arrival. Section 2 only bounds the constant; nothing had ever filled the
+    // line, so a server that forgot to count, or that dropped the message it
+    // had no room for, read green. Here the line is filled to the last place
+    // with drops all tagged for one moment, each told apart by its x, and one
+    // more is sent on its own for that same moment. It has to reach the display
+    // while the others wait, stamped with its arrival and not with the time
+    // it could not be held for (a stamp ahead of now is one the display's
+    // trustStamp throws away). Then the line has to be whole again: every held
+    // drop at its time, once and in order, and the next tagged one held as if
+    // nothing had happened, which is only so if each release gives its place back.
+    // Sixty-four to a datagram, because a burst of 256 datagrams can overrun a
+    // socket's buffer on a loaded machine and a UDP loss would read as a fault here.
+    const LEAD = 700;
+    const PER = 64;
+    const xOf = (i) => i / (2 * OSC_HELD_MAX);
+    const isOne = (m, i) => m.type === 'drop' && Math.abs(m.x - xOf(i)) < 1e-4;
+    const dropAt = (i) => encodeOsc('/chromaglass/drop', [xOf(i), 0.5]);
+    display.got.length = 0;
+    const fillLocal = performance.now();
+    const fillTag = Date.now() + LEAD;
+    for (let i = 0; i < OSC_HELD_MAX; i += PER) await send(bundle(fillTag, Array.from({ length: Math.min(PER, OSC_HELD_MAX - i) }, (_, k) => dropAt(i + k))));
+    const overLocal = performance.now();
+    await send(bundle(fillTag, [dropAt(OSC_HELD_MAX)]));
+    const over = await until(display.got, (m) => isOne(m, OSC_HELD_MAX), LEAD * 3);
+    const overIn = over?._rx - overLocal;
+    const early = display.got.filter((m) => m.type === 'drop' && m !== over && m._rx <= (over?._rx ?? 0)).length;
+    check(`with ${OSC_HELD_MAX} held, the next tagged message goes at arrival, ahead of them all`, over && early === 0 && overIn < LEAD / 2, `${overIn?.toFixed(1)} ms after it was sent, for a tag ${LEAD} ms ahead; ${early} of the held ones out before it`);
+    const overAt = dc.toLocal(over?.at);
+    check('and is stamped with its arrival, not with the time it could not wait for', overAt !== undefined && overAt - overLocal >= -dueBar && overAt <= over._rx + dueBar, `${overAt === undefined ? 'unmapped' : (overAt - overLocal).toFixed(2) + ' ms after the send'}`);
+    const heldOnes = () => display.got.filter((m) => m.type === 'drop' && m !== over);
+    for (let t = 0; t < LEAD * 3 && heldOnes().length < OSC_HELD_MAX; t += 20) await sleep(20);
+    const filled = heldOnes();
+    // Each against its own stamp, both ways: a line that let one go per timer
+    // would still start on time and end with the last a third of a second late.
+    const lags = filled.map((m) => m._rx - dc.toLocal(m.at));
+    const [least, most] = [Math.min(...lags), Math.max(...lags)];
+    const firstIn = filled.length ? Math.min(...filled.map((m) => m._rx)) - fillLocal : NaN;
+    check(`the ${OSC_HELD_MAX} it passed were each held to their time, none lost, in order`, filled.length === OSC_HELD_MAX && filled.every((m, i) => isOne(m, i)) && firstIn >= LEAD - 10 && least >= -dueBar && most <= 150, `${filled.length} arrived, the first ${firstIn.toFixed(1)} ms after the first was sent, each ${least.toFixed(1)} to ${most.toFixed(1)} ms after its stamp`);
+    display.got.length = 0;
+    const againLocal = performance.now();
+    await send(bundle(Date.now() + 200, [dropAt(1)]));
+    const again = await until(display.got, (m) => isOne(m, 1));
+    check('and once they have gone the line holds again', again && again._rx - againLocal >= 190, `a drop tagged 200 ms ahead reached the display ${(again?._rx - againLocal).toFixed(1)} ms after it was sent`);
+    // The line is in the order of the tags, not of arrival: a later message for
+    // an earlier moment goes in front of one that waits, and the one timer has
+    // to be set again for it. The 256 above share a tag and never ask this.
+    display.got.length = 0;
+    const mixLocal = performance.now();
+    const mixTag = Date.now();
+    await send(bundle(mixTag + 400, [dropAt(2)]));
+    await send(bundle(mixTag + 100, [dropAt(3)]));
+    const far = await until(display.got, (m) => isOne(m, 2));
+    const near = display.got.find((m) => isOne(m, 3));
+    const nearIn = near?._rx - mixLocal, farIn = far?._rx - mixLocal;
+    check('one tagged sooner than a message already waiting goes ahead of it, at its own time', nearIn >= 90 && nearIn <= 250 && farIn >= 390 && farIn <= 550, `tagged 400 then 100 ms ahead, arrived ${farIn?.toFixed(1)} and ${nearIn?.toFixed(1)} ms after they were sent`);
   } catch (e) {
     check('the show server ran', false, String(e?.message ?? e).slice(0, 400));
   } finally {

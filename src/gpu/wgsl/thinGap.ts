@@ -96,6 +96,7 @@ import { thinCoarseKernels } from './thinCoarse';
 import { FACE_STAR } from './thinFlow';
 import { halfStored } from './halfStore';
 import { CAP_FACE_FLUX } from './fluid/capFace';
+import { BOTTLE_RIM } from '../fluid/bottle';
 
 /**
  * The kernels, built on the solver's own head (the Sim and Args structs) and
@@ -736,7 +737,8 @@ fn face(q: vec2i, b: f32, m: i32) -> f32 {
 @group(0) @binding(13) var airPrev: texture_2d<f32>;
 @group(0) @binding(14) var mixT: texture_2d<f32>;
 // The open rim's oil edge (thinFace.ts; PLAN 18g-8e): a = (Pa to the solve's units, the glass's weight
-// and hand in Pa, 2σ_o·sinθ in N/m, the gap's metres per gap unit), b.x = 1 on a sealed bottle.
+// and hand in Pa, 2σ_o·sinθ in N/m, the gap's metres per gap unit), b.x = 1 on a sealed plate, b.z = 1 on a bottle
+// (a sealed plate stood on edge, whose rim is glass: fluid/bottle.ts).
 struct RimEdge { a: vec4f, b: vec4f }
 @group(0) @binding(15) var<uniform> R: RimEdge;
 @group(0) @binding(16) var<storage, read> hsPLast: array<f32>;
@@ -923,8 +925,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     the plate's middle (lab, full rock), the fastest faces on the plate,
     so they and not the film's drift set the carries' substeps (fluid.ts,
     driftCells; PLAN 27a-1).
+
+    A bottle's rim is glass (R.b.z; fluid/bottle.ts, 1): the same faces at
+    BOTTLE_RIM of their mobility, so the tension's pressure inside the wax
+    drives next to nothing out past the circle and in again.
   */
-  if (pastOpenRim(q)) { mo = -mo; }
+  if (pastOpenRim(q)) { mo = -mo * select(1.0, ${BOTTLE_RIM.toFixed(6)}, R.b.z > 0.5); }
   mob[q.x + q.y * n] = mo;
   /*
     The oil's sub-face of the cell's rim face (thinFace.ts; PLAN 18g-8e): its edge pressure

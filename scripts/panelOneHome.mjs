@@ -32,11 +32,12 @@ export function oneHome({ check, root, panel, header, deskSrc, deskPanelsSrc }) 
   // The sheet is not handed the device's setter at all, so no control of its can pick one.
   const sheetProps = readFileSync(join(root, 'src/App.tsx'), 'utf8').match(/<SoundPanel[\s\S]*?\/>/)?.[0] ?? '';
   // Since PLAN 35c-7 the sources draw the section's own picker under the Mic: still one select, the section's.
+  // Since 14g-1 it is drawn there while an input is missing as well, when the source reads Off.
   check('the microphone is picked in Sound\'s one Input, drawn under the Mic, and the sources draw no picker of their own',
     /data-testid="audio-input"/.test(panel) && /onAudioInput=\{chooseAudioInput\}/.test(readFileSync(join(root, 'src/App.tsx'), 'utf8'))
     && sheetProps.includes('inputPicker=') && !/chooseAudioInput|onInput|inputId=/.test(sheetProps)
     && !/value=\{inputId\}|sound-input-picker|onAudioInput/.test(soundSheet)
-    && /source === 'microphone' && inputPicker/.test(soundSheet) && (panel.match(/data-testid="audio-input"/g) ?? []).length === 1);
+    && /\(source === 'microphone' \|\| inputLost\) && inputPicker/.test(soundSheet) && (panel.match(/data-testid="audio-input"/g) ?? []).length === 1);
   /*
     One page for sound (PLAN 35c-7, the owner 2026-11-10: "I don't understand
     why there are two sound settings pages"). The Sound sheet, drawn on Setup
