@@ -57,6 +57,12 @@ see the note below.
   copy; the Faraday cubic and streaming names and the thermal viscosity ratios from the newer):
   102,536 bytes on this branch before, 85,660 after; `npm run readmes` 0 exports unmatched.
   Open: a line in `readmes` that fails on a paragraph heading that appears twice in one README.
+- **19ak-85** (S, Claude, done here) Three merges within the hour each put a check in lab part `lab48`
+  (#2222 `bubbleraft` 0.7 min, #2234 `bubblelevel` 3, #2233 `caustics` 2.2); each was under the 18 minute
+  line by itself, together they read 18.4, so `npm run checks` went red on main and on every PR's `Measure · logic`.
+  `bubbleraft` and `caustics` moved to `lab47` (12 to 14.9 min; `lab48` 18.4 to 15.5). Before: `1 FAIL`;
+  after: `all ok`, fullest `lab36` 18. Open: the line is only read against one PR's own manifest, so two PRs
+  that pick the same part still meet on main; a part's room could be read against open PRs too.
 
 ## Notes
 
