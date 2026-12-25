@@ -1307,7 +1307,8 @@ try {
         const p = await ctx.newPage();
         const went = [];
         p.on('framenavigated', (f) => { if (f === p.mainFrame()) went.push(f.url()); });
-        await p.goto(`http://127.0.0.1:${HOSTED_PORT}/?signInFor=mac&${q}`).catch(() => {});
+        // At the address the app itself opens: the site's own `/` is the webpage for every visit (6b).
+        await p.goto(`${FIREBASE_ENV.VITE_SIGN_IN_PAGE}?signInFor=mac&${q}`).catch(() => {});
         const page = await p.waitForSelector('[data-cg-hosted-sign-in="none"]', { timeout: yes ? 4000 : 15_000 }).then(() => 'refused', () => 'not refused');
         const left = await waitFor(() => went.some((u) => u.includes('/emulator/auth/handler')), yes ? 20_000 : 1500);
         said.push([who, yes ? page === 'not refused' && !!left : page === 'refused' && !left, `${who} ${page}, ${left ? 'sent to Google' : 'stayed'}`]);
