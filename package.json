@@ -478,6 +478,7 @@
     "closeupdepth": "node scripts/closeupdepth.mjs",
     "macroview": "node scripts/macroview.mjs",
     "finedye": "node scripts/finedye.mjs",
+    "moldiff": "node scripts/moldiff.mjs",
     "stillcloseup": "node scripts/stillcloseup.mjs",
     "turing": "node scripts/turing.mjs",
     "rxntheory": "node scripts/rxntheory.mjs",
