@@ -27,7 +27,7 @@ const unit = (a) => { const l = Math.hypot(...a); return a.map((v) => v / l); };
 const p3 = (v) => (Number.isFinite(v) ? v.toPrecision(3) : String(v));
 
 /** A scene's three bubbles, with the walls and the thread the page itself works out for them (src/lib/rayCells.ts). */
-function pressed(O, balls, CAP, WALL) {
+export function pressed(O, balls, CAP, WALL) {
   const spheres = balls.map(([c, R]) => [...c, R, CAP, CAP, O.FILM_IOR, 0]), cells = O.computeFoamCells(Float32Array.from(spheres.flat()), spheres.length);
   const planes = [...Array(cells.planeCount).keys()].map((p) => [cells.planeSphere[p], ...cells.planeData.slice(p * 5, p * 5 + 4), WALL]);
   const borders = [...Array(cells.borderCount).keys()].map((b) => [[...cells.borderCells.slice(b * 3, b * 3 + 3)], [...cells.borderData.slice(b * 7, b * 7 + 3)], [...cells.borderData.slice(b * 7 + 3, b * 7 + 6)], cells.borderData[b * 7 + 6]]);

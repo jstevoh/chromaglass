@@ -96,7 +96,8 @@ On a Mac, `npm run raytrace` (under the Mac lock on the owner's) builds `cgray-p
 and holds the finished pictures to the CPU's answers; anywhere else it fails and says
 so, and `npm run raytrace -- --core` is the part that needs no Metal: it compiles the
 kernel's own text for the processor (`scripts/raycpu.mjs`) and holds what the denoiser is told
-to the geometry.
+to the geometry, and the foam to its own laws: the walls between pressed bubbles, the liquid thread
+where three of them meet and the glinting specks (lines 0j to 0l).
 
 ## Updates and the packed app (13-native-4)
 

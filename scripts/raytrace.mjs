@@ -50,13 +50,17 @@
  *      reflections, and the comparison line 7 uses to hold the app's reading of
  *      an oil body to the page's agrees with the page's own scene and names each
  *      of eleven wrong ones (among them the grid mirrored or transposed).
- *   0d to 0i. (run anywhere) What the denoiser is told is right, read off the kernel's own
+ *   0d to 0l. (run anywhere) What the denoiser is told is right, read off the kernel's own
  *      text compiled for this machine (scripts/raycpu.mjs, 52-13i): it compiles, and
  *      its depth, normal, passed share and mirrored share are the geometry's and the
  *      law's (0d, 0f), a bubble under the water among them (0e); every sample of
  *      a frame looks where the frame says (0g); the colours of a sample share the
  *      rays they agree on without moving a bit of the picture (0h, 52-13h); and the
  *      two readings lines 6b, 6c and 11 lean on tell soft from noisy (0i).
+ *      The same text then draws the foam: the walls between pressed bubbles (0j,
+ *      52-13g-2), the liquid thread where three of them meet (0k, 52-13o) and the
+ *      glinting specks as the small round films they are (0l, 52-13o). The Mac's own
+ *      half of the foam is lines 12 to 14, in scripts/raytraceCells.mjs.
  *   7. The app's own path draws the page's fields (PLAN 52-13d): a body of fields
  *      written by the page's encoder (src/lib/rays.ts) is read by the app's reader
  *      (RayFields.swift), laid out, lit, given its motion and finished to the BGRA
@@ -301,7 +305,7 @@ const sameScene = (report, scene) => {
     two(scene) && two(live) && !!live.finish && placed(scene) && placed(live) && sameScene(good, scene).length === 0 && sameScene(liveGood, live).length === 0 && trips.every((t) => t.length > 0) && stopped.length > 0,
     `${scene.layers.length} layers and ${scene.media.length} media, and the live body's ${live.layers.length} and ${live.media.length} after its finish; the drop ${p3(thick(scene, spot) * 1000)} mm thick at its cell and ${ghosts.map((g) => p3(Math.abs(thick(scene, g)) * 1000)).join(', ')} mm at its reflections; the page's own reports differ in ${sameScene(good, scene).length} and ${sameScene(liveGood, live).length} ways; the wrong ones in ${trips.map((t) => t.length).join(', ')} and ${stopped.length} (${trips[1][0] ?? 'the low underside went unseen'})`);
 }
-// 0d to 0i. What the denoiser is told, off the kernel's own text on this machine's processor.
+// 0d to 0l. What the denoiser is told and how the foam is drawn, off the kernel's own text on this machine's processor.
 const cpu = 'node_modules/.cache/raytrace-cpu.mjs';
 await build({ stdin: { contents: "export * from './src/lib/optics.ts'; export { toneCurve } from './src/gpu/wgsl/physicalLight.ts'; export { computeFoamCells } from './src/lib/rayCells.ts'; export { packRaySpheres, FILM_TOP_NM, FILM_WATERLINE_NM, FILM_IOR } from './src/lib/rays.ts'; export { DISH_METRES } from './src/lib/turntable.ts';", resolveDir: '.', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: cpu, logLevel: 'warning' });
 const O = await import(`../${cpu}`);
@@ -310,7 +314,7 @@ const O = await import(`../${cpu}`);
   if (drawn) readingLines(check, drawn);
 }
 if (process.argv.includes('--core')) {
-  console.log(' note lines 1 to 11 need Metal ray tracing: run `npm run raytrace` on a Mac');
+  console.log(' note lines 1 to 14 need Metal ray tracing: run `npm run raytrace` on a Mac');
   done();
 }
 // Asked for everything on a machine that cannot draw it: that is a failure and not a short green run.
