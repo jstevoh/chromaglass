@@ -590,8 +590,12 @@ case "platesurfaces":
     // fault was reported in (an open named, a second box before the helper answered), and
     // without `box` this probe would only ever replace an open's set by another open's.
     // After every step the probe says which sets are alive, asked of weak references, so
-    // the answer is the runtime's and not a list this probe keeps:
-    //   <held|loose> <name|box|answered|ended>…
+    // the answer is the runtime's and not a list this probe keeps. `keep` is an open the
+    // plate keeps back for its canvas's box (13-native-6b-27d): not written, so no set is
+    // named for it until the next `name` sends it, and a newer `keep` takes its place. After
+    // every step `owed` is the core's word on whether the helper still owes an open an
+    // answer, which is what the plate asks at a `ready` before it ends its wait:
+    //   <held|loose> <name|keep|box|answered|ended>…
     guard let how = args.first, how == "held" || how == "loose" else { exit(64) }
     final class SurfaceSet {}
     struct Seen { weak var it: SurfaceSet? }
@@ -600,13 +604,18 @@ case "platesurfaces":
     var seen: [Seen] = []
     var alive: [[Int]] = []
     var holds: [Int] = []
+    var kept = false
+    var owed: [Bool] = []
     for step in args.dropFirst() {
         switch step {
         case "name":
             let made = SurfaceSet()
             seen.append(Seen(it: made))
             newest = made
+            kept = false
             if how == "held" { named.name(made) }
+        case "keep":
+            kept = true
         case "box":
             let made = SurfaceSet()
             seen.append(Seen(it: made))
@@ -620,11 +629,12 @@ case "platesurfaces":
         }
         alive.append(seen.indices.filter { seen[$0].it != nil })
         holds.append(named.count)
+        owed.append(!named.noneOwed(kept: kept))
     }
     // The newest set is read here, after the last step, so it is kept to the end as the
     // plate's own is: a set kept only in a name nothing reads again may be let go early.
     let current = seen.firstIndex { $0.it != nil && $0.it === newest }
-    out(json(["alive": alive, "held": holds, "current": current.map { $0 as Any } ?? NSNull()]))
+    out(json(["alive": alive, "held": holds, "owed": owed, "current": current.map { $0 as Any } ?? NSNull()]))
 case "underpage":
     // (Not "place": that word is the projector's, in the screens case above, and the first
     // case of a switch wins, so a second "place" here was never reached.)
