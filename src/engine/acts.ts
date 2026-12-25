@@ -27,10 +27,13 @@ import { harmonyColor, PALETTE_RGB, pickHarmony } from '../constants';
 import { dyeRoomOf, lookTarget as dyeLookTarget } from '../lib/dyeTarget';
 import { queueInkTitle } from '../lib/inkTitleRun';
 import { rgbToHex } from '../lib/layerSwatch';
+import { lookOrigin, registerSavedPresetOrigin } from '../lib/lookOrigin';
 import { melodyLine, type MelodyLine } from '../lib/melodyWalk';
 import { plateAreas, type PlateArea } from '../lib/plateAreas';
 import { clockIsFixed, showNow } from '../lib/showClock';
 import { rackDeck, rackStage } from '../lib/stageClocks';
+import { lookBuildOf } from '../lib/lookBuild';
+import { registerLookBuild } from './build';
 import { LIQUIDS_BY_ID, PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, WORKING_DYES } from '../presetPlate';
 import { GRID_SCALE, GRID_SIZE, macroAmountOf } from '../sim/constants';
 import { DICE, harmonyWithin, PALETTE_COUNT, windowOf } from '../sim/dice';
@@ -66,10 +69,11 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
     activeLayerRef, settingsRef, clearTriggerRef, drainTriggerRef, seedCountRef, lastClearTrigger,
     lastDrainTrigger, lastSeedCount, audioDataRef,
   } = inbox;
-  const { clocks, floodPour, harmonyFromContract, harmonyOf, layPlateRef, applyGestureAt, actAt } = plate;
+  const { clocks, floodPour, harmonyFromContract, harmonyOf, layPlateRef, applyGestureAt, actAt, build } = plate;
   const { emit, film } = page;
   // Whether a stage holds the plate, told to the page (PLAN 50d-5d-2): the setter it lent before.
   const setStaged = (staged: boolean) => emit({ type: 'event', at: performance.now(), event: { event: 'staged', staged } });
+  const backFree = () => !(stageRef.current || backLookRef.current.active);
   return {
     render: () => renderApiRef.current,
     governor: () => governorRef.current,
@@ -189,6 +193,8 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       else if (extras && !extras.contract) delete PRESET_CONTRACTS[presetId];
       if (extras?.injectStyles && extras.injectStyles.length) PRESET_INJECT_STYLES[presetId] = extras.injectStyles;
       if (extras?.liquids) PRESET_LIQUIDS[presetId] = extras.liquids;
+      // Before the lay: the lay asks what this id is a copy of.
+      if (extras && 'fromPreset' in extras) registerSavedPresetOrigin(presetId, extras.fromPreset);
       layPlateRef.current(presetId, false, phase);
     },
     /*
@@ -227,6 +233,7 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       contract: presetContractRef.current ? [...presetContractRef.current] : null,
       injectStyles: [...injectStyleRef.current],
       liquids: [...plateLiquidsRef.current],
+      fromPreset: lookOrigin(livePresetRef.current ?? '') !== (livePresetRef.current ?? '') ? lookOrigin(livePresetRef.current ?? '') : null,
     }),
     adoptPreset: (presetId: string, extras) => {
       // The sequencer changing stage: the plate keeps what is on it, and the
@@ -234,6 +241,7 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       // that is live, so a rebuild after a lost context puts this one back and
       // not the one that was clear-seeded three songs ago.
       livePresetRef.current = presetId;
+      if (extras && 'fromPreset' in extras) registerSavedPresetOrigin(presetId, extras.fromPreset);
       if (extras?.contract && extras.contract.length) PRESET_CONTRACTS[presetId] = extras.contract;
       if (extras?.injectStyles && extras.injectStyles.length) PRESET_INJECT_STYLES[presetId] = extras.injectStyles;
       if (extras?.liquids) PRESET_LIQUIDS[presetId] = extras.liquids;
@@ -246,6 +254,10 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       areasRef.current = plateAreas(presetId);
       melodyLineRef.current = melodyLine(presetId);
       areaBottlesRef.current = true;
+      // The parts picked by hand, from the settings the plate holds: the new
+      // look's own when they came first, and the frame's watch puts them
+      // right when they come after (engine/build.ts).
+      build.fill(presetId, build.take(presetId));
       if (!harmonyLockRef.current) {
         const contract = presetContractRef.current;
         harmonyRef.current = contract ? harmonyFromContract(contract, (settingsRef.current.hueJourney ?? 0) > 0) : pickHarmony();
@@ -255,11 +267,19 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       if (!(seconds > 0)) { handoffRef.current = null; return; }
       const now = showNow();
       handoffRef.current = { start: now, dur: seconds * 1000, last: now, poured: 0, dosed: 0, seeds: null, phase };
+      // The look being handed to was adopted a line before the app called this, from
+      // its tables; its hand-picked parts come with its phase (engine/build.ts).
+      // The adopt took the old look's from the settings the plate still holds; where the
+      // dyes differ, the palette turns to the new look's (build.ts retake).
+      build.retake(livePresetRef.current, build.partsOf(phase), (settingsRef.current.hueJourney ?? 0) > 0);
     },
     rack: (seconds, back, two) => rackStage(clocks, seconds, !!back, !backDyesRef.current, !!two),
     deck: (seconds, to) => rackDeck(clocks, seconds, to),
+    // Said on its own as well, because a page whose engine is a worker answers
+    // `pinBack` before the engine has heard it (`plateWorker.ts`), by this.
+    backFree,
     pinBack: (id, name) => {
-      if (stageRef.current || backLookRef.current.active) return false;
+      if (!backFree()) return false;
       backDyesRef.current = { id, contract: presetContractRef.current, harmony: harmonyRef.current.slice(), styles: injectStyleRef.current, liquids: plateLiquidsRef.current };
       backLookRef.current.send({ ...settingsRef.current }, settingsRef.current, showNow(), 0, id, name);
       return true;
@@ -278,10 +298,14 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       }
       // A user preset's dyes, registered as `adoptPreset` does, without
       // touching the front's refs.
+      if (extras && 'fromPreset' in extras) registerSavedPresetOrigin(presetId, extras.fromPreset);
       if (extras?.contract && extras.contract.length) PRESET_CONTRACTS[presetId] = extras.contract;
       if (extras?.injectStyles && extras.injectStyles.length) PRESET_INJECT_STYLES[presetId] = extras.injectStyles;
       if (extras?.liquids) PRESET_LIQUIDS[presetId] = extras.liquids;
-      const contract = PRESET_CONTRACTS[presetId] ?? null;
+      // The back look's hand-picked parts, from the settings sent with it (engine/build.ts).
+      const made = lookBuildOf(look);
+      registerLookBuild(presetId, made);
+      const contract = made.dyes ?? PRESET_CONTRACTS[presetId] ?? null;
       backDyesRef.current = {
         id: presetId,
         contract,
@@ -292,8 +316,8 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
         // lock, which colours only the front and a back that follows it
         // (see `harmonyOf`): then a palette of its own.
         harmony: contract ? (contract.length <= WORKING_DYES ? windowOf(contract, null, 0) : harmonyWithin(contract)) : (harmonyLockRef.current ? pickHarmony() : harmonyRef.current),
-        styles: PRESET_INJECT_STYLES[presetId] || ['drop'],
-        liquids: PRESET_LIQUIDS[presetId] ?? [],
+        styles: made.pours ?? (PRESET_INJECT_STYLES[presetId] || ['drop']),
+        liquids: made.liquids ?? PRESET_LIQUIDS[presetId] ?? [],
       };
       backLookRef.current.send(look, settingsRef.current, now, seconds, presetId, name);
       // A Go's handover, at least a second: a cut onto a full plate reads as a glitch.

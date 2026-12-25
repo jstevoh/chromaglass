@@ -103,7 +103,10 @@ export type InputSource = 'desk' | 'ride' | 'remote' | 'midi' | 'preset' | 'evol
  * worker host; it is typed `unknown` here because it is the one field that
  * does not survive JSON, and the Mac host never sends it. `surface` names an
  * IOSurface the app made global (6a's hand-off, read with IOSurfaceLookup).
- * `pixels` is RGBA rows as base64, for a picture sent once.
+ * `pixels` is RGBA rows as base64 (top row first, colour not multiplied by
+ * its alpha, as a canvas's `getImageData` gives them), for a picture sent
+ * once: the mark to a thread that takes no bitmap (PLAN 37x-12e,
+ * `components/plateWorkerPictures.ts`).
  */
 export type PictureRef =
   | { kind: 'bitmap'; bitmap: unknown; width: number; height: number }
@@ -176,11 +179,27 @@ export interface ResizeMsg { type: 'resize'; width: number; height: number; dpr:
  * The look's settings that changed, as a patch: never the whole object after
  * `open` (it is about 6 KB, and a fader would send it sixty times a second).
  * A desk's or a preset's changes go at most once a page frame. A MIDI
- * fader's ride (`source: 'ride'`) goes at once, from the MIDI handler, with
- * the driver's time in `at`: today the frame asks `ride()` for it, so a fader
- * lands on the frame after the handler ran; stamped, it lands where it moved.
+ * fader's ride (`source: 'ride'`) goes at once, from the write the MIDI
+ * handler makes, with the driver's time in `at` (50d-5b-1; the page's sender
+ * is `components/plateRide.ts`): its patch is the whole overlay the ride lays
+ * over the look just then, and an empty one ends the ride. A write held by
+ * Input Delay goes when it comes due, stamped with that time.
+ *
+ * `gone` (50d-5b-2) names the settings the look no longer has: a look laid
+ * without one of the optional settings takes the key away, and the plate must
+ * go back to that setting's own default. The patch cannot say so by itself.
+ * On the page a key taken away was a key left `undefined` in the patch, which
+ * a worker's structured clone keeps and every JSON codec drops (the Mac
+ * helper's lines, the script message handler), so the helper kept drawing the
+ * old value with nothing to tell it otherwise. A list of names is plain JSON,
+ * a few bytes on the rare message that needs it, and absent on every other:
+ * a receiver that does not read it (a helper built before it) keeps the key,
+ * which is what it did before.
  */
-export interface SettingsMsg { type: 'settings'; at: SenderMs; source: InputSource; patch: Partial<VisualizerSettings> }
+export interface SettingsMsg {
+  type: 'settings'; at: SenderMs; source: InputSource; patch: Partial<VisualizerSettings>;
+  gone?: (keyof VisualizerSettings)[];
+}
 
 /**
  * What the desk holds that is not the look: the layer, liquid and tool in
@@ -250,7 +269,11 @@ export interface WireGesture {
 export interface GestureMsg { type: 'gesture'; at: SenderMs; source: InputSource; gesture: WireGesture }
 
 /** What a look, a preset or a plate carries besides its settings (the handle's `extras`). */
-export interface PresetExtras { contract?: number[] | null; injectStyles?: string[] | null; liquids?: string[] | null }
+// `fromPreset` is the built-in a saved look was copied from. It rides with the
+// dyes because a worker, the Mac's helper and a cast screen have no list of
+// saved looks to ask, and everything keyed by a built-in's id (lib/lookOrigin)
+// has to answer for the copy there too.
+export interface PresetExtras { contract?: number[] | null; injectStyles?: string[] | null; liquids?: string[] | null; fromPreset?: string | null }
 
 /**
  * The handle's acts, one `op` each (components/visualizerHandle.ts). The
@@ -287,6 +310,15 @@ export type Command =
   | { op: 'noteVoice'; event: MidiEvent; target: Extract<MidiTarget, { kind: 'voices' }> }
   | { op: 'stopFilm' }
   | { op: 'clearMark' }
+  /*
+    The Logo Reveal's press (PLAN 37x-12e, lib/logoReveal.ts): the loaded mark
+    poured as thick ink and held. A press is a moment the page's module state
+    held, which no engine in another realm could read; as a command it is
+    asked again in the engine's own realm. `beats` is a song show's hold and
+    is left out of a plain press, which holds for the Logo hold setting (left
+    out, not undefined: a line of JSON has no undefined to carry).
+  */
+  | { op: 'logoReveal'; beats?: number }
   | { op: 'stage'; size: { width: number; height: number } | null }
   | { op: 'snapshot'; act: 'take' | 'restore' | 'drop'; snapshotId: number };
 export interface CommandMsg { type: 'command'; at: SenderMs; source: InputSource; id?: number; command: Command }
@@ -470,7 +502,7 @@ export type AnswerValue =
   | { what: 'macroCentre'; centre: { x: number; y: number } | null }
   | { what: 'layerReport'; layers: { index: number; fill: number; colour: string }[] }
   | { what: 'dyeRoom'; room: number }
-  | { what: 'describePlate'; contract: number[] | null; injectStyles: string[]; liquids: string[] }
+  | { what: 'describePlate'; contract: number[] | null; injectStyles: string[]; liquids: string[]; fromPreset: string | null }
   | { what: 'plateReading'; reading: { wetness: number; colour: [number, number, number]; cells: number[]; flow: number; swirl: number } | null }
   | { what: 'digest'; digest: FrameDigest | null }
   | { what: 'debug'; value: unknown }
@@ -575,17 +607,25 @@ export function wireEar(m: EarMsg): EarMsg {
 }
 
 /** Float32 lattice to base64 and back: bytes, so the floats return to the bit (btoa/atob: page, worker and Node alike). */
-const toB64 = (a: Float32Array): string => {
-  const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+const toB64 = (a: Float32Array): string => bytesToB64(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
+const fromB64 = (s: string): Float32Array => new Float32Array(bytesFromB64(s).buffer);
+
+/**
+ * Bytes to base64 and back, as a `pixels` picture carries its RGBA rows (the
+ * mark sent to a thread that takes no bitmap, PLAN 37x-12e). In pieces of
+ * 8 KB, since a spread of a whole picture's bytes is more arguments than a
+ * call may take.
+ */
+export function bytesToB64(u: Uint8Array | Uint8ClampedArray): string {
   let bin = '';
   for (let i = 0; i < u.length; i += 0x2000) bin += String.fromCharCode(...u.subarray(i, i + 0x2000));
   return btoa(bin);
-};
-const fromB64 = (s: string): Float32Array => {
+}
+export function bytesFromB64(s: string): Uint8Array {
   const bin = atob(s), u = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-  return new Float32Array(u.buffer);
-};
+  return u;
+}
 
 /** The camera's reading as the wire carries it: its flow lattices as bytes, its motion lattice left behind. */
 export function wireScene(s: SceneReading): WireScene {

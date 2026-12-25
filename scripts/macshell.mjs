@@ -64,12 +64,14 @@ import { rigInTheApp } from './macshell-rig.mjs';
 import { gateCore, gateInTheApp } from './macshell-gate.mjs';
 import { handoverCore } from './macshell-handover.mjs';
 import { plateCore } from './macshell-plate.mjs';
+import { startsCore } from './macshell-starts.mjs';
 import { wallsCore, stageCore, clockCore, pageCore, wallInTheApp } from './macshell-platewall.mjs';
 import { coveredCore, coveredInTheApp } from './macshell-covered.mjs';
 import { minuteCore } from './macshell-plateminute.mjs';
 import { projectorCore } from './macshell-projector.mjs';
 import { plateSeenCore } from './macshell-plateseen.mjs';
 import { wallCore, projectorInTheApp } from './macshell-wall.mjs';
+import { showModeCore, showModeOnThisMac } from './macshell-showmode.mjs';
 import { ambientCore, ambientInTheApp } from './macshell-ambient.mjs';
 import { ndiCore } from './macshell-ndi.mjs';
 
@@ -78,6 +80,8 @@ const pkg = join(root, 'mac');
 const CORE_ONLY = process.argv.includes('--core');
 // The Projector menu pressed on the projector plugged into this Mac, and nothing else of part 3 (scripts/macshell-wall.mjs).
 const PROJECTOR = process.argv.includes('--projector');
+// Show mode on this Mac's own settings, put back after a switch-off and after a kill, and nothing else of part 3 (scripts/macshell-showmode.mjs).
+const SHOWMODE = process.argv.includes('--showmode');
 const NO_BUILD = process.argv.includes('--no-build');
 /*
   `--covered` runs, of part 3, only the covered show (scripts/macshell-covered.mjs,
@@ -119,6 +123,8 @@ const NATIVE_ONLY = {
   'live.video': '13-native-9c: the app encodes the Metal plate\'s own picture for the stream',
   'live.videoStop': '13-native-9c: ends the app\'s encode',
   'live.overlay': '13-native-9c: the caption, warnings and stand-by card laid over that picture',
+  // A count and not a door: Electron is fixes-only, and its page counts in its own storage.
+  startsBefore: '55-4: how often this app had started, so the how-to-press hints stop after three (StartCount.swift)',
 };
 const pathIn = (o, path) => path.split('.').reduce((v, k) => (v && typeof v === 'object' && k in v ? v[k] : undefined), o);
 const withoutNativeOnly = (o) => {
@@ -180,7 +186,10 @@ const info = (port) => fetch(`http://127.0.0.1:${port}/remote-info.json`, { cach
 // library the Electron app's binding wraps too. A copy put there in place of a link
 // would build, and drift: the next fix to native/metal would reach one app and not the
 // other. So each must be a link, and must land on native/metal's own file.
-for (const [inApp, library] of [['Sources/CGMetalWall/CGMetalWall.mm', 'native/metal/CGMetalWall.mm'], ['Sources/CGMetalWall/include/CGMetalWall.h', 'native/metal/CGMetalWall.h']]) {
+// CGWallQueue.h (PLAN 13-native-1h-2n) is the wall's waiting-frame rule, which the .mm
+// includes by name: it sits beside the .mm in the target, not under include/, because
+// Swift has no use for it and a C++ template in the public headers would not import.
+for (const [inApp, library] of [['Sources/CGMetalWall/CGMetalWall.mm', 'native/metal/CGMetalWall.mm'], ['Sources/CGMetalWall/include/CGMetalWall.h', 'native/metal/CGMetalWall.h'], ['Sources/CGMetalWall/CGWallQueue.h', 'native/metal/CGWallQueue.h']]) {
   const at = join(pkg, inApp);
   let link = false, lands = '';
   try { link = lstatSync(at).isSymbolicLink(); lands = realpathSync(at); } catch { /* not there */ }
@@ -711,6 +720,13 @@ try {
   check('the plate choice part ran to its end', false, String(err?.stack ?? err));
 }
 
+// ── 2h-2. how often the app has started, for the page's how-to-press hints (scripts/macshell-starts.mjs) ──
+try {
+  startsCore({ check, probeSays, scratch, root });
+} catch (err) {
+  check('the start count part ran to its end', false, String(err?.stack ?? err));
+}
+
 // ── 2h-2. the plate's own reading: the light in the surface on screen, what the page paints
 // over it, and the one word a release check goes by, each on made inputs with known answers
 // (scripts/macshell-plateseen.mjs, PLAN 13-native-1h-13) ──
@@ -750,6 +766,13 @@ try {
   await wallCore({ check, probeSays, scratch, root });
 } catch (err) {
   check('the unknown projector part ran to its end', false, String(err?.stack ?? err));
+}
+
+// ── 2i-3. Show mode: every Mac setting it changes comes back, a killed app's too (scripts/macshell-showmode.mjs, PLAN 13-native-1v) ──
+try {
+  await showModeCore({ check, probeSays, probe: PROBE, scratch });
+} catch (err) {
+  check('the Show mode part ran to its end', false, String(err?.stack ?? err));
 }
 
 // ── 2j. Ambient TV's bar on known answers (scripts/macshell-ambient.mjs, PLAN 54n-12) ──
@@ -835,6 +858,30 @@ const METAL_QUESTION = `
   let look = null;
   for (let tries = 0; tries < 20 && !look; tries++) { look = (await window.webkit.messageHandlers.chromaglass.postMessage({ name: 'metal-projector', body: { op: 'look' } })).look; if (!look) await sleep(100); }
   out.look = look;
+  /*
+    PLAN 54r-0c-2: the stand-by card over this wall. The app plays the clip itself in a
+    layer above the wall's, so the wall's own picture (the look read above) cannot say whether it is
+    up: the app is asked whether its layer is uncovered with a decoded picture in it, and
+    where the clip is, twice, a second and a half apart, so a card stuck on one frame is
+    not counted as one playing. The wall's own presents are counted under it, because the
+    show has to be where it has got to when the card comes down, not started again.
+  */
+  const card = async () => (await m.state()).standby || {};
+  out.card = { before: await card() };
+  if (m.standby) {
+    const asked = performance.now();
+    await m.standby(true);
+    for (let end = asked + 8000; performance.now() < end; await sleep(50)) { out.card.up = await card(); if (out.card.up.showing) break; }
+    out.card.upMs = performance.now() - asked;
+    await m.stats(true);
+    await sleep(1500);
+    out.card.later = await card();
+    const under = await m.stats(false);
+    out.card.presentedUnder = (under && under.projector && under.projector.wall && under.projector.wall.presented) || 0;
+    await m.standby(false);
+    await sleep(300);
+    out.card.down = await card();
+  }
   out.closedFromPage = await m.close();
   await sleep(800);
   out.after = await m.state();
@@ -851,15 +898,19 @@ if (isMac && !CORE_ONLY) {
 }
 
 async function litInTheApp() {
-  if (!NO_BUILD) {
+  if (!NO_BUILD && !SHOWMODE) {
     const site = spawnSync('npm', ['run', 'build'], { cwd: root, encoding: 'utf8', timeout: 600_000 });
     check('the site builds', site.status === 0, site.status === 0 ? '' : String(site.stderr).split('\n').slice(-5).join(' | '));
     if (site.status !== 0) return;
   }
-  check('there is a built site to open', existsSync(join(root, 'dist', 'index.html')));
+  // Show mode's reading opens no window, so it needs no site.
+  if (!SHOWMODE) check('there is a built site to open', existsSync(join(root, 'dist', 'index.html')));
   const app = spawnSync('swift', ['build', '--package-path', pkg, '--product', 'ChromaGlassNative'], { encoding: 'utf8', timeout: 600_000 });
   check('the app builds', app.status === 0, app.status === 0 ? '' : `${app.stdout}\n${app.stderr}`.split('\n').filter((l) => /error/.test(l)).slice(0, 8).join(' | '));
-  if (app.status !== 0 || !existsSync(join(root, 'dist', 'index.html'))) return;
+  if (app.status !== 0) return;
+  // Before the Mac's one GPU lock: nothing is drawn, so nobody has to wait for it.
+  if (SHOWMODE) { await showModeOnThisMac({ check, note, program: join(binDir, 'ChromaGlassNative'), scratch, overFocus: process.argv.includes('--over-focus') }); return; }
+  if (!existsSync(join(root, 'dist', 'index.html'))) return;
 
   /*
     The guard's proof. "A request to the outside failed" is what a Mac with its
@@ -1099,6 +1150,27 @@ function judgeMetal(metal) {
   check('the show runs at most two frames ahead of the GPU: the copy maps within three of its frames', !!ah && ah.sent > 0 && !ah.off && (ah.cap === 0 || ah.deepest <= ah.cap) && mapMs > 0 && mapMs <= mapBar,
     `map ${Number(mapMs).toFixed(1)} ms over the ten seconds (since the wall opened ${a.page?.mapMs}; bar ${mapBar.toFixed(0)} at ${fps.toFixed(1)}/s), grid ${a.grid}², GPU lag ${Number(a.lagMs).toFixed(1)} ms; frames ahead: ${ah ? `cap ${ah.cap}, counted ${ah.sent}, deepest ${ah.deepest}, mean ${(ah.waiting / Math.max(1, ah.sent)).toFixed(2)} already waiting at a send, ${ah.held} offers held${ah.off ? ', the queue would not say (off)' : ''}` : 'not read'}${METAL_QUERY ? `; asked ${METAL_QUERY}` : ''}`);
   check('the show keeps five sixths of its rate with the copy running', a.showFpsBefore > 0 && a.showFpsDuring >= a.showFpsBefore * 5 / 6, `${a.showFpsBefore?.toFixed?.(1)} frames/s before, ${a.showFpsDuring?.toFixed?.(1)} during`);
+  const c = a.card ?? {};
+  /*
+    Where the card is, not only that the app says it is up: over the whole wall and on top of
+    it, with the clip's 4:3 picture whole and centred in the black. Two points of slack for a
+    wall whose size is not a round number. What it looks like on the glass is still an eye's
+    to read (docs/plan/needs/54r-0c-2-card-on-the-wall.md).
+  */
+  const near = (p, q) => Math.abs(p - q) <= 2;
+  const laid = ({ wall: w, card: k, picture: p, top } = {}) => {
+    if (!w || !k || !p || !(w[2] > 0) || !(w[3] > 0)) return false;
+    const h = Math.min(w[3], w[2] * 3 / 4), across = h * 4 / 3;
+    return top === true && w.every((v, i) => near(v, k[i])) && near(p[2], across) && near(p[3], h)
+      && near(p[0] + p[2] / 2, w[0] + w[2] / 2) && near(p[1] + p[3] / 2, w[1] + w[3] / 2);
+  };
+  // Two seconds for the first press, which opens the file: past that the operator has pressed again.
+  check('Stand by lays the card over the Metal wall: off before, up within two seconds, and the clip running', c.before?.on === false && c.before?.covers === false && c.up?.showing === true && c.upMs <= 2000 && c.later?.showing === true && c.later?.seconds > c.up?.seconds + 0.75,
+    `before ${JSON.stringify(c.before)}; up ${JSON.stringify(c.up)} after ${Number(c.upMs).toFixed(0)} ms; 1.5 s on ${JSON.stringify(c.later)}`);
+  check('the card covers the whole wall, on top of the plate, with its picture whole and centred', laid(c.up) && laid(c.later),
+    `wall ${c.later?.wall?.map((v) => v.toFixed(0))}, black ${c.later?.card?.map((v) => v.toFixed(0))}, picture ${c.later?.picture?.map((v) => v.toFixed(0))}, on top ${c.later?.top}`);
+  check('the show goes on being presented under the card, and the card comes down when asked', c.presentedUnder >= 15 && c.down?.on === false && c.down?.covers === false,
+    `presented under it ${c.presentedUnder} in 1.5 s; after ${JSON.stringify(c.down)}`);
   check('closed from the page, the wall goes and the page stops copying', a.after?.open === false && a.hookAfter === 'undefined', `open ${a.after?.open}, hook ${a.hookAfter}`);
 }
 

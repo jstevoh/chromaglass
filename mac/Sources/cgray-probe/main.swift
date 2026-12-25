@@ -113,7 +113,12 @@ do {
         if let v = opt("--knee").flatMap(Float.init) { fields.knee = v }
         let (w, h) = size(), tier = RayTier.named(opt("--tier") ?? "still") ?? RayTier.all[0], n = Int(opt("--frames") ?? "8") ?? 8
         let r = try RayRenderer(device: dev, tier: tier, width: w, height: h)
-        r.load(fields.scene(aspect: Float(w) / Float(h)))
+        let scene = fields.scene(aspect: Float(w) / Float(h))
+        r.load(scene)
+        // The scene as it was handed to the tracer (52-13n): each liquid surface, upper first, and each medium. Taken
+        // from the scene and not from the fields, so what is compared with the page's reading is what is drawn.
+        let layers = scene.layers.map { (l) -> [String: Any] in ["side": l.side, "above": l.above, "below": l.below, "heights": l.heights.map { Double($0) }] }
+        let media = scene.media.map { [Double($0.x), Double($0.y), Double($0.z)] }
         // The last fields' view (52-13l), as RayShow holds it: the camera's own move goes into the motion.
         let previous = opt("--previous").flatMap { FileManager.default.contents(atPath: $0) }.flatMap { RayFields($0) }?.view
         let row = (w * 4 + 255) / 256 * 256, buf = dev.makeBuffer(length: row * h, options: .storageModeShared)!
@@ -147,7 +152,8 @@ do {
               "motionPixels": moving, "centreMotion": centre, "traced": [r.tracedWidth, r.tracedHeight],
               "meanR": red / Double(w * h), "meanB": blue / Double(w * h), "middle": mid.map { $0 / Double(max(1, midN)) },
               "halvesR": halves.map { $0 / Double(w * h / 2) }, "view": [fields.view.cx, fields.view.cy, fields.view.span, fields.view.turn].map { Double($0) },
-              "finish": ["dimmer": fields.dimmer, "knee": fields.knee, "meter": fields.finish.meter, "sentDimmer": sent.dimmer, "sentKnee": sent.knee, "tail": sent.tail], "lit": Double(lit) / Double(w * h), "mean": sum / Double(w * h * 3), "denoiser": r.denoising, "toneMs": toneMs, "device": dev.name])
+              "finish": ["dimmer": fields.dimmer, "knee": fields.knee, "meter": fields.finish.meter, "sentDimmer": sent.dimmer, "sentKnee": sent.knee, "tail": sent.tail], "lit": Double(lit) / Double(w * h), "mean": sum / Double(w * h * 3), "denoiser": r.denoising, "toneMs": toneMs, "device": dev.name,
+              "layers": layers, "media": media])
     case "livefilm":
         // A film of the app's own path (PLAN 52-13d): every body of fields in a folder, in name order, drawn by
         // one renderer as the app's RayShow draws them (one load, the motion handed over, the history kept from

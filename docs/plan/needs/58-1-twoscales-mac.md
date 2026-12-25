@@ -15,3 +15,5 @@ Readings owed:
 Reading 2026-12-24 on the MacBook Pro at `fda70ed91` (screen on: lock flag absent, display on, checked before the run; plan log `docs/plan/log/2026-12/24-late-mbp-air-readings.md`): 149 ok, 1 FAIL: portrait, 66% of 800 points land on the plate (bar 67%).
 
 Reading 2026-12-25 on the MacBook Pro at `0ea4fc01d` (plan log `docs/plan/log/2026-12/25-mbp-readings-followup.md`): closeupland FAIL, the show never opened in 60 s.
+
+Reading 2026-12-25, third run on the MacBook Pro at `0ea4fc01d` (plan log `docs/plan/log/2026-12/25-mbp-readings-third.md`): closeupland's "show never opened" is another program on port 4793 of that Mac (58-1a), not the app. Still owed.

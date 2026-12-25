@@ -31,6 +31,8 @@ interface SetActionsDeps {
   currentSong: SongRef | null;
   rideKeys: (keyof VisualizerSettings)[];
   settingsRef: RefObject<VisualizerSettings>;
+  /** The room's settings, written as the panels write them: a set list file's show block (PLAN 37x-12e) switches the room through this, since no item and no look may carry a rig key. */
+  updateSettings: (patch: Partial<VisualizerSettings>) => void;
 }
 
 /**
@@ -52,7 +54,7 @@ function captureSetItemRides(
 
 export function useSetActions({
   changeSet, userPresets, sequencer, changeSaved, setListRef, setLiveItemId, userPresetsRef,
-  sequencerRef, setShowSongs, currentSong, rideKeys, settingsRef,
+  sequencerRef, setShowSongs, currentSong, rideKeys, settingsRef, updateSettings,
 }: SetActionsDeps) {
   // ── The set's own edits ─────────────────────────────────────────
   const [addingToSet, setAddingToSet] = useState(false);
@@ -68,9 +70,13 @@ export function useSetActions({
     const whole = read.list.items.length > 1 || /setlist/i.test(file.name);
     if (whole) changeSet(read.list);
     else changeSet(prev => ({ ...prev, items: [...prev.items, ...read.list.items] }));
+    // The file's show block (PLAN 37x-12e): what it asks of the room, which is Logo keep today. It is the room's setting and
+    // not the set's, so it goes to the settings and is said in the summary, so nobody finds the switch moved without a word.
+    if (read.show) updateSettings(read.show);
+    const room = read.show?.logoRevealKeep === undefined ? '' : ` Logo keep is now ${read.show.logoRevealKeep ? 'on' : 'off'} for this room.`;
     const n = read.list.items.length;
     return {
-      summary: whole ? `The set is now “${read.list.name}”: ${n} item${n === 1 ? '' : 's'}.` : `Added ${read.list.items[0].name ?? read.list.items[0].ref}.`,
+      summary: (whole ? `The set is now “${read.list.name}”: ${n} item${n === 1 ? '' : 's'}.` : `Added ${read.list.items[0].name ?? read.list.items[0].ref}.`) + room,
       warnings: read.warnings,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -146,6 +152,7 @@ export function useSetActions({
       song: () => live.current.currentSong,
       setLive: (id) => setLiveItemId(id),
       capture: () => captureSetItemRides(live.current.rideKeys, settingsRef.current),
+      room: (show) => updateSettings(show),
     });
     return () => setEditDoor(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps

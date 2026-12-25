@@ -5,6 +5,20 @@ import { plateScaleOf, scaleZoomOf } from '../lib/plateScale';
 import type { PlateScale, VisualizerSettings } from '../types';
 
 /**
+ * Under this plate width the chip goes short (55-40-zoomchip). The Reg / Macro
+ * pair (58-1) made the chip 471 px wide, and the plate of a desk 1024 wide is
+ * 393: the chip's ends hung over the panels on both sides, up to 39 px each.
+ * The short form leaves out only what is said elsewhere: the microscope, which
+ * the word Macro repeats, the cut time after Auto, which is in Auto's tooltip
+ * and on its own dial, and the wide letter spacing. It stays one row rather
+ * than wrapping to two because Blackout's chip hangs under it at a fixed step
+ * (`BlackoutChip`), and a second row would land on that. 500 is the full
+ * chip's 471, the 8 px it keeps at each side, and room for a longer cut time
+ * (12.5 s makes it 484).
+ */
+const FULL_CHIP_PLATE_PX = 500;
+
+/**
  * Floating scale / zoom / camera chip over the plate (extracted from App.tsx
  * to keep App.tsx under its size ceiling, PLAN 58-1).
  */
@@ -23,13 +37,14 @@ export function MacroZoomChip({
 }) {
   const scale = plateScaleOf(settings);
   const zoom = scaleZoomOf(settings);
+  const short = !!frame && frame.width < FULL_CHIP_PLATE_PX;
   return (
     <div
       style={frame ? { top: frame.top + 8, left: frame.left + frame.width / 2 } : undefined}
-      className={`fixed ${frame ? '' : 'top-3 left-1/2 translate-y-9 '}z-40 -translate-x-1/2 flex items-center gap-1 rounded-full border border-white/15 bg-black/60 px-2 py-1 text-[11px] font-bold uppercase tracking-widest text-white/80 backdrop-blur-xl shadow-2xl`}
+      className={`fixed ${frame ? '' : 'top-3 left-1/2 translate-y-9 '}z-40 -translate-x-1/2 flex items-center gap-1 rounded-full border border-white/15 bg-black/60 px-2 py-1 text-[11px] font-bold uppercase ${short ? 'tracking-normal' : 'tracking-widest'} text-white/80 backdrop-blur-xl shadow-2xl`}
       data-testid="macro-zoom"
     >
-      <Microscope size={12} className="ml-1" />
+      {!short && <Microscope size={12} className="ml-1" />}
       <div className="contents" role="radiogroup" aria-label="Scale">
         {(['regular', 'macro'] as const).map(s => (
           <button
@@ -61,7 +76,7 @@ export function MacroZoomChip({
             className={`flex items-center gap-1 rounded-full px-2 py-0.5 ${(settings.macroCamera ?? 'hold') === mode ? LIT : 'hover:bg-white/15 text-white/60'}`}>
             {mode === 'follow' && <Crosshair size={11} aria-hidden />}
             {label}
-            {mode === 'auto' && <span className="font-normal normal-case tracking-normal opacity-70">cuts {shotLabel(settings.macroHold)}</span>}
+            {mode === 'auto' && !short && <span className="font-normal normal-case tracking-normal opacity-70">cuts {shotLabel(settings.macroHold)}</span>}
           </button>
         ))}
       </div>

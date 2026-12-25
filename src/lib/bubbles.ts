@@ -21,7 +21,7 @@
  * that constant; nothing here types a gap in millimetres).
  */
 import { stream, type Rng } from './rng';
-import { DISH_METRES, DISH_REST_GAP, DISH_GAP_METRES, OPEN_RIM, carrierViscosity, thicknessViscosity } from './turntable';
+import { DISH_METRES, DISH_REST_GAP, DISH_GAP_METRES, DISH_GAP_FIELD_METRES, DISH_GAP_RANGE, OPEN_RIM, carrierViscosity, thicknessViscosity } from './turntable';
 import { plateSin } from './plateRock';
 import { hypot } from './hypot';
 import type { PouredLiquid, SpeciesSnapshot } from './bubbleLiquid';
@@ -220,6 +220,13 @@ export class BubbleField {
    * and the fixed 0.2 m everywhere until 58-2b.
    */
   dishMetres = DISH_METRES;
+  /**
+   * How far the dish's rest gap is curved (the solver's `restCurve`, the
+   * plateCurve its gap was last laid with): 0 a flat gap, the same everywhere.
+   * Set each step beside gapMetres (sim/speciesPoll.ts). Only `pack` reads it
+   * (PLAN 38h-16e); the step's own laws still read the one rest gap.
+   */
+  gapCurve = 0;
   /** The gap at which current bubble radii were computed, so changing `gapMetres` conserves V = πr²b. */
   private areaGap = DISH_GAP_METRES;
   /**
@@ -619,8 +626,29 @@ export class BubbleField {
   /** Fill `packed`, `packedShape` and `packedFinger`; returns how many entries are live. */
   pack(): number {
     const N = this.grid;
-    // The half-gap in cells, the radius past which a pocket flattens against both glasses.
-    const rhoCells = (0.5 * this.gapMetres) / (this.dishMetres / N);
+    /*
+      The half-gap in cells, the radius past which a pocket flattens against
+      both glasses, where the pocket sits (PLAN 38h-16e). It was the dish's
+      one rest gap for every pocket, while the plate draws each pocket by the
+      gap under it (airHalfGap, gpu/wgsl/bubbleOptics.ts). On a flat dish
+      those are the same number. On the curved one, and the default dish is
+      curved (plateCurve 0.5: 3 mm in the middle, 1 mm at the rim), they are
+      not: a pocket one cell (1.04 mm) in radius in the middle was packed as
+      a pancake filling 0.68 of its column and drawn as the ball it is, which
+      fills 0.46; the same pocket near the rim, squeezed to a pancake filling
+      0.78, was packed at 0.68 too. So the solver took liquid and dye for one
+      shape and the plate drew another (`npm run bubblephysics`, 15).
+
+      The gap is the solver's own rest law in closed form (fluid/gap.ts): the
+      cover's gap less the curve's rise, clamped to the dish's range. Not the
+      grooves cut in the glass nor a live press on it, which that law lays on
+      top and only the gap field holds; a pocket over either is packed by the
+      smooth dish under it.
+    */
+    const cellsPerUnit = (0.5 * DISH_GAP_FIELD_METRES) / (this.dishMetres / N);
+    const coverUnits = this.gapMetres / DISH_GAP_FIELD_METRES;
+    const flatRho = (0.5 * this.gapMetres) / (this.dishMetres / N);
+    const bow = DISH_REST_GAP * this.gapCurve * 2;
     let n = 0;
     for (const b of this.bubbles) {
       if (n >= MAX_BUBBLES) break;
@@ -639,6 +667,12 @@ export class BubbleField {
         pancake too. Still never a fade: a pocket arrives by growing and
         leaves by shrinking (above), and this is its geometry.
       */
+      let rhoCells = flatRho;
+      if (bow !== 0) {
+        const ux = b.x / N - 0.5, uy = b.y / N - 0.5;
+        const r2 = Math.min(1, (ux * ux + uy * uy) * 4);
+        rhoCells = cellsPerUnit * Math.min(DISH_GAP_RANGE[1], Math.max(DISH_GAP_RANGE[0], coverUnits - bow * (r2 - 0.5)));
+      }
       this.packed[o + 3] = voidShare(b.r, rhoCells);
       this.packedShape[o] = b.sx;
       this.packedShape[o + 1] = b.sy;

@@ -50,8 +50,110 @@ export const LOGO_MELT_COLOUR = '#1de0c0';
  */
 export const LOGO_MELT_SWEEP = 0.5;
 
-/** A picture to melt: anything a canvas draws, and its width over its height. */
-export interface LogoArt { source: CanvasImageSource; aspect: number }
+/**
+ * A picture's own pixels: RGBA rows, top row first, colour not multiplied by
+ * its alpha (what a canvas's `getImageData` gives).
+ */
+export interface LogoPixels { width: number; height: number; data: Uint8ClampedArray | Uint8Array }
+
+/**
+ * A picture to melt: anything a canvas draws, and its width over its height.
+ *
+ * Or its pixels (PLAN 37x-12e). The Mac app's plate is drawn by a helper
+ * process that has no canvas and no picture type a canvas draws, so the logo
+ * reaches it as the bytes themselves and `source` is null there; the Logo
+ * Reveal reads them without a canvas (`logoRaster` below).
+ * Where there is a source it is the one read, as before.
+ */
+export interface LogoArt { source: CanvasImageSource | null; aspect: number; pixels?: LogoPixels }
+
+/**
+ * The mark as the plate can draw it, or null. A mark that came as pixels
+ * (PLAN 37x-12e) pours the reveal and the melt, and no GPU can take it as a
+ * texture's picture, so the watermark is not drawn from it: drawn from
+ * nothing it would be a clear rectangle the uniforms still made room for.
+ */
+export const drawnLogo = <T extends LogoArt>(art: T | null): (T & { source: CanvasImageSource }) | null =>
+  (art?.source ? (art as T & { source: CanvasImageSource }) : null);
+
+/**
+ * The logo laid on an n × n square the way a canvas hands it back: RGBA
+ * bytes, row 0 at the top, colour not multiplied by its alpha, the logo
+ * `w` by `h` cells, centred, turned by `angle`. Both the melt's mask and
+ * the reveal's inks are read from this one picture.
+ *
+ * Two ways to make it. With a picture and a canvas (every page) the canvas
+ * draws it, as it always has. With pixels and no canvas (the Mac app's
+ * helper is Node: no 2D canvas, so `inkCanvas` is null there and the reveal
+ * poured nothing, the owner, 2026-12-23) `rasterPixels` below samples them.
+ * Null when there is neither, and the callers pour nothing.
+ */
+export function logoRaster(art: LogoArt, w: number, h: number, n: number, angle = 0): Uint8ClampedArray | null {
+  if (!(w > 0) || !(h > 0)) return null;
+  const g = art.source ? inkCanvas(n) : null;
+  if (g && art.source) {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, n, n);
+    g.translate(n / 2, n / 2);
+    if (angle) g.rotate(angle);
+    g.drawImage(art.source, -w / 2, -h / 2, w, h);
+    return g.getImageData(0, 0, n, n).data;
+  }
+  return art.pixels ? rasterPixels(art.pixels, w, h, n, angle) : null;
+}
+
+/**
+ * The same placement without a canvas. Each cell of the square is read at
+ * k × k points inside it; a point is carried back through the turn into the
+ * logo's own rectangle, and one that lands inside takes the picture there,
+ * blended from the four pixels around it. The blend and the sum are done
+ * on colour multiplied by its alpha, and divided back at the end, so a
+ * clear pixel beside a red one thins the red without greying it (a clear
+ * pixel's own colour is usually black). A cell's alpha is the share of its
+ * points that landed in the logo times what they found: the logo's edge is
+ * as soft as a canvas draws it. k follows how much the picture is shrunk,
+ * so a picture finer than the grid is averaged and not picked at; two a
+ * side at least, for the edge, and eight at most, which a 256-pixel picture
+ * on a 32-cell grid would ask for and nothing we pour does.
+ *
+ * It agrees with the canvas to within what two resampling filters differ by
+ * (`scripts/logoreveal.mjs` holds them together on the same logo: the same
+ * inks, their shares and where they lie).
+ */
+function rasterPixels(p: LogoPixels, w: number, h: number, n: number, angle: number): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(n * n * 4);
+  const W = Math.floor(p.width), H = Math.floor(p.height), d = p.data;
+  if (!(W > 0) || !(H > 0) || d.length < W * H * 4) return out;
+  const k = Math.min(8, Math.max(2, Math.ceil(Math.max(W / w, H / h))));
+  const c = Math.cos(angle), s = Math.sin(angle);
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const cx = i + 0.5 - n / 2, cy = j + 0.5 - n / 2;
+      // A cell whose middle is more than a cell outside the logo has no point inside it.
+      if (Math.abs(cx * c + cy * s) > w / 2 + 1 || Math.abs(cy * c - cx * s) > h / 2 + 1) continue;
+      let r = 0, g = 0, b = 0, a = 0;
+      for (let q = 0; q < k; q++) {
+        for (let m = 0; m < k; m++) {
+          const x = cx + (m + 0.5) / k - 0.5, y = cy + (q + 0.5) / k - 0.5;
+          const u = x * c + y * s, v = y * c - x * s;
+          if (Math.abs(u) > w / 2 || Math.abs(v) > h / 2) continue;
+          const fx = Math.min(W - 1, Math.max(0, (u / w + 0.5) * W - 0.5)), fy = Math.min(H - 1, Math.max(0, (v / h + 0.5) * H - 0.5));
+          const x0 = Math.floor(fx), y0 = Math.floor(fy), x1 = Math.min(W - 1, x0 + 1), y1 = Math.min(H - 1, y0 + 1);
+          const tx = fx - x0, ty = fy - y0;
+          for (let t = 0; t < 4; t++) {
+            const o = ((t & 2 ? y1 : y0) * W + (t & 1 ? x1 : x0)) * 4;
+            const al = d[o + 3] * (t & 1 ? tx : 1 - tx) * (t & 2 ? ty : 1 - ty);
+            r += d[o] * al; g += d[o + 1] * al; b += d[o + 2] * al; a += al;
+          }
+        }
+      }
+      if (!(a > 0)) continue;
+      const o = (j * n + i) * 4;
+      out[o] = r / a; out[o + 1] = g / a; out[o + 2] = b / a; out[o + 3] = a / (k * k);
+    }
+  }
+  return out;
+}
 
 /**
  * The logo rasterised once into a mask: coverage 0..1 from the picture's
@@ -62,15 +164,9 @@ export interface LogoArt { source: CanvasImageSource; aspect: number }
  */
 export function logoMeltMask(art: LogoArt, width: number, n: number, angle = 0): { mask: Float32Array; box: [number, number, number, number] } {
   const mask = new Float32Array(n * n);
-  const g = inkCanvas(n);
   const w = Math.min(0.88, Math.max(0.1, width)) * n, h = w / Math.max(0.05, art.aspect);
-  if (!g || !(w > 0) || !(h > 0)) return { mask, box: [0, 0, 0, 0] };
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.clearRect(0, 0, n, n);
-  g.translate(n / 2, n / 2);
-  if (angle) g.rotate(angle);
-  g.drawImage(art.source, -w / 2, -h / 2, w, h);
-  const px = g.getImageData(0, 0, n, n).data;
+  const px = logoRaster(art, w, h, n, angle);
+  if (!px) return { mask, box: [0, 0, 0, 0] };
   // A canvas counts its rows down and the plate up: turned over, so the logo reads upright on the wall.
   for (let j = 0; j < n; j++) {
     const src = (n - 1 - j) * n * 4, dst = j * n;

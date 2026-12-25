@@ -123,9 +123,20 @@ export function fitChunk(f: AudioFit, ad: AudioData, skip = 0): Float32Array[] {
 
   const len = n + HISTORY;
   const out: Float32Array[] = [];
-  // Positions are shared by the channels: count once.
-  let count = 0;
-  for (let p = f.pos; Math.floor(p) <= len - 3; p += f.step) count++;
+  // Positions are shared by the channels: count once, and keep the position
+  // the count stopped at. The next chunk starts from that very number, less
+  // the chunk's length. It was once `pos + count * step - n`, which is the same
+  // in exact arithmetic but not in floating point: the loop adds `step` one at
+  // a time and the product rounds differently, so now and then (seven chunks
+  // in two thousand at 44.1 kHz into 48 kHz) the next start came out at
+  // 0.9999999999993 instead of at least 1. The cubic then read one sample
+  // before the history, `h[-1]`, which is undefined, and the chunk's first
+  // sample was NaN. Chromium's Opus shrugged that off; Apple's AAC encoder,
+  // which the native app streams with, stays silent from the first NaN on,
+  // and the native soak's stream read -200 dBFS for twenty minutes
+  // (PLAN 13-native-9c-sound-d).
+  let count = 0, end = f.pos;
+  for (; Math.floor(end) <= len - 3; end += f.step) count++;
   for (let c = 0; c < f.outChannels; c++) {
     const h = f.hist[c], x = mixed[c];
     const at = (i: number) => (i < HISTORY ? h[i] : x[i - HISTORY]);
@@ -142,6 +153,6 @@ export function fitChunk(f: AudioFit, ad: AudioData, skip = 0): Float32Array[] {
     for (let i = 0; i < HISTORY; i++) nh[i] = at(len - HISTORY + i);
     f.hist[c] = nh;
   }
-  f.pos += count * f.step - n;
+  f.pos = end - n;
   return out;
 }

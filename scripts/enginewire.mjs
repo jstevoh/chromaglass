@@ -70,7 +70,10 @@ import { wireOf, MAC_WORKER_WORDS, MAC_HELPER_WORDS, MAC_APP_WORDS } from '../sr
 import { lookOf, makeFilmFollow } from '../src/engine/macFilm.ts';
 import { macThread, macEngineDoor, hearMacTake } from '../src/components/plateMac.ts';
 import { isTakeAnswer, recordLine, STILL_LINE, MAC_TAKE_ANSWERS, fileName } from '../src/engine/macTake.ts';
-import { makePagePictures } from '../src/components/plateWorkerPictures.ts';
+import { makePagePictures, MARK_PIXELS } from '../src/components/plateWorkerPictures.ts';
+import { bytesFromB64 } from '../src/engine/messages.ts';
+import { makeInbox, settingsAfter, settingsChange, settingsPatch } from '../src/engine/inbox.ts';
+import { logoRevealInks } from '../src/lib/logoReveal.ts';
 import { filmFrameIsNew, makeWorkerPictures } from '../src/engine/workerPictures.ts';
 
 const checks = [];
@@ -392,6 +395,8 @@ const worker = {
   retry: { type: 'retry' },
   fingerMap: { type: 'fingerMap', map: { left: 0, top: 40, width: 1440, height: 860, layer: 0, spread: 0, reach: false } },
   filmPlay: { type: 'filmPlay', src: { kind: 'file', name: 'drift.mov', size: 123456 }, paused: false, time: 12.345, rate: 1 },
+  media: { type: 'media', media: { '(dynamic-range: high)': true, '(color-gamut: p3)': true, '(pointer: coarse)': false, '(any-pointer: fine)': true } },
+  handMark: { type: 'handMark', at: 81.234 },
   take: { type: 'take', fps: 60 },
 };
 const toWorker = { ...IN, ...worker };
@@ -435,7 +440,10 @@ earChannel.port1.close();
 // (and never sends it on to the helper, checked below). `take` joined it in 50c-2m: the word
 // tells a web worker that the page's take asks its capture track for each image, which only
 // a Chromium page does (lib/takeFrame.ts `canAskFrames`), and the app's page is WebKit.
-const STAYS = ['resize', 'pour', 'draw', 'earPort', 'frame', 'calls', 'visibility', 'license', 'take'];
+// `media` and `handMark` joined it with 50d-5e-5 and 50d-5e-6c: the helper has no page to answer
+// a media query for (the app asks the system what its screen can show, and tells it), and the
+// Mac's ear is read on the page itself (engine/macEar.ts), beside the marks of the hands.
+const STAYS = ['resize', 'pour', 'draw', 'earPort', 'frame', 'calls', 'visibility', 'license', 'media', 'handMark', 'take'];
 check('6b-7: exactly the page\'s own business stays on the page', same(stayed, STAYS),
   `stays ${stayed.join(', ')}; expected ${STAYS.join(', ')}`);
 check('6b-7: every engine message but resize crosses (resize: the helper\'s plate is the app\'s square)', ENGINE_IN_TYPES.every((t) => t === 'resize' || crossed.includes(t)) && stayed.includes('resize'),
@@ -604,6 +612,76 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
     thread.counts.kept.draw === 2 && thread.counts.kept.rect === undefined && thread.counts.kept.resize === 1 && logs.length === 2, `${JSON.stringify(thread.counts.kept)}; ${logs.length} log lines`);
   check('6b-7: it hears the helper\'s typed lines and counts the unreadable ones',
     got.length === 1 && got[0].type === 'ready' && thread.counts.heard === 1 && thread.counts.unread === 2, `heard ${thread.counts.heard}, unread ${thread.counts.unread}`);
+}
+
+/*
+ * 50d-5b-2: a setting taken away crosses as a name. A look laid without one of
+ * the optional settings (here `heat`, then `clearFilm` left `undefined`, the two
+ * ways a look can lack one) was sent as a patch with the key `undefined`, which
+ * a worker's structured clone keeps and JSON drops, so the Mac helper, whose
+ * every line is JSON, went on drawing the old value. Three things are held: the
+ * sender names the keys (`gone`) and leaves no `undefined` in the patch, so the
+ * message is the same thing after JSON; both receivers, the engine's real inbox
+ * and the rule the Mac lane applies (`settingsAfter`, read from its source
+ * since the lane itself is `npm run enginehelper`'s), end without the key and
+ * with every other setting; and the old form as the control: the same change
+ * said by `undefined` alone is, after JSON, an empty patch that changes nothing.
+ */
+{
+  const before = { ...DEFAULT_SETTINGS, heat: 0.8, clearFilm: 0.4, dishSpread: 0.2 };
+  const { heat: _heat, ...less } = before;
+  const after = { ...less, clearFilm: undefined, dishSpread: 0.5 };
+  const change = settingsChange(before, after);
+  const msg = { type: 'settings', at: 1, source: 'desk', ...change };
+  const err = roundTrips(msg);
+  check('50d-5b-2: a look that drops two settings names them, and the message survives JSON unchanged',
+    !err && same([...(change.gone ?? [])].sort(), ['clearFilm', 'heat']) && same(Object.keys(change.patch), ['dishSpread']),
+    err ?? `gone ${JSON.stringify(change.gone)}, patch ${JSON.stringify(change.patch)}`);
+  const quiet = settingsChange(before, { ...before, dishSpread: 0.5 });
+  check('50d-5b-2: a change that takes nothing away carries no list (the common message is the bytes it was)',
+    !('gone' in quiet) && JSON.stringify(quiet) === '{"patch":{"dishSpread":0.5}}', JSON.stringify(quiet));
+
+  const inboxOn = (settings) => makeInbox({ settings, desk: { activeLayer: 0, activeTool: 'pour', toolAmount: 1, isAutomated: false, isActive: true }, counts: { seeds: 0, clears: 0, drains: 0 } },
+    { spinVelRef: { current: [] }, renderingRef: { current: null } });
+  const inbox = inboxOn(before);
+  const base = inbox.settingsRef.current;
+  inbox.take(JSON.parse(JSON.stringify(msg)));
+  const got = inbox.settingsRef.current;
+  const want = Object.fromEntries(Object.entries(after).filter(([, v]) => v !== undefined));
+  const differs = (a, b) => { try { deepStrictEqual(a, b); return ''; } catch (e) { return String(e.message).split('\n')[0]; } };
+  const wrong = differs(got, want);
+  check('50d-5b-2: after JSON the engine\'s inbox draws the look without them, every other setting as sent',
+    !wrong && !('heat' in got) && !('clearFilm' in got) && got.dishSpread === 0.5 && got !== base && base.heat === 0.8,
+    wrong || `${Object.keys(got).length} settings (was ${Object.keys(before).length}), heat ${got.heat}, clearFilm ${got.clearFilm}`);
+  const lane = settingsAfter(before, JSON.parse(JSON.stringify(msg)).patch, JSON.parse(JSON.stringify(msg)).gone);
+  const laneSrc = readFileSync('scripts/dawnplate-engine.ts', 'utf8');
+  check('50d-5b-2: the Mac lane applies the same rule (its source calls it with the message\'s list) and ends the same',
+    /this\.settings = settingsAfter\(this\.settings, m\.patch, m\.gone\)/.test(laneSrc) && !differs(lane, want), differs(lane, want) || `${Object.keys(lane).length} settings`);
+
+  // The control: the form before, the diff with its `undefined` marks as the patch, through the same JSON and the same inbox.
+  const old = { type: 'settings', at: 1, source: 'desk', patch: settingsPatch(before, after) };
+  const oldWire = JSON.parse(JSON.stringify(old));
+  const ctl = inboxOn(before);
+  ctl.take(oldWire);
+  const kept = ctl.settingsRef.current;
+  check('control: the same change said by `undefined` alone loses both after JSON (the inbox keeps heat 0.8, Clear Film 0.4)',
+    roundTrips(old) !== null && !('heat' in oldWire.patch) && kept.heat === 0.8 && kept.clearFilm === 0.4 && kept.dishSpread === 0.5,
+    `heat ${kept.heat}, clearFilm ${kept.clearFilm}`);
+  // And on one thread (no codec) the old marks still work, so a sender that has not learned the list is not broken by it.
+  const sameThread = inboxOn(before);
+  sameThread.take(old);
+  check('50d-5b-2: with no codec between (the page\'s own plate) an `undefined` in the patch still takes the key away',
+    !('heat' in sameThread.settingsRef.current) && !('clearFilm' in sameThread.settingsRef.current));
+
+  // Over the Mac's door: the line the page posts carries the list.
+  const posted = [];
+  const thread = macThread({ post: (line) => { posted.push(line); return true; }, listen: () => {} }, () => {}, () => {});
+  thread.postMessage(msg);
+  const sent = posted.length === 1 ? JSON.parse(posted[0]) : null;
+  check('50d-5b-2: the line posted on the Mac\'s door names them', !!sent && same([...(sent.gone ?? [])].sort(), ['clearFilm', 'heat']) && same(Object.keys(sent.patch), ['dishSpread']),
+    posted[0]?.slice(0, 120) ?? 'nothing posted');
+  const senderSrc = readFileSync('src/components/plateInbox.ts', 'utf8');
+  check('50d-5b-2: the desk\'s sender builds its settings message from settingsChange', /settingsChange\(sentSettingsRef\.current, settings\)/.test(senderSrc) && !/settingsPatch/.test(senderSrc));
 }
 
 /*
@@ -868,9 +946,24 @@ const macEngineDoorIn = (win, draft) => {
 
   The same four pictures are given twice. To a thread that takes bitmaps
   each is made and posted, which is the control: the stand-ins are videos
-  the pump accepts and the counter counts. To one that does not, none is
-  made, none is posted, the owner is told what it went without, and the
-  film's kind still crosses, because the helper plays a file by its kind.
+  the pump accepts and the counter counts. To one that does not, no bitmap
+  is made, no frame or still is posted, the owner is told what it went
+  without, and the film's kind still crosses, because the helper plays a
+  file by its kind.
+
+  The mark is the exception since PLAN 37x-12e. Reveal logo did nothing in
+  the Mac app (the owner, 2026-12-23) and one cause was this gate: the
+  helper never had the logo to pour. It goes now as its pixels in a line of
+  text, read on the page at a bounded size. Node has no canvas, so the read
+  is a stand-in here that hands back a pattern whose every byte is known
+  (a red top half over a white bottom half, with a clear column at the
+  right), and the lines below follow that pattern the whole way: off the
+  page as a `pixels` picture, through the wire's JSON, into the engine's
+  mark box, and through the ink split with no canvas, which is the realm
+  the helper runs in. The controls: a logo larger than the bound is sent at
+  the bound and never above its own size; a reader that cannot read sends
+  nothing and the owner is told; a line cut short on the way leaves no
+  mark; and a mark with neither picture nor pixels makes no ink.
 */
 {
   const was = globalThis.createImageBitmap;
@@ -881,15 +974,23 @@ const macEngineDoorIn = (win, draft) => {
     const v = { readyState: 4, videoWidth: 320, paused: false, currentTime: 0, currentSrc: '', frames: 1, getVideoPlaybackQuality: () => ({ totalVideoFrames: v.frames }) };
     return v;
   };
-  const run = async (carried) => {
+  // The stand-in logo at any size: red over white, the last column clear.
+  const pattern = (w, h) => {
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w - 1; x++) data.set(y < h / 2 ? [216, 30, 40, 255] : [255, 255, 255, 255], (y * w + x) * 4);
+    return data;
+  };
+  const asked = [];
+  const reader = (source, w, h) => { asked.push([w, h]); return { width: w, height: h, data: pattern(w, h) }; };
+  const run = async (carried, read = reader, size = [128, 32]) => {
     made = 0;
     const posts = []; const told = [];
     const fv = video(), pv = video();
     const pictures = makePagePictures((m) => posts.push(m), { filmRef: { current: { kind: 'file', video: fv } }, videoPourRef: { current: pv } },
-      () => true, () => carried, (what) => told.push(what));
+      () => true, () => carried, (what) => told.push(what), read);
     for (let i = 0; i < 3; i++) { fv.frames++; pv.frames++; pictures.pump(); await settle(); }
     pictures.acts.injectImage({ width: 2, height: 2, data: new Uint8ClampedArray(16) });
-    pictures.acts.loadMark({}, 128, 32);
+    pictures.acts.loadMark({}, size[0], size[1]);
     await settle();
     const count = (f) => posts.filter(f).length;
     return {
@@ -897,18 +998,100 @@ const macEngineDoorIn = (win, draft) => {
       kinds: posts.filter((m) => m.type === 'film').map((m) => m.kind).join(),
       film: count((m) => m.type === 'picture' && m.use === 'film'), pour: count((m) => m.type === 'pour'),
       image: count((m) => m.type === 'picture' && m.use === 'image'), mark: count((m) => m.type === 'picture' && m.use === 'mark'),
+      markMsg: posts.find((m) => m.type === 'picture' && m.use === 'mark') ?? null,
     };
   };
   const yes = await run(true);
   const no = await run(false);
+  const big = await run(false, reader, [2048, 512]);
+  const small = await run(false, reader, [40, 10]);
+  const blind = await run(false, () => null);
   globalThis.createImageBitmap = was;
   const show = (r) => `${r.made} bitmaps made; posted film kind [${r.kinds}], ${r.film} film frames, ${r.pour} pour frames, ${r.image} stills, ${r.mark} marks; told: ${r.told || 'nothing'}`;
   check('control: for a thread that takes bitmaps the page makes and posts each film frame, pour frame, still and mark',
-    yes.made === 8 && yes.kinds === 'file' && yes.film === 3 && yes.pour === 3 && yes.image === 1 && yes.mark === 1 && yes.told === '', show(yes));
-  check('6c: for a thread that takes none the page makes no bitmap and posts no picture or pour, and the film\'s kind still crosses',
-    no.made === 0 && no.kinds === 'file' && no.film === 0 && no.pour === 0 && no.image === 0 && no.mark === 0, show(no));
-  check('6c: and its owner is told each of the four it went without',
-    no.told === 'a poured still, the film\'s frames, the mark, the poured video\'s frames', no.told || 'nothing');
+    yes.made === 8 && yes.kinds === 'file' && yes.film === 3 && yes.pour === 3 && yes.image === 1 && yes.mark === 1 && yes.markMsg.picture.kind === 'bitmap' && yes.told === '', show(yes));
+  check('6c: for a thread that takes none the page makes no bitmap and posts no film frame, pour frame or still, and the film\'s kind still crosses',
+    no.made === 0 && no.kinds === 'file' && no.film === 0 && no.pour === 0 && no.image === 0, show(no));
+  check('6c: and its owner is told each of the three it went without',
+    no.told === 'a poured still, the film\'s frames, the poured video\'s frames', no.told || 'nothing');
+
+  const pic = no.markMsg?.picture;
+  const bytes = pic?.kind === 'pixels' ? bytesFromB64(pic.rgba) : new Uint8Array(0);
+  const want = pattern(128, 32);
+  check('37x-12e: to such a thread the mark goes once as its pixels, every byte as it was read, and the owner is not told it went without',
+    no.mark === 1 && pic?.kind === 'pixels' && pic.width === 128 && pic.height === 32 && bytes.length === want.length && bytes.every((v, i) => v === want[i]) && !no.told.includes('the mark'),
+    `${no.mark} posted, ${pic?.kind} ${pic?.width}x${pic?.height}, ${bytes.length} bytes of ${want.length}`);
+  const bp = big.markMsg?.picture, sp = small.markMsg?.picture;
+  check('37x-12e: a logo larger than the bound is read at the bound in its own shape, and a smaller one at its own size (never made larger)',
+    bp?.width === 512 && bp?.height === 128 && bp.width * bp.height <= MARK_PIXELS && sp?.width === 40 && sp?.height === 10,
+    `2048x512 sent as ${bp?.width}x${bp?.height} (${bp ? bp.width * bp.height : 0} of ${MARK_PIXELS} pixels, ${bp?.rgba.length} characters); 40x10 sent as ${sp?.width}x${sp?.height}`);
+  check('control: a page that cannot read the logo\'s pixels posts no mark, and the owner is told',
+    blind.mark === 0 && blind.told.includes('the mark'), show(blind));
+
+  // The engine's side, in this realm: Node, where no canvas is, as the Mac app's helper is.
+  const engine = (line) => {
+    const state = { filmRef: { current: { kind: 'none', frame: null } }, pourFrameRef: { current: null }, markRef: { current: null }, videoPourReadsRef: { current: null } };
+    let asks = 0;
+    const pics = makeWorkerPictures(state, { loadMark() { asks++; }, injectImage() { asks++; } });
+    pics.picture(line);
+    return { mark: state.markRef.current, seen: pics.seen, asks };
+  };
+  const crossed = wireOf(no.markMsg);
+  const got = crossed.line ? engine(JSON.parse(JSON.stringify(crossed.line))) : { mark: null, seen: null, asks: 0 };
+  const mk = got.mark;
+  check('37x-12e: the wire carries it as a line, and the engine keeps it as the mark\'s pixels with its shape, with no picture to draw and no act asked',
+    !!crossed.line && !!mk && mk.source === null && mk.pixels.width === 128 && mk.pixels.height === 32 && mk.aspect === 4 && mk.dirty === false
+      && mk.pixels.data.length === want.length && mk.pixels.data.every((v, i) => v === want[i]) && got.seen.got.mark === 1 && got.seen.mark?.aspect === 4 && got.asks === 0,
+    `crossed ${crossed.line ? 'as a line' : `dropped (${crossed.drop})`}; mark ${mk ? `${mk.pixels?.width}x${mk.pixels?.height} aspect ${mk.aspect} source ${mk.source}` : 'none'}; acts asked ${got.asks}`);
+  const torn = engine({ ...no.markMsg, picture: { ...pic, rgba: pic.rgba.slice(0, 4000) } });
+  const still = engine({ ...no.markMsg, use: 'image' });
+  check('control: a line cut short leaves no mark, and pixels sent as a still are nobody\'s',
+    torn.mark === null && torn.seen.got.mark === 0 && still.mark === null && still.asks === 0,
+    `cut short: mark ${torn.mark ? 'set' : 'none'}; as a still: mark ${still.mark ? 'set' : 'none'}, acts asked ${still.asks}`);
+
+  /*
+    And it pours: the reveal's ink split, here where `inkCanvas` is null. The
+    known answer is the pattern's own. Laid 0.5 of a 64-cell plate across at
+    four to one it is 32 cells by 8, centred: cells 16..47 across and 28..35
+    up. Its top half is red and the plate counts rows up, so the red ink lies
+    in rows 32..35 and the pale one in 28..31; the clear last column is a
+    quarter of a cell here, so the inks are near halves (red a hue, white a
+    neutral) and the right edge's cells are thinner than the rest.
+  */
+  const N = 64;
+  const split = mk ? logoRevealInks(mk, 0.5, N) : { inks: [], union: new Float32Array(N * N), box: [0, 0, 0, 0] };
+  const rows = (mask) => { const r = []; for (let j = 0; j < N; j++) { let t = 0; for (let i = 0; i < N; i++) t += mask[j * N + i]; if (t > 0.5) r.push(j); } return r.length ? `${r[0]}..${r[r.length - 1]}` : 'none'; };
+  const cols = (mask) => { const c = []; for (let i = 0; i < N; i++) { let t = 0; for (let j = 0; j < N; j++) t += mask[j * N + i]; if (t > 0.5) c.push(i); } return c.length ? `${c[0]}..${c[c.length - 1]}` : 'none'; };
+  /*
+    Which ink is which is read from its colour, never from its place in the
+    list. An ink's `rgb` is what it takes from white light, per channel: the
+    white half takes almost nothing from any (measured 0.051/0.073/0.105), the
+    red half almost no red and nearly all the green and blue
+    (0.041/1.974/1.686). A sampler that swapped red and blue would make the
+    hue ink take red instead, so the line holds the red ink's red under 0.2
+    with both others more than 1 above it, and green above blue as the made
+    red (216, 30, 40) has it. With no pale ink found the line is red: there
+    is no falling back to the first.
+  */
+  const pale = split.inks.find((k) => k.rgb.every((v) => v < 0.15)), red = split.inks.find((k) => k !== pale);
+  const isRed = !!red && red.rgb[0] < 0.2 && red.rgb[1] > red.rgb[0] + 1 && red.rgb[2] > red.rgb[0] + 1 && red.rgb[1] > red.rgb[2];
+  const cover = split.union.reduce((t, v) => t + v, 0);
+  check('37x-12e: with no canvas the ink split still makes the logo\'s two inks from those pixels, each where it lies and upright (known answer: a red top half over a white bottom half)',
+    split.inks.length === 2 && !!pale && isRed && Math.abs(red.share - 0.5) < 0.01 && Math.abs(pale.share - 0.5) < 0.01
+      && rows(red.mask) === '32..35' && rows(pale.mask) === '28..31' && cols(split.union) === '16..47' && Math.abs(cover - (32 - 0.25) * 8) < 0.5,
+    `${split.inks.length} inks, shares ${split.inks.map((k) => k.share.toFixed(3)).join(' and ')}; the red ink takes ${red ? red.rgb.map((v) => v.toFixed(3)).join('/') : 'none'} and the pale ${pale ? pale.rgb.map((v) => v.toFixed(3)).join('/') : 'none'}; red in rows ${red ? rows(red.mask) : 'none'}, pale in rows ${pale ? rows(pale.mask) : 'none'}, columns ${cols(split.union)}, cover ${cover.toFixed(2)} cells (want ${(31.75 * 8).toFixed(2)})`);
+  const turned = mk ? logoRevealInks(mk, 0.5, N, Math.PI / 2) : split;
+  const none = logoRevealInks({ source: null, aspect: 4 }, 0.5, N);
+  /*
+    The union alone reads the same turned either way, so the line also holds
+    which side each half lands on: a quarter turn this way puts the red half
+    in columns 32..35 and the pale in 28..31 (measured), and the other way
+    would swap them.
+  */
+  const tPale = turned.inks.find((k) => k.rgb.every((v) => v < 0.15)), tRed = turned.inks.find((k) => k !== tPale);
+  check('37x-12e: turned a quarter it stands on end, the red half to one side (control: a mark with neither picture nor pixels makes no ink)',
+    rows(turned.union) === '16..47' && cols(turned.union) === '28..35' && !!tPale && !!tRed && cols(tRed.mask) === '32..35' && cols(tPale.mask) === '28..31' && none.inks.length === 0,
+    `turned: rows ${rows(turned.union)}, columns ${cols(turned.union)}, red in columns ${tRed ? cols(tRed.mask) : 'none'}, pale in columns ${tPale ? cols(tPale.mask) : 'none'}; neither: ${none.inks.length} inks`);
 }
 
 // The Swift side cannot build here (no toolchain): hold that its pieces name each other.

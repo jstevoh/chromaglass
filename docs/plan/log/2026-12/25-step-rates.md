@@ -32,9 +32,8 @@ body of `remember()` into `src/lib/governorMemo.ts`. On the merged tree the `set
 in the governor's own `remember()`, in front of `GovernorMemo.remember` and under the memo's own
 guard (a settled rung, no crossfade), `governor.ts` is 89,045 bytes, and `npm run rungs` reads
 290 of 290 (284 of 290 with that one call taken out: the six replays above). `src/lib/README.md`
-was 189 bytes under the size limit on main by then, so the passage this change adds to it was cut
-from 401 bytes to 185; the file is 4 bytes under the limit and its split is already filed
-(54r-6g, 13-native-1h-13h).
+went over the size limit on main while this change waited, so its line waited for that file's
+split (54r-6g) and now sits in `src/lib/README.render.md`, beside the governor's.
 
 **What it measured.** `scripts/rungs-rates.mjs` (new, run by `npm run rungs`) replays made machines
 whose step costs k times as much at thirty as at sixty, and four table lines on `StepRates` alone.

@@ -33,6 +33,7 @@ import { sanitizePatch } from './lib/sanitizeSettings';
 import { loadCustomLiquids, saveCustomLiquids, isCustomLiquid } from './lib/liquidFile';
 import { clampAmount } from './lib/toolAmount';
 import { PRESETS, findPreset, NEW_LOOK } from './presets';
+import { lookPhase } from './lib/lookBuild';
 import { useCastSender } from './hooks/useCastSession';
 import { formatTimecode } from './lib/timecode';
 import { BenchOverlay } from './components/BenchOverlay';
@@ -54,7 +55,7 @@ import { type SimulatedMusic } from './lib/simulatedMusic';
 import { useWakeLock } from './hooks/useWakeLock';
 import type { MidiAction, MidiMap } from './lib/midi';
 import { useUserPresets, asPreset } from './hooks/useUserPresets';
-import { downloadText, parsePresetFile, sequenceFileName, serializeSequence, isUserPresetId, type UserPreset } from './lib/userPresets';
+import { downloadText, extrasOf, parsePresetFile, sequenceFileName, serializeSequence, isUserPresetId, type UserPreset } from './lib/userPresets';
 import type { ShowSequence } from './lib/sequencer';
 import { sameSong, songRefFromTrack, songLabel, type SongRef } from './lib/songRef';
 import { useShowSequencer } from './hooks/useShowSequencer';
@@ -783,7 +784,7 @@ export default function App() {
 
   const updateSettingsRef = useRef<(patch: Partial<VisualizerSettings>) => void>(() => {});
   const updateSettings = useCallback((patch: Partial<VisualizerSettings>) => updateSettingsRef.current(patch), []);
-  updateSettingsRef.current = (patch: Partial<VisualizerSettings>) => {
+  updateSettingsRef.current = (patch) => {
     const clean = sanitizePatch(patch);
     if (Object.keys(clean).length === 0) return;
     flushRide();
@@ -854,7 +855,7 @@ export default function App() {
     setDocId(p.id);
     setDocDirty(false);
     setPresetSeq(n => n + 1);
-    visualizerRef.current?.applyPreset(p.id, { contract: p.contract ?? null, injectStyles: p.injectStyles ?? null, liquids: p.liquids ?? null },
+    visualizerRef.current?.applyPreset(p.id, extrasOf(p),
       lookPhase(targetLook(settingsRef.current, p.settings)));
     stackOnLay(p.id, p.settings);
   };
@@ -925,6 +926,7 @@ export default function App() {
     setSettings({ ...NEW_LOOK });
     setClearTrigger(v => v + 1);
     visualizerRef.current?.setHarmonyLock(null);
+    visualizerRef.current?.adoptPreset('default');
     setPinnedPresetId(null);
     setDocId(null);
     setDocDirty(false);
@@ -943,9 +945,7 @@ export default function App() {
     // so they are handed over here. This used to go through `applyPreset`
     // to register them — which clears the plate, so a sequence changing to
     // one of your own looks cut to black where a built-in did not.
-    visualizerRef.current?.adoptPreset(presetId, up
-      ? { contract: up.contract ?? null, injectStyles: up.injectStyles ?? null, liquids: up.liquids ?? null }
-      : undefined);
+    visualizerRef.current?.adoptPreset(presetId, up ? extrasOf(up) : undefined);
   }, [userPresets.presets]);
 
   // ── Show sequencer ────────────────────────────────────────────────
@@ -1083,8 +1083,6 @@ export default function App() {
     the solver, so what turns the amount up is ferrofluid that is there, and
     the "turned up on a bare plate" pour never sees a bare plate.
   */
-  /** What a look asks of the ferrofluid, for the plate to lay it by before the look's settings arrive. */
-  const lookPhase = (s: Partial<VisualizerSettings>) => ({ phaseAmount: s.phaseAmount ?? 0, phaseScale: s.phaseScale ?? DEFAULT_SETTINGS.phaseScale });
   const ferrofluidPoured = () => {
     if ((settingsRef.current.phaseAmount ?? 0) > 0.002) return;
     // A fading look has the amount at nothing at the ring's swap on purpose (lib/lookFade's ringDip).
@@ -1393,7 +1391,7 @@ export default function App() {
     bindSequenceToSong, importSequenceFile,
   } = useSetActions({
     changeSet, userPresets, sequencer, changeSaved, setListRef, setLiveItemId, userPresetsRef,
-    sequencerRef, setShowSongs, currentSong, rideKeys, settingsRef,
+    sequencerRef, setShowSongs, currentSong, rideKeys, settingsRef, updateSettings,
   });
 
   const { triggerLucky } = useLucky({
@@ -1675,7 +1673,7 @@ export default function App() {
   const {
     remoteLink, tv, dawStatus, sendDawNames,
   } = useRemote({
-    settings, activePresetId, isActive, isAutomated, overlaysVisible, musicIntel, sequencer,
+    settings, activePresetId, pinnedPresetId, isActive, isAutomated, overlaysVisible, musicIntel, sequencer,
     allPresets, blackout, recorder, cued, fadeSeconds, filmSource, markLoaded, rowFading,
     updateSettings, wallRef, setMirrorCount, setPhoneCount, relaySendRef, castState, cuePreset,
     cueLook, setCued, updateLiquidColor, selectedLiquidId, liquidTypes, setSelectedLiquidId, dawTapRef,
@@ -1912,7 +1910,7 @@ export default function App() {
       phone={phone}
       mixTakes={mixTakes}
       backLook={backLookName}
-      lookId={activePresetId}
+      lookId={pinnedPresetId ?? activePresetId}
       songDetection={musicSettings.enabled}
       onSongDetection={(on) => updateMusicSettings({ enabled: on })}
       settings={settings}
@@ -1920,6 +1918,7 @@ export default function App() {
       earView={earView}
       onRecalibrate={() => setCalibrateNonce(n => n + 1)}
       onFlickPlate={flickPlate}
+      onLayLook={() => visualizerRef.current?.applyPreset(pinnedPresetId ?? 'default')}
       engineStatus={engineStatus}
       getLiveEngineStatus={getLiveEngineStatus}
       audioSource={audioSource}
@@ -1969,7 +1968,7 @@ export default function App() {
   const sectionPanel = (id: string) => settingsPanel({ embed: id, focusSection: null, onGoTo: openSettingsAt, onClose: () => {} });
 
   const dh = useDeskHandlers({
-    deskTabs, deskTab, setDeskTab, deskLayout, onDeskLayout, songsScreen, sequencesScreen, sectionPanel,
+    pinnedPresetId, deskTabs, deskTab, setDeskTab, deskLayout, onDeskLayout, songsScreen, sequencesScreen, sectionPanel,
     setShowSongs, setShowSequencer, setShowTrackPanel, setShowStage, setShowSettings, setShowHelp, setHelpFocus,
     setShowPalette, setShowShortcuts, setShowRecordPanel, setAddingToSet, setSettingsSection, setBench,
     openSettingsAt, openAllSettings, openAccount, sendToWallRef, saveLook, replaceLook,
@@ -2011,7 +2010,7 @@ export default function App() {
       <LiquidVisualizer
         ref={wallEngineRef}
         onBackLookCleared={backLookCleared}
-        audioData={null} hear={hear} heardNews={earOwn.subscribe} earPorts={ear.earPorts}
+        audioData={null} hear={hear} heardNews={ear.news} earPorts={ear.earPorts}
         settings={walled ? wallSettings : effectiveSettings} ride={ridePlate.wall}
         seedCount={wallLook ? wallLook.seedCount : seedCount} spinFlick={wallLook ? wallLook.spinFlick : spinFlick}
         selectedLiquid={selectedLiquid} activeLayer={activeLayer}
@@ -2056,7 +2055,7 @@ export default function App() {
           key="draft"
           ref={visualizerRef}
           draft
-          audioData={null} hear={hear} heardNews={earOwn.subscribe} settings={effectiveSettings} ride={ridePlate.desk} seedCount={seedCount} spinFlick={spinFlick}
+          audioData={null} hear={hear} heardNews={ear.news} settings={effectiveSettings} ride={ridePlate.desk} seedCount={seedCount} spinFlick={spinFlick}
           selectedLiquid={selectedLiquid} activeLayer={activeLayer} clearTrigger={clearTrigger}
           onAim={aimMacro}
           toolAmount={toolAmount}

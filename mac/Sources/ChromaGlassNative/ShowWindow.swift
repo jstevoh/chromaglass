@@ -108,7 +108,15 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
         config.preferences.isElementFullscreenEnabled = true
-        let bridge = try Bridge.script(license: license, requireSignIn: launch.requireSignIn)
+        // Counted here, once a launch, from this launch's own folder. A measuring launch is
+        // one with no one at it, by the same two words PlateByMetalChoice goes by, and
+        // only a debug build has either door.
+        var unattended = false
+        #if DEBUG
+        unattended = launch.checkFile != nil || CommandLine.arguments.contains("--dawn-plate")
+        #endif
+        let startsBefore = StartCount(store: ShowStore(dataDir: launch.dataDir)).take(check: unattended)
+        let bridge = try Bridge.script(license: license, requireSignIn: launch.requireSignIn, startsBefore: startsBefore)
         config.userContentController.addUserScript(WKUserScript(source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         // Web MIDI, which this web engine lacks, over CoreMIDI (Resources/midi.js).
         // Before the page's first line, as the bridge is: `useMidi.ts` asks whether
@@ -558,14 +566,14 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     // MARK: The projector drawn by Metal (MetalProjector.swift)
 
     /// `op`: `state` (is it here, chosen, open), `open`, `close`, `stats` (`reset` to zero them), `choose` (`on`),
-    /// and `look` (what the wall last drew, in numbers, for the check; not in the bridge).
+    /// `standby` (`on`: the card over the wall, WallCard.swift) and `look` (what the wall last drew, in numbers, for the check; not in the bridge).
     private func metalProjector(_ op: String, _ body: [String: Any]?) -> [String: Any] {
         guard #available(macOS 14.0, *) else { return ["available": false, "chosen": false, "open": false] }
         let up = metal as? MetalProjector
         switch op {
         case "open":
             if let up { return metalState(up) }
-            guard MetalProjector.supported, let made = MetalProjector(projectors: projectors) else { return metalState(nil) }
+            guard MetalProjector.supported, let made = MetalProjector(projectors: projectors, site: launch.config.dist) else { return metalState(nil) }
             // This window hears it close (`windowWillClose`) and leave full screen, as it
             // does for every projector on the list.
             made.window.delegate = self
@@ -590,6 +598,9 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             return ["state": metalState(up), "projector": up?.state(reset: (body?["reset"] as? Bool) ?? false) ?? NSNull(), "door": frames.state()]
         case "choose":
             metalChoice?.set((body?["on"] as? Bool) ?? false)
+            return metalState(up)
+        case "standby":
+            up?.card.set((body?["on"] as? Bool) ?? false)
             return metalState(up)
         case "look":
             return ["look": up?.look() ?? NSNull()]
