@@ -15,7 +15,10 @@ on:
     paths:
       - 'ios/**'
       - 'capacitor.config.json'
-      - 'package.json'
+      # The lockfile and not package.json: every dependency change moves the
+      # lockfile, and package.json also changes for each new `npm run` check.
+      # The 40 pull-request heads this built before 2026-12-25 each matched on
+      # package.json and on nothing else in this list.
       - 'package-lock.json'
       - 'src/lib/appLink.ts'
       - 'src/main.tsx'

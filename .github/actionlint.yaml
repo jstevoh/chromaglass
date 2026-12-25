@@ -1,5 +1,8 @@
-# actionlint knows GitHub's runner labels; this is the one self-hosted label
-# the workflows ask for, the owner's Mac (PLAN.md 19ah, docs/mac-runner.md).
+# actionlint knows GitHub's runner labels; these are the self-hosted labels
+# the workflows ask for: the one both of the owner's Macs carry, and the
+# MacBook Pro's own, which the nightly Mac shards name (PLAN.md 19ah, 50h-10,
+# docs/mac-runner.md).
 self-hosted-runner:
   labels:
     - owner-mac
+    - owner-mac-b

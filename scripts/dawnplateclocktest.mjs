@@ -10,7 +10,7 @@
  * moment it was sent, on the app's clock; the helper maps them onto its own
  * clock and hands the engine that time, as a page's requestAnimationFrame
  * hands it the vsync's. Whether the frames then land on the refresh grid is
- * only seen on a Mac (DawnPlate.swift's `frameClock`, `npm run dawnplate`'s
+ * only seen on a Mac (DawnPlatePlumbing.swift's `frameClock`, `npm run dawnplate`'s
  * frame-clock line, owed to the MacBook Pro in docs/plan/needs/). What can be
  * proved here is the mapping, on made-up refreshes whose answer is known:
  *
@@ -18,7 +18,7 @@
  *             a jittered moment after each link wake and carried by a pipe
  *             that takes 0.2 to 3 ms: after the first second every gap
  *             between two frame times is a whole number of refreshes to
- *             within 0.5 ms (DawnPlate.swift's `onGrid` bar), none is under
+ *             within 0.5 ms (DawnPlatePlumbing.swift's `onGrid` bar), none is under
  *             half a refresh, and the clock moved its offset or lead only a
  *             handful of times;
  *   steady    the same with a pipe of one fixed delay: every gap after the
@@ -83,7 +83,7 @@ function run(hz, secs, { seed = 1, trip = (r) => 0.2 + 2.8 * r(), skip = 0.15, s
 }
 
 const gaps = (out) => out.slice(1).map((o, i) => o.t - out[i].t);
-// DawnPlate.swift's measure: a gap is on the grid when it is within 0.5 ms of a whole number (one or more) of refreshes.
+// DawnPlatePlumbing.swift's measure: a gap is on the grid when it is within 0.5 ms of a whole number (one or more) of refreshes.
 const onGrid = (g, period, tol = 0.5) => g.filter((x) => { const k = Math.round(x / period); return k >= 1 && Math.abs(x - k * period) <= tol; }).length / Math.max(1, g.length);
 const short = (g, period) => g.filter((x) => x < period / 2).length;
 

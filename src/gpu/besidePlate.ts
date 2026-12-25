@@ -15,8 +15,8 @@ import { glowStep, type GlowStepParams } from './glow';
 import { gardenWater } from '../lib/garden';
 
 type GardenStepParams = { waterGlass?: number };
-type DryStepParams = { dryTime?: number };
-type BesideSettings = { soapFilm?: number; soapFilmRate?: number; soapFilmTilt?: number } & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams & DryStepParams;
+type DryStepParams = { dryTime?: number; pourSweep?: number };
+type BesideSettings = { soapFilm?: number; soapFilmRate?: number; soapFilmTilt?: number; soapFilmThin?: number } & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams & DryStepParams;
 
 type BesideStepResult = ReturnType<typeof soapFilmStep> & TankStepParams & FaradayStepParams & GlowStepParams & GardenStepParams & DryStepParams;
 
@@ -28,11 +28,15 @@ export function besideStep(s: BesideSettings, layer: number, out?: Partial<Besid
   // The front plate's only, as the glow is; 0 (no field, nothing stepped) on every look but the garden's.
   const water = layer > 0 ? 0 : gardenWater(s.waterGlass);
   const dry = Number.isFinite(s.dryTime) && (s.dryTime as number) > 0 ? (s.dryTime as number) : undefined;
+  // Pour Sweep (PLAN 59-20f): the share of the colour a pour's film carries. Passed on only when the look
+  // turned it down, so every other look's step is the object it always was; absent reads as 1 in the solver.
+  const sweep = Number.isFinite(s.pourSweep) && (s.pourSweep as number) < 1 ? (s.pourSweep as number) : undefined;
   if (out) {
+    out.pourSweep = sweep;
     if (layer > 0) {
-      out.soapFilm = undefined; out.soapFilmRate = undefined; out.soapFilmTilt = undefined;
+      out.soapFilm = undefined; out.soapFilmRate = undefined; out.soapFilmTilt = undefined; out.soapFilmThin = undefined;
     } else {
-      out.soapFilm = s.soapFilm ?? 0; out.soapFilmRate = s.soapFilmRate ?? 1; out.soapFilmTilt = s.soapFilmTilt ?? 90;
+      out.soapFilm = s.soapFilm ?? 0; out.soapFilmRate = s.soapFilmRate ?? 1; out.soapFilmTilt = s.soapFilmTilt ?? 90; out.soapFilmThin = s.soapFilmThin ?? 0;
     }
     out.tank = tank.tank; out.tankFeed = tank.tankFeed; out.tankWeight = tank.tankWeight;
     out.tankNozzle = tank.tankNozzle; out.tankDrain = tank.tankDrain; out.tankHue = tank.tankHue;
@@ -43,6 +47,6 @@ export function besideStep(s: BesideSettings, layer: number, out?: Partial<Besid
     out.dryTime = dry;
     return out as BesideStepResult;
   }
-  if (tank.tank === undefined && shake.faradayHz === undefined && glow.glow === undefined && water === 0 && dry === undefined) return soapFilmStep(s, layer);
-  return { ...soapFilmStep(s, layer), ...tank, ...shake, ...glow, ...(water > 0 ? { waterGlass: water } : {}), ...(dry !== undefined ? { dryTime: dry } : {}) };
+  if (tank.tank === undefined && shake.faradayHz === undefined && glow.glow === undefined && water === 0 && dry === undefined && sweep === undefined) return soapFilmStep(s, layer);
+  return { ...soapFilmStep(s, layer), ...tank, ...shake, ...glow, ...(water > 0 ? { waterGlass: water } : {}), ...(dry !== undefined ? { dryTime: dry } : {}), ...(sweep !== undefined ? { pourSweep: sweep } : {}) };
 }

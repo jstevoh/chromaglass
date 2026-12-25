@@ -34,6 +34,7 @@ import { Disposer, PipelineCache, bindGroup, type Prep } from './kit';
 import type { Opening } from './opening';
 import { createSoapFilmGpu, type SoapFilmGpu } from './soapFilm';
 import { SoapAir } from './soapAir';
+import { soapThin } from '../lib/soapLamp';
 import { SOAP_KERNELS } from './wgsl/soapFilm';
 import { NOISE_CELLS, SOAP_PLATE_KERNELS, type SoapPlateKernel } from './wgsl/soapFilmPlate';
 
@@ -70,13 +71,13 @@ const PULL_SECONDS = 2;
 const MAX_STEP = 0.25;
 
 /**
- * What the step asks of the film (GpuStepParams.soapFilm, soapFilmRate, soapFilmTilt): the
+ * What the step asks of the film (GpuStepParams.soapFilm, soapFilmRate, soapFilmTilt, soapFilmThin): the
  * front plate's alone. The frame hangs in front of the plates, and the plate
  * draws the front layer's film, so a back plate never runs one (and Soap Film
  * is not a setting a patch can aim at one plate, npm run panel).
  */
-export function soapFilmStep(s: { soapFilm?: number; soapFilmRate?: number; soapFilmTilt?: number }, layer: number): { soapFilm?: number; soapFilmRate?: number; soapFilmTilt?: number } {
-  return layer > 0 ? {} : { soapFilm: s.soapFilm ?? 0, soapFilmRate: s.soapFilmRate ?? 1, soapFilmTilt: s.soapFilmTilt ?? 90 };
+export function soapFilmStep(s: { soapFilm?: number; soapFilmRate?: number; soapFilmTilt?: number; soapFilmThin?: number }, layer: number): { soapFilm?: number; soapFilmRate?: number; soapFilmTilt?: number; soapFilmThin?: number } {
+  return layer > 0 ? {} : { soapFilm: s.soapFilm ?? 0, soapFilmRate: s.soapFilmRate ?? 1, soapFilmTilt: s.soapFilmTilt ?? 90, soapFilmThin: s.soapFilmThin ?? 0 };
 }
 
 /** A fresh film's mean thickness, nm: the mean of Mysels' √z from top to bottom. */
@@ -86,11 +87,47 @@ const FRESH_MEAN = SOAP_FRESH_TOP + (SOAP_FRESH_BOTTOM - SOAP_FRESH_TOP) * (2 / 
  * its noise: Mysels' √z (wgsl/soapFilmPlate.ts) for a hanging frame. `lean`
  * is the sine of the frame's tilt from flat (32h): the profile is drainage
  * under gravity's pull along the film, so a frame lying nearer flat comes out
- * of the bath evener, the same film on the average.
+ * of the bath evener, the same film on the average. `thin` is Thinner Film
+ * (soapThin), nanometres off the whole profile: a film pulled slower, the
+ * same shape nearer the first orders.
  */
-export function freshFilm(depth: number, lean = 1): number {
+export function freshFilm(depth: number, lean = 1, thin = 0): number {
   const hanging = SOAP_FRESH_TOP + (SOAP_FRESH_BOTTOM - SOAP_FRESH_TOP) * Math.sqrt(Math.max(0, Math.min(1, depth)));
-  return FRESH_MEAN + lean * (hanging - FRESH_MEAN);
+  return FRESH_MEAN - thin + lean * (hanging - FRESH_MEAN);
+}
+
+/**
+ * Thinner Film (soapFilmThin, PLAN 59-50), nanometres taken off the fresh
+ * film everywhere, 0 (the film as it always was) to SOAP_THIN_MOST.
+ *
+ * Why there is a dial for it. The owner judged Soap Film beside a real show
+ * (2026-12-24) and called ours "a bit washed out and muddy". A film of 350 to
+ * 750 nm stands in the third order of interference and up, where the bands of
+ * the eye's three colours have run out of step and every thickness reflects a
+ * pale pink or a pale green: films of that take read two hues, red and rose,
+ * over 87% of the picture. The strong colours of a soap film, the gold, the
+ * magenta, the deep blue and the clear green, are its first two orders, under
+ * about 500 nm. Filmed in the Mac app, the same film laid 200 nm thinner (150
+ * at the top, 550 at the bottom) read orange, blue, violet and yellow in near
+ * equal shares. Frankel's law makes this a slower pull from the bath (the
+ * thickness goes as the pull speed to the 2/3), so the dial is the hand's
+ * speed, said as what it does to the film.
+ *
+ * It stops at 300 nm (SOAP_THIN_MOST, lib/soapLamp.ts): past it the top of a hanging film is laid under 50 nm,
+ * silver going to black, and the frame is dipped again as soon as it is drawn
+ * (SOAP_REDIP_NM).
+ */
+
+/**
+ * A fresh film's noise as a share of its thickness, for a film drawn `thin`
+ * nanometres thinner. The sheets a hand lays differ by so many nanometres
+ * (SOAP_FRESH_NOISE of the full film), and a thinner film keeps most of that
+ * difference, so the share rises: a tenth for every 100 nm, 0.7 at the 200 nm
+ * the look is filmed at. Held to the share alone, a film 200 nm thinner laid
+ * sheets a third smaller in nanometres, and its bands came out wide and few.
+ */
+function freshNoise(thin = 0): number {
+  return SOAP_FRESH_NOISE + thin / 1000;
 }
 
 /** The sine of a frame tilt in degrees from flat (Frame Tilt, 32h): gravity's share along the film. */
@@ -122,6 +159,8 @@ export class SoapFilmPlate {
   private seed = 1;
   /** The sine of the frame's tilt from flat (soapLean): 1 hanging. */
   lean = 1;
+  /** Nanometres thinner the next film is drawn (soapThin): 0 the full film. */
+  thin = 0;
 
   /**
    * The film's pipelines, for the show to build before it opens (gpu/prepare.ts):
@@ -139,8 +178,24 @@ export class SoapFilmPlate {
     ];
   }
 
-  constructor(private readonly device: GPUDevice, n = SOAP_PLATE_GRID, lean = 1) {
+  /**
+   * The step's film: the one hanging, or a fresh one the first time Soap Film
+   * is up, held as the step asks (Frame Tilt, Thinner Film). The tilt is the
+   * frame's and acts on the film that hangs; Thinner Film is the hand's pull,
+   * so it is in the film that opens and in every film drawn after it, never a
+   * change to the one hanging.
+   */
+  static held(device: GPUDevice, plate: SoapFilmPlate | null, p: { soapFilmTilt?: number; soapFilmThin?: number }): SoapFilmPlate {
+    const lean = soapLean(p.soapFilmTilt), thin = soapThin(p.soapFilmThin);
+    const film = plate ?? new SoapFilmPlate(device, undefined, lean, thin);
+    film.lean = lean;
+    film.thin = thin;
+    return film;
+  }
+
+  constructor(private readonly device: GPUDevice, n = SOAP_PLATE_GRID, lean = 1, thin = 0) {
     this.lean = lean;
+    this.thin = thin;
     this.film = createSoapFilmGpu(device, { nx: n, ny: n, dx: SOAP_PLATE_DX });
     this.disposer.track({ destroy: () => this.film.destroy() });
     const usage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
@@ -172,14 +227,15 @@ export class SoapFilmPlate {
     let s = 12345;
     for (let k = 0; k < lat.length; k++) { s = (s * 16807) % 2147483647; lat[k] = (s / 2147483647) * 2 - 1; }
     const smooth = (t: number) => t * t * (3 - 2 * t);
+    const noise = freshNoise(this.thin);
     for (let j = 0; j < ny; j++) {
-      const laid = freshFilm((j + 0.5) / ny, this.lean);
+      const laid = freshFilm((j + 0.5) / ny, this.lean, this.thin);
       const y = j / NOISE_CELLS, y0 = Math.floor(y), sy = smooth(y - y0);
       for (let i = 0; i < nx; i++) {
         const x = i / NOISE_CELLS, x0 = Math.floor(x), sx = smooth(x - x0);
         const a = lat[y0 * lx + x0], b = lat[y0 * lx + x0 + 1], c = lat[(y0 + 1) * lx + x0], d = lat[(y0 + 1) * lx + x0 + 1];
         const v = (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy;
-        h[j * nx + i] = laid * (1 + v * SOAP_FRESH_NOISE);
+        h[j * nx + i] = laid * (1 + v * noise);
       }
     }
     this.film.write(h);
@@ -210,9 +266,9 @@ export class SoapFilmPlate {
     this.f32[4] = 0;
     this.f32[5] = SOAP_REDIP_NM;
     this.f32[6] = (ny * dt) / PULL_SECONDS;
-    this.f32[7] = freshFilm(0, this.lean);
-    this.f32[8] = freshFilm(1, this.lean);
-    this.f32[9] = SOAP_FRESH_NOISE;
+    this.f32[7] = freshFilm(0, this.lean, this.thin);
+    this.f32[8] = freshFilm(1, this.lean, this.thin);
+    this.f32[9] = freshNoise(this.thin);
     this.device.queue.writeBuffer(this.uni, 0, this.args);
     // The air takes its step first, on the film's last velocities, and
     // writes the push the film takes on this one (gpu/soapAir.ts).

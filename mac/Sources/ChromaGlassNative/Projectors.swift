@@ -57,6 +57,12 @@ final class Projectors {
     private let showWindow: () -> NSWindow?
     private let pages: () -> [WKWebView]
     private var watching: NSObjectProtocol?
+    /// The display picked for the show in the Projector menu, when it is plugged in
+    /// (ProjectorMenu.swift); nil leaves the choice to `Screens.wall`.
+    var pick: () -> UInt32? = { nil }
+    /// After the projectors have been put where they go for a change of screens: the
+    /// Projector menu looks whether there is anything to tell the performer.
+    var changed: (() -> Void)?
 
     init(showWindow: @escaping () -> NSWindow?, pages: @escaping () -> [WKWebView]) {
         self.showWindow = showWindow
@@ -77,14 +83,26 @@ final class Projectors {
     static func rect(_ r: NSRect) -> Screens.Rect { Screens.Rect(x: Double(r.origin.x), y: Double(r.origin.y), width: Double(r.width), height: Double(r.height)) }
     static func rect(_ r: Screens.Rect) -> NSRect { NSRect(x: r.x, y: r.y, width: r.width, height: r.height) }
 
-    /// Every display as the core takes it, the main screen (the menu bar's) first.
+    /// May this launch draw on an outside screen (`WallPermit`): a show always, a check only
+    /// when it asked. Read once, since neither the environment nor the arguments change.
+    static let permitted = WallPermit.allowed(environment: ProcessInfo.processInfo.environment, arguments: CommandLine.arguments)
+
+    /// The laptop's own panel, for a launch that must keep to it: where its other windows
+    /// open too, when the main screen is the projector. Nil for a show, and on a Mac without one.
+    static var home: NSScreen? {
+        permitted ? nil : NSScreen.screens.first { id(of: $0).map { CGDisplayIsBuiltin($0) != 0 } ?? false }
+    }
+
+    /// Every display as the core takes it, the main screen (the menu bar's) first, with the
+    /// ones this launch may not use marked. Every wall is chosen from this list.
     static func displays() -> [Screens.Display] {
-        NSScreen.screens.compactMap { screen in
+        let all = NSScreen.screens.compactMap { screen -> Screens.Display? in
             guard let id = id(of: screen) else { return nil }
             return Screens.Display(id: id, label: screen.localizedName, frame: rect(screen.frame), visible: rect(screen.visibleFrame),
                                    scale: Double(screen.backingScaleFactor), builtIn: CGDisplayIsBuiltin(id) != 0,
                                    depth: screen.depth.bitsPerPixel)
         }
+        return WallPermit.mark(all, allowed: permitted)
     }
 
     static func screen(_ id: UInt32) -> NSScreen? { NSScreen.screens.first { Self.id(of: $0) == id } }
@@ -93,7 +111,7 @@ final class Projectors {
 
     /// What one page is told: its own window's screen is its `currentScreen`.
     func details(for web: WKWebView?) -> [String: Any] {
-        Screens.details(Self.displays(), current: Self.id(of: web?.window?.screen) ?? showScreen)
+        Screens.details(Self.displays(), current: Self.id(of: web?.window?.screen) ?? showScreen, pick: pick())
     }
 
     /// Tell every page what the screens are now.
@@ -101,6 +119,16 @@ final class Projectors {
         for web in pages() {
             web.evaluateJavaScript(Bridge.emit(channel: "screens", payload: details(for: web), door: "__cgNativeScreens"), completionHandler: nil)
         }
+    }
+
+    /// Ask the show's page to open its projector, which only a page can do (its popup is
+    /// the live link between the two). screens.js turns the word into `projectorsend`. Only
+    /// the show's page, the first: a projector's own page told the same would open another.
+    func askPage() {
+        guard let web = pages().first else { return }
+        var said = details(for: web)
+        said["send"] = true
+        web.evaluateJavaScript(Bridge.emit(channel: "screens", payload: said, door: "__cgNativeScreens"), completionHandler: nil)
     }
 
     // MARK: A window the page opens
@@ -156,7 +184,7 @@ final class Projectors {
         made.setFrame(made.frameRect(forContentRect: frame), display: true)
         all.append(Projector(window: made, on: nil, system: false))
         note("made (Metal)", made)
-        if let wall = Screens.wall(displays, show: show) { cover(made, on: wall.id) }
+        if let wall = Screens.wall(displays, show: show, pick: pick()) { cover(made, on: wall.id) }
         made.orderFront(nil)
         return made
     }
@@ -203,6 +231,16 @@ final class Projectors {
             cover(newest.window, on: on)
         }
         return true
+    }
+
+    /// The Projector menu's "Put the Show on the Projector": the newest projector on the
+    /// wall `Screens.wall` picks, from wherever it is, and laid again if it is there
+    /// already, since this is what is pressed when the picture looks wrong. With no
+    /// projector open the page is asked to open one.
+    func fillWall() {
+        guard let newest = all.last else { return askPage() }
+        note("fill the wall", newest.window)
+        if let wall = Screens.wall(Self.displays(), show: showScreen, pick: pick()) { cover(newest.window, on: wall.id) }
     }
 
     /// Cover a wall edge to edge, above its menu bar and Dock.
@@ -255,12 +293,16 @@ final class Projectors {
         tellPages()
         let now = displays ?? Self.displays()
         for p in all {
-            switch Screens.placement(on: p.on, displays: now, show: showScreen) {
+            // Where a window that covers a wall is now, for a wall that changed its resolution
+            // under it. One in macOS's own full screen is macOS's to resize.
+            let covering = p.on != nil && !p.system && !p.window.styleMask.contains(.fullScreen)
+            switch Screens.placement(on: p.on, displays: now, show: showScreen, pick: pick(), frame: covering ? Self.rect(p.window.frame) : nil) {
             case .fill(let id): cover(p.window, on: id)
             case .park: park(p.window)
             case .stay: break
             }
         }
+        changed?()
     }
 
     /// For the check: each projector's frame, whether it covers its screen, and its level.

@@ -1,0 +1,336 @@
+name: PR status
+
+# The bookkeeping GitHub does around a pull request, in one file. It was three
+# (`ready.yml`, `closed.yml`, `hold.yml`) until the audit of 2026-12-24 found
+# that together they were about half of every run the repository started,
+# most of them with nothing to do (PLAN.md, the dev audit's fix 5).
+#
+# Folding the files does not by itself start fewer runs: GitHub starts one per
+# event per workflow. What does is that the hold job lost its trigger. It ran
+# after every deploy on main to answer the red `Main not held red` status it
+# used to leave on open PRs (19ak-77 stopped posting it); on 2026-12-25 no
+# open PR carried one any more, so it now runs by hand only.
+#
+# Every job says which event it answers in its `if:`, because the events are
+# now shared. The two that stop a closed PR's runs need one thing more: their
+# concurrency groups are real groups only on `closed`. On any other event they
+# name a group of their own, so a push can never join the group of the Checks
+# run it has just started and cancel it, whatever GitHub does with the group of
+# a skipped job.
+#
+# ── Says a green head (jobs green, pushed) ──
+#
+# Says, on the PR itself, the moment an Antigravity PR's head is green.
+#
+# PLAN.md 19al (first written as #450, closed unmerged and rebuilt on
+# 2026-11-07's main). What went wrong on 2026-10-24: Antigravity finishes a run on the owner's Mac,
+# pushes, and CI takes 30 to 60 minutes. Nothing on GitHub said when that run
+# turned green, so a Claude session learnt it only from the Mac watcher, which
+# relayed "ready" to the coordinator, which started the review. The watcher's
+# waiting loop died that morning and two finished PRs sat green and unnoticed
+# for two hours. A process on a laptop that sleeps is the wrong place for the
+# one signal everything after it waits on; GitHub already knows the moment
+# `Checks` finishes, and anything subscribed to the PR wakes on a label or a
+# comment.
+#
+# So when a `Checks` run for a pull request finishes green, and the commit it
+# tested is still the PR's head, this adds the `ready-for-review` label and
+# posts one comment that starts with a line meant to be read by a program:
+#
+#   READY #355 18e head 5e68d109ba9b...(all 40 characters)
+#
+# The PR number, the plan item (from the body's `Plan item:` line, or the
+# title's prefix before the colon), and the commit that was green. A reviewer
+# reviews that commit, names it in its verdict, and a merge checks the head is
+# still it (docs/handoff.md, "Ready, review, merge").
+#
+# The label comes off again on the next push (the new head has not been
+# tested) and on a red run of the head. A cancelled run changes nothing: it
+# was superseded by a push, which already took the label off. A re-run that
+# turns a red head green labels it then; a second green run of a head that
+# already has its comment adds no second one.
+#
+# Only for `antigravity/` branches and PRs labelled `review-owed`: Claude Code's
+# own PRs merge on green with the session that opened them watching, and a
+# comment on each would be noise in every one of their threads.
+#
+# `workflow_run` runs with this repository's token whatever branch the PR came
+# from, so nothing here checks out or runs the PR's code, and the PR's title,
+# body and branch name (anyone with a PR can write them) reach the shell only
+# through environment variables, never through `${{ }}` in a script. The plan
+# item is cut to letters, digits, `.` and `-` before it goes into the comment.
+#
+# It never runs a Mac shard, so `scripts/reach.mjs` lists it with the other
+# workflows that do not reach one, and a PR touching only this file skips them.
+#
+# The push job is skipped, not run, on a PR that carries no label to take off:
+# `synchronize` fires on every push to every PR, and a job that starts a runner
+# to print "not labelled" on each of them is a line of noise in every PR's
+# checks and a minute of ubuntu each time.
+#
+# ── A closed PR stops its runs (jobs checks, ios) ──
+#
+# When a pull request is merged or closed, its `Checks` and `iPhone app` runs
+# that are still queued or running have nothing left to decide: the merge has
+# happened, and the deploy runs its own checks unless `scripts/deploygate.sh`
+# finds a green run that already finished. Yet they kept their place in the
+# macOS queue and then held a runner for their full length. On 2026-10-03 at
+# 19:14 UTC, #204 had been merged for an hour while its last push's four Mac
+# shards were still queued and running, in front of the deploy that #204's own
+# merge had started.
+#
+# GitHub cancels a run when another run enters the same concurrency group
+# with `cancel-in-progress`, and concurrency groups are shared by every
+# workflow in the repository. So each job below joins the group the run it
+# stops is in, spelled out by hand. A PR's own runs evaluate `github.ref` to
+# `refs/pull/<n>/merge`, but the closed event of a *merged* PR does not: its
+# `github.ref` is the base branch. The first version here wrote
+# `${{ github.ref }}` on the strength of GitHub's docs, and on #234's own merge
+# (2026-10-03 22:59 UTC) its jobs logged "joined checks-Checks-refs/heads/main",
+# a group no PR run is ever in, and went green because nothing happened to be
+# running. So the ref is built from the PR's number, which every activity
+# type carries:
+#
+#   checks.yml   checks-${{ github.workflow }}-${{ github.ref }}, where its
+#                github.workflow is its name, "Checks", and its github.ref
+#                refs/pull/<n>/merge
+#   ios.yml      ios-${{ github.ref }}
+#
+# The stopping is done here rather than by adding `closed` to checks.yml's own
+# triggers, because the deploy gate trusts any green pull-request `Checks` run
+# whose title names the tree being deployed; a closed event's run with every
+# job skipped would finish green having tested nothing. This workflow is not
+# `Checks`, so the gate never reads it. A cancelled run is never green, so the
+# gate falls back to running the checks itself. That loses nothing in the usual
+# case: the gate reads the runs once, when the merge's deploy starts, and a run
+# still going at the merge has not finished by then. The one case it costs is a
+# deploy left pending behind an earlier deploy, whose gate would have found the
+# run green had it been let finish; the deploy then runs its four Mac shards
+# where the PR run would have run its remaining ones.
+#
+# If a group's spelling changes in checks.yml or ios.yml, change it here too,
+# or this stops nothing. `npm run closedruns` (in Measure) holds the three
+# files to the same spelling before a merge, and each job below goes red after
+# one if a run it was meant to stop is still going.
+#
+# ── The hold on main (job hold) ──
+#
+# Says whether main is held (the same check red on two main deploys running;
+# PLAN.md 19am, the rule and why are at the top of scripts/mainhold.mjs), and
+# answers the red commit status this workflow used to leave on pull requests.
+#
+# What it was. From 2026-11-09 it posted the hold on every open PR as a commit
+# status, `Main not held red`: red on all of them while main was held, green on
+# the one labelled `fixes-main`. The status was advisory (19am-2 declined) and
+# never stopped a merge. From 2026-12-19, with every Mac shard red on every full
+# deploy, it put a red cross on every open PR for five days, whatever the PR
+# changed, and on 2026-12-24 the owner chose to take the mark off pull requests
+# (19ak-77). Nothing posts a red status now.
+#
+# What it does. A status cannot be deleted, only answered by a newer one of the
+# same name, so `mainhold.mjs --post` posts a green `Main not held red` on each
+# open PR's head that still carries the red one (one GraphQL read of the open
+# PRs), then prints the hold, which is where a session reads it from this run's
+# log as it would from `npm run mainhold`.
+#
+# When it runs. By hand only (the note at the top says why).
+#
+# The job is not named like the status. A job named `Main not held red` would
+# show a check run of that name on a commit beside the status.
+#
+# No job here runs a Mac shard, so `scripts/reach.mjs` lists this file with the
+# other workflows that do not reach one.
+
+on:
+  workflow_run:
+    workflows: [Checks]
+    types: [completed]
+  pull_request:
+    types: [synchronize, closed]
+  workflow_dispatch:
+
+# Read-only at the top (`npm run cisecrets` holds every workflow to it); each
+# job asks for what it needs.
+permissions:
+  contents: read
+
+jobs:
+  green:
+    name: Label a green head
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure')
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Label and say so
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          set -euo pipefail
+          # The run's own list of PRs is empty for some pushes; the branch
+          # finds the open PR then.
+          pr="${RUN_PR:-}"
+          if [ -z "$pr" ]; then
+            pr=$(gh pr list --head "$RUN_BRANCH" --state open --json number --jq '.[0].number // empty')
+          fi
+          if [ -z "$pr" ]; then echo "no open PR for this run"; exit 0; fi
+
+          view=$(gh pr view "$pr" --json state,headRefOid,headRefName,title,body,labels)
+          state=$(jq -r .state <<<"$view")
+          head=$(jq -r .headRefOid <<<"$view")
+          ref=$(jq -r .headRefName <<<"$view")
+          owed=$(jq -r '[.labels[].name] | index("review-owed") != null' <<<"$view")
+          if [ "$state" != OPEN ]; then echo "#$pr is $state"; exit 0; fi
+          case "$ref" in antigravity/*) ;; *) [ "$owed" = true ] || { echo "#$pr: not Antigravity's, no review owed"; exit 0; } ;; esac
+          if [ "$head" != "$RUN_SHA" ]; then
+            echo "#$pr: this run tested $RUN_SHA, the head is now $head; the head's own run decides"
+            exit 0
+          fi
+
+          gh label create ready-for-review --color 0e8a16 \
+            --description "Checks are green on the PR's current head" 2>/dev/null || true
+
+          if [ "$CONCLUSION" != success ]; then
+            gh pr edit "$pr" --remove-label ready-for-review 2>/dev/null || true
+            echo "#$pr: head $head is red; not ready"
+            exit 0
+          fi
+
+          item=$(jq -r '.body // ""' <<<"$view" | grep -m1 -oiP '^\s*plan item:\s*\K\S+' || true)
+          if [ -z "$item" ]; then item=$(jq -r .title <<<"$view" | sed -n 's/^\([^: ]*\):.*/\1/p'); fi
+          item=$(printf '%s' "$item" | tr -cd 'A-Za-z0-9.-' | cut -c1-24)
+          line="READY #$pr ${item:-none} head $head"
+
+          gh pr edit "$pr" --add-label ready-for-review
+          if gh pr view "$pr" --json comments --jq '.comments[].body' | grep -qE "^READY #$pr .*head $head"; then
+            echo "$line (already said)"
+            exit 0
+          fi
+          printf '%s\n\n%s\n' "$line" \
+            "Checks are green on this head ([run]($RUN_URL)). Review this commit and name it in the verdict; a push takes the label off (docs/handoff.md, \"Ready, review, merge\")." \
+            | gh pr comment "$pr" --body-file -
+          echo "$line"
+
+  pushed:
+    name: A push is not tested yet
+    if: >-
+      github.event_name == 'pull_request' && github.event.action == 'synchronize' &&
+      contains(github.event.pull_request.labels.*.name, 'ready-for-review')
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Take the label off
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh pr edit "$PR" --remove-label ready-for-review
+
+  # Each job joins its group, which is all the cancelling there is, then looks:
+  # it waits for the stopped run to end and fails if any run of that workflow
+  # on the PR's head is still queued or running three minutes later. Without
+  # this a group spelt wrong, or a GitHub behaviour this relies on changing,
+  # would leave every job here green and every stale run going.
+  checks:
+    name: Stop its Checks
+    if: github.event_name == 'pull_request' && github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    concurrency:
+      group: ${{ github.event.action == 'closed' && format('checks-Checks-refs/pull/{0}/merge', github.event.pull_request.number) || format('pr-status-idle-{0}', github.run_id) }}
+      cancel-in-progress: true
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WORKFLOW: checks.yml
+      GROUP: checks-Checks-refs/pull/${{ github.event.pull_request.number }}/merge
+      HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Nothing of it is left queued or running
+        run: |
+          echo "PR #${{ github.event.number }} closed; joined $GROUP to stop its $WORKFLOW runs on ${HEAD:0:7}."
+          for _ in $(seq 18); do
+            sleep 10
+            left=$(curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/runs?event=pull_request&head_sha=$HEAD&per_page=30" \
+              | jq -r '[.workflow_runs[] | select(.status != "completed") | .html_url] | join(" ")')
+            [ -z "$left" ] && { echo "No $WORKFLOW run on ${HEAD:0:7} is queued or running."; exit 0; }
+            echo "Still going: $left"
+          done
+          echo "::error::$WORKFLOW runs on ${HEAD:0:7} still going three minutes after joining $GROUP: $left"
+          exit 1
+
+  ios:
+    name: Stop its iPhone app build
+    if: github.event_name == 'pull_request' && github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    concurrency:
+      group: ${{ github.event.action == 'closed' && format('ios-refs/pull/{0}/merge', github.event.pull_request.number) || format('pr-status-idle-{0}', github.run_id) }}
+      cancel-in-progress: true
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WORKFLOW: ios.yml
+      GROUP: ios-refs/pull/${{ github.event.pull_request.number }}/merge
+      HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Nothing of it is left queued or running
+        run: |
+          echo "PR #${{ github.event.number }} closed; joined $GROUP to stop its $WORKFLOW runs on ${HEAD:0:7}."
+          for _ in $(seq 18); do
+            sleep 10
+            left=$(curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/runs?event=pull_request&head_sha=$HEAD&per_page=30" \
+              | jq -r '[.workflow_runs[] | select(.status != "completed") | .html_url] | join(" ")')
+            [ -z "$left" ] && { echo "No $WORKFLOW run on ${HEAD:0:7} is queued or running."; exit 0; }
+            echo "Still going: $left"
+          done
+          echo "::error::$WORKFLOW runs on ${HEAD:0:7} still going three minutes after joining $GROUP: $left"
+          exit 1
+
+  hold:
+    name: Answer the old mark, print the hold
+    if: github.event_name == 'workflow_dispatch'
+    concurrency:
+      group: main-hold
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: scripts/mainhold.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Answer the red marks left on open PRs, then print the hold
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/mainhold.mjs --post
