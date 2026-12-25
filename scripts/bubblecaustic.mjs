@@ -19,8 +19,9 @@
  * liquid to the glass and out into the room, and is read where it crosses the
  * plane the lens is focused on. The shader bends the whole ray at the bubble's
  * middle plane, a shortcut it states, so the two agree closely on the real lens
- * and less closely once the dial has opened the lens far past a real one; both
- * bars are written from that difference and not from what the shader read.
+ * and less closely once the dial has opened the lens far past a real one. The
+ * bars sit between what the two read (0.001 and 0.006 of the bubble's light) and
+ * the nearest a wrong focus comes (0.022 and 0.087).
  *
  * What is read: the pass's own target, on the app's own plate in the lab, at two
  * dial values, for three bubbles that sit off the plate's middle by different
@@ -56,8 +57,8 @@ const BULB = 0.9 * LENS;
 const LAMP = 0.02;
 /** The dial's two readings: how far past the bubble it focuses, 8 tanh(4 dial / 8) mm, and the aperture. */
 const DIALS = [
-  { dial: 0.5, throwMm: 1.959, na: 0.25, bar: 0.03, name: 'on the real lens (Bubble Glow 0.5)' },
-  { dial: 1, throwMm: 3.697, na: 0.95, bar: 0.08, name: 'on the lens opened past real (Bubble Glow 1)' },
+  { dial: 0.5, throwMm: 1.959, na: 0.25, bar: 0.01, name: 'on the real lens (Bubble Glow 0.5)' },
+  { dial: 1, throwMm: 3.697, na: 0.95, bar: 0.02, name: 'on the lens opened past real (Bubble Glow 1)' },
 ];
 /** Bubbles: a small ball, a ball's worth over the gap, a wide pancake. */
 const BUBBLES = [
@@ -65,8 +66,16 @@ const BUBBLES = [
   { u: 0.63, v: 0.42, cells: 3 },
   { u: 0.47, v: 0.68, cells: 8 },
 ].map((b) => ({ ...b, mm: b.cells * CELL }));
-/** Circles the light is counted in, as millimetres past the outline (and one half way out inside it). */
-const PAST = [0, 0.3, 0.8, 1.6, 3, 6];
+/**
+ * Circles the light is counted in, in millimetres. Four of them stand inside the
+ * wall's own depth, because that is the only place the real lens moves a big
+ * bubble's light: counted at the outline and past it alone, an 8 cell bubble
+ * focused the wrong way read 0.003 from the right one and passed.
+ */
+const circlesOf = (R) => {
+  const L = Math.min(R, HALF_GAP);
+  return [R / 2, ...[0.8, 0.6, 0.4, 0.2].map((q) => R - q * L), ...[0, 0.3, 0.8, 1.6, 3, 6].map((q) => R + q)];
+};
 
 /** Fresnel, unpolarised, from index a to b at an incidence whose sine is s; 1 past the critical angle. */
 function reflected(s, a, b) {
@@ -101,7 +110,7 @@ function ray(r, R, D) {
     const out = snell(d, [-(p[0] - flat) / L, -p[1] / L], 1, N);
     if (!out) return null;
     d = out.d; pass *= out.pass;
-  }
+  } else pass *= (1 - reflected(0, N, 1)) ** 2; // Straight through the flat middle, which is still two faces of glassy liquid and air.
   // Down to the glass, then out to the room's index; the glass between is a flat sheet and bends nothing in the end.
   if (d[1] <= 0) return null;
   p = [p[0] + ((HALF_GAP - p[1]) * d[0]) / d[1], HALF_GAP];
@@ -146,7 +155,7 @@ function trace(R, D, na, circles) {
 }
 
 const { page, close } = await openLab();
-const read = await page.evaluate(async ({ bubbles, dials, past, DISH }) => {
+const read = await page.evaluate(async ({ bubbles, dials, DISH }) => {
   // The pass's own target, by its label: the app keeps no door to it, and the check should not need one.
   let tex = null, device = null;
   const make = GPUDevice.prototype.createTexture;
@@ -184,7 +193,7 @@ const read = await page.evaluate(async ({ bubbles, dials, past, DISH }) => {
     await buf.mapAsync(GPUMapMode.READ);
     const v = new Uint16Array(buf.getMappedRange()), mm = DISH / side;
     const out = bubbles.map((b) => {
-      const circles = [b.mm / 2, ...past.map((q) => b.mm + q)], got = circles.map(() => 0);
+      const circles = b.circles, got = circles.map(() => 0);
       let all = 0, dyed = 0, mx = 0, my = 0;
       const far = b.mm + 14, x0 = Math.floor((b.u * DISH - far) / mm), y0 = Math.floor((b.v * DISH - far) / mm), k = Math.ceil((2 * far) / mm);
       for (let y = y0; y < y0 + k; y += 1) for (let x = x0; x < x0 + k; x += 1) {
@@ -208,8 +217,8 @@ const read = await page.evaluate(async ({ bubbles, dials, past, DISH }) => {
   for (const d of dials) { const p = await shot({ bubbleGlow: d.dial }, eye); light.push(await landed()); seen.push(rings(p)); }
   const back = await shot({ bubbleGlow: 0 }, eye);
   const up = await shot({ projectorFocus: 0.55 }, eye), down = await shot({ projectorFocus: 0.45 }, eye);
-  return { atRest, light, plain: rings(p0), seen, backOff: same(p0, back), up: rings(up), down: rings(down), pxPerMm: SIZE * 4 / DISH };
-}, { bubbles: BUBBLES, dials: DIALS, past: PAST, DISH });
+  return { atRest, light, plain: rings(p0), seen, backOff: same(p0, back), up: rings(up), down: rings(down), pxPerMm: SIZE * 4 * 1.5 / DISH };
+}, { bubbles: BUBBLES.map((b) => ({ ...b, circles: circlesOf(b.mm) })), dials: DIALS, DISH });
 await close();
 
 const worst = (a, b) => a.reduce((m, v, i) => Math.max(m, Math.abs(v - b[i])), 0);
@@ -223,7 +232,7 @@ for (const [i, d] of DIALS.entries()) {
     const back = trace(b.mm, -d.throwMm, d.na, m.circles), dead = trace(b.mm, 0, d.na, m.circles);
     check(`a ${b.cells} cell bubble's light lands where the trace puts it, ${d.name}`, worst(m.got, t.got) <= d.bar, `worst circle off by ${f2(worst(m.got, t.got))} of the light on the bubble (at most ${d.bar}); focused the other way the trace is ${f2(worst(m.got, back.got))} off, dead on ${f2(worst(m.got, dead.got))}`);
     check(`  and the two other focuses would miss that bar`, worst(m.got, back.got) > d.bar && worst(m.got, dead.got) > d.bar);
-    check(`  and none of it is made or lost`, Math.abs(m.all - t.all) <= 0.02, `${f2(m.all)} of the light on the bubble drawn, ${f2(t.all)} traced (within 0.02)`);
+    check(`  and none of it is made or lost`, Math.abs(m.all - t.all) <= 0.01, `${f2(m.all)} of the light on the bubble drawn, ${f2(t.all)} traced (within 0.01)`);
     check(`  and it is centred on the bubble`, m.off <= m.mm, `${f2(m.off)} mm off (at most a texel, ${f2(m.mm)})`);
   }
 }

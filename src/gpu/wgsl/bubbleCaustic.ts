@@ -81,7 +81,13 @@ fn faceBack(ci: f32, ct: f32, n: f32) -> f32 {
   return 0.5 * (rs * rs + rp * rp);
 }
 
-/** A ray through the wall where its slope's sine is s: its sine in the room, and the share of its light that gets there. */
+/**
+ * A ray through the wall where its slope's sine is s: its sine in the room,
+ * and the share of its light that gets there. The dish's outer face counts
+ * against a ray going straight out, as lib faceLeaves does for the drawn
+ * bubble: the clear liquid beside it pays that face too, and the lamp's own
+ * level is already what is left after it.
+ */
 fn bent(s: f32, n: f32) -> vec2f {
   let st = n * s;
   if (st >= 1.0) { return vec2f(1.0, 0.0); }
@@ -90,7 +96,8 @@ fn bent(s: f32, n: f32) -> vec2f {
   if (sinOut >= 0.999) { return vec2f(1.0, 0.0); }
   let back = faceBack(sqrt(1.0 - s * s), sqrt(1.0 - st * st), n);
   let outBack = faceBack(sqrt(1.0 - sinIn * sinIn), sqrt(1.0 - sinOut * sinOut), n);
-  return vec2f(sinOut, (1.0 - back) * (1.0 - back) * (1.0 - outBack));
+  let straight = faceBack(1.0, 1.0, n);
+  return vec2f(sinOut, (1.0 - back) * (1.0 - back) * (1.0 - outBack) / (1.0 - straight));
 }
 
 /** The gap (x, field units) and the oil's share (y) at uv: packView's words, wgsl/plate/view.ts viewTexel. */

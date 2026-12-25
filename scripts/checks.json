@@ -9412,6 +9412,25 @@
       ]
     },
     {
+      "name": "The light a bubble bends lands where a ray trace puts it",
+      "shard": "lab51",
+      "run": "npm run bubblecaustic",
+      "minutes": 0.7,
+      "timeout": 8,
+      "why": [
+        "PLAN 38h-16al (scripts/bubblecaustic.mjs). Bubble Glow and Projector Focus draw",
+        "where a bubble's bent light lands. A glow that is simply too bright looks better",
+        "than a right one, so the pass's own target is counted in eleven circles round each",
+        "of three bubbles and held to a trace that shares no code with it: 0.001 of the",
+        "light off on the real lens (bar 0.01), 0.006 past real (bar 0.02), where the lens",
+        "focused the other way or dead on the bubble reads 0.022 and more. Then the picture:",
+        "nothing changes at 0, the ring lifts at a half, the dye outside brightens at 1, and",
+        "racking the focus changes a bubble. On main the pass is missing and six of its lines",
+        "fail. About 25 s on SwiftShader, so 0.4 x 1.65 = 0.7 minutes, in lab51 (8.0 of",
+        "PART_ROOM's 18)."
+      ]
+    },
+    {
       "name": "Off the thin gap a bubble's dye goes into the liquid's level, and a popped hole fills",
       "shard": "lab20",
       "run": "npm run bubblelevel",
