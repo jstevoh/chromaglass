@@ -15,6 +15,7 @@ import { useEarView } from '../hooks/useEarView';
 import { publishRoom, setEarView, setLiveAudioReader } from './earNow';
 import { publishMedia, setMediaDoor } from './mediaNow';
 import { onShowWarning, showWarningElapsed } from '../lib/showWarning';
+import { standbyOn, subscribeStandby } from '../lib/liveStandby';
 import { extrasOf, isUserPresetId, loadUserPresets } from '../lib/userPresets';
 
 /**
@@ -199,12 +200,14 @@ export function useCastFeed({
     if (withMark) {
       send({ type: 'mark', dataUrl: markUrlRef.current });
       if (elapsedMs !== null) send({ type: 'show-warning', elapsedMs });
+      send({ type: 'standby', on: standbyOn() });
     }
     if (mirrorCountRef.current > 0) {
       relaySendRef.current?.({ type: 'cast', message: { type: 'state', state } });
       if (withMark) {
         relaySendRef.current?.({ type: 'cast', message: { type: 'mark', dataUrl: markRelayUrlRef.current } });
         if (elapsedMs !== null) relaySendRef.current?.({ type: 'cast', message: { type: 'show-warning', elapsedMs } });
+        relaySendRef.current?.({ type: 'cast', message: { type: 'standby', on: standbyOn() } });
       }
     }
   }, []);
@@ -215,6 +218,15 @@ export function useCastFeed({
   useEffect(() => onShowWarning(() => {
     if (!castingRef.current && mirrorCountRef.current === 0) return;
     const message: CastMessage = { type: 'show-warning', elapsedMs: showWarningElapsed() };
+    if (castingRef.current) castSendRef.current(message);
+    if (mirrorCountRef.current > 0) relaySendRef.current?.({ type: 'cast', message });
+  }), []);
+
+  // The stand-by card goes to the wall the same way, on every press (PLAN
+  // 54r-0c-2). The Metal wall is not on this channel: `metalProjector.ts`
+  // listens for the press itself and asks that wall to play the card.
+  useEffect(() => subscribeStandby(() => {
+    const message: CastMessage = { type: 'standby', on: standbyOn() };
     if (castingRef.current) castSendRef.current(message);
     if (mirrorCountRef.current > 0) relaySendRef.current?.({ type: 'cast', message });
   }), []);

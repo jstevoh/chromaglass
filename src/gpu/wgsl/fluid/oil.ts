@@ -1,7 +1,8 @@
 /**
  * The oil (the mix field) and Oil Bodies: a hand's carry, what lands in a body
- * and how it partitions, the cap at full, Marangoni, and the oil's update and
- * smoothing. Its capillary force and the rim are in `capillary.ts`.
+ * and how it partitions, the cap at full, and the oil's update and smoothing.
+ * Its Marangoni passes are in `marangoni.ts`, and its capillary force and the
+ * rim are in `capillary.ts`.
  *
  * Kernels moved here from `wgsl/fluid.ts` as they were (PLAN 19ai-6); that file's
  * header says what the WGSL port changes everywhere, and `KERNELS` there is still
@@ -246,12 +247,157 @@ fn astray(f: f32) -> f32 { return 1.0 - smoothstep(0.02, 0.1, f); }
   that the evening-out carries it to the nearest cell that has some.
 */
 const E = 0.001;
+/*
+  Where the oil's colour that is astray is pulled: to the oil nearest it,
+  through the one face that leads there (PLAN 47z-1d).
+
+  What was reported: a drop inside another drop (the Splodascope's compound
+  drops: a hole of water in a drop of one colour, with a drop of another in
+  it) goes dark where they meet. What was measured (\`npm run compounddrop\`,
+  192², the look's own step, nothing stirring, the water film between the
+  two four cells wide and open the whole time): the film was drawn as the
+  water it is. What darkened was the host, an olive halo round the hole
+  (0.454 by the hole against 0.594 clear of it at 10 s), and it was the
+  inner drop's colour in the host's oil: 24.8% of the inner drop's colour
+  was in the host after 10 s and 43.5% after 20 s, a steady 2.5% of it a
+  second for as long as the two sat there, with 1.3% of the host's come the
+  other way. No liquid crossed (each drop's oil stayed 0.995 or more, the
+  film's fullest cell 0.15), so it was this pass.
+
+  The drift below took a stray colour up the wide blur of the oil, through
+  every face that climbed it. A blur four cells wide is the right guide for
+  a colour lost in open water, and the wrong one in a film between two
+  bodies: it is weighted by how much oil lies within its width, so it leans
+  to the bigger body, not the nearer. In the film's emptiest cell on the
+  inner drop's own side the blur read 0.406 toward the host and 0.386
+  toward the drop the colour had just left, 1.7 cells away. So the colour
+  that the carry smeared a cell into the film each step was sent on to the
+  host. With the drift of the oil's colour switched off, 10.3% crossed in
+  10 s instead of 24.8%; the rest was the levelling (see \`go\` below).
+
+  What a dye does: an oil's dye dissolved a little way into water goes back
+  into oil at the interface it reaches first, which is the nearest one; how
+  big the body behind that interface is does not come into it. The oil's
+  own share says which way that is as soon as there is any oil in reach (a
+  body's tail falls off over a few cells), and the blur says it only
+  beyond that. So the pull is the blur plus NEAR_OIL times the cell's own
+  oil: with a rim's tail changing by a hundredth of the oil or more from
+  one cell to the next and the blur by 0.03 to 0.06, eight lets the oil
+  beside a cell outweigh the blur wherever there is some, and leaves the
+  blur to guide where there is none. And the colour goes through the one
+  face that climbs the pull most, not shared among every face that climbs
+  it at all: shared, a cell in the middle of the film gave to both bodies.
+  With both (and the levelling's gate), 0.12% of the inner drop's colour is
+  in the host at 10 s. The water's colour drifts as it did (down the blur):
+  a film of oil between two waters would want the same, and is not laid by
+  anything yet.
+
+  That held for 10 s and not for 40. Two things were left, each measured
+  on the same plate. The first was the rate. The drift moved a fifth of a
+  stray cell's colour a pass, inside the levelling's cap, and the carry
+  smears a body's colour into the film every step: where the film had
+  thinned to one cell of near-water between the two tails, that cell held
+  a standing stock at the body's own concentration (0.028 to 0.052 of a
+  cell's worth; about 35% of it went home a step), and the same smear
+  carried the stock on into the host's tail. 0.74% of the inner drop's
+  colour was in the host at 30 s and 2.1% at 40 s. So a stray colour goes
+  home at DRIFT_HOME, nine tenths a pass, through its one face: 0.07% at
+  30 s. That is outside the levelling's fifth, and safe there, because a
+  cell that is astray levels nothing (the gate at \`across\` below is shut
+  under a tenth of oil), so its one face is all it gives through.
+
+  The second was which oil is home. In that run the inner drop then crept
+  toward the host's wall (see the plan log: nothing stirs it, and where it
+  goes differs from run to run), and from 30 s to 40 s the leak jumped
+  from 0.07% to 2.9% with no stock left in the film to explain it. Where
+  the film is one cell wide, or runs diagonally so a cell of it touches
+  both tails, the highest pull is simply the fuller neighbour: the host's
+  wall at 0.59 of oil against the drop's tail at 0.13. Fullness says where
+  oil is, not whose colour this is, and the colour the advancing drop
+  smeared into that cell was handed to the host nine tenths a pass. The
+  colour itself says whose it is: a dye left in the film by the smear is
+  the colour of the oil it came from. So the face is chosen first by how
+  well the neighbour's oil matches the stray colour (likeOil, the cosine
+  between the two), and by the pull only among neighbours that match
+  equally: a neighbour with no oil colour of its own, or one that is
+  itself a tail, raises no objection (it matches as 1), so across open
+  water and along a chain of tails the pull still guides as before, and
+  between bodies of one colour nothing changes. With it, 0.07% of the
+  inner drop's colour is in the host at 40 s and 0.03% of the host's in
+  the drop, and the host by the hole is drawn 0.978 of its own luminance.
+  Two colours closer than SAME_COLOUR (a cosine within 0.02) are not told
+  apart, and a cell holding both bodies' smear goes whole to the better
+  match; both are limits of a repair. The repair itself stands in for a
+  carry that would move an oil's colour only with the oil's own flux
+  (PLAN 47z-1d-carry in the log), which is the real law and outside this
+  pass.
+
+  Each face's exchange must still be computed the same from both of its
+  cells, or colour is made or lost: so every pull is formed by pullOf from
+  the same two texel reads, and the giver's steepest climb is found by the
+  same function whichever cell asks, from that cell's own colour and its
+  four neighbours'. It reads those neighbours' colours as well as their
+  oil, and is called only for a cell that holds oil colour with almost no
+  oil.
+*/
+const NEAR_OIL = 8.0;
+const DRIFT_HOME = 0.9;
+fn pullOf(r: f32, f: f32) -> f32 { return r + NEAR_OIL * f; }
+fn pull(p: vec2i) -> f32 {
+  let c = clampP(p, S.n);
+  return pullOf(textureLoad(reachT, c, 0).r, clamp(textureLoad(mixT, c, 0).r, 0.0, 1.0));
+}
+const SAME_COLOUR = 0.02;
+// How well a neighbour's oil matches a stray cell's colour: the cosine between
+// the two colours where the neighbour is oil with colour of its own, and 1 (no
+// objection) where it has none to compare or is itself only a tail.
+fn likeOil(oc: vec4f, d: vec2i) -> f32 {
+  let s = share(d);
+  let nc = length(oc);
+  let nd = length(s.o);
+  if (astray(s.f) > 0.0 || nc < 1e-12 || nd < 1e-12) { return 1.0; }
+  return dot(oc, s.o) / (nc * nd);
+}
+// The one face a cell's stray oil colour leaves through, among those it may
+// give to (the faces main() uses: inside the grid, never across the thin
+// gap's open rim): the neighbour whose oil is its colour, and among those
+// that match equally (within SAME_COLOUR) the one with the highest pull, the
+// first of them in main()'s order where two tie, so a cell never gives
+// through two faces. Returns that neighbour's pull and its place in the
+// order (-1, -1 if none).
+fn steepest(c: vec2i) -> vec2f {
+  let n = i32(S.n);
+  let offs = array<vec2i, 4>(vec2i(1, 0), vec2i(-1, 0), vec2i(0, 1), vec2i(0, -1));
+  let oc = share(c).o;
+  var ms = array<f32, 4>(-2.0, -2.0, -2.0, -2.0);
+  var top = -2.0;
+  for (var i = 0; i < 4; i++) {
+    let d = c + offs[i];
+    if (d.x < 0 || d.y < 0 || d.x >= n || d.y >= n) { continue; }
+    if (S.thinGap > 0.5 && pastOpenRim(c) != pastOpenRim(d)) { continue; }
+    ms[i] = likeOil(oc, d);
+    top = max(top, ms[i]);
+  }
+  var m = vec2f(-1.0, -1.0);
+  for (var i = 0; i < 4; i++) {
+    if (ms[i] < -1.5 || ms[i] < top - SAME_COLOUR) { continue; }
+    let v = pull(c + offs[i]);
+    if (v > m.x) { m = vec2f(v, f32(i)); }
+  }
+  return m;
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let n = i32(S.n);
   let h = share(p);
   let rh = reach(p);
+  let ph = pullOf(rh, h.f);
+  // This cell's oil colour is astray (some colour, almost no oil): then, and
+  // only then, the one face it may give through is looked for.
+  let strayH = astray(h.f) > 0.0 && any(h.o > vec4f(0.0));
+  var bh = -1;
+  if (strayH) { bh = i32(steepest(p).y); }
   var w = h.w;
   var o = h.o;
   let offs = array<vec2i, 4>(vec2i(1, 0), vec2i(-1, 0), vec2i(0, 1), vec2i(0, -1));
@@ -303,12 +449,44 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       wide, a third of the oil or so from one to the next); along the rim and
       inside, where the oil hardly changes, the colours stay where the flow
       put them, as two oils' dyes do (OIL_DYE_DIFFUSION, the inside rate).
+
+      And only where both cells have oil (PLAN 47z-1d; what was reported
+      and measured is at NEAR_OIL above). The concentration o/(f + E) means
+      something only where there is oil to hold it. A sharp rim drawn on a
+      grid has a tail, and across a film of water four cells wide between
+      two drops the tails of both meet at 0.004 to 0.016 of oil: cells this
+      pass already calls astray, water with a trace, and no bridge of oil. Yet
+      the face from a cell at 0.05 to one at 0.005 is a step of the oil
+      across an edge, so the levelling ran there, filled the film's emptiest
+      cell to the inner drop's concentration, and the next face handed it to
+      the host's tail: a dye that dissolves in oil and not in water, crossing
+      four cells of water.
+      With this levelling and the drift both off, 2.6% of the inner drop's
+      colour reached the host in 10 s instead of 24.8% (and 19.5% sat
+      stranded in the film, which is what the drift is for); with the
+      levelling gated and the old drift, 3.8%. The gate opens where
+      astray ends, from a tenth of oil in the lesser cell to a fifth, so
+      the two rules hand over to each other with no cell under both: under
+      a tenth a colour is astray, in part or whole, and drifts home; from a
+      tenth up it is in its liquid and levels with it. Opened lower, over
+      astray's own band (a fiftieth to a tenth), a cell of the film at 0.03
+      to 0.04 still levelled a little with the tails at 0.10 to 0.13 either
+      side of it, and 5.0% of the inner drop's colour was in the host at
+      40 s; opened at a tenth, 2.1%, and the rest was the drift's (NEAR_OIL
+      above). The colour a cell with no oil holds is brought back by the
+      drift, as it was, no longer by this (E above).
     */
-    let go = edge * (h.f + s.f) * 0.5 * min(1.0, 10.0 * abs(h.f - s.f)) + A.a.z * min(h.f, s.f);
+    let lesser = min(h.f, s.f);
+    let rq = reach(q);
+    let pq = pullOf(rq, s.f);
+    let across = smoothstep(0.1, 0.2, lesser) * edge * (h.f + s.f) * 0.5 * min(1.0, 10.0 * abs(h.f - s.f));
+    let go = across + A.a.z * lesser;
     /*
-      Colour astray from its liquid drifts back to it, up (the oil's) or
-      down (the water's) a wide blur of the oil, a fifth of a cell's colour
-      a face at most. Nothing else could bring it back: the flow's transport
+      Colour astray from its liquid drifts back to it, the water's down a
+      wide blur of the oil a fifth of a cell's colour a face at most, the
+      oil's to the oil of its own colour and up the pull, nine tenths a
+      pass through one face (NEAR_OIL and DRIFT_HOME above). Nothing else
+      could bring it back: the flow's transport
       smears the oil's edge and its colour alike every step, Cahn–Hilliard
       sharpens the oil back and not its colour, and a cell with no oil in
       it has no concentration to level. So a faint halo of each body's
@@ -317,17 +495,27 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       oil's own Cahn–Hilliard flux instead made it worse (1.2% against 0.9%
       at 90 steps). Only a cell with almost none of the liquid (astray) is
       moved, so the colour a rim's tail rightly holds stays. Each face's
-      exchange is the giver's, computed the same from both sides, and combined
-      with dispersion before the 0.2 cap so four faces cannot drain > 0.8 of
-      a cell's colour (otherwise w + o < o drops dilute water dye to zero).
+      exchange is the giver's, computed the same from both sides. The
+      water's is combined with dispersion before the 0.2 cap so four faces
+      cannot drain > 0.8 of a cell's colour (otherwise w + o < o drops
+      dilute water dye to zero); the oil's is added after it, and cannot
+      overdraw either: a cell gives it through one face only, nine tenths
+      at most, and where it gives at all (under a tenth of oil) the
+      levelling's gate is shut.
     */
-    let up = clamp(A.b.x * (reach(q) - rh), -0.2, 0.2);
+    let up = clamp(A.b.x * (rq - rh), -0.2, 0.2);
+    let upO = clamp(A.b.x * (pq - ph), -DRIFT_HOME, DRIFT_HOME);
+    var give = 0.0;
+    if (strayH && pq > ph && i == bh) { give = upO * astray(h.f); }
+    var take = 0.0;
+    if (ph > pq && astray(s.f) > 0.0 && any(s.o > vec4f(0.0))) {
+      if (i32(steepest(q).y) == (i ^ 1)) { take = -upO * astray(s.f); }
+    }
     let dw = A.a.x * gw * (s.w / (1.0 - s.f + E) - h.w / (1.0 - h.f + E))
       + max(up, 0.0) * s.w * astray(1.0 - s.f) - max(-up, 0.0) * h.w * astray(1.0 - h.f);
     w += clamp(dw, -0.2 * h.w, 0.2 * s.w);
-    let d_o = A.a.x * go * (s.o / (s.f + E) - h.o / (h.f + E))
-      + max(-up, 0.0) * s.o * astray(s.f) - max(up, 0.0) * h.o * astray(h.f);
-    o += clamp(d_o, -0.2 * h.o, 0.2 * s.o);
+    let d_o = A.a.x * go * (s.o / (s.f + E) - h.o / (h.f + E));
+    o += clamp(d_o, -0.2 * h.o, 0.2 * s.o) + take * s.o - give * h.o;
   }
   /*
     Handed over only where the whole neighbourhood is the one liquid: next to
@@ -394,187 +582,6 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let p = vec2i(id.xy);
   let t = max(textureLoad(dye, p, 0), vec4f(0.0)) + max(textureLoad(oil, p, 0), vec4f(0.0));
   textureStore(dst, p, select(vec4f(0.0), t, finite4(t)));
-}`,
-
-  /*
-    Marangoni flow: what rides the surface is carried away from soap.
-
-    Soap lowers the surface tension, and a surface pulls toward where its
-    tension is higher, so it streams away from the soap at a speed that goes
-    with the tension's gradient: u = −k ∇Γ. It is a surface flow, and a
-    spreading one. Added to the velocity it did not work either way it was
-    tried: before the projection it is a pure gradient and was deleted whole
-    (a soap drop moved no dye), and after it the dye's backtrace, which has
-    no term for a spreading flow, made twice the dye there had been.
-
-    So what rides the surface (the dye, the soap itself, the oil) is moved
-    along that flow directly, in flux form: each face's flux the same from
-    both sides, so the surface thins where it spreads and piles up at the
-    front and nothing is made or lost. The milk-and-soap burst, and the
-    fronts a drop of detergent sends across a plate.
-
-    What drives it is the surface's coverage θ = min(soap, 1), not the
-    soap: a surface holds one monolayer, and the soap over that is in the
-    water as micelles with the tension at its floor (src/gpu/fluid/soap.ts,
-    PLAN 38c). So a pool of strong soap pulls only at its edge, and a plate
-    soaped all over pulls nowhere. The soap itself is moved as the monolayer
-    the surface carries (θ upwind), never the micelles under it, so a strong
-    pool feeds its front at the rate the surface draws it off.
-
-    The dye is not the soap: it is dissolved through the liquid's depth,
-    and a flow of the liquid it is dissolved in cannot concentrate it.
-    Carried at the surface speed whatever the column it landed in already
-    held (as it was until 2026-12-10), the dye heaped wherever the surface
-    flow converged (in the clean water between two soapy bands, at a
-    burst's front) into lines a cell or two thick, three to six times as
-    dense as it was poured; and on a tipped plate a line that dense is
-    heavy over clear water and drips Rayleigh–Taylor fingers, which were
-    the comb on Acid Trip's music film (PLAN 34a-9e, `npm run soapheap`).
-    Nothing physical set the line's width, only the carry's own numerical
-    diffusion, which is why the teeth's spacing went with the grid. In a
-    real layer the liquid a converging surface flow brings goes down and
-    back underneath, so a column fills toward the liquid that arrives and
-    never past it. So a face carries the share min(1, H/dx · (1 − ρ_into /
-    ρ_from)) of the giver's column (ρ the dye's density, .a; the colour in
-    the giver's own proportions): all of it onto clear water, as before,
-    and between two dyed columns the exchange of the roll the surface stress
-    drives, which is as deep as the layer (H, the rest gap, A.b.y in cells):
-    a mixing of D = u·H, the same on every grid. It is why soap no longer
-    blows a hole in an even pool of colour: the columns either side of the
-    hole hold the same, and the return flow brings back what the surface
-    takes (the owner chose dissolved colour, 2026-12-10). Monotone only
-    while u·H·dt is under a quarter of a cell², so the dye takes its own
-    passes per soap substep (soapPlan's [6], SOAP_EXCHANGE_METRES).
-
-    What drives it is bound in .g of `mix`: the mix itself, or with alcohol
-    on the plate the tension both pull it down by (tensionDrive in
-    alcohol.ts, PLAN 42n-1), which is the same number where there is no
-    alcohol. The soap's own spread then carries the soap's monolayer (its
-    own .g, upwind, at most 1), never the drive.
-
-    A.a.x = h / dx (s/m, converts m/s face speed to cells a substep);
-    A.a.y = 1 when what is moved is the mix itself (the soap's own spread,
-    leaving acidity .b for mode 3);
-    2 when it is the ouzo's solvent field, whose ethanol is carried as the
-    dye is, a column through the layer's depth, its exchange read from the
-    ethanol (.g) where the dye's is read from its density (.a);
-    3 when what is moved is the mix's dissolved acidity (.b, signed: + acid,
-    − base), exchanged symmetrically across the layer's depth H by the
-    zero-net-flux Couette–Poiseuille roll (D = |u_s|·H) in sp[6] passes per
-    soap substep, leaving .r, .g and .a untouched;
-    A.a.z = the face speed's CFL cap, cells a substep (soapPlan);
-    A.b.x = the open rim's radius on a thin gap (0 for a closed plate): no
-    face across it carries, since the trough beyond holds the same soapy
-    overflow and there is no clean surface there to pull toward. The grid's
-    own edge cells count as past the rim too, as pastOpenRim
-    (./shared.ts) counts them: on a square grid some sixteen cells a side
-    at the middle of each edge sit inside the 0.5 circle, and the ouzo's
-    solvent pass and the rim's own kernels empty them every step. While
-    rimmed() left them out, the real 38c-1 front speed poured ethanol into
-    them and the rim drained it at once: a resting pool lost 33% in two
-    minutes where Henry's law gives 1.96% (`npm run alcohol` line 3).
-    A.b.y = the dissolved exchange reach, H over dx (modes 0, 2 and 3).
-  */
-  /*
-    Marangoni surface velocity (PLAN 38c-1): the shallow water layer's
-    surface flow accelerated by the tension gradient against viscous drag.
-    Staggered on each cell's east (.x) and north (.y) face, in m/s:
-      ρ δ ∂u/∂t = −Δσ ∇θ − (4μ/h) u
-    with δ = h/3 the upper outflowing layer of the zero-net-flux
-    Couette–Poiseuille profile u(z) = u_s·(z/h)(3z/h − 2), integrated with
-    semi-implicit drag so the step stays stable at every grid and frame
-    rate without capping the front's real speed.
-
-    A.a.x = Δσ · dial · h / (ρ · δ · dx), m/s per unit Δθ;
-    A.a.y = 1 / (1 + h · drag), semi-implicit drag factor;
-    A.a.z = explicit CFL limit in m/s (cfl · dx / h);
-    A.a.w = open rim radius on a thin gap (0 for a closed plate), the
-    grid's edge cells counted past it as in the flux below.
-  */
-  marangoniVel: `${HEAD}
-@group(0) @binding(2) var vel: texture_2d<f32>;
-@group(0) @binding(3) var mix: texture_2d<f32>;
-@group(0) @binding(4) var dst: texture_storage_2d<rgba32float, write>;
-fn gm(p: vec2i, n: i32) -> f32 { return clamp(textureLoad(mix, clamp(p, vec2i(0), vec2i(n - 1)), 0).g, 0.0, 1.0); }
-fn rimmed(q: vec2i) -> bool { let m = i32(S.n); return A.a.w > 0.0 && (length((vec2f(q) + 0.5) / S.n - vec2f(0.5)) >= A.a.w || q.x <= 0 || q.y <= 0 || q.x >= m - 1 || q.y >= m - 1); }
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (!inGrid(id)) { return; }
-  let p = vec2i(id.xy);
-  let n = i32(S.n);
-  let v = textureLoad(vel, p, 0);
-  let ta = gm(p, n);
-  let pR = rimmed(p);
-  var vx = 0.0;
-  var vy = 0.0;
-  if (p.x + 1 < n) {
-    let q = p + vec2i(1, 0);
-    if (!pR && !rimmed(q)) {
-      vx = clamp((v.x - A.a.x * (gm(q, n) - ta)) * A.a.y, -A.a.z, A.a.z);
-    }
-  }
-  if (p.y + 1 < n) {
-    let q = p + vec2i(0, 1);
-    if (!pR && !rimmed(q)) {
-      vy = clamp((v.y - A.a.x * (gm(q, n) - ta)) * A.a.y, -A.a.z, A.a.z);
-    }
-  }
-  let outVal = vec4f(vx, vy, 0.0, 0.0);
-  textureStore(dst, p, select(vec4f(0.0), outVal, finite4(outVal)));
-}`,
-
-  marangoniFlux: `${HEAD}
-@group(0) @binding(2) var src: texture_2d<f32>;
-@group(0) @binding(3) var vel: texture_2d<f32>;
-@group(0) @binding(4) var dst: texture_storage_2d<DYE_FORMAT, write>;
-fn rimmed(q: vec2i) -> bool { let m = i32(S.n); return A.b.x > 0.0 && (length((vec2f(q) + 0.5) / S.n - vec2f(0.5)) >= A.b.x || q.x <= 0 || q.y <= 0 || q.x >= m - 1 || q.y >= m - 1); }
-fn face(a: vec2i, e: vec2i, n: i32) -> vec4f {
-  let b = a + e;
-  if (b.x < 0 || b.y < 0 || b.x >= n || b.y >= n || a.x < 0 || a.y < 0 || a.x >= n || a.y >= n) { return vec4f(0.0); }
-  if (rimmed(a) || rimmed(b)) { return vec4f(0.0); }
-  let v = textureLoad(vel, a, 0);
-  let c = clamp(select(v.y, v.x, e.x > 0) * A.a.x, -A.a.z, A.a.z);
-  let sa = textureLoad(src, a, 0);
-  let sb = textureLoad(src, b, 0);
-  // The mix's acidity (.b, signed: + acid, − base) is dissolved through the
-  // layer's depth H, as the dye and alcohol are. Carried at the raw surface
-  // speed in mode 1 it heaped inside a converging soap ring past ±1, where
-  // mixUpdate's clamp threw away 70–89% of the acid or base, and blew a hole
-  // in an even pool (PLAN 34a-9e-5, npm run acidheaps). In a shallow layer
-  // the surface flow u_s is balanced by a return flow underneath, so the two
-  // columns exchange dissolved solute at D = |u_s|·H regardless of sign:
-  // acid and base cancel symmetrically, and because sp[6] holds |c|·H/dx to
-  // at most 0.25 per face (clamped here against float rounding), every cell
-  // stays a convex average of itself and its four neighbours.
-  if (A.a.y > 2.5) {
-    let alpha = min(abs(c) * A.b.y, 0.25);
-    return vec4f(0.0, 0.0, alpha * (sa.b - sb.b), 0.0);
-  }
-  var f = c * select(sb, sa, c >= 0.0);
-  // The soap's own spread carries the monolayer θ upwind (never the
-  // micelles under it). The wave CFL keeps total outflow per cell under 1.
-  // Acidity (.b) rides mode 3 instead, so mode 1 leaves it untouched.
-  if (A.a.y > 0.5 && A.a.y < 1.5) {
-    let up = clamp(select(sb.g, sa.g, c >= 0.0), 0.0, 1.0);
-    f.g = c * up;
-    f.b = 0.0;
-  } else {
-    // The dye's column is its density (.a); the alcohol's, its ethanol (.g, mode 2).
-    let ra = max(select(sa.a, sa.g, A.a.y > 1.5), 0.0);
-    let rb = max(select(sb.a, sb.g, A.a.y > 1.5), 0.0);
-    let giver = select(rb, ra, c >= 0.0);
-    let taker = select(ra, rb, c >= 0.0);
-    f *= select(1.0, clamp(A.b.y * (1.0 - taker / giver), 0.0, 1.0), giver > 1e-6);
-  }
-  return f;
-}
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (!inGrid(id)) { return; }
-  let p = vec2i(id.xy);
-  let n = i32(S.n);
-  let d = face(p, vec2i(1, 0), n) - face(p - vec2i(1, 0), vec2i(1, 0), n)
-        + face(p, vec2i(0, 1), n) - face(p - vec2i(0, 1), vec2i(0, 1), n);
-  let outVal = textureLoad(src, p, 0) - d;
-  textureStore(dst, p, select(vec4f(0.0), outVal, finite4(outVal)));
 }`,
 
   /*

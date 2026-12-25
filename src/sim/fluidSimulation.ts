@@ -1092,7 +1092,7 @@ export class FluidSimulation {
     return this.owed.lay(!this.gpu && this.seeds.plain(), look, noise2D, () => this.layLook(look, noise2D, dyes), dyes);
   }
 
-  private layLook(look: string, noise2D: Noise2D, dyes: readonly number[] | null = null): number[] {
+  private layLook(look: string, noise2D: Noise2D, dyes: readonly number[] | null): number[] {
     this.seeds.beginLay();
     const presetId = plateLook(look);
     const S = this.size;
@@ -1104,7 +1104,7 @@ export class FluidSimulation {
     const dishSum = () => dishMean(this.density, S, this.dishArea);
     const beforeMean = dishSum();
 
-    const areas = plateAreas(presetId);
+    const areas = plateAreas(presetId, look);
     if (areas && !OWN_SEED_AREAS.has(presetId)) {
       this.layAreas(areas, col);
       if (presetId === 'cell-bloom') {
@@ -1309,7 +1309,7 @@ export class FluidSimulation {
           had no bell to find (PLAN 25b-6, 25h). The same draws are made, so
           the rest of the seed is laid as it was.
         */
-        const bells = plateAreas('jellyfish-bloom')!;
+        const bells = plateAreas(presetId, '')!;
         for (let jf = 0; jf < 4; jf++) {
           const bell = bells[jf];
           this.rng.centred(); this.rng.centred();

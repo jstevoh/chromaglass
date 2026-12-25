@@ -89,9 +89,9 @@
  * everything poured as ink (CLAUDE.md, "No ceremony in the frame").
  */
 import { dyeAbsorbances } from './dye';
-import { inkBox, inkCanvas, inkTitleCarrier, inkTitlePad } from './inkTitle';
+import { inkBox, inkTitleCarrier, inkTitlePad } from './inkTitle';
 import { thicknessViscosity } from './turntable';
-import type { LogoArt } from './logoMelt';
+import { logoRaster, type LogoArt } from './logoMelt';
 
 /** How wide the logo lands, as a fraction of the plate: the concept film's. The wall shows about 0.15 to 0.85 of the grid, so this keeps a margin. */
 export const LOGO_REVEAL_WIDTH = 0.56;
@@ -169,15 +169,10 @@ export interface RevealInk { mask: Float32Array; rgb: [number, number, number]; 
  */
 export function logoRevealInks(art: LogoArt, width: number, n: number, angle = 0): { inks: RevealInk[]; union: Float32Array; box: [number, number, number, number] } {
   const union = new Float32Array(n * n);
-  const g = inkCanvas(n);
   const w = Math.min(0.88, Math.max(0.1, width)) * n, h = w / Math.max(0.05, art.aspect);
-  if (!g || !(w > 0) || !(h > 0)) return { inks: [], union, box: [0, 0, 0, 0] };
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.clearRect(0, 0, n, n);
-  g.translate(n / 2, n / 2);
-  if (angle) g.rotate(angle);
-  g.drawImage(art.source, -w / 2, -h / 2, w, h);
-  const px = g.getImageData(0, 0, n, n).data;
+  // Drawn by a canvas where there is one, sampled from the logo's pixels where there is not (the Mac app's helper, PLAN 37x-12e).
+  const px = logoRaster(art, w, h, n, angle);
+  if (!px) return { inks: [], union, box: [0, 0, 0, 0] };
   // Bin 0 the neutrals, 1..6 the hues; each with its mask and its colour summed by coverage.
   const masks: Float32Array[] = [], sums: number[][] = [];
   for (let b = 0; b < 7; b++) { masks.push(new Float32Array(n * n)); sums.push([0, 0, 0, 0]); }
@@ -187,7 +182,7 @@ export function logoRevealInks(art: LogoArt, width: number, n: number, angle = 0
     for (let i = 0; i < n; i++) {
       const o = src + i * 4, a = px[o + 3] / 255;
       if (a < 0.02) continue;
-      // The canvas hands back colour not premultiplied; 0..1.
+      // The picture's colour is not multiplied by its alpha; 0..1.
       const r = px[o] / 255, gg = px[o + 1] / 255, b = px[o + 2] / 255;
       const hi = Math.max(r, gg, b), lo = Math.min(r, gg, b);
       let bin = 0;
@@ -421,8 +416,45 @@ export function stepLogoReveal(run: LogoRevealRun, fluid: RevealTarget | null | 
 */
 let asked: { beats?: number } | null = null;
 
+/*
+  Where a press goes when the plate is not in this realm (PLAN 37x-12e). The
+  ask above is module state, and module state stops at a realm's edge: with
+  the engine in a web worker, or in the Mac app's helper (another process),
+  the page's `asked` was set by every one of the five ways in and read by
+  nobody, because the frame that takes it (`takeLogoReveal`, engine/frame/
+  step.ts) ran against the worker's own copy of this module, where nothing
+  had been asked. That was the first of the three reasons Reveal logo did
+  nothing in the native app (the owner, 2026-12-23): the press never left
+  the page.
+
+  So the page's half of a plate that runs elsewhere (components/
+  plateWorker.ts) registers a carrier while its thread is open, and a press
+  made while one is registered is handed to it instead of being kept here:
+  the carrier sends the engine's `logoReveal` command, whose one case
+  (engine/workerHost.ts) calls this same `askLogoReveal` in the engine's
+  realm, where no carrier is registered and the ask lands in the `asked`
+  its frame reads. One door for every caller, as before: the desk, the
+  phone, the remote, a pad and a song show are not touched and need not know
+  where the plate runs.
+
+  Carried and not kept as well, on purpose. A press kept here with no engine
+  on the page to take it would wait, and reveal the logo unasked the moment
+  a plate came back to the page (an engine swapped in place, 13-native-6b-14i),
+  minutes after the press. Every registered carrier gets the press: a show
+  plate and a draft plate that both run elsewhere both hold the logo, and
+  the one with none loaded lets the ask go, as its frame always has.
+*/
+const carriers = new Set<(beats?: number) => void>();
+
+/** Hand every press from now on to a plate that runs in another realm; gives back what ends that. */
+export function carryLogoReveal(carry: (beats?: number) => void): () => void {
+  carriers.add(carry);
+  return () => { carriers.delete(carry); };
+}
+
 /** Reveal the loaded logo at the next frame, held `beats` beats (the setting's when left out). */
 export function askLogoReveal(beats?: number): void {
+  if (carriers.size) { for (const carry of carriers) carry(beats); return; }
   asked = beats === undefined ? {} : { beats };
 }
 

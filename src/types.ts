@@ -2,6 +2,7 @@ import { VIDEO_SIGNAL_DEFAULTS, type VideoSignalSettings } from './typesVideo.ts
 import type { SceneMapping } from './typesCord.ts';
 import { CUT_DEFAULTS, type CutSettings } from './lib/cutGels.ts';
 import { SLIT_DEFAULTS, type SlitSettings } from './lib/slitScan.ts';
+import { LOOK_BUILD_DEFAULTS, type LookBuildSettings } from './lib/lookBuild.ts';
 
 export const BLEND_MODES = ['screen', 'lighter', 'exclusion', 'multiply', 'overlay', 'filter'] as const;
 export type BlendMode = (typeof BLEND_MODES)[number];
@@ -303,7 +304,7 @@ export type CordMode = 'follow' | 'gate';
 export type { SceneMapping } from './typesCord.ts';
 
 /** With Cut Gels', the slit-scan camera's (lib/cutGels.ts, lib/slitScan.ts, PLAN 59-20) and the video signal's, each kept beside what it shapes. */
-export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSignalSettings {
+export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSignalSettings, LookBuildSettings {
   // Sound Settings
   sensitivity: number;
   bassBoost: number;
@@ -1303,6 +1304,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   feedbackGlassTurn: 0,
   feedbackEdge: 0,
   ...VIDEO_SIGNAL_DEFAULTS,  // off (typesVideo.ts)
+  ...LOOK_BUILD_DEFAULTS,    // the look's own (lib/lookBuild.ts)
   /*
     Keep, until the boundary can be trusted. This was 'preset', and the owner
     found on 2026-10-24 that it does not catch where songs start and end: it

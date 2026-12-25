@@ -75,6 +75,7 @@ import { GRID_SIZE } from '../sim/constants';
 import { DEBUG_PAGE, engineLabel, PINNED_STEP_RATE } from '../sim/stepping';
 import type { DropLaid } from '../sim/tools';
 import type { ReportKey } from './reportParts';
+import type { LogoArt } from '../lib/logoMelt';
 import type { Landed } from './heldGestures';
 
 /** A gesture from a hand that is not the pointer, as the component's `performGesture` takes it. */
@@ -144,7 +145,7 @@ export interface DebugRefs {
   liquidSpinRef: Box<number[]>;
   // The picture: the output, the mark, the camera, the look.
   outputCfgRef: Box<OutputConfig>;
-  markRef: Box<{ source: CanvasImageSource; aspect: number; dirty: boolean } | null>;
+  markRef: Box<(LogoArt & { dirty: boolean }) | null>;
   macroShotRef: Box<MacroShot>;
   aimProbeRef: Box<{ downs: number; altDowns: number; aims: number; zoom: number; hasAim: boolean }>;
   harmonyRef: Box<number[]>;
@@ -231,8 +232,8 @@ export function attachDebug(refs: DebugRefs, lets: DebugLets) {
        * happened to ask.
        */
       frameAt: lastTimeRef.current * 1000,
-      /** The draw gate (PLAN.md §14b): offers drawn and turned down by window, the refresh it is working to, and the stamp its last drawn frame was offered at (`lastDraw`, the time the engine's step clock reads its interval from; `npm run helperstep` reads it frame by frame). */
-      drawGate: { lastDraw: drawGate.lastDraw, drawn: { ...drawGate.drawn }, skipped: { ...drawGate.skipped }, refreshMs: drawGate.refreshMs(performance.now()), twoClocks: drawGate.twoClocks(performance.now()), ahead: drawGate.ahead?.report() ?? null, stampFallbacks, stampMisses: { ...stampMisses } },
+      /** The draw gate (PLAN.md §14b): offers drawn and turned down by window, the refresh it is working to, whether it is drawing once an image (`onceAnImage`: on a 120 or 240 Hz screen at sixty steps or fewer every refresh but one in two or four is turned down by design, so a check that counts `skipped` has to know which rule was in force, PLAN 13-native-7b), the step rate that rule reads (`stepRate`: the gate's own, which is the governor's or `?steps=` over it, null before the governor exists; the solver report's `stepRate` reads 60 then, and the gate does not), and the stamp its last drawn frame was offered at (`lastDraw`, the time the engine's step clock reads its interval from; `npm run helperstep` reads it frame by frame). */
+      drawGate: { lastDraw: drawGate.lastDraw, drawn: { ...drawGate.drawn }, skipped: { ...drawGate.skipped }, refreshMs: drawGate.refreshMs(performance.now()), onceAnImage: drawGate.onceAnImage(), stepRate: drawGate.stepRate?.() ?? null, twoClocks: drawGate.twoClocks(performance.now()), ahead: drawGate.ahead?.report() ?? null, stampFallbacks, stampMisses: { ...stampMisses } },
       /** The beat clock's period (ms, 0 unknown) and how sure it is: a lock right after a render is one carried over from it. */
       beat: { period: beatClockRef.current.period, confidence: beatClockRef.current.confidence },
       /** The sound level the next frame will read (`npm run ears` asks whether it keeps moving while this window is hidden). */

@@ -7,9 +7,11 @@ import { useRemoteLink } from '../hooks/useRemoteLink';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { LOCKUP_URL } from '../brand';
 import { PALETTE_RECOLOUR_SECONDS, setPictureDyes } from '../lib/picturePalette';
+import { lookParts } from '../lib/lookBuild';
 import { isDesktopApp } from '../lib/platform';
 import { windowFills } from '../lib/windowFill';
 import { castBuildTag } from '../lib/castBuild';
+import { StandbyLayer } from './StandbyLayer';
 import { clearShowWarning, drawShowWarning, onShowWarning, showShowWarning, showWarningNow } from '../lib/showWarning';
 
 /**
@@ -111,6 +113,7 @@ function useFullscreen() {
 function StageMirror({ source }: { source: HTMLCanvasElement }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [gone, setGone] = useState(false);
+  const [standby, setStandby] = useState(false);
   /** For `?debug`: frames painted, times gone dark, times taken back by a reloaded show. */
   const statsRef = useRef({ paints: 0, darkened: 0, reattached: 0 });
   const isFullscreen = useFullscreen();
@@ -126,6 +129,7 @@ function StageMirror({ source }: { source: HTMLCanvasElement }) {
     if (bc) {
       bc.onmessage = (e: MessageEvent<CastMessage>) => {
         if (e.data?.type === 'show-warning') applyShowWarning(e.data.elapsedMs);
+        else if (e.data?.type === 'standby') setStandby(e.data.on === true);
       };
     }
     let lastW = 0, lastH = 0;
@@ -335,11 +339,12 @@ function StageMirror({ source }: { source: HTMLCanvasElement }) {
           // What the click hint goes by (`useFullscreen`): true hides it. macshell's
           // windows part reads it after filling a wall on the notched laptop (13-native-2f).
           filled: isFullscreen,
+          standby,
           ...statsRef.current,
         };
       };
     }
-  }, [gone, source, isFullscreen]);
+  }, [gone, source, isFullscreen, standby]);
 
   return (
     <div
@@ -348,14 +353,22 @@ function StageMirror({ source }: { source: HTMLCanvasElement }) {
       data-testid="cast-display"
     >
       <canvas ref={canvasRef} className="w-full h-full" id="stage-canvas" />
-      <ShowWarningLayer />
+      {/*
+        The notices to whoever runs the show sit under the stand-by card, here and on the
+        receiver below (one level, and drawn before it): the card is up because something is
+        being put right, a show window reloaded or a link gone quiet is what that looks like
+        from here, and the room is to read the card and not the fault (PLAN 54r-0c-2). A card
+        that has no picture covers nothing, so then they still show.
+      */}
       {gone && (
-        <div className="fixed inset-0 flex items-center justify-center z-50 pointer-events-none">
+        <div className="fixed inset-0 flex items-center justify-center z-40 pointer-events-none">
           <div className="bg-black/80 backdrop-blur-xl border border-white/10 rounded-2xl px-6 py-4 text-center">
             <p className="text-white/60 text-sm">The show window was closed</p>
           </div>
         </div>
       )}
+      <StandbyLayer on={standby} />
+      <ShowWarningLayer />
       <CastHint isFullscreen={isFullscreen} />
     </div>
   );
@@ -371,6 +384,7 @@ function CastReceiver() {
   const [state, setState] = useState<CastState | null>(null);
   const [audio, setAudio] = useState<AudioData | null>(null);
   const [linked, setLinked] = useState(false);
+  const [standby, setStandby] = useState(false);
   const lastPresetSeq = useRef(0);
   const lastLockKey = useRef<string | null>(null);
   const lastMessageAt = useRef(0);
@@ -399,6 +413,8 @@ function CastReceiver() {
       img.src = msg.dataUrl;
     } else if (msg.type === 'show-warning') {
       applyShowWarning(msg.elapsedMs);
+    } else if (msg.type === 'standby') {
+      setStandby(msg.on === true);
     }
   }, []);
 
@@ -408,7 +424,7 @@ function CastReceiver() {
     if (!state) return;
     if (state.presetSeq > lastPresetSeq.current && state.presetId) {
       lastPresetSeq.current = state.presetSeq;
-      visualizerRef.current?.applyPreset(state.presetId, state.presetExtras ?? undefined);
+      visualizerRef.current?.applyPreset(state.presetId, state.presetExtras ?? undefined, lookParts(state.settings));
     }
     if (state.pictureDyes) setPictureDyes(state.pictureDyes);
     // A palette the sender chose after this display came up recolours its
@@ -481,9 +497,9 @@ function CastReceiver() {
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).has('debug')) {
-      (window as unknown as { chromaglassCast?: unknown }).chromaglassCast = () => ({ linked, stale, state, audio });
+      (window as unknown as { chromaglassCast?: unknown }).chromaglassCast = () => ({ linked, stale, state, audio, standby });
     }
-  }, [linked, stale, state, audio]);
+  }, [linked, stale, state, audio, standby]);
 
   const settings = state?.settings ?? DEFAULT_SETTINGS;
 
@@ -507,7 +523,7 @@ function CastReceiver() {
       />
 
       {(!linked || stale) && (
-        <div className="fixed inset-0 flex items-center justify-center z-50 pointer-events-none">
+        <div className="fixed inset-0 flex items-center justify-center z-40 pointer-events-none">
           <div className="bg-black/70 backdrop-blur-xl border border-white/10 rounded-2xl px-6 py-4 text-center">
             <img src={LOCKUP_URL} alt="ChromaGlass" className="mx-auto block h-9 w-auto" draggable={false} />
             <p className="text-white/80 text-sm font-medium mt-2">Cast Display</p>
@@ -523,6 +539,7 @@ function CastReceiver() {
         pressed B, gone before an audience can read anything off the wall.
       */}
       <BlackoutCaption on={(settings.dimmer ?? 1) <= 0.02} />
+      <StandbyLayer on={standby} />
       <ShowWarningLayer />
 
       <CastHint isFullscreen={isFullscreen} />
@@ -593,7 +610,7 @@ function BlackoutCaption({ on }: { on: boolean }) {
   }, [on]);
   if (!show) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center" data-testid="wall-blackout">
+    <div className="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center" data-testid="wall-blackout">
       <span className="font-mono text-[11px] tracking-widest" style={{ color: '#3F3F46' }}>blackout</span>
     </div>
   );

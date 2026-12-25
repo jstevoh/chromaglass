@@ -406,16 +406,22 @@ async function resolveSinceCommit(sha, repo = DEFAULT_REPO) {
   return { sha: c.sha, createdAt: c.commit?.committer?.date ?? c.commit?.author?.date };
 }
 
+// Where main's checks have run: their own workflow since 2026-12-25, and jobs
+// of the deploy before it, so a line first red before the move is still found.
+const MAIN_WORKFLOWS = ['mainchecks.yml', 'deploy.yml'];
+
 async function fetchMainDeploysSince(sinceDate, untilDate, repo = DEFAULT_REPO) {
   // Start slightly before commit timestamp in case commit/deploy timestamps skew.
   const startIso = new Date(Date.parse(sinceDate) - 10 * 60_000).toISOString();
   const created = untilDate ? `${startIso}..${untilDate}` : `>=${startIso}`;
   const runs = [];
-  for (let page = 1; page <= 10; page++) {
-    const res = await ghApi(`actions/workflows/deploy.yml/runs?branch=main&per_page=100&page=${page}&created=${encodeURIComponent(created)}`, { repo });
-    const list = res.workflow_runs ?? [];
-    runs.push(...list);
-    if (list.length < 100) break;
+  for (const wf of MAIN_WORKFLOWS) {
+    for (let page = 1; page <= 10; page++) {
+      const res = await ghApi(`actions/workflows/${wf}/runs?branch=main&per_page=100&page=${page}&created=${encodeURIComponent(created)}`, { repo });
+      const list = res.workflow_runs ?? [];
+      runs.push(...list);
+      if (list.length < 100) break;
+    }
   }
   return runs
     .filter((r) => r.status === 'completed' && r.conclusion !== 'cancelled')
@@ -429,8 +435,9 @@ async function attachFirstRed(groups, sinceSha, untilRun = null, repo = DEFAULT_
   // Also include the deploy whose head_sha matches since.sha if it started slightly earlier.
   let filtered = deploys.filter((r) => Date.parse(r.created_at) >= Date.parse(since.createdAt) || r.head_sha === since.sha);
   if (filtered.length === 0) {
-    const exact = await ghApi(`actions/workflows/deploy.yml/runs?branch=main&head_sha=${since.sha}`, { repo });
-    filtered = (exact.workflow_runs ?? []).filter((r) => r.status === 'completed' && r.conclusion !== 'cancelled');
+    const exact = [];
+    for (const wf of MAIN_WORKFLOWS) exact.push(...((await ghApi(`actions/workflows/${wf}/runs?branch=main&head_sha=${since.sha}`, { repo })).workflow_runs ?? []));
+    filtered = exact.filter((r) => r.status === 'completed' && r.conclusion !== 'cancelled');
   }
   if (untilRun && !filtered.some((r) => r.id === untilRun.id)) {
     filtered.push(untilRun);

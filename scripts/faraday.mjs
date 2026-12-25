@@ -85,19 +85,23 @@ import { openLab } from './lab.mjs';
   The run in parts (PLAN 19ak-40). On the app's own grid and substeps since
   52-13a-1 and 46e-4 the whole run took more than the 25 minutes a Measure
   part is given (24:55 cut in Rock on main's 445d55f deploy, against 8:42 on
-  2026-11-23), so CI runs it as five entries side by side: `--part=onset`
-  (under the threshold, the Mathieu growth, the dispersion relation at 20, 50
-  and 100 Hz, about ten minutes), `--part=top` (the dial's top and Rock,
-  about eleven), `--part=ride` (riding the flow and the stripe's and square's
-  own push, about eight), `--part=break` (the drive that breaks the pattern
-  into motion, the streaming that keeps it moving, the square against it)
-  and `--part=draw` (the plate drawing the shaken dish). `break` steps four
-  dishes for 18 to 38 simulated seconds each and alone runs past 25 minutes
-  on SwiftShader (PLAN 19ak-40b); it reruns ride's dishes for the numbers it
-  is judged against, without their lines. No line moves between parts or
-  changes its bar, and a run with no `--part` runs every line, as before.
+  2026-11-23), so CI runs it in parts side by side: `--part=onset` (under
+  the threshold, the Mathieu growth, the dispersion relation at 20, 50 and
+  100 Hz), `--part=top` (the dial's top and Rock), `--part=ride` (riding the
+  flow and the stripe's and square's own push), `--part=break2` and
+  `--part=break12` (the drive that breaks the pattern into motion, the
+  streaming that keeps it moving, the square against it) and `--part=draw`
+  (the plate drawing the shaken dish). The breaking dishes were one part
+  until 2026-12-25: four dishes, 111 simulated seconds of them and ride's
+  fifteen, 32:42 and 34:09 on the two nights it finished and cut at the job's
+  35 minutes on the others (PLAN 19ak-40b). Each drive is a part of its own
+  now, 80 simulated seconds and 41. `break2` reruns ride's still dishes for
+  the numbers it is judged against, without their lines and without the
+  flowing one, which only a line of ride's reads; `break12` needs none of
+  them. No line moves between parts, and a run with no `--part` runs every
+  line, as before.
 */
-const PARTS = ['onset', 'top', 'ride', 'break', 'draw'];
+const PARTS = ['onset', 'top', 'ride', 'break2', 'break12', 'draw'];
 const partArg = process.argv.find((a) => a.startsWith('--part='));
 const only = partArg ? partArg.slice('--part='.length).split(',').filter(Boolean) : PARTS;
 const unknownPart = only.filter((p) => !PARTS.includes(p));
@@ -440,28 +444,28 @@ try {
     check('and the liquid stepped under the rock is the one stepped without it', moved < 1e-6, `differs by ${moved.toExponential(2)} of its r.m.s.`);
   }
 
-  if (asked('ride') || asked('break') || asked('draw')) {
+  if (asked('ride') || asked('break2') || asked('break12') || asked('draw')) {
     let stripeFlow = NaN;
     let squareOwn = null;
     const broke = [];
     // --- Riding the flow (48f-9): a perfect stripe on a plate flowing 2 mm/s goes with it, and on still water stays put ---
-    // Stepped for `break` too, whose lines are judged against the stripe's flow and the square's; said only for `ride`.
+    // Stepped for `break2` too, whose lines are judged against the stripe's flow and the square's; said only for `ride`.
     const rideCheck = asked('ride') ? check : () => {};
-    if (asked('ride') || asked('break')) {
+    if (asked('ride') || asked('break2')) {
       const hz = 20, m = 10, k = (2 * Math.PI * m) / PLATE, shake = 3 * F.faradayThreshold(hz) / G;
       const v = 0.002, t = 2;
       const base = { hz, dt: DT, stripe: [m, 20e-6], segments: [[3, shake, false], [t, shake, false]] };
-      const moving = await run({ ...base, flow: v });
+      const moving = asked('ride') ? await run({ ...base, flow: v }) : null;
       const still = await run(base);
       // The square twice: one step after it is laid down, before the cubic has made any harmonic, and after the
       // same 3 s the stripe had, when it has.
       const seeded = await run({ ...base, square: true, segments: [[DT, shake, false], [DT, shake, false]] });
       const square = await run({ ...base, square: true });
-      errs.push(...moving.errors, ...still.errors, ...seeded.errors, ...square.errors);
+      errs.push(...(moving?.errors ?? []), ...still.errors, ...seeded.errors, ...square.errors);
       const shift = (r) => { const [a, b] = r.reads.map((q) => Math.atan2(q.mode[1], q.mode[0])); let dp = b - a; dp -= 2 * Math.PI * Math.round(dp / (2 * Math.PI)); return -dp / k; };
       const w = Math.PI * hz;
       const u = still.reads[1].rms;
-      const go = shift(moving), stay = shift(still), scale = w * k * u * u;
+      const go = moving ? shift(moving) : NaN, stay = shift(still), scale = w * k * u * u;
       stripeFlow = still.reads[1].flow;
       // 4 mm is a fifth of the stripe's 20 mm wavelength, so a phase read can neither alias nor round to it by luck;
       // the semi-Lagrangian carry's interpolation smooths a little, measured 3% short (2026-11-21), so 10%.
@@ -469,7 +473,7 @@ try {
         `moved ${(go * 1e3).toFixed(3)} mm`);
       // A mode read as nought would have no phase to move (atan2(0, 0) is 0): the stripe must still stand at both reads.
       const held = (r) => r.reads.every((q) => Math.hypot(q.mode[0], q.mode[1]) > 0.25 * (20e-6 * r.n * r.n) / 2);
-      rideCheck('and on still water it stays put', Math.abs(stay) < 0.02 * v * t && held(still) && held(moving), `${(stay * 1e3).toFixed(4)} mm`);
+      rideCheck('and on still water it stays put', Math.abs(stay) < 0.02 * v * t && held(still) && !!moving && held(moving), `${(stay * 1e3).toFixed(4)} mm`);
       // A pattern whose every mode sits on the critical ring pushes as a pure gradient, which the projection removes:
       // ∇²u = −k²u there, so −Γ ∇²u ∇u = Γ k² ∇(u²/2), however tall (wgsl/faraday.ts, faradayForce). A stripe alone
       // cannot tell that from the projection doing its job (any push that varies along x only is a gradient on a
@@ -498,14 +502,20 @@ try {
       streaming's), so the still pattern is held nearer the threshold.
     */
     const LOW = 2;
-    if (asked('break')) for (const times of [LOW, 12]) {
+    const HIGH = 12;
+    for (const times of [LOW, HIGH]) {
+      if (!asked(times === LOW ? 'break2' : 'break12')) continue;
       const hz = 20, k = F.faradayK(hz), shake = Math.min(F.FARADAY_SHAKE_MAX, times * F.faradayThreshold(hz) / G);
       const grow = F.faradayGrowth(k, shake * G, hz);
       const seconds = Math.min(20, 12 / Math.max(0.5, grow) + 1);
       // Two more reads ten seconds on, to tell lasting chaos from a pattern reorganising once as it saturates.
       const segs = [[seconds, shake, true], [4, shake, true], [10, shake, true], [4, shake, true]];
+      // Said as they go, so a part cut at its bound shows which dish it was in and how long the last took.
+      const t0 = Date.now(), took = () => `${((Date.now() - t0) / 60000).toFixed(1)} min`;
       const on = await run({ hz, dt: DT, segments: segs });
+      console.log(`  at ${times}×: the dish as it is, ${(seconds + 18).toFixed(1)} s of it in ${took()}`);
       const off = await run({ hz, dt: DT, still: true, segments: segs });
+      console.log(`  at ${times}×: and with its mean flow cut, by ${took()}`);
       errs.push(...on.errors, ...off.errors);
       const w = Math.PI * hz, u = on.reads[1].rms;
       const steep = (r) => k * Math.SQRT2 * r.rms;
@@ -519,8 +529,8 @@ try {
         steeps: [on.reads[1], on.reads[2], on.reads[3], off.reads[1], off.reads[2], off.reads[3]].map(steep),
         flow: on.reads[1].flow, offFlow: off.reads[1].flow, scale: w * k * u * u, steep: k * Math.SQRT2 * u });
     }
-    if (asked('break')) {
-      const [lo, hi] = broke;
+    if (broke.length) {
+      const lo = broke.find((b) => b.times === LOW), hi = broke.find((b) => b.times === HIGH);
       const say = (b) => `${b.times}×: corr ${b.on.toFixed(3)} (${b.off.toFixed(3)} without the mean flow), flow ${(b.flow * 1e6).toFixed(0)} µm/s, k u ${b.steep.toFixed(2)}`;
       // Driven hard, a real dish's pattern grows past where it can stand and breaks up, and far past the threshold
       // it never settles again: defects form, glide and reconnect for as long as the drive lasts (Kudrolli and
@@ -536,8 +546,8 @@ try {
       // steepness k √2 u between a twentieth and one.
       const live = (b) => b.steeps.every((x) => Number.isFinite(x) && x > 0.05 && x < 1);
       const steeps = (b) => b.steeps.map((x) => x.toFixed(2)).join(' ');
-      check(`a pattern at ${lo.times}× the threshold holds its place over 4 s`, live(lo) && lo.on > 0.9 && lo.off > 0.9, `${say(lo)}, steepness ${steeps(lo)}`);
-      check(`and at ${hi.times}× it breaks into motion: 4 s after it grows it is a different pattern, and its own streaming keeps it moving (cut the streaming and it settles)`,
+      if (lo) check(`a pattern at ${lo.times}× the threshold holds its place over 4 s`, live(lo) && lo.on > 0.9 && lo.off > 0.9, `${say(lo)}, steepness ${steeps(lo)}`);
+      if (hi) check(`and at ${hi.times}× it breaks into motion: 4 s after it grows it is a different pattern, and its own streaming keeps it moving (cut the streaming and it settles)`,
         live(hi) && hi.on < 0.8 && hi.off < 0.8 && hi.lateOn < 0.9 && hi.lateOff > 0.9,
         `${say(hi)}, late ${hi.lateOn.toFixed(3)} (${hi.lateOff.toFixed(3)}), steepness ${steeps(hi)}`);
       // What the mean flow does to the pattern, not only that it exists: the same dish with and without it, where it
@@ -546,14 +556,22 @@ try {
       // numbers to the bit; done by hand 2026-11-21 (carried 0). With it, measured 8.6% at 4× and 40% at 12×: the
       // bar is a third of that.
       const CARRY_MIN = 0.03;
-      check('and the mean flow moves the pattern: the dish with it is not the dish without it',
-        lo.carried > CARRY_MIN && Number.isFinite(lo.carried), `${(lo.carried * 100).toFixed(2)}% of the r.m.s. at ${lo.times}× (${(hi.carried * 100).toFixed(1)}% at ${hi.times}×)`);
+      if (lo) check('and the mean flow moves the pattern: the dish with it is not the dish without it',
+        lo.carried > CARRY_MIN && Number.isFinite(lo.carried), `${(lo.carried * 100).toFixed(2)}% of the r.m.s. at ${lo.times}×${hi ? ` (${(hi.carried * 100).toFixed(1)}% at ${hi.times}×)` : ''}`);
       // The defects and the amplitude's modulation of a grown pattern are what drive a mean flow; the perfect stripe above
-      // drove none. Measured 350 and 830 µm/s against the stripe's 0.15: the bar is a hundredfold. Γ = 0 being still
+      // drove none. Measured 90 µm/s at 2× and 2786 at 12× on
+      // SwiftShader against the stripe's 0.07 (the nights of 2026-12-23 and 12-25, the same to the digit): the bar is a hundredfold. Γ = 0 being still
       // only proves the harness's own switch is wired (Γ multiplies the push); what the flow moves is the line above.
-      check('a grown pattern streams: its defects drive a mean flow a perfect stripe does not, rising with the drive',
-        lo.flow > 100 * stripeFlow && hi.flow > lo.flow && lo.offFlow === 0 && hi.offFlow === 0,
-        `${(lo.flow * 1e6).toFixed(0)} and ${(hi.flow * 1e6).toFixed(0)} µm/s against ${(stripeFlow * 1e6).toFixed(2)}, ${hi.offFlow} with Γ = 0`);
+      // "Rising with the drive" is held against a fixed speed between the two, since each drive is a part of its own and
+      // neither has the other's number: under it at LOW and over it at 12×, which says all the old line said (12× over LOW).
+      // 500 is the middle of the two by ratio: 5.6 times over the one and 5.6 under the other.
+      const BETWEEN = 500e-6;
+      if (lo) check(`a grown pattern streams: its defects drive a mean flow a perfect stripe does not, and at ${lo.times}× a slow one`,
+        lo.flow > 100 * stripeFlow && lo.flow < BETWEEN && lo.offFlow === 0,
+        `${(lo.flow * 1e6).toFixed(0)} µm/s, under ${(BETWEEN * 1e6).toFixed(0)}, against the stripe's ${(stripeFlow * 1e6).toFixed(2)}, ${lo.offFlow} with Γ = 0`);
+      if (hi) check(`and it rises with the drive: at ${hi.times}× the defects drive a faster one than ${LOW}× is held under`,
+        hi.flow > BETWEEN && Number.isFinite(hi.flow) && hi.offFlow === 0,
+        `${(hi.flow * 1e6).toFixed(0)} µm/s, over ${(BETWEEN * 1e6).toFixed(0)}, ${hi.offFlow} with Γ = 0`);
       /*
         And a grown square, whose amplitude is the same everywhere, streams only
         a little: the mean flow is the amplitude's modulation's (Vega, Knobloch
@@ -571,8 +589,8 @@ try {
         scale), with the square still standing (its r.m.s. over half the
         stripe's) so a square that died cannot pass by streaming nothing.
       */
-      const loOwn = lo.flow / lo.scale;
-      check('and a grown square, the same height everywhere, streams a small share of what a pattern with defects does (the mean flow is the amplitude\'s modulation\'s)',
+      const loOwn = lo ? lo.flow / lo.scale : NaN;
+      if (lo) check('and a grown square, the same height everywhere, streams a small share of what a pattern with defects does (the mean flow is the amplitude\'s modulation\'s)',
         squareOwn.stands && squareOwn.grown > 2 * squareOwn.seeded && squareOwn.grown < 0.1 * loOwn && Number.isFinite(squareOwn.grown),
         `${(squareOwn.flow * 1e6).toFixed(1)} µm/s, ${(squareOwn.grown * 100).toFixed(2)}% of its ω k u² (${(squareOwn.seeded * 100).toFixed(3)}% one step after it was laid down) against ${(loOwn * 100).toFixed(2)}% at ${lo.times}×`);
     }

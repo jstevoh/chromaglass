@@ -107,7 +107,8 @@ another; from 2026-12-10 a second Mac shared the label.
   about to end, and sent the newest tree to GitHub's Macs (three times on the evening of
   2026-12-07). When every runner is busy, the probe reads the jobs of older deploys still
   running on main with the run's own token; a runner busy with one of those counts as free.
-- **Main's checks finish; they are not cancelled** (PLAN.md 50h-9d). Merges land every 8 to
+- **Main's checks finish; they are not cancelled** (PLAN.md 50h-9d; since 2026-12-25 they are
+  `mainchecks.yml`'s, one run per batch of merges, `docs/ci.md`; what follows is history). Merges land every 8 to
   30 minutes and a suite takes about an hour, so cancelling the older suite meant almost
   none finished: in the 24 hours to 2026-12-17, 40 deploys, 28 cancelled, none green, about
   half of the job-minutes spent on jobs later cancelled, and `npm run culprit` had no green
@@ -196,7 +197,9 @@ queued parts off the Macs.)
   fails with "The owner's Mac stayed busy", having measured nothing. It writes no deploy
   mark (`scripts/macbusy.sh`), so it never holds the queue's head the way a GPU shard
   does. That, and one job per runner, is the whole cap on the Mac's cores: the part is
-  not reniced or paused.
+  not reniced or paused. The busy gate does not count the turn the part itself holds as
+  another film (PLAN.md 50h-4g): the first real run, the sweep of 2026-12-25, waited 38
+  minutes for its turn on the Air and then gave up on its own lock with nothing measured.
 - **The hook must be main's.** A Mac whose job-started hook is older than the nightly
   sweep refuses `sweep.yml`: run `bash scripts/macrunner-setup.sh --dry`, then without
   `--dry`, from main before the first night.
