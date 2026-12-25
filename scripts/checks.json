@@ -1448,6 +1448,21 @@
       ]
     },
     {
+      "name": "Bubbles drift by themselves and gather into rafts",
+      "shard": "logic",
+      "run": "npm run bubbledrift",
+      "why": [
+        "PLAN 38h-20 (scripts/bubbledrift.mjs): with both dials at 0 nothing moves and",
+        "a field that had them up and down again matches one that never did; a small",
+        "ball in a warm gradient goes at Young, Goldstein and Block's speed, a flat one",
+        "falls to the wide middle of a curved dish by the slope of its own surface",
+        "energy (worked out by a second route), and the raft pull falls off as K1.",
+        "Seven bubbles end as one raft that lies still with none inside another, a",
+        "bubble on the straw stays put, and 30 and 120 frames a second agree.",
+        "Node only, about a second."
+      ]
+    },
+    {
       "name": "Blow's range",
       "shard": "logic",
       "run": "npm run blowrange",
