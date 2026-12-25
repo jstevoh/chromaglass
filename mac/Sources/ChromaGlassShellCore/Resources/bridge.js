@@ -474,6 +474,8 @@
       // RayShow.swift): its tier ('off' gives the projector back to the plate) and lamp.
       // The fields themselves are POSTed to `cgframe://frame/fields`.
       rays: (tier, lamp) => invoke('metal-projector', { op: 'rays', tier: String(tier), lamp: String(lamp) }),
+      // The stand-by card over that projector, played by the app (PLAN 54r-0c-2, WallCard.swift).
+      standby: (onNow) => invoke('metal-projector', { op: 'standby', on: Boolean(onNow) }),
       onChange: on('metal-projector', (fn, p) => fn(p)),
     }),
     // The Mac's touch screen on the plate (PLAN 13-native-touch, src/engine/nativeFingers.ts):
