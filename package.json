@@ -374,6 +374,7 @@
     "compounddrop": "node scripts/compounddrop.mjs",
     "oildyecarry": "node scripts/oildyecarry.mjs",
     "dropwindow": "node scripts/dropwindow.mjs",
+    "foamcrowd": "node scripts/foamcrowd.mjs",
     "foam": "node scripts/foam.mjs",
     "foamage": "node scripts/foamage.mjs",
     "foamagemarks": "node scripts/foamage.mjs --marks",

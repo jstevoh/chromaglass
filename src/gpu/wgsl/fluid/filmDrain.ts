@@ -81,8 +81,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   /*
     Advance each contact film cell's drainage clock by Reynolds' law:
       t_drain = factor * hold * (mu * R_eff^2) / (gap * sigma)
-    A.a = (muClear Pa*s, sigma N/m, fallbackGap m, seconds)
-    A.b = (hold, lnClear, drainFactor, healSeconds)
+    A.a = (slowness, stick, fallbackGap m, seconds)
+    A.b = (pop, lnClear, 0, healSeconds)
   */
   filmDrainStep: `${HEAD}
 @group(0) @binding(2) var drainSrc: texture_2d<f32>;
