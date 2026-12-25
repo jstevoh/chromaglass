@@ -522,15 +522,103 @@ export class FluidReads extends FluidInputs {
   private rbPair: [ReadbackRing, ReadbackRing] | null = null;
   /** Kept views over `rbRings` (`dye`, `vel`), rebuilt only when `ArrayBuffer` identity changes. */
   private readonly rbViews: { dye: Float32Array | null; vel: Float32Array | null } = { dye: null, vel: null };
-  /** What the stage's frame carries for this solver: the asked read, encoded before the paint, collected after the submit. */
+  /** Lazy async gap readback (`squeeze.read.r`, downsampled to L × L) used only while the rhythm sheet is live (PLAN 38l-3). */
+  private gapRing: ReadbackRing | null = null;
+  private gapBuf: GPUBuffer | null = null;
+  private gapView: Float32Array | null = null;
+  private gapSrcView: Float32Array | null = null;
+  private gapAsked = false;
+  private gapWroteSeen = -1;
+  private gapLandedSeq = -1;
+  private gapEpoch = -1;
+  private gapOnIssue: ((seq: number) => void) | null = null;
+
+  /** What the stage's frame carries for this solver: the asked reads, encoded before the paint, collected after the submit. */
   readonly frameRider: FrameRider = {
     before: (enc) => {
-      if (!this.readAsked) return;
-      this.readAsked = false;
-      this.encodeRead(enc);
+      if (this.readAsked) {
+        this.readAsked = false;
+        this.encodeRead(enc);
+      }
+      if (this.gapAsked) {
+        this.gapAsked = false;
+        this.encodeGapRead(enc);
+      }
     },
-    submitted: () => this.collectRead(),
+    submitted: () => {
+      this.collectRead();
+      this.collectGapRead();
+    },
   };
+
+  setGapIssueHook(fn: ((seq: number) => void) | null): void { this.gapOnIssue = fn; }
+  get rbGapView(): Float32Array | undefined { return this.gapView ?? undefined; }
+  get rbGapIssued(): number { return this.gapRing?.issued ?? 0; }
+  get rbGapLanded(): number { return this.gapLandedSeq; }
+
+  private ensureGapRing(): ReadbackRing {
+    if (!this.gapRing) {
+      this.gapRing = new ReadbackRing(this.device, this.disposer, this.rbRow * this.L, 2, 'gap readback');
+      this.gapView = new Float32Array(this.L * this.L);
+    }
+    return this.gapRing;
+  }
+
+  private encodeGapRead(enc: GPUCommandEncoder): boolean {
+    const ring = this.ensureGapRing();
+    if (!ring.hasFree) return false;
+    const buf = ring.reserve()!;
+    this.simF[0] = this.N; this.simF[1] = this.L;
+    this.simWrite();
+    const pass = enc.beginComputePass({ label: 'downsample gap' });
+    this.run(pass, 'downsample', this.readTarget, [this.squeeze.read], this.arg4('none', 0), this.L);
+    pass.end();
+    enc.copyTextureToBuffer({ texture: this.readTarget }, { buffer: buf, bytesPerRow: this.rbRow }, [this.L, this.L]);
+    this.gapBuf = buf;
+    this.gapWroteSeen = this.reads.count;
+    this.gapOnIssue?.(ring.issued);
+    return true;
+  }
+
+  private collectGapRead(): void {
+    if (!this.gapBuf || !this.gapRing) return;
+    this.gapRing.collect(this.gapBuf);
+    this.gapBuf = null;
+  }
+
+  /** Request and harvest the plate gap (L × L `r` channel) without stalling; rides `frameRider` when armed (PLAN 38l-3). */
+  readGapAsync(): boolean {
+    const ring = this.ensureGapRing();
+    const ep = readbackEpoch();
+    if (this.gapEpoch !== ep) { this.gapEpoch = ep; this.gapWroteSeen = -1; }
+    if ((this.reads.count !== this.gapWroteSeen || !ring.latest) && ring.hasFree) {
+      if (!this.gapAsked && this.rideEpoch === ep) {
+        this.gapAsked = true;
+      } else {
+        if (this.gapAsked) this.rideEpoch = -1;
+        this.gapAsked = false;
+        const enc = this.device.createCommandEncoder({ label: 'read gap' });
+        this.encodeGapRead(enc);
+        this.submitRead(enc);
+        this.collectGapRead();
+      }
+    }
+    const data = ring.latest;
+    if (!data || ring.landed === this.gapLandedSeq) return false;
+    this.gapLandedSeq = ring.landed;
+    let src = this.gapSrcView;
+    if (!src || src.buffer !== data) {
+      src = new Float32Array(data);
+      this.gapSrcView = src;
+    }
+    const dst = this.gapView!;
+    const stride = this.rbRow / 4;
+    for (let y = 0; y < this.L; y++) {
+      const s0 = y * stride, d0 = y * this.L;
+      for (let i = 0; i < this.L; i++) dst[d0 + i] = src[s0 + i * 4];
+    }
+    return true;
+  }
 
   /** The draw carries this solver's reads from the next frame on (until `forgetReadbacks`). */
   armRide(): void { this.rideEpoch = readbackEpoch(); }

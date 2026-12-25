@@ -532,6 +532,13 @@ export interface PlateSolver {
   setSlosh(drive: SloshDrive | null): void;
   /** Start a read and take whatever has landed; false before the first. */
   readbackAsync(): boolean;
+  /** Start a read of the plate gap's r channel (L × L) while the rhythm sheet is live (PLAN 38l-3); true when a fresh read lands. */
+  readGapAsync?(): boolean;
+  readonly rbGapView?: Float32Array;
+  readonly rbGapIssued?: number;
+  readonly rbGapLanded?: number;
+  /** Called with the ring sequence at the moment a gap readback is encoded (PLAN 38l-3). */
+  setGapIssueHook?(fn: ((seq: number) => void) | null): void;
   readonly rbDyeView: Float32Array;
   /** The dye readback's newest copy issued, and the one `rbDyeView` holds. */
   readonly rbDyeIssued: number;
