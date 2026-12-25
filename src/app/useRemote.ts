@@ -67,6 +67,8 @@ interface RemoteDeps {
   /** The DAW bridge's audio tap, owned by useSoundSource; null unless Source is DAW (PLAN 13.7a). */
   dawTapRef: RefObject<DawAudioTap | null>;
   activePresetId: string | null;
+  /** The look on the plate, sent as the state's `plateLookId`. */
+  pinnedPresetId: string | null;
   isActive: boolean;
   isAutomated: boolean;
   overlaysVisible: boolean;
@@ -140,7 +142,7 @@ interface RemoteDeps {
 export type OscOutHear = (m: Extract<RemoteMessage, { type: 'osc-out' }>) => void;
 
 export function useRemote({
-  settings, activePresetId, isActive, isAutomated, overlaysVisible, musicIntel, sequencer,
+  settings, activePresetId, pinnedPresetId, isActive, isAutomated, overlaysVisible, musicIntel, sequencer,
   allPresets, blackout, recorder, cued, fadeSeconds, filmSource, markLoaded, rowFading,
   updateSettings, wallRef, setMirrorCount, setPhoneCount, relaySendRef, castState, cuePreset,
   cueLook, setCued, updateLiquidColor, selectedLiquidId, liquidTypes, setSelectedLiquidId, dawTapRef,
@@ -197,6 +199,7 @@ export function useRemote({
   snapshotDepsRef.current = {
     settings,
     activePresetId,
+    pinnedPresetId,
     isActive,
     isAutomated,
     overlaysVisible,

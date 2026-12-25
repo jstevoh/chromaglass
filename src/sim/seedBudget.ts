@@ -1,5 +1,5 @@
 import { ownPreset } from '../presets';
-import { lookOrigin } from '../lib/lookOrigin';
+import { lookOpening } from '../lib/lookOrigin';
 
 /**
  * The Dye Budget a look's opening picture was composed against
@@ -10,4 +10,5 @@ import { lookOrigin } from '../lib/lookOrigin';
  * saw it scaled against that look's. Through `ownPreset`, not `findPreset`: a
  * look on hold is still seeded as itself (presets.ts), and so is its copy.
  */
-export const seedBudgetOf = (look: string): number => ownPreset(lookOrigin(look))?.settings.dyeBudget ?? 0.85;
+// The named opening picture's, when the look names one (PLAN 59-54): the level belongs to the picture.
+export const seedBudgetOf = (look: string): number => ownPreset(lookOpening(look))?.settings.dyeBudget ?? 0.85;

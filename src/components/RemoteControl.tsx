@@ -24,6 +24,7 @@ import { useGuests } from '../lib/guests';
 import { RemotePourText } from './RemotePourText';
 import { PhoneInkTitle } from './phone/PhoneInkTitle';
 import { PhoneCutGels } from './phone/PhoneCutGels';
+import { PhoneLookBuild } from './phone/PhoneLookBuild';
 import { PhoneSlitScan } from './phone/PhoneSlitScan';
 import { PhoneVideoLoop } from './phone/PhoneVideoLoop';
 import { PhoneVideoSignal } from './phone/PhoneVideoSignal';
@@ -1011,6 +1012,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 <Slider label="Print Drift" field="turingDrift" step={0.05} value={value('turingDrift') as number | undefined} {...sliderProps} connected={connected} />
               </>
             )}
+            {settings && <PhoneLookBuild settings={settings as VisualizerSettings} onSetting={patchThrottled} lookId={state?.plateLookId ?? state?.activePresetId} />}
             {settings && <PhoneCutGels settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
             {settings && <PhoneSlitScan settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
             {settings && <PhoneVideoLoop settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}

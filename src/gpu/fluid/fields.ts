@@ -89,6 +89,23 @@ export class FluidFields extends FluidCore {
   }
 
   /**
+   * The timestamp pair the particles ask for by name, made once (PLAN 46v-4):
+   * `stepParticles` wrote the arrow where it passed it, a new one every step
+   * that stages were being timed.
+   */
+  protected readonly particleTiming = (label: string) => this.profiler.pass(label);
+
+  /**
+   * The same for all eight (PLAN 46v-3): every args literal `step` wrote was
+   * a new array a dispatch.
+   */
+  protected arg8(name: string, a: number, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0): GPUBuffer {
+    const v = this.argScratch;
+    v[0] = a; v[1] = b; v[2] = c; v[3] = d; v[4] = e; v[5] = f; v[6] = g; v[7] = h;
+    return this.argWrite(name);
+  }
+
+  /**
    * The thin gap's momentum carried along itself, ρ(u·∇)u, as the args of the
    * `phaseMomentum` kernel (wgsl/fluid/phaseForces.ts): [the trace's reach,
    * every liquid's share (1) or the ferrofluid's alone (0), 0, 0]; a reach of

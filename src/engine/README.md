@@ -191,7 +191,12 @@ same engine runs on the page and each message is a call (Safari's worker support
   `harmonyFromContract`, `musicDice`, `layOptsRef`, `musicSink`); `gesture.ts`
   `makeGestures(state, inbox, palette)` (`spinHandOf`, `floodPour`, `handPoursFerro`,
   `performGesture`, `performGestureBanked`), with `PlateGesture` (named by
-  `handle.ts`) and `c01`; `lay.ts` `makeLay(state, inbox, palette)`
+  `handle.ts`) and `c01`; `build.ts` `makeBuild(state, inbox, harmonyFromContract)` (`Build`: `take`,
+  `fill`, `watch`, `retake`, `partsOf`, given back as `build`), which takes up the parts of a look
+  picked by hand (its dyes, pour styles, liquids, areas and opening picture, `lib/lookBuild.ts`, PLAN
+  59-54) at the lay, the handover and the adopt, and once a frame through the fold's `watchBuild`,
+  with `registerLookBuild(id, build)` for a look laid by id elsewhere (the back plate, a harness);
+  `lay.ts` `makeLay(state, inbox, palette, build)`
   (`layPlate`, `layPhase`, `layPlateRef`, `layPhaseRef`); `heldGestures.ts`
   `makeHeldGestures(settingsRef, performGestureBanked)` (`applyGestureAt`, `actAt`, `releaseHeld`,
   `heldCount`, `landed` (the last lays and frames' heads, for `chromaglassDebug().landed()`; PLAN 54i-2c);
@@ -318,7 +323,12 @@ same engine runs on the page and each message is a call (Safari's worker support
   hook `useHelperLost` give a `HelperLost` (which plate, the Lost slot's item, the remote's
   sentence, when) set once at the take-back, which the desk's and the phone's Lost slot and the
   iPhone remote (`RemoteState.plateLost`) show for the rest of the launch. Checked by `npm run enginewire` and, on the built page,
-  `npm run metalpage`.
+  `npm run metalpage`. In a stepped film (`--film-step`, 13-native-film-1c) the app also steps
+  the page's own show clock: `macThread` answers the app's `stepped` (fix the clock at the
+  film's rate) and `showStep` (tick it to a frame) itself, in `components/plateMacStep.ts`
+  (`macStepLine`, `MAC_STEP_WORDS`), before any line reaches the engine's reader, and lays the
+  ride after each step through the thread's `afterStep`, so `macThread` now returns
+  `EngineThread & { counts, afterStep }`. Checked by `npm run macstep`.
 - `macFilm.ts` (13-native-6b-3b): `lookOf(f, at)` (`FilmLook`, from the film box `FilmBoxRead`, whose
   `stream` since 13-native-6b-3e names a camera by its track's label; a camera or window reads as
   paused at 0, so only a change of source and the beat send a line) and

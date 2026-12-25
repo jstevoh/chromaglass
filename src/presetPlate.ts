@@ -10,7 +10,7 @@
  * with a typo in it reads as "this preset has no liquid", silently, forever.
  */
 import { DEFAULT_LIQUID_TYPES } from './types';
-import { lookOrigin } from './lib/lookOrigin';
+import { lookOpening } from './lib/lookOrigin';
 import type { PhasePourShape } from './lib/phasePour';
 import { MOIRE_LOOKS } from './presetsMoire';
 import { CUT_LOOKS } from './presetsCut';
@@ -444,4 +444,5 @@ for (const [id, from] of MOIRE_BASE) {
  * case for each, so a pack's look seeds as its house look does.
  */
 // A saved look lays as the built-in it was saved from (lib/lookOrigin.ts, PLAN 59-53).
-export const plateLook = (id: string): string => MOIRE_BASE.get(lookOrigin(id)) ?? lookOrigin(id);
+// And as the look whose opening picture it names, when it names one (lookOpening, PLAN 59-54).
+export const plateLook = (id: string): string => MOIRE_BASE.get(lookOpening(id)) ?? lookOpening(id);
