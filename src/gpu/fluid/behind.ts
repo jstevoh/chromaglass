@@ -22,6 +22,13 @@
  *   at one temperature, so there is nothing to carry until the lamp has
  *   warmed a part of it, and the heat it does lay meanwhile stays where it
  *   was laid until the carry starts.
+ * - The oil's own pull at its faces (`CAP_BUILDS`: `capFaces`, passes.ts). An
+ *   edge moves under surface tension at σκ over the liquids' drag in the gap,
+ *   so a body of radius R rounds up in about 12·μ·R³/(σ·h²): minutes for a
+ *   centimetre, about a second for a bead of a millimetre. A fraction of a
+ *   second without it, at the start of a pull that then runs for the whole
+ *   show, only starts the same rounding that much later. `mixForce` is given
+ *   no pull either meanwhile, so the rim's ring holds nothing it should not.
  * - The clamp on a face that asks more than its substeps can carry
  *   (`CLAMP_BUILDS`). Without it the asked sum stands, which holds a face
  *   tighter than it needs and never makes colour (`clampCarried`).
@@ -49,7 +56,9 @@ export const named = (list: readonly (readonly [string, GPUTextureFormat])[]): B
 /** A thin gap's kernel, under the key `hsRun` and `thinPipe` ask it by. */
 const thin = (name: string): Builds => [[`${name}:thin`, kernel(name, 'rgba16float')]];
 
-export const HEAT_BUILDS = thin('heatPack');
+/** The heat's own pack and its carry, in the velocity's format (`carryHeat`, passes.ts). */
+export const HEAT_BUILDS: Builds = [...thin('heatPack'), ...named([['bodyAdvectSub', VEL]])];
+export const CAP_BUILDS = named([['capCurve', RGBA32], ['capSpread', RGBA32], ['capVote', RGBA32], ['capFace', RGBA32]]);
 export const CLAMP_BUILDS = thin('carryClamped');
 export const READ_BUILDS = named([['downsample', RGBA32]]);
 export const KEEP_BUILDS = named([['carryArea', R32], ['carryArea', RGBA32], ['carryArea', VEL], ['mixBeadFold', RGBA32]]);
@@ -62,7 +71,11 @@ export function disperseBuilds(dye: GPUTextureFormat): Builds {
   return list;
 }
 
-/** Whether a thin gap's kernel (`thinBuilds`) is one the thin step can start without. */
+/**
+ * Whether a thin gap's kernel (`thinBuilds`) is one the thin step can start
+ * without. The heat's carry is the colour's own where the dye is kept in the
+ * velocity's format (a GPU that cannot filter full floats): not spared there.
+ */
 export function thinWaits(key: string, dye: GPUTextureFormat): boolean {
-  return key === HEAT_BUILDS[0][0] || key === CLAMP_BUILDS[0][0] || key === disperseBuilds(dye)[0][0];
+  return key === HEAT_BUILDS[0][0] || (dye !== VEL && key === HEAT_BUILDS[1][0]) || key === CLAMP_BUILDS[0][0] || key === disperseBuilds(dye)[0][0];
 }

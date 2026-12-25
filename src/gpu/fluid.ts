@@ -61,7 +61,7 @@ import { phaseCHPlan, phaseCapillaryPull, phaseMazeField, phaseSharpForHand, pha
 import { heatViscPlan, mixForceArgs } from './fluid/heat';
 import { bottleAt, bottleMost } from './fluid/bottle';
 import { soapPlan, soapStrength } from './fluid/soap';
-import { disperseBuilds, HEAT_BUILDS, thinWaits } from './fluid/behind';
+import { CAP_BUILDS, disperseBuilds, HEAT_BUILDS, thinWaits } from './fluid/behind';
 import { slumpBuilds, slumpPlan } from './fluid/slump';
 import { OPEN_RIM } from '../lib/turntable';
 
@@ -272,10 +272,8 @@ export class WebGPUFluid extends FluidAlcohol {
       // reaction's own looks included, but each is one setting away, and a
       // compile on the frame mid-set is the same stop: built behind.
       ['mixForce', [VEL], open.gravity || open.oilPull],
-      ['capCurve', [RGBA32], open.capFaces],
-      ['capSpread', [RGBA32], open.capFaces],
-      ['capVote', [RGBA32], open.capFaces],
-      ['capFace', [RGBA32], open.capFaces],
+      // The oil's pull at its faces starts when built (CAP_BUILDS, fluid/behind.ts).
+      ...CAP_BUILDS.map(([k]): [string, GPUTextureFormat[], boolean] => [k.split(':')[0], [RGBA32], false]),
       // Film Hold's push, inside the mix force: starts when built, the first behind the show (FILM_BUILDS, filmDrain.ts).
       ['mixFilm', [VEL], false],
       ...FluidFilmDrain.filmDrainBuilds(),
@@ -733,14 +731,15 @@ export class WebGPUFluid extends FluidAlcohol {
       */
       const smooth = this.scratch();
       this.run(pass, 'mixSmooth', smooth, [mix!.read], none);
-      const raw = mixForceArgs(p, pull, cells, upright, sealed, buoy, oil, thin, this.coverH2, perSecond, N, this.dishMetres);
+      const atFaces = cells < 0 && pull > 0, faces = atFaces && this.pipelines.startsBuilt(CAP_BUILDS);
+      const raw = mixForceArgs(p, atFaces && !faces ? 0 : pull, cells, upright, sealed, buoy, oil, thin, this.coverH2, perSecond, N, this.dishMetres);
       const args = this.arg('mix force', raw);
       // The rim held at the oil's own pressure (PLAN 18g-6, CAPILLARY): φ round the ring from this step's oil (zero with none),
       // the faces' own pull where last step laid it there (38e-2d), one workgroup.
       const rim = this.rimRing();
       if (thin) this.run(pass, 'rimLaplace', rim, [smooth, this.squeeze.read, this.capPrevious()], args, 1);
       const hold = Math.max(0, Math.min(1, p.filmHold ?? 0)), film = hold > 0.001 && oil > 0.001;
-      if (cells < 0 && pull > 0) this.capFaces(pass, p, [smooth, this.squeeze.read, rim, mix!.read], [pull, cells, film ? pull * hold : 0, bottle ? 1 : 0]);
+      if (faces) this.capFaces(pass, p, [smooth, this.squeeze.read, rim, mix!.read], [pull, cells, film ? pull * hold : 0, bottle ? 1 : 0]);
       this.run(pass, 'mixForce', this.vel.write, [this.vel.read, mix!.read, this.dye.read, smooth, rim, this.squeeze.read], args);
       this.vel.swap();
       if (sealed) this.sealWeight(pass, p, mix!.read, upright, raw[4], raw[5], buoy * DYE_WEIGHT * perSecond, buoy * HEAT_LIFT * perSecond);

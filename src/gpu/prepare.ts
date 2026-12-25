@@ -71,6 +71,7 @@ import { WebGPUOutput } from './output';
 import { PICTURE_FORMAT, WebGPUPostChain } from './post';
 import { PipelineCache, type BuildTimes, type Prep } from './kit';
 import { RGBA32, VEL } from './fluid/constants';
+import { CAP_BUILDS } from './fluid/behind';
 import { FILM_BUILDS } from './fluid/filmDrain';
 import { movesFirst } from './fluid/move';
 import { kernel } from './wgsl/fluid';
@@ -578,18 +579,26 @@ function prepareAirCarry(device: GPUDevice, opts: { float32Filterable: boolean }
  * `surfaceHeight/` owner is taken, which carries its clear and its host's
  * set along (two more, and the seed where the look has no oil of its own):
  * a list of names here would be one more place to forget a tenth kernel.
+ *
+ * And the other parts that start when built (fluid/behind.ts), whatever the
+ * dye's format: the field read back for the CPU, the colour's spreading, the
+ * lamp's heat and the carry's clamp. The keep's four are not here, since the
+ * ring tries again every three seconds and `movesFirst` has them early.
  */
+const STARTS_FIRST = /^fluid\/(downsample|dyeDisperse|bodyWater|bodyJoin|heatPack|carryClamped|bodyAdvectSub):/;
 function startsFirst(key: string): boolean {
-  return key.startsWith('surfaceHeight/') || key.startsWith('fluid/slump') || key === 'fluid/mixPour:rgba32float';
+  return STARTS_FIRST.test(key) || key.startsWith('surfaceHeight/') || key.startsWith('fluid/slump') || key === 'fluid/mixPour:rgba32float';
 }
 
 /**
  * Film Hold's four, ahead of even those (`FILM_BUILDS`, fluid/filmDrain.ts,
  * which has the measure): two drops of oil that run together before their
  * film can hold them do not come apart again, so every step without it can
- * leave a mark that a late levelling or slump does not.
+ * leave a mark that a late levelling or slump does not. The oil's own pull at
+ * its faces goes with them (`CAP_BUILDS`, fluid/behind.ts): the film pushes
+ * against that pull.
  */
-const HOLDS_FIRST = new Set(FILM_BUILDS.map(([name]) => `fluid/${name}`));
+const HOLDS_FIRST = new Set([...FILM_BUILDS, ...CAP_BUILDS].map(([name]) => `fluid/${name}`));
 const holdsFirst = (key: string): boolean => HOLDS_FIRST.has(key);
 
 /**
