@@ -43,13 +43,21 @@
  *      above and below it: its middle over BALL_LIT of the liquid round it
  *      and under BALL_MAX, the column being a part of the depth (here a
  *      third, the ball's radius two thirds of the half-gap) and so less
- *      of the liquid's light. Measured 0.49; a column of the whole depth
+ *      of the liquid's light. Measured 0.35; a column of the whole depth
  *      reads 0.87 (the wall's Fresnel and the film take the rest) and
  *      fails, as the old black middle (0.01) does. The Mac's
  *      film of 2026-11-01 showed every such middle black, because the
  *      column was put back by a law that can only darken (Beer-Lambert's,
  *      the lamp ground's) and on black there was nothing to darken; with
  *      the column taken out the middle reads the black ground and fails.
+ *
+ * Since 38h-18e the camera's bubble takes the air's own half gap (0.005 of
+ * the plate, 1.92 cells of this grid), not the drops' tuned one (0.016). A
+ * pancake three half gaps wide is then 5.76 cells, not 18, and the ball of
+ * line 5 is 1.28, not 4; the zooms go up by the same 3.125, so every line is
+ * asked of the same picture in pixels (the contact 101 px from the centre)
+ * and no bar moved. Left at 18 cells, the lines looked for a wall 34 px wide
+ * where the real one is 11.
  */
 import { openLab } from './lab.mjs';
 
@@ -60,13 +68,13 @@ const check = (name, ok, detail = '') => {
 };
 
 /** The grid, the picture, a bubble of B cells at the closeup's zoom (a pancake: its radius three times half the gap). */
-const N = 384, S = 360, B = 18, ZOOM = 4;
+const N = 384, S = 360, B = 5.76, ZOOM = 12.5;
 const DARK = 0.3, LENS = 40, LINE = 0.25, SIDE = 0.25;
 const WINDOW = 0.9;
-const BALL_LIT = 0.25, BALL_MAX = 0.7, BALL = 4, BALL_X = 0.3;
+const BALL_LIT = 0.25, BALL_MAX = 0.7, BALL = 1.28, BALL_X = 0.3;
 /** One plate uv is S * 1.5 * zoom pixels (the camera's uvToFluid), so the contact is known before anything is read. */
 const CONTACT = (B / N) * S * 1.5 * ZOOM;
-const EDGE_ZOOM = 12, EDGE_SHIFT = 0.9;
+const EDGE_ZOOM = 37.5, EDGE_SHIFT = 0.9;
 
 const { page, close } = await openLab();
 let r;
