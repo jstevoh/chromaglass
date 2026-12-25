@@ -188,6 +188,7 @@ import { startRtmpListener } from './rtmpListener.mjs';
 import { describeTag, flvFile } from '../desktop/rtmp.js';
 import { readMacDisplays } from './display.mjs';
 import { looksSeen, metalMarks, pageQuestion, sizeOf, soakMode, streamMark, verdict, wallDisplay, watchMarks } from './nativesoakPage.mjs';
+import { appWebKit, domainListing, ownProcessMark } from './nativesoakOwn.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'mac');
@@ -419,19 +420,23 @@ function look(dir) {
 }
 
 /*
-  The app's memory and CPU: the app and everything under it, and WebKit's own
-  processes (the page runs in one, which macOS starts under launchd, not under
-  the app). Only WebKit processes that were not running before the app
-  started are counted, so Safari or Mail open on the Mac do not join the sum.
+  The app's memory and CPU: the app and everything under it, and the WebKit
+  processes that are its own (the page runs in one, which macOS starts under
+  launchd, not under the app). Another app's, running on the Mac beside the
+  soak, are left out: see appWebKit in nativesoakOwn.mjs for how the two are
+  told apart and why.
 */
 const psRows = () => (spawnSync('ps', ['-axo', 'pid=,ppid=,rss=,pcpu=,comm='], { encoding: 'utf8' }).stdout || '').trim().split('\n').map((l) => { const m = l.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+(.*)$/); return m && { pid: +m[1], ppid: +m[2], rssMB: +m[3] / 1024, cpu: +m[4], comm: m[5] }; }).filter(Boolean);
-const webkitBefore = new Set(psRows().filter((p) => /com\.apple\.WebKit\./.test(p.comm)).map((p) => p.pid));
+const launchctl = (pid) => spawnSync('launchctl', ['print', `pid/${pid}`], { encoding: 'utf8', timeout: 5_000 });
+// Only the app's own listing's failure is kept: a process under it can exit between `ps` and `launchctl`.
+let listingError = '';
 function processes(appPid) {
   const rows = psRows();
-  const tree = new Set([appPid]);
-  for (let grew = true; grew;) { grew = false; for (const p of rows) if (!tree.has(p.pid) && tree.has(p.ppid)) { tree.add(p.pid); grew = true; } }
-  const app = rows.filter((p) => tree.has(p.pid));
-  const webkit = rows.filter((p) => /com\.apple\.WebKit\./.test(p.comm) && !webkitBefore.has(p.pid));
+  const { app, webkit } = appWebKit(rows, appPid, (pid) => {
+    const { text, error } = domainListing(launchctl, pid);
+    if (error && pid === appPid) listingError = error;
+    return text;
+  });
   const total = (ps) => ({ rssMB: Math.round(ps.reduce((a, p) => a + p.rssMB, 0)), cpu: Math.round(ps.reduce((a, p) => a + p.cpu, 0)) });
   // WebKit's two processes on their own (the Metal arm's memory mark fits a slope to each): null when there is none, so a minute without one is a missing reading and not a zero.
   const one = (re) => { const ps = webkit.filter((p) => re.test(p.comm)); return ps.length ? Math.round(ps.reduce((a, p) => a + p.rssMB, 0) * 10) / 10 : null; };
@@ -471,6 +476,16 @@ if (!WALL) { delete env.CG_METAL_PROJECTOR; delete env.CHROMAGLASS_WALL; }
 for (const k of ['SHOW_KEY', 'PORT', 'CHROMAGLASS_OFFLINE', 'CHROMAGLASS_ASSISTANT', 'CHROMAGLASS_ASSISTANT_FILE']) delete env[k];
 // Online, unlike macshell's offline stream: the soak is the show as played, and the songs load from the app's own server either way.
 writeFileSync(join(OUT, 'run.json'), JSON.stringify({ sha, minutes: MINUTES, size: `${WIDTH}x${HEIGHT}`, fps: FPS, looks: LOOKS, mode: MODE, show: SHOW, stream: STREAM, recorder: 'never started by the soak', plate: METAL ? 'Metal (CG_METAL_PLATE=1, the Dawn helper)' : 'page (CG_METAL_PLATE=0)', wall: WALL ? { display: wallAt.display?.name ?? null, pixels: wallAt.display?.pixels ?? null, hz: wallAt.display?.hz ?? null, found: wallAt.why, sizeBar: wallSize, hzBar: wallHz ?? 'the highest refresh the display reports in the run' } : null, started: new Date().toISOString() }, null, 2));
+
+/*
+  The WebKit processes already on the Mac, for the probe watcher below and
+  nothing else. The memory marks no longer go by this (they ask launchd whose
+  each process is, in processes() above), but the watcher still takes a WebKit
+  process that began after the soak as one a heap or a vmmap could be holding
+  (54r-1n-e). Read here, before the app is started, so none of the app's own
+  is in it.
+*/
+const webkitBefore = new Set(psRows().filter((p) => /com\.apple\.WebKit\./.test(p.comm)).map((p) => p.pid));
 
 const t0 = Date.now();
 let output = '';
@@ -577,6 +592,7 @@ const memory = [
 ];
 const watch = METAL ? showMarks.filter(([what]) => !/^no stall/.test(what)) : showMarks;
 const metal = METAL ? metalMarks({ rows: page?.rows ?? [], warmup: WARMUP, fps: FPS, asked: env.CG_METAL_PLATE === '1', wall: WALL, wallSize, wallHz, memory, minutes: MINUTES }) : [];
+const own = ownProcessMark(judged, listingError);
 const marks = [
   ['the app ran the whole soak and answered', !!page && !page.error && !page.startError && minutes.length >= MINUTES, page?.error ?? page?.startError ?? (page ? `${minutes.length} of ${MINUTES} minutes` : `no answer; exit ${JSON.stringify(exited)}; the app said: ${output.split('\n').slice(-4).join(' | ')}`)],
   ...(METAL ? [] : [['the plate drawn was the page plate', env.CG_METAL_PLATE === '0', 'CG_METAL_PLATE=0']]),
@@ -591,6 +607,8 @@ const marks = [
   // The sound is judged in every run the Metal plate draws, --show or not: that arm has no stream to hear it by, so without this a silent show passed.
   ...(SHOW || METAL ? watch : []),
   ...metal,
+  // Without this the two memory marks would pass over a sum that had lost the page: see ownProcessMark.
+  ['the app\'s own WebKit page and GPU processes were found every minute', own.ok, own.why],
   ['memory held (last 30 min within 25% of minutes 10–40)', MINUTES < 60 || (growth !== null && growth <= 25), growth === null ? 'too short to judge' : `${early} → ${late} MB (${growth}%)`],
 ];
 for (const [what, ok, why] of marks) console.log(`${ok === null ? '--  ' : ok ? 'ok  ' : 'FAIL'}  ${what}: ${ok === null ? 'not judged: no stream' : why}`);

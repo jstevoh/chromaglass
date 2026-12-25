@@ -35,7 +35,7 @@ export function randomLooks({ check }) {
   const run = (opts) => {
     forgetPicks();
     let current = 'classic', moire = 0, repeat = 0;
-    const seen = new Set(), recentLiquids = [];
+    const recentLiquids = [];
     for (let i = 0; i < N; i++) {
       const next = pickLook(PRESETS, rand, { currentId: current, ...opts });
       if (next.pack) moire++;
@@ -44,10 +44,9 @@ export function randomLooks({ check }) {
       // Six, written here rather than read from RECENT: a memory edited down to
       // nothing would otherwise pass by checking only the look on the plate.
       recentLiquids.push(liquid); if (recentLiquids.length > 6) recentLiquids.shift();
-      if (i < 200) seen.add(next.id);
       current = next.id;
     }
-    return { moire, repeat, seen };
+    return { moire, repeat };
   };
 
   const open = run({});
@@ -59,9 +58,41 @@ export function randomLooks({ check }) {
     `${(share * 100).toFixed(1)}% moiré over ${N} picks (${packLooks.length} pack looks, ${house.length} house; an even pick was ${(packLooks.length / (PRESETS.length - 3 - 1) * 100).toFixed(1)}%)`);
   check('a random look never lands on the liquid on the plate or one of the last six picked',
     RECENT >= 6 && open.repeat === 0, `${open.repeat} repeats over ${N} picks, memory ${RECENT}`);
-  check('two hundred random looks reach nearly every house liquid',
-    house.filter(p => open.seen.has(p.id)).length >= house.length * 0.9,
-    `${house.filter(p => open.seen.has(p.id)).length} of ${house.length} house looks in the first 200`);
+  /*
+    How much of the house list one show's worth of random picks reaches, averaged over
+    many shows. This read a single stream of 200 picks until 2026-12-25, and what it
+    printed was that stream's luck: looks that share a liquid (four on one liquid, three
+    on each of a few more) split its one share of the draw, so any 200 picks leave a few
+    of them unseen, and which few depends on the seed. Over 2,000 seeds the same 90% bar
+    was missed on 19% of them with the 56 house looks there were, and on 26% once Gel
+    Pool made a third look on Soap Film's liquid; the fixed seed went from 53 of 56 to
+    51 of 57 while the mean only moved from 92.8% to 92.2%. The bar is the one it always
+    had; only the luck is gone.
+
+    The mean alone would not notice one look that hardly ever comes up (one in 57 is
+    1.8%), so each look must also turn up in at least 60 of the 200 shows: the rarest
+    turns up in about 133, and a look offered one time in a hundred in about 11. The
+    shows have a stream of their own, so the runs below draw what they always drew.
+  */
+  const SHOWS = 200, SHOW_PICKS = 200, LEAST_SHOWS = 60;
+  let s3 = 20261225, reached = 0;
+  const rand3 = () => { s3 = (s3 * 16807) % 2147483647; return s3 / 2147483647; };
+  const showsSeen = new Map(house.map(p => [p.id, 0]));
+  for (let k = 0; k < SHOWS; k++) {
+    forgetPicks();
+    let current = 'classic';
+    const seen = new Set();
+    for (let i = 0; i < SHOW_PICKS; i++) {
+      current = pickLook(PRESETS, rand3, { currentId: current }).id;
+      seen.add(current);
+    }
+    for (const p of house) if (seen.has(p.id)) { reached++; showsSeen.set(p.id, showsSeen.get(p.id) + 1); }
+  }
+  const meanReached = reached / SHOWS;
+  const [rarest, rarestShows] = [...showsSeen].sort((a, b) => a[1] - b[1])[0];
+  check('two hundred random looks reach nearly every house look, and none is left out',
+    meanReached >= house.length * 0.9 && rarestShows >= LEAST_SHOWS,
+    `${meanReached.toFixed(1)} of ${house.length} house looks in 200 picks, averaged over ${SHOWS} shows (${(meanReached / house.length * 100).toFixed(1)}%); the rarest, ${rarest}, in ${rarestShows} of them`);
 
   const locked = run({ locked: (pack) => pack === 'moire' });
   check('a copy without the moiré pack is never handed one of its looks at random',
