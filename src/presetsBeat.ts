@@ -128,8 +128,13 @@ export const PRESS_ONLY: Readonly<Record<string, number>> = {
 const onHit = (feature: 'kickHit' | 'snareHit', setting: SceneMapping['setting'], depth: number, release: number, attack = 0): SceneMapping =>
   ({ source: 'hits', feature, setting, depth, mode: 'gate', threshold: 0.3, attack, release });
 
-/** How long a tungsten bulb's filament takes to follow its lever up, seconds: a tenth to a quarter, by its size. */
-const FILAMENT_WARMS = 0.15;
+/**
+ * How long a tungsten bulb's filament takes to follow its lever up, seconds: a
+ * tenth to a quarter, by its size. The slow end, because a projector on a
+ * 30 Hz link shows two of the plate's frames as one step: at 0.15 s that was a
+ * step of 6.5% in the wall's mean light on a kick (2026-12-24).
+ */
+const FILAMENT_WARMS = 0.25;
 
 interface BeatLook {
   /** Settings set on the look (the reel's patch, where it held). */
@@ -266,7 +271,7 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
     projector: "flickering a bit", "seems like seizure risk"). It was 0.25 with
     no rise, so a full kick took Wax Glow from 0.75 to 1 between two frames:
     1.67 times the light over the whole picture through the plate's own shader,
-    about once a second in the films. Now a full kick is 0.1 over 0.15 s, 1.26
+    about once a second in the films. Now a full kick is 0.1 over 0.25 s, 1.26
     times at its top. `npm run soundpatch` 6 holds it, for every look that puts
     a drum on this light.
 

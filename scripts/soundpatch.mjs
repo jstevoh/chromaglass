@@ -388,7 +388,11 @@ console.log('\nA drum on the light');
   */
   const RISE = 0.02, SWING = 0.15, FLASHES = 3;
   const DRUMS = { kickHit: 'kick', snareHit: 'snare', hatsHit: 'hats' };
-  const HIT_FALL = 0.25, FPS = 60, SECONDS = 6;
+  // At 30 frames a second, not 60: a projector on a 30 Hz link shows two of
+  // the plate's frames of rise as one step, and so did the wall while a film
+  // rendered (2026-12-24: 0.15 s of rise, 1.5% a frame here at 60, was a step of
+  // 6.5% in the picture there).
+  const HIT_FALL = 0.25, FPS = 30, SECONDS = 6;
   const flashy = [], read = [];
   for (const p of PRESETS) {
     const cords = (p.settings.sceneMappings ?? []).filter((m) => m.source === 'hits' && m.setting === 'waxGlow' && DRUMS[m.feature]);

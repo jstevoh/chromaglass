@@ -37,8 +37,8 @@ once, so a gate that takes time to rise still counts as moving its control (698 
   of this flicker is most likely gone that way. A report should outlive the launch, wherever a harness made it.
 
 ## Notes
-- **59-37**: the kick still turns up the bulb, less far and over 0.15 s. The wall itself has not been filmed yet,
-  need `59-37-lava-wall-mbp.md`.
+- **59-37**: the kick still turns up the bulb, less far, and now over 0.25 s (0.15 s at first). Read on the projector's
+  picture the same day: `24-lava-lamp-wall.md`.
 - **13-native-6b-27e**: no fault was logged as fatal. A worker or helper fault is written at level error, and only a
   crash the page catches, 20 s with no frame, or three device losses in a minute are fatal. The note was the stop of the
   launch before: native launches share one web store, and the button offers the last load's stop too, but in the same words
