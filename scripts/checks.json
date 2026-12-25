@@ -74,13 +74,14 @@
     {
       "name": "What the page hands the rays is the scene the physics has",
       "shard": "logic",
-      "run": "npm run raycontract -- --owed=oil,wall",
+      "run": "npm run raycontract -- --owed=wall",
       "why": [
         "PLAN 52-13j, 52-13n, 52-13l-2 (scripts/raycontract.mjs), in node: the foam's",
         "live satellite specks as spheres of air at their own radius; an oil layer as",
         "two surfaces with Cauchy's indices, and the live fields not sending the oil's",
-        "layer as the liquid's top; the dish's round glass wall in every body. The bubble",
-        "list's spheres held always. Each id owed until its item is built. Seconds."
+        "layer as the liquid's top (held since 52-13n's page half); the dish's round",
+        "glass wall in every body, owed until 52-13l-2 is built. The bubble list's",
+        "spheres held always. Seconds."
       ]
     },
     {
