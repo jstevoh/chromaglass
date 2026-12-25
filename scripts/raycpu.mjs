@@ -64,6 +64,20 @@ export function packed(s, { size, grid, samples = 1, strata = 4, bounces = 8, fr
   let first = spheres.length;
   const ranges = walls.map((w) => { const at = [first, w.length, 0, 0]; first += 2 * w.length; return at; });
   const cells = [...ranges, ...walls.flat().flatMap(([, nx, ny, nz, off, film]) => [[nx, ny, nz, off], [film, 0, 0, 0]])];
+  // Then the corners (52-13o), as RayRenderer.loadCorners lays them out: a border the page sends is a corner of
+  // each of the three bubbles it runs between, a point of its axis from that bubble's centre, how far its liquid
+  // reaches along a wall (√3 of these make the page's radius) and where that bubble's walls toward the other two
+  // are. A bubble's wall toward another is the one whose twin is the other's: the page writes them in pairs.
+  const planes = s.planes || [], entry = (i, j) => {
+    const k = planes.findIndex((w, p) => w[0] === i && planes[p ^ 1]?.[0] === j);
+    return k < 0 ? -1 : ranges[i][0] + 2 * walls[i].indexOf(planes[k]);
+  };
+  const corners = spheres.map((b, i) => (s.borders || []).filter(([of]) => of.includes(i)).map(([of, at, , r]) => {
+    const [a, c] = of.filter((j) => j !== i).map((j) => entry(i, j));
+    return a < 0 || c < 0 ? null : [[at[0] - b[0], at[1] - b[1], at[2] - b[2], r / Math.sqrt(3)], [a, c, 0, 0]];
+  }).filter(Boolean));
+  corners.forEach((mine, i) => { ranges[i][2] = first; ranges[i][3] = mine.length; first += 2 * mine.length; });
+  cells.push(...corners.flat(2));
   return { text: [...nums, ...heights, ...(s.dye || [1, 1, 1]), ...spheres.flat(), cells.length, ...cells.flat()].join(' '), camera: { f, r, u, th, aspect } };
 }
 
