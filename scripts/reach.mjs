@@ -69,11 +69,11 @@ const NOT_MAC = [
   /^[^/]+\.md$/,
   /^docs\/.*\.md$/,
   /^\.claude\//,
-  /^\.github\/workflows\/(status|labels|gallery|controls|film|ios|desktop)\.yml$/,
+  /^\.github\/workflows\/(status|mainchecks|labels|gallery|controls|film|ios|desktop)\.yml$/,
   /^ios\//,
   /^desktop\//,
   /^LICENSE[^/]*$/,
-  /^scripts\/(closedruns\.mjs|macqueue\.mjs|deploygate\.sh|checkguard\.mjs|quick\.mjs|mainhold\.mjs|mainhold-deploys\.json|sweepdue\.mjs)$/,
+  /^scripts\/(closedruns\.mjs|macqueue\.mjs|deploygate\.sh|checkguard\.mjs|quick\.mjs|mainhold\.mjs|mainhold-deploys\.json|sweepdue\.mjs|mainchecksdue\.mjs)$/,
 ];
 
 export const reachesMac = (path) => !NOT_MAC.some((re) => re.test(path));
@@ -107,17 +107,19 @@ function atCommit(rev, git) {
 
 /*
   Main's base (PLAN.md 19ak-70a): the commit main's checks last answered for,
-  so a push measures what changed since then and not only since its parent.
-  `main-checks` runs one suite at a time and keeps only the newest pending run
-  (deploy.yml), so a merge whose suite was replaced never ran; its files are in
-  the next suite's diff because the base is the last run whose reach job
-  finished green and none of whose lab or browser parts was cancelled (a
-  cancelled part answered nothing). A deploy that deferred lab and browser to
-  the nightly sweep ran none of them and so counts as a base: the merge after
+  so a suite measures what changed since then and not only since its parent.
+  Main's checks run once per batch of merges (mainchecks.yml), so every suite
+  covers several: the base is the last run whose reach job finished green and
+  none of whose lab or browser parts was cancelled (a cancelled part answered
+  nothing, and its merges are in the next suite's diff). A run that deferred
+  lab and browser to
+  the nightly sweep ran none of them and so counts as a base: the batch after
   a wide one measures its own diff, and the wide one's checks are the sweep's.
+  So are those of the merges that shared its batch, however narrow: the price
+  of a batch, paid in hours and not in cover, since the sweep runs every one.
   Runs newest first, the API's order; this
-  run itself is left out. Null when none of the newest thirty qualifies, and
-  the push then runs its node parts and leaves lab and browser to the nightly
+  run itself is left out. Null when none of the runs read qualifies, and
+  the suite then runs its node parts and leaves lab and browser to the nightly
   sweep, as it does for any base it cannot read.
 */
 export function pickBase(runs, jobsOf, self) {
@@ -139,15 +141,21 @@ async function mainBase() {
   const repo = process.env.GITHUB_REPOSITORY;
   if (!repo || !process.env.GH_TOKEN) return { base: null, why: 'no repository or token to read main\'s runs' };
   const api = `https://api.github.com/repos/${repo}/actions`;
-  const runs = JSON.parse(await ghCurl(`${api}/workflows/deploy.yml/runs?branch=main&event=push&per_page=30`)).workflow_runs ?? [];
+  // Until 2026-12-25 main's checks were jobs of its deploys, so the runs before
+  // the first batched one are read there. The two never overlap (a deploy has
+  // had no checks since), and a deploy after that day fails pickBase for want
+  // of a reach job, so once mainchecks.yml has an answered run this reads that
+  // list alone. A hundred deploys are read for that first time, since most were
+  // cancelled: on 2026-12-25 the newest that answered was the 26th back.
+  const list = async (wf) => JSON.parse(await ghCurl(`${api}/workflows/${wf}/runs?branch=main&per_page=${wf === 'deploy.yml' ? 100 : 30}`)).workflow_runs ?? [];
   const jobs = new Map();
-  for (const r of runs.slice(0, 30)) {
+  for (const wf of ['mainchecks.yml', 'deploy.yml']) for (const r of await list(wf)) {
     if (String(r.id) === String(process.env.GITHUB_RUN_ID)) continue;
     jobs.set(r.id, JSON.parse(await ghCurl(`${api}/runs/${r.id}/jobs?per_page=100&filter=latest`)).jobs ?? []);
     const base = pickBase([r], (id) => jobs.get(id), process.env.GITHUB_RUN_ID);
     if (base) return { base, why: `run ${r.id}` };
   }
-  return { base: null, why: 'no run of the newest thirty finished its lab and browser parts' };
+  return { base: null, why: 'no run of main\'s that was read finished its lab and browser parts' };
 }
 
 async function selftest() {
@@ -170,6 +178,8 @@ async function selftest() {
     ['scripts/checkguard.mjs', false],
     ['scripts/mainhold.mjs', false],
     ['scripts/sweepdue.mjs', false],
+    ['scripts/mainchecksdue.mjs', false],
+    ['.github/workflows/mainchecks.yml', false],
     ['scripts/closedruns.mjs.bak', true],
     ['scripts/lab/closedruns.mjs', true],
     ['src/gpu/wgsl/plate.ts', true],
@@ -245,7 +255,9 @@ async function selftest() {
   // first attempt of no run.
   // Nor this run's repository: a push's child would read main's real runs for
   // its base (19ak-70a); its base is given as MAIN_BASE or there is none.
-  const { MAIN_BASE: _mb, ...parentEnv } = process.env;
+  // Nor how this run was called: `logic` runs this selftest inside main's own
+  // batched run, whose CALL_MAIN would make every case below a main one.
+  const { MAIN_BASE: _mb, CALL_MAIN: _cm, ...parentEnv } = process.env;
   const childEnv = (extra) => ({ ...parentEnv, GITHUB_RUN_ATTEMPT: '1', GITHUB_RUN_ID: '', GITHUB_REPOSITORY: '', ...extra });
   // And `--diff` itself, on a scratch repository with GitHub's shape: a base,
   // a PR branch, and a merge commit whose second parent is the PR's head.
@@ -357,7 +369,7 @@ async function selftest() {
     if (got !== want) bad++;
     console.log(`${got === want ? ' ok  ' : ' FAIL'} --diff: ${what}${got === want ? '' : ` — got ${got}`}`);
   }
-  // Main's deploy (PLAN.md 19ak-70a), on a scratch main of two commits, the
+  // Main's batched run (PLAN.md 19ak-70a), on a scratch main of two commits, the
   // second a squash merge: a manifest with a node part, lab parts whose checks
   // open the lab and import one source file each (or none), a browser part
   // whose two checks open the app, and one `always` lab check: twelve lab and
@@ -411,7 +423,7 @@ async function selftest() {
       execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--diff'], {
         cwd: dir,
         stdio: 'pipe',
-        env: childEnv({ GITHUB_EVENT_NAME: 'push', CALL_MAC: 'true', MAIN_BASE: base, GITHUB_OUTPUT: out, ...env }),
+        env: childEnv({ GITHUB_EVENT_NAME: 'workflow_dispatch', CALL_MAIN: 'true', CALL_MAC: 'false', MAIN_BASE: base, GITHUB_OUTPUT: out, ...env }),
       });
       return fs.readFileSync(out, 'utf8').trim().replace(/\n/g, ' ').replace(/^.* (parts=)/, '$1');
     } catch (e) {
@@ -420,6 +432,17 @@ async function selftest() {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   };
+  // Two of the lines below need esbuild: `--diff` on main reads what each check
+  // imports with it, and without it the script rightly widens to every lab and
+  // browser check and leaves them to the nightly sweep. In a clone with no
+  // `npm install` those two then read as a fault in the selection, which is how
+  // they were reported (19ak-81: both failed in a fresh cloud session, and both
+  // passed after the install, with nothing else changed). So say what is missing
+  // on a line of its own. The two stay red: what they hold was not measured.
+  if (!(await loadEsbuild())) {
+    bad++;
+    console.log(' FAIL esbuild loads, to read what each check imports (npm ci): the two `--diff on main` lines that pick some lab checks cannot hold without it');
+  }
   const SWEEP = 'parts=["logic","lab3"] only=["L","C1"]';
   for (const [mut, env, want, what] of [
     [touch('src/a.ts'), {}, 'parts=["logic","lab","lab3","browser"] only=["L","A","W","V","C1"]', 'a source file runs the lab check importing it and the app\'s checks (three of twelve), not the other lab checks'],
@@ -432,8 +455,10 @@ async function selftest() {
     [touch('src/a.ts'), { MAIN_BASE: '' }, SWEEP, 'no base (no run of main answered) leaves them to the sweep'],
     [touch('src/a.ts'), { MAIN_BASE: 'f'.repeat(40) }, SWEEP, 'a base git cannot find leaves them to the sweep'],
     // A run by hand never reads a diff: every part of this script's own tree.
-    [touch('src/a.ts'), { GITHUB_EVENT_NAME: 'workflow_dispatch' }, `parts=${JSON.stringify(loadManifest().shards.measure)} only=`, 'a run by hand runs every part'],
-    [touch('src/a.ts'), { GITHUB_EVENT_NAME: 'schedule' }, `parts=${JSON.stringify(loadManifest().shards.measure)} only=`, 'the nightly sweep (sweep.yml) runs every part'],
+    // Main's batched run is started by a dispatch too (mainchecks.yml), so it is
+    // the caller's word that tells them apart, and never the event.
+    [touch('src/a.ts'), { CALL_MAIN: 'false' }, `parts=${JSON.stringify(loadManifest().shards.measure)} only=`, 'a run by hand runs every part'],
+    [touch('src/a.ts'), { GITHUB_EVENT_NAME: 'schedule', CALL_MAIN: 'false' }, `parts=${JSON.stringify(loadManifest().shards.measure)} only=`, 'the nightly sweep (sweep.yml) runs every part'],
   ]) {
     const got = runPush(mut, env);
     if (got !== want) bad++;
@@ -452,7 +477,7 @@ async function selftest() {
     if (got !== want) bad++;
     console.log(`${got === want ? ' ok  ' : ' FAIL'} ${what}${got === want ? '' : ` — got ${got}`}`);
   }
-  // The deploy's switch: only a call that is not a PR's run, with mac false.
+  // The caller's switch: only a call that is not a PR's run, with mac false.
   const call = (env) => {
     const out = path.join(os.tmpdir(), `reach-call-${process.pid}`);
     fs.writeFileSync(out, '');
@@ -462,12 +487,12 @@ async function selftest() {
     return r;
   };
   diffs.push(
-    [call({ GITHUB_EVENT_NAME: 'push', CALL_MAC: 'false' }), `mac=false ${ALL}`, 'a deploy, which always leaves the Mac out now, runs no Mac shard'],
+    [call({ GITHUB_EVENT_NAME: 'workflow_dispatch', CALL_MAIN: 'true', CALL_MAC: 'false' }), `mac=false ${ALL}`, 'main\'s batched run, which always leaves the Mac out, runs no Mac shard'],
     [call({ GITHUB_EVENT_NAME: 'push', CALL_MAC: 'true' }), `mac=true ${ALL}`, 'a caller that asked for the Mac on a push would still get every shard'],
     [call({ GITHUB_EVENT_NAME: 'workflow_dispatch', CALL_MAC: '' }), `mac=true ${ALL}`, 'a run by hand runs every shard'],
     [call({ GITHUB_EVENT_NAME: 'schedule', CALL_MAC: 'false' }), `mac=false ${ALL}`, 'the nightly sweep runs no Mac shard on a night its probe named none'],
     [call({ GITHUB_EVENT_NAME: 'schedule', CALL_MAC: 'true' }), `mac=true ${ALL}`, 'and every Mac shard on a night the MacBook Pro is free'],
-    [(() => { try { return call({ GITHUB_EVENT_NAME: 'pull_request', CALL_MAC: 'false', PR_HEAD: '' }); } catch { return 'refused'; } })(), 'refused', 'a PR run ignores the deploy\'s switch (and, outside a merge commit, is refused)'],
+    [(() => { try { return call({ GITHUB_EVENT_NAME: 'pull_request', CALL_MAC: 'false', PR_HEAD: '' }); } catch { return 'refused'; } })(), 'refused', 'a PR run ignores the caller\'s switch (and, outside a merge commit, is refused)'],
   );
   for (const [raw, want, what] of diffs) {
     const got = raw.replace(/ parts=.*$/, '');
@@ -497,17 +522,17 @@ if (!isMain) {
   let parts = loadManifest().shards.measure;
   let only = '';
   if (event !== 'pull_request' && process.env.CALL_MAC === 'false') {
-    // The caller left the Mac out. Every deploy does since the Mac shards
-    // moved to the nightly sweep (the dev audit of 2026-12-24, fix 2;
-    // deploy.yml has what was measured), and the sweep does on a night its
+    // The caller left the Mac out. Main's batched run always does (the Mac
+    // shards moved to the nightly sweep in fix 2 of the dev audit of
+    // 2026-12-24, PLAN.md 50h-10), and the sweep does on a night its
     // probe did not find the MacBook Pro free (scripts/macrunner.mjs).
     mac = false;
-    why = 'the caller left the Mac out (every deploy does; the sweep does on a night the MacBook Pro is not free); Measure runs, the Mac does not';
+    why = 'the caller left the Mac out (main\'s batched run does; the sweep does on a night the MacBook Pro is not free); Measure runs, the Mac does not';
   }
-  if (event === 'push') {
-    // Main's deploy (PLAN.md 19ak-70a): every Measure part that is not lab or
+  if (event !== 'pull_request' && process.env.CALL_MAIN === 'true') {
+    // Main's batched run (mainchecks.yml, PLAN.md 19ak-70a): every Measure part that is not lab or
     // browser in full, and of the lab and browser checks only those the diff
-    // since main's last deploy reaches, when that is a quarter of them or
+    // since main's last answered run reaches, when that is a quarter of them or
     // fewer (`selectMain`). A wider reach, or anything this cannot read (no
     // base, a base git cannot fetch), leaves them to the nightly sweep
     // (sweep.yml), which runs every part on main's head.
@@ -530,7 +555,7 @@ if (!isMain) {
       console.log(`Measure on main, ${files.length} files since ${base.slice(0, 7)} (${from}): ${m.why}`);
       take(m);
     } catch (e) {
-      // The tree being deployed, which in CI is this script's own tree
+      // The tree being measured, which in CI is this script's own tree
       // (loadManifest) and in the selftest a scratch one. Unreadable is wide:
       // the sweep runs what this could not place.
       let manifest = loadManifest();
@@ -559,7 +584,7 @@ if (!isMain) {
       // A pull request runs only the Measure parts the manifest names for it
       // (PLAN.md 19ak-20): the node checks, the typecheck and the build. The
       // rest of Measure, Chromium and the lab on SwiftShader, goes to main's
-      // deploy with the Mac. Of 93 PR runs from 2026-11-14 to 11-21, 52 went
+      // batched run and the nightly sweep. Of 93 PR runs from 2026-11-14 to 11-21, 52 went
       // red, and every line behind them was a browser, lab or Mac check timing
       // a page or a plate on a slow or busy runner (the intro's loading line,
       // the startup's "moving for good", the ear behind the wall, a film's one
@@ -578,15 +603,14 @@ if (!isMain) {
       }
     }
     // No Mac on a pull request (PLAN.md 19ak-20). The Mac shards, every one,
-    // run on main's deploy (deploy.yml), on the owner's Mac when it is free;
-    // the deploy gate never trusts a run that skipped them, so a deploy can
-    // only ever publish a tree its own Mac run passed: a blank or broken plate
-    // stops there, as it did, rather than on every PR before it. What this
+    // run once a night on main's head (sweep.yml, 50h-10), and nothing waits
+    // for them: a blank or broken plate that only a Mac sees is live until the
+    // night finds it, which is the owner's choice of 19ak-21. What this
     // took out: the per-shard selection (19k, 19ak-2), carrying an earlier
     // run's Mac result (19i) and a re-run skipping the shards that passed
     // (19ak-3a), all of which existed to make a PR's Mac run cheaper.
     mac = false;
-    why = `a pull request runs no Mac shard (19ak-20); ${reaching.length} of ${files.length} changed files reach one, and main's deploy runs them all`;
+    why = `a pull request runs no Mac shard (19ak-20); ${reaching.length} of ${files.length} changed files reach one, and main's nightly sweep runs them all`;
   }
   console.log(why);
   // The matrix needs a list even when the shards are skipped (`mac=false`),

@@ -35,15 +35,16 @@ description: Merge a green ChromaGlass PR, confirm the Firebase deploy, report i
    ends with the repo's attribution lines.
 2. The merge starts `Deploy to Firebase Hosting` on `main`. Since PLAN.md
    19ak-21 its `Build and deploy` job runs as soon as the gate answers (a few
-   minutes), and the browser, lab and Mac checks run beside it as a report.
-   Watch the `Build and deploy` job, not the run's overall result. It publishes
+   minutes). The deploy run answers only "is it live". The browser and lab
+   checks are the `Main checks` run (`mainchecks.yml`, one per batch of merges),
+   and the wide ones and the Mac's are the nightly sweep's. It publishes
    to Latest (chromaglass.art/latest); the root of chromaglass.art is Stable and moves
    only when the release train runs `promote` (PLAN.md 13-train-5), so the
    report says "live on Latest".
-3. If that run's checks go red, the site has already changed: the bug is live.
-   Fix it on a fresh branch from `main` (the `steward` skill). Since PLAN.md
-   50h-9d a newer merge no longer cancels an older run's checks once they
-   run: each running suite finishes, and only the newest waiting run follows.
+3. If `Main checks` or the nightly sweep goes red, the site has already changed: the
+   bug is live. Fix it on a fresh branch from `main` (the `steward` skill), starting from
+   `npm run culprit`, since one suite covers several merges. A suite starts after five
+   merges or half an hour and is never cancelled, so your merge may be read by the next one.
 4. When `Build and deploy` is green, report: what shipped, the commit, and the
    time **in Pacific time** (PDT is UTC−7, PST UTC−8).
 

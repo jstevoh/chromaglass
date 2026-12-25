@@ -94,6 +94,24 @@
  *      page no longer posts them there, 13-native-6c-5), and the resize's
  *      new box (`rect`) did cross;
  *   8. door: the projector's frame ask is not set;
+ *  8b. door: the opening splash stands until the engine's `plateFrame` comes
+ *      through the door and then leaves, reason `plate`, seconds after the
+ *      start and not at the sixty-second cap; it stands through another of the
+ *      engine's words said first, the control (13-native-1h-13);
+ *  8c. door: the cover reading the Mac app runs in its page
+ *      (`PlateSeen.coverScript`, out of the Swift source), run here on the
+ *      built page with the app's clear style in: the splash covers the plate
+ *      while it stands and is named, nothing covers it once the splash has
+ *      left (the desk's own background included, which lay across the
+ *      plate's box until this item), and with the clear style taken out the
+ *      page's own black does, the control (13-native-1h-13);
+ *  8d. door: the picture, which shares nothing with that reading. The page is
+ *      photographed with no backdrop under it, so what it leaves clear comes
+ *      back with no alpha, which is where the app's Metal plate shows: with
+ *      the app's clear style in, the plate's box is clear and the desk around
+ *      it is drawn as it is without the style; with the style as it was before
+ *      this item the box is painted, and with the desk's background simply
+ *      taken off the desk itself is clear, the two controls (13-native-1h-13);
  *   9. preview control: with the wall's door alone, the Preview's plate is
  *      the page's own engine, and mounting it asks for a GPU adapter the
  *      page had not asked for before (the ask 13-native-6c-2 removes, seen
@@ -113,6 +131,9 @@
  *      canvas, an adapter asked for), the door hears the old plate's `close`
  *      and no second `open`;
  *  17. take-back: a second take-back is answered "taken" and mounts nothing;
+ * 17b. take-back: a film playing on the plate plays on through it, never
+ *      paused, emptied or loaded again, and the plate mounted in its place
+ *      holds the same element as its film (13-native-6b-14i-2);
  *  18. take-back with the Preview up: the wall's plate and the Preview's
  *      both come back to the page (two new canvases), each door hears its
  *      own `close` and neither a second `open`;
@@ -184,7 +205,9 @@
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { launchChromium, port, untilServing } from './chromium.mjs';
+import { clearScriptFromSource, coverScriptFromSource, verdict } from './plateseen.mjs';
 
 const PORT = port(4399);
 const QUERY = 'debug&gpu=mid&tier=local&look=classic&sim=128';
@@ -199,6 +222,24 @@ const ASKS = 3;
  * stalled after its first frame would leave.
  */
 const FRAMES_MIN = 6;
+/*
+  The picture's bars (line 8d, 13-native-1h-13), each beside what it measured
+  on the built page at 1280 x 720, the plate's box 548 x 190. The box is not
+  wholly clear on a first start, and should not be: the hint card ("Drag on the
+  plate to pour") stands over its middle, 13.3% of it, as it does over the
+  page's own plate. So "clear" is four fifths of the box (measured 86.69% with
+  the app's style in, 86.73% with the desk's background simply off), and
+  "painted" is under a hundredth of it clear (measured 0.00% with the style as
+  it was, and with none). The desk outside the box may differ from the desk
+  without the style in half a percent of its pixels (measured 0.01%: a meter
+  that moved between two pictures), and the control that takes the desk's
+  background off without painting it back must leave over a tenth of the
+  outside clear (measured 25.65%).
+*/
+const GLASS_CLEAR = 0.8;
+const GLASS_PAINTED = 0.01;
+const GLASS_CHANGED = 0.005;
+const GLASS_BARE = 0.1;
 
 const results = [];
 const line = (name, ok, detail) => { results.push(ok); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `: ${detail}` : ''}`); };
@@ -254,7 +295,13 @@ const INIT = (door) => {
       } catch { mp.unread++; }
       return true;
     },
-    listen: (fn) => { if (fn) mp.listening++; },
+    /*
+      The listener is kept (13-native-1h-13), so the check can say a line to the
+      page as the app does when its helper's engine speaks: the splash line
+      below says the engine's first-frame word through it. Kept on its own
+      name, not in `__mp`, which is read back whole and a function does not cross.
+    */
+    listen: (fn) => { if (fn) { mp.listening++; window.__mpHear = fn; } },
   });
   /*
     The Preview's door (13-native-6c-2), only when asked for by name: the app
@@ -326,7 +373,33 @@ const PLAYING = () => {
   const of = (v) => (v ? { ready: v.readyState, w: v.videoWidth, paused: v.paused, t: v.currentTime } : null);
   return { film: of(f), pour: of(p) };
 };
+/*
+  The film's element, kept by the check, and what happens to it from here
+  (13-native-6b-14i-2). The take-back check takes the element from the wall
+  while the door's plate holds it, then counts the three events a film that
+  was put down and picked up again cannot avoid: `pause` (the stop pauses
+  it), `emptied` (its source was taken away or set again) and `loadstart` (a
+  source was loaded, the same or another). A loop's wrap fires none of them
+  (it seeks), so a film that only played on reads three zeros; measured on
+  main before 14i-2: 1 emptied (the stop's own pause is not heard: emptying
+  the element drops the event it had queued), and the element left paused
+  with no source. The element is kept on `window` because after the take-back the
+  page's engine finds no GPU here (the stand-in adapter answers "none") and
+  the wall's handle is not the way to it.
+*/
+const FILM_WATCH = () => {
+  const v = window.chromaglassWall?.()?.filmVideoEl?.() ?? null;
+  window.__takeBackFilm = v;
+  window.__takeBackFilmHeard = { pause: 0, emptied: 0, loadstart: 0 };
+  if (!v) return false;
+  for (const e of ['pause', 'emptied', 'loadstart']) v.addEventListener(e, () => { window.__takeBackFilmHeard[e]++; });
+  return true;
+};
 const FIXTURE = readFileSync(new URL('./fixtures/video/loop-16x9.webm', import.meta.url)).toString('base64');
+// The app's two scripts for the plate under the page, out of the Swift source (13-native-1h-13).
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const COVER = coverScriptFromSource(ROOT);
+const CLEAR = clearScriptFromSource(ROOT);
 
 async function phase(browser, door) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -346,6 +419,140 @@ async function phase(browser, door) {
   if (!wall) { out.end = await mp(); await page.close(); return out; }
   out.boot = await mp();
   /*
+    The opening splash under the door (13-native-1h-13). What was reported,
+    2026-12-24: in the Mac app the plate was lit and the page's black splash,
+    "Starting the graphics", stood over it for a minute; a capture of the box at
+    42 s read 33.7 of 255 where the same plate in its own window read 52.4. The
+    splash leaves on the plate's first drawn frame, and that frame is drawn in
+    the helper, where there is no page: until this fix nothing told the page,
+    and only the sixty-second cap took the splash down. The engine now says
+    `plateFrame` and the page's inbox answers it. No engine stands behind this
+    door, so the check says the word itself, as the app passes the helper's
+    lines on. Read here, seconds after the start, long before the cap could be
+    the one that took it. The control is another of the engine's words said
+    first (`staged`, false, which is what the page already holds): the splash
+    must stand through it, so the line cannot pass on a splash that any line,
+    or no line, takes down.
+  */
+  if (door) {
+    /*
+      What the page paints over the plate (13-native-1h-13), read by the script
+      the Mac app runs in its own page (`PlateSeen.coverScript`, taken out of the
+      Swift source so this is the app's text and not a copy), on the real built
+      page. The app's plate lies under a see-through web view, so anything
+      opaque the page paints at the plate's box hides it; the app's report
+      carries this reading as `cover`, and `npm run plateseen` says "covered"
+      from it. Three readings, each with a known answer. With the app's clear
+      style in (the app sets it at document start) and the splash up, the plate
+      is covered and the splash is named: that is the fault the owner's captures
+      showed. After `plateFrame`, with the splash gone, nothing covers it: the
+      page as a show sees it reads clear, so the script raises no false cover
+      on the real page's own boxes. And with the clear style taken out again
+      the page's own black covers it, which is the control for the second
+      reading: "clear" is not what the script says of any page.
+    */
+    const cover = async () => JSON.parse(await page.evaluate(COVER));
+    await page.evaluate(CLEAR.script);
+    const read = () => ({
+      up: !!document.getElementById('cg-intro'),
+      out: window.__cgIntro?.out !== undefined,
+      reason: window.__cgIntro?.reason ?? null,
+      at: Math.round(performance.now()),
+    });
+    const first = await page.evaluate(async (readText) => {
+      const read = eval(`(${readText})`);
+      const say = (event) => window.__mpHear?.(JSON.stringify({ type: 'event', at: performance.now(), event }));
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const before = read();
+      say({ event: 'staged', staged: false });
+      await wait(400);
+      return { heard: typeof window.__mpHear === 'function', before, other: read() };
+    }, read.toString());
+    const coverUp = await cover();
+    const after = await page.evaluate(async (readText) => {
+      const read = eval(`(${readText})`);
+      window.__mpHear?.(JSON.stringify({ type: 'event', at: performance.now(), event: { event: 'plateFrame' } }));
+      // The fade is 0.9 s and the node leaves a second after the word (FADE_MS, src/lib/intro.ts).
+      await new Promise((r) => setTimeout(r, 1800));
+      return read();
+    }, read.toString());
+    const coverGone = await cover();
+    /*
+      The picture, a second witness that shares nothing with the cover reading
+      (13-native-1h-13). The reading walks the page's boxes and their styles;
+      this asks the browser for what it actually painted, with no backdrop under
+      the page (`omitBackground`), so a pixel the page left clear comes back with
+      no alpha, which is exactly where the app's Metal plate would show. Four
+      pictures of the same page a moment apart: the app's clear style in; the
+      style as it was before this item (the desk's rule struck out); the obvious
+      fix (the desk's background simply taken off, nothing painted back); and no
+      style at all, which is the desk as a browser draws it. Two questions: is
+      the plate's box clear, and is everything outside it what the desk drew
+      without the style. The struck-out styles are made from the app's own text,
+      and a rule that is not found throws: a control that quietly ran the real
+      style would agree with it and prove nothing.
+    */
+    const restyle = (script) => page.evaluate(({ id, script }) => {
+      document.getElementById(id)?.remove();
+      if (script) eval(script);
+      return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(!!document.getElementById(id)))));
+    }, { id: CLEAR.id, script });
+    const strike = (text, part) => {
+      if (!text.includes(part)) throw new Error(`metalpage: the app's clear style has no "${part}" to strike out for the control`);
+      return text.replace(part, '');
+    };
+    const HOLE = ' [data-plate-hole] { position: relative; z-index: -1; box-shadow: 0 0 0 200vmax var(--color-bg); }';
+    const naive = strike(CLEAR.script, HOLE);
+    const before13 = strike(naive, ', [data-desk]:has([data-plate-hole])');
+    const shot = async () => (await page.screenshot({ omitBackground: true, type: 'png' })).toString('base64');
+    const styledIn = await page.evaluate((id) => !!document.getElementById(id), CLEAR.id);
+    const shotIn = await shot();
+    await restyle(before13);
+    const shotOld = await shot();
+    await restyle(naive);
+    const shotNaive = await shot();
+    const styled = styledIn && (await restyle(null)) === false;
+    const coverBare = await cover();
+    const shotBare = await shot();
+    const probe = await browser.newPage();
+    const versus = (a, b) => probe.evaluate(async ({ a, b, box, wide }) => {
+      const pixels = async (b64) => {
+        const blob = new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'image/png' });
+        const bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none' });
+        const cv = new OffscreenCanvas(bmp.width, bmp.height);
+        const cx = cv.getContext('2d', { willReadFrequently: true });
+        cx.drawImage(bmp, 0, 0);
+        return cx.getImageData(0, 0, bmp.width, bmp.height);
+      };
+      const [A, B] = [await pixels(a), await pixels(b)];
+      if (A.width !== B.width || A.height !== B.height) return null;
+      const k = A.width / wide;
+      const [x0, y0, x1, y1] = [box[0] * k, box[1] * k, (box[0] + box[2]) * k, (box[1] + box[3]) * k];
+      let inside = 0, clear = 0, outside = 0, changed = 0, bare = 0;
+      for (let y = 0; y < A.height; y++) {
+        for (let x = 0; x < A.width; x++) {
+          const i = (y * A.width + x) * 4;
+          // Four pixels of margin either way: the hole's hairline and the rounded corners
+          // belong to neither question.
+          if (x >= x0 && x < x1 && y >= y0 && y < y1) {
+            inside++;
+            if (A.data[i + 3] < 13) clear++;
+          } else if (x < x0 - 4 || x >= x1 + 4 || y < y0 - 4 || y >= y1 + 4) {
+            outside++;
+            if (A.data[i + 3] < 13) bare++;
+            if (Math.max(Math.abs(A.data[i] - B.data[i]), Math.abs(A.data[i + 1] - B.data[i + 1]), Math.abs(A.data[i + 2] - B.data[i + 2]), Math.abs(A.data[i + 3] - B.data[i + 3])) > 2) changed++;
+          }
+        }
+      }
+      return { clear: clear / inside, changed: changed / outside, bare: bare / outside, inside, outside };
+    }, { a, b, box: coverGone.box, wide: 1280 });
+    const glass = coverGone?.box?.length === 4
+      ? { fixed: await versus(shotIn, shotBare), old: await versus(shotOld, shotBare), naive: await versus(shotNaive, shotBare), still: await versus(shotBare, shotBare) }
+      : null;
+    await probe.close();
+    out.splash = { ...first, after, styled, coverUp, coverGone, coverBare, glass };
+  }
+  /*
     The small words (13-native-6c-5): the window resized (a real resize, the
     viewport made smaller, so the plate's box moves too), the tab's
     visibility said and the licence changed, as the browser and the account
@@ -358,6 +565,8 @@ async function phase(browser, door) {
   await page.evaluate(() => {
     document.dispatchEvent(new Event('visibilitychange'));
     window.dispatchEvent(new Event('chromaglass:license-changed'));
+    // A key no desk listens for: every key is a sound in the room, so its mark is posted to a worker's ear (50d-5e-6c).
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F13' }));
   });
   await page.waitForTimeout(500);
   out.small = await mp();
@@ -533,6 +742,16 @@ async function takeBack(browser, door) {
       // the Metal helper went, where the app's eight-second note used to be
       // the only sign.
       lost: document.querySelector('[data-testid="stage-slot-lost"]')?.textContent ?? null,
+      // The film through the take-back (13-native-6b-14i-2): the element the
+      // check took from the wall before the event, what it is doing now, what
+      // it has been through since (`FILM_WATCH`), and whether the plate
+      // mounted at this moment holds that same element as its film.
+      film: (() => {
+        const v = window.__takeBackFilm ?? null;
+        if (!v) return null;
+        const held = window.__cgVideo?.() ?? null;
+        return { ready: v.readyState, w: v.videoWidth, paused: v.paused, t: v.currentTime, sourced: !!v.currentSrc && v.hasAttribute('src'), heard: { ...window.__takeBackFilmHeard }, held: !!held && held.film === v, kind: held?.filmKind ?? null };
+      })(),
     };
   });
   const mark = () => page.evaluate(() => {
@@ -570,15 +789,34 @@ async function takeBack(browser, door) {
         return t?.getAttribute('data-testid') ?? null;
       });
       await page.waitForTimeout(500);
+      // A film on the plate, playing, before the plate is taken back (13-native-6b-14i-2).
+      await page.evaluate(FILM, FIXTURE);
+      out.filmUp = !!(await until(async () => {
+        const a = (await page.evaluate(PLAYING)).film;
+        await page.waitForTimeout(250);
+        const b = (await page.evaluate(PLAYING)).film;
+        return (a && b && b.ready >= 2 && b.w > 0 && !b.paused && b.t !== a.t) || null;
+      }, 15_000));
+      await page.evaluate(FILM_WATCH);
     }
     await mark();
     out.before = await read();
+    // The hook the plate set as it mounted is taken away once "before" is
+    // read: a plate does not remove it when it unmounts, and the old plate's
+    // closure reads the same kept boxes the new one is handed, so left in
+    // place it would say "held" of a film that no plate mounted since holds
+    // (a check-skeptic finding on line 17b). Only a plate that mounts after
+    // this sets it again.
+    await page.evaluate(() => { delete window.__cgVideo; });
     out.taken = await fire(TAKEN_BACK);
     // The page's own engine asks for an adapter as it mounts: the door's plate never does.
     if (door) await until(() => page.evaluate((n) => window.__mp.adapter > n || null, out.before.adapter), 15_000);
     await page.waitForTimeout(1500);
     out.after = await read();
     if (door === true) {
+      // The film's time read again a little later: a film that plays on has moved.
+      await page.waitForTimeout(400);
+      out.later = await read();
       await mark();
       out.takenAgain = await fire(TAKEN_BACK);
       await page.waitForTimeout(1500);
@@ -621,9 +859,9 @@ try {
     const n = (k) => w[k] ?? 0;
     const sw = c.small?.worker ?? {};
     // `frame` and `calls` come with the plate's mount (its box in the frame, the checks' hooks), the
-    // other three from the events above: seen sent here, so the door's zero below is the door's.
-    const SMALL = ['resize', 'visibility', 'license', 'frame', 'calls'];
-    line('control: a resize, the tab\'s visibility, the licence changing, the plate\'s frame and its calls each reach the worker\'s thread',
+    // others from the events above: seen sent here, so the door's zero below is the door's.
+    const SMALL = ['resize', 'visibility', 'license', 'frame', 'calls', 'handMark'];
+    line('control: a resize, the tab\'s visibility, the licence changing, a key pressed, the plate\'s frame and its calls each reach the worker\'s thread',
       SMALL.every((k) => (sw[k] ?? 0) >= 1), SMALL.map((k) => `${k} ${sw[k] ?? 0}`).join(', '));
     line('control: the film and the pour play and the page posts their frames, the still and the mark to a thread that takes them',
       !!c.playing?.moved && n('picture:film') >= FRAMES_MIN && n('pour:frame') >= FRAMES_MIN && n('picture:image') >= 1 && n('picture:mark') >= 1
@@ -645,13 +883,47 @@ try {
     line('door: no picture, pour frame or draw was posted, to the door or short of it',
       d.wall && stray.length === 0, stray.length ? `posted: ${stray.map((k) => `${k} (${t[k] ? `${t[k]} crossed` : 'kept on the page'})`).join(', ')}` : 'none');
     const st = d.small?.types ?? {};
-    const leaked = SMALL.filter((k) => t[k] || kept(d, k));
+    // `media` has no control beside it: a headless browser's screen never changes its range.
+    const leaked = [...SMALL, 'media'].filter((k) => t[k] || kept(d, k));
     const rb = d.rectBox;
-    line('door: the small words (resize, visibility, licence, frame, calls) stay on the page, unposted, and the new box crosses',
+    line('door: the small words (resize, visibility, licence, frame, calls, hand marks, media) stay on the page, unposted, and the new box crosses',
       d.wall && leaked.length === 0 && d.rectMoved >= 1 && !!rb?.before && !!rb?.after && rb.after.width < rb.before.width,
       `${leaked.length ? `posted: ${leaked.map((k) => `${k} (${t[k] ? `${t[k]} crossed` : 'kept at the door'})`).join(', ')}` : 'none posted'}; rect ${d.rectMoved ?? 0} after the resize (${st.rect ?? 0} in all by then), width ${rb?.before?.width?.toFixed?.(0) ?? '?'} to ${rb?.after?.width?.toFixed?.(0) ?? '?'}`);
     line('door: the projector\'s frame ask is not set',
       d.wall && d.end.frameAsk === 'undefined' && d.asked === 0, `frame ask ${d.end.frameAsk}`);
+    const sp = d.splash;
+    const spSay = (r) => (r ? `${r.up ? 'up' : 'gone'}${r.out ? ` (out: ${r.reason})` : ''} at ${(r.at / 1000).toFixed(1)} s` : 'unread');
+    line('door: the splash stands until the engine says its first frame is drawn, then leaves (and stands through another word, the control)',
+      d.wall && !!sp?.heard && sp.before.up && !sp.before.out && sp.other.up && !sp.other.out
+        && sp.after.out && sp.after.reason === 'plate' && !sp.after.up && sp.after.at < 55_000,
+      `before ${spSay(sp?.before)}; after \`staged\` ${spSay(sp?.other)}; after \`plateFrame\` ${spSay(sp?.after)}${sp?.heard ? '' : '; the door kept no listener'}`);
+    const cvSay = (c) => (c ? `${Math.round(c.covered * 5)} of 5 points${c.by?.length ? ` by ${c.by.join(', ')}` : ''}${c.unread?.length ? ` (unread: ${c.unread.join(', ')})` : ''}, ${c.ms} ms` : 'unread');
+    const up = sp?.coverUp, gone = sp?.coverGone, bare = sp?.coverBare;
+    // The real page's three answers through `npm run plateseen`'s own verdict, under a made
+    // surface that is lit, alive and just drawn: the only thing left to decide the word is what
+    // this page says of the plate's box and of what it paints over it (13-native-1h-13; the
+    // verdict's made pages are 1000 by 800 with a box put there by hand, this one is the app's).
+    const word = (cover) => verdict({ under: true, showing: true, frames: 1, helperEnded: false, frameAge: 0,
+      lit: { mean: 0.3, share: 0.9, peak: 1, samples: 2304 }, cover }).verdict;
+    const words = [up, gone, bare].map(word);
+    line('door: the app\'s cover reading on this page says the splash covers the plate while it stands, nothing does once it has left, and the page\'s own black does with the app\'s clear style out (the control)',
+      d.wall && !!sp?.styled && !!up?.canvas && up.covered === 1 && up.by.includes('#cg-intro')
+        && !!gone?.canvas && gone.covered === 0 && gone.by.length === 0
+        && !!bare?.canvas && bare.covered === 1 && !bare.by.includes('#cg-intro') && bare.by.length > 0
+        && [up, gone, bare].every((c) => c.box[2] > 100 && c.box[3] > 100 && c.ms < 50)
+        && words.join(' / ') === 'covered / lit / covered',
+      `splash up: ${cvSay(up)}; splash gone: ${cvSay(gone)}; clear style out: ${cvSay(bare)}; the verdict's words ${words.join(' / ')}; the plate's box ${gone?.box ? `${Math.round(gone.box[2])} x ${Math.round(gone.box[3])}` : 'unread'}${gone?.view ? ` in a view ${gone.view.join(' x ')}` : ''}${sp?.styled ? '' : '; the clear style was not in the page'}`);
+    const gl = sp?.glass;
+    const pct = (v) => (v === undefined || v === null ? '?' : `${(v * 100).toFixed(2)}%`);
+    const glSay = (g) => (g ? `box ${pct(g.clear)} clear, outside ${pct(g.changed)} changed and ${pct(g.bare)} clear` : 'unread');
+    line('door: in the picture of this page with no backdrop the plate\'s box is clear with the app\'s clear style in and the desk around it is drawn as without the style; the style as it was leaves the box painted and the desk\'s background simply taken off leaves the desk clear (the controls)',
+      d.wall && !!sp?.styled && !!gl?.fixed && !!gl.old && !!gl.naive && !!gl.still
+        && gl.fixed.clear >= GLASS_CLEAR && gl.fixed.changed <= GLASS_CHANGED && gl.fixed.bare <= GLASS_CHANGED
+        && gl.old.clear <= GLASS_PAINTED
+        && gl.naive.clear >= GLASS_CLEAR && gl.naive.bare > GLASS_BARE
+        && gl.still.clear <= GLASS_PAINTED && gl.still.changed === 0
+        && gl.fixed.inside > 10_000 && gl.fixed.outside > 100_000,
+      `clear style in: ${glSay(gl?.fixed)}; as it was: ${glSay(gl?.old)}; background only off: ${glSay(gl?.naive)}; no style: ${glSay(gl?.still)}; ${gl?.fixed ? `${gl.fixed.inside} px in the box, ${gl.fixed.outside} outside` : 'no picture'}`);
 
     // The Preview with a wall up (13-native-6c-2): the wall's door alone, then both.
     const pc = await preview(browser, true);
@@ -703,6 +975,33 @@ try {
     line('take-back: a second take-back is answered taken and mounts nothing',
       !!tb.takenAgain && !!tb.again?.oldCanvas && tb.again.adapter === tb.after.adapter && opens(tb.again) === 1,
       tbWhy(tb) || `taken ${tb.takenAgain}; same canvas ${tb.again?.oldCanvas}; adapter asks ${tb.after?.adapter} then ${tb.again?.adapter}`);
+    /*
+      The film through the take-back (13-native-6b-14i-2). A film playing on
+      the plate stopped at the take-back: the plate that went away stopped
+      its film as it unmounted, and the plate mounted in its place began with
+      no film at all, so the wall came back without its picture while the
+      Film panel (App()'s state, untouched) still said it was playing. The
+      film's page parts now stay with the visualizer across the remount
+      (`keptFilm`, components/plateFilm.ts), so the same element plays on and
+      the new plate reads it. Asked here, of the element taken from the wall
+      before the event: it was never paused, emptied or loaded again, it is
+      playing (ready, sourced, not paused, its time moved between two reads
+      400 ms apart), and the plate mounted after the take-back holds that
+      same element as a film of kind `file` (`__cgVideo`, the debug hook each
+      plate sets as it mounts; the check deletes the old plate's before it fires
+      the event, and asks for a new canvas too, so "held" is the new plate's
+      word, not the old one's). What this cannot say: that the page's engine draws the film
+      after the take-back. It has no GPU here; that is the Mac's reading,
+      docs/plan/needs/13-native-6b-14i-2-mbp.md.
+    */
+    const fb = tb.before?.film, fa = tb.after?.film, fl = tb.later?.film;
+    const heard = (f) => (f ? `${f.heard.pause} pause, ${f.heard.emptied} emptied, ${f.heard.loadstart} loadstart` : 'no element');
+    line('take-back: a film playing on the plate plays on, the same element, held by the plate mounted in its place',
+      !!tb.taken && !!tb.filmUp && !!fb?.held && fb.kind === 'file' && !!fa && !!fl
+        && fa.heard.pause + fa.heard.emptied + fa.heard.loadstart === 0 && fl.heard.pause + fl.heard.emptied + fl.heard.loadstart === 0
+        && !fl.paused && fl.ready >= 2 && fl.sourced && fl.t !== fa.t && fa.held && fa.kind === 'file' && fl.held
+        && !!tb.after.canvas && !tb.after.oldCanvas,
+      tbWhy(tb) || (!tb.filmUp ? 'the film never played before the take-back' : !fb?.held ? 'the door\'s plate did not hold the film\'s element before the take-back' : `since the take-back ${heard(fl)}; ${fl?.paused ? 'paused' : 'playing'}, ${fl?.sourced ? 'sourced' : 'no source'}, at ${fa?.t?.toFixed(2)} s then ${fl?.t?.toFixed(2)} s (before it ${fb.t.toFixed(2)} s); the new plate holds ${fa?.held ? 'the same element' : 'another or none'}, kind ${fa?.kind}`));
     const dOpens = (o) => o?.draft?.types?.open ?? 0;
     const dCloses = (o) => o?.draft?.types?.close ?? 0;
     line('take-back with the Preview: both plates come back to the page, each door hears its close and no second open',

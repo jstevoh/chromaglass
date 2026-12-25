@@ -39,7 +39,7 @@ const params = new URLSearchParams(window.location.search);
 // A TV at home (PLAN 12-tv): `/tv` on the laptop's show server plays the
 // show's picture as video, with no visualizer and no GPU of its own.
 const tv = /^\/tv\/?$/.test(appPath());
-const show = !params.has('remote') && !params.has('cast') && !params.has('tvlink') && !tv;
+const show = !params.has('remote') && !params.has('cast') && !params.has('tvlink') && !params.has('guest') && !tv;
 // The intro `index.html` painted, listened to from here on: a key or a press
 // on it takes it away, and the plate's first frame does (lib/intro.ts).
 installIntro(show);
@@ -52,6 +52,9 @@ const Root = tv
   ? lazy(() => import('./components/TvDisplay'))
   : params.has('remote')
   ? lazy(() => import('./components/RemoteControl'))
+  // A guest's pad (PLAN 14m-guest): three hands and no desk, so none of the desk is sent.
+  : params.has('guest')
+  ? lazy(() => import('./components/phone/GuestPad'))
   : params.has('cast')
     ? lazy(() => import('./components/CastDisplay'))
     // The page a TV sends the player to, to link it to their account by a code

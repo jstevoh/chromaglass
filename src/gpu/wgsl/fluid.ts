@@ -2,7 +2,8 @@
 
 import { SPLAT_KERNELS } from './fluid/splats';
 import { MIX_POUR_KERNELS } from './fluid/mixPour';
-import { GAP_KERNELS, macCormackAirKernel } from './fluid/gap';
+import { GAP_KERNELS } from './fluid/gap';
+import { macCormackAirKernel } from './fluid/macCormackAir';
 import { PHASE_KERNELS } from './fluid/phase';
 import { DROP_DYE_KERNELS } from './fluid/dropDye';
 import { PHASE_FORCE_KERNELS } from './fluid/phaseForces';

@@ -25,11 +25,12 @@
  *   and the helper builds its own (`openApp`).
  * - What draws on the page's canvas stays: `resize` (the app sizes the
  *   helper's plate from the canvas's box, below, and a window's size would
- *   redraw it past its surfaces), `frame`, `calls`, `visibility`, and `draw`
- *   (the app's wall asks the helper's frames on its own display link).
+ *   redraw it past its surfaces), `frame`, `calls`, `visibility`, `media`,
+ *   `handMark` (the app's ear is read on the page, beside its own marks,
+ *   `macEar.ts`) and `draw` (the app's wall asks the helper's frames on its own display link).
  *   Since 13-native-6c-5 the page's plate (`plateWorker.ts`, its `door`)
- *   no longer posts `resize`, `frame`, `calls`, `visibility` or `license`
- *   under the door at all; the drops here are the backstop, and a "stays on
+ *   no longer posts any of them, `draw` apart, or `license`
+ *   (`pageWords.ts`) under the door at all; the drops here are the backstop, and a "stays on
  *   the page" line for one of them means a new post skipped that list.
  * - `rect` crosses, for the app and not the helper (13-native-6b-14,
  *   `MAC_APP_WORDS`): the canvas's box in the web view's points is where the
@@ -104,9 +105,10 @@ export function wireOf(m: ToWorker): MacWire {
     }
     case 'resize': return { drop: 'the app sizes the helper plate from the canvas\'s rect' };
     case 'rect': return { line: m };
-    case 'frame': case 'calls': case 'visibility':
+    case 'frame': case 'calls': case 'visibility': case 'media':
       return { drop: 'a page canvas\'s, not the helper plate\'s' };
     case 'draw': return { drop: 'the app\'s wall asks the helper\'s frames' };
+    case 'handMark': return { drop: 'the page\'s own ear takes the hand out before the line goes' };
     case 'earPort': return { drop: 'a port cannot cross; the ear goes as ear messages' };
     case 'pour': return { drop: 'a pour\'s frames are the page\'s bitmaps, which cannot cross (13-native-6b-3 moves the film only)' };
     case 'picture':

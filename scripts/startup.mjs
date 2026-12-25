@@ -76,7 +76,8 @@
  *      steps and OPENING_SECONDS seconds for nothing the show did not wait
  *      for (`?asked`, `gpu/opening.ts`); and each part some look waits for
  *      is asked for by some look, or the window closed before that part
- *      switched on and the first half measured nothing for it. Asked, not
+ *      switched on and the first half measured nothing for it; and each
+ *      part that starts when built did start (`startupgates.mjs`). Asked, not
  *      built on the frame: with a warm cache the rest is built behind the
  *      show before a look's first step can find it missing, so a count of
  *      builds on the frame would pass whatever the split said.
@@ -105,6 +106,7 @@ import { engineQuery } from './frame.mjs';
 import { heldStretches, selfCheck } from './pagehold.mjs';
 import { buildsIn } from './compilestop.mjs';
 import { asOldWay, behindSaid, halvesWhole, waitBehind } from './startupbehind.mjs';
+import { gateControls, gateWait, gates, unusedParts } from './startupgates.mjs';
 
 const checks = [];
 const check = (n, ok, d = '') => { checks.push({ ok: !!ok }); console.log(` ${ok ? 'ok  ' : 'FAIL'} ${n}${d ? ' — ' + d : ''}`); };
@@ -1076,7 +1078,7 @@ async function openings(ids) {
             // for later, or on no list at all.
             late: asked ? asked.filter((k) => !before.has(k)) : null,
           };
-        }, [OPENING_STEPS, OPENING_SECONDS * 1000, LOOK_CAP_S * 1000]) });
+        }, [OPENING_STEPS, OPENING_SECONDS * 1000, LOOK_CAP_S * 1000]), gated: await page.evaluate(gateWait, LOOK_CAP_S * 1000) });
       } catch (err) {
         out.push({ id, stepped: false, error: String(err).split('\n')[0].slice(0, 160) });
       } finally { await page.close().catch(() => {}); }
@@ -1636,18 +1638,10 @@ try {
   const leaky = each.filter((e) => e.stepped && (e.late == null || e.late.length > 0));
   const unmeasured = each.filter((e) => !e.stepped);
   const measured = each.filter((e) => e.stepped && e.asked);
-  /*
-    And the other way: a part some look waits for that no look asked for.
-    Either the split waits for what nothing opens with, or the window closed
-    before the part switched on in the look that has it, and then the line
-    above measured nothing for that part. Parts every look waits for are
-    left out: those are waited for whether used or not (the projector's
-    pass, which a show with nothing set never asks for, is one).
-  */
-  const waitedBy = (k) => measured.filter((e) => e.waitedFor.includes(k)).length;
-  const own = [...new Set(measured.flatMap((e) => e.waitedFor))].filter((k) => waitedBy(k) < measured.length);
-  const askedAny = new Set(measured.flatMap((e) => e.asked));
-  const unused = own.filter((k) => !askedAny.has(k));
+  // And the other way, and the parts that start when built: `startupgates.mjs`.
+  const unused = unusedParts(measured);
+  const gate = gates(measured);
+  check(...gateControls());
   const waits = measured.map((e) => e.waitedFor.length);
   /*
     The same stop on a warm cache: each look's longest frame gap from a
@@ -1659,10 +1653,11 @@ try {
   const stops = measured.map((e) => e.stop).filter((x) => x != null).sort((a, b) => a - b);
   if (stops.length) console.log(`  each look opened on a warm cache: longest frame gap from a second before its first step, median ${stops[stops.length >> 1].toFixed(2)} s, longest ${stops[stops.length - 1].toFixed(2)} s (${measured.filter((e) => e.stop === stops[stops.length - 1]).map((e) => e.id).join(', ')}), over ${stops.length}`);
   check(`every look opens on only what the show waited for, and each look's own part is asked for (all ${presetIds.length}, each opened on its own)`,
-    each.length === presetIds.length && presetIds.length > 30 && measured.length === each.length && leaky.length === 0 && unused.length === 0,
+    each.length === presetIds.length && presetIds.length > 30 && measured.length === each.length && leaky.length === 0 && unused.length === 0 && gate.ok,
     `waited for ${waits.length ? `${Math.min(...waits)} to ${Math.max(...waits)}` : 'nothing'} pipelines over ${OPENING_STEPS} steps and ${OPENING_SECONDS} s`
       + (leaky.length ? `; asked for what it had not waited for: ${leaky.slice(0, 6).map((e) => `${e.id} (${e.late == null ? 'no record' : e.late.join(', ')})`).join('; ')}` : '')
       + (unused.length ? `; waited for by a look and asked for by none: ${unused.join(', ')}` : '')
+      + gate.detail
       + (unmeasured.length ? `; unmeasured: ${unmeasured.slice(0, 6).map((e) => `${e.id}${e.error ? ` (${e.error})` : ''}`).join(', ')}` : ''));
 } finally { stop(); }
 
