@@ -42,17 +42,7 @@ Snell back-plate shift, (2) Classic thin-prism Snell lamp-pattern shift,
 contrast vs flat `H = 1`, and (5) Pool Depth 0 byte equality with optional
 baseline digest save/check (`--save-baseline` / `--check-baseline`).
 
-## Found
-
-- No new items. Note: `FluidLayer.stepLayer` stores dye as a column amount
-  (`c·H`) while `layer0.ts`'s `gapScale` multiplies by `H` (matching `18l-8a`
-  on the thin gap, where dye carried by the thin-gap flux also meets
-  `gapScale = view.gap / 0.03`).
-
 ## Notes
 
-- GPU harnesses (`npm run layerdepth` baseline and post-fix, `npm run wgsl`,
-  `npm run surface`, `npm run marangonidrop`, `npm run layerpull`,
-  `npm run leandisplay`) waited past the 15-minute mark on `runnerhold.mjs`
-  (`reelreader-mac-2` test-mac shard holding the Mac) and were stopped per
-  the feed rules; listed under Left on the PR.
+- **47g-4** `FluidLayer.stepLayer` stores dye as a column amount (`c·H`) while `layer0.ts`'s `gapScale` multiplies by `H` (matching `18l-8a` on the thin gap, where dye carried by the thin-gap flux also meets `gapScale = view.gap / 0.03`).
+- **47g-4** GPU harnesses (`npm run layerdepth` baseline and post-fix, `npm run wgsl`, `npm run surface`, `npm run marangonidrop`, `npm run layerpull`, `npm run leandisplay`) waited past the 15-minute mark on `runnerhold.mjs` (`reelreader-mac-2` test-mac shard holding the Mac) and were stopped per the feed rules; listed under Left on the PR.
