@@ -286,6 +286,7 @@
     "fingerprints": "node scripts/fingerprints.mjs",
     "culprit": "node scripts/culprit.mjs",
     "sweepdue": "node scripts/sweepdue.mjs",
+    "mainchecksdue": "node scripts/mainchecksdue.mjs",
     "lasting": "node scripts/lasting.mjs",
     "scorecard": "node scripts/scorecard.mjs",
     "ghapi": "node scripts/ghapi.mjs --selftest",

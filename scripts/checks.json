@@ -573,6 +573,18 @@
       ]
     },
     {
+      "name": "Main's slow checks run once per five merges or thirty minutes, and a started run is never replaced",
+      "shard": "logic",
+      "run": "npm run mainchecksdue -- --selftest",
+      "why": [
+        "Main's checks were jobs of every deploy, one suite at a time with one waiting, and each",
+        "merge replaced the waiting one: 293 of 399 runs read cancelled in the week to 2026-12-24,",
+        "none green. scripts/mainchecksdue.mjs, known answers: a batch is five commits or thirty",
+        "minutes since the last suite's tree, nothing starts while one runs, and that evening's 51",
+        "merges replayed start suites that all finish; deploy.yml calls it and holds no check itself."
+      ]
+    },
+    {
       "name": "The culprit of a red on main is read from the check's own line, walked back to its last green",
       "shard": "logic",
       "run": "npm run culprit -- --selftest",
