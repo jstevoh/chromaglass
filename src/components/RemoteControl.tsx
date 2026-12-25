@@ -973,6 +973,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                   testId="remote-lens-type"
                 />
               </label>
+              <Slider label="Shutter" field="cameraShutter" step={0.001} value={value('cameraShutter') as number | undefined} {...sliderProps} connected={connected} />
               {lensDialsActive({ lensType: value('lensType') as number | undefined, lensOwn: value('lensOwn') as string | undefined }, isClassicLensType) && (
                 <>
                   <Slider label="f-number" field="lensFNumber" step={0.1} value={value('lensFNumber') as number | undefined} {...sliderProps} connected={connected} />

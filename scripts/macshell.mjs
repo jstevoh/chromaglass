@@ -69,7 +69,9 @@ import { cameraRateCore } from './macshell-camerarate.mjs';
 import { lostCore } from './macshell-lost.mjs';
 import { startsCore } from './macshell-starts.mjs';
 import { wallsCore, stageCore, clockCore, pageCore, wallInTheApp } from './macshell-platewall.mjs';
+import { pageAskCore } from './macshell-pageask.mjs';
 import { coveredCore, coveredInTheApp } from './macshell-covered.mjs';
+import { windowedCore, windowedInTheApp } from './macshell-windowed.mjs';
 import { minuteCore } from './macshell-plateminute.mjs';
 import { projectorCore } from './macshell-projector.mjs';
 import { plateSeenCore } from './macshell-plateseen.mjs';
@@ -95,6 +97,8 @@ const NO_BUILD = process.argv.includes('--no-build');
   rig before it. Parts 1 and 2 still run, so the judge's own lines are in the count.
 */
 const COVERED_ONLY = process.argv.includes('--covered');
+/** `--windowed`: of part 3, only the window dragged and minimised (scripts/macshell-windowed.mjs, 13-native-6b-27c, 54n-11g). */
+const WINDOWED_ONLY = process.argv.includes('--windowed');
 // How long part 3 streams the plate (scripts/macshell-live.mjs): 10 s in the check, 600 for PLAN 13-native-5's ten minutes.
 const LIVE_SECONDS = (() => { const at = process.argv.indexOf('--live-seconds'); const n = at > 0 ? Number(process.argv[at + 1]) : NaN; return n > 0 ? n : 10; })();
 const isMac = process.platform === 'darwin';
@@ -797,6 +801,7 @@ try {
   wallsCore({ check, probeSays });
   stageCore({ check, probeSays, root });
   clockCore({ check, probeSays, root });
+  pageAskCore({ check, probeSays, root });
   minuteCore({ check, probeSays, root });
   await pageCore({ check, root, scratch });
 } catch (err) {
@@ -808,6 +813,13 @@ try {
   coveredCore({ check });
 } catch (err) {
   check('the covered show\'s judge ran to its end', false, String(err?.stack ?? err));
+}
+
+// ── 2k. the judges of the show window dragged and minimised, against made readings (scripts/macshell-windowed.mjs, PLAN 13-native-6b-27c, 54n-11g) ──
+try {
+  windowedCore({ check });
+} catch (err) {
+  check('the windowed show\'s judges ran to their end', false, String(err?.stack ?? err));
 }
 
 // ── 2i. where View → Projector Drawn by Metal is kept: each data folder's show.json (scripts/macshell-projector.mjs, PLAN 13-native-6g-3) ──
@@ -1094,6 +1106,15 @@ async function litInTheApp() {
 
   const { acquireFilmLock } = await import('./maclock.mjs');
   const release = await acquireFilmLock({ label: 'macshell.mjs (the native app, lit)' });
+  if (WINDOWED_ONLY) {
+    try {
+      await withBuiltDawnNode({ root, note }, () => windowedInTheApp({ ask, check, note, root, byName: true }).catch((err) => check('windowed show: its lines ran to their end', false, String(err?.stack ?? err))));
+    } finally {
+      release();
+      outside.close();
+    }
+    return;
+  }
   if (COVERED_ONLY) {
     try {
       await withBuiltDawnNode({ root, note }, () => coveredInTheApp({ ask, check, note, root }).catch((err) => check('covered show: the covered show\'s lines ran to their end', false, String(err?.stack ?? err))));
@@ -1126,12 +1147,14 @@ async function litInTheApp() {
     await rigInTheApp({ ask, check, note, lan }).catch((err) => check('rig: the rig\'s lines ran to their end', false, String(err?.stack ?? err)));
     // Ambient TV's caps read in this app's page (54n-12), as `npm run desktop` reads them in Electron's.
     await ambientInTheApp({ ask, check }).catch((err) => check('ambient TV: the ambient lines ran to their end', false, String(err?.stack ?? err)));
-    // Both helper-plate parts read CG_DAWN_NODE: build.sh's own dawn.node when none is named (13-native-1h-12, macshell-dawnnode.mjs).
+    // The three helper-plate parts read CG_DAWN_NODE: build.sh's own dawn.node when none is named (13-native-1h-12, macshell-dawnnode.mjs).
     await withBuiltDawnNode({ root, note }, async () => {
       // The projector wall under the helper's plate (13-native-1h): a launch of its own, on a Mac that has a dawn.node.
       await wallInTheApp({ ask, check, note, root }).catch((err) => check('plate walls: the wall\'s lines ran to their end', false, String(err?.stack ?? err)));
       // The wall while another app's window covers the show window (13-native-1u): two launches of its own, and a cover app.
       await coveredInTheApp({ ask, check, note, root }).catch((err) => check('covered show: the covered show\'s lines ran to their end', false, String(err?.stack ?? err)));
+      // The show window dragged and in the Dock (13-native-6b-27c, 54n-11g): three launches of its own.
+      await windowedInTheApp({ ask, check, note, root }).catch((err) => check('windowed show: its lines ran to their end', false, String(err?.stack ?? err)));
     });
     // Gate A's own lines (54n-10, 54n-11): kept awake, joined as the display, quits on close. Last, because it closes the show.
     await gateInTheApp({ ask, check }).catch((err) => check('gate: the gate\'s lines ran to their end', false, String(err?.stack ?? err)));

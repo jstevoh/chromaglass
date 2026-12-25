@@ -23,11 +23,11 @@
  * starts with. `film` read that as "0.3 s and silent" because its length and
  * loudness ride the video's sampled rows; the sound track itself was whole.
  *
- * What this measures, and why this way. Two takes on the built app, each
+ * What this measures, and why this way. Three takes on the built app, each
  * started and stopped by the palette's Record command exactly as `film` and
  * `npm run record` do it: one with the engine on the page (the control, which
- * says what a good take reads on this machine) and one with `engine=worker`.
- * Three things are read of each.
+ * says what a good take reads on this machine), one with `engine=worker`, and
+ * one with `engine=worker` as a portrait clip. Three things are read of each.
  *
  *   The asks. Before the app loads, the page's capture track is wrapped so
  *   every `requestFrame()` the take makes is counted. That is the fault
@@ -85,8 +85,25 @@
  * saved nothing at all (an empty recording has no download, PLAN
  * 47p-7c-2w-e-5d).
  *
- * What it does not cover. The free tier's and a portrait take's proxy canvas
- * on the worker path (the same ask paints it, but no take here uses it);
+ * The portrait take is the proxy's road (PLAN 50c-2n, 2026-12-25). A portrait
+ * clip, and any plate video on the free tier, is not captured from the plate
+ * but from a second canvas the take's ask paints the plate onto. With the
+ * engine in the worker that paint runs when the worker's word arrives, and
+ * copies the page's placeholder canvas: if the placeholder held nothing then,
+ * the file would be a black film of the right length with every ask counted.
+ * So this take is held to every bar the landscape one is, its pictures' detail
+ * and movement among them, and to two more: the canvas captured is one that is
+ * not in the document (only the proxy is not), and the file's pictures are
+ * 9:16. (The other two takes are held to having captured the plate itself, so
+ * the word "proxy" is known to come from a reading that can say something
+ * else.) On software WebGPU one more: its pictures must span more than
+ * OFF_FRAME_S, because the recorder also asks three times by the clock at the
+ * start of a take, whether or not the engine drew (`askOffFrame` in
+ * src/hooks/useRecorder.ts), and those alone would be the two pictures the
+ * software bar wants. The clip is chosen the way a person's last choice comes back, from the
+ * recorder's saved options, before the app loads.
+ *
+ * What it does not cover. The free tier's mark, painted by the same proxy;
  * WebKit, where a take is timed and nothing is asked; the native app's own
  * recorder; and how smooth the take is, which is jitter's.
  *
@@ -114,7 +131,7 @@ const SECONDS = arg('seconds', SOFTWARE ? 45 : 12);
 const CAP_S = Math.max(SECONDS, SOFTWARE ? 150 : 40);
 const KEEP = process.argv.includes('--keep');
 // Software WebGPU takes minutes to compile the plate; a GPU that has not drawn in a minute and a
-// half is not going to, and the shorter wait keeps the worst case of two takes inside the check's
+// half is not going to, and the shorter wait keeps the worst case of three takes inside the check's
 // timeout in scripts/checks.json.
 const BOOT_MS = SOFTWARE ? 240_000 : 90_000;
 const SAVE_MS = SOFTWARE ? 120_000 : 30_000;
@@ -124,6 +141,14 @@ const SAVE_MS = SOFTWARE ? 120_000 : 30_000;
 const EVERY_MS = SOFTWARE ? 2000 : 250;
 const QUERY = 'debug&gpu=mid&tier=local&look=classic&sim=128';
 const PCM_RATE = 8000;
+// Where the recorder keeps a person's last choice (src/hooks/useRecorder.ts, STORAGE_KEY).
+const RECORDER_OPTIONS = 'chromaglass-recorder-options';
+// A clip's sides are cut to even numbers of pixels, so its shape is 9:16 to within a pixel or two
+// of a side some hundreds long.
+const CLIP_SHAPE = 9 / 16;
+const CLIP_SLACK = 0.01;
+/** Seconds: past the last of the asks the recorder makes by the clock at a take's start (0.9 s), with room for a slow host. */
+const OFF_FRAME_S = 2;
 
 const results = [];
 const line = (name, ok, detail) => { results.push(!!ok); console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name}: ${detail}`); };
@@ -154,6 +179,13 @@ function tool(cmd, args, encoding) {
 function packetTimes(file, stream) {
   const r = tool('ffprobe', ['-v', 'error', '-select_streams', stream, '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', file], 'utf8');
   return r.stdout.split('\n').map((s) => parseFloat(s)).filter(Number.isFinite).sort((a, b) => a - b);
+}
+
+/** The width and height the file's pictures are, as its video track says them. */
+function sizeOf(file) {
+  const r = tool('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', file], 'utf8');
+  const [width, height] = r.stdout.trim().split(',').map(Number);
+  return { width: width || 0, height: height || 0 };
 }
 
 /**
@@ -189,7 +221,7 @@ const rate = (n, s) => (s > 0 ? (n / s).toFixed(1) : '0');
 const boundsOf = (h) => (h.most === Infinity ? `at least ${Math.ceil(h.least)}` : `${Math.ceil(h.least)} to ${Math.floor(h.most)}`);
 const asksOf = (t, h) => `${plural(t.asks, 'ask')} for ${plural(t.drawn, 'frame')} drawn in ${t.seconds.toFixed(1)} s (${rate(t.drawn, t.seconds)} frames a second; held to ${boundsOf(h)})`;
 const picturesOf = (t, h) => `${plural(t.frames, 'picture')} in the file for ${plural(t.asks, 'ask')} (${rate(t.frames, t.seconds)} a second, ${pct(h.kept)} of what the take could hold; held to at least ${Math.ceil(h.fewest)}); `
-  + `detail ${t.detail.toFixed(1)} (a black film reads 2.1; held to ${MIN_DETAIL}); moved ${t.moved.toFixed(2)} (one picture repeated reads 0.02; held to ${MIN_MOVED})`;
+  + `detail ${t.detail.toFixed(1)} (a black film reads 2.1; held to ${MIN_DETAIL}); moved ${t.moved.toFixed(2)} (one picture repeated reads 0.02; held to ${MIN_MOVED}); the second half by itself: detail ${t.lateDetail.toFixed(1)} (held to ${MIN_DETAIL}), moved ${t.lateMoved.toFixed(2)} (${SOFTWARE ? 'a reading only' : `held to ${MIN_MOVED}`})`;
 const lengthOf = (t) => `pictures over ${t.span.toFixed(1)} s of a take of ${t.seconds.toFixed(1)} s whose engine was seen drawing over ${t.drew.toFixed(1)} s (held to ${Math.max(0, t.drew - SPAN_SLACK_S).toFixed(1)} s); `
   + `longest hole between two pictures ${t.gap.toFixed(1)} s, the engine's own longest stall ${t.still.toFixed(1)} s (held to ${(t.still + SPAN_SLACK_S).toFixed(1)} s)`;
 const soundText = (t) => `sound ${t.sound.seconds.toFixed(1)} s, over ${LOUD_DB} dB in ${t.sound.loud} of ${t.sound.whole} seconds`;
@@ -201,16 +233,16 @@ const say = (t, h, text) => (t.reason ? t.reason : !h.judged ? `${tooFew(t)}; ${
 
 /**
  * One take, the way a person makes one: the Record button's command, a wait, Stop, and the file the
- * app saves. `worker` loads the engine in its worker. The asks are counted where the app makes them,
+ * app saves. `worker` loads the engine in its worker, `portrait` records the 9:16 clip. The asks are counted where the app makes them,
  * on the page's capture track; the frames where the engine draws them, on its own side.
  */
-async function take(browser, worker, dir) {
-  const who = worker ? 'worker' : 'page';
+async function take(browser, { worker, portrait = false }, dir) {
+  const who = `${worker ? 'worker' : 'page'}${portrait ? '-portrait' : ''}`;
   const errors = [];
   const engines = [];
   const out = {
-    worker, errors, engines: 0, asked: SECONDS, seconds: 0, drawn: 0, drew: 0, still: 0, asks: 0,
-    file: null, frames: 0, packets: 0, span: 0, gap: 0, detail: 0, moved: 0, sound: { seconds: 0, whole: 0, loud: 0 }, running: null, reason: '',
+    who, worker, errors, engines: 0, captured: null, width: 0, height: 0, asked: SECONDS, seconds: 0, drawn: 0, drew: 0, still: 0, asks: 0,
+    file: null, frames: 0, packets: 0, span: 0, gap: 0, detail: 0, moved: 0, lateDetail: 0, lateMoved: 0, sound: { seconds: 0, whole: 0, loud: 0 }, running: null, reason: '',
   };
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, acceptDownloads: true });
   try {
@@ -223,6 +255,18 @@ async function take(browser, worker, dir) {
       const real = proto.requestFrame;
       proto.requestFrame = function requestFrame() { window.__takeAsks += 1; return real.call(this); };
     });
+    // Which canvas the take captured, for the portrait take: the proxy is a canvas the recorder made
+    // and never put in the document, the plate is one that is.
+    await context.addInitScript(() => {
+      window.__takeCanvas = null;
+      const proto = HTMLCanvasElement.prototype;
+      const real = proto.captureStream;
+      proto.captureStream = function captureStream(...args) {
+        window.__takeCanvas = this.isConnected ? 'plate' : 'proxy';
+        return real.apply(this, args);
+      };
+    });
+    if (portrait) await context.addInitScript((key) => localStorage.setItem(key, JSON.stringify({ shape: 'portrait' })), RECORDER_OPTIONS);
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push(`${who}: ${String(e).slice(0, 200)}`));
     page.on('console', (m) => { if (m.type() === 'error' && /engine worker/.test(m.text())) errors.push(`${who}: ${m.text().slice(0, 200)}`); });
@@ -276,6 +320,7 @@ async function take(browser, worker, dir) {
     out.drawn = (await count()) - f0;
     out.asks = (await asks()) - a0;
     out.drew = drewOver();
+    out.captured = await page.evaluate(() => window.__takeCanvas);
     out.still = rises.reduce((most, at, i) => Math.max(most, at - (i ? rises[i - 1] : 0)), 0);
 
     const got = await download;
@@ -283,14 +328,17 @@ async function take(browser, worker, dir) {
     out.file = join(dir, `${who}${extname(got.suggestedFilename()) || '.webm'}`);
     await got.saveAs(out.file);
     const times = packetTimes(out.file, 'v:0');
+    if (times.length) Object.assign(out, sizeOf(out.file));
     out.packets = times.length;
     out.span = times.length ? times[times.length - 1] - times[0] : 0;
     out.gap = times.reduce((most, t, i) => (i ? Math.max(most, t - times[i - 1]) : 0), 0);
     // The pictures the file decodes to, never more than its packets: a packet that decodes to nothing is not a picture.
-    const px = times.length ? pixelsOf(out.file) : { pictures: 0, detail: 0, moved: 0 };
+    const px = times.length ? pixelsOf(out.file) : { pictures: 0, detail: 0, moved: 0, lateDetail: 0, lateMoved: 0 };
     out.frames = Math.min(times.length, px.pictures);
     out.detail = px.detail;
     out.moved = px.moved;
+    out.lateDetail = px.lateDetail;
+    out.lateMoved = px.lateMoved;
     out.sound = soundOf(out.file);
   } catch (e) {
     out.reason = `${who}: ${String(e).slice(0, 300)}`;
@@ -315,14 +363,16 @@ try {
   await untilServing(PORT, { child: server });
   const browser = await launchChromium(chromium, { present: true, args: [AUTOPLAY] });
   try {
-    const c = await take(browser, false, dir);
-    const w = await take(browser, true, dir);
+    const c = await take(browser, { worker: false }, dir);
+    const w = await take(browser, { worker: true }, dir);
+    const p = await take(browser, { worker: true, portrait: true }, dir);
     const hc = held(c, SOFTWARE);
     const hw = held(w, SOFTWARE);
-    const errors = [...c.errors, ...w.errors];
+    const hp = held(p, SOFTWARE);
+    const errors = [...c.errors, ...w.errors, ...p.errors];
 
-    for (const t of [c, w]) {
-      if (t.running) note(`the plate before the ${t.worker ? 'worker' : 'page'} take`, t.running.ok ? `running steadily after ${t.running.waited.toFixed(1)} s (longest gap ${t.running.gap.toFixed(1)} s)` : `did not settle (${t.running.why ?? `waited ${t.running.waited.toFixed(1)} s, gap ${t.running.gap.toFixed(1)} s`}); the take's bars are held against when the engine drew`);
+    for (const t of [c, w, p]) {
+      if (t.running) note(`the plate before the ${t.who} take`, t.running.ok ? `running steadily after ${t.running.waited.toFixed(1)} s (longest gap ${t.running.gap.toFixed(1)} s)` : `did not settle (${t.running.why ?? `waited ${t.running.waited.toFixed(1)} s, gap ${t.running.gap.toFixed(1)} s`}); the take's bars are held against when the engine drew`);
     }
 
     // The control: the same take with the engine on the page, where the frame task and the take
@@ -330,23 +380,35 @@ try {
     // below say nothing about the worker.
     const parts = SOFTWARE ? ['judged', 'asks', 'pictures', 'sound'] : ['judged', 'asks', 'pictures', 'length', 'sound'];
     const missed = parts.filter((p) => !hc[p]);
+    if (c.captured !== 'plate') missed.push('the plate itself');
     line('the control take, engine on the page, asks for its frames and is a film of them',
       c.engines === 0 && missed.length === 0,
-      c.reason || `${asksOf(c, hc)}; ${picturesOf(c, hc)}; ${lengthOf(c)}; ${soundText(c)}; engine workers ${c.engines}${missed.length ? `; MISSED: ${missed.join(', ')}` : ''}`);
+      c.reason || `${asksOf(c, hc)}; ${picturesOf(c, hc)}; ${lengthOf(c)}; ${soundText(c)}; captured from the ${c.captured ?? 'canvas nobody captured'}; engine workers ${c.engines}${missed.length ? `; MISSED: ${missed.join(', ')}` : ''}`);
 
     line('a take from the worker asks for a picture for the frames the worker draws',
-      w.engines === 1 && hw.judged && hw.asks,
-      `${say(w, hw, asksOf(w, hw))}; engine workers ${w.engines}`);
+      w.engines === 1 && w.captured === 'plate' && hw.judged && hw.asks,
+      `${say(w, hw, asksOf(w, hw))}; captured from the ${w.captured ?? 'canvas nobody captured'} (held to the plate); engine workers ${w.engines}`);
     line('the worker take holds a picture for the frames it drew',
       w.engines === 1 && hw.judged && hw.pictures,
       say(w, hw, `${picturesOf(w, hw)}; the page's take ${pct(hc.kept)}`));
     if (SOFTWARE) note('the worker take\'s picture runs the length of the take', `${say(w, hw, lengthOf(w))}; on software WebGPU the capture keeps only some of what it is asked for, so this is a reading, not a verdict`);
     else line('the worker take\'s picture runs the length of the take', w.engines === 1 && hw.judged && hw.length, say(w, hw, lengthOf(w)));
     line('the worker take has sound for its whole length', w.engines === 1 && hw.sound, w.reason || soundText(w));
-    // Two takes that died before a file are not "no fault": the line holds only when both ran to one.
-    line('both takes ran to a saved file with no page error and no fault from the worker',
-      !!c.file && !!w.file && errors.length === 0,
-      errors.length ? errors.join(' | ') : !c.file || !w.file ? `no file from ${[!c.file && 'the page take', !w.file && 'the worker take'].filter(Boolean).join(' and ')}` : 'none');
+    // The proxy's road (PLAN 50c-2n), every bar on one line as the control's are. The canvas and the
+    // shape are what say this take went that way at all: a clip the app recorded as the plain plate
+    // would pass the rest.
+    const missedP = parts.filter((k) => !hp[k]);
+    if (p.captured !== 'proxy') missedP.push('the proxy');
+    if (!(p.height > 0 && Math.abs(p.width / p.height - CLIP_SHAPE) <= CLIP_SLACK)) missedP.push('the shape');
+    if (SOFTWARE && !(p.span > OFF_FRAME_S)) missedP.push(`pictures over more than ${OFF_FRAME_S} s`);
+    line('a portrait take from the worker, painted on the recorder\'s own canvas, is a film of its frames',
+      p.engines === 1 && missedP.length === 0,
+      p.reason || `${p.width}x${p.height} from the ${p.captured ?? 'canvas nobody captured'} (held to 9:16 from the proxy); ${asksOf(p, hp)}; ${picturesOf(p, hp)}; ${lengthOf(p)}${SOFTWARE ? `, a reading only here but for the first ${OFF_FRAME_S} s, which its pictures must outlast` : ''}; ${soundText(p)}; engine workers ${p.engines}${missedP.length ? `; MISSED: ${missedP.join(', ')}` : ''}`);
+    // Takes that died before a file are not "no fault": the line holds only when all three ran to one.
+    const noFile = [c, w, p].filter((t) => !t.file).map((t) => `the ${t.who} take`);
+    line('every take ran to a saved file with no page error and no fault from the worker',
+      noFile.length === 0 && errors.length === 0,
+      errors.length ? errors.join(' | ') : noFile.length ? `no file from ${noFile.join(' and ')}` : 'none');
   } finally {
     await browser.close().catch(() => {});
   }

@@ -158,7 +158,7 @@ export function plateWatchCore({ check, probeSays, root }) {
   // that was never sent; a fresh count at each open. The count comes after the surfaces are
   // had: before them, one there were none for is counted twice and its failure waits for good.
   const sends = [count(plate, 'send(["resize"'), count(plate, 'rescues.asked()'), count(plate, ',sent:false)'), count(plate, 'rescues=PlateResizes()')];
-  const after = count(plate, 'sent:false);return}rescues.asked()frames.sync{resizing=true}');
+  const after = count(plate, 'sent:false);return}turn.sent(surfaces)rescues.asked()frames.sync{resizing=true}');
   check('a resize that failed is asked again on a new set, or given up, and each one sent is counted once',
     heads && failed && took && after === 2 && same(sends, [2, 2, 2, 2]),
     `its answer read ${heads}, its failure ${failed}, its success ${took}; resizes sent, counted, never sent, counts begun ${sends.join(', ')} (2, 2, 2, 2), counted once the surfaces are had ${after} (2)`);

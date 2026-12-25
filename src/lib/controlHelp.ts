@@ -148,6 +148,7 @@ export const CONTROL_HELP: Record<string, string> = {
   // Camera
   camera: 'The lens as a whole: refraction, depth of field, bloom and the sensor\'s roll-off. Zero is off.',
   lensType: 'Which lens the light goes through: projector types change the show, camera types the photo; Classic is today\'s picture.',
+  cameraShutter: 'How long the camera\'s shutter stays open: what moves smears along its path. 1/48 s is film; Off is sharp.',
   lensFNumber: 'Sets the lens f-number directly (Nominal uses the chosen Lens Type stop and Aperture in the camera pass).',
   lensDistortion: 'Scales radial distortion: 1 is the lens glass itself, 0 is flat, higher ramps past real.',
   lensDispersion: 'Scales lateral chromatic dispersion from the glass Abbe number: 1 is real glass, 0 is achromatic.',
