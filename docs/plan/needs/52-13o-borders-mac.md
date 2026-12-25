@@ -10,7 +10,11 @@ The shader's own picture of the thread is held in the cloud (line 0k), off the k
 cloud cannot run is the Swift that lays the threads out for it: `RayFields.swift` reads them out of the
 page's bytes and `RayRenderer.swift` writes each three times, once in the frame of each bubble it touches.
 
-Off the processor's picture of the same scene, line 14 should read about 203 of 346 pixels changed along the
-thread, none astray, and 8 of its 8 lengths drawn. If few change, the rows are not found (the counts in a
-bubble's own row); if pixels change astray, a row is in the wrong bubble's frame or its radius is wrong.
-Moving the thread by half its radius put 270 astray, and leaving it in the plate's frame put 4,170.
+Off the processor's picture of the same scene, line 14 should read about 237 of 346 pixels changed along the
+thread, none astray, and 8 of its 8 lengths drawn. The same question asked of threads drawn wrong (line 0m) reads
+126 changed for one half as thick, 410 changed and 110 astray for one seven tenths too thick, and 601 changed and
+302 astray for one moved by half its radius.
+
+Lines 12 and 14 also count how many of the rows the Swift wrote are not the ones the processor's
+reading makes. If none differ and the picture is still wrong, the fault is in how the GPU runs the shader; if some
+do, it is in the Swift that lays them out.
