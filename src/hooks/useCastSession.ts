@@ -8,6 +8,7 @@ import { holdSdr } from '../lib/screenRange';
 import { isMetalWall, metalProjectorChosen, openMetalProjector, subscribeMetalProjector, wallKindOf } from '../lib/metalProjector';
 import { stageMoved, wallWanted } from '../lib/wallKind';
 import { showWarningElapsed } from '../lib/showWarning';
+import { standbyOn } from '../lib/liveStandby';
 import { pickProjector, type ProjectorScreen } from './useProjector';
 
 /**
@@ -182,6 +183,8 @@ export function useCastSender(
         stageRef.current?.({ width: e.data.width, height: e.data.height });
         const elapsedMs = showWarningElapsed();
         if (elapsedMs !== null) bc.postMessage({ type: 'show-warning', elapsedMs } satisfies CastMessage);
+        // On or off: a wall that outlived a reload of the show may still have the card up.
+        bc.postMessage({ type: 'standby', on: standbyOn() } satisfies CastMessage);
       }
       // The receiver closing, at the moment it happens rather than whenever
       // the poll next comes round.

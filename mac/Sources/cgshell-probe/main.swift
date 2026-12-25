@@ -237,7 +237,7 @@ case "bridge":
         license = object
     }
     do {
-        out(try Bridge.script(license: license, requireSignIn: flag("--require-signin")))
+        out(try Bridge.script(license: license, requireSignIn: flag("--require-signin"), startsBefore: option("--starts-before").flatMap { Int($0) } ?? 0))
     } catch {
         out("bridge failed: \(error)")
         exit(1)
@@ -454,6 +454,11 @@ case "fingers":
         "batch": FingerRegion.batch(phase: "move", fingers: [(id: 3, x: 10.123, y: 20.456)]),
         "flip": [FingerRegion.topDown(y: 10, height: 100, flipped: true), FingerRegion.topDown(y: 10, height: 100, flipped: false)],
     ]))
+case "starts":
+    // The count the page's how-to-press hints go by (StartCount.swift), on a throwaway data
+    // folder: one start taken, `check` as a measuring launch takes it.
+    guard let dir = args.first else { exit(64) }
+    out(json(["startsBefore": StartCount(store: ShowStore(dataDir: URL(fileURLWithPath: dir))).take(check: args.dropFirst().first == "check")]))
 case "platechoice":
     // View → Plate Drawn by Metal's rule on a throwaway data folder (PLAN 13-native-6g,
     // PlateChoice.swift). A word with `=` in it is a pair (the environment's, or the parts of

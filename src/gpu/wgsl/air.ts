@@ -28,6 +28,8 @@
  * against a position it chose, and `npm run bubbles` asks that.
  */
 
+import { CHORD_A, CHORD_B } from '../../lib/airChord';
+
 /*
   What a texel of the field's fourth channel says (PLAN 38h-15): which bubble
   of the list it belongs to, so the plate draws each one from its own disc
@@ -103,7 +105,13 @@ ${AIR_RIM_WGSL}
 struct VOut {
   @builtin(position) pos: vec4f,
   @location(0) local: vec2f,
-  @location(1) amt: f32,
+  /**
+    One value for the whole disc, so flat: the fragment below branches on it
+    (2/3 or less a ball, under 1 a pancake, exactly 1 a rig's bare hole), and
+    a value interpolated between four equal corners is allowed to come back a
+    last bit off, which would turn a hole of exactly 1 into a pancake.
+  */
+  @location(1) @interpolate(flat) amt: f32,
   @location(2) @interpolate(flat) rim: vec4f,
   /** Which bubble of the list this is (AIR_LOOK, in AIR_RIM_WGSL above). */
   @location(3) @interpolate(flat) index: f32,
@@ -161,7 +169,63 @@ fn fs(in: VOut) -> @location(0) vec4f {
     stepped halo.
   */
   let soft = clamp(max(A.soft, 1.5 * px / max(edge, 1e-3)), 0.01, 0.9);
-  let a = in.amt * (1.0 - smoothstep(edge * (1.0 - soft), edge, r));
+  /*
+    How much of the column is air here: the pocket's own chord (38h-16g).
+
+    The share a bubble is packed with is the mean over its disc (voidShare,
+    lib/bubbles.ts), and it was laid as that same number everywhere on the
+    disc with the soft rim taken off it: a short cylinder standing in the
+    liquid. No pocket is that. A ball under the half-gap is deepest in the
+    middle, 2R of a gap 2ρ, and nothing at its edge; a pancake touches both
+    glasses out to r - ρ and its meniscus closes the last ρ as a quarter
+    circle. So liquid and dye were taken evenly from under a ball whose rim
+    has almost none of either to give, and the soft rim took air away
+    besides: the disc with a quarter of its radius soft sums to 0.77 of the
+    πr²·share that the pour's coverage and the ring deposit count, and one
+    two texels in radius, whose rim the floor above softens over three
+    quarters of it, to 0.42 (the integral of that law over the disc).
+
+    Both shapes follow from the share alone (lib/airChord.ts, the same law
+    and the same two constants): 2/3 or less is a ball, whose R/ρ is
+    3·share/2; more is a pancake whose ρ/r is the root of voidShare's own
+    quadratic. The mean of this over the disc is the share again, which
+    bubblephysics holds.
+
+    The meniscus is never drawn narrower than the texel and a half the rim
+    was floored at above, for the staircase that comment describes. It binds
+    wherever the half-gap is under a texel and a half, because a pancake's
+    meniscus is as wide as the half-gap, and there the pancake is widened
+    inward and loses air to it. That is not only a coarse lab. The rest gap's
+    half is 0.96 cells and the curved dish's rim half that again (0.58), so
+    the floor is clear only at two texels to a cell on the deeper half of
+    the dish. Measured in the lab, the air a pancake lays against its solid:
+      at 256 texels for 128 cells (two to a cell), rest gap: within 0.1%;
+      the same grid at the curved dish's rim: 6.8% low at 0.8 cells, 4.8% at
+      1.5, 2.9% at 2.5, 1.9% at 4, 0.9% at 9.6;
+      at 256 for 192 (the ladder's lowest rung and the software one, 1.33 to
+      a cell), rest gap: 4.4% low at 1.5 cells, 3.4% at 2.5, 2.2% at 4, 0.6%
+      at 9.6; at the rim 15% at 0.96, 14% at 1.5, 9.4% at 2.5, 6.1% at 4;
+      at 128 for 128, rest gap: 13% at 1.5, 10% at 2.5, 5.6% at 4, 2.2% at 9.6.
+    The flat law this replaces was 23% to 66% low everywhere, so each of
+    these is nearer, but none is the solid. A filter that keeps the volume
+    at any resolution is PLAN 38h-16v. A ball's chord already falls to
+    nothing at its edge and needs no floor.
+
+    A pocket handed in as the whole column (a share of exactly 1, which no
+    packed bubble has: voidShare reaches 1 only as r/ρ goes to infinity) has
+    no shape to read a chord from, and keeps the soft-rimmed disc. That is
+    the labs' and checks' own rigs, which lay a bare hole of a named softness.
+  */
+  let t = r / max(edge, 1e-3);
+  var a = in.amt * (1.0 - smoothstep(edge * (1.0 - soft), edge, r));
+  if (in.amt <= ${2 / 3}) {
+    a = 1.5 * in.amt * sqrt(max(0.0, 1.0 - t * t));
+  } else if (in.amt < 1.0) {
+    let root = sqrt(max(0.0, ${CHORD_B * CHORD_B} - ${4 * CHORD_A} * (1.0 - in.amt)));
+    let x = clamp(max((${CHORD_B} - root) / ${2 * CHORD_A}, 1.5 * px / max(edge, 1e-3)), 1e-3, 1.0);
+    let m = clamp((t - (1.0 - x)) / x, 0.0, 1.0);
+    a = sqrt(1.0 - m * m);
+  }
   /*
     Where in the bubble this is, across and down in units of its radius, in
     0-1 and weighted by the coverage: the plate divides the coverage back

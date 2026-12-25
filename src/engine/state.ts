@@ -88,6 +88,7 @@ import { makeLiquidRing } from '../engine/liquidRing';
 import { GRID_SIZE, FILM_BINS } from '../sim/constants';
 import { type DropLaid, freshLaid, type RemoteHoldMap } from '../sim/tools';
 import { type FrameDigest, type SentFrame, type FilmFrame, type VisualizerRender } from '../sim/frameTypes';
+import type { LogoArt } from '../lib/logoMelt';
 
 /**
  * A box with its first value: `useRef` without React, with its overloads, so
@@ -235,7 +236,7 @@ export function makeEngineState() {
   /** The masters' worth this frame, refilled in place (lib/areaCords.ts CORD_MASTERS). */
   const cordMastersRef = box<MasterGains>({});
   /** The mark: a still over the finished frame, uploaded once and then left alone. */
-  const markRef = box<{ source: CanvasImageSource; aspect: number; dirty: boolean } | null>(null);
+  const markRef = box<(LogoArt & { dirty: boolean }) | null>(null);
   const videoPourRef = box<HTMLVideoElement | null>(null);
   /** The poured video's last frame as the page sent it, in an engine with no `<video>` (a worker's, PLAN 50d-5e-2). */
   const pourFrameRef = box<SentFrame | null>(null);
