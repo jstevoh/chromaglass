@@ -92,10 +92,12 @@ import { openLab } from './lab.mjs';
   `--part=break12` (the drive that breaks the pattern into motion, the
   streaming that keeps it moving, the square against it) and `--part=draw`
   (the plate drawing the shaken dish). The breaking dishes were one part
-  until 2026-12-25 and never finished on CI: four dishes, 111 simulated
-  seconds of them, cut at the bound every night (PLAN 19ak-40b). Each drive
-  is a part of its own now. `break2` reruns ride's still dishes for the
-  numbers it is judged against, without their lines; `break12` needs none of
+  until 2026-12-25: four dishes, 111 simulated seconds of them and ride's
+  fifteen, 32:42 and 34:09 on the two nights it finished and cut at the job's
+  35 minutes on the others (PLAN 19ak-40b). Each drive is a part of its own
+  now, 80 simulated seconds and 41. `break2` reruns ride's still dishes for
+  the numbers it is judged against, without their lines and without the
+  flowing one, which only a line of ride's reads; `break12` needs none of
   them. No line moves between parts, and a run with no `--part` runs every
   line, as before.
 */
@@ -453,17 +455,17 @@ try {
       const hz = 20, m = 10, k = (2 * Math.PI * m) / PLATE, shake = 3 * F.faradayThreshold(hz) / G;
       const v = 0.002, t = 2;
       const base = { hz, dt: DT, stripe: [m, 20e-6], segments: [[3, shake, false], [t, shake, false]] };
-      const moving = await run({ ...base, flow: v });
+      const moving = asked('ride') ? await run({ ...base, flow: v }) : null;
       const still = await run(base);
       // The square twice: one step after it is laid down, before the cubic has made any harmonic, and after the
       // same 3 s the stripe had, when it has.
       const seeded = await run({ ...base, square: true, segments: [[DT, shake, false], [DT, shake, false]] });
       const square = await run({ ...base, square: true });
-      errs.push(...moving.errors, ...still.errors, ...seeded.errors, ...square.errors);
+      errs.push(...(moving?.errors ?? []), ...still.errors, ...seeded.errors, ...square.errors);
       const shift = (r) => { const [a, b] = r.reads.map((q) => Math.atan2(q.mode[1], q.mode[0])); let dp = b - a; dp -= 2 * Math.PI * Math.round(dp / (2 * Math.PI)); return -dp / k; };
       const w = Math.PI * hz;
       const u = still.reads[1].rms;
-      const go = shift(moving), stay = shift(still), scale = w * k * u * u;
+      const go = moving ? shift(moving) : NaN, stay = shift(still), scale = w * k * u * u;
       stripeFlow = still.reads[1].flow;
       // 4 mm is a fifth of the stripe's 20 mm wavelength, so a phase read can neither alias nor round to it by luck;
       // the semi-Lagrangian carry's interpolation smooths a little, measured 3% short (2026-11-21), so 10%.
@@ -471,7 +473,7 @@ try {
         `moved ${(go * 1e3).toFixed(3)} mm`);
       // A mode read as nought would have no phase to move (atan2(0, 0) is 0): the stripe must still stand at both reads.
       const held = (r) => r.reads.every((q) => Math.hypot(q.mode[0], q.mode[1]) > 0.25 * (20e-6 * r.n * r.n) / 2);
-      rideCheck('and on still water it stays put', Math.abs(stay) < 0.02 * v * t && held(still) && held(moving), `${(stay * 1e3).toFixed(4)} mm`);
+      rideCheck('and on still water it stays put', Math.abs(stay) < 0.02 * v * t && held(still) && !!moving && held(moving), `${(stay * 1e3).toFixed(4)} mm`);
       // A pattern whose every mode sits on the critical ring pushes as a pure gradient, which the projection removes:
       // ∇²u = −k²u there, so −Γ ∇²u ∇u = Γ k² ∇(u²/2), however tall (wgsl/faraday.ts, faradayForce). A stripe alone
       // cannot tell that from the projection doing its job (any push that varies along x only is a gradient on a
@@ -557,11 +559,13 @@ try {
       if (lo) check('and the mean flow moves the pattern: the dish with it is not the dish without it',
         lo.carried > CARRY_MIN && Number.isFinite(lo.carried), `${(lo.carried * 100).toFixed(2)}% of the r.m.s. at ${lo.times}×${hi ? ` (${(hi.carried * 100).toFixed(1)}% at ${hi.times}×)` : ''}`);
       // The defects and the amplitude's modulation of a grown pattern are what drive a mean flow; the perfect stripe above
-      // drove none. Measured 350 and 830 µm/s against the stripe's 0.15: the bar is a hundredfold. Γ = 0 being still
+      // drove none. Measured 90 µm/s at 2× and 2786 at 12× on
+      // SwiftShader against the stripe's 0.07 (the nights of 2026-12-23 and 12-25, the same to the digit): the bar is a hundredfold. Γ = 0 being still
       // only proves the harness's own switch is wired (Γ multiplies the push); what the flow moves is the line above.
       // "Rising with the drive" is held against a fixed speed between the two, since each drive is a part of its own and
       // neither has the other's number: under it at LOW and over it at 12×, which says all the old line said (12× over LOW).
-      const BETWEEN = 300e-6;
+      // 500 is the middle of the two by ratio: 5.6 times over the one and 5.6 under the other.
+      const BETWEEN = 500e-6;
       if (lo) check(`a grown pattern streams: its defects drive a mean flow a perfect stripe does not, and at ${lo.times}× a slow one`,
         lo.flow > 100 * stripeFlow && lo.flow < BETWEEN && lo.offFlow === 0,
         `${(lo.flow * 1e6).toFixed(0)} µm/s, under ${(BETWEEN * 1e6).toFixed(0)}, against the stripe's ${(stripeFlow * 1e6).toFixed(2)}, ${lo.offFlow} with Γ = 0`);

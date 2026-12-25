@@ -3258,29 +3258,30 @@
       "name": "Faraday waves stand up from the liquid's physics (SwiftShader): at twice the threshold a grown pattern holds its place",
       "shard": "lab18",
       "run": "npm run faraday -- --part=break2",
-      "minutes": 20,
-      "timeout": 28,
+      "minutes": 22,
+      "timeout": 31,
       "why": [
         "The dish on a shaker (PLAN 48f, scripts/faraday.mjs), grown from its own noise at 2x the",
         "threshold: it holds its place over four seconds with its mean flow and without; the mean",
         "flow does move it; its defects drive a slow stream a perfect stripe does not; and a grown",
         "square streams only a little. It steps ride's still dishes again for the numbers it is",
         "judged against, without their lines.",
-        "In lab18 alone, half of what was `--part=break` until 2026-12-25: that part was cut at 25",
-        "minutes on every sweep and never once finished on CI (PLAN.md 19ak-40b)."
+        "In lab18 alone, two thirds of what was `--part=break` until 2026-12-25: that part took 32:42",
+        "and 34:09 on the two nights it finished and was cut at the job's 35 on the others (PLAN.md",
+        "19ak-40b). 80 of its 126 simulated seconds, so 21 to 22 minutes at the rate of those nights."
       ]
     },
     {
       "name": "Faraday waves stand up from the liquid's physics (SwiftShader): at twelve times it the pattern breaks into motion",
       "shard": "lab49",
       "run": "npm run faraday -- --part=break12",
-      "minutes": 20,
-      "timeout": 28,
+      "minutes": 11.5,
+      "timeout": 22,
       "why": [
         "The other half of `--part=break` (above): at 12x the threshold the grown pattern is a",
         "different one four seconds later and still changing ten seconds on, the same dish with",
         "its mean flow cut settles, and its defects drive a faster stream than 2x is held under.",
-        "In lab49, a part of its own (PLAN.md 19ak-40b)."
+        "In lab49, a part of its own (PLAN.md 19ak-40b): 41 of the 126 simulated seconds, 11 minutes."
       ]
     },
     {
