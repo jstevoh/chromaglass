@@ -3795,10 +3795,10 @@
       ]
     },
     {
-      "name": "Lava Lamp's wax holds round, and the lamp keeps all of it",
+      "name": "Lava Lamp's wax holds round, the lamp keeps all of it, and as the look is played its blobs let go",
       "shard": "show",
       "run": "npm run lavaround",
-      "timeout": 6,
+      "timeout": 15,
       "why": [
         "The owner: the lamp's wax would not hold round blobs (PLAN 27f-9q). In a Hele-Shaw gap",
         "a blob's shape is its Bond number, weight against tension, and the gap drops out of it;",
@@ -3808,9 +3808,20 @@
         "guard's clamp at 1.25; both are closed. Two minutes of the look at 256^2 on the app's",
         "lay: the disc's oil within 0.1% at every reading, the bodies' roundness 0.72 or more and",
         "0.12 above the tension it had, and two controls that put each way out back and must see",
-        "it (the lip: 2% gone; the guard: 0.3%). At 192^2 neither leak shows, so 256^2 it is,",
-        "four labs of two minutes: the Mac's Metal only. 62 s on an M4 (2026-11-14: the disc kept",
-        "4,373 to the cell, the lip lost 4.76%, the guard 0.80%, round 0.821 against 0.604)."
+        "it (the lip: 2% gone; the guard: 0.3%). At 192^2 neither leak shows, so 256^2 it is.",
+        "Since 59-37b a standing bottle lays the wax's pull at the faces (gpu/fluid/bottle.ts),",
+        "and three more lines hold what that needed: the rim as glass (open, 2% gone), the app's",
+        "512^2 at 1/60 s against the bottle taken out (0.2 rounder), 512^2 at 1/30 s against the",
+        "cap on the pull taken off (a fifth gone). Those eight are the solver's and are asked at",
+        "Oil Tension 1, where each fault shows. The ninth is the look as played, at its own 0.18,",
+        "512^2 and sixty for a minute: it keeps its oil, and read each second from 20 s a blob of",
+        "six thousandths of the wax or more is free of the main body at a fifth of the readings or",
+        "more, where the dial's top has one at under a twentieth (the owner picked blobs that",
+        "split and rejoin, 2026-12-24). Thirteen labs, six of them at 512^2: the Mac's Metal",
+        "only. Two and a half minutes on an M4 (2026-12-24: 10 of 10; the disc kept its oil to",
+        "0.000%, the lip lost 12.28%, the guard 12.07%, the rim 84.73%, the cap 59.29%; round",
+        "0.761 against 0.567; a blob free at 21 of 41 readings, 0 at the top). It was 62 s and",
+        "six minutes' timeout with four labs."
       ]
     },
     {
