@@ -646,6 +646,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'camera',          label: 'Lens',             min: 0, max: 1 },
   // Stepped lens picker (0 = Classic, 1 = Standard, …; `lib/lensUi.ts`) and its optical dials (PLAN 31f-4).
   { key: 'lensType',        label: 'Lens Type',        min: 0, max: LENS_TYPE_MAX, step: 1 },
+  { key: 'cameraShutter',   label: 'Shutter',          min: 0, max: 2, curve: 3 },
   { key: 'lensFNumber',     label: 'f-number',         min: 0, max: 22, curve: 2 },
   { key: 'lensDistortion',  label: 'Distortion',       min: 0, max: 3 },
   { key: 'lensDispersion',  label: 'Dispersion',       min: 0, max: 3 },

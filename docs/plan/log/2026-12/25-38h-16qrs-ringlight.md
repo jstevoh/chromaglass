@@ -57,14 +57,8 @@ laws `20l`, `21l`, `22l` and lab checks `20` (38h-16q), `21` (38h-16r), `22` (38
 `npm run ringlight` passed 4/4; `npm run darkfield` passed 13/13; `npm run bubbleoptics`
 passed 30/31 with the single failure on existing line `scripts/bubbleoptics.mjs:354`.
 
-## Found
-- None new.
-
 ## Notes
-- **check move owed**: `scripts/bubbleoptics.mjs:354` pins the temporary `0.0` placeholder in
-  `/displayOf\(guided \* layerLight\(-log\(lightOf\(thr\)\), n, 0\.0\)\)/`; 38h-16q passes
-  `bubbleHaze` and 38h-16r multiplies by `layerSrc` (`layerLight(-log(lightOf(thr)), n, bubbleHaze) * layerSrc`).
-  Left untouched per the added-lines-only rule; review can update that regex pin.
-- `npm run milk` reported 8/9 passed; the single failure (`forward-scattered light forms a soft halo glowing around the pool rim — rim transmission 100.00% vs bare lamp 100.00% (halo glow +0.00%)`) is on dye-free milk where 38h-16s does not execute, tracked by 38i.
-- `scripts/bubbleoptics.mjs` grew from 44.7 KB to 54.1 KB (warning only in `npm run sizes`, under the 100 KB limit).
-- No control changes, so no phone work.
+- **38h-16q**: law 17's bake regex (`scripts/bubbleoptics.mjs:345`) previously pinned the temporary `0.0` placeholder in `displayOf(guided * layerLight(-log(lightOf(thr)), n, 0.0))`; updated in the merge fix commit to pin `bubbleHaze` and `* layerSrc` (failing on the old `0.0` placeholder) so `Measure · logic` passes.
+- **38h-16s**: `npm run milk` reported 8/9 passed; the single failure (`forward-scattered light forms a soft halo glowing around the pool rim — rim transmission 100.00% vs bare lamp 100.00% (halo glow +0.00%)`) is on dye-free milk where 38h-16s does not execute, tracked by 38i.
+- **38h-16q**: `scripts/bubbleoptics.mjs` grew from 44.7 KB to 54.1 KB (warning only in `npm run sizes`, under the 100 KB limit).
+- **38h-16q**: no control changes, so no phone work.

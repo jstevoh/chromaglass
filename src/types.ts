@@ -1163,6 +1163,7 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   camera: number;             // the camera pass as a whole (0 = off): refraction, depth of field, bloom, chromatic aberration, the sensor's roll-off
   lensType: number;           // Lens Type index into LENS_TYPE_IDS (`lib/lensUi.ts`, 0 = 'classic' keeping today's projector and camera pixels bit for bit, PLAN 31f-4)
   lensOwn: string;            // an own Lens Type (Pro, PLAN 31f-5): its `*.lenses.json` entry as compact JSON, drawn in place of the built-in lensType; '' = none (`lib/lensFile.ts`)
+  cameraShutter: number;      // Shutter: how long the camera's shutter is open, seconds (0 = off, today's picture bit for bit; 1/48 a film camera's; up to 2), PLAN 52-9b
   lensFNumber: number;        // explicit f-number override (0 = use the chosen Lens Type's nominal f-number; 0..22)
   lensDistortion: number;     // radial Brown–Conrady distortion scale (0 = rectilinear, 1 = real lens glass, up to 3x past real)
   lensDispersion: number;     // glass Abbe dispersion scale (0 = achromatic, 1 = real glass, up to 3x past real)
@@ -1588,6 +1589,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   camera: 0,
   lensType: 0,              // Classic overhead / today's camera: bit-for-bit identical to before Lens Type existed (PLAN 31f-4)
   lensOwn: '',              // no own lens: the built-in Lens Type draws, as before 31f-5
+  cameraShutter: 0,         // Off: every frame is an instant, as before the shutter (PLAN 52-9b)
   lensFNumber: 0,           // Nominal: uses the chosen Lens Type's own f-number (and Aperture in camera)
   lensDistortion: 1,        // 1x the lens's real distortion (no-op on Classic)
   lensDispersion: 1,        // 1x the glass's real Abbe dispersion (no-op on Classic)

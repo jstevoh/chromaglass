@@ -449,6 +449,9 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
           */}
           <LensDesigner settings={settings} onUpdate={onUpdate} />
         </div>
+        <Slider disabled={settingDisabledReason('cameraShutter', settings)} label="Shutter" value={settings.cameraShutter ?? 0} min={0} max={2} step={0.001} onChange={(v: number) => onUpdate({ cameraShutter: v })}
+          settingKey="cameraShutter"
+        />
         <Slider disabled={settingDisabledReason('lensFNumber', settings)} label="f-number" value={settings.lensFNumber ?? 0} min={0} max={22} step={0.1} onChange={(v: number) => onUpdate({ lensFNumber: v })}
           settingKey="lensFNumber"
         />

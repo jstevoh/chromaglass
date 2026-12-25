@@ -308,7 +308,7 @@ const NOT_THE_LOOK = new Set([
     keeps Evolve from swapping lens models or drifting optical dials under
     nobody's hand and keeps its dial pool as it was.
   */
-  'lensType', 'lensFNumber', 'lensDistortion', 'lensDispersion', 'prismAngle',
+  'lensType', 'cameraShutter', 'lensFNumber', 'lensDistortion', 'lensDispersion', 'prismAngle',
   // The mixer is the operator's desk: a grade that wandered on its own would
   // be a film going grey under nobody's hand.
   ...MIX_KEYS.map(String),

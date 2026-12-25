@@ -280,15 +280,18 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
           edge, the bright ring and the band's inner edge come out at their
           true width and place, a fraction of a pixel included, at any zoom.
           A point past the rim takes the plate there. Eight, not four, since
-          the meniscus took the oil's index (38h-18b): at n 1.47 total
-          internal reflection starts at s 0.68 rather than water's 0.75, and
-          that cliff, a step of most of the ring's light, lies inside the
-          ring itself; four points a quarter pixel apart caught it at a
+          the meniscus took the oil's index (38h-18b): at n 1.47 a ray
+          across the wall is trapped by the dish's outer face from s 0.56
+          rather than water's 0.70, and that cliff, a step of most of the
+          ring's light, lies inside the ring itself; four points a quarter pixel apart caught it at a
           different place on each pixel round the circle, and the ring of a
           bubble in oil varied 9.6 levels round a circle past a round
           picture's (npm run bubbleround, bar 8) where its parent drew 5.4.
-          Eight points an eighth apart draw 5.7 (PLAN 19ak-59). Only pixels
-          on a bubble's band pay it.
+          Eight points an eighth apart drew 5.7 on a flat plate and 8.8 on
+          the clock-glass dish, and 32 points only took that to 7.7: the rest
+          was the light's own step at the dish's outer face, now a rise on
+          Fresnel's curve (faceLeaves in bubbleOptics.ts), and eight draw 5.9
+          (PLAN 19ak-59). Only pixels on a bubble's band pay it.
         - **The window, afresh.** Inside the rim nothing of the plate under it
           is used: that is the grid's hole, its facets, its lag behind a
           moving bubble and its glow. A pocket holds no dye and the wetting

@@ -124,6 +124,7 @@ const SECTION_OF: Record<string, string> = {
   iridescence: 'lamp',
   camera: 'camera',
   lensType: 'camera',
+  cameraShutter: 'camera',
   lensFNumber: 'camera',
   lensDistortion: 'camera',
   lensDispersion: 'camera',
