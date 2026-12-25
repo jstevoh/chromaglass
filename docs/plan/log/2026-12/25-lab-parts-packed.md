@@ -27,10 +27,16 @@ to do it.
 | fullest part of two or more checks | 20.9 min | 18.0 min |
 | checks that run in another part than the one written | | 1 of 596 |
 | lab parts | 49 | 50 |
-| fifty more checks merged one at a time | | 0 parts overfilled (74 parts) |
+| fifty more checks merged one at a time | | 0 parts overfilled (80 parts) |
 
 The two merges of 12-25 are now a line of the check: the parts as they were written add to 18.4 and
 20.9, and pack to 18 or less.
+
+A review of the check itself found five faults it would have let through, and each now has its line:
+a check packed into a part the list never names, an edit to a check's command or minutes that a merge
+would not have run, minutes written finer than a tenth (two of 9.04 read as 18.0 and are 18.1), a
+control that leaned on one live entry, and `lab1`, which is another name for `lab`. Three of these were
+put back by hand afterwards and `npm run checks` went red on the line meant for each.
 
 ## Notes
 

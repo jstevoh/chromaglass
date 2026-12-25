@@ -47,7 +47,9 @@
   they are held by the time they ran, not by minutes written here.
 */
 
-export const LAB = /^lab\d*$/;
+// `lab`, `lab2`, `lab3`…: `lab1` would be a second name for `lab`, so it is
+// not a lab part, and parseManifest refuses it like any unknown shard.
+export const LAB = /^lab([2-9]|[1-9]\d+)?$/;
 
 /*
   Two lab parts are one place to anything that asks whether a check changed.
@@ -84,9 +86,11 @@ export const laneShards = (shards) => ({ ...shards, measure: [...new Set((shards
 */
 export const PART_ROOM = 18;
 
-const mins = (c) => (c.minutes > 0 ? c.minutes : 0);
-// Minutes are written to a tenth, and 10 + 8 must not come to 18.000000000000004.
+// 10 + 8 must not come to 18.000000000000004, so sums are kept to a tenth, and
+// a check's own minutes are taken up to the next tenth before they are added:
+// rounded only in the sum, two of 9.04 pack as 18 here and read as 18.1 there.
 const tenth = (x) => Math.round(10 * x) / 10;
+const mins = (c) => (c.minutes > 0 ? Math.ceil(10 * c.minutes - 1e-6) / 10 : 0);
 const num = (s) => Number(s.slice(3) || 1);
 const part = (n) => (n === 1 ? 'lab' : `lab${n}`);
 
@@ -96,7 +100,7 @@ export function partMinutes(manifest) {
   for (const s of parts) {
     const here = manifest.checks.filter((c) => c.shard === s);
     for (const c of here) if (!(c.minutes > 0)) unmeasured.push(`${s}: ${c.name}`);
-    sums[s] = tenth(here.reduce((t, c) => t + mins(c), 0));
+    sums[s] = here.reduce((t, c) => tenth(t + mins(c)), 0);
     if (here.length > 1 && sums[s] > PART_ROOM) over.push(`${s} ${sums[s]} min (${here.map((c) => `${c.run.replace(/^npm run /, '')} ${c.minutes}`).join(', ')})`);
   }
   return { parts, sums, unmeasured, over };
@@ -144,13 +148,22 @@ export function labpartsSelftest(say, { raw, parse, select }) {
   const check = (name, minutes, shard = 'lab') => ({ name, shard, run: `node scripts/${name}.mjs`, ...(minutes == null ? {} : { minutes }) });
   const add = (m, ...cs) => ({ ...m, checks: [...m.checks, ...cs] });
   const small = (...cs) => ({ shards: { measure: ['logic', 'lab', 'browser'], mac: ['x'] }, checks: [check('l', null, 'logic'), ...cs, check('b', null, 'browser'), check('m', null, 'x')] });
+  // Every check on a shard the list names, and no shard listed twice. The sums
+  // below cannot see this: a check in a part nobody runs weighs nothing there.
+  const homed = (m) => {
+    const all = [...m.shards.measure, ...m.shards.mac];
+    return new Set(all).size === all.length && m.checks.every((c) => all.includes(c.shard));
+  };
   const where = (m) => m.checks.filter((c) => LAB.test(c.shard)).map((c) => `${c.name}:${c.shard}`).join(' ');
 
   // Nothing here holds today's file to a count of its own: a line that a
   // merge could turn red without its author being wrong is what this replaced.
   const moved = real.checks.filter((c, i) => c.shard !== raw.checks[i].shard);
   const names = (m) => m.checks.map((c) => laneKey(c)).join('\n');
-  say(names(real) === names(raw) && real.checks.every((c, i) => laneBody(c) === laneBody(raw.checks[i])), `packing changes no check but its lab part: all ${raw.checks.length}, once each, in the file's order (${moved.length} not in the part written: ${moved.slice(0, 6).map((c) => `${c.name.slice(0, 40)} → ${c.shard}`).join('; ') || 'none'})`);
+  // Compared whole but for the shard, not through laneBody, which is on trial below.
+  const whole = (c) => JSON.stringify({ ...c, shard: lane(c.shard) });
+  say(names(real) === names(raw) && real.checks.every((c, i) => whole(c) === whole(raw.checks[i])), `packing changes no check but its lab part: all ${raw.checks.length}, once each, in the file's order (${moved.length} not in the part written: ${moved.slice(0, 6).map((c) => `${c.name.slice(0, 40)} → ${c.shard}`).join('; ') || 'none'})`);
+  say(homed(real), `and every one is on a shard the list names, each named once (${real.shards.measure.length + real.shards.mac.length} shards)`);
   say(text(parse(text(real))) === text(real), 'and reading the packed manifest again moves nothing');
 
   for (const [a, b, had] of [[9, 8.9, 3], [6, 6.4, 6]]) {
@@ -162,21 +175,28 @@ export function labpartsSelftest(say, { raw, parse, select }) {
   }
   // Fifty merges one after another, none knowing of the rest, lengths from
   // half a minute to 24 by a fixed rule: after each the parts hold.
-  let m = raw, worst = 0;
+  let m = raw, worst = 0, lost = 0;
   for (let i = 0; i < 50; i++) {
-    m = add(m, check(`storm${i}`, [0.5, 9, 3.3, 12, 17.9, 6.1, 24, 1.2][i % 8]));
-    worst = Math.max(worst, partMinutes(parse(text(m))).over.length);
+    m = add(m, check(`storm${i}`, [0.5, 9.04, 3.3, 12, 17.9, 6.17, 24, 9.04][i % 8]));
+    const p = parse(text(m));
+    worst = Math.max(worst, partMinutes(p).over.length);
+    if (!homed(p)) lost++;
   }
   const parts = partMinutes(parse(text(m))).parts;
-  say(worst === 0, `fifty more checks merged one by one, every one written "lab", overfill nothing (${partMinutes(real).parts.length} parts → ${parts.length})`);
+  say(worst === 0 && lost === 0, `fifty more checks merged one by one, every one written "lab", overfill nothing and leave none without a part (${partMinutes(real).parts.length} parts → ${parts.length})`);
   // A check put first in the file, into a part that is nearly full, sends the
   // ones that were there elsewhere: they did not change, so none is selected.
   const after = parse(text({ ...raw, checks: [check('first', 17.9), ...raw.checks] }));
   const pushed = after.checks.slice(1).filter((c, i) => c.shard !== real.checks[i].shard).length;
   const got = select(real, after);
   say(pushed > 0 && got.join() === 'first', `a merge that moves ${pushed} other checks to new parts selects its own alone (${got.join(', ') || 'none'})`);
-  const longer = parse(text({ ...raw, checks: raw.checks.map((c) => (c === raw.checks.find((x) => LAB.test(x.shard) && !x.always) ? { ...c, timeout: 29 } : c)) }));
-  say(select(real, longer).length === 1, 'control: a lab check whose timeout changed is still selected');
+  const i = raw.checks.findIndex((c) => LAB.test(c.shard) && !c.always);
+  const edits = { run: (c) => `${c.run} --more`, env: (c) => ({ ...c.env, MORE: '1' }), minutes: (c) => (c.minutes ?? 0) + 0.1, timeout: (c) => (c.timeout ?? 0) + 1 };
+  const missed = Object.keys(edits).filter((k) => {
+    const now = parse(text({ ...raw, checks: raw.checks.map((c, j) => (j === i ? { ...c, [k]: edits[k](c) } : c)) }));
+    return select(real, now).join() !== raw.checks[i].name;
+  });
+  say(!missed.length, `control: a lab check whose ${Object.keys(edits).join(', ')} changed is still selected${missed.length ? `; not for ${missed.join(', ')}` : ''}`);
   say(partMinutes(real).parts.every((s, i, l) => !i || num(l[i - 1]) < num(s)) && real.shards.measure.indexOf('lab') > 0, 'the parts are listed in number order, where the file says lab');
 
   say(where(packLab(small(check('a', 10), check('b1', 8), check('c', 0.1)))) === 'a:lab b1:lab c:lab2', 'control: 10 and 8 minutes share a part, a tenth more opens the next');
@@ -184,6 +204,10 @@ export function labpartsSelftest(say, { raw, parse, select }) {
   say(where(packLab(small(check('a', 9), check('b1', 13, 'lab2'), check('c', 15), check('d', 5)))) === 'a:lab b1:lab2 c:lab3 d:lab', 'control: an entry with a number keeps it, and one that does not fit where it is written fills the gaps');
   const un = parse(text(small(check('a', 10, 'lab3'), check('b1', null, 'lab3'))));
   say(where(un) === 'a:lab3 b1:lab3' && partMinutes(un).unmeasured.length === 1, 'control: a check that says no minutes stays where it is written and is named');
+  say(where(packLab(small(check('a', 9.04), check('b1', 9.04)))) === 'a:lab b1:lab2', 'control: minutes finer than a tenth count up, so two of 9.04 do not share a part');
+  let one = '';
+  try { parse(text(small(check('a', 1), check('b1', 1, 'lab1')))); } catch (e) { one = e.message; }
+  say(/shard lab1/.test(one), 'control: lab1, a second name for lab, is refused');
   let twice = '';
   try { parse(text(small(check('a', 1, 'lab2'), check('a', 1, 'lab3')))); } catch (e) { twice = e.message; }
   say(/named twice/.test(twice), 'control: one name on two lab parts is refused, since the packing may put them together');
