@@ -266,7 +266,7 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
           onClick={onSound}
           title={soundOn
             ? (soundShort ? `Sound is coming in (${soundWords}) — click to choose the input` : 'Sound is coming in — click to choose the input')
-            : inputLost ? inputLostWords(inputLost) : 'Nothing is listening. Click to pick a microphone or another source.'}
+            : inputLost ? inputLostWords(inputLost) : 'Nothing is listening. Click to pick a microphone, an interface or another source.'}
           testId="dot-sound"
         />
       ) : inputLost ? (
@@ -294,7 +294,7 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
           labelTestId="no-sound-chip"
           tight={t}
           onClick={onSound}
-          title="Nothing is listening. Click to pick a microphone or another source."
+          title="Nothing is listening. Click to pick a microphone, an interface or another source."
           testId="dot-sound"
         />
       )}

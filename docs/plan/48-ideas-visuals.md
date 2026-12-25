@@ -244,6 +244,7 @@ through a cord the owner patches (never the solver's step taking sound): **48f**
   - 2026-12-19, #1822: not taken (above).
   - 2026-12-19, #1937: not taken (above).
   - 2026-12-19, #2006: not taken (above).
+  - 2026-12-19, #2097: not taken (above).
 
 - ~~**48r**~~ **Shipped (#1145); its owed check is 48f-13 (§30).** **Timbre and harmony as cord sources** (S–M; asked 2026-11-21 with the owner's pick:
   "what music aspects can we send through cords? ... like melody, timbre?"). *Built 2026-11-28

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Make this Mac a runner for main's deploys (PLAN.md 19ah, docs/mac-runner.md).
+# Make this Mac a runner for main's Mac checks (PLAN.md 19ah, docs/mac-runner.md),
+# which since the dev audit of 2026-12-24 run once a night from sweep.yml, on
+# the MacBook Pro alone, and no longer after every deploy.
 #
 # Run by the owner, at the Mac, in Terminal, signed in to `gh` as the
 # repository's owner. Every step can be run again: each one is skipped when it
@@ -8,7 +10,9 @@
 #
 #   bash scripts/macrunner-setup.sh                 (the runner is named owner-mac)
 #   bash scripts/macrunner-setup.sh --runners 2     (and owner-mac-2 beside it)
-#   bash scripts/macrunner-setup.sh other-mac       (a second machine, same label)
+#   bash scripts/macrunner-setup.sh other-mac       (a second machine: the shared
+#                                                    label, and its own name as a
+#                                                    label of its own; see below)
 #   bash scripts/macrunner-setup.sh --dry ...       (says what each step would do,
 #                                                    and changes nothing)
 #
@@ -21,6 +25,18 @@
 # and neither meets a session running a harness by hand, which has the
 # unshifted ports. The second and later keep their own npm cache too, so two
 # jobs never restore one into the same folder at once.
+#
+# A label of its own (the dev audit of 2026-12-24, fix 2). Both Macs carry the
+# one label `owner-mac`, so a job that asked for it landed on whichever was
+# idle: a check red on one Mac's display rate and green on the other's
+# flipped from deploy to deploy, and a job could not be kept off the Mac that
+# was set aside for a show. The nightly sweep therefore asks for one Mac by a
+# label only that Mac carries, which is the runner's own name (`owner-mac-b`
+# on the MacBook Pro; the name `scripts/maclanes.json` gives that lane as its
+# `githubRunner`). A runner named anything but `owner-mac` is registered with
+# both labels, and one registered before this is given the second through
+# GitHub's API, in step 5. The first Mac's runner, whose name is the shared
+# label already, is left as it is.
 #
 # No token is printed or written to a file by this script. The runner's
 # registration token goes from GitHub's API to config.sh in a variable; the
@@ -81,6 +97,41 @@ setenv() {
   fi
 }
 
+# The end of step 5: a runner not named by the shared label carries its own
+# name as a second label, so a workflow can ask for this Mac and no other (the
+# header says why). A runner registered by this script from now on has it from
+# step 3; one registered before is given it here, through GitHub's API, which
+# needs no restart: labels are GitHub's record of the runner, and it is GitHub
+# that matches a job's `runs-on` against them.
+#
+# The list is read again and not taken from the one read at the top, because a
+# runner step 3 registered a moment ago is not in that one. Nothing here can
+# stop the setup: when GitHub does not answer, or does not list the runner yet,
+# it says so and the script is run again later. Until the label is there the
+# nightly probe (scripts/macrunner.mjs) finds no runner carrying it and stands
+# the Mac shards down with a warning, which is the safe side.
+ownlabel() {
+  local name="$1"
+  [ "$name" != "$LABEL" ] || return 0
+  local id has
+  id=$(gh api "repos/$REPO/actions/runners?per_page=100" --jq '.runners[] | "\(.id) \(.name) \(.status)"' 2> /dev/null |
+    awk -v n="$name" '$2 == n { print $1; exit }') || id=""
+  if [ -z "$id" ]; then
+    echo "   its own label $name: GitHub's list does not name this runner (yet, or it did not answer); run this script again to check"
+    return 0
+  fi
+  has=$(gh api "repos/$REPO/actions/runners/$id/labels" --jq '.labels[].name' 2> /dev/null) || has=""
+  if grep -qx "$name" <<< "$has"; then
+    echo "   carries its own label $name, which the nightly sweep asks for"
+  elif [ "$DRY" = 1 ]; then
+    echo "   would add its own label $name, which the nightly sweep asks for (it carries: $(echo $has))"
+  elif gh api -X POST "repos/$REPO/actions/runners/$id/labels" -f "labels[]=$name" > /dev/null 2>&1; then
+    echo "   added its own label $name, which the nightly sweep asks for"
+  else
+    echo "   could not add its own label $name (by hand: gh api -X POST repos/$REPO/actions/runners/$id/labels -f 'labels[]=$name')"
+  fi
+}
+
 # Steps 2 to 5, for each runner on this Mac.
 runner() {
   local i="$1"
@@ -109,7 +160,11 @@ runner() {
     echo "   already unpacked"
   fi
 
-  echo "3. Registered with the repository as $name, label $LABEL"
+  # The shared label, and for any runner not named by it, its own name too
+  # (the header says why).
+  local labels="$LABEL"
+  [ "$name" = "$LABEL" ] || labels="$LABEL,$name"
+  echo "3. Registered with the repository as $name, label $labels"
   # A registration GitHub no longer has (PLAN.md 50h-8). GitHub deletes a
   # self-hosted runner that has been offline long enough: the Air's owner-mac,
   # offline from 2026-11-30, was gone by 2026-12-07. The runner then starts,
@@ -159,18 +214,19 @@ runner() {
     [ -f .runner ] || echo "   not registered: would register it as $name"
   elif [ ! -f .runner ]; then
     tok=$(gh api -X POST "repos/$REPO/actions/runners/registration-token" --jq .token)
-    ./config.sh --unattended --url "https://github.com/$REPO" --token "$tok" --name "$name" --labels "$LABEL" --work _work --replace
+    ./config.sh --unattended --url "https://github.com/$REPO" --token "$tok" --name "$name" --labels "$labels" --work _work --replace
     unset tok
   else
     echo "   already registered"
   fi
 
-  echo "4. The runner refuses every job but main's deploy, and has ports of its own"
+  echo "4. The runner refuses every job but main's nightly sweep, deploy and desktop release, and has ports of its own"
   # Any branch pushed here can bring a workflow that asks for this runner by
   # name, and the approval in step 1 covers forks only. So the runner itself
-  # checks each job before it starts (scripts/macrunner-hook.sh): a push to main
-  # or a run by hand on main, of deploy.yml, or the job fails before its first
-  # step. The copy that runs lives in ~/.chromaglass-runner, outside the runner's
+  # checks each job before it starts (scripts/macrunner-hook.sh): main's
+  # sweep.yml on its schedule or by hand, a push to main or a run by hand on
+  # main of deploy.yml, main's desktop.yml by hand, or the job fails before
+  # its first step. The copy that runs lives in ~/.chromaglass-runner, outside the runner's
   # folder, where no job's checkout and no runner update writes; it is copied
   # from this checkout, so run this script from main.
   if [ "$i" = 1 ] && [ "$DRY" = 1 ]; then
@@ -212,6 +268,7 @@ runner() {
       -) echo "   $label is loaded but not running: would stop and start it" ;;
       *) echo "   $label is running (process $pid)$([ "$restart" = 0 ] || echo ': would restart it')" ;;
     esac
+    ownlabel "$name"
     return
   fi
   case "$pid" in
@@ -228,16 +285,17 @@ runner() {
     "" | -) echo "   $label did not start: see $DIR/_diag, the newest Runner_*.log"; return 1 ;;
     *) echo "   $label running (process $pid)" ;;
   esac
+  ownlabel "$name"
 }
 
 for i in $(seq 1 "$RUNNERS"); do runner "$i"; done
 cd "$here"
 
-echo "6. The deploy's probe can see the runner"
+echo "6. The nightly sweep's probe can see the runner"
 if [ "$DRY" = 1 ]; then
   gh secret list --env mac-runner --repo "$REPO" | grep -q '^MAC_RUNNER_PROBE' &&
     echo "   MAC_RUNNER_PROBE is set" || echo "   MAC_RUNNER_PROBE is not set: would ask for a token"
-  echo "7. What a deploy would do now"
+  echo "7. What tonight's sweep would do now"
   GH_TOKEN=$(gh auth token) node "$here/scripts/macrunner.mjs" --dry
   exit 0
 fi
@@ -258,5 +316,5 @@ else
   unset probe
 fi
 
-echo "7. What a deploy would do now"
+echo "7. What tonight's sweep would do now"
 GH_TOKEN=$(gh auth token) node "$here/scripts/macrunner.mjs" --dry
