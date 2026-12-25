@@ -77,10 +77,14 @@
  *                the weight's, at thirty-two it is a ninth of it, so the two
  *                wavelengths weigh the two terms apart. Bar: every step's
  *                kept share within 2% of that answer at 1 mm and at 0.3 mm.
- *                Before 47g-2 the layer had no curvature term and its
- *                gravity was capped at 0.2 a sub-step, so at 1 mm an
- *                eight-cell ripple kept 0.63 of its height a step where the
- *                answer is 0.32.
+ *                Before 47g-2 the layer had no curvature term (and its
+ *                gravity, explicit, was capped at 0.2 a sub-step): an
+ *                eight-cell ripple kept 0.452 of its height a step at 1 mm
+ *                where the answer is 0.316 (43% off), and 0.979 at 0.3 mm
+ *                where it is 0.945. The thirty-two-cell ripple is the
+ *                weight's own line (0.9457 against 0.9510 by weight alone):
+ *                it holds the gravity term while the eight-cell ones hold
+ *                the curvature's.
  *
  *   npm run marangonidrop
  *
