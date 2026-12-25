@@ -116,7 +116,7 @@ fn energy(x: i32, y: i32, n: i32, mi: f32, p1: f32, q2: f32) -> vec3f {
   for (var k = 0; k < 4; k++) {
     let q = vec2i(x, y) + o[k];
     if (!hsIn(q.x, q.y, n)) {
-      if (A.a.x > 0.5) {
+      if (A.a.x > 0.5 && !hsRimDirPinned(x + y * n, hsDirBit(o[k]), n)) {
         let f = hsHarm(mi, 55.0 * mi);
         e += f * vec3f(p1 * p1, p1 * q2, q2 * q2);
       }
