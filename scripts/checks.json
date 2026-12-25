@@ -9151,6 +9151,19 @@
       ]
     },
     {
+      "name": "The dye probe reads a plate in real time, or says it did not",
+      "shard": "logic",
+      "run": "npm run probepace",
+      "why": [
+        "PLAN 50c-2q, scripts/probepacecheck.mjs: runs the real probe with --dry",
+        "and the real pace verdict in node. A live read asks for a grid of 384 and",
+        "a render for 768, on the page and in the worker; --sim= wins over both.",
+        "The live readings of 2026-12-25 on the Air at 768 (1.2 to 2.2 steps a",
+        "second) come out slow, those at 384 do not, and a run whose speed was",
+        "never read is not called fine. That 384 is real time there is a Mac's."
+      ]
+    },
+    {
       "name": "A thin step mixes its phase field once per half-step's worth of Cahn–Hilliard, and the open plate runs no squeeze sweeps it never uses",
       "shard": "lab40",
       "run": "npm run stepcuts",
