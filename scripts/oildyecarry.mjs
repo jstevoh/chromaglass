@@ -11,7 +11,7 @@
  * keeping its rim sharp (mixPhase, mixUpdate). That second motion took no
  * dye with it until 47z-1d-carry, so each step left some colour in the water
  * the oil had just left, and that colour crossed a water ring into the next
- * drop (npm run compounddrop: 23.6% of an inner drop's colour in its host at
+ * drop (npm run compounddrop, 23.6% of an inner drop's colour in its host at
  * 10 s). `dyeWithOil` (wgsl/fluid/oilDyeCarry.ts) is the law in its place,
  * Jain and Mani's flux for a scalar held in one phase: every unit of oil
  * that crosses a face brings the dye of the cell it came from, and dye found
