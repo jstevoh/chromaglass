@@ -1244,12 +1244,14 @@ export function setOsc(port, host = '127.0.0.1') {
       // bundle that sets a colour and then drops keeps its order. A full
       // line takes no more, and the message goes at arrival, as before.
       const lead = oscLeadOf(m.time, unixNow);
-      const hand = out.type === 'blow' || out.type === 'drop' || out.type === 'press';
+      // Hands and setting patches carry the sender's time on the server's clock
+      // (PLAN 54i-2b, 54i-2d-osc); tilt stays unstamped as a held pose.
+      const stamped = out.type === 'blow' || out.type === 'drop' || out.type === 'press' || out.type === 'patch';
       if (lead > 0) {
-        if (hand) out.at = receivedAt + lead;
+        if (stamped) out.at = receivedAt + lead;
         if (oscLine.hold(m.time, receivedAt + lead, out)) continue;
       }
-      if (hand) out.at = oscHandAt(m.time, receivedAt, unixNow);
+      if (stamped) out.at = oscHandAt(m.time, receivedAt, unixNow);
       passOsc(out);
     }
   });
@@ -1302,6 +1304,9 @@ if (ARTNET_IN.size > 0) {
   listen.on('error', () => { try { listen.close(); } catch { /* already */ } });
   listen.on('message', (buf, rinfo) => {
     if (!isPrivateAddress(rinfo.address) || !proLinks()) return;
+    // Art-Net carries no timetag, so stamp its setting patch on arrival on the
+    // server's clock (PLAN 54i-2d-osc).
+    const receivedAt = performance.now();
     const packet = decodeArtDmx(buf);
     // Our own output, if we are broadcasting into the same universe we listen
     // on: taking it back in would be a loop that slowly walks every mapped
@@ -1314,7 +1319,11 @@ if (ARTNET_IN.size > 0) {
     // is heard, as before, for a desk that drives nothing else.
     if (ARTNET_IN_UNIVERSE !== null && packet.universe !== ARTNET_IN_UNIVERSE) return;
     const settings = patchFromUniverse(packet.data, ARTNET_IN, seen);
-    if (settings) { guard.onPerformer({ type: 'patch', settings }); broadcastTo('display', JSON.stringify({ type: 'patch', settings })); }
+    if (settings) {
+      const msg = { type: 'patch', settings, at: receivedAt };
+      guard.onPerformer(msg);
+      broadcastTo('display', JSON.stringify(msg));
+    }
   });
   listen.bind(ARTNET_PORT, '0.0.0.0');
 }

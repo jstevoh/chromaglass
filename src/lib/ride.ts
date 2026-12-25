@@ -120,6 +120,36 @@ export function rideOfPatch(patch: unknown, delay: unknown): [string, number][] 
 }
 
 /**
+ * Split a settings patch into numeric keys for the ride's held line and the
+ * non-numeric remainder for the 50 ms batch (PLAN.md 54i-2d-mixed).
+ *
+ * A phone tile that sets a toggle or a pick beside a number used to fall out of
+ * `rideOfPatch` whole and wait in the batch with its numbers landing on
+ * arrival. Under an Input Delay above 0 (and not on a fixed clock), every
+ * finite number now rides with the patch's stamp while toggles, picks, lists
+ * and non-finite entries stay in `rest` for the batch. At delay 0 or on a
+ * fixed clock nothing rides, so `rest` carries the whole patch as before
+ * (`54i-2d-batch` is separate). `rideOfPatch` keeps its all-or-nothing answer
+ * for callers that ask whether the whole patch is a pure ride.
+ */
+export function splitRidePatch<T extends Record<string, unknown>>(
+  patch: T,
+  delay: unknown,
+): { rides: [string, number][]; rest: Partial<T> | null } {
+  if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) return { rides: [], rest: null };
+  const entries = Object.entries(patch);
+  if (entries.length === 0) return { rides: [], rest: null };
+  if (rideDelay(delay) === 0) return { rides: [], rest: patch };
+  const rides: [string, number][] = [];
+  let rest: Record<string, unknown> | null = null;
+  for (const [k, v] of entries) {
+    if (typeof v === 'number' && Number.isFinite(v)) rides.push([k, v]);
+    else (rest ??= {})[k] = v;
+  }
+  return { rides, rest: rest as Partial<T> | null };
+}
+
+/**
  * Word that the ride changed, for a plate that is not in this thread (50d-5b-1).
  *
  * The page's own plate asks `lay` at the top of every frame it draws, so a
