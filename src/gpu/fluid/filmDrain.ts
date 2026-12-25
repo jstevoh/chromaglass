@@ -173,6 +173,9 @@ export class FluidFilmDrain extends FluidOilDyeCarry {
     this.filmDrain.swap();
   }
 
+  /** A foam's gas through its films (Foam Coarsening, PLAN 53-21): `FluidFoamGas` in `foamGas.ts` fills this in, one layer up, so this file does not carry it. */
+  protected stepFoamGas(_pass: GPUComputePassEncoder, _p: GpuStepParams, _m: PingPong, _sq: GPUTexture, _thin: boolean): void {}
+
   protected stepFilmDrain(pass: GPUComputePassEncoder, p: GpuStepParams, thin: boolean): void {
     const hold = Math.max(0, p.filmHold ?? 0), oil = Math.max(0, p.oilTension ?? 0);
     if (hold <= 0.001 || oil <= 0.001 || !this.mix || !this.mixLive) {
@@ -235,6 +238,7 @@ export class FluidFilmDrain extends FluidOilDyeCarry {
       this.runMixUpdate(pass, m, sq, relaxArgs!, book);
     }
     this.stepFilmDrain(pass, p, thin);
+    this.stepFoamGas(pass, p, m, sq, thin);
     const acid = mixAcidStep(p.magnetSeconds, this.N, this.dishMetres);
     if (!(oil > 0)) {
       this.run(pass, 'mixUpdate', m.write, [m.read, sq], this.arg('mix update', [0, sp[4], soapRim, acid, sp[5], +sealed]));
