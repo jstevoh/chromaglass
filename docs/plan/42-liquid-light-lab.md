@@ -80,6 +80,7 @@ an item.
   38r's "a guess to confirm".
   - 2026-12-22, #1872: a glass pair chosen by name, not a unitless Plate Shape, stays proposed: 42a-1 is its   first piece, the default, not the Glass choice.
   - 2026-12-22, #2006: a glass pair chosen by name, not a unitless Plate Shape, stays proposed: 42a-1 is its   first piece, the default, not the Glass choice.
+  - 2026-12-22, #2097: a glass pair chosen by name, not a unitless Plate Shape, stays proposed: 42a-1 is its   first piece, the default, not the Glass choice.
 
 - **42a-5** (S, open): on the dome the oil drifts inward by itself, about 1.7 points of the middle
   third a second on Lava Pop's still dish. That is `domeCurve()`'s confinement-gradient pull
@@ -88,6 +89,7 @@ an item.
   moves against a bar of 0.3; flat 0.21): a look change, not a fault in the check, so the bar
   stays. Settle the speed, then either the look or the bar moves, the owner's call.
   - 2026-12-23, #2060: pools, neonmix, filmrate and classicdish's drops are all red on the dome and green   (or less red) flat, so they wait on the same question as classichand's ask 2. For the owner's   call, the real speed: a non-wetting drop in a gap h(r) has a meniscus pressure about 2 sigma/h,   so across a drop of length L the jump is 2 sigma (dh/dr) L / h^2 and Darcy's law gives   u = sigma (dh/dr) / (6 mu), mu the more viscous liquid, independent of the drop's size (the   bulk-viscous regime of Reyssat, JFM 748, 2014; far from the tip contact lines slow it below   this). With 2 mm of depth change across the dish's radius, that is mm/s for a light mineral   oil and cm/s for water-thin oils. Read the solver's drift as a speed against this before   either the look or a bar moves.
+  - 2026-12-23, #2097: pools, neonmix, filmrate and classicdish's drops are all red on the dome and green   (or less red) flat, so they wait on the same question as classichand's ask 2. For the owner's   call, the real speed: a non-wetting drop in a gap h(r) has a meniscus pressure about 2 sigma/h,   so across a drop of length L the jump is 2 sigma (dh/dr) L / h^2 and Darcy's law gives   u = sigma (dh/dr) / (6 mu), mu the more viscous liquid, independent of the drop's size (the   bulk-viscous regime of Reyssat, JFM 748, 2014; far from the tip contact lines slow it below   this). With 2 mm of depth change across the dish's radius, that is mm/s for a light mineral   oil and cm/s for water-thin oils. Read the solver's drift as a speed against this before   either the look or a bar moves.
 
 - **42a-6** (S, open): the old discs pump the oil inward on the dome (+7.2 points past the still
   dish), where on the flat dish they pumped it out (64.8 → 58.6). The control line now asks only
@@ -100,6 +102,8 @@ an item.
   accepts the drift as the dome's and the bar is set from a real clock glass. Not done here.
   - 2026-12-23, #2006: ferrokick: the glass now springs back to the dish's own rest, as the app's press   does (it passed curve 0): the pool's drift went 0.00148 → 0.00109 in, still over the 0.0005   bar, so it stays red and open. Two causes ruled out in the cloud lab: the dome's pull   (`domeCurve` forced off: 0.00109 to five places, so it is not that) and the grid (384²:   0.00103). Quasi-static Stokes squeeze on a one-parameter gap is reversible, so what is left   acts in time while the pool is held out (the ferro's own tension or the squeeze's owed lag   are the next to switch off alone). The bar stays.
   - 2026-12-23, #2026: the bar question is put to the owner in `docs/plan/needs/42a-8-ferrokick-step.md`:   the check asks for Stokes's reversible flow, and about 0.0004 of what it reads may be the   water's own unsteadiness in a 2 mm gap (it takes about 0.4 s for the flow across the gap to   settle, about as long as a kick), which a real clock glass would show too.
+  - 2026-12-23, #2097: ferrokick: the glass now springs back to the dish's own rest, as the app's press   does (it passed curve 0): the pool's drift went 0.00148 → 0.00109 in, still over the 0.0005   bar, so it stays red and open. Two causes ruled out in the cloud lab: the dome's pull   (`domeCurve` forced off: 0.00109 to five places, so it is not that) and the grid (384²:   0.00103). Quasi-static Stokes squeeze on a one-parameter gap is reversible, so what is left   acts in time while the pool is held out (the ferro's own tension or the squeeze's owed lag   are the next to switch off alone). The bar stays.
+  - 2026-12-23, #2097: the bar question is put to the owner in `docs/plan/needs/42a-8-ferrokick-step.md`:   the check asks for Stokes's reversible flow, and about 0.0004 of what it reads may be the   water's own unsteadiness in a 2 mm gap (it takes about 0.4 s for the flow across the gap to   settle, about as long as a kick), which a real clock glass would show too.
 
 - **42a-8b** (M, thin-gap lane, hsPrep): make the press's flow and the ferrofluid's carry second
   order in time together, so a press and its release undo each other at 60 steps a second as they
@@ -125,11 +129,14 @@ an item.
 - **42a-9c** (S): the ask 5 margin is thin (+0.018% against 0.020%, cloud lab). Read it on
   Metal before the bar is called comfortable (docs/plan/needs/42a-9-dish-regrid-air.md).
   - 2026-12-23, #2050: ask 5 on Metal reads -0.020%, at the 0.020% bar's edge and passing, so the margin is   no more comfortable on the Mac than in the cloud (+0.018%).
+  - 2026-12-23, #2097: ask 5 on Metal reads -0.020%, at the 0.020% bar's edge and passing, so the margin is   no more comfortable on the Mac than in the cloud (+0.018%).
 
 - **42a-7** (S, open): Mac readings owed in `docs/plan/needs/42a-7-dome-reds-mbp.md` and `-air.md`: fx and
   ferroband on both Macs, albumplate's Go control, pools and neonmix on the dish.
   - 2026-12-23, #2060: pools and neonmix now read on the Air: red on the dome, green flat, so both are   42a-5's look change, never a bar to loosen.
   - 2026-12-23, #2006: keepliquid did not finish in 20 minutes on lavapipe, and oillaid needs a build; both   are for the Mac reading in the needs file.
+  - 2026-12-23, #2097: pools and neonmix now read on the Air: red on the dome, green flat, so both are   42a-5's look change, never a bar to loosen.
+  - 2026-12-23, #2097: keepliquid did not finish in 20 minutes on lavapipe, and oillaid needs a build; both   are for the Mac reading in the needs file.
 
 - **42a-2** (S, open): the depthDrag A/B (types.ts) was measured with every preset flat. Re-run it
   on the dished plate before anyone turns depthDrag up.

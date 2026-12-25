@@ -71,6 +71,7 @@ import { lookOf, makeFilmFollow } from '../src/engine/macFilm.ts';
 import { macThread, macEngineDoor, hearMacTake } from '../src/components/plateMac.ts';
 import { isTakeAnswer, recordLine, STILL_LINE, MAC_TAKE_ANSWERS, fileName } from '../src/engine/macTake.ts';
 import { makePagePictures } from '../src/components/plateWorkerPictures.ts';
+import { makeInbox, settingsAfter, settingsChange, settingsPatch } from '../src/engine/inbox.ts';
 import { filmFrameIsNew, makeWorkerPictures } from '../src/engine/workerPictures.ts';
 
 const checks = [];
@@ -607,6 +608,76 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
 }
 
 /*
+ * 50d-5b-2: a setting taken away crosses as a name. A look laid without one of
+ * the optional settings (here `heat`, then `clearFilm` left `undefined`, the two
+ * ways a look can lack one) was sent as a patch with the key `undefined`, which
+ * a worker's structured clone keeps and JSON drops, so the Mac helper, whose
+ * every line is JSON, went on drawing the old value. Three things are held: the
+ * sender names the keys (`gone`) and leaves no `undefined` in the patch, so the
+ * message is the same thing after JSON; both receivers, the engine's real inbox
+ * and the rule the Mac lane applies (`settingsAfter`, read from its source
+ * since the lane itself is `npm run enginehelper`'s), end without the key and
+ * with every other setting; and the old form as the control: the same change
+ * said by `undefined` alone is, after JSON, an empty patch that changes nothing.
+ */
+{
+  const before = { ...DEFAULT_SETTINGS, heat: 0.8, clearFilm: 0.4, dishSpread: 0.2 };
+  const { heat: _heat, ...less } = before;
+  const after = { ...less, clearFilm: undefined, dishSpread: 0.5 };
+  const change = settingsChange(before, after);
+  const msg = { type: 'settings', at: 1, source: 'desk', ...change };
+  const err = roundTrips(msg);
+  check('50d-5b-2: a look that drops two settings names them, and the message survives JSON unchanged',
+    !err && same([...(change.gone ?? [])].sort(), ['clearFilm', 'heat']) && same(Object.keys(change.patch), ['dishSpread']),
+    err ?? `gone ${JSON.stringify(change.gone)}, patch ${JSON.stringify(change.patch)}`);
+  const quiet = settingsChange(before, { ...before, dishSpread: 0.5 });
+  check('50d-5b-2: a change that takes nothing away carries no list (the common message is the bytes it was)',
+    !('gone' in quiet) && JSON.stringify(quiet) === '{"patch":{"dishSpread":0.5}}', JSON.stringify(quiet));
+
+  const inboxOn = (settings) => makeInbox({ settings, desk: { activeLayer: 0, activeTool: 'pour', toolAmount: 1, isAutomated: false, isActive: true }, counts: { seeds: 0, clears: 0, drains: 0 } },
+    { spinVelRef: { current: [] }, renderingRef: { current: null } });
+  const inbox = inboxOn(before);
+  const base = inbox.settingsRef.current;
+  inbox.take(JSON.parse(JSON.stringify(msg)));
+  const got = inbox.settingsRef.current;
+  const want = Object.fromEntries(Object.entries(after).filter(([, v]) => v !== undefined));
+  const differs = (a, b) => { try { deepStrictEqual(a, b); return ''; } catch (e) { return String(e.message).split('\n')[0]; } };
+  const wrong = differs(got, want);
+  check('50d-5b-2: after JSON the engine\'s inbox draws the look without them, every other setting as sent',
+    !wrong && !('heat' in got) && !('clearFilm' in got) && got.dishSpread === 0.5 && got !== base && base.heat === 0.8,
+    wrong || `${Object.keys(got).length} settings (was ${Object.keys(before).length}), heat ${got.heat}, clearFilm ${got.clearFilm}`);
+  const lane = settingsAfter(before, JSON.parse(JSON.stringify(msg)).patch, JSON.parse(JSON.stringify(msg)).gone);
+  const laneSrc = readFileSync('scripts/dawnplate-engine.ts', 'utf8');
+  check('50d-5b-2: the Mac lane applies the same rule (its source calls it with the message\'s list) and ends the same',
+    /this\.settings = settingsAfter\(this\.settings, m\.patch, m\.gone\)/.test(laneSrc) && !differs(lane, want), differs(lane, want) || `${Object.keys(lane).length} settings`);
+
+  // The control: the form before, the diff with its `undefined` marks as the patch, through the same JSON and the same inbox.
+  const old = { type: 'settings', at: 1, source: 'desk', patch: settingsPatch(before, after) };
+  const oldWire = JSON.parse(JSON.stringify(old));
+  const ctl = inboxOn(before);
+  ctl.take(oldWire);
+  const kept = ctl.settingsRef.current;
+  check('control: the same change said by `undefined` alone loses both after JSON (the inbox keeps heat 0.8, Clear Film 0.4)',
+    roundTrips(old) !== null && !('heat' in oldWire.patch) && kept.heat === 0.8 && kept.clearFilm === 0.4 && kept.dishSpread === 0.5,
+    `heat ${kept.heat}, clearFilm ${kept.clearFilm}`);
+  // And on one thread (no codec) the old marks still work, so a sender that has not learned the list is not broken by it.
+  const sameThread = inboxOn(before);
+  sameThread.take(old);
+  check('50d-5b-2: with no codec between (the page\'s own plate) an `undefined` in the patch still takes the key away',
+    !('heat' in sameThread.settingsRef.current) && !('clearFilm' in sameThread.settingsRef.current));
+
+  // Over the Mac's door: the line the page posts carries the list.
+  const posted = [];
+  const thread = macThread({ post: (line) => { posted.push(line); return true; }, listen: () => {} }, () => {}, () => {});
+  thread.postMessage(msg);
+  const sent = posted.length === 1 ? JSON.parse(posted[0]) : null;
+  check('50d-5b-2: the line posted on the Mac\'s door names them', !!sent && same([...(sent.gone ?? [])].sort(), ['clearFilm', 'heat']) && same(Object.keys(sent.patch), ['dishSpread']),
+    posted[0]?.slice(0, 120) ?? 'nothing posted');
+  const senderSrc = readFileSync('src/components/plateInbox.ts', 'utf8');
+  check('50d-5b-2: the desk\'s sender builds its settings message from settingsChange', /settingsChange\(sentSettingsRef\.current, settings\)/.test(senderSrc) && !/settingsPatch/.test(senderSrc));
+}
+
+/*
  * 13-native-9b: Record and Save a still on the Metal plate go to the app. The page posts
  * `record` and `still` lines on the engine's door (engine/macTake.ts), the app's DawnPlate
  * answers `recording`, `recorded` and `still` on the same door, and plateMac hands those to
@@ -927,6 +998,45 @@ const macEngineDoorIn = (win, draft) => {
     'ShowWindow takes the page\'s "engine" lines': /case "engine":/.test(show) && /engine\(line\)/.test(show),
     'ShowWindow answers on __cgNativeEngine': /door: "__cgNativeEngine"/.test(show),
     'DawnPlate parses --from-page': /"--from-page"/.test(plate) && /func fromPage\(/.test(plate),
+    // 13-native-6b-14l: a page-driven run whose engine never says `ready` used to write
+    // nothing at all (the report was first scheduled from begin()), which is how the
+    // under-the-page run on the MacBook Pro left no file to read. The waiting report is
+    // scheduled from start() once the helper has launched, before the page or the helper's
+    // engine has said anything, and reschedules itself. (A helper that does not launch at all
+    // throws out of start() and is the caller's to report; this is for the run that launches
+    // and then never begins.) The first form of this seam asked only for the function's name,
+    // its file name and two calls anywhere, and a review showed it green with both calls
+    // commented out and with a `return` as the function's first line. So it reads the code
+    // with its comments taken out, and reads the shape that makes the report happen: page
+    // mode's branch of start() schedules it before it returns, and the function opens with its
+    // one guard, names the file, writes it, and schedules itself again as its last statement.
+    // Still out of its sight: whether the write succeeds (it is a `try?`), which only a run on
+    // a Mac shows.
+    'DawnPlate writes a waiting report while the engine has not begun':
+      /if options\.page \{\s*stage\("helper"\)\s*DispatchQueue\.main\.asyncAfter\([^\n]*self\?\.reportWaiting\(\) \}\s*return/.test(uncommented(plate))
+      && /private func reportWaiting\(\) \{\s*guard options\.page, !options\.draft, !begun, !helperEnded else \{ return \}[\s\S]*?"-waiting\.json"[\s\S]*?data\.write\(to:[^\n]*\s*\}\s*DispatchQueue\.main\.asyncAfter\([^\n]*self\?\.reportWaiting\(\) \}\s*\}/.test(uncommented(plate)),
+    // 13-native-6b-22: every page-driven run on the MacBook Pro drew about four frames a second
+    // where a run without the page drew 119. The page was never the slow part: with the page the
+    // app opens two windows, and the plate's own window sat at the normal level, wholly covered
+    // by the show's, and macOS all but stops the display link of a covered window's layer.
+    // Measured there 2026-12-24: covered, 0.9 to 1.2 frames a second (4.2 to 4.5 the night
+    // before); floated, 105 to 119 at 120 Hz, the same as without the page (118.5). So the
+    // plate's window floats in page mode too, and `--plate-behind` keeps the covered placement
+    // so the before can be read again. The first form of this seam asked for the flag's name
+    // and the fixed line anywhere in the file, and a review showed it green with the old line
+    // back and the fixed one left as a comment, with a second line lowering the level after it,
+    // and with the flag on by default or read inverted. So it reads the code with its comments
+    // taken out and asks for all four: the flag off unless asked for, read as written, the level
+    // decided by that one line just before the window is brought forward, and no other line in
+    // the file that sets a window's level. What this cannot see is another file covering the
+    // plate again (the show's window floats too when a check asks it to stay on top), or the
+    // rate itself: no cloud session draws this window, so the rate is
+    // docs/plan/needs/13-native-6b-22-page-plate-rate-mbp.md.
+    'DawnPlate keeps the page-driven plate\'s own window in front, --plate-behind aside':
+      /var behind = false/.test(uncommented(plate))
+      && /o\.behind = args\.contains\("--plate-behind"\)/.test(uncommented(plate))
+      && /if let window \{\s*if !\(options\.page && options\.behind\) \{ window\.level = \.floating \}\s*window\.makeKeyAndOrderFront/.test(uncommented(plate))
+      && (uncommented(plate).match(/\.level = /g) ?? []).length === 1,
     'AppDelegate joins the two': /plate\?\.fromPage\(line\)/.test(app) && /show\?\.engineSays\(line\)/.test(app),
     // 6c-2: the Preview's second helper. The word goes in before engine.js and only under the
     // page, its lines have their own case and channel, and the app makes the second plate over the wall's.

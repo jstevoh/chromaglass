@@ -640,10 +640,15 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     own .g, upwind, at most 1), never the drive.
 
     A.a.x = h / dx (s/m, converts m/s face speed to cells a substep);
-    A.a.y = 1 when what is moved is the mix itself (the soap's own spread);
+    A.a.y = 1 when what is moved is the mix itself (the soap's own spread,
+    leaving acidity .b for mode 3);
     2 when it is the ouzo's solvent field, whose ethanol is carried as the
     dye is, a column through the layer's depth, its exchange read from the
     ethanol (.g) where the dye's is read from its density (.a);
+    3 when what is moved is the mix's dissolved acidity (.b, signed: + acid,
+    − base), exchanged symmetrically across the layer's depth H by the
+    zero-net-flux Couette–Poiseuille roll (D = |u_s|·H) in sp[6] passes per
+    soap substep, leaving .r, .g and .a untouched;
     A.a.z = the face speed's CFL cap, cells a substep (soapPlan);
     A.b.x = the open rim's radius on a thin gap (0 for a closed plate): no
     face across it carries, since the trough beyond holds the same soapy
@@ -655,7 +660,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     rimmed() left them out, the real 38c-1 front speed poured ethanol into
     them and the rim drained it at once: a resting pool lost 33% in two
     minutes where Henry's law gives 1.96% (`npm run alcohol` line 3).
-    A.b.y = the dye's exchange reach, H over dx (the dye's pass only).
+    A.b.y = the dissolved exchange reach, H over dx (modes 0, 2 and 3).
   */
   /*
     Marangoni surface velocity (PLAN 38c-1): the shallow water layer's
@@ -717,12 +722,28 @@ fn face(a: vec2i, e: vec2i, n: i32) -> vec4f {
   let c = clamp(select(v.y, v.x, e.x > 0) * A.a.x, -A.a.z, A.a.z);
   let sa = textureLoad(src, a, 0);
   let sb = textureLoad(src, b, 0);
+  // The mix's acidity (.b, signed: + acid, − base) is dissolved through the
+  // layer's depth H, as the dye and alcohol are. Carried at the raw surface
+  // speed in mode 1 it heaped inside a converging soap ring past ±1, where
+  // mixUpdate's clamp threw away 70–89% of the acid or base, and blew a hole
+  // in an even pool (PLAN 34a-9e-5, npm run acidheaps). In a shallow layer
+  // the surface flow u_s is balanced by a return flow underneath, so the two
+  // columns exchange dissolved solute at D = |u_s|·H regardless of sign:
+  // acid and base cancel symmetrically, and because sp[6] holds |c|·H/dx to
+  // at most 0.25 per face (clamped here against float rounding), every cell
+  // stays a convex average of itself and its four neighbours.
+  if (A.a.y > 2.5) {
+    let alpha = min(abs(c) * A.b.y, 0.25);
+    return vec4f(0.0, 0.0, alpha * (sa.b - sb.b), 0.0);
+  }
   var f = c * select(sb, sa, c >= 0.0);
   // The soap's own spread carries the monolayer θ upwind (never the
   // micelles under it). The wave CFL keeps total outflow per cell under 1.
+  // Acidity (.b) rides mode 3 instead, so mode 1 leaves it untouched.
   if (A.a.y > 0.5 && A.a.y < 1.5) {
     let up = clamp(select(sb.g, sa.g, c >= 0.0), 0.0, 1.0);
     f.g = c * up;
+    f.b = 0.0;
   } else {
     // The dye's column is its density (.a); the alcohol's, its ethanol (.g, mode 2).
     let ra = max(select(sa.a, sa.g, A.a.y > 1.5), 0.0);

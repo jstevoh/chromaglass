@@ -36,7 +36,7 @@
  * plate's, only what it sent.
  */
 import { useEffect, useRef, useState } from 'react';
-import { makeInbox, settingsPatch, type Emit, type OpenCounts } from '../engine/inbox';
+import { makeInbox, settingsChange, type Emit, type OpenCounts } from '../engine/inbox';
 import type { Box } from '../engine/types';
 import type { DeskState, EarMsg, SettingsMsg, DeskMsg, CommandMsg } from '../engine/messages';
 import type { AudioData } from '../lib/audioData';
@@ -45,6 +45,7 @@ import type { HandTool } from '../sim/tools';
 import type { SoundBinding } from '../lib/midi';
 import type { OutputConfig } from '../lib/outputConfig';
 import type { EngineStatus } from '../lib/platform';
+import { introPlateFrame } from '../lib/intro';
 
 type Gesture = { tool: string; x: number; y: number; dx?: number; dy?: number; color?: string; clear?: boolean };
 
@@ -141,9 +142,10 @@ export function usePlateInbox(state: HostState, p: PlateProps, send?: (m: Settin
   */
   const sentSettingsRef = useRef(settings);
   useEffect(() => {
-    const patch = settingsPatch(sentSettingsRef.current, settings);
+    // `gone` with the patch: a setting the new look does not have is named, not left `undefined` (50d-5b-2).
+    const change = settingsChange(sentSettingsRef.current, settings);
     sentSettingsRef.current = settings;
-    take({ type: 'settings', at: now(), source: 'desk', patch });
+    take({ type: 'settings', at: now(), source: 'desk', ...change });
   }, [settings]);
 
   // A flick, once per `seq` (a counter, so two flicks in a row both land).
@@ -199,6 +201,8 @@ export function usePlateInbox(state: HostState, p: PlateProps, send?: (m: Settin
         case 'ferrofluidPoured': c.onFerrofluidPoured?.(); return;
         case 'manualGesture': c.onManualGesture?.(e.gesture); return;
         case 'staged': setStaged(e.staged); return;
+        // An engine away from the page drew its first frame: the opening picture leaves (`introCarry`).
+        case 'plateFrame': introPlateFrame(true); return;
         case 'soundTrigger': {
           const binding = sentRef.current?.soundBindings?.find((b) => b.id === e.bindingId);
           if (binding) c.onSoundTrigger?.(binding);

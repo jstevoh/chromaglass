@@ -151,10 +151,47 @@ export function makeGovernor(refs: GovernorRefs): GovernorFeed {
     Retina screen and then fullscreened on the projector, gains or loses
     the 1024² rung and nothing else; opening the new ladder at its start
     would drop a plate that had climbed to 768² back to 512² and rebuild
-    the solver mid-show (the pre-push review). Attaching or detaching a
-    wall changes every rung, so those still open at the start.
+    the solver mid-show (the pre-push review).
+
+    Attaching or detaching a wall changes every rung, and those used to
+    open at the start, or on a rung that happened to be spelled the same.
+    On the owner's laptop with a 4K projector that read as a fault (PLAN
+    13-native-1h-2m, 2026-12-24): the wall closed, and the laptop's plate
+    stood at half its size, 663x342 of 1326x684, at 4 s and still at 24 s,
+    and was whole again only by 44 s. The laptop's ladder at two pixels a
+    point is 768²@2 512²@2 512²@1 … and opens on 512²@1, a quarter of its
+    pixels, because a launch does not yet know what the GPU can carry. The
+    plate had long since climbed to 512²@2 before the wall came up. The
+    wall's ladder has no rung spelled 512²@2, so coming back found nothing
+    to keep and opened the laptop as a launch does: on its start, with the
+    whole settling period and a climb ahead of it, on a GPU it had already
+    proven a minute earlier. `npm run rungsreturn` reproduces it on the
+    model (left on 512²@2, back on 512²@1).
+
+    So each ladder remembers the rung it was left on, and when a stage
+    comes or goes the ladder that returns opens there, in the same call.
+    The memory is used only across that boundary, where the rungs mean
+    different pixels and a same-spelled rung is a coincidence: between two
+    sizes of one wall the rule above still holds, since there the rung the
+    governor stands on is the fresher fact (it may have fallen since). It
+    is keyed by the ladder's own spelling, so a wall of another size, or a
+    grid cap that has taken a rung away, finds no memory and opens as
+    before; and a renderer started fresh clears it, because that may be
+    another GPU and its launch decides. The rung remembered is one this
+    GPU held on this ladder, so no price is being guessed: if the plate
+    has grown heavier since, the governor steps down from there by its
+    ordinary rule, as it would have had the wall never come up.
+
+    What this does not cover: a launch with the wall already up has no
+    laptop rung to return to, so closing that wall opens the laptop as a
+    launch would (the check holds that as it is, so a change shows). And
+    it does not explain why the climb took over twenty seconds on the Mac
+    where the model takes about ten; that is a reading for the Mac
+    (docs/plan/needs/13-native-1h-2n-mbp.md).
   */
   let ladderKey = '';
+  let ladderStaged = false;
+  const leftOn = new Map<string, { grid: number; dpr: number }>();
   let currentGpu = '';
   let currentLook = livePresetRef?.current || 'classic';
   let launchedAt = -Infinity;
@@ -165,10 +202,17 @@ export function makeGovernor(refs: GovernorRefs): GovernorFeed {
     const ladder = qualityLadder(ladderTier, r.info.gpuClass, stageRef.current, gridCapRef.current);
     const key = ladder.rungs.map((x) => `${x.grid}@${x.dpr}`).join(' ');
     if (!fresh && key === ladderKey && governorRef.current) return;
-    ladderKey = key;
+    const staged = stageRef.current !== null;
     const was = fresh ? null : governorRef.current?.rung;
-    const keep = was ? ladder.rungs.findIndex((x) => x.grid === was.grid && x.dpr === was.dpr) : -1;
-    const g = QualityGovernor.carry(fresh ? null : governorRef.current, ladder.rungs, PINNED_RUNG ?? (keep >= 0 ? keep : ladder.start), performance.now() * 0.001, PINNED_RUNG !== null);
+    if (fresh) leftOn.clear();
+    else if (was && ladderKey) leftOn.set(ladderKey, { grid: was.grid, dpr: was.dpr });
+    const at = (rung: { grid: number; dpr: number } | null | undefined) =>
+      rung ? ladder.rungs.findIndex((x) => x.grid === rung.grid && x.dpr === rung.dpr) : -1;
+    const back = at(was && staged !== ladderStaged ? leftOn.get(key) : null);
+    const keep = at(was);
+    ladderKey = key;
+    ladderStaged = staged;
+    const g = QualityGovernor.carry(fresh ? null : governorRef.current, ladder.rungs, PINNED_RUNG ?? (back >= 0 ? back : keep >= 0 ? keep : ladder.start), performance.now() * 0.001, PINNED_RUNG !== null);
     governorRef.current = g;
     if (PINNED_RUNG === null && (fresh || !was)) {
       g.loadMemo(readStepMemo(currentGpu, currentLook));

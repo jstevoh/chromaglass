@@ -49,7 +49,13 @@
  * and nothing else changes: a press still squeezes liquid out through the
  * rim's p = 0 (the gap's solve, unchanged), so a press on a standing plate is
  * still the shortcut PLAN 27f-7 names for the oil, a wall for the weight and
- * an open edge for the glass. And where the gap or the liquid is not even (a
+ * an open edge for the glass. One plate is the exception since PLAN 59-37b,
+ * the one stood on edge (../../fluid/bottle.ts): its oil's pull is laid at
+ * the faces of that solve, which pumped the wax out through the rim's p = 0,
+ * so the solve leaves the cells past a bottle's rim a thousandth of their
+ * mobility. That is still an anchor, which a wall is not (`npm run sealed`'s
+ * fifth line, the plate that surged): pressed, the bottle keeps all of its
+ * dye and its fastest flow is the weight's own, 0.071 of the plate a second. And where the gap or the liquid is not even (a
  * press, glycerine beside water) the mobility M varies, M·∇⊥ψ is no longer
  * free of divergence, and the gap's solve takes what is left through its open
  * rim: exact on an even gap, as the oil's lift is.

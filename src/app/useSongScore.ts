@@ -14,9 +14,9 @@ import { showSure } from '../lib/followedPlace';
 import { PRESETS } from '../presets';
 import type { SongScoreProps, SongScoreSequence } from '../components/SongScore';
 import { sameSong, songLabel, type SongRef } from '../lib/songRef';
-import { songDuration } from '../lib/songScore';
+import { remoteScoreMapOf, songDuration } from '../lib/songScore';
 import { useSongSequencerNow } from './useSongSequences';
-import type { RemoteScore, RemoteScoreMap } from '../lib/remoteProtocol';
+import type { RemoteScore } from '../lib/remoteProtocol';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 import type { MidiAction } from '../lib/midi';
 import type { VisualizerSettings } from '../types';
@@ -314,26 +314,8 @@ export function useSongScore({
 
   // Compact score snapshot for the remote phone (PLAN 28h-5): keep only what `scoreOf` reads (no `chroma`),
   // and publish `positionSec` separately so 2 Hz playhead ticks delta as a single number.
-  const remoteMap = useMemo<RemoteScoreMap | null>(() => {
-    const m = musicIntel.state.songMap;
-    if (!m) return null;
-    const n = 160;
-    const src = m.energyCurve;
-    const energyCurve = src.length <= n ? src : Array.from({ length: n }, (_, i) => {
-      const a = Math.floor((i / n) * src.length);
-      const b = Math.max(a + 1, Math.floor(((i + 1) / n) * src.length));
-      let sum = 0;
-      for (let j = a; j < b; j++) sum += src[j] ?? 0;
-      return Math.round((sum / (b - a)) * 1000) / 1000;
-    });
-    return {
-      isrc: m.isrc,
-      durationSec: m.durationSec,
-      sections: m.sections,
-      energyCurve,
-      ...(m.automationLanes?.length ? { automationLanes: m.automationLanes } : {}),
-    };
-  }, [musicIntel.state.songMap]);
+  const songMapNow = musicIntel.state.songMap;
+  const remoteMap = useMemo(() => remoteScoreMapOf(songMapNow), [songMapNow]);
   const remoteScore = useMemo<RemoteScore>(() => ({
     songName: scoreProps.songName,
     phase: scoreProps.phase,
