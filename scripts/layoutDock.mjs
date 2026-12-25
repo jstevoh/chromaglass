@@ -595,8 +595,10 @@ export async function dockWindowLines({ browser, URL, check }) {
     the right, exactly where the drawer lies. With Settings open the show had
     no Blackout button and no Record button, and `npm run soundwords` stopped
     at the click on Record options. Asked of what is under the pointer at each
-    button's middle, on the bar's one row and on its two. Run red with the
-    drawer's `dockTop` taken off: all three under the panel at both sizes.
+    button's middle, at two window sizes. Run red with the drawer's `dockTop`
+    taken off: all three under the panel at both sizes. The drawer has to be
+    on the screen, tall and in Blackout's column, or the buttons are only clear
+    because there is nothing beside them to be under.
   */
   {
     const out = [];
@@ -606,13 +608,21 @@ export async function dockWindowLines({ browser, URL, check }) {
       if (!(await until(pg, async () => (await pg.getByTestId('settings-panel').count()) > 0, 3000))) out.push(`${w}: Settings did not open`);
       else {
         await pg.waitForTimeout(400);
-        const under = await pg.evaluate(() => ['blackout-button', 'record-button', 'record-options-button'].filter(id => {
-          const el = document.querySelector(`[data-testid="${id}"]`);
-          if (!el) return true;
-          const r = el.getBoundingClientRect();
-          return !el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
-        }));
+        const { under, drawer } = await pg.evaluate(() => {
+          const box = id => document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect();
+          const under = ['blackout-button', 'record-button', 'record-options-button'].filter(id => {
+            const el = document.querySelector(`[data-testid="${id}"]`);
+            if (!el) return true;
+            const r = el.getBoundingClientRect();
+            return !el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+          });
+          const p = box('settings-panel'), b = box('blackout-button');
+          const x = b ? b.left + b.width / 2 : -1;
+          const drawer = !!p && p.top < innerHeight - 300 && p.height > 300 && p.left <= x && x <= p.right;
+          return { under, drawer };
+        });
         if (under.length) out.push(`${w}: covered or missing: ${under.join(', ')}`);
+        if (!drawer) out.push(`${w}: the Settings drawer is not standing in Blackout's column`);
       }
       await ctx.close();
     }
