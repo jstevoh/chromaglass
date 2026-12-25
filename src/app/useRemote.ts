@@ -54,6 +54,7 @@ import { setNdiOut } from '../lib/ndiOut';
 import { askRingsFire } from '../lib/ringsFire';
 import { askLogoReveal } from '../lib/logoReveal';
 import { showShowWarning } from '../lib/showWarning';
+import { wantReady } from './readyReport';
 import { PALETTE } from '../constants';
 
 /**
@@ -892,6 +893,11 @@ export function useRemote({
   useEffect(() => {
     if (!peerListening) snapshotBuilderRef.current?.reset();
   }, [peerListening]);
+  // The Ready list is worked out for a remote only while one is there to read it (readyReport.ts, PLAN 54r-6a).
+  useEffect(() => {
+    wantReady(fullListening);
+    return () => wantReady(false);
+  }, [fullListening]);
   useEffect(() => {
     if (!fullListening) return;
     return subscribeRemoteStores(() => notifyStateChanged(!snapshotBuilderRef.current?.hasSent()));

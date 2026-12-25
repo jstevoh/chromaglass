@@ -42,7 +42,7 @@ import { launchChromium, port } from './chromium.mjs';
 import { remoteLaneLines } from './remoteLanes.mjs';
 import { pseudoIsrc } from '../src/lib/evolution.ts';
 import { FOLLOW_RATE } from '../src/lib/songFollow.ts';
-import { triggerable } from '../src/lib/midi.ts';
+import { ACTION_LABELS, triggerable } from '../src/lib/midi.ts';
 
 const PORT = port(4197, 'REMOTESONGS_PORT');
 const KEY = '4321';
@@ -62,6 +62,8 @@ const check = (name, ok, detail = '') => {
 // said false to everything would fail it.
 check('the wall test is not on a beat (MIDI)', triggerable('wall-test') === false,
   `wall-test ${triggerable('wall-test')}, seed ${triggerable('seed')}`);
+check('Stand by is in the action list, and not on a beat either', triggerable('standby-toggle') === false && ACTION_LABELS['standby-toggle'] === 'Stand By',
+  `standby-toggle ${triggerable('standby-toggle')}, labelled ${ACTION_LABELS['standby-toggle']}`);
 check('…while a drum\'s action is (the control)', triggerable('seed') === true);
 
 // ── The songs ───────────────────────────────────────────────────────
@@ -233,6 +235,44 @@ try {
     // chromaglassAction runs runAction, the list a MIDI pad dispatches to; a pad's
     // binding to it is held by the type (ACTION_LABELS) and not driven here.
     check('the same action from the list MIDI dispatches to toggles it too', midiOn === 'true' && midiOff === 'false', `lit ${midiOn} → ${midiOff}`);
+  }
+
+  // ── 54r-6a: the Ready list on the phone, worked out by the display ──
+  {
+    const card = controls.getByTestId('remote-ready');
+    const drawn = await card.waitFor({ state: 'visible', timeout: 20_000 }).then(() => true, () => false);
+    const ids = drawn ? await card.locator('[data-testid^="ready-line-"]').evaluateAll(els => els.map(e => e.dataset.testid.slice('ready-line-'.length))) : [];
+    check('the phone\'s Controls page has the Ready list, all seven lines', ids.join() === 'sound,projector,wall,awake,cache,midi,gpu', ids.join() || 'no card');
+    // The display's own list, on the Setup tab, is the one the phone's has to match. Both are read
+    // together until they agree, because the frame rate in the last line moves by itself.
+    await display.getByRole('tab', { name: 'Setup', exact: true }).click();
+    const listOf = (page, root) => page.evaluate((id) => [...document.querySelectorAll(`[data-testid="${id}"] [data-testid="ready-headline"], [data-testid="${id}"] [data-testid^="ready-line-"]:not([data-testid="ready-line-gpu"])`)]
+      .map(e => `${e.dataset.state ?? ''} ${e.textContent.trim()}`).join('\n'), root);
+    const pair = await until(async () => [await listOf(display, 'ready'), await listOf(controls, 'remote-ready')], ([a, b]) => a !== '' && a === b);
+    check('its headline and lines are the display\'s own', pair[0] !== '' && pair[0] === pair[1], pair[0] === pair[1] ? pair[0].split('\n')[0].trim() : `display:\n${pair[0]}\nphone:\n${pair[1]}`);
+    await display.getByRole('tab', { name: 'Perform', exact: true }).click();
+    // A fault put up on the display is said on the phone, and taken down again.
+    const wall = () => controls.evaluate(() => document.querySelector('[data-testid="remote-ready"] [data-testid="ready-line-wall"]')?.dataset.state ?? 'none');
+    const w0 = await until(wall, v => v === 'ok');
+    await display.evaluate(() => window.chromaglassAction('wall-test'));
+    const w1 = await until(wall, v => v !== w0);
+    await display.evaluate(() => window.chromaglassAction('wall-test'));
+    const w2 = await until(wall, v => v === w0);
+    check('the test card left up on the display turns the phone\'s Wall line, and taking it down turns it back',
+      w0 === 'ok' && (w1 === 'warn' || w1 === 'fail') && w2 === 'ok', `${w0} → ${w1} → ${w2}`);
+  }
+
+  // ── 54r-0c-2a: Stand by from the action list MIDI reaches ──
+  {
+    const pill = () => controls.evaluate(() => document.querySelector('[data-testid="remote-standby"]')?.getAttribute('aria-pressed') ?? 'not shown');
+    const s0 = await pill();
+    await display.evaluate(() => window.chromaglassAction('standby-toggle'));
+    const s1 = await until(pill, v => v === 'true');
+    await display.evaluate(() => window.chromaglassAction('standby-toggle'));
+    const s2 = await until(pill, v => v !== 'true');
+    // The pill reads the display's own published stand-by, so this is a round trip. That a pad's
+    // binding reaches the action is held by the type, as the wall test's is.
+    check('the MIDI map\'s Stand by puts the card up, and pressed again takes it down', s0 !== 'true' && s1 === 'true' && s2 !== 'true', `${s0} → ${s1} → ${s2}`);
   }
 
   // ── 28h-5: the song score on the phone ──

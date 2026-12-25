@@ -168,6 +168,12 @@ export async function outputsPageLines(page, say) {
   const read = page.readOutputs();
   page.publishMidi(midi());
   const same = page.readOutputs() === read;
+  // 54r-6d: a chosen controller that is unplugged reads as `all`, which is what is listened to; `inputGone` is what says it is not what was asked for.
+  const goneOf = (over) => { page.publishMidi(midi(over)); const m = page.readOutputs().midi; return `${m.input}/${m.inputGone}`; };
+  const gone = [goneOf({}), goneOf({ ports: { input: 'in-x', output: 'off' } }), goneOf({ ports: { input: 'all', output: 'off' } }), goneOf({ inputs: [] })].join(' ');
+  say(gone === 'Launch Control XL/false all/true all/false all/true',
+    `a chosen MIDI input that is unplugged is told apart from listening to all of them (plugged, unplugged, all chosen, none plugged: ${gone})`);
+  page.publishMidi(midi());
   const did = [];
   page.setOscOutDoor((on, target) => { did.push(['osc', on, target ?? null]); return target !== 'nope'; });
   page.setMidiDoor(async (want) => { did.push(['midi', want]); return null; });
