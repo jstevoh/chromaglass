@@ -678,7 +678,10 @@ case "platesurfaces":
     // named for it until the next `name` sends it, and a newer `keep` takes its place. After
     // every step `owed` is the core's word on whether the helper still owes an open an
     // answer, which is what the plate asks at a `ready` before it ends its wait:
-    //   <held|loose> <name|keep|box|answered|ended>…
+    //   <held|loose> <name|keep|box|answered|close|ended>…
+    // `close` is the page closing its engine (13-native-6b-27f): a kept open goes, and the
+    // sets named before it are still to be answered. `wanted` has one word per `answered`:
+    // the core's, on whether that `ready` is for an open the page has not closed.
     guard let how = args.first, how == "held" || how == "loose" else { exit(64) }
     final class SurfaceSet {}
     struct Seen { weak var it: SurfaceSet? }
@@ -689,6 +692,7 @@ case "platesurfaces":
     var holds: [Int] = []
     var kept = false
     var owed: [Bool] = []
+    var wanted: [Bool] = []
     for step in args.dropFirst() {
         switch step {
         case "name":
@@ -704,7 +708,10 @@ case "platesurfaces":
             seen.append(Seen(it: made))
             newest = made
         case "answered":
-            named.answered()
+            wanted.append(named.answered())
+        case "close":
+            kept = false
+            named.closed()
         case "ended":
             named.ended()
         default:
@@ -717,7 +724,7 @@ case "platesurfaces":
     // The newest set is read here, after the last step, so it is kept to the end as the
     // plate's own is: a set kept only in a name nothing reads again may be let go early.
     let current = seen.firstIndex { $0.it != nil && $0.it === newest }
-    out(json(["alive": alive, "held": holds, "owed": owed, "current": current.map { $0 as Any } ?? NSNull()]))
+    out(json(["alive": alive, "held": holds, "owed": owed, "wanted": wanted, "current": current.map { $0 as Any } ?? NSNull()]))
 case "plateseen":
     // What the plate's own surface holds, and the text asked of the page over it (PLAN
     // 13-native-1h-13; PlateSeen.swift). A capture of the laptop's window read black on a

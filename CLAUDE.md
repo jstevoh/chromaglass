@@ -80,7 +80,7 @@ side by side, the checks your diff from `origin/main` reaches and a cloud sessio
 (`-- --dry` says which and why). The full table, with what `quick` cannot see (agents,
 pictures, the Mac), is `docs/checks-map.md`: grep it for the paths you touched.
 A PR's CI runs only the typecheck, the build and the node harnesses; the browser, lab and
-Mac checks run on main only (19ak-20): a deploy runs the few a merge reaches, the nightly
+Mac checks run on main only (19ak-20): `Main checks` runs the few a batch of merges reaches, the nightly
 `sweep.yml` runs the rest (19ak-70). So before pushing a change the plate draws,
 run its lab or harness yourself. What a cloud session can and cannot verify is the table in
 `.claude/rules/checks.md`; CI itself is `.claude/rules/ci.md` and `docs/ci.md`.
@@ -96,10 +96,10 @@ run its lab or harness yourself. What a cloud session can and cannot verify is t
 - After a PR merges, a branch that carries on is restarted from `main`
   (`git fetch origin main && git checkout -B <branch> origin/main`), never stacked
   on merged history.
-- A merge to `main` deploys to **Latest** (`deploy.yml`, chromaglass.art/latest) within minutes, without waiting for the slow
-  checks, which run beside it as a report (PLAN.md 19ak-21, the owner, 2026-11-22: ship
-  fast, fix what breaks). Confirm its `Build and deploy` job finished green and report the
-  time in **Pacific time**, not UTC. A red check there means a bug is live: fix it, starting from
+- A merge to `main` deploys to **Latest** (`deploy.yml`, chromaglass.art/latest) within minutes. The slow checks
+  are their own workflow, `Main checks` (`mainchecks.yml`, one run per batch of merges), a report
+  that holds nothing (PLAN.md 19ak-21, the owner, 2026-11-22: ship fast, fix what breaks). Confirm its `Build and deploy` job finished green and report the
+  time in **Pacific time**, not UTC. A red `Main checks` or nightly sweep means a bug is live: fix it, starting from
   `npm run culprit -- --check '<name>'`, which names the merge behind it (PLAN.md 50j-3).
 - **Stable** (chromaglass.art) moves only by a hand run of `deploy.yml` with `promote=<sha>`
   (job `Promote to Stable`), which the Mac release train makes after its review; a rollback is
