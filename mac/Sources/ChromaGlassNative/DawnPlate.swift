@@ -1117,8 +1117,9 @@ final class DawnPlate: NSObject {
         // Not drawn at all (no engine, or its device lost): the surface may hold an older
         // frame than the wall's, so it is not put up; the wall keeps the one it has.
         if m["kept"] as? Bool == true {
-            kept += 1
+            // A stepped film asks its next frame now all the same (stepAsk reads no count).
             stepAsk()
+            kept += 1
             return
         }
         drawn += 1
