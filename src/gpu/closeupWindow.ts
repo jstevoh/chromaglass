@@ -94,6 +94,7 @@ export function closeupFine(s: Partial<VisualizerSettings>, macroAmount: number)
 export function closeupEdge(s: Partial<VisualizerSettings>): number {
   return Math.max(0, Math.min(1, s.macroEdge ?? 0));
 }
+
 /**
  * The window the camera sees on a layer, or null where there should be no
  * fine dye: at 1x, under the kaleidoscope or the dish spread (which map the

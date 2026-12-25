@@ -166,10 +166,10 @@ export class FineDye {
       cache.computePrep('fine advect', FINE_ADVECT_WGSL, !open.closeup),
       cache.computePrep('fine diffuse', FINE_DIFFUSE_WGSL, !open.closeup),
       cache.computePrep('fine reduce', FINE_REDUCE_WGSL, !open.closeup),
-      // Behind the show always: only a look with Fine Edges up asks for it, and it is nine loads a block.
-      cache.computePrep('fine widen', FINE_WIDEN_WGSL, true),
-      cache.computePrep('fine edge rows', FINE_EDGE_ROW_WGSL, true),
-      cache.computePrep('fine edge columns', FINE_EDGE_COL_WGSL, true),
+      // Fine Edges' three: before the show only for a look that opens in the closeup with the dial up, behind it for every other.
+      cache.computePrep('fine widen', FINE_WIDEN_WGSL, !open.closeupEdges),
+      cache.computePrep('fine edge rows', FINE_EDGE_ROW_WGSL, !open.closeupEdges),
+      cache.computePrep('fine edge columns', FINE_EDGE_COL_WGSL, !open.closeupEdges),
       cache.computePrep('fine detail', FINE_DETAIL_WGSL, !open.closeup),
     ];
   }
@@ -273,12 +273,15 @@ export class FineDye {
     const diffuse = this.pipelines.computePipeline('fine diffuse', FINE_DIFFUSE_WGSL);
     const reduce = this.pipelines.computePipeline('fine reduce', FINE_REDUCE_WGSL);
     const detail = this.pipelines.computePipeline('fine detail', FINE_DETAIL_WGSL);
-    // Asked for only with Fine Edges up, so a look without it never compiles the kernel.
-    const sharp = this.edge > 0.001;
-    const widen = sharp ? this.pipelines.computePipeline('fine widen', FINE_WIDEN_WGSL) : null;
-    const edgeRow = sharp ? this.pipelines.computePipeline('fine edge rows', FINE_EDGE_ROW_WGSL) : null;
-    const edgeCol = sharp ? this.pipelines.computePipeline('fine edge columns', FINE_EDGE_COL_WGSL) : null;
-    if (!advect || !diffuse || !reduce || !detail || (sharp && !(widen && edgeRow && edgeCol))) { this.held = null; return; }
+    // Asked for only with Fine Edges up, so a look without it never waits for these three (they are built behind the
+    // show). Should one of them fail to build, the dial does nothing and Fine Detail carries on as at 0: taking the
+    // fine dye away for as long as the dial is up would turn a missing extra into a missing closeup.
+    const wanted = this.edge > 0.001;
+    const widen = wanted ? this.pipelines.computePipeline('fine widen', FINE_WIDEN_WGSL) : null;
+    const edgeRow = wanted ? this.pipelines.computePipeline('fine edge rows', FINE_EDGE_ROW_WGSL) : null;
+    const edgeCol = wanted ? this.pipelines.computePipeline('fine edge columns', FINE_EDGE_COL_WGSL) : null;
+    const sharp = !!(widen && edgeRow && edgeCol);
+    if (!advect || !diffuse || !reduce || !detail) { this.held = null; return; }
     const dial = edgeDial(sharp ? this.edge : 0, grid);
     const maps = sharp ? this.ensureEdgeMaps(dial.map) : null;
     this.noEdge ??= this.device.createTexture({ label: 'fine dye no edge', size: [1, 1], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING });
@@ -366,13 +369,13 @@ export class FineDye {
     pass.setBindGroup(0, groupOf(this.device, reduce, [this.uniform, f0[cur], f1[cur], this.l0!, this.l1!, dye]));
     pass.dispatchWorkgroups(Math.ceil(lx / WG), Math.ceil(ly / WG));
     // Born sharp, a field is held to the grid's dye over three cells and not one (FINE_WIDEN_WGSL says why).
-    if (widen) {
+    if (sharp && widen) {
       pass.setPipeline(widen);
       pass.setBindGroup(0, groupOf(this.device, widen, [this.uniform, this.l0!, this.l1!, this.w0!, this.w1!]));
       pass.dispatchWorkgroups(Math.ceil(lx / WG), Math.ceil(ly / WG));
     }
     pass.setPipeline(detail);
-    pass.setBindGroup(0, groupOf(this.device, detail, [this.uniform, f0[cur], f1[cur], widen ? this.w0! : this.l0!, widen ? this.w1! : this.l1!, dye, this.detailTex!]));
+    pass.setBindGroup(0, groupOf(this.device, detail, [this.uniform, f0[cur], f1[cur], sharp ? this.w0! : this.l0!, sharp ? this.w1! : this.l1!, dye, this.detailTex!]));
     pass.dispatchWorkgroups(gx, gy);
     pass.end();
     this.read = cur;

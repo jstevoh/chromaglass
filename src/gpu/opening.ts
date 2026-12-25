@@ -29,7 +29,7 @@ import { gelsOn } from '../lib/cutGels';
 import { slitOn } from '../lib/slitScan';
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import { macroAmountOf } from '../sim/constants';
-import { closeupFine } from './closeupWindow';
+import { closeupEdge, closeupFine } from './closeupWindow';
 import { WHOLE_DISPLAY, displayMayMask } from './displayLean';
 import { COVER_FULL_ML, coverNew } from '../lib/cover';
 import { bottleAt } from './fluid/bottle';
@@ -179,6 +179,13 @@ export interface Opening {
    */
   closeup: boolean;
   /**
+   * Fine Edges up in a closeup the look opens on (PLAN 47a-3, `sharpRead`):
+   * the fine dye's edge maps and its wider means, three kernels more, asked
+   * for in the first steps. No look ships so today; one that wears the dial
+   * (47a-3d) would otherwise compile them on the frame.
+   */
+  closeupEdges: boolean;
+  /**
    * Faraday waves (PLAN 48f, gpu/faraday.ts): the shaken dish's four
    * kernels, from the first step when the look opens with its shaker on
    * (Shaker above nought Hz); every other look builds them behind the show.
@@ -313,6 +320,8 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
     sealed: thin && on(s.plateUpright),
     soap: (s.soapFilm ?? 0) > 0.001,
     closeup: closeupFine(s, macroAmountOf({ ...DEFAULT_SETTINGS, ...s })) > 0.001
+      && Math.round(s.kaleidoscope ?? 0) < 2 && !((s.dishSpread ?? 0) > 0.001),
+    closeupEdges: closeupEdge(s) > 0.001 && closeupFine(s, macroAmountOf({ ...DEFAULT_SETTINGS, ...s })) > 0.001
       && Math.round(s.kaleidoscope ?? 0) < 2 && !((s.dishSpread ?? 0) > 0.001),
     faraday: (s.faradayHz ?? 0) > 0,
     lumia: (s.lumia ?? 0) > 0.001,

@@ -32,7 +32,7 @@
 
 import { layOut, wgslStruct, type Field } from '../uniforms';
 
-/** What the three kernels are told. Windows are fluid uv: centre, half size, and the screen-to-fluid turn. */
+/** What the fine dye's kernels are told. Windows are fluid uv: centre, half size, and the screen-to-fluid turn. */
 export const FINE_FIELDS: Field[] = [
   { name: 'newWin', type: 'vec4f', note: 'the window this step writes: centre, half size' },
   { name: 'newTurn', type: 'vec4f', note: 'its cos, sin; and the texture size, texels' },
@@ -202,11 +202,19 @@ fn toWin(p: vec2f, w: vec4f, cs: vec2f) -> vec2f {
  *   steady slope's steepest cell-to-cell step is its share of the whole
  *   change, one part in the cells the reach spans; an edge gathers the
  *   change into a few of them. `gathered` is that step times the cells
- *   spanned over the change: 1 for a slope, more for an edge. Up to half the
+ *   spanned over the change: 1 for a slope that faces along the grid, down
+ *   to 0.71 for one that faces 45 degrees (the reach is a square, and reaches
+ *   1.41 times as far along its diagonal), and for an edge the reach over
+ *   the edge's own width whichever way it faces, the step being read as a
+ *   length over both ways. Up to half the
  *   dial only `EDGE_FROM` to `EDGE_FULL` of it counts, so a pool's own
  *   gradient is left as the plate reads it, exactly; from half to full the
- *   bar comes down to `EDGE_FROM_FAR` to `EDGE_FULL_FAR`, under 1, and a
- *   slope the reach spans is drawn as a body with an edge.
+ *   bar comes down to `EDGE_FROM_FAR` to `EDGE_FULL_FAR`, under the 0.71 of
+ *   a slope facing 45 degrees, so a slope the reach spans is drawn as a body
+ *   with an edge whichever way it faces (a bar of 0.5 to 0.9 came first and
+ *   would have outlined a round body on four sides and left its diagonals
+ *   soft: a toy of the maps read 1.00 facing the grid and 0.07 facing 45
+ *   degrees on a rim twenty cells wide at 512).
  * - **A conservative compression flux** (the interface compression of a
  *   volume-of-fluid scheme, run on the field every step) was tried first in
  *   the toy and dropped: sharpening by anti-diffusion is ill-posed without a
@@ -239,11 +247,11 @@ export const EDGE_MAP = 256;
 /** The reach each way, as a share of the plate's width, at half the dial and at the whole of it. */
 export const EDGE_NEAR = 2 / 256;
 export const EDGE_FAR = 4 / 256;
-/** How gathered a change must be to count as an edge (1 is a steady slope), from none to wholly: up to half the dial, and at the whole of it. */
+/** How gathered a change must be to count as an edge (1 is a steady slope facing along the grid, 0.71 one facing 45 degrees), from none to wholly: up to half the dial, and at the whole of it. */
 export const EDGE_FROM = 1.15;
 export const EDGE_FULL = 1.7;
-export const EDGE_FROM_FAR = 0.5;
-export const EDGE_FULL_FAR = 0.9;
+export const EDGE_FROM_FAR = 0.35;
+export const EDGE_FULL_FAR = 0.65;
 /** The tanh's steepness across [lo, hi]: the edge is about a sixth as wide as the slope it was read from. */
 export const EDGE_GAIN = 12;
 /** The least change between the two sides that counts as an edge, in the dye's own units (`FINE_EPS` is a thickness too thin to see). */
@@ -295,8 +303,13 @@ fn sharpRead(t: texture_2d<f32>, loMap: texture_2d<f32>, hiMap: texture_2d<f32>,
   let hi = bilerp(hiMap, uv, U.edgeMap);
   let steep = bilerp(steepMap, uv, U.edgeMap);
   let range = max(hi - lo, vec4f(1e-6));
-  // The grid cells the reach spans, each way and both: a steady slope's steepest step times them is the whole change.
-  let gathered = steep * (2.0 * U.edgeReach * U.edgeBlock) / range;
+  // The steps between grid cells the reach really spans here, the fewer of across and down: the maps stop at the
+  // plate's border, so a point within the reach of it has about half the cells under it, and counting the whole
+  // reach there read a pool's plain slope as twice as gathered as it is (an edge, at half the dial).
+  let mp = clamp(uv * U.edgeMap - 0.5, vec2f(0.0), vec2f(U.edgeMap - 1.0));
+  let across = min(mp + U.edgeReach, vec2f(U.edgeMap - 1.0)) - max(mp - U.edgeReach, vec2f(0.0)) + 1.0;
+  let steps = max(min(across.x, across.y) * U.edgeBlock - 1.0, 1.0);
+  let gathered = steep * steps / range;
   let isEdge = smoothstep(vec4f(U.edgeFrom), vec4f(U.edgeFull), gathered) * smoothstep(vec4f(EDGE_LEAST), vec4f(3.0 * EDGE_LEAST), range);
   let phi = clamp((s - lo) / range, vec4f(0.0), vec4f(1.0));
   let side01 = 0.5 + 0.5 * tanh(EDGE_GAIN * (phi - 0.5)) / tanh(0.5 * EDGE_GAIN);
@@ -384,7 +397,10 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
         let v = textureLoad(dye, at, 0);
         l = min(l, v);
         h = max(h, v);
-        st = max(st, max(abs(textureLoad(dye, min(at + vec2i(1, 0), top), 0) - v), abs(textureLoad(dye, min(at + vec2i(0, 1), top), 0) - v)));
+        // The step's length over both ways, each dye by itself: the larger of the two alone read an edge facing 45 degrees as 0.71 of itself.
+        let dx = textureLoad(dye, min(at + vec2i(1, 0), top), 0) - v;
+        let dy = textureLoad(dye, min(at + vec2i(0, 1), top), 0) - v;
+        st = max(st, sqrt(dx * dx + dy * dy));
       }
     }
   }
@@ -497,7 +513,13 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
  * straight back (the toy: an edge 22 texels wide stayed 22 with the means
  * over one block, and came to 5 over three). Over three cells the two means
  * agree again, because the edge was sharpened about its own middle, so the
- * dye in any three cells is still the grid's. `U.edge` crosses from the one
+ * dye in any three cells is still the grid's. In the lab (`npm run
+ * fineedge`) it is the soft rim that needs this and not the hard one: with
+ * the means over one block a blurred hard disc's rim was drawn as thin
+ * (0.75 px) and its shoulder was smaller (a tenth to nine tenths 5.5 px
+ * against 8.75), but a soft blob's rim at the whole dial changed by 29 of
+ * 255 where it changes by 67 with them over three. The soft rim is what the
+ * dial is for, so the three stay, and the shoulder is PLAN 47a-3c. `U.edge` crosses from the one
  * block to the three over its first quarter, so the dial has no step in it.
  */
 export const FINE_WIDEN_WGSL = /* wgsl */ `${HEAD}
