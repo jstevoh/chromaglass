@@ -1,0 +1,68 @@
+# 38h-16ck: a bigger bubble no longer paints a patch of its neighbour beside itself (2026-12-26)
+
+Ships: 38h-16ck
+
+Bubbles from 1.2 cells up still wore bright white, pink or orange patches beside a colour edge, 17% of
+them on film. The patches were a copy: the plate drew a band outside every rim from liquid up to six
+texels away (`pastHole`), because the liquid read where it stands there was a dark ring. So the ring was
+the thing to cure.
+
+**Where the ring came from.** The solver keeps amounts per cell. A cell that is 30% air holds 30% less
+dye and 30% less oil, which is right as an amount. The plate read an oil share of 0.67 as a cell a third
+water, and water bends light less than oil, so it found the wall of a drop that is not there: an optical
+slope of 0.061 round a bubble in plain oil, where the same plate with no bubble has 0.000. The dye's hole
+was already held out of that slope and the oil's never was.
+
+**The fix.** What a pixel of liquid shows is its concentration, the amount over the liquid it is in. The
+passes that pack the solver's fields for the plate now divide each amount by the liquid's share of its
+cell (`src/gpu/wgsl/airFill.ts`), and the liquid beside a bubble is read where it stands. The copied band
+is gone, and with it the shortcut that 38h-16cj had said was one. A cell that is all air stays empty.
+`AIR_WALL` goes from 12 to 2.5 from half air up, for dye and oil alike: 12 was set when the solver took
+dye out of a bubble's cells every step, which it has not done since 38h-16f.
+
+`npm run bubblebeside` now lays 12 bubbles of 1.2 to 2.5 cells along an oil body's edge as well, both
+sides of it, and asks two things: how much each paints beside itself (in bubble areas, with the bubble
+drawn against not drawn), and how far the picture beside it is from the same plate that never had a
+bubble (in square cells, all twelve together).
+
+| | band (before) | ships | no fill, no band |
+|---|---|---|---|
+| 1.2 cells, most of four | 3.87 | 0.01 | 0.06 |
+| 1.6 cells, most of four | 2.64 | 0.03 | 1.00 |
+| 2.5 cells, most of four | 1.32 | 0.04 | 0.60 |
+| all twelve, off a plate with no bubble | 187.5 | 41.4 | 115.3 |
+| worst ring in plain oil, 0.7 to 2.5 cells, levels (bar 12) | 1.3 | 1.4 | 58.1 |
+
+The film, and what the fill costs on a GPU, are owed: `docs/plan/needs/38h-16ck-bigger-bubble-film.md`.
+
+**Checks that had the copy built in.** Three checks read the liquid by a rim, and each assumed the copy
+or the unfilled hole:
+
+- `bubblespoke` asked that no liquid by a rim be lighter than what lies past it on the same ray. A mirror
+  can never fail that. Read where it stands, the pale inside of a drop meets the rim with the drop's own
+  dark edge beyond it: 62.7 levels lighter, and right. It now asks, on the rays with one liquid all the
+  way (by the solver's own dye, 107 of 360), that the band is within the same 12 levels of that liquid,
+  darker or lighter: 6.0 with the fix, 80.7 with the hole unfilled.
+- `holeline` finds its holes in the picture before it judges the glow round them, and a hole of 1.8 or 3
+  cells is now filled. It finds them in the same plate drawn with the air field withheld; the bars and
+  the holes are the same, and its control leaves the hole unfilled. 21 of 21.
+- `bubbleround` line 5's control hid the fault once the slopes held the oil too (6.0 levels against the
+  10 it must pass). It now leaves the hole unfilled and unheld: 12.4, and a halo of 25.4 against 8.
+
+## Found
+- **38h-16cn** (S, open): a bubble blown quickly into a plate (0.3 cells of radius a step) leaves the liquid
+  round it up to a third short of its dye, out to three cells past the air, and nothing took it: in the
+  `bubblespoke` scene the water beside the pocket holds 0.53 to 0.77 where the pool holds 0.80, in cells
+  with no air. It draws a faint pale arc, on the old shader too. The solver should push that dye out
+  ahead of the rim, not thin it.
+- **38h-16co** (S, open): the fill reads up to 49 texels of air and 25 of each field, in the cells by a
+  bubble only. What that costs on a GPU is not read yet.
+
+## Notes
+- **38h-16cm** is easy now: the rim's colour (`holeB`) reads three texels out to clear a hole that is no
+  longer there, so it can read at the rim.
+- **38h-16aw** (pale hard patches in the dye itself) is not touched by this. It is in the dye the solver
+  hands over, bubbles or none.
+- **38h-16ck**: not covered by `npm run bubblebeside` are a bubble pressed against another, and one carried faster than
+  0.1 cells a step. At 0.3 the lab's reading is the oil body's own edge, on the old shader and the new
+  alike, so it says only that the two are equal there.
