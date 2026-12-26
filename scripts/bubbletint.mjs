@@ -23,11 +23,15 @@
  * both glasses and leaves nothing, and in clear water there is no color to leave:
  * neither may change by one byte. At 0 nothing may change anywhere.
  *
- * And a bubble astride two dyes: its middle is one color, the mean of the two in
- * the exponent, with no line down it. (The first version took each spoke's own dye
- * and drew the middle as wedges of pie.) The two dyes meet off the plate's middle,
+ * And a bubble astride two dyes: each half leans to the dye on its own side, by
+ * what the smoothest film meeting the liquid round it would, and the two halves
+ * together are still the mean of both in the exponent. (The first version took each
+ * spoke's own dye and drew the middle as wedges of pie; the second took one flat
+ * mean, and a big bubble over patterned dye was a blank disc.) The two dyes meet off the plate's middle,
  * and the bubbles sit off it by different amounts both ways, so a plate that read
- * the dye mirrored would find the wrong one.
+ * the dye mirrored left for right would find the wrong one. The line stands upright
+ * here, so dye mirrored up for down, or turned, reads the same: `npm run
+ * bubblethrough` leans its line and holds those.
  */
 import { openLab } from './lab.mjs';
 import { build } from 'esbuild';
@@ -44,6 +48,11 @@ const { REAL_FILM, MOST_FILM, REAL_DIAL, bubbleWet } = await import(`data:text/j
 /** How far a power read back may stand from the dial's. Eight bits a color put it within 0.01; paint misses by 0.05 and more. */
 const POWER_BAR = 0.02;
 const DISH = 200;
+/** The middle of a bubble, as a share of its radius: the disc its color is read on. */
+const MIDDLE = 0.3;
+/** Where the shader's ring of samples stands round the big bubble (half as far out
+ * again as its rim, and 0.8 mm more), and how many sectors this reads it in. */
+const RING = 8 * 1.5 + 0.8, ANGLES = 48;
 /**
  * Radii in millimetres. The gap is about 2 mm, so a bubble reaches both glasses at a radius of about
  * 1: the 0.8 is a ball just clear of them and the 1.3 just presses them, which between them place
@@ -59,7 +68,7 @@ check('it starts at nothing and stops at its most, whatever it is handed',
   bubbleWet(0) === 0 && bubbleWet(undefined) === 0 && bubbleWet(NaN) === 0 && bubbleWet(-1) === 0 && bubbleWet(1) === MOST_FILM && bubbleWet(9) === MOST_FILM);
 
 const { page, close } = await openLab();
-const read = await page.evaluate(async ({ bubbles, dials, DISH }) => {
+const read = await page.evaluate(async ({ bubbles, dials, DISH, MIDDLE, RING, ANGLES }) => {
   const SIZE = 384, pxPerMm = (SIZE * 4 * 1.5) / DISH;
   // The plate writes its picture as a plain 2.2 power (plateLight.ts), not as sRGB, so that is what
   // turns a pixel back into light here. The sRGB curve reads the darks up to a tenth off.
@@ -88,7 +97,7 @@ const read = await page.evaluate(async ({ bubbles, dials, DISH }) => {
     }
     return d;
   };
-  const middle = (b) => (dx, dy, r) => r < b.mm * 0.3;
+  const middle = (b) => (dx, dy, r) => r < b.mm * MIDDLE;
   const beside = (b) => (dx, dy, r) => r > b.mm + 0.8 && r < b.mm + 2.5;
   const lay = async () => {
     lab.flush(); await lab.step(8);
@@ -142,8 +151,11 @@ const read = await page.evaluate(async ({ bubbles, dials, DISH }) => {
   await lay();
   const seam0 = await shot({}, big), seam = await shot({ bubbleTint: 1 }, big), half = (s, m) => (dx, dy, r) => dx * s > 0 && m(dx, dy, r);
   out.seam = [-1, 1].map((s) => ({ zero: mean(seam0, half(s, middle(big))), at: mean(seam, half(s, middle(big))), dyed: mean(seam0, half(s, beside(big))) }));
+  // The liquid the shader's ring of samples stands on, all the way round, in ANGLES sectors.
+  out.ring = Array.from({ length: ANGLES }, (_, k) => mean(seam0, (dx, dy, r) => Math.abs(r - RING) < 0.3
+    && Math.floor(((Math.atan2(dy, dx) / (2 * Math.PI) + 1) % 1) * ANGLES) === k));
   return out;
-}, { bubbles, dials, DISH });
+}, { bubbles, dials, DISH, MIDDLE, RING, ANGLES });
 await close();
 
 const f3 = (a) => a.map((v) => v.toFixed(3)).join(', ');
@@ -184,7 +196,34 @@ check('and the plate outside a bubble', read.outside === 0, `${read.outside} byt
 console.log('A bubble astride two dyes');
 {
   const [l, r] = read.seam, ratio = (s) => s.at.map((v, c) => v / s.zero[c]), a = ratio(l), b = ratio(r), across = Math.max(...a.map((v, c) => Math.abs(v / b[c] - 1)));
-  check('its middle is one color from side to side', across < 0.02, `left ${f3(a)}, right ${f3(b)}`);
+  // Until 38h-16cd this line asked for one flat color, side to side, because the shader
+  // took the plain mean of its ring. A film is fed from the liquid nearest it, so each half
+  // is held to what the smoothest film meeting that ring has there (Poisson's integral of
+  // the ring's logs, over the same half disc the picture is read on), color by color.
+  const half = (sign) => [0, 1, 2].map((c) => {
+    let sum = 0, n = 0;
+    for (let i = -9.5; i < 10; i += 1) for (let j = -9.5; j < 10; j += 1) {
+      const q = Math.hypot(i, j) / 10, at = Math.atan2(j, i);
+      if (q >= 1 || i * sign < 0) continue;
+      const out = (q * MIDDLE * bubbles[0].mm) / RING;
+      read.ring.forEach((v, k) => {
+        const turn = at - ((k + 0.5) / ANGLES) * 2 * Math.PI;
+        sum += (Math.log(v[c] / read.law[0].clear[c]) * (1 - out * out)) / (1 - 2 * out * Math.cos(turn) + out * out) / ANGLES;
+      });
+      n += 1;
+    }
+    return Math.exp((MOST_FILM * sum) / n);
+  });
+  // What is held is the lean, left over right, and not the two levels. The level here is
+  // paler than the film by 0.06 to 0.07: where the two round pours part they leave two thin
+  // wedges of nearly clear liquid, a tenth to a seventh of the ring, and the shader's six
+  // samples can put two of their six there. Both halves pale together, so the ratio does not
+  // carry it (within 0.011 when this was written). The next line holds the level to the mean
+  // of both dyes, and `npm run bubblethrough` holds the levels too, on a plate without a gap.
+  const wl = half(-1), wr = half(1), leanOf = (p, q) => p.map((v, c) => v / q[c]), got = leanOf(a, b), film = leanOf(wl, wr);
+  const miss = Math.max(...got.map((v, c) => Math.abs(v - film[c]))), lean = Math.max(...film.map((v) => Math.abs(v - 1)));
+  check('each half leans to its own side, by what the smoothest film would', miss < 0.02 && lean > 0.06 && across > 0.06,
+    `left over right ${f3(got)}, the film ${f3(film)}; off by ${miss.toFixed(3)} (bar 0.02); left ${f3(a)}, right ${f3(b)}`);
   const share = (s) => s.dyed.map((v, c) => v / read.law[0].clear[c]), sl = share(l), sr = share(r);
   const want = sl.map((v, c) => Math.sqrt(v * sr[c]) ** MOST_FILM), off = Math.max(...want.map((w, c) => Math.abs((a[c] + b[c]) / 2 - w)));
   const one = Math.min(...[sl, sr].map((s) => Math.max(...s.map((v, c) => Math.abs((a[c] + b[c]) / 2 - v ** MOST_FILM)))));

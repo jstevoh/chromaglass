@@ -220,6 +220,8 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       var liqIn = vec4f(0.0);
       var inThrough = vec3f(1.0);
       var rimLog = vec3f(0.0);
+      var rimShare = 0.0;
+      let ringAt = min(rB / (rimB * 1.5 + 0.004), 0.95);
       // The bubble looks through this liquid on either ground: at Lamp Ground 0 the decode would hand back clear water (shared.ts, 38h-16r).
       wantThrough = true;
       for (var ri = 0; ri < select(7, 8, ballSide); ri++) {
@@ -236,12 +238,14 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
           rimCol += onGround(bgColor, rf, dyeThrough);
           rimA += rf.a;
           rimS += rf.rgb * rf.a;
-          rimLog += log(max(dyeThrough, vec3f(1e-6)));
+          let sees = ringShare(ringAt, dot(outB, vec2f(cos(ang), sin(ang))));
+          rimLog += sees * log(max(dyeThrough, vec3f(1e-6)));
+          rimShare += sees;
         }
       }
       wantThrough = false;
       rimCol /= 6.0;
-      let wetTint = wetFilm(rimLog / 6.0, rimB / max(rho, 1e-6));
+      let wetTint = wetFilm(rimLog / rimShare, rimB / max(rho, 1e-6));
       /*
         The ball's column back to one gap: the lamp's share through it is
         exp(-k·amount), and the amount held is the full column's times the

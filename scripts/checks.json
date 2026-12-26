@@ -9786,6 +9786,23 @@
       ]
     },
     {
+      "name": "A small bubble keeps its light with Bubble Glow up, and a big one shows the colors beside it",
+      "shard": "lab52",
+      "run": "npm run bubblethrough",
+      "minutes": 1,
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-16cd, 38h-16ce (scripts/bubblethrough.mjs). With Bubble Tint up, a bubble lying",
+        "across two colors of dye showed one flat color, their mean, so nothing of the liquid",
+        "came through it. The film is now read from the ring of liquid round the bubble by",
+        "Poisson's rule, and each side of the film must have the density that rule gives (bar",
+        "0.03, where the flat mean misses by 0.36), with no seam across it (bar 0.02). And with",
+        "Bubble Glow up a ball smaller than the gap went black: its middle must keep half the",
+        "light it has with the dials at 0 (0.11 and 0.17 before, 0.79 and 0.71 now).",
+        "About 60 s on SwiftShader."
+      ]
+    },
+    {
       "name": "Off the thin gap a bubble's dye goes into the liquid's level, and a popped hole fills",
       "shard": "lab20",
       "run": "npm run bubblelevel",
