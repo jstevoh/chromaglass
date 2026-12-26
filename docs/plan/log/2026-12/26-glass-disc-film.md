@@ -20,14 +20,6 @@ and blue all at 230 or more.
 By eye, on one frame a second and close-ups (not every frame), the before take keeps the disc to its
 end with ragged edges round it, and the after take has neither a disc nor a tear.
 
-## Found
-
-- **59-57t** (S, open). Small pure-white spots come and go inside Lava Pop's drops with the fix in:
-  about six at 19.02 s, some of them rings and one jagged. Not known: whether they are new, whether
-  the disc hid them before, or whether they are air bubbles' bright middles (a guess, since that is
-  how a bubble's middle is drawn). Start by counting them in the takes that exist, before and after
-  and with Bubbles at 0, before filming anything.
-
 ## Notes
 
 - **59-57m**: confirmed on the film, as above.
@@ -35,3 +27,9 @@ end with ragged edges round it, and the after take has neither a disc nor a tear
   both takes, so it was already gone at 4b00a6c3 and the glass fix cannot be credited with it. The
   likely cure is 59-57k, which spread the kick's press over 0.05 s at that commit; that is untested.
   Nothing left to fix unless it is seen again; no check holds it.
+- **38h-16bv**: small pure-white spots still come and go inside the drops with the fix in: about six
+  at 19.02 s, some of them rings and one jagged. They were read on single stills, so how long each
+  lasts is not known. If they are white for only the first frame or so after a kick, they are this
+  item's dots, and the fix did not remove them. If they last longer they are something else (an air
+  bubble's bright middle is a guess) and need an item of their own. Step through the frames round
+  19.02 s of the after take to tell; no new filming is needed.
