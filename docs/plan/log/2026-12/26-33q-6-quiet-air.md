@@ -44,6 +44,8 @@ Feeling Lucky's one roll in five for at most 0.15, the same quiet part of the di
 
 ## Notes
 
+- **38h-21** Fizz's bubbles share the field: while Fizz is up they take none of the look's room, in
+  the count or in the joined air, so a fizzing plate still gets its few from the kick.
 - **38h-20** the film was judged (above). Neither dial is given to a look; both stay at 0.
 - **33q-5** the amounts a designed song and the built-in shows ask for are cut to the quiet part of
   the dial. They are still absolute, so a song's show still puts a few tiny bubbles into a look
