@@ -139,6 +139,16 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     ferrofluid) and the flux is still one number seen from both sides, so
     the plate's total stays exact.
 
+    Measured on Ferro Paint: forty steps after its pour the clear part of the
+    dish had shrunk by 14.6% of the plate with minmod and by 8.0% with this
+    (npm run ferrofilter, its last line). In the running app, 25 seconds into
+    a song, the near-black part of the plate went from 79% to 46%. With no
+    carry at all the dish hardly darkens, which is what names this step. What
+    haze still grows is not from here: with superbee and the separation step
+    switched off, the clear part stays as it does with no carry (44% at step
+    48 on 256 cells, both), so the rest is Cahn–Hilliard working on the edge
+    this step hands it.
+
     A.b.y is the flow's displacement per unit velocity (uv), as advect's.
 
     And under Thin Gap it carries a volume of liquid, not an area of stain

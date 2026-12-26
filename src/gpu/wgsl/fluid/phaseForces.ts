@@ -389,7 +389,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     Ferrofluid and the clear liquid do not mix: a real drop's edge is a
     molecule thick wherever the flow takes it, and the drop is carried as
     a body. On the grid the edge is three cells of grey, and the flux step
-    that carries it (phaseAdvect: MUSCL with a minmod slope, the most
+    that carries it (phaseAdvect: MUSCL, with a minmod slope when this was
+    written and superbee's since 9aa, see withheld below; minmod is the most
     diffusive of the limiters, which falls back to upwind at every
     extremum, and a drop a few cells across is all extremum) spreads it by
     about half a cell times the cells it moves: a numerical diffusion of
@@ -531,6 +532,17 @@ fn minmod(a: f32, b: f32) -> f32 { return select(0.0, select(max(a, b), min(a, b
 // side the flow comes from, so a smooth pool (r ≈ 1, nothing withheld) is not
 // sharpened and a drop's trailing edge (the slope behind each face the gentler,
 // half or more withheld) is.
+//
+// phaseAdvect has carried with superbee since PLAN 9aa, and this still reads
+// minmod, on purpose. Read here it is no longer the flux the carry dropped; it is
+// a measure of where an edge is uneven along the flow, which is where a grid
+// blurs a thin edge whichever limiter carried it. Reading superbee here instead
+// was tried: superbee's slope can exceed the face's own, so along a steep edge
+// the share withheld falls to nothing or below, and this step stops working (or
+// takes back what the carry kept) exactly where it is wanted. Ferro Paint's clear
+// dish at step 48 on 256 cells: 37.5% of the plate this way, 31.4% with superbee
+// in both, 30.0% with minmod in both. The amount stays bounded as before, by the
+// room between the two cells, so the pair cannot overshoot 0 or 1.
 fn withheld(p: vec2i, q: vec2i, e: vec2i, u: vec2f, n: i32) -> f32 {
   let df = rawc(q, n) - rawc(p, n);
   if (abs(df) < 1e-6) { return 0.0; }
