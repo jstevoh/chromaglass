@@ -63,6 +63,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stayedFree } from './macdeploy.mjs';
 import { LAB, PART_ROOM, lane, laneBody, laneKey, laneShards, labpartsSelftest, packLab, partMinutes } from './labparts.mjs';
+import { prRoomWarning, prchecksSelftest } from './prchecks.mjs';
 import { treeOf, signalAll, leftovers, reap, blockPorts, describe } from './harnessreap.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -180,6 +181,9 @@ export function parseManifest(text, where = 'scripts/checks.json') {
     if (c.timeout != null && !(c.timeout > 0)) bad(`${at}'s timeout is not a number of minutes`);
     if (c.minutes != null && !(c.minutes > 0)) bad(`${at}'s minutes is not a number of minutes`);
     if (c.always != null && c.always !== true) bad(`${at}'s always is not true`);
+    // A slow check that runs on a pull request only for its own files (prchecks.mjs).
+    if (c.pr != null && c.pr !== 'own') bad(`${at}'s pr, when given, is "own"`);
+    if (c.pr && c.always) bad(`${at} is always and "own" at once`);
     if (c.always && mac.includes(c.shard)) bad(`${at} is always but not on a Measure shard`);
     if (c.why != null && !(Array.isArray(c.why) && c.why.every((l) => typeof l === 'string'))) bad(`${at}'s why is not a list of lines`);
     if (c.quarantine != null) {
@@ -195,7 +199,7 @@ export function parseManifest(text, where = 'scripts/checks.json') {
         if (!(days > 0 && days <= QUARANTINE_DAYS)) bad(`${at}'s quarantine runs ${q.since} to ${q.until}: it has to end, within ${QUARANTINE_DAYS} days`);
       }
     }
-    const extra = Object.keys(c).filter((k) => !['name', 'shard', 'run', 'env', 'timeout', 'minutes', 'why', 'always', 'quarantine'].includes(k));
+    const extra = Object.keys(c).filter((k) => !['name', 'shard', 'run', 'env', 'timeout', 'minutes', 'why', 'always', 'pr', 'quarantine'].includes(k));
     if (extra.length) bad(`${at} has keys the runner does not read: ${extra.join(', ')}`);
     const key = laneKey(c);
     if (seen.has(key)) bad(`${at} is named twice on ${lane(c.shard)}`);
@@ -457,7 +461,7 @@ export function selectMeasure(files, ctx) {
   src/, public/ or index.html. A change that reaches more than a quarter of
   them, or that cannot be placed at all (a workflow, the lock file, a config,
   a shared lab script, or esbuild missing so what the lab imports is unknown),
-  runs none of them there: they wait for the nightly sweep
+  runs none of them there: they wait for the full sweep
   (sweep.yml), which runs every part on main's head and names the merge
   behind a red (`npm run culprit`).
 
@@ -497,7 +501,7 @@ export function selectMain(files, ctx) {
     names: all ? [] : [...new Set(picked.map((c) => c.name))],
     parts: measure.filter((s) => picked.some((c) => c.shard === s)),
     why: deferred
-      ? `${why}; reaches ${r.all ? 'every one' : reached} of ${swept.length} lab and browser checks, more than a quarter: they wait for the nightly sweep`
+      ? `${why}; reaches ${r.all ? 'every one' : reached} of ${swept.length} lab and browser checks, more than a quarter: they wait for the full sweep`
       : `${why}; ${reached} of ${swept.length} lab and browser checks`,
   };
 }
@@ -659,12 +663,12 @@ const SITE_BUILD = { name: 'The site, built first', run: 'node node_modules/vite
 // `only`: the names of the checks to run (reach.mjs's Measure selection,
 // CHECKS_ONLY in the job), or null for all of them. The rest are named in a
 // notice, so a log never shows a check missing without saying it was left out.
-export async function runShard(shard, manifest = loadManifest(), only = process.env.CHECKS_ONLY ? JSON.parse(process.env.CHECKS_ONLY) : null, { reap: reapAfterRed = false } = {}) {
+export async function runShard(shard, manifest = loadManifest(), only = process.env.CHECKS_ONLY ? JSON.parse(process.env.CHECKS_ONLY) : null, { reap: reapAfterRed = false, took = [] } = {}) {
   const all = manifest.checks.filter((c) => c.shard === shard);
   const list = only ? all.filter((c) => only.includes(c.name)) : all;
   if (only && list.length < all.length) {
     const left = all.filter((c) => !list.includes(c));
-    console.log(`::notice title=${escProp(`${shard}: ${left.length} of ${all.length} checks left out`)}::${escData(`This change reaches no file they read (PLAN.md 19k-4): ${left.map((c) => c.name).join('; ')}`)}`);
+    console.log(`::notice title=${escProp(`${shard}: ${left.length} of ${all.length} checks left out`)}::${escData(`${process.env.GITHUB_EVENT_NAME === 'pull_request' ? 'They read no file this change is about, or wait for main\'s batched run (PLAN.md 19k-4, 19ak-20b)' : 'This change reaches no file they read (PLAN.md 19k-4)'}: ${left.map((c) => c.name).join('; ')}`)}`);
   }
   if (!all.length) {
     console.log(`::error title=No checks::shard ${shard} has no checks in the manifest (${[...manifest.shards.measure, ...manifest.shards.mac].join(', ')})`);
@@ -691,7 +695,7 @@ export async function runShard(shard, manifest = loadManifest(), only = process.
     shares the GPU the timing lines read. Gone within two minutes, the shard
     goes on; still there, or there at all after a red check, it stops here,
     and its last step fails so the run says the Mac was shared (a later run
-    or the nightly sweep measures what it left, 19ak-70c). GitHub's own Macs
+    or the full sweep measures what it left, 19ak-70c). GitHub's own Macs
     answer true at once.
   */
   const lookAgain = () => stayedFree(results.length > 0 && !results.at(-1).r.ok && !results.at(-1).q);
@@ -703,6 +707,7 @@ export async function runShard(shard, manifest = loadManifest(), only = process.
     console.log('::endgroup::');
     const q = quarantined(c, r);
     results.push({ c, r, q });
+    took.push({ c, secs: r.secs });
     // A red check may have died before stopping its server (a crash, a
     // kill from outside): one still listening on a harness port from this
     // checkout is this shard's own, and would hold the port for the checks
@@ -733,7 +738,7 @@ export async function runShard(shard, manifest = loadManifest(), only = process.
   if (!stopped && results.length && !lookAgain()) stopped = true;
   if (stopped) {
     const left = list.filter((c) => !results.some((x) => x.c === c));
-    console.log(`::error title=${escProp(`${shard}: stopped, the owner's Mac busy`)}::${escData(`Other work drew with the owner's Mac's GPU mid-shard; the checks left here wait for a later run or the nightly sweep (PLAN.md 19ah-9a, 19ak-70c).${left.length ? ` Not run here: ${left.map((c) => c.name).join('; ')}` : ''}`)}`);
+    console.log(`::error title=${escProp(`${shard}: stopped, the owner's Mac busy`)}::${escData(`Other work drew with the owner's Mac's GPU mid-shard; the checks left here wait for a later run or the full sweep (PLAN.md 19ah-9a, 19ak-70c).${left.length ? ` Not run here: ${left.map((c) => c.name).join('; ')}` : ''}`)}`);
   }
   const red = results.filter(({ r, q }) => !r.ok && !q);
   const held = results.filter(({ r, q }) => !r.ok && q);
@@ -804,6 +809,8 @@ async function selftest() {
   const stray = [...wf.matchAll(/^\s+(?:- )?run: (.*)$/gm)].map((m) => m[1])
     .filter((r) => [...entryFiles(r, scripts)].some((f) => ran.has(f)) || [...npmScriptsOf(r, {})].some((n) => npmRan.has(n)));
   say(!stray.length, `no step in checks.yml runs a check's script itself${stray.length ? `: ${stray.join('; ')}` : ''}`);
+
+  prchecksSelftest(say, { man, wf, root: ROOT });
 
   // The trace holds every script esbuild finds each check importing.
   let esbuild = null;
@@ -967,7 +974,7 @@ async function selftest() {
     const r = spawnSync('bash', ['-c', `${api}\n${fn}\nmeasurepartial 7`], { encoding: 'utf8' });
     return r.stdout.trim();
   };
-  const jobs = (extra = '') => `{"jobs":[{"name":"Measure · logic","id":1},{"name":"What the change reaches","id":2${extra}}]}`;
+  const jobs = (extra = '') => `{"jobs":[{"name":"Measure · logic","id":1},{"name":"What the change reaches","id":2,"conclusion":"success"${extra}}]}`;
   if (!fn) say(false, 'deploygate.sh has measurepartial, to be held to failing closed');
   else {
     const stub = (jobsOut, notesOut) => `api() { case "$1" in actions/runs/*) ${jobsOut};; check-runs/*) ${notesOut};; esac; }`;
@@ -981,6 +988,7 @@ async function selftest() {
     say(ask(stub(`echo '${ok}'`, `echo ''`)).startsWith('partial'), 'a run whose annotations body is empty is partial, not a full run');
     say(ask(stub(`echo '${ok}'`, `echo '{"message":"rate limited"}'`)).startsWith('partial'), 'a run whose annotations are an error object is partial');
     say(ask(stub(`echo '{"jobs":[{"name":"Measure · logic","id":1}]}'`, 'echo []')).startsWith('partial'), 'a run with no reach job is partial');
+    say(ask(stub(`echo '${ok.replace('"success"', '"skipped"')}'`, 'echo []')).startsWith('partial'), 'and so is one whose reach job was skipped, as a pull request\'s is (19ak-20b)');
     say(ask(stub(`echo 'not json'`, 'echo []')).startsWith('partial'), 'a run whose jobs are not JSON is partial');
   }
 
@@ -1328,7 +1336,20 @@ export async function loadEsbuild() {
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const at = process.argv.indexOf('--ci');
-  if (at >= 0) process.exitCode = await runShard(process.argv[at + 1], undefined, undefined, { reap: true });
+  if (at >= 0) {
+    // One part, or a pull request's whole list as JSON: its one job runs them
+    // one after another, each whatever the last one said (prchecks.mjs).
+    const arg = process.argv[at + 1] ?? '';
+    const took = [];
+    let code = 0;
+    const parts = arg.startsWith('[') ? JSON.parse(arg) : [arg];
+    // A list with nothing in it would be a green run that ran nothing.
+    if (!parts.length) { console.log('::error title=no parts::--ci was given an empty list, so no check ran'); code = 1; }
+    for (const s of parts) code = Math.max(code, await runShard(s, undefined, undefined, { reap: true, took }));
+    const w = process.env.GITHUB_EVENT_NAME === 'pull_request' ? prRoomWarning(took) : null;
+    if (w) console.log(`::warning title=${escProp(w.title)}::${escData(w.text)}`);
+    process.exitCode = code;
+  }
   else if (process.argv.includes('--list')) {
     const man = loadManifest();
     for (const s of [...man.shards.measure, ...man.shards.mac]) {

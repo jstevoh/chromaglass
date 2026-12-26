@@ -174,7 +174,10 @@ macrun() {
 measurepartial() {
   local jobs job notes
   jobs=$(api "actions/runs/$1/jobs?per_page=100&filter=latest") || { echo "partial: the jobs of run $1 could not be read"; return 0; }
-  job=$(jq -r '.jobs[] | select(.name == "What the change reaches") | .id // empty' <<<"$jobs") || { echo "partial: the jobs of run $1 could not be parsed"; return 0; }
+  # The reach job has to have run. Since 2026-12-26 (PLAN.md 19ak-20b) a pull
+  # request skips it and selects inside its one job, and a skipped job is listed
+  # like any other but has no annotations, which would read as "ran in full".
+  job=$(jq -r '.jobs[] | select(.name == "What the change reaches" and .conclusion == "success") | .id // empty' <<<"$jobs") || { echo "partial: the jobs of run $1 could not be parsed"; return 0; }
   [ -n "$job" ] || { echo "partial: run $1 has no reach job to say whether Measure ran in full"; return 0; }
   notes=$(api "check-runs/$job/annotations") || { echo "partial: the reach job of run $1 has annotations that could not be read"; return 0; }
   # Parse before filtering: `jq | grep | head || true` turned a body that was not
