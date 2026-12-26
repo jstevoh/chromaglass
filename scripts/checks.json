@@ -9445,6 +9445,20 @@
       ]
     },
     {
+      "name": "A quick second press of Stand by takes the card down again",
+      "shard": "browser3",
+      "run": "node scripts/standbypress.mjs --owed=pad,bar,panel,frozen,retry",
+      "timeout": 5,
+      "why": [
+        "PLAN 54r-0c-2e: the pad, Load-in's bar and the Live Show panel pressed",
+        "twice 120 ms apart, with the clip served half a second late. Owed until",
+        "built: the card ends down (pad, bar, panel), 'on' asked twice leaves",
+        "the clip playing and not frozen (frozen, 2f), and a clip that failed",
+        "to load plays at the next press (retry, 2g). Controls: slow presses",
+        "put it up and take it down, and the second press falls in the gap."
+      ]
+    },
+    {
       "name": "The site opens offline once visited",
       "shard": "browser3",
       "run": "node scripts/offline.mjs",

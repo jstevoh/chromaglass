@@ -82,8 +82,11 @@ if the candidate fails its soak.
   layout runs only in the nightly sweep, so that change's own checks could not say so.
 
 - **54r-0c-2e** (new, S): a second press of Stand By inside the moment the card takes to start asks for
-  it up again rather than down, because "up" is read once the card is playing. By reading, not
-  reproduced; a third press puts it right.
+  it up again rather than down, because "up" is read once the card is playing.
+  Reproduced 12-26 on all three buttons (the pad, Load-in's bar, the Live Show panel), and the card
+  it leaves up is a frozen one (54r-0c-2f); a clip that failed to load once never plays again (54r-0c-2g).
+  All three are in `setStandby` (`src/lib/liveStandby.ts`) and the buttons' `!standby.on`, one fix.
+  "On" asked twice must stay on. Check: `npm run standbypress` (`--owed=pad,bar,panel,frozen,retry`).
 - **54r-0c-3** (open, owner): try Stand by once in rehearsal 1 (12-01) on the real service, on
   and off twice, and read `audioQueue` and `avSkewSeconds` after each switch.
 
