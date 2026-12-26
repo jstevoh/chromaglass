@@ -324,6 +324,7 @@
     "reach": "node scripts/reach.mjs",
     "macqueue": "node scripts/macqueue.mjs",
     "maclock": "node scripts/maclock.mjs",
+    "macturns": "node scripts/macturnstest.mjs",
     "maclanes": "node scripts/maclanes.mjs",
     "diskfloor": "node scripts/diskfloor.mjs",
     "flakes": "node scripts/flakes.mjs",
