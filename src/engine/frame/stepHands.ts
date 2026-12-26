@@ -184,7 +184,7 @@ export function makeStepHands(refs: StepRefs) {
           their own `step`, at the speed a drop or a pocket really moves
           in a Hele-Shaw cell (PLAN 15g-17).
         */
-        if (activeLayerRef.current === 0 && (currentSettings.bubbles ?? 0) > 0 && LAYING_TOOLS.has(tool)) {
+        if (activeLayerRef.current === 0 && Math.max(currentSettings.bubbles ?? 0, currentSettings.bubbleFizz ?? 0) > 0 && LAYING_TOOLS.has(tool)) {
           bubblesRef.current.engulf(x, y, (tool === 'spray' ? 6 : 3) * kSoft * GRID_SCALE);
         }
 
