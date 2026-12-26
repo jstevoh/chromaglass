@@ -135,6 +135,36 @@ const throws = (fn) => { try { fn(); return null; } catch (e) { return e.message
     setOld?.settings.thinGap === 1 && setSince?.settings.thinGap === 0 && setOld?.id === base.id,
     `${setOld?.settings.thinGap}, ${setSince?.settings.thinGap}, ${setOld?.id}`);
 }
+/*
+  Bubble Glow and Bubble Tint open a show at 0.5 and 0.7 (PLAN 38h-16bk, the
+  owner's pick from the film of 2026-12-26), and the same three arrivals as
+  Thin Gap's above: saved at the old 0, saved before the dials existed, and
+  saved since at 0 on purpose. The one with the dials turned up is the look
+  that must come through untouched whatever its version.
+*/
+{
+  const base = { format: 'chromaglass-preset', id: 'user-mine-2', name: 'Bubbly', createdAt: '2026-12-26T06:00:00Z' };
+  const settingsAt = (glow, tint) => {
+    const s = { ...DEFAULT_SETTINGS, bubbleGlow: glow, bubbleTint: tint };
+    if (glow === undefined) delete s.bubbleGlow;
+    if (tint === undefined) delete s.bubbleTint;
+    return s;
+  };
+  const read = (version, glow, tint) => parsePresetFile(JSON.stringify({ ...base, version, settings: settingsAt(glow, tint) })).settings;
+  const inSet = (version, glow, tint) => readSetListFile(JSON.stringify({ format: 'chromaglass-setlist', version: 1, items: [{ saved: base.id }],
+    presets: [{ ...base, version, settings: settingsAt(glow, tint) }] }), known).presets[0].settings;
+  const says = (s) => `${s.bubbleGlow}/${s.bubbleTint}`;
+  check('a show opens with Bubble Glow at 0.5 and Bubble Tint at 0.7, and no look that ships sets either',
+    says(DEFAULT_SETTINGS) === '0.5/0.7' && PRESETS.every((p) => p.settings.bubbleGlow === undefined && p.settings.bubbleTint === undefined),
+    says(DEFAULT_SETTINGS));
+  for (const [where, get] of [['a preset file', read], ['a set list', inSet]]) {
+    const old = says(get(7, 0, 0)), older = says(get(7, undefined, undefined)), up = says(get(7, 0.25, 1)), one = says(get(7, 0.25, 0)), since = says(get(8, 0, 0));
+    check(`in ${where}, a look saved while both opened at 0, or before they existed, opens with today's`,
+      old === '0.5/0.7' && older === '0.5/0.7', `${old}, ${older}`);
+    check(`in ${where}, a dial turned up keeps its value, and a 0 saved since stays 0`,
+      up === '0.25/1' && one === '0.25/0.7' && since === '0/0', `${up}, ${one}, ${since}`);
+  }
+}
 {
   const list = { name: 's', items: [{ id: 'a', kind: 'look', ref: 'x' }, { id: 'b', kind: 'look', ref: 'y' }, { id: 'c', kind: 'look', ref: 'z' }] };
   check('an item moves up and down, held to the list', moveItem(list, 'c', -1).items.map((i) => i.id).join('') === 'acb'

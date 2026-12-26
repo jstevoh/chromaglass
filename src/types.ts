@@ -1311,7 +1311,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   feedbackEdge: 0,
   ...VIDEO_SIGNAL_DEFAULTS,  // off (typesVideo.ts)
   ...FILM_DIAL_DEFAULTS,     // off (lib/filmDials.ts)
-  ...BUBBLE_DIAL_DEFAULTS,   // off (lib/bubbleDials.ts)
+  ...BUBBLE_DIAL_DEFAULTS,   // lib/bubbleDials.ts
   ...LOOK_BUILD_DEFAULTS,    // the look's own (lib/lookBuild.ts)
   /*
     Keep, until the boundary can be trusted. This was 'preset', and the owner
