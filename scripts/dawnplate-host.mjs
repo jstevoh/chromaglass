@@ -773,10 +773,11 @@ async function engineIn(raw) {
       }
     }
   } catch (e) {
+    // An engine `openApp` closed itself on the way out: its late posts are counted with the other closed engines'.
+    if (e?.late) closedApps.push({ late: e.late });
     const message = String(e?.stack ?? e).slice(0, 600);
     say({ type: 'fault', kind: 'crash', message });
-    // An engine `openApp` closed itself on the way out: its late posts are counted with the other closed engines'.
-    if (m.type === 'open') { if (e?.late) closedApps.push({ late: e.late }); closeHalfOpen(); openFailed(message); }
+    if (m.type === 'open') { closeHalfOpen(); openFailed(message); }
   }
 }
 
