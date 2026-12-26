@@ -42,6 +42,8 @@ export interface FieldCarry extends SolverCarry {
    * (`npm run regrid` line 4, red from 47p-7c-2w-d-3e until PLAN 54r-4).
    */
   readonly mixBeads?: boolean;
+  /** Whether bubbles stood on the plate, so the solver that takes it over does not lay them as new (`airStands`, core.ts). */
+  readonly airStood?: boolean;
   /** Contact film drainage progress (PLAN 47z-3 / 28k-2), carried alongside `mix`. */
   readonly filmDrain?: GPUTexture | null;
   readonly oilDye: GPUTexture | null;

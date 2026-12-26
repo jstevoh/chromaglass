@@ -142,6 +142,10 @@ export class FluidPasses extends FluidFields {
    * and release the air storage after a quiet minute with neither bubbles nor boil (H2c-8).
    */
   protected stepAir(enc: GPUCommandEncoder, p: GpuStepParams, thin: boolean, disp: number): void {
+    // Bubbles that stood through a move did not arrive on this step (`airStands`): last step's air gets them too.
+    const stood = this.airStands && !!this.air?.any;
+    this.airStands = false;
+    if (stood) this.air!.splat(enc);
     if (this.air?.needsSplat) {
       this.air.splat(enc, (label) => this.profiler.renderPass(label));
     }
@@ -151,6 +155,7 @@ export class FluidPasses extends FluidFields {
     this.squeezeGain = Math.max(0, Math.min(1, p.platePressure ?? 0.4)) * 2.2;
     this.airCoverPrev = this.airCover;
     this.airCover = this.air ? this.air.coverage : 0;
+    if (stood) this.airCoverPrev = this.airCover;
     if (this.air) {
       if (airAny || hadAir || this.air.needsSplat) {
         this.airQuietSeconds = 0;
