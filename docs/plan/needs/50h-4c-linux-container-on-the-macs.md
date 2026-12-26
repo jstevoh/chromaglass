@@ -1,7 +1,7 @@
 # 50h-4c: a Linux container on the owner's Macs, for the Measure parts that draw
 Need: owner
 Item: 50h-4c
-Waits: the 52 `browser…` and `lab…` Measure parts, which cannot move to the owner's Macs until one is installed; with them, the last of the "Linux-type checks run on the owner's Macs" condition for making the repository private
+Waits: the `browser…` Measure parts (the `lab…` ones draw on Metal instead since 50h-22), which cannot move to the owner's Macs until one is installed; with them, the last of the "Linux-type checks run on the owner's Macs" condition for making the repository private
 Added: 2026-12-25
 
 The node parts (`logic`, `sound2`) run natively on macOS (50h-4b). The parts that draw are measured on

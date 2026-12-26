@@ -214,6 +214,11 @@ export async function jobsOf(id, get = api) {
   }
 }
 
+// The names a shard's job goes by. A lab part's may be two: Linux's, then the
+// owner's Mac's, which holds a check's own answer once Linux has left it out
+// (50h-22; what is on trial there is printed with a mark nothing here reads).
+export const jobNames = (shard, mac) => (mac ? [`Checks / WebGPU (macOS) · ${shard}`] : [`Checks / Measure · ${shard}`, `Checks / Measure · ${shard} on a Mac`]);
+
 export async function jobLog(id) {
   mkdirSync(CACHE, { recursive: true });
   const f = join(CACHE, `job-${id}.txt`);
@@ -393,7 +398,6 @@ export function partsAt(check, textAt, parse) {
 
 async function walkOne(check, man, { at, back, line }) {
   const mac = man.shards.mac.includes(check.shard);
-  const jobName = (shard) => `Checks / ${mac ? 'WebGPU (macOS)' : 'Measure'} · ${shard}`;
   const { parseManifest } = await import('./checks.mjs');
   // Since PLAN.md 19ak-70 main's own run does only the lab and browser checks
   // its merges reach, and only when they are few; the rest run in the nightly
@@ -404,9 +408,7 @@ async function walkOne(check, man, { at, back, line }) {
   const read = await pool(list, 6, async (run) => {
     const jobs = await jobsOf(run.id);
     const tried = partsAt(check, () => git('show', `${run.head_sha}:scripts/checks.json`), parseManifest)
-      // Linux's job first, then the owner's Mac's, which holds a lab check's own
-      // answer once Linux has left it out (PLAN.md 50h-22; a trial's is not read).
-      .flatMap((s) => [jobName(s), `${jobName(s)} on a Mac`]).map((n) => jobs.find((j) => j.name === n)).filter((j) => j && j.conclusion !== 'skipped' && j.started_at);
+      .flatMap((s) => jobNames(s, mac)).map((n) => jobs.find((j) => j.name === n)).filter((j) => j && j.conclusion !== 'skipped' && j.started_at);
     const job = tried[0];
     const base = { id: run.id, number: run.run_number, kind: run.kind, sha: run.head_sha, when: run.created_at, runner: mac ? macOf(job?.runner_name) : null };
     let state = 'absent';
@@ -557,6 +559,18 @@ async function selftest() {
   say(checkState(live, 'The live stream, with AAC') === 'green' && checkState(live, 'The live stream') === 'red', 'a name that is another\'s plus ", …" reads only its own line');
   say(checkState(`${T}✓ The live stream, with AAC, 41 s`, 'The live stream') === 'absent', 'control: the longer name\'s ✓ is not the shorter one\'s');
 
+  // A night with the lab on a Mac as well (50h-22): over a hundred jobs, and a
+  // check whose only answer is the Mac's.
+  {
+    const made = Array.from({ length: 121 }, (_, k) => ({ name: k === 118 ? 'Checks / Measure · lab7 on a Mac' : `job ${k}` }));
+    const asked = [];
+    const get = async (p) => { const n = Number(p.match(/&page=(\d+)/)[1]); asked.push(n); return { total_count: made.length, jobs: made.slice((n - 1) * 100, n * 100) }; };
+    const all = await jobsOf(5, get);
+    say(all.length === 121 && asked.join() === '1,2', `a run of 121 jobs is read whole, over ${asked.length} pages`);
+    say(all.filter((j) => jobNames('lab7', false).includes(j.name)).length === 1 && !made.slice(0, 100).some((j) => jobNames('lab7', false).includes(j.name)), 'and a lab check only a Mac ran is found, on the second');
+    say(checkState(`${T}△ The flower, red after 3 s on a Mac, on trial beside Linux (exit 1)`, 'The flower') === 'absent', 'a red on trial on a Mac is nobody\'s red');
+  }
+
   // Newest first. 9 and 8 red, 7 skipped it, 6 red, 5 green, 4 red, 3..1 green.
   const R = (id, state, sha = `s${id}`, runner = null) => ({ id, state, sha, runner });
   const runs = [R(9, 'red'), R(8, 'red'), R(7, 'absent'), R(6, 'red', 's6', 'mac-b'), R(5, 'green', 's5', 'mac-a'), R(4, 'red'), R(3, 'green'), R(2, 'green'), R(1, 'green')];
@@ -633,7 +647,7 @@ async function selftest() {
   }
   say(prOf('Fix the thing (#1642)') === 1642 && prOf('Merge branch main') === null, 'the PR number is read from a squash subject, and only from one');
   const { standingSelftest } = await import('./standingreds.mjs');
-  await standingSelftest(say, { macOf, pool });
+  await standingSelftest(say, { macOf, pool, jobsOf });
   console.log(bad ? `${bad} FAIL` : 'culprit: all ok');
   process.exitCode = bad ? 1 : 0;
 }

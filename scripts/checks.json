@@ -838,8 +838,9 @@
         "And 50h-4b (scripts/homeparts.mjs): which Measure parts the sweep sends to the",
         "owner's Macs. A part goes to a Mac only when one runner carries its label, online",
         "and not held by the calendar; the shared label, a label two runners carry, an",
-        "offline or held Mac, a part that draws, one that is not a part and one asked of",
-        "both Macs all stay on GitHub's, each with its reason; the switch unset, empty,",
+        "offline or held Mac, a browser part, one that is not a part and one asked of",
+        "both Macs all stay on GitHub's, each with its reason (a lab part may go since",
+        "50h-22: `npm run checks` holds what runs where); the switch unset, empty,",
         "{} or not an object of lists is off. And the workflows' own text: a part goes",
         "home only off a pull request, only in the Mac's lock at a film's priority, and",
         "sweep.yml asks only on main with the switch on."

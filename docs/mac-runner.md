@@ -168,16 +168,15 @@ queued parts off the Macs.)
   can take it, so the line above means the Air, and the MacBook Pro on a night the Air is
   offline or held. To send it to the MacBook Pro whatever the Air is doing, name it under
   `owner-mac-b` alone.
-- **Which parts.** Only the ones that open no page can go: `logic`, `sound`, `sound2`. They
-  run natively on macOS with the runner's own Node 22, and install nothing; `sound` and
+- **Which parts.** The ones that open no page, `logic`, `sound` and `sound2`, and the lab's
+  (next section). The node parts run natively on macOS with the runner's own Node 22, and install nothing; `sound` and
   `sound2` use the Mac's own `ffmpeg` and `ffprobe` and stop with an error if they are
   missing. Of the three only `sound2` has been green on a Mac (the Air, 2026-12-25: 14 of
   14 in 6 min 17 s, against 11.1 minutes on GitHub's). `sound` is red there by one check
   (`npm run earfixtures`, a last-digit difference on Apple silicon, PLAN.md 50h-4d) and
   `logic` has not finished a run there (50h-4f), so name neither in the switch until its
-  item is closed. A part that draws (`browser…`, `lab…`) is measured on Linux's SwiftShader, and
-  its bars were set there: the probe leaves those on GitHub's and the part's first step
-  refuses one on a Mac. They wait for a Linux container on the Macs
+  item is closed. The browser parts (`browser…`) stay on GitHub's: the probe leaves them there
+  and the part's first step refuses one on a Mac. They wait for a Linux container on the Macs
   (`docs/plan/needs/50h-4c-linux-container-on-the-macs.md`).
 - **One runner's own label, never the shared one.** A part asks for the label of one
   machine, so a red is that machine's. The MacBook Pro's is `owner-mac-b`. The Air's
@@ -222,6 +221,37 @@ queued parts off the Macs.)
 - **The hook must be main's.** A Mac whose job-started hook is older than the nightly
   sweep refuses `sweep.yml`: run `bash scripts/macrunner-setup.sh --dry`, then without
   `--dry`, from main before the first night.
+
+## Lab parts on a Mac
+
+The lab's checks draw, and Linux draws them in software: about 900 minutes of GitHub's machines for
+the whole lab. On a Mac they draw on Metal, about thirty times faster on the eight timed so far
+(PLAN.md 50h-22). `lab*` in `HOME_PARTS` sends every lab part; a single part's name sends one:
+
+```bash
+gh variable set HOME_PARTS --body '{"owner-mac-b":["lab*"]}'
+```
+
+The value replaces the whole switch, so keep what is already there (`gh variable get HOME_PARTS`).
+
+- **Both places first.** The bars were set on the software renderer and Metal rounds differently, so
+  no check leaves Linux on trust. Until a check has agreed it runs on both, Linux's answer counts, and
+  the Mac's is a line marked `△` and, when red, a warning.
+- **Reading the agreement.** After a night, `npm run labhomes -- --agree` reads the last fourteen
+  sweeps and prints which checks agree now, which differ, and where. A check agrees when its last two
+  sweeps with an answer from both places are green in both. `--write` adds those to
+  `scripts/labagreed.json`, which lands by pull request like any other change.
+- **After it has agreed**, Linux leaves the check out on a night a Mac has its part. A night the Mac
+  is offline, held or not in the switch, Linux runs everything again, so turning the switch off
+  loses no check.
+- **What never moves** is marked in `checks.json`: `"home": "software"`, a check that asks for the
+  software renderer by name (four), and `"home": "speed"`, one whose bar is a time that was set on
+  GitHub's machine (two). `npm run checks` holds the first mark to the harness's own text both ways.
+  The second is a person's word.
+- **What it costs the Mac.** The parts run one after another, each in the lock at a film's priority,
+  so a reading or a show still goes first. The first runs of a part install the packages and Chromium.
+  A Mac that goes away after the probe leaves its jobs in GitHub's queue, up to a day, and the sweep
+  open with them: cancel that run.
 
 ## Setting it up (at the Mac, once)
 

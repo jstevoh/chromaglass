@@ -154,8 +154,8 @@ jobs:
   # Mac a part only when exactly one runner carries the label, it is online
   # and the hold calendar does not keep it; anything else, and anything that
   # goes wrong asking, answers `{}` with a warning, so a probe that broke
-  # costs nothing but the Macs' help. Only node parts: one that draws is
-  # measured on Linux's software renderer and stays there.
+  # costs nothing but the Macs' help. Node parts, and since 50h-22 the lab's,
+  # which Linux goes on drawing beside the Mac until the two agree.
   #
   # Only on main, like the probe above and for its reason, and for a second
   # one: while the repository is public nothing but main's own tree runs on

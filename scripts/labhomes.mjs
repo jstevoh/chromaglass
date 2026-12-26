@@ -49,6 +49,7 @@
 //   node scripts/labhomes.mjs --plan            (checks.yml; HOME_MAP and PARTS in the environment)
 //   npm run labhomes -- --agree [--back 14]     what the last sweeps say, check by check
 //   npm run labhomes -- --agree --write         and add those that agree to labagreed.json
+import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { LAB } from './labparts.mjs';
@@ -209,7 +210,7 @@ async function main() {
   const { loadManifest } = await import('./checks.mjs');
   const { macs, linux, lab } = plan({ home: mapOf(process.env.HOME_MAP), parts: JSON.parse(process.env.PARTS), checks: loadManifest().checks, agreed: readAgreed() });
   const trial = macs.filter((m) => m.trial).length;
-  console.log(macs.length ? `${macs.length} lab parts are drawn on the owner's Macs, ${trial} of them on trial beside Linux throughout; Linux runs ${linux.length} parts` : 'no lab part is drawn on the owner\'s Macs in this run');
+  console.log(macs.length ? `${macs.length} lab part${macs.length > 1 ? 's' : ''} drawn on the owner's Macs, ${trial} of them on trial beside Linux throughout; Linux runs ${linux.length} parts` : 'no lab part is drawn on the owner\'s Macs in this run');
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `macs=${JSON.stringify(macs)}\nparts=${JSON.stringify(linux)}\nlab=${JSON.stringify(lab)}\n`);
 }
 
@@ -275,6 +276,12 @@ export function labhomesSelftest(say, { man, softwareIn, workflow }) {
   say(!off(labs, softwareIn).length, `the lab checks that open the software renderer by name are the ones marked "software" (${labs.filter(softwareIn).length} of ${labs.length})${off(labs, softwareIn).length ? `; not: ${off(labs, softwareIn).join('; ')}` : ''}`);
   say(off(part, (x) => x.name !== 'b').join() === 'a', 'control: one that asks and is not marked is named');
 
+  // The CLI itself, as the workflow runs it: a plan nothing printed would leave
+  // Linux every part and the Macs none, and look like a night with no Mac.
+  const cli = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--plan'], { encoding: 'utf8', env: { ...process.env, GITHUB_OUTPUT: '', HOME_MAP: '{"lab2":"owner-mac-b"}', PARTS: '["logic","lab","lab2"]' } });
+  say(cli.status === 0 && /^1 lab parts? /.test(cli.stdout), `npm run labhomes -- --plan answers from the command line: "${(cli.stdout || cli.stderr).trim().split('\n')[0]}"`);
+
+  say(/\n    name: Measure · \$\{\{ matrix\.part \}\} on a Mac\n/.test(workflow) && MAC_JOB.test('Checks / Measure · lab7 on a Mac') && !LINUX_JOB.test('Checks / Measure · lab7 on a Mac') && LINUX_JOB.test('Checks / Measure · lab7'), 'the names the agreement is read back by are the ones checks.yml gives its jobs');
   // checks.yml. Linux is told to leave a check out by the plan's own answer.
   const job = workflow.slice(workflow.indexOf('\n  lab-mac:'), workflow.indexOf('\n  measure-part:'));
   say(/HOME_MAP: \$\{\{ needs\.reach\.outputs\.lab \}\}\n +run: node scripts\/checks\.mjs --ci \$\{\{ matrix\.part \}\}/.test(workflow), 'checks.yml tells Linux what the Macs have from the plan, never from the sweep\'s own map');
@@ -282,4 +289,7 @@ export function labhomesSelftest(say, { man, softwareIn, workflow }) {
     'and the Macs\' lab job is never a pull request\'s, runs in the Mac\'s lock behind readings and shows, and cannot turn a run red while all of it is on trial');
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main();
+// Not awaited here: checks.mjs imports this file, so a top-level await on a
+// main that imports checks.mjs waits for itself, and Node leaves with nothing
+// said and exit 13.
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main().catch((e) => { console.error(`FAIL  ${e.stack}`); process.exitCode = 1; });

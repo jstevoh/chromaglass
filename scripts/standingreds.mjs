@@ -256,7 +256,7 @@ export async function standingReport({ at = null, back = 40, json = false }, lib
 }
 
 // Run from culprit's selftest, with its `say`.
-export async function standingSelftest(say, { macOf, pool }) {
+export async function standingSelftest(say, { macOf, pool, jobsOf: pages }) {
   const T = '2026-12-22T09:11:00.0000000Z ';
   const log = [
     `${T}✓ The physics, 3 s`,
@@ -375,6 +375,8 @@ export async function standingSelftest(say, { macOf, pool }) {
     jobLog: async (id) => { const [run, k] = id.split('-').map(Number); const { log } = jobsOf(run)[k]; if (log == null) throw new Error('410'); return log; },
     pool,
     macOf,
+    // culprit's own pager, over the made API above.
+    jobsOf: (id) => pages(id, lib.api),
   };
   const out = [];
   const keep = console.log;

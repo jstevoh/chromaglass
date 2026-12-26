@@ -1,0 +1,21 @@
+# 50h-22: turn on the lab parts on a Mac, and read which agree
+Need: mac
+Item: 50h-22
+Run: `gh variable set HOME_PARTS --body '{"owner-mac-b":["lab*"]}'`, then the nightly sweep
+Waits: about 870 of the lab's 900 minutes on GitHub's machines a full sweep, most of what a private repository would be billed for
+Added: 2026-12-26
+
+A cloud session cannot read or set a repository variable, so the switch is set from a Mac's session.
+
+1. `gh variable get HOME_PARTS` first. The line above replaces the whole value: keep what it has.
+   `owner-mac-b` is the machine to prove on. A third Mac's runner starts nothing while the repository
+   is public, so do not name it yet.
+2. Let two sweeps run with the switch on. Each costs Linux the whole lab as today and the Mac about half
+   an hour of drawing, plus about a minute a part to install (an estimate from eight checks, not read).
+   Do both while the repository is public: Linux's side is free until then.
+3. `npm run labhomes -- --agree` prints what agrees, what differs and where. `--write` records the
+   agreed ones in `scripts/labagreed.json`; send that as a pull request.
+4. Each check it prints as `differs` stays on Linux, and wants a look of its own: read it on the Mac by
+   itself first. `physics` was red and `webgpu` ran past four minutes on another Mac on 2026-12-26.
+5. Read the minutes of the first sweep after that pull request: what is left on Linux should be the six
+   checks marked in `checks.json` (30 minutes) and the ones that differ.
