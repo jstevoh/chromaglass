@@ -2831,6 +2831,18 @@
       ]
     },
     {
+      "name": "The site's help page",
+      "shard": "logic",
+      "run": "npm run helppage",
+      "why": [
+        "The help page the app and the site send people to (public/help.html,",
+        "scripts/helppage.mjs, PLAN.md 19ak-96c): it is the one docs/guide.md",
+        "and docs/osc.md make, carries every OSC address, names nothing only",
+        "someone with the source can use, and each place that links to it lands",
+        "on a section that is there. Plain Node, under a second, so `logic`."
+      ]
+    },
+    {
       "name": "The Mac app's hand-over",
       "shard": "logic",
       "run": "npm run handover",

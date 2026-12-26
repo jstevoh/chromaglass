@@ -37,7 +37,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { TV_FILMS, TV_FILMS_RELEASE, tvFilmUrl } from '../src/lib/tvFilms.ts';
 
-const REPO = 'jstevoh/chromaglass';
+// The public downloads repository, not this one: a TV fetches these signed out (19ak-96).
+const REPO = 'jstevoh/chromaglass-releases';
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(n);
 const value = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };

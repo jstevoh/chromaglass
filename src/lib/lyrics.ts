@@ -47,7 +47,7 @@ export async function fetchLyrics(
     if (album) params.set('album_name', album);
     if (durationSec) params.set('duration', String(Math.round(durationSec)));
     const res = await fetch(`${LRCLIB_BASE}?${params.toString()}`, {
-      headers: { 'Lrclib-Client': 'ChromaGlass (https://github.com/jstevoh/chromaglass)' },
+      headers: { 'Lrclib-Client': 'ChromaGlass (https://chromaglass.art)' },
       signal: controller.signal,
     });
     if (!res.ok) return null;
