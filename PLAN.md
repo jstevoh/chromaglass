@@ -542,6 +542,7 @@ Each file holds only open work; its closed items are in [`docs/plan/archive/`](d
 | 59 | Amazing visuals: an eval to climb, blind duels against a bar (asked 2026-12-22) | [`59-amazing-visuals.md`](docs/plan/59-amazing-visuals.md) | 59-1 the baseline round shipped, 59-2 the first climb, 59-3 the launch show's looks at level 1, 59-4 the owner's own bar; 59-5 strangers dropped; the process and goals in `docs/amazing.md` | 3 |
 | 60 | The native Mac app: one home for tier N (2026-12-24) | [`60-native-app.md`](docs/plan/60-native-app.md) | The risks, ranked, then the items under the risk each closes | 28 |
 |  | (continued) | [`60-native-app-2.md`](docs/plan/60-native-app-2.md) | Dawn, the surfaces and the helper | 28 |
+| 61 | A platform outside builders can build into: gadgets, shared looks, add-ons (asked 2026-12-26) | [`61-builders.md`](docs/plan/61-builders.md) | 61a gadgets on the network, 61b looks to share, 61c add-ons behind a wall, 61d the public kit; 61a-1 the contract and its red checks goes first; none started | 21 |
 
 ## Not doing
 
