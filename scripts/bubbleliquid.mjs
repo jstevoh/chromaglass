@@ -339,6 +339,9 @@ else {
     const plate = plateOf(f);
     if (liq) pour(f, liq);
     const want = liq ? expected(plate, liq, 1) : plate;
+    // Bubble Wobble rests at 0, a liquid with no weight. The law below is
+    // nature's, so the dial is set there (halfway) by hand.
+    f.wobble = 1;
     const b = put(f, 96, POCKET_Y, 20);
     b.sx = 0.3; b.sy = 0;
     const R = b.r * M;

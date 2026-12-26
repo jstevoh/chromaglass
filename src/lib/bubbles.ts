@@ -185,12 +185,12 @@ export const WOBBLE_MOST = 16;
 /**
  * The Bubble Wobble dial (0–1) as the factor on the mass of the liquid a
  * merging or a popping bubble moves (lib/bubbleRing.ts, lib/bubbleClose.ts):
- * 0 a liquid with none, which only creeps; 1 at the half, nature; then up
+ * 0, the default, a liquid with none, which only creeps; 1 at the half, nature; then up
  * to WOBBLE_MOST, on a log scale. The surface's pull and the liquid's drag
  * are untouched, so past nature it is a heavier liquid of the same thickness.
  */
 export function wobbleFactor(v: number | undefined): number {
-  const x = Number.isFinite(v) ? Math.max(0, Math.min(1, v as number)) : 0.5;
+  const x = Number.isFinite(v) ? Math.max(0, Math.min(1, v as number)) : 0;
   return x <= 0.5 ? 2 * x : Math.pow(WOBBLE_MOST, 2 * x - 1);
 }
 
@@ -273,6 +273,7 @@ export class BubbleField {
    * How much of its own weight the liquid round a bubble is felt to have
    * when the outline moves: 1 is nature, 0 the weightless creeping law, and
    * the Bubble Wobble dial goes past 1 (`wobbleFactor`, lib/bubbleRing.ts).
+   * A bare field is nature's; the plate's is the dial's, which rests at 0.
    */
   wobble = 1;
   /**

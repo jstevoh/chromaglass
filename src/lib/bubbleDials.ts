@@ -17,8 +17,11 @@ export interface BubbleDialSettings {
 }
 
 /**
- * Drift and raft off: a bubble goes only where the liquid carries it and
- * ignores its neighbours until they touch, as it always has. Wobble at the
- * liquid's real weight: a merge rings as it rounds and a pop heaves.
+ * All three off. Drift and raft: a bubble goes only where the liquid carries
+ * it and ignores its neighbours until they touch, as it always has. Wobble: a
+ * merged bubble creeps round and a popped one creeps shut, with no ring and no
+ * heave. Nature is the middle of each dial, but the owner's word on the drift
+ * and raft films was that bubbles are too distracting, so bubbles that move
+ * the plate by themselves are something a hand turns up (PLAN 38h-16ax).
  */
-export const BUBBLE_DIAL_DEFAULTS: Required<BubbleDialSettings> = { bubbleDrift: 0, bubbleRaft: 0, bubbleWobble: 0.5 };
+export const BUBBLE_DIAL_DEFAULTS: Required<BubbleDialSettings> = { bubbleDrift: 0, bubbleRaft: 0, bubbleWobble: 0 };

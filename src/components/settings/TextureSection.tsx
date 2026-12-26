@@ -153,7 +153,7 @@ export const TextureSection = ({ c }: { c: SectionCtx }) => {
         />
         <Slider
           label="Bubble Wobble"
-          value={settings.bubbleWobble ?? 0.5}
+          value={settings.bubbleWobble ?? 0}
           min={0}
           max={1.0}
           step={0.05}

@@ -231,8 +231,8 @@ const NOT_THE_LOOK = new Set([
   // Bubble Melt (PLAN 38b-2): its first step off zero is a million times
   // nature, so a nudge would start a look's bubbles melting by themselves.
   'bubbleMelt',
-  // Bubble Wobble (PLAN 38h-16ax): its middle is the liquid's real weight, and Evolve
-  // walking off it would take every look past nature, or its merges' ring away, by itself.
+  // Bubble Wobble (PLAN 38h-16ax): off is a plate whose merges and pops are quiet,
+  // and Evolve walking off it would set bubbles pulling the eye by themselves.
   'bubbleWobble',
   // Bubble Drift and Bubble Raft (PLAN 38h-20): off is a plate whose bubbles
   // stay where the liquid puts them, and a nudge would set them walking.

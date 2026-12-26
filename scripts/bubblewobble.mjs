@@ -33,13 +33,17 @@
  *      the other way, and the flow turns with it. The same pocket at nature
  *      does not: one this big in the thick liquid is overdamped, as a real
  *      one is. That is what the dial past nature is for.
- *   4. pop at 0, where the liquid has no weight: a volume law. What runs in
+ *   4. merge at 0, which is where the dial rests: the liquid still comes in,
+ *      but the join's jolt is under JOLT_SHARE of what the disc's was, which
+ *      is what the plate felt before any of this. The owner found moving
+ *      bubbles too distracting, so the default has to be the calmer one.
+ *   5. pop at 0, where the liquid has no weight: a volume law. What runs in
  *      through the ring until the pocket is shut is the pocket's air, worked
  *      out here from the solid and not read back from the code.
- *   5. pop at nature: it runs in, then heaves back out past HEAVE_LEAST; with
+ *   6. pop at nature: it runs in, then heaves back out past HEAVE_LEAST; with
  *      no weight it never comes back. Its control lays no pile and must not
  *      come back either.
- *   6. pop at the top of the dial: the heave comes later than at nature and
+ *   7. pop at the top of the dial: the heave comes later than at nature and
  *      the liquid is carried farther.
  *
  * Run: npm run bubblewobble
@@ -58,6 +62,8 @@ const ROUND_LEAST = 0.25;
   thick liquid (2.8, 1.0), which is 0.075 mm.
 */
 const ROUND_CONTROL = 0.12;
+/** The fastest cell of a merge at the default, as a share of the disc's at the join. */
+const JOLT_SHARE = 0.6;
 /** How far past round, in the stretch, the top of the dial carries a merged pocket; and the turned flow, mm/s. */
 const PAST_ROUND = 0.05, TURNED_LEAST = 1;
 /** How near what runs in at 0 is to the pocket's air, as a share. */
@@ -121,7 +127,7 @@ const [a, b] = await Promise.all([
   runs('bubblewobble-merge', [], [['merge', 'merge', 0.5, 10], ['mergeTop', 'merge', 1, 24]]).then(async (got) => ({
     ...got, ...(await runs('bubblewobble-ctl', [DISC_STAMP, NO_PILE], [['disc', 'merge', 0.5, 9], ['noPile', 'pop', 0.5, 8]])),
   })),
-  runs('bubblewobble-pop', [], [['hold', 'hold', 0.5, 3], ['pop0', 'pop', 0, 6], ['pop', 'pop', 0.5, 9], ['popTop', 'pop', 1, 26]]),
+  runs('bubblewobble-pop', [], [['hold', 'hold', 0.5, 3], ['merge0', 'merge', 0, 9], ['pop0', 'pop', 0, 6], ['pop', 'pop', 0.5, 9], ['popTop', 'pop', 1, 26]]),
 ]);
 const all = { ...a, ...b };
 
@@ -139,6 +145,9 @@ const least = (r, k) => Math.min(...pick(r.rows, k)), most = (r, k) => Math.max(
 const turned = (r) => Math.max(...pick(r.rows, 'ring').slice(1));
 check('at the top of the dial a merged bubble rings past round', least(all.mergeTop, 's') < -PAST_ROUND && turned(all.mergeTop) > TURNED_LEAST, `stretch to ${least(all.mergeTop, 's').toFixed(2)} (past -${PAST_ROUND}), the flow turned at ${turned(all.mergeTop).toFixed(1)} mm/s (over ${TURNED_LEAST})`);
 check('  and at nature, in the thick liquid, it creeps round without ringing', least(all.merge, 's') > -0.01, `stretch never under ${least(all.merge, 's').toFixed(3)}`);
+
+const jolt = most(all.merge0, 'fast') / most(all.disc, 'fast');
+check('at the default a merge jolts the plate less than swapping in a disc did, and still rounds', jolt < JOLT_SHARE && rounded(all.merge0) > ROUND_LEAST, `${most(all.merge0, 'fast').toFixed(1)} mm/s at its fastest against ${most(all.disc, 'fast').toFixed(1)} (under ${JOLT_SHARE * 100}%), ${rounded(all.merge0).toFixed(2)} mm in the eight steps after`);
 
 /* A pocket of radius R in a gap b, flat between the glasses with its rim a half
    circle of the gap across: its volume is the straight cylinder of radius
@@ -159,7 +168,7 @@ check('  control: with no pile laid it does not come back either', heave(all.noP
 const when = (r) => pick(r.rows, 'out').indexOf(heave(r));
 check('at the top of the dial the heave is later and carries farther', when(all.popTop) > when(all.pop) && heave(all.popTop) > HEAVE_LEAST && all.popTop.farthest > all.pop.farthest, `step ${when(all.popTop)} against ${when(all.pop)}, ${all.popTop.farthest.toFixed(2)} mm against ${all.pop.farthest.toFixed(2)}`);
 
-const ALL = 10;
+const ALL = 11;
 const bad = checks.filter((c) => !c.ok).length;
 if (checks.length !== ALL) { console.log(`\n${checks.length} lines ran of ${ALL}`); process.exit(1); }
 console.log(bad ? `\n${bad} of ${ALL} FAILED` : `\nall ${ALL} passed`);
