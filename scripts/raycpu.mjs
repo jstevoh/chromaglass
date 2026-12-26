@@ -58,7 +58,13 @@ export function packed(s, { size, grid, samples = 1, strata = 4, bounces = 8, fr
     w, h, frame, samples, bounces, s.layers.length, grid, Math.min(s.lights.length, 4), lm(0), lm(1), strata, spheres.length, ...jitter, s.lightBlur, guides ? 1 : 0,
     ...[0, 1, 2, 3].flatMap((c) => vp.map((row) => row[c])), ...lights.flat()];
   const heights = [0, 1].flatMap((l) => { const L = s.layers[l]; if (!L) return [1, -1]; return L.heights ? [L.side, ...L.heights] : [1, L.flat]; });
-  return { text: [...nums, ...heights, ...(s.dye || [1, 1, 1]), ...spheres.flat()].join(' '), camera: { f, r, u, th, aspect } };
+  // The walls as RayRenderer.load lays them out: an entry a sphere saying where its own begin and how many,
+  // then two entries a wall. `s.planes` is [sphere, nx, ny, nz, off, film].
+  const walls = spheres.map((b, i) => (s.planes || []).filter((w) => w[0] === i));
+  let first = spheres.length;
+  const ranges = walls.map((w) => { const at = [first, w.length, 0, 0]; first += 2 * w.length; return at; });
+  const cells = [...ranges, ...walls.flat().flatMap(([, nx, ny, nz, off, film]) => [[nx, ny, nz, off], [film, 0, 0, 0]])];
+  return { text: [...nums, ...heights, ...(s.dye || [1, 1, 1]), ...spheres.flat(), cells.length, ...cells.flat()].join(' '), camera: { f, r, u, th, aspect } };
 }
 
 /** Run the kernel over every pixel of a scene: the four-float planes it writes, and how often it asked the accelerator. */
@@ -211,6 +217,54 @@ export function rayCpuLines(check, O) {
     check('0g. every sample of a frame the denoiser reads looks at the one place in the pixel the frame says, and a frame nothing reads still spreads them', a.lit > 1000 && a.leaked === 0 && a.dark === 0 && b.leaked > 50 && off.leaked > 50,
       `a hard-edged lamp on ${a.lit} pixels: ${a.leaked} pixels past its rim have light in them and ${a.dark} within it have none, at 8 samples; with all but the first spread, as it was, ${b.leaked} have, and ${off.leaked} with no denoiser`);
   }
+  // 0j. two bubbles that press (52-13g-2): 3 mm each, 4.5 mm apart, held clear of the water so that every face
+  // is a soap film and every ray through them stays straight. What a pixel passes is then the product, over the
+  // films its ray crosses, of what each does not mirror: each bubble's cap on its own side, and the wall between
+  // them once, 0.66 of a radius from the axis to its rim. Drawn as two whole spheres the same ray crosses each
+  // cap inside the other bubble and no wall at all. The films are given one thickness each, so that the wall's
+  // and the caps' cannot be taken for one another.
+  {
+    const R = 0.003, z = 0.006, half = 0.00225, CAP = 400, WALL = 250, rim = Math.sqrt(R * R - half * half);
+    const look = { ...base, eye: [0.014, -0.006, 0.034], target: [0, 0, z], fovY: 0.27 };
+    const pair = { ...look, spheres: [-half, half].map((x) => [x, 0, z, R, CAP, CAP, 1.33, 0]), planes: [[0, 1, 0, 0, half, WALL], [1, -1, 0, 0, half, WALL]] };
+    // The control is the same build given the same two spheres and no walls, which is what it drew before it read
+    // them. (The build with the faults put back will not do: it has other lines' faults in it.)
+    const read = (scene) => {
+      const bare = traceCpu(ship.exe, 'nopair', look, { size, jitter }), im = traceCpu(ship.exe, 'pair', scene, { size, jitter });
+      let seen = 0, through = 0, wrong = 0, worst = 0;
+      for (const i of pixels) {
+        const d = rayOf(im, i), films = [];
+        let edge = false, wall = false;
+        for (const [side, x] of [[-1, -half], [1, half]]) {
+          const c = [x, 0, z], oc = sub(im.eye, c), tc = -dot(oc, d), miss = Math.hypot(...along(oc, d, tc));
+          if (Math.abs(miss - R) < 0.01 * R) edge = true;
+          if (miss >= R) continue;
+          for (const t of [tc - Math.sqrt(R * R - miss * miss), tc + Math.sqrt(R * R - miss * miss)]) {
+            const p = along(im.eye, d, t);
+            if (Math.abs(p[0]) < 0.01 * R) edge = true;
+            if (p[0] * side > 0) films.push([CAP, Math.abs(dot(sub(p, c), d)) / R]);
+          }
+        }
+        const t = -im.eye[0] / d[0], on = along(im.eye, d, t), from = Math.hypot(on[1], on[2] - z);
+        if (Math.abs(from - rim) < 0.01 * R) edge = true;
+        if (from < rim) { wall = true; films.push([WALL, Math.abs(d[0])]); }
+        if (edge || !films.length) continue;
+        seen++; if (wall) through++;
+        let off = 0;
+        for (let k = 0; k < 3; k++) {
+          const want = films.reduce((left, [h, cos]) => left * (1 - O.filmRgb(h, cos, 1, 1.33, 1)[k]), at(bare.albedo, i, k));
+          off = Math.max(off, Math.abs(at(im.albedo, i, k) - want));
+        }
+        worst = Math.max(worst, off); if (!(off < 2e-3)) wrong++;
+      }
+      return { seen, through, wrong, worst };
+    };
+    const a = read(pair), b = read({ ...pair, planes: [] });
+    check('0j. two bubbles that press on each other share one wall: a ray passes each one\'s cap on its own side and the film between them once, and no dome stands inside the other',
+      a.seen > 3000 && a.through > 500 && a.wrong === 0 && b.wrong > 0.5 * a.through,
+      `${a.seen} pixels of the pair, ${a.through} of them through the wall (${p3(rim / R)} of a radius), ${a.wrong} passing the wrong share (worst ${p3(a.worst)}, bar 0.002); drawn whole, as they were, ${b.wrong} are wrong`);
+  }
+
   // 0h. the shared rays (52-13h)
   {
     const waves = (z, a) => ({ side: 33, heights: [...Array(33 * 33).keys()].map((i) => z + a * Math.sin((i % 33) / 4) * Math.cos(Math.floor(i / 33) / 5)) });

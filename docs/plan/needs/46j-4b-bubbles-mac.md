@@ -15,3 +15,5 @@ Reading 2026-12-23 on the MacBook Air at `fda70ed91` (plan log `docs/plan/log/20
 Reading 2026-12-23 night on the MacBook Pro at `3ca62bb` (plan log `docs/plan/log/2026-12/24-mbp-readings.md`), screen on and the app's window in front: bubbles 16 ok, 2 FAIL, as on the Air: 200981 of 742000 pixels moved while photographed; dye under the bubbles 1.622 against 1.257 around.
 
 Reading 2026-12-25 on the MacBook Pro at `4ab5b67` (plan log `docs/plan/log/2026-12/25-46j-4b-bubbles-mbp.md`), two runs: 16 then 17 of 18. Still red both times: dye under the bubbles 1.233 against 1.045 around, then 1.250 against 0.993 (H6). "Lets the lamp through" failed once and passed once (19l-4a). The plate held still and colour was kept.
+
+PLAN 38h-16ag (`docs/plan/log/2026-12/25-bubble-flux-carry.md`) does not settle it: that carry runs with Thin Gap off, and this check's plate has it on, as every look does. Re-read after it lands all the same, to see that nothing moved.

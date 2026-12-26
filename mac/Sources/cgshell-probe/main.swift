@@ -592,6 +592,33 @@ case "platestage":
         exit(64)
     }
 
+case "platerung":
+    // The surfaces' size while the governor holds the plate below its wall (PLAN
+    // 13-native-1h-2d; PlateRung.swift). The harness gives everything that happens, in
+    // order: ["stage", w, h] or ["stage"] (no wall), ["open"], ["drew", w, h, frames] and
+    // ["outgrew", w, h]. One answer for each: how many times new surfaces were asked for,
+    // at which of its frames the first was, and the size held after it (null: the stage's).
+    guard args.count == 1, let events = (try? JSONSerialization.jsonObject(with: Data(args[0].utf8))) as? [[Any]] else { exit(64) }
+    var rung = PlateRung()
+    var said: [[String: Any]] = []
+    for event in events {
+        guard let what = event.first as? String else { exit(64) }
+        let n = event.dropFirst().compactMap { $0 as? Int }
+        guard n.count == event.count - 1 else { exit(64) }
+        var refits = 0, at = 0
+        switch (what, n.count) {
+        case ("stage", 0): rung.stage(nil)
+        case ("stage", 2): rung.stage((n[0], n[1]))
+        case ("open", 0): rung.opened()
+        case ("drew", 3):
+            for i in 0..<max(0, n[2]) where rung.drew(n[0], n[1]) { refits += 1; if at == 0 { at = i + 1 } }
+        case ("outgrew", 2): if rung.outgrew(n[0], n[1]) { refits = 1; at = 1 }
+        default: exit(64)
+        }
+        said.append(["refits": refits, "at": at, "size": rung.size.map { [$0.width, $0.height] as Any } ?? NSNull()])
+    }
+    out(json(["said": said]))
+
 case "plateclock":
     // Which display's refresh asks the helper for a frame while a wall is fed (PLAN
     // 13-native-1h-2h; PlateClock.swift). The harness gives every refresh and every change
