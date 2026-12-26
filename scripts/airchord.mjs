@@ -173,7 +173,7 @@ const readIn = (page, controlOnly) => page.evaluate(async ({ sizes, bareSizes, C
         packed.set([x / L, y / L, r / L, share], k * 4);
         at.push({ x, y });
       }
-      s.setBubbles(packed, SIDE * SIDE, 0.25, new Float32Array(SIDE * SIDE * 4));
+      s.setBubbles(packed, SIDE * SIDE, new Float32Array(SIDE * SIDE * 4));
       await lab.step(2, over);
       const f = await s.readAir();
       if (!f || f.n !== N) throw new Error(`the air field came back ${f ? f.n : 'missing'}, not ${N}`);
@@ -196,7 +196,7 @@ const readIn = (page, controlOnly) => page.evaluate(async ({ sizes, bareSizes, C
     const res = [], bare = [];
     for (const c of sizes) res.push({ ...c, ...(await lay(c.r, c.share)) });
     for (const c of bareSizes) bare.push({ ...c, ...(await lay(c.r, 1)) });
-    s.setBubbles(new Float32Array(4), 0, 0.25, new Float32Array(4));
+    s.setBubbles(new Float32Array(4), 0, new Float32Array(4));
     await lab.step(3, over);
     const f = await s.readAir();
     let empty = 0;

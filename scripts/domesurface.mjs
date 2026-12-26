@@ -150,7 +150,7 @@ try {
     lab.dyeDisc(0.5, 0.5, 0.45, [1.2, 0.3, 0.8], 1.3);
     for (const b of BEADS) for (const v of [b.v, 1 - b.v]) lab.dyeDisc(b.u, v, 0.02, [0.1, 1.2, 0.2], 2);
     lab.flush();
-    solver.setBubbles(new Float32Array([...CAPS.flatMap((c) => [c.u, c.v, c.r / DISH, 1]), PAN.u, PAN.v, R_PAN / DISH, 1]), 3, 0.25, new Float32Array(12));
+    solver.setBubbles(new Float32Array([...CAPS.flatMap((c) => [c.u, c.v, c.r / DISH, 1]), PAN.u, PAN.v, R_PAN / DISH, 1]), 3, new Float32Array(12));
     await lab.step(1);
     // 0a. the control's oil disc.
     top(g0);

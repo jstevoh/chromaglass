@@ -391,7 +391,7 @@ if (!LAW_ONLY) {
       lab.dyeDisc(0.5, 0.5, opts.disc, [0.9, 0.25, 0.35], opts.amount);
       lab.flush(DT); await lab.step(10, over);
       const u = (Math.floor(0.5 * N) + 0.37) / N, v = (Math.floor(0.5 * N) + 0.61) / N;
-      const lay = (r) => lab.solver().setBubbles(new Float32Array([u, v, r / N, 1]), 1, 0.25, new Float32Array([0, 0, 1.3, 0.5]));
+      const lay = (r) => lab.solver().setBubbles(new Float32Array([u, v, r / N, 1]), 1, new Float32Array([0, 0, 1.3, 0.5]));
       lay(CELLS * opts.lag);
       await lab.step(20, { ...over, bubbleClear: 1 });
       lay(CELLS);
@@ -573,7 +573,7 @@ if (!LAW_ONLY) {
     if (inOil) lab.solver().addMix(0.5, 0.5, 0.2, { oil: 1 });
     lab.flush(DT); await lab.step(10, over, true);
     const u = (Math.floor(0.5 * ON) + 0.37) / ON, v = (Math.floor(0.5 * ON) + 0.61) / ON;
-    lab.solver().setBubbles(new Float32Array([u, v, OC / ON, 1]), 1, 0.25, new Float32Array([0, 0, 1.3, 0.5]));
+    lab.solver().setBubbles(new Float32Array([u, v, OC / ON, 1]), 1, new Float32Array([0, 0, 1.3, 0.5]));
     await lab.step(20, { ...over, bubbleClear: 1 });
     const mix = inOil ? await lab.chemistry('mix') : null;
     const rimMix = mix ? mix.data[(Math.floor((u + (OC + 3) / ON) * mix.n) + Math.floor(v * mix.n) * mix.n) * 4] : 0;
@@ -589,7 +589,7 @@ if (!LAW_ONLY) {
     lab.dyeDisc(0.5, 0.5, 0.45, [0.9, 0.25, 0.35], 1.3);
     lab.flush(DT); await lab.step(10, over);
     const u = (Math.floor(0.5 * N) + 0.37) / N, v = (Math.floor(0.5 * N) + 0.61) / N;
-    lab.solver().setBubbles(new Float32Array([u, v, CELLS / N, 1]), 1, 0.25, new Float32Array([0, 0, 1.3, 0.5]));
+    lab.solver().setBubbles(new Float32Array([u, v, CELLS / N, 1]), 1, new Float32Array([0, 0, 1.3, 0.5]));
     await lab.step(20, { ...over, bubbleClear: 1 });
     await lab.step(1, { ...over, bubbleClear: 0 });
     return Array.from(new Uint8ClampedArray(await lab.render(SIZE, look, { zoom: ZOOM, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 0.51 })));

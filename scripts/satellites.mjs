@@ -370,7 +370,7 @@ try {
       const cam = (t, b) => ({ zoom: 1, keepPlate: true, time: t, bubbles: b });
       await lab.render(32, set, cam(0, 0.51)); await lab.render(32, set, cam(1 / 60, 0.51));
       const born = await lab.glintSpecks(count, 'sats');
-      lab.solver().setBubbles(new Float32Array([X, Y, R, 1]), 1, 0.25, new Float32Array(4));
+      lab.solver().setBubbles(new Float32Array([X, Y, R, 1]), 1, new Float32Array(4));
       lab.flush(); await lab.step(1);
       for (let k = 0; k < 3; k++) await lab.render(32, set, cam((k + 2) / 60, air ? 0.51 : 0));
       const after = await lab.glintSpecks(count, 'sats');

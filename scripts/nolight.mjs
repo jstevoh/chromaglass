@@ -339,7 +339,7 @@ try {
     lab.vel(0.35, 0.5, 0.15, [0.01, -0.006, 0, 0]);
     lab.flush(); await lab.step(40);
     const bub = [[0.3, 0.6, 5], [0.42, 0.4, 8], [0.6, 0.55, 4]];
-    lab.solver().setBubbles(new Float32Array(bub.flatMap(([u, v, c]) => [u, v, c / N, 1])), bub.length, 0.25,
+    lab.solver().setBubbles(new Float32Array(bub.flatMap(([u, v, c]) => [u, v, c / N, 1])), bub.length,
       new Float32Array(bub.flatMap((_, i) => [0, 0, ((i + 0.5) / bub.length) * Math.PI * 2 * 0.999, 0])));
     await lab.step(2, { bubbleClear: 1 });
     /*

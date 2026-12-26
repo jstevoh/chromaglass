@@ -94,7 +94,7 @@ try {
         return { t, mx, inside: inside / Math.max(nIn, 1) };
       };
       const t0 = await read(0, 0, 0);
-      const put = (x, y, rr) => s.setBubbles(new Float32Array([x, y, rr, 1]), 1, 0.25, new Float32Array(4));
+      const put = (x, y, rr) => s.setBubbles(new Float32Array([x, y, rr, 1]), 1, new Float32Array(4));
       let last = { x: 0.5, y: 0.5, r: 0.05 };
       for (let k = 0; k < 60; k++) {
         if (kind === 'whole' || kind === 'pop') put(0.5, 0.5, 0.05);
@@ -104,7 +104,7 @@ try {
       }
       const mid = await read(last.x, last.y, last.r);
       if (kind !== 'pop') return { t0, mid, end: mid };
-      s.setBubbles(new Float32Array(4), 0, 0.25, new Float32Array(4));
+      s.setBubbles(new Float32Array(4), 0, new Float32Array(4));
       await lab.step(30, over);
       return { t0, mid, end: await read(last.x, last.y, last.r) };
     }, kind);

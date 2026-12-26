@@ -79,7 +79,7 @@ const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS }) => {
   lab.addDye(water); lab.addOilDye(oil);
   lab.flush(DT); await lab.step(10, over, true);
   const R = 0.05, X = BX + 0.06;
-  const lay = (r) => lab.solver().setBubbles(new Float32Array([X, BY, r, 1]), 1, 0.25, new Float32Array([0, 0, 1.3, 0.5]));
+  const lay = (r) => lab.solver().setBubbles(new Float32Array([X, BY, r, 1]), 1, new Float32Array([0, 0, 1.3, 0.5]));
   for (let k = 1; k <= 20; k++) { lay(R * k / 20); await lab.step(1, { ...over, bubbleClear: 1 }); }
   await lab.step(30, { ...over, bubbleClear: 1 });
   const p = new Uint8ClampedArray(await lab.render(SIZE, s, { zoom: ZOOM, macroAmount: 0, view: true, cx: X, cy: BY, bubbles: 0.51 }));

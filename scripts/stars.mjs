@@ -137,7 +137,7 @@ try {
     const packedB = new Float32Array(bPts.flatMap(([u, v]) => [u, v, bR, 1]));
     const shapeB = new Float32Array(bPts.length * 4);
     for (let i = 0; i < bPts.length; i++) { shapeB[i * 4 + 2] = 0.5; }
-    lab.solver().setBubbles(packedB, bPts.length, 0.25, shapeB);
+    lab.solver().setBubbles(packedB, bPts.length, shapeB);
     await lab.step(2, { bubbleClear: 1 });
     const bCam = { zoom: ZOOM, cx: 0.5, cy: 0.5, macroAmount: 1, bubbles: 1 };
     const bCommon = { glitter: 0, sideLight: 0, satellites: 0, bubbles: 1, lampGround: 0 };

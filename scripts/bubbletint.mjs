@@ -92,7 +92,7 @@ const read = await page.evaluate(async ({ bubbles, dials, DISH }) => {
   const beside = (b) => (dx, dy, r) => r > b.mm + 0.8 && r < b.mm + 2.5;
   const lay = async () => {
     lab.flush(); await lab.step(8);
-    lab.solver().setBubbles(new Float32Array(bubbles.flatMap((b) => [b.u, b.v, b.mm / DISH, 1])), bubbles.length, 0.25, new Float32Array(bubbles.flatMap(() => [0, 0, 0, 0])));
+    lab.solver().setBubbles(new Float32Array(bubbles.flatMap((b) => [b.u, b.v, b.mm / DISH, 1])), bubbles.length, new Float32Array(bubbles.flatMap(() => [0, 0, 0, 0])));
     await lab.step(2, { bubbleClear: 1 });
   };
   const [big, mid, ball, least] = bubbles, out = {};
