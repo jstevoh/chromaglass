@@ -96,6 +96,7 @@ import { dyeAbsorbances } from '../src/lib/dye.ts';
 import { PALETTE_RGB } from '../src/constants.ts';
 import { frameLoopSource } from './frameloop-source.mjs';
 import { plateSource } from './plateSource.mjs';
+import { GRID_SIZE } from '../src/sim/constants.ts';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -687,6 +688,89 @@ const bottleOf = (midi, n) => Math.floor(((midi % 12) + 0.5) / 12 * n);
   delete globalThis.localStorage;
 }
 
+// ── 2c. Two presses together (PLAN 38x-3) ────────────────────────────
+globalThis.GPUTextureUsage ??= { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
+globalThis.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
+globalThis.GPUMapMode ??= { READ: 1, WRITE: 2 };
+globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
+const { makeEngineState } = await import('../src/engine/state.ts');
+const { makeInbox } = await import('../src/engine/inbox.ts');
+const { makePlate } = await import('../src/engine/plate.ts');
+const { makeStepMusic } = await import('../src/engine/frame/stepMusic.ts');
+const { FluidSimulation } = await import('../src/sim/fluidSimulation.ts');
+const { setMasters } = await import('../src/lib/musicCords.ts');
+const TWO_PRESS_SPOTS = [{ x: 0.28, y: 0.5, r: 0.13, liquid: 'water', dye: 0 }, { x: 0.72, y: 0.5, r: 0.13, liquid: 'water', dye: 1 }];
+const pressCord38x3 = (area, depth = 0.5) => ({ source: 'sound', feature: 'bass', setting: 'areaPress', depth, mode: 'follow', gain: 1, size: 1, area, attack: 0.02, release: 0.1 });
+function runMusicPress(cords, { after = 0, record = false } = {}) {
+  const sim = new FluidSimulation(GRID_SIZE, 0, 0, 0.1);
+  const gap = new Float64Array(GRID_SIZE * GRID_SIZE);
+  const batches = [];
+  let curBatch = [];
+  let bowls = 0;
+  sim.gpu = {
+    thinGapLive: true,
+    pressBowl: (x, y, r, amount) => {
+      bowls += 1;
+      if (record) curBatch.push([x, y, r, amount]);
+      for (let v = Math.max(0, Math.floor(y - r)); v <= Math.min(GRID_SIZE - 1, y + r); v++) {
+        for (let u = Math.max(0, Math.floor(x - r)); u <= Math.min(GRID_SIZE - 1, x + r); u++) {
+          const q = 1 - ((u - x) ** 2 + (v - y) ** 2) / (r * r);
+          if (q > 0) gap[v * GRID_SIZE + u] -= 3 * amount * q * q;
+        }
+      }
+    },
+  };
+  const rest = Float64Array.from(sim.gap);
+  const settings = { ...DEFAULT_SETTINGS, closestViewers: 0, bubbles: 0, audioImpact: 0.45, sceneMappings: cords };
+  const state = makeEngineState();
+  const inbox = makeInbox({
+    settings, counts: { seeds: 0, clears: 0, drains: 0 },
+    desk: { activeLayer: 0, selectedLiquid: 'water', activeTool: 'dropper', toolAmount: 1, isActive: true, isAutomated: false, output: null, soundBindings: [] },
+  }, state);
+  const refs = { ...state, ...inbox, ...makePlate(state, inbox), c01: (v) => (v < 0 ? 0 : v > 1 ? 1 : v), fluidsRef: { current: [sim] }, areasOf: () => TWO_PRESS_SPOTS };
+  refs.isActiveRef.current = true;
+  const music = makeStepMusic(refs);
+  const play = (seconds, bass) => {
+    const audio = { bass, mid: 30, treble: 25, energy: 0.5, volume: 0.6, timbre: 0.5, complexity: 0.5, tempo: 120, features: {} };
+    const ctx = { room: null, film: null, shape: null, sound: audio, hits: { value: () => 0 }, roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 0, masters: refs.cordMastersRef.current };
+    for (let i = 0; i < seconds * 120; i++) {
+      if (record) curBatch = [];
+      setMasters(refs.cordMastersRef.current, settings, audio);
+      music(i & 1, 1 / 120, settings, audio, ctx, (i * 1000) / 120, false);
+      if (record && curBatch.length) batches.push(curBatch);
+    }
+  };
+  play(0.5, 100);
+  const hands = refs.areaHandsRef.current;
+  const pressCount = hands.presses.length;
+  const sameAsPressAt = pressCount === 1 && !!hands.pressAt
+    && hands.presses[0].x === hands.pressAt.x && hands.presses[0].y === hands.pressAt.y
+    && hands.presses[0].r === hands.pressAt.r && hands.presses[0].depth === hands.pressAt.depth;
+  if (after) play(after, 0);
+  let cells = 0, moved = 0;
+  for (let i = 0; i < rest.length; i++) { if (sim.gap[i] !== rest[i]) cells += 1; moved += Math.abs(gap[i]); }
+  const middle = (a) => {
+    let s = 0, n = 0;
+    for (let y = 0; y < GRID_SIZE; y++) for (let x = 0; x < GRID_SIZE; x++) {
+      if (Math.hypot((x + 0.5) / GRID_SIZE - a.x, (y + 0.5) / GRID_SIZE - a.y) < a.r * 0.4) { s += gap[y * GRID_SIZE + x]; n++; }
+    }
+    return s / n;
+  };
+  return { bowls, cells, moved, pressCount, sameAsPressAt, left: middle(TWO_PRESS_SPOTS[0]), right: middle(TWO_PRESS_SPOTS[1]), batches };
+}
+{
+  const one = runMusicPress([pressCord38x3(0)]);
+  const other = runMusicPress([pressCord38x3(1)]);
+  const two = runMusicPress([pressCord38x3(0), pressCord38x3(1)]);
+  const back = runMusicPress([pressCord38x3(0), pressCord38x3(1)], { after: 1 });
+  check('one Press cord through stepMusic closes its own spot as today with pressAt matching presses[0] (38x-3)',
+    one.bowls > 0 && one.cells === 0 && one.pressCount === 1 && one.sameAsPressAt && Math.abs(one.left + 0.0101) < 0.0002 && Math.abs(one.right) < 1e-9,
+    `${one.bowls} bowls, ${one.cells} cells, ${(one.left * 1e4).toFixed(2)} / ${(one.right * 1e4).toFixed(2)} (1e-4 gap)`);
+  check('two Press cords in two places through stepMusic both close their own spots as deep as alone, and letting both go restores both (38x-3)',
+    two.pressCount === 2 && two.cells === 0 && Math.abs(two.left / one.left - 1) < 0.05 && Math.abs(two.right / other.right - 1) < 0.05 && back.moved < one.moved * 0.02,
+    `${(two.left / one.left).toFixed(2)} and ${(two.right / other.right).toFixed(2)} of each alone, ${two.cells} cells, ${(back.moved * 1e4).toFixed(2)} left of ${(two.moved * 1e4).toFixed(2)}`);
+}
+
 // ── 3, 4. The lab ────────────────────────────────────────────────────
 if (!process.argv.includes('--node')) {
   const { openLab } = await import('./lab.mjs');
@@ -946,6 +1030,53 @@ if (!process.argv.includes('--node')) {
     check('each rebuilt look whose cords pour in two or more areas lights a place on each of them, each its own, where the middle lit one at most',
       held.length >= 1 && held.every(r => r.inAreas >= r.want && r.placed && r.middle <= 1),
       rows.map(r => `${r.id} ${r.middle} → ${r.inAreas}`).join(', '));
+
+    // 5. Two presses together on the real GPU thin-gap solver (PLAN 38x-3): gap closure and liquid conservation.
+    const oneRec = runMusicPress([pressCord38x3(0)], { record: true });
+    const otherRec = runMusicPress([pressCord38x3(1)], { record: true });
+    const twoRec = runMusicPress([pressCord38x3(0), pressCord38x3(1)], { record: true });
+    const scaleBowls = (batches) => batches.map((b) => b.map(([x, y, r, a]) => [x * (L / GRID_SIZE), y * (L / GRID_SIZE), r * (L / GRID_SIZE), a]));
+    const pressOver = { ...over, gapSpring: 0.00048 };
+    const pressLab = await page.evaluate(async ({ L, over, oneB, otherB, twoB, spots }) => {
+      const replay = async (batches) => {
+        await window.lab.create(L, L);
+        window.lab.dyeDisc(0.5, 0.5, 0.48, [1, 0, 0], 0.5);
+        window.lab.flush(over.dt);
+        await window.lab.step(2, over, true);
+        const d0 = await window.lab.field('dye');
+        const s0 = await window.lab.squeeze();
+        const n = s0.n;
+        let sum0 = 0;
+        for (let i = 0; i < n * n; i++) sum0 += d0[i * 4 + 3];
+        for (const batch of batches) {
+          for (const [x, y, r, a] of batch) window.lab.solver().pressBowl(x, y, r, a);
+          window.lab.flush(over.dt);
+          await window.lab.step(1, over, true);
+        }
+        const d1 = await window.lab.field('dye');
+        const s1 = await window.lab.squeeze();
+        let sum1 = 0;
+        for (let i = 0; i < n * n; i++) sum1 += d1[i * 4 + 3];
+        const mid = (sp) => {
+          let s = 0, c = 0;
+          for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+            if (Math.hypot((x + 0.5) / n - sp.x, (y + 0.5) / n - sp.y) < sp.r * 0.4) {
+              const k = y * n + x;
+              s += s1.gap[k] - s0.gap[k]; c++;
+            }
+          }
+          return s / Math.max(1, c);
+        };
+        return { left: mid(spots[0]), right: mid(spots[1]), dyeRatio: sum1 / sum0 };
+      };
+      return { one: await replay(oneB), other: await replay(otherB), two: await replay(twoB) };
+    }, { L, over: pressOver, oneB: scaleBowls(oneRec.batches), otherB: scaleBowls(otherRec.batches), twoB: scaleBowls(twoRec.batches), spots: TWO_PRESS_SPOTS });
+    console.log(`  two presses (GPU thin gap): one ${(pressLab.one.left * 1e4).toFixed(2)} / ${(pressLab.one.right * 1e4).toFixed(2)} (dye ${pressLab.one.dyeRatio.toFixed(6)}), two ${(pressLab.two.left * 1e4).toFixed(2)} / ${(pressLab.two.right * 1e4).toFixed(2)} (dye ${pressLab.two.dyeRatio.toFixed(6)})`);
+    check('in the lab, two places struck together both close the real GPU gap as deep as each alone, and total liquid is conserved (38x-3)',
+      pressLab.one.left < -1e-3 && Math.abs(pressLab.one.right) < Math.abs(pressLab.one.left) * 0.05
+      && Math.abs(pressLab.two.left / pressLab.one.left - 1) < 0.05 && Math.abs(pressLab.two.right / pressLab.other.right - 1) < 0.05
+      && Math.abs(pressLab.one.dyeRatio - 1) < 0.001 && Math.abs(pressLab.two.dyeRatio - 1) < 0.001,
+      `one ${(pressLab.one.left * 1e4).toFixed(2)} / ${(pressLab.one.right * 1e4).toFixed(2)}, two ${(pressLab.two.left * 1e4).toFixed(2)} / ${(pressLab.two.right * 1e4).toFixed(2)} (1e-4 gap), dye ratio ${pressLab.two.dyeRatio.toFixed(6)}`);
     console.log(`  (lab ${((Date.now() - t0) / 1000).toFixed(0)} s)`);
   } finally {
     await close();
