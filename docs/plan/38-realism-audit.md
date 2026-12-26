@@ -526,15 +526,18 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   scatters most in its own pass band, and a fluorescent dye moves light between channels
   (rhodamine B in water re-emits 0.31 of what it absorbs, fluorescein up to 0.9). Give each
   colourant its own albedo per channel, and fluorescence its own term.
+  Check: `npm run guidelight` (`--owed=albedo`; the pigment half).
   - 2026-12-26, #2385: only the pigment half is asked for: about 0.26 or more in the green a magenta passes. The plate knows three absorbances a cell and not which   ink made them, so a dissolved dye's low scatter and a fluorescent dye's moved light wait for 53-19b.   No new setting should be added for them before that.
 
 - **38h-16o** (M, open): the layer's light is a filled, uniform guide with isotropic scatter:
   the dye round the pocket is taken as the dye everywhere within a few gaps, and the guided
   light as even in angle. Trace it through the solver's dye instead (with 38h-18c), so a ring
   beside a dark pool differs from one beside a pale one.
+  Check: `npm run guidelight` (`--owed=trace`).
 
 - **38h-16p** (S, open): other menisci, drop edges and satellites also turn lamp light into the
   guide (and out of it); only the dye's scatter feeds it today.
+  Check: `npm run guidelight` (`--owed=menisci`).
   - 2026-12-26, #2385: an oil drop's edge against water turns a lamp ray at most about 50 degrees, and 48.6 are   needed to stay in the layer, so drop edges feed the ring next to nothing. The neighbours' walls are what   matters.
   - 2026-12-26, #2385: `Air.setBubbles` in `src/gpu/air.ts` finds touching pairs on the CPU already; near ones are   the same loop.
 

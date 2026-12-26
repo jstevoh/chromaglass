@@ -9942,6 +9942,20 @@
         "only: a dissolved or glowing dye waits for 53-19b). Absent is read from the picture: 1.00, 0.0 and 0.90 on main. 2 min 48 s on SwiftShader",
         "here, so 2.8 x 1.65 = 4.5 minutes. Whoever builds one takes its id out."
       ]
+    },
+    {
+      "name": "The black-and-white stock prints its published characteristic curve",
+      "shard": "lab16",
+      "run": "npm run stockcurve -- --owed=curve",
+      "minutes": 0.3,
+      "timeout": 5,
+      "why": [
+        "PLAN 52-10b (scripts/stockcurve.mjs): grey film at a ramp of brightnesses through",
+        "the Physical chain with the Mono stock full up, read as a densitometer reads a print",
+        "and held to Kodak TRI-X 7266's published curve (data sheet H-1-7266), with only the",
+        "exposure index and the screen's white free. A print made from the curve passes the",
+        "same fit. --owed=curve until the stock is that curve; the build takes the id out."
+      ]
     }
   ]
 }

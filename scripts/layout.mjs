@@ -24,6 +24,7 @@ import { launchChromium, port } from './chromium.mjs';
 import { deskOwedLines } from './layoutOwed.mjs';
 import { dockWindowLines } from './layoutDock.mjs';
 import { plateBarRead } from './layoutPlateBar.mjs';
+import { showGroupLines } from './layoutShowGroup.mjs';
 import { clickAt, modeSwitchX, legibility, coveredControls, statusDots, COVER_WIDTHS } from './layoutProbe.mjs';
 
 const PORT = port(4179, 'LAYOUT_PORT');
@@ -447,6 +448,8 @@ try {
       check(`on ${mode}, no control is drawn twice`, twice.length === 0,
         twice.length ? twice.join(', ') : `${drawn.length} controls`);
     }
+
+    await showGroupLines({ page, check, clickOn, settle, layoutIs });
 
     await clickOn('mode-segmented-perform');
     await settle(800);
