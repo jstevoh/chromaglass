@@ -200,13 +200,19 @@ nothing (the build step fails first).
   or a reading that is next in line up to 45 minutes (`CG_MACBUSY_PRIORITY_TURN`), where a
   film gets 15, so its step's bound is 139 minutes and its job's 165
   (`scripts/filmturn.mjs --selftest` holds the sums).
+- **Short jobs take turns between long ones** (50h-21, `scripts/macturns.mjs`): `maclock run
+  --short` is stopped after five minutes and goes ahead of long jobs that were there first,
+  one at a time, for up to ten minutes before the next long one. A job that has waited four
+  hours goes ahead of readings and films. A long job may offer a turn between two of its
+  pieces (`maclock offer`). How to use them is in `docs/mac-runner.md`; `npm run macturns`
+  holds the rules, with older copies of the script in the same line.
 - **One film at a time on the owner's Mac (the film queue)** (`scripts/maclock.mjs`, PLAN.md
   19ak-23): `launchChromium` (`scripts/chromium.mjs`), `npm run desktop`, and the standalone
   browser scripts (`caption.mjs`, `codecblip.mjs`, `detail.mjs`, `webgpu-smoke.mjs`) all
   acquire `~/cg-scratch/film.lock` in a queue (`~/cg-scratch/film.queue/`: show jobs, then readings, then films, first come first served within each) before
   launching Chromium or Electron, after waiting on any deploy mark (`macdeploy.mjs`), and
   release on exit. For an ad-hoc Playwright script outside the repo, wrap it with
-  `npm run maclock -- run -- <cmd>` (or copy `scripts/maclock.mjs` alone to
+  `npm run maclock -- run -- <cmd>` (or copy `scripts/maclock.mjs` and `scripts/macturns.mjs` to
   `~/cg-scratch/bin`); check which Mac and who holds or waits for it with `npm run maclock -- status`
   (`--json` includes `mac: { id, label, brand, model }` for scripts). Stale recovery: a lock whose `pid:` has exited is freed at once,
   and any lock older than its `timeout:` plus 60 s (or mtime for a hand-written one-line lock)

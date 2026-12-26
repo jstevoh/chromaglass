@@ -854,6 +854,19 @@
       ]
     },
     {
+      "name": "Short jobs take turns on the owner's Mac",
+      "shard": "logic",
+      "run": "npm run macturns",
+      "why": [
+        "The turns in the Mac's line (scripts/macturns.mjs, PLAN.md 50h-21): short jobs",
+        "go between long ones for at most a turn, a job past its limit of waiting goes",
+        "before readings and films, a long job may offer a turn and gets the Mac back, and",
+        "every hold and wait leaves one plain line in the log. Real processes on a",
+        "temporary lock, with the copy that was on main before this rule standing in the",
+        "same line (fixtures/maclock-old): never two jobs at once."
+      ]
+    },
+    {
       "name": "A free-space floor on the owner's Mac",
       "shard": "logic",
       "run": "npm run diskfloor -- --selftest",
