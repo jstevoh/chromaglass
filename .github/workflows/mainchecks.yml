@@ -84,7 +84,7 @@ jobs:
     name: Which reds are new
     needs: [checks]
     if: ${{ !cancelled() }}
-    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:
       contents: read

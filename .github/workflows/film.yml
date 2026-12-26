@@ -51,7 +51,7 @@ jobs:
     # `&& ''` would fall through (an empty string is false in an expression),
     # which labelled a pull request's single runner "1/6".
     name: Film (macOS) ${{ matrix.shard }}/${{ github.event_name == 'pull_request' && '1' || '6' }}
-    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","owner-mac"]') || 'macos-15' }}
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","owner-mac"]') || 'macos-15' }}
     timeout-minutes: 240
     strategy:
       fail-fast: false
@@ -86,7 +86,7 @@ jobs:
     name: The table
     needs: film
     if: always()
-    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

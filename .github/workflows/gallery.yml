@@ -64,7 +64,7 @@ jobs:
   gallery:
     name: Gallery (macOS)
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'gallery' || github.event.label.name == 'lamp-gallery'
-    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","owner-mac"]') || 'macos-15' }}
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","owner-mac"]') || 'macos-15' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -100,7 +100,7 @@ jobs:
   handpour:
     name: Hand pour (macOS)
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'gallery'
-    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","owner-mac"]') || 'macos-15' }}
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","owner-mac"]') || 'macos-15' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5

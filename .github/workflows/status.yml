@@ -12,11 +12,19 @@ name: PR status
 # open PR carried one any more, so it now runs by hand only.
 #
 # Every job says which event it answers in its `if:`, because the events are
-# now shared. The two that stop a closed PR's runs need one thing more: their
-# concurrency groups are real groups only on `closed`. On any other event they
-# name a group of their own, so a push can never join the group of the Checks
-# run it has just started and cancel it, whatever GitHub does with the group of
-# a skipped job.
+# now shared. The one that stops a closed PR's runs needs one thing more: the
+# two concurrency groups it joins are real groups only on `closed`. On any
+# other event they name a group of their own, so a push can never join the
+# group of the Checks run it has just started and cancel it, whatever GitHub
+# does with the group of a skipped job.
+#
+# Each job here takes a machine for a few seconds, and on a private repository
+# GitHub bills a job by the minute, rounded up, so four jobs of ten seconds
+# cost four minutes. On our own Macs (where these run once the repository is
+# private; docs/mac-runner.md) they cost a turn in the line instead. Either way
+# the cure is fewer jobs, so on 2026-12-26 the two that stopped a closed PR's
+# runs became one, and `green` stopped starting for a branch it had nothing to
+# say about (each is explained at its own heading below).
 #
 # ── Says a green head (jobs green, pushed) ──
 #
@@ -50,9 +58,14 @@ name: PR status
 # turns a red head green labels it then; a second green run of a head that
 # already has its comment adds no second one.
 #
-# Only for `antigravity/` branches and PRs labelled `review-owed`: Claude Code's
-# own PRs merge on green with the session that opened them watching, and a
-# comment on each would be noise in every one of their threads.
+# Only for `antigravity/` branches: Claude Code's own PRs merge on green with
+# the session that opened them watching, and a comment on each would be noise in
+# every one of their threads. The branch is asked in the job's `if:`, so no
+# machine is started to find out. It used to be asked by the script, which also
+# took a PR of any branch labelled `review-owed`; a finished run does not carry
+# its PR's labels, so asking that needs a machine every time, and about nine of
+# ten starts printed "not Antigravity's". That label is put on Antigravity's PRs
+# (docs/handoff.md), and no other branch's had carried it for a month.
 #
 # `workflow_run` runs with this repository's token whatever branch the PR came
 # from, so nothing here checks out or runs the PR's code, and the PR's title,
@@ -68,7 +81,7 @@ name: PR status
 # to print "not labelled" on each of them is a line of noise in every PR's
 # checks and a minute of ubuntu each time.
 #
-# ── A closed PR stops its runs (jobs checks, ios) ──
+# ── A closed PR stops its runs (job stop) ──
 #
 # When a pull request is merged or closed, its `Checks` and `iPhone app` runs
 # that are still queued or running have nothing left to decide: the merge has
@@ -81,8 +94,11 @@ name: PR status
 #
 # GitHub cancels a run when another run enters the same concurrency group
 # with `cancel-in-progress`, and concurrency groups are shared by every
-# workflow in the repository. So each job below joins the group the run it
-# stops is in, spelled out by hand. A PR's own runs evaluate `github.ref` to
+# workflow in the repository. So this joins the groups of the two runs it
+# stops, spelled out by hand: the whole run joins ios.yml's group (the
+# `concurrency:` under `permissions:`) and its one job joins checks.yml's. A
+# run and a job may each be in one group, which is what lets one job do what
+# took two. A PR's own runs evaluate `github.ref` to
 # `refs/pull/<n>/merge`, but the closed event of a *merged* PR does not: its
 # `github.ref` is the base branch. The first version here wrote
 # `${{ github.ref }}` on the strength of GitHub's docs, and on #234's own merge
@@ -110,8 +126,8 @@ name: PR status
 #
 # If a group's spelling changes in checks.yml or ios.yml, change it here too,
 # or this stops nothing. `npm run closedruns` (in Measure) holds the three
-# files to the same spelling before a merge, and each job below goes red after
-# one if a run it was meant to stop is still going.
+# files to the same spelling before a merge, and the job goes red after one if
+# a run it was meant to stop is still going.
 #
 # ── The hold on main (job hold) ──
 #
@@ -154,18 +170,25 @@ on:
 permissions:
   contents: read
 
+# On `closed`, the group ios.yml's run of this PR is in, which stops it; on
+# anything else a group of this run's own (the notes at the top).
+concurrency:
+  group: ${{ github.event.action == 'closed' && format('ios-refs/pull/{0}/merge', github.event.pull_request.number) || format('pr-status-idle-{0}', github.run_id) }}
+  cancel-in-progress: true
+
 jobs:
   green:
     name: Label a green head
     if: >-
       github.event_name == 'workflow_run' &&
       github.event.workflow_run.event == 'pull_request' &&
+      startsWith(github.event.workflow_run.head_branch, 'antigravity/') &&
       (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure')
     permissions:
       contents: read
       issues: write
       pull-requests: write
-    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 3
     steps:
       - name: Label and say so
@@ -187,13 +210,12 @@ jobs:
           fi
           if [ -z "$pr" ]; then echo "no open PR for this run"; exit 0; fi
 
-          view=$(gh pr view "$pr" --json state,headRefOid,headRefName,title,body,labels)
+          view=$(gh pr view "$pr" --json state,headRefOid,headRefName,title,body)
           state=$(jq -r .state <<<"$view")
           head=$(jq -r .headRefOid <<<"$view")
           ref=$(jq -r .headRefName <<<"$view")
-          owed=$(jq -r '[.labels[].name] | index("review-owed") != null' <<<"$view")
           if [ "$state" != OPEN ]; then echo "#$pr is $state"; exit 0; fi
-          case "$ref" in antigravity/*) ;; *) [ "$owed" = true ] || { echo "#$pr: not Antigravity's, no review owed"; exit 0; } ;; esac
+          case "$ref" in antigravity/*) ;; *) echo "#$pr: not Antigravity's"; exit 0 ;; esac
           if [ "$head" != "$RUN_SHA" ]; then
             echo "#$pr: this run tested $RUN_SHA, the head is now $head; the head's own run decides"
             exit 0
@@ -208,7 +230,9 @@ jobs:
             exit 0
           fi
 
-          item=$(jq -r '.body // ""' <<<"$view" | grep -m1 -oiP '^\s*plan item:\s*\K\S+' || true)
+          # jq and not `grep -P`, which macOS does not have: there it would
+          # fail, be swallowed, and name every PR by its title instead.
+          item=$(jq -r '[(.body // "" | split("\n"))[] | capture("^\\s*plan item:\\s*(?<i>\\S+)"; "i").i][0] // ""' <<<"$view")
           if [ -z "$item" ]; then item=$(jq -r .title <<<"$view" | sed -n 's/^\([^: ]*\):.*/\1/p'); fi
           item=$(printf '%s' "$item" | tr -cd 'A-Za-z0-9.-' | cut -c1-24)
           line="READY #$pr ${item:-none} head $head"
@@ -232,7 +256,7 @@ jobs:
       contents: read
       issues: write
       pull-requests: write
-    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 2
     steps:
       - name: Take the label off
@@ -242,69 +266,45 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: gh pr edit "$PR" --remove-label ready-for-review
 
-  # Each job joins its group, which is all the cancelling there is, then looks:
-  # it waits for the stopped run to end and fails if any run of that workflow
-  # on the PR's head is still queued or running three minutes later. Without
-  # this a group spelt wrong, or a GitHub behaviour this relies on changing,
-  # would leave every job here green and every stale run going.
-  checks:
-    name: Stop its Checks
+  # Joining the two groups is all the cancelling there is; then it looks. It
+  # waits for the stopped runs to end and fails if any run of either workflow on
+  # the PR's head is still queued or running three minutes later. Without this a
+  # group spelt wrong, or a GitHub behaviour this relies on changing, would
+  # leave the job green and every stale run going.
+  stop:
+    name: Stop its runs
     if: github.event_name == 'pull_request' && github.event.action == 'closed'
-    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       actions: read
     concurrency:
-      group: ${{ github.event.action == 'closed' && format('checks-Checks-refs/pull/{0}/merge', github.event.pull_request.number) || format('pr-status-idle-{0}', github.run_id) }}
+      group: ${{ github.event.action == 'closed' && format('checks-Checks-refs/pull/{0}/merge', github.event.pull_request.number) || format('pr-status-idle-job-{0}', github.run_id) }}
       cancel-in-progress: true
     env:
       GH_TOKEN: ${{ github.token }}
-      WORKFLOW: checks.yml
-      GROUP: checks-Checks-refs/pull/${{ github.event.pull_request.number }}/merge
+      PR: ${{ github.event.pull_request.number }}
       HEAD: ${{ github.event.pull_request.head.sha }}
     steps:
+      # It looks at once, and waits only while something is still going: most
+      # PRs close with nothing running, and those give the machine back in a
+      # second or two. A run it has just stopped still reads as going for a few
+      # seconds, so the first look can only err towards waiting.
       - name: Nothing of it is left queued or running
         run: |
-          echo "PR #${{ github.event.number }} closed; joined $GROUP to stop its $WORKFLOW runs on ${HEAD:0:7}."
-          for _ in $(seq 18); do
-            sleep 10
-            left=$(curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
-              "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/runs?event=pull_request&head_sha=$HEAD&per_page=30" \
-              | jq -r '[.workflow_runs[] | select(.status != "completed") | .html_url] | join(" ")')
-            [ -z "$left" ] && { echo "No $WORKFLOW run on ${HEAD:0:7} is queued or running."; exit 0; }
+          echo "PR #$PR closed; joined the groups of its checks.yml and ios.yml runs on ${HEAD:0:7} to stop them."
+          for try in $(seq 19); do
+            left=""
+            for workflow in checks.yml ios.yml; do
+              left+=$(curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+                "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?event=pull_request&head_sha=$HEAD&per_page=30" \
+                | jq -r '.workflow_runs[] | select(.status != "completed") | .html_url + " "')
+            done
+            [ -z "$left" ] && { echo "No run of either on ${HEAD:0:7} is queued or running."; exit 0; }
             echo "Still going: $left"
+            [ "$try" = 19 ] || sleep 10
           done
-          echo "::error::$WORKFLOW runs on ${HEAD:0:7} still going three minutes after joining $GROUP: $left"
-          exit 1
-
-  ios:
-    name: Stop its iPhone app build
-    if: github.event_name == 'pull_request' && github.event.action == 'closed'
-    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
-    timeout-minutes: 5
-    permissions:
-      actions: read
-    concurrency:
-      group: ${{ github.event.action == 'closed' && format('ios-refs/pull/{0}/merge', github.event.pull_request.number) || format('pr-status-idle-{0}', github.run_id) }}
-      cancel-in-progress: true
-    env:
-      GH_TOKEN: ${{ github.token }}
-      WORKFLOW: ios.yml
-      GROUP: ios-refs/pull/${{ github.event.pull_request.number }}/merge
-      HEAD: ${{ github.event.pull_request.head.sha }}
-    steps:
-      - name: Nothing of it is left queued or running
-        run: |
-          echo "PR #${{ github.event.number }} closed; joined $GROUP to stop its $WORKFLOW runs on ${HEAD:0:7}."
-          for _ in $(seq 18); do
-            sleep 10
-            left=$(curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
-              "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/runs?event=pull_request&head_sha=$HEAD&per_page=30" \
-              | jq -r '[.workflow_runs[] | select(.status != "completed") | .html_url] | join(" ")')
-            [ -z "$left" ] && { echo "No $WORKFLOW run on ${HEAD:0:7} is queued or running."; exit 0; }
-            echo "Still going: $left"
-          done
-          echo "::error::$WORKFLOW runs on ${HEAD:0:7} still going three minutes after joining $GROUP: $left"
+          echo "::error::runs on ${HEAD:0:7} still going three minutes after joining their groups: $left"
           exit 1
 
   hold:
@@ -313,7 +313,7 @@ jobs:
     concurrency:
       group: main-hold
       cancel-in-progress: false
-    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read

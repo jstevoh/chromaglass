@@ -139,7 +139,7 @@ jobs:
     # what needs it (the Latest deploy).
     # So does a run that only frees storage (`hosting-space`).
     if: ${{ !inputs.promote && inputs.free_space != 'list' && inputs.free_space != 'delete' }}
-    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     permissions:
       contents: read
       # write: the last two steps here may dispatch sweep.yml and
@@ -216,7 +216,7 @@ jobs:
     # hung it held the group above, so no other merge could be published. With no
     # bound here GitHub's own is six hours.
     timeout-minutes: 15
-    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     # Where FIREBASE_SERVICE_ACCOUNT lives (step 3 at the top): main only.
     environment: firebase-live
     permissions:
@@ -309,7 +309,7 @@ jobs:
       cancel-in-progress: false
     # The same bound for the same reason: it holds the same group.
     timeout-minutes: 15
-    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     environment: firebase-live
     permissions:
       contents: read
@@ -413,7 +413,7 @@ jobs:
       group: firebase-hosting-live
       cancel-in-progress: false
     timeout-minutes: 15
-    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     environment: firebase-live
     permissions:
       contents: read

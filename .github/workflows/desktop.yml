@@ -138,7 +138,7 @@ jobs:
     # lines). A release's run by hand still runs all of it before it publishes,
     # and `scripts/macretry.mjs --selftest` holds this line to a run by hand.
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.promote == '' && (inputs.release || !inputs.native_release) }}
-    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","owner-mac"]') || 'macos-15' }}
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","owner-mac"]') || 'macos-15' }}
     # 75, not 40: the first signed builds (2026-10-27) spent most of their time
     # waiting on Apple's notary service, not building. The pull request's run took
     # 38 minutes, notarisation returning at minute 36, and a Run workflow started
@@ -339,7 +339,7 @@ jobs:
     name: Mac app (release)
     needs: build
     if: ${{ inputs.release && github.ref == 'refs/heads/main' }}
-    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: write
@@ -408,7 +408,7 @@ jobs:
     # handed older behaviour by AppKit and WebKit on a newer system. GitHub's newest image
     # carries Xcode 26.6 and the macOS 26.5 SDK (its readme, 2026-11-30), so what it packs
     # is proven for packing, signing and opening, and the build that ships is the owner's.
-    runs-on: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","owner-mac"]') || github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","owner-mac"]') || 'macos-26' }}
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","owner-mac"]') || (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","owner-mac"]') || 'macos-26' }}
     # Notarization twice (the app, then the .dmg) on a slow day for Apple's queue: the
     # Electron job's reasons for 75 minutes, with room for the second round trip.
     timeout-minutes: 90
@@ -606,7 +606,7 @@ jobs:
     name: Native Mac app (release)
     needs: native
     if: ${{ inputs.native_release && github.ref == 'refs/heads/main' }}
-    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: write
@@ -664,7 +664,7 @@ jobs:
   promote:
     name: Mac apps (make a held release live)
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.promote != '' && github.ref == 'refs/heads/main' }}
-    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: write
