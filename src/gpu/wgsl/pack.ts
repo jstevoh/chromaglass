@@ -18,7 +18,7 @@
  * look while lifting the absorbance cap past 60,000 and removing 8-bit banding.
  */
 
-import { AIR_FILL_WGSL } from './airFill';
+import { AIR_FILL_WGSL } from './airFill.ts';
 
 export const PACKED_DYE_FORMAT = 'rgba16float' as const;
 

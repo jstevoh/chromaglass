@@ -33,7 +33,20 @@ bubble (in square cells, all twelve together).
 | all twelve, off a plate with no bubble | 187.5 | 41.4 | 115.3 |
 | worst ring in plain oil, 0.7 to 2.5 cells, levels (bar 12) | 1.3 | 1.4 | 58.1 |
 
-The film, and what the fill costs on a GPU, are owed: `docs/plan/needs/38h-16ck-bigger-bubble-film.md`.
+**The film** (the owner's Mac, both builds on the 384 grid, Fizz 0.5 and 1, normal zoom). Bubbles flagged
+with a bright patch beside them, by the measure 38h-16cj used, with the same circle where no bubble is:
+
+| radius, cells | before | after | no bubble there, before / after |
+|---|---|---|---|
+| 0.7 to 1.0 | 5 of 140 (4%) | 1 of 149 (1%) | 3% / 6% |
+| 1.0 to 1.2 | 19 of 178 (11%) | 8 of 187 (4%) | 1% / 2% |
+| 1.2 and up | 113 of 560 (20%) | 39 of 539 (7%) | 3% / 3% |
+
+The measure also flags a drop's real edge. Looked at one by one with the labels hidden, smears went from
+80 of 596 bubbles to 1 of 580 in the Fizz 1 pair (some tiles had been seen before, so not fully blind).
+At 2x the soft dark lobes round bubbles in coloured liquid are mostly gone by eye; the measure does not
+see them (4.4% for both builds). What stays at 2x: small dark blocky marks where a bubble sits by a
+drop's grey wall, smaller than before.
 
 **Checks that had the copy built in.** Three checks read the liquid by a rim, and each assumed the copy
 or the unfilled hole:
@@ -56,13 +69,18 @@ or the unfilled hole:
   with no air. It draws a faint pale arc, on the old shader too. The solver should push that dye out
   ahead of the rim, not thin it.
 - **38h-16co** (S, open): the fill reads up to 49 texels of air and 25 of each field, in the cells by a
-  bubble only. What that costs on a GPU is not read yet.
+  bubble only. On the Mac it adds about 0.03 ms a frame (pack pass 0.020 to 0.050 ms;
+  the plate pass 4.6 and 4.5 ms). A phone's GPU has not been read.
+
+- **38h-16cp** (S, open): at 2x zoom small dark blocky marks remain where a bubble sits by a drop's grey
+  wall, on film with 38h-16ck in. Older than it, and larger before it.
 
 ## Notes
 - **38h-16cm** is easy now: the rim's colour (`holeB`) reads three texels out to clear a hole that is no
   longer there, so it can read at the rim.
 - **38h-16aw** (pale hard patches in the dye itself) is not touched by this. It is in the dye the solver
-  hands over, bubbles or none.
+  hands over, bubbles or none. On film about 10% of bubbles have such a patch touching, against 4% of the
+  same circles with no bubble, and they stand out more with the smears gone.
 - **38h-16ck**: not covered by `npm run bubblebeside` are a bubble pressed against another, and one carried faster than
   0.1 cells a step. At 0.3 the lab's reading is the oil body's own edge, on the old shader and the new
   alike, so it says only that the two are equal there.
