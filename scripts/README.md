@@ -13,6 +13,7 @@ The checks, one script per check (about 265 `.mjs` files), and the helpers they 
 - `engineside.mjs`: `engineSide(page)`, `engineOf(page)` (the same side, for a helper given only the page), `engineSideOf(target)` (a side passed through, or a bare page read where its address says its engine is: what `recorder.mjs`'s `untilRunning` takes, 50c-2f), `onWorker()`, `workerQuery()`: where a harness reads the engine (the page, or its worker under `-- --worker`, `?engine=worker`), so a harness reads `readField`, `fluids` and the governor whole on either path (50c-2c).
 - `frame.mjs`: `installFrameReader`, `waitForShow`, `settlePlate`, `frameOf`: photograph the plate and wait on the solver (on the worker path, `__cgFrame`/`__cgShot` take the worker's `grabFrame`, 50c-2d).
 - `lab.mjs`: `openLab`: the solver in a page with no canvas (`lab-entry.ts`).
+- `mazegrid.mjs`: `gridInside`: whether a grid is printed through the solid ferrofluid (`physics`, `maze`); `GRID_BACK`: the `openLab` plugin that puts the grid back, for the control.
 
 ## Kinds of check
 
