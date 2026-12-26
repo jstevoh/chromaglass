@@ -1,8 +1,11 @@
 /**
  * The Mac app's download, and what the app's updater found (PLAN.md 13-update).
  *
- * The download is the newest GitHub Release of this repo, which desktop.yml
- * publishes when the owner asks for a release. The .dmg has the same name in
+ * The download is the newest release of `chromaglass-releases`, a repository that
+ * holds the finished downloads and nothing else, so the link opens for anyone
+ * whether or not this repository's source is public (19ak-96). desktop.yml makes a
+ * release here when the owner asks for one, and that repository's own job copies it
+ * over, checking every file's SHA-256. The .dmg has the same name in
  * every release (dmg.artifactName in desktop/electron-builder.config.cjs), so
  * this one link always gives the newest, and a release never needs the site
  * deployed again to be found. The owner chose a public file (2026-10-25): the
@@ -14,8 +17,8 @@
 import { SHOW_PATH } from './showPath';
 import { getActiveLicenseInfo } from './tierGates';
 
-export const MAC_DOWNLOAD_URL = 'https://github.com/jstevoh/chromaglass/releases/latest/download/ChromaGlass-mac-arm64.dmg';
-export const MAC_RELEASES_URL = 'https://github.com/jstevoh/chromaglass/releases';
+export const MAC_DOWNLOAD_URL = 'https://github.com/jstevoh/chromaglass-releases/releases/latest/download/ChromaGlass-mac-arm64.dmg';
+export const MAC_RELEASES_URL = 'https://github.com/jstevoh/chromaglass-releases/releases';
 
 /**
  * Whether the download is signed with a Developer ID and notarised (13.1-sign).

@@ -53,7 +53,7 @@ terminal show is still `CHROMAGLASS_LICENSE_KEY=cg1.… npm run show`.
 ## Getting the app
 
 **The download.** The newest release is always at
-<https://github.com/jstevoh/chromaglass/releases/latest/download/ChromaGlass-mac-arm64.dmg>,
+<https://github.com/jstevoh/chromaglass-releases/releases/latest/download/ChromaGlass-mac-arm64.dmg>,
 which is what the site's Download for Mac (Profile & Store, for Pro, and the
 landing page) links to. Open it and drag ChromaGlass into Applications.
 
