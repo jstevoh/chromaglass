@@ -167,7 +167,8 @@ struct BlitOut {
  *   the gate    the frame wanders a fraction of a pixel, and its edge is a
  *               soft rounded rectangle rather than the screen's corners
  *   the curve   a toe and a shoulder: shadows compress, highlights roll off,
- *               and nothing clips to flat white the way a digital frame does
+ *               and nothing clips to flat white the way a digital frame does;
+ *               Mono (kind 4) uses Kodak TRI-X Reversal 7266's published curve
  *   the dyes    a per-channel crossover, which is what gives each stock its
  *               cast, and a saturation response that is not flat
  *   the grain   dye clouds, per channel, heaviest in the mid-tones, re-rolled
@@ -181,6 +182,21 @@ struct BlitOut {
  * (No backticks in this comment: one inside a WGSL comment ends the
  * TypeScript template literal holding it.)
  */
+// Kodak TRI-X Reversal Film 7266, technical data sheet H-1-7266 (March 2022:
+// daylight 1/50 s, reversal process D-94A at 24 C, diffuse visual density).
+// The 16 points sit straight in trix7266Density below, so the fit error to the
+// published table is 0.000 D (the sheet's graph line itself reads to ~0.02 D).
+const TRIX_7266_LOG_H0 = -3.1;
+const TRIX_7266_LOG_STEP = 0.2;
+// Clear film base prints as screen white (1.0): projecting a reversal strip
+// puts Dmin at the open gate, and Dmax (2.586) at 10^-(2.586 - 0.213) = 0.00424.
+const TRIX_7266_DMIN = 0.213;
+// One exposure-index shift along log10 exposure: places 18% mid-grey (log10 0.18
+// = -0.745) at log10 H = -1.30 (0.05 lux-s, 10 / 200 for EI 200), where the curve
+// prints D = 0.862 (linear 0.224, byte ~129/255), bare lamp white 1.0 at D = 0.260
+// (byte ~243/255), and bright highlights reach clear base at ~2.85 lamps.
+const TRIX_7266_EXPOSURE_SHIFT = -0.555;
+
 export const STOCK_PASS_WGSL = `${HEAD}${FX_RANDOM_WGSL}${PHYSICAL_WGSL}
 
 /** The stock's own character: lift, gain, gamma, and a per-channel crossover. */
@@ -216,14 +232,28 @@ fn stockOf(kind: i32) -> Stock {
     s.lift = vec3f(0.030, 0.022, 0.018);
     s.gain = vec3f(1.09, 1.00, 0.88);
     s.gamma = 1.02; s.sat = 0.94; s.toe = 0.22; s.shoulder = 0.70;
-  } else if (kind == 4) {
-    // Monochrome reversal, toned: the saturation goes to nothing and the
-    // gain carries the tone.
-    s.lift = vec3f(0.010, 0.010, 0.014);
-    s.gain = vec3f(1.05, 1.00, 0.92);
-    s.gamma = 1.18; s.sat = 0.0; s.toe = 0.12; s.shoulder = 0.82;
   }
+  // Kind 4 (Mono) bypasses stockOf in fs and prints Kodak TRI-X Reversal 7266
+  // from trix7266Density directly in linear scene light (PLAN 52-10b).
   return s;
+}
+
+/*
+  Kodak TRI-X Reversal Film 7266 diffuse visual density against log10 exposure
+  (data sheet H-1-7266, March 2022, daylight 1/50 s, process D-94A at 24 C).
+  Log exposures run from -3.1 to -0.1 in 0.2 steps; values outside hold the
+  published Dmax (2.586) and Dmin (0.213). Linear interpolation matches the
+  published table with 0.000 D fit error (reading error of the printed graph
+  is ~0.02 D).
+*/
+fn trix7266Density(logH: f32) -> f32 {
+  var d = array<f32, 16>(
+    2.586, 2.581, 2.576, 2.564, 2.507, 2.381, 2.109, 1.687,
+    1.245, 0.862, 0.573, 0.397, 0.302, 0.244, 0.224, 0.213,
+  );
+  let t = clamp((logH - (${TRIX_7266_LOG_H0.toFixed(1)})) / ${TRIX_7266_LOG_STEP.toFixed(1)}, 0.0, 15.0);
+  let i = min(i32(t), 14);
+  return mix(d[i], d[i + 1], t - f32(i));
 }
 
 /*
@@ -246,8 +276,6 @@ fn curve(x: f32, toe: f32, shoulder: f32) -> f32 {
   let amt = clamp(U.stock, 0.0, 1.0);
   if (amt <= 0.001) { return vec4f(tex2(picture, in.uv).rgb, 1.0); }
 
-  let s = stockOf(U.stockType);
-
   /*
     The gate wanders. A projector does not hold a frame perfectly still — the
     pin registers it and the film breathes — and a fraction of a pixel is
@@ -259,23 +287,41 @@ fn curve(x: f32, toe: f32, shoulder: f32) -> f32 {
     fxRand(vec2u(13u, 17u), U.stockFrame, U.seed) - 0.5);
   let uv = in.uv + wob * U.stockWeave / max(U.resolution, vec2f(1.0));
 
-  /*
-    The stock's numbers (lift, the curve's toe and shoulder, its gamma) were
-    set on display values, so on Physical the light is encoded for them
-    without a clamp and decoded after (PLAN 52-2). What that changes is what
-    the curve is given: a highlight at four lamps arrives at 1.88 and rides
-    the shoulder, which is what the shoulder was written for and never saw
-    (the display cut everything at 1 before it).
-  */
   var c = tex2(picture, uv).rgb;
-  if (physicalOn()) { c = physDisplay(c * ${PHYSICAL_EXPOSURE.toFixed(4)}); }
+  var grey: f32;
+  if (U.stockType == 4) {
+    /*
+      Mono prints Kodak TRI-X Reversal 7266 directly from linear scene light
+      before anything bends it (PLAN 52-10b). Clear film base (Dmin) maps to
+      screen white 1.0. Because grain, gate and the return below work in display
+      values (and Physical decodes back before the finish encodes once at
+      1/2.2), physDisplay here only hands the screen light into that shared tail.
+    */
+    let lin = select(physLight(c), max(c, vec3f(0.0)), physicalOn());
+    let expo = dot(lin, vec3f(0.2126, 0.7152, 0.0722));
+    let logH = log2(max(expo, 1e-10)) * 0.3010299956639812 + (${TRIX_7266_EXPOSURE_SHIFT.toFixed(3)});
+    let trans = pow(10.0, -(trix7266Density(logH) - ${TRIX_7266_DMIN.toFixed(3)}));
+    c = physDisplay(vec3f(trans));
+    grey = c.g;
+  } else {
+    let s = stockOf(U.stockType);
+    /*
+      The stock's numbers (lift, the curve's toe and shoulder, its gamma) were
+      set on display values, so on Physical the light is encoded for them
+      without a clamp and decoded after (PLAN 52-2). What that changes is what
+      the curve is given: a highlight at four lamps arrives at 1.88 and rides
+      the shoulder, which is what the shoulder was written for and never saw
+      (the display cut everything at 1 before it).
+    */
+    if (physicalOn()) { c = physDisplay(c * ${PHYSICAL_EXPOSURE.toFixed(4)}); }
 
-  // The dyes: a per-channel crossover is what a stock's cast actually is.
-  c = (c + s.lift) * s.gain;
-  c = vec3f(curve(c.r, s.toe, s.shoulder), curve(c.g, s.toe, s.shoulder), curve(c.b, s.toe, s.shoulder));
-  c = pow(max(c, vec3f(0.0)), vec3f(s.gamma));
-  let grey = dot(c, vec3f(0.299, 0.587, 0.114));
-  c = mix(vec3f(grey), c, s.sat);
+    // The dyes: a per-channel crossover is what a stock's cast actually is.
+    c = (c + s.lift) * s.gain;
+    c = vec3f(curve(c.r, s.toe, s.shoulder), curve(c.g, s.toe, s.shoulder), curve(c.b, s.toe, s.shoulder));
+    c = pow(max(c, vec3f(0.0)), vec3f(s.gamma));
+    grey = dot(c, vec3f(0.299, 0.587, 0.114));
+    c = mix(vec3f(grey), c, s.sat);
+  }
 
   /*
     Grain, per channel and heaviest in the mid-tones.

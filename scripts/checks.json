@@ -10005,7 +10005,7 @@
     {
       "name": "The black-and-white stock prints its published characteristic curve",
       "shard": "lab16",
-      "run": "npm run stockcurve -- --owed=curve",
+      "run": "npm run stockcurve",
       "minutes": 0.3,
       "timeout": 5,
       "why": [
