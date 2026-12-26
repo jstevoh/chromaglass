@@ -721,7 +721,7 @@ const lookStillsApi = {
 
       const bubbleAmt = Math.max(0, Math.min(1, picSettings.bubbles ?? 0));
       const fizz = Math.max(0, Math.min(1, picSettings.bubbleFizz ?? 0));
-      const shown = Math.max(bubbleAmt, fizz > 0 ? 0.3 + 0.7 * fizz : 0); // engine/frame/present.ts
+      const shown = Math.max(bubbleAmt, fizz > 0 ? 0.3 : 0); // engine/frame/present.ts
       const bubbleCount = shown > 0 ? bubbles.pack() : 0;
       bubbleDebug = { count: Math.min(MAX_BUBBLES, bubbleCount), strength: shown > 0 ? Math.min(0.9, 0.35 + shown * 0.8) : 0 };
       const [rockLx, rockLy] = lampRock(rock, picSettings.plateRock, roomSway(picSettings));

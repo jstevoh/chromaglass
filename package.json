@@ -275,6 +275,7 @@
     "dish": "node scripts/dish.mjs",
     "turntable": "node --experimental-strip-types scripts/turntable.mjs",
     "gap": "node scripts/gap.mjs",
+    "bindcount": "node scripts/bindcount.mjs",
     "picturepalette": "node scripts/picturepalette.mjs",
     "airedge": "node scripts/airedge.mjs",
     "rimpin": "node scripts/rimpin.mjs",

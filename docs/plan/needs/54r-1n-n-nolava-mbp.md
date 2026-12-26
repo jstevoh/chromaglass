@@ -1,13 +1,15 @@
-# 54r-1n-n: the native app holds its memory through a show with Lava Lamp on hold
+# 54r-1n-n: which kind of memory climbs in the native app's page over three hours?
 Need: mac
 Mac: mbp
-Item: 54r-1n-n, 54r-1n
-Run: npm run nativesoak -- --minutes 60 (the default cycle: classic, soap-film, oil-and-water, chemical-clock, ferro-paint, six-minute looks), then 180 minutes with the stream and the recorder off once nativesoak has its show mode (54r-1n-g, PR 2102)
-Waits: WebContent's footprint and WebKit Malloc grow under 50 MB an hour over the run (footprint every minute), with no heap, vmmap or leaks probes during it
+Item: 54r-1n-n, 54r-1n, 13-native-11
+Run: npm run nativesoak -- --show --minutes 180
+Waits: the page's whole `footprint` table (every category, not totals) saved once a minute beside the run, to name what the late steps are made of; the bar is footprint and WebKit Malloc each under 50 MB an hour
 Added: 2026-12-25
 
-The show's looks without Lava Lamp, the switch the leak hunt found growing (54r-1n). The first
-60-minute reading was queued on the MacBook Pro for 2026-12-24 5:25 PM PT at ba8e22293 (this PR's
-fixes without the hide; the looks were passed by hand), output in ~/cg-scratch/leak-looks/nolava-60/.
-The 3 h run is the native cut's own gate: at this PR's merge or later, with the projector either
-plugged in for the whole run or not at all.
+Under the film lock with `--timeout 12600`, and no heap, vmmap or leaks during it. `footprint` is safe.
+
+Read twice so far, both over the bar on footprint. 12-24, 60 minutes at `ba8e22293`, stream on:
+WebKit Malloc +38 MB an hour, footprint about +100. 12-25, 180 minutes at `1b152166c`, `--show`: the
+soak itself passed; Malloc +46.5, footprint +84.8, most of it in a step of 79 MB (Malloc) at minute
+120 and one of 171 MB (not Malloc) at minute 162. Only totals were kept, so neither step has a name
+(plan log `docs/plan/log/2026-12/26-native-show-soak-growth.md`).

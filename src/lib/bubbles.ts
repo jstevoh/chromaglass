@@ -526,7 +526,7 @@ export class BubbleField {
    * pocket at the same size, now the plate's to move. It is not inflated as
    * a `spawn` is, because it has already grown to this. It is not held to
    * `spawn`'s sixth of the plate either: how much air fizz may make is the
-   * dial's to say (`COVER_FULL`), and the gas that made this bead has already
+   * dial's to say (`FULL_WIDTH`), and the gas that made this bead has already
    * been let into the dish. Refused here at a sixth, the few large bubbles at
    * the top of the dial took all the gas and no small ones were left between
    * them (17 on the plate at thirty seconds where there was room for 96).

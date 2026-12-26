@@ -12,11 +12,11 @@ import { followDawInstance } from '../../app/dawNow';
 import { Slider } from './controls';
 import type { SectionCtx } from './props';
 import type { AudioData } from '../../hooks/useAudioAnalyzer';
-import { musicRouteOf, withMusicRoute, ROUTE_ROLES } from '../../lib/musicCords';
+import { musicRouteOf, withMusicRoute } from '../../lib/musicCords';
 import type { AudioFeature } from '../../types';
 import { useInputLost } from '../../app/inputLostNow';
 
-type MusicRoute = keyof typeof ROUTE_ROLES;
+type MusicRoute = 'velocity' | 'density' | 'color';
 /** What each coarse route's cords are, for its label. */
 const ROUTE_NAMES: Record<MusicRoute, string> = { velocity: 'the press', density: 'the pulse', color: 'the bottle' };
 import { useEarView, type EarView } from '../../hooks/useEarView';
