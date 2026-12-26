@@ -34,8 +34,14 @@ import { readFileSync } from 'node:fs';
  *
  * Only a cell whose whole five by five (all that the two passes read) is
  * ferrofluid is counted, since an edge is as sharp as a grid and is meant to
- * be there. `inner` is how many that was: a check asks for some, or a plate
- * with no solid black on it would pass by having nowhere to look.
+ * be there. Cracks up to two cells wide are closed before that is asked: a
+ * grid so deep that its lines fell under half full would otherwise count as
+ * edges, take every cell near it out of the reading and pass. (Lines of 0.55
+ * laid on seven tenths of a clean maze read 0.0066 without the closing.)
+ * `inner` is how many cells that was: a check asks for some, or a plate with
+ * no solid black on it would pass by having nowhere to look. A wall under
+ * five cells across is never read, and at 480 steps that is about a fifth of
+ * the ferrofluid.
  *
  * It takes no imports and closes over nothing, because the checks hand its
  * text to the lab's page.
@@ -52,12 +58,20 @@ export function gridInside({ n, data }) {
     return out;
   };
   const twice = rough(rough(data));
+  // The ferrofluid with its cracks closed: grown by a cell, then taken back in by one.
+  const reach = (m, r, all) => {
+    const out = new Uint8Array(n * n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      let k = 0;
+      for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) k += at(m, x + i, y + j);
+      out[x + y * n] = k >= (all ? (2 * r + 1) ** 2 : 1) ? 1 : 0;
+    }
+    return out;
+  };
+  const black = reach(reach(Uint8Array.from(data, (v) => (v > 0.5 ? 1 : 0)), 1, false), 1, true);
+  const deep = reach(black, 2, true);
   let sum = 0, inner = 0;
-  for (let y = 2; y < n - 2; y++) for (let x = 2; x < n - 2; x++) {
-    let least = 1;
-    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) least = Math.min(least, data[x + i + (y + j) * n]);
-    if (least > 0.5) { sum += Math.abs(twice[x + y * n]); inner++; }
-  }
+  for (let i = 0; i < n * n; i++) if (deep[i]) { sum += Math.abs(twice[i]); inner++; }
   return { grid: 2 * sum / Math.max(1, inner), inner };
 }
 
