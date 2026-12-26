@@ -245,6 +245,8 @@
     "jittermarks": "node scripts/jittermarkstest.mjs",
     "macbars": "node scripts/macbars.mjs --selftest",
     "framecost": "node scripts/framecost.mjs",
+    "gpugone": "npm run build && PW_WEBGPU=1 node scripts/gpugone.mjs",
+    "gpuladder": "esbuild scripts/gpuladder.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/gpuladder.mjs && node node_modules/.cache/gpuladder.mjs",
     "lossdark": "esbuild scripts/lossdark.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/lossdark.mjs && node node_modules/.cache/lossdark.mjs",
     "ahead": "esbuild scripts/ahead.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/ahead.mjs && node node_modules/.cache/ahead.mjs",
     "displayname": "node scripts/displaytest.mjs",

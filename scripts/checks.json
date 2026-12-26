@@ -2098,6 +2098,19 @@
       ]
     },
     {
+      "name": "The show asks for its GPU for longer than Chrome refuses one",
+      "shard": "logic",
+      "run": "npm run gpuladder -- --owed=last",
+      "why": [
+        "PLAN 54r-4f: the engine's own startDevice on a made clock and a made GPU.",
+        "After two crashes close together Chrome refuses an adapter for 120.2 s;",
+        "the eight asks end at 121 s, and at 120.0 s when both devices were lost",
+        "young, on the page with the buttons just as the GPU is back. Controls: a",
+        "GPU back at 40 s, one there at once, and one gone for good, which must",
+        "still reach the page inside 200 s. --owed=last fails the day it passes."
+      ]
+    },
+    {
       "name": "The plate fades up from the first picture after a GPU loss",
       "shard": "logic",
       "run": "npm run lossdark",
@@ -9395,6 +9408,26 @@
         "Play or the landing films without at() 9/10 (line 3), a root worker",
         "that deletes every cache 9/10 (4b), the TV route read from the raw",
         "pathname 9/10 (2b /tv). Two vite builds, about 30 s."
+      ]
+    },
+    {
+      "name": "What a performer reads while the GPU is gone",
+      "shard": "browser3",
+      "run": "node scripts/gpugone.mjs --owed=count,over,retry,reload",
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "timeout": 10,
+      "why": [
+        "PLAN 55-20a, 55-20b, 55-20h: the built app on software WebGPU, its",
+        "adapter refused or silent once it has drawn. Owed until built: the",
+        "caption says how long is left and is right (count), nothing is printed",
+        "across the GPU-stopped page or its buttons (over), Try again against a",
+        "GPU still gone brings the page or a time back within 12 s (retry), and a",
+        "reload is not told to change browsers (reload). Controls: the page comes",
+        "up, a GPU handed back clears it, a machine that never drew still gets the",
+        "first-run page, and the stored log holds the load that drew. An owed line",
+        "that passes fails the run."
       ]
     },
     {
