@@ -68,6 +68,8 @@ export interface EditDoor {
   capture?: () => { controls: Partial<Record<keyof VisualizerSettings, number>>; rides: (keyof VisualizerSettings)[] };
   /** The room's switches a set list file asks for (its show block, PLAN 37x-12e), given to the room's settings as the Set panel's import gives them. */
   room?: (show: SetListShow) => void;
+  /** What those switches hold now beside the settings snapshot they came from, so Undo's mirror works across unrendered writes (PLAN 37x-12e-e). */
+  readRoom?: () => { base: unknown; show: SetListShow };
 }
 
 /** The ops that read: they change nothing and are not on Undo's list (as the guard's EDIT_READS). */
@@ -81,7 +83,7 @@ const MOMENTS_DEFAULT: PaceMoment[] = ['pour', 'burst', 'dyes'];
 export type EditAnswer = { ok: true; data?: unknown } | { ok: false; reason: string };
 
 let door: EditDoor | null = null;
-export function setEditDoor(d: EditDoor | null): void { door = d; mSet = mSaved = mSeqs = mSel = null; }
+export function setEditDoor(d: EditDoor | null): void { door = d; mSet = mSaved = mSeqs = mSel = mRoom = null; }
 
 type Mirror<T> = { base: T; after: T } | null;
 let mSet: Mirror<SetList> = null;
@@ -89,19 +91,43 @@ let mSaved: Mirror<SetList[]> = null;
 let mSeqs: Mirror<ShowSequence[]> = null;
 /** The sequence chosen: a `new` then an `add_stage` naming none, before a render, adds to the new one. */
 let mSel: Mirror<string> = null;
+/** The room switches written over the last settings snapshot, until React renders a new snapshot. */
+let mRoom: { base: unknown; show: SetListShow } | null = null;
 /** A sequence's id that two made in one millisecond cannot share. */
 let seqCount = 0;
 const newSeqId = () => `seq-${Date.now().toString(36)}-a${(seqCount++).toString(36)}`;
 const fresh = <T>(raw: T, m: Mirror<T>): T => (m && m.base === raw ? m.after : raw);
 
 /** One edit's parts, as they were before it and as it left them. */
-interface Kept { set?: [SetList, SetList]; saved?: [SetList[], SetList[]]; user?: [ShowSequence[], ShowSequence[]] }
+interface Kept { set?: [SetList, SetList]; saved?: [SetList[], SetList[]]; user?: [ShowSequence[], ShowSequence[]]; room?: [SetListShow, SetListShow] }
 const kept: (Kept | null)[] = [];
 
 const ok = (data?: unknown): EditAnswer => (data === undefined ? { ok: true } : { ok: true, data });
 const no = (reason: string): EditAnswer => ({ ok: false, reason });
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const lc = (s: string) => s.trim().toLowerCase();
+
+/** A room snapshot cut down to the keys a show block names, in that block's key order. */
+function pickShow(room: SetListShow | undefined, show: SetListShow): SetListShow {
+  const out: SetListShow = {};
+  for (const k of Object.keys(show) as (keyof SetListShow)[]) {
+    if (room && room[k] !== undefined) out[k] = room[k];
+  }
+  return out;
+}
+
+const readRoom = (d: EditDoor): SetListShow | undefined => {
+  const r = d.readRoom?.();
+  if (!r) return undefined;
+  return mRoom && mRoom.base === r.base ? { ...r.show, ...mRoom.show } : r.show;
+};
+
+const noteRoom = (d: EditDoor, show: SetListShow) => {
+  const r = d.readRoom?.();
+  if (!r) return;
+  const pending = mRoom && mRoom.base === r.base ? mRoom.show : undefined;
+  mRoom = { base: r.base, show: { ...pending, ...show } };
+};
 
 /** The parts an edit touches, read fresh, written, and remembered for Undo. */
 function parts(d: EditDoor) {
@@ -295,11 +321,20 @@ function editSet(d: EditDoor, m: Msg, p: ReturnType<typeof parts>, keep: (k: Kep
         extra = { user: [userBefore, userAfter] };
       }
       const whole = format === SETLIST_FORMAT || read.list.items.length > 1;
+      // Record only the switches this file names, read before the write, so Undo leaves any other room switch or control
+      // (like the dimmer) the performer moved since. Doors without `readRoom` still forward the show block.
+      if (read.show && d.room && d.readRoom) {
+        const roomBefore = pickShow(readRoom(d), read.show);
+        if (Object.keys(roomBefore).length === Object.keys(read.show).length) {
+          extra = { ...extra, room: [roomBefore, { ...read.show }] };
+          noteRoom(d, read.show);
+        }
+      }
       write(whole ? read.list : { ...list, items: [...list.items, ...read.list.items] }, whole, extra);
       // The file's show block is the room's, not a look's and not the set's (PLAN 37x-12e): Logo keep is a rig key no item may
       // carry, so it goes to the room's settings through the door, once, with the import that takes the set, and the answer names
-      // it so the assistant can say what was switched. Undo keeps the set, the saved sets and the sequences: it does not put a
-      // room switch back, which the plan log's Found says.
+      // it so the assistant can say what was switched. Its switches are kept for Undo (PLAN 37x-12e-e), put back only while
+      // they remain as the import left them.
       if (read.show) d.room?.(read.show);
       return ok({ set: whole ? read.list.name : list.name, items: whole ? read.list.items.length : n + read.list.items.length, warnings: read.warnings, ...(read.show ? { show: read.show } : {}) });
     }
@@ -384,7 +419,8 @@ function restore(d: EditDoor, p: ReturnType<typeof parts>): EditAnswer {
   const k = kept.pop();
   if (k === undefined) return no('no edit to take back');
   if (k === null) return no('that edit was not made, so there is nothing of it to take back');
-  if ((k.set && !same(p.set(), k.set[1])) || (k.saved && !same(p.saved(), k.saved[1])) || (k.user && !same(p.user(), k.user[1]))) {
+  if ((k.set && !same(p.set(), k.set[1])) || (k.saved && !same(p.saved(), k.saved[1])) || (k.user && !same(p.user(), k.user[1]))
+    || (k.room && !same(pickShow(readRoom(d), k.room[1]), k.room[1]))) {
     return no('the performer has changed it since; Undo leaves theirs');
   }
   if (k.set) { p.writeSet(k.set[0]); d.setLive(null); }
@@ -393,6 +429,7 @@ function restore(d: EditDoor, p: ReturnType<typeof parts>): EditAnswer {
     p.writeUser(k.user[0]);
     if (!p.all().some(q => q.id === p.selected())) p.choose(p.all()[0]?.id ?? '');
   }
+  if (k.room && !same(k.room[0], k.room[1])) { noteRoom(d, k.room[0]); d.room?.(k.room[0]); }
   return ok();
 }
 
