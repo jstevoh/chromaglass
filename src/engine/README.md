@@ -275,12 +275,15 @@ same engine runs on the page and each message is a call (Safari's worker support
   `PageGlobals` and `StoreWrite`, and `watchMedia(tell)`, which tells every one of those answers
   when one changes (a window dragged to another screen), so the worker's lists turn and fire
   (50d-5e-5); `workerHost.ts`, `runEngine(open, post, globals, surface?)`, which
-  makes the state, inbox, plate and acts, mounts on the transferred canvas and routes every
+  makes the state, inbox, plate and acts, mounts on the transferred canvas (after a lost device on a
+  new one it asks the page for, `canvasAsk` answered by `canvas`: a browser gives the old canvas no
+  more frames once its GPU process has crashed, 54r-4g; the Mac helper's `surface` is kept) and routes every
   message as the component routes its props (commands to the acts, asks answered by id, the
   pointer's samples to `makeHands`), and pushes the `shot` on its own animation frame when
   it moved; `workerLane.ts`, the host's own lane beside `messages.ts` (`WorkerOpen`,
   `ToWorker`, `FromWorker`, `WorkerReads`, `PageRect`): the page's globals, its storage, the
-  canvas's box, the projector's frame ask (`draw`, 50d-5e-3), the
+  canvas's box, a new canvas after a lost device (`canvasAsk`, `canvas`, 54r-4g), the projector's
+  frame ask (`draw`, 50d-5e-3), the
   engine's end of the ear's own port (`earPort`, 50d-5e-6), where the picture sits for the
   Mac helper's finger lane (`fingerMap`, 13-native-6b-4; a worker ignores it), the desk's film transport
   for the Mac app's own decoder (`filmPlay`, its film named by a `FilmPlaySrc`, 13-native-6b-3b: a file
