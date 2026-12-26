@@ -154,6 +154,21 @@ struct BlitOut {
 }
 `;
 
+// Kodak TRI-X Reversal Film 7266, technical data sheet H-1-7266 (March 2022:
+// daylight 1/50 s, reversal process D-94A at 24 C, diffuse visual density).
+// The 16 points sit straight in trix7266Density below, so the fit error to the
+// published table is 0.000 D (the sheet's graph line itself reads to ~0.02 D).
+const TRIX_7266_LOG_H0 = -3.1;
+const TRIX_7266_LOG_STEP = 0.2;
+// Clear film base prints as screen white (1.0): projecting a reversal strip
+// puts Dmin at the open gate, and Dmax (2.586) at 10^-(2.586 - 0.213) = 0.00424.
+const TRIX_7266_DMIN = 0.213;
+// One exposure-index shift along log10 exposure: places 18% mid-grey (log10 0.18
+// = -0.745) at log10 H = -1.30 (0.05 lux-s, 10 / 200 for EI 200), where the curve
+// prints D = 0.862 (linear 0.224, byte ~129/255), bare lamp white 1.0 at D = 0.260
+// (byte ~243/255), and bright highlights reach clear base at ~2.85 lamps.
+const TRIX_7266_EXPOSURE_SHIFT = -0.555;
+
 /**
  * Film stock (F1, docs/filters-plan.md E6).
  *
@@ -174,7 +189,7 @@ struct BlitOut {
  *   the grain   dye clouds, per channel, heaviest in the mid-tones, re-rolled
  *               on the *film* frame rather than the display's
  *
- * Grain is per channel because film grain is: three dye layers, each with its
+ * Grain is per channel because colour film grain is: three dye layers, each with its
  * own clumps, which is why film grain reads as colour speckle and video noise
  * reads as grey. Heaviest in the mid-tones because the toe and the shoulder
  * have less dye to clump.
@@ -182,21 +197,6 @@ struct BlitOut {
  * (No backticks in this comment: one inside a WGSL comment ends the
  * TypeScript template literal holding it.)
  */
-// Kodak TRI-X Reversal Film 7266, technical data sheet H-1-7266 (March 2022:
-// daylight 1/50 s, reversal process D-94A at 24 C, diffuse visual density).
-// The 16 points sit straight in trix7266Density below, so the fit error to the
-// published table is 0.000 D (the sheet's graph line itself reads to ~0.02 D).
-const TRIX_7266_LOG_H0 = -3.1;
-const TRIX_7266_LOG_STEP = 0.2;
-// Clear film base prints as screen white (1.0): projecting a reversal strip
-// puts Dmin at the open gate, and Dmax (2.586) at 10^-(2.586 - 0.213) = 0.00424.
-const TRIX_7266_DMIN = 0.213;
-// One exposure-index shift along log10 exposure: places 18% mid-grey (log10 0.18
-// = -0.745) at log10 H = -1.30 (0.05 lux-s, 10 / 200 for EI 200), where the curve
-// prints D = 0.862 (linear 0.224, byte ~129/255), bare lamp white 1.0 at D = 0.260
-// (byte ~243/255), and bright highlights reach clear base at ~2.85 lamps.
-const TRIX_7266_EXPOSURE_SHIFT = -0.555;
-
 export const STOCK_PASS_WGSL = `${HEAD}${FX_RANDOM_WGSL}${PHYSICAL_WGSL}
 
 /** The stock's own character: lift, gain, gamma, and a per-channel crossover. */
