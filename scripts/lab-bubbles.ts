@@ -1,21 +1,28 @@
 /**
  * The lab, with what `npm run bubblewobble` needs beside it (PLAN 38h-16ax,
  * 38h-16ay): the plate's own `BubbleField` stepped at the show's 1/60 s and
- * handed to the solver as the app hands it (sim/speciesPoll.ts
- * `syncBubblesGpu`, and the piles through the sheet's channel as
- * sim/fluidSimulation.ts `liftStep` lays them), with the flow beside the
- * pocket read back after every step. Its own entry so that the lab every
- * other check opens is not changed by it.
+ * handed to the solver by the app's own functions, not by copies of them:
+ * `stepPlateBubbles` steps it and says whose pops the plate piles,
+ * `syncBubblesGpu` stamps it, `layGaps` lays the piles. A copy here would go
+ * on passing after the app had stopped handing over the shape or the pops.
+ * The flow beside the pocket is read back after every step. Its own entry so
+ * that the lab every other check opens is not changed by it.
  */
 import '../scripts/lab-entry';
 import type { WebGPUFluid } from '../src/gpu/fluid';
 import type { GpuStepParams } from '../src/gpu/solverTypes';
 import { BubbleField, MAX_BUBBLES } from '../src/lib/bubbles';
 import { PopPiles } from '../src/lib/bubbleClose';
+import { GlassPress } from '../src/lib/glassPress';
 import { stepDisplacement } from '../src/lib/detailFlow';
 import { makeRng } from '../src/lib/rng';
-import { plateRest } from '../src/lib/sheet';
+import { plateRest, RhythmSheet } from '../src/lib/sheet';
 import { DISH_GAP_FIELD_METRES } from '../src/lib/turntable';
+import type { FluidSimulation } from '../src/sim/fluidSimulation';
+import { layGaps, type GapPlate } from '../src/sim/gapLays';
+import { SheetGapSync } from '../src/sim/sheetGapSync';
+import { stepPlateBubbles, syncBubblesGpu } from '../src/sim/speciesPoll';
+import type { VisualizerSettings } from '../src/types';
 
 const lab = (window as unknown as { lab: {
   solver: () => WebGPUFluid;
@@ -28,17 +35,17 @@ const lab = (window as unknown as { lab: {
 const N = 192, DT = 0.003, ADVECTION = 0.45;
 /** The thin gap at the app's own step and spring (`npm run sheet`'s app step), in the liquid the look opens on. */
 const OVER = { thinGap: 1, gapThickness: 0.45, dt: DT, advection: ADVECTION, gapSpring: 0.00048, meanDensity: 0, maxCurrent: 0.75 / (DT * ADVECTION * (N - 2)), currentDamp: 0.99 } as Partial<GpuStepParams>;
-const still = () => [0, 0] as [number, number];
+/** What the plate the bubbles belong to is, to the three functions above: the names of `FluidSimulation` they read. */
+type Lead = { -readonly [K in keyof GapPlate]: GapPlate[K] } & { speciesPoll: { latest: null } };
+const plate = (s: WebGPUFluid): Lead => ({
+  size: s.L, gpu: s, thinGap: true, dtSeconds: 1 / 60, lastStep: { ...OVER, plateCurve: s.restCurve } as GpuStepParams,
+  glassPress: new GlassPress(), popPiles: new PopPiles(), popsFrom: null, sheet: new RhythmSheet(),
+  pressedCells: {} as GapPlate['pressedCells'], pressedDepth: {} as GapPlate['pressedDepth'], speciesPoll: { latest: null },
+});
+/** The pair that joins lies along no axis of the grid: the stamp turns the field's y over, and a pair along x reads the same either way. */
+const TILT = -Math.PI / 6;
 
-/** A pocket field on the plate's own gap and size, at a Bubble Wobble. */
-function field(wobble: number): BubbleField {
-  const s = lab.solver(), f = new BubbleField(N, makeRng(7, 'bubbles'));
-  f.gapMetres = s.coverMetres; f.dishMetres = s.dishMetres; f.gapCurve = s.restCurve;
-  f.liquid({ thinGap: 1, gapThickness: 0.45, viscosity: 'thick', bubbleWobble: wobble });
-  return f;
-}
-
-interface Row { ring: number; out: number; fast: number; s: number; r: number; holes: number; pile: number }
+interface Row { ring: number; out: number; near: number; fast: number; s: number; r: number; holes: number; pile: number }
 
 (window as unknown as { bubbleLab: unknown }).bubbleLab = {
   /**
@@ -51,28 +58,32 @@ interface Row { ring: number; out: number; fast: number; s: number; r: number; h
    * 'hold': the same pocket left alone, for what the reading makes of a still
    * plate.
    *
-   * Each step gives, on a ring `at` cells about the pocket's middle, in mm/s:
-   * the outward flow's four-lobed part along the pocket's long axis (`ring`),
-   * its even part (`out`), and the fastest cell of the ring and beyond it
-   * (`fast`). `farthest` is how far the liquid was carried, in mm: tracers
-   * started on the ring and moved by the flow each step, the length of the
-   * farthest one's excursion from where it started.
+   * Each step gives, in mm/s, on a ring `at` cells about the pocket's middle:
+   * the outward flow's four-lobed part along the pocket's long axis (`ring`)
+   * its even part (`out`) and its fastest (`near`); and the fastest cell of
+   * the whole plate, the pocket's own rim with it (`fast`).
    */
   async run(kind: 'merge' | 'pop' | 'hold', wobble: number, { steps = 40, at = 6, settle = 24 } = {}) {
     await lab.create(N);
     lab.dyeDisc(0.5, 0.5, 0.45, [1.2, 0.3, 0.8], 1.3);
     lab.flush(DT);
-    const f = field(wobble), piles = new PopPiles(), s = lab.solver();
-    const push = () => s.setBubbles(f.packed, Math.min(f.pack(), MAX_BUBBLES), 0.25, f.packedFinger, f.packedShape);
+    const f = new BubbleField(N, makeRng(7, 'bubbles')), s = lab.solver(), lead = plate(s), sync = new SheetGapSync();
+    const sim = lead as unknown as FluidSimulation;
+    const set = { thinGap: 1, gapThickness: 0.45, viscosity: 'thick', bubbleWobble: wobble } as VisualizerSettings;
+    const step = () => stepPlateBubbles(f, sim, set, 1 / 60, 0, 0);
+    const push = () => syncBubblesGpu(sim, f);
+    f.gapMetres = s.coverMetres; f.dishMetres = s.dishMetres; f.gapCurve = s.restCurve;
+    f.liquid(set);
     let cx = 96, cy = 96, phi = 0;
     let before: (() => void) | null = null;
     if (kind === 'merge') {
-      for (const x of [93, 99]) { f.spawn(x, 96, 3, 1, 0); const b = f.bubbles[f.bubbles.length - 1]; b.x = x; b.y = 96; b.r = 3; b.inject = 0; }
+      const ux = Math.cos(TILT), uy = Math.sin(TILT);
+      for (const d of [-3, 3]) { const x = 96 + d * ux, y = 96 + d * uy; f.spawn(x, y, 3, 1, 0); const b = f.bubbles[f.bubbles.length - 1]; b.x = x; b.y = y; b.r = 3; b.inject = 0; }
       let joined = false;
       for (let t = 0; t < 1200 && !joined; t++) {
         const n = Math.min(f.pack(), MAX_BUBBLES), p = f.packed.slice(), g = f.packedFinger.slice(), h = f.packedShape.slice();
         before = () => s.setBubbles(p, n, 0.25, g, h);
-        f.step(1 / 60, (x: number) => [x < 96 ? 0.003 : -0.003, 0], 0, 0);
+        f.step(1 / 60, (x: number, y: number) => { const v = (x - 96) * ux + (y - 96) * uy < 0 ? 0.003 : -0.003; return [v * ux, v * uy]; }, 0, 0);
         joined = f.events.some((e) => e.kind === 'merge');
       }
       if (!joined || f.bubbles.length !== 1) throw new Error('the pair did not merge');
@@ -82,7 +93,7 @@ interface Row { ring: number; out: number; fast: number; s: number; r: number; h
       f.spawn(96, 96, 3, 1, 0);
       const b = f.bubbles[0];
       b.x = b.y = 96; b.r = 3; b.inject = 0;
-      for (let k = 0; k < 24; k++) f.step(1 / 60, still, 0, 0);
+      for (let k = 0; k < 24; k++) step();
       cx = b.x; cy = b.y;
       before = push;
     }
@@ -92,18 +103,15 @@ interface Row { ring: number; out: number; fast: number; s: number; r: number; h
 
     const L = s.L, zero4 = new Float32Array(L * L * 4), ones = new Float32Array(L * L).fill(1);
     const mm = s.dishMetres * 1000, cell = mm / N, carry = stepDisplacement(DT, ADVECTION, N) * mm;
-    const M = 64, tx = new Float64Array(M), ty = new Float64Array(M);
-    for (let m = 0; m < M; m++) { tx[m] = cx + at * Math.cos(m / M * 2 * Math.PI); ty[m] = cy + at * Math.sin(m / M * 2 * Math.PI); }
-    const x0 = tx.slice(), y0 = ty.slice();
+    const M = 64;
     const rows: Row[] = [];
-    let farthest = 0;
     for (let k = 0; k < steps; k++) {
-      if (k > 0 || kind !== 'merge') f.step(1 / 60, still, 0, 0);
+      if (k > 0 || kind !== 'merge') step();
       push();
-      const gap = new Float32Array(L * L);
-      const laid = piles.live || f.closing.length > 0 ? piles.step(L, f, OVER.gapSpring!, true, s.restCurve, gap) : 0;
-      if (laid > 0) s.applyDeltas(zero4, zero4, ones, DT, null, null, gap, null, null);
-      await lab.step(1, OVER, laid > 0);
+      let gap: Float32Array | null = null;
+      const laid = layGaps(lead, sync, () => gap ??= new Float32Array(L * L));
+      if (laid) s.applyDeltas(zero4, zero4, ones, DT, null, null, gap, null, null);
+      await lab.step(1, OVER, laid);
       const v = await s.readField('vel') as Float32Array;
       const n = Math.round(Math.sqrt(v.length / 4));
       const read = (x: number, y: number, c: number) => {
@@ -111,20 +119,19 @@ interface Row { ring: number; out: number; fast: number; s: number; r: number; h
         const q = (ii: number, jj: number) => v[(ii + jj * n) * 4 + c];
         return (q(i, j) * (1 - a) + q(i + 1, j) * a) * (1 - b) + (q(i, j + 1) * (1 - a) + q(i + 1, j + 1) * a) * b;
       };
-      let ring = 0, out = 0, fast = 0;
+      let ring = 0, out = 0, near = 0, fast = 0;
+      for (let i = 0; i < v.length; i += 4) fast = Math.max(fast, Math.hypot(v[i], v[i + 1]) * carry * 60);
       for (let m = 0; m < M; m++) {
         const th = m / M * 2 * Math.PI, c = Math.cos(th), d = Math.sin(th);
         const u = read(cx + at * c, cy + at * d, 0), w = read(cx + at * c, cy + at * d, 1);
         const o = (u * c + w * d) * carry * 60;
+        near = Math.max(near, Math.hypot(u, w) * carry * 60);
         if (!Number.isFinite(o)) throw new Error(`the flow is not a number at step ${k}`);
-        ring += 2 * o * Math.cos(2 * (th - phi)) / M; out += o / M; fast = Math.max(fast, Math.hypot(u, w) * carry * 60);
-        const tu = read(tx[m], ty[m], 0), tw = read(tx[m], ty[m], 1);
-        tx[m] += tu * carry / cell; ty[m] += tw * carry / cell;
-        farthest = Math.max(farthest, Math.hypot(tx[m] - x0[m], ty[m] - y0[m]) * cell);
+        ring += 2 * o * Math.cos(2 * (th - phi)) / M; out += o / M;
       }
       const b = f.bubbles[0];
-      rows.push({ ring, out, fast, s: b ? Math.hypot(b.sx, b.sy) * Math.cos(2 * (Math.atan2(b.sy, b.sx) - phi)) : 0, r: b?.r ?? 0, holes: f.closing.length, pile: piles.highest });
+      rows.push({ ring, out, near, fast, s: b ? Math.hypot(b.sx, b.sy) * Math.cos(2 * (Math.atan2(b.sy, b.sx) - phi)) : 0, r: b?.r ?? 0, holes: f.closing.length, pile: lead.popPiles.highest });
     }
-    return { rows, farthest, cell, gap: plateRest(cx / N, cy / N, s.restCurve) * DISH_GAP_FIELD_METRES * 1000 };
+    return { rows, cell, gap: plateRest(cx / N, cy / N, s.restCurve) * DISH_GAP_FIELD_METRES * 1000 };
   },
 };

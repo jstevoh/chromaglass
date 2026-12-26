@@ -14,28 +14,32 @@
  * and closes the gap (src/lib/bubbleClose.ts). Nothing adds a velocity.
  *
  * The runs (scripts/lab-bubbles.ts): the app's own pocket field stepped at the
- * show's 1/60 s in the thick liquid the look opens on, laid into the solver as
- * the app lays it, and the flow read after every step on a ring six cells
- * about the pocket, twice a 3 cell pocket's radius. In mm/s: `ring`, the
+ * show's 1/60 s in the thick liquid the look opens on, laid into the solver by
+ * the app's own functions, and the flow read after every step on a ring six
+ * cells about the pocket, twice a 3 cell pocket's radius. In mm/s: `ring`, the
  * outward flow's four-lobed part along the merged pocket's long axis; `out`,
- * its even part; `fast`, the fastest cell. Steps of a merge are counted from
+ * its even part; `near`, the ring's fastest; `fast`, the plate's fastest cell.
+ * The pair that joins lies 30 degrees off the grid, because the stamp turns
+ * the field's y over and a pair along x would read the same without it. Steps of a merge are counted from
  * the one after the join, because the join itself (two pockets laid as one)
  * moved the plate before this too, and must not carry a line about rounding.
  *
  * Asked:
- *   1. hold: a pocket left alone moves nothing, under STILL_MOST at its
- *      fastest (reads 0.0): every other line is over this floor.
+ *   1. hold: a pocket left alone moves nothing, under STILL_MOST at the
+ *      plate's fastest cell (reads 0.02): every other line is over this floor.
  *   2. merge at nature (dial 0.5): the liquid comes in along the long axis
  *      and leaves across it, carried over ROUND_LEAST in eight steps (reads
- *      0.46 mm). Its control stamps the disc again: the whole move goes in
- *      one jolt at the join, and what is left reads 0.075 mm.
+ *      0.47 mm). Its control stamps the disc again: the whole move goes in
+ *      one jolt at the join, and what is left reads 0.089 mm.
  *   3. merge at the top of the dial: the pocket passes round and stretches
  *      the other way, and the flow turns with it. The same pocket at nature
  *      does not: one this big in the thick liquid is overdamped, as a real
  *      one is. That is what the dial past nature is for.
  *   4. merge at 0, which is where the dial rests: the liquid still comes in,
  *      but the join's jolt is under JOLT_SHARE of what the disc's was, which
- *      is what the plate felt before any of this. The owner found moving
+ *      is what the plate felt before any of this. Read on the ring: at the
+ *      pocket's own rim the two are nearer (61 mm/s against 86, printed
+ *      beside it), being where the pair's waist fills either way. The owner found moving
  *      bubbles too distracting, so the default has to be the calmer one.
  *   5. pop at 0, where the liquid has no weight: a volume law. What runs in
  *      through the ring until the pocket is shut is the pocket's air, worked
@@ -44,11 +48,13 @@
  *      no weight it never comes back. Its control lays no pile and must not
  *      come back either.
  *   7. pop at the top of the dial: the heave comes later than at nature and
- *      the liquid is carried farther.
+ *      throws more liquid back out than FARTHER times nature's (reads 0.59 mm
+ *      against 0.24).
  *
  * Run: npm run bubblewobble
  */
 import { readFileSync } from 'node:fs';
+import { BUBBLE_DIAL_DEFAULTS } from '../src/lib/bubbleDials.ts';
 import { openLab } from './lab.mjs';
 
 /** The fastest a plate with one still pocket may run, mm/s. */
@@ -57,12 +63,12 @@ const STILL_MOST = 0.1;
 const ROUND_LEAST = 0.25;
 /*
   And how far the disc may, mm: under half the line it is the control of. It is
-  not nothing. A disc throws the whole of the join into one step (32.7 mm/s,
-  against 11.9 for the ellipse) and that flow takes two more to die in the
-  thick liquid (2.8, 1.0), which is 0.075 mm.
+  not nothing. A disc throws the whole of the join into one step (33.2 mm/s,
+  against 11.7 for the ellipse) and that flow takes two more to die in the
+  thick liquid (3.2, 1.2), which is 0.089 mm.
 */
 const ROUND_CONTROL = 0.12;
-/** The fastest cell of a merge at the default, as a share of the disc's at the join. */
+/** The fastest flow on the ring in a merge at the default, as a share of the disc's at the join. */
 const JOLT_SHARE = 0.6;
 /** How far past round, in the stretch, the top of the dial carries a merged pocket; and the turned flow, mm/s. */
 const PAST_ROUND = 0.05, TURNED_LEAST = 1;
@@ -70,6 +76,8 @@ const PAST_ROUND = 0.05, TURNED_LEAST = 1;
 const VOLUME_WITHIN = 0.15;
 /** The run in, and the heave back out, of a pop at nature, mm/s. */
 const RUN_IN_LEAST = 10, HEAVE_LEAST = 2;
+/** How many times farther the top of the dial's heave carries than nature's. */
+const FARTHER = 1.25;
 /** What a pop with no pile may heave, mm/s. */
 const HEAVE_CONTROL = 0.5;
 /** The popped pocket's radius and the ring the flow is read on, cells of the 192 (scripts/lab-bubbles.ts). */
@@ -127,7 +135,7 @@ const [a, b] = await Promise.all([
   runs('bubblewobble-merge', [], [['merge', 'merge', 0.5, 10], ['mergeTop', 'merge', 1, 24]]).then(async (got) => ({
     ...got, ...(await runs('bubblewobble-ctl', [DISC_STAMP, NO_PILE], [['disc', 'merge', 0.5, 9], ['noPile', 'pop', 0.5, 8]])),
   })),
-  runs('bubblewobble-pop', [], [['hold', 'hold', 0.5, 3], ['merge0', 'merge', 0, 9], ['pop0', 'pop', 0, 6], ['pop', 'pop', 0.5, 9], ['popTop', 'pop', 1, 26]]),
+  runs('bubblewobble-pop', [], [['hold', 'hold', 0.5, 3], ['merge0', 'merge', BUBBLE_DIAL_DEFAULTS.bubbleWobble, 9], ['pop0', 'pop', 0, 6], ['pop', 'pop', 0.5, 14], ['popTop', 'pop', 1, 26]]),
 ]);
 const all = { ...a, ...b };
 
@@ -146,8 +154,8 @@ const turned = (r) => Math.max(...pick(r.rows, 'ring').slice(1));
 check('at the top of the dial a merged bubble rings past round', least(all.mergeTop, 's') < -PAST_ROUND && turned(all.mergeTop) > TURNED_LEAST, `stretch to ${least(all.mergeTop, 's').toFixed(2)} (past -${PAST_ROUND}), the flow turned at ${turned(all.mergeTop).toFixed(1)} mm/s (over ${TURNED_LEAST})`);
 check('  and at nature, in the thick liquid, it creeps round without ringing', least(all.merge, 's') > -0.01, `stretch never under ${least(all.merge, 's').toFixed(3)}`);
 
-const jolt = most(all.merge0, 'fast') / most(all.disc, 'fast');
-check('at the default a merge jolts the plate less than swapping in a disc did, and still rounds', jolt < JOLT_SHARE && rounded(all.merge0) > ROUND_LEAST, `${most(all.merge0, 'fast').toFixed(1)} mm/s at its fastest against ${most(all.disc, 'fast').toFixed(1)} (under ${JOLT_SHARE * 100}%), ${rounded(all.merge0).toFixed(2)} mm in the eight steps after`);
+const jolt = most(all.merge0, 'near') / most(all.disc, 'near');
+check('at the default a merge jolts the plate less than swapping in a disc did, and still rounds', jolt < JOLT_SHARE && rounded(all.merge0) > ROUND_LEAST, `${most(all.merge0, 'near').toFixed(1)} mm/s on the ring against ${most(all.disc, 'near').toFixed(1)} (under ${JOLT_SHARE * 100}%; at the pocket's rim ${most(all.merge0, 'fast').toFixed(1)} against ${most(all.disc, 'fast').toFixed(1)}), ${rounded(all.merge0).toFixed(2)} mm in the eight steps after`);
 
 /* A pocket of radius R in a gap b, flat between the glasses with its rim a half
    circle of the gap across: its volume is the straight cylinder of radius
@@ -166,7 +174,11 @@ check('  with no weight it does not come back', heave(all.pop0) < HEAVE_CONTROL,
 check('  control: with no pile laid it does not come back either', heave(all.noPile) < HEAVE_CONTROL && least(all.noPile, 'out') < -RUN_IN_LEAST, `${heave(all.noPile).toFixed(2)} mm/s out (under ${HEAVE_CONTROL}), after ${(-least(all.noPile, 'out')).toFixed(1)} in`);
 
 const when = (r) => pick(r.rows, 'out').indexOf(heave(r));
-check('at the top of the dial the heave is later and carries farther', when(all.popTop) > when(all.pop) && heave(all.popTop) > HEAVE_LEAST && all.popTop.farthest > all.pop.farthest, `step ${when(all.popTop)} against ${when(all.pop)}, ${all.popTop.farthest.toFixed(2)} mm against ${all.pop.farthest.toFixed(2)}`);
+/* How far the heave carries, mm: what flows back out through the ring, added up,
+   and not the farthest the liquid has been, which the run in decides. Nature's
+   run is long enough for its heave to have died. */
+const thrown = (r) => pick(r.rows, 'out').reduce((s, x) => s + Math.max(0, x), 0) / 60;
+check('at the top of the dial the heave is later and carries farther', when(all.popTop) > when(all.pop) && heave(all.popTop) > HEAVE_LEAST && thrown(all.popTop) > FARTHER * thrown(all.pop), `step ${when(all.popTop)} against ${when(all.pop)}, ${thrown(all.popTop).toFixed(2)} mm back out against ${thrown(all.pop).toFixed(2)} (over ${FARTHER} times)`);
 
 const ALL = 11;
 const bad = checks.filter((c) => !c.ok).length;
