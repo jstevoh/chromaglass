@@ -71,10 +71,17 @@ export function passes(me, queue) {
   return me.short && !isShow(me) && queue.some((t) => !t.short && !isShow(t) && cameBefore(t, me) < 0);
 }
 
+const named = (t, lead) => `${String(t.enqueuedMs - lead).padStart(15, '0')}-${t.pid}.json`;
+
 /**
  * The name a waiter's ticket should have now. One short job at a time has the
  * turn, the one that came first: the next is given it while that one runs, so
  * the turn ends within one short job of its limit whatever the jobs said.
+ *
+ * A ticket an older copy wrote (no `turns` in it) never moves. So a job that has
+ * waited its limit does not go past one that stands in front of it by the older
+ * order: on a Mac hours behind there is always somebody that old, and the older
+ * copy's job would have waited behind each of them in turn, for ever.
  */
 export function nameNow(me, { queue, usedSec, baseLead }) {
   let lead = baseLead;
@@ -82,9 +89,9 @@ export function nameNow(me, { queue, usedSec, baseLead }) {
   else if (!isShow(me)) {
     const first = queue.filter((t) => t.short && !isShow(t)).sort(cameBefore)[0];
     if (me.short && first?.pid === me.pid && usedSec < TURN_SEC) lead = LEAD_MS.turn;
-    else if (me.waitedSec >= AGED_SEC) lead = LEAD_MS.aged;
+    else if (me.waitedSec >= AGED_SEC && !queue.some((t) => !t.turns && t.file < named(me, baseLead))) lead = LEAD_MS.aged;
   }
-  return `${String(me.enqueuedMs - lead).padStart(15, '0')}-${me.pid}.json`;
+  return named(me, lead);
 }
 
 /** Is there anyone a long job, `heldSec` into its hold, should give a turn to? */

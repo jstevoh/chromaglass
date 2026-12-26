@@ -348,6 +348,7 @@ function scanQueue(qDir, { pruneDead = true } = {}) {
       priority: priorityOf(data.priority),
       short: data.short === true,
       resuming: data.resuming === true,
+      turns: data.turns === true,
       enqueuedMs,
       cwd: String(data.cwd ?? ''),
       cmd: String(data.cmd ?? ''),
@@ -432,7 +433,11 @@ function writeTicket(qDir, { label, cmd, priority = 'film', short = false, resum
     pid: process.pid,
     label: singleLine(label),
     priority: priorityOf(priority),
-    ...(short ? { short: true } : {}),
+    // Only a copy that can move its ticket says it is short, or that it knows
+    // the rule: the others give way to such a ticket, and would wait for a
+    // move that never comes.
+    ...(turns ? { turns: true } : {}),
+    ...(short && turns ? { short: true } : {}),
     ...(resuming ? { resuming: true } : {}),
     cwd: process.cwd(),
     cmd: singleLine(cmd),
@@ -539,6 +544,7 @@ export async function acquireFilmLock({
     let takenMs = 0;
     let heldBeforeMs = 0;
     let turn = null;
+    let resuming = false;
 
     const removeTicket = () => {
       if (ticketRemoved) return;
@@ -627,7 +633,13 @@ export async function acquireFilmLock({
     const takeWhenFirst = async (limitSec) => {
       const t0 = Date.now();
       for (;;) {
-        if (gone) return;
+        // Signalled while it waited, in a process that did not end for it. The
+        // lock is not held, and a caller told otherwise would go and use the GPU.
+        if (gone) {
+          const err = new Error('maclock: stopped while waiting for the film lock');
+          err.code = 'MACLOCK_STOPPED';
+          throw err;
+        }
         if (limitSec != null && (Date.now() - t0) / 1000 >= limitSec) {
           cleanupAll('gave up waiting');
           detach();
@@ -647,7 +659,7 @@ export async function acquireFilmLock({
         const idx = queue.findIndex((t) => t.file === ticket.name);
         if (idx === -1) {
           // Ticket disappeared unexpectedly; re-create so we never hang.
-          const next = writeTicket(qDir, { label, cmd, priority, short });
+          const next = writeTicket(qDir, { label, cmd, priority, short, resuming, ...(resuming ? { arrivedMs } : {}) });
           removeTicket();
           // Restart loop with fresh ticket by throwing only if unrecoverable;
           // updating ticketPath via closure isn't needed if we keep it clean,
@@ -738,12 +750,20 @@ export async function acquireFilmLock({
     const hold = {
       offers,
       give: () => (giving ??= (async () => {
-        if (!lockTaken || gone || !turns?.wanted(scanQueue(qDir), { heldSec: (Date.now() - takenMs) / 1000 })) return false;
-        ticket = writeTicket(qDir, { label, cmd, priority, resuming: true, arrivedMs });
+        // A show job goes before everyone, so it has nobody to let in.
+        if (!lockTaken || gone || priorityOf(priority) === 'show') return false;
+        if (!turns?.wanted(scanQueue(qDir), { heldSec: (Date.now() - takenMs) / 1000 })) return false;
+        resuming = true;
+        ticket = writeTicket(qDir, { label, cmd, priority, resuming, arrivedMs });
         ticketRemoved = false;
         letGo('offered a turn');
         waitFrom = Date.now();
-        await takeWhenFirst(null);
+        try { await takeWhenFirst(null); } catch (err) {
+          cleanupAll('failed');
+          detach();
+          throw err;
+        }
+        resuming = false;
         return true;
       })().finally(() => { giving = null; })),
     };
@@ -767,7 +787,21 @@ export async function acquireFilmLock({
   }
 }
 
+/*
+  What a child asks its holder through: empty while it asks, and the holder puts
+  its answer in it: `yes` (a turn was taken, the lock is held again), `no`
+  (nobody to let in) or `lost`. Said in so many words, because the first version
+  read "the file is gone" as yes, and a holder that failed on its way back into
+  the line also left no file.
+*/
 const offerPath = (lock, pid) => join(dirname(lock), `film.offer.${pid}`);
+const readOffer = (path) => { try { return readFileSync(path, 'utf8').trim(); } catch { return null; } };
+function answerOffer(path, answer) {
+  try {
+    writeFileSync(`${path}.tmp`, `${answer}\n`);
+    renameSync(`${path}.tmp`, path);
+  } catch { /* the child sees the holder end instead */ }
+}
 
 /**
  * Offer short jobs a turn, from inside a long job and only at a point where it
@@ -787,14 +821,14 @@ export async function offerTurn() {
   if (!turns.wanted(scanQueue(queueDir(lock), { pruneDead: false }), { heldSec: cur.ageSec })) return false;
   const ask = offerPath(lock, holder);
   writeFileSync(ask, '');
-  while (existsSync(ask)) {
-    if (!isPidAlive(holder)) {
-      try { unlinkSync(ask); } catch {}
-      throw new Error('maclock: the job holding the lock ended during an offered turn');
-    }
+  let answer = '';
+  while (answer === '' && isPidAlive(holder)) {
     await sleep(POLL_MS);
+    answer = readOffer(ask);
   }
-  return true;
+  try { unlinkSync(ask); } catch {}
+  if (answer !== 'yes' && answer !== 'no') throw new Error('maclock: the lock did not come back from an offered turn');
+  return answer === 'yes';
 }
 
 export async function withFilmLock(opts, fn) {
@@ -904,13 +938,19 @@ async function runCli(argv) {
   const asked = offerPath(lock, process.pid);
   try { unlinkSync(asked); } catch {}
   let answering = false;
+  let lost = false;
   const offerTimer = setInterval(async () => {
-    if (answering || !myHold || !existsSync(asked)) return;
+    if (answering || !myHold || readOffer(asked) !== '') return;
     answering = true;
-    try { await myHold?.give(); } finally {
-      answering = false;
-      try { unlinkSync(asked); } catch {}
+    try { answerOffer(asked, await myHold.give() ? 'yes' : 'no'); } catch (err) {
+      // The lock is somebody else's now. The command is stopped as well as
+      // told, since a shell script may not look at what `offer` answered.
+      lost = true;
+      process.stderr.write(`maclock: the lock did not come back from an offered turn (${err?.message}), stopping ${opts.cmd}\n`);
+      answerOffer(asked, 'lost');
+      stopChild();
     }
+    answering = false;
   }, POLL_MS);
   offerTimer.unref();
 
@@ -932,17 +972,20 @@ async function runCli(argv) {
   */
   let timedOut = false;
   let killTimer = null;
+  function stopChild() {
+    try { process.kill(-child.pid, 'SIGTERM'); } catch {}
+    killTimer = setTimeout(() => {
+      try { process.kill(-child.pid, 'SIGKILL'); } catch {}
+    }, 10_000);
+    killTimer.unref();
+  }
   const startedMs = Date.now();
   const timeoutTimer = setInterval(() => {
     if (timedOut || (release.heldMs?.() ?? Date.now() - startedMs) < opts.timeoutSec * 1000) return;
     timedOut = true;
     process.stderr.write(`maclock: timed out after ${opts.timeoutSec}s, stopping ${opts.cmd}\n`);
     appendLockLog(lock, `timeout (${opts.timeoutSec}s): ${opts.label}`);
-    try { process.kill(-child.pid, 'SIGTERM'); } catch {}
-    killTimer = setTimeout(() => {
-      try { process.kill(-child.pid, 'SIGKILL'); } catch {}
-    }, 10_000);
-    killTimer.unref();
+    stopChild();
   }, Math.min(5000, Math.max(50, opts.timeoutSec * 1000 / 4)));
   timeoutTimer.unref();
 
@@ -959,6 +1002,7 @@ async function runCli(argv) {
     });
     child.on('exit', (exitCode, signal) => {
       if (timedOut) resolveExit(124);
+      else if (lost) resolveExit(1);
       else if (exitCode !== null) resolveExit(exitCode);
       else resolveExit(128 + (osConstants.signals[signal] ?? 15));
     });

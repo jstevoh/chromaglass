@@ -14,7 +14,7 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -103,18 +103,36 @@ function line(name, vars = {}) {
 }
 const short = { flags: ['--short'] };
 
+/** A job killed outright, with the command it runs in a group of its own. */
+function killed(l, job) {
+  const kids = spawnSync('pgrep', ['-P', String(job.child.pid)], { encoding: 'utf8' }).stdout.trim().split('\n').map(Number).filter(Boolean);
+  job.child.kill('SIGKILL');
+  for (const k of kids) process.kill(k, 'SIGKILL');
+  rmSync(join(l.dir, 'gpu'), { recursive: true, force: true });
+  return kids.length;
+}
+
 try {
   // ── The rule by itself ────────────────────────────────────────────────────
   {
     const T = 1.8e12;
-    const t = (pid, cameSec, more = {}) => ({ pid, enqueuedMs: T + cameSec * 1000, waitedSec: 0, priority: 'film', short: false, resuming: false, ...more });
     const base = { show: 1e12, reading: 5e11, film: 0 };
-    const order = (queue, usedSec) => queue.map((q) => [nameNow(q, { queue, usedSec, baseLead: base[q.priority] }), q.pid]).sort().map((x) => x[1]).join(' ');
+    const t = (pid, cameSec, more = {}) => {
+      const q = { pid, enqueuedMs: T + cameSec * 1000, waitedSec: 0, priority: 'film', short: false, resuming: false, turns: true, ...more };
+      return { ...q, file: `${String(q.enqueuedMs - base[q.priority]).padStart(15, '0')}-${pid}.json` };
+    };
+    const order = (queue, usedSec) => queue.map((q) => [q.turns ? nameNow(q, { queue, usedSec, baseLead: base[q.priority] }) : q.file, q.pid]).sort().map((x) => x[1]).join(' ');
     const q = [t(1, 0), t(2, 10, { priority: 'reading' }), t(3, 20, { short: true }), t(4, 30, { short: true }), t(5, 40, { priority: 'show' })];
     ok(order(q, 0) === '5 3 2 1 4', 'the line reads: the show job, one short job, the reading, the film', order(q, 0));
     ok(order(q, TURN_SEC) === '5 2 1 3 4', 'control: with the turn used up, short jobs stand where they came', order(q, TURN_SEC));
     const aged = [t(1, 0, { waitedSec: AGED_SEC }), t(2, 10, { priority: 'reading' }), t(3, 20, { short: true }), t(5, 40, { priority: 'show' })];
     ok(order(aged, 0) === '5 3 1 2' && order(aged, TURN_SEC) === '5 1 2 3', 'a film that has waited its limit goes before a reading, after a turn and a show job', `${order(aged, 0)} | ${order(aged, TURN_SEC)}`);
+    const past = { waitedSec: AGED_SEC };
+    const both = [t(1, 0, { ...past, priority: 'reading' }), t(2, 10, past), t(3, 20, { ...past, short: true }), t(4, 30, { priority: 'reading' })];
+    ok(order(both, TURN_SEC) === '1 2 3 4', 'a reading and a short job past the limit have the same place, in the order they came', order(both, TURN_SEC));
+    const mixed = [t(1, 0, { priority: 'reading', turns: false }), t(2, 10, { ...past, priority: 'reading' }), t(3, 20, past)];
+    ok(order(mixed, 0) === '1 2 3' && order([t(1, 0, { turns: false }), t(2, 10, { ...past, priority: 'reading' }), t(3, 20, past)], 0) === '2 1 3',
+      'nobody past the limit goes by an older copy\'s ticket that stood in front of it', order(mixed, 0));
     ok(passes(q[2], q) && !passes(q[0], q) && !passes(t(9, -5, { short: true }), q) && !passes(q[2], [q[2], q[4]]), 'only a short job a long one was there before counts against the turn');
     ok(!wanted([t(3, 0, { short: true })], { heldSec: TURN_SEC - 1 }) && wanted([t(3, 0, { short: true })], { heldSec: TURN_SEC }) && wanted([q[4]], { heldSec: 0 }) && !wanted([q[0], q[1]], { heldSec: 1e6 }),
       'an offer is taken up for a show job at once, for a short one after a turn\'s length of work, never for a long one');
@@ -138,7 +156,7 @@ try {
       const rnd = () => (r = (r * 48271) % 2147483647) / 2147483647;
       const arrivals = [];
       const every = (gap, sec, more) => {
-        for (let at = rnd() * gap; at < 5 * 86400; at += gap * (0.5 + rnd())) arrivals.push({ at: Math.round(at), sec: Math.round(sec * (0.5 + rnd())), priority: 'film', short: false, resuming: false, ...more });
+        for (let at = rnd() * gap; at < 5 * 86400; at += gap * (0.5 + rnd())) arrivals.push({ at: Math.round(at), sec: Math.round(sec * (0.5 + rnd())), priority: 'film', short: false, resuming: false, turns: true, ...more });
       };
       every(1500, 1500, { priority: 'reading' });
       every(6 * 3600, 2400, {});
@@ -181,6 +199,7 @@ try {
       await l.holder('L1', [1200]);
       await l.waiter('L2', [50]);
       await l.waiter('L3', [50], { copy: OLD });
+      const asked = Date.now();
       await l.waiter('S1', [50], short);
       await l.waiter('S2', [50], short);
       const codes = await l.all();
@@ -192,7 +211,8 @@ try {
       const old = /^\S+ \| waited - \| held [\d.]+s \| film \| ended \(an older copy or a lock made by hand\) \| L3$/;
       ok(log.filter((x) => shape.test(x)).length === 4 && log.every((x) => shape.test(x) || old.test(x)), 'the log has one plain line for each hold', log.map((x) => x.split(' | ').slice(1).join(', ')).join(' / '));
       const s1 = log.find((x) => x.endsWith('| S1')) ?? '', w = Number(/waited ([\d.]+)s/.exec(s1)?.[1]), l1 = log.find((x) => x.endsWith('| L1')) ?? '', h1 = Number(/held ([\d.]+)s/.exec(l1)?.[1]);
-      ok(h1 >= 1.2 && w > 0 && w < h1 + 1, 'with the seconds each waited and held');
+      const really = (e.find((x) => x.who === 'S1').ms - asked) / 1000;
+      ok(h1 >= 1.2 && h1 < 2.5 && w > 0.4 && w <= really && w > really - 0.5, 'with the seconds each waited and held', `S1 waited ${w} s by the log, ${really.toFixed(2)} s by the clock`);
       ok(l.left().length === 0, 'nothing is left behind', l.left().join(' '));
     },
     async () => {
@@ -232,11 +252,15 @@ try {
       const l = line('offer', { CG_TURN_SEC: '0.5' });
       const h = await l.holder('L1', [1200, 'offer', 600], { flags: ['--timeout', '4'] });
       await l.waiter('L2', [50]);
+      await l.waiter('R', [50], { flags: ['--priority', 'reading'] });
       await l.waiter('S1', [3500], short);
+      await until(() => l.events().filter((x) => x.who === 'L1' && x.what === 'on').length === 2);
+      const left = Number(/^timeout: (\d+)$/m.exec(l.text('film.lock'))?.[1]);
       const code = await h.done;
       await l.all();
       const e = l.events(), wall = (e.filter((x) => x.who === 'L1').at(-1).ms - e[0].ms) / 1000;
-      ok(l.order() === 'L1 S1 L1 L2' && l.clashes() === 0, 'a long job that offers a turn gets the Mac back before the next long one', l.order());
+      ok(l.order() === 'L1 S1 L1 R L2' && l.clashes() === 0, 'a long job that offers a turn gets the Mac back before a reading and the next film', l.order());
+      ok(left >= 1 && left < 4, 'the lock it takes again runs out when its own limit does', `timeout: ${left} of 4`);
       ok(code === 0 && wall > 4, 'and the time it gave away is not taken from its own limit', `exit ${code}, ${wall.toFixed(1)} s from start to end on a limit of 4`);
       ok(l.log().some((x) => /\| offered a turn \| L1$/.test(x)) && l.log().filter((x) => x.endsWith('| L1')).length === 2, 'and both its holds are in the log');
     },
@@ -251,6 +275,75 @@ try {
       await n.waiter('S1', [50], short);
       await n.all();
       ok(n.order() === 'L1 L1 S1', 'and so does one made before a turn\'s length of work', n.order());
+      const s = line('showoffer', { CG_TURN_SEC: '0.1' });
+      await s.holder('SHOW', [900, 'offer', 100], { flags: ['--priority', 'show'] });
+      await s.waiter('S1', [50], short);
+      await s.all();
+      ok(s.order() === 'SHOW SHOW S1', 'and one made by a show job, which goes before everybody', s.order());
+    },
+    async () => {
+      // The way back into the line fails: the folder is not a folder any more.
+      const l = line('lost', { CG_TURN_SEC: '0.2' });
+      const h = await l.holder('L1', [900, 'offer', 5000]);
+      const s = await l.waiter('S1', [1200], short);
+      await until(() => l.events().some((e) => e.who === 'S1'));
+      renameSync(join(l.dir, 'film.queue'), join(l.dir, 'film.queue-away'));
+      writeFileSync(join(l.dir, 'film.queue'), '');
+      const code = await h.done;
+      await s.done;
+      ok(code === 1 && l.order() === 'L1 S1' && l.clashes() === 0, 'a job that cannot get the Mac back is stopped, and never told it has it', `exit ${code}, ${l.order()}`);
+    },
+    async () => {
+      // A harness that takes the lock itself, and does not end when signalled.
+      const l = line('signalled');
+      await l.holder('L1', [1500]);
+      const w = spawn(process.execPath, ['--input-type=module', '-e', `
+        import { acquireFilmLock } from ${JSON.stringify(NEW)};
+        process.on('SIGHUP', () => {});
+        const alive = setInterval(() => {}, 1000);
+        await acquireFilmLock({ label: 'W' }).then(() => console.log('has the lock'), (e) => console.log('refused', e.code));
+        clearInterval(alive);
+      `], { env: l.env, stdio: ['ignore', 'pipe', 'inherit'] });
+      let out = '';
+      w.stdout.on('data', (d) => { out += d; });
+      const done = new Promise((r) => w.on('close', r));
+      await until(() => l.tickets().some((t) => t.endsWith(`-${w.pid}.json`)));
+      w.kill('SIGHUP');
+      await done;
+      await l.all();
+      ok(out.trim() === 'refused MACLOCK_STOPPED', 'a waiter that is signalled is not told it has the lock', out.trim());
+    },
+    async () => {
+      const l = line('oldlong', { CG_TURN_SEC: '1.2' });
+      await l.holder('L1', [1200]);
+      await l.waiter('O2', [1300], { copy: OLD });
+      await l.waiter('L3', [50]);
+      await l.waiter('S1', [1500], short);
+      await l.waiter('S2', [50], short);
+      await l.all();
+      ok(l.order() === 'L1 S1 O2 S2 L3' && l.clashes() === 0, 'an older copy\'s long job ends one turn and begins the next', l.order());
+      const o = l.log().filter((x) => x.endsWith('| O2'));
+      const held = Number(/^\S+ \| waited - \| held ([\d.]+)s \| film \| ended \(an older copy or a lock made by hand\) \| O2$/.exec(o[0])?.[1]);
+      ok(o.length === 1 && held > 0.8 && held < 3.5, 'and its hold is written down by the next to take the lock', o[0]?.split(' | ').slice(1).join(', '));
+    },
+    async () => {
+      const l = line('deadshort', { CG_TURN_SEC: '1.2' });
+      await l.holder('L1', [1200]);
+      await l.waiter('L2', [50]);
+      const s = await l.waiter('S1', [60000], short);
+      await l.waiter('S2', [50], short);
+      await until(() => l.events().some((e) => e.who === 'S1'));
+      await sleep(1500);
+      killed(l, s);
+      await l.all();
+      ok(l.order() === 'L1 S1 L2 S2', 'the time of a short job that died counts against the turn', l.order());
+      const n = line('loneshort');
+      await n.holder('L1', [1200]);
+      await n.waiter('L2', [50]);
+      await n.waiter('S1', [50], { ...short, copy: LONE });
+      await n.waiter('S2', [50], short);
+      await n.all();
+      ok(n.order() === 'L1 S2 L2 S1', 'a short job from a copy that cannot move its ticket keeps nobody else from the turn', n.order());
     },
     async () => {
       const l = line('killed', { CG_TURN_SEC: '0.2' });
@@ -265,13 +358,9 @@ try {
       const d = line('died');
       const g = await d.holder('L1', [60000]);
       await d.waiter('L2', [50]);
-      // Its command runs in a group of its own: end that first, by its own id.
-      const kids = spawnSync('pgrep', ['-P', String(g.child.pid)], { encoding: 'utf8' }).stdout.trim().split('\n').map(Number).filter(Boolean);
-      g.child.kill('SIGKILL');
-      for (const k of kids) process.kill(k, 'SIGKILL');
-      rmSync(join(d.dir, 'gpu'), { recursive: true, force: true });
+      const kids = killed(d, g);
       await d.all();
-      ok(kids.length === 1 && d.order() === 'L1 L2' && d.log().some((x) => /\| died \(held until it was noticed\) \| L1$/.test(x)), 'a job killed with the lock is written down as having died', d.log().map((x) => x.split(' | ').slice(4).join(', ')).join(' / '));
+      ok(kids === 1 && d.order() === 'L1 L2' && d.log().some((x) => /\| died \(held until it was noticed\) \| L1$/.test(x)), 'a job killed with the lock is written down as having died', d.log().map((x) => x.split(' | ').slice(4).join(', ')).join(' / '));
     },
     async () => {
       const l = line('stop', { CG_SHORT_MAX_SEC: '1.5' });
@@ -288,7 +377,7 @@ try {
     async () => {
       const l = line('private');
       const user = basename(homedir());
-      const label = `film (${homedir()}/films) /Users/someone/x some.one@example.com`;
+      const label = `${user} film (${homedir()}/films) /Users/someone/x some.one@example.com`;
       const h = l.start(label.replace(/\s/g, '_'), [10]);
       await h.done;
       const line1 = l.log()[0] ?? '';
@@ -331,7 +420,9 @@ try {
     ok(l.clashes() === 0, 'twenty-eight jobs from old and new copies: never two on the GPU at once', `${l.events().filter((e) => e.what === 'on').length} pieces of work, ${l.clashes()} overlaps`);
     ok(ran.size === 28 && codes.every((c) => c === 0) && l.left().length === 0, 'every one of them ran, and nothing is left behind', `${ran.size} ran, exits ${[...new Set(codes)].join(' ')}`);
     const log = l.log();
-    ok(l.jobs.filter((j) => !j.label.startsWith('old')).every((j) => log.filter((x) => x.endsWith(`| ${j.label}`) && !x.includes('offered a turn')).length === 1), 'and each new copy\'s job has its one ending in the log', `${log.length} lines, ${log.filter((x) => x.includes('offered a turn')).length} turns given, ${log.filter((x) => x.includes('older copy')).length} of 14 old holds seen`);
+    const given = log.filter((x) => x.includes('offered a turn')).length;
+    ok(given > 0, 'with turns given away among them', `${given} given`);
+    ok(l.jobs.filter((j) => !j.label.startsWith('old')).every((j) => log.filter((x) => x.endsWith(`| ${j.label}`) && !x.includes('offered a turn')).length === 1), 'and each new copy\'s job has its one ending in the log', `${log.length} lines, ${log.filter((x) => x.includes('older copy')).length} of 14 old holds seen`);
   }
 } finally {
   rmSync(root, { recursive: true, force: true });
