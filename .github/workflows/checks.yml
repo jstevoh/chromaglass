@@ -216,7 +216,13 @@ jobs:
     # pull request, whatever the input says: while the repository is public a
     # pull request's code does not run on the owner's machines, and the
     # runner's own hook (scripts/macrunner-hook.sh) refuses it a second time.
-    runs-on: ${{ github.event_name != 'pull_request' && fromJSON(inputs.home || '{}')[matrix.part] && fromJSON(format('["self-hosted","{0}"]', fromJSON(inputs.home || '{}')[matrix.part])) || (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
+    #
+    # Once the repository is private there is no GitHub's Linux to leave a part
+    # on (docs/mac-runner.md, "When the repository is private"). A part that
+    # draws then goes to a Mac's one drawing runner and takes its turn in the
+    # Mac's lock; the others go to a `home` runner, which draws nothing, gives
+    # way to everything else on the Mac and so needs no turn.
+    runs-on: ${{ github.event_name != 'pull_request' && fromJSON(inputs.home || '{}')[matrix.part] && fromJSON(format('["self-hosted","{0}"]', fromJSON(inputs.home || '{}')[matrix.part])) || (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON((startsWith(matrix.part, 'lab') || startsWith(matrix.part, 'browser')) && '["self-hosted","owner-mac"]' || '["self-hosted","home"]') || 'ubuntu-latest' }}
     # The browser part ran 11:47 on main before the switches step (two to three
     # minutes in CI); 15 left it no headroom. 25 since PLAN 33b: the lab part ran
     # 13.8 minutes on a recent PR and `holeline` now builds a third lab (the
@@ -303,7 +309,7 @@ jobs:
     # A part on the owner's Mac has 150: up to 90 minutes waiting its turn in
     # the Mac's lock behind a reading or a film, 45 for the checks themselves
     # (scripts/maclock.mjs ends them there), and the install.
-    timeout-minutes: ${{ (github.event_name != 'pull_request' && fromJSON(inputs.home || '{}')[matrix.part]) && 150 || 35 }}
+    timeout-minutes: ${{ (github.event_name != 'pull_request' && fromJSON(inputs.home || '{}')[matrix.part] || (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes') && 150 || 35 }}
     strategy:
       fail-fast: false
       matrix:
@@ -324,14 +330,18 @@ jobs:
       # after it: a runner started by launchd has only the system's, and the
       # sound parts decode with the Mac's own ffmpeg. `setup-node` comes after
       # and puts its node 22 in front of Homebrew's.
+      # A `home` runner is not asked: the calendar is about who draws.
       - name: The calendar still gives this Mac to the part
-        if: ${{ runner.environment == 'self-hosted' }}
+        if: ${{ runner.environment == 'self-hosted' && !contains(runner.name, '-home') }}
         timeout-minutes: 2
         env:
           PART: ${{ matrix.part }}
+          # Private, every part is on a Mac and one that draws belongs here.
+          OURS: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' }}
         run: |
-          case "$PART" in
-            browser* | lab*)
+          case "$OURS/$PART" in
+            true/*) ;;
+            */browser* | */lab*)
               echo "::error title=A part that draws does not run on the owner's Mac::$PART is measured on Linux's software renderer; on Metal its numbers are another machine's (scripts/homeparts.mjs refuses it, so something else sent it here)"
               exit 1
               ;;
@@ -462,11 +472,13 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (startsWith(matrix.part, 'browser') || startsWith(matrix.part, 'lab')) }}
         run: echo "v=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
       - name: The browser, from the cache when it is there
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && (startsWith(matrix.part, 'browser') || startsWith(matrix.part, 'lab')) }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (startsWith(matrix.part, 'browser') || startsWith(matrix.part, 'lab')) && runner.os == 'Linux' }}
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: ms-playwright-${{ runner.os }}-${{ steps.pw.outputs.v }}
+      # A Mac keeps its own between runs, in another folder, and has no apt: the
+      # cache before this and the libraries after it are Linux's steps.
       # The browser only, not `--with-deps`: with the cache warm this is a
       # second, and the six minutes are for the cold download the cache misses
       # once a Playwright version.
@@ -489,7 +501,7 @@ jobs:
       # retries are for a connection that stalls rather than one that is slow:
       # on 2026-10-22 one held the ffmpeg step for 1474 s without a byte.
       - name: Chromium's system libraries, from apt only if one is missing
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && (startsWith(matrix.part, 'browser') || startsWith(matrix.part, 'lab')) }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (startsWith(matrix.part, 'browser') || startsWith(matrix.part, 'lab')) && runner.os == 'Linux' }}
         timeout-minutes: 8
         run: |
           node scripts/chromiumlibs.mjs && exit 0
@@ -518,9 +530,10 @@ jobs:
       # each has its own timeout where the manifest gives one, and every check
       # runs whatever failed before it. The job's summary is a table of every
       # check's time. A new check is an entry in the manifest, never a step
-      # here: `npm run checks` holds this file to it.
+      # here: `npm run checks` holds this file to it. A `home` runner on a Mac
+      # runs it as GitHub's does, outside the lock: it draws nothing.
       - name: The checks
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.environment != 'self-hosted' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (runner.environment != 'self-hosted' || contains(runner.name, '-home')) }}
         env:
           CHECKS_ONLY: ${{ needs.reach.outputs.only }}
         run: node scripts/checks.mjs --ci ${{ matrix.part }}
@@ -543,7 +556,7 @@ jobs:
       # that tells the lock a deploy's shard holds the Mac, and this part's own
       # turn would then wait on its own mark.
       - name: The checks, in the Mac's lock
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.environment == 'self-hosted' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.environment == 'self-hosted' && !contains(runner.name, '-home') }}
         env:
           CHECKS_ONLY: ${{ needs.reach.outputs.only }}
           PART: ${{ matrix.part }}
@@ -649,7 +662,8 @@ jobs:
     # scripts/macrunner-hook.sh), and a fork's PR waits for the owner's
     # approval (docs/mac-runner.md). Only the owner's label is asked for, not
     # `macOS`, so `npm run macqueue` keeps GitHub's Macs and the owner's
-    # apart; which of the owner's Macs is `mac_label`, above.
+    # apart; which of the owner's Macs is `mac_label`, above. Private, every
+    # shard is theirs, whether or not a probe named it.
     runs-on: ${{ github.event_name != 'pull_request' && contains(fromJSON(inputs.local || '[]'), matrix.shard) && fromJSON(format('["self-hosted","{0}"]', inputs.mac_label || 'owner-mac')) || (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","owner-mac"]') || 'macos-15' }}
     # 25 minutes, as Measure's parts have (PLAN 19k-13). At 20, on GitHub's
     # Macs on 2026-11-07 (deploys 668-673 and #690's two runs, eleven
@@ -669,7 +683,7 @@ jobs:
     # the last one to end (50h-9e), and those minutes are not the checks'
     # (25 + 45 + 90 + the step's own looks). It was 135 while the turn was
     # fifteen minutes for everyone.
-    timeout-minutes: ${{ (github.event_name != 'pull_request' && contains(fromJSON(inputs.local || '[]'), matrix.shard)) && 165 || 25 }}
+    timeout-minutes: ${{ (github.event_name != 'pull_request' && contains(fromJSON(inputs.local || '[]'), matrix.shard) || (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes') && 165 || 25 }}
     strategy:
       fail-fast: false
       # The shards `reach` selected: every one, but for a PR whose change that
@@ -826,7 +840,7 @@ jobs:
   # change and a red check are both on the page. It is written for the two cores
   # and 8 GB a private repository's Linux machine has: the checks run one at a
   # time, and no step draws. Nothing in it is Linux's alone but the ffmpeg
-  # packages, which are held to Linux, so a runner on a Mac can take it by its
+  # packages, which are held to Linux, so a `home` runner on a Mac takes it by its
   # `runs-on` once the repository is private; while it is public a pull
   # request's code never runs on the owner's machines (measure-part, above).
   measure:

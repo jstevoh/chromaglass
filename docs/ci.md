@@ -239,7 +239,10 @@ nothing (the build step fails first).
   (up to ninety minutes, then it is red naming the holder). Variables: `CG_FILM_LOCK` (override lock path),
   `CG_FILM_LOCK_TIMEOUT_SEC` (default `5400`), `CG_FILM_LOCK_HELD` (set to the holder pid
   so nested child launches do not self-deadlock).
-- `status.yml` labels an Antigravity PR (or one labelled `review-owed`)
+- Where each job runs is worked out in its own `runs-on:` line from whether the repository
+  is private: GitHub's machines while it is public, the owner's Macs once it is not
+  (`docs/mac-runner.md`, "When the repository is private"; `npm run homeruns`, 19ak-98).
+- `status.yml` labels an Antigravity PR (a branch under `antigravity/`)
   `ready-for-review` and comments `READY #<n> <item> head <sha>` when `Checks` goes
   green on its current head, and takes the label off on the next push or a red run
   (`docs/handoff.md`, "Ready, review, merge"; PLAN.md 19al).

@@ -95,6 +95,11 @@ on:
         description: "With free_space: how many of the newest copies stay (the one being served always does)"
         type: string
         default: '10'
+      machine:
+        description: "Where the site is built and published from: as usual, or one of the owner's Macs, to see that it can (docs/mac-runner.md)"
+        type: choice
+        options: [usual, owner-mac-b, home]
+        default: usual
 
 # Never let two deploys race each other onto the live channel.
 # Read-only unless a job says otherwise; what the deploy gate and the checks
@@ -216,7 +221,11 @@ jobs:
     # hung it held the group above, so no other merge could be published. With no
     # bound here GitHub's own is six hours.
     timeout-minutes: 15
-    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
+    # On one of the owner's Macs once the repository is private. `machine` sends
+    # one run there sooner, by hand and from main only, because a publish cannot
+    # be rehearsed any other way: the key is main's alone, and until 2026-12-26
+    # nothing had ever published this site from macOS.
+    runs-on: ${{ inputs.machine == 'owner-mac-b' && fromJSON('["self-hosted","owner-mac-b"]') || (inputs.machine == 'home' || (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes') && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     # Where FIREBASE_SERVICE_ACCOUNT lives (step 3 at the top): main only.
     environment: firebase-live
     permissions:
