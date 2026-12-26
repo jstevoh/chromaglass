@@ -40,6 +40,7 @@ import { DICE } from '../../sim/dice';
 import { airRoom, layLookAir } from '../../sim/lookAir';
 import { musicAirRolls } from '../../sim/musicAir';
 import { stepPlateBubbles } from '../../sim/speciesPoll';
+import { requestGapRead } from '../../sim/sheetGapSync';
 import { kickCenter } from '../../sim/tools';
 import type { VisualizerSettings } from '../../types';
 import type { PlateKick } from '../../lib/plateKick';
@@ -238,6 +239,8 @@ export function makeStepDish(refs: StepRefs) {
           layLookAir(bubbles, DICE.music, bx, by, (0.45 + bass01 * 0.5) * GRID_SCALE, 3 * GRID_SCALE, bubbleAmt);
         }
         stepPlateBubbles(bubbles, fluidsRef.current[0], currentSettings, simStepS, tiltX, tiltY);
+      } else if (bubbles.bubbles.length === 0) {
+        requestGapRead(fluidsRef.current[0]?.gpu ?? null, false);
       }
       rock.lastBass = bass01;
     }

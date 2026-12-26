@@ -841,6 +841,68 @@ const filled = (R, rho, n = 400000) => {
     bowed.count === 1 && level.count === 1 && bare.count === 1 && bowed.off < 0.5 && bowed.r > 0.9
       && near(bowed, 1.44) && near(level, 0.96) && near(bare, 0.96) && level.share - bowed.share > 0.15,
     `curved ${bowed.share.toFixed(4)} (the solid at 1.44 cells ${filled(bowed.r, 1.44).toFixed(4)}), flat ${level.share.toFixed(4)} and no solver ${bare.share.toFixed(4)} (the solid at 0.96 cells ${filled(level.r, 0.96).toFixed(4)}); radius after the step ${bowed.r.toFixed(4)}`);
+
+  // ── 15b. Packed by the real gap field under a press and on grooves (38h-16w) ──
+  // Closed-form `gapCurve` ignores grooves and live presses, while `airHalfGap`
+  // reads the solver's gap texture directly. A 1-cell pocket at the middle of a
+  // plate pressed from 0.030 (2 mm, ρ = 0.96 cells) to 0.015 (1 mm, ρ = 0.48
+  // cells) fills `filled(1, 0.48)`; on a full-depth groove channel (0.0495,
+  // ρ = 1.584 cells) it is a ball, and on a land (0.0105, ρ = 0.336 cells) a
+  // flat pancake. On a flat rest plate (0.030 everywhere) it must not move.
+  {
+    const G = 32;
+    const makeField = (fn) => {
+      const a = new Float32Array(G * G);
+      for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) a[j * G + i] = fn((i + 0.5) / G, (j + 0.5) / G);
+      return a;
+    };
+    const cellsPerUnit = (0.5 * (0.002 / 0.03)) / (0.2 / N);
+    const packWith = (field, spots) => {
+      const f = new BubbleField(N);
+      if (field) { f.gapField = field; f.gapFieldSize = G; }
+      for (const [x, y] of spots) put(f, x, y, 1);
+      f.pack();
+      return spots.map((_, k) => f.packed[k * 4 + 3]);
+    };
+    // Press bowl (0.015 at centre, 0.030 outside), groove channel vs land, flat rest.
+    const pressed = makeField((u, v) => Math.hypot(u - 0.5, v - 0.5) < 0.25 ? 0.015 : 0.030);
+    const grooved = makeField((u) => u < 0.5 ? 0.0495 : 0.0105);
+    const rest = makeField(() => 0.030);
+    const midSpot = [[96, 96]];
+    const [pOld] = packWith(null, midSpot);
+    const [pNew] = packWith(pressed, midSpot);
+    const wantPress = filled(1, cellsPerUnit * 0.015);
+    const [gChan, gLand] = packWith(grooved, [[48, 96], [144, 96]]);
+    const wantChan = filled(1, cellsPerUnit * 0.0495), wantLand = filled(1, cellsPerUnit * 0.0105);
+    const [flatOld] = packWith(null, midSpot);
+    const [flatNew] = packWith(rest, midSpot);
+    // Half-texel interpolation between 0.015 (u < 0.5) and 0.030 (u >= 0.5): at u = 0.5, gap = 0.0225.
+    const split = makeField((u) => u < 0.5 ? 0.015 : 0.030);
+    const [interpGot] = packWith(split, [[96, 96]]);
+    const wantInterp = filled(1, cellsPerUnit * 0.0225);
+    // Step wiring: `stepPlateBubbles` reads `rbGapView` once `rbGapLanded >= 0`, else falls back to rest.
+    const viaStep = (landed) => {
+      const f = new BubbleField(N);
+      put(f, 96, 96, 1);
+      const lead = {
+        thinGap: true, dt: 0.0004, dtSeconds: 0.03, speciesPoll: { latest: null }, applySquish: () => {},
+        gpu: { restCurve: 0, rbGapView: pressed, rbGapLanded: landed },
+      };
+      stepPlateBubbles(f, lead, { thinGap: 1, advection: 0.45 }, 0.03, 0, 0);
+      f.pack();
+      return { share: f.packed[3], r: f.bubbles[0].r };
+    };
+    const landed = viaStep(0), unlanded = viaStep(-1);
+    const okW = Math.abs(pNew - wantPress) < 2e-4
+      && Math.abs(gChan - wantChan) < 2e-4 && Math.abs(gLand - wantLand) < 2e-4
+      && Math.abs(flatNew - flatOld) < 1e-6
+      && Math.abs(interpGot - wantInterp) < 5e-4
+      && Math.abs(landed.share - filled(landed.r, cellsPerUnit * 0.015)) < 5e-4
+      && Math.abs(unlanded.share - filled(unlanded.r, cellsPerUnit * 0.030)) < 5e-4;
+    check('a pocket is packed by the real gap field under a press and on grooves; a flat rest plate does not move (38h-16w)',
+      okW,
+      `pressed ${pNew.toFixed(4)} vs ${wantPress.toFixed(4)} (no field ${pOld.toFixed(4)}); groove channel ${gChan.toFixed(4)} vs ${wantChan.toFixed(4)}, land ${gLand.toFixed(4)} vs ${wantLand.toFixed(4)}; interp ${interpGot.toFixed(4)} vs ${wantInterp.toFixed(4)}; flat ${flatNew.toFixed(6)} vs ${flatOld.toFixed(6)}; step landed ${landed.share.toFixed(4)} unlanded ${unlanded.share.toFixed(4)}`);
+  }
 }
 
 // ── 16. As deep across its disc as the solid is (38h-16g) ────────
