@@ -206,13 +206,13 @@ const read = await page.evaluate(async ({ bubbles, dials, racks, DISH, SECTORS }
   for (let k = 0; k < 3; k += 1) lab.solver().addMix(pool.u, pool.v, 0.1, { oil: 1 });
   const lay = async () => {
     lab.flush(); await lab.step(8);
-    lab.solver().setBubbles(new Float32Array(bubbles.flatMap((b) => [b.u, b.v, b.mm / DISH, 1])), bubbles.length, 0.25, new Float32Array(bubbles.flatMap((b) => b.rim ?? [0, 0, 0, 0])));
+    lab.solver().setBubbles(new Float32Array(bubbles.flatMap((b) => [b.u, b.v, b.mm / DISH, 1])), bubbles.length, new Float32Array(bubbles.flatMap((b) => b.rim ?? [0, 0, 0, 0])));
     await lab.step(2, { bubbleClear: 1 });
   };
   await lay();
   const mix = await lab.chemistry('mix'), oil = mix ? mix.data[4 * (Math.floor(pool.u * mix.n) + Math.floor(pool.v * mix.n) * mix.n)] : 0;
   const SIZE = 384;
-  const shot = async (s, b) => new Uint8ClampedArray(await lab.render(SIZE, { lampGround: 1, ...s }, { zoom: 4, macroAmount: 0, view: true, cx: b.u, cy: b.v, bubbles: 0.8, keepPlate: true }));
+  const shot = async (s, b) => new Uint8ClampedArray(await lab.render(SIZE, { lampGround: 1, bubbleGlow: 0, bubbleTint: 0, ...s }, { zoom: 4, macroAmount: 0, view: true, cx: b.u, cy: b.v, bubbles: 0.8, keepPlate: true }));
   /** Mean of the three colours by distance from the picture's middle, a pixel a step. */
   const rings = (p) => {
     const sum = new Float64Array(SIZE), n = new Float64Array(SIZE);
@@ -291,9 +291,17 @@ for (const [i, d] of DIALS.entries()) {
   const g = read.light[i];
   if (!g) { check(`the bent light is drawn ${d.name}`, false, 'the pass made no target'); continue; }
   for (const [j, b] of BUBBLES.entries()) {
-    const m = g.out[j], t = trace(b.mm, d.throwMm, d.na, m.circles);
+    // The trace throws every bubble's light by one distance, as one real lens does. The plate is not one lens any more
+    // (38h-16ce): a bubble smaller than half the gap is a strong little lens hanging in the dye, and thrown the whole way
+    // its light left it altogether, so the owner's opening dials drew the small ones as black specks. The shader now
+    // pulls the focus in by the fourth power of how much of the half gap the bubble fills, and the trace is asked the
+    // same question: where a REAL lens focused that near would put the light. A bubble of half the gap or more is
+    // thrown as before, and the bars are the ones that stood here. Only which plane is in focus moved, not how close
+    // the drawing must land to it.
+    const throwMm = d.throwMm * Math.min(b.mm / HALF_GAP, 1) ** 4;
+    const m = g.out[j], t = trace(b.mm, throwMm, d.na, m.circles);
     if (process.env.VERBOSE) console.log(`   circles ${m.circles.map(f2)}\n   drawn   ${m.got.map(f2)} all ${f2(m.all)}\n   traced  ${t.got.map(f2)} all ${f2(t.all)}`);
-    const back = trace(b.mm, -d.throwMm, d.na, m.circles), dead = trace(b.mm, 0, d.na, m.circles);
+    const back = trace(b.mm, -throwMm, d.na, m.circles), dead = trace(b.mm, 0, d.na, m.circles);
     check(`a ${b.cells} cell bubble's light lands where the trace puts it, ${d.name}`, worst(m.got, t.got) <= d.bar, `worst circle off by ${f2(worst(m.got, t.got))} of the light on the bubble (at most ${d.bar}); focused the other way the trace is ${f2(worst(m.got, back.got))} off, dead on ${f2(worst(m.got, dead.got))}`);
     check(`  and the two other focuses would miss that bar`, worst(m.got, back.got) > d.bar && worst(m.got, dead.got) > d.bar);
     check(`  and none of it is made or lost`, Math.abs(m.all - t.all) <= 0.01, `${f2(m.all)} of the light on the bubble drawn, ${f2(t.all)} traced (within 0.01)`);
@@ -380,7 +388,7 @@ const hair = async (how) => {
     await lab.create(192);
     lab.dyeDisc(0.5, 0.5, 0.45, [0.5, 0.5, 0.5], 0.3);
     lab.flush(); await lab.step(8);
-    lab.solver().setBubbles(new Float32Array(bubbles.flatMap((b) => [b.u, b.v, b.mm / DISH, 1])), bubbles.length, 0.25, new Float32Array(bubbles.flatMap((b) => b.rim ?? [0, 0, 0, 0])));
+    lab.solver().setBubbles(new Float32Array(bubbles.flatMap((b) => [b.u, b.v, b.mm / DISH, 1])), bubbles.length, new Float32Array(bubbles.flatMap((b) => b.rim ?? [0, 0, 0, 0])));
     await lab.step(2, { bubbleClear: 1 });
     const out = [];
     for (const bubbleGlow of [0, ...dials]) {

@@ -7,8 +7,9 @@ description: Merge a green ChromaGlass PR, confirm the Firebase deploy, report i
 
 ## Before merging
 
-- CI green on the PR's **current head**: `Measure` (a PR runs only its `logic` and
-  `sound` parts, and no Mac shard, since PLAN.md 19ak-20), no merge conflict, no
+- CI green on the PR's **current head**: `Measure` (a PR's one job: the quick
+  `logic` checks and any slow one that is about its files, PLAN.md 19ak-20b; `WebGPU (macOS)`
+  reads as skipped, which is right), no merge conflict, no
   open review thread waiting on us. Main moving during the run is fine; merge
   main in only to resolve a conflict.
 - The main hold is **news, not a gate** (PLAN.md 19am-2). Held means the same check is

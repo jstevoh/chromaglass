@@ -73,6 +73,10 @@ const NOT_STORES = new Set([
   // back from a dead native helper, and the page swaps its engine in place
   // (src/components/plateMac.ts, 13-native-6b-14i). Nothing is saved under it.
   'chromaglass:plate-taken-back',
+  // The name of the public repository the downloads, the loops and the films sit
+  // in (19ak-96), quoted in the comments of src/lib/macApp.ts, tvLoops.ts and
+  // tvFilms.ts. A place on the web; nothing in the browser is saved under it.
+  'chromaglass-releases',
 ]);
 const files = [];
 (function walk(dir) {

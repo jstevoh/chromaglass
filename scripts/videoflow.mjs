@@ -35,6 +35,8 @@
  *   - each video's first frame is fresh (the next cartoon on the same element
  *     is not differenced against the last one's end), on both ways;
  *   - the CPU's time a frame and the bytes a step, before and after.
+ *   - a poured still lands level on the screen however far the dish has turned
+ *     (37x-12e-i), and a dish at rest takes the pour it always took.
  *
  * The lab's side, the real solver: the same frames as canvases, poured with
  * `pourVideo`, and the deltas the fold takes (the full-grid delta textures
@@ -295,6 +297,70 @@ const loopUp = cardOnLoop(cards), loopTurned = cardOnLoop(cardsTurned);
 console.log(`  which way up, the loop: the card ${sayWay(loopUp)}; turned over ${sayWay(loopTurned)}`);
 check('the loop lays a frame\'s top at the top of the plate, and its rise as flow up it (14ab-13)', loopUp.ways.every((w) => w === 'cpu') && loopUp.up > 0.2 && loopUp.vy > 0, sayWay(loopUp));
 check('control: the card turned over lands the other way on both', loopTurned.up < -0.2 && loopTurned.vy < 0, sayWay(loopTurned));
+
+// ── A still on a dish that has turned ─────────────────────────────────
+/*
+  A poured still lands level on the screen however far the dish has turned
+  (37x-12e-i). The Mac app's reading of 2026-12-26 had one land mid-dish and
+  not mirrored but tipped by about 60 degrees, the turn the dish had made
+  since it opened: the pour laid the picture square on the grid, and the grid
+  turns with the dish. Here the app's own `injectImage` pours a picture with a
+  different mark in each corner onto a grid that keeps the dye, and the grid is
+  carried to the screen as the plate shader carries it (`uvToFluid` in
+  wgsl/plate/layer0.ts, given the turn negated: the fluid under a point of the
+  screen is the point turned by minus the dish's turn). On an unturned dish the
+  pour is held to the loop it was until this fix, number for number, so no look
+  that sits still moves. The control pours as if the dish stood still and must
+  come out far off, or the line above it is measuring a picture that looks the
+  same tipped.
+*/
+{
+  const W = 64, H = 40, data = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4, left = x < W / 2, low = y < H / 2;
+    data[i] = left ? 240 : 30; data[i + 1] = low ? 220 : 40; data[i + 2] = left === low ? 200 : 20; data[i + 3] = 255;
+  }
+  const img = { width: W, height: H, data };
+  /** The app's pour with the dish at `plateAngle`: amount and colour a cell. */
+  const still = (plateAngle) => {
+    const dye = new Float64Array(AREA * 4);
+    FluidSimulation.prototype.injectImage.call({
+      size: L, plateAngle,
+      addDensity(x, y, a, r, g, b) { const i = (y * L + x) * 4; dye[i] += a * r; dye[i + 1] += a * g; dye[i + 2] += a * b; dye[i + 3] += a; },
+    }, img);
+    return dye;
+  };
+  /** That grid as the screen has it, a cell of screen to each of its own, with the dish at `a`. */
+  const onScreen = (dye, a) => {
+    const o = new Float64Array(AREA * 4), c = Math.cos(-a), s = Math.sin(-a), mid = L / 2;
+    for (let y = 0; y < L; y++) for (let x = 0; x < L; x++) {
+      const px = x + 0.5 - mid, py = y + 0.5 - mid;
+      const fx = Math.floor(c * px - s * py + mid), fy = Math.floor(s * px + c * py + mid);
+      if (fx < 0 || fy < 0 || fx >= L || fy >= L) continue;
+      for (let k = 0; k < 4; k++) o[(y * L + x) * 4 + k] = dye[(fy * L + fx) * 4 + k];
+    }
+    return o;
+  };
+  const level = still(0);
+  const apart = (d) => { let off = 0, all = 0; for (let i = 0; i < d.length; i++) { off += Math.abs(d[i] - level[i]); all += level[i]; } return off / all; };
+  // The loop as it was before the turn, for the dish at rest.
+  const was = new Float64Array(AREA * 4);
+  const gx0 = Math.round(L * 0.19), gx1 = Math.round(L * 0.81), gy0 = Math.round(L * 0.31), gy1 = Math.round(L * 0.69);
+  for (let gy = gy0; gy < gy1; gy++) for (let gx = gx0; gx < gx1; gx++) {
+    const p = (Math.floor(((gy - gy0) / (gy1 - gy0)) * H) * W + Math.floor(((gx - gx0) / (gx1 - gx0)) * W)) * 4, i = (gy * L + gx) * 4;
+    const r = data[p] / 255, g = data[p + 1] / 255, b = data[p + 2] / 255, a = 0.5 + (r * 0.3 + g * 0.59 + b * 0.11) * 1.5;
+    was[i] += a * r; was[i + 1] += a * g; was[i + 2] += a * b; was[i + 3] += a;
+  }
+  let moved = 0;
+  for (let i = 0; i < was.length; i++) if (was[i] !== level[i]) moved++;
+  const degrees = [60, -90, 137, 180, 400];
+  const rows = degrees.map((d) => { const a = (d * Math.PI) / 180; return { d, off: apart(onScreen(still(a), a)), as0: apart(onScreen(level, a)) }; });
+  const pct = (v) => `${(100 * v).toFixed(1)}%`;
+  console.log(`  a still on a turned dish, on screen against the level one: ${rows.map((r) => `${r.d}° ${pct(r.off)} (poured as if at rest ${pct(r.as0)})`).join(', ')}`);
+  check('a still poured on a dish at rest is the pour it was, number for number', moved === 0 && level.some((v) => v > 0), `${moved} numbers differ`);
+  check('a still lands level on the screen however far the dish has turned: under 10% off (37x-12e-i)', rows.every((r) => r.off < 0.1), rows.map((r) => pct(r.off)).join(', '));
+  check('control: poured as if the dish were at rest it is over 40% off at every turn', rows.every((r) => r.as0 > 0.4), rows.map((r) => pct(r.as0)).join(', '));
+}
 
 // ── With the pass ─────────────────────────────────────────────────────
 const gpu = open(true);

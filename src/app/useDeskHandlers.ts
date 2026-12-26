@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import { PALETTE, DROPPER_COLORS } from '../constants';
 import { applyStageModeAttr, buildStageStatus, countMissingCues, isStageMode } from '../components/desk/stageMode';
+import { BUBBLE_DIAL_DEFAULTS } from '../lib/bubbleDials';
 import { getFlashGuardRule } from '../lib/flashGuard';
 import { useHelperLost } from '../components/plateMac';
 import { formatTimecode, type TimecodePosition } from '../lib/timecode';
@@ -659,9 +660,9 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
   const phoneFocus = useMemo(() => ({
     projectorFocus: d.settings.projectorFocus ?? 0.5,
     onProjectorFocus: handlers.onProjectorFocus,
-    bubbleGlow: d.settings.bubbleGlow ?? 0,
+    bubbleGlow: d.settings.bubbleGlow ?? BUBBLE_DIAL_DEFAULTS.bubbleGlow,
     onBubbleGlow: handlers.onBubbleGlow,
-    bubbleTint: d.settings.bubbleTint ?? 0,
+    bubbleTint: d.settings.bubbleTint ?? BUBBLE_DIAL_DEFAULTS.bubbleTint,
     onBubbleTint: handlers.onBubbleTint,
   }), [d.settings.projectorFocus, d.settings.bubbleGlow, d.settings.bubbleTint, handlers.onProjectorFocus,
     handlers.onBubbleGlow, handlers.onBubbleTint]);

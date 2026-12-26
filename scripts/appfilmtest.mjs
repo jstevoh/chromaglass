@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Known answers for the flicker gate of the native app's films (`scripts/appfilm.mjs`, PLAN 59-19j).
+ * Known answers for the flicker and light gates of the native app's films (`scripts/appfilm.mjs`,
+ * PLAN 59-19j, 59-45).
  *
  *   npm run appfilmtest
  *
@@ -108,9 +109,54 @@ try {
     return judge(file, song, { fps: FPS, width: w, height: h });
   };
   const w = 320, h = 180, told = (r) => r.bad.join('; ') || 'nothing bad';
+  const solid = (rgb) => { const px = Buffer.alloc(w * h * 3); for (let i = 0; i < px.length; i += 3) { px[i] = rgb[0]; px[i + 1] = rgb[1]; px[i + 2] = rgb[2]; } return px; };
+  const splitDim = () => { const px = Buffer.alloc(w * h * 3); for (let y = 0; y < h; y++) for (let x = w >> 1; x < w; x++) { const i = (y * w + x) * 3; px[i] = 34; px[i + 1] = 34; px[i + 2] = 34; } return px; };
+  const lightSaid = (r) => `${r.light.lit}/${r.light.samples.length} lit (need ${r.light.needed}): ${r.light.samples.map((s) => `${f1(s.at)}s:${s.brightest}/${f1(s.spread)}`).join(' ')}`;
   const clean = judged('clean', w, h, (k, t) => plate(w, h, t));
   check(clean.bad.length === 0 && clean.flicker.windows.length === 3 && clean.flicker.windows.every((x) => x.frames === 14 && x.wall.next > 0.1),
     '(c) a drifting film passes, its three runs of fourteen frames read and moving', `${told(clean)}; ${clean.flicker.windows.map((x) => `${x.frames} at ${f1(x.at)} s`).join(', ')}`);
+  check(clean.light.samples.length === 5 && clean.light.lit === 5 && clean.light.needed === 3 && clean.light.samples.every((s) => s.ok),
+    '(c) a drifting film is lit and varied at all five sampled frames', lightSaid(clean));
+  // Dark dips stay clear of the flicker runs at 1, 2 and 3 s (each 0.47 s long) while covering the sampled points (0.4, 2.8 s).
+  const dip70 = judged('dip70', w, h, (k, t) => plate(w, h, t, t >= 2.55 && t <= 2.95 ? [36, 36, 36] : undefined));
+  const at70 = dip70.light.samples.find((s) => Math.abs(s.at - 2.8) < 0.05);
+  check(dip70.bad.length === 0 && Boolean(at70) && at70.brightest < 40 && !at70.ok && dip70.light.lit === 4 && dip70.light.samples.length === 5,
+    '(c) a film that dips below 40 at 70% alone still passes', `${told(dip70)}; ${lightSaid(dip70)}`);
+  const flat70 = judged('flat70', w, h, (k, t) => (t >= 2.55 && t <= 2.95 ? solid([120, 120, 120]) : plate(w, h, t)));
+  const flatAt70 = flat70.light.samples.find((s) => Math.abs(s.at - 2.8) < 0.05);
+  check(flat70.bad.length === 1 && flat70.bad[0].startsWith('black or flat') && Boolean(flatAt70) && flatAt70.spread < 3 && flat70.light.lit === 4 && flat70.light.bare === 1,
+    '(c) a film that is one flat colour at 70% alone fails, as it did when that was the only frame read', `${told(flat70)}; ${lightSaid(flat70)}`);
+  const dipTwo = judged('dipTwo', w, h, (k, t) => plate(w, h, t, (t >= 0.15 && t <= 0.65) || (t >= 2.55 && t <= 2.95) ? [36, 36, 36] : undefined));
+  check(dipTwo.bad.length === 0 && dipTwo.light.lit === 3 && dipTwo.light.needed === 3,
+    '(c) a film with three of five frames lit passes', `${told(dipTwo)}; ${lightSaid(dipTwo)}`);
+  const black = judged('black', w, h, () => solid([0, 0, 0]));
+  check(black.bad.length === 1 && black.bad[0].startsWith('black or flat') && black.light.lit === 0,
+    '(c) a black film fails', `${told(black)}; ${lightSaid(black)}`);
+  const dim = judged('dim', w, h, () => splitDim());
+  check(dim.bad.length === 1 && dim.bad[0].startsWith('black or flat') && dim.light.lit === 0 && dim.light.samples.every((s) => s.brightest < 40 && s.spread >= 3),
+    '(c) a varied film below 40 everywhere still fails the bar of 40', `${told(dim)}; ${lightSaid(dim)}`);
+  const flat = judged('flat', w, h, () => solid([120, 120, 120]));
+  check(flat.bad.length === 1 && flat.bad[0].startsWith('black or flat') && flat.light.lit === 0 && flat.light.samples.every((s) => s.brightest >= 40 && s.spread < 3),
+    '(c) a flat bright film fails', `${told(flat)}; ${lightSaid(flat)}`);
+  const oneLit = judged('oneLit', w, h, (k, t) => (t >= 1.75 && t <= 2.25 ? plate(w, h, t) : solid([0, 0, 0])));
+  check(oneLit.bad.length === 1 && oneLit.bad[0].startsWith('black or flat') && oneLit.light.lit === 1 && oneLit.light.needed === 3,
+    '(c) a mostly black film with one lit frame still fails', `${told(oneLit)}; ${lightSaid(oneLit)}`);
+  const twoLit = judged('twoLit', w, h, (k, t) => (t < 1.6 ? plate(w, h, t) : solid([0, 0, 0])));
+  check(twoLit.bad.length === 1 && twoLit.bad[0].startsWith('black or flat') && twoLit.light.lit === 2 && twoLit.light.needed === 3,
+    '(c) a film that goes black before halfway fails', `${told(twoLit)}; ${lightSaid(twoLit)}`);
+  // The film that dies: lit at 10, 30 and 50%, so a count of lit frames alone passes it.
+  const dies = judged('dies', w, h, (k, t) => (t < 2.2 ? plate(w, h, t) : solid([0, 0, 0])));
+  check(dies.bad.length === 1 && dies.bad[0].startsWith('black or flat') && dies.light.lit === 3 && dies.light.bare === 2,
+    '(c) a film that goes black just past halfway and stays black fails', `${told(dies)}; ${lightSaid(dies)}`);
+  // One black moment at each of the five places, the rest of the film lit.
+  for (const frac of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+    const r = judged(`out${frac}`, w, h, (k, t) => (Math.abs(t - LONG * frac) < 0.1 ? solid([0, 0, 0]) : plate(w, h, t)));
+    check(r.light.bad.length === 1 && r.light.lit === 4 && r.light.bare === 1, `(c) a film black at ${frac * 100}% alone fails`, `${told(r)}; ${lightSaid(r)}`);
+  }
+  const mixedBad = judged('mixedBad', w, h, (k, t) => ((t >= 0.8 && t < 1.6) || (t >= 2.4 && t < 3.2) ? solid([120, 120, 120]) : splitDim()));
+  check(mixedBad.bad.length === 1 && mixedBad.bad[0].startsWith('black or flat') && mixedBad.light.lit === 0
+    && mixedBad.light.samples.some((s) => s.brightest >= 40) && mixedBad.light.samples.some((s) => s.spread >= 3),
+    '(c) dim varied frames mixed with bright flat frames still fail because no frame clears both bars', `${told(mixedBad)}; ${lightSaid(mixedBad)}`);
   // Each flicker covers one run (fourteen frames are 0.47 s) with a tenth of a second to spare either side; the old gate's frame is at 2.8 s.
   for (const from of [1, 2, 3]) {
     const r = judged(`turns${from}`, w, h, (k, t) => plate(w, h, t, t >= from - 0.1 && t < from + 0.6 && k % 2 ? [90, 140, 230] : undefined));

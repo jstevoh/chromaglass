@@ -82,8 +82,11 @@ if the candidate fails its soak.
   layout runs only in the nightly sweep, so that change's own checks could not say so.
 
 - **54r-0c-2e** (new, S): a second press of Stand By inside the moment the card takes to start asks for
-  it up again rather than down, because "up" is read once the card is playing. By reading, not
-  reproduced; a third press puts it right.
+  it up again rather than down, because "up" is read once the card is playing.
+  Reproduced 12-26 on all three buttons (the pad, Load-in's bar, the Live Show panel), and the card
+  it leaves up is a frozen one (54r-0c-2f); a clip that failed to load once never plays again (54r-0c-2g).
+  All three are in `setStandby` (`src/lib/liveStandby.ts`) and the buttons' `!standby.on`, one fix.
+  "On" asked twice must stay on. Check: `npm run standbypress` (`--owed=pad,bar,panel,frozen,retry`).
 - **54r-0c-3** (open, owner): try Stand by once in rehearsal 1 (12-01) on the real service, on
   and off twice, and read `audioQueue` and `avSkewSeconds` after each switch.
 
@@ -258,7 +261,8 @@ owner's tests, what is not being done and the sources are in
 - **54i-2d-touch** (S, Claude, open) *A phone fader is stamped at the send, not at the touch.*
   `RemoteControl.tsx` sends its `patch` with no time of its own, so `stampHand` stamps it when it
   is sent; `send(message, at?)` already takes a touch event's `timeStamp` (54i-2g). Pass it, and
-  add the patch to the stamped sends `npm run touchtime` lists.
+  add the patch to the stamped sends `npm run touchtime` lists. Check: `npm run fadertouch`
+  (`--owed=first,drag`).
   - 2026-12-25, #2332: `RemoteControl.tsx` still sends `{ type: 'patch', settings: partial }` with no   event `at` argument, so `touchtime` part 4 verifies the send-time wiring (`RIDE_MESSAGES` equals   `['patch']`, `stampHand` stamps it, and `patch` calls `send`) while allowing an optional second   argument once `54i-2d-touch` passes the fader touch's `e.timeStamp`.
 
 - **54i-2d-mixed** (S, Claude, open) *A phone patch with more than numbers lands on arrival.*
@@ -477,7 +481,8 @@ owner's tests, what is not being done and the sources are in
 
 - **54n-2e** (S, open): the song memory goes in after the stores, and each of its writes swallows
   its own failure (`musicDb.ts`), so a restore whose songs did not all arrive still says
-  "Restored". Read in the code, not seen happen. Count the songs that went in and say the number.
+  "Restored". Read in the code, not seen happen. Count the songs that went in and say the number. Check: `npm run restoresongs`
+  (`--owed=refused,late,desk,prints`).
 
 - **54n-2f** (S, open): `npm run showkitapp` serves on a fixed port, so two runs at once read each
   other's build and one of them reports on the wrong code. Take a free port.
@@ -572,7 +577,7 @@ owner's tests, what is not being done and the sources are in
   from 60 s to 10,864 s on songs of a few minutes. The rows now carry the song's length (`d`), so a mark
   can fail a clock past it. Not added here, because it is a new bar and wants a Mac row to set it by.
 
-- **54r-4f** Two crashes of the GPU process close together make Chrome refuse the page an adapter for 120.2 s (measured 2026-12-25). The rebuild ladder's eight asks run for 121 s, so it is saved by 0.8 s; and if the first device was also short-lived the 1 s ask is already spent, the ladder ends at 120 s, and the show lands on the "GPU stopped" page just as the GPU is back (Try again works at once there). One more ask at the ladder's end would cover it, at the price of that page coming 30 s later when the GPU is really gone.
+- **54r-4f** Two crashes of the GPU process close together make Chrome refuse the page an adapter for 120.2 s (measured 2026-12-25). The rebuild ladder's eight asks run for 121 s, so it is saved by 0.8 s; and if the first device was also short-lived the 1 s ask is already spent, the ladder ends at 120 s, and the show lands on the "GPU stopped" page just as the GPU is back (Try again works at once there). One more ask at the ladder's end would cover it, at the price of that page coming 30 s later when the GPU is really gone. Check: `npm run gpuladder` (`--owed=last`); a ninth ask passes it. `scripts/crash.mjs` section 6 spells out the waits (`2 4 8 16 30 30 30`), so the same change turns that line red until it is moved, with the change named under "Check changes".
 
 - **54r-4h** A recording made on the page with the engine in its worker holds the canvas it started on (`src/app/useRecording.ts` takes `#liquid-canvas` once, for its capture track). After a crash the plate moves to a new canvas and the take goes on filming the old one, still. It was frozen before this too, with the plate. Give the recorder the new canvas's track, or end the take and say so.
 

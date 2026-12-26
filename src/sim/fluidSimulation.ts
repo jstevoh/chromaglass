@@ -991,8 +991,8 @@ export class FluidSimulation {
     this.temp[index] += amount;
   }
 
-  /** A still picture poured as dye, into the middle of the dish (lib/videoFlow.ts). */
-  injectImage(imgData: ImageData) { pourPictureCpu(this, imgData, this.size); }
+  /** A still poured mid-dish, level on screen (lib/videoFlow.ts). */
+  injectImage(imgData: ImageData) { pourPictureCpu(this, imgData, this.size, this.plateAngle); }
 
   clearChemistry() { this.wait.drop(); this.seeds.clearPlain(); this.oilAdd = null; this.gpu?.clearChemistry?.(); }
   clearAll() {

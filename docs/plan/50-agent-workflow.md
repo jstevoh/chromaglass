@@ -367,7 +367,8 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
         the plate by the corded value (`plateUniformsParts.ts`, `frame/draw.ts`) while the pointer's
         page half (`pointer.ts`) places the hand by the uncorded one, on the page and in a worker
         alike: the colour lands beside the finger by as much as the cord moves the dish. The engine's
-        own number belongs in the `shot` it already pushes.
+        own number belongs in the `shot` it already pushes. Check: `npm run cordhand`
+        (`--owed=cord,zoom,finger,worker`).
       - **50d-5e-2** *(M)*: the film, the poured video, `injectImage` and the mark as
         transferred bitmaps (`picture` messages); today the worker's handle warns once and
         does nothing (no `<video>` in a worker). **Shipped** (2026-12-14): the videos play on
