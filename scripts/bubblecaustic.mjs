@@ -291,9 +291,17 @@ for (const [i, d] of DIALS.entries()) {
   const g = read.light[i];
   if (!g) { check(`the bent light is drawn ${d.name}`, false, 'the pass made no target'); continue; }
   for (const [j, b] of BUBBLES.entries()) {
-    const m = g.out[j], t = trace(b.mm, d.throwMm, d.na, m.circles);
+    // The trace throws every bubble's light by one distance, as one real lens does. The plate is not one lens any more
+    // (38h-16ce): a bubble smaller than half the gap is a strong little lens hanging in the dye, and thrown the whole way
+    // its light left it altogether, so the owner's opening dials drew the small ones as black specks. The shader now
+    // pulls the focus in by the fourth power of how much of the half gap the bubble fills, and the trace is asked the
+    // same question: where a REAL lens focused that near would put the light. A bubble of half the gap or more is
+    // thrown as before, and the bars are the ones that stood here. Only which plane is in focus moved, not how close
+    // the drawing must land to it.
+    const throwMm = d.throwMm * Math.min(b.mm / HALF_GAP, 1) ** 4;
+    const m = g.out[j], t = trace(b.mm, throwMm, d.na, m.circles);
     if (process.env.VERBOSE) console.log(`   circles ${m.circles.map(f2)}\n   drawn   ${m.got.map(f2)} all ${f2(m.all)}\n   traced  ${t.got.map(f2)} all ${f2(t.all)}`);
-    const back = trace(b.mm, -d.throwMm, d.na, m.circles), dead = trace(b.mm, 0, d.na, m.circles);
+    const back = trace(b.mm, -throwMm, d.na, m.circles), dead = trace(b.mm, 0, d.na, m.circles);
     check(`a ${b.cells} cell bubble's light lands where the trace puts it, ${d.name}`, worst(m.got, t.got) <= d.bar, `worst circle off by ${f2(worst(m.got, t.got))} of the light on the bubble (at most ${d.bar}); focused the other way the trace is ${f2(worst(m.got, back.got))} off, dead on ${f2(worst(m.got, dead.got))}`);
     check(`  and the two other focuses would miss that bar`, worst(m.got, back.got) > d.bar && worst(m.got, dead.got) > d.bar);
     check(`  and none of it is made or lost`, Math.abs(m.all - t.all) <= 0.01, `${f2(m.all)} of the light on the bubble drawn, ${f2(t.all)} traced (within 0.01)`);
