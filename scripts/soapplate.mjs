@@ -144,10 +144,13 @@ const line = (id, name, ok, detail, mainState) => {
 
 const out = 'node_modules/.cache/soapplate-ref.mjs';
 await build({
-  stdin: { contents: "export { createSoapFilm, soapFilmRgb } from './src/lib/soapFilm.ts'; export { soapElasticity } from './src/lib/soapLamp.ts'; export { SOAP } from './src/lib/filmTable.ts';", resolveDir: '.', loader: 'ts' },
+  stdin: { contents: "export { createSoapFilm, soapFilmRgb } from './src/lib/soapFilm.ts'; export { soapElasticity } from './src/lib/soapLamp.ts'; export { SOAP } from './src/lib/filmTable.ts'; export { besideStep } from './src/gpu/besidePlate.ts';", resolveDir: '.', loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
 });
-const { createSoapFilm, soapFilmRgb, SOAP, soapElasticity } = await import(`../${out}`);
+// besideStep's module reaches the GPU's own files, which name these at load; node has neither (as scripts/bassdrop2.mjs).
+globalThis.GPUTextureUsage ??= { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
+globalThis.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
+const { createSoapFilm, soapFilmRgb, SOAP, soapElasticity, besideStep } = await import(`../${out}`);
 
 const N = 128;         // the film's grid (SOAP_PLATE_GRID)
 const R = 256;         // the plate's picture: two pixels a film cell, the frame filling it (gpu/soapFrame.ts)
@@ -199,6 +202,9 @@ try {
     film().film.write(Float32Array.from(o.h));
     o.bare = Array.from(await lab.render(R, bare, cam));
     o.angled = Array.from(await lab.render(R, { ...bare, soapFilmAngle: 45 }, cam));
+    // 10: the same film drawn at Film Colour 0 (named, where `bare` leaves it out) and at 1.
+    o.graded = Array.from(await lab.render(R, { ...bare, soapFilmColour: 0 }, cam));
+    o.own = Array.from(await lab.render(R, { ...bare, soapFilmColour: 1 }, cam));
     // Turned off, the film goes (and the next time it is a fresh one).
     await lab.step(1, { soapFilm: 0 });
     o.keptOff = lab.solver().fields.soapFilm !== null;
@@ -212,21 +218,26 @@ try {
     // in the plate's upper left (plate uv 0.35, 0.7, which is the film's cell
     // 0.275 across and 0.2 down: the film's rows run down the picture), so a
     // flow read upside down would stir the film's lower left instead.
-    const stirred = async (stir) => {
+    const stirred = async (stir, filmStir) => {
+      const film1 = filmStir === undefined ? { soapFilm: 1 } : { soapFilm: 1, soapFilmStir: filmStir };
       await lay();
-      await lab.step(5, { soapFilm: 1 });
+      await lab.step(5, film1);
       for (let k = 0; k < 30; k++) {
         if (stir) {
           const a = k * 0.6;
           lab.vel(0.35, 0.7, 0.08, [1.5 * Math.cos(a), 1.5 * Math.sin(a), 0, 0]);
           lab.flush();
         }
-        await lab.step(1, { soapFilm: 1 });
+        await lab.step(1, film1);
       }
       return Array.from((await film().read()).h);
     };
     o.hStir = await stirred(true);
     o.hStill = await stirred(false);
+    // 11: the same stir at Film Stir 0, a quarter and 2 (the two above are at its default, 1).
+    o.hStir0 = await stirred(true, 0);
+    o.hStirQ = await stirred(true, 0.25);
+    o.hStir2 = await stirred(true, 2);
 
     // 5: a drained film, drawn again. Each step's own numbers are kept as it
     // goes (the solver's stats buffer: the sub-steps its top speed asked for),
@@ -527,10 +538,10 @@ const spline = (h) => {
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) outH[j * N + i] = (t(i, j - 1) + 4 * t(i, j) + t(i, j + 1)) / 6;
   return outH;
 };
-const cpuPicture = (h, cosI) => {
+const cpuPicture = (h, cosI, grade = {}) => {
   const f = createSoapFilm({ nx: N, ny: N, noise: 0 });
   f.h.set(spline(h));
-  return soapFilmRgb(f, { cosI });
+  return soapFilmRgb(f, { cosI, ...grade });
 };
 // The plate's picture folded to the film's cells (2 × 2 pixels each), row 0 at the top, rgb 0..1.
 const fold = (px) => {
@@ -909,6 +920,85 @@ const reported = (px) => {
   const tilt = (left - right) / (N * N / 2);
   check('a redipped frame draws film at rest: a broken film crowded 30% each way leaves under 5%', whole > 0.8 * N * N && Math.abs(tilt) < 0.05,
     `left over right ${(tilt * 100).toFixed(2)}% (0.6 laid), ${(100 * whole / (N * N)).toFixed(0)}% of the frame whole`);
+}
+
+// ── 11. Film Colour: the film's own colour in place of the grade ─────
+/*
+  What was reported (PLAN 59-50b): the owner called the look's film "washed
+  out a little" beside the take before it. The table the plate drew from
+  carries a grade fitted to a photograph (lib/soapFilm.ts, shortcut (f)): each
+  colour's lowest channel lifted to 7% of its highest and a third of its
+  chroma pulled to grey. Film Colour mixes that table toward the same film
+  with the grade off. Held here on one film, read back and drawn twice with
+  nothing else changed: at 0 the picture is the one drawn with the setting
+  left out, to the byte (the default is 0, so a look that never names the dial
+  draws what 0 draws); at 1 the film's mean chroma (the highest channel less
+  the lowest, of the frame's film) is at least a quarter more and its mean
+  lowest channel, which is what the grade lifts, at most 0.85 of what it was;
+  and the picture at 1 is the CPU reference's film with the grade off, cell
+  for cell, as section 2 holds the graded one, so a stronger colour in the
+  wrong place (the table read a band off) is red.
+
+  The first draft held the darkest tenth of the frame's luminance at 0.8 of
+  what it was. A review worked it on the CPU's tables before any GPU run:
+  about 0.90, because the grade lifts each colour's lowest channel and hardly
+  its luminance, and the floor alone moves the dark tenth by 1%. So the line
+  measures the lowest channel, which is what changes. A dial that reached
+  nothing passes the first line and fails the other three.
+*/
+{
+  const stats = (px) => {
+    let chroma = 0, low = 0; const lum = [];
+    for (let k = 0; k < px.length; k += 4) {
+      const r = px[k] / 255, g = px[k + 1] / 255, b = px[k + 2] / 255;
+      chroma += Math.max(r, g, b) - Math.min(r, g, b);
+      low += Math.min(r, g, b);
+      lum.push(luma(r, g, b));
+    }
+    lum.sort((x, y) => x - y);
+    let dark = 0; const tenth = Math.floor(lum.length / 10);
+    for (let k = 0; k < tenth; k++) dark += lum[k];
+    return { chroma: chroma / (px.length / 4), low: low / (px.length / 4), dark: dark / tenth };
+  };
+  let same = 0;
+  for (let k = 0; k < res.bare.length; k++) if (res.bare[k] !== res.graded[k]) same++;
+  check('Film Colour left out is Film Colour at 0, to the byte', same === 0, `${same} bytes differ`);
+  const g = stats(res.graded), o = stats(res.own);
+  check('at 1 the film\'s colour is stronger: mean chroma at least a quarter more', o.chroma > 1.25 * g.chroma, `${g.chroma.toFixed(3)} to ${o.chroma.toFixed(3)}`);
+  check('and the grade\'s lift is gone: the mean lowest channel at most 0.85 of what it was', o.low < 0.85 * g.low, `${g.low.toFixed(3)} to ${o.low.toFixed(3)} (the darkest tenth\'s luminance ${g.dark.toFixed(3)} to ${o.dark.toFixed(3)})`);
+  const ownRef = cpuRgb(cpuPicture(res.h, 1, { notchFloor: 0, chromaRetention: 1 }));
+  const rOwn = corr(fold(res.own), ownRef);
+  check('and it is the reference\'s film with the grade off, cell for cell (correlation of their colours\' detail over 0.9)', rOwn > 0.9, `r = ${rOwn.toFixed(3)}`);
+}
+
+// ── 12. Film Stir: how much of the plate's push the film's air takes ─
+/*
+  What was reported (PLAN 59-50b): in the Mac app's films of the look to a
+  song, a film just drawn was bold bands and one second later a whirl, and by
+  the sixth second one colour: the music's push, held all the time, wound the
+  film finer than its cells (lib/soapLamp.ts, soapStir). Film Stir is the
+  share of that push the air takes. Held here on section 4's own stir: at 0
+  the stirred film is the still one (the plate's flow reaches the film through
+  this and nothing else); at a quarter it has moved, and by between an eighth
+  and a half of what it moves at 1 (the push is linear in the dial, the air's
+  own carry is not, so a band and not a number); at 2 it has moved more than
+  at 1. A dial wired to nothing reads the same film at every setting and
+  fails the first and the last. The whole push must itself move the film by
+  over 1 nm RMS of the frame, so the two ratios are never of two readings
+  near nothing. And the app's route is held beside the lab's: the lab hands
+  the dial straight to the solver, the app through besideStep, by a returned
+  object and by one it fills, so both are asked for the dial here.
+*/
+{
+  const b = res.hStill;
+  const moved = (a) => { let d = 0; for (let i = 0; i < b.length; i++) d += (a[i] - b[i]) ** 2; return Math.sqrt(d / b.length); };
+  const m0 = moved(res.hStir0), mq = moved(res.hStirQ), m1 = moved(res.hStir), m2 = moved(res.hStir2);
+  check('Film Stir at 0: the plate\'s flow does not reach the film (stirred against still under 0.01 nm RMS)', m0 < 0.01, `${m0.toExponential(2)} nm`);
+  check('at a quarter the film moves, by an eighth to a half of what it does at 1 (which is over 1 nm)', m1 > 1 && mq > m1 / 8 && mq < m1 / 2, `${mq.toFixed(2)} nm against ${m1.toFixed(2)} nm`);
+  check('and at 2 by more than at 1', m1 > 1 && m2 > 1.2 * m1, `${m2.toFixed(2)} nm against ${m1.toFixed(2)} nm`);
+  const filled = {}; besideStep({ soapFilm: 1, soapFilmStir: 0.25 }, 0, filled);
+  const asked = [besideStep({ soapFilm: 1, soapFilmStir: 0.25 }, 0).soapFilmStir, filled.soapFilmStir, besideStep({ soapFilm: 1 }, 0).soapFilmStir, besideStep({ soapFilm: 1, soapFilmStir: 0.25 }, 1).soapFilmStir];
+  check('the app\'s step carries the dial to the first plate, both ways it is asked, 1 when left out, and not to a plate behind', asked[0] === 0.25 && asked[1] === 0.25 && asked[2] === 1 && asked[3] === undefined, asked.map(String).join(', '));
 }
 
 console.log(`\n${passed}/${passed + failed} checks passed`);

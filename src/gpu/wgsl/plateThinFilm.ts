@@ -174,9 +174,14 @@ fn thinFilmOver(c: vec3f, film0: f32, bare0: f32, t: texture_2d<f32>, fuv: vec2f
   light is drawn at U.soapLamp and the plate behind at U.soapIris, both 1
   with no lamp. What the film lets through stays 1 - R of the real film: a
   brighter lamp in front does not make the film any less clear.
+
+  Film Colour (PLAN 59-50b, lib/soapFilm.ts soapFilmLutPair says why): the
+  table holds the film twice, as the photograph's grade shows it and then as
+  it is, and U.soapColour mixes the two in linear light. 0 reads the first
+  alone, every look as it was made.
 */
 @group(0) @binding(18) var<storage, read> soapH: array<f32>;
-@group(0) @binding(19) var<uniform> soapLut: array<vec4f, ${Math.round(SOAP_LUT_MAX_NM / SOAP_LUT_STEP_NM) + 1}>;
+@group(0) @binding(19) var<uniform> soapLut: array<vec4f, ${2 * (Math.round(SOAP_LUT_MAX_NM / SOAP_LUT_STEP_NM) + 1)}>;
 
 const SOAP_LUT_STEP: f32 = ${SOAP_LUT_STEP_NM}.0;
 // Physical Airy reflectance in linear light (PLAN 32d-6): R <= ~7.8% and T = 1 - R.
@@ -230,7 +235,10 @@ fn soapFilmOver(c: vec3f, fuv: vec2f) -> vec3f {
   let pos = min(d / SOAP_LUT_STEP, f32(count - 1u));
   let k = u32(pos);
   let w = clamp(U.soapFilm, 0.0, 1.0);
-  let lin = mix(soapLut[k].rgb, soapLut[min(k + 1u, count - 1u)].rgb, pos - f32(k)) * SOAP_GAIN * w;
+  let k1 = min(k + 1u, count - 1u);
+  let graded = mix(soapLut[k].rgb, soapLut[k1].rgb, pos - f32(k));
+  let own = mix(soapLut[count + k].rgb, soapLut[count + k1].rgb, pos - f32(k));
+  let lin = mix(graded, own, U.soapColour) * SOAP_GAIN * w;
   let r = clamp(lin, vec3f(0.0), vec3f(1.0));
   return soapEncode(soapDecode(c) * U.soapIris * (vec3f(1.0) - r) + lin * U.soapLamp);
 }
