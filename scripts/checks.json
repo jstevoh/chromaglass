@@ -7465,6 +7465,23 @@
       ]
     },
     {
+      "name": "Dawn in Node still dies of a buffer let go of while its map waits, and only of that",
+      "shard": "fifth",
+      "run": "npm run dawnmaps",
+      "timeout": 4,
+      "why": [
+        "PLAN 13-native-9e: the Mac app's plate helper ended with exit 11, in most runs on some days. Dawn's Node",
+        "binding rejects a mapAsync at once when its buffer is destroyed or unmapped, and reads its record of the",
+        "promise again when Dawn answers, after a garbage collection has freed it. mac/dawn/apply.mjs mends the",
+        "binding and mac/dawn/build.sh runs this against every dawn.node it makes (--only-built, five runs of four",
+        "arms: every map must reject or resolve and no run may die), which is where the mended one is read. A run",
+        "here has no built dawn.node, so it reads the control: the published package must die in the destroy or",
+        "unmap runs (9 of 10 measured in the cloud) and live through the ordinary readback in all five. If it",
+        "stops dying, Dawn has mended this upstream or the check no longer reaches the fault; either way the",
+        "repair and the green line at the end of build.sh need looking at again."
+      ]
+    },
+    {
       "name": "A film reaches the Dawn plate as surfaces",
       "shard": "fifth",
       "run": "npm run helperfilm",

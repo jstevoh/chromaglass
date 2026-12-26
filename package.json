@@ -252,6 +252,8 @@
     "wallshrink": "node scripts/wallshrinktest.mjs",
     "rungsreturn": "esbuild scripts/rungs-return.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/rungs-return.mjs && node node_modules/.cache/rungs-return.mjs",
     "surfaceports": "node scripts/surfaceportstest.mjs",
+    "dawnmaps": "node scripts/dawnmaps.mjs",
+    "helperlives": "node scripts/helperlives.mjs",
     "gridmove": "node scripts/gridmove.mjs",
     "smooth": "npm run build && esbuild scripts/smooth.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --outfile=node_modules/.cache/smooth.mjs && node node_modules/.cache/smooth.mjs",
     "map": "node --experimental-strip-types scripts/map.mjs",
