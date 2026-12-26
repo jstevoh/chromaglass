@@ -88,9 +88,8 @@
  *      step. Its rim's 10-to-50 width is within FIRST pixels of the next
  *      frame's, and that one is thin. (The window was taken by the next step,
  *      so the cut's own frame was the bare grid, 2.25 px against 0.75; PLAN
- *      47a-3h.) And again from a shot too wide to have a window: five of the
- *      fourteen cuts in the films were soft after the first fix, which looked
- *      for a held window to have left and found none
+ *      47a-3h.) And again from a shot too wide to have a window, where the
+ *      first fix looked for a held window to have left and found none
  *   9. dyes that touch are moved together (PLAN 47a-3i): on a plate of two
  *      soft discs and one of four, each a dye of its own, at a half and at 1,
  *      at most FRINGE of the picture is a colour that the picture at 0 does
@@ -110,6 +109,12 @@
  *      at 1 as at 0: they read a hard disc, or a change and not a width. That
  *      build reads 1.00 of the width at a half and 1.31 at 1 here, and the one
  *      before it 1.00 and 1.74
+ *
+ *  11. the window keeps its size whatever the zoom: `closeupWindowOf` over
+ *      two thousand zooms gives one texture size at each of four screens (no
+ *      lab). At 2560 by 1440 rounding gave two, 576 and 584 texels high, and a
+ *      cut from one to the other makes the textures again and is soft for a
+ *      frame: five of fourteen in the films of 2026-12-26, with line 8 green
  *
  * Shortcuts, named: the lab lays its discs on a 192² grid, so a disc's rim
  * has the lumps of that grid in it at 0 and at 1 alike, and line 2 asks that
@@ -135,6 +140,7 @@ const bundle = async (entry) => {
   return import(`data:text/javascript;base64,${Buffer.from(o.outputFiles[0].text).toString('base64')}`);
 };
 const { DEFAULT_SETTINGS } = await bundle('src/types.ts');
+const { closeupWindowOf } = await bundle('src/gpu/closeupWindow.ts');
 const { edgeDial, EDGE_MAP, EDGE_REACH } = await bundle('src/gpu/wgsl/fineDye.ts');
 
 const N = 256, SIZE = 768, ZOOM = 2.5, SETTLE = 20, STIR = 60, OMEGA = 5;
@@ -404,6 +410,11 @@ try {
     said.push(`${name} dyes: light ${[at0, half, one].map((c) => c.light.toFixed(1)).join(', ')}, chroma ${[at0, half, one].map((c) => c.chroma.toFixed(1)).join(', ')}, a colour not there at 0 over ${(half.off * 100).toFixed(2)}% and ${(one.off * 100).toFixed(2)}%, ${moved} bytes moved by over 24`);
   }
   check(`9. dyes that touch are moved together: at a half and at 1 at most ${FRINGE * 100}% of the picture is a colour the picture at 0 does not hold within the reach, its light is at most ${BRIGHTER * 100}% up and ${DIMMER * 100}% down, and its chroma within ${CHROMA * 100}%`, together, said.join('; '));
+  const sizes = [[2560, 1440], [1920, 1080], [3024, 1964], [1280, 720]].map(([w, h]) => { const seen = new Set(); let none = 0;
+    for (let k = 0; k < 2000; k++) { const win = closeupWindowOf({ cx: 0.5, cy: 0.5, zoom: 2 + k * 0.00311 }, 1, 0.3, w, h, 512, {}); if (win) seen.add(`${win.texX}x${win.texY}`); else none++; }
+    return { screen: `${w}x${h}`, seen: [...seen], none }; });
+  check('11. the window keeps its size whatever the zoom: one texture size at each of four screens, over two thousand zooms', sizes.every((q) => q.seen.length === 1 && q.none === 0), sizes.map((q) => `${q.screen}: ${q.seen.join(' and ')}`).join('; '));
+
   const [w0, wh, w1] = soft.frames.map((f) => rim(lum(f), WIDE_R * PX, 110));
   check(`10. a poured body's soft rim is drawn thin on the app's film: its 10-to-90 width at 1 is at most ${SOFT_THIN} of at 0, and a half lies between`,
     soft.keeps.every((k) => k.held) && w0.whole > 5 && w1.whole <= SOFT_THIN * w0.whole && wh.whole < w0.whole && wh.whole >= w1.whole,

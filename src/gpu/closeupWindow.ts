@@ -121,8 +121,12 @@ export function closeupWindowOf(
   const most = big * WINDOW_MARGIN / WINDOW_PX_PER_TEXEL;
   if (most > WINDOW_MAX_EDGE) texel *= most / WINDOW_MAX_EDGE;
   if (1 / grid / texel < WINDOW_MIN_CELL) return null;
-  // Rounded up to 8 texels, so a window resized by a pixel keeps its textures.
-  const edge = (px: number) => Math.max(8, Math.ceil((px * WINDOW_MARGIN * perPx) / texel / 8) * 8);
+  // Rounded up to 8 texels, so a window resized by a pixel keeps its textures. The zoom cancels out of the count, but
+  // only on paper: at 2560 x 1440 the height is 576 texels exactly, which came out a hair over at three zooms in four
+  // and was rounded up to 584. A window that changes size has its textures made again and both fine fields born again,
+  // so a glide that crossed such zooms did that over and over, and a cut that did could not be drawn sharp on its own
+  // frame (`FineDye.cut`; five of fourteen in Macro Bead's films, PLAN 47a-3h). Hence the thousandth of a step.
+  const edge = (px: number) => Math.max(8, Math.ceil((px * WINDOW_MARGIN * perPx) / texel / 8 - 1e-3) * 8);
   const texX = edge(width), texY = edge(height);
   const hx = texX * texel / 2, hy = texY * texel / 2;
   if (4 * hx * hy > 0.25) return null;

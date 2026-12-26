@@ -216,10 +216,8 @@ export class FineDye {
    *
    * A shot too wide for a window (`closeupWindowOf` gives none) lets go of the
    * held one, and a cut in from there is a cut with nothing held. The first
-   * form asked for a held window to have left, and five of the fourteen cuts
-   * in Macro Bead's next films were still soft for a frame (the dial moved
-   * those frames by 0.1 to 0.3 of 255 and the ones after them by 5 to 7).
-   * The textures outlive the window, and `spare` is how the frame has the
+   * form asked for a held window to have left, so in the lab such a cut's
+   * first frame was the bare grid (`fineedge`, line 8). The textures outlive the window, and `spare` is how the frame has the
    * detail's in its slot before there is a window to read it through.
    */
   get cut(): boolean {
