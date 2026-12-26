@@ -12,7 +12,8 @@ The physics is the same, run at a gentler setting of its own quantities:
 - **The gas crosses the liquid 160 to 200 times faster than nature, not 2,500 to 200,000.** This is what made the discs.
 - **A bead leaves at Fritz's size for its own scratch** (lift against the hold of the scratch's mouth), not every one at 0.4 cells: 38h-21b.
 - **Scratches fill at different rates**, as they do in a real glass, so they do not all let go together.
-- **At most 60 at once, not 110**, and the feed eases off from 2% of the plate covered, not 42%.
+- **At most 60 at once, not 110**, and the feed eases off once the plate holds the dial's worth of bubbles 0.8 of the gap wide,
+  not once 42% of the plate is covered. A share of the plate knows neither how many bubbles share it nor how deep the liquid is.
 - **The ring's strength no longer rises with the dial**, so turning Fizz up adds bubbles and not outlines.
 
 One played minute with the lamp warming half the plate, seed 7, the old gas and the new run through the same script
@@ -21,10 +22,12 @@ One played minute with the lamp warming half the plate, seed 7, the old gas and 
 | Fizz | first bubble | most at once | most in any one second | wider than the gap | plate under bubbles |
 |---|---|---|---|---|---|
 | 0.25 | 0.6 s → 16.1 s | 46 → 24 | 46 → 5 | 94% → 0% | 7.3% → 0.06% |
-| 0.5 | 0.2 s → 12.1 s | 67 → 36 | 67 → 6 | 90% → 0% | 22.4% → 0.14% |
-| 1 | 0.0 s → 7.4 s | 110 → 60 | 110 → 9 | 94% → 11% | 38.9% → 0.39% |
+| 0.5 | 0.2 s → 12.1 s | 67 → 36 | 67 → 6 | 90% → 0% | 22.4% → 0.13% |
+| 1 | 0.0 s → 7.4 s | 110 → 60 | 110 → 9 | 94% → 1.3% | 38.9% → 0.28% |
 
-`npm run bubblefizz` counts over a longer stretch and reads 97% → 8% at the top of the dial.
+Five minutes on they are still small. From the second minute to the fifth, at 0.5 6.3% are wider than the gap, the widest 1.25 times
+it, and at most 0.19% of the plate is covered; at the top 17.1%, 1.64 times and 0.30%. The first version of this change limited the feed
+by 2% of the plate instead. It looked right for a minute, and by the fifth three in four had grown past the gap, to 3.5 times it.
 
 Fizz at 0, the default and every look's value, still makes no gas and is the plate that was there.
 
@@ -41,6 +44,6 @@ bubbles took, past the 0.1% the check allows. They are in double now and close t
 
 ## Notes
 
-- **38h-21**: with the whole plate hot and the dial at the top, a third of the bubbles still end up a little wider than the gap (the
-  widest 1.5 cells, where it was 14; 0.5% of the plate covered, where it was 41%).
+- **38h-21**: at the top of the dial, left for five minutes, about one bubble in six still ends up a little wider than the gap, mostly
+  where two small ones met.
 - **38h-21**: a cool plate at the very bottom of the dial (0.05) never bubbles. It has too little gas for a cold liquid; Heat or a touch more dial starts it.

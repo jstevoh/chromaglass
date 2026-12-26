@@ -58,9 +58,10 @@
  * gas is fed evenly over the dish rather than from a tablet; the gas field is
  * 32 cells across, so the depleted skin on one bubble is a formula, not
  * resolved; how unlike each other the scratches are in rate is a chosen
- * spread (`SITE_SHUT`); and past a share of the plate under air that goes
- * with the dial (`COVER_FULL`) the feed is let go flat, so that the liquid
- * shows between the bubbles. A real dish keeps fizzing until it froths over.
+ * spread (`SITE_SHUT`); and past the air of as many small bubbles as the dial
+ * has room for (`FULL_WIDTH`) the feed is let go flat, so that they stay small
+ * and the liquid shows between them. A real dish keeps fizzing until it froths
+ * over.
  */
 import { stream, type Rng } from './rng';
 import { OPEN_RIM } from './turntable';
@@ -117,15 +118,23 @@ const P0 = 101325;
  */
 export const FIZZ_BUBBLES = 60;
 /**
- * The share of the grid under air at which the feed is gone at the top of
- * the dial. It was 0.42, which matched the 38% a filmed 1969 dish has under
- * its bodies, and that is what the owner found too much. At 0.02 a full plate
- * of 60 beads has room to grow to about the gap's own width and there the
- * liquid goes flat under them: they stay balls with colour behind them rather
- * than spreading into clear discs. What it comes to on the plate is held by
- * `npm run bubblefizz` (under 1.1% covered after two minutes, at any setting).
+ * How much air a full plate may hold before the feed is let go flat, told as a
+ * width: `fizzRoom` bubbles each this share of the gap between the glasses
+ * across. Under one, because a bubble wider than the gap touches both glasses
+ * and is no longer a ball with colour behind it but a clear disc, and the
+ * discs are what the owner found too much.
+ *
+ * It was a share of the plate instead: 0.42, for the 38% a filmed 1969 dish has
+ * under its bodies, then 0.02. The smaller one still let them all through. It
+ * looked right for a minute, and then the plate stood full with the feed open,
+ * and three in four grew past the gap by the fifth minute (to 3.5 times it):
+ * a share of the plate knows neither how many share it nor how deep the liquid
+ * is. At 0.8 of the gap, five minutes on, 6% are discs at a half and 17% at the
+ * top, the widest 1.25 and 1.64 times the gap. At 0.7 the bubbles went back
+ * into the flat liquid and the plate thinned to 39; at 1, up to 41% were discs.
+ * `npm run bubblefizz` holds it over those five minutes.
  */
-export const COVER_FULL = 0.02;
+export const FULL_WIDTH = 0.8;
 /** How far out from its rim a bubble reads the liquid it draws on, cells. */
 const REACH = 2;
 
@@ -343,7 +352,7 @@ export class BubbleGas {
     if (!(x > 0) || !(dt > 0)) return;
     const d = CO2_D * (WATER_MU / Math.max(1e-6, liquid.mu)) * fizzSpeed(x);
     this.warm(liquid.B, warmth);
-    this.carry(dt, x, d, liquid.beta, m, velocity, host.bubbles);
+    this.carry(dt, x, d, liquid.beta, m, gap, velocity, host.bubbles);
     this.growBubbles(host.bubbles, dt, d, liquid, m, gap);
     this.growBeads(host, fizzRoom(x), dt, d, liquid, m, gap);
   }
@@ -375,16 +384,22 @@ export class BubbleGas {
    * that goes up or down there, and the liquid leaving that way takes its gas
    * with it: that part, and a flow run into the rim, is kept in `carried`.
    */
-  private carry(dt: number, x: number, d: number, beta: number, m: number, velocity: VelocitySampler, bs: Bubble[]): void {
+  private carry(dt: number, x: number, d: number, beta: number, m: number, gap: number, velocity: VelocitySampler, bs: Bubble[]): void {
     const cs = this.grid / GAS_SIDE;
     const g = this.gas, out = this.next, wet = this.wet, vel = this.vel;
+    // One small bubble's worth of plate, cells². A bubble the music or the straw
+    // blew counts for one of these at most. At its whole size a single big one is
+    // more than the lot, and would hold the feed shut for as long as it stayed;
+    // left out, forty of them on the plate kept it open, and drinking from it they
+    // grew to 4.5 cells in two minutes where with no fizz they come to 3.9.
+    const small = (FULL_WIDTH * gap) / (2 * m);
     let air = 0;
-    for (let i = 0; i < bs.length; i++) air += bs[i].r * bs[i].r + bs[i].inject;
-    const share = (Math.PI * air) / (this.grid * this.grid);
-    // How much air the plate may carry goes with the dial. With the same share
-    // at every setting, three quarters and full came to the same plate.
-    const full = COVER_FULL * (0.25 + 0.75 * x);
-    const open = Math.max(0, Math.min(1, (full - share) / (0.4 * full)));
+    for (let i = 0; i < bs.length; i++) {
+      const a = bs[i].r * bs[i].r;
+      air += bs[i].born ? a : Math.min(a, small * small);
+    }
+    const full = fizzRoom(x) * small * small;
+    const open = Math.max(0, Math.min(1, (full - air) / (0.4 * full)));
     // Fed, the liquid comes back to its charge; with the plate full of air,
     // to nothing at all, as an open dish goes flat.
     const target = (1 + fizzCharge(x)) * open - 1;
