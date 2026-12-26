@@ -44,16 +44,24 @@ const RING = { share: 1.5, mm: 0.8 };
 /**
  * How far the film may miss, in natural-log density of the liquid beside it. The
  * plate reads its ring at six points turned by a number of the bubble's own, so where a
- * color line falls between two of them it is out by up to 0.05 of the 1.6 between
- * these dyes; a flat film is out by 0.36.
+ * color line falls between two of them it is out by a little; a flat film is out by
+ * 0.36, and a ring read mirrored or turned by at least 0.04 on one of the bubbles.
  */
-const LEAN = 0.06;
+const LEAN = 0.03;
 /** Sectors the ring is read in from the picture. */
 const ANGLES = 48;
-const WIDE = [{ u: 0.5, v: 0.4, mm: 10 }, { u: 0.5, v: 0.62, mm: 5 }];
+/**
+ * The line between the two dyes leans 30 degrees, and each bubble carries a phase of
+ * its own (the number that turns its six points). With the line upright and both
+ * phases nought, top and bottom matched, and a ring read upside down, or turned
+ * without its bubble's own number, came out the same as the right one.
+ */
+const TILT = Math.PI / 6;
+const onLine = (along) => ({ u: 0.5 - along * Math.sin(TILT), v: 0.5 + along * Math.cos(TILT) });
+const WIDE = [{ ...onLine(-0.1), mm: 10, phase: 1.26 }, { ...onLine(0.12), mm: 5, phase: 2.83 }];
 
 const { page, close } = await openLab();
-const read = await page.evaluate(async ({ WIDE, TINT, DISH, RING, ANGLES }) => {
+const read = await page.evaluate(async ({ WIDE, TINT, DISH, RING, ANGLES, TILT }) => {
   const SIZE = 384;
   const lin = (v) => (v / 255) ** 2.2;
   const shot = async (settings, b, zoom) => new Uint8ClampedArray(await lab.render(SIZE,
@@ -76,7 +84,7 @@ const read = await page.evaluate(async ({ WIDE, TINT, DISH, RING, ANGLES }) => {
   };
   const lay = async (bubbles) => {
     lab.solver().setBubbles(new Float32Array(bubbles.flatMap((b) => [b.u, b.v, b.mm / DISH, 1])),
-      bubbles.length, 0.25, new Float32Array(bubbles.length * 4));
+      bubbles.length, 0.25, new Float32Array(bubbles.flatMap((b) => [0, 0, b.phase, 0])));
     await lab.step(2, { bubbleClear: 1 });
   };
   const out = { wide: [] };
@@ -86,17 +94,23 @@ const read = await page.evaluate(async ({ WIDE, TINT, DISH, RING, ANGLES }) => {
   // the dye on either side of it is even: drops poured in rows left lumps the ring
   // read and the check did not.
   await lab.create(256);
-  lab.dyeDisc(0.5 - 40, 0.5, 40, [1.2, 0.35, 0.5], 0.3);
-  lab.dyeDisc(0.5 + 40, 0.5, 40, [0.35, 0.35, 1.2], 0.3);
+  const [ax, ay] = [Math.cos(TILT), Math.sin(TILT)];
+  lab.dyeDisc(0.5 - 40 * ax, 0.5 - 40 * ay, 40, [1.2, 0.35, 0.5], 0.3);
+  lab.dyeDisc(0.5 + 40 * ax, 0.5 + 40 * ay, 40, [0.35, 0.35, 1.2], 0.3);
   lab.flush();
   await lab.step(8);
   await lay(WIDE);
   for (const b of WIDE) {
     const off = await shot({}, b, 4);
     const on = await shot({ bubbleTint: TINT }, b, 4);
-    // A slab either side of the line at 0.6 to 0.8 of the radius, near the
-    // middle's height, so one distance out stands for the whole patch.
-    const side = (sign, lo, hi) => (x, y) => sign * x > lo && sign * x < hi && Math.abs(y) < b.mm * 0.1;
+    // A slab either side of the line at 0.5 to 0.7 of the radius, straight out from
+    // the line, so one distance out stands for the whole patch.
+    // The picture counts y downward and the plate's v runs up, so the
+    // line that leans by TILT on the plate leans by -TILT here.
+    const side = (sign, lo, hi) => (x, y) => {
+      const out = sign * (x * ax - y * ay);
+      return out > lo && out < hi && Math.abs(y * ax + x * ay) < b.mm * 0.1;
+    };
     const film = [-1, 1].map((s) => {
       const lit = mean(on, 4, side(s, b.mm * 0.5, b.mm * 0.7));
       const lamp = mean(off, 4, side(s, b.mm * 0.5, b.mm * 0.7));
@@ -116,7 +130,7 @@ const read = await page.evaluate(async ({ WIDE, TINT, DISH, RING, ANGLES }) => {
     out.wide.push({ mm: b.mm, film, ring, step });
   }
   return out;
-}, { WIDE, TINT, DISH, RING, ANGLES });
+}, { WIDE, TINT, DISH, RING, ANGLES, TILT });
 await close();
 
 console.log('\nA bubble pressed on both glasses, across a line of two dyes:');
@@ -128,7 +142,7 @@ const smooth = (ring, c, sign, mm) => {
   let sum = 0, n = 0;
   for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
     const x = sign * mm * (0.5 + 0.2 * (i + 0.5) / 8), y = mm * 0.2 * ((j + 0.5) / 8 - 0.5);
-    const q = Math.hypot(x, y) / (mm * RING.share + RING.mm), at = Math.atan2(y, x);
+    const q = Math.hypot(x, y) / (mm * RING.share + RING.mm), at = Math.atan2(y, x) - TILT;
     ring.forEach((l, k) => {
       const a = ((k + 0.5) / ANGLES) * 2 * Math.PI;
       sum += Math.log(l[c]) * (1 - q * q) / (1 - 2 * q * Math.cos(at - a) + q * q) / ANGLES;

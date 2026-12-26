@@ -29,7 +29,9 @@
  * spoke's own dye and drew the middle as wedges of pie; the second took one flat
  * mean, and a big bubble over patterned dye was a blank disc.) The two dyes meet off the plate's middle,
  * and the bubbles sit off it by different amounts both ways, so a plate that read
- * the dye mirrored would find the wrong one.
+ * the dye mirrored left for right would find the wrong one. The line stands upright
+ * here, so dye mirrored up for down, or turned, reads the same: `npm run
+ * bubblethrough` leans its line and holds those.
  */
 import { openLab } from './lab.mjs';
 import { build } from 'esbuild';
