@@ -84,6 +84,7 @@ export const CONTROL_HELP: Record<string, string> = {
   slosh: 'How much the dish\'s own momentum carries when it is tilted: the colour piles on the low edge and a wave rings back.',
   bubbles: 'Trapped air bubbles on the plate. A few go a long way.',
   bubbleMelt: 'How fast the bubbles\' air dissolves into the liquid, the small ones first. Off is nature\'s rate, where a bubble stays all night.',
+  bubbleFizz: 'The liquid makes its own bubbles, like soda: tiny ones on the glass that grow and let go, most where the lamp is hot. Off makes none.',
   bubbleDrift: 'Bubbles wander by themselves, toward the deep middle of the dish and warm or soapy liquid. Halfway is nature; off, they ride the flow.',
   bubbleRaft: 'Bubbles pull each other into rafts and stay apart longer before two become one. Halfway is nature; off, they ignore each other.',
   saturationBoost: 'Colour strength of the finished picture, from washed out to vivid.',

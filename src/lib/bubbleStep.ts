@@ -99,6 +99,20 @@ export class ContactDrain {
     this.nextCount = 0;
   }
 
+  /** The films draining now, as [lower id, higher id, seconds in touch] in a row, for a saved plate. */
+  save(): number[] {
+    const out: number[] = [];
+    for (let i = 0; i < this.prevCount; i++) out.push(this.prevIdA[i], this.prevIdB[i], this.prevTime[i]);
+    return out;
+  }
+
+  /** Put saved films back, so a pair that was halfway to merging still is. */
+  load(films: readonly number[]): void {
+    this.clear();
+    for (let i = 0; i + 2 < films.length; i += 3) this.keepNext(films[i], films[i + 1], films[i + 2]);
+    this.commit();
+  }
+
   private grow(): void {
     const newCap = this.cap * 2;
     const growI = (a: Int32Array) => { const n = new Int32Array(newCap); n.set(a); return n; };
