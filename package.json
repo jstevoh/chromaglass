@@ -69,6 +69,7 @@
     "touchtime": "esbuild scripts/touchtime.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/touchtime.mjs && node node_modules/.cache/touchtime.mjs",
     "padhits": "esbuild scripts/padhits.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/padhits.mjs && node node_modules/.cache/padhits.mjs",
     "apcdecks": "esbuild scripts/apcdecks.mjs --bundle --platform=node --format=esm --log-level=warning --banner:js=\"import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);\" --outfile=node_modules/.cache/apcdecks.mjs && node node_modules/.cache/apcdecks.mjs",
+    "musichands": "esbuild scripts/musichands.mjs --bundle --platform=node --format=esm --log-level=warning --banner:js=\"import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);\" --outfile=node_modules/.cache/musichands.mjs && node node_modules/.cache/musichands.mjs",
     "handtilt": "esbuild scripts/handtilt.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/handtilt.mjs && node node_modules/.cache/handtilt.mjs",
     "learn": "esbuild scripts/learn.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/learn.mjs && node node_modules/.cache/learn.mjs",
     "render": "node --experimental-strip-types scripts/render.mjs",

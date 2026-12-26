@@ -281,7 +281,7 @@ export class FluidFields extends FluidCore {
   private pressedKept: GPUBuffer | null = null;
 
   /** What a pressed carry binds after the textures it writes: the pressure, or a held carry's kept faces (null until pressedFaces is built). */
-  private pressSlot(pass: GPUComputePassEncoder, name: string, vel: GPUTexture, args: GPUBuffer): GPUBuffer | null {
+  protected pressSlot(pass: GPUComputePassEncoder, name: string, vel: GPUTexture, args: GPUBuffer): GPUBuffer | null {
     if (!FluidFields.KEPT_CARRIES.has(name)) return this.press;
     const pipe = this.pipeline('pressedFaces', 'r32float');
     if (!pipe) return null;

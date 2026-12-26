@@ -1006,15 +1006,20 @@ a cord, or still a shortcut, each for its own PR:
   air (`musicBubblesRef` in LiquidVisualizer.tsx, "Audio Impact 0 drops no bubbles") still
   reads the kick and Sound Drive itself and lets a bubble go. Make it a hand (Blow, or an
   Air act on `AREA_TARGETS`) on a kick cord riding Sound Drive, laid on every look as the
-  bloom is. Check: with the cord pulled, a loud band releases none; `kickbubbles` stays
-  green with it in.
+  bloom is. Pass: `npm run musichands -- --owed=spin,press`: with the cord pulled a loud
+  band releases none, half its depth blows less, moved to the snare it blows on the snare;
+  `kickbubbles` stays green with it in.
 - **38x-2. The plate spin's Driven by reads the sound outside a cord** (S; Medium).
   `audioMappings.rotation` (Plate Spin's "Driven by", LiquidVisualizer.tsx
   `mappedFeature`) turns the motor on a sound reading with no patch to show. Make it a cord
   on the motor's speed, the select rewiring it as What the sound moves now does.
+  Pass: `npm run musichands -- --owed=air,press`: with the cord pulled the motor keeps its own
+  speed, half its depth turns it by half the band's share, and the select rewires it.
 - **38x-3. One press a plate** (S; Low). `pressBass` holds one palm per plate, so of
   several Press cords the deepest wins (`AreaHands.pressAt`). A look with two bass areas
   cannot press both; give the solver a short list of presses.
+  Pass: `npm run musichands -- --owed=air,spin`: two cords in two places each push the glass as
+  deep as they do alone, and letting go gives the gap back in both.
   - 2026-12-24, #2100: palms on one spot now add; a look with presses in two places still has one hand.
 - **38x-4. A hand that moves between areas** (S–M; Medium). The block's bass hands took a
   look's bass areas in turn, a new one each kick (`areaForBand`); a cord is aimed at one

@@ -3,7 +3,6 @@
 import { SPLAT_KERNELS } from './fluid/splats';
 import { MIX_POUR_KERNELS } from './fluid/mixPour';
 import { GAP_KERNELS } from './fluid/gap';
-import { macCormackAirKernel } from './fluid/macCormackAir';
 import { PHASE_KERNELS } from './fluid/phase';
 import { DROP_DYE_KERNELS } from './fluid/dropDye';
 import { PHASE_FORCE_KERNELS } from './fluid/phaseForces';
@@ -37,7 +36,9 @@ import { SPLIT_KERNELS, monomorph, perShare } from './fluid/split';
 import { CARRY_CLAMPED, HELD_DONOR_ANY, HELD_DONOR_LIQUID, HELD_KEPT, HELD_WGSL, heldOutflow, heldWith, keptFaces, pressedFaces } from './fluid/held';
 import { HEAD, NOISE_WGSL, PACKED, PREBUILT_FACE, THIN_FACE, W, prebuiltFaces } from './fluid/shared';
 import { thinGapKernels } from './thinGap';
-import { LIQUID_LEAST, airDonorFns, airLiquidAt, airMixed } from './fluid/airCarry';
+import { LIQUID_LEAST, airDonorFns, airHalfStored, airLiquidAt, airMixed } from './fluid/airCarry';
+import { AIR_LEVELS } from './fluid/airLevels';
+import { AIR_GIVE_KEPT } from './fluid/airGiveKept';
 import { filmKernels } from './film';
 import { slumpKernels } from './slump';
 export { SIM_STRUCT, NOISE_WGSL } from './fluid/shared';
@@ -58,7 +59,6 @@ export const KERNELS: Record<string, string> = {
   ...PRESSURE_KERNELS,
   ...MG_TAIL_KERNELS,
   ...CARRY_KERNELS,
-  macCormackAir: macCormackAirKernel(CARRY_KERNELS.macCormack),
   ...FORCE_KERNELS,
   // Before OIL_KERNELS so soapheap.mjs's frozen old oil.ts fixture still
   // overrides marangoniFlux during its line-4 control run.
@@ -785,6 +785,10 @@ KERNELS.pressedFaces = pressedFaces(KERNELS.bodyAdvect);
 // The planned substeps' kept outflow on a step past the clamp (PLAN 19ak-38d-2g).
 KERNELS.carryClamped = CARRY_CLAMPED;
 for (const name of ['bodyAdvect', 'bodyAdvectSharp']) KERNELS[name] = heldOutflow(keptFaces(KERNELS[name], name), name, HELD_KEPT);
+KERNELS.bodyAdvectAir = airLiquid(KERNELS.bodyAdvect, 'bodyAdvectAir', 'A.a.x');
+KERNELS.bodyAdvectAirHalf = airHalfStored(KERNELS.bodyAdvectAir, 'bodyAdvectAirHalf');
+KERNELS.airGiveKept = AIR_GIVE_KEPT;
+KERNELS.airLevels = AIR_LEVELS;
 
 /*
   The ferrofluid's carry on a thin gap in as many substeps as the step's flow

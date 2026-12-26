@@ -337,8 +337,41 @@ RECT.left = 0; RECT.right = 800;
 await sleep(600);
 check('region: sent again when the plate moved', regions.length === 2 && regions[1] === JSON.stringify([{ x: 0, y: 50, w: 800, h: 600 }]), regions.slice(1).join(' '));
 
+// ── the plate goes from under a hand: a new canvas after a graphics crash, or the page closing the plate (PLAN 54r-4g) ──
+// The fingers' lift reaches nobody once the listeners are off, so what a hand was lent has to come back with them.
+await sleep(MOUSE_HUSH_MS + 20);
+refs.activeToolRef.current = 'pour';
+send('start', [90, 300, 300], [91, 360, 300], [92, 420, 300]);
+await sleep(CHORD_MS + 20);
+const lentAtDetach = refs.activeToolRef.current;
 pointer.detach();
 check('detach: the listener is taken off the bridge with the last plate', listener === null);
+check('detach: a chord on the glass gives the selected tool back', lentAtDetach === 'blow' && refs.activeToolRef.current === 'pour', `${lentAtDetach}, then ${refs.activeToolRef.current}`);
+{
+  refs.activeToolRef.current = 'pour';
+  const second = attachPointer(canvas, refs);
+  send('start', [93, 300, 300], [94, 360, 300]);
+  await sleep(CHORD_MS + 20);
+  refs.activeToolRef.current = 'magnet';
+  second.detach();
+  check('detach: but not over a tool picked meanwhile', refs.activeToolRef.current === 'magnet', refs.activeToolRef.current);
+  refs.activeToolRef.current = 'pour';
+}
+{
+  spun.length = 0;
+  const third = attachPointer(canvas, refs);
+  send('start', ...[0, 1, 2, 3, 4].map((i) => [100 + i, 300 + 50 * i, 300]));
+  await sleep(CHORD_MS + 20);
+  send('move', ...[0, 1, 2, 3, 4].map((i) => [100 + i, 420 + 50 * i, 300]));
+  const took = spun.some((s) => s[0] === 'down') && !spun.some((s) => s[0] === 'up');
+  const tipped = refs.externalTiltRef.current.x;
+  third.detach();
+  check('detach: a grab lets the dish go', took && spun.at(-1)?.[0] === 'up', spun.map((s) => s[0]).join(' '));
+  check('detach: and sets it down level', tipped !== 0 && refs.externalTiltRef.current.x === 0, `tipped ${tipped}, then ${refs.externalTiltRef.current.x}`);
+  spun.length = 0;
+  attachPointer(canvas, refs).detach();
+  check('detach: with no hand on the glass nothing is let go', spun.length === 0, spun.map((s) => s[0]).join(' '));
+}
 
 // ── elsewhere: Electron, whose bridge has the member, inert; and no bridge at all ──
 {
