@@ -85,7 +85,10 @@ const read = await page.evaluate(async ({ BALLS, DIALS, WIDE, TINT, DISH, RING, 
   const SIZE = 384;
   const lin = (v) => (v / 255) ** 2.2;
   const shot = async (settings, b, zoom) => new Uint8ClampedArray(await lab.render(SIZE,
-    { lampGround: 1, saturationBoost: 1, ...settings },
+    // Both dials are named here, at 0, so that a picture asked for without one is a picture with
+    // that dial off whatever a show opens with. Taken from the defaults, the "off" half of a pair
+    // would carry the tint too on the day the default rises, and the pair would differ by nothing.
+    { lampGround: 1, saturationBoost: 1, bubbleGlow: 0, bubbleTint: 0, ...settings },
     { zoom, macroAmount: 0, view: true, cx: b.u, cy: b.v, bubbles: 0.8, keepPlate: true }));
   /** The mean linear light where `where(dx, dy, r)` is true, in mm from the bubble's middle. */
   const mean = (p, zoom, where) => {
