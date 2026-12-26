@@ -154,7 +154,7 @@ const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, CELLS, MID_FRAC,
     if (!(Math.abs(gapAt - REST_GAP) <= 0.1 * REST_GAP)) throw new Error(`bubblelook: the gap under the row reads ${gapAt}, not the rest gap ${REST_GAP}`);
     const view = { zoom: ZOOM, macroAmount: 0, view: true, cx: 0.5, cy: 0.5 };
     const grab = async (bubbles, macroAmount = 0) => {
-      const p = new Uint8ClampedArray(await lab.render(SIZE, { lampGround }, { ...view, macroAmount, bubbles }));
+      const p = new Uint8ClampedArray(await lab.render(SIZE, { lampGround, bubbleGlow: 0, bubbleTint: 0 }, { ...view, macroAmount, bubbles }));
       if (p.length !== SIZE * SIZE * 4) throw new Error(`bubblelook: a picture came back ${p.length} bytes, not ${SIZE * SIZE * 4}`);
       return p;
     };

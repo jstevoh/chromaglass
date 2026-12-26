@@ -295,7 +295,7 @@ const RELIEF_LINE = 'fn bubbleRelief(fuv: vec2f, spx: f32, dropCam: f32) -> vec3
 const relief = (page) => page.evaluate(async ({ N, SIZE, ZOOM, INSIDE_CELLS, LAG }) => {
   const PER = SIZE * 1.5 * ZOOM;
   await lab.create(N, N);
-  const s = { ...lab.look('oil-and-water').settings };
+  const s = { ...lab.look('oil-and-water').settings, bubbleGlow: 0, bubbleTint: 0 };
   const DT = s.globalSpeed * 0.2;
   const over = { thinGap: 1, dt: DT, advection: s.advection, plateCurve: s.plateCurve, depthDrag: s.depthDrag, platePressure: s.platePressure,
     oilTension: s.oilTension, oilBodies: s.oilBodies, filmHold: s.filmHold, diff: s.diffusionRate };
@@ -381,7 +381,7 @@ const inside = (page) => page.evaluate(async ({ N, SIZE, ZOOM, INSIDE_CELLS, LAG
     await lab.step(20, { bubbleClear: 1, thinGap: 1 });
     lay(INSIDE_CELLS);
     await lab.step(1, { bubbleClear: 0, thinGap: 1 });
-    const s = { ...lab.look('oil-and-water').settings };
+    const s = { ...lab.look('oil-and-water').settings, bubbleGlow: 0, bubbleTint: 0 };
     const p = new Uint8ClampedArray(await lab.render(SIZE, s, { zoom: ZOOM, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 0.51 }));
     if (p.length !== SIZE * SIZE * 4) throw new Error(`bubbleround: a picture came back ${p.length} bytes`);
     const lum = (x, y) => {
@@ -490,7 +490,7 @@ const measure = (page, strict) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS, BU
     const fing = list.flatMap((_, i) => [0, 0, ((i + 0.5) / list.length) * Math.PI * 2 * 0.999, 0.5]);
     lab.solver().setBubbles(new Float32Array(flat), list.length, 0.25, new Float32Array(fing));
     await lab.step(2, { bubbleClear: 1 });
-    const p = new Uint8ClampedArray(await lab.render(SIZE, { lampGround: 1 }, { zoom: ZOOM, macroAmount, view: true, cx: 0.5, cy: 0.5, bubbles: 0.8 }));
+    const p = new Uint8ClampedArray(await lab.render(SIZE, { lampGround: 1, bubbleGlow: 0, bubbleTint: 0 }, { zoom: ZOOM, macroAmount, view: true, cx: 0.5, cy: 0.5, bubbles: 0.8 }));
     if (p.length !== SIZE * SIZE * 4) throw new Error(`bubbleround: a picture came back ${p.length} bytes`);
     return p;
   };

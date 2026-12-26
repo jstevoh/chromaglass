@@ -438,7 +438,7 @@ if (!LAW_ONLY) {
       await lab.create(N, N);
       const look = lab.look('oil-and-water').settings;
       // Line 11 draws on the defaults, whose lamp is the stage's full white; Oil & Water's lamp is dimmed for its dye light.
-      const s = opts.plain ? { ...opts.settings } : { ...look, ...opts.settings };
+      const s = { ...(opts.plain ? {} : look), bubbleGlow: 0, bubbleTint: 0, ...opts.settings };
       const DT = look.globalSpeed * 0.2;
       const over = { thinGap: 1, dt: DT };
       lab.dyeDisc(0.5, 0.5, opts.disc, [0.9, 0.25, 0.35], opts.amount);
@@ -630,7 +630,7 @@ if (!LAW_ONLY) {
     await lab.step(20, { ...over, bubbleClear: 1 });
     const mix = inOil ? await lab.chemistry('mix') : null;
     const rimMix = mix ? mix.data[(Math.floor((u + (OC + 3) / ON) * mix.n) + Math.floor(v * mix.n) * mix.n) * 4] : 0;
-    const px = await lab.render(OS, s, { zoom: OZ, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 1 });
+    const px = await lab.render(OS, { bubbleGlow: 0, bubbleTint: 0, ...s }, { zoom: OZ, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 1 });
     return { px: Array.from(new Uint8ClampedArray(px)), u, v, rimMix };
   }, { ON, OS, OZ, OC, inOil });
   const shootBase = (p) => p.evaluate(async () => {
@@ -645,7 +645,7 @@ if (!LAW_ONLY) {
     lab.solver().setBubbles(new Float32Array([u, v, CELLS / N, 1]), 1, 0.25, new Float32Array([0, 0, 1.3, 0.5]));
     await lab.step(20, { ...over, bubbleClear: 1 });
     await lab.step(1, { ...over, bubbleClear: 0 });
-    return Array.from(new Uint8ClampedArray(await lab.render(SIZE, look, { zoom: ZOOM, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 0.51 })));
+    return Array.from(new Uint8ClampedArray(await lab.render(SIZE, { ...look, bubbleGlow: 0, bubbleTint: 0 }, { zoom: ZOOM, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 0.51 })));
   });
 
   const lab2 = await openLab();
@@ -837,7 +837,7 @@ if (!LAW_ONLY) {
         lab.solver().setBubbles(new Float32Array([u, v, QC / QN, 1]), 1, 0.25, new Float32Array([0, 0, 1.3, 0.5]));
         await lab.step(20, { ...over, bubbleClear: 1 }); await lab.step(1, { ...over, bubbleClear: 0 });
       }
-      const p = await lab.render(QS, s, { zoom: o.zoom ?? QZ, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: o.bubbles ?? 1 });
+      const p = await lab.render(QS, { bubbleGlow: 0, bubbleTint: 0, ...s }, { zoom: o.zoom ?? QZ, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: o.bubbles ?? 1 });
       return { px: Array.from(new Uint8ClampedArray(p)), u, v };
     }, { QN, QS, QZ, QC, o });
 

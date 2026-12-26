@@ -19,8 +19,9 @@ dial, so all of them open quieter. `npm run setlist` holds this with five new li
 
 The five bubble checks measure what one dial or one law does, starting from a bubble with both
 dials off. "Off" was never said: it was the default they inherited. With the new defaults that
-start moved and all five go red. Saying both dials are 0 in the pictures that need it is a change
-to what a check is given, so it waits for the owner's yes. No limit and no expected answer changes.
+start moved and all five went red. Each now says both dials are 0 in the pictures that need it, which
+is a change to what a check is given, so it was put to the owner, who said yes. No limit and no
+expected answer changed, and with the start said out loud all five pass.
 
 ## Notes
 
