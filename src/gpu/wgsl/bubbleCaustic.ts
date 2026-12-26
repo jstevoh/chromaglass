@@ -48,6 +48,7 @@
  */
 import { LAMP_FIELD_WGSL } from './lampField';
 import { AIR_RIM_WGSL } from './air';
+import { AIR_GEO_VEC4S } from './bubbleShape';
 import { BUBBLE_BULB_FILL, N_OIL_RGB, N_WATER_RGB } from '../../lib/bubbleOptics';
 import { DISH_GAP_FIELD_UV, DISH_REST_GAP } from '../../lib/turntable';
 import { PROJECTOR_NA } from './caustic';
@@ -126,6 +127,19 @@ struct Out {
   @location(2) light: vec2f,
 };
 
+/*
+  How far along the slope's sine an edge stands, 0 at the window and 1 at the last ray: even steps to the power that
+  bunches them. The two ends are written out and never worked out. The last one is a base of 0, and 0 is what
+  1 - n/n is only on paper: a GPU that divides by multiplying by 1/n can land a hair under it, and a power is a
+  logarithm underneath, so the last ring's edge came back as not-a-number. Rings are added up and then blended, so
+  that one ring reached every texel it touched. On the owner's Mac the dial at 1 turned 97% of the plate black and at a
+  half put a torn black edge round every bubble, while the software GPU the checks run on got an exact 0 and drew it well.
+*/
+fn edgeStep(i: i32, n: i32, bunch: f32) -> f32 {
+  if (i <= 0) { return 0.0; }
+  if (i >= n) { return 1.0; }
+  return 1.0 - pow(f32(n - i) / f32(n), bunch);
+}
 @vertex fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Out {
   var o: Out;
   o.pos = vec4f(2.0, 2.0, 0.0, 1.0);
@@ -142,7 +156,10 @@ struct Out {
   let liq = liquidAt(d.xy + vec2f(cos(th), -sin(th)) * d.z);
   let n = mix(${f(N_WATER_RGB[1])}, ${f(N_OIL_RGB[1])}, liq.y);
   let halfGap = 0.5 * ${f(DISH_GAP_FIELD_UV)} * select(${f(DISH_REST_GAP)}, liq.x, liq.x > 0.001);
-  let edge = rimAt(th, airGeo[2u * i + 1u]) * d.z;
+  // A bubble still rounding from a merge is an ellipse, and throws its light from the outline it has (PLAN 38h-16ax):
+  // its stretch is the list's last part, one vec4 a bubble. A round one is multiplied by exactly one.
+  let stretch = airGeo[arrayLength(&airGeo) / ${AIR_GEO_VEC4S}u * ${AIR_GEO_VEC4S - 1}u + i].xy;
+  let edge = rimAt(th, airGeo[2u * i + 1u]) * d.z * stretchAt(vec2f(cos(th), -sin(th)), stretch);
   let lens = min(edge, halfGap);
   let flatTop = edge - lens;
   // Past the steepest wall whose light the lens takes there is nothing to draw: the rings are spent on the part that lands.
@@ -163,7 +180,7 @@ struct Out {
   var s: vec4f; var r: vec4f; var x: vec4f;
   for (var k = 0; k < 4; k++) {
     let at = clamp(i32(ring) + k - 1, 0, i32(P.rings));
-    s[k] = lo * (1.0 - pow(1.0 - f32(max(at - 1, 0)) / f32(P.rings - 1u), bunch));
+    s[k] = lo * edgeStep(at - 1, i32(P.rings) - 1, bunch);
     r[k] = select(flatTop + lens * s[k], 0.0, at == 0);
     let b = bent(s[k], n).x;
     x[k] = r[k] + P.throwUv * b / sqrt(max(1.0 - b * b, 1e-4));

@@ -15,7 +15,7 @@ import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import { sanitizePatch } from './sanitizeSettings.ts';
 import { macroZoomForScale, migrateLegacyScale, plateScaleOf, scaleZoomOf } from './plateScale.ts';
 import { withStirCordOnce } from './stir.ts';
-import { withAirCordOnce, withBeatHandsOnce, withMusicCordsOnce, withSpinCordOnce } from './musicCords.ts';
+import { withAirCordOnce, withBeatHandsOnce, withMusicCordsOnce, withSpinCordOnce, withPalmStrokeOnce } from './musicCords.ts';
 import type { ShowSequence, ShowStage, StageSectionTarget } from './sequencer';
 import type { SectionKind } from './songShows';
 import { parseSongRef, type SongRef } from './songRef';
@@ -86,14 +86,22 @@ export const USER_PRESETS_KEY = 'chromaglass-user-presets';
   with, a pulled spin cord included.
 */
 /*
-  And 7 since the kick's bubbles became a cord (PLAN 38x-1). Until then
+  And 7 since the kick's palm comes down over three frames and not one (PLAN
+  59-57k). A cord carries its own attack, so a look saved before kept the
+  0.02 s stroke that made the picture jump on every kick. Read before version
+  7, a gated press still at that stroke takes the new one
+  (`withPalmStrokeOnce`); from 7 on it keeps what it was saved with, 0.02
+  included, since by then it is a stroke the owner set.
+*/
+/*
+  And 8 since the kick's bubbles became a cord (PLAN 38x-1). Until then
   stepDish read the kick and Sound Drive outside any cord, so pulling every
   cord still blew bubbles; now every look with a bloom cord carries an air
-  cord riding Sound Drive. Read before version 7, a saved look gains that
-  cord once if it carries a bloom cord (`withAirCordOnce`); from 7 on it
+  cord riding Sound Drive. Read before version 8, a saved look gains that
+  cord once if it carries a bloom cord (`withAirCordOnce`); from 8 on it
   keeps what it was saved with, pulled out included.
 */
-export const PRESET_VERSION = 7;
+export const PRESET_VERSION = 8;
 
 export interface UserPreset {
   format: typeof PRESET_FORMAT;
@@ -222,7 +230,8 @@ export function upgradeSaved(p: UserPreset): UserPreset {
  * was saved at (PRESET_VERSION says why each step): Thin Gap on if it was
  * off only as the old default, the music's stir cord if it was saved
  * before there was one (3), and the music's other cords likewise (4), moved
- * onto the beat (5), Plate Spin's spin cord if it had a rotation route (6), and the kick's air cord (7). A
+ * onto the beat (5), Plate Spin's spin cord if it had a rotation route (6),
+ * the kick's palm at its slower stroke (7), and the kick's air cord (8). A
  * look saved at this version comes back untouched.
  */
 function readAsNow(version: unknown, settings: VisualizerSettings): VisualizerSettings {
@@ -233,7 +242,8 @@ function readAsNow(version: unknown, settings: VisualizerSettings): VisualizerSe
   if (!(v >= 4) && s && typeof s === 'object') s = withMusicCordsOnce(s);
   if (!(v >= 5) && s && typeof s === 'object') s = withBeatHandsOnce(s);
   if (!(v >= 6) && s && typeof s === 'object') s = withSpinCordOnce(s);
-  if (!(v >= 7) && s && typeof s === 'object') s = withAirCordOnce(s);
+  if (!(v >= 7) && s && typeof s === 'object') s = withPalmStrokeOnce(s);
+  if (!(v >= 8) && s && typeof s === 'object') s = withAirCordOnce(s);
   return s;
 }
 

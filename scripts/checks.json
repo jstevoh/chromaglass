@@ -249,6 +249,18 @@
       ]
     },
     {
+      "name": "The kick's palm comes down over three frames, not one",
+      "shard": "logic",
+      "run": "npm run kickpalm",
+      "why": [
+        "PLAN 59-57k: Lava Pop's picture jumped for one frame on every kick, because",
+        "the palm's 0.02 s stroke put 83% of its push and 86 to 89% of the flow it",
+        "drives in one 60 fps frame. Every built-in look's gated palm, played on its own",
+        "drum: no frame may carry more than half of either, down or up, it is down in",
+        "0.05 s, and a look saved before the fix opens with the slower stroke."
+      ]
+    },
+    {
       "name": "The music's hands as cords",
       "shard": "logic",
       "run": "npm run musiccords",
@@ -9680,7 +9692,7 @@
       "name": "The light a bubble bends lands where a ray trace puts it",
       "shard": "lab51",
       "run": "npm run bubblecaustic",
-      "minutes": 1,
+      "minutes": 2,
       "timeout": 8,
       "why": [
         "PLAN 38h-16ap (scripts/bubblecaustic.mjs). Bubble Glow and Projector Focus draw",
@@ -9691,8 +9703,10 @@
         "focused the other way or dead on the bubble reads 0.022 and more. Then the picture:",
         "nothing changes at 0, the ring lifts at a half, the dye outside brightens at 1, and",
         "racking the focus changes a bubble. On main the pass is missing and six of its lines",
-        "fail. About 25 s on SwiftShader, so 0.4 x 1.65 = 0.7 minutes, in lab51 (8.0 of",
-        "PART_ROOM's 18)."
+        "fail. 38h-16bn: the same pass once more with every power of nothing made not-a-number,",
+        "as Metal is allowed to give it: 1,955,986 broken halves and half the plate black before the",
+        "fix, none after, and the fault put back is found. About 70 s of drawing on",
+        "SwiftShader, so 1.2 x 1.65 = 2 minutes, in lab51 (16 of PART_ROOM's 18)."
       ]
     },
     {
@@ -9757,6 +9771,26 @@
         "bubble does. Seven lines were owed until the old plate's carry crossed cell faces (38h-16ag,",
         "2026-12-25): a growing bubble added 0.573% of the dye and a drifting one lost 0.785% of the",
         "poured liquid and 4.5% of the chemistry; now 0.000, 0.007 and 0.000. About 55 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "A merge and a pop carry the liquid",
+      "shard": "lab51",
+      "run": "npm run bubblewobble",
+      "minutes": 3,
+      "timeout": 12,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "PLAN 38h-16ax, 38h-16ay (scripts/bubblewobble.mjs). A joined pair became a disc in one step and",
+        "a popped pocket's air was gone in one, so neither moved the liquid past a single jolt. The app's",
+        "own pocket field is stepped into the lab's solver and the flow read every step on a ring about",
+        "it: a still pocket moves nothing; a merged one draws the liquid in along its length for eight",
+        "steps (0.47 mm after the join; the disc 0.089); at the top of Bubble Wobble it passes round and",
+        "the flow turns; a pop with no weight takes in the air that left (0.68 mm of 0.68), at nature it",
+        "heaves back out at 4.7 mm/s, and with no pile laid it does not. 2 min 40 s on SwiftShader, in",
+        "lab51 (8 of PART_ROOM's 18)."
       ]
     },
     {

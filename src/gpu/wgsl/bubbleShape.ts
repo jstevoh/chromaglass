@@ -53,6 +53,8 @@ import { AIR_RIM_WGSL } from './air';
 
 /** Number of vec4f words per bubble in the touching-neighbour tail of `airGeo` (two 10-bit indices packed per float, 16 slots per bubble). */
 export const AIR_GEO_NBR_VEC4S = 2;
+/** Every vec4f the list holds for one bubble: its disc, its rim, its touching neighbours and its stretch. */
+export const AIR_GEO_VEC4S = 3 + AIR_GEO_NBR_VEC4S;
 
 export const BUBBLE_SHAPE_WGSL = /* wgsl */ `
 ${AIR_RIM_WGSL}
@@ -63,7 +65,8 @@ const AIR_NBR_SLOTS: i32 = ${AIR_GEO_NBR_VEC4S * 8};
  * first 2 * cap interleaved disc and rim pairs (kept in front so plateSurface.ts
  * reads them unchanged), then AIR_GEO_NBR_VEC4S * cap touching-neighbour words
  * (each float packs two 10-bit slots lo + hi * 1024; 0 marks end, 1..512 maps
- * to bubble index v - 1; max 524,800 stays exact in float32 with no subnormals).
+ * to bubble index v - 1; max 524,800 stays exact in float32 with no subnormals),
+ * then cap stretches, one vec4f each (stretchAt, wgsl/air.ts).
  */
 @group(0) @binding(20) var<storage, read> airGeo: array<vec4f>;
 
@@ -182,10 +185,12 @@ fn airDiscN(fuv: vec2f, i: i32, cap: i32) -> AirDiscN {
   let d = airGeo[2 * i];
   let off = fuv - d.xy;
   let r = length(off);
-  var edge = rimAt(atan2(-off.y, off.x), airGeo[2 * i + 1]) * d.z;
+  let uRay = select(vec2f(1.0, 0.0), off / r, r > 1e-6);
+  // Its rim, stretched as the stamp stretched it; both words here are y-down, so the axis needs no turning.
+  var edge = rimAt(atan2(-off.y, off.x), airGeo[2 * i + 1]) * d.z
+    * stretchAt(uRay, airGeo[cap * (2 + i32(AIR_GEO_NBR_VEC4S)) + i].xy);
   let nbrBase = cap * 2 + i * i32(AIR_GEO_NBR_VEC4S);
   let nbr0 = airGeo[nbrBase];
-  let uRay = select(vec2f(1.0, 0.0), off / r, r > 1e-6);
   let slots = select(0, AIR_NBR_SLOTS, nbr0.x != 0.0 && d.z > 0.0 && d.w > 0.0);
   var words = nbr0;
   for (var slot = 0; slot < slots; slot++) {
@@ -208,7 +213,7 @@ fn airDiscN(fuv: vec2f, i: i32, cap: i32) -> AirDiscN {
   is read in clip space's y-up, as the stamp reads it.
 */
 fn airDisc(fuv: vec2f, i: i32) -> vec4f {
-  let cap = i32(arrayLength(&airGeo) / (2u + AIR_GEO_NBR_VEC4S));
+  let cap = i32(arrayLength(&airGeo) / (3u + AIR_GEO_NBR_VEC4S));
   return airDiscN(fuv, i, cap).d;
 }
 
@@ -226,7 +231,7 @@ fn airHere(fuv: vec2f, looks: vec4f, airC: vec4f, spx: f32, dropCam: f32) -> Air
   var bestD = vec4f(0.0);
   var bestNbr0 = vec4f(0.0);
   var seen = vec4i(-1);
-  let cap = i32(arrayLength(&airGeo) / (2u + AIR_GEO_NBR_VEC4S));
+  let cap = i32(arrayLength(&airGeo) / (3u + AIR_GEO_NBR_VEC4S));
   // The four field texels' own bubbles first, then (c from 4) the touching
   // neighbours of the one the point is nearest inside. By a wall the four
   // texels can all name the neighbour (the field's max blend keeps the higher
