@@ -310,6 +310,7 @@
     "halvestext": "esbuild scripts/halvestext.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/halvestext.mjs && node node_modules/.cache/halvestext.mjs",
     "deploygate": "bash scripts/deploygate.sh",
     "closedruns": "node scripts/closedruns.mjs",
+    "homeruns": "node scripts/homeruns.mjs",
     "mainhold": "node scripts/mainhold.mjs",
     "cisecrets": "node scripts/cisecrets.mjs",
     "sizes": "node scripts/sizes.mjs",

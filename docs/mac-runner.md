@@ -292,6 +292,62 @@ run asks the probe again, with main's calendar as it is now. Not **Re-run all jo
 runs the probe of the old commit and so its calendar, and never **Re-run failed jobs**,
 which keeps the probe's old answer and sends the shards to the sleeping Mac again.
 
+## When the repository is private
+
+GitHub's machines are free to a public repository and billed by the minute to a private
+one, each job rounded up. So every job names two homes in its `runs-on:` line and picks by
+the repository's own state: GitHub's machines while it is public, these Macs once it is
+private. Closing the repository moves them all, opening it moves them back, and neither
+takes a commit. `npm run homeruns` works every line out as GitHub does and is red if one
+would be billed, or would bring a pull request here while the repository is public.
+
+- **Two kinds of runner.** A job that draws or signs goes to `owner-mac`, the runner above,
+  and takes its turn in the Mac's lock behind the films and readings: the Mac shards by
+  `macbusy.sh`, the Measure parts that draw (`lab…`, `browser…`), the gallery, the pixels,
+  the controls, a film and the showreel by `maclock.mjs` (`scripts/homelock.sh` where a
+  workflow has only the one step). Everything else, a pull request's checks and the deploy
+  among them, goes to a **light runner**, labelled `home`, which draws nothing, never waits
+  for the lock, and gives way to a film for the processor and the disk.
+- **Setting up the light runners** (at the Mac, once; from an up-to-date `main`):
+
+  ```bash
+  bash scripts/macrunner-setup.sh owner-mac-b --light 2
+  ```
+
+  They live in `~/actions-runner-home1` and `-home2`, and sit idle while the repository is
+  public. Three runners a Mac is the most, light ones included (`scripts/ports.mjs`); an
+  older second runner has to go first, and the script says so.
+  The same command puts the newest job-started hook on every runner of that Mac, and **that
+  has to be done on each Mac before the switch**: an older hook refuses a pull request
+  whatever the repository is.
+- **The hook** reads whether the repository is private from the event GitHub sends with the
+  job, which no branch can write. Private, it takes this repository's own pushes, pull
+  requests, schedules and runs by hand; a fork's pull request is refused either way.
+- **The way back.** `gh variable set HOME_OFF --body yes` sends every job after it to
+  GitHub's machines, which bills (or, at a budget of $0, stops once the plan's minutes are
+  used); `gh variable delete HOME_OFF` brings them home. For a Mac that is away or broken.
+- **For a show**, stop the light runners too. The loop below stops only the others:
+
+  ```bash
+  for d in ~/actions-runner-home[12]; do [ -d "$d" ] && (cd "$d" && ./svc.sh stop); done
+  ```
+
+  Jobs then wait in line, up to a day, and nothing merges or deploys until `start`.
+- **What stays on GitHub's machines:** the phone and TV apps' builds (`android.yml`,
+  `androidtv.yml`, `ios.yml`, `tvos.yml`), which need Xcode or the Android SDK, and neither
+  is on these Macs. They run only when those apps' own files change.
+- **`HOME_PARTS`** still sends a Measure part to a Mac by name, the third Mac's included.
+  The lab's parts on trial there are then drawn here as well: GitHub's half of the
+  comparison becomes the drawing runner's.
+- **Seeing a publish work from a Mac before the switch:** run `deploy.yml` by hand on `main`
+  with `machine` set to `owner-mac-b`, or `home`. It waits for that Mac before it joins the
+  line of publishes, so a Mac that never answers holds nobody up: cancel the run.
+
+What was measured on the MacBook Pro on 2026-12-26, beside its other work and at the light
+runners' priority: `npm ci` 2.4 s, the site built for both channels in 12.9 s, and a
+documents-only pull request's checks in 1 min 33 s with 3.0 GB at the most. A publish from
+macOS had not been tried.
+
 ## For a show, or anything else that wants the GPU
 
 A shard now hands itself back when it finds the app or another harness running (above),
@@ -349,8 +405,11 @@ the token from the repository's Settings → Actions → Runners.
 ## What a job on the Mac can reach
 
 A job runs as the owner's user, so it can read what that user can: signing keys, `gh`'s
-sign-in, the home folder. Only `main`'s own workflow runs there (above), and `main` takes
-only merged pull requests, so what runs is what was reviewed. A separate macOS user for
+sign-in, the home folder. While the repository is public only `main`'s own workflow runs
+there (above), and `main` takes only merged pull requests, so what runs is what was reviewed.
+**Once it is private a pull request's code runs there before anyone has read it**, so whoever
+can push a branch can read what the owner's user can. That is the owner and the sessions
+working for the owner; giving anyone else write access gives them the Mac. A separate macOS user for
 the runner would take that away at the cost of a second login session for the GPU (PLAN
 19ah-2).
 
