@@ -187,7 +187,7 @@ try {
     */
     const shoot = async (x, y, R, look = PLATE, zoom = 3) => {
       const cam = { zoom, ...look.cam, cx: x, cy: y };
-      const on = await lab.render(S, { beads: 0.8, ...look.set }, { ...cam, beadMask: mask([{ x: x * N, y: y * N, r: R * N }]) });
+      const on = await lab.render(S, { beads: 0.8, beadDrops: 0, ...look.set }, { ...cam, beadMask: mask([{ x: x * N, y: y * N, r: R * N }]) });
       const off = await lab.render(S, { beads: 0, ...look.set }, cam);
       let x0 = S, x1 = -1, y0 = S, y1 = -1;
       for (let yy = 0; yy < S; yy++) for (let xx = 0; xx < S; xx++) {
@@ -485,7 +485,7 @@ try {
         const gap = await lab.squeeze();
         const mid = gap ? gap.gap[Math.floor(gap.n / 2) * gap.n + Math.floor(gap.n / 2)] : 0;
         const cam = { zoom: 3, macroAmount: 0, cx: 0.5, cy: 0.5, view: true };
-        const on = await lab.render(S, { beads: 0.8 }, { ...cam, beadMask: mask([{ x: 0.5 * N, y: 0.5 * N, r: Rb * N }]) });
+        const on = await lab.render(S, { beads: 0.8, beadDrops: 0 }, { ...cam, beadMask: mask([{ x: 0.5 * N, y: 0.5 * N, r: Rb * N }]) });
         const off = await lab.render(S, { beads: 0 }, cam);
         // Where the band begins, as a fraction of the laid radius.
         return { mid, edge: cross({ on, off, cx: S / 2, cy: S / 2, rad: perUnit * Rb + 4 }) / (perUnit * Rb) };
@@ -518,7 +518,7 @@ try {
       const pair = [{ x: pc[0] * N - 2.4, y: pc[1] * N, r: 3 }, { x: pc[0] * N + 2.6, y: pc[1] * N, r: 3.4 }];
       const cam = { zoom: 3, ...CAMERA.cam, cx: pc[0], cy: pc[1] };
       const far = {};
-      for (const [name, over, bm] of [['rings', { beads: 0.8 }, mask(pair)], ['drops', { beads: 0.8, beadDrops: 1 }, wide(pair)]]) {
+      for (const [name, over, bm] of [['rings', { beads: 0.8, beadDrops: 0 }, mask(pair)], ['drops', { beads: 0.8, beadDrops: 1 }, wide(pair)]]) {
         const on = await lab.render(S, { ...over, ...CAMERA.set }, { ...cam, beadMask: bm });
         const off = await lab.render(S, { beads: 0, ...CAMERA.set }, cam);
         let changed = 0, b = 0;

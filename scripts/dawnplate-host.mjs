@@ -773,6 +773,8 @@ async function engineIn(raw) {
       }
     }
   } catch (e) {
+    // An engine `openApp` closed itself on the way out: its late posts are counted with the other closed engines'.
+    if (e?.late) closedApps.push({ late: e.late });
     const message = String(e?.stack ?? e).slice(0, 600);
     say({ type: 'fault', kind: 'crash', message });
     if (m.type === 'open') { closeHalfOpen(); openFailed(message); }
@@ -818,7 +820,8 @@ function openFailed(message) {
  * (13-native-6b-29d). That engine used to stay in `app`, so a helper that had just said it could
  * not open went on taking settings, drawing nothing anyone could see, and answered a resize as if
  * the plate were up. It is closed as a second open closes the first. (One that `openApp` itself
- * gave up on, after its engine started, never reaches `app`: 13-native-6b-29k.) A close that throws may not cost the app the word it is waiting for.
+ * gave up on, after its engine started, never reaches `app`: `openApp` closes it before it rejects,
+ * 13-native-6b-29k.) A close that throws may not cost the app the word it is waiting for.
  */
 function closeHalfOpen() {
   if (!app) return;

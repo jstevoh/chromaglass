@@ -62,19 +62,27 @@ export interface LogoPixels { width: number; height: number; data: Uint8ClampedA
  * Or its pixels (PLAN 37x-12e). The Mac app's plate is drawn by a helper
  * process that has no canvas and no picture type a canvas draws, so the logo
  * reaches it as the bytes themselves and `source` is null there; the Logo
- * Reveal reads them without a canvas (`logoRaster` below).
+ * Reveal reads them without a canvas (`logoRaster` below), and the watermark
+ * is drawn from them (`logoPicture`).
  * Where there is a source it is the one read, as before.
  */
 export interface LogoArt { source: CanvasImageSource | null; aspect: number; pixels?: LogoPixels }
 
 /**
- * The mark as the plate can draw it, or null. A mark that came as pixels
- * (PLAN 37x-12e) pours the reveal and the melt, and no GPU can take it as a
- * texture's picture, so the watermark is not drawn from it: drawn from
- * nothing it would be a clear rectangle the uniforms still made room for.
+ * What a texture is filled from for this logo: the picture where there is one,
+ * its pixels where there is not (PLAN 13-native-6c-4; `gpu/pixels.ts` copies
+ * either), null with neither. Until then a mark that came as pixels poured the
+ * reveal and the melt and was never drawn as the watermark.
  */
-export const drawnLogo = <T extends LogoArt>(art: T | null): (T & { source: CanvasImageSource }) | null =>
-  (art?.source ? (art as T & { source: CanvasImageSource }) : null);
+export const logoPicture = (art: LogoArt): CanvasImageSource | LogoPixels | null => art.source ?? art.pixels ?? null;
+
+/**
+ * The mark as the plate can draw it, or null. One with neither a picture nor
+ * pixels is null: drawn from nothing it would be a clear rectangle the
+ * uniforms still made room for. It is the box itself that is handed on and not
+ * a copy, because the draw clears `dirty` on it.
+ */
+export const drawnLogo = <T extends LogoArt>(art: T | null): T | null => (art && logoPicture(art) ? art : null);
 
 /**
  * The logo laid on an n × n square the way a canvas hands it back: RGBA

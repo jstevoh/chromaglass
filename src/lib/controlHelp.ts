@@ -112,8 +112,8 @@ export const CONTROL_HELP: Record<string, string> = {
   beatSqueeze: 'Each kick presses a dent into the liquid, as if the top glass were pushed down on the beat.',
   beatAccent: 'Lets the press and the tip follow the bar: the one hits hardest, three lighter, the rest let go.',
   fingering: 'A press pushes the liquid out in radial fingers, the way a thin liquid does when it is squeezed (Saffman-Taylor).',
-  beads: 'Hundreds of small dark-rimmed oil droplets riding the flow.',
-  beadDrops: 'Turns the bead rings into round drops, each its own colour and acting as a lens.',
+  beads: 'Small drops of oil riding the flow: how many, and how strong.',
+  beadDrops: 'Dyes the oil beads: 0 is clear oil, seen only as dark rings; 1 is drops of colour, each a lens.',
   dishSpread: 'Gives each layer its own dish, spread apart like projectors aimed at one screen.',
   cells: 'A fine network of cells on the lead plate, strongest in the middle of the dish.',
   openingVariety: 'How differently the look\'s first picture is set down each time it opens. At zero the pools go where the look has them.',
@@ -218,6 +218,7 @@ export const CONTROL_HELP: Record<string, string> = {
   macroLacing: 'Dark filaments along the edges of the dye, seen up close.',
   macroDepth: 'The close-up camera\'s depth of field: how fast the liquid goes soft away from the point it is focused on.',
   macroFine: 'Dye finer than the grid up close, carried without blur: stirring folds it into fine threads. 0 is the grid magnified.',
+  macroEdge: 'Thin dye edges up close. To half: crisp threads and bands. Past half: soft rims become clear outlines. Needs Fine Detail.',
   macroRelief: 'Depth up close: focused just past the liquid, swells gather the light from beneath and hollows spread it; steep walls go dark.',
   dropLight: 'Turns the close-up ferrofluid drop\'s key light around the plate from upper left, keeping its height. Zero is the default light.',
 

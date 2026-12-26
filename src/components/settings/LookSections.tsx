@@ -274,7 +274,7 @@ export const ShowSection = ({ c }: { c: SectionCtx }) => {
           value={settings.beads ?? 0}
           min={0}
           max={1.0}
-          step={0.05}
+          step={0.01}
           onChange={(v: number) => onUpdate({ beads: v })}
           settingKey="beads"
         />
@@ -289,7 +289,7 @@ export const ShowSection = ({ c }: { c: SectionCtx }) => {
           settingKey="beadDrops"
         />
         <Info>
-          Drops turns the oil beads from dark-rimmed rings into drops of colour: each takes a dye from the look, is a lens over the liquid under it, presses flat against its neighbours, gathers a ring of droplets, and keeps a smaller drop it swallowed visible inside it.
+          Drops is how much dye the oil beads carry. At 0 they are clear oil, which a projector shows as empty dark rings; dyed, each takes a dye from the look, is a lens over the liquid under it, presses flat against its neighbours, gathers a ring of droplets, and keeps a smaller drop it swallowed visible inside it.
         </Info>
         <Slider
           label="Plate Cells"
@@ -1005,6 +1005,15 @@ export const MacroSection = ({ c }: { c: SectionCtx }) => {
               step={0.05}
               onChange={(v: number) => onUpdate({ macroFine: v })}
           settingKey="macroFine"
+        />
+            <Slider
+              label="Fine Edges"
+              value={settings.macroEdge ?? 0}
+              min={0}
+              max={1}
+              step={0.05}
+              onChange={(v: number) => onUpdate({ macroEdge: v })}
+          settingKey="macroEdge"
         />
           </>
         )}
