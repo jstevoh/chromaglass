@@ -12,15 +12,18 @@
  * edge bends the lamp's light three times as hard as an oil drop does, out of
  * the projection lens: so a small one is a dark disc round a pin-point, a big
  * one, flattened into a pancake by the glasses, a clear window edged in a
- * band from half the gap. The macro closeup is still the camera and keeps
- * the old bubble (the owner's "both", as for the drops: npm run droplens).
+ * band from half the gap. The macro closeup is still the camera (the owner's
+ * "both", as for the drops: npm run droplens): the same bubble, seen by a
+ * lens near enough to take the light the wall turns aside.
  *
  * Since 38h-18 the projector's bubble is the meniscus traced (a ray from the
  * lens back through a half-round wall of water, src/lib/bubbleOptics.ts),
  * and its band is half the real gap wide: a millimetre at rest, about a cell
  * of this grid, where it was the drops' tuned three. So the ball is now a
- * bubble under a cell (0.8, at 8x), and 2.5 cells is already a window to the
- * projector; the closeup's camera still shapes it as a ball (PLAN 38h-18e).
+ * bubble under a cell (0.8, at 8x), and 2.5 cells is already a window, to
+ * the projector and, since 38h-18e, to the closeup's camera too: one bubble,
+ * one half gap, whichever lens looks at it. The camera's had been left at the
+ * drops' tuned half gap, 3.2 times the air's own.
  *
  * Each question is asked of one bubble laid in the solver's own air field
  * (setBubbles, then two steps to stamp it and take the dye out under it), on
@@ -86,6 +89,18 @@ const halfTilt = (ball, through) => {
   return (lo + hi) / 2;
 };
 const T0 = O.meniscusRay(0, NW, 0).lamp;
+/*
+  The same for the closeup's camera, which takes the ray wherever the wall
+  sends it (the light pad fills the water's whole critical cone, wgsl/
+  closeupDepth.ts), so nothing of the aperture is in it: what is left is
+  Fresnel's share at the two faces of the wall and the liquid beside the
+  wall, as much of the gap as the pocket leaves (through^share). Good up to
+  the tilt where the wall reflects everything (s = 1/n, 0.75).
+*/
+const camProfile = (s, ball, through) => {
+  const at = (t) => (1 - O.fresnelOut(t, NW)) ** 2 * Math.pow(through, O.meniscusRay(t, NW, ball).share);
+  return at(s) / at(0);
+};
 // Where, as a fraction of the laid radius, the brightness is half the middle's (dropFlat and dropBand in plate/view.ts).
 const halfPoint = (R, rho, through) => {
   const flat = Math.min(0.95, Math.max(0, 1 - rho / R));
@@ -104,8 +119,20 @@ const typesSrc = readFileSync(new URL('../src/types.ts', import.meta.url), 'utf8
 const IRID = Number((typesSrc.match(/\n  iridescence: ([0-9.]+),/) ?? [])[1]);
 if (!Number.isFinite(IRID)) throw new Error('no default iridescence in types.ts');
 const N = 192, S = 512, ZOOM = 3;
-// Line 9: the camera's ring against the liquid round it (two faces of Fresnel, a few per cent each), and the projector's.
-const CAM_SEEN = 0.85, CAM_MAX = 1.05, PROJ_DARK = 0.7;
+/*
+  Line 9: how near the camera's wall has to be to the law's, as a share of the
+  bubble's own middle, and the projector's against the liquid. The law puts
+  the camera's wall 7 to 8 hundredths under the middle; a quarter of that also
+  tells the right dye beside the wall from half of it or half as much again.
+
+  CAM_TRAPPED: past the wall's critical tilt (0.75) all the light is turned
+  back, so the ball's ring there is dark, whatever the dye. The line needs it:
+  the solver's own hole in the dye, with no bubble drawn at all, has a wall
+  near enough the law's brightness (0.93 and 0.94) to pass the first part, and
+  no dark ring. THROUGH is what the lamp keeps through the grey plate, known
+  from the dye laid: a law handed a wrong depth of dye is not asked.
+*/
+const CAM_NEAR = 0.02, CAM_TRAPPED = 0.3, THROUGH = [0.4, 0.7], PROJ_DARK = 0.7;
 // Line 10: part way in, each view within this of its own (0.35 the projector's, 0.65 the camera's).
 const FADE_NEAR = 0.05;
 
@@ -252,21 +279,22 @@ try {
     {
       const b = await shoot(0.5, 0.42, 0.8, { cam: { zoom: 8 } });
       out.ball = { gap: b.gap, mid: b.mid, rad: b.rad, found: b.found, liquid: b.liquid, edge: b.edge, band: b.tilt(0.4, 0.55).mean };
+      // The same ball to the closeup's camera (line 9).
+      const c = await shoot(0.5, 0.42, 0.8, { cam: { zoom: 8, macroAmount: 1 } });
+      out.ballCam = { gap: c.gap, mid: c.mid, band: c.tilt(0.4, 0.55).mean, trapped: c.tilt(0.78, 0.88).mean, liquid: c.ring(1.6, 2.0).mean };
     }
     /*
-      A small bubble, 2.5 cells: a pancake on the projector since 38h-18 (the
-      real half gap is a cell), a ball still to the closeup's camera, which
-      shapes its wall from the drops' half gap (PLAN 38h-18e). Each view is
-      read on its own wall: the projector's from tilt 0.4 to 0.55, the
-      camera's from 0.4 to 0.55 of the radius.
+      A small bubble, 2.5 cells: a pancake, the real half gap being a cell,
+      in both views (the projector's since 38h-18, the camera's since
+      38h-18e). It has one wall, so both are read on it, at tilt 0.4 to 0.55.
     */
     {
       const s = await shoot(0.5, 0.42, 2.5);
       // Each with the liquid well clear of it (1.6 to 2 radii), in the same units: line 9's reference.
-      const at = (v) => ({ band: v.tilt(0.4, 0.55).mean, camBand: v.ring(0.4, 0.55).mean, liquid: v.ring(1.6, 2.0).mean });
+      const at = (v) => ({ band: v.tilt(0.4, 0.55).mean, liquid: v.ring(1.6, 2.0).mean });
       out.small = { gap: s.gap, mid: s.mid, rad: s.rad, found: s.found, liquid: s.liquid, edge: s.edge, ...at(s) };
       const c = await shoot(0.5, 0.42, 2.5, { cam: { macroAmount: 1 } });
-      out.smallCam = at(c);
+      out.smallCam = { gap: c.gap, mid: c.mid, ...at(c) };
       /*
         Part way into the closeup: the bubble changes view with the drops,
         over the middle fifth of the zoom's fade (dropCam, smoothstep 0.4 to
@@ -438,25 +466,41 @@ try {
     `pressed to ${m.press.gap.toFixed(4)}, the band's edge ${m.press.edge.toFixed(3)} of the radius, out by ${pshift.toFixed(3)} (the gap says ${predPShift.toFixed(3)}; the air field's rim reads it further)`);
   /*
     The camera's bubble is not the projector's (PLAN 33g, 38h-7). The
-    projector's aperture darkens the small ball from 0.4 to 0.55 of its
-    radius well below the liquid round it. The camera looks through the same
-    wall, a lens of air that turns its rays outward (closeupDepth.ts), so
-    there it sees the liquid round the bubble, as bright as that liquid but
-    for what Fresnel takes at two faces (over CAM_SEEN of it, and never
-    brighter than it, CAM_MAX: a camera that read the cleared hole, no lens,
-    reads three times the liquid there; the check-skeptic's control). Before 38h-7
-    this line asked for the ring lit at a third of the middle and three times
-    the projector's: the camera's bubble was a magnifier then, which a lens of
-    air in water cannot be, and the trace drew it dark there from the start.
+    projector's aperture darkens the wall from tilt 0.4 to 0.55 well below
+    the liquid round it. The camera takes the light that same wall turns
+    aside (closeupDepth.ts), so there it reads what the law leaves: Fresnel's
+    share at two faces, and the dye of the liquid beside the wall, which at
+    that tilt is an eighth of the gap (a ball has liquid over its middle too,
+    a sixth of the gap here). Asked of the pancake and of the ball, each
+    against its own middle, within CAM_NEAR.
+
+    Until 38h-18e this asked for 0.85 to 1.05 of the liquid ROUND the bubble,
+    over 0.4 to 0.55 of the radius. That was right for the bubble drawn then,
+    whose half gap was 3.2 times the air's: 2.5 cells was a ball in it, with
+    a deep column over the wall, and the wall read as dark as the liquid. With
+    the real gap that stretch of the radius is the clear window, and even the
+    wall has an eighth of the dye in front of it, so both are far brighter
+    than the liquid (1.8 and 1.7 of it) and the old bar asks for a bubble that
+    is not there. Read against the liquid the law and a cleared hole with no
+    wall are 1.7 and 1.8, hard to part; against the middle they are 0.92 and
+    1.00, and the bar sits at a quarter of that.
   */
-  // Each view on its own wall: the projector's meniscus (tilt 0.4 to 0.55), the camera's ball (0.4 to 0.55 of the radius).
-  const relP = (v) => v.band / Math.max(v.liquid, 1e-3), relC = (v) => v.camBand / Math.max(v.liquid, 1e-3);
-  check(`in the closeup the camera sees the liquid through the small bubble's wall (${CAM_SEEN} to ${CAM_MAX} of it) where the projector's aperture darkens its own (under ${PROJ_DARK})`,
-    relC(m.smallCam) > CAM_SEEN && relC(m.smallCam) < CAM_MAX && relP(m.small) < PROJ_DARK,
-    `the camera ${relC(m.smallCam).toFixed(2)} of the liquid round it from 0.4 to 0.55 of the radius, projected ${relP(m.small).toFixed(2)} at tilt 0.4 to 0.55`);
+  // tilt() and ring() read in units of the bubble's own middle, so `band` is already the wall against it.
+  const rel = (v) => v.band / Math.max(v.liquid, 1e-3);
+  const camPred = (v, cells) => {
+    const ball = Math.min((cells / N) / halfAt(v.gap), 1), t = through({ liquid: v.liquid * v.mid });
+    if (!(t > THROUGH[0] && t < THROUGH[1])) throw new Error(`the plate keeps ${t.toFixed(3)} of the lamp, not ${THROUGH.join(' to ')}: the law would be asked of another dye`);
+    let sum = 0;
+    for (let k = 0; k <= 30; k++) sum += camProfile(0.4 + 0.15 * k / 30, ball, t);
+    return sum / 31;
+  };
+  const camSmall = camPred(m.smallCam, 2.5), camBall = camPred(m.ballCam, 0.8);
+  check(`in the closeup the camera sees the lamp through the bubble's wall, as bright as the law says (within ${CAM_NEAR} of the middle), and dark where the wall traps it (a ball, under ${CAM_TRAPPED}), where the projector's aperture darkens the same wall (under ${PROJ_DARK} of the liquid)`,
+    Math.abs(m.smallCam.band - camSmall) < CAM_NEAR && Math.abs(m.ballCam.band - camBall) < CAM_NEAR && m.ballCam.trapped < CAM_TRAPPED && rel(m.small) < PROJ_DARK,
+    `at tilt 0.4 to 0.55 the camera ${m.smallCam.band.toFixed(3)} of the middle (the law ${camSmall.toFixed(3)}), a ball ${m.ballCam.band.toFixed(3)} (${camBall.toFixed(3)}), its trapped ring ${m.ballCam.trapped.toFixed(3)}; the plate keeps ${through({ liquid: m.ballCam.liquid * m.ballCam.mid }).toFixed(2)} of the lamp; ${rel(m.smallCam).toFixed(2)} of the liquid round it, projected ${rel(m.small).toFixed(2)}`);
   check('and the view changes over the middle of the zoom\'s fade, with the drops\'',
-    Math.abs(relP(m.early) - relP(m.small)) < FADE_NEAR && Math.abs(relC(m.late) - relC(m.smallCam)) < FADE_NEAR,
-    `${relP(m.early).toFixed(2)} of the liquid at 0.35 of the way (the projector's ${relP(m.small).toFixed(2)}), ${relC(m.late).toFixed(2)} at 0.65 (the camera's ${relC(m.smallCam).toFixed(2)}), each within ${FADE_NEAR}`);
+    Math.abs(rel(m.early) - rel(m.small)) < FADE_NEAR && Math.abs(rel(m.late) - rel(m.smallCam)) < FADE_NEAR,
+    `${rel(m.early).toFixed(2)} of the liquid at 0.35 of the way (the projector's ${rel(m.small).toFixed(2)}), ${rel(m.late).toFixed(2)} at 0.65 (the camera's ${rel(m.smallCam).toFixed(2)}), each within ${FADE_NEAR}`);
 } finally { await close(); }
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);

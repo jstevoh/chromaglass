@@ -32,7 +32,7 @@ import { listenForHands } from '../lib/handSounds';
  * posts to a worker and never through the Mac app's door (13-native-6c-5):
  * the one list, so a word added above is dropped under the door too.
  */
-const PAGE_WORDS: ReadonlySet<ToWorker['type']> = new Set<ToWorker['type']>(['resize', 'frame', 'calls', 'visibility', 'license', 'media', 'handMark']);
+const PAGE_WORDS: ReadonlySet<ToWorker['type']> = new Set<ToWorker['type']>(['resize', 'frame', 'calls', 'visibility', 'license', 'media', 'handMark', 'canvas']);
 export const isPageWord = (m: ToWorker): boolean => PAGE_WORDS.has(m.type);
 
 /** Listens until the returned function is called. */

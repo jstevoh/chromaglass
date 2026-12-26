@@ -217,7 +217,7 @@ const REST = 0.03;
   right in every number. The guard keeps its job against the dish the app
   now ships: the rest the solver laid must be the dome's own at that cell,
   lib/sheet.ts plateRest, the CPU's copy of the line wgsl/fluid/gap.ts
-  gapRest runs, to the same 1e-4. A dish laid flat by mistake (0.03 against
+  squeezeUpdate runs, to the same 1e-4. A dish laid flat by mistake (0.03 against
   0.0450 at the middle) or pressed before the read still fails it. The law
   each ring is held to was always the ring's own mean gap (hs/hn below), so
   nothing else here read the flat number.

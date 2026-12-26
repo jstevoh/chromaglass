@@ -43,6 +43,12 @@
  *   7. A press of Link another is forgotten when the count reaches 0: a phone
  *      joining later finds the code put away again. And a socket that never
  *      says hello is never a phone.
+ *   8. On a laptop that has a name as well as a number (PLAN.md 54n-4b), the
+ *      panel offers both and the code follows the one picked. The name is what
+ *      an iPad on a USB-C cable needs: the number of that link is new each time
+ *      the cable is put in, and the name is not. The name is planted, because a
+ *      cloud machine has none; that a real Mac answers to it over a real cable
+ *      is a reading by hand (docs/plan/needs/54n-4b-ipad-by-cable.md).
  *
  * Why a count from the relay and not the display's socket: the display's
  * socket is open whenever the relay is, phones or not (the mistake above). Why
@@ -100,7 +106,7 @@ function startChild(args, env, ready, what) {
     proc.on('exit', c => { clearTimeout(bail); reject(new Error(`${what} exited ${c}: ${said.slice(0, 300)}`)); });
   });
 }
-const startRelay = () => startChild(['server/remote-server.js'], { PORT: String(PORT), SHOW_KEY: KEY, OSC_PORT: '0' }, 'Show key', 'the show server');
+const startRelay = (env = {}) => startChild(['server/remote-server.js'], { PORT: String(PORT), SHOW_KEY: KEY, OSC_PORT: '0', ...env }, 'Show key', 'the show server');
 const startPreview = () => startChild(['node_modules/vite/bin/vite.js', 'preview', '--port', String(PREVIEW_PORT), '--strictPort'], {}, `${PREVIEW_PORT}`, 'vite preview');
 const stop = (proc) => { if (!proc) return; try { process.kill(-proc.pid, 'SIGTERM'); } catch { try { proc.kill('SIGTERM'); } catch { /* gone */ } } };
 
@@ -480,6 +486,41 @@ try {
     total += 1; failed += 1;
     console.log(' FAIL the Wi-Fi address lines — the show server named no address but localhost');
   }
+
+  stop(relay); relay = null;
+
+  // ── A laptop with a name as well as a number (54n-4b) ────────────────
+  const LOCAL_NAME = 'front-of-house.local';
+  relay = await startRelay({ CHROMAGLASS_LOCAL_NAME: LOCAL_NAME });
+  const named = await (await fetch(`http://localhost:${PORT}/remote-info.json`)).json();
+  check('a laptop with a name says so beside its numbers', named.name === LOCAL_NAME && named.hosts?.length > 0, `name ${named.name ?? 'none'}, ${named.hosts?.length ?? 0} number(s)`);
+  if (lan) {
+    // The name of a Mac is often its owner's own; a phone in the crowd has no use for it.
+    const asked = await (await fetch(`http://${lan}:${PORT}/remote-info.json`)).json();
+    check('and says it to the laptop alone, not to a caller over the network', !asked.name && asked.hosts?.length > 0, `name ${asked.name ?? 'none'}`);
+  }
+  await openDesk(`http://localhost:${PORT}`);
+  /** Press one address in the chooser; what the panel then draws. */
+  const pickAddress = async (host) => {
+    const button = page.getByTestId(`phone-link-address-${host}`);
+    if ((await button.count()) === 0) return { url: 'no such button', d: null };
+    await button.click();
+    await settle();
+    return panel();
+  };
+  const byName = await pickAddress(LOCAL_NAME);
+  check('picking the name draws the name\'s address and its own code, key and all',
+    byName.url === relayUrlOf(LOCAL_NAME) && byName.d === codeOf(relayUrlOf(LOCAL_NAME)), byName.url ?? 'none');
+  /*
+    The panel asks the show server for its addresses again every few seconds,
+    so that a cable put in later turns up. The pick has to outlive that, or the
+    code would change under a camera already pointed at it.
+  */
+  await settle(7000);
+  const stillByName = await panel();
+  check('and the pick stays through the panel asking again for the addresses', stillByName.url === relayUrlOf(LOCAL_NAME) && stillByName.d === byName.d, stillByName.url ?? 'none');
+  const byNumber = await pickAddress(named.hosts[0]);
+  check('picking the number goes back to the number\'s', byNumber.url === relayUrlOf(named.hosts[0]) && byNumber.d === codeOf(relayUrlOf(named.hosts[0])), byNumber.url ?? 'none');
 
   stop(relay); relay = null;
 

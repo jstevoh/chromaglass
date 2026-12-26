@@ -15,6 +15,7 @@
  * Called with the sheet closed and the dock up, after a look has been picked;
  * leaves the sheet closed, as the lines did in place.
  */
+import { soapStretchLines } from './phoneSoapStretch.mjs';
 
 // Open the sheet's fold and say whether it opened. The fold starts shut on
 // every opening of the sheet (useState(false) in PhoneLookControls), so this
@@ -132,4 +133,7 @@ export async function lookControlsLines(page, tap, visible, check) {
     foldFocus && focusShown && focusAt === '50' && focusBottom === '0' && focusTop === '100' && focusBack === '50',
     !foldFocus ? 'the Look controls toggle did not open' : focusShown ? `at ${focusAt} %, then ${focusBottom} %, ${focusTop} % and back to ${focusBack} %` : 'missing from the Looks sheet\'s look controls');
   await page.getByTestId('phone-sheet-scrim').tap({ position: { x: 20, y: 20 } });
+
+  // The soap film's stretch, on the Sound sheet, while Roy (no film) is still on.
+  await soapStretchLines(page, tap, visible, check);
 }

@@ -246,7 +246,7 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
 
   And which law an edge has, a body's or a thread's, is the edge's to say
   and not the cell's: a vote (it began as PLAN 47p-7c-2w-d-3h, entry (g),
-  on 1024² where the same patches climbed past 40 cells a step). capVote
+  on 1024² where the same patches climbed past 40 cells a step). capSpread
   sums, round every cell, the edges' weight w within VOTE_REACH (a box,
   along x there and along y in capFace), that of cells whose own read is
   thin (a thread, a bead, a tip, a dip, a ribbon), and that of a true
@@ -626,28 +626,6 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   textureStore(dst, p, vec4f(w * x, w * k, w, kind));
   textureStore(dstK, p, vec4f(k));
 }`,
-  // The vote's sums along x (capFace takes them along y): the edges' weight w within VOTE_REACH, and that of cells
-  // whose own read is thin (a thread's, a bead's, a ribbon's, a tip's), whatever law they were laid on. The third is
-  // the threads' own and their beads' (thin, and laid slowed by a vote). On the lay made only for its vote (A.b.w 0)
-  // every thin cell is laid slowed by its own read, which says nothing of a thread, so there the beads are left out.
-  capVote: `${HEAD}${ON_FACES}
-@group(0) @binding(2) var curve: texture_2d<f32>;
-@group(0) @binding(3) var dst: texture_storage_2d<rgba32float, write>;
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (!inGrid(id)) { return; }
-  let p = vec2i(id.xy);
-  var v = vec3f(0.0);
-  let r = ${VOTE_CELLS};
-  for (var i = -r; i <= r; i++) {
-    let c = textureLoad(curve, clampP(p + vec2i(i, 0), S.n), 0);
-    if (!onFaces(c.w)) { continue; }
-    let thread = abs(c.w - ${KIND_SLOW_THREAD}) < 0.002 || abs(c.w - ${KIND_WIDE_THREAD}) < 0.002;
-    let bead = abs(c.w - ${KIND_SLOW}) < 0.002;
-    let thin = thread || bead || abs(c.w - ${KIND_WIDE_THIN}) < 0.002;
-    v += vec3f(select(0.0, c.z, thin), c.z, select(0.0, c.z, thread || (bead && A.b.w > 0.5)));
-  }
-  textureStore(dst, p, vec4f(v, 0.0));
-}`,
   /*
     The spread along x (capFace takes it along y): a Gaussian of each law's
     own width, A.a.w for a whole edge's pull (capSpreadFor) and A.b.y for a
@@ -674,10 +652,17 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     cost little. Each law's sums kept apart and read whole, every edge
     wave sees the width capSpreadFor sets: `npm run capwave`.
   */
+  // And, into a third field, the vote's sums along x (capFace takes them along y): the edges' weight w within
+  // VOTE_REACH, and that of cells whose own read is thin (a thread's, a bead's, a ribbon's, a tip's), whatever law
+  // they were laid on. The third is the threads' own and their beads' (thin, and laid slowed by a vote). On the lay
+  // made only for its vote (A.b.w 0) every thin cell is laid slowed by its own read, which says nothing of a thread,
+  // so there the beads are left out. (A kernel of its own, capVote, until the pull had to be whole at a plate's first
+  // step: one pipeline fewer to wait for, the same sums over the same cells, PLAN 53-12d-4i.)
   capSpread: `${HEAD}${ON_FACES}
 @group(0) @binding(2) var curve: texture_2d<f32>;
 @group(0) @binding(3) var dstWide: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(4) var dstSlow: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(5) var dstVote: texture_storage_2d<rgba32float, write>;
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
@@ -697,6 +682,17 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   }
   textureStore(dstWide, p, vec4f(tw, here.w));
   textureStore(dstSlow, p, vec4f(ts, here.w));
+  var v = vec3f(0.0);
+  let r = ${VOTE_CELLS};
+  for (var i = -r; i <= r; i++) {
+    let c = textureLoad(curve, clampP(p + vec2i(i, 0), S.n), 0);
+    if (!onFaces(c.w)) { continue; }
+    let thread = abs(c.w - ${KIND_SLOW_THREAD}) < 0.002 || abs(c.w - ${KIND_WIDE_THREAD}) < 0.002;
+    let bead = abs(c.w - ${KIND_SLOW}) < 0.002;
+    let thin = thread || bead || abs(c.w - ${KIND_WIDE_THIN}) < 0.002;
+    v += vec3f(select(0.0, c.z, thin), c.z, select(0.0, c.z, thread || (bead && A.b.w > 0.5)));
+  }
+  textureStore(dstVote, p, vec4f(v, 0.0));
 }`,
   capFace: `${HEAD}${CAPILLARY}${RIM_HELD}${ON_FACES}
 @group(0) @binding(2) var curve: texture_2d<f32>;

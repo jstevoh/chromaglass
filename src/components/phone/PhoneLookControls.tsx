@@ -18,6 +18,8 @@ export interface PhoneLookControlsProps {
   onTwoProjectors: (v: number) => void;
   projectorFocus: number;
   onProjectorFocus: (v: number) => void;
+  bubbleGlow: number;
+  onBubbleGlow: (v: number) => void;
   benDay: number;
   onBenDay: (v: number) => void;
   reaction: { on: boolean; pattern: number; width: number; print: number; ink: number; drift: number };
@@ -31,7 +33,7 @@ export interface PhoneLookControlsProps {
  * collapsed when the sheet opens so the looks themselves appear on the first
  * screen, and expands on tap to expose Lamp Ground, Moiré, Two Projectors,
  * Projector Focus, Lens Type, Dye Index Boost, Relief / 3D, Domain Size,
- * Drop Light, Heat, Ben-Day Dots and Reaction.
+ * Drop Light, Heat, Fizz, Ben-Day Dots and Reaction.
  */
 export function PhoneLookControls(p: PhoneLookControlsProps) {
   const [open, setOpen] = useState(false);
@@ -75,6 +77,11 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
             <Slider label="Projector Focus" value={p.projectorFocus} {...pinSlider('projectorFocus', p.projectorFocus)} step={0.05} onChange={p.onProjectorFocus}
               touch testId="phone-projector-focus" />
             <p className="-mt-3 text-[12px] leading-snug text-dim">The lens's focus across the liquid: 50% is sharp; either way a bright and a dark line part at every edge.</p>
+          </div>
+          <div className="mt-3">
+            <Slider label="Bubble Glow" value={p.bubbleGlow} {...pinSlider('bubbleGlow', p.bubbleGlow)} min={0} max={1} step={0.05} onChange={p.onBubbleGlow}
+              touch testId="phone-bubble-glow" />
+            <p className="-mt-3 text-[12px] leading-snug text-dim">Bubbles bend the lamp's light: below 0 a bright edge inside each ring, above it a rim and a glow outside.</p>
           </div>
           {/*
             The room's front row (lib/viewers.ts), beside the projector's own
@@ -121,6 +128,11 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
             <Slider label="Heat" value={p.mixer.settings.heat ?? 0} {...pinSlider('heat', p.mixer.settings.heat ?? 0)} step={0.05} onChange={(v) => p.mixer.onSetting({ heat: v })}
               touch testId="phone-heat" />
             <p className="-mt-3 text-[12px] leading-snug text-dim">The projector lamp&apos;s heat in the dish: hold a finger on the glass to block the fan&apos;s air and boil the spot.</p>
+          </div>
+          <div className="mt-3">
+            <Slider label="Fizz" value={p.mixer.settings.bubbleFizz ?? 0} {...pinSlider('bubbleFizz', p.mixer.settings.bubbleFizz ?? 0)} step={0.05} onChange={(v) => p.mixer.onSetting({ bubbleFizz: v })}
+              touch testId="phone-fizz" />
+            <p className="-mt-3 text-[12px] leading-snug text-dim">Bubbles the liquid makes by itself, like a fizzy drink: they grow on the glass and let go, most where Heat has warmed it.</p>
           </div>
           {(printing || p.benDay > 0.001) && (
             <div className="mt-3">

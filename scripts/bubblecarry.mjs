@@ -4,7 +4,7 @@
  * a bubble is put down, drifts, grows and pops (PLAN 38h-16z, 38h-16ab,
  * 38h-16ag).
  *
- *   npm run bubblecarry -- --owed=liquids,chem,grow    (the lab: any adapter that computes)
+ *   npm run bubblecarry    (the lab: any adapter that computes)
  *
  * What this reads. A bubble is air: it has no dye in it, no poured liquid
  * and no chemistry, and it makes none and destroys none. It only pushes the
@@ -40,9 +40,23 @@
  * put-down it began with; "the pop alone" is from the sixtieth step to
  * thirty steps after the pop. The bar is bubbleair's: a tenth of a per cent.
  *
- * What main reads, and why three ids are owed (software WebGPU, the day
- * this was written; the run prints every channel, so trust its lines over
- * this table). Worst channel, per cent of the plate's total:
+ * What it reads now that nothing is owed (2026-12-25, later the same day,
+ * the old plate's carry crossing cell faces: src/gpu/fluid/airCarry.ts,
+ * PLAN 38h-16ag). Worst channel, per cent of the plate's total:
+ *                      dye       poured liquid   chemistry
+ *   none               -0.003     0.000           0.000
+ *   put-down            0.000    +0.001           0.000
+ *   standing            0.000    -0.001           0.000
+ *   popped              0.000    -0.001           0.000
+ *   the pop alone       0.000     0.000           0.000
+ *   put-down, r 0.04    0.000    -0.001           0.000
+ *   drift, since        0.000    +0.003           0.000
+ *   slow drift, since   0.000    +0.007           0.000
+ *   growth              0.000    +0.001           0.000
+ *
+ * What main read before that, and why three ids were owed (software WebGPU,
+ * the day this was written; the run prints every channel, so trust its lines
+ * over either table). Worst channel, per cent of the plate's total:
  *                      dye       poured liquid   chemistry
  *   none               -0.003     0.000           0.000
  *   put-down           +0.055    +0.006          +0.038
@@ -53,7 +67,7 @@
  *   drift, since       -0.019    -0.601          -4.283
  *   slow drift, since  -0.017    -0.785          -4.534
  *   growth             +0.573    -0.402          -0.339
- * The story the numbers tell (docs/plan/log/2026-12/25-bubble-carry-totals.md
+ * The story those first numbers told, in the words of that day (docs/plan/log/2026-12/25-bubble-carry-totals.md
  * has the full account):
  *   liquids, chem (38h-16z). The dye under a bubble has its own carry
  *     (`macCormackAir`, PR 2258: per unit of liquid, the flow's divergence
@@ -89,7 +103,7 @@
  * is an excuse for missing the bar and not for getting worse: each owed
  * line is also held to one and a half times what main left on it (`LEFT`).
  *
- * How it cannot pass while measuring nothing (42 lines: 35 held, 7 owed).
+ * How it cannot pass while measuring nothing (42 lines; the seven owed at first are held now).
  * The pool is read before any bubble: every channel the lines name must
  * hold something and no other channel may (a rig whose pour or reagent call
  * quietly did nothing would read 0% for ever, and a channel that thinned

@@ -16,6 +16,7 @@
 import { hypot } from './hypot';
 import { liquidAtCell, type BubbleLiquid, type PouredLiquid, type SpeciesSnapshot } from './bubbleLiquid';
 import type { Bubble, BubbleEvent } from './bubbles';
+import { BubbleDriftWork } from './bubbleDrift';
 
 /** Air's diffusivity in water, m²/s; in a thicker liquid by Stokes–Einstein, D ∝ 1/μ. */
 const D_AIR_WATER = 2e-9;
@@ -96,6 +97,20 @@ export class ContactDrain {
   clear(): void {
     this.prevCount = 0;
     this.nextCount = 0;
+  }
+
+  /** The films draining now, as [lower id, higher id, seconds in touch] in a row, for a saved plate. */
+  save(): number[] {
+    const out: number[] = [];
+    for (let i = 0; i < this.prevCount; i++) out.push(this.prevIdA[i], this.prevIdB[i], this.prevTime[i]);
+    return out;
+  }
+
+  /** Put saved films back, so a pair that was halfway to merging still is. */
+  load(films: readonly number[]): void {
+    this.clear();
+    for (let i = 0; i + 2 < films.length; i += 3) this.keepNext(films[i], films[i + 1], films[i + 2]);
+    this.commit();
   }
 
   private grow(): void {
@@ -199,6 +214,8 @@ export class BubbleStepScratch {
   readonly mergeEvents: BubbleEvent[] = [];
   mergeEventsUsed = 0;
   readonly drain = new ContactDrain();
+  /** Each bubble's own velocity on a level plate, and what works it out (`bubbleDrift.ts`, PLAN 38h-20). */
+  readonly drift = new BubbleDriftWork();
   grid = 0;
   snap: SpeciesSnapshot | null = null;
   poured: PouredLiquid | null = null;
@@ -298,6 +315,8 @@ export function stepBubbleMotions(
   const v = scratch.vel;
   const u = scratch.strain;
   const hereA = scratch.hereA;
+  // Zeros unless a dial is up, and x + 0 is x to the bit.
+  const ownX = scratch.drift.vx, ownY = scratch.drift.vy;
   const fingDecay = Math.exp(-dt / 1.2);
 
   for (let i = bs.length - 1; i >= 0; i--) {
@@ -338,8 +357,8 @@ export function stepBubbleMotions(
       const vMag = Math.sqrt(vx * vx + vy * vy) * CELLS_PER_UNIT;
       const Ca = (mu * vMag * m) / sigma;
       const speedRatio = 2 / (1 + FILM_DRAG * Math.cbrt(Ca * Ca));
-      dx = vx * CELLS_PER_UNIT * speedRatio - sinX * climb;
-      dy = vy * CELLS_PER_UNIT * speedRatio - sinY * climb;
+      dx = vx * CELLS_PER_UNIT * speedRatio - sinX * climb + ownX[i];
+      dy = vy * CELLS_PER_UNIT * speedRatio - sinY * climb + ownY[i];
       const fast = Math.sqrt(dx * dx + dy * dy);
       const h = piece === 31 || fast * left <= 1 ? left : 1 / fast;
       b.x += dx * h;

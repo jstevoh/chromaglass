@@ -31,8 +31,8 @@ const NBR_FLOATS = AIR_GEO_NBR_VEC4S * 4;
 const MAX_NBRS = NBR_FLOATS * 2;
 const NBR_PACK_BASE = 1024;
 
-/** The bubbles as the field was last stamped from them (38h-15): interleaved disc (x, y, r, opacity) and rim (fingering, count, phase, film) pairs. */
-export type AirGeo = { readonly data: GPUBuffer };
+/** The bubbles as the field was last stamped from them (38h-15): interleaved disc (x, y, r, opacity) and rim (fingering, count, phase, film) pairs. `count` is how many it holds this frame. */
+export type AirGeo = { readonly data: GPUBuffer; count: number };
 
 /**
  * The splat's pipeline, apart from the class so `WebGPUAir.prepare` builds
@@ -126,6 +126,9 @@ export class WebGPUAir {
   private readonly nbrCount: Uint8Array;
   private which = 0;
   private live = 0;
+  /** The largest disc's radius in the list, then in the field now and in the one before it (`widest`). */
+  private wide = 0;
+  private readonly wideIn = [0, 0];
   private clearLeft = 0;
   private boilTex: GPUTexture | null = null;
   /** The list as last handed over, for the coverage the source needs. */
@@ -189,8 +192,10 @@ export class WebGPUAir {
     this.geo = {
       data: this.disposer.track(device.createBuffer({
         label: 'air geo stamped', size: cap * (2 + AIR_GEO_NBR_VEC4S) * STRIDE,
-        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+        // Copied out of by bubbleCaustic.ts, which hands the plate the list and the bubbles' light as one buffer.
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
       })),
+      count: 0,
     };
     this.uniform = this.disposer.track(device.createBuffer({
       label: 'air uniforms',
@@ -257,6 +262,8 @@ export class WebGPUAir {
   setBubbles(packed: Float32Array, count: number, rho: number, finger?: Float32Array): void {
     this.live = Math.max(0, Math.min(count, Math.floor(this.buffer.size / STRIDE)));
     this.packed = packed;
+    this.wide = 0;
+    for (let i = 0; i < this.live; i++) if (packed[i * 4 + 3] > 0) this.wide = Math.max(this.wide, packed[i * 4 + 2]);
     if (this.live > 0) {
       this.device.queue.writeBuffer(this.buffer, 0, packed, 0, this.live * 4);
       // Round when nobody says otherwise.
@@ -323,6 +330,14 @@ export class WebGPUAir {
    */
   get leaving(): boolean { return !this.any && this.clearLeft === 1; }
 
+  /**
+   * The largest bubble's radius (a fraction of the grid) in either air field,
+   * this step's or the last one's: a bubble that has just popped is still in
+   * the one before, and the liquid closing over it crosses its whole width.
+   * The boil's vapour comes as a texture and has no radii to count.
+   */
+  get widest(): number { return Math.max(this.wideIn[0], this.wideIn[1]); }
+
   /** Whether `splat` must run this step (active air, or clearing both targets after the last bubble popped). */
   get needsSplat(): boolean { return this.any || this.clearLeft > 0; }
 
@@ -365,6 +380,8 @@ export class WebGPUAir {
     // Into the one that is not current, which then becomes current: what was
     // there is last frame's air, which is what the push differences against.
     this.which = 1 - this.which;
+    this.wideIn[this.which] = this.wide;
+    this.geo.count = this.live;
     if (this.live > 0) {
       enc.copyBufferToBuffer(this.geoStaging, 0, this.geo.data, 0, this.live * 2 * STRIDE);
       const nbrOff = this.cap * 2 * STRIDE;
