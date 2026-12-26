@@ -1423,6 +1423,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   vorticityConfinement: 0,
   oilTension: 0,
   oilBodies: 0,             // off: one dye across oil and water, as every look had it
+  filmHold: 0,              // off: drops merge the moment they touch, as every look had it
   oilThickness: Math.log10(50) / 3, // 50 mm²/s, the light mineral oil every oil look had (constants.ts OIL_THICKNESS, the same double)
   oilWeight: -0.05,         // the light mineral oil every oil look had: it floats up a standing plate
   surfactantFlow: 0,

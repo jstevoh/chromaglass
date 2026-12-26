@@ -22,5 +22,10 @@ export interface FilmDialSettings {
   filmPop: number;
 }
 
-/** All off: two drops merge the moment they touch, nothing pulls them together, and no held film ends by itself, as every look had it. */
-export const FILM_DIAL_DEFAULTS: FilmDialSettings = { filmHold: 0, filmStick: 0, filmPop: 0 };
+/**
+ * Both off: nothing pulls two drops together and no held film ends by itself,
+ * as every look had it. Film Hold's own 0 stays written in `DEFAULT_SETTINGS`
+ * (`src/types.ts`): the report card names it as a setting to try, and
+ * `npm run watchcard` holds every name it gives to a key spelled out there.
+ */
+export const FILM_DIAL_DEFAULTS: Omit<FilmDialSettings, 'filmHold'> = { filmStick: 0, filmPop: 0 };
