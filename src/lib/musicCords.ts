@@ -431,6 +431,19 @@ export function withMusicRoute(settings: Partial<VisualizerSettings>, route: key
 }
 
 /**
+ * What picking a band in Plate Spin's Driven by writes: the setting, and the
+ * spin cord the motor actually reads (38x-2). One function so the select and
+ * `npm run musichands` cannot part ways: written in the component only, a
+ * select that had stopped rewiring the cord left every check green.
+ */
+export function drivenBy(settings: VisualizerSettings, feature: AudioFeature): Pick<VisualizerSettings, 'audioMappings' | 'sceneMappings'> {
+  return {
+    audioMappings: { ...settings.audioMappings, rotation: feature },
+    sceneMappings: withMusicRoute(settings, SPIN_ROUTE, feature, null),
+  };
+}
+
+/**
  * What each master is worth this frame, written into `out` (reused by the
  * caller: one object for the show): Sound Drive as the music's hands always
  * read it (lib/soundLevels.ts musicHands, its 0.45 the 1x, times the

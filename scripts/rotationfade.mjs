@@ -95,10 +95,21 @@ try {
   await settlePlate(page, 8000);
   await waitForEngine(page);
 
+  /*
+    The motor reads the `role: 'spin'` cord and not `audioMappings.rotation`
+    (38x-2), so the route is moved as the Driven by select moves it: setting
+    and cord together. Writing the setting alone left the plate on no band.
+  */
+  const drive = (feature) => page.evaluate((feature) => {
+    const s = window.chromaglassSettings();
+    const rest = (s.sceneMappings ?? []).filter((m) => m.role !== 'spin');
+    const cord = { source: 'sound', feature, setting: 'rotationSpeed', depth: 1, mode: 'follow', role: 'spin' };
+    window.chromaglassSettings({ audioMappings: { ...s.audioMappings, rotation: feature }, sceneMappings: [...rest, cord] });
+  }, feature);
   const onBass = async () => {
     await page.evaluate(() => window.chromaglassApplyPreset('classic'));
     await page.waitForTimeout(600);
-    await page.evaluate(() => window.chromaglassSettings({ audioMappings: { ...window.chromaglassSettings().audioMappings, rotation: 'bass' } }));
+    await drive('bass');
     await page.waitForTimeout(2500);
   };
   // The angle, read as often as the page can for `ms`, with `act` run at `at` ms.
@@ -111,7 +122,14 @@ try {
       if (!done && t >= at) {
         done = true;
         if (act === 'go') window.chromaglassGo('classic', 1);
-        else window.chromaglassSettings({ audioMappings: { ...window.chromaglassSettings().audioMappings, rotation: 'none' } });
+        else {
+          // None as the select leaves it: the cords kept, reading nothing.
+          const s = window.chromaglassSettings();
+          window.chromaglassSettings({
+            audioMappings: { ...s.audioMappings, rotation: 'none' },
+            sceneMappings: (s.sceneMappings ?? []).map((m) => (m.role === 'spin' ? { ...m, feature: 'none' } : m)),
+          });
+        }
       }
       const a = window.chromaglassDebug?.().rotation?.current?.[0];
       if (Number.isFinite(a) && (!out.length || out[out.length - 1][1] !== a)) out.push([t, a]);
