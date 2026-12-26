@@ -7896,6 +7896,22 @@
       ]
     },
     {
+      "name": "Lava Pop's crowd of drops is still a crowd after a minute",
+      "shard": "plate",
+      "run": "npm run crowdlife",
+      "timeout": 30,
+      "why": [
+        "PLAN 38h-16al: a real dish of 1969 stays covered by separate drops,",
+        "and Lava Pop, laid with 175 over a third of the dish, was one slab in",
+        "the middle within a minute: the default dish is 3 mm deep there and",
+        "1 mm at the rim, and the meniscus pushes a drop to the deep end. Its",
+        "own flatter pair keeps them apart. A minute at 768² with the kick at",
+        "rest (a kick breaks crumbs off a slab, which hides the loss from a",
+        "count), and the default dish as the control, which must fail. Needs a",
+        "real GPU: hours on software WebGPU."
+      ]
+    },
+    {
       "name": "An edge of oil keeps no steps at the solver grid's pitch",
       "shard": "plate",
       "run": "npm run edgesteps",
