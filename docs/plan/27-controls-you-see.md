@@ -235,6 +235,7 @@ shard's three looks about twenty more read nothing on all three (27d has the lis
       interface's motion over the step counted in its curvature, Hysing 2006) or substep it
       as the slump and the ferrofluid are, so `SEALED_TENSION` can be 9 and the caps
       (`OIL_CELLS`, `SEALED_CELLS`) can go. With a check that the cells over half oil hold.
+      - 2026-12-24, #2332: the standing bottle's pull is on the faces' step now. `SEALED_TENSION` stays 4: at the app's 512 and   sixty the cap passes about half of it, and the other tipped plates (Gravity under 0.9) keep the clipped cells.
     - **27f-9t, open. The second curvature of a body in a bottle.** The solver's κ is the
       edge's curve in the plate, right between two glasses, but a lamp's wax is a body of
       revolution: a stalk of width w has 2/w round itself, which drains a real stalk into its

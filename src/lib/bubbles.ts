@@ -313,7 +313,7 @@ export class BubbleField {
    * own rather than a share of one, so a bubble that learns to draw one more
    * number cannot move where the beads land (lib/rng.ts, `npm run seed`).
    */
-  constructor(private readonly grid: number, private readonly rng: Rng = stream('plate.bubbles')) {}
+  constructor(readonly grid: number, private readonly rng: Rng = stream('plate.bubbles')) {}
 
   /**
    * The look's liquid. With Thin Gap on (every look) its viscosity is the
@@ -494,8 +494,11 @@ export class BubbleField {
     return this.push(b);
   }
 
-  /** Let `count` pockets of air in at (x, y), scattered within `spread` cells. Each inflates at a breath's rate. */
-  spawn(x: number, y: number, r: number, count = 1, spread = 0): void {
+  /**
+   * Let `count` pockets of air in at (x, y), scattered within `spread` cells. Each inflates at a breath's rate.
+   * `largest` holds the tail of their sizes, in cells: the air a look lays by itself stays under the gap (sim/lookAir.ts).
+   */
+  spawn(x: number, y: number, r: number, count = 1, spread = 0, largest = Infinity): void {
     this.syncGap();
     const N = this.grid;
     for (let i = 0; i < count; i++) {
@@ -522,7 +525,7 @@ export class BubbleField {
         bending it. Real air in a 2 mm layer is mostly balls under a
         millimetre, and a ball bends light; the callers ask for that size now.
       */
-      const size = Math.max(0.4, r * (0.3 + 2.1 * u * u * u));
+      const size = Math.max(0.4, Math.min(largest, r * (0.3 + 2.1 * u * u * u)));
       /*
         And they leave the liquid showing. Past a sixth of the plate under
         air the look is the bubbles rather than the liquid they sit in, so a

@@ -37,6 +37,7 @@ import { kickPress, kickDepth } from '../../lib/squish';
 import { stepPlateBeads } from '../../sim/beadStep';
 import { GRID_SIZE, GRID_SCALE } from '../../sim/constants';
 import { DICE } from '../../sim/dice';
+import { airRoom, layLookAir } from '../../sim/lookAir';
 import { musicAirRolls } from '../../sim/musicAir';
 import { stepPlateBubbles } from '../../sim/speciesPoll';
 import { requestGapRead } from '../../sim/sheetGapSync';
@@ -198,7 +199,8 @@ export function makeStepDish(refs: StepRefs) {
         // the oil is the thing the references actually show.
         // Its own bubbles only: what fizz has let go is not the music's, and
         // a fizzing plate must not leave a kick with nothing to do.
-        const room = bubbles.bubbles.length - (fizz > 0 ? bubbles.bornCount : 0) < 3 + Math.round(14 * bubbleAmt);
+        // Fewer again since 2026-12-26, and only balls under the gap at a look's amount (sim/lookAir.ts).
+        const room = airRoom(bubbles, bubbleAmt, fizz);
         const onset = kickStep;
         /*
           And only as hard as Sound Drive lets the music reach the
@@ -233,8 +235,8 @@ export function makeStepDish(refs: StepRefs) {
           const drop = DICE.music.pick(drops)!;
           const bx = Math.round(drop.x);
           const by = Math.round(drop.y);
-          // Half a millimetre of radius for most, a few to 3 mm on a hard bass: balls that bend the dye under them, the odd pancake (bubbles.ts `spawn`, 2026-12-22; they were 2 to 8 mm, every one a blot).
-          bubbles.spawn(bx, by, (0.45 + bass01 * 0.5) * GRID_SCALE, 2 + DICE.music.int(3), 3 * GRID_SCALE);
+          // Half a millimetre of radius for most, a few to 3 mm on a hard bass once Bubbles is well up: balls that bend the dye under them, and the odd pancake only there (sim/lookAir.ts; they were 2 to 8 mm until 2026-12-22, every one a blot).
+          layLookAir(bubbles, DICE.music, bx, by, (0.45 + bass01 * 0.5) * GRID_SCALE, 3 * GRID_SCALE, bubbleAmt);
         }
         stepPlateBubbles(bubbles, fluidsRef.current[0], currentSettings, simStepS, tiltX, tiltY);
       } else if (bubbles.bubbles.length === 0) {

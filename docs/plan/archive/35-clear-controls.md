@@ -97,3 +97,19 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   - 2026-12-24, #2098: `scripts/rig.mjs`'s list of learnable keys reads `src/lib/midi.ts` and   `src/lib/panelLearnable.ts`. Control: with a `lampWarmth` row added to the table of   `docs/osc.md`, the line as it is now reads 'ok … 16 named; not learnable: none', and the line   as main has it (`midi.ts` alone) reads 'FAIL … 16 named; not learnable: lampWarmth'. Its bar   (ten settings or more named, none of them unlearnable) is as it was; 35c-10 is the lasting fix.
   - 2026-12-24, #2098: `layerCount` is now the last control listed in its section of the pin picker (it   stayed among the nine while its neighbours moved ahead of it). Nothing reads the list by   position.
   - 2026-12-24, #2098: the logo's opacity (`markMix`) is learnable on purpose, since a hand fades the logo in   during a show; its size and place are not.
+- **35c-10** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-35c-10-rig-osc-lists.md`). (S, open): two of `npm run rig`'s `docs/osc.md` lines build their lists from the
+  source text of the files things are written in. 'every setting it names is one MIDI learn
+  offers' cannot see a row built with a map (the mixer's `MIX_CONTROLS`, the fades'
+  `FADE_CONTROLS`) and had to be taught a second file when the panel's rows got one. 'its presets
+  are the app's built-in presets, every one and no other' stood red from the day Soap Film moved
+  to a file of its own (the 59-15 note below) and had to be taught to follow the import. It
+  still sees only a preset written in `src/presets.ts` or in a sibling file whose constant the
+  list names: 35 of the app's 69 on 2026-12-24, counted by loading `PRESETS` itself. The other
+  34 are added to the list as the module loads (`layLooks(PRESETS)`, `src/presetsLay.ts`), and
+  `docs/osc.md` names none of them (`pop-mandala`, `moire-star`, `cut-gels`, `slit-gate` and
+  thirty more), so the page is 34 looks short and the line cannot say so. Read both lists by
+  value, from the built `LEARNABLE_SETTINGS` and `PRESETS`, so the page may name a mixer fader
+  and both lines follow the rows and the looks wherever they are written; then name the 34 on
+  the page.
+  - 2026-12-25, #2332: The plan item (written 2026-12-24) counted 35 source-parsed and 34 laid looks (69 total); on `origin/main` (`e4f6df1f5`), `ferro-drop` (`src/presetsFerro.ts`) had moved the source-parsed count to 36, `fizz` and `stack-ferro-garden` brought the total to 71, and `54r-1n-n` (`src/lib/lavaHold.ts`) held `lava-lamp`, `stack-lava-star`, and `moire-tunnel` out of `PRESETS` into `HELD_PRESETS` (68 live). When `LAVA_ON_HOLD` turns `false`, `npm run rig` will flag those three to be added back to `docs/osc.md`.
+  - 2026-12-25, #2332: `scripts/rig.mjs` uses the same `PRESETS` and `LEARNABLE_SETTINGS` arrays in the `Try it` verification too, so `Try it` also rejects held looks and accepts mixer/fade faders.
