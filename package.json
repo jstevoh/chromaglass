@@ -473,6 +473,7 @@
     "pressrim": "node scripts/pressrim.mjs",
     "backband": "node scripts/backband.mjs",
     "glassfast": "node scripts/glassfast.mjs",
+    "glassload": "node scripts/glassload.mjs",
     "glassfilm": "node scripts/glassfilm.mjs",
     "pressoil": "node scripts/pressoil.mjs",
     "wind": "node scripts/wind.mjs",
