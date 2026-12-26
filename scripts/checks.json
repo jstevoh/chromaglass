@@ -1480,9 +1480,10 @@
         "ball in a warm gradient goes at Young, Goldstein and Block's speed, a flat one",
         "falls to the wide middle of a curved dish by the slope of its own surface",
         "energy (worked out by a second route), and the raft pull falls off as K1.",
-        "Seven bubbles end as one raft that lies still with none inside another, a",
+        "Seven bubbles end as one raft that lies still with none inside another, and a",
+        "crowd of 128 at a strong pull does too, with none crushed in its middle; a",
         "bubble on the straw stays put, and 30 and 120 frames a second agree.",
-        "Node only, about a second."
+        "Node only, a few seconds, nearly all of it the crowd."
       ]
     },
     {
@@ -9714,6 +9715,25 @@
         "bubble does. Seven lines were owed until the old plate's carry crossed cell faces (38h-16ag,",
         "2026-12-25): a growing bubble added 0.573% of the dye and a drifting one lost 0.785% of the",
         "poured liquid and 4.5% of the chemistry; now 0.000, 0.007 and 0.000. About 55 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "A crowd of bubbles does not shove the liquid when the plate changes grid",
+      "shard": "lab48",
+      "run": "npm run bubblemove",
+      "minutes": 2,
+      "timeout": 8,
+      "why": [
+        "PLAN 38h-22 (scripts/bubblemove.mjs). The quality governor can move a playing plate to a",
+        "finer or coarser grid. The new solver had never seen the bubbles, so on its first step all",
+        "their air read as arriving at once and it shoved the liquid and the dye outward, as when a",
+        "crowd is first put down: on the film of 2026-12-25 every bubble of 125 jumped about 2 cells",
+        "within a tenth of a second and white gaps opened. 125 bubbles over 6.6% of a 128-cell plate,",
+        "moved to 192: the outward speed of the first step is 0 (8.35 before the fix) and the dye",
+        "stays put to 0.1% (it went 2.8% further out). The controls: a crowd put down on an empty",
+        "dish still pushes, also when it lands just after a move or after the dish stood empty, a grid",
+        "told nothing about the crowd shoves it again, and the bubbles' air is read back, so a field",
+        "with no bubbles cannot pass. 10 lines, 1 to 3 minutes on SwiftShader."
       ]
     },
     {

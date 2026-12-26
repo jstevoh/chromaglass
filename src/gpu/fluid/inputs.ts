@@ -1554,6 +1554,7 @@ export class FluidInputs extends FluidPasses {
       chem: copy(this.chem, this.chemLive),
       reagentLive: this.reagentLive,
       carrierWet: copy(this.carrierWet, this.carrierWetLive),
+      airStood: this.airCover > 0,
       pool,
       destroy: () => { for (const t of made.splice(0)) t.destroy(); },
     };
@@ -1581,6 +1582,7 @@ export class FluidInputs extends FluidPasses {
   takeOver(c: SolverCarry): boolean {
     const carry = c as FieldCarry;
     if (carry.device !== this.device || this.disposed) return false;
+    this.airStands = carry.airStood;
     this.simF[0] = this.N; this.simF[1] = this.L;
     this.simWrite();
     const enc = this.device.createCommandEncoder({ label: 'take over' });
