@@ -90,7 +90,11 @@ const printDensity = (byte) => -Math.log10(Math.max(light(byte), 1e-6));
 /** The one exposure shift and screen white that fit the patches to the published curve. */
 function fit(patches) {
   let best = null;
-  for (let shift = -3; shift <= 3.0001; shift += 0.005) {
+  // One stop of exposure index is 0.3 decades, so a decade either way is more
+  // than any meter would be out by. It has to be bounded: with three decades of
+  // travel a frame with nothing on it slid onto the flat toe or shoulder, where
+  // the published curve is a constant too, and read rms 0.004.
+  for (let shift = -1; shift <= 1.0001; shift += 0.005) {
     for (let white = 0; white <= DMIN + 1e-9; white += DMIN / 20) {
       let sum = 0, worst = 0;
       for (const p of patches) {
@@ -115,11 +119,11 @@ try {
       g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(0, 0, G, G);
       return c;
     };
-    // The middle half of the frame, green: the lens and the film's edge stay out of it.
-    const mid = (a) => {
+    // The middle half of the frame, one channel: the lens and the film's edge stay out of it.
+    const mid = (a, c = 1) => {
       let s = 0, n = 0;
       for (let y = G / 4; y < (3 * G) / 4; y++) {
-        for (let x = G / 4; x < (3 * G) / 4; x++) { s += a[(y * G + x) * 4 + 1]; n++; }
+        for (let x = G / 4; x < (3 * G) / 4; x++) { s += a[(y * G + x) * 4 + c]; n++; }
       }
       return s / n;
     };
@@ -130,7 +134,7 @@ try {
       const px = await lab.render(G, settings, { film: grey(v), time: 0.137, chain: { sensor: false, grain: false }, readScene: true });
       const sc = lab.scene();
       if (sc.n !== G) throw new Error(`the camera's target is ${sc.n} across, not ${G}`);
-      out.push({ v, byte: mid(px), h: mid(sc.rgba) });
+      out.push({ v, byte: mid(px), red: mid(px, 0), blue: mid(px, 2), h: mid(sc.rgba) });
     }
     return out;
   }, [G, LEVELS]);
@@ -157,6 +161,19 @@ const standIn = lit.map((s) => {
 const ideal = fit(standIn);
 check('a print made from the published curve reads back through the same fit, at half the bar',
   ideal.rms <= BAR_RMS / 2 && ideal.worst <= BAR_WORST / 2, `rms ${ideal.rms.toFixed(3)} D, worst ${ideal.worst.toFixed(3)} D`);
+
+// The other half of the control: a frame with nothing on it is one density at
+// every exposure, and the fit must not be able to call that the curve.
+const blank = [255, 20].map((byte) => ({ byte, ...fit(lit.map((s) => ({ h: s.h, d: printDensity(byte) }))) }));
+check('a flat white frame and a flat black one both miss the bar',
+  blank.every((b) => b.rms > BAR_RMS), blank.map((b) => `byte ${b.byte}: rms ${b.rms.toFixed(3)} D`).join(', '));
+
+// Black-and-white film holds one silver image, so its print has no colour. The
+// curve is read in green; without this a print could carry the curve in green
+// and anything at all in red and blue.
+const tint = Math.max(...lit.map((s) => Math.max(Math.abs(s.red - s.byte), Math.abs(s.blue - s.byte))));
+check('the Mono print is neutral: red and blue within 6 levels of green on every patch',
+  tint <= 6, `worst ${tint.toFixed(1)} levels`);
 
 const got = fit(lit);
 owedCheck('curve', `the Mono stock prints TRI-X 7266's published characteristic curve (rms ${BAR_RMS} D, worst ${BAR_WORST} D)`,
