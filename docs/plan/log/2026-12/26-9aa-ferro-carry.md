@@ -41,7 +41,9 @@ look itself. The rest is 9aa-5 and 9aa-6.
 
 **The check.** `npm run ferrofilter` gains a line: the clear part of the dish forty steps after
 Ferro Paint's pour. Lost with minmod 14.6% of the plate, with superbee 8.0%, bar 11%. The line that
-was there counts film thicker than this haze, and passed on it. No bar moved.
+was there counts film thicker than this haze, and passed on it. No bar moved. The first line now also
+asks that the carry built, since a carry that does not build is skipped without a word (with a
+deliberate shader error, 3 of 18 lines fail).
 
 ## Found
 
@@ -54,6 +56,9 @@ was there counts film thicker than this haze, and passed on it. No bar moved.
   in 70 seconds; silent it holds. The same with either carry. Real ferrofluid under glass stays:
   find which press, pour or magnet stroke takes it. The look also dims over the same minute (0.157 at
   10 s to 0.081 at 70 s) though it holds less black, so read the two together.
+- **9aa-7** (S, open): the clear-dish line runs the carry's tile kernel for all but its first step, so
+  a look with Thin Gap off, which takes the plain kernel, is not covered by it. Same limiter in both
+  today; the line should pour once with the gap off as well.
 
 ## Notes
 

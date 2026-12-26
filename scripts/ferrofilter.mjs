@@ -45,10 +45,13 @@
 //     With the filter mended the filmy share passed, and in the running app the
 //     look was still nearly black: the step that carries the ferrofluid with the
 //     flow used the most diffusive limiter there is, and laid a haze of a few
-//     hundredths over everything (phaseAdvect in src/gpu/wgsl/fluid/phase.ts). A
-//     haze that thin is under the filmy band, which starts at 0.12, and real
-//     ferrofluid is already dark there. What it cannot do is leave the clear part
-//     of the dish clear, so that is what is counted: cells holding under 0.02.
+//     hundredths to a half over the clear liquid (phaseAdvect in
+//     src/gpu/wgsl/fluid/phase.ts). Part of that is under the filmy band, which
+//     starts at 0.12, and the rest grew by less than the band's own bar, yet real
+//     ferrofluid is already dark at a few hundredths. What a haze cannot do is leave
+//     the clear part of the dish clear, so that is what is counted: cells holding
+//     under 0.02. A red here says the clear part shrank, whichever step did it; an
+//     even haze thinner than 0.02 is not seen.
 //
 // The grids are small and the readings are the ferrofluid's own share, never a
 // picture, so software WebGPU reads them as a real GPU does. What the picture
@@ -68,6 +71,9 @@
 //   lone thin cells, .0154 as laid         .0074        .0154 FAIL   .0074
 //   Ferro Paint's film, step 1 to 40       +.125 FAIL   +.038        +.040
 //
+// Both kernels of the filter read the same. So the check fails both on the fault
+// and on the cure that throws the filter away.
+//
 // And 2026-12-26, the filter as it is now, by what carries the ferrofluid:
 //
 //                                        minmod       superbee
@@ -75,9 +81,6 @@
 //   its clear dish, step 1 to 40           -.146 FAIL   -.080
 //
 // (The first table was read before the pour settled into full and empty.)
-//
-// Both kernels read the same. So the check fails both on the fault and
-// on the cure that throws the filter away.
 import { openLab } from './lab.mjs';
 
 const N = 128;
@@ -116,12 +119,14 @@ const poured = await page.evaluate(async (N) => {
   const gap = await window.lab.squeeze();
   return {
     n: last.n, first: first.data, last: last.data, gap: gap?.gap ?? null, standing,
-    failed: ['phaseSeparate', 'phaseGrid', 'phaseGridPlan'].filter((k) => window.lab.failed(k)),
+    // The carry's own kernels are asked for too: the solver skips a step whose kernel
+    // did not build, and a ferrofluid nothing carries keeps the clearest dish of all.
+    failed: ['phaseSeparate', 'phaseGrid', 'phaseGridPlan', 'phaseAdvect', 'phaseAdvectPlan', 'phasePlan', 'phaseFaces'].filter((k) => window.lab.failed(k)),
   };
 }, N);
 
 console.log(`ferrofilter: ${poured.n} cells a side`);
-check("the filter and the magnet's layer built, and the plate has a gap to run it in", poured.failed.length === 0 && poured.standing && poured.gap?.length === N * N && poured.n === N,
+check("the filter, the carry and the magnet's layer built, and the plate has a gap to run it in", poured.failed.length === 0 && poured.standing && poured.gap?.length === N * N && poured.n === N,
   poured.failed.length ? `failed to build: ${poured.failed.join(', ')}` : '');
 
 // ---- 1 and 2: laid by hand. ----
@@ -184,6 +189,7 @@ for (const which of ['phaseSeparate', 'phaseGrid']) {
 
 const f1 = film(poured.first), f40 = film(poured.last);
 const clear = (d) => d.reduce((n, v) => n + (v < 0.02 ? 1 : 0), 0) / d.length;
+const mean = (d) => d.reduce((s, v) => s + v, 0) / d.length;
 const c1 = clear(poured.first), c40 = clear(poured.last);
 const black = poured.last.filter((v) => v > 0.5).length / poured.last.length;
 const stirred = poured.last.reduce((s, v, k) => s + Math.abs(v - poured.first[k]), 0) / poured.last.length;
@@ -192,9 +198,12 @@ check('Ferro Paint: the pour does not smear into a film', f40 - f1 < 0.06 && bla
 // 14.6% of the plate with the minmod carry, 8.0% with superbee's. The bar sits
 // between them. What superbee still loses is the separation step's (9aa in the
 // plan), so mending that should bring this well under, and the bar with it. The
-// second half is there because a plate with no clear dish to lose would pass.
-check('Ferro Paint: the clear dish stays clear', c1 - c40 < 0.11 && c1 > 0.3 && stirred > 0.005,
-  `${(c1 * 100).toFixed(1)}% of the plate clear at step 1 (bar over 30%), ${(c40 * 100).toFixed(1)}% at step 40 (lost ${((c1 - c40) * 100).toFixed(1)}%, bar 11%)`);
+// start is held too because a plate with no clear dish to lose would pass, and the
+// amount because ferrofluid that vanished, or that a fault wrote as nothing, would
+// read as clear dish.
+const held40 = mean(poured.last) / mean(poured.first) - 1;
+check('Ferro Paint: the clear dish stays clear', c1 - c40 < 0.11 && c1 > 0.35 && Math.abs(held40) < 0.02 && stirred > 0.005,
+  `${(c1 * 100).toFixed(1)}% of the plate clear at step 1 (bar over 35%), ${(c40 * 100).toFixed(1)}% at step 40 (lost ${((c1 - c40) * 100).toFixed(1)}%, bar 11%); the ferrofluid ${held40 >= 0 ? '+' : ''}${(held40 * 100).toFixed(2)}% (bar 2%)`);
 
 await close();
 const failed = checks.filter((ok) => !ok).length;
