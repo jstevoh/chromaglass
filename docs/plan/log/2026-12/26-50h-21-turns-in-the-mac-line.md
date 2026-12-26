@@ -37,6 +37,8 @@ short ones (it now has nobody to let in); jobs past four hours went by an older 
 for ever; and a short job from a copy without `macturns.mjs` kept everyone else from the turn.
 
 ## Found
+- **50h-21** (M, done): short jobs take turns between long ones in each Mac's line, nothing waits
+  for ever, a long job can offer a turn, and every hold and wait is logged.
 - **50h-22** (S, open): no harness offers a turn yet. The ones worth it are the long sets that
   shoot film after film (`npm run film`, the needs batches): one `offerTurn()` between films.
 - **50h-23** (S, open): a long job that never offers still holds the Mac for its whole length, up
