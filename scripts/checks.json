@@ -7046,6 +7046,22 @@
       ]
     },
     {
+      "name": "The logo and title pad thins under shear",
+      "shard": "plate",
+      "run": "npm run padthin",
+      "timeout": 15,
+      "why": [
+        "Shear-thinning pad (PLAN 37x-12a, 53-17e): with the Shear Thinning",
+        "dial at 0, the gum-thickened pad poured under a logo reveal or ink",
+        "title stays at INK_TITLE_THICK times the plate's drag at rest and",
+        "thins under shear by Carreau's law at n = 0.3, read back from the",
+        "pressure solve's mobility per cell; a pad poured with index 1 stays",
+        "Newtonian, cells with no pad match the run with no index bit for",
+        "bit, and 40 steps under the hardest push stay finite with no GPU",
+        "validation errors."
+      ]
+    },
+    {
       "name": "The liquids on the GPU plate",
       "shard": "plate",
       "run": "npm run liquidsgpu",

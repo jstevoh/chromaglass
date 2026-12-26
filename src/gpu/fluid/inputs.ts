@@ -375,7 +375,7 @@ export class FluidInputs extends FluidPasses {
    * carrier's share is carried with the dye from then on, so the two stay
    * together until the wash breaks them up and the plate mixes them in.
    */
-  pourInk(mask: Float32Array, n: number, rgb: readonly number[], density: number, carrier?: { share: number; lnNu: number; index: number; mask?: Float32Array }): boolean {
+  pourInk(mask: Float32Array, n: number, rgb: readonly number[], density: number, carrier?: { share: number; lnNu: number; index: number; mask?: Float32Array; shearIndex?: number }): boolean {
     if (!(n > 0) || mask.length < n * n || !(density > 0)) return false;
     const d = this.device;
     if (!this.inkSrc || this.inkSrc.width !== n) {
@@ -418,6 +418,7 @@ export class FluidInputs extends FluidPasses {
       }
       this.run(pass, 'inkSpecies', s.write, [s.read, pad, this.sampler], this.arg('ink species', [Math.min(1, carrier.share), Math.max(0, carrier.lnNu), 0, carrier.index]));
       s.swap();
+      this.layInkShear(pass, pad, carrier);
       this.speciesLive = true;
       this.speciesQuiet++;
       // With ouzo on the plate (PLAN 48s): the ink takes the column's place, so the same share of the ethanol and the oil goes with what it replaced.
@@ -913,6 +914,7 @@ export class FluidInputs extends FluidPasses {
       if (!this.speciesLive) for (const t of [s.a, s.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
       this.run(pass, 'speciesSplat', s.write, [s.read, this.squeeze.read], this.arg('species splat', [x, y, radius, take, sp.lnNu, sp.scatter ?? 0, sp.index, push ? 1 : 0]));
       s.swap();
+      if (this.pouredShearLive && !push) this.splatPouredShear(pass, x, y, radius, take);
       this.speciesLive = true;
       this.speciesQuiet++;
       this.speciesPoured = pouredOf(what ?? sp, plateSigma);
@@ -1552,6 +1554,7 @@ export class FluidInputs extends FluidPasses {
       oilNuPoured: this.oilNuPoured,
       oilRhoPoured: this.oilRhoPoured,
       species: copy(this.species, this.speciesLive),
+      pouredShear: copy(this.pouredShear, this.pouredShearLive),
       liquids0: copy(this.liquids0, this.liquidsLive),
       liquids1: copy(this.liquids1, this.liquidsLive),
       speciesPoured: this.speciesPoured ? { ...this.speciesPoured } : null,
@@ -1681,6 +1684,7 @@ export class FluidInputs extends FluidPasses {
       this.speciesQuiet++;
       this.speciesPoured = carry.speciesPoured ? { ...carry.speciesPoured } : null;
     }
+    if (carry.pouredShear) this.takePouredShear(pass, carry.pouredShear, carry.n);
     /*
       And the ouzo's ethanol and oil with it (PLAN 48s). The species came
       across a governor's move from 18d-10 on, and a plate that kept its
@@ -1777,6 +1781,8 @@ export class FluidInputs extends FluidPasses {
       liquids1: this.liquids1,
       species: this.species,
       ensureSpecies: () => (this.species ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'species')),
+      pouredShear: this.pouredShear,
+      ensurePouredShear: () => this.ensurePouredShear(),
       solvent: this.solvent,
       ensureSolvent: () => (this.solvent ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'solvent')),
       garden: this.garden,
@@ -1812,6 +1818,7 @@ export class FluidInputs extends FluidPasses {
         oilLayPending: this.oilLayPending,
         liquidsLive: this.liquidsLive,
         speciesLive: this.speciesLive,
+        pouredShearLive: this.pouredShearLive,
         solventLive: this.solventLive,
         gardenLive: this.gardenLive,
         carrierWetLive: this.carrierWetLive,
@@ -1873,6 +1880,8 @@ export class FluidInputs extends FluidPasses {
     this.oilLayPending = s.oilLayPending;
     this.liquidsLive = s.liquidsLive;
     this.speciesLive = s.speciesLive;
+    this.pouredShearLive = !!s.pouredShearLive;
+    if (this.pouredShearLive) this.ensureHsShearPoured();
     this.carrierWetLive = s.carrierWetLive;
     this.speciesClears = s.speciesClears;
     this.speciesPoured = s.speciesPoured ? { ...s.speciesPoured } : null;

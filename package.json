@@ -507,6 +507,7 @@
     "kickbloom": "esbuild scripts/kickbloom.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/kickbloom.mjs && node node_modules/.cache/kickbloom.mjs",
     "thick": "node scripts/thick.mjs",
     "shearthin": "node scripts/shearthin.mjs",
+    "padthin": "node scripts/padthin.mjs",
     "liquidsgpu": "PW_WEBGPU=1 node scripts/liquidsgpu.mjs",
     "flush": "node scripts/flush.mjs",
     "neonmix": "npm run build && esbuild scripts/neonmix.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --outfile=node_modules/.cache/neonmix.mjs && node node_modules/.cache/neonmix.mjs",
