@@ -5,8 +5,9 @@
  * bubble lets back in crosses several cells within one substep, so the colour
  * it brings has to be followed through all of them, not through the last two.
  * This layer owns the textures that solve writes and encodes its passes. It
- * sits between the fields and the passes so that both the hand's sixths
- * (runThinFaced) and the planned substeps (carrySubsteps) can ask for it.
+ * sits between the fields and the passes so that the hand's sixths
+ * (runThinFaced), the planned substeps (carrySubsteps) and the old plate's
+ * kept faces (airCarry.ts, carryFlux) can all ask for it.
  */
 
 import { bindGroup } from '../kit';
@@ -35,14 +36,17 @@ export class FluidAirDonor extends FluidFields {
   private donorTex: GPUTexture[] = [];
 
   private donorPipe(name: string): GPUComputePipeline | null {
-    // Prebuilt with the thin gap's kernels (THIN_GAP_LATER_KERNELS), under the same key.
+    // Prebuilt behind the show under the same key: with the thin gap's kernels (THIN_GAP_LATER_KERNELS), or for the old plate by KEPT_DONOR.
     return this.pipelines.computePipeline(this.pipelineKey(name, 'thin'), kernel(name, 'rgba16float'));
   }
 
-  /** Whether every kernel of the solve is built (asking builds them): a carry takes the air only then. */
-  protected donorReady(): boolean {
+  /** The two kernels the old plate's carry solves with: whole fields, and a fraction its args already hold. */
+  static readonly KEPT_DONOR = ['airDonorStart', 'airDonorThin'];
+
+  /** Whether the kernels of the solve are built (asking builds them): a carry takes the air only then. */
+  protected donorReady(names = ['airDonorStart', 'airDonorStartSplit', 'airDonorSub', 'airDonorSubSplit', 'airDonorThin']): boolean {
     let all = true;
-    for (const n of ['airDonorStart', 'airDonorStartSplit', 'airDonorSub', 'airDonorSubSplit', 'airDonorThin']) all = !!this.donorPipe(n) && all;
+    for (const n of names) all = !!this.donorPipe(n) && all;
     return all;
   }
 

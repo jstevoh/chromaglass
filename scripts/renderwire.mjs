@@ -31,7 +31,8 @@
  *
  * What it cannot see: a real VideoFrame made from a worker's canvas and
  * transferred, a real encoder taking it, and the cost of a frame's round
- * trip. Those need a browser with a GPU (docs/plan/needs/50d-5e-3b-worker-render.md).
+ * trip. Those need a browser with a GPU: `npm run render-app -- --worker`,
+ * on a Mac, reads the first two and prints how long each render took.
  *
  * Seen to fail, 2026-12-25, one change at a time and each put back after:
  * 51 of 51. In the lane (16): the seed not set, or not given back; the clock
@@ -59,6 +60,15 @@
  * postMessage refuses (the pipe took it; its last line says so now). What
  * the wiring line still cannot see is a call left in dead code: a statement
  * behind `if (false)` reads as wired.
+ *
+ * Six more the same day, with the lines about a GPU lost in the middle of a
+ * render (PLAN 50d-5e-3c), 6 of 6: the lane asking for the plate again at a
+ * step (which is how it was, and drew "step with no render running" out of a
+ * rebuilt plate), or at the settle (which passed, with half the song drawn);
+ * the `end` sent to the plate the render began on instead of the one that is
+ * up; a step with no render begun drawn instead of refused; a render drawn
+ * on the plate the one before it began on; and a settle with no plate at all
+ * answered as settled, which the skeptic's pass found no line for.
  *
  * Usage: npm run renderwire
  */
@@ -339,6 +349,75 @@ for (let n = 0; n < N; n++) got.push(await hold.step(sound(n), n * 33_333, 33_33
   check('a second begin lays from its own seed and rate, and the end still gives back the seed from before the first',
     second?.seed === PAGE_SEED + 1 && same(second?.clock, { fps: 60, frame: 0 }) && worker.showSeed() === WORKER_SEED && !worker.clockIsFixed(),
     `second laid from ${second?.seed} at ${JSON.stringify(second?.clock)}; after the end the worker's seed is ${worker.showSeed()}`);
+}
+
+// ── A GPU lost in the middle of a render ──
+{
+  /*
+    A mount as `src/engine/mount.ts` leaves its render hold: once its cleanup
+    has run the hold is retired and every call says the GPU was lost, and a
+    hold that never began a render says "step with no render running". The
+    rebuild is a new mount with a new hold in the box, so which of the two
+    the lane asks is what the owner reads on the failed render.
+  */
+  const mount = () => {
+    const m = { retired: false, running: false, asked: [] };
+    const lost = () => { if (m.retired) throw new Error('the GPU was lost during the render'); };
+    m.hold = {
+      begin: async () => { lost(); m.running = true; return { ...LAID }; },
+      step: (audio, t, d) => {
+        m.asked.push('step');
+        lost();
+        if (!m.running) throw new Error('step with no render running');
+        const f = new Frame(made.length, t, d);
+        made.push(f);
+        return f;
+      },
+      digest: () => null,
+      settle: async () => { m.asked.push('settle'); lost(); },
+      end: () => { m.asked.push('end'); if (!m.retired) m.running = false; },
+    };
+    return m;
+  };
+  /** One render: begun, one frame drawn, the GPU lost, `then` left in the box; what the next settle, step and end came to. */
+  const loseTheGpu = async (then) => {
+    fresh();
+    const first = mount();
+    plate = first.hold;
+    await hold.begin({ ...ASKED });
+    const drew = (await ended(hold.step(sound(0), 0, 33_333))).value instanceof Frame;
+    first.retired = true;
+    plate = then?.hold ?? null;
+    const settled = await ended(hold.settle());
+    const stepped = await ended(hold.step(sound(1), 33_333, 33_333));
+    hold.end();
+    await drained();
+    return { drew, settled, stepped, back: !worker.clockIsFixed() && worker.showSeed() === WORKER_SEED };
+  };
+  const says = (r) => /the GPU was lost during the render/.test(r.refused ?? '');
+  const rebuilt = mount();
+  const a = await loseTheGpu(rebuilt);
+  check('a GPU lost mid-render and already rebuilt: the frame after it says the GPU was lost, and so does the settle',
+    a.drew && says(a.settled) && says(a.stepped), `settle: ${a.settled.refused ?? 'settled, as if nothing had happened'}; step: ${a.stepped.refused ?? 'drew'}`);
+  check('the rebuilt plate is asked for none of the lost render\'s frames, only its end, and the clock and seed are back',
+    same(rebuilt.asked, ['end']) && a.back, `the rebuilt plate was asked for: ${rebuilt.asked.join(' ') || 'nothing'}; given back ${a.back}`);
+  const after = await ended(hold.begin({ ...ASKED }));
+  const drew = await ended(hold.step(sound(0), 0, 33_333));
+  hold.end();
+  await drained();
+  check('the next render is the rebuilt plate\'s own: it begins there and draws there',
+    !after.refused && drew.value instanceof Frame && same(rebuilt.asked, ['end', 'step', 'end']),
+    `${after.refused ?? 'begun'}, ${drew.refused ?? 'drew'}; the rebuilt plate was asked for: ${rebuilt.asked.join(' ')}`);
+  const b = await loseTheGpu(null);
+  check('a GPU lost mid-render with nothing rebuilt yet says so too, and the clock and seed are back',
+    b.drew && says(b.settled) && says(b.stepped) && b.back, `settle: ${b.settled.refused ?? 'settled'}; step: ${b.stepped.refused ?? 'drew'}; given back ${b.back}`);
+  fresh();
+  const none = await ended(hold.step(sound(0), 0, 33_333));
+  check('a step with no render begun is still refused as that', /step with no render running/.test(none.refused ?? ''), none.refused ?? 'drew');
+  fresh();
+  plate = null;
+  const idle = await ended(hold.settle());
+  check('a settle with no render begun and no plate up is refused, not answered as settled', /nothing to settle/.test(idle.refused ?? ''), idle.refused ?? 'settled');
 }
 
 // ── The worker's own close, with a render still open ──

@@ -292,6 +292,7 @@ export class WebGPUFluid extends FluidAirCarry {
     for (const [name, formats, now] of byFormat) for (const f of formats) add(`${name}:${f}`, kernel(name, f), now);
     // mgZero is only dispatched when foldZero is off (npm run foldzero), so build behind the show.
     for (const [name, f] of byName) add(name, kernel(name, f), false);
+    for (const name of FluidAirCarry.KEPT_DONOR) add(`${name}:thin`, kernel(name, 'rgba16float'), false);
     /*
       The thin gap's kernels (PLAN §18a): waited for by a look that opens on a
       thin gap, which since the owner's pick (2026-10-03) is every look, so
@@ -1107,7 +1108,7 @@ export class WebGPUFluid extends FluidAirCarry {
         this.carrySolvent(pass, thinAdv, thinAt);
         break carried;
       }
-      if (!bodiesOn) { this.carryOpen(pass, disp, p.bubbleClear ?? 1); break carried; }
+      if (!bodiesOn) { this.carryOpen(pass, disp, p.bubbleClear ?? 1, handSubs); break carried; }
       /*
         With Oil Bodies, the dye and the oil's share of it cross the same
         faces as the oil does (bodyAdvect, and why). A share left from an

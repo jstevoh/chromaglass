@@ -1,0 +1,17 @@
+/**
+ * The dials of what a bubble does by itself (PLAN 38h-20), in a file of their
+ * own because `src/types.ts` is at the size a file may be, and beside the
+ * physics rather than in it because the settings are read by scripts that run
+ * TypeScript straight through node, where a module with imports of its own
+ * would have to be followed too. What each dial does to the forces is
+ * `driftFactor` and `raftFilmLife` in `bubbleDrift.ts`.
+ */
+export interface BubbleDialSettings {
+  /** How hard bubbles are pushed about a level plate by themselves: 0 off, 0.5 nature, 1 about 32 times nature. */
+  bubbleDrift?: number;
+  /** How hard bubbles pull each other into rafts, and how long the films in a raft hold: 0 off, 0.5 nature for an open dish, 1 about 32 times. */
+  bubbleRaft?: number;
+}
+
+/** Both off: a bubble goes only where the liquid carries it and ignores its neighbours until they touch, as it always has. */
+export const BUBBLE_DIAL_DEFAULTS: Required<BubbleDialSettings> = { bubbleDrift: 0, bubbleRaft: 0 };

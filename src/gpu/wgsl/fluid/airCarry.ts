@@ -1,3 +1,5 @@
+import { HEAT_ROUND_WGSL } from '../halfStore';
+
 /**
  * The air's half of a carry of what the liquid holds (PLAN 15g-8b, 15g-8e):
  * how much liquid a cell holds this substep, and what a cell with air in it
@@ -113,4 +115,53 @@ fn airUp(a: vec2i, b: vec2i, c: f32, hi: vec3f, n: i32) -> vec3f {
     .replace(MIX_UP_A, '    f = c * airUp(a, b, c, mx(a, n) + 0.5 * (1.0 - c) * s, n);')
     .replace(MIX_UP_B, '    f = c * airUp(a, b, c, mx(b, n) - 0.5 * (1.0 + c) * s, n);')
     .replace(MIX_VOL, '    rFlux = hf0 * co * airUp(a, b, co, vec3f(ro, 0.0, 0.0), n).r;');
+}
+
+/*
+  The flux carry's store into a half float, total kept (PLAN 38h-16ag).
+
+  What was measured (`npm run bubblecarry`, the first run of the old plate's
+  flux carry, 128 cells): under a bubble growing from radius 0.005 to 0.05 the
+  dye and the chemistry kept their totals to the last digit printed (+0.000%)
+  and the poured liquids lost 1.198% and 1.915%, through the same kernel, the
+  same faces and the same substeps. The difference is where they are kept: the
+  lab's dye and chemistry are 32-bit, the poured liquids are half floats on
+  every adapter (and so is the dye on one without float32-filterable).
+
+  Why a half float loses it: a growing bubble's liquid goes to the whole
+  plate, the level rising everywhere by the bubble's new volume over the
+  plate's area, which in one substep is a few parts in 100,000 of what a cell
+  far from the bubble holds. A half float's step is a part in 1,024 to 2,048.
+  The arithmetic is conserving (what leaves one cell across a face enters the
+  next), but each cell's store rounds its small gain to nothing, on every
+  substep of every step, while the cells at the rim that gave it up are large
+  changes and are stored. So the liquid leaves the rim and never arrives.
+
+  So the store rounds to the half below or the half above at random, with the
+  chance of the remainder (heatRoundSeed, the rule the warmth's decay and
+  airExclude's levelling already store by, for the same reason): a gain of a
+  fortieth of a step lands as a whole step in one cell in forty, and the
+  plate's total is kept in expectation, not exactly. That is said plainly
+  because it is a weaker word than the 32-bit carry's: one store's error is at
+  most a step, the errors are independent between cells and substeps, and
+  over a 128 plate they sum to parts in a million. A channel the carry did not
+  change is stored as it was read, so a still plate is not stirred by the
+  dice. The seed is the frame's time and the substep's place in the step, so
+  no two stores of a run draw the same bits.
+
+  The 32-bit kernel is left as it is (airBuilds picks by format): its store
+  loses nothing, and the dice would only add noise there.
+*/
+const HALF_OUT = '  let out = max(textureLoad(src, p, 0) - d, vec4f(0.0));';
+const HALF_STORE = '  textureStore(dst, p, select(vec4f(0.0), out, finite4(out)));';
+export function airHalfStored(src: string, name: string): string {
+  for (const s of [HALF_OUT, HALF_STORE]) {
+    if (src.split(s).length !== 2) throw new Error(`${name} cannot round its store: "${s.trim()}" moved`);
+  }
+  return src.replace(HALF_OUT, `  let here = textureLoad(src, p, 0);
+  var out = max(here - d, vec4f(0.0));
+  let seed = bitcast<u32>(S.time) ^ (bitcast<u32>(A.a.x) * 0x85ebca6bu);
+  for (var c = 0u; c < 4u; c++) {
+    if (out[c] != here[c]) { out[c] = heatRoundSeed(out[c], p, seed ^ ((c + 1u) * 0x9e3779b9u)); }
+  }`) + HEAT_ROUND_WGSL;
 }

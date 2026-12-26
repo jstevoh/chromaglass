@@ -128,6 +128,7 @@ export class FluidPasses extends FluidAirDonor {
     if (this.airInTex) { this.disposer.release(this.airInTex); this.airInTex = null; }
     if (this.airLiftBuf) { this.disposer.release(this.airLiftBuf); this.airLiftBuf = null; }
     this.dropDonor();
+    if (this.airWet) { this.disposer.release(this.airWet); this.airWet = null; }
     this.airTex.length = 0;
     this.airPush = 0;
     this.airCover = 0;
