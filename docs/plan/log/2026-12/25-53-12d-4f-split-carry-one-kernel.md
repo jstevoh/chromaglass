@@ -49,7 +49,8 @@ In the cloud: `openingtime --bar` 3 of 3 at 51 (52 before), `carryheld` 163 ok b
   the other only reads them), which is what 52-13a-1 did to save memory traffic each step, and both already
   build behind the show, so fusing them would take nothing off the opening.
 
-**The Mac's reading of the opening's late parts** (the need `53-12d-4-opening-mac.md`, all but its films).
+**The Mac's reading of the opening's late parts** (the need `53-12d-4-opening-mac.md`, answered
+here and removed).
 Seconds after Classic's first step, three cold openings of main, with the longest gap between frames in
 the second after each start:
 
@@ -64,17 +65,36 @@ the second after each start:
 
 `mixPour` never came up, most likely because nothing was poured.
 
+**The films of it.** One cold opening of main on the Mac for each look, 14 s at 55 to 56 frames a second, read by
+eye round each start and as the mean difference between neighbouring frames (0 to 255, from the canvas).
+These two openings started the parts sooner than Classic's three above did.
+
+| look | part | starts | seen | difference between frames |
+| --- | --- | --- | --- | --- |
+| Lava Pop | levelling | 3.80 s | no pop or slide in the oil's highlights | 0.196, 0.193, then 0.192, 0.187 |
+| Splodascope | the oil's own pull | 0.89 s | nothing at the start | no rise above 0.27 in the next second |
+| Splodascope | Film Hold | 1.11 s | nothing at the start | no rise above 0.27 in the next second |
+| Lava Pop | the oil's own pull | 0.77 s | **the drops sit nearly still, then all start rounding off about 0.09 s later** | 0.051 to 0.365 in one frame, peak 0.436 |
+
+Splodascope's figures leave out frames that follow a skipped one, which hold two frames of motion. The
+last row is 53-12d-4i.
+
 `STARTUP_COLD=1 npm run startup` on main: 8 of 10. Part 3 ok (nothing built on a frame, 32 looks). Part 2 red
 (48 pipelines waited for where the old way built 74) and part 5 red (looks wait for 33 to 66 and
 some ask for kernels they did not wait for): both are the rules 53-12d-4e is open to settle.
 
 ## Found
 - **53-12d-4g** (S, open): levelling starts about 8 s after the first step, where it was 1.2 to 1.4 s before
-  more parts were put behind the show; it is last in that queue. Consider moving it up, once the film says
-  whether its start can be seen.
+  more parts were put behind the show; it is last in that queue. The film shows no pop when it starts
+  (3.8 s in that opening), so moving it up is for the look being whole sooner, not to hide a jump.
 - **53-12d-4h** (S, open): every cold opening on the Mac has one gap of 217 to 250 ms about 0.04 s after the
   first step, on main as well, and the colour's diffusion starts with a gap of 33 to 50 ms. Find what holds
   the frame.
+- **53-12d-4i** (S, open): in Lava Pop the drops can be seen to start moving all at once, about 0.09 s after
+  the oil's own pull (`capCurve`, `capSpread`, `capVote`, `capFace`) is built, 0.77 s after the first step. The
+  timing points to those parts but it is one film, not proof: film it again with their start held back and see
+  whether the motion moves with it. If it does, build them before the first step (four pipelines, and the
+  bar has room for one) or ease the pull in from nothing over its first half second.
 
 ## Notes
 - **53-12d-4e**: part 5 on the Mac names, asked for and not waited for: Classic the plate's blit; Comet blit,
