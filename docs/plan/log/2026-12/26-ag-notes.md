@@ -1,0 +1,5 @@
+# Antigravity notes 2026-12-26
+Ships: none
+
+## Notes
+- **52-4d-2** (2026-12-26, no code changed): blocked on prerequisite `52-8b` (open at `docs/plan/52-photoreal-light-2.md:287`, waiting on MacBook Pro real-GPU timing and strongest-tier decision; `causticMeshSide(n)` in `src/gpu/caustic.ts:30,70-72` is still `Math.max(32, Math.min(512, Math.round(n / 2)))`) and on the check-authoring lane (tightening `scripts/caustics.mjs:961`'s `6%` bar, which Antigravity does not edit). Note that line 14 runs at `N = 256` (`m = 128`, pinned at `scripts/caustics.mjs:952,969`), so a top-tier cap raise alone will not refine line 14 unless `52-8b` changes the `n / 2` ratio too; also `z = f / (1 + (0.02 f / a)²)` pulls the peak short of `f` (`0.945 f` top, `0.812 f` oil), while pure-ray spherical aberration is `0.989 f` at `r = 5 mm`. Cleared by landing `52-8b` after MacBook Pro timing (deciding tier and ratio), then having Claude Code tighten line 14's `6%` bar (and `m` pin if the ratio changes) in `scripts/caustics.mjs`.
