@@ -169,9 +169,3 @@ named in the code and each is an item:
   mean brightness falls 3.5% (`npm run faraday`), part the aperture's real loss and part
   this. Sum the folded sheets' light instead of zeroing it.
   - 2026-12-22, #1937: Node numerical verification against 8×8 supersampled ray tracing on a 90 Hz periodic wave: 2D square `kA = 0.35`, Strength 8 (46.9% folded, `kept = 1.0000`): old `mean = 1.0290`, `g255 = 0.4002`, `min = 0.00`, `rms = 1.682`; stretched B-spline `mean = 1.0000`, `g255 = 0.7021`, `min = 0.15`, `max = 13.52`, `rms = 0.104` (ground truth `g255 = 0.6954`, `min = 0.16`, `max = 14.30`). Realistic 12-mode `rmsSlope = 0.35`, Strength 4 (19.2% folded, `kept = 0.9466`): old `mean = 0.9937`, `g255 = 0.6497`, `min = 0.00`; new `mean = 0.9466` (exact `kept`), `g255 = 0.7890`, `min = 0.06`, `max = 9.93`. Mac GPU checks (`npm run wgsl`, `npm run faraday -- --part=draw`, `npm run leandisplay`) waited 15 minutes behind active Mac CI deploy/test runs and are left to run once idle. Check owed: add `FARADAY_CAUSTIC_WGSL` to `scripts/wgsl-entry.ts`, and add a folded-wave caustic assertion to `scripts/faraday.mjs`.
-
-## ~~30c. The controller's pads play the liquid~~ (shipped 2026-11-27)
-
-- **30c-5** — **Shipped** 2026-12-25, #2278 (`docs/plan/log/2026-12/25-apc40-projectors-layout.md`). (S) A layout that claims more than the grid (51h's projector layout wants the
-  crossfader and the Activator, Solo and A|B rows): `isGridBinding` is one set for every
-  layout; give each layout the sources it lays, so switching away gives them back.

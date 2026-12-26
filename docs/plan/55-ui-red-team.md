@@ -48,8 +48,6 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
   - 2026-12-22, #1937: already shipped in `#1706` (`scripts/deskreachDeck.mjs:180-266`), which deleted `docs/plan/needs/55-4a-deskintro-check.md`; `docs/plan/55-ui-red-team.md` still lists it open.
   - 2026-12-22, #2006: already shipped in `#1706` (`scripts/deskreachDeck.mjs:180-266`), which deleted `docs/plan/needs/55-4a-deskintro-check.md`; `docs/plan/55-ui-red-team.md` still lists it open.
   - 2026-12-22, #2097: already shipped in `#1706` (`scripts/deskreachDeck.mjs:180-266`), which deleted `docs/plan/needs/55-4a-deskintro-check.md`; `docs/plan/55-ui-red-team.md` still lists it open.
-  - 2026-12-22, #2272: already shipped in `#1706` (`scripts/deskreachDeck.mjs:180-266`), which deleted `docs/plan/needs/55-4a-deskintro-check.md`; `docs/plan/55-ui-red-team.md` still lists it open.
-  - 2026-12-24, #2272: the desk hint's line is in `scripts/deskreachDeck.mjs` (run by `npm run deskreach`): drawn inside the preview, gone at the first press, drawn again on starts 2 and 3, gone on the 4th.
 - **55-6** *(S, Claude; 18)* *No upgrade card over the desk during a show.* The run-locally
   card rises over the desk when the frame governor steps down, for any tier below Pro on the
   hosted site (`RunLocallyCard.tsx:46-48`, mounted at `App.tsx:2562`). That is mid-set, the
@@ -69,6 +67,17 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
   ⌘W or ⌘Q ends a stream, a recording and the wall with no question. **Fix:** a confirm only
   while live, recording, on a wall or sending NDI, naming what will stop; `npm run desktop`
   gains the line, and the native app's own test the same.
+- **55-10** *(M, Antigravity; 16)* *Previewing sees the wall, and sending is a labelled
+  button.* In Preview the desk shows the copy being built, and nothing shows what the wall is
+  showing; the send itself is a click on the header's 6 px "Wall" dot, which in Live does
+  something else (brings the wall window forward; `DeskHeader.tsx:214-221`). Every VJ tool the
+  buyers know shows program beside preview and has a labelled Take. Chosen by the owner on
+  2026-12-05 ("All three"), which reverses the 2026-10-29 call of no Send to wall on the plate
+  bar. **Fix:** in Preview only, a small live thumbnail of the wall above the plate and a
+  labelled "Send to wall ⌘⏎" beside it; in Live neither shows. The Wall dot goes back to status
+  only. The phone's Preview, where it has one, gets the same button. Pass mark: `npm run desk`
+  finds the thumbnail and the button in Preview with a wall up and neither in Live, and ⌘⏎ still
+  sends. *(Left open by PR #1543: blocked by `scripts/panel.mjs:1709-1710` asserting `/onWall=\{p\.onSendToWall\}/` and `!/send-to-wall/` in `Desk.tsx` until Claude updates the check; check owed when implemented.)*
 - **55-11b** (S, open): Update `scripts/qa.mjs:2012` to toggle `set-edit` before clicking `cue-remove-*`, remove the at-rest hover-reveal `MUSTS` entry at `scripts/readable.mjs:494-497` (since `55-11` moves `cue-remove-*` to edit mode and `55-38` folds `perform-saved-list` by default), and add assertions for `set-edit`, `data-fade-progress` ring fill on double-click, and `Back` restoring the previous cue.
 ## The Mac apps (read in the code; verify on the Mac)
 
@@ -88,17 +97,13 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
   with a projector open or a stream live (`desktop/main.js:631-636`), not while recording, on
   NDI or with a TV linked. **Fix:** ask at quit ("install now, or keep this version for
   tonight"), and count recording, NDI and TVs as a show. `npm run updates` gains both lines.
-- **55-20a** (S, open): "Rebuilding the plate…" is still a developer's caption. While the ladder runs, and for two more minutes after a Try again with the GPU still gone, the performer sees the old caption and no count of how long is left. The mid-show page could come back at once on a retry that fails its first ask, or the caption could say "trying again, about two minutes". [S]
-
-- **55-20b** (S, open): A first load whose GPU request times out (10 s, `src/gpu/device.ts`) gets the first-run page with no ladder. A performer who reloads onto a GPU that is still coming back is told about browsers. The stored crash log knows the load before drew; the page could use that. [S]
-
-- **55-20c** (S, open): `isComeback` takes any `recovery`-source line, and `standBy()` (`engine/start.ts`) writes two of them ("the stand-by card on…", "…off: the plate held"). Both follow a new device today, so the words are not wrong, but a stand-by line written at any other time would turn the chip to "recovered". A level or a tag on the real comeback line would close it; no check covers it. [S]
-
-- **55-20e** (S, open): `crash.mjs` reads two lines red, not skipped, with no WebGPU at all: "a line said where the engine runs… lands in the page's log, with the engine's snapshot" (the snapshot's engine is "none") and "it names the engine's GPU, wherever the engine runs" (null). Before and after this change alike. On the Mac they have an engine and pass; in a cloud session they are a standing red that a reader has to know to ignore. They want a skip with the reason, as their neighbours have. [S, checks]
-
-- **55-20f** (S, open): `crash.mjs` cannot run whole on software WebGPU that presents. A frame takes about three seconds there, the panel-fault lines' 5 s waits and the recovery's 15 s wait time out, and one timeout is uncaught and ends the run. Its `'the plate draws'` gate is also Mac-only, so with `PW_PRESENT=1` a plate that never draws skips the old device-loss sections where the new ones fail by name. [M, checks]
-
-- **55-20g** (S, open): The report has no picture on a slow plate. Its screenshot gets two seconds; at one frame in three seconds it is always null (fourteen reports over 108 s, none with a picture). A report from a machine that is crawling, which is when one is sent, carries no frame. [S]
+- **55-20** *(S, Claude; 9)* *After a long GPU loss, the screen talks to a performer.*
+  After eight tries (about two minutes, `engine/start.ts:186-193`) the plate falls to the
+  first-run "ChromaGlass needs WebGPU… runs in Chrome or Edge" page, which offers "Be the
+  laptop's remote" on the laptop itself; the crash chip says "The plate stopped" even when it
+  recovered (`CrashReportButton.tsx:83`). **Fix:** a mid-show page ("The GPU stopped. Try again
+  or reload; your set is kept") with Try again and Reload, and the chip saying "recovered" when
+  it did. `npm run crashlog` (or the crash-triage skill's check) gains the line.
 - **55-21** *(M, Claude guard; 9)* *Tier locks from one table.* Prices are typed in about 14
   places (`Landing.tsx`, `AccountSheet.tsx:436-463`, `AppLicenceGate.tsx:319,328`,
   `RunLocallyCard.tsx:107`, `MoirePackBuy.tsx`, `TierLock.tsx:45` and the static pages); a
@@ -122,8 +127,6 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
   - 2026-12-19, #2006: Electron-only; stays in S until the 12-30 rehearsal, then leaves the set.
   - 2026-12-19, #2097: Electron-only; stays in S until the 12-30 rehearsal, then leaves the set.
   - 2026-12-24, #2097: Electron only (the desk stays in view when the projector is unplugged). With the   shows on the native app its reading moves to 54r-0e; it leaves the set with the groups   below.
-  - 2026-12-19, #2272: Electron-only; stays in S until the 12-30 rehearsal, then leaves the set.
-  - 2026-12-24, #2272: Electron only (the desk stays in view when the projector is unplugged). With the   shows on the native app its reading moves to 54r-0e; it leaves the set with the groups   below.
 - **55-23** *(M, Claude; 8)* *The native app keeps the plate up when its helper fails.*
   After five failed restarts of the show server it shows a modal and quits
   (`AppDelegate.swift:55-57,86-97`); a crashed page reloads silently, closing the Metal wall
@@ -175,6 +178,17 @@ the same spot on every tab, the show's actions in one group, and what is used du
 nearest the plate. The desk mostly keeps Cues as its one anchor and lets everything else drift.
 
 - **55-38b** (S, open): Update `scripts/saves.mjs:207-230` to open `perform-saved-toggle` before reading `perform-saved-*` on Sequence (where Cues sits in `left`), and add a `1440×833` check line verifying saved looks defaults folded in a side column, remembers the toggle choice, and keeps at least six cues in view with saved looks present.
+- **55-40** *(M, Antigravity; 13.5)* *The show's actions in one group; Save apart and quieter.*
+  Blackout is a plain button in the far top-right corner, Record at the left of the plate bar,
+  Live | Preview in its middle, and Save, the desk's one white primary button
+  (`Desk.tsx:556`, `variant="primary"`), right beside Live. The brightest thing on the desk is a
+  building action and the panic action is grey; "+ Panel" and the tab pencil, both layout
+  edits, sit between the tabs and the status dots. **Fix:** one show group at the plate bar's
+  right, always in this order: Live | Preview, Record, Blackout (Blackout with a red edge, the
+  same place on every tab); Save in the default style at the left, beside the look's name it
+  saves; + Panel and the pencil together as the desk's edit group. Goes with 55-2's on-air light
+  and with 55-10. Pass mark: `npm run desk` green and the three show actions
+  inside one 400 px span at 1280×800. *(Left open by PR #1543: blocked by `scripts/panel.mjs:1710` asserting `header?.includes('blackout-button')` until Claude updates the check; baseline span measured at 528.6 × 86.5 px at 1280×800.)*
 - **55-42** *(S, Antigravity; 8)* *Scrolling the deck and folding it are not neighbours.* At
   the deck's right edge "Scroll deck right" and "Fold the deck" are two 28 px columns side by
   side (`Desk.tsx:663-672`); aiming at the arrow on the Mac folded the whole deck away.
@@ -264,5 +278,3 @@ nearest the plate. The desk mostly keeps Cues as its one anchor and lets everyth
   cloud's software plate takes 59 ms where Metal takes a few.
 
 - **55-13d** (S, Claude, open): fold `55-13c`'s four fixed places into `TARGET` in `scripts/readable.mjs` (and add soft hyphen `\u00ad` with per-character rect checks to `brokenWord` in `scripts/readable.mjs` so `55-47d`'s syllable-broken phone pad captions pass), wire `npm run clippedcuts` into `scripts/checks.json` if desired, and address the two newer non-target cuts `readable.mjs` noted on `main` (`looks-grid-stack-ferro-garden` 223×20 in 205×20 in Looks grid, and `remote-desk-address` 101×16 in 81×16 in remote Draw).
-
-- **55-4d** (S, open): a way to bring the how-to-press hints back on purpose (Help or Settings), for a person who missed them or hands the machine to someone new.

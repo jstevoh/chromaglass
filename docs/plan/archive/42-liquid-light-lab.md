@@ -33,12 +33,3 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 
 - **42a-10** — **Shipped** 2026-12-23, #2060 (`docs/plan/log/2026-12/23-42a-10-standing-look-reds.md`). (S, shipped here): the standing look reds sorted by dish, curved against flat on the
   Air, and the two check faults (dropwindow, lavaround) that hid two of them.
-- **42a-10e** — **Shipped** 2026-12-24, #2272 (`docs/plan/log/2026-12/24-59-37b-lamp-bottle.md`). (S, open): lavaround's controls no longer fail. With the lip open or the old
-  guard back the lamp's oil reads 4373 at every reading, as the plain lamp does, so neither
-  control changes what the lamp runs. Not found yet why: the lip's seal line and the old
-  mixUpdate guard may no longer be what holds this lamp's oil after #2014's per-face share and
-  #1977's pour move (a guess, unread). Each needs a control that makes the fault it guards
-  against again, not a lower bar. The roundness line (0.615, tension
-  off 0.516, bar 0.72) is a real red: read it flat to see whether it is the dome's
-  (needs/42a-10e-lavaround-air.md).
-  - 2026-12-24, #2272: answered on the MacBook Pro, not the Air; `needs/42a-10e-lavaround-air.md` is deleted. The roundness   was the clip's, not the dome's.

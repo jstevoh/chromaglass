@@ -81,8 +81,6 @@ Left, each its own plan item:
     Check written first: `npm run bubbleair` id `oldplate` (Thin Gap off: a whole, drifting and
     popped bubble keep the colour to 0.1%, main −2.6%, −6.6%, −2.6%; the hole fills to 0.5, main
     0.000; no `depositBubbleRims` left in src/).
-    - 2026-12-25, #2272: the drift's total no longer keeps it open: every `oldplate` line of   `npm run bubbleair` holds as a plain line. What is left of it is `airExclude` itself, which   15g-8c asked to go and 38h-16f kept and made keep the dye; 38h-16v (a height field the solver   carries) is what would replace it.
-    - 2026-12-25, #2272: built in part. Off the thin gap the plate's total now holds through a bubble's   arrival and its pop, the hole fills back, and `depositBubbleRims` is gone. The drift's total   (38h-16w above) is what keeps it open.
   - **15g-8e Every carry of what the liquid holds takes the air.** With 15g-8b the colour, the
     poured liquids, the oil's colour, the reaction and the species riding with the colour move per
     unit of liquid under a bubble; the species carried alone (`passes.ts`, A.a.y 0), the maze's own
@@ -111,7 +109,6 @@ Left, each its own plan item:
     The same error is the owner's grey blotches on Oil & Water (38h-16b, 2026-12-07): a
     bubble shrinking as its air dissolves leaves its freed ring 3 to 15% short of the oil's
     colour; `npm run bubbleair` id `refill` asks the donor for that ring too.
-    - 2026-12-25, #2281: (`bubbleair`'s owed `donor` lines): without `airShed` the bubble of radius 0.05 now leaves   0.0198 of the pool in its middle, under the 0.02 bar, so that one line is held and no longer owed. The   0.08 one still leaves 0.033, and both holes are still uneven after a pop (0.67 and 0.57 of the pool at   worst), so the rest stays owed.
   - **15g-8g The app still presses the glass under every bubble.** `LiquidVisualizer` lays a
     standing 'press' squish on each bubble's footprint "so the field flows round the bubbles". With
     the solve's air shut (15g-8d) the liquid goes round them by itself; the press is a shortcut that

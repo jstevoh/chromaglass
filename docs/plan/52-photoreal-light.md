@@ -96,7 +96,6 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
        `scripts/hdr.mjs:453` regex-checks `src/gpu/wgsl/post.ts` (`physDisplay(c * ...)` and
        `tonedOf(plain)`) and asserts under-knee Classic parity across plates (`0 of 25963
        pixels` > 1 level), and any new dial affects `scripts/panel.mjs` / `desk.mjs`.
-  - 2026-12-25, #2205: exposure: a dial or a meter is the owner's choice; a dial at today's 1 could ship first.   `docs/plan/needs/52-2b-exposure-owner.md`.
 - **52-2d. Most looks have no light past the lamp.** Found drawing the first look both ways:
   Classic's plate was 58.5% bare lamp and 0% brighter than it, so Light only moved its
   ground. What Light shows is the highlights a look has (Glitter, the side lamp, the thin
@@ -207,8 +206,6 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   - 2026-12-19, #2006: moved into tier N, before the launch if L5b has room.
   - 2026-12-19, #2097: on the Dawn plate the fix is small: `DawnPlate.swift` reads only   `maximumPotentialExtendedDynamicRangeColorComponentValue`, once at open (6b-10), and   `screenRange.ts` still reports `null`. Send the live `maximumExtendedDynamicRangeColorComponentValue`   to the helper whenever the screen changes it, and tone-map to that. Fits L5b (P3) if it has   room this week, else first after launch.
   - 2026-12-19, #2097: moved into tier N, before the launch if L5b has room.
-  - 2026-12-19, #2272: on the Dawn plate the fix is small: `DawnPlate.swift` reads only   `maximumPotentialExtendedDynamicRangeColorComponentValue`, once at open (6b-10), and   `screenRange.ts` still reports `null`. Send the live `maximumExtendedDynamicRangeColorComponentValue`   to the helper whenever the screen changes it, and tone-map to that. Fits L5b (P3) if it has   room this week, else first after launch.
-  - 2026-12-19, #2272: moved into tier N, before the launch if L5b has room.
 - **52-3b. Colours wider than sRGB**: nothing in the scene is outside sRGB yet (every pass clamps
   light at none in sRGB primaries), so the P3 canvas shows the same colours. The thin film's
   interference, dispersion and the dyes' own spectra are wider; carry them in a wide space (or

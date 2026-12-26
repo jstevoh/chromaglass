@@ -176,8 +176,6 @@ Part 2 of 3 of §18; it begins at 18b-9. The section starts in `18-physics.md`.
 - **18e-12. The gap, the oil and the pours back in the closeup's relief, read smoothly** (M; found filming 18e-7 on the Mac). The first build of 18e-7 read the wall's whole optical path up close, and on Metal Classic at 6x drew a jagged ribbon clipped bright and rows of scalloped shells round a bubble cluster, Splodascope a hard pale patch inside an oil drop. `viewProps` (gap, oil, film) and `pouredDn` read their fields texel by texel (`textureLoad`: a packed u32 or a 32-bit float field cannot be filtered), so at 4x to 6x every step is a cell-sized stair, the gap bows hard round each bubble, and oil's and glycerine's index steps (0.137, 0.14) are about ten times the dye's stand-in, straight to `camShadow`'s clamp. So the closeup reads the dye's path alone. **Build:** a filtered copy of the column's index and height at the derive pass's resolution (interpolated by hand between the four texels, or written to a filterable target once a frame), the gap under a bubble left to the bubble's lens, then the whole path back in `camLap`. **Measure:** `camrelief`'s 1d turned to ask that a gap dome lifts as a dye dome does, and a closeup film of Classic at 6x and Splodascope at 4x on the Mac with no stair or clipped band.
 - **18e-13b. The rim's dark band is as wide as the derive stencil, not the meniscus** (S to measure; found doing 18e-13). The pupil loss band round a drop is |∇OPL| over a Gaussian stencil three cells wide (`SLOPE_SIGMA`, `SLOPE_REACH2`), so it is 3 cells at every grid: 1.2 mm at 512², 0.8 mm at 768², while the real curved wall is half the gap (3 mm at the 6 mm rest gap) whatever the grid. With Meniscus up the wall is the real one (47b-7); at 0 the band's width is the grid's. Measure the band's width against gap/2 across 192²..1024² in the lab, then decide whether the stencil scales with the gap.
 - **18f-2. Bénard–Marangoni cells:** surface stress −∇T inside an existing force pass (replacing separate marangoniFlux dispatch) so that cellular convection patterns emerge without breaking soap/oil conservation.
-  - 2026-12-25, #2290: heat pulls on the surface and `npm run heathole` passes `7/7`; Bénard–Marangoni convection cells (from a uniformly heated floor) are not shown by this check, so the item stays open for that half. Note open draft PR #2228 (`38c-1b`) moves the Marangoni passes out of `src/gpu/wgsl/fluid/oil.ts` into `marangoni.ts`.
-  - 2026-12-25, #2272: has a red check now: `npm run heathole -- --owed=oil,soap`. The repository has no figure for   water's own tension against temperature (`OIL_THERMAL_DSIGMA` is the oil's), so the fix adds   1.64e-4 N/m/K. The check does not cover the cells of Bénard–Marangoni convection.
 ## 18g. Colour leaves by flushing, not by fading
 
 - **18g-2** airExclude and the standing bubble pump: replace the destructive multiply with volume-fraction exclusion.
@@ -200,9 +198,6 @@ Part 2 of 3 of §18; it begins at 18b-9. The section starts in `18-physics.md`.
   - 2026-12-23, #2097: the local p′-keyed Gibbs lip is now on the do-not-retry list with d-5's tries (pours   0.09 and 0.10). The net-overflow share stays until 18g-8e is decided. `npm run sealed` line 5 was   not touched (src unchanged).
   - 2026-12-23, #2097: whatever it does to rim faces on the sealed plate, `npm run sealed` line 5 stays   green. The rim cell is the water solve's only anchor: a face shut by oil is fine (the contact   line sits there), faces shut for every cell are not.
   - 2026-12-23, #2097: closed by this item; docs/plan/needs/18g-8b-edge-owner.md retired.
-  - 2026-12-23, #2272: the local p′-keyed Gibbs lip is now on the do-not-retry list with d-5's tries (pours   0.09 and 0.10). The net-overflow share stays until 18g-8e is decided. `npm run sealed` line 5 was   not touched (src unchanged).
-  - 2026-12-23, #2272: whatever it does to rim faces on the sealed plate, `npm run sealed` line 5 stays   green. The rim cell is the water solve's only anchor: a face shut by oil is fine (the contact   line sits there), faces shut for every cell are not.
-  - 2026-12-23, #2272: closed by this item; docs/plan/needs/18g-8b-edge-owner.md retired.
 
 - **18g-8g** (M, open): the two-edge rim's shortcuts, for speed: the water's inflow stays at p = 0
   (a pour's own meniscus is not modelled); the oil's valve reads last step's p′, one step late; the
@@ -214,6 +209,9 @@ Part 2 of 3 of §18; it begins at 18b-9. The section starts in `18-physics.md`.
   face exchanges oil out at G·c·(p′ − e_o) and water in at G·(1 − c)·p′, counter-current. Carry the
   two phases' fluxes per face (the oil's from J and Ω) instead of the net one.
 
+- **18g-8h** (S, open): lavaround's guard control: `let g = vec2f(-8.0, 8.0);` appears three times in
+  wgsl/fluid/oil.ts (mixUpdate, a comment, mixPhase), and scripts/lavaround.mjs's GUARD swap
+  wants exactly one, so its guard-off control likely throws on main.
 - **18g-10, open. The oil's colour crosses the rim with the water while its oil is held** (S). `oilDye`
   is carried by bodyAdvect, which has no lip: at the rim the colour can part from its oil. Read it with
   `colourInWater`, then give bodyAdvect the same lip. And have rimhold's level lines and oillift's rim

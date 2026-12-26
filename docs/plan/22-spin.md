@@ -65,7 +65,6 @@ rate (or a rate controlled by some other factor, like music tempo); give me a co
   - 2026-12-22, #1951: The rim remains free-slip (no wall boundary layer drag); now that 22o's numerical rim loss is removed (`-0.39%` in `0.4 s` vs `-20.82%`), 22p is unblocked.
   - 2026-12-22, #2006: The rim remains free-slip (no wall boundary layer drag); now that 22o's numerical rim loss is removed (`-0.39%` in `0.4 s` vs `-20.82%`), 22p is unblocked.
   - 2026-12-22, #2097: The rim remains free-slip (no wall boundary layer drag); now that 22o's numerical rim loss is removed (`-0.39%` in `0.4 s` vs `-20.82%`), 22p is unblocked.
-  - 2026-12-22, #2272: The rim remains free-slip (no wall boundary layer drag); now that 22o's numerical rim loss is removed (`-0.39%` in `0.4 s` vs `-20.82%`), 22p is unblocked.
 - **22i. The hand reads its angle, not its grip.** A hand turns the dish at its
   angular speed round the middle, held to a turn and a half a second, because near
   the middle a small move is a large angle. A hand's real torque is its friction

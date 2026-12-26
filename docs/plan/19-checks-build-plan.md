@@ -333,17 +333,14 @@ side-by-side reds) **shipped**, with the two reviewer nits on #504 (the stories 
 - **19ak-67b**: "A show night" went red at deploy 1854 (280eb37, 06:13Z) on the owner's Mac; culprit names #1767 (Guide, PerformerGuide, TrackPanel). Not fixed here.
   - 2026-12-23, #2006: "A show night" red on all 59 reads back to 1869, readout 2.0×.
   - 2026-12-23, #2097: "A show night" red on all 59 reads back to 1869, readout 2.0×.
-  - 2026-12-23, #2272: "A show night" red on all 59 reads back to 1869, readout 2.0×.
 
 - **19ak-67c**: "The press and its lift" and heldpress are red on owner-mac-b only from deploy 1843 (03:24Z); suspects #1754, #1755, #1753, #1747, #1752 need a Mac bisect (bars are per Mac).
   - 2026-12-23, #2006: "The press and its lift" now red on the Air too, every read back to 1869 ("0   fingers let go").
   - 2026-12-23, #2097: "The press and its lift" now red on the Air too, every read back to 1869 ("0   fingers let go").
-  - 2026-12-23, #2272: "The press and its lift" now red on the Air too, every read back to 1869 ("0   fingers let go").
 
 - **19ak-67d**: "The show opens without stopping" has been red on owner-mac-b on every deploy read since 1836 (02:06Z), before today's window; "The sound's renders, with a plate" flips (suspects #1748, #1783, #1785).
   - 2026-12-23, #2006: "The show opens without stopping" is 19ak-73a.
   - 2026-12-23, #2097: "The show opens without stopping" is 19ak-73a.
-  - 2026-12-23, #2272: "The show opens without stopping" is 19ak-73a.
 
 - **19ak-68b**: DeskHeader's fold comment still says a 1280-wide desk keeps every dot in sight; since 55-15's pills it folds there. Comment only, left out of this PR so its checks reach only `oscout`.
 
@@ -357,13 +354,10 @@ side-by-side reds) **shipped**, with the two reviewer nits on #504 (the stories 
   - 2026-12-23, #2006: forces (Hold Apart aspect 2.500 → 2.493), air lens (camera 1.10, bar 0.85 to   1.05), every layer's surface ((f) −0.264 against 0.288) and wind (ferrofluid +27.49%, oil   +4.50% against colour +12.79%) are still red on every deploy read back to 1869 on both Macs.
   - 2026-12-22, #2097: `airlens`'s closeup line (the camera sees the liquid through the small bubble's wall, 0.85 to 1.05) is red on main before 47b-5 too (1.07 at 996e8b0 and at 7208699); with 38h-12's linear light it reads 1.10. Same direction, as expected: a 2% reflection of the bright bounce adds about 43 levels in linear light where it added 5 before. Whether the bar or the wall's light should move is still 19ak-66d's look; no bar moved here.
   - 2026-12-23, #2097: forces (Hold Apart aspect 2.500 → 2.493), air lens (camera 1.10, bar 0.85 to   1.05), every layer's surface ((f) −0.264 against 0.288) and wind (ferrofluid +27.49%, oil   +4.50% against colour +12.79%) are still red on every deploy read back to 1869 on both Macs.
-  - 2026-12-22, #2272: `airlens`'s closeup line (the camera sees the liquid through the small bubble's wall, 0.85 to 1.05) is red on main before 47b-5 too (1.07 at 996e8b0 and at 7208699); with 38h-12's linear light it reads 1.10. Same direction, as expected: a 2% reflection of the bright bounce adds about 43 levels in linear light where it added 5 before. Whether the bar or the wall's light should move is still 19ak-66d's look; no bar moved here.
-  - 2026-12-23, #2272: forces (Hold Apart aspect 2.500 → 2.493), air lens (camera 1.10, bar 0.85 to   1.05), every layer's surface ((f) −0.264 against 0.288) and wind (ferrofluid +27.49%, oil   +4.50% against colour +12.79%) are still red on every deploy read back to 1869 on both Macs.
 
 - **19ak-66e** (S, Claude, open) fifth grating: worst channel 88.9% against < 75%, every read back to 1650.
   - 2026-12-23, #2006: the grating reads 80.7% (bar under 75%) on the MacBook Pro at deploy 2066.
   - 2026-12-23, #2097: the grating reads 80.7% (bar under 75%) on the MacBook Pro at deploy 2066.
-  - 2026-12-23, #2272: the grating reads 80.7% (bar under 75%) on the MacBook Pro at deploy 2066.
 
 - **19ak-66f** (S, Claude, with AG's #1612 lens/camera, open) fifth filmhold: "hold makes and loses no
   oil" 9377.2 → 9042.4, red since 1682 (12-15); culprit ranks #1611 (capFace) and #1612.
@@ -376,7 +370,6 @@ side-by-side reds) **shipped**, with the two reviewer nits on #504 (the stories 
   steps (the opening of every show, after every rung change); a first-frames and after-move read
   on a real GPU would say how large it was and confirm it is gone (needs/19ak-66i-mac-take.md).
   - 2026-12-24, #2097: on the MacBook Pro the opening no longer stutters for poster-1969 (10840 frames in   181 s, no two-step) or neon-coral-reef (none; the Air had 47 and 40, all in the opening). The frame   after a rung change still does: classic had 9 late two-steps (4 at 11.0 s, 5 at 104.3 s), failing   "come singly", and a new FAIL, "no climb undone within 10 s", showed on classic at 10.1 s and   103.5 s and on neon-coral-reef at 10.1 s.
-  - 2026-12-24, #2272: on the MacBook Pro the opening no longer stutters for poster-1969 (10840 frames in   181 s, no two-step) or neon-coral-reef (none; the Air had 47 and 40, all in the opening). The frame   after a rung change still does: classic had 9 late two-steps (4 at 11.0 s, 5 at 104.3 s), failing   "come singly", and a new FAIL, "no climb undone within 10 s", showed on classic at 10.1 s and   103.5 s and on neon-coral-reef at 10.1 s.
 
 - **19ak-66k** (XS, Claude, open): `npm run lint`'s linthypot says src/lib/lens.ts now has 0
   `Math.hypot` calls against 6 allowed; lower ALLOWED in scripts/linthypot.mjs.
@@ -386,17 +379,16 @@ side-by-side reds) **shipped**, with the two reviewer nits on #504 (the stories 
 - **19ak-69b** (S, Claude, open): Mac reds on 1929 that neither #1728 nor 19ak-67 owns, each dated with `npm run culprit -- --check '<name>' --back 40`: tools "blows no straw where it was pressed" (Air, red on all 17 reads since 1890; #1728's log has tools only as an MBP flip), rimhold "the rim holds the oil" (all 17 since 1890), kickbubbles "Audio Impact 0 drops no bubbles" (all 17 since 1890), decks "The A/B deck dissolve" (MBP, first red 1896, suspects #1813 and #1815), squeeze "The rhythm plate presses on the kick" (Air, first red 1926, suspect #1835, AG's wet.ts). Not briefed: the next plan run decides owners.
   - 2026-12-23, #2006: "The A/B deck dissolve" first red 1896 (suspects #1813, #1815) reads "photo looks   1, the Go wired false" on the Air at 2066; "Each projector's focus" first red 1944 on the   MacBook Pro (last green 1937; #1851 and #1846 changed the check) reads "worst 1 level at the   default" on the Air.
   - 2026-12-23, #2097: "The A/B deck dissolve" first red 1896 (suspects #1813, #1815) reads "photo looks   1, the Go wired false" on the Air at 2066; "Each projector's focus" first red 1944 on the   MacBook Pro (last green 1937; #1851 and #1846 changed the check) reads "worst 1 level at the   default" on the Air.
-  - 2026-12-23, #2272: "The A/B deck dissolve" first red 1896 (suspects #1813, #1815) reads "photo looks   1, the Go wired false" on the Air at 2066; "Each projector's focus" first red 1944 on the   MacBook Pro (last green 1937; #1851 and #1846 changed the check) reads "worst 1 level at the   default" on the Air.
 
 - **19ak-70** (M, open): the CI diet of 2026-12-21: main's deploys measure what a merge reaches,
   a nightly sweep measures every part, no watchdog re-runs. 70a, 70b, 70c shipped; 70d, 70e open.
-  - 2026-12-24, #2272: a hand run of `sweep.yml` takes the Mac only with `mac` ticked. With the Mac   shards red the sweep is not green, so `--fresh` does not stand the next night down. The   repository variable `OWNER_MAC_SHARDS` is no longer read; the owner can delete it.
-  - 2026-12-25, #2272: with GitHub Pro's forty jobs at once the Macs are extra capacity until the repository   is private, and the whole capacity after.
 
 - **19ak-70d** (S, open): main re-runs `logic`, `sound` and `sound2` that the merge's PR already ran
   on the same tree, about 15 Linux job-hours a day. `deploygate.sh` could trust a PR's green node
   parts when the merged tree equals the PR's head merged onto main's, as it once trusted whole runs.
-  - 2026-12-25, #2272: the node parts now run once per batch, not once per merge, so most of the hours it   counts are already saved; re-measure before building it.
+
+- **19ak-70e** (S, open): a hand run of `deploy.yml` (and a `hosted` re-run) still runs every part,
+  since `reach.mjs` treats any non-push event as a sweep. Rare now; worth a `parts` input if it is not.
 
 - **19ak-70f** (S, open): `mainhold.mjs` reads only `deploy.yml` runs, so since 19ak-70a a lab or
   browser check red on two narrow deploys stays held until a later deploy happens to run it green;
@@ -419,7 +411,6 @@ side-by-side reds) **shipped**, with the two reviewer nits on #504 (the stories 
   `GITHUB_TOKEN` completes into a new `workflow_run` event, so a second shortage is met too; if it
   does not chain, the one re-run still stands and the cap is simply never reached.
   - 2026-12-24, #2105: answered. Runs 51544220025, 51534034657 and 51461049491 each reached a third or fourth attempt by `macretry.yml`'s own asking, so a re-run made with the job's token does start the workflow again, and the cap of three is what ends it. The iPhone app loses its Mac the same way and is covered here.
-  - 2026-12-24, #2272: answered. Runs 51544220025, 51534034657 and 51461049491 each reached a third or fourth attempt by `macretry.yml`'s own asking, so a re-run made with the job's token does start the workflow again, and the cap of three is what ends it. The iPhone app loses its Mac the same way and is covered here.
 
 - **19ak-72b** (S, idea): Antigravity's foreman also re-runs red PR runs by hand up to attempt 3;
   with this in place it can leave a not-acquired cancel to `macretry.yml`.
@@ -430,7 +421,6 @@ side-by-side reds) **shipped**, with the two reviewer nits on #504 (the stories 
   under `## Found`, so the 10:17 PM fold never merges two items into one.
   - 2026-12-23, #2006: (2026-12-23, no code changed): blocked on editing a check (`scripts/planlog.mjs` is in `scripts/checks.json`, shard `logic`, `always: true`, and Antigravity never writes or edits checks; `npm run planlog` passes with no duplicate-id check) and deciding the rule over 24 existing duplicate `## Found` ids across 304 log entries on `origin/main` (14 cross-file: `46j-3`, `19ak-65b`, `19ak-65c`, `19ak-65d`, `8g-1`, `55-4`, `50j-3c`, `38w-3e`, `19ak-67e`, `38c-1a`, `50c-2i`, `50c-2j`, `19ak-70d`, `13-native-film-1`; 10 same-file). A Claude Code PR adding the duplicate-id check to `scripts/planlog.mjs` (choosing cross-file vs. same-file rules and how to grandfather or clean up the 24 existing duplicates) clears it.
   - 2026-12-23, #2097: (2026-12-23, no code changed): blocked on editing a check (`scripts/planlog.mjs` is in `scripts/checks.json`, shard `logic`, `always: true`, and Antigravity never writes or edits checks; `npm run planlog` passes with no duplicate-id check) and deciding the rule over 24 existing duplicate `## Found` ids across 304 log entries on `origin/main` (14 cross-file: `46j-3`, `19ak-65b`, `19ak-65c`, `19ak-65d`, `8g-1`, `55-4`, `50j-3c`, `38w-3e`, `19ak-67e`, `38c-1a`, `50c-2i`, `50c-2j`, `19ak-70d`, `13-native-film-1`; 10 same-file). A Claude Code PR adding the duplicate-id check to `scripts/planlog.mjs` (choosing cross-file vs. same-file rules and how to grandfather or clean up the 24 existing duplicates) clears it.
-  - 2026-12-23, #2272: (2026-12-23, no code changed): blocked on editing a check (`scripts/planlog.mjs` is in `scripts/checks.json`, shard `logic`, `always: true`, and Antigravity never writes or edits checks; `npm run planlog` passes with no duplicate-id check) and deciding the rule over 24 existing duplicate `## Found` ids across 304 log entries on `origin/main` (14 cross-file: `46j-3`, `19ak-65b`, `19ak-65c`, `19ak-65d`, `8g-1`, `55-4`, `50j-3c`, `38w-3e`, `19ak-67e`, `38c-1a`, `50c-2i`, `50c-2j`, `19ak-70d`, `13-native-film-1`; 10 same-file). A Claude Code PR adding the duplicate-id check to `scripts/planlog.mjs` (choosing cross-file vs. same-file rules and how to grandfather or clean up the 24 existing duplicates) clears it.
 
 - **19ak-67g** (S, open): a harness checked out from before the maclock bypass (`a92ee7ac`, #1677, 60
   merges back) waits on maclock while a deploy shard on the same Mac waits on ours: the startup bisect's
@@ -453,7 +443,6 @@ side-by-side reds) **shipped**, with the two reviewer nits on #504 (the stories 
   only with `open.oilLift`, so Comet, Galaxy, Cyberpunk and more ask for them unwaited; the
   plate's `plate blit bgra8unorm` and `plate/surfaceWrite` are not prewarmed (src/gpu/plate.ts).
   Fix in those two files once the open "58-2b" dish PR, which edits both, has landed.
-  - 2026-12-25, #2272: still red in all seven open-shard runs read (deploys 2139 to 2183): "every look   opens on only what the show waited for" on the same unwaited parts (`plate/plate blit   bgra8unorm`, `plate/surfaceWrite`, the lift and stir kernels' `:thin` variants), and on the Air   (2162, 2183) "no pipeline was built on a frame" for `fluid/mixBeadLay:rgba32float`. Deploy 2183's   open shard on the Air also had oillaid (Lava Lamp 15.06% against 18.09%), filmrate (2.79x   against 2.4x) and two domes lines red; read off the log, not looked into here.
 
 - **19ak-73e** (S, Claude, open): the Mac lines no merge can be blamed for yet, because the
   runner changed between their last green and first red (the shards alternate the Air and the
@@ -467,12 +456,10 @@ side-by-side reds) **shipped**, with the two reviewer nits on #504 (the stories 
   one read on the other Mac before a bisect.
   - 2026-12-23, #2050: "Go eases the rotation route" is the 28j-5 line; on the Air today it is 21 of 35   windows again. The Air's maclock queue waited 2 h 40 min behind deploy shards on the first try; a 6 h queue wait got in.
   - 2026-12-23, #2097: "Go eases the rotation route" is the 28j-5 line; on the Air today it is 21 of 35   windows again. The Air's maclock queue waited 2 h 40 min behind deploy shards on the first try; a 6 h queue wait got in.
-  - 2026-12-23, #2272: "Go eases the rotation route" is the 28j-5 line; on the Air today it is 21 of 35   windows again. The Air's maclock queue waited 2 h 40 min behind deploy shards on the first try; a 6 h queue wait got in.
 
 - **19ak-73f** (S): albumplate 37x-3 needs `window.chromaglassAlbum` declared in
   src/lib/checkHooks.ts and set by the album page; red since before #1990.
   - 2026-12-24, #2097: (2026-12-24, no code changed): blocked on 37x-3 not being built yet (no `src/lib/albumSheet.ts` or album page exists on `origin/main`; `scripts/checks.json:7647` runs `npm run albumplate -- --owed=carry` where `carry` is explicitly owed until 37x-3 ships, and #2050 ran `npm run albumplate` without `--owed=carry`). Declaring and setting `window.chromaglassAlbum` without a stub requires building 37x-3 (`docs/plan/37-marketing.md`, M–L, cross-domain across `src/lib`, `src/app`, `src/components/desk`, `src/components/phone`, and `remoteProtocol.ts`; an earlier 831-line attempt sits on `origin/backup/scratch-2026-11-29/agy-c34` at `825b2b7f6`). A dedicated 37x-3 PR (or passing `--owed=carry` in `docs/plan/needs/19ak-73-air-reads.md:6`) clears it.
-  - 2026-12-24, #2272: (2026-12-24, no code changed): blocked on 37x-3 not being built yet (no `src/lib/albumSheet.ts` or album page exists on `origin/main`; `scripts/checks.json:7647` runs `npm run albumplate -- --owed=carry` where `carry` is explicitly owed until 37x-3 ships, and #2050 ran `npm run albumplate` without `--owed=carry`). Declaring and setting `window.chromaglassAlbum` without a stub requires building 37x-3 (`docs/plan/37-marketing.md`, M–L, cross-domain across `src/lib`, `src/app`, `src/components/desk`, `src/components/phone`, and `remoteProtocol.ts`; an earlier 831-line attempt sits on `origin/backup/scratch-2026-11-29/agy-c34` at `825b2b7f6`). A dedicated 37x-3 PR (or passing `--owed=carry` in `docs/plan/needs/19ak-73-air-reads.md:6`) clears it.
 
 - **19ak-74a** (S, owner, open): `npm run ouzo` line 12, a drop at the middle dose reads 186
   against 90 to 185 on Louche (140 on #1872's parent): the dish's 3 mm middle holds more white.
@@ -483,11 +470,13 @@ side-by-side reds) **shipped**, with the two reviewer nits on #504 (the stories 
   chooses: read it flat, or a band for the dish. Its rate line reads 1.046 to 1.068 on the dish,
   under its 1.3 guard; the real fix is still 53-3k-1.
   - 2026-12-24, #2097: (2026-12-24, no code changed): blocked on an owner decision (`docs/plan/needs/19ak-74-owner-dish-reds.md`, `docs/plan/19-checks-build-plan.md:456`): since #1872 made dishes a clock glass, `scripts/joinpace.mjs` runs curved and line 1 reads 0.360 s at 60 steps a second against `JOIN_LEAST = 0.5` to `JOIN_MOST = 1.0`. The owner chooses whether to read this check flat (`plateCurve: 0`) or set a band for the curved dish; clearing that choice (and moving the check if chosen) unblocks it.
-  - 2026-12-24, #2272: (2026-12-24, no code changed): blocked on an owner decision (`docs/plan/needs/19ak-74-owner-dish-reds.md`, `docs/plan/19-checks-build-plan.md:456`): since #1872 made dishes a clock glass, `scripts/joinpace.mjs` runs curved and line 1 reads 0.360 s at 60 steps a second against `JOIN_LEAST = 0.5` to `JOIN_MOST = 1.0`. The owner chooses whether to read this check flat (`plateCurve: 0`) or set a band for the curved dish; clearing that choice (and moving the check if chosen) unblocks it.
 
 - **19ak-74c** (S, owner, open): rimdye line 4 on the dish, Oil Bodies lose 6.60 of the colour
   against 2.98 with them off (flat: 2.61 against 2.90, green). The rim's oil on a 1 mm rim.
-  - 2026-12-25, #2272: `npm run rimdye` line 4 is red on `main` and stays red here, unmoved by this   change: 7.35 gone with Oil Bodies on against 2.98 off at `main` (525d21a), 7.34 with this   partition (2026-12-25, SwiftShader). The other four lines pass on both.
+
+- **19ak-74d** (S, owner, open): bubbleround on the dish, ring 8.81 against the bar 8 (flat 11 of
+  11, ring 5.65). The spikes sit 0.86 to 0.94 of the bubble out, flat and dished alike, a little
+  higher dished (19ak-59, 38h-16c). With the bend fix the ring still reads 8.8 (1 red of 14).
 
 - **19ak-74f** (S, Claude, open): four timeouts, soapbreak (4:24 → 8 min), alcohol (7:22 → 14),
   soapheap (11:16 → 12) and driftrate (12). driftrate was stopped in its FINE control on
@@ -506,6 +495,12 @@ side-by-side reds) **shipped**, with the two reviewer nits on #504 (the stories 
   lens). Probe which lit pixels move the centroid before changing either side; the full check
   takes over 25 minutes with a second browser beside it, so run it alone.
 
+- **19ak-77b** (S, open, Claude): `scripts/standingreds.mjs` calls a red "new" when the shard only ran on the other Mac: deploy 2143's nine "new" reds were per-Mac reds after the shards swapped Macs (`checks.yml` asks only for the label `owner-mac`). Keep the standing list per Mac, by `runner_name`.
+
+- **19ak-77c** (M, open, Claude, needs the MacBook Pro): the Dawn-plate three (enginehelper, helperfilm, enginehop) are red on the MacBook Pro only, since deploy 2108, and always green on the Air. Lead, not confirmed: the helper's frame clock (`scripts/dawnplate-clock.mjs`) hands the engine frame times about 8.3 ms apart there, so `DrawGate.onceAnImage()` (`src/lib/drawGate.ts`) reads a 120 Hz screen and holds offers. Reading owed in `docs/plan/needs/19ak-77c-dawn-plate-mbp.md`.
+
+- **19ak-77d** (S, open, Claude): the other per-Mac reds, each to be dated per Mac before any fix. MacBook Pro only: "Lava Lamp's wax goes round". Air only: Classic's flow pace (filmrate 2.79x against 2.4), the grid move (3.01 against 2.5), the light press (pressfacets 0), thickness timing (8.096 ms), jitter.
+
 - **19ak-77e** (S, open, Claude): once no open pull request carries a red `Main not held red`, take the answering out of `mainhold.mjs --post` and the `statuses: write` permission out of `hold.yml`.
 
 - **19ak-79** (S, open): `npm run lampzero` does not finish in a cloud session, so a cloud
@@ -520,52 +515,3 @@ side-by-side reds) **shipped**, with the two reviewer nits on #504 (the stories 
 - **19ap-8** (S, open): `scripts/harnessreap.mjs` leaves its tiny test servers running. About 70
   `node -e … createServer` processes with no parent were on the Mac on 12-24. Stop each one when the
   self-test ends, including when it fails.
-
-- **19ak-77f** (S, open, Claude): the five checks red on the Air only (filmrate, the grid move, the light press, thickness timing, jitter) have no reading on the MacBook Pro since the shards moved there. Read the first nightly sweep that runs the MacBook Pro's shards: its report lists them as red with no earlier reading on its Mac if they are red there. Green there, they were the Air's load and close; red there, each gets its own item.
-
-- **19ak-77g** (S, open, Claude): on the MacBook Pro "The WebGPU smoke" was new at deploy 2143 (green on deploy 2126); not read.
-
-- **19ak-77h** (S, open, Claude): `npm run quick` runs `npm run macshell -- --core` for a change to `scripts/dawnplate-app.ts` and it is red at once in a cloud session, "Swift is installed": it should say the check needs Swift and name the pull request's own job, not count a red.
-
-- **19ak-87** (S, Claude, open) `PW_WEBGPU=1 npm run phone` does not reach its end on a cloud machine. Three full
-  runs on 2026-12-25, with no line red in any of them: two stopped at the reload before the score panel
-  (`scripts/phoneTabs.mjs`, 8 s for a page load) and one at a tap in Play, landscape (60 s). The plate drawn in
-  software starves the page: a reload with two plates up took 17.9 s, then over 60 s, against 50 ms with
-  no plate drawn. Longer waits would not settle it. The likely fix is to close or pause the first page's
-  plate while the second is read, and to stop the plate before a reload.
-
-- **19ak-88** (S, Claude, done here) the text edges above. The launch option changes how the check's
-  browser draws, and the owner agreed to it on 2026-12-25.
-
-- **19l-4a** (S, open): "it lets the lamp through rather than painting light on top" flips on a Mac:
-  same commit, a minute apart, thick over thin 1.09 (FAIL, bar over 1.15) then 1.28 (ok). Until
-  now it was recorded red only on software (§19l-4). Find what differs between takes (which pixels
-  are lit, how developed the plate is) before trusting either answer; the bar stays.
-
-- **19ak-83b** (S, open): `scripts/deploygate.sh` still works out whether a merge's checks may be
-  skipped, and nothing asks it that any more. Retire that half once a week of batched runs is read.
-
-- **19ak-83c** (S, open): the last merges of a burst, fewer than five and inside 30 minutes of a
-  suite's start, wait for the next merge or the nightly sweep. If a week's record shows a red found
-  only at night because of it, ask again on a schedule.
-
-- **19ak-84** (S, Claude, done here) `src/lib/README.md` carried its Fluid physics paragraph twice
-  since #2091 (two copies of one 17 KB line, each with additions the other lacked), and #2208
-  took the file to 102,440 bytes, 40 over the 100 KB limit with no ceiling, so `npm run sizes`
-  was red on every pull request that touched it. The two copies are folded into one that keeps
-  every word of both (`beadFlow`, `sheetHold` and the `sampleBeadFlow` re-export from the older
-  copy; the Faraday cubic and streaming names and the thermal viscosity ratios from the newer):
-  102,536 bytes on this branch before, 85,660 after; `npm run readmes` 0 exports unmatched.
-  Open: a line in `readmes` that fails on a paragraph heading that appears twice in one README.
-
-- **19ak-85** (S, Claude, landed by #2181) Three merges within the hour each put a check in lab part `lab48`
-  (#2222 `bubbleraft` 0.7 min, #2234 `bubblelevel` 3, #2233 `caustics` 2.2); each was under the 18 minute
-  line by itself, together they read 18.4, so `npm run checks` went red on main and on every PR's `Measure · logic`.
-  `caustics` moves to `lab6` (13 to 15.2 min; `lab48` 18.4 to 16.2). Before: `1 FAIL`; after: `all ok`,
-  fullest `lab36` 18. The first try moved both `bubbleraft` and `caustics` to `lab47` (12 min then); twenty
-  minutes later #2183 put `guestpad -- --glass` (6 min) in `lab47` on main, and the merge read `lab47 20.9`.
-  `lab6` is the part two other open PRs (#2181, #2194) already moved `caustics` to, so the line was the same
-  in all three; #2181 landed first, the merge of main took its line with no conflict, and this PR now changes
-  no part at all. Open: the line is only read against one PR's
-  own manifest, so two PRs that pick the same part still meet on main (it happened twice in one hour here);
-  a part's room could be read against open PRs too.

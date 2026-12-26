@@ -44,26 +44,26 @@ After step 9: per-step amounts made twice as hard at 120 steps a second (46e-7).
 | 13b | **120 Hz in the Mac app: two one-hour probes on the M5 Max's first day.** The private WebKit preference that lifts the 60 Hz cap (WebKit 294338), and the `offthread` worker page loaded in the Mac app. The Metal benches stay synthetic job chains. No "real step encoded in Metal": that is a port of the solver, which 52-13b rules out, and H2c-1 showed job fees are inside the noise. | whether 120 Hz needs native drawing | S | 0 | the M5 Max | 52-13b with 13.8b; 13-native-7 |
 
 - **53-12d-1 (partly shipped — first piece of `53-12d`, 88 → 80 asked, 86 → 78 ledger):** deferred pipelines unasked on Classic (`scaleDye:rgba32float`, `mgZero`, and the old-plate current kernels `currentForces`, `curDivergence`, `curPressure`, `curGradient` behind `open.thinGap`), fused `mixRelax` into `mixUpdate` and `bodyLay` into `bodyLand`, and avoided the extra `scaleDye:dye` + second `bodyUnspread` dispatch in `disperseDye`. `openingtime --bar --runs 1 --owed=count` stays with `--owed=count` until the remaining items hit `<= 52`.
-  - 2026-12-25, #2272: its line reads "88 → 80 asked"; main read 88 again on 2026-12-25 before this change   (the ledger 83), so later work added what it took out.
-- **53-12d-4e** (S, open): in a cloud session the opening now always reaches `PREPARE_TIMEOUT_MS` on
-  main (71 of 71 compiled, then 9.25 s of first uses cut at 30 s). The count does not depend on it, and
-  the check fails an opening cut in the middle of its compiles, but the first step's seconds there say
-  the cap and nothing else.
-  - 2026-12-25: part 5 on the Mac names, asked for and not waited for: Classic the plate's blit; Comet blit,   `stirSource`, `stirFlow`, `hsLiftSource`, `hsLiftRelax`; Galaxy `stirSource`, `stirFlow`, `hsLiftRelax`; Cyberpunk   `surfaceWrite`, blit, `hsLiftSource`, `hsLiftRelax`; Acid Trip blit, `hsLiftSource`, `hsLiftRelax`; Bass Drop blit,   `stirSource`, `stirFlow`, `hsLiftRelax`. Waited for and asked for by none: the air's splat, `mixUpdate`, `filmAdvect`.
-
-- **53-12d-4g** (S, open): levelling starts about 8 s after the first step, where it was 1.2 to 1.4 s before
-  more parts were put behind the show; it is last in that queue. The film shows no pop when it starts
-  (3.8 s in that opening), so moving it up is for the look being whole sooner, not to hide a jump.
-
-- **53-12d-4h** (S, open): every cold opening on the Mac has one gap of 217 to 250 ms about 0.04 s after the
-  first step, on main as well, and the colour's diffusion starts with a gap of 33 to 50 ms. Find what holds
-  the frame.
-
-- **53-12d-4i** (S, open): in Lava Pop the drops can be seen to start moving all at once, about 0.09 s after
-  the oil's own pull (`capCurve`, `capSpread`, `capVote`, `capFace`) is built, 0.77 s after the first step. The
-  timing points to those parts but it is one film, not proof: film it again with their start held back and see
-  whether the motion moves with it. If it does, build them before the first step (four pipelines, and the
-  bar has room for one) or ease the pull in from nothing over its first half second.
+- **53-12d-4 (open, remaining piece of `53-12d`):** Trim `surfaceHeight` (10 pipelines in Classic's ahead list) and slump/carry format variants until `node scripts/openingtime.mjs --bar --runs 1` asks at most `52` pipelines before Classic's first step, then remove `--owed=count` in `scripts/checks.json`.
+  - 2026-12-17, #1653: The ≤52 pipelines bar is 53-12d-4's, untouched here: the display is one pipeline   whichever way it compiles.
+  - 2026-12-17, #1698: The ≤52 pipelines bar is 53-12d-4's, untouched here: the display is one pipeline   whichever way it compiles.
+  - 2026-12-18, #1716: Classic's asked count before its first step (`openingtime --bar`) should read two fewer   wherever both kernels were in the ahead list; read on main's Mac run, not here.
+  - 2026-12-17, #1772: The ≤52 pipelines bar is 53-12d-4's, untouched here: the display is one pipeline   whichever way it compiles.
+  - 2026-12-18, #1772: Classic's asked count before its first step (`openingtime --bar`) should read two fewer   wherever both kernels were in the ahead list; read on main's Mac run, not here.
+  - 2026-12-17, #1792: The ≤52 pipelines bar is 53-12d-4's, untouched here: the display is one pipeline   whichever way it compiles.
+  - 2026-12-18, #1792: Classic's asked count before its first step (`openingtime --bar`) should read two fewer   wherever both kernels were in the ahead list; read on main's Mac run, not here.
+  - 2026-12-17, #1822: The ≤52 pipelines bar is 53-12d-4's, untouched here: the display is one pipeline   whichever way it compiles.
+  - 2026-12-17, #1671: `fluid/upsampleDelta:r32float` is waited for by a look and asked by none in the   cloud run (on the Mac run it was `marangoniFlux` and `filmAdvect`): candidates to move behind.
+  - 2026-12-18, #1822: Classic's asked count before its first step (`openingtime --bar`) should read two fewer   wherever both kernels were in the ahead list; read on main's Mac run, not here.
+  - 2026-12-17, #1937: The ≤52 pipelines bar is 53-12d-4's, untouched here: the display is one pipeline   whichever way it compiles.
+  - 2026-12-17, #1937: `fluid/upsampleDelta:r32float` is waited for by a look and asked by none in the   cloud run (on the Mac run it was `marangoniFlux` and `filmAdvect`): candidates to move behind.
+  - 2026-12-18, #1937: Classic's asked count before its first step (`openingtime --bar`) should read two fewer   wherever both kernels were in the ahead list; read on main's Mac run, not here.
+  - 2026-12-17, #2006: The ≤52 pipelines bar is 53-12d-4's, untouched here: the display is one pipeline   whichever way it compiles.
+  - 2026-12-17, #2006: `fluid/upsampleDelta:r32float` is waited for by a look and asked by none in the   cloud run (on the Mac run it was `marangoniFlux` and `filmAdvect`): candidates to move behind.
+  - 2026-12-18, #2006: Classic's asked count before its first step (`openingtime --bar`) should read two fewer   wherever both kernels were in the ahead list; read on main's Mac run, not here.
+  - 2026-12-17, #2097: The ≤52 pipelines bar is 53-12d-4's, untouched here: the display is one pipeline   whichever way it compiles.
+  - 2026-12-17, #2097: `fluid/upsampleDelta:r32float` is waited for by a look and asked by none in the   cloud run (on the Mac run it was `marangoniFlux` and `filmAdvect`): candidates to move behind.
+  - 2026-12-18, #2097: Classic's asked count before its first step (`openingtime --bar`) should read two fewer   wherever both kernels were in the ahead list; read on main's Mac run, not here.
 
 - **53-12b audit (2026-12-06, `origin/main` `815a12f6`, no source, check, or Mac-app code changed):** still open; no code or check changes made here because `53-12b` hits four blockers owned by Claude Code / the owner:
   1. *Open upstream dependency (`53-2b` / `14aa-4`):* `53-12b` lists `Needs: 2b`, and `53-2b` is still open on `origin/main` (blockers recorded in PR `#1237`). `QualityGovernor` (`src/lib/governor.ts`) still drops the step rate (`60 → 30`) before stepping down a rung (`slow` / `dropping`), and `npm run rungs` (`165/165`) + `npm run carrycap` (`12/12`) enforce that policy.
@@ -96,8 +96,7 @@ Remaining page-quietening and worker-decision items split from `53-13` (2026-12-
   - 2026-12-17, #1937: 46j's remaining sites (`FluidSimulation.step`/`deriveStep`, `sourceSettings`,   `makeStatusPublisher`, `UniformPack.scalar`/`get`, `rowsToWrite`, `SongShape.update`,   `BeadPacker.packBeads`, and the `screenrange` change) are still owed eargc lines; this PR   does the plate's uniforms and the bar grid's bar only.
   - 2026-12-17, #2006: 46j's remaining sites (`FluidSimulation.step`/`deriveStep`, `sourceSettings`,   `makeStatusPublisher`, `UniformPack.scalar`/`get`, `rowsToWrite`, `SongShape.update`,   `BeadPacker.packBeads`, and the `screenrange` change) are still owed eargc lines; this PR   does the plate's uniforms and the bar grid's bar only.
   - 2026-12-17, #2097: 46j's remaining sites (`FluidSimulation.step`/`deriveStep`, `sourceSettings`,   `makeStatusPublisher`, `UniformPack.scalar`/`get`, `rowsToWrite`, `SongShape.update`,   `BeadPacker.packBeads`, and the `screenrange` change) are still owed eargc lines; this PR   does the plate's uniforms and the bar grid's bar only.
-  - 2026-12-17, #2272: 46j's remaining sites (`FluidSimulation.step`/`deriveStep`, `sourceSettings`,   `makeStatusPublisher`, `UniformPack.scalar`/`get`, `rowsToWrite`, `SongShape.update`,   `BeadPacker.packBeads`, and the `screenrange` change) are still owed eargc lines; this PR   does the plate's uniforms and the bar grid's bar only.
-- **53-13-4** — **Shipped** 2026-12-25, #2272 (`docs/plan/log/2026-12/25-53-13-4-offthread-real-app.md`). *(needs `46h` `#1203`, `46p` `#1205`, `53-13-1..3`; S)*: Re-run `npm run offthread` against the **real page** (simulated band + fader / Go fade on the app, vs `scripts/offthread.mjs`'s synthetic `14.3 ms × 10/s + 636 KB/frame` probe; on `origin/main` `0cbac9bf` at 30/s refresh the synthetic probe measured `21.8 → 14.3 ms late at the 95th`) to decide `50d = 52-12`.
+- **53-13-4** *(needs `46h` `#1203`, `46p` `#1205`, `53-13-1..3`; S)*: Re-run `npm run offthread` against the **real page** (simulated band + fader / Go fade on the app, vs `scripts/offthread.mjs`'s synthetic `14.3 ms × 10/s + 636 KB/frame` probe; on `origin/main` `0cbac9bf` at 30/s refresh the synthetic probe measured `21.8 → 14.3 ms late at the 95th`) to decide `50d = 52-12`.
   - **53-13-4 audit (2026-12-06, `origin/main` `cabe93ca`, no source or check code changed):** still open; no source or check code changed here because all prerequisites and decisions remain open:
     1. *Unmerged prerequisites (`Needs: 46h #1203, 46p #1205, 53-13-1..3`):* on `origin/main` (`cabe93ca`), `#1203` (`46h`, `CONFLICTING`), `#1205` (`46p`, `CONFLICTING`), and `#1278` (`53-13-1`, `MERGEABLE`, `ready-for-review`, `owed-claude`) are still open PRs, and `53-13-2` / `53-13-3` are still open in this file.
     2. *Check ownership & real-page gap (`scripts/offthread.mjs`):* `scripts/offthread.mjs` only drives an in-memory synthetic page (`http://localhost/offthread`, `14.3 ms × 10/s + 636 KB/frame`) and has no real-page simulated-band + fader / Go-fade mode; adding or modifying checks is Claude Code's alone (`AGENTS.md`, `docs/handoff.md`).
@@ -112,22 +111,9 @@ Safari and iPhone by the vendors' tables. Using them also shifts the plate's bit
 Stages D to H, the slots, the physics queue's table, what was left out and the sources are in
 `53-speed-then-visuals-2.md`.
 
-- **53-13-4a** (S, a Mac): the longest gap between plate frames is often longer with the engine in
-  the worker (20.5 against 50.3 ms under the band at 256², 125.8 against 197.6 ms at 512²), though no
-  frame of the worker's starts more than 17.4 ms late. A frame that starts on time and a gap of three
-  refreshes means refreshes the worker was never called for, or chose to skip: read the draw gate's
-  answers and the worker's own refresh stamps over a gap on an idle Mac before 50d-5f.
-
-- **53-13-4b** (S): a Go fade re-renders the App about 31 times a second for its whole length, against
-  under one a second on the band alone, and that is the load where the page misses 90% of its frames
-  and the worker still misses half. The fade's steps could reach the engine without passing through
-  React state, as the band's modulation does. It helps both arms, so it is worth doing whatever is
-  decided about the worker.
-
 - **53-3k-2** (S to M, idea): a narrower spread at sixty itself, for a sharper pull and faster
   joins everywhere. The pace is set by the spread, not the step, so this needs a stabler step
   than Hysing's (the pressure-coupled one 53-3k-1 first named); judged on looks, not pace.
-  - 2026-12-25, #2197: 2026-12-25: stays an idea. A narrower spread at sixty needs the stabler,   pressure-coupled tension step first and is judged on looks; nothing to build in this lane.
 
 - **53-22b** (M, open): build the gear drop to 53-22a's spec (§53 row 22's "a rotating field" is
   replaced by this; the table row carries no id the fold can note on, so the spec stands here).
@@ -163,9 +149,6 @@ Stages D to H, the slots, the physics queue's table, what was left out and the s
   tooth (25.7 degrees at 7) per 10-step read: a build that turns faster reads more often. On main every arm stays round because the
   gear keys do nothing yet: that is the owed signature (A-E all under 0.03), so a build that grows
   the wrong teeth reads red as "built and misses", not owed. About 6 to 9 minutes on SwiftShader.
-  - 2026-12-25, #2272: stays open. Build it on the thin-gap flow, not the plain plate: the coil field on should bring the thin-gap flow on by itself (the apparatus is a Hele-Shaw cell; `fluid.ts` decides `want` from `p.thinGap` alone today, and the lab awaits `prepareThinGap()` only when a step's overrides carry `thinGap`), so the check's plate does not change. What is left after that is the strong arm: on the check's drop it leads 5 where the bar wants 6 to 8, the laid seed of mode 7 is ten times smaller than its neighbours' (0.0004 against 0.003 to 0.005), the soft edge is about 8 cells wide against a 14-cell wavelength at k = 7, and the drop drifts (mode 1 is unstable in the paper too, slowly). The field belongs beside `phaseCapillary` in that flow's own units.
-  - 2026-12-25, #2272: tried and measured not to work, so not to be tried again: the field on the plain plate's inertial flow in either force form; more gain; a sharp disc on either flow; waiting for Cahn–Hilliard to sharpen the laid drop. Bolting a Darcy drag onto the plain plate was reasoned out, not run: the drag that tames A starves B.
-  - 2026-12-25, #2272: the two dials, the phone sliders and `docs/guide.md` are still owed with the build. If the strong arm cannot reach 6 to 8 on the check's drop inside its 240 steps, the drop or the window is the owner's to change; no bar moves otherwise.
 
 - **53-24a** — **Shipped** 2026-12-17, #1674 (`docs/plan/log/2026-12/17-53-24-mitsubaref.md`). (S): Ship the Mitsuba 3 linear-light reference tool (`53-24` part 0) and record the baseline optical gaps between `lab.scene()` and the physical render on Classic (`seed=1`):
   - **Mean exposure & lamp throw** (`0.138598` ours vs `0.323429` Mitsuba; `per-pixel rel diff median = 0.471486`, `p95 = 0.846479`): ours is ~`2.33x` darker overall (`[0.4835, 0.0435, 0.0652]` vs `[0.8469, 0.1798, 0.2046]`), with stronger off-axis falloff across the dish while Mitsuba's `0.22 m` disk lamp stays near-uniform (`exposure as a meter`, `light past the lamp`).
@@ -180,4 +163,3 @@ Stages D to H, the slots, the physics queue's table, what was left out and the s
   - 2026-12-17, #1937: Existing `src/` shaders, checks, and `PLAN.md` stay untouched (no phone change: developer tool). Python 3.9–3.14 works with `pip install mitsuba numpy`; `MITSUBA_PYTHON` overrides Python discovery when system `python3` lacks `mitsuba`.
   - 2026-12-17, #2006: Existing `src/` shaders, checks, and `PLAN.md` stay untouched (no phone change: developer tool). Python 3.9–3.14 works with `pip install mitsuba numpy`; `MITSUBA_PYTHON` overrides Python discovery when system `python3` lacks `mitsuba`.
   - 2026-12-17, #2097: Existing `src/` shaders, checks, and `PLAN.md` stay untouched (no phone change: developer tool). Python 3.9–3.14 works with `pip install mitsuba numpy`; `MITSUBA_PYTHON` overrides Python discovery when system `python3` lacks `mitsuba`.
-  - 2026-12-17, #2272: Existing `src/` shaders, checks, and `PLAN.md` stay untouched (no phone change: developer tool). Python 3.9–3.14 works with `pip install mitsuba numpy`; `MITSUBA_PYTHON` overrides Python discovery when system `python3` lacks `mitsuba`.

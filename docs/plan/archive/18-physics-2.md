@@ -255,6 +255,3 @@ and a stream held on the plate, lay their colour with their own volume; story in
 - **18g-8f** — **Shipped** 2026-12-23, #2055 (`docs/plan/log/2026-12/23-18g-8e-two-edge-rim.md`). (S, open): any edge rule keyed on the cell next to the rim's p′ reads a discretisation
   artefact (half a cell's Darcy drop, smaller on a finer grid). A real edge criterion needs the edge's
   own pressure (an obstacle condition on the rim face: shut while p < hold, p = hold while spilling).
-- **18g-8h** — **Shipped** 2026-12-25, #2272 (`docs/plan/log/2026-12/25-three-stuck-checks.md`). (S, open): lavaround's guard control: `let g = vec2f(-8.0, 8.0);` appears three times in
-  wgsl/fluid/oil.ts (mixUpdate, a comment, mixPhase), and scripts/lavaround.mjs's GUARD swap
-  wants exactly one, so its guard-off control likely throws on main.

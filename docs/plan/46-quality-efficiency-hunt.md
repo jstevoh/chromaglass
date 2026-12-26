@@ -59,11 +59,11 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
   count only rows that were measured as catches (a row with no twin in the other run no longer
   does), and the same-tree and rounding controls need rows to pass.
 
-- **46-0c-e** (S, open): a song render asked for before the next live frame draws with the settings from before the last change. `src/engine/frame/fold.ts` takes the page's settings only on a live frame, and a render keeps what the last one left: advection halved and rendered at once drew all its frames at 0.45. On a GPU the gap is a sixtieth of a second and nobody reaches it by hand; a script or a deep link that sets and renders in one breath does. The check waits three live frames. A render could take the settings itself as it starts.
-
-- **46-0c-f** (S, open): in the app too, the whole display (every look's effects in one shader) takes software WebGPU's process down at its first draw (exit 11, four runs in four), as 19ak-49 found in the lab. An app check in a cloud session must open the page on the look it reads (`?look=`), never lay a second one. The header of `scripts/render-app.mjs` still says that the app reads nothing back on software WebGPU; opened this way, with `PW_PRESENT=1`, it does, so that check may run in the cloud.
-
-- **46-0c-g** (S, open): `FrameDigest` leaves out the clocks of the moiré, the cut gels, the lumia, the wander, the shutters, the lamp rack, the beat's phase and the flow rate, so a loop that runs one of them a few percent slow is judged by ten pictures alone.
+- **46-0c-c** (S, open): samelook's control "the two trees ran their own programs" read FAIL on this tree: `src/lib/plateAreas.ts` is one
+  of the lab's inputs and changed, but the lab's bundle came out byte-identical, because what 25h-5 adds there
+  (saved copies' origins) is never reached from the lab's entry and esbuild drops it. The control assumes that a
+  changed input always changes the bundle; it is not a look change. Left as it is. Gap: the control could compare the bundle only for
+  inputs that reach its output (esbuild's metafile `bytesInOutput`).
 - **46-2 · A named shortcut in the guard:** samelook steps each look with the step
   parameters that share a name with its settings, because the app's own mapping from a
   look's settings to a step lives inside `LiquidVisualizer.tsx` and the lab cannot call it.
@@ -83,7 +83,9 @@ Antigravity builds; Claude writes the checks; Antigravity never writes or loosen
   scatter nobody has measured: at ±0.1 ms main's governor all but passes. A browser keeps a
   frame or two in flight and a ProMotion panel changes its own rate. Record the rAF stamps
   on the owner's 120 Hz screen (`npm run stutter`, 46c) and replay those.
-  - 2026-12-25, #2288: stays open for the recording. The replay takes a second frame in flight and a recorded   screen; `docs/plan/needs/46e-2-screen-stamps-mbp.md` is the Mac run that makes one.
+- **46e-6 · Found:** a plate drawing 8 ms and stepping 7 (on-time 144 Hz frames of two and three
+  refreshes) gives sixty up at 4.0 s through the loop, "dropping", on main's line as on 46e's:
+  a miss counted in the opening. Costs no picture and no step; find which frame it is.
 - **46e-7e · Shipped (#1600, 2026-12-14): thirty's dt ceiling.** `dtCeiling` kept a step's dt
   at 0.05 at thirty as at sixty, so past Speed 0.125 (the dial goes to 0.3) a plate stepping at
   thirty ran at that ceiling, half as far a second as at sixty, and dried at that pace. Now the
@@ -279,8 +281,10 @@ again ten times a second for three meters and a percentage.
   - 2026-12-19, #1937: **46j-2c audit (2026-12-19, no code changed)**: blocked on `56-1b-2` (`56-1h` curved-segment kernel) which is held under `56-1k` awaiting an owner decision to reopen Vortex Rings; without `56-1b-2`, swapping `ringLength` to `hypot3` shifts the unstable `a = R/22.5` trajectory in `npm run vortexrings` `(b)` (`-20.62%` / `-11.90%` on Mac, `-11.3%` / `-12.3%` on Linux CI in `#1710`, failing `< 12%`), and `vortexFilaments.ts` does not run while `VORTEX_ON_HOLD` is active. Reopening `56-1` and shipping `56-1b-2` (or deciding to decouple `46j-2c` from the hold) clears it.
   - 2026-12-19, #2006: **46j-2c audit (2026-12-19, no code changed)**: blocked on `56-1b-2` (`56-1h` curved-segment kernel) which is held under `56-1k` awaiting an owner decision to reopen Vortex Rings; without `56-1b-2`, swapping `ringLength` to `hypot3` shifts the unstable `a = R/22.5` trajectory in `npm run vortexrings` `(b)` (`-20.62%` / `-11.90%` on Mac, `-11.3%` / `-12.3%` on Linux CI in `#1710`, failing `< 12%`), and `vortexFilaments.ts` does not run while `VORTEX_ON_HOLD` is active. Reopening `56-1` and shipping `56-1b-2` (or deciding to decouple `46j-2c` from the hold) clears it.
   - 2026-12-19, #2097: **46j-2c audit (2026-12-19, no code changed)**: blocked on `56-1b-2` (`56-1h` curved-segment kernel) which is held under `56-1k` awaiting an owner decision to reopen Vortex Rings; without `56-1b-2`, swapping `ringLength` to `hypot3` shifts the unstable `a = R/22.5` trajectory in `npm run vortexrings` `(b)` (`-20.62%` / `-11.90%` on Mac, `-11.3%` / `-12.3%` on Linux CI in `#1710`, failing `< 12%`), and `vortexFilaments.ts` does not run while `VORTEX_ON_HOLD` is active. Reopening `56-1` and shipping `56-1b-2` (or deciding to decouple `46j-2c` from the hold) clears it.
-  - 2026-12-19, #2272: **46j-2c audit (2026-12-19, no code changed)**: blocked on `56-1b-2` (`56-1h` curved-segment kernel) which is held under `56-1k` awaiting an owner decision to reopen Vortex Rings; without `56-1b-2`, swapping `ringLength` to `hypot3` shifts the unstable `a = R/22.5` trajectory in `npm run vortexrings` `(b)` (`-20.62%` / `-11.90%` on Mac, `-11.3%` / `-12.3%` on Linux CI in `#1710`, failing `< 12%`), and `vortexFilaments.ts` does not run while `VORTEX_ON_HOLD` is active. Reopening `56-1` and shipping `56-1b-2` (or deciding to decouple `46j-2c` from the hold) clears it.
 
+- **46j-2d-b**: four files keep per-frame `Math.hypot` because an open PR owns them: `src/components/phone/PhonePlay.tsx` (#1764), `src/gpu/fluid/inputs.ts` (#1671), `src/lib/vortexFilaments.ts` (#1778), `src/gpu/uniforms/plateUniforms.ts` (#1712). Swap them once those merge; the linthypot table holds them.
+
+- **46j-4e** (S, open): when a live species snapshot (`snap && poured`) is passed to `BubbleField`, `sampleRingLiquid` already carries an inlined `liquidAtCell` (426 bytes, 691 in all), so `commit` (280) still falls outside the 920-byte budget in `stepBubbleMerges` (`691 + 152 + 67 = 910`). `commit` takes no float arguments and returns `void`, so it allocates nothing there; folding it into `stepBubbleMerges` would only be needed if it moves onto a hot per-pair path.
 - **46l · Taps the display takes and throws away** (S each): the milk's five taps a layer
   where the lamp ground is off (ten a pixel on Classic); the ferrofluid dome's curvature
   loading again the four neighbours it holds; the projector's `scene` sample overwritten
@@ -314,7 +318,6 @@ again ten times a second for three meters and a percentage.
   `framereads`, `framegroups`, `encode`, `samelook`.
 
 - **46n-pour**: after #1828, `npm run submits` counts 11 (cloud) to 24 (CI) `pour` submits in the Classic frames it watches; none on 81fa0c1 or f4eacd3. The 46n line was already red before (add liquid drop and add mix submits, CI on a33c74c 12-20), so #1828 adds to a red, it does not start one. Likely the early `syncLook` before the first grid opening a held rung, which lays the look again on a new solver inside the counted window.
-  - 2026-12-25, #2272: (2026-12-25, no code changed): blocked on non-reproduction on `origin/main` (`a33d89060`) and the suspected `syncLook()` cause being a no-op in `scripts/submits.mjs`. Local Air Metal (`SUBMITS_DEBUG=1 node scripts/submits.mjs` on `a33d89060`): `ok   46n: a Classic frame submits only what it needs, its steps, its delta flushes and itself (step, deltas, frame), one frame submit, at most two steps (SwiftShader steps about once a frame) and a flush a step and one more, and Poster's hands flush — nothing else over 24 frames; at most 3 a frame; Poster flushed 24 times`, `5/5 checks passed`. Nine of nine completed CI runs since `5a4c720` (12-21..12-25, including five consecutive Linux SwiftShader `sweep.yml` runs `51439478846`, `51607352183`, `51636812529`, `51717953009`, `51743820098`) also passed `5/5 checks passed` with `nothing else` and `at most 3 a frame` (Classic `pour` only appeared in `f568c4c` run `50682940784` job `156392691161`: `also pour 24, add liquid drop 2, add mix 1 over 23 frames; at most 18 a frame`, while `a33c74c` run `50605813243` job `156150933610` before #1828 had `also add mix 2, add liquid drop 2 over 23 frames; at most 7 a frame`, and `5a4c720` run `50717773012` job `156524902145` had `pour 6` only in Poster). In `scripts/submits.mjs`, `browser.newPage()` starts with empty `localStorage` and `?look=classic` sets `OPENING_LOOK = 'classic'` (`src/app/shared.ts:144`), so `syncLook()` at `src/engine/frame/loop.ts:172` returns immediately (`look === currentLook === 'classic'` in `src/engine/governor.ts:189`), and `attachSolver()` (`src/engine/start.ts:416`) never calls `layPlate`, `doseLiquid`, or `pour`; reverting #1828's `syncLook()` would break `47p-7c-2x` without fixing anything. Classic leaves Evolve on (`automateRate: 0.06`, `src/presets.ts:75`), which can occasionally trigger `drop` + `doseLiquid` during the 23-frame window; if a deterministic 0-extra-submit Classic window is wanted, a Claude Code PR should decide whether to add per-frame logging or freeze Evolve in `scripts/submits.mjs` (or capture a fresh SwiftShader repro of `at most 18 a frame`).
 - ~~**46p · The remote's whole snapshot, serialised every 80 ms with no phone** (M):~~ **shipped** (`src/app/remoteSnapshot.ts`, `src/app/useRemote.ts`, `src/hooks/useRemoteLink.ts`, `src/lib/remoteProtocol.ts`, `src/components/RemoteControl.tsx`, `server/remote-server.js`, and lazy `subscribe*`/`read*` store exports in `src/app/*Now.ts`, `src/lib/liveShow.ts`, `src/lib/liveStandby.ts`): nothing is subscribed to, built, stringified, or sent while no peer (phone, assistant, or TV) is connected; once connected, `diffRemoteState` sends versioned deltas (`applyRemoteState` on `RemoteControl`, relay `displayStates` cache serves late-joining peers a full snapshot once and translates for legacy/assistant peers, preset/set/song/bench/sequencer lists keep stable references across settings changes). Measured 30 s with the simulated band + fader sweep (`scratch/measure-46p.mjs`): with no phone connected `301` → `0` snapshots stringified/sent (`17.90 ms` → `0.00 ms`, `7,070,180` → `0` bytes); with one remote connected over 15 s `234,837.7` → `848.4` bytes/s (`19.70 ms` → `1.10 ms` stringify). Landed by Claude Code as the PR that "lands #1205", with the three problems of the 12-06 review fixed: the phone folds each state message outside a React updater (StrictMode ran the old updater twice and dropped deltas it recorded as applied), a removed setting or state part goes as a whole snapshot (a delta only adds, so a dropped key stayed on the phone and in the relay's copy), a released slider's own value is let go a second after the finger lifts if the laptop never echoes it, and a phone that drops a delta asks the relay for a `resync`. Check `npm run remotedelta` (30 lines, node only: the protocol, the phone's fold, the laptop's real builder, the relay; its first 18 lines were 6 red on #1205's own head). **Open:** 46p-2, the idle line (no state built, stringified or sent with no peer) as a check: the branch measured it with a throwaway script, `301` → `0`, and only the relay half is asked by `remotedelta`; the released slider let go after a second (`releaseLater` in `RemoteControl.tsx`) has no check either, and wants one in `npm run phone`. 46p-3: with two display tabs open each numbers its own versions and the relay keeps one copy (the last display added), so a phone answering one display's deltas with a resync is served the other's state; a delta should name its display and the relay answer from that display's copy (the resync is held to once a second per phone meanwhile, so this costs at most one whole state a second, not one a frame).
 - **46q · For the owner's eyes, not built without them:** `backdrop-blur` over the moving
   plate (the phone's dock, the top bar, the music player, the cue bar) is composited again
@@ -388,24 +391,13 @@ again ten times a second for three meters and a percentage.
   - 2026-12-17, #1937: Their Mac reading is queued in   `docs/plan/needs/`; the item stays open until a Mac's log is read into a log entry.
   - 2026-12-17, #2006: Their Mac reading is queued in   `docs/plan/needs/`; the item stays open until a Mac's log is read into a log entry.
   - 2026-12-17, #2097: Their Mac reading is queued in   `docs/plan/needs/`; the item stays open until a Mac's log is read into a log entry.
-  - 2026-12-17, #2272: Their Mac reading is queued in   `docs/plan/needs/`; the item stays open until a Mac's log is read into a log entry.
 
 - **46u-b** (S, open, Mac): on the Air at `6bc42b922` comet and saffron-lace now read the lean
   display equal to the whole one, but the full table has three others off: milk-marble (plate, 3
   of 35 effects kept) 1 of 102400 bytes, red-cabbage (plate, 5 of 35) 1 byte, roy (closeup, 2 of
   35) 3 bytes. Same question as 46u: which gate's folding moves Metal's sum.
 
-- **46e-8**: Classic on a 144 Hz screen gives up steps and grid where drawing fewer frames would do.
-  With a second frame waiting, the replay draws Classic at 143 frames a second and steps it at sixty,
-  which is 1261 ms of GPU work a second, so the lag passes two refreshes and the governor goes to
-  512²@1 at 30 steps/s at 4.0 s and to 384²@1 at 8.5 s. One at a time, fewer frames are drawn and it
-  moves nothing. Between 60 and 143 frames a second there is a rate that fits; the draw rate should give
-  way before the step rate does. Only the replay has seen it; no 144 Hz screen is in use here. S.
-
-- **46v-5** (S, open): `src/engine/frame/draw.ts` makes a new `(label) => ...` for `splatParticles` on every frame
-  the stages are timed: the same shape as 46v-4, outside this change's files.
-  Keep one arrow beside it, as `FluidFields.particleTiming` does.
-
-- **46v-6** (S, open): the step still samples 0.89 KB a step. Break it down by line (the
-  sampler counts what V8 inlines into `step` as the step's own) and cut what is a list or a
-  function; a boxed number may be all that is left.
+- **46v-2 · The step's stage arrows** (S, after a move): `step` in `fluid.ts` makes about
+  forty `stage('…', (pass) => …)` arrows a step, 2.4 to 3.1 KB of `step`'s own bytes in
+  `npm run encode`. Make the stages methods or inline them with an open/close pair, after a
+  pure move takes the stages out of `fluid.ts` (at its 100 KB ceiling).

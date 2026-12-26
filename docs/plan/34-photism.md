@@ -92,9 +92,6 @@ a grid of generic stock thumbnails: ours are the plate itself.
     - 2026-12-22, #2097: No source, public, or check files changed. Tracked in `docs/plan/needs/34a-6c-content-claims.md`.
     - 2026-12-22, #2097: Verified on `origin/main` that none of the six 1920s video IDs (`j7afUdmWi2c`, `9N4GEV-z2KE`, `6SIl6gNhcpE`, `WbqOB_OeEoM`, `nIzxLuUu8tk`, `ij4wuO7HQH8`; recorded in `docs/plan-shipped.md:8254-8256`) are referenced under `src/`, `public/`, or `scripts/`. `34a-6d` replaced the webpage's six films with Scott Buckley's CC BY 4.0 library on 2026-11-22 (`public/landing/films/SOURCES.md`), leaving the 1920s films on the channel only.
     - 2026-12-22, #2097: `public/landing/films/SOURCES.md` now records the CC BY 4.0 music; the 1920s record is in `docs/plan-shipped.md` §34a-6.
-    - 2026-12-22, #2272: No source, public, or check files changed. Tracked in `docs/plan/needs/34a-6c-content-claims.md`.
-    - 2026-12-22, #2272: Verified on `origin/main` that none of the six 1920s video IDs (`j7afUdmWi2c`, `9N4GEV-z2KE`, `6SIl6gNhcpE`, `WbqOB_OeEoM`, `nIzxLuUu8tk`, `ij4wuO7HQH8`; recorded in `docs/plan-shipped.md:8254-8256`) are referenced under `src/`, `public/`, or `scripts/`. `34a-6d` replaced the webpage's six films with Scott Buckley's CC BY 4.0 library on 2026-11-22 (`public/landing/films/SOURCES.md`), leaving the 1920s films on the channel only.
-    - 2026-12-22, #2272: `public/landing/films/SOURCES.md` now records the CC BY 4.0 music; the 1920s record is in `docs/plan-shipped.md` §34a-6.
   - **34a-6f. The last three channel films, and the four re-filmed after the flower.**
     *(Shipped in part, 2026-11-23.)* Effervescence, The Distant Sun, Undertow and Machina
     were filmed again from a build with 31s-8..10's flower fix (#949) and replace the copies
@@ -174,8 +171,6 @@ a grid of generic stock thumbnails: ours are the plate itself.
     - 2026-12-22, #2006: Duplicate ID in `docs/plan/34-photism.md`: line 142 is a different open item (`"Ways the music moves the liquid"`), while line 296 is `"The teaser's own page"`. Consider renumbering one of them during the next plan fold.
     - 2026-12-22, #2097: No source, public, or check files changed. `34a-9` (`#1384`) already shipped the `SALES_OPEN = false` coming-soon switch across `src/components/Landing.tsx`, `src/components/BuyLink.tsx`, and `public/pro.html`; `#1383` and `#1400` already refreshed the landing films and music clip. Tracked in `docs/plan/needs/34a-9c-teaser-page.md`.
     - 2026-12-22, #2097: Duplicate ID in `docs/plan/34-photism.md`: line 142 is a different open item (`"Ways the music moves the liquid"`), while line 296 is `"The teaser's own page"`. Consider renumbering one of them during the next plan fold.
-    - 2026-12-22, #2272: No source, public, or check files changed. `34a-9` (`#1384`) already shipped the `SALES_OPEN = false` coming-soon switch across `src/components/Landing.tsx`, `src/components/BuyLink.tsx`, and `public/pro.html`; `#1383` and `#1400` already refreshed the landing films and music clip. Tracked in `docs/plan/needs/34a-9c-teaser-page.md`.
-    - 2026-12-22, #2272: Duplicate ID in `docs/plan/34-photism.md`: line 142 is a different open item (`"Ways the music moves the liquid"`), while line 296 is `"The teaser's own page"`. Consider renumbering one of them during the next plan fold.
   - **34a-9d. Open: the looks barely answer the beat (app).** Six whole-song films of default looks
     (2026-12-09) read motion against the beat at r −0.07 to 0.12: the continuous music hands
     (38v-1's pours) blur the kick. Classic, Lava Lamp, Foam Cells, Foam Light and three moiré
@@ -188,9 +183,8 @@ a grid of generic stock thumbnails: ours are the plate itself.
   - **34a-9e-4. Open: floating colour.** Milk-and-soap's holes and heaped rings are colour that
     floats at the surface; a thin floating layer the soap sweeps and heaps, over the dissolved
     colour that it cannot. After launch.
-  - **34a-9e-5. Open: the mix's acidity heaps as the dye did.** — **Shipped** 2026-12-25, #2272 (`docs/plan/log/2026-12/25-34a-9e-5-acidheaps.md`). marangoniFlux's mix pass moves
+  - **34a-9e-5. Open: the mix's acidity heaps as the dye did.** marangoniFlux's mix pass moves
     the acidity (.b), dissolved too, with the surface speed whatever its column holds.
-    - 2026-12-25, #2272: `acidheaps` is added to `package.json` and not yet registered in `scripts/checks.json`. Mode 3 runs whenever soap or alcohol drives `surfaceFlow`; if profiling at 768² shows cost on plates with no acid/base poured, an `acidLive` guard set by `addMix`/`takeOver`/snapshot restore and cleared by `clear`/`clearOil` would skip it.
   - **34a-9e-2. Open: land the carry closure on the lift grid** (branch claude/floods-34a9g-b,
     11d755c, no PR). The lift cell's mean curl and the part finer than a lift cell laid in
     open: `npm run combcarry` closed against open 30.9% → 15.8% of the carry at 512². A real
@@ -202,7 +196,6 @@ a grid of generic stock thumbnails: ours are the plate itself.
     (2026-12-09) the dark inner rim of every blob and tendril shows teeth about 10 px apart at
     1080p (clear at 2:23). Not the seed: an artefact of the interface on the solver grid. Find
     which pass draws the rim and fix it at the interface, not with a blur.
-    - 2026-12-25, #2272: #2195 is closed unmerged; its branch `antigravity/feed-34a-9f-lavasaw` keeps the   cubic B-spline capillary kernel, `CAP_REACH` 64 and the draft `scripts/lavasaw.mjs`. Its own   body says not to merge it as it stands, and Lava Lamp is on hold (the owner, 2026-12-24).
   - **34a-9g. Splodascope floods white after ~2:25 in a song film.** Effervescence at 768²
     (2026-12-09): a crowd of coloured drops to 2:20, then the plate washes out (mean brightness
     55-90 rising to 162-182), the drops are gone and thin dye streaks with comb stripes remain
@@ -230,7 +223,6 @@ a grid of generic stock thumbnails: ours are the plate itself.
     with dye fed faster than the regulator takes it out. Probe with `scripts/floodprobe.mjs`,
     song against silent.
     - 2026-12-24, #2097: already shipped by #1420 (`8d0dc0b36`, merged 2026-12-10; follow-up `34a-9i-2` shipped by #1448, `5cefa651f`, merged 2026-12-11). On `origin/main`, `src/presets.ts:259-266` sets `turbulenceScale: 0`, `centerGravity: 0`, and `buoyancy: 0` on `cyberpunk`, `src/presetsBeat.ts:213-216` drops `MIDS_STIR`, and `scripts/neonmix.mjs` (`npm run neonmix`, `scripts/checks.json:7167-7181`) holds it at 80% hue spread with the old recipe as control. #1420 added `*Done (2026-12-10):*` at `docs/plan/34-photism.md:225` but left the stale `Open:` duplicate at `docs/plan/34-photism.md:215`, which is why the feed picked it up; no code or `scripts/floodhue.mjs` harness was added, and remaining colour-spread work stays under `34a-9i-5` and `34a-9i-6`. Listed on `Ships:` so the next plan fold closes and archives both `34a-9i` entries.
-    - 2026-12-24, #2272: already shipped by #1420 (`8d0dc0b36`, merged 2026-12-10; follow-up `34a-9i-2` shipped by #1448, `5cefa651f`, merged 2026-12-11). On `origin/main`, `src/presets.ts:259-266` sets `turbulenceScale: 0`, `centerGravity: 0`, and `buoyancy: 0` on `cyberpunk`, `src/presetsBeat.ts:213-216` drops `MIDS_STIR`, and `scripts/neonmix.mjs` (`npm run neonmix`, `scripts/checks.json:7167-7181`) holds it at 80% hue spread with the old recipe as control. #1420 added `*Done (2026-12-10):*` at `docs/plan/34-photism.md:225` but left the stale `Open:` duplicate at `docs/plan/34-photism.md:215`, which is why the feed picked it up; no code or `scripts/floodhue.mjs` harness was added, and remaining colour-spread work stays under `34a-9i-5` and `34a-9i-6`. Listed on `Ships:` so the next plan fold closes and archives both `34a-9i` entries.
   - **34a-9h. Open: reelreader reads "skipped" frames in deterministic Song films** (Werq ×
     Splodascope 24, Effervescence 5, a music-move take 21). A Song film renders every frame at a
     fixed step, so either reelreader mistakes a sudden change (a drop landing) for a skip or
@@ -262,8 +254,6 @@ a grid of generic stock thumbnails: ours are the plate itself.
     the music's pours, as Cyberpunk Neon at 180 s). Read each with floodprobe and a song. And
     still, Acid Trip's dye covers less of the dish over a minute (78% → 48%, against 92% stirred):
     without the stick nothing spreads its pools back over what evaporates.
-    - 2026-12-25, #2272: Post-fix Mac GPU verification (`npm run narrowing` with song and `--silent`, plus `neonmix`, `forces`, `driftrate`, and `smear`) did not finish before the session stopped waiting on the `owner-mac` deploy queue. If Acid Trip stays under 85% silent over 180 s once `CoverSlide` stops flushing the left side, check its `evaporationRate` decay too.
-    - 2026-12-25, #2272: on main without its after-run. The bounded cover slide and the gated kick stir change what Acid Trip and Cyberpunk Neon do, and the reading that says whether the narrowing is cured needs a GPU: `docs/plan/needs/34a-9i-6-narrowing-mac.md`.
   - **34a-9i-3. Open: Centre Gravity is a fixed pull, not a dish's slope.** `currentDrive`
     pushes dye over the plate's mean toward the middle at one speed everywhere (CUR_GRAV, tuned
     by eye); a concave dish's in-plane gravity grows with the radius and moves colour at Darcy's
@@ -275,10 +265,6 @@ a grid of generic stock thumbnails: ours are the plate itself.
   - Four whole-song films of the beat candidates went up on the channel 2026-12-09 (the owner's
     pick): Werq × Splodascope, Cut and Run × Acid Trip, Neon × Neon Coral Reef, Redline ×
     Chemical Clock.
-
-- **34a-9e-6** (S, open): `npm run soapheap` fails to build on `main` (unrelated to this PR): `scripts/fixtures/soapheap-old/soap.ts.txt` does not export `soapStrength`, which `src/gpu/fluid.ts:61` and `src/gpu/fluid/layer.ts:36` import. Left untouched per the no-edit rule on existing checks.
-
-- **34a-9e-7** (S, open): `marangoniFlux`'s mode 1 still advects `mix.r` (oil) and `mix.a` (Cahn–Hilliard chemical potential `μ`) at raw surface speed; left untouched here to stay within `34a-9e-5`.
 - ~~**34a-7**~~ **Shipped (#572).** **A page for pros (`/pro`).** *(S. The owner, 2026-10-29: a part of the site for VJs,
   synth people, producers and artists, who need the technical capabilities before they pay.)*
   `public/pro.html`, a static page like the Terms (no engine, no Firebase, read whole by a search
