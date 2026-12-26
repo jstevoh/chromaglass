@@ -41,16 +41,24 @@ import type { VisualizerSettings } from './types';
 export const CROWD_LOOK = 'classic';
 export const CROWD_DISH: Partial<VisualizerSettings> = { plateCurve: 0.2, centerGravity: 0 };
 
-/** Does this cord pour into the dish or stir it? The two things that run a crowd together. */
-export const breaksCrowd = (m: { setting: string }): boolean =>
-  m.setting === 'areaPour' || m.setting === 'areaStir' || m.setting === 'turbulenceScale';
+/** The snare's paddle and the mids' stir: the hands that carry one drop into another. */
+export const stirsCrowd = (m: { setting: string }): boolean => m.setting === 'areaStir' || m.setting === 'turbulenceScale';
 
+/**
+ * The dish, the stirs pulled, and the kick's two pours closed at their dial:
+ * Kick Bloom at 0, with the pulse put on that dial too, as the mandalas have
+ * it. Closed and not pulled, so a person who wants the kick to pour again
+ * turns one dial up and has both back.
+ */
 export function layCrowd(looks: Preset[]): void {
   const look = looks.find(p => p.id === CROWD_LOOK);
   if (!look) return;
   look.settings = {
     ...look.settings,
     ...CROWD_DISH,
-    sceneMappings: (look.settings.sceneMappings ?? []).filter(m => !breaksCrowd(m)),
+    kickBloom: 0,
+    sceneMappings: (look.settings.sceneMappings ?? [])
+      .filter(m => !stirsCrowd(m))
+      .map(m => (m.role === 'pulse' && !m.masters?.includes('kickBloom') ? { ...m, masters: [...(m.masters ?? []), 'kickBloom'] } : m)),
   };
 }
