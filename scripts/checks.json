@@ -660,7 +660,21 @@
         "gallery runs on its label (labels.yml) rather than on every push (19a).",
         "A rename in one file would quietly undo either."
       ]
-    },    {
+    },
+    {
+      "name": "Every job runs where it costs nothing",
+      "shard": "logic",
+      "run": "npm run homeruns",
+      "why": [
+        "Each workflow's runs-on, worked out as GitHub would for every event it",
+        "hears: GitHub's machines while the repository is public (a pull request",
+        "always), the owner's Macs once it is private, back again with HOME_OFF.",
+        "A line that is wrong sends a bill, or a fork's code to a Mac, and stays",
+        "green. A drawing job must also take its turn in the Mac's lock. Fifteen",
+        "faults put into the real files must each be refused."
+      ]
+    },
+    {
       "name": "Where CI's keys can go",
       "shard": "logic",
       "run": "npm run cisecrets",
@@ -9552,13 +9566,13 @@
     {
       "name": "A crash report from a slow plate carries its picture",
       "shard": "browser3",
-      "run": "node scripts/slowreport.mjs --owed=page,worker",
+      "run": "node scripts/slowreport.mjs",
       "timeout": 5,
       "why": [
         "PLAN 55-20g: buildReport and makeWorkerPlate in a blank page on a made",
-        "clock, with a far end that hands over its frame after 3 or 9 s. Owed",
-        "until built: the picture is in the report with the engine on the page",
-        "(page) and in a worker (worker), two waits of two seconds each today.",
+        "clock, with a far end that hands over its frame after 3 or 9 s. The",
+        "picture is in the report with the engine on the page (page) and in a",
+        "worker (worker), where two waits of two seconds each left it out.",
         "Controls: a quick frame is in it, a GPU that never answers still gives",
         "a report inside 30 s, and one with no frame gives it at once."
       ]
@@ -9621,28 +9635,29 @@
     {
       "name": "Colour lands under the finger while a cord moves the dishes",
       "shard": "logic",
-      "run": "npm run cordhand -- --owed=cord,zoom,finger,worker",
+      "run": "npm run cordhand",
       "timeout": 5,
       "why": [
         "PLAN 50d-5e-1e: the real patch bay, macro camera, plate uniforms and",
-        "pointer. Owed until built: with a kick on Dish Spread or Macro Zoom the",
+        "pointer. With a kick on Dish Spread or Macro Zoom the",
         "hand lands where the plate is drawn, on the page and the wall (cord,",
         "zoom), in the Mac app's finger lane (finger) and with the engine in its",
-        "worker (worker); 112 and 16 cells off today. Controls: no cord is exact,",
+        "worker (worker), where it was 112 and 16 cells off; and the Mac helper",
+        "tells its page of the kick. Controls: no cord is exact,",
         "and a still plate's worker sends one shot and no more."
       ]
     },
     {
       "name": "A restore says how many of its songs arrived",
       "shard": "browser3",
-      "run": "node scripts/restoresongs.mjs --owed=refused,late,desk,prints",
+      "run": "node scripts/restoresongs.mjs",
       "timeout": 5,
       "why": [
         "PLAN 54n-2e: a backup with five songs restored in Chromium, two of them",
-        "refused. Owed until built: the phone gives the right number when the",
+        "refused. The phone gives the right number when the",
         "write is refused (refused) and when the commit fails (late), so does the",
-        "desk, silent today (desk), and one short of fingerprints alone does not",
-        "read as whole (prints). Held today: a full restore says five, and one",
+        "desk, silent before (desk), and one short of fingerprints alone does not",
+        "read as whole (prints). Held throughout: a full restore says five, and one",
         "short of songs still brings the looks and starts again."
       ]
     },

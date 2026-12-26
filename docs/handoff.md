@@ -316,8 +316,8 @@ still hold a moved bar to its stated reason; what changed is only that no one wa
 reading of the diff. (Until 2026-11-15 physics, taste and check changes owed a review
 before merge and the rest a sampled one after; an older PR's `sampled` reads as `none`.)
 
-**1. Green.** When `Checks` finishes green on an Antigravity PR's head (or any PR
-labelled `review-owed`), `.github/workflows/status.yml` adds `ready-for-review` and posts
+**1. Green.** When `Checks` finishes green on an Antigravity PR's head (a
+branch under `antigravity/`), `.github/workflows/status.yml` adds `ready-for-review` and posts
 one comment whose first line is
 
 ```

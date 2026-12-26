@@ -200,7 +200,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
   };
 
   // ── The pointer's view of the plate (PLAN 50d-5e-1): the last shot, the buffer, the desk's layer and tool ──
-  let shot: Pick<ShotMsg, 'cx' | 'cy' | 'zoom' | 'turns' | 'layer1View'> = { cx: 0.5, cy: 0.5, zoom: 1, turns: [], layer1View: { zoom: 1, dx: 0, dy: 0 } };
+  let shot: Pick<ShotMsg, 'cx' | 'cy' | 'zoom' | 'dishSpread' | 'turns' | 'layer1View'> = { cx: 0.5, cy: 0.5, zoom: 1, turns: [], layer1View: { zoom: 1, dx: 0, dy: 0 } };
   let drawn = { width: 0, height: 0, boxed: false };
   let layerNow = 0;
   let toolNow = 'dropper';
@@ -283,15 +283,17 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
   /*
     An ask whose answer is awaited, not read from the last one (PLAN 50c-2e):
     the crash report's GPU and frame, asked once when the report is made and
-    worth nothing a report late. Null after two seconds, or once the plate is
-    closed, so a wedged or gone engine never holds the report.
+    worth nothing a report late. Null after `patience`, or once the plate is
+    closed, so a wedged or gone engine never holds the report. Two seconds is
+    for what the thread can answer by itself; the frame waits its turn on the
+    GPU and is given the report's own patience for it (55-20g).
   */
   const awaiting = new Map<number, (v: AnswerValue | null) => void>();
-  const askNow = (a: Ask): Promise<AnswerValue | null> => new Promise((resolve) => {
+  const askNow = (a: Ask, patience = 2000): Promise<AnswerValue | null> => new Promise((resolve) => {
     if (!worker) { resolve(null); return; }
     const id = nextId++;
     const done = (v: AnswerValue | null) => { clearTimeout(late); awaiting.delete(id); resolve(v); };
-    const late = setTimeout(() => done(null), 2000);
+    const late = setTimeout(() => done(null), patience);
     awaiting.set(id, done);
     post({ type: 'ask', id, ask: a });
   });
@@ -686,7 +688,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
         saved looks' chips read the same door (`grabPlateFrame`).
       */
       gpu: () => askNow({ what: 'reportGpu' }).then((v) => (v?.what === 'reportGpu' ? v.gpu : null)),
-      grab: () => askNow({ what: 'reportGrab', maxWidth: 960 }).then((v) => {
+      grab: () => askNow({ what: 'reportGrab', maxWidth: 960 }, crashLog.FRAME_PATIENCE_MS).then((v) => {
         if (v?.what !== 'reportGrab' || !v.frame) return null;
         const { picture, painted } = v.frame;
         const bin = atob(picture.rgba), pixels = new Uint8Array(bin.length);

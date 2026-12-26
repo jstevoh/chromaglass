@@ -140,6 +140,13 @@ export interface MacroShot {
   zoom: number;
   /** 1 right after a cut, decaying to 0 — lets the renderer react to the whip. */
   whip: number;
+  /**
+   * How far apart the layers' dishes are in the frame this shot is of, 0 to 1:
+   * Dish Spread with the cords in, gathered as the closeup comes in, as the
+   * shader is given it. A hand is placed by it. Left out before the first
+   * frame, when a hand falls back on the setting.
+   */
+  dishSpread?: number;
 }
 
 /** Ignore this fraction of the grid at each edge — the solver's walls live there. */

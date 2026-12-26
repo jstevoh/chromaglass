@@ -3,7 +3,7 @@
  *
  * The page lands the mouse, a finger's first touch, a pinch and the phone
  * remote's pad on the plate through its own copy of the camera (`shot`:
- * centre, zoom and each dish's turn). In a browser's worker the engine posts
+ * centre, zoom, each dish's turn and how far apart the dishes are drawn). In a browser's worker the engine posts
  * that copy on every frame the camera moves, and a post there costs next to
  * nothing. Under the Mac app each line the page hears is a script run in its
  * web view from the app's main thread, so the helper kept the camera to
@@ -34,15 +34,15 @@ export const SHOT_CELLS = 0.25;
 /** The least time between two camera lines, ms: every fourth frame at 120 a second, every second at 60, with room for a frame that comes a little early. */
 export const SHOT_GAP_MS = 32;
 
-type Shot = Pick<ShotMsg, 'cx' | 'cy' | 'zoom' | 'turns' | 'layer1View'>;
+type Shot = Pick<ShotMsg, 'cx' | 'cy' | 'zoom' | 'dishSpread' | 'turns' | 'layer1View'>;
 const W = 16, H = 9, POINTS = [0, 0.5, 1];
 
 /** The furthest one touch lands from itself through two cameras, in the solver's cells. */
 export function cellsApart(a: Shot, b: Shot): number {
   let far = 0;
   for (let layer = 0; layer < 2; layer++) for (const u of POINTS) for (const v of POINTS) {
-    const p = pointerOnPlate(u * W, v * H, W, H, layer, a.turns[layer] || 0, a.cx, a.cy, a.zoom, 0, a.layer1View, GRID_SIZE);
-    const q = pointerOnPlate(u * W, v * H, W, H, layer, b.turns[layer] || 0, b.cx, b.cy, b.zoom, 0, b.layer1View, GRID_SIZE);
+    const p = pointerOnPlate(u * W, v * H, W, H, layer, a.turns[layer] || 0, a.cx, a.cy, a.zoom, a.dishSpread ?? 0, a.layer1View, GRID_SIZE);
+    const q = pointerOnPlate(u * W, v * H, W, H, layer, b.turns[layer] || 0, b.cx, b.cy, b.zoom, b.dishSpread ?? 0, b.layer1View, GRID_SIZE);
     far = Math.max(far, Math.hypot(p.x - q.x, p.y - q.y));
   }
   return far;
