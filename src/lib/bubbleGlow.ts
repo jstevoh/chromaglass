@@ -16,15 +16,6 @@
  *    real one; past it the aperture opens to 0.95, a lens no projector has,
  *    and the whole rim's light arrives. That half is the "past real" half.
  *
- * And one stated shortcut: a bubble narrower than the gap, a ball with liquid
- * over and under it, takes only a share of the focus distance, the fourth power
- * of its radius in half gaps (wgsl/bubbleCaustic.ts). A real projector has one
- * focal plane for every bubble on the glass. But a throw of two millimetres is
- * the whole width of a ball under a millimetre, so nearly all its light left its
- * own disc and the smallest bubbles stood as dark specks, a third as bright as
- * the liquid round them, which is what the dial was meant to get rid of. A
- * bubble that touches both glasses still gets the whole throw.
- *
  * The dial only goes toward the wall. The lamp's side was built and looked at
  * first: there the light gathers inside the window, which is already the
  * brightest thing on the plate, so it showed nothing at half the dial. Projector

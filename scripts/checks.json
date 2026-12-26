@@ -9727,6 +9727,22 @@
       ]
     },
     {
+      "name": "The film a big bubble leaves on the glass carries the colors beside it, side by side",
+      "shard": "lab52",
+      "run": "npm run bubblethrough",
+      "minutes": 1,
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-16cd (scripts/bubblethrough.mjs). With Bubble Tint up, a bubble lying across",
+        "two colors of dye showed one flat color, their mean, so nothing of the liquid came",
+        "through it. The film is now read from the ring of liquid round the bubble by Poisson's",
+        "rule, and each side of the film must have the density that rule gives (bar 0.06, where",
+        "the flat mean misses by 0.30 to 0.38), with no seam across it (bar 0.02).",
+        "About 22 s on SwiftShader, so 1.8 x 0.37 = 1 minute, in lab52 (5 of PART_ROOM's 18",
+        "before it)."
+      ]
+    },
+    {
       "name": "Off the thin gap a bubble's dye goes into the liquid's level, and a popped hole fills",
       "shard": "lab20",
       "run": "npm run bubblelevel",

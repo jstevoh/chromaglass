@@ -162,32 +162,6 @@ fn edgeStep(i: i32, n: i32, bunch: f32) -> f32 {
   let edge = rimAt(th, airGeo[2u * i + 1u]) * d.z * stretchAt(vec2f(cos(th), -sin(th)), stretch);
   let lens = min(edge, halfGap);
   let flatTop = edge - lens;
-  /*
-    How far past THIS bubble the lens is focused, as a share of the throw.
-    One focus shift for the whole plate made the smallest bubbles the
-    darkest things on it: a ball is a diverging lens whose focal length is
-    about its own size, so the 2 mm that softens a wide bubble's edge is
-    several focal lengths for one 0.8 mm across. It spread that ball's light
-    to a fifth and drew a near-black speck (0.31 of the liquid beside it,
-    where in focus the same ball is 1.30, paler than the liquid, as a ball
-    with thinner dye under it has to be). The owner, 2026-12-26: bubbles are
-    distracting for their contrast with what is round them.
-
-    So a ball is defocused in proportion: by the fourth power of its radius
-    in half gaps, one where it first presses both glasses and so without a
-    step from the pancakes, which keep the whole throw. The square was tried
-    first and still left the two smallest at 0.47 and 0.50 of the liquid
-    beside them; the fourth brings them to 0.65 and 0.78. The lamp's blur is the
-    same distance times the lamp's angle and goes with it.
-
-    A stated shortcut: a real projector has one focal plane, and its small
-    bubbles do go dark when it is racked past them. Taken here because the
-    dial is how a show opens, not a rack anybody made. The round radius
-    (d.z), not the lobed edge, so that one bubble is at one focus. A
-    product, not pow(), which is not a number at 0 on Metal.
-  */
-  let gaps = min(d.z / halfGap, 1.0);
-  let focus = gaps * gaps * gaps * gaps;
   // Past the steepest wall whose light the lens takes there is nothing to draw: the rings are spent on the part that lands.
   // s where the bend meets the aperture, by halving (the bend grows with s all the way).
   var lo = 0.0; var hi = 1.0 / n;
@@ -209,11 +183,11 @@ fn edgeStep(i: i32, n: i32, bunch: f32) -> f32 {
     s[k] = lo * edgeStep(at - 1, i32(P.rings) - 1, bunch);
     r[k] = select(flatTop + lens * s[k], 0.0, at == 0);
     let b = bent(s[k], n).x;
-    x[k] = r[k] + P.throwUv * focus * b / sqrt(max(1.0 - b * b, 1e-4));
+    x[k] = r[k] + P.throwUv * b / sqrt(max(1.0 - b * b, 1e-4));
   }
   if (r[2] <= r[1]) { return o; }
   // The window's own edge is a real corner in the wall: it gets no more than the texel and the lamp.
-  let blur = sqrt(P.texel * P.texel + 3.0 * P.lampUv * P.lampUv * focus * focus);
+  let blur = sqrt(P.texel * P.texel + 3.0 * P.lampUv * P.lampUv);
   let wide = abs(x.yzw - x.xyz);
   let last = ring + 1u == P.rings;
   let w0 = max(blur, select(min(wide.x, wide.y), 0.0, ring <= 1u));
