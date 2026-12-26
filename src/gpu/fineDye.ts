@@ -56,7 +56,7 @@ import { UniformPack } from './uniforms';
 import { PipelineCache, type Prep } from './kit';
 import { groupOf } from './groupCache';
 import type { Opening } from './opening';
-import { type CloseupWindow, WINDOW_MIN_CELL } from './closeupWindow';
+import { type CloseupWindow, WINDOW_MARGIN, WINDOW_MIN_CELL } from './closeupWindow';
 
 /**
  * Seconds a fine field is carried before it is born again from the grid.
@@ -92,6 +92,8 @@ export const FINE_TICK = 0.01;
 export const FINE_DIFF_LIMIT = 0.2;
 /** Cap on diffusion substeps per fine-dye tick so extreme zooms on tiny dishes cannot stall the GPU. */
 export const FINE_DIFF_MAX_SUBS = 64;
+/** How many times finer the window asked for must be than the held one before a zoom counts as a cut (`FineDye.cut`). */
+export const CUT_FINER = 1.25;
 
 /*
   The seed is the grid's dye as it is. A version born with the grid's
@@ -189,6 +191,42 @@ export class FineDye {
     this.edge = Math.max(0, Math.min(1, edge || 0));
   }
 
+  /**
+   * Whether the camera has cut since the last step: the window it asks for
+   * holds a part of the frame the held one does not, or holds it at a plainly
+   * finer texel (PLAN 47a-3h). The caller then steps the fine dye at once,
+   * before the frame is drawn.
+   *
+   * What was reported, from Macro Bead's films: with Fine Edges up the first
+   * frame of every shot was soft and the edges snapped in on the next (mean
+   * Sobel 3.98, then 6.95; 4.21 and 4.24 with the dial at 0). The window is
+   * set as the frame's uniforms are filled and was only taken by the next
+   * solver step, so on the frame of a cut the plate read the detail through
+   * the last shot's window, found itself outside it, and drew the bare grid.
+   * A camera that glides never shows this, because the window reaches a
+   * tenth past the frame (`WINDOW_MARGIN`) and a frame's glide is less than
+   * that: the four corners of the picture itself, not of the window, are what
+   * is asked about.
+   *
+   * Only with Fine Edges up. With it at 0 a field is born as the grid's own
+   * dye, whose detail is 1 everywhere, so the bare grid is the same picture
+   * and a step would buy nothing. And only onto textures that are already
+   * this size: the frame has taken the detail's texture before the uniforms
+   * are filled, so a new one could not be drawn from until the next frame.
+   */
+  get cut(): boolean {
+    const w = this.want, h = this.held, t = this.detailTex;
+    if (this.disposed || !w || !h || !t || !(this.edge > 0.001) || !(this.amount > 0.001)) return false;
+    if (t.width !== w.texX || t.height !== w.texY) return false;
+    if (w.hx * CUT_FINER < h.hx) return true;
+    for (let k = 0; k < 4; k++) {
+      const x = (k & 1 ? 1 : -1) * w.hx / WINDOW_MARGIN, y = (k & 2 ? 1 : -1) * w.hy / WINDOW_MARGIN;
+      const dx = w.cx + w.c * x - w.s * y - h.cx, dy = w.cy + w.s * x + w.c * y - h.cy;
+      if (Math.abs(h.c * dx + h.s * dy) > h.hx || Math.abs(-h.s * dx + h.c * dy) > h.hy) return true;
+    }
+    return false;
+  }
+
   /** The window the detail is in, which the plate reads it through; null when there is none. */
   get window(): CloseupWindow | null { return this.held; }
 
@@ -246,7 +284,8 @@ export class FineDye {
    * grid's dye now and `vel` the velocity it rode, `disp` the uv a unit of
    * that velocity moved it, `dt` the step's solver time, `stepSeconds` the
    * real seconds elapsed (for molecular diffusion at `D_MOLECULAR`), and
-   * `dishMetres` the plate's physical width in metres.
+   * `dishMetres` the plate's physical width in metres. `now` steps whatever
+   * the gathered time (a camera cut, `cut` above).
    */
   step(
     enc: GPUCommandEncoder,
@@ -257,6 +296,7 @@ export class FineDye {
     stepDt: number,
     stepSeconds = 0,
     dishMetres = PLATE_METRES,
+    now = false,
   ): void {
     const w = this.want;
     if (this.disposed || !w || !(this.amount > 0.001)) { this.held = null; this.sumDisp = this.sumDt = this.sumSeconds = 0; return; }
@@ -266,7 +306,7 @@ export class FineDye {
     this.sumDt += Math.max(0, stepDt);
     this.sumSeconds += Math.max(0, stepSeconds);
     const sized = this.detailTex && this.detailTex.width === w.texX && this.detailTex.height === w.texY;
-    if (this.held && sized && this.sumDt < FINE_TICK) return;
+    if (this.held && sized && !now && this.sumDt < FINE_TICK) return;
     const disp = this.sumDisp, dt = this.sumDt, seconds = this.sumSeconds;
     this.sumDisp = this.sumDt = this.sumSeconds = 0;
     const advect = this.pipelines.computePipeline('fine advect', FINE_ADVECT_WGSL);

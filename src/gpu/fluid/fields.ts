@@ -658,6 +658,14 @@ export class FluidFields extends FluidCore {
   setCloseupWindow(w: CloseupWindow | null, amount: number, edge = 0): void {
     if (w && !this.fine) this.fine = new FineDye(this.device);
     this.fine?.setWindow(w, amount, edge);
+    // A cut is drawn from this frame's own window and not the next step's (PLAN 47a-3h, `FineDye.cut`). Its own submit,
+    // ahead of the frame's, and not counted as a write: no field of the solver changes, and a count would ask for a
+    // readback, which the camera reads.
+    if (this.fine?.cut) {
+      const enc = this.device.createCommandEncoder({ label: 'fine dye cut' });
+      this.fine.step(enc, this.dye.read, this.velForced, this.N, 0, 0, 0, this.dishMetres, true);
+      this.submitRead(enc);
+    }
   }
 
   /** The window the fine detail is in, and how much the plate adds; null and 0 when there is none. */

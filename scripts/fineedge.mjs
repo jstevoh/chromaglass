@@ -65,7 +65,8 @@
  *      A remap that could not tell a slope from an edge cut this into flat
  *      steps (the toy: rows of dots within forty steps of a compression flux)
  *   4. it moves no dye further than the blur had: the grid's thickness times
- *      the detail's ratio, summed over three cells each way, is within KEEP of
+ *      the square of the detail's ratio (the plate multiplies the packed dye,
+ *      a square root, by it, and squares the product: what is drawn), summed over three cells each way, is within KEEP of
  *      the grid's own in the median neighbourhood with dye and within KEEP90
  *      in nine of ten (the edge a quarter of a cell out of place read 0.082
  *      there, against 0.031). Three cells and not one, because an edge a texel wide
@@ -93,6 +94,20 @@
  *      cells across (no lab: the numbers the kernels are told). 128² is
  *      there because on 256 and up the map is 256 cells whatever the grid,
  *      and a fixed count of map cells would read the same as a length
+ *   8. a camera cut is drawn sharp on its first frame: the camera sits on bare
+ *      glass, jumps to the disc, and the frame of the jump is read before any
+ *      step. Its rim's 10-to-50 width is within FIRST pixels of the next
+ *      frame's, and that one is thin. (The window was taken by the next step,
+ *      so the cut's own frame was the bare grid, 2.25 px against 0.75; PLAN
+ *      47a-3h)
+ *   9. dyes that touch are moved together (PLAN 47a-3i): on a plate of two
+ *      soft discs and one of four, each a dye of its own, at a half and at 1,
+ *      at most FRINGE of the picture is a colour that the picture at 0 does
+ *      not hold within NEAR pixels (further than OFF of 255 in rgb), and the
+ *      frame's mean light and its mean chroma are within LIGHT of what they
+ *      are at 0. With each dye's edge moved by itself 13% of the picture was
+ *      such a colour: yellow, violet and cyan bands where the dyes met, which
+ *      no one had poured
  *
  * Shortcuts, named: the lab lays its discs on a 192² grid, so a disc's rim
  * has the lumps of that grid in it at 0 and at 1 alike, and line 2 asks that
@@ -124,7 +139,7 @@ const N = 256, SIZE = 768, ZOOM = 2.5, SETTLE = 20, STIR = 60, OMEGA = 5;
 const CAM = { zoom: ZOOM, macroAmount: 1, cx: 0.5, cy: 0.5, rotation: 0.6 };
 const DISC_R = 0.045, BLOB_R = 0.06, WIDE_R = 0.07, WIDE_RIM = 12 / 256;
 // BLOB_R is fifteen cells of 256: its parabola falls a fifteenth of its height a cell at the steepest, far from an edge.
-const THIN = 0.5, PLACE = 1.5, TEETH = 0.1, TREND = 25, SLOPE = 8, RIM = 45, SECTORS = 24, ROUND = 0.6, KEEP = 0.05, KEEP90 = 0.06, CARRIED = 1.1;
+const THIN = 0.5, PLACE = 1.5, TEETH = 0.1, TREND = 25, SLOPE = 8, RIM = 45, SECTORS = 24, ROUND = 0.6, KEEP = 0.05, KEEP90 = 0.06, CARRIED = 1.1, FIRST = 0.25, FRINGE = 0.01, NEAR = 12, OFF = 12, LIGHT = 0.06;
 /** Screen pixels a length of plate covers: the plate shader's `uvToFluid`, a pixel is 1 / (1.5 · size · zoom) of fluid uv. */
 const PX = 1.5 * SIZE * ZOOM;
 
@@ -178,7 +193,7 @@ const run = (what, edges, stir) => page.evaluate(async ({ N, SIZE, CAM, SETTLE, 
         if (px < 0 || px >= 1 || py < 0 || py >= 1) continue;
         const g = Math.floor(py * L) * L + Math.floor(px * L);
         const c = dye[g * 4 + 3], r = f.data[(y * w.texX + x) * 4 + 3];
-        a[g] += c * r; b[g] += c;
+        a[g] += c * r * r; b[g] += c;
       }
       const errs = [];
       for (let j = 1; j < L - 1; j++) for (let i = 1; i < L - 1; i++) {
@@ -197,6 +212,68 @@ const run = (what, edges, stir) => page.evaluate(async ({ N, SIZE, CAM, SETTLE, 
   }
   return { frames, keeps };
 }, { N, SIZE, CAM, SETTLE, STIR, OMEGA, DISC_R, BLOB_R, WIDE_R, WIDE_RIM, what, edges, stir });
+
+/** Line 8: the frame a camera jumps on to the disc, and the frame a step later, at each of `edges`. */
+const cuts = (edges) => page.evaluate(async ({ N, SIZE, CAM, SETTLE, DISC_R, edges }) => {
+  const shots = [];
+  for (const edge of edges) {
+    await lab.create(N);
+    lab.dyeDisc(0.5, 0.5, DISC_R, [0.5, 1.3, 0.3], 0.5);
+    lab.flush();
+    await lab.step(SETTLE);
+    const s = { macroMode: true, macroFine: 1, macroEdge: edge }, away = { ...CAM, cx: 0.15, cy: 0.2 };
+    await lab.render(SIZE, s, away);
+    await lab.step(1);
+    await lab.render(SIZE, s, away);
+    const first = Array.from(new Uint8Array(await lab.render(SIZE, s, CAM)));
+    await lab.step(3); // three of the lab's short steps: the fine dye steps once in FINE_TICK, which is one of the app's
+    shots.push({ first, next: Array.from(new Uint8Array(await lab.render(SIZE, s, CAM))) });
+  }
+  return shots;
+}, { N, SIZE, CAM, SETTLE, DISC_R, edges });
+
+/** Line 9: a plate of soft discs, each its own dye ([x, y, radius, rim, rgb, thickness]), drawn at each of `edges`. */
+const POOLS = {
+  two: [[0.46, 0.5, 0.05, 0.03, [1.3, 0.2, 0.3], 0.6], [0.54, 0.5, 0.05, 0.03, [0.2, 0.5, 1.4], 0.6]],
+  four: [[0.44, 0.46, 0.04, 0.04, [1.3, 0.2, 0.3], 0.7], [0.52, 0.45, 0.045, 0.03, [0.15, 0.5, 1.4], 0.6], [0.56, 0.54, 0.05, 0.05, [0.3, 1.2, 0.3], 0.8], [0.47, 0.56, 0.03, 0.02, [1.0, 0.9, 0.1], 0.5]],
+};
+const POOL_SIZE = 512;
+const pools = (discs, edges) => page.evaluate(async ({ N, S, CAM, discs, edges }) => {
+  const L = 192, frames = [];
+  for (const edge of edges) {
+    await lab.create(N);
+    const d = new Array(L * L * 4).fill(0);
+    for (const [x, y, r, rim, rgb, a] of discs) for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) {
+      const f = Math.max(0, Math.min(1, (r + rim / 2 - Math.hypot((i + 0.5) / L - x, (j + 0.5) / L - y)) / rim)) * a, k = (j * L + i) * 4;
+      for (let c = 0; c < 3; c++) d[k + c] += rgb[c] * f;
+      d[k + 3] += f;
+    }
+    lab.addDye(d);
+    lab.flush();
+    await lab.step(10);
+    const s = { macroMode: true, macroFine: 1, macroEdge: edge };
+    await lab.render(S, s, { zoom: 1, macroAmount: 1, cx: 0.5, cy: 0.5 });
+    await lab.step(1);
+    await lab.render(S, s, CAM);
+    await lab.step(1);
+    frames.push(Array.from(new Uint8Array(await lab.render(S, s, CAM))));
+  }
+  return frames;
+}, { N, S: POOL_SIZE, CAM, discs, edges });
+/** A frame's mean light and chroma, and the share of it whose colour `base` does not hold within NEAR pixels. */
+const colours = (p, base) => {
+  const S = POOL_SIZE;
+  let light = 0, chroma = 0, off = 0, n = 0;
+  for (let i = 0; i < p.length; i += 4) { light += 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2]; chroma += Math.max(p[i], p[i + 1], p[i + 2]) - Math.min(p[i], p[i + 1], p[i + 2]); }
+  for (let y = NEAR; y < S - NEAR; y += 4) for (let x = NEAR; x < S - NEAR; x += 4) {
+    const i = (y * S + x) * 4;
+    let best = Infinity;
+    for (let v = -NEAR; v <= NEAR; v += 2) for (let u = -NEAR; u <= NEAR; u += 2) { const k = ((y + v) * S + x + u) * 4; best = Math.min(best, (p[i] - base[k]) ** 2 + (p[i + 1] - base[k + 1]) ** 2 + (p[i + 2] - base[k + 2]) ** 2); }
+    if (best > OFF * OFF) off++;
+    n++;
+  }
+  return { light: light / (S * S), chroma: chroma / (S * S), off: off / n };
+};
 
 const W = SIZE, P = W * W;
 const lum = (p) => { const L = new Float32Array(P); for (let i = 0; i < P; i++) L[i] = (0.2126 * p[4 * i] + 0.7152 * p[4 * i + 1] + 0.0722 * p[4 * i + 2]) / 255; return L; };
@@ -292,6 +369,24 @@ try {
   check('7. the reach is a length on the plate: the same on 128, 256, 384, 512 and 1024 cells to half a map cell, twice as far at 1 as at a half, the maps never over EDGE_MAP across',
     near.every((x, i) => near1(x, EDGE_NEAR, grids[i])) && far.every((x, i) => near1(x, EDGE_FAR, grids[i])) && [256, 512, 1024].every((g) => Math.abs(reach(0.5, g) - EDGE_NEAR) < 1e-9 && Math.abs(reach(1, g) - EDGE_FAR) < 1e-9) && Math.abs(EDGE_FAR - 2 * EDGE_NEAR) < 1e-9 && maps.every((m) => m <= EDGE_MAP) && edgeDial(0, 512).edge === 0,
     `at a half ${near.map((x) => x.toFixed(5)).join(', ')} of the plate (bar ${EDGE_NEAR.toFixed(5)}); at 1 ${far.map((x) => x.toFixed(5)).join(', ')} (bar ${EDGE_FAR.toFixed(5)}); maps ${maps.join(', ')} cells (bar ${EDGE_MAP})`);
+
+  const [cut0, cutH, cut1] = (await cuts([0, 0.5, 1])).map((c) => ({ first: rim(lum(c.first)).width, next: rim(lum(c.next)).width }));
+  check(`8. a camera cut is drawn sharp on its first frame: at a half and at 1 the rim's 10-to-50 width there is within ${FIRST} px of the next frame's`,
+    [cutH, cut1].every((c) => c.next <= THIN * cut0.next && Math.abs(c.first - c.next) <= FIRST),
+    `${[['0', cut0], ['a half', cutH], ['1', cut1]].map(([n, c]) => `at ${n} ${c.first.toFixed(2)} then ${c.next.toFixed(2)} px`).join(', ')}`);
+
+  const said = [];
+  let together = true;
+  for (const [name, discs] of Object.entries(POOLS)) {
+    const f = await pools(discs, [0, 0.5, 1]);
+    const [at0, half, one] = f.map((p) => colours(p, f[0]));
+    for (const c of [half, one]) together &&= at0.light > 10 && at0.chroma > 10 && c.off <= FRINGE && Math.abs(c.light / at0.light - 1) <= LIGHT && Math.abs(c.chroma / at0.chroma - 1) <= LIGHT;
+    let moved = 0;
+    for (let i = 0; i < f[0].length; i++) if (Math.abs(f[0][i] - f[2][i]) > 24) moved++;
+    together &&= moved > 5000; // the dial did something here, or "no new colour" is true of a picture left alone
+    said.push(`${name} dyes: light ${[at0, half, one].map((c) => c.light.toFixed(1)).join(', ')}, chroma ${[at0, half, one].map((c) => c.chroma.toFixed(1)).join(', ')}, a colour not there at 0 over ${(half.off * 100).toFixed(2)}% and ${(one.off * 100).toFixed(2)}%, ${moved} bytes moved by over 24`);
+  }
+  check(`9. dyes that touch are moved together: at a half and at 1 at most ${FRINGE * 100}% of the picture is a colour the picture at 0 does not hold within ${NEAR} px, and its light and chroma are within ${LIGHT * 100}% of at 0`, together, said.join('; '));
 } finally {
   await close();
 }

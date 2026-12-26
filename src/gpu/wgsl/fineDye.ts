@@ -178,20 +178,37 @@ fn toWin(p: vec2f, w: vec4f, cs: vec2f) -> vec2f {
  * it grows to `EDGE_FAR` and takes a soft rim as the edge of a body.
  *
  * `sharpRead` is the grid's dye as a fine field takes it at birth, with the
- * edge put back. It asks, channel by channel, what the dye is on either side
+ * edge put back. It asks of each channel what the dye is on either side
  * of here (`lo` and `hi`: the least and the most within the reach, from the
  * maps below, read bilinearly so they change smoothly), where between the
- * two this point lies (`phi`, from a smooth read of the grid), and answers
- * the side it is nearer, through a tanh. The edge lands on the grid's own
- * half-way contour, so no dye moves further than the grid had spread it,
- * and the answer never leaves [lo, hi], so nothing overshoots.
+ * two this point lies (`q`, from a smooth read of the grid, -1 to 1), and
+ * how far off, up or down that channel's own slope, the side it is nearer
+ * begins (half the edge's width, `steps / gathered`, less the part already
+ * behind). Those four moves are averaged into one, each channel weighing by
+ * the square of how much it changes here, and the grid is read there: all
+ * four channels from the one place. The edge lands on the grid's own
+ * half-way contour, so no dye moves further than the grid had spread it, and
+ * what is read is dye the grid holds, so nothing overshoots.
+ *
+ * It answered each channel by itself at first (`lo` or `hi`, whichever was
+ * nearer), and the films showed green and cyan fringes where two dyes met
+ * (PLAN 47a-3i). A channel's half-way contour is its own: where a teal pool
+ * laps an amber one the four contours lie apart, and between any two of them
+ * the answer was one dye's red with the other's blue, a colour no one
+ * poured. On four touching discs in the lab 13% of the picture was a colour
+ * the soft picture did not hold within 12 pixels; read from one place it is
+ * none (`npm run fineedge`, line 9). The shoulder inside a sharp rim went
+ * with it (PLAN 47a-3c: a tenth to nine tenths of a disc's rim 8.75 px,
+ * now 1.75 to 2). What it costs: where two dyes' edges really do lie apart
+ * within the reach, the one that changes most is drawn sharp and the other
+ * keeps some of the grid's softness.
  *
  * Three things it is careful of, each from a failure:
  *
  * - **Teeth.** The first try at this (2026-11-13, a backward heat step on the
  *   seed, clamped) drew a poured column's edge as a row of teeth: the grid's
  *   edge is a staircase at its cells softened by the plate's Catmull-Rom,
- *   and undoing the softening gives back the stairs. So `phi` is read
+ *   and undoing the softening gives back the stairs. So `q` is read
  *   through a cubic B-spline, which does not pass through the cells' values
  *   but smooths them by about half a cell, and its half-way contour runs
  *   straight through a staircase. On a made disc whose grid edge is stairs,
@@ -252,10 +269,12 @@ export const EDGE_FROM = 1.15;
 export const EDGE_FULL = 1.7;
 export const EDGE_FROM_FAR = 0.35;
 export const EDGE_FULL_FAR = 0.65;
-/** The tanh's steepness across [lo, hi]: the edge is about a sixth as wide as the slope it was read from. */
+/** The tanh's steepness across [lo, hi]: how sharply a point chooses its side at the half-way contour. The edge is about a sixth as wide as the slope it was read from. */
 export const EDGE_GAIN = 12;
 /** The least change between the two sides that counts as an edge, in the dye's own units (`FINE_EPS` is a thickness too thin to see). */
 export const EDGE_LEAST = 0.03;
+/** How much of the way to the side it is nearer a point is read from. 1 lands on it for a straight ramp; 1.5 was tried for the longer tails of a blurred edge and left a dim ring outside every wide rim. */
+export const EDGE_THROW = 1.0;
 
 /**
  * What the kernels are told for Fine Edges at `dial` (0 to 1) on a grid of
@@ -279,9 +298,14 @@ export function edgeDial(dial: number, grid: number): { edge: number; map: numbe
 const SHARP = /* wgsl */ `
 const EDGE_GAIN: f32 = ${EDGE_GAIN.toFixed(1)};
 const EDGE_LEAST: f32 = ${EDGE_LEAST};
+const EDGE_THROW: f32 = ${EDGE_THROW.toFixed(2)};
 fn bsw(t: f32) -> vec4f {
   let u = 1.0 - t;
   return vec4f(u * u * u, 3.0 * t * t * t - 6.0 * t * t + 4.0, -3.0 * t * t * t + 3.0 * t * t + 3.0 * t + 1.0, t * t * t) / 6.0;
+}
+fn bsd(t: f32) -> vec4f {
+  let u = 1.0 - t;
+  return vec4f(-u * u, 3.0 * t * t - 4.0 * t, -3.0 * t * t + 2.0 * t + 1.0, t * t) / 2.0;
 }
 fn sharpRead(t: texture_2d<f32>, loMap: texture_2d<f32>, hiMap: texture_2d<f32>, steepMap: texture_2d<f32>, uv: vec2f, n: f32) -> vec4f {
   let c = plateRead(t, uv, n);
@@ -293,11 +317,22 @@ fn sharpRead(t: texture_2d<f32>, loMap: texture_2d<f32>, hiMap: texture_2d<f32>,
   let top = vec2i(i32(n) - 1);
   let wx = bsw(f.x);
   let wy = bsw(f.y);
+  let dx = bsd(f.x);
+  let dy = bsd(f.y);
   var s = vec4f(0.0);
+  var gx = vec4f(0.0);
+  var gy = vec4f(0.0);
   for (var b = 0; b < 4; b++) {
     var row = vec4f(0.0);
-    for (var a = 0; a < 4; a++) { row += textureLoad(t, clamp(i + vec2i(a - 1, b - 1), vec2i(0), top), 0) * wx[a]; }
+    var slope = vec4f(0.0);
+    for (var a = 0; a < 4; a++) {
+      let v = textureLoad(t, clamp(i + vec2i(a - 1, b - 1), vec2i(0), top), 0);
+      row += v * wx[a];
+      slope += v * dx[a];
+    }
     s += row * wy[b];
+    gx += slope * wy[b];
+    gy += row * dy[b];
   }
   let lo = bilerp(loMap, uv, U.edgeMap);
   let hi = bilerp(hiMap, uv, U.edgeMap);
@@ -311,9 +346,16 @@ fn sharpRead(t: texture_2d<f32>, loMap: texture_2d<f32>, hiMap: texture_2d<f32>,
   let steps = max(min(across.x, across.y) * U.edgeBlock - 1.0, 1.0);
   let gathered = steep * steps / range;
   let isEdge = smoothstep(vec4f(U.edgeFrom), vec4f(U.edgeFull), gathered) * smoothstep(vec4f(EDGE_LEAST), vec4f(3.0 * EDGE_LEAST), range);
-  let phi = clamp((s - lo) / range, vec4f(0.0), vec4f(1.0));
-  let side01 = 0.5 + 0.5 * tanh(EDGE_GAIN * (phi - 0.5)) / tanh(0.5 * EDGE_GAIN);
-  return max(mix(c, lo + range * side01, isEdge * clamp(U.edge, 0.0, 1.0)), vec4f(0.0));
+  // How far up its own edge each dye is here, -1 at the ground to 1 at the top, and how far from here (in grid cells,
+  // up its own slope) the side it is nearer begins: half the edge's width, less what of it is already behind.
+  let q = clamp((s - lo) / range, vec4f(0.0), vec4f(1.0)) * 2.0 - 1.0;
+  let far = tanh(0.5 * EDGE_GAIN * q) * (1.0 - abs(q)) * 0.5 * steps / max(gathered, vec4f(1e-3)) * EDGE_THROW * isEdge;
+  // One move for all four, each dye asking by how much it changes here.
+  let len = sqrt(gx * gx + gy * gy) + vec4f(1e-6);
+  let w = range * range;
+  let all4 = dot(w, vec4f(1.0));
+  let shift = vec2f(dot(w, far * gx / len), dot(w, far * gy / len)) / all4;
+  return plateRead(t, clamp(uv + shift * clamp(U.edge, 0.0, 1.0) / n, vec2f(0.0), vec2f(1.0)), n);
 }
 `;
 
@@ -519,7 +561,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
  * (0.75 px) and its shoulder was smaller (a tenth to nine tenths 5.5 px
  * against 8.75), but a soft blob's rim at the whole dial changed by 29 of
  * 255 where it changes by 67 with them over three. The soft rim is what the
- * dial is for, so the three stay, and the shoulder is PLAN 47a-3c. `U.edge` crosses from the one
+ * dial is for, so the three stay. (Those numbers are from before `sharpRead`
+ * read all four channels from one place, which took the shoulder out.) `U.edge` crosses from the one
  * block to the three over its first quarter, so the dial has no step in it.
  */
 export const FINE_WIDEN_WGSL = /* wgsl */ `${HEAD}
@@ -575,6 +618,20 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
  * dropped on the finedye check: its creases at every block centre are a
  * screen-aligned grid in the scale, which the check's per-cell mass line
  * read as a spread of 0.27 at the p90 against 0.13 for this.
+ *
+ * With Fine Edges up the ratio is handed over as its square root (PLAN
+ * 47a-3i). The fields and the solver's dye are thicknesses, and the ratio is
+ * of thicknesses; but what the plate multiplies by it is the packed dye,
+ * `sqrt(d / DENSITY_SCALE)` (wgsl/pack.ts), which the decode then squares, so
+ * a ratio r was drawn as r squared. Where a sharp edge put twice the dye the
+ * plate drew four times, and a colour's share of the thickness was squared
+ * with it: more dye and purer dye than the plate holds, at every edge
+ * (`fineedge`'s line 4 read on what is drawn: nine in ten within 6.4% of the
+ * grid's, 2.9% now). It is as wrong with the dial at 0, where only what the
+ * flow has folded shows it, but every closeup look was tuned to that picture
+ * and changing it is the owner's to see first (PLAN 47a-3k). So it comes in
+ * with the dial, over its first quarter, as the wider means do.
+ *
  * `FINE_EPS` is a thickness too thin to see; `FINE_MOST` holds the scale and
  * the ratio, so a thread in a cell the grid holds almost empty is not drawn
  * as thick as a pool.
@@ -622,5 +679,6 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let t0 = says(textureLoad(f0, vec2i(id.xy), 0), cr(l0, lq, ln, true), c);
   let t1 = says(textureLoad(f1, vec2i(id.xy), 0), cr(l1, lq, ln, true), c);
   let want = t0 * U.w0 + t1 * U.w1;
-  textureStore(detail, id.xy, clamp((want + EPS) / (c + EPS), vec4f(0.0), vec4f(MOST)));
+  let ratio = clamp((want + EPS) / (c + EPS), vec4f(0.0), vec4f(MOST));
+  textureStore(detail, id.xy, mix(ratio, sqrt(ratio), clamp(U.edge * 4.0, 0.0, 1.0)));
 }`;
