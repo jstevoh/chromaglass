@@ -249,6 +249,18 @@
       ]
     },
     {
+      "name": "The kick's palm comes down over three frames, not one",
+      "shard": "logic",
+      "run": "npm run kickpalm",
+      "why": [
+        "PLAN 59-57k: Lava Pop's picture jumped for one frame on every kick, because",
+        "the palm's 0.02 s stroke put 83% of its push and 86 to 89% of the flow it",
+        "drives in one 60 fps frame. Every built-in look's gated palm, played on its own",
+        "drum: no frame may carry more than half of either, down or up, it is down in",
+        "0.05 s, and a look saved before the fix opens with the slower stroke."
+      ]
+    },
+    {
       "name": "The music's hands as cords",
       "shard": "logic",
       "run": "npm run musiccords",
