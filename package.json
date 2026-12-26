@@ -519,6 +519,7 @@
     "closeupdepth": "node scripts/closeupdepth.mjs",
     "macroview": "node scripts/macroview.mjs",
     "finedye": "node scripts/finedye.mjs",
+    "fineedge": "node scripts/fineedge.mjs",
     "moldiff": "node scripts/moldiff.mjs",
     "stillcloseup": "node scripts/stillcloseup.mjs",
     "turing": "node scripts/turing.mjs",

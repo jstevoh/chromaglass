@@ -8780,6 +8780,24 @@
       ]
     },
     {
+      "name": "Fine Edges draws a dye's edge thin and nothing else",
+      "shard": "open",
+      "run": "npm run fineedge",
+      "timeout": 8,
+      "why": [
+        "Fine Edges (PLAN 47a-3, sharpRead in gpu/wgsl/fineDye.ts): the owner",
+        "found Macro Bead blurry, because the closeup's fine dye was born with",
+        "the grid's soft edge. With the dial at a half and at 1 a still",
+        "disc's rim is at most half as wide and no rougher, up to a half a",
+        "soft blob's rim is left as it was and at 1 it is redrawn, on every",
+        "side of a wide rim, no dye moves past three cells, the edge survives",
+        "a stir with the dial put back to 0, at 0 the frame is the same bytes,",
+        "and the reach is the same length on the plate at any grid. The lab",
+        "only, on the runner's own adapter: eleven plates, about three hundred",
+        "and sixty steps, eleven 768-pixel frames read back."
+      ]
+    },
+    {
       "name": "The closeup is the liquid, not cells",
       "shard": "open",
       "run": "npm run macroview",

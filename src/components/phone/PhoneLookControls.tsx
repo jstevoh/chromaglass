@@ -121,6 +121,12 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
               onChange={(v) => p.mixer.onSetting({ macroRelief: v })} touch testId="phone-drop-bead" />
             <p className="-mt-3 text-[12px] leading-snug text-dim">How much the ferrofluid drop beads up in the close-up, from flat to domed.</p>
           </div>
+          {/* Fine Edges (PLAN 47a-3): the closeup's dye drawn with thin edges, beside the closeup's other dial here. */}
+          <div className="mt-3">
+            <Slider label="Fine Edges" value={p.mixer.settings.macroEdge ?? 0} {...pinSlider('macroEdge', p.mixer.settings.macroEdge ?? 0)} step={0.05}
+              onChange={(v) => p.mixer.onSetting({ macroEdge: v })} touch testId="phone-fine-edges" />
+            <p className="-mt-3 text-[12px] leading-snug text-dim">Thin dye edges in the close-up. To half: crisp threads and bands. Past half: soft rims become clear outlines.</p>
+          </div>
           <div className="mt-3">
             <Slider label="Domain Size" value={p.mixer.settings.phaseScale ?? 0.4} {...pinSlider('phaseScale', p.mixer.settings.phaseScale ?? 0.4)} step={0.05}
               onChange={(v) => p.mixer.onSetting({ phaseScale: v })} touch testId="phone-drop-size" />

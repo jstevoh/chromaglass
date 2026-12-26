@@ -654,10 +654,10 @@ export class FluidFields extends FluidCore {
   /** The closeup's fine dye (PLAN 47a-1, fineDye.ts), made when the closeup first asks for it. */
   protected fine: FineDye | null = null;
 
-  /** Where the closeup looks and how much fine dye it shows, for the next step (plateUniforms.ts); null stops it. */
-  setCloseupWindow(w: CloseupWindow | null, amount: number): void {
+  /** Where the closeup looks, how much fine dye it shows and how sharp its edges are born (Fine Edges), for the next step (plateUniforms.ts); null stops it. */
+  setCloseupWindow(w: CloseupWindow | null, amount: number, edge = 0): void {
     if (w && !this.fine) this.fine = new FineDye(this.device);
-    this.fine?.setWindow(w, amount);
+    this.fine?.setWindow(w, amount, edge);
   }
 
   /** The window the fine detail is in, and how much the plate adds; null and 0 when there is none. */

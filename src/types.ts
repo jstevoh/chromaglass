@@ -1251,6 +1251,8 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   macroDepth: number;         // the closeup camera's depth of field (it was also a drawn dome shading, contact shadow and paper grain until PLAN 38u-2)
   /** The dye finer than the grid in the closeup: carried over the frame without diffusion and added as detail below a cell (PLAN 47a-1, gpu/fineDye.ts), 0–1; 0 is the grid magnified. */
   macroFine: number;
+  /** Fine Edges (PLAN 47a-3): how far the closeup's fine dye is born with its edges sharp, where the grid holds them soft (`sharpRead` and `edgeDial`, gpu/wgsl/fineDye.ts), 0–1: to a half the near reach and only plain edges, to 1 the far reach and soft rims too; 0 is the grid's own soft edge, and it does nothing with Fine Detail at 0. */
+  macroEdge: number;
   /** The azimuth of the close-up ferrofluid drop's key light in degrees around the plate from upper left (0 keeps today's fixed corner key unchanged). */
   dropLight: number;
   macroRelief: number;        // depth up close: the camera focused past the liquid (a shadowgraph of its curvature), and each cell's wall bending the light from beneath out of the lens (PLAN 38h-2)
@@ -1746,6 +1748,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   macroRelief: 0.7,
   dropLight: 0,              // keeps the upper-left corner key untouched until a hand turns it (PLAN 29f)
   macroFine: 1,              // the owner asked for the closeup's fine detail (2026-11-13); 0 is the closeup before it
+  macroEdge: 0,              // the fine dye born with the grid's own soft edge, as it always was (PLAN 47a-3)
   sceneDrive: 0,            // the room does nothing to the plate until it is asked to
   sceneHands: 0,
   sceneImpact: 0.5,         // the depth room patches are read at once any are added
