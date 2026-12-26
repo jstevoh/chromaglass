@@ -599,7 +599,7 @@ try {
 
   // ── 6. A GPU that stays gone (55-20) ─────────────────────────────
   // What was reported (docs/plan/55-ui-red-team.md, 55-20): after a loss the engine asks for a
-  // device eight times, backing off, for about two minutes (engine/start.ts), and when the last
+  // device nine times, backing off, for about two and a half minutes (engine/start.ts), and when the last
   // ask fails the plate fell to the page a first visitor gets on a browser without WebGPU:
   // "ChromaGlass needs WebGPU… runs in Chrome or Edge", with "Be the laptop's remote" offered on
   // the laptop itself. That page is right for somebody who has never seen the plate and wrong for
@@ -607,12 +607,12 @@ try {
   // way a dead GPU process does (every adapter request answers null, which is what Chrome hands
   // back then), loses the device, and reads what the screen says when the engine gives up.
   //
-  // The ladder's waits are 1, 2, 4, 8, 16, 30, 30 and 30 seconds. The four long ones are cut to
-  // two seconds here and nothing else is touched: the same eight asks in the same order, about
-  // 23 seconds instead of 121, which is still longer than the 20 seconds the heartbeat takes to
+  // The ladder's waits are 1, 2, 4, 8, 16, 30, 30, 30 and 30 seconds. The five long ones are cut to
+  // two seconds here and nothing else is touched: the same nine asks in the same order, about
+  // 25 seconds instead of 151, which is still longer than the 20 seconds the heartbeat takes to
   // call the stall fatal, so the button's words are read in the state a performer meets them
-  // in (lit for a stop, the plate not back). The waits below would also pass on the uncut ladder,
-  // slowly; the cut is only so that the check does not spend four minutes of the Mac's shard
+  // in (lit for a stop, the plate not back). The waits below would also pass on the uncut ladder
+  // (151 seconds of the page's 160), slowly; the cut is only so that the check does not spend four minutes of the Mac's shard
   // waiting on a timer. A timer of exactly 16 or 30 seconds that is somebody else's would fire
   // early while the GPU is held away: nothing this section reads hangs on one.
   //
@@ -703,11 +703,11 @@ try {
     await goneForGood(eng2);
     const text = await stoppedPage(page2);
     check('a GPU that stays gone ends on a page that says the GPU stopped', /The GPU stopped/.test(text ?? ''), says(text));
-    // Equal lines in a row are kept as one with a count (lib/crashLog.ts), so the three 30 s asks
-    // are one line with two repeats, unless the heartbeat's fatal lands between two of them and
-    // splits it. Each line is counted once and once more per repeat, so both read "30 30 30", and
-    // a ladder that gave up after six or seven tries reads one or two and is red: read as one
-    // "30" per line, six, seven and eight tries all looked the same (the check-skeptic's pass).
+    // Equal lines in a row are kept as one with a count (lib/crashLog.ts), so the four 30 s asks
+    // are one line with three repeats, unless the heartbeat's fatal lands between two of them and
+    // splits it. Each line is counted once and once more per repeat, so both read "30 30 30 30",
+    // and a ladder that gave up after seven or eight tries reads two or three and is red: read as one
+    // "30" per line, six tries and nine all looked the same (the check-skeptic's pass).
     // A device lost in its first five seconds is "short-lived" (engine/start.ts): the loss itself
     // waits the ladder's first second, with no line, and the lines begin at 2. This page's device
     // may be either, so both are the whole ladder.

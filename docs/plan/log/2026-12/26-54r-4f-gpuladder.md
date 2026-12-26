@@ -9,5 +9,7 @@ After: `npm run gpuladder` returned `all 6 passed` (`the earliest last ask is at
 
 Removed `--owed=last` from the `gpuladder` entry's `run` line in `scripts/checks.json` and moved the expected wait list in `scripts/crash.mjs` section 6 from `/^(1 )?2 4 8 16 30 30 30$/` to `/^(1 )?2 4 8 16 30 30 30 30$/`. Left `scripts/gpuladder.mjs` and the caption wording untouched (`55-20abh`).
 
+Section 6 of `scripts/crash.mjs` still reads the whole ladder and nothing less. Run by itself on the built app (software WebGPU that presents, 2026-12-26) with `RECOVERY_TRIES` at three values: nine asks log `2 4 8 16 30 30 30 30` and pass, 8 of 8 (one line skips there by name, the painted frame after Try again); eight log `2 4 8 16 30 30 30` and fail that line alone; ten log `2 4 8 16 30 30 30 30 30` and fail that line alone. The words that still said eight asks and two minutes (the guide, the engine's and the page's comments, the checks' own notes) say nine and two and a half.
+
 ## Notes
-- **54r-4f**: `node scripts/crash.mjs` could not run on this Mac because `deploy: held by reelreader-mac-2` held the lock for more than 15 minutes both before and during verification. Run `npm run crash` (and `--worker`) once the lock clears, and CI's `tools` shard will run section 6 on main.
+- **54r-4f**: the price is the one the item named: with the GPU gone for good, "The GPU stopped" comes 30 s later than it did (151 s, was 121 s). `node scripts/crash.mjs` whole, on the page and with `--worker`, has not run on a Mac with this change; main's `tools` shard is the first to, and docs/plan/needs/55-20-crash-mac.md now names the new waits.
