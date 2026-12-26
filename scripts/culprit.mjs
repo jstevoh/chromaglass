@@ -202,6 +202,18 @@ export async function api(path, raw = false) {
   }
 }
 
+// Every job of a run, page by page. A night with the lab's parts on Linux and
+// on a Mac (PLAN.md 50h-22) has about 120, and the API gives 100 at a time: a
+// red on the second page would have been a check that did not run.
+export async function jobsOf(id, get = api) {
+  const out = [];
+  for (let page = 1; ; page++) {
+    const { jobs = [], total_count: total = 0 } = await get(`actions/runs/${id}/jobs?per_page=100&page=${page}`);
+    out.push(...jobs);
+    if (jobs.length < 100 || out.length >= total) return out;
+  }
+}
+
 export async function jobLog(id) {
   mkdirSync(CACHE, { recursive: true });
   const f = join(CACHE, `job-${id}.txt`);
@@ -390,9 +402,11 @@ async function walkOne(check, man, { at, back, line }) {
   // walks back through the runs that ran the check and the sweeps before.
   const list = await mainRuns(back, at);
   const read = await pool(list, 6, async (run) => {
-    const jobs = (await api(`actions/runs/${run.id}/jobs?per_page=100`)).jobs ?? [];
+    const jobs = await jobsOf(run.id);
     const tried = partsAt(check, () => git('show', `${run.head_sha}:scripts/checks.json`), parseManifest)
-      .map((s) => jobs.find((j) => j.name === jobName(s))).filter((j) => j && j.conclusion !== 'skipped' && j.started_at);
+      // Linux's job first, then the owner's Mac's, which holds a lab check's own
+      // answer once Linux has left it out (PLAN.md 50h-22; a trial's is not read).
+      .flatMap((s) => [jobName(s), `${jobName(s)} on a Mac`]).map((n) => jobs.find((j) => j.name === n)).filter((j) => j && j.conclusion !== 'skipped' && j.started_at);
     const job = tried[0];
     const base = { id: run.id, number: run.run_number, kind: run.kind, sha: run.head_sha, when: run.created_at, runner: mac ? macOf(job?.runner_name) : null };
     let state = 'absent';
@@ -475,7 +489,7 @@ export function redNames(log) {
 const MAX_REDS = 8;
 async function reds(run, back) {
   const man = (await import('./checks.mjs')).loadManifest();
-  const jobs = (await api(`actions/runs/${run}/jobs?per_page=100`)).jobs ?? [];
+  const jobs = await jobsOf(run);
   const names = [];
   for (const j of jobs.filter((x) => x.conclusion === 'failure' && /^Checks \/ (Measure|WebGPU \(macOS\)) · /.test(x.name))) {
     let log = '';
@@ -499,7 +513,7 @@ async function main() {
   if (opt('--reds')) return reds(opt('--reds'), Number(opt('--back') ?? 40));
   if (args.includes('--standing')) {
     const { standingReport } = await import('./standingreds.mjs');
-    await standingReport({ at: opt('--run'), back: Number(opt('--back') ?? 40), json: args.includes('--json') }, { mainRuns, api, jobLog, pool, macOf });
+    await standingReport({ at: opt('--run'), back: Number(opt('--back') ?? 40), json: args.includes('--json') }, { mainRuns, jobsOf, jobLog, pool, macOf });
     return;
   }
   const text = opt('--check');

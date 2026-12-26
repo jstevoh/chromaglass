@@ -235,7 +235,7 @@ export const ranAStep = (j) => !(j.conclusion === 'cancelled' && Array.isArray(j
 // logs at a time.
 export async function standingRuns(list, lib) {
   return lib.pool(list, 4, async (run) => {
-    const jobs = ((await lib.api(`actions/runs/${run.id}/jobs?per_page=100`)).jobs ?? []).filter((j) => CHECK_JOB.test(j.name) && j.started_at && j.conclusion !== 'skipped' && ranAStep(j));
+    const jobs = (await lib.jobsOf(run.id)).filter((j) => CHECK_JOB.test(j.name) && j.started_at && j.conclusion !== 'skipped' && ranAStep(j));
     const logs = await lib.pool(jobs, 6, async (j) => {
       try { return await lib.jobLog(j.id); } catch { return null; }
     });
@@ -243,7 +243,7 @@ export async function standingRuns(list, lib) {
   });
 }
 
-// `lib` is culprit's GitHub reading ({ mainRuns, api, jobLog, pool, macOf }),
+// `lib` is culprit's GitHub reading ({ mainRuns, jobsOf, jobLog, pool, macOf }),
 // passed in so this module carries no second copy of it.
 export async function standingReport({ at = null, back = 40, json = false }, lib) {
   const list = await lib.mainRuns(back, at, { sweeps: NIGHTS });

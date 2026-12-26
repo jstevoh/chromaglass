@@ -27,10 +27,19 @@
 // hours. Anything else leaves that label's parts on GitHub's Linux, said in a
 // line on the run. A part is never skipped: not going home means going hosted.
 //
-// Only node parts. A `browser…` or `lab…` part draws on SwiftShader on
-// GitHub's Linux; on a Mac it would draw on Metal, which is another
-// measurement with other bars. Those wait for a Linux container on the Macs
-// (docs/plan/needs), and this probe refuses them whatever the variable says.
+// Node parts, and since PLAN 50h-22 lab parts. A lab part draws on SwiftShader
+// on GitHub's Linux and on Metal on a Mac, which is another machine's
+// arithmetic, so naming one does not move it: checks.yml then draws it in both
+// places, check by check, until the two have agreed (scripts/labhomes.mjs,
+// which also keeps the few checks that must stay). `lab*` names them all, which
+// is the way to write it, since the parts pack themselves and tonight's lab7
+// is not last week's:
+//
+//   {"owner-mac-b": ["sound2", "lab*"]}
+//
+// A `browser…` part is still refused whatever the variable says. Its checks
+// lean on their order and time a page on the machine they were set on, and
+// none has been read on a Mac.
 //
 // Main only, while the repository is public. The token is the `mac-runner`
 // environment's MAC_RUNNER_PROBE, which only main can use; the runner's own
@@ -45,6 +54,7 @@
 //   node scripts/homeparts.mjs --selftest   (the decision, on known answers)
 import { readFileSync, appendFileSync } from 'node:fs';
 import { ghCurlSync } from './ghapi.mjs';
+import { LAB, packLab } from './labparts.mjs';
 import { lanes, runnerHeldWhy, SHARD_H } from './maclanes.mjs';
 
 const repo = process.env.GITHUB_REPOSITORY || 'jstevoh/chromaglass';
@@ -52,8 +62,12 @@ const dry = process.argv.includes('--dry');
 
 /** The label both Macs carry. It can never name one of them. */
 const SHARED = 'owner-mac';
-/** Parts that draw: SwiftShader on GitHub's Linux, Metal on a Mac. */
-const draws = (part) => /^(browser|lab)/.test(part);
+/** Parts that stay on GitHub's Linux whatever is asked. */
+const stuck = (part) => /^browser/.test(part);
+/** Every lab part, however many the packing makes tonight. */
+const ALL_LABS = 'lab*';
+/** checks.json's Measure parts as they run: the lab's are packed, not listed. */
+const measureParts = () => packLab(JSON.parse(readFileSync(new URL('./checks.json', import.meta.url), 'utf8'))).shards.measure;
 
 /** The variable as an object of lists, or the reason it is not one. */
 export function wanted(text) {
@@ -91,12 +105,16 @@ export function decide({ want, cal, runners, parts, now }) {
     const held = runnerHeldWhy(cal, r.name, now);
     if (held) { say('notice', `the runner ${r.name} (${label}) is held: ${held} (${stays})`); continue; }
     const took = [];
-    for (const part of asked) {
+    const again = [];
+    for (const part of asked.flatMap((p) => (p === ALL_LABS ? parts.filter((x) => LAB.test(x)) : [p]))) {
       if (!parts.includes(part)) say('warning', `${label}: "${part}" is not a Measure part in scripts/checks.json`);
-      else if (draws(part)) say('warning', `${label}: ${part} draws, and a Mac would draw it on Metal where GitHub's Linux draws it on SwiftShader; it stays on GitHub's Linux until the Macs run a Linux container`);
-      else if (map[part]) say('warning', `${label}: ${part} is already given to ${map[part]}; a part runs once`);
+      else if (stuck(part)) say('warning', `${label}: ${part} is a browser part, whose checks have been read only on GitHub's Linux; it stays there`);
+      else if (map[part]) again.push(part);
       else { map[part] = label; took.push(part); }
     }
+    // One line for them all: `lab*` under two Macs, the second standing in for
+    // the first, is fifty parts already given.
+    if (again.length) say('warning', `${label}: ${again.join(', ')} already given to ${[...new Set(again.map((p) => map[p]))].join(', ')}; a part runs once`);
     if (took.length) say('notice', `the runner ${r.name} (${label}) is online${r.busy ? ' (busy now; the parts wait their turn)' : ''} and no hold falls in the next ${SHARD_H} h: ${took.join(', ')} run${took.length === 1 ? 's' : ''} there`);
   }
   return { map, notes };
@@ -139,7 +157,9 @@ function selftest() {
     ['the third Mac awake: it takes the part named under two Macs', { want: spare, runners: [air, third], now: free, cal: { ...cal, third: lane3 } }, { sound2: 'owner-mac-c' }, 'run'],
     ['the third Mac asleep or in use: the next Mac takes it', { want: spare, runners: [air, { ...third, status: 'offline' }], now: free, cal: { ...cal, third: lane3 } }, { sound2: 'owner-mac-a' }, 'offline'],
     ['no Mac online: GitHub\'s Linux takes it', { want: spare, runners: [{ ...air, status: 'offline' }, { ...third, status: 'offline' }], now: free, cal: { ...cal, third: lane3 } }, {}, 'stays on GitHub'],
-    ['a part that draws', { want: { 'owner-mac-a': ['lab2', 'browser', 'sound'] }, runners: [air, pro], now: free }, { sound: 'owner-mac-a' }, 'Metal'],
+    ['a browser part stays, a lab part goes', { want: { 'owner-mac-a': ['lab2', 'browser', 'sound'] }, runners: [air, pro], now: free }, { lab2: 'owner-mac-a', sound: 'owner-mac-a' }, 'browser part'],
+    ['every lab part by one word', { want: { 'owner-mac-b': ['sound2', 'lab*'] }, runners: [air, pro], now: free }, { sound2: 'owner-mac-b', lab: 'owner-mac-b', lab2: 'owner-mac-b' }, 'run there'],
+    ['and under two Macs, the first online takes them all', { want: { 'owner-mac-a': ['lab*'], 'owner-mac-b': ['lab*'] }, runners: [{ ...air, status: 'offline' }, pro], now: free }, { lab: 'owner-mac-b', lab2: 'owner-mac-b' }, 'offline'],
     ['a part that is not one', { want: { 'owner-mac-a': ['sounds'] }, runners: [air, pro], now: free }, {}, 'not a Measure part'],
     ['one part asked of both Macs', { want: { 'owner-mac-a': ['sound'], 'owner-mac-b': ['sound'] }, runners: [air, pro], now: free }, { sound: 'owner-mac-a' }, 'runs once'],
     ['GitHub answered with no list', { want: both, runners: undefined, now: free }, {}, 'no runner carries'],
@@ -163,12 +183,17 @@ function selftest() {
   // The label both Macs share also takes the signing job (desktop.yml), so the
   // third Mac must be reachable by a name of its own and nothing else.
   say(lanes().third?.githubRunner === 'owner-mac-c' && new Set(real.map((l) => l.githubRunner)).size === real.length, 'the third Mac has a lane, and no two lanes name one runner');
-  const measure = JSON.parse(readFileSync(new URL('./checks.json', import.meta.url), 'utf8')).shards?.measure ?? [];
-  say(['logic', 'sound', 'sound2'].every((p) => measure.includes(p) && !draws(p)), 'logic, sound and sound2 are Measure parts and none of them draws');
+  const measure = measureParts();
+  say(['logic', 'sound', 'sound2'].every((p) => measure.includes(p) && !stuck(p)), 'logic, sound and sound2 are Measure parts and none of them is refused');
+  // The file lists `lab` once and the packing makes the rest: read raw, every
+  // part but the first would be "not a Measure part".
+  const labs = measure.filter((p) => LAB.test(p));
+  const all = decide({ want: { 'owner-mac-b': [ALL_LABS] }, cal, runners: [pro], parts: measure, now: free }).map;
+  say(labs.length > 1 && labs.every((p) => all[p] === 'owner-mac-b') && Object.keys(all).length === labs.length, `lab* is every lab part of the real file as packed (${labs.length})`);
   // checks.yml is where the map is used: a home part never on a pull request,
   // and the hosted step left as the manifest's own line.
   const wf = readFileSync(new URL('../.github/workflows/checks.yml', import.meta.url), 'utf8');
-  say(/runs-on: \$\{\{ github\.event_name != 'pull_request' && fromJSON\(inputs\.home \|\| '\{\}'\)\[matrix\.part\] && /.test(wf), 'checks.yml sends a part home only off a pull request, and only one the map names');
+  say(/runs-on: \$\{\{ github\.event_name != 'pull_request' && fromJSON\(inputs\.home \|\| '\{\}'\)\[matrix\.part\] && !startsWith\(matrix\.part, 'lab'\) && /.test(wf), 'checks.yml sends a part home only off a pull request, only one the map names, and never a lab part whole');
   say(/node scripts\/maclock\.mjs run --label "measure-\$PART" --priority film /.test(wf), 'and a home part runs in the Mac\'s lock, as a film does, behind readings and shows');
   const sweep = readFileSync(new URL('../.github/workflows/sweep.yml', import.meta.url), 'utf8');
   say(/github\.ref == 'refs\/heads\/main' && vars\.HOME_PARTS != '' && vars\.HOME_PARTS != '\{\}'/.test(sweep), 'sweep.yml asks this probe only on main and only with the switch on');
@@ -195,7 +220,7 @@ let cal;
 let parts;
 try {
   cal = lanes();
-  parts = JSON.parse(readFileSync(new URL('./checks.json', import.meta.url), 'utf8')).shards.measure;
+  parts = measureParts();
 } catch (e) {
   none(`scripts/maclanes.json or scripts/checks.json could not be read (${String(e.message).split('\n')[0]})`);
 }

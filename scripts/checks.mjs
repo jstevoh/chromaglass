@@ -63,6 +63,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stayedFree } from './macdeploy.mjs';
 import { LAB, PART_ROOM, lane, laneBody, laneKey, laneShards, labpartsSelftest, packLab, partMinutes } from './labparts.mjs';
+import { HOMES, labhomesSelftest, mapOf, placeOf, readAgreed } from './labhomes.mjs';
 import { prRoomWarning, prchecksSelftest } from './prchecks.mjs';
 import { treeOf, signalAll, leftovers, reap, blockPorts, describe } from './harnessreap.mjs';
 
@@ -183,6 +184,8 @@ export function parseManifest(text, where = 'scripts/checks.json') {
     if (c.always != null && c.always !== true) bad(`${at}'s always is not true`);
     // A slow check that runs on a pull request only for its own files (prchecks.mjs).
     if (c.pr != null && c.pr !== 'own') bad(`${at}'s pr, when given, is "own"`);
+    // A lab check that is not drawn on the owner's Macs, and why (labhomes.mjs).
+    if (c.home != null && !(HOMES.includes(c.home) && LAB.test(c.shard))) bad(`${at}'s home, when given, is ${HOMES.join(' or ')}, on a lab check`);
     if (c.pr && c.always) bad(`${at} is always and "own" at once`);
     if (c.always && mac.includes(c.shard)) bad(`${at} is always but not on a Measure shard`);
     if (c.why != null && !(Array.isArray(c.why) && c.why.every((l) => typeof l === 'string'))) bad(`${at}'s why is not a list of lines`);
@@ -199,7 +202,7 @@ export function parseManifest(text, where = 'scripts/checks.json') {
         if (!(days > 0 && days <= QUARANTINE_DAYS)) bad(`${at}'s quarantine runs ${q.since} to ${q.until}: it has to end, within ${QUARANTINE_DAYS} days`);
       }
     }
-    const extra = Object.keys(c).filter((k) => !['name', 'shard', 'run', 'env', 'timeout', 'minutes', 'why', 'always', 'pr', 'quarantine'].includes(k));
+    const extra = Object.keys(c).filter((k) => !['name', 'shard', 'run', 'env', 'timeout', 'minutes', 'why', 'always', 'pr', 'home', 'quarantine'].includes(k));
     if (extra.length) bad(`${at} has keys the runner does not read: ${extra.join(', ')}`);
     const key = laneKey(c);
     if (seen.has(key)) bad(`${at} is named twice on ${lane(c.shard)}`);
@@ -665,9 +668,14 @@ const SITE_BUILD = { name: 'The site, built first', run: 'node node_modules/vite
 // notice, so a log never shows a check missing without saying it was left out.
 export async function runShard(shard, manifest = loadManifest(), only = process.env.CHECKS_ONLY ? JSON.parse(process.env.CHECKS_ONLY) : null, { reap: reapAfterRed = false, took = [] } = {}) {
   const all = manifest.checks.filter((c) => c.shard === shard);
-  const list = only ? all.filter((c) => only.includes(c.name)) : all;
-  if (only && list.length < all.length) {
-    const left = all.filter((c) => !list.includes(c));
+  const asked = only ? all.filter((c) => only.includes(c.name)) : all;
+  // A lab part drawn on one of the owner's Macs tonight is two jobs, here and
+  // there, and each runs its own share (PLAN.md 50h-22, labhomes.mjs).
+  const onMac = process.env.LAB_ON_MAC === '1';
+  const { run: list, left: elsewhere, trial } = placeOf(shard, asked, { home: mapOf(process.env.HOME_MAP), onMac, agreed: readAgreed() });
+  if (elsewhere.length) console.log(`::notice title=${escProp(`${shard}: ${elsewhere.length} checks left to ${onMac ? "GitHub's Linux" : "the owner's Mac"}`)}::${escData(`${onMac ? 'They ask for the software renderer or judge speed' : 'A Mac draws them in this run, and has agreed with Linux before'} (PLAN.md 50h-22): ${elsewhere.map((c) => c.name).join('; ')}`)}`);
+  if (only && asked.length < all.length) {
+    const left = all.filter((c) => !asked.includes(c));
     console.log(`::notice title=${escProp(`${shard}: ${left.length} of ${all.length} checks left out`)}::${escData(`${process.env.GITHUB_EVENT_NAME === 'pull_request' ? 'They read no file this change is about, or wait for main\'s batched run (PLAN.md 19k-4, 19ak-20b)' : 'This change reaches no file they read (PLAN.md 19k-4)'}: ${left.map((c) => c.name).join('; ')}`)}`);
   }
   if (!all.length) {
@@ -675,10 +683,10 @@ export async function runShard(shard, manifest = loadManifest(), only = process.
     return 1;
   }
   if (!list.length) {
-    console.log(`${shard}: none of its ${all.length} checks is reached by this change`);
+    console.log(`${shard}: none of its ${all.length} checks is ${elsewhere.length ? 'run here' : 'reached by this change'}`);
     return 0;
   }
-  if (only && !fs.existsSync(path.join(ROOT, 'dist', 'index.html')) && buildFirst(all, list, pkgScripts())) {
+  if (list.length < all.length && !fs.existsSync(path.join(ROOT, 'dist', 'index.html')) && buildFirst(all, list, pkgScripts())) {
     console.log(`${shard}: a check picked here leans on a build an unpicked one makes in a full run, so the site is built first (PLAN.md 19aa-15)`);
     console.log(`::group::Run ${SITE_BUILD.run}`);
     const b = await runOne(SITE_BUILD);
@@ -705,7 +713,8 @@ export async function runShard(shard, manifest = loadManifest(), only = process.
     console.log(`::group::Run ${c.run}`);
     const r = await runOne(c);
     console.log('::endgroup::');
-    const q = quarantined(c, r);
+    // A trial's red is said and does not block, as a quarantined line's is.
+    const q = trial.has(c.name) && !r.ok ? [] : quarantined(c, r);
     results.push({ c, r, q });
     took.push({ c, secs: r.secs });
     // A red check may have died before stopping its server (a crash, a
@@ -723,7 +732,17 @@ export async function runShard(shard, manifest = loadManifest(), only = process.
       } catch (e) { console.log(`::warning title=Harness servers::${escData(`could not look for a server ${c.name} left: ${e.message}`)}`); }
     }
     const how = r.timedOut ? `stopped at its ${c.timeout}-minute timeout` : r.code != null ? `exit ${r.code}` : `ended by ${r.signal}`;
-    if (r.ok) console.log(`✓ ${c.name}, ${fmtSecs(r.secs)}`);
+    /*
+      On trial on the owner's Mac (PLAN.md 50h-22): Linux runs the same check in
+      this run and its answer is main's. The mark is △ and not ✓ or ✗ because
+      culprit, standingreds and flakes read those as the check's own state, and
+      a Mac's trial would overwrite Linux's in the same run.
+    */
+    if (trial.has(c.name)) {
+      console.log(r.ok ? `△ ${c.name}, green in ${fmtSecs(r.secs)}` : `△ ${c.name}, red after ${fmtSecs(r.secs)} on a Mac, on trial beside Linux (${how})`);
+      for (const l of r.ok ? [] : r.fails) console.log(`    △ ${l}`);
+      if (!r.ok) console.log(`::warning title=${escProp(`On trial on a Mac: ${c.name}`)}::${escData([`${c.run}: ${how}`, ...r.fails].join('\n'))}`);
+    } else if (r.ok) console.log(`✓ ${c.name}, ${fmtSecs(r.secs)}`);
     else if (q) {
       // Red only on quarantined lines (PLAN.md 19ak-1): said, not blocking.
       console.log(`⚠ ${c.name}, red after ${fmtSecs(r.secs)} on quarantined lines only (${how})`);
@@ -743,12 +762,12 @@ export async function runShard(shard, manifest = loadManifest(), only = process.
   const red = results.filter(({ r, q }) => !r.ok && !q);
   const held = results.filter(({ r, q }) => !r.ok && q);
   const total = results.reduce((s, { r }) => s + r.secs, 0);
-  console.log(`\n${results.length - red.length - held.length} of ${results.length} checks green on ${shard} in ${fmtSecs(total)}${held.length ? `; red on quarantined lines only: ${held.map(({ c }) => c.name).join('; ')}` : ''}${red.length ? `; red: ${red.map(({ c }) => c.name).join('; ')}` : ''}`);
+  console.log(`\n${results.length - red.length - held.length} of ${results.length} checks green on ${shard} in ${fmtSecs(total)}${held.length ? `; red on ${onMac ? 'trial or ' : ''}quarantined lines only: ${held.map(({ c }) => c.name).join('; ')}` : ''}${red.length ? `; red: ${red.map(({ c }) => c.name).join('; ')}` : ''}`);
   const room = roomWarning(shard, total, manifest);
   if (room) console.log(room);
   if (process.env.GITHUB_STEP_SUMMARY) {
     const rows = results.map(({ c, r, q }) => `| ${r.ok ? '✓' : q ? '⚠' : '✗'} | ${c.name.replace(/\|/g, '\\|')} | \`${c.run.replace(/\|/g, '\\|').replace(/`/g, "'")}\` | ${Math.round(r.secs)} |`);
-    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [`### ${shard}: ${results.length - red.length - held.length} of ${results.length} green${held.length ? `, ${held.length} red on quarantined lines only` : ''}, ${fmtSecs(total)}${room ? ' ⚠ past its room line (PLAN.md 19k-13)' : ''}`, '', '| | check | command | s |', '|---|---|---|---:|', ...rows, ''].join('\n') + '\n');
+    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [`### ${shard}: ${results.length - red.length - held.length} of ${results.length} green${held.length ? `, ${held.length} red on ${onMac ? 'trial or ' : ''}quarantined lines only` : ''}, ${fmtSecs(total)}${room ? ' ⚠ past its room line (PLAN.md 19k-13)' : ''}`, '', '| | check | command | s |', '|---|---|---|---:|', ...rows, ''].join('\n') + '\n');
   }
   return red.length || stopped ? 1 : 0;
 }
@@ -792,6 +811,12 @@ async function selftest() {
   say(roomFake([one('lab', 24)]).over.length === 0 && roomFake([one('lab', 5), one('lab', null, 'b')]).unmeasured.length === 1 && roomFake([one('sound', null)]).unmeasured.length === 0,
     'control: one check alone past the room is its part\'s own, a lab check with no minutes is named, and a part not in the lab needs none');
 
+  // Where each lab check is drawn, Linux or a Mac (labhomes.mjs).
+  labhomesSelftest(say, {
+    man,
+    softwareIn: (c) => [...entryFiles(c.run, scripts)].some((f) => /openLab\(\{[^}]*\bsoftware: true/.test(fs.readFileSync(path.join(ROOT, f), 'utf8'))),
+    workflow: fs.readFileSync(path.join(ROOT, '.github/workflows/checks.yml'), 'utf8'),
+  });
   // The workflow runs the manifest and nothing beside it. A harness written
   // as its own step again would run outside the selection and the summary.
   const wf = fs.readFileSync(path.join(ROOT, '.github/workflows/checks.yml'), 'utf8');
