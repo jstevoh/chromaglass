@@ -82,7 +82,6 @@ The one tier N item that is a table row, 54n-4, stays in its table (`54-gig-inst
   - 2026-12-25, #2332: unchanged, its need file stays; the same sitting can read it.
   - 2026-12-25, #2333: The reading on the show Mac is owed; its need now names the one command.   Read once on the Air (above): the wall follows a changed mode; the canvas follows it at half size.
   - 2026-12-25, #2358: The reading on the show Mac is still owed, and its need now says which part of   the line answers this item.
-  - 2026-12-25, #2166: unchanged, its need file stays; the same sitting can read it.
 
 - **13-native-1h-2m** (S): the laptop's plate after a plate-fed wall closes. For up to 44 seconds the
   canvas stood at half the box each way (663 x 342, "50% pixels") before it returned to 1326 x 684, and
@@ -93,9 +92,6 @@ The one tier N item that is a table row, 54n-4, stays in its table (`54-gig-inst
   - 2026-12-25, #2332: a trap for governor checks, met while writing its check. `QualityGovernor.failRung` marks the rung failed for good and   `carry` takes failed grids onto every later ladder, so a control that makes the plate fall with it cannot   tell one re-ladder rule from another (it passed with the rule broken). The new check falls by the   governor's ordinary rule, a drawing too dear for the refresh.
   - 2026-12-25, #2332: nothing left to build. The half size was the governor's ladder, fixed with   13-native-1h-2n and held by `npm run rungsreturn`; its reading is step 3 of   `docs/plan/needs/13-native-1h-2n-mbp.md`.
   - 2026-12-25, #2333: Nothing left to build here: the laptop's ladder was fixed with PR 2166   (`npm run rungsreturn`). The new check also writes down, with no bar, what the laptop's plate   shows of its refreshes and the size it draws into for 45 seconds after the wall closes, which   is step 3 of `13-native-1h-2n-mbp.md` except the engine's canvas. On the Air,   after the 4K wall closed, the laptop's plate showed 25, 24, 15, 20 and 48 of 60 in the first   five seconds and 56 to 61 for the other forty, so there it is about five seconds and not forty.
-  - 2026-12-25, #2166: fixed in the engine and held by `npm run rungsreturn`; its reading on the show Mac is   step 3 of the same need file.
-  - 2026-12-25, #2166: a trap for governor checks, met while writing its check. `QualityGovernor.failRung` marks the rung failed for good and   `carry` takes failed grids onto every later ladder, so a control that makes the plate fall with it cannot   tell one re-ladder rule from another (it passed with the rule broken). The new check falls by the   governor's ordinary rule, a drawing too dear for the refresh.
-  - 2026-12-25, #2291: nothing left to build. The half size was the governor's ladder, fixed with   13-native-1h-2n and held by `npm run rungsreturn`; its reading is step 3 of   `docs/plan/needs/13-native-1h-2n-mbp.md`.
 
 - **13-native-1h-2m-1** (S): on made frames the old climb from 512 at 1 back to 512 at 2 takes about 10
   seconds; the show Mac took 24 to 44. The ladder is the cause of the half size, not of all that time.
@@ -103,7 +99,6 @@ The one tier N item that is a table row, 54n-4, stays in its table (`54-gig-inst
   what two clocks asking (about 120 surfaces a second into a layer showing 60) would read. Not verified:
   it is in the need file as a reading.
   - 2026-12-25, #2332: two clocks asking is ruled out by reading: closing the wall takes the wall's   `onRefresh` away and gives the asking back in the same call. The dropped frames are still unexplained.
-  - 2026-12-25, #2291: two clocks asking is ruled out by reading: closing the wall takes the wall's   `onRefresh` away and gives the asking back in the same call. The dropped frames are still unexplained.
 
 - **13-native-1h-2m-2** (S): a launch with the wall already up has no laptop rung to return to, so closing
   that wall opens the laptop on its launch rung and it climbs as before. A remembered rung across launches
@@ -122,14 +117,11 @@ The one tier N item that is a table row, 54n-4, stays in its table (`54-gig-inst
   of step) before spending pixels on it.
   - 2026-12-25, #2332: the cause is read from the first reading's own counts and reproduced on made frames;   the fix is in and held by a cloud check, and the wall reading is `docs/plan/needs/13-native-1h-2n-mbp.md`.   The edited Objective-C++ wall was first compiled by CI's Mac jobs, not by hand.
   - 2026-12-25, #2332: the wall's frames mark (95% of the refreshes, each minute) is the long-run   reading of that item's fix.
-  - 2026-12-25, #2166: the cause is read from the first reading's own counts and reproduced on made frames;   the fix is in and held by a cloud check, and the wall reading is `docs/plan/needs/13-native-1h-2n-mbp.md`.   The edited Objective-C++ wall was first compiled by CI's Mac jobs, not by hand.
-  - 2026-12-25, #2162: the wall's frames mark (95% of the refreshes, each minute) is the long-run   reading of that item's fix.
 
 - **13-native-1h-2n-1** (S): the wall's refresh rate is read once when the wall is made. After a mode change
   to a slower rate the new `skipped` count is worked against the old rate and reads high. Read the rate on
   the mode change (with 13-native-1h-2l, whose need file stays).
   - 2026-12-25, #2332: shipped here, as 1h-9.
-  - 2026-12-25, #2291: shipped here, as 1h-9.
 
 - **13-native-1h-2n-2** (S): if the reading still finds missing frames with `skipped` near their count, the
   screen's link itself passes over refreshes. The next experiment is the link's `preferredFrameLatency` at
@@ -193,7 +185,6 @@ The one tier N item that is a table row, 54n-4, stays in its table (`54-gig-inst
   place the line is read.
   - 2026-12-25, #2327: not moved on: CI has nowhere to run the in-app wall line yet. It needs the full   `npm run macshell` on a Mac runner that has a dawn.node; no workflow runs the full check, and   `desktop.yml` builds dawn.node only on the hand-run signed build (the hosted runner lacks cmake and   go). It still waits on 13-native-6b-14h, and `docs/plan/needs/13-native-1h-12-mac.md` stands.
   - 2026-12-25, #2332: (note): the cover and surface readings need no dawn.node on the Mac that   builds a pull request: their known answers run in the core check, in the cloud too.
-  - 2026-12-25, #2189: (note): the cover and surface readings need no dawn.node on the Mac that   builds a pull request: their known answers run in the core check, in the cloud too.
 
 - **13-native-1h-13a** (S, open, before the show): the laptop's plate beside the lit wall. With a
   projector plugged in and the show sent to the wall: the time from launch to the laptop's plate
@@ -266,8 +257,6 @@ The one tier N item that is a table row, 54n-4, stays in its table (`54-gig-inst
   - 2026-12-24, #2332: its Mac reading in `docs/plan/needs/` is owed before 12-30 for the same   reason.
   - 2026-12-24, #2332: the black wall at default settings is what this item is for. Check launches play   the page's plate, so no check played what a performer's first launch plays.
   - 2026-12-25, #2332: 367 of 370 with `CG_DAWN_NODE` named. FAILs: 0 frames before the stream and the   take, ambient TV stepRate null, `window.chromaglassDebug()` null in the check.
-  - 2026-12-24, #2089: its Mac reading in `docs/plan/needs/` is owed before 12-30 for the same   reason.
-  - 2026-12-25, #2221: 367 of 370 with `CG_DAWN_NODE` named. FAILs: 0 frames before the stream and the   take, ambient TV stepRate null, `window.chromaglassDebug()` null in the check.
 
 ## Risk 3: the plate driven from the page is slow
 
@@ -320,7 +309,6 @@ The one tier N item that is a table row, 54n-4, stays in its table (`54-gig-inst
   the link runs at the display's 60 or slower, and whether two frames landing inside one
   refresh (the page posts as each map resolves, not on the display's clock) is the cause.
   - 2026-12-25, #2332: the wall line now prints the link's refreshes a second beside repeats and dropped.
-  - 2026-12-25, #2294: the wall line now prints the link's refreshes a second beside repeats and dropped.
 
 - **13-native-6b-7a** *(Claude Code; S, mac: mbp)* the Dawn wall in the built app presented 77 of
   2237 frames (11.2 Hz, about 46 ms latency) with the screen locked; read its presentation rate
@@ -339,9 +327,6 @@ The one tier N item that is a table row, 54n-4, stays in its table (`54-gig-inst
   - 2026-12-19, #2332: skipped again for the lock. The run script left on that Mac from 2026-12-18   does not build the app; `swift build` in `mac/` comes first (added to the need file).
   - 2026-12-21, #2332: 206 frames, 5.1 fps, 7.9 Hz, 238 missed a minute, GPU 8.1 ms, 0 errors:   locked, not a reading.
   - 2026-12-24, #2332: the wall's rate with the plate's window in front is read (118.3 drawn, 62.6   presented a second at 120 Hz). The fader half of that need was not exercised and stays open.
-  - 2026-12-19, #2035: skipped again for the lock. The run script left on that Mac from 2026-12-18   does not build the app; `swift build` in `mac/` comes first (added to the need file).
-  - 2026-12-21, #2035: 206 frames, 5.1 fps, 7.9 Hz, 238 missed a minute, GPU 8.1 ms, 0 errors:   locked, not a reading.
-  - 2026-12-24, #2093: the wall's rate with the plate's window in front is read (118.3 drawn, 62.6   presented a second at 120 Hz). The fader half of that need was not exercised and stays open.
 
 ## The plate on Metal
 
@@ -371,11 +356,6 @@ The one tier N item that is a table row, 54n-4, stays in its table (`54-gig-inst
   - 2026-12-21, #2332: the ten quits ran after the `/nowhere` launch had refused the build, so none of   them ran the helper and the reading that matters most was not taken. The need file now runs the   ten quits first, on their own fresh data folder.
   - 2026-12-22, #2332: SIGTERM five of five quit cleanly; SIGINT five of five never quit (likely the test:   bash ignores SIGINT for background jobs), so a real Ctrl-C and menu Quit are still owed. macshell 290 ok,   6 FAIL.
   - 2026-12-25, #2332: ten quits clean again (5 AppKit Quit, 5 Ctrl-C); `CG_METAL_PLATE=0` and   `/nowhere` behave as before. The View tick by hand still owed.
-  - 2026-12-19, #2035: the Preview has its answer under Metal, so the switch waits only on the   MacBook Pro's reading of this item (`docs/plan/needs/13-native-6c-2-mbp.md`) and its own   list.
-  - 2026-12-19, #2035: the switch's default is on from this PR, which is the build half of the   item. The decision the item names (whether the launch show plays on the Metal plate, by   Gate B, the soak and the owner's set, 2027-01-13) is unchanged and still the owner's; turning   the default back is `PlateChoice.onByDefault`, one line.
-  - 2026-12-21, #2035: the ten quits ran after the `/nowhere` launch had refused the build, so none of   them ran the helper and the reading that matters most was not taken. The need file now runs the   ten quits first, on their own fresh data folder.
-  - 2026-12-22, #2035: SIGTERM five of five quit cleanly; SIGINT five of five never quit (likely the test:   bash ignores SIGINT for background jobs), so a real Ctrl-C and menu Quit are still owed. macshell 290 ok,   6 FAIL.
-  - 2026-12-25, #2221: ten quits clean again (5 AppKit Quit, 5 Ctrl-C); `CG_METAL_PLATE=0` and   `/nowhere` behave as before. The View tick by hand still owed.
 
 - **13-native-6**: the plate on a Metal surface, outside the page (moved up to now, 2026-12-08: see "The Mac app on Metal" below). Waits on the engine
   leaving the page (50c, 50d, 52-12) and decides, with the Metal thread, how the engine's
@@ -403,7 +383,6 @@ The one tier N item that is a table row, 54n-4, stays in its table (`54-gig-inst
   on though no frame of them is read. Stop the page's playback once the surface lane
   (13-native-6b-3) plays the desk's file, keeping the element only for its clock and sound.
   - 2026-12-25, #2332: not built, and its text is out of date. "No frame of them is read" is not so   with a file playing: the film sense reads the film element's pixels twenty times a second while   Film Drive or Film Impact is up (`src/hooks/useFilmSense.ts`), and the desk's little screen draws   the element every tenth of a second (`src/components/VideoShelf.tsx`). There is no sound to keep,   since the element is muted. Its clock is what the app's film follows (`src/engine/macFilm.ts`), and   pausing a poured video tells the app that the pour stopped (`src/app/usePour.ts`). So stopping it   needs a kept clock and another road for those two readers, such as small pictures back from the   app's own decoder. It still waits on the film lane's readings (`needs/13-native-6b-3-film-mbp.md`   and `needs/13-native-6b-3b-desk-film-mbp.md`), which say what the page's decode costs beside it.
-  - 2026-12-25, #2297: not built, and its text is out of date. "No frame of them is read" is not so   with a file playing: the film sense reads the film element's pixels twenty times a second while   Film Drive or Film Impact is up (`src/hooks/useFilmSense.ts`), and the desk's little screen draws   the element every tenth of a second (`src/components/VideoShelf.tsx`). There is no sound to keep,   since the element is muted. Its clock is what the app's film follows (`src/engine/macFilm.ts`), and   pausing a poured video tells the app that the pour stopped (`src/app/usePour.ts`). So stopping it   needs a kept clock and another road for those two readers, such as small pictures back from the   app's own decoder. It still waits on the film lane's readings (`needs/13-native-6b-3-film-mbp.md`   and `needs/13-native-6b-3b-desk-film-mbp.md`), which say what the page's decode costs beside it.
 
 - **13-native-6c-4** (M, open): a poured still, the mark and poured words' logo cannot reach
   the helper: `PictureRef`'s `pixels` kind is declared in `src/engine/messages.ts` and read by
@@ -415,17 +394,13 @@ The one tier N item that is a table row, 54n-4, stays in its table (`54-gig-inst
   - 2026-12-19, #2006: the draft's helper is opened with no film, take or picture, as the   wall's has none from the desk yet; a poured still or the mark in a Preview waits on this   item as the wall's does.
   - 2026-12-19, #2097: the draft's helper is opened with no film, take or picture, as the   wall's has none from the desk yet; a poured still or the mark in a Preview waits on this   item as the wall's does.
   - 2026-12-19, #2332: the draft's helper is opened with no film, take or picture, as the   wall's has none from the desk yet; a poured still or the mark in a Preview waits on this   item as the wall's does.
-  - 2026-12-19, #2035: the draft's helper is opened with no film, take or picture, as the   wall's has none from the desk yet; a poured still or the mark in a Preview waits on this   item as the wall's does.
 
 - **13-native-7b** (new, S, N): the Mac line grades the times the helper hands its engine against the link's targets, not what the engine makes of them. In page mode, read the engine's draw gate through the lane's `read` (`app.report()`'s `drawGate`: `refreshMs`, drawn and skipped by source) and set the bar on its refresh (within 1% of the link's) and on none skipped as a second frame in one refresh (a check-skeptic finding).
   - 2026-12-25, #2332: has its grade (7b-1); only the MacBook Pro's reading is left.
   - 2026-12-25, #2332: stays open until `npm run dawnplate -- --app --page` has run on a Mac (need `13-native-7b-mbp.md`: the line, then its control with `--clock view`). The control's bar was set on made frames and is unmeasured on the real pipe; if the real view clock is steadier than the made one the control line will read red, and its bar does not move without the owner. At 120 Hz the made control's scattered times break the gate's image screen, so the gate draws nearly every refresh (1866 of 2031); the refresh bar and the once-an-image count catch that, the skip bar does not. The solver report's `stepRate` reads 60 before the governor exists while the gate's own is undefined, so the grade takes the gate's and says "not graded" without it, and also when it changes between readings: if the app's governor moves the step rate during the minute and a half the line reads, the run is no reading and is read again (the needs file says what to write down if it keeps happening).
-  - 2026-12-25, #2286: has its grade (7b-1); only the MacBook Pro's reading is left.
-  - 2026-12-25, #2188: stays open until `npm run dawnplate -- --app --page` has run on a Mac (need `13-native-7b-mbp.md`: the line, then its control with `--clock view`). The control's bar was set on made frames and is unmeasured on the real pipe; if the real view clock is steadier than the made one the control line will read red, and its bar does not move without the owner. At 120 Hz the made control's scattered times break the gate's image screen, so the gate draws nearly every refresh (1866 of 2031); the refresh bar and the once-an-image count catch that, the skip bar does not. The solver report's `stepRate` reads 60 before the governor exists while the gate's own is undefined, so the grade takes the gate's and says "not graded" without it, and also when it changes between readings: if the app's governor moves the step rate during the minute and a half the line reads, the run is no reading and is read again (the needs file says what to write down if it keeps happening).
 
 - **13-native-7b-2** (S, N, open): count second frames in the gate instead of bounding them from outside. The skip bar of 13-native-7b is a ceiling worked out from the link's rate and the step rate, so it loosens as the app passes refreshes by (a busy run at 120 Hz passed the skip bar 20 of 20 in `npm run dawnplategate` while 5 of 20 failed the refresh; the grade's text now names the room, 683 in that run's first seed). A counter in `src/lib/drawGate.ts` of offers turned down less than half a refresh after the last offer would make it a count; the bar then becomes "that counter is 0". Changes the gate's report, so the engine README in the same PR.
   - 2026-12-25, #2332: was not taken here: it changes `src/lib/drawGate.ts`, which the open   worker-plate pull request also changes. After that one.
-  - 2026-12-25, #2286: was not taken here: it changes `src/lib/drawGate.ts`, which the open   worker-plate pull request also changes. After that one.
 
 - **13-native-7b-3** (S, N, open): on a 60 Hz screen one clock alone is never turned down, so the skip bar cannot see scattered times there (the control at 60 Hz fails on the refresh only, 20 of 20, never on skips). A frame handed twice is now caught by the count of offers against the link's refreshes, but scatter that keeps the count is seen by the refresh bar alone. If the Mac's first run shows the refresh bar is too noisy on a 60 Hz link, the 60 Hz line needs its own measure, the spread of the gate's gaps, which the gate does not report today.
 
@@ -487,8 +462,6 @@ The one tier N item that is a table row, 54n-4, stays in its table (`54-gig-inst
   - 2026-12-18, #2097: Four macshell runs (one built, three `--no-build`): part 3b asked 1280x720 on   a 1920x1080 wall and drew 640x360 bgra8unorm every time. Not fixed; the size steps as before.   The same runs also failed "Record take plays" (0.0 s at 1440x900, ffprobe 135 to 142 frames "in   0.0 s") and the MIDI clock (121.44 and 130.80 BPM against 120). Projector 30.7 presents a   second, GPU 1.43 ms, latency 57.3 ms; frames drawn, sent, taken 351/351/351 in 10 s.
   - 2026-12-18, #2332: Four macshell runs (one built, three `--no-build`): part 3b asked 1280x720 on   a 1920x1080 wall and drew 640x360 bgra8unorm every time. Not fixed; the size steps as before.   The same runs also failed "Record take plays" (0.0 s at 1440x900, ffprobe 135 to 142 frames "in   0.0 s") and the MIDI clock (121.44 and 130.80 BPM against 120). Projector 30.7 presents a   second, GPU 1.43 ms, latency 57.3 ms; frames drawn, sent, taken 351/351/351 in 10 s.
   - 2026-12-25, #2332: the size line now prints the governor's rung (share and grid) after its ten seconds.
-  - 2026-12-18, #2035: Four macshell runs (one built, three `--no-build`): part 3b asked 1280x720 on   a 1920x1080 wall and drew 640x360 bgra8unorm every time. Not fixed; the size steps as before.   The same runs also failed "Record take plays" (0.0 s at 1440x900, ffprobe 135 to 142 frames "in   0.0 s") and the MIDI clock (121.44 and 130.80 BPM against 120). Projector 30.7 presents a   second, GPU 1.43 ms, latency 57.3 ms; frames drawn, sent, taken 351/351/351 in 10 s.
-  - 2026-12-25, #2294: the size line now prints the governor's rung (share and grid) after its ten seconds.
 
 - **13-native-2d** *(S, needs a second display)*: the cover and park paths on real
   windows. The check proves the rules on made-up displays (the core) and the page hearing a

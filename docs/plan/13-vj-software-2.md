@@ -116,4 +116,3 @@ phone. In this order, one PR each:
 - **Gate B**: `npm run sameapp` passes between the native plate and the website's.
   - 2026-12-24, #2097: Syphon and NDI from the surface, out of the launch set until the show is   played (the owner, 2026-12-24: the show is in person and the projector plugs straight into   the Mac, so no other program has to take the picture). Kept, not deleted.
   - 2026-12-24, #2332: Syphon and NDI from the surface, out of the launch set until the show is   played (the owner, 2026-12-24: the show is in person and the projector plugs straight into   the Mac, so no other program has to take the picture). Kept, not deleted.
-  - 2026-12-24, #2089: Syphon and NDI from the surface, out of the launch set until the show is   played (the owner, 2026-12-24: the show is in person and the projector plugs straight into   the Mac, so no other program has to take the picture). Kept, not deleted.

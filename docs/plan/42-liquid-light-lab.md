@@ -82,7 +82,6 @@ an item.
   - 2026-12-22, #2006: a glass pair chosen by name, not a unitless Plate Shape, stays proposed: 42a-1 is its   first piece, the default, not the Glass choice.
   - 2026-12-22, #2097: a glass pair chosen by name, not a unitless Plate Shape, stays proposed: 42a-1 is its   first piece, the default, not the Glass choice.
   - 2026-12-22, #2332: a glass pair chosen by name, not a unitless Plate Shape, stays proposed: 42a-1 is its   first piece, the default, not the Glass choice.
-  - 2026-12-22, #2035: a glass pair chosen by name, not a unitless Plate Shape, stays proposed: 42a-1 is its   first piece, the default, not the Glass choice.
 
 - **42a-5** (S, open): on the dome the oil drifts inward by itself, about 1.7 points of the middle
   third a second on Lava Pop's still dish. That is `domeCurve()`'s confinement-gradient pull
@@ -110,9 +109,6 @@ an item.
   - 2026-12-23, #2332: ferrokick: the glass now springs back to the dish's own rest, as the app's press   does (it passed curve 0): the pool's drift went 0.00148 → 0.00109 in, still over the 0.0005   bar, so it stays red and open. Two causes ruled out in the cloud lab: the dome's pull   (`domeCurve` forced off: 0.00109 to five places, so it is not that) and the grid (384²:   0.00103). Quasi-static Stokes squeeze on a one-parameter gap is reversible, so what is left   acts in time while the pool is held out (the ferro's own tension or the squeeze's owed lag   are the next to switch off alone). The bar stays.
   - 2026-12-23, #2332: the bar question is put to the owner in `docs/plan/needs/42a-8-ferrokick-step.md`:   the check asks for Stokes's reversible flow, and about 0.0004 of what it reads may be the   water's own unsteadiness in a 2 mm gap (it takes about 0.4 s for the flow across the gap to   settle, about as long as a kick), which a real clock glass would show too.
   - 2026-12-25, #2332: `npm run ferrokick` ("the pool comes back where it was", 0.00109 against 0.0005) was   reported again as maybe cloud only. It is not: the Mac read 0.00108 on 2026-12-23. Most of it is the   thin-gap solve's step (42a-8b), and the bar is the owner's question in   `docs/plan/needs/42a-8-ferrokick-step.md`. Nothing changed here.
-  - 2026-12-23, #2035: ferrokick: the glass now springs back to the dish's own rest, as the app's press   does (it passed curve 0): the pool's drift went 0.00148 → 0.00109 in, still over the 0.0005   bar, so it stays red and open. Two causes ruled out in the cloud lab: the dome's pull   (`domeCurve` forced off: 0.00109 to five places, so it is not that) and the grid (384²:   0.00103). Quasi-static Stokes squeeze on a one-parameter gap is reversible, so what is left   acts in time while the pool is held out (the ferro's own tension or the squeeze's owed lag   are the next to switch off alone). The bar stays.
-  - 2026-12-23, #2035: the bar question is put to the owner in `docs/plan/needs/42a-8-ferrokick-step.md`:   the check asks for Stokes's reversible flow, and about 0.0004 of what it reads may be the   water's own unsteadiness in a 2 mm gap (it takes about 0.4 s for the flow across the gap to   settle, about as long as a kick), which a real clock glass would show too.
-  - 2026-12-25, #2272: `npm run ferrokick` ("the pool comes back where it was", 0.00109 against 0.0005) was   reported again as maybe cloud only. It is not: the Mac read 0.00108 on 2026-12-23. Most of it is the   thin-gap solve's step (42a-8b), and the bar is the owner's question in   `docs/plan/needs/42a-8-ferrokick-step.md`. Nothing changed here.
 
 - **42a-8b** (M, thin-gap lane, hsPrep): make the press's flow and the ferrofluid's carry second
   order in time together, so a press and its release undo each other at 60 steps a second as they
@@ -140,7 +136,6 @@ an item.
   - 2026-12-23, #2050: ask 5 on Metal reads -0.020%, at the 0.020% bar's edge and passing, so the margin is   no more comfortable on the Mac than in the cloud (+0.018%).
   - 2026-12-23, #2097: ask 5 on Metal reads -0.020%, at the 0.020% bar's edge and passing, so the margin is   no more comfortable on the Mac than in the cloud (+0.018%).
   - 2026-12-23, #2332: ask 5 on Metal reads -0.020%, at the 0.020% bar's edge and passing, so the margin is   no more comfortable on the Mac than in the cloud (+0.018%).
-  - 2026-12-23, #2035: ask 5 on Metal reads -0.020%, at the 0.020% bar's edge and passing, so the margin is   no more comfortable on the Mac than in the cloud (+0.018%).
 
 - **42a-7** (S, open): Mac readings owed in `docs/plan/needs/42a-7-dome-reds-mbp.md` and `-air.md`: fx and
   ferroband on both Macs, albumplate's Go control, pools and neonmix on the dish.
@@ -151,8 +146,6 @@ an item.
   - 2026-12-23, #2332: pools and neonmix now read on the Air: red on the dome, green flat, so both are   42a-5's look change, never a bar to loosen.
   - 2026-12-23, #2332: keepliquid did not finish in 20 minutes on lavapipe, and oillaid needs a build; both   are for the Mac reading in the needs file.
   - 2026-12-25, #2332: fx 23 of 23, ferrodrift 7 of 7, albumplate 5 passed. pools 1 FAIL (Velvet Underground   81.8 / 93.4 / 53.2%, bar 85), neonmix 2 FAIL, classichand 1 FAIL (0.52, at most 0.3).
-  - 2026-12-23, #2035: keepliquid did not finish in 20 minutes on lavapipe, and oillaid needs a build; both   are for the Mac reading in the needs file.
-  - 2026-12-25, #2221: fx 23 of 23, ferrodrift 7 of 7, albumplate 5 passed. pools 1 FAIL (Velvet Underground   81.8 / 93.4 / 53.2%, bar 85), neonmix 2 FAIL, classichand 1 FAIL (0.52, at most 0.3).
 
 - **42a-2** (S, open): the depthDrag A/B (types.ts) was measured with every preset flat. Re-run it
   on the dished plate before anyone turns depthDrag up.

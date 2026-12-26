@@ -82,8 +82,6 @@ Begins at 50r. The section starts in `50-agent-workflow.md`.
     Hand briefs 2740 (47z-1d) and 2750 (52-13j) in the project's plan-feed-2026-12-15 folder.
   - 2026-12-25, #2332: lab45 holds 15.8 of the 18 minutes a part may add to, and lab48 is taken by an open   PR, so `marangoniburst` opens lab49.
   - 2026-12-25, #2332: main's own manifest check went red while this PR waited (`npm run checks`: lab48 at 18.4 of   its 18 minutes, once the bubble's level check of 3 minutes and the raft and heat-hole checks had   each merged green beside the other). The level check moves to lab49 here (lab48 15.4, lab49 11.9);   its command, bar and input are untouched.
-  - 2026-12-25, #2191: lab45 holds 15.8 of the 18 minutes a part may add to, and lab48 is taken by an open   PR, so `marangoniburst` opens lab49.
-  - 2026-12-25, #2191: main's own manifest check went red while this PR waited (`npm run checks`: lab48 at 18.4 of   its 18 minutes, once the bubble's level check of 3 minutes and the raft and heat-hole checks had   each merged green beside the other). The level check moves to lab49 here (lab48 15.4, lab49 11.9);   its command, bar and input are untouched.
 
 - **50r-5** (S, open): red owed checks for cloud-buildable Antigravity items, second round:
   `stircount` (47z-2c) and `offline` (14h) written with one skeptic pass each; more items to
@@ -100,7 +98,6 @@ Begins at 50r. The section starts in `50-agent-workflow.md`.
   - 2026-12-20, #2006: `squeezeRedBlack` and `squeezeVelBuf` were removed from `src/gpu/wgsl/fluid/gap.ts`   and `oldPlateBuilds` in `38w-19c`, so pinning `stepcuts`'s squeeze labels against the kernel   table should record them as intentionally removed rather than present.
   - 2026-12-20, #2097: `squeezeRedBlack` and `squeezeVelBuf` were removed from `src/gpu/wgsl/fluid/gap.ts`   and `oldPlateBuilds` in `38w-19c`, so pinning `stepcuts`'s squeeze labels against the kernel   table should record them as intentionally removed rather than present.
   - 2026-12-20, #2332: `squeezeRedBlack` and `squeezeVelBuf` were removed from `src/gpu/wgsl/fluid/gap.ts`   and `oldPlateBuilds` in `38w-19c`, so pinning `stepcuts`'s squeeze labels against the kernel   table should record them as intentionally removed rather than present.
-  - 2026-12-20, #2035: `squeezeRedBlack` and `squeezeVelBuf` were removed from `src/gpu/wgsl/fluid/gap.ts`   and `oldPlateBuilds` in `38w-19c`, so pinning `stepcuts`'s squeeze labels against the kernel   table should record them as intentionally removed rather than present.
 
 - **50r-6d** (idea): only four items qualified. Every other open V3/V1/V2 row read was a Mac or
   owner's-eyes reading, already in an open PR (47z-2e/53-16e in #1680), or needs a design call first
@@ -121,7 +118,6 @@ Begins at 50r. The section starts in `50-agent-workflow.md`.
   - 2026-12-22, #2006: the three needs are worked round; the generator still writes any `Run:` line raw and   does not `bash -n` its own output. The `--mac mbp` batch still does not parse for the same   reason: 20 needs files have prose `Run:` lines (mostly `13-native-6b` and `6c`).
   - 2026-12-22, #2097: the three needs are worked round; the generator still writes any `Run:` line raw and   does not `bash -n` its own output. The `--mac mbp` batch still does not parse for the same   reason: 20 needs files have prose `Run:` lines (mostly `13-native-6b` and `6c`).
   - 2026-12-22, #2332: the three needs are worked round; the generator still writes any `Run:` line raw and   does not `bash -n` its own output. The `--mac mbp` batch still does not parse for the same   reason: 20 needs files have prose `Run:` lines (mostly `13-native-6b` and `6c`).
-  - 2026-12-22, #2035: the three needs are worked round; the generator still writes any `Run:` line raw and   does not `bash -n` its own output. The `--mac mbp` batch still does not parse for the same   reason: 20 needs files have prose `Run:` lines (mostly `13-native-6b` and `6c`).
 
 - **50t-2** (S, waste) Six needs share `npm run macshell` and the batch runs it six times (about 4 min each)
   for identical output. Group needs by command and run each command once, copying its log.

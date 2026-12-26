@@ -99,7 +99,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     - 2026-12-22, #2006: GPU checks owed once the Mac lock clears: `npm run wgsl`, `npm run maze`, `npm run fingers`, `npm run domes`, and re-running the dome/magnet/flat measurement script (`dome(curve=-0.6, coil=0.7)` should show wider stripes/pool in the thin `0.96mm` centre than in the `2.20mm` outer ring, whereas `flat(curve=0, coil=1.0)` should match baseline). Also note: `m2f` still uses global `spikeAmt` (`0.16` vs `HAND_SCREEN = 0.04`) rather than a per-cell screening field; check owed for verifying local period varies across a dome and across a hand magnet over a coil on `main`.
     - 2026-12-22, #2097: GPU checks owed once the Mac lock clears: `npm run wgsl`, `npm run maze`, `npm run fingers`, `npm run domes`, and re-running the dome/magnet/flat measurement script (`dome(curve=-0.6, coil=0.7)` should show wider stripes/pool in the thin `0.96mm` centre than in the `2.20mm` outer ring, whereas `flat(curve=0, coil=1.0)` should match baseline). Also note: `m2f` still uses global `spikeAmt` (`0.16` vs `HAND_SCREEN = 0.04`) rather than a per-cell screening field; check owed for verifying local period varies across a dome and across a hand magnet over a coil on `main`.
     - 2026-12-22, #2332: GPU checks owed once the Mac lock clears: `npm run wgsl`, `npm run maze`, `npm run fingers`, `npm run domes`, and re-running the dome/magnet/flat measurement script (`dome(curve=-0.6, coil=0.7)` should show wider stripes/pool in the thin `0.96mm` centre than in the `2.20mm` outer ring, whereas `flat(curve=0, coil=1.0)` should match baseline). Also note: `m2f` still uses global `spikeAmt` (`0.16` vs `HAND_SCREEN = 0.04`) rather than a per-cell screening field; check owed for verifying local period varies across a dome and across a hand magnet over a coil on `main`.
-    - 2026-12-22, #2035: GPU checks owed once the Mac lock clears: `npm run wgsl`, `npm run maze`, `npm run fingers`, `npm run domes`, and re-running the dome/magnet/flat measurement script (`dome(curve=-0.6, coil=0.7)` should show wider stripes/pool in the thin `0.96mm` centre than in the `2.20mm` outer ring, whereas `flat(curve=0, coil=1.0)` should match baseline). Also note: `m2f` still uses global `spikeAmt` (`0.16` vs `HAND_SCREEN = 0.04`) rather than a per-cell screening field; check owed for verifying local period varies across a dome and across a hand magnet over a coil on `main`.
   - **38d-3. The dipoles' own kernel, not a screened stand-in** (M-L). The repulsion is still
     α/(k² + m²), set so its fastest wavelength is 38d-1's period; the real one is
     (μ0M²/2)·h·(1 − f(kh)) on the layer's Fourier modes, through the standing film's FFT.
@@ -181,7 +180,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     - 2026-12-17, #2006: its faces' P reaches main here (with `capPrevious`); its Film Hold push is not in this PR.
     - 2026-12-17, #2097: its faces' P reaches main here (with `capPrevious`); its Film Hold push is not in this PR.
     - 2026-12-17, #2332: its faces' P reaches main here (with `capPrevious`); its Film Hold push is not in this PR.
-    - 2026-12-17, #2035: its faces' P reaches main here (with `capPrevious`); its Film Hold push is not in this PR.
   - **38e-2e, open. One law where a thread leaves a pool** (from 38e-2c). A thread's pull is
     slowed by THREAD_PULL (the frame cannot follow a pinch past about a tenth a step) and a
     wide body's is not, so where a thread meets a pool the two sides are on two laws, now
@@ -223,10 +221,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   - 2026-12-25, #2332: what the walls cost a real GPU's compiler now is not read (`docs/plan/needs/38g-2s-walls-cost-mac.md`).
   - 2026-12-25, #2338: the real rafts pack until the bodies share flat walls. The shared walls are in; what keeps ours from reading as a raft is mostly that there are too few pockets to press (38h-16al).
   - 2026-12-25, #2332: the check for its walls is written and red (`facet`, `arc`, `raft`). `setBubbles` need not   change for them: centre and radius are already on the GPU. Stretch, necks and the border's width   still want a check, and those do need a wider `setBubbles`.
-  - 2026-12-22, #2035: Verified open on `origin/main` (`61b617d60`) and not yet shipped in any PR (only PR #603 references it, from the original `38g` split).   - Tracked in `docs/plan/needs/38g-2-jammed-raft-check.md`.   - Open PR `#1870` (`claude/project-thread-u3h0hh`, `38h-16b`) currently modifies `src/gpu/wgsl/bubbleShape.ts`, `src/gpu/wgsl/plate/bubblesDrops.ts`, `src/lib/bubbles.ts`, `scripts/bubblelook.mjs`, `scripts/bubblephysics.mjs`, and `scripts/bubbleround.mjs`.
-  - 2026-12-25, #2222: the shared Laplace walls are in (`facet`, `arc`, `raft` pass `npm run bubbleraft`); stretched ellipses (`packedShape`), necks past `SPLIT_D`, and the Plateau border's width stay open (`docs/plan/needs/38g-2-jammed-raft-check.md`). The Mac's Metal plate has its own bubble drawing and still needs the same wall cut. `src/gpu/wgsl/plateSurface.ts` still reads only discs and rims for Physical light's thickness pass.
-  - 2026-12-25, #2293: what the walls cost a real GPU's compiler now is not read (`docs/plan/needs/38g-2s-walls-cost-mac.md`).
-  - 2026-12-25, #2182: the check for its walls is written and red (`facet`, `arc`, `raft`). `setBubbles` need not   change for them: centre and radius are already on the GPU. Stretch, necks and the border's width   still want a check, and those do need a wider `setBubbles`.
 
 - **38g-2t** (S, check): nothing at pull request time sees a shader grow like this, because the browser and lab checks run on main only. A node check could count each WGSL function's pasted copies through the call graph (240 for `airWallEdge` on `83df0f7`) and fail a function past a set number.
 
@@ -342,16 +336,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     - 2026-12-25, #2348: `npm run bubbleair`'s line for a bubble shrinking in the oil was red on main for passing   (0.983 to 0.996 of the pool, bar 0.98 to 1.02) while listed as owed; this change does not move it.   It is held now. The same bubble in water still reads 0.940 to 0.980 and stays owed.
     - 2026-12-25, #2367: the same sweep went red because the oil's refill line passed (0.983 to 0.996) while   owed. #2348 has since held the oil's line and left the water's owed (0.940 to 0.980 there), so   nothing is left to do for the red itself.
     - 2026-12-26, #2382: The liquid's share of it, the hole a gone bubble leaves, is this entry. Its other   parts stay open as they were.
-    - 2026-12-22, #2035: the projector's read of the liquid under a ball narrower than the gap shipped   (above). Still open: the camera's inside-rim read (`airColumn` puts liquid back its own   way), the back plate's relief and the video in the lamp's bend. The comment in   `src/gpu/wgsl/shared.ts` near line 143 still says the gap is 6 mm; it is 2 mm.
-  - **38h-16bl** (L, open): carry the film. The solver leaves Bretherton's share of the dye under a moving bubble, thicker the faster it goes, and takes it back as the liquid closes behind. Then the dial scales a real thickness and the dye is counted once.
-  - **38h-16bm** (S, open): on the dye-as-light ground (Lamp Ground 0) the film takes light from the window but adds none of its own, though the dye there shines.
-  - **38h-16ba** (S, open): **a stretched bubble is still a disc to its neighbours and to the Physical
-    light.** Finding touching pairs and shared walls (`src/lib/bubbles.ts`), and `airThickness` in
-    `src/gpu/wgsl/plateSurface.ts`, use the round radius.
-  - **38h-16bb** (S, open): **a merge leaves only an ellipse.** Two joining bubbles also carry a
-    waist (the n = 4 mode), which rounds about ten times faster by the same law and is left out.
-  - **38h-16bc** (S, open): **a bubble let go at the open rim has no weight in its liquid.** It keeps
-    the creeping vent law; only a bubble a drop landed on closes with inertia.
   - ~~**38h-18. The projected bubble traced through its meniscus**~~ *shipped 2026-12-10* (M, high).
     The owner (2026-12-10): the bubbles are "2 color gray white things that are pixelated and
     weird... They've never been good." Measured in the lab: the projected bubble was mixed in at
@@ -519,12 +503,10 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   dissolve's Laplace pressure still treat every pocket as a pancake (V = πr²b, 2σ/b); a ball's
   are 4/3πr³ and 2σ/r.
   - 2026-12-25, #2332: (a ball's own volume in `syncGap`, `inject` and the dissolve's Laplace pressure) is   not in this PR. Conserving volume, not area, changes what four lines of `npm run bubblephysics`   expect (two merged radii, the tear's ratio, the melt clock), and an existing check's expectation   changes only on the owner's answer: `docs/plan/needs/38h-16d-volume-checks-owner.md`.
-  - 2026-12-25, #2206: (a ball's own volume in `syncGap`, `inject` and the dissolve's Laplace pressure) is   not in this PR. Conserving volume, not area, changes what four lines of `npm run bubblephysics`   expect (two merged radii, the tear's ratio, the melt clock), and an existing check's expectation   changes only on the owner's answer: `docs/plan/needs/38h-16d-volume-checks-owner.md`.
 
 - **38h-16h** (S, open): the ring deposit (`fluidSimulation.ts`) skips pockets under 0.7 cells,
   which are now most of the music's.
   - 2026-12-25, #2332: is overtaken by 38h-16f and is not shipped: close it into 15g-8c. It asked that the   CPU's ring deposit (`depositBubbleRims`, Thin Gap off only) stop skipping pockets under 0.7   cells, written when `airExclude` deleted the dye under a pocket. Since 38h-16f (2026-12-24) the   solver hands that dye to the liquid beside the pocket itself. Measured here in the lab with Thin   Gap off and no CPU deposit at all (128², a dyed pool, 40 steps): the plate's dye total moves   +0.030% under a still 6.4-cell bubble, +0.341% under one drifting a fifth of the plate, −0.004%   under sixteen half-cell pockets and −0.058% with those drifting. So a ring for the small pockets   would add their dye a second time. It was built, measured and taken back out before the push.   The same reading says the deposit main already makes above 0.7 cells is now a second helping   too (a 6.4-cell bubble put down whole on a pool of depth 1 would add about π·6.4² ≈ 129 units,   worked not measured): that is 15g-8c's "then the CPU's half goes", whose owed lines are in   `npm run bubbleair` (`oldplate`). 15g-8c is no longer waiting on the old carries' accounting   for the dye total; what is left of it is removing the deposit and the hole's fill line.
-  - 2026-12-25, #2206: is overtaken by 38h-16f and is not shipped: close it into 15g-8c. It asked that the   CPU's ring deposit (`depositBubbleRims`, Thin Gap off only) stop skipping pockets under 0.7   cells, written when `airExclude` deleted the dye under a pocket. Since 38h-16f (2026-12-24) the   solver hands that dye to the liquid beside the pocket itself. Measured here in the lab with Thin   Gap off and no CPU deposit at all (128², a dyed pool, 40 steps): the plate's dye total moves   +0.030% under a still 6.4-cell bubble, +0.341% under one drifting a fifth of the plate, −0.004%   under sixteen half-cell pockets and −0.058% with those drifting. So a ring for the small pockets   would add their dye a second time. It was built, measured and taken back out before the push.   The same reading says the deposit main already makes above 0.7 cells is now a second helping   too (a 6.4-cell bubble put down whole on a pool of depth 1 would add about π·6.4² ≈ 129 units,   worked not measured): that is 15g-8c's "then the CPU's half goes", whose owed lines are in   `npm run bubbleair` (`oldplate`). 15g-8c is no longer waiting on the old carries' accounting   for the dye total; what is left of it is removing the deposit and the hole's fill line.
 
 - **38h-16i** (S, open): the dark ring's width is the meniscus's, about 0.65 of the half-gap
   past the lens's cut, whatever the pocket's size: about 1 mm in the curved dish's 3 mm middle.
@@ -538,7 +520,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   - 2026-12-25, #2347: half the dial greys the ring without a thinner layer; the thinner layer still makes it narrower.
   - 2026-12-25, #2338: on this film the dark band is 34% of the radius at about 9% of the brightness round it. On a real dome of bubble the rim is 18% of the radius at about 65%. This supports the thinner layer, with the caution above about what the real bodies are; the owner's call stands.
   - 2026-12-25, #2349: in close up the dark band and the bright spot are already near a real dome's, with the dye showing through and the glint off center. The black ring and flat white disc are a fault of normal zoom, where a bubble is small on the screen, so a change to the optics should be judged there first and should not cost the close up.
-  - 2026-12-26, #2386: a thinner layer thins the dark ring, which Tint leaves alone. Still the owner's call.
 
 - **38h-16n** (M, open): one albedo (0.16, a carbon pigment's) stands for every colourant and
   every channel. A dissolved dye scatters far less (a share near 0.001 to 0.01), a pigment
@@ -595,7 +576,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   the signature because about thirty rigs and `src/sim/speciesPoll.ts` pass it. Remove it from all of them
   in one pure sweep.
   - 2026-12-25, #2332: the check's rig still hands `setBubbles` a third number, which nothing reads.
-  - 2026-12-25, #2307: the check's rig still hands `setBubbles` a third number, which nothing reads.
 
 - **38h-16ai** (S, Claude, open): the poured liquids and the chemistry never meet `airExclude`, so
   their share stays in the cells a bubble stands on, where there is no liquid to hold it. Their
@@ -625,13 +605,11 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   displaced less what the flow already carried out.
   - 2026-12-25, #2332: the dye's put-down now reads +0.055% for a bubble 0.05 across (it read +0.043%   before 38h-16ae gave the pocket its own volume). Same cause as 38h-16ag, seen on one step.
   - 2026-12-25, #2348: closed by this. A bubble put down whole added 0.055% to the dye and adds 0.000% now.
-  - 2026-12-25, #2307: the dye's put-down now reads +0.055% for a bubble 0.05 across (it read +0.043%   before 38h-16ae gave the pocket its own volume). Same cause as 38h-16ag, seen on one step.
 
 - **38h-16ac** (S, Claude, open): with no air at all the old plate's dye total falls 0.003% over
   sixty steps on this plate (the probe with the push off). Not the air's; the plain carry's
   clamp or the edge of the plate. Small, and worth a line in a conservation check.
   - 2026-12-25, #2332: `npm run bubblecarry` now holds the line it asked for: with no bubble sixty steps   keep each family to 0.02% (the dye reads -0.003%, the others 0.000%).
-  - 2026-12-25, #2307: `npm run bubblecarry` now holds the line it asked for: with no bubble sixty steps   keep each family to 0.02% (the dye reads -0.003%, the others 0.000%).
 
 - **38h-16ad** (S, Claude, open): from the skeptic's pass on the check. The `oldplate` total
   lines would also read green if the air's push on the old plate's flow were lost, since the
@@ -686,6 +664,9 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
 - **38h-21a** (S, open): *Fizz's gas is fed evenly over the dish.* A real tablet or a pour charges one place and the flow spreads it.
   Feed it from a drop the hand lays (a tablet tool) or with the pour.
 
+- **38h-21b** (S, open): *Every bead breaks loose at one size, 0.4 of a cell.* A real one leaves when its lift, or the flow's drag, beats
+  the surface tension round its own scratch (Fritz), so sizes differ from scratch to scratch and with the flow.
+
 - **38h-21c** (M, open): *The gas field is 32 cells across*, about 6 mm each, so the empty skin round one bubble is a formula and
   not resolved. Two bubbles nearer than a cell share gas they would really compete for.
 
@@ -694,24 +675,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
 
 - **38h-21e** (S, open): *How oil's hold on carbon dioxide falls with warmth is an estimate* (1300 K in the van 't Hoff law; water's 2400 K is
   published). Find a measured value for a mineral oil.
-
-- **38h-22b** At Bubble Raft 1 (about 32 times nature) up to two pairs of 128 still overlap
-  for a moment by as much as 0.12 cells. Two hundred passes do little better, so this is the
-  step's length, not the number of passes.
-
-- **38h-22c** An undo or a restored snapshot brings back `airCover`, but whether it brings back
-  the last step's air texture is not checked. If it does not, the same shove follows an undo.
-
-- **38h-22d** The film's log should hold the solver's grid, so that a move of it can be read
-  from a film rather than inferred.
-
-- **38h-21f** (S, open): how much one scratch's rate differs from the next (33 times from the fastest to the slowest) is a chosen
-  figure. Bubbling rates from single sites in a glass of soda are published and could replace it.
-
-- **38h-16az** (M, open): **the cover glass over a pop is a stiff floating body, not a skin.** The pile
-  lifts the glass only just over itself, as a free surface would. The clock glass on a real dish
-  would lift and tilt whole, so the heave would be lower and wider. Needs the glass as a body
-  with a weight.
 - **38i. Milk's forward scatter takes light from the beam, it does not add it** (S–M, low;
   Medium on the milk looks: today a bright rim rings every pool). After **18j**; sharpens
   **18d-7** and **18d-12c**. *Now:* the direct beam is extinguished by

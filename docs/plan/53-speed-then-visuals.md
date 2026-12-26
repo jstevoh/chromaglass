@@ -141,7 +141,6 @@ New items from steps 2 and 3 (2026-11-29):
   2. *Check ownership (`docs/plan/46-quality-efficiency-hunt.md` "14aa-4 is Claude's to write checks for first"):* `npm run rungs` (`165/165` on `69121833`) and `npm run carrycap` (`12/12` on `69121833`) still assert the old policy (`scripts/rungs.mjs`: `a machine that cannot hold the rate gives up the rate first`, `and only then starts giving up the picture`, `coming back, the picture is restored before the step rate`, `it gives sixty up within 6 s of opening`; `scripts/carrycap.mjs`: `and with nothing heard the same frames halve the rate first, as main does`). Stopping the governor from dropping the rate first requires Claude Code to rewrite those checks first.
   3. *0.05 s step cap (`src/sim/fluidSimulation.ts` `this.dt = ... Math.min(Math.max(wantDt, DT_FLOOR), 0.05 * fineShare(this.dtSeconds))`):* `fineShare(1/30) = 1`, so above Speed 0.125 a 30 Hz step caps at `dt = 0.05`; `npm run halfstep` (`9/9`) leaves 30 Hz `dt` unchecked (`46e-7`), `regStepScale` in `fluidSimulation.ts` normalises by `fineShare(this.dtSeconds)`, and lifting `dt` to `0.10` at 30 Hz doubles `stepDisplacement` (and carry substeps) while the governor still drops the rate first, so it needs `46e-7` / `53-2b` checks and real-GPU verification together with the cost model.
   - 2026-12-25, #2332: 2026-12-25: a part shipped as 53-2b-1 (above). Still open: the rate-first order   (53-2b-2, the owner's call), the prediction from pass counts (53-2b-3, a cross-domain export) and   the Mac baselines (53-2b-5). The 0.05 s cap the row names was lifted at thirty by 46e-7e.
-  - 2026-12-25, #2197: 2026-12-25: a part shipped as 53-2b-1 (above). Still open: the rate-first order   (53-2b-2, the owner's call), the prediction from pass counts (53-2b-3, a cross-domain export) and   the Mac baselines (53-2b-5). The 0.05 s cap the row names was lifted at thirty by 46e-7e.
 
 - **53-2b-2** (S, the owner's call): stop dropping the rate first. Once thirty has been read to
   save nothing on a plate (the step at thirty near twice sixty's), the governor could give the rung
@@ -271,8 +270,6 @@ New items and P1 measurements from step 5 (2026-12-06):
   - 2026-12-17, #2097: (the governor's 30 on the Air): drops there merge about a fifth slower in seconds   than on the Pro at 60 or 120 until 53-3k-1.
   - 2026-12-17, #2332: the Air's governor at 30 no longer joins drops a fifth slower than the Pro.
   - 2026-12-17, #2332: (the governor's 30 on the Air): drops there merge about a fifth slower in seconds   than on the Pro at 60 or 120 until 53-3k-1.
-  - 2026-12-17, #2035: the Air's governor at 30 no longer joins drops a fifth slower than the Pro.
-  - 2026-12-17, #2035: (the governor's 30 on the Air): drops there merge about a fifth slower in seconds   than on the Pro at 60 or 120 until 53-3k-1.
 - **53-5c audit (2026-12-06, no code or checks changed):** `53-5c` stays open because adding a check script and Mac-shard entry (`scripts/checks.json`, `.github/workflows/checks.yml`) is Claude Code's alone (`AGENTS.md`, `docs/handoff.md`), and three CI/measurement facts came out of measuring the proposed protocol on `origin/main` (`eb29af67`, Apple M4 Metal, `?debug&look=classic&seed=1&tier=local&sim=<N>&steps=60`, simulated audio, headless Chromium):
   1. *Instant EMA vs sampled window:* A single `solver step` readout at `t = 10 s` (`GpuProfiler` EMA, `alpha = 0.1`) swung enough at `256²` (`4.26–6.37 ms` in run 1: `A med 5.394 ms` vs `B med 5.022 ms`, `medB/medA = -6.90%`, `med(B_i/A_i) = -11.79%`; in run 2: `A med 6.184 ms` vs `B med 7.144 ms`, `medB/medA = +15.51%`, `med(B_i/A_i) = +21.61%`) to falsely trip a `>10%` gate on an A/A run against itself, because simulated audio (`Beat Squeeze`/`kickGlass`) modulates carry substeps (`n = 1–5`) while headless Chromium runs `31–52 steps/s`. Taking a 4 s window (`20 × 200 ms`, `t = 10..14 s`) on the same `256²` run 2 held A/A well inside 10% (`winMed`: `6.574 vs 6.598 ms`, `medB/medA = +0.37%`, `med(B_i/A_i) = -6.37%`; `winMean`: `6.493 vs 6.466 ms`, `medB/medA = -0.42%`, `med(B_i/A_i) = -5.71%`). `512²` at `t = 10 s` was already tight (`A med 17.336 ms` vs `B med 17.184 ms`, `-0.88%`, `med(B_i/A_i) = -0.04%`).
   2. *No Mac shards on PRs (`19ak-20`) & checkout depth:* `checks.yml`/`scripts/reach.mjs` run Mac shards only on `main` deploys, and `checks.yml:488` checks out `fetch-depth: 1`; comparing against `main` on a deploy needs `HEAD^1` (`fetch-depth: 2` or worktree fetch) rather than PR base.
@@ -293,8 +290,6 @@ New baseline measurements and split items from `53-6` (2026-12-06, `origin/main`
   - 2026-12-22, #2097: (browser half): Lava Lamp held 512² (768² 16.24 ms of 11), Chemical Clock 768² (1024²   14.09 of 11). **52-8**: caustics 11 of 11 (4.17% / 4.91% / 10.44%); the film is owed. **54i-2b**:   remotestamp 53 of 53 on the model; the real phone is owed.
   - 2026-12-21, #2332: browser half only (120.5 Hz): Lava Lamp held 512², not 768², 0 missed, GPU lag p50   10.2 / p90 11.5 ms; Chemical Clock settled at 768², not 1024², 93.8 missed a minute, p50 8.3 / p90   15.1 ms. Locked; the native half has no driver yet.
   - 2026-12-22, #2332: (browser half): Lava Lamp held 512² (768² 16.24 ms of 11), Chemical Clock 768² (1024²   14.09 of 11). **52-8**: caustics 11 of 11 (4.17% / 4.91% / 10.44%); the film is owed. **54i-2b**:   remotestamp 53 of 53 on the model; the real phone is owed.
-  - 2026-12-21, #2035: browser half only (120.5 Hz): Lava Lamp held 512², not 768², 0 missed, GPU lag p50   10.2 / p90 11.5 ms; Chemical Clock settled at 768², not 1024², 93.8 missed a minute, p50 8.3 / p90   15.1 ms. Locked; the native half has no driver yet.
-  - 2026-12-22, #2035: (browser half): Lava Lamp held 512² (768² 16.24 ms of 11), Chemical Clock 768² (1024²   14.09 of 11). **52-8**: caustics 11 of 11 (4.17% / 4.91% / 10.44%); the film is owed. **54i-2b**:   remotestamp 53 of 53 on the model; the real phone is owed.
 
 - **53-6 (pace, form size, and detail spectrum slope per look, 41 house looks):** measured 2026-12-06 on `origin/main` (`c895d7e2`, Apple M4 Metal, `60 s` takes on `seed=1` via `scripts/film.mjs` with `--external:reelreader`, `gpu=mid&tier=local`, simulated audio, `4` samples/s in `reelreader 0.3.7`; `*` marks 4 takes with `spectrum.reliable=false`):
   - **Summary (`41` looks vs real shows `REAL_SHOWS` `turnover 1.51–2.43 s`, `spectrum -2.7 to -3.2`):** median `turnover = 3.67 s` (`28/41 > 2.43 s`, `23/41 > 3.0 s`, `5/41` in `1.5–2.43 s`, `8/41 < 1.5 s`); median `scaleX = 5.0%`; median `spectrum = -3.16` (`9/41` inside `-2.7..-3.2`, `13/41 > -2.7` shallower/too noisy or dotted, `19/41 < -3.2` steeper/too smooth). Hero `classic`: `turnover 4.82 s` (was `10.7 s` on 2026-11-12), `own 2.82 %/s`, `whole 0.45`, `13.6%×27.3%`, `spectrum -2.08`.
@@ -364,7 +359,6 @@ New baseline measurements and split items from `53-6` (2026-12-06, `origin/main`
   - 2026-12-21, #2332: two open drafts, #1850 (Film Hold takes back only the waist pull) and #1853 (damp   oil films by the slit's drainage); #1853 says it supersedes #1850 if it holds.
   - 2026-12-24, #2332: its three causes are mended as above and `oilspeckle` holds them in CI, and at sixty steps a second the thirty seconds stay almost free of speckle. `Ships` waits for thirty steps a second (53-16r).
   - 2026-12-24, #2332: `oilspeckle` runs in lab42. The same PR's run found main's `macguard` red too, on every PR: the harnesses had asked for a 101st port (`scripts/wallshape.mjs`), and lsof takes 100 on one `-i`. `harnessreap.mjs` could not look, so no leftover server was stopped, and `macports.sh`, which throws lsof's errors away, read every port as free. Both now list every TCP listener and keep the block's ports, each with a check in the selftest.
-  - 2026-12-21, #2035: two open drafts, #1850 (Film Hold takes back only the waist pull) and #1853 (damp   oil films by the slit's drainage); #1853 says it supersedes #1850 if it holds.
 
 - **53-16d** (S, done here): oilpace's control could not tell this edge's pace from a wrong one at its reading time. It lays an edge 6.239 cells wide and read how far it narrows in 1 s; with Jain's sharpening beside the half share the 256² plate narrows 2.546 cells in that second, and the control's arm (the plan scaled by the grid squared, 2.25 times the step) reaches the edge's resting width, 2.10 cells, before the second is out, so it read 1.625 of the plain arm's instead of about 2.25 and landed inside line 3's band (1.35 to 1.65). Main read 1.94 there, already short of 2.25 for the same reason. The reading time is a check input, so it was the owner's to change: asked 2026-12-19, the owner chose the 0.5 s reading, and `scripts/oilpace.mjs` now has `SECONDS` 0.5 with every bar, arm and control as they were. At 0.5 s the check is 7/7 on both edges: this one narrows 1.337 cells, 384² 1.500 of 256²'s (the law's 1.500), the control 2.048; main 1.019, 1.500 and 2.406. What the shorter reading gives up is written in the script's header: the plate check's floor (narrowed more than 0.5 cells) has 1.019 over it on Cahn-Hilliard alone where it had 2.196.
 
@@ -395,7 +389,6 @@ New baseline measurements and split items from `53-6` (2026-12-06, `origin/main`
   compiled on a frame. Once #2215's `startsBuilt`/`gated` registration lands, register the gated
   lift and stir kernels there too.
   - 2026-12-25, #2332: the late `:thin` lift and stir asks were read on the Air after a cold cache, on   comet, galaxy, acid-trip and bass-drop.
-  - 2026-12-25, #2287: the late `:thin` lift and stir asks were read on the Air after a cold cache, on   comet, galaxy, acid-trip and bass-drop.
 
 - **53-16m** (S, open): where two drops close through a held film at 512, the water left between them breaks into a line of beads instead of draining (Splodascope, a small drop joining a ring, about 20 specks at 25 steps). With no film's law at all (`capCurve`'s `film` false) the two stay apart and nothing beads, so the law's spread along a short film is the place to look; `classicdish` holds its water drops by that law.
 
@@ -403,7 +396,6 @@ New baseline measurements and split items from `53-6` (2026-12-06, `origin/main`
 
 - **53-16q** (M, open): since 53-16a the film test lets go of true films as well as pockets. Down the middle of a film the blurred oil's gradient points along the film, so `filmFaces` walks along it and meets only water, and water wider than five cells between two drops is no film at all (`FILM_FACES`): on Classic's plate at 512 `filmSqueeze` marks 7152 cells, 5606 of them in a film in open water, and 1415 are still films. The checks and films above do not miss the rest, and two tests that kept a true film of any width failed `filmwait` and `filmhold` (the story above). Whether those cells need the film's law or the take-back is the thing to measure first, by `dropsalive`'s count on Classic.
   - 2026-12-25, #2332: the test of a true film (`filmFaces`) is gone with the two laws that asked it; nothing in the   oil's tension asks which cells are a film's now. What it let go of has no reader left.
-  - 2026-12-25, #2145: the test of a true film (`filmFaces`) is gone with the two laws that asked it; nothing in the   oil's tension asks which cells are a film's now. What it let go of has no reader left.
 
 - **53-16s-1** (S): **the tension step under a lifted glass with the thinnest liquids.** The thinnest pair (Thickness 0 and Oil Thickness 0) under a glass lifted to twice
   its gap is S 37,900 on 1024² at sixty, still past the reach (S 11,500). No scene sets it; the
@@ -436,7 +428,6 @@ New baseline measurements and split items from `53-6` (2026-12-06, `origin/main`
   plate's shader, and a lab line that every look is unchanged to the bit with the UV Lamp at 0.
   Needs its own lab check first (`docs/plan/needs/53-19-blacklight-plate.md`).
   - 2026-12-25, #2332: still waiting on its lab check (`docs/plan/needs/53-19-blacklight-plate.md`) and   18l-1a's choice of how many bands the plate carries before building the plate shader and UV Lamp   dial.
-  - 2026-12-25, #2290: still waiting on its lab check (`docs/plan/needs/53-19-blacklight-plate.md`) and   18l-1a's choice of how many bands the plate carries before building the plate shader and UV Lamp   dial.
 
 - **53-19c** (S, open): `blacklight` holds the emission's colour only loosely (channel order and
   ratios), not each band's shape, and asks one mixed layer, never one ink laid over another.
@@ -462,7 +453,6 @@ New baseline measurements and split items from `53-6` (2026-12-06, `origin/main`
   gas's. The transfer does not look at the giving cell's own share, so the share runs to −0.101 and 1.092
   in 20 s at the dial's 1 (`npm run foamage` line 9, red against 0.05; it was −0.027 and 1.023 before main's
   one-tension edge).
-  - 2026-12-26, #2392: stays open for its other two parts (the dial's show pacing, ~11,000x a real froth's rate, and replacing oil cells standing for gas with real gas pressure) and for measuring the new transfer on `npm run foamage` line 9 (`-0.101..1.092` on main against `0.05`) alongside `53-21m` (the control lay itself overshoots to `1.208` at `1.7 s` with the dial at `0`).
 
 - **53-21h** (M, open): the dry law, the row's own words: five-sided cells shrink while seven-sided grow.
   `npm run foamage` line 5 is red by one reading: five-sided −3.7 cells²/s on 22 readings, seven-sided +66.1 on
@@ -494,7 +484,6 @@ New baseline measurements and split items from `53-6` (2026-12-06, `origin/main`
   correlation 0.66, 5.2 in the first five seconds against 10.9 at the dial's 1; the oil share reached 1.058 at
   one sample). Read it again on the merged tree, with a flag for the dial in `npm run foamage`: that the rate
   is the dial's in proportion, and whether the share's overshoot scales with it.
-  - 2026-12-26, #2390: (2026-12-26, no code changed): blocked on the check-authoring lane (adding a dial flag to `npm run foamage`, where `scripts/foamage.mjs:222` hardcodes `[['gas', 1], ['control', 0]]`; Antigravity does not edit check scripts under `scripts/**`, and `53-21k` asks for no `src/` change since `src/gpu/fluid/foamGas.ts:144` already multiplies `rate` by `dial`, while `foamGasField` takes no `dial` and `FOAM_GAS_FACE_MAX` is `0.05`) and on the Mac GPU queue (`maclock` waited 15m0s behind deploy shards `reelreader-mac-2`/`reelreader-mac` and queued readings `53-21n-base` and `53-21m`, exiting `75` before launching the throwaway dial `1`/`0.5`/`0` probe). Cleared by Claude Code adding the `--dial` flag to `scripts/foamage.mjs` and running `npm run foamage` at dial `0.5` beside `1` and `0` on a Mac once the queue clears (also tracked in `docs/plan/needs/53-21-foamage-mac.md`), plus comparing the early 0–1 s share overshoot noted in `53-21m`.
 
 - **53-21m** (S, open): the share line of `npm run foamage` reads the oil share only where it samples, every
   1.7 s in a 20 s run and every 5 s in the 60 s one, and the first second after the lay is not seen by either. A
@@ -504,7 +493,6 @@ New baseline measurements and split items from `53-6` (2026-12-06, `origin/main`
   the gas adds about 0.11 to a swing that is the foam's own. Read the share's range every step, ask the
   coarsening run to stay within the bar of the control's range, and find what in the lay swings a quarter past
   full (whether it is new since the 12-25 merges is not known).
-  - 2026-12-26, #2397: stays open for the check change in `scripts/foamage.mjs` (read the share's range every step, compare the coarsening run against the control's range; `docs/plan/needs/53-21m-foamage-step-share.md`) and Mac GPU re-verification of this fix alongside `rimhold`, `oilkept`, `foam`, and `foamage -- --seconds 20`.
 
 - **53-21p** (S, open): the oil the gas moves is not in the oil's book. Main's 47z-1d-carry, merged under this
   branch after the 20 s reading, sends an oil's dye after the oil its two edge kernels put through each face;

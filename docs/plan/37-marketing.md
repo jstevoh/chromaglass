@@ -98,7 +98,6 @@ a post sees them in the first minute.
   - *D+21 on*: the cadence (37j), and 37l's first four-week read.
   - 2026-12-24, #2097: its video was to be cut from the launch show's recording. The owner said on   2026-12-24 that the launch show of 01-19 is in person too, not streamed. Whether it is filmed   for this video still waits on his word.
   - 2026-12-24, #2332: its video was to be cut from the launch show's recording. The owner said on   2026-12-24 that the launch show of 01-19 is in person too, not streamed. Whether it is filmed   for this video still waits on his word.
-  - 2026-12-24, #2089: its video was to be cut from the launch show's recording. The owner said on   2026-12-24 that the launch show of 01-19 is in person too, not streamed. Whether it is filmed   for this video still waits on his word.
 - **37g. Show HN.** *(S; Claude drafts, owner posts.)* "Show HN: ChromaGlass, a WebGPU
   fluid simulator you play as a liquid light show". The first comment, by the owner, says
   how the plate works (a Hele-Shaw cell, the lamp through the dye, the real ferrofluid
@@ -143,7 +142,6 @@ a post sees them in the first minute.
   purchases per hour of the owner's time and drops the rest.
   - 2026-12-24, #2097: group B, the sales and marketing pages, out of the set until the shows are   played: 37l, 55-33, 55-34, 34a-7c, 34a-7e, 34a-7h and 34a-7i-2.
   - 2026-12-24, #2332: group B, the sales and marketing pages, out of the set until the shows are   played: 37l, 55-33, 55-34, 34a-7c, 34a-7e, 34a-7h and 34a-7i-2.
-  - 2026-12-24, #2089: group B, the sales and marketing pages, out of the set until the shows are   played: 37l, 55-33, 55-34, 34a-7c, 34a-7e, 34a-7h and 34a-7i-2.
 - **37m. A launch offer.** *(owner's call.)* Either none (the price is already pay-once,
   and the landing page says free for good, not a trial) or a code for the first two weeks,
   one code per channel so 37l can count it (for example `HN`, `REDDIT`, `PH`). The store
@@ -534,7 +532,6 @@ rest is routine and the owner's calls.
       - 2026-12-22, #2006: Checked against `origin/main` (`ef82e313d`) and PR #827 (`37x-10m`, which left `37x-10n` open "when the owner is sure the ink is not coming back"); no open PR touches it.   - `inkTitleColor`, `inkTitleSize`, `inkTitleY` and `inkTitleSweep` remain in `src/types.ts`, `src/lib/lookFade.ts`, `src/lib/drift.ts`, `src/lib/deskPins.ts`, `src/lib/sanitizeSettings.ts`, `src/lib/inkTitleRun.ts`, `server/assistant-room-keys.json`, `scripts/panel.mjs` (`KNOWN`), `scripts/sanitize.mjs` (`FREE_FORM`) and `scripts/inktitle.mjs` (`KEYS` / `setting`). `inkTitle` itself remains the Song titles toggle (`src/components/phone/PhoneInkTitle.tsx`, `src/components/settings/StageSections.tsx`).   - Tracked in `docs/plan/needs/37x-10n-dormant-ink-settings.md`.
       - 2026-12-22, #2097: Checked against `origin/main` (`ef82e313d`) and PR #827 (`37x-10m`, which left `37x-10n` open "when the owner is sure the ink is not coming back"); no open PR touches it.   - `inkTitleColor`, `inkTitleSize`, `inkTitleY` and `inkTitleSweep` remain in `src/types.ts`, `src/lib/lookFade.ts`, `src/lib/drift.ts`, `src/lib/deskPins.ts`, `src/lib/sanitizeSettings.ts`, `src/lib/inkTitleRun.ts`, `server/assistant-room-keys.json`, `scripts/panel.mjs` (`KNOWN`), `scripts/sanitize.mjs` (`FREE_FORM`) and `scripts/inktitle.mjs` (`KEYS` / `setting`). `inkTitle` itself remains the Song titles toggle (`src/components/phone/PhoneInkTitle.tsx`, `src/components/settings/StageSections.tsx`).   - Tracked in `docs/plan/needs/37x-10n-dormant-ink-settings.md`.
       - 2026-12-22, #2332: Checked against `origin/main` (`ef82e313d`) and PR #827 (`37x-10m`, which left `37x-10n` open "when the owner is sure the ink is not coming back"); no open PR touches it.   - `inkTitleColor`, `inkTitleSize`, `inkTitleY` and `inkTitleSweep` remain in `src/types.ts`, `src/lib/lookFade.ts`, `src/lib/drift.ts`, `src/lib/deskPins.ts`, `src/lib/sanitizeSettings.ts`, `src/lib/inkTitleRun.ts`, `server/assistant-room-keys.json`, `scripts/panel.mjs` (`KNOWN`), `scripts/sanitize.mjs` (`FREE_FORM`) and `scripts/inktitle.mjs` (`KEYS` / `setting`). `inkTitle` itself remains the Song titles toggle (`src/components/phone/PhoneInkTitle.tsx`, `src/components/settings/StageSections.tsx`).   - Tracked in `docs/plan/needs/37x-10n-dormant-ink-settings.md`.
-      - 2026-12-22, #2035: Checked against `origin/main` (`ef82e313d`) and PR #827 (`37x-10m`, which left `37x-10n` open "when the owner is sure the ink is not coming back"); no open PR touches it.   - `inkTitleColor`, `inkTitleSize`, `inkTitleY` and `inkTitleSweep` remain in `src/types.ts`, `src/lib/lookFade.ts`, `src/lib/drift.ts`, `src/lib/deskPins.ts`, `src/lib/sanitizeSettings.ts`, `src/lib/inkTitleRun.ts`, `server/assistant-room-keys.json`, `scripts/panel.mjs` (`KNOWN`), `scripts/sanitize.mjs` (`FREE_FORM`) and `scripts/inktitle.mjs` (`KEYS` / `setting`). `inkTitle` itself remains the Song titles toggle (`src/components/phone/PhoneInkTitle.tsx`, `src/components/settings/StageSections.tsx`).   - Tracked in `docs/plan/needs/37x-10n-dormant-ink-settings.md`.
   - **37x-10b. The title from the album's queue.** *(S, after 37x-10.)* As above: the
     show's own track list and its clock, so the caption goes up on the song's first beat.
   - **37x-10c. Words poured from the phone, the show server and the assistant.**
@@ -588,7 +585,6 @@ rest is routine and the owner's calls.
     On the show Mac, with the logo loaded from the project's own files (never committed),
     a Record take of Reveal logo on two looks, for the owner's judgment on a phone page.
     - 2026-12-24, #2332: (the Mac's film of the reveal with the [client's] logo) can now be taken in the native   app once the reading above is in.
-    - 2026-12-24, #2114: (the Mac's film of the reveal with the [client's] logo) can now be taken in the native   app once the reading above is in.
 
 - **37x-12e-b** (S, bug): Fire Rings' press has the same gap as Reveal logo had: `askRingsFire`
   is page module state taken in `src/engine/frame/stepRings.ts`, so it never reaches a worker or

@@ -238,8 +238,6 @@ picks it up in its next build. `detectTier()` already reads Electron as the
   the page's process with the GPU's process flat, and a look change was measured at about 11 MB,
   so the stream may not be its only cause. It holds the native cut for the rehearsal of 12-30.
   Closed by a passing `npm run nativesoak` on the new Mac.
-  - 2026-12-26, #2394: the soak half of the native cut's gate is met with the stream off, which is how   the 12-30 show runs. Growth with the stream on is not measured at this main (`54r-1n-mbp`). Next is   the same soak with the whole `footprint` table saved every minute for the page and GPU processes,   to name the two steps (`docs/plan/needs/54r-1n-n-nolava-mbp.md`).
-  - 2026-12-26, #2394: Ruled out by earlier runs, not worth another: grid moves, uploads and readbacks   being kept, the liquid ring in looks other than Lava Lamp, script objects being kept.
 
 - **13-native-1p** (S, open): after a display sleep the page-fed Metal wall comes back smaller and
   stays so for at least 30 s: 960x540 from 1920x1080 on the 30 Hz link, 1440x810 on the 60 Hz one,
@@ -249,13 +247,11 @@ picks it up in its next build. `detectTier()` already reads Electron as the
   plate-fed wall (13-native-1h, in its own pull request) reads its screen's size live; whether that
   also cures the page-fed one is unread.
   - 2026-12-24, #2332: it is not the display sleep. The page-fed wall slows by itself with the displays awake,   and the governor's steps down are not given back. It is the way back on the day and not the default, so   it stays open at a lower place.
-  - 2026-12-24, #2153: it is not the display sleep. The page-fed wall slows by itself with the displays awake,   and the governor's steps down are not given back. It is the way back on the day and not the default, so   it stays open at a lower place.
 
 - **13-native-1q** (S, open, read before 13-native-1h closes): the way back on the day, the page's
   plate with the web view's wall, steps itself to 1920x1080 and solver 384 on the 30 Hz link and on
   the 60 Hz one, so the link's rate is not the cause. What it is stepping down for is unread.
   - 2026-12-24, #2332: the same slowdown is what the ladder steps down for: the page's frames go from 120 to   about 75 a second without the governor having moved. What slows them is still unread.
-  - 2026-12-24, #2153: the same slowdown is what the ladder steps down for: the page's frames go from 120 to   about 75 a second without the governor having moved. What slows them is still unread.
 
 - **13-native-1r** (S, open): in both 30 Hz launches with a black wall the app ended by itself after 39
   to 45 s, exit 0 and nothing said; the two 60 Hz ones were still up when the kit closed them. The kit
@@ -276,8 +272,6 @@ picks it up in its next build. `detectTier()` already reads Electron as the
   Metal wall). The same family as 13-native-6b-22, macOS starving a covered window.
   - 2026-12-25, #2332: stays open: measured, not fixed. The check exists and passes where the freeze   does not happen; see 13-native-1u-a for the reading that decides the repair.
   - 2026-12-25, #2332: the covered show has the same answer now if it ever needs one, since the ask   looks at whether a frame came and not at why it did not.
-  - 2026-12-25, #2218: stays open: measured, not fixed. The check exists and passes where the freeze   does not happen; see 13-native-1u-a for the reading that decides the repair.
-  - 2026-12-25, #2317: the covered show has the same answer now if it ever needs one, since the ask   looks at whether a frame came and not at why it did not.
 
 - **13-native-1u-a** (S, Claude, open) the freeze is still unexplained. Read the covered check on the
   MacBook Pro, on its own screen and with the projector (the needs file). The decision the reading
@@ -285,7 +279,6 @@ picks it up in its next build. `detectTier()` already reads Electron as the
   helper-fed wall keeps presenting, the cause is that nothing asks the page for a frame from the
   wall's side (13-native-1u-b); if both stop, read the display links before anything is written.
   - 2026-12-25, #2332: the MacBook Pro's own-screen reading is taken (above). Only the reading with   the projector as its own screen is left.
-  - 2026-12-25, #2252: the MacBook Pro's own-screen reading is taken (above). Only the reading with   the projector as its own screen is left.
 
 - **13-native-1u-b** (S, Claude, open) a page-fed Metal wall has no clock of its own: the page's
   frame task posts each frame to it (`src/lib/metalProjector.ts`) and the wall only receives, so

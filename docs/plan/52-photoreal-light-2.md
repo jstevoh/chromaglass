@@ -48,9 +48,6 @@ file past the 100 KB limit `npm run sizes` holds.
   - 2026-12-19, #2332: pass mark `npm run backband`, its fringe line within 20% of Cauchy's on the black   ground (0.65 of it on 2026-12-19; the 30 to 40% above is from 2026-12-12). The builder makes   layer1.ts read the near field, wall light, boundary edge and ring light at each band's own ray   (as `backFluid` already decodes the dye), keeps surface.mjs and backfoam.mjs green, and takes   `fringe` out of `--owed` in scripts/checks.json. Cloud-buildable: the lab draws the plate on   SwiftShader in about a minute.
   - 2026-12-21, #2332: #1804 green and ready since 12-19; `backband`'s `fringe` reads blue past red 1.38x   Cauchy against a 1.2 bar. Waits on the owner's word on that bar.
   - 2026-12-23, #2332: Antigravity's needs file (52-4b-backband-measure, "is the middle-level read right?") is answered by this PR and not carried.
-  - 2026-12-19, #2035: pass mark `npm run backband`, its fringe line within 20% of Cauchy's on the black   ground (0.65 of it on 2026-12-19; the 30 to 40% above is from 2026-12-12). The builder makes   layer1.ts read the near field, wall light, boundary edge and ring light at each band's own ray   (as `backFluid` already decodes the dye), keeps surface.mjs and backfoam.mjs green, and takes   `fringe` out of `--owed` in scripts/checks.json. Cloud-buildable: the lab draws the plate on   SwiftShader in about a minute.
-  - 2026-12-21, #2035: #1804 green and ready since 12-19; `backband`'s `fringe` reads blue past red 1.38x   Cauchy against a 1.2 bar. Waits on the owner's word on that bar.
-  - 2026-12-23, #2035: Antigravity's needs file (52-4b-backband-measure, "is the middle-level read right?") is answered by this PR and not carried.
 - **52-4c. The camera's views through the surface.** The closeup and the photograph keep their
   own optics (`surfOn` is the projector's only): the camera's refraction (`camera.ts`'s
   `off = n·(h·0.028 + bub·0.045)`) and the closeup's lens UV should trace the same surface.
@@ -63,7 +60,6 @@ file past the 100 KB limit `npm run sizes` holds.
   - 2026-12-17, #2006: not written as a check. By the real law the camera's view through the surface   shifts by under a pixel, while the stand-in draws about 7 px (src/gpu camera.ts near lines 211   and 276): which of the two the closeup should show is the owner's design call, and a closeup   measure has to come with it.
   - 2026-12-17, #2097: not written as a check. By the real law the camera's view through the surface   shifts by under a pixel, while the stand-in draws about 7 px (src/gpu camera.ts near lines 211   and 276): which of the two the closeup should show is the owner's design call, and a closeup   measure has to come with it.
   - 2026-12-17, #2332: not written as a check. By the real law the camera's view through the surface   shifts by under a pixel, while the stand-in draws about 7 px (src/gpu camera.ts near lines 211   and 276): which of the two the closeup should show is the owner's design call, and a closeup   measure has to come with it.
-  - 2026-12-17, #2035: not written as a check. By the real law the camera's view through the surface   shifts by under a pixel, while the stand-in draws about 7 px (src/gpu camera.ts near lines 211   and 276): which of the two the closeup should show is the owner's design call, and a closeup   measure has to come with it.
 - **52-4d. The wall's light traced through the real surface.** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-52-4d-4e-physical-lenses-wave.md`). The caustic trace's 2D
   small-angle ray map reads the derive pass's path; it should read the surface's normals and
   thicknesses and run under Physical in the surface's binding (one buffer for both, or the
@@ -101,7 +97,6 @@ file past the 100 KB limit `npm run sizes` holds.
   brightest plane toward the lens, z = f / (1 + (0.02 f / a)²), and the mesh's cells set the rest.
   The law reads about 3% short of f. A finer top-tier mesh (52-8b) should close both; when it lands,
   tighten line 14's 6%.
-  - 2026-12-26, #2390: (2026-12-26, no code changed): blocked on prerequisite `52-8b` (open at `docs/plan/52-photoreal-light-2.md:287`, waiting on MacBook Pro real-GPU timing and strongest-tier decision; `causticMeshSide(n)` in `src/gpu/caustic.ts:30,70-72` is still `Math.max(32, Math.min(512, Math.round(n / 2)))`) and on the check-authoring lane (tightening `scripts/caustics.mjs:961`'s `6%` bar, which Antigravity does not edit). Note that line 14 runs at `N = 256` (`m = 128`, pinned at `scripts/caustics.mjs:952,969`), so a top-tier cap raise alone will not refine line 14 unless `52-8b` changes the `n / 2` ratio too; also `z = f / (1 + (0.02 f / a)²)` pulls the peak short of `f` (`0.945 f` top, `0.812 f` oil), while pure-ray spherical aberration is `0.989 f` at `r = 5 mm`. Cleared by landing `52-8b` after MacBook Pro timing (deciding tier and ratio), then having Claude Code tighten line 14's `6%` bar (and `m` pin if the ratio changes) in `scripts/caustics.mjs`.
 - **52-4e. The Faraday lens law from the surface.** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-52-4d-4e-physical-lenses-wave.md`). `faradayLight` (plateFaraday.ts) reads eta's
   Hessian itself; under Physical the surface already carries eta, so its gather and tilt could
   come from the surface's curvature and slope and the shaken dish refract its back plate too.
@@ -228,7 +223,6 @@ file past the 100 KB limit `npm run sizes` holds.
        waited ~37 min behind consecutive deploys (`49043852384`, `49047026548`, `49048192041`)
        on `owner-mac` and was stopped near the 40-minute cap before GPU `openLab` checks ran.
   - 2026-12-25, #2332: spectral colour: nothing in it fits the light's own files; it waits on three choices of   the owner's (dye channels three or six, the Airy film as default, retiring Lamp Ground) and then   crosses four domains' exports. `docs/plan/needs/52-7-spectral-colour-owner.md`.
-  - 2026-12-25, #2205: spectral colour: nothing in it fits the light's own files; it waits on three choices of   the owner's (dye channels three or six, the Airy film as default, retiring Lamp Ground) and then   crosses four domains' exports. `docs/plan/needs/52-7-spectral-colour-owner.md`.
 - **52-8. Caustics wherever they would be seen** — **Shipped** 2026-12-21, #1846 (`docs/plan/log/2026-12/21-52-8-caustics.md`)., at the lamp's real throw, a finer mesh on
   the strongest tier. After 52-2.
   - **52-8 audit (2026-12-13 on `origin/main` `de6266c1`, no source or check code changed —
@@ -289,8 +283,6 @@ file past the 100 KB limit `npm run sizes` holds.
        `U.lampGround` and `backRingLight` blocks.
   - 2026-12-25, #2332: out of the ring, the back plate's dye is lit a little differently than before.   The wall light used to multiply each band's dye before the band was clamped and only where   cover passed 0.03; it now multiplies the plate's whole contribution at the blend, as layer 0   does. Thin dye (cover under 0.03) under a lens now brightens with the lens; in focus   (`wallDzB` 0) `wallLight1` is exactly 1 and nothing changes (`nolight`, `focus`).   The open PR for 52-4d files the back layer's half of the Physical tail as an item that   "sits with 52-8c"; nothing here touches the Physical tail, so that item stays as it files it.
   - 2026-12-25, #2332: caustics 11 of 11 again. The owner's eyes still owed.
-  - 2026-12-25, #2233: out of the ring, the back plate's dye is lit a little differently than before.   The wall light used to multiply each band's dye before the band was clamped and only where   cover passed 0.03; it now multiplies the plate's whole contribution at the blend, as layer 0   does. Thin dye (cover under 0.03) under a lens now brightens with the lens; in focus   (`wallDzB` 0) `wallLight1` is exactly 1 and nothing changes (`nolight`, `focus`).   The open PR for 52-4d files the back layer's half of the Physical tail as an item that   "sits with 52-8c"; nothing here touches the Physical tail, so that item stays as it files it.
-  - 2026-12-25, #2221: caustics 11 of 11 again. The owner's eyes still owed.
 
 - **52-8b** (S, open): the finer mesh on the strongest tier. The trace's mesh is one quad a
   path cell; the top tier could afford two, sharper cusps where the rack throws the light far.
@@ -301,7 +293,6 @@ file past the 100 KB limit `npm run sizes` holds.
   depth (`backDz`); it reads the look's Focus alone.
   - 2026-12-25, #2332: measured and parked, not shipped. The ring at the rack plus `backDz` was built   and measured (above): it breaks the back foam check's lens law, because the focus pass's   box already is the ring's back plate out of focus, and a caustic trace at the same depth   counts that defocus a second time. So the out-of-focus back plate under Dark Field stays   the soft boxed glow it is. That is the project coordinator's call (2026-12-25) on the   measurement, not the owner's verdict: nothing waits on it and the owner can reopen it.   Reopened, it is a new piece of work, not this item as written: the trace replaces part of   the box, the back foam law gains a caustic term whose bars are the owner's to set, and a   before/after film of Foam Light with the lines on goes with it.
   - 2026-12-26, #2385: has no check on purpose: it was built and measured (log entry `25-52-8c-back-plate-caustics.md`)   and is parked.
-  - 2026-12-25, #2233: measured and parked, not shipped. The ring at the rack plus `backDz` was built   and measured (above): it breaks the back foam check's lens law, because the focus pass's   box already is the ring's back plate out of focus, and a caustic trace at the same depth   counts that defocus a second time. So the out-of-focus back plate under Dark Field stays   the soft boxed glow it is. That is the project coordinator's call (2026-12-25) on the   measurement, not the owner's verdict: nothing waits on it and the owner can reopen it.   Reopened, it is a new piece of work, not this item as written: the trace replaces part of   the box, the back foam law gains a caustic term whose bars are the owner's to set, and a   before/after film of Foam Light with the lines on goes with it.
 
 - **52-8g** (S, open): the lab loses its GPU device when a render asks for `cam.backPlate`
   without `layerCount: 2` in the settings (the back layer's textures are not bound). It
@@ -362,7 +353,6 @@ file past the 100 KB limit `npm run sizes` holds.
     eye (0.787, 0.618, 0.444 against 0.790, 0.619, 0.445) and Light Classic's old vignette. The Classic camera's `pupilVignette` is 0, so
     under Physical the Vignette it showed is cos⁴θ alone.
   - 2026-12-25, #2332: this is its depth of field for the closeup's plate path; 52-9b (the shutter) and 52-9d (the   axial half of the fringe) are untouched. `linthypot` says `src/lib/lens.ts` could lower its `ALLOWED`   from 6 to 0.
-  - 2026-12-25, #2212: this is its depth of field for the closeup's plate path; 52-9b (the shutter) and 52-9d (the   axial half of the fringe) are untouched. `linthypot` says `src/lib/lens.ts` could lower its `ALLOWED`   from 6 to 0.
 
 - **52-9f** (S, open): a one-glass lens's axial colour. A toy camera's single lens is about 35 times worse
   than an achromat here (df/f = 1/V, V about 60). If a singlet camera type joins the Lens Type list, give

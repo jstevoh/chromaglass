@@ -84,12 +84,6 @@ Part 3 of 3 of §52; it begins at 52-10. The section starts in `52-photoreal-lig
   - 2026-12-18, #2332: a pointwise curve on the noisy count cannot both crush black and keep the mean at   every level (the Poisson family is complete), so a toe in light always costs the dim tails;   the plan's "linear toe and a black point" belongs in the display's encode, not in light.
   - 2026-12-18, #2332: #1704 (19ak-65b) landed while this was open and took the pedestal and toe out: the noise   is now held off where the signal is under about three noise widths, so black measures exactly 0   and the old control (read noise visible at black) could no longer pass. The control now reads   fresh noise on the darkest grey instead. On the toe sensor black's max sat at the bar (3 of 255).
     - 2026-12-25, #2332: the rest of the camera: needs its two known-answer checks first (a stock's published   curve read back; accumulation's noise falling as 1/√N). `docs/plan/needs/52-10b-camera-rest-checks.md`.
-  - 2026-12-17, #2035: Exact JS simulation of `camHash`/`sensorPoisson`/`sensorChannel` (`G = 128`, `t = 0.137, 0.711`, `S = 0.0174..0.5017`) measured `a = 1.66e-4`, `b = 1.15e-7 ± 8.95e-8` (`floor = true`), `worst = 1.4%`, `topShare = 100%`, and `768x768` black (`t = 0`) `mean = 0.0068 / 255`, `max = 2 / 255` (`<= 3`). Live GPU runs (`npm run wgsl`, `npm run sensornoise`, `npm run thinlens`, `npm run hdr`, `npm run linearlight`) waited >15 min on `owner-mac` behind `deploy.yml` runs `50140649859`/`50148573071` and are left for Mac CI / review.
-    - 2026-12-17, #2035: Unchanged; tracked separately from `52-10`.
-  - 2026-12-17, #2035: `scripts/mitsubaref.mjs` reads linear-light `lab.scene()` (`lightModel = 1`, `camera = 1`) along with `52-8` `lab.surfaceHeight()` and `52-9` physical dye absorbances (`2.2 * DYE_PATH / gapMetres`), pairing `52-2b`/`52-2c` optical indices with the `52-4` (`50 mm f/4`) thin-lens camera framing.
-  - 2026-12-18, #2035: a pointwise curve on the noisy count cannot both crush black and keep the mean at   every level (the Poisson family is complete), so a toe in light always costs the dim tails;   the plan's "linear toe and a black point" belongs in the display's encode, not in light.
-  - 2026-12-18, #2035: #1704 (19ak-65b) landed while this was open and took the pedestal and toe out: the noise   is now held off where the signal is under about three noise widths, so black measures exactly 0   and the old control (read noise visible at black) could no longer pass. The control now reads   fresh noise on the darkest grey instead. On the toe sensor black's max sat at the bar (3 of 255).
-    - 2026-12-25, #2205: the rest of the camera: needs its two known-answer checks first (a stock's published   curve read back; accumulation's noise falling as 1/√N). `docs/plan/needs/52-10b-camera-rest-checks.md`.
 
 - **52-10c** (S, open): sensornoise line 4's made sensors are worked in Node from the shader's
   constants, so they show the bar can tell the #1578 draft from today's held noise but line 5 has
@@ -97,7 +91,6 @@ Part 3 of 3 of §52; it begins at 52-10. The section starts in `52-photoreal-lig
   `sensorChannel`, so read noise reaches black), render the black slide with it on SwiftShader, and
   require line 5's bar to fail.
   - 2026-12-25, #2332: sensornoise line 5's real-render control: buildable in the cloud, outside this thread's   files, and already in the 2026-12-23 list of owed red lines for Antigravity.   `docs/plan/needs/52-10c-sensornoise-held-control.md`.
-  - 2026-12-25, #2205: sensornoise line 5's real-render control: buildable in the cloud, outside this thread's   files, and already in the 2026-12-23 list of owed red lines for Antigravity.   `docs/plan/needs/52-10c-sensornoise-held-control.md`.
 - **52-11b-2. Fold `divTiles`/`divFold` by subgroup and verify in `wgsl` and `gpufeat`** (owed
   from `52-11b`, Claude Code): update `scripts/wgsl-entry.ts` to compile `KERNELS` through
   `specialise(code, shaderCaps(device))` with `optionalFeatures(adapter)` (today it calls
@@ -108,7 +101,6 @@ Part 3 of 3 of §52; it begins at 52-10. The section starts in `52-photoreal-lig
   (`cut()`) and `scripts/gpufeat.mjs` to check `divTiles`/`divFold` compile with `subgroupAdd`
   and hold tree re-association invariance.
   - 2026-12-25, #2332: fold by subgroup: buildable in the cloud as far as compiling goes, in the pressure   kernels and the wgsl harness's entry, outside this thread's files.   `docs/plan/needs/52-11b-2-fold-by-subgroup.md`.
-  - 2026-12-25, #2205: fold by subgroup: buildable in the cloud as far as compiling goes, in the pressure   kernels and the wgsl harness's entry, outside this thread's files.   `docs/plan/needs/52-11b-2-fold-by-subgroup.md`.
 - **52-11c. Half maths where a pass is bound by its arithmetic.** The marks are ready and the
   Air grants `shader-f16`, but neither pass the brief named pays: the focus blur is up to 32
   bilinear taps through half-float textures, bound by its fetches, and its sums need f32 (32
@@ -188,9 +180,6 @@ Part 3 of 3 of §52; it begins at 52-10. The section starts in `52-photoreal-lig
   - 2026-12-19, #2332: macOS 27 adds `metalperftrace`, a command-line GPU trace that WWDC26 says   exports per-shader limiter counters, which `xctrace` would not (the block since 12-06). Dawn's   shaders also need labels or every one shows as `dawn_entry_point`. Before launch, in the MBP   readings: `docs/plan/needs/52-13a-5-metalperftrace-mbp.md`. Its table decides 53-59, 53-60 and   53-8 (stage B row 8: pass fusion and half precision).
   - 2026-12-19, #2332: moved into tier N, before the launch, taken in the MBP readings batch.
   - 2026-12-24, #2332: still named on the N line though it shipped; left for the fold.
-  - 2026-12-19, #2035: macOS 27 adds `metalperftrace`, a command-line GPU trace that WWDC26 says   exports per-shader limiter counters, which `xctrace` would not (the block since 12-06). Dawn's   shaders also need labels or every one shows as `dawn_entry_point`. Before launch, in the MBP   readings: `docs/plan/needs/52-13a-5-metalperftrace-mbp.md`. Its table decides 53-59, 53-60 and   53-8 (stage B row 8: pass fusion and half precision).
-  - 2026-12-19, #2035: moved into tier N, before the launch, taken in the MBP readings batch.
-  - 2026-12-24, #2089: still named on the N line though it shipped; left for the fold.
 - **52-13a-7. The oil ride line sits on its bar on main** (found by 52-13a-1): `npm run
   oilride`'s "the oil's colour stays in the oil" reads 99.0% against a bar of 99.0% and
   fails, on main c594a3fc as on the branch, in the cloud lab. Find which way it rounds and
@@ -337,14 +326,12 @@ Part 3 of 3 of §52; it begins at 52-10. The section starts in `52-photoreal-lig
   the two pressures), flat only between equals; and three films meet at 120°, which three radical
   planes of unequal spheres do not. Replace the plane by the cap once the cells draw.
   - 2026-12-25, #2332: flat radical plane shortcut remains; replace with curved Plateau cap and 120° rule once cells draw.
-  - 2026-12-25, #2290: flat radical plane shortcut remains; replace with curved Plateau cap and 120° rule once cells draw.
 
 - **52-13g-4** (S, open): what the lines do not hold: the film's thickness beyond a soap film's
   range (4 nm to 5 µm) and the border's radius beyond "above nothing and under its cells'". Both
   follow from the foam's liquid (the border's radius from its liquid fraction); hold them when a
   liquid fraction reaches the body.
   - 2026-12-25, #2332: film thickness and border radius await foam liquid fraction on the body.
-  - 2026-12-25, #2290: film thickness and border radius await foam liquid fraction on the body.
 - **52-13h-2** (S, open): the rays saved are counted, not timed. The needs file asks for the tracer's milliseconds.
 - **52-13i. The denoiser softens what the rays drew.** On the solver's scene the denoised
   tiers are smooth and soft: rims lose their edge and the lamp's small mirror image in each
@@ -359,7 +346,6 @@ Part 3 of 3 of §52; it begins at 52-10. The section starts in `52-photoreal-lig
   `max`, for a trace that held within a tenth): measure it alone before any denoised tier's
   frame time is trusted on any Mac.
   - 2026-12-25, #2332: the five faults are fixed; its bar is now line 6b (32 frames nearer than the first by a tenth) and 6c   (at least the running average's edges). Waits on a Mac.
-  - 2026-12-25, #2301: the five faults are fixed; its bar is now line 6b (32 frames nearer than the first by a tenth) and 6c   (at least the running average's edges). Waits on a Mac.
 - **52-13k. The rays' fields read from a pool, not a buffer each** (found by 52-13d):
   `src/engine/frame/rays.ts` reads the dye, the velocity and the heights through the
   solver's `readField`/`readSurfaceHeight`, which make a MAP_READ buffer each and write the
@@ -392,7 +378,6 @@ Part 3 of 3 of §52; it begins at 52-10. The section starts in `52-photoreal-lig
     it is written): `npm run raytrace` feeds the Mac's reader these bodies and compares its
     layers, media, wall and spheres with `decodeRayFields`, a Claude Mac run.
     - 2026-12-25, #2332: (the dish's wall): still owed in `raycontract`; `decodeRayFields` returns no wall,   and the build that adds one adds it to the reader and to `sameScene` in `raytrace.mjs`.
-    - 2026-12-25, #2177: (the dish's wall): still owed in `raycontract`; `decodeRayFields` returns no wall,   and the build that adds one adds it to the reader and to `sameScene` in `raytrace.mjs`.
 - **52-13m. The rays' picture onto the wall as a texture** (found by 52-13d): each frame
   is finished to BGRA bytes in shared memory and pushed through `pushPixels:` (one copy,
   about a millisecond at 1280 × 720), because that is the wall's tested way in. An
@@ -431,9 +416,9 @@ Part 3 of 3 of §52; it begins at 52-10. The section starts in `52-photoreal-lig
 - **52-13o-2** The liquid along a foam's outside is not drawn: where two walls meet the dome of open air, and where a wall
   meets the water. A real foam has a thread there too. The page does not send them, and a thread that rises out of the
   water ends at the dome with no surface over its open end.
-  - 2026-12-26, #2390: (2026-12-26, no code changed): blocked on an export and wire contract change between `src/lib/` and `mac/Sources/ChromaGlassRay/` (`RayBorder`, `FoamCells`, and `CGP1` in `src/lib/rayCells.ts` / `src/lib/rays.ts` and `RayFields.swift` / `RayRenderer.swift` carry only internal three-sphere borders with three distinct bubble indices, and `scripts/raycontractCells.mjs` line 13 pins `borders.length` to those triples), on the `mac/` freeze during THE SHOW (drawing exterior threads where two walls meet the dome or a wall meets the water and capping open thread ends at the dome require editing `RayFields.swift`, `RayRenderer.swift`, and `Resources/trace.msl`), and on a missing check (no red check exists on `origin/main`; `scripts/raycpuBorders.mjs:84` leaves open thread ends unanswered, and `docs/plan/needs/52-13o-borders-mac.md` is still waiting on a Mac GPU run for `52-13o`). Cleared by Claude Code designing the exterior-border and dome-cap wire format across `src/lib/` and `mac/Sources/ChromaGlassRay/`, adding the red check on `main`, and lifting the `mac/` freeze (after `52-13o`'s Mac run finishes).
 
-- **52-13o-3b** (S, open): carry each Plateau border's exposed segment bounds `[tMin, tMax]` in `CGP1` and clip the rounded corner in `trace.msl` to that segment when a fourth bubble covers only part of the chord (as in a tetrahedral node where four threads meet). Requires a wire/export change between `src/lib/rays.ts` and `mac/Sources/ChromaGlassRay/`.
+- **52-13o-3** Where four bubbles crowd one another, a thread between three of them can run inside the fourth. The page
+  should leave such a thread out, or cut it where the fourth bubble begins (four threads meet there in a real foam).
 
 - **52-13o-4** A ray inside a thread passes over the plate's own surfaces, the oil's underside among them, so one that goes down
   through it there still counts as in oil when it is in water. Seen once, in 1 pixel of 25,000 of the oil scene: 0.134 of red
@@ -453,8 +438,6 @@ Part 3 of 3 of §52; it begins at 52-10. The section starts in `52-photoreal-lig
   - 2026-12-19, #2097: MetalFX's denoiser takes a mask of pixels already clean; the liquid's still   regions could pass it to save denoise work on a moving plate.
   - 2026-12-19, #2332: MetalFX's denoiser takes a mask of pixels already clean; the liquid's still   regions could pass it to save denoise work on a moving plate.
   - 2026-12-25, #2332: line 11 moves the plate 1.5 traced pixels a frame, across and up, and tells the denoiser its motion,   none, half, half as much again and the opposite; the truth has to win by a tenth. Waits on a Mac.
-  - 2026-12-19, #2035: MetalFX's denoiser takes a mask of pixels already clean; the liquid's still   regions could pass it to save denoise work on a moving plate.
-  - 2026-12-25, #2301: line 11 moves the plate 1.5 traced pixels a frame, across and up, and tells the denoiser its motion,   none, half, half as much again and the opposite; the truth has to win by a tenth. Waits on a Mac.
 - **52-13r. Rays without the Metal projector, and on the show's own screen** (found by
   52-13d): the rays draw only on the projector drawn by Metal. A rehearsal with no wall
   plugged in opens that window on the laptop's screen, which works; the show's own plate

@@ -83,8 +83,6 @@ Left, each its own plan item:
     0.000; no `depositBubbleRims` left in src/).
     - 2026-12-25, #2332: the drift's total no longer keeps it open: every `oldplate` line of   `npm run bubbleair` holds as a plain line. What is left of it is `airExclude` itself, which   15g-8c asked to go and 38h-16f kept and made keep the dye; 38h-16v (a height field the solver   carries) is what would replace it.
     - 2026-12-25, #2332: built in part. Off the thin gap the plate's total now holds through a bubble's   arrival and its pop, the hole fills back, and `depositBubbleRims` is gone. The drift's total   (38h-16w above) is what keeps it open.
-    - 2026-12-25, #2258: the drift's total no longer keeps it open: every `oldplate` line of   `npm run bubbleair` holds as a plain line. What is left of it is `airExclude` itself, which   15g-8c asked to go and 38h-16f kept and made keep the dye; 38h-16v (a height field the solver   carries) is what would replace it.
-    - 2026-12-25, #2234: built in part. Off the thin gap the plate's total now holds through a bubble's   arrival and its pop, the hole fills back, and `depositBubbleRims` is gone. The drift's total   (38h-16w above) is what keeps it open.
   - **15g-8e Every carry of what the liquid holds takes the air.** With 15g-8b the colour, the
     poured liquids, the oil's colour, the reaction and the species riding with the colour move per
     unit of liquid under a bubble; the species carried alone (`passes.ts`, A.a.y 0), the maze's own

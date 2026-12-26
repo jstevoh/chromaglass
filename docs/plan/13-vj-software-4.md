@@ -22,8 +22,6 @@ The open native-app items on the launch path (tier N) are in [`60-native-app.md`
   - 2026-12-19, #2097: its SPIR-V line is still its own thread's; this PR does not touch it.
   - 2026-12-18, #2332: the stray SPIR-V line on llvmpipe came back once in two cloud runs here.
   - 2026-12-19, #2332: its SPIR-V line is still its own thread's; this PR does not touch it.
-  - 2026-12-18, #2035: the stray SPIR-V line on llvmpipe came back once in two cloud runs here.
-  - 2026-12-19, #2035: its SPIR-V line is still its own thread's; this PR does not touch it.
 
 - **13-native-6b-14f** (S, open): a resize during a Record take (13-native-9) remakes the
   surfaces under a recorder made at the old size, and the held indices point at the old set;
@@ -46,11 +44,6 @@ The open native-app items on the launch path (tier N) are in [`60-native-app.md`
   - 2026-12-19, #2332: its line "off until 13-native-6g" is now "on by default where the app   carries the helper; the page's plate where it does not, where the performer unticked it, or   in a build whose helper failed".
   - 2026-12-19, #2332: the native app on Metal is now the only Mac path after the launch; Gate A's   items moved from tier G into N (2026-12-19).
   - 2026-12-24, #2332: group E, a few odd ones, out of the set until the shows are played:   13-native-6b-3d, 13-native-6b-12, 13-native-6b-14f, 13-native-6b-24, 54r-0c-3, 54p-2 and   55-22. The first five are still covered by a family key (13-native-6, 54n-2, 54r), so the   set's block names them, with 54n-2b and 54n-2d, on a line that starts "After the shows";   the picker reads that line and gives those ids no tier.
-  - 2026-12-19, #2035: the switch exists (debug, next launch); 6g makes it the default.
-  - 2026-12-19, #2035: the wall is in; the switch can go on by default (6g) once 6c-2 has an   answer for Preview.
-  - 2026-12-19, #2035: its line "off until 13-native-6g" is now "on by default where the app   carries the helper; the page's plate where it does not, where the performer unticked it, or   in a build whose helper failed".
-  - 2026-12-19, #2035: the native app on Metal is now the only Mac path after the launch; Gate A's   items moved from tier G into N (2026-12-19).
-  - 2026-12-24, #2089: group E, a few odd ones, out of the set until the shows are played:   13-native-6b-3d, 13-native-6b-12, 13-native-6b-14f, 13-native-6b-24, 54r-0c-3, 54p-2 and   55-22. The first five are still covered by a family key (13-native-6, 54n-2, 54r), so the   set's block names them, with 54n-2b and 54n-2d, on a line that starts "After the shows";   the picker reads that line and gives those ids no tier.
 
 - **13-native-6c-11** (S, Claude, open) the need for 13-native-6c-2 has been tried five times on the
   MacBook Pro and never read, each time for a fault since fixed (6b-14l, 6b-25, 6b-29). It should be
