@@ -2292,7 +2292,12 @@
         "that grows over 50 MB an hour, a missing process; and, after a reviewing pass, a minute",
         "the app does not answer, minutes that are missing, a wall presenting with none of the",
         "plate's surfaces on it, a display that falls to 30 Hz, a size asked for that is not a",
-        "size, a process no longer read or replaced part way. Node only, a second."
+        "size, a process no longer read or replaced part way. The soak's own memory mark",
+        "(scripts/nativesoakOwn.mjs, PLAN 54r-1n-u) judges memory in use, macOS's footprint, and",
+        "not resident memory, which still counts pages already given back: two soaks of the same",
+        "files read +17% and +35% resident. Growth in use past 25% must fail even with resident",
+        "flat, resident growth past 25% with use steady must pass, and a judged minute with no",
+        "footprint must fail, never be skipped. Node only, a second."
       ]
     },
     {
