@@ -139,7 +139,7 @@ check(`the rest gap is ${MM}, and the field's rest number times its metres is th
 
 // 2: the kernels' rest shape and clamp, as compiled.
 {
-  const src = ['gapRest', 'squeezeUpdate', 'gapReshape'].map((k) => L.GAP_KERNELS[k] ?? '').join('\n');
+  const src = ['squeezeUpdate', 'gapReshape'].map((k) => L.GAP_KERNELS[k] ?? '').join('\n');
   // The rest is the cover's gap less the dome (PLAN 38r-5): the dome's scale is the rest number, the mean the cover's uniform or the reshape's two covers.
   const restAt = [...src.matchAll(/clamp\((S\.cover|A\.a\.[zw]) - ([0-9.]+) \* (S\.plateCurve|A\.a\.[xy]) \*/g)];
   const rests = restAt.map((m) => Number(m[2]));
@@ -147,11 +147,20 @@ check(`the rest gap is ${MM}, and the field's rest number times its metres is th
   const clamps = [...src.matchAll(/, (0\.00[0-9]+), (0\.0[0-9]+)\)/g)].map((m) => [Number(m[1]), Number(m[2])]);
   const floors = [...src.matchAll(/max\(([0-9.]+), /g)].map((m) => Number(m[1]));
   check('the gap kernels lay the rest number, floor and ceiling the lib holds, and no other',
-    // Exactly as many as the three kernels write (4 rests, 5 clamps, 3 floors, and the shared grooved()'s clamp once in each kernel's text, PLAN 59-9), so one written another way is missed by count.
-    rests.length === 4 && [...src.matchAll(/grooved\(clamp\(/g)].length === 4 && rests.every((v) => v === L.DISH_REST_GAP) && means === 'S.cover:S.plateCurve S.cover:S.plateCurve A.a.z:A.a.x A.a.w:A.a.y'
-      && clamps.length === 5 + 3 && clamps.every(([a, b]) => a === L.DISH_GAP_RANGE[0] && b === L.DISH_GAP_RANGE[1])
+    // Exactly as many as the two kernels write (3 rests, 4 clamps, 3 floors, and the shared grooved()'s clamp once in each kernel's text, PLAN 59-9), so one written another way is missed by count.
+    rests.length === 3 && [...src.matchAll(/grooved\(clamp\(/g)].length === 3 && rests.every((v) => v === L.DISH_REST_GAP) && means === 'S.cover:S.plateCurve A.a.z:A.a.x A.a.w:A.a.y'
+      && clamps.length === 4 + 2 && clamps.every(([a, b]) => a === L.DISH_GAP_RANGE[0] && b === L.DISH_GAP_RANGE[1])
       && floors.length === 3 && floors.every((v) => v === L.DISH_GAP_RANGE[0]),
     `rests ${[...new Set(rests)].join(', ')} (${rests.length}) about ${means}; clamps ${[...new Set(clamps.map((c) => c.join('–')))].join(', ')} (${clamps.length}); floors ${[...new Set(floors)].join(', ')}`);
+  // Laying a plate at rest is a branch of the squeeze, not a kernel of its own (PLAN 53-12d-4i), so the counts above no longer say
+  // that the rest is what it writes: a branch taken out, or one storing a flat number, passes them all. Held here to the line itself,
+  // after the rest is worked out and before the gap that was there is read, and to the switch core.ts lays it with.
+  const squeeze = L.GAP_KERNELS.squeezeUpdate ?? '', lay = 'if (A.a.w > 0.5) { textureStore(dst, vec2i(id.xy), vec4f(rest, 0.0, 0.0, 0.0)); return; }';
+  const at = squeeze.indexOf(lay), lays = squeeze.split('A.a.w').length - 1;
+  const asked = /layGapRest\(pass[^{]*\{\s*const rest = this\.arg\('gap rest', \[0, 0, 0, 1\]\);/.test(readFileSync(new URL('../src/gpu/fluid/core.ts', import.meta.url), 'utf8'));
+  check('   and a plate laid at rest is given that rest, with no speed in it',
+    lays === 2 && at > squeeze.indexOf('let rest = ') && squeeze.indexOf('let rest = ') > 0 && at < squeeze.indexOf('var gap = ') && asked,
+    `A.a.w read ${lays - 1} time; laid with ${asked ? '1' : 'something else'}`);
 }
 
 // 3

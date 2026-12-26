@@ -386,6 +386,8 @@ export interface PlateSolver {
    * Optional because only the WebGPU solver carries a phase field.
    */
   addPhase?(x: number, y: number, radius: number, amount: number): void;
+  /** Sort a laid pour into ferrofluid and clear liquid, the line at `level` of the poured sum (src/lib/phasePour.ts phasePourLevel; PLAN 9aa). */
+  settlePhase?(level: number): void;
   addLiquidDrop?(x: number, y: number, radius: number, what: { soap?: number; body?: number; repel?: number; weight?: number; polarity?: number; bz?: number; viscosity?: number; tension?: number; density?: number }, amount: number, seconds?: number): void;
   clearPhase?(): void;
   /** Whether any ferrofluid is live on the plate (PLAN 29e). */

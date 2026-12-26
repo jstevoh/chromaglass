@@ -269,7 +269,7 @@ async function run(settings, press, render, label, secs = SECONDS) {
       among them). Ask 3's press is read against each cell's own rest (below),
       and ask 4's middle-third mean against the same mean of
       the dish's own rest, both from the app's plateRest (lib/sheet.ts),
-      the CPU copy of the solver's gapRest: on the flat dish both are 0.03,
+      the CPU copy of the solver's gap at rest: on the flat dish both are 0.03,
       as the asks were written. The Mac read the middle third at 0.03833
       against a flat 0.03000 the moment the default curved, with the glass
       exactly at rest (1.2778 of 0.03 is that dome's middle-third mean),
