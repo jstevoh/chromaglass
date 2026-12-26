@@ -127,7 +127,7 @@ jobs:
   reach:
     name: What the change reaches
     if: ${{ github.event_name != 'pull_request' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
       mac: ${{ steps.reach.outputs.mac }}
@@ -216,7 +216,7 @@ jobs:
     # pull request, whatever the input says: while the repository is public a
     # pull request's code does not run on the owner's machines, and the
     # runner's own hook (scripts/macrunner-hook.sh) refuses it a second time.
-    runs-on: ${{ github.event_name != 'pull_request' && fromJSON(inputs.home || '{}')[matrix.part] && fromJSON(format('["self-hosted","{0}"]', fromJSON(inputs.home || '{}')[matrix.part])) || 'ubuntu-latest' }}
+    runs-on: ${{ github.event_name != 'pull_request' && fromJSON(inputs.home || '{}')[matrix.part] && fromJSON(format('["self-hosted","{0}"]', fromJSON(inputs.home || '{}')[matrix.part])) || github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     # The browser part ran 11:47 on main before the switches step (two to three
     # minutes in CI); 15 left it no headroom. 25 since PLAN 33b: the lab part ran
     # 13.8 minutes on a recent PR and `holeline` now builds a third lab (the
@@ -622,7 +622,7 @@ jobs:
   typecheck:
     name: Compiles, before the Mac
     if: ${{ github.event_name != 'pull_request' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v5
@@ -650,7 +650,7 @@ jobs:
     # approval (docs/mac-runner.md). Only the owner's label is asked for, not
     # `macOS`, so `npm run macqueue` keeps GitHub's Macs and the owner's
     # apart; which of the owner's Macs is `mac_label`, above.
-    runs-on: ${{ github.event_name != 'pull_request' && contains(fromJSON(inputs.local || '[]'), matrix.shard) && fromJSON(format('["self-hosted","{0}"]', inputs.mac_label || 'owner-mac')) || 'macos-15' }}
+    runs-on: ${{ github.event_name != 'pull_request' && contains(fromJSON(inputs.local || '[]'), matrix.shard) && fromJSON(format('["self-hosted","{0}"]', inputs.mac_label || 'owner-mac')) || github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","owner-mac"]') || 'macos-15' }}
     # 25 minutes, as Measure's parts have (PLAN 19k-13). At 20, on GitHub's
     # Macs on 2026-11-07 (deploys 668-673 and #690's two runs, eleven
     # attempts), the five shards ran 14:51 to 20:21 a job, 0:39 to 3:07 of it
@@ -803,7 +803,7 @@ jobs:
     name: WebGPU (macOS)
     needs: [reach, webgpu]
     if: ${{ github.event_name != 'pull_request' && !cancelled() }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     steps:
       - run: >-
           test "${{ needs.webgpu.result }}" = success ||
@@ -833,7 +833,7 @@ jobs:
     name: Measure
     needs: measure-part
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     # The bound the parts have, for the parts' reason. The checks take about six
     # minutes; a change to several slow checks at once has added up to fourteen.
     timeout-minutes: 35

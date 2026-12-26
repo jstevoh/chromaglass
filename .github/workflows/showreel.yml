@@ -45,7 +45,7 @@ jobs:
   showreel:
     name: Showreel (macOS) ${{ matrix.shard }}/6
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'showreel'
-    runs-on: macos-15
+    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","owner-mac"]') || 'macos-15' }}
     timeout-minutes: 120
     strategy:
       fail-fast: false

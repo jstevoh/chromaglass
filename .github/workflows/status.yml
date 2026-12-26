@@ -165,7 +165,7 @@ jobs:
       contents: read
       issues: write
       pull-requests: write
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 3
     steps:
       - name: Label and say so
@@ -232,7 +232,7 @@ jobs:
       contents: read
       issues: write
       pull-requests: write
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 2
     steps:
       - name: Take the label off
@@ -250,7 +250,7 @@ jobs:
   checks:
     name: Stop its Checks
     if: github.event_name == 'pull_request' && github.event.action == 'closed'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       actions: read
@@ -280,7 +280,7 @@ jobs:
   ios:
     name: Stop its iPhone app build
     if: github.event_name == 'pull_request' && github.event.action == 'closed'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       actions: read
@@ -313,7 +313,7 @@ jobs:
     concurrency:
       group: main-hold
       cancel-in-progress: false
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read

@@ -35,7 +35,7 @@ jobs:
     name: Ask again for a Mac GitHub never gave
     # The cheap half of the rule here, so a passing run or a release costs no job.
     if: ${{ github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 3 }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       actions: write

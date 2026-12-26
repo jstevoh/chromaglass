@@ -91,7 +91,7 @@ jobs:
   # is how a flake is told from a fault).
   fresh:
     name: Is this tree swept already
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 3
     outputs:
       sweep: ${{ steps.last.outputs.sweep }}
@@ -125,7 +125,7 @@ jobs:
     if: >-
       ${{ needs.fresh.outputs.sweep == 'true' && github.ref == 'refs/heads/main' &&
           (github.event_name == 'schedule' || inputs.if_due || inputs.mac) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 5
     # Where MAC_RUNNER_PROBE lives: an environment that only main can use, as
     # firebase-live is, so a branch's workflow cannot read the token (it is
@@ -167,7 +167,7 @@ jobs:
     if: >-
       ${{ needs.fresh.outputs.sweep == 'true' &&
           github.ref == 'refs/heads/main' && vars.HOME_PARTS != '' && vars.HOME_PARTS != '{}' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 5
     environment: mac-runner
     permissions:
@@ -202,7 +202,7 @@ jobs:
     name: Which merge turned it red
     needs: checks
     if: ${{ failure() && needs.checks.result == 'failure' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5

@@ -37,7 +37,7 @@ permissions:
 jobs:
   build:
     name: iPhone app (simulator build)
-    runs-on: macos-15
+    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","owner-mac"]') || 'macos-15' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5

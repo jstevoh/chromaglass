@@ -31,7 +31,7 @@ jobs:
   pixels:
     name: Pixels (macOS, ${{ matrix.how }})
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'pixels'
-    runs-on: macos-15
+    runs-on: ${{ github.event.repository.private && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","owner-mac"]') || 'macos-15' }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
