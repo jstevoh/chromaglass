@@ -36,6 +36,7 @@ import {
   type BubbleStepHost,
   type VelocitySampler,
 } from './bubbleStep';
+import { driftFactor, raftFilmLife, stepBubbleDrift } from './bubbleDrift';
 
 export { DISH_METRES, DISH_REST_GAP };
 
@@ -226,8 +227,9 @@ export class BubbleField {
   /**
    * How far the dish's rest gap is curved (the solver's `restCurve`, the
    * plateCurve its gap was last laid with): 0 a flat gap, the same everywhere.
-   * Set each step beside gapMetres (sim/speciesPoll.ts). Only `pack` reads it
-   * (PLAN 38h-16e); the step's own laws still read the one rest gap.
+   * Set each step beside gapMetres (sim/speciesPoll.ts). `pack` reads it
+   * (PLAN 38h-16e) and so does a bubble's own drift (bubbleDrift.ts, 38h-20);
+   * the rest of the step still reads the one rest gap.
    */
   gapCurve = 0;
   /** The gap at which current bubble radii were computed, so changing `gapMetres` conserves V = πr²b. */
@@ -239,6 +241,19 @@ export class BubbleField {
    * underneath changing: the Bubble Melt dial, by `meltFactor` (PLAN 38b-2).
    */
   dissolve = 1;
+  /**
+   * The Bubble Drift and Bubble Raft dials as factors on their forces (0 off,
+   * 1 nature) and the raft's factor on how long a film between two lasts
+   * (bubbleDrift.ts, PLAN 38h-20). 0, 0 and 1 are the field as it always was.
+   */
+  driftForce = 0;
+  raftForce = 0;
+  filmLife = 1;
+  /**
+   * Kelvin above the 20 °C room at a logical cell, off the solver's readback;
+   * null where nothing holds a temperature (a node check), read as no warmth.
+   */
+  warmth: ((x: number, y: number) => number) | null = null;
 
   /**
    * The Fizz dial, 0 to 1: how much gas the liquid gives up of itself, and
@@ -246,8 +261,6 @@ export class BubbleField {
    * neither made nor stepped, and the plate is the one it always was.
    */
   fizz = 0;
-  /** The liquid's warmth over a room's at a plate position, kelvin; null when nobody reads it. Set for the length of a step (sim/speciesPoll.ts). */
-  warmth: ((x: number, y: number) => number) | null = null;
   private gasBeta = OIL_CO2.beta;
   private gasB = OIL_CO2.B;
   /** The gas dissolved in the liquid and the beads it is making, while Fizz is up. */
@@ -302,8 +315,11 @@ export class BubbleField {
    * surface tension and how much air it dissolves. Bubble Melt scales how
    * fast that air leaves it.
    */
-  liquid(s: { thinGap?: number; gapThickness?: number; viscosity?: string; bubbleMelt?: number; bubbleFizz?: number }): void {
+  liquid(s: { thinGap?: number; gapThickness?: number; viscosity?: string; bubbleMelt?: number; bubbleDrift?: number; bubbleRaft?: number; bubbleFizz?: number }): void {
     this.dissolve = meltFactor(s.bubbleMelt);
+    this.driftForce = driftFactor(s.bubbleDrift);
+    this.raftForce = driftFactor(s.bubbleRaft);
+    this.filmLife = raftFilmLife(s.bubbleRaft);
     this.fizz = Number.isFinite(s.bubbleFizz) ? Math.max(0, Math.min(1, s.bubbleFizz!)) : 0;
     const co2 = s.viscosity === 'thin' ? WATER_CO2 : OIL_CO2;
     this.gasBeta = co2.beta;
@@ -687,9 +703,19 @@ export class BubbleField {
       l.B = this.gasB;
       (this.gas ??= new BubbleGas(N)).step(this.gasHost, dt, this.fizz, l, m, gap, velocity, this.warmth);
     } else if (this.gas) this.gas = null;
+    // What moves a bubble by itself (bubbleDrift.ts). Skipped with both dials down.
+    const drift = scratch.drift;
+    if ((this.driftForce > 0 || this.raftForce > 0) && dt > 0) {
+      drift.drift = this.driftForce;
+      drift.raft = this.raftForce;
+      drift.cover = this.gapMetres / DISH_GAP_FIELD_METRES;
+      drift.bow = DISH_REST_GAP * this.gapCurve * 2;
+      drift.warmth = this.warmth;
+      stepBubbleDrift(bs, scratch);
+    } else drift.clear();
 
     stepBubbleMotions(this.stepHost, scratch, velocity, MAX_BUBBLES);
-    stepBubbleMerges(this.stepHost, scratch, DRAINAGE_FILM_FACTOR);
+    stepBubbleMerges(this.stepHost, scratch, DRAINAGE_FILM_FACTOR * this.filmLife);
     stepBubbleCrowding(this.stepHost, scratch);
     held.length = 0;
   }

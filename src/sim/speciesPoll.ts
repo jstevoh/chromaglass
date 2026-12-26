@@ -101,8 +101,8 @@ export class SpeciesPoller {
 let sampleVx: Float32Array | undefined;
 let sampleVy: Float32Array | undefined;
 let sampleQk = 0;
-/** The solver's velocity readback, whose third number is the liquid's kelvin over 20 °C (0 where no heat was laid). */
-let sampleVel: Float32Array | null | undefined;
+/** The plate's velocity readback for `samplePlateWarmth`, set and cleared with them. */
+let sampleHeat: Float32Array | undefined;
 
 function samplePlateVelocity(bx: number, by: number, out: [number, number]): void {
   if (!sampleVx || !sampleVy) { out[0] = 0; out[1] = 0; return; }
@@ -113,12 +113,20 @@ function samplePlateVelocity(bx: number, by: number, out: [number, number]): voi
   out[1] = sampleVy[idx] * sampleQk;
 }
 
-/** How far over a room's warmth the liquid is at a plate position, kelvin: what Fizz takes to say how much gas it can hold there. */
-export function samplePlateWarmth(bx: number, by: number): number {
-  if (!sampleVel) return 0;
-  const ix = Math.max(0, Math.min(GRID_SIZE - 1, Math.round(bx)));
-  const iy = Math.max(0, Math.min(GRID_SIZE - 1, Math.round(by)));
-  return sampleVel[(ix + iy * GRID_SIZE) * 4 + 2];
+/**
+ * Kelvin above the room (`HEAT_ROOM`) at a logical cell: the plate keeps its
+ * temperature in the velocity's z, so it is already in the frame's readback
+ * and costs no read of its own. Read between cells and not at the nearest
+ * one, because what a bubble feels is the DIFFERENCE across it, and a small
+ * bubble's two sides can round to neighbours that hold nearly the same.
+ */
+function samplePlateWarmth(bx: number, by: number): number {
+  if (!sampleHeat) return 0;
+  const x = Math.max(0, Math.min(GRID_SIZE - 1.001, bx)), y = Math.max(0, Math.min(GRID_SIZE - 1.001, by));
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const at = (ix + iy * GRID_SIZE) * 4 + 2, down = at + GRID_SIZE * 4;
+  return (sampleHeat[at] * (1 - fx) + sampleHeat[at + 4] * fx) * (1 - fy)
+    + (sampleHeat[down] * (1 - fx) + sampleHeat[down + 4] * fx) * fy;
 }
 
 /**
@@ -145,15 +153,14 @@ export function stepPlateBubbles(
   sampleVx = lead?.readVx;
   sampleVy = lead?.readVy;
   sampleQk = particleFlowScale(lead, currentSettings);
-  sampleVel = lead?.gpu?.rbVelView;
-  bubbles.warmth = samplePlateWarmth;
+  sampleHeat = lead?.gpu?.rbVelView;
+  bubbles.warmth = sampleHeat ? samplePlateWarmth : null;
   try {
     bubbles.step(simStepS, samplePlateVelocity, tiltX, tiltY);
   } finally {
     sampleVx = undefined;
     sampleVy = undefined;
-    sampleVel = undefined;
-    bubbles.warmth = null;
+    sampleHeat = undefined;
   }
   /*
     A bubble is air between the plates: the dye cannot sit under it. On the
