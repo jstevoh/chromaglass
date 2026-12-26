@@ -347,6 +347,51 @@ REF.sceneMappings = musicCordsFor(REF, null);
     `kicks that bloomed ${full.slugs}, ${low.slugs}, ${soft.slugs}, ${lull.slugs} of ${K}; x${f3(ratio)} at 0.2`);
 }
 
+// ── 7b. A kick's dose of the bottle's own liquid lands in one of that kick's drops, and never kick after kick on one spot ──
+/*
+  The white disc (the close-viewer films, 2026-12-25: Lava Pop, a round white
+  spot at the middle from the first seconds, there for good). Every slug doses
+  its bottle's own liquid, and the dose went to the hand's exact middle
+  whatever the slug's drops did. Water carries no dye by design (`pourTint`),
+  so forty kicks were forty discs of clear liquid on one cell, and the lamp
+  came through it bare. Measured on every hand the music has at the middle, the
+  pulse's one drop as well as the bloom's eight, and both in one look: two
+  hands that share a kick must not share a spot either.
+
+  Two readings, because either alone can pass on the fault. The dose is IN a
+  drop (within a cell), which a dose thrown anywhere at all would fail; and of
+  the kicks' doses no more than a quarter may cover any one cell, which a dose
+  that follows a drop that never moves would fail. `DOSE_R` is the disc a dose
+  lays: water's 3 cells of 128 (bottles.ts), at the 192 these hands play on.
+*/
+{
+  const K = 40, DOSE_R = 3 * 192 / 128;
+  const spots = (step, what) => [...step.matchAll(new RegExp(`(?:^|;)${what}(-?\\d+),(-?\\d+):`, 'g'))].map(m => [+m[1], +m[2]]);
+  for (const [name, roles] of [['the pulse', ['pulse']], ['the bloom', ['bloom']], ['the two together', ['pulse', 'bloom']]]) {
+    const cords = REF.sceneMappings.filter(m => roles.includes(m.role));
+    const got = play(cords, { seconds: K / 2 });
+    const doses = [];
+    let dry = 0;
+    for (const step of got.trace) {
+      const drops = spots(step, 's');
+      for (const q of spots(step, 'q')) {
+        doses.push(q);
+        if (!drops.some(d => Math.hypot(d[0] - q[0], d[1] - q[1]) <= 1)) dry++;
+      }
+    }
+    // The cell the most doses cover: always one a dose was laid on or beside, so the doses' own neighbourhoods are all there is to search.
+    let worst = 0;
+    for (const [qx, qy] of doses) for (let y = qy - 4; y <= qy + 4; y++) for (let x = qx - 4; x <= qx + 4; x++) {
+      let c = 0;
+      for (const [px, py] of doses) if (Math.hypot(px - x, py - y) <= DOSE_R) c++;
+      if (c > worst) worst = c;
+    }
+    check(`${name}: each kick's dose lands in one of its own drops, and no cell is under more than a quarter of them`,
+      cords.length === roles.length && doses.length === K * roles.length && dry === 0 && worst <= doses.length / 4,
+      `${cords.length} cords, ${doses.length} doses in ${K} kicks, ${dry} outside every drop, ${worst} over the worst cell`);
+  }
+}
+
 // ── 8. A render forgets the hands: the same song twice lays the same, step for step ──
 {
   /*

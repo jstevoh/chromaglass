@@ -266,6 +266,13 @@ export const GATE_HYSTERESIS = 0.05;
   hits works the well and does not stack every drop on one cell.
 */
 export const AREA_DROP = 2;
+/**
+ * A one-drop slug's walk over the hand's reach, one step a hit: the two fractions (the plane's own
+ * golden ratio, 1/p and 1/p^2 for p^3 = p + 1) turn it and carry it out, and never come back to a
+ * spot. Golden-angle rings that start over every eight hits, as the reagents' do, were tried first
+ * and came back to the middle: 11 of 40 hits over one cell, where this lays 10 and spreads further the longer it runs.
+ */
+const LONE_DROP_TURN = 0.5698402910, LONE_DROP_OUT = 0.7548776662;
 /** The liquids whose colour is their chemistry's: they pour as themselves, never as dye. */
 const REAGENTS: ReadonlySet<string> = new Set(DEFAULT_LIQUID_TYPES
   .filter(l => (l.behaviour?.acid ?? 0) !== 0 || (l.behaviour?.bz ?? 0) > 0).map(l => l.id));
@@ -604,12 +611,17 @@ export class AreaHands {
   private readonly pool: AreaAct[] = [];
   /** The disc `lay` hands discHeat and discDye, written in place (PLAN 50c-7c-8); its fields start as fractions, so each is held as a number. */
   private readonly disc: Disc = { cx: 0.5, cy: 0.5, R: 0.5, size: 0.5, k: 0.5 };
-  /** Where a gated dropper's slug lands this hit, read by `bloomAt` (PLAN 50c-7c-7). */
-  private readonly bloom: { sink: AreaSink | null; size: number; rgb: { r: number; g: number; b: number } } = { sink: null, size: 0, rgb: { r: 0, g: 0, b: 0 } };
+  /**
+   * Where a gated dropper's slug lands this hit, read by `bloomAt` (PLAN 50c-7c-7), and in `x`, `y`
+   * the place its last drop landed, which is where the bottle's own liquid is dosed. The two
+   * start as fractions for the same reason `disc`'s do: so each is held as a number.
+   */
+  private readonly bloom: { sink: AreaSink | null; size: number; x: number; y: number; rgb: { r: number; g: number; b: number } } = { sink: null, size: 0, x: 0.5, y: 0.5, rgb: { r: 0, g: 0, b: 0 } };
   /** One drop of a slug, laid as a drop into `bloom`'s sink: one closure the hands own, not one a hit. */
   private readonly bloomAt = (x: number, y: number, amt: number): void => {
     const b = this.bloom;
-    b.sink?.drop?.(clampCell(x, b.size), clampCell(y, b.size), amt, b.rgb, true);
+    b.x = clampCell(x, b.size); b.y = clampCell(y, b.size);
+    b.sink?.drop?.(b.x, b.y, amt, b.rgb, true);
   };
   /** The golden-ratio walk a gated dropper's slug is scattered by with no dice given (`walkDice` was a closure a hit). */
   private walkU = 0;
@@ -998,9 +1010,30 @@ export class AreaHands {
           bl.sink = sink; bl.size = size; bl.rgb = rgb;
           let dice = opts.dice;
           if (!dice) { this.walkU = ((st?.gate.fires ?? 0) * 0.618034) % 1; dice = this.walk; }
-          scatterBloom(this.bloomAt, dice, cx, cy, R, total, n);
+          /*
+            A slug of one drop has no lobes to scatter it, so it went down on
+            the hand's exact middle on every hit, and so did the bottle's own
+            liquid that every slug doses, however many drops it had. That
+            liquid carries no dye of its own, so the kicks of Lava Pop stacked it into one round hole of clear
+            liquid at the plate's centre: a white disc within a second and a
+            half that never moved (the films' "white disc"; the least dye in
+            the middle fell from 0.59 to 0.11 where the same plate without the
+            dose kept 0.58). A dropper shaken over a dish does not hit one spot
+            for a whole song. So the liquid lands where the slug's last drop
+            did, being that drop, and a lone drop walks the hand's whole reach
+            (LONE_DROP_TURN: even over the disc, and the same on every replay),
+            its first one in the middle.
+          */
+          let sx = cx, sy = cy;
+          if (Math.round(n) <= 1) {
+            const hits = Math.max(0, (st?.gate.fires ?? 1) - 1);
+            const ang = 2 * Math.PI * ((hits * LONE_DROP_TURN) % 1), d = R * Math.sqrt((hits * LONE_DROP_OUT) % 1);
+            sx += Math.cos(ang) * d; sy += Math.sin(ang) * d;
+          }
+          bl.x = sx; bl.y = sy;
+          scatterBloom(this.bloomAt, dice, sx, sy, R, total, n);
           bl.sink = null;
-          sink.dose?.(cx, cy, Math.min(1, 2 * h), area === opts.plate ? null : area);
+          sink.dose?.(bl.x, bl.y, Math.min(1, 2 * h), area === opts.plate ? null : area);
         } else {
           const k = DROP_AMOUNT * vol * Math.max(0, a.amount) * dt * held;
           if (!(k > 0)) continue;
