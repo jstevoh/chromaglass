@@ -699,9 +699,10 @@ const { makePlate } = await import('../src/engine/plate.ts');
 const { makeStepMusic } = await import('../src/engine/frame/stepMusic.ts');
 const { FluidSimulation } = await import('../src/sim/fluidSimulation.ts');
 const { setMasters } = await import('../src/lib/musicCords.ts');
+const { stepped } = await import('../src/sim/thinGapNow.ts');
 const TWO_PRESS_SPOTS = [{ x: 0.28, y: 0.5, r: 0.13, liquid: 'water', dye: 0 }, { x: 0.72, y: 0.5, r: 0.13, liquid: 'water', dye: 1 }];
 const pressCord38x3 = (area, depth = 0.5) => ({ source: 'sound', feature: 'bass', setting: 'areaPress', depth, mode: 'follow', gain: 1, size: 1, area, attack: 0.02, release: 0.1 });
-function runMusicPress(cords, { after = 0, record = false } = {}) {
+function runMusicPress(cords, { after = 0, record = false, close = 0, thinOff = false } = {}) {
   const sim = new FluidSimulation(GRID_SIZE, 0, 0, 0.1);
   const gap = new Float64Array(GRID_SIZE * GRID_SIZE);
   const batches = [];
@@ -721,7 +722,7 @@ function runMusicPress(cords, { after = 0, record = false } = {}) {
     },
   };
   const rest = Float64Array.from(sim.gap);
-  const settings = { ...DEFAULT_SETTINGS, closestViewers: 0, bubbles: 0, audioImpact: 0.45, sceneMappings: cords };
+  const settings = { ...DEFAULT_SETTINGS, closestViewers: close, bubbles: 0, audioImpact: 0.45, sceneMappings: cords };
   const state = makeEngineState();
   const inbox = makeInbox({
     settings, counts: { seeds: 0, clears: 0, drains: 0 },
@@ -747,6 +748,12 @@ function runMusicPress(cords, { after = 0, record = false } = {}) {
     && hands.presses[0].x === hands.pressAt.x && hands.presses[0].y === hands.pressAt.y
     && hands.presses[0].r === hands.pressAt.r && hands.presses[0].depth === hands.pressAt.depth;
   if (after) play(after, 0);
+  if (thinOff) {
+    // The solver has stepped once on a thin gap, so its own flag is believed from here (sim/thinGapNow.ts).
+    stepped(sim.gpu);
+    sim.gpu.thinGapLive = false;
+    play(1 / 120, 100);
+  }
   let cells = 0, moved = 0;
   for (let i = 0; i < rest.length; i++) { if (sim.gap[i] !== rest[i]) cells += 1; moved += Math.abs(gap[i]); }
   const middle = (a) => {
@@ -769,6 +776,31 @@ function runMusicPress(cords, { after = 0, record = false } = {}) {
   check('two Press cords in two places through stepMusic both close their own spots as deep as alone, and letting both go restores both (38x-3)',
     two.pressCount === 2 && two.cells === 0 && Math.abs(two.left / one.left - 1) < 0.05 && Math.abs(two.right / other.right - 1) < 0.05 && back.moved < one.moved * 0.02,
     `${(two.left / one.left).toFixed(2)} and ${(two.right / other.right).toFixed(2)} of each alone, ${two.cells} cells, ${(back.moved * 1e4).toFixed(2)} left of ${(two.moved * 1e4).toFixed(2)}`);
+  /*
+    Three ways two presses could go wrong that the lines above cannot see:
+    all of them held with the bass held throughout, or all let go at once.
+    Thin Gap going off under two held presses must give both bowls back; one
+    cord falling silent must lift its own spot and leave the other exactly as
+    deep; and a near seat (Closest Viewers) must narrow both palms as it
+    narrows one.
+  */
+  const off = runMusicPress([pressCord38x3(0), pressCord38x3(1)], { thinOff: true });
+  check('two Press cords held when Thin Gap goes off give both bowls back, with nothing laid on the old grid (38x-3)',
+    off.cells === 0 && off.moved < two.moved * 0.02,
+    `${off.cells} cells, ${(off.moved * 1e4).toFixed(2)} left of ${(two.moved * 1e4).toFixed(2)}`);
+  const midCord = { ...pressCord38x3(1), feature: 'mid' };
+  const stays = runMusicPress([midCord], { after: 1 });
+  const lifts = runMusicPress([pressCord38x3(0), midCord], { after: 1 });
+  check('when the bass stops under two Press cords, its spot comes back and the spot on the mids stays as deep as alone (38x-3)',
+    stays.right < -1e-3 && Math.abs(lifts.left) < Math.abs(one.left) * 0.02 && Math.abs(lifts.right / stays.right - 1) < 0.05,
+    `${(lifts.left * 1e4).toFixed(2)} left on the bass's spot, ${(lifts.right / stays.right).toFixed(2)} of the mids' alone`);
+  const radii = (run) => [...new Set(run.batches.flat().map((b) => b[2]))].sort((a, b) => a - b);
+  const farTwo = runMusicPress([pressCord38x3(0), pressCord38x3(1)], { record: true });
+  const nearTwo = runMusicPress([pressCord38x3(0), pressCord38x3(1)], { record: true, close: 2 });
+  const nearOne = runMusicPress([pressCord38x3(0)], { record: true, close: 2 });
+  check('at Close two presses are laid as narrow as one is, a quarter of their Far width (38x-3)',
+    radii(farTwo).length === 1 && radii(nearOne).length === 1 && radii(nearTwo).join() === radii(nearOne).join() && Math.abs(radii(nearTwo)[0] / radii(farTwo)[0] - 0.25) < 0.04,
+    `radius ${radii(farTwo).join()} at Far, ${radii(nearTwo).join()} at Close with two, ${radii(nearOne).join()} with one`);
 }
 
 // ── 3, 4. The lab ────────────────────────────────────────────────────
