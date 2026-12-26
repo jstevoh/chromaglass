@@ -173,9 +173,14 @@ export function routeOfHit(f: string): AudioFeature {
 }
 
 /** The look's wiring, read as the block read it (an absent route is the default's). */
-function routes(s: Partial<VisualizerSettings>): { density: AudioFeature; velocity: AudioFeature; color: AudioFeature } {
+function routes(s: Partial<VisualizerSettings>): { density: AudioFeature; velocity: AudioFeature; color: AudioFeature; rotation: AudioFeature } {
   const am = s.audioMappings;
-  return { density: (am?.density ?? 'bass') as AudioFeature, velocity: (am?.velocity ?? 'bass') as AudioFeature, color: (am?.color ?? 'treble') as AudioFeature };
+  return {
+    density: (am?.density ?? 'bass') as AudioFeature,
+    velocity: (am?.velocity ?? 'bass') as AudioFeature,
+    color: (am?.color ?? 'treble') as AudioFeature,
+    rotation: (am?.rotation ?? 'none') as AudioFeature,
+  };
 }
 
 /**
@@ -253,6 +258,17 @@ export function musicCordsFor(s: Partial<VisualizerSettings>, areas: readonly Pl
     const timbre = r.color === 'timbre';
     out.push({ source: 'sound', feature: r.color, setting: 'areaHue', depth: timbre ? 1 : 0.6, mode: 'follow', role: 'bottle', ...(timbre ? {} : { wander: 1 }) });
   }
+  /*
+    Plate Spin's "Driven by" route (PLAN 38x-2): one cord on the motor's speed
+    with no Sound Drive master (it never rode Sound Drive) and depth 1 so the
+    cord scales the music's push directly (0.5 halves the speed while keeping
+    the band's sway direction whole in `frame/house.ts`). `PatchBay.fold` skips
+    `role: 'spin'` (`onSetting` in `lib/sceneMap.ts`) so it is not also added
+    onto `rotationSpeed`.
+  */
+  if (r.rotation !== 'none') {
+    out.push({ source: 'sound', feature: r.rotation, setting: 'rotationSpeed', depth: 1, mode: 'follow', role: 'spin' });
+  }
   return out;
 }
 
@@ -310,6 +326,22 @@ export function withBeatHandsOnce<T extends Partial<VisualizerSettings>>(setting
   };
 }
 
+/**
+ * A saved look from before Plate Spin's "Driven by" became a cord (PLAN 38x-2,
+ * lib/userPresets.ts PRESET_VERSION 6): if its `audioMappings.rotation` names
+ * a feature and it carries no `spin` cord yet, lay one once so the saved look
+ * keeps turning to its band. Looks saved at version 6 or later keep what they
+ * were saved with, a pulled spin cord included.
+ */
+export function withSpinCordOnce<T extends Partial<VisualizerSettings>>(settings: T): T {
+  const rot = settings.audioMappings?.rotation;
+  if (!rot || rot === 'none') return settings;
+  const maps = Array.isArray(settings.sceneMappings) ? settings.sceneMappings : [];
+  if (maps.some(m => m?.role === 'spin')) return settings;
+  const add = musicCordsFor(settings, null).filter(m => m.role === 'spin');
+  return add.length ? { ...settings, sceneMappings: [...maps, ...add] } : settings;
+}
+
 /** Is this cord one of the music's hands? */
 export const isMusicCord = (m: SceneMapping | null | undefined): boolean => !!m && typeof m.role === 'string';
 
@@ -364,9 +396,11 @@ export function withMusicHand(maps: readonly SceneMapping[] | null | undefined, 
 }
 
 /** Which roles each coarse route drives. */
-export const ROUTE_ROLES: Record<'density' | 'velocity' | 'color', readonly MusicRole[]> = {
-  density: ['pulse', 'heat'], velocity: ['press'], color: ['bottle'],
+export const ROUTE_ROLES: Record<'density' | 'velocity' | 'color' | 'rotation', readonly MusicRole[]> = {
+  density: ['pulse', 'heat'], velocity: ['press'], color: ['bottle'], rotation: ['spin'],
 };
+/** Plate Spin's coarse route name, shared with MotionSections so Sound's wiring never references it. */
+export const SPIN_ROUTE = 'rotation' as const;
 
 /** What a coarse route reads now: its first cord's feature, 'none' with none. */
 export function musicRouteOf(maps: readonly SceneMapping[] | null | undefined, route: keyof typeof ROUTE_ROLES): AudioFeature {

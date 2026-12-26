@@ -8,6 +8,7 @@ import { TipPad } from '../ui/TipPad';
 import { Slider, PinChips } from './controls';
 import { SPIN_AUTO_NAMES } from '../../lib/turntable';
 import { AUDIO_FEATURES } from './patchLists';
+import { musicRouteOf, SPIN_ROUTE, withMusicRoute } from '../../lib/musicCords';
 import type { SectionCtx } from './props';
 import { askRingsFire } from '../../lib/ringsFire';
 import { VORTEX_ON_HOLD } from '../../lib/vortexHold';
@@ -517,10 +518,14 @@ export const SpinSection = ({ c }: { c: SectionCtx }) => {
         <label className="mb-3 flex items-center gap-2 text-[12px] text-white/60">
           <span className="w-28 shrink-0">Driven by</span>
           <select
-            value={settings.audioMappings?.rotation ?? 'none'}
-            onChange={(e) => onUpdate({
-              audioMappings: { ...settings.audioMappings, rotation: e.target.value as AudioFeature },
-            })}
+            value={musicRouteOf(settings.sceneMappings, SPIN_ROUTE)}
+            onChange={(e) => {
+              const feature = e.target.value as AudioFeature;
+              onUpdate({
+                audioMappings: { ...settings.audioMappings, rotation: feature },
+                sceneMappings: withMusicRoute(settings, SPIN_ROUTE, feature, null),
+              });
+            }}
             className="flex-1 rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-white/85"
             data-testid="spin-audio-route"
             title="Turn the plates with the music: the chosen band adds to whatever the motor is already asking for"
