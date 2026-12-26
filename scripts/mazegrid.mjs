@@ -79,11 +79,21 @@ export function gridInside({ n, data }) {
  * The control: a lab with the grid put back, by taking out both of the things
  * that keep it away. phaseAdvect's Rhie–Chow correction stops the flow
  * printing it, and phaseSeparate's grid filter takes out what is printed all
- * the same. Either alone holds the maze under the bar (without the correction
- * a net a few thousandths deep still shows where the ferrofluid is thin), so
- * a control without the correction only would be green, and would prove
- * nothing. An esbuild plugin for openLab's `plugins`; it throws if a line it
- * cuts is not there once, or the control would quietly be the plain solver.
+ * the same. On a Mac's GPU, 256² after 480 steps, against the bar of 0.01:
+ *
+ *   as it ships              0.0063
+ *   without both             0.0228
+ *   without the filter       0.0464
+ *   without the correction   0.0043
+ *
+ * The last is why the control takes out both: at 256² the filter alone mops
+ * up what the flow prints, so `npm run physics` stays green without the
+ * correction. At 512² it does not quite: `npm run maze`'s plate (Detail 0.5,
+ * 240 steps) reads 0.0103 without it and 0.0040 with it, which is past the
+ * bar by very little. Losing the correction alone is only just caught.
+ *
+ * An esbuild plugin for openLab's `plugins`; it throws if a line it cuts is
+ * not there once, or the control would quietly be the plain solver.
  */
 const CUTS = {
   'phase.ts': ['(wide - (pb - pa)) * f32(n) * A.b.z;', '(wide - (pb - pa)) * f32(n) * 0.0;'],
