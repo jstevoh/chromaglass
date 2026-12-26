@@ -44,7 +44,12 @@ fn landedShare() -> f32 {
 fn landedTexel(p: vec2i, side: i32) -> vec2f {
   let q = clamp(p, vec2i(0), vec2i(side - 1));
   let i = q.y * side + q.x;
-  return unpack2x16float(bitcast<u32>(airGeo[${2 * AIR_CAPACITY} + (i >> 2)][i & 3]));
+  let halves = bitcast<u32>(airGeo[${2 * AIR_CAPACITY} + (i >> 2)][i & 3]);
+  // A half with all five exponent bits up is infinity or not-a-number, and one of those in a bilinear read blackens
+  // the plate round it. No light lands there that anyone could name, so it counts as none. Asked of the bits, because
+  // a compiler told to assume ordinary numbers may drop the question when it is asked of the value.
+  let broken = (halves & 0x7c00u) == 0x7c00u || (halves & 0x7c000000u) == 0x7c000000u;
+  return select(unpack2x16float(halves), vec2f(0.0), broken);
 }
 /** The landed light at a point of the plate: its share of the lamp's, and the share of the layer's dye it crossed. */
 fn landedAt(at: vec2f) -> vec2f {
@@ -55,7 +60,9 @@ fn landedAt(at: vec2f) -> vec2f {
   let l = mix(
     mix(landedTexel(b, side), landedTexel(b + vec2i(1, 0), side), w.x),
     mix(landedTexel(b + vec2i(0, 1), side), landedTexel(b + vec2i(1, 1), side), w.x), w.y);
-  return vec2f(l.y, clamp(l.x / max(l.y, 1e-5), 0.0, 1.0));
+  // Where two rings' ramps cross one can carry a little less than nothing and the next as much over. The sum is right,
+  // but its last texel can still be a hair under 0, and a lamp takes no light away.
+  return vec2f(max(l.y, 0.0), clamp(l.x / max(l.y, 1e-5), 0.0, 1.0));
 }
 /*
   What the film of liquid on the glass takes from the lamp inside a bubble

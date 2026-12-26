@@ -126,6 +126,19 @@ struct Out {
   @location(2) light: vec2f,
 };
 
+/*
+  How far along the slope's sine an edge stands, 0 at the window and 1 at the last ray: even steps to the power that
+  bunches them. The two ends are written out and never worked out. The last one is a base of 0, and 0 is what
+  1 - n/n is only on paper: a GPU that divides by multiplying by 1/n can land a hair under it, and a power is a
+  logarithm underneath, so the last ring's edge came back as not-a-number. Rings are added up and then blended, so
+  that one ring reached every texel it touched. On the owner's Mac the dial at 1 turned 97% of the plate black and at a
+  half put a torn black edge round every bubble, while the software GPU the checks run on got an exact 0 and drew it well.
+*/
+fn edgeStep(i: i32, n: i32, bunch: f32) -> f32 {
+  if (i <= 0) { return 0.0; }
+  if (i >= n) { return 1.0; }
+  return 1.0 - pow(f32(n - i) / f32(n), bunch);
+}
 @vertex fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Out {
   var o: Out;
   o.pos = vec4f(2.0, 2.0, 0.0, 1.0);
@@ -163,7 +176,7 @@ struct Out {
   var s: vec4f; var r: vec4f; var x: vec4f;
   for (var k = 0; k < 4; k++) {
     let at = clamp(i32(ring) + k - 1, 0, i32(P.rings));
-    s[k] = lo * (1.0 - pow(1.0 - f32(max(at - 1, 0)) / f32(P.rings - 1u), bunch));
+    s[k] = lo * edgeStep(at - 1, i32(P.rings) - 1, bunch);
     r[k] = select(flatTop + lens * s[k], 0.0, at == 0);
     let b = bent(s[k], n).x;
     x[k] = r[k] + P.throwUv * b / sqrt(max(1.0 - b * b, 1e-4));

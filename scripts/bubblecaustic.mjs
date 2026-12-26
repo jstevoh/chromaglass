@@ -340,5 +340,64 @@ for (const [k, b] of [BUBBLES[1], BUBBLES[2]].entries()) {
   check(`on an even grey dish all four sides of the ${b.cells} cell bubble brighten alike`, Math.max(...gains) - Math.min(...gains) <= 0.03, `${gains.map(f2).join(', ')} times brighter (within 0.03)`);
   check('  and by the light the trace lands there', want > 1.03 && Math.abs(all4(gains) - want) <= 0.03, `${f2(all4(gains))} times, ${f2(want)} traced (${f2(density)} of the lamp lands, ${f2(share)} of it dyed, through dye passing ${f2(T)}; clear liquid is drawn at ${f2(all4(g.clear))})`);
 }
+/*
+  The same pass on a GPU whose arithmetic is a hair off (38h-16bn). The software GPU here divides exactly, so 1 - n/n is
+  0 and a power of it is 0. On the owner's Mac it was not a number, the rings added it to every texel they touched, and
+  the dial at 1 turned 97% of the plate black while every line above passed. So the shader is handed over with each
+  power of nothing, or of less than nothing, made not-a-number, which WGSL allows a GPU to do: the pass has to have
+  none left in it. Then the ends' own values are taken out again, to see that this would have found the fault, and
+  that a plate handed a list with such numbers in it still shows its picture.
+*/
+const hair = async (torn) => {
+  const { page, close } = await openLab();
+  const got = await page.evaluate(async ({ torn, bubbles, dials, DISH }) => {
+    let tex = null, device = null, powers = 0, ends = 0;
+    const make = GPUDevice.prototype.createTexture, compile = GPUDevice.prototype.createShaderModule;
+    GPUDevice.prototype.createTexture = function (d) {
+      const t = make.call(this, d);
+      if (d.label === 'bubble caustic') { tex = t; device = this; t.destroy = () => {}; }
+      return t;
+    };
+    GPUDevice.prototype.createShaderModule = function (d) {
+      if (!d.code.includes('P.throwUv')) return compile.call(this, d);
+      let code = d.code.replace(/\bpow\(/g, () => { powers += 1; return 'hairPow('; });
+      if (torn) code = code.replace(/if \(i >= n\) \{ return 1\.0; \}/, () => { ends += 1; return ''; });
+      code += '\nfn hairPow(x: f32, y: f32) -> f32 { if (x < 1e-6) { return bitcast<f32>(0x7fc00000u | (P.rings & 1u)); } return pow(x, y); }\n';
+      return compile.call(this, { ...d, code });
+    };
+    await lab.create(192);
+    lab.dyeDisc(0.5, 0.5, 0.45, [0.5, 0.5, 0.5], 0.3);
+    lab.flush(); await lab.step(8);
+    lab.solver().setBubbles(new Float32Array(bubbles.flatMap((b) => [b.u, b.v, b.mm / DISH, 1])), bubbles.length, 0.25, new Float32Array(bubbles.length * 4));
+    await lab.step(2, { bubbleClear: 1 });
+    const out = [];
+    for (const bubbleGlow of [0, ...dials]) {
+      const p = new Uint8ClampedArray(await lab.render(384, { lampGround: 1, bubbleGlow }, { zoom: 1, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 0.8, keepPlate: true }));
+      let sum = 0, black = 0;
+      for (let i = 0; i < p.length; i += 4) { const c = p[i] + p[i + 1] + p[i + 2]; sum += c / 3; if (c <= 6) black += 1; }
+      let broken = 0;
+      if (tex) {
+        const side = tex.width, buf = device.createBuffer({ size: side * side * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        const enc = device.createCommandEncoder();
+        enc.copyTextureToBuffer({ texture: tex }, { buffer: buf, bytesPerRow: side * 4 }, [side, side]);
+        device.queue.submit([enc.finish()]);
+        await buf.mapAsync(GPUMapMode.READ);
+        for (const h of new Uint16Array(buf.getMappedRange())) if (((h >> 10) & 31) === 31) broken += 1;
+        buf.unmap(); buf.destroy();
+      }
+      out.push({ drawn: tex !== null, broken, mean: (4 * sum) / p.length, black: (4 * black) / p.length });
+    }
+    return { out, powers, ends };
+  }, { torn, bubbles: BUBBLES, dials: DIALS.map((d) => d.dial), DISH });
+  await close();
+  return got;
+};
+const off = await hair(false), torn = await hair(true);
+for (const [i, d] of DIALS.entries()) {
+  const g = off.out[i + 1], t = torn.out[i + 1], rest = torn.out[0];
+  check(`no ring's light is a broken number where a power of nothing is one, at ${d.dial}`, off.powers > 0 && g.drawn && g.broken === 0, `${g.broken} broken halves in the target (${off.powers} powers changed), plate mean ${g.mean.toFixed(1)} of 255`);
+  check('  and this would have found the one that was', torn.ends === 1 && t.broken > 0, `${t.broken} broken halves with the last edge worked out by the power`);
+  check('  and the plate shows its picture even then', t.mean >= 0.97 * rest.mean && t.black <= rest.black + 0.001, `mean ${t.mean.toFixed(1)} of 255, ${rest.mean.toFixed(1)} with the dial at 0; black ${(100 * t.black).toFixed(2)}% of the plate, ${(100 * rest.black).toFixed(2)}% at 0`);
+}
 console.log(failed ? `\n${failed} FAILED` : '\nall ok');
 process.exit(failed ? 1 : 0);
