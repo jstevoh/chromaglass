@@ -37,10 +37,10 @@ kit, or a file made with it, and holds none of our program's code, is yours to s
 buys your look can pass it on, just as with a brush set or a font. A gadget does not have this
 problem, since you are selling the object.
 
-**There is a place kept for a lock.** The file format sets aside `lock` and `maker` for paid
-files later. Leave them out for now: a ChromaGlass that finds a lock it doesn't understand
-refuses the file and says so. You can use `by`, `about` and `terms` today; they are shown to
-whoever opens the file.
+**There is a place kept for a lock.** The file format sets aside `lock`, and `maker` inside the
+`made` block, for paid files later. Leave them out for now: ChromaGlass refuses a file with a
+lock it doesn't understand, and says so. Do fill in `by`, `about` and `terms` in the `made`
+block: they are shown to whoever opens the file.
 
 **Every maker's work runs inside the same limits.** Paid or free, it can do no more than the
 kit allows, and the person playing the show can always stop it.

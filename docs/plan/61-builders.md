@@ -97,10 +97,11 @@ The check names below are made by 61a-1 and 61b-1 and 61c-1; none exists yet.
   schema for each of the five, and one command that says what is wrong with a file in plain
   words. Pass: it and the app agree on a folder of good and broken files. Gives 44a's parked
   formats page its text.
-- **61b-3. Who made it.** *(S, Antigravity.)* Optional `by` and `about` in each file, shown
-  when it is opened on the desk and the phone, kept through export and import, plain text only. Its owed
-  line (`npm run kit -- --owed=byline`) lands with 61a-1. Keeps
-  61e-2's reserved fields as it found them.
+- **61b-3. Who made it.** *(M, Antigravity, after 61a-1.)* 61e-2's `made` block in each of the
+  five files: `by`, `about` and `terms` shown when one is opened on the desk and the phone,
+  the rest kept through import and export, plain text only; and a file with a `lock` refused
+  whole. One PR, because all of it is in the same five readers. Its owed lines
+  (`npm run kit -- --owed=byline`, `made`, `lock`) land with 61a-1.
 - **61b-4. Examples.** *(S, Antigravity, after 61b-2.)* Two of each kind, with a line on what
   to change first.
 - **61b-5. The gallery.** *(M, Antigravity, after 61d-2.)* A folder in the public kit where
@@ -117,7 +118,8 @@ The check names below are made by 61a-1 and 61b-1 and 61c-1; none exists yet.
   attacks both. Pass (`npm run addons`): an endless loop, a memory grab and a flood each end
   with the show's frame rate unchanged and the reason in words.
 - **61c-2. The file and its dials.** *(M, Antigravity, after 61c-1.)* One file: a name, what
-  it does, up to eight dials, the script, and 61e-2's fields. Its dials on the desk and the phone, learnable by
+  it does, up to eight dials, the script, and 61e-2's `made` block, which an
+  add-on must have. Its dials on the desk and the phone, learnable by
   MIDI like any other. Off when a show opens unless the set list turned it on.
 - **61c-3. Three starters.** *(M, Antigravity, after 61c-2.)* A held note turns the swirl; a
   drum hit drops dye at one place; the dish tilts slowly over a song. All through the guard.
@@ -145,15 +147,17 @@ us. The other two stay ideas; the file format only keeps room for them.
 
 - **61e-1. The rules for makers.** *(S, Claude.)* `kit/MAKERS.md`: what is theirs, what we
   ask, and that a file sold today can be copied. 61d-1 packs it, and 61a-9's page links to it.
-- **61e-2. Room for a lock.** *(S, Claude, inside 61a-1's contract; then 61b-2, 61b-3 and
-  61c-2 follow it.)* The same fields on every file a maker can share: `id` (never changes
-  between versions, so a key can name it), `version`, `by`, `about`, `terms` (the maker's own,
-  shown and never interpreted), and two reserved, `maker` (a public key) and `lock`. Only an
-  add-on must have `id` and `version`, so every old file still opens. Why now: an app already
-  out would open a locked file as if it were free, and no later version can take that back.
-  Pass: a file with a `lock` the app does not know is refused in plain words and never run;
-  `maker`, `terms` and `lock` come through an import and an export unchanged; no field widens
-  what the guard allows.
+- **61e-2. Room for a lock.** *(S, Claude, inside 61a-1's contract; built by 61b-3 for the five
+  files and 61c-2 for add-ons.)* One optional block on the thing a maker shares,
+  `made: { id, version, by, about, maker, terms }`: `id` never changes between versions, so a
+  key can name it; `terms` are the maker's own, shown and never interpreted; `maker` is
+  reserved for a public key. It is a block because looks, set lists and liquids already use
+  `id` for their place on the shelf and `version` for the format's. A gadget's hello carries
+  the same block. `lock` stands beside it, reserved. Why now: an app already out would open
+  a locked file as if it were free, and no later version can take that back. Pass: a file
+  with a `lock` anywhere in it, a look inside a set list included, is refused whole in plain
+  words, since no lock is defined yet; the block comes through an import and an export
+  unchanged; every old file still opens; nothing in it widens what the guard allows.
 - **61e-3. A line in the Terms.** *(S, Claude, on the owner's yes.)* `public/terms.html`
   section 4 says recordings are the customer's and says nothing of looks or add-ons. One
   sentence that they are the maker's too. Before 61d-2, because it is what a maker will check.
