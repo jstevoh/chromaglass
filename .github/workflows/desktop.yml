@@ -72,6 +72,13 @@ name: Mac app
 # version). Why held and then live, not live and then checked: an update the installed
 # apps have already fetched cannot be called back, so the check that it opens, draws
 # and updates has to come before the feed names it.
+#
+# The public downloads (PLAN.md 19ak-96b). Installed apps, the site's button and every
+# link read `jstevoh/chromaglass-releases`, which holds finished files and no source, so
+# this repository can be private. The `downloads` job at the end sends there what a
+# release or a promote has just made live here (scripts/downloads.mjs), and nothing while
+# a release is held. It runs while this repository is public too, so that the road is a
+# used one by the day it is the only one.
 
 on:
   workflow_dispatch:
@@ -702,3 +709,28 @@ jobs:
             echo "No $n: the Native feed is unchanged"
           fi
           [ "$moved" = 1 ] || { echo "::error::no release for $VERSION, held or live"; exit 1; }
+
+  # What is live here, to the repository people download from (see the top of this file).
+  # `needs` names all three jobs that can make something live, two of which are skipped on
+  # any one run, hence `!cancelled()` and the results asked for by name. The key is held as
+  # the signing set is: whoever has it can replace a download (scripts/cisecrets.mjs).
+  downloads:
+    name: Mac apps (public downloads)
+    needs: [release, native-release, promote]
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (needs.promote.result == 'success' || (!inputs.hold_feed && (needs.native-release.result == 'success' || needs.release.result == 'success'))) }}
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    environment: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && 'mac-signing' || '' }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Send what is live to the downloads repository
+        env:
+          READ_TOKEN: ${{ github.token }}
+          DOWNLOADS_TOKEN: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && secrets.DOWNLOADS_TOKEN || '' }}
+          PRIVATE: ${{ github.event.repository.private || github.repository_visibility == 'private' }}
+        run: node scripts/downloads.mjs

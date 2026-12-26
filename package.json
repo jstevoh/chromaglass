@@ -311,6 +311,7 @@
     "deploygate": "bash scripts/deploygate.sh",
     "closedruns": "node scripts/closedruns.mjs",
     "homeruns": "node scripts/homeruns.mjs",
+    "downloads": "node scripts/downloads.mjs",
     "mainhold": "node scripts/mainhold.mjs",
     "cisecrets": "node scripts/cisecrets.mjs",
     "sizes": "node scripts/sizes.mjs",
