@@ -13,9 +13,13 @@ them and nothing changes before it. While public every job runs where it ran.
 | the hook on the runner, private | refused every pull request | takes this repository's own, refuses a fork's (57 known answers) |
 
 - `npm run homeruns` works out each `runs-on:` for every event, public, private, by either of the two flags
-  and with `HOME_OFF`; nine faults put into the real files are each refused.
+  and with `HOME_OFF`; fifteen faults put into the real files are each refused.
 - `bash scripts/macrunner-setup.sh <name> --light 2` adds runners for the jobs that draw nothing.
   `scripts/homelock.sh` has the ones that draw wait behind films and readings.
+- The publish step left its key in a temporary file, harmless on a machine that is thrown away and readable by
+  the next job on a Mac. It is written to the job's own folder and removed, and `homeruns` holds that.
+- The Mac apps' own checks now take the Mac's lock. The native one asked for it by a call that stands down
+  inside GitHub Actions, so a release's check had been opening the app beside films.
 - `ghapi` on macOS: curl there answers a 404 with exit 0 once `--retry` is given, so a missing thing read as
   an empty one. It reads the status code now.
 - `docs/mac-runner.md`, "When the repository is private", has the steps, the way back and a show day.

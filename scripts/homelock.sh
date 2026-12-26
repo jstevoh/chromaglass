@@ -13,7 +13,8 @@
 #
 # So on our own machine the command takes its turn in the lock that films and
 # readings use (scripts/maclock.mjs), at the lowest priority, `film`: a show's
-# job or a reading goes first however long this has waited. It waits up to 90
+# job or a reading goes first however long this has waited (HOMELOCK_PRIORITY
+# says otherwise, for a release's own check). It waits up to 90
 # minutes, then gives up with exit 75 and says so, having measured nothing. The
 # minutes are how long it may hold the Mac once it has it.
 #
@@ -28,7 +29,7 @@ label="$1" minutes="$2"; shift 2
 here="$(cd "$(dirname "$0")" && pwd)"
 code=0
 CG_FILM_LOCK="${CG_FILM_LOCK:-$HOME/cg-scratch/film.lock}" \
-  node "$here/maclock.mjs" run --label "$label" --priority film \
+  node "$here/maclock.mjs" run --label "$label" --priority "${HOMELOCK_PRIORITY:-film}" \
   --max-wait 5400 --max-wait-exit 75 --timeout $((minutes * 60)) -- \
   env -u CG_FILM_LOCK "$@" || code=$?
 if [ "$code" = 75 ]; then

@@ -38,6 +38,8 @@
 #   again    the same command a second time: nothing changed, nothing restarted
 #   lost     one whose LaunchAgent lost its place is given it and restarted
 #   light dry  --dry with one of the two missing its place: changes nothing
+#   old second a second runner from before holds the ports the second light
+#              one would be given: refused, naming it
 #   too many   a count the three port blocks cannot hold is refused at once
 set -uo pipefail
 src="$(cd "$(dirname "$0")" && pwd)"
@@ -240,6 +242,13 @@ run owner-mac-b --light 2 && grep -q 'owner-mac-b-home2 started with Nice 10 Low
   ok "lost: the one that lost its place is given it and restarted, the other left alone" || { bad "lost"; tail -20 "$T/out"; cat "$T/calls"; }
 
 : > "$T/calls"
+mac '7 owner-mac-b online'
+mkdir -p "$T/home/actions-runner-2"; echo HARNESS_PORT_SHIFT=20000 > "$T/home/actions-runner-2/.env"
+if run owner-mac-b --light 2 || [ -s "$T/calls" ] || ! grep -q 'actions-runner-2 already has the ports actions-runner-home2 would be given (20000)' "$T/out"; then
+  bad "old second: a light runner given the ports of a runner already there"; tail -5 "$T/out"
+else ok "old second: two light ones beside an older second runner refused, naming it, before anything is asked"; fi
+
+mac '7 owner-mac-b online'
 if run owner-mac-b --runners 2 --light 2 || run --light 3 || [ -s "$T/calls" ]; then bad "too many: not refused before anything was asked"; else ok "too many: 2 and 2, or 3 light, refused before anything is asked"; fi
 
-[ "$fails" = 0 ] && echo "ok macsetup: 17 of 17" || { echo "FAIL macsetup: $fails wrong"; exit 1; }
+[ "$fails" = 0 ] && echo "ok macsetup: 18 of 18" || { echo "FAIL macsetup: $fails wrong"; exit 1; }

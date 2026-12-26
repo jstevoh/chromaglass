@@ -94,6 +94,29 @@ here="$(cd "$(dirname "$0")/.." && pwd)"
 
 [ "$(id -u)" != 0 ] || { echo "run this as your own user, not root"; exit 1; }
 [ "$(uname -sm)" = "Darwin arm64" ] || { echo "this is for an Apple Silicon Mac"; exit 1; }
+# The ports each runner here would have, against the runners already on this Mac
+# that this run does not name. The three blocks are all there are, and an older
+# second runner has the block a second light one would be given, so the two
+# would serve their pages on the same ports and fail each other's checks. Asked
+# before anything is changed. $1 is the folder, $2 its block.
+clash() {
+  local env
+  for env in "$HOME"/actions-runner*/.env; do
+    [ -f "$env" ] && [ "$env" != "$1/.env" ] && grep -qx "HARNESS_PORT_SHIFT=$2" "$env" || continue
+    echo "$(dirname "$env") already has the ports $(basename "$1") would be given ($2)."
+    echo "Three runners is the most for one Mac. Remove that one first (docs/mac-runner.md), or ask for one fewer."
+    exit 1
+  done
+}
+
+i=1
+while [ "$i" -le "$RUNNERS" ]; do
+  if [ "$i" = 1 ]; then clash "$HOME/actions-runner" 10000; else clash "$HOME/actions-runner-$i" "$((i * 10000))"; fi
+  i=$((i + 1))
+done
+i=1
+while [ "$i" -le "$LIGHT" ]; do clash "$HOME/actions-runner-home$i" "$(((4 - i) * 10000))"; i=$((i + 1)); done
+
 gh auth status > /dev/null 2>&1 || { echo "sign in first: gh auth login"; exit 1; }
 
 echo "1. Pull requests from outside contributors wait for your approval before any workflow runs"

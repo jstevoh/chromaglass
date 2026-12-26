@@ -49,12 +49,11 @@ export const STAYS = {
   'ios.yml': 'needs Xcode, and the Macs carry only its command line tools',
   'tvos.yml': 'the same, for the TV app',
 };
-/** The drawing jobs' turn in the Mac's lock, or the reason a job needs none. */
+/** The drawing jobs' turn in the Mac's lock. */
 const TURN = /homelock\.sh|maclock\.mjs run|macbusy\.sh/;
-const DRAWS_NOTHING = {
-  'desktop.yml/build': 'packs the Mac app, no picture and no timing',
-  'desktop.yml/native': 'builds and signs the Mac app, as it did before',
-};
+/** Every machine a line may name: GitHub's images, and the labels our runners carry. */
+const HOSTED = ['ubuntu-latest', 'macos-15', 'macos-26', 'macos-latest'];
+const OURS = ['owner-mac', 'owner-mac-b', 'owner-mac-c', 'home'];
 
 // ── GitHub's expressions, as much of them as a `runs-on:` uses ──
 const TOKEN = /\s*(?:('(?:[^']|'')*')|(\d+(?:\.\d+)?)|(\|\||&&|==|!=|[!()[\],.*])|([A-Za-z_][\w-]*))/y;
@@ -84,7 +83,10 @@ export function evaluate(text, ctx) {
   let i = 0;
   const is = (op) => t[i]?.op === op;
   const take = (op) => { if (!is(op)) throw new Error(`expected ${op} in ${text}`); i++; };
-  return parseOr()();
+  const value = parseOr();
+  // What is left over would be a part of the line this did not read.
+  if (i < t.length) throw new Error(`"${text}" goes on after it should have ended`);
+  return value();
 
   // Each reader answers a thunk, so `x && fromJSON(y)` reads y only when x
   // holds: fromJSON of an empty string is an error GitHub never reaches.
@@ -136,12 +138,12 @@ function read(text) {
   const on = text.slice(text.search(/^on:/m)).split(/\n(?=[a-z])/)[0];
   const events = [...on.matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]);
   const jobs = {};
-  for (const part of text.slice(text.search(/^jobs:/m)).split(/^(?= {2}[A-Za-z0-9_-]+:\s*$)/m).slice(1)) {
+  for (const part of text.slice(text.search(/^jobs:/m)).split(/^(?= {2}[A-Za-z0-9_-]+:\s*(?:#.*)?$)/m).slice(1)) {
     const id = /^ {2}([\w-]+):/.exec(part)[1];
     const body = part.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
     jobs[id] = { body, runsOn: /^ {4}runs-on:\s*(.+?)\s*$/m.exec(body)?.[1], cond: /^ {4}if:\s*(.+)$/m.exec(body)?.[1] ?? '', uses: /^ {4}uses:/m.test(body) };
   }
-  return { events, jobs };
+  return { events, jobs, lines: (text.match(/^ {4}runs-on:/gm) ?? []).length };
 }
 
 const PARTS = ['logic', 'sound2', 'browser3', 'lab', 'lab17', 'show', 1];
@@ -162,16 +164,25 @@ export function faults(files) {
   const out = [];
   const seen = { hosted: 0, home: 0, draws: 0, stays: 0 };
   for (const [file, text] of Object.entries(files)) {
-    const { events, jobs } = read(text);
+    const { events, jobs, lines } = read(text);
     if (!events.length || !Object.keys(jobs).length) { out.push(`${file}: no event or no job could be read`); continue; }
+    if (Object.values(jobs).filter((j) => j.runsOn).length !== lines) out.push(`${file}: ${lines} runs-on lines and ${Object.values(jobs).filter((j) => j.runsOn).length} jobs read with one`);
     for (const [id, job] of Object.entries(jobs)) {
       const at = `${file}/${id}`;
       if (job.uses) continue;
+      // The publish action leaves the key's file where it wrote it, which on our
+      // own Mac is somewhere the next job can read.
+      const publishes = job.body.split(/^ {6}- /m).filter((s) => s.includes('action-hosting-deploy@'));
+      if (publishes.some((s) => !s.includes('TMPDIR: ${{ runner.temp }}')) || (publishes.length && !/if: always\(\)\n\s*run: rm -f "\$RUNNER_TEMP"\/tmp-\*/.test(job.body))) out.push(`${at}: leaves the publishing key on the machine's disk`);
       if (!job.runsOn) { out.push(`${at}: no runs-on on one line`); continue; }
       const notPr = /github\.event_name != 'pull_request'/.test(job.cond) && !job.cond.includes('||');
       const said = new Set();
       const say = (l) => { if (!said.has(l)) { said.add(l); out.push(`${at}: ${l}`); } };
-      const ask = (w, o) => labels(job.runsOn, ctxOf(w, o));
+      const ask = (w, o) => {
+        const l = labels(job.runsOn, ctxOf(w, o));
+        if (onMac(l) ? l.length !== 2 || !OURS.includes(l[1]) : l.length !== 1 || !HOSTED.includes(l[0])) say(`asks for ${l.join('+') || 'nothing'}, which is no machine of GitHub's or ours`);
+        return l;
+      };
       try {
         for (const w of worlds(events)) {
           if (w.event === 'pull_request' && notPr) continue;
@@ -190,7 +201,7 @@ export function faults(files) {
             if (l.includes('home') && !job.runsOn.includes('matrix.part') && /playwright install/.test(job.body)) say('installs a browser on a `home` runner, which takes no turn in the Mac\'s lock');
             if (!l.includes('home')) {
               seen.draws++;
-              if (!TURN.test(job.body) && !DRAWS_NOTHING[at]) say(`draws on ${l.join('+')} without taking its turn in the Mac's lock (scripts/homelock.sh)`);
+              if (!TURN.test(job.body)) say(`draws on ${l.join('+')} without taking its turn in the Mac's lock (scripts/homelock.sh)`);
             } else seen.home++;
           }
           if (!onMac(pub)) seen.hosted++;
@@ -263,6 +274,12 @@ for (const [what, made, want] of [
   ['the pull request test taken off the parts\' line', { 'checks.yml': files['checks.yml'].replace("    if: ${{ github.event_name != 'pull_request' }}\n    # GitHub's Linux", "    # GitHub's Linux").replace("runs-on: ${{ github.event_name != 'pull_request' && fromJSON(inputs.home", 'runs-on: ${{ fromJSON(inputs.home'), changed: true }, /a pull request goes to self-hosted\+owner-mac-c/],
   ['a film that takes no turn', swap('film.yml', /bash scripts\/homelock\.sh "[^"]*" \d+ /, ''), /without taking its turn/],
   ['a browser on a light runner', swap('pixels.yml', '"self-hosted","owner-mac"', '"self-hosted","home"'), /installs a browser/],
+  ['a hosted image that does not exist', swap('film.yml', "|| 'macos-15' }}", "|| 'macos-51' }}"), /macos-51, which is no machine/],
+  ['a line with more on its end than was read', swap('film.yml', "|| 'macos-15' }}", "|| 'macos-15' == 'x' == 'y' }}"), /goes on after/],
+  ['a label none of our runners has', swap('film.yml', '"self-hosted","owner-mac"', '"self-hosted","owner-mcc"'), /owner-mcc, which is no machine/],
+  ['a job hidden by a comment on its first line', swap('sweep.yml', /^( {2}fresh:)$([^]*?^ {4}runs-on: ).*/m, '$1 # a word$2ubuntu-latest'), /sweep\.yml\/fresh: .*which bills/],
+  ['a publish that leaves its key behind', swap('deploy.yml', 'if: always()\n        run: rm -f "$RUNNER_TEMP"/tmp-*', 'run: "true"'), /leaves the publishing key/],
+  ['the Mac app opened outside the lock', swap('desktop.yml', 'bash scripts/homelock.sh "desktop app check" 40 ', ''), /desktop\.yml\/build: .*without taking its turn/],
   ['a job that stays sent to a Mac', swap('ios.yml', /runs-on: .*/, 'runs-on: ["self-hosted","owner-mac"]'), /listed as staying|while the repository is public/],
 ]) {
   const { changed, ...only } = made;

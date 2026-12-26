@@ -284,7 +284,8 @@ would be billed, or would bring a pull request here while the repository is publ
   ```
 
   They live in `~/actions-runner-home1` and `-home2`, and sit idle while the repository is
-  public. Three runners a Mac is the most, light ones included (`scripts/ports.mjs`).
+  public. Three runners a Mac is the most, light ones included (`scripts/ports.mjs`); an
+  older second runner has to go first, and the script says so.
   The same command puts the newest job-started hook on every runner of that Mac, and **that
   has to be done on each Mac before the switch**: an older hook refuses a pull request
   whatever the repository is.
@@ -308,7 +309,8 @@ would be billed, or would bring a pull request here while the repository is publ
   The lab's parts on trial there are then drawn here as well: GitHub's half of the
   comparison becomes the drawing runner's.
 - **Seeing a publish work from a Mac before the switch:** run `deploy.yml` by hand on `main`
-  with `machine` set to `owner-mac-b`, or `home`.
+  with `machine` set to `owner-mac-b`, or `home`. It waits for that Mac before it joins the
+  line of publishes, so a Mac that never answers holds nobody up: cancel the run.
 
 What was measured on the MacBook Pro on 2026-12-26, beside its other work and at the light
 runners' priority: `npm ci` 2.4 s, the site built for both channels in 12.9 s, and a
