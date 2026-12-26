@@ -50,3 +50,7 @@ Feeling Lucky's one roll in five for at most 0.15, the same quiet part of the di
 - **33q-5** the amounts a designed song and the built-in shows ask for are cut to the quiet part of
   the dial. They are still absolute, so a song's show still puts a few tiny bubbles into a look
   that has none; scaling the look's own air is still open and still the owner's call.
+- **38x-1** `npm run musichands` counts a kick's bubbles on a stand-in field that had no glass: no
+  gap, so the new law found room for none and the count read 0. The stand-in now carries a real
+  field's grid, gap and dish. No bar moved; 240 bubbles of 800 kicks at Bubbles 0.6 and 32 of 250 at
+  Sound Drive 0.2, the same as main to the bubble.
