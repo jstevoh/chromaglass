@@ -31,22 +31,36 @@
  *
  *   1. the seven are laid on every arm, or nothing below measures a crowd
  *   2. 47z-6: with the films sticky the crowd packs, against the same crowd at
- *      0: more contacts a drop, and more of each drop's edge flattened on another
- *   3. and none merged: a pull that only ran drops together would pass 2's
+ *      0 at the same second: more contacts a drop, and thinner films
+ *   3. and the drops flatten on each other. Moving closer raises 2's contacts by
+ *      itself, so this reads how long a film stays as thin as its thinnest, and
+ *      asks for more than the same seven leave as rigid round discs at that gap
+ *   4. and none merged: a pull that only ran drops together would pass 2's
  *      contacts for a moment and is what failed the first time (47z-6's note)
- *   4. and it is made of the same oil: within 1 % of the rest arm's,
+ *   5. and it is made of the same oil: within 1 % of the rest arm's,
  *      read as a volume as filmhold reads it
- *   5. 47z-7: films pop: the pop arm ends with fewer bodies, the rest arm with all
- *      seven, so that it is the dial that ended them
- *   6. one at a time: no STEP of the clock takes more than BURST drops. The first
- *      version failed this, seven bodies to one inside a second: a pop's open rim
- *      read as a thin film to the films beside it and ran through the crowd
+ *   6. 47z-7: films pop, and not all of them: the pop arm ends with LEFT of its
+ *      seven, the rest arm with all seven, so that it is the dial that ended them
+ *   7. one at a time: no STEP of the clock takes more than BURST drops and no
+ *      second more than BURST_SECOND
+ *   8. and a drop that is gone ran into its neighbour: the pop arm keeps the rest
+ *      arm's oil within 1 %, so a drop that faded away is not read as a pop
+ *   9. the app hands the step its dials in the order the step takes them: they go
+ *      by place there and by name here, and a swapped pair would typecheck
  *
- * Read on 2026-12-25 on a software adapter, three minutes: at 2 s 1.86 contacts a
- * drop at rest and 3.00 with the films sticky, 0.234 and 0.428 of the edges
- * facing, seven bodies in both; the pop arm lost its first drop at 1.75 s and
- * stood at 3 of 7 after 4 s, never more than one in a step. The oil's volume was
- * 3149 in every reading.
+ * Read on 2026-12-25 on a software adapter, five minutes with two other checks
+ * beside it: at 2 s 1.86 contacts a drop at rest and 3.00 with the films sticky,
+ * films 4.43 and 4.02 cells thin, flat for 10.8 and 12.6 cells where rigid discs
+ * give 6.2, seven bodies in both. The pop arm lost its first drop at 1.75 s and
+ * stood at 3 of 7 after 4 s, never more than one in a step or three in a second.
+ * The oil's volume was 3149 in every reading.
+ *
+ * The control for 7 is the first version, which let the clock run where a film
+ * meets its neighbours (`filmBorder` in `src/gpu/wgsl/fluid/filmPop.ts` taken
+ * out): bodies by step 7 7 7 7 5 1 1, four gone in one step, because a pop's open
+ * rim read as a thin film to the films beside it and ran through the crowd. The
+ * control for 3 is `RIGID=1`, which prints the discs' reading at five gaps with
+ * no browser.
  */
 import { readFileSync } from 'node:fs';
 import { openLab } from './lab.mjs';

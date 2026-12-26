@@ -29,21 +29,25 @@ thousand times.
 
 The first version went seven drops to one inside a second. A pop leaves an open rim, and the films beside it read
 that rim as a film at its end, so each pop set off the next. A real film meets its neighbours at a Plateau border,
-a fat channel of liquid that does not thin with the film; the clock now stops there (`BORDER_WIDE`).
+a fat channel of liquid that does not thin with the film; the clock now stops there (`BORDER_WIDE`). With that stop
+taken out again the crowd goes 7, 5, 1 in half a second, and `foamcrowd`'s "one at a time" is red.
 
 `npm run foamcrowd` lays seven round drops with five cells of water between them and runs three plates side by side,
-three minutes on a software adapter, 6/6:
+five minutes on a software adapter beside two other checks, 9/9:
 
 | | at rest | dial up |
 | --- | --- | --- |
 | Sticky Films 1, 2 s: contacts a drop (3.43 is packed solid) | 1.86 | 3.00 |
-| share of the drops' edges that face another | 0.234 | 0.428 |
+| film between two drops, cells thin | 4.43 | 4.02 |
+| length of it that stays that thin, cells (rigid discs as close: 6.2) | 10.8 | 12.6 |
 | drops left of 7 | 7 | 7 |
 | Film Popping 0.5, 4 s: drops left of 7 | 7 | 3 |
 | most drops lost in a quarter second | 0 | 1 |
 
-The oil's volume read 3149 in every one of them. With both up the crowd goes on packing as it pops: at 4 s it has 6
+The oil's volume read 3149 in every one of them, so a drop that went ran into its neighbour. With both up the crowd goes on packing as it pops: at 4 s it has 6
 of 7 drops and 3.0 contacts each, where popping alone has 3.
+
+The three film dials moved out of `src/types.ts`, which was at its size limit, into `src/lib/filmDials.ts`.
 
 ## Found
 

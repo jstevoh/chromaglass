@@ -2,6 +2,7 @@ import { VIDEO_SIGNAL_DEFAULTS, type VideoSignalSettings } from './typesVideo.ts
 import type { SceneMapping } from './typesCord.ts';
 import { CUT_DEFAULTS, type CutSettings } from './lib/cutGels.ts';
 import { SLIT_DEFAULTS, type SlitSettings } from './lib/slitScan.ts';
+import { FILM_DIAL_DEFAULTS, type FilmDialSettings } from './lib/filmDials.ts';
 import { BUBBLE_DIAL_DEFAULTS, type BubbleDialSettings } from './lib/bubbleDials.ts';
 import { LOOK_BUILD_DEFAULTS, type LookBuildSettings } from './lib/lookBuild.ts';
 
@@ -305,7 +306,7 @@ export type CordMode = 'follow' | 'gate';
 export type { SceneMapping } from './typesCord.ts';
 
 /** With Cut Gels', the slit-scan camera's (lib/cutGels.ts, lib/slitScan.ts, PLAN 59-20) and the video signal's, each kept beside what it shapes. */
-export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSignalSettings, LookBuildSettings, BubbleDialSettings {
+export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSignalSettings, LookBuildSettings, BubbleDialSettings, FilmDialSettings {
   // Sound Settings
   sensitivity: number;
   bassBoost: number;
@@ -614,14 +615,6 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
     plate. 0 is the plate as it was: one dye, blending across every edge.
   */
   oilBodies: number;
-  /**
-    Film Hold: the water film between two drops of oil pushes back as it
-    thins (the disjoining pressure soap gives a film), so drops crowd edge to
-    edge and sit inside one another without merging, until something presses
-    harder than the film holds. Needs Oil Tension. 0 is the plate as it was:
-    two drops merge the moment their edges meet.
-  */
-  filmHold: number;
   /**
     Oil Weight (PLAN 27f-9c): the oil's density against the water when cold,
     −1 to 1. Below 0 it is lighter and floats up a standing plate (−0.05 is
@@ -1197,8 +1190,6 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   raysLamp: number;           // the rays' lamp: 0 bright field, 1 dark field (only bent light reaches the lens), 2 dark field under azure and rose gels
   darkField: number;          // the lamp moved from the bulb to a ring outside the lens's pupil, 0 (bright field) to 1: level liquid goes black and only bent light (rims, borders, fronts) reaches the wall (47b)
   meniscus: number;           // a drop's edge as the half-round wall it is in the gap, half the gap wide: 0 the phase field's outline (every look before 47b-7), 1 the real wall, so two cells pressed together are two curved lenses back to back with a clear core (the foam's Plateau borders)
-  filmStick: number;          // films that stick, 0-1 (47z-6)
-  filmPop: number;            // films that burst, 0-1 (47z-7)
   foamCoarsen: number;        // a foam ageing as a real one: gas passes through the films from the cells at higher pressure, so few-sided cells shrink away and the rest grow (von Neumann's law, a wet foam's), 0 off (53-21)
   foamOptics: number;         // a foam drawn by its own light, 0 (off) to 1: each bubble's cap a curved film mirroring a macro ring light and the borders round it, each border a liquid meniscus bending the dark-field ring into two lines (47b-12, wgsl/plateFoam.ts)
   waxGlow: number;            // Wax Glow (PLAN 59-37, gpu/wgsl/plate/wax.ts): the oil lit as a lava lamp's wax, a cloudy body, and how bright the bulb under it is, 0 off
@@ -1320,6 +1311,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   feedbackGlassTurn: 0,
   feedbackEdge: 0,
   ...VIDEO_SIGNAL_DEFAULTS,  // off (typesVideo.ts)
+  ...FILM_DIAL_DEFAULTS,     // off (lib/filmDials.ts)
   ...BUBBLE_DIAL_DEFAULTS,   // off (lib/bubbleDials.ts)
   ...LOOK_BUILD_DEFAULTS,    // the look's own (lib/lookBuild.ts)
   /*
@@ -1431,7 +1423,6 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   vorticityConfinement: 0,
   oilTension: 0,
   oilBodies: 0,             // off: one dye across oil and water, as every look had it
-  filmHold: 0,              // off: drops merge the moment they touch, as every look had it
   oilThickness: Math.log10(50) / 3, // 50 mm²/s, the light mineral oil every oil look had (constants.ts OIL_THICKNESS, the same double)
   oilWeight: -0.05,         // the light mineral oil every oil look had: it floats up a standing plate
   surfactantFlow: 0,
@@ -1627,8 +1618,6 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   raysLamp: 0,              // bright field: dark field drops the dye's colour (lib/rays.ts, RAY_LAMP_DEFAULT)
   darkField: 0,
   meniscus: 0,
-  filmStick: 0,
-  filmPop: 0,
   foamCoarsen: 0,
   foamOptics: 0,
   waxGlow: 0,

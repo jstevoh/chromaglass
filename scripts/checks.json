@@ -9696,11 +9696,12 @@
       "why": [
         "PLAN 47z-6 and 47z-7 (scripts/foamcrowd.mjs): seven round drops with five cells of water",
         "between them, three browsers side by side. With Sticky Films at 1 the crowd packs in two",
-        "seconds (1.86 to 3.00 contacts a drop, 0.234 to 0.428 of the edges facing, against the same",
-        "crowd at 0) and none of the seven merge, on the same volume of oil within 1%. With Film",
-        "Popping at 0.5 the crowd loses drops (3 of 7 left at 4 s, 7 of 7 at 0), never more than two",
-        "in a quarter second: the first version ran seven to one inside a second, a pop's open rim",
-        "read as a thin film by the films beside it. 3 min on SwiftShader here, so 6 with room for",
+        "seconds (1.86 to 3.00 contacts a drop, films 4.43 to 4.02 cells) and flattens (a film stays",
+        "thin for 12.6 cells, 6.2 between rigid discs as close), and none of the seven merge, on the",
+        "same oil within 1%. With Film Popping at 0.5 the crowd loses drops (3 of 7 left at 4 s, 7 of",
+        "7 at 0) and no oil, never more than two in a quarter second or three in a second: without",
+        "the stop at a film's border it ran seven to one in half a second. 5 min on SwiftShader here",
+        "beside two other checks, so 6 with room for",
         "a hosted runner's two fewer cores, in a part of its own."
       ]
     }
