@@ -139,8 +139,10 @@ public struct RayFields {
     public var motion: (side: Int, data: [Float])? = nil
     public var spheres: [RaySphere] = []
     /// The flat walls between bubbles that press on each other, and how many Plateau borders the page found
-    /// where three of them meet (52-13g-2). The borders are counted and not yet drawn.
+    /// where three of them meet (52-13g-2). `borders` is those of them that can be drawn (52-13o): the count is
+    /// what the page sent, so that a reader which drops some does not look as if it had been sent fewer.
     public var planes: [RayPlane] = []
+    public var borders: [RayBorder] = []
     public var borderCount = 0
     public var sentMs: Double = 0
     /// What of the plate the page's plate frames (52-13l); the whole dish when the body carries none.
@@ -227,10 +229,24 @@ public struct RayFields {
                         // A wall of no sphere, or one that is not a plane, is left out: its bubble is drawn whole there.
                         guard sphere >= 0, sphere < n, normal.x.isFinite, normal.y.isFinite, normal.z.isFinite, off.isFinite, film.isFinite,
                               abs(simd_length(normal) - 1) < 1e-3 else { return nil }
-                        return RayPlane(sphere: sphere, normal: normal, off: off, film: max(0, film))
+                        // The page writes the two sides of a wall one after the other, so the twin's bubble is the
+                        // one this side faces. Read from the bytes and not from `planes`, where a side left out
+                        // would shift every pair after it.
+                        let twin = i ^ 1, faces = twin < walls ? u32(first + twin * Self.planeBytes) : -1
+                        return RayPlane(sphere: sphere, normal: normal, off: off, film: max(0, film), toward: faces < n ? faces : -1)
                     }
                     borderCount = borders
-                    at = first + walls * Self.planeBytes + borders * Self.borderBytes
+                    let corners = first + walls * Self.planeBytes
+                    self.borders = (0..<borders).compactMap { (b: Int) -> RayBorder? in
+                        let w = corners + b * Self.borderBytes, i = u32(w), j = u32(w + 4), k = u32(w + 8)
+                        let point = SIMD3<Float>(f32(w + 12), f32(w + 16), f32(w + 20)), axis = SIMD3<Float>(f32(w + 24), f32(w + 28), f32(w + 32)), r = f32(w + 36)
+                        // A border of a bubble that is not there, of the same one twice, or of no size is left
+                        // out: its walls then meet in a sharp line, as they did before the borders were drawn.
+                        guard i >= 0, j >= 0, k >= 0, i < n, j < n, k < n, i != j, j != k, i != k, r.isFinite, r > 0,
+                              point.x.isFinite, point.y.isFinite, point.z.isFinite, abs(simd_length(axis) - 1) < 1e-3 else { return nil }
+                        return RayBorder(cells: (i, j, k), at: point, axis: axis, r: r)
+                    }
+                    at = corners + borders * Self.borderBytes
                 } else { break }
             }
         }
@@ -273,6 +289,7 @@ public struct RayFields {
         s.dye = (dye.data, dye.side)
         s.spheres = spheres
         s.planes = planes
+        s.borders = borders
         let H = Self.eyeHeight, a = Self.pupil
         // The plate's +v up the picture: scripts/rayscene.mjs measured it, framing the plate shader's own close-up
         // on the bubbles' pupils both ways up, and the lab's answer was "y up" (scene.json's up [0, 1, 0]). Turned

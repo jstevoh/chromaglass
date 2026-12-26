@@ -57,7 +57,7 @@
  * Each for every planned thin-gap carry of an amount the step runs: the
  * colour's (bodyAdvectSub), with the species beside it (bodyAdvectPairSub),
  * the oil's share's (bodyAdvectSharpSub), the dye as its two shares on their
- * first and later substeps (bodyAdvectSplitSub, bodyAdvectSplitOnSub), and
+ * first and later substeps (bodyAdvectSplitSub, told which by A.a.z), and
  * the colour's in the air's room with no air (bodyAdvectSubAir), whose air
  * cells keep their own bound (airLiquid in wgsl/fluid.ts; `npm run
  * bubbledye` holds those with bubbles on the plate).
@@ -94,8 +94,8 @@ const KINDS = [
   { name: 'bodyAdvectSubAir', fields: 1, air: true, plate: 'plan' },
   { name: 'bodyAdvectPairSub', fields: 2, plate: 'plan' },
   { name: 'bodyAdvectSharpSub', fields: 1, plate: 'plan' },
-  { name: 'bodyAdvectSplitSub', fields: 2, split: true, plate: 'plan' },
-  { name: 'bodyAdvectSplitOnSub', fields: 2, split: true, plate: 'plan' },
+  { name: 'bodyAdvectSplitSub', label: 'bodyAdvectSplitSub first', fields: 2, split: true, first: true, plate: 'plan' },
+  { name: 'bodyAdvectSplitSub', label: 'bodyAdvectSplitSub later', fields: 2, split: true, plate: 'plan' },
   { name: 'bodyAdvectThin', fields: 1, plate: 'maze' },
   { name: 'bodyAdvectThinAir', fields: 1, air: true, plate: 'maze' },
   { name: 'bodyAdvect', fields: 1, plate: 'old' },
@@ -503,10 +503,10 @@ try {
           }
           if (!clampPipe) return { error: 'carryClamped never built' };
         }
-        // A.a: the share of the step done, the air's room (none); A.b.y the displacement, 1/N so a face's k is 1; A.b.w the rest gap.
+        // A.a: the share of the step done, the air's room (none), and 1 on the split's first substep; A.b.y the displacement, 1/N so a face's k is 1; A.b.w the rest gap.
         const argBuf = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
         // C: the air takes all its room (A.a.y = 1), so a cell half air holds half a cell of liquid.
-        device.queue.writeBuffer(argBuf, 0, new Float32Array([0, made === 'C' ? 1 : 0, 0, 0, 0, 1 / N, 1, kind.plate === 'old' ? 0 : 0.45]));
+        device.queue.writeBuffer(argBuf, 0, new Float32Array([0, made === 'C' ? 1 : 0, kind.first ? 1 : 0, 0, 0, 1 / N, 1, kind.plate === 'old' ? 0 : 0.45]));
         const src = field(1);
         if (made === 'C') for (let j = 2; j < N - 2; j += 4) for (let i = 2; i < N - 2; i += 4) src.fill(0.01, (i + j * N) * 4, (i + j * N) * 4 + 4);
         const src2 = kind.split ? src.map((v, i) => v * (made === 'A' || made === 'D' ? 0.5 : rnd())) : field(1);
@@ -566,7 +566,7 @@ try {
             layout: pipe.getBindGroupLayout(0),
             entries: entries.map((res, binding) => ({ binding, resource: res instanceof GPUBuffer ? { buffer: res } : res.createView() })),
           });
-        } catch (e) { return { error: `${kind.name}: ${String(e).slice(0, 200)}` }; }
+        } catch (e) { return { error: `${kind.label ?? kind.name}: ${String(e).slice(0, 200)}` }; }
         const enc = device.createCommandEncoder();
         const pass = enc.beginComputePass();
         if (clampPipe) {
@@ -609,7 +609,7 @@ try {
         const got = [];
         for (const b of outs) { await b.mapAsync(GPUMapMode.READ); got.push(new Float32Array(b.getMappedRange().slice(0))); b.unmap(); }
         // The colour the carry moves: the whole dye (the split carries write the water's share and the oil's).
-        const before = kind.split && (kind.whole || kind.name === 'bodyAdvectSplitSub') ? src : kind.split ? src.map((v, i) => v + src2[i]) : src;
+        const before = kind.split && (kind.whole || kind.first) ? src : kind.split ? src.map((v, i) => v + src2[i]) : src;
         const after = kind.split && !kind.whole ? got[0].map((v, i) => v + got[1][i]) : got[0];
         const sum = (d) => d.reduce((t, v) => t + v, 0);
         let least = Infinity, srcMax = 0, srcMin = Infinity, sinkMax = 0, sinkMin = Infinity;
@@ -625,20 +625,20 @@ try {
         const pairAfter = kind.fields === 2 && !kind.split ? sum(got[1]) : null;
         return { t0: sum(before), t1: sum(after), want: 2 * before[(1 + 2 * N) * 4], least, srcMax, srcMin, sinkMax, sinkMin, pairBefore, pairAfter, moved: after.some((v, i) => Math.abs(v - before[i]) > 1e-6) };
       }, { N, kind, made });
-      if (r.error) { check(`${kind.name} ${made}: the carry ran`, false, r.error); continue; }
+      if (r.error) { check(`${kind.label ?? kind.name} ${made}: the carry ran`, false, r.error); continue; }
       const gain = (r.t1 - r.t0) / r.t0;
-      console.log(`${kind.name} ${made}: total ${r.t0.toFixed(3)} -> ${r.t1.toFixed(3)} (${(100 * gain).toFixed(4)}%), least ${r.least.toExponential(2)}${made === 'A' || made === 'D' ? `, sources ${r.srcMin.toFixed(4)}..${r.srcMax.toFixed(4)}, sinks ${r.sinkMin.toFixed(4)}..${r.sinkMax.toFixed(4)}` : ''}`);
-      check(`${kind.name} ${made}: the carry moved the colour`, r.moved);
-      check(`${kind.name} ${made}: no colour made, the total kept to ${KEPT}`, Math.abs(gain) < KEPT, `${(100 * gain).toFixed(4)}%`);
-      check(`${kind.name} ${made}: no cell under nothing`, r.least > -1e-6, r.least.toExponential(2));
+      console.log(`${kind.label ?? kind.name} ${made}: total ${r.t0.toFixed(3)} -> ${r.t1.toFixed(3)} (${(100 * gain).toFixed(4)}%), least ${r.least.toExponential(2)}${made === 'A' || made === 'D' ? `, sources ${r.srcMin.toFixed(4)}..${r.srcMax.toFixed(4)}, sinks ${r.sinkMin.toFixed(4)}..${r.sinkMax.toFixed(4)}` : ''}`);
+      check(`${kind.label ?? kind.name} ${made}: the carry moved the colour`, r.moved);
+      check(`${kind.label ?? kind.name} ${made}: no colour made, the total kept to ${KEPT}`, Math.abs(gain) < KEPT, `${(100 * gain).toFixed(4)}%`);
+      check(`${kind.label ?? kind.name} ${made}: no cell under nothing`, r.least > -1e-6, r.least.toExponential(2));
       if (r.pairBefore !== null) {
         const g2 = (r.pairAfter - r.pairBefore) / r.pairBefore;
-        check(`${kind.name} ${made}: the species beside it kept too`, Math.abs(g2) < KEPT, `${(100 * g2).toFixed(4)}%`);
+        check(`${kind.label ?? kind.name} ${made}: the species beside it kept too`, Math.abs(g2) < KEPT, `${(100 * g2).toFixed(4)}%`);
       }
       if (made === 'A' || made === 'D') {
-        check(`${kind.name} ${made}: every source cell gave all it held and no more`, Math.abs(r.srcMax) < 1e-5 && Math.abs(r.srcMin) < 1e-5, `${r.srcMin.toFixed(5)}..${r.srcMax.toFixed(5)}`);
+        check(`${kind.label ?? kind.name} ${made}: every source cell gave all it held and no more`, Math.abs(r.srcMax) < 1e-5 && Math.abs(r.srcMin) < 1e-5, `${r.srcMin.toFixed(5)}..${r.srcMax.toFixed(5)}`);
         // Twice what each cell held: the split's later substeps carry the water's share and the oil's, 1 and ½.
-        check(`${kind.name} ${made}: every sink took its own and its four quarters, ${r.want}`, Math.abs(r.sinkMax - r.want) < 1e-4 && Math.abs(r.sinkMin - r.want) < 1e-4, `${r.sinkMin.toFixed(5)}..${r.sinkMax.toFixed(5)}`);
+        check(`${kind.label ?? kind.name} ${made}: every sink took its own and its four quarters, ${r.want}`, Math.abs(r.sinkMax - r.want) < 1e-4 && Math.abs(r.sinkMin - r.want) < 1e-4, `${r.sinkMin.toFixed(5)}..${r.sinkMax.toFixed(5)}`);
       }
     }
   }

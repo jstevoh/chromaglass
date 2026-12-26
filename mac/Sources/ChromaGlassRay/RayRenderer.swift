@@ -99,10 +99,21 @@ public struct RaySphere {
 
 /// A flat wall of one bubble, where it presses on a neighbour (52-13g-2): the bubble is the part of its sphere
 /// with `dot(normal, p − centre) ≤ off`. The neighbour carries the same wall from its own side.
+/// `toward` is that neighbour, −1 where nobody says: a corner needs its bubble's walls by whom they face.
 public struct RayPlane {
-    public var sphere: Int, normal: SIMD3<Float>, off: Float, film: Float
-    public init(sphere: Int, normal: SIMD3<Float>, off: Float, film: Float) {
-        self.sphere = sphere; self.normal = normal; self.off = off; self.film = film
+    public var sphere: Int, normal: SIMD3<Float>, off: Float, film: Float, toward: Int
+    public init(sphere: Int, normal: SIMD3<Float>, off: Float, film: Float, toward: Int = -1) {
+        self.sphere = sphere; self.normal = normal; self.off = off; self.film = film; self.toward = toward
+    }
+}
+
+/// The liquid where three bubbles' walls meet (a Plateau border, 52-13o): the three bubbles, a point of the line
+/// its middle runs along, that line's direction, and the radius of the three faces that hold it in, each of
+/// which hollows toward one bubble and meets that bubble's two walls without a kink.
+public struct RayBorder {
+    public var cells: (Int, Int, Int), at: SIMD3<Float>, axis: SIMD3<Float>, r: Float
+    public init(cells: (Int, Int, Int), at: SIMD3<Float>, axis: SIMD3<Float>, r: Float) {
+        self.cells = cells; self.at = at; self.axis = axis; self.r = r
     }
 }
 
@@ -117,6 +128,7 @@ public struct RayScene {
     public var dye: (sigma: [Float], side: Int)? = nil
     public var spheres: [RaySphere] = []
     public var planes: [RayPlane] = []
+    public var borders: [RayBorder] = []
     public var lights: [RayLight] = []
     public var eye = SIMD3<Float>(0, 0, 0.5), target = SIMD3<Float>(0, 0, 0), up = SIMD3<Float>(0, 1, 0)
     /// The picture's vertical angle in radians, the pupil's radius and the focus distance in metres.
@@ -142,6 +154,11 @@ public final class RayRenderer {
     public static let maxSpheres = 16384
     /// Room for eight walls a sphere on average; a bubble in a flat foam has six neighbours.
     public static let maxPlanes = maxSpheres * 8
+    /// And for eight corners: a border is a corner of each of three bubbles, and that same bubble has six.
+    public static let maxCorners = maxSpheres * 8
+    /// How far apart two walls must turn to have a corner, as the sine: about half a degree. Foam's own turn 60°
+    /// from one normal to the next; a body whose walls lie along one another gives the shader no axis to draw round.
+    public static let leastTurn: Float = 0.01
     public let device: MTLDevice, tier: RayTier
     public let width: Int, height: Int, tracedWidth: Int, tracedHeight: Int
     /// GPU milliseconds of the last frame's parts: "mesh" (heights to mesh and the refit), "trace", "finish" (the denoiser or the average).
@@ -207,7 +224,7 @@ public final class RayRenderer {
         idx = device.makeBuffer(bytes: ix, length: ix.count * 4)!
         sph = device.makeBuffer(length: Self.maxSpheres * 32)!
         boxes = device.makeBuffer(length: Self.maxSpheres * 24)!
-        cel = device.makeBuffer(length: Self.maxSpheres * 16 + Self.maxPlanes * 32)!
+        cel = device.makeBuffer(length: Self.maxSpheres * 16 + (Self.maxPlanes + Self.maxCorners) * 32)!
 
         let td = MTLIntersectionFunctionTableDescriptor(); td.functionCount = 3
         table = tracePSO.makeIntersectionFunctionTable(descriptor: td)!
@@ -284,9 +301,9 @@ public final class RayRenderer {
     }
     /// The walls as the shader reads them: (first, count) for every sphere, then each sphere's walls together,
     /// two float4s a wall. The page sends them pair by pair, so they are sorted by sphere here. Walls past the
-    /// room there is are left off, and those bubbles are drawn whole on that side.
-    private func loadWalls(_ planes: [RayPlane], spheres n: Int) {
-        let out = cel.contents().bindMemory(to: Float.self, capacity: Self.maxSpheres * 4 + Self.maxPlanes * 8)
+    /// room there is are left off, and those bubbles are drawn whole on that side. The corners go after them.
+    private func loadWalls(_ planes: [RayPlane], borders: [RayBorder], spheres n: Int) {
+        let out = cel.contents().bindMemory(to: Float.self, capacity: Self.maxSpheres * 4 + (Self.maxPlanes + Self.maxCorners) * 8)
         var count = [Int](repeating: 0, count: n), room = Self.maxPlanes
         for w in planes where w.sphere >= 0 && w.sphere < n && room > 0 { count[w.sphere] += 1; room -= 1 }
         var next = [Int](repeating: 0, count: n), at = Self.maxSpheres
@@ -297,12 +314,72 @@ public final class RayRenderer {
             at += 2 * c
         }
         room = Self.maxPlanes
+        var rows: [Int: Int] = [:]
         for w in planes where w.sphere >= 0 && w.sphere < n && room > 0 {
             let k = next[w.sphere] * 4
             out[k] = w.normal.x; out[k + 1] = w.normal.y; out[k + 2] = w.normal.z; out[k + 3] = w.off
             out[k + 4] = w.film; out[k + 5] = 0; out[k + 6] = 0; out[k + 7] = 0
+            if !borders.isEmpty, w.toward >= 0, w.toward < n { rows[w.sphere * n + w.toward] = next[w.sphere] }
             next[w.sphere] += 2; room -= 1
         }
+        if !borders.isEmpty { loadCorners(borders, rows: rows, spheres: n, at: at, into: out) }
+    }
+
+    /// The corners as the shader reads them (52-13o): a border is a corner of each of its three bubbles, so it is
+    /// written three times, once from each, and a bubble finds its own by the (first, count) in the second half of
+    /// its range. Two float4s a corner: a point of the axis from that bubble's centre and how far the liquid
+    /// reaches along a wall from there (the faces' radius over √3, since the walls meet at 120°), then the rows of
+    /// the two walls it lies between. The shader works in the bubble's own frame because a dish is a tenth of a
+    /// metre across and a border a tenth of a millimetre, and the difference of two dish-sized numbers would lose
+    /// it. A corner whose wall was left off has nothing to lie between and is left off with it.
+    private func loadCorners(_ borders: [RayBorder], rows: [Int: Int], spheres n: Int, at start: Int, into out: UnsafeMutablePointer<Float>) {
+        // `sph` holds this frame's centres by now: `load` writes the spheres before it comes here.
+        let sp = sph.contents().bindMemory(to: Float.self, capacity: Self.maxSpheres * 8)
+        typealias Corner = (sphere: Int, point: SIMD3<Float>, reach: Float, a: Int, b: Int)
+        var corners: [Corner] = [], count = [Int](repeating: 0, count: n)
+        for b in borders {
+            let (i, j, k) = b.cells
+            for (me, one, two) in [(i, j, k), (j, i, k), (k, i, j)] {
+                guard corners.count < Self.maxCorners, me >= 0, me < n, let p = rows[me * n + one], let q = rows[me * n + two] else { continue }
+                // Walls that lie along one another have no line where they meet, and the shader would divide by its length.
+                let na = SIMD3<Float>(out[p * 4], out[p * 4 + 1], out[p * 4 + 2]), nb = SIMD3<Float>(out[q * 4], out[q * 4 + 1], out[q * 4 + 2])
+                guard simd_length(simd_cross(na, nb)) > Self.leastTurn else { continue }
+                let centre = SIMD3<Float>(sp[me * 8], sp[me * 8 + 1], sp[me * 8 + 2])
+                corners.append((me, b.at - centre, b.r / Float(3).squareRoot(), p, q)); count[me] += 1
+            }
+        }
+        var next = [Int](repeating: 0, count: n), at = start
+        for i in 0..<n {
+            next[i] = at
+            out[i * 4 + 2] = Float(at); out[i * 4 + 3] = Float(count[i])
+            at += 2 * count[i]
+        }
+        for c in corners {
+            let k = next[c.sphere] * 4
+            out[k] = c.point.x; out[k + 1] = c.point.y; out[k + 2] = c.point.z; out[k + 3] = c.reach
+            out[k + 4] = Float(c.a); out[k + 5] = Float(c.b); out[k + 6] = 0; out[k + 7] = 0
+            next[c.sphere] += 2
+        }
+    }
+
+    /// What `loadWalls` and `loadCorners` wrote for the first `n` spheres, four floats a row, for the check that
+    /// holds it against the rows scripts/raycpu.mjs works out by itself (raytraceCells.mjs). The buffer keeps
+    /// its walls after room for every sphere there could be, and that script right after the ones there are, so
+    /// row numbers are given as they would be there: the same rows, whatever `maxSpheres` is.
+    public func cellRows(spheres n: Int) -> [[Float]] {
+        guard n > 0, n <= Self.maxSpheres else { return [] }
+        let c = cel.contents().bindMemory(to: Float.self, capacity: Self.maxSpheres * 4), shift = Float(Self.maxSpheres - n)
+        func row(_ i: Int) -> [Float] { (0..<4).map { c[i * 4 + $0] } }
+        var out = (0..<n).map { row($0) }
+        let walls = out.reduce(0) { $0 + Int($1[1]) }, corners = out.reduce(0) { $0 + Int($1[3]) }
+        for i in 0..<n { out[i][0] -= shift; if corners > 0 { out[i][2] -= shift } }
+        for i in 0..<(2 * walls) { out.append(row(Self.maxSpheres + i)) }
+        for i in 0..<(2 * corners) {
+            var r = row(Self.maxSpheres + 2 * walls + i)
+            if i % 2 == 1 { r[0] -= shift; r[1] -= shift }
+            out.append(r)
+        }
+        return out
     }
 
     private func gpuMs(_ cb: MTLCommandBuffer) -> Double { cb.waitUntilCompleted(); return (cb.gpuEndTime - cb.gpuStartTime) * 1000 }
@@ -329,7 +406,7 @@ public final class RayRenderer {
                 sp[i * 8 + 3] = 0; for a in 0..<3 { bx[i * 6 + a] = a == 2 ? -10 : 0; bx[i * 6 + 3 + a] = a == 2 ? -10 : 0 }
             }
         }
-        loadWalls(s.planes, spheres: n)
+        loadWalls(s.planes, borders: s.borders, spheres: n)
         let f = simd_normalize(s.target - s.eye), r = simd_normalize(simd_cross(f, s.up)), u = simd_cross(r, f)
         let th = tan(s.fovY / 2), aspect = Float(width) / Float(height)
         gpu.eye = SIMD4(s.eye, s.aperture); gpu.right = SIMD4(r * th * aspect, s.focus); gpu.up = SIMD4(u * th, s.plate.x); gpu.fwd = SIMD4(f, s.plate.y)
