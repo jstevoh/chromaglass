@@ -686,7 +686,7 @@ try {
   // with no picture to give skips it by name rather than passing it.
   const paintedLine = async (p, name, came) => {
     const picture = came ? await painted(p) : false;
-    if (picture === null && process.platform !== 'darwin') skip(name, 'this bench\'s report carries no picture: its frame is not read back inside the report\'s two seconds');
+    if (picture === null && process.platform !== 'darwin') skip(name, 'this bench\'s report carries no picture: its frame is not read back inside the report\'s patience');
     else check(name, picture === true, picture === true ? `the report's frame is painted, ${(litShare * 100).toFixed(0)} % of it lit` : picture === null ? 'the report carried no picture in 30 s' : `no painted frame with light in it in 90 s (the last ${(litShare * 100).toFixed(1)} % lit)`);
   };
   // Where presenting was asked for (the Mac; software WebGPU with PW_PRESENT), a load that never

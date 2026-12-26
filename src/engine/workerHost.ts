@@ -349,17 +349,17 @@ export function runEngine(
   */
   const { macroShotRef, rotationAnglesRef, layer1ViewRef, stageRef } = state;
   let shotFrame = 0, shotId = 0;
-  let sent: { cx: number; cy: number; zoom: number; whip: number; turns: number[]; dx: number; dy: number; vz: number } | null = null;
+  let sent: { cx: number; cy: number; zoom: number; whip: number; dishSpread?: number; turns: number[]; dx: number; dy: number; vz: number } | null = null;
   let drawnW = -1, drawnH = -1, drawnBoxed = false;
   const shoot = () => {
     shotFrame = requestAnimationFrame(shoot);
     const s = macroShotRef.current, turns = rotationAnglesRef.current, v = layer1ViewRef.current;
-    let same = !!sent && sent.cx === s.cx && sent.cy === s.cy && sent.zoom === s.zoom && sent.whip === s.whip
+    let same = !!sent && sent.cx === s.cx && sent.cy === s.cy && sent.zoom === s.zoom && sent.whip === s.whip && sent.dishSpread === s.dishSpread
       && sent.dx === v.dx && sent.dy === v.dy && sent.vz === v.zoom && sent.turns.length === turns.length;
     if (same) for (let i = 0; i < turns.length; i++) if (sent!.turns[i] !== turns[i]) { same = false; break; }
     if (!same) {
-      sent = { cx: s.cx, cy: s.cy, zoom: s.zoom, whip: s.whip, turns: turns.slice(), dx: v.dx, dy: v.dy, vz: v.zoom };
-      post({ type: 'shot', frame: ++shotId, at: performance.now(), cx: s.cx, cy: s.cy, zoom: s.zoom, whip: s.whip, turns: sent.turns, layer1View: { zoom: v.zoom, dx: v.dx, dy: v.dy } });
+      sent = { cx: s.cx, cy: s.cy, zoom: s.zoom, whip: s.whip, dishSpread: s.dishSpread, turns: turns.slice(), dx: v.dx, dy: v.dy, vz: v.zoom };
+      post({ type: 'shot', frame: ++shotId, at: performance.now(), cx: s.cx, cy: s.cy, zoom: s.zoom, whip: s.whip, dishSpread: s.dishSpread, turns: sent.turns, layer1View: { zoom: v.zoom, dx: v.dx, dy: v.dy } });
     }
     const boxed = !!stageRef.current || !!lends.frameRef.current;
     if (canvas.width !== drawnW || canvas.height !== drawnH || boxed !== drawnBoxed) {
