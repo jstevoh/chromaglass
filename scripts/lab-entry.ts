@@ -15,9 +15,11 @@ import { LIFT_ONSET } from '../src/gpu/wgsl/standing';
 import { magnetReach, magnetDepth } from '../src/lib/magnetSize';
 import { MAGNET_RADIUS } from '../src/gpu/wgsl/magnetDisc';
 import { BeadField, beadPopulation, rasterDrops } from '../src/lib/beads';
+import { setShowSeed } from '../src/lib/rng';
 import { BeadPacker, packBytes } from '../src/lib/beadPack';
 import { fillPlateUniforms, magnetsOnPlate, type PlateView } from '../src/gpu/plateUniforms';
 import { sourceSettings } from '../src/lib/plateSources';
+import { builtInSequences } from '../src/lib/sequencer';
 import { WebGPUOutput, fillOutputUniforms } from '../src/gpu/output';
 import { speciesOf } from '../src/lib/liquidProps';
 import { DEFAULT_LIQUID_TYPES } from '../src/types';
@@ -661,6 +663,8 @@ const api = {
   foamCellDye: FOAM_CELL_DYE,
   /** Every shipped look's id, for a check that asks something of all of them. */
   lookIds() { return PRESETS.map(p => p.id); },
+  /** Every stage of the shows the app ships, with what it lays over its look. */
+  showStages() { return builtInSequences().flatMap(q => q.stages.map(s => ({ show: q.name, stage: s.name, settings: s.settings ?? {} }))); },
   /** A palette colour as the app lays it: the dye's absorbance per unit (lib/dye.ts). */
   dyeOf(rgb: [number, number, number]) { return dyeAbsorbances(...rgb); },
   /** The film level and gain the app's frame settles on for a dye grid (`density`, size × size, one amount a cell), as sim/filmExposure.ts reads it (`npm run gelpool`). */
@@ -1008,7 +1012,7 @@ const api = {
    */
   MAGNET_E, MAGNET_BS, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, NU_REF, FERRO_NU, LIQUID_DENSITY, REST_GAP, REST_GAP_METRES, GAP_METRES, PLATE_METRES, STEFAN_FILM,
   /** The oil beads and drops, to lay a field on the lab's plate (`cam.beadMask` below). */
-  BeadField, beadPopulation, rasterDrops,
+  BeadField, beadPopulation, rasterDrops, setShowSeed,
   /** The beads' list and the plate's GPU drawing of it, for `npm run beadmask` (PLAN 14ab-6). */
   BeadPacker, packBytes,
   /**
