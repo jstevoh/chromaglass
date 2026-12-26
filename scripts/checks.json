@@ -7810,6 +7810,21 @@
       ]
     },
     {
+      "name": "A plate at rest starts moving in its first step, not later all at once",
+      "shard": "plate",
+      "run": "npm run opensmooth",
+      "timeout": 12,
+      "why": [
+        "PLAN 53-12d-4i: Lava Pop's drops lay still for about 0.8 s and then",
+        "all set off in one frame, because the oil's pull at its faces was one",
+        "of the parts built behind the show. With every such part held back to",
+        "step 24, the edges went 0.0000 for 24 steps, then 0.064 and 0.100",
+        "cells a step; with the pull there from the start the first step moves",
+        "0.067, as a plate with every part ready does, and nothing after sets",
+        "them off (0.046 to 0.049)."
+      ]
+    },
+    {
       "name": "A drop of oil rounds and stretches by the Hele-Shaw law at every size",
       "shard": "plate",
       "run": "npm run droplaw",
