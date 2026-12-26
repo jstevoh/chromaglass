@@ -14,7 +14,7 @@ import { DISH_GAP_METRES, OPEN_RIM, WATER_NU } from '../../lib/turntable';
 import { DYE_FLOOR } from '../../lib/dye';
 import { WebGPUParticles } from '../particles';
 import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
-import { FluidFields } from './fields';
+import { FluidAirDonor } from './airDonor';
 import { capSpreadFor, capPaceOf, VOTE_S_LEAST } from '../wgsl/fluid/capFace';
 import { bottleAt } from './bottle';
 import { THREAD_PULL } from '../wgsl/fluid/capillary';
@@ -40,7 +40,7 @@ import { hypot } from '../../lib/hypot';
  */
 const AIR_SETTLE_COVER = 1e-3;
 
-export class FluidPasses extends FluidFields {
+export class FluidPasses extends FluidAirDonor {
   /** Steps left on which the thin solve runs twice its V-cycles, after a bubble landed or popped (AIR_SETTLE_COVER). */
   private airSettle = 0;
   /** What each cell with air in it divides its amounts among this substep (airGive), made by the first carry that sees the air. */
@@ -83,13 +83,13 @@ export class FluidPasses extends FluidFields {
     if (!pipe) return;
     const ride = this.ride();
     const air = airPipe ? this.airPair() : null;
-    if (air) this.airGive(pass, false, args);
+    if (air) { this.airGive(pass, false, args); this.solveDonor(pass, false, args, air, src, 0); }
     let at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'thin faced'), pipe), dst), src), args), this.squeeze.read);
     if (air) at = this.groupAt(at, air[0]);
     const last = this.groupAt(at, ride);
     let group = last.group;
     if (!group) {
-      group = bindGroup(this.device, pipe, [this.sim, args, src, ride, dst, this.carryFaces!, this.squeeze.read, this.hsMob!, ...(air ?? [])]);
+      group = bindGroup(this.device, pipe, [this.sim, args, src, ride, dst, this.carryFaces!, this.squeeze.read, this.hsMob!, ...(air ? this.airOn(air, false) : [])]);
       last.group = group;
     }
     pass.setPipeline(pipe);
@@ -127,6 +127,7 @@ export class FluidPasses extends FluidFields {
     if (this.airGiveTex) { this.disposer.release(this.airGiveTex); this.airGiveTex = null; }
     if (this.airInTex) { this.disposer.release(this.airInTex); this.airInTex = null; }
     if (this.airLiftBuf) { this.disposer.release(this.airLiftBuf); this.airLiftBuf = null; }
+    this.dropDonor();
     if (this.airWet) { this.disposer.release(this.airWet); this.airWet = null; }
     this.airTex.length = 0;
     this.airPush = 0;
@@ -164,7 +165,7 @@ export class FluidPasses extends FluidFields {
 
   /** Whether both airGive kernels are built (asking builds them): a carry takes the air only then. */
   protected airGiveReady(): boolean {
-    return !!this.airGivePipe(true) && !!this.airGivePipe(false);
+    return !!this.airGivePipe(true) && !!this.airGivePipe(false) && this.donorReady();
   }
 
   private airGivePipe(planned: boolean): GPUComputePipeline | null {
@@ -1173,7 +1174,7 @@ export class FluidPasses extends FluidFields {
       if (mixed) at = this.groupAt(at, this.ensureMixGap());
       let g = at.group;
       if (!g) {
-        g = bindGroup(this.device, p, [this.sim, a, src, ride, dst, this.carryFaces!, this.carrySub!, this.squeeze.read, this.hsMob!, ...(src2 && dst2 ? [src2, dst2] : []), ...(whole ? [whole] : []), ...(mixed ? [this.ensureMixGap()] : []), ...(air ?? [])]);
+        g = bindGroup(this.device, p, [this.sim, a, src, ride, dst, this.carryFaces!, this.carrySub!, this.squeeze.read, this.hsMob!, ...(src2 && dst2 ? [src2, dst2] : []), ...(whole ? [whole] : []), ...(mixed ? [this.ensureMixGap()] : []), ...(air ? this.airOn(air, !!also) : [])]);
         at.group = g;
       }
       return g;
@@ -1185,7 +1186,13 @@ export class FluidPasses extends FluidFields {
     const ga = mixed ? this.airArgBufs : argsAt!;
     const w = Math.ceil(this.N / 8);
     const a0 = argsAt ? argsAt[0] : split ? this.sharesFirst! : args;
-    if (gives) this.airGive(pass, true, ga[0]);
+    // The first field and its pair, each with what a cell of air hands on of it (airDonor.ts); the split's first substep reads the whole dye.
+    const give = (a: GPUBuffer, src: GPUTexture, src2?: GPUTexture, at?: number, oil?: GPUTexture) => {
+      this.airGive(pass, true, a, at);
+      this.solveDonor(pass, true, a, air!, src, 0, at, oil);
+      if (src2) this.solveDonor(pass, true, a, air!, src2, 1, at);
+    };
+    if (gives) give(ga[0], field.read, also?.read, undefined, split ? also!.read : undefined);
     pass.setPipeline(pipe);
     pass.setBindGroup(0, group(pipe, a0, field.read, on.write, also?.read, also?.write));
     pass.dispatchWorkgroups(w, w);
@@ -1196,7 +1203,7 @@ export class FluidPasses extends FluidFields {
     for (let k = 0; k < this.pairsNow; k++) {
       for (let half = 1; half <= 2; half++) {
         const a = argsAt ? argsAt[half + 2 * k] : args;
-        if (gives) this.airGive(pass, true, ga[half + 2 * k], 12 * k);
+        if (gives) give(ga[half + 2 * k], half === 1 ? on.read : on.write, half === 1 ? also?.read : also?.write, 12 * k);
         pass.setPipeline(pipe);
         pass.setBindGroup(0, half === 1
           ? there ?? group(pipe, a, on.read, on.write, also?.read, also?.write)
@@ -1206,18 +1213,6 @@ export class FluidPasses extends FluidFields {
     }
     // The joined dye once, from the shares the last substep left (splitJoin, PLAN 52-13a-3).
     if (split) { this.run(pass, 'splitJoin', field.write, [on.read, also!.read], args); field.swap(); }
-    // What a dry core still holds above its film, to the liquid at its rim (airShed in wgsl/fluid.ts).
-    if (gives && this.air && split) {
-      // Each share its own (airShedSplit, PLAN 38w-33): the shed floors what a dry cell keeps.
-      this.run2(pass, 'airShedSplit', field.write, also!.write, [field.read, also!.read, this.air.prev, this.air.field], a0);
-      field.swap();
-      also!.swap();
-    } else if (gives && this.air) {
-      for (const f of also ? [field, also] : [field]) {
-        this.run(pass, 'airShed', f.write, [f.read, this.air.prev, this.air.field], ga[0]);
-        f.swap();
-      }
-    }
     // And the rest of the way with the glass's drift.
     if (split) { this.shiftShares(pass, field, also!); return; }
     this.shiftCarried(pass, field, mixed ? (this.mixGapPrimed ? 'mixVol' : 'mix') : 'amount');
@@ -1255,8 +1250,8 @@ export class FluidPasses extends FluidFields {
     this.sharesThin = thin;
     this.sharesArgs = args;
     this.sharesAt = argsAt;
-    // The drift's per-share kernel is asked only while riding, which waits for it (driftBuilds); the shed's with air, built behind as the air's carries are.
-    if (this.fuseSplit && (!argsAt || this.pipeline('airShedSplit', f))) {
+    // The drift's per-share kernel is asked only while riding, which waits for it (driftBuilds).
+    if (this.fuseSplit) {
       this.lastShareCarry = 'one pass';
       if (thin && this.pipeline(argsAt ? 'bodyAdvectSplitSubAir' : 'bodyAdvectSplitSub', f) && this.pipeline('splitJoin', f)) {
         this.carrySubsteps(pass, 'bodyAdvectSplit', this.dye, args, od, argsAt);
@@ -1751,8 +1746,8 @@ export class FluidPasses extends FluidFields {
    * dispatches each) or two substepped carries (a dispatch a substep and the
    * glass's drift) of fields that are zero. Every one of those kernels is a
    * carry, a sum of the field's own values times weights (fluxes, a
-   * bilinear backtrace and its correction clamped to the neighbours' range,
-   * airShed's gather of what dry cells hold), so a field of zeros comes out
+   * bilinear backtrace and its correction clamped to the neighbours' range),
+   * so a field of zeros comes out
    * zeros, and skipping it leaves the same zeros in whichever half of the
    * pair is read. Nothing else reads the carry's side effects: airGive's
    * shares are worked out again, from the air, before every carry that takes

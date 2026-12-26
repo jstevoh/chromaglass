@@ -291,6 +291,7 @@ export class WebGPUFluid extends FluidAirCarry {
     for (const [name, formats, now] of byFormat) for (const f of formats) add(`${name}:${f}`, kernel(name, f), now);
     // mgZero is only dispatched when foldZero is off (npm run foldzero), so build behind the show.
     for (const [name, f] of byName) add(name, kernel(name, f), false);
+    for (const name of FluidAirCarry.KEPT_DONOR) add(`${name}:thin`, kernel(name, 'rgba16float'), false);
     /*
       The thin gap's kernels (PLAN §18a): waited for by a look that opens on a
       thin gap, which since the owner's pick (2026-10-03) is every look, so
@@ -315,7 +316,6 @@ export class WebGPUFluid extends FluidAirCarry {
       // The oil's colour carried as the oil is (PLAN 38w-29, the advect dye stage), from the open where the look keeps its bodies.
       for (const k of ['bodyAdvectSplitSub', 'splitJoin']) add(`${k}:${dye}`, kernel(k, dye), open.oilBodies);
       add(`bodyAdvectSplitSubAir:${dye}`, kernel('bodyAdvectSplitSubAir', dye), false);
-      add(`airShedSplit:${dye}`, kernel('airShedSplit', dye), false);
       // The split carried apart (38w-29's way), built behind: only `npm run splitcarry` runs it.
       add(`bodyAdvectSharpSub:${dye}`, kernel('bodyAdvectSharpSub', dye), false);
       add(`bodyAdvectSharpSubAir:${dye}`, kernel('bodyAdvectSharpSubAir', dye), false);
@@ -1686,9 +1686,9 @@ export class WebGPUFluid extends FluidAirCarry {
    * all round, so how much was these twelve is not known). A show that
    * opened with Thin Gap off and never turns it on should not pay for it;
    * one that turns it on runs the old way for as long as its compiles take
-   * (fifteen with the carries' substeps and their plan: about three and a
-   * half seconds at prepare.ts's 0.23 s each on CI's Mac), rather than
-   * stopping on the frame to build them.
+   * (twenty, five of them the donor solve's: about 4.6 s at prepare.ts's
+   * 0.23 s each on CI's Mac), rather than stopping on the frame to build
+   * them.
    */
   prepareThinGap(): Promise<void> {
     if (!this.hsBuilding) {
