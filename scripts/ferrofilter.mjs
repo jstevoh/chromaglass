@@ -58,6 +58,10 @@
 //     in that copy alone and 3 reads 33.9% clear where it read 34.0%. A deep plate
 //     loses more of its clear dish than a thin one, because its separation still
 //     has one mobility everywhere (phaseCH, PLAN 29c-1), so it has its own bar.
+//  5. Six clear pours onto 3's plate (PLAN 9aa-6). The glass must rise by what was
+//     poured, and the ferrofluid's amount, its share times the gap, must not move
+//     though its mean share falls. A plate that kept the share instead would read
+//     the amount up by as much as the glass rose, an eighth, against a bar of 0.1%.
 //
 // The grids are small and the readings are the ferrofluid's own share, never a
 // picture, so software WebGPU reads them as a real GPU does. What the picture
@@ -116,7 +120,7 @@ const check = (name, ok, detail = '') => {
 const film = (d) => d.reduce((n, v) => n + (v > 0.12 && v <= 0.5 ? 1 : 0), 0) / d.length;
 
 // ---- 3, run first: it is what makes the thin gap the second copy reads. ----
-const pourFerroPaint = (thinGap) => page.evaluate(async ({ N, thinGap }) => {
+const pourFerroPaint = (thinGap, lift = false) => page.evaluate(async ({ N, thinGap, lift }) => {
   const { settings, pour } = window.lab.look('ferro-paint');
   // The rates App gives the solver for a plate at rest, as ferrofront.mjs has them.
   const app = {
@@ -137,14 +141,26 @@ const pourFerroPaint = (thinGap) => page.evaluate(async ({ N, thinGap }) => {
   await window.lab.step(39, app);
   const last = await window.lab.phase();
   const gap = await window.lab.squeeze();
+  let lifted = null;
+  if (lift) {
+    const read = async () => ({ phase: (await window.lab.phase()).data, gap: (await window.lab.squeeze()).gap, ...window.lab.coverState() });
+    const before = await read();
+    for (let k = 0; k < 6; k++) {
+      window.lab.solver().pour(0.5 + 0.25 * Math.cos(k * Math.PI / 3), 0.5 + 0.25 * Math.sin(k * Math.PI / 3), 0.05, 4, null, true);
+      await window.lab.step(10, app);
+    }
+    await window.lab.step(20, app);
+    lifted = { before, after: await read() };
+  }
   return {
+    lifted,
     n: last.n, first: first.data, last: last.data, gap: gap?.gap ?? null, standing,
     // The carry's own kernels are asked for too: the solver skips a step whose kernel
     // did not build, and a ferrofluid nothing carries keeps the clearest dish of all.
     failed: ['phaseSeparate', 'phaseGrid', 'phaseGridPlan', 'phaseAdvect', 'phaseAdvectPlan', 'phasePlan', 'phaseFaces'].filter((k) => window.lab.failed(k)),
   };
-}, { N, thinGap });
-const poured = await pourFerroPaint(1);
+}, { N, thinGap, lift });
+const poured = await pourFerroPaint(1, true);
 
 console.log(`ferrofilter: ${poured.n} cells a side`);
 check("the filter, the carry and the magnet's layer built, and the plate has a gap to run it in", poured.failed.length === 0 && poured.standing && poured.gap?.length === N * N && poured.n === N,
@@ -233,6 +249,25 @@ const heldDeep = mean(deep.last) / mean(deep.first) - 1;
 const stirredDeep = deep.last.reduce((s, v, k) => s + Math.abs(v - deep.first[k]), 0) / deep.last.length;
 check('Ferro Paint with Thin Gap off: the plain carry keeps the film and the clear dish too', deep.failed.length === 0 && df < 0.06 && d1 - d40 < 0.18 && d1 > 0.35 && Math.abs(heldDeep) < 0.02 && stirredDeep > 0.005,
   `the film grew ${df.toFixed(3)} (bar 0.06); ${(d1 * 100).toFixed(1)}% clear at step 1 (bar over 35%), ${(d40 * 100).toFixed(1)}% at step 40 (lost ${((d1 - d40) * 100).toFixed(1)}%, bar 18%); the ferrofluid ${heldDeep >= 0 ? '+' : ''}${(heldDeep * 100).toFixed(2)}% (bar 2%); the plate ran, moving ${stirredDeep.toFixed(3)} a cell (bar 0.005)`);
+
+// ---- 5: a pour lifts the glass, and the ferrofluid is still all there. ----
+// Reported off the running look (PLAN 9aa-6): Ferro Paint's mean share fell from .449
+// to .363 in 70 s of music, and held in silence, so something seemed to be taking the
+// ferrofluid. Nothing was. On Metal its amount, the share times the gap it stands in,
+// read the same at every sample of that minute, and the gap went from .0300 to .0362:
+// the music's pours add liquid, the cover glass floats up on it (38r-5), and the same
+// ferrofluid in a deeper gap covers less of the plate. The mean share is the wrong
+// thing to watch. This holds the right one, and holds that the glass did rise by what
+// was poured over the area it covers, or the amount would keep for want of a pour.
+const stand = (r) => {
+  let share = 0, gap = 0, amount = 0;
+  for (let k = 0; k < r.phase.length; k++) { share += r.phase[k]; gap += r.gap[k]; amount += r.phase[k] * r.gap[k]; }
+  return { share: share / r.phase.length, gap: gap / r.phase.length, amount: amount / r.phase.length, plate: r.plate, added: r.added };
+};
+const low = stand(poured.lifted.before), high = stand(poured.lifted.after);
+const rose = high.gap / low.gap, putIn = high.added / low.added, amountMoved = high.amount / low.amount - 1;
+check('Ferro Paint: six clear pours lift the glass and take none of the ferrofluid', Math.abs(amountMoved) < 0.001 && putIn > 1.1 && Math.abs(rose / putIn - 1) < 0.01 && high.share < low.share * 0.95,
+  `${((high.added - low.added) * 1e6).toFixed(1)} mL poured on ${(low.added * 1e6).toFixed(1)}; the gap ${low.gap.toFixed(4)} to ${high.gap.toFixed(4)} (${rose.toFixed(3)}x, the liquid ${putIn.toFixed(3)}x, bar within 1%); the mean share ${low.share.toFixed(3)} to ${high.share.toFixed(3)}; the amount, share times gap, ${amountMoved >= 0 ? '+' : ''}${(amountMoved * 100).toFixed(4)}% (bar 0.1%)`);
 
 await close();
 const failed = checks.filter((ok) => !ok).length;
