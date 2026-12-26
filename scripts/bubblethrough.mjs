@@ -107,7 +107,7 @@ const read = await page.evaluate(async ({ BALLS, DIALS, WIDE, TINT, DISH, RING, 
   };
   const lay = async (bubbles) => {
     lab.solver().setBubbles(new Float32Array(bubbles.flatMap((b) => [b.u, b.v, b.mm / DISH, 1])),
-      bubbles.length, 0.25, new Float32Array(bubbles.flatMap((b) => [0, 0, b.phase, 0])));
+      bubbles.length, new Float32Array(bubbles.flatMap((b) => [0, 0, b.phase, 0])));
     await lab.step(2, { bubbleClear: 1 });
   };
   const out = { balls: [], wide: [] };

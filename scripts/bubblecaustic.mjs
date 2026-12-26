@@ -206,7 +206,7 @@ const read = await page.evaluate(async ({ bubbles, dials, racks, DISH, SECTORS }
   for (let k = 0; k < 3; k += 1) lab.solver().addMix(pool.u, pool.v, 0.1, { oil: 1 });
   const lay = async () => {
     lab.flush(); await lab.step(8);
-    lab.solver().setBubbles(new Float32Array(bubbles.flatMap((b) => [b.u, b.v, b.mm / DISH, 1])), bubbles.length, 0.25, new Float32Array(bubbles.flatMap((b) => b.rim ?? [0, 0, 0, 0])));
+    lab.solver().setBubbles(new Float32Array(bubbles.flatMap((b) => [b.u, b.v, b.mm / DISH, 1])), bubbles.length, new Float32Array(bubbles.flatMap((b) => b.rim ?? [0, 0, 0, 0])));
     await lab.step(2, { bubbleClear: 1 });
   };
   await lay();
@@ -388,7 +388,7 @@ const hair = async (how) => {
     await lab.create(192);
     lab.dyeDisc(0.5, 0.5, 0.45, [0.5, 0.5, 0.5], 0.3);
     lab.flush(); await lab.step(8);
-    lab.solver().setBubbles(new Float32Array(bubbles.flatMap((b) => [b.u, b.v, b.mm / DISH, 1])), bubbles.length, 0.25, new Float32Array(bubbles.flatMap((b) => b.rim ?? [0, 0, 0, 0])));
+    lab.solver().setBubbles(new Float32Array(bubbles.flatMap((b) => [b.u, b.v, b.mm / DISH, 1])), bubbles.length, new Float32Array(bubbles.flatMap((b) => b.rim ?? [0, 0, 0, 0])));
     await lab.step(2, { bubbleClear: 1 });
     const out = [];
     for (const bubbleGlow of [0, ...dials]) {
