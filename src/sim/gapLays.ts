@@ -1,9 +1,10 @@
 /**
  * What lays the gap through the sheet's channel each solver step (fluid/gap.ts,
- * which takes a change of gap as given, adds it to the dent the glass holds
- * and springs to rest less that dent, PLAN 59-57m): the clock
- * glass's dent, the piles where bubbles' pockets have shut, and the rhythm
- * sheet. Moved out of `FluidSimulation.liftStep` whole, order and all, to keep
+ * which takes a change of gap as given): the clock glass's dent, the piles
+ * where bubbles' pockets have shut, and the rhythm sheet. On a thin gap the
+ * first two go to the solver's own lay for the glass (`layGlass`), which it
+ * adds to the dent it holds, springing to rest less that dent (PLAN 59-57m);
+ * the sheet reckons the spring's part itself, so it lays the plain way. Moved out of `FluidSimulation.liftStep` whole, order and all, to keep
  * that file under its size budget when the piles came (PLAN 38h-16ay).
  */
 import type { PopPiles, PopSource } from '../lib/bubbleClose';
@@ -32,19 +33,22 @@ export interface GapPlate {
 export function layGaps(p: GapPlate, sync: SheetGapSync, out: () => Float32Array): boolean {
   const spring = p.lastStep?.gapSpring ?? 0, curve = p.lastStep?.plateCurve ?? 0;
   let laid = false;
-  // The solver keeps the dent on a thin gap only, and has not stepped as one yet: what was laid now would be lost to it. One frame later.
-  if (p.gpu && p.thinGap && p.gpu.thinGapLive === false) return false;
+  // The solver keeps the dent on a thin gap only. Where it has not stepped as one yet, what was laid now would be lost to it: one frame later.
+  const held = p.thinGap && !!p.gpu?.layGlass, ready = !held || p.gpu!.thinGapLive !== false;
+  const layGlass = (add: (to: Float32Array) => number): void => { if ((held ? p.gpu!.layGlass!(add) : add(out())) > 0) laid = true; };
   // The clock glass (pressKick): its dent's change (lib/glassPress.ts).
   if (p.glassPress.live) {
     if (!p.gpu || !p.thinGap) p.glassPress.forget();
-    else if (p.glassPress.step(p.size, p.dtSeconds, spring, out(), curve) > 0) laid = true;
+    else if (ready) layGlass((to) => p.glassPress.step(p.size, p.dtSeconds, spring, to, curve));
   }
   // The piles where pockets shut (lib/bubbleClose.ts). Either plate has a gap to open.
   const pops = p.popsFrom;
   if (pops && (p.popPiles.live || pops.closing.length > 0)) {
     if (!p.gpu) p.popPiles.forget();
-    else if (p.popPiles.step(p.size, pops, spring, p.thinGap, curve, out()) > 0) laid = true;
+    else if (ready) layGlass((to) => p.popPiles.step(p.size, pops, spring, p.thinGap, curve, to));
   }
+  // Nothing holds the glass: any dent the plate still carries (a layer told to forget, a lay that never landed) is nobody's.
+  if (!p.glassPress.live && !p.popPiles.live) p.gpu?.dentsAtRest?.();
   if (p.sheet.live) {
     if (!p.gpu || !p.thinGap) { p.sheet.forget(); sync.reset(); return laid; }
     const d = p.sheet.closed, c = p.sheet.pressedCells;
@@ -54,7 +58,5 @@ export function layGaps(p: GapPlate, sync: SheetGapSync, out: () => Float32Array
       p.pressedDepth.kick += p.sheet.closed - d;
     }
   }
-  // Nothing holds the glass: any dent the plate still carries (a layer told to forget, a lay that never landed) is nobody's.
-  if (!laid && !p.glassPress.live && !p.popPiles.live && !p.sheet.live) p.gpu?.dentsAtRest?.();
   return laid;
 }

@@ -464,6 +464,8 @@ export interface PlateSolver {
   readonly thinGapLive?: boolean;
   /** Nothing holds the glass down any more: the dent the thin gap carries is forgotten at its next update (sim/gapLays.ts). */
   dentsAtRest?(): void;
+  /** Lay the glass's change of dent on a thin gap (the clock glass, the piles), landing at the next flush: `add` adds it to the grid it is handed and says how many cells it laid, which this returns. */
+  layGlass?(add: (out: Float32Array) => number): number;
   /**
    * A press's bowl in the glass on a thin gap, at the solver's own cells
    * (PLAN 18a-14): centre and radius in logical cells, unrounded, the bowl

@@ -585,7 +585,8 @@ export class WebGPUFluid extends FluidAirCarry {
       this.primeMixGap(pass, thin);
       if (!deltasApplied) {
         // A.a.y the thin gap, for the glass's suction on its way up (PLAN 38l), as the delta's update has it.
-        this.run(pass, 'squeezeUpdate', this.squeeze.write, list4(this.squeeze.read, this.deltaVelTex, this.blank('r'), this.blank('rgba')), this.arg8('squeeze no delta', 0, this.thinArg(), 0, 0));
+        const y = this.thinArg();
+        this.run(pass, 'squeezeUpdate', this.squeeze.write, list5(this.squeeze.read, this.deltaVelTex, this.blank('r'), this.blank('rgba'), this.blank('r')), this.arg8(y > 1.5 ? 'squeeze, no dent' : 'squeeze no delta', 0, y, 0, 0));
         this.squeeze.swap();
       }
       /*

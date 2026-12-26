@@ -157,7 +157,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(3) var addT: texture_2d<f32>;
 @group(0) @binding(4) var sheetT: texture_2d<f32>;
 @group(0) @binding(5) var handT: texture_2d<f32>;
-@group(0) @binding(6) var dst: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(6) var glassT: texture_2d<f32>;
+@group(0) @binding(7) var dst: texture_storage_2d<rgba32float, write>;
 /*
   How much of this cell the palm covers: 0 none of it, 1 all of it (PLAN
   38w-19e). The Press is laid on the hands' grid (\`handT\`, 192 across), where
@@ -305,21 +306,24 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   var owed = s.a;
   /*
     On a thin gap the third number is the dent the glass holds here: what the
-    sheet's channel has closed so far (the clock glass, the piles, the rhythm
-    sheet), less what it has given back. Each lays only its own change of
-    dent, so their sum is where the glass stands, and the spring below pulls
-    the film to that and not to rest (PLAN 59-57m). A.a.y is 2 where the
-    number is not a dent (the old plate's rate, a picture put back).
+    clock glass and the piles have closed so far (\`glassT\`), less what they
+    have given back. Each lays only its own change of dent, so their sum is
+    where the glass stands, and the spring below pulls the film to that and
+    not to rest (PLAN 59-57m). The rhythm sheet comes beside them in \`sheetT\`
+    and is not held: it reckons the spring's part itself (lib/sheet.ts). A.a.y
+    is 2 where the number is not a dent (the old plate's rate, a picture put
+    back). A.a.z says which came: 1 the sheet, 2 the glass, 3 both.
   */
   var held = select(0.0, s.b, A.a.y > 0.5 && A.a.y < 1.5);
   if (A.a.z > 0.5) {
-    let dw = textureLoad(sheetT, vec2i(id.xy), 0).r;
+    let glass = textureLoad(glassT, vec2i(id.xy), 0).r;
+    let dw = textureLoad(sheetT, vec2i(id.xy), 0).r + glass;
+    held -= glass;
     if (dw != 0.0) {
       let want = gap + dw - owed;
       let g2 = max(${GAP_FLOOR}, want);
       owed = g2 - want;
       sheetRate = (g2 - gap) / max(S.dt, 0.0001);
-      held -= dw;
       dhdt += sheetRate;
       gap = g2;
     }

@@ -420,8 +420,10 @@ const api = {
   glassStep(dt = 1 / 60, spring = BASE.gapSpring, curve = 0) {
     const l = lab!;
     if (!l.glass?.live) return 0;
+    const glass = l.glass, step = (to: Float32Array) => glass.step(l.L, dt, spring, to, curve);
+    if (l.solver.thinGapLive) return l.solver.layGlass(step);
     const out = l.sheetGap ?? new Float32Array(l.L * l.L);
-    const cells = l.glass.step(l.L, dt, spring, out, curve);
+    const cells = step(out);
     if (cells > 0) l.sheetGap = out;
     return cells;
   },

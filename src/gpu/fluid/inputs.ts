@@ -178,14 +178,9 @@ export class FluidInputs extends FluidPasses {
       }
       this.uploads.write(q, this.cpuBreathTex!, breath, 16, rows, this.L);
     }
-    if (sheet) {
-      if (!this.sheetTex) {
-        const usage = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST;
-        this.cpuSheetTex = this.disposer.track(this.device.createTexture({ label: 'sheet (cpu)', size: [this.L, this.L], format: R32, usage }));
-        this.sheetTex = this.disposer.track(this.device.createTexture({ label: 'sheet', size: [this.N, this.N], format: R32, usage }));
-      }
-      this.uploads.write(q, this.cpuSheetTex!, sheet, 4, null, this.L);
-    }
+    if (sheet) this.uploadGapLay('sheet', sheet);
+    const glass = this.glassLaid;
+    if (glass) { this.uploadGapLay('glass', this.glassGap!); this.glassGap!.fill(0); this.glassLaid = false; }
     this.simF[0] = this.N; this.simF[1] = this.L; this.simF[2] = dt;
     this.simWrite();
     // The presses' bowls since the last flush, as records (pressBowl).
@@ -215,10 +210,10 @@ export class FluidInputs extends FluidPasses {
     // Kept until the step takes them: a second flush before it (pullStateFromGpu's) brings no hands of its own.
     if (hands) this.handLive = true;
     if (breath) { this.upsample(pass, this.cpuBreathTex!, this.breathTex!); this.breathLive = true; }
-    // The sheet by a cubic (upsampleCubic, PLAN 18a-15): a solved plate, smooth, the bilinear drew it in facets.
-    if (sheet && (this.sheetBilinear || !this.splatRun(pass, 'upsampleCubic', R32, [this.cpuSheetTex!, this.sheetTex!], this.N))) this.upsample(pass, this.cpuSheetTex!, this.sheetTex!);
+    if (sheet) this.raiseGapLay(pass, 'sheet');
+    if (glass) this.raiseGapLay(pass, 'glass');
     if (oilAdd) { this.upsample(pass, this.cpuOilTex!, this.deltaOilTex!); this.oilLayPending = true; }
-    this.foldDeltas(pass, !!sheet, bodyMul, true);
+    this.foldDeltas(pass, (sheet ? 1 : 0) + (glass ? 2 : 0), bodyMul, true);
     pass.end();
     this.submit(enc);
   }
@@ -618,6 +613,12 @@ export class FluidInputs extends FluidPasses {
     return true;
   }
 
+  /** A gap change by a cubic (upsampleCubic, PLAN 18a-15): a solved plate, smooth, the bilinear drew it in facets. */
+  private raiseGapLay(pass: GPUComputePassEncoder, kind: 'sheet' | 'glass'): void {
+    const { cpu, full } = this.gapLay[kind]!;
+    if (this.sheetBilinear || !this.splatRun(pass, 'upsampleCubic', R32, [cpu, full], this.N)) this.upsample(pass, cpu, full);
+  }
+
   private upsample(pass: GPUComputePassEncoder, src: GPUTexture, dst: GPUTexture): void {
     this.splatRun(pass, 'upsampleDelta', dst.format, [src, dst], this.N);
   }
@@ -699,13 +700,17 @@ export class FluidInputs extends FluidPasses {
    * edge can be read there (squeezeUpdate's palmShare). Records lay at the
    * solver's own cells and the grid still holds the last hand's, so they
    * bring a blank.
+   *
+   * `lays`: which gap changes came up with it (squeezeUpdate's A.a.z): 1 the
+   * rhythm sheet's, 2 the glass's, 3 both.
    */
-  private foldDeltas(pass: GPUComputePassEncoder, sheet = false, fullRes = true, handsLaid = false): void {
+  private foldDeltas(pass: GPUComputePassEncoder, lays = 0, fullRes = true, handsLaid = false): void {
     const hands = handsLaid ? this.cpuVelTex : this.blank('rgba');
     this.foldDye(pass, true, fullRes);
     this.primeMixGap(pass, this.thinLive);
-    if (sheet) this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, this.deltaVelTex, this.sheetTex!, hands], this.arg('squeeze delta sheet', [1, this.thinArg(), 1, 0]));
-    else this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, this.deltaVelTex, this.blank('r'), hands], this.arg('squeeze delta', [1, this.thinArg(), 0, 0]));
+    const none = this.blank('r'), y = this.thinArg();
+    const sheet = lays & 1 ? this.gapLay.sheet!.full : none, glass = lays & 2 ? this.gapLay.glass!.full : none;
+    this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, this.deltaVelTex, sheet, hands, glass], this.arg(y > 1.5 ? 'squeeze delta, no dent' : 'squeeze delta', [1, y, lays, 0]));
     this.squeeze.swap();
   }
 
@@ -1903,7 +1908,7 @@ export class FluidInputs extends FluidPasses {
     this.lastCurve = s.lastCurve;
     this.lastGroove = s.lastGroove;
     this.thinLive = s.thinLive;
-    this.dentStale = true; // the picture's dent has no hand on it now
+    this.dropGlass(); // the picture's dent has no hand on it now
     this.hsPrimed = s.hsPrimed;
     this.phaseGapPrimed = s.phaseGapPrimed;
     this.mixGapPrimed = false;

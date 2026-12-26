@@ -448,8 +448,28 @@ export class FluidCore {
    * holder has let go.
    */
   protected dentStale = true;
-  /** Nothing holds the glass down: the next update starts its dent from none (sim/gapLays.ts). */
-  dentsAtRest(): void { this.dentStale = true; }
+  /**
+   * The glass's change of dent waiting for the next flush (gap units, negative
+   * closes), on the CPU's grid. Its own lay and not the rhythm sheet's: what
+   * comes through here is held (squeezeUpdate's dent), and the spring pulls
+   * the film to rest less it; the sheet's change is not, and springs to rest
+   * as it always has.
+   */
+  protected glassGap: Float32Array | null = null;
+  protected glassLaid = false;
+  /** Lay the glass's change of dent: `add` adds it to the grid handed to it and says how many cells it laid, 0 for none (sim/gapLays.ts). */
+  layGlass(add: (out: Float32Array) => number): number {
+    const cells = add(this.glassGap ??= new Float32Array(this.L * this.L));
+    if (cells > 0) this.glassLaid = true;
+    return cells;
+  }
+  /** Drop a lay that has not landed, and the dent with it: another plate's. */
+  protected dropGlass(): void {
+    if (this.glassLaid) { this.glassGap!.fill(0); this.glassLaid = false; }
+    this.dentStale = true;
+  }
+  /** Nothing holds the glass down: the next update starts its dent from none (sim/gapLays.ts). Not while a lay waits, which would then land on a dent already forgotten. */
+  dentsAtRest(): void { if (!this.glassLaid) this.dentStale = true; }
   /** squeezeUpdate's A.a.y: 0 the old plate, 1 a thin gap, 2 a thin gap whose dent starts from none. */
   protected thinArg(): number {
     if (!this.thinLive) return 0;
@@ -647,9 +667,18 @@ export class FluidCore {
   protected breathTex: GPUTexture | null = null;
   /** Whether the next step has a breath on it: laid each step the wind blows, gone the step after, as the hands are. */
   protected breathLive = false;
-  /** The rhythm sheet's change this step (applyDeltas' `sheet`, lib/sheet.ts), on the CPU's grid and on the solver's, made at the first kick it lays. */
-  protected cpuSheetTex: GPUTexture | null = null;
-  protected sheetTex: GPUTexture | null = null;
+  /** The gap changes laid this step, on the CPU's grid and on the solver's, each made at the first lay: the rhythm sheet's (applyDeltas' `sheet`, lib/sheet.ts) and the glass's (layGlass). */
+  protected readonly gapLay: Record<'sheet' | 'glass', { cpu: GPUTexture; full: GPUTexture } | null> = { sheet: null, glass: null };
+  /** One of them up to the card. */
+  protected uploadGapLay(kind: 'sheet' | 'glass', change: Float32Array): void {
+    let t = this.gapLay[kind];
+    if (!t) {
+      const usage = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST;
+      const make = (label: string, size: number) => this.disposer.track(this.device.createTexture({ label, size: [size, size], format: R32, usage }));
+      t = this.gapLay[kind] = { cpu: make(`${kind} (cpu)`, this.L), full: make(kind, this.N) };
+    }
+    this.uploads.write(this.device.queue, t.cpu, change, 4, null, this.L);
+  }
   protected blankRGBA: GPUTexture | null = null;
   /** Scratch for the vorticity and the ferrofluid's chemical potential. */
   protected scratchR: GPUTexture | null = null;
@@ -1154,6 +1183,7 @@ export class FluidCore {
   /** Reset JS-side per-plate flags and sub-plates to a clean state (shared by `clear` and `clearSlice`). */
   protected resetClearFlags(): void {
     this.heatSeconds = 0;
+    this.dropGlass();
     // A wiped plate has no print: it is rebuilt from the dye and the reaction
     // on the next deposit, and until then the plate shows the (empty) dye.
     this.printLive = false;
@@ -1217,8 +1247,8 @@ export class FluidCore {
    */
   protected layGapRest(pass: GPUComputePassEncoder): void {
     const rest = this.arg('gap rest', [0, 0, 0, 1]);
-    this.run(pass, 'squeezeUpdate', this.squeeze.a, [this.squeeze.b, this.deltaVelTex, this.deltaVelTex, this.deltaVelTex], rest);
-    this.run(pass, 'squeezeUpdate', this.squeeze.b, [this.squeeze.a, this.deltaVelTex, this.deltaVelTex, this.deltaVelTex], rest);
+    this.run(pass, 'squeezeUpdate', this.squeeze.a, [this.squeeze.b, this.deltaVelTex, this.deltaVelTex, this.deltaVelTex, this.deltaVelTex], rest);
+    this.run(pass, 'squeezeUpdate', this.squeeze.b, [this.squeeze.a, this.deltaVelTex, this.deltaVelTex, this.deltaVelTex, this.deltaVelTex], rest);
   }
 
   /** Wipe the plate: no dye, no motion, the gap at rest. */
