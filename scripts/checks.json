@@ -3482,7 +3482,8 @@
         "before the card is asked for nothing. In Chromium: the projector window (CastDisplay,",
         "bundled from source with a green plate stood in, and a clip the check records itself) as",
         "receiver and as mirror, photographed: the show, then the whole card on black, silent and",
-        "running, then the show again; a clip that cannot play leaves the show up; both windows",
+        "running, then the show again; a clip that cannot play leaves the show up and",
+        "the next press, with the clip there again, brings the card; both windows",
         "without the layer red on the same probe. That the native wall really shows it is",
         "`npm run macshell`, on a Mac. About half a minute."
       ]
@@ -9531,15 +9532,16 @@
     {
       "name": "A quick second press of Stand by takes the card down again",
       "shard": "browser3",
-      "run": "node scripts/standbypress.mjs --owed=pad,bar,panel,frozen,retry",
+      "run": "node scripts/standbypress.mjs",
       "timeout": 5,
       "why": [
         "PLAN 54r-0c-2e: the pad, Load-in's bar and the Live Show panel pressed",
-        "twice 120 ms apart, with the clip served half a second late. Owed until",
-        "built: the card ends down (pad, bar, panel), 'on' asked twice leaves",
-        "the clip playing and not frozen (frozen, 2f), and a clip that failed",
-        "to load plays at the next press (retry, 2g). Controls: slow presses",
-        "put it up and take it down, and the second press falls in the gap."
+        "twice 120 ms apart, with the clip served half a second late. The card",
+        "ends down (pad, bar, panel), 'on' asked twice leaves the clip playing",
+        "and not frozen (2f), a clip that failed to load plays at the next press",
+        "(2g), and the phone's pill sends 'off' for a second tap made before the",
+        "show has answered. Controls: slow presses put it up and take it down,",
+        "and the second press falls in the gap."
       ]
     },
     {

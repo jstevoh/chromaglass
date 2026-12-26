@@ -23,7 +23,9 @@
  *              card, a cast tab that joins then does too, and a network
  *              display is sent the same over the relay.
  *   silent     the wall's copy of the clip makes no sound in the room.
- *   no clip    a clip that cannot play leaves the plate up, not a black wall.
+ *   no clip    a clip that cannot play leaves the plate up, not a black wall,
+ *              and the next press, with the clip there again, puts the card up
+ *              (54r-0c-2g: the wall keeps one video element as the desk does).
  *   Metal      `metalProjector.ts` over a stand-in for the Mac app's bridge:
  *              the app is asked on a press while its wall is open, and as a
  *              wall opens with the card already on; never with no wall open,
@@ -268,9 +270,17 @@ try {
     const g = await glass(page);
     const asked = await page.locator('[data-testid=wall-standby] video').count();
     check('a clip that cannot play leaves the show on the wall, not black', asked === 1 && plate(g), `asked for the clip ${asked === 1}; the show is ${pct(g.show)} of the glass`);
+    await send({ type: 'standby', on: false });
+    await page.waitForTimeout(300);
+    clip = made;
+    await send({ type: 'standby', on: true });
+    await upAt(page);
+    await page.waitForTimeout(300);
+    const next = await glass(page);
+    check('the next press, with the clip there again, puts the card on the wall (54r-0c-2g)', whole(next), `the card is ${pct(next.card)} of the glass, the show ${pct(next.show)}`);
+    await send({ type: 'standby', on: false });
     await page.close();
   }
-  clip = made;
 
   const walls = [['a receiver (a TV, a cast tab)', await receiverOf('/cast.html')], ['the projector\'s window', await mirrorOf('/cast.html')]];
   // One after the other: a message on the channel reaches every wall open, and a hidden tab's clip may be held.
