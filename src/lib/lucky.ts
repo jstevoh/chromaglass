@@ -265,8 +265,8 @@ export function luckyLook(
     edgeRelief: rand() * 0.8,
     // Air one roll in five, and a few bubbles when it comes, not the plate
     // full: a roll is not a look made for air (PLAN 33q-4). It was four in
-    // five at 0.2 to 1.
-    bubbles: rand() < 0.8 ? 0 : 0.1 + rand() * 0.2,
+    // five at 0.2 to 1. Halved again on 2026-12-26 ("fewer and quieter", sim/lookAir.ts).
+    bubbles: rand() < 0.8 ? 0 : 0.05 + rand() * 0.1,
     plateRock: rand() * 0.9,
     layerScaleVariety: rand(),
     macroSync: rand(),
