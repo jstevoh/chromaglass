@@ -316,7 +316,33 @@ node ~/cg-scratch/bin/maclock.mjs run --label "<what>" --priority reading -- <co
 It stands at the front of the film line, show jobs before readings before films, first
 come first served within a class, and a shard about to take the Mac lets it in first, for
 up to 45 minutes and whatever its length (`scripts/filmturn.mjs`). Nothing running is
-ever interrupted: a job that arrives while a shard runs goes first when that shard ends. To go back to one runner, stop just `~/actions-runner-2`. To remove one for
+ever interrupted: a job that arrives while a shard runs goes first when that shard ends.
+
+A job of five minutes or less says that instead, and need not wait behind the films:
+
+```bash
+node ~/cg-scratch/bin/maclock.mjs run --label "<what>" --short -- <command>
+```
+
+It goes ahead of the long jobs in line, and is stopped at five minutes, which is what makes
+that fair. Short jobs may use ten minutes between two long ones; then the next long one goes,
+and the turn begins again after it. A job that has waited four hours, long or short, goes
+ahead of the readings too, so nothing waits for ever; only a show job goes before it.
+
+A long job that is made of pieces can let others in where it does no harm, between two films
+and never inside a reading of speed. From a script it runs `node
+~/cg-scratch/bin/maclock.mjs offer`; a harness calls `offerTurn()`. With nobody to let in it
+returns at once: a short job is let in only when ten minutes have passed since the long one
+began or last gave a turn, a show job at any time. Otherwise it returns when the Mac is this
+job's again, ahead of every other long one, and the time given away is not counted against
+its `--timeout`. If it exits with an error the Mac was not given back: stop there.
+
+`~/cg-scratch/film-holds.log` has one line for every hold and every wait: when it ended, how
+long it waited and held, its class, how it ended, and its label. `maclock.mjs` needs
+`macturns.mjs` in the same folder for all of this; alone it keeps the older order. Old and new
+copies can stand in one line.
+
+To go back to one runner, stop just `~/actions-runner-2`. To remove one for
 good: in its folder `./svc.sh uninstall`, then `./config.sh remove --token <token>` with
 the token from the repository's Settings → Actions → Runners.
 

@@ -4,16 +4,16 @@
  * (PLAN 54r-4f)
  *
  *   npm run gpuladder
- *   npm run gpuladder -- --owed=last   # what main runs until the ladder outlasts the refusal
  *
  * When the GPU process crashes twice close together, Chrome refuses the page
  * an adapter for 120.2 s from the second crash (measured 2026-12-25, a real
  * crash of the real process) and then hands one out as if nothing had
- * happened. The show asks again after 1, 2, 4, 8, 16, 30, 30 and 30 s
- * (engine/start.ts): 121 s, so it gets its device back with 0.8 s to spare.
+ * happened. The show used to ask again after 1, 2, 4, 8, 16, 30, 30 and 30 s
+ * (engine/start.ts): 121 s, so it got its device back with 0.8 s to spare.
  * And when the device before the second crash had also been lost young, the 1 s
- * ask is already spent on that loss, the asks end at 120.0 s, and the show
- * lands on "The GPU stopped" a fifth of a second before the GPU is there.
+ * ask was already spent on that loss, the asks ended at 120.0 s, and the show
+ * landed on "The GPU stopped" a fifth of a second before the GPU was there.
+ * A ninth ask, 30 s after the eighth, is what this holds in place.
  *
  * What runs here is the engine's own `startDevice`, whole: its request
  * (gpu/device.ts), its loss handler, its count of tries, its timers. Only the
@@ -29,13 +29,14 @@
  * page with the buttons still has to come, inside 200 s.
  *
  * Whoever lengthens the ladder: `scripts/crash.mjs` section 6 spells out the
- * waits it expects to read in the log ("2 4 8 16 30 30 30"), so a ninth ask
+ * waits it expects to read in the log ("2 4 8 16 30 30 30 30"), so a tenth ask
  * turns that line red until it says so too.
  *
  * A GPU that never answers is a slower road to the same page: each ask costs
  * the 10 s it is given (gpu/device.ts) on top of its wait. It has its own line.
  *
- * `--owed=last` is strict both ways: passing while owed fails the run, and
+ * `--owed=last` is how main ran it until the ninth ask was built (PLAN 54r-4f).
+ * It is strict both ways: passing while owed fails the run, and
  * once the ladder's last ask is anywhere but at 120.0 s a miss fails it too.
  */
 // The solver's modules read WebGPU's flag globals as they load, so those are made first and the engine is loaded after.

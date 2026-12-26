@@ -100,10 +100,10 @@ check('CHROMAGLASS_NO_UPDATES switches it off', !!updatesOff({ packaged: true, e
 check('the GitHub feed gives the newest release\'s .dmg', downloadUrl(RELEASE, null) === `${RELEASES}ChromaGlass-mac-arm64.dmg`, downloadUrl(RELEASE, null));
 check('a feed of its own gives that feed\'s .dmg', downloadUrl(RELEASE, 'http://127.0.0.1:9/feed') === 'http://127.0.0.1:9/feed/ChromaGlass-mac-arm64.dmg');
 check('a release that lists no .dmg still gives the fixed name', downloadUrl({ version: '2.0.0', files: [{ url: 'a.zip' }] }, null) === `${RELEASES}${DMG}`);
-for (const bad of ['https://example.com/ChromaGlass.dmg', 'http://github.com/jstevoh/chromaglass/releases/x.dmg', 'file:///Applications/x.dmg', 'https://github.com/someone/else/releases/x.dmg']) {
+for (const bad of ['https://example.com/ChromaGlass.dmg', 'http://github.com/jstevoh/chromaglass-releases/releases/x.dmg', 'file:///Applications/x.dmg', 'https://github.com/someone/else/releases/x.dmg', 'https://github.com/jstevoh/chromaglass/releases/x.dmg']) {
   check(`a release that names another address opens the fixed link instead (${bad.split(':')[0]}, ${new URL(bad).host || 'no host'})`, downloadUrl({ version: '2.0.0', files: [{ url: bad }] }, null) === `${RELEASES}${DMG}`, downloadUrl({ version: '2.0.0', files: [{ url: bad }] }, null));
 }
-check('a whole address under this repo\'s releases is kept', downloadUrl({ version: '2.0.0', files: [{ url: 'https://github.com/jstevoh/chromaglass/releases/download/desktop-v2.0.0/ChromaGlass-mac-arm64.dmg' }] }, null).endsWith('desktop-v2.0.0/ChromaGlass-mac-arm64.dmg'));
+check('a whole address under the downloads repository\'s releases is kept', downloadUrl({ version: '2.0.0', files: [{ url: 'https://github.com/jstevoh/chromaglass-releases/releases/download/desktop-v2.0.0/ChromaGlass-mac-arm64.dmg' }] }, null).endsWith('desktop-v2.0.0/ChromaGlass-mac-arm64.dmg'));
 check('with the check\'s feed, an address off the feed gives the feed\'s fixed link', downloadUrl({ files: [{ url: 'https://example.com/x.dmg' }] }, 'http://127.0.0.1:9/') === `http://127.0.0.1:9/${DMG}`);
 
 // --- Ad hoc (today): it says so, and the performer downloads -----------------
@@ -444,7 +444,7 @@ const cfg = require(cfgPath);
 if (prevVersion === undefined) delete process.env.DESKTOP_VERSION; else process.env.DESKTOP_VERSION = prevVersion;
 const dmgName = cfg.dmg?.artifactName?.replace('${arch}', 'arm64').replace('${ext}', 'dmg');
 check('the build names the .dmg as the app and the site expect', dmgName === DMG && MAC_DOWNLOAD_URL === `${RELEASES}${DMG}`, `${dmgName} · ${MAC_DOWNLOAD_URL}`);
-check('the build points the app at this repo\'s releases', cfg.publish?.provider === 'github' && cfg.publish.owner === 'jstevoh' && cfg.publish.repo === 'chromaglass' && RELEASES.startsWith(`https://github.com/${cfg.publish.owner}/${cfg.publish.repo}/releases/`));
+check('the build points the app at the public downloads repository\'s releases', cfg.publish?.provider === 'github' && cfg.publish.owner === 'jstevoh' && cfg.publish.repo === 'chromaglass-releases' && RELEASES.startsWith(`https://github.com/${cfg.publish.owner}/${cfg.publish.repo}/releases/`));
 check('a release\'s version is the one the workflow gives', cfg.extraMetadata?.version === '1.3.777');
 check('the build says whether it was signed', typeof cfg.extraMetadata?.chromaglass?.signed === 'boolean');
 check('updates.js is packed', cfg.files.includes('updates.js'));

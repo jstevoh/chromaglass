@@ -212,7 +212,7 @@ async function draw(page, scene) {
     lab.addDye(dye);
     lab.flush(dt);
     await lab.step(1, { ...still, bubbleClear: 0 });
-    const px = await lab.render(o.SIZE, { lampGround: 1 }, { zoom: o.ZOOM, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 0.51 });
+    const px = await lab.render(o.SIZE, { lampGround: 1, bubbleGlow: 0, bubbleTint: 0 }, { zoom: o.ZOOM, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 0.51 });
     return { px: Array.from(new Uint8ClampedArray(px)), u, v };
   }, { ...scene, N, SIZE, ZOOM, CELLS, APART });
 }

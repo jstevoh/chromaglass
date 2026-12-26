@@ -87,7 +87,7 @@ try {
   r = await page.evaluate(async ({ N, S, B, ZOOM, EDGE_ZOOM, EDGE_SHIFT, BALL, BALL_X }) => {
     await lab.create(N);
     const cam = { time: 3, macroAmount: 1, zoom: ZOOM, cx: 0.5, cy: 0.5, bubbles: 1 };
-    const base = { bubbles: 1, lampGround: 1, lightPlay: 0 };
+    const base = { bubbles: 1, lampGround: 1, lightPlay: 0, bubbleGlow: 0, bubbleTint: 0 };
     const shot = async (over, c = cam) => Array.from(await lab.render(S, { ...base, ...over }, c));
     // The lamp through clear water, no dye and no bubble: line 1's reference.
     const clear = await shot({});

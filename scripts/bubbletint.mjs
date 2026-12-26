@@ -77,7 +77,7 @@ const read = await page.evaluate(async ({ bubbles, dials, DISH, MIDDLE, RING, AN
   // blue apart by what the other two read. That is a grade laid over the finished light, so a law
   // about light one channel at a time cannot be read through it: at 1.35 red's middle read .877
   // where the light was .739, and .739 is dyed^0.42. The boost is off here, and nothing else is.
-  const shot = async (s, b, view = {}) => new Uint8ClampedArray(await lab.render(SIZE, { lampGround: 1, saturationBoost: 1, ...s }, { zoom: 4, macroAmount: 0, view: true, cx: b.u, cy: b.v, bubbles: 0.8, keepPlate: true, ...view }));
+  const shot = async (s, b, view = {}) => new Uint8ClampedArray(await lab.render(SIZE, { lampGround: 1, saturationBoost: 1, bubbleGlow: 0, bubbleTint: 0, ...s }, { zoom: 4, macroAmount: 0, view: true, cx: b.u, cy: b.v, bubbles: 0.8, keepPlate: true, ...view }));
   /** Mean linear light of each color where the mask says, distances in millimetres from the bubble's middle. */
   const mean = (p, mask) => {
     const sum = [0, 0, 0]; let n = 0;

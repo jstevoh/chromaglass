@@ -21,6 +21,7 @@ import type { SectionKind } from './songShows';
 import { parseSongRef, type SongRef } from './songRef';
 import { PACE_MOMENTS, type PaceMoment, type StagePace } from './scenePacing';
 import { registerSavedPresetOrigin } from './plateAreas.ts';
+import { BUBBLE_DIAL_DEFAULTS } from './bubbleDials.ts';
 
 export const PRESET_FORMAT = 'chromaglass-preset';
 export const SEQUENCE_FORMAT = 'chromaglass-sequence';
@@ -93,7 +94,19 @@ export const USER_PRESETS_KEY = 'chromaglass-user-presets';
   (`withPalmStrokeOnce`); from 7 on it keeps what it was saved with, 0.02
   included, since by then it is a stroke the owner set.
 */
-export const PRESET_VERSION = 7;
+/*
+  And 8 since a show opens with Bubble Glow at 0.5 and Bubble Tint at 0.7
+  (PLAN 38h-16bk). The owner found bubbles too distracting and picked both
+  from the film (lib/bubbleDials.ts has the numbers). A look keeps every
+  setting, so one saved while the dials opened at 0 says 0 without anyone
+  having chosen it, exactly as Thin Gap's did, and the owner's own looks would
+  have kept the white discs. It cannot be told by date either: opening the
+  library fills in the keys a look lacks and the next save writes them all
+  back, so a look from October can carry the 0 too. Read before version 8, a
+  dial at 0 or missing takes the new default and one turned up keeps its
+  value; from 8 on 0 stays 0, since by then it is a choice.
+*/
+export const PRESET_VERSION = 8;
 
 export interface UserPreset {
   format: typeof PRESET_FORMAT;
@@ -237,7 +250,8 @@ export function upgradeSaved(p: UserPreset): UserPreset {
  * off only as the old default, the music's stir cord if it was saved
  * before there was one (3), and the music's other cords likewise (4), moved
  * onto the beat (5), Plate Spin's spin cord if it had a rotation route (6),
- * and the kick's palm at its slower stroke (7). A look saved at this version comes back untouched.
+ * the kick's palm at its slower stroke (7), and Bubble Glow and Bubble Tint on
+ * if they were off only as the old default (8). A look saved at this version comes back untouched.
  */
 function readAsNow(version: unknown, settings: VisualizerSettings): VisualizerSettings {
   const v = Number(version);
@@ -248,6 +262,9 @@ function readAsNow(version: unknown, settings: VisualizerSettings): VisualizerSe
   if (!(v >= 5) && s && typeof s === 'object') s = withBeatHandsOnce(s);
   if (!(v >= 6) && s && typeof s === 'object') s = withSpinCordOnce(s);
   if (!(v >= 7) && s && typeof s === 'object') s = withPalmStrokeOnce(s);
+  if (!(v >= 8) && s && typeof s === 'object') {
+    s = { ...s, bubbleGlow: s.bubbleGlow || BUBBLE_DIAL_DEFAULTS.bubbleGlow, bubbleTint: s.bubbleTint || BUBBLE_DIAL_DEFAULTS.bubbleTint };
+  }
   return s;
 }
 
