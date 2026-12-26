@@ -116,6 +116,9 @@ function selftest() {
   const pro = runner('owner-mac-b', 'online', false, 'owner-mac', 'owner-mac-b');
   const free = Date.parse('2026-12-25T13:00:00Z'); // 5 AM Pacific on a day with no hold on either Mac
   const both = { 'owner-mac-a': ['sound', 'logic'], 'owner-mac-b': ['sound2'] };
+  const third = runner('owner-mac-c', 'online', false, 'owner-mac-c');
+  const lane3 = { githubRunner: 'owner-mac-c', held: false, holdDates: [] };
+  const spare = { 'owner-mac-c': ['sound2'], 'owner-mac-a': ['sound2'] };
   const cases = [
     // [what, input, the map, a word one of the notes must hold (or none)]
     ['both Macs free and online', { want: both, runners: [air, pro], now: free }, { sound: 'owner-mac-a', logic: 'owner-mac-a', sound2: 'owner-mac-b' }, 'run there'],
@@ -129,7 +132,13 @@ function selftest() {
     ['the MacBook Pro offline', { want: both, runners: [air, { ...pro, status: 'offline' }], now: free }, { sound: 'owner-mac-a', logic: 'owner-mac-a' }, 'offline'],
     ['the Air\'s hold date', { want: both, runners: [air, pro], now: Date.parse('2026-12-26T19:00:00Z') }, { sound2: 'owner-mac-b' }, '2026-12-26'],
     ['11 PM before a dress day: a part that waited its turn would reach it', { want: both, runners: [air, pro], now: Date.parse('2026-12-28T07:00:00Z') }, { sound: 'owner-mac-a', logic: 'owner-mac-a' }, '2026-12-28'],
-    ['a Mac the calendar does not know', { want: { 'owner-mac-c': ['sound'] }, runners: [runner('owner-mac-c', 'online', false, 'owner-mac-c')], now: free }, {}, '0 lanes'],
+    ['a Mac the calendar does not know', { want: { 'owner-mac-x': ['sound'] }, runners: [runner('owner-mac-x', 'online', false, 'owner-mac-x')], now: free }, {}, '0 lanes'],
+    // The third Mac (50h-19) is only there when its own rules let it be, so it
+    // is named first and the Macs that are always on stand behind it: online
+    // it takes the part, and any other night the next label does.
+    ['the third Mac awake: it takes the part named under two Macs', { want: spare, runners: [air, third], now: free, cal: { ...cal, third: lane3 } }, { sound2: 'owner-mac-c' }, 'run'],
+    ['the third Mac asleep or in use: the next Mac takes it', { want: spare, runners: [air, { ...third, status: 'offline' }], now: free, cal: { ...cal, third: lane3 } }, { sound2: 'owner-mac-a' }, 'offline'],
+    ['no Mac online: GitHub\'s Linux takes it', { want: spare, runners: [{ ...air, status: 'offline' }, { ...third, status: 'offline' }], now: free, cal: { ...cal, third: lane3 } }, {}, 'stays on GitHub'],
     ['a part that draws', { want: { 'owner-mac-a': ['lab2', 'browser', 'sound'] }, runners: [air, pro], now: free }, { sound: 'owner-mac-a' }, 'Metal'],
     ['a part that is not one', { want: { 'owner-mac-a': ['sounds'] }, runners: [air, pro], now: free }, {}, 'not a Measure part'],
     ['one part asked of both Macs', { want: { 'owner-mac-a': ['sound'], 'owner-mac-b': ['sound'] }, runners: [air, pro], now: free }, { sound: 'owner-mac-a' }, 'runs once'],
@@ -151,6 +160,9 @@ function selftest() {
   // The real files: every lane names a runner, and the node parts exist.
   const real = Object.values(lanes());
   say(real.length >= 2 && real.every((l) => typeof l.githubRunner === 'string' && l.githubRunner), 'scripts/maclanes.json names a runner for every lane');
+  // The label both Macs share also takes the signing job (desktop.yml), so the
+  // third Mac must be reachable by a name of its own and nothing else.
+  say(lanes().third?.githubRunner === 'owner-mac-c' && new Set(real.map((l) => l.githubRunner)).size === real.length, 'the third Mac has a lane, and no two lanes name one runner');
   const measure = JSON.parse(readFileSync(new URL('./checks.json', import.meta.url), 'utf8')).shards?.measure ?? [];
   say(['logic', 'sound', 'sound2'].every((p) => measure.includes(p) && !draws(p)), 'logic, sound and sound2 are Measure parts and none of them draws');
   // checks.yml is where the map is used: a home part never on a pull request,

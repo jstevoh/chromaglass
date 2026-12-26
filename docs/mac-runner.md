@@ -206,6 +206,19 @@ queued parts off the Macs.)
   not reniced or paused. The busy gate does not count the turn the part itself holds as
   another film (PLAN.md 50h-4g): the first real run, the sweep of 2026-12-25, waited 38
   minutes for its turn on the Air and then gave up on its own lock with nothing measured.
+- **A third Mac, when it is there.** Its lane is `third` and its runner's name and only label
+  is `owner-mac-c` (PLAN.md 50h-19). It never carries the shared `owner-mac`: jobs that sign
+  the app ask for that one. It is a small machine that people use, so its own rules start and
+  stop the runner: on the charger, nobody using it, memory and disk to spare, and never while
+  the repository is public. Between times it is offline, which the probe already treats as
+  "send the part elsewhere". Name it first and an always-on Mac second,
+  `{"owner-mac-c":["sound2"],"owner-mac-a":["sound2"]}`: the part goes to it when it is
+  online, to the Air when it is not, to GitHub's when neither is. Its hook is narrower than
+  the script here: main's `sweep.yml`, by its schedule or by hand, and nothing else. No GPU
+  shard goes to it: `scripts/macrunner.mjs` asks for the MacBook Pro's lane by name. One gap
+  stays: a Mac that goes offline after the probe leaves that part in GitHub's queue, and the
+  night's sweep waits on it (up to a day) until the run is cancelled or the Mac is back. No
+  pull request and no deploy waits on the sweep.
 - **The hook must be main's.** A Mac whose job-started hook is older than the nightly
   sweep refuses `sweep.yml`: run `bash scripts/macrunner-setup.sh --dry`, then without
   `--dry`, from main before the first night.
