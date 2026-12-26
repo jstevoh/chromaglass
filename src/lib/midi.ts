@@ -626,6 +626,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'cells',           label: 'Plate Cells',      min: 0, max: 1 },
   { key: 'bubbles',         label: 'Bubbles',          min: 0, max: 1 },
   { key: 'bubbleMelt',      label: 'Bubble Melt',      min: 0, max: 1 },
+  { key: 'bubbleFizz',      label: 'Fizz',             min: 0, max: 1 },
   { key: 'bubbleWobble',    label: 'Bubble Wobble',    min: 0, max: 1 },
   { key: 'bubbleDrift',     label: 'Bubble Drift',     min: 0, max: 1 },
   { key: 'bubbleRaft',      label: 'Bubble Raft',      min: 0, max: 1 },
@@ -794,6 +795,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'soapFilmAngle',   label: 'Film Angle',       min: 0, max: 70 },
   { key: 'soapFilmTilt',    label: 'Frame Tilt',       min: 0, max: 90 },
   { key: 'soapFilmLamp',    label: 'Film Lamp',        min: 1, max: 64 },
+  { key: 'soapFilmElastic', label: 'Film Stretch',     min: 0, max: 100 },
   { key: 'soapFilmThin',    label: 'Thinner Film',     min: 0, max: 300 },
   // The water's glow (PLAN 48c): how bright, the shear it fires at, how fast it refills.
   { key: 'glow',            label: 'Glow',             min: 0, max: 2 },

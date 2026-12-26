@@ -231,6 +231,9 @@ const NOT_THE_LOOK = new Set([
   // Bubble Melt (PLAN 38b-2): its first step off zero is a million times
   // nature, so a nudge would start a look's bubbles melting by themselves.
   'bubbleMelt',
+  // Fizz: the same. Off is a liquid with no gas in it, and a look that was
+  // built still would start to bubble over by itself at the first nudge.
+  'bubbleFizz',
   // Bubble Wobble (PLAN 38h-16ax): off is a plate whose merges and pops are quiet,
   // and Evolve walking off it would set bubbles pulling the eye by themselves.
   'bubbleWobble',
@@ -253,7 +256,7 @@ const NOT_THE_LOOK = new Set([
     it (a granulation glide drawn the length of its reach in 6 s) and 4.20
     without (PLAN 10-8d-3).
   */
-  'soapFilm', 'soapFilmRate', 'soapFilmAngle', 'soapFilmTilt', 'soapFilmLamp', 'soapFilmThin',
+  'soapFilm', 'soapFilmRate', 'soapFilmAngle', 'soapFilmTilt', 'soapFilmLamp', 'soapFilmElastic', 'soapFilmThin',
   /* The water's glow (PLAN 48c) is a light the look turns on, not a tint to drift. */
   'glow', 'glowShear', 'glowRecharge',
   /*
