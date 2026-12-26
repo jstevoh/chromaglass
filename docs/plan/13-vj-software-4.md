@@ -20,6 +20,8 @@ The open native-app items on the launch path (tier N) are in [`60-native-app.md`
   - 2026-12-19, #2006: its SPIR-V line is still its own thread's; this PR does not touch it.
   - 2026-12-18, #2097: the stray SPIR-V line on llvmpipe came back once in two cloud runs here.
   - 2026-12-19, #2097: its SPIR-V line is still its own thread's; this PR does not touch it.
+  - 2026-12-18, #2332: the stray SPIR-V line on llvmpipe came back once in two cloud runs here.
+  - 2026-12-19, #2332: its SPIR-V line is still its own thread's; this PR does not touch it.
 
 - **13-native-6b-14f** (S, open): a resize during a Record take (13-native-9) remakes the
   surfaces under a recorder made at the old size, and the held indices point at the old set;
@@ -37,6 +39,15 @@ The open native-app items on the launch path (tier N) are in [`60-native-app.md`
   - 2026-12-19, #2097: its line "off until 13-native-6g" is now "on by default where the app   carries the helper; the page's plate where it does not, where the performer unticked it, or   in a build whose helper failed".
   - 2026-12-19, #2097: the native app on Metal is now the only Mac path after the launch; Gate A's   items moved from tier G into N (2026-12-19).
   - 2026-12-24, #2097: group E, a few odd ones, out of the set until the shows are played:   13-native-6b-3d, 13-native-6b-12, 13-native-6b-14f, 13-native-6b-24, 54r-0c-3, 54p-2 and   55-22. The first five are still covered by a family key (13-native-6, 54n-2, 54r), so the   set's block names them, with 54n-2b and 54n-2d, on a line that starts "After the shows";   the picker reads that line and gives those ids no tier.
+  - 2026-12-19, #2332: the switch exists (debug, next launch); 6g makes it the default.
+  - 2026-12-19, #2332: the wall is in; the switch can go on by default (6g) once 6c-2 has an   answer for Preview.
+  - 2026-12-19, #2332: its line "off until 13-native-6g" is now "on by default where the app   carries the helper; the page's plate where it does not, where the performer unticked it, or   in a build whose helper failed".
+  - 2026-12-19, #2332: the native app on Metal is now the only Mac path after the launch; Gate A's   items moved from tier G into N (2026-12-19).
+  - 2026-12-24, #2332: group E, a few odd ones, out of the set until the shows are played:   13-native-6b-3d, 13-native-6b-12, 13-native-6b-14f, 13-native-6b-24, 54r-0c-3, 54p-2 and   55-22. The first five are still covered by a family key (13-native-6, 54n-2, 54r), so the   set's block names them, with 54n-2b and 54n-2d, on a line that starts "After the shows";   the picker reads that line and gives those ids no tier.
+
+- **13-native-6c-11** (S, Claude, open) the need for 13-native-6c-2 has been tried five times on the
+  MacBook Pro and never read, each time for a fault since fixed (6b-14l, 6b-25, 6b-29). It should be
+  the first thing run on the next free slot there, with what this entry answers left out of it.
 
 - **13-native-9b-2** (S, open): a portrait clip (9:16) is not cut from the app's take: under
   the Metal plate Record makes the landscape take only. The crop belongs in `SurfaceRecorder`
@@ -54,6 +65,7 @@ The open native-app items on the launch path (tier N) are in [`60-native-app.md`
   readers of two taps; one tap for both would keep a take and the stream in step.
   - 2026-12-24, #2065: one tap for the take and the stream is still open; the stream's sound   is still the page's.
   - 2026-12-24, #2097: one tap for the take and the stream is still open; the stream's sound   is still the page's.
+  - 2026-12-24, #2332: one tap for the take and the stream is still open; the stream's sound   is still the page's.
 
 - **13-native-9c-2** (S, Claude, open) the stand-by card goes to the app as a JPEG every tick
   (about 30 a second per output, near 6 MB/s at 1080p over the bridge); the app should play
@@ -75,6 +87,7 @@ The open native-app items on the launch path (tier N) are in [`60-native-app.md`
   Core Image's extended-sRGB to HLG mapping may put page white at the wrong level.
   - 2026-12-24, #2065: the HLG take's white is still open; this stream is SDR whatever the surfaces'   format, so a half-float surface is tone-mapped by Core Image's working space, not by 9d's rule.
   - 2026-12-24, #2097: the HLG take's white is still open; this stream is SDR whatever the surfaces'   format, so a half-float surface is tone-mapped by Core Image's working space, not by 9d's rule.
+  - 2026-12-24, #2332: the HLG take's white is still open; this stream is SDR whatever the surfaces'   format, so a half-float surface is tone-mapped by Core Image's working space, not by 9d's rule.
 - **13-native-speed**: the Mac's web engine against Chromium on the same looks, frame and
   step times side by side. If it is slower by more than a tenth, stage 1 stays a second
   download and 13-native-6 moves up.

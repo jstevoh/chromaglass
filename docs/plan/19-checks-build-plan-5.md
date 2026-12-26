@@ -64,6 +64,7 @@ Part 5 of 6 of §19; it begins at 19ak-50. The section starts in `19-checks-buil
   - 2026-12-18, #1937: its **c** (bodies) is closed by this. It said "why bodies on and off part further under PPM is 53-11's to find":   PPM, the dye grid filter and #1673 only moved where the dye sits; the parting is the lamp's heat.
   - 2026-12-18, #2006: its **c** (bodies) is closed by this. It said "why bodies on and off part further under PPM is 53-11's to find":   PPM, the dye grid filter and #1673 only moved where the dye sits; the parting is the lamp's heat.
   - 2026-12-18, #2097: its **c** (bodies) is closed by this. It said "why bodies on and off part further under PPM is 53-11's to find":   PPM, the dye grid filter and #1673 only moved where the dye sits; the parting is the lamp's heat.
+  - 2026-12-18, #2332: its **c** (bodies) is closed by this. It said "why bodies on and off part further under PPM is 53-11's to find":   PPM, the dye grid filter and #1673 only moved where the dye sits; the parting is the lamp's heat.
 - **19ak-52. The Measured guard refuses real summary lines** (found 2026-12-12 landing
   #1520 and #1522). `scripts/measured.mjs`'s `looksPrinted` takes the words before the first
   number as the lead and calls any span with "green" or "passed" in it a verdict unless that
@@ -147,43 +148,19 @@ Part 5 of 6 of §19; it begins at 19ak-50. The section starts in `19-checks-buil
   - 2026-12-21, #1937: the 44 lab parts are now swept nightly rather than after every merge (19ak-70); a   deploy runs only the narrow ones it reaches. The lab moving to the Mac's Metal is a separate step.
   - 2026-12-21, #2006: the 44 lab parts are now swept nightly rather than after every merge (19ak-70); a   deploy runs only the narrow ones it reaches. The lab moving to the Mac's Metal is a separate step.
   - 2026-12-21, #2097: the 44 lab parts are now swept nightly rather than after every merge (19ak-70); a   deploy runs only the narrow ones it reaches. The lab moving to the Mac's Metal is a separate step.
-- **19ak-59. Main's reds after the lab repack** (plan run 12-14 5:17 AM, main 18d4110, deploy
-  49263054522, the first finished run after #1579's 36 parts). FAIL lines diffed against
-  f47ad83's run 49230273490 by text: one line is new, the album's (b below); every other lab red
-  was there too, in the part it had then, and dated from older deploys' logs. **Shipped:**
-  - `bubbleround` "in oil, no grid in the relief by a bubble" (lab29): the ring 9.6 levels round
-    a circle past a round picture's, bar 8. Green on ac66a8b's deploy (12-12 00:42 UTC, 5.4), red
-    from 5a4f9ae's on; in the cloud e990a3c (38h-18b, #1472) reads 9.6 and its parent 5.4. 38h-18b
-    gave the meniscus the oil's index, so total internal reflection starts at s 0.68 rather than
-    water's 0.75, and that cliff, most of the ring's light in a step, now lies inside the ring the
-    line reads (0.85 to 0.97 R); the shader's four samples a quarter pixel apart across the
-    radius caught it at a different place on each pixel round the circle. Not the oil read
-    itself: the bubble sits wholly in oil, and reading the share off the body round it instead
-    of the pixel's own line left 9.6. Eight samples an eighth apart draw 5.7, every line green
-    (`wgsl/plate/bubblesDrops.ts`); only pixels on a bubble's band pay for them.
-  - `logoreveal` "a MIDI pad's Reveal Logo does nothing": not so. #1462 (31f-2, 12-11) put
-    `askMixAction` before `askMoment` in App's action switch default, and the check read the
-    old line word for word; it now reads that the default still reaches `askMoment`. Its lab half
-    was not hung: 8.2 and 8.9 minutes green on 12-11, then its 10-minute timeout on every
-    finished deploy from 12-13; in the cloud every lab line is green in about 19 minutes beside
-    two other lab checks. Timeout 16, lab31 to itself, minutes 14 (to re-read, 19ak-57 a-2).
-  - `soapheap` (lab30): 5.9 and 7.2 minutes green on main's runners, its 8-minute timeout on
-    the other four of six deploys from 12-13 (19ak-51i's slow runner was the same thing).
-    Timeout 12, minutes 10, lab37.
-  - Old, with items already: `backfoam` E and F (lab34) red the same since 12-07 (19ak-42d);
-    `garden` 4 (19ak-40g, 19ak-57b); `nolight` 13 (19ak-51h); fifth's grating and rimhold, plate,
-    show and tools as on f47ad83. lab3 (airedge), lab18 (faraday break) and lab25 (satellites
-    population) cut at 25 alone: 19ak-57 a-3, 19ak-40b.
+  - 2026-12-21, #2332: the 44 lab parts are now swept nightly rather than after every merge (19ak-70); a   deploy runs only the narrow ones it reaches. The lab moving to the Mac's Metal is a separate step.
+  - 2026-12-25, #2332: a part is still held to 18 minutes by the minutes each check states. A check that says too   few still overruns its part, as before.
+  - 2026-12-25, #2332: a-3's lone parts at the bound: faraday's `break` is two parts and `soapplate` (which   shared lab23) was a hang, fixed. See log 2026-12/25-main-checks-batched.md.
 
-  **b open, the album's Go line on the MacBook Pro** (`npm run albumplate -- --owed=carry`,
-  fifth): "a look taken with Go keeps the plate", pattern correlation 0.590 against 0.6 on
-  owner-mac-b, read 579 ms after the Go. Not a change in the app: the same line read 0.614 to
-  0.756 on the previous seven deploys (0.661 on the Air the run before), a reading that sits
-  at its bar; it reads at a wall-clock time, so how far the plate has moved by then depends
-  on the machine's steps in those milliseconds. Read it at a step count instead of milliseconds, or the bar is the
-  owner's. **c open:** the lone parts at the bound are 19ak-57 a-3.
-  - 2026-12-23, #2006: `npm run bubbleround`'s "in oil, no grid in the relief by a bubble" is red on main   before this change (main 4bdf8d1 in the cloud: the ring 8.8 levels past a round picture's, bar 8),   the line 19ak-59 tracks; this PR leaves the bubbles' shape alone.
-  - 2026-12-23, #2097: `npm run bubbleround`'s "in oil, no grid in the relief by a bubble" is red on main   before this change (main 4bdf8d1 in the cloud: the ring 8.8 levels past a round picture's, bar 8),   the line 19ak-59 tracks; this PR leaves the bubbles' shape alone.
+- **19ak-59c** The wall's mirrored ray still takes a yes or no at the critical angle. The same
+  face reflects it on the same curve, which would dim the outline's outer thread between s 0.912
+  and about 0.95 in water. Laws 3 and 16 of `npm run bubbleoptics` are written to the yes or no
+  (law 16 pins the shader's line), so this waits on the owner's word to restate them. It draws no
+  beads today: line 5 read 5.87 with it and without it.
+
+- **19ak-59d** What the face takes back is counted as trapped whole. A ray that steep loses a
+  little again at each later face; following it through GUIDE_GAPS faces would leave the ring a
+  shade darker just inside its bright edge.
 - **19ak-60. The 12-14 PR salvage** (weekly sort, docs/handoff.md "When a PR stops moving")
   **shipped**: four PRs open, one labelled `owed-claude`, 39 closed unmerged since 12-07. No draft
   idle 7 days, no open re-carry pair, no ownerless Antigravity PR but #1578. Every closed PR is
@@ -271,6 +248,12 @@ Part 5 of 6 of §19; it begins at 19ak-50. The section starts in `19-checks-buil
   - 2026-12-17, #2097: lab33 red at edde3b3 is the smear timeout (53-4), not a new fault; owned by PR #1651.
   - 2026-12-17, #2097: open e ("drawwall --app control flaky on Air") is explained: same cause as the landing line.
   - 2026-12-17, #2097: d explained; the red is a real cost change, not a regression in the pair kernel.
+  - 2026-12-17, #2332: c (now 19ak-64c): the lead in the plan row (Metal's rounding at one cell of #1639's plate, or a real   split in the one pass) was half right: the two orders differ only by Metal's rounding, and the   dye grid filter grew that thirtyfold. The one pass and the three carry the same dye.
+  - 2026-12-17, #2332: offthread (19ak-27c) and engineworker (h) read red on every real-Mac run since 12-15 on both   Macs (Air 0.66 median ratio at edde3b3); the owner's call on the line stands, now in   `docs/plan/needs/19ak-64h-worker-lateness-bar.md`. Its "Known, not new" list held for this deploy; the brief's "new at edde3b3" came   from comparing one deploy against one, where these lines flip run to run and the shards swap   Macs. `culprit --line` with `--back 40` dates a line in one call and counts its earlier reds.
+  - 2026-12-17, #2332: lab33 red at edde3b3 is the smear timeout (53-4), not a new fault; owned by PR #1651.
+  - 2026-12-17, #2332: open e ("drawwall --app control flaky on Air") is explained: same cause as the landing line.
+  - 2026-12-17, #2332: d explained; the red is a real cost change, not a regression in the pair kernel.
+  - 2026-12-25, #2332: the real app's ratios at the 95th (0.61, 0.74, 0.59 at 256²) sit with the probe's on the   same Mac, so a quarter is not what a worker gives this app either; the bar is still the owner's.
 
 - **19ak-64c-2** (S, Claude, open) The filter's other two hard gates, the toe (`6.0 * (here - mn)
   > mx - here`) and the room (`|e| > 1e-20`), still switch on one comparison. Neither grew the
@@ -305,6 +288,8 @@ Part 5 of 6 of §19; it begins at 19ak-50. The section starts in `19-checks-buil
   - 2026-12-17, #2006: the cloud's software timing tracked the Air before (0.75 against 0.74–0.83) and after (0.86   against 1.00) only loosely: a candidate that wins in software still needs the Air's reading.
   - 2026-12-17, #2097: tried and dropped: a workgroup tile (14×14 texels with a halo of 3, one load per texel per   field, barriers) for both fields. Bit-faithful (the exactness line 3.58e-7 both fields), but the   pair read 711 ms on SwiftShader against 288 (share 3.50): barriers and workgroup memory are slow   there, so the cloud cannot judge it; only a Metal run could. Not shipped.
   - 2026-12-17, #2097: the cloud's software timing tracked the Air before (0.75 against 0.74–0.83) and after (0.86   against 1.00) only loosely: a candidate that wins in software still needs the Air's reading.
+  - 2026-12-17, #2332: tried and dropped: a workgroup tile (14×14 texels with a halo of 3, one load per texel per   field, barriers) for both fields. Bit-faithful (the exactness line 3.58e-7 both fields), but the   pair read 711 ms on SwiftShader against 288 (share 3.50): barriers and workgroup memory are slow   there, so the cloud cannot judge it; only a Metal run could. Not shipped.
+  - 2026-12-17, #2332: the cloud's software timing tracked the Air before (0.75 against 0.74–0.83) and after (0.86   against 1.00) only loosely: a candidate that wins in software still needs the Air's reading.
 
 - **19ak-64h** (owner's call, open) Show shard's worker lines ("frame on its own thread" on the Air since 1708, "engine in its
   web worker" on the MBP since 1710): timing bars, already the owner's call in
@@ -315,6 +300,8 @@ Part 5 of 6 of §19; it begins at 19ak-50. The section starts in `19-checks-buil
   - 2026-12-23, #2006: the engine in its worker, 6.8 against 6.2 ms at the 95th on the MacBook Pro, red   on all 53 reads since 1869: the bar is the owner's (needs/19ak-64h-worker-lateness-bar.md).
   - 2026-12-18, #2097: already holds the worker-lateness question; nothing here moved those bars.
   - 2026-12-23, #2097: the engine in its worker, 6.8 against 6.2 ms at the 95th on the MacBook Pro, red   on all 53 reads since 1869: the bar is the owner's (needs/19ak-64h-worker-lateness-bar.md).
+  - 2026-12-18, #2332: already holds the worker-lateness question; nothing here moved those bars.
+  - 2026-12-23, #2332: the engine in its worker, 6.8 against 6.2 ms at the 95th on the MacBook Pro, red   on all 53 reads since 1869: the bar is the owner's (needs/19ak-64h-worker-lateness-bar.md).
 - **19ak-63. Main's oil and Lava Pop reds from 47z-1d (#1632)** — **Shipped** 2026-12-22, #2006 (`docs/plan/log/2026-12/22-19ak-63-d5-rim-net-overflow.md`). (plan run 12-15 10:17 PM, main
   acb119b). Green at 6728099, red from 69ced65: lab21 `oilpace` ("256²/60 lost -0.00% of the small
   drops' oil", 384²'s loss "0.594 of 256²'s") and lab10 `rimdye` line 2 (the control "1.0x").
@@ -379,6 +366,12 @@ Part 5 of 6 of §19; it begins at 19ak-50. The section starts in `19-checks-buil
   - 2026-12-22, #2097: d-5 tried and failed (do not retry): mirroring the oil's blur across the rim (82.7% kept); holding   by the rim cells' oil (71%); a pointwise pin on p′ at 1.2e-4 (86.8%); a lip shut to the oil   (99.1% but no pour goes over); opening the lip for a cell packed past full (oilkept 1.03, edge 85.8%); a release keyed to the Gibbs hold (the packing cell sits at rest pressure, p′ 0.0002–0.0007 against a hold near 0.028); a per-cell mobility of 0 at a held rim cell (ask 2 1.89); matching the carry's rim flux to the solve's (moot: the thin carry already rides the solve's faces).
   - 2026-12-22, #2097: the Mac reading of `npm run rimhold` at 128² is owed (docs/plan/needs/19ak-63d-rimhold-mac.md).
   - 2026-12-23, #2097: d: rimhold reads 7 of 7 on the Air at `7047bbc84` (12-22: 6 of 7, 87.0% kept), so   the edge lens holds on Metal with d-5 on main; its need is struck.
+  - 2026-12-17, #2332: b shipped (oilpace on a soft edge, 53-3d-1); d-1 `lavacycle` and d-2 `lavaround`   fixed. Open: **d-3** `oilride --plate=old` "the oil's colour stays in the oil" 98.6% → 98.0%   (bar 98.5%), #1632's mobility (98.6% with it reverted; the flux cap reverted 98.0%). Read twice   on Metal byte for byte (98.1%), so no noise. The colour stranded in open water fell (0.35% →   0.32%), so the colour stays with its oil; what moved is the oil's own share in cells over half   full, with insoluble oil's soft edges (53-3i-1). Owed: read the oil's own share over half at the   start and the end; if it is the oil's, the line reads colour per oil, not per cell. Not   loosened. **d-4** `bodies` line 2 (2.4e-3 → 1.5e-3 a cell, bar 1e-3) red at both commits,   older than #1632: 19ak-51 c's.
+  - 2026-12-17, #2332: (`oilride --plate=old` 98.08% vs 98.5): the oil itself stays (97.6% kept in cells   over half full) and its colour per unit of oil reads 100.5%. The owner chose (2026-12-17) to read   line 3 per unit of oil: colour in the cells over half oil over the oil in them, end against start.   KEPT unchanged; line 4 (strength as laid) still guards against a carry that makes colour.
+  - 2026-12-17, #2332: (`filmhold` "the hold makes and loses no oil" 9377→9042): the count was area (Σc),   while the oil's volume moves +0.04%. The owner chose (2026-12-17) to count volume as `oilkept`   does (Σc·h/REST plus the beads' oil); bar unchanged at 1%.
+  - 2026-12-22, #2332: d-5 tried and failed (do not retry): mirroring the oil's blur across the rim (82.7% kept); holding   by the rim cells' oil (71%); a pointwise pin on p′ at 1.2e-4 (86.8%); a lip shut to the oil   (99.1% but no pour goes over); opening the lip for a cell packed past full (oilkept 1.03, edge 85.8%); a release keyed to the Gibbs hold (the packing cell sits at rest pressure, p′ 0.0002–0.0007 against a hold near 0.028); a per-cell mobility of 0 at a held rim cell (ask 2 1.89); matching the carry's rim flux to the solve's (moot: the thin carry already rides the solve's faces).
+  - 2026-12-22, #2332: the Mac reading of `npm run rimhold` at 128² is owed (docs/plan/needs/19ak-63d-rimhold-mac.md).
+  - 2026-12-23, #2332: d: rimhold reads 7 of 7 on the Air at `7047bbc84` (12-22: 6 of 7, 87.0% kept), so   the edge lens holds on Metal with d-5 on main; its need is struck.
 - **19ak-61. Main's three reds at e329863** (plan run 12-14 10:17 PM; dispatch run 49468638050).
   None started that night; dated by every finished run back to 12-05 and bisected in the cloud.
   - **a. `litstage` "no body pixels to measure"**, red since Foam Light was added (11-28, #1086,
@@ -467,6 +460,7 @@ Part 5 of 6 of §19; it begins at 19ak-50. The section starts in `19-checks-buil
   - 2026-12-17, #1937: i (now 19ak-62i): the brief's "split or shorten without dropping a read" took the   split, since each pattern's lines read only its own grids and mutant. Rows print as cases finish.
   - 2026-12-17, #2006: i (now 19ak-62i): the brief's "split or shorten without dropping a read" took the   split, since each pattern's lines read only its own grids and mutant. Rows print as cases finish.
   - 2026-12-17, #2097: i (now 19ak-62i): the brief's "split or shorten without dropping a read" took the   split, since each pattern's lines read only its own grids and mutant. Rows print as cases finish.
+  - 2026-12-17, #2332: i (now 19ak-62i): the brief's "split or shorten without dropping a read" took the   split, since each pattern's lines read only its own grids and mutant. Rows print as cases finish.
 
 - **19ak-62i-2** (S, Claude, open) The slotted disc alone is about 17 to 20 minutes on main's slow runner,
   768² most of them; if the carry grows again this part meets the bound next, and the only cut left

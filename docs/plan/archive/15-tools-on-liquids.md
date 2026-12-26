@@ -229,3 +229,22 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   - 2026-12-22, #1937: Retained `max(1 − oil − ph, 0)` in `liquidOf` because `scripts/liquidfall.mjs` check 5 pours an oil lens into both `mixT` and `liquids1.g` and requires it to rise once rather than twice, and `#1204` (`9x`/`9ac`) added `− ph` so ferrofluid buoyancy from `phaseTilt` is not double-counted.
   - 2026-12-22, #1937: `npm run liquidfall` waited over 15 minutes behind deploy run `51014296609` (`open` and `show` shards active, `tools` and `plate` queued) and was stopped per instructions. `npm run wgsl`, `npm run liquidfall`, `npm run oillift`, `npm run liquidpush`, `npm run draught`, and the heavy-drop-at-rim measurement remain to run once the Mac runner is free (or in CI / review).
   - 2026-12-22, #1937: Check owed: `oillift`'s rim line for a heavy drop held against the downhill rim by a steady 6° tilt (keeps 98.5% over six readings).
+
+## 15g. Blow as air on a thin film, not a carry (replaces 15c's shortcut)
+
+- **15g-8f A popped bubble's hole fills unevenly.** — **Shipped** 2026-12-26, #2382 (`docs/plan/log/2026-12/26-bubble-ring-refill.md`). The donor rule counts what comes into a cell
+  with air at the least it can be (two rings deep), so where liquid runs through cells the air is
+  leaving, a pop's hole fills to 0.6 of the pool in its middle and 1.09 a few cells out
+  (`npm run bubbledye`'s pop, 128²), and a bubble put down whole leaves 4–6% in the cells round
+  its middle, which `airShed` now hands to the rim, a correction rather than the carry getting it
+  right. The fix is a donor that mixes what comes in at what it is: the cell's own same-substep
+  balance solved across the ring, not bounded from below.
+  Check written first: `npm run bubbleair` id `donor`, in a lab with airShed's call off: under
+  0.02 left in a whole bubble of radius 0.05 and 0.08 (main 0.026, 0.040; with airShed 0.006,
+  0.033), every cell within three radii 0.95–1.05 of the pool thirty steps after the pop (main
+  0.68–1.08, 0.58–1.07; with airShed 0.60–1.09), and the airShed kernel gone.
+  The same error is the owner's grey blotches on Oil & Water (38h-16b, 2026-12-07): a
+  bubble shrinking as its air dissolves leaves its freed ring 3 to 15% short of the oil's
+  colour; `npm run bubbleair` id `refill` asks the donor for that ring too.
+  - 2026-12-25, #2332: (`bubbleair`'s owed `donor` lines): without `airShed` the bubble of radius 0.05 now leaves   0.0198 of the pool in its middle, under the 0.02 bar, so that one line is held and no longer owed. The   0.08 one still leaves 0.033, and both holes are still uneven after a pop (0.67 and 0.57 of the pool at   worst), so the rest stays owed.
+  - 2026-12-26, #2382: Tried and not enough: two passes whatever the bubble (a pop at radius 0.08 left cells   at 0.948), and colour followed one cell a pass (eight passes, the same pop at 0.84).   `npm run splitcarry`'s "and cheaper" is a clock on the machine it runs on: in a cloud container   it is red on main too (1.13 there, 1.10 here, bar 0.95).
