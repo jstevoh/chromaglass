@@ -48,8 +48,8 @@
              a lamp ray at most about 50 degrees, where 48.6 are needed to stay
              in the guide, so it feeds the ring next to nothing; the item names
              drop edges and this is what they come to.
-    albedo   (38h-16n) a level magenta dye, dense in red and blue and thin in
-             green. A colourant that scatters (a pigment) scatters most where
+    albedo   (38h-16n) a level magenta dye, three times as dense in red and
+             blue as in green. A colourant that scatters (a pigment) scatters most where
              it absorbs least, so the green it passes should carry more than
              the 0.16 of a carbon black, which scatters all colours alike. The bar
              asks for half as much light again and stops at a dye that
@@ -132,7 +132,14 @@ const GAP = 2 * RHO / CELL;
 const BAND = [0.76, 0.80, 0.84];
 /** Pale grey: about 0.06 of an absorbance a gap. Pale is where the layer is clearest, so where what is far away counts most. */
 const PALE = 0.02, DARK = 0.4;
-const GREY = [0.5, 0.5, 0.5], MAGENTA = [0.9, 0.2, 0.9];
+/**
+ * A soft magenta, about 1.8 of an absorbance a gap in red and blue and 0.5 in
+ * green. Not a stronger one: the plate prints a deeply coloured layer purer
+ * than the light in it, so at 0.9, 0.2, 0.9 the green outside read 0.13 a gap,
+ * the ring was lit as by 0.19, and today's one albedo came to 1.30 times its
+ * own law. At this one it comes to 0.90, where a grey of the same depth is 0.84.
+ */
+const MAGENTA = [0.8, 0.35, 0.8];
 /** Six neighbours' rims, this far from the bubble's own: a gap and a half. */
 const APART = 2.9;
 
@@ -150,7 +157,7 @@ const SCENES = {
   alone: {},
   one: { around: 1 },
   six: { around: 6 },
-  magenta: { near: 0.2, far: 0.2, width: NEAR, rgb: MAGENTA },
+  magenta: { near: 0.3, far: 0.3, width: NEAR, rgb: MAGENTA },
 };
 
 /**
