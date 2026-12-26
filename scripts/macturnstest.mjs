@@ -56,7 +56,8 @@ writeFileSync(JOB, `
   for (const step of steps) {
     if (step === 'offer') {
       const r = spawnSync(process.execPath, [${JSON.stringify(NEW)}, 'offer'], { encoding: 'utf8' });
-      if (r.status !== 0) say('OFFERFAILED');
+      // What a real job does when the hold it was promised back is gone: stop.
+      if (r.status !== 0) { say('stopped'); process.exit(3); }
       continue;
     }
     try { mkdirSync(dir + '/gpu'); } catch { say('CLASH'); continue; }
@@ -80,7 +81,7 @@ function line(name, vars = {}) {
   const tickets = () => (existsSync(join(dir, 'film.queue')) ? readdirSync(join(dir, 'film.queue')).filter((f) => /^\d/.test(f)) : []);
   const jobs = [];
   const start = (label, steps, { copy = NEW, flags = [] } = {}) => {
-    const child = spawn(process.execPath, [copy, 'run', '--label', label, ...flags, '--', process.execPath, JOB, dir, label, ...steps.map(String)], { env, stdio: 'ignore' });
+    const child = spawn(process.execPath, [copy, 'run', '--label', label, ...flags, '--', process.execPath, JOB, dir, label, ...steps.map(String)], { env, stdio: 'ignore', detached: true });
     const job = { label, child, done: new Promise((r) => child.on('exit', (code, sig) => r(sig ?? code))) };
     jobs.push(job);
     return job;
@@ -88,14 +89,15 @@ function line(name, vars = {}) {
   const text = (f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8') : '');
   const events = () => text('ran.txt').split('\n').filter(Boolean).map((l) => { const [what, who, ms] = l.split(' '); return { what, who, ms: Number(ms) }; });
   return {
-    dir, env, start, tickets, events, text,
+    dir, env, start, tickets, events, text, jobs,
     /** Start a job and wait until it holds the lock. */
     async holder(...a) { const j = start(...a); await until(() => events().some((e) => e.what === 'on' && e.who === a[0])); return j; },
     /** Start a job and wait until its ticket stands in the line. */
     async waiter(...a) { const j = start(...a); await until(() => tickets().some((t) => t.endsWith(`-${j.child.pid}.json`))); await sleep(5); return j; },
     all: () => Promise.all(jobs.map((j) => j.done)),
     order: () => events().filter((e) => e.what === 'on').map((e) => e.who).join(' '),
-    clashes: () => events().filter((e) => e.what !== 'on' && e.what !== 'off').length,
+    clashes: () => events().filter((e) => e.what === 'CLASH').length,
+    log: () => text('film-holds.log').split('\n').filter(Boolean),
     left: () => [...tickets(), ...readdirSync(dir).filter((f) => /^(film\.lock|film\.offer|gpu)/.test(f))],
   };
 }
@@ -119,42 +121,217 @@ try {
     ok(LEAD_MS.turn < 1e12 && LEAD_MS.aged > 5e11 && SHORT_MAX_SEC === 300 && TURN_SEC === 600 && AGED_SEC === 14400, 'the places lie between a show job\'s and a reading\'s; five minutes, ten minutes, four hours');
   }
 
-  // ── Nothing waits for ever: two made-up weeks of the rule, a second at a time ─
+  // ── Nothing waits for ever ────────────────────────────────────────────────
   {
-    // A Mac with more asked of it than it can do: a film an hour, a reading
-    // every half hour that takes 25 minutes, and a two-minute check every
-    // three minutes. The longest wait a film may have is what is asked.
-    const week = (rule) => {
-      let now = 0, pid = 1, used = 0, run = null, worst = { film: 0, short: 0 }, waiting = [], worstTurn = 0;
-      const base = { reading: 5e11, film: 0 };
-      const T0 = 1.8e12;
-      const add = (priority, isShort, sec) => waiting.push({ pid: pid++, enqueuedMs: T0 + now * 1000, waitedSec: 0, priority, short: isShort, resuming: false, sec });
-      for (; now < 14 * 86400; now += 5) {
-        if (now % 7200 === 0) add('film', false, 2400);
-        if (now % 1800 === 0) add('reading', false, 1500);
-        if (now % 180 === 0 && now % 86400 < 43200) add('film', true, 120);
-        if (run && now >= run.ends) {
-          if (run.passes) { used += run.sec; worstTurn = Math.max(worstTurn, used); }
-          run = null;
+    /*
+      Five made-up days, eight times over, played from one event to the next.
+      Readings come faster than the Mac can take them, which is what kept films
+      waiting for days, with a film every six hours and short checks all through
+      it. "Not for ever" is held to a number for every job: the four hours after
+      which it goes before readings, plus the work that stood in line when it
+      came, plus a turn for each long job among it. Without the last two terms
+      no rule could keep it, since somebody has to wait for a Mac that is busy.
+    */
+    const T0 = 1.8e12, base = { reading: 5e11, film: 0 };
+    const play = (rule, seed) => {
+      let r = seed;
+      const rnd = () => (r = (r * 48271) % 2147483647) / 2147483647;
+      const arrivals = [];
+      const every = (gap, sec, more) => {
+        for (let at = rnd() * gap; at < 5 * 86400; at += gap * (0.5 + rnd())) arrivals.push({ at: Math.round(at), sec: Math.round(sec * (0.5 + rnd())), priority: 'film', short: false, resuming: false, ...more });
+      };
+      every(1500, 1500, { priority: 'reading' });
+      every(6 * 3600, 2400, {});
+      every(1200, 150, { short: true });
+      arrivals.sort((x, y) => x.at - y.at).forEach((j, i) => { j.pid = i + 1; j.enqueuedMs = T0 + j.at * 1000; });
+      const out = { late: 0, jobs: arrivals.length, film: 0, turn: 0 };
+      let now = 0, used = 0, next = 0, waiting = [], running = 0;
+      while (next < arrivals.length || waiting.length) {
+        if (!waiting.length) now = Math.max(now, arrivals[next].at);
+        for (; next < arrivals.length && arrivals[next].at <= now; next++) {
+          const j = arrivals[next];
+          const ahead = waiting.reduce((sum, w) => sum + w.sec + (w.short ? 0 : TURN_SEC + SHORT_MAX_SEC), Math.max(0, running - j.at));
+          j.limit = AGED_SEC + ahead + 2250 + 2 * (TURN_SEC + SHORT_MAX_SEC);
+          waiting.push(j);
         }
-        for (const w of waiting) { w.waitedSec = now - (w.enqueuedMs - T0) / 1000; const k = w.short ? 'short' : w.priority; if (k in worst) worst[k] = Math.max(worst[k], w.waitedSec); }
-        if (!run && waiting.length) {
-          const name = (w) => (rule ? nameNow(w, { queue: waiting, usedSec: used, baseLead: base[w.priority] }) : String(w.enqueuedMs - base[w.priority]).padStart(15, '0'));
-          const next = waiting.reduce((a, b) => (name(a) < name(b) ? a : b));
-          const p = passes(next, waiting);
-          waiting = waiting.filter((w) => w !== next);
-          if (!next.short) used = 0;
-          run = { ...next, passes: p, ends: now + next.sec };
-        }
-        if (waiting.length > 3000) break;
+        for (const w of waiting) w.waitedSec = now - w.at;
+        const name = (w) => (rule ? nameNow(w, { queue: waiting, usedSec: used, baseLead: base[w.priority] }) : String(w.enqueuedMs - base[w.priority]).padStart(15, '0'));
+        let first = null, firstName = '~';
+        for (const w of waiting) { const n = name(w); if (n < firstName) { first = w; firstName = n; } }
+        if (first.waitedSec > first.limit) out.late++;
+        if (!first.short) { used = 0; out.film = Math.max(out.film, first.priority === 'film' ? first.waitedSec / 3600 : 0); }
+        else if (passes(first, waiting)) { used += first.sec; out.turn = Math.max(out.turn, used / 60); }
+        waiting = waiting.filter((w) => w !== first);
+        running = now + first.sec;
+        now = running;
       }
-      return { film: worst.film / 3600, short: worst.short / 3600, turn: worstTurn / 60, left: waiting.length };
+      return out;
     };
-    const before = week(false), after = week(true);
-    const h = (x) => `${x.toFixed(1)} h`;
-    ok(after.turn <= (TURN_SEC + SHORT_MAX_SEC) / 60, 'two weeks of too much work: no turn is longer than its limit and one short job', `longest ${after.turn} min`);
-    ok(before.film > 100, 'control: by the old rule a film behind the readings is never reached', `longest film wait ${h(before.film)}`);
-    console.log(`      the longest waits by the new rule: a film ${h(after.film)}, a short job ${h(after.short)}, ${after.left} left in line (old: ${h(before.film)}, ${h(before.short)}, ${before.left})`);
+    const sum = (rule) => [1, 2, 3, 4, 5, 6, 7, 8].map((s) => play(rule, s * 7919)).reduce((a, b) => ({ late: a.late + b.late, jobs: a.jobs + b.jobs, film: Math.max(a.film, b.film), turn: Math.max(a.turn, b.turn) }));
+    const now = sum(true), was = sum(false);
+    ok(now.late === 0, 'a Mac asked for more than it can do: every job starts within its limit', `${now.late} of ${now.jobs} late, longest film wait ${now.film.toFixed(1)} h`);
+    ok(was.late > 0, 'control: by the old rule some do not', `${was.late} of ${was.jobs} late, longest film wait ${was.film.toFixed(1)} h`);
+    ok(now.turn > TURN_SEC / 60 && now.turn <= (TURN_SEC + SHORT_MAX_SEC) / 60, 'and no turn is longer than its limit and one short job', `longest ${now.turn.toFixed(1)} min`);
+  }
+
+  // ── Real jobs. Each case has a line of its own, so they run side by side. ──
+  const cases = [
+    async () => {
+      const l = line('turns');
+      await l.holder('L1', [1200]);
+      await l.waiter('L2', [50]);
+      await l.waiter('L3', [50], { copy: OLD });
+      await l.waiter('S1', [50], short);
+      await l.waiter('S2', [50], short);
+      const codes = await l.all();
+      const e = l.events();
+      ok(l.order() === 'L1 S1 S2 L2 L3', 'short jobs go between two long ones, in the order they came, past an old copy\'s waiter too', l.order());
+      ok(e[0].who === 'L1' && e[1].who === 'L1' && e[1].what === 'off' && l.clashes() === 0 && codes.every((c) => c === 0), 'and the job that was running ran to its end first');
+      const log = l.log();
+      const shape = /^\d{4}-\d\d-\d\dT[\d:.]+Z \| waited [\d.]+s \| held [\d.]+s \| (film|short) \| ok \| (L1|L2|S1|S2)$/;
+      const old = /^\S+ \| waited - \| held [\d.]+s \| film \| ended \(an older copy or a lock made by hand\) \| L3$/;
+      ok(log.filter((x) => shape.test(x)).length === 4 && log.every((x) => shape.test(x) || old.test(x)), 'the log has one plain line for each hold', log.map((x) => x.split(' | ').slice(1).join(', ')).join(' / '));
+      const s1 = log.find((x) => x.endsWith('| S1')) ?? '', w = Number(/waited ([\d.]+)s/.exec(s1)?.[1]), l1 = log.find((x) => x.endsWith('| L1')) ?? '', h1 = Number(/held ([\d.]+)s/.exec(l1)?.[1]);
+      ok(h1 >= 1.2 && w > 0 && w < h1 + 1, 'with the seconds each waited and held');
+      ok(l.left().length === 0, 'nothing is left behind', l.left().join(' '));
+    },
+    async () => {
+      // A lock's start is written in whole seconds, so a running job may read as
+      // a second older than it is: nothing beside ten minutes, but the made-up
+      // turn has to be longer than one short job and that second.
+      const l = line('limit', { CG_TURN_SEC: '3.4' });
+      await l.holder('L1', [1500]);
+      await l.waiter('L2', [50]);
+      for (const s of ['S1', 'S2', 'S3', 'S4']) await l.waiter(s, [s < 'S3' ? 1800 : 50], short);
+      await l.all();
+      ok(l.order() === 'L1 S1 S2 L2 S3 S4' && l.clashes() === 0, 'a turn ends at its limit: the long job goes, then the short ones left', l.order());
+    },
+    async () => {
+      const l = line('classes');
+      await l.holder('L1', [1500]);
+      await l.waiter('F', [50]);
+      await l.waiter('R', [50], { copy: OLD, flags: ['--priority', 'reading'] });
+      await l.waiter('S', [50], short);
+      await l.waiter('SHOW', [50], { flags: ['--priority', 'show'] });
+      await l.all();
+      ok(l.order() === 'L1 SHOW S R F' && l.clashes() === 0, 'the show goes before a short job, a short job before a reading, a reading before a film', l.order());
+    },
+    async () => {
+      for (const [aged, want, what] of [['1', 'L1 F R1 R2', 'a film that has waited its limit goes before readings'], ['3600', 'L1 R1 R2 F', 'control: before its limit it does not']]) {
+        const l = line(`aged${aged}`, { CG_AGED_SEC: aged });
+        await l.holder('L1', [3000]);
+        await l.waiter('F', [50]);
+        await l.waiter('R1', [50], { flags: ['--priority', 'reading'] });
+        await l.waiter('R2', [50], { flags: ['--priority', 'reading'] });
+        await l.all();
+        ok(l.order() === want && l.clashes() === 0, what, l.order());
+      }
+    },
+    async () => {
+      // The turn given away is longer than the time limit the job has left.
+      const l = line('offer', { CG_TURN_SEC: '0.5' });
+      const h = await l.holder('L1', [1200, 'offer', 600], { flags: ['--timeout', '4'] });
+      await l.waiter('L2', [50]);
+      await l.waiter('S1', [3500], short);
+      const code = await h.done;
+      await l.all();
+      const e = l.events(), wall = (e.filter((x) => x.who === 'L1').at(-1).ms - e[0].ms) / 1000;
+      ok(l.order() === 'L1 S1 L1 L2' && l.clashes() === 0, 'a long job that offers a turn gets the Mac back before the next long one', l.order());
+      ok(code === 0 && wall > 4, 'and the time it gave away is not taken from its own limit', `exit ${code}, ${wall.toFixed(1)} s from start to end on a limit of 4`);
+      ok(l.log().some((x) => /\| offered a turn \| L1$/.test(x)) && l.log().filter((x) => x.endsWith('| L1')).length === 2, 'and both its holds are in the log');
+    },
+    async () => {
+      const l = line('alone', { CG_TURN_SEC: '0.1' });
+      await l.holder('L1', [400, 'offer', 100]);
+      await l.waiter('L2', [50]);
+      await l.all();
+      ok(l.order() === 'L1 L1 L2' && l.log().filter((x) => x.endsWith('| L1')).length === 1, 'an offer with only long jobs waiting keeps the Mac', l.order());
+      const n = line('early', { CG_TURN_SEC: '3600' });
+      await n.holder('L1', [900, 'offer', 100]);
+      await n.waiter('S1', [50], short);
+      await n.all();
+      ok(n.order() === 'L1 L1 S1', 'and so does one made before a turn\'s length of work', n.order());
+    },
+    async () => {
+      const l = line('killed', { CG_TURN_SEC: '0.2' });
+      const h = await l.holder('L1', [1000, 'offer', 5000]);
+      await l.waiter('S1', [1200], short);
+      await l.waiter('L2', [50]);
+      await until(() => l.events().some((e) => e.who === 'S1'));
+      h.child.kill('SIGKILL');
+      await l.all();
+      await until(() => l.events().some((e) => e.what === 'stopped'));
+      ok(l.order() === 'L1 S1 L2' && l.clashes() === 0 && l.events().some((e) => e.what === 'stopped' && e.who === 'L1'), 'a job killed while its turn is given away does not come back, and the line goes on', l.order());
+      const d = line('died');
+      const g = await d.holder('L1', [60000]);
+      await d.waiter('L2', [50]);
+      // Its command runs in a group of its own: end that first, by its own id.
+      const kids = spawnSync('pgrep', ['-P', String(g.child.pid)], { encoding: 'utf8' }).stdout.trim().split('\n').map(Number).filter(Boolean);
+      g.child.kill('SIGKILL');
+      for (const k of kids) process.kill(k, 'SIGKILL');
+      rmSync(join(d.dir, 'gpu'), { recursive: true, force: true });
+      await d.all();
+      ok(kids.length === 1 && d.order() === 'L1 L2' && d.log().some((x) => /\| died \(held until it was noticed\) \| L1$/.test(x)), 'a job killed with the lock is written down as having died', d.log().map((x) => x.split(' | ').slice(4).join(', ')).join(' / '));
+    },
+    async () => {
+      const l = line('stop', { CG_SHORT_MAX_SEC: '1.5' });
+      const s = await l.holder('S1', [20000], short);
+      const code = await s.done;
+      const t = (Date.now() - l.events()[0].ms) / 1000;
+      ok(code === 124 && t < 8 && l.log().some((x) => /\| short \| stopped at 1\.5s \| S1$/.test(x)), 'a short job is stopped at the limit it promised', `exit ${code} after ${t.toFixed(1)} s`);
+      const run = (copy, ...flags) => spawnSync(process.execPath, [copy, 'run', '--label', 'x', ...flags, '--', process.execPath, '-e', 'console.log("ran")'], { env: line(`one${flags.length}${copy === LONE}`).env, encoding: 'utf8' });
+      const long = run(NEW, '--short', '--timeout', '301');
+      ok(long.status === 2 && !long.stdout.includes('ran'), 'one that asks for longer is refused before it starts', long.stderr.trim());
+      const lone = run(LONE, '--short');
+      ok(lone.status === 0 && lone.stdout.includes('ran') && /no macturns\.mjs/.test(lone.stderr), 'a copy without its neighbour still runs the job, and says it waits its place');
+    },
+    async () => {
+      const l = line('private');
+      const user = basename(homedir());
+      const label = `film (${homedir()}/films) /Users/someone/x some.one@example.com`;
+      const h = l.start(label.replace(/\s/g, '_'), [10]);
+      await h.done;
+      const line1 = l.log()[0] ?? '';
+      ok(line1.includes('film') && !line1.includes(homedir()) && !line1.includes('someone') && !line1.includes('@') && (user.length <= 2 || !line1.includes(user)) && !line1.includes('job.mjs'), 'no home folder, account name, email address or command reaches the log', line1.split(' | ').at(-1));
+      ok(cleanLabel('film sixty') === 'film sixty', 'and a plain label is written as it is');
+      const w = line('left');
+      await w.holder('L1', [1200]);
+      const q = w.start('L2', [50], { flags: ['--max-wait', '0.3'] });
+      const code = await q.done;
+      await w.all();
+      ok(code !== 0 && w.order() === 'L1' && w.log().filter((x) => /\| waited 0\.\d+s \| held - \| film \| .+ \| L2$/.test(x)).length === 1, 'a wait that was given up has its line too', w.log().find((x) => x.endsWith('L2'))?.split(' | ').slice(1).join(', '));
+    },
+  ];
+  // Three at a time, not all at once: a time that is too tight on a busy machine
+  // would be this check's own fault, and most of a case is waiting.
+  const todo = [...cases];
+  await Promise.all([0, 1, 2].map(async () => { while (todo.length) await todo.shift()(); }));
+
+  // ── Old and new copies in one line, all at once ───────────────────────────
+  {
+    // First that the detector sees an overlap at all: two jobs and no lock.
+    const c = line('control');
+    const bare = ['A', 'B'].map((n) => new Promise((r) => spawn(process.execPath, [JOB, c.dir, n, '900'], { stdio: 'ignore' }).on('exit', r)));
+    await Promise.all(bare);
+    ok(c.clashes() === 1, 'control: two jobs without the lock are seen to overlap');
+
+    const l = line('storm', { CG_TURN_SEC: '0.4', CG_AGED_SEC: '3' });
+    let r = 20261226;
+    const rnd = (n) => (r = (r * 48271) % 2147483647) % n;
+    for (let i = 0; i < 28; i++) {
+      const kind = i % 4;
+      const cls = ['film', 'reading', 'film', 'show'][rnd(4)];
+      if (kind === 0) l.start(`new${i}`, [60 + rnd(120), 'offer', 60, 'offer', 40], { flags: ['--priority', cls] });
+      else if (kind === 1) l.start(`short${i}`, [40 + rnd(120)], short);
+      else l.start(`old${i}`, [40 + rnd(160)], { copy: OLD, flags: ['--priority', cls] });
+      await sleep(rnd(120));
+    }
+    const codes = await l.all();
+    const ran = new Set(l.events().map((e) => e.who));
+    ok(l.clashes() === 0, 'twenty-eight jobs from old and new copies: never two on the GPU at once', `${l.events().filter((e) => e.what === 'on').length} pieces of work, ${l.clashes()} overlaps`);
+    ok(ran.size === 28 && codes.every((c) => c === 0) && l.left().length === 0, 'every one of them ran, and nothing is left behind', `${ran.size} ran, exits ${[...new Set(codes)].join(' ')}`);
+    const log = l.log();
+    ok(l.jobs.filter((j) => !j.label.startsWith('old')).every((j) => log.filter((x) => x.endsWith(`| ${j.label}`) && !x.includes('offered a turn')).length === 1), 'and each new copy\'s job has its one ending in the log', `${log.length} lines, ${log.filter((x) => x.includes('offered a turn')).length} turns given, ${log.filter((x) => x.includes('older copy')).length} of 14 old holds seen`);
   }
 } finally {
   rmSync(root, { recursive: true, force: true });
