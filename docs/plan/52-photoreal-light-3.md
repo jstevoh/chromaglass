@@ -40,6 +40,8 @@ Part 3 of 3 of §52; it begins at 52-10. The section starts in `52-photoreal-lig
     temporal accumulation, supersampling on the strongest tier. Each needs its own known-answer
     check before it goes to Antigravity (a stock's published characteristic curve read back
     through the finish; accumulation's noise falling as 1/√N frames on a still plate).
+    Check: `npm run stockcurve` (`--owed=curve`; the film stock curve only: accumulation and
+    supersampling have no check yet).
   - 2026-12-17, #1683: Exact JS simulation of `camHash`/`sensorPoisson`/`sensorChannel` (`G = 128`, `t = 0.137, 0.711`, `S = 0.0174..0.5017`) measured `a = 1.66e-4`, `b = 1.15e-7 ± 8.95e-8` (`floor = true`), `worst = 1.4%`, `topShare = 100%`, and `768x768` black (`t = 0`) `mean = 0.0068 / 255`, `max = 2 / 255` (`<= 3`). Live GPU runs (`npm run wgsl`, `npm run sensornoise`, `npm run thinlens`, `npm run hdr`, `npm run linearlight`) waited >15 min on `owner-mac` behind `deploy.yml` runs `50140649859`/`50148573071` and are left for Mac CI / review.
     - 2026-12-17, #1683: Unchanged; tracked separately from `52-10`.
   - 2026-12-17, #1674: `scripts/mitsubaref.mjs` reads linear-light `lab.scene()` (`lightModel = 1`, `camera = 1`) along with `52-8` `lab.surfaceHeight()` and `52-9` physical dye absorbances (`2.2 * DYE_PATH / gapMetres`), pairing `52-2b`/`52-2c` optical indices with the `52-4` (`50 mm f/4`) thin-lens camera framing.
