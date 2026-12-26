@@ -61,8 +61,9 @@ The check names below are made by 61a-1 and 61b-1 and 61c-1; none exists yet.
   slowly is skipped, never queued.
 - **61a-4. The liquid's motion in the feed.** *(M, Antigravity, physics lane, after 61a-1.)*
   Mean speed, turning (the sign and size of the curl) and direction for the plate, read from
-  the solver's velocity field through the readback gate (`src/gpu/readGate.ts`), at the
-  feed's rate or slower, and into OSC out as well. Pass: a swirl of known speed laid in the
+  the solver's velocity field, at the feed's rate or slower, and into OSC out as well. The
+  readback the frame already makes (`src/gpu/readGate.ts`) may carry the flow: read what
+  the mirror holds before adding a second one. Pass: a swirl of known speed laid in the
   lab reads that speed within 10% (a guess at the bar) and the right hand of turning; still
   liquid reads zero; no readback when nobody listens. Waits while `plateWorker` is another
   PR's.
@@ -97,7 +98,8 @@ The check names below are made by 61a-1 and 61b-1 and 61c-1; none exists yet.
   words. Pass: it and the app agree on a folder of good and broken files. Gives 44a's parked
   formats page its text.
 - **61b-3. Who made it.** *(S, Antigravity.)* Optional `by` and `about` in each file, shown
-  when it is opened on the desk and the phone, kept through export and import, plain text only.
+  when it is opened on the desk and the phone, kept through export and import, plain text only. Its owed
+  line (`npm run kit -- --owed=byline`) lands with 61a-1.
 - **61b-4. Examples.** *(S, Antigravity, after 61b-2.)* Two of each kind, with a line on what
   to change first.
 - **61b-5. The gallery.** *(M, Antigravity, after 61d-2.)* A folder in the public kit where
@@ -137,5 +139,5 @@ The check names below are made by 61a-1 and 61b-1 and 61c-1; none exists yet.
 ## Order
 
 61a-1 first and alone. Then 61a-2 and 61b-1 (Claude) beside 61a-4, 61a-5, 61a-7 and 61b-3
-(Antigravity), none of which waits on the other lane. 61a-3, 61a-6, 61a-8, 61a-9, 61b-2 and
+(Antigravity), none of which waits on the other lane once 61a-1 is in. 61a-3, 61a-6, 61a-8, 61a-9, 61b-2 and
 61b-4 follow. 61c starts when 61a-2 is on main. 61d last. 21 items: 15 Antigravity, 6 Claude.
