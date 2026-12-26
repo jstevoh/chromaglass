@@ -18,6 +18,7 @@ import { build } from 'esbuild';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { bodies } from './crowdbodies.mjs';
 import { openLab } from './lab.mjs';
 
 const args = process.argv.slice(2);
@@ -94,14 +95,6 @@ const CHECK = !args.length;
 const AT = (flag('at') ?? (CHECK ? '0,180' : '0,5,10,20,30,60')).split(',').map(Number);
 const OUT = flag('out') ?? 'scratch/crowd';
 mkdirSync(OUT, { recursive: true });
-/** Bodies of a phase from the mix field: count, cover of the dish, median/p90/widest (share of the dish's width). */
-function bodies(oil, M, want) {
-  const seen = new Uint8Array(M * M), st = new Int32Array(M * M); const areas = []; let dish = 0, cov = 0;
-  const R = 0.46 * M, inD = (i, j) => Math.hypot(i + .5 - M / 2, j + .5 - M / 2) < R;
-  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) if (inD(i, j)) { dish++; const k = i + j * M; const on = want(oil[k]); if (on) cov++; if (!on || seen[k]) continue; let n = 0, a = 0; st[n++] = k; seen[k] = 1; while (n) { const q = st[--n]; a++; const x = q % M, y = (q / M) | 0; for (const [u, v] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (u >= 0 && v >= 0 && u < M && v < M && inD(u, v)) { const z = u + v * M; if (!seen[z] && want(oil[z])) { seen[z] = 1; st[n++] = z; } } } if (a >= 6) areas.push(a); }
-  const d = areas.map((a) => 2 * Math.sqrt(a / Math.PI) / (2 * R)).sort((a, b) => a - b); const q = (p) => d.length ? (100 * d[Math.min(d.length - 1, Math.floor(p * d.length))]).toFixed(1) : '-';
-  return { n: d.length, cover: 100 * cov / dish, widest: d.length ? 100 * d[d.length - 1] : 0, text: `${String(d.length).padStart(4)} bodies cover ${(100 * cov / dish).toFixed(1)}% med ${q(.5)} p90 ${q(.9)} widest ${q(1)}` };
-}
 /** One plate laid and worked by its hand, its oil read at every time asked. */
 async function runArm(label, over) {
   const s = { ...shipped, ...over };

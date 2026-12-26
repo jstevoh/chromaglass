@@ -10,30 +10,45 @@ with the kick at rest, 175 were 10, the widest 52% of the dish. One slab in the
 middle, bare liquid around it.
 
 The dish pulls them there. The default pair of glasses is 3 mm apart in the
-middle and 1 mm at the rim, and the meniscus across the gap pushes a drop
-toward the deep end (12-tv-loops-5b), so every drop slides in and joins there.
-Between flat glasses the same lay kept 85.
+middle and 1 mm at the rim, the meniscus across the gap pushes a drop toward
+the deep end (12-tv-loops-5b), and Center Gravity pulled the same way, which
+nothing in a level dish does. In the lab at 384², three minutes of the look's
+own kick left 42 of 133 drops, the widest 29% of the dish. The owner was shown
+the choice and picked flattening this look only (2026-12-26); every other look
+keeps the dish picked on 2026-12-22. At Plate Shape 0.2 with no pull, 101 drops
+and 15% (`npm run crowdlife`). Dead flat kept 115 and opened a bare white patch
+in the middle, under the kick.
 
-The owner was shown both and chose to flatten this look only (2026-12-26). Every
-other look keeps the dish picked on 2026-12-22.
-
-The curve is Plate Shape 0.2, 2.4 mm in the middle and 1.6 at the rim. The
-readings at 0.2 and 0.3 on the owner's Mac are still to come and may move it.
+The music did the rest, and the lab cannot see it. With the band playing in the
+app, the flatter dish still ended as a slab: each kick poured a slug of drops
+and a dose of oil near the middle, nothing takes oil out of a dish, and the
+snare's paddle and the mids' stir carried the drops together. So Lava Pop's Kick
+Bloom is 0 (turn it up and both pours come back) and those two stirs are gone
+from it. The presses, the mids on Oil Tension and the lamp's heat stay. A minute
+in: 124 of 140 drops and the widest 14% of the dish, against 72 to 83 and 23.5
+to 31% with the pours or the stirs left in. `npm run crowdapp` holds it, with
+the look as it was for its control.
 
 ## Found
-- **38h-16cj** (M, open): a real drop does not slide on a gentle slope at all.
+- **38h-16cp** (M, open): a real drop does not slide on a gentle slope at all.
   Its contact line sticks until the push passes the difference between its
   advancing and receding angles, and the film it leaves drags on it. The solver
   has neither, so any curve empties the rim in time. With both, a curved dish
   could keep its crowd. *Measure:* `crowdlife` on the default dish.
-- **38h-16ck** (S, open): with the kick at rest, a pool lying on the curved dish
+- **38h-16cq** (S, open): with the kick at rest, a pool lying on the curved dish
   grew teeth a few cells wide along its edge within a minute when the film
   between drops was made stiffer; ties to 53-21i.
-- **38h-16cl** (S, open): Clock Glass and Oil & Water keep few of their drops
+- **38h-16cr** (S, open): Clock Glass and Oil & Water keep few of their drops
   (11 became 3). Both have Film Hold at 0 and a deep dish.
-- **38h-16cm** (S, open): `FILM_DRAIN_FACTOR`'s derivation in
+- **38h-16cs** (S, open): `FILM_DRAIN_FACTOR`'s derivation in
   `src/lib/bubbles.ts` has a slip in its arithmetic. `filmwait` pins the value,
   so the number and its story have to be put right together.
+
+- **38h-16ct** (S, open): a pour on a beat is one size whatever is already in
+  the dish, and nothing drains it, so any look that pours on the kick fills with
+  oil: +44% in two minutes on Lava Pop with small pours all over the plate. A
+  real operator mops or tips the dish. *Measure:* the oil's volume over ten
+  minutes of the band.
 
 ## Notes
 - **38h-16al**: tried and dropped: the film between drops four times stiffer
@@ -42,3 +57,6 @@ readings at 0.2 and 0.3 on the owner's Mac are still to come and may move it.
   because the drops there are bigger and are pushed for longer.
 - **38h-16al**: a count of bodies with the kick on cannot tell the two dishes
   apart (86 and 87 after a minute): the kick breaks crumbs off the slab.
+- **38h-16al**: `classichand`'s control, the old disc kick, stands on the
+  default bowl with a still dish of its own: its fault was measured there, and
+  on Lava Pop's new dish the same discs pump the oil out and not in.
