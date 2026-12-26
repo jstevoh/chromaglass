@@ -20,6 +20,17 @@ What it does that the old mark did not:
   gives nothing is found in a trial and not after three hours.
 - `footprint` is asked without stopping the soak's other work, and the stream's counts for the minute
   are taken before it is.
+- A run of an hour or more needs all thirty minutes in both windows, so one that stopped at minute 151
+  is not judged on a single minute. Growth is compared before rounding: 25.4% is over.
+- `footprint` puts a `Shared with <name> [number]:` line inside a process's own part when it is asked
+  about several at once. Read as the start of the next process, it gave each figure to a neighbour and
+  could add up the wrong ones. Seen on the MacBook Pro's real output before any soak ran on it.
+- An answer cut off part way is asked for again and never used, and a minute with the app itself not
+  found has no figure (only `caffeinate`, which launches it, would have been read).
+
+One gap stays, as before this change (54r-1n-s12): a WebKit process replaced in the middle of a run
+starts small again and takes its growth out of the sum. The mark's line says "replaced" when that
+happens, and a soak whose line says so is not a clean pass.
 
 Checked by `npm run nativesoakpage`: 22% and 8% in use pass, 31% in use with resident flat fails, one
 unread minute fails. On a Mac the same command also asks the real tool about a process holding 300 MB,

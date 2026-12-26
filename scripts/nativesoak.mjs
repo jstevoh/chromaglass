@@ -198,7 +198,7 @@ import { startRtmpListener } from './rtmpListener.mjs';
 import { describeTag, flvFile } from '../desktop/rtmp.js';
 import { readMacDisplays } from './display.mjs';
 import { looksMark, metalMarks, pageQuestion, sizeOf, soakMode, streamMark, verdict, wallDisplay, watchMarks } from './nativesoakPage.mjs';
-import { appWebKit, askFootprint, domainListing, footprintReading, goneProcesses, memoryMark, ownProcessMark } from './nativesoakOwn.mjs';
+import { appWebKit, askFootprint, domainListing, footprintAsk, footprintReading, goneProcesses, memoryMark, ownProcessMark } from './nativesoakOwn.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'mac');
@@ -453,7 +453,7 @@ async function processes(appPid) {
   const one = (re) => { const ps = webkit.filter((p) => re.test(p.comm)); return ps.length ? Math.round(ps.reduce((a, p) => a + p.rssMB, 0) * 10) / 10 : null; };
   // And which processes each sum was of: one that is replaced mid-run starts small again, and a slope across the two would read a leak as a fall (processMemoryMark fails a reading whose process is gone).
   const ids = (re) => webkit.filter((p) => re.test(p.comm)).map((p) => p.pid);
-  const inUse = await footprintReading(askFootprint, { must: [appPid, ...webkit.map((p) => p.pid)], others: app.map((p) => p.pid).filter((pid) => pid !== appPid), alive: isAlive });
+  const inUse = await footprintReading(askFootprint, { ...footprintAsk(app, webkit, appBin), alive: isAlive });
   return { alive: rows.some((p) => p.pid === appPid), footprintMB: inUse.mb, footprintWhy: inUse.error, app: total(app), webkit: total(webkit), count: app.length, webContentMB: one(/WebKit\.WebContent/), webGpuMB: one(/WebKit\.GPU/), webContentIds: ids(/WebKit\.WebContent/), webGpuIds: ids(/WebKit\.GPU/) };
 }
 

@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { basename } from 'node:path';
 
 /*
   Whose processes a soak is reading (54r-1n-s10): the native soak's memory
@@ -161,7 +162,7 @@ export function goneProcesses(minutes) {
   a sum can read a little high; it reads high by the same amount all run, and
   the mark is about growth.
 */
-const UNITS = { '': 1, B: 1, BYTES: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3, TB: 1024 ** 4 };
+const UNITS = { B: 1, BYTES: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3, TB: 1024 ** 4 };
 
 /*
   What `footprint` printed, as process number → MB. Each process opens with a
@@ -171,14 +172,19 @@ const UNITS = { '': 1, B: 1, BYTES: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3, T
   with no ledger line is left out of the map, never read as nought: a zero in
   the first half hour would make any growth look infinite, and one in the last
   would hide a leak.
+
+  Only a line that also says `Footprint:` opens a process. Asked about several
+  at once, the tool puts `Shared with zsh [74332]:` between a process's own
+  regions and its ledger figure, and taken for a header that line gave every
+  figure to a neighbour. A figure with no unit is a line cut off part way.
 */
 export function footprints(text) {
   const read = new Map();
   let pid = null;
   for (const line of String(text ?? '').split('\n')) {
-    const header = /\[(\d+)\]:/.exec(line);
+    const header = /\[(\d+)\]:.*\bFootprint:/.exec(line);
     if (header) { pid = Number(header[1]); continue; }
-    const figure = /^\s*phys_footprint:\s*([\d.]+)\s*([A-Za-z]*)\s*$/.exec(line);
+    const figure = /^\s*phys_footprint:\s*([\d.]+)\s*([A-Za-z]+)\s*$/.exec(line);
     const unit = figure && UNITS[figure[2].toUpperCase()];
     if (pid !== null && unit) read.set(pid, (Number(figure[1]) * unit) / UNITS.MB);
   }
@@ -190,18 +196,33 @@ export function footprints(text) {
   as the soak's `ps` is: it walks every region of a page holding hundreds of MB,
   and the soak's look for a heap or a vmmap (once a second) and the stream's own
   bytes must go on being read while it does. The timeout is a quarter of a
-  minute so that two tries still end inside the minute they are for.
+  minute so that two tries still end inside the minute they are for. `cut` says
+  the tool did not end by itself, so what it printed may stop anywhere. A plain
+  complaint is not that: asked about a process that has ended, it says so and
+  still reports the others in full.
 */
 export const askFootprint = (pids) => new Promise((done) => {
   execFile('footprint', ['-f', 'bytes', ...pids.flatMap((pid) => ['-p', String(pid)])], { encoding: 'utf8', timeout: 15_000, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
-    done({ stdout, error: error ? (error.killed ? 'no answer in 15 s' : (stderr || error.message).trim().split('\n')[0]) : '' });
+    done({ stdout, cut: Boolean(error) && typeof error.code !== 'number', error: error ? (error.killed ? 'no answer in 15 s' : (stderr || error.message).trim().split('\n')[0]) : '' });
   });
 });
 
 /*
+  Which processes a reading is of, from what appWebKit found. The soak launches
+  caffeinate and the app runs under it, so the app is looked for by its own
+  path; caffeinate's process is the top of the tree and says nothing about the
+  app. With the app not there, `must` is empty and the minute has no figure:
+  the 2 MB of a caffeinate left alone is not the app's memory.
+*/
+export function footprintAsk(tree, webkit, appBin) {
+  const apps = tree.filter((p) => p.comm === appBin || basename(p.comm) === basename(appBin));
+  return { must: apps.length ? [...apps, ...webkit].map((p) => p.pid) : [], others: tree.filter((p) => !apps.includes(p)).map((p) => p.pid) };
+}
+
+/*
   One minute's memory in use: the app's own tree and its WebKit processes, asked
   of `footprint` in one call so the figures are of one moment. `run(pids)` gives
-  back { stdout, error }.
+  back { stdout, error, cut }.
 
   The app and every WebKit process of its own (`must`) have to be in the answer.
   Leaving out one that could not be read would show memory falling at the very
@@ -218,6 +239,7 @@ export async function footprintReading(run, { must, others, alive }) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const pids = [...must, ...others];
     const answer = await run(pids);
+    if (answer.cut) { error = `footprint did not finish (${answer.error})`; continue; }
     const read = footprints(answer.stdout);
     const missing = [...must.filter((pid) => !read.has(pid)), ...others.filter((pid) => !read.has(pid) && alive(pid))];
     if (!missing.length) return { mb: Math.round(pids.reduce((sum, pid) => sum + (read.get(pid) ?? 0), 0)), error: '' };
@@ -238,23 +260,33 @@ export async function footprintReading(run, { must, others, alive }) {
   It fails a short run too, where growth itself is not judged: a twenty minute
   trial is how a tool that does not answer on some Mac gets found before three
   hours are spent on it.
+
+  Both windows have to hold all thirty of their minutes: a run that stopped at
+  minute 151 has one in the last half hour, and one minute is not its average.
+  Growth is compared before it is rounded, so 25.4% is over the bar.
 */
 export function memoryMark(judged, minutes) {
   const windowed = (value) => {
-    const mean = (from, to) => {
+    const over = (from, to) => {
       const rows = judged.filter((m) => m.minute > from && m.minute <= to).map(value).filter(Number.isFinite);
-      return rows.length ? Math.round(rows.reduce((a, b) => a + b, 0) / rows.length) : null;
+      return { rows: rows.length, mean: rows.length ? rows.reduce((a, b) => a + b, 0) / rows.length : null };
     };
-    const early = mean(10, 40), late = mean(minutes - 30, minutes);
-    return { early, late, growth: early && late ? Math.round((late / early - 1) * 100) : null };
+    const first = over(10, 40), last = over(minutes - 30, minutes);
+    const ratio = first.mean && last.mean ? last.mean / first.mean : null;
+    const whole = (mb) => (mb === null ? null : Math.round(mb));
+    return { ratio, rows: [first.rows, last.rows], early: whole(first.mean), late: whole(last.mean), growth: ratio === null ? null : Math.round((ratio - 1) * 100) };
   };
   const inUse = windowed((m) => m.footprintMB);
   const resident = windowed((m) => m.app.rssMB + m.webkit.rssMB);
   const missing = judged.filter((m) => !Number.isFinite(m.footprintMB));
   const beside = resident.growth === null ? '' : `; resident, not judged, ${resident.early} → ${resident.late} MB (${resident.growth}%)`;
-  const line = (ok, why) => ({ ok, why, ...inUse, resident });
+  const line = (ok, why) => ({ ok, why, early: inUse.early, late: inUse.late, growth: inUse.growth, resident });
   if (missing.length) return line(false, `no reading of memory in use in ${missing.length} of ${judged.length} minutes, first minute ${missing[0].minute}: ${missing[0].footprintWhy || 'no reason given'}${beside}`);
   if (minutes < 60) return line(true, 'too short to judge');
   if (inUse.growth === null) return line(false, 'no minutes to compare');
-  return line(inUse.growth <= 25, `${inUse.early} → ${inUse.late} MB in use (${inUse.growth}%)${beside}`);
+  if (inUse.rows.some((n) => n < 30)) return line(false, `the first half hour has ${inUse.rows[0]} of 30 minutes and the last ${inUse.rows[1]} of 30 minutes, too few to compare${beside}`);
+  // 25.4% would print as 25% beside a failed mark, so just over the bar it keeps its decimals.
+  const over = inUse.ratio > 1.25;
+  const shown = over && inUse.growth <= 25 ? ((inUse.ratio - 1) * 100).toFixed(1) : inUse.growth;
+  return line(!over, `${inUse.early} → ${inUse.late} MB in use (${shown}%)${beside}`);
 }
