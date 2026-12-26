@@ -31,10 +31,15 @@
  *      out this line still passes, the coverage's fade of the cleared middle
  *      lights that stretch; it holds once the rim is drawn from the bubble's
  *      centre and size rather than the coarse air field;
- *   3. the liquid round it is seen through its wall: with a red pool on one
- *      side, the meniscus inside the band is redder on that side than the
- *      other by over LENS levels (r - g). A magnifier, as the bubble was,
- *      reads inward, the bubble's own clear middle, and shows nothing;
+ *   3. its wall shows the liquid beside it, each side its own: with a red
+ *      pool on one side, the meniscus inside the band is redder on that side
+ *      than the other by over LENS levels (r - g). A wall that shows the
+ *      bubble's own clear middle, as the first camera bubble did, shows no
+ *      red at all. It does NOT hold the lens: at the real gap a line through
+ *      the wall lands inside the grid's own hole round the bubble (a tenth of
+ *      a cell short of its edge here), so the shader reads the hole's edge
+ *      whatever the lens says, and taking the lens out moves nothing. That
+ *      is open (PLAN 38h-18j);
  *   4. Light Play only adds light, only in the closeup, only on the bubble,
  *      and on the side its softbox hangs (above and left on the screen);
  *      on the projected plate it changes no pixel.
@@ -43,13 +48,21 @@
  *      above and below it: its middle over BALL_LIT of the liquid round it
  *      and under BALL_MAX, the column being a part of the depth (here a
  *      third, the ball's radius two thirds of the half-gap) and so less
- *      of the liquid's light. Measured 0.49; a column of the whole depth
+ *      of the liquid's light. Measured 0.35; a column of the whole depth
  *      reads 0.87 (the wall's Fresnel and the film take the rest) and
  *      fails, as the old black middle (0.01) does. The Mac's
  *      film of 2026-11-01 showed every such middle black, because the
  *      column was put back by a law that can only darken (Beer-Lambert's,
  *      the lamp ground's) and on black there was nothing to darken; with
  *      the column taken out the middle reads the black ground and fails.
+ *
+ * Since 38h-18e the camera's bubble takes the air's own half gap (0.005 of
+ * the plate, 1.92 cells of this grid), not the drops' tuned one (0.016). A
+ * pancake three half gaps wide is then 5.76 cells, not 18, and the ball of
+ * line 5 is 1.28, not 4; the zooms go up by the same 3.125, so every line is
+ * asked of the same picture in pixels (the contact 101 px from the centre)
+ * and no bar moved. Left at 18 cells, the lines looked for a wall 34 px wide
+ * where the real one is 11.
  */
 import { openLab } from './lab.mjs';
 
@@ -60,13 +73,13 @@ const check = (name, ok, detail = '') => {
 };
 
 /** The grid, the picture, a bubble of B cells at the closeup's zoom (a pancake: its radius three times half the gap). */
-const N = 384, S = 360, B = 18, ZOOM = 4;
+const N = 384, S = 360, B = 5.76, ZOOM = 12.5;
 const DARK = 0.3, LENS = 40, LINE = 0.25, SIDE = 0.25;
 const WINDOW = 0.9;
-const BALL_LIT = 0.25, BALL_MAX = 0.7, BALL = 4, BALL_X = 0.3;
+const BALL_LIT = 0.25, BALL_MAX = 0.7, BALL = 1.28, BALL_X = 0.3;
 /** One plate uv is S * 1.5 * zoom pixels (the camera's uvToFluid), so the contact is known before anything is read. */
 const CONTACT = (B / N) * S * 1.5 * ZOOM;
-const EDGE_ZOOM = 12, EDGE_SHIFT = 0.9;
+const EDGE_ZOOM = 37.5, EDGE_SHIFT = 0.9;
 
 const { page, close } = await openLab();
 let r;
@@ -155,7 +168,7 @@ const meniscus = (side) => {
   return s / Math.max(n, 1);
 };
 const right = meniscus(0), left = meniscus(Math.PI);
-check(`3. the liquid round it is seen through its wall: the meniscus is redder on the red pool's side than the other by over ${LENS} levels (r - g)`,
+check(`3. its wall shows the liquid beside it: the meniscus is redder on the red pool's side than the other by over ${LENS} levels (r - g)`,
   placed && right - left > LENS, `pool's side ${right.toFixed(1)}, far side ${left.toFixed(1)} (from ${inner} to ${band - 1} px)`);
 let down = 0, added = 0, cx = 0, cy = 0, outsideAdd = 0;
 for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {

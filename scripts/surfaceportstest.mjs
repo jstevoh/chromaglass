@@ -52,14 +52,17 @@
  *             the other the number, not the two swapped. The second process of the Mac job's
  *             check looks both surfaces up by number with the sense each must have and raises
  *             each bit the reader names once: a bit nothing raises is a line that cannot go red.
- *   apply     mac/dawn/apply.mjs, run for real on a made copy of the five files it edits. On a
+ *   apply     mac/dawn/apply.mjs, run for real on a made copy of the eight files it edits. On a
  *             fresh tree both functions are declared before the anonymous namespace and set on
  *             the exports once each, and the header and the .cpp arrive byte for byte. Run a
  *             second time it changes nothing. On a tree as the script left it before this item
  *             (the owner's Mac has one in its build folder) it adds only what is new and lands
  *             on the same bytes as the fresh run. The control is a tree whose Module.cpp lost
  *             the line the edit hangs on: the script ends non-zero and names the file, rather
- *             than building a dawn.node without the function.
+ *             than building a dawn.node without the function. The buffer-map repair that rides in
+ *             the same script (13-native-9e: the helper's exit 11) is held the same way: it lands
+ *             on a fresh tree and on one patched before it existed, and refuses a tree that lost
+ *             a line. That it cures the crash is `npm run dawnmaps`, on a built dawn.node.
  *   bars      `surfacePortsBars`, the reader of the packed app's one line, fed made answers:
  *             the good line passes, and each made wrong answer fails by its own number (so a
  *             door that printed nothing and ended 0 is red, not green, and so is a good line
@@ -264,7 +267,7 @@ const NAME = 'art.chromaglass.plate.4242.9f3a.1';
 }
 
 // ---- apply -----------------------------------------------------------------------------------
-// The five files of a node-webgpu checkout that mac/dawn/apply.mjs edits, cut down to the lines
+// The eight files of a node-webgpu checkout that mac/dawn/apply.mjs edits, cut down to the lines
 // its edits hang on. The real ones are Dawn's and are not in this repository; what is held here
 // is the script's own behaviour (what it adds, where, once), not that Dawn still has the lines,
 // which the script itself refuses on at build time (the control below).
@@ -277,6 +280,58 @@ const TREE = {
   'build/build.js': 'const args = \'-DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -DCMAKE_OSX_SYSROOT=/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk\';\n',
 };
 const MODULE = 'third_party/dawn/src/dawn/node/Module.cpp';
+// The three files of the buffer-map repair (13-native-9e), word for word Dawn's where the edit
+// hangs and nothing else of them.
+const CORE = 'third_party/dawn/src/dawn/node/interop/Core.h';
+const BUFFER_H = 'third_party/dawn/src/dawn/node/binding/GPUBuffer.h';
+const BUFFER = 'third_party/dawn/src/dawn/node/binding/GPUBuffer.cpp';
+Object.assign(TREE, {
+  [CORE]: `#include <limits>
+#include <optional>
+
+    PromiseBase(Napi::Env env, const PromiseInfo& info)
+        : state_(new State{Napi::Promise::Deferred::New(env), info}) {
+        state_->deferred.Promise().AddFinalizer(
+            [](Napi::Env, State* state) {
+                if (state->state == PromiseState::Pending) {
+                    ::wgpu::utils::Fatal("Promise not resolved or rejected", state->info.file,
+                                         state->info.line, state->info.function);
+                }
+                delete state;
+            },
+            state_);
+    }
+
+    State* const state_;
+};
+`,
+  [BUFFER_H]: `class GPUBuffer final : public interop::GPUBuffer {
+    std::shared_ptr<AsyncRunner> async_;
+    bool mapped_ = false;
+    std::string label_;
+};
+`,
+  [BUFFER]: `    buffer_.MapAsync(
+        wgpu::CallbackMode::AllowProcessEvents,
+        [ctx = std::move(ctx), this](wgpu::MapAsyncStatus status, wgpu::StringView) {
+            switch (status) {
+                case wgpu::MapAsyncStatus::Success:
+                    ctx->promise.Resolve();
+                    mapped_ = true;
+                    break;
+                case wgpu::MapAsyncStatus::Aborted:
+                    async_->Reject(ctx->env, ctx->promise, Errors::AbortError(ctx->env));
+                    break;
+                case wgpu::MapAsyncStatus::Error:
+                    async_->Reject(ctx->env, ctx->promise, Errors::OperationError(ctx->env));
+                    break;
+            }
+
+            assert(*pending_map_ == ctx->promise);
+            pending_map_.reset();
+        });
+`,
+});
 const scratch = mkdtempSync(join(tmpdir(), 'surfaceports-'));
 const plant = (name, change = (t) => t) => {
   const at = join(scratch, name);
@@ -333,6 +388,30 @@ try {
   const fourth = apply(broken);
   line(fourth.status !== 0 && fourth.status !== null && /Module\.cpp: .*not found/.test(fourth.stderr) && !readFileSync(join(broken, MODULE), 'utf8').includes(SET_PORT),
     'control: a Module.cpp without the line the edit hangs on ends the script non-zero, naming the file', `status ${fourth.status}`);
+
+  // The buffer-map repair (13-native-9e). Read with the comments stripped, since the repair's own
+  // comments name what it replaces.
+  const patched = Object.fromEntries([CORE, BUFFER_H, BUFFER].map((f) => [f, first.status === 0 ? code(readFileSync(join(fresh, f), 'utf8')) : '']));
+  const shared = count(patched[CORE], 'std::shared_ptr<State> const state_;') === 1 && count(patched[CORE], 'new std::shared_ptr<State>(state_));') === 1
+    && count(patched[CORE], 'delete share;') === 1 && !/delete state;|State\* const state_;/.test(patched[CORE]) && count(patched[CORE], '#include <memory>') === 1;
+  line(shared, 'the promise\'s State is held by every C++ copy of the promise, and the collector\'s finalizer gives up one share of it instead of deleting it');
+  const body = patched[BUFFER];
+  const guarded = count(patched[BUFFER_H], 'std::shared_ptr<char> alive_ = std::make_shared<char>();') === 1 && count(body, 'async = async_, alive = std::weak_ptr<char>(alive_)') === 1
+    && count(body, 'async->Reject(') === 2 && !body.includes('async_->') && /if \(!alive\.expired\(\)\) \{\s*mapped_ = true;\s*\}/.test(body) && count(body, 'mapped_ = true;') === 1
+    && /if \(alive\.expired\(\)\) \{\s*return;\s*\}\s*assert\(\*pending_map_ == ctx->promise\);/.test(body);
+  line(guarded, 'the map callback rejects through its own share of the runner, and touches the buffer\'s wrapper only while the wrapper is alive');
+
+  const before9e = join(scratch, 'before9e');
+  cpSync(fresh, before9e, { recursive: true });
+  for (const f of [CORE, BUFFER_H, BUFFER]) writeFileSync(join(before9e, f), TREE[f]);
+  const unlike = snapshot(before9e) !== after;
+  const fifth = apply(before9e);
+  line(unlike && fifth.status === 0 && snapshot(before9e) === after, 'a tree patched before the repair gains it, and ends byte for byte where a fresh tree does', `status ${fifth.status}`);
+
+  // One lost line per file: each must stop the build by name, or a dawn.node goes out half repaired.
+  const lost = [[CORE, '    State* const state_;', /Core\.h: .*not found/s], [BUFFER_H, '    std::string label_;\n};', /GPUBuffer\.h: .*not found/s], [BUFFER, '                    mapped_ = true;\n', /GPUBuffer\.cpp: .*not found/s]]
+    .map(([f, needle, says], i) => { const r = apply(plant(`lost${i}`, (t) => ({ ...t, [f]: t[f].replace(needle, '') }))); return [f.split('/').pop(), r.status !== 0 && r.status !== null && says.test(r.stderr), r.status]; });
+  line(lost.every(([, ok]) => ok), 'control: a Core.h, GPUBuffer.h or GPUBuffer.cpp without a line the repair hangs on ends the script non-zero, naming the file', lost.map(([f, , n]) => `${f} ${n}`).join(', '));
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }
