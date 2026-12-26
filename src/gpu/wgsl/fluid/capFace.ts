@@ -70,7 +70,7 @@
 import { FILM_STICK_WGSL, STICK_REACH } from './filmStick';
 import { HEAD, W, FILM_DRAIN_READ_WGSL } from './shared';
 import { RIM_SIDE } from './oil';
-import { CAPILLARY, THREAD, DOME, RIM_HELD, FILM_REACH, FILM_DECAY } from './capillary';
+import { CAPILLARY, THREAD, RIM_HELD, FILM_REACH, FILM_DECAY } from './capillary';
 import { FILM_PUSH, FILM_RUPTURE_PULL } from '../../fluid/constants';
 
 /** capFlux(q, ax, n): the capillary flux through cell q's east (ax 0) or north (ax 1) face. Needs `mob`, `capF`; A.a.y the drive, 0 for none. */
@@ -610,6 +610,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // or a bead, tw.y < ½: so every cell of a slowed edge is passed as one, and every cell of a whole one as a body's.)
   var k = capPull(select(vec2f(0.0, 1.0), vec2f(tw.x, 0.0), slowed), k0);
   // The dome's part of the meniscus across the gap, at the edge's middle (domeCurve; 0 on flat glasses).
+  k += A.a.x * domeCurve(vec2f(p) + g / gl * d, n);
   // A film's own force, Film Hold's push or a drained film's draw, on the same edge (filmPush).
   if (A.a.z > 0.0) { k += filmPush(vec2f(p) + 0.5 + g / gl * d, g / gl, drainF, n); }
   k = select(0.0, k, abs(k) < 1e30);
@@ -618,7 +619,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // σκ' is this step's and P' what the spread laid here from the edges near it.
   let was = textureLoad(prevK, p, 0).r;
   let kPrev = select(k, was, A.b.x > 0.5 && was < ${NO_EDGE_BELOW});
-  let pPrev = select(0.0, textureLoad(prevF, p, 0).x - A.a.x * domeCurve(vec2f(p), n), A.b.x > 0.5);
+  let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
   let x = 2.0 * k - kPrev - pPrev;
   let w = gl * gl;
   let thread = tw.x != 0.0;
@@ -696,7 +697,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   }
   textureStore(dstVote, p, vec4f(v, 0.0));
 }`,
-  capFace: `${HEAD}${CAPILLARY}${DOME}${RIM_HELD}${ON_FACES}
+  capFace: `${HEAD}${CAPILLARY}${RIM_HELD}${ON_FACES}
 @group(0) @binding(2) var curve: texture_2d<f32>;
 @group(0) @binding(3) var slowX: texture_2d<f32>;
 @group(0) @binding(4) var soft: texture_2d<f32>;
@@ -732,9 +733,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (slow || none) { t += alongY(slowX, p, max(A.b.y, 0.05), n, here.w); }
   // P = P' + G[w(2σκ − σκ' − P')]/G[w], leaning by CAP_LEAK toward G[wσκ]/G[w] (the step, above CAP_REACH).
   // Out of every edge's reach, nothing: no face there has a jump in c̃ to carry it.
-  let pPrev = select(0.0, textureLoad(prevF, p, 0).x - A.a.x * domeCurve(vec2f(p), n), A.b.x > 0.5);
+  let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
   var k = select(0.0, (1.0 - ${CAP_LEAK}) * (pPrev + t.x / t.z) + ${CAP_LEAK} * t.y / t.z, t.z > 1e-12);
-  k = select(0.0, k, abs(k) < 1e30) + A.a.x * domeCurve(vec2f(p), n);
+  k = select(0.0, k, abs(k) < 1e30);
   // The vote for next step's capCurve: slowed (1.5) where VOTE_SLOW of the edges' weight round here is thin reads.
   var v = vec3f(0.0);
   let r = ${VOTE_CELLS};

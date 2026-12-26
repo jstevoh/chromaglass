@@ -800,7 +800,7 @@ export const FILM_MU = 0.6;
   and in a bottle the same number is a pressure jump at the film's edge (filmPush,
   wgsl/fluid/capFace.ts).
 */
-export const FILM_PUSH = 4;
+export const FILM_PUSH = 1.5;
 /**
  * Post-rupture van der Waals / capillary bridge pull in units of the oil's own pull σ. While a film is intact
  * (`drainF > 0`) Film Hold's push keeps the drops 4-6 cells apart so `mixSmooth` cannot bridge them; once the
