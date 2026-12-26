@@ -28,20 +28,24 @@
 //
 //  1. Each copy of the filter run by itself, a hundred times, on a round pool with
 //     an edge as wide as the solver's own. The filmy share of the plate must not
-//     grow and the pool must keep its amount.
+//     grow, no cell may move far, and the pool must keep its amount.
 //  2. Each copy run by itself, ten times, on three grains laid in solid black:
 //     every other cell, stripes two cells wide, and lone thin cells. Each must
 //     fall. The last two are there because the noise a labyrinth's flow makes is
 //     one to four cells wide: a filter that took only the strict every-other-cell
 //     pattern passed the first grain and left the labyrinth nearly as noisy as no
 //     filter at all (0.0104 against 0.0128, where this one reads 0.0018).
+//     The filter must also keep the amount under glass in steps, and do nothing
+//     where the magnet's standing layer holds the ferrofluid.
 //  3. Ferro Paint as it ships, 128 cells, the whole solver: the filmy share one
 //     step after its pour and forty steps after.
 //
 // The grids are small and the readings are the ferrofluid's own share, never a
 // picture, so software WebGPU reads them as a real GPU does. What the picture
 // makes of it is scripts/ferrofront.mjs, and the grain under a real labyrinth's
-// flow is scripts/maze.mjs, check 3.
+// flow is scripts/maze.mjs, check 3. That one is also what proves a step runs the
+// filter at all: 1 and 2 call the kernels themselves, and a solver that had stopped
+// calling them would pass here and leave the labyrinth's grain at three times its bar.
 //
 // Measured 2026-12-25, this script on the solver with the filter everywhere (as it
 // shipped), with no filter, and as it is now:
@@ -113,6 +117,10 @@ const GRAINS = {
   'stripes two cells wide': grained((x) => (x % 4 < 2 ? 0.1 : -0.1)),
   'lone thin cells': grained((x, y) => (x % 5 === 0 && y % 5 === 0 ? -0.2 : 0)),
 };
+/** The most a cell of the pool's edge may move in a hundred passes: 0.045 as it is. */
+const EDGE_MOVES = 0.06;
+/** Glass stepping between a gap and half of it every three cells, so the steps fall on every phase of the grain. */
+const STEPPED = at((x) => (Math.floor(x / 3) % 2 ? 0.45 : 0.225));
 /** How far the laid square is from smooth: the mean departure from its own mean, which is all grain as laid. */
 const grain = (d) => {
   let s = 0, n = 0, e = 0;
@@ -122,28 +130,45 @@ const grain = (d) => {
 };
 
 for (const which of ['phaseSeparate', 'phaseGrid']) {
-  const run = (data, times) => page.evaluate(([w, d, n, t]) => window.filterAlone(w, d, n, t), [which, data, N, times]);
+  const run = (data, times, gap = null, held = false) => page.evaluate((a) => window.filterAlone(...a), [which, data, N, times, gap, held]);
   // What each copy must keep: the shallow-water one the share, the thin-gap one
   // the share times the gap it stands in, which is the actual amount of liquid.
-  const amount = (d) => d.reduce((s, v, k) => s + v * (which === 'phaseGrid' ? Math.max(poured.gap[k], 0.004) : 1), 0);
+  const amount = (d, gap = poured.gap) => d.reduce((s, v, k) => s + v * (which === 'phaseGrid' ? Math.max(gap[k], 0.004) : 1), 0);
 
   const after = await run(pool, 100);
   const moved = Math.max(...after.map((v, k) => Math.abs(v - pool[k])));
   const lost = Math.abs(amount(after) / amount(pool) - 1);
   check(`${which}: a pool's edge stays an edge`, film(after) <= film(pool) * 1.1 && Math.min(...after) >= -0.001,
-    `filmy share ${film(pool).toFixed(4)} as laid, ${film(after).toFixed(4)} after 100 passes (bar 1.1x), least ${Math.min(...after).toFixed(3)} (bar -0.001), most moved ${moved.toFixed(3)}`);
+    `filmy share ${film(pool).toFixed(4)} as laid, ${film(after).toFixed(4)} after 100 passes (bar 1.1x), least ${Math.min(...after).toFixed(3)} (bar -0.001)`);
+  // The film's own reading cannot see a filter let a little way out of the black: it
+  // reshapes the edge first and smears it later. How far any cell moved can.
+  check(`${which}: and is not reshaped`, moved < EDGE_MOVES, `most any cell moved ${moved.toFixed(3)} (bar ${EDGE_MOVES})`);
   check(`${which}: and the pool keeps its ferrofluid`, lost < 1e-4, `${(lost * 100).toFixed(4)}% changed (bar 0.01%)`);
 
   for (const [name, laid] of Object.entries(GRAINS)) {
     const g0 = grain(laid), g1 = grain(await run(laid, 10));
     check(`${which}: grain in solid black fades, ${name}`, g1 < g0 * 0.6, `${g0.toFixed(4)} to ${g1.toFixed(4)} in 10 passes (${(g1 / g0).toFixed(2)}x, bar 0.6x)`);
   }
+
+  const alternating = GRAINS['every other cell'];
+  if (which === 'phaseGrid') {
+    // Glass in steps, the grain crossing every step: a filter that moved shares
+    // without the gap they stand in would make or lose liquid at each of them.
+    const over = await run(alternating, 10, STEPPED);
+    const drift = Math.abs(amount(over, STEPPED) / amount(alternating, STEPPED) - 1);
+    check(`${which}: under glass in steps it keeps its ferrofluid too`, drift < 1e-4 && grain(over) < grain(alternating) * 0.6,
+      `${(drift * 100).toFixed(4)}% changed (bar 0.01%), grain ${grain(alternating).toFixed(4)} to ${grain(over).toFixed(4)}`);
+  }
+  const held = await run(alternating, 10, null, true);
+  const stirred = Math.max(...held.map((v, k) => Math.abs(v - alternating[k])));
+  check(`${which}: and stands aside where the magnet's own layer holds the ferrofluid`, stirred < 1e-5, `most any cell moved ${stirred.toExponential(1)} (bar 1e-5)`);
 }
 
 const f1 = film(poured.first), f40 = film(poured.last);
 const black = poured.last.filter((v) => v > 0.5).length / poured.last.length;
-check('Ferro Paint: the pour does not smear into a film', f40 - f1 < 0.08 && black > 0.2,
-  `filmy share ${f1.toFixed(3)} at step 1, ${f40.toFixed(3)} at step 40 (grew ${(f40 - f1).toFixed(3)}, bar 0.08); solid ferrofluid ${black.toFixed(3)} (bar 0.2)`);
+const stirred = poured.last.reduce((s, v, k) => s + Math.abs(v - poured.first[k]), 0) / poured.last.length;
+check('Ferro Paint: the pour does not smear into a film', f40 - f1 < 0.06 && black > 0.2 && stirred > 0.005,
+  `filmy share ${f1.toFixed(3)} at step 1, ${f40.toFixed(3)} at step 40 (grew ${(f40 - f1).toFixed(3)}, bar 0.06); solid ferrofluid ${black.toFixed(3)} (bar 0.2); the plate ran, moving ${stirred.toFixed(3)} a cell (bar 0.005)`);
 
 await close();
 const failed = checks.filter((ok) => !ok).length;
