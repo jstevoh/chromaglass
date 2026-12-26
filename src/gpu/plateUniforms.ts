@@ -166,7 +166,7 @@ export interface PlateFluid {
     readonly restCover?: number;
     readonly restCurve?: number;
     /** Where the closeup looks, for the fine dye's next step (PLAN 47a-1, closeupWindow.ts). */
-    setCloseupWindow?(w: CloseupWindow | null, amount: number): void;
+    setCloseupWindow?(w: CloseupWindow | null, amount: number, edge?: number): void;
     /** The window the fine detail is in now, and how much of it the plate adds. */
     readonly fineWindow?: CloseupWindow | null;
     readonly fineStrength?: number;

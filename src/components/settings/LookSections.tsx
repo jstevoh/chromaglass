@@ -1006,6 +1006,15 @@ export const MacroSection = ({ c }: { c: SectionCtx }) => {
               onChange={(v: number) => onUpdate({ macroFine: v })}
           settingKey="macroFine"
         />
+            <Slider
+              label="Fine Edges"
+              value={settings.macroEdge ?? 0}
+              min={0}
+              max={1}
+              step={0.05}
+              onChange={(v: number) => onUpdate({ macroEdge: v })}
+          settingKey="macroEdge"
+        />
           </>
         )}
       </section>

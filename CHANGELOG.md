@@ -43,6 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Opening Variety** (Settings → Look → Show, the phone's look controls, the remote, MIDI, the desks): how differently a look's opening picture is set down each time it is laid. The picture is slid, zoomed, bent and its pools swelled a little, as one smooth move, so the look opens fresh each time. The built-in looks run at 0.5; 0 is the lay as it was, and a look saved before opens as it did.
 - **Same Opening** (the same places, a switch): the look opens on the same picture every night, whatever the night's seed.
 
+### Added — Fine Edges: a dye's edge drawn thin in the close-up (PLAN 47a-3)
+
+- **Fine Edges** (Settings → Look → Macro Closeup beside Fine Detail, the phone's Look controls, MIDI, the desks): the grid holds every dye edge soft, which up close is a rim tens of pixels wide. With Fine Edges up the close-up's fine dye starts each of its lives with the edge put back on the middle of that rim, then carries it with the flow. To half it touches only what is plainly an edge, so threads and bands come out crisp; past half it takes a soft rim as the edge of a body, so poured colours get clear outlines. 0, the default, is every look as it was, and no look wears it yet. It needs Fine Detail.
+
 ### Added — Pour Sweep, and Macro Bead opens full again (PLAN 59-20f)
 
 - **Pour Sweep** (Settings → Pour → Manual Interaction, the phone and remote, MIDI, the desks): how much of a poured colour the film a milk or glycerine pour spreads drags out to its rim. 1, the default, is every look as it was. **Macro Bead** runs at 0.3, so its pours stay full on the app's grid without the dot screen that used to fill them.
