@@ -426,6 +426,21 @@
       ]
     },
     {
+      "name": "The music's bubbles, the plate's spin and two presses are cords",
+      "shard": "logic",
+      "run": "npm run musichands -- --owed=air,spin,press",
+      "why": [
+        "PLAN 38x-1, 38x-2, 38x-3 (scripts/musichands.mjs): three things the sound does to a plate that",
+        "no cord carries, or that two cords cannot both do. The frame's own steps run in node on the real",
+        "state, patch bay and solver, and what reaches the plate is counted. Owed, each until it is built:",
+        "[air] a kick's bubbles ride a cord, none when it is pulled, less at half its depth, moved to the",
+        "snare it blows on the snare, laid on every look the bloom is on and on looks saved before;",
+        "[spin] the motor's Driven by is a cord, the same way, and the select rewires it; [press] two Press",
+        "cords in two places push the glass down in both, each as deep as it is alone. Held today: the",
+        "bubble count, the motor's rate and a single press. Whoever builds one takes its id out."
+      ]
+    },
+    {
       "name": "The APC40 plays Decks",
       "shard": "logic",
       "run": "npm run apcdecks",
