@@ -93,11 +93,20 @@ export const PRESETS: Preset[] = [
       hueJourney: 0,
       dyeBudget: 0.8,            // the whole dish is dye; 0.18 kept black glass (28i-2)
       /*
-        The default clock glass (types.ts, 0.5: 3 mm in the middle, 1 mm at
-        the rim). It was held flat because a held Press on a dome never came
-        to rest; 38w-19 fixed that (`npm run heldpress`), and the owner's pick
-        of 2026-12-22 curves every dish, this one too.
+        A flatter pair of clock glasses than the default (types.ts, 0.5: 3 mm
+        in the middle, 1 mm at the rim): about 2.4 mm and 1.6. Oil the glass
+        does not wet is drawn to where the gap is deepest (domeCurve,
+        gpu/wgsl/fluid/capillary.ts), and at 0.5 that pull took the whole
+        crowd to the middle and pressed it together until the water films
+        between the drops gave way. A real dish of 1969 is covered 38% by
+        drops standing apart (PLAN 38h-16al); this one was laid 35% covered,
+        and with the kick off, 175 drops were 10 after a minute and one slab
+        lay in the middle of a bare dish (`npm run crowdlife`). The owner's
+        pick of 2026-12-22 curved every dish, this one too; on 2026-12-26 the
+        owner chose to flatten this one, and only this one, so its drops stay
+        apart as the real footage's do.
       */
+      plateCurve: 0.2,
       depthDrag: 1.2,
       plateSpring: 0.35,
       /*
