@@ -54,7 +54,7 @@ The check names below are made by 61a-1 and 61b-1 and 61c-1; none exists yet.
   or Play, held by the assistant's guard with its own counters so a gadget cannot spend the
   assistant's allowance. Pass: no key, a wrong key and a forgotten key each get nothing; a
   room setting is refused; a device dropped mid-gesture leaves no finger down.
-  The key it needs is the owner's to pick (Home or Pro assumed, like 44l-1).
+  The key it needs is Home or Pro, like Claude's control (44l-1; the owner, 2026-12-26).
 - **61a-3. The feed to devices.** *(S, Antigravity, after 61a-2.)* What `feedMessages`
   sends, as the contract's JSON, to every device that listens, and each beat at once and
   not on the next tick. Pass: a beat inside 50 ms on loopback, and a device that reads
