@@ -1836,7 +1836,7 @@
   "max": 1,
   "section": "macro",
   "learnable": true,
-  "help": "Thin dye edges up close. To half: crisp threads and bands. Past half: soft rims become clear outlines. Needs Fine Detail."
+  "help": "Thin dye edges up close: soft rims draw in, to clear outlines at full. The glow round them goes too, so it is a little darker. Needs Fine Detail."
  },
  "macroFine": {
   "label": "Fine Detail",
