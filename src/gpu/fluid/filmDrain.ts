@@ -42,8 +42,8 @@ export const FILM_HEAL_SECONDS = 1.5;
  * nothing was holding, and the push alone would hold them for ever.
  *
  * On the open thin gap and in a bottle the push is laid with the oil's own
- * pull, on the edge itself (`filmPush`, wgsl/fluid/capFace.ts), so there it
- * starts with that pull (`CAP_BUILDS`, behind.ts). A clock not yet running
+ * pull, on the edge itself (`filmPush`, wgsl/fluid/capFace.ts), and that
+ * pull is there from the first step (behind.ts). A clock not yet running
  * reads nought, which is a film still whole: the drops are held.
  *
  * They are the very first built behind the show (`prepareShow`,

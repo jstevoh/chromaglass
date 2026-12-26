@@ -484,11 +484,11 @@ export class FluidInputs extends FluidPasses {
     this.simWrite();
     const enc = d.createCommandEncoder({ label: 'lay share' });
     const pass = enc.beginComputePass({ label: 'lay share' });
-    const share = this.arg('lay share', [k, 0, 0, 0]);
+    const share = this.arg('lay share', [k, 0, 1, 0]);
     this.fill(pass, this.deltaMulTex, [1, 0, 0, 0], this.N);     // a lay adds; it takes nothing away
-    this.run(pass, 'seedShare', this.deltaDyeTex, [this.seedDyeTex], share);
+    this.run(pass, 'seedGrain', this.deltaDyeTex, [this.seedDyeTex], share);
     if (this.seedOil) {
-      this.run(pass, 'seedShare', this.deltaOilTex!, [this.seedOilTex!], share);
+      this.run(pass, 'seedGrain', this.deltaOilTex!, [this.seedOilTex!], share);
       this.oilLayPending = true;
     }
     this.foldDye(pass);

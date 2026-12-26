@@ -362,6 +362,7 @@
     "oilpack": "node scripts/oilpack.mjs",
     "gelpool": "node scripts/gelpool.mjs",
     "droplaw": "node scripts/droplaw.mjs",
+    "opensmooth": "node scripts/opensmooth.mjs",
     "stircount": "node scripts/stircount.mjs",
     "offline": "npm run build && node scripts/offline.mjs",
     "latestpath": "npm run build && node scripts/latestpath.mjs",

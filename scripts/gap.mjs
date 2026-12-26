@@ -139,7 +139,7 @@ check(`the rest gap is ${MM}, and the field's rest number times its metres is th
 
 // 2: the kernels' rest shape and clamp, as compiled.
 {
-  const src = ['gapRest', 'squeezeUpdate', 'gapReshape'].map((k) => L.GAP_KERNELS[k] ?? '').join('\n');
+  const src = ['squeezeUpdate', 'gapReshape'].map((k) => L.GAP_KERNELS[k] ?? '').join('\n');
   // The rest is the cover's gap less the dome (PLAN 38r-5): the dome's scale is the rest number, the mean the cover's uniform or the reshape's two covers.
   const restAt = [...src.matchAll(/clamp\((S\.cover|A\.a\.[zw]) - ([0-9.]+) \* (S\.plateCurve|A\.a\.[xy]) \*/g)];
   const rests = restAt.map((m) => Number(m[2]));
@@ -147,9 +147,9 @@ check(`the rest gap is ${MM}, and the field's rest number times its metres is th
   const clamps = [...src.matchAll(/, (0\.00[0-9]+), (0\.0[0-9]+)\)/g)].map((m) => [Number(m[1]), Number(m[2])]);
   const floors = [...src.matchAll(/max\(([0-9.]+), /g)].map((m) => Number(m[1]));
   check('the gap kernels lay the rest number, floor and ceiling the lib holds, and no other',
-    // Exactly as many as the three kernels write (4 rests, 5 clamps, 3 floors, and the shared grooved()'s clamp once in each kernel's text, PLAN 59-9), so one written another way is missed by count.
-    rests.length === 4 && [...src.matchAll(/grooved\(clamp\(/g)].length === 4 && rests.every((v) => v === L.DISH_REST_GAP) && means === 'S.cover:S.plateCurve S.cover:S.plateCurve A.a.z:A.a.x A.a.w:A.a.y'
-      && clamps.length === 5 + 3 && clamps.every(([a, b]) => a === L.DISH_GAP_RANGE[0] && b === L.DISH_GAP_RANGE[1])
+    // Exactly as many as the two kernels write (3 rests, 4 clamps, 3 floors, and the shared grooved()'s clamp once in each kernel's text, PLAN 59-9), so one written another way is missed by count.
+    rests.length === 3 && [...src.matchAll(/grooved\(clamp\(/g)].length === 3 && rests.every((v) => v === L.DISH_REST_GAP) && means === 'S.cover:S.plateCurve A.a.z:A.a.x A.a.w:A.a.y'
+      && clamps.length === 4 + 2 && clamps.every(([a, b]) => a === L.DISH_GAP_RANGE[0] && b === L.DISH_GAP_RANGE[1])
       && floors.length === 3 && floors.every((v) => v === L.DISH_GAP_RANGE[0]),
     `rests ${[...new Set(rests)].join(', ')} (${rests.length}) about ${means}; clamps ${[...new Set(clamps.map((c) => c.join('–')))].join(', ')} (${clamps.length}); floors ${[...new Set(floors)].join(', ')}`);
 }
