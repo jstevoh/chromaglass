@@ -22,7 +22,11 @@
  *
  *   - Film Pulse, a cord's (a kick): a front leaves the middle at half a plate a second and lays
  *     the arms again under it as fine hard beads, which is where this light is brightest. Behind it
- *     they run together. So a kick lights the core and runs out along the arms.
+ *     they run together. And for the first tenth of a second it is laid over both arms whole. The
+ *     front alone lit the picture late: its light grew with its ring and was greatest 0.67 s after
+ *     the kick (1.01 times the light before at 0.07 s, 1.52 at 0.67), between one beat and the next,
+ *     and in the app's film a kick was 1.07 times its surroundings. So the strike is on the beat, and
+ *     the front fades as it goes.
  *   - Film Stars, a cord's (a clap): the sky between the arms is laid again with a new set of
  *     single beads. They are 3.2 cells across at the least: at 2.6 the film's five-point grid drew
  *     them as squares.
@@ -61,7 +65,7 @@ fn tn(x: vec2f, s: u32, t: f32) -> f32 {
 fn front(r: f32, w: f32) -> f32 {
   if (w < 0.0) { return 0.0; }
   let d = (r - w) / 0.045;
-  return exp(-d * d) * smoothstep(0.62, 0.3, w);
+  return exp(-d * d) * smoothstep(0.55, 0.15, w);
 }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let n = i32(textureDimensions(src).x);
@@ -98,7 +102,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     }
   } }
   let calm = max(laid, star * (1.0 - body));
-${feed ? `  let wave = max(front(r, A.b.x), front(r, A.b.y)) * fract(A.b.w);
+${feed ? `  // The strike itself, over every arm at once and gone in a tenth of a second; the front is what is left of it, running out.
+  let flash = select(0.0, exp(-A.b.x / 0.05), A.b.x >= 0.0);
+  let wave = max(flash, max(front(r, A.b.x), front(r, A.b.y))) * fract(A.b.w);
   let spark = smoothstep(0.45, 0.6, vn(q / 2.6 + 30.0, 15u + 7u * seed)) * 0.8 * smoothstep(0.12, 0.6, body);
   let h = clamp(mix(calm, spark, wave), ${FILM_PRECURSOR}, 0.85);
   // Slowly everywhere, fast under a front, and the open sky all at once on Film Stars.

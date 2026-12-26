@@ -16,8 +16,11 @@
  *      arms (its angular wave of two, along the arms' own curve). Three controls: the same film
  *      read along the spiral wound the other way, a film with no arms, and this film with Film Arms
  *      taken to 0, which must lose them to its own physics, or the feed is doing nothing
- *   3. a pulse runs outward: the ring where the film changes most is further out at each reading
- *      after a strike, at the front's own speed; with no strike no ring stands out
+ *   3. a pulse is on the beat: 0.07 s after a strike the film is changed in every ring from the core
+ *      to the rim, and the picture under dark field is brightest then, by a quarter at the least. (The
+ *      front alone was 1.01 times the light at 0.07 s and 1.52 at 0.67, between beats.) What is left
+ *      runs outward: the ring that gains most is further out at each reading, at the front's own
+ *      speed. Two plates with no strike are the same film
  *   4. Film Stars lays a new sky and leaves the arms: after a strike the film between the arms is a
  *      different picture and the arms are nearly the same one; with no strike both are
  *   5. Film Arms at 0 is the film as it was, value for value, with the other two up; at 0.7 it is not
@@ -115,27 +118,46 @@ try {
   check('2. the film is a two-armed spiral on its first frame and after eight seconds of a stirred plate',
     w0 > 0.5 && w8 > 0.5 && other < 0.5 * Math.min(w0, w8), `wound ${f2(w0)}, then ${f2(w8)}; read the other way at most ${f2(other)} (control)`);
 
-  // 3: the newest reading against the one before it, every fifth of a second after a strike.
-  const spread = async (pulse) => {
-    const at = [], tops = [];
-    let was = await film();
-    for (let k = 0; k < 4; k++) {
-      await step(1, { ...LOOK, clearFilmPulse: k === 0 ? pulse : 0 });
-      await step(11, LOOK);
-      const now = await film(), r = rings(now, was);
-      const top = r.indexOf(Math.max(...r));
-      at.push((top + 0.5) * RING);
-      tops.push(Math.max(...r) / [...r].sort((a, b) => a - b)[7]);
-      was = now;
+  /*
+    3: two plates stepped alike are the same film (5 holds that), so what differs between a struck one
+    and a quiet one is the strike. The strike is laid over both arms at once and dies away; where it
+    grows again is the front, so the ring that gained most since the last reading is where the front is.
+  */
+  const light = () => page.evaluate(async () => {
+    const px = await lab.render(256, { lampGround: 1, darkField: 1, rheinberg: 0.25, clearFilm: 0.55, transmission: 0.5 });
+    let s = 0;
+    for (let k = 0; k < px.length; k += 4) s += 0.21 * px[k] + 0.72 * px[k + 1] + 0.07 * px[k + 2];
+    return s / (px.length / 4);
+  });
+  const lit = [];
+  const watch = async (pulse) => {
+    await fresh();
+    await page.evaluate(() => { lab.dye(0.5, 0.5, 0.45, [0.3, 0.5, 0.4], 0.25); lab.flush(); });
+    await step(60, LOOK);
+    lit.length = 0;
+    lit.push(await light());
+    const films = [];
+    for (const n of [4, 8, 8, 8, 8]) {
+      await step(1, { ...LOOK, clearFilmPulse: films.length ? 0 : pulse });
+      await step(n - 1, LOOK);
+      films.push(await film());
+      lit.push(await light());
     }
-    return { at, tops };
+    return films;
   };
-  const quiet = await spread(0), struck = await spread(1);
-  const outward = struck.at.every((r, k) => k === 0 || r > struck.at[k - 1]);
-  const pace = (struck.at[3] - struck.at[0]) / 0.6;
-  check('3. a pulse runs outward from the middle at its own speed, and nothing does without one',
-    outward && pace > 0.3 && pace < 0.7 && !quiet.at.every((r, k) => k === 0 || r > quiet.at[k - 1]),
-    `most changed at ${struck.at.map(f2).join(', ')} of the plate, ${f2(pace)} a second; without, ${quiet.at.map(f2).join(', ')}`);
+  const quiet = await watch(0), again = await watch(0), struck = await watch(1);
+  const gap = struck.map((f, k) => rings(f, quiet[k])), none = Math.max(...again.map((f, k) => Math.max(...rings(f, quiet[k]))));
+  const least = Math.min(...gap[0].slice(1, 11)), bright = lit.slice(1).map((v) => v / lit[0]);
+  check('3. a pulse is on the beat: every ring of both arms changes at once, and the picture is brightest then',
+    least > 0.03 && bright[0] > 1.25 && bright[0] === Math.max(...bright) && none === 0,
+    `0.07 s after it the film differs by at least ${f2(least)} in every ring; light ${bright.map(f2).join(', ')} times what it was, at 0.07 to 0.6 s; two quiet plates differ by ${none}`);
+  const at = gap.slice(1).map((r, k) => {
+    const grew = r.slice(0, 12).map((v, q) => v / gap[k][q]);
+    return (grew.indexOf(Math.max(...grew)) + 0.5) * RING;
+  });
+  const pace = (at[3] - at[0]) / 0.4;
+  check('3b. and what is left of it runs outward along them at its own speed', at.every((r, k) => k === 0 || r > at[k - 1]) && pace > 0.3 && pace < 0.7,
+    `gained most at ${at.map(f2).join(', ')} of the plate, ${f2(pace)} a second`);
 
   // 4: read across a fifth of a second.
   await step(60, LOOK);

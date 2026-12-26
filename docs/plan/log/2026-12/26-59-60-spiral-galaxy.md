@@ -10,9 +10,12 @@ On 2026-12-26, off films from the Mac app on two songs, the spiral lace was pick
   the dish's edge in ten seconds and went dark. Three settings, 0 in every other look: Film Arms, Film
   Pulse (a kick's light runs out along the arms) and Film Stars (a clap's new sky).
 - `npm run filmarms`, new: the film winds as a two-armed spiral 0.73 on its first frame and 0.69 after
-  eight stirred seconds (0.21 read the other way, 0.19 with the feed off); a pulse's front goes out at
-  0.45 of the plate a second; a clap leaves the sky 0.06 alike (0.99 without) and the arms 0.88. It
-  found one kick firing three fronts on its own tail; one kick is one now.
+  eight stirred seconds (0.21 read the other way, 0.19 with the feed off); a pulse lights both arms on the beat, 1.7 times
+  the light before at 0.07 s, and its front goes out at 0.52 of the plate a second; a clap leaves the
+  sky 0.06 alike (0.99 without) and the arms 0.91. It found one kick firing three fronts on its own
+  tail; one kick is one now. The front alone lit the picture most 0.67 s after a kick, between beats.
+- Kick Bloom 0.25, off three rounds of films from the real build: at 1 the core's gold filled the dish by
+  35 s (70% of the light), at 0 the middle went magenta (14%), at 0.25 it is 37% with both arms there.
 - On film (the trial build, 1280x720): mean light 24 and 25 of 255, 66 to 67% near black, the clap 1.52
   and 1.74 times its surroundings and the kick 1.18. The middle is yellow since, where amber went red.
 - Fading into it lays the arms and tears them in one step, 480 passes: 14 to 22 ms of GPU time on an M5
