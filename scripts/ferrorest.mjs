@@ -16,11 +16,13 @@
  * halo of cells over 0.01 grew by +248 (352 → 600, from 222 as poured),
  * step for step as on main with thinGap 1.
  *
- * `phaseCHVolume` now multiplies each face's flux by the degenerate mobility
- * mob(cp, cq) = 4m(1 − m) at the face's mean share m = ½(cp + cq), with no
- * floor (Elliott & Garcke 1996): symmetric across each face so Σc·h is kept,
- * at most 1 so the explicit stability limit (≤ M₀) is unchanged, and zero
- * between cells of pure oil or pure ferrofluid.
+ * `phaseCHVolume` now multiplies each face's flux by a degenerate mobility,
+ * with no floor (Elliott & Garcke 1996): symmetric across each face so Σc·h
+ * is kept, at most 1 so the explicit stability limit (≤ M₀) is unchanged,
+ * and zero between cells of pure oil or pure ferrofluid. It was 4m(1 − m) at
+ * the face's mean share m = ½(cp + cq), which is at its highest across a clean
+ * edge; since PLAN 9aa-5 it is the product of each cell's own,
+ * 16 cp(1 − cp) cq(1 − cq), nothing where either cell is pure.
  *
  * What this holds, on `ferrodrag`'s resting scene (384², R = 0.022 at
  * (0.36, 0.5), 20 settling steps then 180 resting steps):
@@ -256,7 +258,7 @@ try {
     `cells over 0.01: ${sInit.n01} as poured → ${s0.n01} at step 20 → ${s1.n01} at step 200 (+${haloGrowth}, bar <= +120 and <= 450 in all; constant mobility +248, 352 → 600)`,
   );
 
-  // 3. Face-symmetric mob(cp, cq) = 4m(1 - m) keeps Σc·h across every face.
+  // 3. Face-symmetric mob(cp, cq) = 16 cp(1 - cp) cq(1 - cq) keeps Σc·h across every face.
   check(
     'the antisymmetric face mobility conserves the ferrofluid volume Σc·h within 0.1%',
     s0.vol > 3.0 && volDrift <= 1e-3 && volDriftAll <= 1e-3 && volDrift2 <= 1e-3,
