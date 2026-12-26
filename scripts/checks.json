@@ -2292,7 +2292,12 @@
         "that grows over 50 MB an hour, a missing process; and, after a reviewing pass, a minute",
         "the app does not answer, minutes that are missing, a wall presenting with none of the",
         "plate's surfaces on it, a display that falls to 30 Hz, a size asked for that is not a",
-        "size, a process no longer read or replaced part way. Node only, a second."
+        "size, a process no longer read or replaced part way. The soak's own memory mark",
+        "(scripts/nativesoakOwn.mjs, PLAN 54r-1n-u) judges memory in use, macOS's footprint, and",
+        "not resident memory, which still counts pages already given back: two soaks of the same",
+        "files read +17% and +35% resident. Growth in use past 25% must fail even with resident",
+        "flat, resident growth past 25% with use steady must pass, and a judged minute with no",
+        "footprint must fail, never be skipped. Node only, a second."
       ]
     },
     {
@@ -7195,6 +7200,19 @@
       ]
     },
     {
+      "name": "A drop in Drops mode is as round as its size",
+      "shard": "plate",
+      "run": "node scripts/dropslist.mjs --owed=band,round,cake",
+      "timeout": 10,
+      "why": [
+        "PLAN 38r-2c: the same oil drop read from the list (Drops at 0) and from the 512 picture",
+        "(Drops up). Owed until Drops reads a list: a small round drop's dark ring all the way round",
+        "where the aperture puts it (band), round in the closeup (round), and a big flat drop's thin",
+        "band whole (cake). Held today: a straight wall between pressed drops, a drop inside another,",
+        "a drop drawn out by a merge, and each drop's own dye."
+      ]
+    },
+    {
       "name": "The air lens",
       "shard": "plate",
       "run": "npm run airlens",
@@ -9448,6 +9466,48 @@
         "up, a GPU handed back clears it, a machine that never drew still gets the",
         "first-run page, and the stored log holds the load that drew. An owed line",
         "that passes fails the run."
+      ]
+    },
+    {
+      "name": "A crash report from a slow plate carries its picture",
+      "shard": "browser3",
+      "run": "node scripts/slowreport.mjs --owed=page,worker",
+      "timeout": 5,
+      "why": [
+        "PLAN 55-20g: buildReport and makeWorkerPlate in a blank page on a made",
+        "clock, with a far end that hands over its frame after 3 or 9 s. Owed",
+        "until built: the picture is in the report with the engine on the page",
+        "(page) and in a worker (worker), two waits of two seconds each today.",
+        "Controls: a quick frame is in it, a GPU that never answers still gives",
+        "a report inside 30 s, and one with no frame gives it at once."
+      ]
+    },
+    {
+      "name": "A quick second press of Stand by takes the card down again",
+      "shard": "browser3",
+      "run": "node scripts/standbypress.mjs --owed=pad,bar,panel,frozen,retry",
+      "timeout": 5,
+      "why": [
+        "PLAN 54r-0c-2e: the pad, Load-in's bar and the Live Show panel pressed",
+        "twice 120 ms apart, with the clip served half a second late. Owed until",
+        "built: the card ends down (pad, bar, panel), 'on' asked twice leaves",
+        "the clip playing and not frozen (frozen, 2f), and a clip that failed",
+        "to load plays at the next press (retry, 2g). Controls: slow presses",
+        "put it up and take it down, and the second press falls in the gap."
+      ]
+    },
+    {
+      "name": "Undo of an imported set list puts Logo keep back",
+      "shard": "browser3",
+      "run": "node scripts/setundo.mjs --owed=undo,steps,quick",
+      "timeout": 5,
+      "why": [
+        "PLAN 37x-12e-e: the app's own useSetActions mounted with a set and a",
+        "room, and asked through askEdit. Owed until built: Undo of an import",
+        "whose file switched Logo keep puts the switch back (undo), one import",
+        "at a time (steps), and before the app has drawn again (quick). Held",
+        "today: a dimmer moved since stays moved, a refused Undo moves nothing",
+        "in the room, and a file with no show block leaves the switch alone."
       ]
     },
     {
