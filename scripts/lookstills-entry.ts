@@ -27,7 +27,7 @@ import {
 import { FluidSimulation } from '../src/sim/fluidSimulation';
 import { areaSink, doseLiquid, pourLiquid } from '../src/sim/tools';
 import { DICE } from '../src/sim/dice';
-import { phasePour } from '../src/lib/phasePour';
+import { phasePour, phasePourLevel } from '../src/lib/phasePour';
 import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape, plainSeed } from '../src/presetPlate';
 import { areaDye, areaFamily, pickArea, plateAreas, pointInArea } from '../src/lib/plateAreas';
 import { makeRng, restartStreams, setShowSeed } from '../src/lib/rng';
@@ -299,9 +299,10 @@ const lookStillsApi = {
       const harmony = fluid.seedPreset(id, noise2D);
 
       if ((settings.phaseAmount ?? 0) > 0.002) {
-        for (const d of phasePour(phasePourShape(id), settings.phaseScale ?? 0.4)) {
-          solver.addPhase(d.x, d.y, d.r, d.amount);
-        }
+        const drops = phasePour(phasePourShape(id), settings.phaseScale ?? 0.4);
+        for (const d of drops) solver.addPhase(d.x, d.y, d.r, d.amount);
+        // Two liquids with an edge between them, as the app lays it (PLAN 9aa).
+        solver.settlePhase(phasePourLevel(drops));
       }
 
       if ((settings.thinGap ?? 1) > 0.5) await solver.prepareThinGap();
@@ -539,8 +540,10 @@ const lookStillsApi = {
           fluid.swingY = swingY;
 
           const bubbleAmt = Math.max(0, Math.min(1, stepSettings.bubbles ?? 0));
-          if (bubbleAmt > 0) {
-            const room = bubbles.bubbles.length < 3 + Math.round(14 * bubbleAmt);
+          // Either dial puts bubbles on the plate, as on the live one (engine/frame/stepDish.ts); born ones take no room from the music's.
+          const fizz = Math.max(0, Math.min(1, stepSettings.bubbleFizz ?? 0));
+          if (bubbleAmt > 0 || fizz > 0) {
+            const room = bubbles.bubbles.length - (fizz > 0 ? bubbles.bornCount : 0) < 3 + Math.round(14 * bubbleAmt);
             const drive = Math.min(1, Math.max(0, stepSettings.audioImpact ?? 0.45) / 0.45);
             const kickAir = room && kick && DICE.music.float() < 0.45 * bubbleAmt * drive;
             const heldAir = !kickAir && room && b01 > 0.5 && DICE.music.float() < 0.003 * bubbleAmt * drive;
@@ -716,8 +719,10 @@ const lookStillsApi = {
       const layerFields = backSolver ? [solver.fields, backSolver.fields] : [solver.fields];
 
       const bubbleAmt = Math.max(0, Math.min(1, picSettings.bubbles ?? 0));
-      const bubbleCount = bubbleAmt > 0 ? bubbles.pack() : 0;
-      bubbleDebug = { count: Math.min(MAX_BUBBLES, bubbleCount), strength: bubbleAmt > 0 ? Math.min(0.9, 0.35 + bubbleAmt * 0.8) : 0 };
+      const fizz = Math.max(0, Math.min(1, picSettings.bubbleFizz ?? 0));
+      const shown = Math.max(bubbleAmt, fizz > 0 ? 0.3 + 0.7 * fizz : 0); // engine/frame/present.ts
+      const bubbleCount = shown > 0 ? bubbles.pack() : 0;
+      bubbleDebug = { count: Math.min(MAX_BUBBLES, bubbleCount), strength: shown > 0 ? Math.min(0.9, 0.35 + shown * 0.8) : 0 };
       const [rockLx, rockLy] = lampRock(rock, picSettings.plateRock, roomSway(picSettings));
       const motion = Math.max(0, Math.min(1, picSettings.lampMotion ?? 0));
       const lx = 0.5 + noise2D(simTime * 0.021, 11.3) * 0.34 * motion + rockLx;

@@ -236,6 +236,8 @@ export interface GpuStepParams {
   soapFilmRate?: number;
   /** The frame's tilt from flat, degrees (default 90, hanging; PLAN 32h): gravity along the film is g sin of it. */
   soapFilmTilt?: number;
+  /** Film Stretch, 0 (default: a film that cannot stretch) to 100: its elasticity, lib/soapLamp.ts soapElasticity (PLAN 53-20e). */
+  soapFilmElastic?: number;
   /** Nanometres thinner the film is drawn (default 0, most SOAP_THIN_MOST; PLAN 59-50, gpu/soapFilmPlate.ts freshFilm). */
   soapFilmThin?: number;
   /** Glow (0 off, else the light's brightness, 1 a fully charged sea at the stage's strength): the water's dinoflagellates flash where the flow shears them (PLAN 48c, gpu/glow.ts). The front plate's only. */
@@ -384,6 +386,8 @@ export interface PlateSolver {
    * Optional because only the WebGPU solver carries a phase field.
    */
   addPhase?(x: number, y: number, radius: number, amount: number): void;
+  /** Sort a laid pour into ferrofluid and clear liquid, the line at `level` of the poured sum (src/lib/phasePour.ts phasePourLevel; PLAN 9aa). */
+  settlePhase?(level: number): void;
   addLiquidDrop?(x: number, y: number, radius: number, what: { soap?: number; body?: number; repel?: number; weight?: number; polarity?: number; bz?: number; viscosity?: number; tension?: number; density?: number }, amount: number, seconds?: number): void;
   clearPhase?(): void;
   /** Whether any ferrofluid is live on the plate (PLAN 29e). */

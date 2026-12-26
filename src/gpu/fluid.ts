@@ -236,6 +236,7 @@ export class WebGPUFluid extends FluidAirCarry {
       ['gridSplat', [RGBA32], open.reaction || open.gel],
       // The second phase, single-channel, and what it does to the flow.
       ['phaseSplat', [R32], open.phase],
+      ['phaseSettle', [R32], open.phase],
       ['phaseAdvect', [R32], open.phase],
       ['phaseGapSeen', [R32], open.phase || open.mix || open.oil || open.thinGap],
       ['phaseSeparate', [R32], open.phase],
@@ -314,9 +315,8 @@ export class WebGPUFluid extends FluidAirCarry {
       // The colour's carry taking the species along (PLAN 18d-11a), wanted from the first pour, as the species' own.
       add(`bodyAdvectPairSub:${dye}`, kernel('bodyAdvectPairSub', dye), false);
       // The oil's colour carried as the oil is (PLAN 38w-29, the advect dye stage), from the open where the look keeps its bodies.
-      for (const k of ['bodyAdvectSplitSub', 'bodyAdvectSplitOnSub', 'splitJoin']) add(`${k}:${dye}`, kernel(k, dye), open.oilBodies);
+      for (const k of ['bodyAdvectSplitSub', 'splitJoin']) add(`${k}:${dye}`, kernel(k, dye), open.oilBodies);
       add(`bodyAdvectSplitSubAir:${dye}`, kernel('bodyAdvectSplitSubAir', dye), false);
-      add(`bodyAdvectSplitOnSubAir:${dye}`, kernel('bodyAdvectSplitOnSubAir', dye), false);
       add(`airShedSplit:${dye}`, kernel('airShedSplit', dye), false);
       // The split carried apart (38w-29's way), built behind: only `npm run splitcarry` runs it.
       add(`bodyAdvectSharpSub:${dye}`, kernel('bodyAdvectSharpSub', dye), false);
@@ -1139,6 +1139,7 @@ export class WebGPUFluid extends FluidAirCarry {
           the plate too, in the air's room (PLAN 38w-32), both in one pass
           (PLAN 38w-33, wgsl/fluid/split.ts; carryShares).
         */
+        this.sharesFirst = this.arg8('body advect split first', 0, 0, 1, 0, 0, disp, 1, REST_GAP);
         speciesCarried = this.carryShares(pass, od, true, thinAdv, rider, thinAt);
         this.carryLiquids(pass, 'thin', thinAdv, 0, thinAt);
         if (this.chemLive) this.carrySubsteps(pass, 'bodyAdvect', this.ensureChem(), thinAdv, undefined, thinAt);
@@ -1242,7 +1243,9 @@ export class WebGPUFluid extends FluidAirCarry {
         with no sharpening or tension). The Rhie–Chow correction removes
         most of what a collocated projection leaves at the finest scale;
         this takes what remains, which a maze's sharp forces otherwise drew
-        as lines every other cell through the black.
+        as lines every other cell through the black. It acts inside the
+        ferrofluid only (PHASE_INSIDE): across an edge it drew the edge out
+        into a film.
       */
       const grid = this.arg8('phase grid', 0, 0, 0, 0);
       /*

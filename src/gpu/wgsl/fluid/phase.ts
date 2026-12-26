@@ -7,7 +7,7 @@
  * the one table every pass is asked for by name.
  */
 
-import { HEAD, PACKED, PHASE_MEAN3, PHASE_TOP, STAND_ASIDE, W, prebuiltFaceWith, thinFaceWith } from './shared';
+import { HEAD, PACKED, PHASE_INSIDE, PHASE_MEAN3, PHASE_TOP, STAND_ASIDE, W, prebuiltFaceWith, thinFaceWith } from './shared';
 import { DROP_FRAC_WGSL } from './dropDye';
 
 export const PHASE_KERNELS: Record<string, string> = {
@@ -76,6 +76,41 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let d = length(uv - A.a.xy) / max(A.a.z, 1e-4);
   let add = select(0.0, (1.0 - d * d) * A.a.w, d < 1.0);
   textureStore(dst, vec2i(id.xy), vec4f(clamp(textureLoad(src, vec2i(id.xy), 0).r + add, 0.0, 1.0), 0.0, 0.0, 0.0));
+}`,
+
+  /*
+    The laid pour as two liquids (PLAN 9aa). A.a = (the level of the poured sum
+    that becomes the line, how many cells the edge takes: PHASE_EDGE_CELLS).
+
+    phaseSplat lays soft discs, and where a hundred and eighty of them overlap
+    their skirts add up to a fifth to a half full over a third of the plate. No
+    such liquid exists: ferrofluid is oil-based and does not mix with what it
+    is poured on, so a poured drop has an edge and nothing thin beside it. Nor
+    does it go away once it is there. Separation (phaseSeparate) only sorts
+    what is past its own threshold, and a film that thin is under it, so it lay
+    there for the life of the look, and light really absorbed (38j) made it a
+    black veil.
+
+    So once, after the last drop, each cell asks how far it is from the level
+    in cells (its height over the slope there) and takes full, empty, or its
+    place on the short edge between. The level is the caller's, the one that
+    keeps the volume poured (phasePourLevel). The floor under the slope is for
+    the flat places: clear plate and the tops clamped at full, which are far
+    from the line whatever their slope says.
+  */
+  phaseSettle: `${HEAD}
+@group(0) @binding(2) var src: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<r32float, write>;
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let hi = vec2i(i32(S.n) - 1);
+  let at = textureLoad(src, p, 0).r;
+  let rise = 0.5 * vec2f(
+    textureLoad(src, min(p + vec2i(1, 0), hi), 0).r - textureLoad(src, max(p - vec2i(1, 0), vec2i(0)), 0).r,
+    textureLoad(src, min(p + vec2i(0, 1), hi), 0).r - textureLoad(src, max(p - vec2i(0, 1), vec2i(0)), 0).r);
+  let cells = (at - A.a.x) / max(length(rise), 1e-4);
+  textureStore(dst, p, vec4f(clamp(0.5 + cells / A.a.y, 0.0, 1.0), 0.0, 0.0, 0.0));
 }`,
 
   /*
@@ -865,11 +900,14 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 ${STAND_ASIDE}
 fn raw(p: vec2i) -> f32 { return textureLoad(src, p, 0).r; }
 ${PHASE_MEAN3}
+${PHASE_INSIDE}
 fn gapAt(q: vec2i, n: i32) -> f32 {
   return mix(max(gapSeen[q.x + q.y * n], 0.004), max(textureLoad(gapNow, q, 0).r, 0.004), A.a.x);
 }
 var<workgroup> tgSrc: array<f32, 144>;
 var<workgroup> tgM3: array<f32, 100>;
+// The least share in each cell's three by three (insideFerro).
+var<workgroup> tgLeast: array<f32, 100>;
 var<workgroup> tgGap: array<f32, 100>;
 var<workgroup> tgSt: array<f32, 100>;
 var<workgroup> tgOut: array<u32, 100>;
@@ -912,6 +950,11 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     let r1 = clamp(tgSrc[sc0 - 1], 0.0, 1.0) + 2.0 * clamp(tgSrc[sc0], 0.0, 1.0) + clamp(tgSrc[sc0 + 1], 0.0, 1.0);
     let r2 = clamp(tgSrc[sc0 + 11], 0.0, 1.0) + 2.0 * clamp(tgSrc[sc0 + 12], 0.0, 1.0) + clamp(tgSrc[sc0 + 13], 0.0, 1.0);
     tgM3[k] = (r0 + 2.0 * r1 + r2) / 16.0;
+    var least = 1.0;
+    for (var j = -12; j <= 12; j += 12) {
+      least = min(least, min(tgSrc[sc0 + j - 1], min(tgSrc[sc0 + j], tgSrc[sc0 + j + 1])));
+    }
+    tgLeast[k] = least;
   }
   workgroupBarrier();
   if (!inGrid(id)) { return; }
@@ -922,18 +965,19 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
   let hp = tgGap[ic];
   let po = tgOut[ic];
   let stp = tgSt[ic];
+  let lp = tgLeast[ic];
   var d = 0.0;
   if (p.x + 1 < n && po == tgOut[ic + 1]) {
-    d += (1.0 - max(stp, tgSt[ic + 1])) * 0.125 * ((tgSrc[sc + 1] - c) - (tgM3[ic + 1] - sp)) * min(hp, tgGap[ic + 1]);
+    d += insideFerro(min(lp, tgLeast[ic + 1])) * (1.0 - max(stp, tgSt[ic + 1])) * 0.125 * ((tgSrc[sc + 1] - c) - (tgM3[ic + 1] - sp)) * min(hp, tgGap[ic + 1]);
   }
   if (p.x > 0 && po == tgOut[ic - 1]) {
-    d += (1.0 - max(stp, tgSt[ic - 1])) * 0.125 * ((tgSrc[sc - 1] - c) - (tgM3[ic - 1] - sp)) * min(hp, tgGap[ic - 1]);
+    d += insideFerro(min(lp, tgLeast[ic - 1])) * (1.0 - max(stp, tgSt[ic - 1])) * 0.125 * ((tgSrc[sc - 1] - c) - (tgM3[ic - 1] - sp)) * min(hp, tgGap[ic - 1]);
   }
   if (p.y + 1 < n && po == tgOut[ic + 10]) {
-    d += (1.0 - max(stp, tgSt[ic + 10])) * 0.125 * ((tgSrc[sc + 12] - c) - (tgM3[ic + 10] - sp)) * min(hp, tgGap[ic + 10]);
+    d += insideFerro(min(lp, tgLeast[ic + 10])) * (1.0 - max(stp, tgSt[ic + 10])) * 0.125 * ((tgSrc[sc + 12] - c) - (tgM3[ic + 10] - sp)) * min(hp, tgGap[ic + 10]);
   }
   if (p.y > 0 && po == tgOut[ic - 10]) {
-    d += (1.0 - max(stp, tgSt[ic - 10])) * 0.125 * ((tgSrc[sc - 12] - c) - (tgM3[ic - 10] - sp)) * min(hp, tgGap[ic - 10]);
+    d += insideFerro(min(lp, tgLeast[ic - 10])) * (1.0 - max(stp, tgSt[ic - 10])) * 0.125 * ((tgSrc[sc - 12] - c) - (tgM3[ic - 10] - sp)) * min(hp, tgGap[ic - 10]);
   }
   let outVal = c + d / hp;
   textureStore(dst, p, select(vec4f(0.0), vec4f(outVal, 0.0, 0.0, 0.0), finite1(outVal)));

@@ -14,7 +14,8 @@
 //
 // A scene file is RayScene as JSON: plate [w, h]; media [[a, b, dye], ...]; layers
 // [{flat: z} or {file: raw float32, side: n}, above, below]; dye {file, side};
-// spheres [[x, y, z, r, filmTop, filmWaterline, filmIor, inside], ...]; planes [[sphere, nx, ny, nz, off, film], ...]; lights
+// spheres [[x, y, z, r, filmTop, filmWaterline, filmIor, inside], ...]; planes [[sphere, nx, ny, nz, off, film], ...];
+// borders [[[i, j, k], [x, y, z], [dx, dy, dz], r], ...]; lights
 // [[x, y, z, kind, ax, ay, az, rIn, r, g, b, rOut], ...]; eye, target, up, fovY,
 // aperture, focus, lightBlur. Lengths in metres.
 #if canImport(Metal) && canImport(MetalFX)
@@ -29,6 +30,11 @@ import simd
 func fail(_ s: String) -> Never { FileHandle.standardError.write((s + "\n").data(using: .utf8)!); exit(1) }
 func emit(_ o: Any) { print(String(data: try! JSONSerialization.data(withJSONObject: o, options: [.sortedKeys]), encoding: .utf8)!) }
 let args = CommandLine.arguments
+/// The rows the kernel is handed for the foam (`--cells`), as numbers JSON can carry; empty when not asked for.
+func cellsOut(_ r: RayRenderer, _ spheres: Int) -> [[Double]] {
+    guard args.contains("--cells") else { return [] }
+    return r.cellRows(spheres: spheres).map { row in row.map { Double($0) } }
+}
 func opt(_ n: String) -> String? { args.firstIndex(of: n).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
 func floats(_ path: String) -> [Float] {
     guard let d = FileManager.default.contents(atPath: path) else { fail("cannot read \(path)") }
@@ -51,8 +57,15 @@ func scene(_ path: String) -> RayScene {
     }
     if let dye = j["dye"] as? [String: Any], let file = dye["file"] as? String { s.dye = (floats(at(file)), Int(f(dye["side"]))) }
     s.spheres = (j["spheres"] as? [[Any]] ?? []).map { RaySphere(center: SIMD3(f($0[0]), f($0[1]), f($0[2])), radius: f($0[3]), filmTop: f($0[4]), filmWaterline: f($0[5]), filmIor: f($0[6]), inside: Int(f($0[7]))) }
-    // A bubble's flat walls (52-13g-2): [sphere, nx, ny, nz, distance from the centre, film nm].
-    s.planes = (j["planes"] as? [[Any]] ?? []).map { RayPlane(sphere: Int(f($0[0])), normal: SIMD3(f($0[1]), f($0[2]), f($0[3])), off: f($0[4]), film: f($0[5])) }
+    // A bubble's flat walls (52-13g-2): [sphere, nx, ny, nz, distance from the centre, film nm], the two sides of
+    // a wall one after the other, as the page sends them, so that each knows the bubble it faces.
+    let walls = j["planes"] as? [[Any]] ?? []
+    s.planes = walls.enumerated().map { (i, w) in RayPlane(sphere: Int(f(w[0])), normal: SIMD3(f(w[1]), f(w[2]), f(w[3])), off: f(w[4]), film: f(w[5]), toward: (i ^ 1) < walls.count ? Int(f(walls[i ^ 1][0])) : -1) }
+    // The liquid where three walls meet (52-13o): [[three spheres], a point of its axis, the axis, the faces' radius].
+    s.borders = (j["borders"] as? [[Any]] ?? []).map { b in
+        let of = b[0] as? [Any] ?? [], at = v3(b[1]), axis = v3(b[2])
+        return RayBorder(cells: (Int(f(of[0])), Int(f(of[1])), Int(f(of[2]))), at: at, axis: axis, r: f(b[3]))
+    }
     s.lights = (j["lights"] as? [[Any]] ?? []).map { RayLight(pos: SIMD3(f($0[0]), f($0[1]), f($0[2])), kind: f($0[3]), axis: SIMD3(f($0[4]), f($0[5]), f($0[6])), rIn: f($0[7]), radiance: SIMD3(f($0[8]), f($0[9]), f($0[10])), rOut: f($0[11])) }
     if j["eye"] != nil { s.eye = v3(j["eye"]) }; if j["target"] != nil { s.target = v3(j["target"]) }; if j["up"] != nil { s.up = v3(j["up"]) }
     if j["fovY"] != nil { s.fovY = f(j["fovY"]) }; s.aperture = f(j["aperture"]); s.focus = j["focus"] != nil ? f(j["focus"]) : simd_length(s.target - s.eye)
@@ -131,7 +144,8 @@ do {
         if let p = opt("--f32") { try px.withUnsafeBytes { Data($0) }.write(to: URL(fileURLWithPath: p)) }
         if let p = opt("--png") { png(px, pw, ph, p, exposure: Float(opt("--exposure") ?? "1") ?? 1) }
         emit(["tier": tier.name, "width": pw, "height": ph, "frames": n, "denoiser": r.denoising, "scale": Double(tier.scale), "phases": tier.phases,
-              "jitter": looked, "meshMs": r.ms["mesh"]!, "traceMs": median(trace), "finishMs": median(finish), "device": dev.name])
+              "jitter": looked, "meshMs": r.ms["mesh"]!, "traceMs": median(trace), "finishMs": median(finish), "device": dev.name,
+              "cells": cellsOut(r, s.spheres.count)])
     case "live":
         // The app's own path for one body of fields (PLAN 52-13d, RayShow.swift): read as the app reads
         // them, laid out and lit as the app lays them out, drawn with their motion, and finished by the
@@ -180,12 +194,24 @@ do {
             for (c, k) in [(0, 2), (1, 1), (2, 0)] { rgba[(y * w + x) * 4 + c] = b[o + k] }
         } }
         if let p = opt("--png") { pngBytes(&rgba, w, h, p) }
-        emit(["tier": tier.name, "lamp": "\(fields.lamp)", "spheres": fields.spheres.count, "planes": fields.planes.count, "borders": fields.borderCount, "heights": fields.heights?.side ?? 0, "dye": fields.dye.side,
+        // Every sum is worked out under a name and a type of its own before the dictionary is written. Written inside
+        // it, they are all one expression to Swift, whose time to type grows with each key: the foam's two more keys
+        // put it past the compiler's limit and the app did not build.
+        let pixels = Double(w * h)
+        let meanR: Double = red / pixels, meanB: Double = blue / pixels, mean: Double = sum / (pixels * 3), litShare: Double = Double(lit) / pixels
+        let middle: [Double] = mid.map { $0 / Double(max(1, midN)) }
+        let halvesR: [Double] = halves.map { $0 / Double(w * h / 2) }
+        let view: [Double] = [Double(fields.view.cx), Double(fields.view.cy), Double(fields.view.span), Double(fields.view.turn)]
+        let finish: [String: Any] = ["dimmer": fields.dimmer, "knee": fields.knee, "meter": fields.finish.meter,
+                                     "sentDimmer": sent.dimmer, "sentKnee": sent.knee, "tail": sent.tail]
+        let cells = cellsOut(r, scene.spheres.count)
+        emit(["tier": tier.name, "lamp": "\(fields.lamp)", "spheres": fields.spheres.count, "planes": fields.planes.count, "borders": fields.borders.count, "heights": fields.heights?.side ?? 0, "dye": fields.dye.side,
               "motionPixels": moving, "centreMotion": centre, "traced": [r.tracedWidth, r.tracedHeight],
-              "meanR": red / Double(w * h), "meanB": blue / Double(w * h), "middle": mid.map { $0 / Double(max(1, midN)) },
-              "halvesR": halves.map { $0 / Double(w * h / 2) }, "view": [fields.view.cx, fields.view.cy, fields.view.span, fields.view.turn].map { Double($0) },
-              "finish": ["dimmer": fields.dimmer, "knee": fields.knee, "meter": fields.finish.meter, "sentDimmer": sent.dimmer, "sentKnee": sent.knee, "tail": sent.tail], "lit": Double(lit) / Double(w * h), "mean": sum / Double(w * h * 3), "denoiser": r.denoising, "toneMs": toneMs, "device": dev.name,
-              "layers": layers, "media": media])
+              "meanR": meanR, "meanB": meanB, "middle": middle,
+              "halvesR": halvesR, "view": view,
+              "finish": finish, "lit": litShare, "mean": mean, "denoiser": r.denoising, "toneMs": toneMs, "device": dev.name,
+              "layers": layers, "media": media,
+              "cells": cells])
     case "livefilm":
         // A film of the app's own path (PLAN 52-13d): every body of fields in a folder, in name order, drawn by
         // one renderer as the app's RayShow draws them (one load, the motion handed over, the history kept from

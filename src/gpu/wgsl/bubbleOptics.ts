@@ -48,8 +48,8 @@ export const BUBBLE_OPTICS_WGSL = /* wgsl */ `
 /*
   Half the gap at uv, in plate uv: the radius of a pocket's meniscus, the
   size below which a pocket is a ball. The real gap (DISH_GAP_METRES, 2 mm at
-  rest, 0.005 of the plate), where the drops' DROP_HALF_GAP is three times
-  that, a size chosen to keep the common bead a ball (view.ts): a pocket of
+  rest, 0.005 of the plate), for the projector and the closeup's camera
+  alike (PLAN 38h-18e). The camera's was 0.016, the old 6 mm gap: a pocket of
   air ten cells across on the 384 grid was drawn a ball, its whole radius one
   soft gradient, where a real one is a flat window with a wall a millimetre
   wide.
@@ -65,6 +65,14 @@ const GUIDE_GAPS: f32 = ${f(GUIDE_GAPS)};
 const AIR_RING_ON_DYE: f32 = ${f(AIR_RING_ON_DYE)};
 /** Oil share (0..1) at the current bubble's rim, read from view0 before calling bubbleLight (PLAN 38h-18b). */
 var<private> bubbleOil: f32 = 0.0;
+/*
+  The bulb's light where it lands once the lens is focused past the liquid
+  (PLAN 38h-16ap, wgsl/bubbleCaustic.ts), set by the caller before bubbleLight:
+  the light as a share of the lamp's, how much of the layer's dye it crossed,
+  and how far to take it, 0 the picture in focus. A module variable, as the
+  oil share above is, so the laws that call bubbleLight still read it as it was.
+*/
+var<private> bubbleLanded: vec3f = vec3f(0.0);
 fn bubbleIndex(oil: f32) -> vec3f {
   return mix(N_WATER_RGB, N_OIL_RGB, clamp(oil, 0.0, 1.0));
 }
@@ -179,11 +187,23 @@ fn bubbleLight(s: f32, ball: f32, liq: vec4f, through: vec3f, bg: vec3f, lampC: 
     light far off the bulb drawn as 0.015 was black where the drops' band,
     under the same lamp, is the 0.15 photographs show.
   */
-  let bulb = displayOf(lampW * lampPass(sinOut / DROP_NA));
+  var bulb = displayOf(lampW * lampPass(sinOut / DROP_NA));
   // Each channel at its own bend, so the lit band's edges keep the faint fringes a real one has.
   let ring = vec3f(darkLight(sinOut.r / DROP_NA).r, darkLight(sinOut.g / DROP_NA).g, darkLight(sinOut.b / DROP_NA).b) * lampW;
   let thr = max(through, vec3f(1e-4));
   let lampIn = lampC * pow(thr, vec3f(share));
+  /*
+    Focused past the liquid, the bulb's light is not where it crossed the
+    wall but where its bend carried it by then, crowded or thinned. The
+    condenser's glow comes from every side, so it stays where it was. The dye
+    is what the ray crossed on its way (its own wedge, not this point's), so
+    the tint is taken back to the share lampIn carries below.
+  */
+  if (bubbleLanded.z > 0.0) {
+    let glow = lampW * ${f(LAMP_STRAY_W)} * pupilPass(sinOut / DROP_NA, vec3f(${f(LAMP_STRAY_FILL)}));
+    let landed = ${f(LAMP_BULB_W)} * bubbleLanded.x * lightOf(pow(thr, vec3f(bubbleLanded.y - share)));
+    bulb = displayOf(mix(lightOf(bulb), glow + landed, bubbleLanded.z));
+  }
   let dfOn = clamp(U.darkField, 0.0, 1.0);
   /*
     The wall as a mirror (PLAN 38h-16l). The share the wall reflects was
