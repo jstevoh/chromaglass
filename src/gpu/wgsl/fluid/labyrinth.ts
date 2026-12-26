@@ -337,8 +337,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     of the difference is at most the plain step's, so its stability limit
     is unchanged. The gap is the one the phase has now moved into.
 
-    And the mobility is degenerate, 4m(1 − m) at each face's mean share
-    m = ½(c_p + c_q), with no floor (Elliott & Garcke 1996; PLAN 29c).
+    And the mobility is degenerate, with no floor (Elliott & Garcke 1996;
+    PLAN 29c): first 4m(1 − m) at each face's mean share m = ½(c_p + c_q),
+    and now each cell's own, multiplied (the last paragraph here).
     With a constant mobility at Cahn number ≈ 0.5 (an eight-cell drop on
     384², R = 0.022, Phase Edge 0.75), a curved edge's Gibbs–Thomson
     chemical potential shifts the bulk equilibrium to c_eq ≈ 0.021 and
@@ -360,6 +361,29 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     over 0.01 fall from 1602 to 1238 (the remaining trailing-rim loss to
     the oil's return flow is PLAN 29c-8). The deep plate's \`phaseCH\` stays
     as on main (PLAN 29c-1).
+
+    The mean share was still a leak (PLAN 9aa-5 and 9aa-3). Ferro Paint's
+    clear dish shrank by 8.0% of the plate in the forty steps after its
+    pour, and by 1.6% with no separation at all (\`npm run ferrofilter\`'s
+    look, 128²), so this step was making the thin film it is here to
+    gather. Two reasons. A face between a full cell and an empty one has a
+    mean share of a half, the largest mobility there is, and one between an
+    empty cell and a cell at 0.1 still has a fifth of it, so an edge kept
+    handing liquid to cells that had none. And between two cells of thin
+    film the mobility falls only as c does, while the well below c ≈ 0.21
+    is convex, so what it handed over was spread on, not drawn back. That
+    second part is known of a mobility this shape with this well: it leaves
+    a diffusion through the bulk, where a mobility squared leaves the
+    interface moving along itself and nothing else (Lee, Münch and Süli,
+    2015 and 2016), which is what two liquids that do not mix do.
+
+    So a face's mobility is 4c(1 − c) of one cell times that of the other:
+    nothing at all when either holds one liquid only, squared in thin film,
+    still 1 at an edge's middle and still the same number from both sides,
+    so Σc·h and the stability limit are as they were. The clear dish now
+    shrinks by 3.2%. Squaring the mean share's instead stopped only a part
+    of it (6.6%), because the face into the empty cell stayed open.
+    What the edge may enter it is carried into by the flow.
   */
   phaseCHVolume: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;

@@ -52,6 +52,12 @@
 //     the clear part of the dish clear, so that is what is counted: cells holding
 //     under 0.02. A red here says the clear part shrank, whichever step did it; an
 //     even haze thinner than 0.02 is not seen.
+//  4. The same pour with Thin Gap off (PLAN 9aa-7). Under Thin Gap the ferrofluid
+//     is carried by phaseAdvectPlan for every step but the first, so 3 says next to
+//     nothing about phaseAdvect, the plain copy a deep plate runs: put minmod back
+//     in that copy alone and 3 reads 33.9% clear where it read 34.0%. A deep plate
+//     loses more of its clear dish than a thin one, because its separation still
+//     has one mobility everywhere (phaseCH, PLAN 29c-1), so it has its own bar.
 //
 // The grids are small and the readings are the ferrofluid's own share, never a
 // picture, so software WebGPU reads them as a real GPU does. What the picture
@@ -81,6 +87,20 @@
 //   its clear dish, step 1 to 40           -.146 FAIL   -.080
 //
 // (The first table was read before the pour settled into full and empty.)
+//
+// And the same day, the carry as it is now and the separation by its mobility
+// (phaseCHVolume, PLAN 9aa-5): 4m(1 - m) of the two cells' mean share, which is
+// not nothing beside an empty cell and so let the edge leak into one, against
+// 16 p(1 - p) q(1 - q) of the two cells' own, which is. Both faults are caught.
+//
+//                                        mean         each cell's   the second,
+//                                        share        own           minmod carry
+//   Ferro Paint's film, step 1 to 40       -.004        -.026         +.021
+//   its clear dish, step 1 to 40           -.080 FAIL   -.032         -.108 FAIL
+//
+// With no separation at all the clear dish loses .016, so half of what is left is
+// the carry's. Thin Gap off, by the plain carry's limiter, superbee and minmod:
+// the film +.044 and +.080 FAIL, the clear dish -.164 and -.193 FAIL.
 import { openLab } from './lab.mjs';
 
 const N = 128;
@@ -96,11 +116,11 @@ const check = (name, ok, detail = '') => {
 const film = (d) => d.reduce((n, v) => n + (v > 0.12 && v <= 0.5 ? 1 : 0), 0) / d.length;
 
 // ---- 3, run first: it is what makes the thin gap the second copy reads. ----
-const poured = await page.evaluate(async (N) => {
+const pourFerroPaint = (thinGap) => page.evaluate(async ({ N, thinGap }) => {
   const { settings, pour } = window.lab.look('ferro-paint');
   // The rates App gives the solver for a plate at rest, as ferrofront.mjs has them.
   const app = {
-    thinGap: 1, gapThickness: 0.45, dt: 0.003, advection: 0.45, gapSpring: 0.00048, turbDetail: 3,
+    thinGap, gapThickness: 0.45, dt: 0.003, advection: 0.45, gapSpring: 0.00048, turbDetail: 3,
     meanDensity: 0, maxCurrent: 0.75 / (0.003 * 0.45 * (N - 2)), currentDamp: 0.99,
   };
   for (const k of ['buoyancy', 'phaseSharp', 'magnetX', 'magnetY', 'magnetHeight', 'magnetStrength', 'ferroLabyrinth', 'mazeDetail', 'phaseDisplace']) {
@@ -123,7 +143,8 @@ const poured = await page.evaluate(async (N) => {
     // did not build, and a ferrofluid nothing carries keeps the clearest dish of all.
     failed: ['phaseSeparate', 'phaseGrid', 'phaseGridPlan', 'phaseAdvect', 'phaseAdvectPlan', 'phasePlan', 'phaseFaces'].filter((k) => window.lab.failed(k)),
   };
-}, N);
+}, { N, thinGap });
+const poured = await pourFerroPaint(1);
 
 console.log(`ferrofilter: ${poured.n} cells a side`);
 check("the filter, the carry and the magnet's layer built, and the plate has a gap to run it in", poured.failed.length === 0 && poured.standing && poured.gap?.length === N * N && poured.n === N,
@@ -187,6 +208,7 @@ for (const which of ['phaseSeparate', 'phaseGrid']) {
   check(`${which}: and stands aside where the magnet's own layer holds the ferrofluid`, stirred < 1e-5, `most any cell moved ${stirred.toExponential(1)} (bar 1e-5)`);
 }
 
+const deep = await pourFerroPaint(0);
 const f1 = film(poured.first), f40 = film(poured.last);
 const clear = (d) => d.reduce((n, v) => n + (v < 0.02 ? 1 : 0), 0) / d.length;
 const mean = (d) => d.reduce((s, v) => s + v, 0) / d.length;
@@ -195,15 +217,22 @@ const black = poured.last.filter((v) => v > 0.5).length / poured.last.length;
 const stirred = poured.last.reduce((s, v, k) => s + Math.abs(v - poured.first[k]), 0) / poured.last.length;
 check('Ferro Paint: the pour does not smear into a film', f40 - f1 < 0.06 && black > 0.2 && stirred > 0.005,
   `filmy share ${f1.toFixed(3)} at step 1, ${f40.toFixed(3)} at step 40 (grew ${(f40 - f1).toFixed(3)}, bar 0.06); solid ferrofluid ${black.toFixed(3)} (bar 0.2); the plate ran, moving ${stirred.toFixed(3)} a cell (bar 0.005)`);
-// 14.6% of the plate with the minmod carry, 8.0% with superbee's. The bar sits
-// between them. What superbee still loses is the separation step's (9aa in the
-// plan), so mending that should bring this well under, and the bar with it. The
+// 3.2% of the plate, where the separation that leaked into empty cells lost 8.0%
+// and a minmod carry 10.8% (the last table above). The bar was 11% while the leak
+// was in, and sits between the leak and its mending now, so either fault is red. The
 // start is held too because a plate with no clear dish to lose would pass, and the
 // amount because ferrofluid that vanished, or that a fault wrote as nothing, would
 // read as clear dish.
 const held40 = mean(poured.last) / mean(poured.first) - 1;
-check('Ferro Paint: the clear dish stays clear', c1 - c40 < 0.11 && c1 > 0.35 && Math.abs(held40) < 0.02 && stirred > 0.005,
-  `${(c1 * 100).toFixed(1)}% of the plate clear at step 1 (bar over 35%), ${(c40 * 100).toFixed(1)}% at step 40 (lost ${((c1 - c40) * 100).toFixed(1)}%, bar 11%); the ferrofluid ${held40 >= 0 ? '+' : ''}${(held40 * 100).toFixed(2)}% (bar 2%)`);
+check('Ferro Paint: the clear dish stays clear', c1 - c40 < 0.055 && c1 > 0.35 && Math.abs(held40) < 0.02 && stirred > 0.005,
+  `${(c1 * 100).toFixed(1)}% of the plate clear at step 1 (bar over 35%), ${(c40 * 100).toFixed(1)}% at step 40 (lost ${((c1 - c40) * 100).toFixed(1)}%, bar 5.5%); the ferrofluid ${held40 >= 0 ? '+' : ''}${(held40 * 100).toFixed(2)}% (bar 2%)`);
+
+// ---- 4: the deep plate, for the plain carry. ----
+const df = film(deep.last) - film(deep.first), d1 = clear(deep.first), d40 = clear(deep.last);
+const heldDeep = mean(deep.last) / mean(deep.first) - 1;
+const stirredDeep = deep.last.reduce((s, v, k) => s + Math.abs(v - deep.first[k]), 0) / deep.last.length;
+check('Ferro Paint with Thin Gap off: the plain carry keeps the film and the clear dish too', deep.failed.length === 0 && df < 0.06 && d1 - d40 < 0.18 && d1 > 0.35 && Math.abs(heldDeep) < 0.02 && stirredDeep > 0.005,
+  `the film grew ${df.toFixed(3)} (bar 0.06); ${(d1 * 100).toFixed(1)}% clear at step 1 (bar over 35%), ${(d40 * 100).toFixed(1)}% at step 40 (lost ${((d1 - d40) * 100).toFixed(1)}%, bar 18%); the ferrofluid ${heldDeep >= 0 ? '+' : ''}${(heldDeep * 100).toFixed(2)}% (bar 2%); the plate ran, moving ${stirredDeep.toFixed(3)} a cell (bar 0.005)`);
 
 await close();
 const failed = checks.filter((ok) => !ok).length;
