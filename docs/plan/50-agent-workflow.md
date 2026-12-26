@@ -133,28 +133,19 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
       rode Oil Tension to NaN every frame, unseen by the line. The sounds carry a full
       reading now (this PR's `Check changes:`); the 50c-7d-1 line's numbers moved with it
       (Classic 193 → 209 B on main's bay). Shipped with 50c-7d-3.
-- **50c-2i** (S, bug) `npm run dyeprobe -- --worker` on the Air: "the engine never beat steadily (waited 45 s,
-  longest gap 1.3 s)", then no film.mp4 for its film step, while framecost's worker pages
-  (the same `untilRunning`) started inside the 45 s the same night: a 1.3 s gap in `--mode=live`
-  kept it from reading steady. Either the live mode stalls the worker or the gap bar is too tight there.
-
 - **50c-2k** (S, open): `jitter`'s `LOOK_HOOKS` wrap `getCurrentTexture` and `GPUQueue.submit` on the page, so under `--worker` they see nothing. This PR refuses `--capture submit` there and leaves the presents and GPU-done columns as a dash with a problem that says why; the real fix puts the hooks in the worker.
 
-- **50c-2n** (S, open): `npm run workertake` records only the plain landscape take. A free or a
-  portrait take records from a proxy canvas that the take's asker paints (`takeAskers`), and with
-  the engine in the worker that paint now happens when the worker's word arrives, from the page's
-  placeholder canvas: reasoned to work (a placeholder keeps the last image the worker pushed), not
-  measured. Give the check a third take on the proxy's road.
+- **50c-2p** (S, open): `floodprobe`'s in-page reader calls `plateStats()` and
+  `fluids[0].gpu.rbDyeView`, which only the engine's thread has, so under `--worker` it loads the
+  worker and its read throws; `gridmove`'s later page reads (the pipelines wait, `gridMoveKeys`, the
+  move ledger) are the same kind. Read both through `engineSide`. It was filed on 12-21 as 50c-2i,
+  an id the dye probe item already had, so the plan never gave it a row.
 
-- **50c-2o** (S, open): on a 120 Hz screen a plate that misses refreshes unevenly gives a take
-  fewer pictures than it could hold. The rate rule keeps a frame only when 13.3 ms have passed
-  since the last one kept (`TAKE_KEEP_SHARE`, 0.8 of a sixtieth), so frames 8.3 and 16.7 ms apart
-  keep every other one, 40 a second where 60 fit (rungs-take 1c: 480 asked of 960 drawn in 12 s).
-  The page's take does the same; it was found while deriving `workertake`'s bars, whose floor of
-  half the frames drawn holds only up to 120 Hz. Worth a look: keep the first frame at or after
-  each sixtieth's mark instead.
-
-- **50c-2l** (S, open): `scripts/tvloops.mjs` is 40.1 KB, just past the 40 KB warn line of `npm run sizes`; its judge half can move to a module beside it. It was filed in the worker-films entry under 50c-2j, an id the framecost item already had, so the plan never gave it a row.
+- **50c-2r** (S, open): the solver falls off a cliff between a grid of 384 and one of 448 on the Air:
+  1.36 times the cells, 7 times the GPU time a step (5.9 to 40.6 ms), with the Courant number going
+  from 3.9 to 22. A likely reading, not measured: a late frame makes the solver take a longer step, the
+  longer step costs more to carry the liquid through, and the next frame is later still. It matters
+  wherever a machine is asked for a grid just past what it holds. Measure it with the step length pinned.
 
 - **50d** *The plate on its own thread* (rank 4, L, after 50c; Claude designs, the owner OKs
   the message shape since it is an export between domains). Once the engine is a module, it
@@ -210,12 +201,30 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
       the callbacks, is `components/plateInbox.ts`'s `usePlateInbox`. Counters go as presses,
       one per step a prop rose, so the debug hook's `clears` and `handed` read as before.
       Component 115,197 → 110,284 bytes. Left for later, as items:
-      - **50d-5b-1** *(S, with 5e)*: the fader's ride is still a function the frame calls
-        (`rideRef`); in the worker App's MIDI handler sends it as `settings` with
-        `source: 'ride'`, stamped where the fader moved.
-      - **50d-5b-2** *(S, with 5e)*: a setting taken away goes in the patch as `undefined`,
-        which JSON drops; the worker's codec needs a way to say it (a list of keys gone, or
-        the whole object on such a change).
+      - **50d-5b-1g** *(S, V1)*: `ridewire`'s "a write that is sent costs under 100 us" is wall time, so
+        it reads the machine's load as well as the write: about 40 us alone, 106 to 174 us and red with
+        fifteen copies running on four cores (its other 46 lines stayed green in all 60 runs). It should
+        time the write by the thread's own work; the bar is left as it was.
+      - **50d-5b-1b** *(S, V1)*: when another hand takes a ridden key (a look loaded mid-ride), the
+        ride drops its shadow at React's render, so a frame between the render and the patch can show
+        the engine's older value for that key until the patch lands (one frame at most; the sender
+        cannot know the new value before the patch carries it).
+      - **50d-5b-1c** *(S, V2)*: Input Delay turned down in the middle of a hold, on a page with no
+        frames: a write already held lands at the next write's timer or the desk's patch, not at its
+        own new, earlier time, because the ride releases by the delay as it stands and the sender's
+        queued time is the old one. With frames running the backstop lands it within a frame.
+      - **50d-5b-1d** *(S, V2)*: a hidden tab's timers are throttled to about one a second, so a held
+        write can land up to a second late there. A worker's own timer is not throttled the same way:
+        the held writes could be sent at once with their due time and released by the engine.
+      - **50d-5b-1e** *(S, V1)*: no check can move a fader on a real worker page (the browser checks
+        have no hook for a ride's write), so `npm run engineworker` has no line for the ride.
+      - **50d-5b-1f** *(S, V1)*: `src/lib/README.md` is 102,378 bytes on main, 22 under the 102,400
+        limit `npm run sizes` holds a file to, so this PR's sentence for the ride's `news`, `RideNews`
+        and `RideLay` (242 bytes) could not go in it and is in `src/app/README.md`'s `ridePlate` line
+        and `ride.ts`'s own comments instead. Nothing more can be written in the lib README until it
+        is split: `readmedrift.mjs` reads one `README.md` per folder, so the split is either the
+        check learning a folder's second file or `src/lib` gaining subfolders with READMEs of their
+        own, as a pure move in its own PR, and it then takes the sentence for `news`.
       - **50d-5b-4** *(S)*: the pointer's lent tool (Spin under a held key) still writes
         `activeToolRef` itself; it becomes a `desk` patch when the pointer goes behind the
         host (50d-5c). **Shipped** (2026-12-14, "Worker pointer and ear tidy-ups"): the
@@ -225,28 +234,6 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     - **50d-5b-6** (S) `scripts/enginehelper.mjs` builds three `open` literals without counts and leans
       on the `openApp` fallback to zeros; give them the page's counts once #1728 (which touches that
       file) has merged.
-    - **50d-5c. The effect's body becomes one engine mount.** **Shipped** (2026-12-12, #1532): the
-      plate component's one long effect (the GPU state and fault doors, every stage's make, the
-      render API, the device's start, the canvas's size and the cleanup, 445 lines) moved
-      verbatim to `src/engine/mount.ts` `mountEngine(canvas, state, inbox, lends, host)`, which
-      gives back the unmount; the effect calls it and returns that, on the same two deps. The
-      page's own parts are the host's (`EngineHost`; the page's is `components/plateHost.ts`
-      `pageHost(emit)`): the window's resize listener, the projector's and checks' frame ask
-      (`window.__chromaglassFrame`, never a draft's), the pointer and the `?debug` report, called
-      at the same lines and let go in the same order, and `emit`. What the component still
-      lends (41 helpers and refs, React's four setters) is `MountLends`, each typed as the stage
-      it is handed to types it, so the mount bundles with nothing from React, `components/` or
-      `hooks/` (`npm run enginestate`, a new line). The component takes the state whole
-      (`const state = useState(makeEngineState)[0]`, then destructures it). Component
-      110,284 → 83,110 bytes, under 100 KB, so its `sizes.json` ceiling is gone; mount.ts 36 KB.
-      Left for later, as items:
-      - **50d-5c-1** *(S, with 5d)*: the lends shrink as 5d moves each helper beside its stage
-        (**41 → 14 with 5d, 2026-12-13**; what is left is the props' boxes and the setters);
-        `setGpuFailure`, `setGlLost`, `setGlEpoch` and `setStaged` become `status` messages the
-        page's host turns back into React state (5e), so a worker needs no setter.
-      - **50d-5c-2** *(S, with 5e)*: the render API (`renderApiRef`, begin/step/end of a song
-        render) is still written into a box the handle reads; in a worker its calls are `render`
-        messages and its answers come back by id.
     - **50d-5d. The component's helpers move beside the stages.** **Shipped** (2026-12-13, #1536): the
       closures the plate component made on every render and lent to the mount one by one (the
       palette walk, the area pours, the melody's drop, the music's sink, Keep Full's hand and
@@ -367,10 +354,6 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
         line, the press moved off the canvas's middle, a wall-point line and a turn line (the
         page maps with the worker's turn); `npm run nativefingers` 84/84, `turntable`,
         `edgepour` 9/9 unchanged on the page.
-        - **50d-5e-1c** *(S)*: the pointer's view in a worker reads the props' settings with the
-          ride laid over them, not the engine's `settingsRef` (which the patch bay's cords also
-          fold into): a cord riding `dishSpread` or the closeup's amount places a hand by the
-          unridden value until the shot carries those two (or the pointer reads them from it).
         - **50d-5e-1d** *(S)*: `npm run engineworker`'s press is made with the closeup at rest
           (zoom 1, centred), which is also the page's shot before one arrives: a press with the
           closeup in (a `macroZoom` look, or Alt-aimed off centre) would prove the shot's camera
@@ -380,6 +363,11 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
           (`cellUnder`, the pointer's arithmetic written out, the shot the same either side of
           the press) and the camera at rest would put it over four cells away; page and
           worker both.
+      - **50d-5e-1e** *(S, V2)*: a cord (sound or a wave) that moves `dishSpread` or `macroZoom` draws
+        the plate by the corded value (`plateUniformsParts.ts`, `frame/draw.ts`) while the pointer's
+        page half (`pointer.ts`) places the hand by the uncorded one, on the page and in a worker
+        alike: the colour lands beside the finger by as much as the cord moves the dish. The engine's
+        own number belongs in the `shot` it already pushes.
       - **50d-5e-2** *(M)*: the film, the poured video, `injectImage` and the mark as
         transferred bitmaps (`picture` messages); today the worker's handle warns once and
         does nothing (no `<video>` in a worker). **Shipped** (2026-12-14): the videos play on
@@ -405,15 +393,8 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
         film as a sent frame and no video draws the zoomed-out frame to the byte (0 bytes
         differ; neither, the control, 49,142). The checks reach the handle through a new hook,
         `window.chromaglassWall` (`lib/checkHooks.ts`).
-        - **50d-5e-2b** *(S, the owner's word)*: the film's kind and the pour's frames as engine
-          messages. Today both are on the worker host's lane (`film`, `pour`, `workerLane.ts`):
-          the set's `PictureMsg` names a film's frame, a still and a mark, and has no word for a
-          film going on or off or for the poured video's frames, which the Mac helper will need
-          as well (13-native-6b-3). Proposed: `use: 'pour'` beside `film` with a `source`, and a
-          `command` `{ op: 'film'; kind }`; adding either changes the set the owner OK'd.
-          - 2026-12-22, #1875: the film's kind (`film`) and the poured video's frames (`pour`) are now the only   stand-ins left on the worker's lane waiting on a word of the set.
-          - 2026-12-22, #2006: the film's kind (`film`) and the poured video's frames (`pour`) are now the only   stand-ins left on the worker's lane waiting on a word of the set.
-          - 2026-12-22, #2097: the film's kind (`film`) and the poured video's frames (`pour`) are now the only   stand-ins left on the worker's lane waiting on a word of the set.
+      - **50d-5e-2c** (XS, open): once the Mac app's Swift says `{ op: 'film', kind }` itself, the old
+        `film` line, `MAC_FILM_LINE` and `filmCommand` can go.
       - **50d-5e-3** *(S)*: the projector's and the checks' frame ask
         (`window.__chromaglassFrame`) answered by the worker; the song render's API (50d-5c-2)
         as `render` messages; `governor()` and `render()` answer null in a worker. **Shipped**
@@ -425,10 +406,22 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
         drew at most the frame in flight in a span and drew on four asks a second (cloud: 1
         held, 120 asked in 30 s against 0.8 drawn free), the control proving the method on the
         page.
-        - **50d-5e-3b** *(S, after 50d-5c-2)*: a song render (`render()`, `render` messages and
-          the `renderBegun`/`renderFrame` answers) and `governor()` in a worker: the governor is
-          an object the desk reads live (`QualityGovernor`), so the page needs its readings
-          pushed or asked, not the object.
+      - **50d-5e-3d** *(S, V1)*: the page's `?seed=` never reaches a worker's live plate: the worker's
+        copy of `lib/rng` keeps its own seed, so the same address draws a different opening on the
+        page and in the worker. A render is now right (the seed rides on `begin`); the live plate
+        wants it on the worker's `open`.
+      - **50d-5e-3e** *(S, V2)*: in a worker a digest asked while a step is still drawing is answered
+        when it arrives, not behind the step, so it can read the frame before. The renderers await
+        each call, so it does not happen today; the digest belongs in the lane's queue with the acts.
+      - **50d-5e-3f** *(S, V2)*: a step that fails in the worker has already ticked the lane's clock,
+        so a renderer that carried on after a failed frame would draw one frame late. Both renderers
+        stop at the first failure; the tick belongs after the plate's step has answered.
+      - **50d-5e-3g** *(S, V2)*: `scripts/macshell-ambient.mjs` reads the governor's `start` off the live
+        object through `chromaglassGovernor()`, a private field the reading does not carry. It still
+        reads the page's plate, where the object is live; under a worker it would read nothing.
+      - **50d-5e-3h** *(S, V2)*: `src/components/plateWorker.ts` is 41.2 KB, past the 40 KB line it was
+        already over on main (40.6 KB): the reads' keeping and the handle's answers want a module of
+        their own, as a pure move.
       - **50d-5e-4** *(S)*: the pad's wall point (`wallToPlate`) asked of the worker; today the
         point itself, as before the canvas is up. **Shipped** (2026-12-13, with 5e-1): not asked
         across at all. The page's pointer answers it at once with the same map the page's own
@@ -436,8 +429,6 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
         shape (`drawn`), as `messages.ts`'s `ShotMsg` planned; `drawnRect` the same way, so the
         pushed `reads` no longer carry it. `npm run engineworker`'s wall line: the control's
         point, not the point itself.
-      - **50d-5e-5** *(S)*: `pinBack`'s answer (the worker's own, by id; the page says yes at
-        once) and `matchMedia`'s changes (the screen's range answered once, at open).
       - **50d-5e-6** *(S)*: the ear on its own port (a `MessageChannel` from the ear's own
         thread), so its readings skip the page's queue. **Shipped** (2026-12-14, "Worker
         pointer and ear tidy-ups"): found on the way that a worker's plate heard the ear only
@@ -451,28 +442,28 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
         A room's readings (a microphone that hears the hand) stay the page's, which takes the
         operator's clicks out. `npm run engineworker` line 18 counts the kicks each way;
         `npm run onsettime` 15/15 before and after (the stamping is unchanged).
-        - **50d-5e-6b** *(S)*: the bands (volume, bass, mid, treble) are still the page's
-          analyser's, reaching a worker ten times a second: send the page's `ear` on every ear
-          tick (`onReading`) in worker mode, or compute the levels in the worklet beside the
-          onsets.
-        - **50d-5e-6c** *(S)*: a room's readings on the port: send the hand's marks
-          (`handSounds`) to the worker so its reader can take the operator's clicks out, and
-          the microphone case skips the page too.
         - **50d-5e-6d** *(S, the Mac/phone)*: the worklet now posts each reading twice while a
           worker holds the port; measure the second post's cost on the audio thread on a phone
           and the Mac (`onsettime`'s hop cost counts the arithmetic only).
+      - **50d-5e-6e** *(S, V1)*: two small limits of the hand's marks: a page held in one long task
+        can post a mark after the frame that took the knock, which lets that one through; and a real
+        kick inside the quarter second after a gesture is taken out with the knock (as on the page).
       - **50d-5e-7** *(S, the Mac)*: `npm run engineworker`'s lateness line on Metal, and the
         governor's rung held over a show in the worker.
-    - **50d-5e-8** (M, open): the frame's other copies on the worker's road. The pad's picture, the
-      Live Show's staging canvases, a TV's feed and NDI Out are fed from the frame task by
-      `tapFrameCopies` (`src/lib/frameTaps.ts`), each from a page module's own state, as the take was;
-      `frameCopiesWanted()` (which also finishes an HDR screen's frame in standard range while a copy
-      is wanted, 52-3) and the draw gate's `holdEveryRefresh` are set on the page too. With the engine
-      in the worker, the worker's copies of those modules never hear the page, so each likely feeds
-      nothing there. Read from the code, not measured: measure each with `?engine=worker`, and carry
-      the ones that are broken the way `carryTakeFrames` carries the take (50c-2m). Before 50d-5f.
+    - **50d-5e-8b** (S, open): `npm run liveshow -- --stack` opens the engine on the page only. With
+      `workerQuery()` in its address it would be the Mac's one command for the worker's Plate and stack
+      sources, in place of the recipe in the needs file. It has to be written where it can be run.
+    - **50d-5e-8c** (S, open): for a plate drawn in the worker the page's canvas has no known pixel size
+      (`wallPixelsOf` answers null), so NDI Out takes the canvas's own size, which is the governor's rung
+      and not the wall's. The size should come with the engine's `shot`.
+    - **50d-5e-8d** (S, open): the pad's picture and NDI have a second, faster road that reads the GPU
+      (15 a second for the pad against 6.3 off the canvas). It is off in the worker on purpose: its
+      readers are on the page. Carry the read pixels across if the canvas road is seen to be slow.
     - **50d-5f** *(S)*: the worker by default where 50d-4 says the worker has WebGPU
       (Chrome, Electron; Safari after its Mac run), the page path kept as the fallback.
+      - 2026-12-25, #2332: the real app's numbers are above: fewer missed frames under load, no more frames where   the graphics chip is the limit, never a quarter of the page's lateness. Read 53-13-4a first.
+      - 2026-12-25, #2332: the four copies are no longer a reason to keep the engine on the page; the real-GPU   reading above should be in before the worker is the default.
+      - 2026-12-25, #2332: nothing in this change is on unless the address says `?engine=worker`.
   - **50d-6** *(S)*: `PlateGesture` moves from `components/visualizerHandle.ts` into
     `src/engine/` so `WireGesture` is one type, not a copy kept equal by hand. (The move is
     done, 50d-5d: `engine/gesture.ts`; left is `messages.ts`'s `WireGesture` becoming it.)
@@ -513,6 +504,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   - 2026-12-17, #1937: the message shape grew one additive `Ask`/`AnswerValue` variant (`debugCall`); no   existing variant changed, so the owner's 2026-12-12 OK of the shape covers it.
   - 2026-12-17, #2006: the message shape grew one additive `Ask`/`AnswerValue` variant (`debugCall`); no   existing variant changed, so the owner's 2026-12-12 OK of the shape covers it.
   - 2026-12-17, #2097: the message shape grew one additive `Ask`/`AnswerValue` variant (`debugCall`); no   existing variant changed, so the owner's 2026-12-12 OK of the shape covers it.
+  - 2026-12-17, #2332: the message shape grew one additive `Ask`/`AnswerValue` variant (`debugCall`); no   existing variant changed, so the owner's 2026-12-12 OK of the shape covers it.
 - **50e** *The display shader cut into passes, compiled for what a look uses* (rank 5, M,
   Antigravity, a pure move first as 19ai-6 was).
   - **50e-5** *(found in 50e-4)*: Metal's own compiler cache answers a display it has built before in 14–27 ms, across app launches, keyed on the Metal source, so on a Mac the 1 s lean compile is paid at a look's first opening after an install or an update, then never. A show Mac can pay it all before the show: after an update, build every launch look's lean display (and the whole one) behind the first idle minute, one pipeline at a time, so every opening on show night is cached. Check: the opening time of a look the warm-up built, against one it did not, on the Air (`npm run openingtime`). Far cheaper than the split for the Mac; the split still matters for a browser's first visit and the phone.
@@ -523,6 +515,11 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     - 2026-12-18, #1937: openingtime, both runs exit 0: median to first step 7.16 s as shipped, 8.73 s at two   lanes, 5.81 s at six; the slowest build is the lean display (bgra8unorm) at 1 to 1.6 s.
     - 2026-12-18, #2006: openingtime, both runs exit 0: median to first step 7.16 s as shipped, 8.73 s at two   lanes, 5.81 s at six; the slowest build is the lean display (bgra8unorm) at 1 to 1.6 s.
     - 2026-12-18, #2097: openingtime, both runs exit 0: median to first step 7.16 s as shipped, 8.73 s at two   lanes, 5.81 s at six; the slowest build is the lean display (bgra8unorm) at 1 to 1.6 s.
+    - 2026-12-18, #2332: openingtime, both runs exit 0: median to first step 7.16 s as shipped, 8.73 s at two   lanes, 5.81 s at six; the slowest build is the lean display (bgra8unorm) at 1 to 1.6 s.
+    - 2026-12-25, #2332: Untouched here. Its check (the opening time of a look the warm-up built against one it   did not, on the Air) waits in `docs/plan/needs/50e-5-warm-opening-air.md`; with 50e-7 failing its   bar, the warm-up is the cheaper road for a show Mac, as the row says.
+    - 2026-12-25, #2332: not started here. Whether warming every launch look's display after an update is worth it is   the question `docs/plan/needs/50e-5-warm-opening-air.md` asks the owner's Air (on main since #2209).   It waits for that reading.
+    - 2026-12-25, #2332: read, and its need is closed. Building the warm-up is still open.
+    - 2026-12-25, #2332: `openingtime` opens `look=classic` only, so its cold and warm runs compare a whole   cache, not the lean display alone. Read it with that limit.
   - **50e-7** *(the split, planned from 50e-4)*: the display into two passes at the plate's fields: a first that decodes the fluid, heights, normals and bubbles into textures, a second that lights, colours and grades from them. Dawn builds async pipelines on worker threads, so two halves can compile side by side; the gain is unmeasured. First a timing line in `wgsl -- --time` that compiles the two halves of Classic's lean text at once against the one (Air and MacBook Pro), and the split only if the pair's wall time is under 0.6 of the one; the pass's extra texture reads are then timed on the plate (`npm run framecost`).
     - 2026-12-17, #1653: The plan row's "Dawn builds async pipelines on worker threads" does not hold on the   cloud's SwiftShader: two builds at once took 1.92 of one. Whether it holds on Metal is 50e-7a.
     - 2026-12-17, #1698: The plan row's "Dawn builds async pipelines on worker threads" does not hold on the   cloud's SwiftShader: two builds at once took 1.92 of one. Whether it holds on Metal is 50e-7a.
@@ -532,6 +529,13 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     - 2026-12-17, #1937: The plan row's "Dawn builds async pipelines on worker threads" does not hold on the   cloud's SwiftShader: two builds at once took 1.92 of one. Whether it holds on Metal is 50e-7a.
     - 2026-12-17, #2006: The plan row's "Dawn builds async pipelines on worker threads" does not hold on the   cloud's SwiftShader: two builds at once took 1.92 of one. Whether it holds on Metal is 50e-7a.
     - 2026-12-17, #2097: The plan row's "Dawn builds async pipelines on worker threads" does not hold on the   cloud's SwiftShader: two builds at once took 1.92 of one. Whether it holds on Metal is 50e-7a.
+    - 2026-12-17, #2332: The plan row's "Dawn builds async pipelines on worker threads" does not hold on the   cloud's SwiftShader: two builds at once took 1.92 of one. Whether it holds on Metal is 50e-7a.
+    - 2026-12-25, #2332: The advice to close it (this morning's entry) no longer stands on the cloud's numbers. The   larger half builds in 0.54 of the one, under the bar; both at once, which is what the bar asks, in   0.75, over it, on an adapter that builds a pair in 1.69 of one. The Air builds a pair in 1.13, so   both halves should land near 0.6 there. 50e-7d decides, and its needs file has the new numbers.
+    - 2026-12-25, #2332: One more cost, seen once and not repeated: this adapter does most of its compile at a   pipeline's first draw, not when it is asked for. On one unsalted round with the first draw counted   the larger half was 0.71 of the one. `--time` counts the asking only.
+    - 2026-12-25, #2332: Constant folding does not cross a cut. The glasses' gap is read as `hi.z * 0.06` and used   times 66.66667; one shader folds the two, two shaders cannot, and 437 of 73,728 values moved by up   to 1.2e-7. The check draws that one constant as 0.0625, whose product is exact.
+    - 2026-12-25, #2332: Closes as measured unless 50e-7c finds a cheaper carry: the cut a device can carry   fails the row's 0.6 bar (0.86 to 0.98), because the first half keeps nearly every helper the   display has (88.0 of 94.5 KB); the cut that passes by halves (0.42 to 0.53) must carry 56 to 60   floats, and no WebGPU device carries more than 32 (eight rgba32float targets at 128 bytes a   pixel; a device that asks for nothing gets 32 bytes, 8 floats). The whole display is the same   shape: its legal cut is statement 102 of 117, 154.9 / 45.2 KB, and its even cuts need 65 floats.
+    - 2026-12-25, #2332: A cut's targets must be even-sized: the display takes derivatives, which a 2×2 quad computes,   and the two halves must share one vertex stage and one size or the carried values land on other   pixels.
+    - 2026-12-25, #2332: Measured rather than predicted now. #1653 predicted 0.96 for halves on the cloud from   the pair ratio; the real halves read 0.94 to 1.03 both at once, and the larger half alone 0.86 to 0.98. Both   at once is what this adapter pays, since it queues its builds; the larger half alone is what a   compiler that builds side by side would pay, which is why the Macs' reading (50e-7d) decides.
   - **50e-7a** (S, open, Mac): the pair-over-one ratio on the Air and the MacBook Pro
     (`docs/plan/needs/50e-7a-pair-compile-mac.md`). Under 1.2 there, write the halves and time them;
     near 2, close 50e-7 as "no parallel compile" unless a half compiles in under half the time.
@@ -550,6 +554,39 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     - 2026-12-18, #2006: Air: the pair over one 1.13, so two display builds run side by side; halves   predicted at 0.57 (50e-7's bar 0.6). Whole pipeline 2.1 to 2.4 s, stripped about 0.8 s. The   MacBook Pro's row is still owed.
     - 2026-12-17, #2097: This run was at `edde3b3`, before #1653 added the pair-over-one line, so it printed   no pair ratio. 50e-7a's need (the Air's) stands; the MacBook Pro's pair row comes with the next   `wgsl -- --time` there.
     - 2026-12-18, #2097: Air: the pair over one 1.13, so two display builds run side by side; halves   predicted at 0.57 (50e-7's bar 0.6). Whole pipeline 2.1 to 2.4 s, stripped about 0.8 s. The   MacBook Pro's row is still owed.
+    - 2026-12-17, #2332: This run was at `edde3b3`, before #1653 added the pair-over-one line, so it printed   no pair ratio. 50e-7a's need (the Air's) stands; the MacBook Pro's pair row comes with the next   `wgsl -- --time` there.
+    - 2026-12-18, #2332: Air: the pair over one 1.13, so two display builds run side by side; halves   predicted at 0.57 (50e-7's bar 0.6). Whole pipeline 2.1 to 2.4 s, stripped about 0.8 s. The   MacBook Pro's row is still owed.
+    - 2026-12-25, #2332: The MacBook Pro's pair ratio is still unread; 50e-7d's run prints it on the same line.
+  - **50e-7h** (S, shipped here, bug): `npm run halves` never finished on GitHub. Main's first nightly
+    run of it was stopped at its 20-minute timeout, so the lab part was red. It drew in one browser, one
+    picture after another; it now uses four side by side and takes about 3 min 10 s in a cloud session,
+    with more pictures than before and each carried float turned under them.
+  - **50e-7i** (S, open, idea): the light left after the dye (`dyeThrough`, three floats) is carried in
+    every cut and always written over before it is read, inside a function the second half calls. A rule
+    that follows the order of writes inside a called function would drop it and let some looks cut one
+    or two statements more evenly. Worth doing only if 50e-7d says the halves pay.
+  - **50e-7c** (S, open, idea): ways to carry less that this PR did not try: replay the cheap
+    texture reads in the second half instead of carrying their results; two first halves built side
+    by side, each writing eight targets; a storage buffer for the carry (it loses the derivatives the
+    display takes); half floats (changes the picture, so the same-picture check would have to become
+    a tolerance, which is a different claim). Worth a look only if 50e-7d's Metal numbers say a half
+    under 0.6 would matter there.
+  - **50e-7d** (S, open, Mac): the same two lines on Metal, where the compile is the real one
+    (`docs/plan/needs/50e-7d-halves-compile-mac.md`): `npm run wgsl -- --time` on the Air and the
+    MacBook Pro for the `display halves:` medians, and `npm run halves` for the sixteen pictures and
+    the 441 carried floats on Metal, where two separately compiled halves may differ from the one in
+    a last bit (the needs file says what to quote if they do). `npm run framecost` is owed only if a carriable cut passes 0.6 there.
+  - **50e-7e** (S, open, bug in the rig, not the app): on the cloud's software WebGPU a one-pass
+    draw of the WHOLE stripped display over made-up inputs ends the GPU process about 13 s in
+    (exit code 11), even over all-zero inputs and a 2×2 scissor; a 0×0 scissor survives. No lean
+    display does it, and the lab draws the app's displays daily, so it is this rig's inputs meeting
+    some gate nothing in the app opens together. Cause not found. The whole display's halves are
+    therefore compiled and built here but not drawn; the sixteen pictures are lean displays.
+    - 2026-12-25, #2332: Untouched: the whole display is still built and echoed but not drawn.
+  - **50e-7j** (S, open): `npm run halves` is red here on two "reach:" lines about `specOut`/`px0` and `dyeThrough` in the
+    main display shader, which this piece does not touch. The check landed with #2324 and #2316, #2322
+    and #2326 changed that shader after it. Read from
+    the history, not rerun on main: find which merge it was, then teach the split those inputs.
 
 - **50f** *Spend the freed time on the picture* (rank 6, owner's eyes). As 50a–50d free frame
   time, the governor's default rung and the closeup's detail rise, not the frame rate's
@@ -608,6 +645,30 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     19ah-6), for typecheck, build and node harnesses that never open a GPU page, so it can
     run beside the GPU lane. Waits for private: while public the hook must refuse pull
     requests' jobs. After launch.
+    - 2026-12-25, #2332: its "after the repository goes private" half (pull requests' jobs on a light runner)   still waits; 50h-4b is the main-only half, which needs no second runner because the lock orders it.
+  - **50h-4h** (S, open): *How long a home part waits on other GPU work inside its turn.* Its two-minute
+    wait on other GPU work is short beside the 38 minutes it waited for its turn. Inside its turn nothing that takes the lock can draw, so what is left is work that does
+    not take it (a browser by hand). Whether that should send the part back to GitHub's the same night,
+    and not only to the next sweep, is not decided.
+  - **50h-4c** (M, open): *The Measure parts that draw need a Linux container on the Macs.* 52 of the 55
+    parts. Waits on the owner's word to install one (`docs/plan/needs/50h-4c-linux-container-on-the-macs.md`).
+    - 2026-12-25, #2332: the container trial's numbers are in `docs/plan/needs/50h-4c-linux-container-on-the-macs.md`:   three checks that draw passed in a Linux container on the Air (28 of 28 lines) but 4 to 11 times   slower than on GitHub's.
+  - **50h-4d** (S, open): *`npm run earfixtures` is red on Apple silicon, on CI's own Node.* On the Air
+    under Node 22.23.4, `sine-sweep`'s `bands[196][3]` reads 0.9880929877426387 against the fixture's
+    0.9880929877426389; the other values match. The comment in `scripts/earfixtures.mjs` lays this to
+    Node 25's V8; it is the processor, not the Node version (the same value differs on 22). So `sound`
+    cannot go to a Mac, and the check is red for anyone who runs it on one. Whether the fixture should
+    hold per architecture or the one `Math.log10` should be replaced by arithmetic that is exact on both
+    is the item's question.
+  - **50h-4e** (S, open): *The Air's installed job-started hook is from 2026-12-11 and refuses
+    `sweep.yml`.* It must be refreshed from main (`bash scripts/macrunner-setup.sh`) before any nightly
+    job can run there; nothing says so when a Mac's hook falls behind main's.
+  - **50h-4f** (S, open): *`logic` has not run whole on a Mac.* The trial's `logic` turn was ended at 75
+    of 167 checks (74 green, `macguard` red by the hang this PR fixes) because it held two readings
+    about 12 minutes; both had left the line by the time the lock was free, so they may have given up
+    their wait. Run `logic` whole on the Air with nothing in line, with this PR's fix in, and name it in
+    `HOME_PARTS` only when it is green there. Other selftests among its 167 may read the Mac's real
+    state the way `macdeploy`'s did.
   - **50h-5** *Mac results say which Mac.* The timing bars were set on the Air; a faster
     Mac can pass a frame-rate floor the Air fails, and looks paced by the machine (53-3's
     oil before its fix) move. Every Mac shard's and maclock run's report names the machine
@@ -634,11 +695,46 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     not the machine, so a second lane in a separate worktree would not build more. Revisit
     if the Air is held for days.
   - 2026-12-24, #2097: group F, the Mac runner's lane items, out of the set until the shows are played:   50h, 50h-1, 50h-2b, 50h-3, 50h-4, 50h-5 and 50h-6. 50h-10 (a show's Mac job goes first)   stays in tier S by its own id.
+  - 2026-12-24, #2332: group F, the Mac runner's lane items, out of the set until the shows are played:   50h, 50h-1, 50h-2b, 50h-3, 50h-4, 50h-5 and 50h-6. 50h-10 (a show's Mac job goes first)   stays in tier S by its own id.
 
-- **50h-10** (S, open): maclock is first in, first out with no priority, and film jobs left waiting by
-  ended sessions hold their place, so a soak or a short reading waits hours behind them (eleven jobs
-  tonight). Let a job name a priority, and drop a waiter whose parent process is gone.
-  - 2026-12-24, #2122: a six-minute reading with the owner waiting at the laptop sat eighteenth in the maclock   queue. A `--front` option is wanted. Do not rename or delete another job's ticket to jump the queue:   its waiter makes it again and the head of the queue wedges.
+- **50h-11** (S, open): the half of 50h-10 this did not do: a film job left waiting by an ended
+  session still holds its place. Drop a waiter whose parent process is gone.
+
+- **50h-12** (S, open): nobody names a priority yet. The needs batch (`npm run needs -- batch`),
+  the reading briefs and the show cards should start their jobs with `--priority reading` or
+  `show`; until they do every job is a film and the order is as before.
+
+- **50h-13** (S, open): the hold calendar has two copies, `scripts/maclanes.json` and the
+  feeder's file outside the repository. The compare command catches a drift only when someone
+  runs it; make one the source (the plan run could open the PR when a hold changes).
+
+- **50h-14** (S, open): the Mac shards skip every night that touches a hold, so 12-27 to 12-30
+  have none. Decide whether the Air should take a held night's shards (its reds would differ
+  from the MacBook Pro's, which is what this PR ended).
+
+- **50h-15** (S, open): what reads main's Mac reds still looks at deploys. `culprit`'s 40-run
+  window now holds one or two runs with Mac checks. `mainhold` reads deploys only: a new Mac
+  red no longer holds main, and a Mac red standing at the merge of this stays its "newest two"
+  until 25 finished deploys push it out of the window, since no deploy can turn it green; its
+  `NOT_A_CHECK` names the removed probe job. `macwatch.mjs`, not
+  run since 19ak-70c, still dispatches the removed `hosted` input: delete it or rewrite it for
+  the sweep. `scripts/checks.json`'s macguard and maclock notes still describe deploy shards.
+
+- **50h-16** (S, open): the sweep's `Which merge turned it red` job now waits for the five Mac
+  shards, one after another, each up to 165 minutes at worst (13 h 45 min, inside the fourteen
+  hours the calendar looks ahead), and a sweep whose shards sit in line for a sleeping Mac keeps
+  the sweep's concurrency group, so the next night's Linux sweep waits behind it. Give the Mac
+  shards their own end time, or let the culprit job start on the Linux parts alone.
+
+- **50h-17** (S, open): `desktop.yml`'s hand release still asks for the label both Macs share,
+  so it can land on a held Mac; and `scripts/maclock.mjs` is 47.4 KB, past the 40 KB warning:
+  the priority code could move to a module, but the file is copied alone to each Mac.
+
+- **50h-18** (S, open): `scripts/maclock.mjs` run from a checkout, with the disk under its 60 GB
+  floor, prunes worktrees under the scratch folder before the job starts. It removed one clean,
+  fully pushed worktree of 2026-12-22 (142 MB; that run's logs are untouched). `CG_DISK_PRUNE=0`
+  stops it. The Air also had no `~/cg-scratch/bin/maclock.mjs`, the path the plan run's step 3g
+  names, until this run copied it there.
 
 - ~~**50i**~~ **Shipped (#997); 50i-1 to 50i-4 below stay open.** *A nightly parity run: main against a branch, numbers only* (the owner,
   2026-11-27: "Let's get all of these going"; taken off the parked list below). ~~Shipped:
@@ -774,6 +870,7 @@ more gates: a check that can no longer fail is worse than none, because it reads
     - 2026-12-22, #1964: already shipped by #1644 (`00a1328ea`, 2026-12-17, `npm run lasting`, already marked shipped in `PLAN.md` and `docs/plan/50-agent-workflow.md`); open sub-items `50m-2a` and `50m-2b` are separate.
     - 2026-12-22, #2006: already shipped by #1644 (`00a1328ea`, 2026-12-17, `npm run lasting`, already marked shipped in `PLAN.md` and `docs/plan/50-agent-workflow.md`); open sub-items `50m-2a` and `50m-2b` are separate.
     - 2026-12-22, #2097: already shipped by #1644 (`00a1328ea`, 2026-12-17, `npm run lasting`, already marked shipped in `PLAN.md` and `docs/plan/50-agent-workflow.md`); open sub-items `50m-2a` and `50m-2b` are separate.
+    - 2026-12-22, #2332: already shipped by #1644 (`00a1328ea`, 2026-12-17, `npm run lasting`, already marked shipped in `PLAN.md` and `docs/plan/50-agent-workflow.md`); open sub-items `50m-2a` and `50m-2b` are separate.
 - **50q** *A second reviewer from another model* (S, Claude; parked, built once). #202
   (branch `claude/project-thread-wij041`, closed unmerged 2026-09-27; found by the
   closed-PR sweep of 2026-11-29) added `.claude/agents/gemini-reviewer.md` and
@@ -815,122 +912,3 @@ more gates: a check that can no longer fail is worse than none, because it reads
   `PLAN.md` make every other open PR conflict there on the next merge; how to take those
   edits out of the one shared file is not yet chosen, and whatever is chosen is measured
   as the conflicts one merge leaves on the open PRs, before and after.
-- **50r** *Antigravity gets only what it can build, and builds past a check it would move*
-  (rule, the plan feed outside this repo, Claude; open). On 2026-12-12 four feed briefs came
-  back as notes with no code (#1538 52-7, #1542 55-33, #1552 53-20, #1553 53-23, all landed as
-  plan notes 2026-12-13, and two more the same night, 52-13f and 52-8). Their reasons, read
-  from the notes: §53's table rows keep their Mac hours and size in columns the feed never
-  read (53-20 needs an Air hour, 53-23 three and is size L); `AGENTS.md` lets Antigravity build
-  physics only from a brief whose check exists, and 53-20 named none; 55-33's pass mark moves
-  what `npm run desklayout` and `npm run phone` pin (the default tab, the phone's sliders),
-  and Antigravity read "never change a check" as "stop"; and a check waiting forty minutes
-  behind the Mac's deploy queue was written up as a blocker. Changed 2026-12-13 on the Air
-  (`~/cg-scratch/feeder/feedwrite.mjs` rule 6, its tests 10 of 10, and the feed's
-  `COMMON.txt`): the feed skips a §53 row with Air hours above 0 (Mac) or sized L or P (a
-  project to cut first), a physics item naming no `npm run` check that `package.json` has, an
-  item that would move a check ("bars are red", "a line for", "check owed"), an item tagged
-  for Claude anywhere in its tag, the Mac app's own UI, and AG's other note wordings ("no
-  code changed", "check ownership"); `COMMON.txt` says a check the item moves on purpose is
-  built past and named under `Left:` as "check move owed", a blockers note is six lines of
-  reasons at most, and a deploy wait past 15 minutes is pushed past, not written up. On
-  main's plan that night the feed's open picks fell from 20 to 1 (14ab-11). **Open:** the
-  feed is nearly empty for Antigravity because most launch items name no check yet; the
-  physics items skipped for want of one (37x-12b, 38w-12, 47z-3, 52-2c, 52-4a, 52-9, 52-10,
-  52-13j, 52-13l-2, 52-13n, 53-3c) become Antigravity's once a Claude thread writes each a
-  check that is red on main, which is the plan run's job now, not the feed's.
-  - **50r-1** *The first three of the eleven (2026-12-13, this PR).* 38w-12 was built already
-    (#1378) and never checked: `npm run solverlay` (8/8) ships it. Two have red checks in
-    `checks.json` as owed lines, ready to brief: 53-3c `npm run mixpace -- --owed=acid,relax`
-    and 52-2c `npm run glarelight -- --owed=classic`. **Open (50r-2):** 47z-3 (built by #1377,
-    unchecked; a draft `filmwait` in the project's handoff files: a pair laid three cells apart
-    with Film Hold has its film open and never merges in 8 s, even pressed by the Splodascope's
-    bowed glass, while Film Hold 0 merges it in 0.25 s; whether that is the build or the setup
-    is the next thread's first question), 52-10 (a draft `sensornoise`: the lab's chain reads
-    the picture after the finish's tone curve, so noise laid right in light comes back bent;
-    the check needs the camera's own target read as half floats before stock and finish), and
-    52-4a, 52-9, 52-13j, 52-13l-2, 52-13n, each still with no check. 37x-12b was built by
-    Antigravity from a hand brief the same morning (#1558, merged as WIP): its check is what
-    is owed there, to say whether the build holds.
-  - **50r-2a** *Three more of the eleven (2026-12-13, this PR).* Red checks in `checks.json`,
-    each owed by id, the pass mark written into its item: 47z-3 `npm run filmwait --
-    --owed=join` (lab28; the clock #1377 built runs as the law says, but the drained pair does
-    not join: the first draft's 8 s on the look's Thickness never saw a 135 s film end), 52-10
-    `npm run sensornoise -- --owed=shot` (read in light from the camera's own target, a new
-    lab option `readScene`, with a made Poisson sensor as its control) and 52-4a `npm run
-    domesurface -- --owed=bead,cap` (lab16). 52-9, 52-13j, 52-13l-2 and
-    52-13n went in 50r-2b, beside it; 37x-12b's check is still open.
-  - **50r-2b** *The rays' scene and the camera's defocus (2026-12-13, this PR).* Four more red
-    on main, wired in `checks.json` as owed lines with pass marks in their items: 52-13j
-    (`npm run raycontract -- --owed=specks`), 52-13n (`oil`), 52-13l-2 (`wall`), all three one
-    node check of what `encodeRayFields` and the live `raysFrame` hand the Mac's tracer, read
-    back through a `decodeRayFields` the build exports (a throwaway build of all three passed
-    it 7 of 7 before it was taken out); and 52-9, split into 52-9a to 52-9d, whose first, the
-    Classic camera's defocus by the thin lens under Physical, is `npm run thinlens --
-    --owed=classic` (the lab, 40 s; the Standard camera on the law as its control). Writing
-    52-13n's found a bug and not only a gap: the live fields send the oil's layer as the
-    liquid's top. Still open in 50r-2: 52-9b to 52-9d (47z-3, 52-10 and 52-4a in 50r-2a).
-  - **50r-3** *The camera's iris, fringe and fall-off (2026-12-14, this PR).* The feed found no
-    launch item it could hand Antigravity from 09:00Z to 20:34Z on 12-14 (open 0, next none):
-    50r's checks were all briefed. Three more rows red on main, in `checks.json` (lab38) as
-    owed lines with pass marks in their items: 52-9c `npm run irisbokeh -- --owed=iris`, 52-9d
-    `npm run classiclens -- --owed=fringe` (the lateral half) and 52-9e, new, `--owed=falloff`
-    (the Classic camera's cos⁴θ under Physical). Both read in light from the camera's own
-    target; each has the Standard 50 mm on its law as the control. Looked at and not written:
-    52-9b (the camera knows no velocity or shutter time: a design first, written into the
-    item), the rays' rows 52-13g, 52-13o and 52-13t (Metal tracer on the Mac: not
-    Antigravity's), 53-19, 53-20 and 53-22 (Air hours above 0 in §53's table, or gated on a
-    basis study), 47z-2c (its build waits on 53-16's drops surviving), 52-4c (the camera's
-    refraction through the surface: the next one, a known answer δ = (1 − 1/n)·h·tanα over a
-    laid wedge) and 52-2f (a look's resting Light, not a law).
-  - **50r-4** *A compound drop's ring, and the rays' specks (2026-12-15, this PR).* Every
-    Antigravity PR had landed by 08:25Z and its lane had nothing with a pass mark. The plan run
-    named four: 52-13t, 52-13o, 53-2d and 47z-1d. One new red check: 47z-1d `npm run
-    compounddrop -- --owed=ring,dark` (its own lab part, lab39: a drop of one oil in a ring of
-    water in another, on a still plate, closes the ring at about 28 s under the look's Film Hold;
-    Film Hold 0 the control). 52-13o's first step is 52-13j, whose node check (`raycontract
-    --owed=specks`, 50r-2b) was written and never briefed: briefed now, the page's build alone. Not
-    written, each with its reason in its item: 53-2d (`npm run substeps` is green on main again,
-    median 3 against the bar's 7; its 768² question is the Air's, and step 1b's squeeze-film check
-    is a new item, 53-2e), 52-13t (the tracer's lamp in Metal; its pass mark is a Mac picture).
-    Hand briefs 2740 (47z-1d) and 2750 (52-13j) in the project's plan-feed-2026-12-15 folder.
-
-- **50r-5** (S, open): red owed checks for cloud-buildable Antigravity items, second round:
-  `stircount` (47z-2c) and `offline` (14h) written with one skeptic pass each; more items to
-  follow as the feed runs dry.
-
-- **50r-6b** (S, open): `pourstreaks` (38w-3) has no scripts/checks.json line, so its owed fingers
-  line is never run on main (docs/plan/needs/38w-3-pourstreaks-register.md).
-
-- **50r-6c** (S, open): stepcuts' squeeze line reads 0 dispatches for a pipeline that was renamed or
-  never built as well as for one that was skipped; its control holds squeezeUpdate ≥ 1, but a renamed
-  squeezeRedBlack would pass. Pin the labels against the kernel table.
-  - 2026-12-20, #1841: `squeezeRedBlack` and `squeezeVelBuf` were removed from `src/gpu/wgsl/fluid/gap.ts`   and `oldPlateBuilds` in `38w-19c`, so pinning `stepcuts`'s squeeze labels against the kernel   table should record them as intentionally removed rather than present.
-  - 2026-12-20, #1937: `squeezeRedBlack` and `squeezeVelBuf` were removed from `src/gpu/wgsl/fluid/gap.ts`   and `oldPlateBuilds` in `38w-19c`, so pinning `stepcuts`'s squeeze labels against the kernel   table should record them as intentionally removed rather than present.
-  - 2026-12-20, #2006: `squeezeRedBlack` and `squeezeVelBuf` were removed from `src/gpu/wgsl/fluid/gap.ts`   and `oldPlateBuilds` in `38w-19c`, so pinning `stepcuts`'s squeeze labels against the kernel   table should record them as intentionally removed rather than present.
-  - 2026-12-20, #2097: `squeezeRedBlack` and `squeezeVelBuf` were removed from `src/gpu/wgsl/fluid/gap.ts`   and `oldPlateBuilds` in `38w-19c`, so pinning `stepcuts`'s squeeze labels against the kernel   table should record them as intentionally removed rather than present.
-
-- **50r-6d** (idea): only four items qualified. Every other open V3/V1/V2 row read was a Mac or
-  owner's-eyes reading, already in an open PR (47z-2e/53-16e in #1680), or needs a design call first
-  (a pour's `plateSigma` defaults to 0.030 and the app never passes it, so "the carrier's own tension"
-  has no source to test against yet).
-
-- **50s-2** (S, Claude, open) The running order's and the Sections table's rows in `PLAN.md`
-  still hold their status prose from before 2026-12-17, which nothing updates now. After a
-  month of log, cut each row to its file and a pointer to `docs/plan/log/`, so nobody reads
-  the stale prose as today's state.
-
-- **50t-1** (S, bug) `npm run needs -- batch` writes each need's `Run:` line into the script raw
-  (`scripts/needs.mjs:32`). Three needs (13-native-3d, 14s-2, 16a-stacks) have a hand step as
-  their Run line; 14s-2's unmatched backtick and 16a-stacks' `(16a-stacks-e)` made bash refuse
-  the script at line 101, so 12 of 20 needs never ran. The batch should write only Run lines that
-  are commands and list the hand steps as comments, and `bash -n` the script before printing it.
-  - 2026-12-22, #1937: the three needs are worked round; the generator still writes any `Run:` line raw and   does not `bash -n` its own output. The `--mac mbp` batch still does not parse for the same   reason: 20 needs files have prose `Run:` lines (mostly `13-native-6b` and `6c`).
-  - 2026-12-22, #2006: the three needs are worked round; the generator still writes any `Run:` line raw and   does not `bash -n` its own output. The `--mac mbp` batch still does not parse for the same   reason: 20 needs files have prose `Run:` lines (mostly `13-native-6b` and `6c`).
-  - 2026-12-22, #2097: the three needs are worked round; the generator still writes any `Run:` line raw and   does not `bash -n` its own output. The `--mac mbp` batch still does not parse for the same   reason: 20 needs files have prose `Run:` lines (mostly `13-native-6b` and `6c`).
-
-- **50t-2** (S, waste) Six needs share `npm run macshell` and the batch runs it six times (about 4 min each)
-  for identical output. Group needs by command and run each command once, copying its log.
-
-- **50t-3** (S, bug) The Air's whole batch is now over two hours (17 needs), and maclock's
-  `--timeout 7200` killed it while its last command was still running. Ask for three hours, or
-  split the batch.

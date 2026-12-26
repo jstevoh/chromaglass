@@ -93,6 +93,9 @@ export interface LiquidRing {
   /** For the debug report: lays made, and what the last one was. */
   lays: number;
   last: string;
+  /** And the keeps that threw, with what the last of them said (PLAN 54r-1n-t). */
+  failed: number;
+  failedWith: string;
 }
 
 /** The ring's `every`, read once: `?ring=` in milliseconds, else the default. */
@@ -103,7 +106,7 @@ function ringEvery(): number {
 }
 
 export function makeLiquidRing(): LiquidRing {
-  return { kept: [], spare: [], busy: [], lastAt: 0, every: ringEvery(), back: 0, laidAt: 0, dark: makeLossDark(), fadeArmed: false, fadeAt: -1, heldAt: -1, heldLit: false, refused: false, spent: false, looping: false, lays: 0, last: '' };
+  return { kept: [], spare: [], busy: [], lastAt: 0, every: ringEvery(), back: 0, laidAt: 0, dark: makeLossDark(), fadeArmed: false, fadeAt: -1, heldAt: -1, heldLit: false, refused: false, spent: false, looping: false, lays: 0, last: '', failed: 0, failedWith: '' };
 }
 
 /**
@@ -131,7 +134,6 @@ export function keepLiquid(ring: LiquidRing, fluids: readonly FluidSimulation[],
     const spare = (ring.spare[i] ??= []);
     const take = (size: number) => { const j = spare.findIndex((b) => b.byteLength === size); return j < 0 ? undefined : spare.splice(j, 1)[0]; };
     void readKept(carry, now, take).then((k) => {
-      ring.busy[i] = false;
       if (!k) return;
       const list = (ring.kept[i] ??= []);
       list.unshift(k);
@@ -147,6 +149,21 @@ export function keepLiquid(ring: LiquidRing, fluids: readonly FluidSimulation[],
         for (const f of Object.values(old.fields)) if (f) spare.push(f.bytes);
       }
       if (spare.length > KEPT_FIELDS.length) spare.splice(0, spare.length - KEPT_FIELDS.length);
+    }).catch((e: unknown) => {
+      /*
+        A keep that threw (no memory for its copy is the one a long show could
+        meet) is one moment missed, not the end of the ring: the moments held
+        already stay good, and the next keep, `every` later, makes new scratch
+        (`readKept` spoils the old on its way out). It is counted here and
+        told in the debug report rather than left to reject: uncaught, it was
+        a crash line in the log, and in the engine's worker a fault, over a
+        plate that was drawing as it should.
+      */
+      ring.failed++;
+      ring.failedWith = String(e);
+    }).finally(() => {
+      // However the read ended. This was cleared only when it came back, so one throw left the layer busy, and keeping nothing, for the rest of the show.
+      ring.busy[i] = false;
     });
   }
   // Layers taken off the plate keep nothing.
@@ -279,6 +296,7 @@ export function ringReport(ring: LiquidRing, now: number) {
     bytes: ring.kept.reduce((s, l) => s + l.reduce((t, k) => t + k.bytes, 0), 0),
     spareBytes: ring.spare.reduce((s, l) => s + l.reduce((t, b) => t + b.byteLength, 0), 0),
     back: ring.back, lays: ring.lays, last: ring.last, looping: ring.looping,
+    failed: ring.failed, failedWith: ring.failedWith,
     fading: ring.fadeAt >= 0 || ring.fadeArmed,
     dark: ring.dark.last, darkNow: ring.dark.lostAt >= 0,
   };

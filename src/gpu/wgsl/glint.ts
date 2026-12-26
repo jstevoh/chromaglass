@@ -38,7 +38,7 @@ import { SOFTBOX_GAIN, SOFTBOX_HALF, SOFTBOX_TILT } from './closeupDepth';
 import {
   FLAKE_ASPECT, FLAKE_CRINKLE, FLAKE_DENSITY_EXCESS, FLAKE_RADIUS, FLAKE_REFLECT, FLAKE_SHIELDS, GAP_METRES, IRIS_BLADES, IRIS_TURN,
   N_WATER, PLATE_METRES, SENSOR_METRES, SIDE_LAMP_RADIUS, SIDE_SCATTER, SPIKE_FLOOR,
-  SPIKE_MAX_PX, SPIKE_SHARE, WALL_FRESNEL, WALL_SPREAD, WATER_VISCOSITY, WAVELENGTH, WIDE_OPEN,
+  SPIKE_MAX_PX, SPIKE_SHARE, WATER_VISCOSITY, WAVELENGTH, WIDE_OPEN,
 } from '../../lib/glint';
 
 const f = (v: number) => (Number.isInteger(v) ? `${v}.0` : `${v}`);
@@ -349,6 +349,7 @@ const PI = 3.14159265359;
 @group(0) @binding(3) var glints: texture_2d<f32>;
 @group(0) @binding(4) var aux: texture_2d<f32>;
 @group(0) @binding(5) var markTex: texture_2d<f32>;
+@group(0) @binding(6) var specPsf: texture_2d<f32>;
 ${LIGHT_WGSL}
 ${FINISH_WGSL}
 struct VsOut {
@@ -373,9 +374,10 @@ override FLIP_Y: f32 = 1.0;
   var lin = toLinear(tex2(scene, uv).rgb);
   let g = tex2(glints, uv);
   let a = tex2(aux, uv);
+  let spec = tex2(specPsf, uv).rgb;
   let base = lin;
-  // The flakes' shadow on what is behind them, then their light.
-  lin = lin * (1.0 - clamp(g.a, 0.0, 1.0)) + g.rgb;
+  // Aperture-convolved specular highlights (PLAN 47d-2), then the flakes' shadow and light.
+  lin = (lin + spec) * (1.0 - clamp(g.a, 0.0, 1.0)) + g.rgb;
 
   if (U.sideLight > 0.0) {
     let stage = stageAt(uv);
@@ -386,12 +388,9 @@ override FLIP_Y: f32 = 1.0;
     let cosIn = U.sideLamp.w / length(toLamp);
     let irr = U.sideLight * PI * ray.w * ray.w * cosIn;
     // The pigment sends a share back up, coloured by the dye it is (none where the glass is clear).
+    // The steep walls' Fresnel reflection passes through PlateAperture in specPsf (PLAN 47d-2).
     let scatter = irr * ${f(SIDE_SCATTER)} / PI * dyeFilter(base, a.z) * clamp(a.z, 0.0, 1.0);
-    // The walls facing it, bubbles' and drops' and the dye's own relief, reflect it by Fresnel (aux.xy is minus the normal's tilt).
-    let nxy = -(a.xy * 2.0 - 1.0);
-    let n = vec3f(nxy, sqrt(max(0.0, 1.0 - dot(nxy, nxy))));
-    let wall = U.sideLight * ${f(WALL_FRESNEL)} * mirrorShare(n, ray.xyz, ray.w, ${f(WALL_SPREAD)});
-    lin += U.sideColor * (scatter + vec3f(wall));
+    lin += U.sideColor * scatter;
   }
 
   let shown = toDisplay(lin);

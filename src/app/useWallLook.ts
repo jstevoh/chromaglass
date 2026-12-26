@@ -1,6 +1,7 @@
 import { useState, useRef, useMemo, useCallback, useEffect, useLayoutEffect, type RefObject, type Dispatch, type SetStateAction } from 'react';
 import { RIG_KEYS, lookFadeStep } from '../lib/lookFade';
 import type { VisualizerSettings } from '../types';
+import type { LookPhase } from '../sim/frameTypes';
 import { rideSlot, type SettingRide } from '../lib/ride';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 import { type ShowIntervalHandle, clearShowInterval, showNow, showInterval } from '../lib/showClock';
@@ -57,7 +58,7 @@ interface WallLookDeps {
   adoptPreset: (presetId: string) => void;
   stageRef: RefObject<{ width: number; height: number; } | null>;
   paletteLock: number | null;
-  lookPhase: (s: Partial<VisualizerSettings>) => { phaseAmount: number; phaseScale: number; };
+  lookPhase: (s: Partial<VisualizerSettings>) => LookPhase;
   markUrlRef: RefObject<string | null>;
   fadeSeconds: number;
   setToast: Dispatch<SetStateAction<string | null>>;

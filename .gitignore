@@ -30,6 +30,7 @@ coverage/
 dist-dev/
 dist-signin/
 dist-signin-off/
+dist-signin-hosted/
 dist-accountlink/
 dist-tiers/
 dist-landing/

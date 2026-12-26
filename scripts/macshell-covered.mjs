@@ -68,8 +68,11 @@ export const KEPT_SHARE = 0.8;
 export const LIVE_PER_SECOND = 10;
 
 /** The question, run in the app's page by --check-eval. One text for both arms; the
- *  arm only changes what it waits for before it opens the wall. */
-export const coveredQuestion = (arm) => `
+ *  arm only changes what it waits for before it opens the wall. `middle` is what is
+ *  done to the show window once the wall is up to speed: the cover here, the Dock in
+ *  scripts/macshell-windowed.mjs, which holds a wall to the same bars and so must
+ *  count it with the same words. */
+export const wallQuestion = (arm, middle) => `
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const out = { arm: ${JSON.stringify(arm)}, phaseSeconds: ${PHASE_SECONDS}, coveredSeconds: ${COVERED_SECONDS} };
 const wire = window.webkit.messageHandlers.chromaglass;
@@ -160,7 +163,14 @@ for (let end = performance.now() + 120000, good = 0; good < 3; ) {
   out.warm.push(took + '/' + offer);
   good = offer >= 10 && took >= offer * 0.8 ? good + 1 : 0;
 }
-try {
+${middle}spinning = false;
+clearInterval(timer);
+out.closedFromPage = await m.close();
+return JSON.stringify(out);
+`;
+
+/** The cover's own middle: in the clear, under the cover, in the clear again. */
+export const coveredQuestion = (arm) => wallQuestion(arm, `try {
   out.clearBefore = await app('check-cover-app', { op: 'state' });
   out.clear = await phase(${PHASE_SECONDS});
   out.coverOn = await app('check-cover-app', { op: 'on', seconds: ${COVERED_SECONDS + 20} });
@@ -173,11 +183,7 @@ try {
   out.error = 'the reading stopped: ' + String(err && err.message ? err.message : err);
   try { await app('check-cover-app', { op: 'off' }); } catch (e) {}
 }
-spinning = false;
-clearInterval(timer);
-out.closedFromPage = await m.close();
-return JSON.stringify(out);
-`;
+`);
 
 const NAMES = { plate: 'the helper\'s plate', page: 'the page\'s plate' };
 

@@ -50,7 +50,15 @@ values to the byte of its sheet. Black Card the same: bands in each piece. Read 
 range of light 0.57 to 1.59 stops, its darkest tone (p5) 0.505 to 0.239, brightest (p95) 0.805
 to 0.876, colourfulness 64 to 150, hue spread 0.060 to 0.555, black 0% to 0%; Black Card 8.70 to
 9.69 stops, colourfulness 56 to 98, hue spread 0.019 to 0.611, forms 7 to 13, black 52% to 53%.
-So the film is no longer washed out, and it still has no black. Film Stir 0.12 holds
+So the film is no longer washed out, and it still has no black.
+
+Beside the show the owner judged it against (`reelreader beside`, 0.10.0, 20 s of each at 1280 by
+720 and the show's frame rate; old values, new, the show): contrast between neighbouring areas
+0.015, 0.057, 0.057; share of the frame strongly coloured 42%, 81%, 30%; hues 7.3, 10.2, 6.2;
+tones 0.62 to 0.87, 0.46 to 0.92, 0.15 to 0.89 of full. Colour goes from short of the show to
+ahead of it, with the dark end still behind. Fine detail in 12%, 35%, 58% of the frame, and edges
+0.99, 1.68, 0.48 px wide: more detail than before and still short of the show's, and soft, which
+is 59-50d. Film Stir 0.12 holds
 finer curls but shows more of the black speckle at the thin edge and a comb at the redip, 0.3 is
 nearer the whirl; 0.2 stays.
 

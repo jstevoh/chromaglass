@@ -25,6 +25,10 @@ import ChromaGlassShellCore
 ///  - It is on the web view only while the page has a plate to touch: an attached
 ///    direct-touch recognizer changes the mouse AppKit makes of touches for the whole
 ///    view, so with no plate there is none.
+///
+/// The pointer's press (the trackpad's finger, a mouse, a pen) goes to the helper from here
+/// too, and only there (PLAN 13-native-6b-4b): the page has it from WebKit already. See
+/// `MousePress`.
 final class Fingers: NSGestureRecognizer, NSGestureRecognizerDelegate {
     private weak var web: WKWebView?
     /// Where the page's plates are, in its CSS pixels (bridge.js `fingers.region`).
@@ -45,6 +49,11 @@ final class Fingers: NSGestureRecognizer, NSGestureRecognizerDelegate {
     /// trip through the page's main thread. Each batch carries `epoch`, the wall clock in
     /// milliseconds when it left here, so the helper can time the two paths (6b-2).
     var direct: (([String: Any]) -> Void)?
+    /// The pointer's press on the plate, and AppKit's token for the watch on it. A watch and
+    /// not a recognizer of its own: it sees the event before WebKit does and takes nothing
+    /// from it, so the page's mouse is untouched whatever this makes of the press.
+    private var press = MousePress()
+    private var watching: Any?
     private func idOf(_ touch: NSTouch) -> Int? {
         taken.first { $0.identity.isEqual(touch.identity) }?.id
     }
@@ -64,6 +73,8 @@ final class Fingers: NSGestureRecognizer, NSGestureRecognizerDelegate {
 
     required init?(coder: NSCoder) { nil }
 
+    deinit { if let watching { NSEvent.removeMonitor(watching) } }
+
     /// The page's word on where its plates are. On the web view while there is one.
     func setRegion(_ next: FingerRegion) {
         region = next
@@ -71,6 +82,39 @@ final class Fingers: NSGestureRecognizer, NSGestureRecognizerDelegate {
         let attached = web.gestureRecognizers.contains { $0 === self }
         if next.isEmpty, attached { web.removeGestureRecognizer(self) }
         if !next.isEmpty, !attached { web.addGestureRecognizer(self) }
+        watchPointer(!next.isEmpty)
+    }
+
+    // MARK: The pointer's press, to the helper
+
+    private func watchPointer(_ on: Bool) {
+        if on, watching == nil {
+            watching = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
+                self?.pressed(event)
+                // Always handed on: WebKit still gives it to the page, which decides whose it is.
+                return event
+            }
+        } else if !on, let token = watching {
+            NSEvent.removeMonitor(token)
+            watching = nil
+            press = MousePress()
+        }
+    }
+
+    private func pressed(_ event: NSEvent) {
+        guard let direct, let web, event.window != nil, event.window === web.window else { return }
+        let what: MousePress.Event = event.type == .leftMouseDown ? .down : event.type == .leftMouseUp ? .up : .drag
+        let at = web.convert(event.locationInWindow, from: nil)
+        let x = Double(at.x), y = FingerRegion.topDown(y: Double(at.y), height: Double(web.bounds.height), flipped: web.isFlipped)
+        guard let phase = press.phase(what, onPlate: region.contains(x: x, y: y), option: event.modifierFlags.contains(.option), fingers: !taken.isEmpty) else { return }
+        straight(FingerRegion.batch(phase: phase, fingers: [(id: MousePress.id, x: x, y: y)]), direct)
+    }
+
+    /// A batch to the helper, stamped with the wall clock as it leaves.
+    private func straight(_ batch: [String: Any], _ direct: ([String: Any]) -> Void) {
+        var line = batch
+        line["epoch"] = Date().timeIntervalSince1970 * 1000
+        direct(line)
     }
 
     private func point(_ touch: NSTouch, in web: WKWebView) -> (x: Double, y: Double) {
@@ -110,11 +154,7 @@ final class Fingers: NSGestureRecognizer, NSGestureRecognizerDelegate {
         }
         if fingers.isEmpty { return }
         let batch = FingerRegion.batch(phase: name, fingers: fingers)
-        if let direct {
-            var line = batch
-            line["epoch"] = Date().timeIntervalSince1970 * 1000
-            direct(line)
-        }
+        if let direct { straight(batch, direct) }
         web.evaluateJavaScript(Bridge.emit(channel: "fingers", payload: batch), completionHandler: nil)
     }
 

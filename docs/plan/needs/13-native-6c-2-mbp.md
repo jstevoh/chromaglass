@@ -3,7 +3,7 @@ Need: mac
 Mac: mbp
 Item: 13-native-6c-2
 Run: `swift build` in mac/, then launch the debug app with `--dawn-plate <out.json> --from-page --under-page --seconds 10` (under maclock, the window in front; in page mode each report is written again every ten seconds), open a projector window so a wall is up, go to the Design desk and press Preview, wait ten seconds, press Live, wait five, press Preview again, touch the Preview's plate on the touch screen, and take a screenshot in each state; copy `<out>.json` and `<out>-draft.json` in each state too
-Waits: the build compiles the new Swift (the PR's native job should have said so first); in Preview one plate in the desk's box, drawn by Metal, moving, with the draft's settings, its edges on the box's edges and the wall's plate not showing around or behind it; `<out>-draft.json` there with `"draft": true`, frames drawn and a pace near the wall's; the wall's report still drawing through the Preview (the audience's plate plays on); no `requestAdapter` call from the page in the web inspector's console; back in Live the Preview's layer gone and the wall's plate showing as before; the second Preview comes up moving within a second, with no frame of the first one's picture first; a finger on the Preview's plate stirs the Preview and not the wall, and a finger on the wall in Live stirs the wall; the corners of the Preview's box (rounded on the desk) look right or are named as 13-native-6c-7
+Waits: the build compiles the new Swift (the PR's native job should have said so first); in Preview one plate in the desk's box, drawn by Metal, moving, with the draft's settings, its edges on the box's edges and the wall's plate not showing around or behind it; `<out>-draft.json` there with `"draft": true`, frames drawn and a pace near the wall's; the wall's report still drawing through the Preview (the audience's plate plays on); no `requestAdapter` call from the page in the web inspector's console; back in Live the Preview's layer gone and the wall's plate showing as before; the second Preview comes up moving within a second, with no frame of the first one's picture first; a finger on the Preview's plate stirs the Preview and not the wall, and a finger on the wall in Live stirs the wall; the corners of the Preview's box (rounded on the desk) show the desk's colour past the round line and no square corner of the plate
 Added: 2026-12-19
 
 The cloud's checks are `npm run metalpage` (the built page in Chromium with both of the
@@ -14,9 +14,13 @@ and without the app's word, and the Swift's seams read, not built). What neither
 the app: that the second helper starts, that its layer lies in the box under WebKit's
 see-through page, and that it comes back at a second Preview.
 
-Also read, for 13-native-6c-10: with the Preview put away (back in Live), whether the
-draft's helper process still draws (its CPU in Activity Monitor, or `"showing": false` with
-the frame count in `<out>-draft.json` still rising). It should sit idle; say which.
+Answered from the code on 2026-12-25 (plan log `25-preview-put-away-and-corners.md`), so a
+glance to confirm and no longer a question. The corners (13-native-6c-7): the page covers them,
+measured in Chromium on the app's own clear style; the app's WebKit is what is left to see. The
+put-away Preview (13-native-6c-10): every ask for a frame stands behind a word that the page's
+close takes down, so the draft's helper should sit idle in Live: its CPU near 0 in Activity
+Monitor, and the frame count in `<out>-draft.json` the same in two copies ten seconds apart. If
+it rises, that is a bug.
 And the other way round: with the Preview up, the wall's layer lies wholly under a black
 sheet. Its display link should keep asking (the frame count in `<out>.json` still rising
 between two copies ten seconds apart); say if it stops, since the wall's plate must be

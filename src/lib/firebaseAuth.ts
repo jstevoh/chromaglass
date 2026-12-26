@@ -1,4 +1,4 @@
-import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
+import { initializeApp, getApps, type FirebaseApp, type FirebaseOptions } from 'firebase/app';
 import {
   getAuth,
   connectAuthEmulator,
@@ -40,6 +40,16 @@ let appInstance: FirebaseApp | null = null;
 let authInstance: Auth | null = null;
 let emulatorConnected = false;
 
+/** The project's own settings, one copy: the hosted sign-in page starts a second Firebase with them (lib/hostedSignIn.ts). */
+export function firebaseConfig(): FirebaseOptions {
+  return {
+    apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+    authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'localhost',
+    projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'demo-chromaglass',
+    appId: import.meta.env.VITE_FIREBASE_APP_ID || '1:000000000000:web:000000000000',
+  };
+}
+
 export function getFirebaseAuth(): Auth {
   if (authInstance) return authInstance;
 
@@ -80,12 +90,7 @@ export function getFirebaseAuth(): Auth {
   appInstance =
     existing.length > 0
       ? existing[0]
-      : initializeApp({
-          apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-          authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'localhost',
-          projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'demo-chromaglass',
-          appId: import.meta.env.VITE_FIREBASE_APP_ID || '1:000000000000:web:000000000000',
-        });
+      : initializeApp(firebaseConfig());
 
   authInstance = getAuth(appInstance);
 
@@ -110,7 +115,7 @@ export function getFirebaseAuth(): Auth {
  * (`isApplePrivateRelay`). The name scope is asked for because Apple's sheet
  * reads oddly without it, and Firebase keeps it as the display name.
  */
-function appleProvider(): OAuthProvider {
+export function appleProvider(): OAuthProvider {
   const provider = new OAuthProvider('apple.com');
   provider.addScope('email');
   provider.addScope('name');
@@ -199,9 +204,21 @@ export async function signInWithHandedCredential(json: object): Promise<User> {
   const auth = getFirebaseAuth();
   const credential = OAuthCredential.fromJSON(json);
   if (!credential) throw new Error('That sign-in could not be read.');
-  const res = await signInWithCredential(auth, credential);
-  setSignedInCached(res.user.email);
-  return res.user;
+  try {
+    const res = await signInWithCredential(auth, credential);
+    setSignedInCached(res.user.email);
+    await attachPendingCredential(res.user);
+    return res.user;
+  } catch (err) {
+    // An email with an account made another way: the tab no longer signs itself
+    // in, so this window is the first to hear of it (PLAN.md 23.17f-4), and it
+    // keeps the credential for the sign-in that follows, as a popup's does.
+    if ((err as { code?: string })?.code === 'auth/account-exists-with-different-credential') {
+      const email = (err as { customData?: { email?: string } })?.customData?.email;
+      pendingProviderCredential = email ? { credential, email: email.toLowerCase() } : null;
+    }
+    throw err;
+  }
 }
 
 /**

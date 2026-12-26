@@ -18,37 +18,29 @@ What watching the lab clips of Ferro Maze, Ferro Paint and Magnet Garden found
   white table clips (32 % of the frame blown); no visible pulse on the kick.
 
 Open, from building 9e (in the order to do them):
-- **9h. Thick walls in Ferro Paint and the maze.** The references' ferrofluid walls
-  between dye cells are thin and even; ours still thicken where the maze coarsens.
+  - 2026-12-25, #2332: #2199 is closed unmerged; its branch `antigravity/feed-9d-ferrofaults` keeps the draft   (the tighter labyrinth wall, the light-table filter, the meniscus roll-off, and the draft   harness `scripts/ferrofaults.mjs`). It was stopped at its time limit with `npm run spikes` at   5/7 and `npm run fingers` at 4/5, and its faults need a real GPU to judge. Start the next try   from that branch.
+- **9h-2** (S, open): `npm run fingers` is red on main on the real GPU and no run had said so. On Metal at `cf39f42` it reads 4 of 6: the hand's magnet draws 3 fingers on the +0.06 circle where the bar is 7 (3/18/13/3 on the four circles), and the black is drawn 15% where the bar is under 15%. `npm run culprit` finds the check in none of main's last 40 runs. With 9h's walls it reads 4 of 7: 0/9/16/6 with the hand's magnet and 5/0/0/0 under the spike onset, and the far control's floor `free.end.width > 0.02` sits above a true-wavelength wall (0.0164 at 384², 0.0180 measured). The owner moved the far floor on 2026-12-25 (see above); line 1 waits on the owner's answer (`docs/plan/needs/9h-fingers-bars.md`), and a still of each case, to say whether the fingers under the onset are the thin-gap labyrinth's own (the magnet's normal field raises the local Bond number in `mazePeriod`) or a fault, is owed with it.
+  - 2026-12-25, #2332: with the walls alone the black is drawn 14%, under the 15% bar, so line 3 went green with 9h and line 1 is the one line left of the two. On main line 3 is red again for the other half of it, the dish lit 12% where the bar is over a third.
 
 - **9ab. Fingers thinner than the grid are drawn** (**shipped**): a strand under the half-full line is drawn by Beer–Lambert through its phase's thickness (`npm run fingers`). Judging §41. Open: the maze's haze (9aa) is under half full too and is drawn by the same rule, so it reads browner until 9aa takes the leak out. Story in `docs/plan-shipped.md` §9ab (moved 2026-10-29, 19m-2).
-- **9aa. The maze is two to three times coarser than its period, and leaves a haze**
-  (measured 2026-10-04, building 4a-clock). Ferro Maze, Ferro Paint and Magnet Garden
-  in the Mac gallery are fat black blobs with a brown haze round them, where the
-  references are dense thin stripes on clean white. The lab reproduces it (256², Ferro
-  Maze's settings and pour, Thin Gap on; with it off the same): after 900 steps the
-  domains are about 30 cells wide where the period asked is 12, and the black (cells
-  past half full) falls from 21% to 15% of the plate as ferrofluid leaks into a film
-  under half full, the haze (9d's "ghost smears"). Tried, each 600 steps, none of them
-  a fix on its own:
-  - the field coil at full strength under the whole plate (MAZE_UNIFORM 0.45 → 1):
-    the same blobs, and the leak faster (black 21% → 11.5%);
-  - the double well steepened everywhere, not only under the hand (phaseMu's
-    `wellNeed`): the leak slowed (black 17.7% kept, against 15.4%), the blobs stayed;
-  - MAZE_GAIN ×4 (the maze's Darcy flow): droplets, and the leak faster (12.5%);
-  - the dipoles' repulsion nearly unscreened (m² from 0.16 k*² to 0.005 k*²), which is
-    the real physics: parallel dipoles in a thin layer repel at long range, and a
-    screening shorter than a pool lets a pool sit as a pool. **The haze went entirely
-    and the black stayed at 17.8%**, but at that fill the domains became separate dots
-    (with the repulsion ×4 and ×16, smaller dots). Ohta–Kawasaki's dots are right for
-    a fifth of the plate: a labyrinth needs about half (Magnetic Pattern I's disc is
-    half black).
-  So the next step is both: the long-range repulsion, and a pour that fills the
-  maze's region to about half (a disc for Ferro Maze, as the reference), with the
-  period then set by the sharp-interface balance and not the linear one (the dots
-  came out about twice the asked period). Every ferrofluid check moves with it
-  (`maze`, `fingers`, `domes`, `spikes`, `ferrodye`, `ferropour`), so it is its own PR
-  in lane C after 9t. Probes in `/mnt/project-files/clock-ferro-looks/`.
+  - 2026-12-25, #2379: 's open line, the haze read browner until 9aa takes the leak out, is closed by this.
+- **9aa-1** (S, open): the maze's domain width against its own period. 9aa also said the maze is
+  two to three times coarser than its period; what shipped is the haze half. The walls took the
+  Bond number's wavelength in 9h, and the width has not been measured since: read `npm run maze` on
+  Metal first, then decide if anything is left.
+
+- **9aa-2** (S, open): a pour by hand (`src/sim/fluidSimulation.ts`, the ferrofluid's splat at 0.25
+  or less a step) still lays its soft skirt and relies on the solver to separate it. Settle it as
+  the opening pour is settled.
+
+- **9aa-3** (S, open): a curved edge holds a little more ferrofluid in the water beside it than a
+  flat one does (Gibbs and Thomson), about 1% at 256², and the separation moves it at the same rate
+  everywhere. A mobility that falls to nothing in clear glass would stop it travelling. Not needed
+  for the looks' light now.
+
+- **9aa-4** (S, open): magnet looks stepped in a lab check without `prepare()` can start before the
+  pipelines are ready, and read differently from run to run. The stills and the lab's own plate
+  prepare; the checks that step a drop themselves have not been gone through.
 - **9k. More fingers, and a labyrinth in the middle.** The reference ("Magnetic
   pattern I") has sixty or more fingers round a pool and its middle turns to
   stripes; ours has about sixteen, and the middle stays a field of domes (9e's
@@ -74,19 +66,13 @@ Open, from building 9e (in the order to do them):
   - 2026-12-22, #1937: GPU checks owed once the Mac lock clears: `npm run wgsl`, `scratch/probe-9o.mjs` (both `pull = 1.0` and testing whether `pull` needs easing to `SPIKE_PULL` when gathered), `npm run fingers`, `npm run ferro`, and `npm run magnet`. Also check whether `GATHER_RADIUS` / `GATHER_FROM` / `GATHER_FULL` should handle multi-magnet `S.mags[k]` on touch screens.
   - 2026-12-22, #2006: GPU checks owed once the Mac lock clears: `npm run wgsl`, `scratch/probe-9o.mjs` (both `pull = 1.0` and testing whether `pull` needs easing to `SPIKE_PULL` when gathered), `npm run fingers`, `npm run ferro`, and `npm run magnet`. Also check whether `GATHER_RADIUS` / `GATHER_FROM` / `GATHER_FULL` should handle multi-magnet `S.mags[k]` on touch screens.
   - 2026-12-22, #2097: GPU checks owed once the Mac lock clears: `npm run wgsl`, `scratch/probe-9o.mjs` (both `pull = 1.0` and testing whether `pull` needs easing to `SPIKE_PULL` when gathered), `npm run fingers`, `npm run ferro`, and `npm run magnet`. Also check whether `GATHER_RADIUS` / `GATHER_FROM` / `GATHER_FULL` should handle multi-magnet `S.mags[k]` on touch screens.
+  - 2026-12-22, #2332: GPU checks owed once the Mac lock clears: `npm run wgsl`, `scratch/probe-9o.mjs` (both `pull = 1.0` and testing whether `pull` needs easing to `SPIKE_PULL` when gathered), `npm run fingers`, `npm run ferro`, and `npm run magnet`. Also check whether `GATHER_RADIUS` / `GATHER_FROM` / `GATHER_FULL` should handle multi-magnet `S.mags[k]` on touch screens.
 - **9q. A Mac check of the hands on the ferrofluid.** `npm run ferrohands` measures
   the carry with the app's own numbers (lib/handCarry.ts) but not the app's calls:
   which method each hand reaches, the Finger's carry waiting on each reading of the
   dye, how often a hand acts, and a moving Blow's held direction. A check through
   the real pointer on Magnet Garden, reading the phase before and after, belongs in
   `npm run tools` on the Mac.
-- **9r. The Finger's carry searches when it need not.** `phaseCarry` gathers each
-  cell's share from every cell within the hop, which only a puff (straight out)
-  needs; along a stroke exactly one cell can land on each, and could be read
-  directly as `mixCarry` does. The remote's widest directed Blow at 512² is about
-  4000 reads a cell over 28 000 cells. Worth doing if a Mac frame-time reading
-  under a held Blow shows it.
-
 - **9t. The ferrofluid stands up as a layer that keeps its volume** (**shipped**). Story in
   `docs/plan-shipped.md` §9t (moved 2026-10-29, 19m).
   - **9t-1. The lift held near the onset.** G under the hand is 2.8 (a real layer's is
@@ -123,6 +109,8 @@ Open, from building 9e (in the order to do them):
     - 2026-12-22, #1937: Queued `Need: mac` (`docs/plan/needs/9t-6-film-cost-mac.md`) to measure `npm run stages` on `magnet-garden` and `ferro-paint` at `384²`, plus an isolated/per-kernel timestamp pass across 1–4 `128²` patches (8 substeps each) when `owner-mac` is idle. Worth inspecting in that breakdown: `filmSum` runs as a single 256-thread workgroup looping over `16,384` cells (9× per patch), `filmScatter` dispatches across the full `384²` plate once per patch (`48×48` workgroups × 4 patches), and `filmFft` computes `cos`/`sin` per butterfly with column-major strided loads/stores (`64` dispatches per patch). Phone reading (three fingers on Magnet, `status.frameMs`, governor step-down) remains open for a physical phone (`docs/judging.md:665`).
     - 2026-12-22, #2006: Queued `Need: mac` (`docs/plan/needs/9t-6-film-cost-mac.md`) to measure `npm run stages` on `magnet-garden` and `ferro-paint` at `384²`, plus an isolated/per-kernel timestamp pass across 1–4 `128²` patches (8 substeps each) when `owner-mac` is idle. Worth inspecting in that breakdown: `filmSum` runs as a single 256-thread workgroup looping over `16,384` cells (9× per patch), `filmScatter` dispatches across the full `384²` plate once per patch (`48×48` workgroups × 4 patches), and `filmFft` computes `cos`/`sin` per butterfly with column-major strided loads/stores (`64` dispatches per patch). Phone reading (three fingers on Magnet, `status.frameMs`, governor step-down) remains open for a physical phone (`docs/judging.md:665`).
     - 2026-12-22, #2097: Queued `Need: mac` (`docs/plan/needs/9t-6-film-cost-mac.md`) to measure `npm run stages` on `magnet-garden` and `ferro-paint` at `384²`, plus an isolated/per-kernel timestamp pass across 1–4 `128²` patches (8 substeps each) when `owner-mac` is idle. Worth inspecting in that breakdown: `filmSum` runs as a single 256-thread workgroup looping over `16,384` cells (9× per patch), `filmScatter` dispatches across the full `384²` plate once per patch (`48×48` workgroups × 4 patches), and `filmFft` computes `cos`/`sin` per butterfly with column-major strided loads/stores (`64` dispatches per patch). Phone reading (three fingers on Magnet, `status.frameMs`, governor step-down) remains open for a physical phone (`docs/judging.md:665`).
+    - 2026-12-22, #2332: Queued `Need: mac` (`docs/plan/needs/9t-6-film-cost-mac.md`) to measure `npm run stages` on `magnet-garden` and `ferro-paint` at `384²`, plus an isolated/per-kernel timestamp pass across 1–4 `128²` patches (8 substeps each) when `owner-mac` is idle. Worth inspecting in that breakdown: `filmSum` runs as a single 256-thread workgroup looping over `16,384` cells (9× per patch), `filmScatter` dispatches across the full `384²` plate once per patch (`48×48` workgroups × 4 patches), and `filmFft` computes `cos`/`sin` per butterfly with column-major strided loads/stores (`64` dispatches per patch). Phone reading (three fingers on Magnet, `status.frameMs`, governor step-down) remains open for a physical phone (`docs/judging.md:665`).
+    - 2026-12-25, #2332: magnet-garden 5.21 ms a step, ferro-paint 3.91, at 384². No split by patch count.
   - **9t-7. 256².** A capillary length is 1.6 cells there, and the domes are coarse
     (9g).
   - **9t-8. Fewer fingers past a pool's rim: fixed in #247 (0.8× axis remnant cleared 2026-12-05).** With the film's window
@@ -176,6 +164,7 @@ Open, from building 9e (in the order to do them):
   strength here.
   The liquid's onset is now worked out (38k, 4.0 mT, five times under the lab's), and
   at it this magnet stands its pool up, and since 9t-2 and 38k-7 the plate runs on it.
+  - 2026-12-25, #2332: (2026-12-25, no code changed): blocked on Mac GPU availability (`maclock` waited 20.6 min at #2 of 3 behind `needs-2026-12-25-air`, `parity base-again same-tree`, and `deploy: held by owner-mac`), so the baseline probe could not run on Metal WebGPU to verify whether Classic's set-down magnet raises dome rings on `main` before writing `scripts/setdown.mjs`. Pure-Node math shows `SPIKE_ONSET = 0.03255` (`4.001 mT`), so Classic's set-down magnet (`strength 0.8`, `height 0.225`, `radius 0.05`) is at share `0.1591` (`19.56 mT`, `4.89×` onset, `G = 2.785`), well past onset (`magnet-garden` `0.1483`, `ferro-paint` `0.0989`; `magnetSize = 0` drops to `0.0324`, `0.99×`). Classic keeps `pull = 1.0` (`ferroLabyrinth = 0`, 8× Magnet Garden's `0.125`) and `phaseMu` keeps diffusion repulsion off when `A.b.z == 0`, so Metal verification is still needed. Re-run once the Mac queue clears to measure Classic's set-down magnet (plus `magnetSize = 0` and `0.8×` onset control), then either build the fix with `scripts/setdown.mjs` or record `9u` shipped.
 - **9x. Picking the Magnet poured the hole itself; a magnet you size and play**
   (**shipped**). Story in `docs/plan-shipped.md` §9x (moved 2026-10-29, 19m).
   Open: on one Mac run (PR #230, after main came in) the pool's centre was 0.11 off
@@ -224,14 +213,3 @@ Open, from building 9e (in the order to do them):
   drop's cap, so the plate and the closeup agree as the camera pushes in. Check: the
   closeup's brightest pixels on a dome's cap sit at the ring's lean (`ringLean`), not at the
   key's half vector.
-
-- **9ag. The ferrofluid looks lit from the front, in the photos' colours** (S-M). Held
-  against the owner's photos (2026-11-12, the looks-against-references read), Ferro Paint
-  reads luminance 0.14 against 0.56 and colourfulness 62 against 129, all warm, where
-  Colored I and II run blue to orange with bright dye between glossy black channels; Magnet
-  Garden is dark on dark gold (0.15) where the labyrinth photo is black on near-white (0.74).
-  38d-1 set the maze's period and left the light: a lamp from above (the dish's reflection, 38h)
-  and the looks' dye contracts. Measure with `npm run watch -- <take> --vs <ref>`.
-  - 2026-12-21, #1937: Checked `origin/main` (`d473522cc`) and open PRs: `9ag` has not shipped and no open PR touches it (`#1419` / `18l-5` dropped Magnet Garden's `transmission: 0.5` pin and noted `9ag` still tracks the front-lit colour/luminance pass). On `origin/main`, `public/looks/ferro-paint.webp` measures `Y=0.152`, `Y(non-black)=0.226`, `colourfulness=64.1`, `dark%=34.4` (matching `9ag`'s `0.14` / `62`), and `public/looks/magnet-garden.webp` measures `Y=0.312`, `Y(non-black)=0.405`, `colourfulness=120.7`, `dark%=23.4`. In `src/presets.ts`, `magnet-garden` has `ledColor: '#1a1408'` and `lampGround` unset (`0`), while `ferro-paint` has `ledColor: '#fff6e6'` and `lampGround` unset (`0`); because `phaseDisplace: 1` packs dye along the black edges, `lightThrough` on `lampGround: 0` darkens the packed dye over `#fff6e6` into deep red-brown. In `src/presetPlate.ts`, `ferro-paint` uses warm neighbours `[0, 17, 21, 2, 20]` (changed by `28i-7` before real dye mixing landed), and `magnet-garden` uses `[17, 1, 0]`; `docs/plan/28-preset-palettes-2.md` (`28i-7i`) also tracks Ferro Paint photographing dim. `scripts/ferrolook.mjs` pins its own `LOOK` (`ledColor: '#1a1408'`), while `scripts/domes.mjs` and `scripts/spikes.mjs` render `lab.look('magnet-garden').settings` directly — so any preset lighting or dye change must be verified against `spikes`, `domes`, and `lampjudge` on the Mac GPU.
-  - 2026-12-21, #2006: Checked `origin/main` (`d473522cc`) and open PRs: `9ag` has not shipped and no open PR touches it (`#1419` / `18l-5` dropped Magnet Garden's `transmission: 0.5` pin and noted `9ag` still tracks the front-lit colour/luminance pass). On `origin/main`, `public/looks/ferro-paint.webp` measures `Y=0.152`, `Y(non-black)=0.226`, `colourfulness=64.1`, `dark%=34.4` (matching `9ag`'s `0.14` / `62`), and `public/looks/magnet-garden.webp` measures `Y=0.312`, `Y(non-black)=0.405`, `colourfulness=120.7`, `dark%=23.4`. In `src/presets.ts`, `magnet-garden` has `ledColor: '#1a1408'` and `lampGround` unset (`0`), while `ferro-paint` has `ledColor: '#fff6e6'` and `lampGround` unset (`0`); because `phaseDisplace: 1` packs dye along the black edges, `lightThrough` on `lampGround: 0` darkens the packed dye over `#fff6e6` into deep red-brown. In `src/presetPlate.ts`, `ferro-paint` uses warm neighbours `[0, 17, 21, 2, 20]` (changed by `28i-7` before real dye mixing landed), and `magnet-garden` uses `[17, 1, 0]`; `docs/plan/28-preset-palettes-2.md` (`28i-7i`) also tracks Ferro Paint photographing dim. `scripts/ferrolook.mjs` pins its own `LOOK` (`ledColor: '#1a1408'`), while `scripts/domes.mjs` and `scripts/spikes.mjs` render `lab.look('magnet-garden').settings` directly — so any preset lighting or dye change must be verified against `spikes`, `domes`, and `lampjudge` on the Mac GPU.
-  - 2026-12-21, #2097: Checked `origin/main` (`d473522cc`) and open PRs: `9ag` has not shipped and no open PR touches it (`#1419` / `18l-5` dropped Magnet Garden's `transmission: 0.5` pin and noted `9ag` still tracks the front-lit colour/luminance pass). On `origin/main`, `public/looks/ferro-paint.webp` measures `Y=0.152`, `Y(non-black)=0.226`, `colourfulness=64.1`, `dark%=34.4` (matching `9ag`'s `0.14` / `62`), and `public/looks/magnet-garden.webp` measures `Y=0.312`, `Y(non-black)=0.405`, `colourfulness=120.7`, `dark%=23.4`. In `src/presets.ts`, `magnet-garden` has `ledColor: '#1a1408'` and `lampGround` unset (`0`), while `ferro-paint` has `ledColor: '#fff6e6'` and `lampGround` unset (`0`); because `phaseDisplace: 1` packs dye along the black edges, `lightThrough` on `lampGround: 0` darkens the packed dye over `#fff6e6` into deep red-brown. In `src/presetPlate.ts`, `ferro-paint` uses warm neighbours `[0, 17, 21, 2, 20]` (changed by `28i-7` before real dye mixing landed), and `magnet-garden` uses `[17, 1, 0]`; `docs/plan/28-preset-palettes-2.md` (`28i-7i`) also tracks Ferro Paint photographing dim. `scripts/ferrolook.mjs` pins its own `LOOK` (`ledColor: '#1a1408'`), while `scripts/domes.mjs` and `scripts/spikes.mjs` render `lab.look('magnet-garden').settings` directly — so any preset lighting or dye change must be verified against `spikes`, `domes`, and `lampjudge` on the Mac GPU.

@@ -15,6 +15,7 @@ import { SettingsPanel } from './components/SettingsPanel';
 import { resolveSection } from './lib/settingsMap';
 import { CommandAndShortcuts } from './components/ShortcutSheet';
 import { TvAsks } from './components/CastNetworkItems';
+import { ReadyForRemote } from './components/ReadyForRemote';
 import { usePreviewFrame } from './hooks/usePreviewFrame';
 import { Desk } from './components/desk/Desk';
 import type { Cue } from './components/desk/deskProps';
@@ -545,7 +546,7 @@ export default function App() {
   const earOwn = ear.view;
   const earView = useMemo<EarView>(() => ({ get: () => renderAudioRef.current ?? earOwn.get(), subscribe: earOwn.subscribe }), [earOwn]);
 
-  // ── Music intelligence ──────────────────────────────────────────
+  // ── Music intelligence ──
   const [showTrackPanel, setShowTrackPanel] = useState(false);
   const [showSequencer, setShowSequencer] = useState(false);
   const [showMidi, setShowMidi] = useState(false);
@@ -2223,6 +2224,7 @@ export default function App() {
       )}
 
       <TvAsks tv={tv} />
+      <ReadyForRemote />
       {/* ── Clean-screen hint: the one thing shown after everything is hidden ── */}
       <AnimatePresence>
 
@@ -2430,8 +2432,7 @@ export default function App() {
             onLampGround={dh.handlers.onLampGround}
             twoProjectors={settings.twoProjectors ?? 0}
             onTwoProjectors={dh.handlers.onTwoProjectors}
-            projectorFocus={settings.projectorFocus ?? 0.5}
-            onProjectorFocus={dh.handlers.onProjectorFocus}
+            {...dh.phoneFocus}
             film={dh.phoneFilm}
             onFilm={dh.handlers.onSetting}
             slosh={settings.slosh ?? 0}

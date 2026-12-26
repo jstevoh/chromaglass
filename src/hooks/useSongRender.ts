@@ -257,8 +257,8 @@ export function useSongRender(host: SongRenderHost) {
           if (i > 0) tickFixedClock();
           hostRef.current.setAudio(audio);
         });
-        await enc.addFrame((ts, dur) => {
-          const raw = plate.step(audio, ts, dur);
+        await enc.addFrame(async (ts, dur) => {
+          const raw = await plate.step(audio, ts, dur);
           if (!drawnWidth) { drawnWidth = raw.displayWidth; drawnHeight = raw.displayHeight; }
           if (markCanvas && markCtx) {
             markCtx.drawImage(raw, 0, 0, renderWidth, renderHeight);
@@ -269,7 +269,7 @@ export function useSongRender(host: SongRenderHost) {
           }
           return raw;
         });
-        if (digests) digests.push(plate.digest() ?? {});
+        if (digests) digests.push((await plate.digest()) ?? {});
         await plate.settle();
         const now = performance.now();
         if (now - shown > 250 || i === frames - 1) {

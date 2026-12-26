@@ -65,6 +65,10 @@
     real), and the slide is s of Far's at every dial.
   - Bass Press, the bass's hand on a Press cord's area, is s as wide
     (PLAN 59-57c; engine/frame/stepMusic.ts), at the depth the bass asks.
+  - A held tip, the phone's or the Tilt knobs', is s of its slope (PLAN
+    59-57g; lib/handTilt.ts `tipPlate`). It is the player's own, but it
+    slides every pool the same way for as long as it is held, and in a
+    second changes about as much of the picture as the beat's press does.
 
   What is not touched: a hand holding the dish on the Spin tool, which turns
   it exactly as far as the finger goes and would feel broken if it did not;

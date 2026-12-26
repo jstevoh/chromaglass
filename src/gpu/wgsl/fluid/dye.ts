@@ -165,7 +165,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   textureStore(dst, p, select(vec4f(0.0), out, finite4(out)));
 }`,
 
-  // Pigment coordinates: A.a.xy says which phase to keep and which to reseed.
+  // Pigment coordinates: A.a.xy says which phase to keep and which to reseed. Or (A.a.z) a share of a look's lay held
+  // on the GPU (layDye, layShare; PLAN 38w-8): the delta is A.a.x of the seed, so a look rises into its own picture a
+  // share at a time through a Go, as captureSeed's CPU seed does. One kernel for both: each is one read and one
+  // rgba32float write, and the opening waits for one pipeline instead of two (PLAN 53-12d-4i).
   seedGrain: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
 @group(0) @binding(3) var dst: texture_storage_2d<rgba32float, write>;
@@ -173,6 +176,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let uv = uvOf(id);
   let g = textureLoad(src, vec2i(id.xy), 0);
+  if (A.a.z > 0.5) { textureStore(dst, vec2i(id.xy), g * A.a.x); return; }
   textureStore(dst, vec2i(id.xy), vec4f(mix(uv, g.rg, A.a.x), mix(uv, vec2f(g.b, g.a), A.a.y)));
 }`,
 

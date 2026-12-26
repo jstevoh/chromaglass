@@ -107,3 +107,76 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   pink-white (Macro Bead over Cyberpunk Neon); a stack wants a dark-ground look over a lighter
   one. A Stack page in the looks browser could say so.
   - 2026-12-22, #2006: Check owed: a check asserting the desk's `All`/`Stack` toggle, `looks-stack-page`, `looks-stack-note`, `phone-stack-note`, and that stacked looks sit in their own `Stacked` group on both surfaces.
+- **53-2b-1** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-step-rates.md`). (S, done here): the governor's kept step costs carry the rate they were read at; a
+  rate change is not a different plate, and sixty is priced with sixty's own step
+  (`src/lib/stepRates.ts`, `scripts/rungs-rates.mjs`).
+
+- **8-tabs-b-2** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-phone-sheet-close.md`). (S, open): the phone harness is red on main. `npm run phone` stops at scripts/phone.mjs:994 (143 lines ok, then
+  a TimeoutError): after More › Tabs draws Perform's bottles, the `phone-sheet-tabs` sheet stays
+  over the bar and intercepts the tap on `phone-open-more`. The same on main without this diff
+  (143 ok, same line), so it is not 28g-7a's; the Tabs sheet came with #1940 (8-tabs-b).
+  `npm run controller`, which drives RemoteSongs, is 25/25 with this diff.
+  - 2026-12-25, #2332: `npm run phone` stops on the same two pre-existing failures noted on `main` in `#2170` (`8-tabs-b-2`: portrait plate share 66% vs 67%, and line 994 `phone-open-more` intercepted by `phone-sheet-tabs`).
+  - 2026-12-25, #2332: `phone-sheet-tabs` must stay open on both tab pick and bottle pick — picking a tab switches which tab's stacked panels are displayed, and picking a bottle in `More › Tabs › Perform` matches `phone-sheet-dye` (`PhoneStage.tsx:745`), which stays open so the user can read the description and adjust dye/colour/stacked panels. Closing the sheet on pick would also break `scripts/phoneTabs.mjs:31-32` (which asserts the tapped bottle radio stays mounted and `aria-checked="true"` after the tap) and open PR #2170 (which tests the other seven in-place panels staying open). `git show e2567efbd -- scripts/phone.mjs` confirms PR #1940 removed the `phone-sheet-scrim` tap that previously followed `phone-tab-open-bottles`. See `docs/plan/needs/8-tabs-b-2-phone-scrim.md` (`check move owed: scripts/phone.mjs:994`).
+  - 2026-12-25, #2332: its needs file is settled. The 66% portrait plate share it shared the red with was   fixed earlier (see 25-8-tabs-b-2-phone-red).
+  - 2026-12-25, #2332: unchanged by this: `npm run phone` still fails the 67% portrait plate line (66%) and   still stops at the "Full layout" step.
+- **16a-stacks-d** — **Shipped** 2026-12-24, #2332 (`docs/plan/log/2026-12/24-16a-stacks-d-luckyfades.md`). (S, open): Randomise (useLucky) does not go through the look fades, so
+  rolling off a stacked look seems to leave its back look on plate 1. Nothing measures it yet.
+  - 2026-12-19, #1822: Randomise (`useLucky`) lays its look through neither road, so it is still   open.
+  - 2026-12-19, #1937: Randomise (`useLucky`) lays its look through neither road, so it is still   open.
+  - 2026-12-19, #2006: Randomise (`useLucky`) lays its look through neither road, so it is still   open.
+  - 2026-12-19, #2097: Randomise (`useLucky`) lays its look through neither road, so it is still   open.
+  - 2026-12-19, #2332: Randomise (`useLucky`) lays its look through neither road, so it is still   open.
+  - 2026-12-24, #2332: `npm run luckyfades` runs the real `useLucky`, `useLookFades`, `makeEngineState`,   `makeInbox`, `makePlate`, `makeActs`, `BackLook`, and `PatchBay` on the fixed show clock.
+  - 2026-12-24, #2332: On `origin/main` before the fix: `10/27 checks passed` (front snapped `56/56`, `49/49`,   `46/46`; `backCurve=0/24`, `0/23`, `0/21`; `backDyes` stayed `moire-garden` / `moire-star`;   `leakedKeys=24/58`, `23/58`, `21/58`). With the fix: `27/27 checks passed`.
+- **53-16b** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-thin-dome-drain-capbound.md`). (S, open): a thin thread's breakup is sensitive to how far the edge force is spread, and capFace's bound must be the transfer function of whatever blur the edge force reads (cos⁴ for [1 4 6 4 1], cos² for [1 2 1]): change one, change both, and run pinch, cellround and filmrate together.
+
+- **53-16e** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-ag-notes.md`). (S, open): filmhold's line 4 (the hold makes and loses no oil, within 1%) is red on main, 9377.2 → 9041.7 (3.6%), and on this edge, 9377.2 → 9048.2 (3.5%); the control without the hold loses 4.4 to 4.6%, so the loss is the lay's or the read's, not the hold's. Not caused here; it needs its own look.
+  - 2026-12-25, #2332: already shipped by #1680 (`f3234f885`, `docs/plan/log/2026-12/17-rim-lens-drain.md`, merged 2026-12-21) — the same issue as `47z-2e`, already archived as shipped by #2097 (`docs/plan/archive/47-macro-photography.md:769`). Line 4 of `scripts/filmhold.mjs` had summed area (`Σ c`, which falls under the bowed glass/press as the crowd spreads into thicker gap: `9377.2 → 9041.7`, −3.6% on main, `9377.2 → 9048.2`, −3.5% on #1808; control −4.4% to −4.6%), not volume; the owner chose (2026-12-17) to count volume (`Σ c·h/REST` plus beads' oil, as `oilkept` does) with the 1% bar unchanged. In #1680 (cloud) it read `volume 11024.6 → 11029.2` (+0.04%), control `11024.6 → 11030.9`, 6/6; on `main` (`5ea8a4f2b`, Deploy run `51554912070`, `Checks / WebGPU (macOS) · fifth`, job `159360295867`, 2026-12-24) it read `ok   the hold makes and loses no oil — volume 11024.7 → 11024.7 (area 9377.3 → 9046.0, which a press may change; control's volume 11024.7 → 11024.7)`, `6/6` (and `docs/plan/log/2026-12/24-53-16a-oil-speckle.md:29` reports `filmhold` 6 of 6 on Metal after 53-16a). No code changed; `53-16e` is listed on `Ships:` so the next plan fold closes and archives the duplicate entry at `docs/plan/53-speed-then-visuals.md:345` (both were already cited together as `47z-2e/53-16e in #1680` in `docs/plan/50-agent-workflow.md:913`).
+
+- **53-16g** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-three-stuck-checks.md`). (S, open): `npm run lampzero` cannot finish in a cloud session today. Its first lab's page is lost about four to six minutes in (`page.evaluate: Execution context was destroyed`, at `everyLook`), three times on this tree and once on a copy of main at 8d7dd15, so it is the machine and not this change; main's deploy runs it on its own runners. Worth finding what the page dies of there (memory for every look's pixels in one evaluate is the first guess, unmeasured) so `quick` can run it again.
+  - 2026-12-25, #2332: a check that brings back about ten 512² pictures or more in one `page.evaluate` as plain numbers will die the same way.
+
+- **53-12d-6** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-53-12d-6-gate-closing-lift.md`). (S, open, waits on 46v-2's `fluid.ts`): a thin opening's lift and stir are still
+  asked late on four looks (comet, galaxy, bass-drop: `hsLiftSource:thin`, `hsLiftRelax:thin`;
+  cyberpunk, acid-trip: `hsLiftSource:thin`). `fluid.ts`'s closing branch runs `hsLiftSource` and
+  `hsLiftRelax` through `hsRun` ungated (it builds on the frame), and `prepare` makes them ahead
+  only for `open.oilLift`. Gate the closing lift like `stirReady`, or make them ahead when the
+  look rocks or drips on a thin plate; counted against 53-12d-4's bar of 52.
+  - 2026-12-25, #2332: no longer waits on this: `fluid.ts` is free again, with 4,209 bytes under its ceiling.
+  - 2026-12-25, #2332: `cyberpunk` and `acid-trip` also compiled `fluid/hsLiftRelax:thin` on a frame on `main`   because `src/presetsBeat.ts` sets `plateUpright: 0` on both, turning `open.sealed` off.
+
+- **53-16h** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-three-stuck-checks.md`). (S, check) `npm run lavaround` throws before it measures: its guard control wants
+  `let g = vec2f(-8.0, 8.0);` exactly once in `src/gpu/wgsl/fluid/oil.ts` and finds it three times
+  (the old job, a comment and 53-16's new job).
+
+- **53-16o** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-53-16op-drop-checks.md`). (S, open): `filmrate` weighs one kick, and one kick's ratio moves by 0.4 when the kick is scaled by a part in a hundred thousand (the note on 53-3k below). Kick several times, hold the mean and print the spread, so a change of 0.1 can be told from the swing; its 2.4 was set on single readings.
+  - 2026-12-25, #2332: Before this change, on main (SwiftShader, 512²), the one kick `filmrate` weighed already read its   last four steps at 2.47 against 2.4, so line 1 was red there. Whether that is the plate or the kick is what   the mean is for.
+  - 2026-12-25, #2332: `docs/checks-map.md` still calls `filmwait`'s drops "two held pairs"; they are eight. Left, as an   open PR edits that line.
+
+- **53-16p** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-53-16op-drop-checks.md`). (S, open): `filmwait` passes on main by where its drops happen to sit. The large pair joins at 18.4 s as laid, 19.7 s with the radii 1% larger, 21.3 s laid half a cell down (a ratio of 5.27 where the check allows 5.2) and near 22.1 s half a cell across, against a bar of 22 s. With 53-16a the same four read 16.8, 17.6, 16.8 and 17.6 s, but half a cell across its small pair closes at 2.1 s (main's touches at 1.3 s and parts again), far ahead of the law, so the check would fail there on either. Lay each pair at several sub-cell places and hold the median.
+  - 2026-12-25, #2332: A lab plate with no dish still has a round glass: large drops laid about 0.48 of the plate from   the middle lost 5.8% of the oil in the first quarter second. A check that lays drops near a corner should   keep inside it.
+
+- **53-17-1 Row 17 of §53 as built here (M).** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-53-17-shear-thinning.md`). Carreau's law in the thin gap's drag, per cell, lagged a step and eased, with the Shear Thinning dial on the desks, the phone, the remote and MIDI, and `npm run shearthin`. The row is written `| 17 |` with no bold id, so `npm run planlog` cannot take `53-17` in a Ships line; this id stands for the row, which this PR ships whole but for what the items below leave open.
+  - 2026-12-25, #2332: the row's "adds passes, counted per look" is held as: no look sets the dial, so every look's count is today's (`npm run shearthin` line 7 reads the preset files and the default). The lab's pool on an upright plate falls under its own weight at drip 0 (about 0.12 of the reading, extrapolated from the falls at drip 0.05, 0.5 and 2: 0.128, 0.225, 0.540), so a check that reads "speed is linear in drip" is wrong by that offset; `shearthin` reads ratios at a fixed push instead.
+
+- **53-19a** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-53-19a-ink-spectra.md`). (M, Antigravity, open): `src/lib/inkSpectra.ts` from the PhotochemCAD tables
+  (omlc.org: 037 fluorescein, 009 rhodamine B, 123 chlorophyll a, 041 beta-carotene, 080 quinine
+  sulfate; yields 0.97, 0.7, 0.32, none, 0.546), absorbed and re-emitted wavelength by wavelength
+  and summed through the CIE functions. Pass mark: `npm run blacklight` with nothing owed, 10/10.
+  - 2026-12-25, #2332: pure chlorophyll a turns from green to blue with depth in sRGB, not to the red of   pumpkin-seed oil; the red turn belongs to a mixture and is not asked here. Beta-carotene has no   emission table upstream, which is right: it does not glow.
+
+- **53-21a** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-53-21-foam-ages.md`). (S, done): Foam Light's cells are dark glass: `GROUND_RADIANCE` 0.22 to 0.05, the middle of a cell
+  at 0.027 of white against the reference film's 0.022.
+
+- **53-21g** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-53-21-foam-ages.md`). (M, done): Foam Coarsening, the dial and its two kernels, on the desk, the remote, the phone and MIDI,
+  0 by default; `npm run foamage` (the law by count of sides against a control, oil conserved) and
+  `npm run foamagemarks` in CI.
+
+- **53-16s** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-53-16s-capillary-spread-1024.md`). (S, open): on 1024² at sixty (S 241.39) the capillary step's spread is the
+  reach's whole 6.4 cells where the bound asks for 6.91, so the worst wave grows by 3.608
+  against `CAP_LIMIT` 3; past S of about 272 the step's own bound of 4 is broken. Either
+  `CAP_REACH` grows with the grid or the step is split there. `npm run capbound` line 5
+  holds today's 3.608 under 4 and is the line to tighten to 3.
+  - 2026-12-25, #2332: cost. 1024² at the default tension reads 45 cells a pass, not 33, in the two   spread passes. The frame time on a real GPU was not read.
+  - 2026-12-25, #2332: `npm run capwave` in full (about twenty minutes on software) was not run on this branch; its   own drop and step were, on Dawn: 0.22 of a cell on main after 24 steps, 0.02 here.

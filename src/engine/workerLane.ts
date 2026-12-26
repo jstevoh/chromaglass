@@ -84,6 +84,7 @@ import type { PageGlobals, StoreWrite } from './workerGlobals';
 import type { CrashCarry } from '../lib/crashLog';
 import type { FingerMap } from './fingerLane';
 import type { FrameCopyWants } from '../lib/copies/frameCopies';
+import type { GovernorReading } from './governorReading';
 
 /**
  * Which film the page's `<video>` plays, as the Mac app can open it again
@@ -122,6 +123,8 @@ export type ToWorker =
   /** The engine's end of the ear's own port (PLAN 50d-5e-6): the worklet posts its readings on it (`workerEar.ts`). */
   | { type: 'earPort'; port: MessagePort }
   | { type: 'rect'; rect: PageRect }
+  /** A new canvas (transferred) in the open one's place, and its box: the answer to `canvasAsk` (PLAN 54r-4g). */
+  | { type: 'canvas'; canvas: OffscreenCanvas; rect: PageRect }
   | { type: 'frame'; frame: WorkerOpen['frame'] }
   | { type: 'calls'; calls: WorkerOpen['calls'] }
   | { type: 'visibility'; visibility: DocumentVisibilityState }
@@ -145,6 +148,8 @@ export interface WorkerReads {
   macroCentre: { x: number; y: number } | null;
   /** Whether a `pinBack` would take now (`handle.ts`). */
   backFree: boolean;
+  /** The governor's readings (`governorReading.ts`, PLAN 50d-5e-3b): the object itself cannot cross. Null before the plate is up. */
+  governor: GovernorReading | null;
 }
 
 /** What the worker sends the page. */
@@ -153,6 +158,8 @@ export type FromWorker =
   | { type: 'store'; write: StoreWrite }
   | { type: 'failure'; failure: GpuFailure | null }
   | { type: 'lost'; lost: boolean }
+  /** The device was lost and the canvas with it: the page is to hand over a new one, and the plate is built again on that (PLAN 54r-4g). */
+  | { type: 'canvasAsk' }
   | { type: 'aim'; x: number; y: number }
   | { type: 'drawn'; width: number; height: number; boxed: boolean }
   | { type: 'reads'; reads: WorkerReads }

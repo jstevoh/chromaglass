@@ -77,6 +77,18 @@
  *      the fault. A control that had stopped the plate shows nothing, and is
  *      a FAIL.
  *
+ * Several kicks, not one (PLAN 53-16o). One kick's ratio is a poor witness:
+ * scaled by a part in a hundred thousand it moved by 0.4, and five runs of
+ * one main on one Mac read 2.32, 2.70, 2.59, 2.59 and 2.61 against a bar of
+ * 2.4 that was set on single readings. So each of the two asks runs the
+ * whole thing KICKS times, each on a freshly laid plate with its kicks at
+ * places drawn further down one stream (the first is the reading this check
+ * used to make), and holds the MEAN of the ratios to the same bar. Every
+ * kick's ratio is printed, with their mean, range and the mean's standard
+ * error, so a change of 0.1 can be told from the swing. No bar moved. A kick
+ * that stops the plate, or one step asking past what the grid can carry,
+ * still fails line 1.
+ *
  * And printed, not asked (it is arithmetic on capSpreadFor): on every grid
  * from 256² to 1024² and every step rate the governor takes, the linear
  * wave's most for a film's whole pull as laid (at its own width along the
@@ -85,6 +97,9 @@
  *
  *   npm run filmrate                     (any adapter that computes: scripts/lab.mjs)
  *   N=384 node scripts/filmrate.mjs
+ *   KICKS=1 node scripts/filmrate.mjs    (one reading, for a quick look; not the check)
+ *
+ * On software WebGPU at 512² each kick is some minutes; on a Mac's GPU, seconds.
  */
 import { build } from 'esbuild';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -94,6 +109,7 @@ import { openLab } from './lab.mjs';
 
 const N = Number(process.env.N) || 512, GRID = 192;
 const SETTLE = 15, WINDOW = 0.3, LAST = 4;
+const KICKS = Number(process.env.KICKS) || 5;
 /*
   A step twice as long carries twice as far: 2. #1549's films read 2.12
   (3.90 → 8.24 cells a step), its window's last four steps 2.26; the
@@ -104,7 +120,9 @@ const SETTLE = 15, WINDOW = 0.3, LAST = 4;
   2.10 (3.77 → 7.90), the window's end 2.16. 3f-d's walk cut at every
   change of kind read 2.61 (3.87 → 10.08) on 3g's main; walked along the
   whole edge (3f-d-2) 1.96 (3.80 → 7.44), the window's end 1.75, its
-  control 3.04.
+  control 3.04. All of those are single kicks, and the swing between kicks
+  is larger than most of their differences (53-16o): the bar is now held by
+  the mean of KICKS.
 */
 const PACE = 2.4;
 const MOVING = 2;        // cells a step at sixty: the run measured 4.9
@@ -206,8 +224,8 @@ const asThread = {
   },
 };
 
-/** One run: SETTLE steps at sixty, then WINDOW seconds at sixty and WINDOW at thirty, each opened by a kick; the carry's fastest face each step. */
-async function run(plugins, tag) {
+/** One kick's run: SETTLE steps at sixty, then WINDOW seconds at sixty and WINDOW at thirty, each opened by a kick; the carry's fastest face each step. */
+async function sample(plugins, tag, which) {
   const { page, close } = await openLab({ plugins, tag });
   try {
     await page.evaluate(async ({ N, P, lay }) => {
@@ -218,6 +236,8 @@ async function run(plugins, tag) {
       lab.addDye(lay.water); lab.addOilDye(lay.oil); lab.flush();
     }, { N, P: at60.P, lay: at60.lay });
     let seed = 5; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    // Three kicks a run, two draws each: run `which` takes the stream where the one before left it.
+    for (let k = 0; k < 6 * which; k++) rnd();
     const w60 = Math.round(WINDOW * 60), w30 = Math.round(WINDOW * 30);
     // [rate, kick on this step, read into]
     const plan = [];
@@ -244,20 +264,40 @@ async function run(plugins, tag) {
       else capped = c.capped - capped0;
       if (into) fast[into].push(c.courant);
     }
-    const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
     return { m60: mean(fast[60]), m30: mean(fast[30]), late30: mean(fast[30].slice(-LAST)), capped };
   } finally { await close(); }
 }
 
-console.log(`Classic at ${N}², ${SETTLE} steps at sixty to settle, then ${WINDOW} s at sixty and ${WINDOW} s at thirty, each opened by a kick`);
+const times = (r) => r.m30 / r.m60, late = (r) => r.late30 / r.m60;
+const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+// Mean, range and the mean's standard error: how far a mean of this many kicks can be trusted.
+const spread = (a) => {
+  const m = mean(a), sd = a.length > 1 ? Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1)) : NaN;
+  return { m, text: `${m.toFixed(2)} (${Math.min(...a).toFixed(2)}–${Math.max(...a).toFixed(2)}${a.length > 1 ? `, ± ${(sd / Math.sqrt(a.length)).toFixed(2)}` : ''})` };
+};
+
+/** KICKS runs of one lab, each printed as it lands, and what they read together. */
+async function run(plugins, tag, name) {
+  const each = [];
+  for (let k = 0; k < KICKS; k++) {
+    const r = await sample(plugins, tag, k);
+    each.push(r);
+    console.log(`  ${name}, kick ${k + 1} of ${KICKS}: ${r.m60.toFixed(2)} cells a step at sixty → ${r.m30.toFixed(2)} at thirty (${times(r).toFixed(2)} times; its last ${LAST} steps ${late(r).toFixed(2)}), ${r.capped} steps capped`);
+  }
+  return { slowest: Math.min(...each.map((r) => r.m60)), times: spread(each.map(times)), late: spread(each.map(late)),
+    capped: each.reduce((a, r) => a + r.capped, 0), cappedKicks: each.filter((r) => r.capped > 0).length };
+}
+
+console.log(`Classic at ${N}², ${SETTLE} steps at sixty to settle, then ${WINDOW} s at sixty and ${WINDOW} s at thirty, each opened by a kick; ${KICKS} kicks, each on a fresh plate`);
 const t0 = Date.now();
-const asked = (r) => r.m60 >= MOVING && r.m30 <= PACE * r.m60 && r.late30 <= PACE * r.m60 && r.capped === 0;
-const say = (r) => `${r.m60.toFixed(2)} cells a step at sixty → ${r.m30.toFixed(2)} at thirty (${(r.m30 / r.m60).toFixed(2)} times; its last ${LAST} steps ${(r.late30 / r.m60).toFixed(2)}), ${r.capped} steps capped`;
-const now = await run([], '');
-line(asked(now), `1. the fastest face ${say(now)}: at most ${PACE} times (twice is the step's length), none capped, at least ${MOVING} at sixty`);
-const ctl = await run([asThread], 'filmrate-control');
+const asked = (r) => r.slowest >= MOVING && r.times.m <= PACE && r.late.m <= PACE && r.capped === 0;
+const say = (r) => `over ${KICKS} kicks the mean ratio is ${r.times.text}, its last ${LAST} steps' ${r.late.text}, ${r.capped} steps capped, slowest at sixty ${r.slowest.toFixed(2)} cells a step`;
+const now = await run([], '', 'the ask');
+line(asked(now), `1. the fastest face ${say(now)}: at most ${PACE} times (twice is the step's length), none capped, at least ${MOVING} at sixty on every kick`);
+const ctl = await run([asThread], 'filmrate-control', 'the control');
 if (!controlTook) throw new Error('filmrate: the control lab was not built on the films\' pull line');
-const tooFast = (r) => r.m60 >= MOVING && (r.m30 > PACE * r.m60 || r.late30 > PACE * r.m60 || r.capped > 0);
-line(tooFast(ctl), `2. control, a film's pull whole at the thread's width: ${say(ctl)} (must move at sixty and grow past ${PACE} times or be capped at thirty)`);
+// Capped counts only when most kicks do it: one lucky cap must not stand for a fault the check can see.
+const tooFast = (r) => r.slowest >= MOVING && (r.times.m > PACE || r.late.m > PACE || r.cappedKicks > KICKS / 2);
+line(tooFast(ctl), `2. control, a film's pull whole at the thread's width: ${say(ctl)}, ${ctl.cappedKicks} kicks capped (must move at sixty on every kick, and grow past ${PACE} times on the mean or be capped on most kicks, at thirty)`);
 console.log(`(${((Date.now() - t0) / 60000).toFixed(1)} min)`);
 if (failed) { console.log(`${failed} FAIL`); process.exit(1); }

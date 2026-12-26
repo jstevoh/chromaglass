@@ -12,6 +12,7 @@ import { rimCount } from '../../lib/rimMask';
 import { RimRead } from '../rimRead';
 import { CARRY_CLAMP, CARRY_COURANT, CARRY_SUB_BYTES, CARRY_PAIRS, carryPairsFor, REST_GAP, RGBA32, type FieldStats } from './constants';
 import type { SurfaceProps } from '../surfaceHeight';
+import { READ_BUILDS } from './behind';
 import { FluidInputs } from './inputs';
 
 /** Edge length of the coarse phase readback Follow polls (PLAN 29e). */
@@ -746,9 +747,11 @@ export class FluidReads extends FluidInputs {
     // Asked only after a write and while both rings have a free slot, each
     // field copied straight from readTarget into its slot (`ReadGate`, PLAN
     // 14ab-3, H2c-7): when a ring is full, nothing is encoded and askedNow is
-    // held back so the next frame asks again.
+    // held back so the next frame asks again. The same while the show waits
+    // for the downsample behind it (`READ_BUILDS`): the readers have the
+    // field a few frames later than they had it, as `readback()` says.
     const rings = this.rbRings;
-    if (this.reads.wants(this.rbPair ??= [rings.dye, rings.vel]) && rings.dye.hasFree && rings.vel.hasFree) {
+    if (this.reads.wants(this.rbPair ??= [rings.dye, rings.vel]) && rings.dye.hasFree && rings.vel.hasFree && this.pipelines.startsBuilt(READ_BUILDS)) {
       if (ride && !this.readAsked && this.rideEpoch === readbackEpoch()) {
         this.readAsked = true;
       } else {

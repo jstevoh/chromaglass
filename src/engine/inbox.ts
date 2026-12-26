@@ -104,8 +104,13 @@ const NO_BYTES = new Uint8Array(0);
  * bands are copied, not kept: on the page they are the ear's own reading,
  * which it may refill. The onsets' reading is kept as sent, as the page's box
  * kept it (a worker's arrives as its own copy).
+ *
+ * Exported for a song render's `step` (`renderLane.ts`, PLAN 50d-5c-2),
+ * which carries one frame's sound as the same two fields: a rendered frame
+ * is to hear through what a live one hears through, not a copy of this that
+ * drifts from it.
  */
-function heardOf(m: EarMsg): AudioData | null {
+export function heardOf(m: Pick<EarMsg, 'bands' | 'reading'>): AudioData | null {
   const b = m.bands;
   if (!b) return null;
   return {

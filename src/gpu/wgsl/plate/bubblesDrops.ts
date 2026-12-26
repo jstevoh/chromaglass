@@ -4,7 +4,7 @@
  */
 
 import { STAGE_METRES } from '../lampField';
-import { LAMP_STRAY_FLOOR } from '../../../lib/bubbleOptics';
+import { LAMP_BULB_W, LAMP_STRAY_FLOOR } from '../../../lib/bubbleOptics';
 import { DISH_GAP_FIELD_METRES, DISH_GAP_METRES } from '../../../lib/turntable';
 import { AUX_HEIGHT_MAX_MM } from '../../../lib/lens';
 
@@ -88,6 +88,21 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
     above.
   */
   let fuvAir = rim0 - beadShift;
+  /*
+    The rim's light landed beside the bubble (PLAN 38h-16ap, plate/bubbleLit.ts):
+    with the lens focused past the liquid, light the rim bent aside arrives
+    here as well as the lamp's own, tinted by the wedge of dye it crossed. The
+    dye is read at this point rather than at the rim it came from, a millimetre
+    or two away. Added in light, over the lamp ground only: a dark ground has no
+    lamp behind it to bend.
+  */
+  let landed = landedShare() * select(0.0, 1.0, U.bubbleStrength > 0.001) * (1.0 - dropCam) * (1.0 - clamp(U.darkField, 0.0, 1.0)) * U.lampGround;
+  if (landed > 0.0) {
+    let lit = landedAt(fuvAir);
+    let lampHere = max(lampBg * hotSpot, vec3f(1e-4));
+    let dyeHere = clamp(outColor / lampHere, vec3f(1e-4), vec3f(1.0));
+    outColor = displayOf(lightOf(outColor) + lightOf(lampHere * pow(dyeHere, vec3f(lit.y))) * ${LAMP_BULB_W.toFixed(6)} * lit.x * landed);
+  }
   if (U.bubbleStrength > 0.001) {
     // A screen pixel in plate uv (uvToFluid, above).
     let spx = 1.0 / (max(U.resolution.x, U.resolution.y) * 1.5 * U.camZoom);
@@ -144,7 +159,28 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         (PLAN 47z-1f).
       */
       let outB = select(vec2f(1.0, 0.0), (fuvAir - centreB) / max(rB, 1e-6), rB > 1e-6);
-      let liqAt = centreB + outB * (rimB + COLUMN_HOLE / f32(textureDimensions(air0).x));
+      let holeB = rimB + COLUMN_HOLE / f32(textureDimensions(air0).x);
+      /*
+        The camera's wall, traced (closeupDepth.ts), from the real gap: one
+        half gap of meniscus, or a whole ball, as the projector's is
+        (airHalfGap, PLAN 38h-18e; it was the old 6 mm gap's, 3.2 times too
+        wide, so the closeup drew a pocket of up to 3 half gaps as a ball,
+        all thick black ring). Worked out before the liquid is read, because
+        its lens says where: a line through the wall comes down up to
+        2ρ·tan(turn) further out than it went in, and the liquid there is
+        what the wall shows. Never nearer than the grid's hole ends, since
+        the liquid at a meniscus is whole; the projector's lands just there.
+        On a plate of 384 cells or fewer the hole is always the further of
+        the two at the resting gap, so there the lens moves nothing yet
+        (PLAN 38h-18j).
+      */
+      let rho = airHalfGap(fuvAir);
+      let tB = dropBand(rr, R, rho);
+      let curvedB = max((1.0 - dropFlat(R, rho)) * R, spx);
+      let softB = clamp(0.7 * spx / curvedB, 0.02, 0.3);
+      var wall = vec4f(1.0, 0.0, 0.0, 0.0);
+      if (dropCam > 0.001) { wall = airWallSeen(tB, softB, outward); }
+      let liqAt = centreB + outB * (holeB + max(rB + 2.0 * rho * wall.w - holeB, 0.0) * dropCam);
       var liqB = vec4f(0.0);
       var liqThrough = vec3f(1.0);
       /*
@@ -173,14 +209,13 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         share of the column is taken where the line lands too, so a line
         landing past the ball reads the full column there.
       */
-      let ballSide = rimB < airHalfGap(fuvAir) && dropCam < 0.999;
-      if (dropCam < 0.999) {
-        bubbleOil = viewAt(liqAt).oil;
-      }
+      let ballSide = rimB < rho;
+      bubbleOil = viewAt(liqAt).oil;
       let ballR = rB / max(rimB, 1e-6);
-      let ballAt = select(fuvAir, centreB + outB * (rimB * ballSeen(ballR, bubbleIndex(bubbleOil).g, rimB / max(airHalfGap(fuvAir), 1e-6))), ballSide);
+      let ballAt = select(fuvAir, centreB + outB * (rimB * ballSeen(ballR, bubbleIndex(bubbleOil).g, rimB / max(rho, 1e-6))), ballSide);
       var liqIn = vec4f(0.0);
       var inThrough = vec3f(1.0);
+      var rimLog = vec3f(0.0);
       for (var ri = 0; ri < select(7, 8, ballSide); ri++) {
         let ang = f32(ri) * 1.0471976 + id * 6.2831853;
         let at = select(select(centre + vec2f(cos(ang), sin(ang)) * (R * 1.5 + 0.004), liqAt, ri == 6), ballAt, ri == 7);
@@ -195,9 +230,11 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
           rimCol += onGround(bgColor, rf, dyeThrough);
           rimA += rf.a;
           rimS += rf.rgb * rf.a;
+          rimLog += log(max(dyeThrough, vec3f(1e-6)));
         }
       }
       rimCol /= 6.0;
+      let wetTint = wetFilm(rimLog / 6.0, rimB / max(rho, 1e-6));
       /*
         The ball's column back to one gap: the lamp's share through it is
         exp(-k·amount), and the amount held is the full column's times the
@@ -211,27 +248,21 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         inThrough = pow(max(inThrough, vec3f(1e-6)), vec3f(up));
         liqIn = vec4f(liqIn.rgb, 1.0 - pow(1.0 - clamp(liqIn.a, 0.0, 0.999), up));
       }
+      // A ball looks through its own column; a pancake through the rim's. Eased over the last fifth so a growing ball does not jump.
+      let ball = clamp(rimB / max(rho, 1e-6), 0.0, 1.0);
+      let toRim = select(1.0, smoothstep(0.8, 1.0, ball), ballSide);
+      let liqUse = mix(liqIn, liqB, toRim);
+      let thrUse = mix(inThrough, liqThrough, toRim);
       let rimF = vec4f(rimCol, rimA / 6.0);
       let filmT = smoothstep(0.02, 0.28, rimF.a);
       let tint = mix(vec3f(1.0), rimCol / max(max(rimCol.r, max(rimCol.g, rimCol.b)), 1e-3), filmT);
 
-      // Its wall as the camera's bubble trace reads it; kept at the old 6 mm
-      // half gap until PLAN 38h-18e moves it to airHalfGap with its checks.
-      let rho = camBubbleHalfGap(fuvAir);
-      let tB = dropBand(rr, R, rho);
-      let curvedB = max((1.0 - dropFlat(R, rho)) * R, spx);
-      let softB = clamp(0.7 * spx / curvedB, 0.02, 0.3);
-      // To the camera, the liquid round it through a lens of air
-      // (closeupDepth.ts); to the projector a slab of air is a window.
-      var wall = vec4f(1.0, 0.0, 0.0, 0.0);
-      if (dropCam > 0.001) { wall = airWallSeen(tB, softB, outward); }
-      let lensUv = fuvAir + outward * (2.0 * rho) * wall.w * dropCam;
-      // The light through the pocket is the pad through the liquid where the
-      // ray lands, the bubble's own clear middle most of all, with at most a
+      // The camera's light through the pocket is the pad itself, through
+      // whatever liquid airColumn finds on the line (below), with at most a
       // tenth of the wetting film's hue, as the projector's (38h-7: it was a
       // mix, by eye, toward a dimmed tint that left a bubble's middle darker
       // than the liquid round it, which a pocket of air never is).
-      var c = onGround(bgColor, airLiquid(lensUv, bub), dyeThrough) * mix(vec3f(1.0), tint, 0.1 * k1);
+      var c = groundOf(bgColor) * mix(vec3f(1.0), tint, 0.1 * k1);
 
       // The film: interference colour, strongest at a glancing angle (the
       // rim), as thick as the pocket's own speed laid it (Bretherton,
@@ -276,22 +307,26 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
           edge, the bright ring and the band's inner edge come out at their
           true width and place, a fraction of a pixel included, at any zoom.
           A point past the rim takes the plate there. Eight, not four, since
-          the meniscus took the oil's index (38h-18b): at n 1.47 total
-          internal reflection starts at s 0.68 rather than water's 0.75, and
-          that cliff, a step of most of the ring's light, lies inside the
-          ring itself; four points a quarter pixel apart caught it at a
+          the meniscus took the oil's index (38h-18b): at n 1.47 a ray
+          across the wall is trapped by the dish's outer face from s 0.56
+          rather than water's 0.70, and that cliff, a step of most of the
+          ring's light, lies inside the ring itself; four points a quarter pixel apart caught it at a
           different place on each pixel round the circle, and the ring of a
           bubble in oil varied 9.6 levels round a circle past a round
           picture's (npm run bubbleround, bar 8) where its parent drew 5.4.
-          Eight points an eighth apart draw 5.7 (PLAN 19ak-59). Only pixels
-          on a bubble's band pay it.
+          Eight points an eighth apart drew 5.7 on a flat plate and 8.8 on
+          the clock-glass dish, and 32 points only took that to 7.7: the rest
+          was the light's own step at the dish's outer face, now a rise on
+          Fresnel's curve (faceLeaves in bubbleOptics.ts), and eight draw 5.9
+          (PLAN 19ak-59). Only pixels on a bubble's band pay it.
         - **The window, afresh.** Inside the rim nothing of the plate under it
           is used: that is the grid's hole, its facets, its lag behind a
-          moving bubble and its glow. A pocket holds no dye and the wetting
-          film on the glass a breath of it, so the window is the ground the
-          look draws on and the lamp through two faces of air, under the
-          stage's hot-spot.
-        - **The wetting film, as a dial.** A pocket has no soap film facing
+          moving bubble and its glow. A pocket holds no dye, so the window is
+          the ground the look draws on and the lamp through two faces of air,
+          under the stage's hot-spot, and through the film of dyed liquid the
+          bubble left on each glass: none at Bubble Tint 0, where the window
+          is the bare lamp, and up to more than a real one's at 1 (wetTint).
+        - **The wetting film's own colours.** A pocket has no soap film facing
           the lens, but a moving one slides on a film of the liquid left on
           each glass (Bretherton's film, h ~ 1.34 (gap/2) Ca^(2/3)): about two
           microns for a 1 mm gap at a centimetre a second. In transmission its
@@ -303,20 +338,16 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       */
       var cp = vec3f(0.0);
       if (dropCam < 0.999) {
-        let rhoA = airHalfGap(fuvAir);
-        let ball = clamp(rimB / max(rhoA, 1e-6), 0.0, 1.0);
-        // A ball looks through its own column; a pancake through the rim's. Eased over the last fifth so a growing ball does not jump.
-        let toRim = select(1.0, smoothstep(0.8, 1.0, ball), ballSide);
-        let liqUse = mix(liqIn, liqB, toRim);
-        let thrUse = mix(inThrough, liqThrough, toRim);
         let iridP = clamp((U.iridescence - 0.25) / 0.75, 0.0, 1.0) * (0.4 + 0.6 * k3);
+        let landedHere = landedShare();
         for (var k = 0; k < 8; k++) {
           let rk = max(rB + (f32(k) - 3.5) * 0.125 * spx, 0.0);
           if (rk >= rimB) {
             cp += outColor;
           } else {
-            let sk = dropBand(rk / max(rimB, 1e-6), rimB, rhoA);
-            cp += projectorFilm(bubbleLight(sk, ball, liqUse, thrUse, bgColor, lampBg) * hotSpot, filmC, filmP, iridP);
+            if (landedHere > 0.0) { bubbleLanded = vec3f(landedAt(centreB + outB * rk), landedHere); }
+            let sk = dropBand(rk / max(rimB, 1e-6), rimB, rho);
+            cp += projectorFilm(bubbleLight(sk, ball, liqUse, thrUse, bgColor, lampBg * wetTint) * hotSpot, filmC, filmP, iridP);
           }
         }
         cp *= 0.125;
@@ -326,7 +357,11 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       /*
         The camera's bubble, traced (38h-7, closeupDepth.ts): through the
         wall the ground, the liquid left above and below and the film, by
-        reflection the liquid round it, and Light Play's softbox.
+        reflection the liquid round it, and Light Play's softbox. The
+        liquid left is the liquid the line lands on (liqUse: under a ball
+        its own column, stood back up to one gap, by a pancake the liquid
+        past the grid's hole), on the bare ground, so no hole is read and
+        filled back in (38h-18e).
 
         Combined in linear light and encoded once (PLAN 38h-12, matching
         ferroDrop.ts 29a-13): wall.x (transmittance including the second
@@ -350,16 +385,22 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         bouncedW = mix(bouncedW, wallD.bounced, U.darkField);
       }
       let wallB = 1.0 - smoothstep(1.0 - softB, 1.0, rr);
-      let throughCol = airColumn(c, rimCol, rimS, rimA, tB, R, rho) * fm;
+      let throughCol = airColumn(c * wetTint, onGround(bgColor, liqUse, thrUse), liqUse.rgb * liqUse.a * 6.0, liqUse.a * 6.0, tB, R, rho) * fm;
       let bounceCol = camBounce(groundOf(bgColor), rimCol, rimS, rimA, tB, R, rho);
-      let wallCol = displayOf(lightOf(throughCol) * throughW + lightOf(bounceCol) * bouncedW + vec3f(wall.z * softboxRadiance()));
-      c = mixLight(c * fm, wallCol, wallB);
+      let sbLin = vec3f(wall.z * softboxRadiance());
+      let wallBase = lightOf(throughCol) * throughW + lightOf(bounceCol) * bouncedW;
+      let wallCol = displayOf(select(wallBase + sbLin, wallBase, SPEC_OUT > 0.5));
+      c = mixLight(throughCol, wallCol, wallB);
       let inside = smoothstep(0.0, 0.2, h);
       // The camera's bubble as it was (38h-7); under Dark Field on the lamp ground,
       // drawn whole as the projector's is so zooming across dropCam does not dim the ring (47b-5).
       let camMix = mix(opac * U.bubbleStrength * mix(0.7, 1.0, filmT), opac, U.darkField * U.lampGround);
       let camOut = mix(outColor, c, camMix);
       outColor = select(mix(cp, camOut, dropCam), camOut, dropCam >= 0.999);
+      if (SPEC_OUT > 0.5) {
+        let bubZ = 0.5 + 0.5 * min(R, rho) * sqrt(max(0.0, 1.0 - tB * tB)) / max(rho, 1e-6);
+        specAdd(sbLin * wallB * camMix * dropCam, bubZ);
+      }
       /*
         The camera pass (wgsl/camera.ts) bends the screen along this normal,
         which is the camera's dome: on the plate it would lens the window the

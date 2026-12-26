@@ -179,11 +179,14 @@ export const lookParts = (s: Partial<LookBuildSettings>): LookBuildSettings => (
 
 /**
  * What a look asks of the plate before its settings arrive: its ferrofluid
- * (how much, at what size) and the five parts above. The app hands this to
+ * (how much, at what size), how its opening picture is set down (Opening
+ * Variety and Same Opening, PLAN 59-55) and the five parts above. The app hands this to
  * every act that lays or hands over a look (handle.ts applyPreset, handoff).
  */
-export const lookPhase = (s: Partial<LookBuildSettings> & { phaseAmount?: number; phaseScale?: number }) => ({
+export const lookPhase = (s: Partial<LookBuildSettings> & { phaseAmount?: number; phaseScale?: number; openingVariety?: number; openingSame?: boolean }) => ({
   phaseAmount: s.phaseAmount ?? 0,
   phaseScale: s.phaseScale ?? 0.4,
+  openingVariety: s.openingVariety ?? 0,
+  openingSame: !!s.openingSame,
   ...lookParts(s),
 });

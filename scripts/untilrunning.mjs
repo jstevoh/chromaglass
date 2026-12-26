@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * `untilRunning` counts the heartbeat where the engine is (PLAN 50c-2f;
- * `npm run untilrunning`, node, about fifteen seconds).
+ * `npm run untilrunning`, node, about a minute).
  *
  * What was wrong. `untilRunning` (scripts/recorder.mjs) waits for nine
  * heartbeats in a row, each a poll 250 ms after the last and each higher than
@@ -39,6 +39,16 @@
  *      one found with almost no limit left is still read to steady (5b).
  *   5c. The page path, which every page-only caller takes: a ticking count is
  *      steady through the page's own evaluate, in about the settle time.
+ *   7. A plate slower than the polls (50c-2i). dyeprobe read the plate at a
+ *      grid of 768 (too many cells for that GPU, 50c-2q), and on the Air it drew
+ *      1.6 frames a second, evenly: two polls in three see no new beat, nine
+ *      in a row never rise, and the probe said "never beat steadily" of a
+ *      plate that was. 7a is that plate asked for as everyone asks: not
+ *      steady, whole limit, the report itself. 7b is the same plate with the
+ *      caller saying how slow is still running (`slowest: 2`): steady, and the
+ *      interval it beats at said. 7c to 7e are what must still be refused with
+ *      `slowest` given: a plate that beats and then stops, one that never
+ *      beats, and one whose beats come further apart than the caller allowed.
  */
 import { untilRunning } from './recorder.mjs';
 import { engineSideOf } from './engineside.mjs';
@@ -149,6 +159,32 @@ function workerPage({ appearAfter = 0, never = false } = {}) {
   check('a side is passed through as it is', engineSideOf(side) === side);
   const plain = engineSideOf({ url: () => 'http://localhost/?debug', evaluate: () => 1 });
   check('a page on the page path is its own engine side', plain.worker === false);
+}
+
+// 7. A plate that beats evenly but slower than the polls (50c-2i).
+{
+  const sideOf = (counter) => ({ worker: true, evaluate: (fn, arg) => runIn(engineGlobal(counter), fn, arg), ready: async () => true });
+  // The Air's 1.59 frames a second is a beat every 629 ms.
+  const SLOW_MS = 629, SLOWEST = 2, LONG = 9000;
+  // Each stand-in owns the globals while its body runs, so these go one after another.
+  const plain = await untilRunning(sideOf(ticking(SLOW_MS)), { limit: LIMIT, settle: SETTLE });
+  check('control: an even plate slower than the polls does not read steady unless the caller says how slow is running', !plain.ok && plain.waited >= LIMIT / 1000 - 0.5, `ok ${plain.ok}, waited ${plain.waited.toFixed(1)} s, longest gap ${plain.gap.toFixed(1)} s`);
+  const slow = await untilRunning(sideOf(ticking(SLOW_MS)), { limit: LONG, settle: SETTLE, slowest: SLOWEST });
+  check('the same plate with `slowest: 2` is steady after nine beats, and its interval is said', slow.ok && slow.waited < LONG / 1000 - 1 && slow.every > 0.5 && slow.every < 0.8, `ok ${slow.ok}, waited ${slow.waited.toFixed(1)} s, a beat every ${slow.every?.toFixed(2)} s`);
+  // Eight beats seen, 0 to 7, one short of the nine that are steady, and then nothing.
+  const beat = ticking(280);
+  const stops = await untilRunning(sideOf(() => Math.min(beat(), 7)), { limit: LIMIT, settle: SETTLE, slowest: SLOWEST });
+  check('a plate that stops one beat short is not steady with `slowest`', !stops.ok && stops.gap > SLOWEST, `ok ${stops.ok}, longest gap ${stops.gap.toFixed(1)} s`);
+  // Nine beats, a stop longer than `slowest` that the settle has not outrun, and the limit inside it.
+  const quick = ticking(280);
+  const later = await untilRunning(sideOf(() => Math.min(quick(), 12)), { limit: LIMIT + 1000, settle: LIMIT + 500, slowest: SLOWEST });
+  check('a plate that beat well and then stopped is not steady once the stop is longer than `slowest`', !later.ok, `ok ${later.ok}, longest gap ${later.gap.toFixed(1)} s`);
+  const apart = await untilRunning(sideOf(ticking(700)), { limit: LONG, settle: SETTLE, slowest: 0.5 });
+  check('beats further apart than `slowest` are not steady', !apart.ok, `ok ${apart.ok}, waited ${apart.waited.toFixed(1)} s`);
+  // A count going back and forth changes at every beat and gets nowhere: a change is not a beat, a rise is.
+  const back = ticking(600);
+  const flips = await untilRunning(sideOf(() => back() % 2), { limit: LONG, settle: SETTLE, slowest: 3 });
+  check('a count that goes back and forth is not steady with `slowest`', !flips.ok, `ok ${flips.ok}, waited ${flips.waited.toFixed(1)} s`);
 }
 
 await sleep(0);

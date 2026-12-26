@@ -30,14 +30,34 @@
  * the Air (`npm run jitter -- --capture submit`): a GPU-loaded control went
  * from 763 hitches a minute to 6.
  *
- * The take still keeps its frame rate. An image is kept only once
- * `TAKE_KEEP_SHARE` of the take's frame interval has passed since the last
- * kept (13.3 ms at sixty, the gate's own `AMBIENT_MIN_DRAW_MS`): a plate drawn
- * once an image on a 120.5 Hz screen, 16.6 ms apart, keeps every image, 60.25
- * a second, never one dropped for coming a hair early (a running "due" clock
- * at exactly 16.67 would drop one image a second there); a plate drawn every
- * refresh of a 120 Hz screen (120 steps, `?draws=every`) keeps every second;
- * a 60 Hz screen every refresh; a 30 fps take every second image at sixty.
+ * The take still keeps its frame rate. An image is kept when the take's next
+ * mark is due, the marks one frame interval apart, and one that comes up to a
+ * fifth of the interval early counts (`TAKE_KEEP_SHARE`, 3.3 ms at sixty): a
+ * plate drawn once an image on a 120.5 Hz screen, 16.6 ms apart, keeps every
+ * image, 60.25 a second, never one dropped for coming a hair early; a plate
+ * drawn every refresh of a 120 Hz screen (120 steps, `?draws=every`) keeps
+ * every second; a 60 Hz screen every refresh; a 30 fps take every second image
+ * at sixty.
+ *
+ * Where the next mark goes (PLAN 50c-2o). The rule used to be "13.3 ms since
+ * the last image kept", which remembers nothing: a 120 Hz screen whose plate
+ * missed every third refresh drew eighty frames a second, 8.3 and then 16.7 ms
+ * apart, and the take kept every other one, forty, where sixty fit; missing
+ * two of four, thirty of the sixty drawn; a 75 Hz screen fifty of 75. Now an
+ * image that comes late does not push the marks after it late: the next is an
+ * interval after the mark it answered, so the frame after a late one is still
+ * kept, and those three keep 60, 60 and 62 a second. Marks missed whole are
+ * let go, so a stall is never made up for in a burst.
+ *
+ * Marks that ignore the frames altogether have a fault of their own, the one
+ * the old rule was chosen to avoid. No screen refreshes at exactly the take's
+ * rate, so on an even 119.5 Hz plate the marks slide through the frames, and
+ * where they cross a refresh the take keeps two images one refresh apart, 49
+ * times a minute, in motion that was perfectly even. So each mark also leans a
+ * tenth of the way (`TAKE_FOLLOW`) toward the frame that answered it: enough
+ * to follow a screen's drift, and every gap there is two refreshes again, but
+ * too little for one late frame to cost the next its place. All the way is the
+ * old rule. Measured over a minute at each (`npm run rungs`, 50c-2o).
  *
  * Where a track cannot be asked (no `requestFrame`), the recorder records as
  * it did, `captureStream(fps)` with the gate held to every refresh.
@@ -85,26 +105,37 @@
  * image, the other way.
  */
 
-/** Of a take's frame interval, how much must pass before another image is kept: the draw gate's ceiling, 13.3 ms at sixty. */
+/**
+ * How early an image may answer its mark: with this much of the frame interval
+ * gone, 13.3 ms at sixty, the draw gate's ceiling. It is also the most a take
+ * keeps on any even screen, its rate over this share: 75 a second at sixty.
+ */
 export const TAKE_KEEP_SHARE = 0.8;
+/** How far each mark leans toward the late image that answered it: 0 is a clock deaf to the screen, 1 the time since the last image kept. */
+const TAKE_FOLLOW = 0.1;
 
 /** A take that is asked for its frames: `keep` asks for one (and paints the take's own canvas first, where it has one). */
 export class TakeFrames {
   /** Images the plate drew while this take ran, and how many of them were kept. */
   offered = 0;
   kept = 0;
-  lastKept = -Infinity;
-  private readonly minGapMs: number;
+  /** When the next image is due (ms), on the clock `offer` is given. Before the first there is no mark, and any image will do. */
+  private due = -Infinity;
+  private readonly intervalMs: number;
 
   constructor(readonly fps: number, private readonly keep: () => void) {
-    this.minGapMs = (1000 / Math.max(1, fps)) * TAKE_KEEP_SHARE;
+    this.intervalMs = 1000 / Math.max(1, fps);
   }
 
-  /** The plate drew an image at `now` (ms): kept, and asked for, if the take's frame interval allows. */
+  /** The plate drew an image at `now` (ms): kept, and asked for, if the take's next mark is due. */
   offer(now: number): boolean {
     this.offered++;
-    if (now - this.lastKept < this.minGapMs) return false;
-    this.lastKept = now;
+    const late = now - this.due;
+    if (late < -this.intervalMs * (1 - TAKE_KEEP_SHARE)) return false;
+    // The mark this image answers: the last one gone by, leaning a little toward the image; an
+    // image that is early, or the first, is its own mark.
+    const behind = late > 0 && Number.isFinite(late) ? late % this.intervalMs : 0;
+    this.due = now - behind * (1 - TAKE_FOLLOW) + this.intervalMs;
     this.keepNow();
     return true;
   }

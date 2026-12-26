@@ -159,7 +159,7 @@ try {
     to zero as everything thins; the middle body is the one that holds the
     plate's middle (the largest if none does) and `outside` counts the others.
   */
-  const read = () => page.evaluate(async ([cut, nearR, far]) => {
+  const read = () => page.evaluate(async ([cut, nearR, far, laid]) => {
     const d = await lab.field('dye'); const n = Math.round(Math.sqrt(d.length / 4));
     const a = new Float32Array(n * n); let sum = 0, peak = 0;
     for (let i = 0; i < n * n; i++) { a[i] = d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]; sum += a[i]; if (a[i] > peak) peak = a[i]; }
@@ -201,11 +201,14 @@ try {
       let near = Infinity; for (let k = 0; k < 16; k++) near = Math.min(near, o(0.5 + nearR * Math.cos((2 * Math.PI * k) / 16), 0.5 + nearR * Math.sin((2 * Math.PI * k) / 16)));
       oil = { middle: o(0.5, 0.5), near, out: Math.min(o(0.75, 0.5), o(0.25, 0.5), o(0.5, 0.75), o(0.5, 0.25)), patch: o(far[0], far[1]) };
     }
+    // The share of the ethanol beyond the drop as laid (one cell of slack for the dome's edge): what has left the drop.
+    let beyond = 0; for (let b = Math.ceil((laid + 1 / sn) * 4 * sn); b < sb.length; b++) beyond += sb[b];
+    const alcOut = all > 0 ? beyond / all : 0;
     return {
-      sum, peak, half: within(0.5), most: within(0.9), bodies: bodies.length, outside: Math.max(0, bodies.length - 1),
+      alcOut, sum, peak, half: within(0.5), most: within(0.9), bodies: bodies.length, outside: Math.max(0, bodies.length - 1),
       middleR: middle < 0 ? 0 : Math.sqrt(bodies[middle].area / Math.PI) / n, alcHalf, alcohol: all, oil,
     };
-  }, [CUT, NEAR * R0, FAR]);
+  }, [CUT, NEAR * R0, FAR, R0]);
 
   /*
     A drop, dyed, in a hole cut through oil that covers the plate, stepped to
@@ -292,14 +295,29 @@ try {
     farGrew >= SPREAD_WEAK && farOil,
     `half-colour radius ${radii(far, 'half')} mm (× ${f2(farGrew)}), oil's share ${far[0].oil ? `${f2(far[0].oil.patch)} at the patch, ${f2(far[0].oil.near)} beside the drop, ${f2(far[0].oil.middle)} at its middle` : 'none on the plate'}`);
 
+  /*
+    What "sits" means for the ethanol (47g-6). The drop is laid as a 1 - d^2 dome
+    of ethanol inside its hole, and a real drop does not keep a dome: its own
+    surface tension gradient turns it over inside, and the ethanol levels across
+    the footprint (measured here: the profile goes flat inside the hole and
+    nothing appears on the oil beside it). The radius holding half of a dome is
+    0.54 R0 and of a level disc 0.71 R0, so a drop that never moved reads x 1.25
+    against its own laid value. The old bar (within 15% of as laid) therefore
+    failed a drop that sat. What sitting forbids is ethanol leaving the drop, so
+    that is what is held: no more than ALC_OUT of it beyond the laid radius, and
+    the half radius no wider than a level disc's by SIT, nor narrower than laid
+    by SIT. A drop that spreads, as C3's does (x 3 or more), fails both.
+  */
+  const ALC_OUT = 0.02;
+  const alcStays = (rows) => [2, 5].every((t) => at(rows, t).alcOut <= ALC_OUT && at(rows, t).alcHalf <= (R0 / Math.SQRT2) * (1 + SIT) && at(rows, t).alcHalf >= rows[0].alcHalf * (1 - SIT));
   // B1: the weak drop on the same oil as C3.
   const weak = await scene(1, WEAK, [2, 5]);
   const w2 = at(weak, 2).half / weak[0].half, w5 = at(weak, 5).half / weak[0].half;
   absent.threshold = Math.abs(w2 / wetGrew - 1) <= SAME;
-  owedCheck('threshold', `B1. under the critical share the drop sits on the oil (47g-6): a drop a tenth ethanol keeps its half-colour radius and its half-alcohol radius within ${SIT * 100}% at 2 and 5 s, is one body, keeps its colour (within ${KEPT * 100}%) and leaves the oil standing beside it (${OIL_ON} or more), on the oiled plate the strong drop spread across (C3) and while it spreads on water (C4, C5)`,
-    sits(weak, 'half') && weak[0].alcHalf > 0 && sits(weak, 'alcHalf') && alcReads && at(weak, 2).bodies === 1 && at(weak, 5).bodies === 1 && keeps(weak) && oilLaid(weak) && oilStays(weak)
+  owedCheck('threshold', `B1. under the critical share the drop sits on the oil (47g-6): a drop a tenth ethanol keeps its half-colour radius within ${SIT * 100}% at 2 and 5 s and its ethanol inside it (no more than ${ALC_OUT * 100}% beyond the laid radius, the half-alcohol radius no wider than a level disc's by ${SIT * 100}%), is one body, keeps its colour (within ${KEPT * 100}%) and leaves the oil standing beside it (${OIL_ON} or more), on the oiled plate the strong drop spread across (C3) and while it spreads on water (C4, C5)`,
+    sits(weak, 'half') && weak[0].alcHalf > 0 && alcStays(weak) && alcReads && at(weak, 2).bodies === 1 && at(weak, 5).bodies === 1 && keeps(weak) && oilLaid(weak) && oilStays(weak)
       && grew >= SPREAD_STRONG && wetGrew >= SPREAD_WEAK && farGrew >= SPREAD_WEAK && farOil,
-    `weak drop × ${f2(w2)} at 2 s, × ${f2(w5)} at 5 s (half-colour radius ${radii(weak, 'half')} mm, half-alcohol radius ${radii(weak, 'alcHalf')} mm), bodies ${at(weak, 2).bodies}, ${at(weak, 5).bodies}, colour ${weak[0].sum.toFixed(1)} → ${at(weak, 5).sum.toFixed(1)}, ${oilSays(weak)}; strong drop × ${f2(grew)} at 2 s, weak on water × ${f2(wetGrew)}, weak with oil far off × ${f2(farGrew)}`);
+    `weak drop × ${f2(w2)} at 2 s, × ${f2(w5)} at 5 s (half-colour radius ${radii(weak, 'half')} mm, half-alcohol radius ${radii(weak, 'alcHalf')} mm, ethanol beyond the drop ${weak.map((r) => f2(r.alcOut)).join(' → ')}, on the strong drop ${f2(at(on, 2).alcOut)} at 2 s), bodies ${at(weak, 2).bodies}, ${at(weak, 5).bodies}, colour ${weak[0].sum.toFixed(1)} → ${at(weak, 5).sum.toFixed(1)}, ${oilSays(weak)}; strong drop × ${f2(grew)} at 2 s, weak on water × ${f2(wetGrew)}, weak with oil far off × ${f2(farGrew)}`);
 } finally {
   await close();
 }

@@ -216,11 +216,18 @@ try {
 
   // ── 7: the audio route exists and is reachable ──
   await settle({ spinWander: 0, rotationSpeed: 0 });
-  await setFrame({ audioMappings: { ...(await page.evaluate(() => window.chromaglassSettings().audioMappings ?? {})), rotation: 'bass' } });
+  // The motor reads the `role: 'spin'` cord and not the setting alone (38x-2), so both
+  // are written, as the Driven by select writes them. That the plate then turns with
+  // the music is `rotationfade`'s reading, under a steady bass; no music plays here.
+  await setFrame(await page.evaluate(() => {
+    const s = window.chromaglassSettings();
+    const cord = { source: 'sound', feature: 'bass', setting: 'rotationSpeed', depth: 1, mode: 'follow', role: 'spin' };
+    return { audioMappings: { ...s.audioMappings, rotation: 'bass' }, sceneMappings: [...(s.sceneMappings ?? []).filter((m) => m.role !== 'spin'), cord] };
+  }));
   // Read back from what the app holds after the render, not from the patch.
-  const routed = await page.evaluate(() => window.chromaglassSettings().audioMappings?.rotation);
-  check('the plate can be driven by a band of the music', routed === 'bass',
-    `audioMappings.rotation is ${routed}`);
+  const routed = await page.evaluate(() => (window.chromaglassSettings().sceneMappings ?? []).filter((m) => m.role === 'spin').map((m) => m.feature));
+  check('the plate can be driven by a band of the music', routed.length === 1 && routed[0] === 'bass',
+    `the spin cord reads ${routed.join(', ') || 'nothing'}`);
 } finally { await browser.close(); stop(); }
 console.log(bad ? `\n${bad} failed` : '\nall spin checks passed');
 process.exit(bad ? 1 : 0);

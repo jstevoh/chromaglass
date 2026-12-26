@@ -761,8 +761,8 @@ struct RimEdge { a: vec4f, b: vec4f }
   or let back in, which has to cross the cell's faces (hsDivergence's
   source). A cell the air fills through the step has none at all: no liquid
   crosses its faces (hsDivergence, thinFaceVel), its pressure is no part of
-  the solve, and what it holds stays until the air leaves (airShed in
-  wgsl/fluid.ts sees to the little the carries leave there). Not a small
+  the solve, and what it holds stays until the air leaves (the
+  carries empty it first: wgsl/fluid/airDonor.ts). Not a small
   number in its place: at a thousandth the pressure inside a bubble,
   joined to the rest by faces a thousand times weaker, floated free, and
   where a drifting bubble's back let the liquid in again it brought that

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { isSignedInCached } from './authFlag';
 import { isPhoneApp, saveLaptop, remoteHref } from './appLink';
 import { relayInfo } from './remoteProtocol';
+import { guestAddress } from './phoneAddress';
 
 export interface AccountShow {
   id: string;
@@ -156,7 +157,7 @@ export function usePublishAccountShow(enabled: boolean, lookName: string | null)
     const push = async () => {
       const info = await relayInfo();
       if (cancelled || !info || !info.key) return;
-      const primaryHost = info.hosts[0] || window.location.hostname || '127.0.0.1';
+      const primaryHost = guestAddress(info) || window.location.hostname || '127.0.0.1';
       const relay = 'http://' + primaryHost + ':' + String(info.port);
       const url = relay + '/?remote=1&key=' + encodeURIComponent(info.key);
       const id = getShowSessionId(info.port, info.key);

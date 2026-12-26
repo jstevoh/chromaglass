@@ -33,9 +33,15 @@
  *  2. an open naming an IOSurface. The cloud's Dawn has no `importIOSurface`
  *     at all, so `openSurfaces` throws where the laptop's threw, after the
  *     engine mounted: the fault, then the word;
- *  3. an open with no ids (the helper's own textures): `ready`, which is
+ *  3. a resize, straight after the failed open (13-native-6b-29d). The engine
+ *     mounts before the surfaces are made, so a failed open used to leave a
+ *     whole engine up that nobody had been told of: it held the solver's
+ *     memory, and it took this resize as if the plate were open. It must be
+ *     closed with the open that failed, and then there is nothing to resize:
+ *     `resized: null`, "no engine to resize";
+ *  4. an open with no ids (the helper's own textures): `ready`, which is
  *     also what says the helper outlived the failed one;
- *  4. two frames, the device lost, frames until two are drawn on the new
+ *  5. two frames, the device lost, frames until two are drawn on the new
  *     device: a `deviceLost` fault and no word (the other control).
  *
  * `openFailBars` reads what came back; enginehelper.mjs prints the line.
@@ -83,6 +89,7 @@ export function openFailRun({ root, cache, index, query, wire, open, again = 2, 
     send({ type: 'hello', port: 'page', version: wire, origin: performance.timeOrigin });
     send({ type: 'no-such-message-6b-29' });
     send({ ...opening, target: { kind: 'surfaces', ids: [NO_SURFACE] } });
+    send({ resize: { width: 256, height: 256, dpr: 1, surfaces: [] } });
     send({ ...opening, target: { kind: 'surfaces', ids: [] } });
   });
 }
@@ -102,10 +109,15 @@ export function openFailBars({ code, got, drewAfter }) {
   const readies = got.filter((m) => m.type === 'ready').length;
   const lost = ready < 0 ? -1 : at((m) => m.type === 'fault' && m.kind === 'deviceLost', ready);
   const word = words[0];
+  const resizes = got.map((m, i) => ({ m, i })).filter(({ m }) => m && typeof m === 'object' && 'resized' in m);
+  const left = resizes[0];
+  // One answer, after the word and before the good open's `ready`: an engine still up answers with the size it took.
+  const closed = resizes.length === 1 && left.m.resized === null && /no engine to resize/.test(left.m.error ?? '') && left.i > (word?.i ?? Infinity) && left.i < ready;
   const ok = code === 0
     && unknown >= 0 && failed > unknown
     && words.length === 1 && word.i === failed + 1 && word.m.opened === null && typeof word.m.error === 'string' && /importIOSurface/.test(word.m.error)
     && readies === 1 && ready > word.i
+    && closed
     && lost > ready && drewAfter >= 2;
-  return { ok, words: words.length, wordAt: word?.i ?? -1, wordError: typeof word?.m?.error === 'string' ? word.m.error.split('\n')[0].slice(0, 80) : null, unknown, failed, ready, readies, lost, drewAfter, code };
+  return { ok, words: words.length, wordAt: word?.i ?? -1, wordError: typeof word?.m?.error === 'string' ? word.m.error.split('\n')[0].slice(0, 80) : null, closed, resizeSaid: left ? JSON.stringify(left.m).slice(0, 120) : null, unknown, failed, ready, readies, lost, drewAfter, code };
 }

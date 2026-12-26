@@ -94,6 +94,35 @@ export const ALCOHOL_SIGMA: readonly (readonly [number, number])[] = [
 export const WATER_SIGMA = ALCOHOL_SIGMA[0][1];
 /** Pure ethanol's, its last, N/m. */
 export const ETHANOL_SIGMA = ALCOHOL_SIGMA[ALCOHOL_SIGMA.length - 1][1];
+/**
+ * Sunflower oil's surface tension against air, N/m (Keiser et al., Phys. Rev.
+ * Lett. 118, 074504, 2017; lib/liquidProps.ts uses 0.033 as its generic oil
+ * fallback).
+ */
+export const OIL_AIR_SIGMA = 0.032;
+/**
+ * Pure water against sunflower oil, N/m: the shelf's OIL_SIGMA in
+ * lib/liquidProps.ts (Fisher, Mitchell & Parker, J. Food Sci. 50 (1985)
+ * 1201-1202 report 23-26 mN/m across refined vegetable oils; Keshanidokht et
+ * al., Food Hydrocolloids 2022 report 24.4 +- 0.9 mN/m for water-oil).
+ */
+export const WATER_OIL_SIGMA = 0.027;
+/**
+ * Pure ethanol against sunflower oil, N/m. Keshanidokht et al. (2022) measured
+ * oil against aqueous ethanol falling from 24.4 mN/m in pure water to
+ * 4.5 +- 0.08 mN/m at 90% v/v ethanol (mass fraction ~0.876); intermediate
+ * fractions (roughly 30-80%) cannot be read cleanly by pendant drop because
+ * the phases' densities converge and they become partly miscible, so
+ * `mixtureOilSigma` interpolates linearly in mass share toward low single
+ * digits at pure ethanol (0.002 N/m; Keiser's IPA-water on sunflower oil is
+ * likewise ~3 mN/m near spreading).
+ */
+export const ETHANOL_OIL_SIGMA = 0.002;
+/**
+ * Minimum oil share in a cell for an alcohol-water mixture touching that face
+ * to feel the oil via the spreading coefficient rather than bare water.
+ */
+export const ALCOHOL_OIL_EDGE = 0.01;
 
 /** A share of the column's volume as a share of its mass. */
 export function massShare(phi: number): number {
@@ -113,6 +142,28 @@ export function alcoholSigma(phi: number): number {
     }
   }
   return ETHANOL_SIGMA;
+}
+
+/**
+ * Interfacial tension between an ethanol-water mixture (volume share φ) and
+ * sunflower oil, N/m: linear in mass share between WATER_OIL_SIGMA and
+ * ETHANOL_OIL_SIGMA (see the constants' notes above).
+ */
+export function mixtureOilSigma(phi: number): number {
+  const w = massShare(phi);
+  return WATER_OIL_SIGMA + (ETHANOL_OIL_SIGMA - WATER_OIL_SIGMA) * w;
+}
+
+/**
+ * Keiser et al. (2017) spreading parameter S = γ_oa − γ_ma(φ) − γ_mo(φ), N/m,
+ * for an ethanol-water drop on sunflower oil. Positive S spreads the drop over
+ * the oil; S <= 0 leaves it sitting as a lens. With the ethanol numbers above
+ * S crosses zero near mass share w ≈ 0.77 (φ ≈ 0.81), above a tenth (S ≈ -41
+ * mN/m) and below pure ethanol (S = +8.2 mN/m). Keiser's 0.35 +- 0.02 is for
+ * isopropyl alcohol, which lowers both tensions faster than ethanol does.
+ */
+export function alcoholSpread(phi: number): number {
+  return OIL_AIR_SIGMA - alcoholSigma(phi) - mixtureOilSigma(phi);
 }
 
 /** Ethanol's Henry's-law solubility in water, mol/(m³·Pa), 25 °C (Sander 2023). */

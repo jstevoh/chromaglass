@@ -104,6 +104,8 @@ phone version in the same PR.
   capillary and Marangoni forces at the window's scale (they grow as the scale shrinks). The back
   plate gets no fine dye (it is drawn through its own zoom and offset, `layer1`); give it its own
   window.
+  - 2026-12-25, #2332: molecular diffusion shipped as **47a-2a** (`npm run moldiff`). Still open from 47a-2: capillary and Marangoni forces at the window's scale, and giving the back plate (`layer1`) its own fine window (note `scripts/eargc.mjs:519` currently pins `fullBack.fineWindow === null && fullBack.windows === 0`). Also owed to checks: registering `npm run moldiff` in `scripts/checks.json` and adding `FINE_DIFFUSE_WGSL` to `FINE_KERNELS` in `scripts/wgsl-entry.ts` (no existing check edited here).
+
 - **47a-3. A sharp interface carried** (M). A real dye's edge is sharp at the closeup's scale
   (its diffusion length over ten seconds is an eighth of a cell here), the grid's is a cell or
   two of numerical blur, and the fine fields only sharpen what the flow squeezes. Sharpening the
@@ -111,6 +113,7 @@ phone version in the same PR.
   a staircase at its cells softened by the Catmull-Rom read, into a row of teeth on a still
   poured column (filmed on the owner's Mac, 2026-11-13). Carry the edge instead: a level set
   or VOF fraction per dye body in the fine field, so an edge is never rebuilt from a blur.
+  - 2026-12-24, #2332: the owner's round-five note on Macro Bead ("needs more defined details, it's blurry") is this item's; five takes with depth of field off, crisp edges, grain, glitter and side light read 1.17 to 1.22.
 - **47a-5. Bars after a camera whip** (S). Filmed on the owner's Mac, Macro Bead, 2026-11-13:
   for about half a second after the auto camera whips to a new bead, straight horizontal smear
   bars at the top of the frame with Fine Detail at 1. Not reproduced in the lab; suspect the
@@ -190,6 +193,8 @@ stays open:
   - 2026-12-22, #2006: landed (PR 1960). In the cloud on main + that head: `npm run closeupdepth` 5/5, `npm run stillcloseup` 14/14. Its log's `Ships: none` stays until the Macro Zoom 3 foam and bubble lines are read.
   - 2026-12-22, #2097: `npm run lint`, `npm run sizes`, and `npm run build` passed. `node scripts/darkfield.mjs` passed its 5 node-law lines before waiting on `scripts/runnerhold.mjs` for 15 minutes. Waiting on GPU measurement for `npm run darkfield` and Macro Zoom 3 (`scratch/darkfield-closeup.mjs`), plus a repo check (`check owed`) mirroring `npm run darkfield` at Macro Zoom 3.
   - 2026-12-22, #2097: landed (PR 1960). In the cloud on main + that head: `npm run closeupdepth` 5/5, `npm run stillcloseup` 14/14. Its log's `Ships: none` stays until the Macro Zoom 3 foam and bubble lines are read.
+  - 2026-12-22, #2332: `npm run lint`, `npm run sizes`, and `npm run build` passed. `node scripts/darkfield.mjs` passed its 5 node-law lines before waiting on `scripts/runnerhold.mjs` for 15 minutes. Waiting on GPU measurement for `npm run darkfield` and Macro Zoom 3 (`scratch/darkfield-closeup.mjs`), plus a repo check (`check owed`) mirroring `npm run darkfield` at Macro Zoom 3.
+  - 2026-12-22, #2332: landed (PR 1960). In the cloud on main + that head: `npm run closeupdepth` 5/5, `npm run stillcloseup` 14/14. Its log's `Ships: none` stays until the Macro Zoom 3 foam and bubble lines are read.
 
 - **47b-5b** (S, open): physical camera height (`U.cameraOn > 1`) still shares `derived.z` with `shMm`, so the closeup's dark-field `oplGrad` skips that combination and keeps the camera's bright-field edges when a physical camera lens is active.
 - **47b-7b. The borders' own water.** Named shortcut in 47b-7: the wall is the wet limit the
@@ -257,6 +262,7 @@ stays open:
   width grows with |1 − focus| as the flakes' discs do, and with Focus A racked by the back's
   depth they take the front's box (`npm run backfoam` draws its law with Satellites at 0
   until then).
+  - 2026-12-25, #2332: Satellite bubbles' own lens defocus and stars remain separate.
 - **47b-10. The outline's black line, held.** Past the critical angle (n sin = 1) the
   bubble's wall turns the light back into the water, so a thin black line stays at the
   outline under the ring. `npm run darkfield` does not hold it: at 480 px the band is under a
@@ -315,9 +321,10 @@ radius A·|z − z_f|/z_f on linear light so glints become discs. Built under 38
 it. *Measure:* 31f-3's DoF law within 10 % in the lab, and a glint's disc at the radius the
 law gives for its depth.
 
-- **47d-2. Open: discs and stars on every highlight.** Only the glitter is drawn through the
+- **47d-2. Open: discs and stars on every highlight.** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-47d-2-stars.md`). Only the glitter is drawn through the
   lens; the beads' and bubbles' speculars and the softbox's glints on the dye stay sharp and
   starless. The whole-plate disc kernel above is the rest of 47d.
+  - 2026-12-25, #2332: Re-run `npm run stars`, `npm run glint`, and `npm run foamoptics` after the final `foamMix` gating edit (`src/gpu/plate.ts`, `src/gpu/glint.ts`) and `projectorFocus: 0.0` change for `B`/`C` (`scripts/stars.mjs`) — the final GPU verification run was canceled at the time limit. Also inspect the 2 pixels darker (`d < -1`) in `scripts/closeupdepth.mjs` line 4 (likely `rgba16float` + `toLinear`/`toDisplay` + `pictureOut` dither rounding between `lightPlay: 0` bypassing `lensOn` and `lightPlay: 1` entering `lensOn`). Pre-existing on `main` (untouched here): `packVelDrop` (`src/gpu/wgsl/ferroDrop.ts:297`) writes `2.0` into `vel0.a`, colliding with `packVel`'s milk scatter used by `milkTransmission` (`src/gpu/wgsl/plate/lighting.ts:116`, `src/gpu/wgsl/plate/layer0.ts:396`), turning empty black glass (`lampGround: 0`) to `[235, 235, 235]` when `macroRelief > 0.005` and `phaseAmount > 0.002`; and `foamoptics` Light 0 bubble centre offset `(333.1, 294.2)` vs `(335.6, 296.2)` (`3.2 px`) is already tracked as `19ak-74h`.
 
 ## 47e. Sparkle: microbubbles and mica that show the flow (M)
 
@@ -475,6 +482,7 @@ a curling head need).
   - 2026-12-22, #1964: (2026-12-22, no code changed): blocked on missing checks on `main`, cross-domain export changes, and owner design decisions across all three parts: (1) a round jet (`(Q/v)^½`) requires choosing axisymmetric (loses off-axis `tankNozzle` and Cartesian lock exchange) vs. 3D tank, plus a new check (`scripts/tank.mjs` and `scripts/tankgpu.mjs` test only the 2D sheet); (2) glitter (`47e`) and side light (`47b-1`; the item cites `47v-7`'s red rake, which on `main` is "watching where the file can't be fetched") exist only in the dish's `PlateGlint` pass (skipped when `drawTank` runs), so carrying them in the tank needs `TankField`/`TankPlateField` to expose velocity buffers and a new check; (3) 2–3 dyes with separate weights and colours need new settings/defaults, `Tank`/`TankField`/`TankPlateField`/`TankStepParams` export changes, and a new check. A Claude Code brief choosing the scope/defaults and landing checks for the first sub-piece clears it.
   - 2026-12-22, #2006: (2026-12-22, no code changed): blocked on missing checks on `main`, cross-domain export changes, and owner design decisions across all three parts: (1) a round jet (`(Q/v)^½`) requires choosing axisymmetric (loses off-axis `tankNozzle` and Cartesian lock exchange) vs. 3D tank, plus a new check (`scripts/tank.mjs` and `scripts/tankgpu.mjs` test only the 2D sheet); (2) glitter (`47e`) and side light (`47b-1`; the item cites `47v-7`'s red rake, which on `main` is "watching where the file can't be fetched") exist only in the dish's `PlateGlint` pass (skipped when `drawTank` runs), so carrying them in the tank needs `TankField`/`TankPlateField` to expose velocity buffers and a new check; (3) 2–3 dyes with separate weights and colours need new settings/defaults, `Tank`/`TankField`/`TankPlateField`/`TankStepParams` export changes, and a new check. A Claude Code brief choosing the scope/defaults and landing checks for the first sub-piece clears it.
   - 2026-12-22, #2097: (2026-12-22, no code changed): blocked on missing checks on `main`, cross-domain export changes, and owner design decisions across all three parts: (1) a round jet (`(Q/v)^½`) requires choosing axisymmetric (loses off-axis `tankNozzle` and Cartesian lock exchange) vs. 3D tank, plus a new check (`scripts/tank.mjs` and `scripts/tankgpu.mjs` test only the 2D sheet); (2) glitter (`47e`) and side light (`47b-1`; the item cites `47v-7`'s red rake, which on `main` is "watching where the file can't be fetched") exist only in the dish's `PlateGlint` pass (skipped when `drawTank` runs), so carrying them in the tank needs `TankField`/`TankPlateField` to expose velocity buffers and a new check; (3) 2–3 dyes with separate weights and colours need new settings/defaults, `Tank`/`TankField`/`TankPlateField`/`TankStepParams` export changes, and a new check. A Claude Code brief choosing the scope/defaults and landing checks for the first sub-piece clears it.
+  - 2026-12-22, #2332: (2026-12-22, no code changed): blocked on missing checks on `main`, cross-domain export changes, and owner design decisions across all three parts: (1) a round jet (`(Q/v)^½`) requires choosing axisymmetric (loses off-axis `tankNozzle` and Cartesian lock exchange) vs. 3D tank, plus a new check (`scripts/tank.mjs` and `scripts/tankgpu.mjs` test only the 2D sheet); (2) glitter (`47e`) and side light (`47b-1`; the item cites `47v-7`'s red rake, which on `main` is "watching where the file can't be fetched") exist only in the dish's `PlateGlint` pass (skipped when `drawTank` runs), so carrying them in the tank needs `TankField`/`TankPlateField` to expose velocity buffers and a new check; (3) 2–3 dyes with separate weights and colours need new settings/defaults, `Tank`/`TankField`/`TankPlateField`/`TankStepParams` export changes, and a new check. A Claude Code brief choosing the scope/defaults and landing checks for the first sub-piece clears it.
 - **47n-6. Open: the dish's solver rests while the tank shows.** With Tank up the plate's
   own solver still steps under it, unseen. Skipping it would hand the tank the frame's
   whole budget; it has to come back where it was when Tank goes off. Touches and pours land
@@ -503,6 +511,8 @@ a curling head need).
   - 2026-12-20, #2006: , **51a-5**, **29a-9**, **54i-3e**, **55-13b**, **30a-4**, **8e-1**, **28h-5**, **28h-11**: owed check lines landed (see above); their needs files are deleted.
   - 2026-12-19, #2097: `docs/plan/needs/47n-8-tankglow-chroma.md` records the owed check line (`tank, chroma at glow 0.25 within 5% of the dye's`).
   - 2026-12-20, #2097: , **51a-5**, **29a-9**, **54i-3e**, **55-13b**, **30a-4**, **8e-1**, **28h-5**, **28h-11**: owed check lines landed (see above); their needs files are deleted.
+  - 2026-12-19, #2332: `docs/plan/needs/47n-8-tankglow-chroma.md` records the owed check line (`tank, chroma at glow 0.25 within 5% of the dye's`).
+  - 2026-12-20, #2332: , **51a-5**, **29a-9**, **54i-3e**, **55-13b**, **30a-4**, **8e-1**, **28h-5**, **28h-11**: owed check lines landed (see above); their needs files are deleted.
 
 ## 47w. Found doing this: the watch tool keeps the audio and stops (S)
 
@@ -544,6 +554,7 @@ a curling head need).
   - 2026-12-22, #1964: (2026-12-22, no code changed): blocked on the watch tool having moved out of this repository to `jstevoh/reelreader` (47p-7, #1081, pinned at `0.7.0` in `package.json`; `docs/watch.md` and `.claude/skills/watch/SKILL.md` send new watch scripts/measures there, not forked in `scripts/` or patched in `node_modules`) and no check existing in `scripts/checks.json` for `scripts/watchpage.js`. Checked `jstevoh/reelreader`: no `watchpage.js` or `47v-7` PR or PLAN entry exists there yet, and this run may only work inside this folder. A PR in `jstevoh/reelreader` adding `watchpage.js` checked against `watch.mjs` on a clip both can read, a release there, and a pin bump here (or a decision to keep a ChromaGlass-only copy with a check) clears it.
   - 2026-12-22, #2006: (2026-12-22, no code changed): blocked on the watch tool having moved out of this repository to `jstevoh/reelreader` (47p-7, #1081, pinned at `0.7.0` in `package.json`; `docs/watch.md` and `.claude/skills/watch/SKILL.md` send new watch scripts/measures there, not forked in `scripts/` or patched in `node_modules`) and no check existing in `scripts/checks.json` for `scripts/watchpage.js`. Checked `jstevoh/reelreader`: no `watchpage.js` or `47v-7` PR or PLAN entry exists there yet, and this run may only work inside this folder. A PR in `jstevoh/reelreader` adding `watchpage.js` checked against `watch.mjs` on a clip both can read, a release there, and a pin bump here (or a decision to keep a ChromaGlass-only copy with a check) clears it.
   - 2026-12-22, #2097: (2026-12-22, no code changed): blocked on the watch tool having moved out of this repository to `jstevoh/reelreader` (47p-7, #1081, pinned at `0.7.0` in `package.json`; `docs/watch.md` and `.claude/skills/watch/SKILL.md` send new watch scripts/measures there, not forked in `scripts/` or patched in `node_modules`) and no check existing in `scripts/checks.json` for `scripts/watchpage.js`. Checked `jstevoh/reelreader`: no `watchpage.js` or `47v-7` PR or PLAN entry exists there yet, and this run may only work inside this folder. A PR in `jstevoh/reelreader` adding `watchpage.js` checked against `watch.mjs` on a clip both can read, a release there, and a pin bump here (or a decision to keep a ChromaGlass-only copy with a check) clears it.
+  - 2026-12-22, #2332: (2026-12-22, no code changed): blocked on the watch tool having moved out of this repository to `jstevoh/reelreader` (47p-7, #1081, pinned at `0.7.0` in `package.json`; `docs/watch.md` and `.claude/skills/watch/SKILL.md` send new watch scripts/measures there, not forked in `scripts/` or patched in `node_modules`) and no check existing in `scripts/checks.json` for `scripts/watchpage.js`. Checked `jstevoh/reelreader`: no `watchpage.js` or `47v-7` PR or PLAN entry exists there yet, and this run may only work inside this folder. A PR in `jstevoh/reelreader` adding `watchpage.js` checked against `watch.mjs` on a clip both can read, a release there, and a pin bump here (or a decision to keep a ChromaGlass-only copy with a check) clears it.
 
 ## 47x. Watching in words, and what changed between two films (S–M)
 
@@ -624,51 +635,29 @@ The physics, in the order to build (each its own thread and PR):
     cobalt lifted luma `0.161 → 0.447` and colourfulness `132.1 → 193.7` (`0` near black;
     `npm run dropcolour` `4/4`, `npm run filmhold` `6/6`, `npm run oillaid -- --node` `11/11`).
     Still owed: a filmed `npm run pace -- --film` take on the Mac before closing.
-  - **47z-1d. A drop inside another drop goes dark where they meet.** Splodascope's compound
-    drops (a hole in one colour with another drop in it): measured 2026-11-28 with `SPLOD_GAP = 0.02`
-    at 192² under `filmHold = 1`, `ringMinMix` still collapses `0 → 0.058` (60 steps) `→ 0.983`
-    (180 steps) so the two oils become one phase and multiply. Still blocked on 47z-3's drainage
-    films or a second oil phase (`47z-1b` keeps the gap clean while water remains).
-    *Check (2026-12-15, PLAN 50r-4): `npm run compounddrop`, red on main, in `checks.json` as
-    `--owed=ring,dark`.* 47z-3's drainage clock (#1587) is in since that measurement and slows the
-    collapse but does not stop it: a compound drop laid as `splodascopeDiscs` lays one (host 0.11
-    of the plate, its hole 0.055 set 0.02 off its middle, the inner drop SPLOD_GAP smaller), 192²,
-    the look's oil, Film Hold 1 and Thickness, thirty steps a second, nothing stirring and no bowed
-    glass, keeps its ring of water for ten seconds (the ring's fullest point 0.14) and then closes
-    it: a neck of oil past a half from 28 s, 0.96 by 36 s. Nothing presses the two drops
-    together, so no film drains (Reynolds' squeeze film needs a squeeze), and a ring of water four
-    cells wide is far thicker than any film that ruptures: on a still plate the ring stays. And the
-    darkness is there before the ring closes: drawn with the look's settings (the boundary line and
-    the edge relief off, as `npm run dropcolour` draws), the ring's water reads 0.22 of white in
-    deep cobalt (11, 126, 254) at 10 s, while open, against the open water's 0.55 laid at the same
-    wash, the host's 0.47 and the inner drop's 0.71 (0.18 against 0.46 at 40 s). Water between two oil rims a few cells apart is drawn
-    two and a half times darker than water anywhere else: its dye has crowded into less water, or
-    each rim's share hands the water's colour over twice. **Pass mark:** `npm run compounddrop`
-    with no `--owed` passes every line: (ring) under the look's Film Hold the ring has no point of
-    oil past 0.5 at any read to 40 s, both drops keeping their oil (main: a neck from 28 s, 0.96 at
-    its fullest); (dark) at 40 s
-    and at 10 s, each with the ring still open (its emptiest point under 0.1), the darkest pixel of
-    the ring's band all round is at least 0.6 of the darkest of the three liquids' own luminance
-    (main 0.47 at 10 s), the light through one liquid or the other,
-    side by side, as 47z-1's pack draws a single drop's edge. Held always: the plate is the one
-    measured; with Film Hold 0 (the control) the ring closes within 4 s; Σ oil kept to 0.5%. The
-    likely road for the ring is the one 53-3d audited: what moves oil into a still film of water is
-    the mix's own Cahn-Hilliard flux (oil ripening through water, which real oil does not do), not
-    the drainage; read that before adding a hold. For the dark, read the water's dye amount a cell
-    across the ring against the open water's first: a concentration that rose is the carry's or
-    the share's, a picture that darkened at the same amount is the pack's (packDyeBodies).
-    *Partial (2026-12-15, `ring` fixed; `dark` blocked on `compounddrop.mjs:197`):* replaced
-    constant Cahn-Hilliard mobility in `mixUpdate` (`src/gpu/wgsl/fluid/oil.ts`) with symmetric
-    face-midpoint degenerate mobility `4m(1-m)` (`cMob`) so the ring stays open (`fullest at most
-    0.046` to 40 s vs main `0.979; a neck from 27 s`; `--owed=ring` removed from `checks.json`),
-    and combined dispersion + astray outflows in `bodyPartition` before the `0.2` per-face cap so
-    dilute water dye cannot go negative and drop `.b`/`.a` to zero (`L = 0.9975` white at 40 s).
-    Remaining `(dark)` blocker at 10 s: `scripts/compounddrop.mjs:197` samples open water at
-    `uv(0.5, 0.35)`, which under `uvToFluid`'s `1.5×` zoom hits `fuv(0.5, 0.40)` inside the
-    yellow host drop (`R_HOST = 0.11`, `L = 0.550..0.559`) rather than open Cobalt water (`L =
-    0.225` at `uv(0.5, 0.15)`), making Cobalt ring water (`0.217..0.236`, `wConc = 0.179`) fail
-    `>= 0.6 * 0.455 = 0.273`; check left unedited per repo rules.
-    The mobility is 53-3d's: it turned `oilpace` and `rimdye`'s control red on main (19ak-63).
+  - **47z-1d-carry-tail** (S, open, Claude): the dye of an edge's thin tail is gathered into the edge beside
+    it, 1.3% too strong round a drop and 2.4% in a haze. A thinner edge (53-16's sharpening) would leave less
+    to gather. **Pass mark:** `npm run oildyecarry`'s haze within 1.2% with the way home open.
+  - **47z-1d-carry-packed** (S, open, Claude): the book's entry for oil packed past full (`pairN` in
+    `mixUpdateBooked`) is reached by no check: with it left out, `oildyecarry` still passes. It needs a plate that
+    holds oil over 1, which `addMix` clamps away. **Pass mark:** a line in `oildyecarry` that is red with that
+    entry left out.
+  - **47z-1d-creep** (S, open, Claude): on a still plate the inner drop creeps toward the host's
+    thin wall from about 17 s to 31 s, in a different direction from one run to the next (the
+    halo's darkest pixel sat at 0° in one reading and 180° in another). Nothing drives it: find whether it is the capillary force's grid
+    bias or the hole's 0.02 offset. **Pass mark:** a line in `npm run compounddrop` that holds the
+    inner drop's centroid within half a cell of where it was laid over 40 s.
+  - **47z-1d-mirror** (S, open, Claude): the mirror case is unmeasured: a film of oil between two
+    waters of different dye. The water's side of `bodyPartition` kept its old drift (clamped at
+    0.2 a pass, by the reach alone). **Pass mark:** a `compounddrop` arm with the liquids swapped,
+    the same two lines.
+  - **47z-1d-dark** (S, open, Claude): `compounddrop`'s darkness line (3) cannot go red for an edge
+    drawn through the water and an oil together with this lay: the cobalt water is the darkest
+    liquid (0.225) and both oils pass the green it passes, so Beer's law puts such an edge at about
+    0.92 of the water against the bar of 0.6 (found by the check's review; the line would still
+    catch the water's colour handed over twice, about a half). **Pass mark:** an arm whose oil
+    darkens the water (a dye pair with no shared band), with a control that draws the ring through
+    both and reads red.
 - **47z-2. Drops of every size, from a stir.** A real oil layer stirred or swirled breaks into
   a crowd: a drop sheared past the critical capillary number stretches and splits, its pieces
   split again until each is under the critical size, so the sizes spread over a decade or
@@ -707,6 +696,7 @@ The physics, in the order to build (each its own thread and PR):
   - 2026-12-17, #1937: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.
   - 2026-12-17, #2006: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.
   - 2026-12-17, #2097: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.
+  - 2026-12-17, #2332: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.
 - **47z-4. Each drop a lens.** A drop's curved meniscus bends the light: the projected drop
   has a bright core and a thin dark rim where light is turned out of the lens's aperture.
   That is **47y**'s rims, **18c-4** (lens or film by the spreading coefficient), **47j**
@@ -743,6 +733,8 @@ page, add one build and a note:
   the small cells losing to the big (von Neumann's law in 2D: a cell's area changes at a rate
   set by its number of sides less six). That is 47z-3's drainage time per film, then a check
   that cells under six sides shrink and over six grow.
+  - 2026-12-25, #2332: its check ("cells under six sides shrink and over six grow") is `npm run foamage` line 4, green with   Foam Coarsening up. Its films popping by draining is not this; and see 53-21i, films already go unasked.
+  - 2026-12-25, #2332: not started. It needs 47z-3's drainage time per film in `filmDrain.ts` and   `capFace.ts`, and both files are being rewritten by two open PRs (the 53-16a one and the   47z-2c one); build it on whichever lands.
 - **47z-8. Smaller cells.** A cell must be about fifty grid cells across for its films (four
   cells each, the field's edge) to leave under a sixth of the dish water; under that the cells
   round up into a wet crowd (lab: twenty across, fill 0.69, 68 cells to 33 in twelve seconds).
@@ -766,32 +758,54 @@ cosmo-packed-foam-cells` for 47z-5), the
 number it moves printed before and after.
 
 47p, 47q and the section's order are in `47-macro-photography-2.md`.
+  - 2026-12-25, #2332: smaller cells with the same four-cell film make the foam wetter, and the law's zero falls further   below six (53-21h).
 
 - **47b-11f** (S, open, owner): *Classic's headroom to the focus pass.* Classic clips the scene at
   the lamp's white before the focus pass (`gradeOut`, display.ts), so any back light behind a white
   front is lost before it is blurred; Physical keeps 64× headroom. Whether Classic should keep
   headroom to the focus pass is a look question for the owner.
-
-- **47b-11g** (S, open): *The check's back is a plain box.* Light 1's law residual (0.081) is three
-  times Light 0's; part of it is 52-6's refraction offset, which `npm run backfoam`'s model of the
-  back leaves out (zeroing the offset cut Light 1's residual cells from 0.113 to 0.096 at ×0.5).
-
-- **47g-2** (S, open): two named shortcuts in the layer. Capillary levelling (σ ∇⁴h) is left
-  out: at a millimetre and below gravity levels a centimetre bump faster than capillarity, but
-  the rim's sharp front is where capillarity rounds it, so the rim is a cell or two sharper than
-  a real one. And gravity's face is capped (`LAYER_GRAVITY_CAP`) to keep the explicit step
-  stable within 32 sub-steps; past about 0.7 mm the cap slows levelling below the real rate.
-  Replace with an implicit levelling step.
-
-- **47g-3** (S, open): the layer is not carried across a regrid (a new grid starts at rest).
+  - 2026-12-25, #2381: (Classic's headroom into the focus pass) is untouched and still the owner's look call: the check   measures below white because Classic clamps before the lens blurs.
 
 - **47g-5** (M, open): fingering. Troian, Herbolzheimer & Safran (PRL 65, 1990) show the
   thinned region behind the rim is unstable and grows fingers. Nothing in a smooth start seeds
   them here, and whether the 128–192 grid resolves their wavelength is untested. Don't promise
   fingers until it is measured.
+  - 2026-12-25, #2332: its question (does the layer's thinned region finger, and does a 128 to 192 grid resolve it) has a first answer from the same model: no at 128 and at 256, from a smooth start and from 2% to 5% noise in H, with weight on and off. Not tried: the capillary term the layer leaves out (47g-2), which sets the wavelength in Warner, Craster & Matar (JFM 510, 2004), and drops much wider than 4.5 cells.
+  - 2026-12-25, #2332: the capillary term it left untried was run here on the layered model (0.07 N/m at water's viscosity): it smooths the rim and lowers the reading to 0.004; it does not set a fingering wavelength.
+  - 2026-12-25, #2366: stays open. The Mac reading it waited on is taken and line 4 misses at 512. No fingers look before 47g-18.
+  - 2026-12-25, #2332: stays open, narrowed. What a clean reading needs: 47g-11 first (so the limiter is not what breaks the ring), then the ring-mode measure used here as a line on the GPU layer at 512 and 0.1 mm, with a heaped drop, the bar on modes above the grid's fourfold ones and a wavelength near Troian's. Not to be promised as a look until that reads above 0.1 without the limiter.
+  - 2026-12-25, #2332: stays open, narrowed again. The instability is in the layer (ripple 0.0059 → 0.0156 in 100 s on the GPU, 0.021 → 0.172 in 200 s on the strip; flat without oil), and line 4 of `layerpull` is the measure the 47g-2 note asked for. What it waits on: the reading at 512 on a Mac (`docs/plan/needs/47g-5-fingers-metal.md`), then 47g-18. Not a look: at the layer's viscosity floor it takes minutes of plate time to reach a tenth, on a drop a twentieth of a millimetre deep.
 
-- **47g-6** (M, open): bursting (Keiser et al. 2017, a drop of alcohol–water on oil that
-  fragments as it spreads) is a different system and later work.
+- **47g-6b** (M, open, V3): the droplets. Keiser's drop sheds droplets of 50 µm to 2.5 mm from its
+  rim; at 128² a cell is 1.56 mm, so most are under a cell and the plate cannot hold them as dye
+  bodies. They need a carrier under the cell (as the ouzo cloud has) fed by the rim's speed, and a
+  line that reads it. A body-count line was written and dropped: it could only count what the
+  grid resolves.
+
+- **47g-6c** (M, open, V3): the radius the drop reaches and its receding. The paper's spreading
+  stops at R_max = 0.28 R* (evaporation against the Marangoni flow, R_max ∝ volume^¼) and the drop
+  then draws back. The plate's drop has no volume of its own, and main's strong drop is still
+  growing at 10 s (45.7 mm). A radius line was written and dropped: 41.8 mm against a law that
+  gives about 39 mm for one guessed volume is not a reading. Needs the drop's volume carried
+  first.
+
+- **47g-6d** (S, open): the critical share for ethanol. The app's alcohol is ethanol
+  (`lib/alcohol.ts`); the paper's 0.35 is isopropyl on sunflower oil. The check keeps clear of it
+  (0.1 against two full takes); the build needs the mixture–oil tension for ethanol and water to
+  place the threshold honestly, and says its source.
+
+- **47g-6e** (S, open): the drop in the check is a full-depth hole in the oil (oil's share 0.00
+  at its middle, 1.00 round it), where the paper's is a lens on a deep oil bath (no bursting under
+  about 0.5 mm of oil; Pool Depth tops out at 1 mm). And Alcohol Bursts lives only on the Thin Gap
+  plate, which is closed (47g-8), though the paper's dish is open. Decide where bursting lives
+  with 47g-8.
+
+- **47g-6f** (M, open, V3): on main a spreading drop does not ride over the oil, it clears it.
+  The oil's share on a ring 12 mm from the drop goes 1.00 to 0.00 by 2 s for the strong drop and
+  for the weak one, out to 40 mm by 5 s, and piles up past 1 further out (2.84 at one point at
+  5 s). Keiser's drop spreads as a film on top of a deep bath. The owed line asks that the oil
+  stands beside a drop that sits; what a drop that spreads does to the oil under it needs the
+  drop and the oil in the same column, which is 47g-6e's question.
 
 - **47g-8** (S, open): the layer assumes an open surface; under a closed thin gap (the default
   plate, Thin Gap on) a real drop could not lift a rim against the glass. Today the layer runs
@@ -807,9 +821,6 @@ number it moves printed before and after.
   47f: 1.20x in 3.5 s, against the Finger's 1.36x). This is the real next piece of 53-15: the
   first run showed one fixed bar only S-twists the stripe.
 
-- **47f-4** (S, open): pulsed sources and sinks (Jones & Aref 1988), the other textbook chaotic
-  stirrer in a Hele-Shaw cell, which the Straw and the Pour could make by alternating.
-
 - **47f-6** (S, open): with Thin Gap off the bar stirs nothing: it is laid only as a solid the
   thin gap's solve holds, and `fingerDrag`'s other path pushes by the hand's strength, which the
   bar lays as 0. No shipped look turns Thin Gap off; if one does, the bar needs a push on that
@@ -821,3 +832,37 @@ number it moves printed before and after.
   software WebGPU. The soap drop does not open the layer: its centre is at 0.999 of the depth against
   a bar of 0.8. Dye is not kept: off by 4.5e-5 for alcohol and 2.2e-5 for soap against 1e-5. The run
   on a real GPU that 47g-7 was owed at merge is still owed.
+  - 2026-12-25, #2366: `layerpull` is still in no shard, for its lines 1 and 2.
+  - 2026-12-25, #2332: `layerpull` under software WebGPU reads 3 of 7 on main and 3 of 7 here, with one line swapped. The conservation lines and the soap drop's shape read as on main (dye off 4.56e-5 and 1.43e-5; main 4.54e-5 and 2.23e-5). The soap line's exponent now passes. The alcohol line's exponent turns red on its "never moves back" clause: rim r 0.121 → 0.158 → 0.154 → 0.193 (main 0.119 → 0.152 → 0.171 → 0.193). The radial profiles are the same to 0.003 on both: the rim is a flat plateau eight cells wide (H 1.058 to 1.063 at 0.5 s, 1.041 to 1.045 at 1 s) whose outer edge runs out alike (cell 22 at 0.5 s, 29 at 1 s), and the line's rim finder takes the highest cell of that plateau, which the capillary term moves by a cell or two. When 47g-10 is taken up, read the front as the plateau's outer half-height, not its highest cell. `layerpull` is not in `scripts/checks.json`, so no run on main changes colour.
+  - 2026-12-25, #2332: `layerpull` is in no shard of `scripts/checks.json`, so nothing runs lines 3 and c3 but a hand; it cannot be registered while its four reds stand, so registering it (lines 3 and c3 in a lab shard, about 7 minutes) is part of closing 47g-10. Otherwise untouched; its four reds read as on main (dye off 4.56e-5 and 1.45e-5, the alcohol rim 0.121 → 0.158 → 0.154 → 0.193, the soap centre 0.991).
+
+- **47g-20** (S, open): the heaped drop loses or gains more water on a finer grid. Line 3 allows 1e-5 of the total and reads 1.05e-5 at 512 and 3.34e-5 at 768 over its 10 s; over line 4's 100 s it is 4.34e-5 at 256 and 3.91e-4 at 512. It grows with the number of steps. The cause is not established: rounding in 32-bit floats summed over many small steps is a guess, not tested. Too small to have moved the widths above, but line 3 cannot be green at 512 or finer until it is found. The bar stays.
+
+- **47g-11** (M, open): the Marangoni pull is still explicit under `LAYER_MAX_SUBS` = 32. kM grows fourfold per grid doubling, so past about 256 across (or under 0.3 mm) the 0.24-cell face limiter clips the front instead of the physics setting its speed: at 512 and 0.1 mm it fired on 4,214 faces in 4 s. Make the pull implicit too (the film's Π frozen over the step, in the same solve) or lift the sub-step count from the measured kM, with a line in `marangonidrop` holding the rim's exponent at 512.
+  - 2026-12-25, #2332: not needed for the reading at 512 if the step is shortened by the cell's square, as line 4 does (17 sub-steps at any grid). It is still needed for the app, whose step is not shortened.
+
+- **47g-12** (S, open): the levelling uses clean water's σ (0.072 N/m) everywhere, under the film too, where the surface tension is lower by the film's own Π (up to about 0.04 N/m under soap). A named shortcut: ℓ² should read σ − Π per cell, which makes the curvature operator's coefficient vary in space and the solve's second block row with it.
+
+- **47g-13** (S, open): the film that drives the layer is not carried across a regrid. RM-D's oil film and a pour's surfactant film with its desorption clock are `FluidWet`'s state (`oilSpread`, `pourFilm`, the private `filmClock`), so after a move the layer keeps its shape and levels but is no longer pulled. Carry them in `wet.ts` (`handOver`/`takeOver` there, by area as the layer is), with a line in `marangonidrop` for a move in the middle of a spreading drop. Held out of this PR because `wet.ts` is under another open PR.
+
+- **47g-14** (S, open): the levelling solve is about 140 small dispatches a step on six levels (about 200 at 1024 across) while a layer is live. Fold a level's red and black sweeps into fewer passes if the real-GPU reading asks for it (`docs/plan/needs/47g-2-layer-solve-mac.md`). The solve's levels hold three `rgba32float` textures each, about 64 bytes a cell over all of them (38 MB at 768 across, 67 MB at 1024), made on the layer's first step and kept until the solver is disposed; two of the three need one channel, so `r32float` for those would halve it.
+
+- **47g-15** (S, open): the levelling lags the Marangoni pull by one step (the pressure is solved from H at the step's start and held through its sub-steps). First order in time and stable; a second solve at the half step would make it second order if a reading ever shows the rim's crest ringing.
+
+- **47g-16** (S, done here on the owner's answer): `filmgrid` line 4 (milk at 512 with Pool Depth at 1 mm) read red on its guard, not on its measure. The colour carries no checkerboard (0.0%), but at the end of the pour it covers 29 tiles where the line asks for 30 or more (main: 37), and 37 a sixth of a second on (main: 45). The pour is 4 mm in radius against a capillary length of 2.7 mm, so surface tension is as strong as weight at this size and holds the hole the film opens: the colour reaches 0.0279 of the plate's width at the end of the pour where main's reaches 0.0319 (0.0326 against 0.0381 a sixth of a second on), with the dye's sum the same to five figures (247.46). Run three ways to name the cause: eight V-cycles instead of two read the same 29 and 37 tiles, so the solve is converged; with ℓ² set to 0 (weight alone, still implicit) the colour reads 37 and 45 tiles, as on main. Asked which to change, the owner chose a longer pour over a lower guard (2026-12-25), so line 4 now holds the milk fifteen steps (a quarter of a second) where the other lines hold ten; the bar (10%) and the guard (30 tiles) are as they were. Measured for the length: 29 tiles at ten and at twelve steps, 37 from thirteen on; at fifteen the line reads 0.0% of 37 tiles at the end of the pour and 0.0% of 45 a sixth of a second on, the figures main read at ten. `HOLD_POOL` in `scripts/filmgrid.mjs` carries the reason; the need's file is gone with this answer.
+
+- **47g-17** (S, open): a pour that carries surfactant lays coverage and no depth, so the drop Troian's instability needs (thick, on a film far thinner) is never made by the app: the layer under a pour starts level and thins from its own centre. The real thing has the poured liquid's own volume standing on the film. Lay it: a pour with Pool Depth on adds its volume to H over its footprint, and its oil is laid past the heap's edge (line 3's 15%, or better, coverage carried by the poured liquid). Line 3 then runs from a pour and not from `setLayer`.
+
+- **47g-18** (M, open): nothing in the layer sets the spacing of the thinned band's ripple. Measured: 4 to 6 cells on the strip at two cell sizes, 7 cells on the layer, unmoved by weight or surface curvature. What sets it on a bench is not in the model at this scale; the candidates to read first (recollection of Matar and Troian and of Warner, Craster and Matar, to be checked against the papers before any is built) are the surfactant's own surface diffusion and the capillary term at the band's depth rather than the drop's, which the levelling solve holds at clean water's σ (47g-12). Until one is in and the spacing in millimetres holds across 256 and 512, a finger's width on the plate would be the grid's, and that is the look-imitating shortcut the plan forbids.
+  - 2026-12-25, #2366: stays open, reworded by the reading: the width is not a fixed count of cells (a cell three times finer narrowed it 1.52 times), and it has not settled by 0.065 mm. The next step is what is missing from the model, not a finer grid: name what sets the width on a bench, put it in the layer, and line 5 is the check that it holds.
+
+- **47g-19** (S, open): the oil has to cover the whole heap. Poured at the heap's own radius its soft edge falls inside the drop's foot (coverage 0.7 where the drop is a fifth of its height), the pull drags the foot out as a shelf four times the film and the film ahead never thins (1.00 at 10 s). A trap for any check or look that heaps a drop; folds into 47g-17 when the pour lays both.
+
+- **47b-11i** (S, open): *Exposure may leave the glints behind.* In `wgsl/plate/display.ts` the iris
+  (`irisGain`) scales the plate's colour but not `specOut`, the highlights handed to the focus pass
+  on their own when a lens is on. If so, turning Exposure down there dims the liquid and not its
+  glints, which a real iris cannot do. Read in the code only, not measured.
+
+- **47b-11j** (S, open): *The best-box fit leans small.* On a right plate it reads 0.86 to 0.88 of the
+  law's box, not 1, so its 0.8 to 1.25 bars catch a box a tenth too small but let one 1.4 times too big
+  through. Find why it leans (the black cells' edges are the likely place) before touching a bar.

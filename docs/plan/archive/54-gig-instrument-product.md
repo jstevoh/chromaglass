@@ -155,3 +155,105 @@ plate either side, the card's sound only while it is up, the track whole through
 - **54r-1n-n** — **Shipped** 2026-12-25, #2087 (`docs/plan/log/2026-12/25-54r-1n-n-lava-hold.md`). (S, shipped here): Lava Lamp on hold. Bring it back with `LAVA_ON_HOLD = false`
   after 54r-1n-m, and put it back in the soak and jitter defaults.
   - 2026-12-25, #2087: not held, on purpose: the site's films and TV loops (recorded media of the look) and a look a   person saved from Lava Lamp in Your presets (their own copy of its settings).
+
+#### 54r-0c. The stand-by card played by the app itself (shipped 2026-11-29, asked by the owner the same day)
+
+- **54r-0c-2** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-54r-0c-2-standby-on-the-wall.md`). (open, S): the card on the wall and the projector window too (today it is on the
+  stream only; an in-room show would want it there), and Stand by for the owner's assistant
+  (`show_action` in `mcp/chromaglass-mcp.js` and the relay's list in `server/assistant.js`).
+
+- **54r-0c-2a** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-54r-6a-ready-on-the-remote.md`). (open, S): Stand by has no action in the MIDI map, so a controller button cannot
+  press it; the desk, the phone, OSC and the assistant can. A show played from a controller wants it
+  beside Blackout.
+
+## 54i. The instrument: timing a performer can trust
+
+- **54i-2c** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-54i-2c-pad-hit-path.md`). (S, Claude, open) *Drive the app's own path.* Nothing yet drives useMidi's `ev.at` →
+  usePadHits → the worker's `at` → `releaseHeld` at the frame head in a browser: `inputstamp`
+  runs the two halves in node. A deploy check that sends a stamped note through the MIDI bridge
+  hook at Input Delay 80 and reads the frame it lands on, with a `--break` that drops `at` in useMidi.
+  - 2026-12-25, #2332: `padlanding` needs a display and is in the `show` shard, so main's Mac run reads it; no pull request's CI does.
+
+- **54i-2e-cap** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-54i-2c-pad-hit-path.md`). (S, Claude, idea) Past `OSC_HELD_MAX` held messages a tagged one lands at
+  arrival; no line drives that path yet (remotestamp only bounds the constant). A line that sends
+  257 tagged messages and reads the 257th's arrival would.
+
+- **54r-1n-e** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-54r-1n-e-soak-probes.md`). (S, open): `heap` and `vmmap` on WebContent pause the page for seconds, and the soak
+  reads that as frame and gap FAILs (minutes 75, 90 and 178 tonight). Say so in nativesoak's help and
+  have the soak mark the minutes a probe ran, so a probe never fails a soak that should pass.
+
+- **54r-1n-j** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-54r-1n-j-k-keep-dispose.md`). (S, open): the bead fold's bind group in `mixCarried` (inputs.ts) is still made
+  per keep through kit's `bindGroup`; it is not a GPU memory object, but WebKit may keep its
+  proxy too. Cache it if the LAVA arm still grows.
+  - 2026-12-25, #2332: was written to wait for the Lava Lamp arm. It is closed without one: the group is   gone whatever that arm says. No memory reading was taken on a Mac, so this claims the   counts above and not a slower growth.
+
+- **54r-1n-k** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-54r-1n-j-k-keep-dispose.md`). (S, open): a solver disposed while a keep's map is in flight (a grid move)
+  destroys the pool's mapped buffer, so that keep rejects and the ring loses one moment, then
+  keeps again 3 s later. Harmless, but the ring's age line will show one gap.
+
+- **54r-1n-s2** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-54r-1n-s2-metal-wall-soak.md`). (M, Claude, open, before the 12-30 show if the show plays the Metal plate) the soak
+  plays the page plate (`CG_METAL_PLATE=0`) and a normal launch plays the Metal plate
+  (`PlateChoice.onByDefault`), so show mode does not yet soak the plate a show is drawn by. The
+  page has no count of the frames the Metal plate showed, and the memory mark does not add the
+  helper's memory. A Metal arm needs both from the app: the helper's frame count on the page's
+  debug state (or printed by the app each minute), and the helper's footprint in the minute's row.
+  - 2026-12-25, #2332: a reviewing pass, before any Mac had run the new marks, found nine ways they   passed while measuring nothing, and each is closed here with a known answer that fails   without its fix (104 lines in `npm run nativesoakpage`, 87 before; removing any one of   seventeen guards turns a line red): memory readings that stop at minute 45 of 180 (now   nine tenths of the minutes are owed); a process replaced each hour, hiding 200 MB an hour   (now the process read first must last); a display falling from 60 Hz to 30 with no   `--wall-hz` (the bar is the launch's refresh or the highest seen); minutes never counted, and   one fourteen-minute reading passing on its average (the minutes asked are owed, a reading   over 90 s is not a minute); a wall presenting with none of the plate's surfaces (the count is   the fewer of presented and surfaces); a size bar that vanished on an unreadable size (it   fails, and `--wall` refuses with no size); `--metal` without `--show` passing a silent show   (sound is judged in every Metal run); and `--fps` 30 letting a helper at 27 of its 60 pass   (60 under `--metal`).
+
+- **54r-1n-g2** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-54r-1n-s13-soak-judges-its-own.md`). the looks mark and the stand-in's look check miss a look when the Go and the minute's
+  row fall in the same 5 s pass (1-minute looks); the stand-in uses 2-minute Gos. Same cause as
+  54r-1n-p.
+
+- **54r-1n-p** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-54r-1n-s13-soak-judges-its-own.md`). (S, open): nativesoak's looks mark fails runs that change looks as asked. At
+  `--look-minutes 1` it read "0 of 21 seen": the only row it reads in the window from a look's time
+  plus 10 s to the next look is taken just as the next look is set (around `nativesoak.mjs:354`), so
+  it never sees the look it waits for. At `--look-minutes 0` it reads "0 of 0" and fails. Read the
+  look from the row nearest the end of each window, and pass a run that asked for no looks.
+
+- **54i-2g-2** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-54i-2g-2-touchtime-holes.md`). (S, open): Close the seven source-wiring holes in `scripts/touchtime.mjs` part 4
+  (comment stripping, `const at = e.timeStamp;` in `padSend`, exact 7 `send(` calls ending
+  `, at);`, `PhonePlay`'s `onStart`/`f.dragAt` stamps, literal 13-type `HAND_MESSAGES`, 54i-2d's
+  `patch` send, and standing controls) and register `npm run touchtime` in `scripts/checks.json`
+  and `docs/checks-map.md`.
+  - 2026-12-25, #2332: `25-54i-2g-2-touchtime-holes.md` lists the item under both `Ships:` and Found as   open; it shipped with #2187 (seven planted mutations go red that stayed green before).
+
+- **54n-4b** — **Shipped** 2026-12-25, #2364 (`docs/plan/log/2026-12/25-ipad-by-cable.md`). (S, open): the Phone · iPad panel draws its code from the first address the show server lists (`info.hosts[0]`, `src/components/desk/DeskPanels.tsx`; the server lists every non-internal IPv4). A laptop on two networks at once may draw the address the phones cannot reach. Until it is fixed the rule is one network on the laptop (`docs/venue-wifi.md`). The fix: prefer the address on the interface that has no default route to the internet when there is a choice, or draw one code per address with the interface's name under it; a check with a made `remote-info.json` of two hosts.
+  - 2026-12-25, #2364: Built. The IPv6 door and the name are held by planted values, because a cloud machine has no Mac   name and no iPad; the reading on a real Mac and iPad is `docs/plan/needs/54n-4b-ipad-by-cable.md`.
+  - 2026-12-25, #2335: it matters more for an iPad on a cable, whose own address is a 169.254 one and may change at every   replug. Next PR.
+
+- **54n-4b-2** — **Shipped** 2026-12-25, #2364 (`docs/plan/log/2026-12/25-ipad-by-cable.md`). (S, next PR) the controller has no watchdog on a dead link: a pulled cable leaves its socket "open"
+  until TCP gives up, minutes later, with the remote still saying "Linked".
+
+- **54r-1n-t** — **Shipped** 2026-12-25, #2331 (`docs/plan/log/2026-12/25-54r-1n-t-keep-that-throws.md`). A throw inside a ring keep leaves the ring stopped. `liquidRing.ts` clears its busy mark
+  in `then` with no `catch`, so a keep that throws (no memory for the copy) would leave
+  that plate's ring keeping nothing for the rest of the show, and an unhandled rejection.
+  Not seen happening; read in the code. Clear the mark in `finally`, with a check that a
+  keep which throws is followed by one that lands.
+  - 2026-12-25, #2331: was read in the code and has still not been seen in a show. The check makes   the throw itself; no Mac was run out of memory for it.
+
+- **54r-1n-s10** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-54r-1n-s10-soak-own-processes.md`). The native soak's memory marks summed every WebKit process that appeared after the app
+  started, so another app on the same Mac could fail a soak. Found by the 12-24 show soak; fixed here.
+
+- **54r-1n-s13** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-54r-1n-s13-soak-judges-its-own.md`). The probe watcher (54r-1n-e) still takes any WebKit process that began after the soak
+  as the soak's, so a heap or vmmap aimed at another app's page would have this soak's seconds excused.
+  The memory marks no longer go by that list; the watcher could ask launchd the same way they do.
+
+- **54r-1n-s6** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-54r-1n-s6-mbp-reading.md`). (S, Claude, code shipped here, open until the MacBook Pro's reading) the native app's
+  ear reads 0 while a shelf song plays.
+  - 2026-12-25, #2332: the open pull request 2082 (the stream's resampler making NaN) is a different fault, after the ear's   source and only with the stream on. A native stream reading silent may have had both.
+
+- **54r-4g** — **Shipped** 2026-12-25, #2352 (`docs/plan/log/2026-12/25-54r-4g-worker-new-canvas.md`). With the engine in its worker, a crashed GPU process leaves the plate black for good, though the log says it came back. The browser gives the worker's canvas no animation frame after the first few on the new device: three frames of ours, then none in the next five minutes, while its timers and messages go on. A page with none of our code does the same (a transferred WebGPU canvas cleared to a colour each frame: frame 169 at the crash, 200 at the end, still there 8 s later, white on the screen). Tried on that page: drawing from a timer (494 frames drawn, the screen still white), a resize, `unconfigure()` on the loss: none helps. A new canvas transferred to the same worker does: 1491 frames, and the colour on the screen. `device.destroy()` alone does not cause it, nor does a canvas drawn by the page. The fix is for the page to put a new canvas in place and hand it to the worker on a loss (`plateWorker.ts`, `workerHost.ts`, `LiquidVisualizer.tsx`, the first two held today by open pull request 2260). Headless Chromium on Linux; whether a Mac's Chrome does it is owed (`docs/plan/needs/54r-4b-dark-seconds-mac.md`). It has to be closed before the worker is the engine's default place. Until then `node scripts/crash.mjs --worker` is red where the browser does this, by name.
+
+- **54r-6a** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-54r-6a-ready-on-the-remote.md`). (S, open) the remote controller page has no Ready list. It is a different page, so
+  it needs the report sent over the link: an optional `ready` on `RemoteState`, filled in
+  `src/app/remoteSnapshot.ts` beside the wall's test state, drawn near `remote-wall-test` in
+  `src/components/RemoteControl.tsx`. The phone on the show's own page has it now.
+
+- **54r-6b** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-54r-6a-ready-on-the-remote.md`). (S, open) Ready is not on a shipped tab. It follows Live Show: an own panel reached
+  from the panel browser and search. Putting it on Setup's Load-in deck is a one-line change to
+  `DEFAULT_TABS` and wants the owner's eye on the deck's width first.
+
+- **54r-6d** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-54r-6a-ready-on-the-remote.md`). (S, open) `MidiNow.input` reports a chosen controller that is unplugged as `all`, so
+  the remote and the assistant cannot tell "listening to all" from "the chosen one is gone".
+  Only the Ready list reads `midiChosenGone()`. Carry it on `MidiNow`.
+
+- **54r-6g** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-54r-6g-lib-readme-split.md`). (S, open) `src/lib/README.md` is 102,440 bytes on main, 40 over the 102,400 byte limit (two merges each fitted alone), so `npm run sizes` is red on any pull request that resizes it; this one was red at 102,791 and again at 103,083 as main moved under it. This PR leaves that file as main has it and puts the Ready list's two modules and their words in `src/lib/show/`, the first folder under `src/lib` with a README of its own, which `npm run readmes` already reads. Split `src/lib/README.md` as a pure move in a PR of its own, by its bold paragraphs, either into folders like this one or into files beside it that `scripts/readmedrift.mjs` learns to read.

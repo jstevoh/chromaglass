@@ -53,16 +53,20 @@ import { AIR_RIM_WGSL } from './air';
 
 /** Number of vec4f words per bubble in the touching-neighbour tail of `airGeo` (two 10-bit indices packed per float, 16 slots per bubble). */
 export const AIR_GEO_NBR_VEC4S = 2;
+/** Every vec4f the list holds for one bubble: its disc, its rim, its touching neighbours and its stretch. */
+export const AIR_GEO_VEC4S = 3 + AIR_GEO_NBR_VEC4S;
 
 export const BUBBLE_SHAPE_WGSL = /* wgsl */ `
 ${AIR_RIM_WGSL}
 const AIR_GEO_NBR_VEC4S: u32 = ${AIR_GEO_NBR_VEC4S}u;
+const AIR_NBR_SLOTS: i32 = ${AIR_GEO_NBR_VEC4S * 8};
 /**
  * The bubbles as the air field was last stamped from them (WebGPUAir.geo):
  * first 2 * cap interleaved disc and rim pairs (kept in front so plateSurface.ts
  * reads them unchanged), then AIR_GEO_NBR_VEC4S * cap touching-neighbour words
  * (each float packs two 10-bit slots lo + hi * 1024; 0 marks end, 1..512 maps
- * to bubble index v - 1; max 524,800 stays exact in float32 with no subnormals).
+ * to bubble index v - 1; max 524,800 stays exact in float32 with no subnormals),
+ * then cap stretches, one vec4f each (stretchAt, wgsl/air.ts).
  */
 @group(0) @binding(20) var<storage, read> airGeo: array<vec4f>;
 
@@ -146,19 +150,30 @@ fn airWallEdge(edge: f32, r: f32, uRay: vec2f, ci: vec2f, R: f32, j: i32) -> f32
   return edge;
 }
 
-fn airCutWord(edgeIn: f32, word: f32, r: f32, uRay: vec2f, ci: vec2f, R: f32, cap: i32) -> f32 {
-  let v = u32(word);
-  let lo = i32(v & 1023u);
-  if (lo == 0) { return edgeIn; }
-  var edge = edgeIn;
-  let j0 = lo - 1;
-  if (j0 >= 0 && j0 < cap) { edge = airWallEdge(edge, r, uRay, ci, R, j0); }
-  let hi = i32(v >> 10u);
-  if (hi != 0) {
-    let j1 = hi - 1;
-    if (j1 >= 0 && j1 < cap) { edge = airWallEdge(edge, r, uRay, ci, R, j1); }
-  }
-  return edge;
+/*
+  ONE CALL SITE EACH, BY LOOPS (PLAN 38g-2s). A shader compiler pastes a
+  function's body in at every place that calls it, and the places multiply
+  down the chain. The shared walls landed as a chain of short, unrolled calls:
+  the wall solve twice in a packed word, the word eight times in a disc, the
+  disc three times in airHere, and airHere at five places in the plate. That
+  is 240 copies of the wall solve, for a plate that may hold no bubble at all.
+  SwiftShader (the cloud's software GPU) compiled every copy, and was as slow
+  to draw it with no bubble on the plate: the closeup's first picture went
+  from 6.2 s to 75.7 s and each 384 px draw after it from 1.3 s to 11 s, and
+  the still-closeup check ran out its eight minutes without a line. Written as
+  loops with one airWallEdge in airDiscN and one airDiscN in airHere, there is
+  one copy a call of airHere, and a pocket that touches nothing goes round the
+  inner loop no times: 6.3 s and 1.3 to 1.6 s, and the picture is the same to
+  the byte (ten pictures of pressed pockets, up to fourteen round one). So do
+  not unroll these again to save a branch: the copies cost more than the loop.
+*/
+/*
+  The neighbour in a touching list's slot (two to a word, four words to a
+  vec4f), or -1 past the list's end.
+*/
+fn airNbr(words: vec4f, slot: i32) -> i32 {
+  let v = u32(words[(slot >> 1u) & 3]);
+  return i32(select(v & 1023u, v >> 10u, (slot & 1) == 1)) - 1;
 }
 
 struct AirDiscN {
@@ -170,23 +185,20 @@ fn airDiscN(fuv: vec2f, i: i32, cap: i32) -> AirDiscN {
   let d = airGeo[2 * i];
   let off = fuv - d.xy;
   let r = length(off);
-  var edge = rimAt(atan2(-off.y, off.x), airGeo[2 * i + 1]) * d.z;
+  let uRay = select(vec2f(1.0, 0.0), off / r, r > 1e-6);
+  // Its rim, stretched as the stamp stretched it; both words here are y-down, so the axis needs no turning.
+  var edge = rimAt(atan2(-off.y, off.x), airGeo[2 * i + 1]) * d.z
+    * stretchAt(uRay, airGeo[cap * (2 + i32(AIR_GEO_NBR_VEC4S)) + i].xy);
   let nbrBase = cap * 2 + i * i32(AIR_GEO_NBR_VEC4S);
   let nbr0 = airGeo[nbrBase];
-  if (nbr0.x != 0.0 && d.z > 0.0 && d.w > 0.0) {
-    let uRay = select(vec2f(1.0, 0.0), off / r, r > 1e-6);
-    edge = airCutWord(edge, nbr0.x, r, uRay, d.xy, d.z, cap);
-    if (nbr0.y != 0.0) { edge = airCutWord(edge, nbr0.y, r, uRay, d.xy, d.z, cap); }
-    if (nbr0.z != 0.0) { edge = airCutWord(edge, nbr0.z, r, uRay, d.xy, d.z, cap); }
-    if (nbr0.w != 0.0) { edge = airCutWord(edge, nbr0.w, r, uRay, d.xy, d.z, cap); }
-    // Read the second vec4f only when slot 7 is filled (9 or more touching neighbours).
-    if (u32(nbr0.w) >= 1024u) {
-      let nbr1 = airGeo[nbrBase + 1];
-      if (nbr1.x != 0.0) { edge = airCutWord(edge, nbr1.x, r, uRay, d.xy, d.z, cap); }
-      if (nbr1.y != 0.0) { edge = airCutWord(edge, nbr1.y, r, uRay, d.xy, d.z, cap); }
-      if (nbr1.z != 0.0) { edge = airCutWord(edge, nbr1.z, r, uRay, d.xy, d.z, cap); }
-      if (nbr1.w != 0.0) { edge = airCutWord(edge, nbr1.w, r, uRay, d.xy, d.z, cap); }
-    }
+  let slots = select(0, AIR_NBR_SLOTS, nbr0.x != 0.0 && d.z > 0.0 && d.w > 0.0);
+  var words = nbr0;
+  for (var slot = 0; slot < slots; slot++) {
+    // The second vec4f is read only when the first is full (nine or more touching neighbours).
+    if (slot == 8) { words = airGeo[nbrBase + 1]; }
+    let j = airNbr(words, slot);
+    if (j < 0) { break; }
+    if (j < cap) { edge = airWallEdge(edge, r, uRay, d.xy, d.z, j); }
   }
   var res: AirDiscN;
   res.d = vec4f(off / max(edge, 1e-6), d.z, edge - r);
@@ -201,7 +213,7 @@ fn airDiscN(fuv: vec2f, i: i32, cap: i32) -> AirDiscN {
   is read in clip space's y-up, as the stamp reads it.
 */
 fn airDisc(fuv: vec2f, i: i32) -> vec4f {
-  let cap = i32(arrayLength(&airGeo) / (2u + AIR_GEO_NBR_VEC4S));
+  let cap = i32(arrayLength(&airGeo) / (3u + AIR_GEO_NBR_VEC4S));
   return airDiscN(fuv, i, cap).d;
 }
 
@@ -219,49 +231,33 @@ fn airHere(fuv: vec2f, looks: vec4f, airC: vec4f, spx: f32, dropCam: f32) -> Air
   var bestD = vec4f(0.0);
   var bestNbr0 = vec4f(0.0);
   var seen = vec4i(-1);
-  let cap = i32(arrayLength(&airGeo) / (2u + AIR_GEO_NBR_VEC4S));
-  for (var j = 0; j < 4; j++) {
-    let i = airIndex(looks[j]);
-    if (i >= 0 && i < cap && i != seen.x && i != seen.y && i != seen.z && i != seen.w) {
-      seen[j] = i;
-      let dn = airDiscN(fuv, i, cap);
-      if (dn.d.w > bestIn) { best = i; bestIn = dn.d.w; bestD = dn.d; bestNbr0 = dn.nbr0; }
-    }
-  }
-  // By a wall the four field texels can all name the neighbour (the field's
-  // max blend keeps the higher index, whose wall cuts it back to negative
-  // here). Because a shared wall separates the two pockets cleanly, a positive
-  // bestIn already names the owner; otherwise try best's touching neighbours.
-  if (best >= 0 && bestIn <= 0.0 && bestNbr0.x != 0.0) {
-    let seed = best;
-    let seedNbr0 = bestNbr0;
-    var seedNbr1 = vec4f(0.0);
-    if (u32(seedNbr0.w) >= 1024u) {
-      seedNbr1 = airGeo[cap * 2 + seed * i32(AIR_GEO_NBR_VEC4S) + 1];
-    }
-    for (var k = 0; k < 2; k++) {
-      if (k == 1 && u32(seedNbr0.w) < 1024u) { break; }
-      let nw = select(seedNbr1, seedNbr0, k == 0);
-      var stop = false;
-      for (var lane = 0; lane < 4; lane++) {
-        let v = u32(nw[lane]);
-        let lo = v & 1023u;
-        if (lo == 0u) { stop = true; break; }
-        let nb0 = i32(lo) - 1;
-        if (nb0 >= 0 && nb0 < cap && nb0 != seen.x && nb0 != seen.y && nb0 != seen.z && nb0 != seen.w) {
-          let dn = airDiscN(fuv, nb0, cap);
-          if (dn.d.w > bestIn) { best = nb0; bestIn = dn.d.w; bestD = dn.d; }
-        }
-        let hi = v >> 10u;
-        if (hi == 0u) { stop = true; break; }
-        let nb1 = i32(hi) - 1;
-        if (nb1 >= 0 && nb1 < cap && nb1 != seen.x && nb1 != seen.y && nb1 != seen.z && nb1 != seen.w) {
-          let dn = airDiscN(fuv, nb1, cap);
-          if (dn.d.w > bestIn) { best = nb1; bestIn = dn.d.w; bestD = dn.d; }
-        }
+  let cap = i32(arrayLength(&airGeo) / (3u + AIR_GEO_NBR_VEC4S));
+  // The four field texels' own bubbles first, then (c from 4) the touching
+  // neighbours of the one the point is nearest inside. By a wall the four
+  // texels can all name the neighbour (the field's max blend keeps the higher
+  // index, whose wall cuts it back to negative here). Because a shared wall
+  // separates the two pockets cleanly, a positive bestIn after the texels
+  // already names the owner, and the neighbours are not tried.
+  var words = vec4f(0.0);
+  var nbrBase = 0;
+  for (var c = 0; c < 4 + AIR_NBR_SLOTS; c++) {
+    var i = -1;
+    if (c < 4) {
+      i = airIndex(looks[c]);
+    } else {
+      if (c == 4) {
+        if (best < 0 || bestIn > 0.0) { break; }
+        words = bestNbr0;
+        nbrBase = cap * 2 + best * i32(AIR_GEO_NBR_VEC4S);
       }
-      if (stop) { break; }
+      if (c == 12) { words = airGeo[nbrBase + 1]; }
+      i = airNbr(words, c - 4);
+      if (i < 0) { break; }
     }
+    if (i < 0 || i >= cap || any(vec4i(i) == seen)) { continue; }
+    if (c < 4) { seen[c] = i; }
+    let dn = airDiscN(fuv, i, cap);
+    if (dn.d.w > bestIn) { best = i; bestIn = dn.d.w; bestD = dn.d; bestNbr0 = dn.nbr0; }
   }
   if (best >= 0) {
     let d = airGeo[2 * best];
@@ -289,35 +285,6 @@ fn airHere(fuv: vec2f, looks: vec4f, airC: vec4f, spx: f32, dropCam: f32) -> Air
   let pr = length((fuv - o.geo.xy) / o.geo.z);
   o.opac = select(0.0, mix(smoothstep(0.02, 0.28, aC), clamp(0.5 + (1.0 - pr) * o.geo.z / spx, 0.0, 1.0), dropCam), aC > 0.02);
   return o;
-}
-
-/*
-  The liquid at uv for the camera's wall, with the grid's hole kept inside
-  the bubble. The solver takes the dye out where the field says air, on its
-  grid, and a grid's hole has a grid's edge: a ramp a texel and a half inside
-  the rim and, through the plate's bicubic reads, a texel or two outside it.
-  The camera sees the liquid round a bubble through its wall (closeupDepth.ts),
-  at the point the wall's lens lands on, and where that landed in the ramp
-  outside the rim it read thinned dye with the grid's stair-stepped edge. The
-  liquid at a meniscus is the liquid round it, so a read that lands in the
-  ramp past the rim is taken radially out to where the grid's hole ends
-  (AIR_HOLE texels past the rim).
-
-  Inside the rim the field's own hole is read, as it was: a ray the wall bends
-  outward by less than a small ball's radius lands there, and what it finds
-  under a ball is the liquid the 2D solver took out of its footprint, which
-  airColumn puts back only in part (npm run airlens holds the camera's
-  through-the-wall light to the liquid round it). A sharp hole there is the
-  rest of 38h-16, with that line re-derived for a ray traced through a ball.
-  Air no list laid (rim 0) reads the field's hole as it is.
-*/
-const AIR_HOLE: f32 = 2.0;
-fn airLiquid(uv: vec2f, h: AirHere) -> vec4f {
-  let off = uv - h.centre;
-  let r = length(off);
-  let reach = h.rim + AIR_HOLE / f32(textureDimensions(air0).x);
-  let at = select(uv, h.centre + off / max(r, 1e-6) * reach, h.rim > 0.0 && r >= h.rim && r < reach);
-  return decodeFluid(layer0, at, 0.0, false);
 }
 
 /*
@@ -355,8 +322,7 @@ fn airLiquid(uv: vec2f, h: AirHere) -> vec4f {
   no grid in it at all.
 
   The liquid in that wedge is the liquid round the bubble, read radially
-  out to where the grid's hole ends (COLUMN_HOLE texels past the rim), as
-  the camera's airLiquid does. Only inside the rim: taking the reads outside it
+  out to where the grid's hole ends (COLUMN_HOLE texels past the rim). Only inside the rim: taking the reads outside it
   radially out too drew streaks between two bubbles a few cells apart
   (38h-16's tried list), and outside the rim the liquid really is the
   whole gap. The rim itself stays the one-pixel edge airHere draws.
@@ -370,12 +336,12 @@ fn airLiquid(uv: vec2f, h: AirHere) -> vec4f {
   projector's bubble reads that column at the pixel itself, stood back up
   to one gap, as the liquid bubbleLight's share sits in (bubblesDrops.ts).
   The pin-point at a small bubble's centre is dimmed by what that liquid
-  absorbs, as a real one is. The camera's airColumn still puts the liquid
-  above and below back its own way.
+  absorbs, as a real one is. The camera's bubble reads the same liquid
+  (PLAN 38h-18e), weighed by the same share (airColumn, closeupDepth.ts).
 
-  The camera's bubble (dropCam) reads its own wall (airLiquid, airColumn)
-  and keeps the field's hole inside the rim for now, its npm run airlens
-  line still to be re-derived from a traced ray (38h-16's rest).
+  The camera's bubble is laid over this plate at the Bubbles dial's
+  strength, so in the closeup this column still shows through it: it is the
+  liquid that is really there, a ball's share too, not the field's hole.
 */
 /*
   Where a pixel outside the rim, on the grid's hole, reads the liquid (PLAN
@@ -411,8 +377,8 @@ fn pastHole(r: f32, rim: f32, hole: f32) -> f32 {
 }
 
 /*
-  How far past the rim, in texels, the wedge reads the liquid round it: a
-  texel more than the camera's AIR_HOLE. The hole's ramp runs a texel or
+  How far past the rim, in texels, the wedge reads the liquid round it. The
+  hole's ramp runs a texel or
   two outside the rim through the bicubic read, and in the lab (a bubble
   of 8 cells on Oil & Water's plate) the brightness round a circle inside
   the rim still varied by 11 to 14 levels read 2 texels out, 8 to 10 read
@@ -449,23 +415,18 @@ fn bubbleColumn(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
     let keep = clamp((distance(at, o.centre) - o.rim - hole) * f32(textureDimensions(air0).x), 0.0, 1.0);
     return vec3f(mix(fuv, at, keep), 1.0);
   }
-  // Inside the rim, the closeup camera keeps the field's hole until airlens
-  // is re-derived for a traced ray through a ball (38h-16's rest, 38h-18e).
-  if (dropCam >= 0.999) { return none; }
   /*
     Inside the rim the projector no longer reads this decode (38h-18: its
     bubble is the meniscus traced, wgsl/bubbleOptics.ts); only the closeup's
-    camera mixes it in, and the camera still shapes its bubble's wall from
-    the drops' half gap (closeupDepth.ts), so the share here keeps that wall
-    until both move to the real gap together (PLAN 38h-18e). Moved alone, the
-    camera's 2.5-cell bubble read 1.07 of the liquid through its wall where
-    it reads 1.0 (npm run airlens).
+    camera mixes it in, under its own bubble, whose wall and share are these
+    (airHalfGap, PLAN 38h-18e): over the flat window none, a ball's middle
+    what its height leaves.
   */
   let inAt = h.centre + off / max(r, 1e-6) * reach;
   let R = h.geo.z;
-  let rho = camBubbleHalfGap(fuv);
+  let rho = airHalfGap(fuv);
   let tB = dropBand(min(1.0, length((fuv - h.geo.xy) / max(R, 1e-6))), R, rho);
-  let share = clamp(1.0 - sqrt(max(0.0, 1.0 - tB * tB)), 0.0, 1.0);
+  let share = clamp(1.0 - min(R, rho) * sqrt(max(0.0, 1.0 - tB * tB)) / max(rho, 1e-6), 0.0, 1.0);
   return vec3f(inAt, share);
 }
 
@@ -524,8 +485,6 @@ fn bubbleRelief(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
   let r = length(off);
   let hole = RELIEF_HOLE / f32(textureDimensions(air0).x);
   if (r >= h.rim + hole) { return none; }
-  // Inside the rim, the closeup camera keeps the field's read as bubbleColumn does (38h-9, 38h-18e).
-  if (dropCam >= 0.999 && r < h.rim) { return none; }
   let at = h.centre + off / max(r, 1e-6) * select(h.rim + hole, pastHole(r, h.rim, hole), r >= h.rim);
   // The point read lies by another bubble: no relief from the grid there, eased over a texel so no hard line runs between the two.
   let o = airHere(at, textureGather(3, air0, samp, at), textureSampleLevel(air0, samp, at, 0.0), spx, 0.0);

@@ -27,7 +27,7 @@ import { DEFAULT_SETTINGS, type VisualizerSettings } from '../src/types';
 import type { GpuStepParams } from '../src/gpu/solverTypes';
 import { CELL_TRAVEL, advanceCellClock, stepDisplacement } from '../src/lib/detailFlow';
 import { carreau, carreauIndex, SHEAR_TIME_S, SHEAR_WALL, SHEAR_SETTLE_S } from '../src/lib/rheology';
-import { phasePour, type PhasePourShape } from '../src/lib/phasePour';
+import { phasePour, phasePourLevel, type PhasePourShape } from '../src/lib/phasePour';
 import { clockGlassBodies, clockGlassPours, clockGlassCell, splodascopeCell, splodascopeDiscs, classicDiscs, classicCell, LAVA_BODIES, lavaLampCell, foamSeeds, foamCell, FOAM_WASH, FOAM_CELL_DYE } from '../src/lib/oilLay';
 import { PRESETS } from '../src/presets';
 import { HELD_PRESETS } from '../src/lib/lavaHold';
@@ -683,6 +683,7 @@ const api = {
   pour(shape: PhasePourShape, scale: number) {
     const drops = phasePour(shape, scale);
     for (const d of drops) lab!.solver.addPhase(d.x, d.y, d.r, d.amount);
+    lab!.solver.settlePhase(phasePourLevel(drops));
     return drops.length;
   },
   /** Ferro Pushes Dye's exchanges at full, as the engine runs them. */

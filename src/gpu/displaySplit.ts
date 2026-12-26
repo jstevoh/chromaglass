@@ -31,10 +31,11 @@
  *  - but NOT a local the second half can work out again for nothing. `fragGl`, `aspect`,
  *    the kaleidoscope's `uv` and their like are plain arithmetic on the uniforms and the
  *    pixel's position: carrying them would spend a colour target on what three lines
- *    recompute. A statement is REPLAYED in the second half when it samples no texture,
- *    takes no screen derivative, calls only functions of which the same is true, and reads
- *    and assigns only locals whose every assignment before the cut is itself replayed (a
- *    greatest fixed point, so one texture read anywhere in a local's history carries it).
+ *    recompute, so their statements are REPLAYED in the second half;
+ *  - and only the floats of a value the second half reads, not the whole of it.
+ *
+ * Which half works out what, and why, is displayCarry.ts; which floats a text reads is
+ * displayReads.ts; this file parses `fs`, weighs the cuts and writes the halves' text.
  *
  * A carried value travels as f32 scalars, four to a target, in the order the locals are
  * declared: a bool as 0 or 1, an integer as its float (exact below 2^24), a struct field by
@@ -50,35 +51,38 @@
  * The second half reads the carry from ONE binding, a `texture_2d_array<f32>` with a layer
  * for each target, at `@group(1) @binding(0)`. The display already samples sixteen
  * textures, the most a stage is allowed on any device seen so far, so a texture a target
- * would not fit; one array costs one, and a lean second half has that one to spare
- * because it no longer names every texture the first half read.
+ * would not fit; one array costs one, and most second halves have that one to spare
+ * because they no longer name every texture the first half read. Not all of them
+ * (`TEXTURES_MAX`), so a cut that has none is not chosen.
  *
  * What the halves cost besides compile time is counted here too (`floats`, `targets`),
  * because it decides whether the split can be adopted. WebGPU allows a device eight colour
  * targets and, asked for, 128 bytes of colour a pixel: eight rgba32float targets, 32
  * floats (unasked a device gets 32 bytes, eight floats). Measured 2026-12-25 on the
- * stripped text, the cuts that fit and the cuts that would halve the work are not the
- * same cuts:
+ * stripped text (KB of 1,024 characters):
  *
  *   display          statements  budget     best cut  first / second KB  floats, targets
- *   whole            117         8 targets  102       154.9 / 45.2       24, 6
- *   whole            117         2 targets  19                           3, 1
- *   whole            117         even       90 to 94                     65, 17
- *   Classic's lean   100         8 targets  89        88.0 / 21.9        26, 7
- *   Classic's lean   100         2 targets  25                           7, 2
- *   Classic's lean   100         even       72 to 76                     56 to 60, 14 to 15
+ *   whole            118         8 targets  102       137.7 / 28.4       29, 8
+ *   whole            118         even       91 to 95  103 / 110          50 to 51, 13
+ *   Classic's lean   101         8 targets  78        58.2 / 43.8        31, 8
+ *   Classic's lean   101         2 targets  25        7.1 / 79.9         5, 2
+ *   Classic's lean   101         even       73 to 77  48.5 / 52.9        43 to 47, 11 to 12
  *
  * The middle of `fs` is where the most is alive: both layers' normals, colours, optics
- * and the bubbles' state are all still to be composited. And the first half keeps nearly
- * every helper function whatever the cut (88.0 of 94.5 KB at Classic's best legal cut),
- * because the functions are called early. Timed as real pipelines on software WebGPU
- * (`npm run wgsl -- --time`, medians of the larger half over the one display, three runs):
- * the best cut a device can carry 0.86, 0.98 and 0.91, against the plan's bar of 0.6; the most
- * even cut 0.45, 0.42 and 0.53, which passes and cannot be carried. So this module is the measurement and the tool,
- * and the plate (plate.ts) does not draw with these halves: see the plan log entry of
- * 2026-12-25 for 50e-7 and docs/plan/needs/ for the Mac readings still owed.
+ * and the bubbles' state are all still to be composited. Before the carry was cut to the
+ * floats the second half reads (50e-7g) Classic's most even cut that fits 32 floats was at
+ * statement 90, 77.4 / 11.8 KB, and the even cut needed 60 floats.
  *
- * `fold` exists for that last timing only. It sums the scalars past the budget onto the
+ * Timed as real pipelines on software WebGPU (`npm run wgsl -- --time`, Classic, the median
+ * of four rounds): the larger half of the cut a device can carry builds in 0.54 of the one
+ * display's time, where it was 0.86 to 0.98 before 50e-7g, and both halves asked for at once
+ * in 0.75. The plan's bar is the second number under 0.6. This adapter builds
+ * two displays mostly one after the other (1.69 of one), which holds its second number well
+ * above the first; Metal builds them side by side (1.13 of one on the owner's Air), which
+ * puts a Mac's second number near the first. Close to the bar, so a Mac has to say (50e-7d in docs/plan/needs/),
+ * and until one does the plate (plate.ts) does not draw with these halves.
+ *
+ * `fold` exists for timing the most even cut only. It sums the scalars past the budget onto the
  * budget's channels, so an uncarriable cut still compiles into two halves of the right
  * size and shape; the picture is wrong, and nothing but `--time` may ask for it.
  *
@@ -91,19 +95,41 @@
  *
  * Pure text, no device.
  */
+import { planCut, type Plan } from './displayCarry';
+import { layoutOf, readsIn, shortType, splitTop, templateOpen, VEC, type FnShape } from './displayReads';
 import { stripDeadWgsl } from './wgslStrip';
 
 /** Scalars one colour target carries: an rgba texel. */
 export const CARRY_PER_TARGET = 4;
 /** WebGPU's default `maxColorAttachments`: no cut may carry more than this many targets' worth. */
 export const CARRY_TARGETS_MAX = 8;
+/**
+ * WebGPU's default `maxSampledTexturesPerShaderStage`, and what every adapter seen so far
+ * grants. The second half spends one of them on the carry, so a cut whose second half still
+ * reads all sixteen of the display's own is refused by the device however few floats it
+ * carries. Foam Light is the look that found it (2026-12-25): its evenest cut under eight
+ * targets is before statement 48 of 103, and that second half names seventeen.
+ */
+export const TEXTURES_MAX = 16;
+/**
+ * What stands in the second half where a carried value's float was not sent, because
+ * displayReads.ts says nothing there reads it. A loud number and not a nought: had the reads
+ * been worked out wrongly, a nought would pass for the real value wherever that was nought or
+ * was multiplied by a shut dial, and here the picture jumps instead and `npm run halves` sees
+ * it. Not a huge one, because an integer restored from it might be what a loop counts to.
+ */
+const UNSENT = '977.0';
 
 /** One value the first half hands the second. */
 export interface Carried {
   name: string;
   /** Its WGSL type, inferred from its declaration. */
   type: string;
-  /** How many f32 scalars it takes. */
+  /** The f32s of it that are carried, as `name.member` (`drop.z`; `rim` for a scalar): those the second half reads somewhere, and none when it is only passed about. */
+  scalars: string[];
+  /** The rest of it: the floats no statement past the cut reads, restored there as `UNSENT`. If one of them is read after all, the picture is wrong, so a run asks for a picture of each. */
+  unsent: string[];
+  /** How many are carried. */
   floats: number;
   /** A module `var<private>` rather than a local of `fs`. */
   global: boolean;
@@ -121,6 +147,12 @@ export interface DisplayCut {
   targets: number;
   /** Statements of the first half the second runs again instead of carrying their locals. */
   replayed: number;
+  /** Second-half `let`s the first half works out instead, because their answer is fewer floats than what they read (displayCarry.ts). */
+  early: number;
+  /** The text of those two kinds of statement, the replayed and then the early: the ones one half runs that the one display runs elsewhere. */
+  workedOut: string[];
+  /** Sampled textures the second half names, the carry's own among them: over `TEXTURES_MAX` no device builds it. */
+  secondTextures: number;
   /** The first 60 characters of the statement the second half starts with. */
   head: string;
 }
@@ -137,10 +169,11 @@ export interface DisplaySplit extends DisplayCut {
    * again, float for float, and that is the one test of the restores that does not wait for a
    * picture to use the value. It was added after the picture test was reviewed (2026-12-25):
    * 13 of one lean display's 29 carried floats could be turned into another number and all
-   * three outputs stayed as they were, because the made-up inputs of `npm run halves` leave
+   * three outputs stayed as they were, because the made-up inputs of `npm run halves` left
    * covers, the film's place in the mix, the bubbles and milk shut, so a restore that read
-   * the wrong channel there would have passed. Empty when `folded` (nothing to hold a folded
-   * carry to).
+   * the wrong channel there would have passed. Two sets of inputs open them now (50e-7f), and
+   * the echo still holds what a picture shows only as a pixel here or there. Empty when
+   * `folded` (nothing to hold a folded carry to).
    */
   echo: string;
   /** More floats than the targets hold were added together: a timing build, the picture is wrong. */
@@ -149,7 +182,7 @@ export interface DisplaySplit extends DisplayCut {
   statements: number;
 }
 
-interface Fn { name: string; start: number; end: number; bodyStart: number; bodyEnd: number; ret: string }
+interface Fn { name: string; start: number; end: number; bodyStart: number; bodyEnd: number; ret: string; shape: FnShape | undefined }
 interface Stmt {
   text: string;
   /** Every identifier in it that is not a member name. */
@@ -189,33 +222,6 @@ const identsOf = (text: string): Set<string> => {
   return out;
 };
 
-const shortType = (t: string): string => t.trim()
-  .replace(/^vec([234])<\s*f32\s*>$/, 'vec$1f')
-  .replace(/^vec([234])<\s*i32\s*>$/, 'vec$1i')
-  .replace(/^vec([234])<\s*u32\s*>$/, 'vec$1u');
-
-/** Split at the commas that are not inside brackets of any kind (a struct's fields, a call's arguments). */
-function splitTop(text: string): string[] {
-  const out: string[] = [];
-  let depth = 0;
-  let start = 0;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c === '(' || c === '[' || c === '{') depth++;
-    else if (c === ')' || c === ']' || c === '}') depth--;
-    else if (c === '<' && /(?:vec[234]|mat[234]x[234]|array|bitcast|texture_\w+|var)$/.test(text.slice(0, i))) depth++;
-    else if (c === '>' && depth > 0 && text[i - 1] !== '-' && /[\w\s]/.test(text[i - 1]) && templateOpen(text, i)) depth--;
-    else if (c === ',' && depth === 0) { out.push(text.slice(start, i)); start = i + 1; }
-  }
-  out.push(text.slice(start));
-  return out.map((s) => s.trim()).filter(Boolean);
-}
-/** Whether the `>` at `at` closes a template list opened earlier (`array<vec4f, 3>`), not a comparison. */
-function templateOpen(text: string, at: number): boolean {
-  const open = text.lastIndexOf('<', at);
-  return open > 0 && /(?:vec[234]|mat[234]x[234]|array|bitcast|texture_\w+|var)$/.test(text.slice(0, open)) && !/[()]/.test(text.slice(open, at));
-}
-
 function parse(source: string): Model {
   const code = stripDeadWgsl(source);
   if (code.includes('//') || code.includes('/*')) throw new Error('displaySplit: the text still has comments (a build the strip leaves alone cannot be split)');
@@ -225,7 +231,11 @@ function parse(source: string): Model {
     const bodyStart = code.indexOf('{', m.index);
     const bodyEnd = closing(code, bodyStart);
     const ret = /->\s*([^{]+)\{$/.exec(code.slice(m.index, bodyStart + 1));
-    fns.set(m[1], { name: m[1], start: m.index, end: bodyEnd + 1, bodyStart, bodyEnd, ret: ret ? shortType(ret[1]) : '' });
+    // A parameter list this cannot read in full leaves the shape out, and what is passed to that function counts as read whole.
+    const open = m.index + m[0].length;
+    const params = splitTop(code.slice(open, code.lastIndexOf(')', ret ? code.lastIndexOf('->', bodyStart) : bodyStart))).map((p) => /^([A-Za-z_]\w*)\s*:\s*([\w\s<>]+)$/.exec(p));
+    const shape = params.every((p) => p) ? { params: params.map((p) => ({ name: p![1], type: shortType(p![2]) })), body: code.slice(bodyStart, bodyEnd + 1) } : undefined;
+    fns.set(m[1], { name: m[1], start: m.index, end: bodyEnd + 1, bodyStart, bodyEnd, ret: ret ? shortType(ret[1]) : '', shape });
   }
   const fs = fns.get('fs');
   if (!fs || !code.slice(fs.start, fs.bodyStart).startsWith('@fragment')) throw new Error('displaySplit: no @fragment fn fs');
@@ -284,7 +294,6 @@ function parse(source: string): Model {
 // ---- types -----------------------------------------------------------------------------
 
 const SCALARS = new Set(['f32', 'i32', 'u32', 'bool']);
-const VEC = /^vec([234])([fiu])$/;
 /** Builtins whose result is not simply the widest of their arguments' types. */
 const RETURNS: Record<string, string> = {
   length: 'f32', dot: 'f32', distance: 'f32', any: 'bool', all: 'bool', arrayLength: 'u32', textureDimensions: 'vec2u',
@@ -480,20 +489,25 @@ class Types {
 /** Texture reads and screen derivatives: what makes a statement's value belong to the pass that ran it. */
 const HELD = /\b(?:texture\w*|dpdx\w*|dpdy\w*|fwidth\w*)\s*\(/;
 
-interface Facts {
+/** What the text of `fs` says of each of its statements, functions and values; the plan of a cut (displayCarry.ts) reads nothing else. */
+export interface Facts {
   m: Model;
   types: Types;
   /** Per function, everything it reaches (itself included): bytes of text, privates named, privates assigned, whether it is pure. */
   reach: Map<string, Set<string>>;
+  /** Per function, every name its body uses. */
+  fnIds: Map<string, Set<string>>;
   pure: Map<string, boolean>;
   /** Per statement: functions reached, top-level locals it assigns, whether it could be replayed for its text alone. */
   stmtFns: Set<string>[];
   stmtWrites: Set<string>[];
   stmtPure: boolean[];
   locals: Map<string, number>;
+  /** Which floats of a value a statement (by its index) or a function (by its name) reads, by their place in `layoutOf`; with `updates` false, not counting `x *= 2.0;` as a read of `x`. */
+  reads: (where: number | string, name: string, type: string, updates?: boolean) => Set<number>;
 }
 
-const assignsTo = (text: string, name: string): boolean =>
+export const assignsTo = (text: string, name: string): boolean =>
   new RegExp(`(?<![.\\w])${name}\\b\\s*(?:\\.\\w+|\\[[^\\]]*\\])*\\s*(?:=(?!=)|[-+*/%&|^]=|<<=|>>=|\\+\\+|--)`).test(text) || new RegExp(`&\\s*${name}\\b`).test(text);
 
 function facts(m: Model): Facts {
@@ -546,91 +560,54 @@ function facts(m: Model): Facts {
     }
     return i < m.stmts.length - 1;
   });
-  return { m, types: new Types(m), reach, pure, stmtFns, stmtWrites, stmtPure, locals };
-}
-
-interface Plan { carried: Carried[]; replay: number[] }
-
-function planCut(f: Facts, cut: number): Plan {
-  const { m } = f;
-  // The greatest fixed point of "replayable": start from every statement whose own text
-  // allows it and strike out any that touches a local with a struck-out writer.
-  const replayable = f.stmtPure.slice(0, cut);
-  const recomputable = (name: string): boolean => {
-    const at = f.locals.get(name)!;
-    if (at >= cut) return false;
-    for (let i = 0; i < cut; i++) if (f.stmtWrites[i].has(name) && !replayable[i]) return false;
-    return true;
-  };
-  for (let changed = true; changed;) {
-    changed = false;
-    for (let i = 0; i < cut; i++) {
-      if (!replayable[i]) continue;
-      for (const w of m.stmts[i].ids) {
-        if (f.locals.has(w) && !recomputable(w)) { replayable[i] = false; changed = true; break; }
-      }
+  const host = { structs: m.structs, fn: (name: string) => m.fns.get(name)?.shape };
+  const params = new Map<string, Set<number>>();
+  const known = new Map<string, Set<number>>();
+  const reads = (where: number | string, name: string, type: string, updates = true): Set<number> => {
+    const key = `${where} ${name} ${updates}`;
+    let r = known.get(key);
+    if (!r) {
+      const fn = typeof where === 'string' ? m.fns.get(where)! : null;
+      known.set(key, r = readsIn(host, fn ? m.code.slice(fn.bodyStart, fn.end) : m.stmts[where as number].text, name, type, params, updates));
     }
-  }
-  const after = new Set<string>();
-  for (let i = cut; i < m.stmts.length; i++) for (const w of m.stmts[i].ids) after.add(w);
-  const crossing = [...f.locals].filter(([name, at]) => at < cut && after.has(name)).map(([name]) => name);
-
-  // Replay only what the second half's own statements lead back to, walking backwards so a
-  // statement kept for one local brings in whatever wrote the locals it reads.
-  const need = new Set(crossing.filter(recomputable));
-  const replay: number[] = [];
-  for (let i = cut - 1; i >= 0; i--) {
-    if (!replayable[i] || ![...f.stmtWrites[i]].some((w) => need.has(w))) continue;
-    replay.unshift(i);
-    for (const w of m.stmts[i].ids) if (f.locals.has(w)) need.add(w);
-  }
-
-  const carried: Carried[] = [];
-  for (const name of crossing) {
-    if (recomputable(name)) continue;
-    const type = f.types.ofLocal(name);
-    carried.push({ name, type, floats: f.types.pack(type, name).length, global: false });
-  }
-  // A private crosses when the first side may have changed it and the second side looks at
-  // it. "May have changed" is an assignment in a first-side statement or in any function
-  // one reaches; a private only read there still holds its initial value in both halves.
-  const fnText = (name: string) => { const fn = m.fns.get(name)!; return m.code.slice(fn.bodyStart, fn.end); };
-  const firstFns = new Set<string>();
-  const secondFns = new Set<string>();
-  m.stmts.forEach((_, i) => { for (const x of f.stmtFns[i]) (i < cut ? firstFns : secondFns).add(x); });
-  for (const g of m.privates) {
-    const named = (texts: string[]) => texts.some((t) => new RegExp(`(?<![.\\w])${g}\\b`).test(t));
-    const firstTexts = [...m.stmts.slice(0, cut).map((s) => s.text), ...[...firstFns].map(fnText)];
-    const secondTexts = [...m.stmts.slice(cut).map((s) => s.text), ...[...secondFns].map(fnText)];
-    if (!firstTexts.some((t) => assignsTo(t, g)) || !named(secondTexts)) continue;
-    const type = m.moduleVars.get(g)!;
-    carried.push({ name: g, type, floats: f.types.pack(type, g).length, global: true });
-  }
-  return { carried, replay };
+    return r;
+  };
+  return { m, types: new Types(m), reach, fnIds: idsOfFn, pure, stmtFns, stmtWrites, stmtPure, locals, reads };
 }
 
 function describe(f: Facts, cut: number): DisplayCut & { plan: Plan } {
   const { m } = f;
   const plan = planCut(f, cut);
-  const bytes = (from: number, to: number, extra: number[]): number => {
+  const bytes = (stmts: number[]): number => {
     const fns = new Set<string>();
     let n = 0;
-    for (const i of [...extra, ...Array.from({ length: to - from }, (_, j) => from + j)]) {
+    for (const i of stmts) {
       n += m.stmts[i].text.length;
       for (const x of f.stmtFns[i]) fns.add(x);
     }
     for (const x of fns) { const fn = m.fns.get(x)!; n += fn.end - fn.start; }
     return n;
   };
+  // Counted by name over the statements the half runs and the functions they reach, before
+  // anything dead is stripped: at worst one too many, never one too few.
+  const textures = new Set<string>();
+  for (const i of [...plan.replay, ...plan.second]) {
+    for (const ids of [m.stmts[i].ids, ...[...f.stmtFns[i]].map((x) => f.fnIds.get(x)!)]) {
+      for (const w of ids) if (m.moduleVars.get(w)?.startsWith('texture_')) textures.add(w);
+    }
+  }
   const floats = plan.carried.reduce((a, c) => a + c.floats, 0);
   return {
     cut,
-    firstBytes: bytes(0, cut, []),
-    secondBytes: bytes(cut, m.stmts.length, plan.replay),
+    firstBytes: bytes(plan.first),
+    secondBytes: bytes([...plan.replay, ...plan.second]),
     carried: plan.carried,
     floats,
     targets: Math.ceil(floats / CARRY_PER_TARGET),
     replayed: plan.replay.length,
+    early: plan.first.length - cut,
+    workedOut: [...plan.replay, ...plan.first.slice(cut)].map((i) => m.stmts[i].text.trim().replace(/\s+/g, ' ')),
+    secondTextures: textures.size + 1,
     head: m.stmts[cut].text.trim().replace(/\s+/g, ' ').slice(0, 60),
     plan,
   };
@@ -655,12 +632,13 @@ export function displayCuts(code: string): DisplayCut[] {
 
 /**
  * The cut to use: the one whose LARGER half is smallest, among those that carry no more
- * than `maxTargets` colour targets. The larger half sets the compile time when the two are
- * built side by side, which is the whole point of splitting.
+ * than `maxTargets` colour targets and whose second half has a texture to spare for them
+ * (`TEXTURES_MAX`). The larger half sets the compile time when the two are built side by
+ * side, which is the whole point of splitting.
  */
 export function chooseCut(cuts: DisplayCut[], maxTargets = CARRY_TARGETS_MAX): DisplayCut {
-  const fit = cuts.filter((c) => c.targets <= maxTargets);
-  if (!fit.length) throw new Error(`displaySplit: no cut carries ${maxTargets} targets or fewer`);
+  const fit = cuts.filter((c) => c.targets <= maxTargets && c.secondTextures <= TEXTURES_MAX);
+  if (!fit.length) throw new Error(`displaySplit: no cut carries ${maxTargets} targets or fewer and leaves the second half a texture for them`);
   return fit.reduce((a, b) => (Math.max(b.firstBytes, b.secondBytes) < Math.max(a.firstBytes, a.secondBytes) ? b : a));
 }
 
@@ -673,7 +651,7 @@ export function chooseCut(cuts: DisplayCut[], maxTargets = CARRY_TARGETS_MAX): D
  * channels the budget has, and the second half reads each from the channel it was added to.
  * Every carried value is still computed, written, read and used, so each half compiles the
  * work a real half at that cut would; what is lost is only which number arrives. It exists
- * because the balanced cuts carry 39 to 65 floats (measured 2026-12-25) and WebGPU grants a
+ * because the evenest cuts carry 43 to 51 floats (measured 2026-12-25) and WebGPU grants a
  * pass eight targets, 32 floats, at the very most: without it the cut the plan's 0.6 bar is
  * about could not be built to be timed at all.
  */
@@ -685,8 +663,14 @@ export function splitDisplayWgsl(code: string, cut?: number, maxTargets = CARRY_
   const { plan, ...row } = describe(f, at);
   if (!row.floats) throw new Error(`displaySplit: nothing crosses a cut before statement ${at}`);
   if (row.targets > maxTargets && !fold) throw new Error(`displaySplit: a cut before statement ${at} carries ${row.floats} floats, ${row.targets} targets, over the ${maxTargets} allowed`);
+  if (row.secondTextures > TEXTURES_MAX) throw new Error(`displaySplit: the second half of a cut before statement ${at} samples ${row.secondTextures} textures with the carry's own, over the ${TEXTURES_MAX} a stage has`);
 
-  const scalars = plan.carried.flatMap((c) => f.types.pack(c.type, c.name));
+  // Each value's floats as the first half writes them, and which of them are carried.
+  const packed = plan.carried.map((c) => {
+    const paths = layoutOf(m.structs, c.type);
+    return f.types.pack(c.type, c.name).map((value, k) => ({ value, sent: c.scalars.includes(c.name + paths[k]) }));
+  });
+  const scalars = packed.flat().filter((s) => s.sent).map((s) => s.value);
   const targets = Math.min(row.targets, maxTargets);
   const channels = targets * CARRY_PER_TARGET;
   const folded = scalars.length > channels;
@@ -695,26 +679,32 @@ export function splitDisplayWgsl(code: string, cut?: number, maxTargets = CARRY_
   const before = m.code.slice(0, m.fs.start);
   const after = m.code.slice(m.fs.end);
   const signature = m.code.slice(m.fs.start, m.fs.bodyStart + 1);
-  const stmts = (from: number, to: number) => m.stmts.slice(from, to).map((s) => s.text).join('');
+  const stmts = (which: number[]) => which.map((i) => m.stmts[i].text).join('');
 
   const outFields = Array.from({ length: targets }, (_, i) => `@location(${i}) c${i}: vec4f`).join(', ');
   const writes = Array.from({ length: targets }, (_, i) => `  carryOut.c${i} = vec4f(${written.slice(i * 4, i * 4 + 4).join(', ')});`).join('\n');
-  const first = `${before}struct CarryOut { ${outFields} };\n${signature.replace(/->\s*\w+\s*\{$/, '-> CarryOut {')}${stmts(0, at)}\n  var carryOut: CarryOut;\n${writes}\n  return carryOut;\n}${after}`;
+  const first = `${before}struct CarryOut { ${outFields} };\n${signature.replace(/->\s*\w+\s*\{$/, '-> CarryOut {')}${stmts(plan.first)}\n  var carryOut: CarryOut;\n${writes}\n  return carryOut;\n}${after}`;
 
   // One array texture, a layer per target, and not a texture each: the display already binds
   // sixteen sampled textures, the most a fragment stage is granted by default, and a look's
   // second half that still reads most of them has room for one more binding at best.
   const read = Array.from({ length: scalars.length }, (_, i) => `carry${(i % channels) >> 2}.${'xyzw'[(i % channels) & 3]}`);
   const loads = Array.from({ length: targets }, (_, i) => `  let carry${i} = textureLoad(carryTex, carryAt, ${i}, 0);`).join('\n');
-  const restore = plan.carried.map((c) => {
-    const value = f.types.unpack(c.type, read);
-    return c.global ? `  ${c.name} = ${value};` : `  ${m.stmts[f.locals.get(c.name)!].kind} ${c.name}: ${c.type} = ${value};`;
+  // A float the second half never reads is restored as `UNSENT`, so the value keeps its type.
+  // A `var` the replay has already declared, for an early value of its own that something else
+  // replayed reads (`fuv0`, for `fuvSurf`), is given its carried value rather than declared twice.
+  const replayedDecl = (c: Carried): boolean => !c.global && plan.replay.includes(f.locals.get(c.name)!);
+  const restore = plan.carried.map((c, i) => {
+    const value = f.types.unpack(c.type, packed[i].map((s) => (s.sent ? read.shift()! : UNSENT)));
+    return c.global || replayedDecl(c) ? `  ${c.name} = ${value};` : `  ${m.stmts[f.locals.get(c.name)!].kind} ${c.name}: ${c.type} = ${value};`;
   }).join('\n');
-  const second = `${before}@group(1) @binding(0) var carryTex: texture_2d_array<f32>;\n${signature}${plan.replay.map((i) => m.stmts[i].text).join('')}\n  let carryAt = vec2i(in.pos.xy);\n${loads}\n${restore}${stmts(at, m.stmts.length)}\n}${after}`;
+  const second = `${before}@group(1) @binding(0) var carryTex: texture_2d_array<f32>;\n${signature}${stmts(plan.replay)}\n  let carryAt = vec2i(in.pos.xy);\n${loads}\n${restore}${stmts(plan.second)}\n}${after}`;
 
   // The echo takes the same `loads`, `restore` and `writes` strings the halves were just made
   // from, so what it proves of them it proves of the halves; nothing is written a second way.
-  const echo = folded ? '' : `${before}@group(1) @binding(0) var carryTex: texture_2d_array<f32>;\nstruct CarryOut { ${outFields} };\n${signature.replace(/->\s*\w+\s*\{$/, '-> CarryOut {')}\n  let carryAt = vec2i(in.pos.xy);\n${loads}\n${restore}\n  var carryOut: CarryOut;\n${writes}\n  return carryOut;\n}${after}`;
+  // It replays nothing, so what the replay would have declared is declared for it.
+  const declared = plan.carried.filter(replayedDecl).map((c) => `\n  var ${c.name}: ${c.type};`).join('');
+  const echo = folded ? '' : `${before}@group(1) @binding(0) var carryTex: texture_2d_array<f32>;\nstruct CarryOut { ${outFields} };\n${signature.replace(/->\s*\w+\s*\{$/, '-> CarryOut {')}${declared}\n  let carryAt = vec2i(in.pos.xy);\n${loads}\n${restore}\n  var carryOut: CarryOut;\n${writes}\n  return carryOut;\n}${after}`;
 
   return { ...row, targets, folded, first: stripDeadWgsl(first), second: stripDeadWgsl(second), echo: echo && stripDeadWgsl(echo), statements: m.stmts.length };
 }

@@ -5,7 +5,8 @@ import type { VisualizerSettings } from '../../types';
 /**
  * The soap film's own dials on the phone (PLAN 59-50b), the settings panel's
  * (settings/SpecialSection.tsx) shared, not forked: Film Lamp, Thinner Film,
- * Film Stir and Film Colour, shown while a look's soap film is up.
+ * Film Stir and Film Colour, shown while a soap film is up: over 0.001, the
+ * solver's own word for it, as PhoneSoapStretch beside it asks.
  *
  * Why here and now: the guide said of Film Lamp and Thinner Film that the
  * phone's Sound sheet had them, and it did not; only the remote did. A show
@@ -18,7 +19,7 @@ export function PhoneSoapFilm({ settings, onSetting }: {
   settings: VisualizerSettings;
   onSetting: (patch: Partial<VisualizerSettings>) => void;
 }) {
-  if ((settings.soapFilm ?? 0) < 0.5) return null;
+  if ((settings.soapFilm ?? 0) <= 0.001) return null;
   const lamp = settings.soapFilmLamp ?? 1, thin = settings.soapFilmThin ?? 0;
   const stir = settings.soapFilmStir ?? 1, colour = settings.soapFilmColour ?? 0;
   return (

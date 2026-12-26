@@ -15,7 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var updater: Updater?
     private var awake: NSObjectProtocol?
     /// The Dawn plate's measuring run, when a debug launch asks for one (DawnPlate.swift).
-    private var dawnPlate: AnyObject?
+    private(set) var dawnPlate: AnyObject?
     /// The Design desk's Preview on a second Dawn helper (PLAN 13-native-6c-2), made at the
     /// Preview's first line and kept for the launch; nil until then, and in every launch whose
     /// wall is not under the page.
@@ -152,7 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A Preview helper that ends on its own (status not 0) mid-set: the box has nothing
         // under it, so the page is told in a note that it comes back at the next open.
         plate.onEnded = { [weak show] status in
-            if PlateFallback.step(plate: .draft, status: status, chosen: true) == .previewDown { show?.note(PlateFallback.note(.draft)) }
+            if PlateFallback.step(plate: .draft, status: status, chosen: true) == .previewDown { show?.note(PlateFallback.note(.draft, status: status)) }
         }
         plate.attachUnder(over: wall)
         do {
@@ -214,7 +214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     wall.streamTo(nil)
                     wall.retire()
                     self.dawnPlate = nil
-                    show.takePlateBack(note: PlateFallback.note(.wall))
+                    show.takePlateBack(note: PlateFallback.note(.wall, status: status))
                     // After the page is asked to mount its plate, so the wall it then opens
                     // (the kind the menu chose) finds an engine to paint it.
                     show.plateLeftWall()

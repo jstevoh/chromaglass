@@ -64,14 +64,20 @@ import { rigInTheApp } from './macshell-rig.mjs';
 import { gateCore, gateInTheApp } from './macshell-gate.mjs';
 import { handoverCore } from './macshell-handover.mjs';
 import { plateCore } from './macshell-plate.mjs';
+import { asksCore } from './macshell-plateasks.mjs';
 import { cameraRateCore } from './macshell-camerarate.mjs';
 import { lostCore } from './macshell-lost.mjs';
 import { startsCore } from './macshell-starts.mjs';
+import { rungCore } from './macshell-platerung.mjs';
 import { wallsCore, stageCore, clockCore, pageCore, wallInTheApp } from './macshell-platewall.mjs';
+import { pageAskCore } from './macshell-pageask.mjs';
 import { coveredCore, coveredInTheApp } from './macshell-covered.mjs';
+import { windowedCore, windowedInTheApp } from './macshell-windowed.mjs';
+import { modeChangeCore, modeChangeInTheApp } from './macshell-modechange.mjs';
 import { minuteCore } from './macshell-plateminute.mjs';
 import { projectorCore } from './macshell-projector.mjs';
 import { plateSeenCore } from './macshell-plateseen.mjs';
+import { plateWatchCore } from './macshell-platewatch.mjs';
 import { wallCore, projectorInTheApp } from './macshell-wall.mjs';
 import { showModeCore, showModeOnThisMac } from './macshell-showmode.mjs';
 import { ambientCore, ambientInTheApp } from './macshell-ambient.mjs';
@@ -93,6 +99,10 @@ const NO_BUILD = process.argv.includes('--no-build');
   rig before it. Parts 1 and 2 still run, so the judge's own lines are in the count.
 */
 const COVERED_ONLY = process.argv.includes('--covered');
+/** `--windowed`: of part 3, only the window dragged and minimised (scripts/macshell-windowed.mjs, 13-native-6b-27c, 54n-11g). */
+const WINDOWED_ONLY = process.argv.includes('--windowed');
+/** `--modechange`: only the projector's mode changed under a wall the helper feeds (13-native-1h-2l). It changes a real screen, so no other run does it. */
+const MODECHANGE_ONLY = process.argv.includes('--modechange');
 // How long part 3 streams the plate (scripts/macshell-live.mjs): 10 s in the check, 600 for PLAN 13-native-5's ten minutes.
 const LIVE_SECONDS = (() => { const at = process.argv.indexOf('--live-seconds'); const n = at > 0 ? Number(process.argv[at + 1]) : NaN; return n > 0 ? n : 10; })();
 const isMac = process.platform === 'darwin';
@@ -416,6 +426,26 @@ if (electronApi && nativeApi) {
     check('fingers: anything but a region is refused', probeSays('fingers', '{"op":"other","rects":[]}').stdout.trim() === 'nil'
       && probeSays('fingers', '[1,2]').stdout.trim() === 'nil');
     check('fingers: the batch the app sends is rounded to a hundredth', JSON.stringify(parsed?.batch) === JSON.stringify({ fingers: [{ id: 3, x: 10.12, y: 20.46 }], phase: 'move' }), JSON.stringify(parsed?.batch));
+    /*
+      The pointer's press on its way to the helper (PLAN 13-native-6b-4b, MousePress.swift).
+      What the helper and the page make of the phases is `npm run nativefingers`; this is
+      which phases are sent.
+    */
+    const press = (...events) => { const r = probeSays('mousepress', ...events); try { return JSON.parse(r.stdout); } catch { return { phases: [r.stdout + r.stderr] }; } };
+    for (const [what, events, want, down] of [
+      ['a press on the plate goes as start, moves and end', ['down+plate', 'drag+plate', 'drag+plate', 'up+plate'], 'start move move end', false],
+      ['one that began elsewhere is not the plate\'s when it is dragged onto it', ['down', 'drag+plate', 'up+plate'], '- - -', false],
+      ['dragged off the plate it is silent, comes back, and is let go wherever it ends', ['down+plate', 'drag', 'drag+plate', 'drag', 'up'], 'start - move - end', false],
+      ['with Option it is the closeup\'s camera', ['down+plate+option', 'drag+plate+option', 'up+plate+option'], '- - -', false],
+      ['Option pressed during it changes nothing', ['down+plate', 'drag+plate+option', 'up+plate+option'], 'start move end', false],
+      ['with a finger on the glass it is that finger\'s echo', ['down+plate+fingers', 'drag+plate', 'up+plate'], '- - -', false],
+      ['a finger landing during it cancels it, once', ['down+plate', 'drag+plate+fingers', 'drag+plate', 'up+plate'], 'start cancel - -', false],
+      ['a finger on the glass as it lifts cancels it too', ['down+plate', 'up+plate+fingers'], 'start cancel', false],
+      ['a second press starts afresh after a let-go that never came', ['down+plate', 'down+plate'], 'start start', true],
+    ]) {
+      const got = press(...events);
+      check(`the pointer's press: ${what}`, got.id === -1 && got.phases.join(' ') === want && got.down === down, `${got.phases.join(' ')}, id ${got.id}`);
+    }
     // Compared with keys in order: the app's emit writes them in whatever order its dictionary keeps.
     const plain = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
     const heard = [];
@@ -724,6 +754,13 @@ try {
   check('the plate choice part ran to its end', false, String(err?.stack ?? err));
 }
 
+// ── 2h-1c. a plate the page has closed asks its helper for no frame (scripts/macshell-plateasks.mjs, PLAN 13-native-6c-10) ──
+try {
+  asksCore({ check, root });
+} catch (err) {
+  check('the put-away plate part ran to its end', false, String(err?.stack ?? err));
+}
+
 // ── 2h-1. who says a lost helper, the page or the app over the picture (scripts/macshell-lost.mjs, PLAN 13-native-6b-14n) ──
 try {
   await lostCore({ check, probeSays, scratch, root });
@@ -754,11 +791,23 @@ try {
   check('the plate reading part ran to its end', false, String(err?.stack ?? err));
 }
 
+// ── 2h-3. a helper that answers nothing, an open with no surfaces and a resize that failed: when
+// each is given up, and what the note then says (scripts/macshell-platewatch.mjs, PLAN
+// 13-native-6b-29b, 29h, 27h) ──
+try {
+  plateWatchCore({ check, probeSays, root });
+} catch (err) {
+  check('the silent plate part ran to its end', false, String(err?.stack ?? err));
+}
+
 // ── 2i. which surface the helper draws into next when its frames go to two walls (scripts/macshell-platewall.mjs, PLAN 13-native-1h) ──
 try {
   wallsCore({ check, probeSays });
   stageCore({ check, probeSays, root });
+  // 2i, the same surfaces while the governor holds a lowered rung (13-native-1h-2d).
+  rungCore({ check, probeSays, root });
   clockCore({ check, probeSays, root });
+  pageAskCore({ check, probeSays, root });
   minuteCore({ check, probeSays, root });
   await pageCore({ check, root, scratch });
 } catch (err) {
@@ -770,6 +819,20 @@ try {
   coveredCore({ check });
 } catch (err) {
   check('the covered show\'s judge ran to its end', false, String(err?.stack ?? err));
+}
+
+// ── 2k. the judges of the show window dragged and minimised, against made readings (scripts/macshell-windowed.mjs, PLAN 13-native-6b-27c, 54n-11g) ──
+try {
+  windowedCore({ check });
+} catch (err) {
+  check('the windowed show\'s judges ran to their end', false, String(err?.stack ?? err));
+}
+
+// ── 2l. the judge of the projector's mode changed under a fed wall (13-native-1h-2l) ─────
+try {
+  modeChangeCore({ check });
+} catch (err) {
+  check('the mode change known answers ran to their end', false, String(err?.stack ?? err));
 }
 
 // ── 2i. where View → Projector Drawn by Metal is kept: each data folder's show.json (scripts/macshell-projector.mjs, PLAN 13-native-6g-3) ──
@@ -795,7 +858,7 @@ try {
 
 // ── 2j. Ambient TV's bar on known answers (scripts/macshell-ambient.mjs, PLAN 54n-12) ──
 try {
-  ambientCore({ check });
+  await ambientCore({ check });
   await dawnNodeCore({ check, root });
 } catch (err) {
   check('the ambient part ran to its end', false, String(err?.stack ?? err));
@@ -1056,6 +1119,21 @@ async function litInTheApp() {
 
   const { acquireFilmLock } = await import('./maclock.mjs');
   const release = await acquireFilmLock({ label: 'macshell.mjs (the native app, lit)' });
+  if (WINDOWED_ONLY) {
+    try {
+      await withBuiltDawnNode({ root, note }, () => windowedInTheApp({ ask, check, note, root, byName: true }).catch((err) => check('windowed show: its lines ran to their end', false, String(err?.stack ?? err))));
+    } finally {
+      release();
+      outside.close();
+    }
+    return;
+  }
+  if (MODECHANGE_ONLY) {
+    try {
+      await withBuiltDawnNode({ root, note }, () => modeChangeInTheApp({ ask, check, note, root }).catch((err) => check('mode change: its lines ran to their end', false, String(err?.stack ?? err))));
+    } finally { release(); outside.close(); }
+    return;
+  }
   if (COVERED_ONLY) {
     try {
       await withBuiltDawnNode({ root, note }, () => coveredInTheApp({ ask, check, note, root }).catch((err) => check('covered show: the covered show\'s lines ran to their end', false, String(err?.stack ?? err))));
@@ -1088,12 +1166,14 @@ async function litInTheApp() {
     await rigInTheApp({ ask, check, note, lan }).catch((err) => check('rig: the rig\'s lines ran to their end', false, String(err?.stack ?? err)));
     // Ambient TV's caps read in this app's page (54n-12), as `npm run desktop` reads them in Electron's.
     await ambientInTheApp({ ask, check }).catch((err) => check('ambient TV: the ambient lines ran to their end', false, String(err?.stack ?? err)));
-    // Both helper-plate parts read CG_DAWN_NODE: build.sh's own dawn.node when none is named (13-native-1h-12, macshell-dawnnode.mjs).
+    // The three helper-plate parts read CG_DAWN_NODE: build.sh's own dawn.node when none is named (13-native-1h-12, macshell-dawnnode.mjs).
     await withBuiltDawnNode({ root, note }, async () => {
       // The projector wall under the helper's plate (13-native-1h): a launch of its own, on a Mac that has a dawn.node.
       await wallInTheApp({ ask, check, note, root }).catch((err) => check('plate walls: the wall\'s lines ran to their end', false, String(err?.stack ?? err)));
       // The wall while another app's window covers the show window (13-native-1u): two launches of its own, and a cover app.
       await coveredInTheApp({ ask, check, note, root }).catch((err) => check('covered show: the covered show\'s lines ran to their end', false, String(err?.stack ?? err)));
+      // The show window dragged and in the Dock (13-native-6b-27c, 54n-11g): three launches of its own.
+      await windowedInTheApp({ ask, check, note, root }).catch((err) => check('windowed show: its lines ran to their end', false, String(err?.stack ?? err)));
     });
     // Gate A's own lines (54n-10, 54n-11): kept awake, joined as the display, quits on close. Last, because it closes the show.
     await gateInTheApp({ ask, check }).catch((err) => check('gate: the gate\'s lines ran to their end', false, String(err?.stack ?? err)));

@@ -80,7 +80,20 @@ export const GLARE_CORE_R = 0.006;
 export const GLARE_POWER = 2.25;
 /** Gaussian downsample step std in source texels (> Nyquist so every mip is smooth and isotropic). */
 export const GLARE_SIGMA_STEP = 2.0;
-/** Maximum blurred mip levels in the glare pyramid (fits 3 vec4f uniform slots, up to 8192 px). */
+
+/** One level's share of the glare law, near levels first and then the far ones (`wgsl/glare.ts` reads it too). */
+export const GLARE_WEIGHT_WGSL = /* wgsl */ `
+fn glareWeight(m: i32) -> f32 {
+  var w = array<f32, 12>(
+    U.glareW0.x, U.glareW0.y, U.glareW0.z, U.glareW0.w,
+    U.glareW1.x, U.glareW1.y, U.glareW1.z, U.glareW1.w,
+    U.glareW2.x, U.glareW2.y, U.glareW2.z, U.glareW2.w,
+  );
+  return w[m];
+}
+`;
+
+/** Maximum blurred levels in the glare, near mips and far grids together (they fit 3 vec4f uniform slots). */
 export const GLARE_MAX_MIPS = 12;
 
 export const CAMERA_WGSL = /* wgsl */ `
@@ -91,7 +104,9 @@ ${PHYSICAL_WGSL}
 @group(0) @binding(1) var samp: sampler;
 @group(0) @binding(2) var scene: texture_2d<f32>;   // the plate, drawn
 @group(0) @binding(3) var aux: texture_2d<f32>;     // normal.xy (biased), height, bubble mask
-@group(0) @binding(4) var glare: texture_2d<f32>;   // linear-light Gaussian mip pyramid (PLAN 38q-1b)
+@group(0) @binding(4) var glare: texture_2d<f32>;   // linear-light Gaussian mips, the near glare (PLAN 38q-1b)
+@group(0) @binding(5) var glareVeil: texture_2d<f32>; // the far glare added up, on a grid wider than the frame (38q-1d)
+@group(0) @binding(6) var glareGain: texture_2d<f32>; // one pixel: what the exposure makes good (38q-1d)
 
 fn tex2(t: texture_2d<f32>, uv: vec2f) -> vec4f { return textureSampleLevel(t, samp, uv, 0.0); }
 
@@ -106,12 +121,21 @@ fn loadScene(uv: vec2f, dims: vec2i) -> vec3f {
   return textureLoad(scene, ip, 0).rgb;
 }
 
-fn gatherIrisTap(uvScene: vec2f, off: vec2f, ca: vec2f, stepScale: vec2f, tap: vec2f) -> vec3f {
+/*
+  Axial colour (PLAN 52-9d, src/lib/lensAxial.ts): red, green and blue each have their own focal
+  plane, so one tap is three reads at three radii. The lens holds one iris, so the tap pattern (its
+  polygon, its cat's eye) is laid out once at the widest colour's radius and each colour shrinks it
+  by its own share, rel. With no axial colour every share is 1 and the picture is the old one.
+*/
+fn axialPlanes() -> vec3f { return vec3f(U.axialMm.x, 0.0, U.axialMm.y); }
+fn widest(coc: vec3f) -> f32 { return max(coc.g, max(coc.r, coc.b)); }
+
+fn gatherIrisTap(uvScene: vec2f, off: vec2f, ca: vec2f, stepScale: vec2f, tap: vec2f, rel: vec3f) -> vec3f {
   let o = tap * stepScale;
   return lightIn(vec3f(
-    sampleScene(uvScene + off + ca + o).r,
-    sampleScene(uvScene + off + o).g,
-    sampleScene(uvScene + off - ca + o).b,
+    sampleScene(uvScene + off + ca + o * rel.r).r,
+    sampleScene(uvScene + off + o * rel.g).g,
+    sampleScene(uvScene + off - ca + o * rel.b).b,
   ));
 }
 
@@ -282,15 +306,7 @@ override FLIP_Y: f32 = 1.0;
   return out;
 }
 
-fn glareWeight(m: i32) -> f32 {
-  var w = array<f32, 12>(
-    U.glareW0.x, U.glareW0.y, U.glareW0.z, U.glareW0.w,
-    U.glareW1.x, U.glareW1.y, U.glareW1.z, U.glareW1.w,
-    U.glareW2.x, U.glareW2.y, U.glareW2.z, U.glareW2.w,
-  );
-  return w[m];
-}
-
+${GLARE_WEIGHT_WGSL}
 // Lateral chromatic shift from the glass's Abbe number (PLAN 31f-1, 52-9d).
 fn physicalCa(uvRef: vec2f, off: vec2f) -> vec2f {
   let disp = select(0.0, 1.0 / max(U.abbeV, 1.0), U.caScale > 0.0);
@@ -339,18 +355,24 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
       vig = physicalVig(theta, 0.0);
 
       let zMm = h * ${AUX_HEIGHT_MAX_MM.toFixed(1)};
-      let coc = abs(zMm - U.focus) * U.cocScale;
+      let coc3 = abs(zMm - U.focus - axialPlanes()) * U.cocScale;
+      let coc = widest(coc3);
+      let rel = coc3 / max(coc, 1e-6);
       let r = coc / U.resolution.y;
-      if (coc < 0.35) {
-        col = vec3f(sampleScene(uv + off + ca).r, sampleScene(uv + off).g, sampleScene(uv + off - ca).b);
-      } else {
-        col = vec3f(0.0);
+      // Each colour by its own blur: under a third of a pixel it is sharp, and read between pixels
+      // so its bent and fringed edges are smooth; over that it is the disc, on nearest pixels.
+      // Reading the disc between pixels widens it by up to a pixel, most of a small one (4 mm off
+      // at f/2 and the whole dish: 2.21 px against the law's 1.22, scripts/thinlens.mjs 2), and
+      // choosing for all three by the widest would change green the moment Chromatic left 0.
+      col = vec3f(sampleScene(uv + off + ca).r, sampleScene(uv + off).g, sampleScene(uv + off - ca).b);
+      if (coc >= 0.35) {
+        var disc = vec3f(0.0);
         let dims = vec2i(textureDimensions(scene));
         for (var i = 0; i < 48; i++) {
           let o = DISC48[i] * r * ax;
-          col += lightIn(vec3f(loadScene(uv + off + ca + o, dims).r, loadScene(uv + off + o, dims).g, loadScene(uv + off - ca + o, dims).b));
+          disc += lightIn(vec3f(loadScene(uv + off + ca + o * rel.r, dims).r, loadScene(uv + off + o * rel.g, dims).g, loadScene(uv + off - ca + o * rel.b, dims).b));
         }
-        col = lightOut(col / 48.0);
+        col = select(col, lightOut(disc / 48.0), coc3 >= vec3f(0.35));
       }
     } else {
       let ca = (off * 0.18 + rad * ax * 0.0035 * length(rad)) * U.chromatic;
@@ -403,16 +425,19 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
     let radMm = pUndist * fMm;
     let rImgMm = length(radMm);
     let petzvalCoc = rImgMm * rImgMm * U.petzvalScale;
-    var baseCoc = (zMm - U.focus) * U.cocScale;
+    let dz = zMm - U.focus - axialPlanes();
+    var baseCoc = dz * U.cocScale;
     if (abs(U.tiltRad) > 1e-5 && U.scheimpflugStop > 0.0) {
       let xImg = dot(radMm, U.tiltDir);
       let sinT = sin(U.tiltRad);
       let di = max(fMm * 1.001, U.scheimpflugSi + xImg * sinT);
-      let doDist = max(1.0, (xImg / max(U.scheimpflugM, 1e-4)) * sinT + (U.scheimpflugSo - (zMm - U.focus)));
+      let doDist = max(vec3f(1.0), (xImg / max(U.scheimpflugM, 1e-4)) * sinT + (U.scheimpflugSo - dz));
       let maxRes = max(U.resolution.x, U.resolution.y);
       baseCoc = 0.5 * (fMm / U.scheimpflugStop) * di * (1.0 / di + 1.0 / doDist - 1.0 / fMm) * (maxRes / max(U.sensorWidthMm, 1.0));
     }
-    let coc = abs(baseCoc - petzvalCoc);
+    let coc3 = abs(baseCoc - petzvalCoc);
+    let coc = widest(coc3);
+    let rel = coc3 / max(coc, 1e-6);
     let r = coc / U.resolution.y;
     let squeeze = vec2f(1.0 / sq, 1.0);
 
@@ -459,7 +484,7 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
                   accept = (abs(ur) + sShape) * (abs(ur) + sShape) + ut * ut <= 1.0001;
                 }
                 if (accept) {
-                  col += gatherIrisTap(uvScene, off, ca, stepScale, tap);
+                  col += gatherIrisTap(uvScene, off, ca, stepScale, tap, rel);
                   wSum += 1.0;
                 }
               }
@@ -467,7 +492,7 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
           }
         }
         if (wSum < 0.5) {
-          col = gatherIrisTap(uvScene, off, ca, vec2f(0.0), vec2f(0.0));
+          col = gatherIrisTap(uvScene, off, ca, vec2f(0.0), vec2f(0.0), vec3f(1.0));
           wSum = 1.0;
         }
       } else {
@@ -481,7 +506,7 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
             tap = er * ur + et * ut;
           }
           if (accept) {
-            col += gatherIrisTap(uvScene, off, ca, stepScale, tap);
+            col += gatherIrisTap(uvScene, off, ca, stepScale, tap, rel);
             wSum += 1.0;
           }
         }
@@ -499,8 +524,8 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
   // existing looks stay bit-for-bit. Under Light Physical (PLAN 52-2c) or on
   // physical lens types (lensMode >= 0.5, PLAN 38q-1 / 38q-1b), bloom is the
   // lens's own ISO 9358 veiling-glare spread function on linear light with no
-  // threshold: a separable-Gaussian mip pyramid decoded to linear light via
-  // lightIn before downsampling and weighted by the Student-t scale-mixture of
+  // threshold: separable Gaussians, near ones as mips and far ones on grids
+  // wider than the frame, decoded via lightIn before downsampling and weighted by the Student-t scale-mixture of
   // the power-law GSF, conserving energy via mix(L_direct, L_psf, scatter).
   if (U.bloom > 0.001) {
     if (U.lensMode < 0.5 && !physicalOn()) {
@@ -532,6 +557,11 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
         for (var m = 0; m < nMips; m++) {
           psf += textureSampleLevel(glare, samp, uvScene, f32(m)).rgb * glareWeight(m);
         }
+        // The far levels, already weighted and summed, read off the middle of
+        // a grid wider than the frame; and the exposure that makes good the
+        // light they lost past its edge (wgsl/glare.ts, PLAN 38q-1d).
+        psf += tex2(glareVeil, (uvScene - 0.5) * U.glareFar.zw / U.glareFar.xy + 0.5).rgb;
+        psf *= textureLoad(glareGain, vec2i(0), 0).rgb;
         let scatter = clamp(U.bloom * 0.35, 0.0, 0.85);
         col = lightOut(mix(lin, psf, scatter));
       }
@@ -584,7 +614,8 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
 
 /**
  * Separable Gaussian downsample pass for the camera's veiling-glare pyramid
- * (PLAN 38q-1b). Reads exact texels via textureLoad and decodes Classic
+ * (PLAN 38q-1b), for the near half of its levels; the wide half is in
+ * wgsl/glare.ts, which can see past the frame (38q-1d). Reads exact texels via textureLoad and decodes Classic
  * display values with lightIn before any averaging (DECODE = 1 on the first
  * horizontal pass from scene) so bilinear interpolation never averages encoded
  * sRGB values. Always rendered with FLIP_Y = -1 to keep scene orientation.

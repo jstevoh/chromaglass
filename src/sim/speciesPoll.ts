@@ -101,6 +101,8 @@ export class SpeciesPoller {
 let sampleVx: Float32Array | undefined;
 let sampleVy: Float32Array | undefined;
 let sampleQk = 0;
+/** The plate's velocity readback for `samplePlateWarmth`, set and cleared with them. */
+let sampleHeat: Float32Array | undefined;
 
 function samplePlateVelocity(bx: number, by: number, out: [number, number]): void {
   if (!sampleVx || !sampleVy) { out[0] = 0; out[1] = 0; return; }
@@ -109,6 +111,22 @@ function samplePlateVelocity(bx: number, by: number, out: [number, number]): voi
   const idx = ix + iy * GRID_SIZE;
   out[0] = sampleVx[idx] * sampleQk;
   out[1] = sampleVy[idx] * sampleQk;
+}
+
+/**
+ * Kelvin above the room (`HEAT_ROOM`) at a logical cell: the plate keeps its
+ * temperature in the velocity's z, so it is already in the frame's readback
+ * and costs no read of its own. Read between cells and not at the nearest
+ * one, because what a bubble feels is the DIFFERENCE across it, and a small
+ * bubble's two sides can round to neighbours that hold nearly the same.
+ */
+function samplePlateWarmth(bx: number, by: number): number {
+  if (!sampleHeat) return 0;
+  const x = Math.max(0, Math.min(GRID_SIZE - 1.001, bx)), y = Math.max(0, Math.min(GRID_SIZE - 1.001, by));
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const at = (ix + iy * GRID_SIZE) * 4 + 2, down = at + GRID_SIZE * 4;
+  return (sampleHeat[at] * (1 - fx) + sampleHeat[at + 4] * fx) * (1 - fy)
+    + (sampleHeat[down] * (1 - fx) + sampleHeat[down + 4] * fx) * fy;
 }
 
 /**
@@ -135,11 +153,14 @@ export function stepPlateBubbles(
   sampleVx = lead?.readVx;
   sampleVy = lead?.readVy;
   sampleQk = particleFlowScale(lead, currentSettings);
+  sampleHeat = lead?.gpu?.rbVelView;
+  bubbles.warmth = sampleHeat ? samplePlateWarmth : null;
   try {
     bubbles.step(simStepS, samplePlateVelocity, tiltX, tiltY);
   } finally {
     sampleVx = undefined;
     sampleVy = undefined;
+    sampleHeat = undefined;
   }
   /*
     A bubble is air between the plates: the dye cannot sit under it. On the
@@ -187,14 +208,17 @@ export function stepPlateBubbles(
     A pop used to push the liquid in as well (`popBubble`): an inward kick
     over the pocket's disc plus a swirl whose sign came from the parity of
     its cell, "an annular vortex ring". Between two glasses neither is
-    there. The pocket's air going is a sink with no curl, and the liquid
-    closes in because the squeeze each pocket holds on its footprint (the
-    loop above) stops and the gap the solver sees opens back up to the
-    liquid; the thin gap's own pressure then fills the hole. A swirl that
+    there. The pocket's air going is a sink with no curl. It shuts as fast
+    as its surface can pull the liquid in, and the liquid, still coming when
+    it meets, piles up where the pocket was and comes back down
+    (lib/bubbleClose.ts). The hole reaches the solve as air that shrinks and
+    the pile as the gap it opens (`popsFrom`, the simulation's liftStep), so
+    the projection makes the flow and nothing here kicks it. A swirl that
     turns one way or the other by which cell the pop fell in is no flow a
     pop makes (PLAN 15g-17). The pop events stay on `bubbles.events` for
     the checks that count them; nothing turns them into velocity.
   */
+  if (lead) lead.popsFrom = bubbles;
 }
 
 /**
@@ -205,7 +229,7 @@ export function stepPlateBubbles(
 export function syncBubblesGpu(lead: FluidSimulation | undefined, bubbles: BubbleField): void {
   const gpu = lead?.gpu;
   if (!(gpu instanceof WebGPUFluid)) return;
-  if (bubbles.bubbles.length <= 0 && !gpu.airLive) return;
+  if (bubbles.bubbles.length <= 0 && bubbles.closing.length <= 0 && !gpu.airLive) return;
   const live = Math.min(bubbles.pack(), MAX_BUBBLES);
-  gpu.setBubbles(bubbles.packed, live, 0.25, bubbles.packedFinger);
+  gpu.setBubbles(bubbles.packed, live, 0.25, bubbles.packedFinger, bubbles.packedShape);
 }

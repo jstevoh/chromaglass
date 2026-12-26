@@ -1,5 +1,6 @@
 import { useCallback, useRef, useEffect, type RefObject, type Dispatch, type SetStateAction } from 'react';
 import type { VisualizerSettings } from '../types';
+import type { LookPhase } from '../sim/frameTypes';
 import { clearShowInterval, showNow, showInterval, type ShowIntervalHandle } from '../lib/showClock';
 import { rideSlot, type SettingRide } from '../lib/ride';
 import { lookFadeStep, targetLook, type LaterWrites } from '../lib/lookFade';
@@ -46,7 +47,7 @@ interface LookFadesDeps {
   pinnedPresetId: string | null;
   adoptPreset: (presetId: string) => void;
   visualizerRef: RefObject<LiquidVisualizerHandle | null>;
-  lookPhase: (s: Partial<VisualizerSettings>) => { phaseAmount: number; phaseScale: number; };
+  lookPhase: (s: Partial<VisualizerSettings>) => LookPhase;
   cued: ArmedLook | null;
   fadeSeconds: number;
   userPresetsRef: RefObject<UserPreset[]>;

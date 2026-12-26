@@ -270,10 +270,10 @@ const streams = new Map<string, ReturnType<typeof generator>>();
   of the libraries failed "seed 5 twice is the same" until a new stream took
   its start from here.
 */
-let restarts: { prefix: string; event: string }[] = [];
-const eventFor = (name: string): string => {
-  for (let i = restarts.length - 1; i >= 0; i--) if (name.startsWith(restarts[i].prefix)) return restarts[i].event;
-  return '';
+let restarts: { prefix: string; event: string; seed?: number }[] = [];
+const restartFor = (name: string): { event: string; seed?: number } => {
+  for (let i = restarts.length - 1; i >= 0; i--) if (name.startsWith(restarts[i].prefix)) return restarts[i];
+  return { event: '' };
 };
 
 /**
@@ -312,7 +312,8 @@ export function stream(name: string): Rng {
   let g = streams.get(name);
   if (!g) {
     g = generator(name);
-    g.start(showSeed(), eventFor(name));
+    const from = restartFor(name);
+    g.start(from.seed ?? showSeed(), from.event);
     streams.set(name, g);
   }
   return g.rng;
@@ -335,11 +336,16 @@ export function streamDraws(name: string): number | null {
  * it lays a look (see "Restarting, rather than continuing" above). Returns how
  * many streams it restarted, for the check. A stream first asked for later
  * starts from the same event, as if it had been there to be restarted.
+ *
+ * `fixed` keys them on that number instead of the show's seed, until the next
+ * restart that covers them (PLAN 59-55, lib/openingSame.ts): a look whose
+ * opening is kept the same lays from the same numbers whatever tonight's seed
+ * is. It is the one way a stream runs on another seed, and it lasts one look.
  */
-export function restartStreams(event: string, prefix = ''): number {
-  const seed = showSeed();
+export function restartStreams(event: string, prefix = '', fixed?: number): number {
+  const seed = fixed ?? showSeed();
   restarts = restarts.filter(r => r.prefix !== prefix);
-  restarts.push({ prefix, event });
+  restarts.push(fixed === undefined ? { prefix, event } : { prefix, event, seed: fixed });
   let k = 0;
   for (const [name, g] of streams) {
     if (!name.startsWith(prefix)) continue;

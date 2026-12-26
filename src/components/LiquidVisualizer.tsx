@@ -262,6 +262,8 @@ export const LiquidPlate = forwardRef<LiquidVisualizerHandle, LiquidVisualizerPr
   output = DEFAULT_OUTPUT, tempoRef, soundBindings, onSoundTrigger, onMagnetInHand, onFerrofluidPoured, filmKeep,
 }, ref) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  /** Raised to put a new canvas element on the page, for a worker whose own the browser stopped with the GPU (PLAN 54r-4g). */
+  const [canvasKey, setCanvasKey] = useState(0);
   /** Fixed for the engine's life (App keys the draft), read by the frame loop's one long effect. */
   const isDraftRef = useRef(draft);
   /** Where the intro goes once the plate is on the page: just above the canvas, under everything else in the frame. */
@@ -336,6 +338,7 @@ export const LiquidPlate = forwardRef<LiquidVisualizerHandle, LiquidVisualizerPr
     device: (word) => onDevice(word),
     aim: () => propsRef.current!.onAim,
     pinch: () => propsRef.current!.onPinchZoom,
+    canvas: () => setCanvasKey((k) => k + 1),
   }, { acts: film.acts, boxes: state }, draft) : null)[0];
   const { inbox, emit, liveHeard, staged } = usePlateInbox({ spinVelRef, renderingRef, handedRef, lastFlickRef }, {
     audioData, hear, heardNews, settings, seedCount, clearTrigger, drainTrigger, spinFlick, activeLayer, selectedLiquid, activeTool, toolAmount,
@@ -497,6 +500,10 @@ export const LiquidPlate = forwardRef<LiquidVisualizerHandle, LiquidVisualizerPr
     */
   }, [noise2D, glEpoch]);
 
+  // The new element goes to the same worker (PLAN 54r-4g): not through the mount above, which would close it, and its
+  // liquid with it, to open another.
+  useLayoutEffect(() => { if (canvasKey) workerPlate?.renew(canvasRef.current); }, [canvasKey, workerPlate]);
+
   return (
     <div
       // No transition on the box.
@@ -530,6 +537,7 @@ export const LiquidPlate = forwardRef<LiquidVisualizerHandle, LiquidVisualizerPr
       data-hidden={hidden ? 'true' : undefined}
     >
       <canvas
+        key={canvasKey}
         ref={canvasRef}
         // No browser gestures on the glass. A finger on the plate is a hand
         // in the liquid; left to the browser, two of them zoomed the page, a
@@ -554,7 +562,7 @@ export const LiquidPlate = forwardRef<LiquidVisualizerHandle, LiquidVisualizerPr
         <NeedsWebGpu
           failure={gpuFailure.failure}
           onRetry={() => {
-            // A worker's plate is built again in the worker: its canvas is already there (PLAN 50d-5e).
+            // A worker's plate is built again in the worker, which asks for a new canvas to build it on (PLAN 50d-5e, 54r-4g).
             if (workerPlate) { setGlLost(true); setGpuFailure(null); workerPlate.retry(); return; }
             recoveryTriesRef.current = 0;
             gpuSupportedRef.current = null;

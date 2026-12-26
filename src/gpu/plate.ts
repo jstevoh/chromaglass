@@ -39,6 +39,7 @@ import { drawRings } from './ringDraw';
 import type { TankPlateField } from './tankPlate';
 import type { FaradayField } from './faraday';
 import { type LumiaGrid, makeLumiaGrid, prepareLumia, throwLumia } from './lumia';
+import { type BubbleCausticHold, emptyBubbleCaustic, holdBubbleCaustic, prepareBubbleCaustic } from './bubbleCaustic';
 import { type FaradayCausticHold, holdFaradayCaustic, prepareFaradayCaustic } from './faradayCaustic';
 import { PlateCaustics, causticDz } from './caustic';
 import { PlateSurface } from './surface';
@@ -217,8 +218,8 @@ function deriveRecipe(device: GPUDevice): RenderRecipe {
   });
 }
 
-function displayName(format: GPUTextureFormat, toTexture: boolean, aux = false, mask = WHOLE_DISPLAY, share = false): string {
-  return `display ${format}${toTexture ? ' flipped' : ''}${aux ? ' aux' : ''}${share ? ' share' : ''}${mask === WHOLE_DISPLAY ? '' : ` lean ${mask.toString(36)}`}`;
+function displayName(format: GPUTextureFormat, toTexture: boolean, aux = false, mask = WHOLE_DISPLAY, share = false, spec = false): string {
+  return `display ${format}${toTexture ? ' flipped' : ''}${aux ? ' aux' : ''}${share ? ' share' : ''}${spec ? ' spec' : ''}${mask === WHOLE_DISPLAY ? '' : ` lean ${mask.toString(36)}`}`;
 }
 
 /*
@@ -230,12 +231,13 @@ function displayName(format: GPUTextureFormat, toTexture: boolean, aux = false, 
 */
 /** The display under the focus pass: half floats, flipped, the aux, and B's share; lean or whole. */
 const focusName = (mask = WHOLE_DISPLAY) => displayName(FOCUS_SCENE_FORMAT, true, true, mask, true);
-/** The display under the lens pass (glitter, the side lamp): its half-float picture, flipped, the aux; lean or whole (PLAN 19ak-26b). */
-const lensSceneName = (mask = WHOLE_DISPLAY) => displayName(GLINT_SCENE_FORMAT, true, true, mask);
+/** The display under the lens pass (glitter, the side lamp, specular highlights): its half-float picture, flipped, the aux, and the specular target (PLAN 19ak-26b, 47d-2). */
+const lensSceneName = (mask = WHOLE_DISPLAY) => displayName(GLINT_SCENE_FORMAT, true, true, mask, false, true);
 
-function displayRecipe(device: GPUDevice, format: GPUTextureFormat, toTexture: boolean, aux = false, mask = WHOLE_DISPLAY, share = false): RenderRecipe {
+function displayRecipe(device: GPUDevice, format: GPUTextureFormat, toTexture: boolean, aux = false, mask = WHOLE_DISPLAY, share = false, spec = false): RenderRecipe {
   return (module) => {
     const code = leanDisplayWgsl(plateWgsl(DISPLAY_MAIN), mask);
+    const constants = toTexture || spec ? { ...(toTexture ? { FLIP_Y: -1 } : {}), ...(spec ? { SPEC_OUT: 1 } : {}) } : undefined;
     return {
       layout: device.createPipelineLayout({
         bindGroupLayouts: [layoutFromWgsl(device, code, 'display', GPUShaderStage.FRAGMENT)],
@@ -244,8 +246,12 @@ function displayRecipe(device: GPUDevice, format: GPUTextureFormat, toTexture: b
       fragment: {
         // The fragment stage needs to know too: an override is set per stage,
         // and without it the fragment read FLIP_Y as 1 on both paths.
-        module: module(code), entryPoint: 'fs', constants: toTexture ? { FLIP_Y: -1 } : undefined,
-        targets: [{ format }, ...(aux ? [{ format: 'rgba8unorm' as GPUTextureFormat }] : []), ...(share ? [{ format: FOCUS_SHARE_FORMAT }] : [])],
+        module: module(code), entryPoint: 'fs', constants,
+        targets: [
+          { format },
+          ...(aux ? [{ format: 'rgba8unorm' as GPUTextureFormat }] : []),
+          ...(share ? [{ format: FOCUS_SHARE_FORMAT }] : spec ? [{ format: GLINT_SCENE_FORMAT }] : []),
+        ],
       },
       primitive: { topology: 'triangle-list' as GPUPrimitiveTopology },
     };
@@ -393,7 +399,7 @@ export class WebGPUPlate {
   private keptState: {
     pipeName: string; sourceVer: number;
     causticLight: GPUBuffer | null; surfaceBuf: GPUBuffer | null; oilBuf: GPUBuffer | null; hasOil: boolean; foamBuf: GPUBuffer | null;
-    soap: GPUBuffer | null; airGeoData: GPUBuffer | null; faradayEta: GPUBuffer | null; glowLight: GPUBuffer | null;
+    soap: GPUBuffer | null; airGeoData: GPUBuffer | null; bubbleLit: GPUBuffer | null; faradayEta: GPUBuffer | null; glowLight: GPUBuffer | null;
     ringArgs: GPUBuffer | null; ringBeads: GPUBuffer | null; ringTiles: GPUBuffer | null;
     count: number; dyes: GPUTexture[]; vels: GPUTexture[]; deriveds: GPUTexture[];
     grains: (GPUTexture | null)[]; parts: (GPUTexture | null)[]; airs: (GPUTexture | null)[]; views: (GPUTexture | null)[];
@@ -405,6 +411,7 @@ export class WebGPUPlate {
   /** Checks only (lab.holdSurface): Physical with no surface written, so a check of the tone path sees Classic's geometry on both sides. */
   surfaceHeld = false;
   private readonly foam: FoamHold = { fs: null, buf: null };
+  private readonly bubbleCaustic: BubbleCausticHold = emptyBubbleCaustic();
   private readonly faradayCaustic: FaradayCausticHold = { buf: null, args: null, n: 0, gain: -1 };
 
   /**
@@ -436,8 +443,8 @@ export class WebGPUPlate {
         out.push(item);
       }
     };
-    const pushDisplay = (f: GPUTextureFormat, toTexture: boolean, aux: boolean, mask: number, share: boolean, later: boolean) => {
-      push(cache.renderPrep(displayName(f, toTexture, aux, mask, share), displayRecipe(device, f, toTexture, aux, mask, share), later));
+    const pushDisplay = (f: GPUTextureFormat, toTexture: boolean, aux: boolean, mask: number, share: boolean, later: boolean, spec = false) => {
+      push(cache.renderPrep(displayName(f, toTexture, aux, mask, share, spec), displayRecipe(device, f, toTexture, aux, mask, share, spec), later));
     };
     const camFormat = sceneFormat(open.physical, open.camera, format, picture);
     // The post chain's picture is what the plate draws into for film stock, video feedback, an analogue video fault, gels on the glass and a slit-scan camera (post.ts), the five that hold a chain from the first frame.
@@ -456,6 +463,7 @@ export class WebGPUPlate {
       ...PlateCaustics.prepare(cache, device),
       ...PlateSurface.prepare(cache),
       ...prepareFaradayCaustic(cache, open),
+      ...prepareBubbleCaustic(device, cache),
       ...prepareLumia(cache, open),
       cache.renderPrep('derive', deriveRecipe(device)),
       ...BeadMask.prepare(cache),
@@ -463,7 +471,7 @@ export class WebGPUPlate {
     // Passes active on the opening look (lens / focus) queue their lean scene
     // display and pass pipelines first behind the show before unused whole variants.
     if (open.lens) {
-      if (open.display !== WHOLE_DISPLAY) pushDisplay(GLINT_SCENE_FORMAT, true, true, open.display, false, true);
+      if (open.display !== WHOLE_DISPLAY) pushDisplay(GLINT_SCENE_FORMAT, true, true, open.display, false, true, true);
       push(...PlateGlint.prepare(cache, device, format, picture));
     }
     if (open.focus) {
@@ -472,7 +480,7 @@ export class WebGPUPlate {
     }
     if (open.display !== WHOLE_DISPLAY) pushDisplay(targetFormat, targetTex, targetAux, WHOLE_DISPLAY, false, true);
     pushDisplay(format, false, false, WHOLE_DISPLAY, false, true);
-    if (format !== GLINT_SCENE_FORMAT) pushDisplay(GLINT_SCENE_FORMAT, true, true, WHOLE_DISPLAY, false, true);
+    if (format !== GLINT_SCENE_FORMAT) pushDisplay(GLINT_SCENE_FORMAT, true, true, WHOLE_DISPLAY, false, true, true);
     pushDisplay(FOCUS_SCENE_FORMAT, true, true, WHOLE_DISPLAY, true, true);
     for (const f of [...new Set([format, picture])]) pushDisplay(f, true, false, WHOLE_DISPLAY, false, true);
     pushDisplay(format, true, true, WHOLE_DISPLAY, false, true);
@@ -774,24 +782,28 @@ export class WebGPUPlate {
     if (!projLensWanted && this.projLens.holding) this.projLens.release();
     const downstreamFmt = projLensOn ? PROJECTOR_LENS_FORMAT : format;
     const downstreamToTex = projLensOn ? true : toTexture;
+    const soft = PlateFocus.wanted(this.pack);
     const wanted = PlateGlint.wanted(this.pack);
+    const foamMix = this.pack.scalar('foamOptics') > 0.001 ? fields[0].mix : null;
+    const specWanted = !soft && PlateGlint.highlightsWanted(this.pack, !!foamMix);
+    const passWanted = wanted || specWanted;
+    const runSpec = this.pack.scalar('sideLight') > 0 || specWanted;
     /*
       The satellites alone under a soft projector (PLAN 47b-8 with 47b-11):
       the focus pass draws the frame and lays them (glint satellitesInto), so
       a look with a back foam keeps its blur; with Glitter or Side Light up
       too, the lens pass takes the frame as it always has.
     */
-    const satsOnly = wanted && PlateFocus.wanted(this.pack) && !PlateGlint.wanted(this.pack, false);
-    const lensPipe = wanted && !satsOnly
-      && this.glint.ready(downstreamFmt, downstreamToTex, this.pack.scalar('glitter') > 0.001, this.pack.scalar('satellites') > 0.001)
-      ? this.sceneDisplayFor(this.pack.bytes, lensSceneName, GLINT_SCENE_FORMAT, false) : null;
+    const satsOnly = wanted && soft && !PlateGlint.wanted(this.pack, false);
+    const lensPipe = passWanted && !satsOnly
+      && this.glint.ready(downstreamFmt, downstreamToTex, this.pack.scalar('glitter') > 0.001, this.pack.scalar('satellites') > 0.001, runSpec)
+      ? this.sceneDisplayFor(this.pack.bytes, lensSceneName, GLINT_SCENE_FORMAT, false, true) : null;
     const lensOn = !!lensPipe;
-    // Both dials back at 0: the pass's pictures and flakes go (a 4K frame's two are about 100 MB).
-    if (!wanted && this.glint.holding) this.glint.release();
+    // Dials back at 0 (and no highlights): the pass's pictures and flakes go (a 4K frame's are tens of MB).
+    if (!passWanted && this.glint.holding) this.glint.release();
     // Each projector's focus (gpu/focus.ts, PLAN 51b), which lays the finish.
     // B's own light: a second projector's, or a deeper layer's under the ring (lib/backDepth.ts).
     const two = this.pack.scalar('projA', 3) > 0.5 || this.pack.scalar('backRing') > 0.5;
-    const soft = PlateFocus.wanted(this.pack);
     const focusPipe = soft && !lensOn && !fields[0]?.tank && this.focus.ready(downstreamFmt, downstreamToTex, two)
       ? this.sceneDisplayFor(this.pack.bytes, focusName, FOCUS_SCENE_FORMAT, true) : null;
     const focusOn = !!focusPipe;
@@ -1014,11 +1026,14 @@ export class WebGPUPlate {
 
     // Foam Optics' surface, from the lead plate's oil (PLAN 47b-12, gpu/foamSurface.ts).
     holdFoamSurface(this.device, this.disposer, this.pipelines, encoder, this.foam,
-      this.pack.scalar('foamOptics') > 0.001 ? fields[0].mix : null, this.pack.scalar('foamBorder') * FOAM_BORDER_MAX);
+      foamMix, this.pack.scalar('foamBorder') * FOAM_BORDER_MAX);
     // Faraday waves' forward ray-map caustic (PLAN 48f-11, gpu/faradayCaustic.ts), then the lumia's light off its bent metal (PLAN 59-36, gpu/lumia.ts).
     holdFaradayCaustic(this.device, this.disposer, this.pipelines, encoder, this.faradayCaustic,
       fields[0].faraday?.eta, fields[0].faraday?.n ?? 0, this.pack.scalar('faraday'), fields[0].dishMetres);
     throwLumia(this.device, this.pipelines, encoder, this.lumiaGrid, this.pack.scalar('lumia'), this.pack.scalar('resolution', 0) / Math.max(1, this.pack.scalar('resolution', 1)), this.pack.scalar('lumiaSeconds'));
+    // The lamp's light as each bubble bends it, where the lens is focused past the liquid (PLAN 38h-16ap, gpu/bubbleCaustic.ts).
+    holdBubbleCaustic(this.device, this.disposer, this.pipelines, encoder, this.bubbleCaustic, fields[0].airGeo, fields[0].view,
+      this.pack.scalar('bubbleStrength') > 0.001 ? this.pack.scalar('bubbleThrow') : 0, this.pack.scalar('bubbleNa'));
 
     // ── Display ─────────────────────────────────────────────────────
 
@@ -1038,8 +1053,8 @@ export class WebGPUPlate {
     if (aux && drawTank(this.device, this.pipelines, encoder, target, aux, tank, size, timestamps, toTexture, format, this.trackBuf)) return;
     const downstreamTarget = projLensOn ? this.projLens.sceneView(size.width, size.height) : target;
     if (lensOn && aux && this.aux) {
-      this.display(encoder, this.glint.sceneView(size.width, size.height), aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, true, GLINT_SCENE_FORMAT, { pipe: lensPipe! });
-      this.glint.run(encoder, downstreamTarget, downstreamToTex, downstreamFmt, this.pack, this.uniformBuffer, this.sampler, this.aux, this.layers[0].vel, this.source('mark'), fields[0].view ?? this.blankU, fields[0].air ?? this.blank);
+      this.display(encoder, this.glint.sceneView(size.width, size.height), aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, true, GLINT_SCENE_FORMAT, { view: this.glint.specView(size.width, size.height), pipe: lensPipe! });
+      this.glint.run(encoder, downstreamTarget, downstreamToTex, downstreamFmt, this.pack, this.uniformBuffer, this.sampler, this.aux, this.layers[0].vel, this.source('mark'), fields[0].view ?? this.blankU, fields[0].air ?? this.blank, runSpec);
       if (projLensOn) this.projLens.run(encoder, target, toTexture, format, this.pack, this.uniformBuffer, this.sampler, this.source('mark'), lensFinish);
       return;
     }
@@ -1233,7 +1248,7 @@ export class WebGPUPlate {
     if (!st) {
       st = {
         pipeName: '', sourceVer: -1, causticLight: null, surfaceBuf: null, oilBuf: null, hasOil: false, foamBuf: null,
-        soap: null, airGeoData: null, faradayEta: null, glowLight: null, ringArgs: null, ringBeads: null, ringTiles: null,
+        soap: null, airGeoData: null, bubbleLit: null, faradayEta: null, glowLight: null, ringArgs: null, ringBeads: null, ringTiles: null,
         count: 0, dyes: [], vels: [], deriveds: [], grains: [], parts: [], airs: [], views: [],
         words: new Uint32Array(this.packWords.length), valid: false,
       };
@@ -1260,7 +1275,7 @@ export class WebGPUPlate {
       && st.pipeName === pipeName && st.sourceVer === this.sourceVer
       && st.causticLight === this.causticLight && st.surfaceBuf === this.surfaceBuf
       && st.hasOil === hasOil && st.oilBuf === oilBuf && st.foamBuf === this.foam.buf && st.soap === soap
-      && st.airGeoData === airGeoData && st.faradayEta === faradayEta && st.glowLight === glowLight
+      && st.airGeoData === airGeoData && st.bubbleLit === this.bubbleCaustic.lit && st.faradayEta === faradayEta && st.glowLight === glowLight
       && st.ringArgs === ringArgs && st.ringBeads === ringBeads && st.ringTiles === ringTiles
       && st.count === n;
     for (let i = 0; same && i < n; i++) {
@@ -1278,7 +1293,7 @@ export class WebGPUPlate {
     st.pipeName = pipeName; st.sourceVer = this.sourceVer;
     st.causticLight = this.causticLight; st.surfaceBuf = this.surfaceBuf;
     st.hasOil = hasOil; st.oilBuf = oilBuf; st.foamBuf = this.foam.buf; st.soap = soap;
-    st.airGeoData = airGeoData; st.faradayEta = faradayEta; st.glowLight = glowLight;
+    st.airGeoData = airGeoData; st.bubbleLit = this.bubbleCaustic.lit; st.faradayEta = faradayEta; st.glowLight = glowLight;
     st.ringArgs = ringArgs; st.ringBeads = ringBeads; st.ringTiles = ringTiles;
     st.count = n;
     for (let i = 0; i < n; i++) {
@@ -1376,7 +1391,8 @@ export class WebGPUPlate {
       parts(0), parts(1), air(0), air(1), view(0),
       soap ?? this.blankStore, (soap && this.soapLut) || this.blankSoapLut,
       // The lead plate's bubbles as its air was stamped (38h-15); per-pixel oil dye (47z-1b) in slot 21.
-      fields[0].airGeo?.data ?? this.blankList, hasOil ? this.oilBuf! : this.blankStore,
+      // With the bubbles' landed light laid inside it when the lens is off the liquid (38h-16ap).
+      this.bubbleCaustic.lit ?? fields[0].airGeo?.data ?? this.blankList, hasOil ? this.oilBuf! : this.blankStore,
       // The rings' list the beads' mask was drawn from, read at the screen's resolution (38h-17).
       rings?.args ?? this.blankBeadArgs, rings?.beads ?? this.blankBeads, rings?.tiles ?? this.blankList,
       // The shaken dish's standing waves' caustic light (48f, 48f-11), the front plate's alone.
@@ -1403,13 +1419,13 @@ export class WebGPUPlate {
    * leandisplay` reads the display that drew: before 19ak-26b the lens pass's
    * draw left the name of the draw before it there.
    */
-  private sceneDisplayFor(bytes: ArrayBuffer, nameOf: (mask?: number) => string, format: GPUTextureFormat, share: boolean): GPURenderPipeline | null {
+  private sceneDisplayFor(bytes: ArrayBuffer, nameOf: (mask?: number) => string, format: GPUTextureFormat, share: boolean, spec = false): GPURenderPipeline | null {
     const lean = leans.get(this.device);
     const behind = this.pipelines.isBehind || lean?.mode === 'behind';
     const get = (mask: number) => {
       const name = nameOf(mask);
       const pipe = behind && !this.pipelines.hasRender(name, mask === WHOLE_DISPLAY) ? null
-        : this.pipelines.renderPipeline(name, displayRecipe(this.device, format, true, true, mask, share));
+        : this.pipelines.renderPipeline(name, displayRecipe(this.device, format, true, true, mask, share, spec));
       if (pipe) lastDisplay = name;
       return pipe;
     };
