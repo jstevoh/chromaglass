@@ -12,7 +12,7 @@ which is why no amount check ever saw it.
 What a cell hands on is what it holds plus what comes in, over the room it has, and what comes in
 is its neighbours' answer to the same question. That is now solved as such before each carry
 (`src/gpu/fluid/airDonor.ts`, `src/gpu/wgsl/fluid/airDonor.ts`): eight-cell tiles, each settled in
-place in one pass, and as many passes as the widest bubble's radius crosses tiles. Every step of
+place in one pass, and as many passes as the widest bubble's radius crosses tiles along their diagonal. Every step of
 it is a lower bound that only rises, so a pass too few is pale and never makes colour. Tiles with
 no air in them stop at once. The dye, the oil and the chemistry's fields all ask it, and so does
 the old plate (Thin Gap off), whose faces landed the same evening (38h-16ag). `airShed`, the
@@ -27,6 +27,7 @@ kernel that handed the left-over colour to the rim afterwards, is gone: nothing 
 | `donor`, left in a whole bubble, radius 0.05 and 0.08 | 0.008, 0.034 | 0.001, 0.002 | 0.02 |
 | `donor`, the pool after a pop, radius 0.05 | 0.60 to 1.07 | 0.989 to 1.003 | 0.95 to 1.05 |
 | `donor`, the same, radius 0.08 | 0.53 to 1.09 | 0.973 to 1.005 | 0.95 to 1.05 |
+| a bubble of radius 0.3 (38 cells) popped: the worst cell against a solve run far longer | 0.63 | 0.0003 | 0.01 |
 | `maze`, over what the colour's own carry leaves | 0.0315 | 0.001 | 0.011 |
 
 The three lines were owed and now hold the build.
@@ -34,10 +35,18 @@ The three lines were owed and now hold the build.
 ## Found
 
 - **15g-8f-2 What the solve costs on a real GPU.** The passes grow with the widest bubble: two for
-  a bubble up to eight cells, sixteen for one of 115 cells at 384², per field per substep. A cloud
+  a bubble up to about five and a half cells, four at eight, eight at 38, twenty-two for one of
+  115 cells at 384², per field per substep. A cloud
   session has no GPU to time it on. The reading is asked for in
   `docs/plan/needs/15g-8f-2-donor-solve-cost-mac.md`; if it is dear, the tiles with air in them can
   be listed once and dispatched alone.
+- **15g-8f-3 A pool that covers the plate loses colour while a big bubble is held in it.** Radius
+  0.3 in a pool to the walls: 8.5% of the colour goes over the sixty steps of the hold, the same on
+  main and here. Why was not looked into.
+- **15g-8f-4 A very big bubble's popped hole is rich at its very centre.** Radius 0.3, popped in one
+  step: the few cells at the middle come back at up to 1.45 of the pool with the solve finished,
+  where the old carry left a wide middle 10 to 20% short inside a rich ring. More passes do not
+  change it. Why was not looked into, nor whether a look ever pops one that big at once.
 
 ## Notes
 

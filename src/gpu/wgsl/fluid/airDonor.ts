@@ -57,10 +57,13 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }
 
 /**
- * Turns the checkerboard takes in a tile each pass. Colour moves one cell a turn, so this many
- * cross the tile's eight cells from whichever colour they start on.
+ * Turns the checkerboard takes in a tile each pass. Colour moves one cell a turn and crosses edges,
+ * never corners, so from one corner of the tile's eight cells to the other is fourteen moves, and one
+ * more for whichever colour it starts on. Nine, enough straight across, left a bubble of 38 cells
+ * radius up to 0.05 of the pool from the finished answer on its diagonals however its passes were
+ * counted (fluid/airDonor.ts); with fifteen it is within 0.0003.
  */
-const TILE_TURNS = 9;
+const TILE_TURNS = 15;
 
 /** One tile deeper: a film's colour with what its neighbours hand it, those outside the tile as the last pass had them. */
 export function airDonorStep(planned: boolean, split: boolean): string {

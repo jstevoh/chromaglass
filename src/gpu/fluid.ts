@@ -1685,9 +1685,9 @@ export class WebGPUFluid extends FluidAirCarry {
    * all round, so how much was these twelve is not known). A show that
    * opened with Thin Gap off and never turns it on should not pay for it;
    * one that turns it on runs the old way for as long as its compiles take
-   * (fifteen with the carries' substeps and their plan: about three and a
-   * half seconds at prepare.ts's 0.23 s each on CI's Mac), rather than
-   * stopping on the frame to build them.
+   * (twenty, five of them the donor solve's: about 4.6 s at prepare.ts's
+   * 0.23 s each on CI's Mac), rather than stopping on the frame to build
+   * them.
    */
   prepareThinGap(): Promise<void> {
     if (!this.hsBuilding) {

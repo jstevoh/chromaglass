@@ -17,17 +17,23 @@ import { FluidFields } from './fields';
 
 /** Cells across the tile one pass of the solve follows incoming colour through. */
 const TILE = 8;
-/** Passes for air that comes as a texture with no radii to go by (the boil's vapour): bubbles up to sixteen cells deep. */
+/** Passes for air that comes as a texture with no radii to go by (the boil's vapour): enough for bubbles up to five cells in radius. */
 const PASSES_NO_LIST = 2;
 
 /**
  * Passes that take colour from a bubble's rim to its middle: the tiles its
- * radius crosses, and one for where the tiles' edges happen to fall. Always
- * even, so the answer ends in the first texture of the pair whatever the
- * count is, and the carries' bind groups need not know it.
+ * radius crosses, and one for where the tiles' edges happen to fall. Colour
+ * crosses cells' edges and never their corners, so along a diagonal it walks
+ * the two sides of the square, root two times the radius, and that is the
+ * distance to count. By the radius alone a bubble of 38 cells stopped short on
+ * its diagonals: one step after it popped 292 cells were more than 0.01 from
+ * the finished answer, the worst by 0.19 of the pool; counted this way, with
+ * the turns a tile needs (wgsl/fluid/airDonor.ts), the worst is 0.0003.
+ * Always even, so the answer ends in the first texture of the pair whatever
+ * the count is, and the carries' bind groups need not know it.
  */
 export function donorPasses(widest: number, grid: number): number {
-  const passes = widest > 0 ? Math.ceil((widest * grid) / TILE) + 1 : PASSES_NO_LIST;
+  const passes = widest > 0 ? Math.ceil((widest * grid * Math.SQRT2) / TILE) + 1 : PASSES_NO_LIST;
   return 2 * Math.ceil(passes / 2);
 }
 
@@ -42,9 +48,11 @@ export class FluidAirDonor extends FluidFields {
 
   /** The two kernels the old plate's carry solves with: whole fields, and a fraction its args already hold. */
   static readonly KEPT_DONOR = ['airDonorStart', 'airDonorThin'];
+  /** Every kernel of the solve: the thin gap's carries use them all. */
+  static readonly ALL_DONOR = ['airDonorStart', 'airDonorStartSplit', 'airDonorSub', 'airDonorSubSplit', 'airDonorThin'];
 
   /** Whether the kernels of the solve are built (asking builds them): a carry takes the air only then. */
-  protected donorReady(names = ['airDonorStart', 'airDonorStartSplit', 'airDonorSub', 'airDonorSubSplit', 'airDonorThin']): boolean {
+  protected donorReady(names = FluidAirDonor.ALL_DONOR): boolean {
     let all = true;
     for (const n of names) all = !!this.donorPipe(n) && all;
     return all;
@@ -90,26 +98,34 @@ export class FluidAirDonor extends FluidFields {
     this.donorOf(which);
     const tex = this.donorTex;
     const own = 2 * which;
-    const last = oil ? [oil] : [];
     let at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'air donor'), args), src), tex[own]);
     at = this.groupAt(this.groupAt(at, air[0]), oil ?? 'whole');
-    const go = (pipe: GPUComputePipeline, key: number, bind: () => GPUTexture[] | (GPUTexture | GPUBuffer)[]) => {
-      const node = this.groupAt(at, key);
-      pass.setPipeline(pipe);
-      pass.setBindGroup(0, node.group ??= bindGroup(this.device, pipe, bind()));
-      if (indirect === undefined) {
-        const w = Math.ceil(this.N / TILE);
-        pass.dispatchWorkgroups(w, w);
-      } else {
-        pass.dispatchWorkgroupsIndirect(this.carryInd!, indirect);
-      }
-    };
-    go(start, 0, () => [this.sim, args, src, air[2], tex[own], tex[own + 1], ...last]);
+    // The lists of what a pass binds are made only while its group is: this runs for every field of every substep, and from the second frame on it makes nothing.
+    const first = this.groupAt(at, 0);
+    first.group ??= bindGroup(this.device, start, oil ? [this.sim, args, src, air[2], tex[own], tex[own + 1], oil] : [this.sim, args, src, air[2], tex[own], tex[own + 1]]);
+    this.donorPass(pass, start, first.group, indirect);
     const passes = donorPasses(this.air.widest, this.N);
     for (let s = 0; s < passes; s++) {
-      const from = tex[own + s % 2], to = tex[own + 1 - s % 2];
       // Every other pass reads and writes the same pair, so two groups serve any depth.
-      go(step, 1 + s % 2, () => [this.sim, args, src, air[0], air[1], air[2], air[3], from, to, ...(planned ? [this.carrySub!] : []), ...last]);
+      const node = this.groupAt(at, 1 + s % 2);
+      if (!node.group) {
+        const list: (GPUTexture | GPUBuffer)[] = [this.sim, args, src, air[0], air[1], air[2], air[3], tex[own + s % 2], tex[own + 1 - s % 2]];
+        if (planned) list.push(this.carrySub!);
+        if (oil) list.push(oil);
+        node.group = bindGroup(this.device, step, list);
+      }
+      this.donorPass(pass, step, node.group, indirect);
+    }
+  }
+
+  private donorPass(pass: GPUComputePassEncoder, pipe: GPUComputePipeline, group: GPUBindGroup, indirect?: number): void {
+    pass.setPipeline(pipe);
+    pass.setBindGroup(0, group);
+    if (indirect === undefined) {
+      const w = Math.ceil(this.N / TILE);
+      pass.dispatchWorkgroups(w, w);
+    } else {
+      pass.dispatchWorkgroupsIndirect(this.carryInd!, indirect);
     }
   }
 }

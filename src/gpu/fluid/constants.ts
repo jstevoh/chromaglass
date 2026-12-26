@@ -136,7 +136,7 @@ export const THIN_GAP_THICKNESS = 0.45;
 export const FERRO_NU = 5e-6;
 /** The thin gap's kernels (wgsl/thinGap.ts): built before the opening's first step, or when first turned on in a show that opened without it. */
 export const THIN_GAP_KERNELS = ['hsBody', 'hsPrep', 'hsDivergence', 'hsWarm', 'hsKrylov', 'hsSmooth', 'hsCoarsen', 'hsRestrict', 'hsProlong', 'hsTail', 'hsGradient', 'carryCourant', 'carryClamped', 'heatPack'];
-/** Air-give and ferrofluid face-build kernels built behind the show (unless the opening asks for ferrofluid). */
+/** Air-give, its donor solve and ferrofluid face-build kernels, built behind the show (unless the opening asks for ferrofluid). */
 export const THIN_GAP_LATER_KERNELS = ['airGiveSub', 'airGiveThin', 'airDonorStart', 'airDonorStartSplit', 'airDonorSub', 'airDonorSubSplit', 'airDonorThin', 'phaseFaces'];
 /** Air-edge kernels built behind the show (PLAN 38r-16). */
 export const WET_SUBSTEPS = 97;
