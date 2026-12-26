@@ -23,11 +23,18 @@
   What a build is asked for by name, and nothing more:
     air    a cord with `role: 'air'`, laid by `musicCordsFor` on every look the
            bloom is laid on, and by `upgradeSaved` on a look saved before it.
-           Moved to the snare it blows on the snare, drops falling or not.
+           Moved to the snare it blows on the snare, drops falling or not:
+           a slug's bubble rises where one of that slug's drops landed, and one
+           with no drop to rise from, somewhere on the plate.
     spin   a cord with `role: 'spin'`, laid by `musicCordsFor` where
            `audioMappings.rotation` is not 'none'; `withMusicRoute(settings,
-           'rotation', feature, areas)` rewires it.
-    press  no name: two Press cords in two areas press in two areas.
+           'rotation', feature, areas)` rewires it. The cord's own `feature`
+           is what turns the motor, not the setting behind it, and None may
+           take the cord away or keep it reading 'none' (a pour's route keeps
+           its cords that way).
+    press  no name: two Press cords in two areas press in two areas, each as
+           the solver's own bowl (`gpu.pressBowl`), never laid cell by cell:
+           cells draw a palm's rim in facets (18a-14).
 
   Owed (PLAN 50r): the lines named in `--owed` are red on main for want of the
   build, and print ` owed ` while the thing they ask for is not there at all.
@@ -140,10 +147,13 @@ function band(settings, { kicks = KICKS, areas = PRESET_AREAS[LOOK] } = {}) {
   setShowSeed(19690720);
   const plates = [mockPlate()];
   const blown = [];
-  let tick = 0;
+  let tick = 0, drops = [];
   const bubbles = {
     bubbles: [], anyBlown: false, clearLooks: () => {}, step: () => {},
-    spawn: (x, y, r, n = 1) => { blown.push({ tick, r, n }); },
+    spawn: (x, y, r, n = 1) => {
+      const placed = drops.length ? drops.some((d) => Math.hypot(d.x - x, d.y - y) < 1.5) : Math.hypot(x / GRID_SIZE - 0.5, y / GRID_SIZE - 0.5) < 0.5;
+      blown.push({ tick, r, n, placed });
+    },
   };
   const refs = engine(settings, { fluidsRef: { current: plates }, bubblesRef: { current: new Proxy(bubbles, { get: (t, k) => (k in t ? t[k] : () => 0) }) }, areasOf: () => areas });
   refs.isActiveRef.current = true;
@@ -162,12 +172,13 @@ function band(settings, { kicks = KICKS, areas = PRESET_AREAS[LOOK] } = {}) {
     setMasters(refs.cordMastersRef.current, settings, audio);
     for (let s = 0; s < 2; s++) {
       music(s, 1 / 240, settings, audio, ctx, now, kick);
-      if (kick && s === 0 && refs.musicDropsRef.current.length) slugs += 1;
+      drops = refs.musicDropsRef.current.map((d) => ({ x: d.x, y: d.y }));
+      if (kick && s === 0 && drops.length) slugs += 1;
       dish(s, 1 / 240, now / 1000, settings, audio, kick, plateKick);
     }
   }
   const near = (b, from) => { const at = b.tick % BEAT; return at >= from && at < from + 8; };
-  return { slugs, n: blown.length, air: sum(blown, (b) => b.n * b.r ** 3), onKick: blown.filter((b) => near(b, 0)).length, onSnare: blown.filter((b) => near(b, SNARE_AT)).length };
+  return { slugs, n: blown.length, air: sum(blown, (b) => b.n * b.r ** 3), onKick: blown.filter((b) => near(b, 0)).length, onSnare: blown.filter((b) => near(b, SNARE_AT)).length, astray: blown.filter((b) => !b.placed).length };
 }
 const LOOK = 'poster-1969';
 const bubbly = { ...preset(LOOK), bubbles: 0.6, audioImpact: 0.45, beatSqueeze: 0, plateRock: 0 };
@@ -175,12 +186,20 @@ const bubbly = { ...preset(LOOK), bubbles: 0.6, audioImpact: 0.45, beatSqueeze: 
 const expected = (slugs, s) => slugs * 0.45 * s.bubbles * Math.min(1, s.audioImpact / 0.45);
 const sigmas = (r, s) => { const e = expected(r.slugs, s); return Math.abs(r.n - e) / Math.sqrt(Math.max(1, e * (1 - e / Math.max(1, r.slugs)))); };
 
-const airCords = musicCordsFor(bubbly, PRESET_AREAS[LOOK]).filter((m) => m.role === 'air');
-absent.air = airCords.length === 0;
+const carries = (s, role) => !!s.sceneMappings?.some((m) => m.role === role);
+/** A look saved at today's version, before the cord, as it opens. */
+const reopened = (s, role) => upgradeSaved({ id: 'user-old', name: 'Old', version: 5, savedAt: 0, settings: { ...s, sceneMappings: roleless(s.sceneMappings, role) } }).settings;
+/*
+  Absent is no cord anywhere it could be laid, not only where the first is
+  looked for: a build that puts it on the shipped looks and forgets
+  `musicCordsFor`, or the other way round, has begun and is judged.
+*/
+absent.air = !musicCordsFor(bubbly, PRESET_AREAS[LOOK]).some((m) => m.role === 'air') && !PRESETS.some((p) => carries(p.settings, 'air')) && !carries(reopened(bubbly, 'air'), 'air');
 const whole = band(bubbly);
 check('a kick lets the music\'s drops go on every bar', whole.slugs >= KICKS * 0.98, `${whole.slugs} of ${KICKS} kicks`);
 check('the kick blows as many bubbles as it did', sigmas(whole, bubbly) < 4, `${whole.n} over ${whole.slugs} slugs, ${expected(whole.slugs, bubbly).toFixed(0)} expected, ${sigmas(whole, bubbly).toFixed(1)} sigma`);
 check('and on the kick, not between', whole.onKick === whole.n, `${whole.onKick} of ${whole.n} within 8 frames of a kick`);
+check('each where one of the kick\'s drops landed', whole.astray === 0, `${whole.astray} of ${whole.n} anywhere else`);
 const softer = { ...bubbly, audioImpact: 0.2 };
 const soft = band(softer, { kicks: FEW });
 check('Sound Drive at 0.2 blows its share', sigmas(soft, softer) < 4 && soft.n > 0, `${soft.n}, ${expected(soft.slugs, softer).toFixed(0)} expected`);
@@ -200,7 +219,11 @@ owedCheck('air', [
   }),
   line('the cord moved to the snare blows on the snare', () => {
     const r = band(withAir((m) => ({ ...m, feature: 'snareHit' })), { kicks: FEW });
-    return [r.onSnare > 0 && r.onKick === 0, `${r.onSnare} on the snare, ${r.onKick} on the kick`];
+    return [r.onSnare > 0 && r.onKick === 0 && r.astray === 0, `${r.onSnare} on the snare, ${r.onKick} on the kick, ${r.astray} off the plate`];
+  }),
+  line('a look given its cords by its settings is given this one', () => {
+    const n = musicCordsFor(bubbly, PRESET_AREAS[LOOK]).filter((m) => m.role === 'air').length;
+    return [n > 0, `${n} air cords`];
   }),
   line('every shipped look the bloom is on carries it', () => {
     const bloom = PRESETS.filter((p) => p.settings.sceneMappings?.some((m) => m.role === 'bloom'));
@@ -213,7 +236,7 @@ owedCheck('air', [
     bubbles of every look the owner has saved since the last one.
   */
   line('a look saved today still blows its bubbles when it is opened', () => {
-    const old = upgradeSaved({ id: 'user-old', name: 'Old', version: 5, savedAt: 0, settings: { ...bubbly, sceneMappings: roleless(bubbly.sceneMappings, 'air') } }).settings;
+    const old = reopened(bubbly, 'air');
     const n = old.sceneMappings.filter((m) => m.role === 'air').length;
     const r = band(old, { kicks: FEW });
     return [n > 0 && sigmas(r, bubbly) < 4, `${n} air cords, ${r.n} bubbles (version ${PRESET_VERSION})`];
@@ -281,7 +304,15 @@ const same = (s, audio, how) => {
   return [off(got, want) < TOL, `${say(got)} rad/s, main's sum ${say(want)}`];
 };
 const spun = turner('complexity');
-absent.spin = !musicCordsFor(spun, null).some((m) => m.role === 'spin');
+/** Forty looks off one fixed roll of Lucky's dice. */
+const rolled = (() => {
+  let r = 1;
+  const rand = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  return Array.from({ length: 40 }, () => luckyLook({ ...DEFAULT_SETTINGS }, ['#ff0000', '#00ff00', '#0000ff'], rand));
+})();
+absent.spin = !musicCordsFor(spun, null).some((m) => m.role === 'spin') && !carries(reopened(spun, 'spin'), 'spin') && !rolled.some((l) => carries(l, 'spin'));
+/** A spin cord that turns something: one kept with no reading, as None keeps a pour's, is pulled. */
+const plugged = (s) => !!s.sceneMappings?.some((m) => m.role === 'spin' && m.depth > 0 && m.feature !== 'none');
 const still = { ...spun, audioMappings: { ...spun.audioMappings, ...NONE } };
 const alone = [motorOf(still, loud, 0, { to: 'none' }), motorOf(still, loud, 1, { to: 'none' })];
 {
@@ -310,6 +341,17 @@ owedCheck('spin', [
     const share = got.map((v, l) => (v - alone[l]) / (full[l] - alone[l]));
     return [share.every((x) => x > 0.2 && x < 0.8), `${share.map((x) => x.toFixed(2)).join(' / ')} of the band's share`];
   }),
+  /*
+    The setting left as it was and only the cord moved, as a hand on the patch
+    list moves it: a motor still reading `audioMappings.rotation`, with the
+    cord a switch beside it, turns by the old band here and nowhere else.
+  */
+  line('the cord moved to the treble turns it by the treble', () => {
+    const got = { ...spun, sceneMappings: spun.sceneMappings.map((m) => (m.role === 'spin' ? { ...m, feature: 'treble' } : m)) };
+    const apart = off([motorOf(spun, loud, 0, { to: 'treble' }), motorOf(spun, loud, 1, { to: 'treble' })], [motorOf(spun, loud, 0), motorOf(spun, loud, 1)]);
+    const r = same(got, loud, { to: 'treble' });
+    return [r[0] && apart > TOL * 2, `${r[1]}, ${(apart * 100).toFixed(0)}% from the complexity's`];
+  }),
   line('Driven by rewires the cord', () => {
     const got = rewired('treble');
     const n = got.sceneMappings.filter((m) => m.role === 'spin').length;
@@ -319,7 +361,7 @@ owedCheck('spin', [
   line('Driven by None unplugs it', () => {
     const got = rewired('none');
     const v = turning(got, loud);
-    return [off(v, alone) < TOL && !got.sceneMappings.some((m) => m.role === 'spin' && m.depth > 0), `${say(v)} rad/s, the motor alone ${say(alone)}`];
+    return [off(v, alone) < TOL && !plugged(got), `${say(v)} rad/s, the motor alone ${say(alone)}`];
   }),
   /*
     No shipped look turns to the band (every one's rotation is 'none', the
@@ -328,17 +370,13 @@ owedCheck('spin', [
     by hand, route by route, which is where a fourth route is forgotten.
   */
   line('every look Lucky rolls that turns to the band carries it', () => {
-    const rolled = [];
-    let r = 1;
-    const rand = () => (r = (r * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < 40; i++) rolled.push(luckyLook({ ...DEFAULT_SETTINGS }, ['#ff0000', '#00ff00', '#0000ff'], rand));
     const turners = rolled.filter((l) => l.audioMappings.rotation !== 'none');
     const has = turners.filter((l) => l.sceneMappings?.some((m) => m.role === 'spin' && m.feature === l.audioMappings.rotation));
-    const still = rolled.filter((l) => l.audioMappings.rotation === 'none' && l.sceneMappings?.some((m) => m.role === 'spin' && m.depth > 0));
+    const still = rolled.filter((l) => l.audioMappings.rotation === 'none' && plugged(l));
     return [turners.length > 20 && has.length === turners.length && still.length === 0, `${has.length} of ${turners.length} looks`];
   }),
   line('a look saved today still turns to its band when it is opened', () => {
-    const old = upgradeSaved({ id: 'user-old', name: 'Old', version: 5, savedAt: 0, settings: { ...spun, sceneMappings: roleless(spun.sceneMappings, 'spin') } }).settings;
+    const old = reopened(spun, 'spin');
     const n = old.sceneMappings.filter((m) => m.role === 'spin').length;
     const r = same(old, loud, { to: 'complexity' });
     return [n > 0 && r[0], `${n} spin cords, ${r[1]} (version ${PRESET_VERSION})`];
@@ -349,16 +387,30 @@ owedCheck('spin', [
 
 /*
   Two palms on the glass. The plate is the solver's own CPU side with its thin
-  gap on: `pressBass` writes the squeeze into `sim.gap`, the field the gap law
-  reads, and that is what is measured, inside each area and over the plate.
-  A thin gap's press is only its bowl (`squishDisc`): the liquid leaves by the
+  gap on, and the solver behind it is stood in for by the one thing a palm asks
+  of it: `gpu.pressBowl(x, y, radius, amount)`, which closes the gap by three
+  times the amount over a bowl of (1 - d²/r²)² (gpu/fluid/inputs.ts, the plate
+  falloff in wgsl/splat.ts). The bowls laid are added up here at the grid's own
+  cells and that sum is the glass's dent, inside each area and over the plate.
+  `sim.gap` is read beside it and must stay as it was: a palm written there
+  cell by cell is the faceted rim 18a-14 took away. The liquid leaves by the
   flow the closing drives, which is the solver's to conserve, not this list's.
 */
 const TWO = [{ x: 0.28, y: 0.5, r: 0.13, liquid: 'water', dye: 0 }, { x: 0.72, y: 0.5, r: 0.13, liquid: 'water', dye: 1 }];
 const pressCord = (area, depth = 0.5) => ({ source: 'sound', feature: 'bass', setting: 'areaPress', depth, mode: 'follow', gain: 1, size: 1, area, attack: 0.02, release: 0.1 });
 function pressed(cords, { after = 0 } = {}) {
   const sim = new FluidSimulation(GRID_SIZE, 0, 0, 0.1);
-  sim.gpu = { thinGapLive: true };
+  const gap = new Float64Array(GRID_SIZE * GRID_SIZE);
+  let bowls = 0;
+  const pressBowl = (x, y, r, amount) => {
+    if (![x, y, r, amount].every(Number.isFinite)) throw new Error(`a bowl of ${x}, ${y}, ${r}, ${amount}`);
+    bowls += 1;
+    for (let v = Math.max(0, Math.floor(y - r)); v <= Math.min(GRID_SIZE - 1, y + r); v++) for (let u = Math.max(0, Math.floor(x - r)); u <= Math.min(GRID_SIZE - 1, x + r); u++) {
+      const q = 1 - ((u - x) ** 2 + (v - y) ** 2) / (r * r);
+      if (q > 0) gap[v * GRID_SIZE + u] -= 3 * amount * q * q;
+    }
+  };
+  sim.gpu = { thinGapLive: true, pressBowl };
   const rest = Float64Array.from(sim.gap);
   const plate = new Proxy(sim, {
     get: (t, k) => {
@@ -379,22 +431,32 @@ function pressed(cords, { after = 0 } = {}) {
   };
   run(1.5, sound({ bass: 100 }));
   if (after) run(after, sound({ bass: 0 }));
-  const gap = Float64Array.from(sim.gap, (v, i) => v - rest[i]);
+  let cells = 0;
+  for (let i = 0; i < rest.length; i++) if (sim.gap[i] !== rest[i]) cells += 1;
   const middle = (a) => { let s = 0, n = 0; for (let y = 0; y < GRID_SIZE; y++) for (let x = 0; x < GRID_SIZE; x++) if (Math.hypot((x + 0.5) / GRID_SIZE - a.x, (y + 0.5) / GRID_SIZE - a.y) < a.r * 0.4) { s += gap[y * GRID_SIZE + x]; n++; } return s / n; };
-  return { gap, left: middle(TWO[0]), right: middle(TWO[1]), moved: sum([...gap], Math.abs) };
+  return { gap, bowls, cells, left: middle(TWO[0]), right: middle(TWO[1]), moved: sum([...gap], Math.abs) };
 }
 const um = (v) => (v * 1e4).toFixed(2);
 const one = pressed([pressCord(0)]), other = pressed([pressCord(1)]), both = pressed([pressCord(0), pressCord(1)]);
 check('one Press cord pushes the glass down in its own place', one.left < -1e-4 && Math.abs(one.right) < Math.abs(one.left) * 0.05, `${um(one.left)} there, ${um(one.right)} in the other (1e-4 of the gap)`);
+check('as the solver\'s bowl, no cell of it laid by hand', one.bowls > 0 && one.cells === 0, `${one.bowls} bowls, ${one.cells} cells`);
 {
   const back = pressed([pressCord(0)], { after: 3 });
   check('letting go gives the gap back', back.moved < one.moved * 0.02, `${um(back.moved)} left of ${um(one.moved)}`);
 }
-absent.press = Math.min(Math.abs(both.left), Math.abs(both.right)) < Math.max(Math.abs(both.left), Math.abs(both.right)) * 0.02;
+/*
+  Main's own behaviour and only that: the deeper of two whole, the shallower
+  nowhere, whichever is listed first. Two palms run through one press so that
+  the last wins, or a second laid as cells, is a build that has begun.
+*/
+const deepLeft = pressed([pressCord(0, 0.5), pressCord(1, 0.2)]), deepRight = pressed([pressCord(0, 0.2), pressCord(1, 0.5)]);
+const small = pressed([pressCord(1, 0.2)]);
+absent.press = [[deepLeft.left / one.left, deepLeft.right / other.right], [deepRight.right / other.right, deepRight.left / one.left]].every(([deep, shallow]) => Math.abs(deep - 1) < 0.02 && Math.abs(shallow) < 0.02)
+  && deepLeft.cells + deepRight.cells + both.cells === 0;
 owedCheck('press', [
   line('two Press cords in two places push the glass down in both', () => {
     const a = both.left / one.left, b = both.right / other.right;
-    return [a > 0.9 && a < 1.1 && b > 0.9 && b < 1.1, `${a.toFixed(2)} and ${b.toFixed(2)} of each alone`];
+    return [a > 0.9 && a < 1.1 && b > 0.9 && b < 1.1 && both.cells === 0, `${a.toFixed(2)} and ${b.toFixed(2)} of each alone, ${both.cells} cells laid by hand`];
   }),
   line('the plate under two is the two alone, added', () => {
     let worst = 0, peak = 0;
@@ -406,8 +468,7 @@ owedCheck('press', [
     return [back.moved < one.moved * 0.02 && both.moved > one.moved * 1.8, `${um(back.moved)} left of ${um(both.moved)}`];
   }),
   line('a shallow one beside a deep one keeps its own depth', () => {
-    const r = pressed([pressCord(0, 0.5), pressCord(1, 0.2)]), small = pressed([pressCord(1, 0.2)]);
-    const a = r.left / one.left, b = r.right / small.right;
+    const a = deepLeft.left / one.left, b = deepLeft.right / small.right;
     return [a > 0.9 && a < 1.1 && b > 0.9 && b < 1.1, `${a.toFixed(2)} and ${b.toFixed(2)} of each alone`];
   }),
 ]);
