@@ -44,7 +44,10 @@ export const AIR_FILL_WGSL = /* wgsl */ `
   and one mostly air takes the liquid's value from those that have it.
 
   And never more than the most any of them holds, since no liquid here is
-  stronger than the strongest near it, nor less than the cell has.
+  stronger than the strongest near it, nor less than the cell has. A cell that
+  is all air has no liquid to have a strength, and stays empty: the middle of
+  a bubble is a hole still, which the slopes are held under (plateSlope.ts,
+  airShare) and the bubble's own picture covers.
 */
 const AIR_LEAK: f32 = 0.08;
 const AIR_FILL_REACH: i32 = ${REACH};
@@ -75,6 +78,7 @@ fn airFillAt(air: texture_2d<f32>, p: vec2i) -> bool {
   } }
   let mid = AIR_FILL_REACH * (AIR_FILL_N + 1);
   let own = l[mid];
+  if (own < AIR_FILL_LEAST) { return false; }
   fillL = 0.0;
   for (var j = 0; j < AIR_FILL_N; j++) { for (var i = 0; i < AIR_FILL_N; i++) {
     let k = i + j * AIR_FILL_N;
