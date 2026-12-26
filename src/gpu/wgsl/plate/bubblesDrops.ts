@@ -219,6 +219,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       let ballAt = select(fuvAir, centreB + outB * (rimB * ballSeen(ballR, bubbleIndex(bubbleOil).g, rimB / max(rho, 1e-6))), ballSide);
       var liqIn = vec4f(0.0);
       var inThrough = vec3f(1.0);
+      var rimLog = vec3f(0.0);
       for (var ri = 0; ri < select(7, 8, ballSide); ri++) {
         let ang = f32(ri) * 1.0471976 + id * 6.2831853;
         let at = select(select(centre + vec2f(cos(ang), sin(ang)) * (R * 1.5 + 0.004), liqAt, ri == 6), ballAt, ri == 7);
@@ -233,9 +234,11 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
           rimCol += onGround(bgColor, rf, dyeThrough);
           rimA += rf.a;
           rimS += rf.rgb * rf.a;
+          rimLog += log(max(dyeThrough, vec3f(1e-6)));
         }
       }
       rimCol /= 6.0;
+      let wetTint = wetFilm(rimLog / 6.0, rimB / max(rho, 1e-6));
       /*
         The ball's column back to one gap: the lamp's share through it is
         exp(-k·amount), and the amount held is the full column's times the
@@ -322,11 +325,12 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
           (PLAN 19ak-59). Only pixels on a bubble's band pay it.
         - **The window, afresh.** Inside the rim nothing of the plate under it
           is used: that is the grid's hole, its facets, its lag behind a
-          moving bubble and its glow. A pocket holds no dye and the wetting
-          film on the glass a breath of it, so the window is the ground the
-          look draws on and the lamp through two faces of air, under the
-          stage's hot-spot.
-        - **The wetting film, as a dial.** A pocket has no soap film facing
+          moving bubble and its glow. A pocket holds no dye, so the window is
+          the ground the look draws on and the lamp through two faces of air,
+          under the stage's hot-spot, and through the film of dyed liquid the
+          bubble left on each glass: none at Bubble Tint 0, where the window
+          is the bare lamp, and up to more than a real one's at 1 (wetTint).
+        - **The wetting film's own colours.** A pocket has no soap film facing
           the lens, but a moving one slides on a film of the liquid left on
           each glass (Bretherton's film, h ~ 1.34 (gap/2) Ca^(2/3)): about two
           microns for a 1 mm gap at a centimetre a second. In transmission its
@@ -348,7 +352,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
           } else {
             if (landedHere > 0.0) { bubbleLanded = vec3f(landedAt(centreB + outB * rk), landedHere); }
             let sk = dropBand(rk / max(rimB, 1e-6), rimB, rho);
-            cp += projectorFilm(bubbleLight(sk, ball, liqUse, thrUse, bgColor, lampBg) * hotSpot, filmC, filmP, iridP);
+            cp += projectorFilm(bubbleLight(sk, ball, liqUse, thrUse, bgColor, lampBg * wetTint) * hotSpot, filmC, filmP, iridP);
           }
         }
         cp *= 0.125;
@@ -386,7 +390,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         bouncedW = mix(bouncedW, wallD.bounced, U.darkField);
       }
       let wallB = 1.0 - smoothstep(1.0 - softB, 1.0, rr);
-      let throughCol = airColumn(c, onGround(bgColor, liqUse, thrUse), liqUse.rgb * liqUse.a * 6.0, liqUse.a * 6.0, tB, R, rho) * fm;
+      let throughCol = airColumn(c * wetTint, onGround(bgColor, liqUse, thrUse), liqUse.rgb * liqUse.a * 6.0, liqUse.a * 6.0, tB, R, rho) * fm;
       let bounceCol = camBounce(groundOf(bgColor), rimCol, rimS, rimA, tB, R, rho);
       let sbLin = vec3f(wall.z * softboxRadiance());
       let wallBase = lightOf(throughCol) * throughW + lightOf(bounceCol) * bouncedW;

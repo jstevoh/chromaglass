@@ -80,7 +80,20 @@ export const GLARE_CORE_R = 0.006;
 export const GLARE_POWER = 2.25;
 /** Gaussian downsample step std in source texels (> Nyquist so every mip is smooth and isotropic). */
 export const GLARE_SIGMA_STEP = 2.0;
-/** Maximum blurred mip levels in the glare pyramid (fits 3 vec4f uniform slots, up to 8192 px). */
+
+/** One level's share of the glare law, near levels first and then the far ones (`wgsl/glare.ts` reads it too). */
+export const GLARE_WEIGHT_WGSL = /* wgsl */ `
+fn glareWeight(m: i32) -> f32 {
+  var w = array<f32, 12>(
+    U.glareW0.x, U.glareW0.y, U.glareW0.z, U.glareW0.w,
+    U.glareW1.x, U.glareW1.y, U.glareW1.z, U.glareW1.w,
+    U.glareW2.x, U.glareW2.y, U.glareW2.z, U.glareW2.w,
+  );
+  return w[m];
+}
+`;
+
+/** Maximum blurred levels in the glare, near mips and far grids together (they fit 3 vec4f uniform slots). */
 export const GLARE_MAX_MIPS = 12;
 
 export const CAMERA_WGSL = /* wgsl */ `
@@ -91,7 +104,9 @@ ${PHYSICAL_WGSL}
 @group(0) @binding(1) var samp: sampler;
 @group(0) @binding(2) var scene: texture_2d<f32>;   // the plate, drawn
 @group(0) @binding(3) var aux: texture_2d<f32>;     // normal.xy (biased), height, bubble mask
-@group(0) @binding(4) var glare: texture_2d<f32>;   // linear-light Gaussian mip pyramid (PLAN 38q-1b)
+@group(0) @binding(4) var glare: texture_2d<f32>;   // linear-light Gaussian mips, the near glare (PLAN 38q-1b)
+@group(0) @binding(5) var glareVeil: texture_2d<f32>; // the far glare added up, on a grid wider than the frame (38q-1d)
+@group(0) @binding(6) var glareGain: texture_2d<f32>; // one pixel: what the exposure makes good (38q-1d)
 
 fn tex2(t: texture_2d<f32>, uv: vec2f) -> vec4f { return textureSampleLevel(t, samp, uv, 0.0); }
 
@@ -291,15 +306,7 @@ override FLIP_Y: f32 = 1.0;
   return out;
 }
 
-fn glareWeight(m: i32) -> f32 {
-  var w = array<f32, 12>(
-    U.glareW0.x, U.glareW0.y, U.glareW0.z, U.glareW0.w,
-    U.glareW1.x, U.glareW1.y, U.glareW1.z, U.glareW1.w,
-    U.glareW2.x, U.glareW2.y, U.glareW2.z, U.glareW2.w,
-  );
-  return w[m];
-}
-
+${GLARE_WEIGHT_WGSL}
 // Lateral chromatic shift from the glass's Abbe number (PLAN 31f-1, 52-9d).
 fn physicalCa(uvRef: vec2f, off: vec2f) -> vec2f {
   let disp = select(0.0, 1.0 / max(U.abbeV, 1.0), U.caScale > 0.0);
@@ -517,8 +524,8 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
   // existing looks stay bit-for-bit. Under Light Physical (PLAN 52-2c) or on
   // physical lens types (lensMode >= 0.5, PLAN 38q-1 / 38q-1b), bloom is the
   // lens's own ISO 9358 veiling-glare spread function on linear light with no
-  // threshold: a separable-Gaussian mip pyramid decoded to linear light via
-  // lightIn before downsampling and weighted by the Student-t scale-mixture of
+  // threshold: separable Gaussians, near ones as mips and far ones on grids
+  // wider than the frame, decoded via lightIn before downsampling and weighted by the Student-t scale-mixture of
   // the power-law GSF, conserving energy via mix(L_direct, L_psf, scatter).
   if (U.bloom > 0.001) {
     if (U.lensMode < 0.5 && !physicalOn()) {
@@ -550,6 +557,11 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
         for (var m = 0; m < nMips; m++) {
           psf += textureSampleLevel(glare, samp, uvScene, f32(m)).rgb * glareWeight(m);
         }
+        // The far levels, already weighted and summed, read off the middle of
+        // a grid wider than the frame; and the exposure that makes good the
+        // light they lost past its edge (wgsl/glare.ts, PLAN 38q-1d).
+        psf += tex2(glareVeil, (uvScene - 0.5) * U.glareFar.zw / U.glareFar.xy + 0.5).rgb;
+        psf *= textureLoad(glareGain, vec2i(0), 0).rgb;
         let scatter = clamp(U.bloom * 0.35, 0.0, 0.85);
         col = lightOut(mix(lin, psf, scatter));
       }
@@ -602,7 +614,8 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
 
 /**
  * Separable Gaussian downsample pass for the camera's veiling-glare pyramid
- * (PLAN 38q-1b). Reads exact texels via textureLoad and decodes Classic
+ * (PLAN 38q-1b), for the near half of its levels; the wide half is in
+ * wgsl/glare.ts, which can see past the frame (38q-1d). Reads exact texels via textureLoad and decodes Classic
  * display values with lightIn before any averaging (DECODE = 1 on the first
  * horizontal pass from scene) so bilinear interpolation never averages encoded
  * sRGB values. Always rendered with FLIP_Y = -1 to keep scene orientation.

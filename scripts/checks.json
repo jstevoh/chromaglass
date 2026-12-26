@@ -1480,9 +1480,10 @@
         "ball in a warm gradient goes at Young, Goldstein and Block's speed, a flat one",
         "falls to the wide middle of a curved dish by the slope of its own surface",
         "energy (worked out by a second route), and the raft pull falls off as K1.",
-        "Seven bubbles end as one raft that lies still with none inside another, a",
+        "Seven bubbles end as one raft that lies still with none inside another, and a",
+        "crowd of 128 at a strong pull does too, with none crushed in its middle; a",
         "bubble on the straw stays put, and 30 and 120 frames a second agree.",
-        "Node only, about a second."
+        "Node only, a few seconds, nearly all of it the crowd."
       ]
     },
     {
@@ -8266,7 +8267,10 @@
         "lens.ts one list in the stored order. And the camera lens's glare (38q-1c):",
         "round a small lamp it falls as ISO 9358's power law (15%) at the strength the",
         "lens scatters (6%), with no gaps, alike on every side, round its own lamp off",
-        "the middle too, and adds as light. The lab, about nine minutes."
+        "the middle too, and adds as light. And at the frame's edge (38q-1d): the law",
+        "holds to 0.69 of the height (15%) and round a lamp near one side or right at",
+        "the edge, where light folded back in and read up to 3.2 times too much, and",
+        "an even picture stays even to the corner (1%). The lab, about nine minutes."
       ]
     },
     {
@@ -9653,6 +9657,23 @@
       ]
     },
     {
+      "name": "The dye a bubble leaves on the glass tints its middle by the law of absorption",
+      "shard": "lab51",
+      "run": "npm run bubbletint",
+      "minutes": 3,
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-16bk (scripts/bubbletint.mjs). Bubble Tint sends the lamp through a film",
+        "of the liquid beside a bubble. A tint mixed in like paint looks much the same and is",
+        "wrong at every setting between the ends, so the film's thickness is read back from",
+        "each color of the picture apart: 0.210, 0.420 and 0.600 of the gap at 0.35, 0.7 and",
+        "1 (bar 0.02), where paint misses by 0.13 to 0.30. A bubble too small to touch the",
+        "glass, clear water, the plate outside and the dial at 0 may not change by one byte.",
+        "About 110 s on SwiftShader, so 1.8 x 1.65 = 3 minutes, in lab51 (9.0 of PART_ROOM's",
+        "18 before it)."
+      ]
+    },
+    {
       "name": "Off the thin gap a bubble's dye goes into the liquid's level, and a popped hole fills",
       "shard": "lab20",
       "run": "npm run bubblelevel",
@@ -9697,6 +9718,25 @@
         "bubble does. Seven lines were owed until the old plate's carry crossed cell faces (38h-16ag,",
         "2026-12-25): a growing bubble added 0.573% of the dye and a drifting one lost 0.785% of the",
         "poured liquid and 4.5% of the chemistry; now 0.000, 0.007 and 0.000. About 55 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "A crowd of bubbles does not shove the liquid when the plate changes grid",
+      "shard": "lab48",
+      "run": "npm run bubblemove",
+      "minutes": 2,
+      "timeout": 8,
+      "why": [
+        "PLAN 38h-22 (scripts/bubblemove.mjs). The quality governor can move a playing plate to a",
+        "finer or coarser grid. The new solver had never seen the bubbles, so on its first step all",
+        "their air read as arriving at once and it shoved the liquid and the dye outward, as when a",
+        "crowd is first put down: on the film of 2026-12-25 every bubble of 125 jumped about 2 cells",
+        "within a tenth of a second and white gaps opened. 125 bubbles over 6.6% of a 128-cell plate,",
+        "moved to 192: the outward speed of the first step is 0 (8.35 before the fix) and the dye",
+        "stays put to 0.1% (it went 2.8% further out). The controls: a crowd put down on an empty",
+        "dish still pushes, also when it lands just after a move or after the dish stood empty, a grid",
+        "told nothing about the crowd shoves it again, and the bubbles' air is read back, so a field",
+        "with no bubbles cannot pass. 10 lines, 1 to 3 minutes on SwiftShader."
       ]
     },
     {
@@ -9787,6 +9827,24 @@
         "larger drop across the water; the drops keep one strength within 2%. Every colour's total is",
         "kept, in the dye the plate draws and in the oil's share of it. About 3 min on SwiftShader here",
         "beside other checks, so 3 x 1.65 = 5 minutes."
+      ]
+    },
+    {
+      "name": "A crowd of drops packs itself, and its films drain and pop one at a time",
+      "shard": "lab53",
+      "run": "npm run foamcrowd",
+      "minutes": 6,
+      "timeout": 20,
+      "why": [
+        "PLAN 47z-6 and 47z-7 (scripts/foamcrowd.mjs): seven round drops with five cells of water",
+        "between them, three browsers side by side. With Sticky Films at 1 the crowd packs in two",
+        "seconds (1.86 to 3.00 contacts a drop, films 4.43 to 4.02 cells) and flattens (a film stays",
+        "thin for 12.6 cells, 6.2 between rigid discs as close), and none of the seven merge, on the",
+        "same oil within 1%. With Film Popping at 0.5 the crowd loses drops (3 of 7 left at 4 s, 7 of",
+        "7 at 0) and no oil, never more than two in a quarter second or three in a second: without",
+        "the stop at a film's border it ran seven to one in half a second. 5 min on SwiftShader here",
+        "beside two other checks, so 6 with room for",
+        "a hosted runner's two fewer cores, in a part of its own."
       ]
     },
     {

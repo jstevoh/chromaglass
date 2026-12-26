@@ -511,6 +511,7 @@ Each file holds only open work; its closed items are in [`docs/plan/archive/`](d
 | 36 | What the analog operators could not do (researched 2026-10-27) | [`36-analog-operators.md`](docs/plan/36-analog-operators.md) |  | 13 |
 | 37 | Marketing and social media, and the weekly album show (asked 2026-10-29) | [`37-marketing.md`](docs/plan/37-marketing.md) |  | 45 |
 | 38 | Realism audit: what still imitates, after §18 (asked 2026-10-30) | [`38-realism-audit.md`](docs/plan/38-realism-audit.md) | 38a–38u-16 | 61 |
+|  | (continued) | [`38-realism-audit-3.md`](docs/plan/38-realism-audit-3.md) | smaller items, 38u, 38x |  |
 |  | (continued) | [`38-realism-audit-2.md`](docs/plan/38-realism-audit-2.md) | 38v–38w | 20 |
 | 39 | Feedback from inside the app (asked 2026-10-30) | [`39-feedback.md`](docs/plan/39-feedback.md) |  | 2 |
 | 40 | Specs for the thin items, part 1: the frame budget, the gig and the desk (written 2026-11-01) | [`40-specs-frame-gig-desk.md`](docs/plan/40-specs-frame-gig-desk.md) |  | 25 |

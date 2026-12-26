@@ -620,3 +620,157 @@ written first. Line numbers are as read on main at d07ac31.
   - 2026-12-22, #2006: Checked against `origin/main` (`001a9376e`) and PRs #1775 (`38r-11`) and #1833 (owed check lines); no open or merged PR touches `38r-11b` or `38r-11c`.   - Tracked in `docs/plan/needs/38r-11c-sheet-bars.md`.
   - 2026-12-22, #2097: Checked against `origin/main` (`001a9376e`) and PRs #1775 (`38r-11`) and #1833 (owed check lines); no open or merged PR touches `38r-11b` or `38r-11c`.   - Tracked in `docs/plan/needs/38r-11c-sheet-bars.md`.
   - 2026-12-23, #2116: shipped here. `hold2` (6c) landed on `origin/main` in #2018 and is out of `scripts/checks.json` (`npm run sheet -- --owed=hold2` → `npm run sheet`); `scripts/sheet.mjs` 8b asks seven tenths where it asked a half, and 6b keeps its 3% against the stamp with the reason written beside it. The owed line's own machinery (`owedCheck`, `OWED_IDS`) stays in the script, as the other checks keep theirs once an id is built.
+
+## The top picks
+
+- **38c-1b** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-38c-1b-oilsplit.md`). (S, open): `src/gpu/wgsl/fluid/oil.ts` is 41.5 KB, over the 40 KB warning; the two
+  Marangoni passes (`marangoniVel`, `marangoniFlux`) would read apart as their own module.
+- **38c-4. Acidity diffuses at a grid rate** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-ag-notes.md`). (S). The same mix update spreads the
+  acidity at 0.04 cells² a step (`fluid.ts`, 'mix update'), about 6.5e-7 m²/s at 384²
+  and 60 Hz, where H⁺ and OH⁻ are 9.3e-9 and 5.3e-9 (and a pH indicator's dye, 4e-10):
+  from metres and seconds, as the soap's now is.
+  - 2026-12-25, #2332: already shipped by #1609 (`fd7d7fbe2`, `53-3c`, merged 2026-12-14; archived at `docs/plan/archive/53-speed-then-visuals.md:36`). On `origin/main` (`26b15361d`), `src/gpu/fluid/phase.ts:391-406` replaces the literal `0.04` cells²/step with `MIX_ACID_D = 3.3e-9` m²/s (HCl mutual diffusion; acetic `1.2e-9`, NaOH `2.1e-9`, H⁺ `9.3e-9`, OH⁻ `5.3e-9`) via `mixAcidStep(seconds, n, plate = PLATE_METRES)` = `Math.min(MIX_ACID_MAX_K, (MIX_ACID_D * s) / (dx * dx))`, capped at `MIX_ACID_MAX_K = 0.24`. `src/gpu/fluid/filmDrain.ts:198` passes `mixAcidStep(p.magnetSeconds, this.N, this.dishMetres)` once per step to both `mixUpdate` (line 200, when `!(oil > 0)`) and `mixPhase` (line 254, when `oil > 0`, `k === 0` only); `mix.b` is a single signed scalar (+ acid, − base), so it uses the electroneutral mutual diffusivity rather than separate H⁺/OH⁻/indicator diffusivities. Before #1609, `npm run mixpace` failed at `D = 1.46e-6 m²/s`, `30: 0.500 of 60's`, `384²: 0.444 of 256²'s`; on `main` (`ebcfea6303`, `sweep.yml` run `51717953009`, `Checks / Measure · lab35`, job `159877655524`, 2026-12-25), `npm run mixpace` printed `ok   acidity diffuses at a real acid's D, 5e-10 to 1e-8 m²/s (Fick, at 256² and 60 steps a second) — D = 3.31e-9 m²/s (acetic acid 1.2e-9, HCl 3.3e-9, the proton 9.3e-9)`, `ok   and at the same D at 30 steps a second and at 384², within 15% — 30: 0.997 of 60's, 384²: 1.000 of 256²'s (a diffusion per step and cell gives 0.5 and 0.44)`, `ok   the acid and the oil are kept: Σa within 0.5%, Σc within 0.1% — largest drift: acid 0.000%, oil 0.0365%`, and `5/5 checks passed`. No code or `scripts/aciddiff.mjs` harness was added because the fault is no longer on `main` and `npm run mixpace` already proves it in `lab35`; `38c-4` is listed on `Ships:` so the next plan fold closes and archives `docs/plan/38-realism-audit.md:64`. (Open PR #2158 / carried in #2163 is `34a-9e-5`, Marangoni heaping of dissolved acidity, separate from diffusion.)
+
+- **38g-2s** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-38g-2s-closeup-stall.md`). (S, GPU): the closeup's compile and draw stalled by the unrolled shared walls; fixed here.
+
+**38j** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-38j-ferroblack.md`).). The photo style's softbox is a print lit from the front and stays. And the lab
+draws only the derived path, so the plain path's rims are checked through the camera's,
+which shares `meniscus`. ~~*The camera bubble's film*~~ *shipped 2026-11-08:* `camFilm`
+(`src/gpu/wgsl/closeupDepth.ts`) returns the transmitted film `mix(1, filmTableAt(filmP,
+true), clamp(irid, 0, 1))` at every Film Physics (22 levels over to 0, 13.36% moved at
+each, 0 levels between Film Physics 0 and 1); `npm run nolight` line 15 (`film` taken out
+of `--owed`). Story in `docs/plan-shipped.md` §38.
+38v (2026-11-21): the ferro glint is drawn, not lit. `plate.ts:2690-2736` paints a
+nine-arm star, cos(ang·9 + rise·3), on pow(1 − N_z, 2), with pow(face, 70)·1.2 and a dot
+on each crest, from a key at about 44.6°, and the halo multiplies the light by 1 +
+0.6·lens·amt (`:2779`, `:2853`). Nothing gates it to the closeup, so it makes light on
+projected looks. Gate it to the drop camera, take the face's reflection from Schlick at n
+= 1.6, drop the star, and drive the halo from `defocusShadow`. Check: a projected ferro
+look added to `scripts/nolight.mjs` gains no pixel over the lamp. (S–M; Medium; from
+RS-27.)
+  - 2026-12-25, #2332: `npm run spikes` read `6/7` (`10` of `12` domes lit vs `3.5` at their feet, `2.86x` against the `3x` bar). `npm run leandisplay` passed every ferrofluid look (`0 of 102400 bytes differ`); 6 non-ferro looks (`milk-marble`, `red-cabbage`, `roy`, `soapy-mess`, `gel-pool`, `slit-gate`) differed by 1-3 bytes on Apple M4 SwiftShader/Metal.
+  - 2026-12-25, #2332: this is the darkening `docs/plan/needs/38j-ferro-checks.md` expected of the fingers, measured.
+- **38h-18e. The closeup's bubble from the real gap** — **Shipped** 2026-12-25, #2353 (`docs/plan/log/2026-12/25-38h-18e-closeup-bubble-gap.md`). (S–M, Medium). The camera's bubble
+  (closeupDepth.ts) still shapes its wall from DROP_HALF_GAP, three times the real half gap,
+  so a 2.5-cell bubble is a ball to the camera and a pancake to the projector. Its
+  airlens line is red on main already (2026-12-10, main's shader: the camera 1.58 of the
+  liquid through the wall, bar 0.85 to 1.05): over a dark liquid the camera's wall adds
+  light of its own. On an even grey of half the lamp, 1.07, the same on main's shader and
+  this one.
+  *Audit (2026-12-12 on `origin/main` `ec7dbf8f`, no source or check code changed — blocked on Claude Code check re-derivation/updates):*
+  Baseline on `origin/main`: `npm run airlens` `10/11` (line 9 `FAIL`, `the camera 1.07 of the liquid round it from 0.4 to 0.55 of the radius, projected 0.05 at tilt 0.4 to 0.55`, bar `0.85` to `1.05`); `npm run closeupdepth` `5/5` (`middle 239.8`, `band 0 at 93 px`, `pool right - left 76.2`, `line 5 ballBlack 85.7 / 191.4 = 0.45`).
+  In WGSL, `src/gpu/wgsl/plate/bubblesDrops.ts` (line 169 `let rho = dropHalfGap(fuvAir)`) feeds `tB`, `curvedB`, `softB`, `lensUv`, and `airColumn` in `closeupDepth.ts`, and `src/gpu/wgsl/bubbleShape.ts` (`bubbleColumn` line 304) keeps `dropHalfGap(fuv)` in the blend. A scratch probe (`openLab` plugin swapping both to `airHalfGap`, leaving checks unchanged) shows moving to `airHalfGap` breaks both Claude-owned checks until they are updated:
+  1. `scripts/airlens.mjs` line 9 (`m.smallCam`, `2.5` cells on `192²`): `airHalfGap` at rest is `0.96` cells, making `2.5` cells a pancake (`dropFlat = 0.616`), so `ring(0.4, 0.55) / liquid` reads the flat clear window at `1.796` (bar `< 1.05`); even on the tilted wall (`tilt(0.4, 0.55) / liquid`) it reads `1.069` because `lensUv` lands inside `h.rim` where `airLiquid` reads the solver's thinned hole (the same cause of `1.07` / `1.58` on `main`, which `38h-16` noted needs line 9 re-derived from a traced ray through a ball before making the hole sharp). An actual ball (`0.8` cells) at `ring(0.4, 0.55)` reads `1.029`.
+  2. `scripts/closeupdepth.mjs` (`384²`, where `airHalfGap` is `1.92` cells): line 5 (`BALL = 4` cells, written for `B / 3 = 6` cells) becomes a pancake (`dropFlat = 0.52`) whose middle has `left = 0` (black on `lampGround: 0`), dropping `ballMid / ballLiquid` from `0.45` to `3.1 / 191.4 = 0.016` (bar `0.25` to `0.70`; at `BALL = 1.3` cells it reads `96.7 / 190.6 = 0.508`); line 2 (`B = 18`, `ZOOM = 4`) narrows the meniscus from `34.5` px to `10.8` px so `prof[band]` rises to `85.4 / 118.7 = 0.719` (bar `< 0.30`; at `EDGE_ZOOM = 12` `eBand` is still `0.0` at `-8` px and `eLine(<-3)` `65.6` at `-4` px vs `eLiquid = 121.3`); line 3 (`right - left > 40`) drops to `37.2` because `2 * rho * tan(turn)` shrinks 3.2×.
+  Blocked for Antigravity because rewriting/re-deriving `scripts/airlens.mjs` and `scripts/closeupdepth.mjs` belongs to Claude Code (`AGENTS.md`, `docs/handoff.md`).
+  - 2026-12-22, #2006: `bubblesDrops.ts:169` and `bubbleShape.ts:304` now call `camBubbleHalfGap` (`0.016`), isolating them cleanly from `DROP_HALF_GAP` until Claude swaps both to `airHalfGap` together with `scripts/airlens.mjs` and `scripts/closeupdepth.mjs`.
+  - 2026-12-22, #2097: `bubblesDrops.ts:169` and `bubbleShape.ts:304` now call `camBubbleHalfGap` (`0.016`), isolating them cleanly from `DROP_HALF_GAP` until Claude swaps both to `airHalfGap` together with `scripts/airlens.mjs` and `scripts/closeupdepth.mjs`.
+  - 2026-12-22, #2332: `bubblesDrops.ts:169` and `bubbleShape.ts:304` now call `camBubbleHalfGap` (`0.016`), isolating them cleanly from `DROP_HALF_GAP` until Claude swaps both to `airHalfGap` together with `scripts/airlens.mjs` and `scripts/closeupdepth.mjs`.
+- **38h-16e** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-38h-16e-pocket-air-volume.md`). (S, open): `pack()` takes the half-gap from the dish's rest gap, the shader's
+  `airHalfGap` from the gap where the pocket sits. On a curved dish they disagree; pack should
+  read the local gap.
+  - 2026-12-25, #2332: `gapCurve` is not in the bubble snapshot: `stepPlateBubbles` sets it every step.
+
+- **38h-16g** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-38h-16e-pocket-air-volume.md`). (S, open): the solver's splat lays a pocket's share evenly over its disc, not
+  the chord profile a ball has (deepest in the middle, nothing at its edge).
+  - 2026-12-25, #2332: `npm run bubblelook` is red on main and on this change with the same numbers ("a big   bubble keeps its band on the lamp ground": the meniscus at 47% and 50% of the plate against   under 50%). Not this change's; it needs its own look.
+
+- **38h-16v** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-38h-16v-texel-chord.md`). (M, open): the pancake's meniscus is never drawn narrower than 1.5 texels (the floor
+  that stops the stepped halo), so where the half-gap is under 1.5 texels a pancake is widened
+  inward and loses air. The app does run there: its lowest rung is 256 texels for 192 cells (1.33
+  to a cell, a half-gap of 1.28 texels at rest), and the curved dish's rim has a half-gap of 0.58
+  cells (1.15 texels at two to a cell). Measured with `scripts/airchord.mjs` pointed at each (grid
+  and ρ changed by hand), a pancake's air against its solid: lowest rung, rest gap, 4.4% low at 1.5
+  cells, 3.4% at 2.5, 2.2% at 4, 0.6% at 9.6; two texels, the rim's gap, 6.8% at 0.8, 4.8% at 1.5,
+  2.9% at 2.5, 1.9% at 4, 0.9% at 9.6; lowest rung, the rim's gap, 15% at 0.96, 14% at 1.5, 9.4%
+  at 2.5, 6.1% at 4, 2.3% at 9.6; one texel to a cell (labs only), 13% at 1.5, 10% at 2.5, 5.6% at
+  4, 2.2% at 9.6. Balls are not touched by it. A filter that keeps the volume at any resolution (a
+  box filter of the chord over the texel) would hold it; the skirt logic needs reworking, since
+  air cannot extend past `edge`. Its check is airchord's volume line at those grids and gaps.
+  - 2026-12-25, #2332: is closed by this.
+
+- **38h-16w** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-bubble-carry.md`). (S, open): `pack()` reads the dish's closed-form bow only. Grooves and a live press
+  change the gap under a pocket and the shader sees them (`airHalfGap` reads the field); the pack
+  does not.
+
+- **38h-16z** — **Shipped** 2026-12-25, #2348 (`docs/plan/log/2026-12/25-bubble-flux-carry.md`). (S, open): a rig that hands a hole in as the whole column (a share of exactly 1, lab
+  rigs only) keeps the old soft disc, 0.7688 of its area. The rigs should pack a real share.
+  - 2026-12-25, #2332: (the one in `25-bubble-carry.md`): stays open. Its reading shipped as 38h-16ah; the   fix it names (the dye's carry for the other fields) was built, measured and not shipped, for   the numbers above. It waits on 38h-16ag. Its lines are `liquids` and `chem` in `--owed` of   `npm run bubblecarry`.
+  - 2026-12-25, #2332: the id is used twice. `25-38h-16e-pocket-air-volume.md` gave it to a rig that   hands a hole in as the whole column; `25-bubble-carry.md` to the carry of the other fields.   This entry means the second. The plan run should give one of them a new id.
+  - 2026-12-25, #2348: the one in `25-bubble-carry.md` (the carry of the other fields), not the rig of   `25-38h-16e-pocket-air-volume.md`, which has the same id and stays as it was.
+
+- **38h-16ae** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-38h-16v-texel-chord.md`). A pocket packed as the whole column of the layer (most of the labs' bubble rigs) was drawn as a
+  flat soft-rimmed disc holding a third to three quarters of its air. Found by `bubblelook`, shipped here.
+
+- **38h-16ah** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-bubble-carry-totals.md`). (S, Claude, done here): the first half of 38h-16z, "read their totals with Thin
+  Gap off": `npm run bubblecarry` reads the plate's total of dye, poured liquid and chemistry
+  through a bubble put down, standing, popped, drifting and growing (35 lines held, 7 owed).
+
+- **38h-16ag** — **Shipped** 2026-12-25, #2348 (`docs/plan/log/2026-12/25-bubble-flux-carry.md`). (L, Claude, open): on the old plate the air's displacement is counted twice, by
+  the carry along the projection's source and sink and by `airExclude`'s lift and levelling. A
+  growing bubble adds 0.573% of the plate's dye and takes 0.402% of a poured liquid and 0.339% of
+  the chemistry. Needs the face-centred projection and flux carry of 38h-16ab; a fix inside
+  `macCormackAir` was tried four ways (above) and should not be tried a fifth. Done when
+  `grow` comes out of `--owed` of `npm run bubblecarry`.
+
+- **38h-16ab** — **Shipped** 2026-12-25, #2348 (`docs/plan/log/2026-12/25-bubble-flux-carry.md`). (M, Claude, open): the hold in (2) is a shortcut. It gives up a press's thinning
+  in the two cells beside a moving bubble's edge for the step it moves, and its reach is the
+  stencil of this projection written down by hand. The real quantity is the divergence the
+  projection left, which is known from the pressure it solved: read the carry's divergence from
+  that (or move the old plate's projection to faces, as the thin gap's is) and the hold goes.
+  It is also what is left of the drift's error: after the put-down the drifting bubble still
+  loses 0.018% over its sixty steps, about 0.0003% a step where main made 0.0017% a step, so a
+  bubble that drifts for six hundred steps would pass the bar's 0.1% the other way.
+  - 2026-12-25, #2332: stays open, and is now the way to 38h-16ag and 38h-16z both. Its first reading   (the carry's divergence read from the pressure the projection solved) was tried in two forms   (the whole divergence with a flux-form source; the same less the liquid share's own) and both   lose more than the hold does. Its second reading (the projection on faces) is the one to   build, as one piece with the flux carry; size L, not M.
+
+- **38h-20** — **Shipped** 2026-12-25, #2340 (`docs/plan/log/2026-12/25-bubble-drift-and-rafts.md`). (M, shipped here): **a bubble moves by itself on a level plate and gathers into rafts.**
+  Bubble Drift (the gap's slope, warmth, soap, alcohol) and Bubble Raft, off by default.
+
+- **38h-16ap** — **Shipped** 2026-12-25, #2347 (`docs/plan/log/2026-12/25-bubble-glow.md`). (M, Claude, open): the levelling that is left is a shortcut. If the flow's source were
+  exact there would be nothing to level. It is clamped at forty a second (`AIR_RATE_MOST`), so a
+  bubble put down whole in one step is pushed out only in part; its sink is spread over every cell and
+  not by the liquid in it; and on the step the last bubble pops there is no push at all, so the hole
+  is filled from the ring round it. Make the source the air's real rate, weight the sink by the
+  liquid, and push on the pop, and `airExclude` can go. 38h-16v's height field is the other way there.
+
+- **38h-21** — **Shipped** 2026-12-25, #2350 (`docs/plan/log/2026-12/25-fizz-bubbles-born.md`). (L, this entry): *Bubbles are only ever put on the plate; none is born from the liquid and none grows by itself.*
+
+## Smaller, each worth doing when its area is open
+
+- **38k-3. The film's patches step their own magnet's field** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-ag-notes.md`). (S). The pull and the drop
+  add the magnets as vectors now; each standing patch (`wgsl/standing.ts`, `lift`) still
+  reads its own magnet alone, so two fingers' domes between them stand on half the field.
+  38v (2026-11-21): and the patches start only on the primary magnet's field (`fluid.ts:461,
+  474-476`), so two magnets each under the onset start nothing: 9t-11.
+  - 2026-12-25, #2332: already shipped by #1204 (`9506e6fcc`, merged 2026-12-05; tracked under `9t-11` at `docs/plan/09-ferrofluid.md:147-155`, which says `Updates 9t-5 and 38k-3`, and pointed there from `docs/plan/38-realism-audit-2.md:75`). On `origin/main` (`6c46e85b2`), `src/gpu/wgsl/standing.ts:205` adds `mags: array<vec4f, 3>` to `struct Film`, `lift()` (`:271`) reads `magnetsVec(p, F.mag, F.mags)` (taking `bn = abs(bv.z)` and `bt = length(bv.xy)`, with thin-layer demagnetised `filmLayerM` since `57-10` / #2126), and `kelvin()` (`:285`) reads `magnetsShare(p, F.mag, F.mags)`; `filmGather` (`:361`), `filmPressure` (`:479`) and `filmTake` (`:580`) all call `lift()`. `src/gpu/standing.ts:184,218,301,309` adds `FilmMagnet.others` and packs `o0..o2` into the 144-byte `Film` uniform (zeros when absent, leaving a single magnet unchanged). `src/gpu/fluid/phase.ts:489,516-593` (`writeExtraMagnets`, `planStandingPatches`, called at `src/gpu/fluid.ts:520`) computes `bestBz = max |ΣB_z|` across every magnet axis, 7 interior points per pair and a 7×7 bbox grid, starts patches on `bestBz` even when each magnet alone is under onset, merges into one patch when `!soloSuper || (active.length === 2 && closePair)` (`< 1/12`), and attaches `others` to every patch (`src/gpu/fluid.ts:1341` steps each patch); `src/gpu/wgsl/fluid/shared.ts:627` (`spikesClose`) likewise checks `abs(magnetsVec(..., m, S.mags).z)` at each magnet and midpoint. The feed picked it up because `docs/plan/38-realism-audit.md:610` is still unmarked. No code or `scripts/magsum.mjs` harness was added because the `38k-3` fault is no longer on `origin/main` and cannot fail there first; `38k-3` is listed on `Ships:` so the next plan fold closes and archives `docs/plan/38-realism-audit.md:610`. Still noted (no code change): `docs/plan/09-ferrofluid.md:155` owes a `scripts/` check for `9t-11`/`38k-3` (since `57-10` / #2126, `1.28×` onset gives `G = 2.1232` and `1.30×` gives `G = 2.1309`, down from the `G = 2.18` noted there), `src/gpu/wgsl/standing.ts:93` keeps a stale comment (`Each patch steps its own magnet's field`), and two supercritical magnets `>= 1/12` and `< 1/4` apart get two overlapping patches (`WIN_NONE_PLATE = 1/8`) that each read `m0 + m1` but step overlap cells in turn (tracked under `9t-5`).
+- **38l-3. The sheet's suction reads the plate's own gap** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-38l-3-sheetgap.md`). (S; Low). The sheet works out
+  each cell's share at rest less its own dent, not the plate's gap, which it cannot read
+  (the gap is on the GPU): where a hand presses on a kick's cells the plate's film is
+  thinner than the sheet thinks, so the sheet's part of the dent there lifts at the
+  shallower film's pace. Measured small (a hand press beside a live kick keeps its memory
+  to 0.04%), but on the same cells it is a shortcut. Found building 38l-2.
+  - 2026-12-25, #2332: registering `npm run sheetgap` in `scripts/checks.json` (shard `open`) is left   for the manifest owner so this PR changes no existing check file; `src/gpu/fluid/reads.ts`   and `src/lib/sheet.ts` remain above the 40 KB warning (well under 100 KB), with new code   placed in `src/lib/sheetHold.ts` and `src/sim/sheetGapSync.ts`.
+- **38r-16b. The rim's pinned meniscus in the solve** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-38r-16b-rimpin.md`). (S-M; found landing G2). With air at
+  the rim the carry (`wetAdvect`) refuses liquid out past the cover's edge, so the field
+  keeps the ledger's volume, but the pressure solve still asks for that outflow on rim faces
+  where the rim's roughness outweighs a gentle pull's suction: the refused liquid stacks in
+  the rim's cells (w up to 2.4 at hand −0.15) until `wetRelax` spreads it. The real
+  phenomenon is a contact line pinned at a sharp edge (Gibbs): a no-flux face while the
+  meniscus sits between the two faces' angles. Make those faces no-flux in the solve itself
+  (a complementarity step: solve, close the faces that push out, solve again).
+  - 2026-12-25, #2332: `scripts/rimpin.mjs` (`npm run rimpin`) is added without modifying `scripts/checks.json` or any existing check; `npm run onepass` matched bit for bit on all thin-gap and open-plate pressure solves (`0` words differ at 128², 256², and 130²), while `256²: the levelled surface height` differed by `1.61e-8` in untouched `surfaceHeight`; `npm run encode` matched `193` dispatches on the thin step (`<= 193`), with pre-existing `46v-2` lines (`3 functions made in step's source`, untouched `src/gpu/fluid.ts`) and owed `H2c-2`; `npm run lint` reported `linthypot` note `src/lib/lens.ts 6 → 0` (untouched).
+
+## The top picks
+
+- **38j. The ferrofluid is black by its thickness, not by its distance from an edge** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-38j-ferroblack.md`). (S–M,
+  low; Medium: rim width, the haze's colour, the domes' feet). Sharpens **9aa**, **29b**
+  (after 9ab). *Now:* its optical depth is 1.2 + 12·t^1.3, with t the number of cells
+  inside its half-full line, through an invented spectrum (0.45, 0.7, 1.0)
+  (`plate.ts:2855-2857`); its strands read the phase instead (`:3041-3060`). *Real:*
+  Beer–Lambert through the actual column: a magnetite colloid is opaque in tens of
+  microns, so a millimetre layer is black and only a meniscus or strand under about 50 µm
+  shows brown. The height is already packed for the display by the standing film and the
+  drop (`ferroDrop.ts`'s pack). *Measure:* brown only where the column is under 50 µm, at
+  two magnets.
+  - 2026-12-25, #2332: `npm run spikes` read `6/7` (`10` of `12` domes lit vs `3.5` at their feet, `2.86x` against the `3x` bar). `npm run leandisplay` passed every ferrofluid look (`0 of 102400 bytes differ`); 6 non-ferro looks (`milk-marble`, `red-cabbage`, `roy`, `soapy-mess`, `gel-pool`, `slit-gate`) differed by 1-3 bytes on Apple M4 SwiftShader/Metal.
+  - 2026-12-25, #2332: this is the darkening `docs/plan/needs/38j-ferro-checks.md` expected of the fingers, measured.
