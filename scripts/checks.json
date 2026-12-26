@@ -1448,6 +1448,14 @@
       ]
     },
     {
+      "name": "Fizz: bubbles come out of the liquid",
+      "shard": "logic",
+      "run": "npm run bubblefizz",
+      "why": [
+        "Fizz's gas keeps its books, comes out where the lamp warms the liquid, grows by the diffusion law and leaves today's plate alone at 0 (PLAN 38h-21)."
+      ]
+    },
+    {
       "name": "Bubbles know their liquid",
       "shard": "logic",
       "run": "npm run bubbleliquid",
@@ -7454,6 +7462,23 @@
         "software Vulkan, where the lamp's wait for the whole display is about a minute. Since",
         "13-native-1h-2c the page must be told the picture's shape under a stage and when it is",
         "lifted, and the camera to within a quarter of a cell of the engine's own."
+      ]
+    },
+    {
+      "name": "Dawn in Node still dies of a buffer let go of while its map waits, and only of that",
+      "shard": "fifth",
+      "run": "npm run dawnmaps",
+      "timeout": 4,
+      "why": [
+        "PLAN 13-native-9e: the Mac app's plate helper ended with exit 11, in most runs on some days. Dawn's Node",
+        "binding rejects a mapAsync at once when its buffer is destroyed or unmapped, and reads its record of the",
+        "promise again when Dawn answers, after a garbage collection has freed it. mac/dawn/apply.mjs mends the",
+        "binding and mac/dawn/build.sh runs this against every dawn.node it makes (--only-built, five runs of four",
+        "arms: every map must reject or resolve and no run may die), which is where the mended one is read. A run",
+        "here has no built dawn.node, so it reads the control: the published package must die in the destroy or",
+        "unmap runs (9 of 10 measured in the cloud) and live through the ordinary readback in all five. If it",
+        "stops dying, Dawn has mended this upstream or the check no longer reaches the fault; either way the",
+        "repair and the green line at the end of build.sh need looking at again."
       ]
     },
     {

@@ -34,7 +34,11 @@
 	<key>NSCameraUsageDescription</key>
 	<string>ChromaGlass can show what the camera sees as a film in the light show, and let movement in the room stir the liquid.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>ChromaGlass connects to the show running on your laptop when you use this phone as its remote.</string>
+	<string>ChromaGlass finds the show running on your laptop, and connects to it, when you use this phone or iPad as its remote.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_chromaglass._tcp</string>
+	</array>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>ChromaGlass listens to the music in the room so the liquid moves with it.</string>
 	<key>UIApplicationSceneManifest</key>
@@ -70,6 +74,13 @@
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
