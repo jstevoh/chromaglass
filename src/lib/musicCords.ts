@@ -364,6 +364,27 @@ export function withSpinCordOnce<T extends Partial<VisualizerSettings>>(settings
   return add.length ? { ...settings, sceneMappings: [...maps, ...add] } : settings;
 }
 
+/** The palm's old stroke, as every look saved before PRESET_VERSION 7 carries it. */
+const PRESS_ATTACK_BEFORE_S = 0.02;
+
+/**
+ * A saved look from before the palm took three frames to come down (PLAN
+ * 59-57k, lib/userPresets.ts PRESET_VERSION 7): a cord keeps its own attack,
+ * so a copy of Lava Pop saved with the 0.02 s stroke would go on jumping on
+ * every kick after Lava Pop itself had stopped. Each gated press still at
+ * exactly the old stroke is read at the new one, whatever its role, since the
+ * clap's and Saffron Lace's palms carry none; depth, reach, area and release
+ * stay as saved. A press at any other attack is one somebody set, and stays;
+ * one set by hand to exactly 0.02 s before version 7 reads the same as the old
+ * default, so it moves too, and setting it again after that keeps it.
+ */
+export function withPalmStrokeOnce<T extends Partial<VisualizerSettings>>(settings: T): T {
+  const maps = Array.isArray(settings.sceneMappings) ? settings.sceneMappings : [];
+  const old = (m: SceneMapping) => m?.setting === 'areaPress' && m.mode === 'gate' && m.attack === PRESS_ATTACK_BEFORE_S;
+  if (!maps.some(old)) return settings;
+  return { ...settings, sceneMappings: maps.map(m => (old(m) ? { ...m, attack: PRESS_ATTACK_S } : m)) };
+}
+
 /** Is this cord one of the music's hands? */
 export const isMusicCord = (m: SceneMapping | null | undefined): boolean => !!m && typeof m.role === 'string';
 

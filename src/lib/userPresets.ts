@@ -15,7 +15,7 @@ import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import { sanitizePatch } from './sanitizeSettings.ts';
 import { macroZoomForScale, migrateLegacyScale, plateScaleOf, scaleZoomOf } from './plateScale.ts';
 import { withStirCordOnce } from './stir.ts';
-import { withBeatHandsOnce, withMusicCordsOnce, withSpinCordOnce } from './musicCords.ts';
+import { withBeatHandsOnce, withMusicCordsOnce, withSpinCordOnce, withPalmStrokeOnce } from './musicCords.ts';
 import type { ShowSequence, ShowStage, StageSectionTarget } from './sequencer';
 import type { SectionKind } from './songShows';
 import { parseSongRef, type SongRef } from './songRef';
@@ -85,7 +85,15 @@ export const USER_PRESETS_KEY = 'chromaglass-user-presets';
   gains one once (`withSpinCordOnce`); from 6 on it keeps what it was saved
   with, a pulled spin cord included.
 */
-export const PRESET_VERSION = 6;
+/*
+  And 7 since the kick's palm comes down over three frames and not one (PLAN
+  59-57k). A cord carries its own attack, so a look saved before kept the
+  0.02 s stroke that made the picture jump on every kick. Read before version
+  7, a gated press still at that stroke takes the new one
+  (`withPalmStrokeOnce`); from 7 on it keeps what it was saved with, 0.02
+  included, since by then it is a stroke the owner set.
+*/
+export const PRESET_VERSION = 7;
 
 export interface UserPreset {
   format: typeof PRESET_FORMAT;
@@ -214,8 +222,8 @@ export function upgradeSaved(p: UserPreset): UserPreset {
  * was saved at (PRESET_VERSION says why each step): Thin Gap on if it was
  * off only as the old default, the music's stir cord if it was saved
  * before there was one (3), and the music's other cords likewise (4), moved
- * onto the beat (5), and Plate Spin's spin cord if it had a rotation route (6). A
- * look saved at this version comes back untouched.
+ * onto the beat (5), Plate Spin's spin cord if it had a rotation route (6),
+ * and the kick's palm at its slower stroke (7). A look saved at this version comes back untouched.
  */
 function readAsNow(version: unknown, settings: VisualizerSettings): VisualizerSettings {
   const v = Number(version);
@@ -225,6 +233,7 @@ function readAsNow(version: unknown, settings: VisualizerSettings): VisualizerSe
   if (!(v >= 4) && s && typeof s === 'object') s = withMusicCordsOnce(s);
   if (!(v >= 5) && s && typeof s === 'object') s = withBeatHandsOnce(s);
   if (!(v >= 6) && s && typeof s === 'object') s = withSpinCordOnce(s);
+  if (!(v >= 7) && s && typeof s === 'object') s = withPalmStrokeOnce(s);
   return s;
 }
 
