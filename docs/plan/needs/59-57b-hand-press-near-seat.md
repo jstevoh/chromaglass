@@ -2,7 +2,7 @@
 Need: mac
 Mac: mbp
 Item: 59-57b
-Run: under maclock, film Lava Pop in the app for 15 s each of a held Press at the middle, three flicks, Plate Rock at 1 on a loud kick and Bass Press on a bass line, at Closest Viewers Far, Middle and Close (Settings → Play → Master), then `npm run watch` on the twelve takes and put them side by side on one page
+Run: under maclock, film Lava Pop in the app for 15 s each of a held Press at the middle, three flicks, Plate Rock at 1 on a loud kick, Bass Press on a bass line and a Tilt knob held at its end (59-57g), at Closest Viewers Far, Middle and Close (Settings → Play → Master), then `npm run watch` on the fifteen takes and put them side by side on one page
 Waits: the owner's eyes on the page: should a hand's own Press and flick be softened for a near audience at all (59-57b was logged as the owner's call and was built on the night's brief), and is the rock at Close still a rock
 Added: 2026-12-25
 

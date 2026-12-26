@@ -3,7 +3,7 @@
  * The rest of a bubble's air, its checks written before the builds (PLAN
  * 15g-8c, 15g-8e, 15g-8f and 15g-8g in docs/plan/15-tools-on-liquids.md).
  *
- *   npm run bubbleair -- --owed=species,maze,donor,press,refill
+ *   npm run bubbleair -- --owed=species,press
  *                             (the lab: any adapter that computes; in Measure's lab8 part)
  *
  * Each line under an id is printed as owed while what it asks for is absent,
@@ -18,7 +18,7 @@
  *   species   15g-8e   the species carried alone takes the air
  *   mix       15g-8e   the oil's mix (mixAdvectSub) takes the air
  *   maze      15g-8e   the colour on the maze's own path takes the air
- *   donor     15g-8f   the carry empties a bubble and fills its hole without airShed
+ *   donor     15g-8f   the carry empties a bubble and fills its hole
  *   press     15g-8g   the app lays no standing press under a bubble
  *   refill    38h-16b  a shrinking bubble's freed ring fills with the liquid round it, colour and all
  *
@@ -74,8 +74,9 @@
  * which steps down at a bubble's edge where air takes part of the column, and
  * the carry mixed that step along the flow the air pushes as though it were
  * the liquid's own unevenness. `macCormackAirKernel`
- * (src/gpu/wgsl/fluid/macCormackAir.ts) now carries the colour per unit of
- * liquid there and does not count the flow's spreading within two cells of
+ * (gone since PLAN 38h-16ag, whose carry crosses cell faces:
+ * src/gpu/fluid/airCarry.ts) then carried the colour per unit of
+ * liquid there and did not count the flow's spreading within two cells of
  * where the air moved, where the projection only delivers it smeared. Read
  * on this plate: the drift +0.010% (was +0.120%), whole and popped
  * 0.043% (were 0.030% and 0.029%: the old carry thinned the ring beside a
@@ -86,8 +87,8 @@
  *
  * 15g-8b made the carries of amounts take the air (airLiquid in
  * wgsl/fluid.ts): colour per unit of liquid, a donor with air in it handing
- * on its liquid mixed with what comes in, and airShed after. Three carries
- * of what the liquid holds do not, each measured with a bubble of radius
+ * on its liquid mixed with what comes in. Three carries of what the liquid
+ * holds did not, each measured with a bubble of radius
  * 0.05 put down whole in the pool, sixty steps:
  *
  *   species  a poured liquid's share in a stage of its own (stepSpecies with
@@ -99,17 +100,16 @@
  *            oil pool keeps 0.203 of its oil under the bubble.
  *   maze     the colour on the Labyrinth's own path (bodyAdvectThin in sixths,
  *            src/gpu/fluid.ts, the `!bodiesOn && mazeFlow` branch): it takes
- *            the air but airShed never runs after it, 0.032 left.
+ *            the air but not the patch the colour's own carry then had after
+ *            it (airShed, gone with 15g-8f), 0.032 left.
  *
  * Asked of each: the amount kept to TOTAL_KEPT % (holds on main), no ring
  * (holds), and no more left in the bubble's middle than the colour's own
  * carry leaves under the same bubble on the same plate (a control run
  * first), MATCH_MOST over it at most and never over LEFT_MOST, bubbledye's
- * bar. Held to the colour's carry rather than to a fixed number, because
- * that carry is what 15g-8f changes: with airShed it leaves 0.006, without
- * it 0.026, and either way these three are asked to do what it does, so the
- * two items can land in either order (8e first means airShed after each of
- * these carries too, until 8f takes it off them all).
+ * bar. Held to the colour's carry rather than to a fixed number, so all four
+ * are asked to do the same thing: that carry left 0.006 before 15g-8f and
+ * leaves 0.001 since.
  *
  * Each case first proves the setup it names: the species stage reports
  * 'alone'; the oil pool holds a disc of radius 0.3 to 2%; the maze's flow
@@ -124,35 +124,45 @@
  *
  * ## donor (15g-8f)
  *
- * The donor rule counts what comes into a cell with air at the least it can
- * be (two rings deep), so a bubble put down whole leaves colour in the cells
- * round its middle and `airShed` hands it to the rim afterwards: a
- * correction, not the carry getting it right, and one that reaches only dry
- * cells beside liquid, so a bigger bubble's core keeps what it had. And a
- * popped bubble's hole fills unevenly. Measured in a lab built without the
- * airShed pass (an esbuild plugin turns its one call in passes.ts off; the
- * check is red if that call is not found while the kernel is still in the
- * source, and once airShed is gone the plain lab is the lab without it):
+ * The donor rule counted what comes into a cell with air at the least it can
+ * be (two rings deep), so a bubble put down whole left colour in the cells
+ * round its middle, and a patch (`airShed`) handed it to the rim afterwards:
+ * a correction, not the carry getting it right, and one that reached only dry
+ * cells beside liquid, so a bigger bubble's core kept what it had. And a
+ * popped bubble's hole filled unevenly. Measured then, with and without the
+ * patch:
  *
- *   a bubble of radius 0.05 held sixty steps leaves 0.026 of the pool in its
- *   middle (0.006 with airShed), one of 0.08 leaves 0.040 (0.033 with it);
- *   thirty steps after each pops, the cells within three radii of it run
- *   0.68 to 1.08 of the pool (0.58 to 1.07 at 0.08); with airShed, 0.60 to
- *   1.09 and 0.52 to 1.09, so the patch does not even out the hole either.
- *   Those cells read the same one step after the pop as thirty after (the
- *   hole's middle is 1.01 of the pool from the first step): the liquid is
+ *   a bubble of radius 0.05 held sixty steps left 0.026 of the pool in its
+ *   middle (0.006 with the patch), one of 0.08 left 0.040 (0.033 with it);
+ *   thirty steps after each popped, the cells within three radii of it ran
+ *   0.68 to 1.08 of the pool (0.58 to 1.07 at 0.08); with the patch, 0.60 to
+ *   1.09 and 0.52 to 1.09, so it did not even out the hole either. Those
+ *   cells read the same one step after the pop as thirty after: the liquid is
  *   back at once, and what is uneven is the colour it brought, the carry's
  *   error frozen in a pool with no diffusion, not a refill still under way.
- *
- * Since the air field holds each pocket's own volume (38h-16ae) the small one
- * leaves 0.0198, under the bar, so its line is held and no longer owed; the
- * wide one leaves 0.033.
  *
  * Asked: under LEFT_MOST left in the middle of each, and after each pop every
  * cell within three radii between EVEN_LOW and EVEN_HIGH of the pool: the
  * pool is one concentration, so a carry that moves colour per unit of liquid
  * fills the hole back to it, give or take rounding. And the patch is gone:
- * no `airShed` kernel left. Owed while KERNELS.airShed is in the source.
+ * no `airShed` kernel left.
+ *
+ * Built (wgsl/fluid/airDonor.ts): what a cell with air hands on is solved
+ * through every cell its liquid crosses, before each carry. Left under them
+ * 0.0009 and 0.0017 of the pool; after the pops 0.989 to 1.003 and 0.973 to
+ * 1.005. These lines are held since, and so are the refill's below.
+ *
+ * The solve goes as deep as its passes take it, and how many it needs grows
+ * with the bubble. Two small ones cannot see a count that is short for a big
+ * one, so a third is asked: radius WIDE_R (38 cells of this 128² plate) in a
+ * pool that covers it, popped, the plate read one step later, beside the same
+ * run in a lab whose solve is given LONG_PASSES passes whatever the bubble (an
+ * esbuild plugin on donorPasses; the check is red if it does not find the
+ * line it turns). Every cell of the two within SOLVED. Six passes of nine
+ * turns, the count first built, leave 292 cells over it and the worst 0.19
+ * off; the count built leaves 0.0003. What this does not say is that the hole
+ * is even: at this size the finished solve itself leaves the few cells at the
+ * very centre rich (15g-8f-4), which no pass count changes.
  *
  * ## refill (38h-16b)
  *
@@ -174,9 +184,8 @@
  * its tension on, the colour laid in the oil) and in water: a bubble of 0.06
  * shrinking to 0.03 over sixty steps, then ten more, every cell of the freed
  * ring past two cells from the rim REFILL_LOW to REFILL_HIGH of the pool
- * (128², main: water 0.955 to 0.981, oil 0.939 to 0.973). Owed
- * while airShed, the donor's patch, is in the source (15g-8f builds the
- * donor that takes it out); a donor built that still misses here is red.
+ * (128², before 15g-8f: water 0.940 to 0.980, oil 0.983 to 0.996; with its
+ * donor, water 1.001 to 1.007, oil 0.984 to 0.997).
  *
  * ## press (15g-8g)
  *
@@ -210,6 +219,9 @@ const LEFT_MOST = 0.02;   // of the pool, as bubbledye
 const HOLE_BACK = 0.5;    // of the pool, as bubbledye
 const EVEN_LOW = 0.95;
 const EVEN_HIGH = 1.05;
+const WIDE_R = 0.3;       // of the plate: 38 cells here
+const LONG_PASSES = 40;   // far past what any bubble on this plate needs
+const SOLVED = 0.01;      // of the pool
 const MAIN_PART = 0.75;
 const MATCH_MOST = 0.005;
 const GAP_DENT = 0.001;
@@ -248,8 +260,7 @@ const src = Object.fromEntries(tsFiles(join(root, 'src')).map((p) => [p.slice(ro
 const where = (re) => Object.entries(src).filter(([, s]) => re.test(s)).map(([p]) => p);
 /*
   Each searched across all of src/, so a split that moves a dispatch or a
-  kernel to another file neither turns main red nor skips the lab without
-  airShed. A rename alone does not pass a line: the CPU's rim is also looked
+  kernel to another file does not turn main red. A rename alone does not pass a line: the CPU's rim is also looked
   for as any call handing the bubbles' pack to the solver other than the
   GPU's setBubbles, and the press as any applySquish sized by a bubble's
   radius (`b.r`) as well as by its presser's name, in either quotes.
@@ -259,16 +270,16 @@ const oldPlateExclude = where(/['"]airExclude['"]/).filter((p) => p.startsWith('
 const shedKernel = where(/KERNELS\.airShed\s*=/).length > 0;
 const bubblePress = where(/applySquish\([^;]*(['"]bubble['"]|\bb\.r\b)[^;]*\)/);
 
-// ── The lab without airShed, for the donor's lines ──
-const SHED_CALL = 'if (gives && this.air) {';
-let shedHits = 0;
-const noShed = {
-  name: 'no-air-shed',
+// ── The lab whose donor solve runs long, for the wide bubble's line ──
+const COUNT_LINE = 'return 2 * Math.ceil(passes / 2);';
+let countHits = 0;
+const longDonor = {
+  name: 'long-donor',
   setup(b) {
-    b.onLoad({ filter: /src[\\/]gpu[\\/]fluid[\\/]passes\.ts$/ }, (a) => {
-      const parts = readFileSync(a.path, 'utf8').split(SHED_CALL);
-      shedHits += parts.length - 1;
-      return { contents: parts.join('if (false) {'), loader: 'ts' };
+    b.onLoad({ filter: /src[\\/]gpu[\\/]fluid[\\/]airDonor\.ts$/ }, (a) => {
+      const parts = readFileSync(a.path, 'utf8').split(COUNT_LINE);
+      countHits += parts.length - 1;
+      return { contents: parts.join(`return ${LONG_PASSES};`), loader: 'ts' };
     });
   },
 };
@@ -277,7 +288,8 @@ const noShed = {
   One run on a fresh plate: the pool (and what `setup` adds), five steps, a
   bubble held sixty steps (`kind` whole: radius `r` in the middle; move: 0.04
   drifting from 0.4 to 0.6 across), read; for a pop, the bubble gone and
-  thirty steps more, read again. `read` names what is read and how: the
+  `after` steps more (thirty), read again, and with `whole` every cell's
+  depth handed back too, so two labs can be laid side by side. `read` names what is read and how: the
   colour's depth, a channel of the species or the oil's mix, or the flow.
 */
 const runIn = (page, cfg) => page.evaluate(async (cfg) => {
@@ -287,7 +299,7 @@ const runIn = (page, cfg) => page.evaluate(async (cfg) => {
   const over = { thinGap: 1, gapThickness: look.gapThickness ?? 0.45, dt: DT, advection: look.advection, bubbleClear: 1, ...cfg.over };
   await lab.create(N, L);
   const s = lab.solver();
-  lab.dyeDisc(0.5, 0.5, 0.3, [0.2, 0.5, 0.9], 1);
+  lab.dyeDisc(0.5, 0.5, cfg.pool ?? 0.3, [0.2, 0.5, 0.9], 1);
   if (cfg.fuse !== undefined) s.fuseSpecies = cfg.fuse;
   if (cfg.species) lab.addSpecies(0.5, 0.5, 0.3, 2, cfg.species);
   if (cfg.oil) s.addMix(0.5, 0.5, 0.3, { oil: 1 });
@@ -336,8 +348,10 @@ const runIn = (page, cfg) => page.evaluate(async (cfg) => {
   const how = { species: s.lastSpeciesCarry, maze: !!s.mazeReady && !!s.phaseMuT };
   if (!cfg.pop) return { t0, held, how };
   s.setBubbles(new Float32Array(4), 0, 0.25, new Float32Array(4));
-  await lab.step(30, over);
-  return { t0, held, popped: await read(at.x, at.y, at.r), how };
+  await lab.step(cfg.after ?? 30, over);
+  const dye = cfg.whole ? await lab.field('dye') : null;
+  const cells = dye && Array.from({ length: L * L }, (_, k) => dye[k * 4 + 3]);
+  return { t0, held, popped: await read(at.x, at.y, at.r), how, cells };
 }, cfg);
 
 const f3 = (v) => v.toFixed(3);
@@ -434,31 +448,37 @@ try {
     const where = inOil ? 'in the oil (Oil Bodies)' : 'in water';
     console.log(`refill ${where}: the freed ring ${f3(r.lo)} to ${f3(r.hi)} of the pool, mean ${f3(r.mean)} (${r.n} cells)`);
     if (!(r.n > 50)) check(`refill ${where}: the freed ring has cells to read`, false, `${r.n}`);
-    line('refill', `38h-16b: a bubble shrinking ${where} leaves its freed ring ${REFILL_LOW} to ${REFILL_HIGH} of the pool`, r.lo >= REFILL_LOW && r.hi <= REFILL_HIGH, `${f3(r.lo)} to ${f3(r.hi)}`, shedKernel);
+    const fills = `38h-16b: a bubble shrinking ${where} leaves its freed ring ${REFILL_LOW} to ${REFILL_HIGH} of the pool`;
+    const inBar = r.lo >= REFILL_LOW && r.hi <= REFILL_HIGH;
+    line('refill', fills, inBar, `${f3(r.lo)} to ${f3(r.hi)}`, shedKernel);
   }
 
-  // ── donor (15g-8f), in a lab without airShed ──
-  await opened.close();
-  opened = null;
-  shedHits = 0;
-  const bare = await openLab({ plugins: shedKernel ? [noShed] : [], tag: shedKernel ? 'noshed' : '' });
-  opened = bare;
-  if (shedKernel && shedHits !== 1) {
-    check('the lab without airShed is built: its one call in passes.ts found and turned off', false, `"${SHED_CALL}" found ${shedHits} times while KERNELS.airShed is still in the source; this check's plugin needs the call's new form`);
-  } else {
-    for (const r0 of [0.05, 0.08]) {
-      const r = await runIn(bare.page, { kind: 'whole', r: r0, pop: true });
-      console.log(`donor, radius ${r0}${shedKernel ? ' (airShed off)' : ''}: left under it ${f3(r.held.inside)}; thirty steps after the pop, within three radii ${f3(r.popped.lo)} to ${f3(r.popped.hi)}; total ${keptOf(r, r.popped).toFixed(3)}%`);
-      // The small one is held, not owed, since the air field took each pocket's own volume (38h-16ae): 0.0198,
-      // where the old soft disc left 0.026. The wide one still leaves 0.033 and waits for the donor.
-      const emptied = `15g-8f: without airShed, a bubble of radius ${r0} put down whole leaves under ${LEFT_MOST} of the pool in its middle`;
-      if (r0 === 0.05) check(emptied, r.held.inside < LEFT_MOST, r.held.inside.toFixed(4));
-      else line('donor', emptied, r.held.inside < LEFT_MOST, f3(r.held.inside), shedKernel);
-      line('donor', `15g-8f: thirty steps after it pops, every cell within three radii is ${EVEN_LOW} to ${EVEN_HIGH} of the pool`, r.popped.lo >= EVEN_LOW && r.popped.hi <= EVEN_HIGH, `${f3(r.popped.lo)} to ${f3(r.popped.hi)}`, shedKernel);
-      check(`donor, radius ${r0}: the plate's colour kept to ${TOTAL_KEPT}% through the pop`, Math.abs(keptOf(r, r.popped)) < TOTAL_KEPT, `${keptOf(r, r.popped).toFixed(3)}%`);
-    }
+  // ── donor (15g-8f) ──
+  for (const r0 of [0.05, 0.08]) {
+    const r = await runIn(page, { kind: 'whole', r: r0, pop: true });
+    console.log(`donor, radius ${r0}: left under it ${r.held.inside.toFixed(4)}; thirty steps after the pop, within three radii ${f3(r.popped.lo)} to ${f3(r.popped.hi)}; total ${keptOf(r, r.popped).toFixed(3)}%`);
+    line('donor', `15g-8f: a bubble of radius ${r0} put down whole leaves under ${LEFT_MOST} of the pool in its middle`, r.held.inside < LEFT_MOST, r.held.inside.toFixed(4), shedKernel);
+    line('donor', `15g-8f: thirty steps after it pops, every cell within three radii is ${EVEN_LOW} to ${EVEN_HIGH} of the pool`, r.popped.lo >= EVEN_LOW && r.popped.hi <= EVEN_HIGH, `${f3(r.popped.lo)} to ${f3(r.popped.hi)}`, shedKernel);
+    check(`donor, radius ${r0}: the plate's colour kept to ${TOTAL_KEPT}% through the pop`, Math.abs(keptOf(r, r.popped)) < TOTAL_KEPT, `${keptOf(r, r.popped).toFixed(3)}%`);
   }
   line('donor', '15g-8f: the patch is gone: no airShed kernel left in src/', !shedKernel, shedKernel ? 'KERNELS.airShed is still there' : 'gone', shedKernel);
+
+  // ── the solve is finished under a wide bubble too: the shipped pass count beside a long one ──
+  const wide = { kind: 'whole', r: WIDE_R, pool: 0.75, pop: true, after: 1, whole: true };
+  const shipped = await runIn(page, wide);
+  await opened.close();
+  opened = null;
+  opened = await openLab({ plugins: [longDonor], tag: 'longdonor' });
+  if (countHits !== 1) {
+    check('the lab with the long donor solve is built: the pass count found and raised', false, `"${COUNT_LINE}" found ${countHits} times in src/gpu/fluid/airDonor.ts; this check's plugin needs the line's new form`);
+  } else {
+    const long = await runIn(opened.page, wide);
+    const off = shipped.cells.map((v, k) => Math.abs(v - long.cells[k]));
+    const worst = off.reduce((m, v) => Math.max(m, v), 0), over = off.filter((v) => v > SOLVED).length;
+    // The premise: the bubble emptied its ground, so the pop's refill crossed every cell of its radius.
+    check(`donor, radius ${WIDE_R}: the bubble stood in the pool and emptied it`, shipped.t0.inside > 0.9 && shipped.held.inside < 0.1, `${f3(shipped.t0.inside)} before, ${f3(shipped.held.inside)} under it`);
+    check(`15g-8f: the pop of a bubble of radius ${WIDE_R} is carried as a solve of ${LONG_PASSES} passes carries it, every cell within ${SOLVED} of the pool`, worst <= SOLVED, `worst ${worst.toFixed(4)}, ${over} cells over`);
+  }
 } catch (e) {
   check('the lab ran', false, e.message.slice(0, 300));
 } finally {

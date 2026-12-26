@@ -626,11 +626,16 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'cells',           label: 'Plate Cells',      min: 0, max: 1 },
   { key: 'bubbles',         label: 'Bubbles',          min: 0, max: 1 },
   { key: 'bubbleMelt',      label: 'Bubble Melt',      min: 0, max: 1 },
+  { key: 'bubbleFizz',      label: 'Fizz',             min: 0, max: 1 },
+  { key: 'bubbleDrift',     label: 'Bubble Drift',     min: 0, max: 1 },
+  { key: 'bubbleRaft',      label: 'Bubble Raft',      min: 0, max: 1 },
   { key: 'saturationBoost', label: 'Saturation',       min: 0, max: 3, wanderSpan: 1.5 },
   { key: 'edgeRelief',      label: 'Edge Relief',      min: 0, max: 1 },
   { key: 'crispEdges',      label: 'Crisp Edges',      min: 0, max: 1 },
   { key: 'pourSweep',       label: 'Pour Sweep',       min: 0, max: 1 },
   { key: 'projectorFocus',  label: 'Projector Focus',  min: 0, max: 1 },
+  { key: 'bubbleGlow',     label: 'Bubble Glow',      min: 0, max: 1 },
+  { key: 'bubbleTint',     label: 'Bubble Tint',      min: 0, max: 1 },
   { key: 'lacing',          label: 'Lacing',           min: 0, max: 1 },
   // The Roy look's own: the plate printed as a comic, a knob to print it by.
   { key: 'benDay',          label: 'Ben-Day Dots',     min: 0, max: 1 },
@@ -646,6 +651,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'camera',          label: 'Lens',             min: 0, max: 1 },
   // Stepped lens picker (0 = Classic, 1 = Standard, …; `lib/lensUi.ts`) and its optical dials (PLAN 31f-4).
   { key: 'lensType',        label: 'Lens Type',        min: 0, max: LENS_TYPE_MAX, step: 1 },
+  { key: 'cameraShutter',   label: 'Shutter',          min: 0, max: 2, curve: 3 },
   { key: 'lensFNumber',     label: 'f-number',         min: 0, max: 22, curve: 2 },
   { key: 'lensDistortion',  label: 'Distortion',       min: 0, max: 3 },
   { key: 'lensDispersion',  label: 'Dispersion',       min: 0, max: 3 },
@@ -790,6 +796,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'soapFilmAngle',   label: 'Film Angle',       min: 0, max: 70 },
   { key: 'soapFilmTilt',    label: 'Frame Tilt',       min: 0, max: 90 },
   { key: 'soapFilmLamp',    label: 'Film Lamp',        min: 1, max: 64 },
+  { key: 'soapFilmElastic', label: 'Film Stretch',     min: 0, max: 100 },
   { key: 'soapFilmThin',    label: 'Thinner Film',     min: 0, max: 300 },
   // The water's glow (PLAN 48c): how bright, the shear it fires at, how fast it refills.
   { key: 'glow',            label: 'Glow',             min: 0, max: 2 },
@@ -858,6 +865,9 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'oilBodies',       label: 'Oil Bodies',       min: 0, max: 1 },
   { key: 'filmHold',        label: 'Film Hold',        min: 0, max: 1 },
   { key: 'meniscus',        label: 'Meniscus',         min: 0, max: 1 },
+  { key: 'filmStick',       label: 'Sticky Films',     min: 0, max: 1 },
+  { key: 'filmPop',         label: 'Film Popping',     min: 0, max: 1 },
+  { key: 'foamCoarsen',     label: 'Foam Coarsening',  min: 0, max: 1 },
   { key: 'satellites',      label: 'Satellites',       min: 0, max: 1 },
   // The oil's weight (PLAN 27f-9c): a fader sinks a floating oil to the bottom of a standing plate and lifts it again.
   { key: 'oilWeight',       label: 'Oil Weight',       min: -1, max: 1 },

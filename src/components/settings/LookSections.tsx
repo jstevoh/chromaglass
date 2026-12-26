@@ -77,6 +77,24 @@ export const LookSection = ({ c }: { c: SectionCtx }) => {
           settingKey="projectorFocus"
         />
         <Slider
+          label="Bubble Glow"
+          value={settings.bubbleGlow ?? 0}
+          min={0}
+          max={1.0}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ bubbleGlow: v })}
+          settingKey="bubbleGlow"
+        />
+        <Slider
+          label="Bubble Tint"
+          value={settings.bubbleTint ?? 0}
+          min={0}
+          max={1.0}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ bubbleTint: v })}
+          settingKey="bubbleTint"
+        />
+        <Slider
           label="Dye Index Boost"
           value={settings.dyeIndexBoost ?? 1}
           min={1}
@@ -449,6 +467,9 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
           */}
           <LensDesigner settings={settings} onUpdate={onUpdate} />
         </div>
+        <Slider disabled={settingDisabledReason('cameraShutter', settings)} label="Shutter" value={settings.cameraShutter ?? 0} min={0} max={2} step={0.001} onChange={(v: number) => onUpdate({ cameraShutter: v })}
+          settingKey="cameraShutter"
+        />
         <Slider disabled={settingDisabledReason('lensFNumber', settings)} label="f-number" value={settings.lensFNumber ?? 0} min={0} max={22} step={0.1} onChange={(v: number) => onUpdate({ lensFNumber: v })}
           settingKey="lensFNumber"
         />

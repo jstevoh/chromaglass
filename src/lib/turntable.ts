@@ -67,7 +67,7 @@ export const DISH_METRES = 0.2;
 */
 export const DISH_GAP_METRES = 0.002;
 /*
-  The gap field's number at rest (the squeeze texture's red, gapRest): 0.03.
+  The gap field's number at rest (the squeeze texture's red, squeezeUpdate): 0.03.
   It is in *gap units*, h₀/0.03, so a press, a kick's dent, a lift and every
   check written in those numbers since #220 reads the same at any rest gap;
   it is plate widths too only while the rest gap is 0.03 of the plate. Every reader
@@ -80,7 +80,7 @@ export const DISH_REST_GAP = 0.03;
 export const DISH_GAP_FIELD_METRES = DISH_GAP_METRES / DISH_REST_GAP;
 /** Plate widths per unit of the gap field (a third, at 2 mm on 0.2 m; one at the old 6 mm). */
 export const DISH_GAP_FIELD_UV = DISH_GAP_FIELD_METRES / DISH_METRES;
-/** The narrowest and widest the squeeze lets the gap go, in gap units (gapRest, squeezeUpdate): 0.27 mm and 4 mm at the 2 mm rest gap. */
+/** The narrowest and widest the squeeze lets the gap go, in gap units (squeezeUpdate): 0.27 mm and 4 mm at the 2 mm rest gap. */
 export const DISH_GAP_RANGE = [0.004, 0.06] as const;
 /** The open circular rim of the dish (radius in plate uv coordinates from centre). Liquid and dye reaching it spill into the overflow trough (PLAN 18a, 18c, 18g). */
 export const OPEN_RIM = 0.5;

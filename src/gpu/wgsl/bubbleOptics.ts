@@ -48,8 +48,8 @@ export const BUBBLE_OPTICS_WGSL = /* wgsl */ `
 /*
   Half the gap at uv, in plate uv: the radius of a pocket's meniscus, the
   size below which a pocket is a ball. The real gap (DISH_GAP_METRES, 2 mm at
-  rest, 0.005 of the plate), where the drops' DROP_HALF_GAP is three times
-  that, a size chosen to keep the common bead a ball (view.ts): a pocket of
+  rest, 0.005 of the plate), for the projector and the closeup's camera
+  alike (PLAN 38h-18e). The camera's was 0.016, the old 6 mm gap: a pocket of
   air ten cells across on the 384 grid was drawn a ball, its whole radius one
   soft gradient, where a real one is a flat window with a wall a millimetre
   wide.
@@ -65,6 +65,14 @@ const GUIDE_GAPS: f32 = ${f(GUIDE_GAPS)};
 const AIR_RING_ON_DYE: f32 = ${f(AIR_RING_ON_DYE)};
 /** Oil share (0..1) at the current bubble's rim, read from view0 before calling bubbleLight (PLAN 38h-18b). */
 var<private> bubbleOil: f32 = 0.0;
+/*
+  The bulb's light where it lands once the lens is focused past the liquid
+  (PLAN 38h-16ap, wgsl/bubbleCaustic.ts), set by the caller before bubbleLight:
+  the light as a share of the lamp's, how much of the layer's dye it crossed,
+  and how far to take it, 0 the picture in focus. A module variable, as the
+  oil share above is, so the laws that call bubbleLight still read it as it was.
+*/
+var<private> bubbleLanded: vec3f = vec3f(0.0);
 fn bubbleIndex(oil: f32) -> vec3f {
   return mix(N_WATER_RGB, N_OIL_RGB, clamp(oil, 0.0, 1.0));
 }
@@ -108,6 +116,23 @@ fn ballSeen(s: f32, n: f32, ball: f32) -> f32 {
   return sin(e) + 0.5 * below * tan(2.0 * (ta - th));
 }
 /*
+  The share of a ray inside the liquid that leaves through the dish's outer
+  face at the sine sinAir (its angle in the air outside), against what a ray
+  going straight out leaves: lib faceLeaves. What does not leave is reflected
+  back into the layer. It falls from 1 to nothing on Fresnel's curve as the
+  ray leaves ever flatter: in oil 0.93 at sine 0.9, 0.69 at 0.98, 0 at 1 and
+  past it.
+*/
+fn faceLeaves(sinAir: vec3f, n: vec3f) -> vec3f {
+  let co = sqrt(max(vec3f(0.0), vec3f(1.0) - sinAir * sinAir));
+  let ci = sqrt(max(vec3f(0.0), vec3f(1.0) - (sinAir * sinAir) / (n * n)));
+  let rs = (n * ci - co) / (n * ci + co);
+  let rp = (ci - n * co) / (ci + n * co);
+  let r0 = (n - vec3f(1.0)) / (n + vec3f(1.0));
+  let leaves = (vec3f(1.0) - 0.5 * (rs * rs + rp * rp)) / (vec3f(1.0) - r0 * r0);
+  return select(vec3f(0.0), min(leaves, vec3f(1.0)), sinAir < vec3f(1.0));
+}
+/*
   The light the lens takes from a point of a pocket's meniscus.
   s: the sine of the meniscus's tilt there (dropBand: 0 on the flat middle,
   1 at the outline); ball: R/ρ for a pocket narrower than the gap, 1 for a
@@ -131,12 +156,26 @@ fn bubbleLight(s: f32, ball: f32, liq: vec4f, through: vec3f, bg: vec3f, lampC: 
   // Crossing the pocket: bent twice the same way, δ in the liquid, n sin δ under the dish.
   let delta = 2.0 * (asin(min(st, vec3f(1.0))) - asin(ss));
   let sinOut = n * sin(delta);
-  let out = refr & (sinOut < vec3f(1.0));
   let T = (vec3f(1.0) - Rf) * (vec3f(1.0) - Rf);
-  let lampW = select(vec3f(0.0), T, out);
-  // Reflected flatter than the glass's critical angle, or crossed and left too flat to leave: trapped.
+  /*
+    Then the dish's own outer face, which is glass to air and reflects like
+    any other (PLAN 19ak-59, 19ak-74d). It was a yes or no: a ray left whole
+    until it ran flatter than the critical angle and from there was trapped
+    whole, so the wall went from the thin dye's glow to the trapped ring's in
+    one step, no width at all, at sine 1 (s 0.56 in oil, 0.70 in water). The
+    pixels cannot hold a step: which side of it a pixel's eight points fell
+    on changed from pixel to pixel round the circle, and the ring was drawn
+    in beads, 8.8 levels of them on the clock-glass dish (npm run
+    bubbleround, bar 8). A real face takes back a growing share before that
+    angle, in oil a tenth of the ray by s 0.53 and half by 0.556, so the ring
+    rises along the wall instead of jumping, and the beads are 5.9. What the
+    face keeps is trapped.
+  */
+  let leaves = faceLeaves(sinOut, n);
+  let lampW = select(vec3f(0.0), T * leaves, refr);
+  // The wall's own reflection still takes the yes or no at the critical angle (the shortcut lib meniscusRay names).
   let trapped = vec3f(2.0 * ss * ci) >= vec3f(1.0) / n;
-  let guided = select(vec3f(0.0), Rf, trapped) + select(vec3f(0.0), T, refr & !out);
+  let guided = select(vec3f(0.0), Rf, trapped) + select(vec3f(0.0), T * (vec3f(1.0) - leaves), refr);
   /*
     Under the lamp: the bulb's disc and the condenser's glow slid off the
     aperture by the bend (lampPass), or the ring's light under Dark Field.
@@ -148,11 +187,23 @@ fn bubbleLight(s: f32, ball: f32, liq: vec4f, through: vec3f, bg: vec3f, lampC: 
     light far off the bulb drawn as 0.015 was black where the drops' band,
     under the same lamp, is the 0.15 photographs show.
   */
-  let bulb = displayOf(lampW * lampPass(sinOut / DROP_NA));
+  var bulb = displayOf(lampW * lampPass(sinOut / DROP_NA));
   // Each channel at its own bend, so the lit band's edges keep the faint fringes a real one has.
   let ring = vec3f(darkLight(sinOut.r / DROP_NA).r, darkLight(sinOut.g / DROP_NA).g, darkLight(sinOut.b / DROP_NA).b) * lampW;
   let thr = max(through, vec3f(1e-4));
   let lampIn = lampC * pow(thr, vec3f(share));
+  /*
+    Focused past the liquid, the bulb's light is not where it crossed the
+    wall but where its bend carried it by then, crowded or thinned. The
+    condenser's glow comes from every side, so it stays where it was. The dye
+    is what the ray crossed on its way (its own wedge, not this point's), so
+    the tint is taken back to the share lampIn carries below.
+  */
+  if (bubbleLanded.z > 0.0) {
+    let glow = lampW * ${f(LAMP_STRAY_W)} * pupilPass(sinOut / DROP_NA, vec3f(${f(LAMP_STRAY_FILL)}));
+    let landed = ${f(LAMP_BULB_W)} * bubbleLanded.x * lightOf(pow(thr, vec3f(bubbleLanded.y - share)));
+    bulb = displayOf(mix(lightOf(bulb), glow + landed, bubbleLanded.z));
+  }
   let dfOn = clamp(U.darkField, 0.0, 1.0);
   /*
     The wall as a mirror (PLAN 38h-16l). The share the wall reflects was

@@ -208,6 +208,30 @@
   "learnable": true,
   "help": "How strongly edges show with Projector Focus off 50%, from half way up on one layer, and the back plate's rim with 2 Layers."
  },
+ "bubbleDrift": {
+  "label": "Bubble Drift",
+  "min": 0,
+  "max": 1,
+  "section": "texture",
+  "learnable": true,
+  "help": "Bubbles wander by themselves, toward the deep middle of the dish and warm or soapy liquid. Halfway is nature; off, they ride the flow."
+ },
+ "bubbleFizz": {
+  "label": "Fizz",
+  "min": 0,
+  "max": 1,
+  "section": "texture",
+  "learnable": true,
+  "help": "The liquid makes its own bubbles, like soda: tiny ones on the glass that grow and let go, most where the lamp is hot. Off makes none."
+ },
+ "bubbleGlow": {
+  "label": "Bubble Glow",
+  "min": 0,
+  "max": 1,
+  "section": "look",
+  "learnable": true,
+  "help": "How far past the bubbles the lens focuses, so each rim bends lamplight onto the dye beside it. Past half, wider than a real lens."
+ },
  "bubbleMelt": {
   "label": "Bubble Melt",
   "min": 0,
@@ -215,6 +239,22 @@
   "section": "texture",
   "learnable": true,
   "help": "How fast the bubbles' air dissolves into the liquid, the small ones first. Off is nature's rate, where a bubble stays all night."
+ },
+ "bubbleRaft": {
+  "label": "Bubble Raft",
+  "min": 0,
+  "max": 1,
+  "section": "texture",
+  "learnable": true,
+  "help": "Bubbles pull each other into rafts and stay apart longer before two become one. Halfway is nature; off, they ignore each other."
+ },
+ "bubbleTint": {
+  "label": "Bubble Tint",
+  "min": 0,
+  "max": 1,
+  "section": "look",
+  "learnable": true,
+  "help": "How much dyed liquid a bubble leaves on the glass, so its white middle takes the color round it. Past 0.7, more than a real one leaves."
  },
  "bubbles": {
   "label": "Bubbles",
@@ -247,6 +287,15 @@
   "section": "camera",
   "learnable": true,
   "help": "The lens as a whole: refraction, depth of field, bloom and the sensor's roll-off. Zero is off."
+ },
+ "cameraShutter": {
+  "label": "Shutter",
+  "min": 0,
+  "max": 2,
+  "curve": 3,
+  "section": "camera",
+  "learnable": true,
+  "help": "How long the camera's shutter stays open: what moves smears along its path. 1/48 s is film; Off is sharp."
  },
  "cellophaneAngle": {
   "label": "Cellophane Angle",
@@ -336,7 +385,7 @@
   "step": 1,
   "section": "master",
   "learnable": true,
-  "help": "How near the front row sits. Nearer makes presses, flicks, Plate Rock, sway and spin smaller; the liquid's own flow stays."
+  "help": "How near the front row sits. Nearer makes presses, flicks, rocks, tilts, sway and spin smaller; the liquid's own flow stays."
  },
  "colorizer": {
   "label": "Colouriser",
@@ -946,6 +995,14 @@
   "learnable": true,
   "help": "The thin-film colours, from a plain rainbow at zero to a real soap film's at one."
  },
+ "filmPop": {
+  "label": "Film Popping",
+  "min": 0,
+  "max": 1,
+  "section": "oil",
+  "learnable": true,
+  "help": "Films drain thin, smallest first, then burst by chance and their two drops run together. Needs Film Hold."
+ },
  "filmRing": {
   "label": "Video on LED Ring",
   "min": 0,
@@ -962,6 +1019,14 @@
   "section": "mixer",
   "learnable": true,
   "help": "Colour strength of the video on its own strip, before it is mixed in."
+ },
+ "filmStick": {
+  "label": "Sticky Films",
+  "min": 0,
+  "max": 1,
+  "section": "oil",
+  "learnable": true,
+  "help": "Films that stick, as an emulsion's do: drops that meet cling, flatten against each other and gather into a raft. Needs Film Hold."
  },
  "filmX": {
   "label": "Video Across",
@@ -1002,6 +1067,14 @@
   "section": "darkfield",
   "learnable": true,
   "help": "How wet the foam is: how far each bubble's corners round off and how wide the glassy borders stand between them."
+ },
+ "foamCoarsen": {
+  "label": "Foam Coarsening",
+  "min": 0,
+  "max": 1,
+  "section": "oil",
+  "learnable": true,
+  "help": "Ages a foam as a real one ages: gas seeps through the films, so few-sided cells shrink away and the rest grow. Needs Film Hold."
  },
  "foamOptics": {
   "label": "Foam Optics",
@@ -2611,6 +2684,14 @@
   "section": "special",
   "learnable": true,
   "help": "The angle the soap film is seen from. Leaning it moves every band of colour to a thicker film."
+ },
+ "soapFilmElastic": {
+  "label": "Film Stretch",
+  "min": 0,
+  "max": 100,
+  "section": "special",
+  "learnable": true,
+  "help": "How much the soap film stretches. At 0 it cannot; a real film is 40, stretched thin at the top; higher sags and springs like rubber."
  },
  "soapFilmLamp": {
   "label": "Film Lamp",

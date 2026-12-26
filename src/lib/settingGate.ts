@@ -58,6 +58,7 @@ export function settingDisabledReason(
     case 'bloom':
     case 'chromaticAberration':
     case 'refraction':
+    case 'cameraShutter':
       return !live(settings, 'camera', 0.001) && 'needs Lens above 0';
     case 'lensFNumber':
     case 'lensDistortion':
@@ -78,6 +79,7 @@ export function settingDisabledReason(
     case 'soapFilmAngle':
     case 'soapFilmTilt':
     case 'soapFilmLamp':
+    case 'soapFilmElastic':
     case 'soapFilmThin':
       return !live(settings, 'soapFilm', 0.001) && 'needs Soap Film above 0';
     case 'glowShear':

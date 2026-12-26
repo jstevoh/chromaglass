@@ -16,6 +16,8 @@
 import { Disposer, PipelineCache, type Prep, layoutFromWgsl, type RenderRecipe } from './kit';
 import { groupOf, viewOf } from './groupCache';
 import { GelPass, prepareGels } from './gelPass';
+import { ShutterPass, type ShutterFrame, prepareShutter } from './shutterPass';
+import { shutterMoves } from '../lib/shutter';
 import { PICTURE_FORMAT } from './post';
 import type { Opening } from './opening';
 import { type CutSettings, fillGels, gelsOn } from '../lib/cutGels';
@@ -65,6 +67,7 @@ export function fillCameraUniforms(pack: UniformPack, view: CameraView, width: n
   pack.set('chromatic', u.chromatic);
   pack.set('focus', u.focus);
   pack.set('aperture', u.aperture);
+  pack.set('axialMm', u.axialMm[0], u.axialMm[1]);
   pack.set('bloom', u.bloom);
   pack.set('filmic', u.filmic);
   pack.set('vignette', u.vignette);
@@ -200,9 +203,10 @@ export class WebGPUCamera {
 
   /** What the plate draws into while this pass is on. */
   private scene: GPUTexture | null = null;
-  /** Second scene target, allocated lazily when Cut Gels are laid onto `scene` before `draw`. */
+  /** Second scene target, allocated lazily when Cut Gels or the shutter work on `scene` before `draw`. */
   private sceneAlt: GPUTexture | null = null;
   private gelPass: GelPass | null = null;
+  private shutterPass: ShutterPass | null = null;
   private sceneSize = [0, 0];
   private readonly blankGlare: GPUTexture;
   private glare: GPUTexture | null = null;
@@ -226,6 +230,7 @@ export class WebGPUCamera {
     return [
       ...[false, true].map((toTexture) => cache.renderPrep(cameraName(format, toTexture), cameraRecipe(device, format, toTexture), toTexture || !open.camera)),
       ...(open.camera && open.gels ? prepareGels(device, cache, sceneFormat(open.physical, open.camera, format, PICTURE_FORMAT), true) : []),
+      prepareShutter(device, cache, sceneFormat(open.physical, true, format, PICTURE_FORMAT)),
       cache.renderPrep(glareName(0, true), glareRecipe(device, 0, true), true),
       cache.renderPrep(glareName(0, false), glareRecipe(device, 0, false), true),
       cache.renderPrep(glareName(1, false), glareRecipe(device, 1, false), true),
@@ -276,7 +281,30 @@ export class WebGPUCamera {
   gels(encoder: GPUCommandEncoder, settings: Partial<CutSettings>, turn: number, physical = false): void {
     if (!gelsOn(settings) || !this.scene) return;
     const [width, height] = this.sceneSize;
-    const format = this.scene.format;
+    const alt = this.spareScene(this.scene);
+    const p = this.gelPass ??= new GelPass(this.device, this.pipelines, this.disposer, this.scene.format);
+    const count = fillGels(p.list, p.uniforms, settings, turn, width, height, physical);
+    if (p.run(encoder, this.scene, alt, count)) {
+      this.sceneAlt = this.scene;
+      this.scene = alt;
+    }
+  }
+
+  /**
+   * The shutter over the plate's scene (PLAN 52-9b), before the gels and the
+   * lens. Called every frame the camera draws: with the shutter closed it makes
+   * nothing and forgets the motion it had seen, and the scene is today's; with
+   * it open on a plate that is not moving it draws nothing either.
+   */
+  shutter(encoder: GPUCommandEncoder, frame: ShutterFrame | null): void {
+    if (!frame || !(frame.open > 0) || !this.scene) { this.shutterPass?.clock.reset(); return; }
+    const p = this.shutterPass ??= new ShutterPass(this.device, this.pipelines, this.disposer, this.sampler);
+    if (shutterMoves(p.clock.step(frame.view, frame.cellClock, frame.mirrors, frame.seconds))) p.run(encoder, this.scene, this.spareScene(this.scene), frame);
+  }
+
+  /** The second scene texture, the first's size and format. */
+  private spareScene(scene: GPUTexture): GPUTexture {
+    const { width, height, format } = scene;
     if (!this.sceneAlt || this.sceneAlt.width !== width || this.sceneAlt.height !== height || this.sceneAlt.format !== format) {
       if (this.sceneAlt) this.disposer.release(this.sceneAlt);
       this.sceneAlt = this.disposer.track(this.device.createTexture({
@@ -284,13 +312,7 @@ export class WebGPUCamera {
         usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
       }));
     }
-    const p = this.gelPass ??= new GelPass(this.device, this.pipelines, this.disposer, format);
-    const count = fillGels(p.list, p.uniforms, settings, turn, width, height, physical);
-    if (p.run(encoder, this.scene, this.sceneAlt, count)) {
-      const prev = this.scene;
-      this.scene = this.sceneAlt;
-      this.sceneAlt = prev;
-    }
+    return this.sceneAlt;
   }
 
   private getGlarePipeline(axis: 0 | 1, decode: boolean): GPURenderPipeline | null {
@@ -393,6 +415,7 @@ export class WebGPUCamera {
     this.scene = null;
     this.sceneAlt = null;
     this.gelPass = null;
+    this.shutterPass = null;
     this.sceneSize = [0, 0];
     this.glare = null;
     this.glareTmp = null;

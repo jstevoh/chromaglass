@@ -108,6 +108,12 @@ export interface GpuStepParams {
   oilBodies?: number;
   /** Film Hold: the water film between two drops of oil pushes back as it thins, so drops crowd without merging (FILM_WGSL). */
   filmHold?: number;
+  /** Film Stick, 0..1: how strongly the two faces of a water film between oil cells attract, as the contact angle they would meet at, 0 to 90 degrees (PLAN 47z-6, wgsl/fluid/filmStick.ts). Needs Film Hold; 0, the default, adds nothing. */
+  filmStick?: number;
+  /** Film Popping, 0..1: how much of the soap holding the water films is gone, so they drain up to a thousand times faster and end when a hole opens by chance (PLAN 47z-7, wgsl/fluid/filmPop.ts). Needs Film Hold; 0, the default, leaves the clock as it was. */
+  filmPop?: number;
+  /** Foam Coarsening, 0..1: gas passes through a foam's films from the cells at higher pressure to those at lower, so small cells empty and the foam grows coarse (PLAN 53-21, wgsl/fluid/foamGas.ts). 0, the default, runs nothing. */
+  foamCoarsen?: number;
   /** Meniscus: a drop's edge drawn as the half-round wall it is in the gap, half the gap wide, 0 the field's outline (PLAN 47b-7, wgsl/fluid/meniscus.ts). */
   meniscus?: number;
   /** The ferrofluid's labyrinth under a strong field (Ohta–Kawasaki). */
@@ -234,6 +240,8 @@ export interface GpuStepParams {
   soapFilmRate?: number;
   /** The frame's tilt from flat, degrees (default 90, hanging; PLAN 32h): gravity along the film is g sin of it. */
   soapFilmTilt?: number;
+  /** Film Stretch, 0 (default: a film that cannot stretch) to 100: its elasticity, lib/soapLamp.ts soapElasticity (PLAN 53-20e). */
+  soapFilmElastic?: number;
   /** Nanometres thinner the film is drawn (default 0, most SOAP_THIN_MOST; PLAN 59-50, gpu/soapFilmPlate.ts freshFilm). */
   soapFilmThin?: number;
   /** Glow (0 off, else the light's brightness, 1 a fully charged sea at the stage's strength): the water's dinoflagellates flash where the flow shears them (PLAN 48c, gpu/glow.ts). The front plate's only. */
@@ -382,6 +390,8 @@ export interface PlateSolver {
    * Optional because only the WebGPU solver carries a phase field.
    */
   addPhase?(x: number, y: number, radius: number, amount: number): void;
+  /** Sort a laid pour into ferrofluid and clear liquid, the line at `level` of the poured sum (src/lib/phasePour.ts phasePourLevel; PLAN 9aa). */
+  settlePhase?(level: number): void;
   addLiquidDrop?(x: number, y: number, radius: number, what: { soap?: number; body?: number; repel?: number; weight?: number; polarity?: number; bz?: number; viscosity?: number; tension?: number; density?: number }, amount: number, seconds?: number): void;
   clearPhase?(): void;
   /** Whether any ferrofluid is live on the plate (PLAN 29e). */

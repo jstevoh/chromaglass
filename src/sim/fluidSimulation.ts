@@ -44,6 +44,7 @@ import { SheetGapSync } from './sheetGapSync';
 import { GlassPress } from '../lib/glassPress';
 import { layKick } from './kickLay';
 import { thinNow, stepped, gapLaw } from './thinGapNow';
+import { oilFilms } from './oilFilms';
 import { glassSpring, PressLifts, KickRelease, BassPress, type BowlLay, type Presser, type Stroke } from '../lib/squish';
 import { type Phrase } from '../lib/phrasing';
 import { stream, type Rng } from '../lib/rng';
@@ -2649,11 +2650,11 @@ export class FluidSimulation {
     p.phaseTension = c01((settings.phaseScale ?? 0.4) * 0.45);
     p.magnetX = c01(settings.magnetX ?? 0.5);
     /*
-      Not flipped, and it was for a while on the strength of a bad reading.
+      Not flipped; it was for a while, on a bad reading.
 
-      The phase saturates at 1, so the brightest cell is the first one to get
-      there and says nothing about where the liquid went. Read that way the
-      magnet looked y-flipped and a flip was duly added. Read by centre of
+      The phase saturates at 1, so the brightest cell is the first to get
+      there and says nothing of where the liquid went. Read so, the
+      magnet looked y-flipped and a flip was added. Read by centre of
       mass it was never flipped: the liquid gathers 0.236 from where the
       magnet was asked for and 0.350 from the mirror of it. The instrument
       was wrong, not the axis.
@@ -2665,11 +2666,10 @@ export class FluidSimulation {
     p.extraMagnets = this.extraMagnets; p.magnetRadius = this.magnetRadius;
     p.magnetSeconds = Math.max(0, Math.min(0.1, this.dtSeconds));
     p.vorticity = c01(settings.vorticityConfinement, 2);
-    p.oilTension = c01(settings.oilTension); p.oilBodies = c01(settings.oilBodies);
-    // Oil weight (27f-9c; −0.05 left out), thickness (38w-31).
+    // Oil weight (27f-9c; −0.05 out), thickness (38w-31).
     p.oilThickness = settings.oilThickness;
     p.oilWeight = Math.max(-1, Math.min(1, Number.isFinite(settings.oilWeight) ? settings.oilWeight : -0.05));
-    p.filmHold = c01(settings.filmHold); p.meniscus = c01(settings.meniscus);
+    oilFilms(p, settings.oilTension, settings.oilBodies, settings.filmHold, settings.meniscus, settings.foamCoarsen, settings.filmStick, settings.filmPop);
     p.surfactantFlow = c01(settings.surfactantFlow); p.soapBreakdown = c01(settings.soapBreakdown);
     p.alcoholBurst = settings.alcoholBurst;
     // The front plate only (solverTypes.ts says why).
