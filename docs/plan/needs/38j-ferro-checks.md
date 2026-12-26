@@ -13,4 +13,4 @@ Updated 2026-12-25, when 9aa's haze shipped (`docs/plan/log/2026-12/25-9aa-ferro
 3. `scripts/fingers.mjs:238,244`: read line 3 (the lit gaps, 12% on main) again on Metal now the haze is gone, `FINGERS_ONLY=rings npm run fingers`. No bar needs to move until that reading is in.
 4. `scripts/spikes.mjs:478` (`6/7`): `10` of `12` domes lit vs `3.5` at their feet (`2.86x` vs `3x` bar). Read again on Metal for the same reason.
 
-Done: `scripts/ferrofront.mjs` passes `12/12` with nothing owed (Ferro Paint's dye `0.02` to `0.59`); `npm run ferroblack` is registered (lab49).
+Done: `scripts/ferrofront.mjs` passes `12/12` with nothing owed (Ferro Paint's dye `0.02` to `0.57`); `npm run ferroblack` is registered (lab49).

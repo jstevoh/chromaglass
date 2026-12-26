@@ -332,15 +332,27 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
           middle of a gap goes by: past two cells the ramp is too shallow for
           the straight-line distance (dc) to find the line, the reads above
           are not made, and the raw 3% was drawn as liquid.
+
+          Only while the read is thin enough to be a ramp. That sum is the
+          chemical potential's straight-line part, good where c is small; a
+          magnet pulls real liquid out to a tenth or a third of the gap in
+          sheets a few cells wide, curved because they are being pulled, and
+          taking their curvature off thinned them to brown. npm run
+          ferroblack's two-magnet plate had 383 of its 14,814 ferrofluid
+          pixels lifted that way, 2.6% against its 0.5%, and 37 without the
+          correction. A line's own ramp has fallen to a tenth by a cell and a
+          half out, where the nearest of these reads is made, so a read
+          fuller than that is liquid: the correction is let go between 0.10
+          and 0.15, and past it the read stands as it is.
         */
-        var phFar = select(ph, clamp(ph - 0.5 * max(pE + pW + pN + pS - 4.0 * ph, 0.0), 0.0, ph), ph < 0.5);
+        var phFar = select(ph, clamp(ph - 0.5 * (1.0 - smoothstep(0.1, 0.15, ph)) * max(pE + pW + pN + pS - 4.0 * ph, 0.0), 0.0, ph), ph < 0.5);
         if (slope > 1e-4 && dc > -4.5) {
           let r1 = viewAt(fuvBase + outward * (1.5 + dc) * cell).phase;
           let r2 = viewAt(fuvBase + outward * (2.5 + dc) * cell).phase;
           let r3 = viewAt(fuvBase + outward * (3.5 + dc) * cell).phase;
           let r4 = viewAt(fuvBase + outward * (4.5 + dc) * cell).phase;
-          let f2 = r2 - 0.5 * max(r1 + r3 - 2.0 * r2, 0.0);
-          let f3 = r3 - 0.5 * max(r2 + r4 - 2.0 * r3, 0.0);
+          let f2 = r2 - 0.5 * (1.0 - smoothstep(0.1, 0.15, r2)) * max(r1 + r3 - 2.0 * r2, 0.0);
+          let f3 = r3 - 0.5 * (1.0 - smoothstep(0.1, 0.15, r3)) * max(r2 + r4 - 2.0 * r3, 0.0);
           phFar = min(phFar, min(min(r1, r4), min(f2, f3)));
         }
         /*
