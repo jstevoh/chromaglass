@@ -224,3 +224,48 @@ export const thinDomeLines = ({ r, check, press, curve, spring, dt, settle, watc
       && late.speed < 3e-4 && r.closing.speed > 20 * late.speed,
     `${ratios.map(([s, speed, all, q]) => `step ${s}: far ${e(speed)} over ${all.toFixed(4)} a second is ${q.toExponential(3)}`).join('; ')} (highest over lowest ${(hi / lo).toFixed(3)})`);
 };
+
+/*
+  Where a press on the old plate (Thin Gap off) comes to rest (PLAN 38w-19e).
+  The hands lay it as a hard disc on their own L texels, and the solver's
+  cells are finer, so a cell on the disc's edge is only partly under the
+  palm. Glass covers the share c of it and stands on the floor; the rest of
+  the cell keeps its own resting gap h0. The cell's gap is the mean over its
+  area, so the lowest it can go is
+
+      h = c·GAP_FLOOR + (1 − c)·h0
+
+  and there it stops. `palmShare` works c out from the disc that was asked
+  for and the two grids, never from the solver's own share, so a solver that
+  miscounts its cover fails. scripts/pressrim.mjs asks this of every cell
+  after a short hold; heldpress's rim line asks it at the end of its long one.
+*/
+export const palmShare = (i, j, n, { L, at, radius }) => {
+  const X = (i + 0.5) * L / n - 0.5, Y = (j + 0.5) * L / n - 0.5;
+  const x0 = Math.floor(X), y0 = Math.floor(Y), fx = X - x0, fy = Y - y0;
+  let c = 0;
+  for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) {
+    if (Math.hypot(x0 + a - at[0], y0 + b - at[1]) < radius) c += (a ? fx : 1 - fx) * (b ? fy : 1 - fy);
+  }
+  return c;
+};
+export const palmRest = (c, h0) => c * GAP_FLOOR + (1 - c) * h0;
+
+/*
+  How far a held press's cells stand from that rest: `rest` and `held` are
+  heldpress's own lists of the cells about the palm, [i, j, gap], from the
+  same glass with no hand on it and from the end of the hold. Returns the
+  worst miss as a share of the law and how many cells were asked, whole and
+  part-covered apart, so a list with no edge in it cannot pass.
+*/
+export const palmStands = (rest, held, n, press) => {
+  let off = 0, whole = 0, part = 0;
+  if (!rest || !held || rest.length !== held.length) return { off: Infinity, whole, part };
+  held.forEach(([i, j, h], k) => {
+    const c = palmShare(i, j, n, press);
+    if (c <= 0) return;
+    if (c < 1) part++; else whole++;
+    off = Math.max(off, Math.abs(h / palmRest(c, rest[k][2]) - 1));
+  });
+  return { off, whole, part };
+};

@@ -41,7 +41,7 @@
  *      rise by the glass's own spring and no more.
  */
 import { openLab } from './lab.mjs';
-import { GAP_FLOOR, CLOSING } from './heldpresslaw.mjs';
+import { GAP_FLOOR, CLOSING, palmShare, palmRest } from './heldpresslaw.mjs';
 
 const DT = 0.001, AMOUNT = 0.0035, AT = [56, 64], RADIUS = 5, WIDE = 9, L = 192;
 // Twice the eight steps the deepest gap here (0.03) takes to reach the floor at AMOUNT a step.
@@ -50,17 +50,6 @@ const PLATES = [['flat', 0], ['the 0.2 dome', 0.2], ['the 0.6 dome', 0.6]];
 
 const checks = [];
 const check = (name, ok, detail) => { checks.push(ok); console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name} — ${detail}`); };
-
-/** The share of solver cell (i, j) of n that a disc laid on the hands' grid covers, as the bilinear read weighs it. */
-const share = (i, j, n, radius) => {
-  const X = (i + 0.5) * L / n - 0.5, Y = (j + 0.5) * L / n - 0.5;
-  const x0 = Math.floor(X), y0 = Math.floor(Y), fx = X - x0, fy = Y - y0;
-  let c = 0;
-  for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) {
-    if (Math.hypot(x0 + a - AT[0], y0 + b - AT[1]) < radius) c += (a ? fx : 1 - fx) * (b ? fy : 1 - fy);
-  }
-  return c;
-};
 
 const { page, close } = await openLab();
 try {
@@ -83,11 +72,11 @@ try {
 
     let full = 0, part = 0, off = 0, closing = 0, sum = 0, oldOff = 0, oldClosing = 0, low = 0, lifted = 0;
     for (let j = 0; j < r.n; j++) for (let i = 0; i < r.n; i++) {
-      const k = i + j * r.n, c = share(i, j, r.n, RADIUS), h0 = r.rest[k];
+      const k = i + j * r.n, c = palmShare(i, j, r.n, { L, at: AT, radius: RADIUS }), h0 = r.rest[k];
       if (r.rate[k] < CLOSING) { closing++; sum += r.rate[k]; }
       if (c <= 0) continue;
       if (c < 1) part++; else full++;
-      const law = c * GAP_FLOOR + (1 - c) * h0;
+      const law = palmRest(c, h0);
       off = Math.max(off, Math.abs(r.held[k] / law - 1));
       const old = Math.max(GAP_FLOOR, h0 - HELD * c * AMOUNT);
       oldOff = Math.max(oldOff, Math.abs(old / law - 1));
