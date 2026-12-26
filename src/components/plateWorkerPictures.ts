@@ -67,7 +67,7 @@
  * A still poured goes the same way (13-native-6c-4), for the same reason: it
  * is one picture, sent once, on a press. Its bytes are already in hand (the
  * desk pours an `ImageData`), so nothing is read; it is made no larger than
- * POUR_PIXELS (`lib/pixelBox.ts`) and its rows keep the order they came in,
+ * POUR_PIXELS (by `lib/pixelBox.ts`) and its rows keep the order they came in,
  * which the desk has turned for the grid. The logo poured with words goes in
  * its own command (`plateWorker.ts` `pourText`), read by `logoPixels`
  * at the pour's size.
