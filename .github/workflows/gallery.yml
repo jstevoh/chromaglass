@@ -65,7 +65,7 @@ jobs:
     name: Gallery (macOS)
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'gallery' || github.event.label.name == 'lamp-gallery'
     runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","owner-mac"]') || 'macos-15' }}
-    timeout-minutes: 45
+    timeout-minutes: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && 135 || 45 }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -76,7 +76,7 @@ jobs:
       - name: Install Chromium
         run: npx playwright install chromium
       - name: Photograph every preset
-        run: npm run gallery
+        run: bash scripts/homelock.sh gallery 40 npm run gallery
         env:
           GALLERY_ONLY: ${{ inputs.only }}
           GALLERY_TIMES: ${{ inputs.times || (github.event.label.name == 'lamp-gallery' && '12,30') || '' }}
@@ -101,7 +101,7 @@ jobs:
     name: Hand pour (macOS)
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'gallery'
     runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","owner-mac"]') || 'macos-15' }}
-    timeout-minutes: 90
+    timeout-minutes: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && 180 || 90 }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -112,7 +112,7 @@ jobs:
       - name: Install Chromium
         run: npx playwright install chromium
       - name: Hand pours and black share on the looks the fix reaches
-        run: npm run handpour
+        run: bash scripts/homelock.sh handpour 80 npm run handpour
       - uses: actions/upload-artifact@v4
         if: always()
         with:

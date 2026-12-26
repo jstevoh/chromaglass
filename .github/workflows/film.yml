@@ -52,7 +52,7 @@ jobs:
     # which labelled a pull request's single runner "1/6".
     name: Film (macOS) ${{ matrix.shard }}/${{ github.event_name == 'pull_request' && '1' || '6' }}
     runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","owner-mac"]') || 'macos-15' }}
-    timeout-minutes: 240
+    timeout-minutes: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && 330 || 240 }}
     strategy:
       fail-fast: false
       matrix:
@@ -69,7 +69,7 @@ jobs:
       - name: ffmpeg, to watch a take
         run: command -v ffmpeg || python3 -m pip install --quiet --user imageio-ffmpeg || python3 -m pip install --quiet --break-system-packages imageio-ffmpeg
       - name: Film the looks
-        run: npm run film
+        run: bash scripts/homelock.sh "film ${{ matrix.shard }}" 180 npm run film
         env:
           FILM_ONLY: ${{ github.event_name == 'pull_request' && 'classic,poster-1969,soap-film' || inputs.only }}
           FILM_SECONDS: ${{ inputs.seconds || '120' }}
