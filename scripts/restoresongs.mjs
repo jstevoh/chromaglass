@@ -3,13 +3,12 @@
  * A restore whose songs did not all arrive says how many did (PLAN 54n-2e).
  *
  *   npm run restoresongs
- *   npm run restoresongs -- --owed=refused,late,desk,prints   (while it is not built)
  *
  * Restore From Backup writes the show's stores all or none (54n-2), and then
  * the song memory, a record at a time, into IndexedDB. Each of those writes
- * keeps its own failure to itself (`putSongMap` and its neighbours in
- * lib/musicDb.ts warn in the console and return), and the words the person
- * reads are the file's count, not the machine's: a disk that ran out half way
+ * kept its own failure to itself (`putSongMap` and its neighbours in
+ * lib/musicDb.ts warned in the console and returned), and the words the person
+ * read were the file's count, not the machine's: a disk that ran out half way
  * through said "5 songs remembered" over a machine that had three. On a laptop
  * being made ready for a show that is the moment to know, while the first
  * machine is still there to copy from.
@@ -26,11 +25,11 @@
  *              succeeded is not enough: count what the transaction kept;
  *   `desk`     the desk says it too. Its action shows a message only when it is
  *              told the restore was not a good one (useSetActions.ts, "the
- *              success needs no box"), so today it says nothing at all;
+ *              success needs no box"), so before the fix it said nothing at all;
  *   `prints`   a song's map goes in and its fingerprint does not, so the song is
  *              there and is not known by ear: not the words of a whole restore.
  *
- * Round them, true today: with every song in, both say what they said, five
+ * Round them, true before the fix too: with every song in, both say what they said, five
  * remembered on the phone and no box on the desk; the machine really has three
  * of the five in the cases asked about; and a restore short of two songs is
  * still a restore, the saved looks in and the page started again.
@@ -196,6 +195,13 @@ const desks = [r.deskRefused, r.deskLate];
 owing('desk', 'the desk says so too, in its box, for both (54n-2e)', desks.every((x) => honest(x, box(x))), desks.map((x) => quote(box(x))).join('; '), desks.every((x) => !box(x)));
 // A song whose fingerprint is lost is there and is not known by ear. How to say it is the fix's; to say what a whole restore says is not.
 owing('prints', 'one that lost only the fingerprints of two does not read as a whole one (54n-2e)', !!r.phonePrints.said && r.phonePrints.said !== r.phone.said && r.phonePrints.holds.prints.length < 5, `${quote(r.phonePrints.said)}, ${has(r.phonePrints)}`, r.phonePrints.said === r.phone.said && r.phonePrints.holds.prints.length === KEPT);
+
+/*
+  The page starts again under a second after the words, and takes the sheet with
+  it. A dialog holds it until it is read, and a whole restore needs none.
+*/
+check('the phone holds the page on a short restore until it is read, and not on a whole one', [r.phoneRefused, r.phoneLate, r.phonePrints].every((x) => x.boxes.length === 1 && box(x) === x.said) && !r.phone.boxes.length,
+  `${[r.phoneRefused, r.phoneLate, r.phonePrints].map((x) => x.boxes.length).join(', ')} boxes; ${r.phone.boxes.length} on a whole one`);
 
 // ── What a fix could break ──
 check('short of two songs it is still a restore: the saved looks are in and the page starts again', short.every((x) => x.holds.looks === LOOKS && x.again), short.map((x) => `${x.holds.looks} looks, ${x.again ? 'started again' : 'did not start again'}`).join('; '));
