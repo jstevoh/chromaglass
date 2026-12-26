@@ -5,12 +5,16 @@
 #
 # The npm `webgpu` package's own build (dawn-gpu/node-webgpu, at the version
 # scripts/dawnplate.mjs pins), so the Dawn is the one the cloud's offscreen run
-# uses, with three edits made by mac/dawn/apply.mjs: DawnIOSurface.cpp copied
+# uses, with four edits made by mac/dawn/apply.mjs: DawnIOSurface.cpp copied
 # into Dawn's node binding and listed in its CMake target, `importIOSurface`
 # (and, PLAN 13-native-6a-1, `importIOSurfaceByPort`, the same import for a
-# surface the app hands as a mach port) exported beside `create`, and every device asking for Dawn's IOSurface and
-# MTLSharedEvent features where the adapter has them. Arm64 only (the package
-# builds both Mac architectures; the app runs on Apple silicon).
+# surface the app hands as a mach port) exported beside `create`, every device
+# asking for Dawn's IOSurface and MTLSharedEvent features where the adapter has
+# them, and the repair to its buffer mapping (PLAN 13-native-9e) without which
+# the helper dies with exit 11. Arm64 only (the package builds both Mac
+# architectures; the app runs on Apple silicon). The last step runs
+# scripts/dawnmaps.mjs on what was built, and a dawn.node that still dies there
+# ends the build red.
 #
 # A Mac only, with Xcode or its Command Line Tools, CMake, Go (Dawn's IDL
 # generator) and Python 3: `brew install cmake go` (Ninja comes with Dawn).
@@ -53,4 +57,6 @@ else
 fi
 OUT="$SRC/dist/darwin-universal/dawn.node"
 node -e "const d = require('$OUT'); for (const f of ['importIOSurface', 'importIOSurfaceByPort']) if (typeof d[f] !== 'function') { console.error('built, but no ' + f); process.exit(1); }"
+# To stderr: this script's one line of output is the path its callers read.
+CG_DAWN_NODE="$OUT" node "$HERE/../../scripts/dawnmaps.mjs" --only-built >&2
 echo "$OUT"
