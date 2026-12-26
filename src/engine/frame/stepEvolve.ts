@@ -30,6 +30,7 @@ import { pickArea, pointInArea } from '../../lib/plateAreas';
 import { GRID_SIZE, GRID_SCALE } from '../../sim/constants';
 import { DICE } from '../../sim/dice';
 import { feedDrops } from '../../sim/dropSplash';
+import { airRoom, layLookAir } from '../../sim/lookAir';
 import { EVOLVE_FLOODS, SIM_STEP, chanceIn, speedShare } from '../../sim/stepping';
 import { doseLiquid } from '../../sim/tools';
 import type { VisualizerSettings } from '../../types';
@@ -152,9 +153,9 @@ export function makeStepEvolve(refs: StepRefs) {
           if (isBlow) {
             af.blowAir(rx, ry, 2 + Math.floor(energy * 2), 0.03 + energy * 0.05, true);
             if (af === fluidsRef.current[0] && (currentSettings.bubbles ?? 0) > 0 && DICE.evolve.float() < 0.12 + (currentSettings.bubbles ?? 0) * 0.25
-                && bubblesRef.current.bubbles.length < 3 + Math.round(14 * (currentSettings.bubbles ?? 0))) {
-              // Mostly balls under a millimetre, as the music's (stepDish.ts, 2026-12-22).
-              bubblesRef.current.spawn(rx, ry, (0.5 + energy * 0.6) * GRID_SCALE, 2 + DICE.evolve.int(3), 4 * GRID_SCALE);
+                && airRoom(bubblesRef.current, currentSettings.bubbles ?? 0)) {
+              // By the rules the music's air is laid by (sim/lookAir.ts).
+              layLookAir(bubblesRef.current, DICE.evolve, rx, ry, (0.5 + energy * 0.6) * GRID_SCALE, 4 * GRID_SCALE, currentSettings.bubbles ?? 0);
             }
           } else {
             const li = fluidsRef.current.indexOf(af);

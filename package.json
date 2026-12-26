@@ -460,6 +460,7 @@
     "bubblephysics": "node scripts/bubblephysics.mjs",
     "bubbleliquid": "node scripts/bubbleliquid.mjs",
     "bubbledrift": "node scripts/bubbledrift.mjs",
+    "quietair": "node scripts/quietair.mjs",
     "lift": "node scripts/lift.mjs",
     "heldpress": "node scripts/heldpress.mjs",
     "backband": "node scripts/backband.mjs",

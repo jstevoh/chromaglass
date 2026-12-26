@@ -27,6 +27,7 @@ import {
 import { FluidSimulation } from '../src/sim/fluidSimulation';
 import { areaSink, doseLiquid, pourLiquid } from '../src/sim/tools';
 import { DICE } from '../src/sim/dice';
+import { airRoom, layLookAir } from '../src/sim/lookAir';
 import { phasePour } from '../src/lib/phasePour';
 import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape, plainSeed } from '../src/presetPlate';
 import { areaDye, areaFamily, pickArea, plateAreas, pointInArea } from '../src/lib/plateAreas';
@@ -540,7 +541,7 @@ const lookStillsApi = {
 
           const bubbleAmt = Math.max(0, Math.min(1, stepSettings.bubbles ?? 0));
           if (bubbleAmt > 0) {
-            const room = bubbles.bubbles.length < 3 + Math.round(14 * bubbleAmt);
+            const room = airRoom(bubbles, bubbleAmt);
             const drive = Math.min(1, Math.max(0, stepSettings.audioImpact ?? 0.45) / 0.45);
             const kickAir = room && kick && DICE.music.float() < 0.45 * bubbleAmt * drive;
             const heldAir = !kickAir && room && b01 > 0.5 && DICE.music.float() < 0.003 * bubbleAmt * drive;
@@ -561,7 +562,7 @@ const lookStillsApi = {
                   by = py;
                 }
               }
-              bubbles.spawn(bx, by, (0.9 + b01 * 1.2) * GRID_SCALE, 2 + DICE.music.int(3), 3 * GRID_SCALE);
+              layLookAir(bubbles, DICE.music, bx, by, (0.45 + b01 * 0.5) * GRID_SCALE, 3 * GRID_SCALE, bubbleAmt);
             }
             const tx = Number.isFinite(fluid.tiltX) ? fluid.tiltX : swingX * HOLD_TILT;
             const ty = Number.isFinite(fluid.tiltY) ? fluid.tiltY : swingY * HOLD_TILT;

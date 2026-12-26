@@ -1478,6 +1478,20 @@
       ]
     },
     {
+      "name": "The air a look lays stays few and tiny",
+      "shard": "logic",
+      "run": "npm run quietair",
+      "why": [
+        "PLAN 33q-6 (scripts/quietair.mjs, src/sim/lookAir.ts): three minutes of kicks",
+        "on the real bubble field at Bubbles 0.2 and 0.4, in a flow that draws all the",
+        "air to the middle and in one that stirs a closed dish. No bubble is pressed",
+        "flat over a bare middle a millimetre wide, there are under half as many as",
+        "before and not none, and at 1 (Fizz) the air is what it was, to the bit. The",
+        "old law is played through the same minutes and must fail each line.",
+        "Node only, under half a minute."
+      ]
+    },
+    {
       "name": "Blow's range",
       "shard": "logic",
       "run": "npm run blowrange",
