@@ -30,13 +30,14 @@ Feeling Lucky's one roll in five for at most 0.15, the same quiet part of the di
 
 ## Found
 
-- 33q-7: past Bubbles 0.3 the law opens by a smooth curve chosen for the dial's feel, not
+- **33q-6** the air a look lays is a few tiny balls, never a white disc (shipped here).
+- **33q-7** past Bubbles 0.3 the law opens by a smooth curve chosen for the dial's feel, not
   derived from anything; what sets how much air a real clock-glass sandwich traps is how fast
   the top glass closes and how much liquid is under it, and that is not modelled.
 
 ## Notes
 
-- 38h-20: the film was judged (above). Neither dial is given to a look; both stay at 0.
-- 33q-5: the amounts a designed song and the built-in shows ask for are cut to the quiet part of
+- **38h-20** the film was judged (above). Neither dial is given to a look; both stay at 0.
+- **33q-5** the amounts a designed song and the built-in shows ask for are cut to the quiet part of
   the dial. They are still absolute, so a song's show still puts a few tiny bubbles into a look
   that has none; scaling the look's own air is still open and still the owner's call.
