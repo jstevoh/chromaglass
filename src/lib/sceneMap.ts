@@ -409,9 +409,9 @@ export function cordReading(ctx: PatchContext, m: SceneMapping, now: number = pe
   return cordScratch.value * cordScratch.impact;
 }
 
-/** A cord the fold rides: aimed at a setting, not at an area (`AreaTarget`s are not settings). */
+/** A cord the fold rides: aimed at a setting, not at an area (`AreaTarget`s are not settings) or the motor's music cord (`role: 'spin'`, read by `frame/house.ts`). */
 const onSetting = (m: SceneMapping): m is SceneMapping & { setting: keyof VisualizerSettings } =>
-  m.area === undefined && !!SETTING_TRAVEL[m.setting as keyof VisualizerSettings];
+  m.area === undefined && !!SETTING_TRAVEL[m.setting as keyof VisualizerSettings] && m.role !== 'spin';
 
 interface BayCordState {
   source: PatchSource;

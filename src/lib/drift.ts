@@ -240,6 +240,9 @@ const NOT_THE_LOOK = new Set([
   // Fizz: the same. Off is a liquid with no gas in it, and a look that was
   // built still would start to bubble over by itself at the first nudge.
   'bubbleFizz',
+  // Bubble Wobble (PLAN 38h-16ax): off is a plate whose merges and pops are quiet,
+  // and Evolve walking off it would set bubbles pulling the eye by themselves.
+  'bubbleWobble',
   // Bubble Drift and Bubble Raft (PLAN 38h-20): off is a plate whose bubbles
   // stay where the liquid puts them, and a nudge would set them walking.
   'bubbleDrift', 'bubbleRaft',

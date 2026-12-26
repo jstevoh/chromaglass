@@ -627,6 +627,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'bubbles',         label: 'Bubbles',          min: 0, max: 1 },
   { key: 'bubbleMelt',      label: 'Bubble Melt',      min: 0, max: 1 },
   { key: 'bubbleFizz',      label: 'Fizz',             min: 0, max: 1 },
+  { key: 'bubbleWobble',    label: 'Bubble Wobble',    min: 0, max: 1 },
   { key: 'bubbleDrift',     label: 'Bubble Drift',     min: 0, max: 1 },
   { key: 'bubbleRaft',      label: 'Bubble Raft',      min: 0, max: 1 },
   { key: 'saturationBoost', label: 'Saturation',       min: 0, max: 3, wanderSpan: 1.5 },

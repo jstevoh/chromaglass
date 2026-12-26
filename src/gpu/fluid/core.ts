@@ -1201,8 +1201,8 @@ export class FluidCore {
    */
   protected layGapRest(pass: GPUComputePassEncoder): void {
     const rest = this.arg('gap rest', [0, 0, 0, 1]);
-    this.run(pass, 'squeezeUpdate', this.squeeze.a, [this.squeeze.b, this.deltaVelTex, this.deltaVelTex], rest);
-    this.run(pass, 'squeezeUpdate', this.squeeze.b, [this.squeeze.a, this.deltaVelTex, this.deltaVelTex], rest);
+    this.run(pass, 'squeezeUpdate', this.squeeze.a, [this.squeeze.b, this.deltaVelTex, this.deltaVelTex, this.deltaVelTex], rest);
+    this.run(pass, 'squeezeUpdate', this.squeeze.b, [this.squeeze.a, this.deltaVelTex, this.deltaVelTex, this.deltaVelTex], rest);
   }
 
   /** Wipe the plate: no dye, no motion, the gap at rest. */

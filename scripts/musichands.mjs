@@ -57,12 +57,13 @@ const { makeStepMusic } = await import('../src/engine/frame/stepMusic.ts');
 const { makeStepDish } = await import('../src/engine/frame/stepDish.ts');
 const { makeHouse } = await import('../src/engine/frame/house.ts');
 const { FluidSimulation } = await import('../src/sim/fluidSimulation.ts');
+const { BubbleField } = await import('../src/lib/bubbles.ts');
 const { PatchBay } = await import('../src/lib/sceneMap.ts');
 const { blendLooks } = await import('../src/lib/lookFade.ts');
 const { lookMotor, lookMotorRate, dishFollow } = await import('../src/lib/turntable.ts');
-const { musicCordsFor, withMusicCordsOnce, withMusicRoute, setMasters } = await import('../src/lib/musicCords.ts');
+const { musicCordsFor, withMusicCordsOnce, withMusicRoute, drivenBy, setMasters } = await import('../src/lib/musicCords.ts');
 const { PRESET_AREAS } = await import('../src/lib/plateAreas.ts');
-const { upgradeSaved, PRESET_VERSION } = await import('../src/lib/userPresets.ts');
+const { upgradeSaved, parsePresetFile, serializePreset, PRESET_FORMAT, PRESET_VERSION } = await import('../src/lib/userPresets.ts');
 const { luckyLook } = await import('../src/lib/lucky.ts');
 const { PRESETS } = await import('../src/presets.ts');
 const { DEFAULT_SETTINGS } = await import('../src/types.ts');
@@ -141,6 +142,9 @@ const sum = (list, f) => list.reduce((a, b) => a + f(b), 0);
   the plate are counted at `BubbleField.spawn`, the one door they come in by,
   with the kick each belongs to. The ring is kept empty, so no bubble is ever
   refused for want of room and the count is the dice's alone.
+  The stand-in's glass is a real field's: its grid, gap and dish are read off a
+  `BubbleField`. Since 33q-6 a kick asks whether the air fits between the
+  glasses, and a field with no gap at all has room for none.
 */
 const KICKS = 800, FEW = 250, BEAT = 32, SNARE_AT = 16;
 function band(settings, { kicks = KICKS, areas = PRESET_AREAS[LOOK] } = {}) {
@@ -148,7 +152,9 @@ function band(settings, { kicks = KICKS, areas = PRESET_AREAS[LOOK] } = {}) {
   const plates = [mockPlate()];
   const blown = [];
   let tick = 0, drops = [];
+  const { grid, gapMetres, gapCurve, dishMetres } = new BubbleField(GRID_SIZE);
   const bubbles = {
+    grid, gapMetres, gapCurve, dishMetres,
     bubbles: [], anyBlown: false, clearLooks: () => {}, step: () => {},
     spawn: (x, y, r, n = 1) => {
       const placed = drops.length ? drops.some((d) => Math.hypot(d.x - x, d.y - y) < 1.5) : Math.hypot(x / GRID_SIZE - 0.5, y / GRID_SIZE - 0.5) < 0.5;
@@ -328,8 +334,8 @@ const alone = [motorOf(still, loud, 0, { to: 'none' }), motorOf(still, loud, 1, 
   const e = same(mid, loud, how);
   check('halfway through a Go it turns by both looks\' bands', e[0], e[1]);
 }
-/** What picking a band in the motor's Driven by does: the select writes the setting, then the route's cords. */
-const rewired = (feature) => ({ ...spun, audioMappings: { ...spun.audioMappings, rotation: feature }, sceneMappings: withMusicRoute(spun, 'rotation', feature, null) });
+/** What picking a band in the motor's Driven by does: the select's own patch (`drivenBy`). */
+const rewired = (feature) => ({ ...spun, ...drivenBy(spun, feature) });
 owedCheck('spin', [
   line('with its cord pulled, a loud band leaves the motor its own speed', () => {
     const got = turning({ ...spun, sceneMappings: roleless(spun.sceneMappings, 'spin') }, loud);
@@ -380,6 +386,20 @@ owedCheck('spin', [
     const n = old.sceneMappings.filter((m) => m.role === 'spin').length;
     const r = same(old, loud, { to: 'complexity' });
     return [n > 0 && r[0], `${n} spin cords, ${r[1]} (version ${PRESET_VERSION})`];
+  }),
+  /*
+    The other half of the version step. A look saved today with its cord
+    pulled has to open that way: the step that lays the cord on an older
+    look, run on this one, would plug it back in on every reload. Through
+    the file itself, both ways round, so a step that always or never lays
+    it fails one of the two.
+  */
+  line('a pulled cord stays pulled when the look is saved and opened again', () => {
+    const saved = (s) => parsePresetFile(serializePreset({ format: PRESET_FORMAT, version: PRESET_VERSION, id: 'user-kept', name: 'Kept', createdAt: '2026-12-26T00:00:00.000Z', settings: s })).settings;
+    const count = (s) => s.sceneMappings.filter((m) => m.role === 'spin').length;
+    const kept = saved(spun), pulled = saved({ ...spun, sceneMappings: roleless(spun.sceneMappings, 'spin') });
+    const v = turning(pulled, loud);
+    return [count(kept) === 1 && count(pulled) === 0 && off(v, alone) < TOL, `${count(kept)} cord kept, ${count(pulled)} after pulling, ${say(v)} rad/s, the motor alone ${say(alone)}`];
   }),
 ]);
 
