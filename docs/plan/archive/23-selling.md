@@ -66,3 +66,6 @@ next password sign-in for *any* email. Firebase refuses to link it to another ac
 (`email-already-in-use`, swallowed), so it is safe by the platform and not by this code; store
 the error's `customData.email` with the credential and link only when it matches the password
 sign-in's email.
+- **23.17f-4. The Mac app's sign-in in one browser tab** — **Shipped** 2026-12-25, #2374 (`docs/plan/log/2026-12/25-hosted-sign-in-page.md`). (shipped here, the story above): no second ChromaGlass
+  form, no popup. *Measure:* `npm run signin` 25, 25b and 26.
+  - 2026-12-25, #2374: the native Mac app needs a release at or after this to use the one-tab sign-in,   and one real sign-in from it is still owed (`docs/plan/needs/23.17f-4-native-sign-in.md`).
