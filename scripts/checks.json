@@ -9598,6 +9598,24 @@
       ]
     },
     {
+      "name": "A crowd of bubbles does not shove the liquid when the plate changes grid",
+      "shard": "lab48",
+      "run": "npm run bubblemove",
+      "minutes": 1.2,
+      "timeout": 8,
+      "why": [
+        "PLAN 38h-22 (scripts/bubblemove.mjs). The quality governor can move a playing plate to a",
+        "finer or coarser grid. The new solver had never seen the bubbles, so on its first step all",
+        "their air read as arriving at once and it shoved the liquid and the dye outward, as when a",
+        "crowd is first put down: on the film of 2026-12-25 every bubble of 125 jumped about 2 cells",
+        "within a tenth of a second and white gaps opened. 125 bubbles over 6.6% of a 128-cell plate,",
+        "moved to 192: the outward speed of the first step is 0 (8.35 before the fix) and the dye",
+        "stays put to 0.1% (it went 2.8% further out). The controls: a crowd put down on an empty",
+        "dish still pushes, and a grid told nothing about the crowd shoves it again. 8 lines, about",
+        "55 s on SwiftShader."
+      ]
+    },
+    {
       "name": "Air pockets pressed together share one wall",
       "shard": "lab48",
       "run": "npm run bubbleraft",

@@ -631,6 +631,7 @@
     "bubbleraft": "PW_WEBGPU=1 node scripts/bubbleraft.mjs",
     "bubbleround": "node scripts/bubbleround.mjs",
     "bubblelevel": "node scripts/bubblelevel.mjs",
+    "bubblemove": "node scripts/bubblemove.mjs",
     "bubblenotch": "node scripts/bubblenotch.mjs",
     "bubblespoke": "node scripts/bubblespoke.mjs",
     "beadround": "node scripts/beadround.mjs",
