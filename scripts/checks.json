@@ -9512,6 +9512,105 @@
       ]
     },
     {
+      "name": "Taking the stand-by card down is not a GPU that came back",
+      "shard": "logic",
+      "run": "npm run comebackword -- --owed=on,off",
+      "timeout": 5,
+      "why": [
+        "PLAN 55-20c: the engine's own startEngine on a made GPU that is lost for",
+        "good, with the stand-by card going on and coming off over the stopped",
+        "plate. Owed until built: neither of the card's lines makes the log say",
+        "recovered (on, off). Held today: both lines are in the report, and a",
+        "rebuilt device and frames found again are each still a comeback."
+      ]
+    },
+    {
+      "name": "The step costs remembered at thirty open the next launch at sixty",
+      "shard": "logic",
+      "run": "npm run ratememo -- --owed=kept,climb",
+      "timeout": 5,
+      "why": [
+        "PLAN 53-2b-4: the app's governor and its stored memo on a made clock.",
+        "Owed until built: a launch at sixty keeps what a show at thirty learnt",
+        "(kept), and does not climb again to the size that show left (climb).",
+        "Held today: a memo saved at sixty is kept, a dearer plate's is thrown",
+        "away, and an entry with no rate in it is read as sixty's."
+      ]
+    },
+    {
+      "name": "Colour lands under the finger while a cord moves the dishes",
+      "shard": "logic",
+      "run": "npm run cordhand -- --owed=cord,zoom,finger,worker",
+      "timeout": 5,
+      "why": [
+        "PLAN 50d-5e-1e: the real patch bay, macro camera, plate uniforms and",
+        "pointer. Owed until built: with a kick on Dish Spread or Macro Zoom the",
+        "hand lands where the plate is drawn, on the page and the wall (cord,",
+        "zoom), in the Mac app's finger lane (finger) and with the engine in its",
+        "worker (worker); 112 and 16 cells off today. Controls: no cord is exact,",
+        "and a still plate's worker sends one shot and no more."
+      ]
+    },
+    {
+      "name": "A restore says how many of its songs arrived",
+      "shard": "browser3",
+      "run": "node scripts/restoresongs.mjs --owed=refused,late,desk,prints",
+      "timeout": 5,
+      "why": [
+        "PLAN 54n-2e: a backup with five songs restored in Chromium, two of them",
+        "refused. Owed until built: the phone gives the right number when the",
+        "write is refused (refused) and when the commit fails (late), so does the",
+        "desk, silent today (desk), and one short of fingerprints alone does not",
+        "read as whole (prints). Held today: a full restore says five, and one",
+        "short of songs still brings the looks and starts again."
+      ]
+    },
+    {
+      "name": "A phone fader is stamped when it is touched",
+      "shard": "browser3",
+      "run": "node scripts/fadertouch.mjs --owed=first,drag",
+      "timeout": 5,
+      "why": [
+        "PLAN 54i-2d-touch: the phone's own slider in Chromium with its page held",
+        "up after the touch (40 ms a press, 12 a drag). Owed until built: the",
+        "press and each message of a drag carry the touch's time (first, drag),",
+        "not the send's nor the moment a handler ran. Held today: a drag is still gathered, its last",
+        "value is sent, no message claims a time to come, and a button is",
+        "stamped as it is sent."
+      ]
+    },
+    {
+      "name": "The audio interface is found in another USB socket at launch",
+      "shard": "browser3",
+      "run": "node scripts/inputsocket.mjs --owed=moved,later",
+      "timeout": 5,
+      "why": [
+        "PLAN 14g-1b: the app's sound hooks told they are the Mac app, over",
+        "inputs with WebKit's blank names. Owed until built: an interface in a",
+        "new socket is heard, at launch (moved) and plugged in later (later).",
+        "Held today: the old socket opens, one that is missing is waited for by",
+        "name, nothing else is heard, and the default opens once at most."
+      ]
+    },
+    {
+      "name": "A film poured on a turned dish lies level",
+      "shard": "lab",
+      "run": "npm run turnedfilm -- --owed=film,flow,door,pass,passflow",
+      "minutes": 0.2,
+      "timeout": 5,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "PLAN 37x-12e-j (scripts/turnedfilm.mjs): a film poured on a dish at",
+        "several turns. Owed until built: its dye and its flow land level by the",
+        "app's own loop (film, flow), the app tells the solver's pass the turn",
+        "(door), and that pass lays them level (pass, passflow). Held today: a",
+        "dish at rest gets the pour it had, number for number, and a still with",
+        "an edge on a turning dish pushes nothing."
+      ]
+    },
+    {
       "name": "The site opens offline once visited",
       "shard": "browser3",
       "run": "node scripts/offline.mjs",
