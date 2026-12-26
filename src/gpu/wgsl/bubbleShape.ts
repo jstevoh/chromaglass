@@ -288,35 +288,6 @@ fn airHere(fuv: vec2f, looks: vec4f, airC: vec4f, spx: f32, dropCam: f32) -> Air
 }
 
 /*
-  The liquid at uv for the camera's wall, with the grid's hole kept inside
-  the bubble. The solver takes the dye out where the field says air, on its
-  grid, and a grid's hole has a grid's edge: a ramp a texel and a half inside
-  the rim and, through the plate's bicubic reads, a texel or two outside it.
-  The camera sees the liquid round a bubble through its wall (closeupDepth.ts),
-  at the point the wall's lens lands on, and where that landed in the ramp
-  outside the rim it read thinned dye with the grid's stair-stepped edge. The
-  liquid at a meniscus is the liquid round it, so a read that lands in the
-  ramp past the rim is taken radially out to where the grid's hole ends
-  (AIR_HOLE texels past the rim).
-
-  Inside the rim the field's own hole is read, as it was: a ray the wall bends
-  outward by less than a small ball's radius lands there, and what it finds
-  under a ball is the liquid the 2D solver took out of its footprint, which
-  airColumn puts back only in part (npm run airlens holds the camera's
-  through-the-wall light to the liquid round it). A sharp hole there is the
-  rest of 38h-16, with that line re-derived for a ray traced through a ball.
-  Air no list laid (rim 0) reads the field's hole as it is.
-*/
-const AIR_HOLE: f32 = 2.0;
-fn airLiquid(uv: vec2f, h: AirHere) -> vec4f {
-  let off = uv - h.centre;
-  let r = length(off);
-  let reach = h.rim + AIR_HOLE / f32(textureDimensions(air0).x);
-  let at = select(uv, h.centre + off / max(r, 1e-6) * reach, h.rim > 0.0 && r >= h.rim && r < reach);
-  return decodeFluid(layer0, at, 0.0, false);
-}
-
-/*
   The column of liquid the plate decodes at a point inside a bubble's rim
   (PLAN 38h-16): where to read the liquid (xy) and what share of the gap it
   fills there (z), 1 and the point itself everywhere else.
@@ -351,8 +322,7 @@ fn airLiquid(uv: vec2f, h: AirHere) -> vec4f {
   no grid in it at all.
 
   The liquid in that wedge is the liquid round the bubble, read radially
-  out to where the grid's hole ends (COLUMN_HOLE texels past the rim), as
-  the camera's airLiquid does. Only inside the rim: taking the reads outside it
+  out to where the grid's hole ends (COLUMN_HOLE texels past the rim). Only inside the rim: taking the reads outside it
   radially out too drew streaks between two bubbles a few cells apart
   (38h-16's tried list), and outside the rim the liquid really is the
   whole gap. The rim itself stays the one-pixel edge airHere draws.
@@ -366,12 +336,12 @@ fn airLiquid(uv: vec2f, h: AirHere) -> vec4f {
   projector's bubble reads that column at the pixel itself, stood back up
   to one gap, as the liquid bubbleLight's share sits in (bubblesDrops.ts).
   The pin-point at a small bubble's centre is dimmed by what that liquid
-  absorbs, as a real one is. The camera's airColumn still puts the liquid
-  above and below back its own way.
+  absorbs, as a real one is. The camera's bubble reads the same liquid
+  (PLAN 38h-18e), weighed by the same share (airColumn, closeupDepth.ts).
 
-  The camera's bubble (dropCam) reads its own wall (airLiquid, airColumn)
-  and keeps the field's hole inside the rim for now, its npm run airlens
-  line still to be re-derived from a traced ray (38h-16's rest).
+  The camera's bubble is laid over this plate at the Bubbles dial's
+  strength, so in the closeup this column still shows through it: it is the
+  liquid that is really there, a ball's share too, not the field's hole.
 */
 /*
   Where a pixel outside the rim, on the grid's hole, reads the liquid (PLAN
@@ -407,8 +377,8 @@ fn pastHole(r: f32, rim: f32, hole: f32) -> f32 {
 }
 
 /*
-  How far past the rim, in texels, the wedge reads the liquid round it: a
-  texel more than the camera's AIR_HOLE. The hole's ramp runs a texel or
+  How far past the rim, in texels, the wedge reads the liquid round it. The
+  hole's ramp runs a texel or
   two outside the rim through the bicubic read, and in the lab (a bubble
   of 8 cells on Oil & Water's plate) the brightness round a circle inside
   the rim still varied by 11 to 14 levels read 2 texels out, 8 to 10 read
@@ -445,23 +415,18 @@ fn bubbleColumn(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
     let keep = clamp((distance(at, o.centre) - o.rim - hole) * f32(textureDimensions(air0).x), 0.0, 1.0);
     return vec3f(mix(fuv, at, keep), 1.0);
   }
-  // Inside the rim, the closeup camera keeps the field's hole until airlens
-  // is re-derived for a traced ray through a ball (38h-16's rest, 38h-18e).
-  if (dropCam >= 0.999) { return none; }
   /*
     Inside the rim the projector no longer reads this decode (38h-18: its
     bubble is the meniscus traced, wgsl/bubbleOptics.ts); only the closeup's
-    camera mixes it in, and the camera still shapes its bubble's wall from
-    the drops' half gap (closeupDepth.ts), so the share here keeps that wall
-    until both move to the real gap together (PLAN 38h-18e). Moved alone, the
-    camera's 2.5-cell bubble read 1.07 of the liquid through its wall where
-    it reads 1.0 (npm run airlens).
+    camera mixes it in, under its own bubble, whose wall and share are these
+    (airHalfGap, PLAN 38h-18e): over the flat window none, a ball's middle
+    what its height leaves.
   */
   let inAt = h.centre + off / max(r, 1e-6) * reach;
   let R = h.geo.z;
-  let rho = camBubbleHalfGap(fuv);
+  let rho = airHalfGap(fuv);
   let tB = dropBand(min(1.0, length((fuv - h.geo.xy) / max(R, 1e-6))), R, rho);
-  let share = clamp(1.0 - sqrt(max(0.0, 1.0 - tB * tB)), 0.0, 1.0);
+  let share = clamp(1.0 - min(R, rho) * sqrt(max(0.0, 1.0 - tB * tB)) / max(rho, 1e-6), 0.0, 1.0);
   return vec3f(inAt, share);
 }
 
@@ -520,8 +485,6 @@ fn bubbleRelief(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
   let r = length(off);
   let hole = RELIEF_HOLE / f32(textureDimensions(air0).x);
   if (r >= h.rim + hole) { return none; }
-  // Inside the rim, the closeup camera keeps the field's read as bubbleColumn does (38h-9, 38h-18e).
-  if (dropCam >= 0.999 && r < h.rim) { return none; }
   let at = h.centre + off / max(r, 1e-6) * select(h.rim + hole, pastHole(r, h.rim, hole), r >= h.rim);
   // The point read lies by another bubble: no relief from the grid there, eased over a texel so no hard line runs between the two.
   let o = airHere(at, textureGather(3, air0, samp, at), textureSampleLevel(air0, samp, at, 0.0), spx, 0.0);

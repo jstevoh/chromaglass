@@ -43,10 +43,10 @@ because nothing here has a control: it is what the Mac app hands a projector.
 
 ## Found
 
-- **13-native-1h-2o** (S, after the show): a still saved while a lowered size is held has the lowered size's
+- **13-native-1h-2r** (S, after the show): a still saved while a lowered size is held has the lowered size's
   pixels, not the wall's (1920 x 1080 at the half rung of a 4K wall), because a still is the surface itself.
   A film is held to the stage's size; a still could be enlarged the same way, or drawn once at full size.
-- **13-native-1h-2p** (S, after the show): `SurfaceStreamer.swift` was not read against surfaces that change
+- **13-native-1h-2s** (S, after the show): `SurfaceStreamer.swift` was not read against surfaces that change
   size under a live output. No show streams before the public launch, so nothing depends on it yet.
 
 ## Notes
