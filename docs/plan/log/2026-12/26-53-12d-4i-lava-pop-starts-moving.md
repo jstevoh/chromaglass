@@ -27,11 +27,19 @@ surface tension grows from nothing is not a real one.
 
 **How it fits under the bar.** The pull was four pipelines and the opening's bar (52, the owner's) had room
 for one. Three pairs of kernels that did nearly the same work are now one each, told which job they do by a
-number in their arguments, and the fields they give are the same to every printed digit:
+number in their arguments:
 
 - the gap laid at rest (`gapRest`) is `squeezeUpdate` with its rest flag up;
 - the seed's share of oil (`seedShare`) is `seedGrain` with its share flag up;
 - the vote on what a drop is made of (`capVote`) is a third output of `capSpread`.
+
+A plate with every kernel built is the same as `main`'s bit for bit: every field (velocity, oil mix, dye,
+grain, oil dye, species, liquids) hashed on a new plate, after 5 steps, after a clear and after 3 steps of a
+re-laid plate, at 256², and again at 512². With the late parts held back the two differ from the first step,
+so the comparison does see a change.
+
+At 512² the opening is the same: 0.2753, 0.4076, 0.3594 for the first three steps with the late parts held
+back, 0.2748, 0.4081, 0.3599 with every kernel ready.
 
 `openingtime --bar`: 52 asked of 52 allowed, none building on a frame (51 before). The phone and the Mac app
 run the same engine and have this with no code of their own.

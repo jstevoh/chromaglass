@@ -34,10 +34,20 @@
  *    four before, up to 0.055 over the six after, 1.16 times), so 1.3 leaves
  *    room for the parts that do still wait and none for a start.
  *
+ * 3. The same first step at 512², the size the app opens at. There the pull is
+ *    laid twice in a first step, once only for the vote on which cells are
+ *    faces (`VOTE_S_LEAST`, fluid/passes.ts), and at 256² it is not: a kernel
+ *    of that first lay still held back would show here and nowhere above.
+ *    Whether the vote itself is right is `npm run edgesteps`'s to say.
+ *
  * And the ways it could pass while measuring nothing: that there are edges to
- * read, that the ready plate moves, and that in the held run something really
- * was waiting (Film Hold's drain and the colour's spreading still do), since
- * a `behind` that held nothing would make both runs the same plate.
+ * read, that the ready plate moves, that in the held run something really was
+ * waiting just before step 24 (Film Hold's drain among it, by name) and
+ * nothing was in the ready one, and that every kernel waited for, and the
+ * three of the pull, had been built by the last step. Without that last one a
+ * `behind` that never let go, or a kernel that failed to build (which is
+ * counted and left out of the step, with nothing on the console), would make
+ * line 2 the reading of a plate nothing ever arrived on.
  *
  * That the kernels are asked for before the first step in the app, and not
  * built on the frame, is `npm run openingtime -- --bar`'s to say; this one
@@ -45,18 +55,28 @@
  */
 import { openLab } from './lab.mjs';
 
-const N = 256, DONE = 24, LAST = 30;
+const N = 256, DONE = 24, LAST = 30, WIDE = 512, WIDE_LAST = 3;
+// By the names the pipelines are kept under: the kernel and the format it writes.
+const PULL = ['capCurve', 'capSpread', 'capFace'].map((name) => `${name}:rgba32float`), DRAIN = 'filmDrainStep:r32float';
+/*
+  Film Hold's four kernels are waited for as one part (`FILM_BUILDS`), and this
+  plate runs three of them: `mixFilm` is the push at the cells, for the old
+  plate and one sealed lying down, where a plate in a thin gap has that push at
+  the oil's faces, inside `capCurve`. The lab builds a kernel when it is first
+  run, so on this plate this one is named and never built, held or ready.
+*/
+const NOT_HERE = 'mixFilm:rgba16float';
 const checks = [];
 const check = (name, ok, detail) => {
   checks.push({ name, ok: !!ok });
   console.log(`${ok ? '  ok  ' : ' FAIL '} ${name}${detail ? `\n         ${detail}` : ''}`);
 };
 
-async function run(held) {
+async function run(held, N, LAST) {
   const { page, close } = await openLab({ tag: 'opensmooth' });
   const errors = [];
   page.on('console', (q) => { if (/gpu error|device lost|validation/i.test(q.text())) errors.push(q.text().slice(0, 200)); });
-  const read = await page.evaluate(async ({ N, held, DONE, LAST }) => {
+  const read = await page.evaluate(async ({ N, held, DONE, LAST, PULL, NOT_HERE }) => {
     await lab.create(N, N);
     const { settings: s, dyes } = lab.look('classic');
     const over = { thinGap: 1, advection: s.advection, plateCurve: s.plateCurve, depthDrag: s.depthDrag, platePressure: s.platePressure,
@@ -65,10 +85,11 @@ async function run(held) {
     for (const b of lab.classicDiscs(11, dyes.length, N)) solver.addMix(b.x, b.y, b.r, { oil: b.oil });
     lab.behind(held);
     const speed = {}, cells = {};
-    let waiting = 0;
+    const unbuilt = (names) => names.filter((name) => name !== NOT_HERE && !solver.pipelines.compute.get(name)?.size);
+    let waiting = [];
     for (let k = 0; k < LAST; k++) {
       if (k === DONE) {
-        waiting = [...solver.pipelines.waits].filter((name) => !solver.pipelines.compute.get(name)?.size).length;
+        waiting = unbuilt([...solver.pipelines.waits]);
         lab.behind(false);
       }
       await lab.step(1, over, k === 0);
@@ -86,28 +107,37 @@ async function run(held) {
       speed[k] = Math.sqrt(sum / n) * lab.stepDisplacement(N) * N;
       cells[k] = n;
     }
-    return { speed, cells, waiting };
-  }, { N, held, DONE, LAST });
+    return { speed, cells, waiting, never: unbuilt([...waiting, ...PULL]) };
+  }, { N, held, DONE, LAST, PULL, NOT_HERE });
   await close();
   return { ...read, errors };
 }
 
-const held = await run(true), ready = await run(false);
+const held = await run(true, N, LAST), ready = await run(false, N, LAST);
+const heldWide = await run(true, WIDE, WIDE_LAST), readyWide = await run(false, WIDE, WIDE_LAST);
 const told = (r, from, to) => Object.entries(r.speed).filter(([k]) => k >= from && k < to).map(([k, v]) => `${k}: ${v.toFixed(4)}`).join('  ');
 console.log(`\nspeed at the oil's edges, cells a step, by step`);
-for (const [name, r] of [['held', held], ['ready', ready]]) console.log(`  ${name.padEnd(6)} ${told(r, 0, LAST)}`);
+for (const [name, r] of [['held', held], ['ready', ready], [`held, ${WIDE}²`, heldWide], [`ready, ${WIDE}²`, readyWide]]) console.log(`  ${name.padEnd(12)} ${told(r, 0, LAST)}`);
 console.log('');
 
 const top = (r, from, to) => Math.max(...Object.entries(r.speed).filter(([k]) => k >= from && k < to).map(([, v]) => v));
-check('0. the plate has oil edges to read, the ready one moves, and in the held run some parts really were waiting',
-  Math.min(...Object.values(held.cells), ...Object.values(ready.cells)) > 1000 && ready.speed[0] > 0.02 && held.waiting > 0,
-  `${held.cells[0]} edge cells; ready ${ready.speed[0].toFixed(4)} at its first step; ${held.waiting} kernels waited for`);
-check('   and no GPU pass failed validation', held.errors.length + ready.errors.length === 0, [...held.errors, ...ready.errors].slice(0, 2).join(' | '));
+const all = [held, ready, heldWide, readyWide];
+check('0. the plate has oil edges to read and the ready one moves, at both sizes',
+  Math.min(...all.flatMap((r) => Object.values(r.cells))) > 1000 && ready.speed[0] > 0.02 && readyWide.speed[0] > 0.02,
+  `${held.cells[0]} edge cells at ${N}², ${heldWide.cells[0]} at ${WIDE}²; ready ${ready.speed[0].toFixed(4)} and ${readyWide.speed[0].toFixed(4)} at its first step`);
+check('   in the held run Film Hold\'s drain and others were waiting just before the end of the build, and the ready run had every kernel',
+  held.waiting.includes(DRAIN) && ready.waiting.length === 0,
+  `held ${held.waiting.length} (${held.waiting.join(', ')}); ready ${ready.waiting.length}`);
+check('   every kernel waited for was built by the last step, and the oil\'s pull was in every run',
+  all.every((r) => r.never.length === 0), all.flatMap((r) => r.never).join(', '));
+check('   and the GPU reported no error', all.every((r) => r.errors.length === 0), all.flatMap((r) => r.errors).slice(0, 2).join(' | '));
 check('1. with the rest still building behind the show, the drops move in the first step at half the ready plate\'s speed or more',
   held.speed[0] >= 0.5 * ready.speed[0], `${held.speed[0].toFixed(4)} against ${ready.speed[0].toFixed(4)}`);
 const before = top(held, DONE - 4, DONE), after = top(held, DONE, LAST);
 check('2. and nothing that arrives later sets them all off: the fastest step after it is at most 1.3 times the fastest just before',
   before > 0 && after <= 1.3 * before, `${before.toFixed(4)} → ${after.toFixed(4)}`);
+check(`3. and at ${WIDE}², where a first step lays the pull twice, the first step is at half the ready plate's speed or more too`,
+  heldWide.speed[0] >= 0.5 * readyWide.speed[0], `${heldWide.speed[0].toFixed(4)} against ${readyWide.speed[0].toFixed(4)}`);
 
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);

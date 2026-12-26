@@ -152,6 +152,15 @@ check(`the rest gap is ${MM}, and the field's rest number times its metres is th
       && clamps.length === 4 + 2 && clamps.every(([a, b]) => a === L.DISH_GAP_RANGE[0] && b === L.DISH_GAP_RANGE[1])
       && floors.length === 3 && floors.every((v) => v === L.DISH_GAP_RANGE[0]),
     `rests ${[...new Set(rests)].join(', ')} (${rests.length}) about ${means}; clamps ${[...new Set(clamps.map((c) => c.join('–')))].join(', ')} (${clamps.length}); floors ${[...new Set(floors)].join(', ')}`);
+  // Laying a plate at rest is a branch of the squeeze, not a kernel of its own (PLAN 53-12d-4i), so the counts above no longer say
+  // that the rest is what it writes: a branch taken out, or one storing a flat number, passes them all. Held here to the line itself,
+  // after the rest is worked out and before the gap that was there is read, and to the switch core.ts lays it with.
+  const squeeze = L.GAP_KERNELS.squeezeUpdate ?? '', lay = 'if (A.a.w > 0.5) { textureStore(dst, vec2i(id.xy), vec4f(rest, 0.0, 0.0, 0.0)); return; }';
+  const at = squeeze.indexOf(lay), lays = squeeze.split('A.a.w').length - 1;
+  const asked = /layGapRest\(pass[^{]*\{\s*const rest = this\.arg\('gap rest', \[0, 0, 0, 1\]\);/.test(readFileSync(new URL('../src/gpu/fluid/core.ts', import.meta.url), 'utf8'));
+  check('   and a plate laid at rest is given that rest, with no speed in it',
+    lays === 2 && at > squeeze.indexOf('let rest = ') && squeeze.indexOf('let rest = ') > 0 && at < squeeze.indexOf('var gap = ') && asked,
+    `A.a.w read ${lays - 1} time; laid with ${asked ? '1' : 'something else'}`);
 }
 
 // 3
