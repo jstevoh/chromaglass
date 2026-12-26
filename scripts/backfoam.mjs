@@ -214,7 +214,7 @@ const scene = async ({ N, SIZE, RACK_KNOB, law }) => {
     const oneL = luma(held[0]), flatL = luma(shipped);
     let black = 0, lit = 0;
     for (let i = 0; i < oneL.length; i++) if (oneL[i] < 16) { black++; if (flatL[i] > 40) lit++; }
-    const base = { hashes, spreads, shippedHash: hash(shipped), black: black / oneL.length, through: lit / Math.max(1, black), };
+    const base = { hashes, spreads, shippedHash: hash(shipped), black: black / oneL.length, through: lit / Math.max(1, black) };
     return base;
   };
   /*

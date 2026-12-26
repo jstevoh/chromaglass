@@ -4067,21 +4067,33 @@
     {
       "name": "The back foam a layer down",
       "shard": "lab34",
-      "run": "npm run backfoam",
-      "minutes": 18,
-      "timeout": 30,
+      "run": "npm run backfoam -- --part=plate",
+      "minutes": 29,
+      "timeout": 40,
       "why": [
         "PLAN 47b-11 (lib/backDepth.ts, wgsl/plateDarkField.ts backRingLight, gpu/focus.ts), after",
         "the owner's macro foam films: the back plate as a deeper layer of the same beam under Dark",
         "Field, its bent light added to the front's and blurred by the projector lens's own law at",
         "its depth; nothing else moves to the byte against a control; the back glows through a",
-        "quarter of the black cells; the picture is the law within 0.75 of either shortcut's error;",
-        "Focus A racked Down by the depth swaps the sharp layer.",
-        "Since 2026-12-17 the law and the swap are read in a third lab with the light at 0.35 of the",
-        "shipped before Classic's grade, under white (half the shipped flat picture clipped, and the",
-        "residual sat beside the clipped pixels), with a line asking that nothing there is white.",
-        "In lab34 since 19ak-57 (2026-12-14), out of lab22: beside leandisplay's first half (12.7) it was",
-        "cut at 25 on every deploy it was reached."
+        "quarter of the black cells. The lens's law itself is the next entry's.",
+        "Two parts since 47b-11h (2026-12-25): the three plates it stepped in one run had come to take",
+        "about 50 minutes, so the nightly cut it at 30 before the law had printed a line, and the law's",
+        "red was never seen. This part steps two plates, the shipped build and the control."
+      ]
+    },
+    {
+      "name": "The back foam's lens law",
+      "shard": "lab",
+      "run": "npm run backfoam -- --part=law",
+      "minutes": 18,
+      "timeout": 30,
+      "why": [
+        "PLAN 47b-11, 47b-11h: the picture with the back a layer down is the sharp front plus the back",
+        "boxed by the lamp's bar, within 0.75 of either shortcut's error; the box that fits best is the",
+        "law's own size; Focus A racked Down by the depth swaps the sharp layer. Read with the light at",
+        "0.25 of the shipped before the grade, under white, with a line asking that nothing there is",
+        "white. Under the Physical finish the back is first traced through the front's own liquid by",
+        "Snell's law (47b-11g), from the surface the plate built and water's and oil's measured indices."
       ]
     },
     {
