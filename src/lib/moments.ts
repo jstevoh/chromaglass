@@ -10,7 +10,7 @@
 import { askRingsFire } from './ringsFire';
 import { askLogoReveal } from './logoReveal';
 import { setLiveStandby } from './liveShow';
-import { standbyOn } from './liveStandby';
+import { standbyWanted } from './liveStandby';
 
 /** The moments, by their MIDI action's name (lib/midi.ts). */
 export type Moment = 'rings-fire' | 'logo-reveal' | 'standby-toggle';
@@ -19,7 +19,8 @@ const MOMENTS: Record<Moment, () => void> = {
   'rings-fire': askRingsFire,
   'logo-reveal': () => askLogoReveal(),
   // Asked at the press and not kept here: a card put up from the phone has to come down under the pad (PLAN 54r-0c-2a).
-  'standby-toggle': () => { void setLiveStandby(!standbyOn()); },
+  // Reads what was last asked for (`standbyWanted`) rather than `standbyOn`, so a second press while the clip starts takes it back down (PLAN 54r-0c-2e).
+  'standby-toggle': () => { void setLiveStandby(!standbyWanted()); },
 };
 
 /**

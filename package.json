@@ -668,6 +668,7 @@
     "bubblewobble": "node scripts/bubblewobble.mjs",
     "bubblemove": "node scripts/bubblemove.mjs",
     "bubblenotch": "node scripts/bubblenotch.mjs",
+    "bubblebeside": "node scripts/bubblebeside.mjs",
     "bubblespoke": "node scripts/bubblespoke.mjs",
     "beadround": "node scripts/beadround.mjs",
     "cellround": "node scripts/cellround.mjs",

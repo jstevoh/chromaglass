@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef, type RefObject, type Dispatch, type SetStateAction } from 'react';
-import { type SetItemKind, setItemId, readSetListFile, withSavedSet, loadSavedSets, SETLIST_FILE_EXT, writeSetListFile, starterSet, moveItem, type SetList } from '../lib/setList';
+import { type SetItemKind, setItemId, readSetListFile, withSavedSet, loadSavedSets, SETLIST_FILE_EXT, writeSetListFile, starterSet, moveItem, type SetList, type SetListShow } from '../lib/setList';
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import type { SetAction, SetItemAction } from '../components/desk/deskProps';
 import { downloadText, parseSequenceFile, type UserPreset } from '../lib/userPresets';
@@ -153,6 +153,10 @@ export function useSetActions({
       setLive: (id) => setLiveItemId(id),
       capture: () => captureSetItemRides(live.current.rideKeys, settingsRef.current),
       room: (show) => updateSettings(show),
+      readRoom: () => ({
+        base: settingsRef.current,
+        show: { logoRevealKeep: settingsRef.current.logoRevealKeep } satisfies Required<SetListShow>,
+      }),
     });
     return () => setEditDoor(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps

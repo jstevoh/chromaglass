@@ -30,6 +30,9 @@
  *   what the performer moved since is theirs: a dimmer moved after the import
  *   stays moved (an Undo that puts back the whole room would take it), and so
  *   does Logo keep switched by hand after a file that said nothing of it;
+ *   Logo keep switched by hand after a file that did name it is theirs as
+ *   well, and the set still comes back: one switch touched is no reason to
+ *   refuse the whole Undo, least of all where the file had not moved it;
  *   an Undo that is refused, because the performer has changed the set since,
  *   moves nothing in the room;
  *   and Undo of a later edit is only that edit's.
@@ -154,6 +157,8 @@ const dim = await play(false, { import: 'Gig', keep: true }, { op: 'move', patch
 check('a dimmer the performer moved after the import stays where they put it', back(dim[2]) && dim[1].dimmer === 0.37 && dim[2].dimmer === 0.37, `dimmer ${dim[0].dimmer}, moved to ${dim[1].dimmer}, after Undo ${dim[2].dimmer}`);
 const plain = await play(false, { import: 'Gig' }, { op: 'move', patch: { logoRevealKeep: true } }, undo);
 check('a file with no show block leaves the switch alone, and its Undo leaves what the performer set since', took(plain[0], 'Gig', false) && back(plain[2]) && plain[2].keep, `after the import: ${say(plain[0])}; switched on by hand, then Undo: ${say(plain[2])}`);
+const [flipped, unmoved] = [await play(false, { import: 'Gig', keep: true }, { op: 'move', patch: { logoRevealKeep: false } }, undo), await play(true, { import: 'Gig', keep: true }, { op: 'move', patch: { logoRevealKeep: false } }, undo)];
+check('Logo keep switched by hand after a file that named it stays as the hand left it, and the set still comes back', back(flipped[2]) && !flipped[2].keep && back(unmoved[2]) && !unmoved[2].keep, `the file moved it: ${say(flipped[2])}; the file left it as it was: ${say(unmoved[2])}`);
 const theirs = await play(false, { import: 'Gig', keep: true }, { op: 'reset', name: 'Mine now' }, undo);
 check('an Undo that is refused because the performer has changed the set moves nothing in the room', !theirs[2].ok && theirs[2].set === 'Mine now' && theirs[2].keep, say(theirs[2]));
 const later = await play(false, { import: 'Gig', keep: true }, { op: 'rename', name: 'Gig two' }, undo);

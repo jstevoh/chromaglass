@@ -3121,6 +3121,26 @@
       ]
     },
     {
+      "name": "A small bubble by a drop's edge leaves the liquid beside it alone",
+      "shard": "lab52",
+      "run": "npm run bubblebeside",
+      "minutes": 8,
+      "why": [
+        "The films of Fizz at 0.5 and 1 of 2026-12-26 (PLAN 38h-16cj,",
+        "scripts/bubblebeside.mjs): small bright blocky smears in white, pink or",
+        "orange beside the smallest bubbles. The band pastHole fills outside a",
+        "rim was three texels wide whatever the bubble, so a bubble too small to",
+        "leave a hole in the grid painted the drop up to six texels away beside",
+        "itself. Eighteen bubbles of 0.5, 0.7 and 1 cell along an oil body's edge:",
+        "under a cell the band must add nothing beside any of them, at one cell it",
+        "smears at most 0.6 of what it did (a cut, not a cure), and bubbles from",
+        "0.7 to 2.5 cells in one body must show no ring. Two labs must each fail",
+        "a line: the whole band for every bubble, and no band. It does not cover",
+        "bubbles of 1.2 cells and up by a colour edge, which still smear.",
+        "In lab52, the lightest of the labs."
+      ]
+    },
+    {
       "name": "A projected bubble's light is its meniscus traced",
       "shard": "lab30",
       "run": "npm run bubbleoptics",
@@ -3462,7 +3482,8 @@
         "before the card is asked for nothing. In Chromium: the projector window (CastDisplay,",
         "bundled from source with a green plate stood in, and a clip the check records itself) as",
         "receiver and as mirror, photographed: the show, then the whole card on black, silent and",
-        "running, then the show again; a clip that cannot play leaves the show up; both windows",
+        "running, then the show again; a clip that cannot play leaves the show up and",
+        "the next press, with the clip there again, brings the card; both windows",
         "without the layer red on the same probe. That the native wall really shows it is",
         "`npm run macshell`, on a Mac. About half a minute."
       ]
@@ -9511,21 +9532,22 @@
     {
       "name": "A quick second press of Stand by takes the card down again",
       "shard": "browser3",
-      "run": "node scripts/standbypress.mjs --owed=pad,bar,panel,frozen,retry",
+      "run": "node scripts/standbypress.mjs",
       "timeout": 5,
       "why": [
         "PLAN 54r-0c-2e: the pad, Load-in's bar and the Live Show panel pressed",
-        "twice 120 ms apart, with the clip served half a second late. Owed until",
-        "built: the card ends down (pad, bar, panel), 'on' asked twice leaves",
-        "the clip playing and not frozen (frozen, 2f), and a clip that failed",
-        "to load plays at the next press (retry, 2g). Controls: slow presses",
-        "put it up and take it down, and the second press falls in the gap."
+        "twice 120 ms apart, with the clip served half a second late. The card",
+        "ends down (pad, bar, panel), 'on' asked twice leaves the clip playing",
+        "and not frozen (2f), a clip that failed to load plays at the next press",
+        "(2g), and the phone's pill sends 'off' for a second tap made before the",
+        "show has answered. Controls: slow presses put it up and take it down,",
+        "and the second press falls in the gap."
       ]
     },
     {
       "name": "Undo of an imported set list puts Logo keep back",
       "shard": "browser3",
-      "run": "node scripts/setundo.mjs --owed=undo,steps,quick",
+      "run": "node scripts/setundo.mjs",
       "timeout": 5,
       "why": [
         "PLAN 37x-12e-e: the app's own useSetActions mounted with a set and a",
