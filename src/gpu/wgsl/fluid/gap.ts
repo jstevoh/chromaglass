@@ -411,7 +411,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     spring took far less than the guess, so every step pressed the
     difference in for good, and Lava Pop's kick ran the middle of the plate
     to its floor in a second and squeezed all its dye out (the white disc;
-    npm run glassload: 48% of rest under where the same glass stood with no
+    npm run glassload reads 48% of rest under where the same glass stood with no
     spring, 0% now). A palm's own press is not in the dent: the spring takes
     it back at the suction's rate, as before.
   */
