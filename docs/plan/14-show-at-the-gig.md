@@ -547,6 +547,7 @@ floor at any movement passed the three alone.
   its id is new and WebKit hides names before the first capture, so it cannot be recognised and
   has to be picked from the list. Open the default input once to unlock the names, then match.
   Only for an interface with no serial number: the owner's has one and keeps its id on any socket.
+  Check: `npm run inputsocket` (`--owed=moved,later`).
 
 - **14r-10** (M, open): other looks put a drum on a light with no rise, and only Wax Glow has a check. Cyberpunk's
   snare on Lamp Hotspot (0.55 deep: the mean light 0.90 times, a tenth or more changed over 38% of the picture), the

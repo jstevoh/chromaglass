@@ -261,7 +261,8 @@ owner's tests, what is not being done and the sources are in
 - **54i-2d-touch** (S, Claude, open) *A phone fader is stamped at the send, not at the touch.*
   `RemoteControl.tsx` sends its `patch` with no time of its own, so `stampHand` stamps it when it
   is sent; `send(message, at?)` already takes a touch event's `timeStamp` (54i-2g). Pass it, and
-  add the patch to the stamped sends `npm run touchtime` lists.
+  add the patch to the stamped sends `npm run touchtime` lists. Check: `npm run fadertouch`
+  (`--owed=first,drag`).
   - 2026-12-25, #2332: `RemoteControl.tsx` still sends `{ type: 'patch', settings: partial }` with no   event `at` argument, so `touchtime` part 4 verifies the send-time wiring (`RIDE_MESSAGES` equals   `['patch']`, `stampHand` stamps it, and `patch` calls `send`) while allowing an optional second   argument once `54i-2d-touch` passes the fader touch's `e.timeStamp`.
 
 - **54i-2d-mixed** (S, Claude, open) *A phone patch with more than numbers lands on arrival.*
@@ -480,7 +481,8 @@ owner's tests, what is not being done and the sources are in
 
 - **54n-2e** (S, open): the song memory goes in after the stores, and each of its writes swallows
   its own failure (`musicDb.ts`), so a restore whose songs did not all arrive still says
-  "Restored". Read in the code, not seen happen. Count the songs that went in and say the number.
+  "Restored". Read in the code, not seen happen. Count the songs that went in and say the number. Check: `npm run restoresongs`
+  (`--owed=refused,late,desk`).
 
 - **54n-2f** (S, open): `npm run showkitapp` serves on a fixed port, so two runs at once read each
   other's build and one of them reports on the wrong code. Take a free port.

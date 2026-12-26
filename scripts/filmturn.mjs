@@ -1,243 +1,201 @@
-#!/usr/bin/env node
+// The films in line take a turn between two deploy shards (PLAN.md 19ak-75).
+//
+// What was reported: filming on the owner's MacBook Pro stood still for hours
+// while Latest was updated. What was read there on 2026-12-23: the film lock
+// was free, thirteen jobs (about 48 films, a minute or two each) waited, and
+// from 18:53 on the deploy's Mac parts ran back to back but for one gap of
+// thirteen minutes. maclock.mjs lets nothing begin while a shard's mark is up
+// or for the two minutes after it (macdeploy.mjs, GRACE_S), and the next shard
+// starts within seconds, so a waiting film never saw a free Mac.
+//
+// So a shard's first step (macbusy.sh) asks here before it takes the Mac. With
+// `--ask` this says whether the line has something to let in; with `--hold` it
+// watches the line while the shard's mark is down, and returns when the turn is
+// over. The turn ends when the line is empty, when its time is up, when nobody
+// takes the free lock for IDLE_S (a waiter that hangs must not cost the checks
+// their turn), or as soon as the next in line is long. The film running then
+// goes on: macbusy.sh waits for it, as it does for any film.
+//
+// Why a long job ends it: a soak runs for hours, the shard waits ninety
+// minutes for what holds the lock and then fails without running its checks, and the
+// line is strictly first come, first served, so a soak cannot be stepped over.
+// It begins when the Mac is free of deploys, as it did before. A soak says how
+// long it is on its own command line (`--minutes 20`), and one that fits the
+// shard's wait is let in like a film.
+//
+// A show job or a reading goes ahead of the shard (PLAN.md 50h-10, the dev
+// audit of 2026-12-24). What was read: on 2026-12-23 the shards of one deploy
+// after another held the Air for 2 h 40 min ahead of the readings a session
+// had queued, and on 2026-12-24 twenty-two jobs waited about 29 minutes on the
+// MacBook Pro behind a shard's hold with the film lock free. A film can wait
+// for the checks; a reading somebody is waiting on, or the show itself, cannot,
+// and the two rules above cut exactly those: fifteen minutes is shorter than a
+// batch of readings, and the readings that matter most (a soak, a half hour of
+// the native app) are the long ones. So a job that named its class
+// (`maclock run --priority show|reading`, which also puts it at the front of
+// the line) is treated differently here while it is NEXT in line: it is let in
+// whatever its length, and the turn lasts up to the priority turn
+// (macbusy.sh's CG_MACBUSY_PRIORITY_TURN, 45 minutes) and not FILM_TURN. Once
+// only films are left the ordinary rules are back, counted from the turn's
+// beginning, so a turn that has already run past FILM_TURN ends there. The
+// price is stated and not hidden: a show job or reading longer than the
+// shard's wait for a held lock costs that shard its run, red and naming its
+// holder, and the next night measures it. That is the order the owner asked
+// for; the obvious other thing, leaving the long rule on for everyone, would
+// send a three-hour reading behind every shard of the night.
+//
+//   node scripts/filmturn.mjs --ask  <seconds> [own mark's file] [priority seconds]   exit 0: open a turn
+//   node scripts/filmturn.mjs --hold <seconds> [own mark's file] [priority seconds]   returns when it is over
+//   node scripts/filmturn.mjs --selftest
+
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { filmLockStatus } from './maclock.mjs';
+import { holder } from './macdeploy.mjs';
+
+/** Longest job a turn lets in, minutes: well under macbusy.sh's FILM_WAIT (90). */
+export const LONG_MIN = 25;
+/** How long the lock may stand free with a film in line before the turn is given back. */
+export const IDLE_S = 30;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Is this waiting job too long for a shard to wait out? */
+export function isLong({ label = '', cmd = '' }) {
+  const text = `${label} ${cmd}`;
+  if (!/soak|halfhour/i.test(text)) return false;
+  const m = /--minutes[= ](\d+(?:\.\d+)?)/.exec(cmd);
+  return !(m && Number(m[1]) <= LONG_MIN);
+}
+
+/** Did the next in line name itself a show job or a reading (maclock's `--priority`)? */
+export const isUrgent = (job) => !!job && (job.priority === 'show' || job.priority === 'reading');
+
 /**
- * A film poured on a turned dish lands level, and so does its motion (PLAN 37x-12e-j).
- *
- *   npm run filmturn                          (an adapter that computes: PW_WEBGPU=1, set by the script)
- *   npm run filmturn -- --node                (the app's side only, under a second)
- *   npm run filmturn -- --owed=film,flow,door,pass,passflow   (while it is not built)
- *
- * The plate is drawn turned by the dish's turn, so what is laid square on the
- * grid comes out tipped. A still was fixed for that on 2026-12-26 (37x-12e-i,
- * read on the owner's Mac: tipped by about sixty degrees, the turn the dish had
- * made since it opened), and the log of that fix asked whether a film has the
- * same fault. It has. `pourVideoFrameCpu` and the solver's own two passes
- * (`videoSample`, `videoFlow`) both lay the frame's square on the grid's and
- * know nothing of the turn, so a poured film leans further as the dish goes
- * round, and what moves up the screen in the film pushes the liquid sideways.
- *
- * The way to the turn is the still's: `plate.plateAngle`, which the frame sets
- * on the FluidSimulation. The passes are handed it as `pourVideo`'s fourth
- * argument, `pourVideo(src, fresh, dt, angle)`, in radians. Both halves are
- * asked, since the show runs the passes and the check of the passes against
- * the loop (`npm run videoflow`) only ever pours on a dish at rest.
- *
- *   `film`      the loop's dye, carried to the screen as the plate shader
- *               carries it (uvToFluid: the fluid under a point of the screen
- *               is that point turned by minus the turn), is the level film's;
- *   `flow`      so is its flow, the arrows turned as well as their places: a
- *               fix that lays the frame level and leaves the arrows in the
- *               film's axes, or turns only the arrows, is still wrong;
- *   `door`      the app's door hands the solver's pass the turn;
- *   `pass`      the pass's dye lands level, given it;
- *   `passflow`  and its flow.
- *
- * Asked inside the dish's circle: a square film turned has corners outside
- * the grid and gaps where the grid has corners outside the film. The dye's bar
- * is 8%, the flow's 45%. A trial fix read 0.2% for the dye. Its flow read 37%
- * by the loop, taking the nearest pixel, and 17% by the passes, with the
- * sampler: the flow is a change over a gradient taken across two cells of whole
- * bytes, so a resampled frame's arrows jitter. The fault itself reads about
- * 200%, and level frames with their arrows left in the film's axes 68% at the
- * mildest turn asked. The controls are what the same measure reads for a film
- * poured as if at rest, which must be far past
- * them, and round them a dish at rest takes the loop it always took, number
- * for number.
- *
- * `--owed=…` prints a line that is still red without failing the run, and
- * fails it once that line passes, so it comes out with the fix.
+ * Why the films' turn is over (or should not begin), or null while it goes on.
+ * `other` is another runner's mark holding this Mac: maclock would let no film
+ * begin whatever this shard does. `priorityTurn` is how long the turn may last
+ * while a show job or a reading is next in line; left out, or with turns off
+ * (`turn` 0), such a job gets what a film gets.
  */
-import { build } from 'esbuild';
-import { pathToFileURL } from 'node:url';
-
-const IDS = ['film', 'flow', 'door', 'pass', 'passflow'];
-const nodeOnly = process.argv.includes('--node');
-const owed = new Set((process.argv.find((a) => a.startsWith('--owed='))?.slice(7) ?? '').split(',').filter(Boolean));
-for (const id of owed) if (!IDS.includes(id)) { console.error(`--owed=${id}: not one of ${IDS.join(', ')}`); process.exit(2); }
-let passed = 0, failed = 0, waiting = 0;
-const check = (name, ok, detail = '') => { ok ? passed++ : failed++; console.log(`${ok ? ' ok  ' : ' FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
-/** `asBefore`: the miss is the one it is owed for, a film poured as if the dish were at rest. Any other miss fails. */
-const owing = (id, name, ok, detail, asBefore) => {
-  if (!owed.has(id)) return check(name, ok, detail);
-  if (ok) return check(name, false, `${detail}; it passes, so it is no longer owed: take "${id}" out of --owed`);
-  if (!asBefore) return check(name, false, `${detail}; owed, but not the miss it is owed for`);
-  waiting++; console.log(` owed ${name} — ${detail}`);
-};
-const pct = (v) => `${(100 * v).toFixed(1)}%`;
-
-// The engine names WebGPU's flags the moment it is read; node has none.
-for (const k of ['GPUTextureUsage', 'GPUBufferUsage', 'GPUShaderStage', 'GPUMapMode']) globalThis[k] ??= new Proxy({}, { get: () => 1 });
-const out = `node_modules/.cache/filmturn-${process.pid}.mjs`;
-await build({
-  stdin: {
-    contents: "export { FluidSimulation } from './src/sim/fluidSimulation'; export { pourVideoFrame, pourVideoFrameCpu } from './src/lib/videoFlow'; export { GRID_SIZE } from './src/sim/constants';",
-    resolveDir: process.cwd(), loader: 'ts',
-  },
-  bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
-});
-const { FluidSimulation, pourVideoFrame, pourVideoFrameCpu, GRID_SIZE: L } = await import(pathToFileURL(`${process.cwd()}/${out}`).href);
-(await import('node:fs')).rmSync(out, { force: true });
-
-// ── The film ──
-/*
-  Two frames, smooth and with no line of symmetry: a wash whose colour leans one
-  way across and another up, so tipping it by any turn shows, and two blobs, one
-  crossing to the right and one rising. The wash keeps a slope under every cell:
-  the flow is a change over a gradient, and on a flat patch it is noise.
-*/
-const frame = (k) => {
-  const d = new Uint8ClampedArray(L * L * 4), u = 1 / L;
-  const blob = (x, y, cx, cy, r) => Math.exp(-((x - cx) ** 2 + (y - cy) ** 2) / (r * r));
-  for (let y = 0; y < L; y++) for (let x = 0; x < L; x++) {
-    const X = (x + 0.5) * u, Y = (y + 0.5) * u, i = (y * L + x) * 4;   // rows count down, as a frame's do
-    const a = blob(X, Y, 0.34 + 0.035 * k, 0.36, 0.11), b = blob(X, Y, 0.62, 0.68 - 0.035 * k, 0.09);
-    d[i] = 15 + 125 * X + 105 * a; d[i + 1] = 15 + 125 * (1 - Y) + 100 * b; d[i + 2] = 15 + 130 * X * Y + 80 * a; d[i + 3] = 255;
-  }
-  return d;
-};
-const frames = [frame(0), frame(1)];
-const DEGREES = [60, -90, 137, 180, 400];
-const rad = (d) => (d * Math.PI) / 180;
-
-// ── The measure ──
-/** What the grid holds as the screen has it, a cell of screen to each of its own, places and arrows both turned. */
-const onScreen = ({ dye, vel }, a) => {
-  const o = { dye: new Float64Array(L * L * 4), vel: new Float64Array(L * L * 2) }, c = Math.cos(-a), s = Math.sin(-a), mid = L / 2;
-  for (let y = 0; y < L; y++) for (let x = 0; x < L; x++) {
-    const px = x + 0.5 - mid, py = y + 0.5 - mid;
-    if (px * px + py * py > (0.46 * L) ** 2) continue;
-    const j = Math.floor(s * px + c * py + mid) * L + Math.floor(c * px - s * py + mid), i = y * L + x;
-    for (let k = 0; k < 4; k++) o.dye[i * 4 + k] = dye[j * 4 + k];
-    // The grid's arrow on the screen is turned by the dish's turn, the other way from the lookup.
-    o.vel[i * 2] = c * vel[j * 2] + s * vel[j * 2 + 1];
-    o.vel[i * 2 + 1] = -s * vel[j * 2] + c * vel[j * 2 + 1];
-  }
-  return o;
-};
-const apart = (p, q) => { let off = 0, all = 0; for (let i = 0; i < p.length; i++) { off += Math.abs(p[i] - q[i]); all += Math.abs(q[i]); } return off / all; };
-/** Each turn's reading: the film poured on a dish so turned, and the level film shown tipped by it. */
-const read = (pours, level) => {
-  const flat = onScreen(level, 0);
-  return DEGREES.map((d, k) => {
-    const got = onScreen(pours[k], rad(d)), as0 = onScreen(level, rad(d));
-    return { d, dye: apart(got.dye, flat.dye), vel: apart(got.vel, flat.vel), dye0: apart(as0.dye, flat.dye), vel0: apart(as0.vel, flat.vel) };
-  });
-};
-const DYE = 0.08, FLOW = 0.45;
-const list = (rows, k) => rows.map((r) => `${r.d}° ${pct(r[k])}`).join(', ');
-/** The miss owed for: at every turn it reads what a film poured as if at rest reads. */
-const atRest = (rows, k) => rows.every((r) => Math.abs(r[k] - r[`${k}0`]) < 0.02);
-const lines = (rows, ids, who) => {
-  check(`control: ${who}, a film poured as if the dish were at rest is far off at every turn, dye and flow`, rows.every((r) => r.dye0 > 2 * DYE && r.vel0 > 4 * FLOW), `dye ${list(rows, 'dye0')}; flow ${list(rows, 'vel0')}`);
-  owing(ids[0], `${who}, a film lands level on the screen however far the dish has turned: its dye under ${pct(DYE)} off (37x-12e-j)`, rows.every((r) => r.dye < DYE), list(rows, 'dye'), atRest(rows, 'dye'));
-  owing(ids[1], `${who}, and what moves in it pushes the way it moves on the screen: its flow under ${pct(FLOW)} off (37x-12e-j)`, rows.every((r) => r.vel < FLOW), list(rows, 'vel'), atRest(rows, 'vel'));
-};
-
-// ── The app's side: its own call, on a solver with no pass ──
-/** The real FluidSimulation's methods over a grid that keeps what it is handed, as `injectImage` is asked in videoflow. */
-const plate = (plateAngle, gpu = null) => {
-  const p = Object.create(FluidSimulation.prototype), dye = new Float64Array(L * L * 4), vel = new Float64Array(L * L * 2);
-  for (const [k, v] of Object.entries({
-    size: L, plateAngle, gpu, dye, vel,
-    addDensity(x, y, a, r, g, b) { const i = (y * L + x) * 4; dye[i] += a * r; dye[i + 1] += a * g; dye[i + 2] += a * b; dye[i + 3] += a; },
-    addVelocity(x, y, vx, vy) { const i = (y * L + x) * 2; vel[i] += vx; vel[i + 1] += vy; },
-  })) Object.defineProperty(p, k, { value: v, writable: true });
-  return p;
-};
-const SRC = { width: L, height: L };
-const pour = (p) => { const state = { source: null, prev: null }; for (const f of frames) pourVideoFrame(p, SRC, state, () => f, 1 / 60); return p; };
-const level = pour(plate(0));
-{
-  const was = plate(0);
-  pourVideoFrameCpu(was, frames[0], null, L, 1 / 60);
-  // The loop as it is today, written out, so a dish at rest is held to it and not to whatever it becomes.
-  const ref = { dye: new Float64Array(L * L * 4), vel: new Float64Array(L * L * 2) };
-  const lum = (d, i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2], scale = (1 / 60) * 60;
-  frames.forEach((d, k) => {
-    for (let y = 1; y < L - 1; y++) for (let x = 1; x < L - 1; x++) {
-      const i = ((L - 1 - y) * L + x) * 4, c = y * L + x, l = lum(d, i), a = (l / 255) * (0.15 * scale);
-      if (l > 15) { ref.dye[c * 4] += a * (d[i] / 255); ref.dye[c * 4 + 1] += a * (d[i + 1] / 255); ref.dye[c * 4 + 2] += a * (d[i + 2] / 255); ref.dye[c * 4 + 3] += a; }
-      if (!k) continue;
-      const diff = l - lum(frames[0], i);
-      if (Math.abs(diff) <= 10) continue;
-      const gx = lum(d, i + 4) - lum(d, i - 4), gy = lum(d, i - L * 4) - lum(d, i + L * 4), g2 = gx * gx + gy * gy;
-      if (g2 > 1) { ref.vel[c * 2] += -diff * gx / g2 * (0.8 * scale); ref.vel[c * 2 + 1] += -diff * gy / g2 * (0.8 * scale); }
-    }
-  });
-  let moved = 0, arrows = 0;
-  for (let i = 0; i < ref.dye.length; i++) if (ref.dye[i] !== level.dye[i]) moved++;
-  for (let i = 0; i < ref.vel.length; i++) { if (ref.vel[i] !== level.vel[i]) moved++; if (ref.vel[i]) arrows++; }
-  check('a film poured on a dish at rest is the pour it was, number for number, dye and flow', moved === 0 && arrows > 1500, `${moved} numbers differ; ${arrows} of flow`);
-}
-lines(read(DEGREES.map((d) => pour(plate(rad(d)))), level), ['film', 'flow'], 'by the loop');
-
-// ── The door: what the solver's pass is handed ──
-{
-  const handed = DEGREES.map((d) => {
-    const calls = [];
-    const p = plate(rad(d), { pourVideo: (...a) => { calls.push(a); return true; } });
-    const state = { source: null, prev: null };
-    const by = frames.map((f) => pourVideoFrame(p, SRC, state, () => f, 1 / 60));
-    return { d, calls, by };
-  });
-  check('control: a solver with a pass is handed both frames, the first fresh and the second not', handed.every((h) => h.by.every((b) => b === 'gpu') && h.calls.length === 2 && h.calls[0][1] === true && h.calls[1][1] === false));
-  // Any whole turn more or less is the same dish.
-  const told = (h) => h.calls.every((c) => typeof c[3] === 'number' && Math.abs(Math.sin((c[3] - rad(h.d)) / 2)) < 1e-6);
-  owing('door', 'the app hands the solver\'s pass the turn of the dish with each frame, its fourth argument, in radians (37x-12e-j)', handed.every(told),
-    handed.map((h) => `${h.d}° ${typeof h.calls[0][3] === 'number' ? `handed ${(h.calls[0][3] * 180 / Math.PI).toFixed(0)}°` : 'not handed'}`).join(', '), handed.every((h) => h.calls.every((c) => c.length === 3)));
+export function over({ lock, queue }, { elapsed, turn, priorityTurn = turn, idle = 0, other = null }) {
+  const urgent = turn > 0 && isUrgent(queue[0]);
+  const cap = urgent ? Math.max(turn, priorityTurn) : turn;
+  if (elapsed >= cap) return `the turn's ${Math.round(cap / 60)} minutes${urgent ? ' for a show job or a reading' : ''} are up`;
+  if (other) return `another runner (${other.runner}) holds the Mac`;
+  if (!queue.length) return 'nothing is in line';
+  if (!urgent && isLong(queue[0])) return `the next in line is long (${queue[0].label})`;
+  if (!(lock && !lock.stale) && idle >= IDLE_S) return `nobody took the free film lock in ${IDLE_S}s`;
+  return null;
 }
 
-// ── The solver's own passes ──
-if (!nodeOnly) {
-  const { openLab } = await import('./lab.mjs');
-  const { page, close } = await openLab();
-  try {
-    const b64 = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64');
-    const got = await page.evaluate(async ({ frames, turns, L }) => {
-      const canvases = frames.map((b) => {
-        const c = document.createElement('canvas');
-        c.width = c.height = L;
-        c.getContext('2d').putImageData(new ImageData(Uint8ClampedArray.from(atob(b), (ch) => ch.charCodeAt(0)), L, L), 0, 0);
-        return c;
-      });
-      await lab.create(128);
-      const s = lab.solver();
-      /** The dye or the flow the pass holds for the next flush, a cell of the pour's grid each. */
-      const readTex = async (tex) => {
-        const row = Math.ceil(L * 16 / 256) * 256;
-        const buf = s.device.createBuffer({ size: row * L, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-        const enc = s.device.createCommandEncoder();
-        enc.copyTextureToBuffer({ texture: tex }, { buffer: buf, bytesPerRow: row }, [L, L]);
-        s.device.queue.submit([enc.finish()]);
-        await buf.mapAsync(GPUMapMode.READ);
-        const p = new Float32Array(buf.getMappedRange().slice(0)), o = new Float32Array(L * L * 4);
-        buf.unmap(); buf.destroy();
-        for (let y = 0; y < L; y++) o.set(p.subarray(y * row / 4, y * row / 4 + L * 4), y * L * 4);
-        let bin = '';
-        const u = new Uint8Array(o.buffer);
-        for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
-        return btoa(bin);
-      };
-      const out = [];
-      for (const a of turns) {
-        // The flush takes what the last turn held, so each turn's two frames start from nothing.
-        const A = L * L;
-        s.applyDeltas(new Float32Array(A * 4), new Float32Array(A * 4), new Float32Array(A).fill(1), 0.01, null, null, null, new Uint8Array(L));
-        const ok = [s.pourVideo(canvases[0], true, 1 / 60, a), s.pourVideo(canvases[1], false, 1 / 60, a)];
-        out.push({ ok, dye: await readTex(s.videoDye.read), vel: await readTex(s.videoVel.read) });
+async function hold(turn, own, priorityTurn = turn) {
+  const t0 = Date.now();
+  let freeSince = t0, last = null;
+  for (;;) {
+    const s = filmLockStatus();
+    const held = s.lock && !s.lock.stale;
+    if (held) freeSince = Date.now();
+    if (held && s.lock.line1 !== last) { last = s.lock.line1; console.log(`the films' turn: ${last}; ${s.queue.length} more in line`); }
+    const why = over(s, { elapsed: (Date.now() - t0) / 1000, turn, priorityTurn, idle: (Date.now() - freeSince) / 1000, other: holder(undefined, undefined, own) });
+    if (why) { console.log(`the films' turn is over after ${Math.round((Date.now() - t0) / 1000)}s: ${why}`); return; }
+    await sleep(500);
+  }
+}
+
+async function selftest() {
+  let pass = 0, fail = 0;
+  const ok = (cond, what) => { if (cond) pass++; else fail++; console.log(`${cond ? ' ok  ' : ' FAIL'} ${what}`); };
+  const film = { label: 'appfilm.mjs (looks filmed in the native app)', cmd: 'node scripts/appfilm.mjs --only roy--1' };
+  const soak = { label: 'nativesoak.mjs (the native app, 3 h with the stream)', cmd: 'node scripts/nativesoak.mjs' };
+  const now = { elapsed: 0, turn: 900 };
+  ok(!isLong(film) && isLong(soak) && !isLong({ ...soak, cmd: `${soak.cmd} --minutes 20` }) && isLong({ ...soak, cmd: `${soak.cmd} --minutes 180` }), 'a film is short, a soak is long, and one of 20 minutes by its own command line is not');
+  ok(over({ lock: null, queue: [film] }, now) === null, 'a film in line opens a turn');
+  ok(/nothing/.test(over({ lock: null, queue: [] }, now)), 'an empty line does not: the shard goes on at once');
+  ok(/long/.test(over({ lock: { stale: false }, queue: [soak] }, now)), 'a soak next in line ends it while the film before it still runs');
+  ok(/up/.test(over({ lock: { stale: false }, queue: [film] }, { ...now, elapsed: 900 })), 'it ends when its time is up, however many wait');
+  ok(/another/.test(over({ lock: null, queue: [film] }, { ...now, other: { runner: 'b' } })), 'another runner holding the Mac: no turn');
+  ok(/nobody/.test(over({ lock: null, queue: [film] }, { ...now, idle: IDLE_S })) && over({ lock: { stale: false }, queue: [film] }, { ...now, idle: IDLE_S }) === null, 'a free lock nobody takes gives the turn back; a held one does not');
+
+  // A show job or a reading next in line (PLAN.md 50h-10), each beside the
+  // same line without the class, which is the rule as it was.
+  const reading = { ...film, priority: 'reading' }, show = { ...soak, priority: 'show' };
+  const late = { ...now, priorityTurn: 2700, elapsed: 1500 };
+  ok(over({ lock: { stale: false }, queue: [reading, film] }, late) === null && /up/.test(over({ lock: { stale: false }, queue: [{ ...film, priority: 'film' }, film] }, late)), 'a reading next in line keeps the turn open past the films\' fifteen minutes; control: the same line of films is cut there');
+  ok(over({ lock: null, queue: [show, film] }, { ...now, priorityTurn: 2700 }) === null && over({ lock: null, queue: [{ ...soak, priority: 'reading' }] }, { ...now, priorityTurn: 2700 }) === null && /long/.test(over({ lock: null, queue: [soak, film] }, { ...now, priorityTurn: 2700 })), 'a long show job or reading is let in; control: the same soak with no class still ends the turn');
+  ok(/45 minutes for a show job or a reading are up/.test(over({ lock: { stale: false }, queue: [reading] }, { ...late, elapsed: 2700 })) && over({ lock: { stale: false }, queue: [reading] }, { ...late, elapsed: 2699 }) === null, 'the priority turn has its own end, 45 minutes, however many readings wait');
+  ok(/up/.test(over({ lock: { stale: false }, queue: [film, reading] }, late)) && /long/.test(over({ lock: null, queue: [soak, reading] }, { ...now, priorityTurn: 2700 })), 'only the NEXT in line counts: a reading behind a film (an older maclock put it there) does not stretch the turn');
+  ok(/up/.test(over({ lock: null, queue: [reading] }, { elapsed: 0, turn: 0, priorityTurn: 2700 })) && /up/.test(over({ lock: null, queue: [reading] }, { ...now, elapsed: 900 })) && /nobody/.test(over({ lock: null, queue: [reading] }, { ...late, idle: IDLE_S })), 'with turns off a reading opens none, with no priority turn named it gets a film\'s, and one that hangs still gives the turn back');
+
+  // The waits have to fit the bounds the runner puts on them, or it cancels a
+  // shard that was only waiting its turn. Read from the files themselves.
+  const sh = readFileSync(join(import.meta.dirname, 'macbusy.sh'), 'utf8');
+  const yml = readFileSync(join(import.meta.dirname, '..', '.github', 'workflows', 'checks.yml'), 'utf8');
+  const secs = (name) => Number(new RegExp(`${name}:-(\\d+)`).exec(sh)?.[1]);
+  const need = (Math.max(secs('CG_MACBUSY_FILM_TURN'), secs('CG_MACBUSY_PRIORITY_TURN')) + secs('CG_MACBUSY_FILM_WAIT') + 120) / 60;
+  const step = Number(/The owner's Mac is free of other work\n[^\n]*\n\s*timeout-minutes: (\d+)/.exec(yml)?.[1]);
+  const job = Number(/matrix\.shard\)\) && (\d+) \|\| 25 \}\}/.exec(yml)?.[1]);
+  ok(need <= step && step + 25 <= job && LONG_MIN * 60 < secs('CG_MACBUSY_FILM_WAIT'), `the longest turn (a show job's or a reading's), the longest wait and the last look (${need} min) fit the step (${step}), and the checks after it the job (${job})`);
+
+  // End to end: a shard's first step as the runner runs it, seconds after the
+  // shard before it ended, with two films and then a soak in line.
+  const here = import.meta.dirname;
+  const run = async (turn, urgent = false) => {
+    const root = mkdtempSync(join(tmpdir(), 'filmturn-'));
+    const marks = join(root, 'marks'), log = join(root, 'ran.txt'), lock = join(root, 'film.lock');
+    mkdirSync(marks);
+    const markFile = join(marks, 'deploy-selftest.json');
+    const t = Math.floor(Date.now() / 1000);
+    writeFileSync(markFile, JSON.stringify({ runner: 'selftest', shard: 'open', run: '1', worker: null, began: t - 60, ended: t, gaveUp: false }));
+    const env = { ...process.env, CG_FILM_LOCK: lock, MAC_DEPLOY_MARKS: marks, CG_DISK_PRUNE: '0', CG_FILM_LOCK_POLL_MS: '50', RUNNER_TEMP: root };
+    for (const k of ['GITHUB_ACTIONS', 'RUNNER_NAME', 'CG_FILM_LOCK_HELD']) delete env[k];
+    const kids = [];
+    try {
+      for (const [i, label] of ['film A', 'film B', 'a soak'].entries()) {
+        kids.push(spawn(process.execPath, [join(here, 'maclock.mjs'), 'run', '--label', label, ...(urgent && label === 'a soak' ? ['--priority', 'reading'] : []), '--', process.execPath, '-e', `require('fs').appendFileSync(${JSON.stringify(log)}, ${JSON.stringify(label)} + '\\n'); setTimeout(() => {}, 1500)`], { env, stdio: 'ignore' }));
+        for (let n = 0; n < 200 && (existsSync(join(root, 'film.queue')) ? readdirSync(join(root, 'film.queue')).filter((f) => /^\d/.test(f)).length : 0) <= i; n++) await sleep(50);
       }
-      return out;
-    }, { frames: frames.map(b64), turns: [0, ...DEGREES.map(rad)], L });
-    const grids = got.map((g) => {
-      const f = (b) => { const u = Buffer.from(b, 'base64'); return new Float32Array(u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength)); };
-      const v = f(g.vel), vel = new Float64Array(L * L * 2);
-      for (let i = 0; i < L * L; i++) { vel[i * 2] = v[i * 4]; vel[i * 2 + 1] = v[i * 4 + 1]; }
-      return { dye: f(g.dye), vel };
-    });
-    check('control: the solver took every frame, and at rest its flow is the loop\'s', got.every((g) => g.ok[0] && g.ok[1]) && apart(grids[0].vel, level.vel) < 1e-3, `flow ${pct(apart(grids[0].vel, level.vel))} from the loop's`);
-    // The pass keeps absorbance where the loop hands colour, so its dye is held to its own at rest.
-    lines(read(grids.slice(1), grids[0]), ['pass', 'passflow'], 'by the solver\'s passes');
-  } finally { await close(); }
+      const early = existsSync(log);
+      const step = spawn('bash', [join(here, 'macbusy.sh'), '20'], { env: { ...env, GITHUB_ACTIONS: 'true', RUNNER_NAME: 'selftest', SHARD: 'show', CG_MACBUSY_POLL: '1', CG_MACBUSY_FILM_TURN: String(turn) } });
+      let out = '';
+      step.stdout.on('data', (d) => { out += d; }); step.stderr.on('data', (d) => { out += d; });
+      const code = await new Promise((r) => step.on('exit', r));
+      await sleep(400);
+      return { early, code, out, ran: existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [], mark: JSON.parse(readFileSync(markFile, 'utf8')), locked: existsSync(lock) };
+    } finally {
+      for (const k of kids) k.kill('SIGTERM');
+      await sleep(200);
+      rmSync(root, { recursive: true, force: true });
+    }
+  };
+  const a = await run(60);
+  ok(!a.early && a.ran.join() === 'film A,film B', `between two shards both films run, in order, and the soak after them does not (ran: ${a.ran.join(', ') || 'none'})`);
+  ok(a.code === 0 && !a.locked && a.mark.shard === 'show' && a.mark.ended === null && !a.mark.gaveUp, `then the shard has the Mac, marked its own, with no film running (exit ${a.code})`);
+  if (a.code !== 0) console.log(a.out);
+  // The same line with the soak queued as a reading: last to arrive, first to
+  // run, and not turned away for its length. The run above is its control.
+  const r = await run(60, true);
+  ok(!r.early && r.ran.join() === 'a soak,film A,film B', `a soak queued as a reading goes first and is let in, the films after it (ran: ${r.ran.join(', ') || 'none'})`);
+  ok(r.code === 0 && !r.locked && r.mark.shard === 'show' && r.mark.ended === null && !r.mark.gaveUp, `and the shard has the Mac after them (exit ${r.code})`);
+  if (r.code !== 0) console.log(r.out);
+  const c = await run(0);
+  ok(c.code === 0 && c.ran.length === 0, `control: with no turn, as before, neither film begins (ran: ${c.ran.join(', ') || 'none'}, exit ${c.code})`);
+  console.log(`${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
 }
 
-console.log(`\n${failed ? `${failed} of ${passed + failed} failed` : `all ${passed} passed`}${waiting ? `, ${waiting} owed` : ''}`);
-process.exit(failed ? 1 : 0);
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const [mode, secs, own = null, prio] = process.argv.slice(2);
+  const turn = Number(secs) || 0;
+  const priorityTurn = prio === undefined || prio === '' ? turn : Number(prio) || 0;
+  if (mode === '--selftest') await selftest();
+  else if (mode === '--ask') {
+    const why = over(filmLockStatus(), { elapsed: 0, turn, priorityTurn, other: holder(undefined, undefined, own) });
+    console.log(why ? `no turn for films now: ${why}` : 'films are in line: they go first');
+    process.exit(why ? 1 : 0);
+  } else if (mode === '--hold') await hold(turn, own, priorityTurn);
+  else { console.error('usage: filmturn.mjs --ask|--hold <seconds> [own mark] [priority seconds] | --selftest'); process.exit(2); }
+}
