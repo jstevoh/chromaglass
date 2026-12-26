@@ -2511,6 +2511,20 @@
       ]
     },
     {
+      "name": "The native app's films fail when their pictures flicker",
+      "shard": "sound2",
+      "run": "npm run appfilmtest",
+      "why": [
+        "PLAN 59-19j (scripts/appfilmtest.mjs): npm run appfilm judged a film by one frame",
+        "at 70% of it, so three takes that showed two pictures by turns passed. Its judge now",
+        "reads three runs of fourteen frames, and this holds the judge to films made here:",
+        "two to ten pictures in turn, a small patch, and one colour alone all come back;",
+        "drift, rest, grain and one cut do not; and H.264 films with a song in them that",
+        "flicker round one second alone fail there and nowhere else. In a sound part because",
+        "only those have ffmpeg on a pull request. Eight seconds."
+      ]
+    },
+    {
       "name": "The Apple TV app's sign-in against the Worker",
       "shard": "sound2",
       "run": "npm run tvswift",

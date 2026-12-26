@@ -146,7 +146,7 @@ const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, CELLS, MID_FRAC,
     const list = bubs.flatMap((b) => [b.u, b.v, b.cells / N, 1]);
     // Phases spread so every bubble has its own id, hence its own clarity (k1).
     const fing = bubs.flatMap((_, i) => [0, 0, ((i + 0.5) / bubs.length) * Math.PI * 2 * 0.999, 0]);
-    lab.solver().setBubbles(new Float32Array(list), bubs.length, 0.25, new Float32Array(fing));
+    lab.solver().setBubbles(new Float32Array(list), bubs.length, new Float32Array(fing));
     await lab.step(2, { bubbleClear: 1 });
     // The glasses at rest under the row, as line 2's band is placed for (the shader reads the gap there, airHalfGap).
     const sq = await lab.squeeze();
