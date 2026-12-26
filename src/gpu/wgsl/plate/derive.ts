@@ -104,6 +104,7 @@ fn layerDepthRest(uv: vec2f) -> f32 { return U.layerDepthM * layerHAt(uv) / ${DI
 
 fn oplAt(dyeN: f32, uv: vec2f, oilC: f32, hasAir: bool) -> f32 {
   var v = viewProps(uv);
+  // Deep in a bubble there is no oil to have a share of: the middle's, as the dye's taps are held (airShare, 38h-16ck).
   if (hasAir) { v.x = mix(v.x, oilC, airShare(tex2(airSrc, uv).r)); }
   if (layerOn()) {
     let h = layerDepthRest(uv);

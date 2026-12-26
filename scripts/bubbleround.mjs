@@ -157,6 +157,20 @@ const CONTROL = {
 };
 
 /*
+  Since 38h-16ck the plate is handed fields whose hole is filled
+  (wgsl/airFill.ts), so a control that has the grid's hole read again must
+  first leave the hole there: with the fill in, reading in place draws none.
+*/
+const FILL_LINE = '  if (n.x <= 1 || textureLoad(air, p, 0).a < 0.5) { return false; }\n';
+const leaveHole = (b) => b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]airFill\.ts$/ }, async (a) => {
+  const { readFileSync } = await import('node:fs');
+  const s = readFileSync(a.path, 'utf8');
+  const found = s.split(FILL_LINE).length - 1;
+  if (found !== 1) throw new Error(`bubbleround: the hole's controls found ${found} of 1 "${FILL_LINE.trim()}" in wgsl/airFill.ts`);
+  return { contents: s.replace(FILL_LINE, '  if (n.x > 0) { return false; }\n'), loader: 'ts' };
+});
+
+/*
   Line 4's control: the plate reads the grid's hole inside the rim, as it
   did before 38h-16 (bubbleColumn says no bubble anywhere).
 */
@@ -164,6 +178,7 @@ const COLUMN_LINE = 'fn bubbleColumn(fuv: vec2f, spx: f32, dropCam: f32) -> vec3
 const CONTROL_HOLE = {
   name: 'grid-hole',
   setup(b) {
+    leaveHole(b);
     b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]bubbleShape\.ts$/ }, async (a) => {
       const { readFileSync } = await import('node:fs');
       const s = readFileSync(a.path, 'utf8');
@@ -176,14 +191,14 @@ const CONTROL_HOLE = {
 
 /*
   Line 5's control since 38h-18 takes the grid's hole back in both reads by
-  a bubble, the relief and the colour: bubbleColumn now also reads the
-  colour past the hole across the ramp outside the rim, so the relief's
-  control alone kept only half the ghost it is there to show. One plugin,
+  a bubble, the relief and the colour, and leaves the hole unfilled (above):
+  any one alone kept only part of the ghost it is there to show. One plugin,
   since esbuild loads a file through the first plugin that takes it.
 */
 const CONTROL_RELIEF_HOLE = {
   name: 'grid-relief-hole',
   setup(b) {
+    leaveHole(b);
     b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]bubbleShape\.ts$/ }, async (a) => {
       const { readFileSync } = await import('node:fs');
       let s = readFileSync(a.path, 'utf8');

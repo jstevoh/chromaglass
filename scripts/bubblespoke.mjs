@@ -4,14 +4,14 @@
  *
  * The owner's Metal film of 2026-12-11 (Oil & Water, a straw pocket blown
  * into an oil drop's side) had dark radial streaks round the pocket. The
- * plate fills the thin band between a bubble's rim and the edge of the
+ * plate filled the thin band between a bubble's rim and the edge of the
  * grid's hole (COLUMN_HOLE texels out, wgsl/bubbleShape.ts) from the liquid
- * past it, since the grid has only its hole there. It used to read one
- * point a ray, at the hole's edge, for the whole band, so the colour was
- * constant along every ray across it and whatever varied round that ring
- * (beside an oil body, the oil's dark edge with its texel-scale wander) was
- * drawn as spokes. pastHole now mirrors the liquid past the edge into the
- * band, so each radius reads its own.
+ * past it, one point a ray, so the colour was constant along every ray
+ * across it and whatever varied round that ring (beside an oil body, the
+ * oil's dark edge with its texel-scale wander) was drawn as spokes. 38h-19g
+ * mirrored the liquid past the edge into the band; since 38h-16ck the hole
+ * is filled where the fields are packed (wgsl/airFill.ts) and the band is
+ * read where it stands.
  *
  * In the lab, on Oil & Water's look and its real plate shader: a yellow pool,
  * an oil body of radius 0.075 with a little blue in it, a straw's pocket of
@@ -28,7 +28,7 @@
  *      HALO_LV (the grid's hole, read in place, draws a pale ring there).
  *
  * Two controls must draw what was there: the band read at the hole's edge
- * as before (line 1's spokes), and read in place (line 2's halo).
+ * as before (line 1's spokes), and read in place with no fill (line 2's halo).
  */
 import { openLab } from './lab.mjs';
 
@@ -41,22 +41,36 @@ const check = (name, ok, detail = '') => {
 const N = 128, SIZE = 384, ZOOM = 3, RAYS = 360;
 const SPREAD_LV = 15, SPREAD_CONTROL_LV = 6, HALO_LV = 12;
 
-// The controls: the band read at the hole's edge, one point a ray, as before 38h-19g; and read in place, the grid's hole and all.
-const PAST_LINE = '  return rim + hole + clamp(rim + hole - r, 0.0, hole);\n';
-const control = (name, to) => ({
+// The controls: the band read at the hole's edge, one point a ray, as before 38h-19g; and read in place with the hole left unfilled.
+const control = (name, edits) => ({
   name,
   setup(b) {
-    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]bubbleShape\.ts$/ }, async (a) => {
+    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/](bubbleShape|airFill)\.ts$/ }, async (a) => {
       const { readFileSync } = await import('node:fs');
-      const s = readFileSync(a.path, 'utf8');
-      const found = s.split(PAST_LINE).length - 1;
-      if (found !== 1) throw new Error(`bubblespoke: the control found ${found} of 1 "${PAST_LINE.trim()}" in wgsl/bubbleShape.ts`);
-      return { contents: s.replace(PAST_LINE, to), loader: 'ts' };
+      let s = readFileSync(a.path, 'utf8');
+      for (const [file, from, to] of edits) {
+        if (!a.path.endsWith(file)) continue;
+        const found = s.split(from).length - 1;
+        if (found !== 1) throw new Error(`bubblespoke: the control ${name} found ${found} of 1 "${from.trim()}" in wgsl/${file}`);
+        s = s.replace(from, to);
+      }
+      return { contents: s, loader: 'ts' };
     });
   },
 });
-const CONTROL = control('spokes', '  return rim + hole;\n');
-const HALO = control('in-place', '  return r;\n');
+const OUT = '  if (r >= h.rim) { return none; }\n';
+const atEdge = (hole) => `  if (r >= h.rim) {
+    if (r >= h.rim + ${hole} * texel) { return none; }
+    return vec3f(h.centre + off / max(r, 1e-6) * (h.rim + ${hole} * texel), 1.0);
+  }
+`;
+const CONTROL = control('spokes', [
+  ['bubbleShape.ts', `${OUT}  let reach`, `${atEdge('COLUMN_HOLE')}  let reach`],
+  ['bubbleShape.ts', `${OUT}  let at`, `${atEdge('RELIEF_HOLE')}  let at`],
+]);
+const HALO = control('in-place', [
+  ['airFill.ts', '  if (n.x <= 1 || textureLoad(air, p, 0).a < 0.5) { return false; }\n', '  if (n.x > 0) { return false; }\n'],
+]);
 
 const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS }) => {
   await lab.create(N, N);
