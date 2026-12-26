@@ -21,11 +21,13 @@
  *      pictures should agree. What is measured is the area that differs by more
  *      than SMEAR_LV levels, in the bubble's own areas, and every bubble is held
  *      to its line, not their mean, which one bad smear among clean ones passes:
- *        - 0.5 and 0.7 cells, 2.5 cells from the edge and further: at most
- *          SMEAR_AREA. These are the bubbles the band had no business with.
- *        - the same, 1.5 cells from the edge: no more than with no band at all.
- *          About one bubble's area is left there, and the control with no band
- *          draws the same, so it is not the band's (what it is, is open).
+ *        - 0.5 and 0.7 cells: no more than with no band at all (EDGE_MORE), since
+ *          these are the bubbles the band had no business with, and at most
+ *          TINY_LEFT of what the whole band drew.
+ *          Up to 1.8 times a bubble's area is left there by the edge. The control
+ *          with no band draws the same, so it is not the band's (what it is, is
+ *          open, 38h-16cl). An earlier line held these to half their own area
+ *          2.5 cells out and called the leftover the band's: it read 0.59 on both.
  *        - 1.0 cells: at most HALF_LEFT of what the whole band drew. This is a
  *          cut, not a cure: a bubble that size does leave a hole, so it keeps
  *          part of the band, and still paints up to three times its own area.
@@ -53,7 +55,7 @@ const check = (name, ok, detail = '') => {
 
 const SMALL = [0.5, 0.7, 1.0], OFFS = [1.5, 2.5, 4];
 const N = 128, SIZE = 384, ZOOM = 3;
-const SMEAR_LV = 25, SMEAR_AREA = 0.5, EDGE_MORE = 0.1, HALF_LEFT = 0.6, HALO_LV = 12;
+const SMEAR_LV = 25, SMEAR_AREA = 0.5, EDGE_MORE = 0.1, TINY_LEFT = 0.2, HALF_LEFT = 0.6, HALO_LV = 12;
 
 const SHARE_LINE = '  return clamp((R * f32(textureDimensions(air0).x) - HOLE_NONE) / (HOLE_WHOLE - HOLE_NONE), 0.0, 1.0);\n';
 const control = (name, to) => ({
@@ -175,11 +177,11 @@ for (const [name, m] of [['the shader', now], ['the control (the whole band at e
 }
 check(`each small bubble is drawn, by a colour edge (${now.shown} levels inside its rim, the liquid round it ${now.contrast} from side to side)`, now.shown > SMEAR_LV && now.contrast > 2 * SMEAR_LV);
 const tiny = now.each.map((e, k) => ({ ...e, then: then.each[k].v, bare: bare.each[k].v }));
-const clear = Math.max(...tiny.filter((e) => e.R < 1 && Math.abs(e.off) > 2).map((e) => e.v));
-const atEdge = Math.max(...tiny.filter((e) => e.R < 1 && Math.abs(e.off) < 2).map((e) => e.v - e.bare));
+const small = tiny.filter((e) => e.R < 1);
+const added = Math.max(...small.map((e) => e.v - e.bare)), kept = Math.max(...small.map((e) => e.v / e.then));
 const left = Math.max(...tiny.filter((e) => e.R === 1).map((e) => e.v / e.then));
-check(`a bubble under a cell leaves the liquid beside it alone (the most ${clear.toFixed(2)} of its area changed by more than ${SMEAR_LV} levels ≤ ${SMEAR_AREA})`, clear <= SMEAR_AREA);
-check(`right at the edge the band adds nothing to it (the most ${atEdge.toFixed(2)} of its area over the control with no band ≤ ${EDGE_MORE})`, atEdge <= EDGE_MORE);
+check(`the band paints nothing beside a bubble under a cell (the most ${added.toFixed(2)} of its area over the control with no band ≤ ${EDGE_MORE})`, added <= EDGE_MORE);
+check(`and it smears at most ${TINY_LEFT} of what the whole band drew (the most ${kept.toFixed(2)})`, kept <= TINY_LEFT);
 check(`a bubble of one cell smears at most ${HALF_LEFT} of what the whole band drew (the most ${left.toFixed(2)})`, left <= HALF_LEFT);
 check(`each ring bubble is drawn (${now.seen} levels inside its rim)`, now.seen > SMEAR_LV);
 check(`no ring round a bubble of any size (the most ${Math.max(...now.halo).toFixed(1)} levels off the plain oil ≤ ${HALO_LV})`, Math.max(...now.halo) <= HALO_LV);
