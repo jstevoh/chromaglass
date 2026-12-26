@@ -314,9 +314,8 @@ export class WebGPUFluid extends FluidAirCarry {
       // The colour's carry taking the species along (PLAN 18d-11a), wanted from the first pour, as the species' own.
       add(`bodyAdvectPairSub:${dye}`, kernel('bodyAdvectPairSub', dye), false);
       // The oil's colour carried as the oil is (PLAN 38w-29, the advect dye stage), from the open where the look keeps its bodies.
-      for (const k of ['bodyAdvectSplitSub', 'bodyAdvectSplitOnSub', 'splitJoin']) add(`${k}:${dye}`, kernel(k, dye), open.oilBodies);
+      for (const k of ['bodyAdvectSplitSub', 'splitJoin']) add(`${k}:${dye}`, kernel(k, dye), open.oilBodies);
       add(`bodyAdvectSplitSubAir:${dye}`, kernel('bodyAdvectSplitSubAir', dye), false);
-      add(`bodyAdvectSplitOnSubAir:${dye}`, kernel('bodyAdvectSplitOnSubAir', dye), false);
       add(`airShedSplit:${dye}`, kernel('airShedSplit', dye), false);
       // The split carried apart (38w-29's way), built behind: only `npm run splitcarry` runs it.
       add(`bodyAdvectSharpSub:${dye}`, kernel('bodyAdvectSharpSub', dye), false);
@@ -1108,7 +1107,7 @@ export class WebGPUFluid extends FluidAirCarry {
         this.carrySolvent(pass, thinAdv, thinAt);
         break carried;
       }
-      if (!bodiesOn) { this.carryOpen(pass, disp, p.bubbleClear ?? 1); break carried; }
+      if (!bodiesOn) { this.carryOpen(pass, disp, p.bubbleClear ?? 1, handSubs); break carried; }
       /*
         With Oil Bodies, the dye and the oil's share of it cross the same
         faces as the oil does (bodyAdvect, and why). A share left from an
@@ -1139,6 +1138,7 @@ export class WebGPUFluid extends FluidAirCarry {
           the plate too, in the air's room (PLAN 38w-32), both in one pass
           (PLAN 38w-33, wgsl/fluid/split.ts; carryShares).
         */
+        this.sharesFirst = this.arg8('body advect split first', 0, 0, 1, 0, 0, disp, 1, REST_GAP);
         speciesCarried = this.carryShares(pass, od, true, thinAdv, rider, thinAt);
         this.carryLiquids(pass, 'thin', thinAdv, 0, thinAt);
         if (this.chemLive) this.carrySubsteps(pass, 'bodyAdvect', this.ensureChem(), thinAdv, undefined, thinAt);

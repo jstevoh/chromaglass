@@ -137,7 +137,7 @@ export function makeStepDish(refs: StepRefs) {
       */
       const hand = handTiltRef.current;
       stepHandTilt(hand, externalTiltRef.current, showNow() * 0.001, currentSettings.plateTiltX, currentSettings.plateTiltY, simStepS);
-      for (const fluid of fluidsRef.current) { tipPlate(fluid, hand, swingX, swingY); fluid.rockGain = rockPast(R); fluid.swingX = swingX; fluid.swingY = swingY; }
+      for (const fluid of fluidsRef.current) { tipPlate(fluid, hand, swingX, swingY, viewerShare(currentSettings.closestViewers)); fluid.rockGain = rockPast(R); fluid.swingX = swingX; fluid.swingY = swingY; }
       // The lead plate's, for the cover, the beads and the bubbles.
       const lead = fluidsRef.current[0];
       const tiltX = lead ? lead.tiltX : swingX * HOLD_TILT, tiltY = lead ? lead.tiltY : swingY * HOLD_TILT;
@@ -179,12 +179,14 @@ export function makeStepDish(refs: StepRefs) {
       // ── Bubbles ─────────────────────────────────────────
       const bubbleAmt = c01(currentSettings.bubbles ?? 0);
       const bubbles = bubblesRef.current;
+      // The bubbles the liquid gives up of itself (lib/bubbleGas.ts): a look may have these and none of the music's.
+      const fizz = c01(currentSettings.bubbleFizz ?? 0);
       // A look with no bubbles of its own keeps the ones blown by hand.
-      if (bubbleAmt <= 0) {
+      if (bubbleAmt <= 0 && fizz <= 0) {
         if (bubbles.anyBlown) bubbles.clearLooks();
         else if (bubbles.bubbles.length) bubbles.clear();
       }
-      if ((bubbleAmt > 0 || bubbles.anyBlown) && isActiveRef.current && drainFrameRef.current === 0) {
+      if ((bubbleAmt > 0 || fizz > 0 || bubbles.anyBlown) && isActiveRef.current && drainFrameRef.current === 0) {
         // A few bubbles at a time, not a foam: one on a kick (usually),
         // the odd extra under sustained bass, and none once the plate
         // already carries as many as the setting allows.
@@ -194,7 +196,9 @@ export function makeStepDish(refs: StepRefs) {
         // Fewer than it used to be, on purpose. A field of forty reads as
         // foam on a shower door; three or four reading as air trapped in
         // the oil is the thing the references actually show.
-        const room = bubbles.bubbles.length < 3 + Math.round(14 * bubbleAmt);
+        // Its own bubbles only: what fizz has let go is not the music's, and
+        // a fizzing plate must not leave a kick with nothing to do.
+        const room = bubbles.bubbles.length - (fizz > 0 ? bubbles.bornCount : 0) < 3 + Math.round(14 * bubbleAmt);
         const onset = kickStep;
         /*
           And only as hard as Sound Drive lets the music reach the

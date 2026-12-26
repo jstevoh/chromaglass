@@ -43,7 +43,7 @@
  */
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { WebSocket, WebSocketServer } from 'ws';
 import { launchChromium, port } from './chromium.mjs';
 import { parseLaptopAddress, relaySocketUrl, remoteHref } from '../src/lib/appLink';
@@ -426,6 +426,32 @@ laptop.close();
   const pbx = readFileSync('ios/App/App.xcodeproj/project.pbxproj', 'utf8');
   const targets = [...pbx.matchAll(/IPHONEOS_DEPLOYMENT_TARGET = ([\d.]+);/g)].map((m) => m[1]);
   check('the app needs iOS 26, the first with WebGPU in the web view', targets.length > 0 && targets.every((t) => Number(t) >= 26), targets.join(', '));
+
+  // The iPad as the show's remote. Family 1 alone runs an iPhone app on an iPad
+  // in a small phone-sized window; every build setting has to say both, since
+  // Release is the one that ships and Debug the one a cable install runs.
+  const families = [...pbx.matchAll(/TARGETED_DEVICE_FAMILY = "?([\d,]+)"?;/g)].map((m) => m[1]);
+  check('the app is an iPad app too, in every build', families.length > 0 && families.every((f) => f === '1,2'), families.join(' | '));
+  const pad = plist.match(/<key>UISupportedInterfaceOrientations~ipad<\/key>\s*<array>([\s\S]*?)<\/array>/)?.[1] ?? '';
+  const ways = ['Portrait', 'PortraitUpsideDown', 'LandscapeLeft', 'LandscapeRight'].filter((w) => pad.includes(`<string>UIInterfaceOrientation${w}</string>`));
+  check('an iPad may stand any way up, whichever side its cable leaves', ways.length === 4, ways.join(', ') || 'none named');
+  check('the app may look for a show on the network', /<key>NSBonjourServices<\/key>\s*<array>\s*<string>_chromaglass\._tcp<\/string>/.test(plist));
+  const lan = plist.match(/<key>NSLocalNetworkUsageDescription<\/key>\s*<string>([^<]*)/)?.[1] ?? '';
+  check('and the prompt for it names an iPad as well as a phone', /iPad/.test(lan) && /phone/i.test(lan), lan);
+
+  // Comments are taken out first, so a promise that is only described fails.
+  const swift = (existsSync('ios/App/App/ShowShell.swift') ? readFileSync('ios/App/App/ShowShell.swift', 'utf8') : '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const view = readFileSync('ios/App/App/LaptopScan.swift', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  check('a swipe in from any edge reaches the show first', /override\s+(open\s+|public\s+)?var\s+preferredScreenEdgesDeferringSystemGestures\s*:\s*UIRectEdge\s*\{\s*(return\s+)?\.all\s*\}/.test(view));
+  // Hiding the bar by itself switches the bottom edge's deferral off, so the two cannot both be had.
+  check('and the home bar is left showing, which the bottom edge needs', !/prefersHomeIndicatorAutoHidden/.test(view));
+  check('the app\'s own half is handed to the page', /jsName\s*=\s*"ShowShell"/.test(swift) && /registerPluginInstance\(ShowShellPlugin\(\)\)/.test(view));
+  const calls = [...swift.matchAll(/CAPPluginMethod\(name:\s*"(\w+)"/g)].map((m) => m[1]).sort();
+  const answered = calls.filter((c) => new RegExp(`@objc\\s+func\\s+${c}\\(`).test(swift));
+  check('and answers both things the page asks it', calls.join() === 'findShows,keepAwake' && answered.length === 2, calls.join(', ') || 'no such file');
+  // A Swift file Xcode was never told of is not in the app, and nothing says so.
+  const sources = pbx.match(/isa = PBXSourcesBuildPhase;[\s\S]*?\n\t\t\};/)?.[0] ?? '';
+  check('and is compiled into the app', /ShowShell\.swift in Sources/.test(sources));
 }
 
 check('no page errors', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));

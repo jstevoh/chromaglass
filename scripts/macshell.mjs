@@ -68,10 +68,12 @@ import { asksCore } from './macshell-plateasks.mjs';
 import { cameraRateCore } from './macshell-camerarate.mjs';
 import { lostCore } from './macshell-lost.mjs';
 import { startsCore } from './macshell-starts.mjs';
+import { rungCore } from './macshell-platerung.mjs';
 import { wallsCore, stageCore, clockCore, pageCore, wallInTheApp } from './macshell-platewall.mjs';
 import { pageAskCore } from './macshell-pageask.mjs';
 import { coveredCore, coveredInTheApp } from './macshell-covered.mjs';
 import { windowedCore, windowedInTheApp } from './macshell-windowed.mjs';
+import { modeChangeCore, modeChangeInTheApp } from './macshell-modechange.mjs';
 import { minuteCore } from './macshell-plateminute.mjs';
 import { projectorCore } from './macshell-projector.mjs';
 import { plateSeenCore } from './macshell-plateseen.mjs';
@@ -99,6 +101,8 @@ const NO_BUILD = process.argv.includes('--no-build');
 const COVERED_ONLY = process.argv.includes('--covered');
 /** `--windowed`: of part 3, only the window dragged and minimised (scripts/macshell-windowed.mjs, 13-native-6b-27c, 54n-11g). */
 const WINDOWED_ONLY = process.argv.includes('--windowed');
+/** `--modechange`: only the projector's mode changed under a wall the helper feeds (13-native-1h-2l). It changes a real screen, so no other run does it. */
+const MODECHANGE_ONLY = process.argv.includes('--modechange');
 // How long part 3 streams the plate (scripts/macshell-live.mjs): 10 s in the check, 600 for PLAN 13-native-5's ten minutes.
 const LIVE_SECONDS = (() => { const at = process.argv.indexOf('--live-seconds'); const n = at > 0 ? Number(process.argv[at + 1]) : NaN; return n > 0 ? n : 10; })();
 const isMac = process.platform === 'darwin';
@@ -800,6 +804,8 @@ try {
 try {
   wallsCore({ check, probeSays });
   stageCore({ check, probeSays, root });
+  // 2i, the same surfaces while the governor holds a lowered rung (13-native-1h-2d).
+  rungCore({ check, probeSays, root });
   clockCore({ check, probeSays, root });
   pageAskCore({ check, probeSays, root });
   minuteCore({ check, probeSays, root });
@@ -820,6 +826,13 @@ try {
   windowedCore({ check });
 } catch (err) {
   check('the windowed show\'s judges ran to their end', false, String(err?.stack ?? err));
+}
+
+// ── 2l. the judge of the projector's mode changed under a fed wall (13-native-1h-2l) ─────
+try {
+  modeChangeCore({ check });
+} catch (err) {
+  check('the mode change known answers ran to their end', false, String(err?.stack ?? err));
 }
 
 // ── 2i. where View → Projector Drawn by Metal is kept: each data folder's show.json (scripts/macshell-projector.mjs, PLAN 13-native-6g-3) ──
@@ -1113,6 +1126,12 @@ async function litInTheApp() {
       release();
       outside.close();
     }
+    return;
+  }
+  if (MODECHANGE_ONLY) {
+    try {
+      await withBuiltDawnNode({ root, note }, () => modeChangeInTheApp({ ask, check, note, root }).catch((err) => check('mode change: its lines ran to their end', false, String(err?.stack ?? err))));
+    } finally { release(); outside.close(); }
     return;
   }
   if (COVERED_ONLY) {

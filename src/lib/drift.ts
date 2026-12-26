@@ -231,6 +231,12 @@ const NOT_THE_LOOK = new Set([
   // Bubble Melt (PLAN 38b-2): its first step off zero is a million times
   // nature, so a nudge would start a look's bubbles melting by themselves.
   'bubbleMelt',
+  // Fizz: the same. Off is a liquid with no gas in it, and a look that was
+  // built still would start to bubble over by itself at the first nudge.
+  'bubbleFizz',
+  // Bubble Drift and Bubble Raft (PLAN 38h-20): off is a plate whose bubbles
+  // stay where the liquid puts them, and a nudge would set them walking.
+  'bubbleDrift', 'bubbleRaft',
   // The clear film (PLAN §20b): moving it pours clear oil over the dish or
   // draws it off, so a wander would fill the lace's holes back in by itself.
   'clearFilm',

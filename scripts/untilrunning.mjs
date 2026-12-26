@@ -39,8 +39,8 @@
  *      one found with almost no limit left is still read to steady (5b).
  *   5c. The page path, which every page-only caller takes: a ticking count is
  *      steady through the page's own evaluate, in about the settle time.
- *   7. A plate slower than the polls (50c-2i). dyeprobe reads the plate at a
- *      grid of 768 with the solver's hooks on, and on the Air that worker drew
+ *   7. A plate slower than the polls (50c-2i). dyeprobe read the plate at a
+ *      grid of 768 (too many cells for that GPU, 50c-2q), and on the Air it drew
  *      1.6 frames a second, evenly: two polls in three see no new beat, nine
  *      in a row never rise, and the probe said "never beat steadily" of a
  *      plate that was. 7a is that plate asked for as everyone asks: not
