@@ -293,7 +293,7 @@ try {
     lab.dyeDisc(0.5, 0.5, 0.33, [0.2, 1.3, 0.7], 1.3);
     lab.flush(); await lab.step(10);
     const R = 10 / N;                             // the pocket, plate widths
-    lab.solver().setBubbles(new Float32Array([0.5, 0.5, R, 1]), 1, 0.25, new Float32Array([0, 0, 1.0, 0]));
+    lab.solver().setBubbles(new Float32Array([0.5, 0.5, R, 1]), 1, new Float32Array([0, 0, 1.0, 0]));
     await lab.step(2, { bubbleClear: 1 });
     const air = { macroMode: true, iridescence: 1 };
     const inPocket = (x, y) => Math.hypot(x, y) < 1.15 * R * 1.5 * ZOOM;   // the frame shows 1/(1.5 zoom) of the plate; 1.15 radii takes in the whole rim

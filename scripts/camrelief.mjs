@@ -181,7 +181,7 @@ const measure = (page, which) => page.evaluate(async ({ N, SIZE, ZOOM, SWELL_ZOO
   let s = 11; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
   const holes = [];
   for (let k = 0; k < 10; k++) holes.push({ x: 0.5 + (r() - 0.5) * 0.14, y: 0.5 + (r() - 0.5) * 0.14, r: (1.5 + r() * 3) / N });
-  lab.solver().setBubbles(new Float32Array(holes.flatMap((h) => [h.x, h.y, h.r, 1])), holes.length, 0.25, new Float32Array(holes.length * 4));
+  lab.solver().setBubbles(new Float32Array(holes.flatMap((h) => [h.x, h.y, h.r, 1])), holes.length, new Float32Array(holes.length * 4));
   await lab.step(2, { bubbleClear: 1 });
   const cam = { bubbles: 0, airField: true };
   const on = await shot({ macroRelief: 1 }, cam), flat = await shot({ macroRelief: 0 }, cam);

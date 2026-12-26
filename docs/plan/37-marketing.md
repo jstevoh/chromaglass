@@ -601,6 +601,9 @@ rest is routine and the owner's calls.
 
 - **37x-12e-e** (S, gap): the assistant's Undo of an imported set list puts the set back and
   leaves the room's Logo keep where the import set it.
+  Reproduced 12-26. The Undo is `restore` in `src/app/editNow.ts`; the door it writes through
+  (`useSetActions.ts`) can set the switch and cannot yet read it. What the performer moved since,
+  the dimmer say, stays theirs. Check: `npm run setundo` (`--owed=undo,steps,quick`).
 
 - **37x-12e-f** (S, check): the Set panel's hand-over of the show block to the room is proven by
   a source-text line in `scripts/setlist.mjs`, not by a press in a browser.
