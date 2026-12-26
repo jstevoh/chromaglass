@@ -206,12 +206,12 @@ nothing (the build step fails first).
   parts the owner's Macs take` (`scripts/homeparts.mjs`) gives a part to a Mac when exactly
   one runner carries the label, online, and the calendar does not hold that Mac, and
   `checks.yml`'s `home` input routes it there. `logic`, `sound` and `sound2` qualify
-  (no page, no install), and the lab parts, which run in both places until they agree (50h-23,
+  (no page, no install), and the lab parts, which run in both places until they agree (50h-25,
   below); a pull request's and a deploy's parts are always GitHub's. On the
   Mac the part runs inside `maclock run --priority film`, behind readings and shows.
   `gh variable set HOME_PARTS --body '{}'` turns it off. The rest: `docs/mac-runner.md`,
   "Measure parts on a Mac".
-- **Lab parts on a Mac** (50h-23, `scripts/labhomes.mjs`). A lab part named in `HOME_PARTS`
+- **Lab parts on a Mac** (50h-25, `scripts/labhomes.mjs`). A lab part named in `HOME_PARTS`
   (`lab*` is all of them) gets a second job, `Measure · labN on a Mac`, which draws on Metal.
   A check that has not agreed yet runs in both places: on the Mac it is on trial (`△` in the
   log, a warning when red, never a red run) and Linux's answer is the one that counts. Green in

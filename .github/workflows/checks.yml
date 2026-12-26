@@ -75,7 +75,7 @@ on:
       # passes nothing, and a pull request never has inputs, so both run every
       # part on GitHub's. A node part named here runs there and nowhere else. A
       # lab part named here is drawn there as well as on GitHub's, check by
-      # check, until the two have agreed (the `lab-mac` job; PLAN.md 50h-23).
+      # check, until the two have agreed (the `lab-mac` job; PLAN.md 50h-25).
       # A browser part cannot be named: the probe refuses it.
       home:
         type: string
@@ -173,7 +173,7 @@ jobs:
         run: node scripts/reach.mjs --diff
       # Which lab parts the owner's Macs draw tonight, which of those are still
       # on trial, and what that leaves Linux (scripts/labhomes.mjs, PLAN.md
-      # 50h-23). Its three answers stand or fall together: the Macs' jobs are
+      # 50h-25). Its three answers stand or fall together: the Macs' jobs are
       # started from the same map that tells Linux's to leave a check out, so a
       # check is left out only of a run that has a job for it on a Mac.
       - name: Which lab parts the owner's Macs draw
@@ -185,7 +185,7 @@ jobs:
           PARTS: ${{ steps.reach.outputs.parts }}
         run: node scripts/labhomes.mjs --plan
 
-  # The lab on the owner's Macs (PLAN.md 50h-23): the lab parts the sweep's
+  # The lab on the owner's Macs (PLAN.md 50h-25): the lab parts the sweep's
   # `home` probe gave to a Mac, drawn on Metal, where GitHub's Linux draws them
   # in software about thirty times slower. A job of its own beside
   # `measure-part`, not a part sent elsewhere, because until a check has been

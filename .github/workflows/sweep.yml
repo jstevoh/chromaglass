@@ -154,7 +154,7 @@ jobs:
   # Mac a part only when exactly one runner carries the label, it is online
   # and the hold calendar does not keep it; anything else, and anything that
   # goes wrong asking, answers `{}` with a warning, so a probe that broke
-  # costs nothing but the Macs' help. Node parts, and since 50h-23 the lab's,
+  # costs nothing but the Macs' help. Node parts, and since 50h-25 the lab's,
   # which Linux goes on drawing beside the Mac until the two agree.
   #
   # Only on main, like the probe above and for its reason, and for a second

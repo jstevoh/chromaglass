@@ -27,7 +27,7 @@
 // hours. Anything else leaves that label's parts on GitHub's Linux, said in a
 // line on the run. A part is never skipped: not going home means going hosted.
 //
-// Node parts, and since PLAN 50h-23 lab parts. A lab part draws on SwiftShader
+// Node parts, and since PLAN 50h-25 lab parts. A lab part draws on SwiftShader
 // on GitHub's Linux and on Metal on a Mac, which is another machine's
 // arithmetic, so naming one does not move it: checks.yml then draws it in both
 // places, check by check, until the two have agreed (scripts/labhomes.mjs,

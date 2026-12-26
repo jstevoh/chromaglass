@@ -203,7 +203,7 @@ export async function api(path, raw = false) {
 }
 
 // Every job of a run, page by page. A night with the lab's parts on Linux and
-// on a Mac (PLAN.md 50h-23) has about 120, and the API gives 100 at a time: a
+// on a Mac (PLAN.md 50h-25) has about 120, and the API gives 100 at a time: a
 // red on the second page would have been a check that did not run.
 // `filter` 'all' is every attempt's jobs, and not each job's latest.
 export async function jobsOf(id, get = api, filter = 'latest') {
@@ -217,7 +217,7 @@ export async function jobsOf(id, get = api, filter = 'latest') {
 
 // The names a shard's job goes by. A lab part's may be two: Linux's, then the
 // owner's Mac's, which holds a check's own answer once Linux has left it out
-// (50h-23; what is on trial there is printed with a mark nothing here reads).
+// (50h-25; what is on trial there is printed with a mark nothing here reads).
 export const jobNames = (shard, mac) => (mac ? [`Checks / WebGPU (macOS) · ${shard}`] : [`Checks / Measure · ${shard}`, `Checks / Measure · ${shard} on a Mac`]);
 
 export async function jobLog(id) {
@@ -560,7 +560,7 @@ async function selftest() {
   say(checkState(live, 'The live stream, with AAC') === 'green' && checkState(live, 'The live stream') === 'red', 'a name that is another\'s plus ", …" reads only its own line');
   say(checkState(`${T}✓ The live stream, with AAC, 41 s`, 'The live stream') === 'absent', 'control: the longer name\'s ✓ is not the shorter one\'s');
 
-  // A night with the lab on a Mac as well (50h-23): over a hundred jobs, and a
+  // A night with the lab on a Mac as well (50h-25): over a hundred jobs, and a
   // check whose only answer is the Mac's.
   {
     const made = Array.from({ length: 121 }, (_, k) => ({ name: k === 118 ? 'Checks / Measure · lab7 on a Mac' : `job ${k}` }));

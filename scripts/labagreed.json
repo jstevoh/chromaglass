@@ -1,7 +1,7 @@
 {
   "why": [
     "The lab checks GitHub's Linux no longer runs on a night one of the owner's Macs draws them",
-    "(PLAN.md 50h-23, scripts/labhomes.mjs). Each is named with the sweeps in which it was green",
+    "(PLAN.md 50h-25, scripts/labhomes.mjs). Each is named with the sweeps in which it was green",
     "on Linux and on a Mac, on the same tree. `npm run labhomes -- --agree --write` adds names;",
     "take one out by hand to put the check back beside Linux until it has agreed again."
   ],

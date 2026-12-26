@@ -670,11 +670,11 @@ export async function runShard(shard, manifest = loadManifest(), only = process.
   const all = manifest.checks.filter((c) => c.shard === shard);
   const asked = only ? all.filter((c) => only.includes(c.name)) : all;
   // A lab part drawn on one of the owner's Macs tonight is two jobs, here and
-  // there, and each runs its own share (PLAN.md 50h-23, labhomes.mjs).
+  // there, and each runs its own share (PLAN.md 50h-25, labhomes.mjs).
   const onMac = process.env.LAB_ON_MAC === '1';
   const { run: mine, left: elsewhere, trial } = placeOf(shard, asked, { home: mapOf(process.env.HOME_MAP), onMac, agreed });
   const list = mine.map((c) => (trial.has(c.name) ? { ...c, timeout: trialLimit(c) } : c));
-  if (elsewhere.length) console.log(`::notice title=${escProp(`${shard}: ${elsewhere.length} checks left to ${onMac ? "GitHub's Linux" : "the owner's Mac"}`)}::${escData(`${onMac ? 'Marked in checks.json to stay: the software renderer, a speed, or a pull request\'s' : 'A Mac draws them in this run, and has agreed with Linux before'} (PLAN.md 50h-23): ${elsewhere.map((c) => c.name).join('; ')}`)}`);
+  if (elsewhere.length) console.log(`::notice title=${escProp(`${shard}: ${elsewhere.length} checks left to ${onMac ? "GitHub's Linux" : "the owner's Mac"}`)}::${escData(`${onMac ? 'Marked in checks.json to stay: the software renderer, a speed, or a pull request\'s' : 'A Mac draws them in this run, and has agreed with Linux before'} (PLAN.md 50h-25): ${elsewhere.map((c) => c.name).join('; ')}`)}`);
   if (only && asked.length < all.length) {
     const left = all.filter((c) => !asked.includes(c));
     console.log(`::notice title=${escProp(`${shard}: ${left.length} of ${all.length} checks left out`)}::${escData(`${process.env.GITHUB_EVENT_NAME === 'pull_request' ? 'They read no file this change is about, or wait for main\'s batched run (PLAN.md 19k-4, 19ak-20b)' : 'This change reaches no file they read (PLAN.md 19k-4)'}: ${left.map((c) => c.name).join('; ')}`)}`);
@@ -734,7 +734,7 @@ export async function runShard(shard, manifest = loadManifest(), only = process.
     }
     const how = r.timedOut ? `stopped at its ${c.timeout}-minute timeout` : r.code != null ? `exit ${r.code}` : `ended by ${r.signal}`;
     /*
-      On trial on the owner's Mac (PLAN.md 50h-23): Linux runs the same check in
+      On trial on the owner's Mac (PLAN.md 50h-25): Linux runs the same check in
       this run and its answer is main's. The mark is △ and not ✓ or ✗ because
       culprit, standingreds and flakes read those as the check's own state, and
       a Mac's trial would overwrite Linux's in the same run.
@@ -1089,7 +1089,7 @@ async function selftest() {
   say(!/other/.test(text), 'only the shard asked for runs');
   say(!/^\S*\s*(ok|FAIL)\s+(green|red|slow)/m.test(text), 'the runner\'s own lines never read as a harness\'s ok or FAIL line to flakes.mjs');
 
-  // A lab part on a Mac (50h-23), through the runner itself: an agreed red is
+  // A lab part on a Mac (50h-25), through the runner itself: an agreed red is
   // the part's red, and a trial's is said and is not.
   {
     const lab = parseManifest(JSON.stringify({ shards: { measure: ['lab'], mac: ['x'] }, checks: [

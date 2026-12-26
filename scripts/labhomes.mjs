@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Where each lab check is drawn: GitHub's Linux, one of the owner's Macs, or
-// both side by side until the two agree. (CI; PLAN.md 50h-23.)
+// both side by side until the two agree. (CI; PLAN.md 50h-25.)
 //
 // What this is for. The lab parts are most of the hosted minutes a full sweep
 // spends (868 of them on 2026-12-26), because GitHub's Linux has no GPU and
