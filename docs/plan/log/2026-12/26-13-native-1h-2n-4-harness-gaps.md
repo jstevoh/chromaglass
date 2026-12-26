@@ -19,7 +19,7 @@ removed and the mute kept it posts 59 reads, so the line also holds the helper's
 late posts at none. The format refusal is the one path driven; the other two share the same
 `catch`.
 
-## Found
+## Notes
 
-- The full `npm run enginehelper` runs on a cloud session with `mesa-vulkan-drivers` and
-  `libvulkan1` installed; without them it fails with `no-adapter`.
+- **13-native-6b-29k** The full `npm run enginehelper` runs on a cloud session with
+  `mesa-vulkan-drivers` and `libvulkan1` installed; without them it fails with `no-adapter`.
