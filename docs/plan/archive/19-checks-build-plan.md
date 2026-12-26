@@ -195,3 +195,4 @@ Old reds, red on every finished Mac read back to the dates given (not new at 177
 
 - **19ak-40b** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-main-checks-batched.md`). (S, done here): faraday's breaking dishes take the whole of a CI job and are cut on most nights;
   they are two parts now.
+- **19ak-89** — **Shipped** 2026-12-26, #2398 (`docs/plan/log/2026-12/26-gap-rest-binding.md`). (S, done): the gap laid at rest binds what its kernel reads; `npm run bindcount`.

@@ -177,6 +177,21 @@ When we win half against a film twice running, swap it for a harder one.
   not yet. It may drop weak versions once it has matched the owner better than a coin over twenty
   pairs of two versions; the score says when.
 
+## Checking a fix before a judge sees it
+
+Two reads in reelreader 0.10.0 answer the two reasons looks lost most often in rounds four and
+five. They catch a fix that did nothing; they do not pick a winner (see the next section).
+
+- **Does it move with the music?** `npm run watch -- take.mp4 --liquid`, then the line "picture on the
+  sound's hits" (`hits` in design.json): after how many drums and claps the picture changed more in the
+  next 0.12 s than in the 0.12 s before, how many times as much (`lift`), and how much of its light
+  (`size`). Compare a take with the last take of the same look to the same song; `size` does not
+  compare one look with another. The looks the owner called reactive read about 1.4 times and 1.4 to
+  2.2% of the light. It went the owner's way on six of the seven pairs where the music was named, and
+  the seventh was to a song with no drums, where it has little to count (reelreader docs/hits.md).
+- **Do its colour and detail hold beside a real show?** `npx reelreader beside take.mp4 show.mp4`
+  (reelreader docs/beside.md).
+
 ## What the numbers are not for
 
 - No tuning toward a reelreader measure. After each round the score lists which measures followed

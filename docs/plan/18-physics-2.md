@@ -178,6 +178,8 @@ Part 2 of 3 of §18; it begins at 18b-9. The section starts in `18-physics.md`.
 - **18f-2. Bénard–Marangoni cells:** surface stress −∇T inside an existing force pass (replacing separate marangoniFlux dispatch) so that cellular convection patterns emerge without breaking soap/oil conservation.
   - 2026-12-25, #2332: heat pulls on the surface and `npm run heathole` passes `7/7`; Bénard–Marangoni convection cells (from a uniformly heated floor) are not shown by this check, so the item stays open for that half. Note open draft PR #2228 (`38c-1b`) moves the Marangoni passes out of `src/gpu/wgsl/fluid/oil.ts` into `marangoni.ts`.
   - 2026-12-25, #2332: has a red check now: `npm run heathole -- --owed=oil,soap`. The repository has no figure for   water's own tension against temperature (`OIL_THERMAL_DSIGMA` is the oil's), so the fix adds   1.64e-4 N/m/K. The check does not cover the cells of Bénard–Marangoni convection.
+  - 2026-12-25, #2290: heat pulls on the surface and `npm run heathole` passes `7/7`; Bénard–Marangoni convection cells (from a uniformly heated floor) are not shown by this check, so the item stays open for that half. Note open draft PR #2228 (`38c-1b`) moves the Marangoni passes out of `src/gpu/wgsl/fluid/oil.ts` into `marangoni.ts`.
+  - 2026-12-25, #2182: has a red check now: `npm run heathole -- --owed=oil,soap`. The repository has no figure for   water's own tension against temperature (`OIL_THERMAL_DSIGMA` is the oil's), so the fix adds   1.64e-4 N/m/K. The check does not cover the cells of Bénard–Marangoni convection.
 ## 18g. Colour leaves by flushing, not by fading
 
 - **18g-2** airExclude and the standing bubble pump: replace the destructive multiply with volume-fraction exclusion.
@@ -203,6 +205,8 @@ Part 2 of 3 of §18; it begins at 18b-9. The section starts in `18-physics.md`.
   - 2026-12-23, #2332: the local p′-keyed Gibbs lip is now on the do-not-retry list with d-5's tries (pours   0.09 and 0.10). The net-overflow share stays until 18g-8e is decided. `npm run sealed` line 5 was   not touched (src unchanged).
   - 2026-12-23, #2332: whatever it does to rim faces on the sealed plate, `npm run sealed` line 5 stays   green. The rim cell is the water solve's only anchor: a face shut by oil is fine (the contact   line sits there), faces shut for every cell are not.
   - 2026-12-23, #2332: closed by this item; docs/plan/needs/18g-8b-edge-owner.md retired.
+  - 2026-12-23, #2035: the local p′-keyed Gibbs lip is now on the do-not-retry list with d-5's tries (pours   0.09 and 0.10). The net-overflow share stays until 18g-8e is decided. `npm run sealed` line 5 was   not touched (src unchanged).
+  - 2026-12-23, #2035: whatever it does to rim faces on the sealed plate, `npm run sealed` line 5 stays   green. The rim cell is the water solve's only anchor: a face shut by oil is fine (the contact   line sits there), faces shut for every cell are not.
 
 - **18g-8g** (M, open): the two-edge rim's shortcuts, for speed: the water's inflow stays at p = 0
   (a pour's own meniscus is not modelled); the oil's valve reads last step's p′, one step late; the

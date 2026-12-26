@@ -68,3 +68,6 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   body that carries specks. The walls (52-13g's clipped spheres, films between cells) are the
   tracer's, in Metal: no check a cloud agent can turn green, so not briefed.
   - 2026-12-25, #2355: a thread's radius is the page's fixed one, not the liquid's own amount; that is still 52-13g-4. Its sides are   straight along its length, as 52-13g-3's walls are flat.
+- **52-13o-3** — **Shipped** 2026-12-26, #2396 (`docs/plan/log/2026-12/26-52-13o-3-four-bubbles-thread.md`). Where four bubbles crowd one another, a thread between three of them can run inside the fourth. The page
+  should leave such a thread out, or cut it where the fourth bubble begins (four threads meet there in a real foam).
+  - 2026-12-26, #2396: check owed in `scripts/raycontractCells.mjs` for four crowding bubbles (omitting threads wholly inside a fourth bubble and placing surviving threads' points outside other bubbles' Laguerre cells).

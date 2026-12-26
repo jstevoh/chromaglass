@@ -10,6 +10,7 @@ open work. The tool is reelreader's `duel` (0.5.0, its R-270), run as `npm run d
   more against the real shows in the bar.
   - 2026-12-24, #2097: the first figure for looks of different kinds against real shows of their own kind is   44% (24% to 68%), six looks once each: Clock Glass and Soapy Mess won, Poster, 1969 was level,   Ferro Paint, Macro Bead and Soap Film lost. Level 1 needs each of the looks that open the show to   meet three or more real clips of its kind.
   - 2026-12-24, #2332: the first figure for looks of different kinds against real shows of their own kind is   44% (24% to 68%), six looks once each: Clock Glass and Soapy Mess won, Poster, 1969 was level,   Ferro Paint, Macro Bead and Soap Film lost. Level 1 needs each of the looks that open the show to   meet three or more real clips of its kind.
+  - 2026-12-24, #2096: the first figure for looks of different kinds against real shows of their own kind is   44% (24% to 68%), six looks once each: Clock Glass and Soapy Mess won, Poster, 1969 was level,   Ferro Paint, Macro Bead and Soap Film lost. Level 1 needs each of the looks that open the show to   meet three or more real clips of its kind.
 - **59-4** (S, the owner) The bar itself: the films that made the owner say wow, five or six
   named. The first bar is a guess made of real shows they marked 3 and 4 and macro films in the
   same vein.
@@ -38,16 +39,20 @@ open work. The tool is reelreader's `duel` (0.5.0, its R-270), run as `npm run d
   - 2026-12-24, #2332: the kick still turns up the bulb, less far, and now over 0.25 s (0.15 s at first). Read on the projector's   picture the same day: `24-lava-lamp-wall.md`.
   - 2026-12-24, #2332: stills drawn in the cloud with a made-up band were read as proof that the mandalas held; the app's   films of the same commit showed they did not. A look is judged on the app's film.
   - 2026-12-24, #2332: read on the projector's picture, need file gone. The kick turns the bulb up a tenth over a quarter second.   The owner has since set Lava Lamp aside for the shows ("we can come back to it later"); this is ready for when it returns.
+  - 2026-12-24, #2131: the kick still turns up the bulb, less far, and now over 0.25 s (0.15 s at first). Read on the projector's   picture the same day: `24-lava-lamp-wall.md`.
+  - 2026-12-24, #2131: read on the projector's picture, need file gone. The kick turns the bulb up a tenth over a quarter second.   The owner has since set Lava Lamp aside for the shows ("we can come back to it later"); this is ready for when it returns.
 
 - **59-37c** (S, open): about twelve seconds in, a wide picture is nearly empty: the bodies laid warm have sunk
   and the pool's first bulb is not up yet, and the pool lies under the band a wide picture shows (0.22 to 0.78
   of the plate's height). To be set once 59-37b has settled how the wax moves.
   - 2026-12-24, #2332: unchanged. The least wax in view is 7% at 10 s on the steady song and 3% at 13 to 14 s on the quiet.
+  - 2026-12-24, #2140: unchanged. The least wax in view is 7% at 10 s on the steady song and 3% at 13 to 14 s on the quiet.
 
 - **59-37d** (S, open): Zoom Tunnel is laid over the lamp as it was before 59-37: Sound Drive 0.35, the mids'
   stir and the drums' pours in a sealed bottle, Oil Beads and Hue Journey at their defaults, no Wax Glow. Not
   filmed. Either lay it from the lamp as it now is or give it another liquid.
   - 2026-12-24, #2332: Zoom Tunnel stands at Gravity 1 over the lamp, so it is a bottle too now, and it is laid from the   lamp before its retune, so it keeps Oil Tension 1: the stiff wax the owner passed over. Still not filmed.
+  - 2026-12-24, #2140: Zoom Tunnel stands at Gravity 1 over the lamp, so it is a bottle too now, and it is laid from the   lamp before its retune, so it keeps Oil Tension 1: the stiff wax the owner passed over. Still not filmed.
 
 - **59-37e** (M, open): why the pull the faces can carry falls with the step's length. At 512², 1/60 s holds 146
   cells³ a step clean and 293 only with a spread wider than `CAP_REACH`; at 1/30 s 146 is at its limit (cog teeth)
@@ -89,6 +94,7 @@ open work. The tool is reelreader's `duel` (0.5.0, its R-270), run as `npm run d
   - 2026-12-24, #2332: in five of the nine decided pairs of our own looks to a song, the owner ticked "fits   the music" or wrote about it. Slit Tunnel, Lace Mandala and Drifting Light are the looks named as   not answering it; Iron Mandala (twice), Worn Tape, Ferro Paint and Scan Relief won on it.
   - 2026-12-24, #2332: on the build after #2054 Galaxy's middle is black where the rated film had a dotted   disc, in the before and the after alike; the thread that owns #2054 has it.
   - 2026-12-24, #2332: nobody has judged this film by eye at playing speed.
+  - 2026-12-24, #2096: in five of the nine decided pairs of our own looks to a song, the owner ticked "fits   the music" or wrote about it. Slit Tunnel, Lace Mandala and Drifting Light are the looks named as   not answering it; Iron Mandala (twice), Worn Tape, Ferro Paint and Scan Relief won on it.
 
 - **59-38a** (S, shipped here): Galaxy and Stardust Collapse carry a palm on the clap.
 
@@ -102,6 +108,7 @@ open work. The tool is reelreader's `duel` (0.5.0, its R-270), run as `npm run d
   bloom, because a look's own cord may not pass 0.6 (`npm run desk`). Films at depth 1 and 2 and
   at twice the width are listed, to see whether a dial is worth making.
   - 2026-12-25, #2332: (2026-12-25, no code changed): blocked on the owner's eyes and decision that the item itself names — it asks for films at depth 1, depth 2, and twice the width to decide whether a dial is worth making before building one (and this feed does not film). On `origin/main` (`11bae14d7`), `CLAP_PRESS` sits at `0.6` (`src/presetsBeat.ts:213`, the ceiling of `npm run desk`'s `crossWorst <= 0.03` fade bar in `scripts/desk.mjs:447-448`), no check fails or asks for a palm dial, and adding a master like `kickBloom` would also widen the exported `CordMaster` union (`src/types.ts:285`). Stefan's squeeze-film closing (`stampedDepth`, `src/lib/sheet.ts:783`, `PRESS_DEPTH = 0.008`, `PRESS_MAX = 0.032`) already saturates (`0.6 → 0.00857`, `1.0 → 0.01139`, `2.0 → 0.01536` alone; `0.5+0.6 → 0.01194`, `0.5+1.0 → 0.01373`, `0.5+2.0 → 0.01658`, cap `0.01897` of `0.03`). Cleared by filming depth 1, depth 2, and 2× width on the Mac app, deciding whether the dial is worth making, and—if yes—naming the dial, range, default, `CordMaster` export change, and check.
+  - 2026-12-25, #2150: (2026-12-25, no code changed): blocked on the owner's eyes and decision that the item itself names — it asks for films at depth 1, depth 2, and twice the width to decide whether a dial is worth making before building one (and this feed does not film). On `origin/main` (`11bae14d7`), `CLAP_PRESS` sits at `0.6` (`src/presetsBeat.ts:213`, the ceiling of `npm run desk`'s `crossWorst <= 0.03` fade bar in `scripts/desk.mjs:447-448`), no check fails or asks for a palm dial, and adding a master like `kickBloom` would also widen the exported `CordMaster` union (`src/types.ts:285`). Stefan's squeeze-film closing (`stampedDepth`, `src/lib/sheet.ts:783`, `PRESS_DEPTH = 0.008`, `PRESS_MAX = 0.032`) already saturates (`0.6 → 0.00857`, `1.0 → 0.01139`, `2.0 → 0.01536` alone; `0.5+0.6 → 0.01194`, `0.5+1.0 → 0.01373`, `0.5+2.0 → 0.01658`, cap `0.01897` of `0.03`). Cleared by filming depth 1, depth 2, and 2× width on the Mac app, deciding whether the dial is worth making, and—if yes—naming the dial, range, default, `CordMaster` export change, and check.
 
 - **59-38f** (S, open): Howlround and Scan Relief with the palm, filmed, to say whether either
   should take it (Howlround in place of one of its three fast cords).
@@ -119,11 +126,13 @@ open work. The tool is reelreader's `duel` (0.5.0, its R-270), run as `npm run d
   - 2026-12-24, #2092: the lag is one more read of the ring a pixel, fourteen in all and 27 with the half mirror; the   reading on a real GPU is still owed.
   - 2026-12-23, #2332: The three menu stills are the loop's real shaders over frames of the house looks' own takes, not `npm run   lookstills`, which the software renderer could not finish; made again on the Mac with 59-19e's reading.
   - 2026-12-24, #2332: the lag is one more read of the ring a pixel, fourteen in all and 27 with the half mirror; the   reading on a real GPU is still owed.
+  - 2026-12-23, #2035: The three menu stills are the loop's real shaders over frames of the house looks' own takes, not `npm run   lookstills`, which the software renderer could not finish; made again on the Mac with 59-19e's reading.
 
 - **59-19f** (S, open): what the four machines cost a frame on a real GPU, read with 59-19e.
   - 2026-12-23, #2029: All seven menu stills (these four and 59-19a's three, which shipped as stand-ins) are the looks' own,   drawn by `lookstills-entry.ts` in Node on a software GPU. The loop's ninety trips film one drawn plate instead of   drawing it ninety times, which took a still from over 200 s without a picture to between 95 and 273 s.
   - 2026-12-23, #2097: All seven menu stills (these four and 59-19a's three, which shipped as stand-ins) are the looks' own,   drawn by `lookstills-entry.ts` in Node on a software GPU. The loop's ninety trips film one drawn plate instead of   drawing it ninety times, which took a still from over 200 s without a picture to between 95 and 273 s.
   - 2026-12-23, #2332: All seven menu stills (these four and 59-19a's three, which shipped as stand-ins) are the looks' own,   drawn by `lookstills-entry.ts` in Node on a software GPU. The loop's ninety trips film one drawn plate instead of   drawing it ninety times, which took a still from over 200 s without a picture to between 95 and 273 s.
+  - 2026-12-23, #2035: All seven menu stills (these four and 59-19a's three, which shipped as stand-ins) are the looks' own,   drawn by `lookstills-entry.ts` in Node on a software GPU. The loop's ninety trips film one drawn plate instead of   drawing it ninety times, which took a still from over 200 s without a picture to between 95 and 273 s.
 
 - **59-20a** (S, open): a projector given one plate alone (`plateSources.ts`) shows neither. A
   source of its own would let a rig throw the gels from one projector and the liquid from another.
@@ -132,6 +141,7 @@ open work. The tool is reelreader's `duel` (0.5.0, its R-270), run as `npm run d
   itself (`songShape.ts`'s tension), once a cord can read it.
   - 2026-12-24, #2097: the owner's words on Slit Tunnel in the club: "A isn't reactive to the music".
   - 2026-12-24, #2332: the owner's words on Slit Tunnel in the club: "A isn't reactive to the music".
+  - 2026-12-24, #2096: the owner's words on Slit Tunnel in the club: "A isn't reactive to the music".
 
 - **59-20c** (M, open): a piece of the performer's own: an SVG or a word cut from the gel or the card.
 
@@ -162,6 +172,7 @@ open work. The tool is reelreader's `duel` (0.5.0, its R-270), run as `npm run d
   - 2026-12-24, #2332: moving Soap Film into `src/presetsSoap.ts` left `npm run rig` red on main. Its line   'docs/osc.md: its presets are the app's built-in presets, every one and no other' read   `src/presets.ts` alone, so it counted 32 presets and called the page's `soap-film`, which is   right, a name the app does not have. The check runs on main only (the browser group), so no   pull request saw it; this one found it running the checks its own diff reaches. The line now   follows each sibling `presets…` file that `src/presets.ts` imports a constant from and lists   in `PRESETS`, whether the import brings one name or several. That turned up two more: the   foam looks (`FOAM_CELLS` and `FOAM_LIGHT`, `src/presetsFoam.ts`) were in the app and not on   the page, and the line had never seen them, so `docs/osc.md` now names `foam-cells` and   `foam-light`. Before: 'FAIL … 32 in src/presets.ts (32 ids in the file); not on the page:   none; not in the app: soap-film', 39 of 40. After: 'ok … 35 in src/presets.ts and   src/presetsFoam.ts and src/presetsSoap.ts (35 ids in them); not on the page: none; not in the   app: none', 40 of 40. Control: with `foam-light` taken off the page the line fails with 'not   on the page: foam-light'. Its bar (more than 20 presets, every id in those files counted,   nothing missing either way) is as it was. It still cannot see the 34 looks that code adds to   the list as the module loads: 35c-10 above.
   - 2026-12-24, #2332: round six waits for the fix list, and leaves the living room TV out. It shows as single   clips the seven looks that have a wow and no place on the map (Clock Glass, Soapy Mess, Cut Gels,   Black Card, Howlround, Worn Tape, Soap Film), with only the three live rooms to tick, and fills   the five thin live pairings: a dark club and a stage to slow and quiet music, a stage to a build   with a drop, and a gallery to a steady beat and to a build with a drop.
   - 2026-12-24, #2332: round five is the second round built as a map, and `docs/amazing.md` now holds the map   itself: for each room and kind of music, the looks the owner said yes to or picked. Eight of the   sixteen pairings have three looks or more; a living room TV to a build with a drop has none. Fizz   and Gel Tiles carry most of it. Round six should show as single clips the seven looks that have a   wow and no place on the map (Clock Glass, Soapy Mess, Cut Gels, Black Card, Howlround, Worn Tape,   Soap Film), and fill the television's thin pairings.
+  - 2026-12-24, #2096: round five is the second round built as a map, and `docs/amazing.md` now holds the map   itself: for each room and kind of music, the looks the owner said yes to or picked. Eight of the   sixteen pairings have three looks or more; a living room TV to a build with a drop has none. Fizz   and Gel Tiles carry most of it. Round six should show as single clips the seven looks that have a   wow and no place on the map (Clock Glass, Soapy Mess, Cut Gels, Black Card, Howlround, Worn Tape,   Soap Film), and fill the television's thin pairings.
 
 - **59-17** (M, open): the blocks across kinds. The second plate, the slosh and the speed that swells
   have been judged on Soap Film only. Each with and without, on looks of three other kinds.
@@ -238,6 +249,7 @@ open work. The tool is reelreader's `duel` (0.5.0, its R-270), run as `npm run d
   because "I don't like either one of these", and Slit Tunnel lost the dark club to Ferro Paint: it
   "isn't reactive to the music". Make the tunnel answer the song (59-20b) and show each as a single
   clip, asking what would make it worth using, before more is built on the slit.
+  - 2026-12-26: on round five's takes neither slit look answers the drop song: 1.02 times after 18 of 30   hits (Slit Tunnel) and 0.99 times after 17 of 30 (Slit Gate), where a coin gives 15.
 
 - **59-46a** (S, open): the film's way is not a dial. A look that wants the 1968 film's own way,
   coming at you, cannot have it. A Slit Way choice (toward, away) beside Slit.
@@ -260,6 +272,8 @@ open work. The tool is reelreader's `duel` (0.5.0, its R-270), run as `npm run d
   - 2026-12-24, #2124: Lace Mandala ("not reactive to the music") does not get its answer from this; it is   as it was.
   - 2026-12-24, #2332: Lace Mandala ("not reactive to the music") does not get its answer from this; it is   as it was.
   - 2026-12-25, #2332: why Lace Mandala does not answer the song, read off the look as laid. Every hand the music has   on it acts in Saffron Lace's soap pool (the kick's palm, `area` 1), which lies left of the dish's middle, at   about 190° from the mirror's axis. An eight-way mirror shows one 22.5° slice of the dish, starting on the   right over the lavender wash, and the rig turns once in 167 s: the slice reaches the soap pool about 75 s   in. Both of the round's films are that lavender star for their whole 20 s, with the music pressing a place   the mirror is not looking at (reelreader's `hits` read of the round's film: faint, 0.03% of the light). Iron   Mandala answers because Ferro Paint's magnet and press are at the dish's middle, which every slice holds.   Eight ways were filmed in the Mac app to the round's steady song (33 hits; `npm run beatlock`, the picture   carried after a hit over before, and reelreader's read of the picture on the sound's hits): as it is 1.12x   and faint (0.04% of the light), the round's own film 1.13x; the soap pool on the mirror's axis 1.28x at its   own width and 1.88x at a reach of 0.15 (72% of it a slide, strong, 0.47%); a palm at the middle with the dish   as it is 2.11x (strong, 0.88%) but soft in the middle after 14 s; soap dropped at the middle on the kick, Kick   Bloom back at 0.3, or the house look's pours all grow a dark green blob at the middle. The owner picked the   pool on the axis at the wider reach (2026-12-25). It is not written here: laid that way the soap pool   overlaps the lavender wash and the coral (`npm run plate` is red: 0.21 apart where 1.2 times the radii is   0.37), which the trial build did not run. The pools are moved apart and filmed once more before the look   changes, in its own PR.
+  - 2026-12-25, #2203: why Lace Mandala does not answer the song, read off the look as laid. Every hand the music has   on it acts in Saffron Lace's soap pool (the kick's palm, `area` 1), which lies left of the dish's middle, at   about 190° from the mirror's axis. An eight-way mirror shows one 22.5° slice of the dish, starting on the   right over the lavender wash, and the rig turns once in 167 s: the slice reaches the soap pool about 75 s   in. Both of the round's films are that lavender star for their whole 20 s, with the music pressing a place   the mirror is not looking at (reelreader's `hits` read of the round's film: faint, 0.03% of the light). Iron   Mandala answers because Ferro Paint's magnet and press are at the dish's middle, which every slice holds.   Eight ways were filmed in the Mac app to the round's steady song (33 hits; `npm run beatlock`, the picture   carried after a hit over before, and reelreader's read of the picture on the sound's hits): as it is 1.12x   and faint (0.04% of the light), the round's own film 1.13x; the soap pool on the mirror's axis 1.28x at its   own width and 1.88x at a reach of 0.15 (72% of it a slide, strong, 0.47%); a palm at the middle with the dish   as it is 2.11x (strong, 0.88%) but soft in the middle after 14 s; soap dropped at the middle on the kick, Kick   Bloom back at 0.3, or the house look's pours all grow a dark green blob at the middle. The owner picked the   pool on the axis at the wider reach (2026-12-25). It is not written here: laid that way the soap pool   overlaps the lavender wash and the coral (`npm run plate` is red: 0.21 apart where 1.2 times the radii is   0.37), which the trial build did not run. The pools are moved apart and filmed once more before the look   changes, in its own PR.
+  - 2026-12-26: on round five's take, before the fixes since, Lace Mandala answers a steady beat after 29 of   40 hits but with 0.03% of its light, where Iron Mandala, which the owner said reacts better, moves   1.6%. A new take to the same song has to beat that.
 
 - **59-47b** (S, open): in every film of Lace Mandala, the look as it is included, the dark veins fade to plain
   yellow with pale lines by about 16 s. The mandala takes no pour (`still`), so nothing renews the lace under
@@ -327,10 +341,13 @@ open work. The tool is reelreader's `duel` (0.5.0, its R-270), run as `npm run d
   The rule is geometry: nobody has yet sat at half a width and said that Close is right, too little or too much.
   Need `docs/plan/needs/59-57a-closest-viewers-film.md`.
   - 2026-12-25, #2332: the film of the three steps should now also show a held Press, a flick, Plate Rock and Bass Press   at each step; the need file `docs/plan/needs/59-57a-closest-viewers-film.md` is left as it is for the thread   that films, and `docs/plan/needs/59-57b-hand-press-near-seat.md` carries the four.
+  - 2026-12-25, #2204: the film of the three steps should now also show a held Press, a flick, Plate Rock and Bass Press   at each step; the need file `docs/plan/needs/59-57a-closest-viewers-film.md` is left as it is for the thread   that films, and `docs/plan/needs/59-57b-hand-press-near-seat.md` carries the four.
+  - 2026-12-26, #2407: The film half is answered above. What is left is the nearest seat at the 12-30 rehearsal, and   its need file now says only that.
 
 - **59-57d** (S, open): the step could be read from the room instead of set by hand: the projector's picture width
   and the nearest seat's distance, typed once on show day, give the share directly (any value, not three steps).
   - 2026-12-25, #2332: a share read from the room (any value, not three steps) reaches all of these through   `viewerShare`, the one place the step becomes a number.
+  - 2026-12-25, #2204: a share read from the room (any value, not three steps) reaches all of these through   `viewerShare`, the one place the step becomes a number.
 
 - **59-57e** (S, open): moving Closest Viewers while Auto Spin is locked to the tempo makes the dish hunt for a
   few seconds (0.27 to 1.52 of the speed asked, in the review's model of the lock) until the lock settles or re-anchors,
@@ -392,3 +409,27 @@ open work. The tool is reelreader's `duel` (0.5.0, its R-270), run as `npm run d
   (`dropSplash.ts`) and the bubbles' squeeze (`speciesPoll.ts`). If one of them reads as whole-picture motion
   from the near seat at the 12-30 rehearsal, it takes the same rule.
   - 2026-12-25, #2345: stays open: the Spin tool's hand, the light act's burst, a drop's crater and the bubbles' squeeze are   local or the player's own. The 12-30 rehearsal says whether one of them reads as whole-picture motion.
+
+- **59-57k** The frame after each kick in Lava Pop jumps, at every step of Closest Viewers. Median change
+  from the frame before, in percent, over 31 kicks, from one frame before the kick to three after:
+  Far 2.48, 3.35, **6.15**, 3.79, 3.18; Middle 0.59, 0.92, **2.04**, 1.23, 0.95; Close 0.23, 0.40, **0.93**,
+  0.62, 0.40. So Close makes it 6.6 times smaller but does not remove it: it still stands 1.5 to 2.3 times
+  above the frames beside it. The pools are pushed outward whole by 2 to 3 pixels. Nine more takes, each
+  with one thing off, found the cause: the kick's own press cord (`kickHit > areaPress`, `kickSqueeze` in
+  `src/lib/musicCords.ts`). With Beat Squeeze at 0 the jump is 2.82; with the kick's pours pulled as well it
+  is still 2.47; with the kick's press pulled instead it is 0.45, level with its neighbours. The cord's palm
+  comes down in 0.02 s, which at 60 frames a second puts 83% of the whole stroke in the first frame, and a
+  squeezed film flows out as fast as its gap closes, so the flow lands in that frame too. Suggested fix, not
+  made here: `PRESS_ATTACK_S` 0.02 to 0.05, which spreads the stroke over three equal frames (0.33 each, read
+  on the real gate) and is still inside what `npm run musiccords` pins. It moves seven looks, at Far as well,
+  and those looks were given this cord because it reads as more on the beat, so it wants a check that is red
+  first, a film before and after, and the beat lock of the seven looks read again. Start it after PR 2399,
+  which is in the same files. Not filmed: the kick's press pulled with Beat Squeeze left at its normal 1.
+
+- **59-57o** Plate Rock can hardly be seen in Lava Pop, at any step. At 1 instead of the look's own 0.3 the
+  picture's slide is the same within the reading (Far 11.3 against 11.8 pixels RMS at 1920 wide, Middle 5.5
+  against 5.4, Close 1.7 against 1.6), and at Far with Plate Rock at 0 it is 11.8 too, so nearly all of that
+  slide is something else. By eye on stills it cannot be found at Close and is faint at best at Far. Likely
+  reason, from reading the code and not tested: the drag of the cover glass in `src/lib/plateRock.ts` is
+  multiplied by Frame Sway, which is 0 by default, so what is left is the tilt alone. To do: read the rock
+  with Frame Sway up, then decide whether Plate Rock should move the glass by itself.

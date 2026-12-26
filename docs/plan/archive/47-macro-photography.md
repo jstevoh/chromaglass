@@ -868,3 +868,29 @@ brighter than either side by at least 30 levels, and Rheinberg's ring takes the 
   fringe a plain box does not model, is the first place to look (not tested). The check also needs its
   labs split so that it ends inside its limit.
   - 2026-12-25, #2332: the four reds it names are the four this PR's two runs of back foam read, on   main and on the change alike; nothing here moves them.
+- **47z-6. A crowd that packs itself.** — **Shipped** 2026-12-25, #2371 (`docs/plan/log/2026-12/25-47z-6-foam-crowds.md`). Foam Cells is laid pressed; a crowd of round drops does not
+  press itself into polygons, because nothing presses it: in open water a held crowd has room to
+  stay round (Splodascope's bowed glass gathers it, but at 0.45 not past touching in six seconds).
+  Real foams are pressed by gravity draining them, or held by films that stick (an attractive
+  part of the disjoining pressure, as in adhesive emulsions, where the film's tension is under
+  twice the interface's and drops meet at a contact angle). The second was tried here (a push
+  falling as e^(−h/5) against Film Hold's e^(−h/2.5), and the same as a chemical potential): the
+  drops did pull together, and then merged through the film at every strength from 0.3 to 1,
+  the potential by seeding oil in the film. The field cannot hold a film under about four
+  cells (28k-2 (a)), and the attraction brings the faces there faster than the hold answers.
+  Needs a sharper film first (a film carried as its own thin field, or a phase field per drop
+  colour as multiphase foam solvers do); then sticky films, or a gravity that drains a raft
+  standing on a tilted plate.
+  - *Audit on `origin/main` (`525d2b2e`, rebased onto `91c5bf5c`, Metal GPU, 2026-12-12; no source or check code changed):*
+    - *Baseline on `525d2b2e`:* `npm run filmhold` `6/6` (`held 35 → 33, control 35 → 16` at `192²`, 10 s); `npm run foam` `7/7` (`39 → 38` cells, `33% → 75%` within `10°`, median `14.4° → 7.1°` at `384²`, 4 s). A 6 s Metal GPU probe on Splodascope's 35-drop crowd (`256²`) confirmed neither bowed glass nor gravity/tilt packs round drops into polygons today: `plateCurve 0.45` left `bodies 35→35` (`bboxFill 0.396→0.393`, `filmCells 2416→2179`); `plateCurve 1.0` left `bodies 35→35` (`bboxFill 0.396→0.392`, `filmCells 2417→2107`); `rockY -1` (`plateCurve 0`) merged to `35→30` (`bboxFill 0.396→0.410`, `filmCells 2416→1239`); `plateUpright 1` (`plateCurve 0`) merged to `35→24` at `oilWeight 0` and `35→14` at `oilWeight 1` (`bboxFill 0.396→0.456`, `filmCells 2425→1145`), with `47z-3` (`filmDrain`, `#1377`) also attenuating `mixMu`/`mixFilm`/`capCurve` on sustained contact.
+    - *Blockers before implementation:* (1) `47-macro-photography-2.md` orders `47z-6` after `28k-2 (a)` (sharper film / thin field or multiphase phase field), and `53-6` gates `53-16` Rung 2 (conservative phase field) on stabilising `filmHold` at `512²`/`30 Hz` (`53-16a`, still open); (2) architectural & owner choice needed between thin-film field vs. multiphase per-colour phase fields (`28k-2 (a)`) and between adhesive/sticky films vs. gravity-drained standing/tilted rafts, plus real-GPU judging and cross-domain export/settings decisions; (3) no Claude Code brief or red check exists on `main` for `47z-6` (`AGENTS.md`, `docs/handoff.md`).
+
+- **47z-7. Films that pop by draining, not only when pressed.** — **Shipped** 2026-12-25, #2371 (`docs/plan/log/2026-12/25-47z-6-foam-crowds.md`). Foam Cells' films hold until a
+  kick presses one past the hold; a real foam coarsens as films drain and rupture by chance,
+  the small cells losing to the big (von Neumann's law in 2D: a cell's area changes at a rate
+  set by its number of sides less six). That is 47z-3's drainage time per film, then a check
+  that cells under six sides shrink and over six grow.
+  - 2026-12-25, #2332: its check ("cells under six sides shrink and over six grow") is `npm run foamage` line 4, green with   Foam Coarsening up. Its films popping by draining is not this; and see 53-21i, films already go unasked.
+  - 2026-12-25, #2332: not started. It needs 47z-3's drainage time per film in `filmDrain.ts` and   `capFace.ts`, and both files are being rewritten by two open PRs (the 53-16a one and the   47z-2c one); build it on whichever lands.
+  - 2026-12-25, #2322: its check ("cells under six sides shrink and over six grow") is `npm run foamage` line 4, green with   Foam Coarsening up. Its films popping by draining is not this; and see 53-21i, films already go unasked.
+  - 2026-12-25, #2210: not started. It needs 47z-3's drainage time per film in `filmDrain.ts` and   `capFace.ts`, and both files are being rewritten by two open PRs (the 53-16a one and the   47z-2c one); build it on whichever lands.

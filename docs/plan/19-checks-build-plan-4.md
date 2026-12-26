@@ -129,6 +129,7 @@ What keeps it there is 19ap-1.
   - 2026-12-24, #2107: The job in `~/cg-scratch/upkeep` already uses `-mtime -N`.
   - 2026-12-24, #2332: The job in `~/cg-scratch/upkeep` already uses `-mtime -N`.
   - 2026-12-24, #2332: The feeder that makes the job folders is not in this repo. It falls back to `~/cg-scratch`   when the volume is not mounted.
+  - 2026-12-24, #2171: The feeder that makes the job folders is not in this repo. It falls back to `~/cg-scratch`   when the volume is not mounted.
 - **19ap-4. Open: deleted files can stay on the disk in Time Machine's local snapshots.**
   After the cleanup the free space fell back by tens of GB until a local snapshot taken
   that night was deleted (`tmutil listlocalsnapshots /`, `tmutil deletelocalsnapshots

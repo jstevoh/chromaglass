@@ -604,3 +604,6 @@ floor at any movement passed the three alone.
 - **14g-1e** *A line of the knocked cable check passes on nothing* (S, open). "and it asks for no other input
   in the meantime" is true when the app asks for nothing at all. It reads 3 asks today; it should also
   want at least one, as the line on the twin already does.
+
+- **14ab-5b** (S, open): `npm run framegroups` loses its device in a cloud session ("A valid external
+  Instance reference no longer exists"), on main's own code as well, so there it reads nothing.

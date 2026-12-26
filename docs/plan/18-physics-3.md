@@ -21,6 +21,8 @@ Part 3 of 3 of §18; it begins at 18l-7. The section starts in `18-physics.md`.
     3. *Split for follow-up:* **18l-1a** (decide `K = 3` vs `K = 6` after `18l-2b` `framecost` + write red checks updating `linearlight.mjs` / `colours.mjs`), **18l-1b** (implement fitted basis in `lib/dye.ts`, solver carries/pack, and CIE summation in `plateLight.ts` / `plate/shared.ts` keeping `dyeIndex.ts` and `slump.ts` physical), **18l-1c** (retune `spectralOptics` presets and verify Mac `framecost` / `colours` / `heat` / `plate`).
   - 2026-12-25, #2332: row 19 of §53 asks named real inks beside the palette's fitted dyes, so it does not settle   18l-1a's choice of bands; 53-19b waits on it.
   - 2026-12-25, #2332: waits on the owner's choice of three dye channels or six, now a needs file   (`docs/plan/needs/18l-1-dye-basis-owner.md`).
+  - 2026-12-25, #2184: row 19 of §53 asks named real inks beside the palette's fitted dyes, so it does not settle   18l-1a's choice of bands; 53-19b waits on it.
+  - 2026-12-25, #2210: waits on the owner's choice of three dye channels or six, now a needs file   (`docs/plan/needs/18l-1-dye-basis-owner.md`).
 - **18l-3. The thin floor.** **Partly shipped** (2026-12-10): `lightThrough` in
   `src/gpu/wgsl/plate/shared.ts` dropped the `4.0` upper clamp (`max(thickness * gapScale, 0.35)`
   instead of `clamp(..., 0.35, 4.0)`) now that `18l-2` packs plate dye as `rgba16float`

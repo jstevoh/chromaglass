@@ -88,6 +88,7 @@ network):
     - 2026-12-19, #2006: the native app now writes why it quit or crashed (39e above); the Electron half   stays as it is, fixes-only. The first-launch exit on /Applications was never seen again.
     - 2026-12-19, #2097: the native app now writes why it quit or crashed (39e above); the Electron half   stays as it is, fixes-only. The first-launch exit on /Applications was never seen again.
     - 2026-12-19, #2332: the native app now writes why it quit or crashed (39e above); the Electron half   stays as it is, fixes-only. The first-launch exit on /Applications was never seen again.
+    - 2026-12-19, #2035: the native app now writes why it quit or crashed (39e above); the Electron half   stays as it is, fixes-only. The first-launch exit on /Applications was never seen again.
   - **13-sync** (asked 2026-10-25): the app's storage is its own, so Pro looks saved
     on the site were not in it. Shipped as **23.18** (cloud sync for Pro, its own PR);
     the one-file-at-a-time move below is what Free and Home still have.
@@ -166,6 +167,8 @@ is therefore: WGSL stays the engine; Metal finishes the frame, in a plain librar
   - 2026-12-19, #2097: MetalFX on macOS 26+ also does frame interpolation. The Not-doing list rules   interpolation out for films (it invents motion); whether the live plate on a 120 Hz screen may   use it is the owner's call: `docs/plan/needs/13.8b-frame-interpolation-owner.md`.
   - 2026-12-19, #2332: not started this week; it slips past the Metal move. The temporal scaler needs the   solver's velocity as a motion-vector texture beside the colour, a second field out of the   engine (engine-seam work), and a jitter the plate does not have. The spatial path above is the   one it would replace, and its timing split is where its arm would read.
   - 2026-12-19, #2332: MetalFX on macOS 26+ also does frame interpolation. The Not-doing list rules   interpolation out for films (it invents motion); whether the live plate on a 120 Hz screen may   use it is the owner's call: `docs/plan/needs/13.8b-frame-interpolation-owner.md`.
+  - 2026-12-19, #2035: not started this week; it slips past the Metal move. The temporal scaler needs the   solver's velocity as a motion-vector texture beside the colour, a second field out of the   engine (engine-seam work), and a jitter the plate does not have. The spatial path above is the   one it would replace, and its timing split is where its arm would read.
+  - 2026-12-19, #2035: MetalFX on macOS 26+ also does frame interpolation. The Not-doing list rules   interpolation out for films (it invents motion); whether the live plate on a 120 Hz screen may   use it is the owner's call: `docs/plan/needs/13.8b-frame-interpolation-owner.md`.
 - **13.8c Hardware ray tracing and the denoiser, on the owner's new Mac.** The spike read
   hardware ray tracing of a single heightfield as a wash against the ray-march on the M4
   (6.2 against 7.8 ms at one ray a pixel) and the denoiser at 18.7 ms, too slow there. Both
@@ -189,6 +192,8 @@ is therefore: WGSL stays the engine; Metal finishes the frame, in a plain librar
   `latest-mac.yml` through `CHROMAGLASS_UPDATE_FEED` on a local server, printing ok/FAIL per line.
   - 2026-12-25, #2332: (note): a packed app stops at sign-in, and no plate draws before it, so   `npm run plateseen` on a release build reads `no report` or `not showing` until the owner has   signed in. That is the true reading, and it now says which: the smoke step should use it in place   of a screenshot, after the sign-in.
   - 2026-12-25, #2332: the hand-run steps this script should hold are the five lines above, in that order.
+  - 2026-12-25, #2189: (note): a packed app stops at sign-in, and no plate draws before it, so   `npm run plateseen` on a release build reads `no report` or `not showing` until the owner has   signed in. That is the true reading, and it now says which: the smoke step should use it in place   of a screenshot, after the sign-in.
+  - 2026-12-25, #2160: the hand-run steps this script should hold are the five lines above, in that order.
 
 - **13-train-3** *(S)* The native app's half of that round trip waits on 13-native-4e (an update
   round trip proven on a real Mac): there is no tested way yet to point an installed native app at a
@@ -219,6 +224,8 @@ is therefore: WGSL stays the engine; Metal finishes the frame, in a plain librar
   - 2026-12-23, #2332: answered for Song films by appfilm (59-24, the draft this builds on),   which muxes the track at the film's clock. A stepped `nativefilm` take stays silent by design:   in a stepped take the plate hears nothing live, so there is no live sound to mux, and a fake   mux of the wall clock's sound would not line up with the stepped picture.
   - 2026-12-23, #2332: Sound is lane A's (thread "Stream and record from the Metal plate with sound"), not this PR.
   - 2026-12-23, #2332: (a stepped take has no sound) is not this work: the take and stream's sound are another thread's (13-native-9 area). 54i-14's process list must not change what `onSamples` hands the recorder without that thread.
+  - 2026-12-23, #2043: Sound is lane A's (thread "Stream and record from the Metal plate with sound"), not this PR.
+  - 2026-12-23, #2035: (a stepped take has no sound) is not this work: the take and stream's sound are another thread's (13-native-9 area). 54i-14's process list must not change what `onSamples` hands the recorder without that thread.
 
 - **13-native-film-2** (M, Claude, open): HDR, Display P3 channel films from the native app's engine-side take (YouTube
   takes HDR uploads); the website's loops stay SDR.
@@ -226,6 +233,7 @@ is therefore: WGSL stays the engine; Metal finishes the frame, in a plain librar
   - 2026-12-23, #2006: HDR, P3 YouTube films can start from `npm run nativefilm` takes.
   - 2026-12-23, #2097: HDR, P3 YouTube films can start from `npm run nativefilm` takes.
   - 2026-12-23, #2332: HDR, P3 YouTube films can start from `npm run nativefilm` takes.
+  - 2026-12-23, #2035: HDR, P3 YouTube films can start from `npm run nativefilm` takes.
 
 - **13-native-film-3** (S, Claude, open): `jitter` and `smooth` readings in the native app, so launch pacing numbers are
   the native app's, not Chromium's.

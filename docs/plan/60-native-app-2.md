@@ -14,11 +14,13 @@ Part 2 of 2 of §60. The section starts in [`60-native-app.md`](60-native-app.md
   - 2026-12-19, #2006: (133.5 fps on a 120 Hz screen) is the web view's page counter, not this path. On the Dawn plate the app asks at most once a refresh, so frames a refresh is printed, not a bar.
   - 2026-12-19, #2097: (133.5 fps on a 120 Hz screen) is the web view's page counter, not this path. On the Dawn plate the app asks at most once a refresh, so frames a refresh is printed, not a bar.
   - 2026-12-19, #2332: (133.5 fps on a 120 Hz screen) is the web view's page counter, not this path. On the Dawn plate the app asks at most once a refresh, so frames a refresh is printed, not a bar.
+  - 2026-12-19, #2035: (133.5 fps on a 120 Hz screen) is the web view's page counter, not this path. On the Dawn plate the app asks at most once a refresh, so frames a refresh is printed, not a bar.
 
 - **13-native-120d** *(S, N)*: at 512² the first native row failed ("show never drew 120 WebGPU
   frames"); the one that ran stepped 30 a second against Chromium's 61, at about twice the GPU
   time a step. One run: repeat, and if it holds, find why the governor sits lower in the app.
   - 2026-12-25, #2332: the item's numbers came from one hand run on the Air of the page's plate in the web view, by a scratch script that is not in the repository; a show now plays the helper's engine, so the repeat is `npm run dawnplate -- --app --page --sim 512`, twice (need `13-native-120d-mbp.md`). A pinned grid turns the governor off (`src/lib/governor.ts`), so "the governor sits lower in the app" can only be about the step rate; the line prints the rate asked beside the rate stepped, and says so in capitals if the engine's status reports a grid other than the one pinned. Nothing is barred until the row has been read twice.
+  - 2026-12-25, #2188: the item's numbers came from one hand run on the Air of the page's plate in the web view, by a scratch script that is not in the repository; a show now plays the helper's engine, so the repeat is `npm run dawnplate -- --app --page --sim 512`, twice (need `13-native-120d-mbp.md`). A pinned grid turns the governor off (`src/lib/governor.ts`), so "the governor sits lower in the app" can only be about the step rate; the line prints the rate asked beside the rate stepped, and says so in capitals if the engine's status reports a grid other than the one pinned. Nothing is barred until the row has been read twice.
 
 - **13-native-120e** *(S, G)*: the MacBook Pro's macshell run of 2026-12-10 had two reds beside
   the rate's: the take recorded in the native app reads 0.0 s long to the check and to ffprobe
@@ -58,6 +60,8 @@ Part 2 of 2 of §60. The section starts in [`60-native-app.md`](60-native-app.md
   - 2026-12-19, #2097: (mach ports) slips with it: plumbing, `IOSurfaceCreateMachPort` sent over a bootstrap-registered port in place of `kIOSurfaceIsGlobal`, which still works on macOS 27.2.
   - 2026-12-19, #2332: (mach ports) slips with it: plumbing, `IOSurfaceCreateMachPort` sent over a bootstrap-registered port in place of `kIOSurfaceIsGlobal`, which still works on macOS 27.2.
   - 2026-12-25, #2332: stays open for 6a-1b and 6a-1c. With the word on and `CG_METAL_PLATE=1`   forcing the plate, a helper that cannot open by port writes no refusal (a forced run never   does), so the first reading should be taken without the force as well.
+  - 2026-12-19, #2035: (mach ports) slips with it: plumbing, `IOSurfaceCreateMachPort` sent over a bootstrap-registered port in place of `kIOSurfaceIsGlobal`, which still works on macOS 27.2.
+  - 2026-12-25, #2186: stays open for 6a-1b and 6a-1c. With the word on and `CG_METAL_PLATE=1`   forcing the plate, a helper that cannot open by port writes no refusal (a forced run never   does), so the first reading should be taken without the force as well.
 
 - **13-native-6a-1b** (S, open): film frames still cross by number (`FilmFrames.swift` makes
   global surfaces, `scripts/dawnplate-film.mjs` calls `dawn.importIOSurface`). Give them the
@@ -88,6 +92,8 @@ Part 2 of 2 of §60. The section starts in [`60-native-app.md`](60-native-app.md
   - 2026-12-19, #2097: (the shared fence) slips: a fence the wall can wait on across processes needs Dawn's `SharedFence` exported as an `MTLSharedEvent` the app can import, which crosses the process line only as a mach port or over XPC, so it waits on 13-native-6a-1, and both need dawn.node rebuilt on a Mac (`mac/dawn/build.sh`). Not buildable from a cloud session; no visible change on its own.
   - 2026-12-19, #2332: (the shared fence) slips: a fence the wall can wait on across processes needs Dawn's `SharedFence` exported as an `MTLSharedEvent` the app can import, which crosses the process line only as a mach port or over XPC, so it waits on 13-native-6a-1, and both need dawn.node rebuilt on a Mac (`mac/dawn/build.sh`). Not buildable from a cloud session; no visible change on its own.
   - 2026-12-25, #2332: not built, and not only for want of a Mac. The plan says it is worth it   only if 6a-2a's paint to light shows the round trip, and the readings on file (57 ms at 512   squared on the wall clock, 2026-12-22) do not split the helper's `drawn` line out of that   figure. The public way to hand an `MTLSharedEvent` across processes is an   `MTLSharedEventHandle` in an XPC coder, and the app and its Node helper share a pipe and now   a mach name, not an XPC connection; a handle's mach port is not public API. So the order is:   time the `drawn` round trip alone on the show Mac (sent-to-drawn against the GPU's own   completion), and only if it costs a refresh build a small XPC listener beside the surface   ports for the one handle.
+  - 2026-12-19, #2035: (the shared fence) slips: a fence the wall can wait on across processes needs Dawn's `SharedFence` exported as an `MTLSharedEvent` the app can import, which crosses the process line only as a mach port or over XPC, so it waits on 13-native-6a-1, and both need dawn.node rebuilt on a Mac (`mac/dawn/build.sh`). Not buildable from a cloud session; no visible change on its own.
+  - 2026-12-25, #2186: not built, and not only for want of a Mac. The plan says it is worth it   only if 6a-2a's paint to light shows the round trip, and the readings on file (57 ms at 512   squared on the wall clock, 2026-12-22) do not split the helper's `drawn` line out of that   figure. The public way to hand an `MTLSharedEvent` across processes is an   `MTLSharedEventHandle` in an XPC coder, and the app and its Node helper share a pipe and now   a mach name, not an XPC connection; a handle's mach port is not public API. So the order is:   time the `drawn` round trip alone on the show Mac (sent-to-drawn against the GPU's own   completion), and only if it costs a refresh build a small XPC listener beside the surface   ports for the one handle.
 
 - **13-native-6b** *(L, with 50c-7d onward and 50d)*: one engine, two hosts. 50d's message
   shape is served by the page's worker on the web and by the app's helper on the Mac; the desks
@@ -120,6 +126,7 @@ Part 2 of 2 of §60. The section starts in [`60-native-app.md`](60-native-app.md
     - 2026-12-17, #2006: the lab's fixed dt 0.004 against the app's Classic 0.00059 means   6a's and 6b-1's helper ran Classic about seven times as fast as the app; their numbers   read a faster plate than the one the owner sees.
     - 2026-12-17, #2097: the lab's fixed dt 0.004 against the app's Classic 0.00059 means   6a's and 6b-1's helper ran Classic about seven times as fast as the app; their numbers   read a faster plate than the one the owner sees.
     - 2026-12-17, #2332: the lab's fixed dt 0.004 against the app's Classic 0.00059 means   6a's and 6b-1's helper ran Classic about seven times as fast as the app; their numbers   read a faster plate than the one the owner sees.
+    - 2026-12-17, #2035: the lab's fixed dt 0.004 against the app's Classic 0.00059 means   6a's and 6b-1's helper ran Classic about seven times as fast as the app; their numbers   read a faster plate than the one the owner sees.
   - **13-native-6b-2** *(S, Mac)*: the hop the desks' messages take on the Mac (the web view
     to Swift by `WKScriptMessageHandler`, Swift to the helper's pipe): time each at the
     lane's full rate (`enginewire`'s 370 KB a second) and the ear's 60 a second. 54i-2's
@@ -140,6 +147,8 @@ Part 2 of 2 of §60. The section starts in [`60-native-app.md`](60-native-app.md
     - 2026-12-19, #2097: the harness half ships here (every hop timed, median and p95 printed and in the readback); the Mac's own rows (the touch screen through the web view, at the lane's full rate and the ear's sixty) wait on the MacBook Pro, `docs/plan/needs/13-native-6b-2-mbp.md`. 54i-2's fixed delay must then sit above the worst of them.
     - 2026-12-17, #2332: the page's lines now reach the engine lane through the app; the hop's   timing on the MacBook Pro is still owed (see this PR's needs file).
     - 2026-12-19, #2332: the harness half ships here (every hop timed, median and p95 printed and in the readback); the Mac's own rows (the touch screen through the web view, at the lane's full rate and the ear's sixty) wait on the MacBook Pro, `docs/plan/needs/13-native-6b-2-mbp.md`. 54i-2's fixed delay must then sit above the worst of them.
+    - 2026-12-17, #2035: the page's lines now reach the engine lane through the app; the hop's   timing on the MacBook Pro is still owed (see this PR's needs file).
+    - 2026-12-19, #2035: the harness half ships here (every hop timed, median and p95 printed and in the readback); the Mac's own rows (the touch screen through the web view, at the lane's full rate and the ear's sixty) wait on the MacBook Pro, `docs/plan/needs/13-native-6b-2-mbp.md`. 54i-2's fixed delay must then sit above the worst of them.
   - **13-native-6b-2b** (S, open): the page's hop is measured through `hello`'s origin, which assumes the web view's `performance.timeOrigin` and the helper's wall clock agree to a millisecond; a `clock` ping's round trip on the Mac would bound that.
   - **13-native-6b-3** *(M, Mac)*: a film's frames for the helper. On the web the page
     decodes and transfers a bitmap; the helper cannot take one, so the app decodes the film
@@ -188,6 +197,14 @@ Part 2 of 2 of §60. The section starts in [`60-native-app.md`](60-native-app.md
     - 2026-12-19, #2332: the page no longer copies film frames under the door, so the desk's   film on the Metal plate is wholly this lane's: the page still posts the film's kind and   plays the element.
     - 2026-12-22, #2332: helperfilm 7 ok, 1 FAIL (25 of 30 drawn). **6b-3b**: 584 frames, 0 errors.   **6b-14e**: 85 frames, 1.7 fps, 76.4 Hz. **6b-11-13**: second open 0.3 s, device lost back 1.3 s, the   control FAILs (0.99 levels against a bar of 0.5).
     - 2026-12-25, #2332: FAIL. 5.0 fps at 7.5 Hz, 0 errors, `film.helper` `{}`, decoderDrops 3014, grab   centre (141, 78, 12) against the film's (48, 192, 96), 114 levels off, bar 24.
+    - 2026-12-17, #2035: films, pours and bitmap pictures stay on the page in page mode (said once   a type in the console) until they cross as IOSurfaces.
+    - 2026-12-19, #2035: the cloud half is done (this PR); the item stays open until the MBP reading in   docs/plan/needs/13-native-6b-3-film-mbp.md lands, and that PR ships it.
+    - 2026-12-19, #2035: the helper's `skipped` (named, never drawn) leaves out frames named while the   film was off (`skippedOff`), but frames named while a lost device was being rebuilt still mostly   land in `skipped` (the cloud run: 25 skipped, 1 counted as lost), because the helper's own   device-lost signal resolves after the worker has already closed most of them. The check asserts   only deltas over windows with no loss, and the MBP's 60 s reading has none, so the drop count   it asks for is clean; split them properly if a soak with losses needs the number.
+    - 2026-12-19, #2035: the Swift was written in the cloud and never built; whether an   AVPlayerItemVideoOutput pool honours `kIOSurfaceIsGlobal`, so that the helper's IOSurface lookup by   id finds it, is the first thing the MBP reading answers (docs/plan/needs/13-native-6b-3-film-mbp.md).
+    - 2026-12-19, #2035: The harness's `--film` flag still wins over the follower when both are given.   Phone: none; this is the Mac app's own path and the phone never sees `macFingers`.
+    - 2026-12-19, #2035: the page no longer copies film frames under the door, so the desk's   film on the Metal plate is wholly this lane's: the page still posts the film's kind and   plays the element.
+    - 2026-12-22, #2035: helperfilm 7 ok, 1 FAIL (25 of 30 drawn). **6b-3b**: 584 frames, 0 errors.   **6b-14e**: 85 frames, 1.7 fps, 76.4 Hz. **6b-11-13**: second open 0.3 s, device lost back 1.3 s, the   control FAILs (0.99 levels against a bar of 0.5).
+    - 2026-12-25, #2221: FAIL. 5.0 fps at 7.5 Hz, 0 errors, `film.helper` `{}`, decoderDrops 3014, grab   centre (141, 78, 12) against the film's (48, 192, 96), 114 levels off, bar 24.
   - **13-native-6b-3d** (M, open): 10-bit and HDR films (`kCVPixelFormatType_64RGBAHalf` → `rgba16float`) for the XDR
     and projector shows; today the output asks for 8-bit BGRA.
     - 2026-12-23, #2046: (HDR film surfaces) is not in this PR: the pool is 8-bit BGRA. A 10-bit pool   wants the helper's film texture format to follow it.
@@ -198,6 +215,7 @@ Part 2 of 2 of §60. The section starts in [`60-native-app.md`](60-native-app.md
     thumbnail, not for a page-drawn show. If the page plate ever shows a window full time, hand
     it the IOSurface through WebGPU's shared texture instead.
   - 2026-12-17, #2332: the Metal reading of the new lines waits on the MacBook Pro   (docs/plan/needs/13-native-6b-5-enginehelper-mbp.md).
+  - 2026-12-17, #2035: the Metal reading of the new lines waits on the MacBook Pro   (docs/plan/needs/13-native-6b-5-enginehelper-mbp.md).
 - **13-native-6b-14c** (S, open): page zoom other than 1 breaks "a CSS px is a point"; the box
   needs `devicePixelRatio / backingScale` folded in, or zoom held at 1 while Metal draws.
 
@@ -215,6 +233,8 @@ Part 2 of 2 of §60. The section starts in [`60-native-app.md`](60-native-app.md
   - 2026-12-21, #2097: (tools part): tools on the always-on Mac done and its Dawn cache warm; the 20-minute cold   build is paid once per Dawn version, not per release. The MacBook Pro's runner also carries   `owner-mac`: read the same day, its `.path` starts with the Homebrew prefix and finds cmake   4.5.1, go 1.27.5 and ninja 1.13.2, so a release job that lands there builds Dawn too.
   - 2026-12-19, #2332: still open, and now what stands between a release and this default:   cmake, ninja and go on the release Mac.
   - 2026-12-21, #2332: (tools part): tools on the always-on Mac done and its Dawn cache warm; the 20-minute cold   build is paid once per Dawn version, not per release. The MacBook Pro's runner also carries   `owner-mac`: read the same day, its `.path` starts with the Homebrew prefix and finds cmake   4.5.1, go 1.27.5 and ninja 1.13.2, so a release job that lands there builds Dawn too.
+  - 2026-12-19, #2035: still open, and now what stands between a release and this default:   cmake, ninja and go on the release Mac.
+  - 2026-12-21, #2035: (tools part): tools on the always-on Mac done and its Dawn cache warm; the 20-minute cold   build is paid once per Dawn version, not per release. The MacBook Pro's runner also carries   `owner-mac`: read the same day, its `.path` starts with the Homebrew prefix and finds cmake   4.5.1, go 1.27.5 and ninja 1.13.2, so a release job that lands there builds Dawn too.
 
 - **13-native-6b-6a** *(Claude Code; S, mac: mbp)* `enginehelper`'s control line is red on Metal:
   Lamp Warmth set to its own value, a desk patch and a clock ping leave one block 1.21 levels from
@@ -236,6 +256,7 @@ Part 2 of 2 of §60. The section starts in [`60-native-app.md`](60-native-app.md
   - 2026-12-23, #2097: — A projector open while the page reloads is a Mac reading:   docs/plan/needs/13-native-6b-14k-mac.md.
   - 2026-12-21, #2332: with no reload, an open projector window no longer has a reload to   follow; whether it picks up the page's own plate is part of the owed reading.
   - 2026-12-23, #2332: — A projector open while the page reloads is a Mac reading:   docs/plan/needs/13-native-6b-14k-mac.md.
+  - 2026-12-21, #2035: with no reload, an open projector window no longer has a reload to   follow; whether it picks up the page's own plate is part of the owed reading.
 
 - **13-native-6b-11a** (S, open): `npm run enginehelper` on the MacBook Pro, 31 ok, 2 FAIL: "a grab
   reads the plate from surfaces an import's way (no COPY_SRC): … again after 1 wall frames (bar 4)"
@@ -249,6 +270,7 @@ Part 2 of 2 of §60. The section starts in [`60-native-app.md`](60-native-app.md
   needs a Swift event of its own (a cancelable `chromaglass:preview-taken-back`, or the same
   event with a `detail.plate`); the page side already has the 'draft' case.
   - 2026-12-25, #2332: no longer waits on anything: 14j is on main.
+  - 2026-12-25, #2286: no longer waits on anything: 14j is on main.
 
 - **13-native-6b-29c** (S, Claude, open) why IOSurface 280 was gone at open. The app names the
   surfaces it made in the `open` it holds for the page; if the box changed size while the open
@@ -266,6 +288,7 @@ Part 2 of 2 of §60. The section starts in [`60-native-app.md`](60-native-app.md
 - **13-native-6b-29e** (S, Claude, open) a line thrown on outside `engineIn`'s try (the stdin
   chain's own `{ error }`) can leave an open unanswered without the word; 29b's watchdog covers it.
   - 2026-12-25, #2332: covered by 29b's watch, as its entry said: an open left without the word by   a throw outside the lane's own catch is ended after 30 s.
+  - 2026-12-25, #2292: covered by 29b's watch, as its entry said: an open left without the word by   a throw outside the lane's own catch is ended after 30 s.
 
 - **13-native-6b-29f** (S, Claude, open) a Preview's helper whose open failed idles until the
   page's next `open` retires it; retiring it at once would free its memory sooner.

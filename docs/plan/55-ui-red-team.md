@@ -50,6 +50,8 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
   - 2026-12-22, #2097: already shipped in `#1706` (`scripts/deskreachDeck.mjs:180-266`), which deleted `docs/plan/needs/55-4a-deskintro-check.md`; `docs/plan/55-ui-red-team.md` still lists it open.
   - 2026-12-22, #2332: already shipped in `#1706` (`scripts/deskreachDeck.mjs:180-266`), which deleted `docs/plan/needs/55-4a-deskintro-check.md`; `docs/plan/55-ui-red-team.md` still lists it open.
   - 2026-12-24, #2332: the desk hint's line is in `scripts/deskreachDeck.mjs` (run by `npm run deskreach`): drawn inside the preview, gone at the first press, drawn again on starts 2 and 3, gone on the 4th.
+  - 2026-12-22, #2035: already shipped in `#1706` (`scripts/deskreachDeck.mjs:180-266`), which deleted `docs/plan/needs/55-4a-deskintro-check.md`; `docs/plan/55-ui-red-team.md` still lists it open.
+  - 2026-12-24, #2125: the desk hint's line is in `scripts/deskreachDeck.mjs` (run by `npm run deskreach`): drawn inside the preview, gone at the first press, drawn again on starts 2 and 3, gone on the 4th.
 - **55-6** *(S, Claude; 18)* *No upgrade card over the desk during a show.* The run-locally
   card rises over the desk when the frame governor steps down, for any tier below Pro on the
   hosted site (`RunLocallyCard.tsx:46-48`, mounted at `App.tsx:2562`). That is mid-set, the
@@ -97,6 +99,7 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
 - **55-20e** (S, open): `crash.mjs` reads two lines red, not skipped, with no WebGPU at all: "a line said where the engine runs… lands in the page's log, with the engine's snapshot" (the snapshot's engine is "none") and "it names the engine's GPU, wherever the engine runs" (null). Before and after this change alike. On the Mac they have an engine and pass; in a cloud session they are a standing red that a reader has to know to ignore. They want a skip with the reason, as their neighbours have. [S, checks]
 
 - **55-20f** (S, open): `crash.mjs` cannot run whole on software WebGPU that presents. A frame takes about three seconds there, the panel-fault lines' 5 s waits and the recovery's 15 s wait time out, and one timeout is uncaught and ends the run. Its `'the plate draws'` gate is also Mac-only, so with `PW_PRESENT=1` a plate that never draws skips the old device-loss sections where the new ones fail by name. [M, checks]
+  - 2026-12-26, #2390: (2026-12-26, no code changed): blocked on the check-authoring lane (`AGENTS.md`, `docs/handoff.md`, and `feed-COMMON.txt` keep writing and changing checks with Claude Code, and `55-20f` at `docs/plan/55-ui-red-team.md:99` touches only `scripts/crash.mjs`, registered in `scripts/checks.json:9188-9224` as `"The black box"` and `"The black box with the engine in its worker"`, with no `src/` change). Still open on `origin/main` (`6343bede8`), untouched by #2246, #2254, and #2352: line 154 gates `'the plate draws'` on `black || process.platform === 'darwin'` rather than `mustDraw` (line 695: `darwin` or `PW_WEBGPU && PW_PRESENT`), while lines 212/228/229 (`5000` ms panel-fault waits, caught), line 281 (`15_000` ms recovery wait, caught), and unguarded `waitForFunction`/`click` waits (`130`, `529`, `536`, `544`, `563`, `733`, `770`, `854`) still stand. Cleared by Claude Code adjusting `scripts/crash.mjs`'s waits, handling the uncaught timeout, and aligning line 154 with `mustDraw` (with `check-skeptic` control runs); real-GPU Mac readings for `55-20` remain tracked in `docs/plan/needs/55-20-crash-mac.md`.
 
 - **55-20g** (S, open): The report has no picture on a slow plate. Its screenshot gets two seconds; at one frame in three seconds it is always null (fourteen reports over 108 s, none with a picture). A report from a machine that is crawling, which is when one is sent, carries no frame. [S]
 - **55-21** *(M, Claude guard; 9)* *Tier locks from one table.* Prices are typed in about 14
@@ -124,6 +127,8 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
   - 2026-12-24, #2097: Electron only (the desk stays in view when the projector is unplugged). With the   shows on the native app its reading moves to 54r-0e; it leaves the set with the groups   below.
   - 2026-12-19, #2332: Electron-only; stays in S until the 12-30 rehearsal, then leaves the set.
   - 2026-12-24, #2332: Electron only (the desk stays in view when the projector is unplugged). With the   shows on the native app its reading moves to 54r-0e; it leaves the set with the groups   below.
+  - 2026-12-19, #2035: Electron-only; stays in S until the 12-30 rehearsal, then leaves the set.
+  - 2026-12-24, #2089: Electron only (the desk stays in view when the projector is unplugged). With the   shows on the native app its reading moves to 54r-0e; it leaves the set with the groups   below.
 - **55-23** *(M, Claude; 8)* *The native app keeps the plate up when its helper fails.*
   After five failed restarts of the show server it shows a modal and quits
   (`AppDelegate.swift:55-57,86-97`); a crashed page reloads silently, closing the Metal wall

@@ -45,3 +45,7 @@ Left from it, so none of it is lost:
   asks it at, unseen while `holeline` threw on its rim check. Held now by
   `airShare` (air × `AIR_WALL` 12, clamped; `wgsl/plateSlope.ts`): 0.30 levels, the
   pool's rim beside a hole kept at the control's 27.69. `npm run holeline`.
+
+## 33q. Fewer beads, and the oil in the dye's place (asked 2026-11-26)
+
+- **33q-6** — **Shipped** 2026-12-26, #2377 (`docs/plan/log/2026-12/26-33q-6-quiet-air.md`). the air a look lays is a few tiny balls, never a white disc (shipped here).

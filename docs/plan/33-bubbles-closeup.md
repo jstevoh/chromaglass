@@ -198,3 +198,12 @@ looks), the bead field held 60 + 360 x Beads, 125 at the default 0.18, 312 at Ma
   0.15 to 0.65, so a song's designed show puts air back into a galaxy or a gel. The real one
   is a stage that scales the look's own air (none stays none), not an absolute amount; it
   changes what `listen` asks of a chorus, so it is the owner's call.
+  - 2026-12-26, #2377: the amounts a designed song and the built-in shows ask for are cut to the quiet part of   the dial. They are still absolute, so a song's show still puts a few tiny bubbles into a look   that has none; scaling the look's own air is still open and still the owner's call.
+
+- **33q-7** past Bubbles 0.3 the law opens by a smooth curve chosen for the dial's feel, not
+  derived from anything; what sets how much air a real clock-glass sandwich traps is how fast
+  the top glass closes and how much liquid is under it, and that is not modelled.
+
+- **33q-8** Bubbles turned down by hand from 1 to 0.2 leaves the large bubbles already laid (up to
+  22 mm where the flow gathers them, 2.7 mm stirred) until they reach the rim. Drain, a new look or
+  Bubbles at 0 clears them. A real plate would keep them too; whether the dial should is the owner's call.
