@@ -15,7 +15,7 @@ import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import { sanitizePatch } from './sanitizeSettings.ts';
 import { macroZoomForScale, migrateLegacyScale, plateScaleOf, scaleZoomOf } from './plateScale.ts';
 import { withStirCordOnce } from './stir.ts';
-import { withBeatHandsOnce, withMusicCordsOnce } from './musicCords.ts';
+import { withAirCordOnce, withBeatHandsOnce, withMusicCordsOnce } from './musicCords.ts';
 import type { ShowSequence, ShowStage, StageSectionTarget } from './sequencer';
 import type { SectionKind } from './songShows';
 import { parseSongRef, type SongRef } from './songRef';
@@ -78,7 +78,15 @@ export const USER_PRESETS_KEY = 'chromaglass-user-presets';
   saved with, a level-following hand included, since by then one is a hand
   the owner chose.
 */
-export const PRESET_VERSION = 5;
+/*
+  And 6 since the kick's bubbles became a cord (PLAN 38x-1). Until then
+  stepDish read the kick and Sound Drive outside any cord, so pulling every
+  cord still blew bubbles; now every look with a bloom cord carries an air
+  cord riding Sound Drive. Read before version 6, a saved look gains that
+  cord once if it carries a bloom cord (`withAirCordOnce`); from 6 on it
+  keeps what it was saved with, pulled out included.
+*/
+export const PRESET_VERSION = 6;
 
 export interface UserPreset {
   format: typeof PRESET_FORMAT;
@@ -207,7 +215,7 @@ export function upgradeSaved(p: UserPreset): UserPreset {
  * was saved at (PRESET_VERSION says why each step): Thin Gap on if it was
  * off only as the old default, the music's stir cord if it was saved
  * before there was one (3), and the music's other cords likewise (4), moved
- * onto the beat (5). A
+ * onto the beat (5), and the kick's air cord (6). A
  * look saved at this version comes back untouched.
  */
 function readAsNow(version: unknown, settings: VisualizerSettings): VisualizerSettings {
@@ -217,6 +225,7 @@ function readAsNow(version: unknown, settings: VisualizerSettings): VisualizerSe
   if (!(v >= 3) && s && typeof s === 'object') s = withStirCordOnce(s, DEFAULT_SETTINGS.turbulenceScale, DEFAULT_SETTINGS.audioImpact);
   if (!(v >= 4) && s && typeof s === 'object') s = withMusicCordsOnce(s);
   if (!(v >= 5) && s && typeof s === 'object') s = withBeatHandsOnce(s);
+  if (!(v >= 6) && s && typeof s === 'object') s = withAirCordOnce(s);
   return s;
 }
 

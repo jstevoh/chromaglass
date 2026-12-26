@@ -276,7 +276,7 @@ export type PatchSource = 'room' | 'film' | 'sound' | 'bands' | 'hits' | 'notes'
  * with no area does it to the whole plate, whose bottles are the look's dyes.
  * A cord aimed at an area can take nothing else.
  */
-export type AreaTarget = 'areaHeat' | 'areaStir' | 'areaPour' | 'areaHue' | 'areaPress';
+export type AreaTarget = 'areaHeat' | 'areaStir' | 'areaPour' | 'areaHue' | 'areaPress' | 'areaAir';
 
 /**
  * A dial a cord can ride as a master (PLAN 38v-1, lib/areaCords.ts
@@ -292,7 +292,7 @@ export type CordMaster = 'audioImpact' | 'kickBloom';
  * it. Absent on every other cord.
  */
 /** The music's hands, by what each did (lib/musicCords.ts); the list is what a file may name. */
-export const MUSIC_ROLES = ['pulse', 'heat', 'press', 'bloom', 'stream', 'swell', 'bottle', 'dose'] as const;
+export const MUSIC_ROLES = ['pulse', 'heat', 'press', 'bloom', 'stream', 'swell', 'bottle', 'dose', 'air'] as const;
 export type MusicRole = typeof MUSIC_ROLES[number];
 
 /**

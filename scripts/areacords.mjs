@@ -373,7 +373,7 @@ const DT = 1 / 60;
     check('an area cord on a dragged band reads alike held and made new every frame, as a look fade makes it (and the old path, handed no range, stays silent)',
       held > 0.9 && Math.abs(fresh - held) < 0.02 && old < 0.1, `peak ${held.toFixed(3)} held, ${fresh.toFixed(3)} new each frame; old path ${old.toFixed(3)}`);
   }
-  check('the patch bay offers the hand\'s five acts', AREA_TARGETS.map(t => t.key).join() === 'areaHeat,areaStir,areaPour,areaHue,areaPress');
+  check('the patch bay offers the hand\'s six acts', AREA_TARGETS.map(t => t.key).join() === 'areaHeat,areaStir,areaPour,areaHue,areaPress,areaAir');
 }
 
 // ── 2b. Colour that answers the music (PLAN 25i) ─────────────────────

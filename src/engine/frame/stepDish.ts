@@ -50,7 +50,7 @@ import type { PlateKick } from '../../lib/plateKick';
 export function makeStepDish(refs: StepRefs) {
   const {
     c01, fluidsRef, noise2D, drainFrameRef, harmonyRef, areasOf, bubblesRef, beadsRef, rockRef,
-    coverRef, externalTiltRef, handTiltRef, areaKicksRef, isActiveRef, musicBubblesRef, musicDropsRef, barGridRef,
+    coverRef, externalTiltRef, handTiltRef, areaKicksRef, isActiveRef, musicBubblesRef, musicDropsRef, musicAirRef, barGridRef,
     accentRef, beadFrameRef
   } = refs;
   return (simStep: number, simStepS: number, time: number, currentSettings: VisualizerSettings, currentAudioData: { bass: number } | null, kickNow: boolean, plateKick: PlateKick): void => {
@@ -215,19 +215,32 @@ export function makeStepDish(refs: StepRefs) {
           its own.
         */
         const impactNow = currentSettings.audioImpact ?? 0.45;
-        const drive = Math.min(1, Math.max(0, impactNow) / 0.45);
+        // Driven by the air cord stepped in stepMusic (PLAN 38x-1): pulled, drive is 0 and no bubbles rise.
+        const air = musicAirRef.current;
+        const drive = air.drive;
         const mb = musicBubblesRef.current;
-        mb.impact = impactNow; mb.drive = drive; mb.amount = bubbleAmt;
+        mb.impact = impactNow; mb.amount = bubbleAmt;
         const drops = musicDropsRef.current;
         const hasDrops = drops.length > 0;
-        if (currentAudioData && room && (hasDrops || (drive === 0 && onset))) mb.chances++;
+        if (currentAudioData && (hasDrops || air.fired || onset)) mb.drive = drive;
+        if (currentAudioData && room && (hasDrops || air.fired || (drive === 0 && onset))) mb.chances++;
         // A chance a slug (its drops are this step's alone, stepMusic.ts), not a sixtieth's: 46e-7's sixtieth halved the air at 120 (sim/musicAir.ts, PLAN 46e-7c).
         const kickAir = !!currentAudioData && room && hasDrops && musicAirRolls(DICE.music, bubbleAmt, drive);
-        if (kickAir) {
+        const airNoDrop = !hasDrops && !!currentAudioData && room && air.fired && musicAirRolls(DICE.music, bubbleAmt, drive);
+        if (kickAir || airNoDrop) {
           mb.kicks++;
-          const drop = DICE.music.pick(drops)!;
-          const bx = Math.round(drop.x);
-          const by = Math.round(drop.y);
+          let bx: number, by: number;
+          if (hasDrops) {
+            const drop = DICE.music.pick(drops)!;
+            bx = Math.round(drop.x);
+            by = Math.round(drop.y);
+          } else {
+            // No slug fell this step (e.g. an air cord moved to the snare): rise within the cord's reach, inside the rim.
+            const ang = DICE.music.float() * Math.PI * 2;
+            const rad = Math.sqrt(DICE.music.float()) * Math.max(0, Math.min(air.r, GRID_SIZE * 0.5 - 2));
+            bx = Math.max(2, Math.min(GRID_SIZE - 3, Math.round(air.x + Math.cos(ang) * rad)));
+            by = Math.max(2, Math.min(GRID_SIZE - 3, Math.round(air.y + Math.sin(ang) * rad)));
+          }
           // Half a millimetre of radius for most, a few to 3 mm on a hard bass: balls that bend the dye under them, the odd pancake (bubbles.ts `spawn`, 2026-12-22; they were 2 to 8 mm, every one a blot).
           bubbles.spawn(bx, by, (0.45 + bass01 * 0.5) * GRID_SCALE, 2 + DICE.music.int(3), 3 * GRID_SCALE);
         }

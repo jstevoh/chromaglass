@@ -112,6 +112,7 @@ export const AREA_TARGETS: readonly { key: AreaTarget; label: string; plate: str
   { key: 'areaPour', label: 'Pour here', plate: 'Pour', hint: 'dye, or liquid from a dropper, from the bottles' },
   { key: 'areaHue', label: 'Bottle here', plate: 'Bottle', hint: 'which bottle pours next' },
   { key: 'areaPress', label: 'Press here', plate: 'Press', hint: 'a palm pressing the glass down on the liquid' },
+  { key: 'areaAir', label: 'Air here', plate: 'Air', hint: 'bubbles released into the liquid on a hit' },
 ];
 const AREA_TARGET_KEYS: ReadonlySet<string> = new Set(AREA_TARGETS.map(t => t.key));
 export const isAreaTarget = (s: unknown): s is AreaTarget => typeof s === 'string' && AREA_TARGET_KEYS.has(s);
@@ -189,7 +190,7 @@ export const CORD_MASTERS: readonly { key: CordMaster; label: string }[] = [
  * reads the settings and the passage), and Bass Boost as the kick's gain
  * (`kickBoost` below; not a master a cord names, so not in CORD_MASTERS).
  */
-export type MasterGains = Partial<Record<CordMaster, number>> & { bassBoost?: number };
+export type MasterGains = Partial<Record<CordMaster, number>> & { bassBoost?: number; airDrive?: number };
 /*
   Bass Boost on the kick (PLAN 19ak-48). The slider is a gain on every hand
   that reads the bass (PLAN 27g, `npm run bassboost`): the reading taken back
@@ -214,6 +215,27 @@ export function masterGain(m: SceneMapping, gains: MasterGains | undefined): num
   if (!m.masters || m.masters.length === 0) return 1;
   let g = 1;
   for (const k of m.masters) {
+    const v = gains?.[k];
+    g *= Number.isFinite(v) ? Math.max(0, v as number) : 1;
+  }
+  return g;
+}
+
+/**
+ * Sound Drive for an `areaAir` cord without `sound.passage` (PLAN 38x-1).
+ * Pre-cord kick bubbles read `Math.min(1, audioImpact / 0.45)` directly, not
+ * the passage-scaled `musicHands`, so during `simulatedMusic`'s verse/break
+ * after a chorus (where `passage` dips to ~0.46) using `audioImpact` dropped
+ * `drive` from 1 to 0.565 and cut Classic's release share from ~45% to 20% in
+ * `npm run kickbubbles`.
+ */
+function airMasterGain(m: SceneMapping, gains: MasterGains | undefined): number {
+  if (!m.masters || !m.masters.includes('audioImpact')) return masterGain(m, gains);
+  const raw = gains?.airDrive;
+  if (!Number.isFinite(raw)) return masterGain(m, gains);
+  let g = Math.max(0, raw as number);
+  for (const k of m.masters) {
+    if (k === 'audioImpact') continue;
     const v = gains?.[k];
     g *= Number.isFinite(v) ? Math.max(0, v as number) : 1;
   }
@@ -444,6 +466,13 @@ export interface LayOptions {
 /** Where the press of this step's strongest Press act is (38v-1), or null with none on. */
 export interface PressAt { x: number; y: number; r: number; depth: number }
 
+/**
+ * The strongest Air act that opened this step (PLAN 38x-1), handed from
+ * `stepMusic` to `stepDish` so the bubbles read the cord's hit, Sound Drive
+ * and reach without reading the sound outside the patch bay.
+ */
+export interface AirAt { drive: number; fired: boolean; x: number; y: number; r: number }
+
 /** What of a plate an area's acts are laid through: the visualizer's FluidSimulation has all three. */
 export interface AreaFluid {
   addTemp(x: number, y: number, kelvin: number): void;
@@ -563,6 +592,10 @@ export class AreaHands {
   t = 0;
   /** The press the last `lay` asked for (the strongest Press act), or null: the caller lays it on the glass. */
   pressAt: PressAt | null = null;
+  /** The air release the last `lay` asked for (the strongest Air act that opened), or null (PLAN 38x-1). */
+  airAt: AirAt | null = null;
+  /** The one AirAt `lay` writes in place (no object a step), `airAt` pointing at it or null. */
+  private readonly air: AirAt = { drive: 0.5, fired: false, x: 0.5, y: 0.5, r: 0.5 };
   /** The one PressAt `lay` writes in place (no object a step), `pressAt` pointing at it or null. */
   private readonly press: PressAt = { x: 0, y: 0, r: 0, depth: 0 };
   /** The places pressed this step, `SPOT_NUMS` a place (x, y, reach, the depths summed): where palms on one spot add. Written in place, no object a step. */
@@ -691,8 +724,17 @@ export class AreaHands {
           const opened = gate.fires > before;
           // A gated paddle turns back on each hit: a hand folding, not a motor.
           if (m.setting === 'areaStir' && isGated && opened && before > 0) s.dir = -s.dir;
-          const g = isGated ? masterGain(m, masters) * kickBoost(m, masters) : 1;
-          hit = m.setting === 'areaPour' && opened ? Math.abs(depth) * Math.max(0, reading ?? 0) * g : 0;
+          const g = isGated ? (m.setting === 'areaAir' ? airMasterGain(m, masters) : masterGain(m, masters)) * kickBoost(m, masters) : 1;
+          /*
+            A pour scales its slug by the hit's strength, while air scales only
+            by the cord's depth and masters (PLAN 38x-1): real kick onsets from
+            HitSource cross threshold 0.3 at ~0.5–0.9, so multiplying air by
+            reading dropped drive at Audio Impact 0.55 to 0.625 in kickbubbles
+            and cut Classic's kick-bubble share from ~45% to 18%.
+          */
+          hit = opened
+            ? (m.setting === 'areaAir' ? Math.abs(depth) * g : m.setting === 'areaPour' ? Math.abs(depth) * Math.max(0, reading ?? 0) * g : 0)
+            : 0;
           drop = Math.min(1, hit);
           amount = v * depth * g;
         }
@@ -798,6 +840,7 @@ export class AreaHands {
     this.acts.length = 0;
     this.t = 0;
     this.pressAt = null;
+    this.airAt = null;
     if (this.layers) for (const h of this.layers.values()) h.forget();
   }
 
@@ -891,7 +934,8 @@ export class AreaHands {
   lay(sink: AreaSink, size: number, dt: number, colour: (area: PlateArea, k: number) => { r: number; g: number; b: number }, fill = 0, opts: LayOptions = {}): void {
     const held = pourRoomOf(fill), hit = hitRoomOf(fill);
     let press: PressAt | null = null;
-    const pressOut = this.press, acts = this.acts, nums = this.nums;
+    let air: AirAt | null = null;
+    const pressOut = this.press, airOut = this.air, acts = this.acts, nums = this.nums;
     const spot = this.spot;
     let spots = 0;
     for (let i = 0; i < acts.length; i++) {
@@ -944,6 +988,22 @@ export class AreaHands {
             else spot[q + 3] = Math.min(PRESS_MAX, spot[q + 3] + depth);
             if (!press || spot[q + 3] > press.depth) { pressOut.x = cx; pressOut.y = cy; pressOut.r = R; pressOut.depth = spot[q + 3]; press = pressOut; }
           } else if (!press || depth > press.depth) { pressOut.x = cx; pressOut.y = cy; pressOut.r = R; pressOut.depth = depth; press = pressOut; }
+        }
+        continue;
+      }
+      if (a.target === 'areaAir') {
+        const h = a.hit ?? a.drop;
+        if (h > 0) {
+          /*
+            The music's air cord is laid at depth 0.5 (like every music cord
+            at 1x), and Sound Drive's master is already audioImpact / 0.45.
+            Multiplying by 2 and capping at 1 keeps 1x at drive 1, 0.2 at
+            0.2 / 0.45, and half depth at 0.5, matching today's bubble odds.
+          */
+          const d = Math.min(1, h * 2);
+          if (!air || d > air.drive) {
+            airOut.drive = d; airOut.fired = true; airOut.x = cx; airOut.y = cy; airOut.r = R; air = airOut;
+          }
         }
         continue;
       }
@@ -1034,6 +1094,7 @@ export class AreaHands {
       }
     }
     this.pressAt = press;
+    this.airAt = air;
   }
 }
 

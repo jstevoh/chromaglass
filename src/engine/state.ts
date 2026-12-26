@@ -65,7 +65,7 @@ import { BeadField } from '../lib/beads';
 import { ChemistryField } from '../lib/chemistry';
 import { SCENE_LATTICE } from '../lib/sceneSense';
 import { PatchBay } from '../lib/sceneMap';
-import { AreaHands, type AreaSink, type MasterGains } from '../lib/areaCords';
+import { AreaHands, type AirAt, type AreaSink, type MasterGains } from '../lib/areaCords';
 import { BackLook } from '../lib/backLook';
 import { SoundLearn } from '../lib/soundLearn';
 import { SongShape, type SongEvent } from '../lib/songShape';
@@ -414,6 +414,8 @@ export function makeEngineState() {
   const bzSeedAtRef = box(0);
   /** Drop sites poured by music cords this step, for Oguz-Prosperetti air entrainment (38u-13). */
   const musicDropsRef = box<{ x: number; y: number }[]>([]);
+  /** The strongest air cord opening this step, handed from stepMusic to stepDish (PLAN 38x-1). */
+  const musicAirRef = box<AirAt>({ drive: 0, fired: false, x: 0, y: 0, r: 0 });
   const liesSeedAtRef = box(0);
   const loudnessRef = box(0);
   /** The music's level over the last half minute, for Evolve's hands (lib/slowEvolve.ts). */
@@ -660,7 +662,7 @@ export function makeEngineState() {
     selfHealsRef, plateKeptRef, liquidRingRef, gridCapRef, plateTsRef, aimDragRef, aimProbeRef, isMouseDownRef,
     mousePosRef, lastMousePosRef, strokeLastRef, blowDirRef, blowStepsRef, remoteHandsRef,
     extraHandsRef, primaryTouchRef, pinchRef, simulationTimeRef, lastTimeRef, beatClockRef,
-    tempoMulRef, bzSeedAtRef, musicDropsRef, liesSeedAtRef, loudnessRef, evolveLoudRef, kickRef,
+    tempoMulRef, bzSeedAtRef, musicDropsRef, musicAirRef, liesSeedAtRef, loudnessRef, evolveLoudRef, kickRef,
     kickCountRef, heardKicksRef, musicBubblesRef, soundLearnRef, songShapeRef, hitSourceRef,
     melodyWalkRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef, songEventsRef,
     songSeqRef, songClockRef, barGridRef, accentRef, phrasingRef, phraseRef, lastFloodRef,

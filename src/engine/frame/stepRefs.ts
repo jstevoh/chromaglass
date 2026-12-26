@@ -19,7 +19,7 @@
 import type { HandTool } from '../../sim/tools';
 import type { Box } from '../types';
 import type { Emit } from '../inbox';
-import type { AreaHands, AreaSink, LayOptions } from '../../lib/areaCords';
+import type { AirAt, AreaHands, AreaSink, LayOptions } from '../../lib/areaCords';
 import type { BarGrid, Accent } from '../../lib/barGrid';
 import type { BeadField } from '../../lib/beads';
 import type { BlowDir } from '../../lib/blowAim';
@@ -121,6 +121,7 @@ export interface StepRefs {
   beatClockRef: Box<BeatClock>;
   musicBubblesRef: Box<{ chances: number; kicks: number; held: number; impact: number; drive: number; amount: number; }>;
   musicDropsRef: Box<{ x: number; y: number; }[]>;
+  musicAirRef: Box<AirAt>;
   songShapeRef: Box<SongShape>;
   melodyQueueRef: Box<MelodyDrop[]>;
   melodyLineRef: Box<MelodyLine>;

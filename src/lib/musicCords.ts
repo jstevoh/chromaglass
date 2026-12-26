@@ -222,6 +222,7 @@ export function musicCordsFor(s: Partial<VisualizerSettings>, areas: readonly Pl
     source: 'hits', feature: 'kickHit', setting: 'areaPour', depth: DEPTH, mode: 'gate', threshold: 0.3, attack: 0, release: 0.1,
     volume: BLOOM_VOL, drops: BLOOM_DROPS, size: areas ? 0.6 : 0.3, bottle: 2, masters: BLOOM, role: 'bloom',
   });
+  out.push(airCord());
   spread(mid, sound('mid', 'areaPour', 'stream', { depth: round(DEPTH * STREAM_SHARE), volume: STREAM_VOL, gain: round(100 / 70), size: 0.2, wander: areas ? 0.8 : 0.6, bottle: 1 }));
   spread(mid, sound('energy', 'areaPour', 'swell', { depth: round(DEPTH * STREAM_SHARE), volume: SWELL_VOL, size: 0.2, wander: areas ? 0.6 : 0.56, bottle: 3 }));
   /*
@@ -308,6 +309,28 @@ export function withBeatHandsOnce<T extends Partial<VisualizerSettings>>(setting
       return m;
     }),
   };
+}
+
+/** The kick's air on the beat (PLAN 38x-1): bubbles released where the kick's drops land, riding Sound Drive. */
+export function airCord(): SceneMapping {
+  return {
+    source: 'hits', feature: 'kickHit', setting: 'areaAir', depth: DEPTH, mode: 'gate',
+    threshold: 0.3, attack: 0, release: 0.1, masters: DRIVE, role: 'air',
+  };
+}
+
+/**
+ * A look saved before the kick's air became a cord (PLAN 38x-1,
+ * lib/userPresets.ts PRESET_VERSION 6): add the air cord once when the look
+ * carries a bloom cord and has no air cord yet. A look without a bloom cord
+ * (one saved with its music hands removed) is left untouched, and one read
+ * twice changes once.
+ */
+export function withAirCordOnce<T extends Partial<VisualizerSettings>>(settings: T): T {
+  const maps = Array.isArray(settings.sceneMappings) ? settings.sceneMappings : [];
+  if (maps.some(m => m.role === 'air')) return settings;
+  if (!maps.some(m => m.role === 'bloom')) return settings;
+  return { ...settings, sceneMappings: [...maps, airCord()] };
 }
 
 /** Is this cord one of the music's hands? */
@@ -403,7 +426,10 @@ export function withMusicRoute(settings: Partial<VisualizerSettings>, route: key
  * passage's loudness), Kick Bloom kept to its 0 to 4.
  */
 export function setMasters(out: MasterGains, s: Partial<VisualizerSettings>, sound: { passage?: number } | null): MasterGains {
-  out.audioImpact = musicHands(s.audioImpact ?? 0.45, sound?.passage);
+  const impact = Number.isFinite(s.audioImpact) ? (s.audioImpact as number) : 0.45;
+  out.audioImpact = musicHands(impact, sound?.passage);
+  // Unpassaged Sound Drive (impact / 0.45) for areaAir, matching pre-cord kick bubbles (PLAN 38x-1).
+  out.airDrive = Math.max(0, impact / 0.45);
   const kb = s.kickBloom;
   out.kickBloom = Number.isFinite(kb) ? Math.max(0, Math.min(4, kb as number)) : 1;
   // Bass Boost as the kick's gain (areaCords.ts kickBoost, PLAN 19ak-48), kept to the slider's travel as the bass's is.

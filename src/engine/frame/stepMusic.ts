@@ -52,7 +52,7 @@ export function makeStepMusic(refs: StepRefs) {
   const {
     fluidsRef, drainFrameRef, backDyesRef, harmonyOf, areasOf, areaDyeOf, layMelodyDrop,
     areaHandsRef, areaSinksRef, platesAreaRef, cordMastersRef, layOptsRef, musicSink, areaKicksRef,
-    activeLayerRef, isActiveRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef, musicDropsRef
+    activeLayerRef, isActiveRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef, musicDropsRef, musicAirRef
   } = refs;
   // Made once per stepMusic instance (PLAN 50c-7c-2, 50c-7c-3): these read only
   // destructured refs and step-scoped locals updated synchronously before
@@ -133,6 +133,10 @@ export function makeStepMusic(refs: StepRefs) {
       */
       if (isActiveRef.current && drainFrameRef.current === 0) {
         musicDropsRef.current.length = 0;
+        // Cleared before stepping hands so a pulled air cord leaves drive at 0 for stepDish (PLAN 38x-1).
+        const airOut = musicAirRef.current;
+        airOut.drive = 0;
+        airOut.fired = false;
         const cords = currentSettings.sceneMappings;
         if (cords && cords.length > 0) {
           const active = activeLayerRef.current;
@@ -164,6 +168,14 @@ export function makeStepMusic(refs: StepRefs) {
               hands.lay(sink, GRID_SIZE, simStepS, layColour, fill, opts);
               bassPressAt = hands.pressAt;
               pressPerLayer[li] = bassPressAt;
+              const airAt = hands.airAt;
+              if (airAt && airAt.drive > airOut.drive) {
+                airOut.drive = airAt.drive;
+                airOut.fired = airAt.fired;
+                airOut.x = airAt.x;
+                airOut.y = airAt.y;
+                airOut.r = airAt.r;
+              }
             }
           }
         }
