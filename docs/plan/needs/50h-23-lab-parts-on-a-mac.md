@@ -1,6 +1,7 @@
-# 50h-22: turn on the lab parts on a Mac, and read which agree
+# 50h-23: turn on the lab parts on a Mac, and read which agree
 Need: mac
-Item: 50h-22
+Mac: mbp
+Item: 50h-23
 Run: `gh variable set HOME_PARTS --body '{"owner-mac-b":["lab*"]}'`, then the nightly sweep
 Waits: about 865 of the lab's 900 minutes on GitHub's machines a full sweep, most of what a private repository would be billed for
 Added: 2026-12-26

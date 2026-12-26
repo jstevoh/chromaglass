@@ -20,15 +20,16 @@ have counted, and a red run again until green read as green. Each is closed and 
 The sweep has over a hundred jobs with both, and `culprit` and `standingreds` read only the first
 hundred: they read every page now, and look for a lab check on the Mac's job after Linux's.
 
-The switch is still off for the lab: a cloud session cannot set it (needs file 50h-22).
+The switch is still off for the lab: a cloud session cannot set it (needs file 50h-23).
 
 ## Found
-- **50h-22a**: a check in the lab whose bar is a time but is not marked `"home": "speed"` would be judged
-  on a faster machine once it agreed. The mark is a person's word; nothing reads a harness for it.
-- **50h-22b**: a Mac that goes offline after the probe leaves its lab jobs queued for up to a day and the
-  sweep open. True of the node parts too; with every lab part on one Mac it is 50 jobs, not one.
+- **50h-23** (M, open): the lab's checks draw on a Mac. The code is in; it is done when the switch has
+  been on for two sweeps and `labagreed.json` holds the checks that agree
+  (`docs/plan/needs/50h-23-lab-parts-on-a-mac.md`).
+- **50h-23a** (S, open): a check in the lab whose bar is a time but is not marked `"home": "speed"` would
+  be judged on a faster machine once it agreed. The mark is a person's word; nothing reads a harness for
+  it.
 
 ## Notes
-- **50h-22**: new. The code is in; it is done when the switch has been on for two sweeps and
-  `labagreed.json` holds the checks that agree.
+- **50h-20**: worth more now: with every lab part on one Mac it is up to 53 jobs left queued, not one.
 - **50h-4c**: now only for the browser parts.

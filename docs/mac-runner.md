@@ -226,7 +226,7 @@ queued parts off the Macs.)
 
 The lab's checks draw, and Linux draws them in software: about 900 minutes of GitHub's machines for
 the whole lab. On a Mac they draw on Metal, about thirty times faster on the eight timed so far
-(PLAN.md 50h-22). `lab*` in `HOME_PARTS` sends every lab part; a single part's name sends one:
+(PLAN.md 50h-23). `lab*` in `HOME_PARTS` sends every lab part; a single part's name sends one:
 
 ```bash
 gh variable set HOME_PARTS --body '{"owner-mac-b":["lab*"]}'
