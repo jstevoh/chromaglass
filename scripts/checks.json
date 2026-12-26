@@ -2100,7 +2100,7 @@
     {
       "name": "The show asks for its GPU for longer than Chrome refuses one",
       "shard": "logic",
-      "run": "npm run gpuladder -- --owed=last",
+      "run": "npm run gpuladder",
       "why": [
         "PLAN 54r-4f: the engine's own startDevice on a made clock and a made GPU.",
         "After two crashes close together Chrome refuses an adapter for 120.2 s;",

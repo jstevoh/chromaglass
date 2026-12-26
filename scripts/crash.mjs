@@ -713,7 +713,7 @@ try {
     // may be either, so both are the whole ladder.
     const ladder = await page2.evaluate(() => window.chromaglassDebug().crash.thisLoad().filter((e) => /no device yet after a loss/.test(e.msg))
       .flatMap((e) => Array(1 + (e.repeats ?? 0)).fill(/asking again in (\d+)s/.exec(e.msg)?.[1])).join(' '));
-    check('after the whole ladder, not before', /^(1 )?2 4 8 16 30 30 30$/.test(ladder), `asked again after ${ladder || 'nothing'} s`);
+    check('after the whole ladder, not before', /^(1 )?2 4 8 16 30 30 30 30$/.test(ladder), `asked again after ${ladder || 'nothing'} s`);
     const tryText = await page2.locator('[data-testid="gpu-retry"]').innerText({ timeout: 3000 }).catch(() => null);
     const reloadText = await page2.locator('[data-testid="gpu-reload"]').innerText({ timeout: 3000 }).catch(() => null);
     check('it offers Try again and Reload', tryText === 'Try again' && reloadText === 'Reload', `"${tryText}" and "${reloadText}"`);
