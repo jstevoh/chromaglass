@@ -99,7 +99,8 @@ The check names below are made by 61a-1 and 61b-1 and 61c-1; none exists yet.
   formats page its text.
 - **61b-3. Who made it.** *(S, Antigravity.)* Optional `by` and `about` in each file, shown
   when it is opened on the desk and the phone, kept through export and import, plain text only. Its owed
-  line (`npm run kit -- --owed=byline`) lands with 61a-1.
+  line (`npm run kit -- --owed=byline`) lands with 61a-1. Keeps
+  61e-2's reserved fields as it found them.
 - **61b-4. Examples.** *(S, Antigravity, after 61b-2.)* Two of each kind, with a line on what
   to change first.
 - **61b-5. The gallery.** *(M, Antigravity, after 61d-2.)* A folder in the public kit where
@@ -116,7 +117,7 @@ The check names below are made by 61a-1 and 61b-1 and 61c-1; none exists yet.
   attacks both. Pass (`npm run addons`): an endless loop, a memory grab and a flood each end
   with the show's frame rate unchanged and the reason in words.
 - **61c-2. The file and its dials.** *(M, Antigravity, after 61c-1.)* One file: a name, what
-  it does, up to eight dials, the script. Its dials on the desk and the phone, learnable by
+  it does, up to eight dials, the script, and 61e-2's fields. Its dials on the desk and the phone, learnable by
   MIDI like any other. Off when a show opens unless the set list turned it on.
 - **61c-3. Three starters.** *(M, Antigravity, after 61c-2.)* A held note turns the swirl; a
   drum hit drops dye at one place; the dish tilts slowly over a song. All through the guard.
@@ -136,8 +137,54 @@ The check names below are made by 61a-1 and 61b-1 and 61c-1; none exists yet.
   repository, npm, the omnibrains.org card. Before it, an ESP32 is plugged in once: the cloud
   can compile the two boards' code and cannot run it.
 
+## 61e. Makers who charge (asked 2026-12-26)
+
+The owner asked how people could charge for their add-ons. Of three steps, the owner chose
+the first, now: makers own what they make and sell it themselves, and no money passes through
+us. The other two stay ideas; the file format only keeps room for them.
+
+- **61e-1. The rules for makers.** *(S, Claude.)* `kit/MAKERS.md`: what is theirs, what we
+  ask, and that a file sold today can be copied. 61d-1 packs it, and 61a-9's page links to it.
+- **61e-2. Room for a lock.** *(S, Claude, inside 61a-1's contract; then 61b-2, 61b-3 and
+  61c-2 follow it.)* The same fields on every file a maker can share: `id` (never changes
+  between versions, so a key can name it), `version`, `by`, `about`, `terms` (the maker's own,
+  shown and never interpreted), and two reserved, `maker` (a public key) and `lock`. Only an
+  add-on must have `id` and `version`, so every old file still opens. Why now: an app already
+  out would open a locked file as if it were free, and no later version can take that back.
+  Pass: a file with a `lock` the app does not know is refused in plain words and never run;
+  `maker`, `terms` and `lock` come through an import and an export unchanged; no field widens
+  what the guard allows.
+- **61e-3. A line in the Terms.** *(S, Claude, on the owner's yes.)* `public/terms.html`
+  section 4 says recordings are the customer's and says nothing of looks or add-ons. One
+  sentence that they are the maker's too. Before 61d-2, because it is what a maker will check.
+- **61e-4. A lock a buyer's key opens.** *(Idea, not decided.)* The licence keys are already
+  signed, checked without a network and able to carry a bought pack (`server/license-key.js`,
+  45a-2), so a maker's own key could sign the same kind of thing. Works for an add-on's
+  script. Weak for a look: anyone who can open it can read its dials off the desk.
+- **61e-5. A shop that shares the money.** *(Idea, only if makers are already selling.)*
+
+**What the stores and Stripe say (read 2026-12-26; read them again before 61e-4 or 61e-5).**
+- [Apple](https://developer.apple.com/app-store/review/guidelines/) (3.1.1): a feature
+  unlocked inside an App Store app goes through Apple's purchase, and the app may not use its
+  own licence keys. Bought elsewhere is allowed if it is also sold inside (3.1.3b). Scripts
+  from other people are allowed (4.7), but we answer for all of them. The Mac app is sold
+  outside Apple's store, so none of this binds it.
+- [Google](https://support.google.com/googleplay/android-developer/answer/9858738): the same
+  for Play, except that an app which sells nothing may open what was
+  [paid for elsewhere](https://support.google.com/googleplay/android-developer/answer/10281818).
+  The US rules are changing under a court order.
+- So paid add-ons belong on the Mac and the web. The phone is a controller and the TV a
+  screen: neither sells one, unlocks one or links to a place that does.
+- [Stripe Managed Payments](https://docs.stripe.com/payments/managed-payments/eligibility),
+  the store planned in 54p-1, does not support Connect platforms, so it cannot pay makers.
+  61e-5 would need Stripe Connect as a second setup, where
+  [we would be the seller](https://docs.stripe.com/connect/marketplace): sales tax, refunds
+  and disputes for other people's work.
+
 ## Order
 
 61a-1 first and alone. Then 61a-2 and 61b-1 (Claude) beside 61a-4, 61a-5, 61a-7 and 61b-3
-(Antigravity), none of which waits on the other lane once 61a-1 is in. 61a-3, 61a-6, 61a-8, 61a-9, 61b-2 and
-61b-4 follow. 61c starts when 61a-2 is on main. 61d last. 21 items: 15 Antigravity, 6 Claude.
+(Antigravity), none of which waits on the other lane once 61a-1 is in. 61a-3, 61a-6, 61a-8,
+61a-9, 61b-2 and 61b-4 follow. 61c starts when 61a-2 is on main. 61d last. 61e-1 went in with
+this plan, 61e-2 is part of 61a-1, 61e-3 waits for the owner's yes and must be in before 61d-2;
+61e-4 and 61e-5 are not in the order. 26 items: 15 Antigravity, 9 Claude, 2 ideas.
