@@ -23,7 +23,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { extname, join, normalize, resolve } from 'node:path';
-import { hostname, networkInterfaces } from 'node:os';
+import { hostname } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { createSocket } from 'node:dgram';
@@ -35,6 +35,7 @@ import { ACCOUNT_SHOWS_PATH, createAccountShowsHandler } from './account-shows.j
 import { createServerLicenseManager, LICENSE_ACTIVATE_PATH, LICENSE_DEACTIVATE_PATH, LICENSE_INFO_PATH } from './server-license.js';
 import { createSignInHandoff, SIGNIN_HANDOFF_PATH } from './signin-handoff.js';
 import { LOOPBACK, isLaptop } from './laptop.js';
+import { ipv6Caller, lanAddresses, nearbyIpv6, watchLocalName } from './ownAddresses.js';
 import { createAssistantGuard, readAssistantMode } from './assistant.js';
 import { assistantLicensed, assistantRefusal, effectiveAssistantMode, writeAssistantSwitch } from './assistantLicence.js';
 import { serveMusicFile } from './assistantMusic.js';
@@ -108,7 +109,8 @@ const keyIs = (given, key) => timingSafeEqual(digest(given ?? ''), digest(key));
  * (or x-forwarded-for, behind another proxy); those headers are believed only
  * from loopback, where nothing but our own tunnel can be. Anyone else could
  * write them to pose as a fresh address at every guess. An IPv6 caller can
- * hold a whole /64, so it is counted by its /64.
+ * hold a whole /64, so it is counted by its /64, unless it is on this very link
+ * or network and asked straight (`ipv6Caller`, server/ownAddresses.js).
  */
 const clientAddress = (req) => {
   const direct = req.socket.remoteAddress ?? '';
@@ -116,12 +118,7 @@ const clientAddress = (req) => {
     ? req.headers['cf-connecting-ip'] ?? String(req.headers['x-forwarded-for'] ?? '').split(',')[0]
     : '';
   const a = String(forwarded || direct).trim().replace(/^::ffff:/, '').replace(/%.*$/, '').toLowerCase();
-  if (!a.includes(':')) return a;
-  const [head, tail = ''] = a.split('::');
-  const h = head ? head.split(':') : [];
-  const t = tail ? tail.split(':') : [];
-  const groups = a.includes('::') ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t] : h;
-  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':')}::/64`;
+  return a.includes(':') ? ipv6Caller(a, !forwarded && nearbyIpv6(a)) : a;
 };
 const WS_PATH = '/remote-ws';
 /**
@@ -167,11 +164,9 @@ if (!existsSync(DIST)) {
   process.exit(1);
 }
 
-const lanAddresses = () =>
-  Object.values(networkInterfaces())
-    .flat()
-    .filter((n) => n && n.family === 'IPv4' && !n.internal)
-    .map((n) => n.address);
+// The addresses and the name a phone or a wired iPad reaches this machine by:
+// server/ownAddresses.js, with why a name and not a number over a cable.
+const localName = watchLocalName();
 
 const handleAccountShows = createAccountShowsHandler();
 const licenseManager = createServerLicenseManager();
@@ -252,9 +247,11 @@ const handle = (req, res) => {
     res.writeHead(200, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store' });
     // The LAN addresses let the show print the URL a network display opens.
     // The keys go to the laptop alone: anyone on the Wi-Fi can ask this, and
-    // a key it gave them would be the key to the show.
+    // a key it gave them would be the key to the show. So does its name, often
+    // its owner's: this is also what the tunnel answers to the internet, and
+    // only the laptop's own page draws the code that carries it.
     const laptop = isLaptop(req);
-    res.end(JSON.stringify({ chromaglass: 'relay', path: WS_PATH, port: PORT, httpsPort: tlsServer ? HTTPS_PORT : null, hosts: lanAddresses(), key: laptop ? SHOW_KEY : null, displayKey: laptop ? DISPLAY_KEY : null }));
+    res.end(JSON.stringify({ chromaglass: 'relay', path: WS_PATH, port: PORT, httpsPort: tlsServer ? HTTPS_PORT : null, hosts: lanAddresses(), name: laptop ? localName.name() : null, key: laptop ? SHOW_KEY : null, displayKey: laptop ? DISPLAY_KEY : null }));
     return;
   }
   // normalize() collapses any ../ before it can escape dist
@@ -509,6 +506,8 @@ const RELAY_ONLY = new Set(['clock-pong', 'denied', 'request-state', 'request-ca
 const displayStates = new Map();
 /** Controller sockets whose `hello` advertised support for versioned incremental `state` deltas. */
 const deltaControllers = new WeakSet();
+/** Each controller socket's page, the random word its `hello` gave, so a page that came back is known for the same one. */
+const controllerPage = new WeakMap();
 /** Delta controllers that skipped a frame under backpressure and need one full state next to resync. */
 const needsFullState = new WeakSet();
 /** When each phone's last `resync` was answered, so a phone asks at most once a second. */
@@ -824,6 +823,20 @@ wss.on('connection', (socket, req) => {
       // five minutes after the last (`wrongKey`).
       named(req);
       clearTimeout(deadline);
+      // The same phone back on a new socket (PLAN 54n-4b). A link that died in
+      // silence leaves the old one open here until the heartbeat, up to a
+      // minute: the laptop said two phones, and whatever the old one still had
+      // on its way could land after the hand on the new one. A page has one
+      // hand and one socket, so the old one is put out first. Only after the
+      // key: a stranger who heard the word could not use it to hang up on a phone.
+      if (role === 'controller' && typeof message.page === 'string' && message.page.length > 0 && message.page.length <= 64) {
+        for (const old of wss.clients) {
+          if (old === socket || roles.get(old) !== 'controller' || controllerPage.get(old) !== message.page) continue;
+          roles.set(old, 'gone');
+          old.terminate();
+        }
+        controllerPage.set(socket, message.page);
+      }
       roles.set(socket, role);
       const count = [...wss.clients].filter(c => roles.get(c) === role).length;
       console.log(`  ${role} connected (${count} now)`);
@@ -1568,6 +1581,28 @@ await Promise.all([tlsReady, dawBridge.ready]);
 let bonjour = null;
 /** Say goodbye on the network, for the Mac app's quit. */
 export const stopBonjour = () => { bonjour?.stop(); bonjour = null; };
+/**
+ * The same show on IPv6, for the cable. An iPad plugged in by USB-C has its
+ * link-local IPv6 address the moment the link is up, while the 169.254 address
+ * IPv4 falls back on takes many seconds to settle and changes when the cable
+ * is jogged; a browser given the laptop's name tries both and takes the first
+ * that answers. Until 2026-12-25 only IPv4 was listened on, so the quick one
+ * was always refused.
+ *
+ * A second listener and not one dual-stack socket on `::`, so that nothing
+ * about the IPv4 door changes, and so that this one failing (a machine with
+ * IPv6 turned off, a container) costs a line in the log and not the show. It
+ * opens to this link and network only (`nearbyIpv6`). `CHROMAGLASS_IPV6=0`
+ * leaves it closed.
+ */
+const listenIpv6 = () => {
+  if (process.env.CHROMAGLASS_IPV6 === '0') return;
+  const server6 = createServer(handle);
+  server6.on('upgrade', upgrade);
+  server6.on('connection', (socket) => { if (!nearbyIpv6(socket.remoteAddress)) socket.destroy(); });
+  server6.on('error', (error) => console.log(`  IPv6:               off (${error.code ?? error.message}); a wired iPad still connects over IPv4, a little later`));
+  server6.listen({ port: PORT, host: '::', ipv6Only: true });
+};
 server.listen(PORT, '0.0.0.0', () => {
   if (process.env.CHROMAGLASS_BONJOUR !== '0') bonjour = advertise({ port: PORT, id: pairing.showId(), name: instanceLabel(hostname()) });
   const hosts = lanAddresses();
@@ -1593,6 +1628,10 @@ server.listen(PORT, '0.0.0.0', () => {
       console.log(`  TV at home:         http://${host}:${PORT}/tv?key=${SHOW_KEY}`);
     }
   }
+  void localName.ready.then((name) => {
+    if (name) console.log(`  By name:            http://${name}:${PORT}/?remote=1&key=${SHOW_KEY}  (over a USB-C cable or the Wi-Fi, whichever is there)`);
+  });
+  listenIpv6();
   if (tlsServer) console.log('  (A network display\'s browser warns once that the connection is not private: Advanced, then Proceed.)');
   else console.log(`  Network displays need https, which is off: ${tlsWhyNot || 'HTTPS_PORT=0'}.`);
   console.log('\n  Same Wi-Fi: use the addresses above. Across buildings, other access points');

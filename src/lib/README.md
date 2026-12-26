@@ -140,6 +140,10 @@ oscOut: OSC out's switch, its target rule and what is remembered (PLAN 13.5-osc;
 padPicture: remote's picture.
 remoteProtocol: phone remote (relay → phones `displays`, how many show pages are left when one goes, 54r-6a; `RemoteState.plateLost`, the page's word that the Mac app's Metal helper was lost, PLAN 13-native-6b-14j, shown on the remote by `RemoteChrome.tsx`'s `RemotePlateLost`).
 
+phoneAddress: which of the laptop's addresses a phone is offered, and what each is called (`phoneAddresses`, `guestAddress`, `isSelfGiven`; 54n-4b).
+
+linkWatch: when a phone's silent link counts as dead (`createLinkWatch`, `LINK_DEAD_PINGS`, `LINK_DEAD_MS`); `useRemoteLink` hangs up and tries again on it.
+
 **App infrastructure.**
 appVersion: `APP_VERSION`, the release's name, and `SOLVER_BUILD`, the `src/gpu/**` build digest.
 releaseChannel: which release channel this page came from, by the build's base path and host (`channelOf(base, hostname)`, `currentChannel()`, `ReleaseChannel`, `STABLE_URL`, `LATEST_URL`; PLAN 13-train-5).
