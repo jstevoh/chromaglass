@@ -298,6 +298,8 @@ export class FluidCore {
   protected air: WebGPUAir | null = null;
   /** The plate's sums of displaced dye and `airExclude`'s rise and fill from them (PLAN 38h-16f). */
   protected airLiftBuf: GPUBuffer | null = null;
+  /** For each cell, the liquid that stands in it before the levelling and the liquid that should (wgsl/fluid/airLevels.ts). */
+  protected airWet: GPUBuffer | null = null;
   /** How hard the arriving air pushes the liquid aside (H6); 0 switches it off. */
   protected airPush = 0;
   /** Whether any of the second phase is on the plate; nothing runs without it. */
