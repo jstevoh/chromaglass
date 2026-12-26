@@ -10,6 +10,7 @@
 import { HEAD, W } from './shared';
 import { PHASE_VIEW_TOP } from '../standing';
 import { OIL_MENISCUS_WGSL } from './meniscus';
+import { AIR_FILL_WGSL } from '../airFill';
 
 export const FIELD_KERNELS: Record<string, string> = {
   /*
@@ -56,7 +57,10 @@ export const FIELD_KERNELS: Record<string, string> = {
 @group(0) @binding(7) var filmT: texture_2d<f32>;
 // The oil's column share at its wall (meniscus.ts, PLAN 47b-7); 1×1 when the Meniscus dial is 0.
 @group(0) @binding(8) var oilSeen: texture_2d<f32>;
-@group(0) @binding(9) var dst: texture_storage_2d<rgba32uint, write>;
+// The bubbles' air (wgsl/air.ts); 1×1 with none.
+@group(0) @binding(9) var air: texture_2d<f32>;
+@group(0) @binding(10) var dst: texture_storage_2d<rgba32uint, write>;
+${AIR_FILL_WGSL}
 fn grid(t: texture_2d<f32>, uv: vec2f, g: f32) -> vec4f {
   let q = uv * g - 0.5;
   let i = vec2i(floor(q));
@@ -74,7 +78,13 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let uv = uvOf(id);
   let ph = select(0.0, textureLoad(phase, p, 0).r, A.a.x > 0.5);
   var m = select(vec4f(0.0), textureLoad(mixT, p, 0), A.a.y > 0.5);
-  if (textureDimensions(oilSeen).x > 1u) { m.r = textureLoad(oilSeen, p, 0).r; }
+  let seen = textureDimensions(oilSeen).x > 1u;
+  if (seen) { m.r = textureLoad(oilSeen, p, 0).r; }
+  // The oil's share of the liquid, not of the cell: under a bubble's edge the
+  // rest of the cell is air, and read as water it was a drop's wall (38h-16ck).
+  if (A.a.y > 0.5 && airFillAt(air, p)) {
+    if (seen) { m.r = airFilled(oilSeen, p).r; } else { m.r = airFilled(mixT, p).r; }
+  }
   let r = select(vec4f(0.0), grid(rxn, uv, A.b.x), A.a.z > 0.5);
   let l = select(vec4f(0.0), grid(lies, uv, A.b.y), A.a.w > 0.5);
   let gap = textureLoad(sq, p, 0).r;

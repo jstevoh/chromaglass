@@ -420,30 +420,9 @@ fn bubbleColumn(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
   let off = fuv - h.centre;
   let r = length(off);
   let texel = 1.0 / f32(textureDimensions(air0).x);
-  let hole = COLUMN_HOLE * texel * holeShare(h.geo.z);
-  let reach = h.rim + hole;
-  if (r >= reach) { return none; }
-  let at = h.centre + off / max(r, 1e-6) * pastHole(r, h.rim, hole);
-  /*
-    Outside the rim, across the hole's ramp (PLAN 38h-18, 38h-9): the liquid
-    there is the liquid, whole up to the meniscus, and what the grid has is
-    its hole's edge, thinned dye a texel or two past the rim with a facet per
-    texel. In the lab with the bubble drawn off, that ramp was a pale glowing
-    ring round a polygon; on the lamp ground in the closeup it read 119
-    against the liquid's 105 just past an 18-cell bubble's contact (measured
-    2026-11-01). So it is read radially out past the hole in both views
-    (projector and closeup alike), at full depth, as the relief is
-    (bubbleRelief), and like the relief not where that point lies by another
-    bubble, eased back over a texel past the other's reach so no line runs
-    between the two.
-  */
-  if (r >= h.rim) {
-    let o = airHere(at, textureGather(3, air0, samp, at), textureSampleLevel(air0, samp, at, 0.0), spx, 0.0);
-    if (o.rim <= 0.0 || distance(o.centre, h.centre) <= 1e-6) { return vec3f(at, 1.0); }
-    // The other bubble's own hole, by its own size.
-    let keep = clamp((distance(at, o.centre) - o.rim) / texel - COLUMN_HOLE * holeShare(o.geo.z), 0.0, 1.0);
-    return vec3f(mix(fuv, at, keep), 1.0);
-  }
+  // Outside the rim the liquid is read where it stands: the pack has given it back what the air took (wgsl/airFill.ts).
+  if (r >= h.rim) { return none; }
+  let reach = h.rim + COLUMN_HOLE * texel * holeShare(h.geo.z);
   /*
     Inside the rim the projector no longer reads this decode (38h-18: its
     bubble is the meniscus traced, wgsl/bubbleOptics.ts); only the closeup's
@@ -514,8 +493,8 @@ fn bubbleRelief(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
   let r = length(off);
   let texel = 1.0 / f32(textureDimensions(air0).x);
   let hole = RELIEF_HOLE * texel * holeShare(h.geo.z);
-  if (r >= h.rim + hole) { return none; }
-  let at = h.centre + off / max(r, 1e-6) * select(h.rim + hole, pastHole(r, h.rim, hole), r >= h.rim);
+  if (r >= h.rim) { return none; }
+  let at = h.centre + off / max(r, 1e-6) * (h.rim + hole);
   // The point read lies by another bubble: no relief from the grid there, eased over a texel so no hard line runs between the two.
   let o = airHere(at, textureGather(3, air0, samp, at), textureSampleLevel(air0, samp, at, 0.0), spx, 0.0);
   if (o.rim <= 0.0 || distance(o.centre, h.centre) <= 1e-6) { return vec3f(at, 1.0); }

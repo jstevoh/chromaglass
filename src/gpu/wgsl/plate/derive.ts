@@ -102,8 +102,9 @@ fn layerHAt(uv: vec2f) -> f32 {
 }
 fn layerDepthRest(uv: vec2f) -> f32 { return U.layerDepthM * layerHAt(uv) / ${DISH_GAP_METRES}; }
 
-fn oplAt(dyeN: f32, uv: vec2f) -> f32 {
-  let v = viewProps(uv);
+fn oplAt(dyeN: f32, uv: vec2f, oilC: f32, hasAir: bool) -> f32 {
+  var v = viewProps(uv);
+  if (hasAir) { v.x = mix(v.x, oilC, airShare(tex2(airSrc, uv).r)); }
   if (layerOn()) {
     let h = layerDepthRest(uv);
     return (oplIor(dyeN, v, pouredDn(uv) + tempDn(uv, v)) - 1.0) * h - (N_CLEAR - 1.0) * dishRestDepth(uv);
@@ -197,7 +198,7 @@ fn deriveTexel(in: VsOut) -> vec4f {
       let uv = in.uv + k * cell;
       let c = cellDye(src, airSrc, uv, cC, hasAir);
       let d = c.x;
-      let o = oplAt(c.y, uv);
+      let o = oplAt(c.y, uv, vC.x, hasAir);
       gs += k * (w * d);
       go += k * (w * o);
       // The dye's own share, on the middle's column (18e-13c below).

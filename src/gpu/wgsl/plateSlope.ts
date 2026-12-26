@@ -84,9 +84,9 @@ const AIR_HELD: f32 = 1.0;
   whose dye the solver has emptied within a second (air from 1/12 up: a
   0.5% remainder). The bubble's wall itself is the bubble pass's to draw.
 */
-const AIR_WALL: f32 = 12.0;
+const AIR_WALL: f32 = 2.5;
 
-fn airShare(a: f32) -> f32 { return clamp(a * AIR_WALL, 0.0, 1.0) * AIR_HELD; }
+fn airShare(a: f32) -> f32 { return clamp((a - 0.5) * AIR_WALL, 0.0, 1.0) * AIR_HELD; }
 
 fn heldAt(t: texture_2d<f32>, air: texture_2d<f32>, uv: vec2f, dC: f32, hasAir: bool) -> f32 {
   let d = decodeDensity(tex2(t, uv).a);
