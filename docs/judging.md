@@ -416,7 +416,7 @@ the picture, but no iPad has run it):
 
 - it fills the screen in all four directions, not a phone-sized window with
   black around it;
-- More › Laptop remote lists the show on the Mac by name within a few seconds.
+- Laptop remote, in the bar along the bottom, lists the show on the Mac by name within a few seconds.
   Tap it, type the key once, and it says Linked; close the app, open it again,
   and the same tap goes straight in with no key;
 - ten minutes on the remote with no touch: the screen has not dimmed or locked.
