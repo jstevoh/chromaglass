@@ -180,8 +180,12 @@ export function makePresent(refs: PresentRefs) {
       // The liquid's own bubbles are glass as real as the look's. On a plate
       // whose Bubbles is at nothing they would draw at the 0.35 floor, a smudge
       // in place of a lens, so the higher of the two dials says how strongly
-      // they read. With Fizz at nothing this is the number it always was.
-      const shown = Math.max(bubbleAmt, fizz > 0 ? 0.3 + 0.7 * fizz : 0);
+      // they read. Fizz's own part is the same at every setting: turning it up
+      // makes more bubbles, and used to make each one's ring harder as well, up
+      // to the strongest there is, which on a scatter of fine beads is a scatter
+      // of black outlines (the owner, 2026-12-25: "too distracting"). With Fizz
+      // at nothing this is the number it always was.
+      const shown = Math.max(bubbleAmt, fizz > 0 ? 0.3 : 0);
       bubbleDebugRef.current.strength = Math.min(0.9, 0.35 + shown * 0.8);
       bubbleDebugRef.current.amount = shown;
     }
