@@ -15,6 +15,8 @@ On 2026-12-26, off films from the Mac app on two songs, the spiral lace was pick
   found one kick firing three fronts on its own tail; one kick is one now.
 - On film (the trial build, 1280x720): mean light 24 and 25 of 255, 66 to 67% near black, the clap 1.52
   and 1.74 times its surroundings and the kick 1.18. The middle is yellow since, where amber went red.
+- Fading into it lays the arms and tears them in one step, 480 passes: 14 to 22 ms of GPU time on an M5
+  Max at a 512 plate, no frame gap over 14 ms at that moment. A slower Mac is not measured.
 - The old Galaxy keeps its id off the list (`src/lib/remadeLooks.ts`), because Howlround and Scan Relief
   are made from it: their settings, dyes and areas are the same as before, key for key.
 
