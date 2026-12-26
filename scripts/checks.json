@@ -241,6 +241,7 @@
     {
       "name": "Area cords (the gate and the tables)",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run areacords -- --node",
       "why": [
         "Areas that listen (PLAN 25h): the area cords' gate, timed, and every",
@@ -452,6 +453,7 @@
     {
       "name": "The music's bubbles, the plate's spin and two presses are cords",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run musichands -- --owed=air",
       "why": [
         "PLAN 38x-1, 38x-2, 38x-3 (scripts/musichands.mjs): three things the sound does to a plate that",
@@ -467,6 +469,7 @@
     {
       "name": "The APC40 plays Decks",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run apcdecks",
       "why": [
         "PLAN 51c-5, on 51h and 30c-5 (scripts/apcdecks.mjs): with Decks on each look goes to the",
@@ -772,6 +775,7 @@
     {
       "name": "The API scripts keep the token out of their errors",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run ghapi",
       "why": [
         "The scripts that read GitHub's API never print the token: a 502 from",
@@ -1088,6 +1092,7 @@
     {
       "name": "Following a song",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run songfollow",
       "why": [
         "Following a known song played live (PLAN.md 28g): a map made from one",
@@ -1474,6 +1479,7 @@
     {
       "name": "Fizz: bubbles come out of the liquid",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run bubblefizz",
       "why": [
         "Fizz's gas keeps its books, comes out where the lamp warms the liquid, grows by the diffusion law and leaves today's plate alone at 0 (PLAN 38h-21)."
@@ -1513,6 +1519,7 @@
     {
       "name": "The air a look lays stays few and tiny",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run quietair",
       "why": [
         "PLAN 33q-6 (scripts/quietair.mjs, src/sim/lookAir.ts): three minutes of kicks",
@@ -1556,6 +1563,7 @@
     {
       "name": "The draining soap film",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run soapfilm",
       "why": [
         "A draining vertical soap film seen in reflection (PLAN 32a): 2D Darcy",
@@ -1579,6 +1587,7 @@
     {
       "name": "The tank seen through its side",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run tank",
       "why": [
         "The tank's CPU reference (PLAN 47n, src/lib/tank.ts, scripts/tank.mjs):",
@@ -1592,6 +1601,7 @@
     {
       "name": "The dish that boils",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run boil",
       "why": [
         "Heat the performer rides (PLAN 36e): the lamp's hot spot through the dye,",
@@ -2000,6 +2010,7 @@
     {
       "name": "The closeup holds still",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run steadycam",
       "why": [
         "The closeup holds still (PLAN.md 27a-8, QA-30): the real closeup camera",
@@ -2557,6 +2568,7 @@
     {
       "name": "The native Mac app's bridge and its show server helper",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run macshell -- --core",
       "timeout": 12,
       "why": [
@@ -2758,6 +2770,7 @@
     {
       "name": "The Mac ray tracer's optics are the shared optics",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run raytrace -- --core",
       "timeout": 3,
       "why": [
@@ -3154,6 +3167,7 @@
     {
       "name": "A slow or lost destination is its own",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run livedrop",
       "why": [
         "The Mac app's live show to several destinations (PLAN.md 37x-4c), in",
@@ -7248,6 +7262,7 @@
     {
       "name": "Fingers on the Mac's touch screen reach the liquid",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run nativefingers",
       "why": [
         "PLAN 13-native-touch (scripts/nativefingers.mjs): no web engine on a touch Mac hands a",
@@ -9548,6 +9563,7 @@
     {
       "name": "The recorder waits for the engine's own heartbeat",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run untilrunning",
       "why": [
         "PLAN 50c-2f, scripts/untilrunning.mjs: runs the real untilRunning body",
@@ -9730,6 +9746,7 @@
     {
       "name": "A draining soap film keeps one shape, fills its border and holds its black film",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run soapdrain",
       "why": [
         "Soap film drainage (PLAN 53-speed row 20, its split 53-20a, with 32f-2 and 32g-2b; scripts/soapdrain.mjs),",
@@ -9748,6 +9765,7 @@
     {
       "name": "A soap film hangs by its surfactant's pull, stepped past the stiff limit",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run soaptension",
       "why": [
         "The film's Marangoni flow stepped semi-implicitly (PLAN 53-speed row 20, its split 53-20c, with",

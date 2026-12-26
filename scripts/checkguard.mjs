@@ -101,8 +101,8 @@
 //
 // It also holds an Antigravity PR's Measured lines (scripts/measured.mjs).
 // It never relaxes anything: it adds one way to be red and none to be green.
-// In CI it is its own job, "Check changes named", and the required "Measure"
-// is red when it is. It reads the pull request's body live from the API, so
+// In CI it is a step of the pull request's one job, "Measure" (its own job,
+// "Check changes named", until 2026-12-26, PLAN.md 19ak-20b). It reads the pull request's body live from the API, so
 // after adding the section to the body, re-running the failed jobs is enough;
 // no push is needed. A run with no pull request (a deploy) has nothing to be
 // named against and passes.

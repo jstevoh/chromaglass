@@ -54,8 +54,10 @@
 // broken changes. A red job that printed no FAIL line while running a
 // harness (a timeout, a crash, a runner lost) is listed after the table by
 // job name, since no check said anything; the jobs that only gather their
-// shards' results ("WebGPU (macOS)", "Measure") go red with any shard and
-// run no harness, so they are not on it.
+// shards' results ("WebGPU (macOS)", and "Measure" on main) go red with any
+// shard and run no harness, so they are not on it. On a pull request "Measure"
+// is the run itself since 2026-12-26 (PLAN.md 19ak-20b) and does run them, so
+// it is judged by what its log shows, not by its name.
 //
 // Not a gate, and it changes no bar. A rate here depends on how much was
 // pushed and what, so it is the before and after for a change to a check or
