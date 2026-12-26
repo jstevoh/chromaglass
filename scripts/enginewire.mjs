@@ -389,6 +389,8 @@ const worker = {
   draw: { type: 'draw', ts: 81234.567 },
   earPort: { type: 'earPort', port: earPortStandIn },
   rect: { type: 'rect', rect: { left: 0, top: 0, width: 1440, height: 900 } },
+  // The page's canvas after a GPU crash (54r-4g): only the page has one to give, so it stays there.
+  canvas: { type: 'canvas', canvas: new BitmapStandIn(), rect: { left: 0, top: 0, width: 1440, height: 900 } },
   frame: { type: 'frame', frame: { top: 10, left: 20, width: 600, height: 400 } },
   calls: { type: 'calls', calls: { aim: true, pinch: true } },
   visibility: { type: 'visibility', visibility: 'hidden' },
@@ -448,7 +450,7 @@ earChannel.port1.close();
 // a media query for (the app asks the system what its screen can show, and tells it), and the
 // Mac's ear is read on the page itself (engine/macEar.ts), beside the marks of the hands.
 // The frame copies' two words (50d-5e-8) read the web worker's canvas, which the app has none of.
-const STAYS = ['resize', 'draw', 'earPort', 'frame', 'calls', 'visibility', 'license', 'media', 'handMark', 'take', 'copies', 'copied'];
+const STAYS = ['resize', 'canvas', 'draw', 'earPort', 'frame', 'calls', 'visibility', 'license', 'media', 'handMark', 'take', 'copies', 'copied'];
 check('6b-7: exactly the page\'s own business stays on the page', same(stayed, STAYS),
   `stays ${stayed.join(', ')}; expected ${STAYS.join(', ')}`);
 check('6b-7: every engine message but resize crosses (resize: the helper\'s plate is the app\'s square)', ENGINE_IN_TYPES.every((t) => t === 'resize' || crossed.includes(t)) && stayed.includes('resize'),

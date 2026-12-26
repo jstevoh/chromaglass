@@ -273,8 +273,13 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`;
 }
 
-/** A face read from pressedFaces' buffer: the stored east or north one, or its neighbour's negated. */
-const KEPT_FACE = /* wgsl */ `
+/**
+ * A face read from pressedFaces' buffer: the stored east or north one, or its
+ * neighbour's negated. Exported for the old plate's give kernel
+ * (airGiveKept.ts), which must size a cell's room by the very faces its carry
+ * moves the liquid through.
+ */
+export const KEPT_FACE = /* wgsl */ `
 // The velocity through the face a → a + e, both cells inside the grid, as pressedFaces built it this step.
 fn keptVel(a: vec2i, e: vec2i, n: i32) -> f32 {
   let s = e.x + e.y;
