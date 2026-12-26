@@ -551,6 +551,8 @@ export type RemoteMessage =
       pair?: boolean;
       /** Controller (RemoteControl) supports versioned incremental `state` deltas. */
       deltas?: boolean;
+      /** Controller: a random word for this page load, so the relay puts out the page's own dead socket when it comes back (PLAN 54n-4b). */
+      page?: string;
     }
   /**
    * Relay → a client it is turning away, before it closes it: the wrong key, or
@@ -958,6 +960,12 @@ export interface RelayInfo {
   port: number;
   /** The show server's LAN addresses, for the URL a network display opens. */
   hosts: string[];
+  /**
+   * The laptop's own name on the network (`<name>.local`), which answers on every
+   * link it has: the one address right for an iPad on a cable and a phone on the
+   * Wi-Fi alike (PLAN 54n-4b). Null when it has none to give.
+   */
+  name: string | null;
   /** The show key, given only to the machine the server runs on; phones and displays carry it in their URL. */
   key: string | null;
   /**
@@ -999,11 +1007,12 @@ export async function relayInfo(): Promise<RelayInfo | null> {
   try {
     const res = await fetch(REMOTE_INFO_PATH, { cache: 'no-store' });
     if (!res.ok || !(res.headers.get('content-type') ?? '').includes('json')) return null;
-    const body = (await res.json()) as { chromaglass?: unknown; port?: number; httpsPort?: number | null; hosts?: string[]; key?: string | null; displayKey?: string | null };
+    const body = (await res.json()) as { chromaglass?: unknown; port?: number; httpsPort?: number | null; hosts?: string[]; name?: string | null; key?: string | null; displayKey?: string | null };
     if (body?.chromaglass !== 'relay') return null;
     return {
       port: body.port ?? (Number(window.location.port) || 3000),
       hosts: Array.isArray(body.hosts) ? body.hosts : [],
+      name: typeof body.name === 'string' && body.name ? body.name : null,
       key: body.key ?? null,
       displayKey: body.displayKey ?? null,
       httpsPort: typeof body.httpsPort === 'number' && body.httpsPort > 0 ? body.httpsPort : null,

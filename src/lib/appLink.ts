@@ -43,6 +43,12 @@ export interface LaptopLink {
   /** `http://192.168.1.20:3000`, or a tunnel's `https://….trycloudflare.com`. */
   relay: string;
   key: string | null;
+  /**
+   * The show's own id, when the app found it on the network (`lib/iosShell.ts`).
+   * An address is lent by a router and may be somebody else's tomorrow; this is
+   * what says the key belongs to the show that is answering.
+   */
+  id?: string;
 }
 
 /**
@@ -125,7 +131,8 @@ export function savedLaptop(): LaptopLink | null {
     if (!raw) return null;
     const got = JSON.parse(raw) as Partial<LaptopLink>;
     if (typeof got?.relay !== 'string') return null;
-    return parseLaptopAddress(got.relay, typeof got.key === 'string' ? got.key : null);
+    const link = parseLaptopAddress(got.relay, typeof got.key === 'string' ? got.key : null);
+    return link && typeof got.id === 'string' && got.id ? { ...link, id: got.id } : link;
   } catch {
     return null;
   }

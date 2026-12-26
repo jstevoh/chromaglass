@@ -105,9 +105,10 @@ const ENV_HOSTS = {
  */
 const TEMPLATE_HOSTS = {
   'env.ACR_HOST': 'ENV_HOSTS',
-  'info.hosts[0]': 'own network: the show server\'s LAN address, for the phone',
+  'guestAddress(info)': 'own network: the show server\'s LAN address, for a guest\'s phone, or its own .local name when it has no LAN address (54n-4b)',
   'raw': 'own network: the laptop address the person types into the phone',
   'host': 'own network: the show server printing its LAN address at start',
+  'ownName': 'own network: the show server printing its own .local name at start, the address a wired iPad uses (54n-4b)',
   'lanHost': 'own network: the show server\'s LAN address in the Cast menu, for a network display (14m-https)',
   'authDomain': 'the site itself: our own sign-in page on the Firebase auth domain, where the Mac app\'s tab is sent (23.17f-4)',
 };
