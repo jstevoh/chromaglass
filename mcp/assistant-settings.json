@@ -208,6 +208,14 @@
   "learnable": true,
   "help": "How strongly edges show with Projector Focus off 50%, from half way up on one layer, and the back plate's rim with 2 Layers."
  },
+ "bubbleDrift": {
+  "label": "Bubble Drift",
+  "min": 0,
+  "max": 1,
+  "section": "texture",
+  "learnable": true,
+  "help": "Bubbles wander by themselves, toward the deep middle of the dish and warm or soapy liquid. Halfway is nature; off, they ride the flow."
+ },
  "bubbleMelt": {
   "label": "Bubble Melt",
   "min": 0,
@@ -215,6 +223,14 @@
   "section": "texture",
   "learnable": true,
   "help": "How fast the bubbles' air dissolves into the liquid, the small ones first. Off is nature's rate, where a bubble stays all night."
+ },
+ "bubbleRaft": {
+  "label": "Bubble Raft",
+  "min": 0,
+  "max": 1,
+  "section": "texture",
+  "learnable": true,
+  "help": "Bubbles pull each other into rafts and stay apart longer before two become one. Halfway is nature; off, they ignore each other."
  },
  "bubbles": {
   "label": "Bubbles",
@@ -345,7 +361,7 @@
   "step": 1,
   "section": "master",
   "learnable": true,
-  "help": "How near the front row sits. Nearer makes presses, flicks, Plate Rock, sway and spin smaller; the liquid's own flow stays."
+  "help": "How near the front row sits. Nearer makes presses, flicks, rocks, tilts, sway and spin smaller; the liquid's own flow stays."
  },
  "colorizer": {
   "label": "Colouriser",

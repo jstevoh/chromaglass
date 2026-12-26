@@ -1108,7 +1108,7 @@ export class WebGPUFluid extends FluidAirCarry {
         this.carrySolvent(pass, thinAdv, thinAt);
         break carried;
       }
-      if (!bodiesOn) { this.carryOpen(pass, disp, p.bubbleClear ?? 1); break carried; }
+      if (!bodiesOn) { this.carryOpen(pass, disp, p.bubbleClear ?? 1, handSubs); break carried; }
       /*
         With Oil Bodies, the dye and the oil's share of it cross the same
         faces as the oil does (bodyAdvect, and why). A share left from an

@@ -255,8 +255,13 @@ final class SurfaceRecorder {
         CVBufferSetAttachment(buffer, kCVImageBufferTransferFunctionKey, hdr ? kCVImageBufferTransferFunction_ITU_R_2100_HLG : kCVImageBufferTransferFunction_ITU_R_709_2, .shouldPropagate)
         CVBufferSetAttachment(buffer, kCVImageBufferYCbCrMatrixKey, hdr ? kCVImageBufferYCbCrMatrix_ITU_R_2020 : kCVImageBufferYCbCrMatrix_ITU_R_709_2, .shouldPropagate)
         // A Metal texture's first row is the picture's top; Core Image's origin is the bottom.
+        // A take has one size from its first frame to its last, and the surfaces do not: under
+        // a projector wall a held rung makes them smaller and a climb larger again (PLAN
+        // 13-native-1h-2d), so each is drawn over the whole of the take's frame. Unscaled, a
+        // smaller one stood in a corner of the film and a larger one lost its edges.
+        let across = CGFloat(width) / CGFloat(texture.width), down = CGFloat(height) / CGFloat(texture.height)
         guard let image = CIImage(mtlTexture: texture, options: [.colorSpace: source])?
-            .transformed(by: CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: CGFloat(height))) else { failed += 1; return }
+            .transformed(by: CGAffineTransform(a: across, b: 0, c: 0, d: -down, tx: 0, ty: CGFloat(height))) else { failed += 1; return }
         let destination = CIRenderDestination(pixelBuffer: buffer)
         destination.colorSpace = target
         let start = CACurrentMediaTime()
