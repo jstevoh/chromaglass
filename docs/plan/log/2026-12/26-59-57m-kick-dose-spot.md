@@ -31,10 +31,15 @@ plate was 0.045 with the dose and 0.591 with the dose switched off (0.105 and 0.
 - **59-57m** (S, shipped here). A white disc grows near the middle of Lava Pop and stays, because every kick's
   dose of clear liquid lands on one spot.
 - **59-57l** (S, open). In the same films Lava Pop's pools break into ragged torn colour at about 7.7 s. On
-  the frames it starts at the white disc and spreads from there. Whether it goes with the disc is read
-  from the before and after films.
-- **59-57n** (S, open). Bass Drop shows a soft, straight, upright edge about 70% across at about 8 s, at Far,
-  Middle and Close alike. Its cause is not known yet.
+  the frames it starts at the white disc and spreads from there. Those films are of an older build. Run in
+  the cloud at the film's own 512 cells, main at 0980e3c reached 8.4 s with no tear, with the dose or
+  without it. Whether it still happens on a Mac, and whether it goes with the disc, is read from the
+  before and after films.
+- **59-57n** (S, answered, no fault). Bass Drop shows a soft, upright edge about 70% across at about 8 s, at Far,
+  Middle and Close alike. It is the soft left side of a pink pool in the second plate's dye. It fades over about
+  100 pixels, with no step. It is straight for only 80 to 170 of 1080 rows, and it moves up to 20 pixels a
+  frame, furthest left just after a kick. A seam would stand still and cut across every layer; the gap and
+  the oil show nothing there. That the look's own Plate Rock and frame sway swing it is inferred, not measured.
 - **59-57p** (S, open). The dose is a separate pour laid in one drop of the slug. In a real dropper the
   bottle's liquid is the slug, shared by all its drops. Laying it that way retires the shortcut.
 
