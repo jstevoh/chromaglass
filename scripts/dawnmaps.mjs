@@ -5,8 +5,8 @@
  *   CG_DAWN_NODE=<path> npm run dawnmaps   that build must live, and the stock package must die
  *   ... -- --only-built                    that build alone (mac/dawn/build.sh's last step)
  *
- * The Mac app's plate helper ended with exit 11 in about three app runs in four, five to seventy
- * seconds in. The cause is Dawn's Node binding, not the engine: a page may destroy or unmap a
+ * The Mac app's plate helper ended with exit 11, in most app runs on some days and one of eleven
+ * on another, five to seventy-three seconds in. The cause is Dawn's Node binding, not the engine: a page may destroy or unmap a
  * buffer whose `mapAsync` has not come back, the binding rejects the promise at once, a garbage
  * collection takes the promise and frees the binding's record of it, and Dawn's own answer for
  * the map then arrives and reads that freed record. `mac/dawn/apply.mjs` carries the repair and

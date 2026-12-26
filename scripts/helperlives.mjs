@@ -5,16 +5,18 @@
  *   CG_DAWN_NODE=<path> npm run helperlives -- --no-control        that build alone: it says the helper lived, not that the repair is why
  *   ... -- --runs 8 --seconds 75 --look classic --out <dir>        `--no-build` keeps dist/ and the Swift build as they are
  *
- * A Mac only. The helper ended with exit 11 in about three launches in four, five to seventy
- * seconds in, and only when the page drives it (`--from-page`): with no page it drew for a
+ * A Mac only. The helper ended with exit 11, in most launches on some days and one of eleven
+ * on another, five to seventy-three seconds in, and only when the page drives it (`--from-page`): with no page it drew for a
  * minute and lived. `npm run dawnmaps` holds the fault's cause on any machine; this asks the
  * question the show asks, of the real app, its real page and its real helper.
  *
- * One launch says nothing about a fault that spares one launch in four, so it is counted over
+ * One launch says nothing about a fault that spares some launches, so it is counted over
  * several, and the count is only worth reading beside a build that still has the fault: eight
  * launches that live on a day the old build would have lived too prove nothing. So `--control`
  * names a dawn.node without the repair, its launches are taken turn about with the others (the
- * same Mac, the same heat, the same hour) and at least one of them must die of it.
+ * same Mac, the same heat, the same hour) and at least one of them must die of it. One death is a weak control all the same: at one in eight, eight
+ * launches in a row live a third of the time with no repair at all. So the control's rate is turned
+ * into that chance and printed under it, and a chance over a twentieth is said to prove little.
  *
  * What is read is the app's own report (`chromaglass-plate.json`'s twin, at the path given to
  * `--dawn-plate`), written every five seconds and once more when the helper goes: whether it
@@ -145,7 +147,9 @@ if (control) {
   // Read as signals: 11 is the freed promise read as one, and 1 of 20 crash reports of the same fault jumped to it and read 10.
   // Only a helper that had drawn counts: one that dies before its first frame has some other fault, and would pass this for it.
   const died = rows.control.filter((r) => (r.status === 11 || r.status === 10) && r.frames > 0).length;
+  const luck = (1 - died / RUNS) ** RUNS;
   line(died > 0, `control, a build without the repair, dies of it on the same Mac in the same hour: ${died} of ${RUNS} launches ended with exit 11 or 10 after drawing (${control})`);
+  if (died) console.log(`     at that rate ${RUNS} launches in a row would all live ${Math.round(luck * 100)}% of the time without the repair${luck > 0.05 ? ': too often for this count to prove it. Ask for more --runs, and take the proof from npm run dawnmaps' : ''}`);
 } else console.log('     --no-control: this says the helper lived, not that it would have died without the repair');
 console.log(`each launch's report and output: ${out}`);
 process.exit(failed ? 1 : 0);

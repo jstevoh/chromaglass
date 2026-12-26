@@ -71,12 +71,13 @@ edit('binding/GPUAdapter.cpp', '    desc.requiredFeatureCount = requiredFeatures
     }
 #endif`, 'before');
 
-// PLAN 13-native-9e: the helper that draws the plate ended by itself (signal 11), ten to sixty-five
-// seconds into about three app runs in four. The Mac's crash reports all stop in the same place,
-// Dawn's binding rejecting a promise through Node, and the promise was no longer there.
+// PLAN 13-native-9e: the helper that draws the plate ended by itself (signal 11), five to
+// seventy-three seconds in, in most app runs on some days and in one of eleven on another. The Mac's
+// crash reports of it all stop in the same place, Dawn's binding rejecting a promise through Node, and
+// the promise was no longer there.
 //
-// What happens. A page may destroy or unmap a buffer while `mapAsync` on it is still waiting (the
-// engine may, wherever a readback ring is let go of mid-flight). `DetachMappings` rejects the
+// What happens. A page may destroy or unmap a buffer while `mapAsync` on it is still waiting. (Which
+// of the engine's buffers does is not known: PLAN 13-native-9e-5.) `DetachMappings` rejects the
 // promise there and then, as WebGPU asks. Nobody holds a settled promise, so the next garbage
 // collection takes it, and the finalizer below deletes the promise's `State`. Dawn's own callback for
 // that map comes later, on the next ProcessEvents, still holding a copy of the promise: a bare pointer

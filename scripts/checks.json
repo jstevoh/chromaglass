@@ -7407,7 +7407,7 @@
       "run": "npm run dawnmaps",
       "timeout": 4,
       "why": [
-        "PLAN 13-native-9e: the Mac app's plate helper ended with exit 11 in about three runs in four. Dawn's Node",
+        "PLAN 13-native-9e: the Mac app's plate helper ended with exit 11, in most runs on some days. Dawn's Node",
         "binding rejects a mapAsync at once when its buffer is destroyed or unmapped, and reads its record of the",
         "promise again when Dawn answers, after a garbage collection has freed it. mac/dawn/apply.mjs mends the",
         "binding and mac/dawn/build.sh runs this against every dawn.node it makes (--only-built, five runs of four",

@@ -3,7 +3,8 @@
 Ships: 13-native-9e
 
 What was reported. In the native Mac app the plate is drawn by a helper, a Node process running the
-engine on Dawn. On the MacBook Pro it ended by itself with signal 11 in most app runs since 12-21. A
+engine on Dawn. On the MacBook Pro it has ended by itself with signal 11 since 12-21: in most app runs
+on the worst days, in 1 of 11 on 12-25, and why the rate moves so much is not known. A
 show that meets it loses its plate, and the page then lets go of the Mac's sound as well.
 
 What was found. Twenty of the Mac's twenty-one crash reports of 12-21 to 12-25 are one crash, 5 to 70
@@ -35,7 +36,13 @@ What it measured.
 | cloud, runs that drop the buffer object, its map waiting | 0 of 5 died | 0 of 5 died |
 | cloud, runs that only read | 0 of 5 died | 0 of 5 died |
 | valgrind, bad reads or writes: destroy, unmap | 1, 1 | 0, 0 |
-| MacBook Pro, app runs of 75 s with the page driving | MBP-PENDING | MBP-PENDING |
+| MacBook Pro, `dawnmaps` on the built file, 20 runs of 2,400 maps | not run | 0 of 20 died |
+| MacBook Pro, app runs of 75 s with the page driving | 1 of 8 died, 73 s in | 0 of 8 died |
+
+The app runs, taken turn about on 12-25, are weak evidence by themselves. At one death in eight, eight
+launches in a row would all live about a third of the time with no repair at all. What they do show is
+that the repaired helper draws as it should (74,585 frames in eight launches, none under 118 a second)
+and that the one death is this same crash, by its report. The proof of the repair is `dawnmaps`.
 
 The dropped-buffer row looks idle and is not: a build with the promise repaired and the wrapper's guard
 taken out died in 5 of 5 of those runs and in none of the others, so that row is what holds the second
@@ -47,6 +54,12 @@ ends with it, so a build that lost the repair does not finish. `npm run helperli
 app) launches the real app over and over with the built helper, beside an unrepaired one
 (`--control`), or says that it ran without one (`--no-control`).
 `npm run surfaceports` reads that the patch lands whole on Dawn's text and once only.
+
+What is not known. Which buffer of the engine's is let go of mid-map. A grid change looked likely (the old
+solver's readback buffers are destroyed as it goes), so the unrepaired build was put through about 43 of
+them in the cloud, and it lived. A watch on every `destroy` and `unmap` saw none with a map waiting, there
+or in three launches on the MacBook Pro, all of which lived too. The repair does not depend on the answer:
+it mends the binding for any buffer.
 
 ## Found
 
@@ -60,3 +73,5 @@ app) launches the real app over and over with the built helper, beside an unrepa
   few lines, on the owner's word, and drop our patch when a release carries a repair.
 - **13-native-9e-4** (S): 9e also said a take asked for in HDR without `--from-page` came out H.264
   bt709 (still so on 12-24). That is another fault, not read here.
+- **13-native-9e-5** (S): the engine's own trigger is unnamed (above). To name it, log every `destroy` and
+  `unmap` that meets a waiting map, with its stack, in an unrepaired build until one launch dies.
