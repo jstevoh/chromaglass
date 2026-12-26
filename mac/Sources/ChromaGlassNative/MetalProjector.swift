@@ -4,6 +4,7 @@ import CGMetalWall
 import IOSurface
 import ChromaGlassShellCore
 import QuartzCore
+import WebKit
 
 /// The projector drawn by Metal (PLAN.md 13-native-1b): a window of the app's own with a
 /// CAMetalLayer in it, and the Metal wall (native/metal, `CGMetalWall`) presenting the
@@ -108,6 +109,9 @@ final class MetalProjector: NSObject {
     private let projectors: Projectors
     private var stats = Stats() // on `queue`
     private var shut = false
+    /// Asks the page for a frame when none comes, as while the show is in the Dock (54n-11g).
+    /// Set once, before the first frame can arrive, and only stopped after that.
+    private var asker: PageAsker?
     /// On `queue`: the ray tracer draws this wall, so the page's frames are not put on it.
     private var raysOwn = false
 
@@ -123,11 +127,17 @@ final class MetalProjector: NSObject {
         /// The size of the engine's own canvas on the frames the plate fed (13-native-1h-2), the
         /// last one and the smallest since the last reset, as "WxH". A surface's size is not
         /// what was drawn: the engine opens a large stage at a share of it and its governor
-        /// climbs and falls from there (`STAGE_SHARES`, src/lib/platform.ts), and the helper
-        /// draws that canvas up over the whole surface. So a wall can be fed surfaces of its
-        /// own 3840 x 2160 holding a picture drawn at half that, and `size` would never say.
+        /// climbs and falls from there (`STAGE_SHARES`, src/lib/platform.ts), and until
+        /// the rung has been held a while the helper draws that canvas up over the whole
+        /// surface (after it the surfaces take the rung's size and the wall's scaler enlarges
+        /// them, 13-native-1h-2d). So a wall can be fed surfaces of its own 3840 x 2160
+        /// holding a picture drawn at half that, and `size` would never say.
         var drawn = "", drawnLeast = ""
         var drawnLeastArea = 0
+        /// Frames the plate could not draw because its canvas had climbed past the surfaces
+        /// (13-native-1h-2d). A few at each climb; a count that goes on is a wall standing on
+        /// its last picture while the larger surfaces never come.
+        var outgrown = 0
     }
 
     /// What this Mac can do: Metal and a display link at least. MetalFX is the wall's to fall back from.
@@ -198,6 +208,7 @@ final class MetalProjector: NSObject {
     func close() {
         guard !shut else { return }
         shut = true
+        asker?.stop()
         // A frame being copied on the receiver's queue finishes before the wall lets its
         // surfaces go: `pushPixels:` and `close` must not meet (one thread at a time).
         queue.sync {}
@@ -212,8 +223,17 @@ final class MetalProjector: NSObject {
     /// The window has closed, by the page, the app or a hand on its close button
     /// (ShowWindow's `windowWillClose`, which also takes it off the projector list).
     func wentAway() {
-        if !shut { shut = true; queue.sync {}; wall.close(); card.close() }
+        if !shut { shut = true; asker?.stop(); queue.sync {}; wall.close(); card.close() }
         closed?()
+    }
+
+    /// From here on this wall asks `web`, the page that feeds it, for a frame whenever it has
+    /// gone without one (PageAsk). Called once, before the page's frames are routed here.
+    func askPage(_ web: WKWebView) {
+        asker = PageAsker(web: web, wall: window) { [weak self] in
+            guard let self, !self.shut else { return false }
+            return !self.byPlate
+        }
     }
 
     // MARK: What the page is told, and what the check reads
@@ -232,7 +252,7 @@ final class MetalProjector: NSObject {
             if reset { stats = Stats(); stats.lastFrame = s.lastFrame }
             let n = Double(max(1, s.received))
             return ["received": s.received, "refused": s.refused, "bad": s.bad, "gaps": s.gaps, "size": s.size, "yielded": s.yielded,
-                    "drawn": s.drawn, "drawnLeast": s.drawnLeast,
+                    "drawn": s.drawn, "drawnLeast": s.drawnLeast, "outgrown": s.outgrown,
                     "surfaces": s.surfaces,
                     "copyMsMean": s.copyMs / n, "latencyMsMean": s.latencyMs / n, "latencyMsMax": s.latencyMax]
         }
@@ -326,11 +346,17 @@ final class MetalProjector: NSObject {
             push: { [weak self] surface in self?.pushSurface(surface) ?? 0 },
             busy: { [weak self] in Set(self?.wall.busy().map { $0.uint32Value } ?? []) },
             drew: { [weak self] width, height in self?.plateDrew(width, height) },
+            outgrew: { [weak self] in self?.plateOutgrew() },
             clock: { [weak self] refresh in
                 guard let self else { return }
                 if let refresh { self.wall.onRefresh = { target, _ in refresh(target) } } else { self.wall.onRefresh = nil }
             },
             rate: { [weak self] in self?.wall.refreshRate ?? 0 })
+    }
+
+    /// A frame that never came (`Stats.outgrown`). On the plate's frames queue.
+    private func plateOutgrew() {
+        queue.sync { stats.outgrown += 1 }
     }
 
     /// The engine's canvas on the frame about to be pushed (`Stats.drawn`). On the plate's frames queue.
@@ -378,6 +404,9 @@ final class MetalProjector: NSObject {
 
     func take(_ data: Data) {
         let arrived = Date().timeIntervalSince1970 * 1000
+        // Before anything can turn the frame away: a frame that came is a page that draws,
+        // whatever this wall does with it (54n-11g).
+        asker?.arrived()
         if raysOwn { stats.yielded += 1; return }
         guard !shut, data.count >= Self.headerBytes else { stats.bad += 1; return }
         data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
@@ -424,6 +453,7 @@ struct PlateFeed {
     let push: (IOSurfaceRef) -> UInt32
     let busy: () -> Set<UInt32>
     let drew: (Int, Int) -> Void
+    let outgrew: () -> Void
     let clock: (((CFTimeInterval) -> Void)?) -> Void
     let rate: () -> Double
 }

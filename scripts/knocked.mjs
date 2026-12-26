@@ -42,6 +42,17 @@
       the lines that need it send it). The app's code is not touched, and `getUserMedia` is wrapped
       only to write down every ask and every stream, as inputpick does; for the missing
       interface it also refuses an id that is out, with the browser's own OverconstrainedError.
+    - The relaunch. The Mac app quit and opened again is stood in for by a new page in one
+      browser context: the storage is kept, and so must be the ids the browser gives the inputs, since the kept
+      id is what the app asks for. Which build of Chromium runs decides that. Full Chromium
+      gives an origin the same ids on every load; the headless shell, which is what Playwright
+      launches for a plain headless run, makes new ones on every load, so there the interface
+      the app was closed on no longer exists by the time it is "reopened". Seven lines of 37
+      were red on GitHub for that and no fault of the app's, while a cloud session, where
+      scripts/chromium.mjs finds the full build by its path, read 37 of 37. So this check asks
+      for the full build by name, and a line of its own reads the ids again after the first
+      page has closed. What WebKit gives the Mac app after a real quit is not read here: that
+      takes the hardware (docs/plan/needs/14g-1-interface-mac.md, reading 2).
     - The projector. `window.open` returns a stand-in window that writes down `moveTo` and
       `resizeTo`, and `getScreenDetails` an event target holding the screens, which the
       harness edits and fires `screenschange` on. The window is opened the operator's way,
@@ -58,7 +69,8 @@
   the reopen on return is the same event with the device present, so a reopen that never
   happens would show; in the projector part the same `screenschange` that moves the window
   back is fired with the second screen gone (no move) and with the window closed (no
-  move); in the decode part the source with the close removed is red.
+  move); in the decode part the source with the close removed is red. For the relaunch, run it
+  with PW_CHROMIUM set to the headless shell: the line on the ids must go red, 0 of 2.
 
   Run: `npm run knocked` (builds dist/ unless CI has, then serves it). About 2 minutes.
 */
@@ -212,7 +224,10 @@ const mediaOf = (page) => () => page.evaluate(() => ({
 }));
 const seen = (page, id) => page.locator(`[data-testid="${id}"]`).count();
 
-const browser = await launchChromium(chromium);
+// The full build, not the headless shell: a relaunch has to find the inputs under the ids it
+// left them with ("The relaunch", at the top). `npx playwright install chromium` fetches both,
+// and scripts/webgpu-smoke.mjs asks for the same one.
+const browser = await launchChromium(chromium, { channel: 'chromium' });
 try {
   // ── 1a. The desk ───────────────────────────────────────────────────────
   {
@@ -371,6 +386,15 @@ try {
     await picker.selectOption(usb.id);
     await first.waitForTimeout(1200);
     await first.close();
+
+    // What every line below stands on: the next page is given the same inputs under the same ids.
+    // Read on a file of the same origin, so the app is not opened an extra time to ask.
+    const next = await context.newPage();
+    await next.goto(`http://localhost:${PORT}/favicon.svg`);
+    const kept = await next.evaluate(async () => (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput').map((d) => d.deviceId));
+    await next.close();
+    check('a relaunch is given the inputs under the ids they had before it', [usb, other].every((d) => d && kept.includes(d.id)),
+      `${[usb, other].filter((d) => d && kept.includes(d.id)).length} of 2 ids still listed`);
 
     // Reopened with the cable out, the list blank as WebKit's is before a first capture.
     const cold = await launch((id) => { window.__gone.add(id); window.__blank = true; }, usb.id);

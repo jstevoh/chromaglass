@@ -385,7 +385,12 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
     let facing = clamp(dot(n.xy, S.xy) * 3.0, -1.0, 1.0);
     outColor *= 1.0 - rimDark * a * (0.35 + 0.3 * max(0.0, -facing));
     outColor *= 1.0 - a * a * 0.22;
-    outColor += vec3f(1.0, 0.98, 0.95) * sb * a * (0.35 + 0.6 * fres);
+    let sbGlint = vec3f(1.0, 0.98, 0.95) * sb * a * (0.35 + 0.6 * fres);
+    if (SPEC_OUT > 0.5) {
+      specAdd(max(vec3f(0.0), lightOf(outColor + sbGlint) - lightOf(outColor)) * U.mixLevel.y, clamp(0.5 + 0.5 * a, 0.5, 1.0));
+    } else {
+      outColor += sbGlint;
+    }
     outColor += vec3f(0.95, 0.97, 1.0) * fres * a * 0.18;
   } else {
     let sc0 = max(0.0, tex2(vel0, fuv0).a);

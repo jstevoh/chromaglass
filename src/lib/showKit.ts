@@ -144,6 +144,8 @@ export const LEFT_OUT: Readonly<Record<string, string>> = {
   'chromaglass-desk-intro': 'whether the desk has shown its first-visit plate hint',
   'chromaglass-run-locally-dismissed': 'a card this machine dismissed',
   'chromaglass-redirect-pending': 'a sign-in in flight',
+  'chromaglass-one-tab-sign-in': 'a sign-in in flight, with the key that opens its answer; gone with the tab',
+  'chromaglass-hosted-sign-in-sent': 'a sign-in in flight: whether this tab has been to Google or Apple yet',
   'chromaglass-crashlog': 'this machine\'s crashes',
   'chromaglass-crash-seen': 'this machine\'s crashes',
   'chromaglass-governor-steps': 'measured GPU step costs per machine and solver build',

@@ -76,6 +76,9 @@ const SERVICES = {
   VITE_CRASH_REPORT_URL: 'Crash reports',
   VITE_FEEDBACK_URL: 'Feedback',
   VITE_FIREBASE_: 'Firebase Authentication',
+  // The page the Mac app's sign-in tab goes to (23.17f-4). Unset, it is our own site on the auth domain; it is
+  // an address a person is sent to, so it is a service the page must name and not a switch.
+  VITE_SIGN_IN_PAGE: 'Firebase Authentication',
 };
 /**
  * Build-time switches that reach no service and send nothing anywhere, each
@@ -96,8 +99,9 @@ const ENV_HOSTS = {
 };
 /**
  * URLs whose host is filled in at run time (`http://${…}`), by the expression
- * that fills it → what it is. Each is an address on the person's own network
- * or a server's environment (ENV_HOSTS); a new one fails until it is placed.
+ * that fills it → what it is. Each is an address on the person's own network,
+ * a server's environment (ENV_HOSTS) or the site itself; a new one fails until
+ * it is placed.
  */
 const TEMPLATE_HOSTS = {
   'env.ACR_HOST': 'ENV_HOSTS',
@@ -105,6 +109,7 @@ const TEMPLATE_HOSTS = {
   'raw': 'own network: the laptop address the person types into the phone',
   'host': 'own network: the show server printing its LAN address at start',
   'lanHost': 'own network: the show server\'s LAN address in the Cast menu, for a network display (14m-https)',
+  'authDomain': 'the site itself: our own sign-in page on the Firebase auth domain, where the Mac app\'s tab is sent (23.17f-4)',
 };
 /** What every visitor reaches whatever the code says: the hosts of the site itself and its fonts. */
 const ALWAYS = ['fonts.gstatic.com', 'Firebase Hosting', 'Cloudflare'];

@@ -389,6 +389,8 @@ const worker = {
   draw: { type: 'draw', ts: 81234.567 },
   earPort: { type: 'earPort', port: earPortStandIn },
   rect: { type: 'rect', rect: { left: 0, top: 0, width: 1440, height: 900 } },
+  // The page's canvas after a GPU crash (54r-4g): only the page has one to give, so it stays there.
+  canvas: { type: 'canvas', canvas: new BitmapStandIn(), rect: { left: 0, top: 0, width: 1440, height: 900 } },
   frame: { type: 'frame', frame: { top: 10, left: 20, width: 600, height: 400 } },
   calls: { type: 'calls', calls: { aim: true, pinch: true } },
   visibility: { type: 'visibility', visibility: 'hidden' },
@@ -448,7 +450,7 @@ earChannel.port1.close();
 // a media query for (the app asks the system what its screen can show, and tells it), and the
 // Mac's ear is read on the page itself (engine/macEar.ts), beside the marks of the hands.
 // The frame copies' two words (50d-5e-8) read the web worker's canvas, which the app has none of.
-const STAYS = ['resize', 'draw', 'earPort', 'frame', 'calls', 'visibility', 'license', 'media', 'handMark', 'take', 'copies', 'copied'];
+const STAYS = ['resize', 'canvas', 'draw', 'earPort', 'frame', 'calls', 'visibility', 'license', 'media', 'handMark', 'take', 'copies', 'copied'];
 check('6b-7: exactly the page\'s own business stays on the page', same(stayed, STAYS),
   `stays ${stayed.join(', ')}; expected ${STAYS.join(', ')}`);
 check('6b-7: every engine message but resize crosses (resize: the helper\'s plate is the app\'s square)', ENGINE_IN_TYPES.every((t) => t === 'resize' || crossed.includes(t)) && stayed.includes('resize'),
@@ -509,6 +511,28 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
   check('50d-5e-2b: the helper reads the film\'s line back into the command before the engine\'s reader',
     film > guard && reader > film && /app\.send\(plate\.filmCommand\(raw, /.test(body.slice(film, reader)) && /export \{ MAC_FILM_LINE, filmCommand \}/.test(entry),
     `the film's branch at ${film}, reader at ${reader} in engineIn`);
+  /*
+   * 13-native-6b-27i: the app tells the helper its box alone when a wall holds the
+   * surfaces' size and the laptop's window changes. The branch is run here and not only
+   * found: a stand-in engine takes what it sends. The control is the handler with the
+   * branch cut out, as it was, where the line comes to the reader, which has no such type.
+   */
+  const boxAt = body.indexOf("  if (raw?.type === 'rect') {");
+  const boxBranch = boxAt < 0 ? '' : body.slice(boxAt, body.indexOf('\n  }\n', boxAt) + 4);
+  const boxes = (text, raw) => {
+    const sent = [];
+    const reached = new Function('raw', 'app', 'forwarded', `${text}\nreturn 'reader';`)(raw, { send: (m) => sent.push(m) }, {});
+    return { sent, reader: reached === 'reader' };
+  };
+  const swiftBox = { type: 'rect', rect: { left: 0, top: 0, width: 548, height: 208 } };
+  const told = boxes(boxBranch, swiftBox);
+  const none = [{ type: 'rect' }, { type: 'rect', rect: { left: 0, top: 0, width: 0, height: 208 } }, { type: 'rect', rect: { left: 0, top: 0, width: '548', height: 208 } }].map((m) => boxes(boxBranch, m));
+  const other = boxes(boxBranch, { type: 'tilt' });
+  const was = boxes('', swiftBox);
+  check('13-native-6b-27i: the app\'s box line reaches the engine as it is and never the reader (which has no `rect`); a box with no size goes to neither',
+    boxAt > guard && reader > boxAt && readEngineIn(swiftBox) === null && told.sent.length === 1 && JSON.stringify(told.sent[0]) === JSON.stringify(swiftBox) && !told.reader
+      && none.every((r) => r.sent.length === 0 && !r.reader) && other.reader && was.reader && was.sent.length === 0,
+    `${told.sent.length} sent, to the reader ${told.reader}; with no size ${none.map((r) => r.sent.length).join(', ')} sent; with no branch ${was.sent.length} sent, to the reader ${was.reader}`);
   /*
    * 6b-4: Swift's own lines, `fingers` (from the app, never the page) and the
    * page's `fingerMap` (MAC_HELPER_WORDS), are taken before the engine's
