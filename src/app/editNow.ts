@@ -321,20 +321,17 @@ function editSet(d: EditDoor, m: Msg, p: ReturnType<typeof parts>, keep: (k: Kep
         extra = { user: [userBefore, userAfter] };
       }
       const whole = format === SETLIST_FORMAT || read.list.items.length > 1;
-      // Record only the switches this file names, read before the write, so Undo leaves any other room switch or control
-      // (like the dimmer) the performer moved since. Doors without `readRoom` still forward the show block.
-      if (read.show && d.room && d.readRoom) {
-        const roomBefore = pickShow(readRoom(d), read.show);
-        if (Object.keys(roomBefore).length === Object.keys(read.show).length) {
-          extra = { ...extra, room: [roomBefore, { ...read.show }] };
-          noteRoom(d, read.show);
-        }
+      // The switches this file names, as they are before the write, for Undo (PLAN 37x-12e-e). Only those: the room's other
+      // controls, the dimmer say, are never this edit's to put back.
+      const roomBefore = read.show && d.room ? readRoom(d) : undefined;
+      if (read.show && roomBefore) {
+        extra = { ...extra, room: [pickShow(roomBefore, read.show), read.show] };
+        noteRoom(d, read.show);
       }
       write(whole ? read.list : { ...list, items: [...list.items, ...read.list.items] }, whole, extra);
       // The file's show block is the room's, not a look's and not the set's (PLAN 37x-12e): Logo keep is a rig key no item may
       // carry, so it goes to the room's settings through the door, once, with the import that takes the set, and the answer names
-      // it so the assistant can say what was switched. Its switches are kept for Undo (PLAN 37x-12e-e), put back only while
-      // they remain as the import left them.
+      // it so the assistant can say what was switched. Undo puts back each switch it moved that is still as it left it.
       if (read.show) d.room?.(read.show);
       return ok({ set: whole ? read.list.name : list.name, items: whole ? read.list.items.length : n + read.list.items.length, warnings: read.warnings, ...(read.show ? { show: read.show } : {}) });
     }
@@ -419,8 +416,7 @@ function restore(d: EditDoor, p: ReturnType<typeof parts>): EditAnswer {
   const k = kept.pop();
   if (k === undefined) return no('no edit to take back');
   if (k === null) return no('that edit was not made, so there is nothing of it to take back');
-  if ((k.set && !same(p.set(), k.set[1])) || (k.saved && !same(p.saved(), k.saved[1])) || (k.user && !same(p.user(), k.user[1]))
-    || (k.room && !same(pickShow(readRoom(d), k.room[1]), k.room[1]))) {
+  if ((k.set && !same(p.set(), k.set[1])) || (k.saved && !same(p.saved(), k.saved[1])) || (k.user && !same(p.user(), k.user[1]))) {
     return no('the performer has changed it since; Undo leaves theirs');
   }
   if (k.set) { p.writeSet(k.set[0]); d.setLive(null); }
@@ -429,7 +425,13 @@ function restore(d: EditDoor, p: ReturnType<typeof parts>): EditAnswer {
     p.writeUser(k.user[0]);
     if (!p.all().some(q => q.id === p.selected())) p.choose(p.all()[0]?.id ?? '');
   }
-  if (k.room && !same(k.room[0], k.room[1])) { noteRoom(d, k.room[0]); d.room?.(k.room[0]); }
+  // A room switch is asked about by itself and never refuses the edit. One the performer has moved since is theirs, and the
+  // set they asked to have back still comes back: a hand on Logo keep says nothing about which set is wanted.
+  if (k.room) {
+    const [before, left] = k.room, now = readRoom(d) ?? {}, back: SetListShow = {};
+    for (const key of Object.keys(before) as (keyof SetListShow)[]) if (now[key] === left[key] && before[key] !== left[key]) back[key] = before[key];
+    if (Object.keys(back).length) { noteRoom(d, back); d.room?.(back); }
+  }
   return ok();
 }
 
