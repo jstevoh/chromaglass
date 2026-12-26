@@ -22,11 +22,12 @@ in the middle, under the kick.
 The music did the rest, and the lab cannot see it. With the band playing in the
 app, the flatter dish still ended as a slab: each kick poured a slug of drops
 and a dose of oil near the middle, nothing takes oil out of a dish, and the
-snare's paddle and the mids' stir carried the drops together. So Lava Pop's Kick
-Bloom is 0 (turn it up and both pours come back) and those two stirs are gone
-from it. The presses, the mids on Oil Tension and the lamp's heat stay. A minute
-in: 124 of 140 drops and the widest 14% of the dish, against 72 to 83 and 23.5
-to 31% with the pours or the stirs left in. `npm run crowdapp` holds it, with
+snare's paddle drove the drops together. So Lava Pop's Kick Bloom is 0 (turn it
+up and both pours come back) and the paddle is gone from it. The presses, the
+mids' stir and their hand on Oil Tension, and the lamp's heat stay. Two minutes
+in: 117 of 140 drops and the widest 12% of the dish, against 41 and 56% on the
+same dish with every hand in. The paddle at a third of its depth still ended as
+slabs (46, 31%). `npm run crowdapp` holds it, with
 the look as it was for its control.
 
 ## Found
@@ -46,7 +47,8 @@ the look as it was for its control.
 
 - **38h-16ct** (S, open): a pour on a beat is one size whatever is already in
   the dish, and nothing drains it, so any look that pours on the kick fills with
-  oil: +44% in two minutes on Lava Pop with small pours all over the plate. A
+  oil: +44% in two minutes on Lava Pop with the bloom spread over the plate, and one
+  small drop a kick grew the widest body to 29% of the dish. A
   real operator mops or tips the dish. *Measure:* the oil's volume over ten
   minutes of the band.
 

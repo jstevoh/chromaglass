@@ -23,14 +23,16 @@ import type { VisualizerSettings } from './types';
   **The music's hands.** In the app the flatter dish alone still ended as a
   slab, because every kick let go a slug of drops and a dose of the bottle's
   own oil within a third of the middle, and nothing takes oil out of a dish;
-  and the snare's paddle and the mids' stir carried the drops into each other.
-  Two minutes with the band, drops left of 140 and the widest: without the
-  pours 36 to 44 and a third to a half of the dish; without the pours and the
-  stirs 115 and 13%; without any cord at all 119 and 13%. So the presses, the
-  mids on Oil Tension and the lamp's heat stay, and the kick still works the
-  dish: a hand on a clock glass, which is what the real shows' films show.
-  Pop Mandala had the same pours and the same stir taken out for its own
-  reasons (presetsBeat.ts finishKindLooks).
+  and the snare's paddle drove the drops there into each other. Two minutes
+  with the band, drops left of 140 and the widest, on this dish: every hand
+  in, 41 and 56% of the dish; without the pours, 44 and 47%; without the pours
+  and the paddle, 117 and 12%. A paddle at a third of its depth only took
+  longer about it (46 and 31%). The mids' stir turns the whole dish and not a
+  spot in it, and pulling it as well kept no more (107 to 115 and 13 to 17%), so
+  it stays, with the presses, the mids on Oil Tension and the lamp's heat. One
+  small drop a kick, anywhere on the plate, kept the count and not the size
+  (110 and 29%): the oil has nowhere to go (PLAN 38h-16ct). Pop Mandala had the
+  same pours taken out for its own reasons (presetsBeat.ts finishKindLooks).
 
   The owner's pick of 2026-12-22 curved every dish; on 2026-12-26 the owner
   chose to flatten this look's, and only this one's. So it is a pass at the
@@ -41,8 +43,8 @@ import type { VisualizerSettings } from './types';
 export const CROWD_LOOK = 'classic';
 export const CROWD_DISH: Partial<VisualizerSettings> = { plateCurve: 0.2, centerGravity: 0 };
 
-/** The snare's paddle and the mids' stir: the hands that carry one drop into another. */
-export const stirsCrowd = (m: { setting: string }): boolean => m.setting === 'areaStir' || m.setting === 'turbulenceScale';
+/** The snare's paddle: the hand that drives one drop into another. */
+export const paddlesCrowd = (m: { setting: string }): boolean => m.setting === 'areaStir';
 
 /**
  * The look as it stood before this pass, which is what the looks made from it
@@ -52,7 +54,7 @@ export const stirsCrowd = (m: { setting: string }): boolean => m.setting === 'ar
 export const BEFORE_CROWD: { settings: Preset['settings'] | null } = { settings: null };
 
 /**
- * The dish, the stirs pulled, and the kick's two pours closed at their dial:
+ * The dish, the paddle pulled, and the kick's two pours closed at their dial:
  * Kick Bloom at 0, with the pulse put on that dial too, as the mandalas have
  * it. Closed and not pulled, so a person who wants the kick to pour again
  * turns one dial up and has both back.
@@ -66,7 +68,7 @@ export function layCrowd(looks: Preset[]): void {
     ...CROWD_DISH,
     kickBloom: 0,
     sceneMappings: (look.settings.sceneMappings ?? [])
-      .filter(m => !stirsCrowd(m))
+      .filter(m => !paddlesCrowd(m))
       .map(m => (m.role === 'pulse' && !m.masters?.includes('kickBloom') ? { ...m, masters: [...(m.masters ?? []), 'kickBloom'] } : m)),
   };
 }

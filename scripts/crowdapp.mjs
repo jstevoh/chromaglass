@@ -7,13 +7,13 @@
  * `crowdlife` asks it of the solver with the look's own hand and passes on a
  * dish that, in the app with the band on, was one slab half a minute later.
  * The lab has no music, and the music had hands in the dish: every kick let go
- * a slug of drops and a dose of oil near the middle, the snare paddled there
- * and the mids stirred. So this opens the built app on Lava Pop, plays the
+ * a slug of drops and a dose of oil near the middle, and the snare paddled
+ * there. So this opens the built app on Lava Pop, plays the
  * band in a box, and counts the bodies of oil on the plate at the lay and a
  * minute later, by the same count.
  *
  * Its control is the look as it shipped before: the default bowl, the pull to
- * the middle, the kick's pours open and both stirs back. It must fail. And
+ * the middle, the kick's pours open and the snare's paddle back. It must fail. And
  * the band must have been heard working: a run whose music never started
  * would keep its crowd for the wrong reason, so each arm also asks that the
  * band's kicks were played on time.
@@ -35,23 +35,20 @@ const ONE = flag('arm');
 const AT = (flag('at') ?? '0,60').split(',').map(Number);
 
 /*
- * The bars. At 60 s the shipped look read 124 of 140 drops (89%) with the
- * widest 14.0% of the dish; every arm with the pours or the stirs left in read
- * 72 to 83 (51 to 59%) and 23.5 to 31.2%. Two runs of one arm can differ by ten
+ * The bars. At 60 s the shipped look read 129 of 140 drops (92%) with the
+ * widest 9.3% of the dish; every arm with the pours or the paddle left in read
+ * 66 to 85 (47 to 61%) and 23.5 to 47%. Two runs of one arm can differ by ten
  * points in the widest, so each bar stands about halfway.
  */
 const KEPT = 0.72, WIDEST = 19;
 /** The band is 122 bpm with a kick on most beats; a minute has well over this many, and nearly all on time. */
 const KICKS_A_MINUTE = 60, LATE = 0.1;
 
-/** Lava Pop's two stirs as it shipped them before, its presets.ts and presetsBeat.ts cords. */
-const STIRS = [
-  { source: 'hits', feature: 'snareHit', setting: 'areaStir', depth: 0.45, mode: 'gate', threshold: 0.3, attack: 0.02, release: 0.25, size: 0.25, wander: 0.6, masters: ['audioImpact'] },
-  { source: 'sound', feature: 'mid', setting: 'turbulenceScale', depth: 0.38 },
-];
+/** Lava Pop's paddle on the snare as it shipped before (its cord in presets.ts). */
+const PADDLE = { source: 'hits', feature: 'snareHit', setting: 'areaStir', depth: 0.45, mode: 'gate', threshold: 0.3, attack: 0.02, release: 0.25, size: 0.25, wander: 0.6, masters: ['audioImpact'] };
 const ARMS = {
-  shipped: { set: {}, stirs: [] },
-  before: { set: { plateCurve: 0.5, centerGravity: 0.05, kickBloom: 1 }, stirs: STIRS },
+  shipped: { set: {}, paddles: [] },
+  before: { set: { plateCurve: 0.5, centerGravity: 0.05, kickBloom: 1 }, paddles: [PADDLE] },
 };
 if (ONE && !ARMS[ONE]) { console.error(`crowdapp: no arm called ${ONE}; there are ${Object.keys(ARMS).join(', ')}`); process.exit(2); }
 
@@ -64,7 +61,7 @@ const browser = await launchChromium(chromium, { args: [AUTOPLAY] });
 
 /** One arm played: the bodies on the plate at every time asked, and what the band played by the last. */
 async function play(label) {
-  const { set, stirs } = ARMS[label];
+  const { set, paddles } = ARMS[label];
   const page = await browser.newPage({ viewport: { width: 1536, height: 960 } });
   try {
     await withBand(page);
@@ -74,14 +71,14 @@ async function play(label) {
      * (`?set=` takes numbers and words). `asked` says it was done, and the
      * read below says it held.
      */
-    await page.addInitScript(({ set, stirs }) => {
+    await page.addInitScript(({ set, paddles }) => {
       const id = setInterval(() => {
         const s = window.chromaglassSettings?.();
         if (!s?.sceneMappings?.length) return;
         clearInterval(id);
-        window.chromaglassSettings({ ...set, sceneMappings: [...s.sceneMappings, ...stirs] });
+        window.chromaglassSettings({ ...set, sceneMappings: [...s.sceneMappings, ...paddles] });
       }, 5);
-    }, { set, stirs });
+    }, { set, paddles });
     await page.goto(`http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=classic&seed=7&sim=384${engineQuery()}`, { waitUntil: 'load' });
     await page.waitForFunction(() => { const f = window.chromaglassDebug?.()?.fluids?.[0]; return !!(f?.gpu && f.lastStep); }, null, { timeout: 90_000, polling: 100 });
     const t0 = Date.now(), read = [];
@@ -100,11 +97,11 @@ async function play(label) {
     }
     const end = await page.evaluate(() => {
       const s = window.chromaglassSettings();
-      return { band: window.__band?.() ?? null, dish: { plateCurve: s.plateCurve, centerGravity: s.centerGravity, kickBloom: s.kickBloom }, stirs: s.sceneMappings.filter((m) => m.setting === 'areaStir' || m.setting === 'turbulenceScale').length };
+      return { band: window.__band?.() ?? null, dish: { plateCurve: s.plateCurve, centerGravity: s.centerGravity, kickBloom: s.kickBloom }, paddles: s.sceneMappings.filter((m) => m.setting === 'areaStir').length };
     });
     // The arm really was this arm: its dish on the solver's step is printed above, its dials and cords are held here.
     for (const [k, v] of Object.entries(set)) if (end.dish[k] !== v) throw new Error(`crowdapp: the ${label} arm asked for ${k} ${v} and the app has ${end.dish[k]}`);
-    if (end.stirs !== stirs.length) throw new Error(`crowdapp: the ${label} arm should carry ${stirs.length} stirs and the app has ${end.stirs}`);
+    if (end.paddles !== paddles.length) throw new Error(`crowdapp: the ${label} arm should carry ${paddles.length} paddles and the app has ${end.paddles}`);
     return { read, band: end.band, secs: AT.at(-1) };
   } finally { await page.close(); }
 }

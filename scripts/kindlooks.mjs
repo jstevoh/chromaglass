@@ -76,7 +76,7 @@ check('1. every kind look is on the shelf once, after its house look', ids.lengt
 
 /*
   A row's house look as the row copied it. Lava Pop is given a flatter dish and
-  loses its kick pours and its two stirs after its copies are taken (PLAN
+  loses its kick pours and its snare's paddle after its copies are taken (PLAN
   38h-16al: the owner chose that for Lava Pop alone, 2026-12-26), so the Lava Pop
   on the shelf is no longer what Pop Mandala was made from. Read against the
   shelf, Pop Mandala had drifted in three keys though nothing in it had moved,
