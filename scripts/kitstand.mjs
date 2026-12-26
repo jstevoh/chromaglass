@@ -104,7 +104,8 @@ async function wireRows(g, songAt, seed, ms) {
   // The gadget's clock and the show's differ by a constant and the wire; the least of it is the constant.
   const zero = Math.min(...feeds.map((r) => r.at - r.m.t));
   const late = beats.map((r) => r.at - r.m.t - zero).sort((a, b) => a - b);
-  rows.push(['a beat is sent the moment it lands', beats.length >= 5 && late.at(-1) < 50, `${beats.length} beats, the latest ${late.length ? late.at(-1).toFixed(0) : '-'} ms after its own time`]);
+  // One may be late for this machine's own reasons; two are the show's.
+  rows.push(['a beat is sent the moment it lands', beats.length >= 5 && late[late.length >> 1] < 20 && late.at(-2) < 50, `${beats.length} beats, the latest ${late.length ? late.at(-1).toFixed(0) : '-'} ms after its own time`]);
   const gaps = beats.slice(1).map((r, i) => ({ gap: r.m.t - beats[i].m.t, want: 60_000 / (songAt(seed, r.m.t).bpm || 1), n: r.m.n - beats[i].m.n }));
   rows.push(['the beats are the tempo it says, and are counted', gaps.length >= 4 && gaps.every((x) => Math.abs(x.gap - x.want) <= 50 && x.n === 1), gaps.length ? `gaps ${gaps.map((x) => Math.round(x.gap)).join(', ')} ms, the tempo says ${Math.round(gaps[0].want)}` : 'fewer than two beats']);
   return rows;

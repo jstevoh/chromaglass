@@ -206,6 +206,33 @@
       ]
     },
     {
+      "name": "What a maker is given, and whose name is on a shared file",
+      "shard": "logic",
+      "run": "npm run kit -- --owed=stand-in,dials,byline,made,lock,examples,page",
+      "why": [
+        "PLAN 61a-1 (scripts/kit.mjs, docs/link.md): the kit an outside builder starts",
+        "from, held to the contract before it is built. Owed: the pretend ChromaGlass",
+        "(stand-in), the list of dials (dials), the made block and the lock in the",
+        "five kinds of shared file (byline, made, lock), the three examples and the",
+        "page to paste (examples, page). Held today: a shared file with no maker on",
+        "it opens and saves as the same file, byte for byte."
+      ]
+    },
+    {
+      "name": "A gadget on the show's network hears and plays only what it was let",
+      "shard": "logic",
+      "pr": "own",
+      "run": "npm run devicelink -- --owed=role,feed",
+      "timeout": 5,
+      "why": [
+        "PLAN 61a-1 (scripts/devicelink.mjs, docs/link.md): one scripted gadget, phone",
+        "and laptop on the real show server. Owed: pairing, the key, what each mode",
+        "may do, the paces, the guard and the plan (role, 61a-2), and the feed's",
+        "numbers, order and backlog (feed, 61a-3). Its own on a pull request: it",
+        "starts servers and, once built, takes about 24 seconds."
+      ]
+    },
+    {
       "name": "A look's opening varies and holds",
       "shard": "logic",
       "pr": "own",
@@ -9660,6 +9687,23 @@
         "new socket is heard, at launch (moved) and plugged in later (later).",
         "Held today: the old socket opens, one that is missing is waited for by",
         "name, nothing else is heard, and the default opens once at most."
+      ]
+    },
+    {
+      "name": "The liquid's motion reads what the liquid does",
+      "shard": "lab",
+      "run": "npm run flowfeed -- --owed=motion,layers,osc,door",
+      "minutes": 0.6,
+      "timeout": 5,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "PLAN 61a-1 (scripts/flowfeed.mjs, docs/link.md): speed, turning and drift for",
+        "a gadget and for OSC out. Owed to 61a-4: a swirl of known speed reads its own",
+        "rate, its mirror the other sign, and a blob of colour goes where drift says",
+        "(motion); the plates into one (layers); OSC out's four addresses (osc); and",
+        "the page asks for them only while OSC out is on (door)."
       ]
     },
     {

@@ -301,9 +301,9 @@ kit's examples are served beside it, at `/examples/`.
   same thing at the same moment. It has a steady beat from the first second, quiet and loud
   parts, colour, and motion that turns both ways.
 - From a program: `startPretend({ port, host, seed, mode, now })` resolves to
-  `{ port, url, close }`, `url` being `http://127.0.0.1:<port>/` (`port: 0` takes a free one; `now` is the clock it reads, in
-  milliseconds), and `songAt(seed, ms)` returns the `feed` at that moment, without its
-  `type`, and nothing else moves it.
+  `{ port, url, close }`, `url` being `http://127.0.0.1:<port>/` (`port: 0` takes a free
+  one; `now` is the clock it reads, in milliseconds), and `songAt(seed, ms)` returns the
+  `feed` at that moment, without its `type`, and nothing else moves it.
 - `remote-info.json` says `"pretend": true`.
 - Its armed look is always none, so `go` is refused as `armed`.
 
@@ -375,4 +375,9 @@ only:
 
 A gadget's gesture reaches the page as a hand's does, with `wall: true`, since it is aimed at
 the picture. The page's `lights` report carries `motion` when there is a listener or OSC out
-is on. `beat` comes from the page while there is either.
+is on. `beat` comes from the page while there is either. The server sends one `feed` for each
+`lights` report it hears, and none when it hears none.
+
+`motion` is measured by the solver (`measureMotion()`, one plate's), added into one for the
+plates that are up (`motionOf`, src/lib/liquidMotion.ts) and handed to the page by the plate
+(`motionReport()`). `npm run flowfeed` says what each must answer.

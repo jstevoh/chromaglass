@@ -98,7 +98,8 @@ function oscRows() {
   rows.push(['with none in the report, none are sent, and the rest is as it was', Object.keys(at(base)).length === 0 && JSON.stringify(feedMessages({ ...base, motion: null })) === plain, `${JSON.parse(plain).length} messages`]);
   const bad = Object.values(at({ ...base, motion: { speed: NaN, turning: 'fast', driftX: Infinity } })).flat();
   rows.push(['what is not a number never leaves as one', Object.keys(one).length > 0 && bad.every((v) => Number.isFinite(v)), JSON.stringify(bad)]);
-  return { rows, asBefore: Object.keys(one).length === 0 };
+  // Owed while the report's motion changes nothing: sent to another address is not the same as not sent.
+  return { rows, asBefore: JSON.stringify(feedMessages({ ...base, motion: moving })) === plain };
 }
 
 // ── The layers into one ───────────────────────────────────────────────
@@ -130,8 +131,9 @@ async function layerRows() {
 async function plates() {
   const N = 128, W = 6, dt = 0.01, advection = 0.8, SEC = 1 / 30;
   const perUnit = (dt * advection * ((N - 2) / N)) / SEC;
-  const has = (await lab.create(N, N), typeof lab.solver().measureMotionNow === 'function' && typeof lab.solver().measureMotion === 'function');
-  if (!has) return null;
+  await lab.create(N, N);
+  const has = ['measureMotion', 'measureMotionNow'].filter((k) => typeof lab.solver()[k] === 'function');
+  if (has.length < 2) return { has };
   const each = (f) => { for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) f((i + 0.5) / N - 0.5, (j + 0.5) / N - 0.5, (i + j * N) * 4); };
   const swirl = (way) => (x, y) => { const f = way * W * Math.max(0, 1 - 4 * (x * x + y * y)); return [-y * f, x * f]; };
   // Two equal swirls side by side, turning opposite ways, each dying away at a quarter of the plate from its own middle.
@@ -179,7 +181,8 @@ async function plates() {
 }
 
 function motionRows(r) {
-  if (!r) return { rows: [['the solver measures its motion', false, 'no measureMotion or measureMotionNow on it']], asBefore: true };
+  // One without the other is a build half done, and says so.
+  if (r.has) return { rows: [['the solver measures its motion', false, r.has.length ? `${r.has[0]} alone: this check needs both` : 'no measureMotion or measureMotionNow on it']], asBefore: !r.has.length };
   const rows = [], { out, paper } = r;
   const of = (thinGap, what) => out.find((o) => o.thinGap === thinGap && o.what === what);
   for (const thinGap of [0, 1]) {
@@ -237,7 +240,7 @@ async function doorRows(page) {
     ['a plate that cannot tell sends its report without', r.blind.reports > 5 && r.blind.moving === 0, `${r.blind.moving} of ${r.blind.reports}`],
     ['switched off, it is asked no more', r.on.asked > 0 && r.again.reports > 5 && r.again.asked === 0, `asked ${r.again.asked} times in ${r.again.reports}`],
   ];
-  return { rows, asBefore: r.on.asked === 0 && r.on.moving === 0 };
+  return { rows, asBefore: Object.values(r).every((s) => s.asked === 0 && s.moving === 0 && s.reports > 5) };
 }
 
 if (wanted('osc')) { const { rows, asBefore } = oscRows(); group('osc', 'motion in OSC out', rows, asBefore); }

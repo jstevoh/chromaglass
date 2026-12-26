@@ -136,6 +136,18 @@ const near = (a, b, eps = 0.011) => typeof a === 'number' && Math.abs(a - b) <= 
 
 // ── The script ────────────────────────────────────────────────────────
 
+/**
+ * The hands `playPart` is let play, in order, as `type x y colour`: what the
+ * show has to have had when it is done, and all it has to have had. A refused
+ * hand that was passed on as well as refused is one too many here, whatever
+ * was wrong with it. A place is a hundredth, since a third of these are sums.
+ */
+export const handSaid = (m) => [m.type, ...(m.type === 'dye' ? [] : [m.x, m.y].map((v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : JSON.stringify(v)))), ...(m.type === 'dye' || m.color !== undefined ? [String(m.color).toLowerCase()] : [])].join(' ');
+export const HANDS_PLAYED = [
+  'drop 0.5 0.5', 'drop 0.2 0.8 #33aaff', 'blow 0.5 0.5', 'press 0 1', 'finger 0.4 0.4', 'spin 0.9 0.5', 'rings 0.5 0.1', 'dye #ff8800', 'tilt 0.5 -0.5', 'tilt 0 0',
+  ...Array.from({ length: 10 }, (_, i) => `drop ${Math.round(5 * i) / 100} 0.5`), 'drop 0.5 0.5',
+];
+
 /** A gadget that may only listen: it reads, and nothing it sends does anything. */
 export async function listenPart(g) {
   const rows = [];
@@ -206,10 +218,15 @@ export async function playPart(g, { room }) {
   // The dials' pace. The first four are read together with the fifth, so a
   // guard that counted nothing, or everything, is caught either way.
   await fresh();
-  let many = await Promise.all([1, 2, 3, 4, 5].map((v) => g.ask({ type: 'dial', dials: { spinRpm: v } })));
+  let many = await Promise.all([1, 2, 3, 4, 5].map((v) => g.ask({ type: 'dial', dials: { spinRpm: v }, glide: 0.5 })));
   row('four dial messages in a second go through and the fifth does not', many.slice(0, 4).every((r) => r.ok === true) && refusedAs(many[4], 'pace', REFUSED.pace()), many.map(saw).join(' · '));
   a = await g.ask({ type: 'drop', x: 0.5, y: 0.5 });
   row('the hands have their own pace: a drop still lands', a.ok === true, a);
+  // Its answer says no; this says it did not turn the dial all the same. The
+  // wait is the glide and then the time a page takes to say where a dial is.
+  await sleep(1200);
+  a = await read('spinRpm');
+  row('and the fifth turned nothing: the dial is where the fourth put it', a.ok === true && near(a.dials?.spinRpm, 4), a);
   await fresh();
 
   // Hands.
@@ -300,7 +317,10 @@ export function feedOf(report) {
 export function feedFaults(f) {
   const bad = [];
   const num = (v, path, lo, hi) => { if (typeof v !== 'number' || !Number.isFinite(v)) bad.push(`${path} is ${JSON.stringify(v)}`); else if (v < lo || v > hi) bad.push(`${path} ${v} is outside ${lo}..${hi}`); else if (Math.abs(v - r4(v)) > 1e-12) bad.push(`${path} ${v} is not rounded`); };
-  const all = (o, path, names, lo = 0, hi = 1) => { if (!o || typeof o !== 'object') { bad.push(`${path} is ${JSON.stringify(o)}`); return; } for (const k of names) num(o[k], `${path}.${k}`, lo, hi); };
+  // A field only the pretend show sends is one a stranger builds on and never hears again.
+  const only = (o, path, names) => { for (const k of Object.keys(o)) if (!names.includes(k)) bad.push(`${path}${k} is not in the table`); };
+  const all = (o, path, names, lo = 0, hi = 1, also = []) => { if (!o || typeof o !== 'object') { bad.push(`${path} is ${JSON.stringify(o)}`); return; } only(o, `${path}.`, [...names, ...also]); for (const k of names) num(o[k], `${path}.${k}`, lo, hi); };
+  only(f ?? {}, '', ['type', 't', 'layers', 'colour', 'master', 'sound', 'bands', 'bpm', 'motion']);
   if (!Number.isInteger(f?.t) || f.t < 0) bad.push(`t is ${JSON.stringify(f?.t)}`);
   if (!Array.isArray(f?.layers) || f.layers.length < 1 || f.layers.length > 8) bad.push(`layers: ${JSON.stringify(f?.layers)?.slice(0, 40)}`); else f.layers.forEach((l, i) => all(l, `layers[${i}]`, ['red', 'green', 'blue', 'fill']));
   all(f?.colour, 'colour', ['red', 'green', 'blue', 'hue', 'brightness']);
@@ -308,7 +328,7 @@ export function feedFaults(f) {
   if (f?.sound !== null) all(f?.sound, 'sound', ['level', 'kick', 'bass', 'snare', 'hats', 'note']);
   if (!Array.isArray(f?.bands) || f.bands.length > 32) bad.push('bands'); else f.bands.forEach((v, i) => num(v, `bands[${i}]`, 0, 1));
   num(f?.bpm, 'bpm', 0, 400);
-  if (f?.motion !== null) { all(f?.motion, 'motion', ['turning', 'driftX', 'driftY'], -1e4, 1e4); num(f?.motion?.speed, 'motion.speed', 0, 1e4); }
+  if (f?.motion !== null) { all(f?.motion, 'motion', ['turning', 'driftX', 'driftY'], -1e4, 1e4, ['speed']); num(f?.motion?.speed, 'motion.speed', 0, 1e4); }
   return bad;
 }
 

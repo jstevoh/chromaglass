@@ -44,7 +44,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import { port } from './ports.mjs';
-import { DENIED, REFUSED, feedFaults, feedOf, gadget, hello, listenPart, playPart, roomKeys, sleep } from './linkscript.mjs';
+import { DENIED, HANDS_PLAYED, REFUSED, feedFaults, feedOf, gadget, handSaid, hello, listenPart, playPart, roomKeys, sleep } from './linkscript.mjs';
 
 const PORTS = [port(5761, 'DEVICELINK_PORT'), port(5762, 'DEVICELINK_PORT_B'), port(5763, 'DEVICELINK_PORT_C')];
 const IDS = ['role', 'feed'];
@@ -70,6 +70,10 @@ const near = (a, b, eps = 0.011) => typeof a === 'number' && Math.abs(a - b) <= 
 
 // ── One show ──────────────────────────────────────────────────────────
 
+// A run that throws takes its servers with it: one left behind on the port is the one the next run would be talking to.
+const running = new Set();
+process.on('exit', () => { for (const p of running) p.kill('SIGKILL'); });
+
 /** The real server on `at`, keeping its files in `dir`, so a second start in the same folder is the same laptop switched on again. */
 async function startServer(at, dir, extra = {}) {
   mkdirSync(join(dir, 'dist'), { recursive: true });
@@ -80,10 +84,14 @@ async function startServer(at, dir, extra = {}) {
   };
   const proc = spawn(process.execPath, [SERVER], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '', info = null;
+  running.add(proc);
+  proc.once('exit', () => running.delete(proc));
   proc.stdout.on('data', (d) => { log += d; });
   proc.stderr.on('data', (d) => { log += d; });
-  for (let i = 0; i < 100 && !info; i++) { await sleep(100); try { info = await (await fetch(`http://127.0.0.1:${at}/remote-info.json`)).json(); } catch { /* not yet */ } }
-  if (!info?.displayKey) { proc.kill(); throw new Error(`the show server did not start on ${at}:\n${log.slice(-600)}`); }
+  for (let i = 0; i < 100 && !info && proc.exitCode === null; i++) { await sleep(100); try { info = await (await fetch(`http://127.0.0.1:${at}/remote-info.json`)).json(); } catch { /* not yet */ } }
+  // One that stopped at once found the port taken, and what answered there is somebody else's.
+  await sleep(100);
+  if (!info?.displayKey || proc.exitCode !== null) { proc.kill(); throw new Error(`the show server did not start on ${at}:\n${log.slice(-600)}`); }
   return { info, log: () => log, stop: () => new Promise((r) => { proc.once('exit', r); proc.kill(); }) };
 }
 
@@ -107,7 +115,7 @@ async function openPage(at, displayKey) {
   report();
   const until = async (find, ms = 3000) => { for (const end = performance.now() + ms; ;) { const hit = find(); if (hit) return hit; if (performance.now() > end) return null; await sleep(10); } };
   const page = {
-    got, send, settings, waiting: () => ws.bufferedAmount,
+    got, send, settings, tell: report, waiting: () => ws.bufferedAmount,
     since: (n) => got.slice(n).map((r) => r.m),
     list: () => got.filter((r) => r.m.type === 'device-list').at(-1)?.m ?? null,
     listed: (find, ms) => until(() => { const l = page.list(); return l && find(l) ? l : null; }, ms),
@@ -118,11 +126,15 @@ async function openPage(at, displayKey) {
 }
 
 /** A phone at the desk, to try what only the laptop's page may do. */
-async function openPhone(at) {
+async function openPhone(at, page) {
   const g = gadget(at);
   await g.open();
   g.send({ type: 'hello', role: 'controller', key: SHOW_KEY });
   await sleep(200);
+  page.tell();
+  await g.next(() => true, 3000, 0);
+  // Every line that says a phone cannot, or is not sent, is only worth something from a phone that was let in, so the page says how it is and the phone has to hear it.
+  if (g.closed !== null || g.of('denied').length || !g.got.length) throw new Error(`the phone was not let in on ${at}: ${said(g.got[0]?.m)}`);
   return g;
 }
 
@@ -136,8 +148,8 @@ async function pairOne(at, page, mode, extra = {}, opts) {
   return { g, came, ask, key: g.of('device-key')[0]?.m.key ?? null, welcome };
 }
 
-/** How the server with no such role answers: it takes the hello for a phone's, and has no word for a gadget being off. */
-const noRole = (came) => came?.type === 'denied' && !came.words;
+/** How the server with no such role answers: it takes the hello for a phone's with a wrong key, and has no word for a gadget being off. A role that says `off` without its words is one half built, not one not started. */
+const noRole = (came) => came?.type === 'denied' && !came.words && came.reason === 'key';
 
 // ── The role ──────────────────────────────────────────────────────────
 
@@ -147,7 +159,7 @@ async function roleRows(at) {
   const deniedAs = (m, reason) => m?.type === 'denied' && m.reason === reason && m.words === DENIED[reason];
   const dir = mkdtempSync(join(tmpdir(), 'devicelink-'));
   let show = await startServer(at, dir), page = await openPage(at, show.info.displayKey);
-  const phone = await openPhone(at);
+  const phone = await openPhone(at, page);
   try {
     // Off until the performer turns it on.
     const cold = await hello(at, { pair: true });
@@ -183,6 +195,7 @@ async function roleRows(at) {
     // Listening.
     let from = page.got.length;
     for (const [what, ok, detail] of await listenPart(one.g)) row(what, ok, detail);
+    await sleep(300);
     const touched = page.since(from).filter((m) => m.type !== 'device-list' && m.type !== 'request-state');
     row('nothing a listener sent reached the page', !touched.length, touched.map((m) => m.type).join(', ') || 'nothing');
 
@@ -196,13 +209,16 @@ async function roleRows(at) {
     from = page.got.length;
     const room = roomKeys();
     for (const [what, ok, detail] of await playPart(one.g, { room: 'dimmer' })) row(what, ok, detail);
+    // The gadget's answer and the page's copy travel on two sockets, and on a busy machine the answer can win: read at once, the last hand was missing one run in eleven.
+    await sleep(300);
     const reached = page.since(from);
     const hands = reached.filter((m) => ['drop', 'blow', 'press', 'finger', 'spin', 'rings', 'dye', 'tilt'].includes(m.type));
     const kinds = new Set(hands.map((m) => m.type));
     row('all eight hands reached the page, marked as aimed at the picture', kinds.size === 8 && hands.every((m) => m.wall === true), `${kinds.size} kinds, ${hands.filter((m) => m.wall === true).length} of ${hands.length} marked`);
     const drop = hands.find((m) => m.type === 'drop' && m.x === 0.2);
     row('a drop is where it was put, in the colour asked for', drop && drop.y === 0.8 && drop.amount === 0.5 && String(drop.color).toLowerCase() === '#33aaff', said(drop));
-    row('and no hand that was refused did', !hands.some((m) => Math.abs(m.x) > 1 || m.color === 'red' || (m.type === 'drop' && m.y === undefined)) && hands.filter((m) => m.type === 'drop' && m.x === 0.5 && m.y === 0.5).length <= 4, `${hands.length} hands`);
+    const heard = hands.map(handSaid), astray = heard.findIndex((h, i) => h !== HANDS_PLAYED[i]);
+    row('the hands that were taken did, in order, and none that was refused', heard.length === HANDS_PLAYED.length && astray < 0, `${heard.length} of ${HANDS_PLAYED.length} hands${astray < 0 ? '' : `; number ${astray + 1} is ${heard[astray]}, not ${HANDS_PLAYED[astray] ?? 'there at all'}`}`);
     const acts = reached.filter((m) => m.type === 'action').map((m) => m.action);
     row('next and pause reached it as the sequence’s own, and nothing else did', acts.length === 2 && acts[0] === 'seq-next' && acts[1] === 'seq-pause', acts.join(', ') || 'none');
     const steps = reached.filter((m) => m.type === 'patch').map((m) => m.settings?.spinRpm).filter((v) => v !== undefined);
@@ -217,6 +233,7 @@ async function roleRows(at) {
       const a = await one.g.ask({ type: 'dial', dials: { [k]: 1 } }), b = await one.g.ask({ type: 'read', dials: [k] });
       if (![a, b].every((r) => r.ok === false && r.reason === 'dials' && r.words === REFUSED.dials(k))) open.push(k);
     }
+    await sleep(300);
     row(`all ${room.length} of the room's settings are refused, to turn and to read`, room.length > 50 && !open.length && !page.since(from).some((m) => m.type === 'patch'), open.slice(0, 5).join(', ') || 'in the words an unknown name gets');
 
     // The performer's hand wins, on the desk and on the phone.
@@ -246,14 +263,17 @@ async function roleRows(at) {
       const { g, came } = await hello(at, extra, what === 'a key nobody was given' ? {} : local);
       row(`${what} is turned away`, deniedAs(came, reason) && (reason !== 'version' || JSON.stringify(came.versions) === '[1]') && !!(await g.ended()), said(came));
     }
+    // The guests are let in first: while they are not, a guest is turned away whatever key it brings.
+    page.send({ type: 'guests-set', open: true }); await sleep(200);
     const other = [];
     for (const role of ['display', 'controller', 'mirror', 'tv', 'guest']) {
       const g = gadget(at, local);
       await g.open(); g.send({ type: 'hello', role, key });
-      if ((await g.next('denied', 1500, 0)) === null) other.push(role);
+      const no = await g.next('denied', 1500, 0);
+      if (no?.reason !== 'key') other.push(no ? `${role} (${no.reason})` : role);
       g.drop();
     }
-    row("a gadget's key opens no other role", !other.length, other.length ? `it opened ${other.join(', ')}` : 'the page, a phone, a screen, a TV and a guest');
+    row("a gadget's key opens no other role", !other.length, other.length ? `not refused for its key: ${other.join(', ')}` : 'the page, a phone, a screen, a TV and a guest');
     const evil = gadget(at, { origin: 'https://example.com' });
     await evil.ended();
     row('a page from another site is turned away at the door', evil.status === 403, evil.closed);
@@ -299,7 +319,7 @@ async function roleRows(at) {
     row('and its key opens nothing', deniedAs(late.came, 'key'), said(late.came));
 
     // The switch, in the middle of a glide.
-    await again.g.ask({ type: 'dial', dials: { spinRpm: 40 }, glide: 10 });
+    const glide = await again.g.ask({ type: 'dial', dials: { spinRpm: 40 }, glide: 10 });
     await sleep(1000);
     page.send({ type: 'devices-on', on: false });
     const off = await again.g.next('denied', 3000, 0);
@@ -307,7 +327,7 @@ async function roleRows(at) {
     await sleep(200);
     const stopped = page.settings.spinRpm; from = page.got.length;
     await sleep(700);
-    row('and what it was gliding stops where it is', stopped < 30 && !page.since(from).some((m) => m.type === 'patch'), `stopped at ${stopped} on its way to 40`);
+    row('and what it was gliding stops where it is', glide.ok === true && stopped > 7 && stopped < 30 && !page.since(from).some((m) => m.type === 'patch'), `stopped at ${stopped} on its way to 40`);
 
     // With no page there is nothing to play.
     page.send({ type: 'devices-on', on: true });
@@ -368,7 +388,7 @@ async function feedRows(at) {
   const rows = [];
   const row = (what, ok, detail) => rows.push([what, !!ok, String(detail)]);
   const dir = mkdtempSync(join(tmpdir(), 'devicelink-'));
-  const show = await startServer(at, dir), page = await openPage(at, show.info.displayKey), phone = await openPhone(at);
+  const show = await startServer(at, dir), page = await openPage(at, show.info.displayKey), phone = await openPhone(at, page);
   const opened = [];
   try {
     page.send({ type: 'devices-on', on: true });
@@ -385,7 +405,8 @@ async function feedRows(at) {
     await pace(6000);
     const feeds = ear.g.of('feed');
     row('a report from the page is a report to the gadget, one for one', feeds.length === sent.length, `${feeds.length} of ${sent.length} in six seconds`);
-    if (!feeds.length) return { rows, asBefore: true };
+    // Nobody is sent a feed, and a beat goes nowhere either: anything else is a feed half built.
+    if (!feeds.length) { page.send({ type: 'beat' }); await sleep(300); return { rows, asBefore: ![ear, player, slow].some((o) => o.g.of('feed').length || o.g.of('beat').length) }; }
     const faults = [...new Set(feeds.flatMap((f) => feedFaults(f.m)))];
     row('every one is what the contract’s table allows', !faults.length, faults[0] ?? 'six seconds of layers, silence, no motion and numbers past their ends');
     const differ = feeds.findIndex((f, i) => !sent[i] || !alike(bare(f.m), sent[i].want));
@@ -427,7 +448,8 @@ async function feedRows(at) {
     let bytes = 0;
     const flood = JSON.stringify(feedOf(report(85))).length, most = 60_000_000;
     while (bytes < most) { for (let i = 0; i < 200; i++) { page.send(report(85)); bytes += flood; } await sleep(1); while (page.waiting() > 4_000_000) await sleep(5); }
-    await sleep(1500);
+    // Counting starts when the last of it has come, which a busy machine takes its own time over.
+    for (let had = -1, end = performance.now() + 15_000; had !== ear.g.got.length && performance.now() < end;) { had = ear.g.got.length; await sleep(400); }
     const quick = ear.g.got.length;
     await pace(2000);
     const during = ear.g.got.slice(quick).filter((r) => r.m.type === 'feed').length;

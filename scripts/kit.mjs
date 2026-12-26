@@ -142,10 +142,14 @@ await filesGroup('dials', 'the dials', ['kit/dials.json'], () => {
 if (['byline', 'made', 'lock'].some(wanted)) {
   const rows = fileRows(app);
   for (const [name, ok, detail] of rows.plain) check(`a file as it is today: ${name}`, ok, detail);
-  const held = (id) => rows[id].filter((r) => r[1]).length;
-  if (wanted('byline')) group('byline', 'who made it', rows.byline, held('byline') === 0);
-  if (wanted('made')) group('made', 'the rest of the made block', rows.made, held('made') === 3);
-  if (wanted('lock')) group('lock', 'the lock', rows.lock, held('lock') === 0);
+  // Before anybody starts, no reader keeps any of the block and every locked
+  // file opens. Counting the rows that pass would not say that: a reader that
+  // kept `by` and lost `about`, or refused a lock in words of its own, passes
+  // no more of them than today's does, and would go on being called owed.
+  const today = (id, held, words) => rows[id].filter((r) => r[1]).length === held && rows[id].every((r) => r[1] || words.test(r[2]));
+  if (wanted('byline')) group('byline', 'who made it', rows.byline, today('byline', 0, /^nothing( and nothing)?$/));
+  if (wanted('made')) group('made', 'the rest of the made block', rows.made, today('made', 3, /^(nothing|by 81, about 401, .*)$/));
+  if (wanted('lock')) group('lock', 'the lock', rows.lock, today('lock', 0, /^(0 of \d+ refused; )?it opened$/));
 }
 
 // ── The page to build from ────────────────────────────────────────────
