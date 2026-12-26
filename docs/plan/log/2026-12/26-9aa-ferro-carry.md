@@ -52,7 +52,8 @@ against minmod. Three that pass with minmod fail with superbee, and their bars w
 | ferrorest | 6/6 | 5/6 | resting peak 1.0102 (bar 1.01) |
 | ferroblack | 7/7 | 6/7 | 0.52% of the magnet-held liquid brown (bar 0.5%; minmod 0.43%) |
 
-Three gentler limiters were tried in superbee's place. None passes ferrohold (slow drag 1.91 to 2.16).
+Three variants were tried. None passes ferrohold: superbee in the carry and in the sharpener's reading
+(slow drag 2.16), the gentler MC limiter in both (1.93), and MC in the carry alone (1.91).
 
 ferrohold's bars are midpoints between runs measured with minmod at 384. The same drag on finer
 grids, the edge held at one real width, one run each, slow drag / quick drag in drop radii:
@@ -68,8 +69,8 @@ On the slow drag superbee moves far less with the grid, so minmod's 1.74 is a co
 quick drag minmod's coarse reading is the nearer one.
 
 **Flicker.** Six 45-second films (Ferro Paint and Magnet Garden; minmod, a middle limiter, superbee):
-no second has 25% of the frame flashing together more than three times; all score 0. A looser upper
-limit reaches 4 for Ferro Paint with superbee. 6 to 9% of the change reverses on the next frame,
+25% of the frame never flashes together in any of them. A looser upper limit, the pixels
+flashing out of step, reaches 4 for Ferro Paint with superbee. 6 to 9% of the change reverses on the next frame,
 no more with superbee than with minmod.
 
 **The check.** `npm run ferrofilter` gains a line: the clear part of the dish forty steps after
