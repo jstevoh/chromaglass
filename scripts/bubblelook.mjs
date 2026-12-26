@@ -107,7 +107,7 @@ const RHO_UV = 0.5 * DISH.DISH_GAP_FIELD_UV * DISH.DISH_REST_GAP;
 // liquid column, so the control needs no second decode of its own).
 // Since 38h-16b the line reads liqUse and thrUse: a ball narrower than the
 // gap shows the liquid in its own column, a pancake the liquid by its rim.
-const NEW_LINE = 'cp += projectorFilm(bubbleLight(sk, ball, liqUse, thrUse, bgColor, lampBg) * hotSpot, filmC, filmP, iridP);';
+const NEW_LINE = 'cp += projectorFilm(bubbleLight(sk, ball, liqUse, thrUse, bgColor, lampBg * wetTint) * hotSpot, filmC, filmP, iridP);';
 const OLD_LINE = 'cp += mix(mix(bgColor, liqB.rgb, liqB.a), mix(tint, vec3f(1.0), 0.18) * (0.95 + 0.55 * dot(rimCol, vec3f(0.299, 0.587, 0.114))), 0.25 + 0.55 * mix(0.3, 0.95, k1));';
 const CONTROL = {
   name: 'dye-middle',

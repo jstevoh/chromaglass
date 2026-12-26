@@ -310,7 +310,7 @@ export function makePresent(refs: PresentRefs) {
       dimmerGain: flashGainRef.current * paceNowRef.current.dim * ringFade(liquidRingRef.current, performance.now()),
       filmLevel: filmLevelRef.current,
       filmGain: filmGainRef.current,
-      // A mark that came as pixels (the Mac app's helper, PLAN 37x-12e) pours and is not drawn: `drawnLogo` says why.
+      // Drawn from its picture or, on the Mac app's helper, from its pixels (PLAN 13-native-6c-4).
       mark: drawnLogo(markRef.current),
       film: filmRef.current,
       audio: {

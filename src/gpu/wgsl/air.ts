@@ -81,7 +81,10 @@ fn rimAt(theta: f32, rim: vec4f) -> f32 {
   let k = round(max(rim.y, 3.0));
   let ph = rim.z;
   let warped = theta + 0.3 * sin(theta + ph * 1.3) / k;
-  let lobe = pow(0.5 + 0.5 * cos(k * warped + ph), 5.0);
+  // The fifth power multiplied out, not pow: at the foot of a trough the raised cosine is nothing, or a rounding under it,
+  // and a power of that may be not-a-number on a GPU (38h-16bn), which here would be a whole ring's edge.
+  let c = 0.5 + 0.5 * cos(k * warped + ph);
+  let lobe = c * c * c * c * c;
   let len = 1.0 + 0.25 * sin(theta + ph * 2.3) + 0.20 * sin(2.0 * theta + ph * 1.7);
   return sqrt(max(0.05, 1.0 + f * 2.0 * FINGER_REACH * (lobe * len - 63.0 / 256.0)));
 }

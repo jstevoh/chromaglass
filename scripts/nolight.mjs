@@ -327,10 +327,10 @@ try {
     for (const [x, r] of CAM_BEADS) camMask.beads.push({ age: 5, seed: 0.5, x: x * N, y: 0.5 * N, r });
     camMask.dirty = true;
     const out = {
-      camRings: await shot({ beads: 0.8 }, { macroAmount: 1, beadMask: camMask }),
+      camRings: await shot({ beads: 0.8, beadDrops: 0 }, { macroAmount: 1, beadMask: camMask }),
       camRingsOff: await shot({ beads: 0 }, { macroAmount: 1 }),
       beadsOff: await shot({ beads: 0 }),
-      rings: await shot({ beads: 0.8 }, { beadMask: ringMask }),
+      rings: await shot({ beads: 0.8, beadDrops: 0 }, { beadMask: ringMask }),
       drops: await shot({ beads: 0.8, beadDrops: 1 }, { beadMask: dropMask }),
     };
     // The two pools of the first plate, and a row of bubbles across them.

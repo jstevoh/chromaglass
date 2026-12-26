@@ -5,7 +5,7 @@
 
 import { STAGE_METRES } from '../lampField';
 import { LAMP_BULB_W, LAMP_STRAY_FLOOR } from '../../../lib/bubbleOptics';
-import { DISH_GAP_FIELD_METRES, DISH_GAP_METRES } from '../../../lib/turntable';
+import { DISH_GAP_FIELD_METRES, DISH_GAP_METRES, DISH_METRES } from '../../../lib/turntable';
 import { AUX_HEIGHT_MAX_MM } from '../../../lib/lens';
 
 export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
@@ -181,6 +181,10 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       var wall = vec4f(1.0, 0.0, 0.0, 0.0);
       if (dropCam > 0.001) { wall = airWallSeen(tB, softB, outward); }
       let liqAt = centreB + outB * (holeB + max(rB + 2.0 * rho * wall.w - holeB, 0.0) * dropCam);
+      // Carry milk's scatter from the rim into the bubble block (PLAN 38h-16q); reset after it.
+      let scB = max(0.0, tex2(vel0, liqAt).a);
+      milkScatter = scB;
+      milkGap = layerGap0;
       var liqB = vec4f(0.0);
       var liqThrough = vec3f(1.0);
       /*
@@ -216,6 +220,8 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       var liqIn = vec4f(0.0);
       var inThrough = vec3f(1.0);
       var rimLog = vec3f(0.0);
+      // The bubble looks through this liquid on either ground: at Lamp Ground 0 the decode would hand back clear water (shared.ts, 38h-16r).
+      wantThrough = true;
       for (var ri = 0; ri < select(7, 8, ballSide); ri++) {
         let ang = f32(ri) * 1.0471976 + id * 6.2831853;
         let at = select(select(centre + vec2f(cos(ang), sin(ang)) * (R * 1.5 + 0.004), liqAt, ri == 6), ballAt, ri == 7);
@@ -233,6 +239,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
           rimLog += log(max(dyeThrough, vec3f(1e-6)));
         }
       }
+      wantThrough = false;
       rimCol /= 6.0;
       let wetTint = wetFilm(rimLog / 6.0, rimB / max(rho, 1e-6));
       /*
@@ -338,6 +345,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       */
       var cp = vec3f(0.0);
       if (dropCam < 0.999) {
+        bubbleHaze = scB * 2.0 * rho * ${(DISH_METRES * 1000).toFixed(1)};
         let iridP = clamp((U.iridescence - 0.25) / 0.75, 0.0, 1.0) * (0.4 + 0.6 * k3);
         let landedHere = landedShare();
         for (var k = 0; k < 8; k++) {
@@ -413,6 +421,8 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         let gapMmB = select(${(DISH_GAP_METRES * 1000).toFixed(1)}, view.gap * ${(DISH_GAP_FIELD_METRES * 1000).toPrecision(7)}, view.gap > 0.001);
         auxH = max(auxH, clamp(h * gapMmB * opac * inside / ${AUX_HEIGHT_MAX_MM.toFixed(1)}, 0.0, 1.0));
       }
+      milkScatter = 0.0;
+      bubbleHaze = 0.0;
     }
   }
 

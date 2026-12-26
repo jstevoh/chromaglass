@@ -152,7 +152,7 @@ const NOT_THE_LOOK = new Set([
   // The song's title as ink (PLAN 37x-10): where it lands and how fast it goes are the show's, never a wander.
   'inkTitleSize', 'inkTitleY', 'inkTitleSweep',
   'macroHold', 'macroCells', 'macroCellScale', 'macroLacing', 'macroDepth',
-  'macroRelief', 'dropLight', 'macroFine', 'macroSync', 'macroChase',
+  'macroRelief', 'dropLight', 'macroFine', 'macroEdge', 'macroSync', 'macroChase',
   // How far the music moves the frame (lib/plateRock.ts): a wander would
   // start the frame sliding under the viewer by itself, the very thing the
   // owner turned off (2026-10-11).
@@ -202,6 +202,11 @@ const NOT_THE_LOOK = new Set([
   // which one it reached for, so `npm run slowevolve`'s answer-in-half-a-minute
   // check read 63.5 s with this dial in the pool and passes without it.
   'kickBloom',
+  // What the oil beads are made of (Drops, PLAN 38h-16bq): 1 is dyed oil, 0 is clear, and every look
+  // is dyed now. While the default was 0, the "a look's zero is off" rule kept Evolve away from it; at 1
+  // a wander down would bleach a look's beads toward clear oil with nobody asking, and a clear bead is
+  // the thin empty circle the owner found distracting. How many beads there are (Oil Beads) still drifts.
+  'beadDrops',
   // The melody's drops (Melody Walk): the look's own, 0 on every look but the
   // ones written for it. A wander would switch the notes on in a look that
   // has no line for them, and walk the two that do off their size.

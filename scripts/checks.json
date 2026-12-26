@@ -249,6 +249,18 @@
       ]
     },
     {
+      "name": "The kick's palm comes down over three frames, not one",
+      "shard": "logic",
+      "run": "npm run kickpalm",
+      "why": [
+        "PLAN 59-57k: Lava Pop's picture jumped for one frame on every kick, because",
+        "the palm's 0.02 s stroke put 83% of its push and 86 to 89% of the flow it",
+        "drives in one 60 fps frame. Every built-in look's gated palm, played on its own",
+        "drum: no frame may carry more than half of either, down or up, it is down in",
+        "0.05 s, and a look saved before the fix opens with the slower stroke."
+      ]
+    },
+    {
       "name": "The music's hands as cords",
       "shard": "logic",
       "run": "npm run musiccords",
@@ -285,7 +297,7 @@
     },
     {
       "name": "The desk",
-      "shard": "logic",
+      "shard": "sound",
       "run": "npm run desk",
       "why": [
         "That a look change never cuts the plate to black in front of a room."
@@ -398,7 +410,7 @@
     },
     {
       "name": "The slosh",
-      "shard": "logic",
+      "shard": "sound",
       "run": "npm run slosh",
       "why": [
         "The tilt slosh's physics on the TypeScript reference (PLAN 18a-13a, 13d):",
@@ -526,7 +538,7 @@
     },
     {
       "name": "The spun dish",
-      "shard": "logic",
+      "shard": "sound2",
       "run": "npm run spinslosh",
       "why": [
         "The open dish solved in the frame that turns with the glass (PLAN 22n): spun, the",
@@ -1524,7 +1536,7 @@
     },
     {
       "name": "The drops",
-      "shard": "logic",
+      "shard": "sound2",
       "run": "npm run drops",
       "why": [
         "Drops, not rings (PLAN.md batch 3): on a plate a current has crowded,",
@@ -2500,7 +2512,7 @@
     },
     {
       "name": "The Apple TV app's sign-in against the Worker",
-      "shard": "logic",
+      "shard": "sound2",
       "run": "npm run tvswift",
       "why": [
         "The tvOS app's core (tvos/, PLAN.md 12-tv-apple), built with Swift and run",
@@ -6912,6 +6924,21 @@
       ]
     },
     {
+      "name": "The plate's spring never presses the glass shut",
+      "shard": "lab",
+      "run": "npm run glassload",
+      "timeout": 25,
+      "minutes": 12,
+      "why": [
+        "Lava Pop opened a white disc about a second in (PLAN 59-57m): the kick's",
+        "clock glass laid back a rise it only guessed the spring had made, while Bass",
+        "Press's palm held the same film thin, and wound the gap down to its floor.",
+        "The same kicks and palm on a plate with no spring are the thinnest those",
+        "loads can press; with the spring on, no cell may be thinner. Before: 48.1%",
+        "of rest under it at the look's own bass, 46.9% at half as much again; now 0."
+      ]
+    },
+    {
       "name": "Overlapping glass kicks meet in the film as Stefan's law says",
       "shard": "open",
       "run": "npm run glassfilm",
@@ -7099,6 +7126,16 @@
         "place on today's plate, and with the oil's tension off on the small dish; a stir on the",
         "thin gap keeps the same share on both; and a drop at the oil's real tension stays still",
         "on the small dish too (PLAN 58-3a: the gap's 2/h and Film Hold read at its own cells)."
+      ]
+    },
+    {
+      "name": "The looks' oil beads are dyed drops, and stand out no more than the circles did",
+      "shard": "lab",
+      "run": "npm run beadstand",
+      "minutes": 3,
+      "why": [
+        "Every look laid clear oil beads, which show only as thin empty circles; each bead's middle must",
+        "now be its own colour, and the crowd lighter on the eye than the circles it replaced (38h-16bq)."
       ]
     },
     {
@@ -7417,7 +7454,9 @@
         "and across an edge it moved liquid out as film: Ferro Paint's film went from 38% to 50%",
         "of the plate in 40 steps, and drew black once 38j gave ferrofluid its real absorption.",
         "Both kernels alone on a pool's edge and three grains, then Ferro Paint itself. Fails on",
-        "the filter everywhere (3 of 12) and on no filter at all (6 of 12)."
+        "the filter everywhere (3 of 12) and on no filter at all (6 of 12).",
+        "Its last line holds the clear part of the dish: it fails when that shrinks, as a",
+        "smearing carry makes it (minmod loses 14.6% of the plate, superbee 8.0%, bar 11%)."
       ]
     },
     {
@@ -8792,6 +8831,24 @@
       ]
     },
     {
+      "name": "Fine Edges draws a dye's edge thin and nothing else",
+      "shard": "open",
+      "run": "npm run fineedge",
+      "timeout": 8,
+      "why": [
+        "Fine Edges (PLAN 47a-3, sharpRead in gpu/wgsl/fineDye.ts): the owner",
+        "found Macro Bead blurry, because the closeup's fine dye was born with",
+        "the grid's soft edge. With the dial at a half and at 1 a still",
+        "disc's rim is at most half as wide and no rougher, up to a half a",
+        "soft blob's rim is left as it was and at 1 it is redrawn, on every",
+        "side of a wide rim, no dye moves past three cells, the edge survives",
+        "a stir with the dial put back to 0, at 0 the frame is the same bytes,",
+        "and the reach is the same length on the plate at any grid. The lab",
+        "only, on the runner's own adapter: eleven plates, about three hundred",
+        "and sixty steps, eleven 768-pixel frames read back."
+      ]
+    },
+    {
       "name": "The closeup is the liquid, not cells",
       "shard": "open",
       "run": "npm run macroview",
@@ -9680,7 +9737,7 @@
       "name": "The light a bubble bends lands where a ray trace puts it",
       "shard": "lab51",
       "run": "npm run bubblecaustic",
-      "minutes": 1,
+      "minutes": 2,
       "timeout": 8,
       "why": [
         "PLAN 38h-16ap (scripts/bubblecaustic.mjs). Bubble Glow and Projector Focus draw",
@@ -9691,8 +9748,10 @@
         "focused the other way or dead on the bubble reads 0.022 and more. Then the picture:",
         "nothing changes at 0, the ring lifts at a half, the dye outside brightens at 1, and",
         "racking the focus changes a bubble. On main the pass is missing and six of its lines",
-        "fail. About 25 s on SwiftShader, so 0.4 x 1.65 = 0.7 minutes, in lab51 (8.0 of",
-        "PART_ROOM's 18)."
+        "fail. 38h-16bn: the same pass once more with every power of nothing made not-a-number,",
+        "as Metal is allowed to give it: 1,955,986 broken halves and half the plate black before the",
+        "fix, none after, and the fault put back is found. About 70 s of drawing on",
+        "SwiftShader, so 1.2 x 1.65 = 2 minutes, in lab51 (16 of PART_ROOM's 18)."
       ]
     },
     {
@@ -9927,6 +9986,20 @@
         "magenta pigment scatters more of the green it passes than a carbon black would (the pigment half",
         "only: a dissolved or glowing dye waits for 53-19b). Absent is read from the picture: 1.00, 0.0 and 0.90 on main. 2 min 48 s on SwiftShader",
         "here, so 2.8 x 1.65 = 4.5 minutes. Whoever builds one takes its id out."
+      ]
+    },
+    {
+      "name": "The black-and-white stock prints its published characteristic curve",
+      "shard": "lab16",
+      "run": "npm run stockcurve -- --owed=curve",
+      "minutes": 0.3,
+      "timeout": 5,
+      "why": [
+        "PLAN 52-10b (scripts/stockcurve.mjs): grey film at a ramp of brightnesses through",
+        "the Physical chain with the Mono stock full up, read as a densitometer reads a print",
+        "and held to Kodak TRI-X 7266's published curve (data sheet H-1-7266), with only the",
+        "exposure index and the screen's white free. A print made from the curve passes the",
+        "same fit. --owed=curve until the stock is that curve; the build takes the id out."
       ]
     }
   ]

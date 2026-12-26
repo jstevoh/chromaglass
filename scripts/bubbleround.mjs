@@ -205,7 +205,7 @@ const CONTROL_RELIEF_HOLE = {
   bubble's picture inside the rim, so with CONTROL_HOLE beside it the frame
   shows the hole a draw reading the plate would show.
 */
-const PROJECTOR_LINE = 'cp += projectorFilm(bubbleLight(sk, ball, liqUse, thrUse, bgColor, lampBg) * hotSpot, filmC, filmP, iridP);';
+const PROJECTOR_LINE = 'cp += projectorFilm(bubbleLight(sk, ball, liqUse, thrUse, bgColor, lampBg * wetTint) * hotSpot, filmC, filmP, iridP);';
 const CONTROL_PLATE = {
   name: 'plate-inside',
   setup(b) {

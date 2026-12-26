@@ -1,5 +1,5 @@
 import type { Preset } from './presets';
-import { kickSqueeze, withMusicHand } from './lib/musicCords';
+import { kickSqueeze, PRESS_ATTACK_S, withMusicHand } from './lib/musicCords';
 import type { AudioFeature, SceneMapping, VisualizerSettings } from './types';
 import { STACK_BASE } from './presetsStacked';
 import { KIND_BASE, KIND_LOOKS } from './presetsKinds';
@@ -181,8 +181,9 @@ const FIXED_KICK_STIR: SceneMapping = onHit('kickHit', 'turbulenceScale', 0.18, 
   left a seam down Galaxy's disc, because the glass has one hand on it
   (lib/areaCords.ts) and a hand that jumps lets everything up in the old place
   at once. So this is the hand the look already has, the bass's palm at the
-  middle and as wide (0.42), brought down once more on the clap: within 0.02 s
-  as far as the clap was hard, and let up over 0.12 s once the hit has died
+  middle and as wide (0.42), brought down once more on the clap: within 0.05 s
+  as far as the clap was hard (0.02 until 59-57k: one frame took 83% of it and the
+  picture jumped, musicCords.ts PRESS_ATTACK_S), and let up over 0.12 s once the hit has died
   away, so it is off the glass before the next beat.
 
   On the bass's own spot, because there the two palms are two pushes on one
@@ -210,7 +211,7 @@ const FIXED_KICK_STIR: SceneMapping = onHit('kickHit', 'turbulenceScale', 0.18, 
   (`npm run desk`). A cord following the snare's level in place of the gate
   read the same (2.96x and 2.14x), so it is the gate every other hit has.
 */
-const CLAP_PRESS: SceneMapping = { ...onHit('snareHit', 'areaPress', 0.6, 0.12), attack: 0.02, size: 0.42, masters: ['audioImpact'] };
+const CLAP_PRESS: SceneMapping = { ...onHit('snareHit', 'areaPress', 0.6, 0.12), attack: PRESS_ATTACK_S, size: 0.42, masters: ['audioImpact'] };
 
 export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'night-sea': {
@@ -348,7 +349,7 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
     Lace Mandala is Saffron Lace through a mirror and leaves this palm out (presetsKinds.ts);
     Slit Gate is copied from it without any look's own hits (presetsCut.ts `laySlitLooks`).
   */
-  'saffron-lace': { add: [{ ...onHit('kickHit', 'areaPress', 0.6, 0.12), attack: 0.02, size: 1, area: 1, masters: ['audioImpact'] }] },
+  'saffron-lace': { add: [{ ...onHit('kickHit', 'areaPress', 0.6, 0.12), attack: PRESS_ATTACK_S, size: 1, area: 1, masters: ['audioImpact'] }] },
   'fractal-dream': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'snareHit' }], add: [{ ...FIXED_KICK_STIR, feature: 'snareHit' }] },
 };
 

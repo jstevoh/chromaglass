@@ -1,6 +1,6 @@
 import type { Bubble } from './bubbles';
 import { DISH_GAP_FIELD_METRES } from './turntable';
-import { expNear0, GAP_FLOOR, plateRest, STEFAN_FILM } from './sheet';
+import { expNear0, GAP_FLOOR, plateRest } from './sheet';
 
 /*
   A popped pocket shuts, and the liquid that shuts it overshoots (PLAN 38h-16ay).
@@ -188,8 +188,10 @@ export class PopPiles {
 
   /**
    * One step. `out` is the sheet's gap change (opening positive), L × L;
-   * `from` the bubbles' field; `thin` whether the film's suction
-   * weakens the spring (a thin gap) or the spring acts plain (the old plate).
+   * `from` the bubbles' field; `thin` whether the plate holds the
+   * pile itself (a thin gap: its spring pulls to rest plus what is laid here,
+   * fluid/gap.ts, PLAN 59-57m) or pulls all of it back to rest, so that what
+   * the spring takes is laid again (the old plate).
    * Returns the cells laid.
    */
   step(L: number, from: PopSource, spring: number, thin: boolean, curve: number, out: Float32Array): number {
@@ -219,7 +221,7 @@ export class PopPiles {
       any = true;
     }
     if (a0 > a1) return 0;
-    const log = Math.log(Math.max(1e-6, 1 - Math.min(1, Math.max(0, spring))));
+    const plain = expNear0(Math.log(Math.max(1e-6, 1 - Math.min(1, Math.max(0, spring)))));
     let n = 0, i0 = L, i1 = -1, j0 = L, j1 = -1;
     for (let y = b0; y <= b1; y++) for (let x = a0; x <= a1; x++) {
       const i = x + y * L;
@@ -229,8 +231,7 @@ export class PopPiles {
       const rest = plateRest((x + 0.5) / L, (y + 0.5) / L, curve);
       // Never opened past twice its rest, nor drawn down past half of it: a pile taller than the gap has spread.
       t = Math.min(rest, Math.max(-0.5 * (rest - GAP_FLOOR), t));
-      const q = thin ? Math.min(2, (rest + t) / Math.max(rest, GAP_FLOOR)) / STEFAN_FILM : 1;
-      const keep = expNear0(log * q * q * q);
+      const keep = thin ? 1 : plain;
       // What it takes, before the spring, to end the step at t. A spring that gives nothing back in a step cannot be led.
       const u = keep > 0.2 ? t / keep : t;
       out[i] += u - held[i];
