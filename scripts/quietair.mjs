@@ -23,9 +23,12 @@
  * would be measuring nothing.
  *
  * What this does not see: how a bubble is drawn. The rings and the light in
- * them are `npm run bubblelook` and `npm run bubbleoptics`.
+ * them are `npm run bubblelook` and `npm run bubbleoptics`. And it speaks of
+ * air laid while Bubbles stands at 0.3 or less: a dial turned down from 1 by
+ * hand keeps the large bubbles already on the plate until they reach the rim
+ * or the look changes (PLAN 33q-8).
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { build } from 'esbuild';
 
 let failed = 0, passed = 0;
@@ -87,7 +90,7 @@ function play(law, amount, seed, flow) {
   f.gapCurve = DEFAULT_SETTINGS.plateCurve;
   const steps = Math.round((MINUTES * 60) / DT);
   const mm = (f.dishMetres / N) * 1000;
-  let count = 0, most = 0, bare = 0, area = 0, laid = 0;
+  let count = 0, most = 0, bare = 0, wide = 0, area = 0, laid = 0;
   for (let k = 0; k < steps; k++) {
     const t = k * DT;
     if (k % 30 === 0) {
@@ -103,23 +106,37 @@ function play(law, amount, seed, flow) {
     for (const b of f.bubbles) {
       const over = Math.max(0, b.r - halfGapCells(f, b.x, b.y));
       bare = Math.max(bare, 2 * over * mm);
+      wide = Math.max(wide, 2 * b.r * mm);
       area += Math.PI * (over * mm) ** 2;
     }
   }
-  return { laid, count: count / steps, most, bare, area: area / steps, dice: dice.float() };
+  return { laid, count: count / steps, most, bare, wide, area: area / steps, dice: dice.float() };
 }
 /** Every seed of a law, at an amount, in a flow: the mean count and area, the worst width. */
 const plays = (law, amount, flow) => {
   const rs = SEEDS.map((s) => play(law, amount, s, flow));
   const mean = (k) => rs.reduce((a, r) => a + r[k], 0) / rs.length;
-  return { rs, count: mean('count'), area: mean('area'), fewest: Math.min(...rs.map((r) => r.count)), most: Math.max(...rs.map((r) => r.most)), bare: Math.max(...rs.map((r) => r.bare)), least: Math.min(...rs.map((r) => r.bare)) };
+  return { rs, count: mean('count'), area: mean('area'), fewest: Math.min(...rs.map((r) => r.count)), most: Math.max(...rs.map((r) => r.most)), wide: Math.max(...rs.map((r) => r.wide)), bare: Math.max(...rs.map((r) => r.bare)), least: Math.min(...rs.map((r) => r.bare)) };
 };
 
 console.log(`The air a look lays by itself (PLAN 33q-6): ${MINUTES} minutes of kicks, ${SEEDS.length} seeds\n`);
 
-// 0.2 is what the looks lay, 0.4 where Evolve may wander one of them (dialWindow, lib/drift.ts).
+// The ruler first: every "bare" below is read against the law's own half gap, so it is held to the dish as it
+// is described (2 mm of liquid on average, curved to 3 in the middle and 1 at the rim), not to itself.
+{
+  const f = new BubbleField(N, makeRng(1));
+  f.liquid({});
+  f.gapCurve = DEFAULT_SETTINGS.plateCurve;
+  const mm = (f.dishMetres / N) * 1000, deep = (x) => 2 * halfGapCells(f, x, N / 2) * mm;
+  const at = [deep(N / 2), deep(N / 2 + (N / 2) * Math.SQRT1_2), deep(N)];
+  check('the gap a bubble is measured against is the dish\'s own: 3, 2 and 1 mm',
+    at.every((d, i) => Math.abs(d - (3 - i)) < 0.05),
+    `${at[0].toFixed(2)} mm in the middle, ${at[1].toFixed(2)} halfway out by area, ${at[2].toFixed(2)} at the rim`);
+}
+
+// 0.2 is what the looks lay, 0.3 the end of the quiet part, 0.4 where Evolve may wander one of them (dialWindow, lib/drift.ts).
 for (const [flowName, flow] of [['drawn to the middle', gathering], ['stirred', stirring]]) {
-  for (const amount of [0.2, 0.4]) {
+  for (const amount of [0.2, QUIET_AIR, 0.4]) {
     const old = plays(before, amount, flow), quiet = plays(now, amount, flow);
     check(`Bubbles ${amount}, ${flowName}: no white disc`,
       quiet.bare < 1 && old.least > 1.5,
@@ -131,6 +148,14 @@ for (const [flowName, flow] of [['drawn to the middle', gathering], ['stirred', 
       quiet.count < old.count / 2 && quiet.fewest > 0.5 && quiet.most <= airCount(amount),
       `${quiet.count.toFixed(1)} at a time on average (at least ${quiet.fewest.toFixed(1)} in each seed), ${quiet.most} at most; was ${old.count.toFixed(1)}`);
   }
+}
+
+// Tiny is a width, not only a shape: a ball in the 3 mm middle could be 3 mm across and still pass the lines above.
+for (const [flowName, flow] of [['drawn to the middle', gathering], ['stirred', stirring]]) {
+  const old = plays(before, 0.2, flow), quiet = plays(now, 0.2, flow);
+  check(`Bubbles 0.2, ${flowName}: the widest is tiny`,
+    quiet.wide <= 2.1 && old.wide > 4.2,
+    `${quiet.wide.toFixed(1)} mm across in three minutes, about a hundredth of the dish (bar 2.1, the liquid's depth); was ${old.wide.toFixed(1)}`);
 }
 
 // At 1 the plate of loose bubbles is there for whoever asks for it by name.
@@ -147,14 +172,15 @@ for (const [flowName, flow] of [['drawn to the middle', gathering], ['stirred', 
   f.liquid({});
   f.gapCurve = DEFAULT_SETTINGS.plateCurve;
   const empty = airRoom(f, 0.2);
-  f.spawn(N / 2, N / 2, 6, 1, 0);
-  const b = f.bubbles[0];
-  b.r = 8; b.inject = 0;
+  // Through the straw itself, three seconds of a steady breath, as the hands and the phone blow one.
+  for (let k = 0; k < 180; k++) { f.blow(N / 2, N / 2, DT, 1); f.step(DT, () => [0, 0], 0, 0, 0); }
+  const blown = f.bubbles[0]?.r ?? 0, straw = f.bubbles[0]?.straw === true;
   const beside = airRoom(f, 0.2);
   for (let k = 0; k < 60; k++) f.step(DT, () => [0, 0], 0, 0, 0);
-  check('a big bubble put down by hand stays, and the look adds nothing beside it',
-    empty && !beside && f.bubbles.length === 1 && f.bubbles[0].r > 7.5,
-    `room on a bare plate ${empty}, beside one 8 cells across its radius ${beside}; it is ${f.bubbles[0]?.r.toFixed(2)} cells a second later`);
+  const meant = N * 0.07 * Math.sqrt(3 / 3.5);
+  check('a bubble somebody blows is as large as they blew it, stays, and the look adds nothing beside it',
+    empty && straw && Math.abs(blown - meant) < 0.1 * meant && !beside && f.bubbles.length === 1 && f.bubbles[0].r > 0.95 * blown,
+    `room on a bare plate ${empty}, beside a straw's bubble of ${blown.toFixed(1)} cells radius (a steady breath makes ${meant.toFixed(1)}) ${beside}; ${f.bubbles[0]?.r.toFixed(1)} a second later`);
 }
 
 // What asks for the air: the built-in shows and a designed song stay in the quiet part of the dial.
@@ -172,16 +198,31 @@ for (const [flowName, flow] of [['drawn to the middle', gathering], ['stirred', 
     `${stages.length} stages, most ${most}; ${song.length} song stages, ${Math.min(...song)} to ${Math.max(...song)}; quiet up to ${QUIET_AIR}`);
 }
 
-// And the frame lays by this law: the three places air comes from the music or Evolve, and no other spawn in them.
+// And the frame lays by this law, at the look's own amount: the three places air comes from the music or Evolve
+// each hand both halves of the law the setting (a 1 there would be the old plate with every line above still
+// green), and nothing else in src/ spawns a bubble. The straw and the hands make theirs by `blow`.
 {
-  const files = ['src/engine/frame/stepDish.ts', 'src/engine/frame/stepEvolve.ts', 'scripts/lookstills-entry.ts'];
-  const read = files.map((p) => {
-    const code = readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
-    return { p, lay: /\blayLookAir\(/.test(code), room: /\bairRoom\(/.test(code), own: /[bB]ubbles(Ref\.current|Field)?\??\.spawn\(/.test(code) };
+  const bare = (p) => readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+  const setting = 'currentSettings.bubbles ?? 0';
+  const files = [['src/engine/frame/stepDish.ts', 'bubbleAmt'], ['src/engine/frame/stepEvolve.ts', setting], ['scripts/lookstills-entry.ts', 'bubbleAmt']];
+  /** What each call of `name` in the code passes last. */
+  const last = (code, name) => [...code.matchAll(new RegExp(`\\b${name}\\(`, 'g'))].map((m) => {
+    let depth = 1, from = m.index + m[0].length, i = from;
+    for (; i < code.length && depth; i++) {
+      if (code[i] === '(') depth++; else if (code[i] === ')') depth--;
+      else if (code[i] === ',' && depth === 1) from = i + 1;
+    }
+    return code.slice(from, i - 1).trim();
   });
-  check('the kick, Evolve and the stills lay air only by this law',
-    read.every((r) => r.lay && r.room && !r.own),
-    read.map((r) => `${r.p.split('/').pop()} ${r.lay && r.room && !r.own ? 'yes' : JSON.stringify(r)}`).join(', '));
+  const read = files.map(([p, amount]) => {
+    const code = bare(p), lay = last(code, 'layLookAir'), room = last(code, 'airRoom');
+    return { p, lay, room, ok: lay.length === 1 && room.length === 1 && lay[0] === amount && room[0] === amount };
+  });
+  const own = [...readdirSync('src', { recursive: true }).map((p) => `src/${p}`), files[2][0]]
+    .filter((p) => /\.tsx?$/.test(p) && p !== 'src/sim/lookAir.ts' && /\.spawn\(/.test(bare(p)));
+  check('the kick, Evolve and the stills lay air only by this law, at the look\'s own amount',
+    read.every((r) => r.ok) && own.length === 0,
+    `${read.map((r) => `${r.p.split('/').pop()} ${r.ok ? 'yes' : JSON.stringify(r)}`).join(', ')}; other spawns in src: ${own.join(', ') || 'none'}`);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

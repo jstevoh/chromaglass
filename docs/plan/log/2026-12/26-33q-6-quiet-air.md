@@ -23,7 +23,11 @@ Air put down by hand is as large as somebody blows it.
 that draws all the air to the middle, the widest bare disc went from 13.5 to 18.5 mm down to
 none, and 3.4 bubbles at a time to 1.1; in a stirred closed dish, 2.8 to 3.4 mm down to 0.39 mm
 (a ball just touching both glasses at the rim) and 4.9 at a time to 1.6. Bare glass on average
-went from 80 and 1.7 mm² to 0 and 0.006.
+went from 80 and 1.7 mm² to 0 and 0.006. The widest bubble of any kind went from 21.5 mm to 2.0
+gathered, and 4.7 to 1.4 stirred. "A few" is often one: where the flow gathers the air, the
+first ball uses up the look's whole share and it lays no more until that one is lost at the rim.
+The stills (`scripts/lookstills-entry.ts`) had kept the kick's older, larger size, twice what the
+app lays; they now ask for the app's own, so a still with Bubbles at 1 shows smaller ones too.
 
 The built-in shows and a designed song asked for 0.15 to 0.65 and now ask for 0.05 to 0.25, and
 Feeling Lucky's one roll in five for at most 0.15, the same quiet part of the dial.
@@ -34,6 +38,9 @@ Feeling Lucky's one roll in five for at most 0.15, the same quiet part of the di
 - **33q-7** past Bubbles 0.3 the law opens by a smooth curve chosen for the dial's feel, not
   derived from anything; what sets how much air a real clock-glass sandwich traps is how fast
   the top glass closes and how much liquid is under it, and that is not modelled.
+- **33q-8** Bubbles turned down by hand from 1 to 0.2 leaves the large bubbles already laid (up to
+  22 mm where the flow gathers them, 2.7 mm stirred) until they reach the rim. Drain, a new look or
+  Bubbles at 0 clears them. A real plate would keep them too; whether the dial should is the owner's call.
 
 ## Notes
 
