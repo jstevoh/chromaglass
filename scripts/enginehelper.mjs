@@ -74,7 +74,7 @@ import { join } from 'node:path';
 import { drawsLine, helperQuery } from './helperdraws.mjs';
 import { EngineLane, stepOver, gridOf, ENGINE_WIRE_VERSION } from './dawnplate-engine.ts';
 import { sizeRun, pixelsOf, sameShape, OPEN as SIZE_OPEN, TURN as SIZE_TURN } from './enginehelper-size.mjs';
-import { openFailRun, openFailBars } from './enginehelper-open.mjs';
+import { openFailRun, openFailBars, openThrowRun, openThrowBars, QUIET_SECS } from './enginehelper-open.mjs';
 import { stageRun, BOX as STAGE_BOX, TURNED as STAGE_TURNED, STAGE } from './enginehelper-stage.mjs';
 import { rungRun, RUNG } from './enginehelper-rung.mjs';
 import { cellsApart, SHOT_CELLS } from './dawnplate-shot.ts';
@@ -595,6 +595,9 @@ if (!args.includes('--lane-only')) {
     const to = performance.now();
     const o = openFailBars(await openFailRun({ root, cache, index, query: QUERY, wire: ENGINE_WIRE_VERSION, open: { settings: { ...classic, simResolution: N }, desk } }));
     line(o.ok, `an open the helper cannot finish says so, and only that does (${((performance.now() - to) / 1000).toFixed(0)} s): answers carrying \`opened\` ${o.words} (bar exactly 1), at answer ${o.wordAt} straight after the failed open's fault at ${o.failed} (bar the next answer), saying ${JSON.stringify(o.wordError)} (bar null with the import's error); a resize straight after it answered ${o.resizeSaid} (bar once, null, no engine to resize: the engine the failed open mounted is closed with it); the unknown message's fault before it at ${o.unknown} (bar said, and no word for it); \`ready\` ${o.readies} time(s) at ${o.ready} (bar once, after the word: the helper outlived the open); the device lost after it said its fault at ${o.lost} (bar after the ready) and ${o.drewAfter} frames drew on the new device (bar ≥ 2); the helper ended ${o.code} (bar 0)`);
+    const tt = performance.now();
+    const t = openThrowBars(await openThrowRun({ root, cache, index, query: QUERY, wire: ENGINE_WIRE_VERSION, open: { settings: { ...classic, simResolution: N }, desk } }));
+    line(t.ok, `an open the engine itself refuses after it started leaves no engine running (${((performance.now() - tt) / 1000).toFixed(0)} s): refused for its canvas format ${t.refused} (bar true), then ${t.after.length} messages from it in ${QUIET_SECS} s (bar 0)${t.after.length ? `: ${JSON.stringify(t.after)}` : ''}; the closed engine then tried to post ${JSON.stringify(t.late)} (bar {}), its close threw ${t.threw} (bar false); the helper still answered ${t.outlived} (bar true), ended ${t.code} (bar 0)`);
   }
   if (args.includes('--open-only')) {
     await openLine();
