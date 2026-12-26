@@ -24,7 +24,8 @@ import type { Preset } from './presets';
  *   - The kick is Film Pulse (light from the middle out along the arms) and the clap Film Stars
  *     (a new sky), so the two read apart. On film the clap reads 1.52 and 1.74 times its
  *     surroundings and the kick 1.18 (`reelreader beatlock`), where Saffron Lace's films read the
- *     kick alone.
+ *     kick alone. Depth 0.6 is the most a cord may have and still fade in with the look a step at a
+ *     time (`npm run desk`); the front's height is the hit's, near the films' 0.7.
  */
 export const SPIRAL_GALAXY: Preset = {
   id: 'spiral-galaxy',
@@ -74,8 +75,8 @@ export const SPIRAL_GALAXY: Preset = {
     lampHotspot: 0.35,
     bubbles: 0,
     sceneMappings: [
-      { source: 'hits', feature: 'kickHit', setting: 'clearFilmPulse', depth: 1 },
-      { source: 'hits', feature: 'snareHit', setting: 'clearFilmStars', depth: 1 },
+      { source: 'hits', feature: 'kickHit', setting: 'clearFilmPulse', depth: 0.6 },
+      { source: 'hits', feature: 'snareHit', setting: 'clearFilmStars', depth: 0.6 },
       { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.25 },
     ],
     audioMappings: { velocity: 'bass', density: 'none', color: 'none', rotation: 'none' },

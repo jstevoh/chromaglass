@@ -2,10 +2,11 @@
  * The galaxy's clock and the music's strikes on it (PLAN 59-60, fluid/filmArms.ts): numbers only, so the core can hold it.
  *
  * Film Pulse and Film Stars are levels, as every setting a cord drives is, and what the arms need
- * is the moment one goes up. `Struck` finds it: a rise of 0.2 from the lowest it has been since the
- * last strike let go, which is once it has fallen to 0.6 of its height. So a run of kicks that never
- * quite dies away still fires on each. The rise is the point: armed at 0.6 and asked only to be over
- * 0.2, one kick's own tail fired three times on its way down (`npm run filmarms` 1).
+ * is the moment one goes up. `Struck` finds it: a rise of 0.12 (a fifth of a full hit through the
+ * look's cords, which are 0.6 deep) from the lowest it has been since the last strike let go, which
+ * is once it has fallen to 0.6 of its height, so a run of kicks that never quite dies away still
+ * fires on each. The rise is the point: asked only to be over a mark, one kick's own tail fired
+ * three times on its way down (`npm run filmarms` 1).
  */
 import { ARMS_FRONT } from '../wgsl/filmArms';
 
@@ -19,7 +20,7 @@ export function strike(s: Struck, level: number): boolean {
     return false;
   }
   s.low = Math.min(s.low, level);
-  if (!(level > s.low + 0.2)) return false;
+  if (!(level > s.low + 0.12)) return false;
   s.peak = level;
   return true;
 }

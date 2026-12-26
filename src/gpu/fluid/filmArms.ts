@@ -21,7 +21,10 @@ export class FluidFilmArms extends FluidLayer {
   /** Film Arms, 0 to 1; 0 where the film is not the arms'. */
   protected armsOf(p: GpuStepParams): number {
     const a = p.clearFilmArms ?? 0;
-    return a > 0.001 ? Math.min(1, a) : 0;
+    if (a > 0.001) return Math.min(1, a);
+    // Off: a front on its way out goes with it, or raising the arms again would play an old kick.
+    if (this.armsLive.near >= 0 || this.armsLive.far >= 0) this.armsLive = armsAtRest();
+    return 0;
   }
 
   /** The arms laid over the whole plate at thickness `h`, and torn. */

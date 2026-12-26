@@ -21,4 +21,5 @@ On 2026-12-26, off films from the Mac app on two songs, the spiral lace was pick
 ## Found
 - **59-60** (M, open): Galaxy made again, so it reads as a galaxy and answers the kick and the clap.
 - **59-60b** (S, open): the site's film "The Distant Sun" (`src/lib/siteFilms.ts`) shows the old Galaxy
-  under that name. Film it again with the new one, or name the film for what it shows.
+  under that name, and so does the Cylinders album's film; `landingfilms` was already red for Lava
+  Lamp, on hold, and now names Galaxy too. Film it again with the new one, or name the film for what it shows.

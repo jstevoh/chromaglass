@@ -73,7 +73,7 @@ them is played, in order.
 
 ### Presets
 
-The built-in looks by id: `classic`, `pop-mandala`, `comet`, `galaxy`, `cyberpunk`,
+The built-in looks by id: `classic`, `pop-mandala`, `comet`, `spiral-galaxy`, `cyberpunk`,
 `acid-trip`, `bass-drop`, `microscopic-chaos`, `aurora-borealis`, `solar-flare`,
 `jellyfish-bloom`, `fractal-dream`, `velvet-underground`, `neon-coral-reef`,
 `stardust-collapse`, `turing-print`, `poster-1969`, `macro-bead`, `cell-bloom`,
@@ -121,7 +121,7 @@ Each line is an address and its arguments, as the sending program would send the
 each arrives as what the tables above say, so the examples here are known to work.
 
 ```osc
-/chromaglass/preset galaxy
+/chromaglass/preset spiral-galaxy
 /chromaglass/preset/oil-and-water
 /chromaglass/action/go
 /chromaglass/action/blackout-toggle 1
@@ -178,7 +178,7 @@ and you can name them in Resolume after what they play.
 | A button | `/chromaglass/action/go` | Go to the armed look |
 | A button | `/chromaglass/action/blackout-toggle` | Blackout, and back |
 | A button | `/chromaglass/action/lucky` | A new look |
-| A button per look | `/chromaglass/preset/galaxy`, `/chromaglass/preset/oil-and-water`, … | Cue that look |
+| A button per look | `/chromaglass/preset/spiral-galaxy`, `/chromaglass/preset/oil-and-water`, … | Cue that look |
 
 A button sends 1 on its press and 0 on its release; the show fires on the 1 only.
 A Resolume slider sends 0 to 1 whatever the setting's travel, so leave Speed,
