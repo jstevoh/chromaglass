@@ -298,11 +298,12 @@ kit's examples are served beside it, at `/examples/`.
 - It allows every gadget that asks to pair, after showing it a code, and keeps its keys
   until it stops.
 - The song comes from the seed and the clock alone, so two runs with the same seed say the
-  same thing at the same moment. It has beats, quiet and loud parts, colour, and motion that
-  turns both ways.
+  same thing at the same moment. It has a steady beat from the first second, quiet and loud
+  parts, colour, and motion that turns both ways.
 - From a program: `startPretend({ port, host, seed, mode, now })` resolves to
-  `{ port, url, close }`, and `songAt(seed, ms)` returns the `feed` at that moment, without
-  its `type`, and nothing else moves it.
+  `{ port, url, close }`, `url` being `http://127.0.0.1:<port>/` (`port: 0` takes a free one; `now` is the clock it reads, in
+  milliseconds), and `songAt(seed, ms)` returns the `feed` at that moment, without its
+  `type`, and nothing else moves it.
 - `remote-info.json` says `"pretend": true`.
 - Its armed look is always none, so `go` is refused as `armed`.
 
@@ -332,8 +333,9 @@ and a `version` of its own, which are the shelf's and the file format's): on a l
 list made of four people's looks still says whose each one is. All of it is plain text, never
 markup. A longer `by`, `about` or `terms` is cut to its length. A longer `id`, `version` or
 `maker` is left out, since part of one names something else, and so is an `id` with other
-letters in it or any field that is not text. What is within the lengths comes out of a save
-exactly as it went in.
+letters in it, any field that is not text, and any field not in the table. What is within the
+lengths comes out of a save exactly as it went in, and a block with nothing left in it is not
+written.
 
 **`lock`** is a name kept for files that are sold. It stands beside `made`, or at the top of
 the file. No lock is defined yet, so any file that has one is one this ChromaGlass does not
