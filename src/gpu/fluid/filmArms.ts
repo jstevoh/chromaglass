@@ -17,6 +17,13 @@ import { list1, list2 } from './lists';
  */
 const AHEAD = 240;
 
+/**
+ * A front's strength for a strike's height. The look's cords are 0.6 deep, the most that fades in
+ * with a look (`npm run desk`), and a front of 0.6 was barely there in the app's film (a kick 1.07
+ * times its surroundings, `reelreader beatlock`), so a full hit through one is nine tenths of a front.
+ */
+const FRONT_GAIN = 1.5;
+
 export class FluidFilmArms extends FluidLayer {
   /** Film Arms, 0 to 1; 0 where the film is not the arms'. */
   protected armsOf(p: GpuStepParams): number {
@@ -48,7 +55,7 @@ export class FluidFilmArms extends FluidLayer {
     stepArms(s, seconds, p.clearFilmPulse ?? 0, stars);
     if (!this.pipeline('filmFeed', RGBA32)) return;
     this.run(pass, 'filmFeed', f.write, list1(f.read),
-      this.arg8('film feed', h, s.t, seconds, arms, s.near, s.far, stars, s.seed + Math.min(0.999, s.height)), n);
+      this.arg8('film feed', h, s.t, seconds, arms, s.near, s.far, stars, s.seed + Math.min(0.999, FRONT_GAIN * s.height)), n);
     f.swap();
   }
 
