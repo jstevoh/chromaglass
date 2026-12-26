@@ -61,11 +61,25 @@
  *   start (the 2% noise the heap is laid with) and 0.0148 at 90 s, the
  *   strongest mode 22 around the ring, 2.6–2.8 mm crest to crest, seven
  *   cells. The strip grows the same way (0.021 at 20 s, 0.067 at 100 s,
- *   0.17 at 200 s) at 1.1–1.7 mm, four to six of ITS cells whatever the cell
- *   (0.39 and 0.20 mm), with weight four times up or down and with the
- *   surface's curvature switched off. So the instability is in the layer's
- *   equations, and nothing in them picks its spacing: the cut-off is under
- *   the cell. That is why line 4 is owed for the grid and not for a kernel.
+ *   0.17 at 200 s) at 1.7 mm on a 0.39 mm cell and 1.1 mm on a 0.20 mm one,
+ *   unmoved by weight four times up or down and by the surface's curvature
+ *   switched off. So the instability is in the layer's equations, and the
+ *   finger's width still moves with the grid. That is why line 4 is owed for
+ *   the grid and not for a kernel.
+ * - How it moves was read on a real GPU by line 5 (the plan log of 2026-12-25,
+ *   47g-18), the same noise in millimetres on every grid, at 100 s:
+ *
+ *     cells across     256    384    512    768
+ *     cell, mm       0.195  0.130  0.098  0.065
+ *     width, mm       2.01   1.73   1.50   1.32
+ *     width, cells    10.3   13.3   15.4   20.3
+ *
+ *   The first draft of this header said a finger is a fixed count of cells.
+ *   It is not: a cell three times finer narrowed it 1.52 times. But it has
+ *   not settled either (1.34 and 1.31 times apart across a halving, against
+ *   the bar of 1.25), and four widths cannot tell one that levels off near
+ *   1 mm from one that goes on shrinking. Noise laid on knots half the size
+ *   moved the width 1.02 times, so what is left is the grid, not the start.
  *
  * Line 4 is slow (100 s of plate time, with and without oil, is over twenty
  * minutes on a software GPU), so it runs only when asked, and it takes the grid: `--n=512` reads a 0.1 mm
@@ -81,7 +95,8 @@
  *   npm run layerpull -- --fingers --owed=fingers            (128: owed)
  *   npm run layerpull -- --fingers --n=512                   (a Mac: must pass)
  *
- *   npm run layerpull -- --width --n=512 --owed=width       (a Mac: 256 against 512)
+ *   npm run layerpull -- --width --n=512 --owed=width       (a Mac: 256 against 512, 7 min)
+ *   npm run layerpull -- --width --n=768 --owed=width       (a Mac: 384 against 768, 31 min)
  *
  * The `--fingers --n=512` line carries no `--owed`: a line that passes while owed fails
  * ("no longer owed"), and at 512 a miss is not excused either, so with the
