@@ -8,7 +8,7 @@ name: Mac app
 #
 # Its own workflow, like ios.yml: deploy.yml calls checks.yml, and the website
 # should not wait on, or be stopped by, the app's build. On a pull request
-# that changes anything the apps are made from, only the native app's job
+# that changes the apps' own code (`paths:` below), only the native app's job
 # runs (19ak-77, see the `build` job's `if:`); this Electron build and its
 # check, which is also what stops a font or a script from a CDN creeping into
 # a show that must open offline, run by hand (Actions → Mac app → Run
@@ -92,23 +92,31 @@ on:
         description: 'Only this: make a held release live (or point the feeds back at a live one), by its version, e.g. 1.3.2750'
         type: string
         default: ''
+  # The apps' own code and what packs them, and not the site inside them
+  # (19ak-95, 2026-12-26). Until then `src/**`, `public/**`, `server/**`,
+  # `index.html`, `vite.config.ts` and `package.json` were here too, and any
+  # change to the site packed a Mac app on GitHub's macOS runner: 139 of the
+  # last 200 pull requests, where the list below matches 18. Of the 300 newest
+  # pull-request runs two failed, and both pull requests changed mac/. What a
+  # site change can still break is the packed app around it (a file the packer
+  # leaves out, a page that needs the network). That is caught at a release's
+  # cut, where the `native` job packs and checks the app before anything is
+  # published, and a held release (`hold_feed`) reaches no installed copy until
+  # it is promoted. The price: such a break is found at the next cut, up to four
+  # days after its merge, and not on its pull request. The lockfile stays: a
+  # dependency is packed into the app, and package.json, which also changes for
+  # each new `npm run` check, does not say one moved.
   pull_request:
     paths:
       - 'desktop/**'
       - 'mac/**'
       - 'native/**'
-      - 'server/**'
-      - 'src/**'
-      - 'public/**'
-      - 'index.html'
-      - 'vite.config.ts'
       - 'scripts/desktop.mjs'
       - 'scripts/macpack*.mjs'
       - 'scripts/desktop-audio.mjs'
       - 'scripts/desktop-ndi.mjs'
       - 'scripts/desktop-metal.mjs'
       - 'scripts/ndiReceiver.mjs'
-      - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/desktop.yml'
 
@@ -328,7 +336,9 @@ jobs:
             desktop/release/*.blockmap
             desktop/release/latest-mac.yml
           if-no-files-found: error
-          retention-days: 30
+          # Long enough to run a failed release job again; the release itself
+          # carries the files for good.
+          retention-days: 3
     outputs:
       version: ${{ steps.version.outputs.version }}
       gatekeeper: ${{ steps.build.outputs.gatekeeper }}
@@ -588,7 +598,11 @@ jobs:
         run: |
           rm -f "$RUNNER_TEMP/check-key.json" "$RUNNER_TEMP/cert.p12"
           security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+      # Only a run by hand keeps its app, for the release job below and for
+      # whoever asked for a download. A pull request's app was never fetched by
+      # anything, at about 270 MB a push for 30 days (19ak-95).
       - uses: actions/upload-artifact@v4
+        if: ${{ github.event_name == 'workflow_dispatch' }}
         with:
           name: ChromaGlass-Native-mac
           path: |
@@ -597,7 +611,7 @@ jobs:
             mac/release/appcast.xml
             mac/release/pack.json
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
     outputs:
       version: ${{ steps.version.outputs.version }}
       gatekeeper: ${{ steps.gatekeeper.outputs.verdict }}

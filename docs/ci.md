@@ -254,6 +254,13 @@ nothing (the build step fails first).
   since 19ak-77, five such cancels in the 24 hours to 2026-12-24), up to three
   attempts of the run, only while the pull request is open at that commit. A job that
   ran and failed, or was replaced by a newer push, keeps its result.
+- **Which pull requests build an app** (19ak-95, 2026-12-26): only one that changes that
+  app's own code (`paths:` in `desktop.yml`, `ios.yml`, `android.yml`). Until then any
+  change under `src/` packed the Mac app: 139 of the last 200 pull requests, 18 with the
+  list as it is now. A `src/` change that breaks an app is caught when the release train
+  builds it, as a held release that no installed copy receives before it is checked; to know sooner, run
+  the workflow by hand on the branch. A pull request's Mac build uploads nothing, and its
+  Android and iPhone files are kept a day.
 - The Electron app (`desktop.yml`'s `build` job) is not built on a pull request since
   19ak-77: the shows run on the native app and Electron is kept as a spare, so its
   build spent a GitHub Mac per push and was one more job to lose to capacity. A release
