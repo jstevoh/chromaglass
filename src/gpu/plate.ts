@@ -19,6 +19,7 @@ import { Disposer, PipelineCache, type Prep, layoutEntries, layoutFromWgsl, type
 import type { Opening } from './opening';
 import type { AirGeo } from './air';
 import { UniformPack } from './uniforms';
+import { copyPicture, type PictureSource } from './pixels';
 import { PLATE_LAYOUT } from './wgsl/plateFields';
 import { DERIVE_WGSL, DISPLAY_MAIN, plateWgsl } from './wgsl/plate';
 import { WHOLE_DISPLAY, displayNeeds, leanCovers, leanDisplayWgsl } from './displayLean';
@@ -74,7 +75,7 @@ const PACK_ARGS = 16;
  * length object rather than a number, which is why each is taken only when
  * it is one.
  */
-export function pictureSize(image: CanvasImageSource): [number, number] {
+export function pictureSize(image: PictureSource): [number, number] {
   const it = image as unknown as Record<string, unknown>;
   const num = (v: unknown) => (typeof v === 'number' && v > 0 ? Math.round(v) : 0);
   const w = num(it.videoWidth) || num(it.naturalWidth) || num(it.displayWidth) || num(it.width);
@@ -648,7 +649,7 @@ export class WebGPUPlate {
    * picture, not its pixels, and asking each kind for its own measurement in
    * every caller is how the two engines would come to disagree about one.
    */
-  setSource(name: string, image: CanvasImageSource | null, width = 0, height = 0): void {
+  setSource(name: string, image: PictureSource | null, width = 0, height = 0): void {
     if (image && (width <= 0 || height <= 0)) [width, height] = pictureSize(image);
     // A picture for the beads stands in place of a list not yet drawn.
     if (name === 'beads') this.beads.cancel();
@@ -657,11 +658,7 @@ export class WebGPUPlate {
       if (have) { this.disposer.release(have.texture); this.sources.delete(name); this.sourceVer++; }
       return;
     }
-    this.device.queue.copyExternalImageToTexture(
-      { source: image as GPUCopyExternalImageSource },
-      { texture: this.sourceAt(name, width, height) },
-      [width, height],
-    );
+    copyPicture(this.device.queue, image, this.sourceAt(name, width, height), width, height);
     this.sourceVer++;
   }
 

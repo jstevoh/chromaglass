@@ -44,7 +44,7 @@
  * copy of a video frame made on the page's thread and thrown away at the
  * door, beside a helper drawing the plate on the same GPU. So for such a
  * thread nothing here makes a bitmap: not of the film's frames or the pour's,
- * not of a still or the mark. `without` is told which each time, and its
+ * not of a still or the mark. `without` is told what it goes without, and its
  * owner says it once, so a film missing from the Mac's plate still reads as
  * "not carried yet" and not as a fault. The film's kind is words and goes as
  * before; the videos go on playing where they play, because who plays a film
@@ -60,9 +60,17 @@
  * picture. The size sent is the picture's own shape rounded to whole
  * pixels, so the logo's width over its height arrives within half a pixel
  * of its short side. The engine pours the reveal and the melt from those
- * pixels (`engine/workerPictures.ts`, `lib/logoMelt.ts`); the watermark,
- * which needs a texture's picture, is still not drawn there, and `without`
- * is told "the mark" only when the pixels could not be read.
+ * pixels (`engine/workerPictures.ts`, `lib/logoMelt.ts`), and since
+ * 13-native-6c-4 the watermark is drawn from them too. `without` is told
+ * "the mark" only when the pixels could not be read.
+ *
+ * A still poured goes the same way (13-native-6c-4), for the same reason: it
+ * is one picture, sent once, on a press. Its bytes are already in hand (the
+ * desk pours an `ImageData`), so nothing is read; it is made no larger than
+ * POUR_PIXELS (`lib/pixelBox.ts`) and its rows keep the order they came in,
+ * which the desk has turned for the grid. The logo poured with words goes in
+ * its own command (`plateWorker.ts` `pourText`), read by `logoPixels`
+ * at the pour's size.
  *
  * The film is the first exception (13-native-6b-3b): the Mac app decodes it itself,
  * so to such a thread each pump says instead what the film is doing, when
@@ -75,7 +83,9 @@ import type { EngineState } from '../engine/state';
 import type { FilmKind } from '../engine/messages';
 import type { ToWorker } from '../engine/workerLane';
 import { lookOf, makeFilmFollow } from '../engine/macFilm';
-import { bytesToB64 } from '../engine/messages';
+import { bytesToB64, type PictureRef } from '../engine/messages';
+import type { LogoArt } from '../lib/logoMelt';
+import { shrinkPixels, sizeWithin, type PixelBytes } from '../lib/pixelBox';
 
 type Post = (m: ToWorker, transfer?: Transferable[]) => void;
 
@@ -90,16 +100,27 @@ const shownOf = (v: HTMLVideoElement) => {
 };
 
 /** What a thread that takes no bitmap goes without, by name, for its owner to say once. */
-export type PictureWithout = 'the film\'s frames' | 'the poured video\'s frames' | 'a poured still' | 'the mark';
+export type PictureWithout = 'the film\'s frames' | 'the poured video\'s frames' | 'the mark';
 
 /**
- * The most pixels of a mark sent as pixels (see the header): a square of 256
- * a side, or the same area in the logo's own shape. The reveal lays the logo
- * 0.6 of the plate across on a grid of 256 to 512 cells, so about 150 to 300
- * cells wide: a wide logo arrives near that, a square one at 256. As base64
- * it is at most about 350 KB, one line, once per logo.
+ * The most pixels of a mark sent as pixels (see the header): a square of 512
+ * a side, or the same area in the logo's own shape. The reveal needs a
+ * quarter of that (it lays the logo 0.6 of the plate across on a grid of 256
+ * to 512 cells, 150 to 300 of them), and until 13-native-6c-4 a quarter was
+ * what went. The watermark is drawn on the picture and not on the grid: at
+ * its first size, 0.22 of a wall 3840 pixels wide, it is 845 of them across,
+ * where a logo twice as wide as high came 362 and now comes 724. As base64
+ * it is at most 1.4 MB, one line, once per logo.
  */
-export const MARK_PIXELS = 256 * 256;
+export const MARK_PIXELS = 512 * 512;
+
+/**
+ * The most pixels of a picture that is poured: a still, and the logo poured
+ * with words. The pour lays one colour a cell, about 320 by 200 cells at the
+ * finest grid, so a square of 256 a side holds as many as it reads. As
+ * base64 at most 350 KB, one line, once a press.
+ */
+export const POUR_PIXELS = 256 * 256;
 
 /** Reads a picture's pixels at a size (RGBA rows, top first, colour not multiplied by its alpha), or null where it cannot. */
 export type PixelReader = (source: CanvasImageSource, width: number, height: number) => { width: number; height: number; data: Uint8ClampedArray | Uint8Array } | null;
@@ -117,6 +138,30 @@ export const readPixels: PixelReader = (source, width, height) => {
     return { width, height, data: g.getImageData(0, 0, width, height).data };
   } catch { return null; }
 };
+
+/** Bytes as the wire carries them (`PictureRef`'s `pixels`). */
+const asPixels = (px: PixelBytes): PictureRef => ({ kind: 'pixels', width: px.width, height: px.height, rgba: bytesToB64(px.data) });
+
+/** A picture a canvas can draw, as `pixels` of its own shape holding no more than `most`; null where it cannot be read. */
+export function picturePixels(source: CanvasImageSource, width: number, height: number, most: number, read: PixelReader = readPixels): PictureRef | null {
+  const to = sizeWithin(width, height, most), px = read(source, to.width, to.height);
+  return px && asPixels(px);
+}
+
+/**
+ * A logo as `pixels` holding no more than `most`, or null where it has
+ * nothing to read. Its height is the picture's own and its width follows from
+ * the logo's `aspect`, which is what the pour lays it at; a picture that
+ * keeps no size (an SVG drawn to fit) is read at `most` pixels of that shape.
+ * One that is pixels already is only made smaller.
+ */
+export function logoPixels(logo: LogoArt, most: number, read: PixelReader = readPixels): PictureRef | null {
+  if (!logo.source) return logo.pixels ? asPixels(shrinkPixels(logo.pixels, most)) : null;
+  const it = logo.source as { naturalHeight?: number; videoHeight?: number; height?: unknown };
+  const own = it.naturalHeight || it.videoHeight || (typeof it.height === 'number' ? it.height : 0);
+  const height = own || Math.sqrt(most / logo.aspect);
+  return picturePixels(logo.source, height * logo.aspect, height, most, read);
+}
 
 /**
  * The page's side of the pictures (see the header). `bitmaps` says whether
@@ -162,10 +207,9 @@ export function makePagePictures(
     if (!m || !live()) return;
     if (!bitmaps()) {
       // As pixels (the header): no larger than MARK_PIXELS, never larger than the picture is.
-      const w0 = Math.max(1, m.width), h0 = Math.max(1, m.height), k = Math.min(1, Math.sqrt(MARK_PIXELS / (w0 * h0)));
-      const px = read(m.source, Math.max(1, Math.round(w0 * k)), Math.max(1, Math.round(h0 * k)));
-      if (!px) { without('the mark'); return; }
-      post({ type: 'picture', at: now(), use: 'mark', picture: { kind: 'pixels', width: px.width, height: px.height, rgba: bytesToB64(px.data) } });
+      const picture = picturePixels(m.source, m.width, m.height, MARK_PIXELS, read);
+      if (!picture) { without('the mark'); return; }
+      post({ type: 'picture', at: now(), use: 'mark', picture });
       return;
     }
     // An SVG with no size of its own will not make a bitmap at its own size: ask for the size the page gave.
@@ -213,7 +257,10 @@ export function makePagePictures(
         is what the pour lays (`npm run engineworker` line 14).
       */
       if (!live()) return;
-      if (!bitmaps()) { without('a poured still'); return; }
+      if (!bitmaps()) {
+        post({ type: 'picture', at: now(), use: 'image', picture: asPixels(shrinkPixels(imageData, POUR_PIXELS)) });
+        return;
+      }
       void createImageBitmap(imageData, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).then((bitmap) => {
         if (!live()) { bitmap.close(); return; }
         post({ type: 'picture', at: now(), use: 'image', picture: { kind: 'bitmap', bitmap, width: bitmap.width, height: bitmap.height } }, [bitmap]);
