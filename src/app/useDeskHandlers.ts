@@ -373,6 +373,7 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
     onTwoProjectors: (v: number) => latest.current.updateSettings({ twoProjectors: v }),
     onProjectorFocus: (v: number) => latest.current.updateSettings({ projectorFocus: v }),
     onBubbleGlow: (v: number) => latest.current.updateSettings({ bubbleGlow: v }),
+    onBubbleTint: (v: number) => latest.current.updateSettings({ bubbleTint: v }),
     onSlosh: (v: number) => latest.current.updateSettings({ slosh: v }),
     onPhoneSettings: () => { const c = latest.current; c.setSettingsSection(null); c.setShowSettings(true); c.setShowHelp(false); },
     onPhoneSongs: () => { const c = latest.current; c.setShowSongs(true); c.setShowTrackPanel(false); },
@@ -656,7 +657,10 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
     onProjectorFocus: handlers.onProjectorFocus,
     bubbleGlow: d.settings.bubbleGlow ?? 0,
     onBubbleGlow: handlers.onBubbleGlow,
-  }), [d.settings.projectorFocus, d.settings.bubbleGlow, handlers.onProjectorFocus, handlers.onBubbleGlow]);
+    bubbleTint: d.settings.bubbleTint ?? 0,
+    onBubbleTint: handlers.onBubbleTint,
+  }), [d.settings.projectorFocus, d.settings.bubbleGlow, d.settings.bubbleTint, handlers.onProjectorFocus,
+    handlers.onBubbleGlow, handlers.onBubbleTint]);
 
   const hasFilm = d.filmSource !== 'none';
   const phoneMixer = useMemo(

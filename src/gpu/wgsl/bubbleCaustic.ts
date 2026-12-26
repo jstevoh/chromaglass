@@ -48,6 +48,7 @@
  */
 import { LAMP_FIELD_WGSL } from './lampField';
 import { AIR_RIM_WGSL } from './air';
+import { AIR_GEO_VEC4S } from './bubbleShape';
 import { BUBBLE_BULB_FILL, N_OIL_RGB, N_WATER_RGB } from '../../lib/bubbleOptics';
 import { DISH_GAP_FIELD_UV, DISH_REST_GAP } from '../../lib/turntable';
 import { PROJECTOR_NA } from './caustic';
@@ -142,7 +143,10 @@ struct Out {
   let liq = liquidAt(d.xy + vec2f(cos(th), -sin(th)) * d.z);
   let n = mix(${f(N_WATER_RGB[1])}, ${f(N_OIL_RGB[1])}, liq.y);
   let halfGap = 0.5 * ${f(DISH_GAP_FIELD_UV)} * select(${f(DISH_REST_GAP)}, liq.x, liq.x > 0.001);
-  let edge = rimAt(th, airGeo[2u * i + 1u]) * d.z;
+  // A bubble still rounding from a merge is an ellipse, and throws its light from the outline it has (PLAN 38h-16ax):
+  // its stretch is the list's last part, one vec4 a bubble. A round one is multiplied by exactly one.
+  let stretch = airGeo[arrayLength(&airGeo) / ${AIR_GEO_VEC4S}u * ${AIR_GEO_VEC4S - 1}u + i].xy;
+  let edge = rimAt(th, airGeo[2u * i + 1u]) * d.z * stretchAt(vec2f(cos(th), -sin(th)), stretch);
   let lens = min(edge, halfGap);
   let flatTop = edge - lens;
   // Past the steepest wall whose light the lens takes there is nothing to draw: the rings are spent on the part that lands.

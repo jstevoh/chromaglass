@@ -44,6 +44,8 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       - 2026-12-19, #2006: six runs, only 2, 4 and 5 with clean controls; the load never fell under 4.   Hitches a minute (est where marked in the run): run 2 submit classic 21.8, soap-film 25.7,   oil-and-water 213.1, chemical-clock 947.0, lava-lamp 43.6, ferro-paint 19.8; run 4 plain   578.9, 116.9, 212.9, 19.8, 131.8, 56.5; run 5 submit 12.9, 34.7, 75.3, 154.6, 22.8, 22.8.   Run 1 plain (twin control 8.1): 413.0, 109.0, 225.9, 32.7, 629.4, 432.0. Runs 3 and 6   (twin beside) failed under deploy shards. Soap-film's single 149-320 ms stall is in every run.   The need stays.
       - 2026-12-18, #2097: Six jitter takes, 77 minutes. Submit take, controls clean twice: hitches a minute   classic 32.7 / 9.9, soap-film 63.4 / 59.4, oil-and-water 64.4 / 25.8, chemical-clock 141.7 /   277.4, lava-lamp 34.7 / 24.8, ferro-paint 72.3 / 37.6. The plain take's twin control read 747.8   and 431.6 a minute and missed its planted misses, so this batch cannot decide; need kept.
       - 2026-12-19, #2097: six runs, only 2, 4 and 5 with clean controls; the load never fell under 4.   Hitches a minute (est where marked in the run): run 2 submit classic 21.8, soap-film 25.7,   oil-and-water 213.1, chemical-clock 947.0, lava-lamp 43.6, ferro-paint 19.8; run 4 plain   578.9, 116.9, 212.9, 19.8, 131.8, 56.5; run 5 submit 12.9, 34.7, 75.3, 154.6, 22.8, 22.8.   Run 1 plain (twin control 8.1): 413.0, 109.0, 225.9, 32.7, 629.4, 432.0. Runs 3 and 6   (twin beside) failed under deploy shards. Soap-film's single 149-320 ms stall is in every run.   The need stays.
+      - 2026-12-18, #2332: Six jitter takes, 77 minutes. Submit take, controls clean twice: hitches a minute   classic 32.7 / 9.9, soap-film 63.4 / 59.4, oil-and-water 64.4 / 25.8, chemical-clock 141.7 /   277.4, lava-lamp 34.7 / 24.8, ferro-paint 72.3 / 37.6. The plain take's twin control read 747.8   and 431.6 a minute and missed its planted misses, so this batch cannot decide; need kept.
+      - 2026-12-19, #2332: six runs, only 2, 4 and 5 with clean controls; the load never fell under 4.   Hitches a minute (est where marked in the run): run 2 submit classic 21.8, soap-film 25.7,   oil-and-water 213.1, chemical-clock 947.0, lava-lamp 43.6, ferro-paint 19.8; run 4 plain   578.9, 116.9, 212.9, 19.8, 131.8, 56.5; run 5 submit 12.9, 34.7, 75.3, 154.6, 22.8, 22.8.   Run 1 plain (twin control 8.1): 413.0, 109.0, 225.9, 32.7, 629.4, 432.0. Runs 3 and 6   (twin beside) failed under deploy shards. Soap-film's single 149-320 ms stall is in every run.   The need stays.
     - **47p-7c-2j** (`V1`, `S`): cut `ferro-paint` (`74.3 ms` p50 / `158.2 ms` p90) and `lava-lamp`
       (`26.3 ms` p50 / `96.8 ms` p90) per-frame GPU completion under one 16.7 ms refresh so neither
       async `rAF` nor `captureStream` falls 2–8 frames behind submission.
@@ -61,27 +63,6 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
     - **47p-7c-2d** (2026-12-06, the probe, PR #1292): `npm run framecost` reads where a look's
       missed refreshes come from (rAF stamps and the app's rAF cost, GPU passes, stage split,
       a Chromium trace, a Record-button take, every pass timed with `--allpasses`). Mac only.
-    - **47p-7c-2f** Classic's misses are not Beat Squeeze. Five alternated Air runs (12-06,
-      384² pinned, 30 steps a second, on AC): squeeze on, before and after 2e, 0 misses a
-      minute in all four; squeeze off, 556. Earlier runs read the reverse (625/710 on, 0/108
-      off). A run misses about none or about 550-700 a minute, whatever the squeeze does; in
-      the missing run the app's own CPU was the lowest of the five and Chromium's GPU thread
-      was 59% busy (10-30% in the others), mostly in IOSurface scheduling. Next: time each
-      frame's GPU completion (onSubmittedWorkDone after each rAF) in both states, read the
-      GPU's clock state (does the GPU lower its clock under an average load that the step
-      frames then overflow?), and try submitting the step after the frame's present so no
-      frame carries a whole step on top of a draw. Chemical Clock's sheet step is 2.7 ms in
-      node (exp per cell, two FFTs): a cost to take later if the CPU turns out to matter.
-      **Found (12-06, thread 3):** the GPU. Eight runs at 384² pinned with each frame's GPU
-      completion timed (`npm run framecost`, now in its quiet window) read the whole GPU 93–97%
-      busy (`ioreg`) and every frame done 50–97 ms after its submit, four to six refreshes
-      behind: Classic asks 1053 ms of GPU a second (a 15.2 ms step at thirty, about 10 ms of
-      drawing at sixty), just over the Air's rate, so whatever else warms the fanless Air (the
-      reelreader runners, an ffmpeg, a backup) decides whether it fits (none missed) or not
-      (600–1160 a minute). The governor held the rung: at thirty steps a missed refresh owes no
-      second step, so its miss share never moved, and the average wandered either side of 22 ms.
-      **Shipped:** at the floor, a share of missed refreshes over one in ten (about 200 frames)
-      with the GPU over budget gives the next rung (lib/governor.ts, `npm run rungs` replays).
     - **47p-7c-2g** Classic at 384² on the Air is about 5% over the GPU even when nothing else
       runs; the fix gives up the grid. To keep 384² there instead, cut the frame's GPU work:
       the drawing at sixty redraws a field that changes thirty times a second (plate 6.3 ms,
@@ -138,26 +119,6 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       has no `validation` error scope or byte check and `scripts/framereads-owed.mjs:188` asserts
       neither (nor is `viewTex` in `scripts/mutants.json`). Left with no code or check edits because
       adding/editing checks in `scripts/` belongs to Claude Code (`AGENTS.md`, `docs/handoff.md`).
-    - **47p-7c-2l-2** On `origin/main` (`bcc8020c`), `npm run encode -- --owed=h2c2` reads
-      `21/22` (`112 B` per dispatch, `128 direct and 65 indirect dispatches a step`): `FAIL H2c-3`
-      reads `193 dispatches a thin step against at most 192` (`65` indirect dispatches instead of
-      `64`, added by `#1309` / `19ak-38d-2g` dispatching `carryClamped` via `carryPlan`'s indirect
-      slot on every thin step). Claude Code / the owner's card decides whether `scripts/encode-solve.mjs`
-      `TAIL_TOTAL` moves `198 → 199` (check-owned) or whether `carryClamped` avoids an indirect
-      dispatch when no face exceeds the clamp.
-      **Audit (2026-12-08, `origin/main` `ae9287e9`):** `npm run encode -- --owed=h2c2` still
-      reads `21/22 checks passed` (`128 direct and 65 indirect dispatches a step`, `107 B a dispatch`),
-      `FAIL H2c-3` (`193 dispatches a thin step against at most 192`). `clampCarried`
-      (`src/gpu/fluid/fields.ts:209-218`, called by `planCarry` at `src/gpu/fluid/passes.ts:1125`)
-      records `pass.dispatchWorkgroupsIndirect(this.carryInd!, 12 * CARRY_PAIRS)` on the CPU in
-      the same compute pass right after `carryPlan`, before `carryCourant`/`carryPlan` execute on
-      the GPU (it executes `(0, 0, 1)` workgroups when `clamps` is false, and cannot be skipped
-      on the CPU without a mid-step GPU readback stall, while `#1309` already showed in `npm run
-      thick` that checking the clamp inside the planned carries is slower). Because `scripts/encode.mjs:136-143`
-      counts every `dispatchWorkgroupsIndirect` call, resolving `H2c-3` requires updating
-      `scripts/encode-solve.mjs:84` (`TAIL_TOTAL` `198 → 199`) or how `scripts/encode.mjs`
-      counts 0-workgroup indirect dispatches. Left with no source or check edits because
-      changing checks in `scripts/` belongs to Claude Code / the owner's card (`AGENTS.md`, `docs/handoff.md`).
     - **47p-7c-2n** (`V1`, `S`, 2026-12-07) Lava Lamp stuttered on the owner's new 120 Hz Mac: the
       governor took 1024² at sixty steps and held it with frames done 47.5 ms after their submit (p50,
       five and a half refreshes), the GPU 94% busy and 1745 refreshes a minute missed, while its
@@ -178,6 +139,7 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       - 2026-12-21, #1937: The Lava Lamp fix still holds; its 47.5 ms fed-lag case still sinks, rightly,   because there the plate's own work is what is fed.
       - 2026-12-21, #2006: The Lava Lamp fix still holds; its 47.5 ms fed-lag case still sinks, rightly,   because there the plate's own work is what is fed.
       - 2026-12-21, #2097: The Lava Lamp fix still holds; its 47.5 ms fed-lag case still sinks, rightly,   because there the plate's own work is what is fed.
+      - 2026-12-21, #2332: The Lava Lamp fix still holds; its 47.5 ms fed-lag case still sinks, rightly,   because there the plate's own work is what is fed.
     - **47p-7c-2o** (`V1`, `S`, 2026-12-07) `npm run jitter`'s control on a 120 Hz screen: the take is
       captured at 60 a second, so a planted miss of one 120 Hz refresh is half a captured frame and
       no read can see it (the new Mac found 0 of 3), and the twin control read 22 hitches a minute
@@ -290,9 +252,6 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       768²; but Lava quiet held 512² for 200 s, its 512² step reading 5.8-6.2 ms that run (3.6-4.3
       in others) so 768² priced 7.76-8.30 (1.73-1.85), over the 1.6 try cap. `EXPLORE_OVER` 1.6
       → 2: with tries only one rung above the opening one, the cap no longer guards Lava's 1024².
-    - **47p-7c-2s-a** (S, Claude) `src/lib/governor.ts` is 88 KB, past the 40 KB warning: the memo (`StepMemo`, `memo`,
-      `loadMemo`, `carry`, `keepHeld`, `openOnHeld`) is the natural first split into a
-      `governorMemo.ts` beside it, as a pure move in its own PR.
     - **47p-7c-2t** (`V1`, 2026-12-08, found by 2r's MBP run) A rung change freezes the plate: Lava Lamp's
       climb 512²→768² on the new Mac was a 724 ms gap (one 729 ms animation frame, the GPU's work done
       745 ms after its submit), 87 refreshes in one go. Every rung move pays it, and 2r makes more of
@@ -884,6 +843,12 @@ order; the README is `docs/watch.md`, the plugin's layout `docs/watch-plugin-pla
       confirm Lava/Clock (`1512×771`) and Classic (`3024×1542`) against their own canvas-sized
       twins; any change to `src/hooks/useRecorder.ts` (`Record` frozen) or `npm run jitter -- --control`
       bars remains out of scope for harness feed runs.
+  - **47p-7c-2s-b** (S, open): `src/lib/governor.ts` is 88,651 bytes after moving the memo and carry
+    memory, still over the 40.0 KB warning because `sample`/`judge` (~25.8 KB) and the tuning
+    constants' prose comments (~28 KB) remain in it; a follow-up pure move can split the pricing or
+    constant notes if further headroom is wanted.
+  - **47p-7c-2s-c** (S, open): `src/lib/README.md` reached 98.2 KB (`npm run sizes` warned over
+    40.0 KB); split it before it crosses 100.0 KB.
   - **47p-7c-3** reelreader counts one missed refresh twice: a gap in the clock and then a skip on
     the frame that closes it, because a step is judged per frame and not per second (a made film
     with one frame left out and the motion kept to time reads gap 3.000 s and skip 3.033 s); and

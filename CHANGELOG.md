@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Sticky Films and Film Popping, crowds that pack and films that drain and pop (PLAN 47z-6, 47z-7)
+
+- **Sticky Films** (Settings → Chemistry → Oil & Soap under Film Hold, the remote, the phone's look controls, MIDI): the two faces of a thin water film pull on each other, so drops that come close draw in, flatten against each other and gather into a packed raft without merging
+- **Film Popping** (the same places): films drain fast at first and then ever more slowly, and a hole opens by chance, the likelier the thinner and wider the film, so a crowd's films go one at a time and a pop stops at the corners where three drops meet
+- Both are 0 by default and in every look, so a crowd that ships behaves as it did; both need Film Hold and Oil Tension
+
 ### Added — Foam Coarsening, a foam that ages as a real one does (PLAN 53-21)
 
 - **Foam Coarsening** (Settings → Chemistry → Oil & Soap under Film Hold, the remote, the phone's look controls, MIDI): gas seeps through the films from the cells at higher pressure to the cells at lower, so a cell with few sides shrinks away and a cell with many grows, each at a rate set by its count of sides (von Neumann's law). Nothing is made or lost; the cells only trade. Our films are thick, so the foam follows the law as a wet froth does: four-sided cells shrink fast, five-sided slowly, six-sided and over grow. The dial is how leaky the films are, and the rate follows it: a real soap froth between glasses takes hours to lose a cell, and the top of the dial is about eleven thousand times that (in twenty seconds a foam of 38 cells is down to 26, where left alone it keeps 31)

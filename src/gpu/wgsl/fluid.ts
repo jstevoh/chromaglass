@@ -653,7 +653,36 @@ fn lipIn(d: vec2i, t: vec2i, n: i32) -> f32 {
     }
     rFlux = hf0 * co * ro;
   }
-  return vec3f(rFlux * lipShare(a, e, c, n), f.g, f.b);`)
+  /*
+    Keep rim oil flux inside the total liquid crossing, and stop pulling pure
+    water from a pure-oil trough cell (PLAN 53-21m).
+
+    On Foam Cells (384², Foam Coarsening 0) the control's share reached
+    1.28019 at 1.08 s (1.17461 at 0.60 s, 1.15636 at 1.75 s), with every cell
+    inside the dish staying within -0.00029..1.00209 throughout (1.00051 at
+    0.60 s, 1.00036 at 1.08 s). Every cell above 1.01 sat on the 1-cell grid
+    edge (x == 383 or y == 383) where OPEN_RIM = 0.5 meets the wall, squeezed
+    out by hsOilEdge (PLAN 18g-8e, #2055): disabling hsOilEdge dropped the rim
+    peak from 1.28019 to 0.48843. When water later flowed back from the trough
+    cell into the dish, lipIn kept returning 0 (shutting oil out) even after
+    the trough cell reached c >= 1.0 and held no water, concentrating the bead
+    past full (1.2815 in mixGap at step 36, 1.333 at step 65); opening lipIn
+    above 1.0 dropped the peak to 0.99740 (0 cells over 1.01). On outflow,
+    superbee/lipNet could also put more oil through a rim face than wFlux
+    carried liquid (clamping rf into [0, wf] alone lowered the peak from
+    1.28019 to 1.23006). Both fixes leave water-rich trough cells (c < 1.0)
+    untouched while keeping trough shares bounded.
+  */
+  var rf = rFlux * lipShare(a, e, c, n);
+  if (A.a.z > 0.5 && rimSide(a, f32(n)) != rimSide(b, f32(n))) {
+    let wf = wFlux(a, e, n);
+    let ra = rimSide(a, f32(n));
+    if (A.a.x < 0.5 && (c >= 0.0) == ra && mx(select(b, a, ra), n).r >= 1.0) {
+      rf = wf;
+    }
+    rf = select(clamp(rf, wf, 0.0), clamp(rf, 0.0, wf), wf >= 0.0);
+  }
+  return vec3f(rf, f.g, f.b);`)
     .replace('  let m = here.rgb - d;',
       `  var m = here.rgb - d;
   if (A.a.z > 0.5) {

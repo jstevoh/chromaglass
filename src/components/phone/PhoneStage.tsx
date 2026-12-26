@@ -379,6 +379,9 @@ export interface PhoneStageProps {
   /** Bubble Glow (PLAN 38h-16ap): how far past the liquid the lens is focused as the bubbles see it, so each one's bent light shows. */
   bubbleGlow: number;
   onBubbleGlow: (v: number) => void;
+  /** Bubble Tint (PLAN 38h-16bk): how much of the dyed liquid a bubble leaves on the glass, so its middle is not the bare lamp. */
+  bubbleTint: number;
+  onBubbleTint: (v: number) => void;
   /**
    * Clear Film (PLAN §20b): a clear oil film over the dish that tears into
    * lace. On the Dye sheet, under the bottles, because it is a liquid
@@ -975,6 +978,8 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             onProjectorFocus={p.onProjectorFocus}
             bubbleGlow={p.bubbleGlow}
             onBubbleGlow={p.onBubbleGlow}
+            bubbleTint={p.bubbleTint}
+            onBubbleTint={p.onBubbleTint}
             benDay={p.benDay}
             onBenDay={p.onBenDay}
             reaction={p.reaction}

@@ -972,6 +972,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             <Slider label="Two Projectors" field="twoProjectors" step={1} value={(value('twoProjectors') ?? 0) as number} {...sliderProps} connected={connected} />
             <Slider label="Projector Focus" field="projectorFocus" step={0.05} value={value('projectorFocus') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Bubble Glow" field="bubbleGlow" step={0.05} value={value('bubbleGlow') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Bubble Tint" field="bubbleTint" step={0.05} value={value('bubbleTint') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Dye Index Boost" field="dyeIndexBoost" step={1} value={value('dyeIndexBoost') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Heat" field="heat" step={0.05} value={value('heat') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Light" field="lightModel" step={0.05} value={value('lightModel') as number | undefined} {...sliderProps} connected={connected} />
@@ -1052,6 +1053,8 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             {settings && <PhoneVideoSignal settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
             <Slider label="Meniscus" field="meniscus" step={0.05} value={value('meniscus') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Satellites" field="satellites" step={0.05} value={value('satellites') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Sticky Films" field="filmStick" step={0.05} value={value('filmStick') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Film Popping" field="filmPop" step={0.05} value={value('filmPop') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Foam Coarsening" field="foamCoarsen" step={0.05} value={value('foamCoarsen') as number | undefined} {...sliderProps} connected={connected} />
           </div>
 

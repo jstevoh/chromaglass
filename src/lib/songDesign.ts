@@ -261,7 +261,7 @@ export function designFromMap(map: Pick<SongMap, 'durationSec' | 'sections' | 'e
         audioImpact: r2(0.3 + 0.55 * e),
         plateRock: r2(0.2 + 0.45 * e),
         beatSqueeze: r2(0.2 + 0.65 * e),
-        bubbles: r2(0.15 + 0.45 * e),
+        bubbles: r2(0.05 + 0.15 * e),   // a few small balls at the loudest, never the plate full of discs (sim/lookAir.ts)
       },
     };
     if (kind === 'intro' || kind === 'outro') { stage.paletteSize = 2; stage.paletteLead = 0; }

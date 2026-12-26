@@ -16,6 +16,7 @@
 import { Disposer, PipelineCache, type Prep, layoutFromWgsl, type RenderRecipe } from './kit';
 import { groupOf, viewOf } from './groupCache';
 import { GelPass, prepareGels } from './gelPass';
+import { GlarePass, prepareGlare } from './glarePass';
 import { ShutterPass, type ShutterFrame, prepareShutter } from './shutterPass';
 import { shutterMoves } from '../lib/shutter';
 import { PICTURE_FORMAT } from './post';
@@ -24,9 +25,7 @@ import { type CutSettings, fillGels, gelsOn } from '../lib/cutGels';
 import { sceneFormat } from '../lib/lightModel';
 import { UniformPack } from './uniforms';
 import { CAMERA_LAYOUT } from './wgsl/cameraFields';
-import {
-  CAMERA_WGSL, GLARE_BLUR_WGSL, GLARE_CORE_R, GLARE_MAX_MIPS, GLARE_POWER, GLARE_SIGMA_STEP,
-} from './wgsl/camera';
+import { CAMERA_WGSL } from './wgsl/camera';
 import { lensToCameraUniforms, type LensSpec, type LensTypeId } from '../lib/lens';
 
 /** What the show's frame says about the lens. */
@@ -97,83 +96,6 @@ export function fillCameraUniforms(pack: UniformPack, view: CameraView, width: n
   pack.set('bladeCount', u.bladeCount);
 }
 
-const GLARE_FORMAT: GPUTextureFormat = 'rgba16float';
-
-function glareName(axis: 0 | 1, decode: boolean): string {
-  return `camera glare ${axis === 0 ? 'h' : 'v'}${decode ? ' decode' : ''}`;
-}
-
-function glareRecipe(device: GPUDevice, axis: 0 | 1, decode: boolean): RenderRecipe {
-  const label = glareName(axis, decode);
-  return (module) => ({
-    label,
-    layout: device.createPipelineLayout({
-      bindGroupLayouts: [layoutFromWgsl(device, GLARE_BLUR_WGSL, label, GPUShaderStage.FRAGMENT)],
-    }),
-    vertex: { module: module(GLARE_BLUR_WGSL), entryPoint: 'vs' },
-    fragment: {
-      module: module(GLARE_BLUR_WGSL),
-      entryPoint: 'fs',
-      constants: { AXIS: axis, DECODE: decode ? 1 : 0 },
-      targets: [{ format: GLARE_FORMAT }],
-    },
-    primitive: { topology: 'triangle-list' as GPUPrimitiveTopology },
-  });
-}
-
-function glareMipCount(width: number, height: number): number {
-  let cw = width;
-  let ch = height;
-  let n = 0;
-  while (cw >= 4 && ch >= 4 && n < GLARE_MAX_MIPS) {
-    cw = Math.max(1, Math.floor(cw / 2));
-    ch = Math.max(1, Math.floor(ch / 2));
-    n++;
-  }
-  return n;
-}
-
-/**
- * Resolution-independent weights for the glare mip pyramid (PLAN 38q-1b).
- * Fits the ISO 9358 / measured-lens power-law GSF via its exact Student-t
- * Gaussian scale-mixture density over ln(sigma), assigning the unresolved
- * sub-mip core to `core` (applied to `lin`) and each resolved scale band to
- * its mip level so `core + sum(weights) === 1` on any frame size.
- */
-function computeGlareWeights(width: number, height: number): { core: number; weights: number[] } {
-  const sigmasUv: number[] = [];
-  let cw = width;
-  let ch = height;
-  let sig2 = 0;
-  while (cw >= 4 && ch >= 4 && sigmasUv.length < GLARE_MAX_MIPS) {
-    sig2 += (GLARE_SIGMA_STEP * (height / ch)) ** 2;
-    sigmasUv.push(Math.sqrt(sig2) / height);
-    cw = Math.max(1, Math.floor(cw / 2));
-    ch = Math.max(1, Math.floor(ch / 2));
-  }
-  if (sigmasUv.length === 0) return { core: 1, weights: [] };
-
-  const lnS = sigmasUv.map((s) => Math.log(s));
-  const ln2Half = 0.5 * Math.log(2);
-  const edges = [lnS[0] - ln2Half];
-  for (let m = 0; m < lnS.length - 1; m++) edges.push(0.5 * (lnS[m] + lnS[m + 1]));
-  edges.push(lnS[lnS.length - 1] + ln2Half);
-
-  const dens = (s: number) => Math.pow(s, 2 - GLARE_POWER) * Math.exp(-(GLARE_CORE_R * GLARE_CORE_R) / (2 * s * s));
-  const quad = (a: number, b: number, n: number) => {
-    let sum = 0;
-    const step = (b - a) / n;
-    for (let k = 0; k < n; k++) sum += dens(Math.exp(a + (k + 0.5) * step));
-    return sum * step;
-  };
-  const coreLo = Math.min(edges[0], Math.log(GLARE_CORE_R * 0.02));
-  const coreRaw = coreLo < edges[0] ? quad(coreLo, edges[0], 64) : 0;
-  const raw = sigmasUv.map((_, m) => quad(edges[m], edges[m + 1], 16));
-  const tot = coreRaw + raw.reduce((a, b) => a + b, 0);
-  if (tot <= 0) return { core: 1, weights: sigmasUv.map(() => 0) };
-  return { core: coreRaw / tot, weights: raw.map((v) => v / tot) };
-}
-
 /*
   The camera's pipeline as a recipe, apart from the class, so the frame and
   `WebGPUCamera.prepare` (which builds it before the show opens) cannot
@@ -208,13 +130,7 @@ export class WebGPUCamera {
   private gelPass: GelPass | null = null;
   private shutterPass: ShutterPass | null = null;
   private sceneSize = [0, 0];
-  private readonly blankGlare: GPUTexture;
-  private glare: GPUTexture | null = null;
-  private glareTmp: GPUTexture | null = null;
-  private glareMips: GPUTextureView[] = [];
-  private glareTmpMips: GPUTextureView[] = [];
-  private glareSize = [0, 0];
-  private glareW: { core: number; weights: number[] } = { core: 1, weights: [] };
+  private readonly glarePass: GlarePass;
 
   /**
    * The camera onto the canvas, and into the projector's picture when one is
@@ -231,9 +147,7 @@ export class WebGPUCamera {
       ...[false, true].map((toTexture) => cache.renderPrep(cameraName(format, toTexture), cameraRecipe(device, format, toTexture), toTexture || !open.camera)),
       ...(open.camera && open.gels ? prepareGels(device, cache, sceneFormat(open.physical, open.camera, format, PICTURE_FORMAT), true) : []),
       prepareShutter(device, cache, sceneFormat(open.physical, true, format, PICTURE_FORMAT)),
-      cache.renderPrep(glareName(0, true), glareRecipe(device, 0, true), true),
-      cache.renderPrep(glareName(0, false), glareRecipe(device, 0, false), true),
-      cache.renderPrep(glareName(1, false), glareRecipe(device, 1, false), true),
+      ...prepareGlare(device, cache),
     ];
   }
 
@@ -248,10 +162,7 @@ export class WebGPUCamera {
       label: 'camera uniforms', size: CAMERA_LAYOUT.size,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     }));
-    this.blankGlare = this.disposer.track(device.createTexture({
-      label: 'camera glare blank', size: [1, 1], format: GLARE_FORMAT,
-      usage: GPUTextureUsage.TEXTURE_BINDING,
-    }));
+    this.glarePass = new GlarePass(device, this.pipelines, this.disposer, this.sampler);
   }
 
   /**
@@ -315,32 +226,6 @@ export class WebGPUCamera {
     return this.sceneAlt;
   }
 
-  private getGlarePipeline(axis: 0 | 1, decode: boolean): GPURenderPipeline | null {
-    const name = glareName(axis, decode);
-    if (this.pipelines.isBehind && !this.pipelines.hasRender(name)) return null;
-    return this.pipelines.renderPipeline(name, glareRecipe(this.device, axis, decode));
-  }
-
-  private ensureGlare(width: number, height: number, levels: number): void {
-    if (this.glare && this.glareSize[0] === width && this.glareSize[1] === height && this.glareMips.length === levels) return;
-    if (this.glare) this.disposer.release(this.glare);
-    if (this.glareTmp) this.disposer.release(this.glareTmp);
-    const w1 = Math.max(1, Math.floor(width / 2));
-    const h1 = Math.max(1, Math.floor(height / 2));
-    this.glare = this.disposer.track(this.device.createTexture({
-      label: 'camera glare pyramid', size: [w1, h1], mipLevelCount: levels, format: GLARE_FORMAT,
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
-    }));
-    this.glareTmp = this.disposer.track(this.device.createTexture({
-      label: 'camera glare temp', size: [w1, height], mipLevelCount: levels, format: GLARE_FORMAT,
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
-    }));
-    this.glareMips = Array.from({ length: levels }, (_, m) => this.glare!.createView({ baseMipLevel: m, mipLevelCount: 1 }));
-    this.glareTmpMips = Array.from({ length: levels }, (_, m) => this.glareTmp!.createView({ baseMipLevel: m, mipLevelCount: 1 }));
-    this.glareSize = [width, height];
-    this.glareW = computeGlareWeights(width, height);
-  }
-
   /** The photograph: the scene and the plate's aux attachment, onto `target`. */
   draw(
     encoder: GPUCommandEncoder,
@@ -355,48 +240,13 @@ export class WebGPUCamera {
     if (!this.scene) return;
     const [w, h] = this.sceneSize;
     const wantGlare = (this.pack.scalar('lensMode') >= 0.5 || this.pack.scalar('lightModel') !== 0) && this.pack.scalar('bloom') > 0.001;
-    const levels = wantGlare ? glareMipCount(w, h) : 0;
-    const hDecode = levels > 0 ? this.getGlarePipeline(0, true) : null;
-    const hBlur = levels > 0 ? this.getGlarePipeline(0, false) : null;
-    const vBlur = levels > 0 ? this.getGlarePipeline(1, false) : null;
-    const runGlare = !!(hDecode && hBlur && vBlur && levels > 0);
-    if (runGlare) {
-      this.ensureGlare(w, h, levels);
-      const { core, weights } = this.glareW;
-      const ws = (i: number) => weights[i] ?? 0;
-      this.pack.set('glareCore', core);
-      this.pack.set('glareLevels', levels);
-      this.pack.set('glareW0', ws(0), ws(1), ws(2), ws(3));
-      this.pack.set('glareW1', ws(4), ws(5), ws(6), ws(7));
-      this.pack.set('glareW2', ws(8), ws(9), ws(10), ws(11));
-    } else {
+    const runGlare = wantGlare && this.glarePass.ready(this.pack, w, h);
+    if (!runGlare) {
       this.pack.set('glareCore', 1);
       this.pack.set('glareLevels', 0);
     }
     this.device.queue.writeBuffer(this.ubo, 0, this.pack.bytes);
-    if (runGlare) {
-      for (let m = 0; m < levels; m++) {
-        const pipeH = m === 0 ? hDecode : hBlur;
-        const srcH = m === 0 ? this.scene : this.glareMips[m - 1];
-        const passH = encoder.beginRenderPass({
-          label: `camera glare h ${m}`,
-          colorAttachments: [{ view: this.glareTmpMips[m], loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
-        });
-        passH.setPipeline(pipeH);
-        passH.setBindGroup(0, groupOf(this.device, pipeH, [this.ubo, srcH]));
-        passH.draw(6);
-        passH.end();
-
-        const passV = encoder.beginRenderPass({
-          label: `camera glare v ${m}`,
-          colorAttachments: [{ view: this.glareMips[m], loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
-        });
-        passV.setPipeline(vBlur);
-        passV.setBindGroup(0, groupOf(this.device, vBlur, [this.ubo, this.glareTmpMips[m]]));
-        passV.draw(6);
-        passV.end();
-      }
-    }
+    if (runGlare) this.glarePass.draw(encoder, this.ubo, this.scene);
     const pipeline = this.pipelines.renderPipeline(cameraName(format, toTexture), cameraRecipe(this.device, format, toTexture));
     if (!pipeline) return;
     const pass = encoder.beginRenderPass({
@@ -405,22 +255,18 @@ export class WebGPUCamera {
       timestampWrites: timestamps,
     });
     pass.setPipeline(pipeline);
-    pass.setBindGroup(0, groupOf(this.device, pipeline, [this.ubo, this.sampler, this.scene, aux, this.glare ?? this.blankGlare]));
+    pass.setBindGroup(0, groupOf(this.device, pipeline, [this.ubo, this.sampler, this.scene, aux, this.glarePass.near, this.glarePass.veil, this.glarePass.gain]));
     pass.draw(6);
     pass.end();
   }
 
   dispose(): void {
+    this.glarePass.dispose();
     this.disposer.dispose();
     this.scene = null;
     this.sceneAlt = null;
     this.gelPass = null;
     this.shutterPass = null;
     this.sceneSize = [0, 0];
-    this.glare = null;
-    this.glareTmp = null;
-    this.glareMips = [];
-    this.glareTmpMips = [];
-    this.glareSize = [0, 0];
   }
 }

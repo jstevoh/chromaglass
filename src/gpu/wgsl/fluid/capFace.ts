@@ -67,6 +67,7 @@
  * with a rim cell on either side carries one.
  */
 
+import { FILM_STICK_WGSL, STICK_REACH } from './filmStick';
 import { HEAD, W, FILM_DRAIN_READ_WGSL } from './shared';
 import { RIM_SIDE } from './oil';
 import { CAPILLARY, THREAD, RIM_HELD, FILM_REACH, FILM_DECAY } from './capillary';
@@ -544,12 +545,14 @@ fn oilAt(q: vec2f, n: f32) -> f32 {
 // oil faces this edge across less than FILM_REACH cells of water, less the draw of a drained film (above capCurve).
 // The walk opens a cell inside the oil, so the edge's own half contour is measured too and h runs from contour to
 // contour: read from the cell instead, h would jump by up to a cell from one edge cell to the next, a stair again.
-fn filmPush(m: vec2f, into: vec2f, drainF: f32, n: f32) -> f32 {
+${FILM_STICK_WGSL}fn filmPush(m: vec2f, into: vec2f, drainF: f32, n: f32) -> f32 {
   let start = m + into * 1.0;
   var was = oilAt(start, n);
   var near = 0.0;
   var out = was < 0.5;
-  for (var i = 1; i <= ${FILM_REACH * 2 + 4}; i++) {
+  let stick = filmStickOf();
+  let reach = select(${FILM_REACH * 2 + 4}, ${STICK_REACH * 2 + 4}, stick > 0.0);
+  for (var i = 1; i <= reach; i++) {
     let c = oilAt(start - into * 0.5 * f32(i), n);
     let at = 0.5 * (f32(i) - 1.0 + (was - 0.5) / select(was - c, 1e-6, abs(was - c) < 1e-6));
     if (!out) { if (c < 0.5) { out = true; near = at; } }
@@ -557,7 +560,7 @@ fn filmPush(m: vec2f, into: vec2f, drainF: f32, n: f32) -> f32 {
       let h = max(at - near, 0.0);
       let rep = exp(-h / ${FILM_DECAY.toFixed(2)}) * smoothstep(${FILM_REACH.toFixed(1)}, ${(FILM_REACH - 2).toFixed(1)}, h);
       let draw = exp(-h / ${(FILM_DECAY + 1).toFixed(2)}) * smoothstep(${(FILM_REACH + 1).toFixed(1)}, ${(FILM_REACH - 1).toFixed(1)}, h);
-      return A.a.z * ${FILM_PUSH.toFixed(2)} * rep * drainF - A.a.x * ${FILM_RUPTURE_PULL.toFixed(2)} * draw * (1.0 - drainF);
+      return A.a.z * ${FILM_PUSH.toFixed(2)} * rep * drainF - A.a.x * stick * filmStickWell(h) * drainF - A.a.x * ${FILM_RUPTURE_PULL.toFixed(2)} * draw * (1.0 - drainF);
     }
     was = c;
   }

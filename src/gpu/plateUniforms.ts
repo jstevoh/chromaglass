@@ -26,6 +26,7 @@ import { bankHasTwo, projectorGains } from '../lib/projectorBank';
 import { focusDraws, rackedDz, signedRackDz } from '../lib/projectorFocus';
 import { wallDz } from './caustic';
 import { bubbleNa, bubbleThrow } from '../lib/bubbleGlow';
+import { bubbleWet } from '../lib/bubbleTint';
 import { PROJECTOR_DEFOCUS_METRES } from './wgsl/caustic';
 import {
   lensToPlateUniforms,
@@ -261,6 +262,7 @@ const B_WALL_DZ = plateBase('wallDz');
 const B_WALL_DZ_B = plateBase('wallDzB');
 const B_BUBBLE_THROW = plateBase('bubbleThrow');
 const B_BUBBLE_NA = plateBase('bubbleNa');
+const B_BUBBLE_WET = plateBase('bubbleWet');
 const B_PROJ_FOCUS = plateBase('projFocus');
 const B_PAPER_A = plateBase('paperA');
 const B_PAPER_B = plateBase('paperB');
@@ -344,6 +346,7 @@ function fillPlateProjectorAndFocus(
   pack.write1(B_WALL_DZ_B, wallDz(lookFocus, contrast, rackB));
   pack.write1(B_BUBBLE_THROW, bubbleThrow(s.bubbleGlow, wallDz(lookFocus, contrast, rackA) * PROJECTOR_DEFOCUS_METRES));
   pack.write1(B_BUBBLE_NA, bubbleNa(s.bubbleGlow));
+  pack.write1(B_BUBBLE_WET, bubbleWet(s.bubbleTint));
   if (backRing) {
     const racking = view.rack && view.rack[0] > 0 ? rackedDz(s.projFocusA, s.projRack, view.rack[0]) : 0;
     backBoxPx(focusBox, s.projFocusA, s.backDepth, width > height ? width : height, view.shot.zoom, racking);

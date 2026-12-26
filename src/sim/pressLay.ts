@@ -3,7 +3,8 @@
  * to keep that file under its size budget; the logic is unchanged but for
  * `fine`).
  */
-import { spokesAt, squishDisc, type Presser, type SquishCell, type Stroke } from '../lib/squish';
+import { PRESS_SPOTS, type PressAt } from '../lib/areaCords';
+import { BassPress, spokesAt, squishDisc, type BowlLay, type Presser, type SquishCell, type Stroke } from '../lib/squish';
 
 /**
  * Lay one press's disc through `cell`, and count what it laid by who pressed.
@@ -143,4 +144,79 @@ export function layLift(
     if (!fine) cell(idx, gap, vx, vy, m);
   }, thin);
   return cells;
+}
+
+/**
+ * A plate's fixed list of bass hands (PLAN 38x-3): one `BassPress` slot per
+ * distinct spot (`PRESS_SPOTS`), matching active palms by rounded cell and
+ * radius before picking free slots so a palm staying down while another lifts
+ * never churns its bowl. Every follow and let-go passes `bowl` (`gpu.pressBowl`)
+ * so the gap comes back through the same solver bowl that pressed it rather
+ * than falling back to CPU cells.
+ */
+export class BassPresses {
+  private static readonly EMPTY: readonly PressAt[] = [];
+  readonly slots: readonly BassPress[] = Array.from({ length: PRESS_SPOTS }, () => new BassPress());
+  private readonly matched = new Uint8Array(PRESS_SPOTS);
+  private readonly used = new Uint8Array(PRESS_SPOTS);
+  private readonly one: PressAt[] = [{ x: 0, y: 0, r: 1, depth: 0 }];
+
+  forget(): void {
+    for (let i = 0; i < this.slots.length; i++) this.slots[i].forget();
+  }
+
+  private letGoAll(size: number, cell: SquishCell, bowl?: BowlLay): void {
+    for (let i = 0; i < this.slots.length; i++) {
+      if (this.slots[i].depth > 0) this.slots[i].letGo(size, false, cell, bowl);
+    }
+  }
+
+  followOne(size: number, x: number, y: number, radius: number, depth: number, thin: boolean, cell: SquishCell, bowl?: BowlLay): void {
+    const p = this.one[0];
+    p.x = x; p.y = y; p.r = radius; p.depth = depth;
+    this.follow(size, depth > 0 ? this.one : BassPresses.EMPTY, 1, thin, cell, bowl);
+  }
+
+  follow(size: number, list: readonly PressAt[], scale: number, thin: boolean, cell: SquishCell, bowl?: BowlLay): void {
+    if (!thin) { this.letGoAll(size, cell, bowl); return; }
+    const slots = this.slots, n = Math.min(list.length, slots.length);
+    this.matched.fill(0);
+    this.used.fill(0);
+    // Match active palms that stayed on the same cell and radius first so
+    // another spot turning on or off does not lift and re-press them.
+    for (let j = 0; j < n; j++) {
+      const p = list[j];
+      if (!(p.depth > 0)) continue;
+      const rx = Math.round(p.x), ry = Math.round(p.y), rr = Math.max(1, Math.round(p.r * scale));
+      for (let i = 0; i < slots.length; i++) {
+        if (this.used[i]) continue;
+        if (slots[i].atSame(rx, ry, rr)) {
+          this.matched[j] = 1;
+          this.used[i] = 1;
+          slots[i].follow(size, p.x, p.y, p.r * scale, p.depth, true, cell, bowl);
+          break;
+        }
+      }
+    }
+    for (let j = 0; j < n; j++) {
+      if (this.matched[j]) continue;
+      const p = list[j];
+      if (!(p.depth > 0)) continue;
+      let pick = -1;
+      for (let i = 0; i < slots.length; i++) {
+        if (!this.used[i] && slots[i].depth === 0) { pick = i; break; }
+      }
+      if (pick < 0) {
+        for (let i = 0; i < slots.length; i++) {
+          if (!this.used[i]) { pick = i; break; }
+        }
+      }
+      if (pick < 0) break;
+      this.used[pick] = 1;
+      slots[pick].follow(size, p.x, p.y, p.r * scale, p.depth, true, cell, bowl);
+    }
+    for (let i = 0; i < slots.length; i++) {
+      if (!this.used[i] && slots[i].depth > 0) slots[i].letGo(size, true, cell, bowl);
+    }
+  }
 }

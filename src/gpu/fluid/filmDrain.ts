@@ -12,6 +12,7 @@ import { FILM_MU, FILM_PUSH, FILM_RUPTURE_PULL, GAP_METRES, LIQUID_DENSITY, R32,
 import { MIX_CH_MAX_M, MIX_PHASE_CH, mixAcidStep, mixCHPlan, mixPhasePlan, mixRelaxPlan } from './phase';
 import { kernel } from '../wgsl/fluid';
 import { named } from './behind';
+import { filmPopMobility } from './filmPop';
 import { FluidOilDyeCarry } from './oilDyeCarry';
 import { MIX_POURS_MOST, pourHole, poursOil } from './mixPour';
 
@@ -195,10 +196,28 @@ export class FluidFilmDrain extends FluidOilDyeCarry {
     const seconds = Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60));
     const species = this.gardenLive && this.gardenFresh && this.gardenView && this.readsSpecies ? this.gardenView
       : this.species && this.speciesLive && this.readsSpecies ? this.species.read : this.blank('rgba');
+    const pop = Math.max(0, p.filmPop ?? 0);
+    // Everything in the drainage time that is one number for the whole plate, so the arguments have room for the glue and the holes.
+    const slowness = FILM_DRAIN_FACTOR * hold * muClear / (sigma * filmPopMobility(pop));
     this.run(pass, 'filmDrainStep', fd.write, [fd.read, this.mix.read, this.squeeze.read, this.vel.read, species],
-      this.arg('film drain step', [muClear, sigma, fallbackGap, seconds, hold, lnClear, FILM_DRAIN_FACTOR, FILM_HEAL_SECONDS]));
+      this.arg('film drain step', [slowness, Math.max(0, p.filmStick ?? 0), fallbackGap, seconds, pop, lnClear, 0, FILM_HEAL_SECONDS]));
     fd.swap();
     this.filmDrainLive = true;
+  }
+
+  /** The film clock read back (one number a cell, 0 where no film stands), or null with none on the plate. For checks. */
+  async readFilmDrain(): Promise<Float32Array | null> {
+    if (!this.filmDrain || !this.filmDrainLive) return null;
+    const n = this.N, row = Math.ceil((n * 4) / 256) * 256, label = 'read film drain';
+    const buf = this.device.createBuffer({ label, size: row * n, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const enc = this.device.createCommandEncoder({ label });
+    enc.copyTextureToBuffer({ texture: this.filmDrain.read }, { buffer: buf, bytesPerRow: row }, [n, n]);
+    this.submitRead(enc);
+    await buf.mapAsync(GPUMapMode.READ);
+    const all = new Float32Array(buf.getMappedRange().slice(0)), out = new Float32Array(n * n);
+    buf.destroy();
+    for (let j = 0; j < n; j++) out.set(all.subarray(j * row / 4, j * row / 4 + n), j * n);
+    return out;
   }
 
   /**

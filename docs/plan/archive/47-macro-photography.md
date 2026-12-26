@@ -775,3 +775,96 @@ brighter than either side by at least 30 levels, and Rheinberg's ring takes the 
   it. Feed H to the plate's depth and refraction.
   - 2026-12-24, #2113: `FluidLayer.stepLayer` stores dye as a column amount (`c·H`) while `layer0.ts`'s `gapScale` multiplies by `H` (matching `18l-8a` on the thin gap, where dye carried by the thin-gap flux also meets `gapScale = view.gap / 0.03`).
   - 2026-12-24, #2113: GPU harnesses (`npm run layerdepth` baseline and post-fix, `npm run wgsl`, `npm run surface`, `npm run marangonidrop`, `npm run layerpull`, `npm run leandisplay`) waited past the 15-minute mark on `runnerhold.mjs` (`reelreader-mac-2` test-mac shard holding the Mac) and were stopped per the feed rules; listed under Left on the PR.
+
+## 47a. Detail at the closeup's own scale: a fine window, with the dye finer than the flow (L)
+
+- **47a-2a** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-47a-2-moldiff.md`). (S): molecular diffusion at `D_MOLECULAR` in the closeup's fine dye fields (`FINE_DIFFUSE_WGSL`, `npm run moldiff`).
+
+## 47z. Found doing this: a crowd of oil drops in vivid colour, against our drop looks (M–L)
+
+- **47z-1d. A drop inside another drop goes dark where they meet.** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-47z-1d-compound-drop-colour.md`). Splodascope's compound
+  drops (a hole in one colour with another drop in it): measured 2026-11-28 with `SPLOD_GAP = 0.02`
+  at 192² under `filmHold = 1`, `ringMinMix` still collapses `0 → 0.058` (60 steps) `→ 0.983`
+  (180 steps) so the two oils become one phase and multiply. Still blocked on 47z-3's drainage
+  films or a second oil phase (`47z-1b` keeps the gap clean while water remains).
+  *Check (2026-12-15, PLAN 50r-4): `npm run compounddrop`, red on main, in `checks.json` as
+  `--owed=ring,dark`.* 47z-3's drainage clock (#1587) is in since that measurement and slows the
+  collapse but does not stop it: a compound drop laid as `splodascopeDiscs` lays one (host 0.11
+  of the plate, its hole 0.055 set 0.02 off its middle, the inner drop SPLOD_GAP smaller), 192²,
+  the look's oil, Film Hold 1 and Thickness, thirty steps a second, nothing stirring and no bowed
+  glass, keeps its ring of water for ten seconds (the ring's fullest point 0.14) and then closes
+  it: a neck of oil past a half from 28 s, 0.96 by 36 s. Nothing presses the two drops
+  together, so no film drains (Reynolds' squeeze film needs a squeeze), and a ring of water four
+  cells wide is far thicker than any film that ruptures: on a still plate the ring stays. And the
+  darkness is there before the ring closes: drawn with the look's settings (the boundary line and
+  the edge relief off, as `npm run dropcolour` draws), the ring's water reads 0.22 of white in
+  deep cobalt (11, 126, 254) at 10 s, while open, against the open water's 0.55 laid at the same
+  wash, the host's 0.47 and the inner drop's 0.71 (0.18 against 0.46 at 40 s). Water between two oil rims a few cells apart is drawn
+  two and a half times darker than water anywhere else: its dye has crowded into less water, or
+  each rim's share hands the water's colour over twice. **Pass mark:** `npm run compounddrop`
+  with no `--owed` passes every line: (ring) under the look's Film Hold the ring has no point of
+  oil past 0.5 at any read to 40 s, both drops keeping their oil (main: a neck from 28 s, 0.96 at
+  its fullest); (dark) at 40 s
+  and at 10 s, each with the ring still open (its emptiest point under 0.1), the darkest pixel of
+  the ring's band all round is at least 0.6 of the darkest of the three liquids' own luminance
+  (main 0.47 at 10 s), the light through one liquid or the other,
+  side by side, as 47z-1's pack draws a single drop's edge. Held always: the plate is the one
+  measured; with Film Hold 0 (the control) the ring closes within 4 s; Σ oil kept to 0.5%. The
+  likely road for the ring is the one 53-3d audited: what moves oil into a still film of water is
+  the mix's own Cahn-Hilliard flux (oil ripening through water, which real oil does not do), not
+  the drainage; read that before adding a hold. For the dark, read the water's dye amount a cell
+  across the ring against the open water's first: a concentration that rose is the carry's or
+  the share's, a picture that darkened at the same amount is the pack's (packDyeBodies).
+  *Partial (2026-12-15, `ring` fixed; `dark` blocked on `compounddrop.mjs:197`):* replaced
+  constant Cahn-Hilliard mobility in `mixUpdate` (`src/gpu/wgsl/fluid/oil.ts`) with symmetric
+  face-midpoint degenerate mobility `4m(1-m)` (`cMob`) so the ring stays open (`fullest at most
+  0.046` to 40 s vs main `0.979; a neck from 27 s`; `--owed=ring` removed from `checks.json`),
+  and combined dispersion + astray outflows in `bodyPartition` before the `0.2` per-face cap so
+  dilute water dye cannot go negative and drop `.b`/`.a` to zero (`L = 0.9975` white at 40 s).
+  Remaining `(dark)` blocker at 10 s: `scripts/compounddrop.mjs:197` samples open water at
+  `uv(0.5, 0.35)`, which under `uvToFluid`'s `1.5×` zoom hits `fuv(0.5, 0.40)` inside the
+  yellow host drop (`R_HOST = 0.11`, `L = 0.550..0.559`) rather than open Cobalt water (`L =
+  0.225` at `uv(0.5, 0.15)`), making Cobalt ring water (`0.217..0.236`, `wConc = 0.179`) fail
+  `>= 0.6 * 0.455 = 0.273`; check left unedited per repo rules.
+  The mobility is 53-3d's: it turned `oilpace` and `rimdye`'s control red on main (19ak-63).
+  - 2026-12-25, #2332: its repair is replaced by the law; `npm run compounddrop` asks the same lines at the same bars.
+  - 2026-12-25, #2332: built 2026-12-25. The `dark` line's 0.467 of 2026-12-15 was the check sampling the   picture at plate coordinates (the picture is the plate's middle two thirds at zoom 1); the   water in the ring was never dark (0.971 of open water on `main`). What was wrong was the inner   drop's colour bleeding into the host, 23.6% by 10 s.
+- **47z-1d-carry** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-47z-1d-carry.md`). (M, open, Claude): carry an oil's dye with the oil's own flux, so that no
+  colour is put into water for `bodyPartition` to sort home. The general carry in
+  `src/gpu/fluid/passes.ts` advects `oilDye` with the mixture; with the oil's flux (the same face
+  fluxes that move `mix`) the colour-matched drift of 47z-1d (`likeOil`, `SAME_COLOUR`,
+  `DRIFT_HOME`) becomes a no-op and can go. **Pass mark:** `npm run compounddrop` lines 5 and 6
+  green with `DRIFT_HOME` set to 0, and `npm run gridiso` unchanged.
+- **47b-11g** — **Shipped** 2026-12-25, #2381 (`docs/plan/log/2026-12/25-backfoam-model.md`). (S, open): *The check's back is a plain box.* Light 1's law residual (0.081) is three
+  times Light 0's; part of it is 52-6's refraction offset, which `npm run backfoam`'s model of the
+  back leaves out (zeroing the offset cut Light 1's residual cells from 0.113 to 0.096 at ×0.5).
+
+- **47g-2** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-47g-2-layer-levelling.md`). (S, open): two named shortcuts in the layer. Capillary levelling (σ ∇⁴h) is left
+  out: at a millimetre and below gravity levels a centimetre bump faster than capillarity, but
+  the rim's sharp front is where capillarity rounds it, so the rim is a cell or two sharper than
+  a real one. And gravity's face is capped (`LAYER_GRAVITY_CAP`) to keep the explicit step
+  stable within 32 sub-steps; past about 0.7 mm the cap slows levelling below the real rate.
+  Replace with an implicit levelling step.
+
+- **47g-3** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-47g-2-layer-levelling.md`). (S, open): the layer is not carried across a regrid (a new grid starts at rest).
+
+- **47g-6** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-ag-owed-burst-stars.md`). (M, open): bursting (Keiser et al. 2017, a drop of alcohol–water on oil that
+  fragments as it spreads) is a different system and later work.
+  - 2026-12-25, #2332: stays open for `B1`'s `alcHalf` check adjustment (`docs/plan/needs/47g-6-burstthreshold-check.md`), `--owed=threshold` removal once `B1` passes, and the later bursting items `47g-6b` through `47g-6f`.
+  - 2026-12-25, #2332: — the threshold check the Antigravity entry left owed is settled: `--owed=threshold` is off the   registered command and its needs file is gone. `47g-6b` to `47g-6f` stay as that entry has them.
+  - 2026-12-25, #2332: its first known answer is `npm run marangoniburst`'s `threshold` line; the build is a   spreading coefficient where the alcohol's drive meets oil (γ(oil, air) about 32 mN/m, the   mixture's tension from `lib/alcohol.ts`, a mixture–oil tension), not a switch on weak alcohol.   Antigravity hand brief written after this PR merges.
+
+- **47f-4** — **Shipped** 2026-12-24, #2332 (`docs/plan/log/2026-12/24-47f-4-pulsedstirrer.md`). (S, open): pulsed sources and sinks (Jones & Aref 1988), the other textbook chaotic
+  stirrer in a Hele-Shaw cell, which the Straw and the Pour could make by alternating.
+  - 2026-12-24, #2332: A dye line crossing directly between the source and sink is inhaled into the sink   and hits the solver's density cap (`max = 6.000`), losing 58%–93% of its mass for   `beta = 0.5..1.5`. Placing the line behind the source keeps it outside the sink's capture disc   `R_c = √(ΔA/π)` over all 6 periods with zero mass loss. In the one-point control, a line placed   too close to the source (`off = 0.035` with `RADIUS = 0.02`, `BETA = 3.0`) develops a pinch spike   at the sink centre (`peak = 2.295`), which artificially lowers a peak-relative contour threshold.   Moving the line clear of the source disc (`off = 0.05`, `RADIUS = 0.025`, `BETA = 2.5`) eliminates   the spike (`peak = 1.015`) so both fixed (`c = 0.05`) and relative (`20% max`) contour lengths   honestly pass under `1.5x`.
+  - 2026-12-24, #2332: `src/gpu/fluid/inputs.ts` is now 99,464 bytes (97.1 KB), near the 100 KB limit.   Left out of `scripts/checks.json` to stay within this task's territory; CI wiring can be added in   a follow-up if desired. No existing check was modified.
+
+- **47b-11h** — **Shipped** 2026-12-25, #2381 (`docs/plan/log/2026-12/25-backfoam-model.md`). (M, open): *The back foam's law is red on main, and the nightly cannot say so.* Lab34 stops at
+  its 30-minute limit (12-24 and 12-25) before the check prints a law line. Run whole in a cloud session it finishes, red
+  on four: at Light 0 the racked picture has 0.01% of its channels at white; at Light 1 the under picture's
+  correlation is 0.9784 (bar 0.98), the box fit's error 0.204 (bar 0.06; 0.027 on 12-17) and the swap 0.334
+  against 0.394 and 0.359. Light 1's five under pictures are the same to the byte with this PR's shader and
+  without it. Something between 12-17 and 12-25 moved them; 52-4b's per-band back lights (#2031), whose
+  fringe a plain box does not model, is the first place to look (not tested). The check also needs its
+  labs split so that it ends inside its limit.
+  - 2026-12-25, #2332: the four reds it names are the four this PR's two runs of back foam read, on   main and on the change alike; nothing here moves them.

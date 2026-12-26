@@ -29,7 +29,7 @@ import { groupOf, viewOf } from './groupCache';
 import { DISH_METRES } from '../lib/turntable';
 import { LAMP_HALF_ANGLE } from './wgsl/caustic';
 import { BUBBLE_CAUSTIC_WGSL } from './wgsl/bubbleCaustic';
-import { AIR_GEO_NBR_VEC4S } from './wgsl/bubbleShape';
+import { AIR_GEO_NBR_VEC4S, AIR_GEO_VEC4S } from './wgsl/bubbleShape';
 
 /** The target's side, texels. The most is 0.1 mm to a texel, ten across a meniscus. */
 const SIDE_LEAST = 512;
@@ -108,10 +108,10 @@ const VEC4 = 16;
  * buffers a stage may, so the landed light cannot have a slot of its own: a
  * seventeenth texture is refused and the plate draws black. It rides in the
  * bubbles' own list instead. That list is the discs and rims, two vec4s a
- * bubble, then every bubble's neighbours, and its readers find the neighbours
- * from the list's length. So the joined list is laid out as a longer one: the
+ * bubble, then every bubble's neighbours, then its stretch, and its readers
+ * find the last two from the list's length. So the joined list is laid out as a longer one: the
  * real discs first, the light where the discs of bubbles nobody has would be,
- * and the neighbours where that longer list keeps them. Its readers need no
+ * and the neighbours and stretches where that longer list keeps them. Its readers need no
  * change, and the light's side comes back out of the length
  * (wgsl/plate/bubbleLit.ts).
  */
@@ -141,7 +141,7 @@ export function holdBubbleCaustic(
   const pipe = pipelines.renderPipeline('bubbleCaustic', recipe(device));
   if (!pipe) return null;
   const side = bubbleCausticSide(throwMetres);
-  const cap = geo.data.size / (VEC4 * (2 + AIR_GEO_NBR_VEC4S));
+  const cap = geo.data.size / (VEC4 * AIR_GEO_VEC4S);
   const roomy = landedRoom(cap, side);
   if (hold.side !== side || !hold.tex || !hold.args || !hold.lit) {
     release(disposer, hold);
@@ -153,7 +153,7 @@ export function holdBubbleCaustic(
     }));
     hold.lit = disposer.track(device.createBuffer({
       label: 'bubbles and their light',
-      size: roomy * (2 + AIR_GEO_NBR_VEC4S) * VEC4,
+      size: roomy * AIR_GEO_VEC4S * VEC4,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     }));
     hold.args = disposer.track(device.createBuffer({
@@ -184,5 +184,8 @@ export function holdBubbleCaustic(
   encoder.copyBufferToBuffer(geo.data, 0, hold.lit, 0, pairs);
   encoder.copyTextureToBuffer({ texture: hold.tex }, { buffer: hold.lit, offset: pairs, bytesPerRow: side * 4 }, [side, side]);
   encoder.copyBufferToBuffer(geo.data, pairs, hold.lit, roomy * 2 * VEC4, cap * AIR_GEO_NBR_VEC4S * VEC4);
+  // Each bubble's stretch is the list's last part (PLAN 38h-16ax), so it moves to the end of the longer one.
+  const shapes = (AIR_GEO_VEC4S - 1) * VEC4;
+  encoder.copyBufferToBuffer(geo.data, cap * shapes, hold.lit, roomy * shapes, cap * VEC4);
   return hold.lit;
 }

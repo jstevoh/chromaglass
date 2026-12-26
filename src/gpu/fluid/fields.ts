@@ -634,11 +634,11 @@ export class FluidFields extends FluidCore {
    * tension gives it (wgsl/air.ts), using half the live cover gap as a share
    * of the dish width.
    */
-  setBubbles(packed: Float32Array, count: number, finger?: Float32Array): void {
+  setBubbles(packed: Float32Array, count: number, finger?: Float32Array, shape?: Float32Array): void {
     if (count <= 0 && !this.air) return;
     const air = this.ensureAir();
     if (count > 0) this.airQuietSeconds = 0;
-    air.setBubbles(packed, count, 0.5 * this.coverGap * GAP_METRES / this.dishMetres, finger);
+    air.setBubbles(packed, count, 0.5 * this.coverGap * GAP_METRES / this.dishMetres, finger, shape);
   }
 
   /**

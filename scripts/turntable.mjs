@@ -464,7 +464,7 @@ const BED = (0.04 + 0.25 * 1.2) * 0.8;
   const ways = [...code.matchAll(/motorWay\s*([*+\-/]?=)\s*([^;]+);/g)].map((m) => `${m[1]} ${m[2].trim()}`);
   const allowed = ['= dirMod', '= 1', '= -1', '*= 1 + w * wander * 3.4'];
   const begin = code.indexOf('let motorWay = dirMod;');
-  const band = code.indexOf('if (currentAudioData && currentSettings.audioMappings)', begin);
+  const band = code.indexOf('if (currentAudioData && currentSettings.sceneMappings)', begin);
   check('the frame hands the dial and the band to the motor apart',
     /const motor = lookMotor\(motorRate, motorWay, musicSpeed, dirMod\)/.test(code)
     && /const motorRate = lookMotorRate\(asked\)/.test(code) && !/\btwist\b/.test(code)

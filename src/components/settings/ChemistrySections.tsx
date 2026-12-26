@@ -269,6 +269,26 @@ export const OilSection = ({ c }: { c: SectionCtx }) => {
           onChange={(v: number) => onUpdate({ filmHold: v })}
           settingKey="filmHold"
         />
+        {/* Films that stick (PLAN 47z-6): drops that meet cling and flatten, so a crowd packs itself into a raft. Needs Film Hold. */}
+        <Slider
+          label="Sticky Films"
+          value={settings.filmStick ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ filmStick: v })}
+          settingKey="filmStick"
+        />
+        {/* Films that drain and burst by chance (PLAN 47z-7), so a crowd merges one film at a time. Needs Film Hold. */}
+        <Slider
+          label="Film Popping"
+          value={settings.filmPop ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ filmPop: v })}
+          settingKey="filmPop"
+        />
         {/* A foam ageing (PLAN 53-21): gas passes through the films from the cells at higher pressure, so small cells shrink away and the rest grow. Needs Film Hold. */}
         <Slider
           label="Foam Coarsening"

@@ -5,6 +5,7 @@
  * the solver's class chain; the map is at the top of `gpu/fluid.ts`.
  */
 
+import { filmStickDepth } from './filmStick';
 import { FIELD_USAGE, PingPong, bindGroup } from '../kit';
 import { kernel } from '../wgsl/fluid';
 import type { GpuStepParams } from '../solverTypes';
@@ -143,6 +144,10 @@ export class FluidPasses extends FluidAirDonor {
    * and release the air storage after a quiet minute with neither bubbles nor boil (H2c-8).
    */
   protected stepAir(enc: GPUCommandEncoder, p: GpuStepParams, thin: boolean, disp: number): void {
+    // Bubbles that stood through a move did not arrive on this step (`airStands`): last step's air gets them too.
+    const stood = this.airStands && !!this.air?.any;
+    this.airStands = false;
+    if (stood) this.air!.splat(enc);
     if (this.air?.needsSplat) {
       this.air.splat(enc, (label) => this.profiler.renderPass(label));
     }
@@ -152,6 +157,7 @@ export class FluidPasses extends FluidAirDonor {
     this.squeezeGain = Math.max(0, Math.min(1, p.platePressure ?? 0.4)) * 2.2;
     this.airCoverPrev = this.airCover;
     this.airCover = this.air ? this.air.coverage : 0;
+    if (stood) this.airCoverPrev = this.airCover;
     if (this.air) {
       if (airAny || hadAir || this.air.needsSplat) {
         this.airQuietSeconds = 0;
@@ -1405,8 +1411,9 @@ export class FluidPasses extends FluidAirDonor {
     // S at sixty's step, whatever the step: the body's width, and whether the edges vote (VOTE_S_LEAST). A bottle's is its
     // own step's (a[3]; fluid/bottle.ts, 2).
     const S60 = S * (a[3] > 0 ? 1 : capPaceOf(p.magnetSeconds));
+    const stick = filmStickDepth(p.filmStick);
     const lay = (from: number, voted: boolean, label: string) => {
-      const args = this.arg(label, [a[0], a[1], a[2], spreadOf(S60), this.capHist ? 1 : 0, spreadOf(S * slow), S60, voted ? 1 : 0]);
+      const args = this.arg(label, [a[0], a[1], a[2], spreadOf(S60), this.capHist ? 1 : 0, spreadOf(S * slow), S60, voted ? 1 + stick : -stick]);
       // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
       const last = this.capKs[from], now = this.capKs[1 - from];
       this.run2(pass, 'capCurve', now, this.capHs[1 - from], [soft, gap, oil, this.capHs[from], last, this.drainTex()], args);
