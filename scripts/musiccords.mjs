@@ -208,7 +208,7 @@ REF.sceneMappings = musicCordsFor(REF, null);
   const squeeze = [kickSqueeze('bass', false)];
   const loudNoKick = play([...squeeze, ...role('pulse')], { sound: { ...LOUD, bass: 100 }, kick: 0 });
   const kicked = play(squeeze, { sound: { ...LOUD, bass: 100 }, kick: 1, seconds: 4 });
-  // A kick at step 0 of each half second, 3 steps long: the glass is down by step 3 (attack 0.02 s after the hit's 0.05) and up again by 0.05 + 0.25 s.
+  // A kick at step 0 of each half second, 3 steps long: the glass is down by step 3 (the attack is 0.05 s) and up again by 0.05 + 0.25 s.
   const p = kicked.presses, beats = [];
   for (let b = 30; b + 30 <= p.length; b += 30) beats.push(p.slice(b, b + 30));
   const downIn = beats.every(w => Math.max(...w.slice(0, 4)) >= 0.95 * kicked.press);

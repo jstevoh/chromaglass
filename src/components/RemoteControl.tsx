@@ -150,17 +150,24 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
   const pictureSink = useRef<((m: PadPictureMessage) => void) | null>(null);
   /**
    * Whether the show itself is still talking: true from each state it sends,
-   * false once its page has gone or this phone's own link has dropped. The rest
-   * of the page keeps the last values through a drop on purpose, so a slider
-   * does not jump; the Ready list is a claim about right now, and a green one
-   * left standing over a closed laptop is the one thing it must not say.
+   * false once its last page has gone (`displays` count 0) or this phone's own
+   * link has dropped. The last `state` is kept on purpose so a slider does not
+   * jump across a brief reload or drop, while `connected` folds this in so the
+   * header, controls, wake lock and live status cards all agree the show is away
+   * (PLAN 54r-6a, 54r-6h).
    */
   const [showTalking, setShowTalking] = useState(false);
   const { status, send, retry } = useRemoteLink({
     role: 'controller',
     onMessage: (message) => {
       if (message.type === 'picture') { pictureSink.current?.(message); return; }
-      if (message.type === 'displays') { if (message.count === 0) setShowTalking(false); return; }
+      if (message.type === 'displays') {
+        if (message.count === 0) {
+          heldRef.current = { state: heldRef.current.state, v: null, awaitingFull: false };
+          setShowTalking(false);
+        }
+        return;
+      }
       if (message.type !== 'state') return;
       // A delta from a version this phone is not at cannot be laid on what
       // is held: the fold asks once for a whole one, and the next full
@@ -338,7 +345,8 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
     ].filter(g => g.presets.length > 0);
   }, [state?.presets]);
 
-  const connected = status === 'connected' && state !== null;
+  const connected = status === 'connected' && state !== null && showTalking;
+  const liveBar = connected && !!(state?.live || standbyOffer(state));
   const remotePadDoor = useMemo<PadDoor>(() => ({
     hit: (key, target, squeeze, at) => send({ type: 'pad-hold', do: 'hit', key, target, squeeze }, at),
     press: (key, squeeze) => send({ type: 'pad-hold', do: 'press', key, squeeze }),
@@ -863,7 +871,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
       className="min-h-screen bg-[#0a0a0a] text-white"
       style={{
         paddingTop: 'env(safe-area-inset-top)',
-        paddingBottom: `calc(env(safe-area-inset-bottom) + ${6.5 + (state?.live || standbyOffer(state) ? 3.5 : 0) + (guestsOpen ? 3.75 : 0)}rem)`,   // clear of the fixed transport bar, and the live chip and the guests' kill on it
+        paddingBottom: `calc(env(safe-area-inset-bottom) + ${6.5 + (liveBar ? 3.5 : 0) + (guestsOpen ? 3.75 : 0)}rem)`,   // clear of the fixed transport bar, and the live chip and the guests' kill on it
         paddingLeft: 'env(safe-area-inset-left)',
         paddingRight: 'env(safe-area-inset-right)',
         touchAction: 'manipulation',
@@ -875,7 +883,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
       <header ref={headerRef} className="sticky top-0 z-20 flex flex-col gap-2 border-b border-white/10 bg-[#0a0a0a]/95 px-4 py-2.5 backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <RemoteNav view="controls" onSelect={selectView} compact />
-          {state?.trackName && (
+          {connected && state?.trackName && (
             <span className="hidden truncate text-[12px] text-dim md:inline">{state.trackName}</span>
           )}
         </div>
@@ -886,7 +894,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           detail={!connected ? linkDetail : null}
           action={changeLaptopAction}
         />
-        <RemotePlateLost lost={state?.plateLost} />
+        <RemotePlateLost lost={connected ? state?.plateLost : null} />
         <RemoteSectionJumper active={activeSection} onJump={jumpTo} />
       </header>
 
@@ -1309,7 +1317,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 Test pattern
               </button>
             </div>
-            <RemoteReady report={showTalking ? state?.ready : null} />
+            <RemoteReady report={connected ? state?.ready : null} />
             {state?.sequencer && (
               <div className="mb-6 rounded-2xl border border-white/10 bg-white/5 p-4" data-testid="remote-sequencer">
                 <div className="mb-3 flex items-center justify-between">
@@ -1451,12 +1459,12 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 0.75rem)' }}
         data-testid="remote-transport"
       >
-        {(state?.live || standbyOffer(state)) && (
+        {liveBar && (
           <div className="mx-auto mb-3 flex max-w-6xl">
             <LiveRemoteChip state={state} action={action} className="flex-1" />
           </div>
         )}
-        {state?.outputs?.ndi && (
+        {connected && state?.outputs?.ndi && (
           <div className="mx-auto mb-3 max-w-6xl">
             <NdiRemoteRow ndi={state.outputs.ndi} action={action} />
           </div>

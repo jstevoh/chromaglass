@@ -108,8 +108,8 @@ const DEPTH = 0.5;
   So the press and the pulse are gates on the route's onset now, the hit the
   ear finds where the band attacks (lib/hitSource.ts): the kick for a bass,
   energy or volume route, the snare for the mids, the timbre or complexity,
-  the hats for the treble. The press is the reel's squeeze (open in 0.02 s,
-  let up over 0.25), the pulse a squirt at the middle (no attack, a tenth of
+  the hats for the treble. The press is the reel's squeeze (down in 0.05 s,
+  0.02 until 59-57k below, let up over 0.25), the pulse a squirt at the middle (no attack, a tenth of
   a second's release) of the same drops a second as before at a kick every
   half second. The stream and swell still roam and feed the plate its colour
   between the hits, as a projectionist tops a dish up, but at STREAM_SHARE of
@@ -148,9 +148,31 @@ const DEPTH = 0.5;
   0.19 and 0.05; Lava Lamp's beat SNR 8.0 and 4.8. A look with no pour beside
   the press makes no flow between the kicks for the squeeze's long stroke to
   drown, and the squeeze moves it most.
+
+  The palm took 0.02 s to come down until PLAN 59-57k, and Lava Pop's picture
+  jumped for one frame on every kick: over 31 kicks filmed at 60 fps the
+  frame of the kick changed 6.15% of the picture against 3.35% the frame
+  before and 3.79% the frame after, and with this cord pulled the jump went
+  (2.82 to 0.45) where pulling Beat Squeeze or the kick's pours left it. A
+  frame is 0.0167 s, so 83% of the stroke landed in one of them, and 86 to 89%
+  of the flow it drives (`npm run kickpalm`).
+
+  What the cord lays is a push, not a height. The gap closes under it as
+  Stefan's film does, 1/h² = 1/h0² + 6 P/h0³ (lib/sheet.ts stampedDepth), and
+  Stefan's law for a disc of radius R under a force F is d(1/h²)/dt =
+  4F/(3 pi mu R⁴). So a push that grows in a straight line IS a palm of steady
+  force, for as long as the stroke lasts, and a film this thin has no inertia
+  to round its corners off. The line was right and the palm was wrong: 0.02 s
+  is a blow two and a half times as hard as a hand that takes 0.05, over
+  before the eye has a second frame of it. The same stroke over 0.05 s ends at
+  the same depth and moves the same liquid the same way, a third of it in each
+  of three frames. An ease in and out was worked out and not taken: it puts
+  half the stroke in the middle frame, and it is not what a steady force does.
+  0.05 is also as slow as it may go: later than that the glass is still
+  coming down after the kick is heard (`npm run musiccords` holds it).
 */
 /** The squeeze: how fast the palm comes down and lets up, and the hit it waits for. */
-export const PRESS_ATTACK_S = 0.02, PRESS_RELEASE_S = 0.25, HIT_THRESHOLD = 0.3;
+export const PRESS_ATTACK_S = 0.05, PRESS_RELEASE_S = 0.25, HIT_THRESHOLD = 0.3;
 /** The pipette's squirt: let go at once, the gate shut a tenth of a second later. */
 export const PULSE_RELEASE_S = 0.1;
 /** The roaming pours' share of their old depth: fed, not churned. */
@@ -340,6 +362,27 @@ export function withSpinCordOnce<T extends Partial<VisualizerSettings>>(settings
   if (maps.some(m => m?.role === 'spin')) return settings;
   const add = musicCordsFor(settings, null).filter(m => m.role === 'spin');
   return add.length ? { ...settings, sceneMappings: [...maps, ...add] } : settings;
+}
+
+/** The palm's old stroke, as every look saved before PRESET_VERSION 7 carries it. */
+const PRESS_ATTACK_BEFORE_S = 0.02;
+
+/**
+ * A saved look from before the palm took three frames to come down (PLAN
+ * 59-57k, lib/userPresets.ts PRESET_VERSION 7): a cord keeps its own attack,
+ * so a copy of Lava Pop saved with the 0.02 s stroke would go on jumping on
+ * every kick after Lava Pop itself had stopped. Each gated press still at
+ * exactly the old stroke is read at the new one, whatever its role, since the
+ * clap's and Saffron Lace's palms carry none; depth, reach, area and release
+ * stay as saved. A press at any other attack is one somebody set, and stays;
+ * one set by hand to exactly 0.02 s before version 7 reads the same as the old
+ * default, so it moves too, and setting it again after that keeps it.
+ */
+export function withPalmStrokeOnce<T extends Partial<VisualizerSettings>>(settings: T): T {
+  const maps = Array.isArray(settings.sceneMappings) ? settings.sceneMappings : [];
+  const old = (m: SceneMapping) => m?.setting === 'areaPress' && m.mode === 'gate' && m.attack === PRESS_ATTACK_BEFORE_S;
+  if (!maps.some(old)) return settings;
+  return { ...settings, sceneMappings: maps.map(m => (old(m) ? { ...m, attack: PRESS_ATTACK_S } : m)) };
 }
 
 /** Is this cord one of the music's hands? */
