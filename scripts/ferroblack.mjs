@@ -31,7 +31,8 @@
  *      linear light) and prints transmission at three thicknesses.
  *   5. Thick pool interior rim (every neighbour >= 50 um) shows no brown band.
  *   6. Two magnets on two pools (standing domes >= 500 um tall): brown only
- *      where the column is under 50 um (excluding neutral/warm-white glints).
+ *      where the column is under 50 um (excluding neutral/warm-white glints),
+ *      in all but 1% of the pixels over it.
  *   7. Closeup ferroDrop (dropHeight packed in vel0.z): where the solved drop
  *      height is >= 50 um, no brown transmitted edge band remains.
  */
@@ -268,9 +269,17 @@ try {
   }, { N, S, BARE_LOOK });
 
   const magCheck = checkBrownOver50(two, null);
+  // The share was 0.5%. With phaseAdvect's superbee limiter (9aa), which keeps
+  // a carried edge steeper than minmod did, the two domes read 74 of 14256
+  // pixels (0.52%) against minmod's 62 of 14391 (0.43%), one run of each, both
+  // on Metal. The faults this line is for stand far over either: the painted
+  // colour 38j took out read 72%, and a wrong correction for the picture's
+  // own dye 2.6%. So 1%, twice the one and under half the smaller fault. The
+  // owner chose the sharper edge, and this limit with it, from films of both
+  // (2026-12-26). The pool's rim (line 5) reads none either way and keeps 0.5%.
   check('at two magnets, brown appears only where the column is under 50 um',
-    magCheck.peakUm >= 500 && magCheck.over50 > 500 && magCheck.share < 0.005,
-    `peak ${magCheck.peakUm.toFixed(0)} um, ${magCheck.brown50}/${magCheck.over50} >=50 um pixels brown (${(magCheck.share * 100).toFixed(2)}%), maxR=${magCheck.maxR50.toFixed(4)}`);
+    magCheck.peakUm >= 500 && magCheck.over50 > 500 && magCheck.share < 0.01,
+    `peak ${magCheck.peakUm.toFixed(0)} um, ${magCheck.brown50}/${magCheck.over50} >=50 um pixels brown (${(magCheck.share * 100).toFixed(2)}%, bar < 1%), maxR=${magCheck.maxR50.toFixed(4)}`);
 
   // 7: Closeup ferroDrop pack (vel0.z height in l_c).
   const dropRes = await page.evaluate(async ({ N, BARE_LOOK }) => {

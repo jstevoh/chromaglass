@@ -43,14 +43,25 @@ readings. Nothing else merged since 9aa's first part lit the look.
 Solid ferrofluid is about 39% of the dish and is meant to be black, so most of what is left is the
 look itself. The rest is 9aa-5 and 9aa-6.
 
-**The Metal checks, and what they ask.** Fifteen ferrofluid checks, one run each on Metal, superbee
-against minmod. Three that pass with minmod fail with superbee, and their bars wait for the owner:
+**The Metal checks, and the limits that moved.** Fifteen ferrofluid checks, one run each on Metal,
+superbee against minmod. Three that pass with minmod failed with superbee. The owner compared films
+of the old carry, a middle one and this one on 2026-12-26 and chose this, with these limits changed
+to fit it:
 
-| check | minmod | superbee | what fails |
-| --- | --- | --- | --- |
-| ferrohold | 5/5 | 3/5 | slow drag trails the magnet 2.16 drop radii (bar 1.89); switching the sharpener off changes the held body by 4 (bar 13) |
-| ferrorest | 6/6 | 5/6 | resting peak 1.0102 (bar 1.01) |
-| ferroblack | 7/7 | 6/7 | 0.52% of the magnet-held liquid brown (bar 0.5%; minmod 0.43%) |
+| check | minmod | superbee | what failed | limit now |
+| --- | --- | --- | --- | --- |
+| ferrohold | 5/5 | 3/5 | slow drag trails the magnet 2.16 drop radii (bar 1.89); switching the sharpener off changes the held body by 4 (bar 13) | 2.28 and 2 |
+| ferrorest | 6/6 | 5/6 | resting peak 1.0102 (bar 1.01) | 1.02 |
+| ferroblack | 7/7 | 6/7 | 0.52% of the magnet-held liquid brown (bar 0.5%; minmod 0.43%) | 1% |
+
+The drag's limit is midway between the run as it ships (2.16) and the same run without the momentum
+step (2.39), which it has to fail; it was set the same way before. The drop is still falling behind
+when that drag ends (1.59 at step 40, 2.51 at step 120), so the limit belongs to this window. The
+sharpener has less to put back once the carry blurs less, 4.1 of the body against 23.4, so its limit
+is half of that. A drop this small
+holds about 1.021 inside at rest, from the pull of its own curved edge, so 1.01 was under what it
+should read and 1.02 is not over. The brown share is counted against faults of 2.6% and 72%. The
+reasons are in each script. No other limit in them moved.
 
 Three variants were tried. None passes ferrohold: superbee in the carry and in the sharpener's reading
 (slow drag 2.16), the gentler MC limiter in both (1.93), and MC in the carry alone (1.91).
@@ -75,9 +86,9 @@ no more with superbee than with minmod.
 
 **The check.** `npm run ferrofilter` gains a line: the clear part of the dish forty steps after
 Ferro Paint's pour. Lost with minmod 14.6% of the plate, with superbee 8.0%, bar 11%. The line that
-was there counts film thicker than this haze, and passed on it. No bar moved. The first line now also
-asks that the carry built, since a carry that does not build is skipped without a word (with a
-deliberate shader error, 3 of 18 lines fail).
+was there counts film thicker than this haze, and passed on it. No bar in this check moved. The first
+line now also asks that the carry built, since a carry that does not build is skipped without a word
+(with a deliberate shader error, 3 of 18 lines fail).
 
 ## Found
 
