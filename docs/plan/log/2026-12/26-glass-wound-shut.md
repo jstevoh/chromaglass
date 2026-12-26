@@ -26,8 +26,8 @@ it was. The rhythm sheet lays the way it always did: its own film law already ca
 
 The new `npm run glassload` plays the six kicks of the failing take and Lava Pop's own palm, and asks
 that a plate with a spring is never pressed thinner than the same loads press one with no spring. No
-bar is fitted to that: the reference is the solver itself with one term off. Before, @@BEFORE@@ of
-rest under it; now @@AFTER@@. It is a cheaper step too, since the glass no longer works out a cube at
+bar is fitted to that: the reference is the solver itself with one term off. Before, 49.5% of
+rest under it; now 0.0%. It is a cheaper step too, since the glass no longer works out a cube at
 every cell: 1.26 ms down to 0.52 (`npm run glassfast`).
 
 Nothing here has been seen on the projector's machine yet. The film that shows it is
