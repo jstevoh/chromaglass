@@ -604,7 +604,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   camera. Whether each plate has dye left (the lead plate gets a drop of the harmony every
   five seconds when empty outside a drain), then each live plate's turning: the look's
   motor relaxed into on a flywheel dragged by its bed, Spin Wander on its own wall clock,
-  the music's push, the turntable (Auto Spin, its tempo lock, the Spin tool's hand), the
+  the music's push from the `role: 'spin'` cord in `sceneMappings` (38x-2; `readingFade` across a look change, depth scaling speed only), the turntable (Auto Spin, its tempo lock, the Spin tool's hand), the
   liquid following the whole dish, and the angle, spins and view half sizes handed to the
   solver. Returns `isDarkBlend`. 20 KB.
 - `frame/macro.ts`: `makeMacro(refs)` (`MacroRefs`, the steps', clocks' and pointer's ref shapes
