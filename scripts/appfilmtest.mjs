@@ -124,8 +124,8 @@ try {
     '(c) a film that dips below 40 at 70% alone still passes', `${told(dip70)}; ${lightSaid(dip70)}`);
   const flat70 = judged('flat70', w, h, (k, t) => (t >= 2.55 && t <= 2.95 ? solid([120, 120, 120]) : plate(w, h, t)));
   const flatAt70 = flat70.light.samples.find((s) => Math.abs(s.at - 2.8) < 0.05);
-  check(flat70.bad.length === 0 && Boolean(flatAt70) && flatAt70.spread < 3 && !flatAt70.ok && flat70.light.lit === 4,
-    '(c) a film that goes flat at 70% alone still passes', `${told(flat70)}; ${lightSaid(flat70)}`);
+  check(flat70.bad.length === 1 && flat70.bad[0].startsWith('black or flat') && Boolean(flatAt70) && flatAt70.spread < 3 && flat70.light.lit === 4 && flat70.light.bare === 1,
+    '(c) a film that is one flat colour at 70% alone fails, as it did when that was the only frame read', `${told(flat70)}; ${lightSaid(flat70)}`);
   const dipTwo = judged('dipTwo', w, h, (k, t) => plate(w, h, t, (t >= 0.15 && t <= 0.65) || (t >= 2.55 && t <= 2.95) ? [36, 36, 36] : undefined));
   check(dipTwo.bad.length === 0 && dipTwo.light.lit === 3 && dipTwo.light.needed === 3,
     '(c) a film with three of five frames lit passes', `${told(dipTwo)}; ${lightSaid(dipTwo)}`);
@@ -144,6 +144,15 @@ try {
   const twoLit = judged('twoLit', w, h, (k, t) => (t < 1.6 ? plate(w, h, t) : solid([0, 0, 0])));
   check(twoLit.bad.length === 1 && twoLit.bad[0].startsWith('black or flat') && twoLit.light.lit === 2 && twoLit.light.needed === 3,
     '(c) a film that goes black before halfway fails', `${told(twoLit)}; ${lightSaid(twoLit)}`);
+  // The film that dies: lit at 10, 30 and 50%, so a count of lit frames alone passes it.
+  const dies = judged('dies', w, h, (k, t) => (t < 2.2 ? plate(w, h, t) : solid([0, 0, 0])));
+  check(dies.bad.length === 1 && dies.bad[0].startsWith('black or flat') && dies.light.lit === 3 && dies.light.bare === 2,
+    '(c) a film that goes black just past halfway and stays black fails', `${told(dies)}; ${lightSaid(dies)}`);
+  // One black moment at each of the five places, the rest of the film lit.
+  for (const frac of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+    const r = judged(`out${frac}`, w, h, (k, t) => (Math.abs(t - LONG * frac) < 0.1 ? solid([0, 0, 0]) : plate(w, h, t)));
+    check(r.light.bad.length === 1 && r.light.lit === 4 && r.light.bare === 1, `(c) a film black at ${frac * 100}% alone fails`, `${told(r)}; ${lightSaid(r)}`);
+  }
   const mixedBad = judged('mixedBad', w, h, (k, t) => ((t >= 0.8 && t < 1.6) || (t >= 2.4 && t < 3.2) ? solid([120, 120, 120]) : splitDim()));
   check(mixedBad.bad.length === 1 && mixedBad.bad[0].startsWith('black or flat') && mixedBad.light.lit === 0
     && mixedBad.light.samples.some((s) => s.brightest >= 40) && mixedBad.light.samples.some((s) => s.spread >= 3),

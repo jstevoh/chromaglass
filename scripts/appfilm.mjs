@@ -54,9 +54,14 @@ const FLICKER_AT = [0.25, 0.5, 0.75];
 
 // Light and spread are read at five points across the film rather than one frame at 70%: a dark
 // look that works (Fractal Dream dipped to brightest 38 there, PLAN 59-45) can sit just under the
-// bar at one moment and still carry a lit picture elsewhere. Both bars stay unchanged: a frame
-// passes when its brightest pixel reaches 40 and its spread reaches 3 on the same frame, and the
-// film passes when more than half of the sampled frames pass.
+// bar at one moment and still carry a lit picture elsewhere. Both bars stay unchanged, and they
+// are asked differently, because only one of them was wrong about that film. A frame is lit when its
+// brightest pixel reaches 40 and its spread reaches 3 on the same frame, and more than half of the
+// frames must be lit: that is what lets a dim moment by. But a dim moment still has a picture in it.
+// A frame whose spread is under 3 is one colour from edge to edge, black or not, and one such frame
+// fails the film wherever it falls. Without that line a film that went black at 55% and stayed black
+// passed (three frames of five were lit before it died), and the one frame at 70% had caught it. A
+// frame that cannot be read is counted the same way, since the old gate failed a film for that too.
 const LIGHT_AT = [0.1, 0.3, 0.5, 0.7, 0.9];
 const LIGHT_BRIGHT_MIN = 40;
 const LIGHT_SPREAD_MIN = 3;
@@ -173,7 +178,7 @@ function lightTimes(dur, rate) {
   return times;
 }
 
-/** Read light and spread at several points across the film; more than half must clear both bars on the same frame. */
+/** Read light and spread at several points across the film: more than half must clear both bars on the same frame, and none may be bare (one colour, or unreadable). */
 function judgeLight(f, { dur, fps }) {
   const samples = [];
   for (const at of lightTimes(dur, fps)) {
@@ -202,12 +207,13 @@ function judgeLight(f, { dur, fps }) {
   }
   const lit = samples.filter((s) => s.ok).length;
   const needed = Math.floor(samples.length / 2) + 1;
+  const bare = samples.filter((s) => s.error || s.spread < LIGHT_SPREAD_MIN).length;
   const decoded = samples.filter((s) => !s.error);
   const mean = decoded.length ? decoded.reduce((t, s) => t + s.mean, 0) / decoded.length : 0;
   const spread = decoded.length ? decoded.reduce((t, s) => t + s.spread, 0) / decoded.length : 0;
   const detail = samples.map((s) => (s.error ? `${s.at.toFixed(1)}s:${s.error}` : `${s.at.toFixed(1)}s:${s.brightest}/${s.spread.toFixed(1)}`)).join(' ');
-  const bad = lit < needed ? [`black or flat (${lit}/${samples.length} frames lit, brightest/spread ${detail})`] : [];
-  return { samples, lit, needed, mean, spread, bad };
+  const bad = lit < needed || bare > 0 ? [`black or flat (${lit}/${samples.length} frames lit, ${bare} with no picture, brightest/spread ${detail})`] : [];
+  return { samples, lit, needed, bare, mean, spread, bad };
 }
 
 /** What the file itself holds: frames, size, the sound's loudness, light and spread across several frames, and runs of frames for flicker. */
@@ -227,7 +233,7 @@ export function judge(f, song, { fps, width, height }) {
   bad.push(...flicker.bad);
   return {
     frames, codec: v.codec_name, volume: vol, mean: light.mean, spread: light.spread,
-    light: { samples: light.samples, lit: light.lit, needed: light.needed, bad: light.bad },
+    light: { samples: light.samples, lit: light.lit, needed: light.needed, bare: light.bare, bad: light.bad },
     flicker, bad,
   };
 }
