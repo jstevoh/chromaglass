@@ -119,8 +119,10 @@ check('2f. a row leaves out only a cord its house look has, and that cord back o
 
 /** The looks that say their own dyes: any other whose dyes are not its house look's was missed by a table. */
 const OWN_DYES = ['fizz'];
-const plate = (id) => [OWN_DYES.includes(id) ? null : PRESET_CONTRACTS[id], PRESET_INJECT_STYLES[id], PRESET_LIQUIDS[id], phasePourShape(id), plateAreas(id)];
-const bare = KIND_LOOKS.filter((k) => plateLook(k.id) !== k.from || !PRESET_CONTRACTS[k.id] || !same(plate(k.id), OWN_DYES.includes(k.id) ? [null, ...plate(k.from).slice(1)] : plate(k.from))
+// Lace Mandala's pools are its house look's, moved: the same three liquids, dyes and fills, with the pool the music presses on the mirror's axis (line 3b).
+const OWN_AREAS = ['lace-mandala'];
+const plate = (id) => [OWN_DYES.includes(id) ? null : PRESET_CONTRACTS[id], PRESET_INJECT_STYLES[id], PRESET_LIQUIDS[id], phasePourShape(id), OWN_AREAS.includes(id) ? null : plateAreas(id)];
+const bare = KIND_LOOKS.filter((k) => plateLook(k.id) !== k.from || !PRESET_CONTRACTS[k.id] || !same(plate(k.id), [OWN_DYES.includes(k.id) ? null : plate(k.from)[0], ...plate(k.from).slice(1, 4), OWN_AREAS.includes(k.id) ? null : plate(k.from)[4]])
   || OWN_DYES.includes(k.id) === same(PRESET_CONTRACTS[k.id], PRESET_CONTRACTS[k.from])).map((k) => k.id);
 check('3. the plate under each is its house look\'s: dyes, pours, liquids, ferrofluid, areas, seed', bare.length === 0, bare.join(', ') || KIND_LOOKS.map((k) => `${k.id} on ${k.from}`).join(', '));
 
@@ -141,6 +143,31 @@ check('5. no two of them share a liquid, and a pick counts each as its house loo
 
 /** The dye a plain seed lays, in the units of its discs: count × area × depth. */
 const seedDye = ([n, r, amt]) => n * r * r * amt;
+{
+  /*
+    3b. The music's place is in the mirror (PLAN 59-47). A mirror of n folds shows one slice of the dish from its
+    middle, and the rig turns it: a pool off the middle is in the slice for a part of each turn only, and Lace
+    Mandala's films had the music pressing a pool the slice reached 75 s in. So for every mandala, the place its
+    press lands (the cord's area, or the dish's middle with none) holds the mirror's axis.
+  */
+  const landing = (k, areas) => {
+    const press = look(k.id).settings.sceneMappings.find((m) => m.role === 'press');
+    const a = press?.area === undefined ? { x: 0.5, y: 0.5, r: 0.5 } : areas[press.area];
+    return { id: k.id, away: Math.hypot(a.x - 0.5, a.y - 0.5), r: a.r * Math.min(1, press?.size ?? 1), press: !!press, band: a.band };
+  };
+  const held = (o) => o.press && o.away < o.r;
+  const say = (o) => `${o.id} ${o.away.toFixed(2)} from the middle, reach ${o.r.toFixed(2)}`;
+  const off = MANDALAS.map((k) => landing(k, plateAreas(k.id)));
+  check('3b. every mandala\'s press lands on the mirror\'s axis', off.length >= 4 && off.every(held), off.map(say).join('; '));
+  const lace = plateAreas('lace-mandala'), house = plateAreas('saffron-lace');
+  const was = landing(MANDALAS.find((k) => k.id === 'lace-mandala'), house);
+  check('3c. control: on its house look\'s dish Lace Mandala\'s press misses the axis', was.press && !held(was), say(was));
+  // The pools are listed in another order and the bands dealt to suit the mirror, so they are matched by what is in them.
+  const pools = (list) => list.map((a) => `${a.liquid} ${a.dyes} ${a.fill}`).sort();
+  check('3d. Lace Mandala\'s pools are its house look\'s three, moved, and the one it presses is the bass\'s',
+    same(pools(lace), pools(house)) && !same(lace, house) && off.find((o) => o.id === 'lace-mandala').band === 'bass', pools(lace).join('; '));
+}
+
 const clean = (s, seed) => s.lumia >= 0.75 && s.lumiaSpeed >= 2 && s.lumiaSpeed <= 4 && !s.ledPlatform && s.lampGround === 0 && s.audioImpact === 0 && s.kickBloom === 0 && s.automateRate === 0
   && seedDye(seed) === 0;
 const dl = look(DRIFTING_LIGHT.id).settings;

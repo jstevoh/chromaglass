@@ -282,6 +282,11 @@ jobs:
     # request that fills it rather than being cut on main a day later.
     # The steps below that install ffmpeg and Chromium read the part's prefix
     # (`sound…`, `browser…`, `lab…`), so a new part needs no edit here.
+    # A part's name says what its runner installs, not all it holds: from
+    # 2026-12-26 `sound` and `sound2` also carry five long checks that need no
+    # ffmpeg (the desk, the slosh, the drops, the spun dish and the Apple TV
+    # sign-in). `logic` had reached 34 min 54 s of its 35 with all of its checks
+    # green, and these two parts ran 11 and 14 (PLAN.md 19k-13).
     # 35, not 25, from 2026-12-23 (PLAN 54r-1n-c): from about 19:20 UTC that
     # day GitHub's Linux runners ran every check about 1.7 times slower, from
     # the first step on (lint 42 s where a green run took 31, slosh 260 s for

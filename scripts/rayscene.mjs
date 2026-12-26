@@ -92,7 +92,7 @@ try {
     lab.flush(); await lab.step(40);
     const list = raft.flatMap((b) => [0.5 + b.x / DISH, 0.5 + b.y / DISH, b.r / DISH, 1]);
     const fing = raft.flatMap((_, i) => [0, 0, ((i + 0.5) / raft.length) * Math.PI * 2 * 0.999, 0]);
-    lab.solver().setBubbles(new Float32Array(list), raft.length, 0.25, new Float32Array(fing));
+    lab.solver().setBubbles(new Float32Array(list), raft.length, new Float32Array(fing));
     await lab.step(2, { bubbleClear: 1 });
     const dye = await lab.field('dye');
     // The plate's close-up has its own framing (the macro camera's), so asking it for a zoom of dish over
