@@ -1,6 +1,6 @@
 # Fizz, calmed: small bubbles that come one after another
 
-Ships: 38h-21b, 38h-21f
+Ships: 38h-21b
 
 The owner, 2026-12-25, of the bubbles: "They're too distracting", then "fewer and quieter bubbles". Fizz was the
 loudest of them. Turned up, the whole crowd arrived inside the first second and nine in ten were wider than the gap
@@ -15,13 +15,16 @@ The physics is the same, run at a gentler setting of its own quantities:
 - **At most 60 at once, not 110**, and the feed eases off from 2% of the plate covered, not 42%.
 - **The ring's strength no longer rises with the dial**, so turning Fizz up adds bubbles and not outlines.
 
-One played minute with the lamp warming half the plate, seed 7, `npm run bubblefizz`:
+One played minute with the lamp warming half the plate, seed 7, the old gas and the new run through the same script
+(sizes and cover over the second half of the minute):
 
 | Fizz | first bubble | most at once | most in any one second | wider than the gap | plate under bubbles |
 |---|---|---|---|---|---|
-| 0.25 | 0.6 s → 16.1 s | 46 → 24 | 46 → 5 | → 0% | 7.3% → 0.06% |
-| 0.5 | 0.2 s → 12.1 s | 67 → 36 | 67 → 6 | → 0.2% | 22.4% → 0.14% |
-| 1 | 0.0 s → 7.4 s | 110 → 60 | 110 → 9 | 97% → 8% | 38.9% → 0.39% |
+| 0.25 | 0.6 s → 16.1 s | 46 → 24 | 46 → 5 | 94% → 0% | 7.3% → 0.06% |
+| 0.5 | 0.2 s → 12.1 s | 67 → 36 | 67 → 6 | 90% → 0% | 22.4% → 0.14% |
+| 1 | 0.0 s → 7.4 s | 110 → 60 | 110 → 9 | 94% → 11% | 38.9% → 0.39% |
+
+`npm run bubblefizz` counts over a longer stretch and reads 97% → 8% at the top of the dial.
 
 Fizz at 0, the default and every look's value, still makes no gas and is the plate that was there.
 
@@ -33,10 +36,11 @@ bubbles took, past the 0.1% the check allows. They are in double now and close t
 
 ## Found
 
-- 38h-21g: how much one scratch's rate differs from the next (33 times from the fastest to the slowest) is a chosen
+- **38h-21f** (S, open): how much one scratch's rate differs from the next (33 times from the fastest to the slowest) is a chosen
   figure. Bubbling rates from single sites in a glass of soda are published and could replace it.
 
 ## Notes
 
-- 38h-21: a cool plate at the very bottom of the dial (0.05) never bubbles. It has too little gas for a cold liquid; Heat or a touch more dial starts it.
-- 38h-21a, 21c, 21d and 21e are open as they were.
+- **38h-21**: with the whole plate hot and the dial at the top, a third of the bubbles still end up a little wider than the gap (the
+  widest 1.5 cells, where it was 14; 0.5% of the plate covered, where it was 41%).
+- **38h-21**: a cool plate at the very bottom of the dial (0.05) never bubbles. It has too little gas for a cold liquid; Heat or a touch more dial starts it.
