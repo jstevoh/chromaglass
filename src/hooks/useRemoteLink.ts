@@ -18,6 +18,7 @@ import {
 } from '../lib/relayClock';
 import { REMOTE_LINK_METER } from '../lib/linkMeter';
 import { createLinkWatch } from '../lib/linkWatch';
+import { loadId } from '../lib/crashLog';
 
 /**
  * 'denied' means the relay is there but this page's show key is wrong or missing.
@@ -84,8 +85,6 @@ const RETRY_MAX = 8000;
 const REMOTE_RETRY_MAX = 2000;
 const REMOTE_CONNECT_MS = 6000;
 const REMOTE_CONNECT_FAR_MS = 20_000;
-/** This page load, in one random word (`hello.page`). `crypto.randomUUID` is not there on a plain http page. */
-const PAGE_WORD = Array.from(crypto.getRandomValues(new Uint32Array(3)), (n) => n.toString(36)).join('-');
 /** How often a display with no relay in sight looks again for one. */
 const PROBE_INTERVAL = 30000;
 
@@ -249,7 +248,10 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
           key,
           pair: !key && pairRef.current ? true : undefined,
           deltas: role === 'controller' ? true : undefined,
-          page: role === 'controller' ? PAGE_WORD : undefined,
+          // The crash log's name for this page load, not a second one drawn here: it is
+          // already different on every load, a seeded one included, which is all the
+          // relay needs to know a page that came back from another phone.
+          page: role === 'controller' ? loadId : undefined,
         } satisfies RemoteMessage));
         if (role === 'display' && stateRef.current) {
           socket.send(JSON.stringify({ type: 'state', state: stateRef.current } satisfies RemoteMessage));

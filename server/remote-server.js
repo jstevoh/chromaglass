@@ -1628,8 +1628,8 @@ server.listen(PORT, '0.0.0.0', () => {
       console.log(`  TV at home:         http://${host}:${PORT}/tv?key=${SHOW_KEY}`);
     }
   }
-  void localName.ready.then((name) => {
-    if (name) console.log(`  By name:            http://${name}:${PORT}/?remote=1&key=${SHOW_KEY}  (over a USB-C cable or the Wi-Fi, whichever is there)`);
+  void localName.ready.then((ownName) => {
+    if (ownName) console.log(`  By name:            http://${ownName}:${PORT}/?remote=1&key=${SHOW_KEY}  (over a USB-C cable or the Wi-Fi, whichever is there)`);
   });
   listenIpv6();
   if (tlsServer) console.log('  (A network display\'s browser warns once that the connection is not private: Advanced, then Proceed.)');
