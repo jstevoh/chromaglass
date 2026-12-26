@@ -71,7 +71,7 @@ fn airRing(p: vec2i, n: i32, here: vec4f, lWas: f32) -> vec4f {
 `;
 
 export const GAP_KERNELS: Record<string, string> = {
-  // The plate gap and its rate of change. A.a.x is 1 when there is a delta to fold in.
+  // The plate gap and its rate of change. A.a.x is 1 when there is a delta to fold in, A.a.w 1 to lay the gap at rest.
   /*
     The gap between the two glasses, and how a press changes it.
 
@@ -152,24 +152,6 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   textureStore(dst, vec2i(id.xy), vec4f(clamp(s.r + (now - was), ${GAP_FLOOR}, ${GAP_TOP}), s.g, s.b, s.a));
 }`,
 
-  gapRest: `${HEAD}
-@group(0) @binding(2) var dst: texture_storage_2d<rgba32float, write>;
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (!inGrid(id)) { return; }
-  let d = uvOf(id) - vec2f(0.5);
-  let r2 = clamp(dot(d, d) * 4.0, 0.0, 1.0);
-  // Negated, because the sign was the other way round to every description
-  // of it. types.ts and the two notes above all say the same thing — below
-  // zero the glasses touch in the middle and open toward the rim, above zero
-  // the rim is the tight part and the liquid pools in the centre — and the
-  // formula did the opposite at both ends. Nothing could tell: the dome fed
-  // the squeeze film and no look sets it, and depth did not reach the flow
-  // until depth became a mobility on the transport, so the shape has
-  // never been visible.
-  let rest = grooved(clamp(S.cover - ${GAP_REST} * S.plateCurve * (r2 - 0.5) * 2.0, ${GAP_FLOOR}, ${GAP_TOP}), uvOf(id), S.groove);
-  textureStore(dst, vec2i(id.xy), vec4f(rest, 0.0, 0.0, 0.0));
-}`,
-
   squeezeUpdate: `${HEAD}
 @group(0) @binding(2) var sq: texture_2d<f32>;
 @group(0) @binding(3) var addT: texture_2d<f32>;
@@ -183,6 +165,14 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let r2 = clamp(dot(d, d) * 4.0, 0.0, 1.0);
   // The dome the two glasses leave when nothing is pressing on them.
   let rest = grooved(clamp(S.cover - ${GAP_REST} * S.plateCurve * (r2 - 0.5) * 2.0, ${GAP_FLOOR}, ${GAP_TOP}), uvOf(id), S.groove);
+  // A.a.w: a plate laid at rest by a clear, a regrid or a new cover (layGapRest in core.ts). It was a kernel of its
+  // own, gapRest, with this same line in it: one pipeline fewer for the opening to wait for (PLAN 53-12d-4i).
+  // The curve is negated, because the sign was the other way round to every description of it. types.ts and the two
+  // notes above all say the same thing — below zero the glasses touch in the middle and open toward the rim, above
+  // zero the rim is the tight part and the liquid pools in the centre — and the formula did the opposite at both
+  // ends. Nothing could tell: the dome fed the squeeze film and no look sets it, and depth did not reach the flow
+  // until depth became a mobility on the transport, so the shape had never been visible.
+  if (A.a.w > 0.5) { textureStore(dst, vec2i(id.xy), vec4f(rest, 0.0, 0.0, 0.0)); return; }
   var gap = s.r;
   var dhdt = 0.0;
   var pressed = false;

@@ -77,6 +77,24 @@ export const LookSection = ({ c }: { c: SectionCtx }) => {
           settingKey="projectorFocus"
         />
         <Slider
+          label="Bubble Glow"
+          value={settings.bubbleGlow ?? 0}
+          min={0}
+          max={1.0}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ bubbleGlow: v })}
+          settingKey="bubbleGlow"
+        />
+        <Slider
+          label="Bubble Tint"
+          value={settings.bubbleTint ?? 0}
+          min={0}
+          max={1.0}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ bubbleTint: v })}
+          settingKey="bubbleTint"
+        />
+        <Slider
           label="Dye Index Boost"
           value={settings.dyeIndexBoost ?? 1}
           min={1}

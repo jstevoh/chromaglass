@@ -70,6 +70,8 @@ const LIGHT_STACK = new Set([
   // The projector lens's focal plane (PLAN 18e): 0.5 is sharp focus on the
   // plate, so drifting it around 0.5 would defocus looks that ship sharp.
   'projectorFocus',
+  'bubbleGlow',
+  'bubbleTint',
   // The dye's index (PLAN 38u-10): ×1 is the dye's measured strength, and
   // anything past it a boost the performer chooses; Evolve wandering it would
   // put bright and dark lines at every edge of a look that ships real.
@@ -170,6 +172,10 @@ const NOT_THE_LOOK = new Set([
   'pourSweep',
   // Meniscus (PLAN 47b-7): the wall's shape is the gap's, not a mood; held.
   'meniscus',
+  // Sticky Films and Film Popping (PLAN 47z-6, 47z-7): a raft that has gathered and a film that
+  // has burst do not come back when the dial wanders down again; held, for the reason below.
+  'filmStick',
+  'filmPop',
   // Foam Coarsening (PLAN 53-21): a cell that has given its gas away is gone
   // for good, so a wander up would eat a look's foam with nobody asking; held.
   'foamCoarsen',
@@ -253,7 +259,7 @@ const NOT_THE_LOOK = new Set([
     it (a granulation glide drawn the length of its reach in 6 s) and 4.20
     without (PLAN 10-8d-3).
   */
-  'soapFilm', 'soapFilmRate', 'soapFilmAngle', 'soapFilmTilt', 'soapFilmLamp', 'soapFilmThin',
+  'soapFilm', 'soapFilmRate', 'soapFilmAngle', 'soapFilmTilt', 'soapFilmLamp', 'soapFilmElastic', 'soapFilmThin',
   /* The water's glow (PLAN 48c) is a light the look turns on, not a tint to drift. */
   'glow', 'glowShear', 'glowRecharge',
   /*

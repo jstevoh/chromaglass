@@ -224,6 +224,14 @@
   "learnable": true,
   "help": "The liquid makes its own bubbles, like soda: tiny ones on the glass that grow and let go, most where the lamp is hot. Off makes none."
  },
+ "bubbleGlow": {
+  "label": "Bubble Glow",
+  "min": 0,
+  "max": 1,
+  "section": "look",
+  "learnable": true,
+  "help": "How far past the bubbles the lens focuses, so each rim bends lamplight onto the dye beside it. Past half, wider than a real lens."
+ },
  "bubbleMelt": {
   "label": "Bubble Melt",
   "min": 0,
@@ -239,6 +247,14 @@
   "section": "texture",
   "learnable": true,
   "help": "Bubbles pull each other into rafts and stay apart longer before two become one. Halfway is nature; off, they ignore each other."
+ },
+ "bubbleTint": {
+  "label": "Bubble Tint",
+  "min": 0,
+  "max": 1,
+  "section": "look",
+  "learnable": true,
+  "help": "How much dyed liquid a bubble leaves on the glass, so its white middle takes the color round it. Past 0.7, more than a real one leaves."
  },
  "bubbles": {
   "label": "Bubbles",
@@ -979,6 +995,14 @@
   "learnable": true,
   "help": "The thin-film colours, from a plain rainbow at zero to a real soap film's at one."
  },
+ "filmPop": {
+  "label": "Film Popping",
+  "min": 0,
+  "max": 1,
+  "section": "oil",
+  "learnable": true,
+  "help": "Films drain thin, smallest first, then burst by chance and their two drops run together. Needs Film Hold."
+ },
  "filmRing": {
   "label": "Video on LED Ring",
   "min": 0,
@@ -995,6 +1019,14 @@
   "section": "mixer",
   "learnable": true,
   "help": "Colour strength of the video on its own strip, before it is mixed in."
+ },
+ "filmStick": {
+  "label": "Sticky Films",
+  "min": 0,
+  "max": 1,
+  "section": "oil",
+  "learnable": true,
+  "help": "Films that stick, as an emulsion's do: drops that meet cling, flatten against each other and gather into a raft. Needs Film Hold."
  },
  "filmX": {
   "label": "Video Across",
@@ -2652,6 +2684,14 @@
   "section": "special",
   "learnable": true,
   "help": "The angle the soap film is seen from. Leaning it moves every band of colour to a thicker film."
+ },
+ "soapFilmElastic": {
+  "label": "Film Stretch",
+  "min": 0,
+  "max": 100,
+  "section": "special",
+  "learnable": true,
+  "help": "How much the soap film stretches. At 0 it cannot; a real film is 40, stretched thin at the top; higher sags and springs like rubber."
  },
  "soapFilmLamp": {
   "label": "Film Lamp",

@@ -405,7 +405,7 @@ fn threadCurve(p: vec2i, g: vec2f, n: f32) -> vec2f {
   glasses h is the same everywhere, so that pressure is the same all round
   every body and moves nothing, which is why THREAD above takes it off. A
   clock glass is not flat: the gap is deepest in the middle and thinnest at
-  the rim (Plate Shape, \`plateCurve\`, the rest dome gapRest lays; Clock Glass
+  the rim (Plate Shape, \`plateCurve\`, the rest dome squeezeUpdate lays; Clock Glass
   sets 0.6, a gap about 1.6 times the cover's in the middle and 0.4 times at
   the rim). A drop on such a gap is at higher pressure on its rim side than
   on its middle side, so the water pushes it inward until it meets the
