@@ -1,5 +1,5 @@
 # The plan for opening ChromaGlass to outside builders
-Ships: 61e-1
+Ships: 61e-1, 61e-3
 
 The owner asked for all three ways in (gadgets, shared looks, add-ons), built on the
 assistant's control and given to Antigravity as far as possible. New §61,
@@ -7,7 +7,8 @@ assistant's control and given to Antigravity as far as possible. New §61,
 through the guard that already holds the assistant.
 
 The owner then asked how makers could charge, and chose the first of three steps: makers own
-their work and sell it themselves, and we handle no money. `kit/MAKERS.md` says so. The file
+their work and sell it themselves, and we handle no money. `kit/MAKERS.md` says so, and
+so does one line in the Terms, on the owner's yes. The file
 format keeps room for a lock (61e-2). Apple's, Google's and Stripe's rules are in 61e: paid
 add-ons belong on the Mac and the web, and our planned Stripe store cannot pay makers.
 

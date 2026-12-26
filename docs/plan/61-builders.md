@@ -158,9 +158,9 @@ us. The other two stay ideas; the file format only keeps room for them.
   with a `lock` anywhere in it, a look inside a set list included, is refused whole in plain
   words, since no lock is defined yet; the block comes through an import and an export
   unchanged; every old file still opens; nothing in it widens what the guard allows.
-- **61e-3. A line in the Terms.** *(S, Claude, on the owner's yes.)* `public/terms.html`
-  section 4 says recordings are the customer's and says nothing of looks or add-ons. One
-  sentence that they are the maker's too. Before 61d-2, because it is what a maker will check.
+- **61e-3. A line in the Terms.** *(S, Claude; the owner said yes, 2026-12-26.)*
+  `public/terms.html` section 4 said recordings are the customer's and nothing of looks or
+  add-ons. It now says that what people make for ChromaGlass is theirs to give away or sell.
 - **61e-4. A lock a buyer's key opens.** *(Idea, not decided.)* The licence keys are already
   signed, checked without a network and able to carry a bought pack (`server/license-key.js`,
   45a-2), so a maker's own key could sign the same kind of thing. Works for an add-on's
@@ -189,6 +189,5 @@ us. The other two stay ideas; the file format only keeps room for them.
 
 61a-1 first and alone. Then 61a-2 and 61b-1 (Claude) beside 61a-4, 61a-5, 61a-7 and 61b-3
 (Antigravity), none of which waits on the other lane once 61a-1 is in. 61a-3, 61a-6, 61a-8,
-61a-9, 61b-2 and 61b-4 follow. 61c starts when 61a-2 is on main. 61d last. 61e-1 went in with
-this plan, 61e-2 is part of 61a-1, 61e-3 waits for the owner's yes and must be in before 61d-2;
-61e-4 and 61e-5 are not in the order. 26 items: 15 Antigravity, 9 Claude, 2 ideas.
+61a-9, 61b-2 and 61b-4 follow. 61c starts when 61a-2 is on main. 61d last. 61e-1 and
+61e-3 went in with this plan, 61e-2 is part of 61a-1, 61e-4 and 61e-5 are not in the order. 26 items: 15 Antigravity, 9 Claude, 2 ideas.
