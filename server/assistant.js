@@ -166,11 +166,13 @@ const same = (a, b) => (numeric(a) && numeric(b) ? Math.abs(a - b) < 1e-9 : a ==
 export function createAssistantGuard(send, now = Date.now) {
   /** The display's settings as last reported, with the assistant's own sends laid over. */
   let settings = null;
+  /** The next report is where the show is, not what a hand has just moved (`dials.newcomer` says when). */
+  let reseed = false;
   let fadeSeconds = 2;
   const handAt = new Map();        // key -> when the performer last moved it
   const sentAt = new Map();        // key -> when the assistant last sent it
   const sentValue = new Map();     // key -> what it sent
-  const glides = new Map();        // key -> { from, to, start, ms }
+  const glides = new Map();        // key -> { from, to, start, ms, by }: `by` is the gadget that asked, or 'assistant'
   let glideTimer = null;
   let show = {};                   // the rest of the display's snapshot: the look on the plate, the armed one, blackout
   let quietUntil = 0;              // a look fade the assistant started: its moves are not the hand's
@@ -238,17 +240,22 @@ export function createAssistantGuard(send, now = Date.now) {
   };
 
   /** Glide each numeric key to its target; anything else is set at once (a choice has no halfway). */
-  const glideTo = (target, seconds, t) => {
+  const glideTo = (target, seconds, t, by = 'assistant') => {
     const ms = Math.min(GLIDE_MAX_S, Math.max(GLIDE_MIN_S, numeric(seconds) ? seconds : GLIDE_DEFAULT_S)) * 1000;
     const now0 = {};
     for (const [k, v] of Object.entries(target)) {
       const from = currentOf(k, settings?.[k], t);
-      if (numeric(v) && numeric(from)) glides.set(k, { from, to: v, start: t, ms });
+      if (numeric(v) && numeric(from)) glides.set(k, { from, to: v, start: t, ms, by });
       else { glides.delete(k); now0[k] = v; }
     }
     if (Object.keys(now0).length) sendPatch(now0, t);
     if (glides.size && !glideTimer) { glideTimer = setInterval(tick, GLIDE_TICK_MS); glideTimer.unref?.(); }
     tick();
+  };
+  /** Stop the glides whose owner `mine` says yes to, each where it is. */
+  const stopGlides = (mine) => {
+    for (const [k, g] of glides) if (mine(g.by)) glides.delete(k);
+    if (glides.size === 0 && glideTimer) { clearInterval(glideTimer); glideTimer = null; }
   };
   /** Where a key is now, mid-glide included. */
   const currentOf = (k, fallback, t) => {
@@ -315,13 +322,14 @@ export function createAssistantGuard(send, now = Date.now) {
       if (!next || typeof next !== 'object') return;
       if (numeric(state.fadeSeconds)) fadeSeconds = state.fadeSeconds;
       const t = now();
-      if (settings) {
+      if (settings && !reseed) {
         for (const [k, v] of Object.entries(next)) {
           if (same(settings[k], v)) continue;
           if (!echoOf(k, v, t)) { handAt.set(k, t); glides.delete(k); }
         }
       }
       settings = { ...next };
+      reseed = false;
       show = {
         activePresetId: state.activePresetId ?? null, cuedPresetId: state.cuedPresetId ?? null, blackout: state.blackout === true,
         // The names of the live stream's saved destinations (PLAN 44j), so a
@@ -830,6 +838,39 @@ export function createAssistantGuard(send, now = Date.now) {
       return refuse(`not something the assistant can send: ${String(type)}`);
     },
 
-    stop() { if (glideTimer) clearInterval(glideTimer); glideTimer = null; glides.clear(); },
+    /** The assistant switched down or gone: what it set gliding stops. A gadget's glide is not the assistant's to stop. */
+    stop() { stopGlides((by) => by === 'assistant'); },
+
+    /*
+      The same dials for the show's gadgets (PLAN 61a-2, deviceGuard.js, which
+      holds what a gadget may say and at what pace). One guard and not two,
+      because a dial has one place, one glide and one hand on it. A second
+      guard would read the first one's glide, coming back in the display's
+      snapshot, as the performer's hand, and each would lock the other out for
+      ten seconds at every move. The look gap is shared for the same reason:
+      two askers each allowed a look every four seconds are one every two.
+    */
+    dials: {
+      /** Whether the display has said where its dials are, which it has not before its first report. */
+      known: () => settings !== null,
+      has: (k) => settings !== null && Object.prototype.hasOwnProperty.call(settings, k),
+      /** Where a dial is, or has got to on its way. */
+      where: (k) => currentOf(k, settings?.[k], now()),
+      held: (keys) => { const t = now(); return keys.filter((k) => t - (handAt.get(k) ?? -Infinity) < HAND_MS); },
+      glide: (target, seconds, by) => glideTo(target, seconds, now(), by),
+      /** Stop one gadget's glides where they are, or every gadget's. */
+      stop: (id) => stopGlides((by) => (id === undefined ? by !== 'assistant' : by === id)),
+      lookTooSoon: () => lookChange('play', now()) !== null,
+      armed: () => !!show.cuedPresetId,
+      /** A gadget changed the look. Not on Undo's list, which is the assistant's own moves. */
+      lookChanged(go) { const t = now(); lastLook = t; if (go) quietUntil = t + fadeSeconds * 1000 + ECHO_MS; },
+      /*
+        A gadget joined a show nobody else was listening to. The display says
+        nothing while nobody listens, so what is held here can be an hour old,
+        and everything that moved in that hour would read as a hand that moved
+        just now: a gadget's first ten seconds would be refusals.
+      */
+      newcomer() { reseed = true; },
+    },
   };
 }
