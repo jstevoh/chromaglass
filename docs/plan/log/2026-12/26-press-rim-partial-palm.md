@@ -47,8 +47,8 @@ so on the fixed solver step 20 read a plate already at rest: 2.32e-5 held agains
 (0.055, bar a twentieth), though the steady flow is half of main's (4.36e-5) and far under its
 own bar of 3e-4. On main, step 20 had 34 rim cells still closing: the line was passing on the
 fault. It is read at step 8 now, when the press is really coming down and both solvers read the
-same 1.8e-2. All five pass there: the held flow is about
-a thousandth of the closing one.
+same 1.8e-2. All five pass there: the held flow is about a thousandth of the closing one for
+the presses, and a thirty-fourth for the trapped bubbles (bar a twentieth).
 
 **38w-19i.** `lift`'s "and on the fast glass too" read 0.048 and five fingers against more than
 0.05 and six (main 0.053 and six). The ring of dye is narrower now and stands just inside the
