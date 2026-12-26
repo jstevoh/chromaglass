@@ -594,7 +594,7 @@ try {
     a sixty-fourth of the rate, so they crept for as long as the hand held.
     A cell under the palm by a share c can go no lower than c of the floor
     and 1 − c of its own rest gap (palmRest, heldpresslaw.mjs), and with
-    that in the solver every cell lands in eight steps.
+    that in the solver every cell lands within a dozen steps.
 
     So it reads, on each plate, one of two things. A film still draining:
     the cells closing at 240 held steps (faster than 0.005 a second) close
