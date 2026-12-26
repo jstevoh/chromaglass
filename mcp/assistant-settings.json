@@ -977,7 +977,7 @@
   "max": 1,
   "section": "oil",
   "learnable": true,
-  "help": "Lets films burst as real ones do: each drains thinner, a small one first, then a hole opens at a moment nobody can call and the two drops run together. Needs Film Hold."
+  "help": "Films drain thin, smallest first, then burst by chance and their two drops run together. Needs Film Hold."
  },
  "filmRing": {
   "label": "Video on LED Ring",
