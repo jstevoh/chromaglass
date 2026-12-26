@@ -1,6 +1,6 @@
 # 38h-16al: Lava Pop's drops stay apart
 
-Ships: none (38h-16al goes on; this is its first piece, the crowd of oil)
+Ships: none
 
 The brief was that the plate is too empty: about 9% of it covered by bodies
 against 38% in the dish of 1969. Counted from the solver and not from a film,
@@ -17,7 +17,8 @@ Between flat glasses the same lay kept 85.
 The owner was shown both and chose to flatten this look only (2026-12-26). Every
 other look keeps the dish picked on 2026-12-22.
 
-NUMBERS
+The curve is Plate Shape 0.2, 2.4 mm in the middle and 1.6 at the rim. The
+readings at 0.2 and 0.3 on the owner's Mac are still to come and may move it.
 
 ## Found
 - **38h-16cj** (M, open): a real drop does not slide on a gentle slope at all.
