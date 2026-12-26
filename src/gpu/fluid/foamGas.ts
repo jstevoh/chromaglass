@@ -19,7 +19,7 @@ import type { GpuStepParams } from '../solverTypes';
 import { PingPong, bindGroup } from '../kit';
 import { R32, RGBA32 } from './constants';
 import { FluidFilmDrain } from './filmDrain';
-import { FOAM_GAS_FACE_MAX, FOAM_GAS_PIN, FOAM_GAS_SHUT, FOAM_GAS_SPREAD } from '../wgsl/fluid/foamGas';
+import { FOAM_GAS_FACE_MAX, FOAM_GAS_PIN, FOAM_GAS_SCALE, FOAM_GAS_SHUT, FOAM_GAS_SPREAD } from '../wgsl/fluid/foamGas';
 
 /**
  * The rate at the dial's top: the share of a grid cell's oil a face passes
@@ -59,15 +59,32 @@ export class FluidFoamGas extends FluidFilmDrain {
     // Behind the show: nothing runs them until a look with Foam Coarsening up.
     return [
       ['foamGasField', [R32], false],
-      ['foamGasPass', [RGBA32], false],
+      ['foamGasPass', [R32], false],
+      ['foamGasApply', [RGBA32], false],
     ];
   }
 
   /** The dissolved gas (wgsl/fluid/foamGas.ts), made at the first step with the dial up; zero until the cells' pressure is heard. */
   private foamGas: PingPong | null = null;
+  /** Fixed-point oil-volume deltas accumulated by `foamGasPass` and cleared by `foamGasApply` via `atomicExchange`. */
+  private foamGasDelta: GPUBuffer | null = null;
+  private foamGasDeltaN = 0;
   /** Whether the field holds anything: it is emptied when the dial comes down, so the next foam starts from nothing. */
   private foamGasLive = false;
   private foamGasCleared = -1;
+
+  private ensureFoamGasDelta(): GPUBuffer {
+    if (!this.foamGasDelta || this.foamGasDeltaN !== this.N) {
+      if (this.foamGasDelta) this.disposer.release(this.foamGasDelta);
+      this.foamGasDelta = this.disposer.track(this.device.createBuffer({
+        label: 'foam gas delta',
+        size: this.N * this.N * 4,
+        usage: GPUBufferUsage.STORAGE,
+      }));
+      this.foamGasDeltaN = this.N;
+    }
+    return this.foamGasDelta;
+  }
 
   private ensureFoamGas(pass: GPUComputePassEncoder): PingPong {
     if (!this.foamGas || this.foamGas.read.width !== this.N) {
@@ -121,9 +138,11 @@ export class FluidFoamGas extends FluidFilmDrain {
       return;
     }
     const field = this.pipeline('foamGasField', R32);
-    const move = this.pipeline('foamGasPass', m.format);
-    if (!field || !move) return;
+    const move = this.pipeline('foamGasPass', R32);
+    const apply = this.pipeline('foamGasApply', m.format);
+    if (!field || !move || !apply) return;
     const g = this.ensureFoamGas(pass);
+    const delta = this.ensureFoamGasDelta();
     this.foamGasLive = true;
     const groups = Math.ceil(this.N / 8);
     // The first sweep of a step asks which water is a film (the shader's filmAt) and takes the whole step's
@@ -142,7 +161,21 @@ export class FluidFoamGas extends FluidFilmDrain {
     }
     const seconds = Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60));
     const rate = dial * FOAM_GAS_RATE * seconds * 60 * (this.N / 256);
-    this.run(pass, 'foamGasPass', m.write, [g.read, m.read, sq], this.arg('foam gas pass', [rate, FOAM_GAS_FACE_MAX, 0, 0]));
+    const passArgs = this.arg('foam gas pass', [rate, FOAM_GAS_FACE_MAX, FOAM_GAS_SCALE, 0]);
+    let tp = this.groupAt(this.groupAt(this.groupAt(this.groupRoot, move), g.read), passArgs);
+    tp = this.groupAt(this.groupAt(this.groupAt(tp, m.read), sq), delta);
+    tp.group ??= bindGroup(this.device, move, [this.sim, passArgs, g.read, m.read, sq, delta]);
+    pass.setPipeline(move);
+    pass.setBindGroup(0, tp.group);
+    pass.dispatchWorkgroups(groups, groups);
+
+    const applyArgs = this.arg('foam gas apply', [FOAM_GAS_SCALE, 0, 0, 0]);
+    let ta = this.groupAt(this.groupAt(this.groupAt(this.groupRoot, apply), m.write), applyArgs);
+    ta = this.groupAt(this.groupAt(this.groupAt(ta, m.read), sq), delta);
+    ta.group ??= bindGroup(this.device, apply, [this.sim, applyArgs, m.read, sq, m.write, delta]);
+    pass.setPipeline(apply);
+    pass.setBindGroup(0, ta.group);
+    pass.dispatchWorkgroups(groups, groups);
     m.swap();
   }
 }
