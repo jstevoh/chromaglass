@@ -1,6 +1,6 @@
 # 38w-19e: a press closes a cell only as far as the palm covers it (2026-12-25, 9:30 PM Pacific)
 
-Ships: 38w-19e
+Ships: 38w-19e, 38w-19h, 38w-19i
 
 A held press on the old plate (Thin Gap off) left two cells on its rim closing at a steady
 rate for as long as the palm stayed down: -0.098 a second at 240 held steps, -0.093 at 360,
@@ -38,21 +38,30 @@ far plate moving more and `lift` short by two more lines.
 By the owner's own answer it also passes a rim that has stopped, as long as each edge cell
 stands where its share of the palm puts it; the known-fault mark is off.
 
+Two readings had been leaning on the fault, and both moved by the owner's own answer of
+2026-12-26, with every bar left where it was.
+
+**38w-19h.** Five `heldpress` lines compare the far plate at rest with the far plate "while the
+press closes", and took that second reading at step 20. The press lands whole by about step 12,
+so on the fixed solver step 20 read a plate already at rest: 2.32e-5 held against 4.23e-4
+(0.055, bar a twentieth), though the steady flow is half of main's (4.36e-5) and far under its
+own bar of 3e-4. On main, step 20 had 34 rim cells still closing: the line was passing on the
+fault. It is read at step 8 now, when the press is really coming down and both solvers read the
+same 1.8e-2. All five pass there: the held flow is about
+a thousandth of the closing one.
+
+**38w-19i.** `lift`'s "and on the fast glass too" read 0.048 and five fingers against more than
+0.05 and six (main 0.053 and six). The ring of dye is narrower now and stands just inside the
+edge, between the three rings the check looked at (0.9, 1.0, 1.1 of the press). With 0.93 and
+0.96 added it reads 0.055 and seven, and all 33 lines pass (30 before; main's solver 31 with
+three rings, 33 with five).
+
 ## Found
 
-- **38w-19h** (S, open): five `heldpress` lines compare the far plate at rest with the far
-  plate "while the press closes", and take that second reading at step 20. The press lands
-  whole by about step 12, so on the fixed solver step 20 reads a plate already at rest: 2.32e-5
-  held against 4.23e-4 (0.055, bar a twentieth), though the steady flow itself is half of
-  main's (4.36e-5) and far under its own bar of 3e-4. On main, step 20 had 34 rim cells still
-  closing: the line was passing on the fault this item fixes. At step 8, when the press is
-  really closing, both solvers read the same 1.8e-2. Pass mark: the reading is taken while
-  cells are closing and the lines pass with their bars where they are.
-- **38w-19i** (S, open): `lift`'s "and on the fast glass too" reads 0.048 at 0.9 of the press
-  against more than 0.05, and five fingers against six (main 0.053 and six). The ring of dye is
-  narrower and sits just inside the edge, between the three rings the check samples (0.9, 1.0,
-  1.1). With two more rings, 0.93 and 0.96, the same run reads 0.055 and seven, and all 33 lines
-  pass. Pass mark: the rings the check samples include where the ring of dye stands.
+- **38w-19h** (S, shipped here): five `heldpress` lines read the far plate "while the press
+  closes" at step 20, after the press has landed. Read at step 8 now.
+- **38w-19i** (S, shipped here): `lift`'s rim rings skipped the span between 0.9 and 1.0 of the
+  press, where the ring of dye on the fast glass stands. 0.93 and 0.96 added.
 
 ## Notes
 
