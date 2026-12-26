@@ -64,14 +64,7 @@ export const PRESETS: Preset[] = [
         second; at 0 they stay round, and no music stir cord is laid.
       */
       turbulenceScale: 0,
-      /*
-        No pull to the middle. Center Gravity draws whatever carries the most
-        dye inward for ever, which nothing in a level dish does, and here that
-        is the oil: at 384² on the glass below, 133 drops were 83 after three
-        minutes with it at 0.05 and 101 with it off (`npm run crowdlife`,
-        PLAN 38h-16al).
-      */
-      centerGravity: 0,
+      centerGravity: 0.05,
       ledPlatform: false,
       diffusionRate: 0,
       buoyancy: 0.1,
@@ -100,22 +93,11 @@ export const PRESETS: Preset[] = [
       hueJourney: 0,
       dyeBudget: 0.8,            // the whole dish is dye; 0.18 kept black glass (28i-2)
       /*
-        A flatter pair of clock glasses than the default (types.ts, 0.5: 3 mm
-        in the middle, 1 mm at the rim): about 2.4 mm and 1.6. Oil the glass
-        does not wet is drawn to where the gap is deepest (domeCurve,
-        gpu/wgsl/fluid/capillary.ts), and at 0.5 that pull took the whole
-        crowd to the middle and pressed it together until the water films
-        between the drops gave way. A real dish of 1969 is covered 38% by
-        drops standing apart (PLAN 38h-16al); this one was laid 35% covered,
-        and after three minutes of its own kick at 384² 133 drops were 42, the
-        widest 29% of the dish, where this pair keeps 101 and 15%
-        (`npm run crowdlife`). A dead flat pair kept 115 but opened a bare
-        white patch in the middle, under the kick. The owner's
-        pick of 2026-12-22 curved every dish, this one too; on 2026-12-26 the
-        owner chose to flatten this one, and only this one, so its drops stay
-        apart as the real footage's do.
+        The default clock glass (types.ts, 0.5: 3 mm in the middle, 1 mm at
+        the rim). It was held flat because a held Press on a dome never came
+        to rest; 38w-19 fixed that (`npm run heldpress`), and the owner's pick
+        of 2026-12-22 curves every dish, this one too.
       */
-      plateCurve: 0.2,
       depthDrag: 1.2,
       plateSpring: 0.35,
       /*
