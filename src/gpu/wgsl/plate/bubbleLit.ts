@@ -65,9 +65,30 @@ fn landedAt(at: vec2f) -> vec2f {
   return vec2f(max(l.y, 0.0), clamp(l.x / max(l.y, 1e-5), 0.0, 1.0));
 }
 /*
+  How much one sample of the ring round a bubble counts at a pixel inside it:
+  at is the pixel's distance from the middle over the ring's, along the cosine
+  of the angle between them. Divide by the shares' sum.
+
+  The film a flat bubble leaves on the glass was laid by the liquid that stood
+  there, so it carries that liquid's pattern. Tinted by the plain mean of the
+  ring it was one flat colour from rim to rim, and over patterned dye a colour
+  found nowhere beside it: a lavender coin in pink and blue (the owner,
+  2026-12-26, asking when the dye's texture comes through a bubble).
+
+  This is Poisson's kernel, the smooth field inside a circle that agrees with
+  what stands round it: what the dye would be if it were continuous across the
+  bubble, no more detailed than its surroundings say. The mean of the ring in
+  the middle, one side's colour near that side, and no wedges, which the
+  nearest sample gave. A stated shortcut for the film itself, carried by the
+  solver with the dye that really was there (PLAN 38h-16bl).
+*/
+fn ringShare(at: f32, along: f32) -> f32 {
+  return (1.0 - at * at) / max(1.0 - 2.0 * at * along + at * at, 1e-4);
+}
+/*
   What the film of liquid on the glass takes from the lamp inside a bubble
   (Bubble Tint, lib/bubbleTint.ts). logThrough is the log of what a whole gap of
-  the liquid round the bubble lets through, averaged over the ring of samples:
+  the liquid round the bubble lets through at this pixel (ringShare, above):
   a mean of logs, because absorption adds in the exponent, so the tint is the
   mean dye's and has no seam where one sample hands over to the next. A film of
   a share f of the gap lets through that to the power f.
