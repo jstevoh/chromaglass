@@ -1448,6 +1448,14 @@
       ]
     },
     {
+      "name": "Fizz: bubbles come out of the liquid",
+      "shard": "logic",
+      "run": "npm run bubblefizz",
+      "why": [
+        "Fizz's gas keeps its books, comes out where the lamp warms the liquid, grows by the diffusion law and leaves today's plate alone at 0 (PLAN 38h-21)."
+      ]
+    },
+    {
       "name": "Bubbles know their liquid",
       "shard": "logic",
       "run": "npm run bubbleliquid",
@@ -2710,7 +2718,10 @@
         "text, compiled for the runner's processor (g++), tells the denoiser the",
         "right depth, normal, passed and mirrored light, looks where the frame",
         "says, and shares its rays without moving a bit of the picture (52-13i,",
-        "52-13h). The lines that draw",
+        "52-13h). The same text draws the foam where the geometry puts it: the",
+        "walls between pressed bubbles (52-13g-2), the liquid thread where three",
+        "walls meet and the glinting specks as small round films (52-13o), each",
+        "against a small tracer of its own. The lines that draw",
         "(Metal's answers against the CPU's, still water's Fresnel, a bubble's",
         "bright core by Snell, colours parting by Cauchy, a dome's film colour by",
         "Airy, the denoiser against a reference, still and moving) need Metal ray tracing: `npm run",

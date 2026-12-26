@@ -95,7 +95,7 @@ function play(law, amount, seed, flow) {
     const t = k * DT;
     if (k % 30 === 0) {
       const bass = dice.float(), x = N * (0.2 + 0.6 * dice.float()), y = N * (0.2 + 0.6 * dice.float());
-      if (law.room(f, amount) && musicAirRolls(dice, amount, 1)) {
+      if (law.room(f, amount, 0) && musicAirRolls(dice, amount, 1)) {
         law.lay(f, dice, x, y, (0.45 + bass * 0.5) * SCALE, 3 * SCALE, amount);
         laid++;
       }
@@ -171,16 +171,31 @@ for (const [flowName, flow] of [['drawn to the middle', gathering], ['stirred', 
   const f = new BubbleField(N, makeRng(5));
   f.liquid({});
   f.gapCurve = DEFAULT_SETTINGS.plateCurve;
-  const empty = airRoom(f, 0.2);
+  const empty = airRoom(f, 0.2, 0);
   // Through the straw itself, three seconds of a steady breath, as the hands and the phone blow one.
   for (let k = 0; k < 180; k++) { f.blow(N / 2, N / 2, DT, 1); f.step(DT, () => [0, 0], 0, 0, 0); }
   const blown = f.bubbles[0]?.r ?? 0, straw = f.bubbles[0]?.straw === true;
-  const beside = airRoom(f, 0.2);
+  const beside = airRoom(f, 0.2, 0);
   for (let k = 0; k < 60; k++) f.step(DT, () => [0, 0], 0, 0, 0);
   const meant = N * 0.07 * Math.sqrt(3 / 3.5);
   check('a bubble somebody blows is as large as they blew it, stays, and the look adds nothing beside it',
     empty && straw && Math.abs(blown - meant) < 0.1 * meant && !beside && f.bubbles.length === 1 && f.bubbles[0].r > 0.95 * blown,
     `room on a bare plate ${empty}, beside a straw's bubble of ${blown.toFixed(1)} cells radius (a steady breath makes ${meant.toFixed(1)}) ${beside}; ${f.bubbles[0]?.r.toFixed(1)} a second later`);
+}
+
+// Bubbles the liquid let go (Fizz's own dial, PLAN 38h-21) are not the look's: the kick still has its room among
+// them while Fizz is up, and they are bubbles like any others once it is down.
+{
+  const f = new BubbleField(N, makeRng(6));
+  f.liquid({});
+  f.gapCurve = DEFAULT_SETTINGS.plateCurve;
+  for (let k = 0; k < 40; k++) f.spawn(20 + 21 * (k % 8), 40 + 25 * Math.floor(k / 8), 2);
+  for (let k = 0; k < 120; k++) f.step(DT, () => [0, 0], 0, 0, 0);
+  const crowd = f.bubbles.length, laid = airRoom(f, 0.2, 0.5);
+  for (const b of f.bubbles) b.born = true;
+  const up = airRoom(f, 0.2, 0.5), down = airRoom(f, 0.2, 0);
+  check('a fizzing plate still leaves the music its room, and a flat one counts every bubble',
+    crowd > 20 && !laid && up && !down, `${crowd} bubbles: room ${laid} if the look laid them, ${up} if Fizz did, ${down} with Fizz down`);
 }
 
 // What asks for the air: the built-in shows and a designed song stay in the quiet part of the dial.
@@ -204,19 +219,20 @@ for (const [flowName, flow] of [['drawn to the middle', gathering], ['stirred', 
 {
   const bare = (p) => readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
   const setting = 'currentSettings.bubbles ?? 0';
-  const files = [['src/engine/frame/stepDish.ts', 'bubbleAmt'], ['src/engine/frame/stepEvolve.ts', setting], ['scripts/lookstills-entry.ts', 'bubbleAmt']];
-  /** What each call of `name` in the code passes last. */
-  const last = (code, name) => [...code.matchAll(new RegExp(`\\b${name}\\(`, 'g'))].map((m) => {
+  const files = [['src/engine/frame/stepDish.ts', 'bubbleAmt', 'fizz'], ['src/engine/frame/stepEvolve.ts', setting, 'currentSettings.bubbleFizz ?? 0'], ['scripts/lookstills-entry.ts', 'bubbleAmt', 'fizz']];
+  /** What each call of `name` in the code passes. */
+  const given = (code, name) => [...code.matchAll(new RegExp(`\\b${name}\\(`, 'g'))].map((m) => {
+    const args = [];
     let depth = 1, from = m.index + m[0].length, i = from;
     for (; i < code.length && depth; i++) {
       if (code[i] === '(') depth++; else if (code[i] === ')') depth--;
-      else if (code[i] === ',' && depth === 1) from = i + 1;
+      else if (code[i] === ',' && depth === 1) { args.push(code.slice(from, i).trim()); from = i + 1; }
     }
-    return code.slice(from, i - 1).trim();
+    return [...args, code.slice(from, i - 1).trim()];
   });
-  const read = files.map(([p, amount]) => {
-    const code = bare(p), lay = last(code, 'layLookAir'), room = last(code, 'airRoom');
-    return { p, lay, room, ok: lay.length === 1 && room.length === 1 && lay[0] === amount && room[0] === amount };
+  const read = files.map(([p, amount, fizz]) => {
+    const code = bare(p), lay = given(code, 'layLookAir'), room = given(code, 'airRoom');
+    return { p, lay, room, ok: lay.length === 1 && room.length === 1 && lay[0].at(-1) === amount && room[0].length === 3 && room[0][1] === amount && room[0][2] === fizz };
   });
   const own = [...readdirSync('src', { recursive: true }).map((p) => `src/${p}`), files[2][0]]
     .filter((p) => /\.tsx?$/.test(p) && p !== 'src/sim/lookAir.ts' && /\.spawn\(/.test(bare(p)));

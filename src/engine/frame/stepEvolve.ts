@@ -147,13 +147,14 @@ export function makeStepEvolve(refs: StepRefs) {
           const rx = at ? Math.floor(at.x) : DICE.evolve.int(GRID_SIZE - 20) + 10;
           const ry = at ? Math.floor(at.y) : DICE.evolve.int(GRID_SIZE - 20) + 10;
           const isBlow = DICE.evolve.float() < airShare;
-          if (!isBlow && af === fluidsRef.current[0] && (currentSettings.bubbles ?? 0) > 0) {
+          // A drop swallows whatever bubble it lands on, the look's or the liquid's own (Fizz).
+          if (!isBlow && af === fluidsRef.current[0] && Math.max(currentSettings.bubbles ?? 0, currentSettings.bubbleFizz ?? 0) > 0) {
             bubblesRef.current.engulf(rx, ry, 4 * GRID_SCALE);
           }
           if (isBlow) {
             af.blowAir(rx, ry, 2 + Math.floor(energy * 2), 0.03 + energy * 0.05, true);
             if (af === fluidsRef.current[0] && (currentSettings.bubbles ?? 0) > 0 && DICE.evolve.float() < 0.12 + (currentSettings.bubbles ?? 0) * 0.25
-                && airRoom(bubblesRef.current, currentSettings.bubbles ?? 0)) {
+                && airRoom(bubblesRef.current, currentSettings.bubbles ?? 0, currentSettings.bubbleFizz ?? 0)) {
               // By the rules the music's air is laid by (sim/lookAir.ts).
               layLookAir(bubblesRef.current, DICE.evolve, rx, ry, (0.5 + energy * 0.6) * GRID_SCALE, 4 * GRID_SCALE, currentSettings.bubbles ?? 0);
             }

@@ -76,18 +76,21 @@ const restBall = (field: BubbleField): number => (0.5 * field.gapMetres * field.
  * and joins those on, so an hour of music still ends in a white disc. Held to
  * the air of one ball at the dish's own gap, every bubble the look laid can
  * join in one and it is still no wider than the liquid is deep. A bubble
- * blown by hand counts: with a big one there, the look adds nothing.
+ * blown by hand counts: with a big one there, the look adds nothing. A bubble
+ * the liquid let go does not, while Fizz is up: that air is asked for on its
+ * own dial, and a fizzing dish must not leave a kick with nothing to do.
  *
  * The rim of a curved dish is narrower, and a ball that size is pressed a
  * little flat out there. Held to the rim's gap instead, the default dish
  * (half as deep at its rim) had room for one bubble and then never another.
  */
-export function airRoom(field: BubbleField, amount: number): boolean {
-  if (field.bubbles.length >= airCount(amount)) return false;
+export function airRoom(field: BubbleField, amount: number, fizz: number): boolean {
+  const laid = field.bubbles.length - (fizz > 0 ? field.bornCount : 0);
+  if (laid >= airCount(amount)) return false;
   const open = airOpen(amount);
   if (open >= 1) return true;
   let air = 0;
-  for (const b of field.bubbles) air += b.r * b.r + b.inject;
+  for (const b of field.bubbles) if (!(fizz > 0 && b.born)) air += b.r * b.r + b.inject;
   const ball = restBall(field);
   return air < (ball * ball) / 2 / (1 - open);
 }
