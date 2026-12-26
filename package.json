@@ -458,6 +458,7 @@
     "straw": "node scripts/straw.mjs",
     "bubblephysics": "node scripts/bubblephysics.mjs",
     "bubbleliquid": "node scripts/bubbleliquid.mjs",
+    "bubbledrift": "node scripts/bubbledrift.mjs",
     "lift": "node scripts/lift.mjs",
     "heldpress": "node scripts/heldpress.mjs",
     "backband": "node scripts/backband.mjs",

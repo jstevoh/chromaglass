@@ -127,6 +127,7 @@ export class FluidPasses extends FluidFields {
     if (this.airGiveTex) { this.disposer.release(this.airGiveTex); this.airGiveTex = null; }
     if (this.airInTex) { this.disposer.release(this.airInTex); this.airInTex = null; }
     if (this.airLiftBuf) { this.disposer.release(this.airLiftBuf); this.airLiftBuf = null; }
+    if (this.airWet) { this.disposer.release(this.airWet); this.airWet = null; }
     this.airTex.length = 0;
     this.airPush = 0;
     this.airCover = 0;
