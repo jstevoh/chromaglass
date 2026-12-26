@@ -1573,7 +1573,7 @@ export class FluidInputs extends FluidPasses {
   takeOver(c: SolverCarry): boolean {
     const carry = c as FieldCarry;
     if (carry.device !== this.device || this.disposed) return false;
-    this.airStands = carry.airStood ?? false;
+    this.airStands = carry.airStood;
     this.simF[0] = this.N; this.simF[1] = this.L;
     this.simWrite();
     const enc = this.device.createCommandEncoder({ label: 'take over' });

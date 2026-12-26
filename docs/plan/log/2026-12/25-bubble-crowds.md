@@ -43,7 +43,8 @@ and any overlap left is moved apart in full.
 | deepest overlap, cells | 4.11 | 0.01 |
 | time for a step, ms (cloud CPU) | 0.47 | 0.81 |
 
-Check: two crowd lines in `npm run bubbledrift` (at the default pull and at a strong one).
+Check: two crowd lines in `npm run bubbledrift` (both at Raft 0.8: one crowd left
+alone, one stirred).
 With the dials at 0 this code does not run, so no look changes.
 
 ## Found

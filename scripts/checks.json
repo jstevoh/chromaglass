@@ -9630,7 +9630,7 @@
       "name": "A crowd of bubbles does not shove the liquid when the plate changes grid",
       "shard": "lab48",
       "run": "npm run bubblemove",
-      "minutes": 1.2,
+      "minutes": 2,
       "timeout": 8,
       "why": [
         "PLAN 38h-22 (scripts/bubblemove.mjs). The quality governor can move a playing plate to a",
@@ -9640,8 +9640,9 @@
         "within a tenth of a second and white gaps opened. 125 bubbles over 6.6% of a 128-cell plate,",
         "moved to 192: the outward speed of the first step is 0 (8.35 before the fix) and the dye",
         "stays put to 0.1% (it went 2.8% further out). The controls: a crowd put down on an empty",
-        "dish still pushes, and a grid told nothing about the crowd shoves it again. 8 lines, about",
-        "55 s on SwiftShader."
+        "dish still pushes, also when it lands just after a move or after the dish stood empty, a grid",
+        "told nothing about the crowd shoves it again, and the bubbles' air is read back, so a field",
+        "with no bubbles cannot pass. 10 lines, 1 to 3 minutes on SwiftShader."
       ]
     },
     {
