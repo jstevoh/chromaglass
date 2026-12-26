@@ -834,7 +834,7 @@ if (!LAW_ONLY) {
       lab.flush(DT); await lab.step(10, over);
       const u = (Math.floor(0.5 * QN) + 0.37) / QN, v = (Math.floor(0.5 * QN) + 0.61) / QN;
       if (o.bubbles !== 0) {
-        lab.solver().setBubbles(new Float32Array([u, v, QC / QN, 1]), 1, 0.25, new Float32Array([0, 0, 1.3, 0.5]));
+        lab.solver().setBubbles(new Float32Array([u, v, QC / QN, 1]), 1, new Float32Array([0, 0, 1.3, 0.5]));
         await lab.step(20, { ...over, bubbleClear: 1 }); await lab.step(1, { ...over, bubbleClear: 0 });
       }
       const p = await lab.render(QS, s, { zoom: o.zoom ?? QZ, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: o.bubbles ?? 1 });
