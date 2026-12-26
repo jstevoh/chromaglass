@@ -1357,11 +1357,11 @@
  "kaleidoscope": {
   "label": "Kaleidoscope",
   "min": 0,
-  "max": 8,
+  "max": 12,
   "step": 2,
   "section": "kaleidoscope",
   "learnable": true,
-  "help": "Mirrors the plate into 2 to 8 folds. Zero is off."
+  "help": "Mirrors the plate into 2 to 12 folds. Zero is off."
  },
  "kickBloom": {
   "label": "Kick Bloom",

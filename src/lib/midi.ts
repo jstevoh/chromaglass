@@ -21,6 +21,7 @@ import { cleanPadTarget, PAD_TOOLS, padTargetLabel, type PadFamilyTarget } from 
 import { MIX_CONTROLS } from './mixer.ts';
 import { FADE_CONTROLS } from './mixFade.ts';
 import { LENS_TYPE_MAX } from './lensUi.ts';
+import { KALEIDO_FOLD_STEP, KALEIDO_MAX_FOLDS } from './kaleido.ts';
 import { PANEL_LEARNABLE } from './panelLearnable.ts';
 
 /** Where a message comes from: a controller, a note, a program change on a channel (0–15), or a DAW bridge slot (0–31). */
@@ -747,9 +748,9 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'rasterHeight', label: 'Relief Height', min: 0, max: 0.6 },
   { key: 'rasterSmooth', label: 'Relief Smooth', min: 0, max: 1 },
   // The mirror rig, which is the one optical trick people reach for mid-song.
-  // Folds is a stepped choice and rides a fader as one: the sheet's five
-  // buttons, Off, 2, 4, 6 and 8, each a fifth of the travel.
-  { key: 'kaleidoscope',   label: 'Kaleidoscope',     min: 0, max: 8, step: 2 },
+  // Folds is a stepped choice and rides a fader as one: the sheet's seven
+  // buttons, Off, 2, 4, 6, 8, 10 and 12, each a seventh of the travel.
+  { key: 'kaleidoscope',   label: 'Kaleidoscope',     min: 0, max: KALEIDO_MAX_FOLDS, step: KALEIDO_FOLD_STEP },
   { key: 'kaleidoSpin',    label: 'Kaleido Spin',     min: -0.5, max: 0.5 },
   { key: 'kaleidoZoom',    label: 'Kaleido Zoom',     min: 0.2, max: 1.6 },
   { key: 'beatLead',        label: 'Beat Lead (ms)',   min: 0, max: 250 },

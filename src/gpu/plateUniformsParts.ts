@@ -26,6 +26,7 @@ import { lightAmount, physicalLight } from '../lib/lightModel';
 import { lensToProjectorUniforms, type ProjectorLensInput } from '../lib/lens';
 import { projectorLensState } from './projectorLens';
 import { DISH_REST_GAP } from '../lib/turntable';
+import { KALEIDO_MAX_FOLDS, KALEIDO_MIN_FOLDS } from '../lib/kaleido';
 
 export const clamp = (v: number, lo: number, hi: number): number =>
   (v > lo ? (v < hi ? v : hi) : v <= lo ? lo : v);
@@ -384,7 +385,7 @@ export function fillPlateMixerPart(
   pack.write1(B_MARK_BLEND, mixBlendIndex(s.markBlend));
   pack.write1(B_BACK_BLEND, mixBlendIndex(s.backBlend));
   const k = Math.round(s.kaleidoscope ?? 0);
-  pack.set('kaleido', k >= 2 ? (k < 12 ? k : 12) : 0);
+  pack.set('kaleido', k >= KALEIDO_MIN_FOLDS ? (k < KALEIDO_MAX_FOLDS ? k : KALEIDO_MAX_FOLDS) : 0);
   pack.write1(B_KALEIDO_PHASE, view.kaleidoPhase);
   pack.write1(B_KALEIDO_ZOOM, clamp(s.kaleidoZoom ?? 0.72, 0.2, 2));
   pack.write1(B_DISH, clamp01(s.dishVignette ?? 0));

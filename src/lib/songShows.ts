@@ -21,6 +21,7 @@
 
 import type { VisualizerSettings } from '../types';
 import { sameSong, parseSongRef, songLabel, type SongRef } from './songRef';
+import { KALEIDO_MAX_FOLDS } from './kaleido.ts';
 
 // ── The model ─────────────────────────────────────────────────────────
 
@@ -287,7 +288,7 @@ function parseWhat(raw: unknown): ActionWhat | null {
     case 'drain': case 'clear': case 'seed': case 'burst': case 'dyes': case 'title': case 'signoff':
       return { do: a.do } as ActionWhat;
     case 'zoom': return { do: 'zoom', zoom: num(a.zoom, 1, 16, 4), over: num(a.over, 0, 30, 3) };
-    case 'kaleidoscope': return { do: 'kaleidoscope', folds: Math.round(num(a.folds, 0, 12, 6)) };
+    case 'kaleidoscope': return { do: 'kaleidoscope', folds: Math.round(num(a.folds, 0, KALEIDO_MAX_FOLDS, 6)) };
     case 'blackout': return { do: 'blackout', over: num(a.over, 0, 30, 4) };
     case 'logo': return { do: 'logo', beats: Math.round(num(a.beats, 1, 32, 8)) };
     case 'lights-up': return { do: 'lights-up', over: num(a.over, 0, 30, 2) };

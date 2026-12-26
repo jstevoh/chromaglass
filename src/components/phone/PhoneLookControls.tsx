@@ -3,6 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import type { VisualizerSettings } from '../../types';
 import { Slider, Toggle } from '../ui';
 import { PhoneLens } from './PhoneLens';
+import { PhoneKaleidoscope } from './PhoneKaleidoscope';
 import { PhoneMoire } from './PhoneMoire';
 import { PhoneCutGels } from './PhoneCutGels';
 import { PhoneLookBuild } from './PhoneLookBuild';
@@ -31,7 +32,7 @@ export interface PhoneLookControlsProps {
  * collapsed when the sheet opens so the looks themselves appear on the first
  * screen, and expands on tap to expose Lamp Ground, Moiré, Two Projectors,
  * Projector Focus, Lens Type, Dye Index Boost, Relief / 3D, Domain Size,
- * Drop Light, Heat, Fizz, Ben-Day Dots and Reaction.
+ * Drop Light, Heat, Fizz, Ben-Day Dots, Kaleidoscope and Reaction.
  */
 export function PhoneLookControls(p: PhoneLookControlsProps) {
   const [open, setOpen] = useState(false);
@@ -64,6 +65,7 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
           <PhoneCutGels settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
           <PhoneSlitScan settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
           <PhoneMoire settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
+          <PhoneKaleidoscope settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
           <PhoneVideoLoop settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
           <PhoneVideoSignal settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
           <div className="mt-3">

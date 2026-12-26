@@ -1,5 +1,6 @@
 import { MIX_CONTROLS, MIX_GRADES, MIX_SOURCE_INFO, fadeKey, gradeKey, type MixGrade, type MixSource } from './mixer.ts';
 import { FADE_ROWS } from './mixFade.ts';
+import { KALEIDO_MAX_FOLDS, KALEIDO_MIN_FOLDS } from './kaleido.ts';
 
 /*
   What each knob and fader does, in one line, for the hover card on the desk
@@ -218,7 +219,7 @@ export const CONTROL_HELP: Record<string, string> = {
   dropLight: 'Turns the close-up ferrofluid drop\'s key light around the plate from upper left, keeping its height. Zero is the default light.',
 
   // Mirror rig
-  kaleidoscope: 'Mirrors the plate into 2 to 8 folds. Zero is off.',
+  kaleidoscope: `Mirrors the plate into ${KALEIDO_MIN_FOLDS} to ${KALEIDO_MAX_FOLDS} folds. Zero is off.`,
   kaleidoSpin: 'How fast the mirror rig turns, and which way. Zero holds it still.',
   kaleidoZoom: 'How much plate feeds each wedge. Low is a few huge shapes, high is fine and busy.',
 

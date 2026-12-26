@@ -10,6 +10,7 @@ import {
 } from '../lib/songShows';
 import type { SongShowStatus } from '../hooks/useSongShows';
 import type { ListenControl } from '../lib/songDesign';
+import { KALEIDO_FOLD_OPTIONS } from '../lib/kaleido';
 
 /**
  * Songs: a look for each song, and what happens while it plays.
@@ -562,7 +563,7 @@ function ActionRow({ action, looks, index, count, onChange, onRemove, onMove, lo
       )}
       {a.do === 'kaleidoscope' && (
         <select className={inputCls} value={a.folds} onChange={(e) => onChange({ what: { ...a, folds: Number(e.target.value) } })}>
-          <option value={0}>off</option><option value={2}>2 folds</option><option value={4}>4 folds</option><option value={6}>6 folds</option><option value={8}>8 folds</option>
+          {KALEIDO_FOLD_OPTIONS.map((k) => <option key={k} value={k}>{k === 0 ? 'off' : `${k} folds`}</option>)}
         </select>
       )}
       {a.do === 'logo' && (
