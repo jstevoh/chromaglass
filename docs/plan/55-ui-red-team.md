@@ -98,7 +98,7 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
 
 - **55-20f** (S, open): `crash.mjs` cannot run whole on software WebGPU that presents. A frame takes about three seconds there, the panel-fault lines' 5 s waits and the recovery's 15 s wait time out, and one timeout is uncaught and ends the run. Its `'the plate draws'` gate is also Mac-only, so with `PW_PRESENT=1` a plate that never draws skips the old device-loss sections where the new ones fail by name. [M, checks]
 
-- **55-20g** (S, open): The report has no picture on a slow plate. Its screenshot gets two seconds; at one frame in three seconds it is always null (fourteen reports over 108 s, none with a picture). A report from a machine that is crawling, which is when one is sent, carries no frame. [S]
+- **55-20g** (S, open): The report has no picture on a slow plate. Its screenshot gets two seconds; at one frame in three seconds it is always null (fourteen reports over 108 s, none with a picture). A report from a machine that is crawling, which is when one is sent, carries no frame. There are two waits of two seconds, `screenshot` in `src/lib/crashLog.ts` and `askNow` in `src/components/plateWorker.ts` (the engine in a worker), and both have to move. Check: `npm run slowreport` (`--owed=page,worker`). [S]
 - **55-21** *(M, Claude guard; 9)* *Tier locks from one table.* Prices are typed in about 14
   places (`Landing.tsx`, `AccountSheet.tsx:436-463`, `AppLicenceGate.tsx:319,328`,
   `RunLocallyCard.tsx:107`, `MoirePackBuy.tsx`, `TierLock.tsx:45` and the static pages); a
