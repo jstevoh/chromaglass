@@ -9611,6 +9611,23 @@
       ]
     },
     {
+      "name": "The dye a bubble leaves on the glass tints its middle by the law of absorption",
+      "shard": "lab51",
+      "run": "npm run bubbletint",
+      "minutes": 2,
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-16bk (scripts/bubbletint.mjs). Bubble Tint sends the lamp through a film",
+        "of the liquid beside a bubble. A tint mixed in like paint looks much the same and is",
+        "wrong at every setting between the ends, so the film's thickness is read back from",
+        "each color of the picture apart: 0.210, 0.420 and 0.600 of the gap at 0.35, 0.7 and",
+        "1 (bar 0.02), where paint misses by 0.13 to 0.30. A bubble too small to touch the",
+        "glass, clear water, the plate outside and the dial at 0 may not change by one byte.",
+        "About 70 s on SwiftShader, so 1.2 x 1.65 = 2 minutes, in lab51 (9.0 of PART_ROOM's",
+        "18 before it)."
+      ]
+    },
+    {
       "name": "Off the thin gap a bubble's dye goes into the liquid's level, and a popped hole fills",
       "shard": "lab20",
       "run": "npm run bubblelevel",

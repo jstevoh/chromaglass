@@ -20,6 +20,8 @@ export interface PhoneLookControlsProps {
   onProjectorFocus: (v: number) => void;
   bubbleGlow: number;
   onBubbleGlow: (v: number) => void;
+  bubbleTint: number;
+  onBubbleTint: (v: number) => void;
   benDay: number;
   onBenDay: (v: number) => void;
   reaction: { on: boolean; pattern: number; width: number; print: number; ink: number; drift: number };
@@ -81,7 +83,12 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
           <div className="mt-3">
             <Slider label="Bubble Glow" value={p.bubbleGlow} {...pinSlider('bubbleGlow', p.bubbleGlow)} min={0} max={1} step={0.05} onChange={p.onBubbleGlow}
               touch testId="phone-bubble-glow" />
-            <p className="-mt-3 text-[12px] leading-snug text-dim">Bubbles bend the lamp's light: below 0 a bright edge inside each ring, above it a rim and a glow outside.</p>
+            <p className="-mt-3 text-[12px] leading-snug text-dim">Bubbles bend the lamp's light: turned up, it fills each dark ring and lands outside as a rim and a glow.</p>
+          </div>
+          <div className="mt-3">
+            <Slider label="Bubble Tint" value={p.bubbleTint} {...pinSlider('bubbleTint', p.bubbleTint)} min={0} max={1} step={0.05} onChange={p.onBubbleTint}
+              touch testId="phone-bubble-tint" />
+            <p className="-mt-3 text-[12px] leading-snug text-dim">The liquid a bubble leaves on the glass: turned up, its white middle takes the colour around it.</p>
           </div>
           {/*
             The room's front row (lib/viewers.ts), beside the projector's own

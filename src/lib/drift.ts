@@ -71,6 +71,7 @@ const LIGHT_STACK = new Set([
   // plate, so drifting it around 0.5 would defocus looks that ship sharp.
   'projectorFocus',
   'bubbleGlow',
+  'bubbleTint',
   // The dye's index (PLAN 38u-10): ×1 is the dye's measured strength, and
   // anything past it a boost the performer chooses; Evolve wandering it would
   // put bright and dark lines at every edge of a look that ships real.
