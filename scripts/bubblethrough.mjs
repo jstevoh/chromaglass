@@ -1,14 +1,28 @@
 /**
- * The dye that shows through a big flat bubble, which showed one flat color
- * (PLAN 38h-16cd).
+ * The light that comes through a bubble with the dials a show opens with: a small
+ * one went black (PLAN 38h-16ce), and a big flat one showed one flat color (38h-16cd).
  *
  *   npm run bubblethrough
  *
  * The owner, 2026-12-26: bubbles "are just bright white and the contrast with
  * what's around them is distracting", and he asked when a bubble lets the color
- * and texture under it through and when it shows the bare lamp. A bubble pressed
- * on both glasses has no layer of dye in it, so with the dials at 0 its middle is
- * the lamp. What a real one does have is the film it left, and that is this check.
+ * and texture under it through and when it shows the bare lamp. There is an answer
+ * for each kind of bubble, and each had a fault.
+ *
+ * A bubble SMALLER than the gap is a ball with dyed liquid over and under it. Its
+ * wall spreads the lamp, so what reaches the plate is a small window in the middle of
+ * it and a dark ring. Bubble Glow softens that ring by letting the walls throw their
+ * light aside, and it gave the smallest ball the throw of the largest: 2 mm for a
+ * ball under a millimeter across, which carried the window's light clean off it and
+ * left a black speck. So the middle of the window is read (0.4 of the radius) on balls
+ * of 0.4 and 0.6 mm, once with both dials at 0 and once at 0.5 and 0.7, and it has to
+ * keep half of what it had, and half the light of the liquid beside it. Before the
+ * fix it kept 0.11 and 0.17 of it; it keeps 0.79 and 0.71. Those two sizes, because
+ * the fault fades as a ball grows: at 0.8 mm the old light passed for a good window.
+ *
+ * A bubble pressed on both glasses has no layer of dye in it, so with the dials at 0
+ * its middle is the lamp. What a real one does have is the film it left, and that is
+ * the rest of this check.
  *
  * A bubble WIDER than the gap presses both glasses and leaves a film of the liquid
  * on each. Bubble Tint drew that film as one flat color, the mean of all the dye
@@ -58,10 +72,16 @@ const ANGLES = 48;
  */
 const TILT = Math.PI / 6;
 const onLine = (along) => ({ u: 0.5 - along * Math.sin(TILT), v: 0.5 + along * Math.cos(TILT) });
+/**
+ * The small balls, by radius in mm, and the dials: both at 0, and as a show opens.
+ * Both are named every time, so what is read does not follow the defaults.
+ */
+const BALLS = [{ u: 0.4, v: 0.45, mm: 0.4, phase: 0 }, { u: 0.6, v: 0.55, mm: 0.6, phase: 0 }];
+const DIALS = { off: { bubbleGlow: 0, bubbleTint: 0 }, show: { bubbleGlow: 0.5, bubbleTint: 0.7 } };
 const WIDE = [{ ...onLine(-0.1), mm: 10, phase: 1.26 }, { ...onLine(0.12), mm: 5, phase: 2.83 }];
 
 const { page, close } = await openLab();
-const read = await page.evaluate(async ({ WIDE, TINT, DISH, RING, ANGLES, TILT }) => {
+const read = await page.evaluate(async ({ BALLS, DIALS, WIDE, TINT, DISH, RING, ANGLES, TILT }) => {
   const SIZE = 384;
   const lin = (v) => (v / 255) ** 2.2;
   const shot = async (settings, b, zoom) => new Uint8ClampedArray(await lab.render(SIZE,
@@ -87,7 +107,25 @@ const read = await page.evaluate(async ({ WIDE, TINT, DISH, RING, ANGLES, TILT }
       bubbles.length, 0.25, new Float32Array(bubbles.flatMap((b) => [0, 0, b.phase, 0])));
     await lab.step(2, { bubbleClear: 1 });
   };
-  const out = { wide: [] };
+  const out = { balls: [], wide: [] };
+
+  // Small balls in one even dye, close up: at zoom 8 the smallest window is 19 pixels across.
+  await lab.create(256);
+  lab.dyeDisc(0.5, 0.5, 0.45, [0.3, 1.1, 0.8], 0.9);
+  lab.flush();
+  await lab.step(8);
+  await lay(BALLS);
+  for (const b of BALLS) {
+    const row = { mm: b.mm };
+    for (const [name, dials] of Object.entries(DIALS)) {
+      const p = await shot(dials, b, 8);
+      row[name] = {
+        middle: mean(p, 8, (x, y, r) => r < b.mm * 0.4),
+        beside: mean(p, 8, (x, y, r) => r > b.mm + 0.8 && r < b.mm + 3),
+      };
+    }
+    out.balls.push(row);
+  }
 
   // Wide bubbles astride a line between two dyes. Each half is one very large disc
   // with its middle far off the plate, so its edge crosses the plate as a line and
@@ -130,8 +168,24 @@ const read = await page.evaluate(async ({ WIDE, TINT, DISH, RING, ANGLES, TILT }
     out.wide.push({ mm: b.mm, film, ring, step });
   }
   return out;
-}, { WIDE, TINT, DISH, RING, ANGLES, TILT });
+}, { BALLS, DIALS, WIDE, TINT, DISH, RING, ANGLES, TILT });
 await close();
+
+console.log('\nA ball smaller than the gap, in one dye:');
+const light = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+for (const b of read.balls) {
+  const [off, show] = [light(b.off.middle), light(b.show.middle)];
+  const beside = light(b.show.beside);
+  // The ground the next two stand on: a window that let nothing through, or one at the
+  // top of the scale, would have nothing to lose.
+  check(`${b.mm} mm: with the dials at 0 its window lets light through`,
+    off > 0.5 * light(b.off.beside) && off < 0.95,
+    `${off.toFixed(3)} of the lamp, ${(off / light(b.off.beside)).toFixed(2)} of the liquid beside it (bars 0.95, 0.5)`);
+  check(`${b.mm} mm: Glow 0.5 and Tint 0.7 leave the window at least half its light`, show > 0.5 * off,
+    `${(show / off).toFixed(2)} of it kept (bar 0.5)`);
+  check(`${b.mm} mm: and at least half the light of the liquid beside it`, show > 0.5 * beside,
+    `${(show / beside).toFixed(2)} of it (bar 0.5)`);
+}
 
 console.log('\nA bubble pressed on both glasses, across a line of two dyes:');
 /**
