@@ -48,8 +48,8 @@ export const BUBBLE_OPTICS_WGSL = /* wgsl */ `
 /*
   Half the gap at uv, in plate uv: the radius of a pocket's meniscus, the
   size below which a pocket is a ball. The real gap (DISH_GAP_METRES, 2 mm at
-  rest, 0.005 of the plate), where the drops' DROP_HALF_GAP is three times
-  that, a size chosen to keep the common bead a ball (view.ts): a pocket of
+  rest, 0.005 of the plate), for the projector and the closeup's camera
+  alike (PLAN 38h-18e). The camera's was 0.016, the old 6 mm gap: a pocket of
   air ten cells across on the 384 grid was drawn a ball, its whole radius one
   soft gradient, where a real one is a flat window with a wall a millimetre
   wide.

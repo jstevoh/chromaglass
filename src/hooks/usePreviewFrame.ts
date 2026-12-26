@@ -43,5 +43,16 @@ export function usePreviewFrame(enabled: boolean) {
     return () => { ro.disconnect(); window.removeEventListener('resize', measure); window.removeEventListener('scroll', measure, true); };
   }, [enabled, measure]);
 
+  // The plate's top, for CSS: the desk's Settings drawer starts there, under
+  // the plate bar rather than over it (14ae-4b). A custom property and not a
+  // prop, so that only the styles that ask move when the hole does.
+  const top = frame?.top;
+  useLayoutEffect(() => {
+    if (top === undefined) return;
+    const root = document.documentElement.style;
+    root.setProperty('--plate-hole-top', `${top}px`);
+    return () => { root.removeProperty('--plate-hole-top'); };
+  }, [top]);
+
   return { ref, frame, remeasure: measure };
 }

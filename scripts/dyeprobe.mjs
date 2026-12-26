@@ -257,12 +257,12 @@ fn main(@builtin(local_invocation_index) li: u32, @builtin(workgroup_id) wg: vec
       split's whole opening against that.
 
       The fused share carry (bodyAdvectSplit in carrySubsteps, 12-tv-loops-5u-d) has the same
-      hazard in the other direction: bodyAdvectSplitSub and bodyAdvectSplitOnSub run directly
+      hazard in the other direction: bodyAdvectSplitSub's substeps run directly
       (not through run/runTo), swap oilDye, and overwrite both oilDye buffers before splitJoin
       runs. Without bracketing carrySubsteps, splitJoin compared the pre-carry dye against the
       overwritten second-to-last substep's oil share (a large fake pre-carry gap of +400 to
       +3,200 blue, reported as gapd splitJoin#1 -400 to -3,200) and left latest.od stale for
-      the pass after it (then airShedSplit, which read about -1). Taking the pre-carry gap before carrySubsteps and
+      the pass after it (then airShedSplit, which read about -1; the donor solve's passes since). Taking the pre-carry gap before carrySubsteps and
       updating latest.od to oilDye.read at splitJoin keeps both rows on the real buffers.
     */
     let latest = null, split = -1;

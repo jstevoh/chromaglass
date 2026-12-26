@@ -27,17 +27,33 @@
  * a wider dark run is the pool itself having grown, and counts against it.
  *
  *   1. its edge goes out in fingers all round: at least seven fingers on
- *      the circles 0.06 and 0.09 out, no wide dark run, and spread round, in
+ *      the circles 0.09 and 0.12 out, no wide dark run, and spread round, in
  *      at least five of the twelve 30° sectors on the 0.09 circle. With no
  *      magnet, and under a magnet below the spikes' onset (0.8 of it, at
  *      Magnet Garden's depth; until PLAN 38k Garden's own, which the real
- *      onset now puts past it), none on any circle
+ *      onset now puts past it), none on either of those two circles
  *   2. they reach: at least seven on the 0.12 circle
  *   3. they are drawn black with the dish lit between them: on the 0.09
  *      circle the fingers' mean brightness is under 15 % of full and the
  *      gaps' over a third (a picture that came back black, or a plate drawn
  *      upside down against the field, fails here or in 1)
  *   4. none of it makes or loses ferrofluid
+ *
+ * Why line 1 starts at the second circle. Until 2026-12-25 it read 0.06 and
+ * 0.09, and asked for none on all four circles without a strong magnet. When
+ * the labyrinth's walls took their real, thicker wavelength (PLAN 9h), the
+ * first circle stopped being a place that says anything about the fingers.
+ * Under the hand's magnet it runs through the empty band between the spikes
+ * and the drops thrown out past them (0.13 of ferrofluid at most, where a
+ * finger needs 0.2), so it reads 0 while the circles beyond it read 9 and 16.
+ * Under a magnet below the onset it grazes two of the pool's own rounded
+ * lobes at 0.23 and 0.28, just over the count's threshold, and reads 5 with
+ * no finger there. So the bar was asking for fingers in a gap, and calling
+ * the pool's own outline a finger. The owner saw the stills and chose to
+ * start from the second circle: the fingers are asked for at 0.09 and 0.12,
+ * and their absence without a strong magnet on the same two. All four are
+ * still printed. The first circle is still read by the ramp's line below,
+ * whose fingers are short enough to be there and nowhere else.
  *
  * Only on Magnet Garden. The first version of this asked for fingers on
  * Classic's settings too (no Labyrinth, Phase Edge 0.35: ferrofluid dropped
@@ -307,10 +323,12 @@ try {
   const mid = got['Magnet Garden, a magnet half way up the ramp'];
   const counts = (m) => m.on.map(c => c.fingers + c.wide).join('/');
   if (want('rings')) {
+    // The circles 0.09 and 0.12 out, where the fingers are; why not 0.06 is in the header.
+    const reach = (m) => m.on.slice(1, 3);
     check('held close, the magnet pulls the pool\'s edge out in fingers all round',
-      garden.on.slice(0, 2).every(c => c.fingers >= 7 && c.wide === 0) && garden.on[1].sectors >= 5 &&
-        [none, own].every(m => m.on.every(c => c.fingers + c.wide === 0)),
-      `${counts(garden)} on the circles 0.06/0.09/0.12/0.15 out, in ${garden.on[1].sectors} sectors; ${counts(none)} with no magnet, ${counts(own)} under a magnet at 0.8 of the onset`);
+      reach(garden).every(c => c.fingers >= 7 && c.wide === 0) && garden.on[1].sectors >= 5 &&
+        [none, own].every(m => reach(m).every(c => c.fingers + c.wide === 0)),
+      `${counts(garden)} on the circles 0.06/0.09/0.12/0.15 out, in ${garden.on[1].sectors} sectors; ${counts(none)} with no magnet, ${counts(own)} under a magnet at 0.8 of the onset (judged on 0.09 and 0.12)`);
     check('and they reach out',
       garden.on[2].fingers >= 7,
       `${garden.on[2].fingers} 0.12 past the poured edge`);

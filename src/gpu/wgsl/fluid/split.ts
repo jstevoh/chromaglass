@@ -52,6 +52,25 @@ import { HEAD, PACKED, PREBUILT_FACE, W } from './shared';
   passes it replaced; this, 70 to 76 ms against 89 to 92 (0.78 to 0.83),
   and the fields the same to the bit but for the glass's drift's rounding.
 
+  The first substep and the rest were two kernels until PLAN 53-12d-4f,
+  the same 460 lines but for the two of `mx`, and a look that keeps its oil
+  bodies built both before its first step: a compile of its own for one
+  branch. They are one kernel now, told by its arguments which it is
+  (A.a.z, 1 in the first substep). A uniform is the same for every cell of a
+  dispatch, so on a GPU the branch goes one way for all of them, and the
+  first substep asks the oil's share only on its own side of it: a kernel
+  that always loaded both would be the 104 to 110 ms above.
+
+  What the branch costs, `splitcarry --plate=thin`, three runs of each in
+  turn: on Metal the step's share carry takes 0.233 to 0.238 ms against
+  0.219 to 0.226 as two kernels, about 4% more, and 0.69 to 0.71 of the
+  four passes apart against 0.65 to 0.67 (the bar is 0.95). On SwiftShader
+  it takes 102 to 104 ms against 58 to 61, as if every load paid for both
+  sides, and "and cheaper" is red there (1.8). Putting the branch once at
+  the top of `main`, over a copy of the whole kernel for each side, was no
+  better there (123 ms) and compiles twice the code. The check's verdict is
+  the Mac's, where it runs; a software reading of it says nothing of a GPU.
+
   Which share a function reads is its first argument, `t`: 0 the water's,
   1 the oil's, a constant at every call, and `monomorph` (below) writes
   each share's functions out on their own, so nothing branches on it. A
@@ -59,18 +78,16 @@ import { HEAD, PACKED, PREBUILT_FACE, W } from './shared';
   (airLiquid in wgsl/fluid.ts) wrap this kernel as it wraps the pair, its
   donor reads going through `mx` like the faces'.
 */
-/** The two shares' reads: on the first substep the water's is split from the dye; after, it is its own texture. */
-function shares(first: boolean): string {
-  const water = first
-    ? `  let d = max(textureLoad(src, q, 0), vec4f(0.0));
-  return d - clamp(textureLoad(oil, q, 0), vec4f(0.0), d);`
-    : '  return textureLoad(src, q, 0);';
+/** The two shares' reads: the water's is split from the dye on the first substep (`planned`: where A.a.z says so; the old plate's one step is always the first), and is its own texture after. */
+function shares(planned: boolean): string {
+  const later = planned ? '\n  if (A.a.z < 0.5) { return textureLoad(src, q, 0); }' : '';
   return /* wgsl */ `
-// Share t at q: the oil's (1) as the oil carries it, or the water's (0)${first ? ', the dye less the oil\'s (bodyWater: never more of the oil\'s than the dye holds)' : ''}.
+// Share t at q: the oil's (1) as the oil carries it, or the water's (0), the dye less the oil's (bodyWater: never more of the oil's than the dye holds)${planned ? ' on the first substep and its own texture after' : ''}.
 fn mx(t: i32, p: vec2i, n: i32) -> vec4f {
   let q = clamp(p, vec2i(0), vec2i(n - 1));
-  if (t == 1) { return textureLoad(oil, q, 0); }
-${water}
+  if (t == 1) { return textureLoad(oil, q, 0); }${later}
+  let d = max(textureLoad(src, q, 0), vec4f(0.0));
+  return d - clamp(textureLoad(oil, q, 0), vec4f(0.0), d);
 }
 // The water's limiter, van Leer's MC (bodyAdvect), and the oil's, superbee (bodyAdvectSharp, mixAdvect's for the oil).
 fn mcSlope(a: vec4f, b: vec4f) -> vec4f {
@@ -144,8 +161,7 @@ const CARRIED_HELD = carriedHeld(HELD_WGSL);
   takes the corner's transverse share (PLAN 18a-8) and the oil's does not,
   as their own carries do.
 */
-function splitSub(first: boolean): string {
-  return `${HEAD}
+const SPLIT_SUB = `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
 @group(0) @binding(3) var vel: texture_2d<f32>;
 @group(0) @binding(4) var dst: texture_storage_2d<DYE_FORMAT, write>;
@@ -157,7 +173,7 @@ function splitSub(first: boolean): string {
 @group(0) @binding(10) var dst2: texture_storage_2d<DYE_FORMAT, write>;
 @group(0) @binding(11) var whole: texture_storage_2d<DYE_FORMAT, write>;
 ${PREBUILT_FACE}
-${shares(first)}
+${shares(true)}
 // The corner's transverse share of the donor d (ACROSS in wgsl/fluid/carry.ts) for the water's share; the oil's carry has none.
 fn acrossOf(t: i32, d: vec2i, side: vec2i, k: f32, n: i32) -> vec4f {
   if (t == 1) { return vec4f(0.0); }
@@ -213,7 +229,6 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   textureStore(dst, p, w);
   textureStore(dst2, p, o);
 }`;
-}
 
 /*
   On the old plate (Thin Gap off), in one step through bodyAdvect's own
@@ -231,7 +246,7 @@ const SPLIT_OLD = `${HEAD}
 @group(0) @binding(6) var dst2: texture_storage_2d<DYE_FORMAT, write>;
 @group(0) @binding(7) var<storage, read> pr: array<f32>;
 ${PACKED}
-${shares(true)}
+${shares(false)}
 fn courant(a: vec2i, e: vec2i, n: i32) -> f32 {
   let b = a + e;
   if (b.x < 0 || b.y < 0 || b.x >= n || b.y >= n || a.x < 0 || a.y < 0 || a.x >= n || a.y >= n) { return 0.0; }
@@ -380,10 +395,10 @@ export function monomorph(src: string, name: string): string {
 }
 
 /**
- * The split carry's kernels (PLAN 38w-33): `bodyAdvectSplitSub` and
- * `bodyAdvectSplitOnSub` (the thin gap's first substep and the rest, which
- * wgsl/fluid.ts also wraps in the air's room as their Air kernels and then
- * writes out per share, `monomorph`), `bodyAdvectSplit` (the old plate's) and
+ * The split carry's kernels (PLAN 38w-33): `bodyAdvectSplitSub` (the thin
+ * gap's substeps, the first told from the rest by A.a.z, PLAN 53-12d-4f;
+ * wgsl/fluid.ts also wraps it in the air's room as its Air kernel and then
+ * writes both out per share, `monomorph`), `bodyAdvectSplit` (the old plate's) and
  * `driftShiftSplit` (the glass's drift of both shares).
  */
 /*
@@ -407,8 +422,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`;
 export const SPLIT_KERNELS: Record<string, string> = {
   splitJoin: SPLIT_JOIN,
-  bodyAdvectSplitSub: splitSub(true),
-  bodyAdvectSplitOnSub: splitSub(false),
+  bodyAdvectSplitSub: SPLIT_SUB,
   bodyAdvectSplit: monomorph(keptFaces(SPLIT_OLD, 'bodyAdvectSplit'), 'bodyAdvectSplit'),
   driftShiftSplit: perShare(CARRY_KERNELS.driftShift, 'driftShiftSplit'),
 };
