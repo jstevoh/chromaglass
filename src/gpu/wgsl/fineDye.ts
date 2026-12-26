@@ -634,8 +634,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
  * ten cells wide, and it read as a dial that did nothing: on one of its plates
  * at 512 the frame's mean gradient went from 1.07 to 1.08 with the dial at 1,
  * and to 1.18 this way (`fineedge`, line 10, is that rim). The film lifts a rim's
- * foot, so with the foot gone a frame is darker, by a fifth on that plate:
- * the glow round each body, not the bodies. The means take every
+ * foot, so with the foot gone a frame of a few bodies on bare glass is
+ * darker, by a fifth on that plate: the glow round each body, not the bodies. The means take every
  * second texel each way with the dial up, field and grid alike, and the
  * fill is read only where it is used, which is what keeps the cost down.
  *

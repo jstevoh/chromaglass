@@ -88,7 +88,9 @@
  *      step. Its rim's 10-to-50 width is within FIRST pixels of the next
  *      frame's, and that one is thin. (The window was taken by the next step,
  *      so the cut's own frame was the bare grid, 2.25 px against 0.75; PLAN
- *      47a-3h)
+ *      47a-3h.) And again from a shot too wide to have a window: five of the
+ *      fourteen cuts in the films were soft after the first fix, which looked
+ *      for a held window to have left and found none
  *   9. dyes that touch are moved together (PLAN 47a-3i): on a plate of two
  *      soft discs and one of four, each a dye of its own, at a half and at 1,
  *      at most FRINGE of the picture is a colour that the picture at 0 does
@@ -233,7 +235,14 @@ const cuts = (edges) => page.evaluate(async ({ N, SIZE, CAM, SETTLE, DISC_R, edg
     await lab.render(SIZE, s, away);
     const first = Array.from(new Uint8Array(await lab.render(SIZE, s, CAM)));
     await lab.step(3); // three of the lab's short steps: the fine dye steps once in FINE_TICK, which is one of the app's
-    shots.push({ first, next: Array.from(new Uint8Array(await lab.render(SIZE, s, CAM))) });
+    const next = Array.from(new Uint8Array(await lab.render(SIZE, s, CAM)));
+    // And from a shot too wide to have a window at all, which lets go of the one that was held.
+    await lab.render(SIZE, s, { ...CAM, zoom: 1, macroAmount: 0 });
+    await lab.step(3);
+    await lab.render(SIZE, s, { ...CAM, zoom: 1, macroAmount: 0 });
+    const loose = !(await lab.fine());
+    const wide = Array.from(new Uint8Array(await lab.render(SIZE, s, CAM)));
+    shots.push({ first, next, wide, loose });
   }
   return shots;
 }, { N, SIZE, CAM, SETTLE, DISC_R, edges });
@@ -378,10 +387,10 @@ try {
     half.every(near1) && whole.every(near1) && share.join() === '0,0.25,0.5,1' && maps.every((m) => m <= EDGE_MAP),
     `at a half ${half.map((x) => x.toFixed(5)).join(', ')} of the plate, at 1 ${whole.map((x) => x.toFixed(5)).join(', ')} (bar ${EDGE_REACH.toFixed(5)}); the share at 0, a quarter, a half and 1: ${share.join(', ')}; maps ${maps.join(', ')} cells (bar ${EDGE_MAP})`);
 
-  const [cut0, cutH, cut1] = (await cuts([0, 0.5, 1])).map((c) => ({ first: rim(lum(c.first)).width, next: rim(lum(c.next)).width }));
-  check(`8. a camera cut is drawn sharp on its first frame: at a half and at 1 the rim's 10-to-50 width there is within ${FIRST} px of the next frame's`,
-    [cutH, cut1].every((c) => c.next <= THIN * cut0.next && Math.abs(c.first - c.next) <= FIRST),
-    `${[['0', cut0], ['a half', cutH], ['1', cut1]].map(([n, c]) => `at ${n} ${c.first.toFixed(2)} then ${c.next.toFixed(2)} px`).join(', ')}`);
+  const [cut0, cutH, cut1] = (await cuts([0, 0.5, 1])).map((c) => ({ first: rim(lum(c.first)).width, next: rim(lum(c.next)).width, wide: rim(lum(c.wide)).width, loose: c.loose }));
+  check(`8. a camera cut is drawn sharp on its first frame: at a half and at 1 the rim's 10-to-50 width there is within ${FIRST} px of the next frame's, from a shot elsewhere and from one too wide for a window`,
+    [cutH, cut1].every((c) => c.next <= THIN * cut0.next && c.loose && Math.abs(c.first - c.next) <= FIRST && Math.abs(c.wide - c.next) <= FIRST),
+    `${[['0', cut0], ['a half', cutH], ['1', cut1]].map(([n, c]) => `at ${n} ${c.first.toFixed(2)} then ${c.next.toFixed(2)} px, ${c.wide.toFixed(2)} from the wide shot`).join(', ')}`);
 
   const said = [];
   let together = true;
