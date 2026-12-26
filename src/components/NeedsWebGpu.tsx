@@ -18,8 +18,8 @@ import * as crashLog from '../lib/crashLog';
  * `onRetry` is the visualizer's own: it resets the recovery counters it owns.
  *
  * Mid-show it is a different screen, because it is a different person (55-20).
- * A lost device is asked for again eight times over about two minutes
- * (engine/start.ts, `RECOVERY_TRIES`), and when the eighth fails the plate
+ * A lost device is asked for again nine times over about two and a half minutes
+ * (engine/start.ts, `RECOVERY_TRIES`), and when the ninth fails the plate
  * ends here. The first-run words were then read by a performer in front of a
  * room: "ChromaGlass needs WebGPU… It runs in Chrome or Edge on a desktop",
  * on the browser that had been drawing the show all night, with "Be the

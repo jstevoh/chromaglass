@@ -2116,14 +2116,14 @@
     {
       "name": "The show asks for its GPU for longer than Chrome refuses one",
       "shard": "logic",
-      "run": "npm run gpuladder -- --owed=last",
+      "run": "npm run gpuladder",
       "why": [
         "PLAN 54r-4f: the engine's own startDevice on a made clock and a made GPU.",
         "After two crashes close together Chrome refuses an adapter for 120.2 s;",
-        "the eight asks end at 121 s, and at 120.0 s when both devices were lost",
-        "young, on the page with the buttons just as the GPU is back. Controls: a",
+        "eight asks ended at 121 s, and at 120.0 s when both devices were lost young,",
+        "on the page with the buttons just as the GPU was back. A ninth ends at 151 and 150. Controls: a",
         "GPU back at 40 s, one there at once, and one gone for good, which must",
-        "still reach the page inside 200 s. --owed=last fails the day it passes."
+        "still reach the page inside 200 s."
       ]
     },
     {

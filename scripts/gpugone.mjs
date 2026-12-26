@@ -5,7 +5,7 @@
  *   npm run gpugone                                (builds dist/ first)
  *   npm run gpugone -- --owed=count,over,retry,reload   # what main runs until they are built
  *
- * A show whose GPU drops out asks for it again for about two minutes
+ * A show whose GPU drops out asks for it again for about two and a half minutes
  * (`RECOVERY_TRIES`, engine/start.ts) and then puts up "The GPU stopped" with
  * Try again and Reload (55-20). Four things around that page had no check:
  *
