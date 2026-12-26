@@ -171,6 +171,10 @@ const NOT_THE_LOOK = new Set([
   'pourSweep',
   // Meniscus (PLAN 47b-7): the wall's shape is the gap's, not a mood; held.
   'meniscus',
+  // Sticky Films and Film Popping (PLAN 47z-6, 47z-7): a raft that has gathered and a film that
+  // has burst do not come back when the dial wanders down again; held, for the reason below.
+  'filmStick',
+  'filmPop',
   // Foam Coarsening (PLAN 53-21): a cell that has given its gas away is gone
   // for good, so a wander up would eat a look's foam with nobody asking; held.
   'foamCoarsen',
