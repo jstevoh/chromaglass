@@ -218,7 +218,7 @@ export class FluidInputs extends FluidPasses {
     // The sheet by a cubic (upsampleCubic, PLAN 18a-15): a solved plate, smooth, the bilinear drew it in facets.
     if (sheet && (this.sheetBilinear || !this.splatRun(pass, 'upsampleCubic', R32, [this.cpuSheetTex!, this.sheetTex!], this.N))) this.upsample(pass, this.cpuSheetTex!, this.sheetTex!);
     if (oilAdd) { this.upsample(pass, this.cpuOilTex!, this.deltaOilTex!); this.oilLayPending = true; }
-    this.foldDeltas(pass, !!sheet, bodyMul);
+    this.foldDeltas(pass, !!sheet, bodyMul, true);
     pass.end();
     this.submit(enc);
   }
@@ -694,12 +694,18 @@ export class FluidInputs extends FluidPasses {
    * it ran in this fold, so only on a step something else had written deltas
    * for, and twice on a step folded twice. It is the step's own now
    * (`stepLiquids`, passes.ts, which says what was measured).
+   *
+   * `handsLaid`: this fold's deltas came up from the hands' grid, so a press's
+   * edge can be read there (squeezeUpdate's palmShare). Records lay at the
+   * solver's own cells and the grid still holds the last hand's, so they
+   * bring a blank.
    */
-  private foldDeltas(pass: GPUComputePassEncoder, sheet = false, fullRes = true): void {
+  private foldDeltas(pass: GPUComputePassEncoder, sheet = false, fullRes = true, handsLaid = false): void {
+    const hands = handsLaid ? this.cpuVelTex : this.blank('rgba');
     this.foldDye(pass, true, fullRes);
     this.primeMixGap(pass, this.thinLive);
-    if (sheet) this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, this.deltaVelTex, this.sheetTex!], this.arg('squeeze delta sheet', [1, this.thinLive ? 1 : 0, 1, 0]));
-    else this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, this.deltaVelTex, this.blank('r')], this.arg('squeeze delta', [1, this.thinLive ? 1 : 0, 0, 0]));
+    if (sheet) this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, this.deltaVelTex, this.sheetTex!, hands], this.arg('squeeze delta sheet', [1, this.thinLive ? 1 : 0, 1, 0]));
+    else this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, this.deltaVelTex, this.blank('r'), hands], this.arg('squeeze delta', [1, this.thinLive ? 1 : 0, 0, 0]));
     this.squeeze.swap();
   }
 
