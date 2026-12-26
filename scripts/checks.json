@@ -2069,6 +2069,20 @@
       ]
     },
     {
+      "name": "The plate before the lamp can still be made from today's shaders",
+      "shard": "logic",
+      "run": "npm run lampcontrol",
+      "why": [
+        "PLAN 19ak-97. lampzero compares every look at Lamp Ground 0 with a lab whose shader has the",
+        "lamp's lines taken out by their text (scripts/lampcontrol.mjs), twelve minutes and on main",
+        "only. #2347 (2026-12-25) added a lamp line with no edit for it and #2408 (2026-12-26) added",
+        "one and moved two, both green, and main could not build that lab from the first of them on.",
+        "This makes the edits without drawing: every one finds its line, none is left in any shader",
+        "file, the lab's bundle builds. A lamp line planted in each file in turn and each of today's",
+        "respelled must be refused, brackets stay in pairs and nothing calls what was taken out. Under a second. Whether the picture is right stays lampzero's."
+      ]
+    },
+    {
       "name": "What crosses the display's cut, worked out from its text",
       "shard": "logic",
       "run": "npm run halvestext",

@@ -547,6 +547,7 @@
     "rxntheory": "node scripts/rxntheory.mjs",
     "royopen": "node scripts/royopen.mjs",
     "lamp": "node scripts/lamp.mjs",
+    "lampcontrol": "node scripts/lampcontrolcheck.mjs",
     "lampzero": "node scripts/lampzero.mjs",
     "lampink": "node scripts/lampink.mjs",
     "moire": "node scripts/moire.mjs",
