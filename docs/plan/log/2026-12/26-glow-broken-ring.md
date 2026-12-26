@@ -12,10 +12,20 @@ is added to every texel it touches, and the plate's blended read spreads it furt
 in a cloud session divides exactly, so all 43 lines of the check passed.
 
 - `edgeStep` gives both ends by name and works the base out in whole numbers, so no power of nothing is left.
+- `rimAt` (the outline of a bubble with lobes, `air.ts`) multiplies its fifth power out instead of asking `pow` for it: at
+  the foot of a trough its base is nothing too. Same shape, no export changed.
 - `landedTexel` reads a half that is infinite or not a number as no light, so a broken texel can't blacken a plate.
-- `npm run bubblecaustic` hands the shader over with every power of nothing made not-a-number. Before: 61,096 broken
-  halves at a half and 1,955,986 at 1, with 51.5% of the plate black. After: 0 and 0, and 0% black. It also puts the
-  fault back, to see that it would be found and that the plate still shows its picture.
+- `npm run bubblecaustic` hands the shader over with every power of nothing made not-a-number, one bubble lobed with a
+  trough on a sector's edge, and holds the light laid to what the untouched shader lays. It also puts the fault back, with
+  the plate's own `max(light, 0)` made to keep a not-a-number as a GPU may. Eight new lines.
+
+| broken halves in the light | at 0.5 | at 1 | the plate at 1 |
+|---|---|---|---|
+| before | 61,096 | 1,955,986 | 51.5% black |
+| after | 0 | 0 | 0% black, light the same as untouched to 5 figures |
+
+Each guard taken away on its own turns it red: `edgeStep` as above; `rimAt`'s, 10 and 34 broken halves and 0.7% of the
+light gone; `landedTexel`'s, 1.91% of the plate black at 0.5 and 61.34% at 1.
 
 That this is the Mac's cause is inferred: forcing that one value gives the film's fault in the lab. The film taken
 again on the Mac is what confirms it.
