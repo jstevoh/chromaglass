@@ -43,29 +43,45 @@
              round wall `meniscusRay` uses, through both glasses, with
              Fresnel's shares. The bar is a factor of four in light either way,
              because a build is free to choose how it gets there, and the lab's
-             own dish and a wall's exact shape move the answer.
+             own dish and a wall's exact shape move the answer. One bubble is
+             held to its own rays and six to theirs: one near wall fills a
+             narrow part of the ring's horizon, and light that did not care
+             how many walls there were would pass either alone.
              A drop of oil is not here on purpose. Its edge against water turns
              a lamp ray at most about 50 degrees, where 48.6 are needed to stay
              in the guide, so it feeds the ring next to nothing; the item names
              drop edges and this is what they come to.
-    albedo   (38h-16n) a level magenta dye, three times as dense in red and
-             blue as in green. A colourant that scatters (a pigment) scatters
-             most where it absorbs least, so the green it passes should carry
-             more than the 0.16 of a carbon black, which scatters all colours
-             alike. The bar asks for half as much light again and stops at a
-             dye that absorbs nothing. What a colourant IS (dissolved, pigment,
-             fluorescent) is not asked about: the plate knows three
-             absorbances a cell and nothing else until PLAN 53-19b gives it
-             inks. Grey dye must stay as it is, and that is held now.
+    albedo   (38h-16n, its pigment half only) a level magenta dye that takes
+             3.6 times as much of the red and blue as of the green. A
+             colourant that scatters (a pigment) scatters most where it absorbs
+             least, so the green it passes should carry more than the 0.16 of a
+             carbon black, which scatters all colours alike. The bar asks for
+             half as much light again, which here is an albedo of about 0.26 in
+             the green, and stops at a dye that absorbs nothing. The item's
+             other half, a dissolved dye, scatters next to nothing (0.001 to
+             0.01) and would be darker, not brighter: a plate that took every
+             colour for a dissolved dye fails here, and should, because the
+             plate knows three absorbances a cell and not what a colourant is
+             until PLAN 53-19b gives it inks. Fluorescence waits for the same.
+             Grey dye must stay as it is, and so must the red and blue the
+             magenta absorbs: both are held now.
 
   Held on every run, whatever is owed: the ring in a level grey dye is the law's
   own, a pool 18 cells off (nine gaps) hardly moves it, a bubble alone in clear
-  water is dark there, and the scenes really are what they are meant to be.
+  water is dark there, and the scenes really are what they are meant to be: the
+  dye beside the bubble, what lies past it, and in clear water a lit plate with
+  the neighbours' rims where they were stood and nowhere else.
+
+  The level grey line reads the law with whatever `DYE_ALBEDO` says, so it would
+  follow that number anywhere. The number itself is held to 0.1 to 0.2 by law 17
+  of `npm run bubbleoptics`, against measured carbon blacks.
 
   `--owed=<ids>` names the ones that are not built. An owed line may fail, and
-  prints ` owed `, only while its thing is not there at all; the build that
-  makes it takes its own word out of the run line in scripts/checks.json, and
-  half of a build fails here by name.
+  prints ` owed `, only while its thing is not there at all: every one of the
+  readings it would move still stands where a plate without it leaves them. The
+  build that makes it takes its own word out of the run line in
+  scripts/checks.json, and half of a build, or one on the wrong side of the
+  bubble, fails here by name.
 
   What a build is asked for by name, and nothing more: that
   src/lib/bubbleOptics.ts still exports `layerLight`, `DYE_ALBEDO` (the grey
@@ -92,10 +108,11 @@ const flag = process.argv.find((a) => a.startsWith('--owed='));
 const owed = new Set(flag ? flag.slice('--owed='.length).split(',').filter(Boolean) : []);
 const unknown = [...owed].filter((id) => !IDS.includes(id));
 if (unknown.length) check('every id in --owed is a line of this check', false, `${unknown.join(', ')} is not one of ${IDS.join(', ')}`);
+/** A line that threw read nothing, and nothing read is never "not built yet": it fails whatever is owed. */
 const owedCheck = (id, lines) => {
   const good = lines.every((l) => l.ok);
-  for (const { name, ok, detail } of lines) {
-    if (!owed.has(id)) check(name, ok, detail);
+  for (const { name, ok, detail, threw } of lines) {
+    if (!owed.has(id) || threw) check(name, ok, detail);
     else if (absent[id]) console.log(` owed  ${name} — ${detail}`);
     else if (!ok) check(name, false, `${detail}; owed, but what it is owed for has been built and misses`);
   }
@@ -104,7 +121,7 @@ const owedCheck = (id, lines) => {
 };
 /** One line's reading, kept from taking the rest of the run down when it throws. */
 const line = (name, f) => {
-  try { const [ok, detail] = f(); return { name, ok, detail }; } catch (e) { return { name, ok: false, detail: `threw: ${String(e?.message ?? e).split('\n')[0]}` }; }
+  try { const [ok, detail] = f(); return { name, ok, detail }; } catch (e) { return { name, ok: false, threw: true, detail: `threw: ${String(e?.message ?? e).split('\n')[0]}` }; }
 };
 
 const out = 'node_modules/.cache/guidelight-check.mjs';
@@ -209,22 +226,29 @@ const level = (px, ch) => (x, y) => {
   const p = (i, j) => px[4 * (i + j * SIZE) + ch];
   return (p(x0, y0) * (1 - fx) + p(x0 + 1, y0) * fx) * (1 - fy) + (p(x0, y0 + 1) * (1 - fx) + p(x0 + 1, y0 + 1) * fx) * fy;
 };
-/** The mean level round the bubble at a radius in pixels, or over `half` radians either side of `toward` (0 is the right). */
+/**
+ * The mean light, 0 to 1, round the bubble at a radius in pixels, or over `half`
+ * radians either side of `toward` (0 is the right). Each sample is made light
+ * before the mean is taken, never the mean level made light after: what comes
+ * from six neighbours lies on the ring in patches, and the light of its mean
+ * level was four tenths of its mean light (three hundredths of it for one
+ * neighbour), where the rays it is held to are a mean of light.
+ */
 const around = (pic, ch, radius, toward = 0, half = Math.PI) => {
   const f = level(pic.px, ch), cx = SIZE / 2 + (pic.u - 0.5) * PLATE, cy = SIZE / 2 - (pic.v - 0.5) * PLATE;
   let sum = 0, seen = 0;
   for (let k = 0; k < 192; k++) {
     const t = toward - half + (k + 0.5) / 192 * 2 * half, x = cx + Math.cos(t) * radius, y = cy - Math.sin(t) * radius;
     if (x < 1 || y < 1 || x > SIZE - 2 || y > SIZE - 2) continue;
-    sum += f(x, y); seen += 1;
+    sum += light(f(x, y)); seen += 1;
   }
   if (!seen) throw new Error(`nothing of the circle ${(radius / CELL).toFixed(1)} cells out is in the picture`);
   return sum / seen;
 };
 /** The trapped band's light, 0 to 1: the wall at slope s stands s half gaps out from the pocket's flat top. */
-const ring = (pic, ch, toward, half) => BAND.reduce((a, s) => a + light(around(pic, ch, CELLS * CELL - RHO + s * RHO, toward, half)), 0) / BAND.length;
+const ring = (pic, ch, toward, half) => BAND.reduce((a, s) => a + around(pic, ch, CELLS * CELL - RHO + s * RHO, toward, half), 0) / BAND.length;
 /** The dye's absorbance a gap, so many cells out from the rim, as the picture shows it against the lamp's white. */
-const column = (pic, ch, toward, half) => (cells) => -Math.log(light(Math.max(0.5, around(pic, ch, (CELLS + cells) * CELL, toward, half))));
+const column = (pic, ch, toward, half) => (cells) => -Math.log(Math.max(light(0.5), around(pic, ch, (CELLS + cells) * CELL, toward, half)));
 const lv = (y) => (255 * y ** (1 / 2.2)).toFixed(1);
 
 // ── What the ring should be ─────────────────────────────────────────────────
@@ -337,6 +361,10 @@ const safely = (f) => { try { return f(); } catch { return NaN; } };
 /** How much of the level dye's ring a scene's ring has, on the plate and traced. */
 const share = (name) => ring(pic(name), G) / ring(pic('level'), G);
 const tracedShare = (name) => traced(column(pic(name), G)) / traced(column(pic('level'), G));
+/** A channel's ring in the magenta against what the law gives it at the one grey albedo. */
+const overGrey = (ch) => ring(pic('magenta'), ch) / B.layerLight(column(pic('magenta'), ch)(NEAR), n);
+/** The right of the ring against its left, with the dark pool on the right. */
+const rightOverLeft = () => ring(pic('poolRight'), G, 0, ARC) / ring(pic('poolRight'), G, LEFT, ARC);
 
 // ── Held now ────────────────────────────────────────────────────────────────
 for (const l of [
@@ -364,10 +392,27 @@ for (const l of [
     const got = ring(pic('alone'), G);
     return [got < light(2), `level ${lv(got)} (under 2)`];
   }),
+  line('and in clear water the plate is lit, and dark only at the rims that were stood there', () => {
+    // A picture that never drew is black all over and would read as a ring with no light in it.
+    const scenes = [['alone', 0], ['one', 1], ['six', 6]], bright = [], rims = [], bare = [];
+    for (const [name, count] of scenes) {
+      const p = pic(name);
+      bright.push(around(p, G, CELLS / 2 * CELL), around(p, G, (CELLS + 1) * CELL));
+      // Just inside a neighbour's rim, if there is one that way.
+      for (let i = 0; i < 6; i++) (i < count ? rims : bare).push(around(p, G, (CELLS + APART + 0.2) * CELL, i * Math.PI / 3, 0.03));
+    }
+    return [Math.min(...bright, ...bare) > light(230) && Math.max(...rims) < light(60),
+      `the pocket's middle and the plate beside it ${lv(Math.min(...bright))} or more, where no neighbour stands ${lv(Math.min(...bare))} or more (over 230), at the ${rims.length} neighbours' rims ${lv(Math.max(...rims))} or less (under 60)`];
+  }),
+  line('and magenta sends the ring no more of the red and blue it absorbs than carbon would', () => {
+    const a = [R, BLUE].map(overGrey);
+    return [a.every((q) => q > 0.05 && q < 1.25), `red ${times(a[0])}, blue ${times(a[1])} (0.05 to 1.25)`];
+  }),
 ]) check(l.name, l.ok, l.detail);
 
 // ── trace (38h-16o) ─────────────────────────────────────────────────────────
-absent.trace = ['clearBeyond', 'poolBeyond'].every((s) => Math.abs(safely(() => share(s)) - 1) < 0.08);
+/** Not there at all is all three where they stand without it: a trace that only feeds one side, or only sees pools, is there and wrong. */
+absent.trace = [() => share('clearBeyond'), () => share('poolBeyond'), rightOverLeft].every((f) => Math.abs(safely(f) - 1) < 0.08);
 owedCheck('trace', [
   line('38h-16o: clear water past the dye beside it dims the ring', () => {
     const a = share('clearBeyond');
@@ -378,37 +423,31 @@ owedCheck('trace', [
     return [a > 1.35 && a < 2.4, `${times(a)} (1.35 to 2.4), traced ${times(tracedShare('poolBeyond'))}`];
   }),
   line('38h-16o: a pool on the right brightens the right of the ring', () => {
-    const p = pic('poolRight'), a = ring(p, G, 0, ARC) / ring(p, G, LEFT, ARC);
+    const p = pic('poolRight'), a = rightOverLeft();
     return [a > 1.3 && a < 2.4, `${times(a)} its left (1.3 to 2.4), traced ${times(traced(column(p, G, 0, ARC)) / traced(column(p, G, LEFT, ARC)))}`];
   }),
 ]);
 
 // ── menisci (38h-16p) ───────────────────────────────────────────────────────
-absent.menisci = safely(() => ring(pic('six'), G)) < light(1);
+absent.menisci = ['one', 'six'].every((s) => safely(() => ring(pic(s), G)) < light(1));
 owedCheck('menisci', [
   line('38h-16p: six bubbles round it light its ring through clear water', () => {
     const got = ring(pic('six'), G), a = got / walls.six;
     return [a > 1 / 4 && a < 4, `level ${lv(got)} where the rays come to ${lv(walls.six)}, ${times(a)} their light (0.25 to 4)`];
   }),
-  line('38h-16p: one bubble beside it lights it less than six do', () => {
-    const one = ring(pic('one'), G), a = ring(pic('six'), G) / one;
-    return [one > light(1) && a > 2.5, `level ${lv(one)} (over 1; the rays come to ${lv(walls.one)}), six give ${times(a)} its light (over 2.5; the rays ${times(walls.six / walls.one)})`];
+  line('38h-16p: one bubble beside it lights it too, and less than six do', () => {
+    const one = ring(pic('one'), G), a = one / walls.one, more = ring(pic('six'), G) / one;
+    return [a > 1 / 4 && a < 4 && more > 2.5 && more < 12, `level ${lv(one)} where the rays come to ${lv(walls.one)}, ${times(a)} their light (0.25 to 4); six give ${times(more)} its light (2.5 to 12; the rays ${times(walls.six / walls.one)})`];
   }),
 ]);
 check('and by the rays, a bubble alone in clear water has none', walls.none < 1e-6, `${walls.none.toExponential(1)} of the lamp`);
 
 // ── albedo (38h-16n) ────────────────────────────────────────────────────────
-/** A channel's ring in the magenta against what the law gives it at the one grey albedo. */
-const overGrey = (ch) => ring(pic('magenta'), ch) / B.layerLight(column(pic('magenta'), ch)(NEAR), n);
 absent.albedo = Math.abs(safely(() => overGrey(G)) - 1) < 0.25;
 owedCheck('albedo', [
-  line('38h-16n: magenta scatters more of the green it passes than carbon would', () => {
+  line('38h-16n, a pigment: magenta scatters more of the green it passes than carbon would', () => {
     const x = column(pic('magenta'), G)(NEAR), a = overGrey(G), all = B.layerLight(0, n, x) / B.layerLight(x, n);
     return [a > 1.5 && a <= all, `${times(a)} the light of an albedo of ${B.DYE_ALBEDO} (over 1.5, and no more than the ${times(all)} of a dye that absorbs none), at ${x.toFixed(2)} a gap`];
-  }),
-  line('38h-16n: and no more of the red and blue it absorbs', () => {
-    const a = [R, BLUE].map(overGrey);
-    return [a.every((q) => q > 0.05 && q < 1.25), `red ${times(a[0])}, blue ${times(a[1])} (0.05 to 1.25)`];
   }),
 ]);
 
