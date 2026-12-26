@@ -2,6 +2,7 @@ import { VIDEO_SIGNAL_DEFAULTS, type VideoSignalSettings } from './typesVideo.ts
 import type { SceneMapping } from './typesCord.ts';
 import { CUT_DEFAULTS, type CutSettings } from './lib/cutGels.ts';
 import { SLIT_DEFAULTS, type SlitSettings } from './lib/slitScan.ts';
+import { BUBBLE_DIAL_DEFAULTS, type BubbleDialSettings } from './lib/bubbleDials.ts';
 import { LOOK_BUILD_DEFAULTS, type LookBuildSettings } from './lib/lookBuild.ts';
 
 export const BLEND_MODES = ['screen', 'lighter', 'exclusion', 'multiply', 'overlay', 'filter'] as const;
@@ -304,7 +305,7 @@ export type CordMode = 'follow' | 'gate';
 export type { SceneMapping } from './typesCord.ts';
 
 /** With Cut Gels', the slit-scan camera's (lib/cutGels.ts, lib/slitScan.ts, PLAN 59-20) and the video signal's, each kept beside what it shapes. */
-export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSignalSettings, LookBuildSettings {
+export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSignalSettings, LookBuildSettings, BubbleDialSettings {
   // Sound Settings
   sensitivity: number;
   bassBoost: number;
@@ -962,8 +963,6 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   bubbles: number;            // trapped-air bubbles: how many the plate carries (0 = none; a few go a long way); they leave by the rim and merges, never a clock
   /** How fast trapped air dissolves into the liquid (PLAN 38b-2): 0 is nature's rate, nil on a show's clock; up, Henry's law with air's diffusivity scaled 1e6 to 1e11 times, very gentle to very extreme, the small bubbles melting first (lib/bubbles.ts meltFactor). */
   bubbleMelt?: number;
-  /** How much the liquid's own weight carries a merged or popped bubble's flow (PLAN 38h-16av): 0 none (it creeps round and shut), 0.5 nature, 1 sixteen times nature's mass (lib/bubbles.ts wobbleFactor). */
-  bubbleWobble?: number;
   plateRock: number;          // a hand tips the dish on the one and three, the heavier colour running downhill each way (lib/plateRock.ts)
   /**
    * How far the music may move the frame itself rather than the liquid
@@ -1198,6 +1197,7 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   raysLamp: number;           // the rays' lamp: 0 bright field, 1 dark field (only bent light reaches the lens), 2 dark field under azure and rose gels
   darkField: number;          // the lamp moved from the bulb to a ring outside the lens's pupil, 0 (bright field) to 1: level liquid goes black and only bent light (rims, borders, fronts) reaches the wall (47b)
   meniscus: number;           // a drop's edge as the half-round wall it is in the gap, half the gap wide: 0 the phase field's outline (every look before 47b-7), 1 the real wall, so two cells pressed together are two curved lenses back to back with a clear core (the foam's Plateau borders)
+  foamCoarsen: number;        // a foam ageing as a real one: gas passes through the films from the cells at higher pressure, so few-sided cells shrink away and the rest grow (von Neumann's law, a wet foam's), 0 off (53-21)
   foamOptics: number;         // a foam drawn by its own light, 0 (off) to 1: each bubble's cap a curved film mirroring a macro ring light and the borders round it, each border a liquid meniscus bending the dark-field ring into two lines (47b-12, wgsl/plateFoam.ts)
   waxGlow: number;            // Wax Glow (PLAN 59-37, gpu/wgsl/plate/wax.ts): the oil lit as a lava lamp's wax, a cloudy body, and how bright the bulb under it is, 0 off
   foamBorder: number;         // the foam's Plateau radius, 0 to 1 (6% of the plate): how wet the foam is, how far each bubble's corners are rounded and how wide its glassy borders stand
@@ -1318,6 +1318,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   feedbackGlassTurn: 0,
   feedbackEdge: 0,
   ...VIDEO_SIGNAL_DEFAULTS,  // off (typesVideo.ts)
+  ...BUBBLE_DIAL_DEFAULTS,   // (lib/bubbleDials.ts)
   ...LOOK_BUILD_DEFAULTS,    // the look's own (lib/lookBuild.ts)
   /*
     Keep, until the boundary can be trusted. This was 'preset', and the owner
@@ -1564,7 +1565,6 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   */
   bubbles: 0,
   bubbleMelt: 0,            // nature's rate: a pocket between the glasses stays (PLAN 38b)
-  bubbleWobble: 0.5,        // the liquid's real weight: a merge rings, a pop heaves (PLAN 38h-16av)
   plateRock: 0.45,
   frameSway: 0,             // the frame holds still; the music moves the liquid (lib/plateRock.ts)
   layerScaleVariety: 0.5,
@@ -1625,6 +1625,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   raysLamp: 0,              // bright field: dark field drops the dye's colour (lib/rays.ts, RAY_LAMP_DEFAULT)
   darkField: 0,
   meniscus: 0,
+  foamCoarsen: 0,
   foamOptics: 0,
   waxGlow: 0,
   foamBorder: 0.5,

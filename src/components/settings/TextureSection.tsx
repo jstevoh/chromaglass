@@ -128,6 +128,29 @@ export const TextureSection = ({ c }: { c: SectionCtx }) => {
           onChange={(v: number) => onUpdate({ bubbleMelt: v })}
           settingKey="bubbleMelt"
         />
+        {/*
+          What bubbles do by themselves on a level plate (PLAN 38h-20,
+          lib/bubbleDrift.ts): wander toward the deeper, warmer or soapier
+          liquid, and gather. Two dials, since a dish can have either alone.
+        */}
+        <Slider
+          label="Bubble Drift"
+          value={settings.bubbleDrift ?? 0}
+          min={0}
+          max={1.0}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ bubbleDrift: v })}
+          settingKey="bubbleDrift"
+        />
+        <Slider
+          label="Bubble Raft"
+          value={settings.bubbleRaft ?? 0}
+          min={0}
+          max={1.0}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ bubbleRaft: v })}
+          settingKey="bubbleRaft"
+        />
         <Slider
           label="Bubble Wobble"
           value={settings.bubbleWobble ?? 0.5}

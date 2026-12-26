@@ -43,8 +43,10 @@ import { RhythmSheet } from '../lib/sheet';
 import { SheetGapSync } from './sheetGapSync';
 import { GlassPress } from '../lib/glassPress';
 import { PopPiles, type PopSource } from '../lib/bubbleClose';
+import { layGaps } from './gapLays';
 import { layKick } from './kickLay';
 import { thinNow, stepped, gapLaw } from './thinGapNow';
+import { oilFilms } from './oilFilms';
 import { glassSpring, PressLifts, KickRelease, BassPress, type BowlLay, type Presser, type Stroke } from '../lib/squish';
 import { type Phrase } from '../lib/phrasing';
 import { stream, type Rng } from '../lib/rng';
@@ -1757,26 +1759,8 @@ export class FluidSimulation {
     // The kicks' presses, held against the spring, let go (`pressKick`): only the gap
     // given back, never past rest.
     this.kickRelease.step(this.size, this.dtSeconds, this.squishCell, this.lastStep?.gapSpring);
-    // The clock glass (pressKick): its dent's change, through the sheet's channel (lib/glassPress.ts).
-    if (this.glassPress.live) {
-      if (!this.gpu || !this.thinGap) this.glassPress.forget();
-      else if (this.glassPress.step(this.size, this.dtSeconds, this.lastStep?.gapSpring ?? 0, this.sheetGap ??= new Float32Array(this.size * this.size), this.lastStep?.plateCurve ?? 0) > 0) this.sheetLaid = this.dirty = true;
-    }
-    // The piles where pockets shut, through the same channel. Either plate has a gap to open.
-    const pops = this.popsFrom;
-    if (pops && (this.popPiles.live || pops.closing.length > 0)) {
-      if (!this.gpu) this.popPiles.forget();
-      else if (this.popPiles.step(this.size, pops, this.lastStep?.gapSpring ?? 0, this.thinGap, this.lastStep?.plateCurve ?? 0, this.sheetGap ??= new Float32Array(this.size * this.size)) > 0) this.sheetLaid = this.dirty = true;
-    }
-    if (this.sheet.live) {
-      if (!this.gpu || !this.thinGap) { this.sheet.forget(); this.sheetGapSync.reset(); return; }
-      const d = this.sheet.closed, c = this.sheet.pressedCells;
-      if (this.sheetGapSync.stepSheet(this.sheet, this.size, this.dtSeconds, this.lastStep?.gapSpring ?? 0, this.sheetGap ??= new Float32Array(this.size * this.size), this.lastStep?.plateCurve ?? 0) > 0) {
-        this.sheetLaid = this.dirty = true;
-        this.pressedCells.kick += this.sheet.pressedCells - c;
-        this.pressedDepth.kick += this.sheet.closed - d;
-      }
-    }
+    // The clock glass's dent, the piles where pockets shut and the rhythm sheet (sim/gapLays.ts).
+    if (layGaps(this, this.sheetGapSync, () => this.sheetGap ??= new Float32Array(this.size * this.size))) this.sheetLaid = this.dirty = true;
   }
 
   /** Beat Squeeze's kick: the rhythm sheet's dent, or the clock glass pressed whole (sim/kickLay.ts). */
@@ -2679,11 +2663,10 @@ export class FluidSimulation {
     p.extraMagnets = this.extraMagnets; p.magnetRadius = this.magnetRadius;
     p.magnetSeconds = Math.max(0, Math.min(0.1, this.dtSeconds));
     p.vorticity = c01(settings.vorticityConfinement, 2);
-    p.oilTension = c01(settings.oilTension); p.oilBodies = c01(settings.oilBodies);
     // Oil weight (27f-9c; −0.05 left out), thickness (38w-31).
     p.oilThickness = settings.oilThickness;
     p.oilWeight = Math.max(-1, Math.min(1, Number.isFinite(settings.oilWeight) ? settings.oilWeight : -0.05));
-    p.filmHold = c01(settings.filmHold); p.meniscus = c01(settings.meniscus);
+    oilFilms(p, settings.oilTension, settings.oilBodies, settings.filmHold, settings.meniscus, settings.foamCoarsen);
     p.surfactantFlow = c01(settings.surfactantFlow); p.soapBreakdown = c01(settings.soapBreakdown);
     p.alcoholBurst = settings.alcoholBurst;
     // The front plate only (solverTypes.ts says why).

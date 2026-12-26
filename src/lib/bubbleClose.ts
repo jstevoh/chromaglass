@@ -3,7 +3,7 @@ import { DISH_GAP_FIELD_METRES } from './turntable';
 import { expNear0, GAP_FLOOR, plateRest, STEFAN_FILM } from './sheet';
 
 /*
-  A popped pocket shuts, and the liquid that shuts it overshoots (PLAN 38h-16aw).
+  A popped pocket shuts, and the liquid that shuts it overshoots (PLAN 38h-16ay).
 
   What was wrong. A pocket a drop landed on was taken off the list in the step
   it popped, so the liquid had one step to fill the whole hole and nothing
@@ -44,7 +44,7 @@ import { expNear0, GAP_FLOOR, plateRest, STEFAN_FILM } from './sheet';
   The shortcut in it. The cover over the pile gives as a free surface does, just
   over the pile. The clock glass on a real dish floats on the liquid, and would
   lift and tilt whole. Replacing that needs the glass as a body with a weight
-  (PLAN 38h-16ax).
+  (PLAN 38h-16az).
 */
 
 /** Gravity, m/s². */

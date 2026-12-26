@@ -108,6 +108,7 @@ import { build } from 'esbuild';
 import { cases, mslSource, MSL_PATH } from './opticsmsl.mjs';
 import { plateSource } from './plateSource.mjs';
 import { rayCpuLines } from './raycpu.mjs';
+import { cellLines } from './raytraceCells.mjs';
 import { readingLines, stillLines, walkLines, movingLines } from './raydenoise.mjs';
 
 const checks = [];
@@ -665,4 +666,6 @@ for (const nm of [150, 320]) {
     for (const t of b.tiers) console.log(`   ${t.tier.padEnd(10)} traced ${t.traced.padEnd(10)} mesh ${t.meshMs.toFixed(1).padStart(5)}  trace ${t.traceMs.toFixed(1).padStart(6)}  ${t.denoiser ? 'denoise' : 'average'} ${t.finishMs.toFixed(1).padStart(5)}  frame ${t.frameMs.toFixed(1).padStart(6)}`);
   }
 }
+// 12, 13. The foam cells' walls (52-13g-2), on the Mac.
+cellLines({ check, probe, picture, RAYS, O, tmp, writeFileSync, DISH: RAYS_DISH });
 done();

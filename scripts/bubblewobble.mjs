@@ -1,5 +1,5 @@
 /**
- * How far a merge and a pop carry the liquid (PLAN 38h-16av, 38h-16aw).
+ * How far a merge and a pop carry the liquid (PLAN 38h-16ax, 38h-16ay).
  *
  * The owner asked that a bubble that joins another, or pops, visibly move the
  * liquid. Neither did. Two pockets that joined became one disc of the same air

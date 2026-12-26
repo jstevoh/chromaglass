@@ -1,6 +1,6 @@
 /**
- * The lab, with what `npm run bubblewobble` needs beside it (PLAN 38h-16av,
- * 38h-16aw): the plate's own `BubbleField` stepped at the show's 1/60 s and
+ * The lab, with what `npm run bubblewobble` needs beside it (PLAN 38h-16ax,
+ * 38h-16ay): the plate's own `BubbleField` stepped at the show's 1/60 s and
  * handed to the solver as the app hands it (sim/speciesPoll.ts
  * `syncBubblesGpu`, and the piles through the sheet's channel as
  * sim/fluidSimulation.ts `liftStep` lays them), with the flow beside the
