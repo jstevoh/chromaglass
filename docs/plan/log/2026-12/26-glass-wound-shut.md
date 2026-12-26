@@ -50,3 +50,8 @@ Nothing here has been seen on the projector's machine yet. The film that shows i
 
 - **59-57k** changed the press cord's attack on the same day. It does not touch this fault: the new
   check is red on the old solver with that change in.
+- **53-21m**: `npm run oilkept` is red on main before this change, on line 2 (no column packed past
+  full): the largest share is 1.0616 at the trough's rim on 4b00a6c3 and 1.0620 here, against 1.05.
+  The 12-23 runs were 5 of 5, so something since moved it. Not touched here.
+- **42a-8**: `npm run ferrokick` is still red as filed: the pool comes back 0.00112 short here,
+  against 0.00109 on 12-23 and a bar of 0.0005. The bar waits on the owner's answer.
