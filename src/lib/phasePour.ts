@@ -8,7 +8,9 @@
  *
  * Every drop is a soft disc added to the phase (phaseSplat in
  * src/gpu/wgsl/fluid.ts): 1 − d² of its amount at distance d of its radius
- * from the middle, so one drop holds amount · πr²/2 of ferrofluid.
+ * from the middle, so one drop holds amount · πr²/2 of ferrofluid. When the
+ * last is down the sum is settled once into ferrofluid and clear liquid, at
+ * the level `phasePourLevel` gives.
  */
 
 /**
@@ -112,4 +114,44 @@ export function phasePour(shape: PhasePourShape, scale: number): PhaseDrop[] {
     drops.push({ x: 0.5 + Math.cos(a) * rad, y: 0.5 + Math.sin(a) * rad, r, amount: DROP_FILL });
   }
   return drops;
+}
+
+/**
+ * The level of the poured sum that is the ferrofluid's edge: everything above
+ * it is ferrofluid, everything below it clear (the solver's settlePhase, PLAN
+ * 9aa).
+ *
+ * Ferrofluid does not mix with the liquid it is poured on, so what a pour
+ * leaves is two liquids with a line between them. The sum of soft discs is
+ * not that: at Ferro Paint's Scale the overlapping skirts lay a film, a fifth
+ * to a half full, over 32% of the plate, too thin for the solver's separation
+ * to pick up, and it stayed there for the life of the look.
+ *
+ * The level is the one that keeps the volume. The sum is laid out here as the
+ * plate lays it (each cell clamped at full), its cells are ranked, and the
+ * line goes where the area above it, filled right up, holds exactly what was
+ * poured. A single drop of 0.9 comes out 0.671 of its radius across; its
+ * half-full line, which is what was drawn before, is at 0.667, so a look's
+ * bodies stay where they were and only the film between them goes.
+ *
+ * Worked out on the CPU because it is one number from two hundred known discs
+ * (a few milliseconds, once a lay); on the GPU it would be a histogram and a
+ * readback in the middle of laying a plate.
+ *
+ * @param n The side of the grid it is summed on. The answer is a share of the
+ *   plate's area, so it does not need to be the solver's own grid.
+ */
+export function phasePourLevel(drops: readonly PhaseDrop[], n = 256): number {
+  const full = new Float32Array(n * n);
+  for (const { x, y, r, amount } of drops) {
+    const lo = (v: number) => Math.max(0, Math.floor((v - r) * n)), hi = (v: number) => Math.min(n - 1, Math.ceil((v + r) * n));
+    for (let j = lo(y); j <= hi(y); j++) for (let i = lo(x); i <= hi(x); i++) {
+      const d2 = (((i + 0.5) / n - x) ** 2 + ((j + 0.5) / n - y) ** 2) / (r * r);
+      if (d2 < 1) full[j * n + i] = Math.min(1, full[j * n + i] + (1 - d2) * amount);
+    }
+  }
+  let poured = 0;
+  for (const v of full) poured += v;
+  const ranked = full.sort();
+  return Math.max(0.02, ranked[Math.min(n * n - 1, Math.max(0, n * n - Math.round(poured)))]);
 }

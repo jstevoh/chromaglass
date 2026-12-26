@@ -236,6 +236,7 @@ export class WebGPUFluid extends FluidAirCarry {
       ['gridSplat', [RGBA32], open.reaction || open.gel],
       // The second phase, single-channel, and what it does to the flow.
       ['phaseSplat', [R32], open.phase],
+      ['phaseSettle', [R32], open.phase],
       ['phaseAdvect', [R32], open.phase],
       ['phaseGapSeen', [R32], open.phase || open.mix || open.oil || open.thinGap],
       ['phaseSeparate', [R32], open.phase],

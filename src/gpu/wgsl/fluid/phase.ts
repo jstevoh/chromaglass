@@ -79,6 +79,41 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
   /*
+    The laid pour as two liquids (PLAN 9aa). A.a = (the level of the poured sum
+    that becomes the line, how many cells the edge takes: PHASE_EDGE_CELLS).
+
+    phaseSplat lays soft discs, and where a hundred and eighty of them overlap
+    their skirts add up to a fifth to a half full over a third of the plate. No
+    such liquid exists: ferrofluid is oil-based and does not mix with what it
+    is poured on, so a poured drop has an edge and nothing thin beside it. Nor
+    does it go away once it is there. Separation (phaseSeparate) only sorts
+    what is past its own threshold, and a film that thin is under it, so it lay
+    there for the life of the look, and light really absorbed (38j) made it a
+    black veil.
+
+    So once, after the last drop, each cell asks how far it is from the level
+    in cells (its height over the slope there) and takes full, empty, or its
+    place on the short edge between. The level is the caller's, the one that
+    keeps the volume poured (phasePourLevel). The floor under the slope is for
+    the flat places: clear plate and the tops clamped at full, which are far
+    from the line whatever their slope says.
+  */
+  phaseSettle: `${HEAD}
+@group(0) @binding(2) var src: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<r32float, write>;
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let hi = vec2i(i32(S.n) - 1);
+  let at = textureLoad(src, p, 0).r;
+  let rise = 0.5 * vec2f(
+    textureLoad(src, min(p + vec2i(1, 0), hi), 0).r - textureLoad(src, max(p - vec2i(1, 0), vec2i(0)), 0).r,
+    textureLoad(src, min(p + vec2i(0, 1), hi), 0).r - textureLoad(src, max(p - vec2i(0, 1), vec2i(0)), 0).r);
+  let cells = (at - A.a.x) / max(length(rise), 1e-4);
+  textureStore(dst, p, vec4f(clamp(0.5 + cells / A.a.y, 0.0, 1.0), 0.0, 0.0, 0.0));
+}`,
+
+  /*
     The flow carries the ferrofluid, in flux form.
 
     Not a backtrace, as the dye's is: a backtrace through any divergence the

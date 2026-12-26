@@ -19,7 +19,7 @@ import { LIQUID_SIGMA } from '../../lib/bubbles';
 import { interfacialTension } from '../../lib/liquidProps';
 import type { LiquidBehaviour } from '../../types';
 import { GARDEN_DOME_CELLS, METAL_MOLAR, SILICATE_MOLAR } from '../../lib/garden';
-import { OIL_TENSION_SIGMA, LIES_B0, BZ_GRID, CHEM_REF, CHEM_STABLE, CHEM_MOST, LIES_GRID, R32, REST_GAP, RG32, RGBA32, VEL, type FieldCarry } from './constants';
+import { OIL_TENSION_SIGMA, LIES_B0, BZ_GRID, CHEM_REF, CHEM_STABLE, CHEM_MOST, LIES_GRID, PHASE_EDGE_CELLS, R32, REST_GAP, RG32, RGBA32, VEL, type FieldCarry } from './constants';
 import { SurfaceHeight } from '../surfaceHeight';
 import { FluidPasses } from './passes';
 import type { CoverState } from '../../lib/cover';
@@ -844,7 +844,16 @@ export class FluidInputs extends FluidPasses {
     this.phaseLive = true;
   }
 
-  /** Take the phase off the plate. */
+  /** The laid pour, sorted into ferrofluid and clear liquid at this level (phaseSettle; phasePourLevel). */
+  settlePhase(level: number): void {
+    const enc = this.device.createCommandEncoder({ label: 'settle phase' });
+    const pass = enc.beginComputePass({ label: 'settle phase' });
+    this.run(pass, 'phaseSettle', this.phase.write, [this.phase.read], this.arg('phase settle', [level, PHASE_EDGE_CELLS]));
+    this.phase.swap();
+    pass.end();
+    this.submit(enc);
+  }
+
   /**
    * Take the phase off the plate — the field as well as the flag.
    *
