@@ -71,7 +71,9 @@ looks that will be judged against each other. It opens the native app on each lo
 its own Song film: the show steps by the film's clock, hears the song at that clock and draws every
 frame (`--size 2560x1440 --fps 60` unless told otherwise), with the song in the file. Rating rounds
 are filmed this way on the MacBook Pro, never with the Record button in a browser and never on the
-Air (the owner, 2026-12-23). It holds the film lock for the run and keeps the films already made.
+Air (the owner, 2026-12-23). It holds the film lock for the run and keeps the films already made. A film that is black, silent, the
+wrong length or size, or that flickers (two or more pictures shown by turns, read in three runs of
+fourteen frames, 59-19j) is a FAIL and is left as `<id>.part.mp4`.
 
 A job may carry `set`, `pull` and `cords` (PLAN 59-38): settings laid over the look, cords taken
 out (`"snareHit>areaPress"`, the reading and what it moves) and cords added, laid as a hand on the

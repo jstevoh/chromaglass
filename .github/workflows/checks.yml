@@ -9,12 +9,16 @@ name: Checks
 # person remembering to. Since `npm run show` pulls `main` on show night, what
 # that added up to was: an untested `main` is what arrives at the venue.
 #
-# Kinds of job, because they cost very different amounts of time and a fast
-# red X is worth more than a slow one:
+# On a pull request, one job: `measure`, named `Measure`. It holds what were
+# nine jobs until 2026-12-26 (PLAN.md 19ak-20b, scripts/prchecks.mjs), and
+# every other job below is skipped there, which costs no machine.
 #
-#   reach     which files the PR changed, and whether any of them can reach
-#             a Mac shard (a few seconds).
-#   measure   the harnesses that need no GPU, in six parts side by side,
+# Everywhere else (main's batched run, the full sweep), the kinds of job,
+# because they cost very different amounts of time and a fast red X is worth
+# more than a slow one:
+#
+#   reach     which parts and shards this run takes (a few seconds).
+#   measure   the harnesses that need no GPU, in parts side by side,
 #             ten to twenty minutes each, on ubuntu.
 #   webgpu    everything with a picture in it, on a runner with a GPU: the
 #             stage, a show night, the post chain and the wall.
@@ -42,7 +46,7 @@ on:
         type: boolean
         default: false
       # Whether the Mac shards run at all. Main's batched run passes false
-      # (since the dev audit of 2026-12-24, fix 2, they run once a night); the nightly sweep passes what its `mac`
+      # (since the dev audit of 2026-12-24, fix 2, they run once a night); the full sweep passes what its `mac`
       # probe answered, true only on a night the MacBook Pro is free to take
       # them. A pull request has no inputs and `reach` gives it no Mac shard.
       mac:
@@ -104,22 +108,25 @@ permissions:
   pull-requests: read
 
 jobs:
-  # What the run checks (scripts/reach.mjs). A pull request: no Mac shard, and
-  # of Measure only the parts `shards.pr` names in scripts/checks.json (the node
-  # checks, the typecheck and the build), narrowed further when the diff is
-  # only check scripts and documents (19k-4, below). PLAN.md 19ak-20: 52 of 93
+  # What the run checks (scripts/reach.mjs), for main and the sweep. A pull
+  # request asks the same script from its one job (`measure`, at the end): no
+  # Mac shard, and of Measure only the parts `shards.pr` names in
+  # scripts/checks.json, less the slow checks that wait for main (19ak-20b),
+  # narrowed further when the diff is only check scripts and documents (19k-4,
+  # below). PLAN.md 19ak-20: 52 of 93
   # PR runs in the week to 2026-11-21 were red, on browser, lab and Mac lines
   # timing a page or a plate on a slow runner, and the owner took them off the
   # PRs. Main's batched run (mainchecks.yml, `main: true`) runs the node parts in full
   # and of the lab and browser checks only those its diff reaches, when that is
   # a quarter of them or fewer (PLAN.md 19ak-70a); the rest wait for the
-  # nightly sweep (sweep.yml), a `workflow_call` from a schedule, which runs
+  # full sweep (sweep.yml), a `workflow_call` from a schedule, which runs
   # every part. Neither reaches the Mac unless its caller passed `mac: true`:
   # main's batched run never does (the dev audit of 2026-12-24, fix 2), and the sweep
   # does on a night its probe found the MacBook Pro free (sweep.yml's `mac`
   # job). The gate never trusts a run that skipped any of it.
   reach:
     name: What the change reaches
+    if: ${{ github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -145,19 +152,15 @@ jobs:
           v=$(node -p "require('./package-lock.json').packages['node_modules/esbuild'].version")
           npm install --prefix "$RUNNER_TEMP/esb" --no-save --no-audit --no-fund "esbuild@$v" >/dev/null
           echo "ESBUILD_MODULE=$RUNNER_TEMP/esb/node_modules/esbuild/lib/main.js" >> "$GITHUB_ENV"
-      # A pull request runs no Mac shard and only the Measure parts the
-      # manifest names under `shards.pr` (PLAN.md 19ak-20, the owner's call of
-      # 2026-11-22). Main's batched run takes the node parts and the lab and browser
+      # Main's batched run takes the node parts and the lab and browser
       # checks its diff reaches when they are few (PLAN.md 19ak-70a); the Mac
-      # shards run in the nightly sweep alone (50h-10). The deploy gate never
+      # shards run in the full sweep alone (50h-10). The deploy gate never
       # trusts a run that skipped any. The earlier
       # ways of trimming a PR's Mac run (carrying one, per-shard selection,
       # a re-run skipping what passed: 19i, 19k, 19ak-2, 19ak-3a) went with it.
       - name: Which files reach a Mac shard
         id: reach
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
           GH_TOKEN: ${{ github.token }}
           CALL_MAC: ${{ inputs.mac }}
           CALL_MAIN: ${{ inputs.main }}
@@ -207,6 +210,7 @@ jobs:
   measure-part:
     name: Measure · ${{ matrix.part }}
     needs: reach
+    if: ${{ github.event_name != 'pull_request' }}
     # GitHub's Linux, unless the sweep's `home` probe gave this part to one of
     # the owner's Macs (the `home` input above; PLAN.md 50h-4b). Never on a
     # pull request, whatever the input says: while the repository is public a
@@ -617,6 +621,7 @@ jobs:
   # than the 15 s build each shard does now.
   typecheck:
     name: Compiles, before the Mac
+    if: ${{ github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -632,14 +637,14 @@ jobs:
   webgpu:
     name: WebGPU (macOS) · ${{ matrix.shard }}
     needs: [reach, typecheck]
-    if: ${{ needs.reach.outputs.mac == 'true' }}
+    if: ${{ github.event_name != 'pull_request' && needs.reach.outputs.mac == 'true' }}
     # GitHub's Mac, or the owner's (PLAN.md 19ah) for a shard `sweep.yml`'s
     # probe named. The repository is public, so a self-hosted runner must
     # never take a pull request's job: anyone's fork can open one, and its
     # workflow is the fork's. Hence the event test as well as the input,
     # which a pull request cannot set. This line is not the guard, though: a
     # branch can edit it, or bring its own workflow asking for `owner-mac`.
-    # The runner itself refuses any job that is not main's nightly sweep, or
+    # The runner itself refuses any job that is not main's full sweep, or
     # main's deploy or desktop release as before (its job-started hook,
     # scripts/macrunner-hook.sh), and a fork's PR waits for the owner's
     # approval (docs/mac-runner.md). Only the owner's label is asked for, not
@@ -791,10 +796,13 @@ jobs:
   # Green when every shard is, or when the change reached no Mac shard and
   # the shards were skipped for that reason alone (a shard skipped because
   # `reach` itself failed is red here).
+  # On a pull request it is skipped, since no shard runs there. The branch rule
+  # requires this name, and GitHub counts a job skipped by its own `if` as
+  # passing, so the rule holds without a machine being started to say so.
   webgpu-all:
     name: WebGPU (macOS)
     needs: [reach, webgpu]
-    if: ${{ !cancelled() }}
+    if: ${{ github.event_name != 'pull_request' && !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - run: >-
@@ -803,25 +811,64 @@ jobs:
             test "${{ needs.reach.outputs.mac }}" = false &&
             test "${{ needs.webgpu.result }}" = skipped; }
 
-  # A pull request that moves a check's bar or input names it (PLAN.md 19x,
-  # scripts/checkguard.mjs). Its own job so that it answers in seconds, and so
-  # that after the body gains its "Check changes:" section, re-running the
-  # failed jobs re-reads the body (the script asks the API for it, not the
-  # event the run started with) without a push or the Mac queue. It reads the
-  # merge commit against its first parent, as `reach` does, and passes with
-  # nothing to name against on a deploy.
-  check-changes:
-    name: Check changes named
+  # The one name the branch rule requires of Measure, and two jobs in one: on
+  # main and in the sweep it only gathers the parts above, and on a pull request
+  # it is the whole run (PLAN.md 19ak-20b).
+  #
+  # One job there and not nine, because a private repository pays for each
+  # machine by the minute, rounded up, and every one of the nine spent half a
+  # minute or more getting ready before it did anything. One name and not a
+  # second job called `Measure` for pull requests, because two jobs of one name
+  # in a run leave the branch rule with two answers to read.
+  #
+  # Every step after the install runs whatever failed before it, as the parts'
+  # checks do, so one push still finds every red there is: an unnamed bar
+  # change and a red check are both on the page. It is written for the two cores
+  # and 8 GB a private repository's Linux machine has: the checks run one at a
+  # time, and no step draws. Nothing in it is Linux's alone but the ffmpeg
+  # packages, which are held to Linux, so a runner on a Mac can take it by its
+  # `runs-on` once the repository is private; while it is public a pull
+  # request's code never runs on the owner's machines (measure-part, above).
+  measure:
+    name: Measure
+    needs: measure-part
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # The bound the parts have, for the parts' reason. The checks take about six
+    # minutes; a change to several slow checks at once has added up to fourteen.
+    timeout-minutes: 35
     steps:
+      - name: Every part is green
+        if: ${{ github.event_name != 'pull_request' }}
+        run: test "${{ needs.measure-part.result }}" = success
+
+      # Two deep: the pull request's merge commit and the base it was merged
+      # into, which is the whole of what the PR changes.
       - uses: actions/checkout@v5
+        if: ${{ github.event_name == 'pull_request' }}
         with:
           fetch-depth: 2
+      # 22 for the reason measure-part gives.
       - uses: actions/setup-node@v5
+        if: ${{ github.event_name == 'pull_request' }}
         with:
           node-version: 22
+          cache: npm
+      - name: Install
+        id: install
+        if: ${{ github.event_name == 'pull_request' }}
+        run: npm ci
+      # A pull request that moves a check's bar or input names it (PLAN.md 19x,
+      # scripts/checkguard.mjs), first so that its answer is on the page within
+      # a minute. It reads the merge commit against its first parent, and asks
+      # the API for the body rather than the event the run started with, so
+      # after the body gains its "Check changes:" section, re-running the failed
+      # job reads it without a push. That re-run is the whole job now, where the
+      # guard was a job of its own: six minutes, on the few pull requests that
+      # forget, against a machine on every push of all of them.
       - name: Every change to a check's bar or input is named, and an Antigravity PR's Measured lines quote what they printed
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && github.event_name == 'pull_request' }}
+        timeout-minutes: 5
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
@@ -829,14 +876,54 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/checkguard.mjs --diff
-
-  # The one name for the six Measure parts and the check-change guard: green
-  # only when all of them are. The guard is under this name because the branch
-  # rule requires Measure, so a PR cannot merge past an unnamed change.
-  measure:
-    name: Measure
-    needs: [measure-part, check-changes]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    steps:
-      - run: test "${{ needs.measure-part.result }}" = success && test "${{ needs.check-changes.result }}" = success
+      # Which checks: `logic` less the slow ones that wait for main, and those
+      # this change is about (scripts/prchecks.mjs, by way of reach.mjs).
+      - name: Which checks this change runs
+        id: reach
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && github.event_name == 'pull_request' }}
+        timeout-minutes: 5
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/reach.mjs --diff
+      # ffmpeg only when a sound check was picked, by the same three steps the
+      # sound parts take and from the same cache; their reasons are there.
+      - name: Which runner image, for ffmpeg's packages
+        id: image
+        if: ${{ !cancelled() && steps.reach.outcome == 'success' && contains(steps.reach.outputs.parts, 'sound') && runner.os == 'Linux' }}
+        run: |
+          echo "os=${ImageOS:-unknown}" >> "$GITHUB_OUTPUT"
+          echo "version=${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+      - name: ffmpeg's packages, from the cache
+        id: ffdebs
+        if: ${{ !cancelled() && steps.image.outcome == 'success' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/ffmpeg-debs
+          key: ffmpeg-debs-${{ steps.image.outputs.os }}-${{ steps.image.outputs.version }}
+          restore-keys: ffmpeg-debs-${{ steps.image.outputs.os }}-
+      - name: ffmpeg, for the sound checks this change runs
+        if: ${{ !cancelled() && steps.image.outcome == 'success' }}
+        timeout-minutes: 4
+        run: |
+          bash scripts/debcache.sh "$HOME/ffmpeg-debs" ffmpeg
+          for b in ffmpeg ffprobe; do
+            command -v "$b" > /dev/null || { echo "::error title=ffmpeg::$b is not on the path after the install; every sound check that decodes or opens a file fails on it"; exit 1; }
+            "$b" -hide_banner -version | sed -n 1p
+          done
+      - name: actionlint's binary, from the cache when it is there
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && github.event_name == 'pull_request' }}
+        uses: actions/cache@v4
+        with:
+          path: scratch/actionlint
+          key: actionlint-${{ runner.os }}-${{ hashFiles('scripts/actionlint.mjs') }}
+      # Every check picked, one after another, each reported as measure-part
+      # says. If the step above that picks them failed there is no list, and
+      # the job is red with that.
+      - name: The checks
+        if: ${{ !cancelled() && steps.reach.outcome == 'success' }}
+        env:
+          PARTS: ${{ steps.reach.outputs.parts }}
+          CHECKS_ONLY: ${{ steps.reach.outputs.only }}
+        run: node scripts/checks.mjs --ci "$PARTS"

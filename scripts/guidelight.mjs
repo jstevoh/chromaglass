@@ -189,14 +189,14 @@ async function draw(page, scene) {
     const still = { thinGap: 1, dt };
     const u = (Math.floor(0.5 * o.N) + 0.37) / o.N, v = (Math.floor(0.5 * o.N) + 0.61) / o.N;
     const solver = lab.solver();
-    solver.setBubbles(new Float32Array(0), 0, 0.25, new Float32Array(0));
+    solver.setBubbles(new Float32Array(0), 0, new Float32Array(0));
     solver.clear();
     const at = [[u, v]];
     for (let i = 0; i < (o.around ?? 0); i++) {
       const t = i * Math.PI / 3, d = (2 * o.CELLS + o.APART) / o.N;
       at.push([u + d * Math.cos(t), v + d * Math.sin(t)]);
     }
-    solver.setBubbles(new Float32Array(at.flatMap(([x, y]) => [x, y, o.CELLS / o.N, 1])), at.length, 0.25,
+    solver.setBubbles(new Float32Array(at.flatMap(([x, y]) => [x, y, o.CELLS / o.N, 1])), at.length,
       new Float32Array(at.flatMap(() => [0, 0, 1.3, 0.5])));
     await lab.step(2, { ...still, bubbleClear: 1 });
     const rgb = o.rgb ?? [0.5, 0.5, 0.5], dye = new Array(o.N * o.N * 4).fill(0);
@@ -212,7 +212,7 @@ async function draw(page, scene) {
     lab.addDye(dye);
     lab.flush(dt);
     await lab.step(1, { ...still, bubbleClear: 0 });
-    const px = await lab.render(o.SIZE, { lampGround: 1 }, { zoom: o.ZOOM, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 0.51 });
+    const px = await lab.render(o.SIZE, { lampGround: 1, bubbleGlow: 0, bubbleTint: 0 }, { zoom: o.ZOOM, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 0.51 });
     return { px: Array.from(new Uint8ClampedArray(px)), u, v };
   }, { ...scene, N, SIZE, ZOOM, CELLS, APART });
 }
