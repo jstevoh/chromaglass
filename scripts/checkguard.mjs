@@ -112,6 +112,7 @@ import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { reportMeasured, measuredSelftest } from './measured.mjs';
 import { prCommits, livePr } from './checkguard-api.mjs';
+import { waitsForMain } from './prchecks.mjs';
 
 // ─── Reading code ──────────────────────────────────────────────────────────
 
@@ -591,14 +592,16 @@ const show = (rev, file) => git('show', `${rev}:${file}`);
 */
 export function manifestChanges(oldText, newText) {
   let a, b;
-  let macA = [], macB = [];
+  let macA = [], macB = [], prA = [], prB = [];
   try {
     const A = JSON.parse(oldText), B = JSON.parse(newText);
     a = A.checks; b = B.checks;
     macA = A.shards?.mac ?? []; macB = B.shards?.mac ?? [];
+    prA = A.shards?.pr ?? []; prB = B.shards?.pr ?? [];
   } catch { return []; }
   if (!Array.isArray(a) || !Array.isArray(b)) return [];
   const key = (c) => `${c.name}\u0000${c.shard}`;
+  const everyPr = (c, pr) => pr.includes(c.shard) && !waitsForMain(c);
   const now = new Map(b.map((c) => [key(c), c]));
   const byName = new Map();
   for (const c of b) byName.set(c.name, [...(byName.get(c.name) ?? []), c]);
@@ -620,6 +623,14 @@ export function manifestChanges(oldText, newText) {
     // A move between two Mac shards, or two Measure parts, is only balancing.
     if (was.shard !== is.shard && macA.includes(was.shard) !== macB.includes(is.shard)) {
       diffs.push({ field: 'place', from: `${was.shard} (${macA.includes(was.shard) ? 'Mac' : 'Measure'})`, to: `${is.shard} (${macB.includes(is.shard) ? 'Mac' : 'Measure'})` });
+    }
+    // A check taken off pull requests (PLAN.md 19ak-20b: the "own" mark, or a
+    // move to a part they do not run) holds nothing before a merge any more. A
+    // pull request that breaks one could otherwise mark it in the same breath
+    // and read as green, and only main would find it.
+    else if (everyPr(was, prA) && !everyPr(is, prB)) {
+      const at = (c) => `${c.shard}${c.pr ? `, "pr": "${c.pr}"` : ''}`;
+      diffs.push({ field: 'run on every pull request', from: at(was), to: at(is), dates: true });
     }
     if (was.run !== is.run) diffs.push({ field: 'command', from: was.run, to: is.run });
     if (env(was) !== env(is)) diffs.push({ field: 'env', from: env(was) || '(none)', to: env(is) || '(none)' });
@@ -888,6 +899,16 @@ function selftest() {
   t(manifestChanges(mf(qa, other, { name: 'Third', shard: 'a', run: 'npm run slosh' }), mf(qa, other, { name: 'Third', shard: 'a', run: 'npm run slosh' })).length === 0, 'a manifest read against itself has no moves');
   t(manifestChanges(base, mf(other, qa)).length === 0, 'a reorder is not');
   t(manifestChanges(base, mf({ ...qa, why: ['reworded'] }, other)).length === 0, 'nor is the prose');
+  {
+    const on = (c) => JSON.stringify({ about: [], shards: { measure: ['logic', 'sound', 'lab'], mac: ['b'], pr: ['logic', 'sound'] }, checks: [c] });
+    const desk = { ...other, shard: 'logic' }, own = { ...desk, pr: 'own' };
+    c = manifestChanges(on(desk), on(own));
+    t(c.length === 1 && /every pull request/.test(c[0].what), 'a check marked to wait for main is a change to name (19ak-20b)', c.map((x) => x.what).join('; '));
+    t(names('The desk: waits for main unless the diff is about it, because it takes 40 s', c[0]), 'and named with a reason, it passes');
+    t(manifestChanges(on(desk), on({ ...desk, shard: 'sound' })).length === 1 && manifestChanges(on(desk), on({ ...desk, shard: 'lab' })).length === 1, 'and so is one moved to a part pull requests leave to main');
+    t(manifestChanges(on(own), on(desk)).length === 0, 'but not a mark taken off');
+    t(manifestChanges(on({ ...desk, shard: 'lab' }), on({ ...desk, shard: 'sound' })).length === 0, 'nor a move between two parts that already waited');
+  }
   t(manifestChanges(base, mf(qa, other, { name: 'A new one', shard: 'a', run: 'npm run slosh' })).length === 0, 'nor a new entry');
   {
     const q = (until) => [{ line: 'the flaky line', plan: '19ak-1', since: '2026-11-01', until }];

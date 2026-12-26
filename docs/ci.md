@@ -22,7 +22,7 @@ order: the install, `checkguard`, `reach.mjs --diff`, ffmpeg if a sound check wa
 and the checks one after another. Every other job of `checks.yml` is skipped on a pull
 request; the branch rule asks for `Measure` and `WebGPU (macOS)`, and GitHub counts a
 skipped job as passing. What it runs (`scripts/prchecks.mjs`):
-- `logic`, less the checks whose entry in `scripts/checks.json` says `"pr": "own"` (18 slow
+- `logic`, less the checks whose entry in `scripts/checks.json` says `"pr": "own"` (24 slow
   ones, ten seconds or more each), and none of `sound` and `sound2`. `Main checks` runs all of
   these for each batch of merges, with the same bars and inputs.
 - One of those still runs on a pull request that is about it: its entry, npm script or own

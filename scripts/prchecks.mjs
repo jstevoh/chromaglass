@@ -93,7 +93,7 @@ export function prSplit(checks, files, { before, after, root, readsOf = null }) 
 /*
   The pull request's room. `logic` grew from about four minutes to thirty-five
   before anybody moved anything, because no one check was the one that filled
-  it. The checks above take 342 s on the four cores of a public repository's
+  it. The checks above take 300 s on the four cores of a public repository's
   Linux machine (medians of 2026-12-22 to 26). Past eight minutes the run warns
   and names the longest checks that have no mark: one of them has outgrown the
   pull request. A warning and not a red, because GitHub's machines come in

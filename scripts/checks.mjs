@@ -1342,7 +1342,10 @@ if (isMain) {
     const arg = process.argv[at + 1] ?? '';
     const took = [];
     let code = 0;
-    for (const s of arg.startsWith('[') ? JSON.parse(arg) : [arg]) code = Math.max(code, await runShard(s, undefined, undefined, { reap: true, took }));
+    const parts = arg.startsWith('[') ? JSON.parse(arg) : [arg];
+    // A list with nothing in it would be a green run that ran nothing.
+    if (!parts.length) { console.log('::error title=no parts::--ci was given an empty list, so no check ran'); code = 1; }
+    for (const s of parts) code = Math.max(code, await runShard(s, undefined, undefined, { reap: true, took }));
     const w = process.env.GITHUB_EVENT_NAME === 'pull_request' ? prRoomWarning(took) : null;
     if (w) console.log(`::warning title=${escProp(w.title)}::${escData(w.text)}`);
     process.exitCode = code;

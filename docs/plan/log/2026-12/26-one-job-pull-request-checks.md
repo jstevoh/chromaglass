@@ -14,8 +14,8 @@ them for each batch of merges. No check's bar, input or timeout changed.
 | | before | after |
 |---|---|---|
 | jobs a push starts | up to 9 | 1 |
-| checks when the change reaches everything | 230 | 180 |
-| their time, sum of medians | 3,013 s | 342 s |
+| checks when the change reaches everything | 230 | 174 |
+| their time, sum of medians | 3,013 s | 300 s |
 
 A waiting check still runs on a pull request that changes its entry, its script, a file that at
 most four checks read, or (for a sound check) the sound code it reads. Replayed over the last 250
