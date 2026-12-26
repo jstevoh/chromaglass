@@ -23,12 +23,20 @@
  *      from one ray to the next, so the oil's edge), the band is not one
  *      colour along the ray: its mean spread along those rays is at least
  *      SPREAD_LV levels of luminance.
- *   2. The halo stays gone: on no ray is the band lighter than the lightest
- *      of the liquid past it on the same ray, out to two holes, by more than
- *      HALO_LV (the grid's hole, read in place, draws a pale ring there).
+ *   2. No ring round the rim: on the rays with one liquid all the way, the
+ *      band is within HALO_LV of that liquid, no lighter than the lightest
+ *      past it on the same ray, out to two holes, and no darker than the
+ *      darkest. One liquid is asked of the solver, not of the picture: the
+ *      oil's share of the dye (3 x 3 cells) moves by at most ONE_LIQUID along
+ *      the ray. Until 38h-16ck this was asked of every ray and only of
+ *      lighter. A mirrored band can never be lighter than what it copies, so
+ *      it held there; read where it stands, the pale inside of the drop meets
+ *      the rim with the drop's own dark edge past it, 62.7 levels lighter and
+ *      right. And the hole left unfilled is a dark ring, which lighter alone
+ *      never saw: 80.7 levels under the oil beside it.
  *
  * Two controls must draw what was there: the band read at the hole's edge
- * as before (line 1's spokes), and read in place with no fill (line 2's halo).
+ * as before (line 1's spokes), and read in place with no fill (line 2's ring).
  */
 import { openLab } from './lab.mjs';
 
@@ -39,7 +47,7 @@ const check = (name, ok, detail = '') => {
 };
 
 const N = 128, SIZE = 384, ZOOM = 3, RAYS = 360;
-const SPREAD_LV = 15, SPREAD_CONTROL_LV = 6, HALO_LV = 12;
+const SPREAD_LV = 15, SPREAD_CONTROL_LV = 6, HALO_LV = 12, ONE_LIQUID = 0.1, ONE_LEAST = 60;
 
 // The controls: the band read at the hole's edge, one point a ray, as before 38h-19g; and read in place with the hole left unfilled.
 const control = (name, edits) => ({
@@ -72,7 +80,7 @@ const HALO = control('in-place', [
   ['airFill.ts', '  if (n.x <= 1 || textureLoad(air, p, 0).a < 0.5) { return false; }\n', '  if (n.x > 0) { return false; }\n'],
 ]);
 
-const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS }) => {
+const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS, ONE_LIQUID }) => {
   await lab.create(N, N);
   const s = { ...lab.look('oil-and-water').settings };
   if (!(s.oilBodies > 0.5)) throw new Error(`bubblespoke: Oil & Water's oilBodies is ${s.oilBodies}, so there is no oil body to set a pocket beside`);
@@ -101,8 +109,16 @@ const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS }) => {
   const ppu = SIZE * 1.5 * ZOOM, cell = ppu / N;
   const PX = SIZE / 2, PY = SIZE / 2, RP = R * ppu, HOLE = 3 * cell;
   const lum = (x, y) => { const k = (Math.round(x) + Math.round(y) * SIZE) * 4; return 0.299 * p[k] + 0.587 * p[k + 1] + 0.114 * p[k + 2]; };
+  // The oil's share of the dye the solver holds at a pixel, over 3 x 3 cells.
+  const dye = await lab.field('dye'), oilDye = await lab.field('oilDye');
+  const share = (x, y) => {
+    const i = Math.floor((X + (x - PX) / ppu) * N), j = Math.floor((BY + (y - PY) / ppu) * N);
+    let o = 0, d = 0;
+    for (let q = -1; q <= 1; q++) for (let p = -1; p <= 1; p++) { const k = (i + p + (j + q) * N) * 4 + 3; o += oilDye[k]; d += dye[k]; }
+    return o / Math.max(d, 1e-6);
+  };
   const ring = [], spread = [];
-  let lighter = -255;
+  let lighter = -255, darker = -255, one = 0;
   for (let k = 0; k < RAYS; k++) {
     const a = (k / RAYS) * 2 * Math.PI, ux = Math.cos(a), uy = Math.sin(a);
     ring.push(lum(PX + ux * (RP + HOLE + 2), PY + uy * (RP + HOLE + 2)));
@@ -112,15 +128,20 @@ const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS }) => {
       lo = Math.min(lo, l); hi = Math.max(hi, l);
     }
     spread.push(hi - lo);
-    let out = 0;
-    for (let r = RP + HOLE + 2; r <= Math.min(RP + 2 * HOLE, SIZE / 2 - 2); r += 1) out = Math.max(out, lum(PX + ux * r, PY + uy * r));
-    lighter = Math.max(lighter, hi - out);
+    const far = Math.min(RP + 2 * HOLE, SIZE / 2 - 2);
+    let least = 1, most = 0;
+    for (let r = RP + 4; r <= far; r += 1) { const f = share(PX + ux * r, PY + uy * r); least = Math.min(least, f); most = Math.max(most, f); }
+    if (most - least > ONE_LIQUID) continue;
+    one++;
+    let pale = 0, dark = 255;
+    for (let r = RP + HOLE + 2; r <= far; r += 1) { const l = lum(PX + ux * r, PY + uy * r); pale = Math.max(pale, l); dark = Math.min(dark, l); }
+    lighter = Math.max(lighter, hi - pale); darker = Math.max(darker, dark - lo);
   }
   const turn = ring.map((l, k) => Math.abs(ring[(k + 1) % RAYS] - ring[(k + RAYS - 1) % RAYS]));
   const order = turn.map((t, k) => [t, k]).sort((x, y) => y[0] - x[0]).slice(0, RAYS >> 2);
   const mean = order.reduce((m, [, k]) => m + spread[k], 0) / order.length;
-  return { mean, turnLeast: order[order.length - 1][0], lighter, holePx: HOLE };
-}, { N, SIZE, ZOOM, RAYS });
+  return { mean, turnLeast: order[order.length - 1][0], lighter, darker, off: Math.max(lighter, darker), one, holePx: HOLE };
+}, { N, SIZE, ZOOM, RAYS, ONE_LIQUID });
 
 const plain = await openLab();
 let now, then;
@@ -135,12 +156,12 @@ for (const [plug, set] of [[CONTROL, (m) => { then = m; }], [HALO, (m) => { held
 }
 
 for (const [name, m] of [['the shader', now], ['the control (the band read at the hole\'s edge)', then], ['the control (the band read in place)', held]]) {
-  console.log(`   ${name}: along the rays where the ring turns most (from ${m.turnLeast.toFixed(1)} levels a ray), the band spreads ${m.mean.toFixed(1)} levels; its lightest ${m.lighter.toFixed(1)} past the liquid's (the band ${m.holePx.toFixed(1)} px)`);
+  console.log(`   ${name}: along the rays where the ring turns most (from ${m.turnLeast.toFixed(1)} levels a ray), the band spreads ${m.mean.toFixed(1)} levels; on the ${m.one} rays of one liquid its lightest ${m.lighter.toFixed(1)} past that liquid's and its darkest ${m.darker.toFixed(1)} under (the band ${m.holePx.toFixed(1)} px)`);
 }
 check(`the band by the oil's edge keeps the liquid's own lines, not spokes (${now.mean.toFixed(1)} levels along the ray ≥ ${SPREAD_LV})`, now.turnLeast > 1 && now.mean >= SPREAD_LV);
-check(`no halo in the band (its lightest ${now.lighter.toFixed(1)} levels past the liquid's ≤ ${HALO_LV})`, now.lighter <= HALO_LV);
-check(`the controls draw what was there: the band read at the hole's edge the spokes (${then.mean.toFixed(1)} levels along the ray ≤ ${SPREAD_CONTROL_LV}), read in place the grid's halo (${held.lighter.toFixed(1)} levels lighter > ${HALO_LV})`,
-  then.mean <= SPREAD_CONTROL_LV && held.lighter > HALO_LV);
+check(`no ring in the band (on the ${now.one} rays of one liquid, ≥ ${ONE_LEAST}, at most ${now.off.toFixed(1)} levels from it ≤ ${HALO_LV})`, now.one >= ONE_LEAST && now.off <= HALO_LV);
+check(`the controls draw what was there: the band read at the hole's edge the spokes (${then.mean.toFixed(1)} levels along the ray ≤ ${SPREAD_CONTROL_LV}), read in place the grid's ring (${held.off.toFixed(1)} levels off > ${HALO_LV})`,
+  then.mean <= SPREAD_CONTROL_LV && held.off > HALO_LV);
 
 const failed = checks.filter((x) => !x.ok).length;
 console.log(failed ? `\n${failed} FAIL` : `\nall ${checks.length} ok`);
