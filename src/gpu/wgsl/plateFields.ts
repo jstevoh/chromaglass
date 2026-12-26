@@ -215,6 +215,9 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'dishCurve', type: 'f32', note: "Plate Shape, the solver's plateCurve: the rest dome's depth in the middle over the rim" },
   { name: 'dishCover', type: 'f32', note: "the lead solver's cover gap, gap units (0.03 at 2 mm): the rest dome's mean" },
   { name: 'layerDepthM', type: 'f32', note: "the Marangoni pool layer's resting depth h₀, metres (PLAN 47g-4); 0 when inactive" },
+  /* Where the lens is focused as the bubbles see it (PLAN 38h-16ap, gpu/bubbleCaustic.ts, lib/bubbleGlow.ts). */
+  { name: 'bubbleThrow', type: 'f32', note: "how far past the middle of the liquid the lens is focused, metres: the Bubble Glow dial and Projector Focus's rack together, 0 the liquid itself" },
+  { name: 'bubbleNa', type: 'f32', note: "sine of the widest ray the lens takes from a bubble: 0.25 a projector's, wider past real" },
 ];
 
 export const PLATE_LAYOUT = layOut(PLATE_FIELDS);

@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Droplets, Laptop, ScanQrCode } from 'lucide-react';
 import { LOCKUP_URL } from '../brand';
 import { goPlay, isPhoneApp, parseLaptopAddress, parseScannedCode, remoteHref, saveLaptop, savedLaptop, scanLaptopCode, type LaptopLink as Link } from '../lib/appLink';
 import { useAccountShows, joinAccountShow } from '../lib/accountShows';
+import { findShows, isIosApp, type FoundShow, type FoundShows } from '../lib/iosShell';
+import { useWakeLock } from '../hooks/useWakeLock';
 import { SiteLink } from './SiteLink';
 import { at } from '../lib/basePath';
 
@@ -22,6 +24,12 @@ import { at } from '../lib/basePath';
  * was; so does a cancel, with nothing said, since backing out is a choice. The
  * website's copy of this form has no Scan: it has no camera plugin, and a
  * browser on a phone opens the code itself with the phone's own camera.
+ *
+ * On an iPhone or iPad the app also looks round the network while this form is
+ * open and lists the shows it finds (PLAN 12-ctl-find). A show it has linked to
+ * before is one tap, at whatever address the router has given it since. Any
+ * other fills in the address and asks for the key, with the remembered key
+ * taken out: that key is another show's, and is not handed to this one.
  */
 export function LaptopLinkForm() {
   const saved = savedLaptop();
@@ -31,6 +39,16 @@ export function LaptopLinkForm() {
   const accountShows = useAccountShows();
   const [scanning, setScanning] = useState(false);
   const canScan = isPhoneApp();
+  const found = useFoundShows();
+  const keyField = useRef<HTMLInputElement>(null);
+  // Nothing is running here, so the screen may sleep; said out loud because the
+  // app goes on holding it for the remote that was open before (lib/iosShell.ts).
+  useWakeLock(false);
+
+  const go = (link: Link) => {
+    saveLaptop(link);
+    window.location.href = remoteHref(link);
+  };
 
   const connect = () => {
     const link: Link | null = parseLaptopAddress(address, key);
@@ -38,8 +56,21 @@ export function LaptopLinkForm() {
       setError('That is not an address. Paste the Phone line the show server printed, or type the laptop\'s address.');
       return;
     }
-    saveLaptop(link);
-    window.location.href = remoteHref(link);
+    const id = found.shows.find((s) => parseLaptopAddress(s.address)?.relay === link.relay)?.id;
+    go(id ? { ...link, id } : link);
+  };
+
+  const join = (show: FoundShow) => {
+    const link = parseLaptopAddress(show.address);
+    if (!link) return;
+    setError(null);
+    // The id says whose key is remembered. A laptop linked before the app could
+    // find shows has none, and there the address is all there is to go by.
+    const known = saved?.id ? saved.id === show.id : saved?.relay === link.relay;
+    if (known && saved?.key) { go({ ...link, key: saved.key, id: show.id }); return; }
+    setAddress(link.relay);
+    setKey('');
+    keyField.current?.focus();
   };
 
   const scan = async () => {
@@ -54,14 +85,13 @@ export function LaptopLinkForm() {
       setError('That code is not a laptop\'s address. Scan the code on the Phone · iPad panel of the show on the laptop.');
       return;
     }
-    saveLaptop(link);
-    window.location.href = remoteHref(link);
+    go(link);
   };
 
   return (
     <form
       onSubmit={(e) => { e.preventDefault(); connect(); }}
-      className="min-h-screen bg-[#0a0a0a] px-5 text-white"
+      className="min-h-screen bg-[#0a0a0a] px-[max(1.25rem,calc(50vw-280px))] text-white"
       style={{ paddingTop: 'calc(env(safe-area-inset-top) + 1.5rem)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 1.5rem)' }}
       data-testid="laptop-link"
     >
@@ -88,9 +118,34 @@ export function LaptopLinkForm() {
           ))}
         </div>
       )}
+      {found.shows.length > 0 && (
+        <div className="mt-4 flex flex-col gap-2" data-testid="found-shows">
+          <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/60">Shows on this network</span>
+          {found.shows.map((show) => (
+            <button
+              key={show.address}
+              type="button"
+              onClick={() => join(show)}
+              data-testid="found-show"
+              className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-lg border border-white/20 bg-white/10 px-4 py-3 text-left text-[14px] font-medium text-white active:bg-white/15"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+                <span className="truncate">{show.name}</span>
+              </span>
+              <span className="shrink-0 text-[12px] font-bold uppercase tracking-wider text-accent-text">Connect</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {found.denied && (
+        <p className="mt-4 text-[13px] leading-relaxed text-white/65" data-testid="found-denied">
+          To find the show by itself, ChromaGlass needs Local Network turned on in Settings, under Apps, ChromaGlass.
+        </p>
+      )}
       <p className="mt-2 text-[13px] leading-relaxed text-white/65">
         Open the show in the ChromaGlass Mac app on the laptop, then scan its Phone · iPad code or paste the address
-        shown there. The phone and the laptop must be on the same Wi-Fi.
+        shown there. This device and the laptop must be on the same network.
       </p>
 
       {canScan && (
@@ -130,6 +185,7 @@ export function LaptopLinkForm() {
       <label className="mt-4 block text-[11px] font-bold uppercase tracking-[0.2em] text-white/60" htmlFor="laptop-key">Show key</label>
       <input
         id="laptop-key"
+        ref={keyField}
         value={key}
         onChange={(e) => { setKey(e.target.value); setError(null); }}
         placeholder="1234"
@@ -152,6 +208,30 @@ export function LaptopLinkForm() {
       <div className="mt-8"><SiteLink look="dark" /></div>
     </form>
   );
+}
+
+/**
+ * The shows answering on this network, looked for again and again while the
+ * form is open: the laptop is often started after the iPad is picked up, and
+ * the first look is spent on iOS asking whether the app may look at all. Each
+ * look waits for the last, with a rest between, so there is only ever one.
+ */
+function useFoundShows(): FoundShows {
+  const [found, setFound] = useState<FoundShows>({ shows: [], denied: false });
+  useEffect(() => {
+    if (!isIosApp()) return;
+    let alive = true;
+    let timer = 0;
+    const look = async () => {
+      const got = await findShows();
+      if (!alive) return;
+      setFound(got);
+      timer = window.setTimeout(look, 2000);
+    };
+    void look();
+    return () => { alive = false; window.clearTimeout(timer); };
+  }, []);
+  return found;
 }
 
 /**

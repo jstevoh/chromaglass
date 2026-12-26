@@ -2432,8 +2432,7 @@ export default function App() {
             onLampGround={dh.handlers.onLampGround}
             twoProjectors={settings.twoProjectors ?? 0}
             onTwoProjectors={dh.handlers.onTwoProjectors}
-            projectorFocus={settings.projectorFocus ?? 0.5}
-            onProjectorFocus={dh.handlers.onProjectorFocus}
+            {...dh.phoneFocus}
             film={dh.phoneFilm}
             onFilm={dh.handlers.onSetting}
             slosh={settings.slosh ?? 0}
