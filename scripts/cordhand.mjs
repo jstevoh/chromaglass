@@ -26,7 +26,10 @@
  *             message: the same, and a message goes out when nothing but the
  *             dishes moved. The lines that post it are lifted out of
  *             `workerHost.ts` as they stand, since the rest of the host needs a
- *             worker, and a GPU, to be there.
+ *             worker, and a GPU, to be there;
+ *   the Mac   whose helper tells its page no oftener than a hand would notice
+ *             (`makeShotRule`, dawnplate-shot.ts): a rule that leaves the
+ *             dishes out keeps the kick, and even the slider, from the page.
  *
  * What the hand is told goes by the `shot`, as the plan's item has it: the
  * camera's step writes the dishes the frame is drawn with into `macroShotRef`,
@@ -55,6 +58,7 @@ const { pointerOnPlate } = await import('../src/lib/pointerPlate.ts');
 const { makeMacro } = await import('../src/engine/frame/macro.ts');
 const { attachPointer, attachPagePointer } = await import('../src/engine/pointer.ts');
 const { makeFingerLane } = await import('../src/engine/fingerLane.ts');
+const { makeShotRule } = await import('./dawnplate-shot.ts');
 const { UniformPack } = await import('../src/gpu/uniforms.ts');
 const { PLATE_LAYOUT } = await import('../src/gpu/wgsl/plateFields.ts');
 const { fillPlateMoirePart } = await import('../src/gpu/plateUniformsParts.ts');
@@ -118,7 +122,7 @@ function frame(set, cords) {
   // Until the camera has gone where it is going, so a frame before the kick and the kick's own differ by the dishes and the zoom alone.
   let before = 0;
   for (let i = 0; i < 120; i++) before = draw(0);
-  const quiet = posts.filter((m) => m.type === 'shot').length;
+  const quiet = posts.filter((m) => m.type === 'shot').length, rest = posts.filter((m) => m.type === 'shot').at(-1);
   const drawn = draw(1), said = posts.filter((m) => m.type === 'shot').length - quiet;
   const shot = refs.macroShotRef.current, last = posts.filter((m) => m.type === 'shot').at(-1);
 
@@ -149,8 +153,11 @@ function frame(set, cords) {
   });
   const far2 = last && attachPagePointer(canvas, { shot: () => last, turn: (l) => last.turns[l], layer1View: () => last.layer1View, settings: () => base, layer: () => refs.activeLayerRef.current, tool: () => 'pour', size: () => canvas, boxed: () => false, aim: () => undefined, pinchZoom: () => undefined }, { hand() {}, lend() {}, cover() {} }, refs);
   const worker = far2 ? measure(() => POINTS.map(([x, y]) => cells(far2.plateAt(x, y)))) : { off: NaN, old: NaN };
+  // The Mac helper's rule: told the camera at rest, then asked again after its gap, with the same one and with the kick's.
+  const rule = makeShotRule();
+  const mac = rest && last ? { first: rule(rest, 0), still: rule({ ...rest }, 1000), kick: rule(last, 2000) } : null;
   page.detach(); apart.detach(); far2?.detach();
-  return { before, drawn, moved: Math.max(far(at(0, drawn), at(0, before)), far(at(1, drawn), at(1, before))), hand, wall, finger, worker, quiet, said, zoom: shot.zoom };
+  return { before, drawn, moved: Math.max(far(at(0, drawn), at(0, before)), far(at(1, drawn), at(1, before))), hand, wall, finger, worker, mac, quiet, said, zoom: shot.zoom };
 }
 
 /** Under half a cell: a hand's own dab is several cells wide. */
@@ -168,6 +175,8 @@ owing('cord', 'a kick on Dish Spread: the page\'s hand and the wall\'s land wher
 owing('zoom', 'a kick on Macro Zoom over spread dishes: the same (50d-5e-1e)', zoom.hand.off < NEAR && zoom.wall.off < NEAR, `off by ${n(zoom.hand.off)}, the wall's by ${n(zoom.wall.off)}`, asBefore(zoom.hand, zoom.wall));
 owing('finger', 'the Mac app\'s own finger lane lands there too (50d-5e-1e)', cord.finger.off < NEAR && zoom.finger.off < NEAR, `off by ${n(cord.finger.off)} and ${n(zoom.finger.off)}`, asBefore(cord.finger, zoom.finger));
 owing('worker', 'and a plate in a worker tells its page, though nothing but the dishes moved (50d-5e-1e)', cord.said === 1 && cord.worker.off < NEAR && zoom.worker.off < NEAR, `${cord.said} messages on the kick; off by ${n(cord.worker.off)} and ${n(zoom.worker.off)}`, cord.said === 0 && asBefore(cord.worker, zoom.worker));
+check('and the Mac app\'s helper tells its page of the kick, and nothing of a camera at rest (50d-5e-1e)', [cord, zoom].every((f) => f.mac?.first && !f.mac.still && f.mac.kick),
+  [cord, zoom].map((f) => (f.mac ? `at rest ${f.mac.still ? 'told again' : 'silent'}, the kick ${f.mac.kick ? 'told' : 'kept back'}` : 'no shot')).join('; '));
 
 console.log(`\n${failed ? `${failed} of ${passed + failed} failed` : `all ${passed} passed`}${waiting ? `, ${waiting} owed` : ''}`);
 process.exit(failed ? 1 : 0);
