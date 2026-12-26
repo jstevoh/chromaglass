@@ -83,7 +83,7 @@ import { governorReading } from './governorReading';
 import { attachDebug } from './debug';
 import { isReportCall } from './reportParts';
 import { fitLayers, layersWanted } from './layers';
-import { sceneFromWire, type Ask, type AnswerValue, type Command } from './messages';
+import { pixelsFrom, sceneFromWire, type Ask, type AnswerValue, type Command } from './messages';
 import type { PlateSnapshot } from './handle';
 import type { PlateGesture } from './gesture';
 import type { installPageGlobals } from './workerGlobals';
@@ -261,8 +261,12 @@ export function runEngine(
       case 'stepDyes': acts.stepDyes(); break;
       case 'pace': acts.pace(c.sample); break;
       case 'pourText': {
-        const logo = c.logo && c.logo.picture.kind === 'bitmap'
-          ? { source: c.logo.picture.bitmap as ImageBitmap, aspect: c.logo.aspect } : undefined;
+        // A bitmap in a web worker, its pixels in the Mac app's helper (13-native-6c-4);
+        // pixels cut short on the way are no logo, and the words pour without it.
+        const p = c.logo?.picture;
+        const px = p?.kind === 'pixels' ? pixelsFrom(p) : null;
+        const logo = c.logo && p?.kind === 'bitmap' ? { source: p.bitmap as ImageBitmap, aspect: c.logo.aspect }
+          : c.logo && px ? { source: null, pixels: px, aspect: c.logo.aspect } : undefined;
         acts.pourText(c.rows, { colour: c.colour, logo });
         break;
       }
