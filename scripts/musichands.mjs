@@ -57,6 +57,7 @@ const { makeStepMusic } = await import('../src/engine/frame/stepMusic.ts');
 const { makeStepDish } = await import('../src/engine/frame/stepDish.ts');
 const { makeHouse } = await import('../src/engine/frame/house.ts');
 const { FluidSimulation } = await import('../src/sim/fluidSimulation.ts');
+const { BubbleField } = await import('../src/lib/bubbles.ts');
 const { PatchBay } = await import('../src/lib/sceneMap.ts');
 const { blendLooks } = await import('../src/lib/lookFade.ts');
 const { lookMotor, lookMotorRate, dishFollow } = await import('../src/lib/turntable.ts');
@@ -141,6 +142,9 @@ const sum = (list, f) => list.reduce((a, b) => a + f(b), 0);
   the plate are counted at `BubbleField.spawn`, the one door they come in by,
   with the kick each belongs to. The ring is kept empty, so no bubble is ever
   refused for want of room and the count is the dice's alone.
+  The stand-in's glass is a real field's: its grid, gap and dish are read off a
+  `BubbleField`. Since 33q-6 a kick asks whether the air fits between the
+  glasses, and a field with no gap at all has room for none.
 */
 const KICKS = 800, FEW = 250, BEAT = 32, SNARE_AT = 16;
 function band(settings, { kicks = KICKS, areas = PRESET_AREAS[LOOK] } = {}) {
@@ -148,7 +152,9 @@ function band(settings, { kicks = KICKS, areas = PRESET_AREAS[LOOK] } = {}) {
   const plates = [mockPlate()];
   const blown = [];
   let tick = 0, drops = [];
+  const { grid, gapMetres, gapCurve, dishMetres } = new BubbleField(GRID_SIZE);
   const bubbles = {
+    grid, gapMetres, gapCurve, dishMetres,
     bubbles: [], anyBlown: false, clearLooks: () => {}, step: () => {},
     spawn: (x, y, r, n = 1) => {
       const placed = drops.length ? drops.some((d) => Math.hypot(d.x - x, d.y - y) < 1.5) : Math.hypot(x / GRID_SIZE - 0.5, y / GRID_SIZE - 0.5) < 0.5;
