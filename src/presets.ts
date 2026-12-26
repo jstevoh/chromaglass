@@ -2265,8 +2265,12 @@ export const PRESETS: Preset[] = [
         kick there opens a fresh hole.
       */
       sceneMappings: [
-        { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.25 },
-        { source: 'hits', feature: 'snareHit', setting: 'fingering', depth: 0.2 },
+        // TRIAL (Galaxy remake): the kick presses harder and turns a paddle in the core, the snare stirs an arm, the mids turn the dish.
+        { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.5 },
+        { source: 'hits', feature: 'kickHit', setting: 'areaStir', area: 0, depth: 0.6, threshold: 0.3, attack: 0.03, release: 0.35 },
+        { source: 'hits', feature: 'snareHit', setting: 'areaStir', area: 1, depth: 0.7, threshold: 0.3, attack: 0.02, release: 0.3 },
+        { source: 'hits', feature: 'snareHit', setting: 'fingering', depth: 0.3 },
+        { source: 'bands', feature: 'mid', setting: 'rotationSpeed', depth: 0.15 },
       ],
       audioMappings: { velocity: 'bass', density: 'none', color: 'none', rotation: 'none' },
     }

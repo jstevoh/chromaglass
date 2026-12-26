@@ -67,6 +67,7 @@ export { THIN_GAP_THICKNESS, FERRO_NU, CARRY_COURANT, CARRY_SUBSTEPS, CARRY_GRID
 export type { FieldStats } from './fluid/constants';
 
 export class WebGPUFluid extends FluidAlcohol {
+  private armsLive = { t: 0, w1: -1, w2: -1, kick: 0, snare: 0, seed: 0 };
   /**
    * For `npm run swirlcost` (PLAN 22k): the same plate with the swirl held
    * off, to read what it costs, and how many steps ran it of how many were
@@ -226,6 +227,8 @@ export class WebGPUFluid extends FluidAlcohol {
       ['filmMu', [R32], open.film],
       ['filmUpdate', [RGBA32], open.film],
       ['filmSplat', [RGBA32], false],
+      ['filmArms', [RGBA32], open.film],
+      ['filmFeed', [RGBA32], open.film],
       // The reaction (chemical-clock) and the gel, each on its own
       // full-float grid.
       ['rxnStep', [RGBA32], open.reaction],
@@ -1436,10 +1439,36 @@ export class WebGPUFluid extends FluidAlcohol {
         const h = Math.max(FILM_HP, FILM_MAX * filmWant);
         for (const t of [f.a, f.b]) this.fill(pass, t, [h, 0, 0, 0], n);
         this.filmLaid = h / FILM_MAX;
+        // TRIAL: laid as arms, ragged, then its own physics run ahead at once, so the first frame shows a torn film.
+        const arms = p.clearFilmArms ?? 0;
+        if (arms > 0.001) {
+          this.run(pass, 'filmArms', f.write, [f.read], this.arg('film arms', [h, arms, 0, 0]), n);
+          f.swap();
+          const d = this.arg('film dust ahead', [Math.max(0, p.filmDust ?? 1), 0, 0, 0]);
+          const s = this.arg('film step ahead', [FILM_DT, 0, 0, 0]);
+          const ahead = Number((globalThis as { gxAhead?: number }).gxAhead ?? 500);
+          for (let k = 0; k < ahead; k++) {
+            this.run(pass, 'filmMu', this.filmP!, [f.read], d, n);
+            this.run(pass, 'filmUpdate', f.write, [f.read, this.filmP!], s, n);
+            f.swap();
+          }
+        }
       } else if (Math.abs(filmWant - this.filmLaid) > 1e-4) {
         this.run(pass, 'filmSplat', f.write, [f.read], this.arg('film level', [0, 0, 0, 1, FILM_MAX * (filmWant - this.filmLaid), 0, 0, 0]), n);
         f.swap();
         this.filmLaid = filmWant;
+      }
+      if ((p.clearFilmArms ?? 0) > 0.001) {
+        const a = this.armsLive, sec = Math.max(0, p.magnetSeconds ?? 1 / 60);
+        const kick = p.clearFilmPulse ?? 0, snare = p.clearFilmStars ?? 0;
+        a.t += sec;
+        if (kick > 0.3 && a.kick <= 0.3) { a.w2 = a.w1; a.w1 = 0; }
+        if (snare > 0.3 && a.snare <= 0.3) a.seed = (a.seed + 1) % 64;
+        a.kick = kick; a.snare = snare;
+        if (a.w1 >= 0) a.w1 += 0.5 * sec;
+        if (a.w2 >= 0) a.w2 += 0.5 * sec;
+        this.run(pass, 'filmFeed', f.write, [f.read], this.arg('film feed', [Math.max(FILM_HP, FILM_MAX * filmWant), a.t * 0.06, a.t, sec, a.w1, a.w2, snare, a.seed + 0.5 * Math.min(1, p.clearFilmArms ?? 0)]), n);
+        f.swap();
       }
       this.carryFilm(pass, f, disp * n, n);   // in the colour's planned substeps (fluid/filmCarry.ts)
       const span = FILM_RATE * Math.max(0, p.magnetSeconds ?? 1 / 60);

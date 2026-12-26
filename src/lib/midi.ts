@@ -795,6 +795,8 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'darkField',       label: 'Dark Field',       min: 0, max: 1 },
   { key: 'foamOptics',      label: 'Foam Optics',      min: 0, max: 1 },
   { key: 'foamBorder',      label: 'Foam Border',      min: 0, max: 1 },
+  { key: 'clearFilmPulse', label: 'Film Pulse', min: 0, max: 1 },
+  { key: 'clearFilmStars', label: 'Film Stars', min: 0, max: 1 },
   { key: 'rheinberg',       label: 'Ring Colour',      min: 0, max: 1 },
   { key: 'backDepth',       label: 'Back Depth',       min: 0, max: 1 },
   { key: 'rheinbergInner',  label: 'Inner Hue',        min: 0, max: 360 },

@@ -1319,7 +1319,14 @@ export class FluidSimulation {
     const areas = plateAreas(presetId);
     if (areas && !OWN_SEED_AREAS.has(presetId)) {
       this.layAreas(areas, col);
-      if (presetId === 'cell-bloom') {
+      if (presetId === 'saffron-lace') {
+        // TRIAL (Galaxy remake): the arms' water stained blue and violet, warm left at the core.
+        for (const [ringR, count, rad, amt, turn] of [[0.2, 9, 8, 0.4, 0], [0.31, 14, 10, 0.5, 0.2], [0.41, 16, 10, 0.4, 0.5]] as const)
+          for (let i = 0; i < count; i++) {
+            const a = (i / count) * Math.PI * 2 + turn, c = col(ringR < 0.25 ? 3 : i % 3 === 2 ? 2 : 0);
+            this.splatBlob(cx + Math.cos(a) * S * ringR, cy + Math.sin(a) * S * ringR, rad, amt, c.r, c.g, c.b);
+          }
+      } else if (presetId === 'cell-bloom') {
         for (const [ringR, count, rad, amt] of [
           [0.22, 8, 15, 1.4],
           [0.34, 10, 16, 1.8],
@@ -1360,29 +1367,26 @@ export class FluidSimulation {
 
     switch (presetId) {
       case 'galaxy': {
-        // Gold core (28i-7) + two-arm spiral so the outer cosmos stays dark (PLAN 28i-2).
-        this.splatBlob(cx, cy, 4.2, 3.8, ...named(1.0, 0.8, 0.45, 0));
-        this.splatBlob(cx, cy, 8.5, 1.8, ...named(0.5, 0.25, 0.85, 1));
-        // Two logarithmic spiral arms
+        // TRIAL (remake): a lit clock glass. Rings of hot dye round a clear middle, two thin arms wound into it.
+        const ringOf = (rad: number, n: number, size: number, amt: number, dye: (i: number) => number, turn: number) => {
+          for (let i = 0; i < n; i++) {
+            const a = (i / n) * Math.PI * 2 + turn + this.rng.centred() * 0.18;
+            const d = rad * S * (1 + this.rng.centred() * 0.12);
+            const c = col(dye(i));
+            this.splatBlob(cx + Math.cos(a) * d, cy + Math.sin(a) * d, size * (0.85 + this.rng.float() * 0.3), amt, c.r, c.g, c.b);
+          }
+        };
+        // TRIAL v4: a gold middle, a hot pink and magenta body, a violet and blue rim (contract 0 yellow, 1 hot pink, 2 magenta, 3 purple, 4 ultramarine, 5 orange).
+        ringOf(0.285, 18, 7.5, 3.0, i => (i % 2 ? 4 : 3), 0);
+        ringOf(0.2, 13, 7.5, 3.2, i => (i % 3 === 2 ? 1 : 2), 0.3);
+        ringOf(0.118, 10, 5.5, 3.0, i => (i % 2 ? 5 : 1), 0.7);
         for (let arm = 0; arm < 2; arm++) {
-          const offset = arm * Math.PI;
-          const c = col(arm);
-          for (let t = 0.3; t < 4.6; t += 0.09) {
-            const r = (2.5 + t * 6.8) * k;
-            const theta = t * 1.3 + offset;
-            const x = cx + r * Math.cos(theta), y = cy + r * Math.sin(theta);
-            const bright = Math.max(0.12, 1.0 - t / 5.2);
-            this.splatBlob(x, y, 1.4 + bright * 1.9, bright * 2.1, c.r, c.g, c.b);
+          const c = col(arm ? 0 : 5);
+          for (let t = 0; t < 1; t += 0.045) {
+            const r = (0.105 - 0.085 * t) * S, th = t * 5.2 + arm * Math.PI;
+            this.splatBlob(cx + r * Math.cos(th), cy + r * Math.sin(th), 1.5 - 0.6 * t, 2.4 - 1.2 * t, c.r, c.g, c.b);
           }
         }
-        // Scattered stars
-        for (let i = 0; i < 36; i++) {
-          const a = this.rng.angle(), d = (3 + this.rng.float() * 40) * k;
-          const c = this.rng.float() < 0.25 ? { r: 1, g: 1, b: 1 } : col(this.rng.int(4));
-          this.splatBlob(cx + Math.cos(a) * d, cy + Math.sin(a) * d,
-            0.5 + this.rng.float() * 0.7, 0.35 + this.rng.float() * 0.85, c.r, c.g, c.b);
-        }
-        // Angular velocity for swirl
         for (let j = 2; j < S - 2; j += 2) {
           for (let i = 2; i < S - 2; i += 2) {
             const dx = i - cx, dy = j - cy;
@@ -2910,6 +2914,9 @@ export class FluidSimulation {
     p.alcoholBurst = settings.alcoholBurst;
     // The front plate only (solverTypes.ts says why).
     p.clearFilm = this.layerIndex === 0 ? c01(settings.clearFilm) : 0;
+    p.clearFilmArms = c01(settings.clearFilmArms);
+    p.clearFilmPulse = c01(settings.clearFilmPulse);
+    p.clearFilmStars = c01(settings.clearFilmStars);
     p.solutalBuoyancy = c01(settings.solutalBuoyancy, 2);
     p.plateUpright = c01(settings.plateUpright);
     this.downhill(settings.tiltDirection ?? 180, p);

@@ -122,6 +122,12 @@ export const PRESET_AREAS: Record<string, PlateArea[]> = {
     out, and the top bell's the icy blue of its fringe. Milk, the look's bottle that carries something (water
     carries no property): a bell is a translucent body in the teal water.
   */
+  // TRIAL (Galaxy remake): the middle takes the bass in hot pink and magenta, two places on the ring the mids and the hats.
+  'galaxy': [
+    { x: 0.5, y: 0.5, r: 0.1, liquid: 'water', dye: 5, dyes: [5, 1], band: 'bass' },
+    { x: 0.7, y: 0.44, r: 0.1, liquid: 'glycerine', dye: 2, dyes: [2, 1], band: 'mid' },
+    { x: 0.3, y: 0.72, r: 0.1, liquid: 'glycerine', dye: 3, dyes: [3, 4], band: 'treble' },
+  ],
   'jellyfish-bloom': [
     { x: 0.2, y: 0.31, r: 0.085, liquid: 'milk', dye: 0, dyes: [0], band: 'mid' },
     { x: 0.4, y: 0.42, r: 0.085, liquid: 'milk', dye: 1, dyes: [1, 4], band: 'bass' },
@@ -222,9 +228,8 @@ export const PRESET_AREAS: Record<string, PlateArea[]> = {
     under a film that darkened them further.
   */
   'saffron-lace': [
-    { x: 0.71, y: 0.48, r: 0.16, liquid: 'glycerine', dye: 0, dyes: [0], band: 'mid', fill: 0.2 },
-    { x: 0.28, y: 0.44, r: 0.09, liquid: 'soap', dye: 1, dyes: [1, 3], band: 'bass', fill: 0.28 },
-    { x: 0.46, y: 0.6, r: 0.07, liquid: 'oil', dye: 2, dyes: [2], band: 'treble', fill: 0.3 },
+    // TRIAL (Galaxy remake): clear oil into the core on the bass, so new rings of film grow out of it; soap in one arm, oil in the other.
+    { x: 0.5, y: 0.5, r: 0.08, liquid: 'water', dye: 1, dyes: [1], band: 'bass', fill: 0.3 },
   ],
 };
 
@@ -242,7 +247,7 @@ for (const [id, front] of [...STACK_BASE, ...VIDEO_BASE, ...KIND_BASE]) if (PRES
  * Bloom's bells, Milk Marbling's pale milk dish and food-colouring spots),
  * rather than as pools (layAreas).
  */
-export const OWN_SEED_AREAS: ReadonlySet<string> = new Set(['jellyfish-bloom', 'milk-marble', 'chemical-clock']);
+export const OWN_SEED_AREAS: ReadonlySet<string> = new Set(['jellyfish-bloom', 'milk-marble', 'chemical-clock', 'galaxy']);
 
 /**
  * Built-in look id each saved preset came from (`userPresets.ts`), so

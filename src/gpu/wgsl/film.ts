@@ -179,6 +179,69 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let m = d.xy - d.z * carried(here.rg);
   textureStore(dst, p, vec4f(here.r - m.x, max(here.g - m.y, 0.0), here.b, here.a));
 }`;
+  const arms = (feed: boolean) => `${HEAD}
+@group(0) @binding(2) var src: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<rgba32float, write>;
+${COMMON}
+fn hv(q: vec2i, s: u32) -> f32 {
+  var v = (u32(q.x + 4096) * 1664525u) ^ (u32(q.y + 4096) * 1013904223u) ^ (s * 2654435761u);
+  v = v ^ (v >> 16u); v = v * 0x7feb352du; v = v ^ (v >> 15u); v = v * 0x846ca68bu; v = v ^ (v >> 16u);
+  return f32(v) / 4294967296.0;
+}
+fn vn(x: vec2f, s: u32) -> f32 {
+  let i = vec2i(floor(x)); let f = fract(x); let u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hv(i, s), hv(i + vec2i(1, 0), s), u.x), mix(hv(i + vec2i(0, 1), s), hv(i + vec2i(1, 1), s), u.x), u.y);
+}
+// Noise that changes slowly, so the lace fed is never the same lace twice.
+fn tn(x: vec2f, s: u32, t: f32) -> f32 {
+  let k = u32(floor(t)); let f = fract(t);
+  return mix(vn(x, s + 97u * k), vn(x, s + 97u * (k + 1u)), f * f * (3.0 - 2.0 * f));
+}
+fn front(r: f32, w: f32) -> f32 {
+  if (w < 0.0) { return 0.0; }
+  let d = (r - w) / 0.045;
+  return exp(-d * d) * smoothstep(0.62, 0.3, w);
+}
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  let n = i32(textureDimensions(src).x);
+  let p = vec2i(id.xy);
+  if (!fIn(p, n)) { return; }
+  let turned = ${feed ? 'A.a.y' : '0.0'};
+  let t = ${feed ? 'A.a.z * 0.45' : '0.0'};
+  let x0 = (vec2f(p) + 0.5) / f32(n) - 0.5;
+  let x = vec2f(cos(turned) * x0.x + sin(turned) * x0.y, cos(turned) * x0.y - sin(turned) * x0.x);
+  let q = (x + 0.5) * f32(n);
+  let r = length(x) + 1e-4;
+  let warp = vn(x * 9.0 + 20.0, 11u) - 0.5;
+  let turn = atan2(x.y, x.x) + 2.7 * log(r / 0.06) + warp * 1.1;
+  let arm = pow(0.5 + 0.5 * cos(2.0 * turn), 1.6) * smoothstep(0.5, 0.2, r);
+  let core = exp(-r * r / (0.085 * 0.085));
+  let body = clamp(core + arm, 0.0, 1.0);
+  let grain = tn(q / 4.5, 12u, t);
+  let wisp = vn(vec2f(turn * 7.0, r * 40.0) + 50.0, 13u);
+  let bead = tn(q / 3.2 + 90.0, 14u, t * 1.7);
+  let wave = ${feed ? 'max(front(r, A.b.x), front(r, A.b.y)) * fract(A.b.w) * 2.0' : '0.0'};
+  let laid = A.a.x * mix(body * (0.35 + 0.9 * grain + 0.5 * wisp), 1.5 * bead * bead + 0.25 * grain, smoothstep(0.35, 0.8, core));
+  var star = 0.0;
+  let seed = ${feed ? 'u32(floor(A.b.w))' : '0u'} * 31u;
+  let g = vec2i(floor(q / 22.0));
+  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
+    let c = g + vec2i(i, j);
+    if (hv(c, 21u + seed) < 0.55) {
+      let at = (vec2f(c) + vec2f(hv(c, 22u + seed), hv(c, 23u + seed))) * 22.0;
+      let o = q - at;
+      let rr = 3.2 + 2.2 * pow(hv(c, 24u + seed), 3.0);
+      star = max(star, 0.85 * smoothstep(1.0, 0.2, dot(o, o) / (rr * rr)));
+    }
+  } }
+  // A kick's wave lays the arms again as fine hard beads, which is where this light is brightest; they run together behind it.
+  let spark = smoothstep(0.45, 0.6, vn(q / 2.6 + 30.0, 15u + 7u * seed)) * 0.8 * smoothstep(0.12, 0.6, body);
+  let h = clamp(mix(max(laid, star * (1.0 - body)), spark, wave), F_HP, 0.85);
+  let here = textureLoad(src, p, 0);
+${feed ? `  // Slowly everywhere, fast under a kick's wave, and the open sky all at once on a snare.
+  let k = 2.2 + 30.0 * wave + 14.0 * A.b.z * (1.0 - body);
+  textureStore(dst, p, vec4f(mix(here.r, h, 1.0 - exp(-k * A.a.w)), here.gba));` : `  textureStore(dst, p, vec4f(h, 0.0, 0.0, 0.0));`}
+}`;
   return {
     // The film carried (see advect above): as many substeps as FILM_CARRY, or, planned, the colour's own.
     filmAdvect: advect(false),
@@ -307,6 +370,15 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       Clear Film control moved while a film is on the plate): more clear oil
       poured over the whole dish, or drawn off it.
     */
+    // TRIAL: the film laid as two spiral arms round a core. A.a = (thickness, arms, ·, ·).
+    filmArms: arms(false),
+    /*
+      TRIAL: fresh film fed to the arms all night, so the lace keeps tearing instead of
+      gathering into a few fat beads. A.a = (thickness, turn, seconds, dt), A.b = (radius of the
+      newest kick's wave, radius of the one before, snare 0..1, star seed); a radius under 0 is no wave.
+    */
+    filmFeed: arms(true),
+
     filmSplat: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
 @group(0) @binding(3) var dst: texture_storage_2d<rgba32float, write>;

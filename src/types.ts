@@ -666,6 +666,10 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    * where the film is whole, deeper where it is thick, and the holes show the
    * water's. On the black ground it is painted as the water's dye is.
    */
+  /** TRIAL: how the film is first laid: 0 flat and whole, 1 as two spiral arms round a core, already torn. */
+  clearFilmArms?: number;
+  clearFilmPulse?: number;
+  clearFilmStars?: number;
   clearFilmDye?: number;
   /** What one unit of the film's dye lets through (hex): the colour the lace takes at the dial's middle on a film thin enough to tear. */
   clearFilmDyeColor?: string;
@@ -1401,6 +1405,9 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   soapBreakdown: 0,         // off: all soap kept on the plate, as in a closed dish (PLAN 38c-3)
   alcoholBurst: 0,          // off: alcohol thins the liquid and pulls no tension, as every look had it (PLAN 42n-1)
   clearFilm: 0,             // no film: the owner judges the lace before any look lays one (judging.md)
+  clearFilmArms: 0,
+  clearFilmPulse: 0,
+  clearFilmStars: 0,
   clearFilmDye: 0,          // undyed: the film as every look has it, byte for byte (npm run lace, 8)
   clearFilmDyeColor: '#ffd21a', // a warm yellow, the owner's lace still's
   solutalBuoyancy: 0,

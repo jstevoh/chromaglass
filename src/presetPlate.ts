@@ -63,7 +63,7 @@ export function dyesOnPlate(n: number, journeyOn: boolean): number {
 export const PRESET_CONTRACTS: Record<string, number[]> = {
   'classic':            [20, 1, 17, 0, 7],   // a magenta water; orange, amber and yellow oil, and an icy-blue accent (38w-1: the references are nine tenths warm)
   'comet':              [17, 21, 20, 18, 16, 7],  // amber head, coral, magenta, ultramarine, teal and icy tail (28i-7: one pink hue on black)
-  'galaxy':             [7, 17, 18, 21, 20, 8],  // an ice-blue arm and a gold one (the seed's two arms are the first two), ultramarine, coral, magenta; 28i-7: blue-violet wisps read as Jellyfish Bloom
+  'galaxy':             [0, 2, 20, 10, 18, 1],  // TRIAL v4: yellow, hot pink, magenta, purple, ultramarine, orange
   'cyberpunk':          [2, 20, 10, 18, 7],       // hot pink, magenta, purple, ultramarine, ice: one neon arc (28i-7: lime and orange summed it to grey-teal)
   'acid-trip':          [18, 20, 2, 21, 6, 10],   // no amber: its one amber body was Solar Flare's look (28i-7)
   'bass-drop':          [4, 11, 20, 18, 9, 7],
@@ -105,7 +105,7 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   // The owner's lace still: a pale lavender wash, cobalt, coral, and icy blue as the cobalt's
   // accent. The yellow lace is the film's own dye, not one of these: a yellow in the water
   // under a yellow film laid an olive-black blot in the lab.
-  'saffron-lace':       [23, 9, 21, 7],
+  'saffron-lace':       [18, 17, 10, 20],  // TRIAL (Galaxy remake): ultramarine, amber, purple, magenta
   // Fully saturated sets only: white and graphite wash out fast under
   // subtractive mixing, and at this magnification the highlights and the
   // blacks come from the cell rings and lacing, not from the dye. The three
@@ -180,7 +180,7 @@ export const plainSeed = (id: string): readonly [number, number, number] => PLAI
 export const PRESET_INJECT_STYLES: Record<string, string[]> = {
   'classic':            ['drop'],
   'comet':              ['pour', 'streak'],
-  'galaxy':             ['spray', 'streak'],
+  'galaxy':             ['drop'],  // TRIAL
   'cyberpunk':          ['streak', 'splatter'],
   'acid-trip':          ['splatter', 'spray'],
   'bass-drop':          ['splatter', 'drop'],
@@ -251,7 +251,7 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   'classic':            ['oil', 'water', 'oil'],
   'comet':              ['syrup', 'glycerine'],
   // Points of light that must not feather at the edge, and are white anyway.
-  'galaxy':             ['water', 'milk'],
+  'galaxy':             ['water', 'glycerine'],  // TRIAL
   // Syrup is heavier than the water it is in, so it goes down the slope
   // while everything else drifts — which is what depth looks like.
   // Neon wants hard edges and punched holes, not a soft wash.

@@ -124,6 +124,9 @@ export interface GpuStepParams {
    * plate would be computed and never seen (PLAN 20b-5).
    */
   clearFilm?: number;
+  clearFilmArms?: number;
+  clearFilmPulse?: number;
+  clearFilmStars?: number;
   /** The dish's dust under the clear film: 1 in a show; 0 a clean dish, for a check. */
   filmDust?: number;
   /** Marangoni flow: liquid pulled away from where soap lowers the tension. */
