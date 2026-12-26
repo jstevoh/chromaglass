@@ -38,7 +38,9 @@
  *      shortcut (the back drawn sharp, or the whole wall blurred), and the
  *      back's edges soften as it goes deeper; and the box that fits best is
  *      backBoxPx's within KFIT where the back is seen alone (inside the
- *      front's black cells), so a size out by a quarter fails.
+ *      front's black cells). The fit leans small: a right plate reads 0.86 to
+ *      0.88 of the law (2026-12-25), so a box a tenth too small fails and one
+ *      must be about half as big again to fail the other way (47b-11j).
  *   F. Focus A racked Down by the depth swaps them: the front boxed, the back
  *      sharp, within LAW of the error of the unracked picture and of both
  *      layers boxed. The front is the one the racked head meets: its caustic
@@ -199,7 +201,7 @@ const UNDER_LAMP = {
     });
   },
 };
-const scene = async ({ N, SIZE, RACK_KNOB, law }) => {
+const scene = async ({ N, SIZE, RACK_KNOB, dz, law }) => {
   await lab.create(N, N);
   /*
     Foam Light ships with Satellites up (47b-8), a population stepped on
@@ -251,21 +253,25 @@ const scene = async ({ N, SIZE, RACK_KNOB, law }) => {
   const readLaw = async (lm) => {
     const stopped = (n) => ({ ...s, lightModel: lm, saturationBoost: (s.saturationBoost ?? 1.35) + 100 * n });
     const sl = { ...s, lightModel: lm }, su = stopped(1), sr = stopped(2);
+    // The two "shipped" ones are this build at its first stop, which multiplies the light by one: the shipped exposure, not a second build.
     const pictures = {
       shippedOne: await px({ ...sl, layerCount: 1 }, plain), shippedFlat: await px({ ...sl, backDepth: 0 }, back),
       first: await px({ ...su, layerCount: 1 }, plain),
-      one: await px({ ...su, layerCount: 1 }, plain), flat: await px({ ...su, backDepth: 0 }, back), deep: await px({ ...su }, back),
+      flat: await px({ ...su, backDepth: 0 }, back), deep: await px({ ...su }, back),
       deeper: await px({ ...su, backDepth: Math.min(1, su.backDepth * 1.6) }, back),
       // F's own four, a stop further down: the plate racked and not, then its front and its flat pair in focus with the caustic held at the racked plane.
       unracked: await px({ ...sr }, back), racked: await px({ ...sr, projFocusA: RACK_KNOB }, back),
     };
     const rack = globalThis.__rackSeen;
-    if (!(Math.abs(rack) > 1e-4)) throw new Error(`backfoam: the racked picture traced its caustic at a rack of ${rack}`);
+    // The plane is taken from the plate, so it is held to the law here: racked down by the depth and nothing else, or a wrong rack would be copied into the model.
+    if (!(Math.abs(rack + dz) < 1e-6)) throw new Error(`backfoam: the racked picture traced its caustic at a rack of ${rack}, not ${-dz}`);
     globalThis.__rackHeld = rack;
     try {
       pictures.rackedOne = await px({ ...sr, layerCount: 1 }, plain);
       pictures.rackedFlat = await px({ ...sr, backDepth: 0 }, back);
     } finally { globalThis.__rackHeld = undefined; }
+    // The front again, after everything else: the same as the first to the byte says the plate stood still, and that the held rack was let go.
+    pictures.one = await px({ ...su, layerCount: 1 }, plain);
     const out = {};
     for (const [k, p] of Object.entries(pictures)) out[k] = b64(p);
     // The front's own surface, as the Physical finish built it: a header, then four words a cell. Classic builds none and bends nothing.
@@ -284,7 +290,7 @@ const scene = async ({ N, SIZE, RACK_KNOB, law }) => {
 
 const draw = async (law, opts) => {
   const { page, close } = await openLab(opts);
-  try { return await page.evaluate(scene, { N, SIZE, RACK_KNOB, law }); } finally { await close(); }
+  try { return await page.evaluate(scene, { N, SIZE, RACK_KNOB, dz, law }); } finally { await close(); }
 };
 const out = PART === 'law' ? null : await draw(false);
 const before = PART === 'law' ? null : await draw(false, { plugins: [BEFORE], tag: 'before-backfoam' });
@@ -416,7 +422,7 @@ for (const [tag, coded] of lawPairs) {
     `as it ships flat ${(100 * shippedClip).toFixed(1)}%; channels at white under it: ${clipped.map(([k, c]) => `${k} ${c}`).join(', ')}`);
   // E's fit takes its black cells from the shipped picture and lays them on the stopped-down ones, so the under picture must be the shipped one
   // stopped down, not a dim speck, and the plate must not have moved between the page's first picture of it and its last. Asked here: the front's
-  // first stopped-down picture equals its second to the byte, and where the shipped front is mid-grey (40 to 200, nothing clipped, nothing in the
+  // stopped-down picture before all the others equals the one after them to the byte, and where the shipped front is mid-grey (40 to 200, nothing clipped, nothing in the
   // noise) the under one, through the finish the shipped one went through, follows it, correlation 0.98 or more, while as drawn it sits at a ratio
   // well under one and well over nothing.
   const uo = lumOf(pic.first);

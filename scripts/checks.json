@@ -4068,8 +4068,8 @@
       "name": "The back foam a layer down",
       "shard": "lab34",
       "run": "npm run backfoam -- --part=plate",
-      "minutes": 29,
-      "timeout": 40,
+      "minutes": 18,
+      "timeout": 30,
       "why": [
         "PLAN 47b-11 (lib/backDepth.ts, wgsl/plateDarkField.ts backRingLight, gpu/focus.ts), after",
         "the owner's macro foam films: the back plate as a deeper layer of the same beam under Dark",
@@ -4085,13 +4085,14 @@
       "name": "The back foam's lens law",
       "shard": "lab",
       "run": "npm run backfoam -- --part=law",
-      "minutes": 18,
-      "timeout": 30,
+      "minutes": 9,
+      "timeout": 20,
       "why": [
         "PLAN 47b-11, 47b-11h: the picture with the back a layer down is the sharp front plus the back",
         "boxed by the lamp's bar, within 0.75 of either shortcut's error; the box that fits best is the",
         "law's own size; Focus A racked Down by the depth swaps the sharp layer. Read with the light at",
-        "0.25 of the shipped before the grade, under white, with a line asking that nothing there is",
+        "0.25 of the shipped before the grade (0.1 for the racked pictures, whose front caustic is traced",
+        "to the racked plane and carries more light), under white, with a line asking that nothing there is",
         "white. Under the Physical finish the back is first traced through the front's own liquid by",
         "Snell's law (47b-11g), from the surface the plate built and water's and oil's measured indices."
       ]
