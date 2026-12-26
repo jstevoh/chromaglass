@@ -17,9 +17,11 @@
 //      "software" for one that asks for the software renderer by name (it
 //      compares two labs bit for bit, or reads a difference smaller than Metal
 //      repeats), "speed" for one that judges how fast something runs, whose
-//      bar belongs to the machine it was measured on. The first kind is held
-//      to the harness's own text by `npm run checks`; the second cannot be
-//      read from the code and is a person's word.
+//      bar belongs to the machine it was measured on, "pull request" for one
+//      that measures only on a pull request and passes unasked in a sweep, so
+//      two sweeps would say it agrees having drawn nothing. The first kind is
+//      held to the harness's own text by `npm run checks`; the other two
+//      cannot be read from the code and are a person's word.
 //   2. Every other lab check, on a night HOME_PARTS gives its part to a Mac,
 //      is drawn there AND on Linux. On the Mac it is on trial: its line begins
 //      with △, which none of the readers of a run's reds count (culprit.mjs,
@@ -42,9 +44,8 @@
 //
 // Two sweeps and not a week: Linux has already been green on these every night
 // for weeks, so what is unproved is the Mac alone, and while the repository is
-// private each night spent proving costs a full Linux lab. A night on which
-// both are red proves nothing either way and is passed over; one on which they
-// differ starts the count again.
+// private each night spent proving costs a full Linux lab. A red in either
+// place starts the count again, whatever the other said or did not say.
 //
 //   node scripts/labhomes.mjs --plan            (checks.yml; HOME_MAP and PARTS in the environment)
 //   npm run labhomes -- --agree [--back 14]     what the last sweeps say, check by check
@@ -56,11 +57,19 @@ import { LAB } from './labparts.mjs';
 
 const AGREED = fileURLToPath(new URL('./labagreed.json', import.meta.url));
 export const AGREE = 2;
-export const HOMES = ['software', 'speed'];
+export const HOMES = ['software', 'speed', 'pull request'];
 export const readAgreed = () => JSON.parse(readFileSync(AGREED, 'utf8')).checks;
 
 /** A lab check a Mac may draw. */
 export const movable = (c) => LAB.test(c.shard) && !c.home;
+
+/**
+ * A trial's own limit in minutes. One that hangs must not hold the part until
+ * the lock's 45 minutes end it, which is red and takes the agreed checks behind
+ * it along. So one with no timeout gets half as long again as Linux takes,
+ * which draws it some thirty times slower.
+ */
+export const trialLimit = (c) => c.timeout ?? Math.max(5, Math.ceil((c.minutes ?? 0) * 1.5));
 
 /** The home map (part → label) as an object; anything else is no Mac at all. */
 export function mapOf(text) {
@@ -138,8 +147,11 @@ export function answers(log) {
 /**
  * Which checks have agreed. `nights` newest first: { id, linux, mac }, each a
  * name → state map. For each movable check: the sweeps running in which both
- * places were green, back to the first that differed, and whether that is
- * enough. A night one place has no answer from is passed over.
+ * places were green, back to the first that was not, and whether that is
+ * enough. A night one place has no answer from is passed over only if the
+ * other was not red: once a check has moved Linux leaves it out, so the red
+ * that sends it back is the Mac's alone, and passing over it would have read
+ * the two greens behind it as an agreement and put it straight back.
  */
 export function agreement(checks, nights) {
   return checks.filter(movable).map((c) => {
@@ -148,9 +160,9 @@ export function agreement(checks, nights) {
     let bothRed = null;
     for (const n of nights) {
       const l = n.linux.get(c.name), m = n.mac.get(c.name);
-      if (!l || !m) continue;
-      if (l !== m) { differs = { id: n.id, linux: l, mac: m }; break; }
-      if (l === 'green') green.push(n.id); else bothRed ??= n.id;
+      if (l === 'red' && m === 'red') { bothRed = n.id; break; }
+      if (l === 'red' || m === 'red') { differs = { id: n.id, linux: l ?? 'not run', mac: m ?? 'not run' }; break; }
+      if (l && m) green.push(n.id);
     }
     return { name: c.name, shard: c.shard, green, differs, bothRed, agrees: green.length >= AGREE };
   });
@@ -176,14 +188,16 @@ async function agree() {
   const runs = (await api(`actions/workflows/sweep.yml/runs?branch=main&status=completed&per_page=${back}`)).workflow_runs ?? [];
   const nights = [];
   for (const r of runs) {
-    const jobs = await jobsOf(r.id);
+    // Every attempt: a red run again until it is green is not an agreement, so
+    // a job's red outlives its re-run's green below.
+    const jobs = await jobsOf(r.id, api, 'all');
     if (!jobs.some((j) => MAC_JOB.test(j.name))) continue;
     const n = { id: String(r.id), linux: new Map(), mac: new Map() };
     await pool(jobs.filter((j) => (LINUX_JOB.test(j.name) || MAC_JOB.test(j.name)) && j.started_at && j.conclusion !== 'skipped'), 6, async (j) => {
       let log = '';
       try { log = await jobLog(j.id); } catch { console.log(`${j.name} of sweep ${r.id}: its log could not be read, so its checks have no answer that night`); return; }
       const into = MAC_JOB.test(j.name) ? n.mac : n.linux;
-      for (const [k, v] of answers(log)) into.set(k, v);
+      for (const [k, v] of answers(log)) if (into.get(k) !== 'red') into.set(k, v);
     });
     nights.push(n);
   }
@@ -194,7 +208,7 @@ async function agree() {
   const fresh = open.filter((r) => r.agrees);
   console.log(`${nights.length} of the last ${runs.length} sweeps drew lab checks on a Mac. ${rows.length} checks may move: ${rows.length - open.length} have, ${fresh.length} agree now, ${open.length - fresh.length} not yet.`);
   for (const r of open.filter((x) => x.differs)) console.log(`  differs  ${r.name}: ${r.differs.linux} on Linux, ${r.differs.mac} on the Mac (sweep ${r.differs.id})${r.green.length ? `, ${r.green.length} green in both since` : ''}`);
-  for (const r of open.filter((x) => x.bothRed && !x.differs)) console.log(`  red in both  ${r.name} (sweep ${r.bothRed})`);
+  for (const r of open.filter((x) => x.bothRed)) console.log(`  red in both  ${r.name} (sweep ${r.bothRed})`);
   for (const r of fresh) console.log(`  agrees  ${r.name} (sweeps ${r.green.join(', ')})`);
   if (!process.argv.includes('--write') || !fresh.length) return;
   const file = JSON.parse(readFileSync(AGREED, 'utf8'));
@@ -235,7 +249,9 @@ export function labhomesSelftest(say, { man, softwareIn, workflow }) {
   say(part.every((x) => both.has(x)), 'and between them every check of the part runs');
   const alone = placeOf('lab2', part, { home: {}, onMac: false, agreed: A });
   say(alone.run === part && !alone.left.length, 'with no Mac tonight, Linux runs the whole part, the agreed check too');
-  say(placeOf('sound', [c('s', 'sound')], { home, onMac: false, agreed: { s: ['1', '2'] } }).run.length === 1, 'and a node part is untouched');
+  say([true, false].every((onMac) => placeOf('sound', [c('s', 'sound')], { home, onMac, agreed: { s: ['1', '2'] } }).run.length === 1), 'and a node part is untouched in both places');
+
+  say(trialLimit({ minutes: 12 }) === 18 && trialLimit({ minutes: 0.1 }) === 5 && trialLimit({ minutes: 12, timeout: 9 }) === 9 && man.checks.filter(movable).every((x) => trialLimit(x) < 45), 'a trial that hangs is ended before the lock\'s 45 minutes are up, by its own timeout or half as long again as Linux takes');
 
   const checks = [...part, c('d', 'lab3'), c('z', 'lab4', 'speed'), c('s', 'sound')];
   const p = plan({ home: { lab2: 'm', lab3: 'm', lab4: 'm', sound: 'm' }, parts: ['sound', 'lab2', 'lab3', 'lab4'], checks, agreed: { a: ['1', '2'], d: ['1', '2'] } });
@@ -258,6 +274,9 @@ export function labhomesSelftest(say, { man, softwareIn, workflow }) {
     ['the newest differs, agreed before', [N(3, g, r), N(2, g, g), N(1, g, g)], false],
     ['two since a difference', [N(4, g, g), N(3, g, g), N(2, r, g)], true],
     ['red in both, twice', [N(3, r, r), N(2, r, r)], false],
+    ['red in both between two greens', [N(3, g, g), N(2, r, r), N(1, g, g)], false],
+    ['moved, then red on the Mac with Linux leaving it out', [N(9, '', r), N(2, g, g), N(1, g, g)], false],
+    ['red on Linux on a night with no Mac, between two greens', [N(3, g, g), N(2, r), N(1, g, g)], false],
     ['a night the Mac did not run it between two that agree', [N(3, g, g), N(2, g), N(1, g, g)], true],
   ];
   const wrong = verdicts.filter(([, nights, want]) => agreement([c('a')], nights)[0].agrees !== want);
@@ -285,7 +304,8 @@ export function labhomesSelftest(say, { man, softwareIn, workflow }) {
   // checks.yml. Linux is told to leave a check out by the plan's own answer.
   const job = workflow.slice(workflow.indexOf('\n  lab-mac:'), workflow.indexOf('\n  measure-part:'));
   say(/HOME_MAP: \$\{\{ needs\.reach\.outputs\.lab \}\}\n +run: node scripts\/checks\.mjs --ci \$\{\{ matrix\.part \}\}/.test(workflow), 'checks.yml tells Linux what the Macs have from the plan, never from the sweep\'s own map');
-  say(/if: \$\{\{ github\.event_name != 'pull_request' && /.test(job) && /node scripts\/maclock\.mjs run --label "measure-\$PART" --priority film /.test(job) && /continue-on-error: \$\{\{ matrix\.trial \}\}/.test(job),
+  say(workflow.includes("\n      parts: ${{ steps.labs.outputs.parts || steps.reach.outputs.parts }}\n      macs: ${{ steps.labs.outputs.macs || '[]' }}\n      lab: ${{ steps.labs.outputs.lab || '{}' }}\n"), 'and where the plan failed there is no Mac: Linux has every part and leaves nothing out');
+  say(/if: \$\{\{ github\.event_name != 'pull_request' && /.test(job) && /node scripts\/maclock\.mjs run --label "measure-\$PART" --priority film /.test(job) && /continue-on-error: \$\{\{ matrix\.trial \}\}/.test(job) && /\n          LAB_ON_MAC: '1'\n/.test(job),
     'and the Macs\' lab job is never a pull request\'s, runs in the Mac\'s lock behind readings and shows, and cannot turn a run red while all of it is on trial');
 }
 

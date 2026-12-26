@@ -205,10 +205,11 @@ export async function api(path, raw = false) {
 // Every job of a run, page by page. A night with the lab's parts on Linux and
 // on a Mac (PLAN.md 50h-22) has about 120, and the API gives 100 at a time: a
 // red on the second page would have been a check that did not run.
-export async function jobsOf(id, get = api) {
+// `filter` 'all' is every attempt's jobs, and not each job's latest.
+export async function jobsOf(id, get = api, filter = 'latest') {
   const out = [];
   for (let page = 1; ; page++) {
-    const { jobs = [], total_count: total = 0 } = await get(`actions/runs/${id}/jobs?per_page=100&page=${page}`);
+    const { jobs = [], total_count: total = 0 } = await get(`actions/runs/${id}/jobs?filter=${filter}&per_page=100&page=${page}`);
     out.push(...jobs);
     if (jobs.length < 100 || out.length >= total) return out;
   }

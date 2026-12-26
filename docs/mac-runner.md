@@ -239,15 +239,16 @@ The value replaces the whole switch, so keep what is already there (`gh variable
   the Mac's is a line marked `△` and, when red, a warning.
 - **Reading the agreement.** After a night, `npm run labhomes -- --agree` reads the last fourteen
   sweeps and prints which checks agree now, which differ, and where. A check agrees when its last two
-  sweeps with an answer from both places are green in both. `--write` adds those to
+  sweeps with an answer from both places are green in both, with no red in either place since.
+  `--write` adds those to
   `scripts/labagreed.json`, which lands by pull request like any other change.
 - **After it has agreed**, Linux leaves the check out on a night a Mac has its part. A night the Mac
   is offline, held or not in the switch, Linux runs everything again, so turning the switch off
   loses no check.
 - **What never moves** is marked in `checks.json`: `"home": "software"`, a check that asks for the
-  software renderer by name (four), and `"home": "speed"`, one whose bar is a time that was set on
-  GitHub's machine (two). `npm run checks` holds the first mark to the harness's own text both ways.
-  The second is a person's word.
+  software renderer by name (five), `"home": "speed"`, one whose bar is a time that was set on
+  GitHub's machine (two), and `"home": "pull request"`, one that passes unasked in a sweep (one). `npm run checks` holds the first mark to the harness's own text both ways.
+  The other two are a person's word.
 - **What it costs the Mac.** The parts run one after another, each in the lock at a film's priority,
   so a reading or a show still goes first. The first runs of a part install the packages and Chromium.
   A Mac that goes away after the probe leaves its jobs in GitHub's queue, up to a day, and the sweep

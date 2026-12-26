@@ -218,8 +218,9 @@ nothing (the build step fails first).
   both places in two sweeps running, `npm run labhomes -- --agree --write` puts it in
   `scripts/labagreed.json` by pull request; from then the Mac's answer counts, and Linux leaves
   the check out on the nights a Mac has its part, only those. A check with `"home": "software"`
-  (it opens the software renderer by name) or `"home": "speed"` (its bar is a time) in
-  `checks.json` never leaves Linux: six of the 149.
+  (it opens the software renderer by name), `"home": "speed"` (its bar is a time) or
+  `"home": "pull request"` (a sweep never asks it) in `checks.json` never leaves Linux: eight of
+  the 149.
 - **Readings and show jobs go ahead of shards** (50h-10): `maclock run --priority
   show|reading` (or `CG_FILM_PRIORITY`) puts a job ahead of every waiting film and of the
   shard's next turn, never ahead of whoever holds the lock now. A shard gives a show job

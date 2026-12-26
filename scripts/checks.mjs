@@ -63,7 +63,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stayedFree } from './macdeploy.mjs';
 import { LAB, PART_ROOM, lane, laneBody, laneKey, laneShards, labpartsSelftest, packLab, partMinutes } from './labparts.mjs';
-import { HOMES, labhomesSelftest, mapOf, placeOf, readAgreed } from './labhomes.mjs';
+import { HOMES, labhomesSelftest, mapOf, placeOf, readAgreed, trialLimit } from './labhomes.mjs';
 import { prRoomWarning, prchecksSelftest } from './prchecks.mjs';
 import { treeOf, signalAll, leftovers, reap, blockPorts, describe } from './harnessreap.mjs';
 
@@ -666,14 +666,15 @@ const SITE_BUILD = { name: 'The site, built first', run: 'node node_modules/vite
 // `only`: the names of the checks to run (reach.mjs's Measure selection,
 // CHECKS_ONLY in the job), or null for all of them. The rest are named in a
 // notice, so a log never shows a check missing without saying it was left out.
-export async function runShard(shard, manifest = loadManifest(), only = process.env.CHECKS_ONLY ? JSON.parse(process.env.CHECKS_ONLY) : null, { reap: reapAfterRed = false, took = [] } = {}) {
+export async function runShard(shard, manifest = loadManifest(), only = process.env.CHECKS_ONLY ? JSON.parse(process.env.CHECKS_ONLY) : null, { reap: reapAfterRed = false, took = [], agreed = readAgreed() } = {}) {
   const all = manifest.checks.filter((c) => c.shard === shard);
   const asked = only ? all.filter((c) => only.includes(c.name)) : all;
   // A lab part drawn on one of the owner's Macs tonight is two jobs, here and
   // there, and each runs its own share (PLAN.md 50h-22, labhomes.mjs).
   const onMac = process.env.LAB_ON_MAC === '1';
-  const { run: list, left: elsewhere, trial } = placeOf(shard, asked, { home: mapOf(process.env.HOME_MAP), onMac, agreed: readAgreed() });
-  if (elsewhere.length) console.log(`::notice title=${escProp(`${shard}: ${elsewhere.length} checks left to ${onMac ? "GitHub's Linux" : "the owner's Mac"}`)}::${escData(`${onMac ? 'They ask for the software renderer or judge speed' : 'A Mac draws them in this run, and has agreed with Linux before'} (PLAN.md 50h-22): ${elsewhere.map((c) => c.name).join('; ')}`)}`);
+  const { run: mine, left: elsewhere, trial } = placeOf(shard, asked, { home: mapOf(process.env.HOME_MAP), onMac, agreed });
+  const list = mine.map((c) => (trial.has(c.name) ? { ...c, timeout: trialLimit(c) } : c));
+  if (elsewhere.length) console.log(`::notice title=${escProp(`${shard}: ${elsewhere.length} checks left to ${onMac ? "GitHub's Linux" : "the owner's Mac"}`)}::${escData(`${onMac ? 'Marked in checks.json to stay: the software renderer, a speed, or a pull request\'s' : 'A Mac draws them in this run, and has agreed with Linux before'} (PLAN.md 50h-22): ${elsewhere.map((c) => c.name).join('; ')}`)}`);
   if (only && asked.length < all.length) {
     const left = all.filter((c) => !asked.includes(c));
     console.log(`::notice title=${escProp(`${shard}: ${left.length} of ${all.length} checks left out`)}::${escData(`${process.env.GITHUB_EVENT_NAME === 'pull_request' ? 'They read no file this change is about, or wait for main\'s batched run (PLAN.md 19k-4, 19ak-20b)' : 'This change reaches no file they read (PLAN.md 19k-4)'}: ${left.map((c) => c.name).join('; ')}`)}`);
@@ -814,7 +815,15 @@ async function selftest() {
   // Where each lab check is drawn, Linux or a Mac (labhomes.mjs).
   labhomesSelftest(say, {
     man,
-    softwareIn: (c) => [...entryFiles(c.run, scripts)].some((f) => /openLab\(\{[^}]*\bsoftware: true/.test(fs.readFileSync(path.join(ROOT, f), 'utf8'))),
+    // `software: true`, or a `software` worked out from the command line: on
+    // unless `--gpu` (bubblewobble), or off unless `--software` (smear).
+    softwareIn: (c) => [...entryFiles(c.run, scripts)].some((f) => {
+      const text = fs.readFileSync(path.join(ROOT, f), 'utf8');
+      if (/openLab\(\{[^}]*\bsoftware: true/.test(text)) return true;
+      if (!/openLab\(\{[^}]*\bsoftware\s*[,}]/.test(text)) return false;
+      const command = [c.run, ...[...npmScriptsOf(c.run, scripts)].map((n) => scripts[n] ?? '')].join(' ');
+      return !/const software = process\.argv\.includes\('--software'\)/.test(text) || /--software\b/.test(command);
+    }),
     workflow: fs.readFileSync(path.join(ROOT, '.github/workflows/checks.yml'), 'utf8'),
   });
   // The workflow runs the manifest and nothing beside it. A harness written
@@ -1079,6 +1088,36 @@ async function selftest() {
   say(left === '', 'and it is ended with the check\'s group, so it holds no port for the next');
   say(!/other/.test(text), 'only the shard asked for runs');
   say(!/^\S*\s*(ok|FAIL)\s+(green|red|slow)/m.test(text), 'the runner\'s own lines never read as a harness\'s ok or FAIL line to flakes.mjs');
+
+  // A lab part on a Mac (50h-22), through the runner itself: an agreed red is
+  // the part's red, and a trial's is said and is not.
+  {
+    const lab = parseManifest(JSON.stringify({ shards: { measure: ['lab'], mac: ['x'] }, checks: [
+      { name: 'moved', shard: 'lab', minutes: 1, run: 'exit 3' },
+      { name: 'trying', shard: 'lab', minutes: 1, run: 'echo "FAIL a pixel"; exit 3' },
+      { name: 'stays', shard: 'lab', minutes: 1, home: 'software', run: 'echo drew in software' },
+      { name: 'n', shard: 'x', run: 'true' },
+    ] }));
+    const was = { LAB_ON_MAC: process.env.LAB_ON_MAC, HOME_MAP: process.env.HOME_MAP };
+    const go = async (env, agreed, only = null) => {
+      const out = [];
+      for (const k of Object.keys(was)) if (env[k] == null) delete process.env[k]; else process.env[k] = env[k];
+      process.stdout.write = (b) => { out.push(String(b)); return true; };
+      try { return { code: await runShard('lab', lab, only, { agreed }), text: out.join('') }; } finally {
+        process.stdout.write = write;
+        for (const [k, v] of Object.entries(was)) if (v == null) delete process.env[k]; else process.env[k] = v;
+      }
+    };
+    const A = { moved: ['1', '2'] };
+    const red = await go({ LAB_ON_MAC: '1' }, A);
+    say(red.code === 1 && /✗ moved, red/.test(red.text) && /△ trying, red/.test(red.text) && !/Run echo drew in software/.test(red.text), `on a Mac, a check that has agreed and is red there turns its part red (exit ${red.code}), beside one on trial, and the software one is left to Linux`);
+    const trial = await go({ LAB_ON_MAC: '1' }, {});
+    say(trial.code === 0 && /△ moved, red/.test(trial.text) && /::warning title=On trial on a Mac%3A trying::/.test(trial.text) && !/✗|::error/.test(trial.text), `and with nothing agreed the same two reds are warnings (exit ${trial.code})`);
+    const linux = await go({ HOME_MAP: '{"lab":"owner-mac-b"}' }, A);
+    say(linux.code === 1 && !/moved, red/.test(linux.text) && /✗ trying, red/.test(linux.text) && /✓ stays/.test(linux.text), 'while Linux that night runs the other two, and the red of the one on trial is its own');
+    const bare = await go({}, A);
+    say(/✗ moved, red/.test(bare.text), 'control: with no Mac tonight Linux runs the agreed one too');
+  }
 
   // The room line (19k-13): past it a shard warns and stays green; under it,
   // nothing. And each job's bound leaves a slow runner's setup (three

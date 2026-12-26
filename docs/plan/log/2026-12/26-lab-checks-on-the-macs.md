@@ -8,9 +8,14 @@ draws, since the bars were set on the software renderer.
 It takes lab parts now (`lab*` is all of them), and no check leaves Linux on trust. The parts pack
 themselves, so the rule is per check: a check runs in both places, on trial on the Mac, until it has been
 green in both in two sweeps running. Then its name goes in `scripts/labagreed.json` by pull request, the
-Mac's answer is the one that counts, and Linux leaves it out on a night a Mac has its part. Six checks never move:
-four open the software renderer by name, two are judged by a time. If all the others agree, 30 of the
-898 minutes stay on Linux (counted from each check's `minutes`).
+Mac's answer is the one that counts, and Linux leaves it out on a night a Mac has its part. Eight checks
+never move: five open the software renderer by name, two are judged by a time, one measures only on a
+pull request. If all the others agree, 33 of the 898 minutes stay on Linux (counted from each check's
+`minutes`).
+
+A review of the change found four ways a check could have been recorded as agreed on nothing: a red on
+the Mac alone was passed over, a software check was not marked, one that passes unasked in a sweep would
+have counted, and a red run again until green read as green. Each is closed and has its line.
 
 The sweep has over a hundred jobs with both, and `culprit` and `standingreds` read only the first
 hundred: they read every page now, and look for a lab check on the Mac's job after Linux's.

@@ -3562,6 +3562,7 @@
     {
       "name": "The look kept, against the pull request's base",
       "shard": "lab5",
+      "home": "pull request",
       "run": "node scripts/samelook.mjs",
       "minutes": 0.1,
       "always": true,
@@ -9976,6 +9977,7 @@
     {
       "name": "A merge and a pop carry the liquid",
       "shard": "lab51",
+      "home": "software",
       "run": "npm run bubblewobble",
       "minutes": 3,
       "timeout": 12,
