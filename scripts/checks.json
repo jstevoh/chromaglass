@@ -7114,6 +7114,16 @@
       ]
     },
     {
+      "name": "The looks' oil beads are dyed drops, and stand out no more than the circles did",
+      "shard": "lab",
+      "run": "npm run beadstand",
+      "minutes": 3,
+      "why": [
+        "Every look laid clear oil beads, which show only as thin empty circles; each bead's middle must",
+        "now be its own colour, and the crowd lighter on the eye than the circles it replaced (38h-16bq)."
+      ]
+    },
+    {
       "name": "The drop lens",
       "shard": "plate",
       "run": "npm run droplens",

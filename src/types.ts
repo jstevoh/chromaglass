@@ -1012,14 +1012,14 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    */
   deskBrightness: number;
   fingering: number;          // a press lifts into radial fingers (Saffman–Taylor, the unstable stroke); the press itself stays round (lib/squish.ts)
-  beads: number;              // oil beads: hundreds of small dark-rimmed droplets riding the flow
+  beads: number;              // oil beads: small drops of oil riding the flow
   /*
     How far the beads go from dark-rimmed rings to drops (PLAN.md batch 3):
     each its own colour from the look's palette, a lens over what is under it
     (no highlight: a plate lit from beneath shows transmitted light), walls
     pressed flat where drops crowd, droplets round the big ones, and a drop
-    that swallowed a smaller one still showing it. 0 is the rings exactly as they
-    were, so every look made before this is the same picture.
+    that swallowed a smaller one still showing it. 0 is clear oil: the projector
+    draws only its dark edge, an empty circle.
   */
   beadDrops: number;
   dishSpread: number;         // each layer its own dish, spread apart like three projectors on one screen
@@ -1695,10 +1695,12 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   // dish of it, which is hundreds of small dark-rimmed droplets — but this sat
   // at zero, so thirty of the thirty-two presets had none and the only hard
   // edges on those plates were the ones the dye happened to make. Low enough
-  // that a preset which wants a clean wash still reads as one; Fillmore asks
-  // for 0.8 when it wants a field of them.
-  beads: 0.18,
-  beadDrops: 0,             // rings: the look every preset was made with
+  // that a preset which wants a clean wash still reads as one. Was 0.18 of
+  // clear oil; see beadDrops.
+  beads: 0.08,
+  // Dyed, as a show's oil is. Clear drops read as empty circles (38h-16bq);
+  // dye gives them a body, so amounts are 0.45 of what they were.
+  beadDrops: 1,
   dishSpread: 0,
   cells: 0,
   markMix: 1,
