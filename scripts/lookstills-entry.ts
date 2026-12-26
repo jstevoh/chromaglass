@@ -49,7 +49,8 @@ import { VortexRingsLayer } from '../src/sim/vortexRingsLayer';
 import { RING_MAX_SEGMENTS, RING_SEGMENT_FLOATS } from '../src/gpu/ringDraw';
 import { stepPlateBubbles } from '../src/sim/speciesPoll';
 import { makeHandTilt, stepHandTilt, tipPlate } from '../src/lib/handTilt';
-import { HOLD_TILT, kickRock, lampRock, restingHand, rockPast, rockSwing, stepRock, swayAt } from '../src/lib/plateRock';
+import { HOLD_TILT, kickRock, lampRock, restingHand, rockPast, rockSwing, roomSway, stepRock, swayAt } from '../src/lib/plateRock';
+import { viewerShare } from '../src/lib/viewers';
 import type { AudioData } from '../src/hooks/useAudioAnalyzer';
 
 const EMPTY_BYTES = new Uint8Array(512);
@@ -492,10 +493,15 @@ const lookStillsApi = {
           );
           bassPressAt = areaHands.pressAt;
         }
+        // Closest Viewers' share, handed to the same three places the app's
+        // frame hands it (stepMusic's Bass Press, stepDish's rock and tip):
+        // without it a still asked for at Middle or Close was a picture of
+        // Far (PLAN 59-57i). 1 at Far, the default, so no still moves.
+        const room = viewerShare(stepSettings.closestViewers);
         fluid.pressBass(
           bassPressAt ? bassPressAt.x : 0,
           bassPressAt ? bassPressAt.y : 0,
-          bassPressAt ? bassPressAt.r : 1,
+          bassPressAt ? bassPressAt.r * room : 1,
           bassPressAt ? bassPressAt.depth : 0,
         );
 
@@ -525,9 +531,9 @@ const lookStillsApi = {
           const b01 = Math.min(1, audio.bass / 70);
           if (R > 0 && kick) kickRock(rock, b01, 1, Math.floor(simTime / BAND_STEP_S) % 16 < 8 ? 0 : 2, BAND_STEP_S * 16);
           stepRock(rock, dt);
-          const [swingX, swingY] = rockSwing(rock, R, ...swayAt(noise2D, simTime));
+          const [swingX, swingY] = rockSwing(rock, R, ...swayAt(noise2D, simTime), room);
           stepHandTilt(hand, { x: 0, y: 0, at: -10 }, simTime, stepSettings.plateTiltX, stepSettings.plateTiltY, dt);
-          tipPlate(fluid, hand, swingX, swingY);
+          tipPlate(fluid, hand, swingX, swingY, room);
           fluid.rockGain = rockPast(R);
           fluid.swingX = swingX;
           fluid.swingY = swingY;
@@ -712,7 +718,7 @@ const lookStillsApi = {
       const bubbleAmt = Math.max(0, Math.min(1, picSettings.bubbles ?? 0));
       const bubbleCount = bubbleAmt > 0 ? bubbles.pack() : 0;
       bubbleDebug = { count: Math.min(MAX_BUBBLES, bubbleCount), strength: bubbleAmt > 0 ? Math.min(0.9, 0.35 + bubbleAmt * 0.8) : 0 };
-      const [rockLx, rockLy] = lampRock(rock, picSettings.plateRock, picSettings.frameSway);
+      const [rockLx, rockLy] = lampRock(rock, picSettings.plateRock, roomSway(picSettings));
       const motion = Math.max(0, Math.min(1, picSettings.lampMotion ?? 0));
       const lx = 0.5 + noise2D(simTime * 0.021, 11.3) * 0.34 * motion + rockLx;
       const ly = 0.5 + noise2D(13.7, simTime * 0.017) * 0.34 * motion + rockLy;
