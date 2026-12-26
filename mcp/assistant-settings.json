@@ -248,6 +248,14 @@
   "learnable": true,
   "help": "Bubbles pull each other into rafts and stay apart longer before two become one. Halfway is nature; off, they ignore each other."
  },
+ "bubbleTint": {
+  "label": "Bubble Tint",
+  "min": 0,
+  "max": 1,
+  "section": "look",
+  "learnable": true,
+  "help": "How much dyed liquid a bubble leaves on the glass, so its white middle takes the color round it. Past 0.7, more than a real one leaves."
+ },
  "bubbles": {
   "label": "Bubbles",
   "min": 0,

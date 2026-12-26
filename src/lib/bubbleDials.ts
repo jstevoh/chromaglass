@@ -1,6 +1,6 @@
 /**
  * The dials of what bubbles do by themselves (PLAN 38h-20, 38h-21) and of the light
- * they bend (38h-16ap), in a file of their
+ * they bend (38h-16ap, 38h-16bk), in a file of their
  * own because `src/types.ts` is at the size a file may be, and beside the
  * physics rather than in it because the settings are read by scripts that run
  * TypeScript straight through node, where a module with imports of its own
@@ -23,8 +23,15 @@ export interface BubbleDialSettings {
    * projector's (`bubbleGlow.ts`).
    */
   bubbleGlow?: number;
+  /**
+   * Bubble Tint (PLAN 38h-16bk), 0 to 1, 0 as it was: how much of the dyed
+   * liquid a bubble that touches both glasses leaves on them, so its middle
+   * shows the lamp through that film and not the bare lamp. Up to 0.7 a real
+   * bubble could leave it; past that, more than any would (`bubbleTint.ts`).
+   */
+  bubbleTint?: number;
 }
 
 /** All off: the liquid gives up no gas, a bubble goes only where the liquid carries it and ignores its neighbours until they touch, as it always has,
-    and its bent light lands where the lens's focus on the liquid puts it. */
-export const BUBBLE_DIAL_DEFAULTS: Required<BubbleDialSettings> = { bubbleFizz: 0, bubbleDrift: 0, bubbleRaft: 0, bubbleGlow: 0 };
+    and its bent light lands where the lens's focus on the liquid puts it, and the glass inside it is wiped dry. */
+export const BUBBLE_DIAL_DEFAULTS: Required<BubbleDialSettings> = { bubbleFizz: 0, bubbleDrift: 0, bubbleRaft: 0, bubbleGlow: 0, bubbleTint: 0 };
