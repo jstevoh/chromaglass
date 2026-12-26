@@ -48,6 +48,7 @@ Part 3 of 6 of §19; it begins at 19aa-9; 19ak-3 to 19ak-34 are in `19-checks-bu
   read there is red for that alone (1.3 renders, 2.0 commits a second). Probably
   SwiftShader's GPU process going down under the plate's work at that rate; find which,
   before any app check leans on software WebGPU for its commits.
+  - 2026-12-25, #2272: on the app's page the cloud's software WebGPU loses the device about every nine   seconds, and the recovered stage then builds about 38 pipelines on the frame. Read beside a   lens change this looked like the lens's doing twice (at lens 3 and lens 8) before the timing   showed it was the loss. A timing of anything on the app's page in the cloud has to drop the   frames around a loss.
 - **19aa-15. A pull request's Measure part builds the site first when a full run would
   have (shipped 2026-11-07).** Story in `docs/plan-shipped.md` §19aa-15.
 - ~~**19aa-7. Startup's "moving for good no later than the old way" 7 of 192 (read 2026-10-25;
@@ -96,6 +97,8 @@ Part 3 of 6 of §19; it begins at 19aa-9; 19ak-3 to 19ak-34 are in `19-checks-bu
     - 2026-12-22, #1937: **19aa-7b audit (2026-12-22, no code changed)**: blocked on no existing check (PR #916 / `19ak-21` deleted `startup` 1b's assertion, leaving only a printed breakdown) and no cold-cache Mac reading (`STARTUP_COLD=1` clears `com.apple.metal` outside this workspace, and `maclock` is held by `owner-mac`); Claude Code either closing `19aa-7b` with dropped `19aa-7` or taking a cold `npm run startup` reading and writing a check with a target number clears it.
     - 2026-12-22, #2006: **19aa-7b audit (2026-12-22, no code changed)**: blocked on no existing check (PR #916 / `19ak-21` deleted `startup` 1b's assertion, leaving only a printed breakdown) and no cold-cache Mac reading (`STARTUP_COLD=1` clears `com.apple.metal` outside this workspace, and `maclock` is held by `owner-mac`); Claude Code either closing `19aa-7b` with dropped `19aa-7` or taking a cold `npm run startup` reading and writing a check with a target number clears it.
     - 2026-12-22, #2097: **19aa-7b audit (2026-12-22, no code changed)**: blocked on no existing check (PR #916 / `19ak-21` deleted `startup` 1b's assertion, leaving only a printed breakdown) and no cold-cache Mac reading (`STARTUP_COLD=1` clears `com.apple.metal` outside this workspace, and `maclock` is held by `owner-mac`); Claude Code either closing `19aa-7b` with dropped `19aa-7` or taking a cold `npm run startup` reading and writing a check with a target number clears it.
+    - 2026-12-22, #2272: **19aa-7b audit (2026-12-22, no code changed)**: blocked on no existing check (PR #916 / `19ak-21` deleted `startup` 1b's assertion, leaving only a printed breakdown) and no cold-cache Mac reading (`STARTUP_COLD=1` clears `com.apple.metal` outside this workspace, and `maclock` is held by `owner-mac`); Claude Code either closing `19aa-7b` with dropped `19aa-7` or taking a cold `npm run startup` reading and writing a check with a target number clears it.
+    - 2026-12-25, #2272: cause found (above): Chromium's delayed teardown of the previous page's compositor,   waiting on the GPU process. Close it under dropped 19aa-7 once the Mac reading   (needs/19aa-7b-holdtrace-mac.md) shows the same task under the Macs' stretch; if `--delay=3000`   leaves the silence at 1 s there, it stays open with that reading. Chromium's main branch has   since reworked this (`delayed_layer_tree_view_releaser.cc` holds the teardown until after the   first contentful paint), so a later browser may move the stretch again: reread with the tool   when the checks' browser is raised.
   - **19aa-7c. Read again 2026-11-07, when main's deploy for 1787a41 went red on it twice.**
     The 34 `open` shard runs of 11-05 to 11-07 (PRs and main) had 14 reds on this line, two
     in five, against 18 of 116 the week before; #661 had sat unmerged since 11-01.
@@ -114,6 +117,23 @@ Part 3 of 6 of §19; it begins at 19aa-9; 19ak-3 to 19ak-34 are in `19-checks-bu
     2.02, still red, so 7b is not a change to the check alone and stays open: the next step
     is what in the page's first second stretches four frames over 0.85 s after a fast device.
     Merged with 7a's fix in the same PR; judge on `npm run flakes` a week on as above.
+
+- **19aa-7e** (S, the owner's call, open): the startup check could open the show with Chromium's
+  teardown moved out of the opening (its launch asks for
+  `DelayLayerTreeViewDeletionOnLocalSwap:deletion_task_delay/1ms`, as `npm run holdtrace -- --delay=1`
+  does), so the held second is not in what it times. That would make its numbers steadier and
+  measure less of what a person who reloads meets. It is an input of the check, so it moves only
+  on the owner's own answer; left as it is unless asked.
+
+- **19aa-7f** (S, low, open): `src/components/songCaptionLayer.ts` clears a full-window 2D canvas
+  when it mounts with nothing to show. It cost nothing that could be measured in the trace
+  (`CanvasRenderingContext2D::FinalizeFrame` 0 ms), so this is tidiness, not the hold: lay the
+  canvas only when there is a caption.
+
+- **19aa-7g** (S, Claude, open): `npm run quick` read 8 of 8 green on this PR's first push while
+  `npm run ports` was red on it (the new tool had a bare port, now asked of `scripts/ports.mjs`).
+  The ports check is marked `always` in `scripts/checks.json` and runs on every diff in CI, and
+  `quick` does not run the `always` checks: it should run the ones a cloud session can.
 - **19aa-4. `deploygate.sh` keeps the token off curl's command line.** It passes
   `-H "Authorization: Bearer $GH_TOKEN"` as an argument (`scripts/deploygate.sh`, the `api()`
   helper), and the owner runs it locally with `GH_TOKEN=$(gh auth token)`, so any process
@@ -488,6 +508,7 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   (App, the props, `SectionCtx` and the object the panel builds).
   - 2026-12-22, #2006: 51 props remain on `SettingsPanelProps` (including `readTempo` and `spinBpm` pinned by   `scripts/panel.mjs`, plus `audio*`, `mark*`, `projector*`, and shared shell/section props). Grouping   `audio`, `mark`, and `projector` once 19ai-8b gives each domain a hook result, or moving `readTempo`/   `spinBpm` checks if desired, can finish the remainder.
   - 2026-12-22, #2097: 51 props remain on `SettingsPanelProps` (including `readTempo` and `spinBpm` pinned by   `scripts/panel.mjs`, plus `audio*`, `mark*`, `projector*`, and shared shell/section props). Grouping   `audio`, `mark`, and `projector` once 19ai-8b gives each domain a hook result, or moving `readTempo`/   `spinBpm` checks if desired, can finish the remainder.
+  - 2026-12-22, #2272: 51 props remain on `SettingsPanelProps` (including `readTempo` and `spinBpm` pinned by   `scripts/panel.mjs`, plus `audio*`, `mark*`, `projector*`, and shared shell/section props). Grouping   `audio`, `mark`, and `projector` once 19ai-8b gives each domain a hook result, or moving `readTempo`/   `spinBpm` checks if desired, can finish the remainder.
 - **19ai-5a. Open: watch what the ratchet costs a feature.** In the two weeks to 2026-10-28,
   App.tsx grew in 8 merged PRs, SettingsPanel.tsx in 8 and LiquidVisualizer.tsx in 7. Each
   such PR now has to move as many bytes out as it adds, wiring lines included. If that turns

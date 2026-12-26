@@ -48,3 +48,11 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   its blended value by its full depth in one tick. Crossfade the depths as 28j-1 does
   the patches, and add the same step-per-tick bar to `desk`.
   - 2026-12-18, #1746: `npm run desk` (`48/48 checks passed`), `npm run soundcords` (`all lines pass`),   `npm run musiccords` (`14 passed, 0 failed`), `npm run turntable` (`all passed`), `npm run   sanitize` (`14/14 checks passed`), `npm run panel` (`275/275 checks passed`), `npm run panelkinds`   (`21/21 panel-kind checks passed`), `npm run lint`, and `npm run sizes` all pass. A check line   for `audioMappings.rotation` crossfading in `scripts/desk.mjs` is queued in   `docs/plan/needs/28j-5-audio-mappings-desk-check.md`.
+- **28i-7i, open. Ferro Paint photographs dim since its warm neighbours.** — **Shipped** 2026-12-25, #2230 (`docs/plan/log/2026-12/25-9ag-front-lit.md`). Shot for the
+  webpage's grid (34a-2, `npm run landinglooks`, 1235 frames, Metal) on yellow, amber,
+  coral, hot pink and magenta, the card's luminance spread over a 32 × 32 view was 13.9
+  to 16.6, under `landinghero` 3's bar of 20, where the other twelve cards read 30 to 78:
+  a dark red dish, the ferrofluid's black on dye too thin to light it. The grid now
+  carries Magnet Garden in its place. The look wants its dye budget or its lamp looked
+  at on the Mac (filmed, since its gallery still passes), not a brighter photograph.
+  - 2026-12-25, #2230: Cleared by the same Ferro Paint dye brightening (`sd32` `67.4` against `20`); gallery and landing stills to be refreshed by the Mac film need.

@@ -209,6 +209,7 @@ lens-shaped drop, no shadow beside it.*
   - 2026-12-21, #1937: half done. Under two projectors B's layer now traces at B's own plane   (`wallDzB`); a projector source drawn again with its own Focus (`drawSource`) still reads   the main uniforms' header and falls back when its look Focus differs.
   - 2026-12-21, #2006: half done. Under two projectors B's layer now traces at B's own plane   (`wallDzB`); a projector source drawn again with its own Focus (`drawSource`) still reads   the main uniforms' header and falls back when its look Focus differs.
   - 2026-12-21, #2097: half done. Under two projectors B's layer now traces at B's own plane   (`wallDzB`); a projector source drawn again with its own Focus (`drawSource`) still reads   the main uniforms' header and falls back when its look Focus differs.
+  - 2026-12-21, #2272: half done. Under two projectors B's layer now traces at B's own plane   (`wallDzB`); a projector source drawn again with its own Focus (`drawSource`) still reads   the main uniforms' header and falls back when its look Focus differs.
 - **31s-2d. The trace's cost on the Air** (S). Off focus it adds, per layer, a ray pass over
   (m + 9)^2 vertices, 2 (m + 8)^2 triangles drawn and splatted (m = half the packed dye, at most
   512, so about 0.54 M triangles at grid 768) and two blur passes. Measure the frame on the Air at
@@ -236,6 +237,8 @@ lens-shaped drop, no shadow beside it.*
   - 2026-12-22, #2006: Check owed (Claude writes checks): a GPU ghost/isotropy check covering `lampBendAt`, `camLap` (azimuthal lobes + `camAir` mask + closeup `derived.w` combing at 768), and `pathLap` (`defocusShadow` fallback).
   - 2026-12-22, #2097: `npm run videolamp` waited 15 min on the Mac GPU queue behind `reelreader-mac-2`'s `test-mac` shard and deploy run `51048630285`'s `plate` shard, and was stopped per the queue rule. GPU harnesses owed once the Mac queue clears: `npm run wgsl`, `npm run videolamp`, `npm run camrelief`, `npm run flower`, `npm run macroview`, `npm run derive`, `npm run holeline`.
   - 2026-12-22, #2097: Check owed (Claude writes checks): a GPU ghost/isotropy check covering `lampBendAt`, `camLap` (azimuthal lobes + `camAir` mask + closeup `derived.w` combing at 768), and `pathLap` (`defocusShadow` fallback).
+  - 2026-12-22, #2272: `npm run videolamp` waited 15 min on the Mac GPU queue behind `reelreader-mac-2`'s `test-mac` shard and deploy run `51048630285`'s `plate` shard, and was stopped per the queue rule. GPU harnesses owed once the Mac queue clears: `npm run wgsl`, `npm run videolamp`, `npm run camrelief`, `npm run flower`, `npm run macroview`, `npm run derive`, `npm run holeline`.
+  - 2026-12-22, #2272: Check owed (Claude writes checks): a GPU ghost/isotropy check covering `lampBendAt`, `camLap` (azimuthal lobes + `camAir` mask + closeup `derived.w` combing at 768), and `pathLap` (`defocusShadow` fallback).
 
 - **31s-3a** (S, open): `lacing()` (`src/gpu/wgsl/plate/detail.ts`) still uses a 4-tap cross at `e = 3.0 / U.logicalGrid` (comment says "one solver cell") plus single-texel `decodeFluid` reads, `±12`-cell `fAhead`/`fBack`, `±6`-cell `bend`, and a 6–30-cell walk. Needs a ghost check and lacing-width retuning before shrinking `e` and averaging per cell.
 
@@ -244,6 +247,7 @@ lens-shaped drop, no shadow beside it.*
 - **31s-3d** (S, open): `blurAlpha` extreme fallback for `bTex > 4.16` (high Gooey × PostBlur on small windows with large grids, e.g. `640 px` at `grid 768`, where `bTex` reaches `12.0`): currently caps at a uniform 11×11 separable Gaussian spanning `±2.2 * sigma` (121 taps). Replacing it with a two-pass separable blur when `bTex > 4.16` would make even that extreme corner texel-dense and isotropic.
   - 2026-12-23, #2027: the fallback threshold moved from bTex 4.16 to 3.97 (a 2.5 sigma window instead of 2.2 sigma).
   - 2026-12-23, #2097: the fallback threshold moved from bTex 4.16 to 3.97 (a 2.5 sigma window instead of 2.2 sigma).
+  - 2026-12-23, #2272: the fallback threshold moved from bTex 4.16 to 3.97 (a 2.5 sigma window instead of 2.2 sigma).
 
 - **31s-3f** (S, open): no check reads `blurAlpha`'s shift-linearity on its own. 52-4b's backband reads it through the fringe. A node check that mirrors the wide branch and asserts that a ramp is kept within 1e-3 texel at sigma 0.3–4 would hold it directly. That check was owed for 31s-3b too.
 - **31s-4. Retune the looks on the traced light.** Now 31s-2 draws the plate off focus (and
@@ -254,6 +258,7 @@ lens-shaped drop, no shadow beside it.*
   - 2026-12-21, #1937: caustics now appear on every look whenever a head is racked; the retune on Mac   films should rack a head too, not only move the look's Focus.
   - 2026-12-21, #2006: caustics now appear on every look whenever a head is racked; the retune on Mac   films should rack a head too, not only move the look's Focus.
   - 2026-12-21, #2097: caustics now appear on every look whenever a head is racked; the retune on Mac   films should rack a head too, not only move the look's Focus.
+  - 2026-12-21, #2272: caustics now appear on every look whenever a head is racked; the retune on Mac   films should rack a head too, not only move the look's Focus.
 - **31s-6. Open, found on main's deploy of 2026-11-22 (ebfa3324): `npm run holeline` was
   calibrated on the stride-3 stencil 15g-15 replaced.** The dense slope (#933, `plateSlope.ts`,
   sigma 1.5 cells) reads a hole's rim about 1.6 to 2 cells wider than the Sobel did, so

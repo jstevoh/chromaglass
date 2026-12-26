@@ -54,6 +54,7 @@ landed on a red main.
   `fixes-main` still marks the fix. docs/ci.md and the header of `scripts/mainhold.mjs`
   say the same.
   - 2026-12-24, #2105: stands (the hold is news, not a gate). The hold is still read and printed (`npm run mainhold`, `hold.yml`'s log after each deploy) but is no longer a status on pull requests.
+  - 2026-12-24, #2272: stands (the hold is news, not a gate). The hold is still read and printed (`npm run mainhold`, `hold.yml`'s log after each deploy) but is no longer a status on pull requests.
 - **19am-3. Open: the same check line, not the same shard.** A shard holds dozens of
   lines, so two different flakes in `fifth` on two deploys hold main as if one check
   were red. The failing lines are in each red job's log (`FAIL` lines from checks.mjs);
@@ -126,6 +127,8 @@ What keeps it there is 19ap-1.
   as "nothing changed". Use `-mtime -N`. (The job lives in `~/cg-scratch/upkeep`, not in
   this repo; fixed there with this item.)
   - 2026-12-24, #2107: The job in `~/cg-scratch/upkeep` already uses `-mtime -N`.
+  - 2026-12-24, #2272: The job in `~/cg-scratch/upkeep` already uses `-mtime -N`.
+  - 2026-12-24, #2272: The feeder that makes the job folders is not in this repo. It falls back to `~/cg-scratch`   when the volume is not mounted.
 - **19ap-4. Open: deleted files can stay on the disk in Time Machine's local snapshots.**
   After the cleanup the free space fell back by tens of GB until a local snapshot taken
   that night was deleted (`tmutil listlocalsnapshots /`, `tmutil deletelocalsnapshots
@@ -136,6 +139,7 @@ What keeps it there is 19ap-1.
   second test (a recently written file under the folder, or the process list's working
   folders) could stand in for it.
   - 2026-12-24, #2107: Still open: an empty `lsof` still means the prune removes nothing.
+  - 2026-12-24, #2272: Still open: an empty `lsof` still means the prune removes nothing.
 - **19ap-6. Open: the lock does not check that the screen is awake and unlocked.** Found
   2026-12-12 on the MacBook Pro (13-native-6a-2a): its display slept and locked mid-afternoon,
   and nine timed `dawnplate --app` rows ran behind the lock screen with 0 frames each, which

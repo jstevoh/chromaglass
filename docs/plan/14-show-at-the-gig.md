@@ -384,14 +384,16 @@ the room's lights, a load-in card and the show kit `docs/rig-plan.md` (R4, R5, R
 the checks and the build §19.
 
 ## ~~14m. Anyone on the venue's network can drive the show~~
-- **14m-guest** (*proposed*, M; moved up by §36f, with a plate per performer): a **guest key**, now that the server has roles: a key
-  whose socket may only drop, blow and finger, rate-limited, in the palette's dyes, onto
-  a chosen plate, with a Guests level and a kill on the desk and the phone. A singer's
-  tablet, a second projectionist, or at a party the audience's phones through a QR code
-  on a card. *Measure:* `npm run showkey`: a guest socket's `patch` is dropped.
-  - 2026-12-22, #1937: audit (2026-12-22, no code changed): blocked on (1) `server/remote-server.js` keys, auth, roles, and security filtering belonging to Claude Code (`docs/handoff.md`, `.agents/rules/server.md`, and feed rules keep Antigravity out of auth, keys, and server security); (2) the named check (`npm run showkey`, `scripts/showkey.mjs`) having no guest-key case or `patch`-dropped assertion yet (only regular `controller` sockets using `SHOW_KEY`); and (3) wire/protocol shape changes in `src/lib/remoteProtocol.ts` and `/remote-info.json` between `server/` and `src/` for a `guest` role, guest key, chosen plate, Guests level, and kill control. Tracked in `docs/plan/needs/14m-guest-key-and-check.md`. A Claude Code implementation of the server role/key, protocol shape, and `scripts/showkey.mjs` guest check (or splitting the desk/phone UI once those land on `main`) clears `14m-guest`.
-  - 2026-12-22, #2006: audit (2026-12-22, no code changed): blocked on (1) `server/remote-server.js` keys, auth, roles, and security filtering belonging to Claude Code (`docs/handoff.md`, `.agents/rules/server.md`, and feed rules keep Antigravity out of auth, keys, and server security); (2) the named check (`npm run showkey`, `scripts/showkey.mjs`) having no guest-key case or `patch`-dropped assertion yet (only regular `controller` sockets using `SHOW_KEY`); and (3) wire/protocol shape changes in `src/lib/remoteProtocol.ts` and `/remote-info.json` between `server/` and `src/` for a `guest` role, guest key, chosen plate, Guests level, and kill control. Tracked in `docs/plan/needs/14m-guest-key-and-check.md`. A Claude Code implementation of the server role/key, protocol shape, and `scripts/showkey.mjs` guest check (or splitting the desk/phone UI once those land on `main`) clears `14m-guest`.
-  - 2026-12-22, #2097: audit (2026-12-22, no code changed): blocked on (1) `server/remote-server.js` keys, auth, roles, and security filtering belonging to Claude Code (`docs/handoff.md`, `.agents/rules/server.md`, and feed rules keep Antigravity out of auth, keys, and server security); (2) the named check (`npm run showkey`, `scripts/showkey.mjs`) having no guest-key case or `patch`-dropped assertion yet (only regular `controller` sockets using `SHOW_KEY`); and (3) wire/protocol shape changes in `src/lib/remoteProtocol.ts` and `/remote-info.json` between `server/` and `src/` for a `guest` role, guest key, chosen plate, Guests level, and kill control. Tracked in `docs/plan/needs/14m-guest-key-and-check.md`. A Claude Code implementation of the server role/key, protocol shape, and `scripts/showkey.mjs` guest check (or splitting the desk/phone UI once those land on `main`) clears `14m-guest`.
+- **14m-guest-2** (S): guests' dyes ignore a locked palette. A guest is offered all 24 dyes even when the desk has
+  locked the palette, so they can put a colour on the wall that the locked harmony left out. Their
+  dyes could follow the lock.
+
+- **14m-guest-3** (S): twelve guests share one address (the relay's own cap of sockets per address is sixteen). On a
+  venue's Wi-Fi every phone has its own; through the internet tunnel or a second router a whole
+  audience is one address and the thirteenth is told the plate is full.
+
+- **14m-guest-4** (M): a venue's own Wi-Fi often keeps guests from the laptop, since it keeps its users apart from each
+  other. Guests through the tunnel would need a guest-only path of their own.
 - **14m-tunnel** (S, the Mac): behind `npm run tunnel` the server counts each phone by
   `cf-connecting-ip`, so tunnel phones no longer share one address's caps and lock; but
   the upgrade's Origin check assumes the tunnel passes the phone's Host and Origin through
@@ -541,14 +543,52 @@ floor at any movement passed the three alone.
   back once the nine seconds are over; red if the card is missing, never drops, or covers more
   than its band.
 
-- **14g-1a** (S, Claude, open) the mean halves a feed that is on one input only (0.357 RMS was
-  0.178 after this change) and cancels two sides of opposite polarity. The auto gain covers the
-  first. If the hardware reading shows a quiet feed struggling, follow the louder side instead.
-
 - **14g-1b** (S, Claude, open) the interface moved to another USB socket while the app is closed:
   its id is new and WebKit hides names before the first capture, so it cannot be recognised and
   has to be picked from the list. Open the default input once to unlock the names, then match.
   Only for an interface with no serial number: the owner's has one and keeps its id on any socket.
 
-- **14g-1c** (S, Claude, open) the Sound panel says nothing of the input's sample rate, channel
-  count or clipping. After the hardware reading, show them on the desk and the phone.
+- **14r-10** (M, open): other looks put a drum on a light with no rise, and only Wax Glow has a check. Cyberpunk's
+  snare on Lamp Hotspot (0.55 deep: the mean light 0.90 times, a tenth or more changed over 38% of the picture), the
+  kick on Slit Flash in the slit looks (exposure up to 1.7 times at 0.5), Spark Field's hats on Side Light, Broken
+  Signal's kick on Glitch. Read each one's film for one-frame jumps, then hold them all with one check on the
+  picture and not on a setting.
+
+- **14r-11** (S, open): Flash Limit never runs in a film render (it draws with the default output), so a film can
+  hold flashes the show would have limited. And Flash Limit by design leaves one step a second alone, so it would
+  not have softened this one.
+
+- **14r-12** (S, open): a crash report a person saves while a harness has the app open is lost: a check's launch
+  saves to its own temporary folder (`SavedFiles.folder`) and the harness deletes it at the end. The owner's report
+  of this flicker is most likely gone that way. A report should outlive the launch, wherever a harness made it.
+
+- **14r-13** (S, open): the owner changed the lens and the projector went blank and "takes a while" to come back. Not
+  reproduced: classic to anamorphic and back on both walls, no dark frame, longest wait between captured frames
+  0.07 s. Not tried: other lenses, the Metal plate (both walls drew the page's plate), or a lens change with a song.
+
+- **14r-13b** (S, open, the MacBook Pro with a projector): every Lens Type changed on the real
+  wall, the first within seconds of launch (`docs/plan/needs/14r-13b-lens-wall-mbp.md`).
+
+- **14r-13c** (S, open): read the MacBook Pro's logs for 1:00 to 1:15 PM Pacific on 2026-12-24
+  (the app's own log, the projector trials' logs, the display's sleep and mode changes) and name
+  which event the owner saw. A read-only search was started from this PR's thread.
+
+- **14r-13d** (S, open): the glint and focus passes never compile their scene display on the
+  frame while the lean display is in its `behind` mode (`sceneDisplayFor`), and the app keeps
+  that mode, so after a prepare that timed out (30 s) with those displays unbuilt nothing ever
+  builds them and the two passes stay off for the session. Read in the code, not measured. The
+  projector lens deliberately does not copy that rule, for this reason.
+
+- **14r-13e** (S, open): a failed pipeline is remembered until `resetFailures()`, and the plate
+  falls back without saying so. A lens (or glint, or focus) that stays off because its pipeline
+  failed should say it once in the black box, so a report from a show names it.
+
+- **14r-14** (S, open): with the wall up, a film's render shows the wall each picture twice (586 to 600 of about 1195
+  readings equal the one before, both walls). Not known: whether the live show does it too.
+
+- **14r-15** (S, fixed here): any gated cord's reading dropped in one step at a softer hit during a harder one's fall
+  (`CordGate`). Seen on the projector as the 6.2% fall above.
+
+- **14ae-4b** (S, Claude, open) `npm run soundwords` is red on main (971c002, 15/16): its click on
+  Record options is taken by the open settings panel, so the run stops there and the checks after
+  it never run.

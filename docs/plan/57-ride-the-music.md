@@ -19,6 +19,8 @@ the music, as on a real show, with the physics real and no whole-frame motion fr
   - 2026-12-22, #2006: a duel says which of two takes people prefer, not whether either rides its sound; the   beat-lock measure is still wanted.
   - 2026-12-22, #2097: a duel says which of two takes people prefer, not whether either rides its sound; the   beat-lock measure is still wanted.
   - 2026-12-24, #2100: `npm run beatlock` is in the repository, with its known answers. Still owed: a run on   the MacBook Pro over the looks as shipped and a bar a look from its spread, and the measure as   a read in reelreader (sent there as a gap).
+  - 2026-12-22, #2272: a duel says which of two takes people prefer, not whether either rides its sound; the   beat-lock measure is still wanted.
+  - 2026-12-24, #2272: `npm run beatlock` is in the repository, with its known answers. Still owed: a run on   the MacBook Pro over the looks as shipped and a bar a look from its spread, and the measure as   a read in reelreader (sent there as a gap).
 
 - **57-4a** (S, open): `beatlock` cannot follow a slide past 2 pixels a frame at 160 wide (it says
   how much of a film is past that); a coarse pass first would.
@@ -78,3 +80,5 @@ the music, as on a real show, with the physics real and no whole-frame motion fr
   takes). Find what churns Classic between the kicks (its pours, Turbulence, the stir, the
   convection) and which of it is not a real projectionist's dish; the beat cannot read over it.
   - 2026-12-24, #2136: Once `docs/plan/needs/57-19-classicbeat-mac.md` runs on a free GPU, choose the real-physics fix from `--ablate` (likely crisp `GlassPress` down/up timing on Classic without breaking `glassfilm`/`classichand`, resolving the duplicate `areaPress` gate overlap, and removing the unintended `0.38` `mid -> turbulenceScale` stir cord laid when `prepBeatLooks` raised `audioImpact` before `layStirCords`), add real red-on-main / green-after bars to `scripts/classicbeat.mjs`, verify `--check-silent` shows 0 differing pixels, and run `classicdish` and `classichand`.
+  - 2026-12-24, #2272: Once `docs/plan/needs/57-19-classicbeat-mac.md` runs on a free GPU, choose the real-physics fix from `--ablate` (likely crisp `GlassPress` down/up timing on Classic without breaking `glassfilm`/`classichand`, resolving the duplicate `areaPress` gate overlap, and removing the unintended `0.38` `mid -> turbulenceScale` stir cord laid when `prepBeatLooks` raised `audioImpact` before `layStirCords`), add real red-on-main / green-after bars to `scripts/classicbeat.mjs`, verify `--check-silent` shows 0 differing pixels, and run `classicdish` and `classichand`.
+  - 2026-12-25, #2272: Classic on a kick, difference median 3.84, between beats 3.16, on the kick 4.92; without   beatSqueeze 0.40, without areaPress 2.97, without plateCurve 6.58. Club 3.43, without beatSqueeze 0.21.

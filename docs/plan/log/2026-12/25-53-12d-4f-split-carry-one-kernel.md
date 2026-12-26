@@ -101,8 +101,8 @@ some ask for kernels they did not wait for): both are the rules 53-12d-4e is ope
   `stirSource`, `stirFlow`, `hsLiftSource`, `hsLiftRelax`; Galaxy `stirSource`, `stirFlow`, `hsLiftRelax`; Cyberpunk
   `surfaceWrite`, blit, `hsLiftSource`, `hsLiftRelax`; Acid Trip blit, `hsLiftSource`, `hsLiftRelax`; Bass Drop blit,
   `stirSource`, `stirFlow`, `hsLiftRelax`. Waited for and asked for by none: the air's splat, `mixUpdate`, `filmAdvect`.
-- Tried for the software cost and dropped: loading both textures always (110 against 86 ms), one branch
+- **53-12d-4f**: tried for the software cost and dropped: loading both textures always (110 against 86 ms), one branch
   at the top with a copy of the work for each substep (123 against about 70), splitting once in a pass
   beforehand (`encode` allows no more passes a step: 193 of 193), and a WGSL `override` (two pipelines again).
   Not tried: reading the 13 to 20 distinct cells a cell needs once, in place of about 60 loads.
-- The opening has one pipeline of room under the bar again.
+- **53-12d-4**: the opening has one pipeline of room under the bar again.

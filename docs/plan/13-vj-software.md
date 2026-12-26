@@ -246,10 +246,12 @@ picks it up in its next build. `detectTier()` already reads Electron as the
   back (inferred from the sizes, not read from the code). Part of 54r-0e's show after sleep. The
   plate-fed wall (13-native-1h, in its own pull request) reads its screen's size live; whether that
   also cures the page-fed one is unread.
+  - 2026-12-24, #2272: it is not the display sleep. The page-fed wall slows by itself with the displays awake,   and the governor's steps down are not given back. It is the way back on the day and not the default, so   it stays open at a lower place.
 
 - **13-native-1q** (S, open, read before 13-native-1h closes): the way back on the day, the page's
   plate with the web view's wall, steps itself to 1920x1080 and solver 384 on the 30 Hz link and on
   the 60 Hz one, so the link's rate is not the cause. What it is stepping down for is unread.
+  - 2026-12-24, #2272: the same slowdown is what the ladder steps down for: the page's frames go from 120 to   about 75 a second without the governor having moved. What slows them is still unread.
 
 - **13-native-1r** (S, open): in both 30 Hz launches with a black wall the app ended by itself after 39
   to 45 s, exit 0 and nothing said; the two 60 Hz ones were still up when the kit closed them. The kit
@@ -268,7 +270,110 @@ picks it up in its next build. `detectTier()` already reads Electron as the
 - **13-native-1u** (S, open): another app's window over the show window on the laptop froze the wall:
   no frame in 1,201 refreshes, the last one staying on the projector (seen once, page plate with the
   Metal wall). The same family as 13-native-6b-22, macOS starving a covered window.
+  - 2026-12-25, #2272: stays open: measured, not fixed. The check exists and passes where the freeze   does not happen; see 13-native-1u-a for the reading that decides the repair.
+  - 2026-12-25, #2317: the covered show has the same answer now if it ever needs one, since the ask   looks at whether a frame came and not at why it did not.
+
+- **13-native-1u-a** (S, Claude, open) the freeze is still unexplained. Read the covered check on the
+  MacBook Pro, on its own screen and with the projector (the needs file). The decision the reading
+  makes: if the page-fed wall's animation frames and sent frames fall away under the cover while the
+  helper-fed wall keeps presenting, the cause is that nothing asks the page for a frame from the
+  wall's side (13-native-1u-b); if both stop, read the display links before anything is written.
+  - 2026-12-25, #2272: the MacBook Pro's own-screen reading is taken (above). Only the reading with   the projector as its own screen is left.
+
+- **13-native-1u-b** (S, Claude, open) a page-fed Metal wall has no clock of its own: the page's
+  frame task posts each frame to it (`src/lib/metalProjector.ts`) and the wall only receives, so
+  whatever stops the page's animation frames stops the wall on its last frame with nothing said.
+  The helper-fed wall asks for frames on its own refresh (`PlateClock`). The repair to write once a
+  reading shows the stop: on the page-fed wall's refresh, when nothing has arrived for about two
+  refreshes, the app asks the page for a frame (`window.__chromaglassFrame`), one ask outstanding at
+  most, the rule a core struct beside `PlateClock` with known answers. Not written here: unproven.
+
+- **13-native-1u-c** (S, Claude, open) a cover with a title bar and a shadow does not make macOS
+  count the window under it as covered (`occlusionState` kept `.visible`, readings 1 and 1b). Any
+  check that means "covered by another app" must read that state, not assume it.
+
+- **13-native-1u-d** (S, Claude, open) for 6 to 21 s after the wall opens it takes in about 10
+  frames a second of the 60 on offer, then jumps to all of them (the page-fed wall) or climbs (the
+  helper-fed one). Seen in every reading on the Air; the first two readings' reds were this. Cause
+  unread.
+
+- **13-native-1u-e** (S, Claude, open) on the Air the wall shows a new frame on about half its
+  refreshes, covered or not: 243 to 281 new frames of about 479 taken in over 8 s, the rest repeats,
+  whether fed by the page or the helper, mirrored or on its own screen. The family of 13-native-1h-2n.
+
+- **13-native-1u-f** (S, Claude, open) on the Air with a 3840 x 2160 screen of its own the helper's
+  plate hands the wall 35 to 50 frames a second of 60 and drifts down over two minutes, so the
+  covered check's helper arm never reaches its steady rate there and reads red at the warm-up. The
+  check is right to stop (a baseline that moves judges nothing); the rate at that size is the fault.
+
+- **13-native-1u-g** (S, Claude, open) the covered check has never been seen red on a Mac for the
+  fault itself, only on made readings. The control to run once: a debug-only switch that leaves
+  out `KeepDrawing` for one launch, under which the page-fed arm's covered lines should go red with
+  the page's animation frames near nothing. Until then a green says the wall kept its counts, and
+  that the check can see the freeze is argued from its known answers, not shown.
+
+- **13-native-1u-h** (S, Claude, open) the wall's "presented" is counted when the GPU finishes the
+  frame (`native/metal/CGMetalWall.mm`, the command buffer's completed handler), not when the
+  screen showed it. A wall whose frames finish and never reach the glass would read as live in this
+  check and every other that reads the count. The reading to add: the drawable's presented handler
+  with a time above zero. Not the freeze reported (that one sent nothing), so not done here.
+
+- **13-native-1u-i** (S, Antigravity, open) the gate part of the app run asks the system for a free
+  port (`freePort` in `scripts/macshell-gate.mjs`) and starts the show server on it, and the server
+  opens its HTTPS door at that port plus 443 (`server/remote-server.js`). A free port in the top 443
+  of the range puts the door past 65535 and the server dies at `listen`: reading 4 drew 65304, the
+  door came to 65747, and "the gate part ran to its end" was the run's one red line. About one run
+  in forty on a Mac, whose free ports run from 49152 to 65535. The repair is the check's: ask again
+  while the port is above 65092, or hand the server `HTTPS_PORT=0`. Not the cover and not the app,
+  so not done here.
+
+- **13-native-1u-j** (S, Claude, open) on the MacBook Pro the page-fed wall's feed dips to about
+  30 a second in seconds 4 to 8 of the CLEAR phase, before any cover, in both runs: taken in 120 119
+  120 90 31 38 32 43, then 120 121 120 90 29 32 41 78, while the page's animation frames stayed about
+  125 a second. The dip pulls the clear baseline to 74.3 and 78.8 a second, so the 80% bar under the
+  cover is about 60 a second on a 120 Hz screen, looser than meant. The cause has not been read. The
+  repair is a longer settle before the clear phase, or a baseline from the steady seconds, with no
+  bar lowered.
 
 - **13-native-3a-4** (S, open): in one launch of a dry run on the laptop's own screen the system sound
   tap said it was running and made no callback in about 80 s; the launch two minutes later made 6,926.
   In the 60 Hz run the web view's arm counted 0 too, cause not read.
+
+- **13-native-film-1g** (S, Claude, open): the music's song position (`useMusicIntelligence.ts` `positionNow()`) reads `performance.now`, so a song show's cues in a stepped film follow the wall. Put it on `showNow()`.
+
+- **13-native-film-1h** (S, Claude, open): plateWorker's readings interval (50 ms, `setInterval`) and its `now = () => performance.now()` stamp the page's readings by the wall in a stepped film; harmless to the picture, wrong for a reading taken from one.
+
+- **13-native-film-1i** (S, Claude, open): the desk's own film beside the plate (FilmFollow) still follows the wall in a stepped film; only the plate's `--film` picture is stepped.
+
+- **13-native-film-1j** (S, Claude, open): a press held on a pad (usePadHits) and App.tsx's ride flush throttle time themselves by the wall; a stepped film of a played show would hold them for wall time, not film time.
+
+- **13-native-9c-sound-e** (S, Claude, open) a belt for the show: the encoder could refuse, and
+  count in its state, any sample that is not a finite number before it reaches the AAC encoder,
+  so one bad sample from any source (a film's sound, a future reader) never silences a set.
+
+- **13-native-1w** (S, open): Show mode cannot stop macOS installing an update by itself in the
+  middle of a show, nor turn down the alert sound. The menu could at least say when an automatic
+  install is waiting.
+
+- **13-native-1x** (S, open): Do Not Disturb is told from another Focus by its English name. On a Mac
+  in another language one that was on already goes off after the show. And a Focus that gave way is
+  asked about when the switch ends the show, not when a crash does.
+
+- **13-train-9** (S, open): the smoke run on a held native build cannot get past the sign-in screen,
+  so the plate and the wall are read only while the owner is at the Mac. 1.3.3392 opened and quit
+  cleanly and its picture was never seen. The packing check already draws a look through the packed
+  helper; what is missing is the packed app's own window, on a real Mac, with a check-only way past
+  sign-in that no shipped copy can use.
+
+- **13-native-1y** (S, Mac): with the laptop's panel free and two outside screens copying each
+  other, the Projector menu says "The projector is showing a copy of this screen". It is a copy of
+  the other outside screen, and the room does not see the desks. Older than this change.
+
+- **13-native-1h-2o** (S, Claude, open) on the Air the engine draws half the wall each way, 960 x
+  540 under a 1080p wall as well as 1920 x 1080 under a 4K one. Half is the lowest share the stage's
+  ladder has (`stageLadder` in `src/lib/platform.ts`), and `src/engine/README.md` says a new
+  ladder keeps the rung it was on, so a wall that shrinks from 4K to 1080p would start at a
+  quarter of its pixels although it has four times less to draw. That is read from the code, not
+  measured: nobody has read the governor's rung in this run. To do: print the rung beside the
+  canvas in the reading, time how long the 1080p wall takes to climb, and if it does not, open a
+  changed stage at the share its own size allows. The Air's 4K rate itself is 13-native-1u-f.

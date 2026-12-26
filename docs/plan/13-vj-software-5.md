@@ -87,6 +87,7 @@ network):
     - 2026-12-19, #1937: the native app now writes why it quit or crashed (39e above); the Electron half   stays as it is, fixes-only. The first-launch exit on /Applications was never seen again.
     - 2026-12-19, #2006: the native app now writes why it quit or crashed (39e above); the Electron half   stays as it is, fixes-only. The first-launch exit on /Applications was never seen again.
     - 2026-12-19, #2097: the native app now writes why it quit or crashed (39e above); the Electron half   stays as it is, fixes-only. The first-launch exit on /Applications was never seen again.
+    - 2026-12-19, #2272: the native app now writes why it quit or crashed (39e above); the Electron half   stays as it is, fixes-only. The first-launch exit on /Applications was never seen again.
   - **13-sync** (asked 2026-10-25): the app's storage is its own, so Pro looks saved
     on the site were not in it. Shipped as **23.18** (cloud sync for Pro, its own PR);
     the one-file-at-a-time move below is what Free and Home still have.
@@ -163,6 +164,8 @@ is therefore: WGSL stays the engine; Metal finishes the frame, in a plain librar
   third arm, and reelreader's structure read of a filmed closeup against native pixels.
   - 2026-12-19, #2097: not started this week; it slips past the Metal move. The temporal scaler needs the   solver's velocity as a motion-vector texture beside the colour, a second field out of the   engine (engine-seam work), and a jitter the plate does not have. The spatial path above is the   one it would replace, and its timing split is where its arm would read.
   - 2026-12-19, #2097: MetalFX on macOS 26+ also does frame interpolation. The Not-doing list rules   interpolation out for films (it invents motion); whether the live plate on a 120 Hz screen may   use it is the owner's call: `docs/plan/needs/13.8b-frame-interpolation-owner.md`.
+  - 2026-12-19, #2272: not started this week; it slips past the Metal move. The temporal scaler needs the   solver's velocity as a motion-vector texture beside the colour, a second field out of the   engine (engine-seam work), and a jitter the plate does not have. The spatial path above is the   one it would replace, and its timing split is where its arm would read.
+  - 2026-12-19, #2272: MetalFX on macOS 26+ also does frame interpolation. The Not-doing list rules   interpolation out for films (it invents motion); whether the live plate on a 120 Hz screen may   use it is the owner's call: `docs/plan/needs/13.8b-frame-interpolation-owner.md`.
 - **13.8c Hardware ray tracing and the denoiser, on the owner's new Mac.** The spike read
   hardware ray tracing of a single heightfield as a wash against the ray-march on the M4
   (6.2 against 7.8 ms at one ray a pixel) and the denoiser at 18.7 ms, too slow there. Both
@@ -184,6 +187,8 @@ is therefore: WGSL stays the engine; Metal finishes the frame, in a plain librar
 - **13-train-2** *(S)* A script for the smoke run on a held release: download the drafts, run the
   packed Electron app (`npm run soak -- --packaged`), and an update round trip from the draft's
   `latest-mac.yml` through `CHROMAGLASS_UPDATE_FEED` on a local server, printing ok/FAIL per line.
+  - 2026-12-25, #2272: (note): a packed app stops at sign-in, and no plate draws before it, so   `npm run plateseen` on a release build reads `no report` or `not showing` until the owner has   signed in. That is the true reading, and it now says which: the smoke step should use it in place   of a screenshot, after the sign-in.
+  - 2026-12-25, #2272: the hand-run steps this script should hold are the five lines above, in that order.
 
 - **13-train-3** *(S)* The native app's half of that round trip waits on 13-native-4e (an update
   round trip proven on a real Mac): there is no tested way yet to point an installed native app at a
@@ -206,23 +211,21 @@ is therefore: WGSL stays the engine; Metal finishes the frame, in a plain librar
   music, press and landing). Hosting stores files by hash, so the second copy should cost no
   upload time; if deploys slow, serve /latest/'s copies of those folders from the root instead.
 
-- **13-native-film-1f** (M, Claude, open): a stepped film from the native app runs at the page-mode wall's rate, 8.4 Hz on the MacBook Pro (the same slow page plate as 13-native-6b-22; `--app` holds about 119 fps there). A 10 s take costs about 3 min; a 60 s YouTube film would cost about 16. Films want either that fix or a stepped path that asks frames as fast as the helper draws them instead of on the wall's refresh.
-
-- **13-native-film-1c** (S, Claude, open): a page's automations (tours, timed looks, `?look=` journeys) still run on the wall's clock, so a stepped film of one is not stepped. Put them on `showNow()`.
-
 - **13-native-film-1d** (M, Claude, open): a stepped take has no sound. Sound for a film would be the track rendered at the film's clock, not the Mac's live sound.
   - 2026-12-23, #2041: answered for Song films by appfilm (59-24, the draft this builds on),   which muxes the track at the film's clock. A stepped `nativefilm` take stays silent by design:   in a stepped take the plate hears nothing live, so there is no live sound to mux, and a fake   mux of the wall clock's sound would not line up with the stepped picture.
   - 2026-12-23, #2039: (a stepped take has no sound) is not this work: the take and stream's sound are another thread's (13-native-9 area). 54i-14's process list must not change what `onSamples` hands the recorder without that thread.
   - 2026-12-23, #2097: answered for Song films by appfilm (59-24, the draft this builds on),   which muxes the track at the film's clock. A stepped `nativefilm` take stays silent by design:   in a stepped take the plate hears nothing live, so there is no live sound to mux, and a fake   mux of the wall clock's sound would not line up with the stepped picture.
   - 2026-12-23, #2097: (a stepped take has no sound) is not this work: the take and stream's sound are another thread's (13-native-9 area). 54i-14's process list must not change what `onSamples` hands the recorder without that thread.
-
-- **13-native-film-1e** (S, Claude, open): `--film` pictures (the page's own film frames) are still timed by the app, not stepped.
+  - 2026-12-23, #2272: answered for Song films by appfilm (59-24, the draft this builds on),   which muxes the track at the film's clock. A stepped `nativefilm` take stays silent by design:   in a stepped take the plate hears nothing live, so there is no live sound to mux, and a fake   mux of the wall clock's sound would not line up with the stepped picture.
+  - 2026-12-23, #2272: Sound is lane A's (thread "Stream and record from the Metal plate with sound"), not this PR.
+  - 2026-12-23, #2272: (a stepped take has no sound) is not this work: the take and stream's sound are another thread's (13-native-9 area). 54i-14's process list must not change what `onSamples` hands the recorder without that thread.
 
 - **13-native-film-2** (M, Claude, open): HDR, Display P3 channel films from the native app's engine-side take (YouTube
   takes HDR uploads); the website's loops stay SDR.
   - 2026-12-23, #1989: HDR, P3 YouTube films can start from `npm run nativefilm` takes.
   - 2026-12-23, #2006: HDR, P3 YouTube films can start from `npm run nativefilm` takes.
   - 2026-12-23, #2097: HDR, P3 YouTube films can start from `npm run nativefilm` takes.
+  - 2026-12-23, #2272: HDR, P3 YouTube films can start from `npm run nativefilm` takes.
 
 - **13-native-film-3** (S, Claude, open): `jitter` and `smooth` readings in the native app, so launch pacing numbers are
   the native app's, not Chromium's.
@@ -231,3 +234,4 @@ is therefore: WGSL stays the engine; Metal finishes the frame, in a plain librar
   and SDR takes of 13-native-9), so a recorded show is silent.
   - 2026-12-23, #2066: all three record takes now carry a stereo AAC track, so 9f looks fixed; keep it   open until a take from the Record button is heard.
   - 2026-12-23, #2097: all three record takes now carry a stereo AAC track, so 9f looks fixed; keep it   open until a take from the Record button is heard.
+  - 2026-12-23, #2272: all three record takes now carry a stereo AAC track, so 9f looks fixed; keep it   open until a take from the Record button is heard.

@@ -668,3 +668,28 @@ Found on the way:
   be answered for itself. Record and the stream do not ask it (13-native-5: the plate's
   canvas and the page's own sound graph), so only filming a window is left here.
   - 2026-12-23, #2046: ships as code; its MacBook Pro reading is owed (13-native-3e-b).
+- **13-native-9c-sound-d** — **Shipped** 2026-12-24, #2272 (`docs/plan/log/2026-12/24-13-native-9c-sound-d.md`). (S, Claude, shipped here) the stream's resampler made a NaN about one
+  chunk in 130 when the sound's rate and the encoder's differ (the native app's worklet road),
+  and the native stream's AAC went silent; the next start is now the counting loop's own end.
+
+- **13-native-1v** — **Shipped** 2026-12-24, #2272 (`docs/plan/log/2026-12/24-show-mode.md`). (M, Mac): the native app has a Show mode: Do Not Disturb on, Night Shift held
+  off, hot corners parked, the projector, sound and charger read out, and everything put back
+  after a switch-off, a quit, a crash or a power cut.
+
+- **13-native-1i** — **Shipped** 2026-12-24, #2272 (`docs/plan/log/2026-12/24-unknown-projector.md`). (M, Mac): the native app copes with a projector nobody has met: a Projector
+  menu that says what the cable agreed on, puts the show on the wall, stops mirroring, swaps the
+  desks and the show, picks the wall's screen and offers one smoother mode on a slow link. Tried
+  on one real projector (4K, 60 Hz); 720p, 4:3 and 16:10 ones only as modes of that one or made up.
+
+- **13-native-1j** — **Shipped** 2026-12-25, #2289 (`docs/plan/log/2026-12/25-projector-menu-names.md`). (S, open): with the desks on the projector, the Projector menu's first line
+  names the laptop's panel (it is where the show is), above the swap. True, but it may read oddly
+  in a hurry.
+  - 2026-12-25, #2289: shipped. The real menu with a projector that came up as the main screen is   still owed: `docs/plan/needs/13-native-1j-menu-names-mbp.md`.
+
+- **13-native-1k** — **Shipped** 2026-12-25, #2289 (`docs/plan/log/2026-12/25-projector-menu-names.md`). (S, open): a mirrored projector shows whatever the laptop shows, so a film or a
+  check run while macOS mirrors still lands on the wall. The app cannot keep off a copy; the
+  Projector menu's Stop Mirroring is the way out. A build from before this change does not know the
+  switch either.
+  - 2026-12-25, #2289: shipped as a warning. The app still cannot keep off a mirrored projector; a   trial, a film or a check run while macOS mirrors is seen by the room until Stop Mirroring.
+
+- **13-train-10** — **Shipped** 2026-12-25, #2306 (`docs/plan/log/2026-12/25-hosting-storage-each-deploy.md`). Old copies pile up again after a clean-up, as every merge adds one. A lasting answer is a release limit in Firebase's console (Hosting, Release History, Release storage settings) or a clean-up in each deploy; both delete without asking, so the owner picks.

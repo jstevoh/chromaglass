@@ -65,9 +65,25 @@ if the candidate fails its soak.
   tried once.
 
 #### 54r-0c. The stand-by card played by the app itself (shipped 2026-11-29, asked by the owner the same day)
-- **54r-0c-2** (open, S): the card on the wall and the projector window too (today it is on the
-  stream only; an in-room show would want it there), and Stand by for the owner's assistant
-  (`show_action` in `mcp/chromaglass-mcp.js` and the relay's list in `server/assistant.js`).
+- **54r-0c-2b** (open, S): what a video layer over a 4K Metal wall costs in frames is not read. The
+  plate goes on being presented under the card, so the show should come back at full rate, but the
+  seconds while the card is up have no number on the show Mac
+  (`docs/plan/needs/54r-0c-2-card-on-the-wall.md`).
+
+- **54r-0c-2c** (open, S): `macshell`'s ambient TV line was red on the Air in that run: 22 frames
+  drawn and 30 of 120 offers turned away, where the bar wants 45 turned away. `main` was not read
+  beside it, so whether this is the Air drawing too slowly to be offered enough, or a fault, is not
+  known. Nothing here touches the ambient setting or the draw gate.
+
+- **54r-0c-2d** (new, S): at 1280×800 the plate drops 36 px on Setup and is 36 px shorter than on
+  Perform (356,222 550×234 against 356,186 550×270), so it jumps when the tab is changed. By
+  reading, not by bisecting: the Stand by button (54r-0c-2) made Setup's plate bar one button too
+  wide for one row there, and it wraps. `npm run layout` is red on it, 107/108, on main as well as here, with the same numbers;
+  layout runs only in the nightly sweep, so that change's own checks could not say so.
+
+- **54r-0c-2e** (new, S): a second press of Stand By inside the moment the card takes to start asks for
+  it up again rather than down, because "up" is read once the card is playing. By reading, not
+  reproduced; a third press puts it right.
 - **54r-0c-3** (open, owner): try Stand by once in rehearsal 1 (12-01) on the real service, on
   and off twice, and read `audioQueue` and `avSkewSeconds` after each switch.
 
@@ -99,6 +115,7 @@ candidate; no runner, agent-lane or rays work on the new Mac on its hold days; n
 upgrade after bring-up; no second destination on the night; no change to the live store or
 the licence Worker that week; Record is not used beside the stream until 13-recmem lands
 (the service's archive is the recording).
+  - 2026-12-25, #2272: the rehearsal's try of Stand by should be made in the room as well as on the stream.
 
 ### 54r-0b. The launch show, 2027-01-19: the first show in the native Mac app (the owner, 2026-11-29; the date 2026-12-17)
 
@@ -187,16 +204,12 @@ The Mac app, phones and TVs (54n), selling (54p), the plan itself (54h), the ide
 owner's tests, what is not being done and the sources are in
 `54-gig-instrument-product-2.md`.
 
-- **54i-2c** (S, Claude, open) *Drive the app's own path.* Nothing yet drives useMidi's `ev.at` →
-  usePadHits → the worker's `at` → `releaseHeld` at the frame head in a browser: `inputstamp`
-  runs the two halves in node. A deploy check that sends a stamped note through the MIDI bridge
-  hook at Input Delay 80 and reads the frame it lands on, with a `--break` that drops `at` in useMidi.
-
 - **54n-1b** (S, open): **The way back.** A Mac below 26 stays on Electron, but nothing
   takes a Mac on 26 back to Electron if the native app is bad. A release of Electron with a
   higher version than the native app's would not reach it (the native app has its own feed);
   the way back is a native release, or a page on the site with the last Electron download.
   - 2026-12-24, #2097: group C, the parity rows a show does not play on, out of the set until the shows   are played: 54n-1b, 54n-1c, 54n-1d, 54n-2b, 54n-2d, 54n-6, 54n-7, 54n-8b, 54n-11d, 54n-11e,   54n-11i, 54n-11j, 54n-11k and 54n-13b. The family key left the N line; 54n-4, 54n-11f,   54n-11g and 54n-11h stay in N by their own ids, and 54n-2 stays through tier S.
+  - 2026-12-24, #2272: group C, the parity rows a show does not play on, out of the set until the shows   are played: 54n-1b, 54n-1c, 54n-1d, 54n-2b, 54n-2d, 54n-6, 54n-7, 54n-8b, 54n-11d, 54n-11e,   54n-11i, 54n-11j, 54n-11k and 54n-13b. The family key left the N line; 54n-4, 54n-11f,   54n-11g and 54n-11h stay in N by their own ids, and 54n-2 stays through tier S.
 
 - **54n-1c** (S, open): **The held Mac shown on the profile card.** The state carries `held`
   (the reason) and `handover`; `MacAppCard` does not show them yet, so a held Mac learns why
@@ -224,6 +237,7 @@ owner's tests, what is not being done and the sources are in
   - 2026-12-19, #1937: rows 3 and 21 now have their checks written; row 3 waits on the Mac reading.
   - 2026-12-19, #2006: rows 3 and 21 now have their checks written; row 3 waits on the Mac reading.
   - 2026-12-19, #2097: rows 3 and 21 now have their checks written; row 3 waits on the Mac reading.
+  - 2026-12-19, #2272: rows 3 and 21 now have their checks written; row 3 waits on the Mac reading.
 
 - **54i-12b** (S, open): the readable and guidenames lines and the Mac phone/layout run, in
   docs/plan/needs/54i-12b-guide-readable.md.
@@ -234,6 +248,9 @@ owner's tests, what is not being done and the sources are in
   - 2026-12-22, #2006: (2026-12-22, no code changed): blocked on the owner's decision in `docs/plan/needs/54i-12b-guide-readable.md` ("should `stageMode` survive Back with no `laterWrites` stamp? If yes, add `'stageMode'` to `SETUP_KEYS` (`src/lib/lookFade.ts`) and `SETUP` (`scripts/rowfade.mjs`)"); `stageMode` is currently in `RIG_KEYS` (`src/lib/lookFade.ts:49`), and editing `scripts/rowfade.mjs` is a check change. The other two parts already ran: the `readable` and `guidenames` check lines shipped by #1847 (`e9bae721d`), and the Mac runs are recorded in `22-air-readings.md` (#1888, Air at `801eea047`: `layout` 106/106, `phone` 495/496) and `22-mbp-readings.md` (MBP at `4506f10`: `phone` 601/602), both hitting the same single `44k-10b` failure in `scripts/phoneEarRecord.mjs:163` (`"portrait: with the microphone on, Recalibrate room listens to the room again"`, `"Waiting for audio"`). The owner's yes/no on `stageMode` surviving Back (plus a Claude Code update to `scripts/rowfade.mjs` if yes) and resolving the `phoneEarRecord.mjs:163` macOS failure clear it.
   - 2026-12-21, #2097: readable's line counts the judged elements inside each panel (gig card, symptoms,   track), not the whole page, so a panel that opens empty fails. guidenames' symptom-page floor is   7 of today's 8 paths.
   - 2026-12-22, #2097: (2026-12-22, no code changed): blocked on the owner's decision in `docs/plan/needs/54i-12b-guide-readable.md` ("should `stageMode` survive Back with no `laterWrites` stamp? If yes, add `'stageMode'` to `SETUP_KEYS` (`src/lib/lookFade.ts`) and `SETUP` (`scripts/rowfade.mjs`)"); `stageMode` is currently in `RIG_KEYS` (`src/lib/lookFade.ts:49`), and editing `scripts/rowfade.mjs` is a check change. The other two parts already ran: the `readable` and `guidenames` check lines shipped by #1847 (`e9bae721d`), and the Mac runs are recorded in `22-air-readings.md` (#1888, Air at `801eea047`: `layout` 106/106, `phone` 495/496) and `22-mbp-readings.md` (MBP at `4506f10`: `phone` 601/602), both hitting the same single `44k-10b` failure in `scripts/phoneEarRecord.mjs:163` (`"portrait: with the microphone on, Recalibrate room listens to the room again"`, `"Waiting for audio"`). The owner's yes/no on `stageMode` surviving Back (plus a Claude Code update to `scripts/rowfade.mjs` if yes) and resolving the `phoneEarRecord.mjs:163` macOS failure clear it.
+  - 2026-12-21, #2272: readable's line counts the judged elements inside each panel (gig card, symptoms,   track), not the whole page, so a panel that opens empty fails. guidenames' symptom-page floor is   7 of today's 8 paths.
+  - 2026-12-22, #2272: (2026-12-22, no code changed): blocked on the owner's decision in `docs/plan/needs/54i-12b-guide-readable.md` ("should `stageMode` survive Back with no `laterWrites` stamp? If yes, add `'stageMode'` to `SETUP_KEYS` (`src/lib/lookFade.ts`) and `SETUP` (`scripts/rowfade.mjs`)"); `stageMode` is currently in `RIG_KEYS` (`src/lib/lookFade.ts:49`), and editing `scripts/rowfade.mjs` is a check change. The other two parts already ran: the `readable` and `guidenames` check lines shipped by #1847 (`e9bae721d`), and the Mac runs are recorded in `22-air-readings.md` (#1888, Air at `801eea047`: `layout` 106/106, `phone` 495/496) and `22-mbp-readings.md` (MBP at `4506f10`: `phone` 601/602), both hitting the same single `44k-10b` failure in `scripts/phoneEarRecord.mjs:163` (`"portrait: with the microphone on, Recalibrate room listens to the room again"`, `"Waiting for audio"`). The owner's yes/no on `stageMode` surviving Back (plus a Claude Code update to `scripts/rowfade.mjs` if yes) and resolving the `phoneEarRecord.mjs:163` macOS failure clear it.
+  - 2026-12-25, #2272: phone 1 FAIL (portrait plate keeps 66%, bar 67); layout 106 of 108 (zoom chip outside   the plate at 1024).
 
 - **54i-11b** (S, open): `CueRow` (src/components/ui/index.tsx) carries the live/next shape
   cues but is rendered nowhere, so no check can see it: use it or remove it.
@@ -242,6 +259,7 @@ owner's tests, what is not being done and the sources are in
   `RemoteControl.tsx` sends its `patch` with no time of its own, so `stampHand` stamps it when it
   is sent; `send(message, at?)` already takes a touch event's `timeStamp` (54i-2g). Pass it, and
   add the patch to the stamped sends `npm run touchtime` lists.
+  - 2026-12-25, #2272: `RemoteControl.tsx` still sends `{ type: 'patch', settings: partial }` with no   event `at` argument, so `touchtime` part 4 verifies the send-time wiring (`RIDE_MESSAGES` equals   `['patch']`, `stampHand` stamps it, and `patch` calls `send`) while allowing an optional second   argument once `54i-2d-touch` passes the fader touch's `e.timeStamp`.
 
 - **54i-2d-mixed** (S, Claude, open) *A phone patch with more than numbers lands on arrival.*
   A tile that sets a toggle or a pick beside a number goes whole through the 50 ms batch, numbers
@@ -270,10 +288,6 @@ owner's tests, what is not being done and the sources are in
   from a real schedule from the packet alone; the MBP reading in
   `docs/plan/needs/54i-2e-osc-ahead-mbp.md` says whether real senders do this.
 
-- **54i-2e-cap** (S, Claude, idea) Past `OSC_HELD_MAX` held messages a tagged one lands at
-  arrival; no line drives that path yet (remotestamp only bounds the constant). A line that sends
-  257 tagged messages and reads the 257th's arrival would.
-
 - **54i-13e-stalls-b** (S, Claude, idea): a 40 ms stall still slips now and then at the MacBook
   Pro's steps when the jitter is 5 ms or more: 82 of 16240 at 512 frames and 6 at 768 over sixteen
   starts within a packet (17 of 1015 at the worst), 8 and 7 of 1015 with each stall up to half a second late (section
@@ -291,6 +305,7 @@ owner's tests, what is not being done and the sources are in
 
 - **54r-1n-a** the soak runs from source at the release's commit, not the packed release (the check
   key is CI-only); a packed-app soak needs a check door in a signed build.
+  - 2026-12-25, #2285: Not touched. A soak of the packed app needs a check door in a signed build, which is the   native app's code and outside the soak scripts.
 
 - **54r-1n-c** the Measure parts' bound in checks.yml is 35 minutes, not 25, from 12-23: GitHub's
   Linux runners ran every check about 1.7 times slower from the first step (lint 42 s for 31,
@@ -304,17 +319,16 @@ owner's tests, what is not being done and the sources are in
   between the plate and the stream in one run. Write the page rows each minute and add a stream-off
   switch.
 
-- **54r-1n-e** (S, open): `heap` and `vmmap` on WebContent pause the page for seconds, and the soak
-  reads that as frame and gap FAILs (minutes 75, 90 and 178 tonight). Say so in nativesoak's help and
-  have the soak mark the minutes a probe ran, so a probe never fails a soak that should pass.
-
 - **54i-13** (L, Claude Mac, open): **The ear on the audio thread, in Swift.** Compute the ear's bands, flux and onsets on the tap's own queue with vDSP (the same 2048-sample window, the same 17 onset detectors of 54i-3c, the same ChromaEar of 54i-3f) and write `ear` lines straight to the Dawn helper, as Fingers.swift writes `fingers` (13-native-6b-4). The page's ear stays for the web and the phone and is held back while the Swift ear is live, as 13-native-6b-15 holds the 10/s ear back now. Pieces, in order: **54i-13a** (S) stamp first: carry the tap's host time on every `system-audio-pcm` packet and on every `ear` line, and print the tap-to-helper age (min / median / p95 ms) in the helper's readback, so the chain above is measured before anything is moved; **54i-13b** (M) the Swift ear core in ShellCore with a known answer: `cgshell-probe ear` reads the same streams `scripts/eargcchroma.mjs` uses and its bands and onsets agree with the JS ear (onset times within one hop, band levels within 1%, a disagreement line like eargc's); **54i-13c** (M) wire it: the tap queue feeds the Swift ear at 256-frame packets, `ear` lines go to the helper with their host time, the page's port ear is held back. Pass mark for the whole item: on the MacBook Pro, a click track through the tap, tap-to-helper age before (54i-13a's reading) and after, median and p95, printed in the PR; the plate's onset response to the same click lands no later than before on every reading. Dye and physics do not change: only when the ear hears.
   - 2026-12-23, #2097: For 54i-13b, compare Swift's `EarHopReader` / `AudioFeatures` / `ChromaEar` output against `scripts/fixtures/ear/*.json`. Durations of `kick-hats` (1.8 s), `held-chord` (1.4 s), `sine-sweep` (2.2 s), `white-noise` (1.0 s), and `silence-hit` (3.5 s) are sized so every file keeps full-precision doubles for bands, all 17 flux values, slow-hop chroma, and onsets strictly under `npm run sizes`'s 100 KB limit as plain JSON (5 s of `white-noise` with 17 flux values exceeds 400 KB in full-precision JSON). `silence-hit` uses `scripts/onsettime.mjs`'s second-difference high-passed hat so the `hats` onset detector is exercised alongside `kick` and `snare`.
+  - 2026-12-23, #2272: For 54i-13b, compare Swift's `EarHopReader` / `AudioFeatures` / `ChromaEar` output against `scripts/fixtures/ear/*.json`. Durations of `kick-hats` (1.8 s), `held-chord` (1.4 s), `sine-sweep` (2.2 s), `white-noise` (1.0 s), and `silence-hit` (3.5 s) are sized so every file keeps full-precision doubles for bands, all 17 flux values, slow-hop chroma, and onsets strictly under `npm run sizes`'s 100 KB limit as plain JSON (5 s of `white-noise` with 17 flux values exceeds 400 KB in full-precision JSON). `silence-hit` uses `scripts/onsettime.mjs`'s second-difference high-passed hat so the `hats` onset detector is exercised alongside `kick` and `snare`.
 
 - **54i-14** (M, Claude Mac, open): **Hear one app, or everything but ChromaGlass.** The tap hears every process, ChromaGlass's own music and cue sounds included, so a track the app plays is heard twice (from its file read and again from the tap). Build the tap from a process list instead: `CATapDescription(stereoMixdownOfProcesses:)` for one app picked by bundle id (Ableton Live, Spotify, Music, a browser), and `stereoGlobalTapButExcludeProcesses:` with ChromaGlass's own process for "everything else"; the list comes from `kAudioHardwarePropertyProcessObjectList` and each process's `kAudioProcessPropertyBundleID` and `kAudioProcessPropertyIsRunningOutput`. A picker in the Sound panel and on the phone's Sound page (apps playing sound now, then the rest); the choice saves by bundle id and comes back when the app reopens. Pass mark: `cgshell-probe tapone` plays 440 Hz from one process and 660 Hz from another, taps one, and the tapped stream's spectrum holds its own tone at least 40 dB above the other's; the same with "everything but ChromaGlass" while ChromaGlass plays a third tone. The picker on the phone is **54i-14b** (S, Antigravity once the bridge word is fixed): the list arrives as a word the phone can read without the Mac (fixture), so the phone half and its `npm run phone` lines can be built in the cloud.
 
 - **54i-15** (L, Claude Mac, open): **Every input of an interface, each its own ear.** Read the interface natively (an AUHAL input unit or AVAudioEngine on the chosen device, all its channels at the device's own rate) instead of the web view's one mono `getUserMedia` track, and run one ear per chosen channel or pair (kick mic on 1, vocal on 2, a stereo keyboard on 3/4). Each ear's bands drive what the owner maps it to in the Sound panel (a channel's onsets to one stir, its level to one dye, its pitch to one hue), the main ear being the sum as now. Phone: the channel map is readable and switchable from the phone's Sound page. Pass mark: a probe that feeds a made 8-channel device (an aggregate of the tap, or BlackHole 16ch if installed) with a different tone burst on each channel and reads each channel's ear: every burst lands on its own channel's onsets and nowhere else (crosstalk under -40 dB), plus a MacBook Pro reading with a real interface. Depends on 54i-13b (one ear per channel is only cheap in Swift).
   - 2026-12-24, #2130: (each interface channel an ear of its own) still needs its native half; this only   stops input 2 being lost.
+  - 2026-12-24, #2272: (each interface channel an ear of its own) still needs its native half; this only   stops input 2 being lost.
+  - 2026-12-25, #2272: more than two channels still means the first two; the native multichannel path is that item.
 
 - **54i-16** (M, Claude Mac + Antigravity, open): **Cues and the song follower on the sound's own clock.** With 54i-13a's host time on every packet, the page can tell when a sound happened, not when its packet arrived: map host time to the AudioContext's clock (`getOutputTimestamp` paired against the packet stream, refitted each second), and let the song follower and cue triggers that listen to the system tap (8e, 17-series) read that time instead of the arrival. The Mac half is 54i-13a; the page half (**54i-16b**, S, Antigravity) is node-testable: a harness that feeds packets with known host times and a jittered arrival (0 to 40 ms) and checks that each packet's derived time lands within 1 ms of its stamp, where arrival time is off by the jitter. Pass mark: that harness, then on the Mac a click through the tap whose follower beat lines up with its host time to within 2 ms across a 3-minute song (median and p95 printed).
 
@@ -351,37 +365,70 @@ owner's tests, what is not being done and the sources are in
   ferro-paint) name the look. Then the DOM a Go makes: room film canvases, look thumbs, bead
   canvases.
   - 2026-12-24, #2087: the grid-move suspect is ruled out (above). The solver park built for it is held   on its own branch, unshipped, as a cut in rebuilds per grid move, not as the leak fix.
-
-- **54r-1n-j** (S, open): the bead fold's bind group in `mixCarried` (inputs.ts) is still made
-  per keep through kit's `bindGroup`; it is not a GPU memory object, but WebKit may keep its
-  proxy too. Cache it if the LAVA arm still grows.
-
-- **54r-1n-k** (S, open): a solver disposed while a keep's map is in flight (a grid move)
-  destroys the pool's mapped buffer, so that keep rejects and the ring loses one moment, then
-  keeps again 3 s later. Harmless, but the ring's age line will show one gap.
+  - 2026-12-24, #2272: the grid-move suspect is ruled out (above). The solver park built for it is held   on its own branch, unshipped, as a cut in rebuilds per grid move, not as the leak fix.
 
 - **54r-1n-m** (S, open): after Lava Lamp the solver keeps its Lava Lamp fields live in every
   later look, and the ring keeps them too (5 MB a moment where Classic alone would need ~2.6).
   Whether a look that no longer uses a field should keep it is the solver's question, not the
   ring's; held behind the MacBook Pro reading.
 
-- **54r-1n-s2** (M, Claude, open, before the 12-30 show if the show plays the Metal plate) the soak
-  plays the page plate (`CG_METAL_PLATE=0`) and a normal launch plays the Metal plate
-  (`PlateChoice.onByDefault`), so show mode does not yet soak the plate a show is drawn by. The
-  page has no count of the frames the Metal plate showed, and the memory mark does not add the
-  helper's memory. A Metal arm needs both from the app: the helper's frame count on the page's
-  debug state (or printed by the app each minute), and the helper's footprint in the minute's row.
+- **54r-1n-s2a** (S, Claude, open) the sound mark under the helper is unread: it takes the level
+  the page's ear hears, and whether the page keeps that level moving while the helper draws has
+  not been seen on a Mac. The trial's page.json settles it; if the level is absent the mark must
+  read the helper's ear, not be dropped.
+
+- **54r-1n-s2b** (M, Mac, open, before the 12-30 show) the MacBook Pro's reading with the projector:
+  a 20 minute trial, then 180 minutes of `--show --metal --wall`. `docs/plan/needs/54r-1n-s2-wall-mbp.md`.
+
+- **54r-1n-s2c** (S, Claude, open) the new bars are not calibrated on a Mac. The wall read 57.9 and
+  59.9 presented a second of 60 on 12-24, and the bar is 57: a run at 57.9 passes with little room,
+  so the trial should report each minute's rate before the long run is trusted (13-native-1h-2n is
+  the work on the missing refreshes). WebContent's footprint read +87 MB an hour, noisy, on the
+  page-plate arm, over the 50 bar: if the Metal arm reads the same, that is a finding about the
+  app, and the bar stays.
+
+- **54r-1n-s2d** (S, Claude, open) the memory mark mixes two measures: WebContent and the WebKit GPU
+  process by `ps`'s resident size, the helper by its footprint (what Activity Monitor shows).
+  Resident size falls when macOS compresses memory, so a leak under pressure can read flat. The app
+  could report the footprint of all three, or the soak could read `footprint` for the two WebKit
+  processes once a minute if that is shown not to disturb them (heap and vmmap do).
+
+- **54r-1n-s2e** (S, Claude, open) without `--wall-size` the size bar is the display's pixels as
+  macOS reports them at the launch, so a projector that linked at 1920x1080 passes at 1920x1080;
+  and with two displays besides the laptop's the soak cannot tell which carries the wall, starts
+  only if `--wall-size` is given (it has no display to take a size from), and names neither in
+  run.json. The app's wall stats could name its screen.
+
+- **54r-1n-s2h** (S, Mac, open) the memory mark fails a process that was read first and is gone
+  later, which is right for the page's own WebContent and for the helper, but WebKit also keeps
+  spare WebContent processes and retires them, and whether one of those is among the processes
+  the soak lists past minute 10 is unread. The trial's minute rows carry `webContentIds` and
+  `webGpuIds`: read them before the three hours, and if a spare comes and goes, count only the
+  process that holds the page.
+
+- **54r-1n-s2f** (S, Claude, open) no check on a Mac asks `plate-minute` of the real app: the
+  counting is held on known answers and the wiring by its text. `macshell`'s part that opens the
+  app under the helper (`wallInTheApp`) could ask it after ten seconds and want about 600 frames.
+
+- **54r-1n-s2g** (S, Claude, open) `--wall` sets `CHROMAGLASS_WALL=1`, which no app on main reads
+  today: 13-native-1i's open PR keeps a launch that carries a check's question off the projector
+  unless the command sets it. If that work lands under another name the soak's wall will not
+  open and the run stops in its first minute, saying the wall did not open.
 
 - **54r-1n-s3** (S, Claude, open) the sound mark reads the level the plate's ear hears, not what
   leaves the Mac's output: a muted output or the wrong output device passes it. The app could
   report its output level each minute. The recorder's state cannot be read from the page either,
   so "no recorder" is what the soak did, not what it measured.
+  - 2026-12-25, #2272: unchanged, the mark reads the ear and not the Mac's output.
+  - 2026-12-25, #2272: (the sound mark reads the ear, not the Mac's output) is unchanged.
 
 - **54r-1n-s4** (S, Claude, open) the sound mark's bar (the level moving at half the looks) and
   the stall's floor are not calibrated on a Mac: the first MacBook Pro trial should report the real
   moved-to-looks ratio and the usual stall of a healthy minute, and the bars follow from those.
   The watch asks for the page's whole debug state twice a second for the whole soak; if that
   shows in the plate's pace or in memory, it should read a narrower state.
+  - 2026-12-25, #2272: the stall bar is still uncalibrated; this PR changes what is subtracted from a   probed minute's stall, not the 2 s bar.
+  - 2026-12-25, #2272: a healthy ten minutes to set the bars by: stall 0.512 s against 2 s, moving looks   116 to 120 a minute against half, loudest level 74.3 to 84.6 against above zero.
 
 - **54r-1n-s5** (S, Claude, open) the stall mark counts frames the plate submitted, not frames
   with a picture in them: the count in `src/gpu/stage.ts` goes up on a frame its painter declined
@@ -390,16 +437,7 @@ owner's tests, what is not being done and the sources are in
   of painted frames) in the page's debug state, and the watch reading that instead. Found by the
   check's review, which also found the stall mark passing a minute the watch never looked in
   (fixed here: such a minute, or a stall that is not a number, now fails).
-
-- **54r-1n-g2** the looks mark and the stand-in's look check miss a look when the Go and the minute's
-  row fall in the same 5 s pass (1-minute looks); the stand-in uses 2-minute Gos. Same cause as
-  54r-1n-p.
-
-- **54r-1n-p** (S, open): nativesoak's looks mark fails runs that change looks as asked. At
-  `--look-minutes 1` it read "0 of 21 seen": the only row it reads in the window from a look's time
-  plus 10 s to the next look is taken just as the next look is set (around `nativesoak.mjs:354`), so
-  it never sees the look it waits for. At `--look-minutes 0` it reads "0 of 0" and fails. Read the
-  look from the row nearest the end of each window, and pass a run that asked for no looks.
+  - 2026-12-25, #2272: the same hole stands on the Metal arm: the count is of frames the helper handed   over, not of what is in them, so a black plate that keeps arriving passes every mark here.
 
 - **54r-0d** (S, Claude with the owner, open) the Air as the backup rig, rehearsed: the native
   app on the Air plays a full set through the projector once before 12-30, with the same kit
@@ -415,3 +453,158 @@ owner's tests, what is not being done and the sources are in
   reads a sleep at all. Closed by a Mac reading on the new Mac with the projector plugged in.
   - 2026-12-24, #2118: the black wall of the 2026-12-24 dry run had two causes, the helper that failed at open on   the show Mac (13-native-6b-27, its own pull request) and this gap; with both in, a default launch should   light the wall.
   - 2026-12-24, #2122: stays open. The cable half passed on the web view's wall at 30 Hz, and the link runs   3840x2160 at 60 Hz on the new cord. Not reached: a real system sleep (the display was dark 9 s and   keep-awake holds were up), a closed lid, the cable on the Metal wall, and HDR, which macOS still does   not report. The display-sleep case fails on the Metal wall (13-native-1p). Recovery after real sleep   and a closed lid gets its own piece of work once the plate-fed wall has merged. What it waits on is   in docs/plan/needs/54r-0e-sleep-lid-mbp.md and 54r-0e-hdr-owner.md beside it.
+  - 2026-12-24, #2272: the black wall of the 2026-12-24 dry run had two causes, the helper that failed at open on   the show Mac (13-native-6b-27, its own pull request) and this gap; with both in, a default launch should   light the wall.
+  - 2026-12-24, #2272: the display's sleep passes on the wall as shows play it. A real sleep, a closed lid and the   cable on the plate-fed wall are left, one command each (docs/plan/needs/54r-0e-sleep-lid-mbp.md).
+  - 2026-12-24, #2272: stays open. The cable half passed on the web view's wall at 30 Hz, and the link runs   3840x2160 at 60 Hz on the new cord. Not reached: a real system sleep (the display was dark 9 s and   keep-awake holds were up), a closed lid, the cable on the Metal wall, and HDR, which macOS still does   not report. The display-sleep case fails on the Metal wall (13-native-1p). Recovery after real sleep   and a closed lid gets its own piece of work once the plate-fed wall has merged. What it waits on is   in docs/plan/needs/54r-0e-sleep-lid-mbp.md and 54r-0e-hdr-owner.md beside it.
+  - 2026-12-25, #2321: a display off is not what did this. 49 offs in the week before, 16 on 2026-12-24 with a   keep-awake hold standing, all came back and none left a report.
+
+- **54r-0e-2** (S, open, read in the code only): while a wall is up the plate is paced by the wall's own
+  refresh. If only that one falls silent and the laptop's goes on (a projector that drops its signal with
+  the laptop awake), the laptop's asks at 120 a second for frames of 3840x2160. Not seen in any run; a
+  cable pulled from the plate-fed wall is where it would show.
+
+- **54r-0e-3** (S, open): the reading listens to the Mac's own sound. An audio interface through a sleep
+  is unread, and is worth one run with 14g-1's reconnect in.
+
+- **54i-2e-straddle** (S, idea): a bundle that straddles the cap is split: its first messages wait for
+  their time and the rest land on arrival, so a drop can pass the press it belongs to. Judge the cap
+  once a bundle, not once a message.
+
+- **54i-2g-2c** (S, Antigravity, open) `padTypesOk` in `checkRemote` (`scripts/touchtime.mjs`)
+  cannot see a wrong type being sent: changing the streak send to `type: 'finger'` stayed
+  `all ok`, on `main` before #2187 and after it. Match the types inside the `send(...)` calls only,
+  and plant that mutation in `--break`.
+
+- **54n-2e** (S, open): the song memory goes in after the stores, and each of its writes swallows
+  its own failure (`musicDb.ts`), so a restore whose songs did not all arrive still says
+  "Restored". Read in the code, not seen happen. Count the songs that went in and say the number.
+
+- **54n-2f** (S, open): `npm run showkitapp` serves on a fixed port, so two runs at once read each
+  other's build and one of them reports on the wrong code. Take a free port.
+
+- **54n-4b** (S, open): the Phone · iPad panel draws its code from the first address the show server lists (`info.hosts[0]`, `src/components/desk/DeskPanels.tsx`; the server lists every non-internal IPv4). A laptop on two networks at once may draw the address the phones cannot reach. Until it is fixed the rule is one network on the laptop (`docs/venue-wifi.md`). The fix: prefer the address on the interface that has no default route to the internet when there is a choice, or draw one code per address with the interface's name under it; a check with a made `remote-info.json` of two hosts.
+
+- **54n-4c** (S, open): `scripts/checks.json`'s entry for `npm run controller` and `docs/checks-map.md`'s row do not yet name the two new parts (Local Network Access, the link meter). Left out of this change because many open pull requests edit both files; add the words once they have landed.
+
+- **54n-5b** (M, open): the unreliable channel for continuous controls, the rest of 54n-5's row. Not started, on purpose: it should be judged against what the meter reads in real rooms (reading 7 in the needs file), since on a clean travel router there may be nothing for it to fix.
+
+- **54n-5c** (S, open): the meter's 200 ms late bar and its 30-ping window are first choices, held only by arithmetic; reading 7 in `docs/plan/needs/54n-4-venue-wifi-mac.md` may move them, and the bar is the owner's to move.
+
+- **54r-0f** (S, Claude with the owner, open) the show Mac's desktop is not logged out under a show:
+  on 2026-12-25 macOS's window server was killed by its watchdog (idle, the display off without a sleep,
+  9 days up, 949 MB), which closed every app for 3 h 38 min. Cause not proven; the app was not running.
+  Show day restarts the Mac beforehand and runs nothing else on it. Closes when the rule is on the
+  show-day card and the rehearsals pass with no second report.
+  - **54r-0f-2** (S, open, not built) a login brings the show back by itself: the native app starts at
+    login and reopens the last show and its wall, so a logged-out desktop costs one password and not a
+    set-up in the dark.
+  - **54r-0f-3** (S, open) the morning again, watched: six starts and exits of the app at 2560x1440
+    beside a lab and transcodes, reading the window server's footprint before and after and the report
+    folder at the end. With the owner at the laptop, because a kill logs the desktop out and stops every
+    job on the Mac. Worth it only if a second report appears.
+
+- **54r-1n-e2** (S, Claude, open) the 5% cap on probed time, the 20 s cap on one hold and the 3 s
+  slack between looks are guesses, and so is the list of tools:
+  only `heap` and `vmmap` were seen to pause the page (12-23); `leaks`, `stringdups` and
+  `malloc_history` are listed because they suspend their target the same way, not because it was
+  measured, and `footprint`, `sample`, `spindump` and a debugger are not listed. The Mac reading
+  should time each tool's hold on WebContent, and the list and the caps follow from that. If a real
+  `heap` on a large page runs past 20 s as `ps` sees it, the probe mark fails an honest probe and
+  the bar moves.
+
+- **54r-1n-e3** (S, Claude, open) what the allowance costs, each a place a real fault could hide
+  behind a probe: (a) the hold is the tool's whole lifetime as `ps` saw it, a second or two wider
+  than the pause, so a probed minute owes fewer frames than it lost time for; a real loss of up to
+  a tenth of the un-held seconds beside a probe is not short on frames (the gap and stall marks
+  still catch a pause over 2 s); (b) in show mode there is no stream and no gap mark, so only the
+  stall and the plate's pace watch a probed minute; (c) a minute's stall is one number, its
+  longest, so a second real stall in a minute whose longest was a probe's is not seen; (d) a probe
+  shorter than the one-second look is never seen, and its pause fails the minute as before; (e)
+  the sound and picture reads and the reconnect count take no allowance, so a probe that lands on
+  one can still fail the soak; (f) the gap's place in time is the arrival of the frame that ended
+  it, against a length read from the stream's own timestamps.
+
+- **54r-1n-e4** (S, Claude, open) a probe aimed by pid is matched by pid; one aimed by name is
+  matched by name, and only when the line holds no bare number, so `heap ChromaGlassNative
+  -someflag 3` is not seen and its pause fails the minute as before (the miss is on the strict
+  side). With no number on the line, a flag's value that is one of our names counts as the target.
+  By name: an app path with a space in it is cut
+  at the space in `ps`'s row, another app's WebKit page or GPU process started during the soak
+  counts as ours,
+  and a tool run as root (`sudo heap`) is assumed to show in an unprivileged `ps`; the Mac reading
+  checks the last. When `ps` cannot be read the looks are counted blind, nothing is excused, and
+  the probe mark says so.
+
+- **54r-1n-e5** (S, Claude, open, with 54r-1n-s2) the Metal arm of the soak (PR 2162, merged while
+  this was being built) has its own marks: the helper's pace and stall, the wall's frames. They
+  take no allowance, so a probe on the helper or the page fails a Metal soak as it failed this
+  one; the probe is still seen, stamped on the rows and written to `probes.json`, and the help
+  says so. To allow it honestly the app's `plate-minute` answer has to say when the helper's
+  longest gap was measured (as the page's `stallAt` does), then `metalPaceMark`, the Metal stall
+  and `wallFramesMark` can take `probeHold` of the un-held seconds. Swift and a Mac reading, so
+  not in this PR.
+
+- **54r-1n-e6** (S, Claude, open) `minutes.jsonl` is stamped as each minute is written, so a probe
+  still running at the minute's turn shows there only up to that second; `probes.json` and
+  `report.json` are final. The 12-23 minutes had no frame counts recorded, so the made soaks in the
+  test lose 7 to 9 s, a little more than the 3 to 6 s seen, to be clear of the bar either way.
+
+- **54r-1n-s11** The Metal wall soak (54r-1n-s2) and the show soak have not yet run with this filter
+  on a Mac for longer than a short trial: read the new mark's line in the first long run.
+  - 2026-12-25, #2285: Still owed: the own-process mark line read in a long run on a Mac   (`docs/plan/needs/54r-1n-s11-mbp.md`).
+
+- **54r-1n-s12** The 25% memory mark of the page-plate soak adds up whatever processes it finds each
+  minute, so a WebKit process replaced halfway takes its growth with it (a made run: a GPU process
+  leaking 900 MB/h, replaced at minute 100, reads +5%). The Metal arm's mark fails on a replaced
+  process. Making this one as strict waits on seeing whether WebKit retires processes in a long run.
+  - 2026-12-25, #2285: Not closed. The line now says when a process was replaced; whether that should fail the   25% mark waits on the long run.
+
+- **54r-1n-s14** A probe aimed by name (`heap com.apple.WebKit.WebContent`) while another app's page is
+  also running is still counted as the soak's: ownership is settled for process ids only. Which
+  process the tool reads in that case is not known here; a Mac can say.
+
+- **54r-1n-s15** The look marks pass a look one row read correctly even if later rows in its time read
+  another: a look that did not stay is not a failure. It was so before this change.
+
+- **54r-1n-s9** (S, AG) the soak's `songs` list in page.json misses a change the app makes by itself:
+  it named one song while the rows show two. The list is written only where the soak starts the next
+  song, and the app's own player most likely got there first. Take it from the rows' `song.src`.
+
+- **54r-1n-s7** (S, AG) the soak's show marks pass on a song that never ends: the silent soak's clock ran
+  from 60 s to 10,864 s on songs of a few minutes. The rows now carry the song's length (`d`), so a mark
+  can fail a clock past it. Not added here, because it is a new bar and wants a Mac row to set it by.
+
+- **54r-4f** Two crashes of the GPU process close together make Chrome refuse the page an adapter for 120.2 s (measured 2026-12-25). The rebuild ladder's eight asks run for 121 s, so it is saved by 0.8 s; and if the first device was also short-lived the 1 s ask is already spent, the ladder ends at 120 s, and the show lands on the "GPU stopped" page just as the GPU is back (Try again works at once there). One more ask at the ladder's end would cover it, at the price of that page coming 30 s later when the GPU is really gone.
+
+- **54r-4g** With the engine in its worker, a crashed GPU process leaves the plate black for good, though the log says it came back. The browser gives the worker's canvas no animation frame after the first few on the new device: three frames of ours, then none in the next five minutes, while its timers and messages go on. A page with none of our code does the same (a transferred WebGPU canvas cleared to a colour each frame: frame 169 at the crash, 200 at the end, still there 8 s later, white on the screen). Tried on that page: drawing from a timer (494 frames drawn, the screen still white), a resize, `unconfigure()` on the loss: none helps. A new canvas transferred to the same worker does: 1491 frames, and the colour on the screen. `device.destroy()` alone does not cause it, nor does a canvas drawn by the page. The fix is for the page to put a new canvas in place and hand it to the worker on a loss (`plateWorker.ts`, `workerHost.ts`, `LiquidVisualizer.tsx`, the first two held today by open pull request 2260). Headless Chromium on Linux; whether a Mac's Chrome does it is owed (`docs/plan/needs/54r-4b-dark-seconds-mac.md`). It has to be closed before the worker is the engine's default place. Until then `node scripts/crash.mjs --worker` is red where the browser does this, by name.
+
+- **54r-6c** (S, open) the iPhone and iPad app's keep-awake reading is unknown to the page, so
+  Awake reads grey there. The bridge could report the idle timer's state.
+
+- **54r-6e** (S, open) the offline copy's count has two readings that look worse than they are:
+  a file the worker skipped at install leaves "N of M so far" until the next deploy, and a page
+  open across a deploy reads "0 of N so far" until the new worker installs. Both are honest and
+  both want a sentence of their own.
+
+- **54r-6f** (S, open) no browser check drives the list on a live page: the model is held by
+  `showready`, the panel by `panelkinds`, the phone card's place by `switches` and `phone`
+  walking the sheet. A page check that plants a silent ear and reads `ready-line-sound` turn
+  red would close the wiring.
+  - 2026-12-25, #2296: `remotesongs` now drives the list on a live page (seven lines, and the wall's line   turning with the test pattern), through the remote. The silent ear is still not planted.
+
+- **54r-6h** (new, S): with the show's page closed the remote's header still says it is linked, and the
+  rest of the page keeps its last values. The relay's `displays` count is there to read; only the Ready
+  card reads it so far.
+
+- **54r-1n-g3** (S, open): `nativesoak`'s mark "every look the soak went to was on the glass" cannot
+  pass with `--look-minutes 1`. It wants a row between one look change and the next, and with one
+  row a minute there is none: 0 of 21 seen, though the rows do show each look on the plate.
+
+- **54n-11l** (S, N, open): a page that takes 150 ms or more a frame can have up to four of the
+  wall's asks waiting, not two, because an ask still owed after a quarter of a second is counted as
+  declined. The room then sees a moment about half a second old. Seen in made timings only
+  (`cgshell-probe pageask`), not on a Mac, and not held by a check.
+
+- **54n-11m** (XS, N, open): the page's plate in the Dock holds about 30 to 31 a second whatever it
+  ran at before, so the check's 80% of the rate before can go red on a good day (81% in one run).
+  Why it settles at 30 was not read.

@@ -419,6 +419,7 @@ after 12-tv-hls (below).
     way after about three minutes. The judge passed it because its light line is relative
     to the film's own median minute, so a film dim from the start passes (12-tv-loops-5e).
     - 2026-12-24, #2146: - `src/engine/frame/stepRest.ts` still keeps the reaction feed disabled (`if (wax || reaction) dish.feed = false;`) after `#1620` (`83a069581`, 2026-12-15) reverted `layGelPool`, even though `#1627` (`634274973`) subsequently fixed `Exposure` to an iris gain on light so `npm run gelpool` no longer blows out fresh pools.   - `scripts/restingdish.mjs:268` currently pins `if (wax || reaction) dish.feed = false;`, `} else if (!s.keepFull && !clear && !reaction) {`, and `!/layGelPool\(/` — any fix that re-enables `layGelPool` in `stepRest.ts` owes a check move there (leave the check untouched and record `check move owed`).   - Next steps: (1) measure what drives the dye loss (`0.692` → `0.126`) over 10 silent minutes — e.g. `SlowEvolve` drift on `evaporationRate` / `globalSpeed` / `dyeBudget` (via esbuild bundle, since bare Node fails on `src/types`), `stepEvolve.ts` `thinPatch` / `blowAir(..., true)` / zero-dye `autoInject`, and uniform evaporation with no dye return; (2) check the BZ `exc` threshold in `scripts/clockalive.mjs` (currently `v > 0.25`) against Oregonator wave amplitude before treating the second failure as real; (3) implement the physical gel fix (likely restoring diffused `lib/gelPool.ts` pool feeding and/or stopping one-way dye loss on reaction gels) and re-run `npm run clockalive`.
+    - 2026-12-24, #2272: - `src/engine/frame/stepRest.ts` still keeps the reaction feed disabled (`if (wax || reaction) dish.feed = false;`) after `#1620` (`83a069581`, 2026-12-15) reverted `layGelPool`, even though `#1627` (`634274973`) subsequently fixed `Exposure` to an iris gain on light so `npm run gelpool` no longer blows out fresh pools.   - `scripts/restingdish.mjs:268` currently pins `if (wax || reaction) dish.feed = false;`, `} else if (!s.keepFull && !clear && !reaction) {`, and `!/layGelPool\(/` — any fix that re-enables `layGelPool` in `stepRest.ts` owes a check move there (leave the check untouched and record `check move owed`).   - Next steps: (1) measure what drives the dye loss (`0.692` → `0.126`) over 10 silent minutes — e.g. `SlowEvolve` drift on `evaporationRate` / `globalSpeed` / `dyeBudget` (via esbuild bundle, since bare Node fails on `src/types`), `stepEvolve.ts` `thinPatch` / `blowAir(..., true)` / zero-dye `autoInject`, and uniform evaporation with no dye return; (2) check the BZ `exc` threshold in `scripts/clockalive.mjs` (currently `v > 0.25`) against Oregonator wave amplitude before treating the second failure as real; (3) implement the physical gel fix (likely restoring diffused `lib/gelPool.ts` pool feeding and/or stopping one-way dye loss on reaction gels) and re-run `npm run clockalive`.
   - **12-tv-loops-5b: Clock Glass breaks into small dark holes over the half hour, and its
     render ran ten times slower.** At 768 the first six minutes are clean (large oil cells,
     440 s in 4.3 min, pattern 22.7 of 23.8), but the half hour turned dark brown and broke
@@ -469,6 +470,7 @@ after 12-tv-hls (below).
     - 2026-12-18, #1937: the oils going dark is untouched here; the before/after stills show it on both.
     - 2026-12-18, #2006: the oils going dark is untouched here; the before/after stills show it on both.
     - 2026-12-18, #2097: the oils going dark is untouched here; the before/after stills show it on both.
+    - 2026-12-18, #2272: the oils going dark is untouched here; the before/after stills show it on both.
   - **12-tv-loops-5s: Clock Glass's water browns under the automatic hands.** From minute 9
     of the half hour the purple water turns brown: it gains dye heavy in the blue-absorbing
     channel while the oil loses 37% of its own colour. Candidates: the oil bottle's and the
@@ -485,9 +487,14 @@ after 12-tv-hls (below).
     an 8-minute render with Evolve off browns as much, with 30 units laid. That is 5u.
   - **12-tv-loops-5c: Jellyfish Bloom goes flat for a stretch.** Failed the light and
     pattern line: spread 6.2 against a median minute's 12.8 (0.48, the bar is 0.5).
+    - 2026-12-24, #2272: Pure-Node inspection of `jellyfish-bloom` (`seed 1104`, `192²` mirror) shows the seed itself starts sparse and high-contrast (`seedMean 0.4017`, `dishMean 0.4252`, `std 1.2736`, `dark<0.05 65.6%`, `max 10.071` clamped to `6.0` on decay), with mixed mean absorbance `[0.55, 1.86, 0.33]` (violet-blue transmission `[0.79, 0.45, 0.87]`). The preset leaves `turbulenceScale` unset, so it inherits the default `0.5` (`turbulenceDetail: 3`), continuously stirring the closed dish via `stirPsi`, which matches December's 3–4× higher motion and immediate loss of dark water (`65.6%` → `1.7%–3.7%` after warm-up).
+    - 2026-12-25, #2272: the harness is on main with no fix; its baseline waits on a Mac (`docs/plan/needs/12-tv-loops-5c-jellyflat-mac.md`).
   - **12-tv-loops-5d: Lava Lamp nearly freezes into a flat bright patch.** Failed two lines:
     its quietest minute moved 1.21 (2.3 keyframe steps, the bar 3; median 9.16), and its
     spread fell to 9.0 against 26.9. Brightness held (146 of 153).
+    - 2026-12-24, #2272: Check for prior work found no commit in `git log origin/main`, no entry in `docs/plan/log/`, and no open PR claiming `12-tv-loops-5d`. Related merged PRs: `#2056` (Wax Glow, 7 bodies, `LAVA_WARM = 1.7`, `globalSpeed: 0.024`), `#2085` (`hueJourney: 0`, `beads: 0`, dropped `tonalMid -> hueJourney` cord in `presetsBeat.ts`), and `#2087` (`LAVA_ON_HOLD = true` in `src/lib/lavaHold.ts`, opened via `&hold=0`). Open PRs touching Lava Lamp to avoid fighting: `#2131` (softens `kickHit -> waxGlow` cord in `presetsBeat.ts` and `areaCords.ts`) and `#2140` (`59-37b`: adds `src/gpu/fluid/bottle.ts`, lowers `oilTension` to `0.18` in `presetsRetune.ts`, smooths `wax.ts` lighting).
+    - 2026-12-24, #2272: Note that `lava-lamp` sets `automateRate: 0` in `src/presets.ts`, so with Evolve toggled on `SlowEvolve.step` returns `{}` while `stepRest.ts` (`RestingHand`) still runs on the calmest gap (`restGap(0, u)`), applying the heat gun (`discHeat`) and sparingly adding wax (`layWax`) if `fill < WAX_LOW`. Once `owner-mac` is free, run `lavalive` on `main` (and with `LAVALIVE_EVOLVE=0` to compare) before designing any physics fix.
+    - 2026-12-25, #2272: the same for `lavalive` (`docs/plan/needs/12-tv-loops-5d-lavalive-mac.md`); low in the queue while Lava Lamp is set aside for the shows.
   - **12-tv-loops-5e: the judge's light line is blind to a film dim from the start.** Every
     bar is a share of the film's own median minute; add an absolute floor read against the
     look's own first minute after warm-up, so 5a fails where it should. **Shipped 2026-12-14
@@ -572,10 +579,7 @@ after 12-tv-hls (below).
     the share of dark water a look starts with, before the loop is remade.
   Remake 5a to 5d with `--upload-as` once their looks are fixed; the raws of 5c and 5d are on
   the MacBook Pro (`~/cg-scratch/tvloops-5/out`) for a re-cut.
-
-- **12-tv-loops-5u-e** (S): dyeprobe's render printed "engine never beat steadily (waited 45 s,
-  longest gap 0.8 s)" and wrote no live contact sheet (no `min*.jpg`) on the Air, though the ledger
-  itself is whole. The probe should say why the sheet is missing, or fail.
+    - 2026-12-24, #2272: Because `jellyfish-bloom` sets `plateUpright: 0.25`, `restingDish` selects `{ feed: true, reagent: false, heat: true, tilt: false }` — `12` feeds (`36` drops of amount `8`, each `105.5` dye mass) and `8` ten-second floor-heat holds in 10 silent minutes at `automateRate: 0.22` — and `seedMean` (`0.4017` on seed `1104`) sits below the `0.45` `sparseDark` threshold (`surfaceClear = 1`), whereas loads >= `0.45` flip it off. Once the Mac deploy queue clears, run `JELLYFLAT_OUT=scratch/jellyflat-main npm run jellyflat` to capture the untouched `main` live render and probes, then isolate `turbulenceScale`, `restingDish` feed/heat, `layerCount: 2` (`screen`), and `sealFlow`/`buoyancy` before committing the real-physics fix.
 
 **12-tv-lg and 12-tv-samsung: the LG and Samsung TV stores (asked 2026-11-27, plan only;
 nothing built).** The owner asked what it would take. Both TVs run web apps, so the
