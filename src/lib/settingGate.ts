@@ -79,6 +79,7 @@ export function settingDisabledReason(
     case 'soapFilmAngle':
     case 'soapFilmTilt':
     case 'soapFilmLamp':
+    case 'soapFilmElastic':
     case 'soapFilmThin':
       return !live(settings, 'soapFilm', 0.001) && 'needs Soap Film above 0';
     case 'glowShear':
