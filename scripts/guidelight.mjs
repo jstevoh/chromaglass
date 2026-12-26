@@ -49,11 +49,11 @@
              in the guide, so it feeds the ring next to nothing; the item names
              drop edges and this is what they come to.
     albedo   (38h-16n) a level magenta dye, three times as dense in red and
-             blue as in green. A colourant that scatters (a pigment) scatters most where
-             it absorbs least, so the green it passes should carry more than
-             the 0.16 of a carbon black, which scatters all colours alike. The bar
-             asks for half as much light again and stops at a dye that
-             absorbs nothing. What a colourant IS (dissolved, pigment,
+             blue as in green. A colourant that scatters (a pigment) scatters
+             most where it absorbs least, so the green it passes should carry
+             more than the 0.16 of a carbon black, which scatters all colours
+             alike. The bar asks for half as much light again and stops at a
+             dye that absorbs nothing. What a colourant IS (dissolved, pigment,
              fluorescent) is not asked about: the plate knows three
              absorbances a cell and nothing else until PLAN 53-19b gives it
              inks. Grey dye must stay as it is, and that is held now.
