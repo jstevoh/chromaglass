@@ -255,7 +255,7 @@ fn main(@builtin(local_invocation_index) li: u32, @builtin(workgroup_id) wg: vec
       runs. Without bracketing carrySubsteps, splitJoin compared the pre-carry dye against the
       overwritten second-to-last substep's oil share (a large fake pre-carry gap of +400 to
       +3,200 blue, reported as gapd splitJoin#1 -400 to -3,200) and left latest.od stale for
-      airShedSplit (reporting about -1). Taking the pre-carry gap before carrySubsteps and
+      the pass after it (then airShedSplit, which read about -1). Taking the pre-carry gap before carrySubsteps and
       updating latest.od to oilDye.read at splitJoin keeps both rows on the real buffers.
     */
     let latest = null, split = -1;

@@ -3,7 +3,7 @@
  * The rest of a bubble's air, its checks written before the builds (PLAN
  * 15g-8c, 15g-8e, 15g-8f and 15g-8g in docs/plan/15-tools-on-liquids.md).
  *
- *   npm run bubbleair -- --owed=species,maze,donor,press,refill
+ *   npm run bubbleair -- --owed=species,press
  *                             (the lab: any adapter that computes; in Measure's lab8 part)
  *
  * Each line under an id is printed as owed while what it asks for is absent,
@@ -152,7 +152,12 @@
  * cell within three radii between EVEN_LOW and EVEN_HIGH of the pool: the
  * pool is one concentration, so a carry that moves colour per unit of liquid
  * fills the hole back to it, give or take rounding. And the patch is gone:
- * no `airShed` kernel left. Owed while KERNELS.airShed is in the source.
+ * no `airShed` kernel left.
+ *
+ * Built (wgsl/fluid/airDonor.ts): what a cell with air hands on is solved
+ * through every cell its liquid crosses, before each carry. Left under them
+ * 0.0009 and 0.0017 of the pool; after the pops 0.989 to 1.003 and 0.973 to
+ * 1.005. These lines are held since, and so are the refill's below.
  *
  * ## refill (38h-16b)
  *
@@ -174,9 +179,8 @@
  * its tension on, the colour laid in the oil) and in water: a bubble of 0.06
  * shrinking to 0.03 over sixty steps, then ten more, every cell of the freed
  * ring past two cells from the rim REFILL_LOW to REFILL_HIGH of the pool
- * (128², main: water 0.955 to 0.981, oil 0.939 to 0.973). Owed
- * while airShed, the donor's patch, is in the source (15g-8f builds the
- * donor that takes it out); a donor built that still misses here is red.
+ * (128², before 15g-8f: water 0.940 to 0.980, oil 0.983 to 0.996; with its
+ * donor, water 1.001 to 1.008, oil 0.985 to 0.997).
  *
  * ## press (15g-8g)
  *
