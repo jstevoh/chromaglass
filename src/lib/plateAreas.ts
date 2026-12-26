@@ -236,6 +236,37 @@ for (const m of MOIRE_LOOKS) if (PRESET_AREAS[m.from]) PRESET_AREAS[m.id] = PRES
 for (const m of CUT_LOOKS) if (PRESET_AREAS[m.from]) PRESET_AREAS[m.id] = PRESET_AREAS[m.from];
 // A stacked look's front plate is its front look's (presetsStacked.ts), and a video look's or a kind look's is its house look's.
 for (const [id, front] of [...STACK_BASE, ...VIDEO_BASE, ...KIND_BASE]) if (PRESET_AREAS[front]) PRESET_AREAS[id] = PRESET_AREAS[front];
+/*
+  Lace Mandala (PLAN 59-47): Saffron Lace's dish laid for a mirror. The owner in round five
+  (2026-12-24): "kinda boring and not reactive to the music", and it lost to Iron Mandala,
+  which "reacts to the music better". Every hand the music has on the house look acts in its
+  soap pool, left of the dish's middle, and an eight-way mirror shows one slice of the dish, a
+  sixteenth of a turn wide, opening on the right over the lavender wash: the rig, at a turn in
+  167 s, brings the slice round to the soap pool about 75 s in. For the first minute the music
+  pressed a place the mirror was not looking at. Iron Mandala answers because Ferro Paint's
+  magnet and press are at the dish's middle, which every slice holds at every turn.
+
+  So the pool the music presses sits on the mirror's axis, and is wide (0.15 against the soap's
+  0.09) so the palm's push reaches the first ring. It is area 1, the index every hand of the
+  house look acts in, and it is the lavender wash with the bass on it; the soap goes out to the
+  left with the mids and the coral below the middle. The soap was tried at the middle first, and
+  the owner liked that film, but there it lay partly under the wash, and pools may not overlap
+  (`npm run plate`). Moved clear, five ways, the mirror opened on the soap standing alone: a flat
+  brown disc for eight seconds, whatever dye it was given. The wash at the middle opens on an
+  eight-petal flower instead.
+
+  Filmed in the Mac app to the round's steady song (2026-12-25, 33 hits): the picture is carried
+  2.15x as far after a hit as before it, against 1.12x (`npm run beatlock`), 69% of it a slide,
+  and reelreader's read of the picture on the sound's hits goes from faint (0.04% of the light)
+  to strong (0.54%). The middle still goes to a soft brown patch by 18 s (59-47b). Not taken: a
+  palm at the middle with the dish left as it was read 2.11x and went soft there after 14 s;
+  soap dropped there on the kick, or Kick Bloom back at 0.3, grew a dark green blob.
+*/
+PRESET_AREAS['lace-mandala'] = [
+  { x: 0.21, y: 0.44, r: 0.09, liquid: 'soap', dye: 1, dyes: [1, 3], band: 'mid', fill: 0.28 },
+  { x: 0.5, y: 0.5, r: 0.15, liquid: 'glycerine', dye: 0, dyes: [0], band: 'bass', fill: 0.2 },
+  { x: 0.5, y: 0.78, r: 0.07, liquid: 'oil', dye: 2, dyes: [2], band: 'treble', fill: 0.3 },
+];
 
 /**
  * Looks whose areas take the music and the area cords but whose plate is laid

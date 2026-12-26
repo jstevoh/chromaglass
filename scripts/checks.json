@@ -297,7 +297,7 @@
     },
     {
       "name": "The desk",
-      "shard": "logic",
+      "shard": "sound",
       "run": "npm run desk",
       "why": [
         "That a look change never cuts the plate to black in front of a room."
@@ -410,7 +410,7 @@
     },
     {
       "name": "The slosh",
-      "shard": "logic",
+      "shard": "sound",
       "run": "npm run slosh",
       "why": [
         "The tilt slosh's physics on the TypeScript reference (PLAN 18a-13a, 13d):",
@@ -538,7 +538,7 @@
     },
     {
       "name": "The spun dish",
-      "shard": "logic",
+      "shard": "sound2",
       "run": "npm run spinslosh",
       "why": [
         "The open dish solved in the frame that turns with the glass (PLAN 22n): spun, the",
@@ -1536,7 +1536,7 @@
     },
     {
       "name": "The drops",
-      "shard": "logic",
+      "shard": "sound2",
       "run": "npm run drops",
       "why": [
         "Drops, not rings (PLAN.md batch 3): on a plate a current has crowded,",
@@ -2512,7 +2512,7 @@
     },
     {
       "name": "The Apple TV app's sign-in against the Worker",
-      "shard": "logic",
+      "shard": "sound2",
       "run": "npm run tvswift",
       "why": [
         "The tvOS app's core (tvos/, PLAN.md 12-tv-apple), built with Swift and run",
