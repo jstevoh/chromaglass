@@ -308,7 +308,7 @@ function editSet(d: EditDoor, m: Msg, p: ReturnType<typeof parts>, keep: (k: Kep
     }
     case 'import': {
       let read;
-      try { read = readSetListFile(String(m.text), (k) => k in DEFAULT_SETTINGS); } catch (err) { return no(err instanceof Error ? err.message : String(err)); }
+      try { read = readSetListFile(String(m.text), (k) => Object.hasOwn(DEFAULT_SETTINGS, k)); } catch (err) { return no(err instanceof Error ? err.message : String(err)); }
       let format: unknown;
       try { format = (JSON.parse(String(m.text)) as { format?: unknown }).format; } catch { /* read above */ }
       for (const pr of read.presets) d.upsertPreset(pr);

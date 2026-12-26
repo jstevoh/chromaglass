@@ -8,6 +8,7 @@ import { APP_VERSION } from '../lib/appVersion';
 import { PRESETS } from '../presets';
 import type { ShowSequence } from '../lib/sequencer';
 import type { SongRef } from '../lib/songRef';
+import { fileText } from '../lib/strangerFile.ts';
 import type { useUserPresets } from '../hooks/useUserPresets';
 import type { useShowSequencer } from '../hooks/useShowSequencer';
 import { setEditDoor } from './editNow';
@@ -63,8 +64,8 @@ export function useSetActions({
   }, [changeSet]);
   /** A file into the set: a whole set list replaces it; a saved look or a sequence is one more item. */
   const importToSet = useCallback(async (file: File): Promise<{ summary: string; warnings: string[] }> => {
-    const known = (k: string) => k in DEFAULT_SETTINGS;
-    const read = readSetListFile(await file.text(), known);
+    const known = (k: string) => Object.hasOwn(DEFAULT_SETTINGS, k);
+    const read = readSetListFile(await fileText(file), known);
     for (const p of read.presets) userPresets.upsert(p);
     for (const q of read.sequences) sequencer.upsertSequence(q);
     const whole = read.list.items.length > 1 || /setlist/i.test(file.name);
@@ -121,7 +122,7 @@ export function useSetActions({
   };
 
   const importSequenceFile = async (file: File) => {
-    const parsed = parseSequenceFile(await file.text());
+    const parsed = parseSequenceFile(await fileText(file));
     for (const p of parsed.presets ?? []) userPresets.upsert(p);
     sequencer.upsertSequence(parsed.sequence);
     sequencer.setSelectedId(parsed.sequence.id);

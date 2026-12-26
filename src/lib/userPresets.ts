@@ -22,6 +22,8 @@ import { parseSongRef, type SongRef } from './songRef';
 import { PACE_MOMENTS, type PaceMoment, type StagePace } from './scenePacing';
 import { registerSavedPresetOrigin } from './plateAreas.ts';
 import { BUBBLE_DIAL_DEFAULTS } from './bubbleDials.ts';
+import { isRoomKey } from './lookFade';
+import { ID_MOST, idIn, idsIn, listIn, openFile, prose, within, words } from './strangerFile.ts';
 
 export const PRESET_FORMAT = 'chromaglass-preset';
 export const SEQUENCE_FORMAT = 'chromaglass-sequence';
@@ -139,6 +141,16 @@ export interface SequenceFile {
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'preset';
 
+/*
+  A new saved look's id. The name in it is only so a person can tell two ids
+  apart, so it is cut short, and the count is for a file that carries several:
+  the clock alone gave two looks read in the same millisecond one id, and the
+  second took the first one's place.
+*/
+let madeCount = 0;
+const freshPresetId = (name: string): string =>
+  `user-${slug(name).slice(0, ID_MOST / 2)}-${Date.now().toString(36)}${madeCount++ ? `-${madeCount.toString(36)}` : ''}`;
+
 export const isUserPresetId = (id: string | null | undefined): boolean => !!id && id.startsWith('user-');
 
 /**
@@ -153,7 +165,7 @@ export const extrasOf = (p: UserPreset) => ({
 
 function cleanFromPreset(fromPreset: unknown): string | undefined {
   if (typeof fromPreset !== 'string') return undefined;
-  const trimmed = fromPreset.trim();
+  const trimmed = idIn(fromPreset.trim());
   return trimmed && !isUserPresetId(trimmed) ? trimmed : undefined;
 }
 
@@ -170,7 +182,7 @@ export function makeUserPreset(
   const preset: UserPreset = {
     format: PRESET_FORMAT,
     version: PRESET_VERSION,
-    id: `user-${slug(name)}-${Date.now().toString(36)}`,
+    id: freshPresetId(name),
     name: name.trim() || 'Untitled preset',
     description: description.trim() || undefined,
     createdAt: new Date().toISOString(),
@@ -254,7 +266,8 @@ export function upgradeSaved(p: UserPreset): UserPreset {
  * if they were off only as the old default (8). A look saved at this version comes back untouched.
  */
 function readAsNow(version: unknown, settings: VisualizerSettings): VisualizerSettings {
-  const v = Number(version);
+  // Only a number or its digits: `Number` throws on some of the blocks a file can hold here.
+  const v = typeof version === 'number' || typeof version === 'string' ? Number(version) : 0;
   let s = settings;
   if (!(v >= 2) && s?.thinGap === 0) s = { ...s, thinGap: 1 };
   if (!(v >= 3) && s && typeof s === 'object') s = withStirCordOnce(s, DEFAULT_SETTINGS.turbulenceScale, DEFAULT_SETTINGS.audioImpact);
@@ -268,26 +281,43 @@ function readAsNow(version: unknown, settings: VisualizerSettings): VisualizerSe
   return s;
 }
 
+const isBlock = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const NOT_JSON = () => 'That is not a JSON file.';
+
 export function parsePresetFile(text: string): UserPreset {
-  let raw: unknown;
-  try { raw = JSON.parse(text); } catch { throw new Error('That is not a JSON file.'); }
-  const o = raw as Partial<UserPreset>;
-  if (!o || typeof o !== 'object' || o.format !== PRESET_FORMAT) throw new Error('That is not a ChromaGlass preset file.');
-  if (!o.settings || typeof o.settings !== 'object') throw new Error('The preset file has no settings block.');
-  const name = typeof o.name === 'string' && o.name.trim() ? o.name.trim() : 'Untitled preset';
+  const raw = openFile(text, NOT_JSON);
+  if (!isBlock(raw) || raw.format !== PRESET_FORMAT) throw new Error('That is not a ChromaGlass preset file.');
+  return readPreset(raw);
+}
+
+/**
+ * A saved look out of a file's block, whichever file it came in: its own, or
+ * carried in a sequence, a set list or a song show. One reader for all of
+ * them, because the set list had its own that took the block as it was, and
+ * every range `parsePresetFile` holds could be walked round by putting the
+ * look in a set list first (PLAN 61b-1).
+ *
+ * The id is kept only when it is a saved look's. One named `classic` would
+ * otherwise be kept on the shelf under the built-in look's name.
+ */
+export function readPreset(o: Record<string, unknown>): UserPreset {
+  if (!isBlock(o.settings)) throw new Error('The preset file has no settings block.');
+  const name = words(o.name) ?? 'Untitled preset';
+  const id = idIn(o.id);
   // Thin Gap off as the old default, and no stir cord or music cords because there were none (PRESET_VERSION says why).
-  const settings = readAsNow(o.version, cleanSettings(o.settings));
+  const settings = readAsNow(o.version, cleanSettings(o.settings as Partial<VisualizerSettings>));
   const preset: UserPreset = {
     format: PRESET_FORMAT,
     version: PRESET_VERSION,
-    id: typeof o.id === 'string' && isUserPresetId(o.id) ? o.id : `user-${slug(name)}-${Date.now().toString(36)}`,
+    id: id && isUserPresetId(id) ? id : freshPresetId(name),
     name,
-    description: typeof o.description === 'string' ? o.description : undefined,
-    createdAt: typeof o.createdAt === 'string' ? o.createdAt : new Date().toISOString(),
+    description: prose(o.description),
+    // A date is twenty-four letters; anything longer is not one.
+    createdAt: words(o.createdAt, 40) ?? new Date().toISOString(),
     settings,
     contract: Array.isArray(o.contract) ? o.contract.filter((n): n is number => Number.isInteger(n) && n >= 0 && n < PALETTE.length).slice(0, 8) : undefined,
-    injectStyles: Array.isArray(o.injectStyles) ? o.injectStyles.filter((s): s is string => typeof s === 'string').slice(0, 6) : undefined,
-    liquids: Array.isArray(o.liquids) ? o.liquids.filter((s): s is string => typeof s === 'string').slice(0, 8) : undefined,
+    injectStyles: idsIn(o.injectStyles, 6),
+    liquids: idsIn(o.liquids, 8),
     song: parseSongRef(o.song),
     fromPreset: cleanFromPreset(o.fromPreset),
   };
@@ -311,7 +341,7 @@ function parseStagePace(raw: unknown): StagePace | undefined {
   const o = raw as { endDark?: unknown; moments?: unknown };
   const endDark = typeof o.endDark === 'boolean' ? o.endDark : undefined;
   const moments = Array.isArray(o.moments)
-    ? o.moments.filter((m): m is PaceMoment => PACE_MOMENTS.includes(m as PaceMoment))
+    ? PACE_MOMENTS.filter((m) => (o.moments as unknown[]).includes(m))
     : undefined;
   return endDark === undefined && moments === undefined ? undefined : { endDark, moments };
 }
@@ -326,51 +356,90 @@ function parseAdvanceSection(raw: unknown): StageSectionTarget | undefined {
   return nth !== undefined ? { section: o.section as SectionKind, nth } : { section: o.section as SectionKind };
 }
 
-export function parseSequenceFile(text: string): SequenceFile {
-  let raw: unknown;
-  try { raw = JSON.parse(text); } catch { throw new Error('That is not a JSON file.'); }
-  const o = raw as Partial<SequenceFile>;
-  if (!o || typeof o !== 'object' || o.format !== SEQUENCE_FORMAT) throw new Error('That is not a ChromaGlass sequence file.');
-  const s = o.sequence as Partial<ShowSequence> | undefined;
-  if (!s || !Array.isArray(s.stages)) throw new Error('The sequence file has no stages.');
-  const stages: ShowStage[] = s.stages
-    .filter((st): st is ShowStage => !!st && typeof st === 'object')
-    .map((st, i) => {
-      const advance = st.advance === 'section' || st.advance === 'hold' ? st.advance : 'time';
-      const advanceSection = advance === 'section' ? parseAdvanceSection(st.advanceSection) : undefined;
-      return {
-        id: typeof st.id === 'string' ? st.id : `st-${Date.now().toString(36)}-${i}`,
-        name: typeof st.name === 'string' ? st.name : `Stage ${i + 1}`,
-        seconds: Number.isFinite(st.seconds) ? Math.max(1, st.seconds) : 60,
-        advance,
-        ...(advanceSection ? { advanceSection } : {}),
-        presetId: typeof st.presetId === 'string' ? st.presetId : undefined,
-        settings: st.settings && typeof st.settings === 'object' ? st.settings : undefined,
-        paletteSize: Number.isFinite(st.paletteSize) ? st.paletteSize : undefined,
-        paletteLead: Number.isFinite(st.paletteLead) ? st.paletteLead : undefined,
-        macro: typeof st.macro === 'boolean' ? st.macro : undefined,
-        transition: Number.isFinite(st.transition) ? Math.max(0, st.transition!) : 8,
-        pace: parseStagePace(st.pace),
-      };
-    });
-  const name = typeof s.name === 'string' && s.name.trim() ? s.name.trim() : 'Untitled sequence';
-  const presets = Array.isArray(o.presets)
-    ? o.presets.flatMap((p) => { try { return [parsePresetFile(JSON.stringify(p))]; } catch { return []; } })
-    : [];
+/**
+ * The two of the room's settings a stage may still carry: how the set is
+ * paced, and whether the plate follows the song. Both are a show being played
+ * rather than a rig being set up (`GLIDES` in sequencer.ts is written round
+ * them), and a stage that could not ask for them would lose what the built-in
+ * sequences do.
+ */
+const STAGE_ROOM: ReadonlySet<string> = new Set(['pacing', 'songFollow']);
+
+/**
+ * A stage's own settings, from a file. They go onto the plate as they are, on
+ * top of the look and with none of a look's rules, so a stage was the one
+ * place in a file that could put the room dark, move the projector's trim or
+ * rebuild the solver's grid, and with any number it liked (PLAN 61b-1: 90 of
+ * the 92 room settings tried). Known settings in range, and none of the
+ * room's but the two above.
+ */
+function stageSettings(raw: unknown): Partial<VisualizerSettings> | undefined {
+  if (!isBlock(raw)) return undefined;
+  const kept = Object.entries(sanitizePatch(raw as Partial<VisualizerSettings>)).filter(([k]) => STAGE_ROOM.has(k) || !isRoomKey(k));
+  return Object.fromEntries(kept) as Partial<VisualizerSettings>;
+}
+
+/**
+ * The saved looks a file carries, and what each one's id became: a look whose
+ * id was no saved look's got a new one, and what pointed at it must follow.
+ * `blocks` is each look as the file has it, beside `presets`, and `left` hears
+ * of each that could not be read.
+ */
+export function readCarriedPresets(raw: unknown, left?: () => void): { presets: UserPreset[]; blocks: unknown[]; renamed: Map<string, string> } {
+  const presets: UserPreset[] = [], blocks: unknown[] = [], renamed = new Map<string, string>();
+  for (const p of listIn(raw, 'looks')) {
+    if (!isBlock(p) || !isBlock(p.settings)) { left?.(); continue; }
+    const preset = readPreset(p);
+    if (typeof p.id === 'string' && p.id !== preset.id) renamed.set(p.id, preset.id);
+    presets.push(preset);
+    blocks.push(p);
+  }
+  return { presets, blocks, renamed };
+}
+
+/** A sequence out of a file's block, its own file's or a set list's; null when it has no stages. */
+export function readSequence(s: unknown, renamed: ReadonlyMap<string, string> = new Map()): ShowSequence | null {
+  if (!isBlock(s) || !Array.isArray(s.stages)) return null;
+  const stages: ShowStage[] = listIn(s.stages, 'stages').filter(isBlock).map((st, i) => {
+    const advance = st.advance === 'section' || st.advance === 'hold' ? st.advance : 'time';
+    const advanceSection = advance === 'section' ? parseAdvanceSection(st.advanceSection) : undefined;
+    const presetId = idIn(st.presetId);
+    return {
+      id: idIn(st.id) ?? `st-${Date.now().toString(36)}-${i}`,
+      name: words(st.name) ?? `Stage ${i + 1}`,
+      // A day at most for a stage, and an hour for a fade: past any show, and short enough to end.
+      seconds: within(st.seconds, 1, 86_400) ?? 60,
+      advance,
+      ...(advanceSection ? { advanceSection } : {}),
+      presetId: presetId && (renamed.get(presetId) ?? presetId),
+      settings: stageSettings(st.settings),
+      paletteSize: within(st.paletteSize, 0, PALETTE.length),
+      paletteLead: within(st.paletteLead, 0, PALETTE.length),
+      macro: typeof st.macro === 'boolean' ? st.macro : undefined,
+      transition: within(st.transition, 0, 3600) ?? 8,
+      pace: parseStagePace(st.pace),
+    };
+  });
+  const id = idIn(s.id);
   return {
-    format: SEQUENCE_FORMAT,
-    version: 1,
-    sequence: {
-      id: typeof s.id === 'string' && s.id.startsWith('seq-') ? s.id : `seq-${Date.now().toString(36)}`,
-      name,
-      description: typeof s.description === 'string' ? s.description : undefined,
-      loop: s.loop !== false,
-      stages,
-      builtIn: false,
-      song: parseSongRef(s.song),
-    },
-    presets,
+    // Only a sequence's own id, so a file cannot name itself after a built-in one and stand in its place.
+    id: id?.startsWith('seq-') ? id : `seq-${Date.now().toString(36)}-${(madeCount++).toString(36)}`,
+    name: words(s.name) ?? 'Untitled sequence',
+    description: prose(s.description),
+    loop: s.loop !== false,
+    stages,
+    builtIn: false,
+    song: parseSongRef(s.song),
   };
+}
+
+export function parseSequenceFile(text: string): SequenceFile {
+  const o = openFile(text, NOT_JSON);
+  if (!isBlock(o) || o.format !== SEQUENCE_FORMAT) throw new Error('That is not a ChromaGlass sequence file.');
+  const { presets, renamed } = readCarriedPresets(o.presets);
+  const sequence = readSequence(o.sequence, renamed);
+  if (!sequence) throw new Error('The sequence file has no stages.');
+  return { format: SEQUENCE_FORMAT, version: 1, sequence, presets };
 }
 
 /** Hand the browser a file to save. */
