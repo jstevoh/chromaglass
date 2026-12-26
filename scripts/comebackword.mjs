@@ -87,7 +87,7 @@ async function up() {
 const triesOut = () => { r.liquidRingRef.current.back = RING_TRIES; };
 /** Under any name: the fix may well be a source of the card's own. */
 const lines = () => crashLog.entries().map((e) => e.msg);
-const cardLine = (word) => lines().filter((m) => m.startsWith('the stand-by card') && m.includes(word)).length;
+const cardLine = (word) => lines().filter((m) => /stand-by card/i.test(m) && m.includes(word)).length;
 const deviceLine = () => lines().filter((m) => m.startsWith('a new device')).length;
 const told = () => { const f = crashLog.lastFatal(); return f ? crashLog.cameBackAfter(f) : null; };
 const words = (b) => (b === null ? 'no stop in the log' : b ? 'the chip says it recovered' : 'the chip says it stopped');

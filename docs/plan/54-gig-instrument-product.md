@@ -482,7 +482,7 @@ owner's tests, what is not being done and the sources are in
 - **54n-2e** (S, open): the song memory goes in after the stores, and each of its writes swallows
   its own failure (`musicDb.ts`), so a restore whose songs did not all arrive still says
   "Restored". Read in the code, not seen happen. Count the songs that went in and say the number. Check: `npm run restoresongs`
-  (`--owed=refused,late,desk`).
+  (`--owed=refused,late,desk,prints`).
 
 - **54n-2f** (S, open): `npm run showkitapp` serves on a fixed port, so two runs at once read each
   other's build and one of them reports on the wrong code. Take a free port.

@@ -111,8 +111,9 @@ check('control: a first launch that stays at sixty tries 768², leaves it, and t
 store.clear();
 const busy = launch(plate(1), FIRST, 5);
 const busyStore = store.get(KEY), busyEntry = entry();
-check('control: a first launch busy for five seconds goes to thirty, tries 768² there, leaves it, and saves thirty\'s step with the rung held',
-  busy.g.stepRate === 30 && climbs(busy) === 1 && near(busyEntry.stepAt[512], 1.6) && busyEntry.held?.grid === 512 && busyEntry.leftAt[768] > 1,
+// Saved as it was measured, or as sixty's: which of the two is the fix's to choose.
+check('control: a first launch busy for five seconds goes to thirty, tries 768² there, leaves it, and saves the step with the rung held',
+  busy.g.stepRate === 30 && climbs(busy) === 1 && (near(busyEntry.stepAt[512], 1.6) || near(busyEntry.stepAt[512], 1)) && busyEntry.held?.grid === 512 && busyEntry.leftAt[768] > 1,
   `${say(busy)}; stored ${busyEntry.stepAt[512].toFixed(2)} ms at 512², 768² left at ${busyEntry.leftAt[768]?.toFixed(2)} of the budget`);
 
 // ── The next launch ──

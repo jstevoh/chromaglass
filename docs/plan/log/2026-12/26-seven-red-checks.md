@@ -10,13 +10,15 @@ then taken back. No app code changes here.
 | 55-20c | `npm run comebackword -- --owed=on,off` | the stand-by card going on over a plate whose GPU is gone for good makes the chip say "recovered" |
 | 53-2b-4 | `npm run ratememo -- --owed=kept,climb` | a launch at sixty throws away what a show at thirty learnt and climbs to the size it had left |
 | 37x-12e-j | `npm run turnedfilm -- --owed=film,flow,door,pass,passflow` | a film poured on a turned dish leans by the whole turn, and pushes the liquid along the film's own axes |
-| 54n-2e | `npm run restoresongs -- --owed=refused,late,desk` | five songs in the backup, three in the memory, and the phone says five; the desk says nothing |
-| 54i-2d-touch | `npm run fadertouch -- --owed=first,drag` | with the page held up 50 ms, a press is stamped 50.6 ms late and a drag's messages 5 to 28 ms |
+| 54n-2e | `npm run restoresongs -- --owed=refused,late,desk,prints` | five songs in the backup, three in the memory, and the phone says five; the desk says nothing |
+| 54i-2d-touch | `npm run fadertouch -- --owed=first,drag` | a press is stamped 50.6 ms late and a drag's messages 5 to 28 ms, and with the page slow to hear of the touch, by that much more |
 | 50d-5e-1e | `npm run cordhand -- --owed=cord,zoom,finger,worker` | a kick on Dish Spread lands the colour 112 cells from the finger, on Macro Zoom 16 |
 | 14g-1b | `npm run inputsocket -- --owed=moved,later` | the interface in another socket at launch: the old id asked for 22 times in 22 looks, nothing heard |
 
 37x-12e-j was read in the code and "probably"; it is so, on the app's own loop and on the solver's two
-passes. The made GPU the engine's checks start on is `scripts/madegpu.mjs` now; `gpuladder.mjs` still
+passes. A fix there has one trap the check now guards: turning each frame as it comes in, and keeping the
+last at its own old turn, makes a still picture on a turning dish push the liquid (17 to 24% of a two-cell
+move at a degree a frame). Both frames have to be read at the dish's turn now. The made GPU the engine's checks start on is `scripts/madegpu.mjs` now; `gpuladder.mjs` still
 carries its own copy, because #2447 is changing that file.
 
 ## Found

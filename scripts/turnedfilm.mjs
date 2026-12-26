@@ -95,6 +95,27 @@ const frame = (k) => {
   return d;
 };
 const frames = [frame(0), frame(1)];
+/*
+  A still with an edge, a card lying aslant, and the same card moved two cells.
+  A dish that turns under a still has nothing moving on the screen to push with.
+  A fix that turns each frame as it comes in and keeps the last one at its own
+  old turn sees the card's edge sweep between the two, and stirs the liquid all
+  night under a picture that stands still.
+*/
+const card = (dx) => {
+  const d = new Uint8ClampedArray(L * L * 4), c = Math.cos(0.35), s = Math.sin(0.35), soft = (v) => 1 / (1 + Math.exp(-2 * v));
+  for (let y = 0; y < L; y++) for (let x = 0; x < L; x++) {
+    const X = x - L * 0.56 - dx, Y = y - L * 0.45, i = (y * L + x) * 4, u = c * X - s * Y, v = s * X + c * Y;
+    const l = 20 + 200 * soft(L * 0.2 - Math.abs(u)) * soft(L * 0.13 - Math.abs(v));
+    d[i] = d[i + 1] = d[i + 2] = l; d[i + 3] = 255;
+  }
+  return d;
+};
+const cards = [card(0), card(2)];
+const SWEEP = [30, 31];   // degrees, a fast dish's turn between two frames
+const pushed = (g) => g.vel.reduce((sum, v) => sum + Math.abs(v), 0);
+const STILL = 0.05;
+const restful = (who, turning, moving) => check(`${who}, a still with an edge on a turning dish pushes nothing: under ${pct(STILL)} of what it pushes moved two cells`, pushed(moving) > 100 && pushed(turning) < STILL * pushed(moving), `${pct(pushed(turning) / pushed(moving))} at a degree a frame`);
 const DEGREES = [60, -90, 137, 180, 400];
 const rad = (d) => (d * Math.PI) / 180;
 
@@ -146,6 +167,8 @@ const plate = (plateAngle, gpu = null) => {
 const SRC = { width: L, height: L };
 const pour = (p) => { const state = { source: null, prev: null }; for (const f of frames) pourVideoFrame(p, SRC, state, () => f, 1 / 60); return p; };
 const level = pour(plate(0));
+/** The two frames, each with the dish at its own turn. */
+const pourAt = (fs, turns) => { const p = plate(0), state = { source: null, prev: null }; fs.forEach((f, k) => { p.plateAngle = rad(turns[k]); pourVideoFrame(p, SRC, state, () => f, 1 / 60); }); return p; };
 {
   const was = plate(0);
   pourVideoFrameCpu(was, frames[0], null, L, 1 / 60);
@@ -169,6 +192,7 @@ const level = pour(plate(0));
   check('a film poured on a dish at rest is the pour it was, number for number, dye and flow', moved === 0 && arrows > 1500, `${moved} numbers differ; ${arrows} of flow`);
 }
 lines(read(DEGREES.map((d) => pour(plate(rad(d)))), level), ['film', 'flow'], 'by the loop');
+restful('by the loop', pourAt([cards[0], cards[0]], SWEEP), pourAt(cards, [0, 0]));
 
 // ── The door: what the solver's pass is handed ──
 {
@@ -192,7 +216,7 @@ if (!nodeOnly) {
   const { page, close } = await openLab();
   try {
     const b64 = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64');
-    const got = await page.evaluate(async ({ frames, turns, L }) => {
+    const got = await page.evaluate(async ({ frames, pours, L }) => {
       const canvases = frames.map((b) => {
         const c = document.createElement('canvas');
         c.width = c.height = L;
@@ -218,15 +242,18 @@ if (!nodeOnly) {
         return btoa(bin);
       };
       const out = [];
-      for (const a of turns) {
-        // The flush takes what the last turn held, so each turn's two frames start from nothing.
+      for (const { of, at } of pours) {
+        // The flush takes what the last turn held, so each pour's two frames start from nothing.
         const A = L * L;
         s.applyDeltas(new Float32Array(A * 4), new Float32Array(A * 4), new Float32Array(A).fill(1), 0.01, null, null, null, new Uint8Array(L));
-        const ok = [s.pourVideo(canvases[0], true, 1 / 60, a), s.pourVideo(canvases[1], false, 1 / 60, a)];
+        const ok = [s.pourVideo(canvases[of[0]], true, 1 / 60, at[0]), s.pourVideo(canvases[of[1]], false, 1 / 60, at[1])];
         out.push({ ok, dye: await readTex(s.videoDye.read), vel: await readTex(s.videoVel.read) });
       }
       return out;
-    }, { frames: frames.map(b64), turns: [0, ...DEGREES.map(rad)], L });
+    }, {
+      frames: [...frames, ...cards].map(b64), L,
+      pours: [...[0, ...DEGREES].map((d) => ({ of: [0, 1], at: [rad(d), rad(d)] })), { of: [2, 2], at: SWEEP.map(rad) }, { of: [2, 3], at: [0, 0] }],
+    });
     const grids = got.map((g) => {
       const f = (b) => { const u = Buffer.from(b, 'base64'); return new Float32Array(u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength)); };
       const v = f(g.vel), vel = new Float64Array(L * L * 2);
@@ -235,7 +262,8 @@ if (!nodeOnly) {
     });
     check('control: the solver took every frame, and at rest its flow is the loop\'s', got.every((g) => g.ok[0] && g.ok[1]) && apart(grids[0].vel, level.vel) < 1e-3, `flow ${pct(apart(grids[0].vel, level.vel))} from the loop's`);
     // The pass keeps absorbance where the loop hands colour, so its dye is held to its own at rest.
-    lines(read(grids.slice(1), grids[0]), ['pass', 'passflow'], 'by the solver\'s passes');
+    lines(read(grids.slice(1, -2), grids[0]), ['pass', 'passflow'], 'by the solver\'s passes');
+    restful('by the solver\'s passes', ...grids.slice(-2));
   } finally { await close(); }
 }
 

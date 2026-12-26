@@ -105,10 +105,11 @@ const inputs = (plugged) => {
   const md = new EventTarget();
   md.enumerateDevices = async () => window.plugged.map((d) => ({ kind: 'audioinput', groupId: '', deviceId: named ? d.id : '', label: named ? d.label : '' }));
   md.getUserMedia = async (c) => {
-    const want = typeof c.audio === 'object' ? c.audio.deviceId?.exact ?? c.audio.deviceId ?? null : null;
-    window.asks.push(want);
+    // Only `exact` is refused when it is not there; an id that is a wish, or a blank, gets the default, and is counted as it.
+    const of = typeof c.audio === 'object' ? c.audio.deviceId : null, exact = of?.exact || null, wish = window.plugged.find((p) => p.id === (of?.ideal ?? of));
+    window.asks.push(exact ?? wish?.id ?? null);
     await new Promise((r) => setTimeout(r, 5));
-    const d = want ? window.plugged.find((p) => p.id === want) : window.plugged[0];
+    const d = exact ? window.plugged.find((p) => p.id === exact) : wish ?? window.plugged[0];
     if (!d) throw new DOMException('no such input', 'OverconstrainedError');
     named = true;
     const stream = ctx.createMediaStreamDestination().stream, track = stream.getAudioTracks()[0];

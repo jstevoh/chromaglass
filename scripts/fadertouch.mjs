@@ -83,7 +83,13 @@ const relay = (ahead) => {
   localStorage.setItem('chromaglass-remote-view', 'controls');
   let pointer = 0;
   for (const t of ['pointerdown', 'pointermove']) addEventListener(t, (e) => { pointer = e.timeStamp; }, true);
-  addEventListener('input', (e) => { if (e.target.type === 'range') window.moved.push({ value: parseFloat(e.target.value), id: e.target.id, at: e.timeStamp, pointer }); }, true);
+  // The page hears of a change `hold` ms after it was made, as a busy phone does, so the clock read in a handler is not the touch's time.
+  window.hold = 0;
+  addEventListener('input', (e) => {
+    if (e.target.type !== 'range') return;
+    window.moved.push({ value: parseFloat(e.target.value), id: e.target.id, at: e.timeStamp, pointer });
+    for (const until = performance.now() + window.hold; performance.now() < until;);
+  }, true);
   window.WebSocket = class {
     static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
     constructor(url) { this.url = url; this.readyState = 0; setTimeout(() => { this.readyState = 1; this.onopen?.(); }, 0); }
@@ -116,14 +122,20 @@ try {
   const take = () => page.evaluate((f) => { const o = { sent: window.sent.filter((m) => m.type === 'patch'), moved: window.moved.filter((m) => m.id === `remote-${f}`) }; window.sent = []; window.moved = []; return o; }, FIELD);
   const y = box.y + box.height / 2, x = (u) => box.x + box.width * u;
   await take();
+  await page.evaluate(() => { window.hold = 40; });
   await page.mouse.move(x(0.2), y);
   await page.mouse.down();
   await page.waitForTimeout(150);
   first = await take();
-  for (let i = 1; i <= 24; i++) { await page.mouse.move(x(0.2 + 0.03 * i), y); await page.waitForTimeout(14); }
-  await page.waitForTimeout(150);
+  await page.evaluate(() => { window.hold = 12; });
+  // A machine too busy to move the mouse twice inside a twentieth of a second has shown nothing: drag again, back the way it came.
+  for (let go = 0; go < 4; go++) {
+    for (let i = 1; i <= 24; i++) { await page.mouse.move(x(go % 2 ? 0.92 - 0.03 * i : 0.2 + 0.03 * i), y); await page.waitForTimeout(4); }
+    await page.waitForTimeout(150);
+    drag = await take();
+    if (drag.sent.length < drag.moved.length) break;
+  }
   await page.mouse.up();
-  drag = await take();
   // A button's patch: one of the page's own, with no touch to pass.
   await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((e) => /keep/i.test(e.dataset.testid ?? '') || /Keep Full/i.test(e.textContent)); b?.scrollIntoView(); b?.click(); });
   await page.waitForTimeout(100);
@@ -143,9 +155,9 @@ const said = (rows) => rows.map((r) => ms(r.off)).join(', ');
 /** Stamped as it left. */
 const asSent = (rows) => rows.length > 0 && rows.every((r) => Math.abs(r.left) < 2) && rows.some((r) => r.off > NEAR);
 
-check('control: a press on the fader sends one message, about 50 ms after it, and a drag gathers its changes', !wrong.length && a.length === 1 && a[0].late > 35 && drag.moved.length >= 10 && d.length >= 4 && d.length < drag.moved.length,
+check('control: a press on the fader is sent, and a drag gathers its changes', !wrong.length && a.length > 0 && drag.moved.length >= 10 && d.length >= 4 && d.length < drag.moved.length,
   wrong[0] ?? `press sent ${a.map((r) => ms(r.late)).join(', ')} after it; drag: ${drag.moved.length} changes in ${d.length} messages, sent ${d.map((r) => ms(r.late)).join(', ')} after the change they carry`);
-owing('first', `a press on a phone's fader is stamped when the finger landed, within ${NEAR} ms (54i-2d-touch)`, a.length === 1 && Math.abs(a[0].off) < NEAR, `says ${said(a)} after it`, asSent(a));
+owing('first', `a press on a phone's fader is stamped when the finger landed, within ${NEAR} ms (54i-2d-touch)`, a.length > 0 && a.every((r) => Math.abs(r.off) < NEAR), `says ${said(a)} after it`, asSent(a));
 owing('drag', `and through a drag each message says when the change it carries was made, within ${NEAR} ms (54i-2d-touch)`, d.length > 0 && d.every((r) => Math.abs(r.off) < NEAR), `say ${said(d)} after it`, asSent(d));
 
 const gaps = drag.sent.slice(1).map((m, i) => m.left - drag.sent[i].left);

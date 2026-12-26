@@ -9533,14 +9533,15 @@
     {
       "name": "A restore says how many of its songs arrived",
       "shard": "browser3",
-      "run": "node scripts/restoresongs.mjs --owed=refused,late,desk",
+      "run": "node scripts/restoresongs.mjs --owed=refused,late,desk,prints",
       "timeout": 5,
       "why": [
         "PLAN 54n-2e: a backup with five songs restored in Chromium, two of them",
-        "refused. Owed until built: the phone says three went in when the write",
-        "is refused (refused) and when the commit fails (late), and so does the",
-        "desk, which shows nothing today (desk). Held today: a full restore says",
-        "five, and one short of songs still brings the looks and starts again."
+        "refused. Owed until built: the phone gives the right number when the",
+        "write is refused (refused) and when the commit fails (late), so does the",
+        "desk, silent today (desk), and one short of fingerprints alone does not",
+        "read as whole (prints). Held today: a full restore says five, and one",
+        "short of songs still brings the looks and starts again."
       ]
     },
     {
@@ -9550,9 +9551,9 @@
       "timeout": 5,
       "why": [
         "PLAN 54i-2d-touch: the phone's own slider in Chromium with its page held",
-        "up for 50 ms after the touch. Owed until built: the press and each",
-        "message of a drag carry the touch's time (first, drag), 50.6 ms and 5",
-        "to 28 ms late today. Held today: a drag is still gathered, its last",
+        "up after the touch (40 ms a press, 12 a drag). Owed until built: the",
+        "press and each message of a drag carry the touch's time (first, drag),",
+        "not the send's nor the moment a handler ran. Held today: a drag is still gathered, its last",
         "value is sent, no message claims a time to come, and a button is",
         "stamped as it is sent."
       ]
@@ -9584,7 +9585,8 @@
         "several turns. Owed until built: its dye and its flow land level by the",
         "app's own loop (film, flow), the app tells the solver's pass the turn",
         "(door), and that pass lays them level (pass, passflow). Held today: a",
-        "dish at rest gets the pour it had, number for number."
+        "dish at rest gets the pour it had, number for number, and a still with",
+        "an edge on a turning dish pushes nothing."
       ]
     },
     {

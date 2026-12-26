@@ -28,6 +28,13 @@
  *             `workerHost.ts` as they stand, since the rest of the host needs a
  *             worker, and a GPU, to be there.
  *
+ * What the hand is told goes by the `shot`, as the plan's item has it: the
+ * camera's step writes the dishes the frame is drawn with into `macroShotRef`,
+ * and every one of the four reads them there. That is asked here on purpose. A
+ * page beside a worker, and the finger lane, have the shot and nothing else of
+ * the engine's, so a hand that read the folded settings instead would be right
+ * on one road of the four; such a fix stays red.
+ *
  * Controls: with no cord every one of them lands exactly, on spread dishes and
  * on one plate; the cord really moves the dish the shader draws; and the
  * lifted lines still say nothing on a still plate.

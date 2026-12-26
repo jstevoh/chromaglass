@@ -3,7 +3,7 @@
  * A restore whose songs did not all arrive says how many did (PLAN 54n-2e).
  *
  *   npm run restoresongs
- *   npm run restoresongs -- --owed=refused,late,desk   (while it is not built)
+ *   npm run restoresongs -- --owed=refused,late,desk,prints   (while it is not built)
  *
  * Restore From Backup writes the show's stores all or none (54n-2), and then
  * the song memory, a record at a time, into IndexedDB. Each of those writes
@@ -26,7 +26,9 @@
  *              succeeded is not enough: count what the transaction kept;
  *   `desk`     the desk says it too. Its action shows a message only when it is
  *              told the restore was not a good one (useSetActions.ts, "the
- *              success needs no box"), so today it says nothing at all.
+ *              success needs no box"), so today it says nothing at all;
+ *   `prints`   a song's map goes in and its fingerprint does not, so the song is
+ *              there and is not known by ear: not the words of a whole restore.
  *
  * Round them, true today: with every song in, both say what they said, five
  * remembered on the phone and no box on the desk; the machine really has three
@@ -41,7 +43,7 @@ import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import { launchChromium } from './chromium.mjs';
 
-const IDS = ['refused', 'late', 'desk'];
+const IDS = ['refused', 'late', 'desk', 'prints'];
 const owed = new Set((process.argv.find((a) => a.startsWith('--owed='))?.slice(7) ?? '').split(',').filter(Boolean));
 for (const id of owed) if (!IDS.includes(id)) { console.error(`--owed=${id}: not one of ${IDS.join(', ')}`); process.exit(2); }
 let passed = 0, failed = 0, waiting = 0;
@@ -96,7 +98,7 @@ const server = createServer((req, res) => {
   for theirs: a sentence that says "3" is about the songs.
 */
 const SONGS = ['AAA', 'BBB', 'CCC', 'DDD', 'EEE'].map((s) => `US${s}2600001`), LOST = [SONGS[1], SONGS[3]];
-const LOOKS = 14;
+const LOOKS = 14, PRINTS = 'fingerprints';
 const file = {
   name: 'chromaglass-backup-2026-12-20.chromaglass-show.json', mimeType: 'application/json',
   buffer: Buffer.from(JSON.stringify({
@@ -107,10 +109,10 @@ const file = {
 };
 
 /** In the page, before the app: the songs named are refused, at the write or when its transaction commits. */
-const break_ = ({ lost, how }) => {
+const break_ = ({ lost, how, only }) => {
   const put = IDBObjectStore.prototype.put;
   IDBObjectStore.prototype.put = function (value, ...rest) {
-    if (!lost.includes(value?.isrc)) return put.call(this, value, ...rest);
+    if (!lost.includes(value?.isrc) || (only && this.name !== only)) return put.call(this, value, ...rest);
     if (how === 'refused') throw new DOMException('The disk is full.', 'QuotaExceededError');
     const tx = this.transaction, req = put.call(this, value, ...rest);
     // After the app's own handler has heard the write succeed, as a full disk does it.
@@ -121,7 +123,7 @@ const break_ = ({ lost, how }) => {
 
 const browser = await launchChromium(chromium);
 /** One restore on a machine of its own: what was said, what the machine then holds, and whether the page started again. */
-const restore = async (from, how) => {
+const restore = async (from, how, only) => {
   const context = await browser.newContext(), page = await context.newPage();
   const boxes = [], said = [];
   let loads = 0;
@@ -130,7 +132,7 @@ const restore = async (from, how) => {
   page.on('console', (m) => { if (m.text().startsWith('SAID ')) said.push(m.text().slice(5)); });
   page.on('pageerror', (e) => console.log('  [page]', e.message.slice(0, 200)));
   page.on('load', () => loads++);
-  if (how) await page.addInitScript(break_, { lost: LOST, how });
+  if (how) await page.addInitScript(break_, { lost: LOST, how, only });
   await page.goto(`http://localhost:${server.address().port}/`);
   const words = page.getByTestId('phone-backup-said');
   await words.waitFor();
@@ -144,9 +146,9 @@ const restore = async (from, how) => {
 };
 let r;
 try {
-  const [phone, desk, phoneRefused, deskRefused, phoneLate, deskLate] = await Promise.all([
-    restore('phone'), restore('desk'), restore('phone', 'refused'), restore('desk', 'refused'), restore('phone', 'late'), restore('desk', 'late')]);
-  r = { phone, desk, phoneRefused, deskRefused, phoneLate, deskLate };
+  const [phone, desk, phoneRefused, deskRefused, phoneLate, deskLate, phonePrints] = await Promise.all([
+    restore('phone'), restore('desk'), restore('phone', 'refused'), restore('desk', 'refused'), restore('phone', 'late'), restore('desk', 'late'), restore('phone', 'refused', PRINTS)]);
+  r = { phone, desk, phoneRefused, deskRefused, phoneLate, deskLate, phonePrints };
 } finally { await browser.close(); server.close(); }
 
 const has = (x) => `${x.holds.songs.length} songs, ${x.holds.prints.length} fingerprints, ${x.holds.looks} looks`;
@@ -158,18 +160,42 @@ check('control: with every song taken, the phone says five are remembered, the d
   /\b5 songs remembered\b/.test(r.phone.said) && !r.desk.boxes.length && [r.phone, r.desk].every((x) => x.holds.songs.length === 5 && x.holds.prints.length === 5),
   `phone ${quote(r.phone.said)}, ${has(r.phone)}; desk ${quote(r.desk.boxes.join(' / '))}, ${has(r.desk)}`);
 const short = [r.phoneRefused, r.deskRefused, r.phoneLate, r.deskLate];
-check('control: where two songs are refused, at the write or at the commit, the machine has the other three',
-  short.every((x) => [x.holds.songs, x.holds.prints].every((l) => l.length === KEPT && LOST.every((s) => !l.includes(s)))), short.map(has).join('; '));
+// Three today, a song at a time. A fix that writes them all at once and has none is as good, if it says none.
+check('control: where two songs are refused, at the write or at the commit, the machine is without them',
+  short.every((x) => [x.holds.songs, x.holds.prints].every((l) => l.length <= KEPT && LOST.every((s) => !l.includes(s)))), short.map(has).join('; '));
 
 // ── What is said ──
-/** Names the three that went in, and that it is not all of them: "3 of 5 songs", or "3 songs remembered, 2 did not go in". */
+/**
+ * Says how many went in, or how many did not, and is right about it by what the
+ * machine then holds. A number is of those that did not where its own clause
+ * says so ("2 of 5 songs could not be saved"), and of those that did elsewhere
+ * ("3 of 5 songs", "3 songs remembered, 2 did not go in").
+ */
 const all5 = /(?<!\bof )(?<!\bof the )\b5 songs remembered\b/;
-const honest = (s) => /\b3\b/.test(s) && /\b[25]\b/.test(s) && /song/i.test(s) && !all5.test(s);
+const honest = ({ holds }, s) => {
+  const kept = holds.songs.length, lost = SONGS.length - kept;
+  if (!/song/i.test(s) || all5.test(s)) return false;
+  // The other counts in the sentence are not the songs' ("0 saved sets, 0 song shows").
+  const told = s.replace(/\b\d+ (saved |song )?(looks?|sets?|sequences?|shows?)\b/g, '').replace(/\b(no|none)\b/gi, '0').split(/[,;.:—()]|\band\b|\bbut\b/).flatMap((c) => {
+    const bad = /\bnot\b|n[’']t\b|cannot|fail|lost|refused|missing|left out|without/i.test(c);
+    return [...c.replace(/\bof (the |your |its )?5\b/g, '').matchAll(/\b[0-5]\b/g)].map(([n]) => ({ bad, n: +n }));
+  });
+  const right = (t) => t.n === (t.bad ? lost : kept);
+  // "5 songs in the backup, 3 remembered": the whole may be named beside a right count, nothing else may be wrong.
+  return told.some(right) && told.every((t) => right(t) || (!t.bad && t.n === SONGS.length));
+};
+for (const [ok, s] of [[1, '3 of 5 songs remembered'], [1, '2 of 5 songs could not be saved'], [1, '14 saved looks, 0 saved sets, 0 song shows, 3 songs remembered, 2 did not go in'], [1, '5 songs in the backup, 3 remembered'],
+  [0, '3 of 5 songs could not be saved'], [0, '2 of 5 songs remembered'], [0, '5 songs remembered'], [0, 'Restored'], [0, 'some songs could not be saved']]) {
+  if (honest({ holds: { songs: [1, 2, 3] } }, s) !== !!ok) check(`the reader of the words takes "${s}" for what it says`, false);
+}
 const fileCount = (s) => all5.test(s) && !/\b3\b/.test(s);
-owing('refused', 'a restore that lost two songs of five at the write says on the phone that three went in (54n-2e)', honest(r.phoneRefused.said), quote(r.phoneRefused.said), fileCount(r.phoneRefused.said));
-owing('late', 'and one that lost them when the write was committed, as a full disk does, says the same (54n-2e)', honest(r.phoneLate.said), quote(r.phoneLate.said), fileCount(r.phoneLate.said));
-const deskSaid = [r.deskRefused, r.deskLate].map((x) => x.boxes.join(' / '));
-owing('desk', 'the desk says so too, in its box, for both (54n-2e)', deskSaid.every(honest), deskSaid.map(quote).join('; '), deskSaid.every((s) => !s));
+const says = (x) => honest(x, x.said), box = (x) => x.boxes.join(' / ');
+owing('refused', 'a restore that lost two songs of five at the write gives the right number on the phone (54n-2e)', says(r.phoneRefused), quote(r.phoneRefused.said), fileCount(r.phoneRefused.said));
+owing('late', 'and so does one that lost them when the write was committed, as a full disk does (54n-2e)', says(r.phoneLate), quote(r.phoneLate.said), fileCount(r.phoneLate.said));
+const desks = [r.deskRefused, r.deskLate];
+owing('desk', 'the desk says so too, in its box, for both (54n-2e)', desks.every((x) => honest(x, box(x))), desks.map((x) => quote(box(x))).join('; '), desks.every((x) => !box(x)));
+// A song whose fingerprint is lost is there and is not known by ear. How to say it is the fix's; to say what a whole restore says is not.
+owing('prints', 'one that lost only the fingerprints of two does not read as a whole one (54n-2e)', !!r.phonePrints.said && r.phonePrints.said !== r.phone.said && r.phonePrints.holds.prints.length < 5, `${quote(r.phonePrints.said)}, ${has(r.phonePrints)}`, r.phonePrints.said === r.phone.said && r.phonePrints.holds.prints.length === KEPT);
 
 // ── What a fix could break ──
 check('short of two songs it is still a restore: the saved looks are in and the page starts again', short.every((x) => x.holds.looks === LOOKS && x.again), short.map((x) => `${x.holds.looks} looks, ${x.again ? 'started again' : 'did not start again'}`).join('; '));
