@@ -251,7 +251,7 @@ const beadsIn = (page) => page.evaluate(async ({ N, SIZE, ZOOM, INSIDE_CELLS }) 
   lab.dyeDisc(0.5, 0.5, 0.45, [0.9, 0.25, 0.35], 1.3);
   lab.flush(); await lab.step(5);
   const u = (Math.floor(0.5 * N) + 0.37) / N, v = (Math.floor(0.5 * N) + 0.61) / N, R = INSIDE_CELLS;
-  lab.solver().setBubbles(new Float32Array([u, v, R / N, 1]), 1, 0.25, new Float32Array([0, 0, 1.3, 0.5]));
+  lab.solver().setBubbles(new Float32Array([u, v, R / N, 1]), 1, new Float32Array([0, 0, 1.3, 0.5]));
   await lab.step(20, { bubbleClear: 1 });
   // Beads in cells from the pocket's centre: three inside, one across the rim on the right.
   const laid = [[-3, -2, 1.2], [2, 3, 1.0], [1, -4, 0.8], [R * Math.SQRT1_2, R * Math.SQRT1_2, 1.4]];
@@ -316,7 +316,7 @@ const relief = (page) => page.evaluate(async ({ N, SIZE, ZOOM, INSIDE_CELLS, LAG
   const mid = mix ? mix.data[(Math.floor(mix.n / 2) + Math.floor(mix.n / 2) * mix.n) * 4] : 0;
   if (!(mid > 0.9)) throw new Error(`bubbleround: line 5's bubble does not sit in oil (the mix ${mid} at the middle)`);
   const u = (Math.floor(0.5 * N) + 0.37) / N, v = (Math.floor(0.5 * N) + 0.61) / N;
-  const lay = (r) => lab.solver().setBubbles(new Float32Array([u, v, r / N, 1]), 1, 0.25, new Float32Array([0, 0, 1.3, 0.5]));
+  const lay = (r) => lab.solver().setBubbles(new Float32Array([u, v, r / N, 1]), 1, new Float32Array([0, 0, 1.3, 0.5]));
   lay(INSIDE_CELLS * LAG);
   await lab.step(20, { ...over, bubbleClear: 1 });
   lay(INSIDE_CELLS);
@@ -376,7 +376,7 @@ const inside = (page) => page.evaluate(async ({ N, SIZE, ZOOM, INSIDE_CELLS, LAG
     lab.flush(); await lab.step(10, { thinGap: 1 });
     // Off the grid's symmetry by a fraction of a texel, as line 1's.
     const u = (Math.floor(0.5 * N) + 0.37) / N, v = (Math.floor(0.5 * N) + 0.61) / N;
-    const lay = (r) => lab.solver().setBubbles(new Float32Array([u, v, r / N, 1]), 1, 0.25, new Float32Array([0, 0, 1.3, 0.5]));
+    const lay = (r) => lab.solver().setBubbles(new Float32Array([u, v, r / N, 1]), 1, new Float32Array([0, 0, 1.3, 0.5]));
     lay(INSIDE_CELLS * lag);
     await lab.step(20, { bubbleClear: 1, thinGap: 1 });
     lay(INSIDE_CELLS);
@@ -488,7 +488,7 @@ const measure = (page, strict) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS, BU
     lab.flush(); await lab.step(10);
     const flat = list.flatMap((b) => [b.u, b.v, b.cells / N, 1]);
     const fing = list.flatMap((_, i) => [0, 0, ((i + 0.5) / list.length) * Math.PI * 2 * 0.999, 0.5]);
-    lab.solver().setBubbles(new Float32Array(flat), list.length, 0.25, new Float32Array(fing));
+    lab.solver().setBubbles(new Float32Array(flat), list.length, new Float32Array(fing));
     await lab.step(2, { bubbleClear: 1 });
     const p = new Uint8ClampedArray(await lab.render(SIZE, { lampGround: 1 }, { zoom: ZOOM, macroAmount, view: true, cx: 0.5, cy: 0.5, bubbles: 0.8 }));
     if (p.length !== SIZE * SIZE * 4) throw new Error(`bubbleround: a picture came back ${p.length} bytes`);
