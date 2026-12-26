@@ -15,11 +15,11 @@ import { DYE_FLOOR } from '../../lib/dye';
 import { WebGPUParticles } from '../particles';
 import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
 import { FluidFields } from './fields';
-import { capSpreadFor, capPaceOf, VOTE_S_LEAST } from '../wgsl/fluid/capFace';
+import { capSpreadFor, capPaceOf, capWorstWave, VOTE_S_LEAST } from '../wgsl/fluid/capFace';
 import { bottleAt } from './bottle';
 import { THREAD_PULL } from '../wgsl/fluid/capillary';
 
-// The spread for an S (capSpreadFor), one call for both laws so droplaw's control nulls both.
+// The spread for an S, one call for both laws: droplaw's control nulls both.
 function spreadOf(S: number): number { return capSpreadFor(S); }
 import type { SlumpPlan } from './slump';
 import { thinSolve, type ThinLevel, type ThinRig } from './thinSolve';
@@ -1403,15 +1403,16 @@ export class FluidPasses extends FluidFields {
       this.capS = ['wide', 'slow'].map((k) => this.capField(`capillary spread, ${k}`));
       this.capV = this.capField('capillary vote');
     }
-    // S for the spreads (capSpreadFor, which says how it is made): MσΔt in cells³ a step, at the pair's mobility.
+    // S for the spreads (capSpreadFor says how): MσΔt in cells³ a step, at the pair's mobility.
     const S = Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * this.capPair(p);
     // A thread's and beads' pull slowed by THREAD_PULL (capPull) and spread at the slowed S's width.
     const slow = Math.min(1, THREAD_PULL * Math.abs(a[1]) / Math.max(a[0], 1e-20));
-    // S at sixty's step, whatever the step: the body's width, and whether the edges vote (VOTE_S_LEAST). A bottle's is its
-    // own step's (a[3]; fluid/bottle.ts, 2).
+    // S at sixty's step: the body's width, and whether the edges vote. A bottle's is its own (a[3]; fluid/bottle.ts, 2).
     const S60 = S * (a[3] > 0 ? 1 : capPaceOf(p.magnetSeconds));
+    const wide = spreadOf(S60), thin = spreadOf(S * slow);
     const lay = (from: number, voted: boolean, label: string) => {
-      const args = this.arg(label, [a[0], a[1], a[2], spreadOf(S60), this.capHist ? 1 : 0, spreadOf(S * slow), S60, voted ? 1 : 0]);
+      const args = this.arg(label, [a[0], a[1], a[2], wide, this.capHist ? capWorstWave(S, wide) : 0, thin,
+        S60, voted ? capWorstWave(S * slow, thin) : 0]);
       // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
       const last = this.capKs[from], now = this.capKs[1 - from];
       this.run2(pass, 'capCurve', now, this.capHs[1 - from], [soft, gap, oil, this.capHs[from], last, this.drainTex()], args);

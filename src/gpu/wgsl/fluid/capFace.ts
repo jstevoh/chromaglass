@@ -200,6 +200,41 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   its pull is capped a step (bottleMost) and spread at the step's own
   width, because sixty's width under a thirty's pull left its wax in dust.
 
+  What a step may not hold, it answers by less (PLAN 53-16r). At thirty
+  steps a second on 512² Splodascope's 35 drops and Classic's 168 broke
+  into speckle inside half a minute (2 and 20 bodies left, 250 specks of
+  water; faces at 26 and 40 cells a step), and at sixty they did not. The
+  bound above was the reason. Its μ is the step's own, and sixty's width
+  leaves a wave at thirty at g(3μ + 2) = 5.4, past 4: the paragraph above
+  took that for the linear model being cautious, on runs of a few steps,
+  and over half a minute it was the model that was right (Classic breaks
+  up at thirty with Film Hold at 0 too).
+
+  So each edge cell answers by a share γ of the step: what the spread is
+  laid on is γ(2K − K' − P'), γ the most that keeps γ·g(3μ + 2) at
+  CAP_LIMIT, one number a step for each law (capWorstWave, stepGain).
+  Whatever γ is, the pull still comes to K at rest (it scales what the
+  pull lacks, not the pull), so no drop's shape moves; only how fast an
+  edge past the bound takes up a change does. The lean goes with it, or a
+  step held to half its answer would lean twice as hard on its G·K. γ is
+  1 at sixty and faster, where the spread is the step's own, which is
+  that step to the bit, and it asks nothing of the frame's rate: a
+  stall's long step is held by the same line. A wider spread holds the
+  bound too and was measured beside it: thirty at its own width still
+  broke Classic to 43 bodies of 168 (the wide spread runs over from one
+  drop to the next), and γ with that width kept 45, where γ alone keeps
+  103, as sixty does. The price is the pace the paragraph above bought: a
+  thirty's drops join about a fifth slower than sixty's (joinpace).
+
+  A film's push is a spring too, stiffer than tension where the water is
+  thin, and the bound does not know it. It was put in γ, with its worst
+  wave worked out at every cell, whole, by half and only for the part a
+  step has over sixty's, and the plate was no calmer for it on Metal: 93
+  to 97 of Classic's drops kept where tension's share alone keeps 103, 28
+  to 30 of Splodascope's where it keeps 30, and with the whole of it films
+  at sixty slowed as well. So it is left out, and the vote and the push
+  are what they were.
+
   Exact at rest is exact to what it is given, and two things it was given
   were the diffuse edge's, not the law's. κ carried to the middle still
   read, across an R 40 drop's band, σκ 10 inside its edge and −6 outside
@@ -400,6 +435,8 @@ export function capPaceOf(seconds: number | undefined): number {
 const spreadAsked = [-1, -1];
 const spreadIs = [0, 0];
 let spreadNext = 0;
+// S to 1%, as the spread is worked out for it.
+const roundS = (S: number): number => (S > 0 ? Math.exp(Math.round(Math.log(S) * 100) / 100) : 0);
 // The most of g·(3λΔt + 2) over every wave along the edge, for S and a spread w (capSpreadFor, the step's own bound).
 function mostWave(S: number, w: number): number {
   // The worst wave sits near √3/w and its peak is as narrow, so a wide spread is sampled finer; 0.02 up to ten cells.
@@ -421,7 +458,7 @@ function mostWave(S: number, w: number): number {
  * Bisected, and the last two kept (S to 1%), so a step with the same tension works nothing out.
  */
 export function capSpreadFor(S0: number): number {
-  const S = S0 > 0 ? Math.exp(Math.round(Math.log(S0) * 100) / 100) : 0;
+  const S = roundS(S0);
   if (S === spreadAsked[0]) return spreadIs[0];
   if (S === spreadAsked[1]) return spreadIs[1];
   let lo = 0, hi = CAP_WIDEST;
@@ -431,6 +468,26 @@ export function capSpreadFor(S0: number): number {
   spreadIs[spreadNext] = hi;
   spreadNext = 1 - spreadNext;
   return hi;
+}
+const worstAsked: [number, number][] = [[-1, -1], [-1, -1]];
+const worstIs = [0, 0];
+let worstNext = 0;
+/**
+ * The most of g·(3λΔt + 2) over the edge's waves for a step whose own S is S0
+ * laid with a spread of w cells: CAP_LIMIT or under where w is that S's own
+ * (capSpreadFor), so the step answers whole, and over it where the step is
+ * longer than the one the spread was sized for (capPaceOf). capCurve's
+ * stepGain divides by it. S to 1% as capSpreadFor takes it, so the same S is
+ * never a hair past its own spread, and the last two kept.
+ */
+export function capWorstWave(S0: number, w: number): number {
+  const S = roundS(S0);
+  for (let i = 0; i < 2; i++) if (worstAsked[i][0] === S && worstAsked[i][1] === w) return worstIs[i];
+  const m = mostWave(S, w);
+  worstAsked[worstNext] = [S, w];
+  worstIs[worstNext] = m;
+  worstNext = 1 - worstNext;
+  return m;
 }
 
 /** The least |∇c̃| capCurve reads an edge at (a cell's blur changing by under 0.4% a cell has no edge to pull). */
@@ -563,6 +620,14 @@ fn filmPush(m: vec2f, into: vec2f, drainF: f32, n: f32) -> f32 {
   }
   return 0.0;
 }
+// The share of this step an edge answers by (PLAN 53-16r, the step above CAP_REACH): 1 where the step holds the edge's
+// waves, and the most that keeps the worst of them at CAP_LIMIT where it does not. A.b.x and A.b.w are that worst wave
+// for a whole edge and a slowed one (capWorstWave). With no step before this one (A.b.x 0) the pull is laid whole:
+// there is nothing yet for it to be a share of.
+fn stepGain(slowed: bool) -> f32 {
+  if (A.b.x < 0.5) { return 1.0; }
+  return min(1.0, ${CAP_LIMIT.toFixed(1)} / max(select(A.b.x, A.b.w, slowed), 1.0));
+}
 fn capFilmDrain(p: vec2i, g: vec2f, gl: f32, n: f32) -> f32 {
   if (gl <= 0.004) { return filmDrainFactor(drainT, p); }
   let dir = -g / gl;
@@ -613,17 +678,19 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   k = select(0.0, k, abs(k) < 1e30);
   // The step (above CAP_REACH): what the spread is laid on is 2σκ − σκ' − P', last step's σκ and pull at
   // this cell; with no history (A.b.x 0) σκ' is this step's and P' nothing, and with no edge here last step
-  // σκ' is this step's and P' what the spread laid here from the edges near it.
+  // σκ' is this step's and P' what the spread laid here from the edges near it. By the share γ the step can hold
+  // (stepGain), and capFace's lean toward σκ by the same share.
   let was = textureLoad(prevK, p, 0).r;
   let kPrev = select(k, was, A.b.x > 0.5 && was < ${NO_EDGE_BELOW});
   let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
-  let x = 2.0 * k - kPrev - pPrev;
+  let gain = stepGain(slowed);
+  let x = gain * (2.0 * k - kPrev - pPrev);
   let w = gl * gl;
   let thread = tw.x != 0.0;
   let own = select(select(${KIND_WIDE_THIN}, ${KIND_WIDE_THREAD}, thread), ${KIND_WIDE}, wide);
   let ownSlow = select(select(${KIND_SLOW}, ${KIND_SLOW_THREAD}, thread), ${KIND_SLOW_BODY}, wide);
   let kind = select(own, ownSlow, slowed);
-  textureStore(dst, p, vec4f(w * x, w * k, w, kind));
+  textureStore(dst, p, vec4f(w * x, w * (gain * k + (1.0 - gain) * pPrev), w, kind));
   textureStore(dstK, p, vec4f(k));
 }`,
   // The vote's sums along x (capFace takes them along y): the edges' weight w within VOTE_REACH, and that of cells

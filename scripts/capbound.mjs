@@ -39,6 +39,14 @@
  * 53-16s), worked out from the solver's constants: there the spread also has
  * to fit in the cells it may read, CAP_REACH, and until 53-16s it did not.
  *
+ * A step is not always a sixtieth of a second (PLAN 53-16r). Every step is
+ * spread at sixty's width, so a longer one sits past the limit, and an edge
+ * cell answers by the share of the step it can hold (stepGain in capFace.ts):
+ * lines 8 to 8d hold that share's formula to the shader's text and to what
+ * passes.ts hands it, and ask that with it no wave of tension's is over the
+ * limit at any rate, and that it holds nothing back that need not be. Film
+ * Hold's push is a stiffness of its own that nothing here counts.
+ *
  * What it does not see: that the passes hand the edge force this blur and
  * not another (one mixSmooth pass; fluid.ts runs it twice over for the
  * body's reach, a different reader), and anything of the picture. pinch,
@@ -58,7 +66,7 @@ const load = async (entry) => {
   const out = await build({ entryPoints: [entry], bundle: true, format: 'esm', platform: 'neutral', write: false, logLevel: 'silent' });
   return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
 };
-const { capSpreadFor, CAP_LIMIT, CAP_REACH, CAP_LONG_FROM, CAP_ENDS, CAP_FACE_KERNELS } = await load('src/gpu/wgsl/fluid/capFace.ts');
+const { capSpreadFor, capPaceOf, capWorstWave, CAP_LIMIT, CAP_REACH, CAP_LONG_FROM, CAP_ENDS, CAP_FACE_KERNELS } = await load('src/gpu/wgsl/fluid/capFace.ts');
 
 // The blur, from the shader the GPU compiles: the taps of mixSmooth's one array and the number its sum is divided by.
 // A second array or none means the kernel has changed shape, and this reading with it: said, not guessed at.
@@ -191,6 +199,47 @@ check('5e. what the cut end lets of the short waves through stays under 0.7 at e
 const thin = reads(passes([1, 2, 1])), wide = reads(passes([1, 6, 15, 20, 15, 6, 1]));
 check('6. the control: a [1 2 1] blur (cos²) under the same spread goes over the limit at every one of them, so 2 fails', thin.every((r) => r.m > CAP_LIMIT * OVER), say(thin));
 check('7. the control: a [1 6 15 20 15 6 1] blur (cos⁶) under the same spread sits under the floor, so 3 fails', !narrow(wide), say(wide));
+
+// 8 to 8d. The step's own bound at a rate that is not sixty (PLAN 53-16r). Every step is spread at sixty's width (capPaceOf),
+// so a thirty's wave sits at 5.4 under it, past the step's own bound of 4: on 512² that broke Splodascope's and Classic's
+// drops into speckle in half a minute. Each edge cell now answers by the share stepGain works out, and what that promises is
+// asked here: with the share, no wave tension makes is over CAP_LIMIT at any rate. (Not a film's push, which is a spring of
+// its own that no line here counts: capFace.ts says what counting it did.)
+//
+// The share is worked out here from the formula, so the WGSL's is held to that one shape, and so is what the passes hand it.
+const passText = readFileSync('src/gpu/fluid/passes.ts', 'utf8').replace(/\/\/[^\n]*/g, '');
+const GAIN = ['if (A.b.x < 0.5) { return 1.0; }', `return min(1.0, ${CAP_LIMIT.toFixed(1)} / max(select(A.b.x, A.b.w, slowed), 1.0));`,
+  'let gain = stepGain(slowed);', 'let x = gain * (2.0 * k - kPrev - pPrev);', 'vec4f(w * x, w * (gain * k + (1.0 - gain) * pPrev), w, kind)'];
+const HANDED = ['const S = Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * this.capPair(p);',
+  'const slow = Math.min(1, THREAD_PULL * Math.abs(a[1]) / Math.max(a[0], 1e-20));', '[a[0], a[1], a[2], wide, this.capHist',
+  'const S60 = S * (a[3] > 0 ? 1 : capPaceOf(p.magnetSeconds));', 'const wide = spreadOf(S60), thin = spreadOf(S * slow);',
+  'this.capHist ? capWorstWave(S, wide) : 0, thin,', 'S60, voted ? capWorstWave(S * slow, thin) : 0'];
+const astray = [...GAIN.filter((part) => !once(part)), ...HANDED.filter((part) => passText.split(part).length !== 2)];
+check('8. the share of a step an edge answers by is the formula worked out below, and the passes hand it each law\'s spread and S', astray.length === 0,
+  astray.length ? `not found once each: ${astray.join(' | ')}` : `${GAIN.length + HANDED.length} lines as they are read here`);
+
+const shareOf = (S, w) => Math.min(1, CAP_LIMIT / Math.max(capWorstWave(S, w), 1));
+// The worst wave of a step of S laid at w, answered by a share of it.
+const answered = (S, w, share) => { let m = 0; for (let k = 0.005; k <= Math.PI; k += 0.005) m = Math.max(m, Math.exp(-0.5 * k * k * w * w) * (3 * S * k ** 3 * T(k) + 2)); return share * m; };
+const RATES = [120, 60, 45, 30, 15, 5], SIXTY = [0.5, 1, 4, 14.8, 29.8, 89.5, 241, 1073, STIFFEST];
+const steps = [];
+for (const S60 of SIXTY) for (const rate of RATES) {
+  const S = S60 * 60 / rate, w = capSpreadFor(S * capPaceOf(1 / rate)), share = shareOf(S, w);
+  steps.push({ S60, rate, w, share, m: answered(S, w, share), whole: answered(S, w, 1) });
+}
+const sayStep = (r) => `${r.m.toFixed(3)} (S ${r.S60.toFixed(1)} at sixty, ${r.rate} a second, share ${r.share.toFixed(2)})`;
+const most8 = steps.reduce((a, r) => (r.m > a.m ? r : a));
+check(`8b. at ${RATES.join(', ')} steps a second and S ${SIXTY[0]} to ${STIFFEST.toFixed(0)}, no wave is over the limit (1%)`,
+  most8.m <= CAP_LIMIT * OVER, `${steps.length} steps, the most ${sayStep(most8)}`);
+// A share of a hundredth would pass 8b, so how little it takes is asked too: at sixty and faster the step is whole, today's to
+// the bit, and where it is a share the worst wave sits at the limit and not under it.
+const easy = steps.filter((r) => r.rate >= 60), slowly = steps.filter((r) => r.share < 1);
+const least = slowly.reduce((a, r) => (r.m < a.m ? r : a));
+check('8c. and it is not held further than that needs: a whole step at sixty and faster, and where it is a share, the worst wave at the limit (1%)',
+  easy.length === 2 * SIXTY.length && easy.every((r) => r.share === 1) && slowly.length >= 7 * 3 && least.m > CAP_LIMIT / OVER, `the least of ${slowly.length} shares ${sayStep(least)}`);
+const thirty = steps.filter((r) => r.rate === 30 && r.S60 >= 4);
+check('8d. the control: answered whole, as it was, a thirty is past the step\'s own bound of 4 at every S from 4 up, so 8b fails', thirty.length === 7 && thirty.every((r) => r.whole > 4),
+  thirty.map((r) => r.whole.toFixed(2)).join(', '));
 
 console.log(`${passed}/${passed + failed}`);
 if (failed) console.log(' The blur the edge force reads and capFace\'s bound are one law in two files: change one, change both, then run `npm run pinch`, `npm run cellround` and `npm run filmrate` in the lab.');
