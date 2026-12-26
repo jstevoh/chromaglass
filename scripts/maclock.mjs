@@ -650,6 +650,7 @@ export async function acquireFilmLock({
 
         const cur = readLock(lock);
         if (cur?.stale) {
+          turns?.countDead(lock, cur, seen);
           if (clearStaleLock(lock, cur.raw, cur.staleReason, cur.line1)) turns?.settleDead(lock, cur, seen);
           continue;
         }

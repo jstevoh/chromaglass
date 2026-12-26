@@ -19,7 +19,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { AGED_SEC, cleanLabel, LEAD_MS, nameNow, passes, SHORT_MAX_SEC, TURN_SEC, wanted } from './macturns.mjs';
+import { AGED_SEC, cleanLabel, countDead, LEAD_MS, nameNow, passes, SHORT_MAX_SEC, TURN_SEC, usedNow, wanted, watcher, writeTurn } from './macturns.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const NEW = join(here, 'maclock.mjs');
@@ -136,6 +136,14 @@ try {
     ok(passes(q[2], q) && !passes(q[0], q) && !passes(t(9, -5, { short: true }), q) && !passes(q[2], [q[2], q[4]]), 'only a short job a long one was there before counts against the turn');
     ok(!wanted([t(3, 0, { short: true })], { heldSec: TURN_SEC - 1 }) && wanted([t(3, 0, { short: true })], { heldSec: TURN_SEC }) && wanted([q[4]], { heldSec: 0 }) && !wanted([q[0], q[1]], { heldSec: 1e6 }),
       'an offer is taken up for a show job at once, for a short one after a turn\'s length of work, never for a long one');
+    const lock = join(root, 'dead', 'film.lock');
+    mkdirSync(dirname(lock));
+    writeTurn(lock, 100);
+    const dead = { pid: 7, startedAt: new Date().toISOString(), passes: true, ageSec: 90, timeoutSec: 300 };
+    for (let i = 0; i < 3; i++) countDead(lock, dead, watcher());
+    const once = usedNow(lock, watcher(), null);
+    countDead(lock, { ...dead, pid: 8, ageSec: 4000 }, watcher());
+    ok(once === 190 && usedNow(lock, watcher(), null) === 490, 'a short job that died counts against the turn once, whoever finds it, and for no more than its limit', `100 s, then ${once}, then ${usedNow(lock, watcher(), null)}`);
     ok(LEAD_MS.turn < 1e12 && LEAD_MS.aged > 5e11 && SHORT_MAX_SEC === 300 && TURN_SEC === 600 && AGED_SEC === 14400, 'the places lie between a show job\'s and a reading\'s; five minutes, ten minutes, four hours');
   }
 

@@ -107,16 +107,16 @@ const turnPath = (lock) => join(dirname(lock), 'film.turn');
 
 function readTurn(lock) {
   try {
-    const { usedSec, atMs } = JSON.parse(readFileSync(turnPath(lock), 'utf8'));
-    if (Number.isFinite(usedSec) && Number.isFinite(atMs)) return { usedSec, atMs };
+    const { usedSec, atMs, dead } = JSON.parse(readFileSync(turnPath(lock), 'utf8'));
+    if (Number.isFinite(usedSec) && Number.isFinite(atMs)) return { usedSec, atMs, dead };
   } catch { /* none yet */ }
   return { usedSec: 0, atMs: 0 };
 }
 
-export function writeTurn(lock, usedSec) {
+export function writeTurn(lock, usedSec, dead) {
   try {
     const tmp = `${turnPath(lock)}.${process.pid}`;
-    writeFileSync(tmp, `${JSON.stringify({ usedSec: Math.round(usedSec * 10) / 10, atMs: Date.now() })}\n`);
+    writeFileSync(tmp, `${JSON.stringify({ usedSec: Math.round(usedSec * 10) / 10, atMs: Date.now(), dead })}\n`);
     renameSync(tmp, turnPath(lock));
   } catch { /* a turn miscounted is an order, never two jobs at once */ }
 }
@@ -189,10 +189,20 @@ export function logUnseen(lock, seen) {
   seen.unseen = [];
 }
 
-/** A lock whose job died or ran past its limit was cleared: its time counts, and is logged. */
+/**
+ * A lock whose job died or ran past its limit is about to be cleared: its time
+ * counts against the turn. Before the clearing and not after, or a short job
+ * that looks between the two finds the turn unused and takes the Mac. Several
+ * waiters may see the same dead lock, so the file names the one it counted.
+ */
+export function countDead(lock, cur, seen) {
+  const id = `${cur.pid} ${cur.startedAt}`;
+  if (cur.passes && readTurn(lock).dead !== id) writeTurn(lock, usedNow(lock, seen, null) + Math.min(cur.ageSec, cur.timeoutSec), id);
+}
+
+/** And once it is cleared, by the one that cleared it, it is logged. */
 export function settleDead(lock, cur, seen) {
   seen.unseen = seen.unseen.filter((h) => h.raw !== cur.raw);
-  if (cur.passes) writeTurn(lock, usedNow(lock, seen, null) + Math.min(cur.ageSec, cur.timeoutSec));
   logHold(lock, {
     label: cur.label, short: cur.short, waitedSec: cur.waitedSec, heldSec: cur.ageSec,
     ended: cur.alive === false ? 'died (held until it was noticed)' : 'its lock ran out',
