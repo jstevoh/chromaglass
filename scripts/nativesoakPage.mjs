@@ -115,9 +115,17 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
     out.wall = st;
     await sleep(3000);
   }
+  const songName = (s) => (s ? String(s).split('/').pop() : '');
+  const songPath = (s) => { try { return new URL(s).pathname; } catch { return String(s || ''); } };
   const SONGS = ${J(songs)}, LOOKS = ${J(looks)};
-  let song = 0, lookAt = 0;
-  try { out.songs.push({ t: 0, song: window.chromaglassMusic(SONGS[0]).src }); } catch (e) { out.songs.push({ t: 0, error: String(e) }); }
+  let song = 0, lookAt = 0, lastSong = '', prevSrc = null;
+  try {
+    const before = document.querySelector('audio')?.currentSrc || null;
+    const first = window.chromaglassMusic(SONGS[0]).src;
+    prevSrc = before;
+    out.songs.push({ t: 0, song: first });
+    lastSong = songName(first);
+  } catch (e) { out.songs.push({ t: 0, error: String(e) }); }
   if (STREAM) {
     try { await live.keys.set(${J(key)}, ${J(key)}); out.keychain = 'kept'; } catch (e) { out.keychain = 'refused: ' + e.message; }
     try {
@@ -172,10 +180,28 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
   while (since() < ${Number(minutes) * 60 + 90}) {
     await sleep(5000);
     // The song: when one ends (or stops after it began), the next, as a set plays on.
+    // The app's own player (App.tsx's onEnded, with musicLoop on by default) usually advances
+    // to the next shelf track before this 5 s pass wakes, leaving el.ended and el.paused false;
+    // watching el.currentSrc (the same source a row's song.src reads) records those changes too
+    // (PLAN 54r-1n-s9). prevSrc skips the brief window before el.load() swaps currentSrc after
+    // chromaglassMusic was called so the old track is not logged a second time.
     const el = document.querySelector('audio');
     if (el && (el.ended || (el.paused && el.currentTime > 0))) {
+      const before = el.currentSrc || null;
       song = (song + 1) % SONGS.length;
-      try { window.chromaglassMusic(SONGS[song]); out.songs.push({ t: Math.round(since()), song: SONGS[song] }); } catch (e) { out.songs.push({ t: Math.round(since()), error: String(e) }); }
+      try {
+        window.chromaglassMusic(SONGS[song]);
+        prevSrc = before;
+        out.songs.push({ t: Math.round(since()), song: SONGS[song] });
+        lastSong = songName(SONGS[song]);
+      } catch (e) { out.songs.push({ t: Math.round(since()), error: String(e) }); }
+    } else if (el && el.currentSrc && (prevSrc === null || el.currentSrc !== prevSrc)) {
+      prevSrc = null;
+      const nowSong = songName(el.currentSrc);
+      if (nowSong && nowSong !== lastSong) {
+        out.songs.push({ t: Math.round(since()), song: songPath(el.currentSrc) });
+        lastSong = nowSong;
+      }
     }
     // No Go in the last 15 s: the look would have no time to be read back.
     if (${Number(lookMinutes)} > 0 && since() - lookAt >= ${Number(lookMinutes) * 60} && since() < ${Number(minutes) * 60 + 75}) {
