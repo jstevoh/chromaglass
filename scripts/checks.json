@@ -6912,6 +6912,20 @@
       ]
     },
     {
+      "name": "The plate's spring never presses the glass shut",
+      "shard": "lab",
+      "run": "npm run glassload",
+      "timeout": 15,
+      "why": [
+        "Lava Pop opened a white disc about a second in (PLAN 59-57m): the kick's",
+        "clock glass laid back a rise it only guessed the spring had made, while Bass",
+        "Press's palm held the same film thin, and wound the gap down to its floor.",
+        "The same kicks and palm on a plate with no spring are the thinnest those",
+        "loads can press; with the spring on, no cell may be thinner. Before: 48.1%",
+        "of rest under it at the look's own bass, 46.9% at half as much again; now 0."
+      ]
+    },
+    {
       "name": "Overlapping glass kicks meet in the film as Stefan's law says",
       "shard": "open",
       "run": "npm run glassfilm",
