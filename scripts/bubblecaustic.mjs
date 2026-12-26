@@ -265,7 +265,7 @@ const read = await page.evaluate(async ({ bubbles, dials, racks, DISH, SECTORS }
   await lay();
   const pxPerMm = (SIZE * 4 * 1.5) / DISH, lin = (v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
   /** Mean linear light in the ring from 0.5 to 3 mm past the outline, by the quarter it stands in: right, down, left, up. */
-  const sides = (p) => {
+  const sides = (p, eye) => {
     const sum = [0, 0, 0, 0], n = [0, 0, 0, 0];
     for (let y = 0; y < SIZE; y += 1) for (let x = 0; x < SIZE; x += 1) {
       const dx = x + 0.5 - SIZE / 2, dy = y + 0.5 - SIZE / 2, r = Math.hypot(dx, dy) / pxPerMm - eye.mm;
@@ -275,11 +275,13 @@ const read = await page.evaluate(async ({ bubbles, dials, racks, DISH, SECTORS }
     }
     return sum.map((v, i) => v / n[i]);
   };
-  const grey0 = sides(await shot({}, eye)), grey1 = sides(await shot({ bubbleGlow: 1 }, eye));
+  // Two bubbles, and not one: a picture turned about the middle one's own centre has it right and every other wrong.
+  const looks = [eye, bubbles[2]], grey = [];
+  for (const b of looks) grey.push({ off: sides(await shot({}, b), b), on: sides(await shot({ bubbleGlow: 1 }, b), b) });
   // The same dish with no dye in it: what the grey takes out of the lamp.
   await lab.create(192); await lay();
-  const clear = sides(await shot({}, eye));
-  return { atRest, light, plain: rings(p0), seen, backOff: same(p0, back), racked, oil, grey0, grey1, clear, pxPerMm };
+  for (const [k, b] of looks.entries()) grey[k].clear = sides(await shot({}, b), b);
+  return { atRest, light, plain: rings(p0), seen, backOff: same(p0, back), racked, oil, grey, pxPerMm };
 }, { bubbles: [...BUBBLES, IN_OIL, LOBED].map((b) => ({ ...b, circles: circlesOf(b.mm) })), dials: DIALS, racks: RACKS, DISH, SECTORS });
 await close();
 
@@ -329,11 +331,14 @@ if (process.env.VERBOSE) for (const [n, a] of [['plain', read.plain], ['half', r
 check('at 0 the pass draws nothing, and the picture comes back byte for byte after the dial has been up', !read.atRest && read.backOff === 0, `${read.backOff} bytes differ`);
 check('at a half the ring is no longer black', least(read.seen[0]) >= 3 * least(read.plain), `darkest ring ${least(read.plain).toFixed(1)} of 255 at 0, ${least(read.seen[0]).toFixed(1)} at 0.5`);
 check('at the end the dye outside the bubble is brighter', mean(read.seen[1], ...out) >= mean(read.plain, ...out) * 1.1, `${mean(read.plain, ...out).toFixed(1)} of 255 at 0, ${mean(read.seen[1], ...out).toFixed(1)} at 1, half a millimetre to three past the outline`);
-const all4 = (a) => a.reduce((p, q) => p + q, 0) / 4, gains = read.grey1.map((v, i) => v / read.grey0[i]);
-const ring = [BUBBLES[1].mm + 0.5, BUBBLES[1].mm + 3], lands = trace(BUBBLES[1].mm, DIALS[1].throwMm, DIALS[1].na, ring);
-const density = ((lands.got[1] - lands.got[0]) * BUBBLES[1].mm ** 2) / (ring[1] ** 2 - ring[0] ** 2), share = (lands.gotDyed[1] - lands.gotDyed[0]) / (lands.got[1] - lands.got[0]);
-const T = all4(read.grey0) / all4(read.clear), want = 1 + density * T ** (share - 1);
-check('on an even grey dish all four sides of the bubble brighten alike', Math.max(...gains) - Math.min(...gains) <= 0.03, `${gains.map(f2).join(', ')} times brighter (within 0.03)`);
-check('  and by the light the trace lands there', Math.abs(all4(gains) - want) <= 0.03, `${f2(all4(gains))} times, ${f2(want)} traced (${f2(density)} of the lamp lands, ${f2(share)} of it dyed, through dye passing ${f2(T)}; clear liquid is drawn at ${f2(all4(read.clear))})`);
+const all4 = (a) => a.reduce((p, q) => p + q, 0) / 4;
+for (const [k, b] of [BUBBLES[1], BUBBLES[2]].entries()) {
+  const g = read.grey[k], gains = g.on.map((v, i) => v / g.off[i]);
+  const ring = [b.mm + 0.5, b.mm + 3], lands = trace(b.mm, DIALS[1].throwMm, DIALS[1].na, ring);
+  const density = ((lands.got[1] - lands.got[0]) * b.mm ** 2) / (ring[1] ** 2 - ring[0] ** 2), share = (lands.gotDyed[1] - lands.gotDyed[0]) / (lands.got[1] - lands.got[0]);
+  const T = all4(g.off) / all4(g.clear), want = 1 + density * T ** (share - 1);
+  check(`on an even grey dish all four sides of the ${b.cells} cell bubble brighten alike`, Math.max(...gains) - Math.min(...gains) <= 0.03, `${gains.map(f2).join(', ')} times brighter (within 0.03)`);
+  check('  and by the light the trace lands there', want > 1.03 && Math.abs(all4(gains) - want) <= 0.03, `${f2(all4(gains))} times, ${f2(want)} traced (${f2(density)} of the lamp lands, ${f2(share)} of it dyed, through dye passing ${f2(T)}; clear liquid is drawn at ${f2(all4(g.clear))})`);
+}
 console.log(failed ? `\n${failed} FAILED` : '\nall ok');
 process.exit(failed ? 1 : 0);
