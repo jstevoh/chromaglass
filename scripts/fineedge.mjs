@@ -17,8 +17,8 @@
  * 768-pixel frame: a solver cell is 11 screen pixels and 5.6 window texels,
  * which is Macro Bead in the app (zoom 2 on 512², a 1920-pixel frame). Three
  * plates, each never stirred unless said, each drawn with Fine Edges at 0, at
- * a half (the near reach, and only what is plainly an edge) and at 1 (the far
- * reach, a soft rim taken as a body's edge), each from a window made afresh
+ * a half (each point moved half of the way to the side it is nearer) and at 1
+ * (all of it), each from a window made afresh
  * (so both fine fields are born with that setting):
  *
  *   1. an edge is drawn thin: a hard disc of thin dye at the camera's centre,
@@ -28,10 +28,7 @@
  *      at most THIN of what it is at 0. A tenth to a half and not to nine
  *      tenths, on what the first run showed: the rim itself goes from 0 to
  *      four fifths of the disc's light in a pixel, and the last fifth comes
- *      over the next cell or two, because the detail still holds the dye in
- *      any three cells to the grid's, and the grid has less just inside its
- *      soft rim than a sharp disc would (a tenth to nine tenths read 5.25 px
- *      at 0 and 8.75 px with the dial up: the shoulder, not the edge; PLAN
+ *      over the next cell or two (a shoulder that has since gone, PLAN
  *      47a-3c). The whole 10-to-90 is printed beside it. And the edge is
  *      where the grid's was: the rays' mean half-way radius is within PLACE
  *      pixels of what it is at 0 (an edge put on a quarter of the way up the
@@ -42,28 +39,20 @@
  *      0.67 px rougher than this one and 0.4 px rougher than at 0). (The first try at this, a backward heat step on the
  *      seed, drew a row of teeth on a still poured column on the owner's Mac
  *      in 2026-11 and was taken out.)
- *   3. a slope is not an edge, up to half the dial: a soft blob (the lab's
- *      `dye`, a parabola of thickness fifteen cells in radius) at the camera's
- *      centre. Over the ring from 0.7 to 0.9 of its radius, where its slope
- *      is steepest, the mean change between 0 and a half is at most SLOPE of
- *      255, and between 0 and 1 at least RIM: past a half the dial is asked
- *      to draw a soft rim as a body's edge, and this is the one line that
- *      says the upper half of the dial does anything. (The ring and not the
- *      blob's inside, on what a control showed: with the gate taken out the
- *      inside changed by 4 of 255 against 3 with it, and the ring by 32
- *      against 2.6. And RIM is what guards the detail's wider means,
- *      `FINE_WIDEN_WGSL`: with the means over one block the rim at 1 changed
- *      by 29 of 255 where it changes by 67, though the hard disc of line 1
- *      was drawn as thin.) And on every side: a body whose rim is a steady
- *      ramp twelve cells across, wider than the far reach, changes at 1 in
- *      its least sector of SECTORS at least ROUND of what it does in its
- *      most. This guards a rim outlined on some sides and not others, and
- *      loosely: it read 0.68, and 0.73 with the gate reading the steepest
- *      step along the grid's two ways alone, which a toy of the maps said
- *      would leave a round body's diagonals soft. The lab did not show that
- *      fault, so the line does not prove its cure (PLAN 47a-3g).
- *      A remap that could not tell a slope from an edge cut this into flat
- *      steps (the toy: rows of dots within forty steps of a compression flux)
+ *   3. a soft rim is outlined, by degrees, and a slope is not. A soft blob (the
+ *      lab's `dye`, a parabola of thickness fifteen cells in radius) at the
+ *      camera's centre: over the ring from 0.7 to 0.9 of its radius, where
+ *      its slope is steepest, the mean change from 0 is at least GRADED of
+ *      255 at a half and at least RIM, and more, at 1. On every side: a body
+ *      whose rim is a steady ramp twelve cells across changes at 1 in its
+ *      least sector of SECTORS at least ROUND of what it does in its most
+ *      (0.57 with a reach of four cells, 0.69 with five). And dye that
+ *      thickens steadily across the whole frame changes by at most SLOPE: it
+ *      has no edge, and a remap that could not tell cut it into flat steps
+ *      (the toy: rows of dots within forty steps of a compression flux).
+ *      Until 2026-12-26 this line asked that the blob be left alone up to a
+ *      half, which was the dial's first stage; that stage drew one soft rim
+ *      thin in places and soft in others and is gone (PLAN 47a-3j)
  *   4. it moves no dye further than the blur had: the grid's thickness times
  *      the square of the detail's ratio (the plate multiplies the packed dye,
  *      a square root, by it, and squares the product: what is drawn), summed over three cells each way, is within KEEP of
@@ -87,13 +76,13 @@
  *      same bytes as with it at 0, the frame at 1 is not, and the app starts
  *      at 0
  *   7. the reach is a length on the plate, not a count of cells: `edgeDial`
- *      gives the same reach in plate widths on 128², 256², 384², 512² and
- *      1024² at a half and at 1, to within half a map cell (the reach is a
- *      whole number of map cells: 384² has 192 of them, so its reach at a
- *      half is 2 of 192 where 1.5 was asked), and maps never over EDGE_MAP
- *      cells across (no lab: the numbers the kernels are told). 128² is
- *      there because on 256 and up the map is 256 cells whatever the grid,
- *      and a fixed count of map cells would read the same as a length
+ *      gives EDGE_REACH in plate widths on 128², 256², 384², 512² and 1024²,
+ *      at a half and at 1 alike, to within half a map cell (the reach is a
+ *      whole number of map cells), the dial is the share of the way moved, and
+ *      the maps are never over EDGE_MAP cells across (no lab: the numbers the
+ *      kernels are told). 128² is there because on 256 and up the map is 256
+ *      cells whatever the grid, and a fixed count of map cells would read the
+ *      same as a length
  *   8. a camera cut is drawn sharp on its first frame: the camera sits on bare
  *      glass, jumps to the disc, and the frame of the jump is read before any
  *      step. Its rim's 10-to-50 width is within FIRST pixels of the next
@@ -103,11 +92,22 @@
  *   9. dyes that touch are moved together (PLAN 47a-3i): on a plate of two
  *      soft discs and one of four, each a dye of its own, at a half and at 1,
  *      at most FRINGE of the picture is a colour that the picture at 0 does
- *      not hold within NEAR pixels (further than OFF of 255 in rgb), and the
- *      frame's mean light and its mean chroma are within LIGHT of what they
- *      are at 0. With each dye's edge moved by itself 13% of the picture was
- *      such a colour: yellow, violet and cyan bands where the dyes met, which
- *      no one had poured
+ *      not hold within the reach, the furthest a move can fetch a colour from
+ *      (further than OFF of 255 in rgb). Its mean chroma is within CHROMA of
+ *      at 0, and its mean light at most BRIGHTER above and DIMMER below: a
+ *      sharp rim has no lit foot, so these discs, which are mostly rim, lose
+ *      up to 15% (PLAN 47a-3m), and must not lose more unseen. With each
+ *      dye's edge moved by itself 12% of the picture was such a colour:
+ *      yellow, violet and cyan bands where the dyes met, which no one had
+ *      poured
+ *  10. a poured body's rim, on the app's own film. The wide body of line 3 with
+ *      the film level and gain read off a Macro Bead plate: its light's
+ *      10-to-90 width at 1 is at most SOFT_THIN of what it is at 0, and at a
+ *      half lies between. This is the look the dial was asked for, and the
+ *      nine lines above all passed on a build whose films of it were as soft
+ *      at 1 as at 0: they read a hard disc, or a change and not a width. That
+ *      build reads 1.00 of the width at a half and 1.31 at 1 here, and the one
+ *      before it 1.00 and 1.74
  *
  * Shortcuts, named: the lab lays its discs on a 192² grid, so a disc's rim
  * has the lumps of that grid in it at 0 and at 1 alike, and line 2 asks that
@@ -133,15 +133,17 @@ const bundle = async (entry) => {
   return import(`data:text/javascript;base64,${Buffer.from(o.outputFiles[0].text).toString('base64')}`);
 };
 const { DEFAULT_SETTINGS } = await bundle('src/types.ts');
-const { edgeDial, EDGE_MAP, EDGE_NEAR, EDGE_FAR } = await bundle('src/gpu/wgsl/fineDye.ts');
+const { edgeDial, EDGE_MAP, EDGE_REACH } = await bundle('src/gpu/wgsl/fineDye.ts');
 
 const N = 256, SIZE = 768, ZOOM = 2.5, SETTLE = 20, STIR = 60, OMEGA = 5;
 const CAM = { zoom: ZOOM, macroAmount: 1, cx: 0.5, cy: 0.5, rotation: 0.6 };
 const DISC_R = 0.045, BLOB_R = 0.06, WIDE_R = 0.07, WIDE_RIM = 12 / 256;
 // BLOB_R is fifteen cells of 256: its parabola falls a fifteenth of its height a cell at the steepest, far from an edge.
-const THIN = 0.5, PLACE = 1.5, TEETH = 0.1, TREND = 25, SLOPE = 8, RIM = 45, SECTORS = 24, ROUND = 0.6, KEEP = 0.05, KEEP90 = 0.06, CARRIED = 1.1, FIRST = 0.25, FRINGE = 0.01, NEAR = 12, OFF = 12, LIGHT = 0.06;
+const THIN = 0.5, PLACE = 1.5, TEETH = 0.1, TREND = 25, SLOPE = 8, RIM = 45, GRADED = 20, SECTORS = 24, ROUND = 0.6, KEEP = 0.05, KEEP90 = 0.06, CARRIED = 1.1, FIRST = 0.25, FRINGE = 0.01, OFF = 12, BRIGHTER = 0.02, DIMMER = 0.16, CHROMA = 0.06, SOFT_THIN = 0.6;
 /** Screen pixels a length of plate covers: the plate shader's `uvToFluid`, a pixel is 1 / (1.5 · size · zoom) of fluid uv. */
 const PX = 1.5 * SIZE * ZOOM;
+/** The app's film over a Macro Bead plate, read off one: thin dye is lifted five times, so the foot of a soft rim is lit. */
+const FILM = { filmLevel: 0.36, filmGain: 5.35 };
 
 /**
  * One plate: `what` laid at the camera's centre and settled, then drawn at
@@ -150,13 +152,17 @@ const PX = 1.5 * SIZE * ZOOM;
  * born whole with the frame's own Fine Edges). `stir` kicks a vortex for
  * STIR steps after each birth.
  */
-const run = (what, edges, stir) => page.evaluate(async ({ N, SIZE, CAM, SETTLE, STIR, OMEGA, DISC_R, BLOB_R, WIDE_R, WIDE_RIM, what, edges, stir }) => {
+const run = (what, edges, stir, film = {}) => page.evaluate(async ({ N, SIZE, CAM, SETTLE, STIR, OMEGA, DISC_R, BLOB_R, WIDE_R, WIDE_RIM, what, edges, stir }) => {
   const L = 192, R = 0.05;
   const lay = async () => {
     await lab.create(N);
     if (what === 'disc') lab.dyeDisc(0.5, 0.5, DISC_R, [0.5, 1.3, 0.3], 0.5);
     else if (what === 'blob') lab.dye(0.5, 0.5, BLOB_R, [1.2, 0.4, 0.2], 0.9);
-    else { // A body whose rim is a steady ramp WIDE_RIM across, wider than the far reach's nine cells: a pour's soft rim.
+    else if (what === 'slope') { // Dye that thickens steadily across the whole frame: there is no edge in it anywhere.
+      const d = new Array(L * L * 4).fill(0);
+      for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) { const f = Math.max(0, Math.min(1, ((i + 0.5) / L - 0.5) / 0.4 + 0.5)) * 0.9, k = (j * L + i) * 4; d[k] = 1.2 * f; d[k + 1] = 0.4 * f; d[k + 2] = 0.2 * f; d[k + 3] = f; }
+      lab.addDye(d);
+    } else { // A body whose rim is a steady ramp WIDE_RIM across, wider than the far reach's nine cells: a pour's soft rim.
       const d = new Array(L * L * 4).fill(0);
       for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) {
         const f = Math.max(0, Math.min(1, (WIDE_R + WIDE_RIM / 2 - Math.hypot((i + 0.5) / L - 0.5, (j + 0.5) / L - 0.5)) / WIDE_RIM)) * 0.9;
@@ -211,7 +217,7 @@ const run = (what, edges, stir) => page.evaluate(async ({ N, SIZE, CAM, SETTLE, 
     frames.push(Array.from(new Uint8Array(await lab.render(SIZE, after, CAM))));
   }
   return { frames, keeps };
-}, { N, SIZE, CAM, SETTLE, STIR, OMEGA, DISC_R, BLOB_R, WIDE_R, WIDE_RIM, what, edges, stir });
+}, { N, SIZE, CAM: { ...CAM, ...film }, SETTLE, STIR, OMEGA, DISC_R, BLOB_R, WIDE_R, WIDE_RIM, what, edges, stir });
 
 /** Line 8: the frame a camera jumps on to the disc, and the frame a step later, at each of `edges`. */
 const cuts = (edges) => page.evaluate(async ({ N, SIZE, CAM, SETTLE, DISC_R, edges }) => {
@@ -265,6 +271,7 @@ const colours = (p, base) => {
   const S = POOL_SIZE;
   let light = 0, chroma = 0, off = 0, n = 0;
   for (let i = 0; i < p.length; i += 4) { light += 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2]; chroma += Math.max(p[i], p[i + 1], p[i + 2]) - Math.min(p[i], p[i + 1], p[i + 2]); }
+  const NEAR = Math.ceil(EDGE_REACH * 1.5 * S * ZOOM);
   for (let y = NEAR; y < S - NEAR; y += 4) for (let x = NEAR; x < S - NEAR; x += 4) {
     const i = (y * S + x) * 4;
     let best = Infinity;
@@ -285,12 +292,11 @@ const at = (L, x, y) => { const i = Math.floor(x), j = Math.floor(y), fx = x - i
  * mean and its spread about its running mean. A ray with no rim to cross is not a width of
  * 0: it throws, so a blank frame cannot pass as a thin smooth edge.
  */
-const rim = (L) => {
-  const r0 = DISC_R * PX;
+const rim = (L, r0 = DISC_R * PX, span = 40) => {
   const RAYS = 360, widths = [], wholes = [], halves = [], C = (W - 1) / 2;
   for (let k = 0; k < RAYS; k++) {
     const th = 2 * Math.PI * k / RAYS, c = Math.cos(th), s = Math.sin(th);
-    const v = []; for (let r = r0 - 40; r <= r0 + 40; r += 0.25) v.push(at(L, C + r * c, C + r * s));
+    const v = []; for (let r = r0 - span; r <= r0 + span; r += 0.25) v.push(at(L, C + r * c, C + r * s));
     const top = v.slice(0, 20).reduce((a, b) => a + b, 0) / 20, bot = v.slice(-20).reduce((a, b) => a + b, 0) / 20;
     if (!(top - bot > 0.05)) throw new Error(`fineedge: ray ${k} finds no rim (${top.toFixed(3)} inside, ${bot.toFixed(3)} outside)`);
     const cross = (lv) => { const t = bot + (top - bot) * lv; const i = v.findIndex((x) => x < t); if (i < 0) throw new Error(`fineedge: ray ${k} never falls to ${lv} of the rim`); return i * 0.25; };
@@ -299,7 +305,7 @@ const rim = (L) => {
   const sorted = [...widths].sort((a, b) => a - b), whole = [...wholes].sort((a, b) => a - b)[RAYS >> 1];
   let sq = 0;
   for (let k = 0; k < RAYS; k++) { let m = 0; for (let q = -(TREND >> 1); q <= TREND >> 1; q++) m += halves[(k + q + RAYS) % RAYS]; sq += (halves[k] - m / TREND) ** 2; }
-  return { width: sorted[RAYS >> 1], whole, rough: Math.sqrt(sq / RAYS), radius: r0 - 40 + halves.reduce((a, b) => a + b, 0) / RAYS };
+  return { width: sorted[RAYS >> 1], whole, rough: Math.sqrt(sq / RAYS), radius: r0 - span + halves.reduce((a, b) => a + b, 0) / RAYS };
 };
 /** The mean gradient over the steepest hundredth of the frame. */
 const steep = (L) => { const g = [];
@@ -311,6 +317,8 @@ try {
   const disc = await run('disc', [0, 0.5, 1, null], false);
   const blob = await run('blob', [0, 0.5, 1], false);
   const wide = await run('wide', [0, 1], false);
+  const slope = await run('slope', [0, 0.5, 1], false);
+  const soft = await run('wide', [0, 0.5, 1], false, FILM);
   const stirred = await run('disc', [0, 1], true);
   if (out) {
     fs.mkdirSync(out, { recursive: true });
@@ -345,9 +353,10 @@ try {
   const ringH = ring(b0, blob.frames[1], 0.7 * BLOB_R, 0.9 * BLOB_R).mean, ring1 = ring(b0, blob.frames[2], 0.7 * BLOB_R, 0.9 * BLOB_R).mean;
   const lit = lum(b0)[(W / 2) * W + W / 2];
   const round = ring(wide.frames[0], wide.frames[1], WIDE_R - WIDE_RIM * 0.75, WIDE_R + WIDE_RIM * 0.75);
-  check(`3. a slope is not an edge up to half the dial, and a body's edge at 1: a soft blob's rim changes by at most ${SLOPE} of 255 at a half, at least ${RIM} at 1, and at 1 a body's wide rim changes on its least side at least ${ROUND} of what it does on its most`,
-    held && lit > 0.1 && ringH <= SLOPE && ring1 >= RIM && round.most > 5 && round.least >= ROUND * round.most,
-    `mean change ${ringH.toFixed(1)} of 255 at a half, ${ring1.toFixed(1)} at 1 (the blob's middle is lit ${lit.toFixed(2)}); the wide rim at 1 changes by ${round.least.toFixed(1)} to ${round.most.toFixed(1)} of 255 by sector (${(round.least / round.most).toFixed(2)})`);
+  const flat = [1, 2].map((k) => ring(slope.frames[0], slope.frames[k], 0, 0.05).mean), slopeLit = lum(slope.frames[0]), climbs = at(slopeLit, C + 150 * Math.cos(CAM.rotation), C - 150 * Math.sin(CAM.rotation)) - at(slopeLit, C - 150 * Math.cos(CAM.rotation), C + 150 * Math.sin(CAM.rotation));
+  check(`3. a soft rim is outlined and by degrees, and a slope is not: a soft blob's rim changes by at least ${GRADED} of 255 at a half, at least ${RIM} at 1 and more than at a half, on its least side a wide rim changes at least ${ROUND} of what it does on its most, and dye that thickens steadily changes by at most ${SLOPE}`,
+    held && lit > 0.1 && ringH >= GRADED && ring1 >= RIM && ring1 > ringH && round.most > 5 && round.least >= ROUND * round.most && Math.abs(climbs) > 0.02 && flat.every((v) => v <= SLOPE),
+    `mean change ${ringH.toFixed(1)} of 255 at a half, ${ring1.toFixed(1)} at 1 (the blob's middle is lit ${lit.toFixed(2)}); the wide rim at 1 changes by ${round.least.toFixed(1)} to ${round.most.toFixed(1)} of 255 by sector (${(round.least / round.most).toFixed(2)}); the slope by ${flat.map((v) => v.toFixed(1)).join(' and ')} (its light climbs ${climbs.toFixed(2)} over 300 px)`);
 
   const kh = disc.keeps[1], k1 = disc.keeps[2];
   check(`4. it moves no dye further than the blur had: over three cells each way, the median within ${KEEP * 100}% of the grid's thickness and nine in ten within ${KEEP90 * 100}%`,
@@ -363,12 +372,11 @@ try {
   check('6. left at 0 it is not there: the frame with Fine Edges left out is the same bytes as at 0, the frame at 1 is not, and the app starts at 0', held && differ === 0 && moved > 1000 && DEFAULT_SETTINGS.macroEdge === 0,
     `${differ} bytes differ left out, ${moved} at 1; the default setting is ${DEFAULT_SETTINGS.macroEdge}`);
   const reach = (dial, grid) => { const d = edgeDial(dial, grid); return d.reach * d.block / grid; };
-  const grids = [128, 256, 384, 512, 1024];
-  const near1 = (x, bar, g) => Math.abs(x - bar) <= 0.5 / edgeDial(1, g).map + 1e-9;
-  const near = grids.map((g) => reach(0.5, g)), far = grids.map((g) => reach(1, g)), maps = grids.map((g) => edgeDial(1, g).map);
-  check('7. the reach is a length on the plate: the same on 128, 256, 384, 512 and 1024 cells to half a map cell, twice as far at 1 as at a half, the maps never over EDGE_MAP across',
-    near.every((x, i) => near1(x, EDGE_NEAR, grids[i])) && far.every((x, i) => near1(x, EDGE_FAR, grids[i])) && [256, 512, 1024].every((g) => Math.abs(reach(0.5, g) - EDGE_NEAR) < 1e-9 && Math.abs(reach(1, g) - EDGE_FAR) < 1e-9) && Math.abs(EDGE_FAR - 2 * EDGE_NEAR) < 1e-9 && maps.every((m) => m <= EDGE_MAP) && edgeDial(0, 512).edge === 0,
-    `at a half ${near.map((x) => x.toFixed(5)).join(', ')} of the plate (bar ${EDGE_NEAR.toFixed(5)}); at 1 ${far.map((x) => x.toFixed(5)).join(', ')} (bar ${EDGE_FAR.toFixed(5)}); maps ${maps.join(', ')} cells (bar ${EDGE_MAP})`);
+  const grids = [128, 256, 384, 512, 1024], half = grids.map((g) => reach(0.5, g)), whole = grids.map((g) => reach(1, g)), maps = grids.map((g) => edgeDial(1, g).map);
+  const near1 = (x, k) => Math.abs(x - EDGE_REACH) <= 0.5 / maps[k] + 1e-9, share = [0, 0.25, 0.5, 1].map((d) => edgeDial(d, 512).edge);
+  check('7. the reach is a length on the plate: the same on 128, 256, 384, 512 and 1024 cells to half a map cell and the same all along the dial, which sets how much of the way the dye is moved, the maps never over EDGE_MAP across',
+    half.every(near1) && whole.every(near1) && share.join() === '0,0.25,0.5,1' && maps.every((m) => m <= EDGE_MAP),
+    `at a half ${half.map((x) => x.toFixed(5)).join(', ')} of the plate, at 1 ${whole.map((x) => x.toFixed(5)).join(', ')} (bar ${EDGE_REACH.toFixed(5)}); the share at 0, a quarter, a half and 1: ${share.join(', ')}; maps ${maps.join(', ')} cells (bar ${EDGE_MAP})`);
 
   const [cut0, cutH, cut1] = (await cuts([0, 0.5, 1])).map((c) => ({ first: rim(lum(c.first)).width, next: rim(lum(c.next)).width }));
   check(`8. a camera cut is drawn sharp on its first frame: at a half and at 1 the rim's 10-to-50 width there is within ${FIRST} px of the next frame's`,
@@ -380,13 +388,17 @@ try {
   for (const [name, discs] of Object.entries(POOLS)) {
     const f = await pools(discs, [0, 0.5, 1]);
     const [at0, half, one] = f.map((p) => colours(p, f[0]));
-    for (const c of [half, one]) together &&= at0.light > 10 && at0.chroma > 10 && c.off <= FRINGE && Math.abs(c.light / at0.light - 1) <= LIGHT && Math.abs(c.chroma / at0.chroma - 1) <= LIGHT;
+    for (const c of [half, one]) together &&= at0.light > 10 && at0.chroma > 10 && c.off <= FRINGE && c.light <= at0.light * (1 + BRIGHTER) && c.light >= at0.light * (1 - DIMMER) && Math.abs(c.chroma / at0.chroma - 1) <= CHROMA;
     let moved = 0;
     for (let i = 0; i < f[0].length; i++) if (Math.abs(f[0][i] - f[2][i]) > 24) moved++;
     together &&= moved > 5000; // the dial did something here, or "no new colour" is true of a picture left alone
     said.push(`${name} dyes: light ${[at0, half, one].map((c) => c.light.toFixed(1)).join(', ')}, chroma ${[at0, half, one].map((c) => c.chroma.toFixed(1)).join(', ')}, a colour not there at 0 over ${(half.off * 100).toFixed(2)}% and ${(one.off * 100).toFixed(2)}%, ${moved} bytes moved by over 24`);
   }
-  check(`9. dyes that touch are moved together: at a half and at 1 at most ${FRINGE * 100}% of the picture is a colour the picture at 0 does not hold within ${NEAR} px, and its light and chroma are within ${LIGHT * 100}% of at 0`, together, said.join('; '));
+  check(`9. dyes that touch are moved together: at a half and at 1 at most ${FRINGE * 100}% of the picture is a colour the picture at 0 does not hold within the reach, its light is at most ${BRIGHTER * 100}% up and ${DIMMER * 100}% down, and its chroma within ${CHROMA * 100}%`, together, said.join('; '));
+  const [w0, wh, w1] = soft.frames.map((f) => rim(lum(f), WIDE_R * PX, 110));
+  check(`10. a poured body's soft rim is drawn thin on the app's film: its 10-to-90 width at 1 is at most ${SOFT_THIN} of at 0, and a half lies between`,
+    soft.keeps.every((k) => k.held) && w0.whole > 5 && w1.whole <= SOFT_THIN * w0.whole && wh.whole < w0.whole && wh.whole >= w1.whole,
+    `${w0.whole.toFixed(1)} px at 0, ${wh.whole.toFixed(1)} at a half (${(wh.whole / w0.whole).toFixed(2)} of it), ${w1.whole.toFixed(1)} at 1 (${(w1.whole / w0.whole).toFixed(2)})`);
 } finally {
   await close();
 }

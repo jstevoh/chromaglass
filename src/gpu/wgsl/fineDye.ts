@@ -49,12 +49,10 @@ export const FINE_FIELDS: Field[] = [
   { name: 'w1', type: 'f32' },
   { name: 'diff0', type: 'f32', note: "field 0's diffusion number D*dt/dx² per substep (0 on birth)" },
   { name: 'diff1', type: 'f32', note: "field 1's diffusion number D*dt/dx² per substep (0 on birth)" },
-  { name: 'edge', type: 'f32', note: 'Fine Edges: how much of the sharp read a born texel takes, 0 to 1 (PLAN 47a-3, edgeDial)' },
+  { name: 'edge', type: 'f32', note: 'Fine Edges: how much of the way to the side it is nearer the dye is moved, 0 to 1 (PLAN 47a-3, edgeDial)' },
   { name: 'edgeMap', type: 'f32', note: "the edge maps' edge, cells" },
   { name: 'edgeBlock', type: 'f32', note: 'grid cells a map cell spans, whole' },
   { name: 'edgeReach', type: 'f32', note: 'the reach each way, map cells, whole' },
-  { name: 'edgeFrom', type: 'f32', note: 'how gathered a change must be to begin to count as an edge' },
-  { name: 'edgeFull', type: 'f32', note: 'and to count wholly' },
 ];
 
 export const FINE_LAYOUT = layOut(FINE_FIELDS);
@@ -173,30 +171,45 @@ fn toWin(p: vec2f, w: vec4f, cs: vec2f) -> vec2f {
  * thirteen cells of soft slope (a pour is laid soft and its film spreads it
  * by a diffusion). A first form that reached two cells each way crisped the
  * threads and left the rims as they were. So the reach is a length on the
- * plate and the dial sets it: up to half, `EDGE_NEAR` of the plate (two
- * cells of a 256² grid) and only what is plainly an edge; from half to full
- * it grows to `EDGE_FAR` and takes a soft rim as the edge of a body.
+ * plate, `EDGE_REACH`, about half such a rim, and the dial says how much of
+ * the way the dye is moved: at a half a soft rim is about twice as thin, at
+ * 1 it is an outline. The dial had two stages at first (up to a half a short
+ * reach and only what was plainly an edge, then a longer one and soft rims
+ * too), and the first stage is what tore the borders in the films at a half
+ * (PLAN 47a-3j): along one soft rim some stretches cleared the bar and some
+ * did not, and the rim was thin here, soft there, with a notch between.
  *
  * `sharpRead` is the grid's dye as a fine field takes it at birth, with the
  * edge put back. It asks of each channel what the dye is on either side
  * of here (`lo` and `hi`: the least and the most within the reach, from the
  * maps below, read bilinearly so they change smoothly), where between the
  * two this point lies (`q`, from a smooth read of the grid, -1 to 1), and
- * how far off, up or down that channel's own slope, the side it is nearer
- * begins (half the edge's width, `steps / gathered`, less the part already
- * behind). Those four moves are averaged into one, each channel weighing by
- * the square of how much it changes here, and the grid is read there: all
+ * which way that channel's own slope runs. The point then walks: `EDGE_HOPS`
+ * short moves, each the average of the channels' own moves, a channel
+ * weighing by the square of how much it changes here, and each slowing as
+ * the walk comes near the side it is after (within a sixteenth of the change,
+ * `EDGE_LEFT`) or on to a flat (`EDGE_FLAT` of the steepest step near), where
+ * a slope's direction is noise. The grid is read where the walk ends: all
  * four channels from the one place. The edge lands on the grid's own
  * half-way contour, so no dye moves further than the grid had spread it, and
  * what is read is dye the grid holds, so nothing overshoots.
+ *
+ * It was one long move at first, half the edge's width along the slope at the
+ * point itself. Macro Bead's plate showed what that misses: its rims bend and
+ * its bodies lie a few cells apart, so the slope at a rim's foot does not
+ * point at the place the move was meant to land. Four moves drew combs of
+ * fine lines where two bodies meet, eight do not. The slowing matters at the
+ * foot: the app's film lifts thin dye five times, so the last few hundredths
+ * of a rim are the glow the eye sees round a body, and a walk that slowed
+ * over the last quarter left that glow where it was.
  *
  * It answered each channel by itself at first (`lo` or `hi`, whichever was
  * nearer), and the films showed green and cyan fringes where two dyes met
  * (PLAN 47a-3i). A channel's half-way contour is its own: where a teal pool
  * laps an amber one the four contours lie apart, and between any two of them
  * the answer was one dye's red with the other's blue, a colour no one
- * poured. On four touching discs in the lab 13% of the picture was a colour
- * the soft picture did not hold within 12 pixels; read from one place it is
+ * poured. On four touching discs in the lab 12% of the picture was a colour
+ * the soft picture did not hold within the reach; read from one place it is
  * none (`npm run fineedge`, line 9). The shoulder inside a sharp rim went
  * with it (PLAN 47a-3c: a tenth to nine tenths of a disc's rim 8.75 px,
  * now 1.75 to 2). What it costs: where two dyes' edges really do lie apart
@@ -215,7 +228,7 @@ fn toWin(p: vec2f, w: vec4f, cs: vec2f) -> vec2f {
  *   the half-way contour's roughness is 0.33 texels as the grid draws it,
  *   0.20 born this way and 0.40 with the heat step (a toy on the CPU; the
  *   lab's count is `npm run fineedge`).
- * - **A slope is not an edge**, until the dial says so. Across the reach a
+ * - **A slope is not an edge.** Across the reach a
  *   steady slope's steepest cell-to-cell step is its share of the whole
  *   change, one part in the cells the reach spans; an edge gathers the
  *   change into a few of them. `gathered` is that step times the cells
@@ -223,15 +236,15 @@ fn toWin(p: vec2f, w: vec4f, cs: vec2f) -> vec2f {
  *   to 0.71 for one that faces 45 degrees (the reach is a square, and reaches
  *   1.41 times as far along its diagonal), and for an edge the reach over
  *   the edge's own width whichever way it faces, the step being read as a
- *   length over both ways. Up to half the
- *   dial only `EDGE_FROM` to `EDGE_FULL` of it counts, so a pool's own
- *   gradient is left as the plate reads it, exactly; from half to full the
- *   bar comes down to `EDGE_FROM_FAR` to `EDGE_FULL_FAR`, under the 0.71 of
- *   a slope facing 45 degrees, so a slope the reach spans is drawn as a body
- *   with an edge whichever way it faces (a bar of 0.5 to 0.9 came first and
- *   would have outlined a round body on four sides and left its diagonals
- *   soft: a toy of the maps read 1.00 facing the grid and 0.07 facing 45
- *   degrees on a rim twenty cells wide at 512).
+ *   length over both ways. The bar is `EDGE_FROM` to `EDGE_FULL`, under the
+ *   0.71 of a slope facing 45 degrees, so a rim the reach spans is outlined
+ *   whichever way it faces (a bar of 0.5 to 0.9 came first and would have
+ *   outlined a round body on four sides and left its diagonals soft: a toy of
+ *   the maps read 1.00 facing the grid and 0.07 facing 45 degrees on a rim
+ *   twenty cells wide at 512). What leaves a pool's own gradient alone is not
+ *   the bar but `q`: on a slope steadier and longer than the reach every
+ *   point is half-way between what lies to either side of it, so it has no
+ *   nearer side and stays (`fineedge`, line 3).
  * - **A conservative compression flux** (the interface compression of a
  *   volume-of-fluid scheme, run on the field every step) was tried first in
  *   the toy and dropped: sharpening by anti-diffusion is ill-posed without a
@@ -249,8 +262,9 @@ fn toWin(p: vec2f, w: vec4f, cs: vec2f) -> vec2f {
  *
  * The sharpened field is then carried by the same clamped Catmull-Rom and
  * the same molecular diffusion as before, so the edge blurs from there as a
- * real one does, by sqrt(2 D t). Only a texel being born, or carried in
- * from past the window, is read this way.
+ * real one does, by sqrt(2 D t). A texel is born this way, or carried in
+ * from past the window; and what the field is held to each step is read this
+ * way too (`FINE_DETAIL_WGSL`).
  *
  * A shortcut, named: the dye is not held as a volume fraction per body with
  * its own interface, which is what would carry an edge through a field's
@@ -261,44 +275,41 @@ fn toWin(p: vec2f, w: vec4f, cs: vec2f) -> vec2f {
  */
 /** The edge maps' most cells across: a grid finer than this is read in blocks. */
 export const EDGE_MAP = 256;
-/** The reach each way, as a share of the plate's width, at half the dial and at the whole of it. */
-export const EDGE_NEAR = 2 / 256;
-export const EDGE_FAR = 4 / 256;
-/** How gathered a change must be to count as an edge (1 is a steady slope facing along the grid, 0.71 one facing 45 degrees), from none to wholly: up to half the dial, and at the whole of it. */
-export const EDGE_FROM = 1.15;
-export const EDGE_FULL = 1.7;
-export const EDGE_FROM_FAR = 0.35;
-export const EDGE_FULL_FAR = 0.65;
+/** The reach each way, as a share of the plate's width: five cells of a 256² grid, ten of the app's 512². Measured on a Macro Bead plate at 512: at 4/256 a wide rim was outlined on some sides nearly twice as much as on others, at 6/256 the bodies had lost a fifth of the frame's light. */
+export const EDGE_REACH = 5 / 256;
+/** How gathered a change must be to count as an edge (1 is a steady slope facing along the grid, 0.71 one facing 45 degrees), from none to wholly. */
+export const EDGE_FROM = 0.35;
+export const EDGE_FULL = 0.65;
 /** The tanh's steepness across [lo, hi]: how sharply a point chooses its side at the half-way contour. The edge is about a sixth as wide as the slope it was read from. */
 export const EDGE_GAIN = 12;
 /** The least change between the two sides that counts as an edge, in the dye's own units (`FINE_EPS` is a thickness too thin to see). */
 export const EDGE_LEAST = 0.03;
-/** How much of the way to the side it is nearer a point is read from. 1 lands on it for a straight ramp; 1.5 was tried for the longer tails of a blurred edge and left a dim ring outside every wide rim. */
-export const EDGE_THROW = 1.0;
+/** The walk to the side a point is nearer: how many moves, each a share of the reach. Four drew fine lines where bodies meet. */
+export const EDGE_HOPS = 8;
+/** The walk slows within one part in this of the change from the side it is after. */
+export const EDGE_LEFT = 16;
+/** And where the slope is under about this share of the steepest step near. */
+export const EDGE_FLAT = 0.05;
 
 /**
  * What the kernels are told for Fine Edges at `dial` (0 to 1) on a grid of
- * `grid` cells: how much of the sharp read a born texel takes, the maps'
- * size and the grid cells a map cell spans, the reach in map cells, and the
- * bar a change must clear.
+ * `grid` cells: how much of the way a point is moved, the maps' size and the
+ * grid cells a map cell spans, and the reach in map cells.
  */
-export function edgeDial(dial: number, grid: number): { edge: number; map: number; block: number; reach: number; from: number; full: number } {
-  const a = Math.max(0, Math.min(1, dial || 0));
+export function edgeDial(dial: number, grid: number): { edge: number; map: number; block: number; reach: number } {
   const block = Math.max(1, Math.ceil(grid / EDGE_MAP));
   const map = Math.ceil(grid / block);
-  const far = Math.max(0, a - 0.5) * 2;
-  const reach = Math.max(1, Math.round((EDGE_NEAR + (EDGE_FAR - EDGE_NEAR) * far) * map));
-  return {
-    edge: Math.min(1, a * 2), map, block, reach,
-    from: EDGE_FROM + (EDGE_FROM_FAR - EDGE_FROM) * far,
-    full: EDGE_FULL + (EDGE_FULL_FAR - EDGE_FULL) * far,
-  };
+  return { edge: Math.max(0, Math.min(1, dial || 0)), map, block, reach: Math.max(1, Math.round(EDGE_REACH * map)) };
 }
 
 const SHARP = /* wgsl */ `
 const EDGE_GAIN: f32 = ${EDGE_GAIN.toFixed(1)};
 const EDGE_LEAST: f32 = ${EDGE_LEAST};
-const EDGE_THROW: f32 = ${EDGE_THROW.toFixed(2)};
+const EDGE_FROM: f32 = ${EDGE_FROM};
+const EDGE_FULL: f32 = ${EDGE_FULL};
+const EDGE_HOPS: i32 = ${EDGE_HOPS};
+const EDGE_LEFT: f32 = ${EDGE_LEFT.toFixed(1)};
+const EDGE_FLAT: f32 = ${EDGE_FLAT};
 fn bsw(t: f32) -> vec4f {
   let u = 1.0 - t;
   return vec4f(u * u * u, 3.0 * t * t * t - 6.0 * t * t + 4.0, -3.0 * t * t * t + 3.0 * t * t + 3.0 * t + 1.0, t * t * t) / 6.0;
@@ -307,10 +318,9 @@ fn bsd(t: f32) -> vec4f {
   let u = 1.0 - t;
   return vec4f(-u * u, 3.0 * t * t - 4.0 * t, -3.0 * t * t + 2.0 * t + 1.0, t * t) / 2.0;
 }
-fn sharpRead(t: texture_2d<f32>, loMap: texture_2d<f32>, hiMap: texture_2d<f32>, steepMap: texture_2d<f32>, uv: vec2f, n: f32) -> vec4f {
-  let c = plateRead(t, uv, n);
-  if (!(U.edge > 0.0)) { return c; }
-  // The smooth read: a cubic B-spline over the four cells each way round the point.
+/* The dye through a cubic B-spline, and its slope each way a grid cell. */
+struct Smooth { v: vec4f, gx: vec4f, gy: vec4f };
+fn smoothAt(t: texture_2d<f32>, uv: vec2f, n: f32) -> Smooth {
   let g = uv * n - 0.5;
   let i = vec2i(floor(g));
   let f = g - floor(g);
@@ -319,9 +329,7 @@ fn sharpRead(t: texture_2d<f32>, loMap: texture_2d<f32>, hiMap: texture_2d<f32>,
   let wy = bsw(f.y);
   let dx = bsd(f.x);
   let dy = bsd(f.y);
-  var s = vec4f(0.0);
-  var gx = vec4f(0.0);
-  var gy = vec4f(0.0);
+  var o = Smooth(vec4f(0.0), vec4f(0.0), vec4f(0.0));
   for (var b = 0; b < 4; b++) {
     var row = vec4f(0.0);
     var slope = vec4f(0.0);
@@ -330,10 +338,17 @@ fn sharpRead(t: texture_2d<f32>, loMap: texture_2d<f32>, hiMap: texture_2d<f32>,
       row += v * wx[a];
       slope += v * dx[a];
     }
-    s += row * wy[b];
-    gx += slope * wy[b];
-    gy += row * dy[b];
+    o.v += row * wy[b];
+    o.gx += slope * wy[b];
+    o.gy += row * dy[b];
   }
+  return o;
+}
+fn sharpRead(t: texture_2d<f32>, loMap: texture_2d<f32>, hiMap: texture_2d<f32>, steepMap: texture_2d<f32>, uv: vec2f, n: f32) -> vec4f {
+  let c = plateRead(t, uv, n);
+  if (!(U.edge > 0.0)) { return c; }
+  var at = smoothAt(t, uv, n);
+  let s = at.v;
   let lo = bilerp(loMap, uv, U.edgeMap);
   let hi = bilerp(hiMap, uv, U.edgeMap);
   let steep = bilerp(steepMap, uv, U.edgeMap);
@@ -345,17 +360,23 @@ fn sharpRead(t: texture_2d<f32>, loMap: texture_2d<f32>, hiMap: texture_2d<f32>,
   let across = min(mp + U.edgeReach, vec2f(U.edgeMap - 1.0)) - max(mp - U.edgeReach, vec2f(0.0)) + 1.0;
   let steps = max(min(across.x, across.y) * U.edgeBlock - 1.0, 1.0);
   let gathered = steep * steps / range;
-  let isEdge = smoothstep(vec4f(U.edgeFrom), vec4f(U.edgeFull), gathered) * smoothstep(vec4f(EDGE_LEAST), vec4f(3.0 * EDGE_LEAST), range);
-  // How far up its own edge each dye is here, -1 at the ground to 1 at the top, and how far from here (in grid cells,
-  // up its own slope) the side it is nearer begins: half the edge's width, less what of it is already behind.
+  let isEdge = smoothstep(vec4f(EDGE_FROM), vec4f(EDGE_FULL), gathered) * smoothstep(vec4f(EDGE_LEAST), vec4f(3.0 * EDGE_LEAST), range);
+  // Nothing near changes enough to be an edge: most of a plate, and the walk below is most of what this costs.
+  if (all(isEdge < vec4f(1e-3))) { return c; }
+  // How far up its own edge each dye is here, -1 at the ground to 1 at the top, and so which side it is nearer.
   let q = clamp((s - lo) / range, vec4f(0.0), vec4f(1.0)) * 2.0 - 1.0;
-  let far = tanh(0.5 * EDGE_GAIN * q) * (1.0 - abs(q)) * 0.5 * steps / max(gathered, vec4f(1e-3)) * EDGE_THROW * isEdge;
-  // One move for all four, each dye asking by how much it changes here.
-  let len = sqrt(gx * gx + gy * gy) + vec4f(1e-6);
+  let side = tanh(0.5 * EDGE_GAIN * q) * isEdge;
   let w = range * range;
-  let all4 = dot(w, vec4f(1.0));
-  let shift = vec2f(dot(w, far * gx / len), dot(w, far * gy / len)) / all4;
-  return plateRead(t, clamp(uv + shift * clamp(U.edge, 0.0, 1.0) / n, vec2f(0.0), vec2f(1.0)), n);
+  let share = side * w / dot(w, vec4f(1.0));
+  let hop = U.edgeReach * U.edgeBlock / f32(EDGE_HOPS) * U.edge / n;
+  var p = uv;
+  for (var k = 0; k < EDGE_HOPS; k++) {
+    if (k > 0) { at = smoothAt(t, p, n); }
+    let left = clamp(select(at.v - lo, hi - at.v, q > vec4f(0.0)) / range * EDGE_LEFT, vec4f(0.0), vec4f(1.0));
+    let go = share * left / (sqrt(at.gx * at.gx + at.gy * at.gy) + EDGE_FLAT * steep + vec4f(1e-6));
+    p = clamp(p + vec2f(dot(go, at.gx), dot(go, at.gy)) * hop, vec2f(0.0), vec2f(1.0));
+  }
+  return plateRead(t, p, n);
 }
 `;
 
@@ -522,6 +543,9 @@ export const FINE_REDUCE_WGSL = /* wgsl */ `${HEAD}
 @group(0) @binding(3) var l0: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(4) var l1: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(5) var dye: texture_2d<f32>;
+@group(0) @binding(6) var edgeLo: texture_2d<f32>;
+@group(0) @binding(7) var edgeHi: texture_2d<f32>;
+@group(0) @binding(8) var edgeSteep: texture_2d<f32>;
 
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -533,37 +557,35 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   var s0 = 0.0;
   var s1 = 0.0;
   var sc = 0.0;
-  for (var y = base.y; y < top.y; y++) {
-    for (var x = base.x; x < top.x; x++) {
+  let skip = select(1, 2, U.edge > 0.0);
+  var n = 0.0;
+  for (var y = base.y; y < top.y; y += skip) {
+    for (var x = base.x; x < top.x; x += skip) {
+      n += 1.0;
       s0 += textureLoad(f0, vec2i(x, y), 0).a;
       s1 += textureLoad(f1, vec2i(x, y), 0).a;
       let q = (vec2f(f32(x), f32(y)) + 0.5) / U.newTurn.zw;
-      sc += plateRead(dye, clamp(fromWin(q, U.newWin, U.newTurn.xy), vec2f(0.0), vec2f(1.0)), U.grid).a;
+      sc += sharpRead(dye, edgeLo, edgeHi, edgeSteep, clamp(fromWin(q, U.newWin, U.newTurn.xy), vec2f(0.0), vec2f(1.0)), U.grid).a;
     }
   }
-  let n = f32(max(1, (top.x - base.x) * (top.y - base.y)));
+  n = max(n, 1.0);
   textureStore(l0, id.xy, vec4f(s0, sc, 0.0, 0.0) / n);
   textureStore(l1, id.xy, vec4f(s1, sc, 0.0, 0.0) / n);
 }`;
 
 /**
  * The block means over three blocks each way, for a field born with its
- * edges sharp (PLAN 47a-3). The detail scales a field so its mean round each
- * cell is the grid's, and a field whose edge is a texel wide where the
- * grid's is two cells wide differs from the grid cell by cell on purpose:
- * held to the grid's mean in every cell, the detail put the grid's blur
- * straight back (the toy: an edge 22 texels wide stayed 22 with the means
- * over one block, and came to 5 over three). Over three cells the two means
- * agree again, because the edge was sharpened about its own middle, so the
- * dye in any three cells is still the grid's. In the lab (`npm run
- * fineedge`) it is the soft rim that needs this and not the hard one: with
- * the means over one block a blurred hard disc's rim was drawn as thin
- * (0.75 px) and its shoulder was smaller (a tenth to nine tenths 5.5 px
- * against 8.75), but a soft blob's rim at the whole dial changed by 29 of
- * 255 where it changes by 67 with them over three. The soft rim is what the
- * dial is for, so the three stay. (Those numbers are from before `sharpRead`
- * read all four channels from one place, which took the shoulder out.) `U.edge` crosses from the one
- * block to the three over its first quarter, so the dial has no step in it.
+ * edges sharp (PLAN 47a-3). A sharp field carried for a while has its edges a
+ * little off where the grid's now are, and held cell by cell that shows as a
+ * bright and a dark cell side by side; over three cells the two agree.
+ *
+ * It was first what let an edge be sharp at all, while the field was held to
+ * the grid's own soft dye. It is not now that the field is held to the grid
+ * read sharp (`FINE_DETAIL_WGSL`): with the means over one block every line
+ * of `npm run fineedge` reads the same but the soft blob's rim at 1, which
+ * changes by 81 of 255 where it changes by 96 with them over three. `U.edge`
+ * crosses from the one block to the three over its first quarter, so the dial
+ * has no step in it.
  */
 export const FINE_WIDEN_WGSL = /* wgsl */ `${HEAD}
 @group(0) @binding(1) var l0: texture_2d<f32>;
@@ -602,6 +624,20 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
  * carried. Where the field holds less dye round a cell than the grid does (a
  * pour since it was born, dye carried in from past the window), it is
  * trusted that much less and the grid's own dye fills the rest.
+ *
+ * With Fine Edges up, "what the grid has" is the grid read as the dial draws
+ * it: `sharpRead` of it now, both in the block means and where the grid fills
+ * in. Held to the grid's own dye, which is soft, the detail put the blur back
+ * at every rim wider than the means: outside a body the grid's soft foot
+ * holds dye where the sharp field holds none, so the field was not trusted
+ * there and the foot was drawn. That was most of Macro Bead, whose rims are
+ * ten cells wide, and it read as a dial that did nothing: on one of its plates
+ * at 512 the frame's mean gradient went from 1.07 to 1.08 with the dial at 1,
+ * and to 1.18 this way (`fineedge`, line 10, is that rim). The film lifts a rim's
+ * foot, so with the foot gone a frame is darker, by a fifth on that plate:
+ * the glow round each body, not the bodies. The means take every
+ * second texel each way with the dial up, field and grid alike, and the
+ * fill is read only where it is used, which is what keeps the cost down.
  *
  * Two forms came first and were dropped on what the lab showed. A
  * difference added (fine less its mean) drew black beads along the thin arms
@@ -645,6 +681,9 @@ export const FINE_DETAIL_WGSL = /* wgsl */ `${HEAD}
 @group(0) @binding(4) var l1: texture_2d<f32>;
 @group(0) @binding(5) var dye: texture_2d<f32>;
 @group(0) @binding(6) var detail: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(7) var edgeLo: texture_2d<f32>;
+@group(0) @binding(8) var edgeHi: texture_2d<f32>;
+@group(0) @binding(9) var edgeSteep: texture_2d<f32>;
 
 const EPS: f32 = ${FINE_EPS};
 const MOST: f32 = ${FINE_MOST.toFixed(1)};
@@ -676,8 +715,13 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let c = plateRead(dye, p, U.grid);
   let ln = vec2f(U.lx, U.ly);
   let lq = (vec2f(id.xy) + 0.5) / U.block / ln;
-  let t0 = says(textureLoad(f0, vec2i(id.xy), 0), cr(l0, lq, ln, true), c);
-  let t1 = says(textureLoad(f1, vec2i(id.xy), 0), cr(l1, lq, ln, true), c);
+  let m0 = cr(l0, lq, ln, true);
+  let m1 = cr(l1, lq, ln, true);
+  // What fills in where a field holds too little: the plate's dye, with its edges as thin as the field's.
+  var g = c;
+  if (U.edge > 0.0 && (m0.x < 0.995 * m0.y || m1.x < 0.995 * m1.y)) { g = sharpRead(dye, edgeLo, edgeHi, edgeSteep, p, U.grid); }
+  let t0 = says(textureLoad(f0, vec2i(id.xy), 0), m0, g);
+  let t1 = says(textureLoad(f1, vec2i(id.xy), 0), m1, g);
   let want = t0 * U.w0 + t1 * U.w1;
   let ratio = clamp((want + EPS) / (c + EPS), vec4f(0.0), vec4f(MOST));
   textureStore(detail, id.xy, mix(ratio, sqrt(ratio), clamp(U.edge * 4.0, 0.0, 1.0)));

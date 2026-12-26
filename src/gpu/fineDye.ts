@@ -372,9 +372,7 @@ export class FineDye {
       .set('edge', dial.edge)
       .set('edgeMap', dial.map)
       .set('edgeBlock', dial.block)
-      .set('edgeReach', dial.reach)
-      .set('edgeFrom', dial.from)
-      .set('edgeFull', dial.full);
+      .set('edgeReach', dial.reach);
     this.device.queue.writeBuffer(this.uniform, 0, this.pack.bytes);
 
     const r = this.read;
@@ -382,7 +380,7 @@ export class FineDye {
     const f0 = this.f0!, f1 = this.f1!;
     const gx = Math.ceil(w.texX / WG), gy = Math.ceil(w.texY / WG);
     const pass = enc.beginComputePass({ label: 'fine dye' });
-    // The edge maps of the grid's dye as it is now, for the texels born this step (sharpRead).
+    // The edge maps of the grid's dye as it is now, for the texels born this step and for what the fields are held to (sharpRead).
     if (maps && edgeRow && edgeCol) {
       const mg = Math.ceil(dial.map / WG);
       pass.setPipeline(edgeRow);
@@ -406,7 +404,7 @@ export class FineDye {
       }
     }
     pass.setPipeline(reduce);
-    pass.setBindGroup(0, groupOf(this.device, reduce, [this.uniform, f0[cur], f1[cur], this.l0!, this.l1!, dye]));
+    pass.setBindGroup(0, groupOf(this.device, reduce, [this.uniform, f0[cur], f1[cur], this.l0!, this.l1!, dye, ...edgeOf]));
     pass.dispatchWorkgroups(Math.ceil(lx / WG), Math.ceil(ly / WG));
     // Born sharp, a field is held to the grid's dye over three cells and not one (FINE_WIDEN_WGSL says why).
     if (sharp && widen) {
@@ -415,7 +413,7 @@ export class FineDye {
       pass.dispatchWorkgroups(Math.ceil(lx / WG), Math.ceil(ly / WG));
     }
     pass.setPipeline(detail);
-    pass.setBindGroup(0, groupOf(this.device, detail, [this.uniform, f0[cur], f1[cur], sharp ? this.w0! : this.l0!, sharp ? this.w1! : this.l1!, dye, this.detailTex!]));
+    pass.setBindGroup(0, groupOf(this.device, detail, [this.uniform, f0[cur], f1[cur], sharp ? this.w0! : this.l0!, sharp ? this.w1! : this.l1!, dye, this.detailTex!, ...edgeOf]));
     pass.dispatchWorkgroups(gx, gy);
     pass.end();
     this.read = cur;
