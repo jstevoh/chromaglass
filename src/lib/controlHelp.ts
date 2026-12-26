@@ -92,6 +92,7 @@ export const CONTROL_HELP: Record<string, string> = {
   dyeIndexBoost: 'How much the dye bends light. ×1 is real dye, too faint to see; turn it up for bright and dark lines at every dye edge out of focus.',
   crispEdges: 'Draws the line where oil meets water as sharp as a real dish shows it, instead of a soft band a few pixels wide.',
   projectorFocus: 'Moves the projector\'s focus off the liquid, so each drop bends the lamp\'s light into dark edges, bright rims and cores.',
+  bubbleGlow: 'How far past the bubbles the lens focuses, so each rim bends lamplight onto the dye beside it. Past half, wider than a real lens.',
   lacing: 'Pale threads along the line where two colours meet, finer where the flow pulls them apart.',
   benDay: 'Prints the picture as a comic: flat inks with the tones laid down as even dots.',
   sharpness: 'Sharpens soft colour gradients over solver steps so edges stay crisp; already-sharp oil rims barely change.',
