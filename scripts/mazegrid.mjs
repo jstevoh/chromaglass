@@ -27,9 +27,10 @@ import { readFileSync } from 'node:fs';
  * half of what one pass gave, of a wall twelve cells across a fifteenth.
  *
  * And it is doubled, for that half. With the 2, lines two to four cells apart
- * read at least what they read before, so the bar of 0.01 is the old bar or
- * a tighter one for every grid it was set for. The other way round, a lower
- * bar on the bare number, would have said the same thing less plainly.
+ * along either axis, which is how the solver prints them, read at least what
+ * they read before. So the bar of 0.01 is the old bar or a tighter one for
+ * every grid it was set for, where halving the bar would have said the same
+ * thing less plainly.
  *
  * Only a cell whose whole five by five (all that the two passes read) is
  * ferrofluid is counted, since an edge is as sharp as a grid and is meant to
