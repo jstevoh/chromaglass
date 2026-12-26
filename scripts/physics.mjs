@@ -19,6 +19,7 @@
  * a Linux box's software WebGPU anywhere else.
  */
 import { openLab } from './lab.mjs';
+import { GRID_BACK, gridInside } from './mazegrid.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -297,28 +298,28 @@ try {
     plate into fragments with as much edge as a maze. A labyrinth is edge: its length (cell pairs either
     side of half full) against the same plate without the field, the
     ferrofluid all still there, and the black solid, with no grid printed
-    through it by the projection (see phaseAdvect's Rhie–Chow correction).
+    through it by the projection (gridInside in mazegrid.mjs: what it reads,
+    and why it is not the plain blur it was). Beside it the same maze with the
+    grid put back, which has to read past the same bar.
   */
-  const maze = async (on) => {
-    await page.evaluate(() => lab.create(256));
-    await page.evaluate(() => { for (let k = 0; k < 18; k++) { const a = k * 2.399963229728653, rad = 0.16 + 0.3 * ((k * 0.6180339887) % 1);
+  const maze = async (on, at = page) => {
+    await at.evaluate(() => lab.create(256));
+    await at.evaluate(() => { for (let k = 0; k < 18; k++) { const a = k * 2.399963229728653, rad = 0.16 + 0.3 * ((k * 0.6180339887) % 1);
       lab.addPhase(0.5 + Math.cos(a) * rad, 0.5 + Math.sin(a) * rad, 0.088, 0.9); } });
-    const read = () => page.evaluate(async () => {
-      const f = await lab.phase(); const n = f.n, d = f.data; let mass = 0, edge = 0, hf = 0, inner = 0;
-      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-        const v = d[x + y * n]; mass += v;
-        if (x + 1 < n && (v > 0.5) !== (d[x + 1 + y * n] > 0.5)) edge++;
-        if (y + 1 < n && (v > 0.5) !== (d[x + (y + 1) * n] > 0.5)) edge++;
-        if (x > 0 && y > 0 && x < n - 1 && y < n - 1 && v > 0.9 && Math.min(d[x + 1 + y * n], d[x - 1 + y * n], d[x + (y + 1) * n], d[x + (y - 1) * n]) > 0.6) {
-          const b = (4 * v + 2 * (d[x + 1 + y * n] + d[x - 1 + y * n] + d[x + (y + 1) * n] + d[x + (y - 1) * n])
-            + d[x + 1 + (y + 1) * n] + d[x - 1 + (y + 1) * n] + d[x + 1 + (y - 1) * n] + d[x - 1 + (y - 1) * n]) / 16;
-          hf += Math.abs(v - b); inner++;
+    const read = async () => ({
+      ...await at.evaluate(async () => {
+        const f = await lab.phase(); const n = f.n, d = f.data; let mass = 0, edge = 0;
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+          const v = d[x + y * n]; mass += v;
+          if (x + 1 < n && (v > 0.5) !== (d[x + 1 + y * n] > 0.5)) edge++;
+          if (y + 1 < n && (v > 0.5) !== (d[x + (y + 1) * n] > 0.5)) edge++;
         }
-      }
-      return { mass, edge, grid: hf / Math.max(1, inner) };
+        return { mass, edge };
+      }),
+      ...await at.evaluate(`lab.phase().then(${gridInside})`),
     });
     const before = await read();
-    await page.evaluate((on) => lab.step(480, { magnetStrength: 0, ferroLabyrinth: on ? 1 : 0, phaseSharp: 0.75 }), on);
+    await at.evaluate((on) => lab.step(480, { magnetStrength: 0, ferroLabyrinth: on ? 1 : 0, phaseSharp: 0.75 }), on);
     return { before, after: await read() };
   };
   const loose = await maze(false), laby = await maze(true);
@@ -326,8 +327,15 @@ try {
     `edge ${laby.after.edge} cells with the field, ${loose.after.edge} without (${laby.before.edge} poured)`);
   check('and keeps all of it', Math.abs(laby.after.mass / laby.before.mass - 1) < 0.01,
     `${laby.before.mass.toFixed(1)} → ${laby.after.mass.toFixed(1)}`);
-  check('with the black solid, no grid through it', laby.after.grid < 0.01,
-    `grid-scale part inside it ${laby.after.grid.toFixed(4)} (0.045 before the correction)`);
+  // With at least a hundredth of the plate to look in, or a maze with no solid black would pass.
+  const solid = (r) => r.inner > 0.01 * 256 * 256;
+  check('with the black solid, no grid through it', solid(laby.after) && laby.after.grid < 0.01,
+    `grid-scale part inside it ${laby.after.grid.toFixed(4)} over ${laby.after.inner} cells`);
+  const back = await openLab({ plugins: [GRID_BACK], tag: 'grid-back' });
+  let netted;
+  try { netted = await maze(true, back.page); } finally { await back.close(); }
+  check('and with the grid put back, the same reading is past the bar', solid(netted.after) && netted.after.grid > 0.01,
+    `${netted.after.grid.toFixed(4)} over ${netted.after.inner} cells, without the Rhie–Chow correction and the grid filter`);
 
 } finally {
   await close();
