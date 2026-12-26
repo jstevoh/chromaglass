@@ -66,6 +66,8 @@ function board(bin, port, key) {
   g.ws.on('message', (d) => b.tell(String(d)));
   const beat = setInterval(() => b.tell('tick'), 10);
   b.start = async () => { await g.open(); b.tell(`open ${key ?? '-'}`); };
+  /** The key goes to the board's program and back by its own pipe, so it can land just after the welcome does. */
+  b.keeps = async () => { for (let i = 0; i < 100 && !b.kept; i++) await sleep(10); return b.kept; };
   b.stop = () => { clearInterval(beat); g.drop(); child.kill(); };
   return b;
 }
@@ -77,6 +79,7 @@ async function stripRows(bin, port) {
   let b = board(bin, port);
   await b.start();
   const w = await b.g.next('welcome', 4000, 0);
+  await b.keeps();
   rows.push(['strip: it pairs, and keeps its key', w?.mode === 'listen' && /^device-[0-9a-f]{32}$/.test(b.kept ?? ''), `${said(w)}, ${b.kept ? 'kept' : 'nothing kept'}`]);
   await sleep(3000);
   // Each colour it lit against the reports it had in the half second before.
@@ -98,6 +101,7 @@ async function knobRows(bin, port) {
   const b = board(bin, port);
   await b.start();
   const w = await b.g.next('welcome', 4000, 0);
+  await b.keeps();
   rows.push(['knobs: they pair, to play', w?.mode === 'play' && !!b.kept, said(w)]);
   // A knob turned all the way over two seconds, read a hundred times a second as a board would.
   for (let i = 0; i <= 200; i++) { b.tell(`knob 0 ${(i / 200).toFixed(3)}`); await sleep(10); }

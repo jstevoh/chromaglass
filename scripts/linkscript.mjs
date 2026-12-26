@@ -91,6 +91,7 @@ export function gadget(port, { host = `show.local:${port}`, origin, readSlowly =
     settle();
   });
   ws.on('unexpected-response', (_q, res) => { status = res.statusCode; closed ??= `http ${status}`; res.destroy(); settle(); });
+  ws.on('open', settle);
   ws.on('close', (code) => { closed ??= `closed ${code}`; settle(); });
   ws.on('error', (e) => { closed ??= e.message; settle(); });
   const until = (find, ms) => new Promise((resolve) => {
