@@ -576,8 +576,8 @@ function drive({ from, to, seconds, clearing }) {
   // Go on the Mac (docs/plan/needs/28j-5-rotation-fade-plate.md).
   const house = readFileSync(join(process.cwd(), 'src/engine/frame/house.ts'), 'utf8');
   check('the frame still reads the route as mirrored here (weights 1 − k and k, then 0.04 and 0.03)',
-    house.includes("const wFrom = fade && fade.from !== 'none' ? 1 - fk : 0;")
-      && house.includes("const wTo = toFeat !== 'none' ? fk : 0;")
+    house.includes("const wFrom = fade && fromSrc === 'sound' && fromFeat !== 'none' ? 1 - fk : 0;")
+      && house.includes("const wTo = toSrc === 'sound' && toFeat !== 'none' ? fk : 0;")
       && house.includes('rotationMod = (wFrom * fromVal + wTo * toVal) * 0.04 + totalW * layerFeature * 0.03;'));
 }
 

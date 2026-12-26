@@ -41,7 +41,7 @@ import {
 } from '../../lib/turntable';
 import { viewerShare } from '../../lib/viewers';
 import { GRID_AREA, GRID_SIZE } from '../../sim/constants';
-import type { VisualizerSettings } from '../../types';
+import type { SceneMapping, VisualizerSettings } from '../../types';
 import type { ClockRefs } from '../clocks';
 import type { DebugRefs } from '../debug';
 import type { PointerRefs } from '../pointer';
@@ -124,24 +124,38 @@ export function makeHouse(refs: HouseRefs) {
           keeps its sway exactly as it had it.
         */
         let motorWay = dirMod;
+        // Depth of the music's `spin` cord (PLAN 38x-2): scales the band's push speed while leaving its sway direction whole.
+        let spinScale = 1;
 
-        if (currentAudioData && currentSettings.audioMappings) {
-          const mappedFeature = currentSettings.audioMappings.rotation;
-          const fade = currentSettings.audioMappings.rotationFade;
-          if (fade || mappedFeature !== 'none') {
+        if (currentAudioData && currentSettings.sceneMappings) {
+          let spinCord: SceneMapping | undefined;
+          const cords = currentSettings.sceneMappings;
+          for (let i = 0; i < cords.length; i++) {
+            const m = cords[i];
+            if (m && m.role === 'spin') { spinCord = m; break; }
+          }
+          const spinDepth = spinCord && Number.isFinite(spinCord.depth) && spinCord.depth > 0 ? spinCord.depth : 0;
+          if (spinCord && spinDepth > 0) {
             /*
-              Crossfade the rotation route across a look fade (PLAN 28j-5):
-              when `rotationFade` is present, blend the departing feature's
-              weight `1 - k` and the arriving feature's `k` rather than
-              switching `mappedFeature` in one tick at the midpoint.
+              Crossfade the spin cord's reading across a look fade (PLAN 28j-5,
+              38x-2, 38x-7): when `readingFade` is present on the `role: 'spin'`
+              cord, blend the departing feature's weight `1 - k` and the
+              arriving feature's `k` rather than switching in one tick at the
+              midpoint. The motor reads only the cord, never `audioMappings.rotation`
+              behind it, so pulling the cord leaves the motor at its own speed
+              and rewiring the cord turns it by the new band.
             */
+            const fade = spinCord.readingFade;
+            const fromSrc = fade ? (fade.from.source ?? 'sound') : 'none';
+            const toSrc = fade ? (fade.to.source ?? 'sound') : (spinCord.source ?? 'sound');
+            const fromFeat = fade ? fade.from.feature : 'none';
+            const toFeat = fade ? fade.to.feature : spinCord.feature;
             const fk = fade ? (fade.k < 0 ? 0 : fade.k > 1 ? 1 : fade.k) : 1;
-            const wFrom = fade && fade.from !== 'none' ? 1 - fk : 0;
-            const toFeat = fade ? fade.to : mappedFeature;
-            const wTo = toFeat !== 'none' ? fk : 0;
+            const wFrom = fade && fromSrc === 'sound' && fromFeat !== 'none' ? 1 - fk : 0;
+            const wTo = toSrc === 'sound' && toFeat !== 'none' ? fk : 0;
             const totalW = wFrom + wTo;
             if (totalW > 0) {
-              const fromVal = wFrom > 0 ? getAudioValue(currentAudioData, fade!.from as AudioFeatureKey) : 0;
+              const fromVal = wFrom > 0 ? getAudioValue(currentAudioData, fromFeat as AudioFeatureKey) : 0;
               const toVal = wTo > 0 ? getAudioValue(currentAudioData, toFeat as AudioFeatureKey) : 0;
               const mod4 = l & 3;
               const layerFeature = getAudioValue(
@@ -151,6 +165,7 @@ export function makeHouse(refs: HouseRefs) {
               rotationMod = (wFrom * fromVal + wTo * toVal) * 0.04 + totalW * layerFeature * 0.03;
               const sway = (layerFeature - 0.4) * 3.0;
               dirMod = (l % 2 === 0 ? 1 : -1) * 0.4 + sway;
+              spinScale = spinDepth;
             }
           }
         }
@@ -236,7 +251,7 @@ export function makeHouse(refs: HouseRefs) {
         const audioDepth = c01(currentSettings.spinAudioDepth ?? 0);
 
         // Use realDt only — never timeMultiplier, which spikes with audio energy
-        const musicSpeed = Math.abs(rotationMod) * (0.3 + audioDepth * 26);
+        const musicSpeed = Math.abs(rotationMod) * (0.3 + audioDepth * 26) * spinScale;
         /*
           An angle that accumulates cannot be allowed to go non-finite.
 
