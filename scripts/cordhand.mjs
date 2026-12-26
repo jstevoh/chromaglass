@@ -88,7 +88,9 @@ const ZOOM = { source: 'hits', feature: 'kickHit', setting: 'macroZoom', depth: 
 // ── The worker's shot, lifted out of its host ──
 const host = readFileSync('src/engine/workerHost.ts', 'utf8');
 const from = host.indexOf('  const { macroShotRef, rotationAnglesRef, layer1ViewRef'), to = host.indexOf('  shotFrame = requestAnimationFrame(shoot);\n\n');
-const lifted = from > 0 && to > from ? (await transform(`${host.slice(from, to)}\nreturn shoot;`.replace(/^/, 'export function make(state, lends, canvas, post, requestAnimationFrame) {') + '}', { loader: 'ts' })).code.replace(/export\s*\{[^}]*\};?/g, '').replace('export function', 'return function') : null;
+// And the line that draws a frame the wall asked for, which is all that runs with a projector over the window.
+const ask = host.match(/case 'draw': (.*) return;/)?.[1];
+const lifted = from > 0 && to > from ? (await transform(`${host.slice(from, to)}\nreturn { shoot, asked: (frameAsk, m) => { ${ask ?? ''} } };`.replace(/^/, 'export function make(state, lends, canvas, post, requestAnimationFrame) {') + '}', { loader: 'ts' })).code.replace(/export\s*\{[^}]*\};?/g, '').replace('export function', 'return function') : null;
 const makeShoot = lifted && new Function(lifted)();
 
 /**
@@ -110,19 +112,20 @@ function frame(set, cords) {
   };
   const page = attachPointer(canvas, refs), macro = makeMacro(refs), bay = new PatchBay(base), pack = new UniformPack(PLATE_LAYOUT);
   const posts = [], lends = { frameRef: box(null) };
-  const shoot = makeShoot?.(refs, lends, canvas, (m) => posts.push(m), () => 0);
+  const { shoot, asked } = makeShoot?.(refs, lends, canvas, (m) => posts.push(m), () => 0) ?? {};
   /** One frame with the kick at `hit`: the fold, the camera, the shader's numbers, the worker's message. */
-  const draw = (hit) => {
+  const draw = (hit, tell = shoot) => {
     bay.fold(base, { room: null, film: null, shape: null, sound: { features: { bands: new Array(8).fill(0) } }, hits: { value: () => hit }, roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 0 }, 2, 0);
     const v = macro(bay.global, null, 1 / 60);
     fillPlateMoirePart(pack, bay.global, { macroAmount: v.macroAmount });
-    shoot?.();
+    tell?.();
     return pack.scalar('dishSpread');
   };
   // Until the camera has gone where it is going, so a frame before the kick and the kick's own differ by the dishes and the zoom alone.
   let before = 0;
   for (let i = 0; i < 120; i++) before = draw(0);
   const quiet = posts.filter((m) => m.type === 'shot').length, rest = posts.filter((m) => m.type === 'shot').at(-1);
+  const restShot = refs.macroShotRef.current;
   const drawn = draw(1), said = posts.filter((m) => m.type === 'shot').length - quiet;
   const shot = refs.macroShotRef.current, last = posts.filter((m) => m.type === 'shot').at(-1);
 
@@ -141,7 +144,8 @@ function frame(set, cords) {
   const hand = measure(() => POINTS.map(([x, y]) => cells(refs.plateAtRef.current(x, y))));
   // The wall's points (the phone's pad, a tablet) come by the same map, y up.
   const wall = measure((layer) => POINTS.map(([x, y]) => cells(refs.wallPointRef.current((x - BOX.left) / BOX.width, 1 - (y - BOX.top) / BOX.height, layer, true, true))));
-  const apart = attachPagePointer(canvas, { shot: () => shot, turn: (l) => TURNS[l], layer1View: () => VIEW1, settings: () => base, layer: () => refs.activeLayerRef.current, tool: () => 'pour', size: () => canvas, boxed: () => false, aim: () => undefined, pinchZoom: () => undefined }, { hand() {}, lend() {}, cover() {} }, refs);
+  // The page's map for the finger lane goes on a down or a resize, so it is taken at rest and the kick comes after it.
+  const apart = attachPagePointer(canvas, { shot: () => restShot, turn: (l) => TURNS[l], layer1View: () => VIEW1, settings: () => base, layer: () => refs.activeLayerRef.current, tool: () => 'pour', size: () => canvas, boxed: () => false, aim: () => undefined, pinchZoom: () => undefined }, { hand() {}, lend() {}, cover() {} }, refs);
   const finger = measure(() => {
     const clock = { now: 1000, origin: 1_700_000_005_000, pageOrigin: 1_700_000_000_000 }, s = { ...shot, turns: TURNS, layer1View: VIEW1 };
     return POINTS.map(([x, y]) => {
@@ -156,8 +160,12 @@ function frame(set, cords) {
   // The Mac helper's rule: told the camera at rest, then asked again after its gap, with the same one and with the kick's.
   const rule = makeShotRule();
   const mac = rest && last ? { first: rule(rest, 0), still: rule({ ...rest }, 1000), kick: rule(last, 2000) } : null;
+  // A frame the wall asks for, with no animation frame of the worker's own: the dishes back to rest, and the page told.
+  const had = posts.length;
+  asked?.(() => draw(0, () => {}), { ts: 0 });
+  const byWall = posts.slice(had).filter((m) => m.type === 'shot');
   page.detach(); apart.detach(); far2?.detach();
-  return { before, drawn, moved: Math.max(far(at(0, drawn), at(0, before)), far(at(1, drawn), at(1, before))), hand, wall, finger, worker, mac, quiet, said, zoom: shot.zoom };
+  return { before, drawn, moved: Math.max(far(at(0, drawn), at(0, before)), far(at(1, drawn), at(1, before))), hand, wall, finger, worker, mac, covered: byWall.length === 1 && Math.abs(byWall[0].dishSpread - before) < 1e-6, quiet, said, zoom: shot.zoom };
 }
 
 /** Under half a cell: a hand's own dab is several cells wide. */
@@ -175,6 +183,7 @@ owing('cord', 'a kick on Dish Spread: the page\'s hand and the wall\'s land wher
 owing('zoom', 'a kick on Macro Zoom over spread dishes: the same (50d-5e-1e)', zoom.hand.off < NEAR && zoom.wall.off < NEAR, `off by ${n(zoom.hand.off)}, the wall's by ${n(zoom.wall.off)}`, asBefore(zoom.hand, zoom.wall));
 owing('finger', 'the Mac app\'s own finger lane lands there too (50d-5e-1e)', cord.finger.off < NEAR && zoom.finger.off < NEAR, `off by ${n(cord.finger.off)} and ${n(zoom.finger.off)}`, asBefore(cord.finger, zoom.finger));
 owing('worker', 'and a plate in a worker tells its page, though nothing but the dishes moved (50d-5e-1e)', cord.said === 1 && cord.worker.off < NEAR && zoom.worker.off < NEAR, `${cord.said} messages on the kick; off by ${n(cord.worker.off)} and ${n(zoom.worker.off)}`, cord.said === 0 && asBefore(cord.worker, zoom.worker));
+check('and so does a frame the wall asked for, with the window covered (50d-5e-1e)', !!ask && cord.covered && zoom.covered, [cord, zoom].map((f) => (f.covered ? 'told' : 'not told')).join(', '));
 check('and the Mac app\'s helper tells its page of the kick, and nothing of a camera at rest (50d-5e-1e)', [cord, zoom].every((f) => f.mac?.first && !f.mac.still && f.mac.kick),
   [cord, zoom].map((f) => (f.mac ? `at rest ${f.mac.still ? 'told again' : 'silent'}, the kick ${f.mac.kick ? 'told' : 'kept back'}` : 'no shot')).join('; '));
 

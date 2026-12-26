@@ -74,7 +74,7 @@ pulseEar: the beat without a kick drum.
 lyrics: LRCLIB.
 melodyWalk: the melody across the plate (`melodyPlace(pitch, line)`).
 musicDb: IndexedDB (each `put…` answers whether the record is on the disk, PLAN 54n-2e; `deleteSongMap`, `deleteFingerprint`, `matchingSongIsrcs`, `hasSongMemory`, `forgetSongMemory`, PLAN 28h-11).
-showKit: the show in one file (`collectShowKit`, `pickBackup`); `musicLost`, `lostWords` and `backupSummary(b, lost)` count what a restore could not write and say it (PLAN 54n-2, 54n-2e).
+showKit: the show in one file (`exportShowKit`, `importShowKit`, `pickBackup`); `musicLost`, `lostWords` and `backupSummary(b, lost)` count what a restore could not write and say it (PLAN 54n-2, 54n-2e).
 musicLibrary: shipped music.
 musicTypes: types.
 noteVoices: MIDI notes as voices on the plate (`makeNoteVoices`, `voiceOn`, `voiceOff`, `voicePour`, `noteSource`, `VOICE_DEFAULTS`, PLAN 24.3).
