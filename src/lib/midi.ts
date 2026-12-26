@@ -794,6 +794,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'soapFilmAngle',   label: 'Film Angle',       min: 0, max: 70 },
   { key: 'soapFilmTilt',    label: 'Frame Tilt',       min: 0, max: 90 },
   { key: 'soapFilmLamp',    label: 'Film Lamp',        min: 1, max: 64 },
+  { key: 'soapFilmElastic', label: 'Film Stretch',     min: 0, max: 100 },
   { key: 'soapFilmThin',    label: 'Thinner Film',     min: 0, max: 300 },
   // The water's glow (PLAN 48c): how bright, the shear it fires at, how fast it refills.
   { key: 'glow',            label: 'Glow',             min: 0, max: 2 },

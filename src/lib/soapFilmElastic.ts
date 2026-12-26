@@ -256,7 +256,25 @@ export function stepSoapFilmElastic(
     const tol = Math.max(roundoffFloor, 1e-10 * maxRes0);
     const maxIter = 2000;
 
+    // The solve's one mode with no gradient is the film's mean. The walls let no surfactant out, so
+    // the fluxes cancel in a sum over the film and the answer's mean is known before it starts: the
+    // mean of gamma0. The sweeps cannot find it themselves, because a uniform error meets only the 1
+    // on the diagonal against weights of up to 6e4, so it decays by about 1 part in w a sweep: a
+    // 48-cell film at 0.4 N/m and 0.25 s steps ran all 2000 sweeps, left a residual of 2e-3, and the
+    // flux form of step 5 carried that into the next step's start, where it doubled every step (the
+    // stretch grew from 9e-4 to 2e-2 in six steps, on its way to a film with less than no
+    // surfactant). Set to its known mean every few sweeps, the same solve converges.
+    const meanEvery = 16;
+    const holdMean = () => {
+      let d = 0, live = 0;
+      for (let c = 0; c < n; c++) if (!ruptured[c]) { d += gamma0[c] - gamma[c]; live++; }
+      if (live === 0) return;
+      d /= live;
+      for (let c = 0; c < n; c++) if (!ruptured[c]) gamma[c] += d;
+    };
+
     for (let iter = 0; iter < maxIter; iter++) {
+      if (iter > 0 && iter % meanEvery === 0) holdMean();
       let maxRes = 0;
       for (let j = 0; j < ny; j++) {
         const row = j * nx;
