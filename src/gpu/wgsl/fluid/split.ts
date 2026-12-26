@@ -300,12 +300,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 
 /*
   And the passes that run on each carried field after its substeps, for
-  both shares at once: the glass's drift (driftShift, shiftCarried) and,
-  with air, what a dry core sheds to the liquid at its rim (airShed). Each
-  is nonlinear in its field (driftShift's fraction is a limited flux, and
-  airShed floors what a dry cell keeps at none), so the whole dye's result
-  is not the sum of its shares', and the old way ran each on each share
-  apart before the join. `perShare` turns such a kernel into one that runs
+  both shares at once: the glass's drift (driftShift, shiftCarried). It is
+  nonlinear in its field (driftShift's fraction is a limited flux), so the
+  whole dye's result is not the sum of its shares', and the old way ran it
+  on each share apart before the join. `perShare` turns such a kernel into one that runs
   its own code once on each share, read through the same split as `mx`,
   and writes the dye as their sum and the oil's share beside it: every
   `textureLoad(src, …)` becomes `share(…)`, the share being a
@@ -313,10 +311,6 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   once a step, not once a substep), and its main becomes a function of the
   cell. Bound as run2 binds: the dye, the oil's share, then what the kernel
   read after its field, the two written.
-
-  Measured on the air's plate before airShed was split (`npm run
-  splitcarry -- --plate=air`): the whole dye 0.27% of its largest cell
-  apart from the old way where a bubble's rim floored a share.
 */
 export function perShare(src: string, name: string): string {
   const head = `${W} fn main(@builtin(global_invocation_id) id: vec3u) {\n  if (!inGrid(id)) { return; }\n`;

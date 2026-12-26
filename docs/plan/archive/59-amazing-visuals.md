@@ -90,3 +90,69 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   rhythm-sheet dent, Frame Sway and the dish's motors by the nearest seat's distance over two picture-widths.
   Far is today's show. `npm run viewers`.
   - 2026-12-24, #2127: the brief for this piece asked for presses "shallower and smaller". The whole-glass press is made   smaller only: shallower as well would shrink it twice, and the ring line shows the footprint alone already gives   the far seat's angle. Only the one-radius sheet dent, whose width is the sheet's own stiffness and cannot be   scaled, is made shallower.
+- **59-37b** — **Shipped** 2026-12-24, #2332 (`docs/plan/log/2026-12/24-59-37b-lamp-bottle.md`). (L, open): the wax's edge is toothed and the wax draws out into sheets with holes on the app's
+  512 grid. Thirty-six lab runs on the MacBook Pro (2026-12-24): the teeth are there in every variant of the
+  phase field and their size follows `SEALED_CELLS`, the cap on the capillary force in a sealed bottle (0.5: nearly
+  smooth but the blobs stretch, roundness 0.52 against 0.63; 2 and 4: gear teeth, 0.55 and 0.35). The cap is in
+  cells a step, so at 512 it cuts the force twice as hard as at 256 (roundness 0.43 against 0.63 on four small
+  bodies, 0.25 against 0.36 on the look's own lay). Roundness fell from 0.723 to 0.562 at 53-16 (#1808), which is
+  why `lavaround` has been red since (need 42a-10e). In work: the pull laid at the solve's faces, uncapped, as the
+  open plate has it (27f-9s), with the bottle's rim closed.
+
+- **59-40** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-59-40-bassdrop2.md`). (S, open): Bass Drop on two plates ("another plate"), as Soap Film now is (59-22).
+  - 2026-12-25, #2332: `scripts/phonePatches.mjs:37` pins Bass Drop at 16 cords; adding the two `layer: 1` cords brings Bass Drop to 18. Left unchanged per the repo's check rule (`check move owed` recorded in the PR).
+  - 2026-12-25, #2332: `npm run rig`'s browser portion waited on the Mac deploy hold (run `51714868762`, `open` shard), and `npm run phone` was not run against the same hold; `docs/osc.md` preset check and the Node suites all passed.
+  - 2026-12-25, #2332: Not filmed; visual verification of Bass Drop's two-plate blend (`lighter`) on a real GPU remains for the next viewing.
+
+- **59-19i** — **Shipped** 2026-12-24, #2332 (`docs/plan/log/2026-12/24-59-19i-wow-looks-take-dials.md`). (S, open): what else the films of 2026-12-23 show. Howlround's middle fills with a flat disc covered
+  in dots after about eight seconds; Mirror Loop shows the straight edges of the mirrored screen; Scan Relief's
+  lines turn rough where the liquid is fine-grained. Each to be fixed, filmed again on the MacBook Pro and looked
+  at, Screen Maze with them now that its loop is one picture.
+  - 2026-12-24, #2138: Mirror Loop's straight screen edges and Scan Relief's rough lines are still open; each waits on a   before and after film for the owner, since both looks were rated a wow as they are.
+  - 2026-12-24, #2143: the cures are dials now. What is left is the owner's yes: Mirror Loop with Loop Edge 0.6 and Scan   Relief with Relief Smooth up, each filmed in the Mac app on the MacBook Pro beside the look as it is   (`docs/plan/needs/59-19i-wow-looks-films.md`).
+  - 2026-12-24, #2332: Mirror Loop's straight screen edges and Scan Relief's rough lines are still open; each waits on a   before and after film for the owner, since both looks were rated a wow as they are.
+  - 2026-12-24, #2332: the cures are dials now. What is left is the owner's yes: Mirror Loop with Loop Edge 0.6 and Scan   Relief with Relief Smooth up, each filmed in the Mac app on the MacBook Pro beside the look as it is   (`docs/plan/needs/59-19i-wow-looks-films.md`).
+
+- **59-48** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-59-48-lumia-speed.md`). (S, open): Drifting Light would be used "with changes": "It doesn't change much", and
+  against False Colour on a living room TV it "has potential but needs to be a little more dynamic
+  and have a little more drift". The two takes filmed for the round barely move and look alike.
+  - 2026-12-24, #2097: Drifting Light was shown for a living room TV and a gallery. With the television set   aside it is judged for the gallery, to slow and quiet music, and comes after the looks for a club   and a stage.
+  - 2026-12-24, #2332: Drifting Light was shown for a living room TV and a gallery. With the television set   aside it is judged for the gallery, to slow and quiet music, and comes after the looks for a club   and a stage.
+
+- **59-51** — **Shipped** 2026-12-24, #2332 (`docs/plan/log/2026-12/24-59-46-slit-looks-on-the-beat.md`). (M, open): a look that puts Black Card's liquid under Cut Gels' colours. The owner, on
+  that pair (A Cut Gels, B Black Card): "I like the liquid in B, but A has better overall colors. It
+  would be cool to combine the two".
+  - 2026-12-24, #2147: Black Card's liquid is now the rainbow film, which is nearer what the owner asked   for there (Cut Gels' colours with Black Card's liquid) and does not answer it.
+  - 2026-12-24, #2332: Black Card's liquid is now the rainbow film, which is nearer what the owner asked   for there (Cut Gels' colours with Black Card's liquid) and does not answer it.
+
+- **59-57b** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-59-57bc-soften-hand-rock-bass.md`). (S, open, the owner's call): a hand's own Press and flick on the dish are not softened: the player
+  sees what the hand does and chose it. If a hand-pressed whole glass jars a near audience too, the Press tool's
+  largest size takes the same rule.
+
+- **59-57c** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-59-57bc-soften-hand-rock-bass.md`). (S, open): Plate Rock (`kickRock`) and Bass Press are not softened. Plate Rock tilts the liquid, it
+  does not move the frame, and the slosh it makes is whole-picture flow; measure its change of picture per kick as
+  `viewers` does the press and scale it if it reads like the press's.
+
+- **59-53** — **Shipped** 2026-12-24, #2332 (`docs/plan/log/2026-12/24-saved-copy-behaves-like-its-look.md`). (M, Claude, shipped here) a saved copy of a built-in opens and behaves like it.
+
+- **59-54** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-look-build-pickers.md`). (M, Claude, open) no control for a look's dyes, pour styles, liquids, paper colours,
+  dish areas or opening picture, so a look cannot be built from a blank plate. Pickers for each.
+  - 2026-12-25, #2332: the opening picture's picker, when it comes, sits beside these two controls   (Settings, Look, Show).
+
+- **59-55** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-opening-variety.md`). (M, Claude, open) the owner: each look's opening picture should be able to stay the
+  same every time, or vary at startup so it stays fresh. A switch per look, and a range.
+
+- **59-57g** — **Shipped** 2026-12-25, #2345 (`docs/plan/log/2026-12/25-59-57gij-held-tilt-share.md`). (S, open): a hand's tilt of the plate (the phone's tilt and the Tilt knobs, `stepHandTilt` and
+  `tipPlate` in `engine/frame/stepDish.ts`) is not softened: its held slope joins Plate Rock's swing in
+  `plateSin(hold, swing)` unscaled. It is a slow slide of the whole picture that the player holds. Measure a
+  held tilt's slide as `viewers` does the rock's and decide whether it takes the share.
+
+- **59-57i** — **Shipped** 2026-12-25, #2345 (`docs/plan/log/2026-12/25-59-57gij-held-tilt-share.md`). (S, open): `scripts/lookstills-entry.ts` keeps its own copy of the frame's Bass Press and Plate
+  Rock lines with no share. Stills are taken at Far, so they are right today; a still asked for at Middle or
+  Close would show Far's. Point it at the frame's own lines or hand it the share.
+
+- **59-57j** — **Shipped** 2026-12-25, #2345 (`docs/plan/log/2026-12/25-59-57gij-held-tilt-share.md`). (S, open): in the lab a hand's Press laid for nine steps and then not laid leaves 0.771 of the
+  picture changed after twenty more steps (0.807 while held) and the gap it closed still mostly closed (67.3 of
+  71.4), where the kick's and the bass's hand give the gap wholly back. The lab's replay stops laying; it does
+  not run the app's own lift. Whether the app's glass comes back as slowly after a hand lifts is
+  `npm run heldpress`'s question; read it there before calling it a fault.

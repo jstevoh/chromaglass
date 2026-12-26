@@ -71,7 +71,7 @@ fn airRing(p: vec2i, n: i32, here: vec4f, lWas: f32) -> vec4f {
 `;
 
 export const GAP_KERNELS: Record<string, string> = {
-  // The plate gap and its rate of change. A.a.x is 1 when there is a delta to fold in.
+  // The plate gap and its rate of change. A.a.x is 1 when there is a delta to fold in, A.a.w 1 to lay the gap at rest.
   /*
     The gap between the two glasses, and how a press changes it.
 
@@ -152,29 +152,37 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   textureStore(dst, vec2i(id.xy), vec4f(clamp(s.r + (now - was), ${GAP_FLOOR}, ${GAP_TOP}), s.g, s.b, s.a));
 }`,
 
-  gapRest: `${HEAD}
-@group(0) @binding(2) var dst: texture_storage_2d<rgba32float, write>;
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (!inGrid(id)) { return; }
-  let d = uvOf(id) - vec2f(0.5);
-  let r2 = clamp(dot(d, d) * 4.0, 0.0, 1.0);
-  // Negated, because the sign was the other way round to every description
-  // of it. types.ts and the two notes above all say the same thing — below
-  // zero the glasses touch in the middle and open toward the rim, above zero
-  // the rim is the tight part and the liquid pools in the centre — and the
-  // formula did the opposite at both ends. Nothing could tell: the dome fed
-  // the squeeze film and no look sets it, and depth did not reach the flow
-  // until depth became a mobility on the transport, so the shape has
-  // never been visible.
-  let rest = grooved(clamp(S.cover - ${GAP_REST} * S.plateCurve * (r2 - 0.5) * 2.0, ${GAP_FLOOR}, ${GAP_TOP}), uvOf(id), S.groove);
-  textureStore(dst, vec2i(id.xy), vec4f(rest, 0.0, 0.0, 0.0));
-}`,
-
   squeezeUpdate: `${HEAD}
 @group(0) @binding(2) var sq: texture_2d<f32>;
 @group(0) @binding(3) var addT: texture_2d<f32>;
 @group(0) @binding(4) var sheetT: texture_2d<f32>;
-@group(0) @binding(5) var dst: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(5) var handT: texture_2d<f32>;
+@group(0) @binding(6) var dst: texture_storage_2d<rgba32float, write>;
+/*
+  How much of this cell the palm covers: 0 none of it, 1 all of it (PLAN
+  38w-19e). The Press is laid on the hands' grid (\`handT\`, 192 across), where
+  a cell is under the palm or it is not, and comes up to the solver by a
+  bilinear, so a solver cell on the palm's edge gets a share of the press. The
+  share is this: the same bilinear, of "is that cell of the hands' grid
+  pressed at all". Of being pressed and not of how hard, because the hand is
+  laid as three discs one inside another (sim/pressLay.ts): a cell where the
+  inner disc ends is still wholly under the outer one, and goes all the way
+  down. A press no cell of the hands' grid shows was laid at the solver's own
+  cells, which are their own share: 1.
+*/
+fn palm(at: vec2i) -> f32 {
+  return select(0.0, 1.0, textureLoad(handT, at, 0).a < 0.0);
+}
+fn palmShare(id: vec2u) -> f32 {
+  let l = vec2f(textureDimensions(handT));
+  let p = (vec2f(id) + 0.5) / S.n * l - 0.5;
+  let i = floor(p);
+  let f = p - i;
+  let lo = vec2i(clamp(i, vec2f(0.0), l - 1.0));
+  let hi = vec2i(clamp(i + 1.0, vec2f(0.0), l - 1.0));
+  let share = mix(mix(palm(lo), palm(vec2i(hi.x, lo.y)), f.x), mix(palm(vec2i(lo.x, hi.y)), palm(hi), f.x), f.y);
+  return select(1.0, share, share > 0.0);
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let s = textureLoad(sq, vec2i(id.xy), 0);
@@ -183,6 +191,14 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let r2 = clamp(dot(d, d) * 4.0, 0.0, 1.0);
   // The dome the two glasses leave when nothing is pressing on them.
   let rest = grooved(clamp(S.cover - ${GAP_REST} * S.plateCurve * (r2 - 0.5) * 2.0, ${GAP_FLOOR}, ${GAP_TOP}), uvOf(id), S.groove);
+  // A.a.w: a plate laid at rest by a clear, a regrid or a new cover (layGapRest in core.ts). It was a kernel of its
+  // own, gapRest, with this same line in it: one pipeline fewer for the opening to wait for (PLAN 53-12d-4i).
+  // The curve is negated, because the sign was the other way round to every description of it. types.ts and the two
+  // notes above all say the same thing — below zero the glasses touch in the middle and open toward the rim, above
+  // zero the rim is the tight part and the liquid pools in the centre — and the formula did the opposite at both
+  // ends. Nothing could tell: the dome fed the squeeze film and no look sets it, and depth did not reach the flow
+  // until depth became a mobility on the transport, so the shape had never been visible.
+  if (A.a.w > 0.5) { textureStore(dst, vec2i(id.xy), vec4f(rest, 0.0, 0.0, 0.0)); return; }
   var gap = s.r;
   var dhdt = 0.0;
   var pressed = false;
@@ -200,6 +216,35 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       // rest is left where it is, not pulled down.
       var g2 = max(${GAP_FLOOR}, gap + dg);
       if (dg > 0.0) { g2 = min(g2, max(gap, rest)); }
+      /*
+        On the old plate the palm's edge stops where the palm does (PLAN
+        38w-19e). A cell the palm covers a share c of holds two films: under
+        the palm the glass comes down, to the floor and no further; beside it
+        the glass stays at rest. What the texel keeps is the mean of the two,
+        so the lowest it can go is c of the floor and the rest of it at rest,
+        reached on the very step the cells wholly under the palm reach the
+        floor: the share of the press laid here is c of theirs. (Say the
+        film under the palm is p, so h = c p + (1 - c) rest. A step takes p
+        to max(floor, p + dg/c), and h to max(c floor + (1 - c) rest, h + dg).)
+
+        It had only the floor. A cell a sixty-fourth under the palm took a
+        sixty-fourth of the press on every step the hand was held, against
+        the whole cell's floor, and went on closing for hundreds of steps
+        after the palm itself had stopped, as if the glass were being pressed
+        flat where no hand is. Two such cells on a rim of radius 5 pushed out
+        liquid at a rate that did not fall, -0.098 of gap a second after 240
+        held steps and -0.093 after 360, on a flat plate and a domed one
+        alike, and a softer edge to the disc, which has more such cells, made
+        it worse (npm run heldpress, the line for the rim).
+
+        A gap already below that, one the palm has passed over whole and is
+        now leaving, is left where it is for the spring to open, never lifted
+        by a press. A thin gap has its own law, next.
+      */
+      if (dg < 0.0 && A.a.y < 0.5) {
+        let c = palmShare(id.xy);
+        g2 = max(g2, min(gap, mix(rest, ${GAP_FLOOR}, c)));
+      }
       /*
         On a thin gap (A.a.y) a press closes the film as a film under a load
         does: the liquid has to leave through the gap it is closing, whose

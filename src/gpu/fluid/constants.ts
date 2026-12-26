@@ -42,6 +42,14 @@ export interface FieldCarry extends SolverCarry {
    * (`npm run regrid` line 4, red from 47p-7c-2w-d-3e until PLAN 54r-4).
    */
   readonly mixBeads?: boolean;
+  /**
+   * Whether bubbles stood on the plate, so the solver that takes it over does
+   * not lay them as new (`airStands`, core.ts). Required, unlike its
+   * neighbours: a carry that leaves it out reads as a dish with no bubbles,
+   * and the crowd's whole volume is then pushed into the plate in one step.
+   * The kept plate (keep.ts) left it out at first, and nothing said so.
+   */
+  readonly airStood: boolean;
   /** Contact film drainage progress (PLAN 47z-3 / 28k-2), carried alongside `mix`. */
   readonly filmDrain?: GPUTexture | null;
   readonly oilDye: GPUTexture | null;
@@ -136,8 +144,8 @@ export const THIN_GAP_THICKNESS = 0.45;
 export const FERRO_NU = 5e-6;
 /** The thin gap's kernels (wgsl/thinGap.ts): built before the opening's first step, or when first turned on in a show that opened without it. */
 export const THIN_GAP_KERNELS = ['hsBody', 'hsPrep', 'hsDivergence', 'hsWarm', 'hsKrylov', 'hsSmooth', 'hsCoarsen', 'hsRestrict', 'hsProlong', 'hsTail', 'hsGradient', 'carryCourant', 'carryClamped', 'heatPack'];
-/** Air-give and ferrofluid face-build kernels built behind the show (unless the opening asks for ferrofluid). */
-export const THIN_GAP_LATER_KERNELS = ['airGiveSub', 'airGiveThin', 'phaseFaces'];
+/** Air-give, its donor solve and ferrofluid face-build kernels, built behind the show (unless the opening asks for ferrofluid). */
+export const THIN_GAP_LATER_KERNELS = ['airGiveSub', 'airGiveThin', 'airDonorStart', 'airDonorStartSplit', 'airDonorSub', 'airDonorSubSplit', 'airDonorThin', 'phaseFaces'];
 /** Air-edge kernels built behind the show (PLAN 38r-16). */
 export const WET_SUBSTEPS = 97;
 export const WET_PAIRS = (WET_SUBSTEPS - 1) / 2;
