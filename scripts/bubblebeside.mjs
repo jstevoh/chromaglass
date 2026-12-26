@@ -15,17 +15,33 @@
  * In the lab, on Oil & Water's look and its real plate shader, a cyan oil body
  * in a yellow pool:
  *
- *   1. Twelve bubbles of 0.7 cells round the body's edge, four cells outside it
- *      and four inside. Each is drawn with the bubbles on and off over the same
- *      liquid, and outside its rim the two pictures must agree: the area that
- *      differs by more than SMEAR_LV levels is at most SMEAR_AREA of the
- *      bubble's own, averaged over the twelve.
+ *   1. Eighteen bubbles of 0.5, 0.7 and 1.0 cells round the body's edge, 1.5,
+ *      2.5 and 4 cells from it, outside it and inside. Each is drawn with the
+ *      bubbles on and off over the same liquid, and outside its rim the two
+ *      pictures should agree. What is measured is the area that differs by more
+ *      than SMEAR_LV levels, in the bubble's own areas, and every bubble is held
+ *      to its line, not their mean, which one bad smear among clean ones passes:
+ *        - 0.5 and 0.7 cells, 2.5 cells from the edge and further: at most
+ *          SMEAR_AREA. These are the bubbles the band had no business with.
+ *        - the same, 1.5 cells from the edge: no more than with no band at all.
+ *          About one bubble's area is left there, and the control with no band
+ *          draws the same, so it is not the band's (what it is, is open).
+ *        - 1.0 cells: at most HALF_LEFT of what the whole band drew. This is a
+ *          cut, not a cure: a bubble that size does leave a hole, so it keeps
+ *          part of the band, and still paints up to three times its own area.
  *   2. The band is still there for the bubbles that need it: in the middle of
  *      its own oil body, a bubble of 0.7, 1.0, 1.2, 1.6 or 2.5 cells has no pale
  *      ring past its rim, HALO_LV levels over the plain oil further out.
  *
  * Two controls must draw what was there: the whole band at every size, as
- * before (line 1's smears), and no band at any (line 2's ring).
+ * before (line 1's smears), and no band at any (line 2's ring, at each size that
+ * leaves a hole; at 0.7 cells there is none to see, which is why it needs no
+ * band).
+ *
+ * Not covered, because it is not fixed: a bubble of 1.2 cells and up beside a
+ * colour edge still paints the other side's colour in its band (the plan log of
+ * 38h-16cj has the versions tried). Nor is the band of a bubble against another
+ * bubble, which reads the same share and is not laid here.
  */
 import { openLab } from './lab.mjs';
 
@@ -35,8 +51,9 @@ const check = (name, ok, detail = '') => {
   console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
 };
 
+const SMALL = [0.5, 0.7, 1.0], OFFS = [1.5, 2.5, 4];
 const N = 128, SIZE = 384, ZOOM = 3;
-const SMEAR_LV = 25, SMEAR_AREA = 0.5, HALO_LV = 12;
+const SMEAR_LV = 25, SMEAR_AREA = 0.5, EDGE_MORE = 0.1, HALF_LEFT = 0.6, HALO_LV = 12;
 
 const SHARE_LINE = '  return clamp((R * f32(textureDimensions(air0).x) - HOLE_NONE) / (HOLE_WHOLE - HOLE_NONE), 0.0, 1.0);\n';
 const control = (name, to) => ({
@@ -54,7 +71,7 @@ const control = (name, to) => ({
 const WHOLE = control('whole-band', '  return 1.0;\n');
 const NONE = control('no-band', '  return 0.0;\n');
 
-const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, SMEAR_LV }) => {
+const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, SMEAR_LV, SMALL, OFFS }) => {
   const s = { ...lab.look('oil-and-water').settings };
   if (!(s.oilBodies > 0.5)) throw new Error(`bubblebeside: Oil & Water's oilBodies is ${s.oilBodies}, so there is no oil body to set a bubble beside`);
   const DT = s.globalSpeed * 0.2;
@@ -76,7 +93,7 @@ const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, SMEAR_LV }) => {
     for (const [x, y, r] of bodies) lab.solver().addMix(x, y, r, { oil: 1 });
     lab.addDye(water); lab.addOilDye(oil);
     lab.flush(DT); await lab.step(10, over, true);
-    const lay = (f) => lab.solver().setBubbles(new Float32Array(bubbles.flatMap(([x, y, r]) => [x, y, r * f / N, 1])), bubbles.length, 0.25,
+    const lay = (f) => lab.solver().setBubbles(new Float32Array(bubbles.flatMap(([x, y, r]) => [x, y, r * f / N, 1])), bubbles.length,
       new Float32Array(bubbles.flatMap(() => [0, 0, 1.3, 0.5])));
     for (let k = 1; k <= 10; k++) { lay(k / 10); await lab.step(1, { ...over, bubbleClear: 1 }); }
     await lab.step(10, { ...over, bubbleClear: 1 });
@@ -87,17 +104,20 @@ const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, SMEAR_LV }) => {
     return p;
   };
 
-  const R = 0.7, OFF = 4, BR = 0.14, by = [];
-  for (let k = 0; k < 12; k++) {
-    const a = (k + 0.3) / 12 * 2 * Math.PI, d = BR + (k % 2 ? -OFF : OFF) / N;
+  // Every size at every distance, on both sides of the edge, ten cells apart round it.
+  const BR = 0.3, by = [], what = [];
+  let turn = 0;
+  for (const off of OFFS) for (const R of SMALL) for (const side of [1, -1]) {
+    const a = (turn++ + 0.3) / (OFFS.length * SMALL.length * 2) * 2 * Math.PI, d = BR + side * off / N;
     by.push([0.5 + Math.cos(a) * d, 0.5 + Math.sin(a) * d, R]);
+    what.push({ R, off: side * off });
   }
   await plate([[0.5, 0.5, BR]], by);
   const smear = [], contrast = [], shown = [];
-  for (const [x, y] of by) {
+  for (const [x, y, R] of by) {
     const on = await draw(x, y, true), off = await draw(x, y, false);
     let bad = 0, own = 0, lo = 255, hi = 0;
-    const reach = 7 * cell;
+    const reach = 5 * cell;
     for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) {
       const r = Math.hypot(i + 0.5 - MID, j + 0.5 - MID), k = (i + j * SIZE) * 4;
       if (r > reach) continue;
@@ -111,9 +131,16 @@ const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, SMEAR_LV }) => {
   const sizes = [0.7, 1.0, 1.2, 1.6, 2.5];
   const mids = sizes.map((r, k) => (k === 4 ? [0.5, 0.5, r] : [k % 2 ? 0.72 : 0.28, k > 1 ? 0.72 : 0.28, r]));
   await plate(mids.map(([x, y, r]) => [x, y, (r + 11) / N]), mids);
-  const halo = [];
+  const halo = [], seen = [];
   for (const [x, y, r] of mids) {
-    const p = await draw(x, y, true);
+    const p = await draw(x, y, true), bareP = await draw(x, y, false);
+    let own = 0;
+    for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) {
+      if (Math.hypot(i + 0.5 - MID, j + 0.5 - MID) >= r * cell) continue;
+      const k = (i + j * SIZE) * 4;
+      own = Math.max(own, Math.abs(p[k] - bareP[k]), Math.abs(p[k + 1] - bareP[k + 1]), Math.abs(p[k + 2] - bareP[k + 2]));
+    }
+    seen.push(own);
     const ring = (d) => {
       let m = 0;
       for (let q = 0; q < 72; q++) {
@@ -128,8 +155,8 @@ const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, SMEAR_LV }) => {
     halo.push(most);
   }
   const mean = (l) => l.reduce((a, b) => a + b, 0) / l.length;
-  return { smear: mean(smear), smearMost: Math.max(...smear), contrast: Math.min(...contrast), shown: Math.min(...shown), sizes, halo };
-}, { N, SIZE, ZOOM, SMEAR_LV });
+  return { each: smear.map((v, k) => ({ ...what[k], v })), seen: Math.min(...seen), smear: mean(smear), smearMost: Math.max(...smear), contrast: Math.min(...contrast), shown: Math.min(...shown), sizes, halo };
+}, { N, SIZE, ZOOM, SMEAR_LV, SMALL, OFFS });
 
 const plain = await openLab();
 let now, then, bare;
@@ -143,13 +170,23 @@ for (const [plug, set] of [[WHOLE, (m) => { then = m; }], [NONE, (m) => { bare =
 }
 
 for (const [name, m] of [['the shader', now], ['the control (the whole band at every size)', then], ['the control (no band at any size)', bare]]) {
-  console.log(`   ${name}: smears of ${m.smear.toFixed(2)} times the bubble's area (most ${m.smearMost.toFixed(2)}); rings ${m.halo.map((h, k) => `${m.sizes[k]} cells ${h.toFixed(1)}`).join(', ')} levels; edge ${m.contrast} levels, bubble ${m.shown}`);
+  console.log(`   ${name}: smears of ${m.smear.toFixed(2)} times the bubble's area (most ${m.smearMost.toFixed(2)}); rings ${m.halo.map((h, k) => `${m.sizes[k]} cells ${h.toFixed(1)}`).join(', ')} levels; edge ${m.contrast} levels, bubble ${m.shown}, ring bubbles ${m.seen}`);
+  for (const R of SMALL) console.log(`      ${R} cells: ${m.each.filter((e) => e.R === R).map((e) => `${e.off} ${e.v.toFixed(2)}`).join(', ')}`);
 }
 check(`each small bubble is drawn, by a colour edge (${now.shown} levels inside its rim, the liquid round it ${now.contrast} from side to side)`, now.shown > SMEAR_LV && now.contrast > 2 * SMEAR_LV);
-check(`the liquid beside a small bubble is left alone (${now.smear.toFixed(2)} of its area changed by more than ${SMEAR_LV} levels ≤ ${SMEAR_AREA})`, now.smear <= SMEAR_AREA);
+const tiny = now.each.map((e, k) => ({ ...e, then: then.each[k].v, bare: bare.each[k].v }));
+const clear = Math.max(...tiny.filter((e) => e.R < 1 && Math.abs(e.off) > 2).map((e) => e.v));
+const atEdge = Math.max(...tiny.filter((e) => e.R < 1 && Math.abs(e.off) < 2).map((e) => e.v - e.bare));
+const left = Math.max(...tiny.filter((e) => e.R === 1).map((e) => e.v / e.then));
+check(`a bubble under a cell leaves the liquid beside it alone (the most ${clear.toFixed(2)} of its area changed by more than ${SMEAR_LV} levels ≤ ${SMEAR_AREA})`, clear <= SMEAR_AREA);
+check(`right at the edge the band adds nothing to it (the most ${atEdge.toFixed(2)} of its area over the control with no band ≤ ${EDGE_MORE})`, atEdge <= EDGE_MORE);
+check(`a bubble of one cell smears at most ${HALF_LEFT} of what the whole band drew (the most ${left.toFixed(2)})`, left <= HALF_LEFT);
+check(`each ring bubble is drawn (${now.seen} levels inside its rim)`, now.seen > SMEAR_LV);
 check(`no ring round a bubble of any size (the most ${Math.max(...now.halo).toFixed(1)} levels off the plain oil ≤ ${HALO_LV})`, Math.max(...now.halo) <= HALO_LV);
-check(`the controls draw what was there: the whole band its smears (${then.smear.toFixed(2)} > ${SMEAR_AREA}), no band the grid's ring (${Math.max(...bare.halo).toFixed(1)} levels > ${HALO_LV})`,
-  then.smear > SMEAR_AREA && Math.max(...bare.halo) > HALO_LV);
+const least = Math.min(...then.each.map((e) => e.v));
+check(`the control with the whole band smears beside every one (the least ${least.toFixed(2)} of its area > ${SMEAR_AREA})`, least > SMEAR_AREA);
+const holed = bare.halo.filter((_, k) => bare.sizes[k] >= 1);
+check(`the control with no band leaves the grid's ring at every size that has a hole (the least ${Math.min(...holed).toFixed(1)} levels > ${HALO_LV})`, Math.min(...holed) > HALO_LV);
 
 const failed = checks.filter((x) => !x.ok).length;
 console.log(failed ? `\n${failed} FAIL` : `\nall ${checks.length} ok`);
