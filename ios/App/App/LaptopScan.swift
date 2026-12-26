@@ -14,7 +14,24 @@ import VisionKit
 class AppViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(LaptopScanPlugin())
+        bridge?.registerPluginInstance(ShowShellPlugin())
     }
+
+    /**
+     A swipe that starts at the screen's edge is the show's before it is the
+     iPad's. Drawing on the remote runs to all four sides, and on an iPad a
+     stroke that begins at the bottom brings up the Dock, at the top the
+     notifications, at a corner the Control Center, any of them over the show.
+     Deferred, the first swipe reaches the page and only a second one, made at
+     the arrow iOS shows, is the system's.
+
+     The home bar stays on the screen, and that is not an oversight. Asking iOS
+     to hide it by itself switches this off for the bottom edge, the one a hand
+     on a desk brushes most. The four and five finger gestures are not covered
+     by this or by anything an app can ask for: they are turned off in the
+     iPad's Settings, Multitasking & Gestures.
+     */
+    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
 }
 
 /**

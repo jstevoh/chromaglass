@@ -372,6 +372,7 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
     onLampGround: (v: number) => latest.current.updateSettings({ lampGround: v }),
     onTwoProjectors: (v: number) => latest.current.updateSettings({ twoProjectors: v }),
     onProjectorFocus: (v: number) => latest.current.updateSettings({ projectorFocus: v }),
+    onBubbleGlow: (v: number) => latest.current.updateSettings({ bubbleGlow: v }),
     onSlosh: (v: number) => latest.current.updateSettings({ slosh: v }),
     onPhoneSettings: () => { const c = latest.current; c.setSettingsSection(null); c.setShowSettings(true); c.setShowHelp(false); },
     onPhoneSongs: () => { const c = latest.current; c.setShowSongs(true); c.setShowTrackPanel(false); },
@@ -648,6 +649,15 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
     [d.settings.clearFilm, d.settings.clearFilmDye, d.settings.clearFilmDyeColor],
   );
 
+  // Where the projector is focused, for the liquid and for the bubbles: one
+  // bundle, so the phone's stage takes a new one without another pair of lines in App.
+  const phoneFocus = useMemo(() => ({
+    projectorFocus: d.settings.projectorFocus ?? 0.5,
+    onProjectorFocus: handlers.onProjectorFocus,
+    bubbleGlow: d.settings.bubbleGlow ?? 0,
+    onBubbleGlow: handlers.onBubbleGlow,
+  }), [d.settings.projectorFocus, d.settings.bubbleGlow, handlers.onProjectorFocus, handlers.onBubbleGlow]);
+
   const hasFilm = d.filmSource !== 'none';
   const phoneMixer = useMemo(
     () => ({ settings: d.settings, onSetting: handlers.onSetting, hasFilm, hasMark: d.markLoaded, takes: mixTakes, backLook: backLookName, lookId: d.pinnedPresetId ?? d.activePresetId }),
@@ -710,6 +720,7 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
     phoneShow,
     phoneReaction,
     phoneFilm,
+    phoneFocus,
     phoneMixer,
     phoneMidiProps,
   };

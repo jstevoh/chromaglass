@@ -76,10 +76,37 @@ is wrong:
 | The page loads, "Offline", "Waiting for the laptop" | It reached the show server, and the show itself is not on it. | Look at the laptop: the show is closed, or its page was opened at another address than the one the panel names. |
 | "Linked", with the meter amber | Reached, and the air is poor. | See the meter, below. |
 
-**One network on the laptop, and why.** The panel draws the first address the laptop has. A
-laptop on two networks at once (the travel router's Wi-Fi and a cable to the house network)
-may draw the other one's address, which the phones cannot reach. This is a known gap in the
-panel (the plan log entry for 54n-4 names it); until it is closed, one network.
+**A laptop on two networks.** The panel used to draw the first address the laptop had, which on
+two networks at once (the travel router's Wi-Fi and a cable to the house) could be the one the
+phones cannot reach. Since 54n-4b it lists every address under the code, and the code follows
+the one picked: a number for each network, **Cable** for a link the laptop numbered by itself, and
+**By name**, the Mac's own `.local` name, which is right on whichever network the phone shares.
+One network is still the simplest rule for a show.
+
+## An iPad on a USB-C cable
+
+An iPad plugged into the Mac by USB-C makes a small network of two, with no router and no
+internet. The remote runs over it as it does over Wi-Fi. **Owed:** it has not been read on a real
+Mac and iPad by us (`docs/plan/needs/54n-4b-ipad-by-cable.md` holds the readings), and other
+makers report the link dropping for 20 to 30 seconds and taking a new number after each drop
+([one measured account](https://github.com/ben-juodvalkis/vamp/issues/8)). So keep the iPad on
+the travel router's Wi-Fi as well, and a phone linked as the spare.
+
+1. Use a cable that carries data. Some USB-C cables only charge.
+2. Plug the iPad in, unlock it, and press Trust if it asks.
+3. In the Phone · iPad panel pick **By name**, then scan the code with the iPad's camera.
+4. Set the iPad's Auto-Lock to Never. A page opened at a plain `http` address is not allowed to
+   keep the screen awake, so the setting has to.
+
+**Why by name.** The number on the cable is made up afresh each time the link comes up, so a page
+opened at the number is lost at the first drop. The name stays, and it answers on the Wi-Fi too:
+if the cable comes out, the page tries the same name and gets whichever road is left.
+
+**What a drop looks like.** Nothing tells a page its cable is out; the socket just goes quiet. The
+remote pings every 2 seconds, and when three go unheard for over 5 seconds it stops saying
+"Linked" and starts trying again, at most 2 seconds apart. Measured through a wire that goes dead
+without closing (`npm run controller`, "The link that dies"): 7.5 seconds to say so, and 3.9
+seconds to be Linked again once the wire is back. Before, it still said "Linked" after 20.
 
 ## Chrome's Local Network Access question
 
