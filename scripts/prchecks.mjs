@@ -36,8 +36,8 @@
 //      the second rule never picks them, and they are what those checks are for.
 //
 // FEW is 4. Replayed over the 250 merges to 2026-12-26 with every check's
-// median time, the checks these rules add cost nothing for three merges in four,
-// 67 s at the ninetieth percentile and 80 s at the ninety-fifth; three merges
+// median time, the checks these rules add cost nothing for half, nine seconds or less for
+// three merges in four, 67 s at the ninetieth percentile and 80 s at the ninety-fifth; three merges
 // passed four minutes. At 2, 6 and 10 the figures are nearly the same: files
 // are read by a couple of checks or by dozens, so the line sits in a gap.
 //
@@ -94,7 +94,8 @@ export function prSplit(checks, files, { before, after, root, readsOf = null }) 
   The pull request's room. `logic` grew from about four minutes to thirty-five
   before anybody moved anything, because no one check was the one that filled
   it. The checks above take 300 s on the four cores of a public repository's
-  Linux machine (medians of 2026-12-22 to 26). Past eight minutes the run warns
+  Linux machine (medians of 2026-12-22 to 26) and 434 on two, which is what a
+  private repository gets. Past eight minutes the run warns
   and names the longest checks that have no mark: one of them has outgrown the
   pull request. A warning and not a red, because GitHub's machines come in
   speeds up to 1.7 times apart (checks.yml's notes on Measure's bound).

@@ -23,7 +23,7 @@ and the checks one after another. Every other job of `checks.yml` is skipped on 
 request; the branch rule asks for `Measure` and `WebGPU (macOS)`, and GitHub counts a
 skipped job as passing. What it runs (`scripts/prchecks.mjs`):
 - `logic`, less the checks whose entry in `scripts/checks.json` says `"pr": "own"` (24 slow
-  ones, ten seconds or more each), and none of `sound` and `sound2`. `Main checks` runs all of
+  ones, ten seconds or more each on a two-core machine), and none of `sound` and `sound2`. `Main checks` runs all of
   these for each batch of merges, with the same bars and inputs.
 - One of those still runs on a pull request that is about it: its entry, npm script or own
   script changed, a changed file is one that at most four checks read, or, for a sound check,
