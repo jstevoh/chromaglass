@@ -188,6 +188,11 @@ With the window-management permission granted (**Settings → Stage → Wall →
 
 ### Turning WebGPU on
 
+<!-- repo -->
+The site's `/help.html` is made from this section, the Art-Net one and [osc.md](osc.md)
+(`npm run helppage`); what stands between two `repo` comments, as this does, is left out of it.
+<!-- /repo -->
+
 ChromaGlass draws the plate with WebGPU. It runs in Chrome or Edge on a desktop, Chrome on a recent Android phone, Safari 26 on macOS and iOS, and Firefox on Windows. If a supported browser says WebGPU is missing or no GPU is available:
 
 - **Chrome / Edge:** Open Settings → System, turn on **Use graphics acceleration when available**, and relaunch the browser.
@@ -385,15 +390,25 @@ the same blue the dye just went, and the projection and the rig stop being two
 things somebody matches by hand.
 
 Art-Net out and in are **Pro**, like OSC: below Pro the server sends no packets and
-ignores a desk's (PLAN.md 34a-7a).
+ignores a desk's.
 
-The browser cannot open a UDP socket, so the show server does the sending — run
-`npm run remote` and give it a host:
+The browser cannot open a UDP socket, so the show server does the sending, and it reads
+where to send as it starts. The Mac app runs one: quit the app, then open it from
+Terminal with the settings in front, which it hands on to its server for that launch:
+
+```
+open -a ChromaGlass --env ARTNET_HOST=10.0.0.255          # broadcast to the lighting network
+open -a ChromaGlass --env ARTNET_HOST=10.0.0.9 --env ARTNET_FIXTURES=6 --env ARTNET_ORDER=rgbw --env ARTNET_START=17
+```
+
+<!-- repo -->
+From this repository's own show server, the same settings go in front of `npm run remote`:
 
 ```
 ARTNET_HOST=10.0.0.255 npm run remote          # broadcast to the lighting network
 ARTNET_HOST=10.0.0.9 ARTNET_FIXTURES=6 ARTNET_ORDER=rgbw ARTNET_START=17 npm run remote
 ```
+<!-- /repo -->
 
 | | |
 |---|---|
@@ -413,14 +428,16 @@ blackout on the rig.
 where the desk holds the running order:
 
 ```
-ARTNET_IN=1:audioImpact,2:gooeyEffect,10:globalSpeed:0:0.1 npm run remote
+open -a ChromaGlass --env ARTNET_IN=1:audioImpact,2:gooeyEffect,10:globalSpeed:0:0.1
 ```
 
 A channel is 0–255 and maps onto 0–1 unless the pair carries its own range, as
 `globalSpeed` does above. A desk sends its universe forty times a second whether
 anything moved or not, so only a channel that actually changed becomes a change
-here. `npm run lights` checks the packet, the patch and a universe over a real
-socket.
+here.
+<!-- repo -->
+`npm run lights` checks the packet, the patch and a universe over a real socket.
+<!-- /repo -->
 
 ## MIDI and game controllers
 
