@@ -582,19 +582,25 @@ try {
    * (0.04 N/m), a soft one and a stiff one, at a frame's step and at the plate's
    * longest (0.25 s, a plate that was hidden or is catching up), and held to the
    * model cell by cell on the same bars. A GPU that ignores the elasticity gives
-   * the incompressible film, and that is not close: the line that says so is
-   * printed with each (`today's film is N% off`), so a bar both would pass is
-   * seen to be no bar.
+   * the incompressible film, so each line also asks that the model's own
+   * inelastic film would fail it: a bar both would pass is no bar.
+   *
+   * One line cannot ask that. A stiff film hardly stretches, so its thickness
+   * is nearly the incompressible film's: 1.6% off it after a second, and a
+   * longer run brings the two closer (0.7% at 16 s), which is the physics and
+   * not a short run. There the thickness line only holds the GPU to the model,
+   * and says so; what tells a stiff film from an inelastic one is its flow, in
+   * the line above it, where the inelastic film must be over 2% off.
    */
   {
     const f = film({ noise: 0.3, seed: 9 }), h0 = Array.from(f.h);
     const total = (h) => h.reduce((a, x) => a + x, 0);
     const faces = (r) => [...r.uf, ...r.vf];
-    for (const [name, elasticity, dt, steps] of [
-      ['a real film (0.04 N/m) at 1/60 s', 0.04, 1 / 60, 60],
-      ['a real film at the plate\'s longest step, 0.25 s', 0.04, 0.25, 4],
-      ['a soft film (0.005 N/m) at 0.05 s', 0.005, 0.05, 20],
-      ['a stiff film (0.4 N/m) at 0.25 s', 0.4, 0.25, 4],
+    for (const [name, elasticity, dt, steps, thicknessTells] of [
+      ['a real film (0.04 N/m) at 1/60 s', 0.04, 1 / 60, 60, true],
+      ['a real film at the plate\'s longest step, 0.25 s', 0.04, 0.25, 4, true],
+      ['a soft film (0.005 N/m) at 0.05 s', 0.005, 0.05, 20, true],
+      ['a stiff film (0.4 N/m) at 0.25 s', 0.4, 0.25, 4, false],
     ]) {
       const s = scenario({ nx: 32, ny: 64, h: h0, dt, steps, reads: [1, steps], flows: true, opts: { elasticity } });
       const plain = cpu({ ...s, opts: {} });
@@ -604,8 +610,8 @@ try {
         `RMS difference ${(100 * off(G.reads[1])).toFixed(3)}% of the model's ${flowRef.toExponential(2)} m/s; a film with no elasticity is ${(100 * off(plain.reads[1])).toFixed(1)}% off`);
       const ref = rms(diff(C.reads[steps].h, h0)), err = (r) => rms(r.reads[steps].h, C.reads[steps].h) / ref;
       const drift = Math.abs(total(G.reads[steps].h) / total(h0) - 1);
-      check(`53-20e ${name}: after a second the thickness is the model's (within 5% of its change) and the water is kept (1e-5)`, ref > 0 && err(G) <= 0.05 && drift < 1e-5,
-        `RMS difference ${(100 * err(G)).toFixed(3)}% of the model's change, ${ref.toFixed(2)} nm; water drift ${drift.toExponential(1)}; a film with no elasticity is ${(100 * err(plain)).toFixed(1)}% off`);
+      check(`53-20e ${name}: after a second the thickness is the model's (within 5% of its change) and the water is kept (1e-5)`, ref > 0 && err(G) <= 0.05 && (!thicknessTells || err(plain) > 0.05) && drift < 1e-5,
+        `RMS difference ${(100 * err(G)).toFixed(3)}% of the model's change, ${ref.toFixed(2)} nm; water drift ${drift.toExponential(1)}; a film with no elasticity is ${(100 * err(plain)).toFixed(1)}% off${thicknessTells ? '' : ' (too stiff for its thickness to tell: the flow line does)'}`);
     }
 
     // A hole: the film round it is held by its own edge, no water crosses into the black, and the border still drinks.

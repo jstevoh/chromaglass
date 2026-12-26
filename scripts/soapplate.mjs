@@ -99,7 +99,11 @@
  *   9. The film stirs its own air (32d-1): on a plate with no flow at all,
  *      the air over the frame moves, because the film's plumes drag it.
  *
- *  10. Film Stretch (53-20e). At 0 the film is today's to the bit; turned up
+ *  10. Film Stretch (53-20e). At 0 the solver is handed an elasticity of
+ *      exactly 0 and the film is today's to the bit; at 40 it is handed a real
+ *      film's 0.04 N/m. The number is read as well as the film because both
+ *      films at 0 come down one path: a dial that did not come to exactly 0
+ *      there would move the two of them together. Turned up
  *      it hangs by its surfactant, the pull from top to bottom equal to its
  *      weight and the top stretched thin by as much; and the film the dial
  *      or the frame hands over starts with its surfactant at rest.
@@ -471,7 +475,7 @@ try {
     const fresh = async (dial) => {
       await lay();
       await lab.step(30, dial === undefined ? { soapFilm: 1 } : { soapFilm: 1, soapFilmElastic: dial });
-      return Array.from((await film().film.read()).h);
+      return { h: Array.from((await film().film.read()).h), elasticity: film().elasticity };
     };
     o.dial = { absent: await fresh(undefined), zero: await fresh(0), up: await fresh(40) };
     o.hung = { real: await quiet([[60, 40]]), soft: await quiet([[90, 70]]) };
@@ -871,9 +875,11 @@ const reported = (px) => {
 */
 {
   const far = (a, b) => a.reduce((m, v, k) => Math.max(m, Math.abs(v - b[k])), 0);
-  const same = far(res.dial.absent, res.dial.zero), moved = far(res.dial.absent, res.dial.up);
-  check('Film Stretch at 0 is the film with no dial, to the bit, and at 40 it is not (over 1 nm somewhere after 30 steps)', same === 0 && moved > 1,
-    `0 against absent ${same} nm, 40 against absent ${moved.toFixed(2)} nm`);
+  const { absent, zero, up } = res.dial;
+  const same = far(absent.h, zero.h), moved = far(absent.h, up.h);
+  check('Film Stretch at 0 is the film with no dial, to the bit, with an elasticity of exactly 0; at 40 it is 0.04 N/m and the film moves (over 1 nm somewhere after 30 steps)',
+    same === 0 && moved > 1 && absent.elasticity === 0 && zero.elasticity === 0 && Math.abs(up.elasticity - 0.04) < 1e-9,
+    `0 against absent ${same} nm, 40 against absent ${moved.toFixed(2)} nm; elasticity ${absent.elasticity}, ${zero.elasticity} and ${up.elasticity} N/m`);
 
   const row = (a, j) => { let q = 0; for (let i = 0; i < N; i++) q += a[j * N + i]; return q / N; };
   // rho g h summed down the rows between two row centres, against the pull

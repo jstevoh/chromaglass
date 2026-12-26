@@ -11,6 +11,9 @@
  * from the app's own setting rather than from the number beside the slider,
  * because a slider that moves its label and not the plate is the fault worth
  * catching. The end is the registry's, not a copy (see phoneMagnet.mjs).
+ * The film is then turned down to a faint one, 0.2, which the plate still
+ * runs and draws: the slider first asked for half a film or more, and hid
+ * itself from this one while the desk still showed it.
  *
  * Called with the sheets closed and Roy on; leaves them so.
  */
@@ -48,7 +51,13 @@ export async function soapStretchLines(page, tap, visible, check) {
     const press = async (key) => { await page.keyboard.press(key); await page.waitForTimeout(200); return setting(); };
     return { at, height, up: await press('End'), back: await press('Home') };
   });
+  await page.evaluate(() => window.chromaglassSettings?.({ soapFilm: 0.2 }));
+  await page.waitForTimeout(400);
+  const level = await page.evaluate(() => window.chromaglassDebug?.().settings?.soapFilm ?? null);
+  const faint = await onSoundSheet(page, tap, visible);
   const g = film.got;
+  check('Film Stretch stays on the Sound sheet with a faint soap film (Soap Film at 0.2)', level === 0.2 && faint.open && faint.shown,
+    !faint.open ? 'the Sound sheet did not open' : `Soap Film at ${level}, the slider ${faint.shown ? 'shown' : 'hidden'}`);
   check(`Film Stretch is on the Sound sheet with a soap film up and not without one, opens at 0, and moves the app's setting to ${TOP} and back to 0`,
     without.open && !without.shown && film.open && film.shown && g?.at === 0 && g.up === TOP && g.back === 0,
     !without.open || !film.open ? 'the Sound sheet did not open'

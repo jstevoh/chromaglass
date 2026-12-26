@@ -40,7 +40,12 @@ Measured (cloud, software WebGPU for the two GPU checks):
   at 70. Dial 0 and no dial at all differ by 0 nm; before the dial was wired, 40 and no dial did too.
 - Two ways of breaking it, each read red: a film turned to 0 and back up keeps a stretch it no
   longer has (100.1%, now 6.2%), and a redipped frame keeps the old film's soap (16.2%, now 2.41%).
-- `npm run phone`: the slider is hidden on a look with no film and works on Soap Film.
+- `npm run phone`: the slider is hidden on a look with no film, works on Soap Film, and stays for a
+  faint film (Soap Film at 0.2). It first asked for half a film or more, so a phone lost the dial
+  on a faint film the plate still drew and the desk still offered.
+- What `soapgpu` cannot tell by thickness: a stiff film's (0.4 N/m) is only 1.6% off the film that
+  cannot stretch, because a film that stiff hardly stretches. Its flow tells them apart; the other
+  three films' thickness lines now also fail if the unstretching film would pass them.
 
 ## Found
 - **53-20g** (S, open): black film stands still in a film that can stretch. The elastic step of the
@@ -49,6 +54,10 @@ Measured (cloud, software WebGPU for the two GPU checks):
   (`blackMove` runs only in the film that cannot stretch). A real black spot is lighter than the film round
   it and floats up through it. First the model (`src/lib/soapFilmElastic.ts`), with a line in
   `soaptension`, then the GPU copy with one in `soapgpu`.
+- **50e-7j** (S, open): `npm run halves` is red here on two "reach:" lines about `specOut`/`px0` and `dyeThrough` in the
+  main display shader, which this piece does not touch. The check landed with #2324 and #2316, #2322
+  and #2326 changed that shader after it. Read from
+  the history, not rerun on main: find which merge it was, then teach the split those inputs.
 
 ## Notes
 - **32j**: the plate's film has an elasticity of its own now (53-20e), default 0. A Mac reading and

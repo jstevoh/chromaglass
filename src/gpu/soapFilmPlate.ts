@@ -285,7 +285,7 @@ export class SoapFilmPlate {
     // The stretch the film last had is kept in its surfactant, and a film run
     // inelastic for a while has moved on without it: turned up again it would
     // spring by a stretch it no longer has. So it starts from rest.
-    if (this.elasticity > 0 && !this.stretched) enc.clearBuffer(this.film.buffers.gam);
+    if (this.elasticity > 0 && !this.stretched) this.film.rest(enc);
     this.stretched = this.elasticity > 0;
     this.film.encode(enc, dt, { evap: SOAP_EVAP, border: SOAP_BORDER, g: 9.81 * this.lean, elasticity: this.elasticity });
     const pass = enc.beginComputePass({ label: 'soap pull' });

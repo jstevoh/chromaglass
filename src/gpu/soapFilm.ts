@@ -76,9 +76,12 @@ const ELASTIC_MAX_SWEEPS = 280;
  * a hundredfold on top of the warm start. The mean itself is not this
  * estimate's to settle: `soapElasticMean` sets it.
  *
- * Measured against the model (soapgpu, 128 squared): a real film, 0.04 N/m, at a
- * frame's 1/60 s asks 122 sweeps; the stiffest dial at the plate's longest step
- * asks 265, under the cap.
+ * What it comes to on the plate's 128 squared: a real film, 0.04 N/m, at a
+ * frame's 1/60 s asks 122 sweeps, and the stiffest dial at the plate's longest
+ * step 265, under the cap. That those are enough was measured with this solve
+ * written out on the CPU at 128 squared, within 0.08% of the model's for both
+ * films at both steps; `npm run soapgpu` holds the shader itself to the model
+ * on a film of 32 by 64.
  */
 export function elasticSweeps(elasticity: number, dt: number, zeta: number, dx: number, nx: number, ny: number): { sweeps: number; omega: number } {
   const w = (elasticity * dt) / (zeta * dx * dx);
@@ -147,6 +150,8 @@ export interface SoapFilmGpu {
   step(dt: number, opts?: SoapFilmStepOptions): void;
   /** The step, recorded into the caller's encoder (no submit of its own). Its arguments are written to the queue now, so one encode per submit. */
   encode(enc: GPUCommandEncoder, dt: number, opts?: SoapFilmStepOptions): void;
+  /** Put the film's surfactant at rest, in the caller's encoder: no stretch, and none left in the next solve's first guess. */
+  rest(enc: GPUCommandEncoder): void;
   read(): Promise<SoapFilmGpuReadback>;
   destroy(): void;
 }
@@ -280,6 +285,15 @@ export function createSoapFilmGpu(device: GPUDevice, opts: SoapFilmGpuOptions): 
       const enc = device.createCommandEncoder({ label: 'soapFilm step' });
       film.encode(enc, dt, stepOpts);
       device.queue.submit([enc.finish()]);
+    },
+
+    rest(enc: GPUCommandEncoder): void {
+      if (destroyed) return;
+      // Both copies. The solve starts from its own, and only the part of a bad
+      // start its sweeps have worked off is gone after one step, so clearing
+      // the film's alone would leave a trace of the old stretch in the new one.
+      enc.clearBuffer(gamBuf);
+      enc.clearBuffer(solBuf);
     },
 
     encode(enc: GPUCommandEncoder, dt: number, stepOpts: SoapFilmStepOptions = {}): void {
