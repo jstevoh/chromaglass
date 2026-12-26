@@ -197,6 +197,45 @@
  * 1.77R; the quick drag's momentum differential 0.43R. CORE_BAR stays an
  * absolute bar on the run as given.
  *
+ * phaseAdvect's limiter is superbee since 9aa, where it was minmod, and two
+ * bars moved with it. Minmod is the most diffusive of the limiters: it left a
+ * haze of thin ferrofluid over the clear dish that drew Ferro Paint nearly
+ * black. Every bar above was a midpoint between runs that carried its blur.
+ * On Metal, one run of each, the means of the window:
+ *
+ *                                minmod   superbee
+ *     slow drag, lead             1.74R    2.16R
+ *       phaseMomentum off         1.86R    2.39R
+ *     body                        93.9     100.3
+ *       phaseCompress off         70.4      96.2
+ *     cells over three quarters   48.1      47.2
+ *       phaseCompress off         45.5      46.2
+ *     quick drag, lead            6.97R    7.55R
+ *       phaseMomentum off         7.40R    7.98R
+ *
+ * The lead. The drop trails the magnet by more with superbee, and that is
+ * nearer the solver's own answer: with the edge held at one real width, the
+ * slow drag on grids of 384, 512, 768 and 1024 leads by 1.74, 2.35, 2.77 and
+ * 3.08R with minmod and by 2.16, 2.25, 2.31 and 2.51R with superbee, so
+ * minmod's 1.74R was the coarse grid's. (On the quick drag minmod's coarse
+ * reading is the nearer of the two.) LAG_BAR goes from 1.89R to 2.28R, midway
+ * between 2.16R as given and 2.39R with phaseMomentum off, the two runs it has
+ * always stood between; the old bar failed the drop with every pass on. The
+ * margin is a tenth of a radius each way, as it was before #495. With superbee
+ * the lead is still growing when the drag ends (1.59R at step 40, 2.51R at
+ * 120), so the bar goes with this window and moves if the window does.
+ *
+ * The compression pass. It puts back what the carry blurs, and superbee blurs
+ * far less, so there is less for it to do: switched off, the body falls by
+ * 4.1 where it fell by 23.4. DBODY_BAR is 2, half of that gap, as 13 was
+ * about half of its own. The bars on the run as given stay where they were,
+ * but with superbee the run without the pass clears them too (96.2 against
+ * 71, 46.2 against 33), so they say the drop is whole and only the
+ * differential says the pass runs.
+ *
+ * The owner chose the sharper edge, and these limits with it, from films of
+ * both (2026-12-26).
+ *
  * Lab only (software WebGPU in headless Chrome, or Metal on the Mac).
  */
 import { openLab } from './lab.mjs';
@@ -216,9 +255,10 @@ const R = 0.022;
 const SLOW = { DRAG: 120, DIST: 0.3 };
 const QUICK = { DRAG: 90, DIST: 0.45 };
 const windowOf = ({ DRAG }) => ({ FROM: Math.round(DRAG / 3), TO: DRAG, EVERY: Math.round(DRAG / 18) });
-// The lead's bar as it was after #495 (1.73R on, 2.06R off at 6 mm), kept: at
-// 2 mm the slow drag's drop reads 1.58R. The half-full body's, kept: 102.3.
-const LAG_BAR = 1.89;
+// The lead's bar since 9aa's sharper carry: midway between 2.16R as given and
+// 2.39R with phaseMomentum off, slow drag, Metal (the header). It was 1.89R,
+// set the same way at 6 mm with the carry that blurred.
+const LAG_BAR = 2.28;
 // The body (the ferrofluid in the half-full cells), since 38k-7: midway
 // between 83.8 on and 58.7 with phaseCompress off (6 mm; the header).
 const BODY_BAR = 71;
@@ -226,10 +266,11 @@ const BODY_BAR = 71;
 // phaseCompress off in the slow drag (software WebGPU, 2 mm).
 const CORE_BAR = 33;
 // The differentials kept from #495: 0.16R (the quick drag's gap is 0.47R)
-// and 13, since 38k-7 of the body (full cells' worth) where it was of the
-// cells over three quarters: see the header's last paragraph.
+// and, since 38k-7, one of the body (full cells' worth) where it was of the
+// cells over three quarters. That one was 13; with 9aa's sharper carry the
+// pass has 4.1 left to put back, and 2 is half of it (the header).
 const DLAG_BAR = 0.16;
-const DBODY_BAR = 13;
+const DBODY_BAR = 2;
 
 const { page, close } = await openLab();
 try {

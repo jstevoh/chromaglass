@@ -479,10 +479,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     Superbee would be sharper still, but it is compressive: it steepens a
     smooth ramp into a step, so a soft wash of colour would square off into
     terraces, which is a look the liquid does not have. mixAdvect and the
-    phase field keep minmod for now (PLAN 1m): what they carry is an
-    interface profile that mixRelax and the phase field's own step hold to a
-    set width, so a sharper limiter there would fight that relaxation rather
-    than keep a real edge; whether it would help them is measured apart.
+    phase field are the other case: what they carry is an interface between
+    two liquids that do not mix, where a sharp step is the real thing. PLAN
+    1m left them on minmod until it was measured; both were, and both now
+    take superbee (38w-27 for the oil's share, 9aa for the ferrofluid).
   */
   bodyAdvect: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
@@ -1011,7 +1011,8 @@ fn mm(a: vec4f, b: vec4f) -> vec4f {
   return select(vec4f(0.0), select(max(a, b), min(a, b), a > vec4f(0.0)), a * b > vec4f(0.0));
 }
 /*
-  Third-order PPM flux for amount fields (A.b.x < 0.5); mix/phase keep minmod.
+  Third-order PPM flux for amount fields (A.b.x < 0.5); the oil's share and
+  the ferrofluid have their own steps, with superbee.
 */
 fn facePpm(qm2: vec4f, qm1: vec4f, q0: vec4f, qp1: vec4f, qp2: vec4f, dir: f32, cAbs: f32) -> vec4f {
   let s = mm(q0 - qm1, qp1 - q0);
