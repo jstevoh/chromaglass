@@ -60,7 +60,7 @@ import { phaseCHPlan, phaseCapillaryPull, phaseMazeField, phaseSharpForHand, pha
 import { heatViscPlan, mixForceArgs } from './fluid/heat';
 import { bottleAt, bottleMost } from './fluid/bottle';
 import { soapPlan, soapStrength } from './fluid/soap';
-import { CAP_BUILDS, CAP_ROWS, disperseBuilds, HEAT_BUILDS, thinBuilds, thinHeld, thinOptional } from './fluid/behind';
+import { disperseBuilds, HEAT_BUILDS, thinBuilds, thinHeld, thinOptional } from './fluid/behind';
 import { slumpBuilds, slumpPlan } from './fluid/slump';
 import { list0, list1, list2, list3, list4, list5, list6, list7, list8, dsts3, nums4, visc4, ZERO } from './fluid/lists';
 import { OPEN_RIM } from '../lib/turntable';
@@ -123,7 +123,6 @@ export class WebGPUFluid extends FluidAirCarry {
     */
     const byFormat: [string, GPUTextureFormat[], boolean][] = [
       ['fill', [dye, RGBA32, VEL, R32], true],
-      ['gapRest', [RGBA32], true],
       // A change to the plate's shape: a look changed to mid-show, never an opening.
       ['gapReshape', [RGBA32], false],
       ['deltaFold', [dye], true],
@@ -152,7 +151,6 @@ export class WebGPUFluid extends FluidAirCarry {
       // Pigment coordinates ride along via advect:rgba32float (counted by encode) and reseed via seedGrain.
       ...(opts.float32Filterable ? [
         ['advect', [RGBA32], true] as [string, GPUTextureFormat[], boolean],
-        ['seedGrain', [RGBA32], true] as [string, GPUTextureFormat[], boolean],
       ] : []),
       // Vorticity (galaxy): the curl into a single-channel scratch.
       ['curl', [R32], open.vorticity],
@@ -190,8 +188,8 @@ export class WebGPUFluid extends FluidAirCarry {
       ['gardenView', [RGBA32], false],
       // A title's ink carrier (PLAN 37x-10g), only for a show with titles on.
       ['inkSpecies', [RGBA32], false],
-      // The layered seed's oil share (38w-15, `layShare`): waited for when oil waits (Lava Pop).
-      ['seedShare', [RGBA32], open.oil],
+      // Also the layered seed's share (38w-15, `layShare`): waited for when oil waits (Lava Pop).
+      ['seedGrain', [RGBA32], opts.float32Filterable || open.oil],
       ['liquidSplat0', [VEL], false],
       ['liquidSplat1', [VEL], false],
       ['liquidForces', [VEL], false],
@@ -273,8 +271,8 @@ export class WebGPUFluid extends FluidAirCarry {
       // reaction's own looks included, but each is one setting away, and a
       // compile on the frame mid-set is the same stop: built behind.
       ['mixForce', [VEL], open.gravity || open.oilPull],
-      // The oil's pull at its faces starts when built (CAP_BUILDS, fluid/behind.ts).
-      ...CAP_ROWS,
+      // The oil's pull at its faces: there from the first step (fluid/behind.ts says why it may not wait).
+      ['capCurve', [RGBA32], open.oilPull], ['capSpread', [RGBA32], open.oilPull], ['capFace', [RGBA32], open.oilPull],
       // Film Hold's push, inside the mix force: starts when built, the first behind the show (FILM_BUILDS, filmDrain.ts).
       ['mixFilm', [VEL], false],
       ...FluidFilmDrain.filmDrainBuilds(),
@@ -742,8 +740,8 @@ export class WebGPUFluid extends FluidAirCarry {
       */
       const smooth = this.scratch();
       this.run(pass, 'mixSmooth', smooth, list1(mix!.read), none);
-      const atFaces = cells < 0 && pull > 0, faces = atFaces && this.pipelines.startsBuilt(CAP_BUILDS);
-      const raw = mixForceArgs(p, atFaces && !faces ? 0 : pull, cells, upright, sealed, buoy, oil, thin, this.coverH2, perSecond, N, this.dishMetres);
+      const faces = cells < 0 && pull > 0;
+      const raw = mixForceArgs(p, pull, cells, upright, sealed, buoy, oil, thin, this.coverH2, perSecond, N, this.dishMetres);
       const args = this.arg('mix force', raw);
       // The rim held at the oil's own pressure (PLAN 18g-6, CAPILLARY): φ round the ring from this step's oil (zero with none),
       // the faces' own pull where last step laid it there (38e-2d), one workgroup.

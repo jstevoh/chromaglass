@@ -71,7 +71,6 @@ import { WebGPUOutput } from './output';
 import { PICTURE_FORMAT, WebGPUPostChain } from './post';
 import { PipelineCache, type BuildTimes, type Prep } from './kit';
 import { RGBA32, VEL } from './fluid/constants';
-import { CAP_BUILDS } from './fluid/behind';
 import { FILM_BUILDS } from './fluid/filmDrain';
 import { movesFirst } from './fluid/move';
 import { kernel } from './wgsl/fluid';
@@ -594,11 +593,9 @@ function startsFirst(key: string): boolean {
  * Film Hold's four, ahead of even those (`FILM_BUILDS`, fluid/filmDrain.ts,
  * which has the measure): two drops of oil that run together before their
  * film can hold them do not come apart again, so every step without it can
- * leave a mark that a late levelling or slump does not. The oil's own pull at
- * its faces goes with them (`CAP_BUILDS`, fluid/behind.ts): the film pushes
- * against that pull.
+ * leave a mark that a late levelling or slump does not.
  */
-const HOLDS_FIRST = new Set([...FILM_BUILDS, ...CAP_BUILDS].map(([name]) => `fluid/${name}`));
+const HOLDS_FIRST = new Set(FILM_BUILDS.map(([name]) => `fluid/${name}`));
 const holdsFirst = (key: string): boolean => HOLDS_FIRST.has(key);
 
 /**

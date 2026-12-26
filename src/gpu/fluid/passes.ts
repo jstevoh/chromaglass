@@ -53,7 +53,7 @@ export class FluidPasses extends FluidFields {
   private capK: GPUTexture | null = null;
   // capSpread's three (a wide body's law, a thread's, a film's along its edge).
   private capS: GPUTexture[] = [];
-  // The vote's sums along x (capVote), the edges' weight round each cell and its thin reads'.
+  // The vote's sums along x (capSpread), the edges' weight round each cell and its thin reads'.
   private capV: GPUTexture | null = null;
   // The faces' two fields, this step's and last step's (the step's history, capFace.ts's STEP_WGSL), and which is last's.
   private capKs: GPUTexture[] = [];
@@ -1415,8 +1415,7 @@ export class FluidPasses extends FluidFields {
       // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
       const last = this.capKs[from], now = this.capKs[1 - from];
       this.run2(pass, 'capCurve', now, this.capHs[1 - from], [soft, gap, oil, this.capHs[from], last, this.drainTex()], args);
-      this.runTo(pass, 'capSpread', this.capS, [now], args);
-      this.run(pass, 'capVote', this.capV!, [now], args);
+      this.runTo(pass, 'capSpread', [...this.capS, this.capV!], [now], args);
       this.run(pass, 'capFace', now, [...this.capS, soft, rim, last, this.capV!], args);
       return now;
     };

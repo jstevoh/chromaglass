@@ -1382,7 +1382,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
     square of the distance from the middle, h(r) = h0 + r²/2·(1/R_t − 1/R_b)
     (PLAN 42a), and the shop's glasses are never one radius: a top glass a
     little flatter than the bottom one leaves the liquid pooled in the middle
-    and the two glasses nearly touching at the rim. `gapRest` already draws
+    and the two glasses nearly touching at the rim. `squeezeUpdate` already draws
     that r², so the shape needs no new code, only a real amount of it.
 
     Why 0.5. The gap moves GAP_REST·curve either side of the cover's mean,

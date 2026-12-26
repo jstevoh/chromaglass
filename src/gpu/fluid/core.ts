@@ -1169,13 +1169,24 @@ export class FluidCore {
     this.grainAge = 0;
   }
 
+  /**
+   * Both gaps laid at the dome's own rest: squeezeUpdate's A.a.w. Each reads the
+   * other of the pair, since a dispatch may not sample what it writes; nothing
+   * of what it reads is used.
+   */
+  protected layGapRest(pass: GPUComputePassEncoder): void {
+    const rest = this.arg('gap rest', [0, 0, 0, 1]);
+    this.run(pass, 'squeezeUpdate', this.squeeze.a, [this.squeeze.b, this.deltaVelTex, this.deltaVelTex], rest);
+    this.run(pass, 'squeezeUpdate', this.squeeze.b, [this.squeeze.a, this.deltaVelTex, this.deltaVelTex], rest);
+  }
+
   /** Wipe the plate: no dye, no motion, the gap at rest. */
   clear(): void {
     this.resetClearFlags();
     const enc = this.device.createCommandEncoder({ label: 'clear' });
     const pass = enc.beginComputePass({ label: 'clear' });
     // The sim buffer only needs its grid sizes for a fill, and the cover's gap
-    // for the gap's rest below (gapRest reads S.cover, PLAN 38r-5): a solver's
+    // for the gap's rest below (squeezeUpdate reads S.cover, PLAN 38r-5): a solver's
     // first clear runs before any step has written it, and laid the gap at
     // the floor, which npm run ferrorest read as the drop's Σc·h growing 650%.
     // And its dish (S.dish, PLAN 58-2): a zero there would make a cell's
@@ -1188,7 +1199,7 @@ export class FluidCore {
     for (const t of [this.div, this.divRaw]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     // At the dome's own shape, not flat: a plate filled flat then sprung
     // toward the dome pumps its liquid inward until the two agree.
-    for (const t of [this.squeeze.a, this.squeeze.b]) this.run(pass, 'gapRest', t, [], this.arg('gap rest', [0, 0, 0, 0]));
+    this.layGapRest(pass);
     for (const t of [this.cur.a, this.cur.b]) this.fill(pass, t, [0, 0, 0, 0], this.M);
     for (const t of [this.curP.a, this.curP.b, this.curDiv]) this.fill(pass, t, [0, 0, 0, 0], this.M);
     for (const t of [this.swirl.a, this.swirl.b, this.swirlP.a, this.swirlP.b, this.swirlDiv]) this.fill(pass, t, [0, 0, 0, 0], this.M);
