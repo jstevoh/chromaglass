@@ -373,6 +373,90 @@ await part('scan', async () => {
     `${counted} requests and sockets across Draw, Controls (opened ${sawControls}) and Songs (opened ${sawSongs}), ${outside.length} elsewhere${outside.length ? ` (${[...new Set(outside.map((u) => { try { return new URL(u).host; } catch { return u.slice(0, 40); } }))].slice(0, 4).join(', ')})` : ''}; page heard ${sawPage}, socket heard ${sawSocket}, planted request elsewhere heard ${heardPlant}`);
   await web.ctx.close();
 });
+
+// ── The app's own half on an iPhone or iPad (ios/App/App/ShowShell.swift) ──
+// Two things only the app can do: hold the screen on at a plain-http remote,
+// where a browser gives no wake lock, and find the show on the network, which
+// a page cannot do at all. The Swift is stood in for here by the one function
+// Capacitor gives a page, so what is measured is everything on this side of
+// it: what the page asks, when, and what it does with the answer. The key is
+// the part to be careful of: it is asked for once and must never be sent to
+// some other show that happens to be on the same network, so the rows are
+// tried against a remembered show that has moved and one that is another's.
+await part('the app finds the show', async () => {
+  const HOST = RELAY.replace('http://', '');
+  const shell = (answer) => ({
+    fn: ({ answer: a, key }) => {
+      window.__asked = [];
+      window.Capacitor.nativePromise = async (plugin, method, options) => {
+        window.__asked.push({ plugin, method, options });
+        if (plugin === 'ShowShell' && method === 'findShows') return a;
+        return {};
+      };
+      if (key && !sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('chromaglass-laptop', JSON.stringify(key)); }
+    },
+    arg: answer,
+  });
+  const open = async (platform, answer, key = null) => {
+    const got = await phone(platform, shell({ answer, key }));
+    await got.page.goto(`${APP}/?remote=1`, { waitUntil: 'load' });
+    await until(got.page, () => visible(got.page, 'laptop-link'));
+    return got;
+  };
+  const awake = (page) => page.evaluate(() => window.__asked.filter((c) => c.plugin === 'ShowShell' && c.method === 'keepAwake').map((c) => c.options?.on));
+  const looked = (page) => page.evaluate(() => window.__asked.filter((c) => c.method === 'findShows').length);
+  const row = (page) => page.getByTestId('found-show').first();
+  const one = { shows: [{ name: 'The show laptop', id: 'show-1', address: HOST }] };
+  const at = (page) => new URL(page.url()).searchParams;
+
+  // First time on this network: the address is known, the key is not.
+  const first = await open('ios', one);
+  const listed = await until(first.page, () => visible(first.page, 'found-show'));
+  check('a show on the network is listed by name', listed && /The show laptop/.test((await row(first.page).textContent()) ?? ''));
+  check('the form lets the screen sleep', (await awake(first.page)).at(-1) === false, JSON.stringify(await awake(first.page)));
+  if (listed) await row(first.page).tap();
+  await first.page.waitForTimeout(500);
+  const filled = await first.page.getByTestId('laptop-address').inputValue();
+  const focus = await first.page.evaluate(() => document.activeElement?.getAttribute('data-testid'));
+  check('a tap on one it has no key for fills the address and asks for the key', listed && filled === RELAY && focus === 'laptop-key' && !at(first.page).has('relay'), `${filled}, focus ${focus}`);
+  await first.page.getByTestId('laptop-key').fill(KEY);
+  await first.page.getByTestId('laptop-connect').tap();
+  check('and the key links it', await first.page.waitForURL(/relay=/, { timeout: 10_000 }).then(() => true, () => false) && await until(first.page, () => linked(first.page)));
+  check('a linked remote holds the screen on', await until(first.page, async () => (await awake(first.page)).at(-1) === true), JSON.stringify(await awake(first.page)));
+  await first.page.goto(`${APP}/?remote=1`, { waitUntil: 'load' });
+  await until(first.page, () => visible(first.page, 'found-show'));
+  if (await visible(first.page, 'found-show')) await row(first.page).tap();
+  check('the second time, one tap links', await first.page.waitForURL(/relay=/, { timeout: 10_000 }).then(() => true, () => false) && at(first.page).get('key') === KEY && await until(first.page, () => linked(first.page)));
+  await first.ctx.close();
+
+  // The same show, given another address by the router since.
+  const moved = await open('ios', one, { relay: 'http://10.0.0.9:3000', key: KEY, id: 'show-1' });
+  if (await until(moved.page, () => visible(moved.page, 'found-show'))) await row(moved.page).tap();
+  check('a show whose address changed still links in one tap', await moved.page.waitForURL(/relay=/, { timeout: 10_000 }).then(() => true, () => false) && at(moved.page).get('relay') === RELAY && at(moved.page).get('key') === KEY, moved.page.url());
+  await moved.ctx.close();
+
+  // Somebody else's show: at an address this one once had, and at its own.
+  for (const [what, relay] of [['another show', 'http://10.0.0.9:3000'], ['another show at the old one\'s address', RELAY]]) {
+    const other = await open('ios', one, { relay, key: '9999', id: 'show-2' });
+    const there = await until(other.page, () => visible(other.page, 'found-show'));
+    if (there) await row(other.page).tap();
+    await other.page.waitForTimeout(700);
+    const left = at(other.page).has('relay') ? 'went there' : await other.page.getByTestId('laptop-key').inputValue();
+    check(`${what} is never sent the remembered key`, there && left === '', left);
+    await other.ctx.close();
+  }
+
+  const none = await open('ios', { shows: [], denied: true });
+  const told = await until(none.page, () => visible(none.page, 'found-denied'));
+  check('a refused Local Network permission is said, with where to allow it', told && /Settings/.test((await none.page.getByTestId('found-denied').textContent()) ?? ''));
+  await none.ctx.close();
+
+  // Android's shell has no such plugin: asking would only log a failure.
+  const droid = await open('android', one);
+  await droid.page.waitForTimeout(700);
+  check('the Android app does not ask for what it has not got', (await looked(droid.page)) === 0 && (await awake(droid.page)).length === 0 && !(await visible(droid.page, 'found-show')));
+  await droid.ctx.close();
+});
 // ── The link meter (PLAN 54n-5, src/lib/linkMeter.ts) ──────────────
 // The remote prints its round trip to the laptop and how many answers came
 // late, beside "Linked", so a bad room is seen at soundcheck and not felt in
