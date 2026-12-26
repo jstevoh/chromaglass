@@ -351,6 +351,7 @@
     "glarelight": "node scripts/glarelight.mjs",
     "filmwait": "node scripts/filmwait.mjs",
     "sensornoise": "node scripts/sensornoise.mjs",
+    "stockcurve": "node scripts/stockcurve.mjs",
     "domesurface": "node scripts/domesurface.mjs",
     "thinlens": "node scripts/thinlens.mjs",
     "irisbokeh": "node scripts/irisbokeh.mjs",
