@@ -174,6 +174,9 @@ export const CLASSICAL_VIBE: Preset = {
         'audioImpact',
         'kickBloom',
       ], role: 'bloom' },
+      { source: 'hits', feature: 'kickHit', setting: 'areaAir', depth: 0.5, mode: 'gate', threshold: 0.3, attack: 0, release: 0.1, masters: [
+        'audioImpact',
+      ], role: 'air' },
       { source: 'sound', feature: 'mid', setting: 'areaPour', depth: 0.5, mode: 'follow', masters: [
         'audioImpact',
       ], role: 'stream', volume: 5.1, gain: 1.429, size: 0.14, wander: 0.6, bottle: 1 },
@@ -324,6 +327,9 @@ export const MUSHY_MUSHY: Preset = {
         'audioImpact',
         'kickBloom',
       ], role: 'bloom' },
+      { source: 'hits', feature: 'kickHit', setting: 'areaAir', depth: 0.5, mode: 'gate', threshold: 0.3, attack: 0, release: 0.1, masters: [
+        'audioImpact',
+      ], role: 'air' },
       { source: 'sound', feature: 'mid', setting: 'areaPour', depth: 0.5, mode: 'follow', masters: [
         'audioImpact',
       ], role: 'stream', volume: 1.44, gain: 1.429, size: 0.2, wander: 0.6, bottle: 1 },
@@ -458,6 +464,9 @@ export const SOAPY_MESS: Preset = {
         'audioImpact',
         'kickBloom',
       ], role: 'bloom' },
+      { source: 'hits', feature: 'kickHit', setting: 'areaAir', depth: 0.5, mode: 'gate', threshold: 0.3, attack: 0, release: 0.1, masters: [
+        'audioImpact',
+      ], role: 'air' },
       { source: 'sound', feature: 'mid', setting: 'areaPour', depth: 0.5, mode: 'follow', masters: [
         'audioImpact',
       ], role: 'stream', volume: 1.44, gain: 1.429, size: 0.2, wander: 0.6, bottle: 1 },

@@ -149,7 +149,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
     autoSpinRef, spinHandsRef, glLostRef, livePresetRef, recoveryTriesRef, selfHealsRef, plateKeptRef, liquidRingRef, gridCapRef,
     plateTsRef, aimDragRef, aimProbeRef, isMouseDownRef, mousePosRef, lastMousePosRef, strokeLastRef, blowDirRef,
     blowStepsRef, remoteHandsRef, extraHandsRef, primaryTouchRef, pinchRef, simulationTimeRef, lastTimeRef,
-    beatClockRef, tempoMulRef, bzSeedAtRef, musicDropsRef, liesSeedAtRef, loudnessRef, evolveLoudRef, kickRef,
+    beatClockRef, tempoMulRef, bzSeedAtRef, musicDropsRef, musicAirRef, liesSeedAtRef, loudnessRef, evolveLoudRef, kickRef,
     kickCountRef, heardKicksRef, musicBubblesRef, soundLearnRef, songShapeRef, hitSourceRef, melodyWalkRef,
     melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef, songEventsRef, songSeqRef, songClockRef, barGridRef,
     accentRef, phrasingRef, phraseRef, lastFloodRef, frameBubblesRef, paceTargetRef, paceNowRef, lastThinRef,
@@ -208,7 +208,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
   // (src/engine/clocks.ts, PLAN 50c): what a render resets as it begins and ends, so a film
   // is a function of its seed, look, settings and song, and not of the evening before it.
   const { resetStamps, resetPlateClocks } = makeClocks({
-    lastTimeRef, lastStampRef, lastThinRef, lastFloodRef, musicDropsRef, bzSeedAtRef, liesSeedAtRef,
+    lastTimeRef, lastStampRef, lastThinRef, lastFloodRef, musicDropsRef, musicAirRef, bzSeedAtRef, liesSeedAtRef,
     magnetWalkAtRef, magnetHandRef, remoteHoldsRef, handoffRef, backLookRef, backDyesRef,
     backHandoffRef, emit, externalTiltRef, handTiltRef, inkTitleRef, journeyRef, flashRef, flashGainRef,
     fluidsRef, beatClockRef, heardKicksRef, audioDataRef, soundLearnRef, songShapeRef, hitSourceRef,
@@ -509,7 +509,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
     plateLiquidsRef, areasRef, areaKicksRef, rotationAnglesRef, livePresetRef, handoffRef,
     settingsRef, selectedLiquidRef, activeLayerRef, activeToolRef, toolAmountRef, isAutomatedRef,
     isActiveRef, isMouseDownRef, mousePosRef, lastMousePosRef, strokeLastRef, blowDirRef,
-    blowStepsRef, remoteHandsRef, extraHandsRef, evolveLoudRef, kickRef, beatClockRef, musicBubblesRef, musicDropsRef,
+    blowStepsRef, remoteHandsRef, extraHandsRef, evolveLoudRef, kickRef, beatClockRef, musicBubblesRef, musicDropsRef, musicAirRef,
     songShapeRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef, songClockRef,
     barGridRef, accentRef, phraseRef, lastFloodRef, floodPour, paceNowRef, lastThinRef,
     autoEventsRef, autoStrokeRef, emit, gestureFrameRef, beadFrameRef,
