@@ -26,7 +26,9 @@
  * props do not change when a stream starts.
  */
 export type LiveFrameKind = 'plate' | 'stack';
-export type LiveFrameListener = (canvas: HTMLCanvasElement | OffscreenCanvas) => void;
+/** A canvas just drawn, or the stack's picture as a bitmap where a worker drew it (lib/copies/frameCopies.ts, PLAN 50d-5e-8). */
+export type LiveFrameSource = HTMLCanvasElement | OffscreenCanvas | ImageBitmap;
+export type LiveFrameListener = (canvas: LiveFrameSource) => void;
 export interface LiveFrameSize { width: number; height: number }
 
 let listening: { kind: LiveFrameKind; fn: LiveFrameListener; size: LiveFrameSize | null } | null = null;
@@ -47,7 +49,7 @@ export function liveFrameSize(kind: LiveFrameKind): LiveFrameSize | null {
 }
 
 /** Called by the frame task with a canvas it just drew. Never throws into it: a stream's frame is not worth the show's. */
-export function tapLiveFrame(kind: LiveFrameKind, canvas: HTMLCanvasElement | OffscreenCanvas): void {
+export function tapLiveFrame(kind: LiveFrameKind, canvas: LiveFrameSource): void {
   if (listening?.kind !== kind) return;
   try { listening.fn(canvas); } catch { /* the next frame tries again */ }
 }

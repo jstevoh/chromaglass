@@ -3,7 +3,6 @@
  * A press held in one place moves the liquid around it, not the whole plate.
  *
  *   npm run heldpress                  (the solver, in the lab: any adapter that computes)
- *   npm run heldpress -- --owed=rim    (as checks.json runs it until PLAN 38w-19e is built)
  *
  * What was reported: the mirror check's "and nowhere else" (`scripts/mirror.mjs`)
  * went red on four PRs that touched nothing near it. The plate it asks about is Classic, calm
@@ -51,7 +50,7 @@
 import { build, transform } from 'esbuild';
 import { openLab } from './lab.mjs';
 import { frameLoopSource } from './frameloop-source.mjs';
-import { thinDomeLines } from './heldpresslaw.mjs';
+import { thinDomeLines, palmStands } from './heldpresslaw.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -167,12 +166,19 @@ const line = (id, name, ok, detail, mainState) => {
   care how strong the twist is. If the press moves into a helper, the helper
   goes in src/lib/pressRing.ts (whose exports are in scope here); a name the
   paths use that is not in scope fails the line by name.
+
+  `viewerShare` is in scope too since PLAN 59-57b: both paths now lay the
+  palm at the room's share of its width (Closest Viewers), and the stand-in
+  settings below name no room, which is Far, a share of exactly 1, so the
+  palm these lines press is the 30 and the 20 + 12 × amount cells it was.
+  What the share does to the palm is `npm run viewers`' to hold, not this
+  check's.
 */
 let nodeTwist = null;
 {
   const fs = await import('node:fs');
   const out = 'node_modules/.cache/heldpress-press.mjs';
-  await build({ stdin: { contents: "export * from './src/lib/pressRing.ts'; export { handPress } from './src/sim/pressLay.ts';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning' });
+  await build({ stdin: { contents: "export * from './src/lib/pressRing.ts'; export { handPress } from './src/sim/pressLay.ts'; export { viewerShare } from './src/lib/viewers.ts';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning' });
   const M = await import(`../${out}`);
   const lv = frameLoopSource();   // the hand's press is in src/engine/frame/step.ts since PLAN 50c-7b
   const between = (from, to) => {
@@ -396,7 +402,12 @@ try {
       for (let j = 0; j < q.n; j++) for (let i = 0; i < q.n; i++) if (Math.hypot((i + 0.5) * L / q.n - (AT[0] + 0.5), (j + 0.5) * L / q.n - (AT[1] + 0.5)) < RADIUS + 1.5) law.rest.push([i, j, q.gap[i + j * q.n]]);
     }
     const whole = (q) => law.rest.reduce((s, [i, j]) => s + q.rate[i + j * q.n], 0);
-    await hold(20);
+    // The press's own push, read at step 8 while the glass is still coming
+    // down: it lands whole by about step 12 (38w-19e, 38w-19h). `closing`
+    // stays at step 20, where the draining Thin Gap film's law is read.
+    await hold(8);
+    const early = far(await lab.field('vel'));
+    await hold(12);
     const closing = far(await lab.field('vel'));
     if (law) law.all20 = whole(await lab.squeeze());
     await hold(SETTLE - 20);
@@ -443,7 +454,11 @@ try {
     // setBubbles that stopped landing) would leave the stillness below green
     // with nothing on the plate to be still about.
     const air = trapped ? lab.solver().airDisplacing : 0;
-    const out = { closing, speed, outward, fromPress, peak, gap, rate, air, film0, film1: drain(sq, film0?.idx), plate1: drain(sq), law };
+    // The gap of every cell about the palm, for the rim line's law of where a
+    // press comes to rest: the same list from the no-press run is the rest gaps.
+    const under = sq ? [] : null;
+    if (sq) for (let j = 0; j < sq.n; j++) for (let i = 0; i < sq.n; i++) if (Math.hypot((i + 0.5) * L / sq.n - (AT[0] + 0.5), (j + 0.5) * L / sq.n - (AT[1] + 0.5)) < RADIUS + 1.5) under.push([i, j, sq.gap[i + j * sq.n]]);
+    const out = { n: sq?.n, under, early, closing, speed, outward, fromPress, peak, gap, rate, air, film0, film1: drain(sq, film0?.idx), plate1: drain(sq), law };
     if (law) {
       law.all1 = whole(sq);
       await hold(drainTo - SETTLE - WATCH);
@@ -458,7 +473,7 @@ try {
   const bubbles = await run(false, true);
   const e = (x) => x.toExponential(2);
   console.log(`  no press:   far speed ${e(still.speed)} (peak ${e(still.peak)}), outward ${still.outward.toFixed(2)}`);
-  console.log(`  held press: far speed ${e(held.speed)} (peak ${e(held.peak)}), outward ${held.outward.toFixed(2)} (from the press ${held.fromPress.toFixed(2)}); while closing ${e(held.closing.speed)}; gap under it ${held.gap?.toFixed(4)}, its rate ${held.rate?.toFixed(3)} a second`);
+  console.log(`  held press: far speed ${e(held.speed)} (peak ${e(held.peak)}), outward ${held.outward.toFixed(2)} (from the press ${held.fromPress.toFixed(2)}); while closing ${e(held.early.speed)}; gap under it ${held.gap?.toFixed(4)}, its rate ${held.rate?.toFixed(3)} a second`);
 
   check('the press reached the floor and is holding there', held.gap !== null && held.gap < 0.006 && still.gap > 0.02,
     `gap ${held.gap?.toFixed(4)} under the press (floor 0.004), ${still.gap?.toFixed(4)} there with no press`);
@@ -472,8 +487,8 @@ try {
     `dh/dt ${held.rate?.toFixed(3)} a second under the press`);
   // That the press did push liquid out while it closed, so "still once steady"
   // below is a press that stopped, not a press that never reached the flow.
-  check('while it closes, the press moves the far plate', held.closing.speed > 4 * Math.max(still.speed, 1e-7),
-    `${e(held.closing.speed)} against ${e(still.speed)} with no press`);
+  check('while it closes, the press moves the far plate', held.early.speed > 4 * Math.max(still.speed, 1e-7),
+    `${e(held.early.speed)} against ${e(still.speed)} with no press`);
   /*
     Held to the press's own flow while it closed, and to a fixed ceiling,
     not to the control's: the plate with no press reads exactly nothing,
@@ -490,21 +505,21 @@ try {
     closing flow's speed); the leak was a flow nine-tenths radial at the
     closing flow's own speed.
   */
-  check('once steady, the far plate is nearly still', held.speed < held.closing.speed / 20 && held.peak < 3e-4,
-    `${e(held.speed)} (peak ${e(held.peak)}, under 3e-4 to pass), against ${e(held.closing.speed)} while the press closed (under a twentieth)`);
+  check('once steady, the far plate is nearly still', held.speed < held.early.speed / 20 && held.peak < 3e-4,
+    `${e(held.speed)} (peak ${e(held.peak)}, under 3e-4 to pass), against ${e(held.early.speed)} while the press closed (under a twentieth)`);
   check('and not flowing in or out, from the middle of the plate or from the press',
     Math.abs(held.outward) < 0.5 && Math.abs(held.fromPress) < 0.5,
     `${held.outward.toFixed(2)} of the far flow is radial about the middle, ${held.fromPress.toFixed(2)} about the press (under 0.5 to pass)`);
-  console.log(`  trapped bubbles: far speed ${e(bubbles.speed)} (peak ${e(bubbles.peak)}), outward ${bubbles.outward.toFixed(2)} (from the bubbles ${bubbles.fromPress.toFixed(2)}); as they arrived ${e(bubbles.closing.speed)}`);
+  console.log(`  trapped bubbles: far speed ${e(bubbles.speed)} (peak ${e(bubbles.peak)}), outward ${bubbles.outward.toFixed(2)} (from the bubbles ${bubbles.fromPress.toFixed(2)}); as they arrived ${e(bubbles.early.speed)}`);
   check('the trapped bubbles are on the plate as air the solver pushes on', bubbles.air > 0.0005,
     `${(100 * bubbles.air).toFixed(3)}% of the plate is air`);
   // Their arrival and their presses closing are the physical push (a bubble
   // appearing displaces liquid, a closing gap pushes it out), so that is the
   // yardstick, as the closing press is above.
-  check('a trapped bubble arriving moves the far plate', bubbles.closing.speed > 4 * Math.max(still.speed, 1e-7),
-    `${e(bubbles.closing.speed)} against ${e(still.speed)} with nothing on the plate`);
-  check('and once the bubbles sit still, the far plate is nearly still', bubbles.speed < bubbles.closing.speed / 20 && bubbles.peak < 3e-4,
-    `${e(bubbles.speed)} (peak ${e(bubbles.peak)}, under 3e-4 to pass), against ${e(bubbles.closing.speed)} as they arrived (under a twentieth)`);
+  check('a trapped bubble arriving moves the far plate', bubbles.early.speed > 4 * Math.max(still.speed, 1e-7),
+    `${e(bubbles.early.speed)} against ${e(still.speed)} with nothing on the plate`);
+  check('and once the bubbles sit still, the far plate is nearly still', bubbles.speed < bubbles.early.speed / 20 && bubbles.peak < 3e-4,
+    `${e(bubbles.speed)} (peak ${e(bubbles.peak)}, under 3e-4 to pass), against ${e(bubbles.early.speed)} as they arrived (under a twentieth)`);
   /*
     The direction asked as a flow, not as a fraction. What is left once the
     bubbles sit still is their presses' own push on the liquid round them,
@@ -516,8 +531,8 @@ try {
     outward part of the far flow is held to a fiftieth of the arrival's.
   */
   const outFlow = Math.max(Math.abs(bubbles.outward), Math.abs(bubbles.fromPress)) * bubbles.speed;
-  check('and not flowing out from them or from the middle', outFlow < bubbles.closing.speed / 50,
-    `${e(outFlow)} of it flows straight out (${bubbles.outward.toFixed(2)} of the far flow about the middle, ${bubbles.fromPress.toFixed(2)} about the bubbles), against ${e(bubbles.closing.speed)} as they arrived (under a fiftieth)`);
+  check('and not flowing out from them or from the middle', outFlow < bubbles.early.speed / 50,
+    `${e(outFlow)} of it flows straight out (${bubbles.outward.toFixed(2)} of the far flow about the middle, ${bubbles.fromPress.toFixed(2)} about the bubbles), against ${e(bubbles.early.speed)} as they arrived (under a fiftieth)`);
 
   /*
     On a dome (PLAN 38w-19). Clock glasses are curved, so the gap a press
@@ -548,12 +563,12 @@ try {
     // drifted with no hand on it would otherwise read as the press's motion.
     const calm = await run(false, false, g);
     const r = await run(true, false, g);
-    film[name] = r;
+    film[name] = { ...r, stands: palmStands(calm.under, r.under, r.n, { L: 192, at: AT, radius: RADIUS }) };
     console.log(`  its squeeze film still closing: ${say(r.film0)} at ${SETTLE} held steps, ${say(r.film1)} at ${SETTLE + WATCH}`);
-    console.log(`  held press ${name}: far speed ${e(r.speed)} (peak ${e(r.peak)}), outward ${r.outward.toFixed(2)} (from the press ${r.fromPress.toFixed(2)}); while closing ${e(r.closing.speed)}; gap under it ${r.gap?.toFixed(4)}, its rate ${r.rate?.toFixed(3)} a second`);
+    console.log(`  held press ${name}: far speed ${e(r.speed)} (peak ${e(r.peak)}), outward ${r.outward.toFixed(2)} (from the press ${r.fromPress.toFixed(2)}); while closing ${e(r.early.speed)}; gap under it ${r.gap?.toFixed(4)}, its rate ${r.rate?.toFixed(3)} a second`);
     check(`${name}, the press moves the far plate while it closes and is nearly still once steady`,
-      r.closing.speed > 4 * Math.max(calm.speed, 1e-7) && r.speed < r.closing.speed / 20 && r.peak < 3e-4,
-      `${e(r.speed)} (peak ${e(r.peak)}, under 3e-4 to pass), against ${e(r.closing.speed)} while the press closed (under a twentieth) and ${e(calm.speed)} on the same glass with no press`);
+      r.early.speed > 4 * Math.max(calm.speed, 1e-7) && r.speed < r.early.speed / 20 && r.peak < 3e-4,
+      `${e(r.speed)} (peak ${e(r.peak)}, under 3e-4 to pass), against ${e(r.early.speed)} while the press closed (under a twentieth) and ${e(calm.speed)} on the same glass with no press`);
     check(`${name}, the press is on the floor, its film has stopped closing and the far plate is not flowing in or out`,
       r.gap !== null && r.gap < 0.006 && r.rate !== null && Math.abs(r.rate) < 0.1 && Math.abs(r.outward) < 0.5 && Math.abs(r.fromPress) < 0.5,
       `dh/dt ${r.rate?.toFixed(3)} a second under the press (gap ${r.gap?.toFixed(4)}, under 0.006 to pass); ${r.outward.toFixed(2)} of the far flow radial about the middle, ${r.fromPress.toFixed(2)} about the press (under 0.5 to pass)`);
@@ -579,16 +594,27 @@ try {
     its own thickness; one rate on three plates is a rate the press writes.
     So the line holds every plate, not the dome alone.
 
-    It reads, on each plate, the cells still closing at 240 held steps
-    (faster than 0.005 a second) and those same cells at 360: they close at
-    under 0.6 of their summed rate at 240, or have stopped (under 0.01 a
-    second) with every one of them on the floor (gap under 0.006, the bar
-    the lines above use), so a rim clamped short of the floor, or a rate
-    that stopped being written, does not pass as drained. Owed while any
-    plate's rim closes as fast at 360 as at 240 (over 0.8 of it); a build
-    that leaves a plate between the two bars fails as built and missing.
-    The PR that builds 38w-19e takes "rim" out of --owed in
-    scripts/checks.json and never edits a bar.
+    What it was (2026-12-26, `npm run pressrim`): two cells a sixty-fourth
+    under the palm, driven to the same floor as the cells wholly under it at
+    a sixty-fourth of the rate, so they crept for as long as the hand held.
+    A cell under the palm by a share c can go no lower than c of the floor
+    and 1 − c of its own rest gap (palmRest, heldpresslaw.mjs), and with
+    that in the solver every cell lands within a dozen steps.
+
+    So it reads, on each plate, one of two things. A film still draining:
+    the cells closing at 240 held steps (faster than 0.005 a second) close
+    at under 0.6 of their summed rate at 360, or have stopped (under 0.01 a
+    second) with every one of them on the floor (gap under 0.006). Or a
+    press that has landed: the middle on the floor by the bar the lines
+    above use, no cell anywhere still closing at 360, and every cell the
+    palm touches within 1% of the rest its cover gives it. The second is the
+    owner's answer of 2026-12-26: a rim that has completely stopped passes,
+    which the first cannot say (it needs a cell still closing at 240 to
+    compare). It asks where the cells stand as well as that they are still,
+    so a rim clamped at some other height does not pass as landed; the old
+    build fails both ways, with those two cells still closing and up to 80%
+    off. A rate that stopped being written would read as still: what catches
+    that is the control below, whose film must be seen closing.
 
     The control: the same read sees a film that drains as Stefan's law has
     it. The Thin Gap's film under the same press on the 0.6 dome is still
@@ -610,9 +636,10 @@ try {
   thinDomeLines({ r: thin, check, press: { L: 192, at: AT, radius: RADIUS, amount: AMOUNT }, curve: 0.6, spring: over.gapSpring, dt: DT, settle: SETTLE, watch: WATCH, drain: DRAIN });
   const rims = plates.map(({ name }) => [name, film[name]]);
   const steadyRim = rims.some(([, r]) => steadyOf(r));
-  line('rim', 'on every plate (the 0.2 dome, the 0.6 dome, flat), the press\'s squeeze film slows as it thins (Stefan): the cells still closing at 240 held steps close at under 0.6 of their summed rate at 360, or have stopped on the floor',
-    rims.every(([, r]) => slows(r.film0, r.film1)),
-    rims.map(([name, r]) => `${name}: ${say(r.film0)} at ${SETTLE}, the same cells ${say(r.film1)} at ${SETTLE + WATCH} (${ratio(r.film0, r.film1)} of it)`).join('; '),
+  const landed = (r) => r.gap !== null && r.gap < 0.006 && !!r.plate1 && r.plate1.cells === 0 && r.stands.whole >= 80 && r.stands.part >= 40 && r.stands.off < 0.01;
+  line('rim', 'on every plate (the 0.2 dome, the 0.6 dome, flat), the press\'s squeeze film slows as it thins (Stefan: the cells still closing at 240 held steps close at under 0.6 of their summed rate at 360, or have stopped on the floor) or the press has landed: nothing is still closing at 360 and every cell stands where the palm\'s cover of it puts it (1%)',
+    rims.every(([, r]) => slows(r.film0, r.film1) || landed(r)),
+    rims.map(([name, r]) => `${name}: ${say(r.film0)} at ${SETTLE}, the same cells ${say(r.film1)} at ${SETTLE + WATCH} (${ratio(r.film0, r.film1)} of it), the whole plate ${say(r.plate1)}; ${r.stands.whole} whole cells and ${r.stands.part} part-covered, the worst ${(100 * r.stands.off).toFixed(2)}% from its rest`).join('; '),
     steadyRim);
 } finally { await close(); }
 const failed = checks.filter((c) => !c.ok);

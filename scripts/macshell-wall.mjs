@@ -124,12 +124,20 @@ export async function wallCore({ check, probeSays, scratch, root }) {
     same(titles(plain), ['Check Projector: 1920 × 1080 at 60 Hz', 'Put the Show on the Projector']) && plain.wall === 7 && plain.notice === null
     && same(titles(alone), ['No projector found']) && alone.wall === null && alone.notice === null,
     `${JSON.stringify(titles(plain))}; alone ${JSON.stringify(titles(alone))}`);
+  // A laptop with its lid closed, or a Mac with one monitor: there is an outside screen, so
+  // "No projector found" was not true of it. The show has nowhere to go and the line says why.
+  const lid = wall([projector()], { show: 7 });
+  check('unknown projector: with the projector as the only screen the menu says the controls are on it, not that no projector was found',
+    same(titles(lid), ['The controls are on the only screen']) && lid.wall === null && lid.swapped === false && lid.notice === null,
+    JSON.stringify(titles(lid)));
 
   const copy = wall([panel, projector({ mirrors: 1 })]);
   check('unknown projector: a mirrored one is named as a copy, "Stop Mirroring" is offered, and no wall is claimed',
     same(titles(copy), ['The projector is showing a copy of this screen', 'Stop Mirroring']) && same(copy.mirrored, [7]) && copy.wall === null
     && item(copy, 'unmirror')?.title === 'Stop Mirroring' && copy.notice?.id === 'mirror' && copy.notice.button === 'Stop Mirroring',
     `${JSON.stringify(titles(copy))}, notice ${JSON.stringify(copy.notice?.title)}`);
+  check('unknown projector: the mirror notice says the room sees everything on this Mac\'s screen, not the controls alone',
+    /everything on this Mac's screen/.test(copy.notice?.text ?? '') && /controls/.test(copy.notice?.text ?? ''), JSON.stringify(copy.notice?.text));
 
   const swapped = wall([projector(), panel], { show: 7 });
   const picked = wall([projector(), panel], { show: 7, pick: 'PANEL' });
@@ -137,6 +145,22 @@ export async function wallCore({ check, probeSays, scratch, root }) {
     swapped.swapped === true && item(swapped, 'swap')?.title === 'Swap the Desks and the Show' && swapped.wall === 1 && swapped.notice === null
     && plain.swapped === false && !item(plain, 'swap') && picked.swapped === true,
     `on the projector ${JSON.stringify(titles(swapped))}; on the laptop ${JSON.stringify(titles(plain))}`);
+  // PLAN 13-native-1j. The show's screen is then the laptop's own panel, and the menu used to
+  // open on its name and offer to put the show "on the Projector", which put it on the panel.
+  // Every line of the menu, in order, for each way the desks can be on an outside screen.
+  const beamer = projector({ id: 9, key: 'WALL-2', label: 'Second Projector' });
+  const unnamed = [projector({ label: '' }), { ...panel, label: '' }];
+  const third = wall([projector(), panel, beamer], { show: 7 }), chosen = wall([projector(), panel, beamer], { show: 7, pick: 'PANEL' });
+  const crossed = ['The controls are on the projector', 'Swap the Desks and the Show', 'Check Projector: 1920 × 1080 at 60 Hz', "Put the Show on This Mac's Screen"];
+  all('unknown projector: with the desks on the projector the menu says so first, the swap is the next line, and nothing calls the laptop\'s panel the projector',
+    [
+      ['the projector is the main screen', titles(swapped), crossed],
+      ['the panel picked before', titles(picked), [...crossed, 'Choose the Projector Automatically', '✓ Built-in Retina Display']],
+      ['a projector with no name', titles(wall(unnamed, { show: 7 })), crossed.map((t) => t.replace('Check Projector', 'Projector'))],
+      ['the projector at 4K30: its own rate is said', titles(wall([projector({ mode: M4K30, modes: [M4K30, HD60] }), panel], { show: 7 }))[2], 'Check Projector: 3840 × 2160 at 30 Hz'],
+      ['a second projector is free: it is the wall and is named', titles(third).slice(0, 3), ['Second Projector: 1920 × 1080 at 60 Hz', 'Put the Show on the Projector', 'Swap the Desks and the Show']],
+      ['a second projector is free but the panel is picked: the show\'s screen is named', titles(chosen).slice(0, 3), ['Built-in Retina Display: 2940 × 1912 at 120 Hz', "Put the Show on This Mac's Screen", 'Swap the Desks and the Show']],
+    ]);
 
   const twins = [panel, projector(), projector({ id: 9, key: 'WALL-2' })];
   const auto = wall(twins), second = wall(twins, { pick: 'WALL-2' }), gone = wall([panel, projector()], { pick: 'WALL-2' });
@@ -325,7 +349,11 @@ export async function projectorInTheApp({ ask, check, note }) {
   } else note('this projector has no slow link to offer, so the change of size was not tried');
   check('projector: mirrored, the app says the room sees the controls', a.mirrorMade === true && wall(S.mirrored)?.mirrors !== undefined && /copy of this screen/.test(line(S.mirrored)) && /copy of this screen/.test(JSON.stringify(S.mirrored?.sheet?.said)), `${said(S.mirrored)}; menu "${line(S.mirrored)}"; ${JSON.stringify(S.mirrored?.sheet ?? null)}`);
   check('projector: Stop Mirroring gives it the show by itself', covered(S.unmirrored), `${said(S.unmirrored)}, filled ${covered(S.unmirrored)} after ${Math.round((S.unmirrored?.took ?? 0) / 100) / 10 + 3} s`);
-  check('projector: with the desks on it the swap is offered, and puts the show back on the wall', S.crossed?.desksOn === wall(S.crossed)?.id && S.crossed.menu.some((m) => m.title === 'Swap the Desks and the Show') && covered(S.swapped) && S.swapped.desksOn !== wall(S.swapped).id, `desks on ${S.crossed?.desksOn} then ${S.swapped?.desksOn}, the wall is ${wall(S.swapped)?.id}, filled ${covered(S.swapped)}`);
+  // With a second outside screen free the desks are on a monitor and the show on that screen, so
+  // the menu rightly opens on its name. Only with nowhere else outside is the desks' screen the wall.
+  const spare = S.crossed?.displays?.find((d) => !d.builtIn && d.mirrors === undefined && d.id !== S.crossed.desksOn);
+  const opens = !spare ? line(S.crossed) === 'The controls are on the projector' : line(S.crossed).startsWith(`${spare.label || 'Projector'}: `);
+  check('projector: with the desks on it the swap is offered, and puts the show back on the wall', S.crossed?.desksOn === wall(S.crossed)?.id && opens && S.crossed.menu.some((m) => m.title === 'Swap the Desks and the Show') && covered(S.swapped) && S.swapped.desksOn !== wall(S.swapped).id, `menu "${line(S.crossed)}"; desks on ${S.crossed?.desksOn} then ${S.swapped?.desksOn}, the wall is ${wall(S.swapped)?.id}, filled ${covered(S.swapped)}`);
   // The picture inside the window: the largest canvas covers the page, and is not a stretched one.
   const picture = (one) => {
     const page = one.page ? JSON.parse(one.page) : null;

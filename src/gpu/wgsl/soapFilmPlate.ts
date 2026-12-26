@@ -84,6 +84,7 @@ const NOISE_CELLS: f32 = ${NOISE_CELLS}.0;
 @group(0) @binding(2) var<storage, read_write> h: array<f32>;
 @group(0) @binding(3) var<storage, read_write> ruptured: array<u32>;
 @group(0) @binding(4) var<storage, read_write> age: array<f32>;
+@group(0) @binding(5) var<storage, read_write> gam: array<f32>;
 
 fn hash(x: u32) -> f32 {
   var v = x * 747796405u + 2891336453u;
@@ -121,6 +122,9 @@ fn patchNoise(x: f32, y: f32, seed: u32) -> f32 {
   h[c] = laid * (1.0 + noise);
   ruptured[c] = 0u;
   age[c] = 0.0;
+  // Film out of the bath carries its resting surfactant (53-20e): whatever
+  // stretch the broken film here had went with it.
+  gam[c] = 0.0;
 }
 `;
 

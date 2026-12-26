@@ -30,6 +30,7 @@
 
 import { DISH_GAP_FIELD_METRES, DISH_GAP_METRES, DISH_GAP_RANGE, DISH_METRES } from './turntable';
 import { hypot } from './hypot';
+import { axialFocusShiftMm } from './lensAxial';
 import { IRIS_BLADES, SENSOR_METRES } from './glint';
 import { physicalLight } from './lightModel';
 import {
@@ -726,6 +727,8 @@ export interface CameraLensUniforms {
   k2: number;
   abbeV: number;
   caScale: number;
+  /** Red's and blue's focal planes over green's, millimetres (lensAxial.ts, PLAN 52-9d). */
+  axialMm: [number, number];
   pupilVignette: number;
   cos4Power: number;
   sensorEdgeTan: number;
@@ -808,6 +811,9 @@ export function lensToCameraUniforms(view: CameraLensInput, width: number, heigh
       caScale: physical
         ? abbeLateralShift(chromatic, CLASSIC_PHYSICAL_SPEC.abbeV, CLASSIC_PHYSICAL_SPEC.dispersionScale)
         : 0,
+      axialMm: physical && dofActive
+        ? axialFocusShiftMm(chromatic, CLASSIC_PHYSICAL_SPEC.focalLengthMm, effectiveMagnification(spec, zoom))
+        : [0, 0],
       pupilVignette: 0,
       cos4Power: physical ? CLASSIC_PHYSICAL_SPEC.cos4Power : 0,
       sensorEdgeTan: 1,
@@ -864,6 +870,7 @@ export function lensToCameraUniforms(view: CameraLensInput, width: number, heigh
     k2: spec.k2 * distScale,
     abbeV: Math.min(1e6, effectiveAbbeV(chromatic, spec.abbeV)),
     caScale: abbeLateralShift(chromatic, spec.abbeV, spec.dispersionScale),
+    axialMm: dofActive && spec.dispersionScale > 0 ? axialFocusShiftMm(chromatic, f, magnification) : [0, 0],
     pupilVignette: spec.pupilVignette,
     cos4Power: spec.cos4Power,
     sensorEdgeTan,

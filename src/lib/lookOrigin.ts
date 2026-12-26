@@ -35,3 +35,35 @@ export function registerSavedPresetOrigin(presetId: string | null | undefined, f
 
 /** The built-in look whose code a look runs on: a saved look's origin, otherwise the look itself. */
 export const lookOrigin = (id: string): string => ORIGINS.get(id) ?? id;
+
+/*
+  The opening picture a look was given by hand (PLAN 59-54).
+
+  A look's opening picture is the lay written under a built-in's id (the case
+  for it in sim/fluidSimulation.ts layLook), its dice and the angle its dish is
+  set down at. A copy takes its origin's. A look built from a blank plate has
+  no origin, and a copy may want another look's picture under its own dyes, so
+  the picture can be named apart from the origin (`lookOpening` in a look's
+  settings, lib/lookBuild.ts). Only the picture follows it: the pump, the
+  melody's line and the stack's back stay the origin's.
+
+  Kept by id beside the origins, and for the same reason: the lay is asked for
+  by id, sometimes long after the look was laid (a lost device lays it again),
+  so the answer has to be there whenever the id is asked about. The engine
+  records it each time it lays or takes a look's settings (engine/build.ts),
+  and clears it when the look names none.
+*/
+const OPENINGS = new Map<string, string>();
+
+/** Record (or clear when empty) the look whose opening picture `presetId` lays. */
+export function registerLookOpening(presetId: string | null | undefined, opening: string | null | undefined): void {
+  if (!presetId) return;
+  if (opening) OPENINGS.set(presetId, opening);
+  else OPENINGS.delete(presetId);
+}
+
+/** The opening picture a look names by hand, if it names one. */
+export const namedOpening = (id: string): string | undefined => OPENINGS.get(id);
+
+/** The look whose opening picture `id` lays: the one it names, else its origin, else itself. */
+export const lookOpening = (id: string): string => OPENINGS.get(id) ?? lookOrigin(id);

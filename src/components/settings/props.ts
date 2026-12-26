@@ -93,6 +93,11 @@ export interface SettingsPanelProps {
   onRecalibrate?: () => void;
   /** Flick a plate: spin it up and let the bed it rests on slow it down. */
   onFlickPlate?: (layer: number) => void;
+  /**
+   * Lay the plate again with the look that is on it (Build a Look's button, PLAN 59-54):
+   * the opening picture and the areas' pools are only seen when a look is laid.
+   */
+  onLayLook?: () => void;
   /** Which solver is running and at what grid, e.g. "GPU · 512²". */
   engineStatus?: EngineStatus | null;
   /** The live reading (frame time), polled while the panel is open. */
@@ -202,7 +207,7 @@ export interface SettingsPanelProps {
   phone?: boolean;
 }
 
-export type SectionCtx = Pick<SettingsPanelProps, 'settings' | 'onUpdate' | 'songDetection' | 'onSongDetection' | 'earView' | 'onRecalibrate' | 'engineStatus' | 'scene' | 'film' | 'mixTakes' | 'backLook' | 'onMarkFile' | 'onMarkClear' | 'onAudioSource' | 'onAudioInput' | 'onBlackout' | 'onProjectorMode' | 'wall' | 'wakeLock' | 'tempo' | 'readTempo' | 'readEar' | 'oscOut' | 'onOscOut' | 'liquids' | 'pins' | 'midi' | 'onOpenMidi' | 'soundSources' | 'onFlickPlate' | 'dawStatus'>
+export type SectionCtx = Pick<SettingsPanelProps, 'lookId' | 'onLayLook' | 'settings' | 'onUpdate' | 'songDetection' | 'onSongDetection' | 'earView' | 'onRecalibrate' | 'engineStatus' | 'scene' | 'film' | 'mixTakes' | 'backLook' | 'onMarkFile' | 'onMarkClear' | 'onAudioSource' | 'onAudioInput' | 'onBlackout' | 'onProjectorMode' | 'wall' | 'wakeLock' | 'tempo' | 'readTempo' | 'readEar' | 'oscOut' | 'onOscOut' | 'liquids' | 'pins' | 'midi' | 'onOpenMidi' | 'soundSources' | 'onFlickPlate' | 'dawStatus'>
   & Required<Pick<SettingsPanelProps, 'cameras' | 'markLoaded' | 'audioSource' | 'audioInputs' | 'audioInputId' | 'blackout' | 'projectorMode' | 'projectorName' | 'spinBpm' | 'midiClocked' | 'timecode' | 'focusSection' | 'embed' | 'phone'>>
   & {
     filmInputRef: React.RefObject<HTMLInputElement | null>;

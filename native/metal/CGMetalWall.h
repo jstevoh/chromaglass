@@ -21,7 +21,10 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/** How a frame smaller than the layer is enlarged. MetalFX falls back to bilinear where the Mac refuses it. */
+/**
+ * How a frame smaller than the layer is enlarged. MetalFX falls back to bilinear where the Mac refuses it.
+ * A frame larger than the layer is averaged down whichever is set (CGWallShrink.h, 13-native-1h-2b).
+ */
 typedef NS_ENUM(NSInteger, CGWallMode) {
   CGWallModeMetalFX = 0,
   CGWallModeBilinear = 1,
@@ -66,6 +69,14 @@ API_AVAILABLE(macos(14.0))
 @property(nonatomic) CGWallMode mode;
 
 /**
+ * Refreshes a second of the screen the wall is on now, from the open's `refreshRate:` until told again
+ * (13-native-1h-9). The wall only counts with it (`skipped` below): the display link follows the screen by itself.
+ * Nothing in the link's callback says the rate, so a host whose window moves to another screen, or whose screen
+ * changes mode, sets it here, from any thread. A rate of zero or less is not taken.
+ */
+@property(atomic) double refreshRate;
+
+/**
  * Called once a refresh of the wall's screen, on the wall's display-link thread, before the
  * wall takes its newest frame (13-native-7): `target` is when that refresh's picture will
  * light the screen and `now` when the link woke, both on CACurrentMediaTime's clock. A host
@@ -98,7 +109,7 @@ API_AVAILABLE(macos(14.0))
 - (void)useDisplayP3:(BOOL)on;
 @property(nonatomic, readonly) BOOL displayP3;
 
-/** Counts and times since the last reset: received, presented (and how many of those went through MetalFX), gpuErrors, dropped, repeats, vsyncs, poolFull (frames `pushPixels:` refused with every surface busy), gpuMsMean, latencyMsMean, the sizes, the scaler last used; gpuMsMeanMetalFX and gpuMsMeanOther with framesMetalFX and framesOther (the GPU time split by path, for the MetalFX on/off reading), and the layer's format and colorSpace. For the question of where a missing refresh went (13-native-1h-2n): skipped (refreshes the display link never called back for, read from the gap between two callbacks' target times at the rate the wall was made with), pauses (gaps of a quarter second or more, a sleep or a covered window, not counted as skipped), noDrawable (callbacks the layer had no drawable for), queueHigh (the most frames that waited at once) and queueKeeps (how many may wait now: 2 while `onRefresh` is set, else 1). */
+/** Counts and times since the last reset: received, presented (and how many of those went through MetalFX), gpuErrors, dropped, repeats, vsyncs, poolFull (frames `pushPixels:` refused with every surface busy), gpuMsMean, latencyMsMean, the sizes, the scaler last used (metalfx, bilinear, 1:1, or averaged for a frame drawn smaller); gpuMsMeanMetalFX and gpuMsMeanOther with framesMetalFX and framesOther (the GPU time split by path, for the MetalFX on/off reading), and the layer's format and colorSpace. For the question of where a missing refresh went (13-native-1h-2n): skipped (refreshes the display link never called back for, read from the gap between two callbacks' target times at `refreshRate`), pauses (gaps of a quarter second or more, a sleep or a covered window, not counted as skipped), noDrawable (callbacks the layer had no drawable for), queueHigh (the most frames that waited at once) and queueKeeps (how many may wait now: 2 while `onRefresh` is set, else 1). */
 - (NSDictionary<NSString *, id> *)stateAndReset:(BOOL)reset;
 
 /**

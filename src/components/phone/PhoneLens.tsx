@@ -3,6 +3,7 @@ import { PIN_RANGE } from '../../lib/deskPins';
 import { readSetting } from '../../lib/readout';
 import { isClassicLensType, isPrismLensType } from '../../lib/lensUi';
 import { lensDialsActive, lensPrismActive } from '../../lib/lensFile';
+import { settingDisabledReason } from '../../lib/settingGate';
 import { LensTypeSelect } from '../LensTypeSelect';
 import { LensDesigner } from '../LensDesigner';
 import type { VisualizerSettings } from '../../types';
@@ -17,6 +18,9 @@ import type { VisualizerSettings } from '../../types';
  * Settings sheet's own component in its one-column, finger-sized form. The
  * phone edits the same numbers through the same lib/lensFile.ts functions;
  * nothing about a lens is decided in the phone's code.
+ *
+ * Shutter (52-9b) stands above the glass's dials and with every lens, Classic
+ * too: the shutter is the camera body's, not the lens's.
  */
 export function PhoneLens({ settings, onSetting }: {
   settings: VisualizerSettings;
@@ -42,6 +46,16 @@ export function PhoneLens({ settings, onSetting }: {
           testId="phone-lens-type"
         />
       </label>
+      <Slider
+        label="Shutter"
+        value={settings.cameraShutter ?? 0}
+        {...pin('cameraShutter', settings.cameraShutter ?? 0)}
+        step={0.001}
+        disabled={settingDisabledReason('cameraShutter', settings)}
+        onChange={(v) => onSetting({ cameraShutter: v })}
+        touch
+        testId="phone-camera-shutter"
+      />
       {!classic && (
         <>
           <Slider

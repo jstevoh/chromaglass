@@ -164,6 +164,10 @@ queued parts off the Macs.)
   reads it (`scripts/homeparts.mjs`, job `Which Measure parts the owner's Macs take`), so a
   pull request's parts and a deploy's are GitHub's whatever it says. While the repository
   is public that is the rule: nothing a pull request wrote runs on the owner's machines.
+  A part runs once a night. Named under two labels, it goes to the first of them whose Mac
+  can take it, so the line above means the Air, and the MacBook Pro on a night the Air is
+  offline or held. To send it to the MacBook Pro whatever the Air is doing, name it under
+  `owner-mac-b` alone.
 - **Which parts.** Only the ones that open no page can go: `logic`, `sound`, `sound2`. They
   run natively on macOS with the runner's own Node 22, and install nothing; `sound` and
   `sound2` use the Mac's own `ffmpeg` and `ffprobe` and stop with an error if they are
@@ -188,7 +192,9 @@ queued parts off the Macs.)
 
 - **The probe keeps a part on GitHub's** when its label is carried by no runner or by
   two, when that runner is offline, or when the hold calendar holds that Mac within the
-  next fourteen hours, and says which in a warning on the run. A probe that fails sends
+  next three hours (`SHARD_H`; a part can wait 90 minutes for its turn and run for 45), and
+  says which on the run. The part asks the calendar again as its job starts, because the
+  job may have sat in GitHub's queue since the probe. A probe that fails sends
   everything to GitHub's. So a Mac that is asleep, at a show, or not set up costs the
   night nothing.
 - **A turn in the Mac's lock.** The part's checks run inside `maclock run --priority

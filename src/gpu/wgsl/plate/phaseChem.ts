@@ -5,10 +5,53 @@
  * mixer grade (PLAN 50e, moved verbatim from `DISPLAY_MAIN` in `../plate.ts`).
  */
 
-import { SPIKE_PITCH } from '../spikes';
+import { SPIKE_PITCH, FERRO_LC_METRES } from '../spikes';
 import { FILM_H0 } from '../standing';
 import { DISH_GAP_FIELD_METRES, DISH_GAP_METRES, DISH_METRES } from '../../../lib/turntable';
 import { AUX_HEIGHT_MAX_MM } from '../../../lib/lens';
+
+/*
+  Effective Beer-Lambert absorption coefficients (1/m) for Ferrotec EFH1
+  (7.9% by volume magnetite Fe3O4 in a hydrocarbon carrier, n = 1.45, matching
+  wgsl/ferroDrop.ts), via Maxwell-Garnett effective medium theory:
+    alpha(lambda) = 4 * pi * Im(sqrt(eps_eff)) / lambda.
+  Bulk Fe3O4 optical constants from Querry (1985), CRDC-CR-85034 (anchored at
+  587.6 nm: n = 2.3435, k = 0.12956), evaluated at R 650, G 550 and B 450 nm.
+  At these values EFH1 transmits warm brown under ~50 um and is black by 100 um.
+*/
+const FERRO_VOLUME_FRAC = 0.079;
+const FERRO_CARRIER_N = 1.45;
+function maxwellGarnettAlpha(nP: number, kP: number, nM: number, phi: number, lambdaNm: number): number {
+  const erM = nM * nM;
+  const erP = nP * nP - kP * kP;
+  const eiP = 2 * nP * kP;
+  const ar = erP - erM;
+  const ai = eiP;
+  const br = erP + 2 * erM;
+  const bi = eiP;
+  const den = br * br + bi * bi;
+  const xr = (ar * br + ai * bi) / den;
+  const xi = (ai * br - ar * bi) / den;
+  const nr = 1 + 2 * phi * xr;
+  const ni = 2 * phi * xi;
+  const dr = 1 - phi * xr;
+  const di = -phi * xi;
+  const d2 = dr * dr + di * di;
+  const efr = erM * (nr * dr + ni * di) / d2;
+  const efi = erM * (ni * dr - nr * di) / d2;
+  const kEff = Math.sqrt(0.5 * (Math.sqrt(efr * efr + efi * efi) - efr));
+  return (4 * Math.PI * kEff) / (lambdaNm * 1e-9);
+}
+const FERRO_ALPHA_M = [
+  maxwellGarnettAlpha(2.35, 0.115, FERRO_CARRIER_N, FERRO_VOLUME_FRAC, 650),
+  maxwellGarnettAlpha(2.34, 0.135, FERRO_CARRIER_N, FERRO_VOLUME_FRAC, 550),
+  maxwellGarnettAlpha(2.28, 0.165, FERRO_CARRIER_N, FERRO_VOLUME_FRAC, 450),
+] as const;
+// A full resting cell is FILM_H0 * l_c (~382 um), matching standing.ts's pack.
+const FERRO_CELL_METRES = FILM_H0 * FERRO_LC_METRES;
+// outColor is display-encoded light^(1/2.2) (wgsl/plateLight.ts), so dividing
+// alpha by 2.2 gives exact exp(-alpha * h) attenuation in linear light.
+const FERRO_ALPHA_DISP_WGSL = `vec3f(${(FERRO_ALPHA_M[0] / 2.2).toFixed(1)}, ${(FERRO_ALPHA_M[1] / 2.2).toFixed(1)}, ${(FERRO_ALPHA_M[2] / 2.2).toFixed(1)})`;
 
 export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
     /*
@@ -82,22 +125,24 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
         let amt = clamp(U.phaseAmount, 0.0, 1.0);
 
         /*
-          Opacity from thickness, still: thin at its edge, where the meniscus
-          curves down to the glass, and black over the full gap. But the
-          thickness is now how far inside the line a point is, not how full
-          the solver's cell is. That is what took the smudge off the outside
-          (nothing outside the line is ferrofluid) and the orange worms out of
-          the middle of a pool: ripples in a pool's fill (phase 0.7, 0.8, far
-          from any half-full line) were thin by the old measure, let the gold
-          through and were lit as rims. By this one they are deep inside, and
-          black. The amber is a sliver just inside the edge, about one cell
-          deep, which is where a real ferrofluid lets the lamp through.
-          Optical depth 13 at full thickness: at 9 the Macro Bead texture on
-          the dye beneath printed through a pool as rings.
+          Beer-Lambert attenuation through the actual column thickness (PLAN 38j).
+
+          Previously this used an invented optical depth (1.2 + 12·t^1.3) keyed
+          to distance inside the half-full line in cells, through (0.45, 0.7, 1.0),
+          which painted a brown band hundreds of microns inside every pool and
+          dome. A magnetite colloid (EFH1, 7.9% vol Fe3O4 in hydrocarbon carrier)
+          absorbs across tens of microns: a film under ~50 um transmits brown,
+          a 100 um film or a full cell (382 um at rest gap) is black.
+
+          The standing film's pack (view.phase) carries the column in units of
+          FILM_H0 * gapRatio * l_c; where FerroDrop's surface is solved in the
+          closeup, dropHeight (vel0.z) carries it in l_c below.
         */
-        let t = clamp(dc / 1.1, 0.0, 1.0);
-        let depth = (1.2 + 12.0 * pow(t, 1.3)) * (0.4 + 0.6 * amt);
-        var pc = outColor * exp(-depth * vec3f(0.45, 0.7, 1.0));
+        let ferroAlphaDisp = ${FERRO_ALPHA_DISP_WGSL};
+        let hPhaseM = max(view.phase, 0.0) * gapRatio * ${FERRO_CELL_METRES.toPrecision(8)};
+        let ferroT = exp(-hPhaseM * amt * ferroAlphaDisp);
+        var insideT = ferroT;
+        var pc = outColor * ferroT;
 
         /*
           The glint: the liquid's surface as a dome, steep at the meniscus and
@@ -131,7 +176,8 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
         let keyPlate = vec3f(c0 * key.x - s0 * key.y, s0 * key.x + c0 * key.y, key.z);
         let H = normalize(keyPlate + vec3f(0.0, 0.0, 1.0));
         let glint = pow(max(dot(Nd, H), 0.0), 220.0);
-        pc += vec3f(1.0, 0.97, 0.92) * glint * 0.9 * amt;
+        var ferroFlatG = vec3f(1.0, 0.97, 0.92) * glint * 0.9 * amt;
+        if (SPEC_OUT <= 0.5) { pc += ferroFlatG; }
         /*
           And each dome lit by the same key (PLAN §9t). Where a magnet stands
           the layer up, a cell past full is a dome that much taller than the
@@ -169,7 +215,7 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
           let ang = atan2(Ns.y, Ns.x);
           let rays = 0.5 + 0.5 * cos(ang * 9.0 + rise * 3.0);
           pc += room * fres * body * amt * (0.25 + 0.95 * rays);
-          pc += vec3f(1.0, 0.97, 0.92) * pow(face, 70.0) * 1.2 * body * amt;
+          let gDome = vec3f(1.0, 0.97, 0.92) * pow(face, 70.0) * 1.2 * body * amt;
           /*
             And the top itself: the ring light round the lens reflected in
             it, a point on a peak and a line along a crest (PLAN 9e-2; why
@@ -180,7 +226,9 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
           let lapView = (viewAt(fuvBase + vec2f(cell, 0.0)).phase + viewAt(fuvBase - vec2f(cell, 0.0)).phase
                        + viewAt(fuvBase + vec2f(0.0, cell)).phase + viewAt(fuvBase - vec2f(0.0, cell)).phase - 4.0 * view.phase) / (cell * cell);
           let curv = -lapView * ${FILM_H0 * (SPIKE_PITCH / (2 * Math.PI)) ** 2};
-          pc += vec3f(1.0, 0.98, 0.95) * ringTop(lean, curv, rise, max(phasePx, 0.05 * cell)) * 0.9 * amt;
+          let gRing = vec3f(1.0, 0.98, 0.95) * ringTop(lean, curv, rise, max(phasePx, 0.05 * cell)) * 0.9 * amt;
+          ferroFlatG += gDome + gRing;
+          if (SPEC_OUT <= 0.5) { pc += gDome + gRing; }
         }
         /*
           In the closeup, the drop as a camera sees it (PLAN §29a,
@@ -197,9 +245,18 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
         */
         let drop3d = dropCam * smoothstep(0.0, 0.15, U.macroRelief) * dropSolved(fuvBase);
         if (drop3d > 0.001) {
-          let edgeLit = outColor * exp(-depth * vec3f(0.45, 0.7, 1.0));
+          let hDropM = mix(hPhaseM, max(dropHeight(fuvBase), 0.0) * ${FERRO_LC_METRES.toPrecision(8)}, drop3d);
+          insideT = exp(-hDropM * amt * ferroAlphaDisp);
+          let edgeLit = outColor * insideT;
           let seen = ferroDropSeen(fuvBase, keyPlate, bgColor, max(view.gap, 0.005));
           pc = mix(pc, edgeLit + seen * (0.4 + 0.6 * amt), drop3d);
+        }
+        if (SPEC_OUT > 0.5) {
+          let flatSpecLin = max(vec3f(0.0), lightOf(pc + ferroFlatG) - lightOf(pc));
+          let dropGain = 0.4 + 0.6 * amt;
+          let dropSpecLin = ferroDropSpec * pow(dropGain, 2.2);
+          let flatZ = select(0.5, 0.5 + 0.5 * clamp(rise * 0.25, 0.0, 1.0), rise > 0.01);
+          specAdd(mix(flatSpecLin, dropSpecLin, drop3d) * cover * U.mixLevel.y, mix(flatZ, ferroDropZ, drop3d));
         }
 
         /*
@@ -240,22 +297,72 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
           line, as round a lone domain, the least is the furthest read, so
           nothing else changes.
         */
-        var phFar = ph;
+        /*
+          And of each of those reads, only what the lines themselves do not
+          account for.
+
+          What was reported: with the real absorption (PLAN 38j) Ferro Paint
+          and Magnet Garden went nearly black, and once the solver's own
+          leaks were stopped (PLAN 9aa: the grain filter, the pour's soft
+          skirts) the paint between the fingers was still short of its
+          light, 0.42 against 0.5 on npm run ferrofront. Measured by distance
+          from the line: 3% of a gap within three cells, 1% within four, and
+          that is the line's own ramp to the digit. The solver's edge is a
+          logistic, 1 / (1 + e^(1.41 d)) with d in cells: 3% at two and a
+          half, 0.7% at three and a half. In a gap six cells wide no read
+          gets clear of both lines, and the least of them is the two tails
+          added. Under the old brown that was nothing. In EFH1, where 1% of
+          this gap is 4 µm and already takes a quarter of the light, it was a
+          film drawn over glass that holds none.
+
+          The ramp says for itself how much of a read is it. Where little
+          liquid stands, the solver's chemical potential is 2W c − ∇²c, and
+          it is nothing along an edge at rest: the tail is held up wholly by
+          its own curvature, c = ∇²c / 2W. A real film lies flat and has no
+          curvature. So c − ∇²c / 2W is the film with every tail that crosses
+          it taken off, whichever line it comes from, and no trace floor: a
+          flat film of any thickness reads as exactly what it is. W is 1 for
+          every look between Phase Edge 0.3 and 0.75 (phaseWellOf). The
+          curvature is taken along the way out from the reads already made,
+          so it costs none; the end reads stand as they are, and a read is
+          never made darker by it.
+
+          The pixel's own phase is read the same way, from the four
+          neighbours the line's slope was taken from, and it is what the
+          middle of a gap goes by: past two cells the ramp is too shallow for
+          the straight-line distance (dc) to find the line, the reads above
+          are not made, and the raw 3% was drawn as liquid.
+
+          Only while the read is thin enough to be a ramp. That sum is the
+          chemical potential's straight-line part, good where c is small; a
+          magnet pulls real liquid out to a tenth or a third of the gap in
+          sheets a few cells wide, curved because they are being pulled, and
+          taking their curvature off thinned them to brown. npm run
+          ferroblack's two-magnet plate had 383 of its 14,814 ferrofluid
+          pixels lifted that way, 2.6% against its 0.5%, and 37 without the
+          correction. A line's own ramp has fallen to a tenth by a cell and a
+          half out, where the nearest of these reads is made, so a read
+          fuller than that is liquid: the correction is let go between 0.10
+          and 0.15, and past it the read stands as it is.
+        */
+        var phFar = select(ph, clamp(ph - 0.5 * (1.0 - smoothstep(0.1, 0.15, ph)) * max(pE + pW + pN + pS - 4.0 * ph, 0.0), 0.0, ph), ph < 0.5);
         if (slope > 1e-4 && dc > -4.5) {
-          phFar = viewAt(fuvBase + outward * (4.5 + dc) * cell).phase;
-          for (var k = 1.5; k < 4.0; k += 1.0) {
-            phFar = min(phFar, viewAt(fuvBase + outward * (k + dc) * cell).phase);
-          }
+          let r1 = viewAt(fuvBase + outward * (1.5 + dc) * cell).phase;
+          let r2 = viewAt(fuvBase + outward * (2.5 + dc) * cell).phase;
+          let r3 = viewAt(fuvBase + outward * (3.5 + dc) * cell).phase;
+          let r4 = viewAt(fuvBase + outward * (4.5 + dc) * cell).phase;
+          let f2 = r2 - 0.5 * (1.0 - smoothstep(0.1, 0.15, r2)) * max(r1 + r3 - 2.0 * r2, 0.0);
+          let f3 = r3 - 0.5 * (1.0 - smoothstep(0.1, 0.15, r3)) * max(r2 + r4 - 2.0 * r3, 0.0);
+          phFar = min(phFar, min(min(r1, r4), min(f2, f3)));
         }
         /*
-          Less a trace. A maze leaves a fifth of the plate between a tenth and
-          half full (measured in the lab after eight seconds of Labyrinth:
-          9.5% of cells at 0.1–0.2, 5% at 0.2–0.3), and drawn as film that
-          was a brown haze over the water with a clean band round each domain,
-          where the domain had drawn it in. The references' water is clear.
-          So the first eighth is not drawn; a quarter-full film still is.
+          Outside the half-full line, films (phFar, sampled beyond the
+          diffuse Cahn-Hilliard boundary ramp) and sub-grid strands (peak < 0.5)
+          attenuate by the same real Beer-Lambert law on their actual column
+          thickness in metres, with no trace floor subtracted so columns under
+          50 um transmit brown and columns above 50 um go black.
         */
-        var film = 9.0 * pow(clamp((phFar - 0.12) / 0.88, 0.0, 0.43), 1.5) * (0.4 + 0.6 * amt);
+        var hOutM = max(phFar, 0.0) * gapRatio * ${FERRO_CELL_METRES.toPrecision(8)};
         /*
           A strand thinner than the grid, drawn as what it is.
 
@@ -275,17 +382,8 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
           it holds is what the domain's inside lacks, so the line carries it.
           With no line near (nowhere up the slope within the interface's
           width reaches half full), there is nothing to carry it, and the
-          strand is drawn by Beer and Lambert through the thickness its phase
-          says: the same optical depth the inside has at full thickness (13
-          at the line's foot of 1.2 plus 12), times the fraction past the
-          trace the solver leaves (the first eighth, as for the film above).
-          Thin is brown and lets the lamp through, as the inside's thin
-          sliver does; a strand two-fifths full is near black.
-
-          The read up the slope is four cells at most, the interface's width
-          on any grid the app runs (the solver's ramp is three to four cells),
-          and only where the phase is under half full: every other pixel
-          takes no more reads than before.
+          strand is drawn by Beer and Lambert through the actual column
+          thickness its phase represents (hPhaseM).
         */
         if (ph < 0.5) {
           var peak = ph;
@@ -294,12 +392,13 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
               peak = max(peak, viewAt(fuvBase - outward * k * cell).phase);
             }
           }
-          let strand = (1.0 - smoothstep(0.42, 0.5, peak)) * 13.2 * clamp((ph - 0.12) / 0.88, 0.0, 1.0) * (0.4 + 0.6 * amt);
-          film = max(film, strand);
+          let hStrandM = (1.0 - smoothstep(0.42, 0.5, peak)) * hPhaseM;
+          hOutM = max(hOutM, hStrandM);
         }
-        let lit = outColor * exp(-film * vec3f(0.45, 0.7, 1.0)) * (1.0 + 0.6 * lens * amt);
+        let filmT = exp(-hOutM * amt * ferroAlphaDisp);
+        let lit = outColor * filmT * (1.0 + 0.6 * lens * amt);
         phaseCover = cover;
-        glowFilter *= mix(vec3f(1.0), exp(-depth * vec3f(0.45, 0.7, 1.0)), cover);
+        glowFilter *= mix(filmT, insideT, cover);
         outColor = mix(lit, pc, cover);
       }
     }

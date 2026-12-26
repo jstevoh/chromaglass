@@ -31,6 +31,7 @@ import { STIR_BAR } from '../lib/stirBar';
 import type { Rng } from '../lib/rng';
 import { showNow } from '../lib/showClock';
 import { SpinHand } from '../lib/turntable';
+import { viewerShare } from '../lib/viewers';
 import { GRID_SIZE, GRID_SCALE } from '../sim/constants';
 import { DICE } from '../sim/dice';
 import { dropBottle } from '../sim/dropSplash';
@@ -180,7 +181,7 @@ export function makeGestures(state: EngineState, inbox: EngineInbox, palette: Pi
     // Liquid laid on a pocket takes it (PLAN 38b). Nothing else here touches
     // the bubbles or the beads: they move because the hand moves the liquid
     // they sit in (PLAN 15g-17), through the forcing each tool does below.
-    if (layer === 0 && (settingsRef.current.bubbles ?? 0) > 0 && LAYING_TOOLS.has(g.tool)) {
+    if (layer === 0 && Math.max(settingsRef.current.bubbles ?? 0, settingsRef.current.bubbleFizz ?? 0) > 0 && LAYING_TOOLS.has(g.tool)) {
       bubblesRef.current.engulf(g.x * GRID_SIZE, g.y * GRID_SIZE, 3 * kSoftTool * GRID_SCALE);
     }
     const x = Math.max(1, Math.min(S - 2, Math.round(g.x * S)));
@@ -233,10 +234,21 @@ export function makeGestures(state: EngineState, inbox: EngineInbox, palette: Pi
         // Pressed harder, the film thins over a wider palm.
         const a = 0.002 + 0.004 * amt;
         const fg = settingsRef.current.fingering ?? 0;
-        af.applySquish(x, y, 20 + 12 * amt, a, fg, true);
-        af.applySquish(x, y, 12 + 6 * amt, a, fg);
-        af.applySquish(x, y, 6, a, fg);
-        af.squeezeOut(x, y, (20 + 12 * amt) * GRID_SCALE, a);
+        /*
+          And over a narrower one in a near room (Closest Viewers, PLAN
+          59-57b). This is the press a phone, a pad, a room's guest or a
+          cue sends, a dent laid once, and like the hand's held press on the
+          plate's own screen (sim/pressLay.ts `handPress`, which says why)
+          it keeps its depth and takes the room's share of its footprint:
+          the same load on a palm that fills the nearest eye as far as it
+          did from two picture widths back. At Far the share is 1 and each
+          radius is the number it was.
+        */
+        const room = viewerShare(settingsRef.current.closestViewers);
+        af.applySquish(x, y, (20 + 12 * amt) * room, a, fg, true);
+        af.applySquish(x, y, (12 + 6 * amt) * room, a, fg);
+        af.applySquish(x, y, 6 * room, a, fg);
+        af.squeezeOut(x, y, (20 + 12 * amt) * room * GRID_SCALE, a);
         break;
       }
       case 'finger': {

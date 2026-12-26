@@ -139,3 +139,29 @@ export function mazePeriodOf(field: number, plate = DISH_METRES): number {
   if (!(nb > 4 * Math.PI / 50)) return MAZE_WIDEST;
   return Math.min(MAZE_WIDEST, (DISH_GAP_METRES / plate) * (1.906 * Math.exp(4 * Math.PI / nb) - 0.5));
 }
+
+let cachedM2f = -1;
+let cachedCok = 0;
+
+/**
+ * Sharp-interface Ohta–Kawasaki amplitude constant C(m_f²) (PLAN 9h).
+ *
+ * A half-full square-wave stripe pattern of period λ with interfacial tension σ
+ * and screened repulsion α/(q² + m²), m = m_f k (k = 2π/λ), has energy per area
+ *
+ *   E/A = 2σ/λ + ½ α Σ_{odd n} (2 / (nπ)²) / ((nk)² + m²).
+ *
+ * Setting d(E/A)/dλ = 0 gives α = σ C(m_f²) k³ where
+ * C(m_f²) = (π / 2) / Σ_{odd n} 1 / (n² + m_f²)² (2.074 at m_f² = 0.16,
+ * 1.673 at HAND_SCREEN = 0.04). The linear-stability formula ((1 + m_f²)k²)²
+ * scales as k⁴ instead of k³, so at larger periods in cells the repulsion fell
+ * short of surface tension and the equilibrium stripes coarsened as λ^(4/3).
+ */
+export function mazeAlphaScale(m2f: number): number {
+  if (m2f === cachedM2f) return cachedCok;
+  let sum = 0;
+  for (let n = 1; n < 2001; n += 2) sum += 1 / (n * n + m2f) ** 2;
+  cachedM2f = m2f;
+  cachedCok = Math.PI / (2 * sum);
+  return cachedCok;
+}

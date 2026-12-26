@@ -39,14 +39,14 @@
  * the old names in drawing, not in the text): they hold the fix from
  * turning into shorter names or a third line.
  */
-const LAYOUTS = ['tools-colours', 'liquids-tools', 'liquids-colours'];
+const LAYOUTS = ['tools-colours', 'liquids-tools', 'liquids-colours', 'projectors'];
 // How many captions each layout draws with text: its first column's names
 // (eight rows less the ones a layout leaves blank) and Track Select's eight,
 // and on Liquids × Tools its top row as well. Counted 2026-12-23; the blanks
 // are PhonePads' own (a colour pad past the first column carries no name). A
 // caption that went missing would leave its pad unnamed, so the count is the
 // layout's whole, not a floor below it.
-const DRAWN = { 'tools-colours': 13, 'liquids-tools': 16, 'liquids-colours': 13 };
+const DRAWN = { 'tools-colours': 13, 'liquids-tools': 16, 'liquids-colours': 13, 'projectors': 1 };
 
 export async function captionLines(page, check) {
   const seen = [];

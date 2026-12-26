@@ -1,6 +1,7 @@
 import { useState, useRef, useMemo, useCallback, useEffect, useLayoutEffect, type RefObject, type Dispatch, type SetStateAction } from 'react';
 import { RIG_KEYS, lookFadeStep } from '../lib/lookFade';
 import type { VisualizerSettings } from '../types';
+import type { LookPhase } from '../sim/frameTypes';
 import { rideSlot, type SettingRide } from '../lib/ride';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 import { type ShowIntervalHandle, clearShowInterval, showNow, showInterval } from '../lib/showClock';
@@ -57,7 +58,7 @@ interface WallLookDeps {
   adoptPreset: (presetId: string) => void;
   stageRef: RefObject<{ width: number; height: number; } | null>;
   paletteLock: number | null;
-  lookPhase: (s: Partial<VisualizerSettings>) => { phaseAmount: number; phaseScale: number; };
+  lookPhase: (s: Partial<VisualizerSettings>) => LookPhase;
   markUrlRef: RefObject<string | null>;
   fadeSeconds: number;
   setToast: Dispatch<SetStateAction<string | null>>;
@@ -252,7 +253,9 @@ export function useWallLook({
     const plate = visualizerRef.current?.describePlate() ?? null;
     const to = settingsRef.current;
     const id = pinnedPresetId ?? w.presetId ?? OPENING_LOOK;
-    wallRef.current?.adoptPreset(id, plate ?? undefined);
+    // A saved look's parts only: handed a built-in's, the adopt would write them into the built-in's
+    // tables, and with dyes picked by hand (PLAN 59-54) the built-in would keep them. Those come in the settings.
+    wallRef.current?.adoptPreset(id, plate && isUserPresetId(id) ? plate : undefined);
     wallRef.current?.handoff(Math.max(1, fadeSeconds), lookPhase(to));
     const from = w.settings;
     setWallLook(prev => prev && { ...prev, target: to, presetId: id, castPresetId: activePresetId, presetSeq, plate, docId });

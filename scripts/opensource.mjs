@@ -110,7 +110,12 @@ const pickBand = async (screen, page) => {
   await page.waitForTimeout(300);
 };
 
-const browser = await launchChromium(chromium);
+// The full build, not the headless shell Playwright launches by default (which is what GitHub ran):
+// the shell gives the audio inputs new ids on every page load, so the input the Microphone was on
+// never exists again and its line below was red there from the day it was written. A real browser,
+// and full Chromium, keep an input's id across loads. scripts/knocked.mjs asks for the same build
+// and tells the whole story ("The relaunch"); it also holds the line that says the ids do last.
+const browser = await launchChromium(chromium, { channel: 'chromium' });
 try {
   for (const screen of [LAPTOP, PHONE]) {
     // A fresh browser: nothing stored, which is what a stranger and a relaunched app both are.

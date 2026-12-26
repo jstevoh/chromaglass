@@ -1,0 +1,55 @@
+/**
+ * What lays the gap through the sheet's channel each solver step (fluid/gap.ts,
+ * which takes a change of gap as given and answers for no more): the clock
+ * glass's dent, the piles where bubbles' pockets have shut, and the rhythm
+ * sheet. Moved out of `FluidSimulation.liftStep` whole, order and all, to keep
+ * that file under its size budget when the piles came (PLAN 38h-16ay).
+ */
+import type { PopPiles, PopSource } from '../lib/bubbleClose';
+import type { GlassPress } from '../lib/glassPress';
+import type { RhythmSheet } from '../lib/sheet';
+import type { Presser } from '../lib/squish';
+import type { GpuStepParams, PlateSolver } from '../gpu/solverTypes';
+import type { SheetGapSync } from './sheetGapSync';
+
+/** What of a plate these touch: FluidSimulation's own, by these names. */
+export interface GapPlate {
+  readonly size: number;
+  readonly gpu: PlateSolver | null;
+  readonly thinGap: boolean;
+  readonly dtSeconds: number;
+  readonly lastStep: GpuStepParams | null;
+  readonly glassPress: GlassPress;
+  readonly popPiles: PopPiles;
+  readonly popsFrom: PopSource | null;
+  readonly sheet: RhythmSheet;
+  readonly pressedCells: Record<Presser, number>;
+  readonly pressedDepth: Record<Presser, number>;
+}
+
+/** One step of all three. `out` hands over the sheet's gap change, made when first asked for. Says whether anything was laid. */
+export function layGaps(p: GapPlate, sync: SheetGapSync, out: () => Float32Array): boolean {
+  const spring = p.lastStep?.gapSpring ?? 0, curve = p.lastStep?.plateCurve ?? 0;
+  let laid = false;
+  // The clock glass (pressKick): its dent's change (lib/glassPress.ts).
+  if (p.glassPress.live) {
+    if (!p.gpu || !p.thinGap) p.glassPress.forget();
+    else if (p.glassPress.step(p.size, p.dtSeconds, spring, out(), curve) > 0) laid = true;
+  }
+  // The piles where pockets shut (lib/bubbleClose.ts). Either plate has a gap to open.
+  const pops = p.popsFrom;
+  if (pops && (p.popPiles.live || pops.closing.length > 0)) {
+    if (!p.gpu) p.popPiles.forget();
+    else if (p.popPiles.step(p.size, pops, spring, p.thinGap, curve, out()) > 0) laid = true;
+  }
+  if (p.sheet.live) {
+    if (!p.gpu || !p.thinGap) { p.sheet.forget(); sync.reset(); return laid; }
+    const d = p.sheet.closed, c = p.sheet.pressedCells;
+    if (sync.stepSheet(p.sheet, p.size, p.dtSeconds, spring, out(), curve) > 0) {
+      laid = true;
+      p.pressedCells.kick += p.sheet.pressedCells - c;
+      p.pressedDepth.kick += p.sheet.closed - d;
+    }
+  }
+  return laid;
+}

@@ -150,6 +150,29 @@ export async function windowsCore({ check, probeSays, root, scratch }) {
   const astray = who.filter(([, g, w]) => !g || g.allowed !== w.allowed || !same(g.off, w.off));
   check('a check, a film or a soak keeps off every outside screen unless it asks (CHROMAGLASS_WALL=1); a show does not change', astray.length === 0,
     astray.length ? astray.map(([name, g, w]) => `${name}: ${JSON.stringify(g)}, wanted ${JSON.stringify(w)}`).join('; ') : `${who.length} launches`);
+  // 13-native-1k: a mirrored projector shows whatever the laptop shows, and AppKit lists no
+  // screen for it to keep off. The app cannot stop that, so a launch that may not use the wall
+  // says it is on one, in its log. A show is told by the Projector menu's notice instead.
+  const listed = (id, builtIn, mirrors) => ({ id, builtIn, label: builtIn ? 'Panel' : 'Check Projector', mode: { width: 1920, height: 1080, hz: 60 }, ...(mirrors ? { mirrors } : {}) });
+  const copies = (attached, value, ...argv) => { const s = say('wallcopy', JSON.stringify(attached), value, ...argv); return s ? s.warning : 'no answer'; };
+  const mirrored = [listed(1, true), listed(7, false, 1)], probed = ['--check-eval', 'q.js'];
+  const warned = [
+    ['a check, the projector mirrored', copies(mirrored, 'unset', ...probed)],
+    ['the packed app, tried', copies(mirrored, '0')],
+    ['no panel, two outside screens the same', copies([listed(7, false), listed(9, false, 7)], 'unset', ...probed)],
+    ['the panel is the copy, the projector the main one', copies([listed(7, false), listed(1, true, 7)], 'unset', ...probed)],
+  ];
+  const silent = [
+    ['a check, the projector a screen of its own', copies([listed(1, true), listed(7, false)], 'unset', ...probed)],
+    ['a check, no projector', copies([listed(1, true)], 'unset', ...probed)],
+    // The panel is in neither side of that mirror, and the check keeps to the panel.
+    ['a check, two projectors copying each other', copies([listed(1, true), listed(7, false), listed(9, false, 7)], 'unset', ...probed)],
+    ['a show, the projector mirrored', copies(mirrored, 'unset')],
+    ['a trial that asked for the wall', copies(mirrored, '1', ...probed)],
+  ];
+  const mute = warned.filter(([, g]) => !/on the projector too/.test(g ?? '') || !/Stop Mirroring/.test(g ?? '')), loud = silent.filter(([, g]) => g !== null);
+  check('a check that macOS copies onto the projector says so, and how to stop it; a launch with nothing to warn of says nothing', !mute.length && !loud.length,
+    mute.length || loud.length ? [...mute, ...loud].map(([name, g]) => `${name}: ${JSON.stringify(g)}`).join('; ') : `"${warned[0][1]}"`);
   const kept = [LAPTOP, { ...WALL, off: true }];
   // The projector as the main screen, the panel to its left: the panel's place still counts from the projector's top.
   const wallMain = { ...WALL, off: true, frame: { x: 0, y: 0, width: 1920, height: 1080 } };
@@ -422,9 +445,25 @@ export function judgeWindows(answer, { check, note }) {
   const wall = lone.find((d) => !d.builtIn) ?? lone[0];
   const first = w.menu?.menu?.[0]?.title ?? '(no menu)';
   const copied = (w.menu?.displays ?? []).some((d) => d.mirrors !== undefined);
+  // With the desks on an outside screen (a projector that came up as the main one, or a Mac
+  // whose only screen is a monitor) the line says that and names no screen (13-native-1j).
+  const outside = (w.menu?.displays ?? []).some((d) => d.id === w.menu.desksOn && !d.builtIn);
+  const sized = !!wall && (first.endsWith(`: ${wall.width} × ${wall.height} at ${Math.round(wall.hz)} Hz`) || (!wall.hz && first.endsWith(`: ${wall.width} × ${wall.height}`)));
   check('the Projector menu opens on what is plugged in',
-    copied ? /copy of this screen/.test(first) : wall ? first.endsWith(`: ${wall.width} × ${wall.height} at ${Math.round(wall.hz)} Hz`) || (!wall.hz && first.endsWith(`: ${wall.width} × ${wall.height}`)) : !!w.menu?.displays?.length && first === 'No projector found',
-    `"${first}"; ${w.menu?.displays?.length ?? 0} display(s), the desks on ${w.menu?.desksOn}`);
+    copied ? /copy of this screen/.test(first)
+      : wall?.builtIn ? outside && first === 'The controls are on the projector'
+        : wall ? sized
+          : !!w.menu?.displays?.length && first === (outside ? 'The controls are on the only screen' : 'No projector found'),
+    `"${first}"; ${w.menu?.displays?.length ?? 0} display(s), the desks on ${w.menu?.desksOn}${outside ? ', an outside screen' : ''}`);
+
+  // 13-native-1k in the app itself, not only its rule: the warning is said about 5 s after the menu
+  // is made, so every reading's notes are looked through (each holds the last 40 lines).
+  const shown = w.menu?.displays ?? [], panelShown = shown.find((d) => d.builtIn);
+  const onWall = copied && (!panelShown || panelShown.mirrors !== undefined || shown.some((d) => d.mirrors === panelShown.id));
+  const due = onWall && process.env.CHROMAGLASS_WALL !== '1';
+  const warning = [w.before, w.opened, w.filled, w.afterPush, w.closed, w.empty].flatMap((s) => s?.events ?? []).find((e) => /this check is on the projector too/.test(e));
+  check('this check says in its log when macOS copies it onto the projector, and only then', !!warning === due, warning ? `"${warning}"` : `nothing said; ${copied ? 'a mirror is up' : 'nothing is mirrored'}`);
+  if (!due) note('no mirror for this check to warn of, so only its silence was tried; mirror the displays and run it again to try the warning');
 
   const opened = w.opened?.projectors?.[0];
   const filled = w.filled?.projectors?.[0];

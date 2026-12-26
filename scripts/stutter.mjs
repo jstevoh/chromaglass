@@ -5,6 +5,7 @@
  *
  *   npm run stutter                       Poster, 1969, Classic and Neon Coral Reef, 180 s each
  *   npm run stutter -- --seconds 90 --looks poster-1969
+ *   npm run stutter -- --stamps scratch/stamps.json
  *
  * At sixty steps a second a frame of two steps is the liquid stopping for a
  * refresh and then jumping to catch up. The owner's Mac on main at fd20c71
@@ -40,6 +41,18 @@
  * On a loop that still counts steps from `Date.now()`, the second fails at
  * sixty steps whatever the governor does (14aa-2: 9.16 % of Poster's frames).
  *
+ * `--stamps FILE` also records the screen (PLAN.md 46e-2): a minute of an empty
+ * page's requestAnimationFrame stamps before the first look, then each look's
+ * own stamps and once-a-second readings, as JSON. `npm run rungs --
+ * --stamps=FILE` replays the governor on them, here or on any other machine,
+ * so the refreshes its bars are held on can be a panel's and not made up. The
+ * bars above are judged the same with or without it. The run is then in a
+ * window, because headless Chromium keeps a clock of its own at 60 Hz whatever
+ * the screen (16.6 ms on a 120 Hz panel, PLAN.md 47p-7c-2t-e), and a recording
+ * of that clock would look like a perfect screen. The file is written as each
+ * part is done, so a run stopped early keeps what it had; a screen that cannot
+ * be read ends the run there, before any look has had its three minutes.
+ *
  * Software WebGPU cannot answer this (a step costs it seconds): in a cloud
  * session the run is refused rather than passed.
  */
@@ -47,6 +60,11 @@ import { launchChromium, port } from './chromium.mjs';
 import { spawn } from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { readStamps, readingText } from './screenstamps.mjs';
+
+/** Seconds of the empty page: long enough for a rate a tenth of a hertz off nominal to be a whole refresh out several times over. Above the run below, which awaits before the module has finished loading. */
+export const SCREEN_S = 60;
 
 if (path.basename(process.argv[1] ?? '') === 'stutter.mjs') {
   const PORT = port(4361);
@@ -57,28 +75,41 @@ if (path.basename(process.argv[1] ?? '') === 'stutter.mjs') {
   const SECONDS = Number(arg('seconds', 180));
   const LOOKS = arg('looks', 'poster-1969,classic,neon-coral-reef').split(',');
   const OPENING_S = 10;
+  const STAMPS = arg('stamps', null);
+  if (STAMPS) mkdirSync(path.dirname(path.resolve(STAMPS)), { recursive: true });
 
   const chromium = await resolveChromium();
   if (!chromium) { console.error('playwright is not installed.'); process.exit(2); }
 
   const { stop } = await startPreviewServer(PORT);
 
-  const browser = await launchChromium(chromium);
+  const browser = await launchChromium(chromium, STAMPS ? { headless: false } : {});
   let failed = false;
   const verdict = (ok, what, detail) => {
     console.log(`  ${ok ? ' ok ' : 'FAIL'}  ${what} — ${detail}`);
     if (!ok) failed = true;
   };
 
+  const record = { headed: true, screen: null, looks: {} };
+  const keep = () => { if (STAMPS) writeFileSync(STAMPS, JSON.stringify(record)); };
+
   try {
-    for (const look of LOOKS) {
-      const { first, gpu, noGpu, ticks, moves, ladder } = await measureLookFrames(browser, PORT, look, { seconds: SECONDS, captureRaf: false });
+    if (STAMPS) {
+      record.screen = await recordScreen(browser);
+      keep();
+      const screen = readStamps(record.screen);
+      verdict(screen !== null, 'the screen was read', `${SCREEN_S} s of an empty page in a window: ${readingText(screen)}`);
+    }
+    for (const look of failed ? [] : LOOKS) {
+      const { first, gpu, noGpu, ticks, moves, ladder, stamps } = await measureLookFrames(browser, PORT, look, { seconds: SECONDS, captureRaf: STAMPS !== null });
       if (!first) { verdict(false, `${look}: the plate drew`, 'no frame in a minute'); continue; }
       if (noGpu) {
         console.error(`${look}: no hardware WebGPU here (${gpu?.label ?? 'none'}); this check needs a real GPU.`);
         failed = true;
         break;
       }
+      record.looks[look] = { stamps, ticks, moves };
+      keep();
 
       const last = ticks[ticks.length - 1];
       const opening = ticks.find((t) => t.at - first.at >= OPENING_S) ?? last;
@@ -124,6 +155,29 @@ if (path.basename(process.argv[1] ?? '') === 'stutter.mjs') {
     stop();
   }
   process.exit(failed ? 1 : 0);
+}
+
+/**
+ * The screen's refreshes as an empty page is told them: one small square that
+ * changes shade each frame, and nothing else. It changes because a page with
+ * nothing new to show is one a browser or a variable-rate panel may let idle,
+ * and the plate is never that; it is small so that what the stamps do is the
+ * screen's doing and not the page's.
+ */
+export async function recordScreen(browser, seconds = SCREEN_S) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await page.setContent('<body style="margin:0;background:#000"><div id="d" style="width:8px;height:8px"></div>');
+  const stamps = await page.evaluate((ms) => new Promise((done) => {
+    const out = [], square = document.getElementById('d');
+    const tick = (t) => {
+      out.push(t);
+      square.style.background = out.length % 2 ? '#111' : '#222';
+      if (t - out[0] < ms) requestAnimationFrame(tick); else done(out);
+    };
+    requestAnimationFrame(tick);
+  }), seconds * 1000);
+  await page.close();
+  return stamps;
 }
 
 export async function resolveChromium() {

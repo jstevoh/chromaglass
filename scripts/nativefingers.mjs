@@ -41,12 +41,22 @@
  *             only, counted into the same chords, replayed with the fingers' own stamps;
  *             on the closeup a pair is the camera and three are still Blow; a touch
  *             that began elsewhere is left alone; and the door closes with the last plate
+ *   trackpad  the pointer's press on the plate (PLAN 13-native-6b-4b): Swift hands it to
+ *             the helper's finger lane as it does a touch, under the page's own id for the
+ *             mouse, so its moves reach the plate while the page is busy; what the page
+ *             keeps for itself (a hover, an Alt-drag, a button) still never plays, and a
+ *             second press that overtakes the page's account of the first draws no line
+ *             from one to the other
  */
-import { attachPointer, GRAB_TILT_FULL, GRAB_TILT_DEAD } from '../src/engine/pointer.ts';
+import { readFileSync } from 'node:fs';
+import { attachPointer, attachPagePointer, GRAB_TILT_FULL, GRAB_TILT_DEAD } from '../src/engine/pointer.ts';
 import { takeFingers, fingersBusy, chordOf, CHORD_MS, MOUSE_HUSH_MS, fingerStats } from '../src/engine/nativeFingers.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { makeInbox } from '../src/engine/inbox.ts';
 import { makeHandTilt, tipPlate, PHONE_X, PHONE_Y } from '../src/lib/handTilt.ts';
+import { makeFingerLane } from '../src/engine/fingerLane.ts';
+import { MOUSE_HAND } from '../src/engine/hands.ts';
+import { GRID_SIZE } from '../src/sim/constants.ts';
 
 let fails = 0;
 const check = (name, ok, detail = '') => {
@@ -327,8 +337,41 @@ RECT.left = 0; RECT.right = 800;
 await sleep(600);
 check('region: sent again when the plate moved', regions.length === 2 && regions[1] === JSON.stringify([{ x: 0, y: 50, w: 800, h: 600 }]), regions.slice(1).join(' '));
 
+// ── the plate goes from under a hand: a new canvas after a graphics crash, or the page closing the plate (PLAN 54r-4g) ──
+// The fingers' lift reaches nobody once the listeners are off, so what a hand was lent has to come back with them.
+await sleep(MOUSE_HUSH_MS + 20);
+refs.activeToolRef.current = 'pour';
+send('start', [90, 300, 300], [91, 360, 300], [92, 420, 300]);
+await sleep(CHORD_MS + 20);
+const lentAtDetach = refs.activeToolRef.current;
 pointer.detach();
 check('detach: the listener is taken off the bridge with the last plate', listener === null);
+check('detach: a chord on the glass gives the selected tool back', lentAtDetach === 'blow' && refs.activeToolRef.current === 'pour', `${lentAtDetach}, then ${refs.activeToolRef.current}`);
+{
+  refs.activeToolRef.current = 'pour';
+  const second = attachPointer(canvas, refs);
+  send('start', [93, 300, 300], [94, 360, 300]);
+  await sleep(CHORD_MS + 20);
+  refs.activeToolRef.current = 'magnet';
+  second.detach();
+  check('detach: but not over a tool picked meanwhile', refs.activeToolRef.current === 'magnet', refs.activeToolRef.current);
+  refs.activeToolRef.current = 'pour';
+}
+{
+  spun.length = 0;
+  const third = attachPointer(canvas, refs);
+  send('start', ...[0, 1, 2, 3, 4].map((i) => [100 + i, 300 + 50 * i, 300]));
+  await sleep(CHORD_MS + 20);
+  send('move', ...[0, 1, 2, 3, 4].map((i) => [100 + i, 420 + 50 * i, 300]));
+  const took = spun.some((s) => s[0] === 'down') && !spun.some((s) => s[0] === 'up');
+  const tipped = refs.externalTiltRef.current.x;
+  third.detach();
+  check('detach: a grab lets the dish go', took && spun.at(-1)?.[0] === 'up', spun.map((s) => s[0]).join(' '));
+  check('detach: and sets it down level', tipped !== 0 && refs.externalTiltRef.current.x === 0, `tipped ${tipped}, then ${refs.externalTiltRef.current.x}`);
+  spun.length = 0;
+  attachPointer(canvas, refs).detach();
+  check('detach: with no hand on the glass nothing is let go', spun.length === 0, spun.map((s) => s[0]).join(' '));
+}
 
 // ── elsewhere: Electron, whose bridge has the member, inert; and no bridge at all ──
 {
@@ -482,6 +525,246 @@ check('detach: the listener is taken off the bridge with the last plate', listen
 
   pg.detach();
   check('phone: the door closes with the last plate', heard.length === 0, heard.map((h) => h.type).join());
+}
+
+// ── trackpad ──
+/*
+  The pointer's press, both ways at once (PLAN 13-native-6b-4b). The real page pointer
+  hears the mouse events and its samples wait in `post` until `pageRuns()` delivers them,
+  which is a page busy with its own work (`pageRuns(n)` delivers the first n only, a page
+  part of the way through its account); `app()` is what MousePress.swift has Swift write
+  straight to the helper. Both go into the real finger lane, and `plate` is what the
+  engine's hands are handed, in order. The Swift side's own decisions (which presses are
+  the plate's) are asked of the real Swift by `npm run macshell -- --core`.
+*/
+{
+  await sleep(MOUSE_HUSH_MS + 20);
+  const SHOT = { cx: 0.5, cy: 0.5, zoom: 1.4, turns: [0, 0], layer1View: { zoom: 1, dx: 0, dy: 0 } };
+  const CLOCK = { now: 1000, origin: 0, pageOrigin: 0 };
+  const rig = () => {
+    const mouse = new Canvas();
+    const post = [], plate = [];
+    const lane = makeFingerLane();
+    const st = { ...DEFAULT_SETTINGS };
+    const view = {
+      shot: () => ({ cx: SHOT.cx, cy: SHOT.cy, zoom: SHOT.zoom }), turn: () => 0, layer1View: () => SHOT.layer1View,
+      settings: () => st, layer: () => 0, tool: () => 'pour', size: () => ({ width: 800, height: 600 }),
+      boxed: () => false, aim: () => () => {}, pinchZoom: () => null,
+    };
+    const page = attachPagePointer(mouse, view, { hand: (h) => post.push(h), lend() {}, cover() {} },
+      { pinchRef: box(null), aimDragRef: box(null), aimProbeRef: box({ downs: 0, altDowns: 0, aims: 0, zoom: 1, hasAim: false }) });
+    lane.map(page.fingerMap());
+    const say = (type, x, y, more = {}) => Object.assign(new Event(type, { cancelable: true }), { clientX: x, clientY: y, movementX: 0, movementY: 0, altKey: false, ...more });
+    return {
+      lane, plate, post, page,
+      mouse: (type, x, y, more) => (type === 'mouseup' ? win : mouse).dispatchEvent(say(type, x, y, more)),
+      app: (phase, x, y) => plate.push(...lane.swift({ type: 'fingers', phase, fingers: [{ id: MOUSE_HAND, x, y }] }, SHOT, CLOCK)),
+      pageRuns: (n = post.length) => plate.push(...lane.page(post.splice(0, n), CLOCK)),
+    };
+  };
+  const phases = (list) => list.map((h) => h.phase).join(' ');
+  // The longest line laid within one press, in cells of the plate: from each point of a press to the next.
+  const longest = (list) => {
+    let from = null, far = 0;
+    for (const h of list) {
+      if (h.phase === 'down') from = h;
+      else if (h.phase === 'move' && from) { far = Math.max(far, Math.hypot(h.x - from.x, h.y - from.y) * GRID_SIZE); from = h; }
+      else if (h.phase === 'up' || h.phase === 'cancel') from = null;
+    }
+    return far;
+  };
+
+  // A drag of eight moves the page is too busy to pass on: without the app's half, and with it.
+  const drag = (withApp) => {
+    const r = rig();
+    r.mouse('mousedown', 300, 300); if (withApp) r.app('start', 300, 300);
+    r.pageRuns();
+    const before = r.plate.length;
+    for (let i = 1; i <= 8; i++) { r.mouse('mousemove', 300 + 20 * i, 300); if (withApp) r.app('move', 300 + 20 * i, 300); }
+    const during = r.plate.slice(before);
+    if (withApp) r.app('end', 460, 300);
+    r.mouse('mouseup', 460, 300);
+    r.pageRuns();
+    const at = r.page.plateAt(460, 300);
+    r.page.detach?.();
+    return { during, all: r.plate, at };
+  };
+  const slow = drag(false), fast = drag(true);
+  check('trackpad: while the page is busy the press still moves on the plate', slow.during.length === 0 && fast.during.length === 8 && fast.during.every((h) => h.phase === 'move' && h.id === MOUSE_HAND),
+    `${slow.during.length} of 8 moves by the page's path alone, ${fast.during.length} of 8 with the app's`);
+  const end = fast.during[7] ?? { x: NaN, y: NaN };
+  const off = Math.hypot(end.x - fast.at.x, end.y - fast.at.y) * GRID_SIZE;
+  check('trackpad: and lands where the page would have put it', off < 1e-6, `${off.toExponential(1)} cells off`);
+  check('trackpad: one press, one let-go, no move after it', fast.all.filter((h) => h.phase === 'down').length === 1 && fast.all.filter((h) => h.phase === 'up').length === 1 && fast.all[fast.all.length - 1].phase === 'up', phases(fast.all));
+
+  // The pointer over the plate with nothing pressed is the page's, before a press and after it.
+  {
+    const r = rig();
+    r.mouse('mousemove', 200, 200); r.pageRuns();
+    r.mouse('mousedown', 200, 200); r.app('start', 200, 200); r.pageRuns();
+    r.app('end', 200, 200); r.mouse('mouseup', 200, 200); r.pageRuns();
+    const n = r.plate.length;
+    r.mouse('mousemove', 240, 200); r.pageRuns();
+    check('trackpad: a hover is still the page\'s, before a press and after one', r.plate[0]?.phase === 'move' && r.plate.length === n + 1 && r.plate[n].phase === 'move', phases(r.plate));
+    r.page.detach?.();
+  }
+
+  // Alt and drag aims the camera: the page keeps the press, so the lane may hold it but never plays it.
+  {
+    const r = rig();
+    r.mouse('mousedown', 300, 300, { altKey: true }); r.app('start', 300, 300); r.pageRuns();
+    r.mouse('mousemove', 340, 300, { altKey: true }); r.app('move', 340, 300); r.pageRuns();
+    r.app('end', 340, 300); r.mouse('mouseup', 340, 300, { altKey: true }); r.pageRuns();
+    check('trackpad: a press the page keeps for the camera never plays', r.plate.length === 0, phases(r.plate) || 'nothing');
+    // And the lane is not left holding the id: the next press plays, and the one after it is quick again.
+    r.mouse('mousedown', 300, 300); r.app('start', 300, 300); r.pageRuns();
+    r.app('end', 300, 300); r.mouse('mouseup', 300, 300); r.pageRuns();
+    const next = phases(r.plate).replace(/ move/g, '');
+    r.plate.length = 0;
+    r.mouse('mousedown', 300, 300); r.app('start', 300, 300); r.pageRuns();
+    const n = r.plate.length;
+    r.app('move', 320, 300);
+    check('trackpad: the press after it plays, and the one after that is quick again', next === 'down up' && r.plate.length === n + 1, `${next}; ${r.plate.length - n} of 1 move at once`);
+    r.page.detach?.();
+  }
+
+  // A click on a button over the plate: the app sees a press inside the plate's box, the page's canvas hears nothing.
+  {
+    const r = rig();
+    r.app('start', 300, 300); r.app('move', 320, 300); r.pageRuns(); r.app('move', 340, 300); r.app('end', 340, 300);
+    r.pageRuns();
+    check('trackpad: a press the page never speaks of never plays', r.plate.length === 0, phases(r.plate) || 'nothing');
+    r.page.detach?.();
+  }
+
+  // Moved before the page has said it is a hand: the plate is given where the press is by then, right behind the down.
+  {
+    const r = rig();
+    r.mouse('mousedown', 300, 300); r.app('start', 300, 300); r.app('move', 360, 300);
+    r.pageRuns();
+    const want = r.page.plateAt(360, 300), got = r.plate[1] ?? { x: NaN, y: NaN };
+    const out = Math.hypot(got.x - want.x, got.y - want.y) * GRID_SIZE;
+    check('trackpad: moved before the page spoke, it is put there as the press lands', phases(r.plate) === 'down move' && out < 1e-6, `${phases(r.plate)}, ${out.toExponential(1)} cells off`);
+    // Fingers landing on the glass now cancel it (MousePress.swift): the plate is told so, once.
+    r.app('cancel', 360, 300); r.mouse('mouseup', 360, 300); r.pageRuns();
+    check('trackpad: cancelled by the app, the plate hears a cancel and not a let-go', phases(r.plate) === 'down move cancel', phases(r.plate));
+    r.page.detach?.();
+  }
+
+  // Two quick clicks 300 px apart, both over before the page has spoken of either.
+  {
+    const r = rig();
+    for (const x of [250, 550]) { r.mouse('mousedown', x, 300); r.app('start', x, 300); r.app('end', x, 300); r.mouse('mouseup', x, 300); }
+    r.pageRuns();
+    check('trackpad: two quick clicks while the page is busy are two clicks, with no line between them', longest(r.plate) < 1 && phases(r.plate).replace(/ move/g, '') === 'down up down up',
+      `longest line ${longest(r.plate).toFixed(1)} cells; ${phases(r.plate)}`);
+    r.page.detach?.();
+  }
+  /*
+    The second press held down and still pressed when the page catches up. A touch has a new
+    id every time it lands; the pointer's is the same every press, so the second press's
+    place, held for the page's word, was claimed by the page's word about the first: a line
+    from one to the other.
+  */
+  {
+    const r = rig();
+    r.mouse('mousedown', 250, 300); r.app('start', 250, 300); r.app('end', 250, 300); r.mouse('mouseup', 250, 300);
+    r.mouse('mousedown', 550, 300); r.app('start', 550, 300);
+    r.mouse('mousemove', 556, 300); r.app('move', 556, 300);
+    r.pageRuns();
+    const step = 6 / 800 * GRID_SIZE * 2;
+    check('trackpad: nor does a drag begun before the page has let the first click go', longest(r.plate) < step && r.plate.filter((h) => h.phase === 'down').length === 2, `longest line ${longest(r.plate).toFixed(1)} cells, bar ${step.toFixed(1)}; ${phases(r.plate)}`);
+    r.page.detach?.();
+  }
+  /*
+    And with the page part of the way through: it has let the first click go, so the id looks
+    free, but its down for the second is still to come when the third press begins. The third
+    must not be claimed by the second's down.
+  */
+  {
+    const r = rig();
+    for (const x of [250, 400]) { r.mouse('mousedown', x, 300); r.app('start', x, 300); r.app('end', x, 300); r.mouse('mouseup', x, 300); }
+    r.pageRuns(r.post.findIndex((h) => h.phase === 'up') + 1);
+    const begun = phases(r.plate).replace(/ move/g, '');
+    r.mouse('mousedown', 550, 300); r.app('start', 550, 300);
+    r.mouse('mousemove', 556, 300); r.app('move', 556, 300);
+    r.pageRuns();
+    r.app('end', 556, 300); r.mouse('mouseup', 556, 300); r.pageRuns();
+    const step = 6 / 800 * GRID_SIZE * 2;
+    check('trackpad: nor does a third press begun with the page one click behind', begun === 'down up' && longest(r.plate) < step && phases(r.plate).replace(/ move/g, '') === 'down up down up down up', `longest line ${longest(r.plate).toFixed(1)} cells, bar ${step.toFixed(1)}; ${phases(r.plate)}`);
+    r.page.detach?.();
+  }
+  // The first press let go by the app, the second begun, and only then the page's late moves of the first.
+  {
+    const r = rig();
+    r.mouse('mousedown', 250, 300); r.app('start', 250, 300); r.pageRuns();
+    r.mouse('mousemove', 260, 300); r.app('move', 260, 300);
+    r.app('end', 260, 300); r.mouse('mouseup', 260, 300);
+    const n = r.plate.length;
+    r.app('start', 550, 300);
+    r.pageRuns();
+    check('trackpad: the page\'s late account of a press already let go moves nothing', r.plate.length === n, phases(r.plate.slice(n)) || 'nothing');
+    r.mouse('mousedown', 550, 300); r.pageRuns();
+    r.mouse('mouseup', 550, 300); r.app('end', 550, 300); r.pageRuns();
+    check('trackpad: and the press begun meanwhile still plays, let go once', phases(r.plate.slice(n)).replace(/ move/g, '') === 'down up', phases(r.plate.slice(n)));
+    r.page.detach?.();
+  }
+
+  /*
+    The Swift side, which cannot build here: that Fingers.swift hears the press and that what
+    it does with it is the half above. Read with the comments out. `seam` answers which of the
+    needs a text fails, and each control is the real text with one of them broken.
+  */
+  const bare = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+  const read = (f) => { try { return bare(readFileSync(f, 'utf8')); } catch { return ''; } }; // a missing file fails its needs below
+  const files = {
+    fingers: read('mac/Sources/ChromaGlassNative/Fingers.swift'),
+    core: read('mac/Sources/ChromaGlassShellCore/MousePress.swift'),
+    window: read('mac/Sources/ChromaGlassNative/ShowWindow.swift'),
+  };
+  const seam = ({ fingers, core, window: shows }) => {
+    const func = (name) => fingers.match(new RegExp(`func ${name}\\([\\s\\S]*?\\{\\n([\\s\\S]*?)\\n    \\}`))?.[1] ?? '';
+    const pressed = func('pressed'), watchPointer = func('watchPointer'), straight = func('straight');
+    const watch = watchPointer.match(/if on, watching == nil \{\s*watching = NSEvent\.addLocalMonitorForEvents\(matching: \[([^\]]*)\]\) \{([\s\S]*?)\n            \}/) ?? ['', '', ''];
+    const needs = {
+      'the page\'s id for the mouse': Number(core.match(/static let id = (-?\d+)/)?.[1]) === MOUSE_HAND && /id: MousePress\.id/.test(pressed),
+      'watches while the page has a plate': /\n        watchPointer\(!next\.isEmpty\)/.test(func('setRegion')),
+      'hears down, drag and up': ['leftMouseDown', 'leftMouseDragged', 'leftMouseUp'].every((k) => watch[1].includes(`.${k}`)),
+      'reads each event': /self\?\.pressed\(event\)/.test(watch[2]),
+      'hands every event on to the page': /return event\s*$/.test(watch[2]) && (watch[2].match(/\breturn\b/g) ?? []).length === 1,
+      'its own window\'s only': /event\.window === web\.window/.test(pressed),
+      'each event as what it is': /event\.type == \.leftMouseDown \? \.down : event\.type == \.leftMouseUp \? \.up : \.drag/.test(pressed),
+      'on the plate, by the page\'s region': /onPlate: region\.contains\(x: x, y: y\)/.test(pressed),
+      'Option is the camera\'s': /option: event\.modifierFlags\.contains\(\.option\)/.test(pressed),
+      'fingers on the glass come first': /fingers: !taken\.isEmpty\)/.test(pressed),
+      'measured from the top, as the page measures': /web\.convert\(event\.locationInWindow, from: nil\)/.test(pressed) && /y = FingerRegion\.topDown\(y: Double\(at\.y\), height: Double\(web\.bounds\.height\), flipped: web\.isFlipped\)/.test(pressed),
+      'straight to the helper, never to the page twice': /straight\(FingerRegion\.batch\(phase: phase, fingers: \[\(id: MousePress\.id, x: x, y: y\)\]\), direct\)/.test(pressed) && /\n        direct\(line\)/.test(straight) && !/evaluateJavaScript|Bridge\.emit/.test(pressed + straight),
+      'the window gives it the way to the helper': /fingers\.direct = \{/.test(shows),
+      'stops watching when the plate goes, and when it does': /!on, let token = watching \{\s*NSEvent\.removeMonitor\(token\)/.test(watchPointer) && /deinit \{[^\n]*removeMonitor/.test(fingers),
+    };
+    return Object.keys(needs).filter((k) => !needs[k]);
+  };
+  const short = seam(files);
+  check('trackpad: Fingers.swift hears the press and hands it to the helper', short.length === 0, short.length ? `missing: ${short.join('; ')}` : 'fourteen seams');
+  const wrongs = [
+    ['core', 'static let id = -1', 'static let id = -2'],
+    ['fingers', '        watchPointer(!next.isEmpty)', ''],
+    ['fingers', 'watchPointer(!next.isEmpty)', 'watchPointer(next.isEmpty)'],
+    ['fingers', '.leftMouseDragged', '.mouseMoved'],
+    ['fingers', 'self?.pressed(event)', ''],
+    ['fingers', 'return event', 'return nil'],
+    ['fingers', 'event.window === web.window', 'true'],
+    ['fingers', '== .leftMouseUp ? .up : .drag', '== .leftMouseUp ? .drag : .up'],
+    ['fingers', 'onPlate: region.contains(x: x, y: y)', 'onPlate: true'],
+    ['fingers', 'option: event.modifierFlags.contains(.option)', 'option: false'],
+    ['fingers', 'fingers: !taken.isEmpty', 'fingers: taken.isEmpty'],
+    ['fingers', 'y = FingerRegion.topDown(y: Double(at.y), height: Double(web.bounds.height), flipped: web.isFlipped)', 'y = Double(at.y)'],
+    ['fingers', '        direct(line)', ''],
+    ['fingers', 'NSEvent.removeMonitor(token)', ''],
+    ['window', 'fingers.direct = {', 'let unused = {'],
+  ];
+  const seen = wrongs.map(([f, was, is]) => (files[f].includes(was) ? seam({ ...files, [f]: files[f].replace(was, is) }).length : 0));
+  check('trackpad: control, each of fifteen ways to break the seams is seen', short.length === 0 && seen.every((n) => n === 1), seen.join(' '));
 }
 
 console.log(fails ? `\n${fails} FAIL` : '\nall ok');

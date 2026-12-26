@@ -42,16 +42,34 @@ const OTHER_TTL = 4500;
 /** The cache-flush bit on the class of a record only this host answers for. */
 const FLUSH = 0x8000;
 
-/** The IPv4 addresses a TV on the same network can reach: no loopback, no link-local. */
+/** An address one end of a link gave itself, because nobody there hands them out. */
+const selfGiven = (ip) => ip.startsWith('169.254.');
+
+/**
+ * The IPv4 addresses the advert goes out on: every network this machine is on,
+ * loopback left out. Self-given ones (169.254.x.x) are in it since 2026-12-25:
+ * a USB-C cable between the laptop and an iPad has nothing else, so leaving
+ * them out, as this did while only TVs asked, meant silence on the cable.
+ */
 export function lanAddresses4(list = networkInterfaces) {
   const out = [];
   for (const addrs of Object.values(list() ?? {})) {
     for (const a of addrs ?? []) {
-      if ((a.family === 'IPv4' || a.family === 4) && !a.internal && !a.address.startsWith('169.254.')) out.push(a.address);
+      if ((a.family === 'IPv4' || a.family === 4) && !a.internal) out.push(a.address);
     }
   }
   return out;
 }
+
+/**
+ * Which of our addresses to give somebody on the link that `ip` belongs to. A
+ * self-given address means something only between the two ends of its own link
+ * (RFC 3927 §2.7 says to tell nobody else), and a TV on the Wi-Fi handed the
+ * cable's would try it and wait out a timeout. So the cable hears the cable's
+ * address and no other, and every other network hears what it always heard.
+ */
+export const addressesFor = (ip, all) =>
+  selfGiven(ip) ? all.filter((a) => a === ip) : all.filter((a) => !selfGiven(a));
 
 // ── The wire ────────────────────────────────────────────────────────────
 
@@ -170,18 +188,18 @@ export function instanceLabel(hostname) {
  * throws: a network with no multicast, or a port the system will not share,
  * leaves the show server as it was, with a line in the log.
  */
-export function advertise({ port, id, name, txt = {}, addresses = lanAddresses4, log = console.log }) {
+export function advertise({ port, id, name, txt = {}, addresses = lanAddresses4, log = console.log, open = dgram.createSocket, everyMs = 5000 }) {
   const instance = `${name}.${SERVICE_TYPE}`;
   const host = `chromaglass-${String(id).slice(0, 8)}.local`;
   const text = { v: '1', id, path: '/tv', ...txt };
-  const records = (ttlScale = 1) => {
+  const records = (ttlScale = 1, ips = addresses()) => {
     const ttl = (t) => Math.round(t * ttlScale);
     return {
       ptr: { name: SERVICE_TYPE, type: T.PTR, ttl: ttl(OTHER_TTL), data: rdata.ptr(instance) },
       services: { name: SERVICES, type: T.PTR, ttl: ttl(OTHER_TTL), data: rdata.ptr(SERVICE_TYPE) },
       srv: { name: instance, type: T.SRV, cls: 1 | FLUSH, ttl: ttl(HOST_TTL), data: rdata.srv(port, host) },
       txt: { name: instance, type: T.TXT, cls: 1 | FLUSH, ttl: ttl(OTHER_TTL), data: rdata.txt(text) },
-      a: addresses().map((ip) => ({ name: host, type: T.A, cls: 1 | FLUSH, ttl: ttl(HOST_TTL), data: rdata.a(ip) })),
+      a: ips.map((ip) => ({ name: host, type: T.A, cls: 1 | FLUSH, ttl: ttl(HOST_TTL), data: rdata.a(ip) })),
     };
   };
 
@@ -190,18 +208,31 @@ export function advertise({ port, id, name, txt = {}, addresses = lanAddresses4,
   const joined = new Set();
   const timers = [];
   const join = () => {
-    for (const ip of addresses()) {
-      if (joined.has(ip)) continue;
-      try { socket.addMembership(MDNS_ADDRESS, ip); joined.add(ip); } catch { /* not a multicast interface */ }
-    }
-  };
-  /** Multicast out of every interface, so a Mac on Wi-Fi and Ethernet is found on both. */
-  const multicast = (packet) => {
     const ips = addresses();
-    if (ips.length === 0) { socket.send(packet, MDNS_PORT, MDNS_ADDRESS, () => {}); return; }
+    let changed = false;
+    // A pulled cable takes its membership with it, and may come back with the
+    // same address: one that is gone is forgotten, or it would never be joined again.
+    for (const ip of joined) {
+      if (ips.includes(ip)) continue;
+      joined.delete(ip);
+      try { socket.dropMembership(MDNS_ADDRESS, ip); } catch { /* went with its link */ }
+    }
+    for (const ip of ips) {
+      if (joined.has(ip)) continue;
+      try { socket.addMembership(MDNS_ADDRESS, ip); joined.add(ip); changed = true; } catch { /* not a multicast interface */ }
+    }
+    return changed;
+  };
+  /**
+   * Multicast out of every interface, so a Mac on Wi-Fi and Ethernet is found on
+   * both. `say` makes the packet from the addresses that link may be told.
+   */
+  const multicast = (say) => {
+    const ips = addresses();
+    if (ips.length === 0) { socket.send(say([]), MDNS_PORT, MDNS_ADDRESS, () => {}); return; }
     for (const ip of ips) {
       try { socket.setMulticastInterface(ip); } catch { continue; }
-      socket.send(packet, MDNS_PORT, MDNS_ADDRESS, () => {});
+      socket.send(say(addressesFor(ip, ips)), MDNS_PORT, MDNS_ADDRESS, () => {});
     }
   };
 
@@ -237,25 +268,30 @@ export function advertise({ port, id, name, txt = {}, addresses = lanAddresses4,
     // (RFC 6762 §6.7): answered to that port, with its id and question, and
     // TTLs of ten seconds. The check asks this way; NsdManager does not.
     const legacy = from.port !== MDNS_PORT;
-    const r = records(legacy ? 10 / HOST_TTL : 1);
-    const { answers, additionals } = answer(m.questions, r);
-    if (answers.length === 0) return;
+    const says = (ips) => answer(m.questions, records(legacy ? 10 / HOST_TTL : 1, ips));
+    if (says(addresses()).answers.length === 0) return;
     if (legacy) {
+      // Asked from a self-given address, the asker is on one of the links that
+      // have them; which one a socket is not told, so it gets them all.
+      const all = addresses();
+      const { answers, additionals } = says(all.filter((a) => selfGiven(a) === selfGiven(from.address)));
       const fix = (rec) => ({ ...rec, cls: 1, ttl: Math.min(rec.ttl, 10) });
       socket.send(encodeMessage({ id: m.id, flags: 0x8400, questions: m.questions, answers: answers.map(fix), additionals: additionals.map(fix) }), from.port, from.address, () => {});
     } else {
-      multicast(encodeMessage({ flags: 0x8400, answers, additionals }));
+      multicast((ips) => encodeMessage({ flags: 0x8400, ...says(ips) }));
     }
   };
 
   /** Unsolicited: everything at once, so a TV already looking sees the Mac arrive (RFC 6762 §8.3). */
   const announce = (scale = 1) => {
-    const r = records(scale);
-    multicast(encodeMessage({ flags: 0x8400, answers: [r.ptr, r.srv, r.txt, ...r.a] }));
+    multicast((ips) => {
+      const r = records(scale, ips);
+      return encodeMessage({ flags: 0x8400, answers: [r.ptr, r.srv, r.txt, ...r.a] });
+    });
   };
 
   try {
-    socket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+    socket = open({ type: 'udp4', reuseAddr: true });
     socket.on('error', (err) => { log(`  Bonjour advert stopped: ${err.message}`); try { socket.close(); } catch { /* closed */ } stopped = true; });
     socket.on('message', onMessage);
     socket.bind(MDNS_PORT, () => {
@@ -264,8 +300,10 @@ export function advertise({ port, id, name, txt = {}, addresses = lanAddresses4,
       announce();
       timers.push(setTimeout(() => announce(), 1000), setTimeout(() => announce(), 3000));
       // A Mac that moves to another network (or wakes on one) joins it here,
-      // and says so; the A records are read fresh at every answer.
-      const watch = setInterval(() => { const before = joined.size; join(); if (joined.size !== before) announce(); }, 30_000);
+      // and says so; the A records are read fresh at every answer. Every five
+      // seconds, not thirty: a cable plugged in mid-show is somebody waiting,
+      // and a look at the interface list costs microseconds.
+      const watch = setInterval(() => { if (join()) announce(); }, everyMs);
       timers.push(watch);
       for (const t of timers) t.unref?.();
     });

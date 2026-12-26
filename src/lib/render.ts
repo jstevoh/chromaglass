@@ -517,12 +517,16 @@ export class RenderEncoder {
    * Resolves once the encoder has room for the next, so a render never runs
    * further ahead of the encoder than a few frames, and never holds more
    * than that in memory.
+   *
+   * `make` may answer with a promise (PLAN 50d-5c-2): a plate in a worker
+   * draws the frame on its own thread and sends it back, so the frame is
+   * awaited here. On one thread the await is of the frame itself.
    */
-  async addFrame(make: (timestampUs: number, durationUs: number) => VideoFrame, key = false): Promise<void> {
+  async addFrame(make: (timestampUs: number, durationUs: number) => VideoFrame | Promise<VideoFrame>, key = false): Promise<void> {
     this.check();
     const { fps, keySeconds = 2, hashFrames } = this.opts;
     const { timestampUs, durationUs } = frameTiming(this.frames, fps);
-    const frame = make(timestampUs, durationUs);
+    const frame = await make(timestampUs, durationUs);
     try {
       if (hashFrames) this.frameHashes.push(await hashVideoFrame(frame));
       // `key`: a keyframe here as well as every `keySeconds` (a loop's last frame, loopRender.ts says why).

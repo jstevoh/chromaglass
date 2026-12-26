@@ -97,6 +97,7 @@ a post sees them in the first minute.
     are fixed and there are first buyers' words to quote.
   - *D+21 on*: the cadence (37j), and 37l's first four-week read.
   - 2026-12-24, #2097: its video was to be cut from the launch show's recording. The owner said on   2026-12-24 that the launch show of 01-19 is in person too, not streamed. Whether it is filmed   for this video still waits on his word.
+  - 2026-12-24, #2332: its video was to be cut from the launch show's recording. The owner said on   2026-12-24 that the launch show of 01-19 is in person too, not streamed. Whether it is filmed   for this video still waits on his word.
 - **37g. Show HN.** *(S; Claude drafts, owner posts.)* "Show HN: ChromaGlass, a WebGPU
   fluid simulator you play as a liquid light show". The first comment, by the owner, says
   how the plate works (a Hele-Shaw cell, the lamp through the dye, the real ferrofluid
@@ -140,6 +141,7 @@ a post sees them in the first minute.
   (never this repository). After four weeks, the owner keeps the two channels with the most
   purchases per hour of the owner's time and drops the rest.
   - 2026-12-24, #2097: group B, the sales and marketing pages, out of the set until the shows are   played: 37l, 55-33, 55-34, 34a-7c, 34a-7e, 34a-7h and 34a-7i-2.
+  - 2026-12-24, #2332: group B, the sales and marketing pages, out of the set until the shows are   played: 37l, 55-33, 55-34, 34a-7c, 34a-7e, 34a-7h and 34a-7i-2.
 - **37m. A launch offer.** *(owner's call.)* Either none (the price is already pay-once,
   and the landing page says free for good, not a trial) or a code for the first two weeks,
   one code per channel so 37l can count it (for example `HN`, `REDDIT`, `PH`). The store
@@ -529,6 +531,7 @@ rest is routine and the owner's calls.
       - 2026-12-22, #1937: Checked against `origin/main` (`ef82e313d`) and PR #827 (`37x-10m`, which left `37x-10n` open "when the owner is sure the ink is not coming back"); no open PR touches it.   - `inkTitleColor`, `inkTitleSize`, `inkTitleY` and `inkTitleSweep` remain in `src/types.ts`, `src/lib/lookFade.ts`, `src/lib/drift.ts`, `src/lib/deskPins.ts`, `src/lib/sanitizeSettings.ts`, `src/lib/inkTitleRun.ts`, `server/assistant-room-keys.json`, `scripts/panel.mjs` (`KNOWN`), `scripts/sanitize.mjs` (`FREE_FORM`) and `scripts/inktitle.mjs` (`KEYS` / `setting`). `inkTitle` itself remains the Song titles toggle (`src/components/phone/PhoneInkTitle.tsx`, `src/components/settings/StageSections.tsx`).   - Tracked in `docs/plan/needs/37x-10n-dormant-ink-settings.md`.
       - 2026-12-22, #2006: Checked against `origin/main` (`ef82e313d`) and PR #827 (`37x-10m`, which left `37x-10n` open "when the owner is sure the ink is not coming back"); no open PR touches it.   - `inkTitleColor`, `inkTitleSize`, `inkTitleY` and `inkTitleSweep` remain in `src/types.ts`, `src/lib/lookFade.ts`, `src/lib/drift.ts`, `src/lib/deskPins.ts`, `src/lib/sanitizeSettings.ts`, `src/lib/inkTitleRun.ts`, `server/assistant-room-keys.json`, `scripts/panel.mjs` (`KNOWN`), `scripts/sanitize.mjs` (`FREE_FORM`) and `scripts/inktitle.mjs` (`KEYS` / `setting`). `inkTitle` itself remains the Song titles toggle (`src/components/phone/PhoneInkTitle.tsx`, `src/components/settings/StageSections.tsx`).   - Tracked in `docs/plan/needs/37x-10n-dormant-ink-settings.md`.
       - 2026-12-22, #2097: Checked against `origin/main` (`ef82e313d`) and PR #827 (`37x-10m`, which left `37x-10n` open "when the owner is sure the ink is not coming back"); no open PR touches it.   - `inkTitleColor`, `inkTitleSize`, `inkTitleY` and `inkTitleSweep` remain in `src/types.ts`, `src/lib/lookFade.ts`, `src/lib/drift.ts`, `src/lib/deskPins.ts`, `src/lib/sanitizeSettings.ts`, `src/lib/inkTitleRun.ts`, `server/assistant-room-keys.json`, `scripts/panel.mjs` (`KNOWN`), `scripts/sanitize.mjs` (`FREE_FORM`) and `scripts/inktitle.mjs` (`KEYS` / `setting`). `inkTitle` itself remains the Song titles toggle (`src/components/phone/PhoneInkTitle.tsx`, `src/components/settings/StageSections.tsx`).   - Tracked in `docs/plan/needs/37x-10n-dormant-ink-settings.md`.
+      - 2026-12-22, #2332: Checked against `origin/main` (`ef82e313d`) and PR #827 (`37x-10m`, which left `37x-10n` open "when the owner is sure the ink is not coming back"); no open PR touches it.   - `inkTitleColor`, `inkTitleSize`, `inkTitleY` and `inkTitleSweep` remain in `src/types.ts`, `src/lib/lookFade.ts`, `src/lib/drift.ts`, `src/lib/deskPins.ts`, `src/lib/sanitizeSettings.ts`, `src/lib/inkTitleRun.ts`, `server/assistant-room-keys.json`, `scripts/panel.mjs` (`KNOWN`), `scripts/sanitize.mjs` (`FREE_FORM`) and `scripts/inktitle.mjs` (`KEYS` / `setting`). `inkTitle` itself remains the Song titles toggle (`src/components/phone/PhoneInkTitle.tsx`, `src/components/settings/StageSections.tsx`).   - Tracked in `docs/plan/needs/37x-10n-dormant-ink-settings.md`.
   - **37x-10b. The title from the album's queue.** *(S, after 37x-10.)* As above: the
     show's own track list and its clock, so the caption goes up on the song's first beat.
   - **37x-10c. Words poured from the phone, the show server and the assistant.**
@@ -581,11 +584,38 @@ rest is routine and the owner's calls.
   - **37x-12c. The Mac's film of the reveal with the client's logo, for the owner.** *(S.)*
     On the show Mac, with the logo loaded from the project's own files (never committed),
     a Record take of Reveal logo on two looks, for the owner's judgment on a phone page.
+    - 2026-12-24, #2332: (the Mac's film of the reveal with the [client's] logo) can now be taken in the native   app once the reading above is in.
 
-- **37x-12e** (S, open): the worker engine (`?engine=worker`) and the Mac's Dawn helper never see
-  a press of Reveal logo: the ask is module state on the page (`askLogoReveal`), not a Command.
-  A Command op in `src/engine/messages.ts` would carry it; that changes an export between
-  domains, so the owner is asked first.
+- **37x-12e-b** (S, bug): Fire Rings' press has the same gap as Reveal logo had: `askRingsFire`
+  is page module state taken in `src/engine/frame/stepRings.ts`, so it never reaches a worker or
+  the Mac's helper. The carrier in `lib/logoReveal.ts` is the pattern.
+
+- **37x-12e-c** (S, gap): the logo as a watermark, a poured still and the poured words' logo
+  still do not reach the helper: a mark held as pixels has nothing to draw. The watermark could
+  be uploaded from the same pixels with `writeTexture`. Poured words probably cannot be drawn
+  there at all (no canvas for the type); not read.
+
+- **37x-12e-d** (S, gap): the app's own set list export writes no `show` block, so a file that
+  came in with Logo keep on goes out without it. Either the export writes what the room has, or
+  the guide's note stands.
+
+- **37x-12e-e** (S, gap): the assistant's Undo of an imported set list puts the set back and
+  leaves the room's Logo keep where the import set it.
+
+- **37x-12e-f** (S, check): the Set panel's hand-over of the show block to the room is proven by
+  a source-text line in `scripts/setlist.mjs`, not by a press in a browser.
+
+- **37x-12e-g** (S, check): a cloud session that starts fresh has no Vulkan driver, and the helper sessions fail with
+  "no-adapter" until `apt-get update && apt-get install mesa-vulkan-drivers` is run. The
+  session-start hook could do it, or the check could say so in one line instead of six NaN lines.
+
+- **37x-12e-h** (S, gap): the **Fluid physics.** and **Show.** paragraphs of `src/lib/README.md`
+  are single lines many KB long, and five merges to main conflicted with them in one night (this PR
+  brought main in five times for it). The file came close to the 102,400 limit on the way; main has
+  since cut it to about 86 KB, so room is not urgent. Break the long paragraphs into one line per
+  module, so two PRs can add to them without a conflict.
+`npm run assistant` is red on main before this change: "the relay's room keys are the page's
+RIG_KEYS and SETUP_KEYS (91 against 92)". Not this PR's; the main reds lane has it.
 
 - **37x-12f** (S, idea): the dropped first ask, the logo left to drift apart very slowly on its
   own (no rods), for a closing image; the owner chose the keep instead for the show.

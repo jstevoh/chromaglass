@@ -559,6 +559,10 @@ jobs:
           else
             node scripts/macpack.mjs --version "${{ steps.version.outputs.version }}"
           fi
+      # The ray tracer's Metal is text the app compiles when it starts, so a mistake in it passes every build and is
+      # found on somebody's Mac (PLAN 52-13i). This compiles it and draws nothing, and says what this machine can draw.
+      - name: Compile the ray tracer's shaders
+        run: swift run -c release --package-path mac cgray-probe shaders text
       # On the owner's Mac the app opens under the Mac lock, as every check that draws there does.
       - name: Check the packed app
         env:

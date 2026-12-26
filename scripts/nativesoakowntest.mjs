@@ -7,7 +7,7 @@
  * nativesoak.mjs runs only on a Mac, so what it takes for its own is checked
  * here on rows and listings in the shape the Mac gave.
  */
-import { appWebKit, domainListing, domainPids, ownProcessMark } from './nativesoakOwn.mjs';
+import { appWebKit, domainListing, domainPids, goneProcesses, ownProcessMark, webKitOwner } from './nativesoakOwn.mjs';
 import { processMemoryMark } from './nativesoakPage.mjs';
 
 let fails = 0;
@@ -76,6 +76,45 @@ const check = (name, cond, why) => {
   const never = domainListing(() => ({ status: 125, stderr: 'Domain does not support specified action\n' }), 200);
   check('whose: a listing that fails once is asked again', once.text === own && once.error === '' && calls === 2, `${calls} calls`);
   check('whose: a listing that keeps failing says why, on the failed mark\'s line', never.text === '' && /exit 125 Domain does not support/.test(ownProcessMark(read(() => ''), never.error).why), ownProcessMark(read(() => ''), never.error).why);
+}
+
+/*
+  The probe watcher's question (54r-1n-s13): the same listing, asked once a
+  second, so how often launchd is asked is part of what is checked.
+*/
+{
+  const xpc = (name) => `/S/com.apple.WebKit.${name}.xpc/Contents/MacOS/com.apple.WebKit.${name}`;
+  const rows = (...more) => [[100, 1, 'caffeinate -dimsu /x/ChromaGlassNative'], [101, 100, '/x/ChromaGlassNative'], ...more].map(([pid, ppid, args]) => ({ pid, ppid, args }));
+  const ours = [[150, 1, xpc('WebContent')], [151, 1, xpc('GPU')]], theirs = [400, 1, xpc('WebContent')];
+  const list = (...pids) => `pid/101 = {\n\tservices = {\n${pids.map((n) => `\t\t ${n}      -  \tcom.apple.WebKit.x\n`).join('')}\t}\n}\n`;
+  let asked = 0, answer = (pid) => (pid === 101 ? list(150, 151) : list());
+  const owner = webKitOwner(100, async (pid) => { asked++; return answer(pid); });
+  const ids = async (r) => [...await owner(r)].sort((a, b) => a - b).join();
+  const first = await ids(rows(...ours)), firstAsked = asked;
+  await ids(rows(...ours));
+  check('probes whose: the app\'s page and GPU processes, and launchd is asked about each of the tree\'s two processes once', first === '150,151' && firstAsked === 2 && asked === 2, `${first}; ${asked} listings over two looks`);
+  asked = 0;
+  for (let i = 0; i < 10; i++) await ids(rows(...ours, theirs));
+  check('probes whose: another app\'s page process is never ours, and after three answers is not asked about again', await ids(rows(...ours, theirs)) === '150,151' && asked === 6, `${asked} listings over ten looks`);
+  // A new page process of the app's (WebKit replaced one) is asked about when it appears.
+  answer = (pid) => (pid === 101 ? list(151, 160) : list());
+  check('probes whose: a process that replaces one of the app\'s is found, and the one that left is forgotten', await ids(rows([151, 1, xpc('GPU')], [160, 1, xpc('WebContent')], theirs)) === '151,160');
+  // A number that left the list and came back is asked about afresh: it is somebody else now, or ours now.
+  answer = (pid) => (pid === 101 ? list(151, 400) : list());
+  await ids(rows([151, 1, xpc('GPU')]));
+  check('probes whose: a number that left the list and came back is asked about again', await ids(rows([151, 1, xpc('GPU')], theirs)) === '151,400');
+  // launchctl failing says nothing about who owns what: however long it fails, the answer is found when it comes back.
+  let works = false;
+  const late = webKitOwner(100, async (pid) => (!works && pid === 101 ? null : pid === 101 ? list(150) : list()));
+  for (let i = 0; i < 6; i++) await late(rows(...ours));
+  works = true;
+  check('probes whose: six failed listings do not settle a process as somebody else\'s', [...await late(rows(...ours))].join() === '150');
+  const at = (minute, webContentIds, webGpuIds) => ({ minute, webContentIds, webGpuIds });
+  const held = [at(11, [150], [151]), at(12, [150], [151]), at(13, [150, 160], [151])];
+  const swapped = [at(11, [150], [151]), at(12, [], [151]), at(13, [160], [151])];
+  check('replaced: processes that stay, and one that joins them, are not reported', goneProcesses(held).length === 0 && goneProcesses([]).length === 0);
+  const gone = goneProcesses(swapped);
+  check('replaced: a page process gone and another in its place is reported once, at the minute it shows, across a minute with no reading', gone.length === 1 && gone[0].pid === 150 && gone[0].minute === 13 && gone[0].kind === 'WebContent', JSON.stringify(gone));
 }
 
 console.log(fails ? `FAIL  ${fails} of the checks on whose processes the soak reads` : "ok  the soak's memory marks read the app it launched and nothing else running beside it");

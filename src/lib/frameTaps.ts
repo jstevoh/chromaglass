@@ -13,12 +13,17 @@
  * PLAN 47p-7c-2w-e-5). One
  * call from the frame loop, so a new copy is a line here and not in
  * LiquidVisualizer (19ai-10). Each tap is cheap when nobody is asking.
+ *
+ * With the engine in its worker (`?engine=worker`) the frame task runs there,
+ * where nobody has ever asked for a copy, so the last line hands the frame on
+ * to the page, which makes them (lib/copies/frameCopies.ts, PLAN 50d-5e-8).
  */
 import { tapPadPicture } from './padPicture';
 import { tapLiveFrame, liveFrameWanted } from './liveFrame';
 import { tapTvFeed, tvFeedWanted } from './tvFeed';
 import { tapNdiFrame, ndiWanted } from './ndiOut';
 import { tapTakeFrame } from './takeFrame';
+import { copyHeld, sayFrameDrawn } from './copies/frameCopies';
 
 export function tapFrameCopies(canvas: HTMLCanvasElement, stackCanvas: HTMLCanvasElement | null = null): void {
   tapPadPicture(canvas);
@@ -27,6 +32,7 @@ export function tapFrameCopies(canvas: HTMLCanvasElement, stackCanvas: HTMLCanva
   tapTvFeed(canvas);
   tapNdiFrame(canvas);
   tapTakeFrame();
+  sayFrameDrawn(stackCanvas);
 }
 
 /**
@@ -38,5 +44,6 @@ export function tapFrameCopies(canvas: HTMLCanvasElement, stackCanvas: HTMLCanva
  * connected for a show would otherwise keep the wall SDR all night.
  */
 export function frameCopiesWanted(): boolean {
+  if (copyHeld('tv') || copyHeld('ndi')) return true;
   return liveFrameWanted('plate') || tvFeedWanted() || ndiWanted();
 }

@@ -71,6 +71,7 @@ import { WebGPUOutput } from './output';
 import { PICTURE_FORMAT, WebGPUPostChain } from './post';
 import { PipelineCache, type BuildTimes, type Prep } from './kit';
 import { RGBA32, VEL } from './fluid/constants';
+import { FILM_BUILDS } from './fluid/filmDrain';
 import { movesFirst } from './fluid/move';
 import { kernel } from './wgsl/fluid';
 import type { Opening } from './opening';
@@ -535,7 +536,7 @@ export function startLaterPrepare(device: GPUDevice): void {
 
 /**
  * Thin-gap air-carry kernels (`bodyAdvectSubAir`, `bodyAdvectPairSubAir`,
- * `bodyAdvectThinAir`, `airShed`, `mixAdvectSubAir`) triggered when boil steam or bubbles turn
+ * `bodyAdvectThinAir`, `mixAdvectSubAir`) triggered when boil steam or bubbles turn
  * `airCarry` on, built behind the show in the `fluid` cache scope.
  */
 function prepareAirCarry(device: GPUDevice, opts: { float32Filterable: boolean }, open: Opening): Prep[] {
@@ -545,7 +546,6 @@ function prepareAirCarry(device: GPUDevice, opts: { float32Filterable: boolean }
   const out: Prep[] = [];
   for (const f of [...new Set([dye, VEL, RGBA32])]) {
     out.push(cache.computePrep(`bodyAdvectSubAir:${f}`, kernel('bodyAdvectSubAir', f), true));
-    out.push(cache.computePrep(`airShed:${f}`, kernel('airShed', f), true));
   }
   out.push(cache.computePrep(`bodyAdvectPairSubAir:${dye}`, kernel('bodyAdvectPairSubAir', dye), true));
   // The oil's mix taking the air (PLAN 15g-8e, 38h-19c), on a look that carries the mix.
@@ -577,10 +577,25 @@ function prepareAirCarry(device: GPUDevice, opts: { float32Filterable: boolean }
  * `surfaceHeight/` owner is taken, which carries its clear and its host's
  * set along (two more, and the seed where the look has no oil of its own):
  * a list of names here would be one more place to forget a tenth kernel.
+ *
+ * And the other parts that start when built (fluid/behind.ts), whatever the
+ * dye's format: the field read back for the CPU, the colour's spreading, the
+ * lamp's heat and the carry's clamp. The keep's four are not here, since the
+ * ring tries again every three seconds and `movesFirst` has them early.
  */
+const STARTS_FIRST = /^fluid\/(downsample|dyeDisperse|bodyWater|bodyJoin|heatPack|carryClamped|bodyAdvectSub):/;
 function startsFirst(key: string): boolean {
-  return key.startsWith('surfaceHeight/') || key.startsWith('fluid/slump');
+  return STARTS_FIRST.test(key) || key.startsWith('surfaceHeight/') || key.startsWith('fluid/slump') || key === 'fluid/mixPour:rgba32float';
 }
+
+/**
+ * Film Hold's four, ahead of even those (`FILM_BUILDS`, fluid/filmDrain.ts,
+ * which has the measure): two drops of oil that run together before their
+ * film can hold them do not come apart again, so every step without it can
+ * leave a mark that a late levelling or slump does not.
+ */
+const HOLDS_FIRST = new Set(FILM_BUILDS.map(([name]) => `fluid/${name}`));
+const holdsFirst = (key: string): boolean => HOLDS_FIRST.has(key);
 
 /**
  * Builds what the show opens with and returns when it is done; then goes on
@@ -593,7 +608,7 @@ export async function prepareShow(device: GPUDevice, format: GPUTextureFormat, o
     ...prepareAirCarry(device, opts, open),
     ...WebGPUPlate.prepare(device, format, PICTURE_FORMAT, open),
     ...WebGPUFrameProbe.prepare(device),
-    ...WebGPUAir.prepare(device),
+    ...WebGPUAir.prepare(device, open),
     ...WebGPUSlosh.prepare(device, open),
     ...SoapFilmPlate.prepare(device, open),
     ...TankPlate.prepare(device),
@@ -639,7 +654,7 @@ export async function prepareShow(device: GPUDevice, format: GPUTextureFormat, o
   const opening = await buildInTurn(device, 'opening', ahead, OPENING_LANES, opts.quiet);
   // Behind the show, a move's and a keep's kernels first among the compute ones (`movesFirst`, move.ts): a move may come 8 s into the show.
   // Before those, the kernels a part of the first steps is waiting for (`startsFirst` above).
-  const rankLater = (b: Prep) => (startsFirst(b.key) ? 1.4 : movesFirst(b.key) ? 1.5 : rank(b));
+  const rankLater = (b: Prep) => (holdsFirst(b.key) ? 0 : startsFirst(b.key) ? 1.4 : movesFirst(b.key) ? 1.5 : rank(b));
   const later = builds.filter((b) => b.later).sort((a, b) => rankLater(a) - rankLater(b));
   if (later.length > 0) PipelineCache.setBehind(device, true);
   // Nobody waits on it, so nobody would hear it fail: the builds cannot

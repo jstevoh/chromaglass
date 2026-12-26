@@ -82,6 +82,7 @@
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { connect, createServer } from 'node:net';
 import { WebSocket } from 'ws';
 import { launchChromium, port } from './chromium.mjs';
 import { DEFAULT_SETTINGS } from '../src/types';
@@ -91,6 +92,9 @@ import { SHOWS_KEY } from '../src/lib/songShows';
 import { SHOW_PATH } from '../src/lib/showPath';
 import { LINK_LATE_MS, LINK_METER_WINDOW, linkReadingPoor, linkReadingText, makeLinkMeter } from '../src/lib/linkMeter';
 import { RELAY_PING_MS, RELAY_RTT_TRUST_MS } from '../src/lib/relayClock';
+import { LINK_DEAD_MS, LINK_DEAD_PINGS, createLinkWatch } from '../src/lib/linkWatch';
+import { guestAddress, phoneAddresses } from '../src/lib/phoneAddress';
+import { ipv6Caller, nearbyIpv6 } from '../server/ownAddresses.js';
 
 const APP_PORT = port(4291, 'CONTROLLER_PORT');
 const RELAY_PORT = APP_PORT + 1;
@@ -369,6 +373,90 @@ await part('scan', async () => {
     `${counted} requests and sockets across Draw, Controls (opened ${sawControls}) and Songs (opened ${sawSongs}), ${outside.length} elsewhere${outside.length ? ` (${[...new Set(outside.map((u) => { try { return new URL(u).host; } catch { return u.slice(0, 40); } }))].slice(0, 4).join(', ')})` : ''}; page heard ${sawPage}, socket heard ${sawSocket}, planted request elsewhere heard ${heardPlant}`);
   await web.ctx.close();
 });
+
+// ── The app's own half on an iPhone or iPad (ios/App/App/ShowShell.swift) ──
+// Two things only the app can do: hold the screen on at a plain-http remote,
+// where a browser gives no wake lock, and find the show on the network, which
+// a page cannot do at all. The Swift is stood in for here by the one function
+// Capacitor gives a page, so what is measured is everything on this side of
+// it: what the page asks, when, and what it does with the answer. The key is
+// the part to be careful of: it is asked for once and must never be sent to
+// some other show that happens to be on the same network, so the rows are
+// tried against a remembered show that has moved and one that is another's.
+await part('the app finds the show', async () => {
+  const HOST = RELAY.replace('http://', '');
+  const shell = (answer) => ({
+    fn: ({ answer: a, key }) => {
+      window.__asked = [];
+      window.Capacitor.nativePromise = async (plugin, method, options) => {
+        window.__asked.push({ plugin, method, options });
+        if (plugin === 'ShowShell' && method === 'findShows') return a;
+        return {};
+      };
+      if (key && !sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('chromaglass-laptop', JSON.stringify(key)); }
+    },
+    arg: answer,
+  });
+  const open = async (platform, answer, key = null) => {
+    const got = await phone(platform, shell({ answer, key }));
+    await got.page.goto(`${APP}/?remote=1`, { waitUntil: 'load' });
+    await until(got.page, () => visible(got.page, 'laptop-link'));
+    return got;
+  };
+  const awake = (page) => page.evaluate(() => window.__asked.filter((c) => c.plugin === 'ShowShell' && c.method === 'keepAwake').map((c) => c.options?.on));
+  const looked = (page) => page.evaluate(() => window.__asked.filter((c) => c.method === 'findShows').length);
+  const row = (page) => page.getByTestId('found-show').first();
+  const one = { shows: [{ name: 'The show laptop', id: 'show-1', address: HOST }] };
+  const at = (page) => new URL(page.url()).searchParams;
+
+  // First time on this network: the address is known, the key is not.
+  const first = await open('ios', one);
+  const listed = await until(first.page, () => visible(first.page, 'found-show'));
+  check('a show on the network is listed by name', listed && /The show laptop/.test((await row(first.page).textContent()) ?? ''));
+  check('the form lets the screen sleep', (await awake(first.page)).at(-1) === false, JSON.stringify(await awake(first.page)));
+  if (listed) await row(first.page).tap();
+  await first.page.waitForTimeout(500);
+  const filled = await first.page.getByTestId('laptop-address').inputValue();
+  const focus = await first.page.evaluate(() => document.activeElement?.getAttribute('data-testid'));
+  check('a tap on one it has no key for fills the address and asks for the key', listed && filled === RELAY && focus === 'laptop-key' && !at(first.page).has('relay'), `${filled}, focus ${focus}`);
+  await first.page.getByTestId('laptop-key').fill(KEY);
+  await first.page.getByTestId('laptop-connect').tap();
+  check('and the key links it', await first.page.waitForURL(/relay=/, { timeout: 10_000 }).then(() => true, () => false) && await until(first.page, () => linked(first.page)));
+  check('a linked remote holds the screen on', await until(first.page, async () => (await awake(first.page)).at(-1) === true), JSON.stringify(await awake(first.page)));
+  await first.page.goto(`${APP}/?remote=1`, { waitUntil: 'load' });
+  await until(first.page, () => visible(first.page, 'found-show'));
+  if (await visible(first.page, 'found-show')) await row(first.page).tap();
+  check('the second time, one tap links', await first.page.waitForURL(/relay=/, { timeout: 10_000 }).then(() => true, () => false) && at(first.page).get('key') === KEY && await until(first.page, () => linked(first.page)));
+  await first.ctx.close();
+
+  // The same show, given another address by the router since.
+  const moved = await open('ios', one, { relay: 'http://10.0.0.9:3000', key: KEY, id: 'show-1' });
+  if (await until(moved.page, () => visible(moved.page, 'found-show'))) await row(moved.page).tap();
+  check('a show whose address changed still links in one tap', await moved.page.waitForURL(/relay=/, { timeout: 10_000 }).then(() => true, () => false) && at(moved.page).get('relay') === RELAY && at(moved.page).get('key') === KEY, moved.page.url());
+  await moved.ctx.close();
+
+  // Somebody else's show: at an address this one once had, and at its own.
+  for (const [what, relay] of [['another show', 'http://10.0.0.9:3000'], ['another show at the old one\'s address', RELAY]]) {
+    const other = await open('ios', one, { relay, key: '9999', id: 'show-2' });
+    const there = await until(other.page, () => visible(other.page, 'found-show'));
+    if (there) await row(other.page).tap();
+    await other.page.waitForTimeout(700);
+    const left = at(other.page).has('relay') ? 'went there' : await other.page.getByTestId('laptop-key').inputValue();
+    check(`${what} is never sent the remembered key`, there && left === '', left);
+    await other.ctx.close();
+  }
+
+  const none = await open('ios', { shows: [], denied: true });
+  const told = await until(none.page, () => visible(none.page, 'found-denied'));
+  check('a refused Local Network permission is said, with where to allow it', told && /Settings/.test((await none.page.getByTestId('found-denied').textContent()) ?? ''));
+  await none.ctx.close();
+
+  // Android's shell has no such plugin: asking would only log a failure.
+  const droid = await open('android', one);
+  await droid.page.waitForTimeout(700);
+  check('the Android app does not ask for what it has not got', (await looked(droid.page)) === 0 && (await awake(droid.page)).length === 0 && !(await visible(droid.page, 'found-show')));
+  await droid.ctx.close();
+});
 // ── The link meter (PLAN 54n-5, src/lib/linkMeter.ts) ──────────────
 // The remote prints its round trip to the laptop and how many answers came
 // late, beside "Linked", so a bad room is seen at soundcheck and not felt in
@@ -591,6 +679,123 @@ await part('The link meter', async () => {
   check('link meter: a locked phone counts nothing, and woken it starts its minute over and reads the wire as it now is',
     asleep === null && clean && after?.poor === 'false' && !after?.amber, `asleep ${JSON.stringify(asleep)}; woken ${JSON.stringify(after)}`);
   await bad.ctx.close();
+});
+
+// ── The link that dies without saying so (54n-4b) ──────────────────
+// The owner's case: a large iPad on a USB-C cable. A pulled cable, or a USB
+// network link that macOS drops for half a minute and brings back under a new
+// address, closes nothing. The socket stays "open" and nobody is told, so the
+// remote went on saying "Linked" over a Mac it could not reach until the
+// system gave up on the socket, which can be minutes. The rule that notices is
+// plain arithmetic over made pings (src/lib/linkWatch.ts), so its lines need
+// no browser. Which address to offer is a rule too (src/lib/phoneAddress.ts),
+// and so is who counts as nearby (server/ownAddresses.js).
+//
+// Then the remote is run through a small TCP proxy, because that fault cannot
+// be made by closing anything: a close is exactly what a pulled cable does not
+// send. `dead` keeps every socket open and passes nothing, and takes a new
+// connection without ever answering it, which is what a phone sees when the
+// address is routed nowhere. Back on, only new connections pass; the old ones
+// stay dead, as they do when the link returns with another address.
+await part('The link that dies', async () => {
+  const pings = (w, from, n) => { for (let i = 0; i < n; i++) w.sent(from + i * RELAY_PING_MS); return from + n * RELAY_PING_MS; };
+  const w = createLinkWatch();
+  w.opened();
+  const never = pings(w, 0, 10);
+  check('link watch: a laptop that has never answered a ping is not called dead (one from before the clock never does)', w.dead(never) === false, `at ${never} ms, 10 pings unanswered`);
+  w.opened(); w.sent(0); w.heard(true);
+  const two = pings(w, 2000, LINK_DEAD_PINGS - 1);
+  const twoDead = w.dead(two + 60_000);
+  w.sent(two);
+  const three = w.dead(two + RELAY_PING_MS);
+  check(`link watch: once it has answered, ${LINK_DEAD_PINGS - 1} pings into silence are not a dead link and ${LINK_DEAD_PINGS} over more than ${LINK_DEAD_MS} ms are`,
+    twoDead === false && three === true, `${LINK_DEAD_PINGS - 1}: ${twoDead}, ${LINK_DEAD_PINGS}: ${three}`);
+  w.opened(); w.sent(0); w.heard(true);
+  for (let i = 0; i < 5; i++) w.sent(2000 + i);
+  check('link watch: five pings in five milliseconds are not silence, however many they are', w.dead(2010) === false);
+  w.opened(); w.sent(0); w.heard(true); w.opened();
+  const again = w.dead(pings(w, 0, LINK_DEAD_PINGS));
+  check('link watch: a connection that dies before its first answer is dead too, from a laptop that has answered before', again === true);
+  w.opened(); w.sent(0); w.heard(true); pings(w, 2000, 3); w.heard();
+  check('link watch: any message is a sign of life, not only the answer to a ping', w.dead(9000) === false);
+  w.opened(); w.sent(0); w.heard(true); pings(w, 2000, 3); w.woke();
+  check('link watch: a page shown again starts its count over, so a locked iPad does not wake to a link it killed itself', w.dead(600_000) === false);
+
+  const list = (hosts, name = null) => phoneAddresses({ hosts, name }).map((a) => `${a.label}=${a.host}`).join(' ');
+  const rules = [
+    ['one network and no name', ['192.168.1.20'], null, '192.168.1.20=192.168.1.20'],
+    ['one network and a name: the number first, as before', ['192.168.1.20'], 'mac.local', '192.168.1.20=192.168.1.20 By name=mac.local'],
+    ['a cable listed before the Wi-Fi: the name, which is right on both', ['169.254.7.9', '192.168.1.20'], 'mac.local', 'By name=mac.local 192.168.1.20=192.168.1.20 Cable=169.254.7.9'],
+    ['the same with no name: the Wi-Fi before the cable', ['169.254.7.9', '192.168.1.20'], null, '192.168.1.20=192.168.1.20 Cable=169.254.7.9'],
+    ['a cable and nothing else', ['169.254.7.9'], 'mac.local', 'By name=mac.local Cable=169.254.7.9'],
+    ['a name and no number yet, a cable that has not settled', [], 'mac.local', 'By name=mac.local'],
+    ['no network at all', [], null, ''],
+  ].map(([what, hosts, name, want]) => ({ what, got: list(hosts, name), want }));
+  const wrong = rules.filter((r) => r.got !== r.want);
+  check(`phone address: ${rules.length} networks a laptop can be on each offer the right address first`, wrong.length === 0, wrong.map((r) => `${r.what}: ${r.got} (want ${r.want})`).join('; ') || rules.map((r) => r.what).join('; '));
+  check('phone address: guests are given the Wi-Fi, never the performer\'s cable', guestAddress({ hosts: ['169.254.7.9', '192.168.1.20'], name: 'mac.local' }) === '192.168.1.20' && guestAddress({ hosts: [], name: 'mac.local' }) === 'mac.local');
+
+  const nics = { en0: [{ family: 'IPv6', address: '2001:db8:1:2::10', internal: false }, { family: 'IPv6', address: 'fe80::1', internal: false }] };
+  const near = ['::1', 'fe80::a1%en7', '2001:db8:1:2:9::9'].map((a) => nearbyIpv6(a, nics));
+  const far = ['2001:db8:1:3::10', '2607:f8b0::1'].map((a) => nearbyIpv6(a, nics));
+  check('IPv6: this machine, this cable and this network may ask for the remote; the internet may not', near.every(Boolean) && !far.some(Boolean), `near ${near}, far ${far}`);
+
+  const counts = [ipv6Caller('2001:db8:1:2::a', true), ipv6Caller('2001:db8:1:2::b', true), ipv6Caller('2001:db8:9:9::a'), ipv6Caller('2001:db8:9:9::b')];
+  check('IPv6: two phones in the room are counted apart, and a household out on the internet as one', counts[0] !== counts[1] && counts[2] === counts[3], counts.join(' '));
+
+  let dead = false;
+  const pairs = new Set();
+  let swallowed = 0;
+  const proxy = createServer((phoneEnd) => {
+    phoneEnd.on('error', () => {});
+    if (dead) { swallowed += 1; pairs.add({ phoneEnd, cut: true }); phoneEnd.resume(); return; }
+    const macEnd = connect(RELAY_PORT, '127.0.0.1');
+    const pair = { phoneEnd, macEnd, cut: false };
+    pairs.add(pair);
+    macEnd.on('error', () => {});
+    phoneEnd.on('data', (d) => { if (!pair.cut) macEnd.write(d); });
+    macEnd.on('data', (d) => { if (!pair.cut) phoneEnd.write(d); });
+    phoneEnd.on('close', () => { if (!pair.cut) macEnd.destroy(); });
+    macEnd.on('close', () => { if (!pair.cut) phoneEnd.destroy(); });
+  });
+  await new Promise((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+  const { ctx, page } = await phone('ios');
+  try {
+    await page.goto(`${APP}/?remote=1&relay=${encodeURIComponent(`http://127.0.0.1:${proxy.address().port}`)}&key=${KEY}`, { waitUntil: 'load' });
+    const up = await until(page, () => linked(page), 15_000);
+    // A ping has to have been answered before silence means anything.
+    await page.waitForTimeout(RELAY_PING_MS * 2);
+    check('through the proxy the remote links, and stays linked while it passes', up && await linked(page));
+    for (const pair of pairs) pair.cut = true;
+    dead = true;
+    let t = Date.now();
+    const said = await until(page, async () => !(await linked(page)), 20_000);
+    const noticed = Date.now() - t;
+    check('the link goes silent with nothing closed: within 9 s the remote stops saying Linked', said && noticed < 9000, said ? `${(noticed / 1000).toFixed(1)} s` : 'still "Linked" after 20 s');
+    // Long enough to be caught inside a connection that will never answer.
+    await until(page, async () => swallowed > 0, 5000);
+    await page.waitForTimeout(3000);
+    check('and while it is gone it keeps trying', swallowed > 0 && !(await linked(page)), `${swallowed} connection${swallowed === 1 ? '' : 's'} swallowed`);
+    dead = false;
+    t = Date.now();
+    const back = await until(page, () => linked(page), 30_000);
+    const took = Date.now() - t;
+    check('the link comes back: within 9 s the remote is Linked again by itself, though its last try was swallowed', back && took < 9000, back ? `${(took / 1000).toFixed(1)} s` : 'not after 30 s');
+    // The old socket is still open at the show server's end (this proxy never
+    // told it), which is what a pulled cable leaves behind.
+    const linkedNow = heard.filter((m) => m.type === 'controllers').at(-1)?.count;
+    check('and the laptop counts one phone, not the dead one beside it', linkedNow === 1, `${linkedNow} linked`);
+    // Linked is a word; the show answering is the point. A tap has to land.
+    const n = heard.length;
+    await page.getByTestId('draw-controls').tap();
+    await until(page, () => visible(page, 'remote-presets-light-show'), 5000);
+    await page.locator('[data-testid="remote-presets-light-show"] button').first().tap();
+    check('and a tap reaches the Mac again', await until(page, async () => heard.length > n, 5000), JSON.stringify(heard[n] ?? null).slice(0, 120));
+  } finally {
+    await ctx.close();
+    for (const { phoneEnd, macEnd } of pairs) { phoneEnd.destroy(); macEnd?.destroy(); }
+    proxy.close();
+  }
 });
 
 mac.close();

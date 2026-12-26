@@ -25,6 +25,9 @@ import { LAMP_WARMTH_MAX, lampTint } from '../lib/lampKelvin';
 import { bankHasTwo, projectorGains } from '../lib/projectorBank';
 import { focusDraws, rackedDz, signedRackDz } from '../lib/projectorFocus';
 import { wallDz } from './caustic';
+import { bubbleNa, bubbleThrow } from '../lib/bubbleGlow';
+import { bubbleWet } from '../lib/bubbleTint';
+import { PROJECTOR_DEFOCUS_METRES } from './wgsl/caustic';
 import {
   lensToPlateUniforms,
   type LensSpec,
@@ -34,6 +37,7 @@ import {
   type ProjectorLensDials,
 } from '../lib/lens';
 import { backBoxPx, backDz, backRingOn } from '../lib/backDepth';
+import { closeupLensUniforms } from '../lib/closeupLens';
 import { SOAP } from '../lib/filmTable';
 import { soapLampGains } from '../lib/soapLamp';
 import { FARADAY_GAIN_MAX } from '../lib/faraday';
@@ -75,6 +79,8 @@ export interface PlateView {
   time: number;
   /** The show's own seconds, which Speed does not touch: what a motor beside the plate turns by. `time` where a caller has none. */
   seconds?: number;
+  /** The lumia's own seconds: the show's, run ahead or held back by Lumia Speed (lib/stageClocks.ts `turnLumia`). `seconds` where a caller has none. */
+  lumiaSeconds?: number;
   /** Where the macro camera is parked, in fluid UV, and how far in it is. */
   shot: { cx: number; cy: number; zoom: number };
   /** How far into the macro closeup: 0 at the plate, 1 once it is in. */
@@ -248,11 +254,15 @@ const B_THICK_OPTICS = plateBase('thickOptics');
 const B_SPECTRAL = plateBase('spectral');
 const B_LAMP_GROUND = plateBase('lampGround');
 const B_LENS_STOP = plateBase('lensStop');
+const B_MACRO_DEPTH = plateBase('macroDepth');
 const B_PROJ_A = plateBase('projA');
 const B_PROJ_B = plateBase('projB');
 const B_BACK_DZ = plateBase('backDz');
 const B_WALL_DZ = plateBase('wallDz');
 const B_WALL_DZ_B = plateBase('wallDzB');
+const B_BUBBLE_THROW = plateBase('bubbleThrow');
+const B_BUBBLE_NA = plateBase('bubbleNa');
+const B_BUBBLE_WET = plateBase('bubbleWet');
 const B_PROJ_FOCUS = plateBase('projFocus');
 const B_PAPER_A = plateBase('paperA');
 const B_PAPER_B = plateBase('paperB');
@@ -334,6 +344,9 @@ function fillPlateProjectorAndFocus(
   // plan log of 2026-12-25, 52-8c's entry) until the owner reopens it.
   pack.write1(B_WALL_DZ, wallDz(lookFocus, contrast, rackA));
   pack.write1(B_WALL_DZ_B, wallDz(lookFocus, contrast, rackB));
+  pack.write1(B_BUBBLE_THROW, bubbleThrow(s.bubbleGlow, wallDz(lookFocus, contrast, rackA) * PROJECTOR_DEFOCUS_METRES));
+  pack.write1(B_BUBBLE_NA, bubbleNa(s.bubbleGlow));
+  pack.write1(B_BUBBLE_WET, bubbleWet(s.bubbleTint));
   if (backRing) {
     const racking = view.rack && view.rack[0] > 0 ? rackedDz(s.projFocusA, s.projRack, view.rack[0]) : 0;
     backBoxPx(focusBox, s.projFocusA, s.backDepth, width > height ? width : height, view.shot.zoom, racking);
@@ -363,6 +376,44 @@ function fillPlateDyeAndFilmOptics(pack: UniformPack, s: VisualizerSettings): vo
   const gain = Number.isFinite(s.faradayGain) ? clamp(s.faradayGain as number, 1, FARADAY_GAIN_MAX) : 1;
   pack.write1(B_FARADAY, (s.faradayHz ?? 0) > 0 ? gain : 0);
   pack.write1(B_GLOW, Number.isFinite(s.glow) ? clamp(s.glow as number, 0, 2) : 0);
+}
+
+const closeLens = new Float32Array(4);
+
+/**
+ * The closeup's lens (PLAN 38q-2, lib/closeupLens.ts): each layer's defocus
+ * disc, from how far its dye sits off the plane the lens is focused on.
+ *
+ * It runs last, after the macro part has written `macroDepth`, because with a
+ * physical lens in charge it writes that uniform again as 0. `macroDepth` is
+ * read in one place in the shader, the old mask in `plate/layer0.ts` that goes
+ * soft by the pixel's distance from the middle of the screen, and a frame
+ * cannot have both that and the lens: the mask would soften the corners of a
+ * sheet the lens holds sharp from corner to corner. The setting itself is not
+ * dropped, it is read here instead, as how far the lens is opened
+ * (`closeupStop`). With Classic, or at the plate, nothing below writes anything
+ * but zeros and the mask is as it was.
+ *
+ * The stop is the explicit Lens f-number when there is one, the same dial the
+ * projector lens and the camera pass read, which reaches here as
+ * `projectorLensDials.fNumber`.
+ */
+function fillPlateCloseupLens(pack: UniformPack, ctx: PlateContext): void {
+  const { view } = ctx;
+  const s = view.settings;
+  const on = closeupLensUniforms(closeLens, {
+    lens: ctx.cameraLens,
+    cameraOn: ctx.cameraOn,
+    macroAmount: view.macroAmount,
+    zoom: view.shot.zoom,
+    depth: s.macroDepth,
+    fNumber: ctx.projectorLensDials?.fNumber,
+    focus: s.projectorFocus,
+    backDzM: backDz(s.backDepth),
+    grid: ctx.grid ?? ctx.fluids[0]?.gpu?.N ?? ctx.logicalGrid ?? LOGICAL_GRID,
+  });
+  pack.set('closeLens', closeLens[0], closeLens[1], closeLens[2], closeLens[3]);
+  if (on) pack.write1(B_MACRO_DEPTH, 0);
 }
 
 /**
@@ -402,6 +453,7 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
   pack.set('cellClock', view.cellClock);
   fillPlateAudioAndParticlesPart(pack, s, view);
   fillPlateCloseupAndFinishPart(pack, ctx);
+  fillPlateCloseupLens(pack, ctx);
 }
 
 /**

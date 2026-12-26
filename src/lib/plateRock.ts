@@ -298,8 +298,31 @@ export function springStep(rock: RockSpring, dt: number): void {
  * sin(θ), capped at ROCK_MAX_ANGLE (70°, sinθ = 0.94 < 1) so steep show tilts
  * stay strictly physical. Between-beat sway stays bounded past R = 1 so random
  * wander does not drown the beat at high Plate Rock.
+ *
+ * `share` is the room's (Closest Viewers, lib/viewers.ts `viewerShare`), and
+ * it is the pull down the slope that takes it (PLAN 59-57c). Plate Rock does
+ * not move the frame, but a tipped dish slides every part of its liquid the
+ * same way at once, at a speed that goes as sinθ (the film's Darcy slide,
+ * mobility × g·sinθ), and that is one direction over the whole picture, the
+ * motion a near seat feels as its own. `npm run viewers` measures it beside
+ * the beat's press, as the plan asked before anything was scaled: one rock
+ * at the dial's 1 changes 0.458 of the picture at its far swing where the
+ * whole glass kicked at the default Squeeze changes 0.379, so it reads like
+ * the press's and takes the press's rule. The hand tips the dish to the angle
+ * whose sine is `share` of the one it had: the liquid slides `share` as fast
+ * and so `share` as far a beat, which from `share` the distance crosses the
+ * nearest eye as it did from two picture widths back. It is the sine and not
+ * the angle that is scaled because the slide goes as the sine: half of a 70°
+ * tilt is 35°, whose sine is 0.61 of 70°'s and not a half, and a dial past
+ * real would have slid the near room's picture a fifth too far. The cap
+ * comes first and the share after, so a dial past real is 28° at Middle and
+ * 13.6° at Close, not 70° again. The kick, the hand's return and the sway
+ * between beats are the same hand on a smaller tilt; the dial's past-real
+ * gain (`rockPast`) is the liquid's mobility and is not the room's to
+ * change. With no share (1) the swing is multiplied by one and is the number
+ * it was.
  */
-export function rockSwing(rock: { x: number; y: number }, R: number, swayX: number, swayY: number): [number, number] {
+export function rockSwing(rock: { x: number; y: number }, R: number, swayX: number, swayY: number, share = 1): [number, number] {
   if (!(R > 0) || !Number.isFinite(R)) return [0, 0];
   const sw = Math.min(R, 1);
   const rx = rock.x * R + swayX * ROCK_SWAY * sw;
@@ -309,7 +332,7 @@ export function rockSwing(rock: { x: number; y: number }, R: number, swayX: numb
   const unit = HOLD_TILT * 10 + CUR_ROCK;
   const theta = Math.min(ROCK_MAX_ANGLE, mag * unit);
   const k = (Math.sin(theta) / unit) / mag;
-  return [rx * k, ry * k];
+  return [rx * k * share, ry * k * share];
 }
 
 /*

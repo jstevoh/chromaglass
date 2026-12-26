@@ -298,6 +298,8 @@ export class FluidCore {
   protected air: WebGPUAir | null = null;
   /** The plate's sums of displaced dye and `airExclude`'s rise and fill from them (PLAN 38h-16f). */
   protected airLiftBuf: GPUBuffer | null = null;
+  /** For each cell, the liquid that stands in it before the levelling and the liquid that should (wgsl/fluid/airLevels.ts). */
+  protected airWet: GPUBuffer | null = null;
   /** How hard the arriving air pushes the liquid aside (H6); 0 switches it off. */
   protected airPush = 0;
   /** Whether any of the second phase is on the plate; nothing runs without it. */
@@ -461,6 +463,8 @@ export class FluidCore {
   protected lies: PingPong | null = null;
   protected liesLive = false;
   protected mixLive = false;
+  /** Whether heat has been laid or generated (vel.z) since the last clear, tracked on the CPU without readback (PLAN 18f-2). */
+  protected heatLive = false;
   /*
     The poured liquids that mix with the clear one (PLAN 18d,
     src/lib/liquidProps.ts): share, Σ share·ln(ν/ν_water), Σ share·ρ,
@@ -556,6 +560,8 @@ export class FluidCore {
   /** The last share carry's plate and arguments, which benchShares repeats. */
   protected sharesThin = false;
   protected sharesArgs: GPUBuffer | null = null;
+  /** The thin gap's first substep of it off the air: the same arguments but for A.a.z, 1, which has bodyAdvectSplitSub split the water's share from the dye (PLAN 53-12d-4f). A buffer of its own, because both are read in one submission. */
+  protected sharesFirst: GPUBuffer | null = null;
   protected sharesAt: GPUBuffer[] | undefined = undefined;
   /** How the last step carried the species: with the colour ('pair'), in its own stage ('alone'), or not at all (null). For `npm run thick`. */
   lastSpeciesCarry: 'pair' | 'alone' | null = null;
@@ -680,6 +686,7 @@ export class FluidCore {
   /** The air edge's wet fraction (PLAN 38r-16): 1 liquid, 0 air, lazy until air enters under the cover. */
   protected wet: PingPong | null = null;
   protected wetSoft: GPUTexture | null = null;
+  protected wetDiv: GPUTexture | null = null;
   protected wetGapSeen: GPUBuffer | null = null;
   protected wetJump: GPUBuffer | null = null;
   protected wetMost: GPUBuffer | null = null;
@@ -710,6 +717,30 @@ export class FluidCore {
     no longer read there.
   */
   protected airCoverPrev = 0;
+  /*
+    True from a move onto a new grid until the first step after it, when bubbles
+    were standing on the plate that was left (FieldCarry's `airStood`).
+
+    The air is not among the fields a move carries: the bubbles live on the
+    CPU, which hands them to whichever solver is there, and the first step
+    draws them again. But a step reads what the air has done SINCE THE STEP
+    BEFORE, and a new solver's step before was an empty plate. So all of a
+    crowd's air read as arriving within one step, and the liquid it had long
+    ago pushed aside was pushed aside a second time. Measured on a crowd of 128
+    covering 6.6% of the dish, going from 128 to 192 cells: a mean outward speed
+    of 8.35 on the step after the move, where laying the same crowd on an empty
+    plate gives 8.08 and leaving the plate alone gives 0.00. On the wall it is
+    every bubble jumping outward together within a tenth of a second and leaving
+    white gaps, whenever the quality governor changes the grid in mid-show
+    (PLAN 38h-22).
+
+    So the first step draws the standing bubbles into last step's air too
+    (`stepAir`), and they have not arrived, which is the truth of it. A flag
+    and not the carried texture, because the bubbles are known exactly and a
+    texture stretched onto the new grid would differ from the fresh drawing
+    along every rim, a thin ring of false push round each bubble.
+  */
+  protected airStands = false;
   /** How many quiet seconds the air field has gone with neither bubbles nor boil. */
   protected airQuietSeconds = 0;
   /** How much of a press reaches the flow, from the look's plate pressure. */
@@ -1137,6 +1168,7 @@ export class FluidCore {
     this.airPush = 0;
     this.airCover = 0;
     this.airCoverPrev = 0;
+    this.airStands = false;
     this.airQuietSeconds = 0;
     this.air?.setBoilAlpha(null);
     this.speciesLive = false;
@@ -1154,11 +1186,23 @@ export class FluidCore {
     this.oilRhoPoured = null;
     this.soapPoured = false;
     this.mixLive = false;
+    this.heatLive = false;
     this.rxnLive = false;
     this.liesLive = false;
     // The clear film goes with the plate, and is laid fresh on the next step a look asks for one.
     this.filmLaid = 0;
     this.grainAge = 0;
+  }
+
+  /**
+   * Both gaps laid at the dome's own rest: squeezeUpdate's A.a.w. Each reads the
+   * other of the pair, since a dispatch may not sample what it writes; nothing
+   * of what it reads is used.
+   */
+  protected layGapRest(pass: GPUComputePassEncoder): void {
+    const rest = this.arg('gap rest', [0, 0, 0, 1]);
+    this.run(pass, 'squeezeUpdate', this.squeeze.a, [this.squeeze.b, this.deltaVelTex, this.deltaVelTex, this.deltaVelTex], rest);
+    this.run(pass, 'squeezeUpdate', this.squeeze.b, [this.squeeze.a, this.deltaVelTex, this.deltaVelTex, this.deltaVelTex], rest);
   }
 
   /** Wipe the plate: no dye, no motion, the gap at rest. */
@@ -1167,7 +1211,7 @@ export class FluidCore {
     const enc = this.device.createCommandEncoder({ label: 'clear' });
     const pass = enc.beginComputePass({ label: 'clear' });
     // The sim buffer only needs its grid sizes for a fill, and the cover's gap
-    // for the gap's rest below (gapRest reads S.cover, PLAN 38r-5): a solver's
+    // for the gap's rest below (squeezeUpdate reads S.cover, PLAN 38r-5): a solver's
     // first clear runs before any step has written it, and laid the gap at
     // the floor, which npm run ferrorest read as the drop's Σc·h growing 650%.
     // And its dish (S.dish, PLAN 58-2): a zero there would make a cell's
@@ -1180,7 +1224,7 @@ export class FluidCore {
     for (const t of [this.div, this.divRaw]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     // At the dome's own shape, not flat: a plate filled flat then sprung
     // toward the dome pumps its liquid inward until the two agree.
-    for (const t of [this.squeeze.a, this.squeeze.b]) this.run(pass, 'gapRest', t, [], this.arg('gap rest', [0, 0, 0, 0]));
+    this.layGapRest(pass);
     for (const t of [this.cur.a, this.cur.b]) this.fill(pass, t, [0, 0, 0, 0], this.M);
     for (const t of [this.curP.a, this.curP.b, this.curDiv]) this.fill(pass, t, [0, 0, 0, 0], this.M);
     for (const t of [this.swirl.a, this.swirl.b, this.swirlP.a, this.swirlP.b, this.swirlDiv]) this.fill(pass, t, [0, 0, 0, 0], this.M);

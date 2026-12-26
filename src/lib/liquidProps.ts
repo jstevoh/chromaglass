@@ -73,6 +73,14 @@ export const THERMAL_GLYCERINE_T0 = 130;
 export const THERMAL_OIL_E = 3600;
 /** Interfacial tension temperature slope −dσ/dT (N/(m·K)) for mineral/vegetable oil against water (PLAN 48y). */
 export const OIL_THERMAL_DSIGMA = 6e-5;
+/**
+ * Water/air surface tension temperature slope −dσ/dT (N/(m·K)) for thermal
+ * Marangoni stress (PLAN 18f-2). From Vargaftik, Volkov & Voljak (1983),
+ * J. Phys. Chem. Ref. Data 12(3) / IAPWS R1-76 (72.75 mN/m at 20 °C,
+ * 66.24 mN/m at 60 °C: 1.63e-4 N/(m·K) average; 1.64e-4 matches
+ * scripts/heathole.mjs and the 25–60 °C slope).
+ */
+export const WATER_THERMAL_DSIGMA = 1.64e-4;
 
 /**
  * Water dynamic viscosity ratio μ(20 + ΔT) / μ(20) by Vogel's equation,

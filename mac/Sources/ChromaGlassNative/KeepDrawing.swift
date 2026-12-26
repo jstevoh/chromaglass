@@ -31,7 +31,8 @@ import WebKit
 /// a browser does. The show handles that itself, as it does in a browser: the
 /// projector's window runs its own animation frames and asks the show for each one
 /// (`askFrame` in src/engine/frame/run.ts), so the wall keeps going while the desks are in the
-/// Dock. The check measures the minimised case beside a bare window all the same, so
+/// Dock. The Metal wall is no page and has no animation frames, so it asks on its own
+/// screen's refresh once frames stop coming (`PageAsk`, 54n-11g). The check measures the minimised case beside a bare window all the same, so
 /// the day the engine lets it be kept, the line says so.
 enum KeepDrawing {
     /// The page's half, on its preferences, before the web view is made. The names of

@@ -18,8 +18,10 @@
  * the way the thing it describes does.
  */
 
+import { hypot } from '../lib/hypot';
 import { AIR_BOIL_WGSL, AIR_LOOK_SPAN, AIR_SPLAT_WGSL } from './wgsl/air';
-import { AIR_GEO_NBR_VEC4S } from './wgsl/bubbleShape';
+import { AIR_GEO_NBR_VEC4S, AIR_GEO_VEC4S } from './wgsl/bubbleShape';
+import type { Opening } from './opening';
 import { Disposer, PipelineCache, type Prep, layoutFromWgsl, type RenderRecipe } from './kit';
 import { groupOf, viewOf } from './groupCache';
 
@@ -30,8 +32,8 @@ const NBR_FLOATS = AIR_GEO_NBR_VEC4S * 4;
 const MAX_NBRS = NBR_FLOATS * 2;
 const NBR_PACK_BASE = 1024;
 
-/** The bubbles as the field was last stamped from them (38h-15): interleaved disc (x, y, r, opacity) and rim (fingering, count, phase, film) pairs. */
-export type AirGeo = { readonly data: GPUBuffer };
+/** The bubbles as the field was last stamped from them (38h-15): interleaved disc (x, y, r, opacity) and rim (fingering, count, phase, film) pairs. `count` is how many it holds this frame. */
+export type AirGeo = { readonly data: GPUBuffer; count: number };
 
 /**
  * The splat's pipeline, apart from the class so `WebGPUAir.prepare` builds
@@ -44,8 +46,8 @@ function splatRecipe(device: GPUDevice): RenderRecipe {
       label: 'air splat',
       /*
         Both stages: `layoutFromWgsl` gives every binding the one
-        visibility it is handed, and the fragment shader reads `A.soft`
-        for the rim.
+        visibility it is handed, and the vertex shader reads the gap and
+        the grid for the rim.
 
         (This was my first guess at why the field was empty, and it was
         wrong — the layout error in the console was a cascade from an
@@ -103,6 +105,8 @@ export class WebGPUAir {
   private readonly buffer: GPUBuffer;
   /** Each disc's rim: fingering, finger count, finger phase, 0 (bubbles.ts, packedFinger). */
   private readonly fingers: GPUBuffer;
+  /** Each disc's stretch: its long axis times how far past round it reaches, 0, 0 (bubbles.ts, packedShape). */
+  private readonly shapes: GPUBuffer;
   private readonly uniform: GPUBuffer;
   /*
     Two fields, and the second is not a convenience.
@@ -125,6 +129,9 @@ export class WebGPUAir {
   private readonly nbrCount: Uint8Array;
   private which = 0;
   private live = 0;
+  /** The largest disc's radius in the list (its long half-axis if stretched), then in the field now and in the one before it (`widest`). */
+  private wide = 0;
+  private readonly wideIn = [0, 0];
   private clearLeft = 0;
   private boilTex: GPUTexture | null = null;
   /** The list as last handed over, for the coverage the source needs. */
@@ -135,11 +142,17 @@ export class WebGPUAir {
   private readonly uniformF32 = new Float32Array(this.uniformData, 4, 3);
   private disposed = false;
 
-  /** Its splat built before the show opens (`gpu/prepare.ts`), and the boil's pass behind it (Heat is 0 at opening). */
-  static prepare(device: GPUDevice): Prep[] {
+  /**
+   * Its splat built before the show opens where the look has bubbles in it,
+   * and the boil's pass behind it always (Heat is 0 at opening). With Bubbles
+   * at 0 the splat went unasked through Classic's first forty steps while the
+   * opening waited for it (53-12d-4b); behind the show it is built long before
+   * a hand brings Bubbles up, and a frame that finds it missing draws none.
+   */
+  static prepare(device: GPUDevice, open: Opening): Prep[] {
     const cache = PipelineCache.for(device, 'air');
     return [
-      cache.renderPrep('air splat', splatRecipe(device)),
+      cache.renderPrep('air splat', splatRecipe(device), !open.bubbles),
       cache.renderPrep('air boil', boilRecipe(device), true),
     ];
   }
@@ -157,6 +170,11 @@ export class WebGPUAir {
       size: Math.max(1, capacity) * STRIDE,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     }));
+    this.shapes = this.disposer.track(device.createBuffer({
+      label: 'air shapes',
+      size: Math.max(1, capacity) * STRIDE,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
+    }));
     /*
       The list as the field was last stamped from it, for the plate to draw
       each bubble from its own disc (PLAN 38h-15, wgsl/bubbleShape.ts). A copy
@@ -169,21 +187,24 @@ export class WebGPUAir {
     this.cap = cap;
     // First 2 * cap vec4fs are interleaved [disc, rim] pairs; the tail holds
     // AIR_GEO_NBR_VEC4S * cap vec4fs of touching-neighbour indices (PLAN 38g-2)
+    // and after them cap vec4fs of stretch (PLAN 38h-16ax),
     // so plateSurface.ts still indexes discs and rims untouched and the display
     // never loops over all 512 bubbles per pixel.
-    this.geoCpu = new Float32Array(cap * (2 + AIR_GEO_NBR_VEC4S) * 4);
+    this.geoCpu = new Float32Array(cap * AIR_GEO_VEC4S * 4);
     this.nbrIds = new Int16Array(cap * MAX_NBRS);
     this.nbrOv = new Float32Array(cap * MAX_NBRS);
     this.nbrCount = new Uint8Array(cap);
     this.geoStaging = this.disposer.track(device.createBuffer({
-      label: 'air geo staging', size: cap * (2 + AIR_GEO_NBR_VEC4S) * STRIDE,
+      label: 'air geo staging', size: cap * AIR_GEO_VEC4S * STRIDE,
       usage: GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
     }));
     this.geo = {
       data: this.disposer.track(device.createBuffer({
-        label: 'air geo stamped', size: cap * (2 + AIR_GEO_NBR_VEC4S) * STRIDE,
-        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+        label: 'air geo stamped', size: cap * AIR_GEO_VEC4S * STRIDE,
+        // Copied out of by bubbleCaustic.ts, which hands the plate the list and the bubbles' light as one buffer.
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
       })),
+      count: 0,
     };
     this.uniform = this.disposer.track(device.createBuffer({
       label: 'air uniforms',
@@ -243,16 +264,28 @@ export class WebGPUAir {
 
   /**
    * The bubbles as the field should hold them, from `BubbleField.packed`
-   * (x/N, y/N, r/N, opacity). `count` is how many of them are real.
+   * (x/N, y/N, r/N, share of its column). `count` is how many of them are
+   * real, `rho` half the layer's gap as a fraction of the plate: what a pocket
+   * packed as the whole column takes its shape from (pocketShare, wgsl/air.ts).
    */
-  setBubbles(packed: Float32Array, count: number, soft: number, finger?: Float32Array): void {
+  setBubbles(packed: Float32Array, count: number, rho: number, finger?: Float32Array, shape?: Float32Array): void {
     this.live = Math.max(0, Math.min(count, Math.floor(this.buffer.size / STRIDE)));
     this.packed = packed;
+    this.wide = 0;
+    for (let i = 0; i < this.live; i++) {
+      const o = i * 4;
+      if (packed[o + 3] <= 0) continue;
+      // An ellipse reaches (1 + s) radii along its axis (stretchAt, wgsl/air.ts), and the donor solve has to reach as far.
+      const long = shape && shape.length >= this.live * 4 ? 1 + hypot(shape[o], shape[o + 1]) : 1;
+      this.wide = Math.max(this.wide, packed[o + 2] * long);
+    }
     if (this.live > 0) {
       this.device.queue.writeBuffer(this.buffer, 0, packed, 0, this.live * 4);
       // Round when nobody says otherwise.
       const f = finger && finger.length >= this.live * 4 ? finger : this.emptyFingers;
       this.device.queue.writeBuffer(this.fingers, 0, f, 0, this.live * 4);
+      const sh = shape && shape.length >= this.live * 4 ? shape : this.emptyFingers;
+      this.device.queue.writeBuffer(this.shapes, 0, sh, 0, this.live * 4);
       // Find touching pairs (|R - Q| < D < R + Q) once on the CPU so the plate
       // shader reads only a bubble's neighbours instead of scanning the full list.
       this.nbrCount.fill(0, 0, this.live);
@@ -274,12 +307,15 @@ export class WebGPUAir {
         }
       }
       const nbrFloatBase = this.cap * 8;
+      const shapeFloatBase = this.cap * (AIR_GEO_VEC4S - 1) * 4;
       for (let i = 0; i < this.live; i++) {
         const dst = i * 8, src = i * 4;
         this.geoCpu[dst] = packed[src]; this.geoCpu[dst + 1] = packed[src + 1];
         this.geoCpu[dst + 2] = packed[src + 2]; this.geoCpu[dst + 3] = packed[src + 3];
         this.geoCpu[dst + 4] = f[src]; this.geoCpu[dst + 5] = f[src + 1];
         this.geoCpu[dst + 6] = f[src + 2]; this.geoCpu[dst + 7] = f[src + 3];
+        const sBase = shapeFloatBase + src;
+        this.geoCpu[sBase] = sh[src]; this.geoCpu[sBase + 1] = sh[src + 1];
         const nBase = nbrFloatBase + i * NBR_FLOATS;
         const idBase = i * MAX_NBRS;
         const c = this.nbrCount[i];
@@ -292,10 +328,11 @@ export class WebGPUAir {
       }
       this.device.queue.writeBuffer(this.geoStaging, 0, this.geoCpu, 0, this.live * 8);
       this.device.queue.writeBuffer(this.geoStaging, this.cap * 2 * STRIDE, this.geoCpu, nbrFloatBase, this.live * NBR_FLOATS);
+      this.device.queue.writeBuffer(this.geoStaging, shapeFloatBase * 4, this.geoCpu, shapeFloatBase, this.live * 4);
     }
     if (this.any) this.clearLeft = 2;
     this.uniformU32[0] = this.live;
-    this.uniformF32[0] = soft;
+    this.uniformF32[0] = rho;
     this.uniformF32[1] = this.grid;
     this.uniformF32[2] = 0;
     this.device.queue.writeBuffer(this.uniform, 0, this.uniformData);
@@ -313,6 +350,14 @@ export class WebGPUAir {
    * `splat`, as the solver's stages are.
    */
   get leaving(): boolean { return !this.any && this.clearLeft === 1; }
+
+  /**
+   * The largest bubble's radius (a fraction of the grid) in either air field,
+   * this step's or the last one's: a bubble that has just popped is still in
+   * the one before, and the liquid closing over it crosses its whole width.
+   * The boil's vapour comes as a texture and has no radii to count.
+   */
+  get widest(): number { return Math.max(this.wideIn[0], this.wideIn[1]); }
 
   /** Whether `splat` must run this step (active air, or clearing both targets after the last bubble popped). */
   get needsSplat(): boolean { return this.any || this.clearLeft > 0; }
@@ -356,10 +401,14 @@ export class WebGPUAir {
     // Into the one that is not current, which then becomes current: what was
     // there is last frame's air, which is what the push differences against.
     this.which = 1 - this.which;
+    this.wideIn[this.which] = this.wide;
+    this.geo.count = this.live;
     if (this.live > 0) {
       enc.copyBufferToBuffer(this.geoStaging, 0, this.geo.data, 0, this.live * 2 * STRIDE);
       const nbrOff = this.cap * 2 * STRIDE;
       enc.copyBufferToBuffer(this.geoStaging, nbrOff, this.geo.data, nbrOff, this.live * AIR_GEO_NBR_VEC4S * STRIDE);
+      const shapeOff = this.cap * (AIR_GEO_VEC4S - 1) * STRIDE;
+      enc.copyBufferToBuffer(this.geoStaging, shapeOff, this.geo.data, shapeOff, this.live * STRIDE);
     }
     const pass = enc.beginRenderPass({
       label: 'air splat',
@@ -373,7 +422,7 @@ export class WebGPUAir {
     });
     if (this.live > 0 && pipeline) {
       pass.setPipeline(pipeline);
-      pass.setBindGroup(0, groupOf(this.device, pipeline, [this.uniform, this.buffer, this.fingers]));
+      pass.setBindGroup(0, groupOf(this.device, pipeline, [this.uniform, this.buffer, this.fingers, this.shapes]));
       pass.draw(4, this.live);
     }
     if (this.boilTex) {

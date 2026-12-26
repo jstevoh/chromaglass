@@ -545,6 +545,15 @@ export function attachPagePointer(canvas: HTMLCanvasElement, view: PointerView, 
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     sink.hand(sample(GRAB_HAND, g.phase === 'start' ? 'down' : 'move', cx + R * Math.cos(g.twist), cy + R * Math.sin(g.twist), false));
   };
+  const giveBack = () => {
+    if (lent && view.tool() === lent.tool) sink.lend(lent.was);
+    lent = null;
+  };
+  let grabbed: Grab | null = null;
+  const grab = (g: Grab) => {
+    grabbed = g.phase === 'end' ? null : g;
+    handTurn(g); handTilt(g);
+  };
   const nativeFingers = attachNativeFingers(canvas, {
     chord: (c) => {
       const tool = CHORD_TOOL[c];
@@ -552,15 +561,22 @@ export function attachPagePointer(canvas: HTMLCanvasElement, view: PointerView, 
       lent = { tool, was: view.tool() };
       sink.lend(tool);
     },
-    release: () => {
-      if (lent && view.tool() === lent.tool) sink.lend(lent.was);
-      lent = null;
-    },
-    grab: (g) => { handTurn(g); handTilt(g); },
+    release: giveBack,
+    grab,
   });
 
+  /*
+    A hand can be on the glass as the listeners come off: after a graphics
+    crash the page gives the worker a new canvas under it (PLAN 54r-4g), and
+    the fingers' lift then reaches nobody. The count forgets its hand without
+    a word, so what the hand was lent is given back here. Left out, the desk
+    stayed on Blow after three fingers were lifted, and the plate kept the
+    turn and tip of a grab that had ended (`npm run nativefingers`).
+  */
   const detach = () => {
     nativeFingers.detach();
+    giveBack();
+    if (grabbed) grab({ ...grabbed, phase: 'end' });
     window.clearInterval(tiltHeld);
     coverPinch.detach();
     canvas.removeEventListener('mousemove', handleMouseMove);

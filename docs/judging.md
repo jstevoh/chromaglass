@@ -411,6 +411,20 @@ one is enough for your own phone) and press Run. Worth looking at:
   plate; More › Laptop remote again goes straight back to the same laptop;
 - Record: known not to save yet (PLAN §12 step 5).
 
+On an iPad (built for it since 2026-12-25; CI opens it on a simulator and keeps
+the picture, but no iPad has run it):
+
+- it fills the screen in all four directions, not a phone-sized window with
+  black around it;
+- Laptop remote, in the bar along the bottom, lists the show on the Mac by name within a few seconds.
+  Tap it, type the key once, and it says Linked; close the app, open it again,
+  and the same tap goes straight in with no key;
+- ten minutes on the remote with no touch: the screen has not dimmed or locked.
+  Back on the home screen it locks as it always did;
+- strokes that start or end at each edge, the bottom one above all: the first
+  swipe only draws, and the app stays. Four and five fingers together still
+  belong to iPadOS until Settings › Multitasking & Gestures turns them off.
+
 ## 17. The back plate's own look
 
 PLAN.md §16a. On the desk, cue a look with two plates in mind (Oil & Water on

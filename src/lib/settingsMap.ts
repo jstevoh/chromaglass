@@ -133,6 +133,9 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'midi', name: 'Controller', category: 'feed',
     terms: 'midi apc40 apc mini launchpad nanokontrol launch control xl fader knob pad learn map bank shift soft takeover led clock controller akai novation korg usb' },
 
+  /* Build a Look (PLAN 59-54): a look's dyes, pours, liquids, areas and opening picture. */
+  { id: 'build', name: 'Build a Look', category: 'look',
+    terms: 'build make create new look preset from scratch blank dyes colours colors palette contract pour styles drop streak spray splat liquids bottles areas places dish zones opening picture intro image start paper' },
   { id: 'look', name: 'Light Show Look', category: 'look',
     terms: 'relief crisp edges focus sway sharpness saturation gloss blur look colour color vivid comic dots' },
   // The liquid's half of what was one 24-control section (PLAN 35c-8).

@@ -96,6 +96,19 @@ var<private> gapScale: f32 = 1.0;
   the same depth of dye on either ground.
 */
 var<private> dyeThrough: vec3f = vec3f(1.0);
+/*
+  Raised by the bubbles round their own samples of the liquid (bubblesDrops.ts),
+  so a decode fills dyeThrough whatever the ground. On the dye-as-light ground
+  (Lamp Ground 0, no glow) the decode leaves it at 1 because nothing on that
+  ground looks through the dye; a bubble there does. Its ring is lit by the
+  light the dye beside it traps and scatters (layerLight), and its film of
+  liquid is a filter, and both read clear water where the dye should have
+  been: the ring's trapped light on that ground added 0 of 255, with the dye
+  beside it at 184 (38h-16r). A flag and not the gate opened for good, because the
+  plate's own decodes would then pay an exp per layer for a number that
+  ground never reads.
+*/
+var<private> wantThrough: bool = false;
 
 fn lampThrough(unit: vec3f, amount: f32) -> vec3f {
   // unit is exp(-a) for one unit of the dye, so unit^amount is exp(-a·amount).
@@ -186,10 +199,17 @@ fn milkDirect(sc: f32, gap: f32) -> vec3f {
   backscattering provides an opaque white body (Kubelka–Munk) for dye to sit on;
   on the lamp ground, forward extinction and halo attenuate the transmission.
 */
-fn onGround(bg: vec3f, f: vec4f, through: vec3f) -> vec3f {
+fn onGround(bg: vec3f, f: vec4f, through: vec3f) -> vec3f { return onMilkyGround(bg, f, through, milkScatter, milkGap); }
+
+/*
+  The same with the milk handed over instead of read from milkScatter and milkGap. The front plate asks here (layer0.ts), so
+  only the bubbles set those two, after the two passes' cut: set on both sides they were carried across it, a float each, though
+  a bubble always writes its own milk over what crossed (npm run halves).
+*/
+fn onMilkyGround(bg: vec3f, f: vec4f, through: vec3f, sc: f32, gap: f32) -> vec3f {
   var painted = mix(bg, f.rgb, f.a);
-  if (milkScatter > 0.001) {
-    let rKM = milkDiffuseReflectance(milkScatter, milkGap);
+  if (sc > 0.001) {
+    let rKM = milkDiffuseReflectance(sc, gap);
     let effBg = mix(bg, vec3f(1.0), rKM);
     painted = mix(effBg, f.rgb, f.a);
   }
@@ -597,7 +617,7 @@ fn decodeFluid(t: texture_2d<f32>, fuv: vec2f, blurFluid: f32, useBlur: bool) ->
   */
   let body = clamp(U.colourBody, 0.0, 1.0);
   let amount = depth * gapScale * (1.0 + 3.0 * body);
-  if (U.lampGround > 0.001 || U.glow > 0.001) { dyeThrough = lampThrough(unit, amount); }
+  if (U.lampGround > 0.001 || U.glow > 0.001 || wantThrough) { dyeThrough = lampThrough(unit, amount); }
   // Written out as it always was, not as amount × the fudge: the same
   // product in another order can round a byte apart, and at Lamp Ground 0
   // the picture is today's to the byte (npm run lamp).

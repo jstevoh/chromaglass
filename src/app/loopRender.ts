@@ -400,7 +400,7 @@ export function useLoopRender(host: SongRenderHost) {
           hostRef.current.setAudio(audio);
         });
         const { timestampUs, durationUs } = frameTiming(f, req.fps);
-        const raw = plate.step(audio, timestampUs, durationUs);
+        const raw = await plate.step(audio, timestampUs, durationUs);
         try {
           thumbCtx.drawImage(raw, 0, 0, LOOP_THUMB_SIZE, LOOP_THUMB_SIZE);
         } finally {
@@ -481,14 +481,14 @@ export function useLoopRender(host: SongRenderHost) {
         if (f < s) {
           // Advance the plate to the picked seam start `s`.
           const { timestampUs, durationUs } = frameTiming(f, req.fps);
-          const raw = plate.step(audio, timestampUs, durationUs);
+          const raw = await plate.step(audio, timestampUs, durationUs);
           raw.close();
         } else if (f < s + fadeFrames) {
           // Early half-second of the seam (`s .. s + fadeFrames - 1`): hold
           // only these `fadeFrames` frames so they can be blended at the end.
           const u = f - s;
           const { timestampUs, durationUs } = frameTiming(f, req.fps);
-          const raw = plate.step(audio, timestampUs, durationUs);
+          const raw = await plate.step(audio, timestampUs, durationUs);
           try {
             if (crossfade && workCtx) {
               workCtx.drawImage(raw, 0, 0, renderWidth, renderHeight);
@@ -501,8 +501,8 @@ export function useLoopRender(host: SongRenderHost) {
         } else if (f < s + loopFrames) {
           // Middle of the loop (`s + fadeFrames .. s + loopFrames - 1`):
           // streamed straight to the encoder as frames `0 .. loopFrames - fadeFrames - 1`.
-          await enc.addFrame((ts, dur) => {
-            const raw = plate.step(audio, ts, dur);
+          await enc.addFrame(async (ts, dur) => {
+            const raw = await plate.step(audio, ts, dur);
             if (freeGated && workCanvas && workCtx) {
               workCtx.drawImage(raw, 0, 0, renderWidth, renderHeight);
               drawChromaGlassWatermark(workCtx, renderWidth, renderHeight);
@@ -526,8 +526,8 @@ export function useLoopRender(host: SongRenderHost) {
           // with the two frames one ordinary step apart before the encoder.
           // Coded whole, both ends of the seam carry a keyframe's error.
           const u = f - (s + loopFrames);
-          await enc.addFrame((ts, dur) => {
-            const raw = plate.step(audio, ts, dur);
+          await enc.addFrame(async (ts, dur) => {
+            const raw = await plate.step(audio, ts, dur);
             if (!crossfade) {
               if (freeGated && workCanvas && workCtx) {
                 workCtx.drawImage(raw, 0, 0, renderWidth, renderHeight);

@@ -62,7 +62,7 @@ import { audioSpecificConfig } from './muxMp4';
 import { liveVideoBitrate, liveVideoConfig } from './liveRate';
 import { silenceChunk, SILENCE_CHANNELS, SILENCE_RATE, SILENCE_STEP_MS } from './liveSilence';
 import { fitChunk, fitMatches, makeAudioFit, switchedOffsetUs, SWITCH_FLOOR_US, SWITCH_SLACK_US, type AudioFit } from './liveAudioSwitch';
-import { listenLiveFrames, type LiveFrameKind } from './liveFrame';
+import { listenLiveFrames, type LiveFrameKind, type LiveFrameSource } from './liveFrame';
 import { openAudioReader, type LiveAudioReader } from './liveAudioRead';
 import { drawStandby, standbyFrameReady, standbyPicture } from './liveStandby';
 import { appVideoCounts, LiveAppOverlays, type LiveAppVideoDoor } from './liveAppVideo';
@@ -742,7 +742,7 @@ export class LiveEncoder {
    * Copied even at the output's own size, unlike `staged`: the canvas
    * itself is unreadable by the time the frame is due.
    */
-  private take(canvas: HTMLCanvasElement | OffscreenCanvas): boolean {
+  private take(canvas: LiveFrameSource): boolean {
     if (!this.want || (this.phase !== 'live' && this.phase !== 'starting')) return false;
     // On stand-by the clock draws the card itself, so the plate's copy would be thrown away: taken as had, not made.
     if (standbyPicture()) { this.want = false; return true; }
@@ -784,7 +784,7 @@ export class LiveEncoder {
     return stage;
   }
 
-  private stage(canvas: HTMLCanvasElement | OffscreenCanvas, o: VideoOut): HTMLCanvasElement | OffscreenCanvas {
+  private stage(canvas: LiveFrameSource, o: VideoOut): HTMLCanvasElement | OffscreenCanvas {
     const { width, height, fit } = o.spec;
     const stage = this.stageOf(o);
     const ctx = o.stageCtx;

@@ -24,7 +24,10 @@
  *   3. chosen again and answered "yes": the page starts again, and two and a
  *      half seconds after it has drawn every carried store is still the
  *      backed-up string (no module's first save wrote its old state over it);
- *   4. on the laptop's layout, Set › Back up everything hands down the same
+ *   4. a machine whose storage is full: the same file is refused in words on
+ *      the sheet, no store changes, and the page does not start again (it used
+ *      to be left with some of the file's stores and some of its own);
+ *   5. on the laptop's layout, Set › Back up everything hands down the same
  *      stores.
  */
 import { chromium } from 'playwright';
@@ -114,9 +117,36 @@ try {
   const after = await read(page, carried);
   const differ = carried.filter(k => after[k] !== had[k]);
   check('after the restore and the reload, every store is the backed-up string', differ.length === 0, differ.join(', '));
+
+  // 4. A full machine. The filler is a key the backup does not carry, grown until the browser itself
+  // refuses more. The first store in the list is as long here as in the file, so it does go in and the
+  // refusal comes after it: with every store one letter long the first write was the one refused, and
+  // a restore that stopped where it stood passed, having changed nothing yet.
+  await moreSheet(page);
+  const full = await page.evaluate(({ keys, first }) => {
+    keys.forEach((k, i) => localStorage.setItem(k, 'm'.repeat(i ? 1 : first)));
+    let fill = 'x'.repeat(4_000_000);
+    for (let step = 2_000_000; step >= 1;) {
+      try { localStorage.setItem('check-filler', fill + 'x'.repeat(step)); fill += 'x'.repeat(step); } catch { step = Math.floor(step / 2); }
+    }
+    window.__notRestarted = true;
+    return fill.length;
+  }, { keys: carried, first: backup.keys[carried[0]].length });
+  const mine = await read(page, carried);
+  page.once('dialog', (d) => { void d.accept(); });
+  const [chooser3] = await Promise.all([page.waitForEvent('filechooser'), page.getByTestId('phone-backup-import').tap()]);
+  await chooser3.setFiles(file);
+  await page.waitForFunction(() => /did not restore/.test(document.querySelector('[data-testid="phone-backup-said"]')?.textContent ?? ''), null, { timeout: 10_000 }).catch(() => {});
+  await page.waitForTimeout(1200); // past the 700 ms a restore waits before starting the page again
+  const now = await read(page, carried);
+  const half = carried.filter(k => now[k] !== mine[k]);
+  const words = await page.getByTestId('phone-backup-said').innerText().catch(() => 'nothing');
+  check(`a machine with its storage full (${(full / 1e6).toFixed(1)} M characters) keeps its own show whole`, half.length === 0, half.join(', '));
+  check('the sheet says it did not go in and that the show here is untouched', /did not restore/.test(words) && /untouched/.test(words), words);
+  check('and the page does not start again', await page.evaluate(() => window.__notRestarted === true));
   await ctx.close();
 
-  // 4. The laptop's layout: Set › Back up everything.
+  // 5. The laptop's layout: Set › Back up everything.
   const desk = await open({ width: 1440, height: 900 }, false);
   await desk.page.goto(URL, { waitUntil: 'load' });
   await ready(desk.page, 'desk-preview');

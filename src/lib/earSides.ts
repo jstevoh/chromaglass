@@ -116,10 +116,57 @@ export class SideBalance {
   }
 }
 
+/*
+  A clipped input, said (PLAN 14g-1c): a set-up check for a show day, where the
+  player's volume or the interface's gain is turned until the signal hits the
+  converter's ceiling and nothing on screen says so.
+
+  Judged here, on each side before the lean, because the mean of the two halves
+  a side that clips alone and would hide it. A clipped wave is flat: several
+  samples in a row at full scale, on the same side of zero. One sample there is
+  a peak that only just touched, and a signal near half the sample rate swaps
+  sign at every sample, so neither is a run. The level is 0.999 of full scale
+  (-0.009 dBFS), which a 16-bit full scale (32767/32768) passes.
+
+  What this cannot see: a signal clipped before the converter and then turned
+  down (an overdriven preamp, a player that limits below full scale) is flat at
+  some lower level, and reads as clean. So the words say "full scale", which is
+  what was measured.
+*/
+export const CLIP_AT = 0.999;
+export const CLIP_RUN = 3;
+/** How long the warning stands after the last flat top: long enough to read, so one bad hit is not a flicker. */
+export const CLIP_HOLD_S = 3;
+
+/** Whether `samples` hold `CLIP_RUN` in a row at full scale on one side of zero. */
+function flatTop(samples: Float32Array): boolean {
+  let up = 0, down = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const v = samples[i];
+    up = v >= CLIP_AT ? up + 1 : 0;
+    down = v <= -CLIP_AT ? down + 1 : 0;
+    if (up >= CLIP_RUN || down >= CLIP_RUN) return true;
+  }
+  return false;
+}
+
+export class ClipWatch {
+  private held = 0;
+
+  get clipping(): boolean { return this.held > 0; }
+
+  /** `dt` seconds on, the last of both sides' samples. */
+  hear(left: Float32Array, right: Float32Array, dt: number): void {
+    this.held = flatTop(left) || flatTop(right) ? CLIP_HOLD_S : Math.max(0, this.held - Math.max(0, dt));
+  }
+}
+
 export interface EarSides {
   /** One channel: what both ears hear. */
   readonly output: AudioNode;
   readonly balance: SideBalance;
+  /** Whether either side, as it arrives, is at full scale. */
+  readonly clip: ClipWatch;
   /** Once a frame, `dt` seconds since the last: measures the sides now and then, and leans. */
   listen(dt: number): void;
   disconnect(): void;
@@ -151,14 +198,17 @@ export function connectSides(ctx: BaseAudioContext, source: AudioNode): EarSides
     return { gain, meter, samples: new Float32Array(SIDES_WINDOW), aim: 0.5 };
   });
   const balance = new SideBalance();
+  const clip = new ClipWatch();
   let since = 0;
   return {
     output,
     balance,
+    clip,
     listen(dt) {
       since += dt;
       if (since < SIDES_READ_S) return;
       for (const s of sides) s.meter.getFloatTimeDomainData(s.samples);
+      clip.hear(sides[0].samples, sides[1].samples, since);
       const heard = balance.hear(sides[0].samples, sides[1].samples, since);
       since = 0;
       if (!heard) return;

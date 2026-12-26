@@ -28,7 +28,11 @@
  *      text at all, and the second machine's own are untouched by a restore;
  *   4. a bad or foreign file is refused before anything is written, a first
  *      kit (version 1) is merged and clears nothing, and the song memory goes
- *      into the file whole.
+ *      into the file whole;
+ *   5. a restore is all of the file or none of it: on a storage with a ceiling,
+ *      a file that does not fit leaves every store as it was, wherever in the
+ *      list the refusal comes, and one that fits by itself goes in although it
+ *      would not fit beside the show it replaces.
  *
  * The app's half (the phone's More sheet and the desk's Set menu reaching
  * these same functions, through a real download and a real file chooser) is
@@ -222,6 +226,60 @@ check('the file says when and from which build', back.made === '2026-12-06T18:00
 const said = backupSummary(back);
 check('the summary counts what is in it', /2 saved looks/.test(said) && /2 saved sets/.test(said) && /1 sequence\b/.test(said) && /2 songs remembered/.test(said), said);
 console.log(`      ${(text.length / 1024).toFixed(1)} KB for this show`);
+
+// ── 5. All of it or none, on a storage that is full ──────────────────
+/** A storage with a ceiling on keys and values together, as a browser's has: a write past it throws and changes nothing. */
+const ceiling = (cap) => {
+  const m = new Map();
+  const held = () => [...m].reduce((n, [k, v]) => n + k.length + v.length, 0);
+  let refused = 0;
+  return {
+    getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => {
+      if (held() - (m.has(k) ? k.length + m.get(k).length : 0) + k.length + v.length > cap) { refused++; throw new Error('The quota has been exceeded.'); }
+      m.set(k, v);
+    },
+    removeItem: (k) => { m.delete(k); },
+    all: () => JSON.stringify([...m].sort()),
+    refused: () => refused,
+  };
+};
+const kit = (keys) => readBackup(JSON.stringify({ format: SHOW_KIT_FORMAT, version: 2, keys }));
+
+// The file's one store too big stands in each place in the list in turn; the machine's own show
+// has a value in every other store, so some are to be replaced and the rest to be cleared.
+let changed = 0, let_in = 0, unsaid = '';
+for (const [at, big] of carried.entries()) {
+  const E = ceiling(20000);
+  carried.forEach((k, i) => { if (i % 2) E.setItem(k, `mine ${k}`); });
+  const was = E.all();
+  const m = throws(() => restoreInto(kit(Object.fromEntries(carried.filter((k, i) => k === big || (i + at) % 3).map(k => [k, k === big ? 'x'.repeat(20000) : `theirs, a little longer ${k}`]))), E));
+  if (m === null || E.refused() === 0) let_in++;
+  else if (!/would not take it/.test(m) || !/untouched/.test(m)) unsaid = m;
+  if (E.all() !== was) changed++;
+}
+check(`a file too big for the storage is refused, in each of ${carried.length} places`, let_in === 0, `${let_in} let in`);
+check('and every time the show that was here is whole', changed === 0, `${changed} of ${carried.length} left with some of each`);
+check('and the message says so', unsaid === '', unsaid);
+
+// Every pair: the machine's show is one big store, the file's is another.
+let turned = 0, pairs = 0;
+for (const mine of carried) for (const theirs of carried) {
+  const F = ceiling(5000);
+  F.setItem(mine, 'm'.repeat(4000));
+  pairs++;
+  const m = throws(() => restoreInto(kit({ [theirs]: 't'.repeat(4000) }), F));
+  if (m !== null || F.getItem(theirs) !== 't'.repeat(4000) || (mine !== theirs && F.getItem(mine) !== null)) turned++;
+}
+check('a show that fits by itself goes in over one it would not fit beside', turned === 0, `${turned} of ${pairs} turned away`);
+// The same with both shows holding both stores, the big one swapping places: nothing is cleared, so only the order makes the room.
+let swapped = 0;
+for (const x of carried) for (const y of carried) if (x !== y) {
+  const F = ceiling(5000);
+  F.setItem(x, 'm'.repeat(4000)); F.setItem(y, 'm');
+  if (throws(() => restoreInto(kit({ [x]: 't', [y]: 't'.repeat(4000) }), F)) !== null) swapped++;
+}
+check('and when the big store changes places', swapped === 0, `${swapped} of ${pairs - carried.length} turned away`);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

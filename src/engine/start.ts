@@ -37,7 +37,8 @@
  */
 import type { Box } from './types';
 import { failGpu, type GpuState, type TellDevice } from './gpuState';
-import { ringHeld, ringLay, ringLost, ringReport, type LiquidRing } from './liquidRing';
+import { ringDrawn, ringHeld, ringLay, ringLost, ringReport, ringUp, type LiquidRing } from './liquidRing';
+import { darkAsked, darkDevice, darkLine } from './lossDark';
 import type { Guards } from './guards';
 import type { GovernorFeed } from './governor';
 import { makeDraw } from './frame/draw';
@@ -158,8 +159,11 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
     with compiles while the starting frame is up and the first step finds
     it waiting; the rest compiles behind the show.
   */
+  // Coming back from a loss, the clock on the dark is cut here and where the device arrives (lossDark.ts, PLAN 54r-4b).
+  darkAsked(liquidRingRef.current.dark, performance.now());
   void WebGPUStage.start(canvas).then(async (s) => {
     if (gpu.cancelled || isGpuFailure(s)) return s;
+    darkDevice(liquidRingRef.current.dark, performance.now());
     // `?prepare=0` opens the show the old way, every pipeline built on the
     // frame that first needs it: `npm run startup`'s control, so a run
     // measures the freeze it guards against as well as its absence.
@@ -370,6 +374,7 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
       plateKeptRef.current = false;
       if (!kept) layPlateRef.current(livePresetRef.current, true);
       if (ring.spent && !ring.looping) standBy(ring, true);
+      ringUp(ring, performance.now());
       glLostRef.current = false;
       tellDevice({ type: 'lost', lost: false });
       crashLog.recovered(`a new device (${s.gpu.label}), ${laid > 0 ? `the plate carried across with its liquid (${ring.last})` : kept ? 'the plate carried across (its dye alone)' : `${livePresetRef.current} laid again${ring.spent ? ' (the ring\'s tries ran out: stand-by on)' : ''}`}`);
@@ -406,6 +411,14 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
         carryNow.clamped += h.clamped;
       }
       return any ? carryNow : null;
+    };
+    // One question of this device, asked on its first painted frame (drawFrame below): is the picture done? The answer starts
+    // the fade and ends the dark. A lost device answers too, and is not heard: the next one's first picture is the end of it.
+    let firstAsked = false;
+    const firstDone = (): void => {
+      if (gpu.cancelled || gpu.stage !== s) return;
+      const dark = ringDrawn(liquidRingRef.current, performance.now());
+      if (dark) crashLog.record('info', 'gpu', darkLine(dark));
     };
     const gpuRenderer: PlateRenderer = {
       info: { renderer: s.gpu.label, gpuClass: s.gpu.gpuClass },
@@ -499,6 +512,12 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
         governorRef.current?.hearLag(lag.probe(gpu.stage?.device.queue));
         // And count the frame until the GPU has done it: the draw gate holds the show to two ahead (13-native-1c).
         gpu.ahead.sent(gpu.stage?.device.queue, performance.now());
+        // A new device's first picture, once the GPU has done it: the fade up starts and the dark is read (54r-4b).
+        if (liquidRingRef.current.fadeArmed && !firstAsked && gpu.stage?.painted) {
+          firstAsked = true;
+          // A queue that will not say (a device behind another's bindings) is taken as done: the plate is never left held black.
+          try { gpu.stage.device.queue.onSubmittedWorkDone().then(firstDone, firstDone); } catch { firstDone(); }
+        }
         return seen;
       })(makeDraw(canvas, s, plate, gpu, {
         fluidsRef, bubblesRef, isActiveRef, drainFrameRef, isDraftRef, upload, scopedFrame, scopeNext, c01,

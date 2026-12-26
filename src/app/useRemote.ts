@@ -54,6 +54,7 @@ import { setNdiOut } from '../lib/ndiOut';
 import { askRingsFire } from '../lib/ringsFire';
 import { askLogoReveal } from '../lib/logoReveal';
 import { showShowWarning } from '../lib/showWarning';
+import { wantReady } from './readyReport';
 import { PALETTE } from '../constants';
 
 /**
@@ -67,6 +68,8 @@ interface RemoteDeps {
   /** The DAW bridge's audio tap, owned by useSoundSource; null unless Source is DAW (PLAN 13.7a). */
   dawTapRef: RefObject<DawAudioTap | null>;
   activePresetId: string | null;
+  /** The look on the plate, sent as the state's `plateLookId`. */
+  pinnedPresetId: string | null;
   isActive: boolean;
   isAutomated: boolean;
   overlaysVisible: boolean;
@@ -140,7 +143,7 @@ interface RemoteDeps {
 export type OscOutHear = (m: Extract<RemoteMessage, { type: 'osc-out' }>) => void;
 
 export function useRemote({
-  settings, activePresetId, isActive, isAutomated, overlaysVisible, musicIntel, sequencer,
+  settings, activePresetId, pinnedPresetId, isActive, isAutomated, overlaysVisible, musicIntel, sequencer,
   allPresets, blackout, recorder, cued, fadeSeconds, filmSource, markLoaded, rowFading,
   updateSettings, wallRef, setMirrorCount, setPhoneCount, relaySendRef, castState, cuePreset,
   cueLook, setCued, updateLiquidColor, selectedLiquidId, liquidTypes, setSelectedLiquidId, dawTapRef,
@@ -197,6 +200,7 @@ export function useRemote({
   snapshotDepsRef.current = {
     settings,
     activePresetId,
+    pinnedPresetId,
     isActive,
     isAutomated,
     overlaysVisible,
@@ -860,6 +864,7 @@ export function useRemote({
         case 'tv-refuse':
         case 'tv-forget':
         case 'resync':
+        case 'displays':
         case 'clock-ping':
         case 'clock-pong':
         // The relay's own talk about guests: read by useRemoteLink (lib/guests.ts).
@@ -889,6 +894,11 @@ export function useRemote({
   useEffect(() => {
     if (!peerListening) snapshotBuilderRef.current?.reset();
   }, [peerListening]);
+  // The Ready list is worked out for a remote only while one is there to read it (readyReport.ts, PLAN 54r-6a).
+  useEffect(() => {
+    wantReady(fullListening);
+    return () => wantReady(false);
+  }, [fullListening]);
   useEffect(() => {
     if (!fullListening) return;
     return subscribeRemoteStores(() => notifyStateChanged(!snapshotBuilderRef.current?.hasSent()));

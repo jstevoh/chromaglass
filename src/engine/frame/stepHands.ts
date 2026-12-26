@@ -33,6 +33,7 @@ import { pourTint, laidColour } from '../../lib/liquidColour';
 import { smoothPointerFinger, stepRemoteHands, holdRemoteStirBar } from '../../lib/remoteHands';
 import { STIR_BAR } from '../../lib/stirBar';
 import { showNow } from '../../lib/showClock';
+import { viewerShare } from '../../lib/viewers';
 import { GRID_SIZE, GRID_SCALE } from '../../sim/constants';
 import { DICE } from '../../sim/dice';
 import { dropBottle, layStream } from '../../sim/dropSplash';
@@ -183,7 +184,7 @@ export function makeStepHands(refs: StepRefs) {
           their own `step`, at the speed a drop or a pocket really moves
           in a Hele-Shaw cell (PLAN 15g-17).
         */
-        if (activeLayerRef.current === 0 && (currentSettings.bubbles ?? 0) > 0 && LAYING_TOOLS.has(tool)) {
+        if (activeLayerRef.current === 0 && Math.max(currentSettings.bubbles ?? 0, currentSettings.bubbleFizz ?? 0) > 0 && LAYING_TOOLS.has(tool)) {
           bubblesRef.current.engulf(x, y, (tool === 'spray' ? 6 : 3) * kSoft * GRID_SCALE);
         }
 
@@ -220,7 +221,7 @@ export function makeStepHands(refs: StepRefs) {
           else hand.magnetAt = showNow();
         } else if (tool === 'press') {
           // A hand on the top glass, its rate laid as this step's share (PLAN 18a-5).
-          handPress(af, x, y, k, currentSettings.fingering ?? 0, simStepS, GRID_SCALE);
+          handPress(af, x, y, k, currentSettings.fingering ?? 0, simStepS, GRID_SCALE, viewerShare(currentSettings.closestViewers));
 
           /*
             That is the whole press. It used to add a twist on top: a

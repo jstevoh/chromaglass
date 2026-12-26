@@ -51,7 +51,7 @@ import { stream } from './rng';
  *   **Stepped dials** jump rather than drift, so a nudge is a cut.
  */
 const LIGHT_STACK = new Set([
-  'saturationBoost', 'bloom', 'lumia', 'gelWheel', 'secondLamp', 'dimmer',
+  'saturationBoost', 'bloom', 'lumia', 'lumiaSpeed', 'gelWheel', 'secondLamp', 'dimmer',
   'exposure', 'transmission', 'iridescence', 'thicknessOptics', 'spectralOptics',
   // The comic print (the Roy look): half a print is neither, so it moves
   // only by hand.
@@ -70,6 +70,8 @@ const LIGHT_STACK = new Set([
   // The projector lens's focal plane (PLAN 18e): 0.5 is sharp focus on the
   // plate, so drifting it around 0.5 would defocus looks that ship sharp.
   'projectorFocus',
+  'bubbleGlow',
+  'bubbleTint',
   // The dye's index (PLAN 38u-10): ×1 is the dye's measured strength, and
   // anything past it a boost the performer chooses; Evolve wandering it would
   // put bright and dark lines at every edge of a look that ships real.
@@ -136,6 +138,8 @@ export const FRAME_MOTION: ReadonlySet<string> = new Set([
 */
 const EVOLVE_OWN = new Set(['hueJourney', 'surge', 'tiltDirection', 'cometAngle', 'glassSmearAngle']);
 const NOT_THE_LOOK = new Set([
+  // Opening Variety (PLAN 59-55) is read once, when a look is laid: a wander changes nothing on the glass and leaves the person's dial somewhere else.
+  'openingVariety',
   'markMix', 'markScale', 'markX', 'markY',
   // Light (PLAN 52-2): how the picture is developed, not what is on the plate. A wander through 0 would swap Physical for Classic and rebuild the chain under nobody's hand.
   'lightModel',
@@ -168,6 +172,13 @@ const NOT_THE_LOOK = new Set([
   'pourSweep',
   // Meniscus (PLAN 47b-7): the wall's shape is the gap's, not a mood; held.
   'meniscus',
+  // Sticky Films and Film Popping (PLAN 47z-6, 47z-7): a raft that has gathered and a film that
+  // has burst do not come back when the dial wanders down again; held, for the reason below.
+  'filmStick',
+  'filmPop',
+  // Foam Coarsening (PLAN 53-21): a cell that has given its gas away is gone
+  // for good, so a wander up would eat a look's foam with nobody asking; held.
+  'foamCoarsen',
   // Satellites (PLAN 47b-8): what is in the foam, as Glitter is what is in the dish; held.
   'satellites',
   // Oil Weight (PLAN 27f-9c): a lava lamp's wax runs its cycle only while it
@@ -226,6 +237,15 @@ const NOT_THE_LOOK = new Set([
   // Bubble Melt (PLAN 38b-2): its first step off zero is a million times
   // nature, so a nudge would start a look's bubbles melting by themselves.
   'bubbleMelt',
+  // Fizz: the same. Off is a liquid with no gas in it, and a look that was
+  // built still would start to bubble over by itself at the first nudge.
+  'bubbleFizz',
+  // Bubble Wobble (PLAN 38h-16ax): off is a plate whose merges and pops are quiet,
+  // and Evolve walking off it would set bubbles pulling the eye by themselves.
+  'bubbleWobble',
+  // Bubble Drift and Bubble Raft (PLAN 38h-20): off is a plate whose bubbles
+  // stay where the liquid puts them, and a nudge would set them walking.
+  'bubbleDrift', 'bubbleRaft',
   // The clear film (PLAN §20b): moving it pours clear oil over the dish or
   // draws it off, so a wander would fill the lace's holes back in by itself.
   'clearFilm',
@@ -242,7 +262,7 @@ const NOT_THE_LOOK = new Set([
     it (a granulation glide drawn the length of its reach in 6 s) and 4.20
     without (PLAN 10-8d-3).
   */
-  'soapFilm', 'soapFilmRate', 'soapFilmAngle', 'soapFilmTilt', 'soapFilmLamp', 'soapFilmThin',
+  'soapFilm', 'soapFilmRate', 'soapFilmAngle', 'soapFilmTilt', 'soapFilmLamp', 'soapFilmElastic', 'soapFilmThin',
   /* The water's glow (PLAN 48c) is a light the look turns on, not a tint to drift. */
   'glow', 'glowShear', 'glowRecharge',
   /*
@@ -306,7 +326,7 @@ const NOT_THE_LOOK = new Set([
     keeps Evolve from swapping lens models or drifting optical dials under
     nobody's hand and keeps its dial pool as it was.
   */
-  'lensType', 'lensFNumber', 'lensDistortion', 'lensDispersion', 'prismAngle',
+  'lensType', 'cameraShutter', 'lensFNumber', 'lensDistortion', 'lensDispersion', 'prismAngle',
   // The mixer is the operator's desk: a grade that wandered on its own would
   // be a film going grey under nobody's hand.
   ...MIX_KEYS.map(String),

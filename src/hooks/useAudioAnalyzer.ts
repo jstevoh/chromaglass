@@ -11,6 +11,7 @@ import { handSounds, listenForHands } from '../lib/handSounds';
 import { installLiveConsole, setLiveAudio } from '../lib/liveShow';
 import { canUseHomeFeature } from '../lib/tierGates';
 import { createEarView, earNews, type EarView } from './useEarView';
+import { inputFacts, publishInputFacts } from './useInputFacts';
 
 // The reading's shape lives in lib/ since PLAN 50d-5d, so the engine can hold one; re-exported for every reader of it here.
 export type { AudioData } from '../lib/audioData';
@@ -222,6 +223,7 @@ export function useAudioAnalyzer(
     liveRef.current = null;
     publishedAtRef.current = -Infinity;
     earView.publish(null);
+    publishInputFacts(null);
     deafRef.current = false;
     setDeaf(false);
   }, []);
@@ -386,6 +388,9 @@ export function useAudioAnalyzer(
           publishedAtRef.current = Number.isFinite(due) ? Math.max(due + EAR_VIEW_MS, now - EAR_VIEW_MS) : now;
           publishedRef.current++;
           earView.publish(next);
+          // Read again each time, not once at the start: a device whose rate is
+          // changed under the show keeps its track and changes its settings.
+          publishInputFacts(inputFacts(stream, sides.clip.clipping));
         }
         if (deafRef.current && audioContext.state === 'running') { deafRef.current = false; setDeaf(false); }
       };

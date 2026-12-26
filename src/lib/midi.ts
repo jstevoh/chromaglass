@@ -58,6 +58,8 @@ export type MidiAction =
   | 'blackout-toggle'
   /** Toggle the projector's wall test pattern on and off (PLAN 8e-1). */
   | 'wall-test'
+  /** The stand-by card on every wall in place of the show, or the show back (PLAN 54r-0c-2a): the press for the minute something is wrong on stage, on a pad instead of three taps into a phone. */
+  | 'standby-toggle'
   /** Record the show to a video file / stop recording. */
   | 'record-toggle'
   /** Start or stop recording a performance (what is painted, with the song playing). */
@@ -278,7 +280,7 @@ export interface SoundBinding {
 const NOT_ON_A_BEAT: ReadonlySet<MidiAction> = new Set<MidiAction>([
   // Toggles: every one in the action list.
   'record-toggle', 'performance-toggle', 'scene-toggle', 'play-toggle', 'overlays-toggle',
-  'blackout-toggle', 'automate-toggle', 'seq-play-pause', 'wall-test', 'plate-scale-toggle',
+  'blackout-toggle', 'automate-toggle', 'seq-play-pause', 'wall-test', 'standby-toggle', 'plate-scale-toggle',
   // Not toggles, and still not a drum's to press.
   'tap-tempo', 'tempo-clear', 'bank-next', 'bank-prev',
   // The mixer's order: on a kick it would reshuffle the stack every beat.
@@ -372,6 +374,13 @@ export interface MidiMap {
    * a file that says nothing about the music; see `withLoadedMap`.
    */
   sound?: SoundBinding[];
+  /**
+   * Bindings put aside while a pad layout borrows an off-grid control such as
+   * the APC40 crossfader (PLAN 30c-5, lib/padLayouts.ts). Carried inside the
+   * map so saving, cloud sync and show kits preserve them across restarts and
+   * machines; omitted when empty.
+   */
+  stashed?: MidiBinding[];
 }
 
 export const MIDI_FORMAT = 'chromaglass-midi';
@@ -523,7 +532,7 @@ export const ACTION_LABELS: Record<MidiAction, string> = {
   'play-toggle': 'Play / Pause', 'automate-toggle': 'Evolve', 'overlays-toggle': 'Clean Screen',
   'seq-play-pause': 'Sequencer Play / Pause', 'seq-next': 'Sequencer Next', 'seq-prev': 'Sequencer Previous', 'seq-stop': 'Sequencer Stop',
   'preset-next': 'Next Look', 'preset-prev': 'Previous Look',
-  'blackout-toggle': 'Blackout', 'wall-test': 'Test Pattern', 'record-toggle': 'Record', 'performance-toggle': 'Record a Take',
+  'blackout-toggle': 'Blackout', 'wall-test': 'Test Pattern', 'standby-toggle': 'Stand By', 'record-toggle': 'Record', 'performance-toggle': 'Record a Take',
   'scene-toggle': 'Watch the Room',
   'cue-next': 'Cue Next Look', 'cue-prev': 'Cue Previous Look', 'go': 'Go', 'revert': 'Back',
   'go-back-plate': 'Go to Back Plate', 'back-follows-front': 'Back Plate Follows Front',
@@ -617,11 +626,17 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'cells',           label: 'Plate Cells',      min: 0, max: 1 },
   { key: 'bubbles',         label: 'Bubbles',          min: 0, max: 1 },
   { key: 'bubbleMelt',      label: 'Bubble Melt',      min: 0, max: 1 },
+  { key: 'bubbleFizz',      label: 'Fizz',             min: 0, max: 1 },
+  { key: 'bubbleWobble',    label: 'Bubble Wobble',    min: 0, max: 1 },
+  { key: 'bubbleDrift',     label: 'Bubble Drift',     min: 0, max: 1 },
+  { key: 'bubbleRaft',      label: 'Bubble Raft',      min: 0, max: 1 },
   { key: 'saturationBoost', label: 'Saturation',       min: 0, max: 3, wanderSpan: 1.5 },
   { key: 'edgeRelief',      label: 'Edge Relief',      min: 0, max: 1 },
   { key: 'crispEdges',      label: 'Crisp Edges',      min: 0, max: 1 },
   { key: 'pourSweep',       label: 'Pour Sweep',       min: 0, max: 1 },
   { key: 'projectorFocus',  label: 'Projector Focus',  min: 0, max: 1 },
+  { key: 'bubbleGlow',     label: 'Bubble Glow',      min: 0, max: 1 },
+  { key: 'bubbleTint',     label: 'Bubble Tint',      min: 0, max: 1 },
   { key: 'lacing',          label: 'Lacing',           min: 0, max: 1 },
   // The Roy look's own: the plate printed as a comic, a knob to print it by.
   { key: 'benDay',          label: 'Ben-Day Dots',     min: 0, max: 1 },
@@ -637,6 +652,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'camera',          label: 'Lens',             min: 0, max: 1 },
   // Stepped lens picker (0 = Classic, 1 = Standard, …; `lib/lensUi.ts`) and its optical dials (PLAN 31f-4).
   { key: 'lensType',        label: 'Lens Type',        min: 0, max: LENS_TYPE_MAX, step: 1 },
+  { key: 'cameraShutter',   label: 'Shutter',          min: 0, max: 2, curve: 3 },
   { key: 'lensFNumber',     label: 'f-number',         min: 0, max: 22, curve: 2 },
   { key: 'lensDistortion',  label: 'Distortion',       min: 0, max: 3 },
   { key: 'lensDispersion',  label: 'Dispersion',       min: 0, max: 3 },
@@ -662,9 +678,12 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'macroSync',       label: 'Macro Music Sync', min: 0, max: 1 },
   { key: 'macroChase',      label: 'Macro Chase',      min: 0, max: 3, wanderSpan: 1 },
   { key: 'hueJourney',      label: 'Hue Journey',      min: 0, max: 30, curve: 2, wanderSpan: 10 },
+  // Read when a look is laid (PLAN 59-55): a knob sets how fresh the next opening is. Same Opening is a switch, not learnt.
+  { key: 'openingVariety',  label: 'Opening Variety',  min: 0, max: 1 },
   { key: 'backgroundLoop',  label: 'Background Loop',  min: 0, max: 1.4, wanderSpan: 1 },
   { key: 'dishVignette',    label: 'Round Dish',       min: 0, max: 1 },
   { key: 'lumia',           label: 'Lumia',            min: 0, max: 1 },
+  { key: 'lumiaSpeed',      label: 'Lumia Speed',      min: 0, max: 8 },
   { key: 'chemistry',       label: 'Chemistry',        min: 0, max: 1 },
   // The reaction's own (PLAN §26): Pearson's map, the stripe's width, and the print.
   { key: 'chemistryPattern', label: 'Pattern (Spots to Labyrinth)', min: 0, max: 1 },
@@ -778,6 +797,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'soapFilmAngle',   label: 'Film Angle',       min: 0, max: 70 },
   { key: 'soapFilmTilt',    label: 'Frame Tilt',       min: 0, max: 90 },
   { key: 'soapFilmLamp',    label: 'Film Lamp',        min: 1, max: 64 },
+  { key: 'soapFilmElastic', label: 'Film Stretch',     min: 0, max: 100 },
   { key: 'soapFilmThin',    label: 'Thinner Film',     min: 0, max: 300 },
   // The water's glow (PLAN 48c): how bright, the shear it fires at, how fast it refills.
   { key: 'glow',            label: 'Glow',             min: 0, max: 2 },
@@ -846,6 +866,9 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'oilBodies',       label: 'Oil Bodies',       min: 0, max: 1 },
   { key: 'filmHold',        label: 'Film Hold',        min: 0, max: 1 },
   { key: 'meniscus',        label: 'Meniscus',         min: 0, max: 1 },
+  { key: 'filmStick',       label: 'Sticky Films',     min: 0, max: 1 },
+  { key: 'filmPop',         label: 'Film Popping',     min: 0, max: 1 },
+  { key: 'foamCoarsen',     label: 'Foam Coarsening',  min: 0, max: 1 },
   { key: 'satellites',      label: 'Satellites',       min: 0, max: 1 },
   // The oil's weight (PLAN 27f-9c): a fader sinks a floating oil to the bottom of a standing plate and lifts it again.
   { key: 'oilWeight',       label: 'Oil Weight',       min: -1, max: 1 },
@@ -1135,13 +1158,8 @@ export function serializeMidiMap(map: MidiMap): string { return JSON.stringify(m
 */
 const fallbackId = (prefix: 'b' | 's') => `${prefix}-${Math.random().toString(36).slice(2, 8)}`;
 
-export function parseMidiMap(text: string): MidiMap {
-  let raw: unknown;
-  try { raw = JSON.parse(text); } catch { throw new Error('That is not a JSON file.'); }
-  const o = raw as Partial<MidiMap>;
-  if (!o || typeof o !== 'object' || o.format !== MIDI_FORMAT) throw new Error('That is not a ChromaGlass MIDI map.');
-  if (!Array.isArray(o.bindings)) throw new Error('The MIDI map has no bindings.');
-  const bindings = o.bindings.filter((b): b is MidiBinding =>
+function parseBindings(raw: MidiBinding[]): MidiBinding[] {
+  return raw.filter((b): b is MidiBinding =>
     !!b && typeof b === 'object' && !!b.source && !!b.target &&
     (b.source.kind === 'cc' || b.source.kind === 'note' || b.source.kind === 'program' || b.source.kind === 'slot') &&
     Number.isInteger(b.source.channel) && Number.isInteger(b.source.number) &&
@@ -1196,10 +1214,24 @@ export function parseMidiMap(text: string): MidiMap {
       }
       return true;
     });
+}
+
+export function parseMidiMap(text: string): MidiMap {
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { throw new Error('That is not a JSON file.'); }
+  const o = raw as Partial<MidiMap>;
+  if (!o || typeof o !== 'object' || o.format !== MIDI_FORMAT) throw new Error('That is not a ChromaGlass MIDI map.');
+  if (!Array.isArray(o.bindings)) throw new Error('The MIDI map has no bindings.');
+  const bindings = parseBindings(o.bindings);
   const map: MidiMap = { format: MIDI_FORMAT, version: 1, name: typeof o.name === 'string' ? o.name : 'MIDI map', device: typeof o.device === 'string' ? o.device : undefined, bindings };
   // Only when the file says something about the music: absent stays absent,
   // so an old controller file loaded over a rig leaves the rig's music alone.
   if (Array.isArray(o.sound)) map.sound = parseSoundBindings(o.sound);
+  // Stashed off-grid bindings travel with the map (PLAN 30c-5) and stay omitted when empty.
+  if (Array.isArray(o.stashed)) {
+    const stashed = parseBindings(o.stashed);
+    if (stashed.length > 0) map.stashed = stashed;
+  }
   return map;
 }
 

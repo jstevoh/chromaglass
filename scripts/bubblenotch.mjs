@@ -44,6 +44,19 @@
  * pocket read at the crisp point (bubblesDrops.ts) the spikes, 7 dark
  * pixels; both together the notch as the film first showed it, the rim
  * facing the body 244 levels lighter (and 58.1% lamp-white).
+ *
+ * The spikes' control moved on 2026-12-25 (38h-16ae). Its bar did not. The
+ * crisp read is held out of the air by the air's own field (layer0.ts), and
+ * that field used to be a soft disc, much shallower at its rim than the
+ * pocket it stood for: the hold let some reads through beside the rim, and
+ * the pocket read at the crisp point drew 23 spikes there. The field now
+ * holds the pocket's true depth, its rim is as steep as the glass makes it,
+ * and the hold catches all but one of those reads by itself, so that control
+ * no longer drew the fault it is there to draw. What the pocket's own read is
+ * worth is seen with the hold out of the way: with the crisp read let into
+ * the air, 179 spikes with the pocket read at the crisp point against 0 with
+ * it read in its place, one line apart. Both sides are held, the first over
+ * the bar the control always had and the second under the shader's own.
  */
 import { openLab } from './lab.mjs';
 
@@ -166,8 +179,8 @@ check(`no dark spikes off the rim by the body (${now.black} pixels under ${BLACK
 check(`the rim is dark all round (facing away ${now.far.toFixed(0)} ≤ ${FAR_LV}) and whole where the pocket meets the body (worst ray facing it ${gap(now).toFixed(0)} levels lighter ≤ ${RIM_LV})`,
   now.nNear >= 10 && now.nFar >= 40 && now.far <= FAR_LV && gap(now) <= RIM_LV);
 check(`the rim is on its circle by the body (worst ray ${now.off.toFixed(2)} px off ≤ ${PLACE_PX})`, now.off <= PLACE_PX);
-check(`the controls draw what was there: the crisp read into the air the strip (lamp-white ${(100 * share(then)).toFixed(1)}% > ${100 * WHITE_CONTROL}%), the pocket read at the crisp point the spikes (${spiked.black} > ${SPIKE_CONTROL_PX}), both together the notch (the rim facing the body ${gap(notched).toFixed(0)} levels lighter > ${RIM_CONTROL_LV})`,
-  share(then) > WHITE_CONTROL && spiked.black > SPIKE_CONTROL_PX && gap(notched) > RIM_CONTROL_LV);
+check(`the controls draw what was there: the crisp read into the air the strip (lamp-white ${(100 * share(then)).toFixed(1)}% > ${100 * WHITE_CONTROL}%), the pocket read at the crisp point as well the spikes (${notched.black} > ${SPIKE_CONTROL_PX}, where the pocket read in its place draws ${then.black} ≤ ${SPIKE_PX}), both together the notch (the rim facing the body ${gap(notched).toFixed(0)} levels lighter > ${RIM_CONTROL_LV})`,
+  share(then) > WHITE_CONTROL && notched.black > SPIKE_CONTROL_PX && then.black <= SPIKE_PX && gap(notched) > RIM_CONTROL_LV);
 
 const failed = checks.filter((c) => !c.ok).length;
 console.log(failed ? `\n${failed} FAIL` : `\nall ${checks.length} ok`);

@@ -1,6 +1,6 @@
 import type { AudioData } from './hooks/useAudioAnalyzer';
 import type { AudioFeature } from './types';
-import { stream, type Rng } from './lib/rng';
+import { stream, type Rng } from './lib/rng.ts';
 
 // Canonical color palette — single source of truth for the entire app.
 // RGB values are 0-1 floats for the fluid simulation.

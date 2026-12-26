@@ -138,6 +138,15 @@ export const DRIFTING_LIGHT: Preset = {
   description: 'Coloured lamplight thrown off slowly turning bent metal, its folds crossing in the dark, with no beat and nothing on the glass: slow music, a gallery, the end of the night.',
   settings: {
     lumia: 0.9,
+    /*
+      Three times the metal's own pace (PLAN 59-48). The owner in round five: "It doesn't change
+      much", and it "needs to be a little more dynamic and have a little more drift". At the
+      metal's own pace a 20 s film is one arrangement of folds, slid a little (63% of the light
+      moved from the frame at 2 s by 17 s); at three times it is a new arrangement by about 12 s
+      (88%), and at five by 8 s, which hurries. The owner picked three on films of 1, 2, 3 and 5
+      in the Mac app (2026-12-25, the round's quiet song).
+    */
+    lumiaSpeed: 3,
     globalSpeed: 0.008,
     surge: 0.2,
     layerCount: 1,

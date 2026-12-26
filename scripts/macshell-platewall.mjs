@@ -76,6 +76,33 @@ export function wallsCore({ check, probeSays }) {
   is('two walls, a short list is read as unshown', free([[3, 4, 5], [9]], [[], [9]]), 1);
   is('no wall at all: nothing to draw for', free([], []), null);
 
+  // How many surfaces there are to go round (PLAN 13-native-1h-4). The number was fixed when
+  // the plate had one wall, and since 13-native-1h-2n a fed wall keeps two frames waiting and
+  // one on the GPU: three it holds, one the helper is drawing (one ask in flight) and one the
+  // laptop's wall is showing is all five. The first line is the control: one wall is the pool
+  // the plate has always had.
+  const pool = (inFlight, walls) => {
+    const r = probeSays('platewalls', 'pool', String(inFlight), String(walls));
+    if (r.status !== 0) throw new Error(`cgshell-probe platewalls pool: status ${r.status} ${r.stderr || r.stdout}`);
+    return JSON.parse(r.stdout.trim().split('\n').pop()).pool;
+  };
+  const many = (name, got, want) => check(`plate walls: ${name}`, got === want, `${got} surfaces, want ${want}`);
+  many('one wall and two asks in flight has the five surfaces it always had', pool(2, 1), 5);
+  many('one wall and one ask in flight, four as before', pool(1, 1), 4);
+  many('a second wall adds one surface', pool(2, 2), 6);
+  many('no wall counted is read as one, never a smaller pool', pool(2, 0), 5);
+  // And what the sixth is for, asked of the rule that hands surfaces out: the projector holds
+  // three (41, 42 and 43), the helper is drawing into one, a take is still copying one. Of five
+  // surfaces none is left, which skips a frame on both screens; of six, one is. The laptop's
+  // frame (3) is the newest of the projector's three, since the same frame goes to both walls
+  // at once and the laptop's screen refreshes at least as often. A laptop that fell a frame
+  // behind and held one of its own is the last line: that refresh finds none, by design, since
+  // a seventh surface would be 66 MB for a stall that is already on the glass.
+  const worst = (n, laptop) => free([Array.from({ length: n }, (_, i) => i + 1), Array.from({ length: n }, (_, i) => i + 41)], [[laptop], [41, 42, 43]], [3, 4]);
+  is('two walls and a take, five surfaces: none is free (the fault)', worst(5, 3), null);
+  is('two walls and a take, the pool for two walls: one is free', worst(pool(2, 2), 3), 5);
+  is('and with the laptop a frame behind, on a surface of its own, none is', worst(pool(2, 2), 6), null);
+
   // A wall fed by a half-float plate is read back as sixteen-bit floats (MetalProjector's
   // look). The decode is by hand, so it has its own known answers: white, black, a half,
   // twice white (headroom the look clamps), a negative, the smallest value there is, the
@@ -167,8 +194,8 @@ export function stageCore({ check, probeSays, root }) {
     && plate.includes('command["size"]=want.map{["width":$0.width,"height":$0.height]asAny}??NSNull()line["command"]=commandstageTold=wantreturnline}'));
   pin('the stage goes to the helper on the line before the resize that names its pixels',
     plate.includes('frames.sync{resizing=true}ifletline=stageOwed(px){send(line)}')
-    && plate.includes('ifstage!=nil{ask["pixels"]=[px.width,px.height]}send(["resize":ask])'));
-  pin('a new open forgets what the last engine was told', plate.split('stageTold=nil').length - 1 === 1 && plate.includes('stageTold=nilframes.async{[weakself]inself?.asking=false}'));
+    && plate.includes('ifstage!=nil{ask["pixels"]=[at.width,at.height]}ifat!=px{ask["rung"]=true}send(["resize":ask])'));
+  pin('a new open forgets what the last engine was told', plate.split('stageTold=nil').length - 1 === 1 && plate.includes('stageTold=nilframes.async{[weakself]inself?.asking=false}frames.async{[weakself]inself?.rung.opened()}'));
   pin('an open is made at the box\'s pixels, never the stage\'s', plate.includes('letpx=heldOpen!=nil?p.pixels(scale:pageDpr):PlateStage.pixels(stage:stage,box:p.pixels(scale:pageDpr),inside:options.draft)'));
   pin('a wall that goes lifts the stage', plate.includes('ifto==nil,stage!=nil{staged(nil,by:nil)}'));
   pin('a wall the plate feeds asks for its own whole pixels', projector.includes('ifbyPlate{returnPlateStage.wall(width:Double(shown.width),height:Double(shown.height),scale:Double(scale))}'));
@@ -241,6 +268,24 @@ export function clockCore({ check, probeSays, root }) {
   is('a 30 Hz wall is asked 30 frames and the laptop stays quiet',
     run(second([['on', 0]], own(), Array.from({ length: 30 }, (_, k) => ['fed', k * 33333 + 1000]))), { own: 0, fed: 30 });
 
+  // The rate a take is told (PLAN 13-native-1h-2j): the rate of the screen that is asking.
+  // The laptop's 120 was written on every take, also while a 60 Hz projector asked for the
+  // frames, so the encoder was promised twice the frames it got.
+  const rates = (events, own, fed) => {
+    const r = probeSays('plateclock', JSON.stringify(events), String(own), String(fed));
+    if (r.status !== 0) throw new Error(`cgshell-probe plateclock rate: status ${r.status} ${r.stderr || r.stdout}`);
+    return JSON.parse(r.stdout.trim().split('\n').pop()).rates;
+  };
+  const told = (name, got, want) => check(`plate clock: ${name}`, JSON.stringify(got) === JSON.stringify(want), `${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+  told('a take with no wall fed is told the laptop\'s rate', rates([['rate', 1000]], 120, 60), [120]);
+  told('a take while a 60 Hz wall asks is told 60, and the laptop\'s 120 again once the wall goes',
+    rates([['on', 0], ['fed', 1000], ['rate', 2000], ['off', 3000], ['rate', 4000]], 120, 60), [60, 120]);
+  told('a take while the fed wall has gone silent is told the laptop\'s rate, since the laptop asks',
+    rates([['on', 0], ['fed', 1000], ['rate', 251000], ['rate', 252000], ['fed', 300000], ['rate', 301000]], 120, 60), [60, 120, 60]);
+  // Every case above has the wall as the slower screen, which the lesser of the two rates also answers.
+  told('a take on a 60 Hz laptop while a 120 Hz wall asks is told 120', rates([['on', 0], ['fed', 1000], ['rate', 2000]], 60, 120), [120]);
+  told('a wall that cannot say its rate leaves the laptop\'s', rates([['on', 0], ['fed', 1000], ['rate', 2000]], 120, 0), [120]);
+
   // As with the stage: the rule above runs in the probe, and the app's two files that
   // call it are AppKit code no probe can run, so each place is held to its text (white
   // space out, comments in: a comment inside one of these spans breaks its pin). What
@@ -261,6 +306,30 @@ export function clockCore({ check, probeSays, root }) {
   pin('the control clock (--clock view) is never handed a wall\'s', plate.includes('lettimed=options.wallClock?to:nil'));
   pin('the projector hands its wall\'s refresh to the plate, and takes it back',
     projector.includes('ifletrefresh{self.wall.onRefresh={target,_inrefresh(target)}}else{self.wall.onRefresh=nil}'));
+  // The rate itself has to follow the screen (13-native-1h-9): each wall was told one rate as
+  // it was made, and a wall that opens on the laptop and is moved to the projector, or a
+  // projector whose mode changes, kept counting skipped refreshes at the first one.
+  // Two notices, since neither covers the other: a window moved between screens of one scale
+  // changes nothing the layout hears, and a mode change moves no window.
+  // Comments out for these: a line that only a comment still holds is a line that does nothing.
+  const code = (path) => readFileSync(join(root, path), 'utf8').replace(/\/\/[^\n]*/g, '').replace(/\s+/g, '');
+  const rate = code('mac/Sources/ChromaGlassNative/WallRate.swift');
+  const takes = code('mac/Sources/ChromaGlassNative/DawnPlatePlumbing.swift');
+  const sized = code('mac/Sources/ChromaGlassNative/DawnPlate.swift');
+  pin('a wall is told its screen\'s rate when its window changes screens and when a screen changes mode',
+    rate.includes('(NSWindow.didChangeScreenNotification,window)') && rate.includes('(NSApplication.didChangeScreenParametersNotification,nil)')
+    && rate.includes('wall.refreshRate=Double(screen.maximumFramesPerSecond)}tell()letnotices'));
+  pin('each notice tells it, and is kept to be taken back',
+    rate.includes(']watching=notices.map{name,frominNotificationCenter.default.addObserver(forName:name,object:from,queue:.main){_intell()}}}')
+    && rate.includes('deinit{foroneinwatching{NotificationCenter.default.removeObserver(one)}}'));
+  pin('the projector\'s wall and the plate\'s wall under the page are both followed',
+    projector.includes('rate=WallRate(window:window,wall:wall)') && plate.includes('wallRate=WallRate(window:window,wall:wall)'));
+  pin('the projector tells the plate its wall\'s rate', projector.includes('rate:{[weakself]inself?.wall.refreshRate??0}'));
+  pin('a take is told the rate of the screen that asks',
+    plate.includes('frames.sync{clock.rate(own:wall.refreshRate,fed:feed?.rate(),at:CACurrentMediaTime())}') && takes.includes('letfps=askedRate()do{')
+    && takes.includes('fps:stepped?options.filmStep:max(30,fps)'));
+  pin('the pool is the rule\'s, counted again whenever the walls change', sized.includes('for_in0..<pool{') && sized.includes('surfaces.count>=pool')
+    && sized.includes('privatevarpool:Int{PlateWalls.pool(inFlight:options.inFlight,walls:stage==nil||options.draft?1:2)}'));
 }
 
 // ── the page's rules ────────────────────────────────────────────────────────
@@ -311,7 +380,7 @@ export async function pageCore({ check, root, scratch }) {
     before: { available: true, chosen: false, open: false, byPlate: true },
     opened: { available: true, chosen: false, open: true, byPlate: true, width: 3024, height: 1890, fills: true, output: [3024, 1890] },
     hook: 'undefined', box: { width: 2652, height: 1368 },
-    app: { projector: { receiver: { received: 0, refused: 0, bad: 0, surfaces: 1150, size: '3024x1890', drawn: '3024x1890', drawnLeast: '2268x1418' }, wall: { presented: 1100, gpuErrors: 0, repeats: 3, dropped: 50, poolFull: 0 } } },
+    app: { projector: { receiver: { received: 0, refused: 0, bad: 0, surfaces: 1150, size: '3024x1890', drawn: '3024x1890', drawnLeast: '2268x1418', outgrown: 4 }, wall: { presented: 1100, gpuErrors: 0, repeats: 3, dropped: 50, poolFull: 0 } } },
     look: { width: 3024, height: 1890, max: 255, lit: 0.8, format: 'rgba16float' },
     after: { available: true, chosen: false, open: false, byPlate: true }, hookAfter: 'undefined',
   };
@@ -324,6 +393,9 @@ export async function pageCore({ check, root, scratch }) {
     at[keys.at(-1)] = value;
     return c;
   };
+  // A rung held for two seconds sizes the surfaces, and the wall's MetalFX enlarges them.
+  const held = bent('app.projector.receiver', { ...good.app.projector.receiver, size: '2268x1418', drawn: '2268x1418' });
+  const receiver = (size, drawn, drawnLeast) => bent('app.projector.receiver', { ...good.app.projector.receiver, size, drawn, drawnLeast });
   const wrong = [
     ['the plate does not say it can feed a wall', bent('before.byPlate', false)],
     ['the wall opened fed from the page', bent('opened.byPlate', false)],
@@ -337,6 +409,12 @@ export async function pageCore({ check, root, scratch }) {
     ['the wall never said its own size', bent('opened.output', null)],
     ['the surfaces never said a size', bent('app.projector.receiver.size', '')],
     ['surfaces the wall\'s size, the picture in them drawn at half of it', bent('app.projector.receiver.drawnLeast', '1512x945')],
+    ['surfaces at a held rung of half the wall, the picture in them the same half', receiver('1512x945', '1512x945', '1512x945')],
+    ['the wall stands on a rung the engine has climbed from (the last frame it got was that rung\'s, one to one, and none has come since)',
+      bent('app.projector.receiver', { ...good.app.projector.receiver, size: '2268x1418', drawn: '2268x1418', outgrown: 290 })],
+    ['small surfaces of the wall\'s shape at a share the engine has no rung for', receiver('2688x1680', '2688x1680', '2688x1680')],
+    ['the app never said how many frames its surfaces were too small for', bent('app.projector.receiver.outgrown', undefined)],
+    ['small surfaces that are no rung of the wall\'s (another shape), drawn one to one', receiver('2652x1500', '2652x1500', '2652x1500')],
     ['the helper never said the size it drew', bent('app.projector.receiver.drawnLeast', '')],
     ['the wall presented nothing', bent('app.projector.wall.presented', 0)],
     ['the GPU raised an error', bent('app.projector.wall.gpuErrors', 1)],
@@ -346,8 +424,8 @@ export async function pageCore({ check, root, scratch }) {
     ['the wall stayed open after the page closed it', bent('after.open', true)],
   ];
   const slipped = wrong.filter(([, a]) => fails(a) === 0).map(([name]) => name);
-  check('plate walls, the judge: a passing reading passes, and each of nineteen wrong walls fails a line',
-    fails(good) === 0 && slipped.length === 0, fails(good) ? `the passing reading failed ${fails(good)} lines` : slipped.length ? `read green: ${slipped.join('; ')}` : `${wrong.length} wrong walls, each red`);
+  check('plate walls, the judge: a passing reading passes, with whole surfaces and with a held rung\'s, and each of twenty-four wrong walls fails a line',
+    fails(good) === 0 && fails(held) === 0 && slipped.length === 0, fails(good) || fails(held) ? `the passing reading failed ${fails(good)} lines, the held rung's ${fails(held)}` : slipped.length ? `read green: ${slipped.join('; ')}` : `${wrong.length} wrong walls, each red`);
   check('plate walls, the judge: an app that did not answer is one red line, not a throw', fails(null) === 1 && judgeWall({ code: 1, answer: null, said: 'x' }).length === 1, '');
 }
 
@@ -428,7 +506,14 @@ const WALL_QUESTION = `
  * box until then, and a wall fed at the box's size and enlarged is now one of the wrong
  * walls below, as the 1280 x 720 picture of the dry run always was). Two pixels because
  * the stage is held to even sides, rounded down, so an odd wall is one pixel short on a
- * side and no more. Lit: the bar of the page-fed wall's line.
+ * side and no more. Smaller surfaces pass in one case (13-native-1h-2d): the governor holds
+ * a lowered rung and the surfaces took its size, so that MetalFX enlarges it. They are then
+ * exactly the canvas the engine drew, and three quarters of the wall each way: the only
+ * share below the whole that the canvas is allowed here (`STAGE_SHARES`). A surface that is
+ * small for any other reason (the box's, an old stage's) is one of the wrong walls. And a
+ * wall may miss the few frames it takes to make larger surfaces when the canvas climbs, but
+ * not half a second of them: what a wall was fed can only say what it was fed, so one left
+ * standing on small surfaces is known by the frames that never came. Lit: the bar of the page-fed wall's line.
  */
 export function judgeWall(got) {
   const a = got?.answer;
@@ -448,14 +533,17 @@ export function judgeWall(got) {
     `in ${secs} s: ${r.surfaces} surfaces (${(r.surfaces / secs).toFixed(1)}/s), frames through the door ${r.received}, bad ${r.bad}`);
   const [sw, sh] = String(r.size ?? '').split('x').map(Number);
   const [ow, oh] = Array.isArray(a.opened?.output) ? a.opened.output.map(Number) : [];
-  say('the surfaces the wall is fed are the wall\'s own size (not the plate\'s box enlarged, nor the page-fed wall\'s small stage)',
-    sw > 0 && sh > 0 && ow > 0 && oh > 0 && Math.abs(sw - ow) <= 2 && Math.abs(sh - oh) <= 2,
-    `surfaces ${r.size || 'none'}, the wall's own pixels ${ow ?? '?'}x${oh ?? '?'}, the plate's box ${a.box?.width}x${a.box?.height}`);
+  const wholeSize = Math.abs(sw - ow) <= 2 && Math.abs(sh - oh) <= 2;
+  const heldRung = !wholeSize && r.size === r.drawn && Math.abs(sw - ow * 0.75) <= 2 && Math.abs(sh - oh * 0.75) <= 2;
+  say('the surfaces the wall is fed are the wall\'s own size, or a held rung\'s three quarters of it, drawn one to one (not the plate\'s box enlarged, nor the page-fed wall\'s small stage)',
+    sw > 0 && sh > 0 && ow > 0 && oh > 0 && (wholeSize || heldRung),
+    `surfaces ${r.size || 'none'}${heldRung ? ' (a held rung)' : ''}, the wall's own pixels ${ow ?? '?'}x${oh ?? '?'}, the plate's box ${a.box?.width}x${a.box?.height}`);
   // A surface's size is not the size of what was drawn into it. The engine opens a stage
   // of more than 2880 x 1620 pixels at three quarters of it each way (STAGE_OPEN_MAX_PX,
   // src/lib/platform.ts, PLAN 14c-4k) and its governor climbs to the whole stage or falls
   // to half of it with the frame times, and the helper draws that canvas up over the
-  // whole surface. So the line above is green on a wall whose surfaces are 3840 x 2160
+  // whole surface until the rung has been held for 120 frames and the surfaces take its
+  // size (13-native-1h-2d). So the line above is green on a wall whose surfaces are 3840 x 2160
   // and whose picture was drawn at 1920 x 1080, which is the softness this work is
   // against (a review of this check, 2026-12-24). The helper says its canvas with every
   // frame and the wall keeps the last and the smallest since the reading began. The bar
@@ -465,10 +553,16 @@ export function judgeWall(got) {
   // climbs to the whole wall is printed here and is the owner's Mac's to say (13-native-1h-2g).
   const size = (text) => String(text ?? '').split('x').map(Number);
   const [lw, lh] = size(r.drawnLeast);
-  const least = sw > 0 && sh > 0 && lw > 0 && lh > 0 ? Math.min(lw / sw, lh / sh) : 0;
+  // Against the wall and not the surfaces: those follow a held rung down (13-native-1h-2d),
+  // and a half-size picture in half-size surfaces would read as a whole one.
+  const least = ow > 0 && oh > 0 && lw > 0 && lh > 0 ? Math.min(lw / ow, lh / oh) : 0;
   say('the engine drew every frame on the wall at three quarters of the wall\'s pixels each way or more',
-    lw > 0 && lh > 0 && lw >= sw * 0.75 - 2 && lh >= sh * 0.75 - 2,
-    `the engine's canvas: last ${r.drawn || 'not said'}, smallest ${r.drawnLeast || 'not said'}, ${(least * 100).toFixed(0)}% of the surfaces' ${r.size || 'none'} each way`);
+    lw > 0 && lh > 0 && lw >= ow * 0.75 - 2 && lh >= oh * 0.75 - 2,
+    `the engine's canvas: last ${r.drawn || 'not said'}, smallest ${r.drawnLeast || 'not said'}, ${(least * 100).toFixed(0)}% of the wall's ${ow ?? '?'}x${oh ?? '?'} each way`);
+  // 30 frames is half a second of a 60 Hz wall. A climb costs the frames already asked and
+  // those of the time it takes to make three surfaces and hear back from the helper.
+  say('no more than half a second of frames were lost to surfaces the engine had outgrown',
+    Number.isInteger(r.outgrown) && r.outgrown <= 30, `${r.outgrown ?? 'not said'} in ${secs} s (bar 30)`);
   say('the wall presents them, on the GPU without error',
     w.presented >= secs * 10 && (w.gpuErrors ?? 0) === 0,
     `presented ${w.presented} (${(w.presented / secs).toFixed(1)}/s), repeats ${w.repeats}, dropped ${w.dropped}, GPU errors ${w.gpuErrors}, pool full ${w.poolFull}`);

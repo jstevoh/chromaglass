@@ -38,6 +38,21 @@ export const DISPLAY_BINDINGS = /* wgsl */ `
 
 /** Reading view0, between its texels. Only with the display's own bindings. */
 export const VIEW = /* wgsl */ `
+// When the lens pass runs (PLAN 47d-2), specular highlights are routed into
+// slot 2 (rgba16float, unclipped linear light + gap depth z) so PlateAperture
+// applies the camera's aperture disc and six-blade diffraction star to every
+// highlight instead of glitter alone. At 0 (every other draw) nothing moves.
+override SPEC_OUT: f32 = 0.0;
+var<private> specOut: vec4f = vec4f(0.0);
+fn specAdd(rgb: vec3f, z: f32) {
+  let p = max(rgb, vec3f(0.0));
+  let l = max(p.r, max(p.g, p.b));
+  if (l > 1e-5) {
+    let prevL = max(specOut.r, max(specOut.g, specOut.b));
+    let tot = prevL + l;
+    specOut = vec4f(specOut.rgb + p, (specOut.a * prevL + clamp(z, 0.0, 1.0) * l) / max(tot, 1e-5));
+  }
+}
 /*
   film: the clear film's share of the gap (PLAN §20b), 0 with none. The last
   word holds the gap in sixteen bits and BZ's activator (on a square-root
@@ -214,16 +229,6 @@ fn dropHalfGap(uv: vec2f) -> f32 {
   let g = viewAt(uv).gap;
   return DROP_HALF_GAP * select(1.0, clamp(g / 0.03, 0.3, 3.0), g > 0.001);
 }
-/*
-  The closeup camera's bubble wall still uses the old 6 mm half gap until
-  PLAN 38h-18e moves both bubblesDrops.ts and bubbleShape.ts to airHalfGap
-  together with airlens and closeupdepth.
-*/
-const CAM_BUBBLE_HALF_GAP: f32 = 0.016;
-fn camBubbleHalfGap(uv: vec2f) -> f32 {
-  let g = viewAt(uv).gap;
-  return CAM_BUBBLE_HALF_GAP * select(1.0, clamp(g / 0.03, 0.3, 3.0), g > 0.001);
-}
 // The beads, read at the screen's resolution where a list is bound (38h-17).
 ${BEAD_SHAPE_WGSL}
 /** How much of a drop of radius R (plate uv) is flat on top, for half the
@@ -311,8 +316,9 @@ fn foldRaw(raw: vec4f, pt: texture_2d<f32>, uv: vec2f) -> vec4f {
   decodeFluidDof would (bicubic and the gooey blur, or five defocus taps),
   folds or adds, and decodes. With neither it is decodeFluidDof. Lacing, the
   edge and the relief keep the plain decode: they ask about the dye's shape.
+  This is one sample of it; decodeFluidParts below is what the layers call.
 */
-fn decodeFluidParts(t: texture_2d<f32>, pt: texture_2d<f32>, fuv: vec2f, blurFluid: f32, useBlur: bool, dof: f32, layer: i32) -> vec4f {
+fn decodeFluidOne(t: texture_2d<f32>, pt: texture_2d<f32>, fuv: vec2f, blurFluid: f32, useBlur: bool, dof: f32, layer: i32) -> vec4f {
   let fine = layer == 0 && U.fineWin.z > 0.0;
   let oilN = oilDyeBuf[u32(layer) * 2u + 1u];
   var extra = vec4f(0.0);
@@ -341,6 +347,107 @@ fn decodeFluidParts(t: texture_2d<f32>, pt: texture_2d<f32>, fuv: vec2f, blurFlu
     return decodeFluidDof(t, fuv, blurFluid, useBlur, dof);
   }
   return decodeFluidBodies(t, fuv, dof, layer, extra);
+}
+
+/*
+  The layer's dye as the closeup's lens images it (PLAN 38q-2, lib/closeupLens.ts).
+
+  What was reported, by the realism audit: the closeup's depth of field was a
+  mask, not a lens. layer0.ts makes dof from the distance to the middle of the
+  frame (sharp inside 0.30 of it, soft outside, whatever is there), and the
+  decode above answers it with a five-tap cross on the dye's density before the
+  decode, at a radius fixed on screen. A lens does neither. A point off the
+  focal plane is imaged as the iris, a disc whose diameter on the plate is
+  |dz| m / (N (1 + m)) for a point dz off the plane at magnification m and stop
+  N, the same wherever it sits in the frame; and what the disc averages is
+  light, so a thin bright thread between two dark pools stays bright as it
+  spreads, where a mean of density (which is a logarithm of the light) paints
+  it out dark.
+
+  So with a lens that has a real stop picked for the closeup, U.closeLens
+  carries, for each layer, that disc's radius in fluid uv and how many taps it
+  takes (both worked out once a frame on the processor, closeupLensUniforms,
+  where the law and its numbers are written at length), and the layer is
+  decoded at each tap and averaged here, as light. The plate's colours are
+  display values, so each is raised to 2.2 to be light and the mean is
+  brought back after. What is averaged is not the dye's colour and its cover
+  apart (a mean of cover is a mean of display values again, and it lets a tap
+  that found a trace of dye pull the colour as hard as one that found a pool),
+  but the two pictures the layer can make: the layer over a black ground
+  (colour times cover) and over a white one (that plus what the cover leaves
+  clear). The first mean is exactly what the lens shows of this layer where
+  nothing is lit behind it; the gap between the two is how much ground still
+  shows, and its least channel gives the cover handed back, so the colour
+  never has to exceed 1 to make up for a cover that was too small. The lamp's
+  share through the dye (dyeThrough) is a global the decode leaves behind for
+  the layer, and on a lit ground it is the whole picture (onGround paints the
+  lamp times it), so it is averaged the same way, as light: an out-of-focus
+  layer shadows the lamp softly, and a clear thread through dark dye stays
+  bright. Measured in the lab on stillcloseup's scene at f/1.4, against the
+  sharp picture's mean over the law's disc: averaged plainly the lit ground
+  sat 8.27 of 255 from the mean of light and 1.78 from the mean of display
+  values; averaged as light, 2.77 and 10.22. (The crisp edge's two numbers are
+  read inside the decode that set them and nowhere after, so they
+need nothing.) The taps sit on a sunflower spiral, equal areas of the disc each, so
+  the mean is the disc's and not a ring's, and they come in pairs across the
+  centre: a spiral of a few taps alone has its middle off the pixel, which
+  slides the whole layer sideways by a fraction of the disc (measured in the
+  lab against the whole disc's mean on stillcloseup's scene, a disc of half a
+  cell: twelve lone taps left 1.18 of 255 as error, twelve in pairs 0.77).
+  They are the same for every pixel and every frame, so nothing shimmers.
+
+  With Classic, at the plate, in focus, or with the camera pass doing its own
+  depth of field, the counts are 0 and this is one sample at the pixel,
+  returned as the decode left it: the same picture, bit for bit, and the
+  globals untouched. The decode is called from this one place inside the loop
+  and nowhere else, because every call of a function is a copy of it for
+  SwiftShader's compile budget (plateInterface.ts says the same of its own).
+
+  Shortcuts, named. (1) The disc is clamped at 2.5 cells and 24 taps
+  (closeupLens.ts), so a back plate far below the focal plane is drawn softer
+  than sharp but less soft than the law asks; the unclamped disc wants a
+  prefiltered pyramid of the layer, as the glare has (38q-2c). (2) Each layer
+  is one thin sheet at one depth: the dye's own thickness in the gap is not
+  blurred by depth within itself (38q-2b). (3) The layer is still put over
+  the ground in display values after this, as it is everywhere on the plate
+  (onGround), so the mean is exact over a black ground and over the lit lamp,
+  and between the two (a coloured layer over a mid-grey one, or the front
+  layer over the back) it is the nearest cover and colour to it, not the mean
+  itself; that goes when the layers are composed as light (38q-2d). (4) The
+  taps are few and the same for every pixel, so detail finer than the taps'
+  spacing can show as faint copies of itself rather than a smooth disc.
+*/
+fn decodeFluidParts(t: texture_2d<f32>, pt: texture_2d<f32>, fuv: vec2f, blurFluid: f32, useBlur: bool, dof: f32, layer: i32) -> vec4f {
+  let back = layer == 1;
+  let rUv = select(U.closeLens.x, U.closeLens.y, back);
+  let count = i32(select(U.closeLens.z, U.closeLens.w, back) + 0.5);
+  let on = count > 0;
+  let taps = max(count, 1);
+  let inv = 1.0 / f32(taps);
+  let pairs = 2.0 * inv;
+  var lit = vec3f(0.0);
+  var dark = vec3f(0.0);
+  var through = vec3f(0.0);
+  for (var i = 0; i < taps; i++) {
+    var off = vec2f(0.0);
+    if (on) {
+      let k = f32(i / 2);
+      let a = k * 2.39996323;
+      off = (1.0 - 2.0 * f32(i % 2)) * rUv * sqrt((k + 0.5) * pairs) * vec2f(cos(a), sin(a));
+    }
+    let one = decodeFluidOne(t, pt, fuv + off, blurFluid, useBlur, select(dof, 0.0, on), layer);
+    if (!on) { return one; }
+    let own = max(one.rgb, vec3f(0.0)) * one.a;
+    dark += pow(own, vec3f(2.2));
+    lit += pow(own + vec3f(1.0 - one.a), vec3f(2.2));
+    through += pow(max(dyeThrough, vec3f(0.0)), vec3f(2.2));
+  }
+  dyeThrough = pow(through * inv, vec3f(1.0 / 2.2));
+  let onDark = pow(dark * inv, vec3f(1.0 / 2.2));
+  let clear = pow(lit * inv, vec3f(1.0 / 2.2)) - onDark;
+  let cover = 1.0 - min(clear.r, min(clear.g, clear.b));
+  if (cover <= 1e-6) { return vec4f(0.0); }
+  return vec4f(onDark / cover, cover);
 }
 
 /*

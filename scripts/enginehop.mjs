@@ -93,6 +93,7 @@ import { ALL_HANDS } from '../src/engine/hands.ts';
 import { wireReading, wireEar } from '../src/engine/messages.ts';
 import { pointerOnPlate } from '../src/lib/pointerPlate.ts';
 import { attachPagePointer } from '../src/engine/pointer.ts';
+import { pictureLines } from './enginehop-picture.mjs';
 import { GRID_SIZE } from '../src/sim/constants.ts';
 import { AnalyserEmulator, AudioFeatures } from '../src/lib/audioFeatures.ts';
 import { renderBand } from './band.mjs';
@@ -258,7 +259,9 @@ const bands = { volume: 0.61, bass: 0.72, mid: 0.44, treble: 0.31, energy: 0.58,
   const ch0 = new MessageChannel();
   silent.port(ch0.port2);
   ch0.port1.postMessage({ reading: structuredClone(reading), t: 1, hops: 1 });
-  await tick();
+  // Until the reading has arrived, not for a fixed 5 ms: with ten checks on four cores a port's first message
+  // came later than that, and the line went red with nothing wrong (2026-12-25). One that never comes is still red.
+  for (let i = 0; i < 200 && silent.state().arrivals < 1; i++) await tick();
   line(sent.length === 0 && silent.state().arrivals === 1, 'a reading before the page\'s first bands is not sent (it would be heard as silence)');
   silent.close(); ch0.port1.close();
   for (let i = 0; i < 60; i++) {
@@ -340,6 +343,9 @@ const bands = { volume: 0.61, bass: 0.72, mid: 0.44, treble: 0.31, energy: 0.58,
     `the Mac ear's line keeps its heard on the wire: ${onWire?.heard?.toFixed(3)} (sent ${sent[0]?.heard?.toFixed(3)}); a line with none crosses with none (${JSON.stringify(Object.keys(bare ?? {}))})`);
   ear.close(); ch.port1.close(); ear2.close(); ch2.port1.close();
 }
+
+// Where a hand lands once the app's plate stops filling its box, and how often the camera's line goes (13-native-1h-2c).
+await pictureLines(line);
 
 if (args.includes('--lane-only')) { console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0); }
 

@@ -38,6 +38,7 @@ import type { BandRange } from '../../lib/audioFeatures';
 import { lookTarget as dyeLookTarget } from '../../lib/dyeTarget';
 import { cordReading, type PatchContext } from '../../lib/sceneMap';
 import { showNow } from '../../lib/showClock';
+import { viewerShare } from '../../lib/viewers';
 import { GRID_SIZE } from '../../sim/constants';
 import { stepMelodyAndVoices, type LayMelodyDropFn } from '../../sim/noteVoicesStep';
 import { areaSink } from '../../sim/tools';
@@ -77,9 +78,9 @@ export function makeStepMusic(refs: StepRefs) {
   const layColour = (a: PlateArea, k: number): { r: number; g: number; b: number } => (a === curPlate
     ? PALETTE_RGB[curPlateDyes[k % curPlateDyes.length] ?? 0]
     : PALETTE_RGB[areaDyeOf(curLayer, a, 0, k)]);
-  // Per-layer cord lists and press results, reused across steps (no per-step allocations, PLAN 25h-3 / eargc).
+  // Per-layer cord lists and press results, reused across steps (no per-step allocations, PLAN 25h-3 / eargc / 38x-3).
   const layerCords: SceneMapping[][] = [];
-  const pressPerLayer: (PressAt | null)[] = [];
+  const pressesPerLayer: (readonly PressAt[] | null)[] = [];
   let cachedCords: readonly SceneMapping[] | undefined;
   let cachedActive = -1;
   let cachedOwn = false;
@@ -117,7 +118,7 @@ export function makeStepMusic(refs: StepRefs) {
       // Where the music's Press cords hold the glass this step (lib/areaCords.ts, the hands below); null lets it up.
       let bassPressAt: { x: number; y: number; r: number; depth: number } | null = null;
       const plates = fluidsRef.current;
-      for (let li = 0; li < plates.length; li++) pressPerLayer[li] = null;
+      for (let li = 0; li < plates.length; li++) pressesPerLayer[li] = null;
       /*
         The area cords (PLAN 25h, lib/areaCords.ts; per-plate routing PLAN 25h-3):
         a cord aimed at one area of the dish is a hand there, warming it,
@@ -162,7 +163,7 @@ export function makeStepMusic(refs: StepRefs) {
               curPlateDyes = plateDyes;
               hands.lay(sink, GRID_SIZE, simStepS, layColour, fill, opts);
               bassPressAt = hands.pressAt;
-              pressPerLayer[li] = bassPressAt;
+              pressesPerLayer[li] = hands.presses;
             }
           }
         }
@@ -186,11 +187,35 @@ export function makeStepMusic(refs: StepRefs) {
         A plain loop and not `forEach` (PLAN 50c-7c-5): the arrow held
         `bassPressAt`, so it was a new closure every running step.
       */
+      /*
+        The room's share of the palm (Closest Viewers, PLAN 59-57c). The cord
+        gives the area's own radius, which is the whole plate when the cord
+        is on the Whole area: a bass note then presses the glass down across
+        the picture and every part of it runs outward at once, the motion the
+        beat's kick was softened for and this hand was not. So the palm is
+        the room's share as wide, as the kick's discs are (viewers.ts
+        `softenPress`): the depth and the bass's timing stay, because how
+        hard the bass leans is the music's, and the width the liquid is
+        thrown over is what a near seat's eye is crossed by. A press on a
+        small area shrinks by the same share and not from some size up,
+        which is the rule at its plainest: the plate seen from a quarter of
+        the distance is the same picture four times as wide, small palms
+        included. One number for all the plates, read before the loop; at
+        Far it is 1 and the radius is the number it was. `BassPress.follow`
+        gives the old press back and presses anew when a radius changes, so
+        a room changed while the bass holds leaves nothing pressed.
+      */
+      const room = viewerShare(currentSettings.closestViewers);
       for (let li = 0; li < plates.length; li++) {
         const pl = plates[li];
         if (!pl) continue;
-        const p = pressPerLayer[li] ?? null;
-        pl.pressBass(p ? p.x : 0, p ? p.y : 0, p ? p.r : 1, p ? p.depth : 0);
+        const list = pressesPerLayer[li];
+        if (list && list.length > 1 && typeof pl.pressBasses === 'function') {
+          pl.pressBasses(list, room);
+        } else {
+          const p = list && list.length > 0 ? list[0] : null;
+          pl.pressBass(p ? p.x : 0, p ? p.y : 0, p ? p.r * room : 1, p ? p.depth : 0);
+        }
       }
     }
   };

@@ -313,7 +313,7 @@ export function makeClocks(refs: ClockRefs): Clocks {
     */
     coverRef.current = { x: 0, y: 0, vx: 0, vy: 0 };
     lampRef.current = { x: 0.5, y: 0.5, x2: 0.5, y2: 0.5 };
-    clocks.gel = clocks.moire = clocks.cut = 0;
+    clocks.gel = clocks.moire = clocks.cut = clocks.lumia = 0;
     clocks.cutPace = -1;
     setLamps(clocks.lamps, settingsRef.current);
     kaleidoPhaseRef.current = 0;

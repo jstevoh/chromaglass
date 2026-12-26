@@ -8,7 +8,7 @@ Added: 2026-12-19
 
 `npm run handover` proves the feed, the gate, the kit's writing and reading in node and a
 browser, and `npm run macshell -- --core` proved the Swift carry in a cloud session with a
-toolchain unpacked beside it (158 of 158). Three readings are the Mac's.
+toolchain unpacked beside it (158 of 158). Four readings are the Mac's.
 
 1. The carry from a real Electron folder. On a Mac with the Electron app used (a show, a
    licence, a TV paired), quit it, then open a debug native build pointed at it:
@@ -22,6 +22,9 @@ toolchain unpacked beside it (158 of 158). Three readings are the Mac's.
    Electron page had.
 3. The held update. On a Mac below 26 (the Air if it is still on 15), the Electron build on
    that feed: Check for updates says it stays, with both versions named.
+4. A restore by hand in the native app (added 2026-12-25): Set › Restore from backup… with a file
+   another Mac saved. The file opens, the question names what it holds, and after the restart the set,
+   the saved looks and the MIDI map are the file's. The backup Mac's dress run does this anyway.
 
 2026-12-21, the Air at `5a4c720df`: `npm run macshell -- --core` 218 of 218, exit 0 (the native app never writes a hand-over kit and says so; updates state/act/auto reach the app). The three hand steps (the carry, the kit in WKWebView on a hand-over feed, the held update below macOS 26) were not taken: they need an Electron build on `scripts/handoverfeed.mjs` and a person.
 

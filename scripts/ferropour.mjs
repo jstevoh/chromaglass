@@ -72,7 +72,7 @@
  * a Linux box's software WebGPU anywhere else.
  */
 import { openLab } from './lab.mjs';
-import { phasePour, SCATTER_COVER } from '../src/lib/phasePour.ts';
+import { phasePour, phasePourLevel, SCATTER_COVER } from '../src/lib/phasePour.ts';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -115,9 +115,70 @@ const check = (name, ok, detail = '') => {
     off.join('; ') || `${SCATTER_COVER} of the plate at eleven Scales (${at(0)} drops at 0, ${at(0.3)} at 0.3, ${at(1)} at 1)`);
 }
 
+// ── 3. The line between the two liquids (PLAN 9aa) ────────────────────
+{
+  // One drop of 0.9 · (1 − d²) holds 0.45πr², which filled right up is a disc
+  // √0.45 = 0.671 of its radius across; the drop's own profile is at 0.505
+  // there. Known by hand, so the level is held to the arithmetic, not to itself.
+  const one = phasePour('onedrop', 0.5), level = phasePourLevel(one);
+  const across = Math.sqrt(1 - level / one[0].amount);
+  const grids = [128, 512].map((n) => phasePourLevel(phasePour('scatter', 0.3), n));
+  check('the ferrofluid\'s edge is drawn where the pour\'s volume puts it',
+    Math.abs(across - Math.sqrt(0.45)) < 0.01 && Math.abs(grids[0] - grids[1]) < 0.02,
+    `one drop ${across.toFixed(3)} of its radius across (0.671 by hand); the scatter's level ${grids.map((v) => v.toFixed(3)).join(' at 128² and ')} at 512²`);
+}
+
 const GRID = 256, EARLY = 240, LATE = 720;
 const { page, close } = await openLab();
 try {
+  /*
+    What a look's pour leaves on the plate before anything moves. The two
+    liquids do not mix, so the plate should be ferrofluid or clear with an edge
+    a few cells wide between, and the discs' soft skirts are neither: thin
+    ferrofluid the separation never picks up, which reads as a dark veil once
+    the ferrofluid absorbs light as it really does. Counted away from the drawn
+    line (three cells of it, more than the edge is wide), so the edge itself is
+    never what is counted; at 512², the plate's own grid, where three cells are
+    well inside a disc's skirt (at 256² they are the whole of the scatter's, and
+    the control finds nothing). The same discs poured and not settled are the
+    control: the count has to find the film in them.
+  */
+  const laid = await page.evaluate(async ({ n: side, discs }) => {
+    const read = async () => {
+      const { n, data } = await lab.phase();
+      const black = (x, y) => data[Math.min(n - 1, Math.max(0, x)) + Math.min(n - 1, Math.max(0, y)) * n] > 0.5;
+      let mass = 0, film = 0, cover = 0;
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const v = data[x + y * n]; mass += v;
+        if (v > 0.5) { cover++; continue; }
+        if (v < 0.03) continue;
+        let near = false;
+        for (let j = -3; j <= 3 && !near; j++) for (let i = -3; i <= 3 && !near; i++) near = black(x + i, y + j);
+        if (!near) film++;
+      }
+      return { mass: mass / (n * n), film: film / (n * n), cover: cover / (n * n) };
+    };
+    const out = {};
+    for (const [name, { shape, scale, drops }] of Object.entries(discs)) {
+      await lab.create(side);
+      for (const d of drops) lab.addPhase(d.x, d.y, d.r, d.amount);
+      const soft = await read();
+      await lab.create(side);
+      lab.pour(shape, scale);
+      out[name] = { soft, settled: await read() };
+    }
+    return out;
+  }, { n: 512, discs: Object.fromEntries([['scatter', 0.3], ['ring', 0.4], ['onedrop', 0.5]].map(([shape, scale]) => [shape, { shape, scale, drops: phasePour(shape, scale) }])) });
+  const share = (v) => `${(v * 100).toFixed(1)}%`;
+  check('control: the discs as they fall leave a film the count finds', laid.scatter.soft.film > 0.05,
+    `${share(laid.scatter.soft.film)} of the plate under the scatter`);
+  for (const [name, { soft, settled }] of Object.entries(laid)) {
+    check(`the ${name} lies as ferrofluid and clear liquid, no film between`, settled.film < 0.005 && Math.abs(settled.cover / soft.cover - 1) < 0.1,
+      `film over ${share(settled.film)} of the plate (${share(soft.film)} as the discs fall), black over ${share(settled.cover)} (${share(soft.cover)})`);
+    check(`and the ${name} holds the ferrofluid that was poured`, Math.abs(settled.mass / soft.mass - 1) < 0.03,
+      `${settled.mass.toFixed(4)} of the plate against ${soft.mass.toFixed(4)}`);
+  }
+
   /*
     The look laid and played. Its dye is left off: nothing here reads it, and
     the phase does not depend on it. The field is the look's Labyrinth, about

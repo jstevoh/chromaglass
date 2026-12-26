@@ -12,6 +12,7 @@ import {
 } from './governorMemo';
 
 export type { StepMemo } from './governorMemo';
+import { StepRates } from './stepRates';
 
 /**
  * Frame-time governor: picks the quality rung the machine can actually hold.
@@ -610,6 +611,8 @@ export class QualityGovernor {
   private readonly postFailed = new Map<number, number>();
   /** Index into `STEP_RATES`. */
   private steps = SIXTY;
+  /** A step's cost at each rate (53-2b). */
+  private readonly rates = new StepRates();
   /** The plate's own refresh, judged from the intervals it is fed, as the step clock judges it (46e-4). */
   private readonly cadence = new Cadence();
   /** Step-rate index → when it last failed (seconds). */
@@ -991,8 +994,7 @@ export class QualityGovernor {
       the window went to a 60 Hz screen (where it is never offered anyway).
     */
     if (this.steps < SIXTY && !this.fastScreen()) {
-      this.stepsFailed.set(this.steps, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
-      this.counted('steps', this.steps, held);
+      this.counted('steps', this.steps, now, held);
       this.steps = SIXTY;
       return this.moved(now, 'screen');
     }
@@ -1020,8 +1022,7 @@ export class QualityGovernor {
     */
     const smaller = capped > 0 ? this.smallerGrid() : -1;
     if (smaller > 0) {
-      this.failed.set(this.index, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
-      this.counted('rung', this.index, held);
+      this.counted('rung', this.index, now, held);
       this.index = smaller;
       this.everSteppedDown = true;
       return this.moved(now, 'carry');
@@ -1135,8 +1136,7 @@ export class QualityGovernor {
     if (this.index < this.start && work > LEAVE_OVER * WORK_BUDGET_MS) {
       this.overSince ??= now;
       if (now - this.overSince >= DOWN_AFTER_S) {
-        this.failed.set(this.index, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
-        this.counted('rung', this.index, held);
+        this.counted('rung', this.index, now, held);
         this.leaving(this.index + 1, work);
         this.index += 1;
         return this.moved(now, 'over');
@@ -1167,16 +1167,14 @@ export class QualityGovernor {
         const onLag = behind && !climbed;
         if (grid > 0) {
           if (onLag) this.testLag(now, work, 'rung', this.index);
-          this.failed.set(this.index, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
-          this.counted('rung', this.index, held);
+          this.counted('rung', this.index, now, held);
           if (climbed) this.leaving(grid, work);
           this.index = grid;
           if (grid > this.start) this.everSteppedDown = true;
           return this.moved(now, floor || climbed ? 'dropping' : 'carry');
         }
         if (onLag) this.testLag(now, work, 'steps', this.steps);
-        this.stepsFailed.set(this.steps, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
-        this.counted('steps', this.steps, held);
+        this.counted('steps', this.steps, now, held);
         this.steps += 1;
         return this.moved(now, 'dropping');
       }
@@ -1205,22 +1203,19 @@ export class QualityGovernor {
       */
       // Not where half the rate would cap the carries (PLAN 53-2): it is not free there; the rung below is.
       if (now - this.slowSince >= DOWN_AFTER_S && this.steps < STEP_RATES.length - 1 && this.carries.fits(this.rung.grid, STEP_RATES[this.steps + 1])) {
-        this.stepsFailed.set(this.steps, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
-        this.counted('steps', this.steps, held);
+        this.counted('steps', this.steps, now, held);
         this.steps += 1;
         return this.moved(now, 'slow');
       }
       // Then the post chain's level, while a heavy pass is on: the rungs
       // shrink the solver, and those passes are fill-bound.
       if (now - this.slowSince >= DOWN_AFTER_S && this.heavyPost && this.post < 2) {
-        this.postFailed.set(this.post, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
-        this.counted('post', this.post, held);
+        this.counted('post', this.post, now, held);
         this.post = (this.post + 1) as PostLevel;
         return this.moved(now, 'slow');
       }
       if (now - this.slowSince >= DOWN_AFTER_S && this.index < this.rungs.length - 1) {
-        this.failed.set(this.index, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
-        this.counted('rung', this.index, held);
+        this.counted('rung', this.index, now, held);
         this.index += 1;
         this.everSteppedDown = true;
         return this.moved(now, 'slow');
@@ -1232,7 +1227,10 @@ export class QualityGovernor {
 
     // And no climb while the GPU finishes frames more than a refresh and a half after their submit (`LAG_CLIMB`).
     const budget = WORK_BUDGET_MS;
-    if (this.emaFrame < FAST_MS && work < budget && !(this.emaLag - this.lagOutside > LAG_CLIMB * this.screenMs())) {
+    // Below sixty the rate above may be the cheaper (53-2b).
+    const fasterWork = this.steps > SIXTY ? this.workAt(this.rung, STEP_RATES[this.steps - 1]) : 0;
+    const calm = fasterWork && this.post === 0 ? Math.min(work, fasterWork) : work;
+    if (this.emaFrame < FAST_MS && calm < budget && !(this.emaLag - this.lagOutside > LAG_CLIMB * this.screenMs())) {
       this.fastSince ??= now;
       if (now - this.fastSince >= UP_AFTER_S) {
         // Up in the reverse order of down: the rungs the solver lost below
@@ -1302,7 +1300,6 @@ export class QualityGovernor {
         const stepsFailedAt = this.stepsFailed.get(faster);
         const rungWaiting = failedAt !== undefined && Number.isFinite(failedAt) && now - failedAt < this.retryAfter('rung', above);
         const pictureWhole = this.index <= this.start && !rungWaiting && this.post === 0;
-        const fasterWork = faster >= SIXTY ? this.workAt(this.rung, STEP_RATES[faster]) : 0;
         if (faster >= SIXTY && pictureWhole && (stepsFailedAt === undefined || now - stepsFailedAt >= this.retryAfter('steps', faster))
           && fasterWork < budget) {
           this.steps = faster;
@@ -1334,7 +1331,7 @@ export class QualityGovernor {
       }
       return false;
     }
-    if (this.emaFrame > HOLD_MS || work >= budget || this.emaLag - this.lagOutside > LAG_CLIMB * this.screenMs()) this.fastSince = null;
+    if (this.emaFrame > HOLD_MS || calm >= budget || this.emaLag - this.lagOutside > LAG_CLIMB * this.screenMs()) this.fastSince = null;
     return false;
   }
 
@@ -1382,11 +1379,11 @@ export class QualityGovernor {
    * This state's own price (`priceOf`), from the step and the drawing as
    * they stand, and never under the average work carried to a 60 Hz frame:
    * an engine that times no step (WebGL, where it is the JavaScript's time)
-   * is priced on that alone, as it was.
+   * is priced on that alone, as it was. `own` false: the average alone.
    */
-  private workNow(): number {
+  private workNow(own = true): number {
     const average = this.emaWork * WORK_BUDGET_MS / lineAt(this.screenMs());
-    return this.emaStep > 0 ? Math.max(average, this.priceOf(this.emaDraw, this.emaStep, this.stepRate)) : average;
+    return own && this.emaStep > 0 ? Math.max(average, this.priceOf(this.emaDraw, this.emaStep, this.stepRate)) : average;
   }
 
   /**
@@ -1475,7 +1472,9 @@ export class QualityGovernor {
     // A rung drawn on is priced at its drawing (`drawAt`, PLAN 47p-7c-2w-e); one never drawn on by its pixels, a ceiling.
     const same = rung.grid === from.grid && rung.dpr === from.dpr;
     const draw = same ? this.emaDraw : this.drawAt.get(rungKey(rung)) ?? this.emaDraw * (rung.dpr / from.dpr) ** 2;
-    return Math.max(this.workNow(), this.priceOf(draw, step, rate));
+    // At `rate` a step costs `k` of this rate's (stepRates.ts); under one, today's own price is no floor.
+    const k = this.rates.over(this.stepRate, rate);
+    return Math.max(this.workNow(k >= 1), this.priceOf(draw, step * k, rate));
   }
 
   /** Fold one frame's step and drawing costs in, first carried over to the rung it is now on. */
@@ -1534,6 +1533,11 @@ export class QualityGovernor {
 
   /** Keep the step of the grid the plate has settled on (`stepAt`, PLAN 47p-7c-2r). */
   private remember(now: number, leaving = false): void {
+    // A rate change is not a different plate (stepRates.ts): the kept costs are brought to this rate before the memo
+    // judges them, under the memo's own guard (a settled rung, no crossfade), or MEMO_DRIFT would wipe them (53-2b).
+    if (!leaving && this.emaStep > 0 && !this.stepMemo.handover && this.costRung === this.rung) {
+      this.rates.settle(this.stepMemo.stepAt, this.stepRate, this.costRung.grid, this.emaStep);
+    }
     if (this.stepMemo.remember(now, this.rung, this.costRung, this.emaStep, this.emaDraw, leaving)) this.emitMemo();
   }
 
@@ -1584,8 +1588,9 @@ export class QualityGovernor {
     return this.moved(now, 'outside');
   }
 
-  /** A failure of `which` at `at`, counted toward its doubling unless a tool was held. */
-  private counted(which: 'rung' | 'post' | 'steps', at: number, held: boolean): void {
+  /** A failure of `which` at `at`, stamped, and counted toward its doubling unless a tool was held. */
+  private counted(which: 'rung' | 'post' | 'steps', at: number, now: number, held: boolean): void {
+    (which === 'rung' ? this.failed : which === 'post' ? this.postFailed : this.stepsFailed).set(at, held ? now - (RETRY_AFTER_S - HELD_RETRY_AFTER_S) : now);
     if (held) return;
     const m = this.failCounts[which];
     m.set(at, (m.get(at) ?? 0) + 1);

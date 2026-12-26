@@ -267,6 +267,9 @@ export async function showModeCore({ check, probeSays, probe, scratch }) {
       ['mirrored', { attached: [panel, wall({ mirrors: 1 })] }, 'wall', /copying this screen/],
       ['4K at 30', { attached: [panel, wall({ mode: mode(3840, 2160, 30), modes: [mode(3840, 2160, 30), mode(1920, 1080, 60)] })] }, 'wall', /30 Hz.*Projector menu/],
       ['desks on the projector', { show: 7 }, 'wall', /controls are on the projector/],
+      ['the projector the only screen', { attached: [wall()], show: 7 }, 'wall', /controls are on the only screen/],
+      // The show is on the free outside screen, the desks' own is a monitor: the menu finds nothing wrong, and nor may this.
+      ['desks on a monitor, the projector free', { attached: [panel, wall({ key: 'MONITOR', label: 'Check Monitor' }), wall({ id: 8 })], show: 7 }, null, null],
       ['sound to the projector', { sound: 'Check Projector' }, 'sound', /Check Projector/],
       ['on battery', { battery: true }, 'power', /charger/],
     ];

@@ -155,7 +155,8 @@ extension ShowWindow {
             reply(true, nil)
             DispatchQueue.main.async { [weak self] in self?.window.performClose(nil) }
         default:
-            return false
+            // The window dragged by its corner, and what the plate made of it (WindowedCheck.swift).
+            return checkWindowed(name, body, reply: reply)
         }
         return true
     }

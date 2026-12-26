@@ -69,4 +69,15 @@ public struct PlateClock {
             return !fed || now - heard > PlateClock.silence
         }
     }
+
+    /// How many frames a second the plate is asked for, given the rate of its own wall's
+    /// screen and of the fed wall's (nil or 0 when there is none, or it is not known). A
+    /// take is stamped with this (13-native-1h-2j): it used to take the laptop's 120 while
+    /// a 60 Hz projector was asking, so the recorder shared its bits out over twice the
+    /// frames that came and put its keyframes half as often as it meant to. The same test
+    /// of silence as `asks`, so the two cannot name different links.
+    public func rate(own: Double, fed rate: Double?, at now: Double) -> Double {
+        guard fed, now - heard <= PlateClock.silence, let rate, rate > 0 else { return own }
+        return rate
+    }
 }

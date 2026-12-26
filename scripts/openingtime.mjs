@@ -7,7 +7,7 @@
  *
  * Not a check, but for one line: with `--bar` it judges the opening's count
  * (below, PLAN.md 46a) and sits in Measure's browser2 part: a count is the
- * same on software WebGPU (main: 66 asked of WebGPU, the ledger's 65). It is the instrument
+ * same on software WebGPU (2026-12-25: 51 asked of WebGPU, the ledger's 51). It is the instrument
  * for choosing how the opening builds its pipelines, which `npm run startup`
  * cannot be: startup opens the show once as it ships (and once the old way,
  * as its control), on whatever the runner gives it that minute, and a cold
@@ -76,6 +76,7 @@ const VARIANTS = BAR ? [''] : arg('variants', ',lanes=2,lanes=6').split(',');
 
   `--owed=count` excuses the line while main waits for more, and is red the
   day it passes with the id still listed (the convention of rungs-owed.mjs).
+  The line was met on 2026-12-25 (53-12d-4), so its run line excuses nothing.
 */
 const OPENING_MOST = 52;
 const OWED = (process.argv.find((a) => a.startsWith('--owed='))?.slice(7) ?? arg('owed', '')).split(',').filter(Boolean);
@@ -130,7 +131,13 @@ function instruments() {
           const pipes = (window.__otPipes ??= []);
           for (const m of ['createComputePipeline', 'createComputePipelineAsync', 'createRenderPipeline', 'createRenderPipelineAsync']) {
             const f = d[m]?.bind(d);
-            if (f) d[m] = (...c) => { pipes.push(performance.now()); return f(...c); };
+            if (f) d[m] = (...c) => {
+              // Read in a try: a report that throws must not lose the ask, nor fail the app's kernel.
+              let step = -1;
+              try { step = window.chromaglassDebug?.()?.fluids?.[0]?.stepIndex ?? -1; } catch { /* before the first step */ }
+              pipes.push([performance.now(), step, !m.endsWith('Async')]);
+              return f(...c);
+            };
           }
           return d;
         };
@@ -156,7 +163,7 @@ async function openOnce(variant) {
       let p = null, openings = [];
       while (performance.now() - t0 < 90000) {
         const all = window.chromaglassDebug?.()?.pipelines?.()?.prepares?.filter((x) => x.stage === 'opening') ?? [];
-        if (all.length >= openings.length) openings = all.map((x) => ({ asked: x.asked }));
+        if (all.length >= openings.length) openings = all.map((x) => ({ asked: x.asked, timedOut: x.timedOut }));
         p ??= all[0] ?? null;
         if (first === null && step() > 0) first = performance.now();
         if (first !== null && performance.now() > first + 2000) break;
@@ -166,6 +173,21 @@ async function openOnce(variant) {
       const f = window.__otFrames.filter((t) => t <= until);
       let gap = 0, gapAt = 0;
       for (let i = 1; i < f.length; i++) if (f[i] - f[i - 1] > gap) { gap = f[i] - f[i - 1]; gapAt = f[i - 1]; }
+      /*
+        Which asks count. `first` is when this loop next looked, up to 50 ms
+        after the step, and by then the list built behind the show has begun:
+        five of the 76 counted on 25 December were that list's, asked for
+        after the step the bar is about (PLAN.md 53-12d-4). What tells the two
+        apart is not the clock but how they were asked. A build that holds a
+        frame is asked for synchronously, so every one of those up to `first`
+        counts, whenever the list behind began. One asked for with `Async`
+        holds nothing once the plate is stepping, and counts only when it was
+        asked for before any step had begun, which is the opening's own list,
+        whole or split in two. (A cut at the list's own start was tried
+        first: it trusted where in the step the app starts that list, and a
+        list started at the top of the step would have hidden every build on
+        the frame after it.)
+      */
       const still = window.__cgIntro?.still ?? [];
       return {
         cache: cacheSaid,
@@ -179,7 +201,9 @@ async function openOnce(variant) {
         // Every 'opening' entry the ledger holds, not only the first, and
         // WebGPU's own count of pipelines asked for before the first step.
         ledger: openings.reduce((n, x) => n + (x.asked ?? 0), 0),
-        created: first == null ? null : (window.__otPipes ?? []).filter((t) => t <= first).length,
+        created: first == null ? null : (window.__otPipes ?? []).filter(([t, st, sync]) => t <= first && (sync || st <= 0)).length,
+        onStep: first == null ? null : (window.__otPipes ?? []).filter(([t, st, sync]) => t <= first && sync).length,
+        capped: openings.some((x) => x.timedOut), useWait: p?.useWait ?? null,
         raw: (p?.raw ?? []).map(([k, at, c]) => [k, at, c]),
       };
     }, cache);
@@ -207,7 +231,7 @@ for (let run = 0; run < RUNS; run++) {
     let inFlight = 0, most = 0;
     for (const [, d] of edges) most = Math.max(most, inFlight += d);
     console.log(`run ${run + 1} [${v || 'as shipped'}] (cache ${r.cache}): device ${s(r.device)}; built ahead ${s(r.from)}–${s(r.to)} (${r.asked}, at most ${most} at once, median compile ${s(median(compiles))}, all told ${s(compiles.reduce((a, b) => a + b, 0))}); first step ${s(r.first)}; longest frame wait ${s(r.gap)} from ${s(r.gapAt)}; held still ${r.still.map(([a, b]) => `${s(a)}–${s(b)}`).join(', ') || 'never'}`);
-    console.log(`    slowest: ${slow}`);
+    console.log(`    slowest: ${slow}; ${compiles.length} of ${r.ledger} compiled, first uses paid in ${s(r.useWait)}${r.capped ? "; CUT SHORT by the opening's own time cap" : ''}`);
   }
 }
 console.log('\nmedians over the runs:');
@@ -230,15 +254,31 @@ if (BAR) {
   line(null, 'control: every opening was seen building ahead and stepping', seen.length === rs.length && rs.length > 0,
     `${seen.length} of ${rs.length} openings with a build list and a first step`);
   /*
+    The count judged below is the greater of two, so it needs both alive. A
+    counter that never got onto the device reads nought and would leave the
+    ledger to pass alone, blind to every build on the frame; WebGPU has to
+    have seen at least each compile the ledger timed. And an opening its cap
+    cut in the middle of its compiles is short in both, so it cannot be judged.
+  */
+  const timed = (r) => r.raw.filter((x) => x[2] != null).length;
+  line(null, 'control: WebGPU was watched, and every build in the list compiled', rs.length > 0 && rs.every((r) => timed(r) > 0 && r.created >= timed(r) && (!r.capped || timed(r) >= r.ledger)),
+    rs.map((r) => `${r.created} asks seen for ${timed(r)} compiles of ${r.ledger} listed${r.capped ? ', the cap reached' : ''}`).join('; '));
+  /*
     The count judged is WebGPU's own: every pipeline the page asked for before
     the first step, wherever it was asked (the ledger's opening entries, the
     boot, anything else). A build moved out of the ledger's list, or the
     opening split into two lists, counts the same here. The ledger's own sum
     is printed beside it.
+
+    The opening gives up at thirty seconds (`PREPARE_TIMEOUT_MS`) whether or
+    not its list is done, and a slow software GPU reaches that. The ledger
+    keeps the whole list's length whatever was asked, so the greater of the
+    two is judged. Measured on 25 December: the cap fell on the first uses,
+    with all 51 of 51 compiled, and on `main` the same day with 71 of 71.
   */
-  const created = Math.max(...rs.map((r) => r.created ?? Infinity));
+  const created = Math.max(...rs.map((r) => Math.max(r.created ?? Infinity, r.ledger)));
   line('count', `Classic's opening asks WebGPU for at most ${OPENING_MOST} pipelines before its first step`, seen.length > 0 && created <= OPENING_MOST,
-    `${created} (the ledger's opening lists ${Math.max(...rs.map((r) => r.ledger))}; first step ${s(median(rs.map((r) => r.first)))}, building ${s(median(rs.map((r) => (r.to != null && r.from != null ? r.to - r.from : null))))})`);
+    `${created} (WebGPU was asked for ${Math.max(...rs.map((r) => r.created ?? Infinity))}, ${Math.max(...rs.map((r) => r.onStep ?? Infinity))} of them holding a frame; the ledger's opening lists ${Math.max(...rs.map((r) => r.ledger))}; first step ${s(median(rs.map((r) => r.first)))}, building ${s(median(rs.map((r) => (r.to != null && r.from != null ? r.to - r.from : null))))})`);
   process.exit(failed ? 1 : 0);
 }
 process.exit(0);

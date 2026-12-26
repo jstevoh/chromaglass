@@ -57,12 +57,15 @@ const L = (x: Partial<DeskLayout> & Pick<DeskLayout, 'plateMode'>): DeskLayout =
   deck row by default so there is no empty hole (PLAN 55-31).
 
   Setup is Load-in. It had the Sound screen's player and drone as a panel of
-  their own beside Sound; they are the top of Sound now (PLAN 35c-7).
+  their own beside Sound; they are the top of Sound now (PLAN 35c-7). Its deck
+  opens with the Ready list (PLAN 54r-6b): Setup is where a load-in is worked
+  through, and a list found only by looking for it is one that nobody reads
+  before the doors.
 */
 export const DEFAULT_TABS: readonly DeskTab[] = Object.freeze([
   { id: 'perform', name: 'Perform', layout: L({ left: ['cues'], right: ['bottles', 'rides'], deck: ['tools', 'dyes', 'patches', 'recipe', 'macro', 'physics', 'squish', 'camera', 'film'], plateMode: 'live' }) },
   { id: 'sequence', name: 'Sequence', layout: L({ left: ['cues'], right: ['songs'], deck: ['score', 'sequences'], plateMode: 'live' }) },
-  { id: 'setup', name: 'Setup', layout: L({ left: ['midi', 'audio-input'], right: ['projectors', 'mapping'], deck: ['simulation', 'phone'], plateMode: 'live' }) },
+  { id: 'setup', name: 'Setup', layout: L({ left: ['midi', 'audio-input'], right: ['projectors', 'mapping'], deck: ['ready', 'simulation', 'phone'], plateMode: 'live' }) },
 ]);
 const DEFAULT_BY_ID = new Map(DEFAULT_TABS.map(t => [t.id, t]));
 

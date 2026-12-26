@@ -132,14 +132,12 @@
   where the film drains an eighth as fast); the sheet's rim is the plate's
   square, the dish's is its circle; the gap under it is the plate's 6 mm
   middle everywhere, not the dome; the force is set from the stamp's
-  volume, not a hand's; (f) the layer drains by lubrication, which is
-  the liquid's pace only in glycerine (above); and (g) the suction's gap is
-  rest less the sheet's own dent, not the plate's gap, so a hand pressing
-  on the same cells deepens the plate's film without slowing the sheet's
-  lift there (PLAN 38l-2).
+  volume is set from the stamp's volume, not a hand's; and (f) the layer
+  drains by lubrication, which is the liquid's pace only in glycerine
+  (above). (38l-3 reads the plate's own gap when supplied via `plateGap`.)
 */
 import { DISH_GAP_METRES, DISH_GAP_FIELD_METRES } from './turntable.ts';
-import { applySprungSheetHold, copyPlateQuadrant, recordHeldRems, sumHeldSheetModes } from './sheetHold.ts';
+import { applySprungSheetHold, computeOtherDent, copyPlateQuadrant, recordHeldRems, sumHeldSheetModes } from './sheetHold.ts';
 
 /** Cells across the sheet's own grid (a power of two). */
 export const SHEET_N = 128;
@@ -203,7 +201,7 @@ export function expNear0(z: number): number {
 
 /**
  * The gap's rest at plate fraction (x, y) under Plate Shape `curve`, as the
- * shader lays it (gapRest, squeezeUpdate: 0.03 bowed by the shape, between
+ * shader lays it (squeezeUpdate: 0.03 bowed by the shape, between
  * the floor and 0.06). Below zero the glasses touch in the middle.
  */
 export function plateRest(x: number, y: number, curve: number): number {
@@ -316,6 +314,8 @@ export class RhythmSheet {
   /** Saved plate quadrant and per-press remaining holds for the held-press suction balance (`sheetHold.ts`). */
   private readonly holdPlate: Float64Array;
   private readonly holdRems: number[] = [];
+  /** Lazy scratch for non-sheet plate gap closure (`computeOtherDent`, PLAN 38l-3). */
+  private otherL: Float64Array | null = null;
   /** Whether anything on the sheet is still moving: false until the first press and again once it is quiet. */
   live = false;
   /** Steps laid, presses taken, and the gap laid summed over every cell (gap units): for the checks. */
@@ -629,6 +629,15 @@ export class RhythmSheet {
     return out;
   }
 
+  /** Copy `held` (gap units) into `out` without allocating, so an async GPU gap readback pairs with its matching sheet dent (PLAN 38l-3). */
+  copyHeldInto(out: Float32Array): boolean {
+    if (!this.held) { out.fill(0); return true; }
+    if (out.length !== this.held.length) return false;
+    const invG = 1 / this.gapMetres;
+    for (let q = 0; q < out.length; q++) out[q] = this.held[q] * invG;
+    return true;
+  }
+
   /** The dent along a line through (x, y) in the x direction (gap units), `count` points `spacing` plate widths apart from x: for the checks. */
   profile(x: number, y: number, count: number, spacing: number): number[] {
     const w = this.toSpace();
@@ -692,9 +701,22 @@ export class RhythmSheet {
    * negative closes it). `spring` is the share of the way back to rest the
    * plate's own spring takes the gap this step (squeezeUpdate's gapSpring),
    * which the laid dent takes too, cell by cell against the film's suction
-   * on Plate Shape `curve`'s rest (STEFAN_FILM). Returns the cells laid.
+   * on Plate Shape `curve`'s rest (STEFAN_FILM). When `plateGap` (the plate's
+   * own gap in gap units, L × L) is supplied, suction reads `plateGap` less
+   * the sheet's own change instead of `rest − w/G` (PLAN 38l-3); `gapHeld`
+   * gives the sheet dent (gap units) at the moment an async `plateGap` was
+   * captured (defaulting to the current `held` when synchronous). Returns the
+   * cells laid.
    */
-  step(L: number, dtSeconds: number, spring: number, out: Float32Array, curve = 0): number {
+  step(
+    L: number,
+    dtSeconds: number,
+    spring: number,
+    out: Float32Array,
+    curve = 0,
+    plateGap?: Float32Array | null,
+    gapHeld?: Float32Array | null,
+  ): number {
     if (!this.live) return 0;
     const pressing = this.presses.some((p) => p.age < p.hold);
     const dt = Number.isFinite(dtSeconds) && dtSeconds > 0 ? dtSeconds : 1 / 60;
@@ -722,6 +744,12 @@ export class RhythmSheet {
     const w = this.toSpace();
     if (sprung) this.restFor(L, curve);
     const restL = this.restL!, invL = this.invL!;
+    let other: Float64Array | null = null;
+    if (sprung && plateGap && plateGap.length === L * L) {
+      if (!this.otherL || this.otherL.length !== L * L) this.otherL = new Float64Array(L * L);
+      const heldSnap = gapHeld && gapHeld.length === L * L ? gapHeld : null;
+      if (computeOtherDent(L, restL, plateGap, heldSnap, held, G, this.otherL)) other = this.otherL;
+    }
     let cells = 0, most = 0, laid = 0, closed = 0, closing = 0;
     for (let j = 0; j < L; j++) {
       const r0 = at0[j] * n, r1 = at1[j] * n, ty = wt[j];
@@ -732,9 +760,10 @@ export class RhythmSheet {
         const change = now - held[idx];
         // Held as the plate will hold it after its spring, at the gap the shader sees there: the next step's change is the sheet's own.
         if (sprung) {
-          // The suction's share (STEFAN_FILM), on the cached rest: this runs on every cell of the app's grid each step.
+          // The suction's share (STEFAN_FILM), on the cached rest and (when known) non-sheet plate closure (PLAN 38l-3).
           // The sheet's metres to gap units by the film's own metres (gapMetres, PLAN 38r), as the rest is: by the plate's width it was right only at 6 mm.
-          const x = Math.min(2 / STEFAN_FILM, Math.max(GAP_FLOOR, restL[idx] - now / G) * invL[idx]);
+          const gapAt = other ? restL[idx] - other[idx] - now / G : restL[idx] - now / G;
+          const x = Math.min(2 / STEFAN_FILM, Math.max(GAP_FLOOR, gapAt) * invL[idx]);
           held[idx] = now * expNear0(lnFree * x * x * x);
         } else held[idx] = now;
         most = Math.max(most, Math.abs(now));
@@ -754,7 +783,7 @@ export class RhythmSheet {
     if (sprung) {
       let wHeld: Float64Array | null = null;
       if (heldModes) { copyPlateQuadrant(w, this.holdPlate, n); this.ui.fill(0); wHeld = this.toSpace(this.ur, this.ui); }
-      applySprungSheetHold(w, this.holdPlate, wHeld, n, this.restN, this.invN, lnFree, G, GAP_FLOOR, STEFAN_FILM, expNear0);
+      applySprungSheetHold(w, this.holdPlate, wHeld, n, this.restN, this.invN, lnFree, G, GAP_FLOOR, STEFAN_FILM, expNear0, other, L);
       this.toModes(w);
     }
     this.steps++;

@@ -11,7 +11,10 @@
 // it often closed first, so the reading was owed for days (the "owed Air runs" lines that sit in
 // the plan's items). The batch takes them all in one held session: each command's output goes to
 // `<dir>/<need file name>.log` with its exit code, and `<dir>/DONE` is written last, so a session
-// that was swept away while idle is read back from the folder rather than run again.
+// that was swept away while idle is read back from the folder rather than run again. The script
+// exports `CG_FILM_PRIORITY=reading` (PLAN.md 50h-12) so every harness calling `acquireFilmLock()`
+// and every `maclock.mjs run` step inside it queues ahead of plain films and nightly Mac shards
+// even when the batch itself is not wrapped in `maclock run --priority reading`.
 import { ROOT, readNeeds } from './planlog.mjs';
 
 const args = process.argv.slice(2);
@@ -25,7 +28,20 @@ if (args[0] === 'batch') {
   if (!mac || !out) { console.error('needs batch: --mac <air|mbp> --out <dir> are both needed'); process.exit(2); }
   const take = needs.filter((n) => n.kind === 'mac' && (n.mac === mac || n.mac === 'any')).sort(byAge);
   const q = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
-  const lines = ['#!/bin/bash', `# ${take.length} Mac reading${take.length === 1 ? '' : 's'} for ${mac}, written by npm run needs`, 'set -u', `cd ${q(root)} || exit 1`, `OUT=${q(out)}`, 'mkdir -p "$OUT"', 'rm -f "$OUT/DONE"'];
+  const macLabel = mac.replace(/[^a-z0-9_-]/gi, '') || 'mac';
+  const lines = [
+    '#!/bin/bash',
+    `# ${take.length} Mac reading${take.length === 1 ? '' : 's'} for ${mac}, written by npm run needs`,
+    '# To hold one lock across steps that do not call maclock themselves, run:',
+    `#   node ~/cg-scratch/bin/maclock.mjs run --label needs-${macLabel} --priority reading -- bash <this-script>`,
+    'set -u',
+    // Set unconditionally so a caller's shell cannot accidentally downgrade a readings batch to film (PLAN.md 50h-12).
+    'export CG_FILM_PRIORITY=reading',
+    `cd ${q(root)} || exit 1`,
+    `OUT=${q(out)}`,
+    'mkdir -p "$OUT"',
+    'rm -f "$OUT/DONE"',
+  ];
   for (const n of take) {
     const name = n.file.split('/').pop().replace(/\.md$/, '');
     lines.push('', `# ${n.title || n.item}`, `{ echo "== ${name} ($(date -u +%FT%TZ))"`);

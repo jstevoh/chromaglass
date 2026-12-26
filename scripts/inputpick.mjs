@@ -54,6 +54,11 @@
  * nothing to change), and the fake devices offer two inputs besides the
  * default (else picking "two" is picking one twice and could pass on it).
  *
+ * Last, what the panel says of the input (PLAN 14g-1c): its rate and channels,
+ * as the live track's own settings give them, on the desk's Sound panel and the
+ * phone's sound sheet, and the clipping warning with the stand-in's tone driven
+ * over full scale, gone again once it is turned down.
+ *
  * No GPU: it reads the page's media, not the plate.
  */
 import { chromium } from 'playwright';
@@ -141,6 +146,11 @@ try {
       const tone = new OscillatorNode(ctx, { frequency: 440 });
       const level = new GainNode(ctx, { gain: 0.5 });
       const inputs = new ChannelMergerNode(ctx, { numberOfInputs: 2 });
+      // Over full scale on input 2 alone: an input with its gain turned into the
+      // ceiling. One side, so an ear that judges the left side, or the mean of
+      // the two, says nothing. The gain is kept, to be turned down on the same
+      // stream.
+      if (side === 'hot') { level.gain.value = 1.5; level.connect(inputs, 0, 1); window.__level = level.gain; }
       tone.connect(level);
       if (side === 'left' || side === 'both' || side === 'opposite') level.connect(inputs, 0, 0);
       if (side === 'right' || side === 'both') level.connect(inputs, 0, 1);
@@ -267,6 +277,76 @@ try {
   check('two sides of opposite polarity do not cancel', full(opposite), opposite.said);
   check('and the worklet, the ear that finds the hits, hears all three as it hears both sides alike', agree(left) && agree(right) && agree(opposite),
     `${[left, right, opposite].map((x) => x.db.toFixed(1)).join(', ')} dB against ${both.db.toFixed(1)}`);
+
+  // What the panel says of the input (PLAN 14g-1c), a real fake device first.
+  const factsOf = (p) => p.evaluate(() => {
+    const t = window.__streams.at(-1).getAudioTracks()[0].getSettings();
+    return { rate: t.sampleRate ?? null, channels: t.channelCount ?? null };
+  });
+  const expected = ({ rate, channels }) => (rate && channels
+    ? `Input: ${Number((rate / 1000).toFixed(2))} kHz, ${channels === 1 ? '1 channel (mono)' : `${channels} channels`}`
+    : null);
+  await page.evaluate(() => { window.__side = null; });
+  await picker.selectOption(two.id);
+  await page.waitForTimeout(1500);
+  const track = await factsOf(page);
+  const line = page.getByTestId('sound-input-facts');
+  const textOf = (l) => l.first().textContent({ timeout: 5000 }).then((x) => x.trim(), () => 'no such line');
+  const deskSaid = await textOf(line);
+  check('the desk\'s Sound panel says the input\'s rate and channels, as its track gives them', !!expected(track) && deskSaid === expected(track),
+    `"${deskSaid}"; the track says ${track.rate} Hz, ${track.channels} channel(s)`);
+  const clipping = page.getByTestId('sound-input-facts-clipping');
+  // The control is the stand-in's tone, 6 dB under full scale, not the fake
+  // device: Chromium's fake microphone beeps at full scale (peak 1.000, 2872
+  // samples there in 4 s of reading it, measured 2026-12-25), so the warning on
+  // it is right. Waited out past the warning's own hold, so a warning left over
+  // from that beep cannot be what is read.
+  await page.evaluate(() => { window.__side = 'both'; });
+  await picker.selectOption(one.id);
+  await page.waitForTimeout(4500);
+  check('control: a tone 6 dB under full scale is not said to be clipping', await clipping.count() === 0 && await line.count() > 0);
+  await page.evaluate(() => { window.__side = 'hot'; });
+  await picker.selectOption(two.id);
+  const warned = await clipping.first().waitFor({ state: 'visible', timeout: 8000 }).then(() => true, () => false);
+  check('input 2 alone driven over full scale is said to be clipping', warned, warned ? await textOf(clipping) : 'no warning in 8 s');
+  // Turned down on the same stream: picking another input clears the readout
+  // whatever the warning's own clock does, so it would prove nothing.
+  await page.evaluate(() => { window.__level.value = 0.5; });
+  const cleared = await clipping.first().waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false);
+  check('and the warning goes once that input is turned down', warned && cleared && await line.count() > 0);
+  // What the line says comes from the track as it is now, not from the audio
+  // context and not from when it was opened. The fake device's own rate is the
+  // context's and it always has two channels, so those two could not be told
+  // apart; a track that now says something else can.
+  await page.evaluate(() => {
+    const track = window.__streams.at(-1).getAudioTracks()[0];
+    const own = track.getSettings.bind(track);
+    track.getSettings = () => ({ ...own(), sampleRate: 96000, channelCount: 1 });
+  });
+  const changed = await page.getByTestId('sound-input-facts').filter({ hasText: '96 kHz' }).first()
+    .waitFor({ timeout: 8000 }).then(() => true, () => false);
+  const nowSaid = await textOf(line);
+  check('a track that reports another rate and one channel is read as that', changed && nowSaid === 'Input: 96 kHz, 1 channel (mono)', `"${nowSaid}"`);
+
+  // The phone's sheet says the same. `play=0` puts the dock up: a phone opens
+  // on the few playing controls, which have no Sound button (scripts/phone.mjs).
+  const hand = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, permissions: ['microphone'] });
+  const phone = await hand.newPage();
+  phone.setDefaultTimeout(30_000);
+  phone.on('pageerror', (e) => console.log('  [pageerror]', e.message.slice(0, 200)));
+  await phone.addInitScript(() => {
+    sessionStorage.setItem('chromaglass-audio-source', 'microphone');
+    window.__streams = [];
+    const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (c) => { const s = await gum(c); window.__streams.push(s); return s; };
+  });
+  await phone.goto(`http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=classic&play=0`, { waitUntil: 'load' });
+  await phone.waitForFunction(() => window.__streams.length > 0, null, { timeout: 30_000 }).catch(() => {});
+  await phone.getByTestId('phone-open-sound').first().tap();
+  const phoneSaid = await textOf(phone.getByTestId('phone-sound-input-facts'));
+  const phoneTrack = await factsOf(phone);
+  check('the phone\'s sound sheet says them too', !!expected(phoneTrack) && phoneSaid === expected(phoneTrack),
+    `"${phoneSaid}"; the track says ${phoneTrack.rate} Hz, ${phoneTrack.channels} channel(s)`);
 } catch (err) {
   check('the run completed', false, String(err).split('\n')[0]);
 } finally {

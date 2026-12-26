@@ -185,9 +185,9 @@ holds('keeps', 'clocked=2 free=1',
  * refresh or a gap of one, one for a gap of two, two for three; a gap of 1.4
  * rounds to one refresh (none skipped) and 1.6 to two (one skipped); half a
  * refresh, a target that runs backwards and a rate of zero count nothing; a
- * 60 Hz gap on a wall that believes it is at 120 counts one (13-native-1h-2l:
- * the wall's rate is read once, so the count is wrong after a mode change,
- * and this line holds that known wrongness in view); and a gap over a quarter
+ * 60 Hz gap on a wall that believes it is at 120 counts one (which is why the
+ * wall has to be told when its screen's rate changes, 13-native-1h-9: the pins
+ * on `refreshRate` below, and the app's side in `npm run macshell`); and a gap over a quarter
  * second is a pause (the display slept), counted as one pause, not thousands
  * of skips. */
 holds('skipped', 'first=0 one=0 two=1 three=2 early=0 late=1 half=0 back=0 fast=1 pause=0 nohz=0',
@@ -226,6 +226,9 @@ const pins = [
     'each refresh counts skips and pauses with the rule, from the target before it, and then becomes that target'],
   ['{std::lock_guard<std::mutex>hold(_lock);_vsyncs++;_skipped+=(uint64_t)skipped;if(paused)_pauses++;if(_waiting.take(&frame)){_inflight.push_back(frame.seq);snap=_snapWanted;_snapWanted=NO;}elseif(_presented>0){_repeats++;}}',
     'a refresh adds its skips and its pause, takes the oldest waiting frame and nothing more, and counts a repeat when none waited'],
+  ['std::atomic<double>_hz;', 'the rate the skips are read at can be changed while the link\'s thread reads it'],
+  ['-(void)setRefreshRate:(double)hz{if(hz>0)_hz=hz;}', 'the host tells the wall its screen\'s rate, and a rate that is no rate is not taken'],
+  ['-(double)refreshRate{return_hz.load();}', 'the wall says the rate it was last told'],
   ['_noDrawable++;CFRelease(frame.surface);return;', 'a refresh with no drawable is counted and its frame released'],
   ['@"skipped":@(_skipped)', 'the wall reports skipped'],
   ['@"pauses":@(_pauses)', 'the wall reports pauses'],

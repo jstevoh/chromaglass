@@ -144,7 +144,7 @@ const settings = { ...DEFAULT_SETTINGS };
 const writes = [];
 /** What it asked to be done by name, since `fired.length = 0`. */
 const fired = [];
-const toggles = { play: true, automate: false, overlays: false, sequencer: false, blackout: false, record: false };
+const toggles = { play: true, automate: false, overlays: false, sequencer: false, blackout: false, record: false, standby: false };
 const host = {
   getSetting: (k) => settings[k],
   setSetting: (k, v) => { settings[k] = v; writes.push([k, v]); redraw(); },
@@ -329,6 +329,24 @@ await settled();
   const on = read();
   toggles.blackout = false; redraw(); await settled();
   check('Its lights are read: Blackout\'s button lights with Blackout and goes out with it', on !== off && read() === off, `${off}, ${on}, ${read()}`);
+  // Stand By is on no factory layout, so it is learned to Blackout's own button here (PLAN 54r-0c-2a): the lamp has to say the card is up, because the
+  // card is on the wall and the hand is on the board.
+  {
+    const kept = midi.map.bindings;
+    midi.learn({ kind: 'action', action: 'standby-toggle' });
+    await until(() => midi.learning);
+    await press(stop.number, stop.channel);
+    await until(() => !midi.learning);
+    const bound = midi.map.bindings.some((b) => b.target.kind === 'action' && b.target.action === 'standby-toggle');
+    await settled();
+    const dark = read();
+    toggles.standby = true; redraw(); await settled();
+    const lit = read();
+    toggles.standby = false; redraw(); await settled();
+    check('A button learned to Stand By lights while the card is up and goes out with it', bound && lit !== dark && read() === dark, `bound ${bound}; ${dark}, ${lit}, ${read()}`);
+    midi.setMap({ ...midi.map, bindings: kept });
+    await settled();
+  }
   const v0 = ring(14);
   await screen({ dimmer: 0.25 });
   const v1 = ring(14);

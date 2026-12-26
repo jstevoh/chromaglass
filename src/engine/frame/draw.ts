@@ -58,6 +58,7 @@ import { grabPadPicture, padPictureWanted } from '../../lib/padPicture';
 import { grabNdiFrame, ndiWanted, NDI_GPU_IN_FLIGHT } from '../../lib/ndiOut';
 import { liveFrameSize, liveFrameWanted } from '../../lib/liveFrame';
 import { frameCopiesWanted } from '../../lib/frameTaps';
+import { copyHeld } from '../../lib/copies/frameCopies';
 import { tvFeedWanted } from '../../lib/tvFeed';
 import { screenDirect, sdrHeld } from '../../lib/screenRange';
 import { cameraNeedsChain, lightAmount, physicalLight, sceneFormat } from '../../lib/lightModel';
@@ -82,6 +83,7 @@ import { raysFrame } from './rays';
 import { filmFrameIsNew } from '../workerPictures';
 import { rayView } from '../../lib/rays';
 import { ringList, ringSegments } from './stepRings';
+import { shutterFrame } from './shutter';
 import { gelsOn } from '../../lib/cutGels';
 import { slitOn } from '../../lib/slitScan';
 
@@ -260,8 +262,8 @@ export function makeDraw(
         (cam && !post ? 4 : 0) |
         (isDraftRef.current ? 8 : 0) |
         (liveFrameWanted('plate') ? 16 : 0) |
-        (tvFeedWanted() ? 32 : 0) |
-        (ndiWanted() ? 64 : 0) |
+        (tvFeedWanted() || copyHeld('tv') ? 32 : 0) |
+        (ndiWanted() || copyHeld('ndi') ? 64 : 0) |
         (sdrHeld() ? 128 : 0)
       );
       fillPlateUniforms(plate.pack, {
@@ -431,6 +433,8 @@ export function makeDraw(
         // The Vortex Rings look's rings, over the plate and under the lens, the effects and the stock (PLAN 56-1b).
         plate.drawRings(encoder, plateTarget, size, !!cam || !!post || !!out, plateFormat, ringList, ringSegments(view.settings));
         if (cam && plate.auxTarget) {
+          // The shutter's blur is of what moves, so it comes before the gels, which lie still (PLAN 52-9b).
+          cam.shutter(encoder, shutterFrame(plate, view, live[0]?.velForced, light));
           // Cut Gels lie on the glass with the liquid, before the lens (PLAN 59-20e).
           cam.gels(encoder, view.settings, view.cutTurn ?? 0, light > 0);
           cam.draw(

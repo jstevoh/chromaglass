@@ -3,7 +3,7 @@ Need: mac
 Mac: mbp
 Item: 13-native-6b-14j
 Run: with the 14i reading (`docs/plan/needs/13-native-6b-14i-mbp.md`): the debug app under maclock on a scratch data folder, the Metal plate playing, Stage mode on so the desk shows its status strip, and the iPhone remote linked; `kill -9` the wall's helper (the Dawn helper's `node`)
-Waits: the desk strip's Lost slot changes from "None" to "Metal plate" and stays for the rest of the launch (after the app's own eight-second note is gone); the iPhone remote shows the warn line "The Metal plate stopped, so the page is drawing the plate itself for the rest of this launch."; a second kill of nothing (the helper already gone) changes neither
+Waits: the desk strip's Lost slot changes from "None" to "Metal plate" and stays for the rest of the launch (and no eight-second note is laid over the picture, 13-native-6b-14n: the app's log says the page said it); the iPhone remote shows the warn line "The Metal plate stopped, so the page is drawing the plate itself for the rest of this launch."; a second kill of nothing (the helper already gone) changes neither
 Added: 2026-12-22
 
 The cloud's checks are `npm run metalpage` (the built page in Chromium with a stand-in door: the

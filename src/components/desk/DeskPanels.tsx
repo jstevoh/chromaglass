@@ -24,6 +24,7 @@ import { FADE_CHOICES } from '../../lib/lookFade';
 import { PIN_RANGE, type DeskSpec } from '../../lib/deskPins';
 import { PANEL_BY_ID, drawnElsewhere, whereIs } from '../../lib/deskLayout';
 import { relayInfo, type RelayInfo } from '../../lib/remoteProtocol';
+import { guestAddress, phoneAddresses } from '../../lib/phoneAddress';
 import { useAccountShows, joinAccountShow } from '../../lib/accountShows';
 import { bottleSwatch, isClearLiquid, isNatural } from '../../lib/liquidColour';
 import type { PlateScale, VisualizerSettings } from '../../types';
@@ -1223,17 +1224,38 @@ const PhoneBody = memo(function PhoneBody({ p }: { p: DeskProps }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const accountShows = useAccountShows();
 
+  /*
+    Asked again while the panel is up, because the answer changes under it: an
+    iPad plugged in by USB-C is a new address on the laptop some seconds after
+    the cable goes in (PLAN 54n-4b), and a code drawn before that would send it
+    to the Wi-Fi. A page with no show server behind it asks once, as it did. A
+    look that finds the server gone keeps the last answer: the code is right
+    again when it is back, and a panel that blinks out is worse than one that
+    waits.
+  */
   useEffect(() => {
     let live = true;
-    void relayInfo().then(r => { if (live) setInfo(r); });
-    return () => { live = false; };
+    let timer: number | null = null;
+    let last = '';
+    const look = async () => {
+      const r = await relayInfo();
+      if (!live) return;
+      const now = JSON.stringify(r);
+      if ((r || !last) && now !== last) { last = now; setInfo(r); }
+      if (last !== 'null') timer = window.setTimeout(() => { void look(); }, 3000);
+    };
+    void look();
+    return () => { live = false; if (timer !== null) window.clearTimeout(timer); };
   }, []);
+  /** The address picked by hand, kept only while the laptop still has it. */
+  const [picked, setPicked] = useState<string | null>(null);
 
   useEffect(() => {
     if (p.status.phone === 0) setMoreOpen(false);
   }, [p.status.phone]);
 
-  const hasRelay = Boolean(info && info.hosts && info.hosts.length > 0 && info.hosts[0]);
+  // A name with no number is a show server too: a Mac on a cable alone, before the link settles (lib/phoneAddress.ts).
+  const hasRelay = Boolean(info && (info.hosts?.[0] || info.name));
   /*
     PLAN 14m-lan: a relay answered but handed this page no display key, which
     it gives only to the laptop at its own name (localhost). So this is the
@@ -1245,8 +1267,11 @@ const PhoneBody = memo(function PhoneBody({ p }: { p: DeskProps }) {
   */
   const notLaptop = hasRelay && !!info && !info.displayKey;
   const localUrl = info ? `http://localhost:${info.port}/` : '';
+  // Which address, and why that one: lib/phoneAddress.ts.
+  const addresses = hasRelay && info ? phoneAddresses(info) : [];
+  const host = addresses.find((a) => a.host === picked)?.host ?? addresses[0]?.host;
   const url = hasRelay && info
-    ? `http://${info.hosts[0]}:${info.port}/?remote=1${info.key ? `&key=${info.key}` : ''}`
+    ? `http://${host}:${info.port}/?remote=1${info.key ? `&key=${info.key}` : ''}`
     : `${window.location.origin}${at(SHOW_PATH)}`;
 
   const showCode = p.status.phone === 0 || moreOpen;
@@ -1305,13 +1330,23 @@ const PhoneBody = memo(function PhoneBody({ p }: { p: DeskProps }) {
               <QrCodeImage text={url} maxPx={120} />
               <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                 {hasRelay ? (
-                  <p className="text-[12px] leading-snug text-dim">Point a phone or an iPad on the same Wi-Fi at this, or open the address:</p>
+                  <p className="text-[12px] leading-snug text-dim">Point a phone or an iPad on the same Wi-Fi, or plugged in by USB-C, at this, or open the address:</p>
                 ) : (
                   <p className="text-[12px] leading-snug text-dim">
                     No show server behind this page, so the code opens the show on the phone itself. Open the show in the ChromaGlass Mac app to pair a phone remote.
                   </p>
                 )}
                 <code className="break-all rounded-md bg-elevated px-2 py-1 font-mono text-[12px] text-text-2" data-testid="phone-link-url">{url}</code>
+                {addresses.length > 1 && (
+                  <Segmented
+                    value={host ?? ''}
+                    options={addresses.map((a) => [a.host, a.label] as const)}
+                    onChange={setPicked}
+                    height={28}
+                    fill
+                    testId="phone-link-address"
+                  />
+                )}
                 <Button
                   height={28}
                   onClick={() => { void navigator.clipboard?.writeText(url).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1400); }); }}
@@ -1323,7 +1358,7 @@ const PhoneBody = memo(function PhoneBody({ p }: { p: DeskProps }) {
             </div>
           )}
           {hasRelay && info && (
-            <GuestsControls origin={`http://${info.hosts[0]}:${info.port}`} plates={plates} className="mt-2 border-t border-border pt-3" />
+            <GuestsControls origin={`http://${guestAddress(info)}:${info.port}`} plates={plates} className="mt-2 border-t border-border pt-3" />
           )}
         </>
       )}

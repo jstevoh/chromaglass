@@ -1,10 +1,7 @@
-# 13-native-6b-14m and 14n: after PR 1882 (14j) merges
+# 13-native-6b-14m: the Preview alone dropping the helper (Swift)
 Need: check
 
-Item: 13-native-6b-14j
-Run: none until PR 1882 merges
-Waits: PR 1882 (13-native-6b-14j, the helper-lost word), another thread's
+Item: 13-native-6b-14m
+Run: none yet
+Waits: a thread that builds it. What it waited on has landed: 14j's word on the page is on main, and 14n (the app leaves its own note off for a page that said the loss) ships with this edit
 Added: 2026-12-23
-
-14m (Preview alone dropping the helper, Swift) and 14n (the app drops its 8 s note) build on
-14j's word on the page. Start them in a new thread once 1882 is on main.

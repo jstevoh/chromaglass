@@ -27,7 +27,8 @@ import type { FrameView } from '../../sim/frameTypes';
 import type { FluidSimulation } from '../../sim/fluidSimulation';
 import { WebGPUFluid } from '../../gpu/fluid';
 import { CELL_CLOCK_WRAP, CELL_TRAVEL } from '../../lib/detailFlow';
-import { RAY_FIELDS_ROUTE, encodeRayFields, raysDyeStrength, raysLamp, raysTier, type RayView } from '../../lib/rays';
+import { RAY_FIELDS_ROUTE, computeFoamCells, encodeRayFields, packRaySpheres, raysDyeStrength, raysLamp, raysTier, type RayView } from '../../lib/rays';
+import { DISH_GAP_METRES, DISH_METRES } from '../../lib/turntable';
 import { askMetalRays, metalProjectorState, metalRaysDrawing } from '../../lib/metalProjector';
 import { lightAmount, physicalLight } from '../../lib/lightModel';
 import { toneKnee } from '../../gpu/wgsl/physicalLight';
@@ -101,6 +102,9 @@ export function raysFrame(
       const side = (d: Float32Array, ch: number) => Math.round(Math.sqrt(d.length / ch));
       // A solver with no surface field hands back zeros: that is level liquid, not liquid at the glass.
       const live = sh && sh.data.some((h) => h > 0);
+      // Compute pressed bubbles' radical planes and Plateau borders once here where the spheres are gathered (PLAN 52-13g).
+      const spheres = packRaySpheres({ packed, count }, satellites, DISH_METRES, DISH_GAP_METRES);
+      const cells = computeFoamCells(spheres, spheres.length / 8);
       const body = encodeRayFields({
         frame: ++frame, lamp, dyeStrength, travel: k, finish, view: plateView,
         // The solver's SurfaceHeight is the oil's own thickness (PLAN 31s-1, what plateSurface.ts reads it as), not
@@ -114,6 +118,9 @@ export function raysFrame(
         vel: { side: side(vel, 4), data: vel },
         bubbles: { packed, count },
         satellites,
+        cells,
+        dish: DISH_METRES,
+        depth: DISH_GAP_METRES,
         sentAt: performance.timeOrigin + performance.now(),
       });
       rayStats.bytes = body.byteLength;

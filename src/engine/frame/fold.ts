@@ -75,6 +75,8 @@ export interface FoldRefs {
   hitSourceRef: Box<HitSource>;
   noteVoicesRef: Box<NoteVoices>;
   soundBindingsRef: Box<readonly SoundBinding[] | undefined>;
+  /** Takes up a change to the look's hand-picked parts (engine/build.ts `watch`). */
+  watchBuild: () => void;
 }
 
 /** What the rest of the frame reads of the fold, under the names it had there. */
@@ -96,7 +98,7 @@ export function makeFold(refs: FoldRefs) {
   const {
     sceneRef, filmSenseRef, backLookRef, platesScratchRef, modRef, patchRef, cordMastersRef, audioDataRef,
     liveHeard, hearingRef, ridingRef, plateTsRef, settingsPropRef, settingsRef, rideRef, tempoMulRef,
-    soundLearnRef, hitSourceRef, noteVoicesRef, soundBindingsRef,
+    soundLearnRef, hitSourceRef, noteVoicesRef, soundBindingsRef, watchBuild,
   } = refs;
   // Refilled every frame in the same order, so it keeps one shape after the first.
   const out = {} as Folded;
@@ -154,6 +156,8 @@ export function makeFold(refs: FoldRefs) {
       ridingRef.current.frames++;
       ridingRef.current.drawn = settingsRef.current;
       if (settingsRef.current !== settingsPropRef.current) ridingRef.current.laid++;
+      // A look's dyes, pours, liquids, areas or opening picture turned by hand (engine/build.ts).
+      watchBuild();
     }
     // ── The room, on the settings ─────────────────────────────
     // A scene mapping is a feature, a setting and a depth, the same shape

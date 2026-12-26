@@ -73,15 +73,20 @@ them is played, in order.
 
 ### Presets
 
-The built-in looks by id: `classic`, `comet`, `galaxy`, `cyberpunk`, `acid-trip`,
-`bass-drop`, `microscopic-chaos`, `aurora-borealis`, `solar-flare`,
+The built-in looks by id: `classic`, `pop-mandala`, `comet`, `galaxy`, `cyberpunk`,
+`acid-trip`, `bass-drop`, `microscopic-chaos`, `aurora-borealis`, `solar-flare`,
 `jellyfish-bloom`, `fractal-dream`, `velvet-underground`, `neon-coral-reef`,
-`stardust-collapse`, `turing-print`, `poster-1969`, `macro-bead`,
-`cell-bloom`, `lace-run`, `crowd-plate`, `milk-marble`, `soap-film`,
-`oil-and-water`, `red-cabbage`, `chemical-clock`, `magnet-garden`, `home-movie`,
-`clock-glass`, `splodascope`, `foam-cells`, `foam-light`, `ferro-paint`, `ferro-drop`, `roy`,
-`lava-lamp`, `saffron-lace`. A look you saved yourself has an id starting
-`user-`.
+`stardust-collapse`, `turing-print`, `poster-1969`, `macro-bead`, `cell-bloom`,
+`lace-run`, `crowd-plate`, `milk-marble`, `soap-film`, `oil-and-water`, `fizz`,
+`red-cabbage`, `chemical-clock`, `magnet-garden`, `home-movie`, `clock-glass`,
+`splodascope`, `bead-mandala`, `foam-cells`, `night-sea`, `drifting-light`,
+`spark-field`, `louche`, `chemical-garden`, `foam-light`, `ferro-paint`,
+`iron-mandala`, `stack-ferro-garden`, `ferro-drop`, `roy`, `saffron-lace`,
+`lace-mandala`, `classical-vibe`, `mushy-mushy`, `soapy-mess`, `moire-star`,
+`moire-waves`, `moire-ripple`, `moire-garden`, `moire-press`, `moire-groove`,
+`cut-gels`, `gel-tiles`, `black-card`, `gel-pool`, `howlround`, `screen-maze`,
+`mirror-loop`, `worn-tape`, `scan-relief`, `false-colour`, `broken-signal`,
+`slit-tunnel`, `slit-gate`. A look you saved yourself has an id starting `user-`.
 
 ### Settings worth a fader
 
@@ -117,7 +122,7 @@ each arrives as what the tables above say, so the examples here are known to wor
 
 ```osc
 /chromaglass/preset galaxy
-/chromaglass/preset/lava-lamp
+/chromaglass/preset/oil-and-water
 /chromaglass/action/go
 /chromaglass/action/blackout-toggle 1
 /chromaglass/action/lucky
@@ -173,7 +178,7 @@ and you can name them in Resolume after what they play.
 | A button | `/chromaglass/action/go` | Go to the armed look |
 | A button | `/chromaglass/action/blackout-toggle` | Blackout, and back |
 | A button | `/chromaglass/action/lucky` | A new look |
-| A button per look | `/chromaglass/preset/galaxy`, `/chromaglass/preset/lava-lamp`, … | Cue that look |
+| A button per look | `/chromaglass/preset/galaxy`, `/chromaglass/preset/oil-and-water`, … | Cue that look |
 
 A button sends 1 on its press and 0 on its release; the show fires on the 1 only.
 A Resolume slider sends 0 to 1 whatever the setting's travel, so leave Speed,

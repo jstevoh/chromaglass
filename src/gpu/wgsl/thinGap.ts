@@ -216,7 +216,7 @@ fn hsSums0(x: i32, y: i32, n: i32, mi: f32, openWall: bool) -> vec2f {
   for (var k = 0; k < 4; k++) {
     let q = vec2i(x, y) + o[k];
     if (!hsIn(q.x, q.y, n)) {
-      if (openWall) { den += hsHarm(mi, 55.0 * mi); }
+      if (openWall && !hsRimDirPinned(x + y * n, hsDirBit(o[k]), n)) { den += hsHarm(mi, 55.0 * mi); }
       continue;
     }
     let mn = mob[q.x + q.y * n];
@@ -761,8 +761,8 @@ struct RimEdge { a: vec4f, b: vec4f }
   or let back in, which has to cross the cell's faces (hsDivergence's
   source). A cell the air fills through the step has none at all: no liquid
   crosses its faces (hsDivergence, thinFaceVel), its pressure is no part of
-  the solve, and what it holds stays until the air leaves (airShed in
-  wgsl/fluid.ts sees to the little the carries leave there). Not a small
+  the solve, and what it holds stays until the air leaves (the
+  carries empty it first: wgsl/fluid/airDonor.ts). Not a small
   number in its place: at a thousandth the pressure inside a bubble,
   joined to the rest by faces a thousand times weaker, floated free, and
   where a drifting bubble's back let the liquid in again it brought that
@@ -1112,7 +1112,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     for (var fk = 0; fk < 4; fk++) {
       let nb = p + DRY_FACES[fk];
       if (!hsIn(nb.x, nb.y, n)) {
-        edgeJump += hsHarm(mi, 55.0 * mi) * wetJump[k];
+        if (!hsRimDirPinned(k, hsDirBit(DRY_FACES[fk]), n)) { edgeJump += hsHarm(mi, 55.0 * mi) * wetJump[k]; }
         continue;
       }
       let mn = mob[nb.x + nb.y * n];
@@ -1405,7 +1405,10 @@ fn faceVel(q: vec2i, ax: i32, n: i32) -> f32 {
     let inC = select(b, q, qIn);
     let mIn = mob[inC.x + inC.y * n];
     if (mIn < 0.0) { return 0.0; }
-    let f = S.n * hsHarm(mIn, 55.0 * mIn) * select(-1.0, 1.0, qIn) * (wetJump[inC.x + inC.y * n] - pAt(inC.x, inC.y, n));
+    let dOut = select(-e, e, qIn);
+    if (hsRimDirPinned(inC.x + inC.y * n, hsDirBit(dOut), n)) { return 0.0; }
+    // Match hsDivergence's sign for the open grid-edge face: outward flux is positive when p > wetJump.
+    let f = S.n * hsHarm(mIn, 55.0 * mIn) * select(1.0, -1.0, qIn) * (wetJump[inC.x + inC.y * n] - pAt(inC.x, inC.y, n));
     let v = f / hsGap(textureLoad(sq, inC, 0).r, A.a.x);
     return select(0.0, v, abs(v) < 1e30);
   }
@@ -1421,6 +1424,11 @@ fn faceVel(q: vec2i, ax: i32, n: i32) -> f32 {
   // A face from liquid to a held cell is where the liquid ends inside the cell (thinFace.ts); between like cells the mean.
   let kq = q.x + q.y * n;
   let kb = b.x + b.y * n;
+  if (arrayLength(&wetJump) >= u32(3 * n * n) && (mp < 0.0) != (mq < 0.0)) {
+    let liq = select(kb, kq, mp >= 0.0);
+    let air = select(kq, kb, mp >= 0.0);
+    if (hsRimPinned(liq, air, n)) { return 0.0; }
+  }
   let fc = select(select(hsEdge(mq, mp, kb, kq, n), hsEdge(mp, mq, kq, kb, n), mp >= 0.0), hsHarm(ma, mb), (mp < 0.0) == (mq < 0.0));
   // The oil's own drive across an open rim face, G·J, out of the dish cell (thinFace.ts, hsOilEdge; PLAN 18g-8e).
   var oil = 0.0;

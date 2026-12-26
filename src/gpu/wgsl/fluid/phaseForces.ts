@@ -8,7 +8,7 @@
  * the one table every pass is asked for by name.
  */
 
-import { BILERP_N, HEAD, MAGNET_WGSL, PHASE_MEAN3, PHASE_TOP, STAND_ASIDE, W } from './shared';
+import { BILERP_N, HEAD, MAGNET_WGSL, PHASE_INSIDE, PHASE_MEAN3, PHASE_TOP, STAND_ASIDE, W } from './shared';
 
 export const PHASE_FORCE_KERNELS: Record<string, string> = {
   /*
@@ -337,7 +337,17 @@ ${STAND_ASIDE}
   without a clamp (a quarter of that each way, over four neighbours).
 */
 fn raw(p: vec2i) -> f32 { return textureLoad(src, p, 0).r; }
-${PHASE_MEAN3}fn exchange(p: vec2i, q: vec2i, sp: f32, n: i32) -> f32 {
+${PHASE_MEAN3}
+${PHASE_INSIDE}
+// The least share in a cell's three by three (insideFerro).
+fn least3(p: vec2i, n: i32) -> f32 {
+  var t = 1.0;
+  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
+    t = min(t, raw(clamp(p + vec2i(i, j), vec2i(0), vec2i(n - 1))));
+  } }
+  return t;
+}
+fn exchange(p: vec2i, q: vec2i, sp: f32, lp: f32, n: i32) -> f32 {
   // What flows into p from its neighbour q.
   let a = raw(p);
   let b = raw(q);
@@ -350,8 +360,9 @@ ${PHASE_MEAN3}fn exchange(p: vec2i, q: vec2i, sp: f32, n: i32) -> f32 {
   // the blurred one. The collocated projection cannot see a checkerboard
   // pressure, so where the magnet crowds the ferrofluid the flow carries a
   // checkerboard into it, which the old clamp hid and this removes: at an
-  // eighth a pair, exactly one step's worth of a checkerboard.
-  let grid = 0.125 * ((b - a) - (sq - sp));
+  // eighth a pair, exactly one step's worth of a checkerboard. Only inside
+  // the ferrofluid: across an edge it moves liquid out (PHASE_INSIDE).
+  let grid = 0.125 * ((b - a) - (sq - sp)) * insideFerro(min(lp, least3(q, n)));
   return aside(p, q, S.n) * (toFuller + 0.125 * clamp(A.a.y, 0.0, 1.0) * (b - a) + grid);
 }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -360,11 +371,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let n = i32(S.n);
   let c = raw(p);
   let sp = mean3(p, n);
+  let lp = least3(p, n);
   var d = 0.0;
-  if (p.x > 0) { d += exchange(p, p - vec2i(1, 0), sp, n); }
-  if (p.x < n - 1) { d += exchange(p, p + vec2i(1, 0), sp, n); }
-  if (p.y > 0) { d += exchange(p, p - vec2i(0, 1), sp, n); }
-  if (p.y < n - 1) { d += exchange(p, p + vec2i(0, 1), sp, n); }
+  if (p.x > 0) { d += exchange(p, p - vec2i(1, 0), sp, lp, n); }
+  if (p.x < n - 1) { d += exchange(p, p + vec2i(1, 0), sp, lp, n); }
+  if (p.y > 0) { d += exchange(p, p - vec2i(0, 1), sp, lp, n); }
+  if (p.y < n - 1) { d += exchange(p, p + vec2i(0, 1), sp, lp, n); }
   let outVal = c + d;
   textureStore(dst, p, select(vec4f(0.0), vec4f(outVal, 0.0, 0.0, 0.0), finite1(outVal)));
 }`,

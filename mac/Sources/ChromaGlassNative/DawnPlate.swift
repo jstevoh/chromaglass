@@ -233,7 +233,7 @@ final class DawnPlate: NSObject {
     /// The square window of its own; nil under the page, where the show's window holds the layer.
     let window: NSWindow?
     /// The layer's place under the show's page (`under`): attached when the show opens.
-    private var under: PlateUnderPage?
+    var under: PlateUnderPage?
     private let layer = CAMetalLayer()
     let wall: CGMetalWall
     var surfaces: [IOSurfaceRef] = []
@@ -241,10 +241,11 @@ final class DawnPlate: NSObject {
     private var carried: [UInt32] = []
     /// A second wall shown the same frames (PLAN 13-native-1h, `feedWall`), and that wall's
     /// own number for the frame each surface last carried. Both on `frames`.
-    private var feed: PlateFeed?
+    var feed: PlateFeed?
     private var fedCarried: [UInt32] = []
     /// Which link's refresh asks for a frame (13-native-1h-2h; the core's `PlateClock`). Only `frames` touches it.
     private var clock = PlateClock()
+    private var wallRate: WallRate?
     private let child = Process()
     let toChild = Pipe()
     private let fromChild = Pipe()
@@ -323,30 +324,33 @@ final class DawnPlate: NSObject {
     /// Told, on the main thread, when the helper's process has ended under the page, with its
     /// status (AppDelegate: the wall's end gives the page its plate back, the Preview's is
     /// noted and remade at the next open; PlateFallback.step decides which). Told too, once,
-    /// with PlateFallback.openFailedStatus, when a helper that is still alive says it could
-    /// not open the plate (13-native-6b-29, `openGaveUp`): to the page that is the same end.
+    /// with a status of PlateFallback's own, when the plate is given up with its helper still
+    /// alive (`giveUp`, DawnPlateWatch.swift): to the page that is the same end.
     var onEnded: ((Int32) -> Void)?
     /// Page mode's own state: whether the page's `open` went to the helper, the lines that came
     /// before the helper said `ready`, and what crossed each way by type, for the results.
     private var opened = false
-    private var engineReady = false
+    var engineReady = false
     private var waiting: [String] = []
-    private var fromPageCounts: [String: Int] = [:]
+    var fromPageCounts: [String: Int] = [:]
     private var toPageCounts: [String: Int] = [:]
     /// Opens after the first and closes the page sent the helper (13-native-6b-13).
     private var reopens = 0
     private var closes = 0
     private var dropped = 0
-    private var helperEnded = false
+    var helperEnded = false
     /// How far this run's start has come and how the wall's refreshes arrived, which a slow or
     /// stuck run is read by (13-native-6b-22, 13-native-6b-14l). Both are types of
     /// DawnPlateReadings.swift, where what each holds and why is written: `launch` is touched on
     /// the main thread only, as every caller of `stage` is, and `arrivals` on `frames`.
     private var launch = PlateLaunch()
     private var arrivals = RefreshArrivals()
-    /// The helper said it could not open the plate (13-native-6b-29): it is alive and draws
-    /// nothing, so this plate is over as one whose helper ended is (`ended`, `openGaveUp`).
-    private var gaveUp = false
+    /// The plate could not open or take the window's size (13-native-6b-29, 27h): its helper is
+    /// alive and draws nothing, so it is over as one whose helper ended is (`ended`, `giveUp`).
+    var gaveUp = false
+    /// The answers the helper owes, and what a failed resize asks for next (DawnPlateWatch.swift).
+    let helperWatch = PlateHelperWatch()
+    var rescues = PlateResizes()
     /// The stepped film is closed and the app on its way out (filmEnd), page mode included.
     var filmDone = false
     /// The surfaces' format (13-native-6b-9): rgba16float on a display with headroom in page
@@ -361,12 +365,14 @@ final class DawnPlate: NSObject {
     /// devicePixelRatio, whether the helper's engine is open, and a resize asked and not yet
     /// answered (no frames meanwhile).
     private var heldOpen: [String: Any]?
-    private var place: PlatePlace?
-    private var pageDpr = 2.0
-    private var engineOpen = false
+    var place: PlatePlace?
+    var pageDpr = 2.0
+    var engineOpen = false
     /// `frames`' own (tick reads it), set from here through `frames.sync`.
     private var resizing = false
-    private var resizes = 0
+    var resizes = 0
+    /// One resize on its way at a time (13-native-6b-27c; the core's ResizeTurn).
+    private var turn = ResizeTurn()
     /// The sets an engine's `open` has named to the helper and the helper has not answered
     /// for yet, kept alive here (13-native-6b-27; the rule and its reasons are the core's
     /// NamedSets). The main thread's own, as `opened` and `heldOpen` are.
@@ -395,11 +401,13 @@ final class DawnPlate: NSObject {
     /// reports its size, and not again after it rebuilds its plate, while every new engine
     /// in the helper starts with none (src/engine/state.ts). `stageTold` is what the open
     /// engine has been told, the pixels or nil for none, and is forgotten at every open.
-    private var stage: (width: Int, height: Int)?
+    private(set) var stage: (width: Int, height: Int)?
     private var stageLine: [String: Any]?
     private var stageTold: (width: Int, height: Int)?
     /// The engine's canvas on the last frame drawn, as the helper said it with that frame. On `frames`.
     private var canvas: (width: Int, height: Int)?
+    /// The lowered rung the surfaces are made at (13-native-1h-2d, DawnPlateRung.swift). On `frames`.
+    var rung = PlateRung()
     /// `--film`'s player (13-native-6b-3), the helper's film counts from its last grab answer,
     /// and the page's own `film` lines held back while it plays (the page's desk has no film
     /// on, and its `kind: none` would close every frame this sends).
@@ -588,7 +596,7 @@ final class DawnPlate: NSObject {
             kIOSurfaceIsGlobal: ports == nil,
         ]
         var made: [IOSurfaceRef] = []
-        for _ in 0..<(options.inFlight + 3) {
+        for _ in 0..<pool {
             guard let s = IOSurfaceCreate(props as CFDictionary) else { return false }
             made.append(s)
         }
@@ -607,10 +615,17 @@ final class DawnPlate: NSObject {
         return true
     }
 
-    /// Whether the surfaces are already this size.
-    private func fits(_ px: (width: Int, height: Int)) -> Bool {
+    /// How many surfaces the helper is given (core `PlateWalls.pool`): a stage is up exactly while a wall is fed.
+    private var pool: Int { PlateWalls.pool(inFlight: options.inFlight, walls: stage == nil || options.draft ? 1 : 2) }
+
+    /// The frames a second asked for now (core `PlateClock.rate`).
+    func askedRate() -> Double { frames.sync { clock.rate(own: wall.refreshRate, fed: feed?.rate(), at: CACurrentMediaTime()) } }
+
+    /// Whether the surfaces are already this size (or the rung's held under it), and enough.
+    private func fits(_ whole: (width: Int, height: Int)) -> Bool {
         guard let s = surfaces.first else { return false }
-        return IOSurfaceGetWidth(s) == px.width && IOSurfaceGetHeight(s) == px.height
+        let px = atRung(whole)
+        return IOSurfaceGetWidth(s) == px.width && IOSurfaceGetHeight(s) == px.height && surfaces.count >= pool
     }
 
     /// The show's window takes the layer, under its web view (AppDelegate.serverReady,
@@ -619,6 +634,7 @@ final class DawnPlate: NSObject {
         guard options.under, under == nil else { return }
         let made = PlateUnderPage(window: window, web: web, layer: layer)
         under = made
+        wallRate = WallRate(window: window, wall: wall)
         made.onScale = { [weak self] from, to in self?.rescaled(from: from, to: to) }
         if let p = place { made.put(p) }
     }
@@ -654,7 +670,10 @@ final class DawnPlate: NSObject {
         guard engineOpen, engineReady, !helperEnded, let p = place, let first = surfaces.first,
               let px = PlateFallback.resize(place: p, dpr: pageDpr, surface: (IOSurfaceGetWidth(first), IOSurfaceGetHeight(first))),
               stage == nil else { if stage != nil { fitToPlace() }; return }
-        guard makeSurfaces(width: px.width, height: px.height) else { errors.append("no surfaces of \(px.width)×\(px.height)"); return }
+        guard turn.mayAsk() else { return }
+        guard makeSurfaces(width: px.width, height: px.height) else { resizeFailed("no surfaces of \(px.width)×\(px.height)", sent: false); return }
+        turn.sent(surfaces)
+        rescues.asked()
         frames.sync { resizing = true }
         send(["resize": ["width": p.width, "height": p.height, "dpr": pageDpr, "surfaces": surfaces.map { IOSurfaceGetID($0) }]])
     }
@@ -677,15 +696,25 @@ final class DawnPlate: NSObject {
     /// `pixels` says the surfaces' size outright, which the box's points times the scale no
     /// longer are. A stage that came or went while the surfaces already fit (a wall the
     /// same size as the box) is only told.
-    private func fitToPlace() {
+    ///
+    /// `again` is a resize the helper could not make, asked once more (13-native-6b-27h): the
+    /// surfaces already fit by then, being the ones made for the ask that failed, so that
+    /// guard would find nothing to do and the wall would stay on its last picture. A new set
+    /// is made all the same, since the failure may have been the old one's.
+    func fitToPlace(again: Bool = false) {
         guard options.under, engineOpen, engineReady, !helperEnded, let p = place else { return }
         let px = PlateStage.pixels(stage: stage, box: p.pixels(scale: pageDpr), inside: options.draft)
-        guard !fits(px) else { if let line = stageOwed(px) { send(line) }; return }
-        guard makeSurfaces(width: px.width, height: px.height) else { errors.append("no surfaces of \(px.width)×\(px.height)"); return }
+        guard again || !fits(px) else { if let line = stageOwed(px) { send(line) }; return }
+        guard turn.mayAsk() else { return }
+        let at = atRung(px)
+        guard makeSurfaces(width: at.width, height: at.height) else { resizeFailed("no surfaces of \(at.width)×\(at.height)", sent: false); return }
+        turn.sent(surfaces)
+        rescues.asked()
         frames.sync { resizing = true }
         if let line = stageOwed(px) { send(line) }
         var ask: [String: Any] = ["width": p.width, "height": p.height, "dpr": pageDpr, "surfaces": surfaces.map { IOSurfaceGetID($0) }]
-        if stage != nil { ask["pixels"] = [px.width, px.height] }
+        if stage != nil { ask["pixels"] = [at.width, at.height] }
+        if at != px { ask["rung"] = true }
         send(["resize": ask])
     }
 
@@ -707,6 +736,7 @@ final class DawnPlate: NSObject {
     /// The page's word for the stage (`fromPage`), or the wall's going (`feedWall`).
     private func staged(_ to: (width: Int, height: Int)?, by line: [String: Any]?) {
         stage = to
+        frames.sync { rung.stage(options.draft ? nil : to) }
         if let line { stageLine = line }
         fitToPlace()
     }
@@ -766,8 +796,9 @@ final class DawnPlate: NSObject {
             self?.heard(handle.availableData)
         }
         child.terminationHandler = { [weak self] p in
-            DispatchQueue.main.async { self?.childEnded(p.terminationStatus) }
+            DispatchQueue.main.async { if let self { self.childEnded(self.endedAs(p.terminationStatus)) } }
         }
+        helperWatch.watches(child)
         try child.run()
         // A stepped film: the helper's fixed clock begins before any engine opens (the page's
         // open or Classic's below), so the engine's first frame is already on it.
@@ -806,6 +837,7 @@ final class DawnPlate: NSObject {
             // stage the page said is kept, and this engine is told it at its `ready`.
             stageTold = nil
             frames.async { [weak self] in self?.asking = false }
+            frames.async { [weak self] in self?.rung.opened() }
             // Under the page the open waits for the canvas's box, which the page posts next.
             if options.under {
                 pageDpr = (m["dpr"] as? Double).map { $0.isFinite && $0 > 0 ? $0 : 2 } ?? 2
@@ -920,12 +952,19 @@ final class DawnPlate: NSObject {
         let px = heldOpen != nil ? p.pixels(scale: pageDpr) : PlateStage.pixels(stage: stage, box: p.pixels(scale: pageDpr), inside: options.draft)
         if var m = heldOpen {
             heldOpen = nil
-            if !fits(px), !makeSurfaces(width: px.width, height: px.height) { errors.append("no surfaces of \(px.width)×\(px.height)"); return }
+            frames.sync { rung.opened() }
+            if !fits(px), !makeSurfaces(width: px.width, height: px.height) {
+                // The page has given its engine away and no open will go to the helper: given
+                // up as a failed open is (13-native-6b-29h), once this line of the page's is done.
+                DispatchQueue.main.async { [weak self] in self?.noSurfaces("\(px.width)×\(px.height)") }
+                return
+            }
             m["target"] = ["kind": "surfaces", "ids": surfaces.map { IOSurfaceGetID($0) }, "format": format]
             m["width"] = p.width
             m["height"] = p.height
             m["dpr"] = pageDpr
             engineOpen = true
+            rescues = PlateResizes()
             frames.sync { resizing = false }
             // The open names this set, and the helper looks its ids up only seconds from now,
             // after its engine has started: the set is held until that open is answered,
@@ -1069,6 +1108,7 @@ final class DawnPlate: NSObject {
             // lines go.
             if type == "ready", !engineReady {
                 engineReady = true
+                turn = ResizeTurn()
                 // The canvas's box may have changed size while the open was unanswered, when no
                 // resize was sent (`placed`): one resize now, to the latest box, before any frame
                 // is asked (13-native-6b-27).
@@ -1101,7 +1141,12 @@ final class DawnPlate: NSObject {
             frames.async { [weak self] in self?.resizing = false }
             frames.async { [weak self] in self?.stepAsk() }
             resizes += 1
-            if !(m["resized"] is [String: Any]) { errors.append("resize: \(m["error"] ?? "none")") }
+            if turn.answered() {
+                DispatchQueue.main.asyncAfter(deadline: .now() + ResizeTurn.rest) { [weak self] in
+                    if let self, self.under != nil, self.turn.rested() { self.fitToPlace(again: self.rescues.stillOwed) }
+                }
+            }
+            if m["resized"] is [String: Any] { resizeTaken() } else { resizeFailed("resize: \(m["error"] ?? "none")") }
         } else if m.keys.contains("grab") {
             // The answer to `--grab` or to a page's `still`: the engine's own frame, read
             // through its copy texture. Answers come in the order the grabs were sent.
@@ -1134,7 +1179,8 @@ final class DawnPlate: NSObject {
         if let e = m["encodeMs"] as? Double { keep(&encodes, e) }
         if let g = m["gpuGapMs"] as? Double { keep(&gpuGaps, g) }
         asked[i] = nil
-        // Not drawn at all (no engine, or its device lost): the surface may hold an older
+        tookRung(m)
+        // Not drawn at all (no engine, its device lost, a canvas past the surface): the surface may hold an older
         // frame than the wall's, so it is not put up; the wall keeps the one it has.
         if m["kept"] as? Bool == true {
             // A stepped film asks its next frame now all the same (stepAsk reads no count).
@@ -1455,7 +1501,7 @@ final class DawnPlate: NSObject {
             // beside `surfacePixels` it says whether the plate is drawn at the wall's size.
             "stage": stage.map { [$0.width, $0.height] as Any } ?? NSNull(),
             // The engine's canvas on the last frame drawn: a share of the stage when its governor
-            // has stepped the plate down, drawn up over the surface by the helper.
+            // has stepped the plate down; the surfaces follow once it holds (PlateRung).
             "canvas": drewAt.map { [$0.width, $0.height] as Any } ?? NSNull(),
             // The Preview's plate (6c-2): which plate these numbers are, and whether it is up.
             "draft": options.draft, "showing": under?.showing ?? false,
@@ -1544,44 +1590,6 @@ final class DawnPlate: NSObject {
         CGImageDestinationFinalize(dest)
     }
 
-    /// The helper is alive and said it could not finish the page's `open` (13-native-6b-29;
-    /// the rule and the report behind it are PlateFallback.openFailed's). Until this the app
-    /// took the plate back only from a helper that ended or could not start. An open that
-    /// threw left a living helper, a fault the page only logs, and no `ready` ever: the page
-    /// had given its engine away and waited on "Starting the graphics" for the rest of the
-    /// launch. The helper's fault could not be the trigger (see the rule: the same fault is
-    /// said for things that cost nothing), so the helper says the failed open in a word of
-    /// its own and that word comes here.
-    ///
-    /// What is done is what `childEnded` does for a helper that ended otherwise than by being
-    /// let go, because to the performer it is the same thing, a Metal plate that will not
-    /// draw: the reason goes in the results, a Preview's layer is put away, the build is
-    /// refused when the Metal plate was the performer's choice or the default (so its next
-    /// launch opens on the page's own plate rather than wait on this again), and AppDelegate
-    /// is told through `onEnded`, with the status the rule keeps for this, so the same two
-    /// closures give the wall's plate back to the page and tell a Preview's. Said once: the
-    /// wall's closure retires this plate (which tells the helper to quit and clears
-    /// `onEnded`); a Preview's is retired at its next open, and its helper going on to end
-    /// before then must not put a second note over the first. The frames are stopped here
-    /// because an open that failed after an earlier one (a page that rebuilt its engine,
-    /// 6b-13) still has the display asking for frames no engine will draw.
-    ///
-    /// Only under the page's lines: a measuring run that opens the helper itself hears no
-    /// such word, and if one ever did it is recorded and left to its own end, as its faults
-    /// are.
-    private func openGaveUp(_ why: String) {
-        errors.append("the helper could not open the plate: \(why)")
-        guard options.page, !helperEnded, !gaveUp else { return }
-        gaveUp = true
-        stopAsking()
-        report()
-        if options.draft { under?.show(false) }
-        if options.chosen { PlateByMetalChoice.refuse("its helper could not open the plate: \(why)") }
-        let tell = onEnded
-        onEnded = nil
-        tell?(PlateFallback.openFailedStatus)
-    }
-
     private func childEnded(_ status: Int32) {
         if options.page {
             // The show plays on without its plate; the results say when and why.
@@ -1589,6 +1597,7 @@ final class DawnPlate: NSObject {
             named.ended()
             errors.append("the helper ended (\(status)) after \(counts().drawn) frames")
             report()
+            turn = ResizeTurn()
             // The Preview's helper went with its plate up: its layer is put away and the sheet
             // over the wall's plate comes off, so the box shows the wall's plate through the
             // page rather than black until the desk leaves Preview.
@@ -1600,7 +1609,10 @@ final class DawnPlate: NSObject {
             // (told below) reloads the page without the Metal plate's doors and the page opens
             // its own engine, with a short note saying why (PlateFallback). A helper that ends
             // with 0 was let go (its input closed as the app quits), not failed.
-            if options.chosen, status != 0 { PlateByMetalChoice.refuse("its helper ended (\(status)) after \(drawn) frames") }
+            // A plate already given up keeps the reason that was refused then.
+            if options.chosen, status != 0, !gaveUp {
+                PlateByMetalChoice.refuse(helperWatch.silence.map { "its helper \($0)" } ?? "its helper ended (\(status)) after \(drawn) frames")
+            }
             onEnded?(status)
             return
         }

@@ -25,7 +25,9 @@
  *   5. the display draws that wall: the kernel's coarse grid, read back by the
  *      display's own function, is the light worked out at each place, within
  *      TOL, on a wide picture and a phone's upright one
- *   6. the metal turns by the show's seconds and not by the look's slowed clock.
+ *   6. the metal turns by the show's seconds and not by the look's slowed clock,
+ *      and by its own where Lumia Speed has run it ahead (PLAN 59-48; the clock
+ *      itself is `npm run kindlooks` 10, which needs no GPU).
  *
  * Control: rays off a sheet whose bends are a tenth deeper are not the shader's.
  */
@@ -227,6 +229,8 @@ ${LUMIA_WGSL}
   fillPlateHarmonyPart(pack, DEFAULT_SETTINGS, view);
   const got = pack.scalar('lumiaSeconds'), plate = readFileSync('src/gpu/plate.ts', 'utf8');
   check('6. the metal turns by the show\'s seconds, however slow the look', got === 10 && /throwLumia\([^;]*scalar\('lumiaSeconds'\)\)/.test(plate), `${got} s where the look's own clock has run ${view.time}`);
+  fillPlateHarmonyPart(pack, DEFAULT_SETTINGS, { ...view, lumiaSeconds: 30 });
+  check('6b. and by its own seconds where Lumia Speed has run it ahead', pack.scalar('lumiaSeconds') === 30, `${pack.scalar('lumiaSeconds')} s with the show at ${view.seconds}`);
 }
 console.log(`\n${failed ? `FAIL  ${failed} failed` : 'ok  all passed'}`);
 process.exit(failed ? 1 : 0);

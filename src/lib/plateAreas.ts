@@ -43,7 +43,7 @@
  * to the middle and to the anywhere-at-all it always used, and draws its dice
  * in the same order.
  */
-import { lookOrigin, registerSavedPresetOrigin } from './lookOrigin';
+import { lookOrigin, namedOpening, registerSavedPresetOrigin } from './lookOrigin';
 import type { Rng } from './rng';
 import { MOIRE_LOOKS } from '../presetsMoire';
 import { STACK_BASE } from '../presetsStacked';
@@ -248,11 +248,48 @@ export const OWN_SEED_AREAS: ReadonlySet<string> = new Set(['jellyfish-bloom', '
 // The registry of the built-in each saved look came from is lib/lookOrigin.ts (PLAN 59-53).
 export { registerSavedPresetOrigin };
 
-/** The areas of a look (falling back to the built-in a saved look came from), or null for a look built the old way. */
-export const plateAreas = (presetId: string | null | undefined, fromPreset?: string | null): PlateArea[] | null => {
+/*
+  Areas a look was given by hand (PLAN 59-54): the places a person building a
+  look put on the dish, each with its liquid, its dyes and its part of the
+  music (`lookAreas` in the look's settings, lib/lookBuild.ts). Kept by id as
+  the origins are (lib/lookOrigin.ts), because the lay and the music ask by id.
+  An empty list is a look that was told to have none, which is not the same as
+  a look that says nothing and so takes its origin's.
+*/
+const BUILT_AREAS = new Map<string, PlateArea[]>();
+
+/** Record the areas a look was given by hand (an empty list: none at all), or clear them with null. */
+export function registerBuiltAreas(presetId: string | null | undefined, areas: PlateArea[] | null | undefined): void {
+  if (!presetId) return;
+  if (areas) BUILT_AREAS.set(presetId, areas);
+  else BUILT_AREAS.delete(presetId);
+}
+
+/**
+ * The areas of a look, or null for a look built the old way.
+ *
+ * Asked with one id (the engine, for where the music lands and where liquids
+ * are topped up; the sheet, for the patch bay's picker): the areas the look
+ * was given by hand, else those of the opening picture it names, else its own
+ * or its origin's.
+ *
+ * Asked by the lay with two (`presetId` the look whose picture is being laid,
+ * `laidFor` the look it is laid for): the hand-made areas are laid as pools
+ * only when the look names no opening picture. A look that names one opens on
+ * that picture as written, and its hand-made areas are then only where its
+ * music works. Laid for nobody (`''`), the answer is the picture's own areas
+ * as written: Jellyfish Bloom's seed puts its four bells there by number, and
+ * a copy with its areas taken away or made over still opens on four bells.
+ */
+export const plateAreas = (presetId: string | null | undefined, laidFor?: string | null): PlateArea[] | null => {
   if (!presetId) return null;
+  const look = laidFor ?? presetId;
+  const named = namedOpening(look);
+  const built = BUILT_AREAS.get(look);
+  if (built && !(laidFor && named)) return built.length ? built : null;
+  if (!laidFor && named) return PRESET_AREAS[named]?.length ? PRESET_AREAS[named] : null;
   if (PRESET_AREAS[presetId]?.length) return PRESET_AREAS[presetId];
-  const origin = (fromPreset && !fromPreset.startsWith('user-') ? fromPreset : null) ?? lookOrigin(presetId);
+  const origin = lookOrigin(presetId);
   return origin && PRESET_AREAS[origin]?.length ? PRESET_AREAS[origin] : null;
 };
 

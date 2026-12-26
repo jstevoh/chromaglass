@@ -50,6 +50,14 @@
 // are the checks' own helpers, which no domain of the app imports, and its
 // README names the ones a check author starts from, not all 400 files'.
 //
+// A README past the size budget is split into files beside it, named
+// `README.<topic>.md` (PLAN.md 54r-6g: src/lib's reached 102,493 bytes,
+// over the 102,400 a file may be, on lines of 25,000 characters that every
+// open PR edited). `readmeText` reads them with README.md, as one README: a
+// name moved into one is still named, and a gone one there is still red.
+// Any other `.md` in the folder is not the folder's README and is not read,
+// and parts left with no README.md beside them are red.
+//
 // The base: in CI a pull request is checked out as its merge commit with two
 // parents, so the diff is against the first parent, main (as reach.mjs and
 // checkguard.mjs read it). Elsewhere it is the merge-base with origin/main.
@@ -65,6 +73,7 @@
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -218,6 +227,29 @@ export function drift({ files, readmes, everywhere, unowned = null }) {
   return problems;
 }
 
+const PART = /^README\..+\.md$/;
+
+/** A folder's README: README.md and the `README.<topic>.md` files beside it. */
+export function readmeText(dir) {
+  const parts = fs.readdirSync(dir).filter((f) => PART.test(f)).sort();
+  return ['README.md', ...parts].map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n\n');
+}
+
+/** Every folder README under `scopes` of `root`, parts joined. `orphans` are the
+ *  folders that have parts and no README.md: nothing would judge those files. */
+export function readmesUnder(root, scopes) {
+  const dirs = new Map();
+  const orphans = [];
+  const walk = (d) => {
+    const entries = fs.readdirSync(path.join(root, d), { withFileTypes: true });
+    if (fs.existsSync(path.join(root, d, 'README.md'))) dirs.set(d, readmeText(path.join(root, d)));
+    else if (entries.some((e) => PART.test(e.name))) orphans.push(d);
+    for (const e of entries) if (e.isDirectory() && e.name !== 'node_modules' && !e.name.startsWith('.')) walk(path.posix.join(d, e.name));
+  };
+  for (const s of scopes) walk(s.replace(/\/$/, ''));
+  return { dirs, orphans };
+}
+
 // ---------------------------------------------------------------- self-test
 
 function selfTest() {
@@ -264,6 +296,21 @@ function selfTest() {
     readmes: new Map([['src/k', 'nothing']]), everywhere: () => true,
   }), []);
   t('a file under no README is not judged', drift({ files: new Map([['src/z/x.ts', { before: '', after: 'export const q = 1;' }]]), readmes: new Map([['src/k', '']]), everywhere: () => false }), []);
+  // Through the same walk main uses, not `readmeText` alone: with the walk
+  // reading README.md only, a test of the reader stayed green while a fifth
+  // of src/lib's names (1,129 of 4,352) went unjudged.
+  const split = fs.mkdtempSync(path.join(os.tmpdir(), 'readmes-'));
+  try {
+    for (const [f, name] of [['k/README.md', 'inMain'], ['k/README.a.v2.md', 'inPart'], ['k/notes.md', 'elsewhere'], ['o/README.topic.md', 'orphaned']]) {
+      fs.mkdirSync(path.dirname(path.join(split, 'src', f)), { recursive: true });
+      fs.writeFileSync(path.join(split, 'src', f), `\`${name}\``);
+    }
+    const { dirs, orphans } = readmesUnder(split, ['src/']);
+    t('a README split into files beside it is read as one, and no other .md', [...dirs].map(([d, text]) => [d, [...namesIn(text)].sort()]), [['src/k', ['inMain', 'inPart']]]);
+    t('parts with no README.md beside them are reported, not skipped', orphans, ['src/o']);
+  } finally {
+    fs.rmSync(split, { recursive: true, force: true });
+  }
   return fails;
 }
 
@@ -299,14 +346,8 @@ function codeFiles(dir, out = []) {
 }
 
 const fails = selfTest();
-const readmeDirs = new Map();
-for (const s of SCOPES) {
-  const walk = (d) => {
-    if (fs.existsSync(path.join(ROOT, d, 'README.md'))) readmeDirs.set(d, fs.readFileSync(path.join(ROOT, d, 'README.md'), 'utf8'));
-    for (const e of fs.readdirSync(path.join(ROOT, d), { withFileTypes: true })) if (e.isDirectory() && e.name !== 'node_modules' && !e.name.startsWith('.')) walk(path.posix.join(d, e.name));
-  };
-  walk(s.replace(/\/$/, ''));
-}
+const { dirs: readmeDirs, orphans } = readmesUnder(ROOT, SCOPES);
+for (const d of orphans) console.log(`FAIL ${d}/ has a README.<topic>.md and no README.md, so nothing judges it`);
 const all = SCOPES.flatMap((s) => codeFiles(s.replace(/\/$/, '')));
 // The words of the code the READMEs describe, src/ and server/, comments left
 // out. Not scripts/: a check that reads the source as text names what it
@@ -327,7 +368,7 @@ for (const [d, text] of readmeDirs) {
   given += names.length;
   const gone = names.filter((n) => !words.has(n) && namedAsLive(text, n));
   stale += gone.length;
-  for (const n of gone) console.log(`FAIL ${d}/README.md names \`${n}\`, which no code has (renamed or removed: name what is there now, or say it was)`);
+  for (const n of gone) console.log(`FAIL ${d}/README.md (or a README.<topic>.md beside it) names \`${n}\`, which no code has (renamed or removed: name what is there now, or say it was)`);
 }
 console.log(`${stale ? 'FAIL' : 'ok  '} ${readmeDirs.size} READMEs under ${SCOPES.join(' and ')} give ${given} code names: ${stale} that no code has`);
 
@@ -358,4 +399,4 @@ else {
   for (const p of problems) console.log(`FAIL ${p}`);
   console.log(`${problems.length ? 'FAIL' : 'ok  '} ${changed.length} code files changed since ${base.slice(0, 7)} under ${SCOPES.join(' and ')}: ${problems.length} export${problems.length === 1 ? '' : 's'} its README does not match`);
 }
-process.exit(fails || stale || problems.length ? 1 : 0);
+process.exit(fails || orphans.length || stale || problems.length ? 1 : 0);

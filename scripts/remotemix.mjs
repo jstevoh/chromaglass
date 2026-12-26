@@ -187,13 +187,33 @@ try {
     front's key (or none) passed. Stepped up from below 1 (a level at 1
     has nowhere up to go, and a slider that sent nothing left it at 1 too),
     and the front plate's level must not move with it.
+
+    The press waits until the phone's own slider reads the 0.5, not only the
+    display. The display sends its state to the phone 80 ms after a change,
+    and this used to press as soon as the display had it: on a busy machine
+    the phone's slider was still at 1, the top of its travel, where an arrow
+    up is no change and rightly sends nothing. The sweep went red on that
+    twice (2026-12-23 and 12-25) with the remote at no fault; eight copies
+    side by side on four cores gave the same red in two, each with the
+    slider at 1 as the key went down. A phone that never hears the level
+    still fails: its slider stays at 1, and the line says so. How long the
+    phone took to hear is printed, so a slow link shows here, not hidden by
+    the wait; no bar is set on it.
   */
   await display.evaluate(() => window.chromaglassSettings({ backLevel: 0.5 }));
   for (let i = 0; i < 20 && (await shown()).backLevel !== 0.5; i++) await display.waitForTimeout(100);
   const frontBefore = (await shown()).frontLevel;
   const backSlider = remote.getByTestId(`${P}-backLevel`).locator('input').first();
   let backLvl = 0.5;
+  let onPhone = null;
+  let heardMs = 0;
   if (await backSlider.count()) {
+    const waitFrom = Date.now();
+    for (let i = 0; i < 20 && onPhone !== 0.5; i++) {
+      if (i) await remote.waitForTimeout(100);
+      onPhone = Number(await backSlider.inputValue());
+    }
+    heardMs = Date.now() - waitFrom;
     await backSlider.evaluate(el => el.scrollIntoView({ block: 'center' }));
     await backSlider.focus();
     await remote.keyboard.press('ArrowRight');
@@ -202,7 +222,7 @@ try {
   const frontAfter = (await shown()).frontLevel;
   check('the back plate\'s level, stepped up on the phone\'s own back slider, is the display\'s back level, and the front plate\'s stays where it was (PLAN 16e)',
     Math.abs(backLvl - 0.51) < 1e-6 && frontAfter === frontBefore,
-    `back 0.5 → ${backLvl} (want 0.51), front ${frontBefore} → ${frontAfter}${(await backSlider.count()) ? '' : ', no back slider on the phone'}`);
+    `back 0.5 → ${backLvl} (want 0.51), front ${frontBefore} → ${frontAfter}${onPhone === null ? ', no back slider on the phone' : `, the phone's slider at ${onPhone} before the press, ${heardMs} ms after the display`}`);
   await display.evaluate(() => window.chromaglassSettings({ backLevel: 1 }));
   for (let i = 0; i < 20 && (await shown()).backLevel !== 1; i++) await display.waitForTimeout(100);
 

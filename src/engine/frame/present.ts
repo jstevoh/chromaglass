@@ -46,7 +46,7 @@ import { hypot } from '../../lib/hypot';
 import { lampRock, roomSway } from '../../lib/plateRock';
 import { streamDraws } from '../../lib/rng';
 import { showNow } from '../../lib/showClock';
-import { turnClocks } from '../../lib/stageClocks';
+import { turnClocks, turnLumia } from '../../lib/stageClocks';
 import { GRID_SIZE } from '../../sim/constants';
 import { DICE } from '../../sim/dice';
 import type { FrameDigest } from '../../sim/frameTypes';
@@ -153,6 +153,7 @@ export function makePresent(refs: PresentRefs) {
     }
 
     turnClocks(clocks, realDt, currentSettings);
+    if (isActiveRef.current) turnLumia(clocks, realDt, currentSettings.lumiaSpeed);
 
     // Second-layer throw: zoom grows with the setting, drift is a slow
     // Lissajous so the two scales slide past each other.
@@ -173,10 +174,20 @@ export function makePresent(refs: PresentRefs) {
     {
       const bubbleAmt = c01(currentSettings.bubbles ?? 0);
       // And the ones blown by hand on a look with none of its own.
-      const count = bubbleAmt > 0 || bubblesRef.current.anyBlown ? bubblesRef.current.pack() : 0;
+      const fizz = c01(currentSettings.bubbleFizz ?? 0);
+      const count = bubbleAmt > 0 || fizz > 0 || bubblesRef.current.anyBlown ? bubblesRef.current.pack() : 0;
       bubbleDebugRef.current.count = Math.min(MAX_BUBBLES, count);
-      bubbleDebugRef.current.strength = Math.min(0.9, 0.35 + bubbleAmt * 0.8);
-      bubbleDebugRef.current.amount = bubbleAmt;
+      // The liquid's own bubbles are glass as real as the look's. On a plate
+      // whose Bubbles is at nothing they would draw at the 0.35 floor, a smudge
+      // in place of a lens, so the higher of the two dials says how strongly
+      // they read. Fizz's own part is the same at every setting: turning it up
+      // makes more bubbles, and used to make each one's ring harder as well, up
+      // to the strongest there is, which on a scatter of fine beads is a scatter
+      // of black outlines (the owner, 2026-12-25: "too distracting"). With Fizz
+      // at nothing this is the number it always was.
+      const shown = Math.max(bubbleAmt, fizz > 0 ? 0.3 : 0);
+      bubbleDebugRef.current.strength = Math.min(0.9, 0.35 + shown * 0.8);
+      bubbleDebugRef.current.amount = shown;
     }
 
     // The frame the effects run on.
@@ -283,7 +294,7 @@ export function makePresent(refs: PresentRefs) {
       };
     }
     const seen = gpu.renderer?.drawFrame({
-      settings: currentSettings, time, seconds: wanderClockRef.current, shot,
+      settings: currentSettings, time, seconds: wanderClockRef.current, lumiaSeconds: wanderClockRef.current + clocks.lumia, shot,
       macroOn, macroAmount, isDarkBlend,
       flowRate, cellClock,
       rotations: rotationAnglesRef.current,

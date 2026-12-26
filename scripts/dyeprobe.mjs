@@ -1,4 +1,4 @@
-// `npm run dyeprobe -- --seconds=480 --sim=768 --evolve=1 --out=<dir> [--dist=<built dir>] [--mode=live]
+// `npm run dyeprobe -- --seconds=480 [--sim=<grid>] --evolve=1 --out=<dir> [--dist=<built dir>] [--mode=live] [--dry]
 //   [--set=key:value,...] [--patch='<json>'] [--look=clock-glass] [--seed=1102]`
 //
 // A probe, not a check: it prints numbers and judges nothing (PLAN 12-tv-loops-5s, 5t, 5u). On a Mac's
@@ -12,16 +12,23 @@
 // pour's species, and how often each method of the plate and its solver is called (a render replaces
 // the solver: the new one is hooked at the next reading and counted as gpu1.*, gpu2.*, ...). --set and --patch apply settings once the plate
 // runs and are read back at every reading (patched). With --worker it reads the engine in its worker
-// (PLAN 50c-2d). Found with it, 2026-12-15: the water's
+// (PLAN 50c-2d). The grid is the mode's own unless --sim says: 768 for a render, which waits for its
+// plate, and 384 live, which does not (50c-2q, scripts/probepace.mjs has the numbers). Every reading
+// says its pace (steps made over steps asked for), and a live run ends by saying whether it was in real
+// time. --dry prints the mode, the grid and the address and stops. Found with it, 2026-12-15: the water's
 // blue-absorbing dye climbs nine times in eight minutes of a render with no hand laying any, and not
 // on the live plate (5u).
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
+import { engineSide, workerQuery } from './engineside.mjs';
+import { probeGrid, paceRun } from './probepace.mjs';
 const opt = (k, d) => { const a = process.argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : d; };
-const SECONDS = Number(opt('seconds', 480)), SIM = Number(opt('sim', 768)), EVOLVE = opt('evolve', '1') === '1';
+const RENDER = opt('mode', 'render') === 'render', SECONDS = Number(opt('seconds', 480)), SIM = probeGrid({ live: !RENDER, asked: opt('sim') }), EVOLVE = opt('evolve', '1') === '1';
 const OUT = path.resolve(opt('out', `scratch/cgprobe-${Date.now()}`)), PORT = Number(opt('port', 4377));
 const LOOK = opt('look', 'clock-glass'), SEED = Number(opt('seed', 1102)), W = 640, H = 360, FPS = 30;
+const ADDRESS = `http://localhost:${PORT}/?debug&gpu=strong&tier=local&look=${LOOK}&seed=${SEED}&sim=${SIM}${process.env.PW_WEBGPU ? '&dpr=0.25&steps=60&lockstep=1' : ''}${workerQuery()}`;
+if (process.argv.includes('--dry')) { console.log(JSON.stringify({ mode: RENDER ? 'render' : 'live', sim: SIM, url: ADDRESS })); process.exit(0); }
 fs.mkdirSync(OUT, { recursive: true });
 const log = fs.createWriteStream(path.join(OUT, 'probe.jsonl'));
 const say = (o) => { const s = JSON.stringify(o); console.log(s); log.write(s + '\n'); };
@@ -38,7 +45,6 @@ await new Promise((r) => setTimeout(r, 2500));
 const { chromium } = await import('playwright');
 const { launchChromium } = await import('./chromium.mjs');
 const { AUTOPLAY, untilRunning } = await import('./recorder.mjs');
-const { engineSide, workerQuery } = await import('./engineside.mjs');
 const browser = await launchChromium(chromium, { args: [AUTOPLAY] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 page.on('pageerror', (e) => say({ pageerror: e.message.slice(0, 200) }));
@@ -62,20 +68,29 @@ await page.route('**/__probe/silence.wav', (r) => r.fulfill({ status: 200, conte
 // settings, Evolve, the render) stays on `page`. It must be asked before the page loads, to see the
 // worker start.
 const eng = engineSide(page);
-await page.goto(`http://localhost:${PORT}/?debug&gpu=strong&tier=local&look=${LOOK}&seed=${SEED}&sim=${SIM}${process.env.PW_WEBGPU ? '&dpr=0.25&steps=60&lockstep=1' : ''}${workerQuery()}`, { waitUntil: 'load' });
+await page.goto(ADDRESS, { waitUntil: 'load' });
 for (let i = 0; i < 60; i++) { await page.waitForTimeout(1000); const e = await eng.evaluate(() => window.chromaglassDebug?.().engine ?? null).catch(() => null); if (e && /gpu|webgpu/i.test(String(e))) break; }
 // untilRunning reads the engine's heartbeat where the engine is: the worker's own frame count, through `eng`,
 // not the page's copy of it, which the worker hands over twice a second and which never rises on two polls running (50c-2f).
 // A plate that never beat steadily is said, loudly: the readings below would carry no tally and no call
-// census, and a finding written from them would be the blind spot 5u's "no hand dye" was.
-{ const run = await untilRunning(eng); if (!run.ok) console.error(`dyeprobe: the engine never beat steadily (waited ${run.waited.toFixed(0)} s, longest gap ${run.gap.toFixed(1)} s); the readings below may be blind`); }
+// census, and a finding written from them would be the blind spot 5u's "no hand dye" was. But this plate
+// can be slow: at a grid of 768 the solver's step alone is 250 to 400 ms of the Air's GPU, on the page and
+// in the worker alike, before any hook goes in (50c-2q). It drew 1.59 frames a second there, evenly, and
+// the nine rising polls the filming harnesses want can never happen at that rate, so the warning said
+// "blind" of readings that were whole (50c-2i, 12-tv-loops-5u-e). SLOWEST_BEAT_S is the longest time
+// between two frames this probe still calls running: its longest gaps at 768 were 0.5 to 1.3 s. The
+// rate goes in the ledger, so whoever reads it sees how fast the plate was drawn.
+const SLOWEST_BEAT_S = 3;
+{ const run = await untilRunning(eng, { slowest: SLOWEST_BEAT_S });
+  say({ running: run.ok, waited: +run.waited.toFixed(1), longestGap: +run.gap.toFixed(1), secondsPerFrame: run.every && +run.every.toFixed(3) });
+  if (!run.ok) console.error(`dyeprobe: the engine never beat steadily (waited ${run.waited.toFixed(0)} s, longest gap ${run.gap.toFixed(1)} s); the readings below may be blind`); }
 if (EVOLVE) await page.evaluate(async () => { if (!window.chromaglassCastState?.().isAutomated) window.chromaglassAction?.('automate-toggle'); await new Promise((r) => setTimeout(r, 500)); });
 // --set=key:value,key:value applies settings once the plate runs (live mode: a render may lay the look afresh).
 const SET = Object.fromEntries((opt('set', '') || '').split(',').filter(Boolean).map((kv) => { const [k, v] = kv.split(':'); return [k, Number(v)]; }));
 const PATCH = { ...SET, ...JSON.parse(opt('patch', '{}')) };
 if (Object.keys(PATCH).length) await page.evaluate((p) => { window.__cgPatch = p; window.chromaglassSettings?.(p); }, PATCH);
 say({ set: PATCH });
-say({ start: true, look: LOOK, seed: SEED, sim: SIM, evolve: EVOLVE, seconds: SECONDS, engine: await eng.evaluate(() => { const d = window.chromaglassDebug?.(); return d ? `${d.engine} rung ${d.rung}` : null; }) });
+say({ start: true, mode: RENDER ? 'render' : 'live', look: LOOK, seed: SEED, sim: SIM, evolve: EVOLVE, seconds: SECONDS, engine: await eng.evaluate(() => { const d = window.chromaglassDebug?.(); return d ? `${d.engine} rung ${d.rung}` : null; }) });
 
 // Tally every colour a hand lays after the seed: which liquid it was laid as (addDensity = the water's
 // unless the bottle's oil takes it, addOilDensity = the oil's own) and every volume pour's species.
@@ -242,12 +257,12 @@ fn main(@builtin(local_invocation_index) li: u32, @builtin(workgroup_id) wg: vec
       split's whole opening against that.
 
       The fused share carry (bodyAdvectSplit in carrySubsteps, 12-tv-loops-5u-d) has the same
-      hazard in the other direction: bodyAdvectSplitSub and bodyAdvectSplitOnSub run directly
+      hazard in the other direction: bodyAdvectSplitSub's substeps run directly
       (not through run/runTo), swap oilDye, and overwrite both oilDye buffers before splitJoin
       runs. Without bracketing carrySubsteps, splitJoin compared the pre-carry dye against the
       overwritten second-to-last substep's oil share (a large fake pre-carry gap of +400 to
       +3,200 blue, reported as gapd splitJoin#1 -400 to -3,200) and left latest.od stale for
-      airShedSplit (reporting about -1). Taking the pre-carry gap before carrySubsteps and
+      the pass after it (then airShedSplit, which read about -1; the donor solve's passes since). Taking the pre-carry gap before carrySubsteps and
       updating latest.od to oilDye.read at splitJoin keeps both rows on the real buffers.
     */
     let latest = null, split = -1;
@@ -358,7 +373,7 @@ const readEngine = () => eng.evaluate(async () => {
   const d = window.chromaglassDebug?.(); const g = d?.fluids?.find?.((f) => f?.gpu)?.gpu;
   const sv = d?.solver?.();
   const ledger = window.__cgLedgerTake?.() ?? null;
-  if (!g) return { noGpu: true, ledger, engine: d?.engine, stepsPerSec: sv?.stepsPerSec, simMs: sv?.simMs };
+  if (!g) return { noGpu: true, ledger, engine: d?.engine, stepsPerSec: sv?.stepsPerSec, stepRate: sv?.stepRate, simMs: sv?.simMs };
   const m = await g.readChemistry('mix'); const n = m.n, c = m.data;
   let oil = 0, inside = 0, edge = 0;
   const lab = new Int32Array(n * n).fill(-1), sizes = [], st = [];
@@ -397,13 +412,23 @@ const readEngine = () => eng.evaluate(async () => {
   } catch (e) { dye = { err: String(e).slice(0, 120) }; }
   const car = await g.readCarry?.();
   return { n, oil: +(oil / inside).toFixed(4), bodies: sizes.length, small: sizes.filter((v) => v < (n / 32) ** 2).length, tiny: sizes.filter((v) => v < (n / 96) ** 2).length,
-    biggest: sizes.slice(0, 4), edge, courant: car && +car.courant.toFixed(2), capped: car?.capped, clamped: car?.clamped, rung: d.rung, dye, ledger, stepsPerSec: d.solver?.()?.stepsPerSec, simMs: d.solver?.()?.simMs };
+    biggest: sizes.slice(0, 4), edge, courant: car && +car.courant.toFixed(2), capped: car?.capped, clamped: car?.clamped, rung: d.rung, dye, ledger, stepsPerSec: d.solver?.()?.stepsPerSec, stepRate: d.solver?.()?.stepRate, simMs: d.solver?.()?.simMs };
 });
 const t0 = Date.now();
-try { say({ wall: 0, ...(await read()) }); } catch (e) { say({ readErr: String(e).slice(0, 200) }); }
-const ticker = setInterval(async () => { try { say({ wall: +((Date.now() - t0) / 60000).toFixed(2), mb: +(written / 1e6).toFixed(1), ...(await read()) }); } catch (e) { say({ readErr: String(e).slice(0, 200) }); } }, 20000);
+// Each reading's pace, kept for the run's last word on its own speed (scripts/probepace.mjs).
+const pace = paceRun({ live: !RENDER, grid: SIM, lockstep: new URL(ADDRESS).searchParams.has('lockstep') });
+try { say({ wall: 0, ...await pace.take(read) }); } catch (e) { say({ readErr: String(e).slice(0, 200) }); }
+// `reading` is the reading under way. A reading of a slow plate takes seconds, and one still out when the
+// probe closed its browser ended the ledger with "Target page, context or browser has been closed", which
+// reads like a crash of the page and was the probe's own doing (50c-2i): the end waits for it.
+let reading = Promise.resolve();
+const readNow = async () => { try { say({ wall: +((Date.now() - t0) / 60000).toFixed(2), mb: +(written / 1e6).toFixed(1), ...await pace.take(read) }); } catch (e) { say({ readErr: String(e).slice(0, 200) }); } };
+const ticker = setInterval(() => { reading = Promise.all([reading, readNow()]); }, 20000);
+// A picture the browser could not take in its thirty seconds (a plate drawing one frame in five on a software
+// GPU) is a line in the ledger, not the end of the probe and of every reading after it.
+const picture = async (k) => { try { await page.screenshot({ path: path.join(OUT, `min${String(k).padStart(2, '0')}.jpg`), quality: 70, type: 'jpeg' }); } catch (e) { say({ picture: k, why: String(e.message ?? e).split('\n')[0] }); } };
 let r = null;
-if (opt('mode', 'render') === 'render') {
+if (RENDER) {
   r = await page.evaluate(async ({ w, h, fps, seed }) => {
     const song = await (await fetch('/__probe/silence.wav')).arrayBuffer();
     const x = await window.chromaglassRender({ song, width: w, height: h, fps, seed, toDisk: true, hashFrames: false });
@@ -412,14 +437,27 @@ if (opt('mode', 'render') === 'render') {
 } else {
   // Live: the plate runs on its own clock as at a show; a picture a minute.
   for (let k = 0; k * 60 < SECONDS; k++) {
-    await page.screenshot({ path: path.join(OUT, `min${String(k).padStart(2, '0')}.jpg`), quality: 70, type: 'jpeg' });
+    await picture(k);
     await page.waitForTimeout(60000);
   }
-  await page.screenshot({ path: path.join(OUT, `min${String(Math.ceil(SECONDS / 60)).padStart(2, '0')}.jpg`), quality: 70, type: 'jpeg' });
+  await picture(Math.ceil(SECONDS / 60));
 }
 clearInterval(ticker);
+await Promise.race([reading, new Promise((r) => setTimeout(r, 60000))]);
+const last = pace.end();
+if (last) { say(last); if (last.slow !== false) console.error(`dyeprobe: ${last.why}`); }
 say({ done: r ?? 'live', minutes: +((Date.now() - t0) / 60000).toFixed(1), mb: +(written / 1e6).toFixed(1), closed });
-try { execFileSync('ffmpeg', ['-v', 'error', '-y', '-pattern_type', 'glob', '-i', path.join(OUT, 'min*.jpg'), '-vf', 'scale=320:-2,tile=5x2', '-frames:v', '1', path.join(OUT, 'sheet-live.jpg')]); } catch { /* no ffmpeg */ }
-// One frame a minute of film, tiled, for the eye.
-try { execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', raw, '-vf', `fps=1/60,scale=320:-2,tile=5x${Math.ceil(SECONDS / 300)}`, '-frames:v', '1', path.join(OUT, 'sheet.jpg')]); } catch { /* no ffmpeg */ }
+// The contact sheet is of what this mode makes: a render's film, one frame a minute, or a live run's pictures,
+// one a minute. Each mode used to try both and swallow both failures, so a live run was read as "no film.mp4"
+// and a render as "no live contact sheet", faults that were neither (50c-2i, 12-tv-loops-5u-e). Now the
+// ledger says which sheet it made, or that it has none and why.
+const sheet = path.join(OUT, RENDER ? 'sheet.jpg' : 'sheet-live.jpg');
+const made = RENDER ? closed && written > 0 : fs.readdirSync(OUT).some((f) => /^min\d+\.jpg$/.test(f));
+if (!made) say({ sheet: null, why: RENDER ? `no film: the render ${closed ? 'wrote nothing' : 'never closed its file'}` : 'no pictures were taken' });
+else {
+  const input = RENDER ? ['-i', raw, '-vf', `fps=1/60,scale=320:-2,tile=5x${Math.ceil(SECONDS / 300)}`]
+    : ['-pattern_type', 'glob', '-i', path.join(OUT, 'min*.jpg'), '-vf', 'scale=320:-2,tile=5x2'];
+  try { execFileSync('ffmpeg', ['-v', 'error', '-y', ...input, '-frames:v', '1', sheet], { stdio: ['ignore', 'ignore', 'pipe'] }); say({ sheet: path.basename(sheet), of: RENDER ? 'the film, a frame a minute' : 'the live plate, a picture a minute' }); }
+  catch (e) { say({ sheet: null, why: e.code === 'ENOENT' ? 'no ffmpeg' : String(e.stderr || e.message).trim().slice(0, 200) }); }
+}
 await browser.close(); stop(); log.end(); process.exit(0);

@@ -8,6 +8,7 @@ import { SCALES, NOTES, type DroneParams, type ScaleName, type Wave } from '../l
 import { isDesktopApp } from '../lib/platform';
 import { SystemSoundNote } from './SystemSoundNote';
 import { InputLostNote } from './InputLostNote';
+import { InputFactsNote } from './InputFactsNote';
 import { useInputLost } from '../app/inputLostNow';
 
 /**
@@ -158,6 +159,8 @@ export function SoundPanel({
         <SystemSoundNote className="mt-1.5 text-[12px]" testId="sound-system-unheard" />
         {/* A knocked audio input cable waiting to come back (PLAN.md 14g, 14ad-1, 24.2). */}
         <InputLostNote className="mt-1.5 text-[12px]" testId="sound-input-lost" />
+        {/* What the input hands over, and whether it is clipping: the show-day check (PLAN.md 14g-1c). */}
+        {source === 'microphone' && <InputFactsNote className="mt-1.5 text-[12px]" testId="sound-input-facts" />}
 
         {onAmbientMode && (
           <div className="mt-1.5 flex items-center justify-between gap-2.5 rounded-xl border border-border px-3 py-1.5" data-testid="sound-ambient-row">

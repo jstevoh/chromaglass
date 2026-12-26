@@ -17,7 +17,8 @@
  * Audio specification says. That it is wired in front of both ears is
  * `npm run inputpick`, in a browser.
  */
-import { SideBalance, connectSides, SIDES_GLIDE_S, SIDES_READ_S } from '../src/lib/earSides.ts';
+import { SideBalance, ClipWatch, connectSides, CLIP_HOLD_S, SIDES_GLIDE_S, SIDES_READ_S } from '../src/lib/earSides.ts';
+import { inputFacts, inputFactsWords } from '../src/hooks/useInputFacts.ts';
 import { EarHopReader } from '../src/lib/earHopReader.ts';
 import { renderBand } from './band.mjs';
 import { setShowSeed, stream } from '../src/lib/rng.ts';
@@ -232,6 +233,63 @@ console.log('The lean is not heard as a hit');
   const stepped = hitsOf((n) => (n < 2 * SR ? 0.5 : 1), chord, 6).filter((h) => h.t > 1.98).length;
   check('control: the same rise in one step is heard as a hit', stepped > 0, `${stepped} hits`);
   check('leaning under a held chord is heard as none', leaning === 0, `${leaning} hits`);
+}
+
+console.log('Clipping, on either side as it arrives (PLAN 14g-1c)');
+{
+  const sine = (hz, peak) => (n) => peak * Math.sin(n * 2 * Math.PI * hz / SR);
+  const flat = (f, ceiling = 1) => (n) => Math.max(-ceiling, Math.min(ceiling, f(n)));
+  const window = (f) => Float32Array.from({ length: WINDOW }, (_, n) => f(n));
+  const clips = (l, r = l) => { const w = new ClipWatch(); w.hear(window(l), window(r), SIDES_READ_S); return w.clipping; };
+  const over = flat(sine(440, 2));
+  check('a tone driven 6 dB over full scale is clipping', clips(over), 'peak 2.0 cut at 1.0');
+  check('on the left alone and on the right alone too', clips(over, none) && clips(none, over));
+  check('as is one cut at a 16-bit full scale', clips(flat(sine(440, 2), 32767 / 32768)));
+  check('a tone just under full scale is not', !clips(sine(100, 0.99)) && !clips(sine(440, 0.99)), '-0.09 dBFS, at 100 and 440 Hz');
+  // The whole band, turned up to 0.99 of full scale and read window after
+  // window, not its first tenth of a second as it was made, which peaks at a
+  // quarter and could not have come near the warning however it was written.
+  let top = 0;
+  for (const v of pcm) top = Math.max(top, Math.abs(v));
+  const loud = new ClipWatch();
+  let said = 0, windows = 0;
+  for (let at = 0; at + WINDOW <= pcm.length; at += WINDOW, windows++) {
+    const block = window((n) => pcm[at + n] * (0.99 / top));
+    loud.hear(block, block, SIDES_READ_S);
+    if (loud.clipping) said++;
+  }
+  check('nor is the band, all of it turned up to just under full scale', windows > 50 && said === 0,
+    `${said} of ${windows} windows; its peak ${top.toFixed(3)} played at 0.99`);
+  const spikes = (length) => (n) => (n % 500 < length ? 1 : 0.3);
+  check('nor a single sample at full scale, or two', !clips(spikes(1)) && !clips(spikes(2)));
+  check('three in a row are', clips(spikes(3)));
+  check('nor full scale that swaps sign at every sample', !clips((n) => (n % 2 ? 1 : -1)));
+  check('a flat bottom alone counts', clips((n) => Math.max(-1, sine(440, 2)(n) * 0.5 - 0.4)));
+
+  // Two flat tops two seconds apart: the hold counts from the last one, and
+  // against a literal 3 s, so changing the constant is a change to this line.
+  const w = new ClipWatch(), bad = window(over), good = window(sine(440, 0.5));
+  const quiet = (seconds) => { for (let t = 0; t < seconds - 1e-9; t += SIDES_READ_S) w.hear(good, good, SIDES_READ_S); };
+  w.hear(bad, bad, SIDES_READ_S);
+  quiet(2);
+  const between = w.clipping;
+  w.hear(bad, bad, SIDES_READ_S);
+  let stood = 0;
+  while (w.clipping && stood < 10) { w.hear(good, good, SIDES_READ_S); stood += SIDES_READ_S; }
+  check('the warning stands its few seconds after the last flat top, then goes',
+    between && Math.abs(stood - 3) < 2 * SIDES_READ_S && CLIP_HOLD_S === 3, `${stood.toFixed(2)} s after the second, against 3 s`);
+}
+
+console.log('The words for the input\'s rate and channels');
+{
+  const stream = (settings) => ({ getAudioTracks: () => [{ getSettings: () => settings }] });
+  const said = (settings) => inputFactsWords(inputFacts(stream(settings), false));
+  const a = said({ sampleRate: 48000, channelCount: 2 }), b = said({ sampleRate: 44100, channelCount: 1 });
+  check('48 kHz, two channels', a === 'Input: 48 kHz, 2 channels', a);
+  check('44.1 kHz, one', b === 'Input: 44.1 kHz, 1 channel (mono)', b);
+  const c = said({ channelCount: 2 }), d = said({});
+  check('what the browser leaves out is said to be missing, not made up', c === 'Input: rate not reported, 2 channels' && d === 'Input: rate and channels not reported', `${c}; ${d}`);
+  check('and a stream with no audio track has no facts', inputFacts({ getAudioTracks: () => [] }, false) === null);
 }
 
 console.log(failed ? `earsides: ${failed} check(s) failed` : 'earsides: all checks passed');

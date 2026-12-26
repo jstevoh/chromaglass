@@ -21,11 +21,11 @@
  * page frame that finds the last one still being made sends nothing, and the
  * next sends the frame the video is on by then.
  *
- * The film's kind goes on the host's lane (`film`) whenever the page's box
- * says another, which the captures change on their own (a window closed, a
- * camera unplugged: `lib/filmCapture.ts`); the poured video's frames go on
- * it (`pour`), and a null when the video pauses, so the worker stops
- * pouring a frame the page's own plate would no longer read. A poured still
+ * The film's kind goes as a `film` command whenever the page's box says
+ * another, which the captures change on their own (a window closed, a camera
+ * unplugged: `lib/filmCapture.ts`); the poured video's frames go as
+ * `picture`s for the `pour`, and a null one when the video pauses, so the
+ * worker stops pouring a frame the page's own plate would no longer read. A poured still
  * (`injectImage`) and the mark (`loadMark`) go once, as `picture` messages.
  *
  * Nothing goes while no worker is open (`live`): the videos' frames are
@@ -72,7 +72,8 @@
  */
 import type { LiquidVisualizerHandle } from '../engine/handle';
 import type { EngineState } from '../engine/state';
-import type { ToWorker, FilmKind } from '../engine/workerLane';
+import type { FilmKind } from '../engine/messages';
+import type { ToWorker } from '../engine/workerLane';
 import { lookOf, makeFilmFollow } from '../engine/macFilm';
 import { bytesToB64 } from '../engine/messages';
 
@@ -179,7 +180,7 @@ export function makePagePictures(
   /** Each page frame, and before each frame ask: the film's kind if it changed, and the videos' new frames. */
   const pump = () => {
     const f = filmRef.current;
-    if (f.kind !== filmSent) { filmSent = f.kind; stop(film); post({ type: 'film', kind: f.kind }); }
+    if (f.kind !== filmSent) { filmSent = f.kind; stop(film); post({ type: 'command', at: now(), source: 'desk', command: { op: 'film', kind: f.kind } }); }
     const fv = f.video;
     const carried = bitmaps();
     // On a thread that takes no bitmap the app opens the film itself, if the page can name it.
@@ -194,11 +195,11 @@ export function makePagePictures(
     if (pv && !pv.paused && pv.readyState >= 2 && pv.videoWidth > 0) {
       const source = `${handed}:${pv.currentSrc || 'stream'}`;
       if (!carried) without('the poured video\'s frames');
-      else offer(pour, pv, (bitmap) => { pourSent = true; post({ type: 'pour', frame: { bitmap, source } }, [bitmap]); });
+      else offer(pour, pv, (bitmap) => { pourSent = true; post({ type: 'picture', at: now(), use: 'pour', source, picture: { kind: 'bitmap', bitmap, width: bitmap.width, height: bitmap.height } }, [bitmap]); });
     } else if (pourSent || pour.busy) {
       pourSent = false;
       stop(pour);
-      post({ type: 'pour', frame: null });
+      post({ type: 'picture', at: now(), use: 'pour', source: '', picture: null });
     }
   };
 
