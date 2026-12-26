@@ -60,6 +60,14 @@ const ERRORS_FULL = 20;
 /** How long the laptop's plate is read once the wall has closed, in seconds. */
 export const AFTER_SECONDS = 45;
 
+/** Adds a canvas size to the list of those seen, when it is one and is not the size last
+ * seen. Printed into the page's question as it stands here, like the pick below. */
+export function sawCanvas(sizes, ms, drawn) {
+  const last = sizes[sizes.length - 1];
+  if (!drawn || drawn.length !== 2) return;
+  if (!last || last[1][0] !== drawn[0] || last[1][1] !== drawn[1]) sizes.push([ms, drawn]);
+}
+
 /**
  * The modes to visit, from what the app says of one screen. `other` is a different size
  * at about 60 Hz: 1920 x 1080 when it is there and is not where the screen stands, else
@@ -90,6 +98,7 @@ export function fits(drawn, b, share, whole) {
 /** The question the page runs: the covered check's wall, with the changes in its middle. */
 export const modeChangeQuestion = () => wallQuestion('plate', `
 const pickModes = ${pickModes.toString()};
+const sawCanvas = ${sawCanvas.toString()};
 const drawnAs = ${fits.toString()};
 const menu = (body) => app('check-projector-menu', body || {});
 const outside = (s) => ((s && s.displays) || []).find((d) => !d.builtIn) || null;
@@ -127,7 +136,7 @@ const take = async (mode) => {
   return !!(made && made.did);
 };
 const stage = async (name, mode) => {
-  const step = { name: name, asked: mode, wallMs: null, surfaceMs: null, canvasMs: null, clockMs: null, litMs: null, gpuErrors: 0, drawnLeast: null };
+  const step = { name: name, asked: mode, wallMs: null, surfaceMs: null, canvasMs: null, clockMs: null, litMs: null, gpuErrors: 0, drawnLeast: null, canvases: [], looks: [] };
   const before = await helperErrors();
   await m.stats(true);
   const from = performance.now();
@@ -137,9 +146,14 @@ const stage = async (name, mode) => {
   // Counted from the ask and not from the answer: the wait for macOS is part of what the
   // room sees.
   const ms = () => Math.round(performance.now() - from);
+  // Every size the canvas was seen at and when it was first seen, so a canvas that starts
+  // small and climbs can be told from one that stays small. One line at the end could not:
+  // the first real screen's said 960x540 and nothing about where that was heading.
+  const seen = (w) => { sawCanvas(step.canvases, ms(), w.drawn); step.looks.push(ms()); };
   for (const end = from + ${ASK_SECONDS * 1000}; performance.now() < end; await sleep(100)) {
     const w = await whole();
     step.last = w;
+    seen(w);
     step.gpuErrors = Math.max(step.gpuErrors, w.gpuErrors);
     // Held to stay there: a size that arrives and leaves again starts its clock over.
     step.wallMs = near(w.output, to) ? (step.wallMs === null ? ms() : step.wallMs) : null;
@@ -159,12 +173,17 @@ const stage = async (name, mode) => {
     }
     if (step.litMs !== null && step.canvasMs !== null) break;
   }
+  // From here on the canvas is read twice more and not watched, so the line says when.
+  step.watchedMs = ms();
+  step.looks = [];
   await sleep(2000);
   const settled = await whole();
+  seen(settled);
   step.gpuErrors = Math.max(step.gpuErrors, settled.gpuErrors);
   step.phase = await phase(${PHASE_SECONDS});
   step.gpuErrors += step.phase.gpuErrors;
   step.end = await whole();
+  seen(step.end);
   step.look = await look();
   const after = await helperErrors();
   step.helper = { before: before && before.length, after: after && after.length, said: before && after ? after.slice(before.length, before.length + 3).map((e) => String(e).slice(0, 200)) : [] };
@@ -228,6 +247,12 @@ const clock = (hz, want) => Math.abs((hz ?? 0) - want) < 1.5;
 const rate = (p) => (p?.seconds > 0 ? p.presented / p.seconds : 0);
 const slowest = (p) => (p?.each?.length >= PHASE_SECONDS ? Math.min(...p.each.map(([ms, shown]) => (ms > 0 ? (shown * 1000) / ms : 0))) : 0);
 const x = (a) => (Array.isArray(a) && a.length === 2 ? `${a[0]}x${a[1]}` : 'nothing');
+/** The canvas as a share of the wall each way, which is the governor's own resolution share.
+ * The wall says nothing of the liquid's grid, so this names half of the rung and not all of it. */
+export const shareOf = (drawn, b) => (Array.isArray(drawn) && drawn.length === 2 && b?.[0] > 0 ? (drawn[0] / b[0]).toFixed(2) : 'no share');
+const climb = ({ canvases, watchedMs, looks }, b) => (canvases?.length
+  ? `${canvases.map(([ms, d]) => `${x(d)} (${shareOf(d, b)}) at ${ms} ms`).join(', ')}; watched to ${watchedMs} ms, then read at ${looks?.join(' and ')}`
+  : 'not read');
 const at = (d) => (d ? `${d.width}x${d.height} at ${Math.round(d.hz * 100) / 100} Hz${d.scaled ? ', scaled' : ''}` : 'no screen');
 
 /** The reading's lines: [name, ok, detail] each. */
@@ -248,7 +273,7 @@ export function judgeModeChange(got) {
   const startRate = rate(s.phase);
   lines.push([name('before it, the helper\'s wall is up on the outside screen at its own size, lit and live'),
     s.open === true && s.byPlate === true && near(s.output, own) && near(s.size, own) && drawnWhole(s.drawn, own) && clock(s.hz, a.home?.hz) && lit(s.look, own) && slowest(s.phase) >= LIVE_PER_SECOND && s.phase.gpuErrors === 0,
-    `screen ${at(a.home)}, wall ${x(s.output)}, surfaces ${x(s.size)}, canvas ${x(s.drawn)}, the wall's clock ${s.hz} Hz, fed by the plate ${s.byPlate}, ${startRate.toFixed(1)} new frames/s, slowest second ${slowest(s.phase).toFixed(1)}, brightest ${s.look?.max}, lit ${s.look?.lit} of a ${x(s.look?.size)} picture, ${s.phase?.gpuErrors} GPU errors`]);
+    `screen ${at(a.home)}, wall ${x(s.output)}, surfaces ${x(s.size)}, canvas ${x(s.drawn)} (${shareOf(s.drawn, own)} of the wall each way), the wall's clock ${s.hz} Hz, fed by the plate ${s.byPlate}, ${startRate.toFixed(1)} new frames/s, slowest second ${slowest(s.phase).toFixed(1)}, brightest ${s.look?.max}, lit ${s.look?.lit} of a ${x(s.look?.size)} picture, ${s.phase?.gpuErrors} GPU errors`]);
   // The steps are the ones the modes picked call for, by name: a list cut short is red.
   const want = a.picked?.thin ? ['other', 'back', 'thin', 'home'] : ['other', 'back'];
   for (const [i, which] of want.entries()) {
@@ -262,7 +287,7 @@ export function judgeModeChange(got) {
     const e = step.end ?? {};
     lines.push([name(`${NAMES[which]}: the wall's size and clock, the surfaces and the engine's canvas have followed within ${FOLLOW_SECONDS} s, and stay`),
       took && inTime(step.wallMs) && inTime(step.surfaceMs) && inTime(step.canvasMs) && inTime(step.clockMs) && e.open === true && e.byPlate === true && near(e.output, to) && near(e.size, to) && drawnWhole(e.drawn, to) && clock(e.hz, mode.hz),
-      `wall in ${step.wallMs} ms, surfaces ${step.surfaceMs}, canvas ${step.canvasMs}, clock ${step.clockMs}; at the end wall ${x(e.output)} at ${e.hz} Hz, surfaces ${x(e.size)}, canvas ${x(e.drawn)} (least seen ${x(step.drawnLeast)}), open ${e.open}, fed by the plate ${e.byPlate}`]);
+      `wall in ${step.wallMs} ms, surfaces ${step.surfaceMs}, canvas ${step.canvasMs}, clock ${step.clockMs}; at the end wall ${x(e.output)} at ${e.hz} Hz, surfaces ${x(e.size)}, canvas ${x(e.drawn)} (${shareOf(e.drawn, to)} of the wall each way, least seen ${x(step.drawnLeast)}; as it went: ${climb(step, to)}), open ${e.open}, fed by the plate ${e.byPlate}`]);
     // A slower clock allows fewer frames; a faster one is no reason to ask for more. A
     // bigger picture than the one it was timed on may cost more than the GPU has, which is
     // not the change's doing: such a step is held to being live, and its rate is printed.
@@ -323,6 +348,16 @@ export function modeChangeCore({ check }) {
   known('a canvas that stays 4K under a 1080p wall is red: it is work nobody sees', { steps: { other: { canvasMs: null, end: whole(hd, { drawn: [3840, 2160] }) } } }, [2]);
   known('a canvas left at 1080p on the way back is red: the picture is not whole again', { steps: { back: { canvasMs: null, end: whole(at4k, { drawn: [1920, 1080] }) } } }, [5]);
   known('a canvas held at half the wall through every state, as the first real screen had it, is red on the size lines and not on the light', { start: { drawn: [1920, 1080] }, steps: { other: { canvasMs: null, end: whole(hd, { drawn: [960, 540] }) }, back: { canvasMs: null, end: whole(at4k, { drawn: [1920, 1080] }) }, thin: { canvasMs: null, end: whole(thin, { drawn: [1920, 1080] }) }, home: { canvasMs: null, end: whole(at4k, { drawn: [1920, 1080] }) } } }, [0, 2, 5, 8, 11]);
+  // The list is built by the function the page runs, a size held for several looks, an
+  // unread one in the middle and a size come back to among them.
+  const trail = [];
+  for (const [ms, d] of [[400, [960, 540]], [500, [960, 540]], [600, []], [700, [960, 540]], [10700, [1440, 810]], [19500, [1920, 1080]], [29900, [1920, 1080]]]) sawCanvas(trail, ms, d);
+  check('mode change, the canvas\'s sizes: each is listed once, when first seen, and an unread one is not a size', JSON.stringify(trail) === '[[400,[960,540]],[10700,[1440,810]],[19500,[1920,1080]]]', JSON.stringify(trail));
+  const back = [];
+  for (const [ms, d] of [[1, [1920, 1080]], [2, [960, 540]], [3, [1920, 1080]]]) sawCanvas(back, ms, d);
+  check('mode change, the canvas\'s sizes: one that dips and comes back is listed three times', back.length === 3, JSON.stringify(back));
+  const climbed = judgeModeChange(reading({ steps: { other: { canvasMs: 19500, canvases: trail, watchedMs: 19600, looks: [21700, 29900] } } }))[2];
+  check('mode change, the judge: a canvas that climbed is red for being late, and its line says every size with its share and its time', climbed[1] === false && climbed[2].includes('as it went: 960x540 (0.50) at 400 ms, 1440x810 (0.75) at 10700 ms, 1920x1080 (1.00) at 19500 ms; watched to 19600 ms, then read at 21700 and 29900'), climbed[2]);
   known('a canvas at three quarters of a 4K wall is green, the size a large stage opens at', { steps: { back: { end: whole(at4k, { drawn: [2880, 1620] }) } } }, []);
   known('a canvas a little under three quarters is red', { steps: { back: { end: whole(at4k, { drawn: [2870, 1614] }) } } }, [5]);
   const qhd = { width: 2560, height: 1440, hz: 60 };
