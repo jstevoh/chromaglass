@@ -224,24 +224,41 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       let ringAt = min(rB / (rimB * 1.5 + 0.004), 0.95);
       /*
         Outward layer-light trace along outB (PLAN 38h-16o): seven more turns
-        of this same loop (keeping decodeFluid at one call site) sample two
-        cells apart starting past the grid's hole (holeB). Each step adds the
-        scattered light from that cell's dye plus the rim's milk haze, weighted
-        by what earlier steps let through; the final step takes all remaining
-        transmittance so level dye or milk reproduces layerLight exactly.
-        Clamped to [0, 1] so samples past the plate's edge stay finite.
+        of this same loop (keeping decodeFluid at one call site) walk out from
+        the rim through the solver's dye, starting past the grid's hole
+        (holeB). Straight out, because the mirror of the wall keeps a ray in
+        the upright plane it came in on. Each step adds the scattered light
+        from the dye there plus the rim's milk haze, weighted by what earlier
+        steps let through; the final step takes all remaining transmittance
+        so level dye or milk reproduces layerLight exactly. Clamped to [0, 1]
+        so samples past the plate's edge stay finite.
+
+        A step is one gap of liquid, not a count of cells. The guide loses e
+        in GUIDE_GAPS gaps of clear liquid, a length in the dish. Two cells a
+        step, as first built, is one gap on the 192 grid the lab draws, but a
+        quarter of one on a show's 768, where seven steps ended under two gaps
+        out with over half the light still to come, and the last step gave
+        that half to whatever dye it stood on: the same dish had a different
+        ring at every quality. Never under a cell, where the next read would
+        be the same dye again.
+
+        Only where there is wall to light: a pancake's flat middle (dropBand
+        0, the test the draw below makes) turns nothing into the lens, and it is
+        most of a big pocket's pixels.
       */
       let hazeG = max(0.0, scB * 2.0 * rho * ${(DISH_METRES * 1000).toFixed(1)});
       var metG = vec3f(0.0);
       var leftG = vec3f(1.0);
       let cellUv = 1.0 / f32(textureDimensions(air0).x);
-      let stepG = 2.0 * cellUv / max(2.0 * rho, 1e-6);
+      let stepUv = max(2.0 * rho, cellUv);
+      let stepG = stepUv / max(2.0 * rho, 1e-6);
+      let traces = dropCam < 0.999 && dropBand((rB + 0.5 * spx) / max(rimB, 1e-6), rimB, rho) > 0.0;
       // The bubble looks through this liquid on either ground: at Lamp Ground 0 the decode would hand back clear water (shared.ts, 38h-16r).
       wantThrough = true;
-      for (var ri = 0; ri < select(15, 8, dropCam >= 0.999); ri++) {
+      for (var ri = 0; ri < select(8, 15, traces); ri++) {
         if (ri == 7 && !ballSide) { continue; }
         let ang = f32(ri) * 1.0471976 + id * 6.2831853;
-        let traceAt = clamp(centreB + outB * max(rimB + (f32(ri - 8) * 2.0 + 1.0) * cellUv, holeB), vec2f(0.0), vec2f(1.0));
+        let traceAt = clamp(centreB + outB * max(rimB + (f32(ri - 8) + 0.5) * stepUv, holeB), vec2f(0.0), vec2f(1.0));
         let at = select(select(select(centre + vec2f(cos(ang), sin(ang)) * (R * 1.5 + 0.004), liqAt, ri == 6), ballAt, ri == 7), traceAt, ri > 7);
         let rf = decodeFluid(layer0, at, 0.0, false);
         if (ri > 7) {
@@ -374,7 +391,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       var cp = vec3f(0.0);
       if (dropCam < 0.999) {
         bubbleHaze = scB * 2.0 * rho * ${(DISH_METRES * 1000).toFixed(1)};
-        guideMet = metG;
+        guideMet = select(vec3f(-1.0), metG, traces);
         let iridP = clamp((U.iridescence - 0.25) / 0.75, 0.0, 1.0) * (0.4 + 0.6 * k3);
         let landedHere = landedShare();
         for (var k = 0; k < 8; k++) {
