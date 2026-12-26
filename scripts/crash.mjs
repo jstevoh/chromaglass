@@ -271,7 +271,7 @@ try {
     const dead = await page.evaluate(async () => {
       const d = window.chromaglassDebug();
       const t0 = performance.now();
-      const r = await Promise.race([d.crash.report('soak: dead device'), new Promise((r) => setTimeout(() => r('timeout'), 25_000))]);
+      const r = await Promise.race([d.crash.report('soak: dead device'), new Promise((r) => setTimeout(() => r('timeout'), 8000))]);
       return r === 'timeout' ? { timeout: true } : { screenshot: r.screenshot, ms: Math.round(performance.now() - t0) };
     });
     check('a report from a destroyed device still returns, with screenshot: null', !dead.timeout && dead.screenshot === null, dead.timeout ? 'timed out' : `${dead.ms} ms`);
