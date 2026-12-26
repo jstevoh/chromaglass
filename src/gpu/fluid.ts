@@ -236,6 +236,7 @@ export class WebGPUFluid extends FluidAirCarry {
       ['gridSplat', [RGBA32], open.reaction || open.gel],
       // The second phase, single-channel, and what it does to the flow.
       ['phaseSplat', [R32], open.phase],
+      ['phaseSettle', [R32], open.phase],
       ['phaseAdvect', [R32], open.phase],
       ['phaseGapSeen', [R32], open.phase || open.mix || open.oil || open.thinGap],
       ['phaseSeparate', [R32], open.phase],
@@ -1242,7 +1243,9 @@ export class WebGPUFluid extends FluidAirCarry {
         with no sharpening or tension). The Rhie–Chow correction removes
         most of what a collocated projection leaves at the finest scale;
         this takes what remains, which a maze's sharp forces otherwise drew
-        as lines every other cell through the black.
+        as lines every other cell through the black. It acts inside the
+        ferrofluid only (PHASE_INSIDE): across an edge it drew the edge out
+        into a film.
       */
       const grid = this.arg8('phase grid', 0, 0, 0, 0);
       /*

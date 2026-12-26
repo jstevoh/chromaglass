@@ -21,7 +21,7 @@
  */
 import { endLogoReveal } from '../lib/logoReveal';
 import { melodyLine } from '../lib/melodyWalk';
-import { phasePour } from '../lib/phasePour';
+import { phasePour, phasePourLevel } from '../lib/phasePour';
 import { plateAreas, layAngle } from '../lib/plateAreas';
 import { lookOpening, lookOrigin } from '../lib/lookOrigin';
 import { restartStreams } from '../lib/rng';
@@ -189,7 +189,11 @@ export function makeLay(state: EngineState, inbox: EngineInbox, palette: Pick<Pa
       phaseLaysRef.current++;
       phaseByHandRef.current = false;
       lead.clearPhase?.();
-      for (const d of phasePour(phasePourShape(lookOrigin(presetId)), scale)) lead.addPhase(d.x, d.y, d.r, d.amount);
+      const drops = phasePour(phasePourShape(lookOrigin(presetId)), scale);
+      for (const d of drops) lead.addPhase(d.x, d.y, d.r, d.amount);
+      // Then sorted into ferrofluid and clear liquid: soft drops alone leave a
+      // film over a third of the plate that never drains (phasePourLevel).
+      lead.settlePhase?.(phasePourLevel(drops));
     }
   };
   const layPhaseRef = box(layPhase);

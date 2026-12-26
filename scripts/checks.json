@@ -7367,6 +7367,33 @@
       ]
     },
     {
+      "name": "The ferrofluid's grain filter leaves no film",
+      "shard": "lab51",
+      "run": "npm run ferrofilter",
+      "minutes": 3,
+      "timeout": 12,
+      "why": [
+        "PLAN 9aa: the filter that takes the flow's grain out of the ferrofluid ran everywhere,",
+        "and across an edge it moved liquid out as film: Ferro Paint's film went from 38% to 50%",
+        "of the plate in 40 steps, and drew black once 38j gave ferrofluid its real absorption.",
+        "Both kernels alone on a pool's edge and three grains, then Ferro Paint itself. Fails on",
+        "the filter everywhere (3 of 12) and on no filter at all (6 of 12)."
+      ]
+    },
+    {
+      "name": "Ferrofluid darkens with its thickness as real ferrofluid does",
+      "shard": "lab49",
+      "run": "npm run ferroblack",
+      "minutes": 7,
+      "timeout": 20,
+      "why": [
+        "PLAN 38j (scripts/ferroblack.mjs): poured discs of about 15, 30, 95 and 382 micrometres",
+        "on a bare lamp, read through the real plate shader against Beer-Lambert for magnetite in",
+        "oil: brown and see-through under 50 micrometres, black from about 95 up. Failed on the",
+        "invented curve before it (2 of 7)."
+      ]
+    },
+    {
       "name": "Ferro Paint and Magnet Garden lit from the front",
       "shard": "lab48",
       "run": "npm run ferrofront",

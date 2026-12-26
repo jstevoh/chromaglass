@@ -334,6 +334,18 @@ export const PHASE_RELAX = 6;
   plate (the step).
 */
 export const PHASE_COMPRESS = 1;
+
+/**
+ * How many cells the edge of a laid pour takes, from clear liquid to full
+ * ferrofluid (phaseSettle; PLAN 9aa).
+ *
+ * The real edge between a ferrofluid and the water it lies in is molecules
+ * wide, so this is only what the grid can carry: under two cells the drawn
+ * line steps along the grid, and every cell more is a wider rim of
+ * half-ferrofluid round every body, which since the real absorption (38j) is
+ * drawn as the dark film the settling is there to remove.
+ */
+export const PHASE_EDGE_CELLS = 2.5;
 /*
   The mix's forces, each in plate widths a second at full strength (see
   mixForce), set in the lab (scripts/lab.mjs) so each effect is plainly
