@@ -224,7 +224,23 @@ export class FineDye {
     const w = this.want, h = this.held, t = this.detailTex;
     if (this.disposed || !w || !t || !(this.edge > 0.001) || !(this.amount > 0.001)) return false;
     if (t.width !== w.texX || t.height !== w.texY) return false;
-    if (!h) return true;
+    return !h || this.jumped(w, h);
+  }
+
+  /**
+   * Whether the picture of window `w` is another shot than the held one's, and
+   * not the same one a glide later.
+   *
+   * It is also when both fields are born again (`step`). They were carried
+   * over a cut wherever the new window overlapped the old, and read from the
+   * grid where it did not, so the old window's edge stood across the new shot
+   * as a straight seam, the dye three seconds folded on one side and the
+   * grid's on the other, at any setting of the dial. The films of 2026-12-26
+   * showed it after three of fourteen cuts, once the window kept its size
+   * (closeupWindow.ts): until then most cuts there made the textures again
+   * and were born whole by accident (`fineedge`, line 12).
+   */
+  private jumped(w: CloseupWindow, h: CloseupWindow): boolean {
     if (w.hx * CUT_FINER < h.hx) return true;
     for (let k = 0; k < 4; k++) {
       const x = (k & 1 ? 1 : -1) * w.hx / WINDOW_MARGIN, y = (k & 2 ? 1 : -1) * w.hy / WINDOW_MARGIN;
@@ -335,9 +351,9 @@ export class FineDye {
     const dial = edgeDial(sharp ? this.edge : 0, grid);
     const maps = sharp ? this.ensureEdgeMaps(dial.map) : null;
     this.noEdge ??= this.device.createTexture({ label: 'fine dye no edge', size: [1, 1], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING });
-    // Fresh when there was no window, or its textures were made again: both
+    // Fresh when there was no window, its textures were made again, or the camera has cut: both
     // fields are born from the grid now, half a life apart in age.
-    const fresh = this.ensure(w) || !this.held;
+    const fresh = this.ensure(w) || !this.held || this.jumped(w, this.held);
     let re0 = fresh, re1 = fresh;
     if (fresh) { this.a0 = 0; this.a1 = FINE_LIFE / 2; } else {
       const step = Math.max(0, dt);

@@ -115,6 +115,13 @@
  *      lab). At 2560 by 1440 rounding gave two, 576 and 584 texels high, and a
  *      cut from one to the other makes the textures again and is soft for a
  *      frame: five of fourteen in the films of 2026-12-26, with line 8 green
+ *  12. a cut leaves nothing of the last shot behind: a stirred disc is cut to
+ *      from a shot the new one overlaps, and again from one across the dish,
+ *      and the two frames are the same to within SEAM of 255 at every pixel,
+ *      at 0 and at 1. The fine dye was carried over a cut wherever the two
+ *      windows overlapped and read from the grid where they did not, and the
+ *      old window's edge stood across the picture as a straight seam for a
+ *      second or so
  *
  * Shortcuts, named: the lab lays its discs on a 192² grid, so a disc's rim
  * has the lumps of that grid in it at 0 and at 1 alike, and line 2 asks that
@@ -147,7 +154,7 @@ const N = 256, SIZE = 768, ZOOM = 2.5, SETTLE = 20, STIR = 60, OMEGA = 5;
 const CAM = { zoom: ZOOM, macroAmount: 1, cx: 0.5, cy: 0.5, rotation: 0.6 };
 const DISC_R = 0.045, BLOB_R = 0.06, WIDE_R = 0.07, WIDE_RIM = 12 / 256;
 // BLOB_R is fifteen cells of 256: its parabola falls a fifteenth of its height a cell at the steepest, far from an edge.
-const THIN = 0.5, PLACE = 1.5, TEETH = 0.1, TREND = 25, SLOPE = 8, RIM = 45, GRADED = 20, SECTORS = 24, ROUND = 0.6, KEEP = 0.05, KEEP90 = 0.06, CARRIED = 1.1, FIRST = 0.25, FRINGE = 0.01, OFF = 12, BRIGHTER = 0.02, DIMMER = 0.16, CHROMA = 0.06, SOFT_THIN = 0.6;
+const THIN = 0.5, PLACE = 1.5, TEETH = 0.1, TREND = 25, SLOPE = 8, RIM = 45, GRADED = 20, SECTORS = 24, ROUND = 0.6, KEEP = 0.05, KEEP90 = 0.06, CARRIED = 1.1, FIRST = 0.25, FRINGE = 0.01, OFF = 12, BRIGHTER = 0.02, DIMMER = 0.16, CHROMA = 0.06, SOFT_THIN = 0.6, SEAM = 4;
 /** Screen pixels a length of plate covers: the plate shader's `uvToFluid`, a pixel is 1 / (1.5 · size · zoom) of fluid uv. */
 const PX = 1.5 * SIZE * ZOOM;
 /** The app's film over a Macro Bead plate, read off one: thin dye is lifted five times, so the foot of a soft rim is lit. */
@@ -252,6 +259,34 @@ const cuts = (edges) => page.evaluate(async ({ N, SIZE, CAM, SETTLE, DISC_R, edg
   }
   return shots;
 }, { N, SIZE, CAM, SETTLE, DISC_R, edges });
+
+/**
+ * Line 12: a stirred disc watched from one shot, then a cut to a shot that overlaps it; and the same plate watched
+ * from across the dish before the same cut, so nothing of the last shot can be in it. The two frames, at each of `edges`.
+ */
+const overlaps = (edges) => page.evaluate(async ({ N, SIZE, CAM, SETTLE, STIR, OMEGA, DISC_R, edges }) => {
+  const L = 192, R = 0.05, shots = [];
+  const v = new Array(L * L * 4).fill(0);
+  for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) { const dx = (i + 0.5) / L - 0.53, dy = (j + 0.5) / L - 0.5, e = Math.exp(-(dx * dx + dy * dy) / (R * R)) * OMEGA; v[(j * L + i) * 4] = -dy * e; v[(j * L + i) * 4 + 1] = dx * e; }
+  for (const edge of edges) {
+    const s = { macroMode: true, macroFine: 1, macroEdge: edge }, frames = [];
+    for (const from of [CAM, { ...CAM, cx: 0.15, cy: 0.2 }]) {
+      await lab.create(N);
+      lab.dyeDisc(0.5, 0.5, DISC_R, [0.5, 1.3, 0.3], 0.5);
+      lab.flush();
+      await lab.step(SETTLE);
+      await lab.render(SIZE, s, from);
+      for (let k = 0; k < STIR / 2; k++) { lab.addVel(v); lab.flush(); await lab.step(2); }
+      await lab.render(SIZE, s, from);
+      const to = { ...CAM, cx: 0.52, cy: 0.56 };
+      await lab.render(SIZE, s, to);
+      await lab.step(3);
+      frames.push(Array.from(new Uint8Array(await lab.render(SIZE, s, to))));
+    }
+    shots.push(frames);
+  }
+  return shots;
+}, { N, SIZE, CAM, SETTLE, STIR, OMEGA, DISC_R, edges });
 
 /** Line 9: a plate of soft discs, each its own dye ([x, y, radius, rim, rgb, thickness]), drawn at each of `edges`. */
 const POOLS = {
@@ -414,6 +449,9 @@ try {
     for (let k = 0; k < 2000; k++) { const win = closeupWindowOf({ cx: 0.5, cy: 0.5, zoom: 2 + k * 0.00311 }, 1, 0.3, w, h, 512, {}); if (win) seen.add(`${win.texX}x${win.texY}`); else none++; }
     return { screen: `${w}x${h}`, seen: [...seen], none }; });
   check('11. the window keeps its size whatever the zoom: one texture size at each of four screens, over two thousand zooms', sizes.every((q) => q.seen.length === 1 && q.none === 0), sizes.map((q) => `${q.screen}: ${q.seen.join(' and ')}`).join('; '));
+
+  const seams = (await overlaps([0, 1])).map(([near, far]) => { let most = 0, lit = 0; for (let i = 0; i < near.length; i++) { if (i % 4 === 3) continue; most = Math.max(most, Math.abs(near[i] - far[i])); lit = Math.max(lit, far[i]); } return { most, lit }; });
+  check(`12. a cut leaves nothing of the last shot behind: cut to from a shot it overlaps and from one across the dish, a stirred plate's frame differs by at most ${SEAM} of 255 anywhere, with the dial at 0 and at 1`, seams.every((q) => q.lit > 60 && q.most <= SEAM), `at most ${seams.map((q) => q.most).join(' and ')} (the brightest is ${seams.map((q) => q.lit).join(' and ')})`);
 
   const [w0, wh, w1] = soft.frames.map((f) => rim(lum(f), WIDE_R * PX, 110));
   check(`10. a poured body's soft rim is drawn thin on the app's film: its 10-to-90 width at 1 is at most ${SOFT_THIN} of at 0, and a half lies between`,
