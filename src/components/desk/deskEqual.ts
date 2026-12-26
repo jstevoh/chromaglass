@@ -78,7 +78,7 @@ const LOOK_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
 
 // Liquid Texture was the liquid's half of Light Show Look (PLAN 35c-8) and took the gates that read these with it.
 const TEXTURE_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
-  'stock', 'layerCount', 'renderStyle', 'plateScale', 'macroZoom', 'gooeyEffect', 'projectorFocus',
+  'stock', 'layerCount', 'renderStyle', 'plateScale', 'macroZoom', 'gooeyEffect', 'projectorFocus', 'bubbleGlow',
 ];
 
 const SHOW_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
@@ -148,7 +148,7 @@ export const PHONE_STAGE_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = A
   'stageMode',
   // These arrive as their own props too (`p.fingering`, `p.benDay`, ...), compared in
   // `phoneStageEqual`; listed so the list says everything the phone draws.
-  'fingering', 'thinGap', 'layerDepth', 'magnetSize', 'projectorFocus', 'benDay', 'songFollow', 'beatAccent',
+  'fingering', 'thinGap', 'layerDepth', 'magnetSize', 'projectorFocus', 'bubbleGlow', 'benDay', 'songFollow', 'beatAccent',
 ]));
 
 /**
@@ -516,7 +516,8 @@ export function phoneStageEqual(a: PhoneStageProps, b: PhoneStageProps): boolean
     a.onBenDay !== b.onBenDay || a.reaction !== b.reaction || a.onReaction !== b.onReaction ||
     a.lampGround !== b.lampGround || a.onLampGround !== b.onLampGround || a.twoProjectors !== b.twoProjectors ||
     a.onTwoProjectors !== b.onTwoProjectors || a.projectorFocus !== b.projectorFocus ||
-    a.onProjectorFocus !== b.onProjectorFocus || a.film !== b.film || a.onFilm !== b.onFilm ||
+    a.onProjectorFocus !== b.onProjectorFocus || a.bubbleGlow !== b.bubbleGlow ||
+    a.onBubbleGlow !== b.onBubbleGlow || a.film !== b.film || a.onFilm !== b.onFilm ||
     a.slosh !== b.slosh || a.onSlosh !== b.onSlosh || a.barLine !== b.barLine ||
     a.onSettings !== b.onSettings || a.onSongs !== b.onSongs || a.onGuide !== b.onGuide ||
     a.onShortcuts !== b.onShortcuts || a.recording !== b.recording || a.onHide !== b.onHide ||

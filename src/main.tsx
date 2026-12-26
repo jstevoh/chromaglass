@@ -96,6 +96,13 @@ const LazyLanding = lazy(() => import('./components/Landing'));
  * still pending (one started before this change) skips the page too.
  */
 function landingFirst(mustSignIn: boolean): boolean {
+  // A page that is not the show (a phone's remote, a cast window, a guest's page, the
+  // page a TV sends its owner to, the one the Mac app's sign-in passes through) is never
+  // for the webpage, whatever its address. This was left to isLandingAddress's list of
+  // words, a second list of the same pages, and `tvlink` and `signInFor` were never added
+  // to it: on 2026-12-25 both live channels drew the webpage over the TV's page, and the
+  // Mac's sign-in page never opened Google. One list decides now, `show`'s above.
+  if (!show) return false;
   if (!LazySignIn || isPhoneApp() || requiresDesktopSignInSync() || hasEmailSignInLink()) return false;
   try { if (sessionStorage.getItem('chromaglass-redirect-pending') === '1') return false; } catch { /* no session storage: the page is shown */ }
   const { search } = window.location;
@@ -144,7 +151,7 @@ function landingFirst(mustSignIn: boolean): boolean {
 const askGpuEarly = () => { if (!macDrawsPlate() && !workerEngineAsked()) requestGpuEarly(); };
 type PreloadWindow = Window & { __cgPreloadApp?: () => void };
 const preloadApp = () => (window as PreloadWindow).__cgPreloadApp?.();
-const meetsLanding = show && landingFirst(false);
+const meetsLanding = landingFirst(false);
 if (show && !meetsLanding) {
   askGpuEarly();
   preloadApp();

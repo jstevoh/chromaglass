@@ -224,6 +224,14 @@
   "learnable": true,
   "help": "The liquid makes its own bubbles, like soda: tiny ones on the glass that grow and let go, most where the lamp is hot. Off makes none."
  },
+ "bubbleGlow": {
+  "label": "Bubble Glow",
+  "min": 0,
+  "max": 1,
+  "section": "look",
+  "learnable": true,
+  "help": "How far past the bubbles the lens focuses, so each rim bends lamplight onto the dye beside it. Past half, wider than a real lens."
+ },
  "bubbleMelt": {
   "label": "Bubble Melt",
   "min": 0,
@@ -2652,6 +2660,14 @@
   "section": "special",
   "learnable": true,
   "help": "The angle the soap film is seen from. Leaning it moves every band of colour to a thicker film."
+ },
+ "soapFilmElastic": {
+  "label": "Film Stretch",
+  "min": 0,
+  "max": 100,
+  "section": "special",
+  "learnable": true,
+  "help": "How much the soap film stretches. At 0 it cannot; a real film is 40, stretched thin at the top; higher sags and springs like rubber."
  },
  "soapFilmLamp": {
   "label": "Film Lamp",
