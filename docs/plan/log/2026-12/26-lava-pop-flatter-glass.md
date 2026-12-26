@@ -60,3 +60,5 @@ the look as it was for its control.
 - **38h-16al**: `classichand`'s control, the old disc kick, stands on the
   default bowl with a still dish of its own: its fault was measured there, and
   on Lava Pop's new dish the same discs pump the oil out and not in.
+- **38h-16al**: `kindlooks` reads Pop Mandala against Lava Pop as Pop Mandala
+  copied it (`BEFORE_CROWD`), since only Lava Pop's own dish was changed.

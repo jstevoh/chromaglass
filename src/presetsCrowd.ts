@@ -45,6 +45,13 @@ export const CROWD_DISH: Partial<VisualizerSettings> = { plateCurve: 0.2, center
 export const stirsCrowd = (m: { setting: string }): boolean => m.setting === 'areaStir' || m.setting === 'turbulenceScale';
 
 /**
+ * The look as it stood before this pass, which is what the looks made from it
+ * were copied from. Pop Mandala is "its house look but for what its row names"
+ * (`npm run kindlooks`), and its house is this one, not the one on the shelf.
+ */
+export const BEFORE_CROWD: { settings: Preset['settings'] | null } = { settings: null };
+
+/**
  * The dish, the stirs pulled, and the kick's two pours closed at their dial:
  * Kick Bloom at 0, with the pulse put on that dial too, as the mandalas have
  * it. Closed and not pulled, so a person who wants the kick to pour again
@@ -53,6 +60,7 @@ export const stirsCrowd = (m: { setting: string }): boolean => m.setting === 'ar
 export function layCrowd(looks: Preset[]): void {
   const look = looks.find(p => p.id === CROWD_LOOK);
   if (!look) return;
+  BEFORE_CROWD.settings = look.settings;
   look.settings = {
     ...look.settings,
     ...CROWD_DISH,
