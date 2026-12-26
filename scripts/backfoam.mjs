@@ -3,6 +3,14 @@
  * The back foam: the back plate as the next layer down under Dark Field.
  *
  *   npm run backfoam      (any adapter that computes: scripts/lab.mjs)
+ *   npm run backfoam -- --part=plate     A to D: the law's arithmetic, what must not move, the black cells
+ *   npm run backfoam -- --part=law       E and F: the lens's law, from pictures
+ *
+ * In two parts because each lab steps a 384-cell plate 120 times, a quarter
+ * of an hour each on a cloud machine, and three of them in one run were cut
+ * off by the nightly's 30 minutes before the law had printed a line
+ * (2026-12-25). The law steps one plate; what must not move steps two, the
+ * shipped build and the control. With no part named, both run.
  *
  * PLAN 47b-11. The owner's macro foam films (2026-11-28) show, through every
  * black cell of the sharp foam, the next foam down as a softer net of
@@ -37,6 +45,12 @@
  *      E and F are read from pictures taken under the picture's white
  *      (UNDER, below), and ask first that none of them reaches it.
  *
+ *      Under the Physical finish the back is seen through the front's own
+ *      liquid, whose curved surface bends every ray on its way down (52-6,
+ *      and since 2026-12-22 a dish curve on every look). So E and F trace
+ *      the back's light through the surface the plate built, by Snell's law,
+ *      a colour at a time, before they box it (throughFront, below).
+ *
  * The back plate here is the lab's one plate drawn again turned (the lab's
  * `backPlate`, as `npm run focus` draws its second projector), which is a
  * foam of other cells in the same place; the app's own back lay (LAYS_BACK,
@@ -46,14 +60,16 @@ import { openLab } from './lab.mjs';
 import { build } from 'esbuild';
 import { pathToFileURL } from 'node:url';
 
-const THROUGH = 0.25, LAW = 0.75, KFIT = [0.8, 1.25], FIT_RMS = 0.06, ERODE = 6, N = 384, SIZE = 480, UNDER = 0.35;
+const THROUGH = 0.25, LAW = 0.75, KFIT = [0.8, 1.25], FIT_RMS = 0.06, ERODE = 6, N = 384, SIZE = 480, UNDER = 0.25;
+const PART = (process.argv.find((a) => a.startsWith('--part=')) ?? '--part=all').slice(7);
+if (!['all', 'plate', 'law'].includes(PART)) { console.error(`backfoam: no part "${PART}" (plate, law, or none for both)`); process.exit(2); }
 const results = [];
 const check = (name, ok, detail = '') => { results.push({ name, ok }); console.log(`${ok ? ' ok ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
 
 // ── A, B. The law and the looks ────────────────────────────────────
 const lawsOut = 'node_modules/.cache/backfoam-laws.mjs';
 await build({
-  stdin: { contents: "export * from './src/lib/backDepth.ts'; export { focusBoxPx, RACK_M } from './src/lib/projectorFocus.ts'; export { FOAM_CELLS, FOAM_LIGHT } from './src/presetsFoam.ts'; export { LAYS_BACK } from './src/presetPlate.ts';", resolveDir: process.cwd(), loader: 'ts' },
+  stdin: { contents: "export * from './src/lib/backDepth.ts'; export { focusBoxPx, RACK_M } from './src/lib/projectorFocus.ts'; export { FOAM_CELLS, FOAM_LIGHT } from './src/presetsFoam.ts'; export { LAYS_BACK } from './src/presetPlate.ts'; export { toneCurve, toneKnee } from './src/gpu/wgsl/physicalLight.ts';", resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: lawsOut, logLevel: 'warning',
 });
 const L = await import(pathToFileURL(`${process.cwd()}/${lawsOut}`).href);
@@ -61,7 +77,7 @@ const DEPTH = L.FOAM_LIGHT.settings.backDepth;
 const dz = L.backDz(DEPTH);
 // Focus A's knob that racks the head down by the depth: its first half is the rack's real travel, 2k × RACK_M.
 const RACK_KNOB = -dz / (2 * L.RACK_M);
-{
+if (PART !== 'law') {
   const knobB = dz / (2 * L.RACK_M);
   const a = new Float32Array(4), b = new Float32Array(4);
   L.backBoxPx(a, 0, DEPTH, 1000, 1);
@@ -129,6 +145,18 @@ const BEFORE = {
   the residual was the white and not the lens. A to D still read Foam Light
   as it ships, and the black cells E's fit uses are the shipped picture's.
   The owner chose to photograph E and F below white (2026-12-17).
+
+  On 2026-12-25 it went from 0.35 to 0.25. The front's glints had come to
+  carry more light since (their caustics are traced at the lamp's real throw,
+  52-8), and with Focus A racked down 24 of the picture's 691,200 channels
+  stood at white again under Classic: the premise below caught it. A quarter
+  was measured on 12-17 and read the law the same.
+
+  And one build now draws both exposures, so the law steps its plate once and
+  the two exposures are the same plate by construction. The saturation dial
+  carries the switch: it is a plain number the plate hands to the grade and
+  to nothing else, so a hundred on top of it means "stopped down" and is taken
+  off again before the grade reads it.
 */
 const UNDER_LAMP = {
   name: 'under-white',
@@ -142,11 +170,11 @@ const UNDER_LAMP = {
       const { readFileSync } = await import('node:fs');
       const src = readFileSync(a.path, 'utf8');
       if (src.split(from).length !== 2) throw new Error(`backfoam: the under-white swap wants "${from.trim()}" once`);
-      return { contents: src.replace(from, `  outColor = gradeOut(outColor * ${UNDER.toFixed(3)}, U.saturation);`), loader: 'ts' };
+      return { contents: src.replace(from, `  outColor = gradeOut(outColor * select(1.0, ${UNDER.toFixed(3)}, U.saturation > 50.0), U.saturation - select(0.0, 100.0, U.saturation > 50.0));`), loader: 'ts' };
     });
   },
 };
-const scene = async ({ N, SIZE, RACK_KNOB, full }) => {
+const scene = async ({ N, SIZE, RACK_KNOB, law }) => {
   await lab.create(N, N);
   /*
     Foam Light ships with Satellites up (47b-8), a population stepped on
@@ -186,37 +214,48 @@ const scene = async ({ N, SIZE, RACK_KNOB, full }) => {
     const oneL = luma(held[0]), flatL = luma(shipped);
     let black = 0, lit = 0;
     for (let i = 0; i < oneL.length; i++) if (oneL[i] < 16) { black++; if (flatL[i] > 40) lit++; }
-    // flatClip: the share of the flat picture's channels at 250 or over, the white E and F must stay under (the control for that line below).
-    let clip = 0; for (let i = 0; i < shipped.length; i++) if ((i & 3) !== 3 && shipped[i] >= 250) clip++;
-    const base = { hashes, spreads, shippedHash: hash(shipped), black: black / oneL.length, through: lit / Math.max(1, black), oneLum: Array.from(oneL), flatClip: clip / (SIZE * SIZE * 3) };
-    if (!full) return base;
-    const lin = (p) => { const l = new Float32Array(SIZE * SIZE * 3); for (let i = 0, j = 0; i < p.length; i += 4) for (let c = 0; c < 3; c++) l[j++] = Math.pow(p[i + c] / 255, 2.2); return l; };
-    const one = await px({ ...sl, layerCount: 1 }, plain);
-    const shots = {
-      one, flat: await px({ ...sl, backDepth: 0 }, back), deep: await px({ ...sl }, back),
-      deeper: await px({ ...sl, backDepth: Math.min(1, sl.backDepth * 1.6) }, back), racked: await px({ ...sl, projFocusA: RACK_KNOB }, back),
+    const base = { hashes, spreads, shippedHash: hash(shipped), black: black / oneL.length, through: lit / Math.max(1, black), };
+    return base;
+  };
+  /*
+    The law's pictures. Handed back as the bytes they are (base64): a picture
+    a layer a finish as arrays of numbers is over eleven million values, more
+    than the page can return in one answer.
+  */
+  const b64 = (bytes) => { let t = ''; for (let i = 0; i < bytes.length; i += 32768) t += String.fromCharCode(...bytes.subarray(i, i + 32768)); return btoa(t); };
+  const readLaw = async (lm) => {
+    const sl = { ...s, lightModel: lm }, su = { ...sl, saturationBoost: (s.saturationBoost ?? 1.35) + 100 };
+    const pictures = {
+      shippedOne: await px({ ...sl, layerCount: 1 }, plain), shippedFlat: await px({ ...sl, backDepth: 0 }, back),
+      first: await px({ ...su, layerCount: 1 }, plain),
+      one: await px({ ...su, layerCount: 1 }, plain), flat: await px({ ...su, backDepth: 0 }, back), deep: await px({ ...su }, back),
+      deeper: await px({ ...su, backDepth: Math.min(1, su.backDepth * 1.6) }, back), racked: await px({ ...su, projFocusA: RACK_KNOB }, back),
     };
-    const out = { ...base, lum: {}, lin: {} };
-    for (const [k, p] of Object.entries(shots)) {
-      const l = new Float32Array(SIZE * SIZE); for (let i = 0; i < l.length; i++) l[i] = 0.299 * p[4 * i] + 0.587 * p[4 * i + 1] + 0.114 * p[4 * i + 2];
-      out.lum[k] = Array.from(l); out.lin[k] = Array.from(lin(p));
+    const out = {};
+    for (const [k, p] of Object.entries(pictures)) out[k] = b64(p);
+    // The front's own surface, as the Physical finish built it: a header, then four words a cell. Classic builds none and bends nothing.
+    if (lm === 1) {
+      await lab.render(SIZE, { ...sl, layerCount: 1 }, { ...plain, keepPlate: true });
+      const surf = await lab.plateSurface();
+      if (!surf) throw new Error('backfoam: the Physical finish built no plate surface');
+      const words = Uint32Array.from(surf.slice(0, 4 * (1 + N * N)));
+      out.surf = b64(new Uint8Array(words.buffer));
     }
     return out;
   };
+  if (law) return { light0: await readLaw(0), light1: await readLaw(1) };
   return { light0: await readLight(0), light1: await readLight(1) };
 };
 
-const { page, close } = await openLab();
-let out;
-try { out = await page.evaluate(scene, { N, SIZE, RACK_KNOB, full: false }); } finally { await close(); }
-const und = await openLab({ plugins: [UNDER_LAMP], tag: 'under-backfoam' });
-let under;
-try { under = await und.page.evaluate(scene, { N, SIZE, RACK_KNOB, full: true }); } finally { await und.close(); }
-const ctl = await openLab({ plugins: [BEFORE], tag: 'before-backfoam' });
-let before;
-try { before = await ctl.page.evaluate(scene, { N, SIZE, RACK_KNOB, full: false }); } finally { await ctl.close(); }
+const draw = async (law, opts) => {
+  const { page, close } = await openLab(opts);
+  try { return await page.evaluate(scene, { N, SIZE, RACK_KNOB, law }); } finally { await close(); }
+};
+const out = PART === 'law' ? null : await draw(false);
+const before = PART === 'law' ? null : await draw(false, { plugins: [BEFORE], tag: 'before-backfoam' });
+const under = PART === 'plate' ? null : await draw(true, { plugins: [UNDER_LAMP], tag: 'under-backfoam' });
 
-const backPairs = [['Light 0', out.light0, before.light0], ['Light 1', out.light1, before.light1]];
+const backPairs = out ? [['Light 0', out.light0, before.light0], ['Light 1', out.light1, before.light1]] : [];
 for (const [tag, out, before] of backPairs) {
   check(`[${tag}] nothing else moves, to the byte: Foam Light on one plate, two plates under the bulb, two projectors with B soft (each a picture, luma spread over 10)`,
     out.hashes.every((h, i) => h === before.hashes[i]) && out.spreads.every((d) => d > 10) && before.spreads.every((d) => d > 10),
@@ -250,42 +289,120 @@ const box = (src, hx, hy) => boxAlong(boxAlong(src, hx, 0), hy, 1);
 const add = (a, b, k = 1) => a.map((v, i) => v + k * b[i]);
 const rel = (a, b) => { let e = 0, n = 0; const m = 20; for (let y = m; y < W - m; y++) for (let x = m; x < W - m; x++) for (let c = 0; c < 3; c++) { const q = (y * W + x) * 3 + c; e += (a[q] - b[q]) ** 2; n += b[q] ** 2; } return Math.sqrt(e / n); };
 const grad = (a) => { let g = 0; for (let y = 0; y < W; y++) for (let x = 0; x + 1 < W; x++) for (let c = 0; c < 3; c++) g += Math.abs(a[(y * W + x + 1) * 3 + c] - a[(y * W + x) * 3 + c]); return g / (W * W * 3); };
-for (const [tag, o, shippedBase] of [['Light 0', under.light0, out.light0], ['Light 1', under.light1, out.light1]]) {
-  const shippedOneLum = shippedBase.oneLum;
+/*
+  The front as a lens. Under the Physical finish the plate's two layers are
+  seen through the front's own liquid: dyed water under oil, each with a
+  surface that slopes at every cell wall and, since 2026-12-22, a gentle dish
+  over the whole plate. A ray from the projector's lens comes straight down,
+  bends into the liquid, bends again from oil to water, leaves through the
+  flat glass, and has moved sideways by its slope times the depth when it
+  meets the back. So the back it finds is not the one straight below, by up to
+  33 px of this picture near the frame's edge; and as each colour has its own
+  refractive index, red, green and blue find slightly different places.
+
+  The model here left that out, and under Light 1 the law read 0.138 (E), the
+  best box missed by 0.206 rms and the racked picture by 0.304 while the lens
+  was right (2026-12-25): with the back traced through the front first they
+  read 0.038, 0.033 and 0.150. Classic sees the plate straight down and is
+  left alone; tracing it there would be as wrong as leaving it out here.
+
+  It is worked from the surface the plate built (its slopes and oil depth,
+  read back from the lab) but not from the plate's own bending: Snell's law
+  from the measured indices of water and of a light mineral oil at the red,
+  green and blue lines, written here and shared with nothing in src, so a
+  lens drawn wrong there still misses this one.
+*/
+const DISH_M = 0.2, N_WATER = [1.3315, 1.333, 1.3365], N_OIL = [1.4675, 1.47, 1.4765];
+const half = (q) => { const e = (q >> 10) & 31, f = q & 1023, s = q & 0x8000 ? -1 : 1; return e === 0 ? s * f * 2 ** -24 : s * (1 + f / 1024) * 2 ** (e - 15); };
+/** A ray going the way d, through a surface whose normal faces it, from one index to another (eta, their ratio); null when it is all reflected. */
+const refract = (d, nx, ny, nz, eta) => {
+  const c = -(d[0] * nx + d[1] * ny + d[2] * nz), k = 1 - eta * eta * (1 - c * c);
+  if (k < 0) return null;
+  const g = eta * c - Math.sqrt(k);
+  return [eta * d[0] + g * nx, eta * d[1] + g * ny, eta * d[2] + g * nz];
+};
+/** The back's light `src` as it is met through the front `surf`, the back lying z metres below. */
+const throughFront = (src, surf, z) => {
+  const sx = new Float32Array(N * N), sy = new Float32Array(N * N), oilAt = new Float32Array(N * N);
+  for (let i = 0; i < N * N; i++) { const k = (1 + i) * 4; sx[i] = half(surf[k] & 65535); sy[i] = half(surf[k] >>> 16); oilAt[i] = half(surf[k + 3] >>> 16); }
+  const clamp = (v, top) => Math.max(0, Math.min(top, v));
+  const at = (a, x, y) => a[clamp(y, N - 1) * N + clamp(x, N - 1)];
+  const cell = DISH_M / N, dst = new Float32Array(src.length);
+  // The picture shows the middle two thirds of the dish (uvToFluid), so the dish is 1.5 pictures wide; its rows run up where the picture's run down.
+  const pxPerM = (W * 1.5) / DISH_M;
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+    const gx = (((x + 0.5) / W - 0.5) / 1.5 + 0.5) * N - 0.5, gy = N - 1 - ((((y + 0.5) / W - 0.5) / 1.5 + 0.5) * N - 0.5);
+    const i = Math.floor(gx), j = Math.floor(gy), fx = gx - i, fy = gy - j;
+    const bi = (a) => (at(a, i, j) * (1 - fx) + at(a, i + 1, j) * fx) * (1 - fy) + (at(a, i, j + 1) * (1 - fx) + at(a, i + 1, j + 1) * fx) * fy;
+    const a00 = at(oilAt, i, j), a10 = at(oilAt, i + 1, j), a01 = at(oilAt, i, j + 1), a11 = at(oilAt, i + 1, j + 1);
+    // The top's slope is the liquid's; the oil's underside, where it meets the water, is that less the slope of the oil's own depth.
+    const tx = bi(sx), ty = bi(sy), oil = bi(oilAt) > 1e-7;
+    const ux = tx - ((a10 - a00) * (1 - fy) + (a11 - a01) * fy) / cell, uy = ty - ((a01 - a00) * (1 - fx) + (a11 - a10) * fx) / cell;
+    const l = Math.hypot(tx, ty, 1), m = Math.hypot(ux, uy, 1);
+    for (let c = 0; c < 3; c++) {
+      let d = refract([0, 0, -1], -tx / l, -ty / l, 1 / l, 1 / (oil ? N_OIL[c] : N_WATER[c]));
+      if (d && oil) d = refract(d, -ux / m, -uy / m, 1 / m, N_OIL[c] / N_WATER[c]);
+      if (d) d = refract(d, 0, 0, 1, N_WATER[c]);
+      const X = Math.max(0, Math.min(W - 1.001, x + (d ? (d[0] / -d[2]) * z * pxPerM : 0))), Y = Math.max(0, Math.min(W - 1.001, y - (d ? (d[1] / -d[2]) * z * pxPerM : 0)));
+      const X0 = Math.floor(X), Y0 = Math.floor(Y), u = X - X0, v = Y - Y0, s = (xx, yy) => src[(yy * W + xx) * 3 + c];
+      dst[(y * W + x) * 3 + c] = (s(X0, Y0) * (1 - u) + s(X0 + 1, Y0) * u) * (1 - v) + (s(X0, Y0 + 1) * (1 - u) + s(X0 + 1, Y0 + 1) * u) * v;
+    }
+  }
+  return dst;
+};
+const bytes = (t) => new Uint8Array(Buffer.from(t, 'base64'));
+const lumOf = (p) => { const l = new Float32Array(W * W); for (let i = 0; i < l.length; i++) l[i] = 0.299 * p[4 * i] + 0.587 * p[4 * i + 1] + 0.114 * p[4 * i + 2]; return l; };
+const linOf = (p) => { const l = new Float32Array(W * W * 3); for (let i = 0, j = 0; i < p.length; i += 4) for (let c = 0; c < 3; c++) l[j++] = Math.pow(p[i + c] / 255, 2.2); return l; };
+/** The share of a picture's channels at white: 250 of 255 or over. */
+const whiteShare = (p) => { let n = 0; for (let i = 0; i < p.length; i++) if ((i & 3) !== 3 && p[i] >= 250) n++; return n / (W * W * 3); };
+/*
+  A stopped-down pixel put back to full light and through the Physical
+  finish's film curve, which rolls the lights over from half white. Classic's
+  finish is straight up to white, so its under picture follows the shipped one
+  as a line; the Physical one bends, and a straight line through a bend read
+  0.9786 of a plate that was the same to the byte (2026-12-25). Through the
+  finish the shipped picture went through it reads 0.9999.
+*/
+const refinish = (p, i) => { const c = L.toneCurve([0, 1, 2].map((k) => (p[i + k] / 255 / UNDER) ** 2.2), L.toneKnee(1)).map((v) => 255 * Math.min(1, v) ** (1 / 2.2)); return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]; };
+const lawPairs = under ? [['Light 0', under.light0], ['Light 1', under.light1]] : [];
+for (const [tag, coded] of lawPairs) {
+  const pic = Object.fromEntries(Object.entries(coded).map(([k, t]) => [k, bytes(t)]));
+  const surf = coded.surf ? new Uint32Array(pic.surf.buffer) : null;
+  const shippedOneLum = lumOf(pic.shippedOne), shippedClip = whiteShare(pic.shippedFlat);
   // The premise first: no picture the law reads holds a channel at white (250 of 255 or over), or the sums below are read against a clipped wall again.
-  // Its control is the same flat picture as it ships, drawn in the first lab, which must clip (a hundredth of its channels or more: 16.6% at Light 0 and 2.4% at Light 1 on 2026-12-17): without it this line
+  // Its control is the same flat picture as it ships, drawn by the same page with the light not stopped down, which must clip (a hundredth of its channels or more: 16.6% at Light 0 and 2.4% at Light 1 on 2026-12-17): without it this line
   // could not tell "stopped down and nothing white" from "the swap did nothing and this scene never clipped". The final pixels are read after the
   // focus pass has boxed the back, so light that clipped before the box could average under 250 in deep, deeper and racked; flat (Back Depth 0,
   // nothing boxed) carries the same light before the box and shows Classic's clamp as 255, so flat is what proves the pre-blur light is under
   // white: keep it in the set.
-  const top = Math.pow(250 / 255, 2.2);
-  const clipped = Object.entries(o.lin).map(([k, l]) => [k, l.reduce((t, v) => t + (v >= top ? 1 : 0), 0) / l.length]);
+  const clipped = ['one', 'flat', 'deep', 'deeper', 'racked'].map((k) => [k, whiteShare(pic[k])]);
   check(`[${tag}] the law's pictures are under white: the light at ${UNDER} of the shipped, no channel at 250 or over, where the flat picture as it ships clips a hundredth or more`,
-    shippedBase.flatClip >= 0.01 && o.flatClip === 0 && clipped.every(([, f]) => f === 0),
-    `as it ships flat ${(100 * shippedBase.flatClip).toFixed(1)}%; under: ${clipped.map(([k, f]) => `${k} ${(100 * f).toFixed(2)}%`).join(', ')}`);
-  // E's fit takes its black cells from the shipped picture and lays them on the under lab's: the two labs must draw the same plate, pixel for
-  // pixel, and the under picture must be the shipped one stopped down, not a dim speck. Asked here: the under lab's own first render of the
-  // front equals its later one to the byte, and where the shipped front is mid-grey (40 to 200, nothing clipped, nothing in the noise) the under
-  // one follows it, correlation 0.98 or more, at a ratio well under one and well over nothing.
-  const uo = o.oneLum, ul = o.lum.one;
-  const same = uo.every((v, i) => v === ul[i]);
+    shippedClip >= 0.01 && clipped.every(([, f]) => f === 0),
+    `as it ships flat ${(100 * shippedClip).toFixed(1)}%; under: ${clipped.map(([k, f]) => `${k} ${(100 * f).toFixed(2)}%`).join(', ')}`);
+  // E's fit takes its black cells from the shipped picture and lays them on the stopped-down ones, so the under picture must be the shipped one
+  // stopped down, not a dim speck, and the plate must not have moved between the page's first picture of it and its last. Asked here: the front's
+  // first stopped-down picture equals its second to the byte, and where the shipped front is mid-grey (40 to 200, nothing clipped, nothing in the
+  // noise) the under one, through the finish the shipped one went through, follows it, correlation 0.98 or more, while as drawn it sits at a ratio
+  // well under one and well over nothing.
+  const uo = lumOf(pic.first);
+  const same = pic.first.every((v, i) => v === pic.one[i]);
   let n = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0; const ratios = [];
-  for (let i = 0; i < uo.length; i++) { const x = shippedOneLum[i], y = uo[i]; if (x < 40 || x > 200) continue; n++; sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y; ratios.push(y / x); }
+  for (let i = 0; i < uo.length; i++) { const x = shippedOneLum[i]; if (x < 40 || x > 200) continue; const y = surf ? refinish(pic.first, 4 * i) : uo[i]; n++; sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y; ratios.push(uo[i] / x); }
   const corr = (n * sxy - sx * sy) / Math.sqrt((n * sxx - sx * sx) * (n * syy - sy * sy));
   ratios.sort((a, b) => a - b); const mid = ratios[ratios.length >> 1];
   check(`[${tag}] the under pictures are the shipped plate stopped down: the same front to the byte twice, and mid-grey following the shipped at a ratio between 0.2 and 0.9`,
     same && n > 0.05 * uo.length && corr >= 0.98 && mid > 0.2 && mid < 0.9,
     `repeat ${same ? 'equal' : 'differs'}; ${(100 * n / uo.length).toFixed(1)}% mid-grey, correlation ${corr.toFixed(4)}, median ratio ${mid?.toFixed(3)}`);
-  const one = Float32Array.from(o.lin.one), flat = Float32Array.from(o.lin.flat), deep = Float32Array.from(o.lin.deep);
-  const deeper = Float32Array.from(o.lin.deeper), racked = Float32Array.from(o.lin.racked);
-  const backLight = add(flat, one, -1);
+  const one = linOf(pic.one), flat = linOf(pic.flat), deep = linOf(pic.deep), deeper = linOf(pic.deeper), racked = linOf(pic.racked);
+  // The back's light alone, and met through the front's liquid where the finish draws it bent.
+  const straight = add(flat, one, -1), backLight = surf ? throughFront(straight, surf, dz) : straight;
   const b = new Float32Array(4); L.backBoxPx(b, 0, DEPTH, SIZE, 1);
   const lawAt = (k) => rel(add(one, box(backLight, k * b[2], k * b[3])), deep);
   const law = lawAt(1), sharp = rel(flat, deep), all = rel(box(flat, b[2], b[3]), deep);
   const g0 = grad(backLight), g1 = grad(add(deep, one, -1)), g2 = grad(add(deeper, one, -1));
   check(`[${tag}] the depth is the lens's law: the sharp front plus the back boxed by the lamp's bar, within ${LAW} of either shortcut's error, softer deeper`,
     law <= LAW * Math.min(sharp, all) && g0 > g1 && g1 > g2,
-    `box ${b[2].toFixed(2)} × ${b[3].toFixed(2)} px: law ${law.toFixed(3)}, back sharp ${sharp.toFixed(3)}, wall blurred ${all.toFixed(3)}; the back's edges ${g0.toFixed(4)} → ${g1.toFixed(4)} → ${g2.toFixed(4)}`);
+    `box ${b[2].toFixed(2)} × ${b[3].toFixed(2)} px: law ${law.toFixed(3)}, back sharp ${sharp.toFixed(3)}, wall blurred ${all.toFixed(3)}${surf ? ` (its rays not bent, ${rel(add(one, box(straight, b[2], b[3])), deep).toFixed(3)})` : ''}; the back's edges ${g0.toFixed(4)} → ${g1.toFixed(4)} → ${g2.toFixed(4)}`);
   /*
     And the box is the law's size, not just a blur: the box that fits best,
     swept over k times backBoxPx's, lies within KFIT of 1, so a pupil or a
