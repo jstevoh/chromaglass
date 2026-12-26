@@ -419,6 +419,7 @@
     "keepliquid": "node scripts/keepliquid.mjs",
     "drops": "node scripts/drops.mjs",
     "droplens": "node scripts/droplens.mjs",
+    "beadstand": "node scripts/beadstand.mjs",
     "beadmask": "node scripts/beadmask.mjs",
     "airlens": "node scripts/airlens.mjs",
     "filmtable": "node scripts/filmtable.mjs",
