@@ -758,14 +758,8 @@ export class RhythmSheet {
         const a0 = at0[i], a1 = at1[i], tx = wt[i];
         const now = (1 - ty) * ((1 - tx) * w[a0 + r0] + tx * w[a1 + r0]) + ty * ((1 - tx) * w[a0 + r1] + tx * w[a1 + r1]);
         const change = now - held[idx];
-        // Held as the plate will hold it after its spring, at the gap the shader sees there: the next step's change is the sheet's own.
-        if (sprung) {
-          // The suction's share (STEFAN_FILM), on the cached rest and (when known) non-sheet plate closure (PLAN 38l-3).
-          // The sheet's metres to gap units by the film's own metres (gapMetres, PLAN 38r), as the rest is: by the plate's width it was right only at 6 mm.
-          const gapAt = other ? restL[idx] - other[idx] - now / G : restL[idx] - now / G;
-          const x = Math.min(2 / STEFAN_FILM, Math.max(GAP_FLOOR, gapAt) * invL[idx]);
-          held[idx] = now * expNear0(lnFree * x * x * x);
-        } else held[idx] = now;
+        // The plate adds these changes up and its spring pulls to rest less their sum (fluid/gap.ts, PLAN 59-57m), so what is held is what was laid.
+        held[idx] = now;
         most = Math.max(most, Math.abs(now));
         if (change === 0) continue;
         const g = -change / this.gapMetres;
@@ -779,7 +773,7 @@ export class RhythmSheet {
     this.closed += closed;
     this.peak = most / this.gapMetres;
     if (pressing) this.pressedCells += closing;
-    // Suction keep acts on w − w_held (`sheetHold.ts`, PLAN 38r-11b); `held` keeps the shader step.
+    // The film's suction is the sheet's own to answer: its keep acts on w − w_held here (`sheetHold.ts`, PLAN 38r-11b), and the next step lays what that gave back.
     if (sprung) {
       let wHeld: Float64Array | null = null;
       if (heldModes) { copyPlateQuadrant(w, this.holdPlate, n); this.ui.fill(0); wHeld = this.toSpace(this.ur, this.ui); }
@@ -787,8 +781,11 @@ export class RhythmSheet {
       this.toModes(w);
     }
     this.steps++;
-    // Quiet: nothing pressing and nowhere a dent a three-thousandth of the gap. What is left is the plate's spring's.
-    if (this.presses.length === 0 && most / this.gapMetres < SHEET_QUIET) this.forget();
+    // Quiet: nothing pressing and nowhere a dent a three-thousandth of the gap. What is left is laid back, or the plate would hold it for good.
+    if (this.presses.length === 0 && most / this.gapMetres < SHEET_QUIET) {
+      for (let i = 0; i < held.length; i++) out[i] += held[i] / this.gapMetres;
+      this.forget();
+    }
     return cells;
   }
 

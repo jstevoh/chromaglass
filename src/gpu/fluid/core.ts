@@ -441,6 +441,22 @@ export class FluidCore {
   protected readonly hsCycles = MG_CYCLES;
   /** Whether the last step ran as a thin gap: the next frame's deltas are imposed, not added. */
   protected thinLive = false;
+  /**
+   * Whether the glass's dent the gap carries (squeezeUpdate's third number on
+   * a thin gap, PLAN 59-57m) is to be read as none by the next update: the
+   * number there is the old plate's rate, another picture's, or a dent whose
+   * holder has let go.
+   */
+  protected dentStale = true;
+  /** Nothing holds the glass down: the next update starts its dent from none (sim/gapLays.ts). */
+  dentsAtRest(): void { this.dentStale = true; }
+  /** squeezeUpdate's A.a.y: 0 the old plate, 1 a thin gap, 2 a thin gap whose dent starts from none. */
+  protected thinArg(): number {
+    if (!this.thinLive) return 0;
+    const stale = this.dentStale;
+    this.dentStale = false;
+    return stale ? 2 : 1;
+  }
   /*
     Oil Bodies: the oil's own share of the dye (see bodyPartition), in the
     dye's format, made the first step a plate has oil on it with Oil Bodies

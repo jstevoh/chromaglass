@@ -43,13 +43,13 @@
  * lays is the same to the bit, they hold for this as they held before.
  */
 import { GlassPress, filmDepth, filmPress, glassDepth, glassDepthShare } from '../src/lib/glassPress.ts';
-import { GAP_FLOOR, STEFAN_FILM, expNear0, plateRest } from '../src/lib/sheet.ts';
+import { GAP_FLOOR, plateRest } from '../src/lib/sheet.ts';
 import { KICK_HOLD, KICK_RELEASE } from '../src/lib/squish.ts';
 
 /** The clock glass's step before PLAN 47p-7c-2, kept here as the reference: the share and the bowl worked at every cell. */
 class Reference {
   kicks = []; held = null; heldL = 0; bi0 = 1; bi1 = 0; bj0 = 1; bj1 = 0;
-  rest = null; inv = null; restKey = '';
+  rest = null; restKey = '';
   laid = 0; closed = 0; opened = 0; deepest = 0;
   get live() { return this.kicks.length > 0 || this.bi0 <= this.bi1; }
   press(L, x, y, radii, depth, down = KICK_HOLD) {
@@ -59,18 +59,17 @@ class Reference {
   restFor(L, curve) {
     const key = `${L} ${curve}`;
     if (key === this.restKey) return;
-    this.restKey = key; this.rest = new Float32Array(L * L); this.inv = new Float32Array(L * L);
+    this.restKey = key; this.rest = new Float32Array(L * L);
     for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) {
       const r = plateRest((i + 0.5) / L, (j + 0.5) / L, curve);
-      this.rest[i + j * L] = r; this.inv[i + j * L] = 1 / (STEFAN_FILM * Math.max(r, GAP_FLOOR));
+      this.rest[i + j * L] = r;
     }
   }
   step(L, dt, spring, out, curve) {
     if (!this.live) return 0;
     if (!this.held || this.heldL !== L) { this.held = new Float32Array(L * L); this.heldL = L; this.bi0 = 1; this.bi1 = 0; this.bj0 = 1; this.bj1 = 0; }
     this.restFor(L, curve);
-    const held = this.held, rest = this.rest, inv = this.inv;
-    const lnFree = Math.log(1 - Math.max(0, Math.min(1, spring))), sprung = lnFree < 0;
+    const held = this.held, rest = this.rest;
     let i0 = this.bi0, i1 = this.bi1, j0 = this.bj0, j1 = this.bj1;
     for (const k of this.kicks) {
       k.age += dt;
@@ -100,10 +99,7 @@ class Reference {
       if (t > room) t = room;
       const change = t - held[idx];
       if (change !== 0) { out[idx] -= change; laid -= change; if (change > 0) closed += change; else opened -= change; cells++; }
-      if (sprung && t > 0) {
-        const x = Math.min(2 / STEFAN_FILM, Math.max(GAP_FLOOR, rest[idx] - t) * inv[idx]);
-        held[idx] = t * expNear0(lnFree * x * x * x);
-      } else held[idx] = t;
+      held[idx] = t; // the plate's own spring keeps the dent since PLAN 59-57m; the step has no share of it to work out
       if (held[idx] !== 0) { if (i < n0) n0 = i; if (i > n1) n1 = i; if (j < m0) m0 = j; if (j > m1) m1 = j; }
       if (t > this.deepest) this.deepest = t;
     }

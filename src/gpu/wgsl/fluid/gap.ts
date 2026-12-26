@@ -303,6 +303,15 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   */
   var sheetRate = 0.0;
   var owed = s.a;
+  /*
+    On a thin gap the third number is the dent the glass holds here: what the
+    sheet's channel has closed so far (the clock glass, the piles, the rhythm
+    sheet), less what it has given back. Each lays only its own change of
+    dent, so their sum is where the glass stands, and the spring below pulls
+    the film to that and not to rest (PLAN 59-57m). A.a.y is 2 where the
+    number is not a dent (the old plate's rate, a picture put back).
+  */
+  var held = select(0.0, s.b, A.a.y > 0.5 && A.a.y < 1.5);
   if (A.a.z > 0.5) {
     let dw = textureLoad(sheetT, vec2i(id.xy), 0).r;
     if (dw != 0.0) {
@@ -310,6 +319,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       let g2 = max(${GAP_FLOOR}, want);
       owed = g2 - want;
       sheetRate = (g2 - gap) / max(S.dt, 0.0001);
+      held -= dw;
       dhdt += sheetRate;
       gap = g2;
     }
@@ -388,23 +398,29 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     depths. The old plate keeps its spring, which its looks were tuned on:
     there the gap only shapes how long the film stays thin.
 
-    Where the rhythm sheet lays its change too: the sheet takes the same
-    law cell by cell on the dent it holds and on its own solve
-    (lib/sheet.ts step, on the one STEFAN_FILM), so the gap here stays
-    rest less the sheet's dent. Skipped here instead, with the sheet on one
-    plain share everywhere, a hand's press beside a kick lost 27% of its
-    memory (every cell carries a little of the sheet, a sum of sines); with
-    the suction here and the plain share there, the gap and the sheet's
-    dent parted by 7% of a dent (npm run sheet).
+    Where the glass itself is held down, home is not rest. The spring
+    stands for the glass going back to where nothing presses it, and a glass
+    under a hand is pressed: the film there goes back to rest less the dent
+    the glass holds. It went to rest whatever the glass did, and each layer
+    guessed on the CPU what the spring would take and laid that again, by
+    the film it knew: its own. With the bass's palm on the same film the
+    spring took far less than the guess, so every step pressed the
+    difference in for good, and Lava Pop's kick ran the middle of the plate
+    to its floor in a second and squeezed all its dye out (the white disc;
+    npm run glassload: 48% of rest under where the same glass stood with no
+    spring, 0% now). A palm's own press is not in the dent: the spring takes
+    it back at the suction's rate, as before.
   */
   var spring = S.gapSpring;
+  var home = rest;
   if (A.a.y > 0.5) {
+    home = max(${GAP_FLOOR}, rest - held);
     let x = clamp(gap / max(rest, 0.004), 0.0, 2.0) / ${STEFAN_FILM.toFixed(3)};
     spring = 1.0 - pow(clamp(1.0 - S.gapSpring, 0.0, 1.0), x * x * x);
   }
-  let g3 = gap + (rest - gap) * spring;
+  let g3 = gap + (home - gap) * spring;
   dhdt += (g3 - gap) / max(S.dt, 0.0001);
-  let out = vec4f(g3, dhdt, dhdt - sheetRate, owed * (1.0 - spring));
+  let out = vec4f(g3, dhdt, select(dhdt - sheetRate, held, A.a.y > 0.5), owed * (1.0 - spring));
   textureStore(dst, vec2i(id.xy), select(vec4f(rest, 0.0, 0.0, 0.0), out, finite2(out.xy) && finite2(out.zw)));
 }`,
 

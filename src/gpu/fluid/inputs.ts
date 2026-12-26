@@ -704,8 +704,8 @@ export class FluidInputs extends FluidPasses {
     const hands = handsLaid ? this.cpuVelTex : this.blank('rgba');
     this.foldDye(pass, true, fullRes);
     this.primeMixGap(pass, this.thinLive);
-    if (sheet) this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, this.deltaVelTex, this.sheetTex!, hands], this.arg('squeeze delta sheet', [1, this.thinLive ? 1 : 0, 1, 0]));
-    else this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, this.deltaVelTex, this.blank('r'), hands], this.arg('squeeze delta', [1, this.thinLive ? 1 : 0, 0, 0]));
+    if (sheet) this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, this.deltaVelTex, this.sheetTex!, hands], this.arg('squeeze delta sheet', [1, this.thinArg(), 1, 0]));
+    else this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, this.deltaVelTex, this.blank('r'), hands], this.arg('squeeze delta', [1, this.thinArg(), 0, 0]));
     this.squeeze.swap();
   }
 
@@ -1903,6 +1903,7 @@ export class FluidInputs extends FluidPasses {
     this.lastCurve = s.lastCurve;
     this.lastGroove = s.lastGroove;
     this.thinLive = s.thinLive;
+    this.dentStale = true; // the picture's dent has no hand on it now
     this.hsPrimed = s.hsPrimed;
     this.phaseGapPrimed = s.phaseGapPrimed;
     this.mixGapPrimed = false;
