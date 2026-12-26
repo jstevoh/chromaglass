@@ -122,8 +122,22 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     step moves liquid across faces instead, each face's flux computed the
     same way from both sides, so what leaves a cell arrives next door and the
     plate's total is exact whatever the flow is doing. Second order (a
-    minmod-limited slope, MUSCL), so the edges stay sharp, and no flux
+    superbee-limited slope, MUSCL), so the edges stay sharp, and no flux
     through the walls.
+
+    Superbee and not minmod (PLAN 9aa), for the reason the oil's own share
+    has it (mixAdvect, 38w-27). The ferrofluid and the carrier do not mix:
+    their interface is molecularly thin, and nothing real widens it in a
+    show's length. Minmod gives back first-order upwind wherever the two
+    slopes at a face differ, which is all along an edge, and that is a
+    diffusion of ½|u|Δx(1 − |c|): each step left a little ferrofluid in the
+    clear liquid beside a pool, too thin for Cahn–Hilliard to collect
+    (below c ≈ 0.21 its well is convex, so thin film is stable against it),
+    and the film added up. Once the ferrofluid absorbs as the real one does
+    (38j), a film of a few per cent is dark: that was Ferro Paint going
+    near-black. Superbee is still TVD (no new extremum, no negative
+    ferrofluid) and the flux is still one number seen from both sides, so
+    the plate's total stays exact.
 
     A.b.y is the flow's displacement per unit velocity (uv), as advect's.
 
@@ -188,13 +202,17 @@ fn packDamp(a: vec2i, b: vec2i, dir: f32) -> f32 {
   return clamp(1.0 - max(ph(dst, i32(S.n)) - phaseTop(dst), 0.0) / 0.05, 0.0, 1.0);
 }
 fn ph(p: vec2i, n: i32) -> f32 { return textureLoad(src, clamp(p, vec2i(0), vec2i(n - 1)), 0).r; }
-fn minmod(a: f32, b: f32) -> f32 { return select(0.0, select(max(a, b), min(a, b), a > 0.0), a * b > 0.0); }
+// Superbee, the compressive limiter: the steeper of the two slopes, held to twice the gentler (why: above).
+fn superbee(a: f32, b: f32) -> f32 {
+  if (a * b <= 0.0) { return 0.0; }
+  return sign(a) * max(min(2.0 * abs(a), abs(b)), min(abs(a), 2.0 * abs(b)));
+}
 fn inside(a: vec2i, n: i32) -> bool { return a.x >= 0 && a.y >= 0 && a.x < n && a.y < n; }
 // The limited value of the field the flux through face a → a + e carries, c its Courant number.
 fn upwind(a: vec2i, e: vec2i, c: f32, n: i32) -> f32 {
   let b = a + e;
-  if (c >= 0.0) { return ph(a, n) + 0.5 * (1.0 - c) * minmod(ph(a, n) - ph(a - e, n), ph(b, n) - ph(a, n)); }
-  return ph(b, n) - 0.5 * (1.0 + c) * minmod(ph(b, n) - ph(a, n), ph(b + e, n) - ph(b, n));
+  if (c >= 0.0) { return ph(a, n) + 0.5 * (1.0 - c) * superbee(ph(a, n) - ph(a - e, n), ph(b, n) - ph(a, n)); }
+  return ph(b, n) - 0.5 * (1.0 + c) * superbee(ph(b, n) - ph(a, n), ph(b + e, n) - ph(b, n));
 }
 /*
   Under a standing layer (STAND_ASIDE) the water carries the layer as a
@@ -341,8 +359,8 @@ var<workgroup> tFY: array<f32, 72>;
 var<workgroup> tHasPh: atomic<u32>;
 var<workgroup> tHasFlag: u32;
 fn upwindTile(va: f32, vb: f32, vm: f32, vp: f32, c: f32) -> f32 {
-  if (c >= 0.0) { return va + 0.5 * (1.0 - c) * minmod(va - vm, vb - va); }
-  return vb - 0.5 * (1.0 + c) * minmod(vb - va, vp - vb);
+  if (c >= 0.0) { return va + 0.5 * (1.0 - c) * superbee(va - vm, vb - va); }
+  return vb - 0.5 * (1.0 + c) * superbee(vb - va, vp - vb);
 }
 fn tileFaceFlux(a: vec2i, b: vec2i, ia: i32, ib: i32, sa: i32, stepS: i32, velVal: f32, e: vec2i, t0: f32, disp: f32, n: i32) -> f32 {
   if (a.x < 0 || a.y < 0 || b.x >= n || b.y >= n || tOut[ia] != tOut[ib]) { return 0.0; }
