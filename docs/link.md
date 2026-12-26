@@ -62,7 +62,8 @@ press Allow, the gadget gets its own key, once, and is let in on the same connec
 
 The key is `device-` and 32 hexadecimal digits. Keep it where a power cut does not lose it.
 It opens the show for this gadget and nothing else, it works for no other role, and the
-performer can forget it at any time. A code left unanswered lasts two minutes.
+performer can forget it at any time. A code left unanswered lasts two minutes. A gadget
+running on the laptop itself pairs like any other: being there is not permission.
 
 **Every time after.** The hello carries `key` and the answer is `welcome`.
 
@@ -80,7 +81,7 @@ person: show them if the gadget has a screen.
 | `version` | `this show speaks version 1 of the link` | The message carries `versions`, the list it speaks. |
 | `off` | `gadgets are switched off on the laptop` | Try again after `retryMs` (5000). |
 | `licence` | `gadgets need a Home or Pro licence on the laptop` | Stop and say so. |
-| `key` | `this gadget's key does not open this show: pair it again` | The key is wrong or was forgotten. Forget it here too, and pair. |
+| `key` | `this gadget's key does not open this show: pair it again` | There was no key, it is wrong, or the performer has forgotten it. Drop it, and pair. |
 | `refused` | `the performer said no` | Stop. |
 | `expired` | `nobody answered on the laptop: ask again` | Pair again when a person asks for it. |
 | `locked` | `too many wrong tries: wait and try again` | Wait `retryMs`. |
@@ -140,7 +141,7 @@ Read from the velocity the solver holds, never guessed from the sound or the dia
 
 | Field | Unit | What it is |
 |---|---|---|
-| `speed` | plate widths a second | How fast the liquid is going, whichever way: the mean of its speed over the glass. 0 is still. |
+| `speed` | plate widths a second | How fast the liquid is going, whichever way: the mean of its speed over the glass (the round of the dish when it has a rim, else the whole plate). 0 is still. |
 | `turning` | turns a minute | How fast the liquid as a whole goes round the middle. **Positive is anticlockwise as the audience sees it**, negative clockwise. |
 | `driftX` | plate widths a second | Which way the colour is being carried: + to the audience's right. |
 | `driftY` | plate widths a second | The same, + up. |
@@ -190,7 +191,7 @@ half of it. It does not count against the pace either.
 ### `dial`: turn dials (Play)
 
 ```json
-{ "type": "dial", "id": 7, "dials": { "viscosity": 0.6, "brightness": 1.1 }, "glide": 2 }
+{ "type": "dial", "id": 7, "dials": { "oilTension": 0.6, "spinRpm": -4 }, "glide": 2 }
 ```
 
 `dials` names one or more dials from [`kit/dials.json`](#the-dials), each with a number in
@@ -201,8 +202,8 @@ each dial is going, in `dials`.
 ### `read`: ask where dials are (Listen or Play)
 
 ```json
-{ "type": "read", "id": 9, "dials": ["viscosity"] }
-{ "type": "answer", "id": 9, "ok": true, "dials": { "viscosity": 0.6 } }
+{ "type": "read", "id": 9, "dials": ["spinRpm"] }
+{ "type": "answer", "id": 9, "ok": true, "dials": { "spinRpm": -4 } }
 ```
 
 One to 32 names. It is paced with `dial`. While a dial glides, the answer is where it has got to.
@@ -274,19 +275,22 @@ can be added without a new number.
 setting added to the app appears by itself:
 
 ```json
-{ "viscosity": { "words": "Viscosity", "min": 0, "max": 1, "default": 0.5, "unit": "level", "step": 0.01 } }
+{ "spinRpm": { "words": "Spin Rate", "min": -45, "max": 45, "default": 6, "unit": "turns a minute" } }
 ```
 
 `words` is what the desk calls it. `unit` is one of `level` (no unit: how much), `switch`
-(0 or 1), `degrees`, `seconds`, `turns a minute`, `hertz` or `steps` (whole numbers that
-choose). `step` is there when the desk has one. The room's settings are not in the file.
+(0 or 1, nothing between), `steps` (it moves in steps and has no other unit), `degrees`,
+`seconds`, `minutes`, `beats`, `bars`, `turns a minute`, `hertz`, `millilitres` or
+`nanometres`. `step` is there when the desk has one. The room's settings are not in the file.
 
 ## The pretend ChromaGlass
 
 `node kit/pretend.mjs` is a stand-in show for building against: one file's worth of Node, no
 packages, no licence, no plate. It speaks everything on this page, plays a made-up song,
-keeps the dials it is sent, and serves a page at `/` that draws them, so a gadget that works
-with it works with the show.
+keeps the dials it is sent, and serves a page at `/` that draws the show and lists each dial
+it has been sent by its key and value, so a gadget that works with it works with the show.
+The page asks for nothing from anywhere else, so it works with no internet. The
+kit's examples are served beside it, at `/examples/`.
 
 - `--port` (3000 when left out), `--host` (`127.0.0.1`: say `0.0.0.0` to reach it from a
   board on the network), `--seed` (which made-up song) and `--mode` (`listen` or `play`, the
@@ -326,8 +330,10 @@ It sits on the thing itself, because two of these names are taken already (a loo
 and a `version` of its own, which are the shelf's and the file format's): on a look, on
 `sequence` in a sequence file, on a set list, on each liquid, and on each song show. So a set
 list made of four people's looks still says whose each one is. All of it is plain text, never
-markup. Longer text is cut to the length above, and a field that is not text is left out. What
-is within the lengths comes out of a save exactly as it went in.
+markup. A longer `by`, `about` or `terms` is cut to its length. A longer `id`, `version` or
+`maker` is left out, since part of one names something else, and so is an `id` with other
+letters in it or any field that is not text. What is within the lengths comes out of a save
+exactly as it went in.
 
 **`lock`** is a name kept for files that are sold. It stands beside `made`, or at the top of
 the file. No lock is defined yet, so any file that has one is one this ChromaGlass does not
