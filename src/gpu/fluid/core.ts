@@ -298,6 +298,8 @@ export class FluidCore {
   protected air: WebGPUAir | null = null;
   /** The plate's sums of displaced dye and `airExclude`'s rise and fill from them (PLAN 38h-16f). */
   protected airLiftBuf: GPUBuffer | null = null;
+  /** For each cell, the liquid that stands in it before the levelling and the liquid that should (wgsl/fluid/airLevels.ts). */
+  protected airWet: GPUBuffer | null = null;
   /** How hard the arriving air pushes the liquid aside (H6); 0 switches it off. */
   protected airPush = 0;
   /** Whether any of the second phase is on the plate; nothing runs without it. */
@@ -558,6 +560,8 @@ export class FluidCore {
   /** The last share carry's plate and arguments, which benchShares repeats. */
   protected sharesThin = false;
   protected sharesArgs: GPUBuffer | null = null;
+  /** The thin gap's first substep of it off the air: the same arguments but for A.a.z, 1, which has bodyAdvectSplitSub split the water's share from the dye (PLAN 53-12d-4f). A buffer of its own, because both are read in one submission. */
+  protected sharesFirst: GPUBuffer | null = null;
   protected sharesAt: GPUBuffer[] | undefined = undefined;
   /** How the last step carried the species: with the colour ('pair'), in its own stage ('alone'), or not at all (null). For `npm run thick`. */
   lastSpeciesCarry: 'pair' | 'alone' | null = null;
