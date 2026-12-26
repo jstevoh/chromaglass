@@ -52,6 +52,20 @@ const FLICKER_FRAMES = 14;
 const FLICKER_REACH = 10;
 const FLICKER_AT = [0.25, 0.5, 0.75];
 
+// Light and spread are read at five points across the film rather than one frame at 70%: a dark
+// look that works (Fractal Dream dipped to brightest 38 there, PLAN 59-45) can sit just under the
+// bar at one moment and still carry a lit picture elsewhere. Both bars stay unchanged, and they
+// are asked differently, because only one of them was wrong about that film. A frame is lit when its
+// brightest pixel reaches 40 and its spread reaches 3 on the same frame, and more than half of the
+// frames must be lit: that is what lets a dim moment by. But a dim moment still has a picture in it.
+// A frame whose spread is under 3 is one colour from edge to edge, black or not, and one such frame
+// fails the film wherever it falls. Without that line a film that went black at 55% and stayed black
+// passed (three frames of five were lit before it died), and the one frame at 70% had caught it. A
+// frame that cannot be read is counted the same way, since the old gate failed a film for that too.
+const LIGHT_AT = [0.1, 0.3, 0.5, 0.7, 0.9];
+const LIGHT_BRIGHT_MIN = 40;
+const LIGHT_SPREAD_MIN = 3;
+
 const seconds = (f) => Number(spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f], { encoding: 'utf8' }).stdout);
 
 /**
@@ -151,22 +165,77 @@ export function judgeFlicker(f, { dur, fps, width, height }) {
   return { size: `${fw}x${fh}`, windows, bad };
 }
 
-/** What the file itself holds: frames, size, the sound's loudness, one frame's light and spread, and runs of frames for flicker. */
+/** Sample starts for the light and spread check, clamped before the last frame and deduplicated. */
+function lightTimes(dur, rate) {
+  const safeDur = Number.isFinite(dur) && dur > 0 ? dur : 0;
+  const safeRate = Number.isFinite(rate) && rate > 0 ? rate : 1;
+  const maxAt = Math.max(0, safeDur - 1 / safeRate);
+  const times = [];
+  for (const frac of LIGHT_AT) {
+    const at = Math.min(maxAt, Math.max(0, safeDur * frac));
+    if (!times.some((prev) => Math.abs(prev - at) < 0.5 / safeRate)) times.push(at);
+  }
+  return times;
+}
+
+/** Read light and spread at several points across the film: more than half must clear both bars on the same frame, and none may be bare (one colour, or unreadable). */
+function judgeLight(f, { dur, fps }) {
+  const samples = [];
+  for (const at of lightTimes(dur, fps)) {
+    const r = spawnSync('ffmpeg', [
+      '-nostdin', '-v', 'error', '-ss', String(at), '-i', f,
+      '-frames:v', '1', '-vf', 'scale=64:36', '-f', 'rawvideo', '-pix_fmt', 'gray', '-',
+    ]);
+    if (r.error || r.status !== 0 || !r.stdout?.length) {
+      const reason = r.error ? r.error.message : r.status !== 0 ? `ffmpeg exit ${r.status}` : 'no frame';
+      samples.push({ at, brightest: 0, mean: 0, spread: 0, ok: false, error: reason });
+      continue;
+    }
+    const px = r.stdout;
+    let sum = 0, brightest = 0;
+    for (let i = 0; i < px.length; i++) {
+      const x = px[i];
+      sum += x;
+      if (x > brightest) brightest = x;
+    }
+    const mean = sum / px.length;
+    let sq = 0;
+    for (let i = 0; i < px.length; i++) sq += (px[i] - mean) ** 2;
+    const spread = Math.sqrt(sq / px.length);
+    const ok = brightest >= LIGHT_BRIGHT_MIN && spread >= LIGHT_SPREAD_MIN;
+    samples.push({ at, brightest, mean, spread, ok });
+  }
+  const lit = samples.filter((s) => s.ok).length;
+  const needed = Math.floor(samples.length / 2) + 1;
+  const bare = samples.filter((s) => s.error || s.spread < LIGHT_SPREAD_MIN).length;
+  const decoded = samples.filter((s) => !s.error);
+  const mean = decoded.length ? decoded.reduce((t, s) => t + s.mean, 0) / decoded.length : 0;
+  const spread = decoded.length ? decoded.reduce((t, s) => t + s.spread, 0) / decoded.length : 0;
+  const detail = samples.map((s) => (s.error ? `${s.at.toFixed(1)}s:${s.error}` : `${s.at.toFixed(1)}s:${s.brightest}/${s.spread.toFixed(1)}`)).join(' ');
+  const bad = lit < needed || bare > 0 ? [`black or flat (${lit}/${samples.length} frames lit, ${bare} with no picture, brightest/spread ${detail})`] : [];
+  return { samples, lit, needed, bare, mean, spread, bad };
+}
+
+/** What the file itself holds: frames, size, the sound's loudness, light and spread across several frames, and runs of frames for flicker. */
 export function judge(f, song, { fps, width, height }) {
   const p = JSON.parse(spawnSync('ffprobe', ['-v', 'error', '-count_packets', '-show_entries', 'stream=codec_type,codec_name,nb_read_packets,width,height,duration', '-of', 'json', f], { encoding: 'utf8' }).stdout || '{}').streams ?? [];
   const v = p.find((s) => s.codec_type === 'video') ?? {}, a = p.find((s) => s.codec_type === 'audio');
   const vol = Number(/mean_volume: (-?[\d.]+)/.exec(spawnSync('ffmpeg', ['-nostdin', '-hide_banner', '-i', f, '-vn', '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' }).stderr)?.[1] ?? -99);
-  const px = spawnSync('ffmpeg', ['-nostdin', '-v', 'error', '-ss', String(seconds(f) * 0.7), '-i', f, '-frames:v', '1', '-vf', 'scale=64:36', '-f', 'rawvideo', '-pix_fmt', 'gray', '-']).stdout ?? Buffer.alloc(0);
-  const mean = px.reduce((s, x) => s + x, 0) / (px.length || 1), spread = Math.sqrt(px.reduce((s, x) => s + (x - mean) ** 2, 0) / (px.length || 1));
+  const vDur = Number(v.duration);
+  const dur = Number.isFinite(vDur) && vDur > 0 ? vDur : seconds(f);
   const want = Math.round(seconds(song) * fps), frames = Number(v.nb_read_packets ?? 0), bad = [];
   if (Math.abs(frames - want) > 2) bad.push(`${frames} frames, not ${want}`);
   if (v.width !== width || v.height !== height) bad.push(`${v.width}x${v.height}, not ${width}x${height}`);
   if (!a || vol < -50) bad.push(`no sound (${vol} dB)`);
-  if (Math.max(0, ...px) < 40 || spread < 3) bad.push(`black or flat (spread ${spread.toFixed(1)})`);
-  const vDur = Number(v.duration);
-  const flicker = judgeFlicker(f, { dur: Number.isFinite(vDur) && vDur > 0 ? vDur : seconds(f), fps, width: v.width || width, height: v.height || height });
+  const light = judgeLight(f, { dur, fps });
+  bad.push(...light.bad);
+  const flicker = judgeFlicker(f, { dur, fps, width: v.width || width, height: v.height || height });
   bad.push(...flicker.bad);
-  return { frames, codec: v.codec_name, volume: vol, mean, spread, flicker, bad };
+  return {
+    frames, codec: v.codec_name, volume: vol, mean: light.mean, spread: light.spread,
+    light: { samples: light.samples, lit: light.lit, needed: light.needed, bare: light.bare, bad: light.bad },
+    flicker, bad,
+  };
 }
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
