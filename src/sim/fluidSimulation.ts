@@ -1321,7 +1321,7 @@ export class FluidSimulation {
       this.layAreas(areas, col);
       if (presetId === 'saffron-lace') {
         // TRIAL (Galaxy remake): the arms' water stained blue and violet, warm left at the core.
-        for (const [ringR, count, rad, amt, turn] of [[0.2, 9, 8, 0.4, 0], [0.31, 14, 10, 0.5, 0.2], [0.41, 16, 10, 0.4, 0.5]] as const)
+        for (const [ringR, count, rad, amt, turn] of [[0.2, 9, 8, 0.4, 0], [0.31, 14, 10, 0.28, 0.2], [0.41, 16, 10, 0.2, 0.5]] as const)
           for (let i = 0; i < count; i++) {
             const a = (i / count) * Math.PI * 2 + turn, c = col(ringR < 0.25 ? 3 : i % 3 === 2 ? 2 : 0);
             this.splatBlob(cx + Math.cos(a) * S * ringR, cy + Math.sin(a) * S * ringR, rad, amt, c.r, c.g, c.b);
