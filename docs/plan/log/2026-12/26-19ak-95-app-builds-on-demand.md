@@ -26,7 +26,7 @@ on pull requests are unchanged.
 ## Found
 - **19ak-95** (S, done): a pull request builds the Mac, iPhone or Android app only when that app's
   own files change, and what a pull request uploads is dropped or kept one day (above).
-- **19ak-97** (S, open): the full sweep (`sweep.yml`) starts itself every night, about thirteen
+- **19ak-95b** (S, open): the full sweep (`sweep.yml`) starts itself every night, about thirteen
   job-hours on GitHub's Linux machines. Its nightly start goes on the day the drawing checks can run
   at night on the owner's Macs or the repository goes private, whichever is first; the release
   train's own start stays. The change is written and held (guard: `npm run sweepdue`).
