@@ -361,7 +361,7 @@
   "step": 1,
   "section": "master",
   "learnable": true,
-  "help": "How near the front row sits. Nearer makes presses, flicks, Plate Rock, sway and spin smaller; the liquid's own flow stays."
+  "help": "How near the front row sits. Nearer makes presses, flicks, rocks, tilts, sway and spin smaller; the liquid's own flow stays."
  },
  "colorizer": {
   "label": "Colouriser",
