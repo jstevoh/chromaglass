@@ -41,9 +41,10 @@
  *      front's black cells), so a size out by a quarter fails.
  *   F. Focus A racked Down by the depth swaps them: the front boxed, the back
  *      sharp, within LAW of the error of the unracked picture and of both
- *      layers boxed.
+ *      layers boxed. The front is the one the racked head meets: its caustic
+ *      is traced to the racked plane, not the glass (UNDER_LAMP, below).
  *      E and F are read from pictures taken under the picture's white
- *      (UNDER, below), and ask first that none of them reaches it.
+ *      (UNDER, and RACKED_UNDER for F, below), and ask first that none of them reaches it.
  *
  *      Under the Physical finish the back is seen through the front's own
  *      liquid, whose curved surface bends every ray on its way down (52-6,
@@ -60,7 +61,7 @@ import { openLab } from './lab.mjs';
 import { build } from 'esbuild';
 import { pathToFileURL } from 'node:url';
 
-const THROUGH = 0.25, LAW = 0.75, KFIT = [0.8, 1.25], FIT_RMS = 0.06, ERODE = 6, N = 384, SIZE = 480, UNDER = 0.25;
+const THROUGH = 0.25, LAW = 0.75, KFIT = [0.8, 1.25], FIT_RMS = 0.06, ERODE = 6, N = 384, SIZE = 480, UNDER = 0.25, RACKED_UNDER = 0.1;
 const PART = (process.argv.find((a) => a.startsWith('--part=')) ?? '--part=all').slice(7);
 if (!['all', 'plate', 'law'].includes(PART)) { console.error(`backfoam: no part "${PART}" (plate, law, or none for both)`); process.exit(2); }
 const results = [];
@@ -146,31 +147,55 @@ const BEFORE = {
   as it ships, and the black cells E's fit uses are the shipped picture's.
   The owner chose to photograph E and F below white (2026-12-17).
 
-  On 2026-12-25 it went from 0.35 to 0.25. The front's glints had come to
-  carry more light since (their caustics are traced at the lamp's real throw,
-  52-8), and with Focus A racked down 24 of the picture's 691,200 channels
-  stood at white again under Classic: the premise below caught it. A quarter
-  was measured on 12-17 and read the law the same.
+  On 2026-12-25 it went from 0.35 to 0.25, and F's pictures to a tenth. F
+  racks the projector's head, and since 52-8 the head's rack moves the plane
+  the front's caustic is traced to (wallDz: a head off the liquid shows the
+  light where it has gone on to focus). At Foam Light's depth that plane is
+  near the liquid's own focus: the front's bright lines there carry several
+  times the light they do on the glass, and at a quarter a hundred or so of
+  the picture's 691,200 channels stood at white before the lens blurred them.
+  A tenth keeps the brightest of them under it.
 
-  And one build now draws both exposures, so the law steps its plate once and
-  the two exposures are the same plate by construction. The saturation dial
-  carries the switch: it is a plain number the plate hands to the grade and
-  to nothing else, so a hundred on top of it means "stopped down" and is taken
-  off again before the grade reads it.
+  The same finding changed F's model of the front. It took the front as it
+  lies in focus and boxed it, which was the racked front when the caustic
+  stood still; it read 0.249 (Light 0) and 0.206 (Light 1) of a plate that
+  was right. The front it boxes now is the front as the racked head meets it:
+  drawn sharp, its caustic traced to the racked plane, which no dial can ask
+  for, so this build can hold the plane where the racked picture had it and
+  leave the lens in focus. Taken from the plate, as E takes its front and its
+  back, so what F tests is still the lens: that racking boxes the front by
+  the law's box and brings the back sharp.
+
+  One build draws every exposure, so the law steps its plate once and they
+  are the same plate by construction. The saturation dial carries the switch:
+  it is a plain number the plate hands to the grade and to nothing else, so
+  each hundred on top of it means one stop of STOPS down, taken off again
+  before the grade reads it.
 */
+const STOPS = [1, UNDER, RACKED_UNDER];
 const UNDER_LAMP = {
   name: 'under-white',
   setup(b) {
-    const file = /src[\\/]gpu[\\/]wgsl[\\/]plate[\\/]display\.ts$/;
-    const from = '  outColor = gradeOut(outColor, U.saturation);';
-    let loaded = false;
-    b.onEnd(() => { if (!loaded) throw new Error('backfoam: the under-white swap matched no file the build loads'); });
-    b.onLoad({ filter: file }, async (a) => {
-      loaded = true;
+    const files = [
+      [/src[\\/]gpu[\\/]wgsl[\\/]plate[\\/]display\.ts$/, [['  outColor = gradeOut(outColor, U.saturation);',
+        `  let checkStop = clamp(floor((U.saturation + 50.0) / 100.0), 0.0, ${STOPS.length - 1}.0);
+  outColor = gradeOut(outColor * array<f32, ${STOPS.length}>(${STOPS.map((v) => v.toFixed(3)).join(', ')})[u32(checkStop)], U.saturation - 100.0 * checkStop);`]]],
+      [/src[\\/]gpu[\\/]plateUniforms\.ts$/, [
+        ['wallDz(lookFocus, contrast, rackA)', 'wallDz(lookFocus, contrast, (globalThis as any).__rackHeld ?? ((globalThis as any).__rackSeen = rackA))'],
+        ['wallDz(lookFocus, contrast, rackB)', 'wallDz(lookFocus, contrast, (globalThis as any).__rackHeld ?? rackB)'],
+      ]],
+    ];
+    const loaded = new Set();
+    b.onEnd(() => { if (loaded.size !== files.length) throw new Error(`backfoam: the under-white build loaded ${loaded.size} of the ${files.length} files it swaps`); });
+    for (const [filter, swaps] of files) b.onLoad({ filter }, async (a) => {
+      loaded.add(filter);
       const { readFileSync } = await import('node:fs');
-      const src = readFileSync(a.path, 'utf8');
-      if (src.split(from).length !== 2) throw new Error(`backfoam: the under-white swap wants "${from.trim()}" once`);
-      return { contents: src.replace(from, `  outColor = gradeOut(outColor * select(1.0, ${UNDER.toFixed(3)}, U.saturation > 50.0), U.saturation - select(0.0, 100.0, U.saturation > 50.0));`), loader: 'ts' };
+      let src = readFileSync(a.path, 'utf8');
+      for (const [from, to] of swaps) {
+        if (src.split(from).length !== 2) throw new Error(`backfoam: the under-white swap wants "${from.trim()}" once`);
+        src = src.replace(from, to);
+      }
+      return { contents: src, loader: 'ts' };
     });
   },
 };
@@ -224,13 +249,23 @@ const scene = async ({ N, SIZE, RACK_KNOB, law }) => {
   */
   const b64 = (bytes) => { let t = ''; for (let i = 0; i < bytes.length; i += 32768) t += String.fromCharCode(...bytes.subarray(i, i + 32768)); return btoa(t); };
   const readLaw = async (lm) => {
-    const sl = { ...s, lightModel: lm }, su = { ...sl, saturationBoost: (s.saturationBoost ?? 1.35) + 100 };
+    const stopped = (n) => ({ ...s, lightModel: lm, saturationBoost: (s.saturationBoost ?? 1.35) + 100 * n });
+    const sl = { ...s, lightModel: lm }, su = stopped(1), sr = stopped(2);
     const pictures = {
       shippedOne: await px({ ...sl, layerCount: 1 }, plain), shippedFlat: await px({ ...sl, backDepth: 0 }, back),
       first: await px({ ...su, layerCount: 1 }, plain),
       one: await px({ ...su, layerCount: 1 }, plain), flat: await px({ ...su, backDepth: 0 }, back), deep: await px({ ...su }, back),
-      deeper: await px({ ...su, backDepth: Math.min(1, su.backDepth * 1.6) }, back), racked: await px({ ...su, projFocusA: RACK_KNOB }, back),
+      deeper: await px({ ...su, backDepth: Math.min(1, su.backDepth * 1.6) }, back),
+      // F's own four, a stop further down: the plate racked and not, then its front and its flat pair in focus with the caustic held at the racked plane.
+      unracked: await px({ ...sr }, back), racked: await px({ ...sr, projFocusA: RACK_KNOB }, back),
     };
+    const rack = globalThis.__rackSeen;
+    if (!(Math.abs(rack) > 1e-4)) throw new Error(`backfoam: the racked picture traced its caustic at a rack of ${rack}`);
+    globalThis.__rackHeld = rack;
+    try {
+      pictures.rackedOne = await px({ ...sr, layerCount: 1 }, plain);
+      pictures.rackedFlat = await px({ ...sr, backDepth: 0 }, back);
+    } finally { globalThis.__rackHeld = undefined; }
     const out = {};
     for (const [k, p] of Object.entries(pictures)) out[k] = b64(p);
     // The front's own surface, as the Physical finish built it: a header, then four words a cell. Classic builds none and bends nothing.
@@ -303,7 +338,7 @@ const grad = (a) => { let g = 0; for (let y = 0; y < W; y++) for (let x = 0; x +
   The model here left that out, and under Light 1 the law read 0.138 (E), the
   best box missed by 0.206 rms and the racked picture by 0.304 while the lens
   was right (2026-12-25): with the back traced through the front first they
-  read 0.038, 0.033 and 0.150. Classic sees the plate straight down and is
+  read 0.036, 0.035 and 0.064. Classic sees the plate straight down and is
   left alone; tracing it there would be as wrong as leaving it out here.
 
   It is worked from the surface the plate built (its slopes and oil depth,
@@ -353,8 +388,8 @@ const throughFront = (src, surf, z) => {
 const bytes = (t) => new Uint8Array(Buffer.from(t, 'base64'));
 const lumOf = (p) => { const l = new Float32Array(W * W); for (let i = 0; i < l.length; i++) l[i] = 0.299 * p[4 * i] + 0.587 * p[4 * i + 1] + 0.114 * p[4 * i + 2]; return l; };
 const linOf = (p) => { const l = new Float32Array(W * W * 3); for (let i = 0, j = 0; i < p.length; i += 4) for (let c = 0; c < 3; c++) l[j++] = Math.pow(p[i + c] / 255, 2.2); return l; };
-/** The share of a picture's channels at white: 250 of 255 or over. */
-const whiteShare = (p) => { let n = 0; for (let i = 0; i < p.length; i++) if ((i & 3) !== 3 && p[i] >= 250) n++; return n / (W * W * 3); };
+/** How many of a picture's channels are at white: 250 of 255 or over. */
+const whites = (p) => { let n = 0; for (let i = 0; i < p.length; i++) if ((i & 3) !== 3 && p[i] >= 250) n++; return n; };
 /*
   A stopped-down pixel put back to full light and through the Physical
   finish's film curve, which rolls the lights over from half white. Classic's
@@ -368,17 +403,17 @@ const lawPairs = under ? [['Light 0', under.light0], ['Light 1', under.light1]] 
 for (const [tag, coded] of lawPairs) {
   const pic = Object.fromEntries(Object.entries(coded).map(([k, t]) => [k, bytes(t)]));
   const surf = coded.surf ? new Uint32Array(pic.surf.buffer) : null;
-  const shippedOneLum = lumOf(pic.shippedOne), shippedClip = whiteShare(pic.shippedFlat);
+  const shippedOneLum = lumOf(pic.shippedOne), shippedClip = whites(pic.shippedFlat) / (W * W * 3);
   // The premise first: no picture the law reads holds a channel at white (250 of 255 or over), or the sums below are read against a clipped wall again.
-  // Its control is the same flat picture as it ships, drawn by the same page with the light not stopped down, which must clip (a hundredth of its channels or more: 16.6% at Light 0 and 2.4% at Light 1 on 2026-12-17): without it this line
+  // Its control is the same flat picture as it ships, drawn by the same page with the light not stopped down, which must clip (a hundredth of its channels or more: 14.9% at Light 0 and 1.8% at Light 1 on 2026-12-25): without it this line
   // could not tell "stopped down and nothing white" from "the swap did nothing and this scene never clipped". The final pixels are read after the
-  // focus pass has boxed the back, so light that clipped before the box could average under 250 in deep, deeper and racked; flat (Back Depth 0,
-  // nothing boxed) carries the same light before the box and shows Classic's clamp as 255, so flat is what proves the pre-blur light is under
-  // white: keep it in the set.
-  const clipped = ['one', 'flat', 'deep', 'deeper', 'racked'].map((k) => [k, whiteShare(pic[k])]);
-  check(`[${tag}] the law's pictures are under white: the light at ${UNDER} of the shipped, no channel at 250 or over, where the flat picture as it ships clips a hundredth or more`,
+  // focus pass has boxed the back, so light that clipped before the box could average under 250 in deep, deeper, unracked and racked; flat and
+  // rackedFlat (Back Depth 0, nothing boxed) carry the same light before the box and show Classic's clamp as 255, so they are what prove the
+  // pre-blur light is under white: keep them in the set.
+  const clipped = ['one', 'flat', 'deep', 'deeper', 'unracked', 'racked', 'rackedOne', 'rackedFlat'].map((k) => [k, whites(pic[k])]);
+  check(`[${tag}] the law's pictures are under white: the light at ${UNDER} of the shipped (${RACKED_UNDER} for the racked set), no channel at 250 or over, where the flat picture as it ships clips a hundredth or more`,
     shippedClip >= 0.01 && clipped.every(([, f]) => f === 0),
-    `as it ships flat ${(100 * shippedClip).toFixed(1)}%; under: ${clipped.map(([k, f]) => `${k} ${(100 * f).toFixed(2)}%`).join(', ')}`);
+    `as it ships flat ${(100 * shippedClip).toFixed(1)}%; channels at white under it: ${clipped.map(([k, c]) => `${k} ${c}`).join(', ')}`);
   // E's fit takes its black cells from the shipped picture and lays them on the stopped-down ones, so the under picture must be the shipped one
   // stopped down, not a dim speck, and the plate must not have moved between the page's first picture of it and its last. Asked here: the front's
   // first stopped-down picture equals its second to the byte, and where the shipped front is mid-grey (40 to 200, nothing clipped, nothing in the
@@ -393,7 +428,7 @@ for (const [tag, coded] of lawPairs) {
   check(`[${tag}] the under pictures are the shipped plate stopped down: the same front to the byte twice, and mid-grey following the shipped at a ratio between 0.2 and 0.9`,
     same && n > 0.05 * uo.length && corr >= 0.98 && mid > 0.2 && mid < 0.9,
     `repeat ${same ? 'equal' : 'differs'}; ${(100 * n / uo.length).toFixed(1)}% mid-grey, correlation ${corr.toFixed(4)}, median ratio ${mid?.toFixed(3)}`);
-  const one = linOf(pic.one), flat = linOf(pic.flat), deep = linOf(pic.deep), deeper = linOf(pic.deeper), racked = linOf(pic.racked);
+  const one = linOf(pic.one), flat = linOf(pic.flat), deep = linOf(pic.deep), deeper = linOf(pic.deeper);
   // The back's light alone, and met through the front's liquid where the finish draws it bent.
   const straight = add(flat, one, -1), backLight = surf ? throughFront(straight, surf, dz) : straight;
   const b = new Float32Array(4); L.backBoxPx(b, 0, DEPTH, SIZE, 1);
@@ -436,8 +471,12 @@ for (const [tag, coded] of lawPairs) {
   check(`[${tag}] the box is the law's size: inside the front's black cells the best fit within ${KFIT[0]} to ${KFIT[1]} of backBoxPx's, at most ${FIT_RMS} rms`,
     cellShare > 0.1 && kBest >= KFIT[0] && kBest <= KFIT[1] && Math.min(...es) <= FIT_RMS,
     `${(100 * cellShare).toFixed(1)}% of the frame inside the cells; best k ${kBest.toFixed(2)}; error at k ${ks.map((k, j) => `${k} ${es[j].toFixed(3)}`).join(', ')}`);
+  // F, all in its own exposure: the front as the racked head meets it, boxed by the head's bar, and the back sharp.
+  const [unrackedPic, racked, rackedOne, rackedFlat] = ['unracked', 'racked', 'rackedOne', 'rackedFlat'].map((k) => linOf(pic[k]));
+  const rackedStraight = add(rackedFlat, rackedOne, -1), rackedBack = surf ? throughFront(rackedStraight, surf, dz) : rackedStraight;
   const a = new Float32Array(4); L.focusBoxPx(a, { projFocusA: RACK_KNOB }, false, SIZE, 1);
-  const swapLaw = rel(add(box(one, a[0], a[1]), backLight), racked), unracked = rel(deep, racked), bothSoft = rel(add(box(one, a[0], a[1]), box(backLight, b[2], b[3])), racked);
+  const front = box(rackedOne, a[0], a[1]);
+  const swapLaw = rel(add(front, rackedBack), racked), unracked = rel(unrackedPic, racked), bothSoft = rel(add(front, box(rackedBack, b[2], b[3])), racked);
   check(`[${tag}] Focus A racked Down by the depth swaps them: the front boxed and the back sharp, within ${LAW} of the unracked picture's error and of both layers soft`,
     swapLaw <= LAW * Math.min(unracked, bothSoft), `Focus A ${RACK_KNOB.toFixed(2)}: law ${swapLaw.toFixed(3)}, unracked ${unracked.toFixed(3)}, both soft ${bothSoft.toFixed(3)}`);
 }
