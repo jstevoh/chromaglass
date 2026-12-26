@@ -23,10 +23,17 @@ start moved and all five went red. Each now says both dials are 0 in the picture
 is a change to what a check is given, so it was put to the owner, who said yes. No limit and no
 expected answer changed, and with the start said out loud all five pass.
 
+Four more checks draw a bubble without saying so, and were found by running every lab check that
+puts a bubble on the plate: `closeupdepth` (1 line red, the middle 0.689 of the lamp where bare air
+reads 0.961), `bubbleraft` (3 lines red, 10 of 10 on main), `guidelight` (10 red against the 6 it is
+owed) and `airlens` (7 red against 3 on main). Asked again, the owner said yes to the same start for
+these. With it `closeupdepth` and `bubbleraft` pass whole, and `guidelight` and `airlens` are back to
+the lines that were red before this change.
+
 ## Notes
 
 - **38h-16bk** The owner's pick is in, so its needs file is gone. The film of the opened app, before
   and after this merge, is owed (`docs/plan/needs/38h-16bk-opened-show-film.md`).
-- **38h-16ap** With Glow at 0.5 the lab reads small bubbles (0.7 to 0.8 mm) at about 0.3 of the
-  brightness of the liquid beside them, against 1.3 with the dial at 0, so they look like dark
-  specks. Its fix is a pull request of its own and goes in before this one.
+- **38h-16ap** Glow at 0.5 alone turned bubbles of 0.7 to 0.8 mm into dark specks. The fix (38h-16ce)
+  went in first, and with both dials at their new values bubbles of 0.4 and 0.6 mm keep 0.79 and 0.71
+  of their light (`npm run bubblethrough`).
