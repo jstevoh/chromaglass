@@ -38,10 +38,25 @@
   green and measuring nothing). Half as much again is played too, for a
   louder dial than the look's own.
 
-  Also asked, so a glass that simply stopped pressing cannot pass: the kicks
-  alone hold the plate at the depth the glass says, spring or no spring, to
-  3% of rest, and that depth is a real press; and once everything is up the
-  plate comes back.
+  A glass that had stopped pressing, or a palm that never reached the plate,
+  would pass all of that and measure nothing, so both are asked on the plate
+  itself and not of what the CPU meant to do. The kicks alone must press the
+  film as deep as the glass says it went, spring or no spring, to 3% of rest.
+  The palm must take the unsprung film further than the kicks do, and must
+  leave it clear of the solver's floor: a film already on the floor cannot be
+  pressed thinner, and there the fault would have nowhere to show.
+
+  Last, the plate comes back: four seconds after the final press every cell
+  is where it would have been without the kicks, either side. Under it, the
+  glass is still holding the film shut. Over it, the solver is still carrying
+  a dent that has been lifted, and the spring is aiming at the wrong rest.
+  The palm lets go by a rule of its own (59-57r), so a run with it is held
+  against a run of the palm alone and not against rest.
+
+  Everything the glass lays goes through the app's own layGaps
+  (src/sim/gapLays.ts), idle sheet and pops beside it, since which buffer a
+  lay goes into is half of the repair: a harness that laid it by a shorter
+  road would be checking the harness.
 */
 import { build } from 'esbuild';
 import { mkdirSync } from 'node:fs';
@@ -54,7 +69,9 @@ const N = Number(process.env.N) || 128, STEPS = 126, AFTER = 240, READ = 5;
 /* Frame, place (plate fractions, y down the texture) and amount of each kick, read off the failing take. */
 const KICKS = [[16, 0.601, 0.413, 0.0050], [31, 0.617, 0.411, 0.0050], [46, 0.503, 0.540, 0.0049],
   [61, 0.523, 0.478, 0.0050], [76, 0.558, 0.578, 0.0048], [91, 0.611, 0.405, 0.0050]];
-const FIRST = KICKS[0][0], APP = 192;
+const FIRST = KICKS[0][0], APP = 192, LINES = 7;
+/* The gap at rest, and the solver's floor under it (src/gpu/wgsl/fluid/gap.ts), in its own units; and what the palm has to add for the lines under it to be about the palm. */
+const REST = 0.03, FLOOR = 0.004, PALM = 0.05;
 
 const out = join(root, 'node_modules/.cache/glassload.mjs');
 mkdirSync(dirname(out), { recursive: true });
@@ -129,14 +146,34 @@ try {
       for (let i = 0; i < g.length; i++) if (g[i] < low[i]) low[i] = g[i];
     }
     const end = (await lab.squeeze()).gap;
-    return { n: rest.n, rest: Array.from(rest.gap), low: Array.from(low), end: Array.from(end) };
+    return { n: rest.n, rest: Array.from(rest.gap), low: Array.from(low), end: Array.from(end), said: lab.glassState()?.deepest ?? 0 };
   }, { N, STEPS, READ, KICKS, FIRST, palmLays, scale: N / APP, base: P, curve, after: 0, ...o });
 
-  /** How far under `b` the plate `a` was ever pressed, as a share of the rest there, at its worst cell. */
+  /**
+   * How far under `b` the plate `a` was ever pressed, as a share of the rest
+   * there, at its worst cell. Only the cells `b` itself was pressed at count
+   * (over a twentieth of rest): over the untouched ones the answer is a
+   * rounding either side of zero, and that would be what a plate nothing had
+   * pressed reads as well. A reading that is not a number is a fault, not a
+   * cell to pass over.
+   */
   const under = (a, b) => {
-    let worst = -Infinity, at = 0;
-    for (let i = 0; i < a.low.length; i++) { const d = (b.low[i] - a.low[i]) / a.rest[i]; if (d > worst) { worst = d; at = i; } }
-    return { worst, x: ((at % a.n) + 0.5) / a.n, y: (Math.floor(at / a.n) + 0.5) / a.n, sprung: a.low[at], bare: b.low[at] };
+    let worst = -Infinity, at = -1, cells = 0;
+    for (let i = 0; i < a.low.length; i++) {
+      if (!Number.isFinite(a.low[i]) || !Number.isFinite(b.low[i])) throw new Error(`glassload: the gap at cell ${i} is not a number`);
+      if (b.low[i] > b.rest[i] * 0.95) continue;
+      cells++;
+      const d = (b.low[i] - a.low[i]) / a.rest[i];
+      if (d > worst) { worst = d; at = i; }
+    }
+    if (!cells) throw new Error('glassload: the plate with no spring was not pressed anywhere');
+    return { worst, cells, x: ((at % a.n) + 0.5) / a.n, y: (Math.floor(at / a.n) + 0.5) / a.n, sprung: a.low[at], bare: b.low[at] };
+  };
+  /** The most any cell of `a` differs from `b`, as a share of the rest there, either way. */
+  const apartAt = (a, b, rest) => {
+    let most = 0;
+    for (let i = 0; i < rest.length; i++) { const d = Math.abs(a[i] - b[i]) / rest[i]; if (!(d <= most)) most = d; }
+    return most;
   };
   const say4 = (v) => v.toFixed(4);
 
@@ -144,23 +181,23 @@ try {
   const deepest = Math.max(...held), least = Math.min(...held.slice(FIRST + 3, KICKS[KICKS.length - 1][0] + 1));
   say(deepest > 0.002 && least > deepest * 0.5, `the bass's palm, by Lava Pop's own cord, stays down from the first kick to the last: ${say4(deepest)} of the gap at its deepest (over 0.0020), ${say4(least)} at its shallowest between kicks (over half of that)`);
 
-  const alone = await run({ spring, kicks: true, palm: 0 }), aloneBare = await run({ spring: 0, kicks: true, palm: 0 });
-  let shut = 0, apart = 0;
-  for (let i = 0; i < alone.low.length; i++) {
-    shut = Math.max(shut, (alone.rest[i] - alone.low[i]) / alone.rest[i]);
-    apart = Math.max(apart, Math.abs(alone.low[i] - aloneBare.low[i]) / alone.rest[i]);
-  }
-  say(shut > 0.2 && apart < 0.03, `the kicks alone: the glass presses the plate ${(shut * 100).toFixed(0)}% shut at its deepest (over 20%), and the spring moves that by ${(apart * 100).toFixed(1)}% of rest (under 3%)`);
+  const alone = await run({ spring, kicks: true, palm: 0, after: AFTER }), aloneBare = await run({ spring: 0, kicks: true, palm: 0 });
+  const shut = (r) => Math.max(...r.low.map((g, i) => r.rest[i] - g));
+  const near = (r) => Math.abs(shut(r) - r.said) / REST;
+  const apart = apartAt(alone.low, aloneBare.low, alone.rest);
+  say(alone.said > 0.2 * REST && near(alone) < 0.03 && near(aloneBare) < 0.03 && apart < 0.03, `the kicks alone: the glass says it went ${say4(alone.said)} down (over a fifth of the rest, ${REST}) and the plate was pressed ${say4(shut(alone))} by it, ${say4(shut(aloneBare))} with no spring (each within 3% of rest of what the glass says), and the spring moves no cell by more than ${(apart * 100).toFixed(1)}% of rest (under 3%)`);
 
+  let loud;
   for (const palm of [1, 1.5]) {
-    const a = await run({ spring, kicks: true, palm }), b = await run({ spring: 0, kicks: true, palm });
-    const u = under(a, b);
-    say(u.worst < 0.01, `the kicks with the bass's palm, ${palm} of the look's own: nowhere is the sprung plate pressed thinner than the same loads press one with no spring (worst ${(u.worst * 100).toFixed(1)}% of rest under it, asked under 1%; there ${say4(u.sprung)} sprung, ${say4(u.bare)} with none, at ${u.x.toFixed(2)}, ${u.y.toFixed(2)})`);
+    const a = await run({ spring, kicks: true, palm, after: palm > 1 ? AFTER : 0 }), b = await run({ spring: 0, kicks: true, palm });
+    if (palm > 1) loud = a;
+    const u = under(a, b), added = Math.max(...b.low.map((g, i) => (aloneBare.low[i] - g) / b.rest[i])), thinnest = Math.min(...b.low);
+    say(added > PALM && thinnest > FLOOR * 1.25, `the bass's palm, ${palm} of the look's own, reaches the plate and leaves it room to be wound shut: with no spring it presses the film ${(added * 100).toFixed(1)}% of rest further than the kicks do (over ${(PALM * 100).toFixed(0)}%), to ${say4(thinnest)} at its thinnest (a quarter clear of the floor, ${FLOOR})`);
+    say(u.worst < 0.01, `the kicks with that palm: nowhere is the sprung plate pressed thinner than the same loads press one with no spring (worst of the ${u.cells} cells they press, ${(u.worst * 100).toFixed(1)}% of rest under it, asked under 1%; there ${say4(u.sprung)} sprung, ${say4(u.bare)} with none, at ${u.x.toFixed(2)}, ${u.y.toFixed(2)})`);
   }
 
-  const back = await run({ spring, kicks: true, palm: 1.5, after: AFTER });
-  let still = 0;
-  for (let i = 0; i < back.end.length; i++) still = Math.max(still, (back.rest[i] - back.end[i]) / back.rest[i]);
-  say(still < 0.35, `four seconds after the last of it, the plate has come back up: ${(still * 100).toFixed(0)}% of rest still shut at its worst cell (under 35%)`);
+  const palmOnly = await run({ spring, kicks: false, palm: 1.5, after: AFTER });
+  const left = apartAt(alone.end, alone.rest, alone.rest), leftLoud = apartAt(loud.end, palmOnly.end, loud.rest);
+  say(left < 0.02 && leftLoud < 0.02, `four seconds after the last of it no cell remembers the kicks: ${(left * 100).toFixed(1)}% of rest from rest after the kicks alone, ${(leftLoud * 100).toFixed(1)}% from the plate only the palm pressed after both (each under 2%, either way)`);
 } finally { await close(); }
-if (fails) { console.error(`glassload: ${fails} of 5 red`); process.exit(1); }
+if (fails) { console.error(`glassload: ${fails} of ${LINES} red`); process.exit(1); }

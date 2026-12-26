@@ -39,6 +39,9 @@ import { layLift } from '../src/sim/pressLay';
 import { pourToGpu } from '../src/sim/pourLay';
 import { RhythmSheet, stampedVolume, kickRoom } from '../src/lib/sheet';
 import { GlassPress, glassDepth } from '../src/lib/glassPress';
+import { PopPiles } from '../src/lib/bubbleClose';
+import { layGaps, type GapPlate } from '../src/sim/gapLays';
+import { SheetGapSync } from '../src/sim/sheetGapSync';
 import { PRESS_RING, pressDye, pressGpuDye, pressOil, pressTake } from '../src/lib/pressRing';
 import { layFinger, handEdge } from '../src/lib/handSolid';
 import { STIR_BAR, createStirBar, holdStirBar, stepStirBar, stirRadius, stirHalfLength, type StirBar } from '../src/lib/stirBar';
@@ -416,16 +419,24 @@ const api = {
     l.glass.press(l.L, Math.round(x * l.L), Math.round(y * l.L), radii.map((r) => r * l.L / 128), depth, down);
     return depth;
   },
-  /** One step of the glass, its change laid for the next flush beside the sheet's, as the app's liftStep lays it. Returns the cells laid. */
+  /**
+   * One step of the glass, laid as the app lays it: on a thin gap through the
+   * app's own function (src/sim/gapLays.ts, what FluidSimulation.liftStep
+   * calls), so a fault in how that hands the glass to the solver is seen here
+   * and not only in the running app (PLAN 59-57m). It is called with the glass
+   * up as well, since that is when it tells the solver no dent is held. The
+   * sheet stays `sheetStep`'s, so the one handed over here is idle. A plate
+   * that has not stepped as a thin gap keeps no dent, and takes the change for
+   * the next flush beside the sheet's.
+   */
   glassStep(dt = 1 / 60, spring = BASE.gapSpring, curve = 0) {
-    const l = lab!;
-    if (!l.glass?.live) return 0;
-    const glass = l.glass, step = (to: Float32Array) => glass.step(l.L, dt, spring, to, curve);
-    if (l.solver.thinGapLive) return l.solver.layGlass(step);
-    const out = l.sheetGap ?? new Float32Array(l.L * l.L);
-    const cells = step(out);
-    if (cells > 0) l.sheetGap = out;
-    return cells;
+    const l = lab!, gap = () => l.sheetGap ??= new Float32Array(l.L * l.L);
+    if (!l.solver.thinGapLive) { if (l.glass?.live) l.glass.step(l.L, dt, spring, gap(), curve); return; }
+    layGaps({
+      size: l.L, gpu: l.solver, thinGap: true, dtSeconds: dt, lastStep: { ...BASE, gapSpring: spring, plateCurve: curve } as GpuStepParams,
+      glassPress: l.glass ?? new GlassPress(), popPiles: new PopPiles(), popsFrom: null, sheet: new RhythmSheet(),
+      pressedCells: {} as GapPlate['pressedCells'], pressedDepth: {} as GapPlate['pressedDepth'],
+    }, new SheetGapSync(), gap);
   },
   /** What the glass has pressed and laid: for the checks. */
   glassState() { const g = lab!.glass; return g ? { live: g.live, kicks: g.kicksPressed, steps: g.steps, laid: g.laid, closed: g.closed, opened: g.opened, deepest: g.deepest } : null; },

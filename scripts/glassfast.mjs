@@ -19,13 +19,19 @@
  *
  * Asked here, in node, against the step as it was, written out below from
  * the code before the change (the reference: the same loop, the share and the
- * bowl worked per cell):
+ * bowl worked per cell). One line of that reference has changed since, and
+ * the reference follows it (PLAN 59-57m): the step used to work out, cell by
+ * cell, how much of its dent the plate's spring would take back, and now it
+ * lays the dent alone and the solver keeps the spring, because only the
+ * solver knows the gap the spring is really pushing on. So a step that is
+ * given a spring must lay exactly what it lays without one, and the runs
+ * below with a spring ask that it is ignored, not how it is shared out.
  *
  *   1. Bit for bit. Over 900 steps at 30 a second, kicks twice a second at
  *      shifting centres (some hanging off the grid's edge, some overlapping
  *      the last one's release, once with other discs of the same reach, so
  *      the kept bowls cannot be mixed up), on a flat plate and a bowed one, with the
- *      spring off and on, and with one disc as well as three: every cell of
+ *      spring off and given, and with one disc as well as three: every cell of
  *      the gap laid, each step, equal to the reference's, and the counts
  *      (laid, closed, opened, deepest, cells) equal.
  *   2. Cheaper. The mean step over the same run against the reference's,
@@ -38,9 +44,9 @@
  * still only that the kept share and bowl lay what working them at every cell
  * lays; that rule itself is `npm run glassfilm`'s.
  *
- * The physics is not asked again here: the glass's own checks (`npm run
- * clockglass`, `npm run sheet`) hold what the glass does, and since what it
- * lays is the same to the bit, they hold for this as they held before.
+ * The physics is not asked again here. What the glass does to a plate is
+ * `npm run clockglass`'s and `npm run sheet`'s, and what the plate's spring
+ * does to the glass is `npm run glassload`'s.
  */
 import { GlassPress, filmDepth, filmPress, glassDepth, glassDepthShare } from '../src/lib/glassPress.ts';
 import { GAP_FLOOR, plateRest } from '../src/lib/sheet.ts';
