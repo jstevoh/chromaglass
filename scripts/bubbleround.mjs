@@ -135,7 +135,7 @@ const BUBS = [[1.5, 0.37, 0.21], [2.5, 0.63, 0.44], [4, 0.18, 0.71], [6, 0.52, 0
   rays with both on.
 */
 const INDEX_LINE = 'fn airIndex(v: f32) -> i32 {\n';
-const LAMP_LINE = '  let bulb = displayOf(lampW * lampPass(sinOut / DROP_NA));\n';
+const LAMP_LINE = '  var bulb = displayOf(lampW * lampPass(sinOut / DROP_NA));\n';
 const CONTROL = {
   name: 'field-outline',
   setup(b) {
@@ -144,7 +144,7 @@ const CONTROL = {
       const s = readFileSync(a.path, 'utf8');
       const found = s.split(LAMP_LINE).length - 1;
       if (found !== 1) throw new Error(`bubbleround: the control found ${found} of 1 "${LAMP_LINE.trim()}" in wgsl/bubbleOptics.ts`);
-      return { contents: s.replace(LAMP_LINE, '  let bulb = lampW * pupilPass(sinOut / DROP_NA, vec3f(${f(BUBBLE_BULB_FILL)}));\n'), loader: 'ts' };
+      return { contents: s.replace(LAMP_LINE, '  var bulb = lampW * pupilPass(sinOut / DROP_NA, vec3f(${f(BUBBLE_BULB_FILL)}));\n'), loader: 'ts' };
     });
     b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]bubbleShape\.ts$/ }, async (a) => {
       const { readFileSync } = await import('node:fs');
@@ -410,6 +410,7 @@ const inside = (page) => page.evaluate(async ({ N, SIZE, ZOOM, INSIDE_CELLS, LAG
 const measure = (page, strict) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS, BUBS, GAP_CELLS, strict }) => {
   const PER = SIZE * 1.5 * ZOOM; // screen pixels per plate uv (the frame shows 1/1.5 of the plate)
   const cell = PER / N;
+  const PAST = [1, 1.5]; // cells outside a rim: the liquid ring of a bubble with room round it (rimOf)
   const lum = (p, x, y) => {
     // Bilinear, so a rim is read to a fraction of a pixel.
     const x0 = Math.floor(x - 0.5), y0 = Math.floor(y - 0.5), fx = x - 0.5 - x0, fy = y - 0.5 - y0;
@@ -424,7 +425,25 @@ const measure = (page, strict) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS, BU
     // The picture runs up the plate: a texture row read y-down lands in a canvas the other way (FLIP_Y).
     return { cells, u: gu, v: gv, px: SIZE / 2 + (gu - 0.5) * PER, py: SIZE / 2 - (gv - 0.5) * PER, rad: cells * cell };
   });
-  const rimOf = (p, b, from = 0, to = Math.PI * 2) => {
+  /*
+    The liquid a rim is read against is a ring just outside it, and since
+    38h-16v that ring starts a whole cell out (PAST) for a bubble that has
+    the room. It was 0.4 to 0.9 of a cell. The control is drawn from the
+    field, and the field now holds all of a bubble's air instead of a third
+    to three quarters of it, so the texels the rim crosses are fuller and
+    the control's faceted dark band reaches up to a cell past the laid rim.
+    The old ring lay inside that band: the control's own fault darkened the
+    level it was compared with, and the rays with an edge to read fell from
+    39 of 96 to 8 on the 2.5 cell bubble, so the plainer polygon was the one
+    not found. No texel the rim crosses reaches past one cell, so a cell out
+    is the liquid whatever the field holds. Read there the control is 8.8,
+    11.3 and 11.6 px out of round on 64, 96 and 96 rays (bar 2.5), and the
+    shader's own bubbles read every ray as before, 0.29 to 0.86 px (bar
+    1.5). The search starts further out too, so the shader's line now also
+    sees a smudge up to a cell outside a rim. The pair keeps the near ring:
+    a neighbour 2.5 cells away has a skirt of its own out there.
+  */
+  const rimOf = (p, b, from = 0, to = Math.PI * 2, near = 0.4, far = 0.9) => {
     const radii = [];
     for (let k = 0; k < RAYS; k++) {
       const t = from + ((k + 0.5) / RAYS) * (to - from), dx = Math.cos(t), dy = Math.sin(t);
@@ -432,12 +451,12 @@ const measure = (page, strict) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS, BU
       let dark = Infinity, lit = 0, n = 0;
       // The darkest from 0.3 R to the rim: on the lamp ground (since 38h-18) the dark is the meniscus's band just inside the rim, the window bright.
       for (let r = 0.3 * R; r <= R; r += 0.25) dark = Math.min(dark, lum(p, b.px + dx * r, b.py + dy * r));
-      for (let r = R + 0.4 * cell; r <= R + 0.9 * cell; r += 0.25) { lit += lum(p, b.px + dx * r, b.py + dy * r); n++; }
+      for (let r = R + near * cell; r <= R + far * cell; r += 0.25) { lit += lum(p, b.px + dx * r, b.py + dy * r); n++; }
       lit /= n;
       const mid = (dark + lit) / 2;
       // The outermost crossing between 0.5 R and the lit ring.
       let edge = NaN;
-      for (let r = R + 0.4 * cell; r >= 0.5 * R; r -= 0.05) {
+      for (let r = R + near * cell; r >= 0.5 * R; r -= 0.05) {
         if (lum(p, b.px + dx * r, b.py + dy * r) < mid) {
           // Interpolated within the step it crossed in, never past it (a flat step used to throw the edge hundreds of pixels out).
           const frac = (mid - lum(p, b.px + dx * r, b.py + dy * r)) / Math.max(1e-3, lum(p, b.px + dx * (r + 0.05), b.py + dy * (r + 0.05)) - lum(p, b.px + dx * r, b.py + dy * r));
@@ -486,7 +505,7 @@ const measure = (page, strict) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS, BU
   pair[1].u = pair[0].u + apart / N; pair[1].px = pair[0].px + apart * cell;
   const two = await scene(pair, 0);
   return {
-    plate: row.map((b) => rimOf(plate, b)),
+    plate: row.map((b) => rimOf(plate, b, 0, Math.PI * 2, ...PAST)),
     pair: [rimOf(two, pair[0], -Math.PI / 2, Math.PI / 2), rimOf(two, pair[1], Math.PI / 2, Math.PI * 1.5)],
   };
 }, { N, SIZE, ZOOM, RAYS, BUBS, GAP_CELLS, strict });

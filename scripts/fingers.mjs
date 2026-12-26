@@ -27,17 +27,33 @@
  * a wider dark run is the pool itself having grown, and counts against it.
  *
  *   1. its edge goes out in fingers all round: at least seven fingers on
- *      the circles 0.06 and 0.09 out, no wide dark run, and spread round, in
+ *      the circles 0.09 and 0.12 out, no wide dark run, and spread round, in
  *      at least five of the twelve 30° sectors on the 0.09 circle. With no
  *      magnet, and under a magnet below the spikes' onset (0.8 of it, at
  *      Magnet Garden's depth; until PLAN 38k Garden's own, which the real
- *      onset now puts past it), none on any circle
+ *      onset now puts past it), none on either of those two circles
  *   2. they reach: at least seven on the 0.12 circle
  *   3. they are drawn black with the dish lit between them: on the 0.09
  *      circle the fingers' mean brightness is under 15 % of full and the
  *      gaps' over a third (a picture that came back black, or a plate drawn
  *      upside down against the field, fails here or in 1)
  *   4. none of it makes or loses ferrofluid
+ *
+ * Why line 1 starts at the second circle. Until 2026-12-25 it read 0.06 and
+ * 0.09, and asked for none on all four circles without a strong magnet. When
+ * the labyrinth's walls took their real, thicker wavelength (PLAN 9h), the
+ * first circle stopped being a place that says anything about the fingers.
+ * Under the hand's magnet it runs through the empty band between the spikes
+ * and the drops thrown out past them (0.13 of ferrofluid at most, where a
+ * finger needs 0.2), so it reads 0 while the circles beyond it read 9 and 16.
+ * Under a magnet below the onset it grazes two of the pool's own rounded
+ * lobes at 0.23 and 0.28, just over the count's threshold, and reads 5 with
+ * no finger there. So the bar was asking for fingers in a gap, and calling
+ * the pool's own outline a finger. The owner saw the stills and chose to
+ * start from the second circle: the fingers are asked for at 0.09 and 0.12,
+ * and their absence without a strong magnet on the same two. All four are
+ * still printed. The first circle is still read by the ramp's line below,
+ * whose fingers are short enough to be there and nowhere else.
  *
  * Only on Magnet Garden. The first version of this asked for fingers on
  * Classic's settings too (no Labyrinth, Phase Edge 0.35: ferrofluid dropped
@@ -71,8 +87,9 @@
  * fingers come out fewer and blunt. About half an hour in a cloud session.
  *
  * The magnet between no spikes and full, and a maze look's labyrinth far
- * from the hand while the hand is held, are measured below (PLAN.md 9p),
- * the second as an owed line (`--owed=far`) until it is built.
+ * from the hand while the hand is held, are measured below (PLAN.md 9p).
+ * The second was an owed line (`--owed=far`) until PLAN 9h kept the push
+ * out of the separation; it passes since, and is no longer run as owed.
  *
  * The ramp. `spikeAmp` runs from 0 at SPIKE_ONSET to 1 at SPIKE_FULL on the
  * magnet's field on its axis, so a low Tool Amount or a higher Ferrofluid
@@ -98,9 +115,12 @@
  * region's finger width (2A/P, the interface length P past half full, as
  * maze.mjs) with the same plate with no magnet. Measured on main: 0.0324 with
  * no magnet, 0.0191 with the hand held (0.59 of it, with more edge), so the
- * line is red there and is owed (`--owed=far`); the band it asks of is 0.75
+ * line was red there and owed (`--owed=far`) until PLAN 9h, where it reads
+ * 0.85 on a real GPU; the band it asks of is 0.75
  * to 1.33 of the free width. The control is the no-magnet plate itself, which
- * must have grown a labyrinth to compare: a width between 0.02 and 0.06 over 10 to
+ * must have grown a labyrinth to compare: a width between 0.25 and 0.75 of the
+ * Bond-number wavelength (0.0104 to 0.0313 of the plate at 384²; the owner's answer,
+ * 2026-12-25, in place of main's 0.02 to 0.06, see the control below) over 10 to
  * 40% of the region that is also under 0.75 of the width the fourteen drops are
  * laid with (0.0542), because the laid drops alone already read 0.0542 over 25%,
  * inside any bar a labyrinth could be asked for, and a plate that never stepped
@@ -108,7 +128,18 @@
  *
  * `FINGERS_ONLY=ramp,far` runs only those cases (a cloud session needs about
  * ten minutes a case); with it unset every case runs, as checks.json does.
+ *
+ * `FINGERS_OUT=<folder>` also writes each ring case's picture (1080 px, drawn from
+ * the same last step the counts are read on) and `rings.json` (the poured edge and
+ * the counts on each circle, and every dark place on it with the ferrofluid there), so a person can see what a number counted. Two
+ * readings of the same plate can be the thin-gap labyrinth's own fingers or the
+ * hand's spikes, and the counts alone do not say which. Nothing is judged on it:
+ * the picture is drawn after the check's own, and the plate is not stepped again.
  */
+import { build } from 'esbuild';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import path from 'node:path';
 import { openLab } from './lab.mjs';
 
 const checks = [];
@@ -132,6 +163,27 @@ const POUR = 0.25;
 // 0.4).
 const GARDEN = { ferroLabyrinth: 1, phaseSharp: 0.75, phaseTension: 0.3 * 0.45 };
 const S = 420;
+// Where the ring cases' pictures go (see the header), and their size.
+const OUT = process.env.FINGERS_OUT || '';
+const BIG = 1080;
+if (OUT) mkdirSync(OUT, { recursive: true });
+
+// The wavelength the far region's walls should take, as a share of the plate: the
+// solver's own law (`mazePeriodOf`, src/gpu/fluid/mazeBond.ts) at the look's field,
+// no finer than the twelve cells the grid can hold, as `thickwalls.mjs` asks it. The
+// law is TypeScript, so it is bundled once for node and thrown away, the same way
+// that script reads it; only the far line pays for it.
+const farWavelength = async (field, n) => {
+  const out = path.join(process.cwd(), 'node_modules/.cache', `fingers-lib-${process.pid}.mjs`);
+  mkdirSync(path.dirname(out), { recursive: true });
+  await build({
+    stdin: { contents: "export { mazePeriodOf } from './src/gpu/fluid/mazeBond.ts';", resolveDir: process.cwd(), loader: 'ts' },
+    bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'error',
+  });
+  const { mazePeriodOf } = await import(pathToFileURL(out).href);
+  rmSync(out, { force: true });
+  return Math.max(12 / n, mazePeriodOf(field));
+};
 const CIRCLES = [0.06, 0.09, 0.12, 0.15];
 // Which cases to run: all, or FINGERS_ONLY=ramp,far (see the header).
 const ONLY = (process.env.FINGERS_ONLY || '').split(',').filter(Boolean);
@@ -164,7 +216,7 @@ if (!(MID.magnetStrength > 0.001 && Number.isFinite(MID.magnetStrength) && MID.m
   throw new Error(`the ramp's middle needs strength ${MID.magnetStrength} (the hand's is ${HAND.magnetStrength}): SPIKE_ONSET ${ramp.on}, SPIKE_FULL ${ramp.full}, field per strength ${ramp.perStrength}`);
 if (!(FAR.magnetStrength > 0.001 && Number.isFinite(FAR.magnetStrength))) throw new Error(`the control magnet's strength is ${FAR.magnetStrength}: the lab's SPIKE_ONSET or fieldOnAxis is missing`);
 try {
-  const run = (over, look) => page.evaluate(async ({ over, look, AT, POUR, STEPS, S }) => {
+  const run = (over, look) => page.evaluate(async ({ over, look, AT, POUR, STEPS, S, BIG }) => {
     await lab.create(384);
     const cols = [[0.02, 0.36, 2.0], [2.0, 0.4, 0.48], [0.02, 0.8, 1.05]];
     for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) lab.dye(0.12 + i * 0.25, 0.12 + j * 0.25, 0.16, cols[(i + j) % 3], 1.3);
@@ -174,8 +226,16 @@ try {
     for (let k = 0; k < STEPS; k += 4) await lab.step(4, { phaseDisplace: 1, magnetX: AT.x, magnetY: AT.y, ...over });
     const after = await lab.phase();
     const px = await lab.render(S, lab.look(look).settings, {});
-    return { n: after.n, before: Array.from(before.data), after: Array.from(after.data), px: Array.from(px) };
-  }, { over, look, AT, POUR, STEPS, S });
+    let png = '';
+    if (BIG) {
+      const big = await lab.render(BIG, lab.look(look).settings, {});
+      const c = document.createElement('canvas');
+      c.width = c.height = BIG;
+      c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(big), BIG, BIG), 0, 0);
+      png = c.toDataURL('image/png').split(',')[1];
+    }
+    return { n: after.n, before: Array.from(before.data), after: Array.from(after.data), px: Array.from(px), png };
+  }, { over, look, AT, POUR, STEPS, S, BIG: OUT ? BIG : 0 });
 
   // The fingers on a circle `off` outside the poured edge.
   const circle = ({ n, after: d, px }, edge0, off) => {
@@ -188,7 +248,7 @@ try {
       if (x < 0 || y < 0 || x >= S || y >= S) throw new Error(`circle ${off} leaves the picture`);
       const k = (x + y * S) * 4, L = (px[k] + px[k + 1] + px[k + 2]) / 3 / 255;
       const c = d[Math.floor(u * n) + Math.floor(v * n) * n];
-      at.push({ dark: L < 0.2 && c > 0.2, L });
+      at.push({ dark: L < 0.2 && c > 0.2, L, c });
     }
     // Start on a lit sample, so no run is split across the start.
     const start = at.findIndex(q => !q.dark);
@@ -203,7 +263,31 @@ try {
     }
     if (start < 0) wide = 1;
     const sectors = new Set(fingers.map(i => Math.floor(((i + M) % M) / (M / 12)))).size;
-    return { fingers: fingers.length, wide, sectors, dark: dark ? darkL / dark : 1, lit: lit ? litL / lit : 0 };
+    return { fingers: fingers.length, wide, sectors, dark: dark ? darkL / dark : 1, lit: lit ? litL / lit : 0, places: placesOf(at) };
+  };
+
+  // Every dark place on a circle and how much ferrofluid is in it, for `rings.json`
+  // only: no bar reads it. The count above says how many runs of samples passed, not
+  // which dark spot they came from or how far over the 0.2 they were, and both
+  // decide what a count means. Five "fingers" under the onset turned out to be the
+  // edges of two of the pool's own lobes at 0.23 and 0.28, each split wherever the
+  // ferrofluid dipped back under 0.2, while the dark glass between the dye patches
+  // held 0.15 at most and never counted. The angle is in degrees from the right,
+  // turning up; `counted` is how many of the place's samples passed the count's test.
+  const placesOf = (at) => {
+    const M = at.length, start = at.findIndex(q => q.L >= 0.2), places = [];
+    let run = [];
+    for (let k = 0; start >= 0 && k <= M; k++) {
+      const q = at[(start + k) % M];
+      if (k < M && q.L < 0.2) { run.push(q); continue; }
+      if (run.length) places.push({
+        deg: +((((start + k - run.length / 2) % M) / M) * 360).toFixed(1), width: +(run.length / M * 360).toFixed(2),
+        peak: +Math.max(...run.map(p => p.c)).toFixed(3), mean: +(run.reduce((t, p) => t + p.c, 0) / run.length).toFixed(3),
+        counted: run.filter(p => p.dark).length,
+      });
+      run = [];
+    }
+    return places;
   };
 
   const cases = [
@@ -226,6 +310,10 @@ try {
     const edge0 = Math.sqrt(area0 / Math.PI) / f.n;
     const on = CIRCLES.map(off => circle(f, edge0, off));
     got[name] = { edge0, on, mass, mass0 };
+    if (OUT) {
+      writeFileSync(path.join(OUT, `${name.replace(/[^a-z]+/gi, '-').toLowerCase()}.png`), Buffer.from(f.png, 'base64'));
+      writeFileSync(path.join(OUT, 'rings.json'), JSON.stringify(got, null, 1));
+    }
     console.log(`  ${name}: fingers ${on.map((c, i) => `${c.fingers}${c.wide ? ` (+${c.wide} wide)` : ''} at +${CIRCLES[i]}`).join(', ')} past the poured edge (${edge0.toFixed(3)}); ` +
       `${on[1].sectors} of 12 sectors; drawn at ${(on[1].dark * 100).toFixed(0)}% against the gaps' ${(on[1].lit * 100).toFixed(0)}%; mass ${mass0.toFixed(0)} → ${mass.toFixed(0)} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
   }
@@ -235,10 +323,12 @@ try {
   const mid = got['Magnet Garden, a magnet half way up the ramp'];
   const counts = (m) => m.on.map(c => c.fingers + c.wide).join('/');
   if (want('rings')) {
+    // The circles 0.09 and 0.12 out, where the fingers are; why not 0.06 is in the header.
+    const reach = (m) => m.on.slice(1, 3);
     check('held close, the magnet pulls the pool\'s edge out in fingers all round',
-      garden.on.slice(0, 2).every(c => c.fingers >= 7 && c.wide === 0) && garden.on[1].sectors >= 5 &&
-        [none, own].every(m => m.on.every(c => c.fingers + c.wide === 0)),
-      `${counts(garden)} on the circles 0.06/0.09/0.12/0.15 out, in ${garden.on[1].sectors} sectors; ${counts(none)} with no magnet, ${counts(own)} under a magnet at 0.8 of the onset`);
+      reach(garden).every(c => c.fingers >= 7 && c.wide === 0) && garden.on[1].sectors >= 5 &&
+        [none, own].every(m => reach(m).every(c => c.fingers + c.wide === 0)),
+      `${counts(garden)} on the circles 0.06/0.09/0.12/0.15 out, in ${garden.on[1].sectors} sectors; ${counts(none)} with no magnet, ${counts(own)} under a magnet at 0.8 of the onset (judged on 0.09 and 0.12)`);
     check('and they reach out',
       garden.on[2].fingers >= 7,
       `${garden.on[2].fingers} 0.12 past the poured edge`);
@@ -294,6 +384,7 @@ try {
     return { start: read(before), end: read(after) };
   }, { over, STEPS, AT, FAR_FROM, EDGE });
   if (want('far')) {
+    const lam = await farWavelength(GARDEN.ferroLabyrinth, 384);
     const t0 = Date.now();
     const free = await farRun({ ...GARDEN, magnetStrength: 0 });
     const held = await farRun({ ...GARDEN, ...HAND });
@@ -312,8 +403,25 @@ try {
     // suspect, not isolated: no run took the magnet's far field away and left `close`
     // on, and one reading per arm is one reading.
     // The control comes first and is never owed: the free run is a labyrinth (a width
-    // between 0.02 and 0.06, cover between 10 and 40%), or the ratio below is of
-    // nothing. The line proper asks the held region's width to stay within 0.75 to 1.33
+    // between 0.25 and 0.75 of the wavelength the field sets, cover between 10 and
+    // 40%), or the ratio below is of nothing.
+    // The width's bars were 0.02 to 0.06 of the plate until PLAN 9h, set around the
+    // 0.0324 main grew. That 0.0324 was not the ferrofluid's own scale: main ran the
+    // plain capillary step on top of the maze's own tension, with no repulsion to
+    // match, and the walls coarsened to about twice what the magnetic Bond number
+    // asks (docs/plan/log/2026-12/25-9h-thickwalls.md). With the walls at the
+    // wavelength the same free region reads 0.0180 over 21.0% on a real GPU (Metal,
+    // 2026-12-25): a labyrinth by its cover, by its share of the laid width (0.33)
+    // and by `npm run thickwalls`, and under the old floor of 0.02. So the floor
+    // pinned the fault, not the labyrinth. The owner's answer (2026-12-25, on the
+    // before and after film) was to move it to the band `thickwalls` holds its walls
+    // to: 0.25 to 0.75 of `mazePeriodOf`'s wavelength, the same 2A/P width against
+    // the same length. At 384² and the look's field that is 0.0104 to 0.0313 of the
+    // plate (a wavelength of 16.0 cells), and it is asked of the solver's own law
+    // and not written as two numbers, so a change to the gap, the dish or the Bond
+    // number moves the bars with the walls. The control for the move is main: its
+    // 0.0324 is over 0.75 of the wavelength, so the walls 9h replaced now fail this
+    // line as too wide, where they passed the old one. The line proper asks the held region's width to stay within 0.75 to 1.33
     // of the free one's. It is owed only for the fault measured: a ratio between 0.45
     // and 0.7 with the held region still a labyrinth's cover (10 to 40%); a held region
     // gone to specks (a ratio near 0.1) or coarsened to blobs (above 1.45) is some
@@ -325,9 +433,9 @@ try {
     // dead solver would pass them and make the ratio below 1.00; under 0.75 of the laid
     // width is the change a labyrinth makes (measured 0.60).
     check('the free far region grows a labyrinth, the control for the next line',
-      free.end.width > 0.02 && free.end.width < 0.06 && free.end.cover > 0.1 && free.end.cover < 0.4 &&
+      free.end.width > 0.25 * lam && free.end.width < 0.75 * lam && free.end.cover > 0.1 && free.end.cover < 0.4 &&
         free.end.width < 0.75 * free.start.width,
-      `width ${free.end.width.toFixed(4)} from ${free.start.width.toFixed(4)} laid (needs under 0.75 of it), cover ${(free.end.cover * 100).toFixed(1)}%`);
+      `width ${free.end.width.toFixed(4)}, ${(free.end.width / lam).toFixed(2)} of the ${lam.toFixed(4)} wavelength (needs 0.25 to 0.75), from ${free.start.width.toFixed(4)} laid (needs under 0.75 of it), cover ${(free.end.cover * 100).toFixed(1)}%`);
     const ratio = held.end.width / free.end.width;
     owedCheck('far', 'a labyrinth far from the held hand magnet is the one it grows with none',
       ratio >= 0.75 && ratio <= 1.33,

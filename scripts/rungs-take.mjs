@@ -39,6 +39,10 @@
  *      bars `npm run workertake` holds a real take to (workertake-bars.mjs),
  *      against takes with known answers: six cadences through the real rate
  *      rule, the take the bug saved, and a take each side of every bar.
+ *  1d. A take of a plate that misses refreshes unevenly (PLAN 50c-2o): what
+ *      the rate rule keeps of the frames such a take could hold, that a 120 Hz
+ *      screen a hair off 120 still keeps every second refresh and no other,
+ *      and that a stall is not made up in a burst.
  *   2. Galaxy with the Mac's measured costs (rungs-pixels.mjs), opened at 512²
  *      and two pixels (it climbs to 768² at two before the take), records a
  *      minute: asked, the governor draws sixty images
@@ -269,7 +273,7 @@ export function linesTake({ check, ladderAt, QualityGovernor, DrawGate }) {
   // (spread 30) and change (10 levels from the first).
   const takeOf = (drawn, asks, frames, span = TAKE_S, loud = TAKE_S) => ({
     asked: TAKE_S, seconds: TAKE_S, drawn, drew: TAKE_S, still: 0.1, asks, file: true, frames, span,
-    gap: 0.1, detail: 30, moved: 10, sound: { seconds: TAKE_S, whole: TAKE_S, loud },
+    gap: 0.1, detail: 30, moved: 10, lateDetail: 30, lateMoved: 10, sound: { seconds: TAKE_S, whole: TAKE_S, loud },
   });
   const gpu = (t) => held(t, false);
   const soft = (t) => held(t, true);
@@ -277,9 +281,9 @@ export function linesTake({ check, ladderAt, QualityGovernor, DrawGate }) {
     ['60 Hz', 60, [1], 720, 720],
     ['120 Hz', 120, [1], 1440, 720],
     ['72 Hz', 72, [1], 864, 864],
-    ['120 Hz missing every third refresh', 120, [1, 2], 960, 480],
-    ['120 Hz missing two of four', 120, [1, 3], 720, 360],
-    ['120 Hz under an uneven load', 120, [1, 1, 2, 3, 1, 4], 720, 480],
+    ['120 Hz missing every third refresh', 120, [1, 2], 960, 720],
+    ['120 Hz missing two of four', 120, [1, 3], 720, 717],
+    ['120 Hz under an uneven load', 120, [1, 1, 2, 3, 1, 4], 720, 655],
   ].map(([name, hz, steps, drawn, kept]) => {
     const stamps = grid(hz, steps);
     const got = keptOf(stamps);
@@ -287,8 +291,9 @@ export function linesTake({ check, ladderAt, QualityGovernor, DrawGate }) {
     return { name, drawn: stamps.length, kept: got, known: stamps.length === drawn && got === kept, passes: h.asks && h.pictures && h.length && h.sound };
   });
   // The two takes this change measured in cloud, on software WebGPU: the fixed build's and the unfixed one's.
-  const fixed = { asked: 40, seconds: 55.9, drawn: 6, drew: 45, still: 12, asks: 6, file: true, frames: 4, span: 33.2, gap: 14, detail: 27.3, moved: 5.78, sound: { seconds: 55.9, whole: 55, loud: 55 } };
-  const unfixed = { asked: 40, seconds: 78.0, drawn: 6, drew: 60, still: 15, asks: 0, file: true, frames: 1, span: 0, gap: 0, detail: 27.3, moved: 0, sound: { seconds: 77.9, whole: 77, loud: 73 } };
+  // Their second halves were not read by themselves then; what stands here is the least detail and the closest pair either take held.
+  const fixed = { asked: 40, seconds: 55.9, drawn: 6, drew: 45, still: 12, asks: 6, file: true, frames: 4, span: 33.2, gap: 14, detail: 27.3, moved: 5.78, lateDetail: 27.3, lateMoved: 1.33, sound: { seconds: 55.9, whole: 55, loud: 55 } };
+  const unfixed = { asked: 40, seconds: 78.0, drawn: 6, drew: 60, still: 15, asks: 0, file: true, frames: 1, span: 0, gap: 0, detail: 27.3, moved: 0, lateDetail: 27.3, lateMoved: 0, sound: { seconds: 77.9, whole: 77, loud: 73 } };
   const bug = gpu(takeOf(720, 0, 1, 0));
   const none = gpu({ ...takeOf(720, 720, 720), file: false });
   // A healthy GPU take, and that take with one thing wrong with it.
@@ -300,6 +305,15 @@ export function linesTake({ check, ladderAt, QualityGovernor, DrawGate }) {
   const other = [20, 0, 20, 0];
   const measured = (...pictures) => pictureMeasures(Uint8Array.from(pictures.flat()), 4);
   const reads = (m, pictures, detail, moved) => m.pictures === pictures && m.detail === detail && m.moved === moved;
+  // Films of the plate by the same cells, at the levels the bars read: a checked picture, its other half, and black.
+  const shown = [100, 160, 100, 160];
+  const turned = [160, 100, 160, 100];
+  const flat = [0, 0, 0, 0];
+  const reel = (n) => Array.from({ length: n }, (_, i) => (i % 2 ? turned : shown)).flat();
+  const filmOf = (start, n, then) => {
+    const { detail, moved, lateDetail, lateMoved } = pictureMeasures(Uint8Array.from([...start, ...Array.from({ length: n }, () => then).flat()]), 4);
+    return { detail, moved, lateDetail, lateMoved };
+  };
   const bars = [
     ['a healthy take passes every bar', with_({}).judged && with_({}).asks && with_({}).pictures && with_({}).length && with_({}).sound],
     ['a black film fails on its pictures alone', !with_({ detail: 2.1 }).pictures && with_({ detail: 2.1 }).length],
@@ -308,6 +322,11 @@ export function linesTake({ check, ladderAt, QualityGovernor, DrawGate }) {
     ['moved: 0.25 passes, 0.24 fails', with_({ moved: 0.25 }).pictures && !with_({ moved: 0.24 }).pictures],
     ['pictures measure as known: black has no detail, one picture twice has not moved, its other half has', reads(measured(dark, dark), 2, 0, 0) && reads(measured(checked, checked), 2, 10, 0) && reads(measured(checked, other, checked), 3, 10, 20)],
     ['pictures are held against the first, not the one before, and the fullest one counts', reads(measured(dark, [1, 1, 1, 1], [2, 2, 2, 2]), 3, 0, 2) && reads(measured(checked, dark), 2, 10, 10)],
+    // The proxy painted at the start and never again (a review's film, 2026-12-25): its best picture passes every bar on the best picture.
+    ['one picture of the plate and then black to the end fails, on a GPU and on software', !with_(filmOf(shown, 719, flat)).pictures && with_(filmOf(shown, 719, flat)).length && !soft({ ...fixed, ...filmOf(shown, 3, flat), frames: 4 }).pictures],
+    ['two pictures of the plate and then the second one held to the end fails on a GPU', !with_(filmOf([...shown, ...turned], 718, turned)).pictures],
+    ['a film whose second half is half black fails, one with a picture less of black passes', !with_(filmOf(reel(540), 180, flat)).pictures && with_(filmOf(reel(541), 179, flat)).pictures],
+    ['a film that plays to its end passes on its measures', with_(filmOf(reel(720), 0, flat)).pictures],
     ['a film with a 6 s hole its engine did not have fails on length', !with_({ gap: 6 }).length && with_({ gap: 6 }).pictures],
     ['a hole the engine had itself passes', with_({ gap: 6, still: 6 }).length],
     ['hole: the stall and 2.5 s passes, a tenth more fails', with_({ gap: 2.6 }).length && !with_({ gap: 2.7 }).length],
@@ -341,6 +360,64 @@ export function linesTake({ check, ladderAt, QualityGovernor, DrawGate }) {
     cadences.map((c) => `${c.name}: ${c.kept} asked of ${c.drawn} drawn`).join('; ')
       + `; in ${TAKE_S} s the bars pass ${gpu(takeOf(720, 0, 0)).least} to ${gpu(takeOf(720, 0, 0)).most} asks of the 720 a take could hold`
       + (barsOff.length ? `; OFF: ${barsOff.join('; ')}` : `; ${bars.length} known answers held`));
+
+  // ── 1d. A take of a plate that misses refreshes unevenly keeps the frames it could hold (50c-2o) ──
+  //
+  // Counted over a minute at the real rate rule, against what a sixty-a-second take could hold: a
+  // picture for every frame drawn, up to sixty a second. Two halves, because the obvious rules each
+  // fail one of them. Measuring from the last image kept (the rule until 2026-12-25) has no memory,
+  // so frames 8.3 and then 16.7 ms apart keep every other one, forty a second of the sixty that fit.
+  // A plain clock of marks a sixtieth apart keeps those, and drops or doubles an image wherever the
+  // screen's rate and the take's drift through each other: on a 119.5 Hz screen it keeps images one
+  // refresh apart where every one was two refreshes from the next.
+  //
+  //   uneven   a 120 Hz screen missing every third refresh, two of four and unevenly, a 75 Hz and
+  //            a 90 Hz screen, and 60 and 120 Hz stamped up to 4 ms late: at least RULE_SHARE of what fits
+  //   even     119.5, 119.88, 120 and 120.5 Hz, every refresh drawn: every gap between two images
+  //            kept is two refreshes, none one and none three
+  //   a stall  half a second with nothing drawn is not made up for: no hundred milliseconds after
+  //            it holds more images than a sixty-a-second take's seven, and the second after it
+  //            holds at least 55 of them, so a rule that stops keeping is not a rule with no burst
+  //
+  // Seen to fail, 2026-12-25, one at a time and put back: the rule this replaced, the marks with no
+  // pull toward the frames, a pull all the way (which is the old rule), marks that catch up after a stall.
+  const MINUTE = 60;
+  const RULE_SHARE = 0.85;
+  const LATE_MS = 4;
+  // A small fixed sequence of numbers in 0..1, so the late stamps are the same ones on every run.
+  const dice = ((n) => () => (n = (n * 16807) % 2147483647) / 2147483647)(1102);
+  const minuteOf = (hz, steps, late = 0) => {
+    const out = [];
+    for (let r = 0, i = 0; r < MINUTE * hz; r += steps[i++ % steps.length]) out.push((r * 1000) / hz + dice() * late);
+    return out;
+  };
+  const keepsOf = (stamps) => { const t = new TakeFrames(TAKE_FPS, noAsk); return stamps.filter((s) => t.offer(s)); };
+  const gapsOf = (stamps) => stamps.slice(1).map((s, i) => s - stamps[i]);
+  const uneven = [
+    ['120 Hz missing every third refresh', minuteOf(120, [1, 2])],
+    ['120 Hz missing two of four', minuteOf(120, [1, 3])],
+    ['120 Hz under an uneven load', minuteOf(120, [1, 1, 2, 3, 1, 4])],
+    ['75 Hz', minuteOf(75, [1])],
+    ['90 Hz', minuteOf(90, [1])],
+    ['60 Hz up to 4 ms late', minuteOf(60, [1], LATE_MS)],
+    ['120 Hz up to 4 ms late', minuteOf(120, [1], LATE_MS)],
+  ].map(([name, drawn]) => ({ name, fits: Math.min(drawn.length, TAKE_FPS * MINUTE), kept: keepsOf(drawn).length }));
+  const steady = [119.5, 119.88, 120, 120.5].map((hz) => {
+    const gaps = gapsOf(keepsOf(minuteOf(hz, [1]))).map((g) => Math.round((g * hz) / 1000));
+    return { hz, two: gaps.filter((g) => g === 2).length, one: gaps.filter((g) => g < 2).length, more: gaps.filter((g) => g > 2).length };
+  });
+  const STALL_MS = [1000, 1500];
+  const stalled = keepsOf(minuteOf(120, [1]).filter((s) => s <= STALL_MS[0] || s >= STALL_MS[1]));
+  // The images of the second after the stall. Counted too, because a rule that kept nothing after one has no crowd either.
+  const after = stalled.filter((s) => s >= STALL_MS[1] && s < STALL_MS[1] + 1000);
+  const crowd = Math.max(0, ...after.map((s) => stalled.filter((o) => o >= s && o < s + 99).length));
+  check('50c-2o: a take of a plate that misses refreshes unevenly keeps the pictures it has room for, a steady screen still keeps one image every second refresh, and a stall is not made up for in a burst',
+    uneven.every((u) => u.kept >= RULE_SHARE * u.fits && u.kept <= TAKE_MOST * MINUTE)
+      && steady.every((s) => s.one === 0 && s.more === 0 && s.two > 3500)
+      && stalled[0] === 0 && crowd <= 7 && after.length >= 55,
+    uneven.map((u) => `${u.name}: ${(u.kept / MINUTE).toFixed(1)} a second of ${(u.fits / MINUTE).toFixed(1)}`).join('; ')
+      + `; ${steady.map((s) => `${s.hz} Hz: ${s.two} gaps of two refreshes, ${s.one} of one, ${s.more} of more`).join('; ')}`
+      + `; in the second after half a second's stall: ${after.length} images, at most ${crowd} in a tenth of it`);
 
   // ── 2. Galaxy records a minute at two pixels ──
   const { rungs: retina } = ladderAt('local', 'strong', 2);

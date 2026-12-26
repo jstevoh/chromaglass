@@ -265,8 +265,8 @@ export function luckyLook(
     edgeRelief: rand() * 0.8,
     // Air one roll in five, and a few bubbles when it comes, not the plate
     // full: a roll is not a look made for air (PLAN 33q-4). It was four in
-    // five at 0.2 to 1.
-    bubbles: rand() < 0.8 ? 0 : 0.1 + rand() * 0.2,
+    // five at 0.2 to 1. Halved again on 2026-12-26 ("fewer and quieter", sim/lookAir.ts).
+    bubbles: rand() < 0.8 ? 0 : 0.05 + rand() * 0.1,
     plateRock: rand() * 0.9,
     layerScaleVariety: rand(),
     macroSync: rand(),
@@ -309,6 +309,8 @@ export function luckyLook(
     thinFilm: rand() < 0.4 ? rand() : 0,
     // The other projectors come out one roll in five, one at a time
     lumia: rand() < 0.2 ? 0.4 + rand() * 0.6 : 0,
+    // Its metal at its own pace: a roll starts from the settings in hand, and a dial left at 0 would deal a lumia that stands still. Not rolled, so every later draw of a seed is the one it was.
+    lumiaSpeed: 1,
     chemistry: rand() < 0.15 ? 0.5 + rand() * 0.5 : 0,
     gelWheel: rand() < 0.2 ? 0.4 + rand() * 0.6 : 0,
     gelSpeed: 0.2 + rand() * 1.5,
@@ -349,6 +351,6 @@ export function luckyLook(
     cords and its rolled routes moved nothing.
   */
   let maps = look.sceneMappings;
-  for (const r of ['density', 'velocity', 'color'] as const) maps = withMusicRoute({ ...look, sceneMappings: maps }, r, look.audioMappings[r], null);
+  for (const r of ['density', 'velocity', 'color', 'rotation'] as const) maps = withMusicRoute({ ...look, sceneMappings: maps }, r, look.audioMappings[r], null);
   return { ...look, sceneMappings: maps };
 }

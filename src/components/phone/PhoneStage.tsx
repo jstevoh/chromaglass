@@ -40,9 +40,11 @@ const PHONE_SOUND_TEST_ID: Record<AudioSource, string> = {
 import { PhonePatches } from './PhonePatches';
 import { PhoneShaker } from './PhoneShaker';
 import { PhoneVortex } from './PhoneVortex';
+import { PhoneSoapStretch } from './PhoneSoapStretch';
 import { PhoneSoundEar } from './PhoneSoundEar';
 import { SystemSoundNote } from '../SystemSoundNote';
 import { InputLostNote } from '../InputLostNote';
+import { InputFactsNote } from '../InputFactsNote';
 import { useInputLost, inputLostWords } from '../../app/inputLostNow';
 import { PhoneRecordExtras } from './PhoneRecordExtras';
 import { VORTEX_ON_HOLD } from '../../lib/vortexHold';
@@ -374,6 +376,12 @@ export interface PhoneStageProps {
    */
   projectorFocus: number;
   onProjectorFocus: (v: number) => void;
+  /** Bubble Glow (PLAN 38h-16ap): how far past the liquid the lens is focused as the bubbles see it, so each one's bent light shows. */
+  bubbleGlow: number;
+  onBubbleGlow: (v: number) => void;
+  /** Bubble Tint (PLAN 38h-16bk): how much of the dyed liquid a bubble leaves on the glass, so its middle is not the bare lamp. */
+  bubbleTint: number;
+  onBubbleTint: (v: number) => void;
   /**
    * Clear Film (PLAN §20b): a clear oil film over the dish that tears into
    * lace. On the Dye sheet, under the bottles, because it is a liquid
@@ -968,6 +976,10 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             onTwoProjectors={p.onTwoProjectors}
             projectorFocus={p.projectorFocus}
             onProjectorFocus={p.onProjectorFocus}
+            bubbleGlow={p.bubbleGlow}
+            onBubbleGlow={p.onBubbleGlow}
+            bubbleTint={p.bubbleTint}
+            onBubbleTint={p.onBubbleTint}
             benDay={p.benDay}
             onBenDay={p.onBenDay}
             reaction={p.reaction}
@@ -1154,6 +1166,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
           )}
           <SystemSoundNote className="mt-3 text-[13px]" testId="phone-sound-system-unheard" />
           <InputLostNote className="mt-3 text-[13px]" testId="phone-sound-input-lost" />
+          {p.audioSource === 'microphone' && <InputFactsNote className="mt-3 text-[13px]" testId="phone-sound-input-facts" />}
           {p.audioSource !== 'none' && (
             <p className="mt-3 text-[13px] leading-snug text-muted" data-testid="phone-song-shape">
               {p.songLine ? <>The song: <span className="text-text">{p.songLine}</span></> : 'Listening for builds, drops and breakdowns.'}
@@ -1284,6 +1297,8 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
           {p.mixer && <PhoneShaker settings={p.mixer.settings} onSetting={p.mixer.onSetting} />}
           {/* The Vortex Rings look's rings (PLAN 56-1b): Fire, Hold and their dials while the look's rings are on. */}
           {p.mixer && <PhoneVortex settings={p.mixer.settings} onSetting={p.mixer.onSetting} />}
+          {/* How far the soap film stretches (PLAN 53-20e), while a film is up. */}
+          {p.mixer && <PhoneSoapStretch settings={p.mixer.settings} onSetting={p.mixer.onSetting} />}
           {/*
             The water's glow (PLAN 48c): plankton that flash blue where the
             music's hands above shear the water, and tire. Glow, and while it

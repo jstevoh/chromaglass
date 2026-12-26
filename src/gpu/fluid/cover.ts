@@ -281,9 +281,7 @@ export class FluidCover extends FluidReads {
         held for six seconds, snapped to 0.03 everywhere, and started over.
         Adopting the current shape without laying it is what caused that.
       */
-      for (const t of [this.squeeze.a, this.squeeze.b]) {
-        this.run(pass, 'gapRest', t, [], this.arg('gap rest', [0, 0, 0, 0]));
-      }
+      this.layGapRest(pass);
       this.lastCurve = p.plateCurve;
       this.hsPrimed = false;
       this.phaseGapPrimed = false;
@@ -347,10 +345,14 @@ export class FluidCover extends FluidReads {
       label: 'wet soft', size: [this.N, this.N], format: R32,
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
     }));
+    this.wetDiv = this.disposer.track(this.device.createTexture({
+      label: 'wet base div', size: [this.N, this.N], format: R32,
+      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
+    }));
     const buf = (label: string, size: number, usage = GPUBufferUsage.STORAGE) =>
       this.disposer.track(this.device.createBuffer({ label, size, usage }));
     this.wetGapSeen = buf('wet gap seen', Math.max(16, this.N * this.N * 4));
-    this.wetJump = buf('wet jump', Math.max(16, 2 * this.N * this.N * 4)); // the jump, then the level the faces read (wgsl/thinFace.ts)
+    this.wetJump = buf('wet jump', Math.max(16, 3 * this.N * this.N * 4)); // jump, PLIC level, and 4-bit rim-pin mask (wgsl/thinFace.ts)
     this.wetMost = buf('wet courant', 16);
     this.wetInd = buf('wet pairs', 12 * WET_PAIRS, GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT);
     this.wetSub = buf('wet substeps', 16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC);
@@ -474,6 +476,40 @@ export class FluidCover extends FluidReads {
       this.arg('wet prep', [sigma, cosTheta, paToSol, this.rimIsAir ? 1 : 0, this.wetSeed, roughPa, 0, 0]),
       [this.wet.read, this.wetSoft, this.squeeze.read, this.vel.read, this.vel.write, this.hsMob!, this.wetJump]);
     this.vel.swap();
+  }
+
+  /**
+   * Complementarity step for the rim's Gibbs-pinned meniscus (PLAN 38r-16b).
+   *
+   * With air standing at the cover's rim (`wetDirty && rimIsAir`), `wetAdvect`
+   * refuses liquid out past the cover's edge so the field keeps the ledger's
+   * volume, but an open-rim pressure solve still asks for outward flow on rim
+   * faces where the ground edge's white roughness outweighs a gentle pull's
+   * suction. Refused at the carry, that liquid stacked in the rim's cells
+   * (`w` up to 1.62 at Thickness 0.6, hand −0.15, seed 1; 2.10 on the rim
+   * run after the bead empties).
+   *
+   * On an M-matrix (our symmetric Poisson operator with Dirichlet air faces),
+   * closing every rim face that asks for outward flux (`fluxOut > 0`) solves
+   * the Signorini unilateral boundary condition: air enters where `fluxOut <= 0`,
+   * and the contact line sits pinned (`u_n = 0`) where the edge holds excess
+   * pressure. Closing outward faces only raises pressure elsewhere, so a few
+   * active-set passes converge to zero outward rim faces while keeping the
+   * initial warm-start history (`hsP2`) intact on pass 0 only.
+   */
+  protected override thinSolveStep(pass: GPUComputePassEncoder, lv: Parameters<FluidReads['thinSolveStep']>[1], cycles: number, openEdge: number, walls: boolean): void {
+    if (!this.wetDirty || !this.rimIsAir || !this.wetDiv || !this.wetJump) {
+      super.thinSolveStep(pass, lv, cycles, openEdge, walls);
+      return;
+    }
+    this.run(pass, 'wetDivSave', this.wetDiv, [this.div], this.arg('none', [0, 0, 0, 0]));
+    super.thinSolveStep(pass, lv, cycles, openEdge, walls);
+    const pinArgs = this.arg('wet pin', [1, 0, 0, 0]);
+    for (let k = 0; k < 10; k++) {
+      this.hsRun(pass, 'wetPinUpdate', pinArgs, [this.wetDiv, this.div, this.hsP!, this.hsMob!, this.hsFlowStar!, this.wetJump]);
+      // Two V-cycles per active-set update propagate the newly closed face's positive Δp to its neighbours.
+      for (let c = 0; c < Math.min(cycles, 2); c++) this.hsCycle(pass, 0);
+    }
   }
 
   /** Advance the air edge with Courant substepping (< 1 cell/substep), relax overshoots, and sharpen isotropically. */

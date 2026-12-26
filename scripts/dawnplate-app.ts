@@ -55,10 +55,19 @@
  * page's, and only some of it is the app's: the engine's own messages
  * (status, phase, event, answer, fault, clock replies) go out as lines; a
  * device that failed or was lost goes out as a fault, the app's word for it;
- * the shot (the camera, a post every frame) is kept for the report rather
- * than sent sixty times a second; and what only a page can do (keep storage,
- * aim its pointer, size its element, take the 100 ms reads of the page's
- * controls) is counted and dropped.
+ * and what only a page can do (keep storage, aim its pointer, take the
+ * 100 ms reads of the page's controls) is counted and dropped.
+ *
+ * Two lines say where a touch lands, and the page needs both, because the
+ * mouse, a finger's first touch, a pinch and the phone remote's pad are all
+ * mapped there: `drawn`, the shape of the picture inside its box, and the
+ * shot, the camera. Both used to stop here. Under a projector's stage the
+ * page then took the picture to fill a box it only stood in the middle of,
+ * 6.1 of the solver's 192 cells out at the edge of a 663 × 342 box, and a
+ * closeup or a turned dish put a first touch 49 cells away (PLAN.md
+ * 13-native-1h-2c, `npm run enginehop`). `drawn` now goes straight out, a
+ * few lines a show; the shot goes when it moves a touch, at most some
+ * thirty times a second (`makeShotRule`, dawnplate-shot.ts, says why).
  */
 import { lastDisplayName } from '../src/gpu/plate';
 import { installPageGlobals } from '../src/engine/workerGlobals';
@@ -67,6 +76,7 @@ import type { SurfaceOpener } from '../src/engine/workerPictures';
 import { carryTo, grabPlateFrame } from '../src/lib/crashLog';
 import type { FromWorker, ToWorker, WorkerOpen } from '../src/engine/workerLane';
 import type { OpenMsg, ShotMsg } from '../src/engine/messages';
+import { makeShotRule } from './dawnplate-shot';
 
 type Mutable = Record<string, unknown>;
 
@@ -272,8 +282,19 @@ export interface AppHost {
    * src/lib/platform.ts) and the last pass draws that up over the surface. A
    * reading that only knew the surface's size called such a wall sharp
    * (13-native-1h-2), so every frame says what it was drawn at.
+   *
+   * `outgrew` is the one frame that is not drawn into the surface at all
+   * (13-native-1h-2d). The app now makes the surfaces the size of a lowered
+   * rung and lets the wall's scaler enlarge them, so when the governor climbs
+   * back the canvas is, for the frames until the app's larger surfaces
+   * arrive, larger than the surface it was handed. The engine draws that
+   * frame into the helper's own texture instead (as it does a frame asked
+   * outside a helper frame), `drew` is false, and the host answers the frame
+   * `kept` with the canvas's size, which is the app's word to make the
+   * surfaces larger: the wall holds its last frame for those few refreshes
+   * rather than show one cut at the surface's edge.
    */
-  frame(texture: GPUTexture, ts: number): { drew: boolean; threw: string | null; encodeMs: number; display: string; canvas: [number, number] };
+  frame(texture: GPUTexture, ts: number): { drew: boolean; threw: string | null; encodeMs: number; display: string; canvas: [number, number]; outgrew: boolean };
   /**
    * The picture as the engine's `grabFrame` reads it (the crash report's
    * frame, the snapshot), drawn into the helper's own readable texture since
@@ -296,9 +317,14 @@ export interface AppHost {
    * canvas's backing size once the engine has heard it. `pixels` is the
    * surfaces' size when it is not the box's (13-native-1h-2: the engine holds
    * a stage, a projector's wall, and its canvas is that size whatever the box
-   * is); the canvas is checked against it then.
+   * is); the canvas is checked against it then. `rung` says those pixels are
+   * a lowered rung's and not the stage's (13-native-1h-2d): the governor may
+   * have climbed between the frame the app counted and this line, so a
+   * canvas past them is not a fault then, only a frame held (`outgrew`, on
+   * `frame`) until the app's larger surfaces arrive. A canvas of another
+   * shape is a fault either way.
    */
-  resize(width: number, height: number, dpr: number, pixels?: { width: number; height: number }): { width: number; height: number };
+  resize(width: number, height: number, dpr: number, pixels?: { width: number; height: number }, rung?: boolean): { width: number; height: number };
   /**
    * End the engine as the worker's `close` does (13-native-6b-13): its loops,
    * its stage and device, its ear. Its rAF asks are dropped from the queue,
@@ -335,7 +361,7 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
   /*
    * Whether the engine's canvas fits the surface it draws into. The engine
    * sizes its canvas from the page's box and its own dpr, which is the
-   * quality governor's rung (src/frame/grid.ts) and may sit below the screen's
+   * quality governor's rung (src/lib/governor.ts) and may sit below the screen's
    * scale, so the canvas can be smaller than the surface: the plate's last
    * pass draws the whole attachment it is handed (no viewport is set in
    * src/gpu), so a smaller canvas is the same picture scaled up, as the
@@ -343,10 +369,15 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
    * would be cut), and a different shape is the picture stretched, the touch
    * landing off its point: the shape may differ only by the one pixel either
    * side loses to rounding.
+   *
+   * `held` is the one case a larger canvas is not a fault (13-native-1h-2d):
+   * surfaces the app made the size of a lowered rung, which the governor has
+   * since climbed past. No frame is drawn into them while that lasts (see
+   * `getCurrentTexture` below), so nothing is cut; the shape is still checked.
    */
   let sized = pixels;
-  const misfit = (w: number, h: number): string | null => {
-    if (w > sized.width || h > sized.height) return `the engine sized its canvas ${w}×${h}, past the surface's ${sized.width}×${sized.height}`;
+  const misfit = (w: number, h: number, held = false): string | null => {
+    if (!held && (w > sized.width || h > sized.height)) return `the engine sized its canvas ${w}×${h}, past the surface's ${sized.width}×${sized.height}`;
     if (Math.abs(w / h - sized.width / sized.height) > 2 / Math.min(h, sized.height)) return `the engine sized its canvas ${w}×${h}, not the surface's shape ${sized.width}×${sized.height}`;
     return null;
   };
@@ -355,7 +386,7 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
   let device: GPUDevice | null = null;
   let config: GPUCanvasConfiguration | null = null;
   let current: GPUTexture | null = null;
-  let draws = 0, devices = 0, grabs = 0, nulls = 0;
+  let draws = 0, devices = 0, grabs = 0, nulls = 0, outgrown = 0;
   /*
    * The control for `npm run enginehelper`'s lost-device line (13-native-6b-17b).
    * Since #1769 the canvas stand-in below answers outside a helper frame with
@@ -460,6 +491,20 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
     configure(c: GPUCanvasConfiguration) { config = c; configured(c); },
     unconfigure() {},
     getCurrentTexture() {
+      /*
+       * A canvas larger than the surface it was handed (13-native-1h-2d). It
+       * could not happen while the surfaces were always the stage's size,
+       * since the governor's rungs only go down from there. Now the app makes
+       * them the size of a rung that has held, so the wall's scaler does the
+       * enlarging and not this pass's bilinear read, and the governor climbs
+       * back whenever the frame times allow, inside the engine's own frame
+       * and with no word to anyone. Until the app has seen that frame's
+       * `canvas` and sent larger surfaces, the engine's passes are sized for
+       * a target the surface is not: the frame goes to the helper's own
+       * texture, which is always the canvas's size, and is counted so the
+       * host can say the surface was left as it was.
+       */
+      if (current && (Number(canvas.width) > current.width || Number(canvas.height) > current.height)) { outgrown++; grabs++; return grabTexture(); }
       if (current && (!drewInto || readable(current))) { draws++; drewInto = true; return current; }
       if (OLD_CANVAS && !current) { nulls++; return null; }
       grabs++;
@@ -470,6 +515,7 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
   const canvas = new EventTarget() as unknown as Mutable;
   Object.assign(canvas, { width: pixels.width, height: pixels.height, style: {}, getContext: (kind: string) => (kind === 'webgpu' ? ctx : null) });
 
+  const tellShot = makeShotRule();
   let lastShot: ShotMsg | null = null;
   let shots = 0;
   const dropped: Record<string, number> = {};
@@ -500,7 +546,7 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
       case 'lost':
         if (o.lost) say({ type: 'fault', kind: 'deviceLost', message: 'the engine lost its device' });
         return;
-      case 'store': case 'aim': case 'drawn': case 'reads':
+      case 'store': case 'aim': case 'reads':
         dropped[o.type] = (dropped[o.type] ?? 0) + 1;
         return;
       default: say(o);
@@ -584,14 +630,14 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
       return (await grabPlateFrame()) ?? null;
     },
     send(msg) { if (closed) lateOne(`ask ${msg.type}`); else { asks++; engine(msg); } },
-    resize(width, height, scale, named) {
+    resize(width, height, scale, named, rung) {
       if (closed) { lateOne('ask resize'); return { width: Number(canvas.width), height: Number(canvas.height) }; }
       const s = Number(scale) > 0 ? Number(scale) : 1;
       engine({ type: 'resize', width, height, dpr: s });
       engine({ type: 'rect', rect: { left: 0, top: 0, width, height } });
       sized = named ?? { width: Math.max(1, Math.round(width * s)), height: Math.max(1, Math.round(height * s)) };
       // workerHost runs the engine's resizers as it takes the line, so the canvas has its new size now.
-      const e = misfit(Number(canvas.width), Number(canvas.height));
+      const e = misfit(Number(canvas.width), Number(canvas.height), rung === true);
       if (e) say({ type: 'fault', kind: 'gpuError', message: e });
       return { width: Number(canvas.width), height: Number(canvas.height) };
     },
@@ -615,12 +661,15 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
     },
     frame(texture, ts) {
       current = texture;
-      const before = draws, t0 = performance.now();
+      const before = draws, was = outgrown, t0 = performance.now();
       const threw = flush(ts);
       const encodeMs = performance.now() - t0;
       current = null;
       if (draws > before && !surfaced) { surfaced = true; if (firstWord) { say(firstWord); firstWord = null; } }
-      return { drew: draws > before, threw, encodeMs, display: lastDisplayName(), canvas: [Number(canvas.width), Number(canvas.height)] };
+      // The camera, once a frame rather than on the engine's post, so one that stops inside the rule's gap still has its last place told.
+      const seen = lastShot as ShotMsg | null;
+      if (seen && tellShot(seen, performance.now())) say(seen);
+      return { drew: draws > before, threw, encodeMs, display: lastDisplayName(), canvas: [Number(canvas.width), Number(canvas.height)], outgrew: outgrown > was };
     },
     shot: () => lastShot,
     report() {

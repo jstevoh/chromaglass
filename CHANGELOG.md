@@ -7,10 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Sticky Films and Film Popping, crowds that pack and films that drain and pop (PLAN 47z-6, 47z-7)
+
+- **Sticky Films** (Settings → Chemistry → Oil & Soap under Film Hold, the remote, the phone's look controls, MIDI): the two faces of a thin water film pull on each other, so drops that come close draw in, flatten against each other and gather into a packed raft without merging
+- **Film Popping** (the same places): films drain fast at first and then ever more slowly, and a hole opens by chance, the likelier the thinner and wider the film, so a crowd's films go one at a time and a pop stops at the corners where three drops meet
+- Both are 0 by default and in every look, so a crowd that ships behaves as it did; both need Film Hold and Oil Tension
+
+### Added — Foam Coarsening, a foam that ages as a real one does (PLAN 53-21)
+
+- **Foam Coarsening** (Settings → Chemistry → Oil & Soap under Film Hold, the remote, the phone's look controls, MIDI): gas seeps through the films from the cells at higher pressure to the cells at lower, so a cell with few sides shrinks away and a cell with many grows, each at a rate set by its count of sides (von Neumann's law). Nothing is made or lost; the cells only trade. Our films are thick, so the foam follows the law as a wet froth does: four-sided cells shrink fast, five-sided slowly, six-sided and over grow. The dial is how leaky the films are, and the rate follows it: a real soap froth between glasses takes hours to lose a cell, and the top of the dial is about eleven thousand times that (in twenty seconds a foam of 38 cells is down to 26, where left alone it keeps 31)
+- 0 by default and in every look, so a foam that ships keeps its cells as it did; it needs Oil Tension and a laid foam (Foam Cells, Foam Light)
+
+### Changed — Foam Light's cells are dark glass, as the reference film's are (PLAN 53-21)
+
+- The clear part of a foam cell under **Foam Optics** showed the lamp's azure ground at about a tenth of white: a lit blue pane. Measured on the owner's reference film the middle of a cell is about a fiftieth of white. The ground is now a quarter as bright (the middle of a cell at 0.027 of white where it was 0.10), so the borders and the ring's reflections stand against dark glass. This changes how **Foam Light** looks on its own settings, on purpose; no setting moved
+### Added — Shutter: motion blur from the camera's shutter time (PLAN 52-9b)
+
+- **Shutter** (Settings → Look → Lens, the phone's Looks sheet, the remote and MIDI): how long the camera's shutter stays open, 0 to 2 seconds. The turning plate, the camera's own moves, the mirrors and the moving liquid streak by as far as they really travel in that time. 0, the default, is every look as it was.
+
+### Added — Lumia Speed, the pace the lumia's metal turns at (PLAN 59-48)
+
+- **Lumia Speed** (Settings → Look → Lamp & Light, beside Lumia; MIDI; the patch bay): the lumia's bent metal turned at one fixed pace, a few turns an hour, and over twenty seconds its folds of light kept one arrangement. The dial is that pace: 1 as it was, up to 8, and 0 holds the folds still. A change of speed carries on from where the metal stands
+- Spark Field and Soapy Mess are drawn exactly as before
+
+### Changed — Drifting Light drifts (PLAN 59-48)
+
+- **Drifting Light** now turns its metal at three times its own pace (Lumia Speed 3). Over twenty seconds its folds of light used to keep one arrangement; now a new one forms about every twelve. The owner picked it on films of the look at 1, 2, 3 and 5 times. To have it as it was, set Lumia Speed to 1
+
 ### Added — Build a Look: pickers for a look's dyes, pours, liquids, areas and opening picture (PLAN 59-54)
 
 - **Build a Look** (Settings → Look, the phone's Looks sheet and the remote): what a built-in look is made of besides its dials can now be picked. **Dyes** from the palette; **Pour styles** (Drop, Pour, Streak, Spray, Splat); the **Liquids on the dish** (tap one again for more of it); the **Areas of the dish**, put, dragged and sized on a drawing of the dish, each with its liquid, its part of the music and up to three of the look's dyes; the **Opening picture**, any built-in's, laid in this look's dyes; and the two **Paper** colours. Each shows what the look has now, and "Its own" puts back what it came with. They are five settings (`lookDyes`, `lookPours`, `lookLiquids`, `lookAreas`, `lookOpening`), empty by default, so every look made before plays as it did, and they are saved, sequenced, sent to the wall and undone as any setting is. **Lay the plate now** lays the look again to see its picture and pools.
 - **New** now starts a blank look: a fresh palette, drops, no liquids and no areas. It used to keep the last look's dyes, pour styles and liquids.
+### Added — a look's opening varies, or stays the same (PLAN 59-55)
+
+- **Opening Variety** (Settings → Look → Show, the phone's look controls, the remote, MIDI, the desks): how differently a look's opening picture is set down each time it is laid. The picture is slid, zoomed, bent and its pools swelled a little, as one smooth move, so the look opens fresh each time. The built-in looks run at 0.5; 0 is the lay as it was, and a look saved before opens as it did.
+- **Same Opening** (the same places, a switch): the look opens on the same picture every night, whatever the night's seed.
 
 ### Added — Pour Sweep, and Macro Bead opens full again (PLAN 59-20f)
 

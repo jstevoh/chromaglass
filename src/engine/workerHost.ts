@@ -34,11 +34,13 @@
  * setters and the closeup's hands on the host's lane. A rebuild (`glEpoch`,
  * a lost device or a new resolution) was React running the mount's effect
  * again: here it is the same unmount and mount, a task later, as React's
- * effect ran after the render that asked for it.
+ * effect ran after the render that asked for it. After a lost device it
+ * waits for one thing more, a new canvas from the page (`canvasAsk`, PLAN
+ * 54r-4g; see `rebuild` below).
  *
- *   - the pictures (`picture`, and the lane's `film` and `pour`): the film's
- *     and the poured video's frames, a poured still and the mark, each as a
- *     transferred bitmap, where the frame reads its pictures
+ *   - the pictures (`picture`, and the `film` command that says which film is
+ *     on): the film's and the poured video's frames, a poured still and the
+ *     mark, each as a transferred bitmap, where the frame reads its pictures
  *     (`workerPictures.ts`, PLAN 50d-5e-2).
  *   - the projector's and the checks' frame ask (the lane's `draw`) to the
  *     run's `askFrame`, the one the page's plate puts on
@@ -53,10 +55,20 @@
  *     what rate; the images its rate keeps go back as `takeFrame`, and the
  *     page asks its track for each (`lib/takeFrame.ts`).
  *
- * What a worker cannot do yet is left out, each an item of PLAN 50d-5e: a
- * song render (`render` messages, 50d-5c-2 and 5e-3b) and the governor the
- * handle hands out as an object (5e-3b). The pad's wall point
- * (`wallToPlate`) is the page's pointer's, from the `shot` (50d-5e-4).
+ *   - a song render (PLAN 50d-5c-2, 5e-3b): the renderer's hold on the
+ *     plate is `render` messages, each answered by its id (`renderBegun`,
+ *     a `renderFrame` whose picture is transferred, `done`), taken one at a
+ *     time in the order they were sent (`renderLane.ts`, which also keeps
+ *     this thread's fixed clock and seed for the render). A frame's sound
+ *     comes with its `step`; the ear's port is not read while one runs
+ *     (`frame/fold.ts`). The run's digest is an ask like the rest.
+ *   - the governor (PLAN 50d-5e-3b): the handle hands out the object on one
+ *     thread; here its readings are copied out with the other answers pushed
+ *     ten times a second (`governorReading.ts`).
+ *
+ * The pad's wall point (`wallToPlate`) is the page's pointer's, from the
+ * `shot` (50d-5e-4). The Mac's door takes none of the render yet: its
+ * helper's pictures are surfaces, not bitmaps, and its page answers null.
  */
 import { makeEngineState } from './state';
 import { makeInbox, type Emit } from './inbox';
@@ -66,6 +78,8 @@ import { mountEngine, type MountLends, type EngineHost } from './mount';
 import { makeHands, type Hands } from './hands';
 import { makeWorkerPictures, type SurfaceOpener } from './workerPictures';
 import { makeWorkerEar } from './workerEar';
+import { makeRenderLane } from './renderLane';
+import { governorReading } from './governorReading';
 import { attachDebug } from './debug';
 import { isReportCall } from './reportParts';
 import { fitLayers, layersWanted } from './layers';
@@ -79,6 +93,7 @@ import { askLogoReveal } from '../lib/logoReveal';
 import * as crashLog from '../lib/crashLog';
 import { introCarry } from '../lib/intro';
 import { TakeFrames, holdTakeFrames } from '../lib/takeFrame';
+import { frameCopied, holdFrameCopies } from '../lib/copies/frameCopies';
 import type { TempoSource } from '../lib/tempo';
 import type { VisualizerSettings } from '../types';
 
@@ -116,6 +131,9 @@ export function runEngine(
   const pictures = makeWorkerPictures(state, acts, surface);
   // The ear's own port (PLAN 50d-5e-6): the worklet's readings laid over the page's last `ear` (`workerEar.ts`).
   const ear = makeWorkerEar(inbox.heard);
+  // A song render's acts, one at a time and answered by id (PLAN 50d-5c-2, `renderLane.ts`). The hold is asked for when
+  // a render begins and kept by it: a remount makes a new one, and a render that outlives its plate is told so by the old one's error.
+  const renderLane = makeRenderLane(() => acts.render());
   // The checks' read of the pour and the film (`npm run engineworker`, `lib/checkHooks.ts`), in this global as on the page's; and of the ear's port.
   if (new URLSearchParams((globalThis as unknown as { window: { location: URL } }).window.location.search).has('debug')) {
     /*
@@ -138,13 +156,14 @@ export function runEngine(
   */
   const target = open.target;
   if (target.kind !== 'canvas') throw new Error('the worker draws on a transferred canvas');
-  const canvas = target.canvas as OffscreenCanvas;
+  let canvas = target.canvas as OffscreenCanvas;
   let rect: PageRect = open.rect;
-  Object.defineProperties(canvas, {
+  const dress = (c: OffscreenCanvas) => Object.defineProperties(c, {
     clientWidth: { get: () => rect.width },
     clientHeight: { get: () => rect.height },
     getBoundingClientRect: { value: () => new DOMRect(rect.left, rect.top, rect.width, rect.height) },
   });
+  dress(canvas);
 
   // What the component lent from its props, made here (`MountLends`).
   const tempoRef: { current: TempoSource | null } = { current: null };
@@ -171,7 +190,7 @@ export function runEngine(
     emit,
     // The page's screens hear of the device in the lane's own words; the plate built again is this worker's to do
     // (PLAN 50d-5c-1), after the call that asked returns, since it unmounts the engine that is asking.
-    device: (word) => { if (word.type === 'rebuild') setTimeout(remount, 0); else post(word); },
+    device: (word) => { if (word.type === 'rebuild') rebuild(); else post(word); },
     /*
       The frame's ear: the last `ear` that arrived (PLAN 50d-5d-3), with the
       worklet's own reading laid over it while its port is hearing (50d-5e-6).
@@ -196,6 +215,24 @@ export function runEngine(
   function remount() {
     unmount();
     unmount = mountEngine(canvas as unknown as HTMLCanvasElement, state, inbox, plate, lends, host);
+  }
+  /*
+    The plate built again, on the same canvas for a new resolution and on a
+    new one after a lost device (PLAN 54r-4g). When the browser's GPU process
+    dies it takes a worker's WebGPU canvas with it: the device comes back,
+    the liquid is laid on it and the plate says it recovered, but this thread
+    is given no more animation frames for that canvas, so nothing was ever
+    drawn on it again and the wall stayed black. A canvas on the page does not
+    have this, and there is no telling from in here which kind of loss it was
+    (a device destroyed on its own leaves the canvas well), so every loss asks:
+    a new canvas costs the page one element, while the plate is dark anyway.
+    The build waits for it in `case 'canvas'`. The Mac app's helper draws on
+    the app's own surfaces and has no page canvas to be handed, so it builds
+    again in place as before.
+  */
+  function rebuild() {
+    if (state.glLostRef.current && !surface) post({ type: 'canvasAsk' });
+    else setTimeout(remount, 0);
   }
 
   // A fader's ride (see the header): what it lays over the look, or nothing.
@@ -231,6 +268,7 @@ export function runEngine(
       }
       case 'envelopes': acts.fireEnvelopes(c.velocity, c.from, at); break;
       case 'noteVoice': acts.noteVoice?.(c.event, c.target, at); break;
+      case 'film': pictures.film(c.kind); break;
       case 'stopFilm': acts.stopPourVideo(); pictures.pour(null); break;
       case 'clearMark': acts.clearMark(); pictures.clearMark(); break;
       // The Logo Reveal's press, asked again here where the frame that takes it runs (lib/logoReveal.ts, "when the plate is not in this realm").
@@ -260,7 +298,8 @@ export function runEngine(
       case 'dyeRoom': return { what: 'dyeRoom', room: acts.dyeRoom() };
       case 'describePlate': return { what: 'describePlate', ...acts.describePlate() };
       case 'plateReading': return { what: 'plateReading', reading: acts.plateReading(a.voices) };
-      case 'digest': return { what: 'digest', digest: null };
+      // The render's own record of its run (`mount.ts`), null when none ran or `begin` did not ask for one.
+      case 'digest': return Promise.resolve(acts.render()?.digest() ?? null).then((digest) => ({ what: 'digest', digest }));
       // The whole report for an empty key: the page's `chromaglassDebug()` asks for it each time it is called.
       case 'debug': { const d = debugOf(); return { what: 'debug', value: cloneable(a.key ? d?.[a.key] ?? null : d) }; }
       /*
@@ -290,7 +329,8 @@ export function runEngine(
 
   // What the page asks on every move, pushed ten times a second (`workerLane.ts`).
   const reads = setInterval(() => {
-    post({ type: 'reads', reads: { kicks: acts.kicks(), macroCentre: acts.macroCentre(), backFree: acts.backFree() } });
+    const g = state.governorRef.current;
+    post({ type: 'reads', reads: { kicks: acts.kicks(), macroCentre: acts.macroCentre(), backFree: acts.backFree(), governor: g ? governorReading(g) : null } });
   }, 100);
 
   /*
@@ -379,6 +419,17 @@ export function runEngine(
         for (const r of resizers) r();
         return;
       case 'rect': rect = m.rect; return;
+      // The page's answer to `canvasAsk` (see `rebuild`). This loop's own frame is asked for again too: the ask that was
+      // waiting went to the canvas that gets none.
+      case 'canvas':
+        canvas = m.canvas;
+        rect = m.rect;
+        dress(canvas);
+        drawnW = -1;
+        cancelAnimationFrame(shotFrame);
+        shotFrame = requestAnimationFrame(shoot);
+        remount();
+        return;
       case 'frame': lends.frameRef.current = m.frame; return;
       case 'calls': calls = m.calls; setCalls(); return;
       case 'hands': if (hands) for (const sample of m.samples) hands.take(sample); return;
@@ -390,8 +441,6 @@ export function runEngine(
         return;
       }
       case 'picture': pictures.picture(m); return;
-      case 'film': pictures.film(m.kind); return;
-      case 'pour': pictures.pour(m.frame); return;
       case 'draw': frameAsk?.(m.ts); return;
       case 'earPort': ear.port(m.port); return;
       case 'handMark': ear.hand(m.at); return;
@@ -405,25 +454,43 @@ export function runEngine(
       // take's half that judges is held here, at the page's frame rate, on the clock of the images as they are
       // drawn, and each image it keeps is a `takeFrame` the page asks its track with.
       case 'take': holdTakeFrames(m.fps ? new TakeFrames(m.fps, () => post({ type: 'takeFrame' })) : null); return;
+      // The page's other copies of the wall (lib/copies, PLAN 50d-5e-8), broken here for the take's own reason.
+      case 'copies': holdFrameCopies(m.wants, (stack) => post({ type: 'copyFrame', stack }, stack ? [stack] : [])); return;
+      case 'copied': frameCopied(); return;
       case 'retry':
         state.recoveryTriesRef.current = 0;
         state.gpuSupportedRef.current = null;
         state.glLostRef.current = true;
         post({ type: 'lost', lost: true });
         post({ type: 'failure', failure: null });
-        setTimeout(remount, 0);
+        rebuild();
         return;
       case 'close':
         clearInterval(reads);
         cancelAnimationFrame(shotFrame);
-        holdTakeFrames(null);
+        holdTakeFrames(null); holdFrameCopies(null);
         unmount();
         pictures.close();
         ear.close();
+        renderLane.close();
         close();
         return;
-      // Not taken by a worker yet (the module's header): renders, the clock's pings.
-      case 'hello': case 'render': case 'clock': case 'open': return;
+      /*
+        A song render's act (PLAN 50d-5c-2). The lane takes them in the order
+        they came and answers each when it is done, so the answer is posted
+        from its promise and not from here; a frame's picture goes with its
+        answer by transfer, never as a copy. An act that fails answers its id
+        with the error, which the page's hold throws to the renderer, the
+        same as the throw it gets from the plate on one thread.
+      */
+      case 'render':
+        renderLane.take(m.render).then(
+          (a) => post({ type: 'answer', id: m.id, value: a.value }, a.transfer),
+          (err) => post({ type: 'answer', id: m.id, error: String(err) }),
+        );
+        return;
+      // Not taken by a worker (the module's header): the first word and the clock's pings are the Mac door's.
+      case 'hello': case 'clock': case 'open': return;
       // The Mac helper's (fingerLane.ts): here the pointer is the page's own and maps its fingers itself.
       case 'fingerMap': return;
       // The Mac app's (macFilm.ts): it plays the film in its own decoder; here the page sends the frames.

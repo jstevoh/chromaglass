@@ -372,6 +372,8 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
     onLampGround: (v: number) => latest.current.updateSettings({ lampGround: v }),
     onTwoProjectors: (v: number) => latest.current.updateSettings({ twoProjectors: v }),
     onProjectorFocus: (v: number) => latest.current.updateSettings({ projectorFocus: v }),
+    onBubbleGlow: (v: number) => latest.current.updateSettings({ bubbleGlow: v }),
+    onBubbleTint: (v: number) => latest.current.updateSettings({ bubbleTint: v }),
     onSlosh: (v: number) => latest.current.updateSettings({ slosh: v }),
     onPhoneSettings: () => { const c = latest.current; c.setSettingsSection(null); c.setShowSettings(true); c.setShowHelp(false); },
     onPhoneSongs: () => { const c = latest.current; c.setShowSongs(true); c.setShowTrackPanel(false); },
@@ -468,9 +470,10 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
   /*
     The Mac app's lost Metal helper, the page's own word (13-native-6b-14j).
     Read here, where the one stage status the desk's strip and the phone's
-    both show is built, so the two say it together. The app's own note over
-    the page is gone in eight seconds; this stays for the rest of the launch,
-    as the plate stays on the page's engine for the rest of it.
+    both show is built, so the two say it together. The app leaves its own
+    note off the picture because this says it (6b-14n), and this stays for
+    the rest of the launch, as the plate stays on the page's engine for the
+    rest of it.
   */
   const helperLost = useHelperLost()?.item ?? null;
   const stageStatus = useMemo(() => buildStageStatus({
@@ -647,6 +650,18 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
     [d.settings.clearFilm, d.settings.clearFilmDye, d.settings.clearFilmDyeColor],
   );
 
+  // Where the projector is focused, for the liquid and for the bubbles: one
+  // bundle, so the phone's stage takes a new one without another pair of lines in App.
+  const phoneFocus = useMemo(() => ({
+    projectorFocus: d.settings.projectorFocus ?? 0.5,
+    onProjectorFocus: handlers.onProjectorFocus,
+    bubbleGlow: d.settings.bubbleGlow ?? 0,
+    onBubbleGlow: handlers.onBubbleGlow,
+    bubbleTint: d.settings.bubbleTint ?? 0,
+    onBubbleTint: handlers.onBubbleTint,
+  }), [d.settings.projectorFocus, d.settings.bubbleGlow, d.settings.bubbleTint, handlers.onProjectorFocus,
+    handlers.onBubbleGlow, handlers.onBubbleTint]);
+
   const hasFilm = d.filmSource !== 'none';
   const phoneMixer = useMemo(
     () => ({ settings: d.settings, onSetting: handlers.onSetting, hasFilm, hasMark: d.markLoaded, takes: mixTakes, backLook: backLookName, lookId: d.pinnedPresetId ?? d.activePresetId }),
@@ -709,6 +724,7 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
     phoneShow,
     phoneReaction,
     phoneFilm,
+    phoneFocus,
     phoneMixer,
     phoneMidiProps,
   };

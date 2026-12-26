@@ -43,6 +43,10 @@
  * a dye a frame old beside a mix three seconds old would put colour where
  * the oil no longer is. The plate comes back whole, a few seconds old.
  *
+ * Since 53-12d-4 a keep also waits for its four kernels in the order the
+ * behind list builds them (`KEEP_BUILDS`, behind.ts), rather than asking for
+ * them itself on the first frame, ahead of what the plate is waiting for.
+ *
  * Why a keep never builds a kernel (53-12d). The ring keeps first on the
  * show's first frame (its clock starts at zero), and `carryArea` for each
  * field's format and `mixBeadFold` are built behind the show, not ahead: a
@@ -77,7 +81,7 @@ export type KeptName = typeof KEPT_FIELDS[number];
 export interface KeptField { w: number; h: number; format: GPUTextureFormat; row: number; bytes: ArrayBuffer }
 
 /** A carry's numbers, kept as they are. */
-type KeptScalars = Pick<FieldCarry, 'mixBeads' | 'oilPoured' | 'soapPoured' | 'oilSigma' | 'oilNuPoured' | 'oilRhoPoured' | 'speciesPoured' | 'reagentLive'>;
+type KeptScalars = Pick<FieldCarry, 'mixBeads' | 'oilPoured' | 'soapPoured' | 'oilSigma' | 'oilNuPoured' | 'oilRhoPoured' | 'speciesPoured' | 'reagentLive' | 'airStood'>;
 
 /** The plate's liquid at one moment, in plain memory: what a new device opens on. */
 export interface KeptLiquid {
@@ -94,7 +98,8 @@ export interface KeptLiquid {
 /**
  * The textures, read buffers and bind groups a solver's keeps reuse, one set
  * per solver, made on the first keep and let go with the solver (its
- * disposer), never per keep (PLAN 54r-1n-i).
+ * disposer lets the pool go, and the pool its scratch), never per keep
+ * (PLAN 54r-1n-i).
  *
  * What was reported: the native app's WebContent process grew about 190 MB
  * an hour through a show (MacBook Pro soak at 2e5ac5a), all of it WebKit
@@ -123,14 +128,47 @@ export interface KeptLiquid {
  * live changes with the look, and a texture of the right size and format is
  * as good as another for a copy the next keep overwrites; keyed by field, a
  * look that wakes the garden would make a new one where a free one waits.
+ *
+ * Why the pool owns its scratch rather than each piece being the disposer's
+ * (PLAN 54r-1n-k): a keep's maps come back a few frames after they are asked
+ * for, and a grid move disposes the solver it moved from in between. With the
+ * read buffers on the disposer they were destroyed with their maps pending,
+ * every map rejected, and the ring lost that moment just as the plate
+ * changed. Here the solver's going only marks the pool; a read in flight
+ * (`reads`, `readDone`) finishes from buffers already copied into, and the
+ * last one out destroys the lot. Nothing outlives the read, and a pool with
+ * none in flight goes at once, as before.
  */
 export class KeepPool {
   private readonly textures = new Map<string, GPUTexture[]>();
   private readonly taken = new Map<string, number>();
   private readonly buffers = new Map<GPUTexture, GPUBuffer>();
   private readonly groups = new Map<GPUTexture, { src: GPUTexture; pipe: GPUComputePipeline; group: GPUBindGroup }[]>();
+  /**
+   * Reads whose maps are not back yet. The ring asks for one at a time, and
+   * must: a second would copy into buffers the first is mapping, and fail.
+   * Counted all the same, so that one failing never takes the scratch from
+   * under the other.
+   */
+  private reading = 0;
+  /** A read failed: the scratch may be a lost device's, or still mapped, so it goes with the last read and the next keep makes its own. */
+  private spoilt = false;
+  /** The solver has gone: nothing new is read, and the scratch goes with the last read. */
+  private gone = false;
   /** `owner` is the solver's disposer (structural, so this module loads without kit, which reads GPU constants as it loads). */
-  constructor(private readonly device: GPUDevice, private readonly owner: { track<T extends { destroy(): void }>(o: T): T; release(o: { destroy(): void }): void }) {}
+  constructor(private readonly device: GPUDevice, owner: { track<T extends { destroy(): void }>(o: T): T }) { owner.track(this); }
+
+  /** A read of the scratch starts; false when the solver has gone, and there is nothing left to read. */
+  reads(): boolean { if (this.gone) return false; this.reading++; return true; }
+
+  /** That read is over, whichever way; the last one out of a gone solver's pool, or a spoilt one, lets the scratch go. */
+  readDone(): void { this.reading--; if ((this.gone || this.spoilt) && this.reading === 0) this.forget(); }
+
+  /** This read failed; called before its `readDone`. */
+  spoil(): void { this.spoilt = true; }
+
+  /** The solver goes (its disposer's call): the scratch with it, or with the read in flight. */
+  destroy(): void { this.gone = true; if (this.reading === 0) this.forget(); }
 
   /** A keep starts: every scratch is free again. */
   begin(): void { this.taken.clear(); }
@@ -142,7 +180,7 @@ export class KeepPool {
     this.taken.set(kind, k + 1);
     const list = this.textures.get(kind) ?? [];
     this.textures.set(kind, list);
-    if (!list[k]) list[k] = this.owner.track(this.device.createTexture({ label: `kept ${format} ${w} ${k}`, size: [w, h], format, usage }));
+    if (!list[k]) list[k] = this.device.createTexture({ label: `kept ${format} ${w} ${k}`, size: [w, h], format, usage });
     return list[k];
   }
 
@@ -150,8 +188,8 @@ export class KeepPool {
   buffer(tex: GPUTexture, size: number): GPUBuffer {
     let b = this.buffers.get(tex);
     if (!b || b.size !== size) {
-      if (b) this.owner.release(b);
-      b = this.owner.track(this.device.createBuffer({ label: `kept read ${tex.label}`, size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }));
+      b?.destroy();
+      b = this.device.createBuffer({ label: `kept read ${tex.label}`, size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
       this.buffers.set(tex, b);
     }
     return b;
@@ -173,10 +211,11 @@ export class KeepPool {
   /** Whether a texture is scratch (so a carry must not destroy it). */
   holds(tex: GPUTexture): boolean { for (const l of this.textures.values()) if (l.includes(tex)) return true; return false; }
 
-  /** A map that failed (the device going): forget everything, so no later keep reads a destroyed buffer. */
-  forget(): void {
-    for (const b of this.buffers.values()) this.owner.release(b);
-    for (const l of this.textures.values()) for (const t of l) this.owner.release(t);
+  /** Destroy the scratch and forget it: the solver gone, or a read that failed (the device going), so no later keep reads a destroyed buffer. */
+  private forget(): void {
+    this.spoilt = false;
+    for (const b of this.buffers.values()) b.destroy();
+    for (const l of this.textures.values()) for (const t of l) t.destroy();
     this.buffers.clear(); this.textures.clear(); this.groups.clear(); this.taken.clear();
   }
 }
@@ -214,7 +253,9 @@ export function keepSmall(
 /**
  * The carry's fields copied into plain memory, and the carry let go. Null
  * when the device went while the copies were in flight (a map that never
- * resolves is a lost device's: the caller keeps what it had).
+ * resolves is a lost device's: the caller keeps what it had), or when the
+ * solver had already gone before the read began. A solver that goes during
+ * the read does not cost the moment (KeepPool, PLAN 54r-1n-k).
  *
  * `take`, when given, hands back plain memory the caller no longer holds, of
  * the byte length asked, for a field to be copied into instead of a new
@@ -232,44 +273,52 @@ export function keepSmall(
  */
 export async function readKept(carry: FieldCarry, at: number, take?: (size: number) => ArrayBuffer | undefined): Promise<KeptLiquid | null> {
   const device = carry.device;
-  const enc = device.createCommandEncoder({ label: 'keep the liquid' });
+  if (carry.pool && !carry.pool.reads()) { carry.destroy(); return null; }
   const reads: { name: KeptName; tex: GPUTexture; buf: GPUBuffer; row: number }[] = [];
-  for (const name of KEPT_FIELDS) {
-    const tex = carry[name];
-    const bpp = tex ? TEXEL_BYTES[tex.format] : 0;
-    if (!tex || !bpp) continue;
-    const row = Math.ceil(tex.width * bpp / 256) * 256;
-    // A keep reads through the buffer its scratch texture owns (made once per solver); a move makes one and lets it go.
-    const buf = carry.pool?.holds(tex) ? carry.pool.buffer(tex, row * tex.height) : device.createBuffer({ label: `kept ${name}`, size: row * tex.height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-    enc.copyTextureToBuffer({ texture: tex }, { buffer: buf, bytesPerRow: row }, [tex.width, tex.height]);
-    reads.push({ name, tex, buf, row });
-  }
-  device.queue.submit([enc.finish()]);
-  const scalars: KeptScalars = {
-    mixBeads: carry.mixBeads, oilPoured: carry.oilPoured, soapPoured: carry.soapPoured, oilSigma: carry.oilSigma, oilNuPoured: carry.oilNuPoured, oilRhoPoured: carry.oilRhoPoured,
-    speciesPoured: carry.speciesPoured ? { ...carry.speciesPoured } : null, reagentLive: carry.reagentLive,
-  };
   try {
-    await Promise.all(reads.map((r) => r.buf.mapAsync(GPUMapMode.READ)));
-  } catch {
+    const enc = device.createCommandEncoder({ label: 'keep the liquid' });
+    for (const name of KEPT_FIELDS) {
+      const tex = carry[name];
+      const bpp = tex ? TEXEL_BYTES[tex.format] : 0;
+      if (!tex || !bpp) continue;
+      const row = Math.ceil(tex.width * bpp / 256) * 256;
+      // A keep reads through the buffer its scratch texture owns (made once per solver); a move makes one and lets it go.
+      const buf = carry.pool?.holds(tex) ? carry.pool.buffer(tex, row * tex.height) : device.createBuffer({ label: `kept ${name}`, size: row * tex.height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      reads.push({ name, tex, buf, row });
+      enc.copyTextureToBuffer({ texture: tex }, { buffer: buf, bytesPerRow: row }, [tex.width, tex.height]);
+    }
+    device.queue.submit([enc.finish()]);
+    const scalars: KeptScalars = {
+      mixBeads: carry.mixBeads, oilPoured: carry.oilPoured, soapPoured: carry.soapPoured, oilSigma: carry.oilSigma, oilNuPoured: carry.oilNuPoured, oilRhoPoured: carry.oilRhoPoured,
+      speciesPoured: carry.speciesPoured ? { ...carry.speciesPoured } : null, reagentLive: carry.reagentLive, airStood: carry.airStood,
+    };
+    try {
+      await Promise.all(reads.map((r) => r.buf.mapAsync(GPUMapMode.READ)));
+    } catch {
+      carry.pool?.spoil();
+      return null;
+    }
+    const kept: KeptLiquid = { n: carry.n, at, fields: {}, scalars, bytes: 0 };
+    for (const r of reads) {
+      const mapped = r.buf.getMappedRange();
+      const into = take?.(mapped.byteLength);
+      if (into) new Uint8Array(into).set(new Uint8Array(mapped));
+      const bytes = into ?? mapped.slice(0);
+      r.buf.unmap();
+      kept.fields[r.name] = { w: r.tex.width, h: r.tex.height, format: r.tex.format, row: r.row, bytes };
+      kept.bytes += bytes.byteLength;
+    }
+    return kept;
+  } catch (e) {
+    // Thrown part way (no memory for the copy, say): a buffer may still be mapped, so the next keep must not find it.
+    carry.pool?.spoil();
+    throw e;
+  } finally {
+    // Every way out counts the read out, or a gone solver's scratch would wait for it for ever.
     for (const r of reads) if (!carry.pool?.holds(r.tex)) r.buf.destroy();
-    carry.pool?.forget();
+    carry.pool?.readDone();
     carry.destroy();
-    return null;
   }
-  const kept: KeptLiquid = { n: carry.n, at, fields: {}, scalars, bytes: 0 };
-  for (const r of reads) {
-    const mapped = r.buf.getMappedRange();
-    const into = take?.(mapped.byteLength);
-    if (into) new Uint8Array(into).set(new Uint8Array(mapped));
-    const bytes = into ?? mapped.slice(0);
-    r.buf.unmap();
-    if (!carry.pool?.holds(r.tex)) r.buf.destroy();
-    kept.fields[r.name] = { w: r.tex.width, h: r.tex.height, format: r.tex.format, row: r.row, bytes };
-    kept.bytes += bytes.byteLength;
-  }
-  carry.destroy();
-  return kept;
 }
 
 /**

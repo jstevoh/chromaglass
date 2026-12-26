@@ -795,6 +795,11 @@ export class BassPress {
   /** The depth the glass is down now, each disc's amount as `squishDisc` takes it. */
   depth = 0;
 
+  /** Whether this hand is currently down at rounded cell `(x, y)` and radius `r`. */
+  atSame(x: number, y: number, r: number): boolean {
+    return this.hasAt && this.depth > 0 && this.atX === x && this.atY === y && this.atR === r;
+  }
+
   /**
    * `bowl` (a thin gap whose solver lays a press's bowl at its own cells,
    * PLAN 18a-15): the hand's bowl laid there, not on the 192² grid, whose

@@ -426,8 +426,11 @@ public enum ShowMode {
             return Line("wall", "The projector is copying this screen: see the Projector menu", fine: false)
         }
         let state = WallScreens.State(attached: attached, show: show, pick: pick, before: [:])
+        if state.onlyScreen { return Line("wall", "The controls are on the only screen", fine: false) }
         guard let wall = state.wall else { return Line("wall", "No projector is plugged in", fine: false) }
-        if state.swapped { return Line("wall", "The controls are on the projector: see the Projector menu", fine: false) }
+        // Not `swapped` alone: with a second outside screen free the show is on that one, and
+        // the menu opens on its name with nothing wrong to say.
+        if state.desksOnProjector != nil, state.swapped { return Line("wall", "The controls are on the projector: see the Projector menu", fine: false) }
         let name = wall.label.isEmpty ? "Projector" : wall.label
         if WallScreens.faster(wall) != nil { return Line("wall", "\(name) is slow, \(wall.mode.said): see the Projector menu", fine: false) }
         return Line("wall", "\(name): \(wall.mode.said)")

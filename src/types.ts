@@ -2,6 +2,9 @@ import { VIDEO_SIGNAL_DEFAULTS, type VideoSignalSettings } from './typesVideo.ts
 import type { SceneMapping } from './typesCord.ts';
 import { CUT_DEFAULTS, type CutSettings } from './lib/cutGels.ts';
 import { SLIT_DEFAULTS, type SlitSettings } from './lib/slitScan.ts';
+import { FILM_DIAL_DEFAULTS, type FilmDialSettings } from './lib/filmDials.ts';
+import { BUBBLE_DIAL_DEFAULTS, type BubbleDialSettings } from './lib/bubbleDials.ts';
+import { SOAP_FILM_DIAL_DEFAULTS, type SoapFilmDialSettings } from './lib/soapFilmDials.ts';
 import { LOOK_BUILD_DEFAULTS, type LookBuildSettings } from './lib/lookBuild.ts';
 
 export const BLEND_MODES = ['screen', 'lighter', 'exclusion', 'multiply', 'overlay', 'filter'] as const;
@@ -291,7 +294,7 @@ export type CordMaster = 'audioImpact' | 'kickBloom';
  * it. Absent on every other cord.
  */
 /** The music's hands, by what each did (lib/musicCords.ts); the list is what a file may name. */
-export const MUSIC_ROLES = ['pulse', 'heat', 'press', 'bloom', 'stream', 'swell', 'bottle', 'dose'] as const;
+export const MUSIC_ROLES = ['pulse', 'heat', 'press', 'bloom', 'stream', 'swell', 'bottle', 'dose', 'spin'] as const;
 export type MusicRole = typeof MUSIC_ROLES[number];
 
 /**
@@ -304,7 +307,7 @@ export type CordMode = 'follow' | 'gate';
 export type { SceneMapping } from './typesCord.ts';
 
 /** With Cut Gels', the slit-scan camera's (lib/cutGels.ts, lib/slitScan.ts, PLAN 59-20) and the video signal's, each kept beside what it shapes. */
-export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSignalSettings, LookBuildSettings {
+export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSignalSettings, LookBuildSettings, BubbleDialSettings, FilmDialSettings, SoapFilmDialSettings {
   // Sound Settings
   sensitivity: number;
   bassBoost: number;
@@ -613,14 +616,6 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
     plate. 0 is the plate as it was: one dye, blending across every edge.
   */
   oilBodies: number;
-  /**
-    Film Hold: the water film between two drops of oil pushes back as it
-    thins (the disjoining pressure soap gives a film), so drops crowd edge to
-    edge and sit inside one another without merging, until something presses
-    harder than the film holds. Needs Oil Tension. 0 is the plate as it was:
-    two drops merge the moment their edges meet.
-  */
-  filmHold: number;
   /**
     Oil Weight (PLAN 27f-9c): the oil's density against the water when cold,
     −1 to 1. Below 0 it is lighter and floats up a standing plate (−0.05 is
@@ -959,7 +954,7 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   /** The projector's focal plane across the gap (PLAN 18e): 0.5 is sharp in-focus, defocus shifts Becke lines. */
   projectorFocus?: number;
   lacing: number;             // pale filaments along a colour boundary, width set by the strain across it
-  bubbles: number;            // trapped-air bubbles: how many the plate carries (0 = none; a few go a long way); they leave by the rim and merges, never a clock
+  bubbles: number;            // trapped-air bubbles: how many the plate carries (0 none; to 0.3 a few tiny, sim/lookAir.ts); they leave by the rim and merges, never a clock
   /** How fast trapped air dissolves into the liquid (PLAN 38b-2): 0 is nature's rate, nil on a show's clock; up, Henry's law with air's diffusivity scaled 1e6 to 1e11 times, very gentle to very extreme, the small bubbles melting first (lib/bubbles.ts meltFactor). */
   bubbleMelt?: number;
   plateRock: number;          // a hand tips the dish on the one and three, the heavier colour running downhill each way (lib/plateRock.ts)
@@ -974,6 +969,7 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    */
   frameSway?: number;
   lumia: number;              // a Wilfred lumia layer: lamps thrown off slowly turning bent metal (lib/lumia.ts), under the dye (or over it, by the Mixer's order), no beat, no dye
+  lumiaSpeed: number;         // the pace the lumia's metal turns and flexes at, times its own (lib/lumia.ts LUMIA_RATE): 1 as it was built, 0 held still
   chemistry: number;          // a reaction-diffusion field grows patterns that deposit dye — Boyle's bench, not a clock face
   chemistryPattern: number;
   chemistryWidth: number;
@@ -1092,6 +1088,18 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    */
   kickGlass?: boolean;
   /**
+   * Opening Variety (PLAN 59-55, sim/openingPicture.ts): how differently the
+   * look's opening picture is set down each time it is laid, 0 to 1. The
+   * picture slides, grows or shrinks, bends and swells a little, drawn from
+   * tonight's seed. 0 is the lay as it was: the same composition every night.
+   */
+  openingVariety?: number;
+  /**
+   * Same Opening (PLAN 59-55, lib/openingSame.ts): the look opens on the same
+   * picture every time, whatever tonight's seed is. Off: each night's own.
+   */
+  openingSame?: boolean;
+  /**
    * Kick Bloom: how far each kick throws a ring of dye outward from the bass
    * spot, and the little push on each droplet. 1 is the ring every look has
    * always had; 0 is none. It is the kick's visible outward pulse, apart from
@@ -1150,6 +1158,7 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   camera: number;             // the camera pass as a whole (0 = off): refraction, depth of field, bloom, chromatic aberration, the sensor's roll-off
   lensType: number;           // Lens Type index into LENS_TYPE_IDS (`lib/lensUi.ts`, 0 = 'classic' keeping today's projector and camera pixels bit for bit, PLAN 31f-4)
   lensOwn: string;            // an own Lens Type (Pro, PLAN 31f-5): its `*.lenses.json` entry as compact JSON, drawn in place of the built-in lensType; '' = none (`lib/lensFile.ts`)
+  cameraShutter: number;      // Shutter: how long the camera's shutter is open, seconds (0 = off, today's picture bit for bit; 1/48 a film camera's; up to 2), PLAN 52-9b
   lensFNumber: number;        // explicit f-number override (0 = use the chosen Lens Type's nominal f-number; 0..22)
   lensDistortion: number;     // radial Brown–Conrady distortion scale (0 = rectilinear, 1 = real lens glass, up to 3x past real)
   lensDispersion: number;     // glass Abbe dispersion scale (0 = achromatic, 1 = real glass, up to 3x past real)
@@ -1167,8 +1176,6 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   soapFilmRate: number;       // the film's seconds per show second: how fast it drains, swirls and is drawn again (32d)
   soapFilmAngle: number;      // degrees from straight on that the film is seen at: every band moves to a thicker film (32d)
   soapFilmTilt: number;       // the frame's tilt from flat, degrees: 90 hangs it (gravity along the film is g sin of it, 32h)
-  soapFilmLamp: number;       // the lamp on the film, in times the plate's own light: 1 is the film in the plate's light alone; past it the iris closes for the film and the plate behind dims (soapLampGains, 59-50)
-  soapFilmThin: number;       // nanometres thinner the film is drawn, 0 to 300: the first, strongest orders of colour in place of the pale high ones (freshFilm, 59-50)
   glow: number;               // the water's bioluminescence, 0 (off) to 2: blue light where a stroke shears it past a threshold, tiring as it is spent (PLAN 48c)
   glowShear: number;          // the shear stress threshold, in millipascals (0.03 Pa = 30/s in seawater): lower and a gentle stir lights, higher and only a hard stroke does, and thicker liquids stress more (48c, 48c-2)
   glowRecharge: number;       // seconds the organisms take to refill their light once they have flashed (48c)
@@ -1182,6 +1189,7 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   raysLamp: number;           // the rays' lamp: 0 bright field, 1 dark field (only bent light reaches the lens), 2 dark field under azure and rose gels
   darkField: number;          // the lamp moved from the bulb to a ring outside the lens's pupil, 0 (bright field) to 1: level liquid goes black and only bent light (rims, borders, fronts) reaches the wall (47b)
   meniscus: number;           // a drop's edge as the half-round wall it is in the gap, half the gap wide: 0 the phase field's outline (every look before 47b-7), 1 the real wall, so two cells pressed together are two curved lenses back to back with a clear core (the foam's Plateau borders)
+  foamCoarsen: number;        // a foam ageing as a real one: gas passes through the films from the cells at higher pressure, so few-sided cells shrink away and the rest grow (von Neumann's law, a wet foam's), 0 off (53-21)
   foamOptics: number;         // a foam drawn by its own light, 0 (off) to 1: each bubble's cap a curved film mirroring a macro ring light and the borders round it, each border a liquid meniscus bending the dark-field ring into two lines (47b-12, wgsl/plateFoam.ts)
   waxGlow: number;            // Wax Glow (PLAN 59-37, gpu/wgsl/plate/wax.ts): the oil lit as a lava lamp's wax, a cloudy body, and how bright the bulb under it is, 0 off
   foamBorder: number;         // the foam's Plateau radius, 0 to 1 (6% of the plate): how wet the foam is, how far each bubble's corners are rounded and how wide its glassy borders stand
@@ -1302,6 +1310,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   feedbackGlassTurn: 0,
   feedbackEdge: 0,
   ...VIDEO_SIGNAL_DEFAULTS,  // off (typesVideo.ts)
+  ...FILM_DIAL_DEFAULTS,     // off (lib/filmDials.ts)
+  ...BUBBLE_DIAL_DEFAULTS,   // off (lib/bubbleDials.ts)
   ...LOOK_BUILD_DEFAULTS,    // the look's own (lib/lookBuild.ts)
   /*
     Keep, until the boundary can be trusted. This was 'preset', and the owner
@@ -1366,7 +1376,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
     square of the distance from the middle, h(r) = h0 + r²/2·(1/R_t − 1/R_b)
     (PLAN 42a), and the shop's glasses are never one radius: a top glass a
     little flatter than the bottom one leaves the liquid pooled in the middle
-    and the two glasses nearly touching at the rim. `gapRest` already draws
+    and the two glasses nearly touching at the rim. `squeezeUpdate` already draws
     that r², so the shape needs no new code, only a real amount of it.
 
     Why 0.5. The gap moves GAP_REST·curve either side of the cover's mean,
@@ -1554,6 +1564,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   hueJourney: 3,
   beatSqueeze: 0.0,
   kickGlass: false,           // the kick a fingertip on the rhythm sheet, as every look had it
+  openingVariety: 0,          // the opening laid where the code has it; a built-in look takes OPENING_VARIETY (presetsOpening.ts)
+  openingSame: false,         // each night its own opening
   kickBloom: 1,               // the ring each kick has always thrown
   melodyWalk: 0,              // off: no note lays a drop, as every look had it
   beatAccent: 0,            // off: every kick pressed alike, as every look had it
@@ -1573,6 +1585,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   camera: 0,
   lensType: 0,              // Classic overhead / today's camera: bit-for-bit identical to before Lens Type existed (PLAN 31f-4)
   lensOwn: '',              // no own lens: the built-in Lens Type draws, as before 31f-5
+  cameraShutter: 0,         // Off: every frame is an instant, as before the shutter (PLAN 52-9b)
   lensFNumber: 0,           // Nominal: uses the chosen Lens Type's own f-number (and Aperture in camera)
   lensDistortion: 1,        // 1x the lens's real distortion (no-op on Classic)
   lensDispersion: 1,        // 1x the glass's real Abbe dispersion (no-op on Classic)
@@ -1590,8 +1603,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   soapFilmRate: 1,
   soapFilmAngle: 0,
   soapFilmTilt: 90,
-  soapFilmLamp: 1,          // no lamp of its own: the film every look was made with
-  soapFilmThin: 0,          // drawn at its full thickness
+  ...SOAP_FILM_DIAL_DEFAULTS, // no lamp, no stretch, full thickness (lib/soapFilmDials.ts)
   glow: 0,                  // the water is dark: every look but the ones that glow
   glowShear: 30,
   glowRecharge: 8,
@@ -1605,6 +1617,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   raysLamp: 0,              // bright field: dark field drops the dye's colour (lib/rays.ts, RAY_LAMP_DEFAULT)
   darkField: 0,
   meniscus: 0,
+  foamCoarsen: 0,
   foamOptics: 0,
   waxGlow: 0,
   foamBorder: 0.5,
@@ -1640,6 +1653,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   vortexHueA: 325,          // pink and cyan, as the preview the owner approved (12-05)
   vortexHueB: 190,
   lumia: 0,
+  lumiaSpeed: 1,
   chemistry: 0,
   chemistryPattern: 0,
   chemistryWidth: 0.5,

@@ -74,8 +74,26 @@ export const withBand = page => page.addInitScript(() => { try { sessionStorage.
  * that adds `engine=worker` to its own query needs nothing more. On the worker
  * path the engine's worker is waited for first, inside `limit`, because it is
  * made a little after the page's own load.
+ *
+ * `slowest` is for a caller whose plate is slower than the polls (PLAN
+ * 50c-2i). dyeprobe read Clock Glass on a grid of 768, whose solver step is
+ * 250 to 400 ms of the Air's GPU on the page and in the worker alike (50c-2q),
+ * and there that plate drew 1.59 frames a second in its worker, evenly, the
+ * longest gap 1.3 s. (Live it now reads a grid of 384, which keeps up; its
+ * renders still ask for 768.) Two polls in three saw no new
+ * beat, so nine in a row never rose, and the probe waited its 45 s and warned
+ * that its readings "may be blind" when nothing was wrong with them (the
+ * render of PLAN 12-tv-loops-5u-e, longest gap 0.8 s, was the same). Such a
+ * caller says the longest time in seconds between two beats it still calls
+ * running; steady is then nine beats seen, none further than that after the
+ * one before, and the last no longer ago than that, so a plate that stops is
+ * still refused. It is asked for and not the rule for everyone, because the
+ * callers that film want a plate that keeps up, and one at a frame and a half
+ * a second is no film: for them "never beat steadily" is the right word.
+ * `every` in the answer is the seconds between two beats over those nine, for
+ * the caller to print.
  */
-export async function untilRunning(target, { limit = 45000, settle = 11000 } = {}) {
+export async function untilRunning(target, { limit = 45000, settle = 11000, slowest = null } = {}) {
   const side = engineSideOf(target);
   const t0 = Date.now();
   if (side.worker && !(await side.ready(limit).then(() => true, () => false))) return { ok: false, waited: (Date.now() - t0) / 1000, gap: 0, why: 'no engine worker' };
@@ -86,22 +104,30 @@ export async function untilRunning(target, { limit = 45000, settle = 11000 } = {
   // start, so a late worker is not made to settle again from zero.
   const spent = Date.now() - t0;
   const left = Math.max(2500, limit - spent), settleLeft = Math.max(0, settle - spent);
-  const r = await side.evaluate(async ({ limit, settle }) => {
+  const r = await side.evaluate(async ({ limit, settle, slowest }) => {
     const t0 = performance.now();
     const beats = () => window.chromaglassDebug?.()?.crash?.beats?.() ?? null;
     const seen = [];
     let last = null, lastAt = t0, gap = 0;
-    const steady = () => seen.length >= 9 && seen.slice(-9).every((b, i, r) => i === 0 || (b !== null && r[i - 1] !== null && b > r[i - 1]));
+    // The polls that saw a new beat, with when: what `slowest` is judged on.
+    const rises = [];
+    const beating = () => rises.length >= 9 && performance.now() - lastAt <= slowest * 1000
+      && rises.slice(-9).every((b, i, r) => i === 0 || b.at - r[i - 1].at <= slowest * 1000);
+    const steady = () => slowest !== null ? beating() : seen.length >= 9 && seen.slice(-9).every((b, i, r) => i === 0 || (b !== null && r[i - 1] !== null && b > r[i - 1]));
     const done = () => steady() && (gap >= 3 || performance.now() - t0 >= settle);
     while (!done() && performance.now() - t0 < limit) {
       const b = beats(), now = performance.now();
-      if (b !== null && b !== last) { gap = Math.max(gap, (now - lastAt) / 1000); last = b; lastAt = now; }
+      // A count that falls is a plate made anew, or a stand-in going back and forth: what was seen before it says nothing of this one.
+      if (b !== null && last !== null && b < last) rises.length = 0;
+      if (b !== null && b !== last) { gap = Math.max(gap, (now - lastAt) / 1000); last = b; lastAt = now; rises.push({ n: b, at: now }); }
       seen.push(b);
       if (!done()) await new Promise((r) => setTimeout(r, 250));
     }
     gap = Math.max(gap, (performance.now() - lastAt) / 1000 * (steady() ? 0 : 1));
-    return { ok: done(), waited: (performance.now() - t0) / 1000, gap };
-  }, { limit: left, settle: settleLeft });
+    const lately = rises.slice(-9), first = lately[0], final = lately[lately.length - 1];
+    const every = lately.length > 1 ? (final.at - first.at) / 1000 / (final.n - first.n) : null;
+    return { ok: done(), waited: (performance.now() - t0) / 1000, gap, every };
+  }, { limit: left, settle: settleLeft, slowest });
   return { ...r, waited: (Date.now() - t0) / 1000 };
 }
 

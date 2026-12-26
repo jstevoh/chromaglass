@@ -53,10 +53,27 @@
     picture or a turn of it crosses the nearest eye at the angular speed it
     had from two widths back.
 
-  What is not touched: a hand. The Press tool's palm, a flick of the dish, a
-  hand turning it. Those are the performer's own act, made while looking at
-  the wall, and small already; whether they should follow the room too is
-  the owner's call (the plan log's Found).
+  - The hand's own Press takes the same share of its palm (PLAN 59-57b):
+    the Press tool's three discs (sim/pressLay.ts `handPress`) and the press
+    a phone, a pad or the room sends (engine/gesture.ts) are s as wide, at
+    the depth and the rate the hand gave. A flick of the dish adds s of its
+    spin (engine/inbox.ts `flickSpin`), as the motor it tops up runs at s.
+  - Plate Rock tips the dish to s of its slope (PLAN 59-57c; lib/plateRock.ts
+    `rockSwing`): a tilt slides the whole film one way at a speed that goes
+    as sinθ, so it is the sine of the tilt that is s of Far's, taken after
+    the 70° cap (28° at Middle and 13.6° at Close when the dial is past
+    real), and the slide is s of Far's at every dial.
+  - Bass Press, the bass's hand on a Press cord's area, is s as wide
+    (PLAN 59-57c; engine/frame/stepMusic.ts), at the depth the bass asks.
+  - A held tip, the phone's or the Tilt knobs', is s of its slope (PLAN
+    59-57g; lib/handTilt.ts `tipPlate`). It is the player's own, but it
+    slides every pool the same way for as long as it is held, and in a
+    second changes about as much of the picture as the beat's press does.
+
+  What is not touched: a hand holding the dish on the Spin tool, which turns
+  it exactly as far as the finger goes and would feel broken if it did not;
+  and what happens at one place and not to the whole picture, a drop's
+  crater, a bubble's squeeze, an act's burst of light.
 
   A number, not three names, so a MIDI knob can ride it and so a room between
   two steps has a setting: s = 2^-v for v from 0 (Far) to 2 (Close), which

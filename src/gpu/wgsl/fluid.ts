@@ -3,7 +3,6 @@
 import { SPLAT_KERNELS } from './fluid/splats';
 import { MIX_POUR_KERNELS } from './fluid/mixPour';
 import { GAP_KERNELS } from './fluid/gap';
-import { macCormackAirKernel } from './fluid/macCormackAir';
 import { PHASE_KERNELS } from './fluid/phase';
 import { DROP_DYE_KERNELS } from './fluid/dropDye';
 import { PHASE_FORCE_KERNELS } from './fluid/phaseForces';
@@ -14,6 +13,7 @@ import { ACROSS, CARRY_KERNELS } from './fluid/carry';
 import { FORCE_KERNELS } from './fluid/forces';
 import { MARANGONI_KERNELS } from './fluid/marangoni';
 import { OIL_KERNELS } from './fluid/oil';
+import { OIL_DYE_CARRY_KERNELS } from './fluid/oilDyeCarry';
 import { OIL_PHASE_KERNELS } from './fluid/oilPhase';
 import { CAPILLARY_KERNELS } from './fluid/capillary';
 import { CAP_FACE_KERNELS } from './fluid/capFace';
@@ -30,12 +30,16 @@ import { GARDEN_KERNELS } from './fluid/garden';
 import { WET_KERNELS } from './fluid/wet';
 import { LAYER_KERNELS } from './fluid/layer';
 import { FILM_DRAIN_KERNELS } from './fluid/filmDrain';
+import { FOAM_GAS_KERNELS } from './fluid/foamGas';
 import { TROUGH_BEAD_KERNELS } from './fluid/bead';
-import { SPLIT_KERNELS, monomorph, perShare } from './fluid/split';
+import { SPLIT_KERNELS, monomorph } from './fluid/split';
 import { CARRY_CLAMPED, HELD_DONOR_ANY, HELD_DONOR_LIQUID, HELD_KEPT, HELD_WGSL, heldOutflow, heldWith, keptFaces, pressedFaces } from './fluid/held';
 import { HEAD, NOISE_WGSL, PACKED, PREBUILT_FACE, THIN_FACE, W, prebuiltFaces } from './fluid/shared';
 import { thinGapKernels } from './thinGap';
-import { LIQUID_LEAST, airDonorFns, airLiquidAt, airMixed } from './fluid/airCarry';
+import { LIQUID_LEAST, airDonorFns, airHalfStored, airLiquidAt, airMixed } from './fluid/airCarry';
+import { AIR_LEVELS } from './fluid/airLevels';
+import { AIR_GIVE_KEPT } from './fluid/airGiveKept';
+import { airDonorStart, airDonorStep } from './fluid/airDonor';
 import { filmKernels } from './film';
 import { slumpKernels } from './slump';
 export { SIM_STRUCT, NOISE_WGSL } from './fluid/shared';
@@ -56,12 +60,12 @@ export const KERNELS: Record<string, string> = {
   ...PRESSURE_KERNELS,
   ...MG_TAIL_KERNELS,
   ...CARRY_KERNELS,
-  macCormackAir: macCormackAirKernel(CARRY_KERNELS.macCormack),
   ...FORCE_KERNELS,
   // Before OIL_KERNELS so soapheap.mjs's frozen old oil.ts fixture still
   // overrides marangoniFlux during its line-4 control run.
   ...MARANGONI_KERNELS,
   ...OIL_KERNELS,
+  ...OIL_DYE_CARRY_KERNELS,
   ...OIL_PHASE_KERNELS,
   ...CAPILLARY_KERNELS,
   ...CAP_FACE_KERNELS,
@@ -87,6 +91,8 @@ export const KERNELS: Record<string, string> = {
   ...LAYER_KERNELS,
   // Reynolds film drainage clock for touching oil drops (PLAN 47z-3 / 28k-2): see wgsl/fluid/filmDrain.ts.
   ...FILM_DRAIN_KERNELS,
+  // A foam's gas through its films (Foam Coarsening, PLAN 53-21).
+  ...FOAM_GAS_KERNELS,
   ...TROUGH_BEAD_KERNELS,
   // The dye's two liquids' shares through the faces in one pass (PLAN 38w-33): see wgsl/fluid/split.ts.
   ...SPLIT_KERNELS,
@@ -207,25 +213,32 @@ function cornered(src: string, name: string): string {
   never more than it holds and receives, so nothing is made and nothing
   floored, every amount kept.
 
-  What comes in it counts at the least it can be, so a cell never hands on
-  colour it has not received. The neighbour's own C needs its neighbours',
-  and theirs, as far as the liquid runs through the air in a substep, which
-  is the bubble's width: so a neighbour with air is counted at what it holds
-  mixed with what its own neighbours hold over their room (airGive, a pass
-  before each substep, writes each cell's 1/room and the shares its faces
-  bring in), which is never more than it hands on, since each further ring
-  only adds. Two rings deep: the lab's whole bubble keeps 3.3% of the pool's
-  colour under it, a moving one 4.8% and a growing one 1.0% (one ring kept
-  6.5% and 7.4%), every total to the hundredth of a percent, where main
-  deleted 2.6–6.4% of the colour and painted a ring. The rest was the flow
-  through the air itself; with the solve's air shut (15g-8d) the lab at 128²
-  keeps 0.6% under a whole bubble (airShed hands its dry core's leftover
-  to the rim), nothing under a moving or a growing one.
+  What comes in it counts at what each neighbour hands on, and that is the
+  same sum one cell further on: C_a = give_a (m_a + the sum over a's inflows
+  of in_k C_k), one equation a cell, all of them joined as far as the liquid
+  runs through the air in a substep, which is the bubble's width. That is
+  solved in its own passes before each carry (airDonor.ts, which says how),
+  from airGive's 1/room and the shares each cell's faces bring in, and the
+  carry reads C. Each turn of the solve only adds, so wherever it stops a
+  cell has been handed no colour it did not receive.
+
+  It used to be counted two cells deep: a neighbour with air at what it
+  holds mixed with what its own neighbours hold. That is the same solve
+  stopped after two turns, short by whatever came from further in, and the
+  shortfall stayed where it was: the wide bubble (radius 0.08) kept 3.4% of
+  the pool's colour under it, a patch (airShed) handed the dry core's
+  leftover to the rim afterwards, so thirty steps after a pop the hole was
+  at 53% of the pool in places beside a rim at 109%, and the ring a
+  shrinking bubble freed came back 4% pale. Solved as deep as the bubble is
+  wide it keeps 0.2%, the popped hole reads 97% to 100.5%, the freed ring
+  100.1% to 100.8%, and the patch is gone (PLAN 15g-8f, 38h-16b, the lab at
+  128 squared, `npm run bubbleair`). Every total kept both ways.
+
   Counting what comes in at all it holds over its liquid instead kept 0.3%
   under a whole bubble but made 17% under a moving one, where the floor
   cells' concentrations run high. LIQUID_LEAST, the liquid a cell all air
   still holds (the film wetting the glass), only keeps a room from nothing
-  now: nothing divides by it. At 0.02 the two rings kept 3.5% and 5.7%.
+  now: nothing divides by it.
 */
 // LIQUID_LEAST and liquidAt (airLiquidAt) live in wgsl/fluid/airCarry.ts, which the oil's mix carry shares (PLAN 15g-8e).
 /** The shares of a cell crossing its faces this substep, for airGive. */
@@ -256,27 +269,49 @@ function airLiquid(src: string, name: string, frac: string): string {
   // The pair carry reads either of its two textures through one mx(t, …).
   const t = src.match(outA)![2];
   // A texture for the pair; the split carry's share index (wgsl/fluid/split.ts), whatever type its mx takes.
-  const tParam = t ? `t: ${src.match(/fn mx\(t: ([^,]+),/)?.[1] ?? 'texture_2d<f32>'}, ` : '';
+  const type = src.match(/fn mx\(t: ([^,]+),/)?.[1] ?? 'texture_2d<f32>';
+  const kind = !t ? 'plain' : type.startsWith('texture') ? 'pair' : 'split';
+  const d = kind === 'pair' ? 'don, ' : t;
   const liquid = `@group(0) @binding(${last + 1}) var airWas: texture_2d<f32>;
 @group(0) @binding(${last + 2}) var airNow: texture_2d<f32>;
-@group(0) @binding(${last + 3}) var airGive: texture_2d<f32>;
-@group(0) @binding(${last + 4}) var airIn: texture_2d<f32>;
+@group(0) @binding(${last + 3}) var airDon: texture_2d<f32>;
+${t ? `@group(0) @binding(${last + 4}) var airDon2: texture_2d<f32>;` : ''}
 ${airLiquidAt(frac)}
-${airDonorFns(t, tParam)}
+${airDonorFns(kind)}
 `;
   // A held carry's donor with air in it keeps the air's own bound (wgsl/fluid/held.ts).
-  return (src.slice(0, at) + liquid + src.slice(at))
+  const carry = (src.slice(0, at) + liquid + src.slice(at))
     .replace(HELD_DONOR_ANY, HELD_DONOR_LIQUID)
     .replace(outA, `let la = liquidAt(a, n);
     let lb = liquidAt(b, n);
     if (la >= 1.0 && lb >= 1.0) { return c * ($1 + 0.5 * (1.0 - c) * s$3); }
     if (la >= 1.0) { return c * $1; }
-    return c * airDonor(${t}a, n);`)
+    return c * airDonor(${d}a, n);`)
     .replace(outB, `let la = liquidAt(a, n);
   let lb = liquidAt(b, n);
   if (la >= 1.0 && lb >= 1.0) { return c * ($1 - 0.5 * (1.0 + c) * s$2); }
   if (lb >= 1.0) { return c * $1; }
-  return c * airDonor(${t}b, n);`);
+  return c * airDonor(${d}b, n);`);
+  return kind === 'pair' ? pairDonors(carry, name) : carry;
+}
+/**
+ * The pair carry's one flux serves both of its textures, so each call hands it the donor solved
+ * for the texture it reads (wgsl/fluid/airDonor.ts).
+ */
+function pairDonors(src: string, name: string): string {
+  const T = 'texture_2d<f32>';
+  let out = src;
+  for (const [from, to] of [
+    [`fn flux(t: ${T}, `, `fn flux(t: ${T}, don: ${T}, `],
+    [`fn held(t: ${T}, `, `fn held(t: ${T}, don: ${T}, `],
+    ['flux(t, a, e, c, n)', 'flux(t, don, a, e, c, n)'],
+    ['held(src, ', 'held(src, airDon, '],
+    ['held(src2, ', 'held(src2, airDon2, '],
+  ]) {
+    if (!out.includes(from)) { throw new Error(`${name} cannot take the pair's donors: ${from} moved`); }
+    out = out.replaceAll(from, to);
+  }
+  return out;
 }
 /*
   airGive: one over what a cell with air in it divides its liquid's amount
@@ -325,86 +360,14 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   textureStore(inflow, p, max(-o, vec4f(0.0)));
 }`;
 }
-/*
-  airShed: what a bubble's dry core still holds above its film, handed to the
-  liquid at its rim (PLAN 15g-8d). Once the air stands whole in a cell the
-  thin solve gives it no mobility (hsPrep), so nothing crosses its faces and
-  what it holds stays there until the air leaves. A bubble put down whole in
-  one step pushes the liquid of its middle out through cells that are
-  emptying too, and the donor rule above counts what comes in at the least it
-  can be, so the cells round the middle went dry with 4–6% of the pool's
-  colour (the lab, a bubble of radius 6 cells) that their liquid should have
-  taken out with it: a ring 15% bright where it popped, a streak behind it
-  where it moved off. That colour was on its way out to the rim, and the rim
-  is where it goes: a dry cell beside liquid keeps its film's share
-  (LIQUID_LEAST of the liquid beside it) and hands the rest in equal parts to
-  the cells beside it with liquid in them. A gather, each cell adding what its
-  dry neighbours shed by the same sums they take it off by, so nothing is made
-  or lost. A dry cell with no liquid beside it keeps what it has until the rim
-  reaches it. A.a.y is the air's room (bubbleClear), as the carries'.
-*/
-KERNELS.airShed = `${HEAD}
-@group(0) @binding(2) var src: texture_2d<f32>;
-@group(0) @binding(3) var airWas: texture_2d<f32>;
-@group(0) @binding(4) var airNow: texture_2d<f32>;
-@group(0) @binding(5) var dst: texture_storage_2d<DYE_FORMAT, write>;
-fn inside(q: vec2i, n: i32) -> bool { return q.x >= 0 && q.y >= 0 && q.x < n && q.y < n; }
-fn airOf(t: texture_2d<f32>, q: vec2i) -> f32 { return clamp(textureLoad(t, q, 0).r, 0.0, 1.0); }
-// Dry as the solve has it: the air standing through the step fills the cell (hsPrep's standingLiquid).
-fn dry(q: vec2i, n: i32) -> bool {
-  return inside(q, n) && 1.0 - A.a.y * min(airOf(airWas, q), airOf(airNow, q)) <= 0.0;
-}
-const SHED = array<vec2i, 4>(vec2i(1, 0), vec2i(-1, 0), vec2i(0, 1), vec2i(0, -1));
-fn wetBeside(q: vec2i, n: i32) -> f32 {
-  var w = 0.0;
-  for (var k = 0; k < 4; k++) { let r = q + SHED[k]; if (inside(r, n) && !dry(r, n)) { w += 1.0; } }
-  return w;
-}
-// Dry cells beside q that have liquid beside them: where a dry cell one further in sheds.
-fn relaysBeside(q: vec2i, n: i32) -> f32 {
-  var w = 0.0;
-  for (var k = 0; k < 4; k++) { let r = q + SHED[k]; if (dry(r, n) && wetBeside(r, n) > 0.0) { w += 1.0; } }
-  return w;
-}
-// What dry cell d sheds to each cell it sheds to: beside liquid, all but its
-// film's share, to each wet cell beside it; one further in, all it holds, to
-// each dry cell beside it that is beside liquid, which passes it on next step.
-fn shedOf(d: vec2i, n: i32) -> vec4f {
-  let wet = wetBeside(d, n);
-  if (wet == 0.0) {
-    let relays = relaysBeside(d, n);
-    return select(vec4f(0.0), textureLoad(src, d, 0) / relays, relays > 0.0);
-  }
-  var c = vec4f(0.0);
-  for (var k = 0; k < 4; k++) {
-    let q = d + SHED[k];
-    if (!inside(q, n) || dry(q, n)) { continue; }
-    c += textureLoad(src, q, 0) / max(1.0 - A.a.y * airOf(airNow, q), ${LIQUID_LEAST.toFixed(4)});
-  }
-  let keep = ${LIQUID_LEAST.toFixed(4)} * c / wet;
-  return max(textureLoad(src, d, 0) - keep, vec4f(0.0)) / wet;
-}
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (!inGrid(id)) { return; }
-  let p = vec2i(id.xy);
-  let n = i32(S.n);
-  var v = textureLoad(src, p, 0);
-  if (dry(p, n)) {
-    let wet = wetBeside(p, n);
-    v -= shedOf(p, n) * select(relaysBeside(p, n), wet, wet > 0.0);
-    // What the dry cells one further in hand this one, beside the liquid.
-    if (wet > 0.0) {
-      for (var k = 0; k < 4; k++) { let q = p + SHED[k]; if (dry(q, n) && wetBeside(q, n) == 0.0) { v += shedOf(q, n); } }
-    }
-  } else {
-    for (var k = 0; k < 4; k++) { let q = p + SHED[k]; if (dry(q, n) && wetBeside(q, n) > 0.0) { v += shedOf(q, n); } }
-  }
-  textureStore(dst, p, v);
-}`;
-// And for both of the dye's shares at once (PLAN 38w-33, wgsl/fluid/split.ts): airShed floors what a dry cell keeps, so each share sheds its own.
-KERNELS.airShedSplit = perShare(KERNELS.airShed, 'airShedSplit');
 KERNELS.airGiveSub = airGiveKernel(true);
 KERNELS.airGiveThin = airGiveKernel(false);
+// What a cell with air hands on, solved as deep as the bubble needs before each carry (wgsl/fluid/airDonor.ts).
+KERNELS.airDonorStart = airDonorStart(false);
+KERNELS.airDonorStartSplit = airDonorStart(true);
+KERNELS.airDonorSub = airDonorStep(true, false);
+KERNELS.airDonorSubSplit = airDonorStep(true, true);
+KERNELS.airDonorThin = airDonorStep(false, false);
 KERNELS.bodyAdvectSub = heldOutflow(prebuiltFaces(cornered(thinFaced(substepped('bodyAdvect'), 'bodyAdvectSub'), 'bodyAdvectSub'), 'bodyAdvectSub'), 'bodyAdvectSub');
 /*
   Each carry of amounts twice: as it was, which every step with no air on
@@ -704,6 +667,23 @@ fn lipIn(d: vec2i, t: vec2i, n: i32) -> f32 {
       mixGap's read-only h0 plane so it never races trough writes to mixGap's
       bead planes). Interior faces and the sealed bottle (A.a.x > 0.5) return
       immediately with zero extra reads; a shut oil valve (b > 0) passes none.
+
+      Pure-oil trough cells (PLAN 53-21m): on Foam Cells (384², Foam
+      Coarsening 0) the rim trough's share reached 1.28019 at 1.08 s
+      (1.17461 at 0.60 s, 1.15636 at 1.75 s) while every dish cell stayed in
+      -0.00029..1.00209. Every cell above 1.01 sat on the 1-cell grid edge
+      (x == 383 or y == 383) where OPEN_RIM = 0.5 meets the wall, driven by
+      hsOilEdge (disabling it dropped the peak to 0.48843). When water later
+      returned from a trough cell that had reached c >= 1.0 (no water left),
+      lipIn kept returning 0 (concentrating the bead to 1.2815 at step 36,
+      1.333 at step 65); opening inflow above 1.0 dropped the peak to 0.99740
+      (0 cells over 1.01). On outflow, superbee/lipNet could also put more oil
+      across a rim face than wFlux carried liquid (clamping rf into [0, wf]
+      alone lowered the peak to 1.23006). So when ctRaw >= 1.0, inflow carries
+      pure oil (rf = wf) and outward oil on the counter-current branch is
+      capped at max(sOut·wf, 0.0). The lipShare fallback keeps 53-21m's
+      same-sign [0, wf] clamp; the counter-current branch does not when
+      c_t < 1.0, because oil can leave while water enters.
     */
     .replace('fn flux(a: vec2i, e: vec2i, n: i32) -> vec3f {', `fn rimOilFlux(a: vec2i, e: vec2i, ve: f32, n: i32, rFlux: f32, lipC: f32) -> f32 {
   let b = a + e;
@@ -711,20 +691,35 @@ fn lipIn(d: vec2i, t: vec2i, n: i32) -> f32 {
   let ra = rimSide(a, nf);
   if (ra == rimSide(b, nf)) { return rFlux; }
   if (A.a.x > 0.5) { return 0.0; }
-  let nn = n * n;
-  if (A.a.z < 0.5 || arrayLength(&mob) < u32(3 * nn)) { return rFlux * lipShare(a, e, lipC, n); }
   let d = select(a, b, ra);
   let t = select(b, a, ra);
+  let sOut = select(1.0, -1.0, ra);
+  let thin = A.a.z > 0.5;
+  var wf = 0.0;
+  var ctRaw = 0.0;
+  if (thin) {
+    wf = wFlux(a, e, n);
+    ctRaw = mx(t, n).r;
+    if (sOut * wf < 0.0 && ctRaw >= 1.0) { return wf; }
+  }
+  let nn = n * n;
+  if (!thin || arrayLength(&mob) < u32(3 * nn)) {
+    var rf = rFlux * lipShare(a, e, lipC, n);
+    if (thin) { rf = select(clamp(rf, wf, 0.0), clamp(rf, 0.0, wf), wf >= 0.0); }
+    return rf;
+  }
   let kd = d.x + d.y * n;
   let kt = t.x + t.y * n;
   let md = mob[kd];
   let mt = abs(mob[kt]);
-  if (md < 0.0 || mob[kt] >= 0.0) { return rFlux * lipShare(a, e, lipC, n); }
+  if (md < 0.0 || mob[kt] >= 0.0) {
+    let rf = rFlux * lipShare(a, e, lipC, n);
+    return select(clamp(rf, wf, 0.0), clamp(rf, 0.0, wf), wf >= 0.0);
+  }
   let bd = clamp(mob[nn + kd], 0.0, 1.0);
   if (bd > 0.0) { return 0.0; }
   let cd = clamp(mx(d, n).r, 0.0, 1.0);
   if (cd <= 0.0) { return 0.0; }
-  let sOut = select(1.0, -1.0, ra);
   let vOut = sOut * ve;
   let hf1 = 0.5 * (tfGap(d) + tfGap(t));
   let G = 2.0 * md * mt / max(md + mt, 1e-20);
@@ -737,8 +732,9 @@ fn lipIn(d: vec2i, t: vec2i, n: i32) -> f32 {
     let nRim = f32(select(0, 1, rimSide(d + vec2i(1, 0), nf)) + select(0, 1, rimSide(d - vec2i(1, 0), nf)) + select(0, 1, rimSide(d + vec2i(0, 1), nf)) + select(0, 1, rimSide(d - vec2i(0, 1), nf)));
     let hd0 = mixGapAt(d, n, A.a.y * sub[0]);
     qOut = min(qOut, (0.95 / max(nRim, 1.0)) * cd * hd0);
+    if (ctRaw >= 1.0) { qOut = min(qOut, max(sOut * wf, 0.0)); }
   } else {
-    let ct = clamp(mx(t, n).r, 0.0, 1.0);
+    let ct = clamp(ctRaw, 0.0, 1.0);
     let ht0 = mixGapAt(t, n, A.a.y * sub[0]);
     let phi = min(cd, ct);
     qOut = max(qOut, -max(0.0, -min(vOut, 0.0) * scale) * phi);
@@ -840,10 +836,8 @@ KERNELS.bodyAdvectSharpSub = heldOutflow(prebuiltFaces(thinFaced(substepped('bod
 */
 KERNELS.bodyAdvectSharpSubAir = airLiquid(KERNELS.bodyAdvectSharpSub, 'bodyAdvectSharpSubAir', 'A.a.x * sub[0]');
 // Both shares in one pass (PLAN 38w-33, wgsl/fluid/split.ts), in the same room.
-for (const name of ['bodyAdvectSplitSub', 'bodyAdvectSplitOnSub']) {
-  KERNELS[`${name}Air`] = monomorph(airLiquid(KERNELS[name], `${name}Air`, 'A.a.x * sub[0]'), `${name}Air`);
-  KERNELS[name] = monomorph(KERNELS[name], name);
-}
+KERNELS.bodyAdvectSplitSubAir = monomorph(airLiquid(KERNELS.bodyAdvectSplitSub, 'bodyAdvectSplitSubAir', 'A.a.x * sub[0]'), 'bodyAdvectSplitSubAir');
+KERNELS.bodyAdvectSplitSub = monomorph(KERNELS.bodyAdvectSplitSub, 'bodyAdvectSplitSub');
 
 // The maze's sixths read the step's kept faces and hold them as the planned carries do (PLAN 19ak-38d-2f, wgsl/fluid/held.ts).
 KERNELS.bodyAdvectThin = heldOutflow(prebuiltFaces(cornered(thinFaced(KERNELS.bodyAdvect, 'bodyAdvectThin'), 'bodyAdvectThin'), 'bodyAdvectThin'), 'bodyAdvectThin', heldWith('1.0', 'flow', true));
@@ -853,6 +847,10 @@ KERNELS.pressedFaces = pressedFaces(KERNELS.bodyAdvect);
 // The planned substeps' kept outflow on a step past the clamp (PLAN 19ak-38d-2g).
 KERNELS.carryClamped = CARRY_CLAMPED;
 for (const name of ['bodyAdvect', 'bodyAdvectSharp']) KERNELS[name] = heldOutflow(keptFaces(KERNELS[name], name), name, HELD_KEPT);
+KERNELS.bodyAdvectAir = airLiquid(KERNELS.bodyAdvect, 'bodyAdvectAir', 'A.a.x');
+KERNELS.bodyAdvectAirHalf = airHalfStored(KERNELS.bodyAdvectAir, 'bodyAdvectAirHalf');
+KERNELS.airGiveKept = AIR_GIVE_KEPT;
+KERNELS.airLevels = AIR_LEVELS;
 
 /*
   The ferrofluid's carry on a thin gap in as many substeps as the step's flow

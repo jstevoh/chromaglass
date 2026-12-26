@@ -82,15 +82,16 @@ extension DawnPlate {
         savedFolder ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
     }
 
-    /// A take into `url`, or why not. The surfaces' own size and format: a half-float
-    /// surface makes an HDR take. At the display's own top rate, the most frames it can see.
+    /// A take into `url`, or why not. The stage's size, or the surfaces' own with no stage
+    /// (`takeSize`), and their format: a half-float surface makes an HDR take. At the rate the
+    /// plate is asked for frames: the fed wall's screen's while one asks, else its own.
     func startTake(to url: URL, withSound: Bool = true) -> String? {
         guard recorder == nil else { return "a take is already being made" }
-        guard let first = surfaces.first else { return "no surfaces" }
-        let fps = Double((window?.screen ?? NSScreen.main)?.maximumFramesPerSecond ?? 60)
+        guard let size = takeSize() else { return "no surfaces" }
+        let fps = askedRate()
         do {
             let stepped = options.filmStep > 0
-            recorder = try SurfaceRecorder(url: url, width: IOSurfaceGetWidth(first), height: IOSurfaceGetHeight(first), half: format == "rgba16float", p3: gamut == "p3", fps: stepped ? options.filmStep : max(30, fps), stepped: stepped, withSound: withSound)
+            recorder = try SurfaceRecorder(url: url, width: size.width, height: size.height, half: format == "rgba16float", p3: gamut == "p3", fps: stepped ? options.filmStep : max(30, fps), stepped: stepped, withSound: withSound)
             takeURL = url
             frames.async { [weak self] in self?.recording = true }
             return nil
@@ -111,8 +112,12 @@ extension DawnPlate {
         }
     }
 
+    /// One line of the app's own. Under the page an ask that must be answered is counted
+    /// before it is written (13-native-6b-29b): the write waits for as long as a stopped helper
+    /// leaves the pipe full, and the count has to be running by then.
     func send(_ message: [String: Any]) {
         guard let data = try? JSONSerialization.data(withJSONObject: message) else { return }
+        if options.page, let ask = PlateWatch.asked(in: message) { helperWatch.asked(ask) }
         write(data + Data([0x0a]))
     }
 
@@ -146,6 +151,9 @@ extension DawnPlate {
             if m["drawn"] is Int, m["type"] == nil {
                 frames.async { [weak self] in self?.tookFrame(m) }
             } else {
+                // Counted here and not in `took`, so a busy main thread is never read as a
+                // silent helper.
+                if let ask = PlateWatch.answered(by: m) { helperWatch.answered(ask) }
                 DispatchQueue.main.async { [weak self] in self?.took(m, line: line) }
             }
         }

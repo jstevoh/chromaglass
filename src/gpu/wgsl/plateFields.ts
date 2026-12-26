@@ -39,6 +39,7 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'projA', type: 'vec4f', note: "the front projector's gain on the wall, display values (PLAN 51a, lib/projectorBank.ts); w 1 when the two plates are two projectors" },
   { name: 'projB', type: 'vec4f', note: "the back projector's gain" },
   { name: 'projFocus', type: 'vec4f', note: "each projector's defocus box, half-widths in pixels: A's x, y, B's x, y (PLAN 51b, lib/projectorFocus.ts; gpu/focus.ts)" },
+  { name: 'closeLens', type: 'vec4f', note: "the closeup lens's depth of field (PLAN 38q-2, lib/closeupLens.ts): the disc each layer's dye spreads over for being off the focal plane, x the front's and y the back's radius in fluid uv, z and w how many taps each is drawn with; all 0 with Classic, at the plate, or in focus, and the decode is today's" },
   { name: 'gel0', type: 'vec3f' },
   { name: 'gel1', type: 'vec3f' },
   { name: 'gel2', type: 'vec3f' },
@@ -214,6 +215,10 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'dishCurve', type: 'f32', note: "Plate Shape, the solver's plateCurve: the rest dome's depth in the middle over the rim" },
   { name: 'dishCover', type: 'f32', note: "the lead solver's cover gap, gap units (0.03 at 2 mm): the rest dome's mean" },
   { name: 'layerDepthM', type: 'f32', note: "the Marangoni pool layer's resting depth h₀, metres (PLAN 47g-4); 0 when inactive" },
+  /* Where the lens is focused as the bubbles see it (PLAN 38h-16ap, gpu/bubbleCaustic.ts, lib/bubbleGlow.ts). */
+  { name: 'bubbleThrow', type: 'f32', note: "how far past the middle of the liquid the lens is focused, metres: the Bubble Glow dial and Projector Focus's rack together, 0 the liquid itself" },
+  { name: 'bubbleNa', type: 'f32', note: "sine of the widest ray the lens takes from a bubble: 0.25 a projector's, wider past real" },
+  { name: 'bubbleWet', type: 'f32', note: "the Bubble Tint dial's wetting film: dyed liquid a bubble leaves on the two glasses, a share of the gap (lib/bubbleTint.ts)" },
 ];
 
 export const PLATE_LAYOUT = layOut(PLATE_FIELDS);

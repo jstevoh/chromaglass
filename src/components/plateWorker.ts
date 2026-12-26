@@ -26,9 +26,11 @@
  *     pushed `reads`, or the last answer to an `ask` this sent the time
  *     before). A dissolve's plan is worked out here on a copy of the stage's
  *     rack clock, which follows the same acts, so `rack` answers at once and
- *     exactly. What a worker cannot do yet answers as the page's plate does
- *     before its canvas is up (no render, no governor), one PLAN item each
- *     (50d-5e-3b, 5e-5).
+ *     exactly. A song render's calls are `render` messages answered by
+ *     id (`plateWorkerRender.ts`, PLAN 50d-5c-2) and the governor is the
+ *     reading the worker last pushed (50d-5e-3b); the Mac's door answers
+ *     both as a plate does before its canvas is up, its pictures being
+ *     surfaces the page's encoder cannot take.
  *   - the pictures (PLAN 50d-5e-2, `plateWorkerPictures.ts`): the film and
  *     the poured video play on this page as they did and their frames go
  *     across as transferred bitmaps, each page frame; a poured still and the
@@ -59,6 +61,7 @@ import type { Emit, OpenCounts } from '../engine/inbox';
 import type { LiquidVisualizerHandle, PlateSnapshot, FilmActs } from '../engine/handle';
 import type { EngineState } from '../engine/state';
 import { makePagePictures } from './plateWorkerPictures';
+import { makeWorkerRender } from './plateWorkerRender';
 import { macEngineDoor, macThread, type EngineThread } from './plateMac';
 import { pageGlobals } from '../engine/workerGlobals';
 import { makeMacEar, type MacEar } from '../engine/macEar';
@@ -75,6 +78,7 @@ import { carryLogoReveal } from '../lib/logoReveal';
 import { workerEngineAsked } from '../lib/engineAddress';
 import * as crashLog from '../lib/crashLog';
 import { carryTakeFrames, keepTakeFrame } from '../lib/takeFrame';
+import { carryFrameCopies, keepFrameCopies } from '../lib/copies/frameCopies';
 import type { TellDevice } from '../engine/gpuState';
 import type { EarPortMaker } from '../lib/tapClock';
 import type { SceneReading } from '../lib/sceneSense';
@@ -124,6 +128,8 @@ interface WorkerCalls {
   device: TellDevice;
   aim: () => ((x: number, y: number) => void) | undefined;
   pinch: () => ((zoom: number) => void) | undefined;
+  /** The worker needs a new canvas to draw on: put a fresh element on the page and hand it to `renew` (PLAN 54r-4g). */
+  canvas: () => void;
 }
 
 const now = () => performance.now();
@@ -148,11 +154,12 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
   let held: [ToWorker, Transferable[]][] | null = [];
   /*
     Whether this plate's thread is the Mac app's door (13-native-6c-5). Under
-    the door seven of the worker's words are the page's own (`pageWords.ts`)
+    the door eight of the worker's words are the page's own (`pageWords.ts`)
     and never reach the helper: `resize` (the app sizes the helper's plate from the canvas's
     `rect`), `frame`, `calls` and `visibility` (the page's canvas's hole,
     callbacks and tab, none of which the helper plate has), `license` (the
-    helper reads no page storage), `media` and `handMark`. `macWire.ts` drops each one, so they did no
+    helper reads no page storage), `media`, `handMark` and `canvas` (the app's own
+    surfaces are what the helper draws on). `macWire.ts` drops each one, so they did no
     harm, but every one was still built here, run through the door's JSON
     test and counted as kept, and the mount's `frame` and `calls` (held until
     the open, then flushed) left a "stays on the page" line in every show's
@@ -224,7 +231,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
   /*
     The Mac helper's finger lane (13-native-6b-4, engine/fingerLane.ts) maps
     Swift's fingers with the page's map of its picture: sent on the helper's
-    lane whenever it changes (the window, the desk's layer or tool) and before
+    lane whenever it changes (the window, the desk's layer or tool, the
+    picture's own shape when a projector's stage comes or goes) and before
     any down, so the lane has it when Swift's next finger lands. Only on the
     Mac (`macFingers`); a worker's pointer is this page's own.
   */
@@ -259,7 +267,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
   };
 
   // ── The handle's questions: the last answers, and the asks in flight ──
-  let reads: WorkerReads = { kicks: 0, macroCentre: null, backFree: true };
+  let reads: WorkerReads = { kicks: 0, macroCentre: null, backFree: true, governor: null };
   const answers = new Map<string, AnswerValue>();
   const waiting = new Map<number, string>();
   let nextId = 1;
@@ -308,6 +316,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     console.info(`[engine mac] ${what} not made on the page: a bitmap cannot cross to the helper (PLAN 13-native-6c; pictures are the surface lane, 13-native-6b-3)`);
   };
   const pictures = makePagePictures(post, film.boxes, () => held === null, () => bitmapsCross, without);
+  // A song render's calls and their answers by id (`plateWorkerRender.ts`); ids come from the one counter the asks use.
+  const render = makeWorkerRender(post, () => nextId++, () => worker !== null && bitmapsCross);
 
   // The stage's rack clock, copied (see the header): the plan of a dissolve, at once.
   const rack = rackClock();
@@ -320,8 +330,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
   };
 
   const handle: LiquidVisualizerHandle = {
-    render: () => null,
-    governor: () => null,
+    render: () => (worker && bitmapsCross ? render.hold : null),
+    governor: () => (bitmapsCross ? reads.governor : null),
     ...pictures.acts,
     pourText: (rows, opts) => {
       const logo = opts?.logo;
@@ -407,6 +417,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     switch (m.type) {
       case 'status': case 'event': calls.emit(m); return;
       case 'answer': {
+        if (render.answer(m)) return;
         const once = awaiting.get(m.id);
         if (once) { once(m.value ?? null); return; }
         const key = waiting.get(m.id);
@@ -417,9 +428,10 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       }
       case 'reads': reads = m.reads; return;
       case 'failure': case 'lost': calls.device(m); return;
+      case 'canvasAsk': if (live) calls.canvas(); return;
       case 'aim': calls.aim()?.(m.x, m.y); return;
       case 'shot': shot = m; return;
-      case 'drawn': drawn = { width: m.width, height: m.height, boxed: m.boxed }; return;
+      case 'drawn': drawn = { width: m.width, height: m.height, boxed: m.boxed }; sendFingerMap(); return;
       case 'store':
         try {
           if (m.write.value === null) localStorage.removeItem(m.write.key);
@@ -428,6 +440,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
         return;
       case 'crashLog': crashLog.carried(m.carry); return;
       case 'takeFrame': keepTakeFrame(); return;   // the worker kept an image for the take: ask the track for it, here where the track is (50c-2m)
+      case 'copyFrame': if (live) keepFrameCopies(live.canvas, m.stack); else m.stack?.close(); post({ type: 'copied' }); return;   // a stack still on its way when the plate closed is let go here, or its pixels wait for the collector
       case 'fault': console.error(`[engine worker] ${m.kind}: ${m.message}`); return;
       case 'ready': case 'phase': case 'clockReply': return;
     }
@@ -439,7 +452,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     every effect once more at once, so the close waits a task, and an open
     of the same canvas in that task takes the open worker back instead.
   */
-  let live: { canvas: HTMLCanvasElement; closing: ReturnType<typeof setTimeout> | 0; release: () => void } | null = null;
+  let live: { canvas: HTMLCanvasElement; closing: ReturnType<typeof setTimeout> | 0; release: () => void; renew: (next: HTMLCanvasElement) => void } | null = null;
 
   /** Hands the canvas to a new worker and keeps it told; gives back what closes it. */
   const open = (canvas: HTMLCanvasElement, at: { settings: VisualizerSettings; desk: DeskState; counts: OpenCounts; frame: WorkerOpen['frame']; aim: boolean; pinch: boolean }) => {
@@ -516,6 +529,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       (`canAskFrames`), which the Mac app's page is not.
     */
     const uncarry = draft || mac ? null : carryTakeFrames((fps) => post({ type: 'take', fps }));
+    const uncopy = draft || mac ? null : carryFrameCopies((wants) => post({ type: 'copies', wants }));   // the pad, the stream, a TV and NDI (50d-5e-8)
     /*
       The ear's own port (PLAN 50d-5e-6). The ear on the audio clock posts
       each reading to this page and, from here on, to the worker as well, on
@@ -555,7 +569,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     const listeners: [EventTarget, string, EventListener][] = [];
     const on = (t: EventTarget, type: string, fn: EventListener) => { t.addEventListener(type, fn); listeners.push([t, type, fn]); };
     // The pointer, the page's half (see the header).
-    const mine = attachPagePointer(canvas, view, sink, boxes);
+    let mine = attachPagePointer(canvas, view, sink, boxes);
     pointer = mine;
     sendFingerMap();
     let lastRect = rectOf(canvas);
@@ -571,6 +585,31 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     const unwatch = mac ? null : watchPage(post);
     const sized = new ResizeObserver(rect);
     sized.observe(canvas);
+
+    /*
+      A new canvas for the same worker (PLAN 54r-4g). When the browser's GPU
+      process dies, a WebGPU canvas a worker was handed never gets another
+      frame: the worker's timers and messages carry on, its device comes back
+      and its liquid with it, and `requestAnimationFrame` there is silent for
+      good, so the plate stayed black (measured on a page with nothing else
+      on it: 151 frames before the crash and none in the 11 s after). Drawing
+      from a timer, resizing the canvas and unconfiguring it all left it
+      black; a second canvas handed to the same worker drew at once. A canvas
+      crosses only once, so the page makes a new element (the component's
+      `key`), and what this side had on the old one moves here: the pointer,
+      the box and its observer, and the page's copies, which read
+      `live.canvas`. The worker, its held words and its liquid stay as they are.
+    */
+    const renew = (next: HTMLCanvasElement) => {
+      const across = next.transferControlToOffscreen();
+      sized.unobserve(canvas);
+      mine.detach();
+      canvas = opened.canvas = next;
+      mine = pointer = attachPagePointer(next, view, sink, boxes);
+      sized.observe(next);
+      lastRect = rectOf(next);
+      post({ type: 'canvas', canvas: across, rect: lastRect }, [across]);
+    };
 
     // The props' readings, twenty times a second, sent when they change; the box checked with them.
     let scene: SceneReading | null | undefined, film: SceneReading | null | undefined;
@@ -718,11 +757,13 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       clearInterval(readings);
       sized.disconnect();
       for (const [t, type, fn] of listeners) t.removeEventListener(type, fn);
+      uncopy?.();
       unwatch?.();
       uncarry?.();   // before the close: a take's word after it would be held for the next worker, which is told by its own open
       w.postMessage({ type: 'close' } satisfies ToWorker);
       worker = null;
       for (const done of [...awaiting.values()]) done(null);
+      render.closed();
       held = [];
       door = false;
       pictures.closed();
@@ -731,7 +772,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       else if (window.chromaglassDraftDebug === draftRead) delete window.chromaglassDraftDebug;
       if (ask) delete (window as unknown as FrameWindow).__chromaglassFrame;   // the helper's thread set none, and the one there may be another plate's
     };
-    const opened = { canvas, closing: 0 as ReturnType<typeof setTimeout> | 0, release: () => { opened.closing = setTimeout(stop, 0); } };
+    const opened = { canvas, closing: 0 as ReturnType<typeof setTimeout> | 0, release: () => { opened.closing = setTimeout(stop, 0); }, renew };
     live = opened;
     return opened.release;
   };
@@ -742,6 +783,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     frame: (frame: WorkerOpen['frame']) => post({ type: 'frame', frame }),
     calls: (aim: boolean, pinch: boolean) => post({ type: 'calls', calls: { aim, pinch } }),
     retry: () => post({ type: 'retry' }),
+    /** Hands the worker `next` to draw on in the last canvas's place (PLAN 54r-4g, `renew` in `open`); nothing when no plate is open or it is this one already. */
+    renew: (next: HTMLCanvasElement | null) => { if (next && live && live.canvas !== next) live.renew(next); },
   };
 }
 

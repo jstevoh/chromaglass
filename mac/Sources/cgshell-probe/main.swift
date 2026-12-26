@@ -131,7 +131,7 @@ func flag(_ name: String) -> Bool {
 }
 
 guard let mode = args.first else {
-    out("usage: cgshell-probe serve|hostlog|bridge|emit|ours|door|fingers|menu|details|ndi|ndiframe|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|platechoice|platefallback|platesurfaces|platewalls|platestage|save|live|updates …")
+    out("usage: cgshell-probe serve|hostlog|bridge|emit|ours|door|fingers|menu|details|ndi|ndiframe|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|platechoice|platefallback|platesurfaces|platewatch|platewalls|platestage|save|live|updates …")
     exit(64)
 }
 args.removeFirst()
@@ -378,6 +378,14 @@ case "wallpermit":
     guard displays.count == list.count else { out("a display could not be read"); exit(64) }
     let allowed = WallPermit.allowed(environment: args[1] == "unset" ? [:] : ["CHROMAGLASS_WALL": args[1]], arguments: Array(args.dropFirst(2)))
     out(json(["allowed": allowed, "off": WallPermit.mark(displays, allowed: allowed).filter(\.off).map { Int($0.id) }]))
+case "wallcopy":
+    // What a launch says when macOS copies its screen onto the projector (WallPermit.copied): the
+    // displays as `wall` takes them, then CHROMAGLASS_WALL's value or "unset" and the arguments.
+    guard args.count >= 2, let list = (try? JSONSerialization.jsonObject(with: Data(args[0].utf8))) as? [Any] else { exit(64) }
+    let attached = list.compactMap { WallScreens.Attached(json: $0) }
+    guard attached.count == list.count else { out("a display could not be read"); exit(64) }
+    let allowed = WallPermit.allowed(environment: args[1] == "unset" ? [:] : ["CHROMAGLASS_WALL": args[1]], arguments: Array(args.dropFirst(2)))
+    out(json(["warning": WallPermit.copied(attached, allowed: allowed) ?? NSNull()]))
 case "wall":
     // The Projector menu and its notices on made-up displays (WallScreens.swift): args[0] is
     // {attached, show, pick, before: [{id, mode}], said}.
@@ -454,6 +462,17 @@ case "fingers":
         "batch": FingerRegion.batch(phase: "move", fingers: [(id: 3, x: 10.123, y: 20.456)]),
         "flip": [FingerRegion.topDown(y: 10, height: 100, flipped: true), FingerRegion.topDown(y: 10, height: 100, flipped: false)],
     ]))
+case "mousepress":
+    // The pointer's press as the app reads it (MousePress.swift): each argument is an event,
+    // "down", "drag" or "up", with "+plate", "+option" and "+fingers" for what holds as it
+    // comes; prints the phase sent for each ("-" for nothing) and the id it goes under.
+    var press = MousePress()
+    let phases = args.map { said -> String in
+        let parts = said.split(separator: "+").map(String.init)
+        guard let event = parts.first.flatMap(MousePress.Event.init(rawValue:)) else { exit(64) }
+        return press.phase(event, onPlate: parts.contains("plate"), option: parts.contains("option"), fingers: parts.contains("fingers")) ?? "-"
+    }
+    out(json(["id": MousePress.id, "phases": phases, "down": press.down]))
 case "starts":
     // The count the page's how-to-press hints go by (StartCount.swift), on a throwaway data
     // folder: one start taken, `check` as a measuring launch takes it.
@@ -521,10 +540,16 @@ case "platewalls":
     // wall (PLAN 13-native-1h; PlateWalls.swift). The harness gives every input:
     //   free <carried JSON: one array of frame numbers per wall> <busy JSON: one array per wall> <taken JSON>
     //   half <bits>...   each sixteen-bit float's value, as the projector's look reads a half-float wall
+    //   pool <in flight> <walls>   how many surfaces the helper is given
     if args.first == "half" {
         let bits = args.dropFirst().map { UInt16($0) }
         guard !bits.isEmpty, !bits.contains(nil) else { exit(64) }
         out(json(["values": bits.map { Double(PlateWalls.half($0!)) }.map { $0.isFinite ? $0 as Any : String(describing: $0) }]))
+        break
+    }
+    if args.first == "pool" {
+        guard args.count == 3, let inFlight = Int(args[1]), let walls = Int(args[2]) else { exit(64) }
+        out(json(["pool": PlateWalls.pool(inFlight: inFlight, walls: walls)]))
         break
     }
     guard args.count == 4, args[0] == "free" else { exit(64) }
@@ -567,26 +592,61 @@ case "platestage":
         exit(64)
     }
 
+case "platerung":
+    // The surfaces' size while the governor holds the plate below its wall (PLAN
+    // 13-native-1h-2d; PlateRung.swift). The harness gives everything that happens, in
+    // order: ["stage", w, h] or ["stage"] (no wall), ["open"], ["drew", w, h, frames] and
+    // ["outgrew", w, h]. One answer for each: how many times new surfaces were asked for,
+    // at which of its frames the first was, and the size held after it (null: the stage's).
+    guard args.count == 1, let events = (try? JSONSerialization.jsonObject(with: Data(args[0].utf8))) as? [[Any]] else { exit(64) }
+    var rung = PlateRung()
+    var said: [[String: Any]] = []
+    for event in events {
+        guard let what = event.first as? String else { exit(64) }
+        let n = event.dropFirst().compactMap { $0 as? Int }
+        guard n.count == event.count - 1 else { exit(64) }
+        var refits = 0, at = 0
+        switch (what, n.count) {
+        case ("stage", 0): rung.stage(nil)
+        case ("stage", 2): rung.stage((n[0], n[1]))
+        case ("open", 0): rung.opened()
+        case ("drew", 3):
+            for i in 0..<max(0, n[2]) where rung.drew(n[0], n[1]) { refits += 1; if at == 0 { at = i + 1 } }
+        case ("outgrew", 2): if rung.outgrew(n[0], n[1]) { refits = 1; at = 1 }
+        default: exit(64)
+        }
+        said.append(["refits": refits, "at": at, "size": rung.size.map { [$0.width, $0.height] as Any } ?? NSNull()])
+    }
+    out(json(["said": said]))
+
 case "plateclock":
     // Which display's refresh asks the helper for a frame while a wall is fed (PLAN
     // 13-native-1h-2h; PlateClock.swift). The harness gives every refresh and every change
     // in order, as [what, microseconds]: "own" and "fed" are refreshes of the two links,
     // "on" and "off" a wall fed and no longer. The answer is one 0 or 1 for each refresh.
-    guard args.count == 1, let events = (try? JSONSerialization.jsonObject(with: Data(args[0].utf8))) as? [[Any]] else { exit(64) }
+    // With the rates of the two walls' screens after the events, a "rate" event reads how
+    // many frames a second are asked for at that moment (13-native-1h-2j).
+    guard args.count == 1 || args.count == 3, let events = (try? JSONSerialization.jsonObject(with: Data(args[0].utf8))) as? [[Any]] else { exit(64) }
+    let screens = args.dropFirst().map { Double($0) }
+    guard !screens.contains(nil) else { exit(64) }
     var clock = PlateClock()
     var asks: [Int] = []
+    var rates: [Double] = []
     for event in events {
         guard event.count == 2, let what = event[0] as? String, let micros = event[1] as? Int else { exit(64) }
         let now = Double(micros) / 1_000_000
         switch what {
         case "on": clock.feed(true, at: now)
         case "off": clock.feed(false, at: now)
+        case "rate":
+            guard screens.count == 2, let own = screens[0] else { exit(64) }
+            rates.append(clock.rate(own: own, fed: screens[1], at: now))
         default:
             guard let link = PlateClock.Link(rawValue: what) else { exit(64) }
             asks.append(clock.asks(link, at: now) ? 1 : 0)
         }
     }
-    out(json(["asks": asks]))
+    out(json(["asks": asks, "rates": rates]))
 
 case "plateminute":
     // What the helper's plate did since it was last asked (PLAN 54r-1n-s2; PlateMinute.swift).
@@ -617,9 +677,10 @@ case "platefallback":
     // engine (PLAN 13-native-6b-14e, 6c-8, 6b-14b; PlateFallback.swift). The harness gives
     // every input, so the probe holds no answer of its own:
     //   step <wall|draft> <status> <0|1 chosen>   open <line>   keep <plates JSON> <sources JSON>
-    //   dpr <page> <from> <to>   resize <rect line> <dpr> <width> <height>   note <wall|draft>
-    //   takeback (the in-place take-back's event, the clear style's id and the script, 6b-14i)
+    //   dpr <page> <from> <to>   resize <rect line> <dpr> <width> <height>   note <wall|draft> <status>
+    //   takeback <text> (the in-place take-back's event, the clear style's id and the script, 6b-14i)
     //   openfailed <line> (the helper's word for an open it could not finish, 6b-29)
+    //   known <text> (the page's mark for a loss it has said itself, and the note's script that asks it, 6b-14n)
     guard let what = args.first else { exit(64) }
     let rest = Array(args.dropFirst())
     func plate(_ word: String) -> PlateFallback.Plate { guard let p = PlateFallback.Plate(rawValue: word) else { exit(64) }; return p }
@@ -643,14 +704,19 @@ case "platefallback":
         guard let place = PlatePlace.parse(body), let w = Int(rest[2]), let h = Int(rest[3]) else { exit(64) }
         let px = PlateFallback.resize(place: place, dpr: number(rest[1]), surface: (w, h))
         out(json(["resize": px.map { [$0.width, $0.height] as Any } ?? NSNull()]))
-    case ("note", 1):
-        let p = plate(rest[0])
-        out(json(["text": PlateFallback.note(p), "script": PlateFallback.noteScript(PlateFallback.note(p))]))
+    case ("note", 2):
+        guard let status = Int32(rest[1]) else { exit(64) }
+        let text = PlateFallback.note(plate(rest[0]), status: status)
+        out(json(["text": text, "script": PlateFallback.noteScript(text)]))
+    case ("statuses", 0):
+        out(json(["open": Int(PlateFallback.openFailedStatus), "resize": Int(PlateFallback.resizeFailedStatus), "silent": Int(PlateFallback.silentStatus)]))
     case ("script", 1):
         // Any text, for the harness's hard cases (quotes, backslashes, a closing script tag).
         out(json(["script": PlateFallback.noteScript(rest[0])]))
-    case ("takeback", 0):
-        out(json(["event": PlateFallback.takenBackEvent, "styleId": PlateFallback.clearStyleId, "script": PlateFallback.takeBackScript]))
+    case ("takeback", 1):
+        out(json(["event": PlateFallback.takenBackEvent, "styleId": PlateFallback.clearStyleId, "script": PlateFallback.takeBackScript(rest[0])]))
+    case ("known", 1):
+        out(json(["mark": PlateFallback.pageKnowsMark, "script": PlateFallback.noteUnlessKnownScript(rest[0])]))
     case ("openfailed", 1):
         // One line of the helper's, as it wrote it. A line that is not a JSON object is no
         // word of the helper's at all, so it reads as "not a failed open", never as an error.
@@ -659,6 +725,69 @@ case "platefallback":
     default:
         exit(64)
     }
+case "platewatch":
+    // What the helper owes an answer to, and what a failed resize asks for next (PLAN
+    // 13-native-6b-29b, 27h; PlateWatch.swift). Two rules, each played as a list of steps with
+    // the harness's own times, one answer printed per step that gives one:
+    //   lines <JSON array of lines>      what each line asks and answers
+    //   watch ask:<open|resize>@<t> answer:<open|resize>@<t> look@<t> …
+    //   resizes ask ok fail owed …
+    guard let what = args.first else { exit(64) }
+    let rest = Array(args.dropFirst())
+    switch what {
+    case "lines":
+        guard rest.count == 1, let a = (try? JSONSerialization.jsonObject(with: Data(rest[0].utf8))) as? [[String: Any]] else { exit(64) }
+        out(json(["asked": a.map { PlateWatch.asked(in: $0)?.rawValue ?? "none" }, "answered": a.map { PlateWatch.answered(by: $0)?.rawValue ?? "none" }]))
+    case "watch":
+        var watch = PlateWatch()
+        var looks: [[String: Any]] = []
+        for word in rest {
+            let halves = word.split(separator: "@")
+            guard halves.count == 2, let at = Double(halves[1]) else { exit(64) }
+            let step = halves[0].split(separator: ":").map(String.init)
+            switch step.first {
+            case "ask": guard step.count == 2, let k = PlateWatch.Ask(rawValue: step[1]) else { exit(64) }; watch.asked(k, at: at)
+            case "answer": guard step.count == 2, let k = PlateWatch.Ask(rawValue: step[1]) else { exit(64) }; watch.answered(k, at: at)
+            case "look":
+                switch watch.look(at: at) {
+                case .done: looks.append(["look": "done"])
+                case .again(let after): looks.append(["look": "again", "after": after])
+                case .overdue(let ask, let seconds): looks.append(["look": "overdue", "ask": ask.rawValue, "seconds": seconds])
+                }
+            default: exit(64)
+            }
+        }
+        out(json(["limit": PlateWatch.limit, "looks": looks]))
+    case "resizes":
+        var resizes = PlateResizes()
+        var says: [String] = []
+        for step in rest {
+            let word = step.split(separator: "@")[0], at = step.split(separator: "@").dropFirst().first.flatMap { Double($0) } ?? 0
+            switch word {
+            case "ask": resizes.asked()
+            case "owed": says.append(resizes.stillOwed ? "owed" : "not owed")
+            case "ok", "fail":
+                switch resizes.answered(ok: word == "ok", at: at) {
+                case .fine: says.append("fine")
+                case .wait: says.append("wait")
+                case .again(let after): says.append("again \(after)")
+                case .giveUp: says.append("give up")
+                }
+            default: exit(64)
+            }
+        }
+        out(json(["says": says]))
+    default:
+        exit(64)
+    }
+case "camerarate":
+    // The rate a camera on the plate is asked for (PLAN 13-native-6b-3k; CameraRate.swift),
+    // for ranges the harness gives, each `[slowest, fastest]` frames a second:
+    //   <plate> <now, or -> <ranges JSON>
+    guard args.count == 3, let plate = Double(args[0]), args[1] == "-" || Double(args[1]) != nil,
+          let given = (try? JSONSerialization.jsonObject(with: Data(args[2].utf8))) as? [[Double]], given.allSatisfy({ $0.count == 2 }) else { exit(64) }
+    let ask = CameraRate.ask(plate: plate, ranges: given.map { .init(slowest: $0[0], fastest: $0[1]) }, now: Double(args[1]))
+    out(json(["ask": ask.map { ["range": $0.range, "duration": $0.duration.rawValue, "rate": $0.rate] as [String: Any] as Any } ?? NSNull()]))
 case "platesurfaces":
     // Which sets of surfaces are still there while an open is named and answered (PLAN
     // 13-native-6b-27; PlateSurfaces.swift). The plate keeps one set, its newest, and a new
@@ -725,6 +854,100 @@ case "platesurfaces":
     // plate's own is: a set kept only in a name nothing reads again may be let go early.
     let current = seen.firstIndex { $0.it != nil && $0.it === newest }
     out(json(["alive": alive, "held": holds, "owed": owed, "wanted": wanted, "current": current.map { $0 as Any } ?? NSNull()]))
+case "pageask":
+    pageAskProbe(args)
+case "plateresizes":
+    // Whose turn it is to size the plate (PLAN 13-native-6b-27c; ResizeTurn.swift), played
+    // with sets that are nothing but objects and a helper that is nothing but a queue, so a
+    // drag can be run here box by box. The first word is who decides: `turn`, the core's
+    // rule, or `loose`, the plate as it was, which made a set and sent a resize for every
+    // box; or `plain`, the rule with a rest whose end forgets that the last resize failed,
+    // which is the control for `due`. Then the steps, in order:
+    //   box        the page reports a new canvas box
+    //   back       the page reports the box of the newest set again
+    //   answer     the helper reaches its oldest unread resize and answers it
+    //   fail       the same, and the answer says the resize failed
+    //   at:<s>     the clock says this many seconds
+    //   due        a try put off after a failure (`PlateResizes`) comes round
+    //   rested     the rest after an answer is over
+    //   reopen     the page closed its engine and opened another on a new box: a set made for
+    //              the open, in the newest one's place, with nothing asked of the rule
+    //   ready      an engine's `ready`, which starts the rule afresh
+    // As in the app, one set is kept, the newest, so a resize whose set went before the
+    // helper reached it is a lookup that fails, asked of the runtime by a weak reference.
+    // Out: which box each resize was for, in the order sent; whether each answer found its
+    // set; whether the frames were running after each step (the app holds them while the
+    // mark is up, and any answer takes it down) and how many resizes were unread then; and
+    // the last box, with the box the helper was last sized to; the boxes whose sets are
+    // still alive after each step; and what each failure was told to do next.
+    guard let who = args.first, ["turn", "loose", "plain"].contains(who) else { exit(64) }
+    final class SizedSet { let box: Int; init(_ box: Int) { self.box = box } }
+    struct Line { let box: Int; weak var set: SizedSet? }
+    struct Seen { weak var it: SizedSet? }
+    var mine: SizedSet? { didSet { if let mine { seen.append(Seen(it: mine)) } } }
+    var seen: [Seen] = []
+    var alive: [[Int]] = []
+    var turn = ResizeTurn()
+    var rescues = PlateResizes()
+    var clock = 0.0
+    var next: [String] = []
+    var pipe: [Line] = []
+    var box = 0
+    var sent: [Int] = []
+    var found: [Bool] = []
+    var running: [Bool] = []
+    var unread: [Int] = []
+    var held = false
+    var sized = 0
+    func fit(again: Bool = false) {
+        if !again, mine?.box == box { return }
+        if who != "loose", !turn.mayAsk() { return }
+        let made = SizedSet(box)
+        mine = made
+        if who != "loose" { turn.sent(made) }
+        rescues.asked()
+        held = true
+        pipe.append(Line(box: box, set: mine))
+        sent.append(box)
+    }
+    for step in args.dropFirst() {
+        switch step {
+        case "box":
+            box += 1
+            fit()
+        case "back":
+            box = mine?.box ?? 0
+            fit()
+        case "reopen":
+            box += 1
+            mine = SizedSet(box)
+        case "answer", "fail":
+            guard !pipe.isEmpty else { exit(64) }
+            let line = pipe.removeFirst()
+            found.append(line.set != nil)
+            let ok = step == "answer" && line.set != nil
+            if ok { sized = line.box }
+            held = false
+            _ = turn.answered()
+            let said = rescues.answered(ok: ok, at: clock)
+            if !ok { next.append("\(said)") }
+        case "due":
+            if rescues.stillOwed { fit(again: true) }
+        case "rested":
+            if turn.rested() { fit(again: who == "turn" && rescues.stillOwed) }
+        case "ready":
+            turn = ResizeTurn()
+            fit()
+        default:
+            guard step.hasPrefix("at:"), let s = Double(step.dropFirst(3)) else { exit(64) }
+            clock = s
+        }
+        running.append(!held)
+        unread.append(pipe.count)
+        alive.append(seen.compactMap { $0.it?.box })
+    }
+    let newest = mine?.box ?? 0
+    out(json(["sent": sent, "found": found, "running": running, "unread": unread, "alive": alive, "box": box, "sized": sized, "newest": newest, "next": next, "rest": ResizeTurn.rest]))
 case "plateseen":
     // What the plate's own surface holds, and the text asked of the page over it (PLAN
     // 13-native-1h-13; PlateSeen.swift). A capture of the laptop's window read black on a

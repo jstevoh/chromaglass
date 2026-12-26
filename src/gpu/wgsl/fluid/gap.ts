@@ -8,7 +8,6 @@
  */
 
 import { HEAD, W } from './shared';
-import { AIR_LIQUID } from './macCormackAir';
 import { HEAT_ROUND_WGSL } from '../halfStore';
 import { AIR_LIFT_GROUPS, STEFAN_FILM } from '../../fluid/constants';
 import { DISH_GAP_RANGE, DISH_REST_GAP } from '../../../lib/turntable';
@@ -35,14 +34,16 @@ const GAP_TOP = DISH_GAP_RANGE[1];
   step a cell at a time near the cell and an eighth of the way gone further
   out (about fifty loads to cross a 1024 plate), so the reach is the plate
   and the cost stays that of a bubble's footprint on the one step it pops.
-  It reads `dye` and `airPrev`, which both kernels bind under those names.
+  It reads `dye` and `wet`, which both kernels bind under those names.
+  `wet` is `airLevels`' (airLevels.ts): for each cell the liquid that stands
+  in it before the levelling, and the liquid that should.
 */
-const AIR_SHARE = /* wgsl */ `${AIR_LIQUID}
+const AIR_SHARE = /* wgsl */ `
 fn airKeep(lNow: f32, lWas: f32) -> f32 {
   return select(select(1.0, lNow / lWas, lNow < lWas && lWas > 1e-6), 0.0, lNow <= 1e-5);
 }
 fn airDye(raw: vec4f) -> vec4f { return select(vec4f(0.0), max(raw, vec4f(0.0)), finite4(raw)); }
-fn airRing(p: vec2i, n: i32, clear: f32, here: vec4f, lWas: f32) -> vec4f {
+fn airRing(p: vec2i, n: i32, here: vec4f, lWas: f32) -> vec4f {
   if (lWas > 0.5) { return here / lWas; }
   var rays = array<vec2i, 8>(vec2i(1, 0), vec2i(1, 1), vec2i(0, 1), vec2i(-1, 1),
                              vec2i(-1, 0), vec2i(-1, -1), vec2i(0, -1), vec2i(1, -1));
@@ -55,7 +56,7 @@ fn airRing(p: vec2i, n: i32, clear: f32, here: vec4f, lWas: f32) -> vec4f {
     loop {
       let q = p + ray * k;
       if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n) { break; }
-      let l = airLiquid(textureLoad(airPrev, q, 0).r, clear);
+      let l = wet[q.x + q.y * n].x;
       if (l > 0.5) {
         let w = 1.0 / (f32(k) * len);
         sum += w * airDye(textureLoad(dye, q, 0)) / l;
@@ -70,7 +71,7 @@ fn airRing(p: vec2i, n: i32, clear: f32, here: vec4f, lWas: f32) -> vec4f {
 `;
 
 export const GAP_KERNELS: Record<string, string> = {
-  // The plate gap and its rate of change. A.a.x is 1 when there is a delta to fold in.
+  // The plate gap and its rate of change. A.a.x is 1 when there is a delta to fold in, A.a.w 1 to lay the gap at rest.
   /*
     The gap between the two glasses, and how a press changes it.
 
@@ -151,29 +152,37 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   textureStore(dst, vec2i(id.xy), vec4f(clamp(s.r + (now - was), ${GAP_FLOOR}, ${GAP_TOP}), s.g, s.b, s.a));
 }`,
 
-  gapRest: `${HEAD}
-@group(0) @binding(2) var dst: texture_storage_2d<rgba32float, write>;
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (!inGrid(id)) { return; }
-  let d = uvOf(id) - vec2f(0.5);
-  let r2 = clamp(dot(d, d) * 4.0, 0.0, 1.0);
-  // Negated, because the sign was the other way round to every description
-  // of it. types.ts and the two notes above all say the same thing — below
-  // zero the glasses touch in the middle and open toward the rim, above zero
-  // the rim is the tight part and the liquid pools in the centre — and the
-  // formula did the opposite at both ends. Nothing could tell: the dome fed
-  // the squeeze film and no look sets it, and depth did not reach the flow
-  // until depth became a mobility on the transport, so the shape has
-  // never been visible.
-  let rest = grooved(clamp(S.cover - ${GAP_REST} * S.plateCurve * (r2 - 0.5) * 2.0, ${GAP_FLOOR}, ${GAP_TOP}), uvOf(id), S.groove);
-  textureStore(dst, vec2i(id.xy), vec4f(rest, 0.0, 0.0, 0.0));
-}`,
-
   squeezeUpdate: `${HEAD}
 @group(0) @binding(2) var sq: texture_2d<f32>;
 @group(0) @binding(3) var addT: texture_2d<f32>;
 @group(0) @binding(4) var sheetT: texture_2d<f32>;
-@group(0) @binding(5) var dst: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(5) var handT: texture_2d<f32>;
+@group(0) @binding(6) var dst: texture_storage_2d<rgba32float, write>;
+/*
+  How much of this cell the palm covers: 0 none of it, 1 all of it (PLAN
+  38w-19e). The Press is laid on the hands' grid (\`handT\`, 192 across), where
+  a cell is under the palm or it is not, and comes up to the solver by a
+  bilinear, so a solver cell on the palm's edge gets a share of the press. The
+  share is this: the same bilinear, of "is that cell of the hands' grid
+  pressed at all". Of being pressed and not of how hard, because the hand is
+  laid as three discs one inside another (sim/pressLay.ts): a cell where the
+  inner disc ends is still wholly under the outer one, and goes all the way
+  down. A press no cell of the hands' grid shows was laid at the solver's own
+  cells, which are their own share: 1.
+*/
+fn palm(at: vec2i) -> f32 {
+  return select(0.0, 1.0, textureLoad(handT, at, 0).a < 0.0);
+}
+fn palmShare(id: vec2u) -> f32 {
+  let l = vec2f(textureDimensions(handT));
+  let p = (vec2f(id) + 0.5) / S.n * l - 0.5;
+  let i = floor(p);
+  let f = p - i;
+  let lo = vec2i(clamp(i, vec2f(0.0), l - 1.0));
+  let hi = vec2i(clamp(i + 1.0, vec2f(0.0), l - 1.0));
+  let share = mix(mix(palm(lo), palm(vec2i(hi.x, lo.y)), f.x), mix(palm(vec2i(lo.x, hi.y)), palm(hi), f.x), f.y);
+  return select(1.0, share, share > 0.0);
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let s = textureLoad(sq, vec2i(id.xy), 0);
@@ -182,6 +191,14 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let r2 = clamp(dot(d, d) * 4.0, 0.0, 1.0);
   // The dome the two glasses leave when nothing is pressing on them.
   let rest = grooved(clamp(S.cover - ${GAP_REST} * S.plateCurve * (r2 - 0.5) * 2.0, ${GAP_FLOOR}, ${GAP_TOP}), uvOf(id), S.groove);
+  // A.a.w: a plate laid at rest by a clear, a regrid or a new cover (layGapRest in core.ts). It was a kernel of its
+  // own, gapRest, with this same line in it: one pipeline fewer for the opening to wait for (PLAN 53-12d-4i).
+  // The curve is negated, because the sign was the other way round to every description of it. types.ts and the two
+  // notes above all say the same thing — below zero the glasses touch in the middle and open toward the rim, above
+  // zero the rim is the tight part and the liquid pools in the centre — and the formula did the opposite at both
+  // ends. Nothing could tell: the dome fed the squeeze film and no look sets it, and depth did not reach the flow
+  // until depth became a mobility on the transport, so the shape had never been visible.
+  if (A.a.w > 0.5) { textureStore(dst, vec2i(id.xy), vec4f(rest, 0.0, 0.0, 0.0)); return; }
   var gap = s.r;
   var dhdt = 0.0;
   var pressed = false;
@@ -199,6 +216,35 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       // rest is left where it is, not pulled down.
       var g2 = max(${GAP_FLOOR}, gap + dg);
       if (dg > 0.0) { g2 = min(g2, max(gap, rest)); }
+      /*
+        On the old plate the palm's edge stops where the palm does (PLAN
+        38w-19e). A cell the palm covers a share c of holds two films: under
+        the palm the glass comes down, to the floor and no further; beside it
+        the glass stays at rest. What the texel keeps is the mean of the two,
+        so the lowest it can go is c of the floor and the rest of it at rest,
+        reached on the very step the cells wholly under the palm reach the
+        floor: the share of the press laid here is c of theirs. (Say the
+        film under the palm is p, so h = c p + (1 - c) rest. A step takes p
+        to max(floor, p + dg/c), and h to max(c floor + (1 - c) rest, h + dg).)
+
+        It had only the floor. A cell a sixty-fourth under the palm took a
+        sixty-fourth of the press on every step the hand was held, against
+        the whole cell's floor, and went on closing for hundreds of steps
+        after the palm itself had stopped, as if the glass were being pressed
+        flat where no hand is. Two such cells on a rim of radius 5 pushed out
+        liquid at a rate that did not fall, -0.098 of gap a second after 240
+        held steps and -0.093 after 360, on a flat plate and a domed one
+        alike, and a softer edge to the disc, which has more such cells, made
+        it worse (npm run heldpress, the line for the rim).
+
+        A gap already below that, one the palm has passed over whole and is
+        now leaving, is left where it is for the spring to open, never lifted
+        by a press. A thin gap has its own law, next.
+      */
+      if (dg < 0.0 && A.a.y < 0.5) {
+        let c = palmShare(id.xy);
+        g2 = max(g2, min(gap, mix(rest, ${GAP_FLOOR}, c)));
+      }
       /*
         On a thin gap (A.a.y) a press closes the film as a film under a load
         does: the liquid has to leave through the gap it is closing, whose
@@ -493,13 +539,23 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     colour. `level` is held to 2 (a step cannot more than double the layer),
     a channel with no dye left outside the bubbles has nowhere to put its
     displaced dye, which is then lost, and a hole none of whose eight rays
-    finds liquid (a plate that is all air) fills with nothing. The dye a
-    drifting bubble used to make each step (0.120% over `npm run bubbleair`'s
-    drift against its 0.1% bar, 38h-16w) was never this multiply's: the carry
-    before it moved the dye's column, not its concentration, through the flow
-    the arriving air pushes, and `macCormackAirKernel` (macCormackAir.ts) now carries it
-    per unit of liquid. The other liquids and the chemistry are still carried
-    by the plain kernel through that flow (38h-16z).
+    finds liquid (a plate that is all air) fills with nothing.
+
+    What "lost" and "gained" count (PLAN 38h-16ag). They were the air's whole
+    change of share this step, and that was once too many: the projection
+    had already given the arriving air a source, so the flow had carried
+    most of that liquid, and its dye, out from under the air before this
+    stage lifted it again. A growing bubble added 0.57% to the plate's dye
+    by it. Both are now read from `airLevels` (airLevels.ts): the liquid left
+    standing in the cell once the flow's faces are summed, and the liquid
+    that should stand there, so this stage tops up only what the flow left
+    undone. On a step the flow did not push (the last bubble's pop, or a
+    frame before the face kernels are built) the first is the liquid of the
+    step before and the arithmetic above is what it always was. The dye's
+    crossing itself keeps its total by moving amounts through faces
+    (`airGiveKept`, `bodyAdvectAir`), as do the poured liquids and the
+    chemistry; those two never meet this stage, so what the flow leaves of
+    them under the air stays under it.
 
     The dye is a half float on an adapter without float32-filterable
     (`dyeFormat`, fluid/core.ts), whose steps are a 1024th to a 2048th of the
@@ -516,9 +572,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   airLiftTiles: `${HEAD}
 ${AIR_SHARE}
 @group(0) @binding(2) var dye: texture_2d<f32>;
-@group(0) @binding(3) var air: texture_2d<f32>;
-@group(0) @binding(4) var airPrev: texture_2d<f32>;
-@group(0) @binding(5) var<storage, read_write> lift: array<vec4f>;
+@group(0) @binding(3) var<storage, read> wet: array<vec2f>;
+@group(0) @binding(4) var<storage, read_write> lift: array<vec4f>;
 const TILE = 64u;
 var<workgroup> tMoved: array<vec4f, 64>;
 var<workgroup> tLeak: array<vec4f, 64>;
@@ -531,7 +586,6 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_id)
   let n = u32(S.n);
   let total = n * n;
   let stride = TILE * groups.x;
-  let clear = clamp(A.a.x, 0.0, 1.0);
   var moved = vec4f(0.0);
   var leak = vec4f(0.0);
   var stayed = vec4f(0.0);
@@ -541,14 +595,14 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_id)
   loop {
     if (i >= total) { break; }
     let p = vec2i(i32(i % n), i32(i / n));
-    let lNow = airLiquid(textureLoad(air, p, 0).r, clear);
-    let lWas = airLiquid(textureLoad(airPrev, p, 0).r, clear);
+    let lWas = wet[i].x;
+    let lNow = wet[i].y;
     let here = airDye(textureLoad(dye, p, 0));
     let stay = here * airKeep(lNow, lWas);
     stayed += stay;
     if (lNow < lWas) { moved += here - stay; } else { leak += here - stay; }
     share += vec4f(max(lWas - lNow, 0.0), max(lNow - lWas, 0.0), 0.0, 0.0);
-    if (lNow > lWas) { pop += airRing(p, i32(n), clear, here, lWas) * (lNow - lWas); }
+    if (lNow > lWas) { pop += airRing(p, i32(n), here, lWas) * (lNow - lWas); }
     i += stride;
   }
   tMoved[lid.x] = moved;
@@ -654,17 +708,15 @@ fn main(@builtin(local_invocation_id) lid: vec3u) {
 ${AIR_SHARE}
 ${HEAT_ROUND_WGSL}
 @group(0) @binding(2) var dye: texture_2d<f32>;
-@group(0) @binding(3) var air: texture_2d<f32>;
-@group(0) @binding(4) var airPrev: texture_2d<f32>;
-@group(0) @binding(5) var dst: texture_storage_2d<DYE_FORMAT, write>;
-@group(0) @binding(6) var<storage, read> lift: array<vec4f>;
+@group(0) @binding(3) var<storage, read> wet: array<vec2f>;
+@group(0) @binding(4) var dst: texture_storage_2d<DYE_FORMAT, write>;
+@group(0) @binding(5) var<storage, read> lift: array<vec4f>;
 
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
-  let clear = clamp(A.a.x, 0.0, 1.0);
-  let lNow = airLiquid(textureLoad(air, p, 0).r, clear);
-  let lWas = airLiquid(textureLoad(airPrev, p, 0).r, clear);
+  let lWas = wet[p.x + p.y * i32(S.n)].x;
+  let lNow = wet[p.x + p.y * i32(S.n)].y;
   let here = airDye(textureLoad(dye, p, 0));
   let stay = here * airKeep(lNow, lWas);
   let rise = lift[${AIR_LIFT_GROUPS * 5}];
@@ -673,7 +725,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let gain = max(lNow - lWas, 0.0);
   var out = stay + stay * rise + fill * gain;
   if (gain > 0.0 && max(max(hole.x, hole.y), max(hole.z, hole.w)) > 0.0) {
-    out += airRing(p, i32(S.n), clear, here, lWas) * gain * hole;
+    out += airRing(p, i32(S.n), here, lWas) * gain * hole;
   }
   if (A.a.y > 0.5) {
     let seed = bitcast<u32>(S.time);
