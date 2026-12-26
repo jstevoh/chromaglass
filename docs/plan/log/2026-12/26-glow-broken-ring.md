@@ -1,6 +1,6 @@
 # Bubble Glow blackened the plate on a Mac: the last ring's power of nothing
 
-Ships: 38h-16bn
+Ships: 38h-16bn, 38h-16bo
 
 Filmed on the owner's Mac, Bubble Glow (38h-16ap) at 1 turned 97% of the plate pure black, and at a half
 it drew a jagged black ring outside each bubble. The live app did the same in three rounds. At 0, the default,
@@ -30,10 +30,16 @@ light gone; `landedTexel`'s, 1.91% of the plate black at 0.5 and 61.34% at 1.
 That this is the Mac's cause is inferred: forcing that one value gives the film's fault in the lab. The film taken
 again on the Mac is what confirms it.
 
+Two bubble checks had stopped at their first step since Bubble Tint (38h-16bk) merged: `bubbleround` and `bubblelook` each
+build a control by swapping one line of the plate shader, and Tint changed that line (`lampBg` became `lampBg * wetTint`),
+so each found 0 of 1 and threw. Both now look for the line as it is. No bar and no scene changed.
+
 ## Found
 
 - **38h-16bn** (bug, S) Bubble Glow turns the plate black on a Mac: the last ring of bent light raises nothing to a
   power, which that GPU answers with not-a-number. Fixed here.
+- **38h-16bo** (bug, S) `bubbleround` and `bubblelook` could not build their controls after Bubble Tint reworded the line they
+  swap. Fixed here.
 
 ## Notes
 
