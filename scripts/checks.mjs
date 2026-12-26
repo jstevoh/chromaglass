@@ -255,7 +255,7 @@ export function trace(files, root = ROOT) {
         const s = m[1].replace(/[?#].*$/, '');
         const cands = [];
         if (/^\.\.?\//.test(s)) cands.push(path.normalize(path.join(path.dirname(f), s)));
-        if (/^(scripts|src|public|docs|server|\.claude)\//.test(s) || /^[A-Z]+\.md$/.test(s)) cands.push(path.normalize(s));
+        if (/^(scripts|src|public|docs|server|mac|native|\.claude)\//.test(s) || /^[A-Z]+\.md$/.test(s)) cands.push(path.normalize(s));
         // A folder counts only below the top (scripts/fixtures, public/video):
         // a script that names `scripts/` or `../` is not reading all of it.
         for (const c of cands) {
@@ -942,6 +942,18 @@ async function selftest() {
       const missing = new Map(readsOf);
       missing.delete(man.checks.find((c) => c.name === 'The physics'));
       say(has(sel(['src/components/desk/DeskHeader.tsx'], missing), 'The physics'), 'a check the map does not place runs');
+      // The native trees (13-native-1h-2n-4). The wall's queue check reads its
+      // source under native/ and the Swift package's link to it under mac/, and
+      // the trace followed neither, so `npm run quick` never ran it for a
+      // change to the file it pins.
+      const wallQueue = man.checks.find((c) => c.run === 'npm run wallqueue');
+      // Joined, not written out: the trace reads this file's strings too, and a
+      // whole path here would make every check that imports it a reader of the
+      // wall's source.
+      for (const [top, rest] of [['native', 'metal/CGMetalWall.mm'], ['native', 'metal/CGWallQueue.h'], ['mac', 'Sources/CGMetalWall/CGWallQueue.h']]) {
+        const f = `${top}/${rest}`;
+        say(!!wallQueue && reads(readsOf.get(wallQueue).reads, f), `a change to ${f} reaches the wall queue's check`);
+      }
     }
   }
 

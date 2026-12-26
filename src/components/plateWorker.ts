@@ -60,7 +60,7 @@ import { reportCalls, type ReportArg } from '../engine/reportParts';
 import type { Emit, OpenCounts } from '../engine/inbox';
 import type { LiquidVisualizerHandle, PlateSnapshot, FilmActs } from '../engine/handle';
 import type { EngineState } from '../engine/state';
-import { makePagePictures } from './plateWorkerPictures';
+import { logoPixels, makePagePictures, POUR_PIXELS } from './plateWorkerPictures';
 import { makeWorkerRender } from './plateWorkerRender';
 import { macEngineDoor, macThread, type EngineThread } from './plateMac';
 import { pageGlobals } from '../engine/workerGlobals';
@@ -337,14 +337,17 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       const logo = opts?.logo;
       if (!logo) { command({ op: 'pourText', rows, colour: opts?.colour }); return; }
       /*
-        On the Mac app's helper the words pour without the logo (13-native-6c).
-        Its bitmap crossed the wire as JSON, which is `{}`: a picture the
-        helper could not read, made on the page for nothing. The words are
-        words and cross; the logo waits for a carriage that does
-        (`PictureRef`'s `pixels`, which carries the mark since PLAN 37x-12e
-        and not yet a logo poured with words).
+        To the Mac app's helper the logo goes as its pixels (13-native-6c-4),
+        as the mark does: a bitmap crossed that wire as JSON, which is `{}`.
+        One that cannot be read (a picture from another origin) is told to
+        `without`, and the words, which are words, pour without it.
       */
-      if (!bitmapsCross) { without('the poured words\' logo'); command({ op: 'pourText', rows, colour: opts?.colour }); return; }
+      if (!bitmapsCross) {
+        const picture = logoPixels(logo, POUR_PIXELS);
+        if (!picture) without('the poured words\' logo');
+        command({ op: 'pourText', rows, colour: opts?.colour, logo: picture ? { picture, aspect: logo.aspect } : undefined });
+        return;
+      }
       // The logo's picture by reference, a transferred bitmap (`messages.ts`, `PictureRef`).
       void createImageBitmap(logo.source as ImageBitmapSource).then((bitmap) => post({
         type: 'command', at: now(), source: 'desk',

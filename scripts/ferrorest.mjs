@@ -28,7 +28,16 @@
  *  1. The drop holds its half-full core and peak at rest: at least 88 of the
  *     100 settled half-full cells remain after 180 steps (90 measured, vs 84
  *     with constant mobility), and its peak stays at least 0.96 (0.975
- *     measured, vs 0.946 with constant mobility).
+ *     measured, vs 0.946 with constant mobility) and at most 1.02. The
+ *     ceiling was 1.01, with no reason given for the number. A curved edge
+ *     raises the share on both sides of it by the same amount, the c_eq of
+ *     about 0.021 above, so a drop this small at rest belongs near 1.021
+ *     inside, not at 1. With phaseAdvect's old minmod limiter the peak read
+ *     just under 1.01, and with superbee (9aa), which keeps more of the drop
+ *     in its middle, 1.0102 (both on Metal). 1.02 is still under what the
+ *     drop may hold at rest, so a peak past it is a pile-up and not the
+ *     edge's own pressure. The owner chose the sharper edge, and this limit
+ *     with it, from films of both (2026-12-26).
  *  2. The halo does not leak into the bulk oil: cells over 0.01 grow by at
  *     most 120 over the 180 resting steps (+94 measured, 324 → 418, vs +248,
  *     352 → 600, with constant mobility).
@@ -230,11 +239,12 @@ try {
   const lost1 = s0.halfCount - s1.halfCount, lost2 = s1.halfCount - s2.halfCount;
 
   // 1. Holds its half-full core and peak share at rest (90 of 100 and 0.975,
-  // against 84 of 100 and 0.946 with constant mobility in phaseCHVolume).
+  // against 84 of 100 and 0.946 with constant mobility in phaseCHVolume). The
+  // peak's ceiling is the header's: what the curved edge itself may hold.
   check(
-    'the resting drop holds its half-full core (>= 88 of 100 cells) and peak share (>= 0.96) over 180 steps',
-    s0.halfCount >= 95 && s1.halfCount >= 88 && keptRatio >= 0.88 && s1.peak >= 0.96 && s1.peak <= 1.01,
-    `half-full ${sInit.halfCount} as poured → ${s0.halfCount} at step 20 → ${s1.halfCount} at step 200 (${(keptRatio * 100).toFixed(1)}% kept, bar >= 88%); peak ${sInit.peak.toFixed(3)} → ${s0.peak.toFixed(3)} → ${s1.peak.toFixed(3)} (bar >= 0.96; constant mobility 84 cells, peak 0.946)`,
+    'the resting drop holds its half-full core (>= 88 of 100 cells) and peak share (0.96 to 1.02) over 180 steps',
+    s0.halfCount >= 95 && s1.halfCount >= 88 && keptRatio >= 0.88 && s1.peak >= 0.96 && s1.peak <= 1.02,
+    `half-full ${sInit.halfCount} as poured → ${s0.halfCount} at step 20 → ${s1.halfCount} at step 200 (${(keptRatio * 100).toFixed(1)}% kept, bar >= 88%); peak ${sInit.peak.toFixed(3)} → ${s0.peak.toFixed(3)} → ${s1.peak.toFixed(4)} (bar 0.96 to 1.02; constant mobility 84 cells, peak 0.946)`,
   );
 
   // 2. Degenerate mobility stops bulk diffusion into the oil: halo growth

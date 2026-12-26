@@ -194,6 +194,9 @@ export function makeUserPreset(
   return preset;
 }
 
+/** The Oil Beads every look had by default while they were clear oil (before 38h-16bq). */
+const CLEAR_BEADS_WERE = 0.18;
+
 /** Only known settings, in the order the defaults declare them, and never a pinned solver grid. */
 export function cleanSettings(raw: Partial<VisualizerSettings>): VisualizerSettings {
   const sanitized = sanitizePatch(raw);
@@ -212,6 +215,17 @@ export function cleanSettings(raw: Partial<VisualizerSettings>): VisualizerSetti
   out.plateScale = scale.plateScale;
   out.macroZoom = scale.macroZoom;
   out.macroMode = scale.macroMode;
+  /*
+    A saved look keeps the beads its owner saw. Oil Beads used to be clear oil
+    at 0.18 unless the look said otherwise; since 38h-16bq they are dyed, and
+    fewer (0.08). A file that never named Drops was made while they were clear,
+    so filling the hole with today's default would put coloured drops on it.
+    An app save writes every setting, so this is only for a short or old file.
+  */
+  if (sanitized.beadDrops === undefined) {
+    out.beadDrops = 0;
+    if (sanitized.beads === undefined) out.beads = CLEAR_BEADS_WERE;
+  }
   return out as unknown as VisualizerSettings;
 }
 
