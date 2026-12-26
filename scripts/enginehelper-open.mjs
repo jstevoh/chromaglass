@@ -172,6 +172,10 @@ export function openThrowBars({ code, got }) {
   const refused = word >= 0 && got[word].opened === null && /the engine configured bgra8unorm/.test(got[word].error ?? '');
   const lane = got.findIndex((m, i) => i > word && m.lane !== undefined);
   const after = got.slice(word + 1).filter((m) => m.lane === undefined).map((m) => m.type ?? Object.keys(m)[0]);
-  const ok = code === 0 && refused && lane > word && after.length === 0;
-  return { ok, refused, after, outlived: lane > word, code };
+  // A closed engine is mute (`post` drops its words), so silence on the pipe does not show it was closed: the helper's
+  // count of what closed engines tried to post does. An engine left unclosed behind that mute still posts its reads.
+  const late = got[lane]?.lane?.lives?.late;
+  const threw = got.some((m) => /closing the refused engine threw/.test(m.message ?? ''));
+  const ok = code === 0 && refused && lane > word && after.length === 0 && !!late && Object.keys(late).length === 0 && !threw;
+  return { ok, refused, after, outlived: lane > word, code, late, threw };
 }

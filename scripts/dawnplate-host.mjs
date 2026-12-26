@@ -775,7 +775,8 @@ async function engineIn(raw) {
   } catch (e) {
     const message = String(e?.stack ?? e).slice(0, 600);
     say({ type: 'fault', kind: 'crash', message });
-    if (m.type === 'open') { closeHalfOpen(); openFailed(message); }
+    // An engine `openApp` closed itself on the way out: its late posts are counted with the other closed engines'.
+    if (m.type === 'open') { if (e?.late) closedApps.push({ late: e.late }); closeHalfOpen(); openFailed(message); }
   }
 }
 

@@ -649,7 +649,9 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
     current = null;
     // A close that throws must not take the refusal's place: the word the page hears is why the open failed.
     try { warm?.destroy(); end(); } catch (c) { say({ type: 'fault', kind: 'gpuError', message: `closing the refused engine threw: ${String(c).slice(0, 300)}` }); }
-    throw e;
+    // What the closed engine still tries to post is counted like any closed engine's, so the count goes out with
+    // the refusal: the host never holds a handle to ask, and `post` drops those words, so nobody would hear them.
+    throw Object.assign(e instanceof Error ? e : new Error(String(e)), { late });
   }
 
   let asks = 0;
