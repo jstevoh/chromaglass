@@ -163,6 +163,8 @@ export const GLIDES: [keyof VisualizerSettings, number][] = [
   ['soapFilmLamp', 1],
   ['soapFilmElastic', 1],
   ['soapFilmThin', 10],
+  ['soapFilmStir', 0.05],
+  ['soapFilmColour', 0.05],
   ['glow', 0.05],
   ['glowShear', 1],
   ['glowRecharge', 0.5],

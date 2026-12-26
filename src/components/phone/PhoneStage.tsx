@@ -40,6 +40,7 @@ const PHONE_SOUND_TEST_ID: Record<AudioSource, string> = {
 import { PhonePatches } from './PhonePatches';
 import { PhoneShaker } from './PhoneShaker';
 import { PhoneVortex } from './PhoneVortex';
+import { PhoneSoapFilm } from './PhoneSoapFilm';
 import { PhoneSoapStretch } from './PhoneSoapStretch';
 import { PhoneSoundEar } from './PhoneSoundEar';
 import { SystemSoundNote } from '../SystemSoundNote';
@@ -1297,6 +1298,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
           {p.mixer && <PhoneShaker settings={p.mixer.settings} onSetting={p.mixer.onSetting} />}
           {/* The Vortex Rings look's rings (PLAN 56-1b): Fire, Hold and their dials while the look's rings are on. */}
           {p.mixer && <PhoneVortex settings={p.mixer.settings} onSetting={p.mixer.onSetting} />}
+          {p.mixer && <PhoneSoapFilm settings={p.mixer.settings} onSetting={p.mixer.onSetting} />}
           {/* How far the soap film stretches (PLAN 53-20e), while a film is up. */}
           {p.mixer && <PhoneSoapStretch settings={p.mixer.settings} onSetting={p.mixer.onSetting} />}
           {/*

@@ -27,6 +27,20 @@ import type { Preset } from './presets';
  * (2026-12-24), knowing what it does not fix: there is still no black in the
  * frame and its range of light is no wider (1.1 stops before, 0.8 after),
  * which is 59-50b.
+ *
+ * Its shapes (59-50b). Of that film the owner wrote "soapy and cool - but
+ * the original version had more and better shapes/textures as well. This is
+ * washed out a little", and of Black Card, which shows this film through its
+ * cut-outs, that its shapes blend together. Filmed a frame every three
+ * seconds, the film was bold bands and curls for its first second and one
+ * colour from edge to edge by the sixth: the music's push on the air over it
+ * wound it smooth (lib/soapLamp.ts, soapStir, has the films that say so). So
+ * the push is a fifth of what it was (Film Stir), where the bands and curls
+ * last the whole film; the film is drawn from its own colour table and not
+ * the photograph's grade (Film Colour, lib/soapFilm.ts soapFilmLutPair),
+ * whose floor and grey were the "washed out"; and it is drawn 300 nm
+ * thinner, not 200, so more of the frame stands in the first order, where
+ * white, gold and the dark blue lie side by side.
  */
 export const SOAP_FILM: Preset = {
   id: 'soap-film',
@@ -42,10 +56,15 @@ export const SOAP_FILM: Preset = {
     soapFilm: 1,
     soapFilmTilt: 30,
     // 59-50: the film's own lamp at forty times the plate's light (the film
-    // drawn ten times brighter, the glasses behind at a quarter), and a film
-    // 200 nm thinner, 150 to 550 nm, where the colours are strong.
+    // drawn ten times brighter, the glasses behind at a quarter), and a
+    // thinner film, where the colours are strong (200 nm thinner in 59-50,
+    // 300 since 59-50b).
     soapFilmLamp: 40,
-    soapFilmThin: 200,
+    soapFilmThin: 300,
+    // 59-50b: a fifth of the push the music had on the film, so its bands
+    // last, and the film's own colours in place of the photograph's grade.
+    soapFilmStir: 0.2,
+    soapFilmColour: 1,
     globalSpeed: 0.03,
     surge: 0.5,
     layerCount: 2,

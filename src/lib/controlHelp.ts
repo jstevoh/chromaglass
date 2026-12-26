@@ -174,6 +174,8 @@ export const CONTROL_HELP: Record<string, string> = {
   soapFilmRate: 'How fast the soap film runs: drains, swirls and is drawn again. One is a real film\'s pace sped up for the stage.',
   soapFilmAngle: 'The angle the soap film is seen from. Leaning it moves every band of colour to a thicker film.',
   soapFilmLamp: 'A lamp on the soap film alone. The iris closes for it, so the film\'s colours carry the picture and the plate behind dims.',
+  soapFilmStir: 'How hard the music and the hands stir the soap film. Low, the film keeps its bands and curls; at one it is wound smooth within seconds.',
+  soapFilmColour: 'The soap film\'s colour: at zero as a photograph under a wide soft box shows it, pale; at one its own strong colours under a small lamp.',
   soapFilmElastic: 'How much the soap film stretches. At 0 it cannot; a real film is 40, stretched thin at the top; higher sags and springs like rubber.',
   soapFilmThin: 'How much thinner the soap film is drawn, in nanometres. A thinner film shows the strong first colours: gold, magenta, deep blue.',
   soapFilmTilt: 'How the soap film\'s frame is held: 90 hangs it, so gravity drains it into level bands; toward 0 it lies flat, and it keeps its swirls.',

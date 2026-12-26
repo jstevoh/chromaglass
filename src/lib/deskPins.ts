@@ -237,6 +237,8 @@ const SECTION_OF: Record<string, string> = {
   soapFilmLamp: 'special',
   soapFilmElastic: 'special',
   soapFilmThin: 'special',
+  soapFilmStir: 'special',
+  soapFilmColour: 'special',
   glow: 'special',
   glowShear: 'special',
   glowRecharge: 'special',

@@ -799,6 +799,8 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'soapFilmLamp',    label: 'Film Lamp',        min: 1, max: 64 },
   { key: 'soapFilmElastic', label: 'Film Stretch',     min: 0, max: 100 },
   { key: 'soapFilmThin',    label: 'Thinner Film',     min: 0, max: 300 },
+  { key: 'soapFilmStir',    label: 'Film Stir',        min: 0, max: 2 },
+  { key: 'soapFilmColour',  label: 'Film Colour',      min: 0, max: 1 },
   // The water's glow (PLAN 48c): how bright, the shear it fires at, how fast it refills.
   { key: 'glow',            label: 'Glow',             min: 0, max: 2 },
   { key: 'glowShear',       label: 'Glow Shear',       min: 5, max: 200 },

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed — Soap Film and Black Card keep their bands through a song (PLAN 59-50b)
+
+- **Soap Film** to music wound its film into one whirl within three seconds and was one pale colour by six. It now holds bold bands and curls for as long as the film hangs, in stronger colour, and a fresh film is drawn about every thirty seconds. **Black Card** shows the same film through its cut-outs and changes with it: each piece shows bands of its own.
+- **Film Stir** (Settings → Chemistry → Glow, Film & Tank, under Soap Film; the remote, the phone's Sound sheet, MIDI, the desks): how hard the plate's flow, which is the music and the hands, pushes the air over the soap film. 1 is the push every look had; Soap Film now wears 0.2.
+- **Film Colour** (the same places): from the soft graded colour (0, as every look had) to the film's own, with deep dark bands and full colour (1, as Soap Film now wears).
+- The phone's Sound sheet now has Film Lamp and Thinner Film too, while a look's soap film is up; they were on the remote only.
+- To have either look as it was: Film Stir 1, Film Colour 0, Thinner Film 200.
+
 ### Added — Sticky Films and Film Popping, crowds that pack and films that drain and pop (PLAN 47z-6, 47z-7)
 
 - **Sticky Films** (Settings → Chemistry → Oil & Soap under Film Hold, the remote, the phone's look controls, MIDI): the two faces of a thin water film pull on each other, so drops that come close draw in, flatten against each other and gather into a packed raft without merging
