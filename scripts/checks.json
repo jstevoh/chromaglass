@@ -9460,7 +9460,7 @@
     {
       "name": "A quick second press of Stand by takes the card down again",
       "shard": "browser3",
-      "run": "node scripts/standbypress.mjs --owed=pad,bar,panel,frozen,retry",
+      "run": "node scripts/standbypress.mjs",
       "timeout": 5,
       "why": [
         "PLAN 54r-0c-2e: the pad, Load-in's bar and the Live Show panel pressed",

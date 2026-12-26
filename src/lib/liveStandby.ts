@@ -67,6 +67,15 @@ let video: HTMLVideoElement | null = null;
 let ctx: AudioContext | null = null;
 let dest: MediaStreamAudioDestinationNode | null = null;
 let on = false;
+/**
+ * What the last press asked for (true while a start is still pending or the
+ * card is up, false once turned off or after a start fails). Toggle buttons
+ * invert this rather than `on` so a second press inside the clip's startup
+ * gap takes the card back down instead of asking for it again (PLAN 54r-0c-2e).
+ */
+let wanted = false;
+/** The in-flight start promise, so a repeated "on" joins it rather than seeking and calling play() again (PLAN 54r-0c-2f). */
+let starting: Promise<boolean> | null = null;
 let error: string | null = null;
 let pressed = 0;
 const listeners = new Set<() => void>();
@@ -95,34 +104,58 @@ function ensure(): { v: HTMLVideoElement; c: AudioContext } {
  * (no decoder, a missing file) leaves stand-by off and says why in `error`.
  */
 export async function setStandby(next: boolean): Promise<boolean> {
+  // A repeated "on" while already up or still starting joins the existing state:
+  // a phone that repeats itself over a bad link must not restart or take down the card (PLAN 54r-0c-2f).
+  if (next && (starting || on)) {
+    wanted = true;
+    return starting ?? on;
+  }
   // A press while the last one's play() is still pending wins: the one before it ends quietly.
   const mine = ++pressed;
-  if (next === on) return on;
+  wanted = next;
   if (!next) {
+    starting = null;
+    const wasOn = on;
     on = false;
     video?.pause();
-    tell();
+    if (wasOn) tell();
     return on;
   }
-  try {
-    const { v, c } = ensure();
-    v.currentTime = 0;
-    await c.resume();
-    await v.play();
-    // Turned off (or on again) while it started: whatever the newer press left stands, and a card nobody wants is not left playing.
-    if (mine !== pressed) { if (!on) v.pause(); return on; }
-    on = true;
-    error = null;
-  } catch (e) {
-    if (mine !== pressed) return on;
-    on = false;
-    error = `the stand-by card would not play: ${(e as Error)?.message ?? e}`;
-  }
-  tell();
-  return on;
+  let settled = false;
+  const work = (async () => {
+    try {
+      const { v, c } = ensure();
+      // A kept video element whose source failed once refuses every play() until load() clears it (PLAN 54r-0c-2g).
+      if (v.error || v.networkState === v.NETWORK_NO_SOURCE) v.load();
+      else v.currentTime = 0;
+      await c.resume();
+      if (mine !== pressed) { if (!wanted) v.pause(); return on; }
+      await v.play();
+      // Turned off (or restarted after an off) while it started: pause only when nobody wants the card up now,
+      // not merely because `on` is still false while a newer "on" starts (PLAN 54r-0c-2f).
+      if (mine !== pressed) { if (!wanted) v.pause(); return on; }
+      on = true;
+      error = null;
+    } catch (e) {
+      if (mine !== pressed) return on;
+      wanted = false;
+      on = false;
+      error = `the stand-by card would not play: ${(e as Error)?.message ?? e}`;
+    } finally {
+      settled = true;
+      if (mine === pressed) starting = null;
+    }
+    tell();
+    return on;
+  })();
+  // Guard against a synchronous throw inside ensure(), which runs catch/finally before this assignment.
+  if (!settled && mine === pressed) starting = work;
+  return work;
 }
 
 export const standbyOn = () => on;
+/** Whether the card is up or being started: what a toggle button inverts so a second press takes it back (PLAN 54r-0c-2e). */
+export const standbyWanted = () => wanted;
 export const standbyError = () => error;
 
 /**
