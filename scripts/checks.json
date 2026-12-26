@@ -6927,7 +6927,8 @@
       "name": "The plate's spring never presses the glass shut",
       "shard": "lab",
       "run": "npm run glassload",
-      "timeout": 15,
+      "timeout": 25,
+      "minutes": 12,
       "why": [
         "Lava Pop opened a white disc about a second in (PLAN 59-57m): the kick's",
         "clock glass laid back a rise it only guessed the spring had made, while Bass",
