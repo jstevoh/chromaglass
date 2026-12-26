@@ -212,7 +212,7 @@ const read = await page.evaluate(async ({ bubbles, dials, racks, DISH, SECTORS }
   await lay();
   const mix = await lab.chemistry('mix'), oil = mix ? mix.data[4 * (Math.floor(pool.u * mix.n) + Math.floor(pool.v * mix.n) * mix.n)] : 0;
   const SIZE = 384;
-  const shot = async (s, b) => new Uint8ClampedArray(await lab.render(SIZE, { lampGround: 1, ...s }, { zoom: 4, macroAmount: 0, view: true, cx: b.u, cy: b.v, bubbles: 0.8, keepPlate: true }));
+  const shot = async (s, b) => new Uint8ClampedArray(await lab.render(SIZE, { lampGround: 1, bubbleGlow: 0, bubbleTint: 0, ...s }, { zoom: 4, macroAmount: 0, view: true, cx: b.u, cy: b.v, bubbles: 0.8, keepPlate: true }));
   /** Mean of the three colours by distance from the picture's middle, a pixel a step. */
   const rings = (p) => {
     const sum = new Float64Array(SIZE), n = new Float64Array(SIZE);
