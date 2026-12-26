@@ -10262,7 +10262,7 @@
     {
       "name": "A bubble's ring is lit by its own dye, by what lies past it and by its neighbours",
       "shard": "lab",
-      "run": "npm run guidelight -- --owed=trace,menisci",
+      "run": "npm run guidelight -- --owed=menisci",
       "minutes": 4.5,
       "timeout": 12,
       "env": {
