@@ -108,7 +108,7 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   // accent. The yellow lace is the film's own dye, not one of these: a yellow in the water
   // under a yellow film laid an olive-black blot in the lab.
   'saffron-lace':       [23, 9, 21, 7],
-  'spiral-galaxy':      [18, 0, 10, 20],           // ultramarine arms, a yellow middle (amber went red in 15 s), purple, magenta round the middle (sim/areaLays.ts)
+  'spiral-galaxy':      [18, 0, 10, 20, 17],       // ultramarine arms, a yellow middle with a little amber (all amber went red in 15 s), purple, magenta round the middle (sim/areaLays.ts)
   // Fully saturated sets only: white and graphite wash out fast under
   // subtractive mixing, and at this magnification the highlights and the
   // blacks come from the cell rings and lacing, not from the dye. The three

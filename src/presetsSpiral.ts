@@ -15,9 +15,12 @@ import type { Preset } from './presets';
  *
  *   - Dye Budget 0.25. The light passes the dye, so less of it is brighter: at Saffron Lace's 0.7
  *     the films were 86 to 88% near black, at 0.25, with the outer rings laid thinner, 66 to 67%.
- *   - The middle is yellow, not the amber the films had: dye reddens as it gathers and as the
+ *   - The middle is yellow with two drops of amber, not all amber as the first films had it: dye reddens as it gathers and as the
  *     magenta comes in, and amber was gold for five seconds and orange-red by eighteen. Yellow,
  *     fifteen seconds in at the same grid, is still gold.
+ *   - Kick Bloom 0. The kick every look has pours at the core, and forty seconds of it filled the
+ *     dish with the core's yellow: filmed in the app the arms were clear at 18 s and all but gone at
+ *     35. Here the kick's hand is Film Pulse, which moves light and pours nothing.
  *   - Its two places, the core and one out on an arm, pour glycerine. A soap or an oil area off to
  *     one side tore or thickened the film there and pushed the whole spiral to the dish's edge
  *     within ten seconds.
@@ -74,6 +77,7 @@ export const SPIRAL_GALAXY: Preset = {
     dishVignette: 0.3,
     lampHotspot: 0.35,
     bubbles: 0,
+    kickBloom: 0,
     sceneMappings: [
       { source: 'hits', feature: 'kickHit', setting: 'clearFilmPulse', depth: 0.6 },
       { source: 'hits', feature: 'snareHit', setting: 'clearFilmStars', depth: 0.6 },

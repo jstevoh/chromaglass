@@ -224,7 +224,7 @@ export const PRESET_AREAS: Record<string, PlateArea[]> = {
   */
   // Galaxy (presetsSpiral.ts, PLAN 59-60): the core, and one place out on an arm. Both glycerine: soap tears the film and oil thickens it.
   'spiral-galaxy': [
-    { x: 0.5, y: 0.5, r: 0.08, liquid: 'glycerine', dye: 1, dyes: [1], band: 'bass', fill: 0.3 },
+    { x: 0.5, y: 0.5, r: 0.08, liquid: 'glycerine', dye: 1, dyes: [1, 4], band: 'bass', fill: 0.3 },
     { x: 0.5, y: 0.73, r: 0.06, liquid: 'glycerine', dye: 3, dyes: [3], band: 'mid', fill: 0.12 },
   ],
   'saffron-lace': [
