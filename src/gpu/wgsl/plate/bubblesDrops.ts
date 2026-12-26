@@ -220,6 +220,8 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       var liqIn = vec4f(0.0);
       var inThrough = vec3f(1.0);
       var rimLog = vec3f(0.0);
+      // The bubble looks through this liquid on either ground: at Lamp Ground 0 the decode would hand back clear water (shared.ts, 38h-16r).
+      wantThrough = true;
       for (var ri = 0; ri < select(7, 8, ballSide); ri++) {
         let ang = f32(ri) * 1.0471976 + id * 6.2831853;
         let at = select(select(centre + vec2f(cos(ang), sin(ang)) * (R * 1.5 + 0.004), liqAt, ri == 6), ballAt, ri == 7);
@@ -237,6 +239,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
           rimLog += log(max(dyeThrough, vec3f(1e-6)));
         }
       }
+      wantThrough = false;
       rimCol /= 6.0;
       let wetTint = wetFilm(rimLog / 6.0, rimB / max(rho, 1e-6));
       /*
