@@ -23,8 +23,11 @@ inside a big one leaves the big one's edge alone. A press that arrives by a path
 drawn (the sound's own presses) keeps c = 1 and behaves as before.
 
 Measured by the new `npm run pressrim` on the flat plate and both domes: every cell under the
-palm stands within 0.29 to 0.40% of that law (bar 1%) and none is closing. Main's solver reads
-6 of the same 12 lines, 80% off with 26 to 34 cells still closing.
+palm stands within 0.29 to 0.40% of that law (bar 1%) and none is closing, and the liquid
+pushed aside is the palm's own volume within 0.05%, a reading that does not use the law. The
+hand's own palm, three nested discs, lands within 0.29% too. Main's solver passes 9 of the same
+19 lines: its rim cells are 80% off with 32 to 34 still closing, and it pushes aside 11.6 to
+14.7% more liquid than the palm covers.
 
 This replaces #1802, which put Stefan's drain law on the old plate's press. That was the wrong
 law here: the old plate has no film under the palm to drain (Thin Gap is the plate that does,

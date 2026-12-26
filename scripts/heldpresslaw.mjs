@@ -182,6 +182,13 @@ export const FAR_PER_CLOSING = 1.69e-4;
   an empty count. And the control passed with no press at all (nothing closing
   is a long way from Stefan's too), so it asks for the film as well.
 */
+/*
+  The dome a plate is asked for (plateRest in src/lib/sheet.ts), r the distance
+  from the middle over the half width. Written out here and not imported, so
+  that a plate is held to the shape and not to itself.
+*/
+export const domeRest = (i, j, n, curve) => { const x = (i + 0.5) / n - 0.5, y = (j + 0.5) / n - 0.5; return 0.03 * (1 - 2 * curve * (Math.min(1, 4 * (x * x + y * y)) - 0.5)); };
+
 export const thinDomeLines = ({ r, check, press, curve, spring, dt, settle, watch, drain }) => {
   const e = (x) => x.toExponential(2), end = settle + watch;
   if (!r.law || !r.film0 || !r.plate1 || !r.law.late || !(r.law.rest.length > 0)) { check('on the Thin Gap\'s 0.6 dome, the held press\'s film was read', false, 'the lab gave no squeeze film to read'); return; }
@@ -191,9 +198,7 @@ export const thinDomeLines = ({ r, check, press, curve, spring, dt, settle, watc
   const pc = (x) => `${(100 * x).toFixed(1)}%`;
   const lab0 = r.film0, lab1 = r.plate1, late = r.law.late;
   const mid = law.middle;
-  // The dome the plate is asked for (plateRest in src/lib/sheet.ts: 0.03·(1 − 2·curve·(r² − 0.5)), r the distance from the
-  // middle over the half width), written out here and not imported so that the plate is held to the shape and not to itself.
-  const dome = ([i, j]) => { const x = (i + 0.5) / r.law.n - 0.5, y = (j + 0.5) / r.law.n - 0.5; return 0.03 * (1 - 2 * curve * (Math.min(1, 4 * (x * x + y * y)) - 0.5)); };
+  const dome = ([i, j]) => domeRest(i, j, r.law.n, curve);
   const bent = Math.max(...r.law.rest.map((c) => off(c[2], dome(c)))), flat = Math.min(...r.law.rest.map((c) => off(0.03, dome(c))));
   check(`on the Thin Gap, the plate under the press is the ${curve} dome before the press comes down: every cell's rest gap within 1% of the dome's own, where a flat plate would be ${pc(flat)} off or more`,
     r.law.rest.every((c) => Number.isFinite(c[2])) && bent < 0.01 && flat > 0.05,
@@ -236,9 +241,14 @@ export const thinDomeLines = ({ r, check, press, curve, spring, dt, settle, watc
       h = c·GAP_FLOOR + (1 − c)·h0
 
   and there it stops. `palmShare` works c out from the disc that was asked
-  for and the two grids, never from the solver's own share, so a solver that
-  miscounts its cover fails. scripts/pressrim.mjs asks this of every cell
-  after a short hold; heldpress's rim line asks it at the end of its long one.
+  for and the two grids. It reads nothing from the solver, but it is the same
+  straight-line blend the solver carries a press across by, so it says how the
+  disc lands on the cells and not the true overlap of a circle with a square:
+  a solver that carries the disc some other way fails, and one whose blend is
+  a poor picture of a circle does not. What holds the blend itself is the
+  volume line in scripts/pressrim.mjs, which counts texels and blends nothing.
+  pressrim asks this law of every cell after a short hold; heldpress's rim
+  line asks it at the end of its long one.
 */
 export const palmShare = (i, j, n, { L, at, radius }) => {
   const X = (i + 0.5) * L / n - 0.5, Y = (j + 0.5) * L / n - 0.5;

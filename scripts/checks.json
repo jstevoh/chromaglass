@@ -6345,9 +6345,11 @@
       "run": "npm run pressrim",
       "why": [
         "On the flat plate and the 0.2 and 0.6 domes, a held press leaves every",
-        "cell at c*floor + (1 - c)*rest, c its share of the palm (1%), nothing is",
-        "still closing, and a smaller press inside a bigger one lifts no cell.",
-        "Control: every cell driven to the full floor is not this law (PLAN 38w-19e)."
+        "cell at c*floor + (1 - c)*rest, c its share of the palm (1%), the volume",
+        "it took is the palm's area times its depth (1%), nothing is still closing",
+        "(on a rate read closing mid-press), and a smaller press inside a bigger one",
+        "lifts no cell. The hand's own three nested discs stand as the widest has it.",
+        "Every cell driven to the full floor is not this law (PLAN 38w-19e)."
       ]
     },
     {

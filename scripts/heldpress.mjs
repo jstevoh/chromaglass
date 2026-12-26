@@ -606,9 +606,10 @@ try {
     owner's answer of 2026-12-26: a rim that has completely stopped passes,
     which the first cannot say (it needs a cell still closing at 240 to
     compare). It asks where the cells stand as well as that they are still,
-    so a rim clamped at some other height, or a rate that stopped being
-    written, does not pass as landed; the old build fails both ways, with
-    those two cells still closing and up to 80% off. No other bar moved.
+    so a rim clamped at some other height does not pass as landed; the old
+    build fails both ways, with those two cells still closing and up to 80%
+    off. A rate that stopped being written would read as still: what catches
+    that is the control below, whose film must be seen closing.
 
     The control: the same read sees a film that drains as Stefan's law has
     it. The Thin Gap's film under the same press on the 0.6 dome is still
