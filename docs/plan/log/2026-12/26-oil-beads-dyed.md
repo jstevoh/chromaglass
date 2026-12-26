@@ -35,7 +35,7 @@ wanders.
 
 ## Found
 
-- **38h-16br** (S, open): Oil Beads sets two things at once. It lays more drops, and it also draws every drop more strongly (`bubblesDrops.ts`, `k` rises with `U.beads` up to 0.5), so a drop at 0.08 is drawn at a sixth of its real strength. An amount should not make oil more or less see-through. Let the dial lay the drops and draw each at its own thickness, then set the looks' amounts again under `beadstand`'s bars.
+- **38h-16bw** (S, open): Oil Beads sets two things at once. It lays more drops, and it also draws every drop more strongly (`bubblesDrops.ts`, `k` rises with `U.beads` up to 0.5), so a drop at 0.08 is drawn at a sixth of its real strength. An amount should not make oil more or less see-through. Let the dial lay the drops and draw each at its own thickness, then set the looks' amounts again under `beadstand`'s bars.
 - **19ak-92** (S, open, bug in a check): `npm run decks` is red on `main` since #2341. Its "leave a two-projector wall as it is" line looks for the Go's own words, `keepWall(targetLook(...))`, and the Go now reads `keepWall(keepStack(targetLook(...)))` (`src/app/useLookFades.ts:306`). The behavior it measures is right on all 68 looks; only the wording it searches for is old. Teach that line to run the Go's target instead of matching its text.
 
 ## Notes
