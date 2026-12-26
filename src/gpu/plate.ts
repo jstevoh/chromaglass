@@ -39,6 +39,7 @@ import { drawRings } from './ringDraw';
 import type { TankPlateField } from './tankPlate';
 import type { FaradayField } from './faraday';
 import { type LumiaGrid, makeLumiaGrid, prepareLumia, throwLumia } from './lumia';
+import { type BubbleCausticHold, emptyBubbleCaustic, holdBubbleCaustic, prepareBubbleCaustic } from './bubbleCaustic';
 import { type FaradayCausticHold, holdFaradayCaustic, prepareFaradayCaustic } from './faradayCaustic';
 import { PlateCaustics, causticDz } from './caustic';
 import { PlateSurface } from './surface';
@@ -398,7 +399,7 @@ export class WebGPUPlate {
   private keptState: {
     pipeName: string; sourceVer: number;
     causticLight: GPUBuffer | null; surfaceBuf: GPUBuffer | null; oilBuf: GPUBuffer | null; hasOil: boolean; foamBuf: GPUBuffer | null;
-    soap: GPUBuffer | null; airGeoData: GPUBuffer | null; faradayEta: GPUBuffer | null; glowLight: GPUBuffer | null;
+    soap: GPUBuffer | null; airGeoData: GPUBuffer | null; bubbleLit: GPUBuffer | null; faradayEta: GPUBuffer | null; glowLight: GPUBuffer | null;
     ringArgs: GPUBuffer | null; ringBeads: GPUBuffer | null; ringTiles: GPUBuffer | null;
     count: number; dyes: GPUTexture[]; vels: GPUTexture[]; deriveds: GPUTexture[];
     grains: (GPUTexture | null)[]; parts: (GPUTexture | null)[]; airs: (GPUTexture | null)[]; views: (GPUTexture | null)[];
@@ -410,6 +411,7 @@ export class WebGPUPlate {
   /** Checks only (lab.holdSurface): Physical with no surface written, so a check of the tone path sees Classic's geometry on both sides. */
   surfaceHeld = false;
   private readonly foam: FoamHold = { fs: null, buf: null };
+  private readonly bubbleCaustic: BubbleCausticHold = emptyBubbleCaustic();
   private readonly faradayCaustic: FaradayCausticHold = { buf: null, args: null, n: 0, gain: -1 };
 
   /**
@@ -461,6 +463,7 @@ export class WebGPUPlate {
       ...PlateCaustics.prepare(cache, device),
       ...PlateSurface.prepare(cache),
       ...prepareFaradayCaustic(cache, open),
+      ...prepareBubbleCaustic(device, cache),
       ...prepareLumia(cache, open),
       cache.renderPrep('derive', deriveRecipe(device)),
       ...BeadMask.prepare(cache),
@@ -1028,6 +1031,9 @@ export class WebGPUPlate {
     holdFaradayCaustic(this.device, this.disposer, this.pipelines, encoder, this.faradayCaustic,
       fields[0].faraday?.eta, fields[0].faraday?.n ?? 0, this.pack.scalar('faraday'), fields[0].dishMetres);
     throwLumia(this.device, this.pipelines, encoder, this.lumiaGrid, this.pack.scalar('lumia'), this.pack.scalar('resolution', 0) / Math.max(1, this.pack.scalar('resolution', 1)), this.pack.scalar('lumiaSeconds'));
+    // The lamp's light as each bubble bends it, where the lens is focused past the liquid (PLAN 38h-16ap, gpu/bubbleCaustic.ts).
+    holdBubbleCaustic(this.device, this.disposer, this.pipelines, encoder, this.bubbleCaustic, fields[0].airGeo, fields[0].view,
+      this.pack.scalar('bubbleStrength') > 0.001 ? this.pack.scalar('bubbleThrow') : 0, this.pack.scalar('bubbleNa'));
 
     // ── Display ─────────────────────────────────────────────────────
 
@@ -1242,7 +1248,7 @@ export class WebGPUPlate {
     if (!st) {
       st = {
         pipeName: '', sourceVer: -1, causticLight: null, surfaceBuf: null, oilBuf: null, hasOil: false, foamBuf: null,
-        soap: null, airGeoData: null, faradayEta: null, glowLight: null, ringArgs: null, ringBeads: null, ringTiles: null,
+        soap: null, airGeoData: null, bubbleLit: null, faradayEta: null, glowLight: null, ringArgs: null, ringBeads: null, ringTiles: null,
         count: 0, dyes: [], vels: [], deriveds: [], grains: [], parts: [], airs: [], views: [],
         words: new Uint32Array(this.packWords.length), valid: false,
       };
@@ -1269,7 +1275,7 @@ export class WebGPUPlate {
       && st.pipeName === pipeName && st.sourceVer === this.sourceVer
       && st.causticLight === this.causticLight && st.surfaceBuf === this.surfaceBuf
       && st.hasOil === hasOil && st.oilBuf === oilBuf && st.foamBuf === this.foam.buf && st.soap === soap
-      && st.airGeoData === airGeoData && st.faradayEta === faradayEta && st.glowLight === glowLight
+      && st.airGeoData === airGeoData && st.bubbleLit === this.bubbleCaustic.lit && st.faradayEta === faradayEta && st.glowLight === glowLight
       && st.ringArgs === ringArgs && st.ringBeads === ringBeads && st.ringTiles === ringTiles
       && st.count === n;
     for (let i = 0; same && i < n; i++) {
@@ -1287,7 +1293,7 @@ export class WebGPUPlate {
     st.pipeName = pipeName; st.sourceVer = this.sourceVer;
     st.causticLight = this.causticLight; st.surfaceBuf = this.surfaceBuf;
     st.hasOil = hasOil; st.oilBuf = oilBuf; st.foamBuf = this.foam.buf; st.soap = soap;
-    st.airGeoData = airGeoData; st.faradayEta = faradayEta; st.glowLight = glowLight;
+    st.airGeoData = airGeoData; st.bubbleLit = this.bubbleCaustic.lit; st.faradayEta = faradayEta; st.glowLight = glowLight;
     st.ringArgs = ringArgs; st.ringBeads = ringBeads; st.ringTiles = ringTiles;
     st.count = n;
     for (let i = 0; i < n; i++) {
@@ -1385,7 +1391,8 @@ export class WebGPUPlate {
       parts(0), parts(1), air(0), air(1), view(0),
       soap ?? this.blankStore, (soap && this.soapLut) || this.blankSoapLut,
       // The lead plate's bubbles as its air was stamped (38h-15); per-pixel oil dye (47z-1b) in slot 21.
-      fields[0].airGeo?.data ?? this.blankList, hasOil ? this.oilBuf! : this.blankStore,
+      // With the bubbles' landed light laid inside it when the lens is off the liquid (38h-16ap).
+      this.bubbleCaustic.lit ?? fields[0].airGeo?.data ?? this.blankList, hasOil ? this.oilBuf! : this.blankStore,
       // The rings' list the beads' mask was drawn from, read at the screen's resolution (38h-17).
       rings?.args ?? this.blankBeadArgs, rings?.beads ?? this.blankBeads, rings?.tiles ?? this.blankList,
       // The shaken dish's standing waves' caustic light (48f, 48f-11), the front plate's alone.
