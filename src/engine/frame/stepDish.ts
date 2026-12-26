@@ -136,7 +136,7 @@ export function makeStepDish(refs: StepRefs) {
       */
       const hand = handTiltRef.current;
       stepHandTilt(hand, externalTiltRef.current, showNow() * 0.001, currentSettings.plateTiltX, currentSettings.plateTiltY, simStepS);
-      for (const fluid of fluidsRef.current) { tipPlate(fluid, hand, swingX, swingY); fluid.rockGain = rockPast(R); fluid.swingX = swingX; fluid.swingY = swingY; }
+      for (const fluid of fluidsRef.current) { tipPlate(fluid, hand, swingX, swingY, viewerShare(currentSettings.closestViewers)); fluid.rockGain = rockPast(R); fluid.swingX = swingX; fluid.swingY = swingY; }
       // The lead plate's, for the cover, the beads and the bubbles.
       const lead = fluidsRef.current[0];
       const tiltX = lead ? lead.tiltX : swingX * HOLD_TILT, tiltY = lead ? lead.tiltY : swingY * HOLD_TILT;

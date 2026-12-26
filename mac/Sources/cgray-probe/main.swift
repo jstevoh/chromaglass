@@ -14,7 +14,7 @@
 //
 // A scene file is RayScene as JSON: plate [w, h]; media [[a, b, dye], ...]; layers
 // [{flat: z} or {file: raw float32, side: n}, above, below]; dye {file, side};
-// spheres [[x, y, z, r, filmTop, filmWaterline, filmIor, inside], ...]; lights
+// spheres [[x, y, z, r, filmTop, filmWaterline, filmIor, inside], ...]; planes [[sphere, nx, ny, nz, off, film], ...]; lights
 // [[x, y, z, kind, ax, ay, az, rIn, r, g, b, rOut], ...]; eye, target, up, fovY,
 // aperture, focus, lightBlur. Lengths in metres.
 #if canImport(Metal) && canImport(MetalFX)
@@ -51,6 +51,8 @@ func scene(_ path: String) -> RayScene {
     }
     if let dye = j["dye"] as? [String: Any], let file = dye["file"] as? String { s.dye = (floats(at(file)), Int(f(dye["side"]))) }
     s.spheres = (j["spheres"] as? [[Any]] ?? []).map { RaySphere(center: SIMD3(f($0[0]), f($0[1]), f($0[2])), radius: f($0[3]), filmTop: f($0[4]), filmWaterline: f($0[5]), filmIor: f($0[6]), inside: Int(f($0[7]))) }
+    // A bubble's flat walls (52-13g-2): [sphere, nx, ny, nz, distance from the centre, film nm].
+    s.planes = (j["planes"] as? [[Any]] ?? []).map { RayPlane(sphere: Int(f($0[0])), normal: SIMD3(f($0[1]), f($0[2]), f($0[3])), off: f($0[4]), film: f($0[5])) }
     s.lights = (j["lights"] as? [[Any]] ?? []).map { RayLight(pos: SIMD3(f($0[0]), f($0[1]), f($0[2])), kind: f($0[3]), axis: SIMD3(f($0[4]), f($0[5]), f($0[6])), rIn: f($0[7]), radiance: SIMD3(f($0[8]), f($0[9]), f($0[10])), rOut: f($0[11])) }
     if j["eye"] != nil { s.eye = v3(j["eye"]) }; if j["target"] != nil { s.target = v3(j["target"]) }; if j["up"] != nil { s.up = v3(j["up"]) }
     if j["fovY"] != nil { s.fovY = f(j["fovY"]) }; s.aperture = f(j["aperture"]); s.focus = j["focus"] != nil ? f(j["focus"]) : simd_length(s.target - s.eye)
@@ -178,7 +180,7 @@ do {
             for (c, k) in [(0, 2), (1, 1), (2, 0)] { rgba[(y * w + x) * 4 + c] = b[o + k] }
         } }
         if let p = opt("--png") { pngBytes(&rgba, w, h, p) }
-        emit(["tier": tier.name, "lamp": "\(fields.lamp)", "spheres": fields.spheres.count, "heights": fields.heights?.side ?? 0, "dye": fields.dye.side,
+        emit(["tier": tier.name, "lamp": "\(fields.lamp)", "spheres": fields.spheres.count, "planes": fields.planes.count, "borders": fields.borderCount, "heights": fields.heights?.side ?? 0, "dye": fields.dye.side,
               "motionPixels": moving, "centreMotion": centre, "traced": [r.tracedWidth, r.tracedHeight],
               "meanR": red / Double(w * h), "meanB": blue / Double(w * h), "middle": mid.map { $0 / Double(max(1, midN)) },
               "halvesR": halves.map { $0 / Double(w * h / 2) }, "view": [fields.view.cx, fields.view.cy, fields.view.span, fields.view.turn].map { Double($0) },

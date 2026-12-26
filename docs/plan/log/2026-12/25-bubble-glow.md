@@ -6,11 +6,14 @@ The owner's word on the bubbles after the ring work was that they are fine and s
 
 Now every bubble's wall is drawn as rings of rays, each ring moved by the angle Snell's law gives it over the distance the lens is focused past the liquid, and lit by the area it left over the area it lands on. Inside a bubble that landed light takes the place of the bulb's; outside it is added in linear light through the dye there. A new dial, **Bubble Glow** (0 to 1, 0 by default, the phone's Looks sheet too), says how far past, up to 4 mm. To its middle the lens is a real projector's (aperture 0.25), which loses every ray bent past about 14 degrees; past the middle the aperture opens to 0.95, a lens no projector has. Projector Focus moves the bubbles as well now.
 
-`npm run bubblecaustic` holds the drawn light to a separate ray trace, in 30 lines:
+`npm run bubblecaustic` holds the drawn light to a separate ray trace, in 43 lines:
 
-- The worst circle of light differs from the trace by 0.001 at half the dial (bar 0.01; focusing the other way 0.034 to 0.074) and 0.006 at the end (bar 0.02; 0.087 to 0.283).
-- The light in all, drawn and traced: 0.065 and 0.065, 0.547 and 0.548, 0.791 and 0.791 for bubbles of 0.8, 3 and 8 cells at half; 0.417 and 0.422, 0.756 and 0.763, 0.880 and 0.883 at the end.
-- On the plate at close range: 0 bytes differ from before at 0. The darkest ring goes from 3.3 to 65.8 of 255 at half. The dye just outside goes from 73.8 to 100.1 at the end.
+- The worst circle of light differs from the trace by 0.001 at half the dial (0.002 in oil; bar 0.01; any other focus 0.022 to 0.075) and by 0.001 to 0.006 at the end (bar 0.02; 0.088 to 0.404).
+- The light in all, drawn and traced: 0.065 and 0.065, 0.547 and 0.548, 0.791 and 0.791 for bubbles of 0.8, 3 and 8 cells at half; 0.418 and 0.422, 0.761 and 0.763, 0.883 and 0.883 at the end.
+- On the plate at close range: 0 bytes differ from before at 0. The darkest ring goes from 3.3 to 65.4 of 255 at half. The dye just outside goes from 72.6 to 99.2 at the end.
+- On an even grey dish the drawn gain beside a bubble is 1.120 where the trace has 1.123 (3 cells) and 1.175 where it has 1.180 (8 cells).
+
+Nine versions broken on purpose (too bright, the rack backward, the dye's share of the ring lost, the oil ignored, the outline mirrored, the lens on the wrong side, the light shifted, the light turned half round, even ring steps) each fail it. The last is a fault the check found in the pass itself: with evenly spaced rings, a 0.8 cell bubble at the end of the dial kept 0.403 of its light within 14 mm where the trace has 0.420, and its neighbors' far haze moved its center 0.100 mm. The rings now bunch toward the wall, where the bend changes fastest: 0.418 and 0.005 mm.
 
 At zoom 1 the whole plate's mean goes from 172.7 to 175.8 at the end of the dial: the bubbles change and the look does not. What it looks like by eye: at a quarter the black ring softens to grey, at half it is a grey shade (which is what the real dishes in 38h-16al wear), and past half each bubble wears a glow in the color of its dye.
 

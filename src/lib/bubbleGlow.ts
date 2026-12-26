@@ -21,23 +21,12 @@
  * brightest thing on the plate, so it showed nothing at half the dial. Projector
  * Focus still racks a bubble to both sides.
  *
+ * The setting itself (`bubbleGlow`) is declared with the other bubble dials, in
+ * `bubbleDials.ts`.
+ *
  * At 0 with the projector in focus the plate is byte for byte the picture it
  * was before the dial existed.
  */
-
-/** The setting itself, kept here so its reasons sit beside it (types.ts is at its size limit). */
-export interface BubbleGlowSettings {
-  /**
-   * Bubble Glow (PLAN 38h-16ap), 0 to 1, 0 as it was: how many millimetres past
-   * the liquid the lens is focused as the bubbles see it, so the light each rim
-   * bends fills its dark ring and lands on the dye outside as a rim and a glow.
-   * Real for the first half; past it the lens also opens wider than any
-   * projector's.
-   */
-  bubbleGlow?: number;
-}
-
-export const BUBBLE_GLOW_DEFAULTS = { bubbleGlow: 0 } satisfies BubbleGlowSettings;
 
 const finite = (v: number | undefined, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 
