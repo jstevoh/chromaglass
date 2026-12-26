@@ -4,7 +4,7 @@
  *   npm run enginehelper                  the lane's logic, then the helper on Dawn with no screen (cloud: Mesa's Vulkan)
  *   npm run enginehelper -- --lane-only   the lane's logic alone (no GPU, a second)
  *   npm run enginehelper -- --grab-only   the lane's logic, then only the three grab/HDR/P3 helpers (6b-10, 6b-9, 6b-19; about a minute and a half)
- *   npm run enginehelper -- --size-only   the lane's logic, then only the page-sized helper, its resize (6b-14) and its stage (1h-2; about two minutes)
+ *   npm run enginehelper -- --size-only   the lane's logic, then only the page-sized helper, its resize (6b-14), its stage (1h-2) and its lowered rung (1h-2d; about three minutes)
  *   npm run enginehelper -- --lose-only   the lane's logic, then only the lost-device helper and its control (6b-11, 6b-17b; about a minute)
  *   npm run enginehelper -- --reveal-only the lane's logic, then only the Reveal logo helpers and their controls (37x-12e)
  *   npm run enginehelper -- --intro-only  the lane's logic, then only the two-engine helper's first-frame word (1h-13; about a minute)
@@ -76,6 +76,7 @@ import { EngineLane, stepOver, gridOf, ENGINE_WIRE_VERSION } from './dawnplate-e
 import { sizeRun, pixelsOf, sameShape, OPEN as SIZE_OPEN, TURN as SIZE_TURN } from './enginehelper-size.mjs';
 import { openFailRun, openFailBars } from './enginehelper-open.mjs';
 import { stageRun, BOX as STAGE_BOX, TURNED as STAGE_TURNED, STAGE } from './enginehelper-stage.mjs';
+import { rungRun, RUNG } from './enginehelper-rung.mjs';
 import { cellsApart, SHOT_CELLS } from './dawnplate-shot.ts';
 import { settingsAfter } from '../src/engine/inbox';
 import { PRESETS } from '../src/presets';
@@ -790,6 +791,57 @@ if (!args.includes('--lane-only')) {
     line(ds?.width === STAGE.width && ds?.height === STAGE.height && ds?.boxed === true
       && dl?.width === rb?.canvas?.width && dl?.height === rb?.canvas?.height && dl?.boxed === false && lag <= SHOT_CELLS,
       `the page is told the picture its touches land on: under the stage ${ds ? `${ds.width} × ${ds.height}, boxed ${ds.boxed}` : 'nothing'} (bar ${STAGE.width} × ${STAGE.height}, boxed); lifted ${dl ? `${dl.width} × ${dl.height}, boxed ${dl.boxed}` : 'nothing'} (bar ${rb?.canvas?.width ?? '?'} × ${rb?.canvas?.height ?? '?'}, not boxed); the camera told ${cams.length} times in ${st.frames} frames, ${lag.toFixed(2)} cells from the engine's own (bar ${SHOT_CELLS})`);
+  }
+  {
+    /* The lowered rung under a stage (13-native-1h-2d). Reported: on a wall the plate feeds, a rung the
+     * governor has lowered reaches the wall as a full-size surface the engine's last pass drew up from a
+     * smaller canvas (bilinear), where the wall's own scaler (MetalFX, in native/metal/CGMetalWall.mm,
+     * which already enlarges any uncropped frame smaller than its layer) would do it better. The app now
+     * makes the plate's surfaces at the lowered rung's size (the rule is PlateRung in the shell's core,
+     * barred in `npm run macshell`); this bar is the helper's half of that, on the real engine:
+     *
+     *   lowered   the before. The surfaces are the stage's and the canvas is half of it each way: the
+     *             engine fills the whole surface from the smaller canvas, so the read is still the
+     *             stage's pixels.
+     *   rung      the after. A resize that names the rung's pixels and says `rung`: the surfaces are the
+     *             canvas's own size, a quarter of the pixels, and the picture is still a look. That
+     *             surface is what the wall is handed to enlarge.
+     *   climbed   the governor climbing before the app has made larger surfaces: the canvas is past the
+     *             surface, which was a fault that ended the plate. Now every such frame is answered
+     *             kept and outgrew with the canvas's size, none is drawn into the surface (the same
+     *             surface read again has the same hash), and no fault is said.
+     *   held      the rung's resize sent again while the canvas is still past it (the app's line crossing
+     *             the governor's climb on the pipe): answered, not refused.
+     *   regrown   the stage's pixels again, on the same engine and device.
+     *   control   the same smaller pixels WITHOUT `rung` while the canvas is the stage's: the helper says
+     *             its fault in the words the stage bar reads (the resize itself is still answered, as
+     *             every misfit is: the fault is the helper's whole word on it), so the flag is what
+     *             lets the larger canvas stand, and a stage the engine outgrows is still a fault.
+     *
+     * No command sets the governor's rung (src/engine/messages.ts has none, and the software GPU here
+     * does not move it by itself in a run this short), so a smaller stage command sent with no resize
+     * stands in for the lowered rung: the same thing to the helper, a canvas of the stage's shape and
+     * smaller than the surfaces. What the governor itself does to the canvas under a wall is the Mac's
+     * reading (docs/plan/needs/13-native-1h-2d-mbp.md). */
+    const ts = performance.now();
+    const rg = await rungRun({ root, cache, index, query: QUERY, wire: ENGINE_WIRE_VERSION, open: { frames: before + after, settings: { ...classic, simResolution: N }, desk } });
+    const AGAIN = 6, read = (step) => rg.reads.find((r) => r.step === step), ans = (step) => rg.resized.find((r) => r.step === step);
+    const whole = read('whole'), lowered = read('lowered'), rung = read('rung'), again = read('climbed'), regrown = read('regrown');
+    const aw = ans('whole'), ar = ans('rung'), ah = ans('held'), ag = ans('regrown'), ac = ans('control'), lv = regrown?.lane?.lives;
+    const at = (r, size) => r?.width === size.width && r?.height === size.height;
+    const said = rg.control.map((m) => String(m.message ?? m.error ?? '')).find((t) => /the engine sized its canvas/.test(t));
+    const px = (r) => (r ? `${r.width} × ${r.height}` : 'nothing'), cv = (a) => (a?.resized?.canvas ? `${a.resized.canvas.width} × ${a.resized.canvas.height}` : `none (${a?.error ?? 'no answer'})`);
+    const sizes = Object.entries(rg.canvases).map(([step, by]) => `${step} ${Object.entries(by).map(([size, n]) => `${size} ${n}`).join(', ')}`).join('; ');
+    const c = rg.counts;
+    const ok = at(whole, STAGE) && isLook(whole) && aw?.resized?.canvas?.width === STAGE.width && aw?.resized?.canvas?.height === STAGE.height
+      && at(lowered, STAGE) && isLook(lowered) && c.lowered >= AGAIN
+      && at(ar?.resized, RUNG) && ar?.resized?.canvas?.width === RUNG.width && ar?.resized?.canvas?.height === RUNG.height && at(rung, RUNG) && isLook(rung) && c.rung >= AGAIN
+      && c.climbed >= AGAIN && rg.stray === 0 && at(again, RUNG) && !!rung?.hash && again?.hash === rung?.hash
+      && at(ah?.resized, RUNG) && ah?.resized?.canvas?.width === STAGE.width && ah?.resized?.canvas?.height === STAGE.height && c.held >= AGAIN
+      && at(ag?.resized, STAGE) && at(regrown, STAGE) && isLook(regrown) && c.regrown >= AGAIN
+      && lv?.opens === 1 && lv?.resizes === 4 && regrown?.lane?.app?.devices === 1 && rg.faults.length === 0
+      && !!ac && !!said;
+    line(ok, `a lowered rung on surfaces of its own size (${((performance.now() - ts) / 1000).toFixed(0)} s): the stage ${px(whole)}, canvas ${cv(aw)}, lit ${whole?.lit?.toFixed(2)}, ${whole?.colours} colours (bar ${STAGE.width} × ${STAGE.height}, a look); lowered, before: ${c.lowered} frames drawn at a canvas of ${RUNG.width} × ${RUNG.height} (bar ≥ ${AGAIN}) into a surface read ${px(lowered)}, lit ${lowered?.lit?.toFixed(2)}, ${lowered?.colours} colours (bar the stage's ${STAGE.width} × ${STAGE.height}: the engine's own enlargement); after the rung's resize: surfaces ${px(ar?.resized)}, canvas ${cv(ar)}, ${c.rung} frames drawn, read ${px(rung)}, lit ${rung?.lit?.toFixed(2)}, ${rung?.colours} colours (bar ${RUNG.width} × ${RUNG.height}, ≥ ${AGAIN} frames, a look: ${rung && lowered ? ((rung.width * rung.height) / (lowered.width * lowered.height)).toFixed(2) : '?'} of the pixels, bar 0.25, left for the wall's scaler to enlarge); the canvas climbed past them: ${c.climbed} frames kept as outgrown at ${STAGE.width} × ${STAGE.height}, ${rg.stray} drawn past the surface (bar ≥ ${AGAIN} and 0), the rung's surface read again ${px(again)} ${again?.hash === rung?.hash ? 'the same' : `CHANGED (${rung?.hash} → ${again?.hash})`} (bar the same); the rung's resize crossing the climb: ${ah?.resized ? `answered, surfaces ${px(ah.resized)}, canvas ${cv(ah)}` : `REFUSED (${ah?.error ?? 'no answer'})`}, then ${c.held} more kept (bar answered, canvas ${STAGE.width} × ${STAGE.height}, ≥ ${AGAIN}); regrown: surfaces ${px(ag?.resized)}, ${c.regrown} frames drawn, read ${px(regrown)}, lit ${regrown?.lit?.toFixed(2)}, ${regrown?.colours} colours (bar ${STAGE.width} × ${STAGE.height}, ≥ ${AGAIN}, a look); ${lv?.opens} open, ${lv?.resizes} resizes, ${regrown?.lane?.app?.devices} device, ${rg.faults.length} faults before the control${rg.faults.length ? ` (${JSON.stringify(rg.faults).slice(0, 300)})` : ''} (bar 1, 4, 1, 0); control, the same pixels with no rung flag: ${ac && said ? `a fault, "${said}"` : `NO fault said (${JSON.stringify(ac ?? rg.control).slice(0, 300)})`} (bar that fault); every canvas the frames answered, by step: ${sizes || 'none'}`);
   }
   if (args.includes('--size-only')) { console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0); }
   await openLine();

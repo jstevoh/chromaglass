@@ -129,6 +129,20 @@ export const TextureSection = ({ c }: { c: SectionCtx }) => {
           settingKey="bubbleMelt"
         />
         {/*
+          Where air comes from rather than how much the music lets in:
+          bubbles the liquid gives up of itself (lib/bubbleGas.ts). It
+          works with Bubbles at none, so it is its own slider.
+        */}
+        <Slider
+          label="Fizz"
+          value={settings.bubbleFizz ?? 0}
+          min={0}
+          max={1.0}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ bubbleFizz: v })}
+          settingKey="bubbleFizz"
+        />
+        {/*
           What bubbles do by themselves on a level plate (PLAN 38h-20,
           lib/bubbleDrift.ts): wander toward the deeper, warmer or soapier
           liquid, and gather. Two dials, since a dish can have either alone.

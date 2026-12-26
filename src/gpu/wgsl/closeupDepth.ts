@@ -209,17 +209,19 @@ fn airWallDarkSeen(t: f32, soft: f32, dn: vec2f) -> WallDark {
   pancake: its middle is air from glass to glass and the camera sees the
   ground through it, clear. One narrower than the gap is a ball, and the
   liquid it did not displace lies above and below it: at its middle a
-  column of 2(rho - R) of the gap's 2 rho, toward its rim more. The solver
-  clears the dye from the whole of the pocket's footprint (it is 2D), so
-  that column is put back here from the liquid round the bubble, a share
-  frac of the gap's depth of it, over c, the light the ray found where it
-  landed. tB is where on its meniscus (dropBand), the air's half-thickness
+  column of 2(rho - R) of the gap's 2 rho, toward its rim more. So
+  the line holds a share frac of a whole gap of that liquid, over c, the
+  bare ground under it (PLAN 38h-18e: c was the light off the grid's own
+  thinned dye, and the share was put back on top of it). The bubble says
+  which liquid (bubblesDrops.ts): under a ball its own column where the line
+  lands, stood back up to one gap; by a pancake, whose middle is emptied,
+  the liquid past the rim. tB is where on its meniscus (dropBand), the air's half-thickness
   there min(R, rho) sqrt(1 - tB^2).
 
   How a part of the depth looks depends on the ground, as onGround does:
   - On the lamp ground the liquid filters the light from beneath, so by
     Beer-Lambert a share of the depth passes its transmission to that
-    power: c (rimCol / c)^frac, rimCol being the liquid round it lit.
+    power: c (rimCol / c)^frac, rimCol being that liquid lit, a whole gap of it.
   - On the black ground the liquid is its own light (the dye at opacity a
     over the ground), and a layer that both gives light and hides what is
     behind it gives S (1 - e^-tau) over the ground's e^-tau: so a share of
@@ -228,8 +230,9 @@ fn airWallDarkSeen(t: f32, soft: f32, dn: vec2f) -> WallDark {
     black c is black, so a small ball's middle was black where every macro
     photograph shows the liquid's colour, lighter (the Mac, 2026-11-01).
   A milky liquid's white body thins with the depth the same way (onGround,
-  milkGap). rimS is the sum over the ring of the dye's colour times its
-  opacity, rimA the sum of the opacities, over the six readings round it.
+  milkGap). rimS is the dye's colour times its opacity and rimA the
+  opacity, both as a sum of six readings: camBounce's six round the ring, or
+  one reading counted six times.
 */
 fn liquidPart(c: vec3f, rimCol: vec3f, rimS: vec3f, rimA: f32, frac: f32, fracBlack: f32) -> vec3f {
   let T = clamp(rimCol / max(c, vec3f(1e-3)), vec3f(1e-4), vec3f(1.0));

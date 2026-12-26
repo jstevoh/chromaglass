@@ -426,6 +426,21 @@
       ]
     },
     {
+      "name": "The music's bubbles, the plate's spin and two presses are cords",
+      "shard": "logic",
+      "run": "npm run musichands -- --owed=air,spin,press",
+      "why": [
+        "PLAN 38x-1, 38x-2, 38x-3 (scripts/musichands.mjs): three things the sound does to a plate that",
+        "no cord carries, or that two cords cannot both do. The frame's own steps run in node on the real",
+        "state, patch bay and solver, and what reaches the plate is counted. Owed, each until it is built:",
+        "[air] a kick's bubbles ride a cord, none when it is pulled, less at half its depth, moved to the",
+        "snare it blows on the snare, laid on every look the bloom is on and on looks saved before;",
+        "[spin] the motor's Driven by is a cord, the same way, and the select rewires it; [press] two Press",
+        "cords in two places push the glass down in both, each as deep as it is alone. Held today: the",
+        "bubble count, the motor's rate and a single press. Whoever builds one takes its id out."
+      ]
+    },
+    {
       "name": "The APC40 plays Decks",
       "shard": "logic",
       "run": "npm run apcdecks",
@@ -1430,6 +1445,14 @@
       "run": "npm run bubblephysics",
       "why": [
         "Bubbles and beads live by physics, not timers (PLAN.md §18i)."
+      ]
+    },
+    {
+      "name": "Fizz: bubbles come out of the liquid",
+      "shard": "logic",
+      "run": "npm run bubblefizz",
+      "why": [
+        "Fizz's gas keeps its books, comes out where the lamp warms the liquid, grows by the diffusion law and leaves today's plate alone at 0 (PLAN 38h-21)."
       ]
     },
     {
@@ -2553,12 +2576,18 @@
         "refreshes ask and the plate's own do not, a silent wall hands the",
         "asking back after a quarter second) with six pins on the app's wiring",
         "of it; and the",
-        "judge of the Mac's part on a passing reading and nineteen wrong walls,",
+        "judge of the Mac's part on two passing readings and twenty-four wrong walls,",
         "among them a wall fed at the plate's box and enlarged and a wall whose",
         "surfaces are its own size while the engine drew under three quarters",
         "of them each way (the surfaces' size is not the size drawn: the helper",
         "says its canvas with every frame and the wall keeps the smallest).",
         "The wall itself is a Mac's with a dawn.node.",
+        "Then (scripts/macshell-platerung.mjs, 13-native-1h-2d) the surfaces'",
+        "size while the engine draws below the wall's: known answers for the",
+        "core's PlateRung.swift (a lower canvas held for 120 frames in a row",
+        "sizes them, a canvas that climbed past them makes them larger at once,",
+        "another stage or an engine that opens forgets the rung), and six pins",
+        "on the app's wiring of it.",
         "Then (scripts/macshell-covered.mjs, 13-native-1u) the judge of a show",
         "covered by another app's window, on twenty-eight readings whose answer",
         "is known: a wall with no new frame under the cover, a wall cut to one",
@@ -2675,7 +2704,10 @@
         "text, compiled for the runner's processor (g++), tells the denoiser the",
         "right depth, normal, passed and mirrored light, looks where the frame",
         "says, and shares its rays without moving a bit of the picture (52-13i,",
-        "52-13h). The lines that draw",
+        "52-13h). The same text draws the foam where the geometry puts it: the",
+        "walls between pressed bubbles (52-13g-2), the liquid thread where three",
+        "walls meet and the glinting specks as small round films (52-13o), each",
+        "against a small tracer of its own. The lines that draw",
         "(Metal's answers against the CPU's, still water's Fresnel, a bubble's",
         "bright core by Snell, colours parting by Cauchy, a dome's film colour by",
         "Airy, the denoiser against a reference, still and moving) need Metal ray tracing: `npm run",
@@ -4290,10 +4322,11 @@
         "and fills its hole evenly without airShed, and the app lays no press",
         "under a bubble while the flow round it stays the same; and (38h-16b,",
         "id refill) a bubble shrinking in water and in an oil body leaves its",
-        "freed ring the pool's colour. Since 2026-12-25 oldplate is built and out",
+        "freed ring the pool's colour (the oil's is held since 2026-12-25, the",
+        "water's still owed). Since 2026-12-25 oldplate is built and out",
         "of --owed: four lines with airExclude's levelling, then the drifting bubble",
-        "(0.120% against 0.1% before, 0.010% since the carry moves the colour per",
-        "unit of liquid, PLAN 38h-16w), and the small bubble the carry empties without",
+        "(0.120% against 0.1% before, 0.010% since the carry moved the colour per",
+        "unit of liquid, PLAN 38h-16w, and across cell faces now, 38h-16ag), and the small bubble the carry empties without",
         "airShed is held too (0.026 of the pool left before, 0.0198 now). Each owed id",
         "comes out of --owed in the PR that builds it. Lab, so SwiftShader runs",
         "it: about three and a half minutes, in lab8 (PLAN 19k-11c moved it from lab4)."
@@ -4815,8 +4848,12 @@
         "changes 0.807, 0.259 and 0.081 of the picture; Bass Press 0.239, 0.071 and 0.022 and the",
         "gap comes wholly back; one Plate Rock changes 0.458, 0.247 and 0.128 (more than the",
         "kick's 0.379 at Far, which is why it takes the kick's rule) and the colour's centre",
-        "slides 3.54, 1.77 and 0.89 cells, the share within a tenth. The lab now runs twenty-one",
-        "plates: 6 min 10 s on a cloud session's software GPU."
+        "slides 3.54, 1.77 and 0.89 cells, the share within a tenth. PLAN 59-57g adds a tilt the",
+        "player holds: a Tilt knob at its end slides the colour 1.16, 0.58 and 0.29 cells in half",
+        "a second and changes 0.362, 0.192 and 0.098 of the picture in one, against the kick's",
+        "0.379, so it takes the same share. PLAN 59-57i asks the same of the stills' own copy of",
+        "the frame's lines (lookstills-entry.ts), in node. The lab now runs twenty-four plates:",
+        "12 to 14 min on a cloud session's software GPU with other checks beside it."
       ]
     },
     {
@@ -7428,6 +7465,23 @@
       ]
     },
     {
+      "name": "Dawn in Node still dies of a buffer let go of while its map waits, and only of that",
+      "shard": "fifth",
+      "run": "npm run dawnmaps",
+      "timeout": 4,
+      "why": [
+        "PLAN 13-native-9e: the Mac app's plate helper ended with exit 11, in most runs on some days. Dawn's Node",
+        "binding rejects a mapAsync at once when its buffer is destroyed or unmapped, and reads its record of the",
+        "promise again when Dawn answers, after a garbage collection has freed it. mac/dawn/apply.mjs mends the",
+        "binding and mac/dawn/build.sh runs this against every dawn.node it makes (--only-built, five runs of four",
+        "arms: every map must reject or resolve and no run may die), which is where the mended one is read. A run",
+        "here has no built dawn.node, so it reads the control: the published package must die in the destroy or",
+        "unmap runs (9 of 10 measured in the cloud) and live through the ordinary readback in all five. If it",
+        "stops dying, Dawn has mended this upstream or the check no longer reaches the fault; either way the",
+        "repair and the green line at the end of build.sh need looking at again."
+      ]
+    },
+    {
       "name": "A film reaches the Dawn plate as surfaces",
       "shard": "fifth",
       "run": "npm run helperfilm",
@@ -9066,8 +9120,8 @@
         "2026-12-25 (55-20): the recovered wording and the mid-show page are read here too;",
         "the worker's comeback line must reach the page's log for the button to change.",
         "2026-12-25 (54r-4e): the worker's own loss path, against a crashed GPU process.",
-        "Its last lines are red where the browser stops the worker's canvas after a real",
-        "crash (54r-4g, seen in headless Chromium on Linux; a Mac's Chrome not yet read)."
+        "2026-12-25 (54r-4g): after a real crash the browser gives a worker's canvas no more",
+        "frames, so the page hands it a new one; the last lines were red until it did."
       ]
     },
     {
@@ -9552,7 +9606,7 @@
     {
       "name": "Off the thin gap a bubble keeps the plate's total of everything the liquid holds",
       "shard": "lab",
-      "run": "npm run bubblecarry -- --owed=liquids,chem,grow",
+      "run": "npm run bubblecarry",
       "minutes": 1.2,
       "timeout": 8,
       "why": [
@@ -9562,16 +9616,13 @@
         "poured liquids or the chemistry, or a bubble that grows. One pool of dye, two poured liquids",
         "and reagent on a 128-cell plate with Thin Gap off; a bubble put down, standing, popped,",
         "drifting fast and slow, and growing; each family's worst channel against 0.1% of its total.",
-        "Held now (35 lines): the pool holds every channel the lines name and no other, no bubble",
+        "42 lines, all held: the pool holds every channel the lines name and no other, no bubble",
         "keeps each to 0.02%, every bubble empties the cell at its middle (on its first step too) and",
         "the pop refills it, the drifting bubble moves every channel cell by cell (so a total kept is",
-        "a carry that conserves and not a field left alone), the dye through all but growth (drift",
-        "-0.019%, held to 0.04% as well; put-down +0.055%), and the poured liquids and chemistry put",
-        "down, standing and popped. Owed: liquids and chem (38h-16z: a drift loses the poured liquid",
-        "0.60% and 0.79%, the chemistry up to 4.5%, on the plain kernel) and grow (38h-16ag: a growing",
-        "bubble adds 0.57% of the dye and takes 0.40% and 0.34% of the others: the air's displacement",
-        "is counted by the carry and again by the exclusion). An owed line is still red past one and",
-        "a half times what main leaves on it. About 55 s on SwiftShader."
+        "a carry that conserves and not a field left alone), and every family through everything the",
+        "bubble does. Seven lines were owed until the old plate's carry crossed cell faces (38h-16ag,",
+        "2026-12-25): a growing bubble added 0.573% of the dye and a drifting one lost 0.785% of the",
+        "poured liquid and 4.5% of the chemistry; now 0.000, 0.007 and 0.000. About 55 s on SwiftShader."
       ]
     },
     {

@@ -53,18 +53,22 @@
  *   6. The follow-ups (PLAN 59-57b, 59-57c), in node: the hand's Press
  *      (sim's handPress, the app's own function), a press sent from a
  *      phone or the assistant and a flick (the engine's own lines, cut from
- *      the source and run), Plate Rock's swing (lib's rockSwing) and the
- *      frame's three asks for the share, each at the three steps, each
- *      with Far to the bit and a control that fails.
+ *      the source and run), Plate Rock's swing (lib's rockSwing), a tilt
+ *      the player holds (lib's tipPlate, PLAN 59-57g) and the frame's asks
+ *      for the share, each at the three steps, each with Far to the bit and
+ *      a control that fails. The stills' own copy of those lines
+ *      (lookstills-entry.ts, 59-57i) is asked the same.
  *   7. And those in the lab, on the same forty pools: the hand's palm and
  *      the bass's hand close the share squared of Far's gap at Far's
  *      depth, read back from the solver's gap, and change under half as
  *      much of the picture each step nearer; one Plate Rock changes more of
  *      the picture at Far than the kick does (so it takes the kick's rule),
- *      and the colour slides the share of Far's distance. The lab lays what
- *      the app's own functions return at each share (handPress's bowls,
- *      rockSwing's swing) and, for the bass, the cord's palm times the
- *      share as stepMusic's line does; it does not run the engine's frame.
+ *      and the colour slides the share of Far's distance. A Tilt knob held at
+ *      its end does the same, more slowly, so it is held to the same. The
+ *      lab lays what the app's own functions return at each share
+ *      (handPress's bowls, rockSwing's swing, tipPlate's slope) and, for the
+ *      bass, the cord's palm times the share as stepMusic's line does; it
+ *      does not run the engine's frame.
  *      That the frame hands each the share is item 6's source lines, so the
  *      two are read together: 6 says the share arrives, 7 what it does.
  *
@@ -84,7 +88,7 @@ const check = (name, ok, detail = '') => {
 const out = 'node_modules/.cache/viewers-lib.mjs';
 await build({
   stdin: {
-    contents: "export * from './src/lib/viewers.ts'; export { kickPress, kickDepth, KICK_RADII, KICK_HOLD, KICK_RELEASE } from './src/lib/squish.ts'; export { frameSway, roomSway, restingHand, kickRock, stepRock, rockSwing, rockPast, CUR_ROCK, HOLD_TILT } from './src/lib/plateRock.ts'; export { handPress, PALM_RADII } from './src/sim/pressLay.ts'; export { PRESS_DEPTH } from './src/lib/areaCords.ts'; export { thicknessViscosity, AutoSpin, dishFollow, SPIN_RATE, SPIN_TEMPO } from './src/lib/turntable.ts'; export { RIG_KEYS, targetLook } from './src/lib/lookFade.ts'; export { LEARNABLE_SETTINGS, soundMappable } from './src/lib/midi.ts'; export { DRIFTABLE } from './src/lib/drift.ts'; export { DEFAULT_SETTINGS } from './src/types.ts';",
+    contents: "export * from './src/lib/viewers.ts'; export { kickPress, kickDepth, KICK_RADII, KICK_HOLD, KICK_RELEASE } from './src/lib/squish.ts'; export { frameSway, roomSway, restingHand, kickRock, stepRock, rockSwing, rockPast, plateSin, CUR_ROCK, HOLD_TILT } from './src/lib/plateRock.ts'; export { makeHandTilt, stepHandTilt, tipPlate, REST_X, REST_Y } from './src/lib/handTilt.ts'; export { handPress, PALM_RADII } from './src/sim/pressLay.ts'; export { PRESS_DEPTH } from './src/lib/areaCords.ts'; export { thicknessViscosity, AutoSpin, dishFollow, SPIN_RATE, SPIN_TEMPO } from './src/lib/turntable.ts'; export { RIG_KEYS, targetLook } from './src/lib/lookFade.ts'; export { LEARNABLE_SETTINGS, soundMappable } from './src/lib/midi.ts'; export { DRIFTABLE } from './src/lib/drift.ts'; export { DEFAULT_SETTINGS } from './src/types.ts';",
     resolveDir: '.', loader: 'ts',
   },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
@@ -92,7 +96,7 @@ await build({
 const { VIEWERS_FAR, VIEWERS_MIDDLE, VIEWERS_CLOSE, VIEWERS_REACH, viewerShare, viewerAngle, viewerReadout, softenPress, roomSway,
   kickPress, kickDepth, KICK_RADII, KICK_HOLD, KICK_RELEASE, frameSway, thicknessViscosity, AutoSpin, dishFollow, SPIN_RATE, SPIN_TEMPO,
   RIG_KEYS, targetLook, LEARNABLE_SETTINGS, soundMappable, DRIFTABLE, DEFAULT_SETTINGS,
-  restingHand, kickRock, stepRock, rockSwing, rockPast, CUR_ROCK, HOLD_TILT, handPress, PALM_RADII, PRESS_DEPTH } = await import(`../${out}`);
+  restingHand, kickRock, stepRock, rockSwing, rockPast, plateSin, CUR_ROCK, HOLD_TILT, makeHandTilt, stepHandTilt, tipPlate, REST_X, REST_Y, handPress, PALM_RADII, PRESS_DEPTH } = await import(`../${out}`);
 
 const STEPS = [['Far', VIEWERS_FAR], ['Middle', VIEWERS_MIDDLE], ['Close', VIEWERS_CLOSE]];
 // The whole glass's kick, as stepDish asks for it with Press the Whole Glass on (kickPress's fourth argument).
@@ -349,6 +353,62 @@ const palmOf = (share) => { const p = plateSaid(); if (share === undefined) hand
       && Math.abs(capped[1] - Math.sin(35 * Math.PI / 180)) > 0.1,
     `sinθ ${swings.map((w) => w.at.map((sw) => sine(sw).toFixed(4)).join('/')).join('; ')}; past the cap ${capped.map(deg).join('°, ')}° (half the angle would be 35°, sinθ ${Math.sin(35 * Math.PI / 180).toFixed(4)})`);
 
+  /*
+    The hand's own tilt (59-57g): the phone tipped and laid to rest, the two
+    Tilt knobs, and Evolve's hand on a resting dish, which are one vector by
+    the time `tipPlate` joins it to the swing. TIPS_WAS is what the plate was
+    given for these four before tipPlate took a share, to the last bit, from
+    main's own lib/handTilt.ts: the hand stepped two seconds, then joined to
+    the swing on a dish turned by `angle`. The last is past the corner two
+    full knobs make, where the tip is held.
+
+    The swing arrives already softened, so the share has to reach the hand's
+    part alone. That is asked by subtraction: the plate tipped by the swing
+    with no hand is taken from the plate tipped by both, and what is left is
+    the hand's, which has to be the share of Far's. A tipPlate that scaled
+    the whole sum would soften a rock twice and leave a remainder that is
+    still the share, so the swing's own part is asked about as well: with no
+    hand on the dish the six numbers are the same in every seat.
+  */
+  const tips = [
+    { phone: [0.8, -0.5], rest: [0, 0], knob: [0, 0], angle: 0, swing: [0, 0] },
+    { phone: [0, 0], rest: [0, 0], knob: [1, 0.3], angle: 0.7, swing: [0.3, -0.2] },
+    { phone: [0, 0], rest: [-0.3, 0.4], knob: [0, 0], angle: NaN, swing: [0, 0] },
+    { phone: [1, 1], rest: [0.2, 0], knob: [1, 1], angle: 2.1, swing: [1.2, -0.5] },
+  ];
+  const TIPS_WAS = [
+    [0.0036, -0.00225, 0.8800000000000001, -0.55, 0.8, -0.5],
+    [0.007619356442848344, -0.005517099261723101, 1.8647451108904356, -1.356318347168496, 1.6037599928660247, -0.9182587304911736],
+    [-0.0013499999999999999, 0.0018, -0.33, 0.44000000000000006, -0.3, 0.4],
+    [-0.001602678957015618, -0.014420744381196244, -0.41481974524480125, -3.542480364018609, 0.566000239635877, -2.508229251218081],
+  ];
+  const tipped = ({ phone, rest, knob, angle, swing }, ...share) => {
+    const h = makeHandTilt(), pl = { plateAngle: angle, tiltX: 0, tiltY: 0, rockX: 0, rockY: 0, extTiltX: 0, extTiltY: 0 };
+    for (let k = 0; k < 120; k++) stepHandTilt(h, { x: phone[0], y: phone[1], at: 0 }, 0, knob[0], knob[1], 1 / 60);
+    h[REST_X] = rest[0]; h[REST_Y] = rest[1];
+    tipPlate(pl, h, swing[0], swing[1], ...share);
+    return [pl.tiltX, pl.tiltY, pl.rockX, pl.rockY, pl.extTiltX, pl.extTiltY];
+  };
+  const bare = tips.map((t) => tipped({ ...t, phone: [0, 0], rest: [0, 0], knob: [0, 0] }));
+  // `shareOf` finds the share a set of six was tipped at, from the hand's part of each of the six; null where they do not agree.
+  const handShare = (got, i) => {
+    const parts = got.map((x, k) => (x - bare[i][k]) / (TIPS_WAS[i][k] - bare[i][k]));
+    return parts.every((x) => Math.abs(x - parts[4]) < 1e-9) ? parts[4] : null;
+  };
+  const tipAt = SHARES.map((sh) => tips.map((t) => tipped(t, sh)));
+  const tipShares = tipAt.map((row) => row.map((got, i) => handShare(got, i)));
+  const same6 = (a, b) => a.every((x, k) => Object.is(x, b[k]));
+  // The fault this could hide: the whole sum scaled, the swing with it.
+  const twice = tips.map((t, i) => handShare(TIPS_WAS[i].map((x) => x * SHARES[1]), i));
+  check("a held tilt, the phone's or the Tilt knobs', tips the plate to the room's share of its slope: with no share and at Far the six numbers it was, to the bit, half at Middle and a quarter at Close in the slope, the slide and the slosh alike, and past two full knobs it is the held slope that is shared",
+    tips.every((t, i) => same6(tipped(t), TIPS_WAS[i]) && same6(tipAt[0][i], TIPS_WAS[i]))
+      && tipShares.every((row, k) => row.every((x) => x !== null && Math.abs(x - SHARES[k]) < 1e-9)),
+    `share reaching the plate ${tipShares.map((row) => row.map((x) => (x === null ? 'uneven' : x.toFixed(3))).join('/')).join('; ')}`);
+  check("and the swing it is joined to is not softened a second time: with no hand on the dish the plate is given the same six numbers in every seat, and a tilt that scaled the sum of the two fails the line above",
+    tips.every((t, i) => SHARES.every((sh) => same6(tipped({ ...t, phone: [0, 0], rest: [0, 0], knob: [0, 0] }, sh).map((x) => x + 0), bare[i].map((x) => x + 0))))
+      && bare[1][2] !== 0 && twice[1] !== SHARES[1] && twice[3] !== SHARES[1],
+    `the swing alone ${bare.map((b) => b[2].toFixed(3)).join('/')}; the sum scaled reads ${twice.map((x) => (x === null ? 'uneven' : x.toFixed(3))).join('/')}`);
+
   const count = (text, re) => (text.match(re) ?? []).length;
   const hands = bareSrc('src/engine/frame/stepHands.ts'), dish = bareSrc('src/engine/frame/stepDish.ts'), music = bareSrc('src/engine/frame/stepMusic.ts');
   const asksHand = (text) => /handPress\(af, x, y, k, currentSettings\.fingering \?\? 0, simStepS, GRID_SCALE, viewerShare\(currentSettings\.closestViewers\)\);/.test(text);
@@ -357,16 +417,65 @@ const palmOf = (share) => { const p = plateSaid(); if (share === undefined) hand
     `${count(hands, /\bhandPress\(/g)} call in frame/stepHands.ts`);
   const asksRock = (text) => /rockSwing\(rock, R, \.\.\.swayAt\(noise2D, time\), viewerShare\(currentSettings\.closestViewers\)\)/.test(text);
   // And what the swing is handed on as: the same two numbers to the plate's tilt and to the plate's own record, with nothing done to them between (a share divided back out at the hand-off would pass the line above).
-  const tipsShared = (text) => /const \[swingX, swingY\] = rockSwing\(/.test(text) && /tipPlate\(fluid, hand, swingX, swingY\); fluid\.rockGain = rockPast\(R\); fluid\.swingX = swingX; fluid\.swingY = swingY;/.test(text);
-  check("the frame's one Plate Rock swing takes the room's share and hands it to the plate as it is; the line as it was does not, nor one that divides the share back out",
+  const tipsShared = (text) => /const \[swingX, swingY\] = rockSwing\(/.test(text) && /tipPlate\(fluid, hand, swingX, swingY, viewerShare\(currentSettings\.closestViewers\)\); fluid\.rockGain = rockPast\(R\); fluid\.swingX = swingX; fluid\.swingY = swingY;/.test(text);
+  check("the frame's one Plate Rock swing takes the room's share and hands it to the plate as it is, with the share the hand's tilt is due; the lines as they were do not, nor one that divides the share back out",
     asksRock(dish) && count(dish, /\brockSwing\(/g) === 1 && !asksRock('const [swingX, swingY] = rockSwing(rock, R, ...swayAt(noise2D, time));')
-      && tipsShared(dish) && count(dish, /\btipPlate\(/g) === 1 && !tipsShared('const [swingX, swingY] = rockSwing(); tipPlate(fluid, hand, swingX / room, swingY / room); fluid.rockGain = rockPast(R); fluid.swingX = swingX; fluid.swingY = swingY;'),
+      && tipsShared(dish) && count(dish, /\btipPlate\(/g) === 1 && !tipsShared('const [swingX, swingY] = rockSwing(); tipPlate(fluid, hand, swingX / room, swingY / room, viewerShare(currentSettings.closestViewers)); fluid.rockGain = rockPast(R); fluid.swingX = swingX; fluid.swingY = swingY;')
+      && !tipsShared('const [swingX, swingY] = rockSwing(); tipPlate(fluid, hand, swingX, swingY); fluid.rockGain = rockPast(R); fluid.swingX = swingX; fluid.swingY = swingY;'),
     `${count(dish, /\brockSwing\(/g)} call in frame/stepDish.ts, ${count(dish, /\btipPlate\(/g)} hand-off to the plate`);
   const asksBass = (text) => /const room = viewerShare\(currentSettings\.closestViewers\);/.test(text)
     && /pl\.pressBass\(p \? p\.x : 0, p \? p\.y : 0, p \? p\.r \* room : 1, p \? p\.depth : 0\);/.test(text);
   check("the frame's one Bass Press is handed its radius at the room's share and its depth as it was; the line as it was does not",
     asksBass(music) && count(music, /\bpressBass\(/g) === 1 && !asksBass('pl.pressBass(p ? p.x : 0, p ? p.y : 0, p ? p.r : 1, p ? p.depth : 0);'),
     `${count(music, /\bpressBass\(/g)} call in frame/stepMusic.ts`);
+  /*
+    `npm run lookstills` photographs a look on its own copy of the frame's
+    lines (scripts/lookstills-entry.ts), and a copy that leaves the room out
+    prints Far's picture whatever the look asks for (59-57i). So the copy is
+    held to the same four hand-offs as the frame, and each one as it was
+    before is the control.
+  */
+  const stills = bareSrc('scripts/lookstills-entry.ts');
+  const copied = {
+    'Bass Press': [/fluid\.pressBass\([^;]*bassPressAt \? bassPressAt\.r \* room : 1,/, 'fluid.pressBass(bassPressAt ? bassPressAt.x : 0, bassPressAt ? bassPressAt.y : 0, bassPressAt ? bassPressAt.r : 1, 0);'],
+    'Plate Rock': [/rockSwing\(rock, R, \.\.\.swayAt\(noise2D, simTime\), room\)/, 'rockSwing(rock, R, ...swayAt(noise2D, simTime));'],
+    'the held tilt': [/tipPlate\(fluid, hand, swingX, swingY, room\)/, 'tipPlate(fluid, hand, swingX, swingY);'],
+    'the lamp\'s sway': [/lampRock\(rock, picSettings\.plateRock, roomSway\(picSettings\)\)/, 'lampRock(rock, picSettings.plateRock, picSettings.frameSway)'],
+  };
+  const heard = Object.entries(copied).map(([name, [re, was]]) => [name, re.test(stills), re.test(was)]);
+  check("a still is taken from the room the look asks for: lookstills hands the share to its Bass Press, its Plate Rock, its held tilt and the lamp's sway, and each of the four lines as it was does not",
+    heard.every(([, now, then]) => now && !then) && /const room = viewerShare\(stepSettings\.closestViewers\);/.test(stills),
+    heard.map(([name, now]) => `${name} ${now ? 'shared' : 'Far\'s'}`).join(', '));
+  /*
+    The lines above say the share reaches the tilt. These say nothing else
+    does: a knob softened before the hand takes it, a plate's tilt scaled
+    after the hand-off, a second bare tip after the shared one, or a swing
+    cut again on its way to the slosh would each leave a seat at the wrong
+    slope with every line above still green. So the frame's and the still's
+    tilt are read whole, from the swing to the last thing written on the
+    plate, and nothing else in either file may write those numbers. Each of
+    the faults is put in as a control.
+  */
+  const flat = (text) => text.replace(/\s+/g, ' ');
+  const WRITES = /\.(?:tilt|rock|extTilt|swing)[XY]\s*(?:[-+*/]|\*\*)?=(?!=)/g;
+  const tiltWhole = (text, block) => flat(text).includes(block) && count(text, WRITES) === 2
+    && ['rockSwing', 'stepHandTilt', 'tipPlate'].every((fn) => count(text, new RegExp(`\\b${fn}\\(`, 'g')) === 1);
+  const FRAME_TILT = 'const [swingX, swingY] = rockSwing(rock, R, ...swayAt(noise2D, time), viewerShare(currentSettings.closestViewers)); const hand = handTiltRef.current; stepHandTilt(hand, externalTiltRef.current, showNow() * 0.001, currentSettings.plateTiltX, currentSettings.plateTiltY, simStepS); for (const fluid of fluidsRef.current) { tipPlate(fluid, hand, swingX, swingY, viewerShare(currentSettings.closestViewers)); fluid.rockGain = rockPast(R); fluid.swingX = swingX; fluid.swingY = swingY; }';
+  const STILL_TILT = 'const [swingX, swingY] = rockSwing(rock, R, ...swayAt(noise2D, simTime), room); stepHandTilt(hand, { x: 0, y: 0, at: -10 }, simTime, stepSettings.plateTiltX, stepSettings.plateTiltY, dt); tipPlate(fluid, hand, swingX, swingY, room); fluid.rockGain = rockPast(R); fluid.swingX = swingX; fluid.swingY = swingY;';
+  const slosh = (text) => /stepPlateSlosh\(this\.gpu, this\.thinGap, settings\.slosh \?\? 0, roomSway\(settings\), this\.extTiltX, this\.extTiltY, this\.swingX, this\.swingY, this\.dishSpin,/.test(flat(text));
+  const solver = bareSrc('src/sim/fluidSimulation.ts');
+  // [what is wrong, the file it is put in, its block, the words changed, what they are changed to]
+  const faults = [
+    ['the knob softened before the hand takes it', dish, FRAME_TILT, 'currentSettings.plateTiltX,', 'currentSettings.plateTiltX * room,'],
+    ['the plate\'s rock cut after the hand-off', dish, FRAME_TILT, 'const lead = fluidsRef.current[0];', 'const lead = fluidsRef.current[0]; lead.rockX *= room;'],
+    ['a still tipped a second time, bare', stills, STILL_TILT, 'fluid.rockGain = rockPast(R);', 'fluid.rockGain = rockPast(R); tipPlate(fluid, hand, swingX, swingY);'],
+    ['a still\'s slosh handed the swing cut twice', stills, STILL_TILT, 'fluid.swingX = swingX;', 'fluid.swingX = swingX * room;'],
+    ['a still\'s knob softened twice', stills, STILL_TILT, 'stepSettings.plateTiltX,', 'stepSettings.plateTiltX * room,'],
+  ].map(([what, text, block, from, to]) => [what, text.includes(from) && !tiltWhole(text.replace(from, () => to), block)]);
+  faults.push(['the slosh handed the phone\'s tilt cut again', slosh(solver) && !slosh(solver.replace('roomSway(settings), this.extTiltX,', 'roomSway(settings), this.extTiltX * share,'))]);
+  check("and the share is taken once: the knobs reach the hand as they are set, the plate's tilt, rock, slosh and swing are written nowhere else in the frame or the still, and the slosh is handed them as they stand; each of six ways to soften one twice, or not at all, fails",
+    tiltWhole(dish, FRAME_TILT) && tiltWhole(stills, STILL_TILT) && slosh(solver) && faults.every(([, caught]) => caught),
+    `frame ${tiltWhole(dish, FRAME_TILT) ? 'whole' : 'changed'}, still ${tiltWhole(stills, STILL_TILT) ? 'whole' : 'changed'}, slosh ${slosh(solver) ? 'bare' : 'changed'}; ${faults.map(([what, c]) => `${what} ${c ? 'caught' : 'MISSED'}`).join(', ')}`);
 }
 /*
   One Plate Rock kick as the app's hand makes it (rides.mjs's tilts): a kick
@@ -387,6 +496,22 @@ const rockTilts = (share) => {
   return tilt;
 };
 
+/*
+  A Tilt knob turned to its end and held (59-57g), through the hand's own
+  spring and the plate's own hand-off: the slope the solver is given each
+  step (`plateSin`, the hold and the slide's part together, as
+  gpu/fluid/frame.ts hands it on) for the same second as the rock's.
+*/
+const heldTilts = (share) => {
+  const h = makeHandTilt(), pl = { plateAngle: 0, tiltX: 0, tiltY: 0, rockX: 0, rockY: 0, extTiltX: 0, extTiltY: 0 }, tilt = [];
+  for (let k = 0; k < ROCK_STEPS; k++) {
+    stepHandTilt(h, { x: 0, y: 0, at: 0 }, 0, 1, 0.3, 1 / 60);
+    tipPlate(pl, h, 0, 0, share);
+    tilt.push([plateSin(pl.tiltX, pl.rockX), plateSin(pl.tiltY, pl.rockY)]);
+  }
+  return tilt;
+};
+
 // ── 4, 5 and 7. In the lab ──────────────────────────────────────────
 const { page, close } = await openLab();
 const gpuErrors = [];
@@ -400,7 +525,7 @@ try {
   const HOLD = Math.round(KICK_HOLD * 60), RELEASE = Math.round(KICK_RELEASE * 60) + 1;
   // 7's hands: the palm's bowls a step at each room (cells of the 128 grid), one rock's tilts and the dial's gain, and a Bass Press cord's palm.
   const hand = SHARES.map((sh) => palmOf(sh).laid);
-  const rocks = { tilts: SHARES.map((sh) => rockTilts(sh)), gain: rockPast(1) };
+  const rocks = { tilts: SHARES.map((sh) => rockTilts(sh)), gain: rockPast(1), held: SHARES.map((sh) => heldTilts(sh)), heldGain: rockPast(0) };
   // A quarter of the plate in radius, pressed to half the cord's depth (lib/areaCords.ts: PRESS_DEPTH × the cord's 0.5), in cells of the lab's 192.
   const bass = { r: 48, depth: PRESS_DEPTH * 0.5 };
   const r = await page.evaluate(async ({ presses, kicks, HOLD, RELEASE, hand, rocks, bass }) => {
@@ -518,10 +643,10 @@ try {
       floor. `travel` is how far the colour's centre of weight has gone from
       the level plate's, in cells.
     */
-    const rock = async (tilt) => {
+    const rock = async (tilt, gain = rocks.gain) => {
       await lab.create(N, N); pools();
       const a0 = await dyeA(); let mean = 0; for (const x of a0) mean += x; mean /= a0.length;
-      const app = { ...over, meanDensity: mean, turbScale: 0, rockGain: rocks.gain };
+      const app = { ...over, meanDensity: mean, turbScale: 0, rockGain: gain };
       await lab.step(2, { ...app, rockX: 0, rockY: 0 });
       const seen = [];
       for (let k = 0; k < rocks.tilts[0].length; k++) {
@@ -540,6 +665,9 @@ try {
     res.rockFloor = against(await rock(null));
     res.rock = [];
     for (const tilt of rocks.tilts) res.rock.push(against(await rock(tilt)));
+    // The knob held, on the same pools against the same level plate.
+    res.tilt = [];
+    for (const tilt of rocks.held) res.tilt.push(against(await rock(tilt, rocks.heldGain)));
     return res;
   }, { presses, kicks, HOLD, RELEASE, hand, rocks, bass });
   /*
@@ -680,6 +808,14 @@ try {
       0.771, 0.246, 0.077. That is the tool as it is, at every step, and not
       this change's to alter; the line only asks that what stays is also
       smaller the nearer the seat.
+
+      Is 0.771 a fault of its own (59-57j)? No. This replay stops laying the
+      palm and leaves the glass only its own spring, which works against the
+      film's suction and is about 24 s to half way back at the default look
+      (38l, by design); the lab looks after a second. In the app with
+      Fingering up the lifted hand opens the film itself, over 1.2 s
+      (lib/squish.ts, PressLift), and `npm run lift` holds that. With
+      Fingering at 0 the app has only the spring, as here.
     */
     {
       const n = narrower(r.hand), held = r.hand.map((x) => x.held), left = r.hand.map((x) => x.left);
@@ -749,6 +885,32 @@ try {
         seen[1] < 0.667 * seen[0] && seen[2] < 0.667 * seen[1] && seen[1] > 0.2 * seen[0] && seen[2] > 0.2 * seen[1]
           && home[1].changed < home[0].changed && home[2].changed < home[1].changed,
         `${names.map((nm, i) => `${nm} ${seen[i].toFixed(3)} out, ${home[i].changed.toFixed(3)} back`).join('; ')}`);
+    }
+    /*
+      The Tilt knob turned to its end and held (59-57g). The question was
+      whether a slope the player holds is the picture moving as one, as a
+      rock is, or something slower. Measured on 2026-12-25 before anything
+      was softened: the colour's centre slid 1.16 cells in half a second and
+      2.91 in one, and 0.154 then 0.362 of the picture had changed, where a
+      whole-glass kick changes 0.379. It starts slower than a kick and keeps
+      going, but it is the whole picture sliding one way, so it takes the
+      same share. A thin film runs down a slope in proportion to the slope,
+      so a half of the slope is a half of the slide: 0.58 and 0.29 cells at
+      half a second, and 0.192 and 0.098 of the picture at one.
+    */
+    {
+      const kickSeen = r.moved.def[0].held;
+      const early = r.tilt.map((x) => x[0]), late = r.tilt.map((x) => x[1]);
+      const travel = early.map((x) => x.travel), seen = late.map((x) => x.changed);
+      check('a Tilt knob held at its end changes over half as much of the picture in a second as the whole glass kicked does: a slide of the whole plate, so it takes the same rule',
+        seen[0] > 0.5 * kickSeen && kickSeen > 0.25, `the knob held ${early[0].changed.toFixed(3)} at half a second and ${seen[0].toFixed(3)} at one, the kick ${kickSeen.toFixed(3)}`);
+      const slides = (t) => t[0] > 1 && SHARES.every((sh, i) => Math.abs(t[i] / t[0] - sh) < 0.1 * sh);
+      check('and the colour slides the share of Far\'s distance under a held tilt: over a cell at Far in half a second, half at Middle and a quarter at Close, each within a tenth, and Far\'s slide in every seat fails it',
+        slides(travel) && !slides(travel.map(() => travel[0])),
+        `${names.map((nm, i) => `${nm} ${travel[i].toFixed(2)} cells, ${late[i].travel.toFixed(2)} at one second`).join('; ')} (${(travel[1] / travel[0]).toFixed(3)}, ${(travel[2] / travel[0]).toFixed(4)} of Far's)`);
+      check('and the picture it changes is under two thirds as much each step nearer and still over a fifth: the tilt is gentler, not gone',
+        seen[1] < 0.667 * seen[0] && seen[2] < 0.667 * seen[1] && seen[1] > 0.2 * seen[0] && seen[2] > 0.2 * seen[1],
+        names.map((nm, i) => `${nm} ${early[i].changed.toFixed(3)} then ${seen[i].toFixed(3)}`).join('; '));
     }
   }
 } finally {
