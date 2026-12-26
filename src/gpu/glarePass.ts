@@ -51,12 +51,14 @@ function recipe(device: GPUDevice, label: string, code: string, constants?: Reco
 }
 
 /** Every pipeline the pass needs, by name, so the frame and `prepareGlare` cannot describe two under one. */
-type GlareKind = 'nearDecode' | 'nearH' | 'nearV' | 'farH' | 'farV' | 'veil' | 'gain';
-const KINDS: readonly GlareKind[] = ['nearDecode', 'nearH', 'nearV', 'farH', 'farV', 'veil', 'gain'];
+type GlareKind = 'nearDecode' | 'nearH' | 'nearV' | 'firstH' | 'firstV' | 'farH' | 'farV' | 'veil' | 'gain';
+const KINDS: readonly GlareKind[] = ['nearDecode', 'nearH', 'nearV', 'firstH', 'firstV', 'farH', 'farV', 'veil', 'gain'];
 const NAMES: Record<GlareKind, string> = {
   nearDecode: glareName(0, true),
   nearH: glareName(0, false),
   nearV: glareName(1, false),
+  firstH: 'camera glare first far h',
+  firstV: 'camera glare first far v',
   farH: 'camera glare far h',
   farV: 'camera glare far v',
   veil: 'camera glare veil',
@@ -69,8 +71,10 @@ function glareRecipe(device: GPUDevice, kind: GlareKind): RenderRecipe {
     case 'nearDecode': return recipe(device, label, GLARE_BLUR_WGSL, { AXIS: 0, DECODE: 1 });
     case 'nearH': return recipe(device, label, GLARE_BLUR_WGSL, { AXIS: 0, DECODE: 0 });
     case 'nearV': return recipe(device, label, GLARE_BLUR_WGSL, { AXIS: 1, DECODE: 0 });
-    case 'farH': return recipe(device, label, GLARE_FAR_WGSL, { AXIS: 0 });
-    case 'farV': return recipe(device, label, GLARE_FAR_WGSL, { AXIS: 1 });
+    case 'firstH': return recipe(device, label, GLARE_FAR_WGSL, { AXIS: 0, FIRST: 1 });
+    case 'firstV': return recipe(device, label, GLARE_FAR_WGSL, { AXIS: 1, FIRST: 1 });
+    case 'farH': return recipe(device, label, GLARE_FAR_WGSL, { AXIS: 0, FIRST: 0 });
+    case 'farV': return recipe(device, label, GLARE_FAR_WGSL, { AXIS: 1, FIRST: 0 });
     case 'veil': return recipe(device, label, GLARE_VEIL_WGSL);
     case 'gain': return recipe(device, label, GLARE_GAIN_WGSL);
   }
@@ -256,8 +260,8 @@ export class GlarePass {
     const farTmp = this.texture('camera glare far temp', [grid[0], grid[1]]).createView();
     for (let j = 0; j < GLARE_FAR_LEVELS; j++) {
       const tmp = j === 0 ? firstTmp : farTmp;
-      step('farH', `camera glare far h ${j}`, tmp, [j === 0 ? nearMips[near - 1] : layer[j - 1]]);
-      step('farV', `camera glare far v ${j}`, layer[j], [tmp]);
+      step(j === 0 ? 'firstH' : 'farH', `camera glare far h ${j}`, tmp, [j === 0 ? nearMips[near - 1] : layer[j - 1]]);
+      step(j === 0 ? 'firstV' : 'farV', `camera glare far v ${j}`, layer[j], [tmp]);
     }
 
     this.veil = this.texture('camera glare veil', [grid[0], grid[1]]);

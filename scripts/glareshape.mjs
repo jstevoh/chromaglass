@@ -46,16 +46,22 @@ export const GLARE_SIZE = 512;
  *   full  the whole frame at one grey: what a glare must leave alone, everywhere
  *         (pushed in to twice the size, because at 1 the film's own softened
  *         edge dims the last pixel by a third, and that is not an even frame)
+ *   hole  the same with a small black square in its middle: the veil has to be
+ *         seen where the film gives nothing, or no glare at all passes for an
+ *         even one
+ *   edge  the 8 px square 10 px in from the left edge, wholly in the picture
+ *   blob  a 64 px square standing on the left edge
  */
 export const glareShots = async (H) => {
   const b64 = (u) => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
-  const lit = (w, g, x = 0.5, y = 0.5) => {
+  const lit = (w, g, x = 0.5, y = 0.5, on = 0) => {
     const c = new OffscreenCanvas(H, H), k = c.getContext('2d');
-    k.fillStyle = '#000'; k.fillRect(0, 0, H, H);
+    k.fillStyle = `rgb(${on},${on},${on})`; k.fillRect(0, 0, H, H);
     k.fillStyle = `rgb(${g},${g},${g})`; k.fillRect(Math.round(x * H - w / 2), Math.round(y * H - w / 2), w, w);
     return c;
   };
-  const films = [['dot', lit(8, 255), 1], ['side', lit(8, 255, 0.4, 0.3), 1], ['sq', lit(128, 255), 0], ['grey', lit(128, 128), 0], ['full', lit(H, 128), 1, 2]];
+  const films = [['dot', lit(8, 255), 1], ['side', lit(8, 255, 0.4, 0.3), 1], ['sq', lit(128, 255), 0], ['grey', lit(128, 128), 0], ['full', lit(H, 128), 1, 2],
+    ['hole', lit(8, 0, 0.5, 0.5, 128), 1, 2], ['edge', lit(8, 255, 0.02, 0.3), 1], ['blob', lit(64, 255, 0.0625, 0.3), 1]];
   const o = {};
   for (const [name, film, lightModel, filmZoom = 1] of films) for (const bloom of [0, 1]) {
     await lab.render(H, {
@@ -74,11 +80,16 @@ export const glareShots = async (H) => {
 const H = GLARE_SIZE;
 const law = (r) => ((P / 2 - 1) / (Math.PI * R0 * R0)) * Math.pow(1 + (r / R0) ** 2, -P / 2);
 
+/** One shot's green, as floats. */
+const read0 = (shots, k) => {
+  const b = Buffer.from(shots[k], 'base64');
+  return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+};
+
 /** What the lens scattered (`halo`), the light it was given (`given`), and the share of S that came back. */
 function haloOf(shots, name, display) {
   const read = (k) => {
-    const b = Buffer.from(shots[k], 'base64');
-    const f = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+    const f = read0(shots, k);
     // Under Light Classic the camera's picture holds display values: back to light.
     return display ? f.map((v) => Math.pow(Math.max(0, v), 2.2)) : f;
   };
@@ -111,7 +122,7 @@ function ring({ halo, given, at }, r) {
   return { r, mean, lo: lo / mean, hi: hi / mean, eLo: Math.min(...eighths), eHi: Math.max(...eighths) };
 }
 
-/** Section 7's eight lines, from `glareShots`' pictures. */
+/** Section 7's lines, from `glareShots`' pictures. */
 export function glareChecks(shots, check) {
   const f3 = (v) => v.toFixed(3);
   const dot = haloOf(shots, 'dot', false);
@@ -134,9 +145,10 @@ export function glareChecks(shots, check) {
     is the first line's own, 15% about the same middle, so the law is one law
     from the lamp to the corner.
   */
-  check('38q-1d: and on out to the corner: the same law at the same strength, within 15%, at 0.5, 0.6 and 0.66 of the height, where the frame\'s edge is',
-    out.every((q) => Math.abs(q.mean / mid - 1) < 0.15),
-    `halo over the law, about the same middle: ${out.map((q) => `${q.r} ${f3(q.mean / mid)}`).join(', ')}`);
+  const corner = [...out, ring(dot, 0.69)];
+  check('38q-1d: and on out to the corner: the same law at the same strength, within 15%, at 0.5, 0.6, 0.66 and 0.69 of the height (the corner is at 0.71)',
+    corner.every((q) => Math.abs(q.mean / mid - 1) < 0.15),
+    `halo over the law, about the same middle: ${corner.map((q) => `${q.r} ${f3(q.mean / mid)}`).join(', ')}`);
   /*
     A ring's mean is blind to gaps: a sum of a few taps at each radius lights
     dots with black between them and averages right. So every pixel round each
@@ -172,12 +184,31 @@ export function glareChecks(shots, check) {
     The same lamp, whose circles leave the frame on the near sides while the far
     corner is still 0.92 of the height away. A fix that only bent the veil near
     the edge by some curve fitted to a lamp in the middle passes the line above
-    it and fails here. Means only: past 0.3 a circle is not whole.
+    it and fails here. Every pixel of what is left of each circle, and not only
+    its mean: a veil too bright by the near edge and too dim in the far corner
+    can average right.
   */
-  const far = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8].map((r) => ring(side, r));
-  check('38q-1d: and round that lamp too, past the near edges and on to the far corner: within 15% of the law at the same strength from 0.3 to 0.8 of the height',
-    far.every((q) => Math.abs(q.mean / STAND - 1) < 0.15),
-    `${far.map((q) => `${q.r} ${f3(q.mean)}`).join(', ')} times the law (${STAND} asked)`);
+  const far = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.88].map((r) => ring(side, r));
+  check('38q-1d: and round that lamp too, past the near edges and on to the far corner: within 15% of the law at the same strength from 0.3 to 0.88 of the height (the corner is at 0.92), at every pixel',
+    far.every((q) => (q.mean * q.lo) / STAND > 0.85 && (q.mean * q.hi) / STAND < 1.15),
+    `${far.map((q) => `${q.r} ${f3(q.mean)} (${f3(q.mean * q.lo)} to ${f3(q.mean * q.hi)})`).join(', ')} times the law (${STAND} asked)`);
+  /*
+    A lamp by the edge itself, where the picture's last pixels are lit and the
+    glare has to say what lies past them. "More of the same" turns a small lamp
+    into an endless bar of light outside the frame, whose veil comes back over
+    all of it. The lamp may stand a little over the centre one's: more of what it
+    scatters leaves the picture, and the exposure, one number for the frame,
+    makes that up (a gain of 1.33 for this one, 1.13 on the centre). Never under,
+    and never more than a quarter over. The blob is there for how far in the
+    glare looks before it takes the light to go on: an eighth of the height is
+    enough for the small lamp and not for a lamp an eighth wide.
+  */
+  const edge = haloOf(shots, 'edge', false), blob = haloOf(shots, 'blob', false);
+  const lamp = [0.1, 0.2, 0.3, 0.5, 0.7].map((r) => ring(edge, r)), wide = [0.3, 0.5, 0.7].map((r) => ring(blob, r));
+  const said = (a) => a.map((q) => `${q.r} ${f3(q.mean / STAND)}`).join(', ');
+  check('38q-1d: and round a lamp at the frame\'s edge: a small one 10 px in from it from 0.1 to 0.7 of the height, and one an eighth of the height wide standing on it from 0.3, both between 1 and 1.25 times a lamp\'s on the centre',
+    [...lamp, ...wide].every((q) => q.mean / STAND > 1 && q.mean / STAND < 1.25) && edge.at[0] < 14 && edge.at[0] > 6 && blob.at[0] < 40,
+    `over the law at the centre lamp's strength: the small one ${said(lamp)}; the wide one ${said(wide)}`);
   /*
     What the clamp was there for. Drop it, and let the light past the edge be
     gone, and both lines above go green while every even wash darkens toward its
@@ -188,8 +219,17 @@ export function glareChecks(shots, check) {
   const flat = haloOf(shots, 'full', false), want = (S * flat.given) / (H * H);
   let fLo = Infinity, fHi = -Infinity;
   for (const v of flat.halo) { fLo = Math.min(fLo, v / want); fHi = Math.max(fHi, v / want); }
-  check('38q-1d: and an even frame stays even to its corners: what the glare puts back is what it took, within 1%, at every pixel',
-    want > 0.01 && fLo > 0.99 && fHi < 1.01, `${f3(fLo)} to ${f3(fHi)} of the light scattered, over the whole frame`);
+  /*
+    And that this is a glare at all: with none, on = off, and the light it "puts
+    back" is what it never took. So the same frame with a small black square,
+    where the only light there can be is the veil's. A tenth or so short is right:
+    the square's own middle is the nearest part of what would have lit it.
+  */
+  const hole = haloOf(shots, 'hole', false), midPx = (H / 2) * H + H / 2;
+  const inHole = hole.halo[midPx] / want, bare = read0(shots, 'hole0')[midPx];
+  check('38q-1d: and an even frame stays even to its corners: what the glare puts back is what it took, within 1%, at every pixel, and it is the veil that does it: a small black square in the middle fills to over half of it',
+    want > 0.01 && fLo > 0.99 && fHi < 1.01 && inHole > 0.5 && inHole < 1 && bare < 0.01 * want,
+    `${f3(fLo)} to ${f3(fHi)} of the light scattered, over the whole frame; ${f3(inHole)} of it in the black square, which holds ${f3(bare / want)} without the glare`);
   /*
     Light adds; display values do not. A veil is a share of the light, so per
     unit of light a grey square throws just what a white one does. Summed on
