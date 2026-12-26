@@ -9431,6 +9431,20 @@
       ]
     },
     {
+      "name": "A crash report from a slow plate carries its picture",
+      "shard": "browser3",
+      "run": "node scripts/slowreport.mjs --owed=page,worker",
+      "timeout": 5,
+      "why": [
+        "PLAN 55-20g: buildReport and makeWorkerPlate in a blank page on a made",
+        "clock, with a far end that hands over its frame after 3 or 9 s. Owed",
+        "until built: the picture is in the report with the engine on the page",
+        "(page) and in a worker (worker), two waits of two seconds each today.",
+        "Controls: a quick frame is in it, a GPU that never answers still gives",
+        "a report inside 30 s, and one with no frame gives it at once."
+      ]
+    },
+    {
       "name": "The site opens offline once visited",
       "shard": "browser3",
       "run": "node scripts/offline.mjs",
