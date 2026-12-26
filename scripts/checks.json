@@ -6370,12 +6370,25 @@
     {
       "name": "A held press moves only its own neighbourhood",
       "shard": "plate",
-      "run": "npm run heldpress -- --owed=rim",
+      "run": "npm run heldpress",
       "why": [
         "A press held in one place (each bubble's) moves the liquid around it,",
         "not the whole plate: the projection's source sums to zero exactly.",
-        "PLAN 38w-19e (owed line rim): on every plate (0.2 dome, 0.6 dome, flat) a held press's squeeze film slows as it thins (Stefan's law), where today the same two rim cells close at a steady -0.093 a second on all three; the Thin Gap's 0.6 dome reads as slowing by the same bar (control). The PR that builds 38w-19e takes rim out of --owed.",
+        "PLAN 38w-19e (line rim): on every plate (0.2 dome, 0.6 dome, flat) a held press's squeeze film slows as it thins (Stefan's law), or the press has landed: nothing is still closing and every cell stands within 1% of c of the floor and 1 - c of its own rest gap, c its share of the palm (the owner's answer, 2026-12-26: a rim that has completely stopped passes). Before the fix two cells a sixty-fourth under the palm closed at a steady -0.093 a second on all three; the Thin Gap's 0.6 dome reads as slowing by the first bar (control).",
         "PLAN 38w-19d: on the Thin Gap's 0.6 dome the press is held 900 steps, past the 752 its film takes to drain by Stefan's law with the glass's spring (scripts/heldpresslaw.mjs integrates it cell by cell from the solver's own two constants): the plate under the press is held to the dome's own rest gaps first (within 1%), the lab's summed closing rate and its count of closing cells are the law's at 240 and 360 steps (2%, two cells) and more than 10% from Stefan's without the spring (control), no cell is still closing at 900 and the creep left is the law's (2%), and the far plate's speed over the film's whole closing rate is one number at 20, 360 and 900 steps, the 1.69e-4 this plate was read at, so what moves out there is the film draining and nothing piling up."
+      ]
+    },
+    {
+      "name": "A press closes a cell only as far as the palm covers it",
+      "shard": "plate",
+      "run": "npm run pressrim",
+      "why": [
+        "On the flat plate and the 0.2 and 0.6 domes, a held press leaves every",
+        "cell at c*floor + (1 - c)*rest, c its share of the palm (1%), the volume",
+        "it took is the palm's area times its depth (1%), nothing is still closing",
+        "(on a rate read closing mid-press), and a smaller press inside a bigger one",
+        "lifts no cell. The hand's own three nested discs stand as the widest has it.",
+        "Every cell driven to the full floor is not this law (PLAN 38w-19e)."
       ]
     },
     {

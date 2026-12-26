@@ -469,6 +469,7 @@
     "quietair": "node scripts/quietair.mjs",
     "lift": "node scripts/lift.mjs",
     "heldpress": "node scripts/heldpress.mjs",
+    "pressrim": "node scripts/pressrim.mjs",
     "backband": "node scripts/backband.mjs",
     "glassfast": "node scripts/glassfast.mjs",
     "glassfilm": "node scripts/glassfilm.mjs",
