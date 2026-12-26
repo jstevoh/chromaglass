@@ -9680,7 +9680,7 @@
       "name": "The light a bubble bends lands where a ray trace puts it",
       "shard": "lab51",
       "run": "npm run bubblecaustic",
-      "minutes": 1,
+      "minutes": 2,
       "timeout": 8,
       "why": [
         "PLAN 38h-16ap (scripts/bubblecaustic.mjs). Bubble Glow and Projector Focus draw",
@@ -9691,8 +9691,10 @@
         "focused the other way or dead on the bubble reads 0.022 and more. Then the picture:",
         "nothing changes at 0, the ring lifts at a half, the dye outside brightens at 1, and",
         "racking the focus changes a bubble. On main the pass is missing and six of its lines",
-        "fail. About 25 s on SwiftShader, so 0.4 x 1.65 = 0.7 minutes, in lab51 (8.0 of",
-        "PART_ROOM's 18)."
+        "fail. 38h-16bn: the same pass once more with every power of nothing made not-a-number,",
+        "as Metal is allowed to give it: 1,955,986 broken halves and half the plate black before the",
+        "fix, none after, and the fault put back is found. About 70 s of drawing on",
+        "SwiftShader, so 1.2 x 1.65 = 2 minutes, in lab51 (16 of PART_ROOM's 18)."
       ]
     },
     {
