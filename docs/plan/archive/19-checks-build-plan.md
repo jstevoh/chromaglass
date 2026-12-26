@@ -159,3 +159,39 @@ Old reds, red on every finished Mac read back to the dates given (not new at 177
 
 - **19ak-78** — **Shipped** 2026-12-24, #2086 (`docs/plan/log/2026-12/24-19ak-78-sweep-on-time.md`). (S, shipped here): GitHub starts the nightly sweep's cron hours late.
   - 2026-12-24, #2106: a stood-down run no longer counts as tonight's sweep.
+- **19ak-70e** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-main-checks-batched.md`). (S, open): a hand run of `deploy.yml` (and a `hosted` re-run) still runs every part,
+  since `reach.mjs` treats any non-push event as a sweep. Rare now; worth a `parts` input if it is not.
+
+- **19ak-74d** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-bubble-ring-outer-face.md`). (S, owner, open): bubbleround on the dish, ring 8.81 against the bar 8 (flat 11 of
+  11, ring 5.65). The spikes sit 0.86 to 0.94 of the bubble out, flat and dished alike, a little
+  higher dished (19ak-59, 38h-16c). With the bend fix the ring still reads 8.8 (1 red of 14).
+
+- **19ak-77b** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-19ak-77-per-mac-reds.md`). (S, open, Claude): `scripts/standingreds.mjs` calls a red "new" when the shard only ran on the other Mac: deploy 2143's nine "new" reds were per-Mac reds after the shards swapped Macs (`checks.yml` asks only for the label `owner-mac`). Keep the standing list per Mac, by `runner_name`.
+  - 2026-12-25, #2332: the first sweeps that run the MacBook Pro's shards will list its reds as having no earlier reading on its Mac until a second night is read: one reading on a Mac cannot tell a new red from an old one.
+
+- **19ak-77c** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-small-check-faults.md`). (M, open, Claude, needs the MacBook Pro): the Dawn-plate three (enginehelper, helperfilm, enginehop) are red on the MacBook Pro only, since deploy 2108, and always green on the Air. Lead, not confirmed: the helper's frame clock (`scripts/dawnplate-clock.mjs`) hands the engine frame times about 8.3 ms apart there, so `DrawGate.onceAnImage()` (`src/lib/drawGate.ts`) reads a 120 Hz screen and holds offers. Reading owed in `docs/plan/needs/19ak-77c-dawn-plate-mbp.md`.
+  - 2026-12-25, #2332: the per-Mac report dates the three on the MacBook Pro, and they did not turn red together: "A desk drives the look on the Dawn plate" red since deploy 2118 (green on 2108), "A film reaches the Dawn plate as surfaces" since 2120 (green on 2118), "Hands and ear reach the Dawn plate, timed" since 2127 (green on 2120). Three deploys, not one merge: that fits a hold that depends on how the asks happen to be spaced, and it fits load; the reading decides. The fix is on the lead, not yet confirmed on that Mac. If the reading refutes it, the lines the checks now print (two clocks, the frames-ahead cap, the refresh read) say where to look next.
+  - 2026-12-25, #2332: still red. enginehop and enginehelper ok; helperfilm 1 FAIL (29 of 30 frames drawn,   1 dropped, bar 0; oldest frame 130.77 ms). Tap age median 30.17 ms, p95 30.78.
+  - 2026-12-25, #2332: the next full nightly after `b1d13bd` had not run when this was written (it is due   12:00 AM PT on 12-26); no Mac runner job had run these three on the MacBook Pro since the merge.   The reading above is the evidence that closes it.
+
+- **19ak-77d** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-19ak-77-per-mac-reds.md`). (S, open, Claude): the other per-Mac reds, each to be dated per Mac before any fix. MacBook Pro only: "Lava Lamp's wax goes round". Air only: Classic's flow pace (filmrate 2.79x against 2.4), the grid move (3.01 against 2.5), the light press (pressfacets 0), thickness timing (8.096 ms), jitter.
+
+- **19ak-79** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-ag-notes.md`). (S, open): `npm run lampzero` does not finish in a cloud session, so a cloud
+  `npm run quick` that reaches it shows it red. Read in another cloud session on untouched main at
+  7c9703c: the lab page dies after six to seven minutes with "page.evaluate: Execution context was
+  destroyed, most likely because of a navigation" (`scripts/lampzero.mjs:64`). Not re-run here.
+  - 2026-12-25, #2332: already shipped by #2180 (`3b844161a`, merged 2026-12-25, `docs/plan/log/2026-12/25-three-stuck-checks.md`, tracked as `53-16g`). `19ak-79` (`docs/plan/19-checks-build-plan.md:506`, filed 2026-12-24 in #2099 via `docs/plan/log/2026-12/24-19ak-79-room-keys.md:17`) reported the same failure at `7c9703c`: `npm run lampzero` dying with `"page.evaluate: Execution context was destroyed, most likely because of a navigation"` at `scripts/lampzero.mjs:64` (`const everyLook = (lab) => lab.page.evaluate(async ([pools, S]) => {`). In #2180, `everyLook` was rewritten to return each look separately as base64 strings instead of all 66 looks as plain number arrays in one `page.evaluate`, and its cloud run finished `4/4` in 15 min 25 s (log entry notes 13 minutes; all 66 looks at lamp 0 byte for byte unchanged). The only later commit to `scripts/lampzero.mjs` (`39cbd8435`, #2253) edited comments only. No code or check changed here; `19ak-79` is added to `Ships:` so the next plan fold closes and archives `docs/plan/19-checks-build-plan.md:506`.
+
+- **19ap-9** — **Shipped** 2026-12-24, #2332 (`docs/plan/log/2026-12/24-diskfloor-jobs-volume.md`). (S): prune the job folders on their own volume.
+
+- **19ak-83** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-main-checks-batched.md`). (S, Claude, open) `dropdye` (#2223) and `carryskip` (#2220) are in `package.json`
+  but not in `scripts/checks.json`, so nothing runs them on `main`. Register the two (and
+  `thickwalls` when 9h lands) and add their rows to `docs/checks-map.md` (19ak-81 lists last night's seven in the same state).
+
+- **19ak-81** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-small-check-faults.md`). (S, open): seven harnesses these items brought are in `package.json` and in no manifest, so nothing runs them after today: `bassdrop2`, `pulsedstir`, `luckyfades`, `acidheaps` (node or the lab) and `jellyflat`, `lavalive`, `narrowing` (the app on a GPU). Register each in `scripts/checks.json` and `docs/checks-map.md` with its shard, the last three on the Mac only, each after one `check-skeptic` pass. Read here on the merged tree: `bassdrop2` 7/7, `pulsedstir` 4/4, `luckyfades` 27/27.
+  - 2026-12-25, #2332: is also used by `25-ag-carry-seven.md` for seven harnesses that are in `package.json`   and in no manifest. That one is not shipped here and wants a new id.
+
+- **19ak-82** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-small-check-faults.md`). (S, open): the phone check's Sound sheet line (`scripts/phonePatches.mjs`) counts rows and cords but not that each row is a different cord, so a sheet with one row missing and another shown twice would read ok. Found by the skeptic pass on the count's move to 18; today's sheet cannot draw that (`PhonePatches.tsx` maps the cords once each). Ask also that the rows' indices are all different.
+
+- **19ak-40b** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-main-checks-batched.md`). (S, done here): faraday's breaking dishes take the whole of a CI job and are cut on most nights;
+  they are two parts now.

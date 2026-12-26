@@ -167,3 +167,9 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   - 2026-12-22, #1923: Check owed: `render-app` (or a companion check) rendering a song film twice with `logoMelt: true` and against `logoMelt: false` (opening frames differ starting at frame 0; same seed matches hash for hash), plus a truncated `logoMelt: true` render leaving no wash on a following `logoMelt: false` render.
 - **37x-12d** — **Shipped** 2026-12-23, #2063 (`docs/plan/log/2026-12/23-37x-12d-logo-keep.md`). (S, shipped): Logo keep: a press of Reveal logo holds until the next look starts,
   whose transition sweeps it off with the rods; off by default.
+- **37x-12e** — **Shipped** 2026-12-24, #2332 (`docs/plan/log/2026-12/24-37x-12e-logo-reveal-native.md`). (S, open): the worker engine (`?engine=worker`) and the Mac's Dawn helper never see
+  a press of Reveal logo: the ask is module state on the page (`askLogoReveal`), not a Command.
+  A Command op in `src/engine/messages.ts` would carry it; that changes an export between
+  domains, so the owner is asked first.
+  - 2026-12-24, #2332: the line of about 350 KB through the Swift app's pipe to the helper has never been   read on a Mac. The helper's side is Node's readline, which has no line limit; the cloud's check   writes straight to the helper's stdin.
+  - 2026-12-25, #2332: its mark on its road is now held by `npm run metalpage`.

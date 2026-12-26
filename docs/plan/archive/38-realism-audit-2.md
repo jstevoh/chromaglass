@@ -370,3 +370,10 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   and `src/gpu/fluid/wet.ts`) is now only allocated and cleared; nothing reads or writes it
   after `squeezeRedBlack` and `squeezeVelBuf` were removed. Drop it in a small cleanup PR.
   - 2026-12-24, #2109: removes `N * N * 4` bytes of dead GPU buffer allocation per solver instance and one `clearBuffer` command on `clear()` and `clearSlice(0)`. The historical comment in `scripts/finite.mjs:8` mentioning `spress` was left untouched (scripts are not edited in this cleanup).
+- **38w-19d** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-thin-dome-drain-capbound.md`). (S, open): on the Thin Gap, a press held on a 0.6 dome is still draining its film
+  when heldpress's hold ends: far speed 2.03e-3, 8.30e-4, 4.74e-4, 2.91e-4, 1.98e-4, 1.46e-4 per
+  sixty steps (falling, about 0.7 each), 118 cells still closing, and the far flow radial (0.97
+  of it about the middle), so heldpress's "stopped closing" line would fail there (lab,
+  pressure 0.4). With no press the same plate is still. Work out the drain time Reynolds'
+  equation gives for that gap and dome, check the Thin Gap matches it, then add the 0.6 Thin Gap
+  line to heldpress with a hold long enough for that drain.
