@@ -177,10 +177,17 @@ fn milkDiffuseReflectance(sc: f32, gap: f32) -> f32 {
   backscattering provides an opaque white body (Kubelka–Munk) for dye to sit on;
   on the lamp ground, forward extinction and halo attenuate the transmission.
 */
-fn onGround(bg: vec3f, f: vec4f, through: vec3f) -> vec3f {
+fn onGround(bg: vec3f, f: vec4f, through: vec3f) -> vec3f { return onMilkyGround(bg, f, through, milkScatter, milkGap); }
+
+/*
+  The same with the milk handed over instead of read from milkScatter and milkGap. The front plate asks here (layer0.ts), so
+  only the bubbles set those two, after the two passes' cut: set on both sides they were carried across it, a float each, though
+  a bubble always writes its own milk over what crossed (npm run halves).
+*/
+fn onMilkyGround(bg: vec3f, f: vec4f, through: vec3f, sc: f32, gap: f32) -> vec3f {
   var painted = mix(bg, f.rgb, f.a);
-  if (milkScatter > 0.001) {
-    let rKM = milkDiffuseReflectance(milkScatter, milkGap);
+  if (sc > 0.001) {
+    let rKM = milkDiffuseReflectance(sc, gap);
     let effBg = mix(bg, vec3f(1.0), rKM);
     painted = mix(effBg, f.rgb, f.a);
   }
