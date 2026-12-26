@@ -80,6 +80,16 @@
  * for; the level is what the plate's ear hears, not what leaves the Mac's
  * speakers.
  *
+ * Memory is judged on what the app has in use (54r-1n-u): the footprint of the
+ * app, everything under it and its own WebKit processes, over the last 30
+ * minutes, may be at most 25% above minutes 10 to 40. It was resident memory
+ * until 2026-12-26, which also counts what a process has freed and macOS has
+ * not taken back; two three hour runs of one build read +17% and +35% by it
+ * while the page and its GPU process grew about 22% and 8% in use. Resident is
+ * still printed, in the table and on the mark's line, and decides nothing. A
+ * minute whose footprint could not be read fails the mark, in a short run too.
+ * See memoryMark in scripts/nativesoakOwn.mjs.
+ *
  * The Metal plate and the wall (`--metal`, `--wall`, 54r-1n-s2). A show is
  * drawn by the Metal plate (a helper process that draws with Dawn and hands
  * its surfaces to the app) and thrown on a projector by the app's Metal wall,
@@ -188,7 +198,7 @@ import { startRtmpListener } from './rtmpListener.mjs';
 import { describeTag, flvFile } from '../desktop/rtmp.js';
 import { readMacDisplays } from './display.mjs';
 import { looksMark, metalMarks, pageQuestion, sizeOf, soakMode, streamMark, verdict, wallDisplay, watchMarks } from './nativesoakPage.mjs';
-import { appWebKit, domainListing, goneProcesses, ownProcessMark } from './nativesoakOwn.mjs';
+import { appWebKit, askFootprint, domainListing, footprintReading, goneProcesses, memoryMark, ownProcessMark } from './nativesoakOwn.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'mac');
@@ -430,7 +440,8 @@ const psRows = () => (spawnSync('ps', ['-axo', 'pid=,ppid=,rss=,pcpu=,comm='], {
 const launchctl = (pid) => spawnSync('launchctl', ['print', `pid/${pid}`], { encoding: 'utf8', timeout: 5_000 });
 // Only the app's own listing's failure is kept: a process under it can exit between `ps` and `launchctl`.
 let listingError = '';
-function processes(appPid) {
+const isAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+async function processes(appPid) {
   const rows = psRows();
   const { app, webkit } = appWebKit(rows, appPid, (pid) => {
     const { text, error } = domainListing(launchctl, pid);
@@ -442,7 +453,8 @@ function processes(appPid) {
   const one = (re) => { const ps = webkit.filter((p) => re.test(p.comm)); return ps.length ? Math.round(ps.reduce((a, p) => a + p.rssMB, 0) * 10) / 10 : null; };
   // And which processes each sum was of: one that is replaced mid-run starts small again, and a slope across the two would read a leak as a fall (processMemoryMark fails a reading whose process is gone).
   const ids = (re) => webkit.filter((p) => re.test(p.comm)).map((p) => p.pid);
-  return { alive: rows.some((p) => p.pid === appPid), app: total(app), webkit: total(webkit), count: app.length, webContentMB: one(/WebKit\.WebContent/), webGpuMB: one(/WebKit\.GPU/), webContentIds: ids(/WebKit\.WebContent/), webGpuIds: ids(/WebKit\.GPU/) };
+  const inUse = await footprintReading(askFootprint, { must: [appPid, ...webkit.map((p) => p.pid)], others: app.map((p) => p.pid).filter((pid) => pid !== appPid), alive: isAlive });
+  return { alive: rows.some((p) => p.pid === appPid), footprintMB: inUse.mb, footprintWhy: inUse.error, app: total(app), webkit: total(webkit), count: app.length, webContentMB: one(/WebKit\.WebContent/), webGpuMB: one(/WebKit\.GPU/), webContentIds: ids(/WebKit\.WebContent/), webGpuIds: ids(/WebKit\.GPU/) };
 }
 
 // ── The page's half: one long question (scripts/nativesoakPage.mjs) ────
@@ -500,7 +512,7 @@ while (STREAM && !exited && !s.publishes && Date.now() - t0 < 300_000) await sle
 const tStream = STREAM ? (s.firstPublishAt ?? Date.now()) : t0;
 // The watch for somebody else's heap or vmmap on the app (see "Memory probes" at the top). `child` is caffeinate, and the app is under it.
 const probes = probeWatcher({ appPid: child.pid, appBin });
-console.log(` min  video  keys  audio  gap ms  sound                    picture          app MB  cpu  webkit MB`);
+console.log(` min  video  keys  audio  gap ms  sound                    picture          app MB  cpu  webkit MB  in use MB`);
 const minutes = [];
 let minute = 0;
 while (!exited && Date.now() < deadline) {
@@ -510,15 +522,20 @@ while (!exited && Date.now() < deadline) {
   minute++;
   const sound = !STREAM ? { ok: null, why: 'no stream' } : s.publishes ? listen(data) : { ok: false, why: 'not publishing' };
   const picture = STREAM && (minute % 5 === 1 || minute <= 2) ? look(data) : null;
-  const procs = processes(child.pid);
-  const r = { minute, at: new Date().toISOString(), video: s.mVideo, keyframes: s.mKeys, audio: s.mAudio, gapMs: s.mGapMs, codec: aCodec, sound, picture, ...procs };
+  // The stream's counts are taken and set back before the memory is read, so a slow reading does not hand one minute's frames to another.
+  const counted = { minute, at: new Date().toISOString(), video: s.mVideo, keyframes: s.mKeys, audio: s.mAudio, gapMs: s.mGapMs, codec: aCodec, sound, picture };
   s.mVideo = 0; s.mAudio = 0; s.mKeys = 0; s.mGapMs = 0;
+  const looking = setInterval(() => probes.look(), 1000);
+  const procs = await processes(child.pid);
+  clearInterval(looking);
+  const r = { ...counted, ...procs };
   // The stamp written here is what was known as the minute turned; the look in flight may still find a probe in its last second, so the verdict stamps every minute again from the finished list, and probes.json holds that.
   stampMinutes([...minutes, r], probes.spans(), tStream);
   minutes.push(r); row(r);
   const snd = sound.ok === null ? 'no stream' : sound.ok ? `${sound.dbfs} dBFS ${sound.rate}/${sound.channels}` : `FAIL ${sound.why}`;
   const pic = picture ? (picture.ok ? `lit ${picture.lit} max ${picture.max}` : `FAIL ${picture.why ?? `lit ${picture.lit} max ${picture.max}`}`) : '';
-  console.log(`${String(minute).padStart(4)} ${String(r.video).padStart(6)} ${String(r.keyframes).padStart(5)} ${String(r.audio).padStart(6)} ${String(r.gapMs).padStart(7)}  ${snd.slice(0, 24).padEnd(24)} ${pic.slice(0, 16).padEnd(16)} ${String(procs.app.rssMB).padStart(7)} ${String(procs.app.cpu).padStart(4)} ${String(procs.webkit.rssMB).padStart(10)}`);
+  console.log(`${String(minute).padStart(4)} ${String(r.video).padStart(6)} ${String(r.keyframes).padStart(5)} ${String(r.audio).padStart(6)} ${String(r.gapMs).padStart(7)}  ${snd.slice(0, 24).padEnd(24)} ${pic.slice(0, 16).padEnd(16)} ${String(procs.app.rssMB).padStart(7)} ${String(procs.app.cpu).padStart(4)} ${String(procs.webkit.rssMB).padStart(10)} ${String(procs.footprintMB ?? '--').padStart(10)}`);
+  if (procs.footprintMB === null) console.log(`       memory in use was not read in minute ${minute}, which fails the memory mark: ${procs.footprintWhy}`);
   if (r.probe) console.log(`       ${r.probe.tools.join(', ')} on the app was alive for ${r.probe.seconds} s of minute ${minute}: the minute is judged on the rest`);
 }
 if (!exited) { child.kill('SIGKILL'); await sleep(1000); }
@@ -542,9 +559,7 @@ const short = judged.filter((m) => framesShort(m, FPS));
 const gapRead = gapsRead(gaps, probeSpans, s.gapsOver2s);
 const unheard = judged.filter((m) => !m.sound.ok);
 const dark = judged.filter((m) => m.picture && !m.picture.ok);
-const mem = (from, to) => { const xs = judged.filter((m) => m.minute > from && m.minute <= to).map((m) => m.app.rssMB + m.webkit.rssMB); return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null; };
-const early = mem(10, 40), late = mem(MINUTES - 30, MINUTES);
-const growth = early && late ? Math.round(((late - early) / early) * 100) : null;
+const inUse = memoryMark(judged, MINUTES);
 // Said on the memory mark's line, and not judged: a replaced process takes its growth out of the sum (54r-1n-s12).
 const gone = goneProcesses(judged);
 const replaced = gone.length ? `; ${gone.length} WebKit process(es) replaced, the first ${gone[0].kind} at minute ${gone[0].minute}, so growth before it is not in this figure` : '';
@@ -600,7 +615,7 @@ const marks = [
   ...metal,
   // Without this the two memory marks would pass over a sum that had lost the page: see ownProcessMark.
   ['the app\'s own WebKit page and GPU processes were found every minute', own.ok, own.why],
-  ['memory held (last 30 min within 25% of minutes 10–40)', MINUTES < 60 || (growth !== null && growth <= 25), (growth === null ? 'too short to judge' : `${early} → ${late} MB (${growth}%)`) + replaced],
+  ['memory in use held (last 30 min within 25% of minutes 10–40)', inUse.ok, inUse.why + replaced],
 ];
 for (const [what, ok, why] of marks) console.log(`${ok === null ? '--  ' : ok ? 'ok  ' : 'FAIL'}  ${what}: ${ok === null ? 'not judged: no stream' : why}`);
 if (!SHOW) for (const [what, ok, why] of watch) console.log(`--    ${what}: ${ok ? 'would pass' : 'would FAIL'}, read but judged only with --show: ${why}`);
@@ -610,7 +625,7 @@ const dbfs = judged.filter((m) => m.sound.ok).map((m) => m.sound.dbfs).sort((a, 
 writeFileSync(join(OUT, 'report.json'), JSON.stringify({
   pass, sha, minutes: minutes.length, mode: MODE, show: SHOW, stream: STREAM, metal: METAL, wall: WALL, recorder: 'never started by the soak', marks: marks.map(([what, ok, why]) => ({ what, ok, why: ok === null ? 'not judged: no stream' : why })),
   sound: { codec: aCodec, rate: judged.find((m) => m.sound.rate)?.sound.rate ?? null, channels: judged.find((m) => m.sound.channels)?.sound.channels ?? null, quietestDbfs: dbfs[0] ?? null, medianDbfs: dbfs[Math.floor(dbfs.length / 2)] ?? null },
-  totals: { video: s.video, keyframes: s.keyframes, audio: s.audio, longestGapMs: s.longestGapMs }, memory: { early, late, growth },
+  totals: { video: s.video, keyframes: s.keyframes, audio: s.audio, longestGapMs: s.longestGapMs }, memory: { early: inUse.early, late: inUse.late, growth: inUse.growth, resident: inUse.resident },
   watch: { judged: SHOW, marks: watch.map(([what, ok, why]) => ({ what, ok, why })) },
   songs: page?.songs?.length ?? null, looks: page?.looks?.length ?? null, exited, finished: new Date().toISOString(),
 }, null, 2));
