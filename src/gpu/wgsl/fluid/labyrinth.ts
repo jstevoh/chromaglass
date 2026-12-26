@@ -371,9 +371,9 @@ ${STAND_ASIDE}
 fn uu(p: vec2i, n: f32) -> f32 { return textureLoad(mu, clampP(p, n), 0).g; }
 fn hh(p: vec2i, n: f32) -> f32 { return max(textureLoad(sq, clampP(p, n), 0).r, 0.004); }
 fn cc(p: vec2i, n: f32) -> f32 { return clamp(textureLoad(src, clampP(p, n), 0).r, 0.0, 1.0); }
-// A face's mobility, 0..1 of A.b.x: 4c(1 - c) at the two cells' mean share, 1 at
-// an edge and nothing between two cells of one liquid (the comment above).
-fn mob(cp: f32, cq: f32) -> f32 { let m = 0.5 * (cp + cq); return 4.0 * m * (1.0 - m); }
+// A face's mobility, 0..1 of A.b.x: 4c(1 - c) of one cell times the other's, 1 at
+// an edge and nothing where either cell holds one liquid only (the comment above).
+fn mob(cp: f32, cq: f32) -> f32 { return 16.0 * cp * (1.0 - cp) * cq * (1.0 - cq); }
 var<workgroup> chC: array<f32, 100>;
 var<workgroup> chU: array<f32, 100>;
 var<workgroup> chH: array<f32, 100>;
