@@ -48,6 +48,21 @@
  *     not in this line, lets the show jobs and readings in it go first for
  *     longer than it lets films (`filmturn.mjs`).
  *
+ *   - Short jobs take a turn between long ones (PLAN.md 50h-21). The rule, the
+ *     log of every hold and wait (`film-holds.log`) and the reasons are in
+ *     `macturns.mjs`. What this file keeps is the one thing that must never
+ *     depend on it: a job begins only by creating the lock with 'wx', so a
+ *     copy of this file from before the rule, or one with no macturns.mjs
+ *     beside it, can wait and run in the same line. The rule only ever renames
+ *     a waiter's OWN ticket, and every copy takes the head to be the smallest
+ *     name.
+ *
+ *   - A long job may offer a turn (`maclock offer`, or `offerTurn()` in the
+ *     process that holds the lock) at a point where it has nothing on the GPU.
+ *     It puts its own ticket back in line, really lets the lock go, and
+ *     returns once it has taken it again. Nothing ever takes the lock from a
+ *     job that did not ask.
+ *
  *   - Stale recovery without racing a fresh holder. A lock whose `pid:` is
  *     gone (`process.kill(pid, 0)` throws `ESRCH`) is stale at once; any lock
  *     older than its `timeout:` + 60 s (from `started:`, or file mtime for a
@@ -77,7 +92,8 @@
  *     anything other than macOS, unless `CG_FILM_LOCK` is set explicitly.
  *
  * Usage:
- *   node scripts/maclock.mjs run [--label L] [--priority show|reading|film] [--timeout S] [--max-wait S] [--max-wait-exit CODE] -- <cmd> [args...]
+ *   node scripts/maclock.mjs run [--label L] [--short] [--priority show|reading|film] [--timeout S] [--max-wait S] [--max-wait-exit CODE] -- <cmd> [args...]
+ *   node scripts/maclock.mjs offer          (inside a job started by `run`: let short jobs go, then carry on)
  *   node scripts/maclock.mjs status [--json]
  *   node scripts/maclock.mjs --selftest
  */
@@ -110,6 +126,11 @@ try {
 } catch {
   // Standalone copy: no floor check.
 }
+
+// Turns for short jobs and the log of holds (PLAN.md 50h-21). Without it this
+// file is the plain line it was before: every rule of the lock is still here.
+let turns = null;
+try { turns = await import('./macturns.mjs'); } catch { /* standalone copy */ }
 
 let macbars = null;
 try { macbars = await import('./macbars.mjs'); } catch { /* standalone copy */ }
@@ -217,6 +238,10 @@ function parseLockText(raw, mtimeMs, nowSec = Date.now() / 1000) {
     manual,
     cwd: meta.cwd ?? null,
     cmd: meta.cmd ?? null,
+    short: meta.short === '1',
+    passes: meta.passes === '1',
+    offers: meta.offers === '1',
+    waitedSec: meta.waited !== undefined && Number.isFinite(Number(meta.waited)) ? Number(meta.waited) : null,
   };
 }
 
@@ -321,6 +346,9 @@ function scanQueue(qDir, { pruneDead = true } = {}) {
       pid,
       label: String(data.label ?? ''),
       priority: priorityOf(data.priority),
+      short: data.short === true,
+      resuming: data.resuming === true,
+      enqueuedMs,
       cwd: String(data.cwd ?? ''),
       cmd: String(data.cmd ?? ''),
       enqueuedAt: typeof data.enqueuedAt === 'string' ? data.enqueuedAt : new Date(enqueuedMs).toISOString(),
@@ -362,7 +390,7 @@ export function filmLockStatus() {
   const qDir = queueDir(lockFile);
   const cur = readLock(lockFile);
   const queue = scanQueue(qDir, { pruneDead: false }).map(
-    ({ pid, label, priority, cwd, cmd, enqueuedAt, waitedSec }) => ({ pid, label, priority, cwd, cmd, enqueuedAt, waitedSec }),
+    ({ pid, label, priority, short, resuming, cwd, cmd, enqueuedAt, waitedSec }) => ({ pid, label, priority, short, resuming, cwd, cmd, enqueuedAt, waitedSec }),
   );
   return {
     mac: currentMachine(),
@@ -383,12 +411,14 @@ export function filmLockStatus() {
   };
 }
 
-function writeTicket(qDir, { label, cmd, priority = 'film' }) {
+function writeTicket(qDir, { label, cmd, priority = 'film', short = false, resuming = false, arrivedMs = null }) {
   mkdirSync(qDir, { recursive: true });
   // The name sorts the line (see the header): the arrival time, moved back
   // for a show job or a reading. `enqueuedAt` below is the true time.
-  const lead = PRIORITY_LEAD_MS[priorityOf(priority)];
-  let ms = Date.now() - lead;
+  // A job back in line after offering a turn keeps the arrival it had, and is
+  // named at once for the place it comes back to, so no copy can slip by it.
+  const lead = resuming && turns ? turns.LEAD_MS.resuming : PRIORITY_LEAD_MS[priorityOf(priority)];
+  let ms = (arrivedMs ?? Date.now()) - lead;
   let name;
   let ticketPath;
   for (;;) {
@@ -402,16 +432,18 @@ function writeTicket(qDir, { label, cmd, priority = 'film' }) {
     pid: process.pid,
     label: singleLine(label),
     priority: priorityOf(priority),
+    ...(short ? { short: true } : {}),
+    ...(resuming ? { resuming: true } : {}),
     cwd: process.cwd(),
     cmd: singleLine(cmd),
     enqueuedAt: new Date(ms + lead).toISOString(),
   };
   writeFileSync(tmp, `${JSON.stringify(payload)}\n`);
   renameSync(tmp, ticketPath);
-  return { name, ticketPath };
+  return { name, ticketPath, arrivedMs: ms + lead };
 }
 
-function formatLockContent({ label, timeoutSec, cmd }) {
+function formatLockContent({ label, timeoutSec, cmd, extra = [] }) {
   const safeLabel = singleLine(label) || defaultLabel();
   const now = new Date();
   const line1 = `${safeLabel}, started ${localDateTime(now)}`;
@@ -422,6 +454,7 @@ function formatLockContent({ label, timeoutSec, cmd }) {
     `timeout: ${timeoutSec}`,
     `cwd: ${singleLine(process.cwd())}`,
     `cmd: ${singleLine(cmd)}`,
+    ...extra,
     '',
   ].join('\n');
   return { line1, body };
@@ -447,6 +480,8 @@ function tryAtomicTake(lock, body) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let inFlightAcquire = null;
+/** The hold this process has, while it has one: what `offerTurn` lets go of. */
+let myHold = null;
 
 /**
  * Queue FIFO and acquire `~/cg-scratch/film.lock` (or `CG_FILM_LOCK`).
@@ -458,6 +493,13 @@ export async function acquireFilmLock({
   maxWaitSec = null,
   cmd = process.argv.join(' '),
   priority = process.env.CG_FILM_PRIORITY,
+  // Only `maclock run` sets these two. `short` is a promise the run can keep
+  // (it stops the command at the limit), which a harness taking the lock for
+  // itself cannot; `offers` says this process's event loop is free to answer a
+  // child's `maclock offer`, which one that runs its children with spawnSync
+  // is not.
+  short = false,
+  offers = false,
 } = {}) {
   if (!isEnabled()) return () => {};
   const lock = lockPath();
@@ -481,51 +523,75 @@ export async function acquireFilmLock({
   // Serialize concurrent calls within the same Node process so only one queues.
   if (inFlightAcquire) {
     await inFlightAcquire;
-    return acquireFilmLock({ label, timeoutSec, maxWaitSec, cmd, priority });
+    return acquireFilmLock({ label, timeoutSec, maxWaitSec, cmd, priority, short, offers });
   }
 
   const run = async () => {
     const qDir = queueDir(lock);
-    const { name: ticketName, ticketPath } = writeTicket(qDir, { label, cmd, priority });
+    let ticket = writeTicket(qDir, { label, cmd, priority, short });
+    const arrivedMs = ticket.arrivedMs;
+    const seen = turns?.watcher() ?? null;
     let ticketRemoved = false;
     let lockTaken = false;
     let lockBody = '';
-    let released = false;
+    let gone = false;
+    let waitFrom = Date.now();
+    let takenMs = 0;
+    let heldBeforeMs = 0;
+    let turn = null;
 
     const removeTicket = () => {
       if (ticketRemoved) return;
       ticketRemoved = true;
-      try { unlinkSync(ticketPath); } catch {}
+      try { unlinkSync(ticket.ticketPath); } catch {}
     };
 
-    const releaseLock = () => {
-      if (!lockTaken || released) return;
-      released = true;
+    // One line per hold, and one per wait that never became a hold.
+    const note = (ended, heldMs) => turns?.logHold(lock, {
+      label, short, priority: priorityOf(priority), ended,
+      waitedSec: ((lockTaken ? takenMs : Date.now()) - waitFrom) / 1000, heldSec: heldMs === null ? null : heldMs / 1000,
+    });
+
+    // Let the lock go, for good or for an offered turn. The turn's clock is
+    // written BEFORE the unlink, while this process is still the only one
+    // allowed to write it.
+    const letGo = (ended) => {
+      if (!lockTaken) return;
+      const heldMs = Date.now() - takenMs;
+      if (turn?.passes) turns.writeTurn(lock, turn.usedSec + heldMs / 1000);
+      note(ended, heldMs);
+      lockTaken = false;
+      heldBeforeMs += heldMs;
       try {
         if (readFileSync(lock, 'utf8') === lockBody) unlinkSync(lock);
       } catch {}
+    };
+
+    const cleanupAll = (ended) => {
+      if (gone) return;
+      gone = true;
+      if (!lockTaken) note(ended === 'released' ? 'left the line' : ended, null);
+      removeTicket();
+      letGo(ended);
+      if (myHold === hold) myHold = null;
       if (process.env.CG_FILM_LOCK_HELD === String(process.pid)) {
         delete process.env.CG_FILM_LOCK_HELD;
       }
     };
-
-    const cleanupAll = () => {
-      removeTicket();
-      releaseLock();
-    };
+    const onExit = () => cleanupAll('process exited');
 
     const sigHandlers = new Map();
     const detach = () => {
-      process.off('exit', cleanupAll);
+      process.off('exit', onExit);
       for (const [sig, fn] of sigHandlers) process.off(sig, fn);
       sigHandlers.clear();
     };
 
-    process.on('exit', cleanupAll);
+    process.on('exit', onExit);
     for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
       const fn = () => {
         const onlyUs = process.listenerCount(sig) <= 1;
-        cleanupAll();
+        cleanupAll(sig);
         detach();
         if (onlyUs) {
           const num = osConstants.signals[sig] ?? 15;
@@ -536,8 +602,9 @@ export async function acquireFilmLock({
       process.on(sig, fn);
     }
 
-    const release = () => {
-      cleanupAll();
+    // Callers hand this straight to an event, so only a string is an ending.
+    const release = (how) => {
+      cleanupAll(typeof how === 'string' ? how : 'released');
       detach();
       // After an explicit release only, never from the exit or signal
       // handlers: a run that crashed or was killed may have left the scratch
@@ -545,7 +612,10 @@ export async function acquireFilmLock({
       try { diskfloor?.isEnabled() && diskfloor.pruneAfterRun(); } catch { /* never fail a release */ }
     };
 
-    const t0 = Date.now();
+    // The time this job has really had the Mac: what its limit is judged by, so
+    // the minutes it gave away in an offered turn are not taken from its own.
+    release.heldMs = () => heldBeforeMs + (lockTaken ? Date.now() - takenMs : 0);
+
     let lastLogAt = 0;
     const maybeLog = (msg) => {
       if (Date.now() - lastLogAt >= LOG_EVERY_MS) {
@@ -554,33 +624,49 @@ export async function acquireFilmLock({
       }
     };
 
-    try {
+    const takeWhenFirst = async (limitSec) => {
+      const t0 = Date.now();
       for (;;) {
-        if (maxWaitSec != null && (Date.now() - t0) / 1000 >= maxWaitSec) {
-          removeTicket();
+        if (gone) return;
+        if (limitSec != null && (Date.now() - t0) / 1000 >= limitSec) {
+          cleanupAll('gave up waiting');
           detach();
-          const err = new Error(`maclock: timed out waiting ${maxWaitSec}s for film lock`);
+          const err = new Error(`maclock: timed out waiting ${limitSec}s for film lock`);
           err.code = 'MACLOCK_TIMEOUT';
           throw err;
         }
 
         const cur = readLock(lock);
         if (cur?.stale) {
-          clearStaleLock(lock, cur.raw, cur.staleReason, cur.line1);
+          if (clearStaleLock(lock, cur.raw, cur.staleReason, cur.line1)) turns?.settleDead(lock, cur, seen);
           continue;
         }
+        seen?.see(cur);
 
         const queue = scanQueue(qDir);
-        const idx = queue.findIndex((t) => t.file === ticketName);
+        const idx = queue.findIndex((t) => t.file === ticket.name);
         if (idx === -1) {
           // Ticket disappeared unexpectedly; re-create so we never hang.
-          const next = writeTicket(qDir, { label, cmd, priority });
+          const next = writeTicket(qDir, { label, cmd, priority, short });
           removeTicket();
           // Restart loop with fresh ticket by throwing only if unrecoverable;
           // updating ticketPath via closure isn't needed if we keep it clean,
           // so only re-enqueue if unlink raced externally.
-          try { renameSync(next.ticketPath, ticketPath); ticketRemoved = false; } catch {}
+          try { renameSync(next.ticketPath, ticket.ticketPath); ticketRemoved = false; } catch {}
           continue;
+        }
+
+        // Where the rule puts this job now. A waiter renames only its own
+        // ticket, so two can never disagree about a third.
+        const name = turns?.nameNow(queue[idx], {
+          queue, lock: cur, usedSec: turns.usedNow(lock, seen, cur), baseLead: PRIORITY_LEAD_MS[priorityOf(priority)],
+        });
+        if (name && name !== ticket.name) {
+          try {
+            renameSync(ticket.ticketPath, join(qDir, name));
+            ticket = { ...ticket, name, ticketPath: join(qDir, name) };
+            continue;
+          } catch { /* keep the place it has */ }
         }
 
         if (idx > 0) {
@@ -609,7 +695,15 @@ export async function acquireFilmLock({
           continue;
         }
 
-        const { body } = formatLockContent({ label, timeoutSec, cmd });
+        turn = turns ? { passes: turns.passes(queue[0], queue), usedSec: turns.usedNow(lock, seen, null) } : null;
+        const { body } = formatLockContent({
+          label, cmd,
+          timeoutSec: heldBeforeMs ? Math.max(1, Math.ceil(timeoutSec - heldBeforeMs / 1000)) : timeoutSec,
+          extra: turns ? [
+            `waited: ${Math.round((Date.now() - waitFrom) / 1000)}`,
+            ...(short ? ['short: 1'] : []), ...(turn.passes ? ['passes: 1'] : []), ...(offers ? ['offers: 1'] : []),
+          ] : [],
+        });
         if (!tryAtomicTake(lock, body)) {
           await sleep(POLL_MS);
           continue;
@@ -628,13 +722,38 @@ export async function acquireFilmLock({
         }
 
         lockTaken = true;
+        takenMs = Date.now();
         lockBody = body;
         removeTicket();
+        turns?.logUnseen(lock, seen);
+        if (!short) turns?.writeTurn(lock, 0);
         process.env.CG_FILM_LOCK_HELD = String(process.pid);
-        return release;
+        return;
       }
+    };
+
+    // An offered turn: back in line first, then the lock really goes, so
+    // whoever runs next takes it the one way every copy takes it.
+    let giving = null;
+    const hold = {
+      offers,
+      give: () => (giving ??= (async () => {
+        if (!lockTaken || gone || !turns?.wanted(scanQueue(qDir), { heldSec: (Date.now() - takenMs) / 1000 })) return false;
+        ticket = writeTicket(qDir, { label, cmd, priority, resuming: true, arrivedMs });
+        ticketRemoved = false;
+        letGo('offered a turn');
+        waitFrom = Date.now();
+        await takeWhenFirst(null);
+        return true;
+      })().finally(() => { giving = null; })),
+    };
+
+    try {
+      await takeWhenFirst(maxWaitSec);
+      myHold = hold;
+      return release;
     } catch (err) {
-      cleanupAll();
+      cleanupAll('failed');
       detach();
       throw err;
     }
@@ -646,6 +765,36 @@ export async function acquireFilmLock({
   } finally {
     inFlightAcquire = null;
   }
+}
+
+const offerPath = (lock, pid) => join(dirname(lock), `film.offer.${pid}`);
+
+/**
+ * Offer short jobs a turn, from inside a long job and only at a point where it
+ * has nothing on the GPU. Resolves to true when a turn was taken and the lock
+ * is held again, to false at once when nobody is waiting for one, or when the
+ * holder is a copy that does not know how. A child of `maclock run` asks its
+ * holder through a small file beside the lock, because only the holder may let
+ * go of what it took.
+ */
+export async function offerTurn() {
+  if (!turns || !isEnabled()) return false;
+  if (myHold) return myHold.give();
+  const holder = Number(process.env.CG_FILM_LOCK_HELD);
+  const lock = lockPath();
+  const cur = readLock(lock);
+  if (!holder || !cur || cur.pid !== holder || cur.stale || !cur.offers) return false;
+  if (!turns.wanted(scanQueue(queueDir(lock), { pruneDead: false }), { heldSec: cur.ageSec })) return false;
+  const ask = offerPath(lock, holder);
+  writeFileSync(ask, '');
+  while (existsSync(ask)) {
+    if (!isPidAlive(holder)) {
+      try { unlinkSync(ask); } catch {}
+      throw new Error('maclock: the job holding the lock ended during an offered turn');
+    }
+    await sleep(POLL_MS);
+  }
+  return true;
 }
 
 export async function withFilmLock(opts, fn) {
@@ -669,12 +818,15 @@ function parseRunArgs(argv) {
   let maxWaitSec = null;
   let maxWaitExit = DEFAULT_MAX_WAIT_EXIT;
   let priority = process.env.CG_FILM_PRIORITY || 'film';
+  let short = false;
+  let timeoutGiven = false;
   let i = 0;
   for (; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--') { i++; break; }
     if (a === '--label') label = argv[++i] ?? '';
-    else if (a === '--timeout') timeoutSec = Number(argv[++i]);
+    else if (a === '--short') short = true;
+    else if (a === '--timeout') { timeoutSec = Number(argv[++i]); timeoutGiven = true; }
     else if (a === '--max-wait') maxWaitSec = Number(argv[++i]);
     else if (a === '--max-wait-exit') maxWaitExit = Number(argv[++i]);
     else if (a === '--priority') priority = argv[++i] ?? '';
@@ -685,7 +837,7 @@ function parseRunArgs(argv) {
   }
   const cmdArgs = argv.slice(i);
   if (!cmdArgs.length) {
-    console.error('usage: maclock run [--label L] [--priority show|reading|film] [--timeout S] [--max-wait S] [--max-wait-exit CODE] -- <command> [args...]');
+    console.error('usage: maclock run [--label L] [--short] [--priority show|reading|film] [--timeout S] [--max-wait S] [--max-wait-exit CODE] -- <command> [args...]');
     process.exit(2);
   }
   // A class nobody knows is refused, not read as a film: a reading sent with
@@ -697,6 +849,16 @@ function parseRunArgs(argv) {
   if (!(Number.isFinite(timeoutSec) && timeoutSec > 0)) {
     console.error(`maclock run: invalid --timeout "${timeoutSec}"`);
     process.exit(2);
+  }
+  // Short is a promise to everyone passed: the command is stopped at the limit.
+  if (short) {
+    const most = turns?.SHORT_MAX_SEC ?? 300;
+    if (timeoutGiven && timeoutSec > most) {
+      console.error(`maclock run: --short is at most ${most}s, and --timeout asks for ${timeoutSec}`);
+      process.exit(2);
+    }
+    if (!timeoutGiven) timeoutSec = most;
+    if (!turns) console.error('maclock run: no macturns.mjs beside this copy, so this short job waits its place in line');
   }
   if (maxWaitSec !== null && !(Number.isFinite(maxWaitSec) && maxWaitSec >= 0)) {
     console.error(`maclock run: invalid --max-wait "${maxWaitSec}"`);
@@ -712,6 +874,7 @@ function parseRunArgs(argv) {
     maxWaitSec,
     maxWaitExit,
     priority,
+    short,
     cmd: cmdArgs[0],
     args: cmdArgs.slice(1),
   };
@@ -726,6 +889,8 @@ async function runCli(argv) {
       timeoutSec: opts.timeoutSec,
       maxWaitSec: opts.maxWaitSec,
       priority: opts.priority,
+      short: opts.short,
+      offers: true,
       cmd: [opts.cmd, ...opts.args].join(' '),
     });
   } catch (err) {
@@ -734,6 +899,21 @@ async function runCli(argv) {
   }
 
   const lock = lockPath();
+  // A child's `maclock offer`: answered here, by the process that holds the
+  // lock, and the file goes when the lock is held again.
+  const asked = offerPath(lock, process.pid);
+  try { unlinkSync(asked); } catch {}
+  let answering = false;
+  const offerTimer = setInterval(async () => {
+    if (answering || !myHold || !existsSync(asked)) return;
+    answering = true;
+    try { await myHold?.give(); } finally {
+      answering = false;
+      try { unlinkSync(asked); } catch {}
+    }
+  }, POLL_MS);
+  offerTimer.unref();
+
   const child = spawn(opts.cmd, opts.args, {
     stdio: 'inherit',
     detached: true,
@@ -754,7 +934,7 @@ async function runCli(argv) {
   let killTimer = null;
   const startedMs = Date.now();
   const timeoutTimer = setInterval(() => {
-    if (timedOut || Date.now() - startedMs < opts.timeoutSec * 1000) return;
+    if (timedOut || (release.heldMs?.() ?? Date.now() - startedMs) < opts.timeoutSec * 1000) return;
     timedOut = true;
     process.stderr.write(`maclock: timed out after ${opts.timeoutSec}s, stopping ${opts.cmd}\n`);
     appendLockLog(lock, `timeout (${opts.timeoutSec}s): ${opts.label}`);
@@ -785,9 +965,11 @@ async function runCli(argv) {
   });
 
   clearInterval(timeoutTimer);
+  clearInterval(offerTimer);
   if (killTimer) clearTimeout(killTimer);
   for (const s of sigs) process.off(s, forward);
-  release();
+  release(timedOut ? `stopped at ${opts.timeoutSec}s` : code === 0 ? 'ok' : `exit ${code}`);
+  try { unlinkSync(asked); } catch {}
   process.exit(code);
 }
 
@@ -818,7 +1000,7 @@ function statusCli(argv) {
   } else {
     console.log(`queue: ${st.queue.length} waiting`);
     st.queue.forEach((q, idx) => {
-      console.log(`  #${idx + 1} pid ${q.pid} (${q.waitedSec}s)${q.priority === 'film' ? '' : ` [${q.priority}]`}: ${q.label}`);
+      console.log(`  #${idx + 1} pid ${q.pid} (${q.waitedSec}s)${q.priority === 'film' ? '' : ` [${q.priority}]`}${q.short ? ' [short]' : ''}${q.resuming ? ' [gave a turn]' : ''}: ${q.label}`);
     });
   }
 }
@@ -1168,10 +1350,12 @@ if (isMain) {
     await selftest();
   } else if (args[0] === 'run') {
     await runCli(args.slice(1));
+  } else if (args[0] === 'offer') {
+    console.log(await offerTurn() ? 'maclock: a turn was taken, and the Mac is yours again' : 'maclock: nobody to give a turn to');
   } else if (args[0] === 'status') {
     statusCli(args.slice(1));
   } else {
-    console.error('usage: node scripts/maclock.mjs <run|status|--selftest>');
+    console.error('usage: node scripts/maclock.mjs <run|offer|status|--selftest>');
     process.exit(2);
   }
 }
