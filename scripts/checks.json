@@ -6340,6 +6340,17 @@
       ]
     },
     {
+      "name": "A press closes a cell only as far as the palm covers it",
+      "shard": "plate",
+      "run": "npm run pressrim",
+      "why": [
+        "On the flat plate and the 0.2 and 0.6 domes, a held press leaves every",
+        "cell at c*floor + (1 - c)*rest, c its share of the palm (1%), nothing is",
+        "still closing, and a smaller press inside a bigger one lifts no cell.",
+        "Control: every cell driven to the full floor is not this law (PLAN 38w-19e)."
+      ]
+    },
+    {
       "name": "The press moves the oil",
       "shard": "plate",
       "run": "npm run pressoil",
