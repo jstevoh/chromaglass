@@ -459,7 +459,10 @@ const jobAt = (name) => wf.indexOf(`\n  ${name}:\n`);
 const buildJob = wf.slice(jobAt('build'), jobAt('release'));
 const releaseJob = wf.slice(jobAt('release'));
 const create = /gh release create[^\n]*\\\n[^\n]*/.exec(releaseJob)?.[0] ?? '';
-check('the build job runs the check on the packed app', jobAt('build') > 0 && /\n\s+run: node scripts\/desktop\.mjs --packaged\n/.test(buildJob));
+// Through homelock.sh since 19ak-98: it runs the command after it as it is on
+// GitHub's machines, and in the Mac's lock on one of ours (`npm run homeruns`
+// holds it to handing on the command's own exit code).
+check('the build job runs the check on the packed app', jobAt('build') > 0 && /\n\s+run: bash scripts\/homelock\.sh "desktop app check" \d+ node scripts\/desktop\.mjs --packaged\n/.test(buildJob));
 check('the release job waits for the build job, check and all', jobAt('release') > jobAt('build') && /\n    needs: build\n/.test(releaseJob));
 // Main only, since 2026-10-28: a pushed desktop-v tag no longer releases (its run
 // is the tag's own copy of the workflow, which no environment rule can trust;

@@ -73,8 +73,10 @@ on:
       # variable HOME_PARTS and gives a Mac a part only when its runner is
       # online, alone on its label and not held by the calendar. The deploy
       # passes nothing, and a pull request never has inputs, so both run every
-      # part on GitHub's. Only node parts can be named: the probe refuses a
-      # part that draws.
+      # part on GitHub's. A node part named here runs there and nowhere else. A
+      # lab part named here is drawn there as well as on GitHub's, check by
+      # check, until the two have agreed (the `lab-mac` job; PLAN.md 50h-25).
+      # A browser part cannot be named: the probe refuses it.
       home:
         type: string
         default: '{}'
@@ -132,7 +134,11 @@ jobs:
     outputs:
       mac: ${{ steps.reach.outputs.mac }}
       shards: ${{ steps.reach.outputs.shards }}
-      parts: ${{ steps.reach.outputs.parts }}
+      # Without the lab parts that have moved to a Mac whole, on a night one
+      # draws them. If the step that says so broke, every part, and no Mac's.
+      parts: ${{ steps.labs.outputs.parts || steps.reach.outputs.parts }}
+      macs: ${{ steps.labs.outputs.macs || '[]' }}
+      lab: ${{ steps.labs.outputs.lab || '{}' }}
       only: ${{ steps.reach.outputs.only }}
     steps:
       # Two deep: the pull request's merge commit and the base it was merged
@@ -165,6 +171,94 @@ jobs:
           CALL_MAC: ${{ inputs.mac }}
           CALL_MAIN: ${{ inputs.main }}
         run: node scripts/reach.mjs --diff
+      # Which lab parts the owner's Macs draw tonight, which of those are still
+      # on trial, and what that leaves Linux (scripts/labhomes.mjs, PLAN.md
+      # 50h-25). Its three answers stand or fall together: the Macs' jobs are
+      # started from the same map that tells Linux's to leave a check out, so a
+      # check is left out only of a run that has a job for it on a Mac.
+      - name: Which lab parts the owner's Macs draw
+        id: labs
+        if: ${{ inputs.home != '' && inputs.home != '{}' }}
+        continue-on-error: true
+        env:
+          HOME_MAP: ${{ inputs.home }}
+          PARTS: ${{ steps.reach.outputs.parts }}
+        run: node scripts/labhomes.mjs --plan
+
+  # The lab on the owner's Macs (PLAN.md 50h-25): the lab parts the sweep's
+  # `home` probe gave to a Mac, drawn on Metal, where GitHub's Linux draws them
+  # in software about thirty times slower. A job of its own beside
+  # `measure-part`, not a part sent elsewhere, because until a check has been
+  # green in both places in two sweeps running, both run it: a check on trial
+  # is said here (△) and answered on Linux. scripts/labhomes.mjs has the rule
+  # and which checks never come here.
+  #
+  # Each part is one turn in the Mac's lock at a film's priority, as a node
+  # part is in `measure-part` ("The checks, in the Mac's lock", whose comment
+  # gives the reasons for every number on that line), so a reading or a show
+  # waits for one part at most and never for the lab. The parts of one Mac run
+  # one after another, since it has one runner.
+  lab-mac:
+    name: Measure · ${{ matrix.part }} on a Mac
+    needs: reach
+    if: ${{ github.event_name != 'pull_request' && needs.reach.outputs.macs != '[]' }}
+    runs-on: ["self-hosted", "${{ matrix.label }}"]
+    timeout-minutes: 150
+    # Nothing in the part has agreed yet, so nothing that stops it (the Mac
+    # busy, set aside, its lid shut) is main's red: Linux ran all of it.
+    continue-on-error: ${{ matrix.trial }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.reach.outputs.macs) }}
+    steps:
+      - uses: actions/checkout@v5
+      # As in `measure-part`: main's calendar, read again as the job starts.
+      - name: The calendar still gives this Mac to the lab
+        timeout-minutes: 2
+        run: |
+          for d in /usr/local/bin /opt/homebrew/bin "$RUNNER_TOOL_CACHE"/node/*/*/bin; do
+            if [ -x "$d/node" ]; then PATH="$d:$PATH"; fi
+          done
+          if ! command -v node >/dev/null 2>&1; then
+            echo "::error title=This Mac has no node to read the hold calendar with::looked on PATH, in Homebrew and in $RUNNER_TOOL_CACHE/node"
+            exit 1
+          fi
+          cal="$RUNNER_TEMP/maclanes-main.json"
+          if git fetch --quiet --depth=1 origin main 2>/dev/null && git show FETCH_HEAD:scripts/maclanes.json > "$cal" 2>/dev/null; then
+            node scripts/maclanes.mjs --runner "$RUNNER_NAME" --calendar "$cal"
+          else
+            node scripts/maclanes.mjs --runner "$RUNNER_NAME"
+          fi
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      # As the Mac shards do: a cancelled job's server may still hold a port.
+      - name: The harness ports are free on the owner's Mac
+        timeout-minutes: 11
+        run: bash scripts/macports.sh 600
+      - name: Install
+        run: npm ci
+      # The Mac keeps it between runs, so this is a second but for the first
+      # run after Playwright moves. No system libraries: macOS has its own.
+      - name: Install Chromium
+        timeout-minutes: 6
+        run: npx playwright install chromium
+      - name: The checks, in the Mac's lock
+        env:
+          CHECKS_ONLY: ${{ needs.reach.outputs.only }}
+          LAB_ON_MAC: '1'
+          PART: ${{ matrix.part }}
+        run: |
+          code=0
+          CG_FILM_LOCK="$HOME/cg-scratch/film.lock" \
+            node scripts/maclock.mjs run --label "measure-$PART" --priority film --max-wait 5400 --max-wait-exit 75 --timeout 2700 -- \
+            env -u CG_FILM_LOCK node scripts/checks.mjs --ci "$PART" || code=$?
+          if [ "$code" = 75 ]; then
+            echo "::error title=The owner's Mac stayed busy::$PART waited 90 minutes for its turn in the Mac's lock and did not run there. Nothing was measured on the Mac; run the sweep again, or take the part out of HOME_PARTS to send it all back to GitHub's."
+          fi
+          exit "$code"
 
   # Measure, in seven parts side by side. As one job it took a median 14.3
   # minutes and at most 14.9 over 87 green runs on 2026-10-03 against its
@@ -216,13 +310,15 @@ jobs:
     # pull request, whatever the input says: while the repository is public a
     # pull request's code does not run on the owner's machines, and the
     # runner's own hook (scripts/macrunner-hook.sh) refuses it a second time.
+    # Never a lab part either: the Mac's share of one is `lab-mac`'s, above, and
+    # what is left of it here is Linux's while the repository is public.
     #
     # Once the repository is private there is no GitHub's Linux to leave a part
     # on (docs/mac-runner.md, "When the repository is private"). A part that
     # draws then goes to a Mac's one drawing runner and takes its turn in the
     # Mac's lock; the others go to a `home` runner, which draws nothing, gives
     # way to everything else on the Mac and so needs no turn.
-    runs-on: ${{ github.event_name != 'pull_request' && fromJSON(inputs.home || '{}')[matrix.part] && fromJSON(format('["self-hosted","{0}"]', fromJSON(inputs.home || '{}')[matrix.part])) || (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON((startsWith(matrix.part, 'lab') || startsWith(matrix.part, 'browser')) && '["self-hosted","owner-mac"]' || '["self-hosted","home"]') || 'ubuntu-latest' }}
+    runs-on: ${{ github.event_name != 'pull_request' && fromJSON(inputs.home || '{}')[matrix.part] && !startsWith(matrix.part, 'lab') && fromJSON(format('["self-hosted","{0}"]', fromJSON(inputs.home || '{}')[matrix.part])) || (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON((startsWith(matrix.part, 'lab') || startsWith(matrix.part, 'browser')) && '["self-hosted","owner-mac"]' || '["self-hosted","home"]') || 'ubuntu-latest' }}
     # The browser part ran 11:47 on main before the switches step (two to three
     # minutes in CI); 15 left it no headroom. 25 since PLAN 33b: the lab part ran
     # 13.8 minutes on a recent PR and `holeline` now builds a third lab (the
@@ -309,7 +405,7 @@ jobs:
     # A part on the owner's Mac has 150: up to 90 minutes waiting its turn in
     # the Mac's lock behind a reading or a film, 45 for the checks themselves
     # (scripts/maclock.mjs ends them there), and the install.
-    timeout-minutes: ${{ (github.event_name != 'pull_request' && fromJSON(inputs.home || '{}')[matrix.part] || (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes') && 150 || 35 }}
+    timeout-minutes: ${{ (github.event_name != 'pull_request' && fromJSON(inputs.home || '{}')[matrix.part] && !startsWith(matrix.part, 'lab') || (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes') && 150 || 35 }}
     strategy:
       fail-fast: false
       matrix:
@@ -342,7 +438,7 @@ jobs:
           case "$OURS/$PART" in
             true/*) ;;
             */browser* | */lab*)
-              echo "::error title=A part that draws does not run on the owner's Mac::$PART is measured on Linux's software renderer; on Metal its numbers are another machine's (scripts/homeparts.mjs refuses it, so something else sent it here)"
+              echo "::error title=A part that draws does not run on the owner's Mac::$PART is measured on Linux's software renderer here; a lab part's share for a Mac is the lab-mac job's (scripts/labhomes.mjs) and a browser part has none, so something else sent it here"
               exit 1
               ;;
           esac
@@ -536,6 +632,9 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (runner.environment != 'self-hosted' || contains(runner.name, '-home')) }}
         env:
           CHECKS_ONLY: ${{ needs.reach.outputs.only }}
+          # The lab parts a Mac draws in this run: what it has agreed on is left
+          # out here (scripts/labhomes.mjs). Empty on every other run.
+          HOME_MAP: ${{ needs.reach.outputs.lab }}
         run: node scripts/checks.mjs --ci ${{ matrix.part }}
       # The same command on the owner's Mac, as one turn in the Mac's lock
       # (scripts/maclock.mjs), which is what keeps a part from running beside a

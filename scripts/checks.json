@@ -852,8 +852,9 @@
         "And 50h-4b (scripts/homeparts.mjs): which Measure parts the sweep sends to the",
         "owner's Macs. A part goes to a Mac only when one runner carries its label, online",
         "and not held by the calendar; the shared label, a label two runners carry, an",
-        "offline or held Mac, a part that draws, one that is not a part and one asked of",
-        "both Macs all stay on GitHub's, each with its reason; the switch unset, empty,",
+        "offline or held Mac, a browser part, one that is not a part and one asked of",
+        "both Macs all stay on GitHub's, each with its reason (a lab part may go since",
+        "50h-25: `npm run checks` holds what runs where); the switch unset, empty,",
         "{} or not an object of lists is off. And the workflows' own text: a part goes",
         "home only off a pull request, only in the Mac's lock at a film's priority, and",
         "sweep.yml asks only on main with the switch on."
@@ -2083,6 +2084,20 @@
       ]
     },
     {
+      "name": "The plate before the lamp can still be made from today's shaders",
+      "shard": "logic",
+      "run": "npm run lampcontrol",
+      "why": [
+        "PLAN 19ak-97. lampzero compares every look at Lamp Ground 0 with a lab whose shader has the",
+        "lamp's lines taken out by their text (scripts/lampcontrol.mjs), twelve minutes and on main",
+        "only. #2347 (2026-12-25) added a lamp line with no edit for it and #2408 (2026-12-26) added",
+        "one and moved two, both green, and main could not build that lab from the first of them on.",
+        "This makes the edits without drawing: every one finds its line, none is left in any shader",
+        "file, the lab's bundle builds. A lamp line planted in each file in turn and each of today's",
+        "respelled must be refused, brackets stay in pairs and nothing calls what was taken out. Under a second. Whether the picture is right stays lampzero's."
+      ]
+    },
+    {
       "name": "What crosses the display's cut, worked out from its text",
       "shard": "logic",
       "run": "npm run halvestext",
@@ -2917,6 +2932,7 @@
       "shard": "lab2",
       "run": "npm run lampzero",
       "minutes": 12.6,
+      "home": "software",
       "why": [
         "Lamp Ground 0 is the plate as it was before the lamp, byte for byte,",
         "every look (PLAN 18b, 19z): two labs, one built with the lamp's lines",
@@ -2995,6 +3011,7 @@
       "shard": "lab9",
       "run": "npm run moire",
       "minutes": 10,
+      "home": "software",
       "why": [
         "The moiré pack's two printed sheets (PLAN 45a), on the real plate",
         "shader: every look without them draws byte for byte as a lab built",
@@ -3507,6 +3524,7 @@
       "shard": "lab",
       "run": "npm run live",
       "minutes": 1.5,
+      "home": "speed",
       "env": {"PW_WEBGPU":"1"},
       "why": [
         "The Mac app's live stream (PLAN.md 37x-4b): the lab's plate and a tone",
@@ -3526,6 +3544,7 @@
       "shard": "lab41",
       "run": "npm run live -- --no-processor --seconds 12",
       "minutes": 1.5,
+      "home": "speed",
       "env": {"PW_WEBGPU":"1"},
       "why": [
         "The live stream with MediaStreamTrackProcessor taken from the page, as WebKit",
@@ -3617,6 +3636,7 @@
     {
       "name": "The look kept, against the pull request's base",
       "shard": "lab5",
+      "home": "pull request",
       "run": "node scripts/samelook.mjs",
       "minutes": 0.1,
       "always": true,
@@ -5172,6 +5192,7 @@
       "shard": "lab13",
       "run": "npm run plateboil -- --part=zero",
       "minutes": 1.4,
+      "home": "software",
       "timeout": 6,
       "why": [
         "The Heat dial's default, 0, must leave every look as it is today, and the",
@@ -6898,6 +6919,7 @@
       "shard": "lab43",
       "run": "npm run lampink",
       "minutes": 3,
+      "home": "software",
       "timeout": 12,
       "why": [
         "PLAN 45a-15: ink dense enough hides the lamp, and lampzero divides by what the sheets",
@@ -10129,6 +10151,7 @@
     {
       "name": "A merge and a pop carry the liquid",
       "shard": "lab51",
+      "home": "software",
       "run": "npm run bubblewobble",
       "minutes": 3,
       "timeout": 12,

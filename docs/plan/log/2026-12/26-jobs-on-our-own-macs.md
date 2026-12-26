@@ -38,4 +38,5 @@ them and nothing changes before it. While public every job runs where it ran.
 
 ## Notes
 
+- **50h-25**: once the repository is private, the job a sweep reads as Linux's (`Measure · labN`) is on a Mac too, so `npm run labhomes -- --agree` would count two Macs as the two places. Write the agreements down before the switch, and from then on only from a run with `HOME_OFF` set.
 - **50h-4**: the light runner it waited for is built; what is left is 50h-26.

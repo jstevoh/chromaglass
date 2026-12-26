@@ -49,6 +49,13 @@ export const STAYS = {
   'ios.yml': 'needs Xcode, and the Macs carry only its command line tools',
   'tvos.yml': 'the same, for the TV app',
 };
+/**
+ * Jobs that exist to run on a Mac, public or not, each with what its `if:` must
+ * hold. The lab's share for a Mac (PLAN.md 50h-25): main's code only, and only
+ * on a night the sweep's probe found that Mac and gave it a part, so with none
+ * there is no job at all.
+ */
+const MAINS = { 'checks.yml/lab-mac': /^\$\{\{ github\.event_name != 'pull_request' && needs\.reach\.outputs\.macs != '\[\]' \}\}$/ };
 /** The drawing jobs' turn in the Mac's lock. */
 const TURN = /homelock\.sh|maclock\.mjs run|macbusy\.sh/;
 /** Every machine a line may name: GitHub's images, and the labels our runners carry. */
@@ -192,7 +199,7 @@ export function faults(files) {
             for (const inputs of [{}, { home: JSON.stringify({ [w.p]: 'owner-mac-c' }), local: JSON.stringify([w.p]) }]) {
               if (onMac(ask(w, { inputs }))) say(`a pull request goes to ${ask(w, { inputs }).join('+')} while the repository is public`);
             }
-          } else if (onMac(pub) && !(at === 'desktop.yml/native' && w.event === 'workflow_dispatch')) say(`${w.event} goes to ${pub.join('+')} while the repository is public`);
+          } else if (onMac(pub) && !MAINS[at]?.test(job.cond) && !(at === 'desktop.yml/native' && w.event === 'workflow_dispatch')) say(`${w.event} goes to ${pub.join('+')} while the repository is public`);
           if (String(ask(w, { priv: true, off: 'yes' })) !== String(pub)) say(`with HOME_OFF, ${w.event} goes to ${ask(w, { priv: true, off: 'yes' }).join('+')}, not back to ${pub.join('+')}`);
           for (const [how, o] of [['private', { priv: true }], ['private by the event alone', { priv: true, vis: false }], ['private by the visibility alone', { priv: false, vis: true }]]) {
             const l = ask(w, o);
@@ -271,6 +278,8 @@ for (const [what, made, want] of [
   ['only the event\'s flag read', swap('status.yml', `runs-on: \${{ ${PRIV}`, 'runs-on: ${{ github.event.repository.private'), /visibility alone/],
   ['the brackets dropped, so either flag skips the hatch', swap('deploy.yml', `runs-on: \${{ ${PRIV}`, `runs-on: \${{ ${PRIV.slice(1, -1)}`), /with HOME_OFF|error|not back/],
   ['a job sent to a Mac whatever the repository is', swap('checks.yml', new RegExp(`(  measure:\\n[^]*?runs-on: \\$\\{\\{ )[^\\n]*?(fromJSON\\('\\["self-hosted","home"\\]'\\))`), '$1$2'), /a pull request goes to self-hosted\+home/],
+  ['the lab\'s Mac job started with no Mac found', { 'checks.yml': files['checks.yml'].replace(" && needs.reach.outputs.macs != '[]' }}", ' }}'), changed: true }, /lab-mac: schedule goes to self-hosted\+owner-mac-c while the repository is public/],
+  ['the lab\'s Mac job open to a pull request', { 'checks.yml': files['checks.yml'].replace("github.event_name != 'pull_request' && needs.reach.outputs.macs", 'needs.reach.outputs.macs'), changed: true }, /lab-mac: a pull request goes to self-hosted\+owner-mac-c/],
   ['the pull request test taken off the parts\' line', { 'checks.yml': files['checks.yml'].replace("    if: ${{ github.event_name != 'pull_request' }}\n    # GitHub's Linux", "    # GitHub's Linux").replace("runs-on: ${{ github.event_name != 'pull_request' && fromJSON(inputs.home", 'runs-on: ${{ fromJSON(inputs.home'), changed: true }, /a pull request goes to self-hosted\+owner-mac-c/],
   ['a film that takes no turn', swap('film.yml', /bash scripts\/homelock\.sh "[^"]*" \d+ /, ''), /without taking its turn/],
   ['a browser on a light runner', swap('pixels.yml', '"self-hosted","owner-mac"', '"self-hosted","home"'), /installs a browser/],
