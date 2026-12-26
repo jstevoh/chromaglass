@@ -769,7 +769,7 @@ export class FluidSimulation {
     if (this.dyeMovePending) { this.dyeMovePending = false; this.dyeMoveAfter = gpu.rbDyeIssued + 1; }
     restRows(a, runs);
     this.handsLaid = this.breathLaid = false;
-    if (this.sheetLaid) { this.sheetGap!.fill(0); this.sheetLaid = false; }
+    if (this.sheetLaid) { this.sheetGap?.fill(0); this.sheetLaid = false; }
     this.dirty = false;
   }
 
@@ -1009,7 +1009,7 @@ export class FluidSimulation {
     // A lift still running would go on laying the old plate's spokes into
     // the cleared one for up to a second, at the old look's Fingering.
     this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.sheetGapSync.reset(); this.glassPress.forget(); this.popPiles.forget(); this.bassPresses.forget(); this.lastLift = null;
-    if (this.sheetLaid) { this.sheetGap!.fill(0); this.sheetLaid = false; }
+    if (this.sheetLaid) { this.sheetGap?.fill(0); this.sheetLaid = false; }
     this.rbDensity.fill(0); this.rbVx.fill(0); this.rbVy.fill(0);
     this.dirty = false;
     this.dyeMovePending = false;
