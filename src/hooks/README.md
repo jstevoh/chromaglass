@@ -39,7 +39,7 @@ React hooks that own a device, a browser API or a clock (microphone, MIDI, camer
 - `useSongRender.ts`: render a song.
 - `useSongShows.ts`: a song's show, ticking every frame (`SONG_SHOW_TICK_MS`) on `positionNow` when given.
 - `useUserPresets.ts`: own presets.
-- `useWakeLock.ts`: screen stays on.
+- `useWakeLock.ts`: screen stays on (the browser's wake lock; inside the iPhone and iPad app, the app's own idle timer through `lib/iosShell.ts`).
 
 ## Checks
 
