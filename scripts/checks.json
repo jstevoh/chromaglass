@@ -4099,7 +4099,7 @@
     {
       "name": "The back foam a layer down",
       "shard": "lab34",
-      "run": "npm run backfoam",
+      "run": "npm run backfoam -- --part=plate",
       "minutes": 18,
       "timeout": 30,
       "why": [
@@ -4107,13 +4107,26 @@
         "the owner's macro foam films: the back plate as a deeper layer of the same beam under Dark",
         "Field, its bent light added to the front's and blurred by the projector lens's own law at",
         "its depth; nothing else moves to the byte against a control; the back glows through a",
-        "quarter of the black cells; the picture is the law within 0.75 of either shortcut's error;",
-        "Focus A racked Down by the depth swaps the sharp layer.",
-        "Since 2026-12-17 the law and the swap are read in a third lab with the light at 0.35 of the",
-        "shipped before Classic's grade, under white (half the shipped flat picture clipped, and the",
-        "residual sat beside the clipped pixels), with a line asking that nothing there is white.",
-        "In lab34 since 19ak-57 (2026-12-14), out of lab22: beside leandisplay's first half (12.7) it was",
-        "cut at 25 on every deploy it was reached."
+        "quarter of the black cells. The lens's law itself is the next entry's.",
+        "Two parts since 47b-11h (2026-12-25): the three plates it stepped in one run had come to take",
+        "about 50 minutes, so the nightly cut it at 30 before the law had printed a line, and the law's",
+        "red was never seen. This part steps two plates, the shipped build and the control."
+      ]
+    },
+    {
+      "name": "The back foam's lens law",
+      "shard": "lab",
+      "run": "npm run backfoam -- --part=law",
+      "minutes": 9,
+      "timeout": 20,
+      "why": [
+        "PLAN 47b-11, 47b-11h: the picture with the back a layer down is the sharp front plus the back",
+        "boxed by the lamp's bar, within 0.75 of either shortcut's error; the box that fits best is the",
+        "law's own size; Focus A racked Down by the depth swaps the sharp layer. Read with the light at",
+        "0.25 of the shipped before the grade (0.1 for the racked pictures, whose front caustic is traced",
+        "to the racked plane and carries more light), under white, with a line asking that nothing there is",
+        "white. Under the Physical finish the back is first traced through the front's own liquid by",
+        "Snell's law (47b-11g), from the surface the plate built and water's and oil's measured indices."
       ]
     },
     {
@@ -9579,6 +9592,25 @@
       ]
     },
     {
+      "name": "The light a bubble bends lands where a ray trace puts it",
+      "shard": "lab51",
+      "run": "npm run bubblecaustic",
+      "minutes": 1,
+      "timeout": 8,
+      "why": [
+        "PLAN 38h-16ap (scripts/bubblecaustic.mjs). Bubble Glow and Projector Focus draw",
+        "where a bubble's bent light lands. A glow that is simply too bright looks better",
+        "than a right one, so the pass's own target is counted in eleven circles round each",
+        "of three bubbles and held to a trace that shares no code with it: 0.001 of the",
+        "light off on the real lens (bar 0.01), 0.006 past real (bar 0.02), where the lens",
+        "focused the other way or dead on the bubble reads 0.022 and more. Then the picture:",
+        "nothing changes at 0, the ring lifts at a half, the dye outside brightens at 1, and",
+        "racking the focus changes a bubble. On main the pass is missing and six of its lines",
+        "fail. About 25 s on SwiftShader, so 0.4 x 1.65 = 0.7 minutes, in lab51 (8.0 of",
+        "PART_ROOM's 18)."
+      ]
+    },
+    {
       "name": "Off the thin gap a bubble's dye goes into the liquid's level, and a popped hole fills",
       "shard": "lab20",
       "run": "npm run bubblelevel",
@@ -9713,6 +9745,29 @@
         "larger drop across the water; the drops keep one strength within 2%. Every colour's total is",
         "kept, in the dye the plate draws and in the oil's share of it. About 3 min on SwiftShader here",
         "beside other checks, so 3 x 1.65 = 5 minutes."
+      ]
+    },
+    {
+      "name": "A bubble's ring is lit by its own dye, by what lies past it and by its neighbours",
+      "shard": "lab",
+      "run": "npm run guidelight -- --owed=albedo,trace,menisci",
+      "minutes": 4.5,
+      "timeout": 12,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "PLAN 38h-16n, 38h-16o, 38h-16p (scripts/guidelight.mjs): the light in the dark band of a bubble's",
+        "ring, drawn by the lab's plate and held against the layer's light worked out in the check. Held",
+        "now: a level grey dye gives the ring its law's light within a quarter, a pool nine gaps off adds",
+        "under a fifth, a bubble alone in clear water stays dark, the plate between bubbles stays lit, and",
+        "magenta sends no more of its red and blue than carbon would. Owed, each until it is built:",
+        "[trace] clear water past the dye beside it dims the ring, a dark pool there brightens it, and a",
+        "pool on one side brightens that side; [menisci] six bubbles round it light it through clear water",
+        "within a factor of four of rays followed through the walls, and one lights it less; [albedo] a",
+        "magenta pigment scatters more of the green it passes than a carbon black would (the pigment half",
+        "only: a dissolved or glowing dye waits for 53-19b). Absent is read from the picture: 1.00, 0.0 and 0.90 on main. 2 min 48 s on SwiftShader",
+        "here, so 2.8 x 1.65 = 4.5 minutes. Whoever builds one takes its id out."
       ]
     }
   ]
