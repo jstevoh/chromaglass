@@ -170,6 +170,15 @@ const leaveHole = (b) => b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]airFill\.t
   return { contents: s.replace(FILL_LINE, '  if (n.x > 0) { return false; }\n'), loader: 'ts' };
 });
 
+const HELD_LINE = 'const AIR_HELD: f32 = 1.0;';
+const letGo = (b) => b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]plateSlope\.ts$/ }, async (a) => {
+  const { readFileSync } = await import('node:fs');
+  const s = readFileSync(a.path, 'utf8');
+  const found = s.split(HELD_LINE).length - 1;
+  if (found !== 1) throw new Error(`bubbleround: line 5's control found ${found} of 1 "${HELD_LINE}" in wgsl/plateSlope.ts`);
+  return { contents: s.replace(HELD_LINE, 'const AIR_HELD: f32 = 0.0;'), loader: 'ts' };
+});
+
 /*
   Line 4's control: the plate reads the grid's hole inside the rim, as it
   did before 38h-16 (bubbleColumn says no bubble anywhere).
@@ -191,14 +200,17 @@ const CONTROL_HOLE = {
 
 /*
   Line 5's control since 38h-18 takes the grid's hole back in both reads by
-  a bubble, the relief and the colour, and leaves the hole unfilled (above):
-  any one alone kept only part of the ghost it is there to show. One plugin,
+  a bubble, the relief and the colour. Since 38h-16ck it also leaves the hole
+  unfilled (above) and unheld (plateSlope.ts, AIR_HELD at 0): the slopes now
+  hold the oil's share under a bubble as they held its dye, and either alone
+  hides the ghost the control is there to show. One plugin,
   since esbuild loads a file through the first plugin that takes it.
 */
 const CONTROL_RELIEF_HOLE = {
   name: 'grid-relief-hole',
   setup(b) {
     leaveHole(b);
+    letGo(b);
     b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]bubbleShape\.ts$/ }, async (a) => {
       const { readFileSync } = await import('node:fs');
       let s = readFileSync(a.path, 'utf8');

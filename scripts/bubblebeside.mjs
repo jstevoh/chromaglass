@@ -191,16 +191,13 @@ const measure = (page) => page.evaluate(async ({ N, SIZE, ZOOM, SMEAR_LV, SMALL,
     contrast: Math.min(...every.map((b) => b.contrast)), shown: Math.min(...every.map((b) => b.own)), sizes, halo };
 }, { N, SIZE, ZOOM, SMEAR_LV, SMALL, OFFS, BIG, BIG_OFFS });
 
-const plain = await openLab();
-let now, then, bare;
-try { now = await measure(plain.page); } finally { await plain.close(); }
-for (const [plug, set] of [[WHOLE, (m) => { then = m; }], [NONE, (m) => { bare = m; }]]) {
-  const c = await openLab({ plugins: [plug], tag: plug.name });
-  try {
-    if (c.js === plain.js) throw new Error(`bubblebeside: the control ${plug.name} built the same bundle as the plain lab (its edit matched nothing)`);
-    set(await measure(c.page));
-  } finally { await c.close(); }
-}
+// The three labs side by side: each lays four plates and draws them eighty times over, about nine minutes one after another.
+const lab3 = await Promise.all([[], [WHOLE], [NONE]].map(async (plugins) => {
+  const l = await openLab({ plugins, tag: plugins[0]?.name });
+  try { return { js: l.js, m: await measure(l.page) }; } finally { await l.close(); }
+}));
+for (const [k, plug] of [[1, WHOLE], [2, NONE]]) if (lab3[k].js === lab3[0].js) throw new Error(`bubblebeside: the control ${plug.name} built the same bundle as the plain lab (its edit matched nothing)`);
+const [now, then, bare] = lab3.map((l) => l.m);
 
 for (const [name, m] of [['the shader', now], ['the control (the band)', then], ['the control (no fill)', bare]]) {
   console.log(`   ${name}: rings ${m.halo.map((h, k) => `${m.sizes[k]} cells ${h.toFixed(1)}`).join(', ')} levels; the bigger bubbles ${m.real.toFixed(1)} square cells off the plate with none; edge ${m.contrast} levels, bubble ${m.shown}, ring bubbles ${m.seen}`);
