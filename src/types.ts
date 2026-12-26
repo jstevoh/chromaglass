@@ -655,13 +655,9 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    */
   alcoholBurst: number;
   /**
-   * A clear film against the glass (PLAN §20b): 0 none; up, a clear oil film
-   * that thick (1 is 0.86 of the gap) laid over the plate, which tears open
-   * into a lace of holes by its own physics (dewetting: thin parts and the
-   * dish's dust first, and wherever a drop of alcohol or soap lands). The
-   * dyed water under it is the gap less the film, so it shows white on Lamp
-   * Ground and the colour comes through the holes. Oil poured on it thickens
-   * it. Moved while a film is on, the film is raised or lowered everywhere.
+   * A clear oil film against the glass (PLAN §20b, wgsl/film.ts), 0 none, 1 is 0.86 of the gap:
+   * it tears into a lace of holes by its own physics. White on Lamp Ground, the water's colour
+   * in the holes. Oil poured on it thickens it; moved while on, it is raised or lowered everywhere.
    */
   clearFilm?: number;
   /**
@@ -672,6 +668,10 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    * water's. On the black ground it is painted as the water's dye is.
    */
   clearFilmDye?: number;
+  /** The film fed as a spiral galaxy (PLAN 59-60, wgsl/filmArms.ts), and the music's two strikes on it. */
+  clearFilmArms?: number;
+  clearFilmPulse?: number;
+  clearFilmStars?: number;
   /** What one unit of the film's dye lets through (hex): the colour the lace takes at the dial's middle on a film thin enough to tear. */
   clearFilmDyeColor?: string;
   /** Dye makes the liquid heavier and heat lighter: on a plate that stands up, heavy dye sinks in fingers (Rayleigh–Taylor); flat, a pool of it slumps out along the lower glass, further the heavier it is (PLAN 18m). */
@@ -1432,6 +1432,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   alcoholBurst: 0,          // off: alcohol thins the liquid and pulls no tension, as every look had it (PLAN 42n-1)
   clearFilm: 0,             // no film: the owner judges the lace before any look lays one (judging.md)
   clearFilmDye: 0,          // undyed: the film as every look has it, byte for byte (npm run lace, 8)
+  clearFilmArms: 0, clearFilmPulse: 0, clearFilmStars: 0, // no arms
   clearFilmDyeColor: '#ffd21a', // a warm yellow, the owner's lace still's
   solutalBuoyancy: 0,
   plateUpright: 0,

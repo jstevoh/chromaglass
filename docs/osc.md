@@ -210,7 +210,7 @@ Zoom (`1:16`) at their full travel without a bridge.
 ## A starter for TouchDesigner
 
 [`osc/chromaglass_touchdesigner.py`](osc/chromaglass_touchdesigner.py) is a Text DAT
-module over an OSC Out DAT: `mod.chromaglass.preset('galaxy')`,
+module over an OSC Out DAT: `mod.chromaglass.preset('spiral-galaxy')`,
 `mod.chromaglass.action('go')`, `mod.chromaglass.setting('dimmer', 0.5)`, and the
 plate's hands (`drop`, `blow`, `press`, `tilt`, `dye`). Its header says how to wire
 it, and how a CHOP Execute DAT plays a CHOP's channels, named after settings, as

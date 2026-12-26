@@ -20,13 +20,15 @@ import { layOwnerLooks } from './presetsOwner';
 import { layLightLooks } from './presetsLight';
 import { layStackedLooks } from './presetsStacked';
 import { layLightOnGlass, layKindLooks } from './presetsKinds';
+import { laySpiralGalaxy } from './presetsSpiral';
 import { layVideoLooks } from './presetsVideo';
 import { layOpenings } from './presetsOpening';
 
 /*
   What is laid over the built-in looks once they are written, in this order:
   Night Sea, the glow's look, among the house looks after Foam Cells
-  (presetsGlow.ts, PLAN 48c-5), and Louche, the Ouzo bottle's look, after it
+  (presetsGlow.ts, PLAN 48c-5), and Galaxy made again, before the old one (presetsSpiral.ts,
+  PLAN 59-60), and Louche, the Ouzo bottle's look, after it
   (presetsOuzo.ts, PLAN 48s), and Chemical Garden after Louche (presetsGarden.ts,
   PLAN 48t), and Vortex Rings after it (presetsVortex.ts, PLAN 56-1b), and Drifting
   Light and Spark Field after Night Sea (presetsKinds.ts, PLAN 59-18); the moiré pack's looks, each over the look it starts from (presetsMoire.ts),
@@ -63,6 +65,7 @@ import { layOpenings } from './presetsOpening';
 */
 export function layLooks(presets: Preset[]): void {
   layGlowLooks(presets);
+  laySpiralGalaxy(presets);
   layOuzoLooks(presets);
   layGardenLooks(presets);
   layLightOnGlass(presets);

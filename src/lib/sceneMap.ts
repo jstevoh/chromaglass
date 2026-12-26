@@ -89,6 +89,8 @@ const NOT_A_TARGET = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeIm
   'env1Attack', 'env1Decay', 'env1On', 'env2Attack', 'env2Decay', 'env2On',
   // And the film's dye (PLAN 20b-13): dye dissolved in the oil does not come and go on the beat.
   'clearFilmDye',
+  // Nor whether it is a galaxy (PLAN 59-60): the beat plays Film Pulse and Film Stars on the arms, not the arms.
+  'clearFilmArms',
   // Nor the tank (PLAN 47n): whether the picture is a tank or the dish is the whole frame, never the beat's. Its feed, dye and nozzle are cords.
   'tank',
   // Vortex Rings (PLAN 56-1b): the rings on or held is a performer's call, never the beat's; the kick fires them through the layer itself.
@@ -175,8 +177,8 @@ export const PER_LAYER: ReadonlySet<string> = new Set([
   // The liquids' own physics (docs/physics-plan.md): each plate's solver.
   'vorticityConfinement', 'oilTension', 'oilBodies', 'filmHold', 'pourSweep', 'meniscus', 'filmStick', 'filmPop', 'foamCoarsen', 'oilWeight', 'oilThickness', 'surfactantFlow', 'soapBreakdown', 'alcoholBurst', 'solutalBuoyancy', 'plateUpright', 'tiltDirection', 'doubleDiffusion', 'ferroLabyrinth', 'mazeDetail', 'phaseDisplace', 'bzReaction', 'liesegang',
   // The clear film (PLAN §20b): the front plate's solver lays it; a back
-  // plate is handed 0 until the display can draw one there (20b-5).
-  'clearFilm',
+  // plate is handed 0 until the display can draw one there (20b-5). Its galaxy with it.
+  'clearFilm', 'clearFilmPulse', 'clearFilmStars',
   /*
     The second phase and its magnet (H7). Each layer is a separate dish with
     its own phase field, so each can have its own domains and its own magnet —

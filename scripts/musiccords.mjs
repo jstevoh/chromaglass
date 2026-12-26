@@ -62,12 +62,16 @@ import { songAudioTrack } from '../src/lib/songTrack.ts';
 import { stream } from '../src/lib/rng.ts';
 import { isMusicCord, setMasters, withMusicCordsOnce, withBeatHandsOnce, kickSqueeze, musicCordsFor, musicRouteOf, withMusicRoute, NEW_LOOK, STREAM_SHARE, PULSE_SHARE, PRESS_ATTACK_S, PRESS_RELEASE_S } from '../src/lib/musicCords.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
-import { PRESETS } from '../src/presets.ts';
+import { PRESETS as SHELF } from '../src/presets.ts';
+import { HELD_PRESETS } from '../src/lib/lavaHold.ts';
 import { blendLooks } from '../src/lib/lookFade.ts';
 import { PRESS_ONLY, POURS } from '../src/presetsBeat.ts';
 import { PRESET_AREAS, areaFamily } from '../src/lib/plateAreas.ts';
 import { BASS_PRESS } from '../src/lib/squish.ts';
 import { sanitizePatch } from '../src/lib/sanitizeSettings.ts';
+
+// The looks kept aside too (the old Galaxy, which Howlround and Scan Relief are made from, and any on hold): they are still laid.
+const PRESETS = [...SHELF, ...HELD_PRESETS];
 
 const checks = [];
 const check = (name, ok, detail = '') => {

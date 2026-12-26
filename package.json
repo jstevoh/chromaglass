@@ -547,6 +547,7 @@
     "milk": "node scripts/milk.mjs",
     "colours": "node scripts/colours.mjs",
     "lace": "node scripts/lace.mjs",
+    "filmarms": "node scripts/filmarms.mjs",
     "mixer": "node --experimental-strip-types scripts/mixer.mjs",
     "analyzer": "node scripts/analyzer.mjs",
     "videolamp": "node --experimental-strip-types scripts/videolamp.mjs",

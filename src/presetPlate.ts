@@ -108,6 +108,7 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   // accent. The yellow lace is the film's own dye, not one of these: a yellow in the water
   // under a yellow film laid an olive-black blot in the lab.
   'saffron-lace':       [23, 9, 21, 7],
+  'spiral-galaxy':      [18, 0, 10, 20],           // ultramarine arms, a yellow middle (amber went red in 15 s), purple, magenta round the middle (sim/areaLays.ts)
   // Fully saturated sets only: white and graphite wash out fast under
   // subtractive mixing, and at this magnification the highlights and the
   // blacks come from the cell rings and lacing, not from the dye. The three
@@ -224,6 +225,7 @@ export const PRESET_INJECT_STYLES: Record<string, string[]> = {
   'spark-field':        ['drop'],
   'drifting-light':     ['drop'],                 // a hand's drop: nothing pours here by itself (59-18)
   'saffron-lace':       ['drop'],                 // an eyedropper's drops: each one a hole in the film, or more film
+  'spiral-galaxy':      ['drop'],
   'classical-vibe':     ['pour', 'drop'],
   'mushy-mushy':        ['drop', 'splatter'],
   'soapy-mess':         ['pour', 'drop'],
@@ -345,6 +347,7 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   // soap and alcohol are solvents that open a hole where they land (PLAN §20b); glycerine
   // is the lavender wash's body, which holds its place under the film.
   'saffron-lace':       ['glycerine', 'soap', 'oil', 'alcohol'],
+  'spiral-galaxy':      ['glycerine', 'water'],    // colour only: soap and alcohol open the film, oil thickens it
   // The owner's looks: Classical Vibe a thin water, nothing but dye; Mushy Mushy
   // thick, with the activator that sets its reaction going; Soapy Mess soap on water.
   'classical-vibe':     ['water'],

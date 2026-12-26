@@ -23,6 +23,7 @@ import { StandingFilm } from '../standing';
 import { DropDye } from './dropDye';
 import { RowUploads } from '../../lib/deltaRows';
 import { carrySubstepsAt, carryShareOf, CARRY_SHARE_MOST, CARRY_PAIRS, OIL_TENSION_SIGMA, REST_GAP, MG_CYCLES, DIV_GROUPS, LIES_B0, BZ_GRID, LIES_GRID, VEL, R32, RGBA32, SIM_FLOATS, dishMetresOf, type GroupNode, type FieldStats } from './constants';
+import { armsAtRest } from './filmArmsState';
 
 export class FluidCore {
   readonly N: number;
@@ -326,6 +327,8 @@ export class FluidCore {
   protected film: PingPong | null = null;
   protected filmP: GPUTexture | null = null;
   protected filmLaid = 0;
+  /** The film's galaxy: its clock and the music's strikes on it (fluid/filmArms.ts). */
+  protected armsLive = armsAtRest();
   /*
     The thin-gap solver's own storage (PLAN §18a), made the first time a
     plate is stepped with Thin Gap on: the velocity before the step's forces,

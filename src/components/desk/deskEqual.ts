@@ -142,7 +142,7 @@ export const PHONE_STAGE_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = A
   'vortexRings', 'vortexSpeed', 'vortexAngle', 'vortexEdge', 'vortexHold', 'vortexLight', 'vortexHueA', 'vortexHueB',
   'automateRate', 'plateScale', 'macroZoom', 'spinRpm', 'spinBeats',
   'chemistryPattern', 'chemistryWidth', 'turingDrift', 'turingInk', 'turingPrint',
-  'clearFilm', 'clearFilmDye',
+  'clearFilm', 'clearFilmDye', 'clearFilmArms', 'clearFilmPulse', 'clearFilmStars',
   'deskBrightness', 'closestViewers',
   'lensType', 'cameraShutter', 'lensFNumber', 'lensDistortion', 'lensDispersion', 'prismAngle',
   'stageMode',

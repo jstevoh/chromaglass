@@ -57,9 +57,13 @@ import { cordReading } from '../src/lib/sceneMap.ts';
 import { HitSource } from '../src/lib/hitSource.ts';
 import { setMasters } from '../src/lib/musicCords.ts';
 import { BassPresses } from '../src/sim/pressLay.ts';
-import { PRESETS } from '../src/presets.ts';
+import { PRESETS as SHELF } from '../src/presets.ts';
+import { HELD_PRESETS } from '../src/lib/lavaHold.ts';
 import { PRESET_AREAS } from '../src/lib/plateAreas.ts';
 import { PRESET_FORMAT, PRESET_VERSION, upgradeSaved } from '../src/lib/userPresets.ts';
+
+// The looks kept aside too (the old Galaxy, which Howlround and Scan Relief are made from, and any on hold): they are still laid.
+const PRESETS = [...SHELF, ...HELD_PRESETS];
 
 let failed = 0;
 const check = (name, ok, detail = '') => {

@@ -1426,6 +1426,15 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             {(settings?.clearFilm ?? 0) > 0.001 && (
               <Slider label="Film Dye" field="clearFilmDye" step={0.05} value={value('clearFilmDye') as number | undefined} {...sliderProps} connected={connected} />
             )}
+            {(settings?.clearFilm ?? 0) > 0.001 && (
+              <Slider label="Film Arms" field="clearFilmArms" step={0.05} value={value('clearFilmArms') as number | undefined} {...sliderProps} connected={connected} />
+            )}
+            {(settings?.clearFilm ?? 0) > 0.001 && (settings?.clearFilmArms ?? 0) > 0.001 && (
+              <>
+                <Slider label="Film Pulse" field="clearFilmPulse" step={0.05} value={value('clearFilmPulse') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Film Stars" field="clearFilmStars" step={0.05} value={value('clearFilmStars') as number | undefined} {...sliderProps} connected={connected} />
+              </>
+            )}
             {/* A milk or glycerine pour's film: how much of the colour it drags to its rim. */}
             <Slider label="Pour Sweep" field="pourSweep" step={0.05} value={(value('pourSweep') ?? 1) as number} {...sliderProps} connected={connected} />
             {(settings?.oilTension ?? 0) > 0.001 && (
