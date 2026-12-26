@@ -39,7 +39,8 @@ about caffeinate, and about one that has ended.
 ## Notes
 
 - **13-native-11** the soak half of the native cut's gate is still open. It needs one three-hour `--show`
-  run judged this way, on the build that plays the rehearsal: `docs/plan/needs/54r-1n-u-mbp.md`. A pass is
+  run judged this way, on the build that plays the next rehearsal. The owner set rehearsals aside until
+  about 01-10, so the run waits for that week: `docs/plan/needs/54r-1n-u-mbp.md`. A pass is
   not given: the first soak's 22% is three points under the limit. Nor are 22% and 8% exactly what this
   mark would have read, because neither soak sampled the app's own footprint (its resident memory held
   between 165 and 208 MB).
