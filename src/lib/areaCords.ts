@@ -543,7 +543,8 @@ const keyOf = (m: SceneMapping): string =>
 const N_DEPTH = 0, N_REACH = 1, N_WANDER = 2, N_ROAM = 3, N_VOLUME = 4, N_DROPS = 5, N_BOTTLE = 6, N_GATED = 7, N_THRESH = 8, N_ATTACK = 9, N_RELEASE = 10, N_FADE_K = 11;
 const CORD_NUMS = 12;
 /** How many places `lay` keeps apart in a step; palms past that are one hand, the deepest, as all were. */
-const PRESS_SPOTS = 4, SPOT_NUMS = 4;
+export const PRESS_SPOTS = 4;
+const SPOT_NUMS = 4;
 
 type ReadingFadeEnd = NonNullable<SceneMapping['readingFade']>['from'];
 function writeFadeEnd(dst: SceneMapping, base: SceneMapping, end: ReadingFadeEnd): void {
@@ -596,8 +597,12 @@ export class AreaHands {
   airAt: AirAt | null = null;
   /** The one AirAt `lay` writes in place (no object a step), `airAt` pointing at it or null. */
   private readonly air: AirAt = { drive: 0.5, fired: false, x: 0.5, y: 0.5, r: 0.5 };
+  /** Every distinct spot pressed by the last `lay` (up to `PRESS_SPOTS`, palms on one spot summed), written in place (PLAN 38x-3). */
+  readonly presses: PressAt[] = [];
   /** The one PressAt `lay` writes in place (no object a step), `pressAt` pointing at it or null. */
   private readonly press: PressAt = { x: 0, y: 0, r: 0, depth: 0 };
+  /** Fixed pool of PressAt records backing `presses`, written in place with no per-step allocation. */
+  private readonly pressPool: PressAt[] = Array.from({ length: PRESS_SPOTS }, () => ({ x: 0, y: 0, r: 0, depth: 0 }));
   /** The places pressed this step, `SPOT_NUMS` a place (x, y, reach, the depths summed): where palms on one spot add. Written in place, no object a step. */
   private readonly spot = new Float64Array(PRESS_SPOTS * SPOT_NUMS);
   /*
@@ -841,6 +846,7 @@ export class AreaHands {
     this.t = 0;
     this.pressAt = null;
     this.airAt = null;
+    this.presses.length = 0;
     if (this.layers) for (const h of this.layers.values()) h.forget();
   }
 
@@ -1093,6 +1099,12 @@ export class AreaHands {
         sink.paddle(x1, y1, AREA_PADDLE_R * R, x1 - x0, y1 - y0);
       }
     }
+    for (let k = 0; k < spots; k++) {
+      const q = k * SPOT_NUMS, p = this.pressPool[k];
+      p.x = spot[q]; p.y = spot[q + 1]; p.r = spot[q + 2]; p.depth = spot[q + 3];
+      this.presses[k] = p;
+    }
+    if (this.presses.length !== spots) this.presses.length = spots;
     this.pressAt = press;
     this.airAt = air;
   }

@@ -351,6 +351,6 @@ export function luckyLook(
     cords and its rolled routes moved nothing.
   */
   let maps = look.sceneMappings;
-  for (const r of ['density', 'velocity', 'color'] as const) maps = withMusicRoute({ ...look, sceneMappings: maps }, r, look.audioMappings[r], null);
+  for (const r of ['density', 'velocity', 'color', 'rotation'] as const) maps = withMusicRoute({ ...look, sceneMappings: maps }, r, look.audioMappings[r], null);
   return { ...look, sceneMappings: maps };
 }

@@ -15,7 +15,7 @@ import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import { sanitizePatch } from './sanitizeSettings.ts';
 import { macroZoomForScale, migrateLegacyScale, plateScaleOf, scaleZoomOf } from './plateScale.ts';
 import { withStirCordOnce } from './stir.ts';
-import { withAirCordOnce, withBeatHandsOnce, withMusicCordsOnce } from './musicCords.ts';
+import { withAirCordOnce, withBeatHandsOnce, withMusicCordsOnce, withSpinCordOnce } from './musicCords.ts';
 import type { ShowSequence, ShowStage, StageSectionTarget } from './sequencer';
 import type { SectionKind } from './songShows';
 import { parseSongRef, type SongRef } from './songRef';
@@ -79,14 +79,21 @@ export const USER_PRESETS_KEY = 'chromaglass-user-presets';
   the owner chose.
 */
 /*
-  And 6 since the kick's bubbles became a cord (PLAN 38x-1). Until then
+  And 6 since Plate Spin's "Driven by" became a cord (PLAN 38x-2). Until then
+  `frame/house.ts` read `audioMappings.rotation` directly with no cord to pull.
+  Read before version 6, a saved look with a rotation route and no `spin` cord
+  gains one once (`withSpinCordOnce`); from 6 on it keeps what it was saved
+  with, a pulled spin cord included.
+*/
+/*
+  And 7 since the kick's bubbles became a cord (PLAN 38x-1). Until then
   stepDish read the kick and Sound Drive outside any cord, so pulling every
   cord still blew bubbles; now every look with a bloom cord carries an air
-  cord riding Sound Drive. Read before version 6, a saved look gains that
-  cord once if it carries a bloom cord (`withAirCordOnce`); from 6 on it
+  cord riding Sound Drive. Read before version 7, a saved look gains that
+  cord once if it carries a bloom cord (`withAirCordOnce`); from 7 on it
   keeps what it was saved with, pulled out included.
 */
-export const PRESET_VERSION = 6;
+export const PRESET_VERSION = 7;
 
 export interface UserPreset {
   format: typeof PRESET_FORMAT;
@@ -215,7 +222,7 @@ export function upgradeSaved(p: UserPreset): UserPreset {
  * was saved at (PRESET_VERSION says why each step): Thin Gap on if it was
  * off only as the old default, the music's stir cord if it was saved
  * before there was one (3), and the music's other cords likewise (4), moved
- * onto the beat (5), and the kick's air cord (6). A
+ * onto the beat (5), Plate Spin's spin cord if it had a rotation route (6), and the kick's air cord (7). A
  * look saved at this version comes back untouched.
  */
 function readAsNow(version: unknown, settings: VisualizerSettings): VisualizerSettings {
@@ -225,7 +232,8 @@ function readAsNow(version: unknown, settings: VisualizerSettings): VisualizerSe
   if (!(v >= 3) && s && typeof s === 'object') s = withStirCordOnce(s, DEFAULT_SETTINGS.turbulenceScale, DEFAULT_SETTINGS.audioImpact);
   if (!(v >= 4) && s && typeof s === 'object') s = withMusicCordsOnce(s);
   if (!(v >= 5) && s && typeof s === 'object') s = withBeatHandsOnce(s);
-  if (!(v >= 6) && s && typeof s === 'object') s = withAirCordOnce(s);
+  if (!(v >= 6) && s && typeof s === 'object') s = withSpinCordOnce(s);
+  if (!(v >= 7) && s && typeof s === 'object') s = withAirCordOnce(s);
   return s;
 }
 

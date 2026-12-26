@@ -372,6 +372,18 @@
       ]
     },
     {
+      "name": "Every dispatch binds its kernel's textures",
+      "shard": "logic",
+      "run": "npm run bindcount",
+      "why": [
+        "Each `this.run` in the solver hands its kernel as many textures as the",
+        "kernel binds (PLAN 19ak-89), counted from the source with no GPU. One",
+        "short and WebGPU drops the whole command buffer without a throw: the",
+        "plate's clear was refused on Latest for that from 12-25, and nothing",
+        "a pull request ran could see it."
+      ]
+    },
+    {
       "name": "The glass gap, one number",
       "shard": "logic",
       "run": "npm run gap",
@@ -428,7 +440,7 @@
     {
       "name": "The music's bubbles, the plate's spin and two presses are cords",
       "shard": "logic",
-      "run": "npm run musichands -- --owed=spin,press",
+      "run": "npm run musichands",
       "why": [
         "PLAN 38x-1, 38x-2, 38x-3 (scripts/musichands.mjs): three things the sound does to a plate that",
         "no cord carries, or that two cords cannot both do. The frame's own steps run in node on the real",

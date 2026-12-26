@@ -78,9 +78,9 @@ export function makeStepMusic(refs: StepRefs) {
   const layColour = (a: PlateArea, k: number): { r: number; g: number; b: number } => (a === curPlate
     ? PALETTE_RGB[curPlateDyes[k % curPlateDyes.length] ?? 0]
     : PALETTE_RGB[areaDyeOf(curLayer, a, 0, k)]);
-  // Per-layer cord lists and press results, reused across steps (no per-step allocations, PLAN 25h-3 / eargc).
+  // Per-layer cord lists and press results, reused across steps (no per-step allocations, PLAN 25h-3 / eargc / 38x-3).
   const layerCords: SceneMapping[][] = [];
-  const pressPerLayer: (PressAt | null)[] = [];
+  const pressesPerLayer: (readonly PressAt[] | null)[] = [];
   let cachedCords: readonly SceneMapping[] | undefined;
   let cachedActive = -1;
   let cachedOwn = false;
@@ -118,7 +118,7 @@ export function makeStepMusic(refs: StepRefs) {
       // Where the music's Press cords hold the glass this step (lib/areaCords.ts, the hands below); null lets it up.
       let bassPressAt: { x: number; y: number; r: number; depth: number } | null = null;
       const plates = fluidsRef.current;
-      for (let li = 0; li < plates.length; li++) pressPerLayer[li] = null;
+      for (let li = 0; li < plates.length; li++) pressesPerLayer[li] = null;
       /*
         The area cords (PLAN 25h, lib/areaCords.ts; per-plate routing PLAN 25h-3):
         a cord aimed at one area of the dish is a hand there, warming it,
@@ -167,7 +167,7 @@ export function makeStepMusic(refs: StepRefs) {
               curPlateDyes = plateDyes;
               hands.lay(sink, GRID_SIZE, simStepS, layColour, fill, opts);
               bassPressAt = hands.pressAt;
-              pressPerLayer[li] = bassPressAt;
+              pressesPerLayer[li] = hands.presses;
               const airAt = hands.airAt;
               if (airAt && airAt.drive > airOut.drive) {
                 airOut.drive = airAt.drive;
@@ -221,8 +221,13 @@ export function makeStepMusic(refs: StepRefs) {
       for (let li = 0; li < plates.length; li++) {
         const pl = plates[li];
         if (!pl) continue;
-        const p = pressPerLayer[li] ?? null;
-        pl.pressBass(p ? p.x : 0, p ? p.y : 0, p ? p.r * room : 1, p ? p.depth : 0);
+        const list = pressesPerLayer[li];
+        if (list && list.length > 1 && typeof pl.pressBasses === 'function') {
+          pl.pressBasses(list, room);
+        } else {
+          const p = list && list.length > 0 ? list[0] : null;
+          pl.pressBass(p ? p.x : 0, p ? p.y : 0, p ? p.r * room : 1, p ? p.depth : 0);
+        }
       }
     }
   };

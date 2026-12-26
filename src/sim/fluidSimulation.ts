@@ -45,7 +45,7 @@ import { GlassPress } from '../lib/glassPress';
 import { layKick } from './kickLay';
 import { thinNow, stepped, gapLaw } from './thinGapNow';
 import { oilFilms } from './oilFilms';
-import { glassSpring, PressLifts, KickRelease, BassPress, type BowlLay, type Presser, type Stroke } from '../lib/squish';
+import { glassSpring, PressLifts, KickRelease, type BowlLay, type Presser, type Stroke } from '../lib/squish';
 import { type Phrase } from '../lib/phrasing';
 import { stream, type Rng } from '../lib/rng';
 import { drawOpening, smallestArea, splat, type Opening } from './openingPicture';
@@ -58,7 +58,7 @@ import { SpeciesPoller } from './speciesPoll';
 import { DROP_AMOUNT, DROP_DISC } from '../lib/dropImpact';
 import { layDrop, stepPlateDrops } from './dropSplash';
 import { laySpray, laySplatter, layStreak, layVolumeDisc } from './spraySplatter';
-import { layLift, layPress, type SpokesLay } from './pressLay';
+import { BassPresses, layLift, layPress, type SpokesLay } from './pressLay';
 import { pourToGpu } from './pourLay';
 import { SolverSeeds, captureWithOil, shareWithOil, scaledWithOil, clearCarriedArrays, dropFromGpu, OwedLay, dishMean, layPlainPreset, layOilCrowdPreset } from './solverLay';
 import { makeDropQueue, dropsLive } from '../lib/dropImpact';
@@ -275,14 +275,15 @@ export class FluidSimulation {
   private sheetGap: Float32Array | null = null;
   private sheetLaid = false;
   private readonly sheetGapSync = new SheetGapSync();
-  /** Sound Drive's bass, as a hand on the glass (lib/squish.ts `BassPress`, PLAN 27e). */
-  readonly bassPress = new BassPress();
+  /** Sound Drive's bass hands (`BassPresses`, PLAN 27e / 38x-3). */
+  readonly bassPresses = new BassPresses();
+  readonly bassPress = this.bassPresses.slots[0];
   /** Hands held on the glass this step (0..1 plate coords), blocking the fan's air over the spot (PLAN 36e-2). */
   boilHolds: { x: number; y: number; radius?: number }[] = [];
   /** The last lift this plate laid: where, and how many cells it touched. */
   lastLift: { x: number; y: number; cells: number } | null = null;
   /** Forget the last press, as a fresh plate has none: a song render starts here, on its own clock. */
-  forgetPress(): void { this.squishSteps = 0; this.squishLastAt = 0; this.squishLastStep = -1; this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.sheetGapSync.reset(); this.glassPress.forget(); this.bassPress.forget(); this.boilHolds = []; this.lastLift = null; }
+  forgetPress(): void { this.squishSteps = 0; this.squishLastAt = 0; this.squishLastStep = -1; this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.sheetGapSync.reset(); this.glassPress.forget(); this.bassPresses.forget(); this.boilHolds = []; this.lastLift = null; }
   /**
    * Forget everything this plate carries from one frame to the next that is
    * not the liquid itself: a song render starts here (VisualizerRender.begin),
@@ -998,7 +999,7 @@ export class FluidSimulation {
     if (this.breathLaid) { this.breath!.fill(0); this.breathLaid = false; }
     // A lift still running would go on laying the old plate's spokes into
     // the cleared one for up to a second, at the old look's Fingering.
-    this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.sheetGapSync.reset(); this.glassPress.forget(); this.bassPress.forget(); this.lastLift = null;
+    this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.sheetGapSync.reset(); this.glassPress.forget(); this.bassPresses.forget(); this.lastLift = null;
     if (this.sheetLaid) { this.sheetGap!.fill(0); this.sheetLaid = false; }
     this.rbDensity.fill(0); this.rbVx.fill(0); this.rbVy.fill(0);
     this.dirty = false;
@@ -1771,15 +1772,12 @@ export class FluidSimulation {
     layKick(this, x, y, amount, fingering, radii, nu, curve);
   }
 
-  /**
-   * Sound Drive's bass on a thin gap (PLAN 27e): the glass held `depth` down
-   * over a disc of `radius` cells about (x, y), followed each step and let up
-   * as the bass falls (depth 0 lets it all go). Off a thin gap it lets go of
-   * anything it held: there the bass burst pushes as it always has.
-   */
+  /** Sound Drive's bass hands on a thin gap (see `BassPresses`, PLAN 27e / 38x-3). */
   pressBass(x: number, y: number, radius: number, depth: number): void {
-    if (!this.thinGap) { if (this.bassPress.depth > 0) this.bassPress.letGo(this.size, false, this.squishCell); return; }
-    this.bassPress.follow(this.size, x, y, radius, depth, true, this.squishCell, this.gpu!.pressBowl ? this.bowlLay : undefined);
+    this.bassPresses.followOne(this.size, x, y, radius, depth, this.thinGap, this.squishCell, this.gpu?.pressBowl ? this.bowlLay : undefined);
+  }
+  pressBasses(list: readonly { x: number; y: number; r: number; depth: number }[], scale = 1): void {
+    this.bassPresses.follow(this.size, list, scale, this.thinGap, this.squishCell, this.gpu?.pressBowl ? this.bowlLay : undefined);
   }
 
   /** A bowl and a lift's spokes laid by the solver, at its own cells, folded at the next flush (PLAN 18a-14, 18a-15). */

@@ -424,7 +424,8 @@ const palmOf = (share) => { const p = plateSaid(); if (share === undefined) hand
       && !tipsShared('const [swingX, swingY] = rockSwing(); tipPlate(fluid, hand, swingX, swingY); fluid.rockGain = rockPast(R); fluid.swingX = swingX; fluid.swingY = swingY;'),
     `${count(dish, /\brockSwing\(/g)} call in frame/stepDish.ts, ${count(dish, /\btipPlate\(/g)} hand-off to the plate`);
   const asksBass = (text) => /const room = viewerShare\(currentSettings\.closestViewers\);/.test(text)
-    && /pl\.pressBass\(p \? p\.x : 0, p \? p\.y : 0, p \? p\.r \* room : 1, p \? p\.depth : 0\);/.test(text);
+    && /pl\.pressBass\(p \? p\.x : 0, p \? p\.y : 0, p \? p\.r \* room : 1, p \? p\.depth : 0\);/.test(text)
+    && /pl\.pressBasses\(list, room\);/.test(text);
   check("the frame's one Bass Press is handed its radius at the room's share and its depth as it was; the line as it was does not",
     asksBass(music) && count(music, /\bpressBass\(/g) === 1 && !asksBass('pl.pressBass(p ? p.x : 0, p ? p.y : 0, p ? p.r : 1, p ? p.depth : 0);'),
     `${count(music, /\bpressBass\(/g)} call in frame/stepMusic.ts`);
