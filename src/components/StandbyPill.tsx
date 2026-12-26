@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { RemoteAction, RemoteState } from '../lib/remoteProtocol';
 import { LIT } from './ui';
 
@@ -30,9 +31,29 @@ export function standbyOffer(state: Pick<RemoteState, 'live' | 'standby' | 'proj
  * is a card saying the show is coming.
  */
 export function StandbyPill({ on, action, className = '' }: { on: boolean; action: (a: RemoteAction) => void; className?: string }) {
+  // Remember what this phone last tapped while waiting for the laptop to answer, so a second tap
+  // inside the round trip or clip startup sends the opposite action instead of repeating the first
+  // (PLAN 54r-0c-2e). The actions stay idempotent by name so a dropped-link repeat of `standby-on`
+  // never takes the card down, and the pill's visible state stays tied to the confirmed `on` prop.
+  // A 2 s timeout clears a tap whose message was dropped or whose clip failed to load without
+  // changing `on`, so the next tap retries.
+  const askedRef = useRef<boolean | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    askedRef.current = null;
+    if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+  }, [on]);
+  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
+  const press = () => {
+    const next = !(askedRef.current ?? on);
+    askedRef.current = next;
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => { askedRef.current = null; timerRef.current = null; }, 2000);
+    action(next ? 'standby-on' : 'standby-off');
+  };
   return (
     <button
-      onClick={() => action(on ? 'standby-off' : 'standby-on')}
+      onClick={press}
       className={`flex min-h-12 items-center justify-center whitespace-nowrap rounded-full border px-4 text-[12px] font-bold uppercase tracking-widest active:scale-95 ${on ? LIT : 'border-border bg-surface text-text'} ${className}`}
       data-testid="remote-standby"
       aria-pressed={on}

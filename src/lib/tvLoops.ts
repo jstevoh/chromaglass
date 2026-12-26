@@ -30,7 +30,8 @@
  * The plate is not touched; `npm run tvloops -- --judge` holds each file to
  * that.
  *
- * Where they live: GitHub release assets of the pre-release `tv-loops-1` (one
+ * Where they live: GitHub release assets of the pre-release `tv-loops-1`
+ * of the public downloads repository, `chromaglass-releases` (one
  * file may be up to 2 GiB; these are about 0.6 to 1.4 GB), reached through
  * the website's address, which firebase.json sends on with a 302, so the TV
  * apps carry one address and the files can move (to R2, 12-tv-2g) without a

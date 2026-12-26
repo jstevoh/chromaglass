@@ -168,16 +168,15 @@ queued parts off the Macs.)
   can take it, so the line above means the Air, and the MacBook Pro on a night the Air is
   offline or held. To send it to the MacBook Pro whatever the Air is doing, name it under
   `owner-mac-b` alone.
-- **Which parts.** Only the ones that open no page can go: `logic`, `sound`, `sound2`. They
-  run natively on macOS with the runner's own Node 22, and install nothing; `sound` and
+- **Which parts.** The ones that open no page, `logic`, `sound` and `sound2`, and the lab's
+  (next section). The node parts run natively on macOS with the runner's own Node 22, and install nothing; `sound` and
   `sound2` use the Mac's own `ffmpeg` and `ffprobe` and stop with an error if they are
   missing. Of the three only `sound2` has been green on a Mac (the Air, 2026-12-25: 14 of
   14 in 6 min 17 s, against 11.1 minutes on GitHub's). `sound` is red there by one check
   (`npm run earfixtures`, a last-digit difference on Apple silicon, PLAN.md 50h-4d) and
   `logic` has not finished a run there (50h-4f), so name neither in the switch until its
-  item is closed. A part that draws (`browser…`, `lab…`) is measured on Linux's SwiftShader, and
-  its bars were set there: the probe leaves those on GitHub's and the part's first step
-  refuses one on a Mac. They wait for a Linux container on the Macs
+  item is closed. The browser parts (`browser…`) stay on GitHub's: the probe leaves them there
+  and the part's first step refuses one on a Mac. They wait for a Linux container on the Macs
   (`docs/plan/needs/50h-4c-linux-container-on-the-macs.md`).
 - **One runner's own label, never the shared one.** A part asks for the label of one
   machine, so a red is that machine's. The MacBook Pro's is `owner-mac-b`. The Air's
@@ -222,6 +221,38 @@ queued parts off the Macs.)
 - **The hook must be main's.** A Mac whose job-started hook is older than the nightly
   sweep refuses `sweep.yml`: run `bash scripts/macrunner-setup.sh --dry`, then without
   `--dry`, from main before the first night.
+
+## Lab parts on a Mac
+
+The lab's checks draw, and Linux draws them in software: about 900 minutes of GitHub's machines for
+the whole lab. On a Mac they draw on Metal, about thirty times faster on the eight timed so far
+(PLAN.md 50h-25). `lab*` in `HOME_PARTS` sends every lab part; a single part's name sends one:
+
+```bash
+gh variable set HOME_PARTS --body '{"owner-mac-b":["lab*"]}'
+```
+
+The value replaces the whole switch, so keep what is already there (`gh variable get HOME_PARTS`).
+
+- **Both places first.** The bars were set on the software renderer and Metal rounds differently, so
+  no check leaves Linux on trust. Until a check has agreed it runs on both, Linux's answer counts, and
+  the Mac's is a line marked `△` and, when red, a warning.
+- **Reading the agreement.** After a night, `npm run labhomes -- --agree` reads the last fourteen
+  sweeps and prints which checks agree now, which differ, and where. A check agrees when its last two
+  sweeps with an answer from both places are green in both, with no red in either place since.
+  `--write` adds those to
+  `scripts/labagreed.json`, which lands by pull request like any other change.
+- **After it has agreed**, Linux leaves the check out on a night a Mac has its part. A night the Mac
+  is offline, held or not in the switch, Linux runs everything again, so turning the switch off
+  loses no check.
+- **What never moves** is marked in `checks.json`: `"home": "software"`, a check that asks for the
+  software renderer by name (five), `"home": "speed"`, one whose bar is a time that was set on
+  GitHub's machine (two), and `"home": "pull request"`, one that passes unasked in a sweep (one). `npm run checks` holds the first mark to the harness's own text both ways.
+  The other two are a person's word.
+- **What it costs the Mac.** The parts run one after another, each in the lock at a film's priority,
+  so a reading or a show still goes first. The first runs of a part install the packages and Chromium.
+  A Mac that goes away after the probe leaves its jobs in GitHub's queue, up to a day, and the sweep
+  open with them: cancel that run.
 
 ## Setting it up (at the Mac, once)
 
@@ -285,7 +316,33 @@ node ~/cg-scratch/bin/maclock.mjs run --label "<what>" --priority reading -- <co
 It stands at the front of the film line, show jobs before readings before films, first
 come first served within a class, and a shard about to take the Mac lets it in first, for
 up to 45 minutes and whatever its length (`scripts/filmturn.mjs`). Nothing running is
-ever interrupted: a job that arrives while a shard runs goes first when that shard ends. To go back to one runner, stop just `~/actions-runner-2`. To remove one for
+ever interrupted: a job that arrives while a shard runs goes first when that shard ends.
+
+A job of five minutes or less says that instead, and need not wait behind the films:
+
+```bash
+node ~/cg-scratch/bin/maclock.mjs run --label "<what>" --short -- <command>
+```
+
+It goes ahead of the long jobs in line, and is stopped at five minutes, which is what makes
+that fair. Short jobs may use ten minutes between two long ones; then the next long one goes,
+and the turn begins again after it. A job that has waited four hours, long or short, goes
+ahead of the readings too, so nothing waits for ever; only a show job goes before it.
+
+A long job that is made of pieces can let others in where it does no harm, between two films
+and never inside a reading of speed. From a script it runs `node
+~/cg-scratch/bin/maclock.mjs offer`; a harness calls `offerTurn()`. With nobody to let in it
+returns at once: a short job is let in only when ten minutes have passed since the long one
+began or last gave a turn, a show job at any time. Otherwise it returns when the Mac is this
+job's again, ahead of every other long one, and the time given away is not counted against
+its `--timeout`. If it exits with an error the Mac was not given back: stop there.
+
+`~/cg-scratch/film-holds.log` has one line for every hold and every wait: when it ended, how
+long it waited and held, its class, how it ended, and its label. `maclock.mjs` needs
+`macturns.mjs` in the same folder for all of this; alone it keeps the older order. Old and new
+copies can stand in one line.
+
+To go back to one runner, stop just `~/actions-runner-2`. To remove one for
 good: in its folder `./svc.sh uninstall`, then `./config.sh remove --token <token>` with
 the token from the repository's Settings → Actions → Runners.
 

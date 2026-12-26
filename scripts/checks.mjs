@@ -63,6 +63,8 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stayedFree } from './macdeploy.mjs';
 import { LAB, PART_ROOM, lane, laneBody, laneKey, laneShards, labpartsSelftest, packLab, partMinutes } from './labparts.mjs';
+import { HOMES, labhomesSelftest, mapOf, placeOf, readAgreed, trialLimit } from './labhomes.mjs';
+import { prRoomWarning, prchecksSelftest } from './prchecks.mjs';
 import { treeOf, signalAll, leftovers, reap, blockPorts, describe } from './harnessreap.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -180,6 +182,11 @@ export function parseManifest(text, where = 'scripts/checks.json') {
     if (c.timeout != null && !(c.timeout > 0)) bad(`${at}'s timeout is not a number of minutes`);
     if (c.minutes != null && !(c.minutes > 0)) bad(`${at}'s minutes is not a number of minutes`);
     if (c.always != null && c.always !== true) bad(`${at}'s always is not true`);
+    // A slow check that runs on a pull request only for its own files (prchecks.mjs).
+    if (c.pr != null && c.pr !== 'own') bad(`${at}'s pr, when given, is "own"`);
+    // A lab check that is not drawn on the owner's Macs, and why (labhomes.mjs).
+    if (c.home != null && !(HOMES.includes(c.home) && LAB.test(c.shard))) bad(`${at}'s home, when given, is ${HOMES.join(' or ')}, on a lab check`);
+    if (c.pr && c.always) bad(`${at} is always and "own" at once`);
     if (c.always && mac.includes(c.shard)) bad(`${at} is always but not on a Measure shard`);
     if (c.why != null && !(Array.isArray(c.why) && c.why.every((l) => typeof l === 'string'))) bad(`${at}'s why is not a list of lines`);
     if (c.quarantine != null) {
@@ -195,7 +202,7 @@ export function parseManifest(text, where = 'scripts/checks.json') {
         if (!(days > 0 && days <= QUARANTINE_DAYS)) bad(`${at}'s quarantine runs ${q.since} to ${q.until}: it has to end, within ${QUARANTINE_DAYS} days`);
       }
     }
-    const extra = Object.keys(c).filter((k) => !['name', 'shard', 'run', 'env', 'timeout', 'minutes', 'why', 'always', 'quarantine'].includes(k));
+    const extra = Object.keys(c).filter((k) => !['name', 'shard', 'run', 'env', 'timeout', 'minutes', 'why', 'always', 'pr', 'home', 'quarantine'].includes(k));
     if (extra.length) bad(`${at} has keys the runner does not read: ${extra.join(', ')}`);
     const key = laneKey(c);
     if (seen.has(key)) bad(`${at} is named twice on ${lane(c.shard)}`);
@@ -457,7 +464,7 @@ export function selectMeasure(files, ctx) {
   src/, public/ or index.html. A change that reaches more than a quarter of
   them, or that cannot be placed at all (a workflow, the lock file, a config,
   a shared lab script, or esbuild missing so what the lab imports is unknown),
-  runs none of them there: they wait for the nightly sweep
+  runs none of them there: they wait for the full sweep
   (sweep.yml), which runs every part on main's head and names the merge
   behind a red (`npm run culprit`).
 
@@ -497,7 +504,7 @@ export function selectMain(files, ctx) {
     names: all ? [] : [...new Set(picked.map((c) => c.name))],
     parts: measure.filter((s) => picked.some((c) => c.shard === s)),
     why: deferred
-      ? `${why}; reaches ${r.all ? 'every one' : reached} of ${swept.length} lab and browser checks, more than a quarter: they wait for the nightly sweep`
+      ? `${why}; reaches ${r.all ? 'every one' : reached} of ${swept.length} lab and browser checks, more than a quarter: they wait for the full sweep`
       : `${why}; ${reached} of ${swept.length} lab and browser checks`,
   };
 }
@@ -659,22 +666,28 @@ const SITE_BUILD = { name: 'The site, built first', run: 'node node_modules/vite
 // `only`: the names of the checks to run (reach.mjs's Measure selection,
 // CHECKS_ONLY in the job), or null for all of them. The rest are named in a
 // notice, so a log never shows a check missing without saying it was left out.
-export async function runShard(shard, manifest = loadManifest(), only = process.env.CHECKS_ONLY ? JSON.parse(process.env.CHECKS_ONLY) : null, { reap: reapAfterRed = false } = {}) {
+export async function runShard(shard, manifest = loadManifest(), only = process.env.CHECKS_ONLY ? JSON.parse(process.env.CHECKS_ONLY) : null, { reap: reapAfterRed = false, took = [], agreed = readAgreed() } = {}) {
   const all = manifest.checks.filter((c) => c.shard === shard);
-  const list = only ? all.filter((c) => only.includes(c.name)) : all;
-  if (only && list.length < all.length) {
-    const left = all.filter((c) => !list.includes(c));
-    console.log(`::notice title=${escProp(`${shard}: ${left.length} of ${all.length} checks left out`)}::${escData(`This change reaches no file they read (PLAN.md 19k-4): ${left.map((c) => c.name).join('; ')}`)}`);
+  const asked = only ? all.filter((c) => only.includes(c.name)) : all;
+  // A lab part drawn on one of the owner's Macs tonight is two jobs, here and
+  // there, and each runs its own share (PLAN.md 50h-25, labhomes.mjs).
+  const onMac = process.env.LAB_ON_MAC === '1';
+  const { run: mine, left: elsewhere, trial } = placeOf(shard, asked, { home: mapOf(process.env.HOME_MAP), onMac, agreed });
+  const list = mine.map((c) => (trial.has(c.name) ? { ...c, timeout: trialLimit(c) } : c));
+  if (elsewhere.length) console.log(`::notice title=${escProp(`${shard}: ${elsewhere.length} checks left to ${onMac ? "GitHub's Linux" : "the owner's Mac"}`)}::${escData(`${onMac ? 'Marked in checks.json to stay: the software renderer, a speed, or a pull request\'s' : 'A Mac draws them in this run, and has agreed with Linux before'} (PLAN.md 50h-25): ${elsewhere.map((c) => c.name).join('; ')}`)}`);
+  if (only && asked.length < all.length) {
+    const left = all.filter((c) => !asked.includes(c));
+    console.log(`::notice title=${escProp(`${shard}: ${left.length} of ${all.length} checks left out`)}::${escData(`${process.env.GITHUB_EVENT_NAME === 'pull_request' ? 'They read no file this change is about, or wait for main\'s batched run (PLAN.md 19k-4, 19ak-20b)' : 'This change reaches no file they read (PLAN.md 19k-4)'}: ${left.map((c) => c.name).join('; ')}`)}`);
   }
   if (!all.length) {
     console.log(`::error title=No checks::shard ${shard} has no checks in the manifest (${[...manifest.shards.measure, ...manifest.shards.mac].join(', ')})`);
     return 1;
   }
   if (!list.length) {
-    console.log(`${shard}: none of its ${all.length} checks is reached by this change`);
+    console.log(`${shard}: none of its ${all.length} checks is ${elsewhere.length ? 'run here' : 'reached by this change'}`);
     return 0;
   }
-  if (only && !fs.existsSync(path.join(ROOT, 'dist', 'index.html')) && buildFirst(all, list, pkgScripts())) {
+  if (list.length < all.length && !fs.existsSync(path.join(ROOT, 'dist', 'index.html')) && buildFirst(all, list, pkgScripts())) {
     console.log(`${shard}: a check picked here leans on a build an unpicked one makes in a full run, so the site is built first (PLAN.md 19aa-15)`);
     console.log(`::group::Run ${SITE_BUILD.run}`);
     const b = await runOne(SITE_BUILD);
@@ -691,7 +704,7 @@ export async function runShard(shard, manifest = loadManifest(), only = process.
     shares the GPU the timing lines read. Gone within two minutes, the shard
     goes on; still there, or there at all after a red check, it stops here,
     and its last step fails so the run says the Mac was shared (a later run
-    or the nightly sweep measures what it left, 19ak-70c). GitHub's own Macs
+    or the full sweep measures what it left, 19ak-70c). GitHub's own Macs
     answer true at once.
   */
   const lookAgain = () => stayedFree(results.length > 0 && !results.at(-1).r.ok && !results.at(-1).q);
@@ -701,8 +714,10 @@ export async function runShard(shard, manifest = loadManifest(), only = process.
     console.log(`::group::Run ${c.run}`);
     const r = await runOne(c);
     console.log('::endgroup::');
-    const q = quarantined(c, r);
+    // A trial's red is said and does not block, as a quarantined line's is.
+    const q = trial.has(c.name) && !r.ok ? [] : quarantined(c, r);
     results.push({ c, r, q });
+    took.push({ c, secs: r.secs });
     // A red check may have died before stopping its server (a crash, a
     // kill from outside): one still listening on a harness port from this
     // checkout is this shard's own, and would hold the port for the checks
@@ -718,7 +733,17 @@ export async function runShard(shard, manifest = loadManifest(), only = process.
       } catch (e) { console.log(`::warning title=Harness servers::${escData(`could not look for a server ${c.name} left: ${e.message}`)}`); }
     }
     const how = r.timedOut ? `stopped at its ${c.timeout}-minute timeout` : r.code != null ? `exit ${r.code}` : `ended by ${r.signal}`;
-    if (r.ok) console.log(`✓ ${c.name}, ${fmtSecs(r.secs)}`);
+    /*
+      On trial on the owner's Mac (PLAN.md 50h-25): Linux runs the same check in
+      this run and its answer is main's. The mark is △ and not ✓ or ✗ because
+      culprit, standingreds and flakes read those as the check's own state, and
+      a Mac's trial would overwrite Linux's in the same run.
+    */
+    if (trial.has(c.name)) {
+      console.log(r.ok ? `△ ${c.name}, green in ${fmtSecs(r.secs)}` : `△ ${c.name}, red after ${fmtSecs(r.secs)} on a Mac, on trial beside Linux (${how})`);
+      for (const l of r.ok ? [] : r.fails) console.log(`    △ ${l}`);
+      if (!r.ok) console.log(`::warning title=${escProp(`On trial on a Mac: ${c.name}`)}::${escData([`${c.run}: ${how}`, ...r.fails].join('\n'))}`);
+    } else if (r.ok) console.log(`✓ ${c.name}, ${fmtSecs(r.secs)}`);
     else if (q) {
       // Red only on quarantined lines (PLAN.md 19ak-1): said, not blocking.
       console.log(`⚠ ${c.name}, red after ${fmtSecs(r.secs)} on quarantined lines only (${how})`);
@@ -733,17 +758,17 @@ export async function runShard(shard, manifest = loadManifest(), only = process.
   if (!stopped && results.length && !lookAgain()) stopped = true;
   if (stopped) {
     const left = list.filter((c) => !results.some((x) => x.c === c));
-    console.log(`::error title=${escProp(`${shard}: stopped, the owner's Mac busy`)}::${escData(`Other work drew with the owner's Mac's GPU mid-shard; the checks left here wait for a later run or the nightly sweep (PLAN.md 19ah-9a, 19ak-70c).${left.length ? ` Not run here: ${left.map((c) => c.name).join('; ')}` : ''}`)}`);
+    console.log(`::error title=${escProp(`${shard}: stopped, the owner's Mac busy`)}::${escData(`Other work drew with the owner's Mac's GPU mid-shard; the checks left here wait for a later run or the full sweep (PLAN.md 19ah-9a, 19ak-70c).${left.length ? ` Not run here: ${left.map((c) => c.name).join('; ')}` : ''}`)}`);
   }
   const red = results.filter(({ r, q }) => !r.ok && !q);
   const held = results.filter(({ r, q }) => !r.ok && q);
   const total = results.reduce((s, { r }) => s + r.secs, 0);
-  console.log(`\n${results.length - red.length - held.length} of ${results.length} checks green on ${shard} in ${fmtSecs(total)}${held.length ? `; red on quarantined lines only: ${held.map(({ c }) => c.name).join('; ')}` : ''}${red.length ? `; red: ${red.map(({ c }) => c.name).join('; ')}` : ''}`);
+  console.log(`\n${results.length - red.length - held.length} of ${results.length} checks green on ${shard} in ${fmtSecs(total)}${held.length ? `; red on ${onMac ? 'trial or ' : ''}quarantined lines only: ${held.map(({ c }) => c.name).join('; ')}` : ''}${red.length ? `; red: ${red.map(({ c }) => c.name).join('; ')}` : ''}`);
   const room = roomWarning(shard, total, manifest);
   if (room) console.log(room);
   if (process.env.GITHUB_STEP_SUMMARY) {
     const rows = results.map(({ c, r, q }) => `| ${r.ok ? '✓' : q ? '⚠' : '✗'} | ${c.name.replace(/\|/g, '\\|')} | \`${c.run.replace(/\|/g, '\\|').replace(/`/g, "'")}\` | ${Math.round(r.secs)} |`);
-    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [`### ${shard}: ${results.length - red.length - held.length} of ${results.length} green${held.length ? `, ${held.length} red on quarantined lines only` : ''}, ${fmtSecs(total)}${room ? ' ⚠ past its room line (PLAN.md 19k-13)' : ''}`, '', '| | check | command | s |', '|---|---|---|---:|', ...rows, ''].join('\n') + '\n');
+    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [`### ${shard}: ${results.length - red.length - held.length} of ${results.length} green${held.length ? `, ${held.length} red on ${onMac ? 'trial or ' : ''}quarantined lines only` : ''}, ${fmtSecs(total)}${room ? ' ⚠ past its room line (PLAN.md 19k-13)' : ''}`, '', '| | check | command | s |', '|---|---|---|---:|', ...rows, ''].join('\n') + '\n');
   }
   return red.length || stopped ? 1 : 0;
 }
@@ -787,6 +812,20 @@ async function selftest() {
   say(roomFake([one('lab', 24)]).over.length === 0 && roomFake([one('lab', 5), one('lab', null, 'b')]).unmeasured.length === 1 && roomFake([one('sound', null)]).unmeasured.length === 0,
     'control: one check alone past the room is its part\'s own, a lab check with no minutes is named, and a part not in the lab needs none');
 
+  // Where each lab check is drawn, Linux or a Mac (labhomes.mjs).
+  labhomesSelftest(say, {
+    man,
+    // `software: true`, or a `software` worked out from the command line: on
+    // unless `--gpu` (bubblewobble), or off unless `--software` (smear).
+    softwareIn: (c) => [...entryFiles(c.run, scripts)].some((f) => {
+      const text = fs.readFileSync(path.join(ROOT, f), 'utf8');
+      if (/openLab\(\{[^}]*\bsoftware: true/.test(text)) return true;
+      if (!/openLab\(\{[^}]*\bsoftware\s*[,}]/.test(text)) return false;
+      const command = [c.run, ...[...npmScriptsOf(c.run, scripts)].map((n) => scripts[n] ?? '')].join(' ');
+      return !/const software = process\.argv\.includes\('--software'\)/.test(text) || /--software\b/.test(command);
+    }),
+    workflow: fs.readFileSync(path.join(ROOT, '.github/workflows/checks.yml'), 'utf8'),
+  });
   // The workflow runs the manifest and nothing beside it. A harness written
   // as its own step again would run outside the selection and the summary.
   const wf = fs.readFileSync(path.join(ROOT, '.github/workflows/checks.yml'), 'utf8');
@@ -804,6 +843,8 @@ async function selftest() {
   const stray = [...wf.matchAll(/^\s+(?:- )?run: (.*)$/gm)].map((m) => m[1])
     .filter((r) => [...entryFiles(r, scripts)].some((f) => ran.has(f)) || [...npmScriptsOf(r, {})].some((n) => npmRan.has(n)));
   say(!stray.length, `no step in checks.yml runs a check's script itself${stray.length ? `: ${stray.join('; ')}` : ''}`);
+
+  prchecksSelftest(say, { man, wf, root: ROOT });
 
   // The trace holds every script esbuild finds each check importing.
   let esbuild = null;
@@ -967,7 +1008,7 @@ async function selftest() {
     const r = spawnSync('bash', ['-c', `${api}\n${fn}\nmeasurepartial 7`], { encoding: 'utf8' });
     return r.stdout.trim();
   };
-  const jobs = (extra = '') => `{"jobs":[{"name":"Measure · logic","id":1},{"name":"What the change reaches","id":2${extra}}]}`;
+  const jobs = (extra = '') => `{"jobs":[{"name":"Measure · logic","id":1},{"name":"What the change reaches","id":2,"conclusion":"success"${extra}}]}`;
   if (!fn) say(false, 'deploygate.sh has measurepartial, to be held to failing closed');
   else {
     const stub = (jobsOut, notesOut) => `api() { case "$1" in actions/runs/*) ${jobsOut};; check-runs/*) ${notesOut};; esac; }`;
@@ -981,6 +1022,7 @@ async function selftest() {
     say(ask(stub(`echo '${ok}'`, `echo ''`)).startsWith('partial'), 'a run whose annotations body is empty is partial, not a full run');
     say(ask(stub(`echo '${ok}'`, `echo '{"message":"rate limited"}'`)).startsWith('partial'), 'a run whose annotations are an error object is partial');
     say(ask(stub(`echo '{"jobs":[{"name":"Measure · logic","id":1}]}'`, 'echo []')).startsWith('partial'), 'a run with no reach job is partial');
+    say(ask(stub(`echo '${ok.replace('"success"', '"skipped"')}'`, 'echo []')).startsWith('partial'), 'and so is one whose reach job was skipped, as a pull request\'s is (19ak-20b)');
     say(ask(stub(`echo 'not json'`, 'echo []')).startsWith('partial'), 'a run whose jobs are not JSON is partial');
   }
 
@@ -1046,6 +1088,36 @@ async function selftest() {
   say(left === '', 'and it is ended with the check\'s group, so it holds no port for the next');
   say(!/other/.test(text), 'only the shard asked for runs');
   say(!/^\S*\s*(ok|FAIL)\s+(green|red|slow)/m.test(text), 'the runner\'s own lines never read as a harness\'s ok or FAIL line to flakes.mjs');
+
+  // A lab part on a Mac (50h-25), through the runner itself: an agreed red is
+  // the part's red, and a trial's is said and is not.
+  {
+    const lab = parseManifest(JSON.stringify({ shards: { measure: ['lab'], mac: ['x'] }, checks: [
+      { name: 'moved', shard: 'lab', minutes: 1, run: 'exit 3' },
+      { name: 'trying', shard: 'lab', minutes: 1, run: 'echo "FAIL a pixel"; exit 3' },
+      { name: 'stays', shard: 'lab', minutes: 1, home: 'software', run: 'echo drew in software' },
+      { name: 'n', shard: 'x', run: 'true' },
+    ] }));
+    const was = { LAB_ON_MAC: process.env.LAB_ON_MAC, HOME_MAP: process.env.HOME_MAP };
+    const go = async (env, agreed, only = null) => {
+      const out = [];
+      for (const k of Object.keys(was)) if (env[k] == null) delete process.env[k]; else process.env[k] = env[k];
+      process.stdout.write = (b) => { out.push(String(b)); return true; };
+      try { return { code: await runShard('lab', lab, only, { agreed }), text: out.join('') }; } finally {
+        process.stdout.write = write;
+        for (const [k, v] of Object.entries(was)) if (v == null) delete process.env[k]; else process.env[k] = v;
+      }
+    };
+    const A = { moved: ['1', '2'] };
+    const red = await go({ LAB_ON_MAC: '1' }, A);
+    say(red.code === 1 && /✗ moved, red/.test(red.text) && /△ trying, red/.test(red.text) && !/Run echo drew in software/.test(red.text), `on a Mac, a check that has agreed and is red there turns its part red (exit ${red.code}), beside one on trial, and the software one is left to Linux`);
+    const trial = await go({ LAB_ON_MAC: '1' }, {});
+    say(trial.code === 0 && /△ moved, red/.test(trial.text) && /::warning title=On trial on a Mac%3A trying::/.test(trial.text) && !/✗|::error/.test(trial.text), `and with nothing agreed the same two reds are warnings (exit ${trial.code})`);
+    const linux = await go({ HOME_MAP: '{"lab":"owner-mac-b"}' }, A);
+    say(linux.code === 1 && !/moved, red/.test(linux.text) && /✗ trying, red/.test(linux.text) && /✓ stays/.test(linux.text), 'while Linux that night runs the other two, and the red of the one on trial is its own');
+    const bare = await go({}, A);
+    say(/✗ moved, red/.test(bare.text), 'control: with no Mac tonight Linux runs the agreed one too');
+  }
 
   // The room line (19k-13): past it a shard warns and stays green; under it,
   // nothing. And each job's bound leaves a slow runner's setup (three
@@ -1328,7 +1400,20 @@ export async function loadEsbuild() {
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const at = process.argv.indexOf('--ci');
-  if (at >= 0) process.exitCode = await runShard(process.argv[at + 1], undefined, undefined, { reap: true });
+  if (at >= 0) {
+    // One part, or a pull request's whole list as JSON: its one job runs them
+    // one after another, each whatever the last one said (prchecks.mjs).
+    const arg = process.argv[at + 1] ?? '';
+    const took = [];
+    let code = 0;
+    const parts = arg.startsWith('[') ? JSON.parse(arg) : [arg];
+    // A list with nothing in it would be a green run that ran nothing.
+    if (!parts.length) { console.log('::error title=no parts::--ci was given an empty list, so no check ran'); code = 1; }
+    for (const s of parts) code = Math.max(code, await runShard(s, undefined, undefined, { reap: true, took }));
+    const w = process.env.GITHUB_EVENT_NAME === 'pull_request' ? prRoomWarning(took) : null;
+    if (w) console.log(`::warning title=${escProp(w.title)}::${escData(w.text)}`);
+    process.exitCode = code;
+  }
   else if (process.argv.includes('--list')) {
     const man = loadManifest();
     for (const s of [...man.shards.measure, ...man.shards.mac]) {

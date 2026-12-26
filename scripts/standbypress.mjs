@@ -45,9 +45,12 @@
  * Controls: one press puts the card up and a second, once it is up, takes it
  * down; and each double press is made with the card asked for and not yet up.
  *
- * Not covered: the phone's own pill, which sends "on" or "off" by what the
- * show last told it. A second press there inside the round trip says "on"
- * twice, and the desk cannot tell that from a repeat.
+ * The phone's own pill (`StandbyPill`) is pressed too, by itself, with a
+ * stand-in for the show's answer. It sends "on" or "off" by name, and the
+ * desk cannot tell a second "on" from a repeat, so the pill has to remember
+ * what it last asked for: a second tap before the answer is "off", a tap
+ * after the answer goes by the answer, and a tap that was never answered (a
+ * dropped message, a clip that failed) is asked again and not turned round.
  *
  * The clip is one this browser records, because the real one is H.264 and
  * Playwright's Chromium has no decoder for it (as in `scripts/wallcard.mjs`).
@@ -91,6 +94,8 @@ const js = (await build({
       import { readStandby } from './src/lib/liveStandby';
       import { WallTestBar } from './src/components/desk/WallTestBar';
       import { LiveShowPanel } from './src/components/LiveShowPanel';
+      import { StandbyPill } from './src/components/StandbyPill';
+      import { flushSync } from 'react-dom';
       const clips = new Set<HTMLMediaElement>();
       const play = HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play = function () { clips.add(this); return play.call(this); };
@@ -102,6 +107,12 @@ const js = (await build({
       }
       if (way === 'bar') createRoot(document.getElementById('root')!).render(<WallTestBar />);
       if (way === 'panel') createRoot(document.getElementById('root')!).render(<LiveShowPanel />);
+      if (way === 'pill') {
+        const root = createRoot(document.getElementById('root')!), sent: string[] = [];
+        const answer = (on: boolean) => flushSync(() => root.render(<StandbyPill on={on} action={(a) => { sent.push(a); }} />));
+        answer(false);
+        Object.assign(window, { sent, answer, tap: () => document.querySelector<HTMLButtonElement>('[data-testid=remote-standby]')!.click() });
+      }
       const button = () => document.querySelector<HTMLButtonElement>(way === 'bar' ? '[data-testid=plate-standby]' : '[data-testid=live-standby]');
       Object.assign(window, {
         ready: () => way === 'pad' || !!button(),
@@ -187,10 +198,28 @@ async function play(way, steps, { broken = false } = {}) {
   return { before, settled, end: settled.at(-1), wrong };
 }
 
+/** The phone's pill: taps, answers from the show (`true`, `false`) and waits in ms, and what it sent. */
+async function pill(steps) {
+  const page = await ctx.newPage();
+  await page.goto(`${origin}/?way=pill`);
+  await page.waitForFunction(() => window.tap, null, { timeout: 10_000 });
+  const sent = await page.evaluate(async (steps) => {
+    for (const s of steps) {
+      if (s === 'tap') window.tap();
+      else if (typeof s === 'number') await new Promise((r) => setTimeout(r, s));
+      else window.answer(s);
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    return window.sent.map((a) => a.replace('standby-', ''));
+  }, steps);
+  await page.close();
+  return sent.join(', ');
+}
+
 const say = (s) => `${s.on ? 'the card is up' : 'the card is down'}${s.playing ? ', its clip playing' : s.on ? ', its clip paused' : ''}${s.error ? `, "${s.error.slice(0, 60)}"` : ''}`;
 const up = (s) => s.on && s.playing, down = (s) => !s.on, frozen = (s) => s.on && !s.playing;
 const two = ['press', 'gap', 'press', 'settle'];
-const [reads, [thrice, onOn, onOff, retry]] = await Promise.all([
+const [reads, [thrice, onOn, onOff, retry], [quickTaps, answered, unanswered]] = await Promise.all([
   Promise.all(WAYS.map(async (way) => {
     const [slow, twice, onUp] = await Promise.all([play(way, ['press', 'settle', 'press', 'settle']), play(way, two), play(way, ['press', 'settle', ...two])]);
     return { way, slow, twice, onUp };
@@ -199,6 +228,7 @@ const [reads, [thrice, onOn, onOff, retry]] = await Promise.all([
     play('pad', ['press', 'gap', 'press', 'gap', 'press', 'settle']), play('pad', ['on', 'gap', 'on', 'settle']),
     play('pad', ['on', 'gap', 'off', 'settle']), play('pad', ['press', 'settle', 'press', 'settle'], { broken: true }),
   ]),
+  Promise.all([pill(['tap', GAP, 'tap', GAP, 'tap']), pill(['tap', GAP, true, 'tap', GAP, false, 'tap']), pill(['tap', SETTLE, 'tap'])]),
 ]);
 await browser.close(); server.close();
 
@@ -214,6 +244,9 @@ check('"off" asked while the card is starting is off, and nothing is left playin
 owing('frozen', '"on" asked twice while it starts, and three quick presses, end with the card up and its clip playing (54r-0c-2f)', up(onOn.end) && up(thrice.end), `on, on: ${say(onOn.end)}; three presses: ${say(thrice.end)}`, frozen(onOn.end) && frozen(thrice.end));
 check('a clip that would not load leaves the card down and says why', down(retry.settled[0]) && !!retry.settled[0].error, say(retry.settled[0]));
 owing('retry', 'the next press, with the clip there again, brings the card up (54r-0c-2g)', up(retry.end) && !retry.end.error, say(retry.end), down(retry.end) && !!retry.end.error);
+check('the phone\'s pill: a second tap before the show has answered takes the first one back (54r-0c-2e)', quickTaps === 'on, off, on', `three quick taps sent ${quickTaps}`);
+check('the phone\'s pill: once the show has answered, a tap asks for the opposite of what is up', answered === 'on, off, on', `tap, card up, tap, card down, tap sent ${answered}`);
+check('the phone\'s pill: a tap the show never answered is asked again, not turned round', unanswered === 'on, on', `two taps ${SETTLE} ms apart sent ${unanswered}`);
 
 console.log(`\n${failed ? `${failed} of ${passed + failed} failed` : `all ${passed} passed`}${waiting ? `, ${waiting} owed` : ''}`);
 process.exit(failed ? 1 : 0);

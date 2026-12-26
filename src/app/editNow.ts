@@ -68,6 +68,8 @@ export interface EditDoor {
   capture?: () => { controls: Partial<Record<keyof VisualizerSettings, number>>; rides: (keyof VisualizerSettings)[] };
   /** The room's switches a set list file asks for (its show block, PLAN 37x-12e), given to the room's settings as the Set panel's import gives them. */
   room?: (show: SetListShow) => void;
+  /** What those switches hold now beside the settings snapshot they came from, so Undo's mirror works across unrendered writes (PLAN 37x-12e-e). */
+  readRoom?: () => { base: unknown; show: SetListShow };
 }
 
 /** The ops that read: they change nothing and are not on Undo's list (as the guard's EDIT_READS). */
@@ -81,7 +83,7 @@ const MOMENTS_DEFAULT: PaceMoment[] = ['pour', 'burst', 'dyes'];
 export type EditAnswer = { ok: true; data?: unknown } | { ok: false; reason: string };
 
 let door: EditDoor | null = null;
-export function setEditDoor(d: EditDoor | null): void { door = d; mSet = mSaved = mSeqs = mSel = null; }
+export function setEditDoor(d: EditDoor | null): void { door = d; mSet = mSaved = mSeqs = mSel = mRoom = null; }
 
 type Mirror<T> = { base: T; after: T } | null;
 let mSet: Mirror<SetList> = null;
@@ -89,19 +91,43 @@ let mSaved: Mirror<SetList[]> = null;
 let mSeqs: Mirror<ShowSequence[]> = null;
 /** The sequence chosen: a `new` then an `add_stage` naming none, before a render, adds to the new one. */
 let mSel: Mirror<string> = null;
+/** The room switches written over the last settings snapshot, until React renders a new snapshot. */
+let mRoom: { base: unknown; show: SetListShow } | null = null;
 /** A sequence's id that two made in one millisecond cannot share. */
 let seqCount = 0;
 const newSeqId = () => `seq-${Date.now().toString(36)}-a${(seqCount++).toString(36)}`;
 const fresh = <T>(raw: T, m: Mirror<T>): T => (m && m.base === raw ? m.after : raw);
 
 /** One edit's parts, as they were before it and as it left them. */
-interface Kept { set?: [SetList, SetList]; saved?: [SetList[], SetList[]]; user?: [ShowSequence[], ShowSequence[]] }
+interface Kept { set?: [SetList, SetList]; saved?: [SetList[], SetList[]]; user?: [ShowSequence[], ShowSequence[]]; room?: [SetListShow, SetListShow] }
 const kept: (Kept | null)[] = [];
 
 const ok = (data?: unknown): EditAnswer => (data === undefined ? { ok: true } : { ok: true, data });
 const no = (reason: string): EditAnswer => ({ ok: false, reason });
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const lc = (s: string) => s.trim().toLowerCase();
+
+/** A room snapshot cut down to the keys a show block names, in that block's key order. */
+function pickShow(room: SetListShow | undefined, show: SetListShow): SetListShow {
+  const out: SetListShow = {};
+  for (const k of Object.keys(show) as (keyof SetListShow)[]) {
+    if (room && room[k] !== undefined) out[k] = room[k];
+  }
+  return out;
+}
+
+const readRoom = (d: EditDoor): SetListShow | undefined => {
+  const r = d.readRoom?.();
+  if (!r) return undefined;
+  return mRoom && mRoom.base === r.base ? { ...r.show, ...mRoom.show } : r.show;
+};
+
+const noteRoom = (d: EditDoor, show: SetListShow) => {
+  const r = d.readRoom?.();
+  if (!r) return;
+  const pending = mRoom && mRoom.base === r.base ? mRoom.show : undefined;
+  mRoom = { base: r.base, show: { ...pending, ...show } };
+};
 
 /** The parts an edit touches, read fresh, written, and remembered for Undo. */
 function parts(d: EditDoor) {
@@ -295,11 +321,17 @@ function editSet(d: EditDoor, m: Msg, p: ReturnType<typeof parts>, keep: (k: Kep
         extra = { user: [userBefore, userAfter] };
       }
       const whole = format === SETLIST_FORMAT || read.list.items.length > 1;
+      // The switches this file names, as they are before the write, for Undo (PLAN 37x-12e-e). Only those: the room's other
+      // controls, the dimmer say, are never this edit's to put back.
+      const roomBefore = read.show && d.room ? readRoom(d) : undefined;
+      if (read.show && roomBefore) {
+        extra = { ...extra, room: [pickShow(roomBefore, read.show), read.show] };
+        noteRoom(d, read.show);
+      }
       write(whole ? read.list : { ...list, items: [...list.items, ...read.list.items] }, whole, extra);
       // The file's show block is the room's, not a look's and not the set's (PLAN 37x-12e): Logo keep is a rig key no item may
       // carry, so it goes to the room's settings through the door, once, with the import that takes the set, and the answer names
-      // it so the assistant can say what was switched. Undo keeps the set, the saved sets and the sequences: it does not put a
-      // room switch back, which the plan log's Found says.
+      // it so the assistant can say what was switched. Undo puts back each switch it moved that is still as it left it.
       if (read.show) d.room?.(read.show);
       return ok({ set: whole ? read.list.name : list.name, items: whole ? read.list.items.length : n + read.list.items.length, warnings: read.warnings, ...(read.show ? { show: read.show } : {}) });
     }
@@ -392,6 +424,13 @@ function restore(d: EditDoor, p: ReturnType<typeof parts>): EditAnswer {
   if (k.user) {
     p.writeUser(k.user[0]);
     if (!p.all().some(q => q.id === p.selected())) p.choose(p.all()[0]?.id ?? '');
+  }
+  // A room switch is asked about by itself and never refuses the edit. One the performer has moved since is theirs, and the
+  // set they asked to have back still comes back: a hand on Logo keep says nothing about which set is wanted.
+  if (k.room) {
+    const [before, left] = k.room, now = readRoom(d) ?? {}, back: SetListShow = {};
+    for (const key of Object.keys(before) as (keyof SetListShow)[]) if (now[key] === left[key] && before[key] !== left[key]) back[key] = before[key];
+    if (Object.keys(back).length) { noteRoom(d, back); d.room?.(back); }
   }
   return ok();
 }

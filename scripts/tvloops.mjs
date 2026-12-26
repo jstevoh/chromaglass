@@ -162,6 +162,8 @@ const LOOP_S = Number(opt('seconds') ?? TV_LOOP_SECONDS);
 const WARM_S = Number(opt('warm') ?? TV_LOOP_WARM_S);
 const SEAM_S = Number(opt('seam') ?? TV_LOOP_SEAM_S);
 const FPS = TV_LOOP_FPS;
+// The public downloads repository, not this one: a TV fetches the loops signed out (19ak-96).
+const DOWNLOADS = 'jstevoh/chromaglass-releases';
 const OUT = path.resolve(process.env.TVLOOPS_OUT ?? 'scratch/tvloops');
 const PORT = port(4366, 'TVLOOPS_PORT');
 /**
@@ -457,15 +459,15 @@ async function makeAll() {
     manifest[loop.id] = { ...loop, sim: SIM, bytes, sha256, renderMinutes: +renderMin.toFixed(1), loopMinutes: +loopMin.toFixed(1), judge: j, ok: Object.values(l).every(Boolean), uploaded: false };
     console.log(`  ${loop.id}: ${(bytes / 1e6).toFixed(0)} MB, loop made in ${loopMin.toFixed(1)} min`);
     if (UPLOAD && manifest[loop.id].ok && LOOP_S === TV_LOOP_SECONDS) {
-      if (spawnSync('gh', ['release', 'view', TV_LOOP_RELEASE], { stdio: 'ignore' }).status !== 0) {
-        execFileSync('gh', ['release', 'create', TV_LOOP_RELEASE, '--prerelease', '--title', 'TV loops 1',
+      if (spawnSync('gh', ['release', 'view', TV_LOOP_RELEASE, '--repo', DOWNLOADS], { stdio: 'ignore' }).status !== 0) {
+        execFileSync('gh', ['release', 'create', TV_LOOP_RELEASE, '--repo', DOWNLOADS, '--prerelease', '--title', 'TV loops 1',
           '--notes', 'The TV apps\' calm loops (PLAN 12-tv-loops, src/lib/tvLoops.ts): half-hour silent films of the app\'s own renders, served as https://chromaglass.art/loops/<id>.mp4. A pre-release, never latest: the Mac app\'s updater reads releases/latest.'], { stdio: 'inherit' });
       }
       // gh names the asset after the file, so a tagged upload goes up as a hard link of that name.
       const up = UPLOAD_AS ? path.join(OUT, `${loop.id}-${UPLOAD_AS}.mp4`) : out;
       if (UPLOAD_AS) { fs.rmSync(up, { force: true }); fs.linkSync(out, up); }
       for (let tries = 1; ; tries++) {
-        try { execFileSync('gh', ['release', 'upload', TV_LOOP_RELEASE, up, '--clobber'], { stdio: 'inherit' }); break; } catch (e) {
+        try { execFileSync('gh', ['release', 'upload', TV_LOOP_RELEASE, up, '--repo', DOWNLOADS, '--clobber'], { stdio: 'inherit' }); break; } catch (e) {
           if (tries >= 4) throw e;
           console.log(`  ${loop.id}: upload failed (${e.message.slice(0, 120)}); again in ${30 * tries} s`);
           await new Promise((r) => setTimeout(r, 30000 * tries));
