@@ -483,6 +483,11 @@ try {
     // whatever the broken one had.
     await lay();
     await lab.step(1, { soapFilm: 1 });
+    // One stretched step first: the step that turns the dial up clears the
+    // surfactant (that is the line above), so a crowding written before it
+    // would be gone before the redip, and this line would pass with the
+    // redip's own reset taken out.
+    await lab.step(1, { soapFilm: 1, soapFilmElastic: 100 });
     film().film.write(new Float32Array(N * N).fill(8));
     lab.solver().device.queue.writeBuffer(film().film.buffers.gam, 0, Float32Array.from({ length: N * N }, (_, c) => (c % N < N / 2 ? 0.3 : -0.3)));
     await lab.step(150, { soapFilm: 1, soapFilmElastic: 100 });

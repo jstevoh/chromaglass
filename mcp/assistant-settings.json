@@ -2635,7 +2635,7 @@
   "max": 100,
   "section": "special",
   "learnable": true,
-  "help": "How much the soap film stretches. 0 cannot stretch; a real film is 40, hanging by a top stretched thin; past it the film sags and springs like rubber."
+  "help": "How much the soap film stretches. At 0 it cannot; a real film is 40, stretched thin at the top; higher sags and springs like rubber."
  },
  "soapFilmLamp": {
   "label": "Film Lamp",

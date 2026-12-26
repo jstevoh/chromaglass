@@ -1182,7 +1182,7 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   soapFilmAngle: number;      // degrees from straight on that the film is seen at: every band moves to a thicker film (32d)
   soapFilmTilt: number;       // the frame's tilt from flat, degrees: 90 hangs it (gravity along the film is g sin of it, 32h)
   soapFilmLamp: number;       // the lamp on the film, in times the plate's own light: 1 is the film in the plate's light alone; past it the iris closes for the film and the plate behind dims (soapLampGains, 59-50)
-  soapFilmElastic: number;    // how much the film stretches, 0 (cannot, today's film) to 100: its surfactant's elasticity, 0.4 N/m just above 0, a real film's 0.04 at 40, 0.0013 at 100 (soapElasticity, 53-20e)
+  soapFilmElastic: number;    // the film's stretch, 0 (none, today's film) to 100 (soapElasticity, 53-20e)
   soapFilmThin: number;       // nanometres thinner the film is drawn, 0 to 300: the first, strongest orders of colour in place of the pale high ones (freshFilm, 59-50)
   glow: number;               // the water's bioluminescence, 0 (off) to 2: blue light where a stroke shears it past a threshold, tiring as it is spent (PLAN 48c)
   glowShear: number;          // the shear stress threshold, in millipascals (0.03 Pa = 30/s in seawater): lower and a gentle stir lights, higher and only a hard stroke does, and thicker liquids stress more (48c, 48c-2)
@@ -1610,7 +1610,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   soapFilmAngle: 0,
   soapFilmTilt: 90,
   soapFilmLamp: 1,          // no lamp of its own: the film every look was made with
-  soapFilmElastic: 0,       // a film that cannot stretch: the film every look was made with
+  soapFilmElastic: 0,       // cannot stretch
   soapFilmThin: 0,          // drawn at its full thickness
   glow: 0,                  // the water is dark: every look but the ones that glow
   glowShear: 30,
