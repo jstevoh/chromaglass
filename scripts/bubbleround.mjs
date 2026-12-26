@@ -246,7 +246,8 @@ const CONTROL_BEADS = {
 const beadsIn = (page) => page.evaluate(async ({ N, SIZE, ZOOM, INSIDE_CELLS }) => {
   const PER = SIZE * 1.5 * ZOOM;
   await lab.create(N, N);
-  const s = { ...lab.look('classic').settings };
+  // Both bubble dials off, as for the lines above: Glow and Tint soften the window the control's beads are read on.
+  const s = { ...lab.look('classic').settings, bubbleGlow: 0, bubbleTint: 0 };
   if (!(s.beads > 0)) throw new Error(`bubbleround: Classic lays no beads (${s.beads})`);
   lab.dyeDisc(0.5, 0.5, 0.45, [0.9, 0.25, 0.35], 1.3);
   lab.flush(); await lab.step(5);
