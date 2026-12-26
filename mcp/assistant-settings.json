@@ -232,6 +232,14 @@
   "learnable": true,
   "help": "Bubbles pull each other into rafts and stay apart longer before two become one. Halfway is nature; off, they ignore each other."
  },
+ "bubbleWobble": {
+  "label": "Bubble Wobble",
+  "min": 0,
+  "max": 1,
+  "section": "texture",
+  "learnable": true,
+  "help": "How hard merging and popping bubbles push the liquid. Off, no splash. Halfway, its real weight. Up, they ring past nature."
+ },
  "bubbles": {
   "label": "Bubbles",
   "min": 0,
