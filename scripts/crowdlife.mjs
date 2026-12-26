@@ -1,7 +1,7 @@
 /**
  * How long a look's laid crowd of oil drops lasts (PLAN 38h-16al).
  *
- *   npm run crowdlife                      the check, at 768² on a real GPU
+ *   npm run crowdlife                      the check, at 384² on a real GPU
  *   npm run crowdlife -- [--look=classic] [--at=0,5,10,20,30,60] [key=value ...]
  *
  * A real dish of 1969 is covered 38% by its bodies minutes into a show. Lava
@@ -11,8 +11,8 @@
  * twice a second), and counts the bodies of oil at each time asked: how many,
  * how much of the dish they cover, and how wide the widest is. `key=value`
  * changes a setting, so an arm with the kick off, or the films stiffer, says
- * what the crowd is lost to. Needs a real GPU: a minute at 768 is about ten
- * million cells a second, which a software GPU takes hours over.
+ * what the crowd is lost to. Needs a real GPU: three minutes of the dish, twice, is
+ * hours on a software one.
  */
 import { build } from 'esbuild';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -23,7 +23,7 @@ import { openLab } from './lab.mjs';
 const args = process.argv.slice(2);
 const flag = (k) => args.find((a) => a.startsWith(`--${k}=`))?.split('=')[1];
 const over = Object.fromEntries(args.filter((a) => !a.startsWith('--')).map((a) => { const [k, v] = a.split('='); return [k, v === 'true' ? true : v === 'false' ? false : Number(v)]; }));
-const N = Number(process.env.N) || 768, GRID = 192;
+const N = Number(process.env.N) || 384, GRID = 192;
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'node_modules', '.cache', 'crowdlife', 'app.mjs');
@@ -91,7 +91,7 @@ function handOf(settings, press, secs) {
 
 
 const CHECK = !args.length;
-const AT = (flag('at') ?? (CHECK ? '0,60' : '0,5,10,20,30,60')).split(',').map(Number);
+const AT = (flag('at') ?? (CHECK ? '0,180' : '0,5,10,20,30,60')).split(',').map(Number);
 const OUT = flag('out') ?? 'scratch/crowd';
 mkdirSync(OUT, { recursive: true });
 /** Bodies of a phase from the mix field: count, cover of the dish, median/p90/widest (share of the dish's width). */
@@ -143,20 +143,19 @@ async function runArm(label, over) {
 if (!CHECK) { await runArm(flag('label') ?? LOOK, over); process.exit(0); }
 
 /*
- * The check: a minute with the kick at rest. The kick is left out on purpose.
- * It splits as well as joins (with it on, a slab in the middle still breaks
- * off crumbs, and 86 bodies were counted on the old curve against 87 on the
- * new), so a count under the kick says nothing about whether the crowd laid
- * is the crowd left. At rest nothing makes a drop, and every one that is gone
- * has slid into another. The control is the dish every look has by default,
- * and it must fail the same two asks: if it passes, the asks are measuring
- * the lay and not the glass.
+ * The check: three minutes under the look's own kick and rock, at 384², the
+ * grid the app settles on for this look on the owner's Mac (256 to 512 in its
+ * soak readings, never 768). The control is the dish it shipped with until
+ * PLAN 38h-16al, the default bowl and a standing pull to the middle, and it
+ * must fail the same two asks: if it passes, they are measuring the lay and
+ * not what keeps it. A minute is too short to tell the two apart (113 and 120
+ * drops of 133 left), because the drops have first to slide together.
  */
-const KEPT = 0.4, WIDEST = 30;
+const KEPT = 0.6, WIDEST = 20;
 const asks = ([laid, end]) => ({ kept: end.n / laid.n, widest: end.widest, ok: end.n >= KEPT * laid.n && end.widest <= WIDEST });
-const say = (r) => `${(100 * r.kept).toFixed(0)}% of the bodies laid are left (at least ${100 * KEPT}), the widest ${r.widest.toFixed(1)}% of the dish (at most ${WIDEST})`;
-const mine = asks(await runArm('shipped', { beatSqueeze: 0 }));
-const bowl = asks(await runArm('default-dish', { beatSqueeze: 0, plateCurve: app.DEFAULT_SETTINGS.plateCurve }));
-console.log(`${mine.ok ? 'ok  ' : 'FAIL'} Lava Pop's crowd of drops is still a crowd after a minute at rest: ${say(mine)}`);
-console.log(`${!bowl.ok ? 'ok  ' : 'FAIL'} the control, on the default dish, runs together and fails it: ${say(bowl)}`);
+const say = (r) => `${(100 * r.kept).toFixed(0)}% of the drops laid are left (at least ${100 * KEPT}), the widest ${r.widest.toFixed(1)}% of the dish (at most ${WIDEST})`;
+const mine = asks(await runArm('shipped', {}));
+const bowl = asks(await runArm('default-dish', { plateCurve: app.DEFAULT_SETTINGS.plateCurve, centerGravity: 0.05 }));
+console.log(`${mine.ok ? 'ok  ' : 'FAIL'} Lava Pop's crowd of drops is still a crowd after three minutes of its hand: ${say(mine)}`);
+console.log(`${!bowl.ok ? 'ok  ' : 'FAIL'} the control, on the old dish, runs together and fails it: ${say(bowl)}`);
 process.exit(mine.ok && !bowl.ok ? 0 : 1);

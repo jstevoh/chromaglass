@@ -64,7 +64,14 @@ export const PRESETS: Preset[] = [
         second; at 0 they stay round, and no music stir cord is laid.
       */
       turbulenceScale: 0,
-      centerGravity: 0.05,
+      /*
+        No pull to the middle. Center Gravity draws whatever carries the most
+        dye inward for ever, which nothing in a level dish does, and here that
+        is the oil: at 384² on the glass below, 133 drops were 83 after three
+        minutes with it at 0.05 and 101 with it off (`npm run crowdlife`,
+        PLAN 38h-16al).
+      */
+      centerGravity: 0,
       ledPlatform: false,
       diffusionRate: 0,
       buoyancy: 0.1,
@@ -100,8 +107,10 @@ export const PRESETS: Preset[] = [
         crowd to the middle and pressed it together until the water films
         between the drops gave way. A real dish of 1969 is covered 38% by
         drops standing apart (PLAN 38h-16al); this one was laid 35% covered,
-        and with the kick off, 175 drops were 10 after a minute and one slab
-        lay in the middle of a bare dish (`npm run crowdlife`). The owner's
+        and after three minutes of its own kick at 384² 133 drops were 42, the
+        widest 29% of the dish, where this pair keeps 101 and 15%
+        (`npm run crowdlife`). A dead flat pair kept 115 but opened a bare
+        white patch in the middle, under the kick. The owner's
         pick of 2026-12-22 curved every dish, this one too; on 2026-12-26 the
         owner chose to flatten this one, and only this one, so its drops stay
         apart as the real footage's do.
