@@ -18,6 +18,7 @@
  * the way the thing it describes does.
  */
 
+import { hypot } from '../lib/hypot';
 import { AIR_BOIL_WGSL, AIR_LOOK_SPAN, AIR_SPLAT_WGSL } from './wgsl/air';
 import { AIR_GEO_NBR_VEC4S, AIR_GEO_VEC4S } from './wgsl/bubbleShape';
 import type { Opening } from './opening';
@@ -128,6 +129,9 @@ export class WebGPUAir {
   private readonly nbrCount: Uint8Array;
   private which = 0;
   private live = 0;
+  /** The largest disc's radius in the list (its long half-axis if stretched), then in the field now and in the one before it (`widest`). */
+  private wide = 0;
+  private readonly wideIn = [0, 0];
   private clearLeft = 0;
   private boilTex: GPUTexture | null = null;
   /** The list as last handed over, for the coverage the source needs. */
@@ -267,6 +271,14 @@ export class WebGPUAir {
   setBubbles(packed: Float32Array, count: number, rho: number, finger?: Float32Array, shape?: Float32Array): void {
     this.live = Math.max(0, Math.min(count, Math.floor(this.buffer.size / STRIDE)));
     this.packed = packed;
+    this.wide = 0;
+    for (let i = 0; i < this.live; i++) {
+      const o = i * 4;
+      if (packed[o + 3] <= 0) continue;
+      // An ellipse reaches (1 + s) radii along its axis (stretchAt, wgsl/air.ts), and the donor solve has to reach as far.
+      const long = shape && shape.length >= this.live * 4 ? 1 + hypot(shape[o], shape[o + 1]) : 1;
+      this.wide = Math.max(this.wide, packed[o + 2] * long);
+    }
     if (this.live > 0) {
       this.device.queue.writeBuffer(this.buffer, 0, packed, 0, this.live * 4);
       // Round when nobody says otherwise.
@@ -339,6 +351,14 @@ export class WebGPUAir {
    */
   get leaving(): boolean { return !this.any && this.clearLeft === 1; }
 
+  /**
+   * The largest bubble's radius (a fraction of the grid) in either air field,
+   * this step's or the last one's: a bubble that has just popped is still in
+   * the one before, and the liquid closing over it crosses its whole width.
+   * The boil's vapour comes as a texture and has no radii to count.
+   */
+  get widest(): number { return Math.max(this.wideIn[0], this.wideIn[1]); }
+
   /** Whether `splat` must run this step (active air, or clearing both targets after the last bubble popped). */
   get needsSplat(): boolean { return this.any || this.clearLeft > 0; }
 
@@ -381,6 +401,7 @@ export class WebGPUAir {
     // Into the one that is not current, which then becomes current: what was
     // there is last frame's air, which is what the push differences against.
     this.which = 1 - this.which;
+    this.wideIn[this.which] = this.wide;
     this.geo.count = this.live;
     if (this.live > 0) {
       enc.copyBufferToBuffer(this.geoStaging, 0, this.geo.data, 0, this.live * 2 * STRIDE);

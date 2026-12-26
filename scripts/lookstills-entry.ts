@@ -27,7 +27,7 @@ import {
 import { FluidSimulation } from '../src/sim/fluidSimulation';
 import { areaSink, doseLiquid, pourLiquid } from '../src/sim/tools';
 import { DICE } from '../src/sim/dice';
-import { phasePour } from '../src/lib/phasePour';
+import { phasePour, phasePourLevel } from '../src/lib/phasePour';
 import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape, plainSeed } from '../src/presetPlate';
 import { areaDye, areaFamily, pickArea, plateAreas, pointInArea } from '../src/lib/plateAreas';
 import { makeRng, restartStreams, setShowSeed } from '../src/lib/rng';
@@ -299,9 +299,10 @@ const lookStillsApi = {
       const harmony = fluid.seedPreset(id, noise2D);
 
       if ((settings.phaseAmount ?? 0) > 0.002) {
-        for (const d of phasePour(phasePourShape(id), settings.phaseScale ?? 0.4)) {
-          solver.addPhase(d.x, d.y, d.r, d.amount);
-        }
+        const drops = phasePour(phasePourShape(id), settings.phaseScale ?? 0.4);
+        for (const d of drops) solver.addPhase(d.x, d.y, d.r, d.amount);
+        // Two liquids with an edge between them, as the app lays it (PLAN 9aa).
+        solver.settlePhase(phasePourLevel(drops));
       }
 
       if ((settings.thinGap ?? 1) > 0.5) await solver.prepareThinGap();

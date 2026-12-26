@@ -80,8 +80,22 @@ const BLUNT_DRAG = 1;
  * reach measures the same.
  */
 const RAFT_REACH = 10;
-/** Passes over the touching pairs: a raft hands a push along one bubble a pass. */
-const CONTACT_PASSES = 10;
+/**
+ * Passes over the touching pairs: a raft hands a push along one bubble a pass,
+ * so what matters is how many bubbles stand between its rim and its middle. It
+ * was 10, checked on rafts of a few bubbles. A raft of 120 with the pull near
+ * the top of its dial then never settled: each step's answer was wrong by a
+ * different amount, and the raft shook at 14.7 cells a second with nothing
+ * stirring it. At 40, with the overshoot below, it moves 1.2; at 200 passes 1.0.
+ */
+const CONTACT_PASSES = 40;
+/**
+ * Each correction is taken this much too far, which carries a push across a
+ * raft in fewer passes (successive over-relaxation; it converges below 2).
+ * Measured on the same raft: 1 leaves 8 pairs overlapping by up to half a cell
+ * during the gathering, 1.4 leaves 2 by a tenth.
+ */
+const CONTACT_OVERSHOOT = 1.4;
 /** Times each touching bubble's drag is read again at the speed the contacts leave it. */
 const CONTACT_ROUNDS = 4;
 /** Closing speed two touching bubbles may keep, cells a second: a hair's breadth a minute. */
@@ -92,6 +106,8 @@ const STILL = 1e-9;
 const ROOM = 256;
 /** Room for pairs in reach of touching: a packed raft has at most three a bubble, fast ones a few more. */
 const PAIRS = 2048;
+/** Slots for the pushes kept from one step to the next, a power of two with half of them spare. */
+const KEPT = 2 * PAIRS;
 
 /** The dial's ramp: this many decades of force from its bottom to its top, nature in the middle. */
 const DIAL_DECADES = 3;
@@ -121,6 +137,44 @@ export function driftFactor(v: number | undefined): number {
  */
 export function raftFilmLife(v: number | undefined): number {
   return Math.pow(10, dial(v) * FILM_DECADES);
+}
+
+/**
+ * Last step's pushes, found again by who was touching whom. The list of pairs
+ * is made afresh each step and its order moves when a bubble merges or pops,
+ * so a push is filed under the two ids. One table of open slots, twice the
+ * room the pairs have; a new step's filing strikes out the old by its number,
+ * and nothing is made or cleared while the plate runs.
+ */
+class KeptPushes {
+  private readonly lo = new Int32Array(KEPT);
+  private readonly hi = new Int32Array(KEPT);
+  private readonly push = new Float64Array(KEPT);
+  private readonly step = new Float64Array(KEPT);
+  private now = 1;
+
+  /** Forget them all: the next `put` starts an empty table. */
+  turn(): void { this.now++; }
+
+  put(a: number, b: number, push: number): void {
+    const k = this.slot(a, b);
+    this.lo[k] = Math.min(a, b); this.hi[k] = Math.max(a, b);
+    this.push[k] = push; this.step[k] = this.now;
+  }
+
+  /** 0 for two that were not pushing each other. */
+  get(a: number, b: number): number {
+    const k = this.slot(a, b);
+    return this.step[k] === this.now ? this.push[k] : 0;
+  }
+
+  /** Where this pair is, or the empty slot it would go in. */
+  private slot(a: number, b: number): number {
+    const lo = Math.min(a, b), hi = Math.max(a, b);
+    let k = (Math.imul(lo, 73856093) ^ Math.imul(hi, 19349663)) & (KEPT - 1);
+    while (this.step[k] === this.now && (this.lo[k] !== lo || this.hi[k] !== hi)) k = (k + 1) & (KEPT - 1);
+    return k;
+  }
 }
 
 /** What `stepBubbleDrift` reads beside the step's own scalars, and all it works in. */
@@ -158,7 +212,12 @@ export class BubbleDriftWork {
   readonly pairX = new Float64Array(PAIRS);
   readonly pairY = new Float64Array(PAIRS);
   readonly pairRoom = new Float64Array(PAIRS);
+  readonly pairStiff = new Float64Array(PAIRS);
+  readonly pushWas = new Float64Array(PAIRS);
+  readonly ease = new Float64Array(ROOM);
   readonly push = new Float64Array(PAIRS);
+  /** The pushes the last step ended with, by the two bubbles' ids. */
+  readonly kept = new KeptPushes();
   readonly ringCos = Float64Array.from({ length: 8 }, (_, k) => Math.cos((k * Math.PI) / 4));
   readonly ringSin = Float64Array.from({ length: 8 }, (_, k) => Math.sin((k * Math.PI) / 4));
   readonly here: BubbleLiquid = { mu: 0, sigma: 0, rho: 0 };
@@ -167,6 +226,7 @@ export class BubbleDriftWork {
     if (!this.live) return;
     this.vx.fill(0);
     this.vy.fill(0);
+    this.kept.turn();
     this.live = false;
   }
 }
@@ -302,19 +362,24 @@ export function stepBubbleDrift(bs: readonly Bubble[], scratch: BubbleStepScratc
     // Kept even with no force on it: a neighbour may push it.
     w.dragA[i] = A; w.dragB[i] = B; w.dragC[i] = C;
     if (b.held || !(F > 0)) { vx[i] = 0; vy[i] = 0; continue; }
-    let U = Math.min(F / A, Math.sqrt(F / C));
-    if (B > 0) U = Math.min(U, Math.pow(F / B, 1.5));
-    let q = Math.cbrt(U);
-    for (let k = 0; k < 6; k++) {
-      const q2 = q * q, q5 = q2 * q2 * q;
-      q -= (A * q2 * q + B * q2 + C * q5 * q - F) / (3 * A * q2 + 2 * B * q + 6 * C * q5);
-    }
-    const cellsPerNewton = (q * q * q) / (m * F);
+    const cellsPerNewton = speedUnder(F, A, B, C) / (m * F);
     vx[i] = fx[i] * cellsPerNewton;
     vy[i] = fy[i] * cellsPerNewton;
   }
 
   settleContacts(bs, w, n, dt, m);
+}
+
+/** The speed, m/s, at which this drag balances a force of `F` newtons. */
+function speedUnder(F: number, A: number, B: number, C: number): number {
+  let U = Math.min(F / A, Math.sqrt(F / C));
+  if (B > 0) U = Math.min(U, Math.pow(F / B, 1.5));
+  let q = Math.cbrt(U);
+  for (let k = 0; k < 6; k++) {
+    const q2 = q * q, q5 = q2 * q2 * q;
+    q -= (A * q2 * q + B * q2 + C * q5 * q - F) / (3 * A * q2 + 2 * B * q + 6 * C * q5);
+  }
+  return q * q * q;
 }
 
 /**
@@ -340,7 +405,7 @@ export function stepBubbleDrift(bs: readonly Bubble[], scratch: BubbleStepScratc
  * are `stepBubbleCrowding`'s, as before.
  */
 function settleContacts(bs: readonly Bubble[], w: BubbleDriftWork, n: number, dt: number, m: number): void {
-  const { vx, vy, fx, fy, per, dragA, dragB, dragC, pairA, pairB, pairX, pairY, pairRoom, push } = w;
+  const { vx, vy, fx, fy, per, dragA, dragB, dragC, pairA, pairB, pairX, pairY, pairRoom, pairStiff, pushWas, ease, push, kept } = w;
   let pairs = 0;
   for (let i = 1; i < n; i++) {
     const a = bs[i];
@@ -356,11 +421,23 @@ function settleContacts(bs: readonly Bubble[], w: BubbleDriftWork, n: number, dt
       if (room > (reach + Math.sqrt(vx[j] * vx[j] + vy[j] * vy[j])) * dt) continue;
       pairA[pairs] = i; pairB[pairs] = j;
       pairX[pairs] = ex / cells; pairY[pairs] = ey / cells;
-      pairRoom[pairs] = Math.max(0, room) / dt;
-      push[pairs++] = 0;
+      pairRoom[pairs] = room / dt;
+      const was = kept.get(a.id, c.id);
+      push[pairs++] = was;
+      if (was > 0) {
+        const px = was * ex / cells, py = was * ey / cells;
+        fx[i] -= px; fy[i] -= py; fx[j] += px; fy[j] += py;
+      }
     }
   }
+  kept.turn();
   if (pairs === 0) return;
+  for (let i = 0; i < n; i++) {
+    const F = Math.sqrt(fx[i] * fx[i] + fy[i] * fy[i]);
+    if (bs[i].held || !(dragA[i] > 0) || !(F > 0)) { vx[i] = 0; vy[i] = 0; continue; }
+    const per = speedUnder(F, dragA[i], dragB[i], dragC[i]) / (m * F);
+    vx[i] = fx[i] * per; vy[i] = fy[i] * per;
+  }
 
   for (let round = 0; round < CONTACT_ROUNDS; round++) {
     // Drag per speed at the speed it has now, and the speed its forces so far then give it.
@@ -369,24 +446,34 @@ function settleContacts(bs: readonly Bubble[], w: BubbleDriftWork, n: number, dt
       const U = Math.max(STILL, Math.sqrt(vx[i] * vx[i] + vy[i] * vy[i]) * m);
       const now = (dragA[i] + dragB[i] / Math.cbrt(U) + dragC[i] * U) * m;
       per[i] = round === 0 ? now : Math.sqrt(now * per[i]);
-      vx[i] = fx[i] / per[i]; vy[i] = fy[i] / per[i];
+      ease[i] = 1 / per[i];
+      vx[i] = fx[i] * ease[i]; vy[i] = fy[i] * ease[i];
     }
+    for (let k = 0; k < pairs; k++) { pairStiff[k] = 1 / (ease[pairA[k]] + ease[pairB[k]]); pushWas[k] = push[k]; }
     for (let pass = 0; pass < CONTACT_PASSES; pass++) {
       let worst = 0;
       for (let k = 0; k < pairs; k++) {
         const i = pairA[k], j = pairB[k];
         const nx = pairX[k], ny = pairY[k];
         const over = (vx[i] - vx[j]) * nx + (vy[i] - vy[j]) * ny - pairRoom[k];
-        const more = Math.max(-push[k], over / (1 / per[i] + 1 / per[j]));
-        if (more === 0) continue;
-        push[k] += more;
-        worst = Math.max(worst, Math.abs(over));
-        fx[i] -= more * nx; fy[i] -= more * ny;
-        fx[j] += more * nx; fy[j] += more * ny;
-        vx[i] = fx[i] / per[i]; vy[i] = fy[i] / per[i];
-        vx[j] = fx[j] / per[j]; vy[j] = fy[j] / per[j];
+        const had = push[k];
+        if (over <= 0 && had === 0) continue;
+        const next = Math.max(0, had + CONTACT_OVERSHOOT * over * pairStiff[k]);
+        const more = next - had;
+        push[k] = next;
+        if (over > worst) worst = over; else if (next > 0 && -over > worst) worst = -over;
+        const di = more * ease[i], dj = more * ease[j];
+        vx[i] -= di * nx; vy[i] -= di * ny;
+        vx[j] += dj * nx; vy[j] += dj * ny;
       }
       if (worst < CONTACT_SLACK) break;
     }
+    for (let k = 0; k < pairs; k++) {
+      const more = push[k] - pushWas[k];
+      if (more === 0) continue;
+      const i = pairA[k], j = pairB[k], px = more * pairX[k], py = more * pairY[k];
+      fx[i] -= px; fy[i] -= py; fx[j] += px; fy[j] += py;
+    }
   }
+  for (let k = 0; k < pairs; k++) if (push[k] > 0) kept.put(bs[pairA[k]].id, bs[pairB[k]].id, push[k]);
 }

@@ -57,4 +57,21 @@ fn landedAt(at: vec2f) -> vec2f {
     mix(landedTexel(b + vec2i(0, 1), side), landedTexel(b + vec2i(1, 1), side), w.x), w.y);
   return vec2f(l.y, clamp(l.x / max(l.y, 1e-5), 0.0, 1.0));
 }
+/*
+  What the film of liquid on the glass takes from the lamp inside a bubble
+  (Bubble Tint, lib/bubbleTint.ts). logThrough is the log of what a whole gap of
+  the liquid round the bubble lets through, averaged over the ring of samples:
+  a mean of logs, because absorption adds in the exponent, so the tint is the
+  mean dye's and has no seam where one sample hands over to the next. A film of
+  a share f of the gap lets through that to the power f.
+
+  Only where the bubble presses both glasses. A smaller one is a ball that
+  floats clear of them and leaves nothing, so the film comes in as the radius
+  (ball, in half gaps) reaches the glass.
+*/
+fn wetFilm(logThrough: vec3f, ball: f32) -> vec3f {
+  let share = U.bubbleWet * smoothstep(0.8, 1.0, ball);
+  if (share <= 0.0) { return vec3f(1.0); }
+  return exp(logThrough * share);
+}
 `;

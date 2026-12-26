@@ -248,6 +248,14 @@
   "learnable": true,
   "help": "Bubbles pull each other into rafts and stay apart longer before two become one. Halfway is nature; off, they ignore each other."
  },
+ "bubbleTint": {
+  "label": "Bubble Tint",
+  "min": 0,
+  "max": 1,
+  "section": "look",
+  "learnable": true,
+  "help": "How much dyed liquid a bubble leaves on the glass, so its white middle takes the color round it. Past 0.7, more than a real one leaves."
+ },
  "bubbleWobble": {
   "label": "Bubble Wobble",
   "min": 0,
@@ -995,6 +1003,14 @@
   "learnable": true,
   "help": "The thin-film colours, from a plain rainbow at zero to a real soap film's at one."
  },
+ "filmPop": {
+  "label": "Film Popping",
+  "min": 0,
+  "max": 1,
+  "section": "oil",
+  "learnable": true,
+  "help": "Films drain thin, smallest first, then burst by chance and their two drops run together. Needs Film Hold."
+ },
  "filmRing": {
   "label": "Video on LED Ring",
   "min": 0,
@@ -1011,6 +1027,14 @@
   "section": "mixer",
   "learnable": true,
   "help": "Colour strength of the video on its own strip, before it is mixed in."
+ },
+ "filmStick": {
+  "label": "Sticky Films",
+  "min": 0,
+  "max": 1,
+  "section": "oil",
+  "learnable": true,
+  "help": "Films that stick, as an emulsion's do: drops that meet cling, flatten against each other and gather into a raft. Needs Film Hold."
  },
  "filmX": {
   "label": "Video Across",
