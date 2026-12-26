@@ -533,12 +533,16 @@ export const CAP_FACE_KERNELS: Record<string, string> = {
 @group(0) @binding(8) var dst: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(9) var dstK: texture_storage_2d<r32float, write>;
 fn cc(p: vec2i, n: f32) -> f32 { return textureLoad(mix, clampP(p, n), 0).r; }
-// The oil at a point, in cells (a cell's middle at its half), read bilinearly.
-fn oilAt(q: vec2f, n: f32) -> f32 {
+// The blurred oil at a point, in cells (a cell's middle at its half), read bilinearly.
+// Reads \`soft\` (\`cs\`), the same field \`grad\`, \`d\`, \`curvMid\` and \`capFlux\` live on (PLAN 53-16m):
+// walking raw \`mix\` made \`filmPush\` see a 1-cell water slit at full push after \`soft\` had already
+// merged the two drops into a coalescing neck, so it fought the neck and flipped to zero wherever
+// \`mix\` crossed 0.5, breaking the closing water film into beads.
+fn softAt(q: vec2f, n: f32) -> f32 {
   let c0 = vec2i(floor(q - 0.5));
   let f = q - 0.5 - floor(q - 0.5);
-  let a = cc(c0, n) + (cc(c0 + vec2i(1, 0), n) - cc(c0, n)) * f.x;
-  let b = cc(c0 + vec2i(0, 1), n) + (cc(c0 + vec2i(1, 1), n) - cc(c0 + vec2i(0, 1), n)) * f.x;
+  let a = cs(c0, n) + (cs(c0 + vec2i(1, 0), n) - cs(c0, n)) * f.x;
+  let b = cs(c0 + vec2i(0, 1), n) + (cs(c0 + vec2i(1, 1), n) - cs(c0 + vec2i(0, 1), n)) * f.x;
   return a + (b - a) * f.y;
 }
 // Film Hold's push at the edge whose middle is m, into the unit normal toward its own oil: the film's pressure where
@@ -547,13 +551,13 @@ fn oilAt(q: vec2f, n: f32) -> f32 {
 // contour: read from the cell instead, h would jump by up to a cell from one edge cell to the next, a stair again.
 ${FILM_STICK_WGSL}fn filmPush(m: vec2f, into: vec2f, drainF: f32, n: f32) -> f32 {
   let start = m + into * 1.0;
-  var was = oilAt(start, n);
+  var was = softAt(start, n);
   var near = 0.0;
   var out = was < 0.5;
   let stick = filmStickOf();
   let reach = select(${FILM_REACH * 2 + 4}, ${STICK_REACH * 2 + 4}, stick > 0.0);
   for (var i = 1; i <= reach; i++) {
-    let c = oilAt(start - into * 0.5 * f32(i), n);
+    let c = softAt(start - into * 0.5 * f32(i), n);
     let at = 0.5 * (f32(i) - 1.0 + (was - 0.5) / select(was - c, 1e-6, abs(was - c) < 1e-6));
     if (!out) { if (c < 0.5) { out = true; near = at; } }
     else if (c > 0.5) {
