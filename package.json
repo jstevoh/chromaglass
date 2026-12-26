@@ -425,6 +425,7 @@
     "keepliquid": "node scripts/keepliquid.mjs",
     "drops": "node scripts/drops.mjs",
     "droplens": "node scripts/droplens.mjs",
+    "dropslist": "node scripts/dropslist.mjs",
     "beadstand": "node scripts/beadstand.mjs",
     "beadmask": "node scripts/beadmask.mjs",
     "airlens": "node scripts/airlens.mjs",

@@ -7175,6 +7175,19 @@
       ]
     },
     {
+      "name": "A drop in Drops mode is as round as its size",
+      "shard": "plate",
+      "run": "node scripts/dropslist.mjs --owed=band,round,cake",
+      "timeout": 10,
+      "why": [
+        "PLAN 38r-2c: the same oil drop read from the list (Drops at 0) and from the 512 picture",
+        "(Drops up). Owed until Drops reads a list: a small round drop's dark ring all the way round",
+        "where the aperture puts it (band), round in the closeup (round), and a big flat drop's thin",
+        "band whole (cake). Held today: a straight wall between pressed drops, a drop inside another,",
+        "a drop drawn out by a merge, and each drop's own dye."
+      ]
+    },
+    {
       "name": "The air lens",
       "shard": "plate",
       "run": "npm run airlens",

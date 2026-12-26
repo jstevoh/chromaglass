@@ -213,6 +213,11 @@ that file under the size limit. The fourth pass (38v onward) is in `38-realism-a
     gap still reads its dome over 2.5 texels. droplens's lens lines read the list (the rings' path);
     its `drops` pair line is the only one on the picture. Draw the drops from a list too, or read
     the picture's gradient analytically.
+    Measured by `npm run dropslist -- --owed=band,round,cake` (red for the fault, lab, no Mac): the
+    projected ball's dark ring is found on 12 to 21 of 96 rays in Drops and on all 96 as a ring. The
+    list already crosses to the GPU for drops (`BeadMask.list`), but the plate binds it for rings only
+    (`BeadMask.rings` is null when wide), so a change to `beadShape.ts` alone does nothing. The walls,
+    the carried drops and the merge's oval (`cuts`, `inn`, `q.z`) must stay: the rings' reading loses all three.
   - **38r-3. A Gap dial** (S). At 2 mm water's drag time is a third of a second, not three:
     a push fades nine times sooner. If a look wants the old glide, the honest dial is the
     gap itself, not a stand-in for inertia.
