@@ -23,15 +23,21 @@ export interface InputFacts {
   channels: number | null;
   /** Either channel at full scale in the last few seconds (lib/earSides.ts, `ClipWatch`). */
   clipping: boolean;
+  /** Steady 50 or 60 Hz hum family on either channel (lib/earHum.ts, `HumWatch`; PLAN 14g-1f). */
+  humHz?: 50 | 60 | null;
 }
 
 /** The facts of the track the ear is listening to, or null with no audio track. */
-export function inputFacts(stream: Pick<MediaStream, 'getAudioTracks'>, clipping: boolean): InputFacts | null {
+export function inputFacts(
+  stream: Pick<MediaStream, 'getAudioTracks'>,
+  clipping: boolean,
+  humHz: 50 | 60 | null = null,
+): InputFacts | null {
   const track = stream.getAudioTracks()[0];
   if (!track) return null;
   const s = track.getSettings?.() ?? {};
   const said = (n: number | undefined) => (typeof n === 'number' && n > 0 ? n : null);
-  return { rate: said(s.sampleRate), channels: said(s.channelCount), clipping };
+  return { rate: said(s.sampleRate), channels: said(s.channelCount), clipping, humHz };
 }
 
 /** "Input: 48 kHz, 2 channels", for the desk and the phone alike. */
@@ -44,11 +50,18 @@ export function inputFactsWords({ rate, channels }: InputFacts): string {
 
 export const INPUT_CLIPPING_WORDS = 'Clipping: the input is hitting full scale. Turn down the player or the input gain.';
 
+export function inputHumWords(hz: 50 | 60): string {
+  return `Hum: steady ${hz} Hz hum on the input. Check the ground or cable; the ear is notching it out.`;
+}
+
 let now: InputFacts | null = null;
 const listeners = new Set<() => void>();
 
 export function publishInputFacts(next: InputFacts | null): void {
-  if (next === now || (next && now && next.rate === now.rate && next.channels === now.channels && next.clipping === now.clipping)) return;
+  if (
+    next === now
+    || (next && now && next.rate === now.rate && next.channels === now.channels && next.clipping === now.clipping && (next.humHz ?? null) === (now.humHz ?? null))
+  ) return;
   now = next;
   for (const fn of listeners) fn();
 }
