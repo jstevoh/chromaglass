@@ -838,8 +838,9 @@
         "And 50h-4b (scripts/homeparts.mjs): which Measure parts the sweep sends to the",
         "owner's Macs. A part goes to a Mac only when one runner carries its label, online",
         "and not held by the calendar; the shared label, a label two runners carry, an",
-        "offline or held Mac, a part that draws, one that is not a part and one asked of",
-        "both Macs all stay on GitHub's, each with its reason; the switch unset, empty,",
+        "offline or held Mac, a browser part, one that is not a part and one asked of",
+        "both Macs all stay on GitHub's, each with its reason (a lab part may go since",
+        "50h-25: `npm run checks` holds what runs where); the switch unset, empty,",
         "{} or not an object of lists is off. And the workflows' own text: a part goes",
         "home only off a pull request, only in the Mac's lock at a film's priority, and",
         "sweep.yml asks only on main with the switch on."
@@ -2069,6 +2070,20 @@
       ]
     },
     {
+      "name": "The plate before the lamp can still be made from today's shaders",
+      "shard": "logic",
+      "run": "npm run lampcontrol",
+      "why": [
+        "PLAN 19ak-97. lampzero compares every look at Lamp Ground 0 with a lab whose shader has the",
+        "lamp's lines taken out by their text (scripts/lampcontrol.mjs), twelve minutes and on main",
+        "only. #2347 (2026-12-25) added a lamp line with no edit for it and #2408 (2026-12-26) added",
+        "one and moved two, both green, and main could not build that lab from the first of them on.",
+        "This makes the edits without drawing: every one finds its line, none is left in any shader",
+        "file, the lab's bundle builds. A lamp line planted in each file in turn and each of today's",
+        "respelled must be refused, brackets stay in pairs and nothing calls what was taken out. Under a second. Whether the picture is right stays lampzero's."
+      ]
+    },
+    {
       "name": "What crosses the display's cut, worked out from its text",
       "shard": "logic",
       "run": "npm run halvestext",
@@ -2903,6 +2918,7 @@
       "shard": "lab2",
       "run": "npm run lampzero",
       "minutes": 12.6,
+      "home": "software",
       "why": [
         "Lamp Ground 0 is the plate as it was before the lamp, byte for byte,",
         "every look (PLAN 18b, 19z): two labs, one built with the lamp's lines",
@@ -2981,6 +2997,7 @@
       "shard": "lab9",
       "run": "npm run moire",
       "minutes": 10,
+      "home": "software",
       "why": [
         "The moiré pack's two printed sheets (PLAN 45a), on the real plate",
         "shader: every look without them draws byte for byte as a lab built",
@@ -3493,6 +3510,7 @@
       "shard": "lab",
       "run": "npm run live",
       "minutes": 1.5,
+      "home": "speed",
       "env": {"PW_WEBGPU":"1"},
       "why": [
         "The Mac app's live stream (PLAN.md 37x-4b): the lab's plate and a tone",
@@ -3512,6 +3530,7 @@
       "shard": "lab41",
       "run": "npm run live -- --no-processor --seconds 12",
       "minutes": 1.5,
+      "home": "speed",
       "env": {"PW_WEBGPU":"1"},
       "why": [
         "The live stream with MediaStreamTrackProcessor taken from the page, as WebKit",
@@ -3603,6 +3622,7 @@
     {
       "name": "The look kept, against the pull request's base",
       "shard": "lab5",
+      "home": "pull request",
       "run": "node scripts/samelook.mjs",
       "minutes": 0.1,
       "always": true,
@@ -5158,6 +5178,7 @@
       "shard": "lab13",
       "run": "npm run plateboil -- --part=zero",
       "minutes": 1.4,
+      "home": "software",
       "timeout": 6,
       "why": [
         "The Heat dial's default, 0, must leave every look as it is today, and the",
@@ -6884,6 +6905,7 @@
       "shard": "lab43",
       "run": "npm run lampink",
       "minutes": 3,
+      "home": "software",
       "timeout": 12,
       "why": [
         "PLAN 45a-15: ink dense enough hides the lamp, and lampzero divides by what the sheets",
@@ -9518,13 +9540,13 @@
     {
       "name": "A crash report from a slow plate carries its picture",
       "shard": "browser3",
-      "run": "node scripts/slowreport.mjs --owed=page,worker",
+      "run": "node scripts/slowreport.mjs",
       "timeout": 5,
       "why": [
         "PLAN 55-20g: buildReport and makeWorkerPlate in a blank page on a made",
-        "clock, with a far end that hands over its frame after 3 or 9 s. Owed",
-        "until built: the picture is in the report with the engine on the page",
-        "(page) and in a worker (worker), two waits of two seconds each today.",
+        "clock, with a far end that hands over its frame after 3 or 9 s. The",
+        "picture is in the report with the engine on the page (page) and in a",
+        "worker (worker), where two waits of two seconds each left it out.",
         "Controls: a quick frame is in it, a GPU that never answers still gives",
         "a report inside 30 s, and one with no frame gives it at once."
       ]
@@ -9587,28 +9609,29 @@
     {
       "name": "Colour lands under the finger while a cord moves the dishes",
       "shard": "logic",
-      "run": "npm run cordhand -- --owed=cord,zoom,finger,worker",
+      "run": "npm run cordhand",
       "timeout": 5,
       "why": [
         "PLAN 50d-5e-1e: the real patch bay, macro camera, plate uniforms and",
-        "pointer. Owed until built: with a kick on Dish Spread or Macro Zoom the",
+        "pointer. With a kick on Dish Spread or Macro Zoom the",
         "hand lands where the plate is drawn, on the page and the wall (cord,",
         "zoom), in the Mac app's finger lane (finger) and with the engine in its",
-        "worker (worker); 112 and 16 cells off today. Controls: no cord is exact,",
+        "worker (worker), where it was 112 and 16 cells off; and the Mac helper",
+        "tells its page of the kick. Controls: no cord is exact,",
         "and a still plate's worker sends one shot and no more."
       ]
     },
     {
       "name": "A restore says how many of its songs arrived",
       "shard": "browser3",
-      "run": "node scripts/restoresongs.mjs --owed=refused,late,desk,prints",
+      "run": "node scripts/restoresongs.mjs",
       "timeout": 5,
       "why": [
         "PLAN 54n-2e: a backup with five songs restored in Chromium, two of them",
-        "refused. Owed until built: the phone gives the right number when the",
+        "refused. The phone gives the right number when the",
         "write is refused (refused) and when the commit fails (late), so does the",
-        "desk, silent today (desk), and one short of fingerprints alone does not",
-        "read as whole (prints). Held today: a full restore says five, and one",
+        "desk, silent before (desk), and one short of fingerprints alone does not",
+        "read as whole (prints). Held throughout: a full restore says five, and one",
         "short of songs still brings the looks and starts again."
       ]
     },
@@ -10115,6 +10138,7 @@
     {
       "name": "A merge and a pop carry the liquid",
       "shard": "lab51",
+      "home": "software",
       "run": "npm run bubblewobble",
       "minutes": 3,
       "timeout": 12,
