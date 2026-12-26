@@ -28,10 +28,17 @@
  *      with liquid the flow itself made or lost, which in a flow that keeps
  *      its volume is next to nothing.
  *   6. The first are born where the lamp warms the liquid.
- *   7. The dial climbs: sooner, more and fuller at every step up; a few at
- *      the bottom; and at the top as crowded as a filmed dish, with room
- *      still showing between.
- *   8. A render that puts the plate back gets the same bubbles again.
+ *   7. The dial climbs: sooner, more and fuller at every step up. And at
+ *      every step it is quiet, which is what the owner asked for once the
+ *      first top of the dial, matched to a crowded 1969 dish, had been seen
+ *      and called too distracting (2026-12-25, "fewer and quieter"). Small:
+ *      a bubble narrower than the gap is a ball with the liquid round it, a
+ *      wider one a clear disc from glass to glass, so what is counted is how
+ *      many are wider. Gradual: they come one after another, never a plateful
+ *      in a second. On the old dial nine in ten were discs, and the plate
+ *      went from none to its most within the first second.
+ *   8. A bead leaves at Fritz's size for its own scratch.
+ *   9. A render that puts the plate back gets the same bubbles again.
  * All on the CPU field, as the app steps it, at sixty steps a second.
  */
 import { build } from 'esbuild';
@@ -48,7 +55,7 @@ await build({
   stdin: { contents: "export * from './src/lib/bubbles'; export * from './src/lib/bubbleGas'; export * from './src/lib/rng';", resolveDir: '.', loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
 });
-const { BubbleField, BubbleGas, WATER_CO2, OIL_CO2, voidShare, fizzSpeed, fizzCharge, fizzRoom, setShowSeed, restartStreams } = await import(`../${out}`);
+const { BubbleField, BubbleGas, WATER_CO2, OIL_CO2, voidShare, beadLeaves, fizzSpeed, fizzCharge, fizzRoom, setShowSeed, restartStreams } = await import(`../${out}`);
 setShowSeed(7);
 const { DISH_GAP_METRES: GAP } = await import('../src/lib/turntable.ts');
 
@@ -197,7 +204,8 @@ const laid = (past) => {
     // a ball its skin squeezes by 2σ/r. A bead that has only just woken starts at its scratch's mouth.
     const mouths = gas.sites.r, beadsWere = new Float64Array(mouths.length);
     let squeezed = 0, inBeads = 0;
-    for (let i = 0; i < 600; i++) {
+    // Two minutes: at the dial's speed a bubble a cell across takes that long to gain a twentieth.
+    for (let i = 0; i < 7200; i++) {
       const was = air(), r = b.r;
       beadsWere.set(gas.beads);
       gas.step({ bubbles: [b], release: () => false }, dt, 0.05, WATER, M, GAP, still, () => 0);
@@ -215,16 +223,18 @@ const laid = (past) => {
   // Air put there by hand is not fizz: in liquid with less gas than it can hold it is left as it is.
   const dry = laid(-0.3), mine = { x: 100, y: 100, r: 2, inject: 0, held: false, venting: false }, theirs = { ...mine, x: 60, born: true };
   for (let i = 0; i < 60; i++) dry.step({ bubbles: [mine, theirs], release: () => false }, dt, 0.5, WATER, M, GAP, still, () => 0);
-  check('in liquid short of gas a born bubble goes back in and one blown by hand does not', mine.r === 2 && theirs.r < 2, `blown 2 -> ${mine.r.toFixed(2)}, born 2 -> ${theirs.r.toFixed(2)} cells`);
+  check('in liquid short of gas a born bubble goes back in and one blown by hand does not', mine.r === 2 && theirs.r < 1.99, `blown 2 -> ${mine.r.toFixed(2)}, born 2 -> ${theirs.r.toFixed(3)} cells in 1 s`);
 }
 
 // ---- 5, 6, 7. A played plate up the dial ------------------------------------
 const SECONDS = 60;
+/** Half the gap between the glasses, cells: a bubble of a larger radius is a disc from glass to glass. */
+const HALF = GAP / (2 * M);
 const play = (fizz, warmth, seconds = SECONDS, stirred = true) => {
   const f = field(fizz), clock = { t: 0 }, flow = stirred ? swirl(clock) : still;
   f.warmth = warmth;
-  const seen = new Set();
-  let left = 0, right = 0, first = Infinity, cover = 0, most = 0, fullest = 0, worst = 0, biggest = 0, widest = 0, mix = 0, looks = 0;
+  const seen = new Set(), births = [], counts = [];
+  let left = 0, right = 0, first = Infinity, cover = 0, most = 0, fullest = 0, worst = 0, biggest = 0, discs = 0, there = 0;
   for (let i = 1; i <= 60 * seconds; i++) {
     clock.t = i * dt;
     f.step(dt, flow, 0, 0, 0);
@@ -232,8 +242,11 @@ const play = (fizz, warmth, seconds = SECONDS, stirred = true) => {
     for (const b of f.bubbles) {
       area += Math.PI * b.r * b.r;
       biggest = Math.max(biggest, b.r);
+      there++;
+      if (b.r > HALF) discs++;
       if (seen.has(b.id)) continue;
       seen.add(b.id);
+      births.push(clock.t);
       if (first === Infinity) first = clock.t;
       if (b.x < N / 2) left++; else right++;
     }
@@ -241,72 +254,94 @@ const play = (fizz, warmth, seconds = SECONDS, stirred = true) => {
     fullest = Math.max(fullest, share);
     if (clock.t > seconds / 2) cover += share / (30 * seconds);
     most = Math.max(most, f.bubbles.length);
-    // The mix of sizes, twice a second over the second half: one frame's largest is a chance.
-    if (clock.t > seconds / 2 && i % 30 === 0 && f.bubbles.length > 9) {
-      const w = f.bubbles.map((b) => b.r).sort((a, b) => a - b), at = (p) => w[Math.floor(p * (w.length - 1))];
-      looks++;
-      widest += ((2 * w[w.length - 1]) / N - widest) / looks;
-      mix += (at(0.9) / at(0.1) - mix) / looks;
-    }
+    counts.push(f.bubbles.length);
     const g = f.gas;
     // Fed = dissolved + given to bubbles − the flow's own part: the gas of liquid a flow that gathers or spreads makes or loses.
     const off = Math.abs(g.dissolved(f.gasLiquid.beta) + g.given - g.supplied - g.carried);
     worst = Math.max(worst, off / Math.max(1, g.given));
   }
-  return { fizz, left, right, first, cover, most, fullest, worst, biggest, widest, mix, born: f.gas.born, carried: f.gas.carried, supplied: f.gas.supplied, given: f.gas.given };
+  // The most that came within any one second, and how long the plate took from its first bubble to nine tenths of its most.
+  let burst = 0;
+  for (let a = 0, b = 0; b < births.length; b++) { while (births[b] - births[a] > 1) a++; burst = Math.max(burst, b - a + 1); }
+  const filled = (counts.findIndex((n) => n > 0 && n >= 0.9 * most) + 1) * dt - first;
+  return { fizz, left, right, first, cover, most, fullest, worst, biggest, burst, filled, discs: discs / Math.max(1, there), born: f.gas.born, carried: f.gas.carried, supplied: f.gas.supplied, given: f.gas.given };
 };
 const dial = [0.05, 0.25, 0.5, 0.75, 1];
-const cool = dial.map((v) => play(v, null)), warm = [0.25, 0.5, 1].map((v) => play(v, leftWarm));
-for (const r of [...cool, ...warm]) {
-  console.log(`      fizz ${r.fizz}${warm.includes(r) ? ' warm left' : ''}: first ${r.first.toFixed(1)} s, ${r.born} born (${r.left} left, ${r.right} right), most ${r.most}, biggest ${r.biggest.toFixed(1)} cells, cover ${(r.cover * 100).toFixed(1)}%, fullest ${(r.fullest * 100).toFixed(1)}%; the flow's own part of the gas ${((r.carried / r.supplied) * 100).toFixed(2)}% of what was fed`);
+const cool = dial.map((v) => play(v, null)), warm = dial.map((v) => play(v, leftWarm)), all = [...cool, ...warm];
+const pct = (v, n = 1) => `${(v * 100).toFixed(n)}%`;
+for (const r of all) {
+  console.log(`      fizz ${r.fizz}${warm.includes(r) ? ' warm left' : ''}: first ${r.first.toFixed(1)} s, ${r.born} born (${r.left} left, ${r.right} right), most ${r.most}, ${r.burst} in the busiest second, ${r.filled.toFixed(0)} s to fill, biggest ${r.biggest.toFixed(1)} cells, ${pct(r.discs)} wider than the gap, cover ${pct(r.cover, 2)}; the flow's own part of the gas ${pct(r.carried / r.supplied, 2)} of what was fed`);
 }
 {
-  const worst = Math.max(...[...cool, ...warm].map((r) => r.worst));
-  check('no gas is made or lost in a minute of play', worst < 1e-3, `at worst ${worst.toExponential(1)} of what the bubbles took, ${cool[4].born} bubbles born at the top`);
+  const worst = Math.max(...all.map((r) => r.worst));
+  check('no gas is made or lost in a minute of play', worst < 1e-6, `at worst ${worst.toExponential(1)} of what the bubbles took, ${cool[4].born} bubbles born at the top`);
   // The books balance whatever `carried` is, so it is held by itself. This stirring makes and loses no
   // liquid, so it may make and lose no gas: read at the middles of the cells and not at their walls,
   // the same flow made up to 4.4% of what was fed out of nothing.
-  const flow = Math.max(...[...cool, ...warm].map((r) => Math.abs(r.carried / r.supplied)));
-  check('and stirring by itself makes none', flow < 0.01, `at most ${(flow * 100).toFixed(2)}% of what was fed`);
-  // Still, and before the cool half has filled past what a scratch needs: a stirred
-  // plate carries warm-side gas over the whole dish within the minute (five seeds at a
-  // half gave from 0.8 to 2.2 times as many on the warm side), and at the top both
-  // halves are far past it.
-  const early = [0.25, 0.5].map((v) => play(v, leftWarm, 6, false));
-  check('the first are born where the lamp warms the liquid', early.every((r) => r.left > 20 && r.left > 20 * r.right), early.map((r) => `${r.fizz}: ${r.left} warm against ${r.right} cool in 6 s`).join('; '));
-  const up = (k) => cool.every((r, i) => i === 0 || r[k] > cool[i - 1][k]);
+  const flow = Math.max(...all.map((r) => Math.abs(r.carried / r.supplied)));
+  check('and stirring by itself makes none', flow < 0.01, `at most ${pct(flow, 2)} of what was fed`);
+  // Still, and before the cool half has filled past what a scratch needs: a stirred plate carries
+  // warm-side gas over the whole dish within the minute, and at the top both halves are far past it.
+  const early = [[0.05, 60], [0.25, 45]].map(([v, t]) => ({ ...play(v, leftWarm, t, false), t }));
+  check('the first are born where the lamp warms the liquid', early.every((r) => r.left > 10 && r.left > 20 * r.right), early.map((r) => `${r.fizz}: ${r.left} warm against ${r.right} cool in ${r.t} s`).join('; '));
+  const up = (rows, k) => rows.every((r, i) => i === 0 || r[k] > rows[i - 1][k]);
+  const sooner = (rows) => rows.every((r, i) => i === 0 || r.first < rows[i - 1].first);
   // Not how many were born: near the top the plate is full, and one is only let go as another leaves.
-  check('the dial climbs at every step: sooner, more at once, more of the plate', up('most') && up('cover') && cool.every((r, i) => i === 0 || r.first < cool[i - 1].first),
-    `first at ${cool.map((r) => r.first.toFixed(1)).join(', ')} s; cover ${cool.map((r) => (r.cover * 100).toFixed(1)).join(', ')}%`);
-  // At once, and not born: a bubble at the top leaves its room to the next only as it merges or goes,
-  // so how many are born there says how fast the crowd turns over, not how big it is.
-  check('a low dial is a few small bubbles, and there are some, and a high one a crowd',
-    cool[0].born > 0 && Number.isFinite(cool[0].first) && cool[0].cover < 0.01 && cool[4].cover > 0.3 && cool[4].most > 3 * cool[0].most,
-    `at 0.05 the first in ${cool[0].first.toFixed(0)} s, ${cool[0].most} at once over ${(cool[0].cover * 100).toFixed(2)}% of the plate; at 1, ${cool[4].most} over ${(cool[4].cover * 100).toFixed(0)}%`);
-  check('they grow: the biggest at a half is ten times the size it was let go', cool[2].biggest > 4, `${cool[2].biggest.toFixed(1)} cells from 0.4`);
-  check('at the top there is still plate between them', [...cool, ...warm].every((r) => r.fullest < 0.5) && [...cool, ...warm].every((r) => r.most <= fizzRoom(r.fizz) + 8),
-    `fullest ${(Math.max(...[...cool, ...warm].map((r) => r.fullest)) * 100).toFixed(1)}%, most ${Math.max(...[...cool, ...warm].map((r) => r.most))} at once`);
-  // A light-show dish filmed in 1969, measured frame by frame: 38% of it under bodies, 119 of them
-  // and up, the largest 10 to 28% of its width, the 90th percentile 3 to 7 times the 10th. A crowd
-  // that covers as much with a few big discs, or with a sheet of one size, is not that dish.
-  const top = cool[4];
-  check('the top of the dial is as crowded as a filmed 1969 dish, big and small together', Math.abs(top.cover - 0.38) < 0.08 && top.most >= 100 && top.widest > 0.1 && top.widest < 0.28 && top.mix > 3,
-    `${(top.cover * 100).toFixed(1)}% covered against 38%, ${top.most} bubbles against 119, the largest ${(top.widest * 100).toFixed(0)}% of the width against 10 to 28, the 90th percentile ${top.mix.toFixed(1)}× the 10th against 3 to 7`);
+  check('the dial climbs at every step: sooner, more at once, more of the plate', [cool, warm].every((rows) => up(rows, 'most') && up(rows, 'cover') && sooner(rows)),
+    `under the lamp the first at ${warm.map((r) => r.first.toFixed(1)).join(', ')} s, ${warm.map((r) => r.most).join(', ')} at once, cover ${warm.map((r) => pct(r.cover, 2)).join(', ')}`);
+  // On a plate the lamp warms, as a played one is: a cool dish at the very bottom never gets going at all.
+  check('the bottom of the dial is a few, and there are some, and the top is several times as many',
+    warm[0].most >= 5 && warm[0].most <= 20 && warm[0].first < 30 && warm[4].most > 3 * warm[0].most && warm[4].most >= 50,
+    `at 0.05 the first in ${warm[0].first.toFixed(0)} s and ${warm[0].most} at once; at 1, ${warm[4].most}`);
+  check('small: hardly any grow wider than the gap into clear discs, and none to twice it', all.every((r) => r.discs < 0.15 && r.biggest < 2 * HALF && r.fullest < 0.01),
+    `at most ${pct(Math.max(...all.map((r) => r.discs)))} of those on the plate, the biggest ${(Math.max(...all.map((r) => r.biggest)) / HALF).toFixed(2)}× the gap, never over ${pct(Math.max(...all.map((r) => r.fullest)), 2)} of the plate`);
+  const going = all.filter((r) => r.most > 9);
+  check('gradual: they come one after another, not a plateful in a second', going.length >= 6 && all.every((r) => r.burst <= 12) && going.every((r) => r.filled > 8),
+    `at most ${Math.max(...all.map((r) => r.burst))} in any second, and from the first to nine tenths of the most takes ${Math.min(...going.map((r) => r.filled)).toFixed(0)} s at the least`);
+  // The largest any scratch lets go, in this oil. Merging could make a bigger one too, but not on a still plate this empty.
+  const oil = field(1).gasLiquid, bead = beadLeaves(60e-6, oil.sigma, M), swelled = play(1, leftWarm, SECONDS, false);
+  check('they still grow in the liquid after they leave', swelled.biggest > 1.5 * bead, `the biggest ${swelled.biggest.toFixed(2)} cells, let go at ${bead.toFixed(2)} at the most`);
+  check('no more at once than the dial has room for', all.every((r) => r.most <= fizzRoom(r.fizz) + 8), all.map((r) => `${r.most}/${fizzRoom(r.fizz)}`).join(' '));
   check('the dial\'s own curves are nothing at nothing', fizzSpeed(0) === 0 && fizzCharge(0) === 0 && fizzSpeed(undefined) === 0);
 }
 
-// ---- 8. Put back ---------------------------------------------------------------
+// ---- 8. What size a bead leaves at --------------------------------------------
 {
-  const clock = { t: 0 }, flow = swirl(clock), f = field(0.5);
+  const gas = laid(0.6), { x, y, r } = gas.sites, went = new Map();
+  const oil = field(1).gasLiquid;
+  const host = { bubbles: [], release: (bx, by, br) => {
+    for (let k = 0; k < r.length; k++) if (x[k] === bx && y[k] === by && !went.has(k)) went.set(k, br);
+    return true;
+  } };
+  for (let i = 0; i < 60 * 60; i++) gas.step(host, dt, 1, oil, M, GAP, still, null);
+  // Fritz's balance, written here from the forces: a foot of the scratch's own mouth holds by 2πrσ·(r's share), the ball lifts by ⁴⁄₃πR³Δρg.
+  let off = 0, small = Infinity, large = 0, floored = 0;
+  for (const [k, br] of went) {
+    const lift = (4 / 3) * Math.PI * (br * M) ** 3 * 900 * 9.81, hold = 2 * Math.PI * r[k] * oil.sigma;
+    small = Math.min(small, br); large = Math.max(large, br);
+    if (br < 0.3201) { floored++; if (lift < hold * 0.999) off = Infinity; } else off = Math.max(off, Math.abs(lift / hold - 1));
+  }
+  check('a bead leaves when its lift beats the hold of its own scratch', went.size > 60 && off < 1e-3 && large > 1.5 * small,
+    `${went.size} scratches let one go, ${small.toFixed(2)} to ${large.toFixed(2)} cells, lift over hold within ${pct(off, 3)} of 1 (${floored} at the smallest kept)`);
+}
+
+// ---- 9. Put back ---------------------------------------------------------------
+{
+  const clock = { t: 0 }, flow = swirl(clock), f = field(1);
   f.warmth = leftWarm;
-  const run = (from) => { restartStreams(`from ${from}`); for (let i = 1; i <= 300; i++) { clock.t = from + i * dt; f.step(dt, flow, 0, 0, 0); } };
-  run(0);
+  const run = (g, from) => { restartStreams(`from ${from}`); for (let i = 1; i <= 900; i++) { clock.t = from + i * dt; g.step(dt, flow, 0, 0, 0); } };
+  run(f, 0);
   const kept = f.snapshot();
-  run(5);
+  run(f, 15);
   const once = state(f), gasOnce = Array.from(f.gas.beads).join();
-  f.restore(kept);
-  run(5);
-  check('a plate put back has the same bubbles again', state(f) === once && Array.from(f.gas.beads).join() === gasOnce && f.bubbles.length > 5, `${f.bubbles.length} bubbles, ten seconds in, ${kept.films.length / 3} films draining when it was saved`);
+  // Into a plate made afresh from other chances, so its own scratches are not already the right ones.
+  const g = field(1);
+  restartStreams('another plate');
+  g.warmth = leftWarm;
+  g.step(dt, flow, 0, 0, 0);
+  g.restore(kept);
+  run(g, 15);
+  check('a plate put back has the same bubbles again', state(g) === once && Array.from(g.gas.beads).join() === gasOnce && f.bubbles.length > 5, `${f.bubbles.length} bubbles, thirty seconds in, ${kept.films.length / 3} films draining when it was saved`);
 }
 
 const failed = checks.filter((c) => !c.ok);

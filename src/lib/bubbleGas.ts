@@ -35,17 +35,32 @@
  *   took it from, so a crowd of bubbles starves itself and a bubble that
  *   moves on into fresh liquid grows again.
  *
+ *   When it lets go. When its lift beats the surface tension round its foot
+ *   (Fritz), so a fine scratch lets go a fine bead and a coarse one a bigger
+ *   one (`beadLeaves`).
+ *
  * What the Fizz dial scales is the charge and the speed of diffusion, both
  * real quantities, one past what a dish has (`fizzSpeed`), and no law under
  * them. At zero this module is not made and not run.
  *
+ * What it is aimed at changed on 2026-12-25. The first top of the dial was
+ * matched to a filmed 1969 dish, 110 bubbles over a third of the plate, and
+ * it was there within a second. The owner's verdict on it was "too
+ * distracting", then "fewer and quieter". What pulled the eye was not the
+ * number: it was the discs. A bubble narrower than the gap between the
+ * glasses is a ball with the liquid still over and under it; one wider is a
+ * pancake from glass to glass with no dye in it at all, a white hole. At the
+ * old speed nine in ten were pancakes. So the dial now runs from a few fine
+ * beads to a scatter of them, which stay about as narrow as the gap while
+ * they cross the plate, and which come one after another.
+ *
  * The shortcuts, each a line in the plan's log for this piece: the tablet's
  * gas is fed evenly over the dish rather than from a tablet; the gas field is
  * 32 cells across, so the depleted skin on one bubble is a formula, not
- * resolved; every bead breaks loose at one size; and past a share of the
- * plate under air that goes with the dial (`COVER_FULL`) the feed is let go
- * flat, so that the liquid shows between the bubbles. A real dish keeps
- * fizzing until it froths over.
+ * resolved; how unlike each other the scratches are in rate is a chosen
+ * spread (`SITE_SHUT`); and past a share of the plate under air that goes
+ * with the dial (`COVER_FULL`) the feed is let go flat, so that the liquid
+ * shows between the bubbles. A real dish keeps fizzing until it froths over.
  */
 import { stream, type Rng } from './rng';
 import { OPEN_RIM } from './turntable';
@@ -63,32 +78,54 @@ export const GAS_SITES = 160;
 const SITE_LO = 5e-6;
 const SITE_HI = 60e-6;
 /**
- * The radius a bead breaks loose at, cells: 0.42 mm. A bead on the glass
- * lets go when its lift beats the surface tension round its foot (Fritz),
- * R = (3rσ/2Δρg)^⅓, which for these scratches is 0.30 to 0.69 mm in the oil
- * and up to 0.87 in water. One size near the middle of that stands for all,
- * and it is also the smallest pocket the field keeps (`spawn`'s floor).
+ * How much slower than an open scratch the most shut-in one feeds its bead.
+ *
+ * Scratches on real glass do not bubble in step. How fast one goes depends on
+ * how deep the gas in it sits and how narrow the way out is, and in a glass
+ * of soda neighbours differ by ten times and more: some stream, some let one
+ * go now and then. With every scratch the same, all those that woke together
+ * filled together and let go in the same second, and the plate went from
+ * empty to full at once. Each takes a share of the open rate between this and
+ * 1, spread evenly in log as the mouths are. That they differ is measured;
+ * that the spread is this wide on a light-show dish is my own figure, chosen
+ * because it is what makes the bubbles come one after another.
  */
-export const BEAD_CELLS = 0.4;
+const SITE_SHUT = 0.03;
+/**
+ * The smallest a bead may be when it leaves, cells: 0.33 mm. Under this a
+ * bubble is about a pixel of the plate and reads as noise in the liquid.
+ */
+export const BEAD_FLOOR = 0.32;
+/** What a litre of the liquid weighs over the gas in it, newtons a cubic metre: buoyancy on a bead, for an oil of 900 kg/m³. */
+const LIFT = 900 * 9.81;
+/**
+ * The radius a bead breaks loose at, cells of `m` metres. A bead on the glass
+ * lets go when its lift beats the surface tension round its foot (Fritz):
+ * R = (3rσ/2Δρg)^⅓, r the scratch's mouth. Over these scratches that is 0.30
+ * to 0.69 mm in the oil and up to 0.87 in water. One middle size, 0.42 mm,
+ * stood for all of them at first, and a plate of new beads looked stamped out.
+ */
+export const beadLeaves = (mouth: number, sigma: number, m: number): number =>
+  Math.max(BEAD_FLOOR, Math.cbrt((3 * mouth * sigma) / (2 * LIFT)) / m);
 /** The pressure on the dish, pascals: a room's. */
 const P0 = 101325;
 /**
  * Most bubbles on the plate while beads are still let go: the rest of the
- * field's 128 stays free for the music and the straw. A filmed light-show
- * dish of 1969 has 119 bodies and up on it at once, so this is the most the
- * field can spare.
+ * field's 128 stays free for the music and the straw. It was 110, for a filmed
+ * 1969 dish with 119 bodies on it; the owner asked for fewer, and at 60 there
+ * is a bubble's worth of clear liquid several times over between any two.
  */
-export const FIZZ_BUBBLES = 110;
+export const FIZZ_BUBBLES = 60;
 /**
  * The share of the grid under air at which the feed is gone at the top of
- * the dial. It was `spawn`'s sixth, which left a dish at full fizz with 14%
- * of its disc under bubbles. Measured from film, the bodies of a real 1969
- * light-show dish cover 38% of it, the largest spans 10 to 28% of its width
- * and the 90th percentile is 3 to 7 times as wide as the 10th. At 0.42 the
- * top of the dial settles at 35 to 37% with that mix of sizes, and the
- * middle, which its slower feed holds well under this, moves little.
+ * the dial. It was 0.42, which matched the 38% a filmed 1969 dish has under
+ * its bodies, and that is what the owner found too much. At 0.02 a full plate
+ * of 60 beads has room to grow to about the gap's own width and there the
+ * liquid goes flat under them: they stay balls with colour behind them rather
+ * than spreading into clear discs. What it comes to on the plate is held by
+ * `npm run bubblefizz` (under 1.1% covered after two minutes, at any setting).
  */
-export const COVER_FULL = 0.42;
+export const COVER_FULL = 0.02;
 /** How far out from its rim a bubble reads the liquid it draws on, cells. */
 const REACH = 2;
 
@@ -120,37 +157,41 @@ const unit = (v: number | undefined): number => (Number.isFinite(v) ? Math.max(0
  * room's temperature lets it keep. 0.4 at the top, where soda just poured is
  * 3 or more, and on purpose: the lower the charge, the more the lamp's own
  * 0.33 (oil, 20 K warmer) decides where the bubbles come, which is the thing
- * to see. It starts at 0.08 rather than nothing, because at 0.02 a dish with
- * no lamp heat never bubbled at all in two minutes and the bottom of the
- * dial read as broken.
+ * to see. It starts at 0.14, enough that the bottom of the dial bubbles in
+ * about twenty seconds where the lamp has warmed the liquid. A cold dish at
+ * the very bottom does not bubble at all, as a cold flat soda does not.
  */
 export const fizzCharge = (v: number | undefined): number => {
   const x = unit(v);
-  return x > 0 ? 0.08 + 0.32 * x : 0;
+  return x > 0 ? 0.14 + 0.26 * x : 0;
 };
 
 /**
  * How many times faster than nature the gas crosses the liquid. Real carbon
  * dioxide would take hours to grow a millimetre bead in the default oil, and
- * the flow carries a bubble to the rim in 5 to 30 seconds: 3,000 times at
- * the bottom of the dial and 200,000 at the top. The bottom is as high as
- * that so that the few bubbles a low dial lets go are seen to grow; at 280
- * they stayed specks under half a millimetre and read as dust. What the dial
- * comes to on the plate is held by `npm run bubblefizz`.
+ * the flow carries a bubble to the rim in 5 to 30 seconds, so some hurry is
+ * needed: 160 times at the bottom of the dial and 200 at the top.
+ *
+ * It was 3,000 to 200,000. That is what made the white discs: at the top a
+ * bubble was wider than the gap before it had moved, and every scratch that
+ * could wake had let go within the first second. At this speed a bead takes
+ * ten seconds or so to fill, and the bubble it becomes gains a few tenths of
+ * a millimetre on its way out. The dial barely moves it, on purpose: how many
+ * bubbles there are goes with the charge, which is the dish's own way of
+ * having more, and turning the speed up only makes them bigger.
  */
 export const fizzSpeed = (v: number | undefined): number => {
   const x = unit(v);
-  return x > 0 ? Math.pow(10, 3.4 + 1.9 * x) : 0;
+  return x > 0 ? Math.pow(10, 2.2 + 0.1 * x) : 0;
 };
 
 /**
  * The most bubbles on the plate at this Fizz while beads are still let go.
  * With one ceiling for the whole dial the plate filled to it at every
- * setting, and a low dial was a hundred specks sharing what little gas there was.
- * Fewer of them each get more of it and grow. In a real dish that number is
+ * setting, and a low dial was as crowded as a high one. In a real dish that number is
  * how many scratches are awake; holding it by a count is a shortcut.
  */
-export const fizzRoom = (v: number | undefined): number => Math.round(24 + (FIZZ_BUBBLES - 24) * unit(v));
+export const fizzRoom = (v: number | undefined): number => Math.round(12 + (FIZZ_BUBBLES - 12) * unit(v));
 
 /** The feed's time to bring the liquid back to its charge, seconds: three minutes at the bottom of the dial, three seconds at the top. */
 const feedSeconds = (x: number): number => 4 / ((0.1 + x) * (0.1 + x));
@@ -179,20 +220,25 @@ function airColumn(r: number, rho: number): number {
 export class BubbleGas {
   /**
    * The gas dissolved in each coarse cell, as its excess over what a room's
-   * temperature lets the liquid hold: 0 just full, −1 none at all.
+   * temperature lets the liquid hold: 0 just full, −1 none at all. In double
+   * precision, because each step moves so little: in single, the rounding of
+   * 3600 steps left up to 0.28% of what the bubbles had taken unaccounted for
+   * in a minute, and in double it is a few parts in a hundred thousand million.
    */
-  private gas = new Float32Array(CELLS);
-  private next = new Float32Array(CELLS);
+  private gas = new Float64Array(CELLS);
+  private next = new Float64Array(CELLS);
   /** 1 where the coarse cell's middle is on the dish. */
   private readonly wet = new Uint8Array(CELLS);
   /** What each cell holds at its own warmth, over what it holds at a room's. */
-  private readonly holds = new Float32Array(CELLS);
+  private readonly holds = new Float64Array(CELLS);
   private readonly siteX = new Float32Array(GAS_SITES);
   private readonly siteY = new Float32Array(GAS_SITES);
   /** Each scratch's mouth, metres. */
   private readonly siteR = new Float32Array(GAS_SITES);
   /** The bead growing on each, cells of radius; 0 a scratch with nothing out of it yet. */
   private readonly bead = new Float32Array(GAS_SITES);
+  /** How freely each feeds its bead, as a share of an open one (`SITE_SHUT`). */
+  private readonly siteOpen = new Float32Array(GAS_SITES);
   private readonly vel: [number, number] = [0.5, 0.5];
   /** What crosses each cell's upper wall in a step, as a share of a cell, for the row being carried. */
   private readonly wallY = new Float32Array(GAS_SIDE);
@@ -223,6 +269,8 @@ export class BubbleGas {
       this.siteY[k] = grid / 2 + Math.sin(a) * d;
       this.siteR[k] = SITE_LO * Math.pow(SITE_HI / SITE_LO, rng.float());
     }
+    // In a loop of its own, after the places and the mouths, so those are where they were for the same seed.
+    for (let k = 0; k < GAS_SITES; k++) this.siteOpen[k] = Math.pow(SITE_SHUT, rng.float());
     for (let k = 0; k < 8; k++) {
       this.ringX[k] = Math.cos((k * Math.PI) / 4);
       this.ringY[k] = Math.sin((k * Math.PI) / 4);
@@ -263,7 +311,7 @@ export class BubbleGas {
   snapshot() {
     return {
       gas: this.gas.slice(), bead: this.bead.slice(),
-      siteX: this.siteX.slice(), siteY: this.siteY.slice(), siteR: this.siteR.slice(),
+      siteX: this.siteX.slice(), siteY: this.siteY.slice(), siteR: this.siteR.slice(), siteOpen: this.siteOpen.slice(),
       supplied: this.supplied, given: this.given, carried: this.carried, born: this.born,
     };
   }
@@ -274,6 +322,7 @@ export class BubbleGas {
     this.siteX.set(s.siteX);
     this.siteY.set(s.siteY);
     this.siteR.set(s.siteR);
+    this.siteOpen.set(s.siteOpen);
     this.supplied = s.supplied;
     this.given = s.given;
     this.carried = s.carried;
@@ -455,18 +504,19 @@ export class BubbleGas {
       const mouth = this.siteR[n];
       const past = (1 + g[c]) / holds[c] - 1;
       const seed = mouth / m;
+      const leaves = beadLeaves(mouth, liquid.sigma, m);
       let r = bead[n];
       if (r <= seed) {
         if (past * P0 <= (2 * liquid.sigma) / mouth) continue;
         // The gas already in the scratch: far too little to count.
         r = seed;
       }
-      if (r < BEAD_CELLS) {
+      if (r < leaves) {
         const over = (2 * liquid.sigma) / (r * m * P0);
         const drive = past - over;
         const was = bead[n] > 0 ? airColumn(bead[n], rho) : 0;
-        r = Math.sqrt(Math.max(seed * seed, r * r + (2 * d * liquid.beta * holds[c] * drive * dt) / (m * m)));
-        if (r > BEAD_CELLS) r = BEAD_CELLS;
+        r = Math.sqrt(Math.max(seed * seed, r * r + (2 * d * this.siteOpen[n] * liquid.beta * holds[c] * drive * dt) / (m * m)));
+        if (r > leaves) r = leaves;
         let took = airColumn(r, rho) - was;
         // Held to a quarter of what its cell has to give, as the bubbles are.
         const most = 0.25 * Math.max(0, drive) * holds[c] * perCell;
@@ -480,14 +530,14 @@ export class BubbleGas {
         g[c] -= took / perCell;
         given += took;
       }
-      if (r < BEAD_CELLS || bs.length >= room) continue;
+      if (r < leaves || bs.length >= room) continue;
       const sx = this.siteX[n], sy = this.siteY[n];
       let covered = false;
       for (let k = 0; k < bs.length; k++) {
-        const dx = bs[k].x - sx, dy = bs[k].y - sy, reach = bs[k].r + 2 * BEAD_CELLS;
+        const dx = bs[k].x - sx, dy = bs[k].y - sy, reach = bs[k].r + 2 * leaves;
         if (dx * dx + dy * dy < reach * reach) { covered = true; break; }
       }
-      if (covered || !host.release(sx, sy, BEAD_CELLS)) continue;
+      if (covered || !host.release(sx, sy, leaves)) continue;
       bead[n] = 0;
       this.born++;
     }
