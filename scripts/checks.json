@@ -3121,6 +3121,26 @@
       ]
     },
     {
+      "name": "A small bubble by a drop's edge leaves the liquid beside it alone",
+      "shard": "lab52",
+      "run": "npm run bubblebeside",
+      "minutes": 8,
+      "why": [
+        "The films of Fizz at 0.5 and 1 of 2026-12-26 (PLAN 38h-16cj,",
+        "scripts/bubblebeside.mjs): small bright blocky smears in white, pink or",
+        "orange beside the smallest bubbles. The band pastHole fills outside a",
+        "rim was three texels wide whatever the bubble, so a bubble too small to",
+        "leave a hole in the grid painted the drop up to six texels away beside",
+        "itself. Eighteen bubbles of 0.5, 0.7 and 1 cell along an oil body's edge:",
+        "under a cell the band must add nothing beside any of them, at one cell it",
+        "smears at most 0.6 of what it did (a cut, not a cure), and bubbles from",
+        "0.7 to 2.5 cells in one body must show no ring. Two labs must each fail",
+        "a line: the whole band for every bubble, and no band. It does not cover",
+        "bubbles of 1.2 cells and up by a colour edge, which still smear.",
+        "In lab52, the lightest of the labs."
+      ]
+    },
+    {
       "name": "A projected bubble's light is its meniscus traced",
       "shard": "lab30",
       "run": "npm run bubbleoptics",
