@@ -256,6 +256,14 @@
   "learnable": true,
   "help": "How much dyed liquid a bubble leaves on the glass, so its white middle takes the color round it. Past 0.7, more than a real one leaves."
  },
+ "bubbleWobble": {
+  "label": "Bubble Wobble",
+  "min": 0,
+  "max": 1,
+  "section": "texture",
+  "learnable": true,
+  "help": "How hard merging and popping bubbles push the liquid. Off, no splash. Halfway, its real weight. Up, they ring past nature."
+ },
  "bubbles": {
   "label": "Bubbles",
   "min": 0,

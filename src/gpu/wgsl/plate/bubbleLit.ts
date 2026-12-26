@@ -26,7 +26,7 @@ export const LANDED_WHOLE = 0.0003;
 export const BUBBLE_LIT_WGSL = /* wgsl */ `
 /** The landed light's side in texels, 0 when the bubbles' list carries none. */
 fn landedSide() -> i32 {
-  let room = i32(arrayLength(&airGeo) / (2u + AIR_GEO_NBR_VEC4S)) - ${AIR_CAPACITY};
+  let room = i32(arrayLength(&airGeo) / (3u + AIR_GEO_NBR_VEC4S)) - ${AIR_CAPACITY};
   if (room <= 0) { return 0; }
   return i32(round(sqrt(f32(room) * 8.0)));
 }

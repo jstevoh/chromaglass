@@ -2,6 +2,7 @@
   The made-up inputs `npm run halves` draws the display and its two halves with (scripts/wgsl-split.ts), and which of the
   display's paths each set opens.
 */
+import { AIR_GEO_VEC4S } from '../src/gpu/wgsl/bubbleShape';
 import { PLATE_LAYOUT } from '../src/gpu/wgsl/plateFields';
 
 /** The picture's side in pixels. Even, so the 2 by 2 blocks a derivative is taken over are whole; small, because software WebGPU draws every pixel of a 90 KB function on a few cores. */
@@ -168,9 +169,9 @@ export class Inputs {
     const seed = 100 + b.binding * 2 + this.seed;
     let made: GPUBindingResource;
     if (this.hand.bubble && b.name === 'airGeo') {
-      // Bubble nought (the list's first two vec4s): centre, radius, there; then a rim a little out of round. No neighbours, so no wall.
+      // Bubble nought (the list's first two vec4s): centre, radius, there; then a rim a little out of round. No neighbours, so no wall, and no stretch: both parts of the list past the discs are zeros.
       const list = new Float32Array(this.floats(INPUT_ELEMENTS * 4, seed));
-      list.fill(0, INPUT_ELEMENTS / 2 * 4);
+      list.fill(0, Math.floor(INPUT_ELEMENTS / AIR_GEO_VEC4S) * 2 * 4);
       list.set([0.5, 0.5, 0.3, 1, 0.2, 3, 1, 0.5]);
       made = this.buffer(GPUBufferUsage.STORAGE, list.buffer);
     } else if (this.hand.bubble && b.name === 'air0') {

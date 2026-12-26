@@ -9760,6 +9760,26 @@
       ]
     },
     {
+      "name": "A merge and a pop carry the liquid",
+      "shard": "lab51",
+      "run": "npm run bubblewobble",
+      "minutes": 3,
+      "timeout": 12,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "PLAN 38h-16ax, 38h-16ay (scripts/bubblewobble.mjs). A joined pair became a disc in one step and",
+        "a popped pocket's air was gone in one, so neither moved the liquid past a single jolt. The app's",
+        "own pocket field is stepped into the lab's solver and the flow read every step on a ring about",
+        "it: a still pocket moves nothing; a merged one draws the liquid in along its length for eight",
+        "steps (0.47 mm after the join; the disc 0.089); at the top of Bubble Wobble it passes round and",
+        "the flow turns; a pop with no weight takes in the air that left (0.68 mm of 0.68), at nature it",
+        "heaves back out at 4.7 mm/s, and with no pile laid it does not. 2 min 40 s on SwiftShader, in",
+        "lab51 (8 of PART_ROOM's 18)."
+      ]
+    },
+    {
       "name": "A crowd of bubbles does not shove the liquid when the plate changes grid",
       "shard": "lab48",
       "run": "npm run bubblemove",

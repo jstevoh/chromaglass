@@ -85,6 +85,37 @@ fn rimAt(theta: f32, rim: vec4f) -> f32 {
   let len = 1.0 + 0.25 * sin(theta + ph * 2.3) + 0.20 * sin(2.0 * theta + ph * 1.7);
   return sqrt(max(0.05, 1.0 + f * 2.0 * FINGER_REACH * (lobe * len - 63.0 / 256.0)));
 }
+
+/*
+  How far a stretched pocket's rim stands out in the direction u (a unit
+  vector), in units of the radius of the round pocket it would settle to.
+
+  shape is the pocket's stretch as the list packs it: a vector along its long
+  axis, as long as the share by which that half-axis passes the round radius
+  (Bubble.sx, sy in lib/bubbles.ts). So its half-axes are 1 + s and
+  1 / (1 + s), and the area, which is the air it holds over the gap, is the
+  round one's whatever s is.
+
+  This was worked out on the CPU, handed to the plate, and read by no shader:
+  two pockets that met were two discs in one frame and one round disc in the
+  next, and the pocket that a flow draws out was drawn round (38h-16ax). It
+  is a factor on the rim and not a change to the point for a reason. The
+  field, the plate's lens and the walls between pockets all read a point as
+  its offset over the rim at its own angle, so a rim that stands further out
+  in one direction carries every one of them there, and none of the optics
+  laws has to know that a pocket can be anything but round.
+
+  A round pocket returns 1 exactly, not a number close to it, so a plate with
+  no stretched pocket on it is the same to the byte as it was.
+*/
+fn stretchAt(u: vec2f, shape: vec2f) -> f32 {
+  let s = length(shape);
+  if (s < 1e-6) { return 1.0; }
+  let c = dot(u, shape) / s;
+  let c2 = min(c * c, 1.0);
+  let l = (1.0 + s) * (1.0 + s);
+  return 1.0 / sqrt(c2 / l + (1.0 - c2) * l);
+}
 `;
 
 /** What the splat is told. Kept flat: four floats, one binding. */
@@ -103,6 +134,8 @@ ${AIR_RIM_WGSL}
 @group(0) @binding(1) var<storage, read> discs: array<vec4f>;
 /** Each disc's rim: how far it has broken into fingers (0 round), how many, and their phase. */
 @group(0) @binding(2) var<storage, read> fingers: array<vec4f>;
+/** Each disc's stretch (stretchAt, in AIR_RIM_WGSL above): x, y, 0, 0, y down as the list is. */
+@group(0) @binding(3) var<storage, read> shapes: array<vec4f>;
 
 struct VOut {
   @builtin(position) pos: vec4f,
@@ -119,6 +152,8 @@ struct VOut {
   @location(3) @interpolate(flat) index: f32,
   /** How much of a pancake's radius its meniscus takes (chordRim, lib/airChord.ts); 1 for a ball. */
   @location(4) @interpolate(flat) wall: f32,
+  /** Its stretch, y up, as local is. */
+  @location(5) @interpolate(flat) shape: vec2f,
 };
 
 /** The share of the column a pocket packed at share fills at t of its radius (airChord, lib/airChord.ts), its wall x of that radius. */
@@ -159,13 +194,15 @@ fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
   // Flipping the centre rather than the corner keeps the disc round.
   let centre = vec2f(d.x * 2.0 - 1.0, 1.0 - d.y * 2.0);
   let f = fingers[i];
-  // The quad reaches as far as the longest finger can, and the skirt past it.
-  let reach = sqrt(1.0 + clamp(f.x, 0.0, 1.0) * 2.0 * FINGER_REACH * 1.25) + AIR_SKIRT / (max(A.grid, 1.0) * max(d.z, 1e-6));
+  let sh = shapes[i].xy;
+  // The quad reaches as far as the longest finger can on the long axis, and the skirt past it.
+  let reach = sqrt(1.0 + clamp(f.x, 0.0, 1.0) * 2.0 * FINGER_REACH * 1.25) * (1.0 + length(sh)) + AIR_SKIRT / (max(A.grid, 1.0) * max(d.z, 1e-6));
   var o: VOut;
   o.pos = vec4f(centre + corner * (d.z * 2.0 * reach), 0.0, 1.0);
   o.local = corner * reach;
   o.amt = share;
   o.rim = f;
+  o.shape = vec2f(sh.x, -sh.y);
   /*
     Its number in the list, and nothing else: its size, film and the number
     its clarity is drawn from were packed here in sixteen, sixteen and eight
@@ -182,7 +219,7 @@ fn fs(in: VOut) -> @location(0) vec4f {
   // A texel, in units of this bubble's radius (before anything is discarded).
   let px = fwidth(in.local.x);
   let r = length(in.local);
-  let edge = rimAt(atan2(in.local.y, in.local.x), in.rim);
+  let edge = rimAt(atan2(in.local.y, in.local.x), in.rim) * stretchAt(in.local / max(r, 1e-6), in.shape);
   // Past the skirt, nothing.
   if (r > edge + AIR_SKIRT * px) { discard; }
   /*

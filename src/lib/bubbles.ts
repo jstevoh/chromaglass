@@ -24,6 +24,7 @@ import { stream, type Rng } from './rng';
 import { DISH_METRES, DISH_REST_GAP, DISH_GAP_METRES, DISH_GAP_FIELD_METRES, DISH_GAP_RANGE, OPEN_RIM, carrierViscosity, thicknessViscosity } from './turntable';
 import { plateSin } from './plateRock';
 import { hypot } from './hypot';
+import { closes as leavesHole, MOST_CLOSES, openClose, stepCloses, type BubbleClose, type CloseLiquid } from './bubbleClose';
 import type { PouredLiquid, SpeciesSnapshot } from './bubbleLiquid';
 import { BubbleGas, OIL_CO2, WATER_CO2, type BubbleGasHost } from './bubbleGas';
 import {
@@ -36,6 +37,7 @@ import {
   type BubbleStepHost,
   type VelocitySampler,
 } from './bubbleStep';
+import { stepBubbleRings } from './bubbleRing';
 import { driftFactor, raftFilmLife, stepBubbleDrift } from './bubbleDrift';
 
 export { DISH_METRES, DISH_REST_GAP };
@@ -56,6 +58,8 @@ export interface Bubble {
   film: number;
   /** Open to the air at the rim and emptying (see `step`). */
   venting?: boolean;
+  /** How big it was when it opened to the air: how wide the liquid heaps where it has emptied. */
+  popR?: number;
   /**
    * Fingering: how far the rim has broken into fingers (0 round, 1 the
    * fingers as long as the radius), how many there are, and where they sit.
@@ -71,6 +75,15 @@ export interface Bubble {
   straw?: boolean;
   /** On the end of the straw this step: held there and growing. */
   held?: boolean;
+  /** The stretch the flow would hold it at, as (sx, sy); `stepBubbleMotions` writes it, `stepBubbleRings` moves (sx, sy) toward it. */
+  ringX: number;
+  ringY: number;
+  /** Its liquid's pull and drag on the outline, 1/s² and 1/s (lib/bubbleRing.ts); 0 until its first step. */
+  ringPull: number;
+  ringDrag: number;
+  /** How fast the outline is changing, per second, in lib/bubbleRing.ts's doubled-angle pair. */
+  ringVX: number;
+  ringVY: number;
   /** Came out of the liquid itself (Fizz, lib/bubbleGas.ts): all gas the liquid knows, so it can go back in. */
   born?: boolean;
 }
@@ -169,6 +182,21 @@ export function meltFactor(v: number | undefined): number {
   return x > 0 ? MELT_FLOOR * Math.pow(10, MELT_DECADES * x) : 1;
 }
 
+/** How far past nature Bubble Wobble goes, as the moving liquid's mass: 16 times, four times the ring. */
+export const WOBBLE_MOST = 16;
+
+/**
+ * The Bubble Wobble dial (0–1) as the factor on the mass of the liquid a
+ * merging or a popping bubble moves (lib/bubbleRing.ts, lib/bubbleClose.ts):
+ * 0, the default, a liquid with none, which only creeps; 1 at the half, nature; then up
+ * to WOBBLE_MOST, on a log scale. The surface's pull and the liquid's drag
+ * are untouched, so past nature it is a heavier liquid of the same thickness.
+ */
+export function wobbleFactor(v: number | undefined): number {
+  const x = Number.isFinite(v) ? Math.max(0, Math.min(1, v as number)) : 0;
+  return x <= 0.5 ? 2 * x : Math.pow(WOBBLE_MOST, 2 * x - 1);
+}
+
 /**
  * The film's range in the packed byte, as a fraction of the gap: from Ca
  * 1e-6 (a pocket all but still) to Ca 1e-2 (one carried by a hard push), a
@@ -205,6 +233,9 @@ export class BubbleField {
   private strawBubble: Bubble | null = null;
   /** Things that happened this step, for the show to react to (the liquid closing into a pocket that left). */
   readonly events: BubbleEvent[] = [];
+  /** Pockets whose air has gone and whose liquid is still coming in, and the heaps it leaves (lib/bubbleClose.ts). */
+  readonly closing: BubbleClose[] = [];
+  private readonly closeLiquid: CloseLiquid = { mu: 0, sigma: 0, rho: 0, gap: 0, dish: 0, cell: 0 };
   private nextId = 1;
 
   /** The liquid's dynamic viscosity μ, Pa·s. */
@@ -241,6 +272,13 @@ export class BubbleField {
    * underneath changing: the Bubble Melt dial, by `meltFactor` (PLAN 38b-2).
    */
   dissolve = 1;
+  /**
+   * How much of its own weight the liquid round a bubble is felt to have
+   * when the outline moves: 1 is nature, 0 the weightless creeping law, and
+   * the Bubble Wobble dial goes past 1 (`wobbleFactor`, lib/bubbleRing.ts).
+   * A bare field is nature's; the plate's is the dial's, which rests at 0.
+   */
+  wobble = 1;
   /**
    * The Bubble Drift and Bubble Raft dials as factors on their forces (0 off,
    * 1 nature) and the raft's factor on how long a film between two lasts
@@ -283,6 +321,10 @@ export class BubbleField {
       this.events.push({ kind: 'split', x: b.x, y: b.y, r: b.r });
       this.bubbles.splice(index, 1, this.half(b, ux * r2, uy * r2), this.half(b, -ux * r2, -uy * r2));
     },
+    vented: (b, rate) => {
+      const r = b.popR ?? 0;
+      if (leavesHole(r)) this.shut({ b, area: 0, q: 0, r0: r * this.cellMetres, vol: 0, dvol: rate * this.gapMetres });
+    },
     adoptStraw: (into, from) => {
       into.straw = true;
       into.held = from.held;
@@ -315,11 +357,12 @@ export class BubbleField {
    * surface tension and how much air it dissolves. Bubble Melt scales how
    * fast that air leaves it.
    */
-  liquid(s: { thinGap?: number; gapThickness?: number; viscosity?: string; bubbleMelt?: number; bubbleDrift?: number; bubbleRaft?: number; bubbleFizz?: number }): void {
+  liquid(s: { thinGap?: number; gapThickness?: number; viscosity?: string; bubbleMelt?: number; bubbleWobble?: number; bubbleDrift?: number; bubbleRaft?: number; bubbleFizz?: number }): void {
     this.dissolve = meltFactor(s.bubbleMelt);
     this.driftForce = driftFactor(s.bubbleDrift);
     this.raftForce = driftFactor(s.bubbleRaft);
     this.filmLife = raftFilmLife(s.bubbleRaft);
+    this.wobble = wobbleFactor(s.bubbleWobble);
     this.fizz = Number.isFinite(s.bubbleFizz) ? Math.max(0, Math.min(1, s.bubbleFizz!)) : 0;
     const co2 = s.viscosity === 'thin' ? WATER_CO2 : OIL_CO2;
     this.gasBeta = co2.beta;
@@ -335,6 +378,7 @@ export class BubbleField {
 
   clear(): void {
     this.bubbles.length = 0;
+    this.closing.length = 0;
     this.events.length = 0;
     this.strawBubble = null;
     this.scratch.mergeEventsUsed = 0;
@@ -357,6 +401,8 @@ export class BubbleField {
       liquidRho: this.liquidRho,
       liquidOstwald: this.liquidOstwald,
       dissolve: this.dissolve,
+      wobble: this.wobble,
+      closing: this.closing.map((c) => ({ ...c, b: { ...c.b } })),
       // How far the film between each touching pair has drained. Left out, a
       // plate put back started every film again and its pairs merged late:
       // from the first one on it was a different plate.
@@ -380,6 +426,9 @@ export class BubbleField {
     this.liquidRho = s.liquidRho;
     this.liquidOstwald = s.liquidOstwald;
     this.dissolve = s.dissolve;
+    this.wobble = s.wobble;
+    this.closing.length = 0;
+    for (const c of s.closing) this.closing.push({ ...c, b: { ...c.b } });
     // A state saved with no fizz (or before there was any) goes back to none.
     if (s.gas) (this.gas ??= new BubbleGas(this.grid)).restore(s.gas);
     else this.gas = null;
@@ -423,6 +472,7 @@ export class BubbleField {
       b.r *= rScale;
       b.inject *= scale;
     }
+    for (let i = 0; i < this.closing.length; i++) this.closing[i].area *= scale;
     this.areaGap = gap;
   }
 
@@ -438,6 +488,7 @@ export class BubbleField {
       x, y, r, age: 0, inject: 0,
       sx: 0, sy: 0, film: 0,
       fing: 0, lobes: 8 + this.rng.int(7), fph: this.rng.angle(),
+      ringX: 0, ringY: 0, ringPull: 0, ringDrag: 0, ringVX: 0, ringVY: 0,
     };
   }
 
@@ -648,7 +699,18 @@ export class BubbleField {
       // (Culick), and a pocket between glasses has no film to retract.
       this.events.push({ kind: 'pop', x: b.x, y: b.y, r: b.r });
       bs.splice(i, 1);
+      if (leavesHole(b.r)) this.shut(openClose(b, this.cellMetres, Math.PI * (b.r * this.cellMetres) ** 2, 0, b.r));
     }
+  }
+
+  /** Cells across the dish, and the metres in one. */
+  get cells(): number { return this.grid; }
+  get cellMetres(): number { return this.dishMetres / this.grid; }
+
+  /** A pocket onto the closing list, the oldest let go when it is full. */
+  private shut(c: BubbleClose): void {
+    if (this.closing.length >= MOST_CLOSES) this.closing.shift();
+    this.closing.push(c);
   }
 
   /**
@@ -718,6 +780,13 @@ export class BubbleField {
     } else drift.clear();
 
     stepBubbleMotions(this.stepHost, scratch, velocity, MAX_BUBBLES);
+    if (this.closing.length > 0) {
+      const lq = this.closeLiquid;
+      lq.mu = this.liquidMu; lq.sigma = this.liquidSigma; lq.rho = this.liquidRho;
+      lq.gap = gap; lq.dish = this.dishMetres; lq.cell = m;
+      stepCloses(this.closing, dt, this.wobble, lq);
+    }
+    stepBubbleRings(bs, dt, this.wobble);
     stepBubbleMerges(this.stepHost, scratch, DRAINAGE_FILM_FACTOR * this.filmLife);
     stepBubbleCrowding(this.stepHost, scratch);
     held.length = 0;
@@ -750,8 +819,11 @@ export class BubbleField {
     const flatRho = (0.5 * this.gapMetres) / (this.dishMetres / N);
     const bow = DISH_REST_GAP * this.gapCurve * 2;
     let n = 0;
-    for (const b of this.bubbles) {
-      if (n >= MAX_BUBBLES) break;
+    // The live pockets, then the holes the popped ones are still leaving (lib/bubbleClose.ts).
+    const whole = this.bubbles.length, all = whole + this.closing.length;
+    for (let i = 0; i < all && n < MAX_BUBBLES; i++) {
+      if (i >= whole && !(this.closing[i - whole].area > 0)) continue;
+      const b = i < whole ? this.bubbles[i] : this.closing[i - whole].b;
       const o = n * 4;
       this.packed[o] = b.x / N;
       this.packed[o + 1] = b.y / N;

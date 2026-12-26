@@ -166,6 +166,15 @@ export const TextureSection = ({ c }: { c: SectionCtx }) => {
           settingKey="bubbleRaft"
         />
         <Slider
+          label="Bubble Wobble"
+          value={settings.bubbleWobble ?? 0}
+          min={0}
+          max={1.0}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ bubbleWobble: v })}
+          settingKey="bubbleWobble"
+        />
+        <Slider
           label="Layer Scale Variety"
           disabled={settingDisabledReason('layerScaleVariety', settings, { backLook: !!backLook })}
           value={settings.layerScaleVariety ?? 0.5}

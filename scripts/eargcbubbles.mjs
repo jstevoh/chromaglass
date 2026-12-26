@@ -197,8 +197,8 @@ export async function mergeHeavyBubbles({ BubbleField, makeRng, N, kbPerFrame, l
       const r = (4.5 + k * 0.5) / T_FACTOR;
       const half = Math.asin(Math.min(0.4, (r - 0.01) / ring));
       fl.bubbles.push(
-        { id: id++, x: N / 2 + Math.cos(theta - half) * ring, y: N / 2 + Math.sin(theta - half) * ring, r, age: 1, inject: 0, sx: 0, sy: 0, film: 0, fing: 0, lobes: 8, fph: 0 },
-        { id: id++, x: N / 2 + Math.cos(theta + half) * ring, y: N / 2 + Math.sin(theta + half) * ring, r, age: 1, inject: 0, sx: 0, sy: 0, film: 0, fing: 0, lobes: 8, fph: 0 },
+        { id: id++, x: N / 2 + Math.cos(theta - half) * ring, y: N / 2 + Math.sin(theta - half) * ring, r, age: 1, inject: 0, sx: 0, sy: 0, film: 0, fing: 0, lobes: 8, fph: 0, ringX: 0, ringY: 0, ringPull: 0, ringDrag: 0, ringVX: 0, ringVY: 0 },
+        { id: id++, x: N / 2 + Math.cos(theta + half) * ring, y: N / 2 + Math.sin(theta + half) * ring, r, age: 1, inject: 0, sx: 0, sy: 0, film: 0, fing: 0, lobes: 8, fph: 0, ringX: 0, ringY: 0, ringPull: 0, ringDrag: 0, ringVX: 0, ringVY: 0 },
       );
     }
     return fl;

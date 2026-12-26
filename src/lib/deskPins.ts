@@ -109,6 +109,7 @@ const SECTION_OF: Record<string, string> = {
   bubbles: 'texture',
   bubbleMelt: 'texture',
   bubbleFizz: 'texture',
+  bubbleWobble: 'texture',
   bubbleDrift: 'texture',
   bubbleRaft: 'texture',
   saturationBoost: 'look',
