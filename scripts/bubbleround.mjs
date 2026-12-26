@@ -135,7 +135,7 @@ const BUBS = [[1.5, 0.37, 0.21], [2.5, 0.63, 0.44], [4, 0.18, 0.71], [6, 0.52, 0
   rays with both on.
 */
 const INDEX_LINE = 'fn airIndex(v: f32) -> i32 {\n';
-const LAMP_LINE = '  let bulb = displayOf(lampW * lampPass(sinOut / DROP_NA));\n';
+const LAMP_LINE = '  var bulb = displayOf(lampW * lampPass(sinOut / DROP_NA));\n';
 const CONTROL = {
   name: 'field-outline',
   setup(b) {
@@ -144,7 +144,7 @@ const CONTROL = {
       const s = readFileSync(a.path, 'utf8');
       const found = s.split(LAMP_LINE).length - 1;
       if (found !== 1) throw new Error(`bubbleround: the control found ${found} of 1 "${LAMP_LINE.trim()}" in wgsl/bubbleOptics.ts`);
-      return { contents: s.replace(LAMP_LINE, '  let bulb = lampW * pupilPass(sinOut / DROP_NA, vec3f(${f(BUBBLE_BULB_FILL)}));\n'), loader: 'ts' };
+      return { contents: s.replace(LAMP_LINE, '  var bulb = lampW * pupilPass(sinOut / DROP_NA, vec3f(${f(BUBBLE_BULB_FILL)}));\n'), loader: 'ts' };
     });
     b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]bubbleShape\.ts$/ }, async (a) => {
       const { readFileSync } = await import('node:fs');
