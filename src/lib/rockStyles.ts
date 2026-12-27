@@ -156,9 +156,10 @@ export function hearSong(rock: RockHand, shape: Readonly<SongShapeState>, bar: R
   const crossed = known && (rock.into ?? -1) - into > 0.5;
   rock.into = into;
   rock.period = known ? bar.period : 0;
-  // How far round the bar it is, and how much of the bar that is good for: four beats, two (which half, not which), or one.
+  // How far round the bar it is, and how much of the bar that is good for: all its beats, two (which half, not which), or one.
   const base = bar.place ?? bar.half;
-  rock.barBeats = !known ? 0 : bar.place !== null ? 4 : bar.half !== null ? 2 : 1;
+  rock.barBeats = !known ? 0 : bar.place !== null ? bar.beats : bar.half !== null ? 2 : 1;
+  rock.barOf = bar.beats;
   if (base !== null) beats += base;
   rock.barAt = known ? beats - rock.barBeats * Math.floor(beats / rock.barBeats) : 0;
 
@@ -238,8 +239,9 @@ export function stepRound(rock: RockHand, dt: number): void {
   rock.high = (rock.high ?? 0) + (rock.rising - (rock.high ?? 0)) * k;
   if (want === 0 && rock.high < 1e-4) { rock.high = 0; rock.rising = 0; rock.x = 0; rock.y = 0; rock.vx = 0; rock.vy = 0; return; }
 
-  // A bar is a turn for a swirl and half a one for a sway, which goes twice as fast in a build.
-  const perBeat = (Math.PI / 2) * (sway ? (rock.tight ? 1 : 0.5) : 1);
+  // A bar is a turn for a swirl and half a one for a sway, which goes twice as fast in a build. In a waltz that is three beats (PLAN 57-33).
+  const bar = rock.barOf ?? 4;
+  const perBeat = ((2 * Math.PI) / bar) * (sway ? (rock.tight ? 1 : 0.5) : 1);
   let angle = (rock.angle ?? 0) + (perBeat * dt) / b;
   if (rock.barBeats && rock.barBeats > 0) {
     // The bar's place repeats every `span` of angle: a beat's worth while only the beat is known, a whole bar's (or a turn) when the one is.
@@ -250,7 +252,7 @@ export function stepRound(rock: RockHand, dt: number): void {
     angle += Math.max(-most, Math.min(most, err * (1 - Math.exp(-dt / b))));
   }
   rock.angle = angle % (4 * Math.PI);
-  if (sway && !rock.tight) rock.phase += (SWAY_TURN * dt) / (4 * b);
+  if (sway && !rock.tight) rock.phase += (SWAY_TURN * dt) / (bar * b);
 
   const along = rock.high * Math.cos(rock.angle);
   const x = sway ? along * Math.cos(rock.phase) : along;

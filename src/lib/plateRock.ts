@@ -66,8 +66,8 @@ export type RockHand = {
    * song is heard, and the hand is then the bar's alone.
    */
   style?: RockStyle; size?: number; tight?: boolean; wound?: number; buildAt?: number; buildFrom?: number; dropAt?: number | null; dropDue?: boolean;
-  /** The grid as last heard: how far into the beat (0 to 1, −1 unknown), its period, and how far round how many beats of the bar. */
-  into?: number; period?: number; barAt?: number; barBeats?: number;
+  /** The grid as last heard: how far into the beat (0 to 1, −1 unknown), its period, how far round how many beats of the bar are known, and how many a whole bar has. */
+  into?: number; period?: number; barAt?: number; barBeats?: number; barOf?: number;
   /** A sway's or a swirl's lean: its angle, its height now and the lag behind it, and which of the two it is while it is let down. */
   angle?: number; high?: number; rising?: number; going?: RockStyle;
   /** The stroke under way is a drop's throw: no counter-tip after it. */
@@ -189,9 +189,10 @@ const ROCK_MAX_ANGLE = (70 * Math.PI) / 180;
 /**
  * A kick: the hand tips the dish on the strong beats and paces a two-beat
  * alternating rock-and-return by `BarGrid`'s beat period. `place` is the
- * kick's place in the bar (`BarGrid.placeAt`: 0 the one, 2 three, STRONG_BEAT
- * one or three, null where the grid is unsure) and `beat` the grid's beat
- * period in seconds (0 unknown). Whether it leant.
+ * kick's place in the bar, counted from the beat the song lands hardest on
+ * (`BarGrid.weighAt`: 0 that beat, 2 the other strong one, STRONG_BEAT one or
+ * the other, null where the grid is unsure) and `beat` the grid's beat period
+ * in seconds (0 unknown). Whether it leant.
  */
 export function kickRock(rock: RockHand, bass01: number, accent: number, place: number | null = null, beat = 0): boolean {
   const b = beat > 0 && Number.isFinite(beat) ? beat : ROCK_BEAT_GUESS;

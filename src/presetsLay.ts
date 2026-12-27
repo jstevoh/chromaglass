@@ -1,3 +1,4 @@
+import { layWindblown } from './presetsPaint';
 import { DEFAULT_SETTINGS } from './types';
 import type { Preset } from './presets';
 import { layMoireLooks } from './presetsMoire';
@@ -74,6 +75,7 @@ export function layLooks(presets: Preset[]): void {
   layOuzoLooks(presets);
   layGardenLooks(presets);
   layTideLooks(presets);
+  layWindblown(presets);
   layLightOnGlass(presets);
   // On hold (lib/vortexHold.ts, PLAN 56-1k): not laid, so nothing offers it.
   if (!VORTEX_ON_HOLD) layVortexLooks(presets);

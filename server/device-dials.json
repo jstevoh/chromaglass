@@ -16,6 +16,7 @@
  "birefringence": {"min":0,"max":1},
  "bloom": {"min":0,"max":1},
  "boundaryContrast": {"min":0,"max":1},
+ "brushwork": {"min":0,"max":1},
  "bubbleDrift": {"min":0,"max":1},
  "bubbleFizz": {"min":0,"max":1},
  "bubbleGlow": {"min":0,"max":1},
@@ -252,6 +253,7 @@
  "shearThinning": {"min":0,"max":1},
  "sideLight": {"min":0,"max":1},
  "sideLightAngle": {"min":0,"max":360},
+ "sideLightGel": {"min":0,"max":1},
  "sideLightHue": {"min":0,"max":360},
  "slitAt": {"min":0,"max":1},
  "slitFlash": {"min":0,"max":1},
@@ -326,5 +328,7 @@
  "vortexSpeed": {"min":0.5,"max":2},
  "vorticityConfinement": {"min":0,"max":2},
  "waterGlass": {"min":0,"max":1},
- "waxGlow": {"min":0,"max":1}
+ "waxGlow": {"min":0,"max":1},
+ "wind": {"min":0,"max":1},
+ "windFlutter": {"min":0,"max":1}
 }

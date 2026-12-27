@@ -151,7 +151,7 @@
   "max": 1,
   "section": "show",
   "learnable": true,
-  "help": "Lets the press and the tip follow the bar: the one hits hardest, three lighter, the rest let go."
+  "help": "Lets the press and the tip follow the bar: hardest where the song lands heaviest, the rest lighter or let go."
  },
  "beatLead": {
   "label": "Beat Lead (ms)",
@@ -207,6 +207,14 @@
   "section": "texture",
   "learnable": true,
   "help": "How strongly edges show with Projector Focus off 50%, from half way up on one layer, and the back plate's rim with 2 Layers."
+ },
+ "brushwork": {
+  "label": "Brushwork",
+  "min": 0,
+  "max": 1,
+  "section": "squish",
+  "learnable": true,
+  "help": "How often a fresh stroke of the look's own colors is painted over the plate, so the paint keeps its marks and never muddies."
  },
  "bubbleDrift": {
   "label": "Bubble Drift",
@@ -2621,6 +2629,14 @@
   "learnable": true,
   "help": "Where round the dish the side lamp stands, in degrees from the right."
  },
+ "sideLightGel": {
+  "label": "Side Gel",
+  "min": 0,
+  "max": 1,
+  "section": "lamp",
+  "learnable": true,
+  "help": "How deep the side lamp's colour is: 0 is a plain white lamp, 1 the full colour."
+ },
  "sideLightHue": {
   "label": "Side Colour",
   "min": 0,
@@ -3249,5 +3265,21 @@
   "section": "oil",
   "learnable": true,
   "help": "Lights the oil as a lava lamp's wax: cloudy bodies glowing from a bulb under the glass, hot near it. Needs Oil Tension."
+ },
+ "wind": {
+  "label": "Wind",
+  "min": 0,
+  "max": 1,
+  "section": "squish",
+  "learnable": true,
+  "help": "Slow gusts that push the liquid along in long bands and lean whatever is rooted on the plate. The bass is a good thing to drive it."
+ },
+ "windFlutter": {
+  "label": "Wind Flutter",
+  "min": 0,
+  "max": 1,
+  "section": "squish",
+  "learnable": true,
+  "help": "The wind's quick part: small ripples crossing fast, which make rooted strokes shiver. The high notes are a good thing to drive it."
  }
 }
