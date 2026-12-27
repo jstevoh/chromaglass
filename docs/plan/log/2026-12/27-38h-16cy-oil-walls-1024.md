@@ -40,13 +40,14 @@ Classic at 1024²'s tension on the default dish, 36 steps at 60 a second (softwa
 | 512² | 11 | 26, 2149 | 1, 116 |
 | 256² (`npm run capdome`) | 7 | 26, 500 | 3, 377 |
 
-On the show Mac, 900 steps, seed 7, steps at the ceiling and how the plate looks at 0.5, 2, 8 and 15 s:
+On the show Mac, 900 steps, seed 7 unless said, steps at the ceiling and how the plate looks at 0.5, 2, 8 and 15 s:
 
 | grid, Plate Shape | main | this |
 | --- | --- | --- |
 | 1024², 0.5 | 894, black and white noise | 0, whole, short rows of teeth that come and go |
 | 1024², 0.5, Oil Tension 0.5 (halfway in) | 849, noise | 0, whole |
 | 1024², 0.2 | not read again | 0, whole |
+| 1024², 0.2, seed 3 | not read | 2 (the last at least 10 s before the end), whole; teeth on two drops in the last frames |
 | 768², 0.5 | 2, whole, long teeth in the first half second | 0, whole and smoother |
 | 512², 0.5 | not read again | 0, whole |
 
