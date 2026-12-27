@@ -2,7 +2,9 @@
 /**
  * Texture views are made again before WebKit's lists on them grow (`src/gpu/viewRenew.ts`).
  *
- *   npm run viewrenew
+ *   npm run viewrenew               (the bookkeeping: any machine, a second)
+ *   npm run viewrenew -- --lab      (the liquid: the lab on any adapter, PW_WEBGPU=1 off a Mac)
+ *   npm run viewrenew -- --plate    (the same with the plate drawn too: a Mac's GPU)
  *
  * Two four-minute films ended with the GPU process out of address room: WebKit writes the number of
  * every command encoder on every texture view it used and never takes it off. The Mac reading is
@@ -15,6 +17,14 @@
  * bound to the very textures, buffers and offsets the caller named, at every picture; a caller's
  * description comes back as it was given. The control is the same run with renewing off, which has to
  * grow by one number a picture, or the stand-in would pass a module that did nothing.
+ *
+ * `--lab` asks a real WebGPU the other half: the solver run in two pages, one left alone and one that
+ * makes its groups and views again after one or two uses, so every one of them is replaced several
+ * times over. The dye and the velocity have to be the same to the bit after every step, and the
+ * device has to refuse nothing. One page's steps differ from each other, so two pages that agree are
+ * agreeing about a moving liquid. `--plate` draws the app's whole chain of passes over it as well and
+ * holds the pictures to the same; SwiftShader dies on that chain (as `npm run framegroups` does
+ * there, PLAN.md 38q-2j), so it is a Mac's.
  */
 import { build } from 'esbuild';
 
@@ -24,6 +34,61 @@ const code = `data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text)
 
 let failed = 0;
 const check = (name, ok, detail) => { if (!ok) failed++; console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}: ${detail}`); };
+
+const done = () => { console.log(failed ? `viewrenew: ${failed} failed` : 'viewrenew: ok'); process.exit(failed ? 1 : 0); };
+
+const plate = process.argv.includes('--plate');
+if (plate || process.argv.includes('--lab')) {
+  const { openLab } = await import('./lab.mjs');
+  const FRAMES = 12, SIZE = 160;
+  const run = async (renew) => {
+    const { page, close } = await openLab({ entry: 'scripts/lab-chain.ts' });
+    try {
+      return await page.evaluate(async ({ renew, plate, frames, size }) => {
+        if (renew) lab.renewViews(1, 2);
+        await lab.create(128);
+        const device = lab.solver().device, refused = [];
+        device.addEventListener('uncapturederror', (e) => refused.push(e.error.message));
+        lab.dye(0.35, 0.4, 0.15, [1.4, 0.5, 0.2], 3);
+        lab.dye(0.65, 0.6, 0.15, [0.2, 0.6, 1.5], 3);
+        lab.vel(0.5, 0.5, 0.3, [30, -20, 0, 0]);
+        lab.flush();
+        const hash = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
+        const id = plate ? await lab.chainOpen() : -1, rows = [];
+        for (let k = 0; k < frames; k++) {
+          const before = lab.viewTally().renewed;
+          await lab.step(1, { particles: 0.6 });
+          const stepped = lab.viewTally().renewed;
+          const row = { dye: await hash(new Float32Array(await lab.field('dye'))), vel: await hash(new Float32Array(await lab.field('vel'))), stepped: stepped - before };
+          if (plate) {
+            const { error, lit } = await lab.chainDraw(id, size, 'cached');
+            Object.assign(row, { picture: await hash(lab.chainPixels(id)), lit, drawn: lab.viewTally().renewed - stepped });
+            if (error) refused.push(error);
+          }
+          rows.push(row);
+        }
+        await device.queue.onSubmittedWorkDone();
+        return { rows, refused, tally: lab.viewTally() };
+      }, { renew, plate, frames: FRAMES, size: SIZE });
+    } finally { await close(); }
+  };
+  const left = await run(false), again = await run(true);
+  const least = (f) => Math.min(...again.rows.slice(2).map(f));
+  console.log(`  ${FRAMES} steps${plate ? ` and pictures at ${SIZE} px` : ''}: ${again.tally.groups} groups made by the page, ${again.tally.renewed} renewals, ${again.tally.most} uses at most`);
+  check('control: the page left alone renews nothing', !left.tally.on && left.tally.renewed === 0, `${left.tally.renewed} renewals`);
+  check('every step renews', least((r) => r.stepped) > 0, `${least((r) => r.stepped)} at the least once warm`);
+  if (plate) {
+    check('every drawing renews', least((r) => r.drawn) > 0, `${least((r) => r.drawn)} at the least once warm`);
+    check('the picture is lit', left.rows.every((r) => r.lit > 0.05), `${Math.min(...left.rows.map((r) => r.lit)).toFixed(2)} at the least`);
+  }
+  for (const what of ['dye', 'vel', ...(plate ? ['picture'] : [])]) {
+    const kinds = new Set(left.rows.map((r) => r[what])).size, off = left.rows.filter((r, k) => r[what] !== again.rows[k][what]).length;
+    check(`the ${what === 'vel' ? 'velocity' : what} is the same to the bit with its views made again`, !off && kinds === FRAMES, `${off} of ${FRAMES} differ; ${kinds} different ones in a page`);
+  }
+  const refused = [...left.refused, ...again.refused];
+  check('the device refuses nothing', !refused.length, refused[0]?.slice(0, 160) ?? 'no validation error');
+  done();
+}
 
 let copy = 0;
 /** A run of its own: fresh GPU classes, and a fresh copy of the module over them. */
@@ -116,5 +181,4 @@ const agents = [
 ];
 const misread = agents.filter(([, ua, want]) => on(ua) !== want).map(([n]) => n);
 check('it is on in WebKit and off elsewhere', !misread.length, misread.join(', ') || agents.map(([n, , w]) => `${n} ${w ? 'on' : 'off'}`).join(', '));
-console.log(failed ? `viewrenew: ${failed} failed` : 'viewrenew: ok');
-process.exit(failed ? 1 : 0);
+done();

@@ -48,17 +48,20 @@ export const viewsKeepEncoders = (userAgent: string): boolean => /AppleWebKit\//
 
 let made = 0;
 // 97 has no factor in common with the spread, so any run of groups made together lands evenly over it.
-const limitOf = (): number => RENEW_AFTER + ((made++ * 97) % RENEW_SPREAD);
+const limitOf = (): number => after + ((made++ * 97) % spread);
+let after = RENEW_AFTER, spread = RENEW_SPREAD;
 
 type Passes = { setBindGroup: (...args: unknown[]) => undefined };
 
 /**
  * Stand between the page and the GPU's own calls, once for the page's life. `renew: false` only
- * counts, for the measurement's control (`?views=keep`, `npm run gpugrow`).
+ * counts, for the measurement's control (`?views=keep`, `npm run gpugrow`). The limits are given by
+ * the picture check alone, which renews on nearly every frame (`npm run viewrenew -- --lab`).
  */
-export function renewViews(renew = true): void {
+export function renewViews(renew = true, limits = { after: RENEW_AFTER, spread: RENEW_SPREAD }): void {
   if (tally.on) return;
   tally.on = true;
+  ({ after, spread } = limits);
   const groups = new WeakMap<GPUBindGroup, HeldGroup>();
   const views = new WeakMap<GPUTextureView, HeldView>();
 

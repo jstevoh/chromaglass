@@ -4113,6 +4113,30 @@
       ]
     },
     {
+      "name": "WebKit's texture views are made again before its lists on them fill the GPU process",
+      "shard": "logic",
+      "run": "npm run viewrenew",
+      "why": [
+        "WebKit notes every command encoder on every texture view it used and never takes",
+        "it off (gpu/viewRenew.ts, 54r-1n-x): two four-minute films ran the GPU process out",
+        "of address room. A stand-in GPU that keeps its books that way is driven for 14,400",
+        "pictures through the real module: no list passes the limit, every pass gets the",
+        "textures and offsets it named, and with renewing off a list grows by one a picture."
+      ]
+    },
+    {
+      "name": "Making the views again leaves the liquid the same to the bit",
+      "shard": "lab",
+      "run": "npm run viewrenew -- --lab",
+      "minutes": 0.5,
+      "env": {"PW_WEBGPU":"1"},
+      "why": [
+        "The other half of gpu/viewRenew.ts, on a real WebGPU: the solver stepped in two",
+        "pages, one of them making its bind groups and views again after one or two uses.",
+        "The drawn picture's half (`--plate`) needs a Mac: SwiftShader dies on the whole chain."
+      ]
+    },
+    {
       "name": "A frame's passes make no bind group they had",
       "shard": "lab9",
       "run": "npm run framegroups",
