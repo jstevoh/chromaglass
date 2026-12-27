@@ -1808,7 +1808,7 @@
     {
       "name": "A bubble goes by the gap where it is",
       "shard": "logic",
-      "run": "npm run bubblegap -- --owed=volume,climb",
+      "run": "npm run bubblegap",
       "why": [
         "PLAN 38h-20c (scripts/bubblegap.mjs). The curved dish is 3 mm deep in the middle and 1 mm at",
         "the rim, and a bubble carried between them kept its radius: it held 1.56 times its air on the",
