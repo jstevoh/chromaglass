@@ -27,16 +27,15 @@ the usual.
 
 ## Found
 
-- `npm run lookstills -- --only <id>` ignored `--only` when it was the first argument (`i > 0`), made every
+- **62-1c** (S, fixed here): `npm run lookstills -- --only <id>` ignored `--only` when it was the first argument (`i > 0`), made every
   look's still and removed the ones of hidden looks. Fixed here (`i >= 0`).
-- `npm run lampzero` builds a plate without the lamp by editing the shader's text, and stopped at the two lines
+- **62-1d** (S, fixed here): `npm run lampzero` builds a plate without the lamp by editing the shader's text, and stopped at the two lines
   the black light joined. `lampcontrol.mjs` now knows that half of the guard is not the lamp's.
-- 62-1b holds what the light leaves out.
-- `keepFull` and the emergency seed drop in more dye than this look wants if the dish ever runs empty. Not seen
+- **62-1e** (S, open): `keepFull` and the emergency seed drop in more dye than this look wants if the dish ever runs empty. Not seen
   in the runs here.
 
 ## Notes
 
-- 47c: the dyes, the lamp and the look are in; its halo (light scattered on the way out) is not, and is in 62-1b.
-- 53-19b: built with three bands, the solver's three dye channels, each reading as one named dye. If 18l-1a
+- **47c**: the dyes, the lamp and the look are in; its halo (light scattered on the way out) is not, and is in 62-1b.
+- **53-19b**: built with three bands, the solver's three dye channels, each reading as one named dye. If 18l-1a
   moves the plate to six bands, `blackLight.ts`'s `BAND_EDGES` is the one place that changes.
