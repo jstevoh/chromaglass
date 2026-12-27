@@ -263,6 +263,7 @@
     "offlineremote": "npm run build && esbuild scripts/offlineremote.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --outfile=node_modules/.cache/offlineremote.mjs && node node_modules/.cache/offlineremote.mjs",
     "fadertouch": "node scripts/fadertouch.mjs",
     "kit": "node scripts/kit.mjs",
+    "addons": "npm run build && node --experimental-strip-types scripts/addons.mjs",
     "devicelink": "node --experimental-strip-types scripts/devicelink.mjs",
     "flowfeed": "PW_WEBGPU=1 node scripts/flowfeed.mjs",
     "inputsocket": "node scripts/inputsocket.mjs",
@@ -761,12 +762,14 @@
     "thickwalls": "node scripts/thickwalls.mjs"
   },
   "dependencies": {
+    "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
     "@tailwindcss/vite": "^4.1.14",
     "@vitejs/plugin-react": "^5.0.4",
     "canvas": "^3.2.3",
     "firebase": "^13.0.0",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
+    "quickjs-emscripten-core": "0.32.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "simplex-noise": "^4.0.3",

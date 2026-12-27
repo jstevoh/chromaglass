@@ -235,6 +235,23 @@
       ]
     },
     {
+      "name": "Somebody else's add-on cannot stop the show or reach outside it",
+      "shard": "logic",
+      "pr": "own",
+      "run": "node --experimental-strip-types scripts/addons.mjs --node",
+      "timeout": 6,
+      "why": [
+        "PLAN 61c-1 (scripts/addons.mjs, docs/addons.md): 26 scripts that would do harm,",
+        "run in the sandbox by itself (each ends for its own reason, inside 20 ms a tick",
+        "and 32 MB), a worker that lies to the page, and the real show server, where an",
+        "add-on meets the guard a gadget meets and a show with none on is sent nothing.",
+        "Then each of 51 rules is taken out of a copy and has to fail its own line",
+        "(scripts/addonmutants.mjs). Its own on a pull request: it starts servers, and",
+        "takes about two minutes, five copies at a time. The browser's lines are Browser",
+        "2's."
+      ]
+    },
+    {
       "name": "A look's opening varies and holds",
       "shard": "logic",
       "pr": "own",
@@ -5849,6 +5866,19 @@
       ]
     },
     {
+      "name": "The page keeps its frame rate while an add-on misbehaves",
+      "shard": "browser2",
+      "run": "npm run addons -- --part=page",
+      "why": [
+        "PLAN 61c-1 (scripts/addonshow.mjs): the built app from the real show server, its",
+        "pictures a second while a loop, a memory grab, a flood and a hang are each kept",
+        "going, against the same page left alone and against one that is really held up;",
+        "what the worker's own header lets it reach; and a page with no add-on, which",
+        "loads not one of their files. No GPU, so this is the browser's beat: the plate's",
+        "own is the fifth Mac shard's line."
+      ]
+    },
+    {
       "name": "The press kit and store listings are what they say",
       "shard": "browser2",
       "run": "npm run presskit",
@@ -9500,6 +9530,15 @@
         "runs: its reports carry its own layers, and a beat the plate presses on",
         "reaches the VJ app's socket as it lands. SwiftShader's plate presses on no",
         "kick, so that line is skipped there and said."
+      ]
+    },
+    {
+      "name": "The plate keeps its frame rate while an add-on misbehaves",
+      "shard": "fifth",
+      "run": "npm run addons -- --part=page",
+      "why": [
+        "The same lines as Measure's (PLAN 61c-1), on Metal, where the liquid is running",
+        "and has frames to lose."
       ]
     },
     {
