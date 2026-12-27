@@ -125,13 +125,24 @@ for (const LOOK of LOOKS) {
 console.log(`\n${await page.evaluate(() => window.chromaglassDebug().engine)}  ·  ${SECONDS}s\n`);
 
 // Let the plate fill and the profiler's smoothing settle before reading.
-await page.waitForTimeout(SECONDS * 1000);
+// Over the last half of the wait, what the thin gap's carries asked is read
+// every quarter second: a carry costs its kernel times its substeps, and one
+// reading at the end would be whichever step happened to land last.
+const asked = [];
+await page.waitForTimeout(SECONDS * 500);
+for (let t = 0; t < SECONDS * 2; t++) {
+  await page.waitForTimeout(250);
+  const c = await page.evaluate(() => window.chromaglassDebug().webgpu?.carrySubsteps?.[0] ?? null);
+  if (c) asked.push(c.asked);
+}
+asked.sort((a, b) => a - b);
 
 const read = async () => page.evaluate(() => {
   const d = window.chromaglassDebug();
   return {
     solver: d.webgpu?.solver ?? [],
     untimed: d.webgpu?.untimedKernels ?? [],
+    carry: d.webgpu?.carrySubsteps ?? [],
     stage: d.webgpu?.timings ?? {},
     steps: d.solver().stepsPerSec,
     layers: d.solver().layers,
@@ -146,6 +157,9 @@ const read = async () => page.evaluate(() => {
   };
 });
 const split = await read();
+if (asked.length) {
+  console.log(`the carries' substeps a step: median ${asked[asked.length >> 1]}, most ${asked[asked.length - 1]}, of ${split.carry[0]?.encoded ?? '?'} encoded\n`);
+}
 /*
   Under `--kernels` a layer's readings are named `stage/kernel#turn`, one per
   pass. Folded twice: by stage, so the tables below and the summary read as
@@ -200,6 +214,8 @@ const drawing = Object.entries(whole.stage).reduce((a, [, ms]) => a + ms, 0);
 const stepMs = whole.solver.reduce((a, s) => a + (s?.['solver step'] ?? 0), 0);
 console.log(`a frame at ${GRID}²: ${whole.frameMs.toFixed(1)} ms, ` +
   `${whole.steps.toFixed(1)} steps/s over ${whole.layers} layer(s)`);
+// The same two while the step was split: a split that changed how fast the plate steps changed what it measured.
+console.log(`  while split: ${split.frameMs.toFixed(1)} ms a frame, ${split.steps.toFixed(1)} steps/s`);
 console.log(`  dt ${whole.dt.toExponential(3)} — ${(whole.steps * whole.dt).toExponential(3)} of liquid a second` +
   `  (speed ${whole.speed}, clock lean ${whole.lean.toFixed(3)}, phrase drive ${whole.drive.toFixed(3)})`);
 console.log(`  the solver   ${stepMs.toFixed(2)} ms a step, every layer`);
@@ -211,7 +227,7 @@ console.log(`  the drawing  ${drawing.toFixed(2)} ms a frame`);
 const byStage = {};
 for (const layer of staged.solver) for (const [k, ms] of Object.entries(layer ?? {})) if (k !== 'solver step') byStage[k] = (byStage[k] ?? 0) + ms;
 const top = Object.entries(byStage).sort((a, b) => b[1] - a[1]).slice(0, 3);
-summary.push({ look: LOOK, frameMs: whole.frameMs, stepMs, drawingMs: drawing, steps: whole.steps, layers: whole.layers, top, staged: staged.solver, whole: whole.solver, stage: whole.stage, ...(kernels ? { kernels, untimed: split.untimed } : {}) });
+summary.push({ look: LOOK, frameMs: whole.frameMs, stepMs, drawingMs: drawing, steps: whole.steps, layers: whole.layers, top, staged: staged.solver, whole: whole.solver, stage: whole.stage, splitSteps: split.steps, splitFrameMs: split.frameMs, substeps: asked.length ? { median: asked[asked.length >> 1], most: asked[asked.length - 1], encoded: split.carry[0]?.encoded } : null, ...(kernels ? { kernels, untimed: split.untimed } : {}) });
 }
 
 if (LOOKS.length > 1) {

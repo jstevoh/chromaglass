@@ -579,6 +579,8 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
            * decay. It costs a dozen pass boundaries a step, so the total
            * reads a little high — the shares are the point, not the sum.
            */
+          /** Per layer on a thin gap, the substeps its carries last ran and the most this step encoded for them (`reads.ts`, substepsAsked); null off one. */
+          carrySubsteps: fluidsRef.current.map((f) => (f.gpu instanceof WebGPUFluid && f.gpu.thinGapLive ? { asked: f.gpu.substepsAsked, encoded: f.gpu.substepsNow } : null)),
           /** Per layer, the kernel passes `?stages=kernels` could not time for want of a slot: its shares are whole only at 0 (`gpu/fluid/kernelPass.ts`). */
           untimedKernels: fluidsRef.current.map((f) => (f.gpu instanceof WebGPUFluid ? f.gpu.kernels?.untimed ?? 0 : 0)),
           stageTimings: (on: boolean) => {

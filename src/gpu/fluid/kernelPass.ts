@@ -46,11 +46,15 @@ import type { GpuProfiler } from '../kit';
  */
 /**
  * Timestamp slots for a solver timed kernel by kernel: a pass each, per frame.
- * Counted on Classic at 768², the thin plate's carries are the most (about
- * 150 passes a step), and a small grid takes two or three steps a frame.
- * 1024 slots is a 2048-entry query set, half of WebGPU's limit of 4096.
+ * 2048 slots is a 4096-entry query set, the most WebGPU allows. Counted on
+ * the owner's Air, 2026-12-27: Chemical Clock at 768² opens 69 passes a step
+ * and Milk Marble 162, but Classic with a bubble on its plate opens well over
+ * a thousand, because each of its three carries encodes up to 113 substeps
+ * and with air every substep is four kernels in turn (the give, the donor's
+ * start, its passes, the carry). A step that still runs out says so
+ * (`untimed`).
  */
-export const KERNEL_SLOTS = 1024;
+export const KERNEL_SLOTS = 2048;
 
 export class KernelPass {
   /** Real passes this object opened that the profiler had no timestamp slot for. */
