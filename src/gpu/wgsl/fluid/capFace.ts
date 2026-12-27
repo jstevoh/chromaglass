@@ -335,6 +335,52 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   before this one. A cell with no edge last step (NO_EDGE) takes K' as this
   step's, and P' as what the spread laid there from the edges near it, so a
   drop moving into new cells meets its own pull there.
+
+  Along the edge and never across (PLAN 38h-16cy). On 1024² Classic tore
+  itself into black and white noise within seconds, with nothing laid and
+  no music: its fastest face went 2.6, 4.8, 2.1 and then 27, 45, 71 cells a
+  step, capped from step nine. The spread is called one along the edge, but
+  what was laid is a plain Gaussian over the grid, and it reads every edge
+  within its reach. At S 241 that is 22 cells at a width of 6.9, and
+  Classic is full of walls thinner than that: a pocket of water near its
+  drop's rim, two drops side by side, a ring. The edge across a wall faces
+  the other way, so when the wall bends the one's σκ rises by what the
+  other's falls. The average of the two is nothing, and the wall has no
+  tension left against the one motion it is freest to make. Read on one
+  pocket (R 13 in an R 45 drop, 256², the tension raised to S 241): with
+  18 cells of oil between the two edges it lies still, with 14 it creeps,
+  and with 10 its wave grows 1.3 times a step to a cusp and bursts the
+  wall. At 512² the width is 3.4 cells and few walls are that thin, which
+  is why it was only ever seen here. The vote, the slowed threads' law and
+  Film Hold's push each make it start sooner; taken out in turn, and all
+  together, it still ran.
+
+  So a source counts by the way its edge faces. With c the cosine between
+  its normal and the reader's, its share is (1 + c)(1 + CAP_TURN(1 − c)):
+  two for an edge facing as this one does, nothing for the one facing it,
+  however near. It has to be nothing: with a fifth or a third of the facing
+  edge let in (1.5 + c, 2 + c) the noise only came later, at step 20 and
+  15. The first factor alone does that, but round a small drop it leaves the
+  spread half its circle to average over, and a circle's mode 2 then passes
+  the step's own bound of 4: 5.1 at R 4 and S 241, where a line's worst wave
+  is 3. The second factor is nothing to a flat edge (it is one at c = 1) and
+  takes that back, because what it adds, sin², is a mode 2 of the other
+  sign: at 0.2 every circle from R 3 up is at CAP_LIMIT's 3 or under from S 30
+  to S 268 (capbound's 5f). It is a polynomial in the normal, so the sums
+  still part into x and y, over the pull times (1, nx, ny, nx², nx·ny), ny²
+  being 1 − nx².
+
+  The slowed law keeps the plain spread. A thread is all wall, its two edges
+  a few cells apart by what it is, its spread is the slowed S's and narrow,
+  and pinch is measured on it as it stands. It is counted twice, the share a
+  whole edge gives its own, so a cell that takes both laws weighs them as
+  before.
+
+  With it the pocket lies still at every wall (its fastest face 0.2 falling
+  to 0.02 in 36 steps, no wave of it over 0.05 of a cell), and Classic on
+  1024² runs 2.6, 4.7, 4.6 and then 0.8 to 2.3 for 28 steps, none capped,
+  inside the law's own 2 to 8. `npm run capwall` holds both this and the
+  plain spread's failure.
 */
 /*
   The furthest the spread reads, in cells, either way. A ceiling on what a
@@ -441,6 +487,8 @@ const NO_EDGE = '1e30';
 const NO_EDGE_BELOW = '1e29';
 // How far the pull leans each step toward the spread's own G·σκ (the step above): what keeps the edge's cell-to-cell κ out.
 export const CAP_LEAK = 0.1;
+/** How much more an edge a quarter-turn round counts in the spread, over (1 + c) (the turned share, above CAP_REACH). */
+export const CAP_TURN = 0.2;
 // capCurve's kinds of cell on the faces: a wide body's, a thread's or its beads' (slowed), no edge at all.
 const KIND_WIDE = '1.0';
 const KIND_SLOW = '0.75';
@@ -490,8 +538,9 @@ export const CAP_FACE_KERNELS: Record<string, string> = {
   /*
     Each cell's σκ (capPull of the edge's curvature at its middle, a slowed
     edge's by THREAD_PULL's share, with Film Hold's push on it) and its
-    weight w = |∇c̃|², as (w·X, w·σκ, w, kind) with X = 2σκ − σκ' − P' (the
-    step above), and σκ into its own field for the next step. The kind:
+    weight w = |∇c̃|², as (w·Y, w·n, kind): n the edge's normal, Y the step's
+    X = 2σκ − σκ' − P' leaning by CAP_LEAK to σκ (the step above). And σκ
+    into its own field for the next step. The kind:
     KIND_WIDE or KIND_SLOW, a hair to either side when the cell's own read
     is not its edge's law (the vote), KIND_NONE; ½ for a pull the cells lay
     (none on the open gap), −1 past the rim.
@@ -632,9 +681,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   /*
     The spread along x (capFace takes it along y): a Gaussian of each law's
     own width, A.a.w for a whole edge's pull (capSpreadFor) and A.b.y for a
-    slowed one's, out to CAP_REACH, of w·X, w·σκ and w, each law's among its
-    own cells only (ofLaw) and into its own field, at every cell whatever
-    that cell's own kind. A cell with no edge of its own takes both.
+    slowed one's, out to CAP_REACH, each law's among its own cells only
+    (ofLaw), at every cell whatever that cell's own kind. For a whole edge it
+    is w·Y and w themselves, each times 1, nx, ny and nx² (capFace weighs an
+    edge by the way it faces, CAP_TURN's account), in a field each; the
+    fifth, times nx·ny, shares the third field with the slowed law's two
+    plain sums, four fields being what a pass may write. A cell with no edge of its own takes both.
 
     Until PLAN 47p-7c-2w-d-3g this pass summed, at each cell, only the
     sources of that cell's own kind, and capFace's pass along y took only
@@ -664,7 +716,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   capSpread: `${HEAD}${ON_FACES}
 @group(0) @binding(2) var curve: texture_2d<f32>;
 @group(0) @binding(3) var dstWide: texture_storage_2d<rgba32float, write>;
-@group(0) @binding(4) var dstBoth: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(4) var dstWeight: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(5) var dstSlow: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(6) var dstVote: texture_storage_2d<rgba32float, write>;
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -676,7 +728,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let rw = ${capReach('sw')};
   let rs = ${capReach('ss')};
   let reach = max(rw, rs);
-  // Each law's pull and its weight, each with the same times the edge's normal (x, y) after it.
+  // A whole edge's pull (tw) and weight (ww), each times (1, nx, ny, nx²) of the source's normal, and both times nx·ny
+  // (xy), for capFace to weigh by the way it faces (the turned share, above CAP_REACH). A slowed one's plain (ts).
   var tw = vec4f(0.0);
   var ww = vec4f(0.0);
   var xy = vec2f(0.0);
@@ -696,7 +749,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     xy += e * vec2f(c.x, w) * m.x * m.y;
   }
   textureStore(dstWide, p, tw);
-  textureStore(dstBoth, p, ww);
+  textureStore(dstWeight, p, ww);
   textureStore(dstSlow, p, vec4f(xy, ts));
   var v = vec3f(0.0);
   let r = ${VOTE_CELLS};
@@ -713,7 +766,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
   capFace: `${HEAD}${CAPILLARY}${RIM_HELD}${ON_FACES}
 @group(0) @binding(2) var wideX: texture_2d<f32>;
-@group(0) @binding(3) var bothX: texture_2d<f32>;
+@group(0) @binding(3) var weightX: texture_2d<f32>;
 @group(0) @binding(4) var slowX: texture_2d<f32>;
 @group(0) @binding(5) var soft: texture_2d<f32>;
 @group(0) @binding(6) var rimPhi: texture_2d<f32>;
@@ -722,16 +775,16 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(9) var dst: texture_storage_2d<rgba32float, write>;
 // One law's sums along x (capSpread), taken along y at width s: every cell's, whatever its own kind (here's
 // is kind, which only the capwave check's control reads, to put back the cut the account above capSpread tells).
-// Each source counts by how far its edge faces as this one does: o is (1, this edge's normal), so a source's
-// share is 1 + n.n', two for its own edge and nothing for the one facing it. x is the pull, y the weight.
+// A whole edge's source counts by the way it faces: o and oxy are the reader's side of (1 + c)(1 + CAP_TURN(1 − c))
+// over (1, nx, ny, nx²) and nx·ny of the source's, two for an edge facing as this one does and nothing for the one
+// facing it (the turned share, above CAP_REACH). A slowed one's counts two wherever it is. x is the pull, y the weight.
 fn alongY(slow: bool, p: vec2i, s: f32, n: f32, kind: f32, o: vec4f, oxy: f32) -> vec2f {
   let reach = ${capReach('s')};
   var sum = vec2f(0.0);
   for (var j = -reach; j <= reach; j++) {
     let q = clampP(p + vec2i(0, j), n);
     let l = textureLoad(slowX, q, 0);
-    var t = 2.0 * l.zw;
-    if (!slow) { t = vec2f(dot(textureLoad(wideX, q, 0), o), dot(textureLoad(bothX, q, 0), o)) + oxy * l.xy; }
+    let t = select(vec2f(dot(textureLoad(wideX, q, 0), o), dot(textureLoad(weightX, q, 0), o)) + oxy * l.xy, 2.0 * l.zw, slow);
     sum += exp(-0.5 * f32(j * j) / (s * s)) * t;
   }
   return sum;
@@ -748,11 +801,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // A cell takes its own edge's law's spread, and a cell with no edge of its own both laws'.
   let slow = abs(here.w - ${KIND_SLOW}) < 0.01;
   let none = abs(here.w - ${KIND_NONE}) < 0.01;
-  // The way this cell's edge faces, fading to no way at all where it has none (EDGE_LEAST).
+  // The way this cell's edge faces, fading to no way at all where it has none (EDGE_LEAST), as alongY's o and oxy:
+  // (1 + c)(1 + T(1 − c)) = 1 + T + c − Tc², with c = n·m and the source's ny² written as 1 − nx².
   let g = grad(p, n);
   let m = g / max(length(g), ${EDGE_LEAST});
-  let o = vec4f(1.0 + 0.2 - 0.2 * m.y * m.y, m, 0.2 * (m.y * m.y - m.x * m.x));
-  let oxy = -2.0 * 0.2 * m.x * m.y;
+  let o = vec4f(1.0 + ${CAP_TURN} * (1.0 - m.y * m.y), m, ${CAP_TURN} * (m.y * m.y - m.x * m.x));
+  let oxy = -2.0 * ${CAP_TURN} * m.x * m.y;
   var t = vec2f(0.0);
   if (!slow) { t += alongY(false, p, max(A.a.w, 0.05), n, here.w, o, oxy); }
   if (slow || none) { t += alongY(true, p, max(A.b.y, 0.05), n, here.w, o, oxy); }

@@ -52,7 +52,7 @@ export class FluidPasses extends FluidAirDonor {
   protected airCarry = false;
   /** The oil's σκ, c̃ and rim Φ a cell for the thin solve's faces (PLAN 38e-2b, wgsl/fluid/capFace.ts), and whether this step wrote it. */
   private capK: GPUTexture | null = null;
-  // capSpread's three (a wide body's law, a thread's, a film's along its edge).
+  // capSpread's three: a wide edge's pull by the way it faces, its weight so, and a thread's.
   private capS: GPUTexture[] = [];
   // The vote's sums along x (capSpread), the edges' weight round each cell and its thin reads'.
   private capV: GPUTexture | null = null;
@@ -1405,7 +1405,7 @@ export class FluidPasses extends FluidAirDonor {
     if (!this.capS.length) {
       this.capKs = [this.capField('capillary curvature, then at the faces, a'), this.capField('capillary curvature, then at the faces, b')];
       this.capHs = [this.capField('capillary σκ, a', 'r32float'), this.capField('capillary σκ, b', 'r32float')];
-      this.capS = ['wide', 'both', 'slow'].map((k) => this.capField(`capillary spread, ${k}`));
+      this.capS = ['wide', 'weight', 'slow'].map((k) => this.capField(`capillary spread, ${k}`));
       this.capV = this.capField('capillary vote');
     }
     // S for the spreads (capSpreadFor, which says how it is made): MσΔt in cells³ a step, at the pair's mobility.
