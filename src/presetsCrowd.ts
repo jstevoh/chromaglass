@@ -38,17 +38,27 @@ import { HIT_THRESHOLD, PRESS_ATTACK_S, PRESS_RELEASE_S } from './lib/musicCords
   **The crowd's movement.** Left at that, the picture was too calm: its own
   motion, what is left once the whole picture's slide is taken out, was 0.62 %/s
   with a turnover of 5.05 s, where the slab had 0.94 and 2.43 and a real show
-  1.96 to 8.02 and 1.51 to 2.43. So the hands that move drops without driving
-  one into another do more. The snare that paddled now leans on the cover glass,
+  1.96 to 8.02 and 1.51 to 2.43. So the snare's hand moves drops without driving
+  one into another. The snare that paddled now leans on the cover glass,
   a little further round the dish each time, as a hand does: a press squeezes the
   film out from under it and lets it back, so neighbours part and return where a
-  paddle drives one through the next. And the mids stir the whole dish deeper
-  than before (0.38 to MIDS_STIR), which carries the drops round to new places.
-  Five hands were read, a minute in, with the mids at 1: those two with the
-  kick's palm deeper and roaming as well and a stronger lamp heat gave 0.74 %/s and 3.35 s, with 125 of 140 drops left. The
+  paddle drives one through the next.
+  Five hands were read, a minute in: that palm, the mids' stir at a depth of 1,
+  the kick's palm deeper and roaming as well, and a stronger lamp heat, together
+  gave 0.74 %/s and 3.35 s, with 125 of 140 drops left. The
   heat alone moved nothing (0.58) and the kick's palm next to nothing (0.64 at
   either depth), so those two stay as they were. Two thirds of what still moves
   is the whole picture sliding, which no cord here touches (38w-36).
+
+  **The mids' stir is the rule's own.** It shipped here at 1, then at 0.6, for
+  that movement. But how hard the music stirs a look is one rule for every look
+  (lib/stir.ts stirCordDepth: 0.38 here, from this look's Turbulence and Sound
+  Drive), kept so that a song stirs a dish as much as it did before the stir had
+  a cord. `npm run musicstir` read this look at 4.7 times that over a song at 1,
+  and at 1.7 times, 2.0 in the loudest twentieth, at 0.6, where the rule allows
+  a quarter either way. At 0.38 it is 0.94 and 1.02. So this pass leaves that
+  cord alone, and more movement has to come from another hand. The crowd held at
+  0.38 before the snare had its palm; the two together have not been filmed.
 
   The owner's pick of 2026-12-22 curved every dish; on 2026-12-26 the owner
   chose to flatten this look's, and only this one's. So it is a pass at the
@@ -68,21 +78,9 @@ const SNARE_LEAN: SceneMapping = {
   attack: PRESS_ATTACK_S, release: PRESS_RELEASE_S, size: 0.42, wander: 1, masters: ['audioImpact'],
 };
 
-/*
-  The mids' stir. It first shipped at 1, where the readings above were taken,
-  and that was too deep to fade: few looks have a stir near it, so a one-second
-  change to or from Lava Pop moved it 0.050 of a depth in a tick, over the 0.03
-  `npm run desk` holds a change of look to, on 126 pairs of looks. The steepest
-  tick of a one-second fade is 1.5/30 of the travel, so 0.6 is the deepest cord
-  that can come from nothing and stay within it. The crowd held at 0.38 without
-  the snare's palm and at 1 with it; 0.6 itself has not been filmed.
-*/
-export const MIDS_STIR = 0.6;
-
 /** A cord of the look's own, as the crowd needs it: see the top of the file for each. */
 const forCrowd = (m: SceneMapping): SceneMapping => {
   if (m.role === 'pulse' && !m.masters?.includes('kickBloom')) return { ...m, masters: [...(m.masters ?? []), 'kickBloom'] };
-  if (m.setting === 'turbulenceScale') return { ...m, depth: MIDS_STIR };
   return m;
 };
 
@@ -94,7 +92,7 @@ const forCrowd = (m: SceneMapping): SceneMapping => {
 export const BEFORE_CROWD: { settings: Preset['settings'] | null } = { settings: null };
 
 /**
- * The dish, the paddle swapped for a palm, the hands that move the crowd, and the kick's two pours closed at their dial:
+ * The dish, the paddle swapped for a palm, and the kick's two pours closed at their dial:
  * Kick Bloom at 0, with the pulse put on that dial too, as the mandalas have
  * it. Closed and not pulled, so a person who wants the kick to pour again
  * turns one dial up and has both back.
