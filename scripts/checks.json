@@ -3973,7 +3973,7 @@
     {
       "name": "The closeup's glitter closes with the aperture the dye uses",
       "shard": "logic",
-      "run": "npm run onelens -- --owed=specks",
+      "run": "npm run onelens",
       "why": [
         "PLAN 38q-2g: the glitter in the closeup is lit through one stop of the lens and the dye through",
         "another. The plate's real uniforms filled with no GPU, and the stop the glitter is given set beside",
