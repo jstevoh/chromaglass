@@ -78,12 +78,15 @@ export async function handRows(at, { startServer, openPage, openPhone, pairOne, 
     const held = steps('bloom').at(-1)?.v ?? NaN, t2 = hand('bloom', held);
     await sleep(500);
     const again = await g.ask({ type: 'dial', dials: { spinRpm: 26 }, glide: 1 });
+    const its = await g.ask({ type: 'dial', dials: { bloom: 0.8 }, glide: 1 });
     const read = await g.ask({ type: 'read', dials: ['spinRpm'] });
     await sleep(3000);
     ran = going.ok === true && before > 10 && Math.abs((steps('spinRpm').at(-1)?.v ?? 0) - 26) < 0.01;
     row('it was gliding, and had not got as far as the hand', going.ok === true && before > 10 && where > 7 && where < 17, `${before} steps, to ${where.toFixed(2)}`);
     row('a hand that puts the dial further along the way stops it within a tenth of a second', !after('spinRpm', 18, t).length && page.settings.spinRpm === 18, `put at 18; ${rode('spinRpm', 18, t)}`);
     row('so does one that takes hold of it where it is', !after('bloom', held, t2).length && page.settings.bloom === held, `held at ${held.toFixed(3)}; ${rode('bloom', held, t2)}`);
+    // A dial held where it is never changes, so no report of the page's says it was touched: only the hand's own message can.
+    row('and that one is the hand’s for ten seconds as well', its.ok === false && its.reason === 'hand', said(its));
     row('what the hand did not touch glides on to its end', Math.abs(page.settings.oilTension - 0.9) < 1e-9, `oilTension ${page.settings.oilTension} for 0.9`);
     row('and the gadget is told whose the dial is', again.ok === false && again.reason === 'hand' && read.dials?.spinRpm === 18, `${said(again)}, then ${said(read)}`);
 

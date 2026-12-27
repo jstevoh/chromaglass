@@ -131,17 +131,22 @@ async function openShow(browser, id, { init = null } = {}) {
   };
   return s;
 }
-const list = () => { const rows = []; return [rows, (name, ok, detail) => rows.push([name, !!ok, String(detail)])]; };
+const list = (s) => { const rows = (s.rows = []); return [rows, (name, ok, detail) => rows.push([name, !!ok, String(detail)])]; };
 
 /** The sliders the Perform desk has on it, the dial each one is and how far it goes. */
 const SLIDERS = [
   ['Oil Tension', 'oilTension', 1], ['Bubbles', 'bubbles', 1], ['Iridescence', 'iridescence', 1], ['Saturation', 'saturationBoost', 3],
   ['Soap Bursts', 'surfactantFlow', 1], ['Turbulence', 'turbulenceScale', 1], ['Beat Squeeze', 'beatSqueeze', 1], ['Gravity', 'plateUpright', 1],
 ];
-/** A drag from `a` to `b` in a second, a place every 16 ms, begun and timed in the page. */
+/**
+ * A drag from `a` to 0.5 in a second, a place every 16 ms, and then three places to
+ * `b` in one go, so that a page which only counts to a tenth of a second, and keeps
+ * nothing for the end of it, can have said the first of the three and not the last.
+ */
 const drag = (s, label, a, b) => s.page.evaluate(async ([name, from, to]) => {
   const began = performance.now();
-  for (let i = 0; i <= 60; i++) { window.__put(name, (from + (to - from) * i / 60).toFixed(2)); await new Promise((r) => setTimeout(r, 16)); }
+  for (let i = 0; i <= 60; i++) { window.__put(name, (from + (0.5 - from) * i / 60).toFixed(2)); await new Promise((r) => setTimeout(r, 16)); }
+  for (const v of [(0.5 + to) / 2, to + 0.05, to]) window.__put(name, v.toFixed(2));
   return { began, ended: performance.now() };
 }, [label, a, b]);
 
@@ -159,7 +164,7 @@ async function dragRows(s, row, label, k) {
 }
 
 async function deskRows(s) {
-  const [rows, row] = list(), quiet = await s.now();
+  const [rows, row] = list(s), quiet = await s.now();
   await s.page.evaluate(() => window.__put('Macro Chase', 1));
   await sleep(500);
   const early = (await s.hands(quiet)).length;
@@ -167,7 +172,8 @@ async function deskRows(s) {
   row('nothing is said of a hand while nobody listens', early === 0, `${early} sent with no gadget there`);
 
   // Nobody's hand: the steps come in by the doors a hand uses, and are not one.
-  let from = await s.glide({ vorticityConfinement: 1, layerDepth: 1 }, 1.5);
+  let from = await s.glide({ vorticityConfinement: 1, layerDepth: 1 }, 1.5).catch((e) => e);
+  if (from instanceof Error) { row('a glide nobody touches gets there, and is not called a hand', false, from.message); return rows; }
   await sleep(2300);
   const claimed = await s.hands(from), again = await s.dial({ vorticityConfinement: 0.5 }, 0.5);
   row('a glide nobody touches gets there, and is not called a hand', near(await s.get('layerDepth'), 1) && !claimed.length && again.ok === true, `at ${await s.get('layerDepth')} for 1, ${claimed.length} hands said, and the gadget may ${again.ok ? '' : 'not '}turn it again`);
@@ -210,7 +216,7 @@ async function deskRows(s) {
 }
 
 async function phoneRows(s) {
-  const [rows, row] = list();
+  const [rows, row] = list(s);
   await s.plug();
   await s.page.getByTestId('phone-open-dye').tap();
   await s.page.getByLabel('Clear Film', { exact: true }).waitFor();
@@ -235,7 +241,7 @@ const browser = built.length ? await launchChromium(chromium) : null, results = 
 await Promise.all(built.map(async (id) => {
   const [how, rows] = SCREENS[id];
   let s;
-  try { s = await openShow(browser, id, how); results[id] = await rows(s); } catch (e) { results[id] = [['it can be gone through to the end', false, String(e.message).split('\n').slice(0, 3).join(' ').slice(0, 300)]]; } finally { await s?.end(); }
+  try { s = await openShow(browser, id, how); results[id] = await rows(s); } catch (e) { results[id] = [...(s?.rows ?? []), ['it can be gone through to the end', false, String(e.message).split('\n').slice(0, 3).join(' ').slice(0, 300)]]; } finally { await s?.end(); }
 }));
 await browser?.close();
 for (const id of asked) group(id, results[id] ?? null);
