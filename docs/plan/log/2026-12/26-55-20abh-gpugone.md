@@ -16,3 +16,4 @@ The review found one more. The stored log holds 200 lines and a quiet load write
 ## Notes
 - **55-20b**: on `?engine=worker`, the worker's `crashLog` copy carries lines to the page and keeps no ring of its own, so `priorLoadDrew()` covers the page engine only; `workerHost.ts`'s `case 'retry'` gets the single-try fix.
 - **54r-4f**: already landed on `origin/main` while this branch was open (`RECOVERY_TRIES = 9`); `recoveryRemainingMs` picked up the 150 s ladder with no extra edit.
+- **61a-2**: `server/device-dials.json` was three dials behind the app on `main`. The gadget table (#2469) and Galaxy's Film Arms, Film Pulse and Film Stars (#2370) landed within half an hour of each other, each green alone, so `assistantsettings` was red on every open PR (4 of 6). The table is made again here: 6 of 6, 325 dials.
