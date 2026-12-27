@@ -397,10 +397,11 @@
       "shard": "logic",
       "run": "npm run drumplaces",
       "why": [
-        "PLAN 57-24, owed: on a look with no areas every drum's hand works the middle of",
-        "the dish. Each drum's hand played on its own: two drums at least half the radius",
+        "PLAN 57-24: on a look with no areas every drum's hand worked the middle of the",
+        "dish. Each drum's hand played on its own: two drums at least half the radius",
         "apart, a drum in one place hit after hit, every place in the picture, and the",
-        "same from a saved look. The looks that place their hands on purpose stay."
+        "same from a saved look. The looks that place their hands on purpose stay. And a",
+        "hand with no Spot on its row is not moved by one left on its cord (57-24b)."
       ]
     },
     {
