@@ -31,14 +31,14 @@ there and shallow on the other side, and by Beer's law the colour deepens and pa
   software GPU cannot (59-33).
 
 ## Found
-- **57-30h** (M, new): the liquid that fills the low side is not carried. In a real dish the run is about a
+- **57-30k** (M, new): the liquid that fills the low side is not carried. In a real dish the run is about a
   twentieth of the plate at the middle for a lean of a fifth, and nothing at the rim. Drawing it is the whole
   picture sliding with the music, which is what made the owner sick, so only the depth is drawn. Worth trying on
   one look, by film, if the owner asks for more.
-- **57-30j** (M, new): the looks that are islands of colour on black (Comet River, Galaxy, Chemical Garden) show the
+- **57-30m** (M, new): the looks that are islands of colour on black (Comet River, Galaxy, Chemical Garden) show the
   rock faintly even so: there is no pool between the islands to deepen. What would show it there is the islands'
   own weight, a colour a little heavier than its water in the look's recipe, so that it runs downhill (ROCK_FALL).
-- **57-30i** (S, new): a tilted top glass is also a thin prism and shifts the image by a hair (under a tenth of a
+- **57-30l** (S, new): a tilted top glass is also a thin prism and shifts the image by a hair (under a tenth of a
   millimetre at a lean of 0.5 on a 2 mm film). Not drawn.
 
 ## Notes
