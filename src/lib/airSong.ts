@@ -22,12 +22,22 @@
 
   The fill. Strikes closer together than `FILL_BEATS` are a run, and a run is
   one breath with the straw walked round the rim, a step for each strike, the
-  air running on along the wall. A snare roll through a build is the longest
-  run there is, and winds the whole edge of the dish round.
+  air running on along the wall. The walk starts at the third strike and not the
+  second: the ear hears a ghost of a drum just before a real one often enough
+  (five bars in twenty of a made band song), and a walk begun on two put that
+  bar's backbeat out on the rim. A second quick strike is the same breath
+  again, from where the straw already is.
 
-  The passage. A build starts held back and is blown harder with every beat; a
-  breakdown is still, because the drums are gone and a hand that goes on
-  blowing says they are not. A quiet passage has no rule here on purpose: the
+  The passage. A build starts held back and is blown harder with every beat,
+  and it does not wait for the snare to be heard. A roll under a riser is the
+  one place the ear loses the drum: on a made song at 128 not one hit was
+  heard in the last three bars and a half before the drop, so a straw that
+  only answered snares lay still through the very bars that should lift. So
+  through a build the look's own straw swells: one held breath, from
+  `AIR_SWELL_FROM` of its full speed to all of it, walked round the rim, and a
+  snare harder than the swell still lands as a puff. A breakdown is still,
+  because the drums are gone and a hand that goes on blowing says they are
+  not. A quiet passage has no rule here on purpose: the
   cord rides Sound Drive, which already carries how loud the passage is against
   the song's loud ones (soundLevels.ts `musicHands`), and a second hand on the
   same lever would be the quiet counted twice.
@@ -67,6 +77,8 @@ import { DRAUGHT_TURN_S, GOLDEN, PUFF_ORBIT, PUFF_SKEW } from './areaBreath';
 export const AIR_BUILD_FROM = 0.55;
 export const AIR_BUILD_TO = 1.25;
 export const AIR_DROP = 1.25;
+/** The build's held breath at its start, × the cord's full speed; it ends at 1. */
+export const AIR_SWELL_FROM = 0.35;
 const WIND_BEATS = 12;
 const TENSION_FROM = 0.5;
 /** Seconds the breath takes to change with the passage: a chest, not a switch. */
@@ -107,6 +119,8 @@ const clamp01 = (x: number): number => (x > 0 ? (x < 1 ? x : 1) : 0);
 export class AirSong {
   /** × the speed of a look's own puffs in this passage. */
   gain = 0.5;
+  /** How hard a build's held breath is blowing now, 0 to 1: 0 outside a build. */
+  swell = 0.5;
   /** How hard the drop's breath is blowing now, 0 to 1, and how far through it is. */
   breath = 0;
   through = 0.5;
@@ -137,7 +151,7 @@ export class AirSong {
   constructor() { this.forget(); }
 
   forget(): void {
-    this.gain = 1; this.breath = 0; this.through = 0; this.breaths = 0; this.turnS = DRAUGHT_TURN_S;
+    this.gain = 1; this.swell = 0; this.breath = 0; this.through = 0; this.breaths = 0; this.turnS = DRAUGHT_TURN_S;
     this.bars = 0; this.barKnown = false; this.beatKnown = false; this.beat = BEAT_GUESS; this.barBeats = 0;
     this.heard = false; this.place = -1; this.wound = 0; this.buildAt = -1; this.buildFrom = 0;
     this.dropAt = null; this.dropDue = false; this.breathLeft = 0; this.breathS = BREATH_S; this.into = -1;
@@ -167,7 +181,9 @@ export class AirSong {
       this.wound = Math.max(this.wound, by * by, from < 1 ? clamp01((shape.tension - from) / (1 - from)) : 0);
     }
     const want = shape.section === 'breakdown' ? 0 : building ? AIR_BUILD_FROM + (AIR_BUILD_TO - AIR_BUILD_FROM) * this.wound : 1;
-    this.gain += (want - this.gain) * -Math.expm1(-step / GAIN_LAG_S);
+    const lag = -Math.expm1(-step / GAIN_LAG_S);
+    this.gain += (want - this.gain) * lag;
+    this.swell += ((building ? AIR_SWELL_FROM + (1 - AIR_SWELL_FROM) * this.wound : 0) - this.swell) * lag;
 
     // A drop heard before these hands were told of any is one they missed, not one to answer.
     if (this.heard && shape.lastDrop !== null && shape.lastDrop !== this.dropAt) this.dropDue = true;
@@ -216,6 +232,8 @@ export class Straw {
   private count = 0;
   private bar = -1;
   private last = 0.5;
+  /** Quick strikes in a row. */
+  private run = 0;
   private breath = 0;
   private from = 0.5;
 
@@ -236,6 +254,14 @@ export class Straw {
         this.sweep(song);
         return;
       }
+      const swell = this.full * song.swell;
+      if (Math.abs(swell) > Math.abs(this.amount)) {
+        // The rim walked round in half the time of a held note's: a phrase's build is two rounds.
+        this.amount = swell;
+        this.angle += this.spin * (4 * Math.PI / song.turnS) * this.dt;
+        this.rim();
+        return;
+      }
     }
     if (struck) this.strike(song);
     else if (!gated) {
@@ -249,11 +275,11 @@ export class Straw {
   private strike(song: AirSong): void {
     const gap = this.at - this.last, n = ++this.strikes;
     this.last = this.at;
-    if (gap < FILL_BEATS * song.beat) {
-      // Along the wall and a little in, the way it is walking, so each strike's air runs on into the next one's.
+    this.run = gap < FILL_BEATS * song.beat ? this.run + 1 : 0;
+    if (this.run === 1) return;
+    if (this.run > 1) {
       this.angle += this.spin * RIM_STEP;
-      this.turn = this.spin * (Math.PI / 2 + PUFF_SKEW / 2);
-      this.orbit = RIM_ORBIT;
+      this.rim();
       this.count = 2;
       return;
     }
@@ -270,6 +296,12 @@ export class Straw {
       this.count++;
     }
     this.turn = Math.PI + this.spin * PUFF_SKEW;
+  }
+
+  /** Out by the wall, blowing along it and a little in, the way it is walking, so the air runs on into where it goes next. */
+  private rim(): void {
+    this.turn = this.spin * (Math.PI / 2 + PUFF_SKEW / 2);
+    this.orbit = RIM_ORBIT;
   }
 
   /** The drop's breath: from across the dish, walked round by `BREATH_ARC` as it blows, along its walk and a little in. */

@@ -23,7 +23,9 @@
  *     (C1 to C6), glided between notes so a frame of a wrong octave is not
  *     heard, and let go to 0 when there is nothing to hear;
  *   - **noteClass**: which of the twelve notes the lead is playing, C to B,
- *     whatever its octave (PLAN 25i). Not a level but a name, read below.
+ *     whatever its octave (PLAN 25i). Not a level but a name, read below;
+ *   - **held**: a note, a voice's or a horn's, being held: nothing for a run
+ *     of short ones, and more the longer one lasts (PLAN 57-31).
  *
  * ## Why a hit is read when its time moves, at the strength it was given
  *
@@ -62,7 +64,7 @@ export function beatAt(reading: AudioReading | null | undefined): number | null 
   return (reading?.beat ?? reading?.onsets?.kick)?.at ?? null;
 }
 
-export const HIT_FEATURES = ['anyHit', 'kickHit', 'snareHit', 'hatsHit', 'pitch', 'noteClass', 'timbre', 'harmony', 'majorMinor'] as const;
+export const HIT_FEATURES = ['anyHit', 'kickHit', 'snareHit', 'hatsHit', 'pitch', 'noteClass', 'timbre', 'harmony', 'majorMinor', 'held'] as const;
 export type HitFeature = typeof HIT_FEATURES[number];
 
 /*
@@ -108,6 +110,7 @@ export const HIT_FEATURE_LABELS: Record<HitFeature, string> = {
   timbre: 'Timbre (brightness)',
   harmony: 'Harmony change',
   majorMinor: 'Chord (minor to major)',
+  held: 'Held note',
 };
 
 /** A quarter of a second, half a beat at 120: one hit is mostly gone before the next. */
@@ -125,16 +128,36 @@ const PITCH_HIGH = 84;
 
 const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : Number.isFinite(x) ? x : 0);
 
+/*
+  A note that is being held (PLAN 57-31). The straw's long breath wants the
+  singer's: it should start when a note is leaned on and end with it, where
+  Energy, which it rode before, is up through every loud bar and never lets
+  go. So this counts how long one note has lasted and answers with that.
+
+  Not until HELD_FROM, a third of a second, because a walking bass and most
+  melodies change faster than that; all of it HELD_FULL later, so a note held
+  a bar is a bigger breath than one held a beat. The note is followed slowly
+  (HELD_FOLLOW), so vibrato, a semitone either way at the most, and a singer
+  going flat are the same note, while a step to the next one, a whole tone,
+  is not. Whatever octave it is heard in is the same note, for the reason
+  given above. HELD_GAP lets a consonant or a drum over the note go by: the
+  ear loses the pitch for a few readings under a snare.
+*/
+const HELD_FROM = 0.35, HELD_FULL = 0.9, HELD_NEAR = 0.8, HELD_FOLLOW = 0.4, HELD_GAP = 0.14;
+const HELD_UP = 0.15, HELD_DOWN = 0.45;
+
 type DrumOnset = { at: number | null; last?: number; strength?: number } | undefined;
 
-const F_ANY = 0, F_KICK = 1, F_SNARE = 2, F_HATS = 3, F_PITCH = 4, F_NOTE = 5, F_TIMBRE = 6, F_HARMONY = 7, F_MAJOR_MINOR = 8;
+const F_ANY = 0, F_KICK = 1, F_SNARE = 2, F_HATS = 3, F_PITCH = 4, F_NOTE = 5, F_TIMBRE = 6, F_HARMONY = 7, F_MAJOR_MINOR = 8, F_HELD = 9;
 
 export class HitSource {
   // Held in Float64Arrays so per-frame float64 updates do not box HeapNumbers under pointer compression.
-  private readonly v = new Float64Array(9);
+  private readonly v = new Float64Array(10);
   /** The note being listened to before it is taken (a class 0..11; -1 when none), and for how long, in seconds. */
   private noteK = -1;
   private noteHeld = 0;
+  /** The note being held (0..12, whatever its octave; -1 with none), for how long, and how long since it was last heard, seconds. */
+  private readonly hold = new Float64Array([-1, 0, 0]);
   private readonly hitAt = new Float64Array([NaN, NaN, NaN]);
   private pitchHeard = false;
   private last: number | null = null;
@@ -145,6 +168,7 @@ export class HitSource {
     this.v.fill(0);
     this.noteK = -1;
     this.noteHeld = 0;
+    this.hold[0] = -1; this.hold[1] = this.hold[2] = 0;
     this.hitAt.fill(NaN);
     this.pitchHeard = false;
     this.last = null;
@@ -210,6 +234,19 @@ export class HitSource {
       this.noteHeld = 0;
     }
 
+    const hold = this.hold, heard = reading !== null && !reading.silent && fine > 0;
+    const off = heard && hold[0] >= 0 ? ((fine - hold[0] + 6) % 12 + 12) % 12 - 6 : 12;
+    if (Math.abs(off) < HELD_NEAR) {
+      hold[0] = (hold[0] + off * -Math.expm1(-dt / HELD_FOLLOW) + 12) % 12;
+      hold[1] += dt + hold[2];
+      hold[2] = 0;
+    } else if ((hold[2] += dt) > HELD_GAP || hold[0] < 0) {
+      hold[0] = heard ? fine % 12 : -1;
+      hold[1] = hold[2] = 0;
+    }
+    const heldTo = clamp01((hold[1] - HELD_FROM) / HELD_FULL);
+    v[F_HELD] += (heldTo - v[F_HELD]) * -Math.expm1(-dt / (heldTo > v[F_HELD] ? HELD_UP : HELD_DOWN));
+
     this.harmonyEar.update(reading, time, dt);
     v[F_TIMBRE] = this.harmonyEar.timbre;
     v[F_HARMONY] = this.harmonyEar.harmony;
@@ -228,6 +265,7 @@ export class HitSource {
       case 'timbre': return this.v[F_TIMBRE];
       case 'harmony': return this.v[F_HARMONY];
       case 'majorMinor': return this.v[F_MAJOR_MINOR];
+      case 'held': return this.v[F_HELD];
       default: return 0;
     }
   }

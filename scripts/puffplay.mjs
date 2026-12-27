@@ -13,6 +13,12 @@ import { HitSource } from '../src/lib/hitSource.ts';
 import { setMasters } from '../src/lib/musicCords.ts';
 import { PRESET_AREAS } from '../src/lib/plateAreas.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
+import { SongEar } from '../src/lib/songTrack.ts';
+import { BeatClock } from '../src/lib/beatClock.ts';
+import { BarGrid } from '../src/lib/barGrid.ts';
+import { SongShape } from '../src/lib/songShape.ts';
+import { beatAt } from '../src/lib/hitSource.ts';
+import { arrange, SR } from './arrangement.mjs';
 
 const EVERY = 60;
 export const HZ = 60, L = 128, HITS = 8;
@@ -42,4 +48,44 @@ export function play(cord, look, { drum = 'snare', strength = 1, drive = look.se
     out[hit].push(air);
   }
   return { before: out[0], hits: out.slice(1) };
+}
+
+/**
+ * The same cord through a whole made song, on the app's own ear: the samples
+ * into `SongEar`, its readings into the bar grid, the song's shape and the hit
+ * source, and those into the hands as `stepMusic.ts` tells them (PLAN 57-31).
+ * `told` false is the hands before 57-31, which nobody told of the song. The
+ * passage's own level is held at 1, so what is read is the song's shape and
+ * not the loudness that Sound Drive already carries. Returns the song's truth,
+ * what was heard, and each frame's air with the bar it fell in.
+ */
+export function playSong(cords, look, opts, { told = true } = {}) {
+  const song = arrange(opts), ear = new SongEar(song.pcm, SR, HZ);
+  const clock = new BeatClock(), grid = new BarGrid(), shape = new SongShape(), hits = new HitSource();
+  const runs = cords.map(() => ({ hands: new AreaHands(), air: null }));
+  const plate = plateArea(5), frames = [];
+  const masters = setMasters({}, { audioImpact: look.settings.audioImpact ?? DEFAULT_SETTINGS.audioImpact, kickBloom: 1 }, { passage: 1 });
+  let lastKick = null;
+  for (let i = 0; i < ear.frames; i++) {
+    const t = i / HZ, ad = ear.next(), f = ad.features;
+    shape.update(f, f.time);
+    const kickAt = beatAt(f);
+    clock.update(t * 1000, kickAt !== null && kickAt !== lastKick ? t * 1000 : null, 0.5, 80);
+    lastKick = kickAt;
+    grid.update(f, t);
+    hits.update(f, f.time);
+    const ctx = { sound: ad, shape: null, room: null, film: null, hits, roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 1, masters };
+    const frame = { bar: (t - song.truth.downbeats[0]) / song.truth.bar, t, section: shape.now.section, place: grid.now.place, air: [], held: hits.value('held') };
+    for (let c = 0; c < cords.length; c++) {
+      const run = runs[c];
+      if (told) run.hands.song.hear(shape.now, grid.now, 1 / HZ);
+      run.hands.step([cords[c]], PRESET_AREAS[look.id] ?? null, (m, band) => cordReading(ctx, m, 0, band), 1 / HZ, plate, masters);
+      run.air = null;
+      run.hands.lay({ heat() {}, dye() {}, paddle() {}, blow(x, y, r, dx, dy, share) { run.air = { x, y, r, dx, dy, share }; } }, L, 1 / HZ, () => ({ r: 1, g: 1, b: 1 }), 0, { pace: 1, dice: () => 0.5, plate });
+      frame.air.push(run.air);
+    }
+    frame.gain = runs[0].hands.song.gain; frame.breath = runs[0].hands.song.breath; frame.turnS = runs[0].hands.song.turnS;
+    frames.push(frame);
+  }
+  return { truth: song.truth, frames };
 }
