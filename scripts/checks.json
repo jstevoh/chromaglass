@@ -355,6 +355,28 @@
       ]
     },
     {
+      "name": "The kick, the snare and the hats land in different places",
+      "shard": "logic",
+      "run": "npm run drumplaces -- --owed=places",
+      "why": [
+        "PLAN 57-24, owed: on a look with no areas every drum's hand works the middle of",
+        "the dish. Each drum's hand played on its own: two drums at least half the radius",
+        "apart, a drum in one place hit after hit, every place in the picture, and the",
+        "same from a saved look. The looks that place their hands on purpose stay."
+      ]
+    },
+    {
+      "name": "A drop of soap on the snare, and at no other time",
+      "shard": "logic",
+      "run": "npm run soapdrop -- --node --owed=soap",
+      "why": [
+        "PLAN 57-21, owed: Soapy Mess, Mushy Mushy, Louche and Foam Light, each look's own",
+        "cord on the real hands. One drop of the Soap bottle a snare, none in silence, loud, on",
+        "the kick, on the hats or with Sound Drive at nothing, and in the picture. The lab",
+        "half, the same drop on the solver, is on the plate shard."
+      ]
+    },
+    {
       "name": "The music's hands as cords",
       "shard": "logic",
       "run": "npm run musiccords",
@@ -4672,7 +4694,7 @@
     {
       "name": "The rest of a bubble's air, owed until its builds",
       "shard": "lab8",
-      "run": "npm run bubbleair -- --owed=species,press",
+      "run": "npm run bubbleair -- --owed=press",
       "minutes": 6.1,
       "why": [
         "Written before the builds (PLAN.md 15g-8c, 15g-8e, 15g-8f, 15g-8g;",
@@ -6984,6 +7006,18 @@
         "beside the same plate with none. The liquid under the straw and the colour in",
         "its lee go the way it blows; across the dish and over the plate as a whole",
         "nothing goes anywhere; it stops when the air does; no colour is lost."
+      ]
+    },
+    {
+      "name": "A drop of soap sends the color round it outward",
+      "shard": "plate",
+      "run": "npm run soapdrop -- --owed=soap",
+      "timeout": 8,
+      "why": [
+        "PLAN 57-21: the snare's drop of soap, as the look's own cord lays it, on the real",
+        "solver beside the same drop of water. The ring round it runs outward farther than",
+        "water sends it, the ring across the dish stays, and the hole fills again. Until the",
+        "looks have the cord it lays a drop the size of Soap Film's, so the soap is held now."
       ]
     },
     {
@@ -10481,7 +10515,7 @@
     {
       "name": "The back plate's dye shows through a bubble in the front one",
       "shard": "lab52",
-      "run": "npm run bubbleback -- --owed=stack,close",
+      "run": "npm run bubbleback",
       "minutes": 1,
       "timeout": 10,
       "why": [
@@ -10537,6 +10571,22 @@
         "before, 0.60 to 0.64 traced, 0.47 to 0.63 now), the liquid beside each within 0.08, and all",
         "that the bubbles hide must be their own area. With both dials at 0 no byte moves.",
         "About 75 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "The rim of a small bubble shows the dye round it, not a ring of colored confetti",
+      "shard": "lab53",
+      "run": "npm run bubblewindow",
+      "minutes": 3,
+      "timeout": 12,
+      "why": [
+        "PLAN 38h-16db (scripts/bubblewindow.mjs). The outer quarter of a bubble narrower than the",
+        "gap read the dye 7 to hundreds of radii away, a different place for every pixel, so small",
+        "bubbles wore a ring of pixels in unrelated colors. Over smooth dye, eight balls in water and in",
+        "oil: from one pixel to the next round the rim the color changes 5 to 15 levels, 0.96 to 1.2 of what the",
+        "bare dye changes over the same stretch (at most 1.7), where the old line, drawn again here, changes",
+        "24 to 62. No line lands past the last one that Snell's law lets out of the dish, and the window",
+        "inside it is the same to the byte. About 2 minutes on SwiftShader."
       ]
     },
     {
