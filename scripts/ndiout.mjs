@@ -59,7 +59,7 @@
  *   counted    the helper's own state says one receiver
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { MessageChannel, Worker } from 'node:worker_threads';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -105,8 +105,10 @@ function helperOn(load) {
 const waitFor = async (pred, ms = 3000) => { const until = Date.now() + ms; while (Date.now() < until) { if (pred()) return true; await sleep(10); } return pred(); };
 
 /* ---------------- Part 1: the stand-in ---------------- */
-const dir = join(tmpdir(), 'chromaglass-ndistub');
-mkdirSync(dir, { recursive: true });
+// A folder of this run's own. One name for every run meant a second copy on the
+// same Mac compiled over the library this one had loaded (PLAN.md 50h-30).
+const dir = mkdtempSync(join(tmpdir(), 'chromaglass-ndistub-'));
+process.on('exit', () => { try { rmSync(dir, { recursive: true, force: true }); } catch { /* the system's to clear */ } });
 const stubPath = join(dir, process.platform === 'darwin' ? 'libndi_stub.dylib' : 'libndi_stub.so');
 const src = new URL('./ndistub/libndi_stub.c', import.meta.url).pathname;
 let built = true;
