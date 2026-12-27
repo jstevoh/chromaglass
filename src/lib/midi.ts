@@ -22,6 +22,7 @@ import { MIX_CONTROLS } from './mixer.ts';
 import { FADE_CONTROLS } from './mixFade.ts';
 import { LENS_TYPE_MAX } from './lensUi.ts';
 import { PANEL_LEARNABLE } from './panelLearnable.ts';
+import { MOST, NAME_MOST, idIn, openFile, within, words } from './strangerFile.ts';
 
 /** Where a message comes from: a controller, a note, a program change on a channel (0–15), or a DAW bridge slot (0–31). */
 export interface MidiSource {
@@ -1166,78 +1167,156 @@ export function serializeMidiMap(map: MidiMap): string { return JSON.stringify(m
 */
 const fallbackId = (prefix: 'b' | 's') => `${prefix}-${Math.random().toString(36).slice(2, 8)}`;
 
-function parseBindings(raw: MidiBinding[]): MidiBinding[] {
-  return raw.filter((b): b is MidiBinding =>
-    !!b && typeof b === 'object' && !!b.source && !!b.target &&
-    (b.source.kind === 'cc' || b.source.kind === 'note' || b.source.kind === 'program' || b.source.kind === 'slot') &&
-    Number.isInteger(b.source.channel) && Number.isInteger(b.source.number) &&
-    (b.source.kind !== 'slot' || (b.source.channel === 0 && b.source.number >= 0 && b.source.number < 32)))
-    .map(b => ({
-      ...b,
-      target: b.source.kind === 'slot' && b.target.kind === 'setting' && Number.isFinite(b.target.min) && Number.isFinite(b.target.max)
-        ? b.target
-        : onTodaysTravel(b.target),
-      id: typeof b.id === 'string' ? b.id : fallbackId('b'),
-      mode: (b.mode === 'relative' ? 'relative' : 'absolute') as MidiBinding['mode'],
-      // A map written before banks existed has none, and every binding in it
-      // is always live — which is exactly what `undefined` means, so old maps
-      // keep working without being migrated.
-      bank: Number.isInteger(b.bank) && (b.bank as number) >= 0 && (b.bank as number) < MIDI_BANKS ? b.bank : undefined,
-    }))
-    .filter(b => {
-      if (b.target.kind === 'setting') {
-        const spec = LEARNABLE_BY_KEY.get(b.target.key);
-        if (!spec) return false;
-        if (b.source.kind === 'slot' && Number.isFinite(b.target.min) && Number.isFinite(b.target.max)) {
-          b.target.min = Math.max(spec.min, Math.min(spec.max, b.target.min));
-          b.target.max = Math.max(spec.min, Math.min(spec.max, b.target.max));
-        } else {
-          b.target.min = spec.min;
-          b.target.max = spec.max;
-        }
-        return true;
-      }
-      if (b.target.kind === 'setlist') {
-        return Number.isInteger(b.target.index) && b.target.index >= 0;
-      }
-      if (b.target.kind === 'voices') {
-        if (b.source.kind !== 'note') return false;
-        const tool = b.target.tool;
-        b.target = {
-          kind: 'voices',
-          tool: tool === 'dropper' || tool === 'pour' || tool === 'spray' || tool === 'splatter' ? tool : 'dropper',
-          liquid: typeof b.target.liquid === 'string' && b.target.liquid.length > 0 ? b.target.liquid : undefined,
-          attack: typeof b.target.attack === 'number' && Number.isFinite(b.target.attack) && b.target.attack >= 0 ? b.target.attack : VOICE_DEFAULTS.attack,
-          release: typeof b.target.release === 'number' && Number.isFinite(b.target.release) && b.target.release >= 0 ? b.target.release : VOICE_DEFAULTS.release,
-          cap: typeof b.target.cap === 'number' && Number.isInteger(b.target.cap) && b.target.cap >= 1 ? b.target.cap : VOICE_DEFAULTS.cap,
-          area: typeof b.target.area === 'number' && Number.isInteger(b.target.area) && b.target.area >= 0 ? b.target.area : undefined,
+/**
+ * Every message a controller can send (CC, note and program across 16 channels,
+ * plus 32 DAW bridge slots), on each of four banks and on none: no real MIDI
+ * map can hold more bindings than this.
+ */
+const MOST_BINDINGS = 31_000;
+/**
+ * Bounds on a `voices` target and palette indices: 64 voices matches the pool
+ * in `noteVoices.ts`, a minute is past any held note envelope, 0..7 covers dish
+ * areas, and 0..63 matches `padTarget.ts`'s dye index ceiling.
+ */
+const VOICE_ATTACK_MAX = 60, VOICE_RELEASE_MAX = 60, VOICE_CAP_MAX = 64, VOICE_AREA_MAX = 7;
+const DYE_INDEX_MAX = 63;
+
+function bindingsList(v: unknown, called: string): unknown[] {
+  if (!Array.isArray(v)) return [];
+  if (v.length > MOST_BINDINGS) {
+    throw new Error(`That file has ${v.length.toLocaleString('en-US')} ${called}, and ChromaGlass takes ${MOST_BINDINGS.toLocaleString('en-US')} at most.`);
+  }
+  return v;
+}
+
+function cleanSource(raw: unknown): MidiSource | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const s = raw as Record<string, unknown>;
+  const { kind, channel, number } = s;
+  if (kind !== 'cc' && kind !== 'note' && kind !== 'program' && kind !== 'slot') return null;
+  if (typeof channel !== 'number' || !Number.isInteger(channel) || typeof number !== 'number' || !Number.isInteger(number)) return null;
+  if (kind === 'slot') {
+    if (channel !== 0 || number < 0 || number >= 32) return null;
+  } else if (channel < 0 || channel > 15 || number < 0 || number > 127) {
+    return null;
+  }
+  return { kind, channel, number };
+}
+
+/**
+ * Rebuild a binding's target from its known fields alone, or return null to
+ * drop that one control without disturbing any good control beside it. A
+ * saved rig and a stranger's file go through the same reader, so refusing the
+ * whole map over one unknown control would cost somebody their working rig.
+ */
+function cleanTarget(src: MidiSource, raw: unknown): MidiTarget | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const t = raw as Record<string, unknown>;
+  switch (t.kind) {
+    case 'setting': {
+      const spec = typeof t.key === 'string' ? LEARNABLE_BY_KEY.get(t.key as keyof VisualizerSettings) : undefined;
+      if (!spec) return null;
+      if (src.kind === 'slot' && typeof t.min === 'number' && Number.isFinite(t.min) && typeof t.max === 'number' && Number.isFinite(t.max)) {
+        return {
+          kind: 'setting',
+          key: spec.key,
+          min: Math.max(spec.min, Math.min(spec.max, t.min)),
+          max: Math.max(spec.min, Math.min(spec.max, t.max)),
         };
-        return true;
       }
-      if (b.target.kind === 'pad' || b.target.kind === 'hand' || b.target.kind === 'toolAmount' || b.target.kind === 'padLayout') {
-        const clean = cleanPadTarget(b.target as unknown as Record<string, unknown>);
-        if (!clean) return false;
-        b.target = clean;
-        return true;
-      }
-      return true;
+      return { kind: 'setting', key: spec.key, min: spec.min, max: spec.max };
+    }
+    case 'action':
+      // Own-property check, not `in`: `constructor` and `toString` live on every object's prototype.
+      return typeof t.action === 'string' && Object.hasOwn(ACTION_LABELS, t.action)
+        ? { kind: 'action', action: t.action as MidiAction }
+        : null;
+    case 'preset': {
+      const presetId = idIn(t.presetId);
+      return presetId ? { kind: 'preset', presetId } : null;
+    }
+    case 'setlist':
+      return typeof t.index === 'number' && Number.isInteger(t.index) && t.index >= 0 && t.index < MOST.items
+        ? { kind: 'setlist', index: t.index }
+        : null;
+    case 'dye':
+      return typeof t.paletteIndex === 'number' && Number.isInteger(t.paletteIndex) && t.paletteIndex >= 0 && t.paletteIndex <= DYE_INDEX_MAX
+        ? { kind: 'dye', paletteIndex: t.paletteIndex }
+        : null;
+    case 'voices': {
+      if (src.kind !== 'note') return null;
+      const tool = t.tool === 'dropper' || t.tool === 'pour' || t.tool === 'spray' || t.tool === 'splatter' ? t.tool : 'dropper';
+      const liquid = idIn(t.liquid);
+      const attack = within(t.attack, 0, VOICE_ATTACK_MAX) ?? VOICE_DEFAULTS.attack;
+      const release = within(t.release, 0, VOICE_RELEASE_MAX) ?? VOICE_DEFAULTS.release;
+      const cap = typeof t.cap === 'number' && Number.isInteger(t.cap) && t.cap >= 1 ? Math.min(VOICE_CAP_MAX, t.cap) : VOICE_DEFAULTS.cap;
+      const area = typeof t.area === 'number' && Number.isInteger(t.area) && t.area >= 0 && t.area <= VOICE_AREA_MAX ? t.area : undefined;
+      return {
+        kind: 'voices',
+        tool,
+        ...(liquid !== undefined ? { liquid } : {}),
+        attack,
+        release,
+        cap,
+        ...(area !== undefined ? { area } : {}),
+      };
+    }
+    case 'pad':
+    case 'hand':
+    case 'toolAmount':
+    case 'padLayout':
+      return cleanPadTarget(t);
+    default:
+      return null;
+  }
+}
+
+function parseBindings(raw: unknown[]): MidiBinding[] {
+  const out: MidiBinding[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const b = item as Record<string, unknown>;
+    const source = cleanSource(b.source);
+    if (!source) continue;
+    const target = cleanTarget(source, b.target);
+    if (!target) continue;
+    // A map written before banks existed has none, and every binding in it
+    // is always live — which is exactly what `undefined` means, so old maps
+    // keep working without being migrated.
+    const bank = typeof b.bank === 'number' && Number.isInteger(b.bank) && b.bank >= 0 && b.bank < MIDI_BANKS ? b.bank : undefined;
+    out.push({
+      id: idIn(b.id) ?? fallbackId('b'),
+      source,
+      target,
+      mode: b.mode === 'relative' ? 'relative' : 'absolute',
+      ...(bank !== undefined ? { bank } : {}),
     });
+  }
+  return out;
 }
 
 export function parseMidiMap(text: string): MidiMap {
-  let raw: unknown;
-  try { raw = JSON.parse(text); } catch { throw new Error('That is not a JSON file.'); }
-  const o = raw as Partial<MidiMap>;
-  if (!o || typeof o !== 'object' || o.format !== MIDI_FORMAT) throw new Error('That is not a ChromaGlass MIDI map.');
+  const raw = openFile(text, () => 'That is not a JSON file.');
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || (raw as { format?: unknown }).format !== MIDI_FORMAT) {
+    throw new Error('That is not a ChromaGlass MIDI map.');
+  }
+  const o = raw as Record<string, unknown>;
   if (!Array.isArray(o.bindings)) throw new Error('The MIDI map has no bindings.');
-  const bindings = parseBindings(o.bindings);
-  const map: MidiMap = { format: MIDI_FORMAT, version: 1, name: typeof o.name === 'string' ? o.name : 'MIDI map', device: typeof o.device === 'string' ? o.device : undefined, bindings };
+  const bindings = parseBindings(bindingsList(o.bindings, 'bindings'));
+  const device = words(o.device, NAME_MOST);
+  const map: MidiMap = {
+    format: MIDI_FORMAT,
+    version: 1,
+    name: words(o.name, NAME_MOST) ?? 'MIDI map',
+    ...(device !== undefined ? { device } : {}),
+    bindings,
+  };
   // Only when the file says something about the music: absent stays absent,
   // so an old controller file loaded over a rig leaves the rig's music alone.
-  if (Array.isArray(o.sound)) map.sound = parseSoundBindings(o.sound);
+  if (Array.isArray(o.sound)) map.sound = parseSoundBindings(bindingsList(o.sound, 'sound bindings'));
   // Stashed off-grid bindings travel with the map (PLAN 30c-5) and stay omitted when empty.
   if (Array.isArray(o.stashed)) {
-    const stashed = parseBindings(o.stashed);
+    const stashed = parseBindings(bindingsList(o.stashed, 'stashed bindings'));
     if (stashed.length > 0) map.stashed = stashed;
   }
   return map;
@@ -1257,31 +1336,40 @@ export function parseMidiMap(text: string): MidiMap {
 function parseSoundBindings(raw: unknown[]): SoundBinding[] {
   const out: SoundBinding[] = [];
   for (const r of raw) {
-    const b = r as Partial<SoundBinding> | null;
-    if (!b || typeof b !== 'object' || !b.target || typeof b.target !== 'object') continue;
+    if (!r || typeof r !== 'object' || Array.isArray(r)) continue;
+    const b = r as Record<string, unknown>;
+    if (!b.target || typeof b.target !== 'object' || Array.isArray(b.target)) continue;
     // A mapping follows a level and a trigger fires on a moment: each is
     // held to its own list, so a trigger on a level (which has no moment and
     // would never fire) is dropped like any other source the show lacks.
     const level = MAPPABLE_SOURCES.includes(b.source as MusicSource);
     const moment = MUSIC_SOURCES.includes(b.source as MusicSource);
     if (!level && !moment) continue;
-    const t = b.target as MidiTarget;
+    const t = b.target as Record<string, unknown>;
     let target: MidiTarget | null = null;
-    if (t.kind === 'setting' && soundMappable(t.key) && level) target = onTodaysTravel(t);
-    else if (!moment) target = null;
-    else if (t.kind === 'action' && t.action in ACTION_LABELS && triggerable(t.action)) target = { kind: 'action', action: t.action };
-    else if (t.kind === 'preset' && typeof t.presetId === 'string') target = { kind: 'preset', presetId: t.presetId };
-    else if (t.kind === 'setlist' && Number.isInteger(t.index) && t.index >= 0) target = { kind: 'setlist', index: t.index };
-    else if (t.kind === 'dye' && Number.isInteger(t.paletteIndex) && t.paletteIndex >= 0) target = { kind: 'dye', paletteIndex: t.paletteIndex };
+    if (t.kind === 'setting' && typeof t.key === 'string' && soundMappable(t.key as keyof VisualizerSettings) && level) {
+      const spec = LEARNABLE_BY_KEY.get(t.key as keyof VisualizerSettings);
+      if (spec) target = { kind: 'setting', key: spec.key, min: spec.min, max: spec.max };
+    } else if (!moment) {
+      target = null;
+    } else if (t.kind === 'action' && typeof t.action === 'string' && Object.hasOwn(ACTION_LABELS, t.action) && triggerable(t.action as MidiAction)) {
+      target = { kind: 'action', action: t.action as MidiAction };
+    } else if (t.kind === 'preset') {
+      const presetId = idIn(t.presetId);
+      if (presetId) target = { kind: 'preset', presetId };
+    } else if (t.kind === 'setlist' && typeof t.index === 'number' && Number.isInteger(t.index) && t.index >= 0 && t.index < MOST.items) {
+      target = { kind: 'setlist', index: t.index };
+    } else if (t.kind === 'dye' && typeof t.paletteIndex === 'number' && Number.isInteger(t.paletteIndex) && t.paletteIndex >= 0 && t.paletteIndex <= DYE_INDEX_MAX) {
+      target = { kind: 'dye', paletteIndex: t.paletteIndex };
+    }
     if (!target) continue;
     const binding: SoundBinding = {
-      id: typeof b.id === 'string' ? b.id : fallbackId('s'),
+      id: idIn(b.id) ?? fallbackId('s'),
       source: b.source as MusicSource,
       target,
     };
     if (target.kind === 'setting') {
-      const d = typeof b.depth === 'number' && Number.isFinite(b.depth) ? b.depth : 0.5;
-      binding.depth = Math.max(-1, Math.min(1, d));
+      binding.depth = within(b.depth, -1, 1) ?? 0.5;
     }
     out.push(binding);
   }
