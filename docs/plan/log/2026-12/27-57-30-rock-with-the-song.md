@@ -27,16 +27,20 @@ liquid's own slosh shows it, and hears the rock only as far as Frame Sway, which
 Drop. SLOSHLOOKS
 
 ## Found
+- **57-30** (M, new, the owner's ask of 2026-12-26): the rock follows the song's passages, a rock style per look,
+  and up to three more looks whose liquid sloshes with it. What shipped is above.
 - **57-30b** (S, new, idea): the drop's tip comes 1.2 to 2.3 beats after the beat lands, because the ear waits
   about half a second to be sure of a drop. The TV app hears its
   drop 0.17 to 0.38 s after it lands (chromaglass-tv's pulse); do the same here for the rock.
 - **57-30c** (S, new): two lines of `npm run rides` have been red on main since 57-7 (20.77× and 1.334, the
   same with and without this change). They hold the rock to the slow cross-over 57-7 replaced. The lines want
   rewriting for the bar-paced rock, not a wider bar.
-- The first beat of a song after a quiet opening is heard as a drop too, and so is the kick coming back after a
-  breakdown, so each gets the one tip.
+- **57-30d** (S, new, a judgement): the first beat after a quiet opening is heard as a drop, and so is the kick
+  coming back after a breakdown, so each gets the one tip. Kept, because the beat does land there; say so if it
+  reads as one tip too many.
+- **57-32** (M, new, after 57-31): the rock and the air together. `rock.size` and `rock.tight` are what the air
+  can read.
 
 ## Notes
 - **57-26** (the tilt on the bar): covered by this. The rock keeps to the bar, and Sway and Swirl take one bar
   each. Close it.
-- **57-32** (rock and air together): `rock.size` and `rock.tight` are what the air can read.
