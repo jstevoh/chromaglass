@@ -64,6 +64,7 @@
     "beatstroke": "esbuild scripts/beatstroke.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/beatstroke.mjs && node node_modules/.cache/beatstroke.mjs",
     "rockbeat": "esbuild scripts/rockbeat.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/rockbeat.mjs && node node_modules/.cache/rockbeat.mjs",
     "rockdepth": "esbuild scripts/rockdepth.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/rockdepth.mjs && node node_modules/.cache/rockdepth.mjs",
+    "dropmoves": "esbuild scripts/dropmoves.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/dropmoves.mjs && node node_modules/.cache/dropmoves.mjs",
     "kicks": "esbuild scripts/kicks.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/kicks.mjs && node node_modules/.cache/kicks.mjs",
     "pulse": "node --experimental-strip-types scripts/pulse.mjs",
     "ridewire": "esbuild scripts/ridewire.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/ridewire.mjs && node node_modules/.cache/ridewire.mjs",

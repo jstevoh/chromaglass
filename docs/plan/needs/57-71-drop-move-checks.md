@@ -19,6 +19,20 @@ from the plan entry (docs/plan/log/2026-12/27-57-71-a-drop-move-for-each-look.md
 7. **The dish does not fill.** For a move that adds liquid (Soap, Pour, Drip, Seed): eight drops in a row leave the
    pool no more than a tenth deeper than it began.
 8. **The amount dial.** At `dropAmount` 0 the plate is line 1's; at 2 the measure is larger than at 1.
+9. **The picture's radius.** For a move that changes the pool's volume (Flood, Pour, Soap, Drip, Seed): the radius
+   of the plate's light, against the same plate left alone, changes by under 6% a second and is back within 2% a
+   bar after the move lets go. A move that adds no liquid holds it within 2% throughout.
+10. **Liquid arrives over about a bar.** Liquid a move adds comes in, and goes out, no faster than 6.5 mL a second
+   (13 mL over a bar at 120 beats a minute). Put in over half a second, the same 13 mL crossed Lava Pop's plate 17
+   times faster than the pool moves and asked three substeps a step: the inflow is otherwise the fastest thing on
+   the plate. Pour and Drip are built to it.
+
+Lines 9 and 10 and the first readings are from Flood and Stir (57-70a, 57-70b, `scripts/dropmoves.mjs`). Where a
+made plate asks one substep a step before and through a move, line 6 reads the carry's Courant number, which is
+what the substeps are counted from: the mean over the move's dearest bar against the same bar of the plate left alone.
+The made plate is rocked to and fro, not held at one lean: held, its dye drifts downhill for as long as it is held, a
+move that speeds the liquid speeds the drift, and line 5 read Flood's speed as the picture moving 2.1% of its width.
+A move's bar for line 2 is read with the move held where it is a hold: Stir as a one-bar throw read 1.13 times.
 
 The bars in 2, 3 and 6 are first guesses from the numbers the rock and the soap drop measured; the first reading of
 each move on a made plate sets them, and after that they change only on the owner's answer.
