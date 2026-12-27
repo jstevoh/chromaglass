@@ -91,7 +91,7 @@ jobs:
   # is how a flake is told from a fault).
   fresh:
     name: Is this tree swept already
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 3
     outputs:
       sweep: ${{ steps.last.outputs.sweep }}
@@ -125,7 +125,7 @@ jobs:
     if: >-
       ${{ needs.fresh.outputs.sweep == 'true' && github.ref == 'refs/heads/main' &&
           (github.event_name == 'schedule' || inputs.if_due || inputs.mac) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 5
     # Where MAC_RUNNER_PROBE lives: an environment that only main can use, as
     # firebase-live is, so a branch's workflow cannot read the token (it is
@@ -154,8 +154,8 @@ jobs:
   # Mac a part only when exactly one runner carries the label, it is online
   # and the hold calendar does not keep it; anything else, and anything that
   # goes wrong asking, answers `{}` with a warning, so a probe that broke
-  # costs nothing but the Macs' help. Only node parts: one that draws is
-  # measured on Linux's software renderer and stays there.
+  # costs nothing but the Macs' help. Node parts, and since 50h-25 the lab's,
+  # which Linux goes on drawing beside the Mac until the two agree.
   #
   # Only on main, like the probe above and for its reason, and for a second
   # one: while the repository is public nothing but main's own tree runs on
@@ -167,7 +167,7 @@ jobs:
     if: >-
       ${{ needs.fresh.outputs.sweep == 'true' &&
           github.ref == 'refs/heads/main' && vars.HOME_PARTS != '' && vars.HOME_PARTS != '{}' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 5
     environment: mac-runner
     permissions:
@@ -202,7 +202,7 @@ jobs:
     name: Which merge turned it red
     needs: checks
     if: ${{ failure() && needs.checks.result == 'failure' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5

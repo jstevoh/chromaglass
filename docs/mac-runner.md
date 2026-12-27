@@ -168,16 +168,15 @@ queued parts off the Macs.)
   can take it, so the line above means the Air, and the MacBook Pro on a night the Air is
   offline or held. To send it to the MacBook Pro whatever the Air is doing, name it under
   `owner-mac-b` alone.
-- **Which parts.** Only the ones that open no page can go: `logic`, `sound`, `sound2`. They
-  run natively on macOS with the runner's own Node 22, and install nothing; `sound` and
+- **Which parts.** The ones that open no page, `logic`, `sound` and `sound2`, and the lab's
+  (next section). The node parts run natively on macOS with the runner's own Node 22, and install nothing; `sound` and
   `sound2` use the Mac's own `ffmpeg` and `ffprobe` and stop with an error if they are
   missing. Of the three only `sound2` has been green on a Mac (the Air, 2026-12-25: 14 of
   14 in 6 min 17 s, against 11.1 minutes on GitHub's). `sound` is red there by one check
   (`npm run earfixtures`, a last-digit difference on Apple silicon, PLAN.md 50h-4d) and
   `logic` has not finished a run there (50h-4f), so name neither in the switch until its
-  item is closed. A part that draws (`browser…`, `lab…`) is measured on Linux's SwiftShader, and
-  its bars were set there: the probe leaves those on GitHub's and the part's first step
-  refuses one on a Mac. They wait for a Linux container on the Macs
+  item is closed. The browser parts (`browser…`) stay on GitHub's: the probe leaves them there
+  and the part's first step refuses one on a Mac. They wait for a Linux container on the Macs
   (`docs/plan/needs/50h-4c-linux-container-on-the-macs.md`).
 - **One runner's own label, never the shared one.** A part asks for the label of one
   machine, so a red is that machine's. The MacBook Pro's is `owner-mac-b`. The Air's
@@ -223,6 +222,38 @@ queued parts off the Macs.)
   sweep refuses `sweep.yml`: run `bash scripts/macrunner-setup.sh --dry`, then without
   `--dry`, from main before the first night.
 
+## Lab parts on a Mac
+
+The lab's checks draw, and Linux draws them in software: about 900 minutes of GitHub's machines for
+the whole lab. On a Mac they draw on Metal, about thirty times faster on the eight timed so far
+(PLAN.md 50h-25). `lab*` in `HOME_PARTS` sends every lab part; a single part's name sends one:
+
+```bash
+gh variable set HOME_PARTS --body '{"owner-mac-b":["lab*"]}'
+```
+
+The value replaces the whole switch, so keep what is already there (`gh variable get HOME_PARTS`).
+
+- **Both places first.** The bars were set on the software renderer and Metal rounds differently, so
+  no check leaves Linux on trust. Until a check has agreed it runs on both, Linux's answer counts, and
+  the Mac's is a line marked `△` and, when red, a warning.
+- **Reading the agreement.** After a night, `npm run labhomes -- --agree` reads the last fourteen
+  sweeps and prints which checks agree now, which differ, and where. A check agrees when its last two
+  sweeps with an answer from both places are green in both, with no red in either place since.
+  `--write` adds those to
+  `scripts/labagreed.json`, which lands by pull request like any other change.
+- **After it has agreed**, Linux leaves the check out on a night a Mac has its part. A night the Mac
+  is offline, held or not in the switch, Linux runs everything again, so turning the switch off
+  loses no check.
+- **What never moves** is marked in `checks.json`: `"home": "software"`, a check that asks for the
+  software renderer by name (five), `"home": "speed"`, one whose bar is a time that was set on
+  GitHub's machine (two), and `"home": "pull request"`, one that passes unasked in a sweep (one). `npm run checks` holds the first mark to the harness's own text both ways.
+  The other two are a person's word.
+- **What it costs the Mac.** The parts run one after another, each in the lock at a film's priority,
+  so a reading or a show still goes first. The first runs of a part install the packages and Chromium.
+  A Mac that goes away after the probe leaves its jobs in GitHub's queue, up to a day, and the sweep
+  open with them: cancel that run.
+
 ## Setting it up (at the Mac, once)
 
 ```bash
@@ -260,6 +291,75 @@ Cancel workflow, then run `sweep.yml` by hand with `mac` ticked when the Mac is 
 run asks the probe again, with main's calendar as it is now. Not **Re-run all jobs**, which
 runs the probe of the old commit and so its calendar, and never **Re-run failed jobs**,
 which keeps the probe's old answer and sends the shards to the sleeping Mac again.
+
+## When the repository is private
+
+GitHub's machines are free to a public repository and billed by the minute to a private
+one, each job rounded up. So every job names two homes in its `runs-on:` line and picks by
+the repository's own state: GitHub's machines while it is public, these Macs once it is
+private. Closing the repository moves them all, opening it moves them back, and neither
+takes a commit. `npm run homeruns` works every line out as GitHub does and is red if one
+would be billed, or would bring a pull request here while the repository is public.
+
+- **Two kinds of runner.** A job that draws or signs goes to `owner-mac`, the runner above,
+  and takes its turn in the Mac's lock behind the films and readings: the Mac shards by
+  `macbusy.sh`, the Measure parts that draw (`lab…`, `browser…`), the gallery, the pixels,
+  the controls, a film and the showreel by `maclock.mjs` (`scripts/homelock.sh` where a
+  workflow has only the one step). Everything else, a pull request's checks and the deploy
+  among them, goes to a **light runner**, labelled `home`, which draws nothing, never waits
+  for the lock, and gives way to a film for the processor and the disk.
+- **Setting up the light runners** (at the Mac, once; from an up-to-date `main`):
+
+  ```bash
+  bash scripts/macrunner-setup.sh owner-mac-b --light 2
+  ```
+
+  They live in `~/actions-runner-home1` and `-home2`, and sit idle while the repository is
+  public. Three runners a Mac is the most, light ones included (`scripts/ports.mjs`); an
+  older second runner has to go first, and the script says so.
+  The same command puts the newest job-started hook on every runner of that Mac, and **that
+  has to be done on each Mac before the switch**: an older hook refuses a pull request
+  whatever the repository is.
+- **The hook** reads whether the repository is private from the event GitHub sends with the
+  job, which no branch can write. Private, it takes this repository's own pushes, pull
+  requests, schedules and runs by hand; a fork's pull request is refused either way.
+- **The way back.** `gh variable set HOME_OFF --body yes` sends every job after it to
+  GitHub's machines, which bills (or, at a budget of $0, stops once the plan's minutes are
+  used); `gh variable delete HOME_OFF` brings them home. For a Mac that is away or broken.
+- **For a show**, stop the light runners too. The loop below stops only the others:
+
+  ```bash
+  for d in ~/actions-runner-home[12]; do [ -d "$d" ] && (cd "$d" && ./svc.sh stop); done
+  ```
+
+  Jobs then wait in line, up to a day, and nothing merges or deploys until `start`.
+- **What stays on GitHub's machines:** the phone and TV apps' builds (`android.yml`,
+  `androidtv.yml`, `ios.yml`, `tvos.yml`), which need Xcode or the Android SDK, and neither
+  is on these Macs. They run only when those apps' own files change.
+- **`HOME_PARTS`** still sends a Measure part to a Mac by name, the third Mac's included.
+  The lab's parts on trial there are then drawn here as well: GitHub's half of the
+  comparison becomes the drawing runner's.
+- **Seeing a publish work from a Mac before the switch:** run `deploy.yml` by hand on `main`
+  with `machine` set to `owner-mac-b`, or `home`. It waits for that Mac before it joins the
+  line of publishes, so a Mac that never answers holds nobody up: cancel the run.
+
+What was measured on the MacBook Pro on 2026-12-26, beside its other work and at the light
+runners' priority: `npm ci` 2.4 s, the site built for both channels in 12.9 s, and a
+documents-only pull request's checks in 1 min 33 s with 3.0 GB at the most. A publish by a
+light runner there, the same afternoon: 4 min 17 s, 2 min 54 s of it a first upload of
+npm's files that later runs skip; both channels verified, the key's file gone after.
+
+How many a Mac needs (50h-28), from a pull request's 179 checks run side by side there:
+
+| copies at once | each takes | cores used, of 18 | memory |
+|---|---|---|---|
+| 1 | 4 min 55 s | 0.7 | 2.9 GB |
+| 2 | 5 min 47 s | 1.2 | 5.0 GB |
+| 4 | 7 min 11 s | 2.1 | 10.6 GB |
+
+Two light runners do about twenty of these an hour, beside that Mac's drawing runner. A
+third would be the Mac's fourth runner, and needs `scripts/ports.mjs`'s blocks made
+narrower first (50h-29). The other Macs need none.
 
 ## For a show, or anything else that wants the GPU
 
@@ -318,8 +418,11 @@ the token from the repository's Settings → Actions → Runners.
 ## What a job on the Mac can reach
 
 A job runs as the owner's user, so it can read what that user can: signing keys, `gh`'s
-sign-in, the home folder. Only `main`'s own workflow runs there (above), and `main` takes
-only merged pull requests, so what runs is what was reviewed. A separate macOS user for
+sign-in, the home folder. While the repository is public only `main`'s own workflow runs
+there (above), and `main` takes only merged pull requests, so what runs is what was reviewed.
+**Once it is private a pull request's code runs there before anyone has read it**, so whoever
+can push a branch can read what the owner's user can. That is the owner and the sessions
+working for the owner; giving anyone else write access gives them the Mac. A separate macOS user for
 the runner would take that away at the cost of a second login session for the GPU (PLAN
 19ah-2).
 

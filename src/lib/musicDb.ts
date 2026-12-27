@@ -33,12 +33,21 @@ function openDb(): Promise<IDBDatabase> {
   return dbPromise;
 }
 
+/**
+ * One request in a transaction of its own. A read answers with the request; a
+ * write answers when its transaction has committed, because a browser reports
+ * a full disk there: the request succeeds, the commit is then refused, and the
+ * record is not kept. Answering at the request said "saved" for a song that
+ * was gone (PLAN 54n-2e).
+ */
 function txRequest<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest): Promise<T> {
   return openDb().then(db => new Promise<T>((resolve, reject) => {
     const tx = db.transaction(store, mode);
     const req = fn(tx.objectStore(store));
-    req.onsuccess = () => resolve(req.result as T);
+    if (mode === 'readonly') req.onsuccess = () => resolve(req.result as T);
+    else tx.oncomplete = () => resolve(req.result as T);
     req.onerror = () => reject(req.error);
+    tx.onabort = () => reject(tx.error ?? req.error ?? new Error('the write was not kept'));
   }));
 }
 
@@ -51,9 +60,10 @@ export async function getSongMap(isrc: string): Promise<SongMap | undefined> {
   catch (e) { console.warn('musicDb.getSongMap failed', e); return undefined; }
 }
 
-export async function putSongMap(map: SongMap): Promise<void> {
-  try { await txRequest(SONG_MAPS, 'readwrite', s => s.put(map)); }
-  catch (e) { console.warn('musicDb.putSongMap failed', e); }
+/** Each `put` answers whether the record is on the disk, and never throws: a restore counts them (54n-2e). */
+export async function putSongMap(map: SongMap): Promise<boolean> {
+  try { await txRequest(SONG_MAPS, 'readwrite', s => s.put(map)); return true; }
+  catch (e) { console.warn('musicDb.putSongMap failed', e); return false; }
 }
 
 export async function getTrackState(isrc: string): Promise<TrackEvolutionState | undefined> {
@@ -61,9 +71,9 @@ export async function getTrackState(isrc: string): Promise<TrackEvolutionState |
   catch (e) { console.warn('musicDb.getTrackState failed', e); return undefined; }
 }
 
-export async function putTrackState(state: TrackEvolutionState): Promise<void> {
-  try { await txRequest(TRACKS, 'readwrite', s => s.put(state)); }
-  catch (e) { console.warn('musicDb.putTrackState failed', e); }
+export async function putTrackState(state: TrackEvolutionState): Promise<boolean> {
+  try { await txRequest(TRACKS, 'readwrite', s => s.put(state)); return true; }
+  catch (e) { console.warn('musicDb.putTrackState failed', e); return false; }
 }
 
 export async function getAllTrackStates(): Promise<TrackEvolutionState[]> {
@@ -71,9 +81,9 @@ export async function getAllTrackStates(): Promise<TrackEvolutionState[]> {
   catch (e) { console.warn('musicDb.getAllTrackStates failed', e); return []; }
 }
 
-export async function putFingerprint(fp: TrackFingerprint): Promise<void> {
-  try { await txRequest(FINGERPRINTS, 'readwrite', s => s.put(fp)); }
-  catch (e) { console.warn('musicDb.putFingerprint failed', e); }
+export async function putFingerprint(fp: TrackFingerprint): Promise<boolean> {
+  try { await txRequest(FINGERPRINTS, 'readwrite', s => s.put(fp)); return true; }
+  catch (e) { console.warn('musicDb.putFingerprint failed', e); return false; }
 }
 
 export async function getAllFingerprints(): Promise<TrackFingerprint[]> {

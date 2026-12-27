@@ -69,7 +69,7 @@ import { emptyProjectorLensUniforms, lensToProjectorUniforms, type ProjectorLens
 import { decodeOwnLens, ownLensSpecFor } from '../lib/lensFile';
 import { projectorDialsInto, projectorLensIdAt } from '../lib/lensUi';
 import { showNow, clockIsFixed } from '../lib/showClock';
-import { macroZoomOf, macroAmountOf, GRID_SIZE } from '../sim/constants';
+import { dishSpreadOf, macroZoomOf, GRID_SIZE } from '../sim/constants';
 import type { FingerMap } from './fingerLane';
 import { type DropLaid, LAYING_TOOLS } from '../sim/tools';
 import { makeHands, MOUSE_HAND, GRAB_HAND, ALL_HANDS } from './hands';
@@ -159,8 +159,8 @@ export interface PointerRefs {
  * other side of the port.
  */
 export interface PointerView {
-  /** The closeup camera (`macroShotRef`): its centre and zoom. */
-  shot: () => Pick<MacroShot, 'cx' | 'cy' | 'zoom'>;
+  /** The closeup camera (`macroShotRef`): its centre and zoom, and the dishes as drawn. */
+  shot: () => Pick<MacroShot, 'cx' | 'cy' | 'zoom' | 'dishSpread'>;
   /** A layer's turn (`rotationAnglesRef`). */
   turn: (layer: number) => number;
   layer1View: () => { zoom: number; dx: number; dy: number };
@@ -295,22 +295,23 @@ export function attachPagePointer(canvas: HTMLCanvasElement, view: PointerView, 
   */
   const fluidPointAt = (clientX: number, clientY: number, rect: DOMRect, layer = view.layer(), turned = true, reach = false) => {
     const shot = view.shot(), st = view.settings();
-    // As the plate's uniforms have it: gathered back to one plate as the closeup comes in.
-    const spread = c01(st.dishSpread ?? 0) * (1 - macroAmountOf(st));
+    // The dishes the frame was drawn with, cords and all (50d-5e-1e); the setting only until there is a frame.
+    const spread = shot.dishSpread ?? dishSpreadOf(st);
     return pointerOnPlate(clientX - rect.left, clientY - rect.top, rect.width, rect.height, layer, turned ? view.turn(layer) : 0,
       shot.cx, shot.cy, shot.zoom, spread, view.layer1View(), GRID_SIZE, reach, projectorLensMapFor(st, rect.width, rect.height));
   };
   /*
     The same map as `fluidPointAt`, for the Mac helper (13-native-6b-4): the
     picture's place in the window, the layer, the spread and the edge band.
-    The helper reads the camera from its own engine, so only what the page
-    alone knows goes.
+    The helper reads the camera from its own engine, and the dishes as drawn
+    with it, so only what the page alone knows goes; the spread here is what
+    it falls back on before its first frame.
   */
   const fingerMap = (): FingerMap => {
     const r = drawnRect(), st = view.settings();
     return {
       left: r.left, top: r.top, width: r.width, height: r.height, layer: view.layer(),
-      spread: c01(st.dishSpread ?? 0) * (1 - macroAmountOf(st)), reach: LAYING_TOOLS.has(view.tool()),
+      spread: view.shot().dishSpread ?? dishSpreadOf(st), reach: LAYING_TOOLS.has(view.tool()),
     };
   };
   const plateAt = (clientX: number, clientY: number) => {

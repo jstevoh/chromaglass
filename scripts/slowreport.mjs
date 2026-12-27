@@ -2,11 +2,11 @@
 /**
  * Does a crash report made on a slow plate carry its picture? (PLAN 55-20g)
  *
- *   npm run slowreport [-- --owed=page,worker]       (Chromium, no WebGPU; a few seconds)
+ *   npm run slowreport       (Chromium, no WebGPU; a few seconds)
  *
  * What was seen. Fourteen reports asked for over 108 s on a plate drawing one
- * frame in three seconds, and not one had a picture. The report waits two
- * seconds for its frame and then goes without (`screenshot` in
+ * frame in three seconds, and not one had a picture. The report waited two
+ * seconds for its frame and then went without (`screenshot` in
  * src/lib/crashLog.ts). The frame is a real one, drawn and read back
  * (`grabFrame` in src/gpu/stage.ts), so it takes its turn on the GPU: behind
  * the frames already sent, and then as long as a frame takes. On a machine that
@@ -15,8 +15,8 @@
  *
  * There are two such waits, one inside the other. With the engine in a worker
  * (or the Mac app's helper) the page asks for the frame across the thread, and
- * that ask gives up after two seconds of its own (`askNow` in
- * src/components/plateWorker.ts). Raising the first alone leaves every worker
+ * that ask gave up after two seconds of its own (`askNow` in
+ * src/components/plateWorker.ts). Raising the first alone left every worker
  * plate as it was, so both are read here, each on its own line.
  *
  * What is held is the app's own code: `buildReport`, and `makeWorkerPlate`

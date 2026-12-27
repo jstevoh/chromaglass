@@ -34,6 +34,7 @@
  */
 
 import type { LiquidBehaviour, LiquidType } from '../types';
+import { Warnings, idIn, openFile, prose, said, words } from './strangerFile.ts';
 
 export const LIQUID_FORMAT = 'chromaglass.liquids';
 export const LIQUID_FORMAT_VERSION = 1;
@@ -117,18 +118,18 @@ export function freshId(name: string, taken: Set<string>): string {
 }
 
 /** The behaviour a spec asks for, held to range; undefined when it asks for none (a plain dye). */
-function readBehaviour(raw: unknown, where: string, warnings: string[]): LiquidBehaviour | undefined {
+function readBehaviour(raw: unknown, where: string, warnings: Warnings): LiquidBehaviour | undefined {
   if (raw === undefined || raw === null) return undefined;
-  if (typeof raw !== 'object' || Array.isArray(raw)) { warnings.push(`${where}: "behaviour" is not an object, left out`); return undefined; }
+  if (typeof raw !== 'object' || Array.isArray(raw)) { warnings.add(`${where}: "behaviour" is not an object, left out`); return undefined; }
   const out: LiquidBehaviour = {};
   const known = new Set(BEHAVIOUR_PROPERTIES.map((p) => p.key as string));
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    if (!known.has(k)) { warnings.push(`${where}: "${k}" is not a property a liquid has, ignored`); continue; }
+    if (!known.has(k)) { warnings.add(`${where}: "${said(k)}" is not a property a liquid has, ignored`); continue; }
     const p = BEHAVIOUR_PROPERTIES.find((q) => q.key === k)!;
     const n = num(v);
-    if (n === undefined) { warnings.push(`${where}: ${p.label} is not a number, ignored`); continue; }
+    if (n === undefined) { warnings.add(`${where}: ${p.label} is not a number, ignored`); continue; }
     const c = clamp(n, p.min, p.max);
-    if (c !== n) warnings.push(`${where}: ${p.label} ${n} is outside ${p.min} to ${p.max}, held to ${c}`);
+    if (c !== n) warnings.add(`${where}: ${p.label} ${n} is outside ${p.min} to ${p.max}, held to ${c}`);
     if (c !== 0) out[p.key] = c;
   }
   return Object.keys(out).length ? out : undefined;
@@ -139,29 +140,30 @@ function readBehaviour(raw: unknown, where: string, warnings: string[]): LiquidB
  * id is added to it. Throws with a message a person can act on if the spec has
  * no name.
  */
-export function specToLiquid(raw: unknown, where: string, taken: Set<string>, warnings: string[]): LiquidType {
+export function specToLiquid(raw: unknown, where: string, taken: Set<string>, warnings: Warnings): LiquidType {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(`${where} is not a liquid (an object with a "name")`);
   const r = raw as Record<string, unknown>;
-  const name = typeof r.name === 'string' ? r.name.trim().slice(0, 40) : '';
+  const name = words(r.name, 40);
   if (!name) throw new Error(`${where} has no "name"`);
   const colour = normaliseColour(r.color ?? r.colour);
-  if ((r.color ?? r.colour) !== undefined && !colour) warnings.push(`${name}: colour "${String(r.color ?? r.colour)}" is not #rrggbb, using grey`);
+  if ((r.color ?? r.colour) !== undefined && !colour) warnings.add(`${name}: colour "${said(r.color ?? r.colour)}" is not #rrggbb, using grey`);
   const drop = (r.drop && typeof r.drop === 'object' ? r.drop : {}) as Record<string, unknown>;
   const held = (key: keyof typeof DROP_RANGES, fallback: number) => {
     const n = num(drop[key]);
     if (n === undefined) return fallback;
     const { min, max } = DROP_RANGES[key];
     const c = clamp(n, min, max);
-    if (c !== n) warnings.push(`${name}: drop ${key} ${n} is outside ${min} to ${max}, held to ${c}`);
+    if (c !== n) warnings.add(`${name}: drop ${key} ${n} is outside ${min} to ${max}, held to ${c}`);
     return c;
   };
   // An id the file asks for is kept when it is free and names a custom liquid,
   // so the same file imported twice replaces rather than duplicates — the
   // caller decides that; here it only has to be free.
-  const asked = typeof r.id === 'string' && r.id.startsWith(CUSTOM_PREFIX) ? r.id : null;
+  const given = idIn(r.id);
+  const asked = given?.startsWith(CUSTOM_PREFIX) ? given : null;
   const id = asked && !taken.has(asked) ? asked : freshId(name, taken);
   taken.add(id);
-  const description = typeof r.description === 'string' ? r.description.trim().slice(0, 200) : '';
+  const description = prose(typeof r.description === 'string' ? r.description.trim() : '', 200) ?? '';
   return {
     id,
     name,
@@ -182,15 +184,14 @@ export interface ReadResult { liquids: LiquidType[]; warnings: string[] }
  * (`replaces`), so importing an edited file updates what it made before.
  */
 export function readLiquidFile(text: string, shelf: LiquidType[]): ReadResult & { replaces: string[] } {
-  let data: unknown;
-  try { data = JSON.parse(text); } catch (e) { throw new Error(`not JSON: ${(e as Error).message}`); }
-  const warnings: string[] = [];
+  const data = openFile(text, (reason) => `not JSON: ${reason}`);
+  const warnings = new Warnings();
   let list: unknown[];
   if (Array.isArray(data)) list = data;
   else if (data && typeof data === 'object' && Array.isArray((data as { liquids?: unknown }).liquids)) {
     const f = data as { format?: unknown; version?: unknown; liquids: unknown[] };
-    if (f.format !== undefined && f.format !== LIQUID_FORMAT) warnings.push(`format "${String(f.format)}" is not "${LIQUID_FORMAT}", read anyway`);
-    if (typeof f.version === 'number' && f.version > LIQUID_FORMAT_VERSION) warnings.push(`written for version ${f.version} of the format; this app reads ${LIQUID_FORMAT_VERSION}, and anything newer is left out`);
+    if (f.format !== undefined && f.format !== LIQUID_FORMAT) warnings.add(`format "${said(f.format)}" is not "${LIQUID_FORMAT}", read anyway`);
+    if (typeof f.version === 'number' && f.version > LIQUID_FORMAT_VERSION) warnings.add(`written for version ${f.version} of the format; this app reads ${LIQUID_FORMAT_VERSION}, and anything newer is left out`);
     list = f.liquids;
   } else if (data && typeof data === 'object' && 'name' in (data as object)) list = [data];
   else throw new Error('no liquids in it: expected {"format": "chromaglass.liquids", "liquids": [...]}');
@@ -213,7 +214,7 @@ export function readLiquidFile(text: string, shelf: LiquidType[]): ReadResult & 
     if (asked && l.id === asked) replaces.push(asked);
     return l;
   });
-  return { liquids, warnings, replaces };
+  return { liquids, warnings: warnings.all(), replaces };
 }
 
 /** A liquid as it is written in the file. */
@@ -276,7 +277,7 @@ export function loadCustomLiquids(): LiquidType[] {
     const text = localStorage.getItem(CUSTOM_LIQUIDS_KEY);
     if (!text) return [];
     const taken = new Set<string>();
-    const warnings: string[] = [];
+    const warnings = new Warnings();
     const list = JSON.parse(text) as unknown[];
     if (!Array.isArray(list)) return [];
     const out: LiquidType[] = [];

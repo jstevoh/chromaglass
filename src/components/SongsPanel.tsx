@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ListMusic, Play, Square, Plus, Trash2, Download, FolderOpen, Save, ChevronUp, ChevronDown, Ear, RotateCcw } from 'lucide-react';
 import { Sheet, Toggle, LIT } from './ui';
 import type { SongRef } from '../lib/songRef';
+import type { UserPreset } from '../lib/userPresets';
+import { fileText } from '../lib/strangerFile.ts';
 import { hasSongMemory } from '../lib/musicDb';
 import { hearSongAgain, useSongMemoryRev } from '../app/songShowNow';
 import {
@@ -44,7 +46,7 @@ interface SongsPanelProps {
   /** The songs as a file, with the saved looks they use. */
   exportShows: () => string;
   /** Saved looks that arrived in a songs file. */
-  onImportLooks: (looks: unknown[]) => void;
+  onImportLooks: (looks: UserPreset[]) => void;
   onClose: () => void;
   /** Drawn in a desk panel rather than as a sheet (`Sheet embed`). */
   embed?: boolean;
@@ -109,6 +111,8 @@ export const SongsPanel: React.FC<SongsPanelProps> = ({
   const [setName, setSetName] = useState('');
   const [chosenSet, setChosenSet] = useState<string>(sets[0]?.id ?? '');
   const [fileError, setFileError] = useState<string | null>(null);
+  /** What an opened file asked for and was not given (the room's own settings), so nobody wonders where a step went. */
+  const [fileNote, setFileNote] = useState<string[]>([]);
   const songsFile = useRef<HTMLInputElement>(null);
   const setsFileRef = useRef<HTMLInputElement>(null);
   const lookName = (l: SongLook) => looks.find((c) => c.kind === l.kind && c.id === l.id)?.name ?? l.name ?? l.id;
@@ -162,8 +166,9 @@ export const SongsPanel: React.FC<SongsPanelProps> = ({
   };
   const readFile = async (file: File) => {
     setFileError(null);
+    setFileNote([]);
     try {
-      const parsed = parseFile(await file.text());
+      const parsed = parseFile(await fileText(file));
       if (parsed.looks?.length) onImportLooks(parsed.looks);
       if (parsed.shows) {
         // A song already here keeps its place; a new one joins the list.
@@ -177,6 +182,7 @@ export const SongsPanel: React.FC<SongsPanelProps> = ({
         onShows(merged);
       }
       if (parsed.set) onSaveSet(parsed.set);
+      setFileNote(parsed.leftOut);
     } catch (e) {
       setFileError(e instanceof Error ? e.message : String(e));
     }
@@ -278,6 +284,12 @@ export const SongsPanel: React.FC<SongsPanelProps> = ({
               onChange={(e) => { const f = e.target.files?.[0]; if (f) void readFile(f); e.target.value = ''; }} />
           </div>
           {fileError && <p className="mt-2 text-[12px] text-red-300" data-testid="songs-file-error">{fileError}</p>}
+          {fileNote.length > 0 && (
+            <ul className="mt-2 list-disc pl-4 text-[12px] leading-relaxed text-dim" data-testid="songs-file-note">
+              {fileNote.slice(0, 8).map((line, i) => <li key={i}>{line}</li>)}
+              {fileNote.length > 8 && <li>and {fileNote.length - 8} more</li>}
+            </ul>
+          )}
           {/* A button like its neighbours, not a 10 px link at 40% opacity: the
               sequencer is the other way to cue a set (a timeline of actions
               against the clock rather than a show per song), and one that

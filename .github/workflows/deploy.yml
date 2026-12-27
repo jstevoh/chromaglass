@@ -95,6 +95,11 @@ on:
         description: "With free_space: how many of the newest copies stay (the one being served always does)"
         type: string
         default: '10'
+      machine:
+        description: "Where the site is built and published from: as usual, or one of the owner's Macs, to see that it can (docs/mac-runner.md)"
+        type: choice
+        options: [usual, owner-mac-b, home]
+        default: usual
 
 # Never let two deploys race each other onto the live channel.
 # Read-only unless a job says otherwise; what the deploy gate and the checks
@@ -139,7 +144,7 @@ jobs:
     # what needs it (the Latest deploy).
     # So does a run that only frees storage (`hosting-space`).
     if: ${{ !inputs.promote && inputs.free_space != 'list' && inputs.free_space != 'delete' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     permissions:
       contents: read
       # write: the last two steps here may dispatch sweep.yml and
@@ -181,6 +186,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/mainchecksdue.mjs --dispatch
 
+  # A publish asked of a named Mac waits here for it, outside the group the
+  # publish is in: a job waiting for a runner holds its group, so a Mac asleep,
+  # busy or not set up would have kept every merge off the site for up to a day.
+  machine:
+    name: The Mac asked for is there
+    if: ${{ (inputs.machine == 'owner-mac-b' || inputs.machine == 'home') && inputs.promote == '' }}
+    runs-on: ${{ inputs.machine == 'owner-mac-b' && fromJSON('["self-hosted","owner-mac-b"]') || (inputs.machine == 'home' || (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes') && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: echo "$RUNNER_NAME takes the publish."
+
   # No checks run here, and no Mac. Until PLAN.md 19ak-21 (the owner,
   # 2026-11-22) nothing reached the live site until the app had been measured;
   # from then until 2026-12-25 the checks ran beside the deploy as jobs of this
@@ -201,9 +218,10 @@ jobs:
   # again as it stands.
   deploy:
     name: Build and deploy
-    needs: [verified]
+    needs: [verified, machine]
     if: >-
       ${{ !cancelled() && needs.verified.result == 'success' &&
+          (needs.machine.result == 'success' || needs.machine.result == 'skipped') &&
           needs.verified.outputs.tested != 'nothing' }}
     # One release onto the site at a time, deploys and promotes alike: each
     # reads which commit Stable is inside this group, so a deploy queued
@@ -216,7 +234,11 @@ jobs:
     # hung it held the group above, so no other merge could be published. With no
     # bound here GitHub's own is six hours.
     timeout-minutes: 15
-    runs-on: ubuntu-latest
+    # On one of the owner's Macs once the repository is private. `machine` sends
+    # one run there sooner, by hand and from main only, because a publish cannot
+    # be rehearsed any other way: the key is main's alone, and until 2026-12-26
+    # nothing had ever published this site from macOS.
+    runs-on: ${{ inputs.machine == 'owner-mac-b' && fromJSON('["self-hosted","owner-mac-b"]') || (inputs.machine == 'home' || (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes') && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     # Where FIREBASE_SERVICE_ACCOUNT lives (step 3 at the top): main only.
     environment: firebase-live
     permissions:
@@ -283,11 +305,22 @@ jobs:
         # the moving v0 tag: this step holds the key that publishes the site,
         # and a tag can be moved to other code by whoever controls that repo.
         uses: FirebaseExtended/action-hosting-deploy@500ac625ca2dd40cbd15f7659af953801858032a # v0.11.0
+        env:
+          TMPDIR: ${{ runner.temp }}
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           projectId: chromaglass
           channelId: live
+
+      # The action writes the key to a temporary file and leaves it there. On
+      # GitHub's machine that dies with the machine; on the owner's Mac the next
+      # job, a pull request's among them, could have read it (2026-12-26). So
+      # the file is put in this job's own folder and taken away, whatever
+      # happened. `npm run homeruns` holds every publish to both.
+      - name: Leave no key behind
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/tmp-*
 
       - name: Check both channels show their commits
         env:
@@ -309,7 +342,7 @@ jobs:
       cancel-in-progress: false
     # The same bound for the same reason: it holds the same group.
     timeout-minutes: 15
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     environment: firebase-live
     permissions:
       contents: read
@@ -385,11 +418,22 @@ jobs:
       - name: Publish to Stable
         # The same pinned commit as the deploy, for the same reason.
         uses: FirebaseExtended/action-hosting-deploy@500ac625ca2dd40cbd15f7659af953801858032a # v0.11.0
+        env:
+          TMPDIR: ${{ runner.temp }}
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           projectId: chromaglass
           channelId: live
+
+      # The action writes the key to a temporary file and leaves it there. On
+      # GitHub's machine that dies with the machine; on the owner's Mac the next
+      # job, a pull request's among them, could have read it (2026-12-26). So
+      # the file is put in this job's own folder and taken away, whatever
+      # happened. `npm run homeruns` holds every publish to both.
+      - name: Leave no key behind
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/tmp-*
 
       - name: Check both channels show their commits
         env:
@@ -413,7 +457,7 @@ jobs:
       group: firebase-hosting-live
       cancel-in-progress: false
     timeout-minutes: 15
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     environment: firebase-live
     permissions:
       contents: read

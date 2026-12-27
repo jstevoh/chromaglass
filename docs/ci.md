@@ -205,11 +205,22 @@ nothing (the build step fails first).
   unset, the default, is off) is read only by main's `sweep.yml`: its job `Which Measure
   parts the owner's Macs take` (`scripts/homeparts.mjs`) gives a part to a Mac when exactly
   one runner carries the label, online, and the calendar does not hold that Mac, and
-  `checks.yml`'s `home` input routes it there. Only `logic`, `sound` and `sound2` qualify
-  (no page, no install); a pull request's and a deploy's parts are always GitHub's. On the
+  `checks.yml`'s `home` input routes it there. `logic`, `sound` and `sound2` qualify
+  (no page, no install), and the lab parts, which run in both places until they agree (50h-25,
+  below); a pull request's and a deploy's parts are always GitHub's. On the
   Mac the part runs inside `maclock run --priority film`, behind readings and shows.
   `gh variable set HOME_PARTS --body '{}'` turns it off. The rest: `docs/mac-runner.md`,
   "Measure parts on a Mac".
+- **Lab parts on a Mac** (50h-25, `scripts/labhomes.mjs`). A lab part named in `HOME_PARTS`
+  (`lab*` is all of them) gets a second job, `Measure · labN on a Mac`, which draws on Metal.
+  A check that has not agreed yet runs in both places: on the Mac it is on trial (`△` in the
+  log, a warning when red, never a red run) and Linux's answer is the one that counts. Green in
+  both places in two sweeps running, `npm run labhomes -- --agree --write` puts it in
+  `scripts/labagreed.json` by pull request; from then the Mac's answer counts, and Linux leaves
+  the check out on the nights a Mac has its part, only those. A check with `"home": "software"`
+  (it opens the software renderer by name), `"home": "speed"` (its bar is a time) or
+  `"home": "pull request"` (a sweep never asks it) in `checks.json` never leaves Linux: eight of
+  the 149.
 - **Readings and show jobs go ahead of shards** (50h-10): `maclock run --priority
   show|reading` (or `CG_FILM_PRIORITY`) puts a job ahead of every waiting film and of the
   shard's next turn, never ahead of whoever holds the lock now. A shard gives a show job
@@ -239,7 +250,10 @@ nothing (the build step fails first).
   (up to ninety minutes, then it is red naming the holder). Variables: `CG_FILM_LOCK` (override lock path),
   `CG_FILM_LOCK_TIMEOUT_SEC` (default `5400`), `CG_FILM_LOCK_HELD` (set to the holder pid
   so nested child launches do not self-deadlock).
-- `status.yml` labels an Antigravity PR (or one labelled `review-owed`)
+- Where each job runs is worked out in its own `runs-on:` line from whether the repository
+  is private: GitHub's machines while it is public, the owner's Macs once it is not
+  (`docs/mac-runner.md`, "When the repository is private"; `npm run homeruns`, 19ak-98).
+- `status.yml` labels an Antigravity PR (a branch under `antigravity/`)
   `ready-for-review` and comments `READY #<n> <item> head <sha>` when `Checks` goes
   green on its current head, and takes the label off on the next push or a red run
   (`docs/handoff.md`, "Ready, review, merge"; PLAN.md 19al).

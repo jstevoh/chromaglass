@@ -1028,6 +1028,8 @@ async function start() {
   // advert carries (PLAN 12-tv-2, server/tv-pairing.js): kept with the app's
   // own data, since the app's copy of the server is read-only.
   process.env.CHROMAGLASS_TV_FILE ??= join(app.getPath('userData'), 'tvs.json');
+  // And the gadgets let in, with the switch that lets them (PLAN 61a-2, server/devices.js).
+  process.env.CHROMAGLASS_DEVICES_FILE ??= join(app.getPath('userData'), 'devices.json');
   process.env.OSC_PORT = String(show.oscMode === 'off' ? 0 : show.osc);
   process.env.OSC_BIND = OSC_BINDS[show.oscMode] ?? OSC_BINDS.local;
   // The https certificate for network displays (PLAN 14m-https) lives with the

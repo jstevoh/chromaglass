@@ -48,7 +48,11 @@
  * painted path compute the same bytes there, which is the claim.
  */
 import { openLab } from './lab.mjs';
-import { BEFORE_LAMP, POOLS } from './lampcontrol.mjs';
+import { BEFORE_LAMP, POOLS, lampControlBuilds } from './lampcontrol.mjs';
+
+// The control first, built and thrown away: a lamp line that moved is said in a second, not after the
+// plain lab has drawn every look (seven minutes of it, until 2026-12-26). Nothing is judged here.
+await lampControlBuilds();
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -129,8 +133,8 @@ const who = (d) => d ? `${d.vendor} ${d.architecture}`.trim() : 'no adapter';
 const cpu = (d) => d?.architecture === 'swiftshader';
 check('both labs drew on the CPU rasteriser', cpu(drewNow) && cpu(drewThen), `${who(drewNow)}, ${who(drewThen)}`);
 // The plain lab reads its ground in the lamp's own lines, which the control
-// has taken out; the control keeps only the uncalled composites' reads (11
-// against 6 on 2026-10-12). Equal bundles would be the plugin's filter
+// has taken out; the control keeps none in the shader, only displayLean.ts's
+// names for the lines it folds away. Equal bundles would be the plugin's filter
 // matching nothing.
 const reads = (js) => js.match(/U\.lampGround/g)?.length ?? 0;
 check('the control is another program: the plain lab reads Lamp Ground where the control does not',

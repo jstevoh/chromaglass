@@ -31,8 +31,8 @@ jobs:
   pixels:
     name: Pixels (macOS, ${{ matrix.how }})
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'pixels'
-    runs-on: macos-15
-    timeout-minutes: 45
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","owner-mac"]') || 'macos-15' }}
+    timeout-minutes: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && 135 || 45 }}
     strategy:
       fail-fast: false
       matrix:
@@ -51,7 +51,7 @@ jobs:
       - name: Install Chromium
         run: npx playwright install chromium
       - name: Photograph every look at a laptop's size
-        run: npm run pixels -- ${{ matrix.args }}
+        run: bash scripts/homelock.sh pixels 40 npm run pixels -- ${{ matrix.args }}
         env:
           PIXELS_ONLY: ${{ inputs.only }}
       - uses: actions/upload-artifact@v4
