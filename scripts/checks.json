@@ -3998,7 +3998,7 @@
     {
       "name": "A film on the pool slows its levelling to the lowered tension's rate",
       "shard": "lab14",
-      "run": "npm run filmlevel -- --owed=film,soap",
+      "run": "npm run filmlevel",
       "minutes": 0.5,
       "timeout": 8,
       "why": [
