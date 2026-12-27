@@ -12,7 +12,7 @@ lamp and air on the side facing it, as on a real table, and every ring is broken
 
 The three lamps are the bass, the voice and the treble. A lamp walks round the dish faster while its part plays, and the
 part that comes forward takes light from the other two, so the colours follow the song and the brightness holds. A
-drum is a hand with a small hooded torch that goes once round one rim in 0.42 s, a new rim each time, the kick one way
+drum is a hand with a small hooded torch that goes once round one rim in 0.42 s, a new rim each time there is one, the kick one way
 round and the snare the other. The light moves and the liquid does not: a ripple drawn in the shader was the other way to do it,
 and it would have been a motion the solver never made.
 
@@ -22,8 +22,10 @@ The dial is on the desks, the phone's remote, the patch bay and MIDI. At 0, whic
 |---|---|
 | level water, and the level middle of a drop | 0 of 255 |
 | a lamp's walk in ten seconds, quiet and loud | 80 and 173 degrees (the bass's) |
-| a loud song, the most the rims' light moves in a thirtieth of a second | 3.5% of itself, 0.35% of white |
-| a drum | the wall it passes brightens by 79% of white, the other rims by 6% |
+| a loud song, the most the rims' light moves in a thirtieth of a second | 4.0% of itself, 0.40% of white |
+| a drum | the wall it passes brightens by 78% of white, the other rims by 6% |
+| 24 drums on a dish of one bubble | 24 lit (12 when a torch refused the place it had just been) |
+| an oil bead 0.008 and one 0.018 across the dish, lamp at the right | left side lit, right side 0 of 255 |
 | a dish of drops and bubbles, mean of the picture | 3.9% of white (the look's own still 3.2%) |
 | a closeup as the dial leaves 0 | 1 of 255; 13 before the rims' soft shoulder was kept off the lamp below |
 
