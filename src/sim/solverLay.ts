@@ -552,7 +552,10 @@ export function layOilCrowdPreset(
   waitLay: (x: number, y: number, r: number, what: { oil: number }) => void,
   addWater: (x: number, y: number, d: number, r: number, g: number, b: number) => void,
   addOil: (x: number, y: number, d: number, r: number, g: number, b: number) => void,
+  layer = 0,
 ): number {
+  // Tide Pool's second pool is a lay of its own: other shapes, larger and paler, seen through the first (lib/tideLay.ts).
+  if (presetId === 'tide-pool' && layer > 0) presetId = 'tide-pool-back';
   seeds.dyedApart = {
     water: col(0), oils: Array.from({ length: Math.max(1, dyes - 1) }, (_, k) => col(1 + k)),
     ...(presetId === 'clock-glass' ? { inks: CLOCK_GLASS_INKS, turn: 0 } : {}),

@@ -1,11 +1,11 @@
 /*
   Tide Pool's lay: washes and patterned bodies on a paper-white dish.
 
-  What was asked for (the owner, 2026-12-26) is a look made after the
-  watercolours on a living-room wall: large rounded, see-through bodies that
+  What was asked for (the owner, 2026-12-26) is a look with the
+  colours and the marine forms of watercolour: large rounded, see-through bodies that
   overlap and filter each other, each with a pattern of its own the way a
   shell, a sea slug or a pebble has one, and at every edge the thin dark line
-  a wash leaves when it dries. Nothing here follows any one picture: the
+  a wash leaves when it dries. No picture is followed: the
   bodies' places, sizes, outlines and patterns are drawn from the show's own
   dice, so every opening is a different pool.
 
@@ -28,6 +28,8 @@
     a drying wash pushes the pigment ahead of it and leaves it in a crinkled
     ring where it stopped.
 */
+
+import { hypot } from './hypot.ts';
 
 /** The five inks everything here is mixed from, as places in PRESET_CONTRACTS' list for the look. */
 const ROSE = 1, AMBER = 3, TEAL = 4, BLUE = 5, NIGHT = 7;
@@ -149,9 +151,9 @@ function outline(b: TideBody, q: number): number {
 }
 
 /** Where a point is in a body: how far in from its edge (plate units, negative outside), and its place along and across it. */
-function within(b: TideBody, x: number, y: number): { in: number; u: number; v: number; far: number } {
+export function within(b: TideBody, x: number, y: number): { in: number; u: number; v: number; far: number } {
   const dx = x - b.x, dy = y - b.y, c = Math.cos(b.turn), s = Math.sin(b.turn);
-  const u = dx * c + dy * s, v = -dx * s + dy * c, d = Math.hypot(u, v), r = outline(b, Math.atan2(v, u));
+  const u = dx * c + dy * s, v = -dx * s + dy * c, d = hypot(u, v), r = outline(b, Math.atan2(v, u));
   return { in: r - d, u, v, far: d / r };
 }
 
@@ -167,7 +169,7 @@ const drawBody = (float: () => number, x: number, y: number, size: number, kind:
 /** Whether two bodies keep `gap` between their outlines, asked round the smaller one's edge. */
 function apart(a: TideBody, b: TideBody, gap: number): boolean {
   const reach = 1.35;
-  if (Math.hypot(a.x - b.x, a.y - b.y) > (Math.max(a.a, a.b) + Math.max(b.a, b.b)) * reach + gap) return true;
+  if (hypot(a.x - b.x, a.y - b.y) > (Math.max(a.a, a.b) + Math.max(b.a, b.b)) * reach + gap) return true;
   for (const [p, q] of [[a, b], [b, a]]) {
     if (within(q, p.x, p.y).in > -gap) return false;
     for (let k = 0; k < 32; k++) {
@@ -202,16 +204,28 @@ export function tideBodies(float: () => number, plate: number): TideBody[] {
   return out;
 }
 
+/** Half the rim's width, plate units: a few tenths of a millimetre on a dish this size. */
+const RIM = 0.0021;
+
 /**
  * The pigment a pinned, drying edge has drawn to itself, as the share of the
- * wash's own depth left at `into` plate units from the edge. The ring is a
- * few tenths of a millimetre wide on a dish this size and about two and a
- * half times the wash; the band just inside it is the paler one it was drawn
- * from.
+ * wash's own depth left at `into` plate units from the edge of a body of
+ * radius `size`. The rim comes to about three times the wash, and the band
+ * inside it is the paler one that pigment was drawn from.
+ *
+ * The two are one amount. The rim's extra is `rise` times 1.633 RIM (a
+ * Gaussian from the edge inward) round a circle of radius size - RIM, the
+ * band's lack is `lack` times its reach round one of size - from, and `lack`
+ * is what makes them equal, so no body gains or loses dye by drying. A small
+ * drop has little to give, so its rim is held to what a band 45% paler can
+ * supply: without that a drop two cells wide would have needed less than
+ * nothing in its middle. `npm run tidepool` adds both up over real bodies.
  */
-function dryEdge(into: number, size: number): number {
-  const w = 0.0021, from = Math.min(0.018, size * 0.3);
-  return 1 + 1.9 * Math.exp(-((into - w) * (into - w)) / (w * w)) - 0.3 * Math.exp(-into / from);
+export function dryEdge(into: number, size: number): number {
+  const from = Math.min(0.018, size * 0.3), ring = 1.633 * RIM * (size - RIM), band = from * (size - from);
+  const rise = Math.min(1.9, (0.45 * band) / ring), lack = (rise * ring) / band;
+  const t = (into - RIM) / RIM;
+  return 1 + rise * Math.exp(-t * t) - lack * Math.exp(-into / from);
 }
 
 /** A line of width `w` (share of its spacing) every whole `t`, soft at its sides: 0..1. */
@@ -233,7 +247,7 @@ function ink(b: TideBody, p: { in: number; u: number; v: number; far: number }, 
     }
     case 'ribs': {
       // A shell's ribs: every line from one hinge at the end of the body, further apart as they go.
-      const hx = u + 1.05 * (b.a / size), q = Math.atan2(v + bend * 0.5, hx) / 2.1, far = Math.hypot(hx, v);
+      const hx = u + 1.05 * (b.a / size), q = Math.atan2(v + bend * 0.5, hx) / 2.1, far = hypot(hx, v);
       const ribs = Math.min(b.count * 1.6, (2.4 * size * n) / 7);
       return line(q * ribs + bend * 0.7, 0.3, 0.2) * step01(0.25, 0.8, far) * (0.2 + 0.9 * step01(0.2, 0.75, noise(q * ribs, far * 2.4, b.seed)));
     }
@@ -246,7 +260,7 @@ function ink(b: TideBody, p: { in: number; u: number; v: number; far: number }, 
         // Not every place has a spot, few are large and each took its own load of pigment: spots all alike read as printed cloth.
         if (hash(a, c, b.seed + 0.9) < 0.22) continue;
         const sx = a + 0.1 + 0.8 * hash(a, c, b.seed), sy = c + 0.1 + 0.8 * hash(a, c, b.seed + 0.4), r = (big ? 0.18 : 0.08) + (big ? 0.34 : 0.24) * luck * luck;
-        const q = hash(a, c, b.seed + 0.2) * Math.PI, ex = gx - sx, ey = gy - sy, d = Math.hypot((ex * Math.cos(q) + ey * Math.sin(q)) * 1.35, ey * Math.cos(q) - ex * Math.sin(q)) + fine * (big ? 0.3 : 0.12);
+        const q = hash(a, c, b.seed + 0.2) * Math.PI, ex = gx - sx, ey = gy - sy, d = hypot((ex * Math.cos(q) + ey * Math.sin(q)) * 1.35, ey * Math.cos(q) - ex * Math.sin(q)) + fine * (big ? 0.3 : 0.12);
         // Each spot is itself a drop that dried: darker at its edge than in its middle, and its edge soft where the wash was wet.
         const wet = 0.05 + 0.14 * hash(a, c, b.seed + 0.5);
         const s = step01(r + wet, r - wet * 0.5, d) * (0.5 + 0.5 * step01(0, r, d)) * (0.35 + 0.65 * hash(a, c, b.seed + 0.3));

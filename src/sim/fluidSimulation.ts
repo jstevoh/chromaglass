@@ -1597,9 +1597,9 @@ export class FluidSimulation {
       case 'clock-glass':
       case 'splodascope':
       case 'classic': case 'tide-pool':
-        // Oil and coloured water (oilLay.ts), laid on solver via SolverSeeds/OwedLay.
-        this.laidMass += layOilCrowdPreset(presetId === 'tide-pool' && this.layerIndex > 0 ? 'tide-pool-back' : presetId, this.seeds, this.gpu, S, this.owed.rand, harmony.length, col, this.dishArea,
-          this.wait.lay, this.addDensity.bind(this), this.addOilDensity.bind(this));
+        // Oil and coloured water (oilLay.ts).
+        this.laidMass += layOilCrowdPreset(presetId, this.seeds, this.gpu, S, this.owed.rand, harmony.length, col, this.dishArea,
+          this.wait.lay, this.addDensity.bind(this), this.addOilDensity.bind(this), this.layerIndex);
         break;
 
       case 'foam-cells': case 'foam-light':
