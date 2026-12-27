@@ -52,7 +52,29 @@ moved: `capbound` 5b looks for the new sums (the same bound), `capwave`'s contro
 kind through `voteAt`, and `opensmooth` waits for `capSpread:rgba32uint` where it was `rgba32float`. `capbound` gains line 11, a drop's own waves,
 with two controls (16 of 16).
 
+**The neighbours, on the Mac.** Green: `capwave`, `droplaw`, `pinch`, `joinpace` (thirty joins in 1.027 of sixty's seconds, main 1.025),
+`joinround`, `filmhold`, `oilspeckle`, `filmwait`, `cellround`, `compounddrop`, `crowdlife`, `beads`. Red here and on main alike:
+`edgesteps` line 4 (0.058, main 0.052, asks 0.08) and `foam`'s "no oil made or lost" (96122 left of 97815, main 96126).
+
+**One goes red with this: `filmrate`.** Classic's fastest face at thirty steps a second reads 2.33 times sixty's, 2.67 over the last
+four steps (main 2.16 and 2.16, the bar 2.4). Most of it is sixty: 3.2 cells a step where main has 3.9. Thirty over the check's own
+0.3 s is 7.4 (main 8.4), and 8.3 at its end (main 8.4). Watched for 1.5 s instead, thirty does not settle on either: it averages 9.5 here and
+8.4 on main, while sixty dies down on both. So thirty was ringing before this, because its step is past its own bound at sixty's width
+(53-3k-1, 53-16r), and this makes that about an eighth worse over the longer time. Tried here and taken back out:
+
+| At thirty steps a second | `filmrate` (2.4) | `joinpace`, thirty against sixty (1.05) |
+| --- | --- | --- |
+| as this ships | 2.33, last steps 2.67 | 1.027 |
+| the pull's lean the same a second and not a step (0.19 at thirty) | 2.14, 2.38 | 1.097 (and sixty against 120 1.080) |
+| each edge answering by the share of a step it can hold (53-16r's) | 1.90, 2.07 | 1.211 |
+
+No single step a frame passes both, which is what `joinpace`'s header worked out. The owner chose (12-27) to merge this with
+`filmrate` red and its bar where it is, until 38h-16cy-6d.
+
 ## Found
+
+- **38h-16cy-6d** (M, open): `filmrate` red at thirty. What passes it and `joinpace` both is the oil's tension stepped at
+  sixty's Δt when the plate runs at thirty, the same repair 53-16r's mist wants. One build for both.
 
 - **38h-16cy-6b** (S, open): behind five cells of oil or fewer a held drop of water still walks out (0.98 of a
   cell in half a second at five). The oil's blur reaches three cells in from either side there, so the wall is no
