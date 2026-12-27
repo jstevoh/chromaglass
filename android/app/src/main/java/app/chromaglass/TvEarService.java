@@ -298,8 +298,7 @@ public class TvEarService extends Service {
         try {
             setup.record.startRecording();
         } catch (IllegalStateException e) {
-            releaseRecord(setup.record);
-            stopSession("mic-busy", true);
+            stopSessionIfCurrent(myGen, "mic-busy", true);
             return;
         }
 
@@ -324,8 +323,8 @@ public class TvEarService extends Service {
                 }
                 for (AudioRecordingConfiguration cfg : configs) {
                     if (cfg.getClientAudioSessionId() == sessionId && cfg.isClientSilenced()) {
-                        // Another app or a call silenced our capture; stop and do not resume on our own.
-                        stopSession("interrupted", true);
+                        // Another app or a call silenced our capture; stop only if this session is still current.
+                        stopSessionIfCurrent(myGen, "interrupted", true);
                         return;
                     }
                 }
@@ -354,14 +353,15 @@ public class TvEarService extends Service {
                     if (!capturing || sessionGen != myGen) return;
                 }
                 if (!transport.isLinked()) {
-                    stopSession("closed", true);
+                    stopSessionIfCurrent(myGen, "closed", true);
                     return;
                 }
                 long now = SystemClock.elapsedRealtime();
                 long lastHeard = transport.getLastHeardMs();
                 if (now >= lastHeard && now - lastHeard >= QUIET_MS) {
-                    stopSession("gone", true);
-                    transport.onQuietTimeout();
+                    if (stopSessionIfCurrent(myGen, "gone", true)) {
+                        transport.onQuietTimeout();
+                    }
                     return;
                 }
                 long lastSaid = transport.getLastSaidMs();
@@ -461,7 +461,7 @@ public class TvEarService extends Service {
             stopReason = "error";
         } finally {
             if (stopReason != null) {
-                stopSession(stopReason, true);
+                stopSessionIfCurrent(myGen, stopReason, true);
             }
         }
     }
@@ -498,12 +498,76 @@ public class TvEarService extends Service {
         releaseRecord(oldRecord);
     }
 
+    private boolean stopSessionIfCurrent(long expectedGen, String reason, boolean stopService) {
+        final AudioRecord oldRecord;
+        final AudioManager oldAm;
+        final AudioManager.AudioRecordingCallback oldCb;
+        final ScheduledFuture<?> oldFuture;
+        final boolean wasRunning;
+        synchronized (sessionLock) {
+            if (sessionGen != expectedGen) return false;
+            wasRunning = capturing || activeRecord != null || running;
+            capturing = false;
+            running = false;
+            sessionGen++;
+            oldRecord = activeRecord;
+            activeRecord = null;
+            oldAm = audioManager;
+            audioManager = null;
+            oldCb = recordingCallback;
+            recordingCallback = null;
+            oldFuture = heartbeatFuture;
+            heartbeatFuture = null;
+            captureThread = null;
+        }
+        cleanupStoppedSession(oldRecord, oldAm, oldCb, oldFuture, wasRunning, reason, stopService);
+        return true;
+    }
+
     private void stopSession(String reason, boolean stopService) {
-        boolean wasRunning;
+        final AudioRecord oldRecord;
+        final AudioManager oldAm;
+        final AudioManager.AudioRecordingCallback oldCb;
+        final ScheduledFuture<?> oldFuture;
+        final boolean wasRunning;
         synchronized (sessionLock) {
             wasRunning = capturing || activeRecord != null || running;
+            capturing = false;
+            running = false;
+            sessionGen++;
+            oldRecord = activeRecord;
+            activeRecord = null;
+            oldAm = audioManager;
+            audioManager = null;
+            oldCb = recordingCallback;
+            recordingCallback = null;
+            oldFuture = heartbeatFuture;
+            heartbeatFuture = null;
+            captureThread = null;
         }
-        stopCaptureOnly();
+        cleanupStoppedSession(oldRecord, oldAm, oldCb, oldFuture, wasRunning, reason, stopService);
+    }
+
+    private void cleanupStoppedSession(
+        AudioRecord oldRecord,
+        AudioManager oldAm,
+        AudioManager.AudioRecordingCallback oldCb,
+        ScheduledFuture<?> oldFuture,
+        boolean wasRunning,
+        String reason,
+        boolean stopService
+    ) {
+        if (oldFuture != null) {
+            oldFuture.cancel(false);
+        }
+        if (oldAm != null && oldCb != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            try {
+                oldAm.unregisterAudioRecordingCallback(oldCb);
+            } catch (RuntimeException ignored) {
+                // Already unregistered.
+            }
+        }
+        releaseRecord(oldRecord);
         if (reason != null && (wasRunning || "stopped".equals(reason))) {
             notifyStopped(reason);
         }
