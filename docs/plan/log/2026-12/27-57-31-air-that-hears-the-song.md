@@ -29,23 +29,25 @@ dark spot of 57-20b back; it comes in flatter instead, 7.2°, and pushes the sam
 
 ## Found
 
+- **57-20d** (S, bug, fixed here): 9 of the first 19 places a puff landed were above or below a 16:9 picture.
+- **57-31** (M, new, the owner's ask of 2026-12-26; three of its four parts are here): the air follows the song.
+  Left: more looks than three with air, chosen from the film. A trap for whoever gives a look a draught: an
+  attack, a release or a threshold on the cord is a gate, and a gate turns the breath into a run of puffs thrown
+  round the rim. When rock and air are joined, `rockStyles.ts` (57-30) and `airSong.ts` should share one reading
+  of how far a build has got.
 - **57-20b's film** (the owner's page, 2026-12-27): the dark spot is gone on all three looks. The push along the
   air went from 4.5 to 9.3% of the picture's width a second on Comet River, 13.0 to 16.0 on Aurora Borealis and
   3.0 to 6.0 on Solar Flare. It is easy to see on Aurora Borealis, there to be found on Comet River, and still
   hidden on Solar Flare. Its need is done and removed. The owner has not judged it yet.
 - **57-33** (S, idea): the ear knows which side of the stereo picture a sound is on. A puff could come from there.
-- **The ear loses the snare in a build's roll** (idea): in a made song at 128 none is heard in its last three
+- **57-31b** (S, new): the ear loses the snare in a build's roll. In a made song at 128 none is heard in its last three
   bars and a half. The swell covers it here; any other hand on the snare is still through those bars.
-- The picture's part of the dish is read for the main camera only. A second layer's own zoom, the closeup's
+- **57-31c** (S, new): the picture's part of the dish is read for the main camera only. A second layer's own zoom, the closeup's
   camera and dishes spread apart each show another part, and a puff can still land outside those.
 
-- **Held note** hears two notes turned about in sixteenths as one held note, because the ear's own pitch gives
+- **57-31d** (S, new): **Held note** hears two notes turned about in sixteenths as one held note, because the ear's own pitch gives
   one between them. A chord or a scale run that fast is not held (0.00).
 
 ## Notes
 
-- **57-32** (rock and air together) is not begun. 57-30's `rockStyles.ts` and `airSong.ts` each read how far a
-  build has got; the two should share one reading when 57-32 joins them.
 - **57-28** (a draught on a quiet look) goes with the looks 57-31 still owes: its reading and its patch are here, no look has it yet.
-- **57-31**: a trap for whoever gives a look a draught: an attack, a release or a threshold on the cord is a
-  gate, and a gate turns the breath into a run of puffs thrown round the rim.
