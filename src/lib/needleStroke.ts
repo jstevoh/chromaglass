@@ -24,6 +24,11 @@
       tens of millilitres, so it brings dye and no volume, unlike a dropper,
       whose drops push the liquid aside.
 
+  A flick comes down into the liquid at a slant and leaves it the same way,
+  so for the first and last sixth of the stroke only part of the needle is
+  under: the thread begins and ends in a point. Laid at full depth from its
+  first cell it had square ends, like a cut hose.
+
   The thread is laid as a line and not as a row of dots. Each step adds the
   share of the line between where the needle was and where it is, softened at
   both ends by one S-curve, so the next step's start takes up exactly where
@@ -50,15 +55,17 @@ export const NEEDLE_ASIDE = 0.28;
 /** How far the stroke bows, as a share of the reach: a wrist turns about the elbow. */
 export const NEEDLE_BOW = 0.16;
 /** The thread's half width as a share of the reach: 1.4 mm on the whole plate. */
-export const NEEDLE_R = 0.015;
+export const NEEDLE_R = 0.011;
 /** And the least it is, in cells: under this the grid cannot carry a thread. */
-export const NEEDLE_MIN_CELLS = 1.1;
+export const NEEDLE_MIN_CELLS = 0.95;
 /** The needle itself against its thread: the liquid is dragged a little wider than the dye. */
 export const NEEDLE_DRAG = 2;
 /** How much of its film is left when it has gone a reach's length: 1/e. */
 export const NEEDLE_RINSE = 0.5;
 /** The dye at the middle of the thread where a full hit's needle goes in, in the plate's density. */
-export const NEEDLE_DYE = 0.5;
+export const NEEDLE_DYE = 0.3;
+/** The share of a stroke it takes the needle to sink in, and to lift out again: a flick comes down and goes up at a slant. */
+export const NEEDLE_DIP = 0.16;
 /** With no gate, the times a second a needle held down at full goes round. */
 export const NEEDLE_WALK = 0.12;
 /** The golden angle. */
@@ -112,7 +119,8 @@ export function strokeOn(nd: Needle, dt: number, cx: number, cy: number, R: numb
   // Fastest at the start, still at the end: a constant slowing.
   place(nd, 1 - left * left, cx, cy, R);
   const mid = 1 - 0.5 * (left * left + left0 * left0);
-  nd.dye = NEEDLE_DYE * nd.hard * Math.exp(-mid * strokeLength(nd.hard) / NEEDLE_RINSE);
+  const wet = soft(2 * mid / NEEDLE_DIP - 1) * soft(2 * (1 - mid) / NEEDLE_DIP - 1);
+  nd.dye = NEEDLE_DYE * nd.hard * wet * Math.exp(-mid * strokeLength(nd.hard) / NEEDLE_RINSE);
   return true;
 }
 

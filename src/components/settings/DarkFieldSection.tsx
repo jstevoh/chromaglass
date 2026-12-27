@@ -50,6 +50,11 @@ export const DarkFieldSection = ({ c }: { c: SectionCtx }) => {
         <Slider label="UV Lamp" value={settings.uvLamp ?? 0} min={0} max={UV_LAMP_MAX} step={0.05} onChange={(v: number) => onUpdate({ uvLamp: v })}
           settingKey="uvLamp"
         />
+        {(settings.uvLamp ?? 0) > 0.001 && (
+          <Slider label="Dye Fade" value={settings.uvFade ?? 0} min={0} max={1.0} step={0.01} onChange={(v: number) => onUpdate({ uvFade: v })}
+            settingKey="uvFade"
+          />
+        )}
         {/* Foam Optics (PLAN 47b-12): a foam drawn by its own light, bubble caps
             mirroring the ring light and borders bending the dark-field ring;
             its Plateau radius while it is on. */}

@@ -22,10 +22,11 @@ import type { SceneMapping } from './types';
  * thin and red where it is deep, fluorescein green, a brightener blue). A
  * thin thread shows it best, since a thread holds little dye and glows from
  * all of it, where a pool lights only the skin the ultraviolet reaches. So
- * the drums draw with a needle (lib/needleStroke.ts): the kick a long orange
- * stroke, the snare a green one from the other bottles, each somewhere else
- * and another way, and the voice wanders a dropper of the yellow between
- * them. The swirls are the strokes' own drag and nothing else.
+ * the drums draw with a needle (lib/needleStroke.ts): the kick a long stroke,
+ * the snare a short one two bottles along, each somewhere else and another
+ * way, and the voice wanders a dropper between them. A third needle is held
+ * down and walked round slowly by the look's own slow wave and not by the
+ * music, so with the room quiet there is still one thread being drawn. The swirls are the strokes' own drag and nothing else.
  *
  * What the music does not do here: it never presses the glass (a press moves
  * the whole picture), and it pours no bloom and no swell (each fills the dish
@@ -35,7 +36,7 @@ import type { SceneMapping } from './types';
 export const GLOW_INK: Preset = {
   id: 'glow-ink',
   name: 'Glow Ink',
-  description: 'For a dark room: black water under a black light, and dyes that shine by themselves. Each kick draws one thin orange thread with a needle, each snare a green one, the voice lets yellow drops fall between them, and they curl, spread and fade.',
+  description: 'For a dark room: black water under a black light, and dyes that shine by themselves. Each kick draws one long thin thread with a needle, each snare a short one, dipped in orange, green and blue by turns; the voice lets drops fall between them, and they curl, spread and fade.',
   settings: {
     uvLamp: 1,
     globalSpeed: 0.01321,
@@ -64,14 +65,10 @@ export const GLOW_INK: Preset = {
     rainDrip: 0,
     viscosity: 'thin',
     gapThickness: 0,
-    /*
-      Dyes that glow also bleach: every molecule gives out after so many
-      photons, and a thread under a strong tube is gone in a minute or so.
-      Drying is the dial the plate has that takes dye off everywhere at one
-      rate, so it stands for the bleaching (a named shortcut, PLAN 62-1b: the
-      real rate goes with the light each cell takes).
-    */
-    evaporationRate: 0.4,
+    // A thread is down to a third in about four seconds: a phrase of the music
+    // is on the dish and no more, so an hour of it is as dark as the first bar.
+    uvFade: 0.35,
+    evaporationRate: 0.0015,
     airVelocity: 0.01,
     vibrationFrequency: 0,
     audioImpact: 0.6,
@@ -112,5 +109,6 @@ export function finishNightLooks(looks: Preset[]): void {
     ...(p.settings.sceneMappings ?? []).filter(m => m.role !== 'air' && m.role !== 'swell'),
     needle('kickHit', 0.5, 0.8, 0),
     needle('snareHit', 0.4, 0.5, 2),
+    { source: 'shape', feature: 'lfo1', setting: 'areaNeedle', depth: 0.3, size: 0.75, role: 'needle' },
   ];
 }

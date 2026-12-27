@@ -1,7 +1,7 @@
 import { layThread, newNeedle, strike, strokeOn, NEEDLE_S } from '../lib/needleStroke';
 
 /** How many threads Glow Ink opens on: about what a verse of drums keeps in the dish. */
-const OPENING_THREADS = 11;
+const OPENING_THREADS = 8;
 
 /**
  * Glow Ink's opening (PLAN 62-1): threads drawn by the look's own needle,
@@ -16,7 +16,7 @@ export function layNightThreads(
 ): void {
   const nd = newNeedle(), n0 = 1 + Math.floor(rand() * 512), R = S / 2;
   for (let i = 0; i < OPENING_THREADS; i++) {
-    const cx = S * (0.5 + 0.24 * (rand() - 0.5)), cy = S * (0.5 + 0.24 * (rand() - 0.5)), reach = R * (0.5 + 0.35 * rand());
+    const cx = S * (0.5 + 0.44 * (rand() - 0.5)), cy = S * (0.5 + 0.44 * (rand() - 0.5)), reach = R * (0.35 + 0.4 * rand());
     strike(nd, n0 + i, 0.5 + 0.5 * rand(), cx, cy, reach);
     const c = col(i);
     while (strokeOn(nd, NEEDLE_S / 48, cx, cy, reach)) layThread({ dye }, nd, reach, S, 1, c);

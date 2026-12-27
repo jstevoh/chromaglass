@@ -21,6 +21,7 @@ import { fingerCarry, blowCarry, carryDyeAlong, blowDye, blowOil, BLOW_STRENGTH 
 import { VisualizerSettings } from '../types';
 import { lookTarget as dyeLookTarget } from '../lib/dyeTarget';
 import { seedBudgetOf } from './seedBudget';
+import { bleachLeft } from '../lib/blackLight';
 import { plateLook } from '../presetPlate';
 import { layLavaLamp, layOilShare, layFoamCells } from '../lib/oilLay';
 import { plateAreas, areaFamily, OWN_SEED_AREAS, type PlateArea } from '../lib/plateAreas';
@@ -2551,11 +2552,11 @@ export class FluidSimulation {
       and the regulator switches itself off the moment the plate reaches its
       budget. It cannot dry past the target however steep it is.
 
-      The control said so plainly — with the ceiling and without it, the same
-      readings to two decimal places — so it was taken out rather than kept as
-      insurance against something that does not happen.
+      The control read the same to two decimals with the ceiling and without,
+      so it was taken out.
     */
-    const evapFactor = Math.pow(Math.max(0.0001, perStep), Math.max(0, this.dt) / DT_FULL);
+    const evapFactor = Math.pow(Math.max(0.0001, perStep), Math.max(0, this.dt) / DT_FULL)
+      * bleachLeft(settings, this.dtSeconds);
     const spin = layerSpinDrag(settings, this.gpu?.coverMetres, THIN_GAP_THICKNESS, SPIN_SCRATCH);
     const sharp01 = c01(settings.sharpness);
     const p = out ?? ({

@@ -64,6 +64,30 @@ export const UV_EXPOSURE = 4;
  */
 export const UV_LEAK: readonly [number, number, number] = [0.0008, 0, 0.005];
 
+/**
+ * Dye Fade at full, one tube: how much of the dye bleaches a second (1/s, a
+ * rate). A dye molecule gives out for good after so many flashes, about one in
+ * thirty thousand of the times it is lit for fluorescein, so a thread under a
+ * black light fades, at one rate all through a thin layer, where every molecule
+ * is lit alike, and twice as fast under twice the tubes. The law is that one;
+ * the pace is not: under a club's tube a real dish takes days. The dial runs
+ * it up until a thread lasts a phrase of music instead, because a dish that
+ * only ever gains dye ends as one lit sheet, and a night look is mostly black.
+ *
+ * The dial is squared, so its low end is long: at 0.1 a thread is down to a
+ * third in 50 s, at 0.25 in 8 s, at 1 in half a second. 0, every look's
+ * default, is dye that never bleaches.
+ *
+ * Left out (62-1b): a deep pool shades its own floor, which would bleach later.
+ */
+export const BLEACH_PER_S = 2;
+
+/** The share of the dye still shining after `seconds` of the wall's time under the tubes. */
+export const bleachLeft = (s: { uvFade?: number; uvLamp?: number }, seconds: number): number => {
+  const fade = s.uvFade ?? 0, lamp = s.uvLamp ?? 0;
+  return fade > 0 && lamp > 0 && seconds > 0 ? Math.exp(-BLEACH_PER_S * Math.min(1, fade) ** 2 * Math.min(UV_LAMP_MAX, lamp) * seconds) : 1;
+};
+
 /** Quinine sulphate in the cyan bottle, in inkSpectra's amounts per unit of red absorbance. */
 export const BRIGHTENER_PER_RED = 4.2;
 
