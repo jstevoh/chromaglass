@@ -102,6 +102,14 @@ fn dyeScatter(x: vec3f) -> vec3f {
   let s = DYE_ALBEDO * dot(dye, vec3f(1.0 / 3.0));
   return min(vec3f(s), dye);
 }
+/*
+  Light scattered into the guide outward along the layer from the current
+  bubble's rim (PLAN 38h-16o), replacing the level layer's w * mean inside
+  layerLight while non-negative. Negative asks for the level layer itself,
+  so dyeVeil (called before the bubbles block) and any caller outside the
+  projector loop still evaluate the uniform steady state.
+*/
+var<private> guideMet: vec3f = vec3f(-1.0);
 fn layerLight(x: vec3f, n: vec3f, haze: f32) -> vec3f {
   let dye = max(x, vec3f(0.0));
   let ext = dye + vec3f(max(haze, 0.0));
@@ -109,7 +117,8 @@ fn layerLight(x: vec3f, n: vec3f, haze: f32) -> vec3f {
   let kept = sqrt(vec3f(1.0) - vec3f(1.0) / (n * n));
   // The beam's mean strength through the depth of the layer; its series where the depth is too small to divide by.
   let mean = select((vec3f(1.0) - exp(-ext)) / max(ext, vec3f(1e-6)), vec3f(1.0) - 0.5 * ext, ext < vec3f(1e-3));
-  return ${f(LAMP_WHOLE * BUBBLE_NA * BUBBLE_NA / 4)} / (n * n) * w / (vec3f(1.0) - w * kept) * mean;
+  let met = select(guideMet, w * mean, guideMet < vec3f(0.0));
+  return ${f(LAMP_WHOLE * BUBBLE_NA * BUBBLE_NA / 4)} / (n * n) * met / (vec3f(1.0) - w * kept);
 }
 /*
   The dye's own scattered light seen directly by the lens over dyed liquid

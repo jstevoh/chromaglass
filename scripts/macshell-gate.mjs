@@ -412,7 +412,7 @@ export async function gateCore({ check, root, scratch }) {
   const relay = spawn(process.execPath, [join(root, 'server/remote-server.js')], {
     env: {
       ...process.env, PORT: String(port), SHOW_KEY: 'gate-check-key', OSC_PORT: '0', CHROMAGLASS_BONJOUR: '0',
-      SHOW_KEY_FILE: join(home, 'show-key'), TLS_DIR: join(home, 'tls'), CHROMAGLASS_TV_FILE: join(home, 'tvs.json'), CHROMAGLASS_ASSISTANT_FILE: join(home, 'assistant'),
+      SHOW_KEY_FILE: join(home, 'show-key'), TLS_DIR: join(home, 'tls'), CHROMAGLASS_TV_FILE: join(home, 'tvs.json'), CHROMAGLASS_DEVICES_FILE: join(home, 'devices.json'), CHROMAGLASS_ASSISTANT_FILE: join(home, 'assistant'),
       REMOTE_DIST: join(home, 'dist'),
     },
     stdio: ['ignore', 'pipe', 'pipe'],

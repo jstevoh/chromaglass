@@ -157,6 +157,16 @@ const PALE = 0.02, DARK = 0.4;
  * own law. At this one it comes to 0.90, where a grey of the same depth is 0.84.
  */
 const MAGENTA = [0.8, 0.35, 0.8];
+/**
+ * How much finer the grid of the two fine scenes is: 384, where every other scene is on 192. There
+ * one gap of liquid happens to be about two cells, so a trace that walked in cells (38h-16o as it
+ * was first written) was right in all of them. The shows draw at 256 to 1024, where it stopped
+ * short of what lies past the near dye: at 576, clear water there cost the ring nothing (1.00 times
+ * the level dye's light) where it should cost a third. A 576 grid takes this check minutes a
+ * picture and a 384 one half a minute, so the pool starts seven plain cells out instead of five:
+ * one of the finer grid's cells past where seven steps of two of them are last read.
+ */
+const FINER = 2;
 /** Six neighbours' rims, this far from the bubble's own: a gap and a half. */
 const APART = 2.9;
 
@@ -175,6 +185,9 @@ const SCENES = {
   one: { around: 1 },
   six: { around: 6 },
   magenta: { near: 0.3, far: 0.3, width: NEAR, rgb: MAGENTA },
+  // The same dish on a finer grid (`FINER`), last because the solver is made again for them.
+  levelFine: { near: PALE, far: PALE, width: 7, finer: FINER },
+  poolFine: { near: PALE, far: DARK, width: 7, finer: FINER },
 };
 
 /**
@@ -182,7 +195,7 @@ const SCENES = {
  * after, so none of it is displaced by a pocket arriving: what the scene says
  * is beside the rim is what is there.
  */
-async function draw(page, scene) {
+async function draw(page, { finer = 1, ...scene }) {
   return page.evaluate(async (o) => {
     const { lab } = window;
     const dt = lab.look('oil-and-water').settings.globalSpeed * 0.2;
@@ -214,7 +227,7 @@ async function draw(page, scene) {
     await lab.step(1, { ...still, bubbleClear: 0 });
     const px = await lab.render(o.SIZE, { lampGround: 1, bubbleGlow: 0, bubbleTint: 0 }, { zoom: o.ZOOM, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 0.51 });
     return { px: Array.from(new Uint8ClampedArray(px)), u, v };
-  }, { ...scene, N, SIZE, ZOOM, CELLS, APART });
+  }, { ...scene, width: (scene.width ?? 0) * finer, N: N * finer, SIZE, ZOOM, CELLS: CELLS * finer, APART: APART * finer });
 }
 
 // ── Reading a picture ───────────────────────────────────────────────────────
@@ -344,7 +357,10 @@ const pic = (name) => { if (!pics[name]) throw new Error(`${name} was not drawn:
 let walls = null;
 try {
   await page.evaluate((size) => window.lab.create(size, size), N);
+  let made = N;
   for (const [name, scene] of Object.entries(SCENES)) {
+    const size = N * (scene.finer ?? 1);
+    if (size !== made) await page.evaluate((s) => window.lab.create(s, s), made = size);
     const drawn = draw(page, scene).catch((e) => { thrown[name] = String(e?.message ?? e).split('\n')[0]; return null; });
     // The page is another process, so the rays cost the run nothing while it draws its first picture.
     walls ??= { none: menisciLight(0), one: menisciLight(1), six: menisciLight(6) };
@@ -421,6 +437,10 @@ owedCheck('trace', [
   line('38h-16o: a dark pool there brightens it', () => {
     const a = share('poolBeyond');
     return [a > 1.35 && a < 2.4, `${times(a)} (1.35 to 2.4), traced ${times(tracedShare('poolBeyond'))}`];
+  }),
+  line('38h-16o: and on a grid twice as fine a pool as many gaps out does too', () => {
+    const a = ring(pic('poolFine'), G) / ring(pic('levelFine'), G), t = traced(column(pic('poolFine'), G)) / traced(column(pic('levelFine'), G));
+    return [t > 1.35 && Math.abs(a / t - 1) < 0.25, `${times(a)}, traced ${times(t)} (over 1.35, and the two within a quarter)`];
   }),
   line('38h-16o: a pool on the right brightens the right of the ring', () => {
     const p = pic('poolRight'), a = rightOverLeft();
