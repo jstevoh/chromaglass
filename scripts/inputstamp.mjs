@@ -406,8 +406,8 @@ console.log('\n5. a fader ride (lib/ride.ts)');
     same(rideOfPatch({ dimmer: 0.5 }, 40), [['dimmer', 0.5]]), JSON.stringify(rideOfPatch({ dimmer: 0.5 }, 40)));
   check('an xy pad\'s two keys are one ride, in the order they were sent',
     same(rideOfPatch({ swirl: 0.2, flow: 0.9 }, 25), [['swirl', 0.2], ['flow', 0.9]]), JSON.stringify(rideOfPatch({ swirl: 0.2, flow: 0.9 }, 25)));
-  check('with no Input Delay nothing is a ride (0, none, negative, not a number): today\'s batch',
-    [0, undefined, null, -5, NaN, '40'].every((d) => rideOfPatch({ dimmer: 0.5 }, d) === null));
+  check('with no Input Delay a patch of numbers is still a ride (0, none, negative, not a number)',
+    [0, undefined, null, -5, NaN, '40'].every((d) => same(rideOfPatch({ dimmer: 0.5 }, d), [['dimmer', 0.5]])));
   check('a patch that carries anything but finite numbers is not a ride, whole',
     [{ dimmer: 0.5, bloom: true }, { dimmer: NaN }, { dimmer: Infinity }, { dimmer: '0.5' }, { dimmer: 0.5, palette: ['#fff'] }, { dimmer: null }]
       .every((p) => rideOfPatch(p, 40) === null));
