@@ -194,9 +194,11 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         it, and that liquid is this pixel's own column, not the ring beside
         it: the solver took out only the ball's share of the column
         (voidShare, bubbles.ts), so the dye is still there, coloured, at
-        1 - v of its depth. Read here and stood back up to one full gap
-        (below), it is what bubbleLight's share (1 - ball·cos) of liquid
-        on the line through the ball is made of. A pancake's middle is all
+        1 - v of its depth. The pack has stood it back up to one full gap
+        (wgsl/airFill.ts, 38h-16ck; until then it was done here, and done
+        twice it drew the dye under a ball too deep), which is what
+        bubbleLight's share (1 - ball·cos) of liquid on the line through
+        the ball is made of. A pancake's middle is all
         air on a thin gap, emptied, so it keeps the rim's liquid (liqB).
 
         Read where the line lands, not at the pixel (38h-16c, the owner,
@@ -209,9 +211,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         middle a ball of a cell lands its window's edge (s 0.35) about 0.7
         of a cell out, twice its own distance, and its band past the rim:
         the shift is a texel there, and with the dye's own patterns a few
-        cells across it is what makes the ball a lens. The pocket's own
-        share of the column is taken where the line lands too, so a line
-        landing past the ball reads the full column there.
+        cells across it is what makes the ball a lens.
       */
       let ballSide = rimB < rho;
       bubbleOil = viewAt(liqAt).oil;
@@ -253,15 +253,25 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       let stepUv = max(2.0 * rho, cellUv);
       let stepG = stepUv / max(2.0 * rho, 1e-6);
       let traces = dropCam < 0.999 && dropBand((rB + 0.5 * spx) / max(rimB, 1e-6), rimB, rho) > 0.0;
+      /*
+        Six more reads, half way between the first six, for the film alone
+        and only where there is one (38h-16ck). Where two dyes part under a
+        bubble they leave thin clear wedges, a tenth of the ring; six reads
+        could put two in them, and the film came out paler than either side
+        asked. bubbletint did not see it while the band it compares with was
+        a copy of paler liquid further out; read in place, the film was off
+        by 0.056 of the light with six reads and is off by 0.029 with twelve.
+      */
+      let films = U.bubbleWet > 0.0 && rimB > 0.8 * rho;
       // The bubble looks through this liquid on either ground: at Lamp Ground 0 the decode would hand back clear water (shared.ts, 38h-16r).
       wantThrough = true;
-      for (var ri = 0; ri < select(8, 15, traces); ri++) {
-        if (ri == 7 && !ballSide) { continue; }
-        let ang = f32(ri) * 1.0471976 + id * 6.2831853;
+      for (var ri = 0; ri < select(select(8, 15, traces), 21, films); ri++) {
+        if ((ri == 7 && !ballSide) || (ri > 7 && ri < 15 && !traces)) { continue; }
+        let ang = (f32(ri) + select(0.0, 0.5, ri > 14)) * 1.0471976 + id * 6.2831853;
         let traceAt = clamp(centreB + outB * max(rimB + (f32(ri - 8) + 0.5) * stepUv, holeB), vec2f(0.0), vec2f(1.0));
-        let at = select(select(select(centre + vec2f(cos(ang), sin(ang)) * (R * 1.5 + 0.004), liqAt, ri == 6), ballAt, ri == 7), traceAt, ri > 7);
+        let at = select(select(select(centre + vec2f(cos(ang), sin(ang)) * (R * 1.5 + 0.004), liqAt, ri == 6), ballAt, ri == 7), traceAt, ri > 7 && ri < 15);
         let rf = decodeFluid(layer0, at, 0.0, false);
-        if (ri > 7) {
+        if (ri > 7 && ri < 15) {
           let xG = max(-log(lightOf(max(dyeThrough, vec3f(1e-4)))), vec3f(0.0));
           let extG = xG + vec3f(hazeG);
           let lostG = extG + vec3f(1.0 / GUIDE_GAPS);
@@ -276,9 +286,11 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
           liqB = rf;
           liqThrough = dyeThrough;
         } else {
-          rimCol += onGround(bgColor, rf, dyeThrough);
-          rimA += rf.a;
-          rimS += rf.rgb * rf.a;
+          if (ri < 6) {
+            rimCol += onGround(bgColor, rf, dyeThrough);
+            rimA += rf.a;
+            rimS += rf.rgb * rf.a;
+          }
           let sees = ringShare(ringAt, dot(outB, vec2f(cos(ang), sin(ang))));
           rimLog += sees * log(max(dyeThrough, vec3f(1e-6)));
           rimShare += sees;
@@ -287,19 +299,6 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       wantThrough = false;
       rimCol /= 6.0;
       let wetTint = wetFilm(rimLog / rimShare, rimB / max(rho, 1e-6));
-      /*
-        The ball's column back to one gap: the lamp's share through it is
-        exp(-k·amount), and the amount held is the full column's times the
-        liquid left, 1 - v, so the full gap's is that share to the power
-        1 / (1 - v); the opacity likewise, its thickness linear in the
-        amount. v is the air field here, the pocket's share (held under 0.9
-        so a rounding near a full column cannot blow it up).
-      */
-      if (ballSide) {
-        let up = 1.0 / (1.0 - clamp(textureSampleLevel(air0, samp, ballAt, 0.0).r, 0.0, 0.9));
-        inThrough = pow(max(inThrough, vec3f(1e-6)), vec3f(up));
-        liqIn = vec4f(liqIn.rgb, 1.0 - pow(1.0 - clamp(liqIn.a, 0.0, 0.999), up));
-      }
       // A ball looks through its own column; a pancake through the rim's. Eased over the last fifth so a growing ball does not jump.
       let ball = clamp(rimB / max(rho, 1e-6), 0.0, 1.0);
       let toRim = select(1.0, smoothstep(0.8, 1.0, ball), ballSide);
