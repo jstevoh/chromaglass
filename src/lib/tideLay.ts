@@ -41,6 +41,9 @@ const REACH = 0.4;
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const step01 = (a: number, b: number, v: number) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 
+/** Where the opening's map puts a body meant for (x, y), and how much wider: written into `out` as [x, y, widening], plate units. */
+export type Place = (x: number, y: number, out: number[]) => void;
+
 type Pattern = 'comb' | 'bands' | 'ribs' | 'spots' | 'leopard' | 'pool' | 'dashes' | 'stars' | 'wash';
 type Dose = readonly [dye: number, amount: number];
 type Tint = readonly Dose[];
@@ -185,8 +188,13 @@ function apart(a: TideBody, b: TideBody, gap: number): boolean {
  * The bodies of one plate, the largest first so the small ones fill what is
  * left, as pebbles do in a pool. No body touches another on its own plate:
  * bodies overlap only through the glass between the two plates.
+ *
+ * `place` is the look's Opening Variety, the map every other opening is laid
+ * through (sim/openingPicture.ts). It moves a body before the bodies are asked
+ * whether they are apart, and never bends one already laid, so a varied pool
+ * keeps the same clear water between its bodies as a plain one.
  */
-export function tideBodies(float: () => number, plate: number): TideBody[] {
+export function tideBodies(float: () => number, plate: number, place: Place | null = null): TideBody[] {
   const front = plate === 0, kinds = front ? BODIES : WASHES;
   const sizes = front
     ? [0.1, 0.095, 0.088, 0.085, 0.08, 0.075, 0.07, 0.068, 0.062, 0.058, 0.055, 0.052, 0.05, 0.047, 0.044, 0.04, 0.038, 0.035, 0.032, 0.03, 0.028, 0.025, 0.022, 0.02]
@@ -197,7 +205,10 @@ export function tideBodies(float: () => number, plate: number): TideBody[] {
     const kind = kinds[(at + k * (front ? 5 : 1)) % kinds.length];
     for (let t = 0; t < 160; t++) {
       const r = REACH * Math.sqrt(float()), q = float() * TAU;
-      const b = drawBody(float, 0.5 + r * Math.cos(q), 0.5 + r * Math.sin(q), size, kind);
+      const p = [0.5 + r * Math.cos(q), 0.5 + r * Math.sin(q), 1];
+      if (place) place(p[0], p[1], p);
+      const b = drawBody(float, p[0], p[1], size * p[2], kind);
+      if (hypot(p[0] - 0.5, p[1] - 0.5) > REACH + 0.001) continue;
       if (out.every(o => apart(b, o, gap))) { out.push(b); break; }
     }
   });
@@ -289,9 +300,9 @@ function ink(b: TideBody, p: { in: number; u: number; v: number; far: number }, 
  */
 export function layTide(
   float: () => number, plate: number, n: number,
-  dye: (x: number, y: number, amount: number, colour: number, inOil: boolean) => void,
+  dye: (x: number, y: number, amount: number, colour: number, inOil: boolean) => void, place: Place | null = null,
 ): (x: number, y: number, m: number) => number {
-  const bodies = tideBodies(float, plate);
+  const bodies = tideBodies(float, plate, place);
   const paper = float();
   for (const b of bodies) {
     const pad = Math.max(b.a, b.b) * 1.3, size = Math.sqrt(b.a * b.b), k = b.kind;

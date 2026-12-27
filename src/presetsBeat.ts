@@ -101,6 +101,8 @@ const PRESS_OWN: Readonly<Record<string, number>> = {
   'moire-star': 0.5,
   'moire-waves': 0.5,
   'moire-tunnel': 0.35,
+  // Its pours would sum its eight dyes to one brown (presetsTide.ts finishTidePool, which adds the rest of its hands).
+  'tide-pool': 0.3,
 };
 
 /*

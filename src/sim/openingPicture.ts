@@ -119,7 +119,7 @@ const TAU = Math.PI * 2;
 const wave = (w: Wave, u: number, v: number): number => Math.sin(TAU * (w.kx * u + w.ky * v) + w.at);
 
 /** Where a blob at (x, y) cells lands, and how much wider it is laid: [x, y, widening]. Written into `out`. */
-export function placeBlob(o: Opening, S: number, x: number, y: number, out: Float64Array): void {
+export function placeBlob(o: Opening, S: number, x: number, y: number, out: Float64Array | number[]): void {
   const u = x / S - 0.5, v = y / S - 0.5;
   out[0] = S * (0.5 + o.slideX + o.zoom * u + o.bend * wave(o.wx, u, v));
   out[1] = S * (0.5 + o.slideY + o.zoom * v + o.bend * wave(o.wy, u, v));

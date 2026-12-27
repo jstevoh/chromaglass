@@ -25,7 +25,8 @@
 */
 import type { PlateSolver } from '../gpu/solverTypes';
 import { layCrowd, CLOCK_GLASS_INKS } from '../lib/oilLay';
-import { layTide } from '../lib/tideLay';
+import { layTide, type Place } from '../lib/tideLay';
+import { placeBlob, type Opening } from './openingPicture';
 import { plainSeed } from '../presetPlate';
 import { dyeAbsorbances } from '../lib/dye';
 import { OPEN_RIM } from '../lib/turntable';
@@ -68,7 +69,7 @@ export type CrowdPresetId = 'clock-glass' | 'splodascope' | 'classic' | 'tide-po
 
 function buildCrowdSolverLay(
   presetId: CrowdPresetId, gpu: PlateSolver | null, S: number, rand: () => number, dyes: number,
-  col: (i: number) => { r: number; g: number; b: number }, dishArea: number,
+  col: (i: number) => { r: number; g: number; b: number }, dishArea: number, place: Place | null = null,
 ): { mean: number; mass: number; seed: SolverSeed } | null {
   const n = gpu?.N ?? 0;
   if (!gpu?.layDye || !gpu.layShare || !(n > S)) return null;
@@ -87,7 +88,7 @@ function buildCrowdSolverLay(
   let shape: SolverSeed['shape'];
   if (presetId === 'tide-pool' || presetId === 'tide-pool-back') {
     // Tide Pool's bodies are no sum of discs, so its oil is laid cell for cell and the shape kept to lay it again (upload).
-    shape = layTide(rand, presetId === 'tide-pool' ? 0 : 1, n, inOil);
+    shape = layTide(rand, presetId === 'tide-pool' ? 0 : 1, n, inOil, place);
     gpu.layOil?.(shape);
   } else layCrowd(presetId, n, rand, dyes, (x, y, r, amount) => { mix.push({ x, y, r, oil: amount }); gpu.addMix?.(x, y, r, { oil: amount }); },
     (x, y, d) => { put(dye, x + y * n, d, absOf(0)); mass += d; }, inOil);
@@ -208,8 +209,8 @@ export class SolverSeeds {
    * waits for `took`, so seedPreset's sum of the CPU arrays can add it.
    */
   lay(presetId: CrowdPresetId, gpu: PlateSolver | null, S: number, rand: () => number, dyes: number,
-    col: (i: number) => { r: number; g: number; b: number }, dishArea: number): number {
-    const res = buildCrowdSolverLay(presetId, gpu, S, rand, dyes, col, dishArea);
+    col: (i: number) => { r: number; g: number; b: number }, dishArea: number, place: Place | null = null): number {
+    const res = buildCrowdSolverLay(presetId, gpu, S, rand, dyes, col, dishArea, place);
     if (!res) return 0;
     this.laid = true;
     this.mean += res.mean;
@@ -552,15 +553,17 @@ export function layOilCrowdPreset(
   waitLay: (x: number, y: number, r: number, what: { oil: number }) => void,
   addWater: (x: number, y: number, d: number, r: number, g: number, b: number) => void,
   addOil: (x: number, y: number, d: number, r: number, g: number, b: number) => void,
-  layer = 0,
+  plate: { layerIndex: number; opening: Opening | null } = { layerIndex: 0, opening: null },
 ): number {
   // Tide Pool's second pool is a lay of its own: other shapes, larger and paler, seen through the first (lib/tideLay.ts).
-  if (presetId === 'tide-pool' && layer > 0) presetId = 'tide-pool-back';
+  if (presetId === 'tide-pool' && plate.layerIndex > 0) presetId = 'tide-pool-back';
+  // Opening Variety: its bodies are placed through the map every blob is (openingPicture.ts), on a plate one unit wide.
+  const { opening } = plate, place: Place | null = opening ? (x, y, out) => placeBlob(opening, 1, x, y, out) : null;
   seeds.dyedApart = {
     water: col(0), oils: Array.from({ length: Math.max(1, dyes - 1) }, (_, k) => col(1 + k)),
     ...(presetId === 'clock-glass' ? { inks: CLOCK_GLASS_INKS, turn: 0 } : {}),
   };
-  const g = seeds.lay(presetId, gpu, S, rand, dyes, col, dishArea);
+  const g = seeds.lay(presetId, gpu, S, rand, dyes, col, dishArea, place);
   if (g) return g;
   const water = col(0);
   // Plain lays with no solver yet are re-laid by OwedLay at attach; captureSeed or attached fallback uses waitLay.
@@ -568,7 +571,7 @@ export function layOilCrowdPreset(
     ? () => {}
     : (x: number, y: number, r: number, oil: number) => waitLay(x, y, r, { oil });
   if (presetId === 'tide-pool' || presetId === 'tide-pool-back') {
-    layTide(rand, presetId === 'tide-pool' ? 0 : 1, S, (x, y, d, k) => { const c = col(k); addOil(x, y, d, c.r, c.g, c.b); });
+    layTide(rand, presetId === 'tide-pool' ? 0 : 1, S, (x, y, d, k) => { const c = col(k); addOil(x, y, d, c.r, c.g, c.b); }, place);
     return 0;
   }
   layCrowd(presetId, S, rand, dyes, put,

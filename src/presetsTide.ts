@@ -90,10 +90,15 @@ export function layTideLooks(looks: Preset[]): void {
 export function finishTidePool(looks: Preset[]): void {
   const s = looks.find((p) => p.id === TIDE_POOL.id)?.settings;
   if (!s) return;
+  // No pulse and no heat, so no route for them; Kick Bloom's pour stays on the desk at 0, there to turn up as on every look.
+  s.audioMappings = { ...(s.audioMappings ?? { velocity: 'bass', color: 'none', rotation: 'none' }), density: 'none' };
+  const bloom = (s.sceneMappings ?? []).filter(m => m.role === 'bloom');
+  // The kick's is first: Bass Boost and the desk read a look's first press as its squeeze, and a look that pours nothing is squeezed on the kick (presetsBeat.ts PRESS_ONLY).
   s.sceneMappings = [
-    { source: 'hits', feature: 'snareHit', setting: 'areaPress', depth: 0.6, mode: 'gate', threshold: 0.3, attack: 0.05, release: 0.9, wander: 1, size: 0.16, layer: 0, masters: ['audioImpact'], role: 'press' },
     { source: 'hits', feature: 'kickHit', setting: 'areaPress', depth: 0.6, mode: 'gate', threshold: 0.4, attack: 0.05, release: 0.9, wander: 1, size: 0.26, layer: 1, masters: ['audioImpact'], role: 'press' },
+    { source: 'hits', feature: 'snareHit', setting: 'areaPress', depth: 0.6, mode: 'gate', threshold: 0.3, attack: 0.05, release: 0.9, wander: 1, size: 0.16, layer: 0, masters: ['audioImpact'], role: 'press' },
     { source: 'sound', feature: 'bass', setting: 'areaPress', depth: 0.4, mode: 'follow', attack: 0.4, release: 1.2, wander: 0.7, size: 0.6, layer: 0, masters: ['audioImpact'], role: 'press' },
     { source: 'sound', feature: 'treble', setting: 'granulation', depth: 0.3 },
+    ...bloom,
   ];
 }

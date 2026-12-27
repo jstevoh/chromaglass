@@ -94,13 +94,16 @@ check('4. the front plate keeps bare paper between its bodies', Math.min(...pape
   check('4b. and every grain of dye is laid inside a body', all > 0 && out === 0, `${out.toFixed(3)} of ${all.toFixed(0)} outside`);
 }
 
-const cords = PRESETS.find((p) => p.id === 'tide-pool')?.settings.sceneMappings ?? [];
-const muddy = (list) => list.filter((m) => ['areaStir', 'areaHue', 'areaAir', 'turbulenceScale', 'automateRate'].includes(m.setting) || (m.setting === 'areaPour' && !m.liquid));
+const look = PRESETS.find((p) => p.id === 'tide-pool')?.settings ?? {}, cords = look.sceneMappings ?? [];
+// A cord under a dial that stands at 0 lands nothing: Kick Bloom's pour stays on the desk for whoever turns it up.
+const lands = (m, s) => !(m.masters ?? []).some((k) => s[k] === 0);
+const muddy = (list, s) => list.filter((m) => lands(m, s)).filter((m) => ['areaStir', 'areaHue', 'areaAir', 'turbulenceScale', 'automateRate'].includes(m.setting) || (m.setting === 'areaPour' && !m.liquid));
 const layerOf = (f) => cords.find((m) => m.feature === f)?.layer;
-check('5. the music pours no dye, stirs nothing and lets no bubbles go, and the drums work on two plates', cords.length > 0 && muddy(cords).length === 0 && layerOf('snareHit') === 0 && layerOf('kickHit') === 1,
-  cords.map((m) => `${m.feature}>${m.setting}`).join(', '));
-const other = PRESETS.find((p) => p.id === 'classic')?.settings.sceneMappings ?? [];
-check('5c. control: the cords another look is given are out', muddy(other).length > 0, muddy(other).map((m) => `${m.feature}>${m.setting}`).join(', '));
+check('5. the music pours no dye, stirs nothing and lets no bubbles go, and the drums work on two plates', cords.length > 0 && muddy(cords, look).length === 0 && layerOf('snareHit') === 0 && layerOf('kickHit') === 1,
+  cords.map((m) => `${m.feature}>${m.setting}${lands(m, look) ? '' : ' (its dial at 0)'}`).join(', '));
+check('5b. control: Kick Bloom turned up would pour, and is seen to', muddy(cords, { ...look, kickBloom: 0.5 }).length === 1);
+const other = PRESETS.find((p) => p.id === 'oil-bodies') ?? PRESETS.find((p) => p.id === 'chemical-garden');
+check('5c. control: the cords another look is given are out', muddy(other.settings.sceneMappings ?? [], other.settings).length > 0, other.id + ': ' + muddy(other.settings.sceneMappings ?? [], other.settings).map((m) => `${m.feature}>${m.setting}`).join(', '));
 
 console.log(failed ? `\n${failed} failed` : '\nall ok');
 process.exit(failed ? 1 : 0);
