@@ -700,6 +700,7 @@ export class QualityGovernor {
     // What the carries said is the plate's, not the ladder's (PLAN 53-2): a wall coming does not make a press slower.
     next.carries.copyFrom(from.carries);
     next.stepMemo.copyFrom(from.stepMemo);
+    next.rates.copyFrom(from.rates);
     // The lag outside the plate is the machine's (a projector's window, the compositor), not the look's: a new look does not test it again.
     next.lagOutside = from.lagOutside;
     next.onMemo = from.onMemo;
@@ -1505,6 +1506,9 @@ export class QualityGovernor {
   /** Replace per-grid measurements from a persisted memo for this GPU, look and solver build (PLAN 47p-7c-2s). */
   loadMemo(memo: StepMemo | null | undefined): void {
     this.stepMemo.load(memo);
+    // Tell the rate table which rate the loaded costs were saved in (PLAN 53-2b-4),
+    // so a launch opening at sixty rescales a memo saved at thirty instead of dropping it.
+    this.rates.load(this.stepMemo.rate);
   }
 
   /** Open on the rung this GPU and look last held (`StepMemo.held`, PLAN 47p-7c-2s, 47p-7c-2x). */
@@ -1535,10 +1539,15 @@ export class QualityGovernor {
   private remember(now: number, leaving = false): void {
     // A rate change is not a different plate (stepRates.ts): the kept costs are brought to this rate before the memo
     // judges them, under the memo's own guard (a settled rung, no crossfade), or MEMO_DRIFT would wipe them (53-2b).
+    // When `settle` accepts the reading or rescales `stepAt`, record the new rate and emit so the store stays in sync (53-2b-4).
+    let rescaled = false;
     if (!leaving && this.emaStep > 0 && !this.stepMemo.handover && this.costRung === this.rung) {
-      this.rates.settle(this.stepMemo.stepAt, this.stepRate, this.costRung.grid, this.emaStep);
+      if (this.rates.settle(this.stepMemo.stepAt, this.stepRate, this.costRung.grid, this.emaStep) && this.stepMemo.rate !== this.stepRate) {
+        this.stepMemo.rate = this.stepRate;
+        rescaled = true;
+      }
     }
-    if (this.stepMemo.remember(now, this.rung, this.costRung, this.emaStep, this.emaDraw, leaving)) this.emitMemo();
+    if (this.stepMemo.remember(now, this.rung, this.costRung, this.emaStep, this.emaDraw, leaving, this.stepRate) || rescaled) this.emitMemo();
   }
 
   /** The first rung below of a smaller grid, or -1 (PLAN 53-2): one that only drops pixels leaves the carries where they were. */

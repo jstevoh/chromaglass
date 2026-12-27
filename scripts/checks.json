@@ -9662,7 +9662,7 @@
     {
       "name": "The step costs remembered at thirty open the next launch at sixty",
       "shard": "logic",
-      "run": "npm run ratememo -- --owed=kept,climb",
+      "run": "npm run ratememo",
       "timeout": 5,
       "why": [
         "PLAN 53-2b-4: the app's governor and its stored memo on a made clock.",
