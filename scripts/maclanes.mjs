@@ -17,13 +17,13 @@
  * copy in the repository, because a workflow cannot open the project's
  * shared files and the cloud sessions cannot write a repository variable
  * (the Actions API is closed to them). One function answers for a lane and a
- * stretch of time; the nightly probe (scripts/macrunner.mjs) asks it before
- * it looks for the runner, and a held Mac is sent nothing that night.
+ * stretch of time; the sweep's probe (scripts/macrunner.mjs) asks it before
+ * it looks for the runner, and a held Mac is sent nothing.
  *
  * Why a stretch and not a day. A hold date is a Pacific calendar day: the
- * owner plans in Pacific time and so does the feeder's file. The nightly
- * sweep starts between 11 PM and about 4 AM Pacific and its five Mac shards
- * run one after another on the one runner, each bounded at 165 minutes
+ * owner plans in Pacific time and so does the feeder's file. A full
+ * sweep starts when somebody asks for one (until 2026-12-26 it started itself
+ * between 11 PM and about 4 AM Pacific) and its five Mac shards run one after another on the one runner, each bounded at 165 minutes
  * (checks.yml), so the last could still be drawing 13 h 45 min after the
  * probe looked. A run that starts at 11:30 PM the night before a dress day
  * is not on a hold date when it asks, and is by the time its second shard
@@ -38,8 +38,8 @@
  *
  * Why the shard asks again. The probe looks once, and GitHub keeps a job for
  * a self-hosted runner in line for up to a day: a Mac whose lid shut after
- * the probe said free takes that night's shards when it opens, which can be
- * a dress day. A re-run of the night's jobs reads the calendar of the commit
+ * the probe said free takes that sweep's shards when it opens, which can be
+ * a dress day. A re-run of the sweep's jobs reads the calendar of the commit
  * it ran on, not a hold merged since. So each shard's first step on the
  * owner's Mac (checks.yml, "The calendar still gives this Mac to the
  * shards") asks `--runner` with main's copy of the calendar, for the three
@@ -63,7 +63,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-/** The stretch a nightly run may still be using the Mac, in hours: five shards at 165 minutes are 13 h 45 min. */
+/** The stretch a sweep may still be using the Mac, in hours: five shards at 165 minutes are 13 h 45 min. */
 export const WINDOW_H = 14;
 /** The stretch one shard may use the Mac, in hours: its job's bound is 165 minutes. */
 export const SHARD_H = 3;
@@ -139,10 +139,10 @@ function selftest() {
   say(pacificDay(at('2026-07-04T06:59:00Z')) === '2026-07-03' && pacificDay(at('2026-07-04T07:00:00Z')) === '2026-07-04', 'and in summer the day turns at 07:00Z');
   // The day the audit counted: 65 shards on a day the calendar held.
   say(/2026-12-23 is a hold date$/.test(heldWhy(mbp, at('2026-12-23T19:00:00Z'))), 'mid-morning on 2026-12-23, the soak day: held');
-  // The cron's hour, 3:17 AM Pacific, on a free night between holds.
-  say(heldWhy(mbp, at('2026-12-26T11:17:00Z')) === '', 'the cron at 3:17 AM on the 26th, the stretch ending 5:17 PM the 26th: free');
-  say(heldWhy(mbp, at('2026-12-27T11:17:00Z')) === '', 'the cron at 3:17 AM on the 27th ends at 5:17 PM that day: free');
-  // A merge starts the sweep from 11 PM (sweepdue.mjs): the night before a
+  // The old cron's hour, 3:17 AM Pacific, on a free night between holds.
+  say(heldWhy(mbp, at('2026-12-26T11:17:00Z')) === '', 'a sweep at 3:17 AM on the 26th, the stretch ending 5:17 PM the 26th: free');
+  say(heldWhy(mbp, at('2026-12-27T11:17:00Z')) === '', 'a sweep at 3:17 AM on the 27th ends at 5:17 PM that day: free');
+  // A sweep asked for at 11:30 PM: the night before a
   // dress day is not a hold date when it asks and is before it ends.
   say(/2026-12-28 is a hold date, and a run that starts now/.test(heldWhy(mbp, at('2026-12-28T07:30:00Z'))), '11:30 PM on the 27th reaches into the 28th: held');
   // The control for that case: a question about the one moment says free.

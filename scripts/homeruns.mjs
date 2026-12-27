@@ -286,7 +286,7 @@ for (const [what, made, want] of [
   ['a hosted image that does not exist', swap('film.yml', "|| 'macos-15' }}", "|| 'macos-51' }}"), /macos-51, which is no machine/],
   ['a line with more on its end than was read', swap('film.yml', "|| 'macos-15' }}", "|| 'macos-15' == 'x' == 'y' }}"), /goes on after/],
   ['a label none of our runners has', swap('film.yml', '"self-hosted","owner-mac"', '"self-hosted","owner-mcc"'), /owner-mcc, which is no machine/],
-  ['a job hidden by a comment on its first line', swap('sweep.yml', /^( {2}fresh:)$([^]*?^ {4}runs-on: ).*/m, '$1 # a word$2ubuntu-latest'), /sweep\.yml\/fresh: .*which bills/],
+  ['a job hidden by a comment on its first line', swap('sweep.yml', /^( {2}mac:)$([^]*?^ {4}runs-on: ).*/m, '$1 # a word$2ubuntu-latest'), /sweep\.yml\/mac: .*which bills/],
   ['a publish that leaves its key behind', swap('deploy.yml', 'if: always()\n        run: rm -f "$RUNNER_TEMP"/tmp-*', 'run: "true"'), /leaves the publishing key/],
   ['the Mac app opened outside the lock', swap('desktop.yml', 'bash scripts/homelock.sh "desktop app check" 40 ', ''), /desktop\.yml\/build: .*without taking its turn/],
   ['a job that stays sent to a Mac', swap('ios.yml', /runs-on: .*/, 'runs-on: ["self-hosted","owner-mac"]'), /listed as staying|while the repository is public/],

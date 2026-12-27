@@ -16,10 +16,10 @@ and within three hours of them the probe leaves the part on GitHub's by itself.
 3. `command -v ffmpeg ffprobe`. The part needs both and installs neither; if one is missing, stop and ask
    the owner before installing anything.
 4. Run the line above. It names the MacBook Pro alone, because a part named under both Macs goes to the
-   Air whenever the Air is free. Then `gh workflow run sweep.yml --ref main`, unless a sweep is
-   about to start anyway.
+   Air whenever the Air is free. Then `gh workflow run sweep.yml --ref main` (about
+   thirteen job-hours; if a release's cut is near, let its sweep be the one that is read).
 5. Read the job `Measure · sound2`: it should name this Mac's runner and end "14 of 14 checks green". The Air took
    6 min 17 s. Read the load while it runs (`uptime`): the part holds the lock but is not reniced, and
    whether that is quiet enough on the Mac that runs the show has not been measured.
 6. Put the switch back to `{"owner-mac-a":["sound2"],"owner-mac-b":["sound2"]}` if it was green (the MacBook
-   Pro then covers the nights the Air is offline or held), or to `{"owner-mac-a":["sound2"]}` if it was not.
+   Pro then covers the sweeps the Air is offline or held for), or to `{"owner-mac-a":["sound2"]}` if it was not.

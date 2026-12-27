@@ -31,8 +31,9 @@
 // polls: a job that slept until a batch was due would hold a runner for it, and
 // runners are what this repository is short of. The price is that the last
 // merges of a burst, fewer than BATCH and inside MINUTES of a suite that ended
-// early, wait for the next merge, or for the nightly sweep if none comes. The
-// sweep runs everything on main's head, so nothing goes a day unmeasured.
+// early, wait for the next merge. Until 2026-12-26 a nightly sweep caught them
+// if none came; now nothing does before a release's full sweep (19ak-95b), so
+// after the last merge of a quiet spell a suite is worth starting by hand.
 //
 // Which checks a suite runs is not decided here: reach.mjs runs the node parts
 // in full and the lab and browser checks the merges since the last answered
