@@ -12,9 +12,10 @@
  * reach what four minutes of filming did.
  *
  * So this opens the debug build of the native app on one look with the page's plate, does one thing
- * for a minute or so (plays, or makes a Song film), and reads that app's GPU process with `footprint`
+ * for a minute or more (plays, or makes a Song film), and reads that app's GPU process with `footprint`
  * and `vmmap` every five seconds. The answer is a slope: MB kept per thousand pictures. A minute is
- * enough because the fault is per picture, not per hour, and it stops well short of the heap's end.
+ * enough to see a slope; `--seconds 240` is what passes or fails (`roomVerdict`), because the tables
+ * double and stand still for thousands of pictures between.
  *
  * Two figures, because they are not the same thing. Memory in use is what the process holds. Room is
  * the stretch of addresses its heap has spread over, freed pieces included, and that is what ran out:
@@ -82,6 +83,28 @@ export function slope(points) {
   const mx = points.reduce((a, p) => a + p.x, 0) / n, my = points.reduce((a, p) => a + p.y, 0) / n;
   const sxx = points.reduce((a, p) => a + (p.x - mx) ** 2, 0), sxy = points.reduce((a, p) => a + (p.x - mx) * (p.y - my), 0), syy = points.reduce((a, p) => a + (p.y - my) ** 2, 0);
   return sxx > 0 ? { perX: sxy / sxx, fit: syy > 0 ? (sxy * sxy) / (sxx * syy) : 1 } : null;
+}
+
+/**
+ * Whether the room a process has spread over keeps growing, from readings of { pictures, room }.
+ *
+ * Judged on the last two thirds of the pictures: a film makes some three thousand bind groups, and
+ * each fills its own short list once before the first renewal, which is a cost paid once and not a
+ * slope. The bar is the ceiling shared out: about 9.2 GB was all the room there was, 1 GB of it goes
+ * to opening a look, and three hours at sixty a second is 648,000 pictures, so 12 MB per thousand
+ * would just last a show; the bar is under half of that. A stretch of fewer than three thousand
+ * pictures is not judged, because the tables double: they stand still for thousands of pictures and
+ * then jump, and a short run can sit wholly between two jumps.
+ */
+export const ROOM_BAR = 5, JUDGED_FEWEST = 3000;
+export function roomVerdict(readings) {
+  const known = readings.filter((r) => Number.isFinite(r.room) && Number.isFinite(r.pictures));
+  if (known.length < 3) return { judged: false, why: 'too few readings' };
+  const from = known[0].pictures + (known.at(-1).pictures - known[0].pictures) / 3;
+  const late = known.filter((r) => r.pictures >= from), pictures = late.at(-1).pictures - late[0].pictures;
+  if (late.length < 3 || pictures < JUDGED_FEWEST) return { judged: false, why: `${Math.round(pictures)} pictures after the first third, ${JUDGED_FEWEST} are needed` };
+  const per = ((late.at(-1).room - late[0].room) / pictures) * 1000;
+  return { judged: true, per, pictures, ok: per <= ROOM_BAR };
 }
 
 /** Pictures drawn by time `t`, read off the page's own count between the two readings around it. */
@@ -223,6 +246,16 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       console.log(`${arm}: ${r.pictures} pictures in ${r.seconds.toFixed(0)} s at ${r.width}x${r.height}, grid ${r.grid}, ${r.phase ?? 'played'}; in use ${first.inUse.toFixed(0)} to ${last.inUse.toFixed(0)} MB, ${r.inUse.perX.toFixed(1)} MB per 1000 pictures (fit ${r.inUse.fit.toFixed(2)}); room ${first.room?.toFixed(0) ?? '--'} to ${last.room?.toFixed(0) ?? '--'} MB, ${r.room ? r.room.perX.toFixed(1) : '--'} per 1000`);
       const v = r.views?.at(-1);
       if (v?.on) console.log(`    views: ${v.groups} groups and ${v.views} views made by the page, ${v.renewed} renewals, ${v.uses} uses; the most any one had was ${v.most}`);
+      // A film that stopped says so in its phase, with the process's own readings intact: it is a failure, not a short run.
+      if (arm.startsWith('film') && r.phase !== 'done') { failed++; console.log(` FAIL ${arm}: the film stopped after ${r.pictures} pictures: ${r.message}`); }
+      // The `keep` arms are the control: they have to grow, or the reading cannot see what it is for.
+      const v2 = roomVerdict(r.readings), control = arm.endsWith('-keep');
+      if (!v2.judged) console.log(`    room not judged: ${v2.why}`);
+      else {
+        const ok = control ? !v2.ok : v2.ok;
+        if (!ok) failed++;
+        console.log(` ${ok ? 'ok  ' : 'FAIL'} ${control ? 'control: ' : ''}${arm}: room ${control ? 'grows' : 'has stopped growing'}: ${v2.per.toFixed(1)} MB per 1000 over the last ${Math.round(v2.pictures)} pictures (the bar is ${ROOM_BAR})`);
+      }
       for (const [k, a, b] of grew) console.log(`    ${k}: in use ${a >= 0 ? '+' : ''}${a.toFixed(0)} MB, freed and not taken back ${b >= 0 ? '+' : ''}${b.toFixed(0)} MB`);
     }
   } finally { release(); }
