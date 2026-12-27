@@ -190,7 +190,9 @@ commit. *Size:* S.
 ## 19v. Two checks that could not tell what they were asked
 **Shipped** (2026-10-10): the magnet's drag is laid out on the plate, off its middle row, and the Stage sheet's Esc is listened for once (`hooks/useEscape.ts`). The story is in [`docs/plan-shipped.md`](docs/plan-shipped.md) §19v.
 
-- **19v-1. The show keys' listener comes off and goes back 11 times a second.** App's
+- **19v-1. The show keys' listener comes off and goes back 11 times a second.** **Shipped** 2026-12-27
+  by PR 1311: 0 re-adds in 10 s; `src/app/useCommandPalette.ts` reads the keys through a ref and
+  listens once. As found: App's
   keydown effect for Space, Backspace, 1–9 and the tool letters is keyed on `goLook`,
   `cueAny` and the rest, which App makes afresh as the sound re-renders it (measured: 11
   re-adds a second with nothing open). The same dispatch rule that could drop the Stage

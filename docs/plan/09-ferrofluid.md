@@ -19,11 +19,14 @@ What watching the lab clips of Ferro Maze, Ferro Paint and Magnet Garden found
 
 Open, from building 9e (in the order to do them):
   - 2026-12-25, #2332: #2199 is closed unmerged; its branch `antigravity/feed-9d-ferrofaults` keeps the draft   (the tighter labyrinth wall, the light-table filter, the meniscus roll-off, and the draft   harness `scripts/ferrofaults.mjs`). It was stopped at its time limit with `npm run spikes` at   5/7 and `npm run fingers` at 4/5, and its faults need a real GPU to judge. Start the next try   from that branch.
+  - 2026-12-25, #2467: #2199 is closed unmerged; its branch `antigravity/feed-9d-ferrofaults` keeps the draft   (the tighter labyrinth wall, the light-table filter, the meniscus roll-off, and the draft   harness `scripts/ferrofaults.mjs`). It was stopped at its time limit with `npm run spikes` at   5/7 and `npm run fingers` at 4/5, and its faults need a real GPU to judge. Start the next try   from that branch.
 - **9h-2** (S, open): `npm run fingers` is red on main on the real GPU and no run had said so. On Metal at `cf39f42` it reads 4 of 6: the hand's magnet draws 3 fingers on the +0.06 circle where the bar is 7 (3/18/13/3 on the four circles), and the black is drawn 15% where the bar is under 15%. `npm run culprit` finds the check in none of main's last 40 runs. With 9h's walls it reads 4 of 7: 0/9/16/6 with the hand's magnet and 5/0/0/0 under the spike onset, and the far control's floor `free.end.width > 0.02` sits above a true-wavelength wall (0.0164 at 384², 0.0180 measured). The owner moved the far floor on 2026-12-25 (see above); line 1 waits on the owner's answer (`docs/plan/needs/9h-fingers-bars.md`), and a still of each case, to say whether the fingers under the onset are the thin-gap labyrinth's own (the magnet's normal field raises the local Bond number in `mazePeriod`) or a fault, is owed with it.
   - 2026-12-25, #2332: with the walls alone the black is drawn 14%, under the 15% bar, so line 3 went green with 9h and line 1 is the one line left of the two. On main line 3 is red again for the other half of it, the dish lit 12% where the bar is over a third.
+  - 2026-12-25, #2467: with the walls alone the black is drawn 14%, under the 15% bar, so line 3 went green with 9h and line 1 is the one line left of the two. On main line 3 is red again for the other half of it, the dish lit 12% where the bar is over a third.
 
 - **9ab. Fingers thinner than the grid are drawn** (**shipped**): a strand under the half-full line is drawn by Beer–Lambert through its phase's thickness (`npm run fingers`). Judging §41. Open: the maze's haze (9aa) is under half full too and is drawn by the same rule, so it reads browner until 9aa takes the leak out. Story in `docs/plan-shipped.md` §9ab (moved 2026-10-29, 19m-2).
   - 2026-12-25, #2379: 's open line, the haze read browner until 9aa takes the leak out, is closed by this.
+  - 2026-12-25, #2467: 's open line, the haze read browner until 9aa takes the leak out, is closed by this.
 - **9aa-1** (S, open): the maze's domain width against its own period. 9aa also said the maze is
   two to three times coarser than its period; what shipped is the haze half. The walls took the
   Bond number's wavelength in 9h, and the width has not been measured since: read `npm run maze` on
@@ -67,6 +70,7 @@ Open, from building 9e (in the order to do them):
   - 2026-12-22, #2006: GPU checks owed once the Mac lock clears: `npm run wgsl`, `scratch/probe-9o.mjs` (both `pull = 1.0` and testing whether `pull` needs easing to `SPIKE_PULL` when gathered), `npm run fingers`, `npm run ferro`, and `npm run magnet`. Also check whether `GATHER_RADIUS` / `GATHER_FROM` / `GATHER_FULL` should handle multi-magnet `S.mags[k]` on touch screens.
   - 2026-12-22, #2097: GPU checks owed once the Mac lock clears: `npm run wgsl`, `scratch/probe-9o.mjs` (both `pull = 1.0` and testing whether `pull` needs easing to `SPIKE_PULL` when gathered), `npm run fingers`, `npm run ferro`, and `npm run magnet`. Also check whether `GATHER_RADIUS` / `GATHER_FROM` / `GATHER_FULL` should handle multi-magnet `S.mags[k]` on touch screens.
   - 2026-12-22, #2332: GPU checks owed once the Mac lock clears: `npm run wgsl`, `scratch/probe-9o.mjs` (both `pull = 1.0` and testing whether `pull` needs easing to `SPIKE_PULL` when gathered), `npm run fingers`, `npm run ferro`, and `npm run magnet`. Also check whether `GATHER_RADIUS` / `GATHER_FROM` / `GATHER_FULL` should handle multi-magnet `S.mags[k]` on touch screens.
+  - 2026-12-22, #2467: GPU checks owed once the Mac lock clears: `npm run wgsl`, `scratch/probe-9o.mjs` (both `pull = 1.0` and testing whether `pull` needs easing to `SPIKE_PULL` when gathered), `npm run fingers`, `npm run ferro`, and `npm run magnet`. Also check whether `GATHER_RADIUS` / `GATHER_FROM` / `GATHER_FULL` should handle multi-magnet `S.mags[k]` on touch screens.
 - **9q. A Mac check of the hands on the ferrofluid.** `npm run ferrohands` measures
   the carry with the app's own numbers (lib/handCarry.ts) but not the app's calls:
   which method each hand reaches, the Finger's carry waiting on each reading of the
@@ -111,6 +115,8 @@ Open, from building 9e (in the order to do them):
     - 2026-12-22, #2097: Queued `Need: mac` (`docs/plan/needs/9t-6-film-cost-mac.md`) to measure `npm run stages` on `magnet-garden` and `ferro-paint` at `384²`, plus an isolated/per-kernel timestamp pass across 1–4 `128²` patches (8 substeps each) when `owner-mac` is idle. Worth inspecting in that breakdown: `filmSum` runs as a single 256-thread workgroup looping over `16,384` cells (9× per patch), `filmScatter` dispatches across the full `384²` plate once per patch (`48×48` workgroups × 4 patches), and `filmFft` computes `cos`/`sin` per butterfly with column-major strided loads/stores (`64` dispatches per patch). Phone reading (three fingers on Magnet, `status.frameMs`, governor step-down) remains open for a physical phone (`docs/judging.md:665`).
     - 2026-12-22, #2332: Queued `Need: mac` (`docs/plan/needs/9t-6-film-cost-mac.md`) to measure `npm run stages` on `magnet-garden` and `ferro-paint` at `384²`, plus an isolated/per-kernel timestamp pass across 1–4 `128²` patches (8 substeps each) when `owner-mac` is idle. Worth inspecting in that breakdown: `filmSum` runs as a single 256-thread workgroup looping over `16,384` cells (9× per patch), `filmScatter` dispatches across the full `384²` plate once per patch (`48×48` workgroups × 4 patches), and `filmFft` computes `cos`/`sin` per butterfly with column-major strided loads/stores (`64` dispatches per patch). Phone reading (three fingers on Magnet, `status.frameMs`, governor step-down) remains open for a physical phone (`docs/judging.md:665`).
     - 2026-12-25, #2332: magnet-garden 5.21 ms a step, ferro-paint 3.91, at 384². No split by patch count.
+    - 2026-12-22, #2467: Queued `Need: mac` (`docs/plan/needs/9t-6-film-cost-mac.md`) to measure `npm run stages` on `magnet-garden` and `ferro-paint` at `384²`, plus an isolated/per-kernel timestamp pass across 1–4 `128²` patches (8 substeps each) when `owner-mac` is idle. Worth inspecting in that breakdown: `filmSum` runs as a single 256-thread workgroup looping over `16,384` cells (9× per patch), `filmScatter` dispatches across the full `384²` plate once per patch (`48×48` workgroups × 4 patches), and `filmFft` computes `cos`/`sin` per butterfly with column-major strided loads/stores (`64` dispatches per patch). Phone reading (three fingers on Magnet, `status.frameMs`, governor step-down) remains open for a physical phone (`docs/judging.md:665`).
+    - 2026-12-25, #2467: magnet-garden 5.21 ms a step, ferro-paint 3.91, at 384². No split by patch count.
   - **9t-7. 256².** A capillary length is 1.6 cells there, and the domes are coarse
     (9g).
   - **9t-8. Fewer fingers past a pool's rim: fixed in #247 (0.8× axis remnant cleared 2026-12-05).** With the film's window
@@ -165,6 +171,7 @@ Open, from building 9e (in the order to do them):
   The liquid's onset is now worked out (38k, 4.0 mT, five times under the lab's), and
   at it this magnet stands its pool up, and since 9t-2 and 38k-7 the plate runs on it.
   - 2026-12-25, #2332: (2026-12-25, no code changed): blocked on Mac GPU availability (`maclock` waited 20.6 min at #2 of 3 behind `needs-2026-12-25-air`, `parity base-again same-tree`, and `deploy: held by owner-mac`), so the baseline probe could not run on Metal WebGPU to verify whether Classic's set-down magnet raises dome rings on `main` before writing `scripts/setdown.mjs`. Pure-Node math shows `SPIKE_ONSET = 0.03255` (`4.001 mT`), so Classic's set-down magnet (`strength 0.8`, `height 0.225`, `radius 0.05`) is at share `0.1591` (`19.56 mT`, `4.89×` onset, `G = 2.785`), well past onset (`magnet-garden` `0.1483`, `ferro-paint` `0.0989`; `magnetSize = 0` drops to `0.0324`, `0.99×`). Classic keeps `pull = 1.0` (`ferroLabyrinth = 0`, 8× Magnet Garden's `0.125`) and `phaseMu` keeps diffusion repulsion off when `A.b.z == 0`, so Metal verification is still needed. Re-run once the Mac queue clears to measure Classic's set-down magnet (plus `magnetSize = 0` and `0.8×` onset control), then either build the fix with `scripts/setdown.mjs` or record `9u` shipped.
+  - 2026-12-25, #2467: (2026-12-25, no code changed): blocked on Mac GPU availability (`maclock` waited 20.6 min at #2 of 3 behind `needs-2026-12-25-air`, `parity base-again same-tree`, and `deploy: held by owner-mac`), so the baseline probe could not run on Metal WebGPU to verify whether Classic's set-down magnet raises dome rings on `main` before writing `scripts/setdown.mjs`. Pure-Node math shows `SPIKE_ONSET = 0.03255` (`4.001 mT`), so Classic's set-down magnet (`strength 0.8`, `height 0.225`, `radius 0.05`) is at share `0.1591` (`19.56 mT`, `4.89×` onset, `G = 2.785`), well past onset (`magnet-garden` `0.1483`, `ferro-paint` `0.0989`; `magnetSize = 0` drops to `0.0324`, `0.99×`). Classic keeps `pull = 1.0` (`ferroLabyrinth = 0`, 8× Magnet Garden's `0.125`) and `phaseMu` keeps diffusion repulsion off when `A.b.z == 0`, so Metal verification is still needed. Re-run once the Mac queue clears to measure Classic's set-down magnet (plus `magnetSize = 0` and `0.8×` onset control), then either build the fix with `scripts/setdown.mjs` or record `9u` shipped.
 - **9x. Picking the Magnet poured the hole itself; a magnet you size and play**
   (**shipped**). Story in `docs/plan-shipped.md` §9x (moved 2026-10-29, 19m).
   Open: on one Mac run (PR #230, after main came in) the pool's centre was 0.11 off
@@ -213,3 +220,24 @@ Open, from building 9e (in the order to do them):
   drop's cap, so the plate and the closeup agree as the camera pushes in. Check: the
   closeup's brightest pixels on a dome's cap sit at the ring's lean (`ringLean`), not at the
   key's half vector.
+
+- **9aa-5** (M, open): the separation step itself spreads thin film at a carried edge. With superbee
+  and no separation the dish stays as clear as with nothing carried (43.8% against 44.1%); with it,
+  37.5%. Below a share of about 0.21 its energy well is convex, so film that thin is evened out, not
+  collected. 9aa-3's mobility that falls to nothing in clear liquid is the likely cure: do them
+  together.
+
+- **9aa-6** (M, open): Ferro Paint loses ferrofluid while music plays, a mean share of 0.449 to 0.363
+  in 70 seconds; silent it holds. The same with either carry. Real ferrofluid under glass stays:
+  find which press, pour or magnet stroke takes it. The look also dims over the same minute (0.157 at
+  10 s to 0.081 at 70 s) though it holds less black, so read the two together.
+
+- **9aa-7** (S, open): the clear-dish line runs the carry's tile kernel for all but its first step, so
+  a look with Thin Gap off, which takes the plain kernel, is not covered by it. Same limiter in both
+  today; the line should pour once with the gap off as well.
+
+- **9aa-8** (S, open): losing the Rhie–Chow correction alone is only just caught. At 256² the grid
+  filter mops up what the flow prints and `physics` stays green (0.0043); `maze` reads 0.0103 against
+  0.01. A line that sees it plainly: at 120 steps, counting only cells whose whole nine by nine is
+  ferrofluid, it read 0.0029 without the correction and 0.0003 with it (software, one run each). It
+  needs its own bar, from readings on a Mac.
