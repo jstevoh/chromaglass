@@ -62,6 +62,7 @@ import { PhoneTabsBody, type PhoneTabs, type PhoneSheetKey } from './PhoneTabsBo
 import { PhoneLookControls } from './PhoneLookControls';
 import { PhoneSheet, SectionLabel, Tile, pinSlider } from './PhoneUi';
 import { findPreset } from '../../presets';
+import { PhoneRockStyle } from './PhoneRockStyle';
 import { STACK_PAIRING_NOTE } from '../../lib/stackedLook';
 import { LookChip, LookPicture } from '../ui/LookChip';
 import { isPackLocked } from '../../lib/tierGates';
@@ -1338,6 +1339,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             <Slider label="Slosh" value={p.slosh} {...pinSlider('slosh', p.slosh)} step={0.05} onChange={p.onSlosh}
               touch testId="phone-slosh" />
           </div>
+          <PhoneRockStyle settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
           {/*
             The desk's two Tilt knobs (lib/handTilt.ts, PLAN 18a-13m): a hand's tip of
             the flat plate that stays where it is put, for a phone on a stand. Not the

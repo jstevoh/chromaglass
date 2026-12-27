@@ -15,10 +15,17 @@
  * light aside, and it gave the smallest ball the throw of the largest: 2 mm for a
  * ball under a millimeter across, which carried the window's light clean off it and
  * left a black speck. So the middle of the window is read (0.4 of the radius) on balls
- * of 0.4 and 0.6 mm, once with both dials at 0 and once at 0.5 and 0.7, and it has to
- * keep half of what it had, and half the light of the liquid beside it. Before the
- * fix it kept 0.11 and 0.17 of it; it keeps 0.79 and 0.71. Those two sizes, because
- * the fault fades as a ball grows: at 0.8 mm the old light passed for a good window.
+ * of 0.4 and 0.6 mm, once with both dials at 0 and once at 0.5 and 0.7.
+ *
+ * It had to keep half of what it had, and half the light of the liquid beside it. A
+ * real lens does not: focused 2 mm past a ball this small it spreads the window's light
+ * too, and a trace keeps 0.38 of it at 0.4 mm and 0.18 at 0.6. The plate met the half
+ * by bunching a small ball's light in its middle, which was the colored point in
+ * Classic's smallest bubbles (38h-16cw). The owner was asked, and chose the real lens
+ * over the lighter middle (2026-12-26). So the bars are four fifths of what the trace
+ * has for the same ball in the same dye. The black speck kept 0.11 at 0.4 mm and still
+ * fails there. At 0.6 mm it kept 0.17, which is close to a real one's, so that size tells
+ * less than it did; `bubblespecks` holds the whole ball, its ring and its middle there.
  *
  * A bubble pressed on both glasses has no layer of dye in it, so with the dials at 0
  * its middle is the lamp. What a real one does have is the film it left, and that is
@@ -41,6 +48,7 @@
  * itself has to be soft: no two neighboring pixels in the middle of the film may
  * step by more than a fiftieth of the lamp, which is what a wedge or a seam does.
  */
+import { LUMA, PAST, trace } from './bubbletrace.mjs';
 import { openLab } from './lab.mjs';
 
 let failed = 0;
@@ -114,12 +122,15 @@ const read = await page.evaluate(async ({ BALLS, DIALS, WIDE, TINT, DISH, RING, 
 
   // Small balls in one even dye, close up: at zoom 8 the smallest window is 19 pixels across.
   await lab.create(256);
+  await lab.step(4);
+  const bare = [];
+  for (const b of BALLS) bare.push(mean(await shot(DIALS.show, b, 8), 8, (x, y, r) => r > b.mm + 0.8 && r < b.mm + 3));
   lab.dyeDisc(0.5, 0.5, 0.45, [0.3, 1.1, 0.8], 0.9);
   lab.flush();
   await lab.step(8);
   await lay(BALLS);
   for (const b of BALLS) {
-    const row = { mm: b.mm };
+    const row = { mm: b.mm, bare: bare[out.balls.length] };
     for (const [name, dials] of Object.entries(DIALS)) {
       const p = await shot(dials, b, 8);
       row[name] = {
@@ -175,7 +186,9 @@ const read = await page.evaluate(async ({ BALLS, DIALS, WIDE, TINT, DISH, RING, 
 await close();
 
 console.log('\nA ball smaller than the gap, in one dye:');
-const light = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+const light = (c) => LUMA.reduce((s, w, i) => s + w * c[i], 0);
+/** The least of a real window's light the plate's may have. */
+const OF_REAL = 0.8;
 for (const b of read.balls) {
   const [off, show] = [light(b.off.middle), light(b.show.middle)];
   const beside = light(b.show.beside);
@@ -184,10 +197,13 @@ for (const b of read.balls) {
   check(`${b.mm} mm: with the dials at 0 its window lets light through`,
     off > 0.5 * light(b.off.beside) && off < 0.95,
     `${off.toFixed(3)} of the lamp, ${(off / light(b.off.beside)).toFixed(2)} of the liquid beside it (bars 0.95, 0.5)`);
-  check(`${b.mm} mm: Glow 0.5 and Tint 0.7 leave the window at least half its light`, show > 0.5 * off,
-    `${(show / off).toFixed(2)} of it kept (bar 0.5)`);
-  check(`${b.mm} mm: and at least half the light of the liquid beside it`, show > 0.5 * beside,
-    `${(show / beside).toFixed(2)} of it (bar 0.5)`);
+  // The same ball in the same dye, traced: its window as a share of the liquid's light, in focus and as a show opens.
+  const dye = b.show.beside.map((v, c) => Math.min(1, v / b.bare[c]));
+  const [sharp, real] = [0, PAST].map((past) => trace(b.mm, past, dye, 0, b.mm * 0.4));
+  check(`${b.mm} mm: Glow 0.5 and Tint 0.7 leave the window what a real lens leaves it`, show / off >= OF_REAL * (real / sharp),
+    `${(show / off).toFixed(2)} of it kept, ${(real / sharp).toFixed(2)} traced (bar ${(OF_REAL * real / sharp).toFixed(2)})`);
+  check(`${b.mm} mm: and as much of the light of the liquid beside it`, show / beside >= OF_REAL * real,
+    `${(show / beside).toFixed(2)} of it, ${real.toFixed(2)} traced (bar ${(OF_REAL * real).toFixed(2)})`);
 }
 
 console.log('\nA bubble pressed on both glasses, across a line of two dyes:');
