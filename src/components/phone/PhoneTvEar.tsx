@@ -13,6 +13,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Mic, MicOff, Tv } from 'lucide-react';
+import { LIT } from '../ui';
 import { goPlay } from '../../lib/appLink';
 import {
   TV_NEAR_LAMP_MAX,
@@ -311,10 +312,10 @@ export default function PhoneTvEar(): React.ReactElement {
                   data-testid="tv-ear-listen"
                   aria-pressed={listening}
                   onClick={handleToggleListen}
-                  className={`flex min-h-16 flex-1 items-center justify-center gap-2.5 rounded-xl px-5 text-lg font-semibold transition-colors active:scale-[0.99] ${
+                  className={`flex min-h-16 flex-1 items-center justify-center gap-2.5 rounded-xl border px-5 text-lg font-semibold transition-colors active:scale-[0.99] ${
                     listening
-                      ? 'bg-amber-300 text-neutral-950'
-                      : 'bg-neutral-100 text-neutral-950'
+                      ? LIT
+                      : 'border-border bg-elevated text-text-2 active:bg-active'
                   }`}
                 >
                   {listening ? <MicOff size={22} /> : <Mic size={22} />}
