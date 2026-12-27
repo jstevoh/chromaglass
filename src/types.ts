@@ -768,6 +768,14 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    * it. Optional so a show saved before it reads as Far.
    */
   closestViewers?: number;
+  /**
+   * Night (lib/nightLamp.ts, PLAN 62-3): an amber gel and a grey glass over
+   * the projector's lens, for a dark club or a living room. 0 is none (the
+   * default: every look as it was made), 1 a third of the light at a flame's
+   * 2200 K, 2 a ninth at an ember's. A room setting like the one above: it
+   * stays on from look to look, and the liquid does not know it is there.
+   */
+  night?: number;
   automateRate: number;
 
   // Audio visual impact (0 = silent visuals, 1 = maximum reaction)
@@ -1392,6 +1400,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   pacing: 0,
   songFollow: 0,
   closestViewers: 0,        // Far: nothing is scaled, the picture as tuned (lib/viewers.ts)
+  night: 0,                 // Off: no glass over the lens (lib/nightLamp.ts)
   automateRate: 0.12,
   audioImpact: 0.6,
   turbulenceScale: 0.5,     // visible multi-scale ripples and filaments

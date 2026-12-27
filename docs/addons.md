@@ -1,9 +1,10 @@
 # Add-ons: a script that plays along
 
 *Not open yet. Nothing in ChromaGlass turns an add-on on, and this page may change until something
-does (PLAN 61c). It is here for whoever builds the next pieces: "The file" is what the panel opens
-(61c-2, held by `npm run addonpanel`), and "Trying one" and "Three to start from" are what 61c-4 and
-61c-3 build (held by `npm run addontry`). Those three sections are written and not yet built.*
+does (PLAN 61c). It is here for whoever builds the next pieces: "The file" is read by
+`readAddonFile` in `src/lib/addonFile.ts` (the file part of 61c-2, held by `npm run addonpanel`),
+while the panel itself and "Trying one" and "Three to start from" (61c-4 and 61c-3, held by
+`npm run addontry`) are written and not yet built.*
 
 An add-on is a short script that runs beside a show. It hears what a gadget hears (the colours,
 the sound, the beat) and asks for what a gadget may ask for (a dial, a drop, a breath). It never
@@ -108,6 +109,9 @@ so is a `description` that is not text.
 
 The `id` is the add-on's name for good. A newer file with the same `id` takes the older one's place, and
 a set list and a knob go on pointing at it.
+
+A `name` or a `by` made only of letters nobody can see (a zero-width space, say) counts as none, and a dial's
+`name` like that gives way to its key. A dial's `min` and `max` may be any two numbers whose difference is one too.
 
 A file that is broken is refused whole, in a sentence that says what is wrong with it. A file with a
 [`lock`](link.md#who-made-it) is refused as locked before anything else about it is said.

@@ -90,6 +90,8 @@ export const PICTURE_FORMAT: GPUTextureFormat = 'rgba16float';
 /** What the finish is told, from the show's own frame. */
 export interface FinishView {
   dimmer: number;
+  /** Night's glass over the lens, the plate's own `nightLamp` (lib/nightLamp.ts). Left out, none. */
+  nightLamp?: readonly [number, number, number];
   markOn: number;
   markRect: readonly [number, number, number, number];
   /** The mixer's grade on the mark (lib/mixer.ts): brightness, contrast, saturation, hue in radians. */
@@ -477,6 +479,7 @@ export class WebGPUPostChain {
     this.pack.set('lightModel', this.toned ? -this.light : this.light);
     this.toned = false;
     this.pack.set('dimmer', view.dimmer);
+    this.pack.set('nightLamp', view.nightLamp?.[0] ?? 1, view.nightLamp?.[1] ?? 1, view.nightLamp?.[2] ?? 1);
     this.pack.set('markOn', view.markOn);
     this.pack.set('markRect', ...view.markRect);
     this.pack.set('markGrade', ...view.markGrade);

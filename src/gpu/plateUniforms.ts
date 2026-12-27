@@ -22,6 +22,7 @@ import type { CloseupWindow } from './closeupWindow';
 import { MAGNET_RADIUS } from './wgsl/magnetDisc';
 import { mixBlendIndex } from '../lib/mixer';
 import { LAMP_WARMTH_MAX, lampTint } from '../lib/lampKelvin';
+import { nightGain } from '../lib/nightLamp';
 import { bankHasTwo, projectorGains } from '../lib/projectorBank';
 import { focusDraws, rackedDz, signedRackDz } from '../lib/projectorFocus';
 import { wallDz } from './caustic';
@@ -459,6 +460,9 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
   pack.set('lampTintR', tint[0]);
   pack.set('lampTintG', tint[1]);
   pack.set('lampTintB', tint[2]);
+  // And the glass over the lens, laid by the finish (lib/nightLamp.ts).
+  const night = nightGain(s);
+  pack.set('nightLamp', night[0], night[1], night[2]);
 
   const filmInFront = fillPlateMixerPart(pack, s, view, width, height);
   fillPlateLampRigPart(pack, s, view);

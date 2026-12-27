@@ -334,8 +334,8 @@ setting added to the app appears by itself:
 
 `words` is what the desk calls it. `unit` is one of `level` (no unit: how much), `switch`
 (0 or 1, nothing between), `steps` (it moves in steps and has no other unit), `degrees`,
-`seconds`, `minutes`, `beats`, `bars`, `turns a minute`, `hertz`, `millilitres` or
-`nanometres`. `step` is there when the desk has one. The room's settings are not in the file.
+`seconds`, `minutes`, `beats`, `bars`, `turns a minute`, `hertz`, `millilitres`,
+`nanometres` or `millimetres`. `step` is there when the desk has one. The room's settings are not in the file.
 
 ## The pretend ChromaGlass
 

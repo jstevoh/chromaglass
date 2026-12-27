@@ -119,6 +119,8 @@ const NOT_A_TARGET = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeIm
   // Closest Viewers says where the room's front row sits (lib/viewers.ts): a fact
   // about the room, and a cord riding it would widen and narrow every press on the beat.
   'closestViewers',
+  // Night is how dark the room is (lib/nightLamp.ts), and a cord on it would pulse the whole picture's light on the beat.
+  'night',
   ...MIX_FADE_KEYS.map(String)]);
 
 export const PATCH_TARGETS = PINNABLE.filter(s =>

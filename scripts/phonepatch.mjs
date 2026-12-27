@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * When a phone's change reaches the plate, by which of the display's doors (PLAN 54i-2d-mixed, 54i-2d-batch).
+ * When a phone's change reaches the plate, by which of the display's doors (PLAN 54i-2d-mixed, 54i-2d-batch, 54i-2d-order).
  *
  *   npm run phonepatch
- *   npm run phonepatch -- --owed=mixed,batch     (while they are not built)
+ *   npm run phonepatch -- --owed=order     (while it is not built)
  *
  * A phone sends every control as one message, a `patch`: a fader's number, a toggle, or a tile
  * that sets a number and a toggle at once. The display (`src/app/useRemote.ts`) has two doors for
@@ -37,6 +37,14 @@
  * Under `batch`: a pad's two numbers together, and every step of a drag, since applying the first
  * move at once and gathering the rest looks right from a standing start and lags all the way after.
  *
+ *   `order`  A tile and a fader on the same number, one just after the other: the last one touched
+ *            has to be the one left standing. With no Input Delay the tile waits in the gathering
+ *            while the fader goes straight to the plate, so the tile's older number lands on top of
+ *            it. With one, both wait for their own moment, and when the tile lands React's news of it
+ *            reads to the ride as somebody else's edit (`observe` in src/lib/ride.ts), which throws
+ *            away the fader's write still on its way: that number is never seen at all. The other way
+ *            round, a tile pressed after the fader, is right today and has to stay so.
+ *
  * Round them, true today: a fader with an Input Delay lands by its stamp at both hops; a tile
  * with no delay goes to React in one piece; each part changes once, never back and forth; the
  * last of a run of moves is the one left standing; and a fader moved thirty times a second tells
@@ -49,15 +57,15 @@
  * `patch` case, which any fix here would have had to break.
  *
  * `--owed=…` prints a line that is still red without failing the run, and fails it once that line
- * passes, so it comes out with the fix. It is owed only for today's miss, landing about 50 ms
- * after the patch arrived; any other miss fails.
+ * passes, so it comes out with the fix. It is owed only for today's miss (landing about 50 ms
+ * after the patch arrived; for `order`, the tile's number left standing); any other miss fails.
  */
 import { createServer } from 'node:http';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import { launchChromium } from './chromium.mjs';
 
-const IDS = ['mixed', 'batch'];
+const IDS = ['mixed', 'batch', 'order'];
 const owed = new Set((process.argv.find((a) => a.startsWith('--owed='))?.slice(7) ?? '').split(',').filter(Boolean));
 for (const id of owed) if (!IDS.includes(id)) { console.error(`--owed=${id}: not one of ${IDS.join(', ')}`); process.exit(2); }
 let passed = 0, failed = 0, waiting = 0;
@@ -205,7 +213,33 @@ const drag = async ({ key, n, every, ahead }) => {
   return { perSecond: (window.told - told) / seconds, asked: n / seconds, last: v, lag: steps.map((s) => (Number.isNaN(s.lag) ? Infinity : s.lag)).sort((a, b) => a - b)[n >> 1], plate: window.lay()[key], react: window.settings[key] };
 };
 
-const DELAY = 80, HOPS = [5, 65], GOES = 7, GAP = 30;
+/**
+ * A tile and a fader on one setting, the second sent `gap` ms after the first: what the plate and React
+ * hold once everything has landed, and how long after the fader moved the plate first had its number. `tileFirst` says
+ * which was touched last, and the last one touched is the one that has to be left standing.
+ */
+const clash = async ({ key, tile, fader, tileFirst, gap, hop, watch, ahead }) => {
+  const patches = tileFirst ? [tile, fader] : [fader, tile], start = performance.now();
+  let sent = 0, moved = NaN, when = Infinity, shown = false, back = 0;
+  const last = patches[1][key];
+  for (;;) {
+    const now = performance.now();
+    if (now - start > watch) break;
+    if (sent < 2 && now - start >= sent * gap) {
+      const p = patches[sent++], at = performance.now() - hop;
+      if (p === fader) moved = at;
+      window.hear({ type: 'patch', settings: p, at: at + ahead });
+    }
+    const v = window.lay()[key];
+    if (when === Infinity && v === fader[key]) when = performance.now() - moved;
+    // Once the last one touched has been on the plate, any reading of anything else is a jump back.
+    if (sent === 2 && v === last) shown = true; else if (shown) back++;
+    await new Promise((r) => setTimeout(r, 2));
+  }
+  return { plate: window.lay()[key], react: window.settings[key], rest: Object.entries(tile).every(([k, v]) => k === key || window.lay()[k] === v), when, back };
+};
+
+const DELAY = 80, HOPS = [5, 65], GOES = 7, GAP = 30, CLOSE = 15, FADER = 0.6, TILE = 0.2;
 const browser = await launchChromium(chromium);
 const wrong = [], got = {}, strangers = new Set();
 try {
@@ -244,6 +278,17 @@ try {
       }
       got[delay].pair = [0, 1].map((i) => goes.map((s) => (Number.isNaN(s[i]) ? Infinity : s[i])).sort((a, b) => a - b)[GOES >> 1]);
     }
+    for (const [name, tileFirst] of [['faderLast', true], ['tileLast', false]]) {
+      const goes = [];
+      for (let g = 0; g < GOES; g++) {
+        // Three numbers no other case leaves standing, so what is read at the end says who won.
+        const tile = { bubbleGlow: TILE, keepFull: g % 2 === 0 }, fader = { bubbleGlow: FADER };
+        await page.evaluate(([v, ahead]) => window.hear({ type: 'patch', settings: { bubbleGlow: v }, at: performance.now() + ahead }), [0.9, AHEAD]);
+        await page.waitForTimeout(260);
+        goes.push(await page.evaluate(clash, { key: 'bubbleGlow', tile, fader, tileFirst, gap: CLOSE, hop: HOPS[0], watch: 420, ahead: AHEAD }));
+      }
+      got[delay][name] = goes;
+    }
     got[delay].drag = await page.evaluate(drag, { key: 'bubbleGlow', n: 60, every: 33, ahead: AHEAD });
     for (const k of await page.evaluate(() => [...(window.strangers ?? [])])) strangers.add(k);
     await page.close();
@@ -278,6 +323,15 @@ owing('batch', "and a pad's two numbers", at(still.pad, (hop) => hop), said(stil
 owing('batch', 'and every step of a drag, not only its first', still.drag.lag <= NEAR, `the middle one of sixty steps ${ms(still.drag.lag)} after it was made`, still.drag.lag > NEAR && still.drag.lag <= GATHER + LATE);
 check('with no Input Delay a tile goes to React in one piece, once', still.tile.every((r) => r.told === 1) && whole(still.tile) && still.tile.every((r) => r.keys.every((k) => k - r.hop <= GATHER + NEAR + 4)), said(still.tile));
 check('each part of a patch changes once, never there and back', all.every((rows) => rows.every((r) => r.once)));
+/** The last one touched is left standing on the plate and in React, with the rest of the tile, in every go. */
+const last = (goes, v) => goes.every((r) => r.plate === v && r.react === v && r.rest && r.back === 0);
+const left = (goes) => `left at ${[...new Set(goes.map((r) => `${r.plate}${r.react === r.plate ? '' : ` (React ${r.react})`}`))].join(', ')}${goes.every((r) => r.rest) ? '' : '; the tile did not all land'}${goes.some((r) => r.back) ? '; after it had shown, the plate went back to something else' : ''}`;
+for (const delay of [0, DELAY]) {
+  const { faderLast, tileLast } = got[delay], when = faderLast.map((r) => r.when).sort((a, b) => a - b)[GOES >> 1];
+  owing('order', `a fader moved ${CLOSE} ms after a tile that sets the same number is the one left standing, and is on the plate on time (Input Delay ${delay}, 54i-2d-order)`,
+    last(faderLast, FADER) && Math.abs(when - Math.max(delay, HOPS[0])) <= NEAR, `${left(faderLast)} of ${FADER}, first there ${Number.isFinite(when) ? ms(when) : 'never'} after it was moved`, faderLast.every((r) => r.plate === TILE && r.react === TILE && r.rest));
+  check(`and a tile pressed ${CLOSE} ms after the fader is (Input Delay ${delay})`, last(tileLast, TILE), `${left(tileLast)} of ${TILE}`);
+}
 for (const [delay, { drag: d }] of Object.entries(got)) {
   check(`a fader moved thirty times a second tells React no more than twenty-odd times, and its last move stands (Input Delay ${delay})`,
     d.asked > 25 && d.perSecond <= 22 && d.plate === d.last && d.react === d.last, `${d.asked.toFixed(0)} moves a second, React told ${d.perSecond.toFixed(1)}; left at ${d.plate} and ${d.react} of ${d.last}`);

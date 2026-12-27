@@ -344,8 +344,8 @@ setting added to the app appears by itself:
 
 `words` is what the desk calls it. `unit` is one of `level` (no unit: how much), `switch`
 (0 or 1, nothing between), `steps` (it moves in steps and has no other unit), `degrees`,
-`seconds`, `minutes`, `beats`, `bars`, `turns a minute`, `hertz`, `millilitres` or
-`nanometres`. `step` is there when the desk has one. The room's settings are not in the file.
+`seconds`, `minutes`, `beats`, `bars`, `turns a minute`, `hertz`, `millilitres`,
+`nanometres` or `millimetres`. `step` is there when the desk has one. The room's settings are not in the file.
 
 ## The pretend ChromaGlass
 
@@ -626,7 +626,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`moireAngle`|Moiré Turn|-180 to 180|4|degrees|
 |`moireCurl`|Moiré Curl|0 to 1|0.3|level|
 |`moireDensity`|Moiré Lines|4 to 400|48|level|
-|`moireGap`|Moiré Gap (mm)|0 to 20|3|level|
+|`moireGap`|Moiré Gap (mm)|0 to 20|3|millimetres|
 |`moireRatio`|Moiré Scale|0.5 to 2|1|level|
 |`moireSlide`|Moiré Slide|-0.5 to 0.5|0|level|
 |`moireSpin`|Moiré Spin (rpm)|-30 to 30|0|turns a minute|

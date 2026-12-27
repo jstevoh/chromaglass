@@ -1370,7 +1370,8 @@ const api = {
       if (cam.readScene && !sceneTex) throw new Error('lab.render: readScene asked for, but the camera is off (settings.camera, chain)');
       post.gels(enc, view.settings, cam.cutTurn ?? 0);
       post.stock(enc, 1, stockOf(view.settings, 0));
-      post.finish(enc, target.createView(), { dimmer: 1, markOn: 0, markRect: [0.5, 0.5, 0.1, 0.1], markGrade: [1, 1, 1, 0], markBlend: 0 });
+      const night = plate.pack.get('nightLamp', []) as unknown as [number, number, number];
+      post.finish(enc, target.createView(), { dimmer: 1, nightLamp: night, markOn: 0, markRect: [0.5, 0.5, 0.1, 0.1], markGrade: [1, 1, 1, 0], markBlend: 0 });
     } else {
       plate.draw(enc, target.createView(), { width: size, height: size }, layers, undefined, flipped);
       // The Vortex Rings look's rings over it, as engine/frame/draw.ts adds them (PLAN 56-1b).

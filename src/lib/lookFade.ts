@@ -59,6 +59,8 @@ export const RIG_KEYS: ReadonlySet<keyof VisualizerSettings> = new Set<keyof Vis
   // once when the chairs are out; a look that carried it would soften or
   // sharpen every look after it.
   'closestViewers',
+  // How dark the room is (lib/nightLamp.ts): on for the evening, whatever look comes next.
+  'night',
   'markMix', 'markX', 'markY', 'markScale',
   // The song's title, as ink (PLAN 37x-10) or the corner caption (37x-10j): the show's, like the logo; no look sets it.
   'inkTitle', 'inkTitleColor', 'inkTitleSize', 'inkTitleY', 'inkTitleSweep',
@@ -205,6 +207,8 @@ export const SETUP_KEYS: ReadonlySet<keyof VisualizerSettings> = new Set<keyof V
   // Where the chairs are (lib/viewers.ts): a Back to the last look must not
   // move the front row.
   'closestViewers',
+  // And a Back must not put the lights up in a dark room (lib/nightLamp.ts).
+  'night',
   'sceneDeadzone', 'sceneSmooth', 'scenePeople', 'sceneMirror',
   'simResolution',
   // Where the logo sits and how big it is: placed once for the room, like a

@@ -358,6 +358,7 @@
     "moireSheetB":{"type":"string","enum":["none","lines","rings","spokes","spiral","dots","waves","quasi","inks","song","zoom"]},
     "moireSlide":{"type":"number","minimum":-0.5,"maximum":0.5},
     "moireSpin":{"type":"number","minimum":-30,"maximum":30},
+    "night":{"type":"number","minimum":0,"maximum":2},
     "oilBodies":{"type":"number","minimum":0,"maximum":1},
     "oilTension":{"type":"number","minimum":0,"maximum":1},
     "oilThickness":{"type":"number","minimum":0,"maximum":1},

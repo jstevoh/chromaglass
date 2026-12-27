@@ -46,6 +46,7 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'gel1', type: 'vec3f' },
   { name: 'gel2', type: 'vec3f' },
   { name: 'gel3', type: 'vec3f' },
+  { name: 'nightLamp', type: 'vec3f', note: 'Night, the gel and grey glass over the lens, on display values: 1, 1, 1 is off (lib/nightLamp.ts)' },
   { name: 'ledColor', type: 'vec3f' },
   { name: 'lumiaA', type: 'vec3f' },
   { name: 'lumiaB', type: 'vec3f' },
