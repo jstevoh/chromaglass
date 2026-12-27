@@ -273,7 +273,7 @@ export class WebGPUFluid extends FluidAirCarry {
       // compile on the frame mid-set is the same stop: built behind.
       ['mixForce', [VEL], open.gravity || open.oilPull],
       // The oil's pull at its faces: there from the first step (fluid/behind.ts says why it may not wait).
-      ['capCurve', [RGBA32], open.oilPull], ['capSpread', [RGBA32], open.oilPull], ['capFace', [RGBA32], open.oilPull],
+      ['capCurve', [RGBA32], open.oilPull], ['capSpread', ['rgba32uint'], open.oilPull], ['capFace', [RGBA32], open.oilPull],
       // Film Hold's push, inside the mix force: starts when built, the first behind the show (FILM_BUILDS, filmDrain.ts).
       ['mixFilm', [VEL], false],
       ...FluidFilmDrain.filmDrainBuilds(),

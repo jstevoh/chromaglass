@@ -52,10 +52,8 @@ export class FluidPasses extends FluidAirDonor {
   protected airCarry = false;
   /** The oil's σκ, c̃ and rim Φ a cell for the thin solve's faces (PLAN 38e-2b, wgsl/fluid/capFace.ts), and whether this step wrote it. */
   private capK: GPUTexture | null = null;
-  // capSpread's three (a whole edge's pull, its weight, a thread's both).
+  // capSpread's four: a whole edge's pull and weight summed plain, by its slope east and by its slope north, and a thread's with the vote.
   private capS: GPUTexture[] = [];
-  // The vote's sums along x (capSpread), the edges' weight round each cell and its thin reads'.
-  private capV: GPUTexture | null = null;
   // The faces' two fields, this step's and last step's (the step's history, capFace.ts's STEP_WGSL), and which is last's.
   private capKs: GPUTexture[] = [];
   // Each cell's σκ, this step's and last step's (capCurve writes one, reads the other).
@@ -1418,8 +1416,7 @@ export class FluidPasses extends FluidAirDonor {
     if (!this.capS.length) {
       this.capKs = [this.capField('capillary curvature, then at the faces, a'), this.capField('capillary curvature, then at the faces, b')];
       this.capHs = [this.capField('capillary σκ, a', 'r32float'), this.capField('capillary σκ, b', 'r32float')];
-      this.capS = ['wide', 'weight', 'slow'].map((k) => this.capField(`capillary spread, ${k}`));
-      this.capV = this.capField('capillary vote');
+      this.capS = ['sum', 'east', 'north', 'slow'].map((k) => this.capField(`capillary spread, ${k}`, 'rgba32uint'));
     }
     // S for the spreads (capSpreadFor, which says how it is made): MσΔt in cells³ a step, at the pair's mobility.
     const S = Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * this.capPair(p);
@@ -1436,8 +1433,8 @@ export class FluidPasses extends FluidAirDonor {
       // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
       const last = this.capKs[from], now = this.capKs[1 - from];
       this.run2(pass, 'capCurve', now, this.capHs[1 - from], [soft, gap, oil, this.capHs[from], last, this.drainTex()], args);
-      this.runTo(pass, 'capSpread', [...this.capS, this.capV!], [now], args);
-      this.run(pass, 'capFace', now, [...this.capS, soft, rim, last, this.capV!], args);
+      this.runTo(pass, 'capSpread', this.capS, [now], args);
+      this.run(pass, 'capFace', now, [...this.capS, soft, rim, last], args);
       return now;
     };
     // A step with none before it has no vote to go by, so it is laid twice, the first only for its vote (capFace.ts says why).

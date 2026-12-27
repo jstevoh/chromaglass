@@ -8860,6 +8860,21 @@
       ]
     },
     {
+      "name": "A drop of water held in oil stays put behind a thin wall",
+      "shard": "plate",
+      "run": "npm run wallhold",
+      "timeout": 20,
+      "why": [
+        "PLAN 38h-16cy-6 (scripts/wallhold.mjs, software WebGPU): Classic lost six of its eighteen held drops of water",
+        "in five seconds with nothing pushing. The spread that takes an oil edge's curvature along the edge also heard",
+        "the wall's other edge, which bows the other way, so the pull cancelled on the wall's side and the drop walked",
+        "out through it. Sharp edges give no drift at all. Nine still oil drops on 384 squared each hold a drop of water",
+        "in the middle, or off it with 8 or 6 cells of oil left toward six different sides; after thirty steps each must",
+        "be there with 0.7 of its water, and may have moved 0.1, 0.2 and 0.6 of a cell. With every edge heard alike, as",
+        "it was, every drop of the last two must go further."
+      ]
+    },
+    {
       "name": "The capillary step's spread is worked out for the blur the edge force reads",
       "shard": "logic",
       "run": "npm run capbound",
