@@ -540,7 +540,7 @@ function PhoneCuesPanel({ own }: { own: PhoneOwnDeskData }) {
               onClick={own.onBack}
               disabled={!own.canBack}
               data-testid="phone-tab-back-button"
-              className="h-12 shrink-0 rounded-lg border border-border-strong bg-bg px-4 text-[14px] text-text-2 active:bg-active disabled:opacity-50"
+              className="h-12 shrink-0 rounded-lg border border-border-strong bg-bg px-4 text-[14px] text-text-2 active:bg-active disabled:opacity-60"
             >
               Back
             </button>
@@ -550,7 +550,7 @@ function PhoneCuesPanel({ own }: { own: PhoneOwnDeskData }) {
             onClick={own.onGo}
             disabled={!next}
             data-testid="phone-tab-go-button"
-            className="h-12 min-w-0 flex-1 truncate rounded-lg bg-primary px-4 text-[14px] font-medium text-on-primary active:opacity-90 disabled:opacity-45"
+            className="h-12 min-w-0 flex-1 truncate rounded-lg bg-primary px-4 text-[14px] font-medium text-on-primary active:opacity-90 disabled:opacity-60"
           >
             {next ? `Go to ${next.name}` : 'Nothing cued'}
           </button>

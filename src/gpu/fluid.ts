@@ -348,7 +348,8 @@ export class WebGPUFluid extends FluidAirCarry {
     }
     // Dye and velocity deltas brought up to the grid every step; cpuMulTex also upsamples when bodyMul is needed (Oil Bodies).
     add(`upsampleDelta:${RGBA32}`, splatKernel('upsampleDelta', RGBA32), true);
-    add(`upsampleDelta:${R32}`, splatKernel('upsampleDelta', R32), false);
+    // The lift's copy (cpuMulTex) runs only over oil (`bodyMul`, inputs.ts), from a look's first flush.
+    add(`upsampleDelta:${R32}`, splatKernel('upsampleDelta', R32), open.oil);
     // A tool, a pour: the splats, always into the full-float deltas. And the
     // plate measured (`measure`), keyed by name as `statsRun` asks. Neither
     // was asked for in any look's first forty steps, nor in the classic
