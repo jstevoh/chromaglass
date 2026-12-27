@@ -1405,7 +1405,7 @@ export class FluidPasses extends FluidAirDonor {
     if (!this.capS.length) {
       this.capKs = [this.capField('capillary curvature, then at the faces, a'), this.capField('capillary curvature, then at the faces, b')];
       this.capHs = [this.capField('capillary σκ, a', 'r32float'), this.capField('capillary σκ, b', 'r32float')];
-      this.capS = ['wide', 'slow'].map((k) => this.capField(`capillary spread, ${k}`));
+      this.capS = ['wide', 'both', 'slow'].map((k) => this.capField(`capillary spread, ${k}`));
       this.capV = this.capField('capillary vote');
     }
     // S for the spreads (capSpreadFor, which says how it is made): MσΔt in cells³ a step, at the pair's mobility.

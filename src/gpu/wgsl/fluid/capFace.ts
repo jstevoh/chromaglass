@@ -626,7 +626,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let own = select(select(${KIND_WIDE_THIN}, ${KIND_WIDE_THREAD}, thread), ${KIND_WIDE}, wide);
   let ownSlow = select(select(${KIND_SLOW}, ${KIND_SLOW_THREAD}, thread), ${KIND_SLOW_BODY}, wide);
   let kind = select(own, ownSlow, slowed);
-  textureStore(dst, p, vec4f(w * x, w * k, w, kind));
+  textureStore(dst, p, vec4f(w * ((1.0 - ${CAP_LEAK}) * x + ${CAP_LEAK} * k), gl * g, kind));
   textureStore(dstK, p, vec4f(k));
 }`,
   /*
@@ -664,8 +664,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   capSpread: `${HEAD}${ON_FACES}
 @group(0) @binding(2) var curve: texture_2d<f32>;
 @group(0) @binding(3) var dstWide: texture_storage_2d<rgba32float, write>;
-@group(0) @binding(4) var dstSlow: texture_storage_2d<rgba32float, write>;
-@group(0) @binding(5) var dstVote: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(4) var dstBoth: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(5) var dstSlow: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(6) var dstVote: texture_storage_2d<rgba32float, write>;
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
@@ -675,16 +676,25 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let rw = ${capReach('sw')};
   let rs = ${capReach('ss')};
   let reach = max(rw, rs);
+  // Each law's pull and its weight, each with the same times the edge's normal (x, y) after it.
   var tw = vec3f(0.0);
+  var ww = vec3f(0.0);
   var ts = vec3f(0.0);
+  var ws = vec3f(0.0);
   for (var i = -reach; i <= reach; i++) {
     let c = textureLoad(curve, clampP(p + vec2i(i, 0), S.n), 0);
-    let ii = f32(i * i);
-    if (abs(i) <= rw && ofLaw(c.w, ${KIND_WIDE})) { tw += exp(-0.5 * ii / (sw * sw)) * c.xyz; }
-    if (abs(i) <= rs && ofLaw(c.w, ${KIND_SLOW})) { ts += exp(-0.5 * ii / (ss * ss)) * c.xyz; }
+    let wide = abs(i) <= rw && ofLaw(c.w, ${KIND_WIDE});
+    if (!wide && !(abs(i) <= rs && ofLaw(c.w, ${KIND_SLOW}))) { continue; }
+    let s = select(ss, sw, wide);
+    let w = length(c.yz);
+    let e = exp(-0.5 * f32(i * i) / (s * s));
+    let t = e * c.x * vec3f(1.0, c.yz / max(w, 1e-12));
+    let u = e * vec3f(w, c.yz);
+    if (wide) { tw += t; ww += u; } else { ts += t; ws += u; }
   }
   textureStore(dstWide, p, vec4f(tw, here.w));
-  textureStore(dstSlow, p, vec4f(ts, here.w));
+  textureStore(dstBoth, p, vec4f(ww, ts.x));
+  textureStore(dstSlow, p, vec4f(ts.yz, ws.xy));
   var v = vec3f(0.0);
   let r = ${VOTE_CELLS};
   for (var i = -r; i <= r; i++) {
@@ -693,26 +703,37 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     let thread = abs(c.w - ${KIND_SLOW_THREAD}) < 0.002 || abs(c.w - ${KIND_WIDE_THREAD}) < 0.002;
     let bead = abs(c.w - ${KIND_SLOW}) < 0.002;
     let thin = thread || bead || abs(c.w - ${KIND_WIDE_THIN}) < 0.002;
-    v += vec3f(select(0.0, c.z, thin), c.z, select(0.0, c.z, thread || (bead && A.b.w > 0.5)));
+    let w = length(c.yz);
+    v += vec3f(select(0.0, w, thin), w, select(0.0, w, thread || (bead && A.b.w > 0.5)));
   }
-  textureStore(dstVote, p, vec4f(v, 0.0));
+  textureStore(dstVote, p, vec4f(v, ws.z));
 }`,
   capFace: `${HEAD}${CAPILLARY}${RIM_HELD}${ON_FACES}
 @group(0) @binding(2) var curve: texture_2d<f32>;
-@group(0) @binding(3) var slowX: texture_2d<f32>;
-@group(0) @binding(4) var soft: texture_2d<f32>;
-@group(0) @binding(5) var rimPhi: texture_2d<f32>;
-@group(0) @binding(6) var prevF: texture_2d<f32>;
-@group(0) @binding(7) var voteX: texture_2d<f32>;
-@group(0) @binding(8) var dst: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(3) var bothX: texture_2d<f32>;
+@group(0) @binding(4) var slowX: texture_2d<f32>;
+@group(0) @binding(5) var soft: texture_2d<f32>;
+@group(0) @binding(6) var rimPhi: texture_2d<f32>;
+@group(0) @binding(7) var prevF: texture_2d<f32>;
+@group(0) @binding(8) var voteX: texture_2d<f32>;
+@group(0) @binding(9) var dst: texture_storage_2d<rgba32float, write>;
 // One law's sums along x (capSpread), taken along y at width s: every cell's, whatever its own kind (here's
 // is kind, which only the capwave check's control reads, to put back the cut the account above capSpread tells).
-fn alongY(t: texture_2d<f32>, p: vec2i, s: f32, n: f32, kind: f32) -> vec3f {
+// Each source counts by how far its edge faces as this one does: o is (1, this edge's normal), so a source's
+// share is 1 + n.n', two for its own edge and nothing for the one facing it. x is the pull, y the weight.
+fn alongY(slow: bool, p: vec2i, s: f32, n: f32, kind: f32, o: vec3f) -> vec2f {
   let reach = ${capReach('s')};
-  var sum = vec3f(0.0);
+  var sum = vec2f(0.0);
   for (var j = -reach; j <= reach; j++) {
-    let c = textureLoad(t, clampP(p + vec2i(0, j), n), 0);
-    sum += exp(-0.5 * f32(j * j) / (s * s)) * c.xyz;
+    let q = clampP(p + vec2i(0, j), n);
+    let c = textureLoad(curve, q, 0);
+    let b = textureLoad(bothX, q, 0);
+    var t = vec2f(dot(c.xyz, o), dot(b.xyz, o));
+    if (slow) {
+      let l = textureLoad(slowX, q, 0);
+      t = vec2f(dot(vec3f(b.w, l.xy), o), dot(vec3f(l.zw, textureLoad(voteX, q, 0).w), o));
+    }
+    sum += exp(-0.5 * f32(j * j) / (s * s)) * t;
   }
   return sum;
 }
@@ -728,13 +749,16 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // A cell takes its own edge's law's spread, and a cell with no edge of its own both laws'.
   let slow = abs(here.w - ${KIND_SLOW}) < 0.01;
   let none = abs(here.w - ${KIND_NONE}) < 0.01;
-  var t = vec3f(0.0);
-  if (!slow) { t += alongY(curve, p, max(A.a.w, 0.05), n, here.w); }
-  if (slow || none) { t += alongY(slowX, p, max(A.b.y, 0.05), n, here.w); }
+  // The way this cell's edge faces, fading to no way at all where it has none (EDGE_LEAST).
+  let g = grad(p, n);
+  let o = vec3f(1.0, g / max(length(g), ${EDGE_LEAST}));
+  var t = vec2f(0.0);
+  if (!slow) { t += alongY(false, p, max(A.a.w, 0.05), n, here.w, o); }
+  if (slow || none) { t += alongY(true, p, max(A.b.y, 0.05), n, here.w, o); }
   // P = P' + G[w(2σκ − σκ' − P')]/G[w], leaning by CAP_LEAK toward G[wσκ]/G[w] (the step, above CAP_REACH).
   // Out of every edge's reach, nothing: no face there has a jump in c̃ to carry it.
   let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
-  var k = select(0.0, (1.0 - ${CAP_LEAK}) * (pPrev + t.x / t.z) + ${CAP_LEAK} * t.y / t.z, t.z > 1e-12);
+  var k = select(0.0, (1.0 - ${CAP_LEAK}) * pPrev + t.x / t.y, t.y > 1e-12);
   k = select(0.0, k, abs(k) < 1e30);
   // The vote for next step's capCurve: slowed (1.5) where VOTE_SLOW of the edges' weight round here is thin reads.
   var v = vec3f(0.0);
