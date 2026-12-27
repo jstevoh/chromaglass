@@ -300,6 +300,7 @@ export function runEngine(
       case 'songShape': return { what: 'songShape', report: acts.songShape() };
       case 'macroCentre': return { what: 'macroCentre', centre: acts.macroCentre() };
       case 'layerReport': return { what: 'layerReport', layers: acts.layerReport() };
+      case 'motionReport': return { what: 'motionReport', motion: acts.motionReport() };
       case 'dyeRoom': return { what: 'dyeRoom', room: acts.dyeRoom() };
       case 'describePlate': return { what: 'describePlate', ...acts.describePlate() };
       case 'plateReading': return { what: 'plateReading', reading: acts.plateReading(a.voices) };
