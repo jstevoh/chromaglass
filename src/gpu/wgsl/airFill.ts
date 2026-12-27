@@ -44,9 +44,15 @@ export const AIR_FILL_WGSL = /* wgsl */ `
   and one mostly air takes the liquid's value from those that have it.
 
   And never more than the most any of them holds, since no liquid here is
-  stronger than the strongest near it, nor less than the cell has. A cell that
-  is all air has no liquid to have a strength, and stays empty: the middle of
-  a bubble is a hole still, which the slopes are held under (plateSlope.ts,
+  stronger than the strongest near it, nor less than the cell has.
+
+  A cell that is all air has no liquid to have a strength, but within two
+  cells of the rim it takes its neighbours'. The plate reads its fields with
+  a cubic (tex2), which under a step undershoots two cells away: left empty,
+  the first cells inside the rim of a bubble of 10 cells counted against the
+  liquid outside it, and a line half a cell wide along the rim stood up to 9
+  levels of 255 too dark (npm run bubbleoptics, line 9; bar 6). Further in a
+  bubble is a hole still, which the slopes are held under (plateSlope.ts,
   airShare) and the bubble's own picture covers.
 */
 const AIR_LEAK: f32 = 0.08;
@@ -78,7 +84,6 @@ fn airFillAt(air: texture_2d<f32>, p: vec2i) -> bool {
   } }
   let mid = AIR_FILL_REACH * (AIR_FILL_N + 1);
   let own = l[mid];
-  if (own < AIR_FILL_LEAST) { return false; }
   fillL = 0.0;
   for (var j = 0; j < AIR_FILL_N; j++) { for (var i = 0; i < AIR_FILL_N; i++) {
     let k = i + j * AIR_FILL_N;
@@ -87,7 +92,7 @@ fn airFillAt(air: texture_2d<f32>, p: vec2i) -> bool {
     fillW[k] = select((1.0 - own) * lk * lk * exp(-0.8 * dot(d, d)), lk, k == mid);
     fillL += fillW[k] * l[k];
   } }
-  return fillL > 1e-5;
+  return fillL > 1e-7;
 }
 
 // Field t at p with the hole filled, by the weights airFillAt left.
