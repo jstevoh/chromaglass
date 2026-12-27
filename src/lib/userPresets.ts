@@ -23,7 +23,7 @@ import { PACE_MOMENTS, type PaceMoment, type StagePace } from './scenePacing';
 import { registerSavedPresetOrigin } from './plateAreas.ts';
 import { BUBBLE_DIAL_DEFAULTS } from './bubbleDials.ts';
 import { isRoomKey } from './lookFade';
-import { ID_MOST, idIn, idsIn, listIn, openFile, prose, within, words } from './strangerFile.ts';
+import { ID_MOST, idIn, idsIn, listIn, openFile, prose, readMade, within, words, type Made } from './strangerFile.ts';
 
 export const PRESET_FORMAT = 'chromaglass-preset';
 export const SEQUENCE_FORMAT = 'chromaglass-sequence';
@@ -129,6 +129,8 @@ export interface UserPreset {
   song?: SongRef;
   /** The built-in look this one was saved from (for its dish areas, lib/plateAreas.ts). */
   fromPreset?: string;
+  /** Optional maker block (docs/link.md, PLAN 61e-2 / 61b-3); kept apart from the shelf `id` and format `version`. */
+  made?: Made;
 }
 
 export interface SequenceFile {
@@ -304,6 +306,7 @@ export function readPreset(o: Record<string, unknown>): UserPreset {
   if (!isBlock(o.settings)) throw new Error('The preset file has no settings block.');
   const name = words(o.name) ?? 'Untitled preset';
   const id = idIn(o.id);
+  const made = readMade(o.made);
   // Thin Gap off as the old default, and no stir cord or music cords because there were none (PRESET_VERSION says why).
   const settings = readAsNow(o.version, cleanSettings(o.settings as Partial<VisualizerSettings>));
   const preset: UserPreset = {
@@ -320,6 +323,7 @@ export function readPreset(o: Record<string, unknown>): UserPreset {
     liquids: idsIn(o.liquids, 8),
     song: parseSongRef(o.song),
     fromPreset: cleanFromPreset(o.fromPreset),
+    ...(made ? { made } : {}),
   };
   registerSavedPresetOrigin(preset.id, preset.fromPreset);
   return preset;
@@ -427,6 +431,7 @@ export function readSequence(s: unknown, renamed: ReadonlyMap<string, string> = 
     };
   });
   const id = idIn(s.id);
+  const made = readMade(s.made);
   return {
     // Only a sequence's own id, so a file cannot name itself after a built-in one and stand in its place.
     id: id?.startsWith('seq-') ? id : `seq-${Date.now().toString(36)}-${(madeCount++).toString(36)}`,
@@ -436,6 +441,7 @@ export function readSequence(s: unknown, renamed: ReadonlyMap<string, string> = 
     stages,
     builtIn: false,
     song: parseSongRef(s.song),
+    ...(made ? { made } : {}),
   };
 }
 
