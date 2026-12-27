@@ -18,7 +18,7 @@ holds the three longest:
 | `RoomFilmSections.tsx` | `room`, `film` |
 | `PatchesSection.tsx` | `patches` |
 | `ControlSelect.tsx` | `ControlSelect`, a patch row's Control list: one option until someone reaches it, then the whole list (`npm run golookdom`) |
-| `HandControls.tsx` | none of its own: a hand cord's Size, Roam, Volume, Drops and masters, under its row in `patches` (PLAN 38v-1) |
+| `HandControls.tsx` | none of its own: a hand cord's Size, Roam, Spot (Across/Down when no area is picked, 57-24), Volume, Drops and masters, under its row in `patches` (PLAN 38v-1) |
 | `MidiSection.tsx` | `midi` |
 | `LookSections.tsx` | `look`, `show`, `camera`, `stock`, `lamp`, `macro` |
 | `TextureSection.tsx` | `texture`: `TextureSection`, the dye up close: turbulence, grain, particles, lacing, air (PLAN 35c-8) |

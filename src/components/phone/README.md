@@ -46,7 +46,7 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `PhoneSaveForm.tsx`: `PhoneSaveForm`, shared mobile save form for `PhoneStage` and `PhonePlay` (overwrite, description, song binding, duplicate warning).
 - `PhoneRockStyle.tsx`: `PhoneRockStyle`, how the hand rocks the dish (Rock, Sway, Swirl) and how far the pool deepens under it (Rock Depth, PLAN 57-30f) on the Motion sheet, under Slosh (PLAN 57-30).
 - `PhoneShaker.tsx`: `PhoneShaker`, the dish on a speaker on the phone's Sound sheet (Shaker, Shake, Second Tone, Second Shake, Rock, Wave Strength, Music Shake and Music Pitch, PLAN 48f, 48f-4, 48f-5).
-- `PhonePatches.tsx`: `PhonePatches`, every patch cord on the active look on the phone's Sound sheet (Depth, plus Size and Volume for hands; PLAN 38x-6).
+- `PhonePatches.tsx`: `PhonePatches`, every patch cord on the active look on the phone's Sound sheet (Depth, plus Size, Spot for a hand with no area, and Volume for hands; PLAN 38x-6, 57-24).
 - `PhoneVortex.tsx`: `PhoneVortex`, the Vortex Rings on the phone's Sound sheet while the look has them on (Fire, Hold, Edge, Ring Speed, Collision Angle, Spin Light, Ring Dye A and B; PLAN 56-1b).
 - `PhoneSoapStretch.tsx`: `PhoneSoapStretch`, Film Stretch on the phone's Sound sheet while a soap film is up, through the same mixer setting as the desk (PLAN 53-20e).
 - `PhoneTabsBody.tsx`: `PhoneTabsBody`, `PhoneTabs`, `PhoneSheetKey`, `PhoneOwnDeskData`, `PhoneOwnHost`, the desk's tabs stack inside More › Tabs (draws desk-own panels in place via `PhoneOwnPanels.tsx`, PLAN 8-tabs-b).

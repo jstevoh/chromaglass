@@ -220,6 +220,16 @@ function buildCordSchema(mod) {
     additionalProperties: false,
     properties: {
       area: { type: 'integer', minimum: 0, maximum: 7 },
+      at: {
+        type: 'array',
+        minItems: 2,
+        maxItems: 2,
+        prefixItems: [
+          { type: 'number', minimum: -1, maximum: 1 },
+          { type: 'number', minimum: -1, maximum: 1 },
+        ],
+        items: false,
+      },
       attack: { type: 'number', minimum: 0, maximum: 10 },
       band: {
         type: 'array',

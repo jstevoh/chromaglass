@@ -395,7 +395,7 @@
       {
       "name": "The kick, the snare and the hats land in different places",
       "shard": "logic",
-      "run": "npm run drumplaces -- --owed=places",
+      "run": "npm run drumplaces",
       "why": [
         "PLAN 57-24, owed: on a look with no areas every drum's hand works the middle of",
         "the dish. Each drum's hand played on its own: two drums at least half the radius",
