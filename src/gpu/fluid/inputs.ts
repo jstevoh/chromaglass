@@ -493,6 +493,27 @@ export class FluidInputs extends FluidPasses {
     this.submit(enc);
   }
 
+  /**
+   * Paint laid over the plate (sim/brushwork.ts): in each box a cell keeps `keep` of its dye and takes `add`.
+   * The boxes must not touch, since the fold is one pass over the plate. The rest is told to keep all and take nothing.
+   */
+  layOver(patches: readonly { x: number; y: number; w: number; h: number; keep: Float32Array; add: Float32Array }[]): void {
+    const wipe = this.device.createCommandEncoder({ label: 'paint wipe' }), clear = wipe.beginComputePass({ label: 'paint wipe' });
+    this.fill(clear, this.deltaMulTex, [1, 0, 0, 0], this.N);
+    this.fill(clear, this.deltaDyeTex, [0, 0, 0, 0], this.N);
+    clear.end();
+    this.submit(wipe);
+    const put = (texture: GPUTexture, origin: [number, number], data: Float32Array, w: number, h: number, size: number) =>
+      this.device.queue.writeTexture({ texture, origin }, data as Float32Array<ArrayBuffer>, { bytesPerRow: w * size }, [w, h]);
+    for (const { x, y, w, h, keep, add } of patches) { put(this.deltaMulTex, [x, y], keep, w, h, 4); put(this.deltaDyeTex, [x, y], add, w, h, 16); }
+    this.simF[0] = this.N; this.simF[1] = this.L;
+    this.simWrite();
+    const enc = this.device.createCommandEncoder({ label: 'paint fold' }), pass = enc.beginComputePass({ label: 'paint fold' });
+    this.foldDye(pass);
+    pass.end();
+    this.submit(enc);
+  }
+
   /** One splat record in the splat buffer, for a pour of one thing (pourImage, pourInk). */
   private oneRecord(rec: Float32Array): void {
     if (!this.splatBuf || this.splatBuf.size < rec.byteLength) {
