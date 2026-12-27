@@ -729,7 +729,7 @@
     {
       "name": "A look put back in a soak marks its row",
       "shard": "logic",
-      "run": "npm run soaklooks -- --owed=rows",
+      "run": "npm run soaklooks",
       "why": [
         "PLAN 54r-1n-v (scripts/soaklooks.mjs, scripts/nativesoakPage.mjs): a soak row says every look",
         "arrived when one came and was then replaced by another. Owed until built: the row is marked with",
