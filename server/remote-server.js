@@ -36,7 +36,7 @@ import { createServerLicenseManager, LICENSE_ACTIVATE_PATH, LICENSE_DEACTIVATE_P
 import { createSignInHandoff, SIGNIN_HANDOFF_PATH } from './signin-handoff.js';
 import { LOOPBACK, isLaptop } from './laptop.js';
 import { DEVICES_MAX, LINK_VERSION, createDevices, deniedMessage, readHello } from './devices.js';
-import { DEVICE_PACE, createDeviceGuard } from './deviceGuard.js';
+import { DEVICE_PACE, GADGET_LINGER_MS, createDeviceGuard } from './deviceGuard.js';
 import { ipv6Caller, lanAddresses, nearbyIpv6, watchLocalName } from './ownAddresses.js';
 import { createAssistantGuard, readAssistantMode } from './assistant.js';
 import { assistantLicensed, assistantRefusal, effectiveAssistantMode, writeAssistantSwitch } from './assistantLicence.js';
@@ -655,7 +655,10 @@ const assistantMode = () => effectiveAssistantMode(assistantNow, showTier);
   Mac app does not keep the assistant's network choice in show.json either.
 */
 let assistantOpenedOsc = null;
-const guard = createAssistantGuard((m) => broadcastTo('display', JSON.stringify(m)));
+const guard = createAssistantGuard((m) => {
+  if (m.type === 'tilt') deviceGuard.tilted();
+  broadcastTo('display', JSON.stringify(m));
+});
 // A picture of the plate goes to an assistant only while it has asked in the
 // last three seconds, the same lease a remote's Draw holds (lib/padPicture.ts).
 let assistantWantsPicture = -Infinity;
@@ -699,10 +702,24 @@ const deviceGuard = createDeviceGuard({
   showing: () => clientsOf('display').length > 0,
 });
 const tellDevices = () => broadcastTo('display', JSON.stringify(devices.list()));
+/** The same for gadgets asking, coming and going, four times a second at most, as `tellGuestsSoon`. What the performer does is told at once. */
+let devicesToTell = null, devicesTold = 0;
+const tellDevicesSoon = () => {
+  devicesToTell ??= setTimeout(() => { devicesToTell = null; devicesTold = Date.now(); tellDevices(); }, Math.max(0, devicesTold + 250 - Date.now()));
+};
+/** When the last gadget left the show with none. */
+let gadgetsLeftAt = -Infinity;
+/** A gadget's socket has gone, or is being closed: what it held is let go of. What `devices.drop` says. */
+const deviceGone = (socket) => {
+  const was = devices.drop(socket);
+  if (typeof was !== 'string') return was;
+  deviceGuard.letGo(was);
+  if (!devices.connected().length) gadgetsLeftAt = Date.now();
+  return was;
+};
 /** Told why and closed, as a guest is (`refuseGuest`), and heard no more from this moment. */
 const turnAway = (socket, reason, more) => {
-  const was = devices.drop(socket);
-  if (typeof was === 'string') deviceGuard.letGo(was);
+  deviceGone(socket);
   roles.set(socket, 'gone');
   sendTo(socket, deniedMessage(reason, more));
   try { socket.close(); } catch { /* gone */ }
@@ -715,8 +732,8 @@ const turnAllAway = (reason) => {
   guard.dials.stop();
 };
 const letIn = (socket, device) => {
-  // With nobody listening the page has been saying nothing, so what the guard holds may be old (`newcomer`, assistant.js).
-  if (![...wss.clients].some((c) => ['controller', 'assistant', 'device'].includes(roles.get(c)))) guard.dials.newcomer();
+  // With nobody listening the page has been saying nothing, so what the guard holds may be old (`newcomer`, assistant.js). Not when a gadget has only just gone: what changed since is the performer's hand.
+  if (Date.now() - gadgetsLeftAt > GADGET_LINGER_MS && ![...wss.clients].some((c) => ['controller', 'assistant', 'device'].includes(roles.get(c)))) guard.dials.newcomer();
   const old = devices.connect(device.id, socket);
   if (old) { deviceGuard.letGo(device.id); roles.set(old, 'gone'); old.terminate(); }
   roles.set(socket, 'device');
@@ -741,14 +758,14 @@ const greetDevice = (socket, message, address, laptop) => {
       console.log(`  a gadget asks to pair: ${ask.code}`);
       sendTo(socket, { type: 'device-code', code: ask.code });
     }
-    return tellDevices();
+    return tellDevicesSoon();
   }
   const device = devices.byKey(message.key);
   if (!device) return turnAway(socket, 'key');
   if (devices.full(device.id)) return turnAway(socket, 'full');
   devices.describe(device.id, said);
   letIn(socket, device);
-  return tellDevices();
+  return tellDevicesSoon();
 };
 /** What the laptop's page may say about gadgets, and only it: a phone is lent, and this hands out keys. */
 const DEVICE_DESK = {
@@ -838,11 +855,12 @@ wss.on('connection', (socket, req) => {
     // Put out for flooding, with its close still on the way: heard no more.
     if (roles.get(socket) === 'gone') return;
     // A gadget: like a guest, nothing below this ever sees what it says. It is
-    // answered even when it is not JSON, and hung up on when it asks for
-    // answers without ever reading them.
+    // answered even when it is not JSON, and hung up on when it floods, or
+    // asks for answers without ever reading them.
     if (roles.get(socket) === 'device') {
       const device = devices.byId(devices.idOf(socket));
       if (socket.bufferedAmount > 1_000_000) { console.log(`  gadget ${device?.id} was put out: it does not read its answers`); socket.terminate(); return; }
+      if (device && !deviceGuard.counted(device.id)) { console.log(`  gadget ${device.id} was put out: too many messages a second`); roles.set(socket, 'gone'); if (deviceGone(socket)) tellDevicesSoon(); socket.terminate(); return; }
       if (device) sendTo(socket, deviceGuard.hear(device, data.toString()));
       return;
     }
@@ -1306,7 +1324,7 @@ wss.on('connection', (socket, req) => {
     }
     // Displays talk to phones; phones talk to displays. A phone's patch is
     // the performer's hand, which the assistant then leaves alone.
-    if (from === 'controller') guard.onPerformer(message);
+    if (from === 'controller') { guard.onPerformer(message); if (message.type === 'tilt') deviceGuard.tilted(); }
     broadcastTo(from === 'display' ? 'controller' : 'display', raw, socket);
   });
 
@@ -1326,9 +1344,7 @@ wss.on('connection', (socket, req) => {
     if (role === 'pairing' && pairing.drop(socket)) tellPairing();
     if (role === 'guest' && guests.drop(socket)) tellGuestsSoon();
     if (role === 'device' || role === 'device-pairing') {
-      const was = devices.drop(socket);
-      if (typeof was === 'string') deviceGuard.letGo(was);
-      if (was) tellDevices();
+      if (deviceGone(socket)) tellDevicesSoon();
     }
     if (role === 'tv') {
       const display = tvDisplay.get(socket);

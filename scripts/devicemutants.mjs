@@ -43,6 +43,12 @@ export const MUTANTS = [
   { rule: 'sixteen and no more', file: door, find: '>= DEVICES_MAX,', replace: '>= 99,', line: 'the seventeenth does not' },
   { rule: 'Home or Pro', part: 'free', file: relay, find: "  if (!homeLinks()) return turnAway(socket, 'licence');\n", replace: '', line: 'with no Home or Pro licence' },
   { rule: 'what was missed is not a hand', part: 'rest', file: relay, find: ')) guard.dials.newcomer();', replace: ')) void 0;', line: 'while nobody was listening' },
+  { rule: 'a gadget only just gone is not nobody', part: 'rest', file: relay, find: 'Date.now() - gadgetsLeftAt > GADGET_LINGER_MS && ', replace: '', line: 'a hand moved while a gadget was calling again' },
+  { rule: 'an object is not a word', part: 'rest', file: guard, find: "v !== null && typeof v === 'object' ? '?' : String(v)", replace: 'String(v)', line: 'made to break the reader' },
+  { rule: 'no flood', part: 'rest', file: guard, find: 'return ++heard.n <= FRAMES_PER_S;', replace: 'return true;', line: 'is put out' },
+  { rule: 'only its own lean', part: 'rest', file: guard, find: 'tilted() { leaning = null; }', replace: 'tilted() {}', line: 'tilted since stays' },
+  { rule: 'ten asks given up', file: door, find: 'lately(address).length >= GIVEN_UP_MAX', replace: 'false', line: 'told to wait' },
+  { rule: 'the page is told four times a second', file: relay, find: 'devicesToTell ??= setTimeout(', replace: 'setTimeout(', also: [['Math.max(0, devicesTold + 250 - Date.now())', '0']], line: 'the page hears of it' },
   { rule: 'a gadget has one link', part: 'rest', file: relay, find: "roles.set(old, 'gone'); old.terminate();", replace: '', line: 'the older one is hung up on' },
   { rule: 'only listening, its glides stop', part: 'rest', file: relay, find: "    if (mode === 'listen') deviceGuard.stop(id);\n", replace: '', line: 'made to listen in the middle of a glide' },
   { rule: 'an even glide', part: 'rest', file: 'assistant.js', find: "(g.by === 'assistant' ? u * u * (3 - 2 * u) : u)", replace: '(u * u * (3 - 2 * u))', line: 'goes at an even rate' },
@@ -77,7 +83,7 @@ export async function runMutants(script, say) {
       const at = BASE + 4 * i;
       const env = { ...process.env, DEVICELINK_PORT: String(at), DEVICELINK_PORT_B: String(at + 1), DEVICELINK_PORT_C: String(at + 2), DEVICELINK_PORT_D: String(at + 3) };
       const out = await new Promise((done) => {
-        const p = spawn(process.execPath, [script, `--part=${m.part ?? 'role'}`, `--server=${server}`], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+        const p = spawn(process.execPath, [...process.execArgv, script, `--part=${m.part ?? 'role'}`, `--server=${server}`], { env, stdio: ['ignore', 'pipe', 'pipe'] });
         let text = '';
         p.stdout.on('data', (d) => { text += d; });
         p.stderr.on('data', (d) => { text += d; });

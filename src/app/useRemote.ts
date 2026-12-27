@@ -55,6 +55,7 @@ import { askRingsFire } from '../lib/ringsFire';
 import { askLogoReveal } from '../lib/logoReveal';
 import { showShowWarning } from '../lib/showWarning';
 import { wantReady } from './readyReport';
+import { createGadgetsHeard } from '../lib/gadgetsHeard';
 import { PALETTE } from '../constants';
 
 /**
@@ -275,9 +276,10 @@ export function useRemote({
   const [tvCount, setTvCount] = useState(0);
   const [peerPhones, setPeerPhones] = useState(0);
   const [assistantCount, setAssistantCount] = useState(0);
-  // Gadgets connected (PLAN 61a-2). One alone on a show needs the state as a phone does: it is how the show server knows where a dial is, and that a hand has just moved it.
-  const [gadgetCount, setGadgetCount] = useState(0);
-  const fullListening = peerPhones > 0 || assistantCount > 0 || gadgetCount > 0;
+  // Whether a gadget is connected, or was a moment ago (PLAN 61a-2). One alone on a show needs the state as a phone does: it is how the show server knows where a dial is, and that a hand has just moved it.
+  const [gadgetHeard, setGadgetHeard] = useState(false);
+  const [gadgets] = useState(() => createGadgetsHeard(setGadgetHeard));
+  const fullListening = peerPhones > 0 || assistantCount > 0 || gadgetHeard;
   const peerListening = fullListening || tvCount > 0;
   // TVs asking to pair by four digits, and how many hold a key (PLAN 12-tv-2).
   const [tvPairing, setTvPairing] = useState<{ asks: { id: string; code: string }[]; paired: number }>({ asks: [], paired: 0 });
@@ -340,7 +342,7 @@ export function useRemote({
           setAssistantCount(message.count);
           break;
         case 'device-list':
-          setGadgetCount(message.devices.filter((d) => d.connected).length);
+          gadgets.connected(message.devices.filter((d) => d.connected).length);
           break;
         case 'devices-on':
         case 'device-allow':
@@ -899,7 +901,7 @@ export function useRemote({
     if (remoteLink.status !== 'connected') {
       setPeerPhones(0);
       setAssistantCount(0);
-      setGadgetCount(0);
+      gadgets.end();
       snapshotBuilderRef.current?.reset();
     }
   }, [remoteLink.status]);

@@ -40,6 +40,8 @@ export const DEVICES_MAX = 16;
 export const ASKS_MAX = 4;
 /** How long an ask waits for the performer. */
 export const ASK_MS = 2 * 60_000;
+/** Asks one address may give up on in a minute. Each puts new digits on the performer's screen, and a script that asked and hung up in a loop made 1,700 a second of them. */
+export const GIVEN_UP_MAX = 10;
 /** A gadget's key: never mistaken for the show's eight digits or a TV's. */
 export const DEVICE_KEY = /^device-[0-9a-f]{32}$/;
 const MODES = new Set(['listen', 'play']);
@@ -131,6 +133,10 @@ export function createDevices({ file = null, now = Date.now } = {}) {
   /** device id → its socket. One each: a gadget back on a new socket takes the old one's place. */
   const sockets = new Map();
   let seq = 0;
+  /** network address → when each ask it did not wait for was dropped, over the last minute. */
+  const givenUp = new Map();
+  const lately = (address) => (givenUp.get(address) ?? []).filter((t) => now() - t < 60_000);
+  const gaveUp = ({ address }) => { if (address) givenUp.set(address, [...lately(address), now()]); };
 
   const freshCode = () => {
     const taken = new Set([...asks.values()].map((a) => a.code));
@@ -174,8 +180,8 @@ export function createDevices({ file = null, now = Date.now } = {}) {
      */
     ask(socket, address, laptop, said) {
       let replaced = null;
-      if (!laptop) for (const [id, a] of asks) if (a.address === address) { replaced = a.socket; asks.delete(id); }
-      if (asks.size >= ASKS_MAX) return { busy: true, replaced };
+      if (!laptop) for (const [id, a] of asks) if (a.address === address) { replaced = a.socket; asks.delete(id); gaveUp(a); }
+      if (asks.size >= ASKS_MAX || (!laptop && lately(address).length >= GIVEN_UP_MAX)) return { busy: true, replaced };
       const id = `a${++seq}`;
       const code = freshCode();
       asks.set(id, { ...said, socket, code, address: laptop ? null : address, at: now() });
@@ -183,6 +189,7 @@ export function createDevices({ file = null, now = Date.now } = {}) {
     },
     /** The asks older than ASK_MS, removed and handed back to be closed. */
     expire() {
+      for (const address of givenUp.keys()) if (!lately(address).length) givenUp.delete(address);
       const old = [];
       for (const [id, a] of asks) if (now() - a.at > ASK_MS) { old.push(a.socket); asks.delete(id); }
       return old;
@@ -228,7 +235,7 @@ export function createDevices({ file = null, now = Date.now } = {}) {
     connected: () => [...sockets.keys()],
     /** A socket has gone: the id of the gadget it was, true if it was only asking, or null. */
     drop(socket) {
-      for (const [id, a] of asks) if (a.socket === socket) { asks.delete(id); return true; }
+      for (const [id, a] of asks) if (a.socket === socket) { asks.delete(id); gaveUp(a); return true; }
       const id = idOf(socket);
       if (id) sockets.delete(id);
       return id;

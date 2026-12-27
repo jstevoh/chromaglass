@@ -43,6 +43,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import { port } from './ports.mjs';
+import { createGadgetsHeard } from '../src/lib/gadgetsHeard.ts';
 import { runMutants } from './devicemutants.mjs';
 import { DENIED, HANDS_PLAYED, REFUSED, feedFaults, feedOf, gadget, handSaid, hello, listenPart, playPart, roomKeys, sleep } from './linkscript.mjs';
 
@@ -103,12 +104,17 @@ async function openPage(at, displayKey) {
   const settings = { spinRpm: 6, oilTension: 0.5, dimmer: 1, sensitivity: 0.4 };
   const got = [];
   const ws = new WebSocket(`ws://127.0.0.1:${at}/remote-ws`, { headers: { Host: `127.0.0.1:${at}` } });
+  // While nobody listens the real page says nothing of a dial that moves (src/app/useRemote.ts), and by the same reading as this.
+  const gadgets = createGadgetsHeard(() => {});
+  let phones = 0;
   const send = (m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); };
   const report = () => send({ type: 'state', state: { settings: { ...settings }, activePresetId: 'calm', cuedPresetId: null, isActive: true, blackout: false, fadeSeconds: 2, sequencer: { running: false, stages: [], sequences: [] } } });
   ws.on('message', (d, binary) => {
     if (binary) return;
     const m = JSON.parse(String(d));
     got.push({ at: performance.now(), m });
+    if (m.type === 'device-list') gadgets.connected(m.devices.filter((d) => d.connected).length);
+    if (m.type === 'controllers') phones = m.count;
     if (m.type === 'patch' && m.settings) { Object.assign(settings, m.settings); const snap = { ...settings }; setTimeout(() => send({ type: 'state', state: { settings: snap, activePresetId: 'calm', cuedPresetId: null, isActive: true, blackout: false, fadeSeconds: 2, sequencer: { running: false, stages: [], sequences: [] } } }), 150); }
     if (m.type === 'request-state') report();
   });
@@ -122,8 +128,8 @@ async function openPage(at, displayKey) {
     since: (n) => got.slice(n).map((r) => r.m),
     list: () => got.filter((r) => r.m.type === 'device-list').at(-1)?.m ?? null,
     listed: (find, ms) => until(() => { const l = page.list(); return l && find(l) ? l : null; }, ms),
-    moved: (k, v) => { settings[k] = v; report(); },
-    close: () => ws.close(),
+    moved: (k, v) => { settings[k] = v; if (phones || gadgets.heard()) report(); },
+    close: () => { gadgets.end(); ws.close(); },
   };
   return page;
 }
@@ -350,6 +356,15 @@ async function roleRows(at) {
     row('the seventeenth does not', deniedAs(seventeenth.came, 'full'), said(seventeenth.came));
     row('no phone was ever told any of this', !phone.got.some((r) => /^device/.test(r.m.type)), [...new Set(phone.got.map((r) => r.m.type))].join(', '));
     for (const c of [...crowd, alone, seventeenth]) c.g.drop();
+
+    // A stranger's script that asks and hangs up, over and over.
+    await sleep(600);
+    const began = performance.now(), told = page.got.length, hearing = [];
+    for (let i = 0; i < 14; i++) { const h = await hello(at, { pair: true, name: 'Again' }); hearing.push(h.came?.type === 'device-code' ? 'code' : h.came?.reason); h.g.drop(); await sleep(20); }
+    await sleep(300);
+    const took = performance.now() - began, lists = page.since(told).filter((m) => m.type === 'device-list').length;
+    row('one that asks and hangs up in a loop is told to wait', hearing.slice(0, 8).every((h) => h === 'code') && hearing.slice(-3).every((h) => h === 'busy'), hearing.join(', '));
+    row('and the page hears of it four times a second at most', lists > 0 && lists <= Math.ceil(took / 250) + 1, `${lists} times in ${Math.round(took)} ms`);
     return { rows, asBefore: false };
   } finally { page.close(); phone.drop(); await show.stop(); rmSync(dir, { recursive: true, force: true }); }
 }
@@ -382,21 +397,32 @@ async function restRows(at) {
   try {
     page.send({ type: 'devices-on', on: true });
     await page.listed((l) => l.on === true);
+    // The page says nothing while nobody listens, so what moved meanwhile is news when it is next asked, and not a hand on the desk now.
+    page.moved('spinRpm', 20);
     const one = await pairOne(at, page, 'play', { wants: 'play' }), id = one.welcome?.device;
     await sleep(300);
-    const first = await turn(one.g, 0);
+    const read = await one.g.ask({ type: 'read', dials: ['spinRpm'] });
+    const after = await turn(one.g, 0);
+    row('a dial that moved while nobody was listening is where it is now, and may be turned', read.dials?.spinRpm === 20 && after.ok === true, `${said(read)}, then ${said(after)}`);
     await sleep(900);
     one.g.drop();
     await page.listed((l) => l.devices.every((d) => !d.connected));
-
-    // The page says nothing while nobody listens, so what moved meanwhile is news when it is next asked, and not a hand on the desk now.
-    page.settings.spinRpm = 20;
+    // The performer's hand in the moment a gadget is calling again, its report still on the way when the gadget is let in.
+    page.settings.oilTension = 0.9;
     let two = await hello(at, { key: one.key, wants: 'play' });
     await sleep(300);
-    const read = await two.g.ask({ type: 'read', dials: ['spinRpm'] });
-    const after = await turn(two.g, 0);
-    row('a dial that moved while nobody was listening is where it is now, and may be turned', first.ok === true && read.dials?.spinRpm === 20 && after.ok === true, `${said(read)}, then ${said(after)}`);
-    await sleep(900);
+    const over = await two.g.ask({ type: 'dial', dials: { oilTension: 0.1 } });
+    row('a hand moved while a gadget was calling again is still left alone', over.ok === false && over.reason === 'hand', said(over));
+
+    // What would break a reader that turned whatever it was given into words. Each took the server down, from a gadget that only listens.
+    const deep = `${'['.repeat(100_000)}${']'.repeat(100_000)}`;
+    const answers = [
+      await two.g.ask({ type: 'read', dials: [{ toString: 1 }] }),
+      await two.g.ask({ type: 'action', action: { toString: 1 } }),
+    ];
+    two.g.send(`{"type":"read","id":77,"dials":[${deep}]}`);
+    answers.push(await two.g.next((m) => m.id === 77, 2000, 0));
+    row('a message made to break the reader is refused like any other', answers.map((a) => a?.reason).join() === 'dials,action,dials' && (await two.g.ask({ type: 'drop', x: 0.5, y: 0.5 })).ok === true, answers.map((a) => a?.reason ?? 'no answer').join(', '));
 
     // A knob sends where it is four times a second, and each time the dial sets off again from where it has got to. The page's steps, over windows of 100 ms once it is under way.
     let from = page.got.length;
@@ -435,10 +461,40 @@ async function restRows(at) {
     await sleep(600);
     row('one made to listen in the middle of a glide leaves the dial where it is', at1 > 11 && at1 < 39 && !steps(from).length, `at ${at1} on its way to 40, ${steps(from).length} steps after`);
 
+    // A glide goes on after its gadget has gone, and the performer takes the dial meanwhile.
+    page.send({ type: 'device-mode', id, mode: 'play' });
+    await two.g.next((m) => m.type === 'mode' && m.mode === 'play', 1000, 0);
+    await turn(two.g, -40, 10); await sleep(300);
+    two.g.drop(); await sleep(400);
+    const going = page.settings.spinRpm;
+    page.moved('spinRpm', 30); await sleep(200);
+    from = page.got.length;
+    await sleep(600);
+    row('a hand on a dial wins over a glide whose gadget has gone', going < at1 && page.settings.spinRpm === 30 && !steps(from).length, `at ${page.settings.spinRpm} where the hand put it, ${steps(from).length} steps after`);
+
+    // A lean of its own is levelled when it goes (above), and not the one a phone has made since.
+    const phone = await openPhone(at, page);
+    two = await hello(at, { key: one.key, wants: 'play' });
+    await two.g.ask({ type: 'tilt', x: 0.5, y: 0 });
+    phone.send({ type: 'tilt', x: -0.3, y: 0 }); await sleep(150);
+    two.g.drop(); await sleep(300);
+    const lean = page.got.filter((r) => r.m.type === 'tilt').map((r) => r.m.x);
+    row('a plate the performer has tilted since stays as they left it when the gadget goes', lean.join() === '0.5,-0.3', lean.join(', '));
+    phone.drop();
+
+    // Messages by the hundred. 900 at once are answered, every one; past 1,000 in the second it is out.
+    await sleep(1000);
+    two = await hello(at, { key: one.key, wants: 'play' });
+    for (let i = 0; i < 900; i++) two.g.send({ type: 'x', id: 5000 + i });
+    await two.g.next((m) => m.id === 5899, 2000, 0);
+    const answered = two.g.got.filter((r) => r.m.id >= 5000).length, stillIn = two.g.closed === null;
+    for (let i = 0; i < 1100; i++) two.g.send({ type: 'x', id: 6000 + i });
+    row('one that sends more than 1,000 messages in a second is put out', answered === 900 && stillIn && !!(await two.g.ended(1500)), `${answered} of 900 answered, then ${two.g.closed ?? 'still in'}`);
+
     // A board that was reset while it was asking, then a stranger who will not take No.
     const asked = await hello(at, { pair: true }), reset = await hello(at, { pair: true });
     const late = await asked.g.next('denied', 1500, 0);
-    row('a board that was reset asks again, and its first ask is closed', reset.came?.type === 'device-code' && late?.reason === 'expired' && late.words === DENIED.expired && page.list()?.asks.length === 1, `${said(late)}; ${page.list()?.asks.length} on the page`);
+    row('a board that was reset asks again, and its first ask is closed', reset.came?.type === 'device-code' && late?.reason === 'expired' && late.words === DENIED.expired && !!(await page.listed((l) => l.asks.length === 1 && l.asks[0].code === reset.came.code)), `${said(late)}; ${page.list()?.asks.length} on the page`);
     let gone = reset, noes = 0;
     for (let i = 0; i < 3 && gone.came?.type === 'device-code'; i++) {
       const ask = (await page.listed((l) => l.asks.some((a) => a.code === gone.came.code)))?.asks.find((a) => a.code === gone.came.code);

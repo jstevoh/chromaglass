@@ -257,7 +257,7 @@
     "restoresongs": "node scripts/restoresongs.mjs",
     "fadertouch": "node scripts/fadertouch.mjs",
     "kit": "node scripts/kit.mjs",
-    "devicelink": "node scripts/devicelink.mjs",
+    "devicelink": "node --experimental-strip-types scripts/devicelink.mjs",
     "flowfeed": "PW_WEBGPU=1 node scripts/flowfeed.mjs",
     "inputsocket": "node scripts/inputsocket.mjs",
     "lossdark": "esbuild scripts/lossdark.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/lossdark.mjs && node node_modules/.cache/lossdark.mjs",

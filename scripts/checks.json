@@ -227,7 +227,7 @@
       "why": [
         "PLAN 61a-1 (scripts/devicelink.mjs, docs/link.md): one scripted gadget, phone",
         "and laptop on the real show server: pairing, the key, what each mode may do,",
-        "the paces, the guard, the plan and a bad link (role, 61a-2). Then each of 26",
+        "the paces, the guard, the plan and a bad link (role, 61a-2). Then each of 32",
         "rules is taken out of a copy of the server and has to fail its own line",
         "(scripts/devicemutants.mjs). Owed: the feed's numbers, order and backlog",
         "(feed, 61a-3). Its own on a pull request: it starts servers, and the whole",

@@ -86,7 +86,7 @@ person: show them if the gadget has a screen.
 | `refused` | `the performer said no` | Stop. |
 | `expired` | `nobody answered on the laptop: ask again` | Pair again when a person asks for it. |
 | `locked` | `too many wrong tries: wait and try again` | Wait `retryMs`. |
-| `busy` | `another gadget is being paired: try again` | Wait `retryMs`. |
+| `busy` | `another gadget is being paired: try again` | Wait `retryMs`. Also said to one that has asked and hung up ten times in a minute. |
 | `full` | `16 gadgets are connected, the most a show takes` | Stop and say so. |
 | `hello` | `not a hello this show understands` | A field is missing or wrong. |
 
@@ -271,6 +271,9 @@ back to level and a finger lifts. A glide already under way finishes.
 **Not in version 1:** arming a look, picking a bottle, undo, and anything of the room's. They
 can be added without a new number.
 
+**Too many messages.** Past 1,000 in one second, of any kind, the link is closed without a word.
+The paces above are far below that.
+
 ## The dials
 
 `kit/dials.json` lists every dial a gadget may turn, made from the app's own table so that a
@@ -364,7 +367,9 @@ other keys when it is not named), and tells the page on the laptop:
   "devices": [ { "id": "k3v9", "name": "Stairs LED strip", "mode": "listen", "wants": "listen", "connected": true } ] }
 ```
 
-sent when the page joins and whenever any of it changes. The page answers, from the laptop
+sent when the page joins and whenever any of it changes, four times a second at most for
+gadgets coming and going. The page reports its settings while a gadget is connected and for 40
+seconds after the last has gone, so that a hand still wins over a glide that is finishing. It answers, from the laptop
 only:
 
 | Message | What it does |

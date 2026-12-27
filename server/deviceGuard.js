@@ -28,6 +28,10 @@ import { GESTURES_PER_S, GLIDE_DEFAULT_S, HAND_MS, LOOK_GAP_MS, PATCHES_PER_S } 
 /** Every dial a gadget may turn: `{ min, max, step? }`. Made by the build from the app's table (scripts/assistantSettingsTable.mjs). */
 const DIALS = new Map(Object.entries(JSON.parse(readFileSync(new URL('./device-dials.json', import.meta.url), 'utf8'))));
 const DIALS_AT_ONCE = 32;
+/** Messages a second of any kind, far above the paces: past it the link is ended. */
+const FRAMES_PER_S = 1000;
+/** How long after the last gadget has gone the page still says how it is: the longest glide, and the time a hand is held (src/lib/gadgetsHeard.ts). */
+export const GADGET_LINGER_MS = 40_000;
 
 /** What a gadget is told of the show's pace when it is let in. */
 export const DEVICE_PACE = { feedHz: 20, dialsPerSecond: PATCHES_PER_S, gesturesPerSecond: GESTURES_PER_S, lookEverySeconds: LOOK_GAP_MS / 1000 };
@@ -67,7 +71,7 @@ export function createDeviceGuard({ dials, send, showing, now = Date.now }) {
   */
   const paces = new Map();
   const paceOf = (id) => {
-    if (!paces.has(id)) paces.set(id, { dial: [], hand: [] });
+    if (!paces.has(id)) paces.set(id, { dial: [], hand: [], heard: { since: -Infinity, n: 0 } });
     return paces.get(id);
   };
   const free = (list, most) => {
@@ -77,6 +81,9 @@ export function createDeviceGuard({ dials, send, showing, now = Date.now }) {
   };
   /** The gadget whose tilt the plate stands at, if it is one's: the last to tilt it, not every one that ever did. */
   let leaning = null;
+
+  /** A value from the wire, to be said back in a refusal. `String()` of an object calls what is inside it, and one with a `toString` of its own, or nested a hundred thousand deep, throws: a gadget that only listened could take the show server down with it. */
+  const word = (v) => (v !== null && typeof v === 'object' ? '?' : String(v));
 
   const no = (reason, words) => ({ ok: false, reason, words });
   const tooFast = (kind) => no('pace', kind === 'dial' ? `too fast: at most ${PATCHES_PER_S} setting changes a second` : `too fast: at most ${GESTURES_PER_S} gestures a second`);
@@ -114,7 +121,7 @@ export function createDeviceGuard({ dials, send, showing, now = Date.now }) {
   }
 
   function read(id, m) {
-    const names = Array.isArray(m.dials) ? m.dials.map(String) : [];
+    const names = Array.isArray(m.dials) ? m.dials.map(word) : [];
     const bad = badNames(names);
     if (bad) return bad;
     const { dial: recent } = paceOf(id);
@@ -153,7 +160,7 @@ export function createDeviceGuard({ dials, send, showing, now = Date.now }) {
   }
 
   function action(id, m) {
-    const asked = String(m.action ?? '');
+    const asked = word(m.action ?? '');
     const page = typeof m.action === 'string' ? ACTIONS.get(asked) : undefined;
     if (!page) return no('action', `no such action: ${asked}`);
     const { dial: recent } = paceOf(id);
@@ -184,7 +191,10 @@ export function createDeviceGuard({ dials, send, showing, now = Date.now }) {
       try { m = JSON.parse(raw); } catch { /* not JSON: said so */ }
       if (!m || typeof m !== 'object' || Array.isArray(m) || typeof m.type !== 'string') m = null;
       const id = Number.isInteger(m?.id) ? m.id : null;
-      return { type: 'answer', id, ...judge(device, m) };
+      // Nothing a stranger's gadget sends may end the show, so what was not foreseen is refused and written down.
+      let said;
+      try { said = judge(device, m); } catch (err) { console.log(`  gadget ${device.id} sent what could not be read: ${err.message}`); said = judge(device, null); }
+      return { type: 'answer', id, ...said };
     },
     /*
       A gadget let go of the plate: it went away, or may only listen now. A
@@ -195,6 +205,14 @@ export function createDeviceGuard({ dials, send, showing, now = Date.now }) {
     letGo(id) { if (leaning === id) { leaning = null; send({ type: 'tilt', x: 0, y: 0, wall: true }); } },
     /** Taken off it by the performer: its glides stop too, each where it is. On a dropped link they finish. */
     stop(id) { dials.stop(id); this.letGo(id); },
+    /** Somebody else tilted the plate, so a gadget that leaves has no lean of its own to level. */
+    tilted() { leaning = null; },
+    /** One more message from it, whatever it says: false past the most a second, when it is to be put out. Refusing costs the server as much as doing, and 200,000 a second made a phone wait a second for its answer. */
+    counted(id) {
+      const { heard } = paceOf(id), t = now();
+      if (t - heard.since >= 1000) { heard.since = t; heard.n = 0; }
+      return ++heard.n <= FRAMES_PER_S;
+    },
     forget(id) { paces.delete(id); },
   };
 }
