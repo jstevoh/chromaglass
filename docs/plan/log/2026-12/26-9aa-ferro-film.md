@@ -6,11 +6,10 @@ Ships: 9aa-3, 9aa-5, 9aa-6, 9aa-7
 face at a rate set by how mixed the two cells are. It read that off the mean of the two, 4m(1 - m), and
 the mean of a full cell and an empty one is a half: the rate was at its highest across a clean edge, and
 every carried edge bled a film into the empty cell beside it. Film that thin (a share under about 0.21)
-sits where the energy well is convex, so it is spread, never gathered back. The rate is now the product
-of each cell's own, 16 c1(1 - c1) c2(1 - c2): nothing if either cell is pure, and falling with the square
-of the share in thin film. That is also what the mathematics asks for: a mobility falling only linearly
-leaves diffusion through the bulk beside a polynomial well (Lee, Münch and Süli 2015 and 2016). It is
-still symmetric, so the amount is kept to rounding, and no faster, so the step is as stable.
+sits where the energy well is convex, so it is spread, never gathered back. The rate is now
+the smaller of the two cells' own, 4 min(c1(1 - c1), c2(1 - c2)): nothing if either cell is pure, and the full
+rate between two alike, which is along an edge, the way an edge is smoothed. It is still symmetric, so the
+amount is kept to rounding, and no faster, so the step is as stable.
 
 Ferro Paint at 128², forty steps after its pour, Thin Gap on. The clear dish starts at 37.2%.
 
@@ -18,8 +17,33 @@ Ferro Paint at 128², forty steps after its pour, Thin Gap on. The clear dish st
 | --- | --- | --- |
 | off the mean of the two cells (was) | 29.2% | 19.0% |
 | off the mean, squared | 30.6% | 18.7% |
-| **the product of each cell's own (ships)** | **34.0%** | **16.8%** |
+| the geometric mean of each cell's own | 31.7% | 18.0% |
+| the product of each cell's own | 34.0% | 16.8% |
+| **the smaller of each cell's own (ships)** | **33.9%** | **17.1%** |
 | no separation at all | 35.6% | 15.5% |
+
+**The product was tried first, and filmed.** It is the mobility the mathematics points to (a linear one leaves
+diffusion through the bulk beside a polynomial well: Lee, Münch and Süli 2015 and 2016), it passed every
+check but two, and it tore both looks: it slows the rounding of an edge along with the leak, and in the
+maze looks this step is all that rounds one (9h). So five rates were played in the app on Metal with the
+band, two seeds, four times each, 512 cells. "Ragged" is the half-full line's length in plate widths over
+the root of the area it holds; light and black are the plate's alone.
+
+| | ragged | clear | film | light | near black |
+| --- | --- | --- | --- | --- | --- |
+| Ferro Paint, the mean (was) | 88.6 | 15.1% | 22.2% | 0.105 | 45% |
+| the product | 93.1 | 16.9% | 25.2% | 0.081 | 56% |
+| the geometric mean | 89.8 | 17.3% | 22.2% | 0.113 | 45% |
+| **the smaller (ships)** | **90.2** | **21.4%** | **21.9%** | **0.119** | **46%** |
+| Magnet Garden, the mean (was) | 42.6 | 34.5% | 11.0% | 0.111 | 24% |
+| the product | 46.2 | 47.5% | 13.4% | 0.156 | 28% |
+| the geometric mean | 45.3 | 37.3% | 11.9% | 0.117 | 25% |
+| **the smaller (ships)** | **45.5** | **44.0%** | **9.9%** | **0.143** | **22%** |
+
+(Means over the moments at which every rate ran at 512 cells, six and five of eight. The fifth, the mean when
+gathering and the geometric mean when spreading, read between the last two.) The edges are not quite what
+they were by that number, 2% and 7% longer, but whole to look at; the product also left Magnet Garden's thin
+film standing as a net of dark threads, and this does not.
 
 **The music takes nothing (9aa-6).** The mean share is the wrong thing to watch. In the running app on
 Metal, over 70 seconds of the band, the share fell from 0.447 to 0.377 while the gap rose from 0.0304 to
@@ -31,7 +55,7 @@ meniscus at the glass's edge holds about 2.5 mm, a gap of 0.0375, and past that 
 **The clear-dish line covers both carries (9aa-7).** It pours once more with Thin Gap off, where the plain
 carry runs.
 
-**Why it dims as well.** The music's pours again, by their dye. On Metal with this fix in, the middle of the
+**Why it dims as well.** The music's pours again, by their dye. On Metal with the product in, the middle of the
 picture reads 0.096 at 10 s and 0.057 at 25 s, then holds between 0.048 and 0.057 to 70 s; without the
 sound it settles near 0.10. The ferrofluid is not the difference: its shares at 70 s, through the plate's own
 absorption law, let 0.157 of the light through with the band playing and 0.159 without. The dye is: its mean
@@ -39,10 +63,11 @@ goes from 0.38 to 0.42 with the band, and fades from 0.34 to 0.20 without. (The 
 readings, not filmed with one of them held.) Some of the first drop, 10 to 25 s, is in every arm: the pour's
 own edges settle then, and the grid steps from 384² to 512².
 
-**The checks.** `npm run ferrofilter`: the clear dish's bar tightens from 11% to 5.5% of the plate (3.2%
+**The checks.** `npm run ferrofilter`: the clear dish's bar tightens from 11% to 5.5% of the plate (3.4%
 now, 8.0% with the leak); a line with Thin Gap off (16.4% lost, bar 18%, 19.3% with a minmod carry); a line
 that pours six times onto the look and asks that the glass rise by what was poured (1.126 times, both) and
-the amount not move (bar 0.1%).
+the amount not move (bar 0.1%); and a line that runs the separation alone on a scalloped pool and asks that 70%
+of its line's extra length go (75% now, 92% with the leak, 66% with the product, which passed all the others).
 
 COUNTS
 
