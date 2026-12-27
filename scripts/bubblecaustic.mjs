@@ -307,14 +307,12 @@ for (const [i, d] of DIALS.entries()) {
   const g = read.light[i];
   if (!g) { check(`the bent light is drawn ${d.name}`, false, 'the pass made no target'); continue; }
   for (const [j, b] of BUBBLES.entries()) {
-    // The trace throws every bubble's light by one distance, as one real lens does. The plate is not one lens any more
-    // (38h-16ce): a bubble smaller than half the gap is a strong little lens hanging in the dye, and thrown the whole way
-    // its light left it altogether, so the owner's opening dials drew the small ones as black specks. The shader now
-    // pulls the focus in by the fourth power of how much of the half gap the bubble fills, and the trace is asked the
-    // same question: where a REAL lens focused that near would put the light. A bubble of half the gap or more is
-    // thrown as before, and the bars are the ones that stood here. Only which plane is in focus moved, not how close
-    // the drawing must land to it.
-    const throwMm = d.throwMm * Math.min(b.mm / HALF_GAP, 1) ** 4;
+    // Every bubble's light is thrown the same distance, as one lens focused at one place throws it. For a while a bubble
+    // smaller than half the gap was thrown the fourth power of its size instead (38h-16ce), here and in the shader, to
+    // hide that the whole throw drew the small ones as black specks. It drew a bright coloured point in the middle of
+    // each instead (38h-16cw). What had made them black was the landed light's own two faults, the second lamp named at
+    // BULB_POINTS and a tint taken from the wrong place, and with those gone one lens does for all of them.
+    const throwMm = d.throwMm;
     const m = g.out[j], t = trace(b.mm, throwMm, d.na, m.circles);
     if (process.env.VERBOSE) console.log(`   circles ${m.circles.map(f2)}\n   drawn   ${m.got.map(f2)} all ${f2(m.all)}\n   traced  ${t.got.map(f2)} all ${f2(t.all)}`);
     const back = trace(b.mm, -throwMm, d.na, m.circles), dead = trace(b.mm, 0, d.na, m.circles);

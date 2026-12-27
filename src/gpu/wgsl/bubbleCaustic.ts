@@ -138,8 +138,27 @@ fn landed(x: f32, h: f32) -> f32 {
   return (p * p * p - m * m * m) / (6.0 * h);
 }
 
+/** The bulb's half width as the lens sees it, a sine: the slants every point of the dish is lit with. */
+const BULB = ${f(BUBBLE_BULB_FILL * PROJECTOR_NA)};
+
 fn slope(sine: f32) -> f32 {
   return sine / sqrt(max(1.0 - sine * sine, 1e-4));
+}
+
+/**
+  The slopes a ray bent to the sine b lands by: their middle, and what one unit of the bulb's sine is worth beside it.
+
+  The bulb sends every slant within its own spread of the bend, and past the first tenth of the bend the aperture cuts
+  off the outer side of that, so what is left lands nearer in, and in a smaller disc. Landed by the whole bulb's middle,
+  a ball of 0.8 mm put 0.91 of the liquid's light beside itself for 0.82 traced. Taken from two slants a quarter of the
+  way in from each side, because a slope runs away from its sine on a lens opened past real, where one slant for all of
+  it left 3 of the light in 100 in the wrong place.
+*/
+fn sent(b: f32) -> vec2f {
+  let low = max(b - BULB, -P.na); let high = max(min(b + BULB, P.na), low + 1e-5);
+  let near = slope(0.75 * low + 0.25 * high); let far = slope(0.25 * low + 0.75 * high);
+  // What is left is taller than it is wide; the caller lays it as the disc of the same area.
+  return vec2f(0.5 * (near + far), BULB * 2.0 * (far - near) / (high - low));
 }
 
 /**
@@ -219,46 +238,48 @@ fn edgeStep(i: i32, n: i32, bunch: f32) -> f32 {
   // as the lens opens, by the square of its aperture (6% off even on the real one).
   let bunch = 1.0 + P.na * P.na;
   // Four of them, this ring's two and one either side, because a ramp is shared with the ring past it.
-  // Where a ring's light lands is told by what gets through the lens, not by what sets off for it. The bulb sends every
-  // slant within its own spread of the bend, and past the first tenth of the bend the aperture cuts off the outer side
-  // of that, so what is left lands nearer in, and in a narrower disc. Drawn at the whole bulb's middle a ball of 0.8 mm
-  // put 0.91 of the liquid's light beside itself for 0.82 traced, and kept 0.45 in its middle for 0.63.
-  let bulb = ${f(BUBBLE_BULB_FILL * PROJECTOR_NA)};
-  var s: vec4f; var r: vec4f; var x: vec4f; var soft: vec4f;
+  var s: vec4f; var r: vec4f; var c: vec4f;
   for (var k = 0; k < 4; k++) {
     let at = clamp(i32(ring) + k - 1, 0, i32(P.rings));
     s[k] = lo * edgeStep(at - 1, i32(P.rings) - 1, bunch);
     r[k] = select(flatTop + lens * s[k], 0.0, at == 0);
-    let b = bent(s[k], n).x;
-    let low = max(b - bulb, -P.na); let high = max(min(b + bulb, P.na), low + 1e-5);
-    // Its middle and its size as slopes, from two slants a quarter of the way in from each side: a slope runs away from
-    // its sine on a lens opened past real, where one slant for all of it was 3 of the light in 100 out of place.
-    let near = slope(0.75 * low + 0.25 * high); let far = slope(0.25 * low + 0.75 * high);
-    // What is left is taller than it is wide, so it is laid as the disc of the same area.
-    let disc = abs(P.throwUv) * bulb * sqrt(pupilPass(vec3f(b / P.na), vec3f(bulb / P.na)).x) * 2.0 * (far - near) / (high - low);
-    let lands = discRamp(r[k] + P.throwUv * 0.5 * (near + far), disc);
-    x[k] = lands.x;
-    soft[k] = sqrt(P.texel * P.texel + 4.0 * lands.y * lands.y);
+    c[k] = r[k] + P.throwUv * sent(bent(s[k], n).x).x;
   }
   if (r[2] <= r[1]) { return o; }
-  // The window's own edge is a real corner in the wall: it gets no more than the texel and the lamp.
-  let wide = abs(x.yzw - x.xyz);
-  let last = ring + 1u == P.rings;
-  let w0 = max(soft[1], select(min(wide.x, wide.y), 0.0, ring <= 1u));
-  let w1 = max(soft[2], select(min(wide.y, select(wide.z, wide.y, last)), 0.0, ring == 0u));
-  // Smaller edge first; then the side of the axis most of the ring lands on is made the near one.
-  var e = select(vec4f(x[2], x[1], 0.5 * w1, 0.5 * w0), vec4f(x[1], x[2], 0.5 * w0, 0.5 * w1), x[1] <= x[2]);
-  let thin = max(0.25 * P.texel - (e.y - e.x), 0.0);
-  e.x -= 0.5 * thin; e.y += 0.5 * thin;
+  // The disc a ring is blurred by is its own, taken at its middle, for both its edges. Each edge had the disc of its own
+  // ray, shared with the next ring; the disc shrinks fast where the aperture closes on it, and a ramp that narrows from
+  // one edge to the other gathers its ring's light in the middle: half again what the trace puts inside a sixth of the
+  // way out of a 0.8 mm ball.
   let mids = 0.5 * (s[1] + s[2]);
   let bm = bent(mids, n);
-  let taken = pupilPass(vec3f(bm.x / P.na), vec3f(${f(BUBBLE_BULB_FILL * PROJECTOR_NA)} / P.na)).x;
+  let taken = pupilPass(vec3f(bm.x / P.na), vec3f(BULB / P.na)).x;
+  let mid = sent(bm.x);
+  let disc = abs(P.throwUv) * mid.y * sqrt(taken);
+  var x = vec2f(discRamp(c[1], disc).x, discRamp(c[2], disc).x);
+  var h = discRamp(0.5 * (r[1] + r[2]) + P.throwUv * mid.x, disc).y;
+  if (ring == 0u) {
+    // A pancake's window is a disc itself, and a disc spread by a disc keeps the level of the larger one, 1 over its
+    // area, out to where the smaller one starts to matter.
+    let big = max(flatTop, disc); h = 0.8660254 * min(flatTop, disc);
+    x = vec2f(0.0, sqrt(big * big - h * h / 3.0));
+  }
+  // A ramp is never narrower than a texel, nor than the ring beside it is wide, or the steps from ring to ring show. The
+  // window's own edge is a real corner in the wall: it gets no more than the texel and the lamp.
+  let soft = sqrt(P.texel * P.texel + 4.0 * h * h);
+  let wide = abs(c.yzw - c.xyz);
+  let last = ring + 1u == P.rings;
+  let w0 = max(soft, select(min(wide.x, wide.y), 0.0, ring <= 1u));
+  let w1 = max(soft, select(min(wide.y, select(wide.z, wide.y, last)), 0.0, ring == 0u));
+  // Smaller edge first; then the side of the axis most of the ring lands on is made the near one.
+  var e = select(vec4f(x[1], x[0], 0.5 * w1, 0.5 * w0), vec4f(x[0], x[1], 0.5 * w0, 0.5 * w1), x[0] <= x[1]);
+  let thin = max(0.25 * P.texel - (e.y - e.x), 0.0);
+  e.x -= 0.5 * thin; e.y += 0.5 * thin;
   let light = (r[2] * r[2] - r[1] * r[1]) / (landed(e.y, e.w) - landed(e.x, e.z)) * bm.y * taken;
   // The wedge of dyed liquid the ray crossed: none under a pancake's window, all of the gap at its edge (bubbleLight, share).
   let ball = min(edge / halfGap, 1.0);
   o.light = vec2f(light, light * clamp(1.0 - ball * sqrt(1.0 - mids * mids), 0.0, 1.0));
   // The sides are judged on the bubble's round outline, so every corner of the ring turns together.
-  let far = x[1] + x[2] + 2.0 * (d.z - edge) < 0.0;
+  let far = x[0] + x[1] + 2.0 * (d.z - edge) < 0.0;
   if (far) { e = vec4f(-e.y, -e.x, e.w, e.z); }
   o.edges = e;
   let near = max(select(e.x - e.z, 0.0, e.x < e.z), 0.0);
