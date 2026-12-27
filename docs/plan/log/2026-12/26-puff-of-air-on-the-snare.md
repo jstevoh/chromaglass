@@ -28,6 +28,7 @@ The patch types moved from `types.ts` to `typesCord.ts`, which was at its size l
 One hand of its own for each look, so that no two neighbours in the browser answer the drums the same way.
 Each is a thing done to a real dish, and rides Sound Drive; none may move the whole picture.
 
+- **57-20** (M): no hand of the music's could blow across the liquid. Shipped here.
 - **57-21** (M, open): a **soap drop on the snare**. A drop of surfactant lowers the surface tension where it
   lands and the liquid is pulled away from it (Marangoni), so a hole opens on each clap and closes slowly. The
   Pour hand can already hold the Soap liquid; no look has it on a hit. For Soapy Mess, Mushy Mushy, Louche and
