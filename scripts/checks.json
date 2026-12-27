@@ -208,13 +208,14 @@
     {
       "name": "What a maker is given, and whose name is on a shared file",
       "shard": "logic",
-      "run": "npm run kit -- --only=dials,byline,made,lock,page --owed=byline,made,lock,page",
+      "run": "npm run kit -- --only=dials,byline,made,lock,page --owed=page",
       "why": [
         "PLAN 61a-1 (scripts/kit.mjs, docs/link.md): the kit an outside builder starts",
         "from, held to the contract before it is built: the list of dials (dials), the",
         "made block and the lock in the five kinds of shared file (byline, made, lock)",
-        "and the page to paste (page). Held today: the dials, and a shared file with no",
-        "maker on it opens and saves as the same file, byte for byte. The two parts that",
+        "and the page to paste (page). Held today: the dials, the made block and the lock",
+        "(61b-3), and a shared file with no maker on it opens and saves as the same file,",
+        "byte for byte. Owed: the page (page). The two parts that",
         "open a page in Chromium are the next entry, since this shard has no browser."
       ]
     },
@@ -351,6 +352,28 @@
         "snare, none in silence, on the kick or with Sound Drive at nothing; it stays",
         "where it landed and blows one way until it dies, and the next comes from",
         "somewhere else. The lab half, the same air on the solver, is on the plate shard."
+      ]
+    },
+    {
+      "name": "The kick, the snare and the hats land in different places",
+      "shard": "logic",
+      "run": "npm run drumplaces -- --owed=places",
+      "why": [
+        "PLAN 57-24, owed: on a look with no areas every drum's hand works the middle of",
+        "the dish. Each drum's hand played on its own: two drums at least half the radius",
+        "apart, a drum in one place hit after hit, every place in the picture, and the",
+        "same from a saved look. The looks that place their hands on purpose stay."
+      ]
+    },
+    {
+      "name": "A drop of soap on the snare, and at no other time",
+      "shard": "logic",
+      "run": "npm run soapdrop -- --node --owed=soap",
+      "why": [
+        "PLAN 57-21, owed: Soapy Mess, Mushy Mushy, Louche and Foam Light, each look's own",
+        "cord on the real hands. One drop of the Soap bottle a snare, none in silence, loud, on",
+        "the kick, on the hats or with Sound Drive at nothing, and in the picture. The lab",
+        "half, the same drop on the solver, is on the plate shard."
       ]
     },
     {
@@ -4671,7 +4694,7 @@
     {
       "name": "The rest of a bubble's air, owed until its builds",
       "shard": "lab8",
-      "run": "npm run bubbleair -- --owed=species,press",
+      "run": "npm run bubbleair -- --owed=press",
       "minutes": 6.1,
       "why": [
         "Written before the builds (PLAN.md 15g-8c, 15g-8e, 15g-8f, 15g-8g;",
@@ -6983,6 +7006,18 @@
         "beside the same plate with none. The liquid under the straw and the colour in",
         "its lee go the way it blows; across the dish and over the plate as a whole",
         "nothing goes anywhere; it stops when the air does; no colour is lost."
+      ]
+    },
+    {
+      "name": "A drop of soap sends the color round it outward",
+      "shard": "plate",
+      "run": "npm run soapdrop -- --owed=soap",
+      "timeout": 8,
+      "why": [
+        "PLAN 57-21: the snare's drop of soap, as the look's own cord lays it, on the real",
+        "solver beside the same drop of water. The ring round it runs outward farther than",
+        "water sends it, the ring across the dish stays, and the hole fills again. Until the",
+        "looks have the cord it lays a drop the size of Soap Film's, so the soap is held now."
       ]
     },
     {
@@ -10432,8 +10467,8 @@
         "PLAN 38h-16ap (scripts/bubblecaustic.mjs). Bubble Glow and Projector Focus draw",
         "where a bubble's bent light lands. A glow that is simply too bright looks better",
         "than a right one, so the pass's own target is counted in eleven circles round each",
-        "of three bubbles and held to a trace that shares no code with it: 0.001 of the",
-        "light off on the real lens (bar 0.01), 0.006 past real (bar 0.02), where the lens",
+        "of three bubbles and held to a trace that shares no code with it: 0.002 of the",
+        "light off on the real lens (bar 0.01), 0.009 past real (bar 0.02), where the lens",
         "focused the other way or dead on the bubble reads 0.022 and more. Then the picture:",
         "nothing changes at 0, the ring lifts at a half, the dye outside brightens at 1, and",
         "racking the focus changes a bubble. On main the pass is missing and six of its lines",
@@ -10472,15 +10507,16 @@
         "came through it. The film is now read from the ring of liquid round the bubble by",
         "Poisson's rule, and each side of the film must have the density that rule gives (bar",
         "0.03, where the flat mean misses by 0.36), with no seam across it (bar 0.02). And with",
-        "Bubble Glow up a ball smaller than the gap went black: its middle must keep half the",
-        "light it has with the dials at 0 (0.11 and 0.17 before, 0.79 and 0.71 now).",
-        "About 60 s on SwiftShader."
+        "Bubble Glow up a ball smaller than the gap went black. How much of its light its middle",
+        "should keep is traced through the lens (scripts/bubbletrace.mjs, shared with bubblespecks):",
+        "0.38 at 0.4 mm and 0.18 at 0.6, and the plate must keep four fifths of that, the owner's",
+        "choice of 2026-12-26 (0.45 and 0.21 now). About 60 s on SwiftShader."
       ]
     },
     {
       "name": "The back plate's dye shows through a bubble in the front one",
       "shard": "lab52",
-      "run": "npm run bubbleback -- --owed=stack,close",
+      "run": "npm run bubbleback",
       "minutes": 1,
       "timeout": 10,
       "why": [
@@ -10551,8 +10587,25 @@
         "narrower than the one the rest of the plate is lit by, which left an orange dot in the smallest",
         "and a hard white coin in the wide ones. Rays traced here through the lens and the bubble say what",
         "is right: ten balls within 10 levels of 255 of the traced colors and 14 over their worst sixth",
-        "(24 to 35 off before, 4 to 7 now), and three flat bubbles' light a tenth of the radius at a time (0.92 of the lamp in the",
-        "middle of a 2.4 mm one before, 0.37 traced, 0.38 now). The controls put the old faults back, together and apart."
+        "(24 to 35 off before, 4 to 7 now), and three flat bubbles' light a tenth of the radius at a",
+        "time (0.92 of the lamp in the middle of a 2.4 mm one before, 0.37 traced, 0.38 now).",
+        "The controls put the old faults back, together and apart."
+      ]
+    },
+    {
+      "name": "The rim of a small bubble shows the dye round it, not a ring of colored confetti",
+      "shard": "lab53",
+      "run": "npm run bubblewindow",
+      "minutes": 3,
+      "timeout": 12,
+      "why": [
+        "PLAN 38h-16db (scripts/bubblewindow.mjs). The outer quarter of a bubble narrower than the",
+        "gap read the dye 7 to hundreds of radii away, a different place for every pixel, so small",
+        "bubbles wore a ring of pixels in unrelated colors. Over smooth dye, eight balls in water and in",
+        "oil: from one pixel to the next round the rim the color changes 5 to 15 levels, 0.96 to 1.2 of what the",
+        "bare dye changes over the same stretch (at most 1.7), where the old line, drawn again here, changes",
+        "24 to 62. No line lands past the last one that Snell's law lets out of the dish, and the window",
+        "inside it is the same to the byte. About 2 minutes on SwiftShader."
       ]
     },
     {

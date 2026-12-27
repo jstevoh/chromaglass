@@ -225,9 +225,12 @@ fn dyeVeil(x: vec3f, n: vec3f) -> vec3f {
   where the trace is written out (PLAN 38h-16c). A ball floats against the
   upper glass, a diverging lens over the liquid under it, so each line lands
   further out than it went in and the dye beneath shows upright, squeezed.
+  Held at the last line that gets out of the dish (flat is half its bend): past
+  it the ray is trapped in the layer and lands nowhere (lib, PLAN 38h-16db).
 */
 fn ballSeen(s: f32, n: f32, ball: f32) -> f32 {
-  let ss = clamp(s, 0.0, (1.0 - 1e-4) / n);
+  let flat = 0.5 * asin(1.0 / n);
+  let ss = clamp(s, 0.0, sin(flat) / sqrt(n * n - 2.0 * n * cos(flat) + 1.0));
   let th = asin(ss);
   let ta = asin(n * ss);
   let e = min(2.0 * ta - th, 1.5707963);
