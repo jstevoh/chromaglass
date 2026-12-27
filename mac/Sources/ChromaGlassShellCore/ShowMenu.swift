@@ -164,7 +164,7 @@ public enum ShowMenu {
         } else {
             lines.append("OSC in: UDP port \(oscPort), \(oscMode == .local ? "from this Mac only" : "from anyone on the network") (/chromaglass/setting/<key>, /action/<name>, /preset/<id>)")
         }
-        lines.append("Every OSC address, with Resolume and TouchDesigner maps: github.com/jstevoh/chromaglass/blob/main/docs/osc.md")
+        lines.append("Every OSC address, with Resolume and TouchDesigner maps: chromaglass.art/help.html#osc")
         // The server refuses OSC and Art-Net below Pro (PLAN.md 34a-7a); the details
         // say so, rather than an open port that answers nothing.
         if !pro { lines.append("OSC in and Art-Net need a Pro licence: packets are ignored until one is in.") }

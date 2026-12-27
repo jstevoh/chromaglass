@@ -140,13 +140,23 @@ export async function untilMacDeployDone(what = 'this harness') {
 }
 
 /**
+ * Is this job on one of a Mac's `home` runners, the light ones that take what
+ * draws nothing once the repository is private (`macrunner-setup.sh --light`,
+ * which names them; docs/mac-runner.md)? Such a job neither spoils a drawing
+ * nor is spoiled by one, so it asks for no turn and gives none up. Asked before
+ * this, its first check would have looked for other work, found the film it was
+ * meant to run beside, waited two minutes and failed the part.
+ */
+export const isLight = (runner = process.env.RUNNER_NAME) => /-home\d$/.test(runner ?? '');
+
+/**
  * In a shard on the owner's Mac, before each check and after the last: is the
  * Mac still free of other work? `macbusy.sh --again` waits up to two minutes
  * for work begun mid-shard; still there, or there at all after a red check,
  * it writes why for the shard's last step and this answers false.
  */
 export function stayedFree(afterRed = false) {
-  if (process.env.RUNNER_ENVIRONMENT !== 'self-hosted') return true;
+  if (process.env.RUNNER_ENVIRONMENT !== 'self-hosted' || isLight()) return true;
   const r = spawnSync('bash', [join(import.meta.dirname, 'macbusy.sh'), '--again', ...(afterRed ? ['--after-red'] : []), '120'], { stdio: 'inherit' });
   return r.status === 0;
 }
@@ -220,6 +230,19 @@ function selftest() {
   const src = (f) => readFileSync(join(import.meta.dirname, f), 'utf8');
   ok(/export async function launchChromium[^]*?await untilMacDeployDone\(/.test(src('chromium.mjs')), 'launchChromium waits before it launches');
   ok(/await untilMacDeployDone\([^]*?electron\.launch\(/.test(src('desktop.mjs')), 'npm run desktop waits before its first launch');
+  ok(isLight('owner-mac-b-home1') && !isLight('owner-mac-b') && !isLight('owner-mac-2') && !isLight(''), 'a light runner is known by its name, and no drawing runner is taken for one');
+  {
+    // Through the function itself, with a `bash` that says it was asked: a
+    // light runner never asks, a drawing one does and takes its answer.
+    const bin = mkdtempSync(join(tmpdir(), 'macdeploy-b-'));
+    writeFileSync(join(bin, 'bash'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    const was = { PATH: process.env.PATH, RUNNER_ENVIRONMENT: process.env.RUNNER_ENVIRONMENT, RUNNER_NAME: process.env.RUNNER_NAME };
+    const ask = (env, name) => { Object.assign(process.env, { PATH: `${bin}:${was.PATH}`, RUNNER_ENVIRONMENT: env, RUNNER_NAME: name }); return stayedFree(); };
+    const said = [ask('self-hosted', 'owner-mac-b-home1'), ask('self-hosted', 'owner-mac-b'), ask('github-hosted', 'GitHub Actions 3')];
+    for (const [k, v] of Object.entries(was)) if (v == null) delete process.env[k]; else process.env[k] = v;
+    rmSync(bin, { recursive: true, force: true });
+    ok(said.join() === 'true,false,true', `on a Mac busy drawing, a light runner's checks go on, a drawing runner's stop, and GitHub's never ask (${said.join(', ')})`);
+  }
   ok(/stayedFree\(/.test(src('checks.mjs')), 'a shard looks again between its checks (scripts/checks.mjs)');
   console.log(`${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

@@ -22,6 +22,7 @@ import { type CarryReading } from '../lib/carryWatch';
 import { type FluidSimulation } from './fluidSimulation';
 import type { BeadField } from '../lib/beads';
 import type { LookBuildSettings } from '../lib/lookBuild';
+import type { LogoArt } from '../lib/logoMelt';
 
 /*
   How wide a tool lays the bottle: its own reach, but never wider than the
@@ -223,7 +224,7 @@ export interface FrameView {
   filmLevel: number;
   filmGain: number;
   /** The mark laid over the finished frame, and the film projected through it. */
-  mark: { source: CanvasImageSource; aspect: number; dirty: boolean } | null;
+  mark: (LogoArt & { dirty: boolean }) | null;
   film: { video: HTMLVideoElement | null; kind: 'none' | 'file' | 'camera' | 'window'; stream: MediaStream | null; url: string | null; frame?: FilmFrame | null };
   /**
    * What the plate hears this frame: the pitch class and brightness from the

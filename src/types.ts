@@ -2,7 +2,9 @@ import { VIDEO_SIGNAL_DEFAULTS, type VideoSignalSettings } from './typesVideo.ts
 import type { SceneMapping } from './typesCord.ts';
 import { CUT_DEFAULTS, type CutSettings } from './lib/cutGels.ts';
 import { SLIT_DEFAULTS, type SlitSettings } from './lib/slitScan.ts';
+import { FILM_DIAL_DEFAULTS, type FilmDialSettings } from './lib/filmDials.ts';
 import { BUBBLE_DIAL_DEFAULTS, type BubbleDialSettings } from './lib/bubbleDials.ts';
+import { SOAP_FILM_DIAL_DEFAULTS, type SoapFilmDialSettings } from './lib/soapFilmDials.ts';
 import { LOOK_BUILD_DEFAULTS, type LookBuildSettings } from './lib/lookBuild.ts';
 
 export const BLEND_MODES = ['screen', 'lighter', 'exclusion', 'multiply', 'overlay', 'filter'] as const;
@@ -292,7 +294,7 @@ export type CordMaster = 'audioImpact' | 'kickBloom';
  * it. Absent on every other cord.
  */
 /** The music's hands, by what each did (lib/musicCords.ts); the list is what a file may name. */
-export const MUSIC_ROLES = ['pulse', 'heat', 'press', 'bloom', 'stream', 'swell', 'bottle', 'dose'] as const;
+export const MUSIC_ROLES = ['pulse', 'heat', 'press', 'bloom', 'stream', 'swell', 'bottle', 'dose', 'spin'] as const;
 export type MusicRole = typeof MUSIC_ROLES[number];
 
 /**
@@ -305,7 +307,7 @@ export type CordMode = 'follow' | 'gate';
 export type { SceneMapping } from './typesCord.ts';
 
 /** With Cut Gels', the slit-scan camera's (lib/cutGels.ts, lib/slitScan.ts, PLAN 59-20) and the video signal's, each kept beside what it shapes. */
-export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSignalSettings, LookBuildSettings, BubbleDialSettings {
+export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSignalSettings, LookBuildSettings, BubbleDialSettings, FilmDialSettings, SoapFilmDialSettings {
   // Sound Settings
   sensitivity: number;
   bassBoost: number;
@@ -614,14 +616,6 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
     plate. 0 is the plate as it was: one dye, blending across every edge.
   */
   oilBodies: number;
-  /**
-    Film Hold: the water film between two drops of oil pushes back as it
-    thins (the disjoining pressure soap gives a film), so drops crowd edge to
-    edge and sit inside one another without merging, until something presses
-    harder than the film holds. Needs Oil Tension. 0 is the plate as it was:
-    two drops merge the moment their edges meet.
-  */
-  filmHold: number;
   /**
     Oil Weight (PLAN 27f-9c): the oil's density against the water when cold,
     −1 to 1. Below 0 it is lighter and floats up a standing plate (−0.05 is
@@ -960,7 +954,7 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   /** The projector's focal plane across the gap (PLAN 18e): 0.5 is sharp in-focus, defocus shifts Becke lines. */
   projectorFocus?: number;
   lacing: number;             // pale filaments along a colour boundary, width set by the strain across it
-  bubbles: number;            // trapped-air bubbles: how many the plate carries (0 = none; a few go a long way); they leave by the rim and merges, never a clock
+  bubbles: number;            // trapped-air bubbles: how many the plate carries (0 none; to 0.3 a few tiny, sim/lookAir.ts); they leave by the rim and merges, never a clock
   /** How fast trapped air dissolves into the liquid (PLAN 38b-2): 0 is nature's rate, nil on a show's clock; up, Henry's law with air's diffusivity scaled 1e6 to 1e11 times, very gentle to very extreme, the small bubbles melting first (lib/bubbles.ts meltFactor). */
   bubbleMelt?: number;
   plateRock: number;          // a hand tips the dish on the one and three, the heavier colour running downhill each way (lib/plateRock.ts)
@@ -1018,14 +1012,14 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    */
   deskBrightness: number;
   fingering: number;          // a press lifts into radial fingers (Saffman–Taylor, the unstable stroke); the press itself stays round (lib/squish.ts)
-  beads: number;              // oil beads: hundreds of small dark-rimmed droplets riding the flow
+  beads: number;              // oil beads: small drops of oil riding the flow
   /*
     How far the beads go from dark-rimmed rings to drops (PLAN.md batch 3):
     each its own colour from the look's palette, a lens over what is under it
     (no highlight: a plate lit from beneath shows transmitted light), walls
     pressed flat where drops crowd, droplets round the big ones, and a drop
-    that swallowed a smaller one still showing it. 0 is the rings exactly as they
-    were, so every look made before this is the same picture.
+    that swallowed a smaller one still showing it. 0 is clear oil: the projector
+    draws only its dark edge, an empty circle.
   */
   beadDrops: number;
   dishSpread: number;         // each layer its own dish, spread apart like three projectors on one screen
@@ -1182,8 +1176,6 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   soapFilmRate: number;       // the film's seconds per show second: how fast it drains, swirls and is drawn again (32d)
   soapFilmAngle: number;      // degrees from straight on that the film is seen at: every band moves to a thicker film (32d)
   soapFilmTilt: number;       // the frame's tilt from flat, degrees: 90 hangs it (gravity along the film is g sin of it, 32h)
-  soapFilmLamp: number;       // the lamp on the film, in times the plate's own light: 1 is the film in the plate's light alone; past it the iris closes for the film and the plate behind dims (soapLampGains, 59-50)
-  soapFilmThin: number;       // nanometres thinner the film is drawn, 0 to 300: the first, strongest orders of colour in place of the pale high ones (freshFilm, 59-50)
   glow: number;               // the water's bioluminescence, 0 (off) to 2: blue light where a stroke shears it past a threshold, tiring as it is spent (PLAN 48c)
   glowShear: number;          // the shear stress threshold, in millipascals (0.03 Pa = 30/s in seawater): lower and a gentle stir lights, higher and only a hard stroke does, and thicker liquids stress more (48c, 48c-2)
   glowRecharge: number;       // seconds the organisms take to refill their light once they have flashed (48c)
@@ -1259,6 +1251,8 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   macroDepth: number;         // the closeup camera's depth of field (it was also a drawn dome shading, contact shadow and paper grain until PLAN 38u-2)
   /** The dye finer than the grid in the closeup: carried over the frame without diffusion and added as detail below a cell (PLAN 47a-1, gpu/fineDye.ts), 0–1; 0 is the grid magnified. */
   macroFine: number;
+  /** Fine Edges (PLAN 47a-3): how far the closeup's fine dye is born with its edges sharp, where the grid holds them soft (`sharpRead` and `edgeDial`, gpu/wgsl/fineDye.ts), 0–1: to a half the near reach and only plain edges, to 1 the far reach and soft rims too; 0 is the grid's own soft edge, and it does nothing with Fine Detail at 0. */
+  macroEdge: number;
   /** The azimuth of the close-up ferrofluid drop's key light in degrees around the plate from upper left (0 keeps today's fixed corner key unchanged). */
   dropLight: number;
   macroRelief: number;        // depth up close: the camera focused past the liquid (a shadowgraph of its curvature), and each cell's wall bending the light from beneath out of the lens (PLAN 38h-2)
@@ -1318,7 +1312,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   feedbackGlassTurn: 0,
   feedbackEdge: 0,
   ...VIDEO_SIGNAL_DEFAULTS,  // off (typesVideo.ts)
-  ...BUBBLE_DIAL_DEFAULTS,   // off (lib/bubbleDials.ts)
+  ...FILM_DIAL_DEFAULTS,     // off (lib/filmDials.ts)
+  ...BUBBLE_DIAL_DEFAULTS,   // lib/bubbleDials.ts
   ...LOOK_BUILD_DEFAULTS,    // the look's own (lib/lookBuild.ts)
   /*
     Keep, until the boundary can be trusted. This was 'preset', and the owner
@@ -1383,7 +1378,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
     square of the distance from the middle, h(r) = h0 + r²/2·(1/R_t − 1/R_b)
     (PLAN 42a), and the shop's glasses are never one radius: a top glass a
     little flatter than the bottom one leaves the liquid pooled in the middle
-    and the two glasses nearly touching at the rim. `gapRest` already draws
+    and the two glasses nearly touching at the rim. `squeezeUpdate` already draws
     that r², so the shape needs no new code, only a real amount of it.
 
     Why 0.5. The gap moves GAP_REST·curve either side of the cover's mean,
@@ -1610,8 +1605,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   soapFilmRate: 1,
   soapFilmAngle: 0,
   soapFilmTilt: 90,
-  soapFilmLamp: 1,          // no lamp of its own: the film every look was made with
-  soapFilmThin: 0,          // drawn at its full thickness
+  ...SOAP_FILM_DIAL_DEFAULTS, // no lamp, no stretch, full thickness (lib/soapFilmDials.ts)
   glow: 0,                  // the water is dark: every look but the ones that glow
   glowShear: 30,
   glowRecharge: 8,
@@ -1703,10 +1697,12 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   // dish of it, which is hundreds of small dark-rimmed droplets — but this sat
   // at zero, so thirty of the thirty-two presets had none and the only hard
   // edges on those plates were the ones the dye happened to make. Low enough
-  // that a preset which wants a clean wash still reads as one; Fillmore asks
-  // for 0.8 when it wants a field of them.
-  beads: 0.18,
-  beadDrops: 0,             // rings: the look every preset was made with
+  // that a preset which wants a clean wash still reads as one. Was 0.18 of
+  // clear oil; see beadDrops.
+  beads: 0.08,
+  // Dyed, as a show's oil is. Clear drops read as empty circles (38h-16bq);
+  // dye gives them a body, so amounts are 0.45 of what they were.
+  beadDrops: 1,
   dishSpread: 0,
   cells: 0,
   markMix: 1,
@@ -1754,6 +1750,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   macroRelief: 0.7,
   dropLight: 0,              // keeps the upper-left corner key untouched until a hand turns it (PLAN 29f)
   macroFine: 1,              // the owner asked for the closeup's fine detail (2026-11-13); 0 is the closeup before it
+  macroEdge: 0,              // the fine dye born with the grid's own soft edge, as it always was (PLAN 47a-3)
   sceneDrive: 0,            // the room does nothing to the plate until it is asked to
   sceneHands: 0,
   sceneImpact: 0.5,         // the depth room patches are read at once any are added

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Palette, Microscope, Film, Clapperboard, Lightbulb, Aperture } from 'lucide-react';
 import { VisualizerSettings, STOCK_TYPES } from '../../types';
 import { groupOf } from '../../lib/settingsMap';
+import { BUBBLE_DIAL_DEFAULTS } from '../../lib/bubbleDials';
 import { settingDisabledReason } from '../../lib/settingGate';
 import { physicalLight } from '../../lib/lightModel';
 import { RAY_LAMP_DEFAULT, raysLamp, raysTier } from '../../lib/rays';
@@ -75,6 +76,24 @@ export const LookSection = ({ c }: { c: SectionCtx }) => {
           step={0.05}
           onChange={(v: number) => onUpdate({ projectorFocus: v })}
           settingKey="projectorFocus"
+        />
+        <Slider
+          label="Bubble Glow"
+          value={settings.bubbleGlow ?? BUBBLE_DIAL_DEFAULTS.bubbleGlow}
+          min={0}
+          max={1.0}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ bubbleGlow: v })}
+          settingKey="bubbleGlow"
+        />
+        <Slider
+          label="Bubble Tint"
+          value={settings.bubbleTint ?? BUBBLE_DIAL_DEFAULTS.bubbleTint}
+          min={0}
+          max={1.0}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ bubbleTint: v })}
+          settingKey="bubbleTint"
         />
         <Slider
           label="Dye Index Boost"
@@ -256,7 +275,7 @@ export const ShowSection = ({ c }: { c: SectionCtx }) => {
           value={settings.beads ?? 0}
           min={0}
           max={1.0}
-          step={0.05}
+          step={0.01}
           onChange={(v: number) => onUpdate({ beads: v })}
           settingKey="beads"
         />
@@ -271,7 +290,7 @@ export const ShowSection = ({ c }: { c: SectionCtx }) => {
           settingKey="beadDrops"
         />
         <Info>
-          Drops turns the oil beads from dark-rimmed rings into drops of colour: each takes a dye from the look, is a lens over the liquid under it, presses flat against its neighbours, gathers a ring of droplets, and keeps a smaller drop it swallowed visible inside it.
+          Drops is how much dye the oil beads carry. At 0 they are clear oil, which a projector shows as empty dark rings; dyed, each takes a dye from the look, is a lens over the liquid under it, presses flat against its neighbours, gathers a ring of droplets, and keeps a smaller drop it swallowed visible inside it.
         </Info>
         <Slider
           label="Plate Cells"
@@ -987,6 +1006,15 @@ export const MacroSection = ({ c }: { c: SectionCtx }) => {
               step={0.05}
               onChange={(v: number) => onUpdate({ macroFine: v })}
           settingKey="macroFine"
+        />
+            <Slider
+              label="Fine Edges"
+              value={settings.macroEdge ?? 0}
+              min={0}
+              max={1}
+              step={0.05}
+              onChange={(v: number) => onUpdate({ macroEdge: v })}
+          settingKey="macroEdge"
         />
           </>
         )}

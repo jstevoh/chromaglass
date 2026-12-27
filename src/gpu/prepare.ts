@@ -71,7 +71,6 @@ import { WebGPUOutput } from './output';
 import { PICTURE_FORMAT, WebGPUPostChain } from './post';
 import { PipelineCache, type BuildTimes, type Prep } from './kit';
 import { RGBA32, VEL } from './fluid/constants';
-import { CAP_BUILDS } from './fluid/behind';
 import { FILM_BUILDS } from './fluid/filmDrain';
 import { movesFirst } from './fluid/move';
 import { kernel } from './wgsl/fluid';
@@ -537,7 +536,7 @@ export function startLaterPrepare(device: GPUDevice): void {
 
 /**
  * Thin-gap air-carry kernels (`bodyAdvectSubAir`, `bodyAdvectPairSubAir`,
- * `bodyAdvectThinAir`, `airShed`, `mixAdvectSubAir`) triggered when boil steam or bubbles turn
+ * `bodyAdvectThinAir`, `mixAdvectSubAir`) triggered when boil steam or bubbles turn
  * `airCarry` on, built behind the show in the `fluid` cache scope.
  */
 function prepareAirCarry(device: GPUDevice, opts: { float32Filterable: boolean }, open: Opening): Prep[] {
@@ -547,7 +546,6 @@ function prepareAirCarry(device: GPUDevice, opts: { float32Filterable: boolean }
   const out: Prep[] = [];
   for (const f of [...new Set([dye, VEL, RGBA32])]) {
     out.push(cache.computePrep(`bodyAdvectSubAir:${f}`, kernel('bodyAdvectSubAir', f), true));
-    out.push(cache.computePrep(`airShed:${f}`, kernel('airShed', f), true));
   }
   out.push(cache.computePrep(`bodyAdvectPairSubAir:${dye}`, kernel('bodyAdvectPairSubAir', dye), true));
   // The oil's mix taking the air (PLAN 15g-8e, 38h-19c), on a look that carries the mix.
@@ -594,11 +592,9 @@ function startsFirst(key: string): boolean {
  * Film Hold's four, ahead of even those (`FILM_BUILDS`, fluid/filmDrain.ts,
  * which has the measure): two drops of oil that run together before their
  * film can hold them do not come apart again, so every step without it can
- * leave a mark that a late levelling or slump does not. The oil's own pull at
- * its faces goes with them (`CAP_BUILDS`, fluid/behind.ts): the film pushes
- * against that pull.
+ * leave a mark that a late levelling or slump does not.
  */
-const HOLDS_FIRST = new Set([...FILM_BUILDS, ...CAP_BUILDS].map(([name]) => `fluid/${name}`));
+const HOLDS_FIRST = new Set(FILM_BUILDS.map(([name]) => `fluid/${name}`));
 const holdsFirst = (key: string): boolean => HOLDS_FIRST.has(key);
 
 /**

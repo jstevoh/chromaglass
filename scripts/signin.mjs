@@ -148,8 +148,14 @@ const EMAIL = 'check@example.com';
 const LIC_PORT = port(5283);
 // The hosted page the Mac app's browser tab goes through (23.17f-4): live it is
 // the site at its auth domain, a different origin from the app's own server, so
-// here the same build is served a second time on a port of its own.
+// here it is a build and a port of its own. The build is made with Vite's base at
+// /latest/, as the deploy makes Latest. The root's build served under /latest/ was not
+// the same thing: in it the page's own address reads as /latest/, never as `/`, so
+// main.tsx's rule that `/` shows the webpage never ran. Every line here was green on
+// 2026-12-25 while the live page drew the webpage and sent nobody to Google.
 const HOSTED_PORT = port(5284);
+const HOSTED_BASE = '/latest/';
+const HOSTED_DIST = resolve(process.env.SIGNIN_HOSTED_DIST ?? 'dist-signin-hosted');
 const FIREBASE_ENV = {
   VITE_FIREBASE_API_KEY: 'demo-key',
   VITE_FIREBASE_AUTH_DOMAIN: `${PROJECT}.firebaseapp.com`,
@@ -158,21 +164,22 @@ const FIREBASE_ENV = {
   VITE_FIREBASE_AUTH_EMULATOR: EMU,
   // The licence Worker (14): the hosted site's build has its address too (deploy.yml).
   VITE_FIREBASE_LICENSES_URL: `http://127.0.0.1:${LIC_PORT}`,
-  VITE_SIGN_IN_PAGE: `http://127.0.0.1:${HOSTED_PORT}/latest/`,
+  VITE_SIGN_IN_PAGE: `http://127.0.0.1:${HOSTED_PORT}${HOSTED_BASE}`,
 };
 
 // ── the two builds ──────────────────────────────────────────────────────────
 // Each variable is set or removed explicitly: a developer's shell or a .env
 // carrying a real config must not turn the "off" build on.
-function build(outDir, on) {
+function build(outDir, on, base = '/') {
   if (process.env.SIGNIN_SKIP_BUILD) return;
   const env = { ...process.env };
   for (const k of Object.keys(FIREBASE_ENV)) delete env[k];
   if (on) Object.assign(env, FIREBASE_ENV);
-  execSync(`npx vite build --outDir ${outDir} --emptyOutDir`, { env, stdio: ['ignore', 'ignore', 'inherit'] });
+  execSync(`npx vite build --base ${base} --outDir ${outDir} --emptyOutDir`, { env, stdio: ['ignore', 'ignore', 'inherit'] });
 }
 build(OFF_DIST, false);
 build(ON_DIST, true);
+build(HOSTED_DIST, true, HOSTED_BASE);
 
 function jsFiles(dir) {
   const out = [];
@@ -218,14 +225,16 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 // mounts it, with the show server's own rule for who is the laptop
 // (server/laptop.js, imported, not copied).
 const handoff = createSignInHandoff();
-function serve(dist, port) {
+function serve(dist, port, base = '/') {
   const server = createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
     if (url.pathname === SIGNIN_HANDOFF_PATH) {
       void handoff.handleRequest(req, res, url, isLaptop(req));
       return;
     }
-    const path = decodeURIComponent(url.pathname);
+    // A build with a base is answered only under it, as Hosting answers Latest.
+    if (!url.pathname.startsWith(base)) { res.writeHead(404).end(); return; }
+    const path = decodeURIComponent(url.pathname.slice(base.length - 1));
     let file = join(dist, path);
     if (!file.startsWith(dist) || !existsSync(file) || statSync(file).isDirectory()) file = join(dist, 'index.html');
     res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
@@ -258,6 +267,13 @@ async function fileProKey(email) {
   licKV.set(`keys:${email}`, JSON.stringify([{ id: 'check-pro-1', tier: 'pro', email, token, issuedAt: now, maxMachines: 2, revoked: false }]));
 }
 const LICENSE_PUBLIC_INIT = `window.__cgTestLicensePublicKey = ${JSON.stringify(licPublic)};`;
+/**
+ * What the app's own server tells a browser tab, said on that server's pages and on no
+ * other. It was said on every page the tab opened, the hosted one with them, and a page
+ * that asks for a paid key never shows the webpage: so 25 and 25b went through a hosted
+ * page no real browser has, and passed on the build whose live page stopped there.
+ */
+const onAppServer = (js) => `if (location.origin === 'http://127.0.0.1:${ON_PORT}') { ${js} }`;
 function serveWorker(port) {
   const server = createServer(async (req, res) => {
     const chunks = [];
@@ -431,7 +447,7 @@ try {
   check('2. the entry and what it preloads carry no Firebase, and grow at most ' + ENTRY_GROWTH_MAX + ' B gzipped', onEntry && !frontFirebase.length && growth <= ENTRY_GROWTH_MAX, `${onFront.length} files up front, grew ${growth} B gzipped${frontFirebase.length ? '; Firebase in ' + frontFirebase.map((f) => f.slice(ON_DIST.length)).join(', ') : ''}`);
 
   if (!(await emuReady())) throw new Error('the Firebase Auth emulator did not start');
-  servers.push(await serve(ON_DIST, ON_PORT), await serve(OFF_DIST, OFF_PORT), await serve(ON_DIST, HOSTED_PORT), await serveWorker(LIC_PORT));
+  servers.push(await serve(ON_DIST, ON_PORT), await serve(OFF_DIST, OFF_PORT), await serve(HOSTED_DIST, HOSTED_PORT, HOSTED_BASE), await serveWorker(LIC_PORT));
   // `?debug` is what makes the App hang its harness hooks on window
   // (App.tsx), `chromaglassSettings` among them: the sign of the App being up.
   const ORIGIN = `http://127.0.0.1:${ON_PORT}/`;
@@ -1190,8 +1206,8 @@ try {
       // 2026-11-10) and still offer the sign-in.
       const heldKey = await signLicenseKey({ id: 'check-pro-1', tier: 'pro', email: E, issuedAt: Date.now() }, licEnv.LICENSE_PRIVATE_KEY);
       const brCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-      await brCtx.addInitScript(LICENSE_PUBLIC_INIT + 'window.__CHROMAGLASS_NATIVE__ = { requireSignIn: true };' +
-        `try { localStorage.setItem('chromaglass:license-key', ${JSON.stringify(heldKey)}); } catch {}`);
+      await brCtx.addInitScript(LICENSE_PUBLIC_INIT + onAppServer('window.__CHROMAGLASS_NATIVE__ = { requireSignIn: true };' +
+        `try { localStorage.setItem('chromaglass:license-key', ${JSON.stringify(heldKey)}); } catch {}`));
       // And then the tab does not stay in front of the app (PLAN.md 23.17f-3; the
       // owner, 2026-11-11: "it should just close the login window and go back
       // to the app"): it waits for the window to take the sign-in, says "Done",
@@ -1271,7 +1287,7 @@ try {
       if (offered) await a.click('[data-cg-account] [data-cg-signin-provider="google.com"]').catch(() => {});
       const openedUrl = await waitFor(() => a.evaluate(() => window.__cgOpened ?? null).catch(() => null), 5000).then(() => a.evaluate(() => window.__cgOpened ?? null).catch(() => null));
       const brCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-      await brCtx.addInitScript(LICENSE_PUBLIC_INIT + 'window.__CHROMAGLASS_NATIVE__ = { requireSignIn: true };' + held);
+      await brCtx.addInitScript(LICENSE_PUBLIC_INIT + onAppServer('window.__CHROMAGLASS_NATIVE__ = { requireSignIn: true };' + held));
       // The tab's person thinks better of it once here (Back, then "Try Google again").
       const met = openedUrl ? await browserTab(brCtx, openedUrl, E, { back: true }) : null;
       const { took = null, closed: tabClosed = false, show: tabShow = false, stopped = null } = met ?? {};
@@ -1307,7 +1323,7 @@ try {
         const p = await ctx.newPage();
         const went = [];
         p.on('framenavigated', (f) => { if (f === p.mainFrame()) went.push(f.url()); });
-        // At the address the app itself opens: the site's own `/` is the webpage for every visit (6b).
+        // At the address the app itself opens, on a build made for that address.
         await p.goto(`${FIREBASE_ENV.VITE_SIGN_IN_PAGE}?signInFor=mac&${q}`).catch(() => {});
         const page = await p.waitForSelector('[data-cg-hosted-sign-in="none"]', { timeout: yes ? 4000 : 15_000 }).then(() => 'refused', () => 'not refused');
         const left = await waitFor(() => went.some((u) => u.includes('/emulator/auth/handler')), yes ? 20_000 : 1500);
@@ -1316,6 +1332,32 @@ try {
       }
       check('26. the page the Mac app\'s sign-in passes through takes only an address on this Mac to answer to: another site\'s, one dressed as this Mac\'s, and an ask with no key are refused before Google is opened',
         said.every((r) => r[1]), said.map((r) => r[2]).join('; '));
+    }
+
+    // ── 27: the page a TV sends its owner to opens in both channels ───────
+    // `/?tvlink` is where a TV's screen tells a person to type its code
+    // (12-tv-signin). It is not the show, so no rule about the show's front
+    // page is for it, but `npm run tvlink` mounts the page by itself and never
+    // comes through main.tsx: on 2026-12-25 both live channels drew the webpage
+    // there instead, and nothing was red. The bare address is the other half,
+    // or a build with no webpage at all would pass.
+    {
+      const seen = [];
+      for (const [channel, root] of [['Stable', ORIGIN], ['Latest', FIREBASE_ENV.VITE_SIGN_IN_PAGE]]) {
+        for (const [q, want] of [['?tvlink', 'tv'], ['?tvlink=BDKMQXTZ', 'tv'], ['', 'webpage']]) {
+          const c = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+          await c.addInitScript(WATCH);
+          const p = await c.newPage();
+          await p.goto(root + q);
+          const read = () => p.evaluate(() => (window.__cgLandingSeen ? 'webpage' : document.querySelector('[data-cg-tvlink]') ? 'tv' : 'neither'));
+          await waitFor(async () => (await read()) !== 'neither', 20_000);
+          // A webpage that comes up over the TV's page a moment later counts too.
+          await p.waitForTimeout(1500);
+          seen.push({ ok: (await read()) === want, said: `${channel} /${q} ${await read()}` });
+          await c.close();
+        }
+      }
+      check('27. the page a TV sends its owner to (/?tvlink) opens, with a code in the address or without, in both channels, and the bare address is still the webpage', seen.every((s) => s.ok), seen.map((s) => s.said).join('; '));
     }
   }
 } catch (e) {

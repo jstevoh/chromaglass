@@ -40,6 +40,8 @@
     9. Both dials at the top, a crowded dish in a flow: every number finite,
        every bubble on the plate, none faster than the liquid could be shoved
        aside.
+   9c. A crowd of 128 with both dials at 0.8 gathers in one raft, and none of
+       it is crushed into another, lying still or stirred.
    10. The app's own frame (`stepPlateBubbles`) hands over the settings, the
        dish's curve and the plate's warmth: drop any and a line here is red.
    11. It can be seen: at nature's own setting a 4 mm bubble halfway out
@@ -442,6 +444,83 @@ const lengthOf = (f) => Math.sqrt(f.liquidSigma / (860 * 9.81));
   check('a bubble emptied at the open rim while it is blown leaves the others alone',
     [wide, close].every((r) => r.empty > 0 && r.stalled === 0 && r.lost === 0 && r.there),
     [wide, close].map((r, i) => `${i ? 'close together' : 'spread out'}: ${r.empty} steps held an empty bubble, the whole one stalled on ${r.stalled}, a place was not a number on ${r.lost} of 600`).join('; '));
+}
+
+// ── 9c. A crowd in one raft ──────────────────────────────────────────────
+/*
+  Filmed on the plate with 128 bubbles and both dials at 0.8: nearly all joined
+  one raft, its middle was crushed until bubbles lay four cells inside each
+  other, it shook, and the colour round it washed out. The largest raft any
+  line above has is seven, and seven settle whatever the solve does: a push has
+  to pass from the rim to the middle one contact a pass, so it is the width of
+  the raft that asks for the passes.
+
+  Real bubbles in a raft press flat against each other a little, no more. So
+  once it has gathered: no pair further into each other than a fiftieth of the
+  smaller one's radius, on any step rather than at the end, since an overlap
+  that comes and goes is caught out between. The same crowd is then stirred,
+  since a raft that only holds while nothing touches it is not much of a raft.
+
+  The shaking is not read here. The crushed raft of the old solve trembled no
+  more than the sound one does on this bench (0.004 cells a second against
+  0.023), so a line for it would have passed on the fault: what shook on the
+  film was the crush and the plate's own flow together, and only the crush is
+  this file's.
+
+  It runs on the film's own 512 cells and not this file's 192. A force moves a
+  bubble a set distance on the dish in a step, which on the finer grid is more
+  cells, so the push has more to undo.
+
+  The controls: the crowd did gather (its largest raft is over a hundred), all
+  of them are still there, so none was got rid of by merging, and the same
+  crowd with the dials at 0 has no raft to crush.
+*/
+{
+  const crowd = (dial, flow) => {
+    const cells = 512, cell = 0.2 / cells, mid = cells / 2;
+    const f = new BubbleField(cells, makeRng(7, 'crowd'));
+    f.liquid({ bubbleDrift: dial, bubbleRaft: dial });
+    f.gapCurve = 0.5;
+    let seed = 7;
+    const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    while (f.bubbles.length < 128) {
+      const turn = 2 * Math.PI * random(), out = 0.42 * cells * Math.sqrt(random()), r = (1 + 3 * random()) * 1e-3 / cell;
+      const x = mid + out * Math.cos(turn), y = mid + out * Math.sin(turn);
+      if (!f.bubbles.every((b) => Math.hypot(b.x - x, b.y - y) > b.r + r + 0.3)) continue;
+      f.spawn(x, y, 2, 1, 0);
+      Object.assign(f.bubbles.at(-1), { x, y, r, inject: 0 });
+    }
+    run(f, 20, DT, flow);
+    let worst = 0, deepest = 0;
+    for (let k = 0; k < 600; k++) {
+      f.step(DT, flow, 0, 0, 0);
+      let pairs = 0;
+      f.bubbles.forEach((b, i) => f.bubbles.slice(i + 1).forEach((c) => {
+        const into = b.r + c.r - Math.hypot(b.x - c.x, b.y - c.y), least = Math.min(b.r, c.r);
+        if (into > 0.02 * least) pairs++;
+        deepest = Math.max(deepest, into / least);
+      }));
+      worst = Math.max(worst, pairs);
+    }
+    // The largest set that touch, one to the next.
+    const left = new Set(f.bubbles);
+    let raft = 0;
+    for (const first of f.bubbles) {
+      if (!left.delete(first)) continue;
+      const found = [first];
+      for (const b of found) for (const c of left) if (Math.hypot(b.x - c.x, b.y - c.y) < b.r + c.r + 0.1) { left.delete(c); found.push(c); }
+      raft = Math.max(raft, found.length);
+    }
+    return { worst, deepest, raft, there: f.bubbles.length };
+  };
+  const stir = (x, y) => [(256 - y) * 7e-5, (x - 256) * 7e-5];
+  const said = (c) => `raft of ${c.raft}, ${c.worst} pairs overlap at worst, the deepest ${(100 * c.deepest).toFixed(1)}% of a radius`;
+  const quiet = crowd(0.8, still), stirred = crowd(0.8, stir), loose = crowd(0, still);
+  for (const [name, c] of [['lying still', quiet], ['stirred', stirred]]) {
+    check(`128 bubbles in one raft, ${name}: none crushed into another`,
+      c.raft > 100 && c.there === 128 && c.worst === 0, said(c));
+  }
+  check('  and with the dials at 0 the same crowd has no such raft', loose.raft < 30 && loose.there === 128 && loose.worst === 0, said(loose));
 }
 
 // ── 10. The app's own frame ────────────────────────────────────────────────

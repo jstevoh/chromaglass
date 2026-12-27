@@ -56,7 +56,7 @@ import { type SimulatedMusic } from './lib/simulatedMusic';
 import { useWakeLock } from './hooks/useWakeLock';
 import type { MidiAction, MidiMap } from './lib/midi';
 import { useUserPresets, asPreset } from './hooks/useUserPresets';
-import { downloadText, extrasOf, parsePresetFile, sequenceFileName, serializeSequence, isUserPresetId, type UserPreset } from './lib/userPresets';
+import { downloadText, extrasOf, sequenceFileName, serializeSequence, isUserPresetId, type UserPreset } from './lib/userPresets';
 import type { ShowSequence } from './lib/sequencer';
 import { sameSong, songRefFromTrack, songLabel, type SongRef } from './lib/songRef';
 import { useShowSequencer } from './hooks/useShowSequencer';
@@ -1874,7 +1874,7 @@ export default function App() {
       onStop={songRuntime.stop}
       onOpenSequences={() => { setShowSongs(false); setShowSequencer(true); }}
       exportShows={() => { const used = savedLooksUsed(songShows); return showsFile(songShows, userPresets.presets.filter(p => used.has(p.id))); }}
-      onImportLooks={(looks) => { for (const raw of looks) { try { userPresets.upsert(parsePresetFile(JSON.stringify(raw))); } catch { /* not a look: skipped */ } } }}
+      onImportLooks={(looks) => looks.forEach(userPresets.upsert)}
       embed={embed}
       onClose={() => setShowSongs(false)}
     />
@@ -2432,8 +2432,7 @@ export default function App() {
             onLampGround={dh.handlers.onLampGround}
             twoProjectors={settings.twoProjectors ?? 0}
             onTwoProjectors={dh.handlers.onTwoProjectors}
-            projectorFocus={settings.projectorFocus ?? 0.5}
-            onProjectorFocus={dh.handlers.onProjectorFocus}
+            {...dh.phoneFocus}
             film={dh.phoneFilm}
             onFilm={dh.handlers.onSetting}
             slosh={settings.slosh ?? 0}

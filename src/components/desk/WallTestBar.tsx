@@ -1,6 +1,7 @@
 import { memo, useCallback } from 'react';
 import { askProjector, useProjectorNow } from '../../app/projectorNow';
 import { setLiveStandby } from '../../lib/liveShow';
+import { standbyWanted } from '../../lib/liveStandby';
 import { useStandby } from '../../hooks/useStandby';
 import { Button, Segmented } from '../ui';
 
@@ -36,7 +37,22 @@ export const WallTestBar = memo(function WallTestBar() {
   }, []);
 
   return (
-    <>
+    /*
+     * Tighter horizontal padding below 1440 px (PLAN 54r-0c-2d). Adding Stand
+     * by (54r-0c-2) left four px-4 controls in WallTestBar (Live, Test
+     * pattern, Identify, Stand by): 128 px of horizontal padding pushed
+     * Setup's plate-show-group past the 550 px plate width at 1280×800, so
+     * Blackout wrapped onto a second row and dropped the plate 36 px below
+     * Perform and Sequence (356,222 550×234 vs 356,186 550×270 in
+     * layoutDock.mjs). px-1.5 matches Segmented's compact padding and keeps
+     * all three tabs' Record and Blackout boxes untouched (55-40); below
+     * 1440 px it saves 80 px (about 41–50 px spare idle, and room for "Back
+     * to show" when Stand by is pressed). At 1440 px and wider the plate has
+     * room to relax back to px-3. `display: contents` keeps the buttons as
+     * direct flex items of plate-show-group, and whitespace-nowrap prevents
+     * any label from wrapping vertically inside its 32 px button.
+     */
+    <span className="contents [&_button]:whitespace-nowrap [&_button]:px-1.5 min-[1440px]:[&_button]:px-3">
       <Segmented
         value={pattern ? 'test' : 'live'}
         options={WALL_TEST_OPTIONS}
@@ -55,12 +71,12 @@ export const WallTestBar = memo(function WallTestBar() {
       <Button
         height={32}
         pressed={standby.on}
-        onClick={() => { void setLiveStandby(!standby.on); }}
+        onClick={() => { void setLiveStandby(!standbyWanted()); }}
         testId="plate-standby"
         title={standby.on ? 'Take the stand-by card down and show the plate again' : standby.error ?? 'Put the stand-by card on the wall, and on the stream if there is one, in place of the show'}
       >
         {standby.on ? 'Back to show' : 'Stand by'}
       </Button>
-    </>
+    </span>
   );
 });

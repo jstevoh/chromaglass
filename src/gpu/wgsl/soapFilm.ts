@@ -61,13 +61,15 @@
  *    (32g, 32g-2b).
  */
 
-const ARGS = /* wgsl */ `
+// Exported for the elastic step's kernels (soapFilmElastic.ts), which read the same arguments.
+export const ARGS = /* wgsl */ `
 struct SoapArgs {
   // nx, ny, n = nx * ny, resetP (1 when tension p must be zeroed, 0 when warm-started)
   grid: vec4u,
   // dt, dx, g, evap
   step: vec4f,
-  // scale = (RHO_WATER * g * 1e-9) / zeta, omega, 0 (unused), zeta
+  // scale = (RHO_WATER * g * 1e-9) / zeta, omega, E / (zeta * dx) in m/s (the
+  // elastic step only, soapFilmElastic.ts; 0 on today's path, which never reads it), zeta
   phys: vec4f,
   // minIter, maxIter, halfNx = (nx + 1) / 2, 0
   sor: vec4u,

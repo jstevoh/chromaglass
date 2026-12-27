@@ -490,7 +490,7 @@ export class FluidWet extends FluidCover {
       this.simWrite();
       const enc = this.device.createCommandEncoder({ label: 'regrid clear 0' });
       const pass = enc.beginComputePass({ label: 'regrid clear 0' });
-      for (const t of [this.squeeze.a, this.squeeze.b]) this.run(pass, 'gapRest', t, [], this.arg('gap rest', [0, 0, 0, 0]));
+      this.layGapRest(pass);
       if (this.grain) {
         const identity = this.arg('grain identity', [0, 0, 0, 0]);
         this.run(pass, 'seedGrain', this.grain.a, [this.grain.b], identity);

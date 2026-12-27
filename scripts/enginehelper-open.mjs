@@ -121,3 +121,61 @@ export function openFailBars({ code, got, drewAfter }) {
     && lost > ready && drewAfter >= 2;
   return { ok, words: words.length, wordAt: word?.i ?? -1, wordError: typeof word?.m?.error === 'string' ? word.m.error.split('\n')[0].slice(0, 80) : null, closed, resizeSaid: left ? JSON.stringify(left.m).slice(0, 120) : null, unknown, failed, ready, readies, lost, drewAfter, code };
 }
+
+/**
+ * 13-native-6b-29k: an open `openApp` itself gives up on, after it has started
+ * its engine, leaves no engine behind.
+ *
+ * The leg above fails in `openSurfaces`, after `openApp` handed the host an
+ * app it could close. This one fails inside `openApp`, past `runEngine`, so
+ * the host never gets anything to close and only `openApp` can. It is a real
+ * refusal, not a seam: the query holds the screen SDR by hand
+ * (`?screen=sdr`), the open names half-float surfaces, and the engine
+ * configures 8-bit. Before the fix the engine went on living after the word:
+ * a `status` two seconds later (its solver built, 256²) and its crash
+ * reporter's count, for as long as the helper ran.
+ *
+ * So nothing the engine says may follow the word. The wait is long beside the
+ * two seconds the status took on software Vulkan, and the `lane` question
+ * after it is what says the silence is a closed engine and not a dead helper.
+ */
+export const QUIET_SECS = 8;
+export function openThrowRun({ root, cache, index, query, wire, open, capSecs = 150 }) {
+  return new Promise((done) => {
+    const child = spawn(process.execPath, [join(root, 'scripts/dawnplate-host.mjs'), join(cache, 'plate.mjs')], { env: { ...process.env, CG_DAWN_NPM: index, CG_HELPER_QUERY: `${query}&screen=sdr`, CG_HELPER_SURFACES: '' }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const send = (o) => child.stdin.write(`${JSON.stringify(o)}\n`);
+    const got = [];
+    let buf = '', asked = false;
+    const guard = setTimeout(() => child.kill(), capSecs * 1000);
+    child.stderr.on('data', (d) => { const s = String(d); if (!/artificially reduced/.test(s)) process.stderr.write(s); });
+    child.stdout.on('data', (d) => {
+      buf += d;
+      let k;
+      while ((k = buf.indexOf('\n')) >= 0) {
+        const text = buf.slice(0, k); buf = buf.slice(k + 1);
+        let m;
+        try { m = JSON.parse(text); } catch { process.stderr.write(`helper stdout: ${text}\n`); continue; }
+        got.push(m);
+        if ('opened' in m && !asked) { asked = true; setTimeout(() => send({ lane: true }), QUIET_SECS * 1000); }
+        else if (m.lane !== undefined) { send({ type: 'close' }); child.stdin.end(); }
+      }
+    });
+    child.on('exit', (code) => { clearTimeout(guard); done({ code, got }); });
+    send({ type: 'hello', port: 'page', version: wire, origin: performance.timeOrigin });
+    send({ type: 'open', width: 256, height: 256, dpr: 1, role: 'show', settings: open.settings, desk: open.desk, target: { kind: 'surfaces', ids: [], format: 'rgba16float' } });
+  });
+}
+
+export function openThrowBars({ code, got }) {
+  const word = got.findIndex((m) => 'opened' in m);
+  // The refusal that is past `runEngine`: any other error would mean the run never started an engine to leave behind.
+  const refused = word >= 0 && got[word].opened === null && /the engine configured bgra8unorm/.test(got[word].error ?? '');
+  const lane = got.findIndex((m, i) => i > word && m.lane !== undefined);
+  const after = got.slice(word + 1).filter((m) => m.lane === undefined).map((m) => m.type ?? Object.keys(m)[0]);
+  // A closed engine is mute (`post` drops its words), so silence on the pipe does not show it was closed: the helper's
+  // count of what closed engines tried to post does. An engine left unclosed behind that mute still posts its reads.
+  const late = got[lane]?.lane?.lives?.late;
+  const threw = got.some((m) => /closing the refused engine threw/.test(m.message ?? ''));
+  const ok = code === 0 && refused && lane > word && after.length === 0 && !!late && Object.keys(late).length === 0 && !threw;
+  return { ok, refused, after, outlived: lane > word, code, late, threw };
+}

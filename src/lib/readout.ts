@@ -101,7 +101,7 @@ const UNITS: Record<string, (v: number) => string> = {
   /*
     How much deeper the middle is than the plate's mean gap, in millimetres,
     and so how much thinner the rim: the dome moves the rest gap by
-    DISH_GAP_METRES × the curve either side of the mean (gapRest, types.ts).
+    DISH_GAP_METRES × the curve either side of the mean (squeezeUpdate, types.ts).
     A share of the travel said nothing a person pictures; a depth is what the
     owner asked to see vary (2026-12-22). Said against the mean rather than
     as two depths because the cover's own height (Liquid, Cover Weight) moves
@@ -149,6 +149,7 @@ const UNITS: Record<string, (v: number) => string> = {
   soapFilmAngle: v => `${Math.round(v)}°`,
   soapFilmTilt: v => `${Math.round(v)}°`,
   soapFilmLamp: v => `×${Math.round(v)}`,
+  soapFilmElastic: v => `${Math.round(v)}%`,
   soapFilmThin: v => `${Math.round(v)} nm`,
   glowShear:  v => `${Math.round(v)} mPa`,
   glowRecharge: v => `${v.toFixed(1)} s`,

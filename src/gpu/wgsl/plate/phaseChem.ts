@@ -297,12 +297,63 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
           line, as round a lone domain, the least is the furthest read, so
           nothing else changes.
         */
-        var phFar = ph;
+        /*
+          And of each of those reads, only what the lines themselves do not
+          account for.
+
+          What was reported: with the real absorption (PLAN 38j) Ferro Paint
+          and Magnet Garden went nearly black, and once the solver's own
+          leaks were stopped (PLAN 9aa: the grain filter, the pour's soft
+          skirts) the paint between the fingers was still short of its
+          light, 0.42 against 0.5 on npm run ferrofront. Measured by distance
+          from the line: 3% of a gap within three cells, 1% within four, and
+          that is the line's own ramp to the digit. The solver's edge is a
+          logistic, 1 / (1 + e^(1.41 d)) with d in cells: 3% at two and a
+          half, 0.7% at three and a half. In a gap six cells wide no read
+          gets clear of both lines, and the least of them is the two tails
+          added. Under the old brown that was nothing. In EFH1, where 1% of
+          this gap is 4 µm and already takes a quarter of the light, it was a
+          film drawn over glass that holds none.
+
+          The ramp says for itself how much of a read is it. Where little
+          liquid stands, the solver's chemical potential is 2W c − ∇²c, and
+          it is nothing along an edge at rest: the tail is held up wholly by
+          its own curvature, c = ∇²c / 2W. A real film lies flat and has no
+          curvature. So c − ∇²c / 2W is the film with every tail that crosses
+          it taken off, whichever line it comes from, and no trace floor: a
+          flat film of any thickness reads as exactly what it is. W is 1 for
+          every look between Phase Edge 0.3 and 0.75 (phaseWellOf). The
+          curvature is taken along the way out from the reads already made,
+          so it costs none; the end reads stand as they are, and a read is
+          never made darker by it.
+
+          The pixel's own phase is read the same way, from the four
+          neighbours the line's slope was taken from, and it is what the
+          middle of a gap goes by: past two cells the ramp is too shallow for
+          the straight-line distance (dc) to find the line, the reads above
+          are not made, and the raw 3% was drawn as liquid.
+
+          Only while the read is thin enough to be a ramp. That sum is the
+          chemical potential's straight-line part, good where c is small; a
+          magnet pulls real liquid out to a tenth or a third of the gap in
+          sheets a few cells wide, curved because they are being pulled, and
+          taking their curvature off thinned them to brown. npm run
+          ferroblack's two-magnet plate had 383 of its 14,814 ferrofluid
+          pixels lifted that way, 2.6% against its 0.5%, and 37 without the
+          correction. A line's own ramp has fallen to a tenth by a cell and a
+          half out, where the nearest of these reads is made, so a read
+          fuller than that is liquid: the correction is let go between 0.10
+          and 0.15, and past it the read stands as it is.
+        */
+        var phFar = select(ph, clamp(ph - 0.5 * (1.0 - smoothstep(0.1, 0.15, ph)) * max(pE + pW + pN + pS - 4.0 * ph, 0.0), 0.0, ph), ph < 0.5);
         if (slope > 1e-4 && dc > -4.5) {
-          phFar = viewAt(fuvBase + outward * (4.5 + dc) * cell).phase;
-          for (var k = 1.5; k < 4.0; k += 1.0) {
-            phFar = min(phFar, viewAt(fuvBase + outward * (k + dc) * cell).phase);
-          }
+          let r1 = viewAt(fuvBase + outward * (1.5 + dc) * cell).phase;
+          let r2 = viewAt(fuvBase + outward * (2.5 + dc) * cell).phase;
+          let r3 = viewAt(fuvBase + outward * (3.5 + dc) * cell).phase;
+          let r4 = viewAt(fuvBase + outward * (4.5 + dc) * cell).phase;
+          let f2 = r2 - 0.5 * (1.0 - smoothstep(0.1, 0.15, r2)) * max(r1 + r3 - 2.0 * r2, 0.0);
+          let f3 = r3 - 0.5 * (1.0 - smoothstep(0.1, 0.15, r3)) * max(r2 + r4 - 2.0 * r3, 0.0);
+          phFar = min(phFar, min(min(r1, r4), min(f2, f3)));
         }
         /*
           Outside the half-full line, films (phFar, sampled beyond the

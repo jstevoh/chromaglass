@@ -13,6 +13,9 @@
 #   bash scripts/macrunner-setup.sh other-mac       (a second machine: the shared
 #                                                    label, and its own name as a
 #                                                    label of its own; see below)
+#   bash scripts/macrunner-setup.sh owner-mac-b --light 2
+#                                                   (and two light runners beside
+#                                                    it, for a private repository)
 #   bash scripts/macrunner-setup.sh --dry ...       (says what each step would do,
 #                                                    and changes nothing)
 #
@@ -38,6 +41,31 @@
 # GitHub's API, in step 5. The first Mac's runner, whose name is the shared
 # label already, is left as it is.
 #
+# Light runners (`--light`, 2026-12-26). A runner takes one job at a time, and
+# once the repository is private every pull request's checks, every deploy and
+# the small jobs around them come to the Macs. On the one runner that also
+# takes the Mac shards and the release builds they would stand in line behind a
+# job of an hour or more, so they get runners of their own, in
+# ~/actions-runner-home1 and ~/actions-runner-home2, that differ from the first
+# in three ways:
+#
+#   - They carry the label `home` (and their own name), never `owner-mac`. The
+#     workflows send a job that needs a Mac's graphics or its signing keys to
+#     `owner-mac` and everything else to `home`, so nothing that draws ever
+#     starts on a light runner, outside the Mac's lock.
+#   - Everything they start runs at a lower priority: `Nice` 10 and
+#     `LowPriorityIO` in the LaunchAgent, which every process of a job inherits.
+#     A film, a reading or a show on the same Mac is given the processor and
+#     the disk first. It is written into the runner's own property list between
+#     `svc.sh install`, which makes that file, and its start, which reads it.
+#     `ProcessType` stays as the runner sets it: `Background` would hold every
+#     job to the slow cores.
+#   - Their ports are taken from the far end (30000, then 20000), so adding a
+#     light runner never moves the ports of a runner that is already there.
+#
+# While the repository is public nothing asks for `home`, so a light runner
+# installed early sits idle.
+#
 # No token is printed or written to a file by this script. The runner's
 # registration token goes from GitHub's API to config.sh in a variable; the
 # probe's token is typed at a hidden prompt and goes straight to `gh secret
@@ -47,21 +75,48 @@ set -euo pipefail
 REPO=jstevoh/chromaglass
 NAME=owner-mac
 RUNNERS=1
+LIGHT=0
 DRY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --runners) RUNNERS="${2:-}"; shift; [ $# -eq 0 ] || shift ;;
+    --light) LIGHT="${2:-}"; shift; [ $# -eq 0 ] || shift ;;
     --dry) DRY=1; shift ;;
     -*) echo "unknown option $1"; exit 1 ;;
     *) NAME="$1"; shift ;;
   esac
 done
 case "$RUNNERS" in 1 | 2 | 3) ;; *) echo "--runners is 1, 2 or 3 (scripts/ports.mjs has three blocks for runners)"; exit 1 ;; esac
+case "$LIGHT" in 0 | 1 | 2) ;; *) echo "--light is 0, 1 or 2"; exit 1 ;; esac
+[ $((RUNNERS + LIGHT)) -le 3 ] || { echo "--runners and --light come to more than 3 (scripts/ports.mjs has three blocks for runners)"; exit 1; }
 LABEL=owner-mac
 here="$(cd "$(dirname "$0")/.." && pwd)"
 
 [ "$(id -u)" != 0 ] || { echo "run this as your own user, not root"; exit 1; }
 [ "$(uname -sm)" = "Darwin arm64" ] || { echo "this is for an Apple Silicon Mac"; exit 1; }
+# The ports each runner here would have, against the runners already on this Mac
+# that this run does not name. The three blocks are all there are, and an older
+# second runner has the block a second light one would be given, so the two
+# would serve their pages on the same ports and fail each other's checks. Asked
+# before anything is changed. $1 is the folder, $2 its block.
+clash() {
+  local env
+  for env in "$HOME"/actions-runner*/.env; do
+    [ -f "$env" ] && [ "$env" != "$1/.env" ] && grep -qx "HARNESS_PORT_SHIFT=$2" "$env" || continue
+    echo "$(dirname "$env") already has the ports $(basename "$1") would be given ($2)."
+    echo "Three runners is the most for one Mac. Remove that one first (docs/mac-runner.md), or ask for one fewer."
+    exit 1
+  done
+}
+
+i=1
+while [ "$i" -le "$RUNNERS" ]; do
+  if [ "$i" = 1 ]; then clash "$HOME/actions-runner" 10000; else clash "$HOME/actions-runner-$i" "$((i * 10000))"; fi
+  i=$((i + 1))
+done
+i=1
+while [ "$i" -le "$LIGHT" ]; do clash "$HOME/actions-runner-home$i" "$(((4 - i) * 10000))"; i=$((i + 1)); done
+
 gh auth status > /dev/null 2>&1 || { echo "sign in first: gh auth login"; exit 1; }
 
 echo "1. Pull requests from outside contributors wait for your approval before any workflow runs"
@@ -132,13 +187,38 @@ ownlabel() {
   fi
 }
 
-# Steps 2 to 5, for each runner on this Mac.
+# A light runner's place in the line for the processor and the disk (the
+# header says why), in the LaunchAgent `svc.sh install` made. launchd reads the
+# file only when the service is loaded, so a change marks the runner for a
+# restart. $1 is the property list.
+yield_to_films() {
+  local plist="$1"
+  if [ "$(plutil -extract Nice raw -o - "$plist" 2> /dev/null)" = 10 ] &&
+    [ "$(plutil -extract LowPriorityIO raw -o - "$plist" 2> /dev/null)" = true ]; then
+    echo "   gives way to films and readings already (Nice 10, low-priority disk)"
+  elif [ "$DRY" = 1 ]; then
+    echo "   would have it give way to films and readings (Nice 10, low-priority disk)"
+  else
+    plutil -replace Nice -integer 10 "$plist"
+    plutil -replace LowPriorityIO -bool true "$plist"
+    restart=1
+    echo "   gives way to films and readings (Nice 10, low-priority disk)"
+  fi
+}
+
+# Steps 2 to 5, for each runner on this Mac: $1 is its number among its kind,
+# $2 `light` for one of the light ones.
 runner() {
-  local i="$1"
+  local i="$1" kind="${2:-}"
   DIR="$HOME/actions-runner"
-  local name="$NAME"
+  local name="$NAME" shared="$LABEL" shift="$((i * 10000))"
   [ "$i" = 1 ] || { DIR="$HOME/actions-runner-$i"; name="$NAME-$i"; }
-  echo "== runner $i of $RUNNERS: $name"
+  if [ "$kind" = light ]; then
+    DIR="$HOME/actions-runner-home$i" name="$NAME-home$i" shared=home shift="$(((4 - i) * 10000))"
+    echo "== light runner $i of $LIGHT: $name"
+  else
+    echo "== runner $i of $RUNNERS: $name"
+  fi
   echo "2. The runner, in $DIR"
   if [ "$DRY" = 1 ] && [ ! -x "$DIR/config.sh" ]; then
     echo "   not unpacked: would download the latest runner, check its checksum and register it as $name"
@@ -162,8 +242,8 @@ runner() {
 
   # The shared label, and for any runner not named by it, its own name too
   # (the header says why).
-  local labels="$LABEL"
-  [ "$name" = "$LABEL" ] || labels="$LABEL,$name"
+  local labels="$shared"
+  [ "$name" = "$LABEL" ] || labels="$shared,$name"
   echo "3. Registered with the repository as $name, label $labels"
   # A registration GitHub no longer has (PLAN.md 50h-8). GitHub deletes a
   # self-hosted runner that has been offline long enough: the Air's owner-mac,
@@ -220,7 +300,7 @@ runner() {
     echo "   already registered"
   fi
 
-  echo "4. The runner refuses every job but main's nightly sweep, deploy and desktop release, and has ports of its own"
+  echo "4. The runner refuses every job but main's nightly sweep, deploy and desktop release (and, while the repository is private, its own pull requests and branches), and has ports of its own"
   # Any branch pushed here can bring a workflow that asks for this runner by
   # name, and the approval in step 1 covers forks only. So the runner itself
   # checks each job before it starts (scripts/macrunner-hook.sh): main's
@@ -229,11 +309,11 @@ runner() {
   # its first step. The copy that runs lives in ~/.chromaglass-runner, outside the runner's
   # folder, where no job's checkout and no runner update writes; it is copied
   # from this checkout, so run this script from main.
-  if [ "$i" = 1 ] && [ "$DRY" = 1 ]; then
+  if [ "$DIR" = "$HOME/actions-runner" ] && [ "$DRY" = 1 ]; then
     cmp -s "$here/scripts/macrunner-hook.sh" "$HOOKDIR/job-started.sh" && echo "   the hook is this checkout's" ||
       echo "   would copy this checkout's hook to $HOOKDIR/job-started.sh (the copy there differs or is missing)"
   fi
-  [ "$i" != 1 ] || [ "$DRY" = 1 ] || {
+  [ "$DIR" != "$HOME/actions-runner" ] || [ "$DRY" = 1 ] || {
     install -m 755 "$here/scripts/macrunner-hook.sh" "$HOOKDIR/job-started.sh"
     bash "$HOOKDIR/job-started.sh" --selftest | tail -1
   }
@@ -241,8 +321,25 @@ runner() {
   setenv ACTIONS_RUNNER_HOOK_JOB_STARTED "$HOOKDIR/job-started.sh"
   # Its own block of harness ports, and from the second on its own npm cache
   # (the header says why). The first keeps ~/.npm, which it has always used.
-  setenv HARNESS_PORT_SHIFT "$((i * 10000))"
-  [ "$i" = 1 ] || setenv npm_config_cache "$DIR/.npm"
+  setenv HARNESS_PORT_SHIFT "$shift"
+  [ "$DIR" = "$HOME/actions-runner" ] || setenv npm_config_cache "$DIR/.npm"
+
+  # Where a job finds `gh`, which the bookkeeping workflows call and GitHub's own
+  # machines have on their PATH. The runner gives every job the PATH in .path,
+  # the one of the shell it was registered from, so a runner registered from a
+  # shell without Homebrew's would fail those jobs with "gh: command not found".
+  local tools
+  tools=$(dirname "$(command -v gh)")
+  case ":$(cat .path 2> /dev/null):" in
+    *":$tools:"*) echo "   its jobs find gh in $tools" ;;
+    *) if [ "$DRY" = 1 ]; then echo "   would add $tools to its jobs' PATH ($DIR/.path)"; else
+        local had
+        had=$(cat .path 2> /dev/null) || had=""
+        echo "${had:-/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin}:$tools" > .path
+        echo "   $tools added to its jobs' PATH ($DIR/.path)"
+      fi
+      restart=1 ;;
+  esac
 
   echo "5. Started now and at every login (a LaunchAgent, as you)"
   # The runner reads .env when it starts, so a running one is restarted when
@@ -260,7 +357,11 @@ runner() {
   local label
   label=$(sed -n 's/^SVC_NAME="\(.*\)"$/\1/p' svc.sh 2> /dev/null | head -1)
   [ -n "$label" ] || label="actions.runner.${REPO/\//-}.$name"
-  local pid
+  local pid plist="$HOME/Library/LaunchAgents/$label.plist"
+  if [ "$kind" = light ]; then
+    [ -f "$plist" ] || [ "$DRY" = 1 ] || ./svc.sh install > /dev/null
+    yield_to_films "$plist"
+  fi
   pid=$(launchctl list | awk -v l="$label" '$3 == l { print $1 }')
   if [ "$DRY" = 1 ]; then
     case "$pid" in
@@ -273,7 +374,7 @@ runner() {
   fi
   case "$pid" in
     "")
-      [ -f "$HOME/Library/LaunchAgents/$label.plist" ] || ./svc.sh install > /dev/null
+      [ -f "$plist" ] || ./svc.sh install > /dev/null
       ./svc.sh start > /dev/null
       ;;
     -) ./svc.sh stop > /dev/null 2>&1 || true; ./svc.sh start > /dev/null ;;
@@ -289,6 +390,8 @@ runner() {
 }
 
 for i in $(seq 1 "$RUNNERS"); do runner "$i"; done
+i=1
+while [ "$i" -le "$LIGHT" ]; do runner "$i" light; i=$((i + 1)); done
 cd "$here"
 
 echo "6. The nightly sweep's probe can see the runner"

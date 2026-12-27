@@ -103,7 +103,7 @@ export const SOAP_FILM: Preset = {
     thinFilm: 0,
     secondLamp: 0,
     // Steady: a cord here blinks every bead's rim on the beat (59-6, `musiccords` 9).
-    beads: 0.28,
+    beads: 0.13,
     // Soap sheet cords (38v-3): kicks pour soap, level pulls it a little, highs swirl fringes.
     sceneMappings: [
       { source: 'hits', feature: 'kickHit', setting: 'areaPour', liquid: 'soap', depth: 0.45, mode: 'gate', threshold: 0.3, attack: 0.02, release: 0.25, wander: 0.7, role: 'dose', masters: ['audioImpact'] },

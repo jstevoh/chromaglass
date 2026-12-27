@@ -6,6 +6,7 @@
 
 import { FILM_FRAME_WGSL } from '../plateFilm';
 import { LAMP_MIX_WGSL } from '../plateLamp';
+import { BUBBLE_LIT_WGSL } from './bubbleLit';
 import { LUMIA_WGSL } from './lumia';
 
 export const DISPLAY_MIXER_WGSL = /* wgsl */ `
@@ -78,6 +79,7 @@ fn gelColor(uv: vec2f) -> vec3f {
 }
 
 ${LUMIA_WGSL}
+${BUBBLE_LIT_WGSL}
 ${FILM_FRAME_WGSL}
 ${LAMP_MIX_WGSL}
 

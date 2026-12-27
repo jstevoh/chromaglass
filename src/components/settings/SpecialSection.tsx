@@ -46,6 +46,9 @@ export const SpecialSection = ({ c }: { c: SectionCtx }) => {
             <Slider label="Film Lamp" value={settings.soapFilmLamp ?? 1} min={1} max={64} step={1} onChange={(v: number) => onUpdate({ soapFilmLamp: v })}
               settingKey="soapFilmLamp"
             />
+            <Slider label="Film Stretch" value={settings.soapFilmElastic ?? 0} min={0} max={100} step={1} onChange={(v: number) => onUpdate({ soapFilmElastic: v })}
+              settingKey="soapFilmElastic"
+            />
             <Slider label="Thinner Film" value={settings.soapFilmThin ?? 0} min={0} max={300} step={10} onChange={(v: number) => onUpdate({ soapFilmThin: v })}
               settingKey="soapFilmThin"
             />

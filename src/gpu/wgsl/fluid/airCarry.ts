@@ -22,9 +22,8 @@ import { HEAT_ROUND_WGSL } from '../halfStore';
  * meniscus, trailing the pocket. The air does not take the water's colour
  * and leave the oil it is dissolved in; both are the liquid, and the liquid
  * goes. So the oil's share rides the same donor rule: a cell with air in it
- * hands on its oil per unit of its liquid, mixed with the least that comes
- * in, and its dry core's leftover goes to the liquid at its rim (airShed),
- * as the colour's does.
+ * hands on its oil per unit of its liquid, mixed with what comes in
+ * (airDonor.ts), as the colour's does.
  */
 
 /*
@@ -51,45 +50,30 @@ export function airLiquidAt(frac: string, room = 'A.a.y'): string {
 `;
 }
 
+/** Which carry reads the donor: one field, the colour's two shares through one index, a pair of textures, or the mix. */
+export type AirDonorKind = 'plain' | 'split' | 'pair' | 'mix';
 /**
- * The donor with air in it (airLeast, airDonor) over the kernel's own `mx`:
- * `t`/`tParam` the pair carry's texture argument, `vt` what its mx returns
- * (vec4f for the colour, vec3f for the mix).
+ * What a cell with air in it hands on per unit of liquid, as the carry reads it.
+ *
+ * It is solved before the carry, in a pass of its own (wgsl/fluid/airDonor.ts), because the answer
+ * reaches as deep as the bubble is wide. It used to be worked out here, two cells deep, and a
+ * shrinking bubble gave the ring it freed back 4% short of its colour (38h-16b). Now a face costs
+ * one read. The pair carry hands the donor's texture in beside its field's, since one flux serves
+ * both of its textures; the split carry picks by the share index its mx takes.
  */
-export function airDonorFns(t: string, tParam: string, vt = 'vec4f'): string {
-  return `fn giveAt(q: vec2i, n: i32) -> f32 { return textureLoad(airGive, clamp(q, vec2i(0), vec2i(n - 1)), 0).r; }
-// East, west, north, south, the order airGive writes the inflow shares in.
-const AIR_FACES = array<vec2i, 4>(vec2i(1, 0), vec2i(-1, 0), vec2i(0, 1), vec2i(0, -1));
-fn inAt(q: vec2i, n: i32) -> vec4f { return textureLoad(airIn, clamp(q, vec2i(0), vec2i(n - 1)), 0); }
-// What q holds mixed with what its neighbours hand it at their least (all
-// they hold over their room, airGive), per unit of liquid: the least a
-// neighbour q with air hands on this substep. Where it has no air, all it
-// holds at first order times its give: 1, or its held share where its faces
-// together ask more than it holds (airGive, and wgsl/fluid/held.ts, PLAN
-// 19ak-38d-2e; the maze's sixths too since 2f).
-fn airLeast(${tParam}q: vec2i, n: i32) -> ${vt} {
-  if (liquidAt(q, n) >= 1.0) { return mx(${t}q, n) * giveAt(q, n); }
-  let i = inAt(q, n);
-  var held = mx(${t}q, n);
-  // Loops, not four terms written out: the pair carry calls this through
-  // eight fluxes, and written out SwiftShader's compiler lost the device.
-  for (var k = 0; k < 4; k++) {
-    let e = AIR_FACES[k];
-    held += i[k] * mx(${t}q + e, n) * giveAt(q + e, n);
-  }
-  return held * giveAt(q, n);
-}
-// What a donor a with air in it hands on per unit of liquid: its own liquid
-// mixed with the least that comes in this substep (the comment above).
-fn airDonor(${tParam}a: vec2i, n: i32) -> ${vt} {
-  let i = inAt(a, n);
-  var held = mx(${t}a, n);
-  for (var k = 0; k < 4; k++) {
-    if (i[k] > 0.0) { held += i[k] * airLeast(${t}a + AIR_FACES[k], n); }
-  }
-  return held * giveAt(a, n);
+export function airDonorFns(kind: AirDonorKind): string {
+  const at = 'clamp(a, vec2i(0), vec2i(n - 1))';
+  if (kind === 'mix') { return `fn airDonor(a: vec2i, n: i32) -> vec3f { return textureLoad(airDon, ${at}, 0).xyz; }\n`; }
+  if (kind === 'pair') { return `fn airDonor(don: texture_2d<f32>, a: vec2i, n: i32) -> vec4f { return textureLoad(don, ${at}, 0); }\n`; }
+  if (kind === 'split') {
+    return `fn airDonor(t: i32, a: vec2i, n: i32) -> vec4f {
+  let q = ${at};
+  if (t == 1) { return textureLoad(airDon2, q, 0); }
+  return textureLoad(airDon, q, 0);
 }
 `;
+  }
+  return `fn airDonor(a: vec2i, n: i32) -> vec4f { return textureLoad(airDon, ${at}, 0); }\n`;
 }
 
 /*
@@ -101,7 +85,7 @@ fn airDonor(${tParam}a: vec2i, n: i32) -> ${vt} {
   and the carry is mixAdvectSub's exactly. airGive runs before each substep
   with the colour's own arguments for that substep (carrySubsteps), whose
   faces are these: the thin solve's (THIN_FACE), both carries' through
-  thinFaced. The four air textures come after the mix's own gap (binding 9).
+  thinFaced. The three air textures come after the mix's own gap (binding 9).
 */
 const MIX_UP_A = '    f = c * (mx(a, n) + 0.5 * (1.0 - c) * s);';
 const MIX_UP_B = '    f = c * (mx(b, n) - 0.5 * (1.0 + c) * s);';
@@ -114,10 +98,9 @@ export function airMixed(src: string): string {
   const at = src.indexOf('fn flux(');
   const fns = `@group(0) @binding(10) var airWas: texture_2d<f32>;
 @group(0) @binding(11) var airNow: texture_2d<f32>;
-@group(0) @binding(12) var airGive: texture_2d<f32>;
-@group(0) @binding(13) var airIn: texture_2d<f32>;
+@group(0) @binding(12) var airDon: texture_2d<f32>;
 ${airLiquidAt('A.a.y * sub[0]', 'A.a.w')}
-${airDonorFns('', '', 'vec3f')}
+${airDonorFns('mix')}
 // The value carried across a → b with the flow's sign c: the carry's own
 // (hi) where neither cell has air, else the upwind donor's per unit of liquid.
 fn airUp(a: vec2i, b: vec2i, c: f32, hi: vec3f, n: i32) -> vec3f {

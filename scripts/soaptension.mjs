@@ -71,6 +71,14 @@
 //           start, gains the same pattern the gamma lost (its share of the poke reads the gamma's
 //           less 1, within 0.03). A painted gamma reads 0 left and a gamma that never moves reads
 //           1; a film whose liquid stays put reads 0 for the thickness.
+//   [plate] The plate does not step a film at 50 ms: a slow frame hands it up to 0.25 s at once
+//           (PLAN 53-20e). At 0.4 N/m that is a solve whose one mode with no gradient, the film's
+//           mean, the sweeps cannot find: it ran out of sweeps, the leftover went into the next
+//           step's start, and the stretch of a 48 cell film grew from 9e-4 to 2e-2 in six steps
+//           and kept doubling. The film's weight stretches it by rho g h0 H / (2 E) at most, 6e-4
+//           here, so ten such steps on an uneven film must leave every gamma within 5e-3 of 1 and
+//           the surfactant kept. This is not one of the owed lines: it holds a fault that was
+//           found and mended while the plate's copy was being written.
 //
 // The controls, which run on main and stay:
 //
@@ -117,6 +125,7 @@ const G = 9.81, RHO = 1000, ZETA = 1.5;
 // Gibbs elasticities, N/m. A real soap film's is some tens of mN/m; the soft one is there to make
 // the stretch 10% so it can be read; the stiff one is ten times the real.
 const E_REAL = 0.04, E_SOFT = 0.005, E_STIFF = 0.4;
+const PLATE_DT = 0.25, PLATE_GAMMA = 5e-3;
 const HANG_S = 2, RUN_S = 30, DT_FINE = DT / 4;
 // Bars. HANG: pull against weight. REST: the fastest face against the bare weight's speed.
 // STRETCH: the soft film's two readings against 1 and against the closed form.
@@ -356,6 +365,17 @@ if (absent) {
   owedCheck('poke', `[poke] a film poked ${POKE_A * 100}% across evens out as exp(-(E / zeta) k^2 t) (what is left after ${POKE_S * 1000} ms within ${POKE}) with and without its weight, and the thickness gains what the gamma lost (within ${POKE})`,
     still.ok && hung.ok && twice.ok,
     `no weight, ${E_SOFT} N/m: ${said(still)}; weight on, ${E_SOFT} N/m: ${said(hung)}; weight on, ${E_POKE} N/m: ${said(twice)}`);
+
+  const big = M.createSoapFilm({ nx: 48, ny: 48, noise: 0.3, seed: 9 });
+  let widest = 0;
+  for (let k = 0; k < 10; k++) {
+    M.stepSoapFilm(big, PLATE_DT, { elasticity: E_STIFF });
+    for (const x of big.gamma) widest = Math.max(widest, Number.isFinite(x) ? Math.abs(x - 1) : Infinity);
+  }
+  const bigSoap = Math.abs(sum(big.gamma) - big.gamma.length) / big.gamma.length;
+  check(`[plate] ten ${PLATE_DT} s steps of the stiff film, the longest the plate takes, keep every gamma within ${PLATE_GAMMA} of 1 and the surfactant to ${KEPT}`,
+    widest <= PLATE_GAMMA && bigSoap <= KEPT,
+    `gamma strays by at most ${e(widest)}, surfactant off by ${e(bigSoap)}`);
 }
 
 const failed = checks.filter((ok) => !ok).length;

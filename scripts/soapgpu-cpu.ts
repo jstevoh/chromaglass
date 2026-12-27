@@ -12,7 +12,7 @@
 //   createSoapFilmGpu(device, { nx, ny, dx }) → {
 //     write(h)        lay a thickness field (nm, row-major, row 0 at the top);
 //                     the flow, the film's tension and the rupture marks start afresh
-//     step(dt, opts)  advance dt seconds, opts { g = 9.81, evap = 0, zeta = 1.5 }
+//     step(dt, opts)  advance dt seconds, opts { g = 9.81, evap = 0, zeta = 1.5, elasticity = 0 }
 //                     as stepSoapFilm's, submitting its own passes (at least one
 //                     queue.submit a step; it may return a promise, which is awaited)
 //     read()          → Promise<{ h, uf, vf }> as Float32Arrays laid out as the

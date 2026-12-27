@@ -4,8 +4,8 @@
  */
 
 import { STAGE_METRES } from '../lampField';
-import { LAMP_STRAY_FLOOR } from '../../../lib/bubbleOptics';
-import { DISH_GAP_FIELD_METRES, DISH_GAP_METRES } from '../../../lib/turntable';
+import { LAMP_BULB_W, LAMP_STRAY_FLOOR } from '../../../lib/bubbleOptics';
+import { DISH_GAP_FIELD_METRES, DISH_GAP_METRES, DISH_METRES } from '../../../lib/turntable';
 import { AUX_HEIGHT_MAX_MM } from '../../../lib/lens';
 
 export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
@@ -88,6 +88,21 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
     above.
   */
   let fuvAir = rim0 - beadShift;
+  /*
+    The rim's light landed beside the bubble (PLAN 38h-16ap, plate/bubbleLit.ts):
+    with the lens focused past the liquid, light the rim bent aside arrives
+    here as well as the lamp's own, tinted by the wedge of dye it crossed. The
+    dye is read at this point rather than at the rim it came from, a millimetre
+    or two away. Added in light, over the lamp ground only: a dark ground has no
+    lamp behind it to bend.
+  */
+  let landed = landedShare() * select(0.0, 1.0, U.bubbleStrength > 0.001) * (1.0 - dropCam) * (1.0 - clamp(U.darkField, 0.0, 1.0)) * U.lampGround;
+  if (landed > 0.0) {
+    let lit = landedAt(fuvAir);
+    let lampHere = max(lampBg * hotSpot, vec3f(1e-4));
+    let dyeHere = clamp(outColor / lampHere, vec3f(1e-4), vec3f(1.0));
+    outColor = displayOf(lightOf(outColor) + lightOf(lampHere * pow(dyeHere, vec3f(lit.y))) * ${LAMP_BULB_W.toFixed(6)} * lit.x * landed);
+  }
   if (U.bubbleStrength > 0.001) {
     // A screen pixel in plate uv (uvToFluid, above).
     let spx = 1.0 / (max(U.resolution.x, U.resolution.y) * 1.5 * U.camZoom);
@@ -166,6 +181,10 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       var wall = vec4f(1.0, 0.0, 0.0, 0.0);
       if (dropCam > 0.001) { wall = airWallSeen(tB, softB, outward); }
       let liqAt = centreB + outB * (holeB + max(rB + 2.0 * rho * wall.w - holeB, 0.0) * dropCam);
+      // Carry milk's scatter from the rim into the bubble block (PLAN 38h-16q); reset after it.
+      let scB = max(0.0, tex2(vel0, liqAt).a);
+      milkScatter = scB;
+      milkGap = layerGap0;
       var liqB = vec4f(0.0);
       var liqThrough = vec3f(1.0);
       /*
@@ -200,11 +219,57 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       let ballAt = select(fuvAir, centreB + outB * (rimB * ballSeen(ballR, bubbleIndex(bubbleOil).g, rimB / max(rho, 1e-6))), ballSide);
       var liqIn = vec4f(0.0);
       var inThrough = vec3f(1.0);
-      for (var ri = 0; ri < select(7, 8, ballSide); ri++) {
+      var rimLog = vec3f(0.0);
+      var rimShare = 0.0;
+      let ringAt = min(rB / (rimB * 1.5 + 0.004), 0.95);
+      /*
+        Outward layer-light trace along outB (PLAN 38h-16o): seven more turns
+        of this same loop (keeping decodeFluid at one call site) walk out from
+        the rim through the solver's dye, starting past the grid's hole
+        (holeB). Straight out, because the mirror of the wall keeps a ray in
+        the upright plane it came in on. Each step adds the scattered light
+        from the dye there plus the rim's milk haze, weighted by what earlier
+        steps let through; the final step takes all remaining transmittance
+        so level dye or milk reproduces layerLight exactly. Clamped to [0, 1]
+        so samples past the plate's edge stay finite.
+
+        A step is one gap of liquid, not a count of cells. The guide loses e
+        in GUIDE_GAPS gaps of clear liquid, a length in the dish. Two cells a
+        step, as first built, is one gap on the 192 grid the lab draws, but a
+        quarter of one on a show's 768, where seven steps ended under two gaps
+        out with over half the light still to come, and the last step gave
+        that half to whatever dye it stood on: the same dish had a different
+        ring at every quality. Never under a cell, where the next read would
+        be the same dye again.
+
+        Only where there is wall to light: a pancake's flat middle (dropBand
+        0, the test the draw below makes) turns nothing into the lens, and it is
+        most of a big pocket's pixels.
+      */
+      let hazeG = max(0.0, scB * 2.0 * rho * ${(DISH_METRES * 1000).toFixed(1)});
+      var metG = vec3f(0.0);
+      var leftG = vec3f(1.0);
+      let cellUv = 1.0 / f32(textureDimensions(air0).x);
+      let stepUv = max(2.0 * rho, cellUv);
+      let stepG = stepUv / max(2.0 * rho, 1e-6);
+      let traces = dropCam < 0.999 && dropBand((rB + 0.5 * spx) / max(rimB, 1e-6), rimB, rho) > 0.0;
+      // The bubble looks through this liquid on either ground: at Lamp Ground 0 the decode would hand back clear water (shared.ts, 38h-16r).
+      wantThrough = true;
+      for (var ri = 0; ri < select(8, 15, traces); ri++) {
+        if (ri == 7 && !ballSide) { continue; }
         let ang = f32(ri) * 1.0471976 + id * 6.2831853;
-        let at = select(select(centre + vec2f(cos(ang), sin(ang)) * (R * 1.5 + 0.004), liqAt, ri == 6), ballAt, ri == 7);
+        let traceAt = clamp(centreB + outB * max(rimB + (f32(ri - 8) + 0.5) * stepUv, holeB), vec2f(0.0), vec2f(1.0));
+        let at = select(select(select(centre + vec2f(cos(ang), sin(ang)) * (R * 1.5 + 0.004), liqAt, ri == 6), ballAt, ri == 7), traceAt, ri > 7);
         let rf = decodeFluid(layer0, at, 0.0, false);
-        if (ri == 7) {
+        if (ri > 7) {
+          let xG = max(-log(lightOf(max(dyeThrough, vec3f(1e-4)))), vec3f(0.0));
+          let extG = xG + vec3f(hazeG);
+          let lostG = extG + vec3f(1.0 / GUIDE_GAPS);
+          let hereG = select(exp(-lostG * stepG), vec3f(0.0), ri == 14);
+          let litG = select((vec3f(1.0) - exp(-extG)) / max(extG, vec3f(1e-6)), vec3f(1.0) - 0.5 * extG, extG < vec3f(1e-3));
+          metG += (dyeScatter(xG) + vec3f(hazeG)) * litG * leftG * (vec3f(1.0) - hereG) / lostG;
+          leftG *= hereG;
+        } else if (ri == 7) {
           liqIn = rf;
           inThrough = dyeThrough;
         } else if (ri == 6) {
@@ -214,9 +279,14 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
           rimCol += onGround(bgColor, rf, dyeThrough);
           rimA += rf.a;
           rimS += rf.rgb * rf.a;
+          let sees = ringShare(ringAt, dot(outB, vec2f(cos(ang), sin(ang))));
+          rimLog += sees * log(max(dyeThrough, vec3f(1e-6)));
+          rimShare += sees;
         }
       }
+      wantThrough = false;
       rimCol /= 6.0;
+      let wetTint = wetFilm(rimLog / rimShare, rimB / max(rho, 1e-6));
       /*
         The ball's column back to one gap: the lamp's share through it is
         exp(-k·amount), and the amount held is the full column's times the
@@ -303,11 +373,12 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
           (PLAN 19ak-59). Only pixels on a bubble's band pay it.
         - **The window, afresh.** Inside the rim nothing of the plate under it
           is used: that is the grid's hole, its facets, its lag behind a
-          moving bubble and its glow. A pocket holds no dye and the wetting
-          film on the glass a breath of it, so the window is the ground the
-          look draws on and the lamp through two faces of air, under the
-          stage's hot-spot.
-        - **The wetting film, as a dial.** A pocket has no soap film facing
+          moving bubble and its glow. A pocket holds no dye, so the window is
+          the ground the look draws on and the lamp through two faces of air,
+          under the stage's hot-spot, and through the film of dyed liquid the
+          bubble left on each glass: none at Bubble Tint 0, where the window
+          is the bare lamp, and up to more than a real one's at 1 (wetTint).
+        - **The wetting film's own colours.** A pocket has no soap film facing
           the lens, but a moving one slides on a film of the liquid left on
           each glass (Bretherton's film, h ~ 1.34 (gap/2) Ca^(2/3)): about two
           microns for a 1 mm gap at a centimetre a second. In transmission its
@@ -319,16 +390,21 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       */
       var cp = vec3f(0.0);
       if (dropCam < 0.999) {
+        bubbleHaze = scB * 2.0 * rho * ${(DISH_METRES * 1000).toFixed(1)};
+        guideMet = select(vec3f(-1.0), metG, traces);
         let iridP = clamp((U.iridescence - 0.25) / 0.75, 0.0, 1.0) * (0.4 + 0.6 * k3);
+        let landedHere = landedShare();
         for (var k = 0; k < 8; k++) {
           let rk = max(rB + (f32(k) - 3.5) * 0.125 * spx, 0.0);
           if (rk >= rimB) {
             cp += outColor;
           } else {
+            if (landedHere > 0.0) { bubbleLanded = vec3f(landedAt(centreB + outB * rk), landedHere); }
             let sk = dropBand(rk / max(rimB, 1e-6), rimB, rho);
-            cp += projectorFilm(bubbleLight(sk, ball, liqUse, thrUse, bgColor, lampBg) * hotSpot, filmC, filmP, iridP);
+            cp += projectorFilm(bubbleLight(sk, ball, liqUse, thrUse, bgColor, lampBg * wetTint) * hotSpot, filmC, filmP, iridP);
           }
         }
+        guideMet = vec3f(-1.0);
         cp *= 0.125;
       }
       let fm = camFilm(filmC, filmP, irid, F);
@@ -364,7 +440,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         bouncedW = mix(bouncedW, wallD.bounced, U.darkField);
       }
       let wallB = 1.0 - smoothstep(1.0 - softB, 1.0, rr);
-      let throughCol = airColumn(c, onGround(bgColor, liqUse, thrUse), liqUse.rgb * liqUse.a * 6.0, liqUse.a * 6.0, tB, R, rho) * fm;
+      let throughCol = airColumn(c * wetTint, onGround(bgColor, liqUse, thrUse), liqUse.rgb * liqUse.a * 6.0, liqUse.a * 6.0, tB, R, rho) * fm;
       let bounceCol = camBounce(groundOf(bgColor), rimCol, rimS, rimA, tB, R, rho);
       let sbLin = vec3f(wall.z * softboxRadiance());
       let wallBase = lightOf(throughCol) * throughW + lightOf(bounceCol) * bouncedW;
@@ -392,6 +468,8 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         let gapMmB = select(${(DISH_GAP_METRES * 1000).toFixed(1)}, view.gap * ${(DISH_GAP_FIELD_METRES * 1000).toPrecision(7)}, view.gap > 0.001);
         auxH = max(auxH, clamp(h * gapMmB * opac * inside / ${AUX_HEIGHT_MAX_MM.toFixed(1)}, 0.0, 1.0));
       }
+      milkScatter = 0.0;
+      bubbleHaze = 0.0;
     }
   }
 

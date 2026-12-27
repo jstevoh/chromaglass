@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Sticky Films and Film Popping, crowds that pack and films that drain and pop (PLAN 47z-6, 47z-7)
+
+- **Sticky Films** (Settings → Chemistry → Oil & Soap under Film Hold, the remote, the phone's look controls, MIDI): the two faces of a thin water film pull on each other, so drops that come close draw in, flatten against each other and gather into a packed raft without merging
+- **Film Popping** (the same places): films drain fast at first and then ever more slowly, and a hole opens by chance, the likelier the thinner and wider the film, so a crowd's films go one at a time and a pop stops at the corners where three drops meet
+- Both are 0 by default and in every look, so a crowd that ships behaves as it did; both need Film Hold and Oil Tension
+
 ### Added — Foam Coarsening, a foam that ages as a real one does (PLAN 53-21)
 
 - **Foam Coarsening** (Settings → Chemistry → Oil & Soap under Film Hold, the remote, the phone's look controls, MIDI): gas seeps through the films from the cells at higher pressure to the cells at lower, so a cell with few sides shrinks away and a cell with many grows, each at a rate set by its count of sides (von Neumann's law). Nothing is made or lost; the cells only trade. Our films are thick, so the foam follows the law as a wet froth does: four-sided cells shrink fast, five-sided slowly, six-sided and over grow. The dial is how leaky the films are, and the rate follows it: a real soap froth between glasses takes hours to lose a cell, and the top of the dial is about eleven thousand times that (in twenty seconds a foam of 38 cells is down to 26, where left alone it keeps 31)
@@ -36,6 +42,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Opening Variety** (Settings → Look → Show, the phone's look controls, the remote, MIDI, the desks): how differently a look's opening picture is set down each time it is laid. The picture is slid, zoomed, bent and its pools swelled a little, as one smooth move, so the look opens fresh each time. The built-in looks run at 0.5; 0 is the lay as it was, and a look saved before opens as it did.
 - **Same Opening** (the same places, a switch): the look opens on the same picture every night, whatever the night's seed.
+
+### Added — Fine Edges: a dye's edge drawn thin in the close-up (PLAN 47a-3)
+
+- **Fine Edges** (Settings → Look → Macro Closeup beside Fine Detail, the phone's Look controls, MIDI, the desks): the grid holds every dye edge soft, which up close is a rim tens of pixels wide. With Fine Edges up the close-up's fine dye starts each of its lives with the edge put back on the middle of that rim, then carries it with the flow. To half it touches only what is plainly an edge, so threads and bands come out crisp; past half it takes a soft rim as the edge of a body, so poured colours get clear outlines. 0, the default, is every look as it was, and no look wears it yet. It needs Fine Detail.
 
 ### Added — Pour Sweep, and Macro Bead opens full again (PLAN 59-20f)
 

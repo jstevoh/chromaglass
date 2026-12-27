@@ -70,6 +70,8 @@ const LIGHT_STACK = new Set([
   // The projector lens's focal plane (PLAN 18e): 0.5 is sharp focus on the
   // plate, so drifting it around 0.5 would defocus looks that ship sharp.
   'projectorFocus',
+  'bubbleGlow',
+  'bubbleTint',
   // The dye's index (PLAN 38u-10): ×1 is the dye's measured strength, and
   // anything past it a boost the performer chooses; Evolve wandering it would
   // put bright and dark lines at every edge of a look that ships real.
@@ -150,7 +152,7 @@ const NOT_THE_LOOK = new Set([
   // The song's title as ink (PLAN 37x-10): where it lands and how fast it goes are the show's, never a wander.
   'inkTitleSize', 'inkTitleY', 'inkTitleSweep',
   'macroHold', 'macroCells', 'macroCellScale', 'macroLacing', 'macroDepth',
-  'macroRelief', 'dropLight', 'macroFine', 'macroSync', 'macroChase',
+  'macroRelief', 'dropLight', 'macroFine', 'macroEdge', 'macroSync', 'macroChase',
   // How far the music moves the frame (lib/plateRock.ts): a wander would
   // start the frame sliding under the viewer by itself, the very thing the
   // owner turned off (2026-10-11).
@@ -170,6 +172,10 @@ const NOT_THE_LOOK = new Set([
   'pourSweep',
   // Meniscus (PLAN 47b-7): the wall's shape is the gap's, not a mood; held.
   'meniscus',
+  // Sticky Films and Film Popping (PLAN 47z-6, 47z-7): a raft that has gathered and a film that
+  // has burst do not come back when the dial wanders down again; held, for the reason below.
+  'filmStick',
+  'filmPop',
   // Foam Coarsening (PLAN 53-21): a cell that has given its gas away is gone
   // for good, so a wander up would eat a look's foam with nobody asking; held.
   'foamCoarsen',
@@ -196,6 +202,11 @@ const NOT_THE_LOOK = new Set([
   // which one it reached for, so `npm run slowevolve`'s answer-in-half-a-minute
   // check read 63.5 s with this dial in the pool and passes without it.
   'kickBloom',
+  // What the oil beads are made of (Drops, PLAN 38h-16bq): 1 is dyed oil, 0 is clear, and every look
+  // is dyed now. While the default was 0, the "a look's zero is off" rule kept Evolve away from it; at 1
+  // a wander down would bleach a look's beads toward clear oil with nobody asking, and a clear bead is
+  // the thin empty circle the owner found distracting. How many beads there are (Oil Beads) still drifts.
+  'beadDrops',
   // The melody's drops (Melody Walk): the look's own, 0 on every look but the
   // ones written for it. A wander would switch the notes on in a look that
   // has no line for them, and walk the two that do off their size.
@@ -234,6 +245,9 @@ const NOT_THE_LOOK = new Set([
   // Fizz: the same. Off is a liquid with no gas in it, and a look that was
   // built still would start to bubble over by itself at the first nudge.
   'bubbleFizz',
+  // Bubble Wobble (PLAN 38h-16ax): off is a plate whose merges and pops are quiet,
+  // and Evolve walking off it would set bubbles pulling the eye by themselves.
+  'bubbleWobble',
   // Bubble Drift and Bubble Raft (PLAN 38h-20): off is a plate whose bubbles
   // stay where the liquid puts them, and a nudge would set them walking.
   'bubbleDrift', 'bubbleRaft',
@@ -253,7 +267,7 @@ const NOT_THE_LOOK = new Set([
     it (a granulation glide drawn the length of its reach in 6 s) and 4.20
     without (PLAN 10-8d-3).
   */
-  'soapFilm', 'soapFilmRate', 'soapFilmAngle', 'soapFilmTilt', 'soapFilmLamp', 'soapFilmThin',
+  'soapFilm', 'soapFilmRate', 'soapFilmAngle', 'soapFilmTilt', 'soapFilmLamp', 'soapFilmElastic', 'soapFilmThin',
   /* The water's glow (PLAN 48c) is a light the look turns on, not a tint to drift. */
   'glow', 'glowShear', 'glowRecharge',
   /*

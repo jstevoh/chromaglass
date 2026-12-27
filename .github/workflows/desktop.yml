@@ -72,6 +72,13 @@ name: Mac app
 # version). Why held and then live, not live and then checked: an update the installed
 # apps have already fetched cannot be called back, so the check that it opens, draws
 # and updates has to come before the feed names it.
+#
+# The public downloads (PLAN.md 19ak-96b). Installed apps, the site's button and every
+# link read `jstevoh/chromaglass-releases`, which holds finished files and no source, so
+# this repository can be private. The `downloads` job at the end sends there what a
+# release or a promote has just made live here (scripts/downloads.mjs), and nothing while
+# a release is held. It runs while this repository is public too, so that the road is a
+# used one by the day it is the only one.
 
 on:
   workflow_dispatch:
@@ -138,7 +145,7 @@ jobs:
     # lines). A release's run by hand still runs all of it before it publishes,
     # and `scripts/macretry.mjs --selftest` holds this line to a run by hand.
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.promote == '' && (inputs.release || !inputs.native_release) }}
-    runs-on: macos-15
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","owner-mac"]') || 'macos-15' }}
     # 75, not 40: the first signed builds (2026-10-27) spent most of their time
     # waiting on Apple's notary service, not building. The pull request's run took
     # 38 minutes, notarisation returning at minute 36, and a Run workflow started
@@ -146,7 +153,8 @@ jobs:
     # queue is outside this repo's control and a release that times out publishes
     # nothing, so the limit leaves room for a slow day on top of the ~10-minute
     # build; an unsigned run still finishes in about 10.
-    timeout-minutes: 75
+    # On the owner's Mac, 90 more for its turn in the lock (scripts/homelock.sh).
+    timeout-minutes: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && 165 || 75 }}
     # The signing secrets' home (see the top of this file): main's runs by hand
     # only. An empty name is no environment, so every other run has none.
     environment: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && 'mac-signing' || '' }}
@@ -302,7 +310,9 @@ jobs:
             echo "gatekeeper=refused" >> "$GITHUB_OUTPUT"
           fi
       - name: Check the built app (npm run desktop)
-        run: node scripts/desktop.mjs --packaged
+        # In the Mac's lock when the Mac is the owner's: it opens the app and
+        # reads its frame rate.
+        run: bash scripts/homelock.sh "desktop app check" 40 node scripts/desktop.mjs --packaged
         env:
           # The Syphon line is written ahead of 13.2's add-on
           # (scripts/desktop-syphon.mjs); the PR that ships it takes the id out.
@@ -339,7 +349,7 @@ jobs:
     name: Mac app (release)
     needs: build
     if: ${{ inputs.release && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: write
@@ -408,10 +418,11 @@ jobs:
     # handed older behaviour by AppKit and WebKit on a newer system. GitHub's newest image
     # carries Xcode 26.6 and the macOS 26.5 SDK (its readme, 2026-11-30), so what it packs
     # is proven for packing, signing and opening, and the build that ships is the owner's.
-    runs-on: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","owner-mac"]') || 'macos-26' }}
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","owner-mac"]') || (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","owner-mac"]') || 'macos-26' }}
     # Notarization twice (the app, then the .dmg) on a slow day for Apple's queue: the
     # Electron job's reasons for 75 minutes, with room for the second round trip.
-    timeout-minutes: 90
+    # On the owner's Mac, 90 more for its turn in the lock (scripts/homelock.sh).
+    timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' || (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes') && 180 || 90 }}
     environment: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && 'mac-signing' || '' }}
     steps:
       - uses: actions/checkout@v5
@@ -563,19 +574,18 @@ jobs:
       # found on somebody's Mac (PLAN 52-13i). This compiles it and draws nothing, and says what this machine can draw.
       - name: Compile the ray tracer's shaders
         run: swift run -c release --package-path mac cgray-probe shaders text
-      # On the owner's Mac the app opens under the Mac lock, as every check that draws there does.
+      # On the owner's Mac the app opens under the Mac lock, as every check that draws there does. Until 2026-12-26
+      # this asked for the lock by a call that stands down inside GitHub Actions, so it took none. A release's own
+      # check goes ahead of the films in line; a pull request's waits with them.
       - name: Check the packed app
         env:
+          HOMELOCK_PRIORITY: ${{ github.event_name == 'workflow_dispatch' && 'reading' || 'film' }}
           # The one-time key's private half: --check signs a key the packed app must accept with
           # it (the licence door's positive control, scripts/macpack-door.mjs, PLAN 13-native-4d-2).
           DESKTOP_CHECK_PRIVATE_KEY_FILE: ${{ runner.temp }}/check-key.json
         run: |
-          check=(node scripts/macpack.mjs --check "mac/release/ChromaGlass Native.app" --version "${{ steps.version.outputs.version }}")
-          if [ "$RUNNER_ENVIRONMENT" = self-hosted ] && [ -f "$HOME/cg-scratch/bin/maclock.mjs" ]; then
-            node "$HOME/cg-scratch/bin/maclock.mjs" run --label "native release check" -- "${check[@]}"
-          else
-            "${check[@]}"
-          fi
+          bash scripts/homelock.sh "native app check" 40 \
+            node scripts/macpack.mjs --check "mac/release/ChromaGlass Native.app" --version "${{ steps.version.outputs.version }}"
       # What Gatekeeper says of a downloaded copy, asked of the app (the Electron job's reasons).
       - name: Gatekeeper
         id: gatekeeper
@@ -606,7 +616,7 @@ jobs:
     name: Native Mac app (release)
     needs: native
     if: ${{ inputs.native_release && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: write
@@ -664,7 +674,7 @@ jobs:
   promote:
     name: Mac apps (make a held release live)
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.promote != '' && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: write
@@ -699,3 +709,28 @@ jobs:
             echo "No $n: the Native feed is unchanged"
           fi
           [ "$moved" = 1 ] || { echo "::error::no release for $VERSION, held or live"; exit 1; }
+
+  # What is live here, to the repository people download from (see the top of this file).
+  # `needs` names all three jobs that can make something live, two of which are skipped on
+  # any one run, hence `!cancelled()` and the results asked for by name. The key is held as
+  # the signing set is: whoever has it can replace a download (scripts/cisecrets.mjs).
+  downloads:
+    name: Mac apps (public downloads)
+    needs: [release, native-release, promote]
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (needs.promote.result == 'success' || (!inputs.hold_feed && (needs.native-release.result == 'success' || needs.release.result == 'success'))) }}
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    environment: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && 'mac-signing' || '' }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Send what is live to the downloads repository
+        env:
+          READ_TOKEN: ${{ github.token }}
+          DOWNLOADS_TOKEN: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && secrets.DOWNLOADS_TOKEN || '' }}
+          PRIVATE: ${{ github.event.repository.private || github.repository_visibility == 'private' }}
+        run: node scripts/downloads.mjs

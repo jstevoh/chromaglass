@@ -376,7 +376,10 @@ export interface SceneMsg { type: 'scene'; at: SenderMs; which: 'room' | 'film';
  * whoever decodes it: the page on the web, the app on the Mac, 13-native-6b-3),
  * or the mark (`mark`, a logo or title card, once). A film's frame never
  * goes as `pixels`: a small one is 300 KB of base64, seven megabytes a second
- * at the film's rate, which is the lane the pictures were taken off.
+ * at the film's rate, which is the lane the pictures were taken off. A still
+ * and the mark do, to the Mac app's helper, once each and at a bounded size
+ * (`components/plateWorkerPictures.ts` `POUR_PIXELS`, `MARK_PIXELS`), and so
+ * does the logo poured with words (`pourText`).
  *
  * A poured video's frame (`pour`, 50d-5e-2b) is a film's frame in all of
  * that but where it goes: onto the plate as liquid, every frame until the
@@ -469,13 +472,13 @@ export interface ReadyMsg { type: 'ready'; adapter: string; features: string[]; 
 
 /**
  * Each frame, what the page needs to place a pointer on the plate and to
- * draw the desk's overlays: the closeup camera (`MacroShot`), each layer's
- * turn, the back layer's view. With it the page answers `wallToPlate` and
+ * draw the desk's overlays: the closeup camera and the dishes' spread as
+ * drawn (`MacroShot`), each layer's turn, the back layer's view. With it the page answers `wallToPlate` and
  * `drawnRect` itself, at once, as it did. About 150 bytes.
  */
 export interface ShotMsg {
   type: 'shot'; frame: number; at: SenderMs;
-  cx: number; cy: number; zoom: number; whip: number;
+  cx: number; cy: number; zoom: number; whip: number; dishSpread?: number;
   turns: number[]; layer1View: { zoom: number; dx: number; dy: number };
 }
 
@@ -646,6 +649,12 @@ export function bytesFromB64(s: string): Uint8Array {
   const bin = atob(s), u = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
   return u;
+}
+/** A `pixels` picture's bytes read back; null where it has no size, or fewer bytes than its size says (cut short on the way). */
+export function pixelsFrom(p: Extract<PictureRef, { kind: 'pixels' }>): { width: number; height: number; data: Uint8Array } | null {
+  if (!(p.width > 0) || !(p.height > 0)) return null;
+  const data = bytesFromB64(p.rgba);
+  return data.length < p.width * p.height * 4 ? null : { width: p.width, height: p.height, data };
 }
 
 /** The camera's reading as the wire carries it: its flow lattices as bytes, its motion lattice left behind. */

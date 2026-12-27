@@ -138,7 +138,8 @@ export class FluidAirCarry extends FluidAlcohol {
     const give = this.pipeline('airGiveKept', R32);
     const carryDye = this.fluxPipe(this.dye.format);
     const carryLiq = this.liquidsLive ? this.fluxPipe(VEL) : carryDye;
-    if (!give || !carryDye || !carryLiq) return false;
+    const solved = this.donorReady(FluidAirCarry.KEPT_DONOR);
+    if (!give || !carryDye || !carryLiq || !solved) return false;
     const subs = this.airSubsteps(disp, handSubs);
     const air = this.airPair();
     const chem = this.chemLive ? this.ensureChem() : null;
@@ -182,10 +183,17 @@ export class FluidAirCarry extends FluidAlcohol {
     return this.pipeline(format === VEL ? 'bodyAdvectAirHalf' : 'bodyAdvectAir', format);
   }
 
-  /** One field, one substep, across the kept faces; the group is kept by what it reads and writes. */
+  /**
+   * One field, one substep, across the kept faces; the group is kept by what
+   * it reads and writes. What each cell with air hands on of this field is
+   * solved first (airDonor.ts), from the shares the give kernel just wrote:
+   * this plate crosses the same several cells of a bubble within a substep
+   * as the thin gap does, so it needs the colour followed as far in.
+   */
   private fluxOne(pass: GPUComputePassEncoder, pipe: GPUComputePipeline, field: PingPong, args: GPUBuffer, kept: GPUBuffer, air: GPUTexture[], w: number): void {
+    this.solveDonor(pass, false, args, air, field.read, 0);
     const at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'air flux'), pipe), args), field.read), air[0]);
-    at.group ??= bindGroup(this.device, pipe, [this.sim, args, field.read, this.velForced, field.write, kept, air[0], air[1], air[2], air[3]]);
+    at.group ??= bindGroup(this.device, pipe, [this.sim, args, field.read, this.velForced, field.write, kept, ...this.airOn(air, false)]);
     pass.setPipeline(pipe);
     pass.setBindGroup(0, at.group);
     pass.dispatchWorkgroups(w, w);

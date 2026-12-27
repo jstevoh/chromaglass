@@ -33,8 +33,8 @@ jobs:
   controls:
     name: Controls ${{ matrix.mode }} ${{ matrix.shard }}
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'controls'
-    runs-on: macos-15
-    timeout-minutes: 60
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","owner-mac"]') || 'macos-15' }}
+    timeout-minutes: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && 150 || 60 }}
     strategy:
       fail-fast: false
       matrix:
@@ -57,7 +57,7 @@ jobs:
       - name: Install Chromium
         run: npx playwright install chromium
       - name: Every control, measured
-        run: npm run controls
+        run: bash scripts/homelock.sh controls 50 npm run controls
         env:
           CONTROLS_MODE: ${{ matrix.mode }}
           CONTROLS_SHARD: ${{ matrix.shard }}

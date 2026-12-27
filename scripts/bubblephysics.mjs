@@ -401,6 +401,15 @@ const still = () => [0, 0];
 }
 
 // ── 8. Paterson's τ₂ ─────────────────────────────────────────────────
+// A pocket pulled into an ellipse of its own area rounds by the tension of its
+// rim against the drag of the glasses. Two things this line used to leave out
+// (the owner's answer, 2026-12-25; the bars are as they were). The outline's
+// free fall is exponential in the log of its stretch, ln(1 + s), not in the
+// stretch: at 1.3 times its radius the two are 8% apart, so the clock stops
+// where the log has fallen to 1/e. And the liquid drags on itself as well as
+// on the glasses, 24μ/(ρR²) beside 12μ/(ρb²), so the time is τ₂(1 + 2b²/R²):
+// 7% longer at 10 cells, 2% at 20. The liquid's weight does not show here:
+// the start from rest and the faster end cancel to first order.
 {
   const relax = (r) => {
     const f = new BubbleField(N);
@@ -408,13 +417,13 @@ const still = () => [0, 0];
     b.sx = 0.3;
     const h = 1e-3;
     let t = 0;
-    while (b.sx > 0.3 / Math.E && t < 200000) { f.step(h, still, 0, 0, 0); t++; }
+    while (Math.log(1 + b.sx) > Math.log(1.3) / Math.E && t < 200000) { f.step(h, still, 0, 0, 0); t++; }
     const R = r * M;
-    return { t: t * h, law: 2 * f.liquidMu * R ** 3 / (GAP * GAP * f.liquidSigma) };
+    return { t: t * h, law: (2 * f.liquidMu * R ** 3 / (GAP * GAP * f.liquidSigma)) * (1 + 2 * (GAP / R) ** 2) };
   };
   const a = relax(10), b = relax(15), c = relax(20);
   const fits = [a, b, c].every((q) => Math.abs(q.t / q.law - 1) < 0.06);
-  check('a stretched pocket rounds off at τ₂ = 2μR³/(b²σ), so the time goes as R³',
+  check('a stretched pocket rounds off at τ₂ = 2μR³/(b²σ) and the liquid\'s own drag, so the time goes as R³',
     fits && Math.abs((c.t / a.t) / 8 - 1) < 0.08,
     `${(a.t * 1000).toFixed(0)}, ${(b.t * 1000).toFixed(0)}, ${(c.t * 1000).toFixed(0)} ms at 10, 15, 20 cells (law ${(a.law * 1000).toFixed(0)}, ${(b.law * 1000).toFixed(0)}, ${(c.law * 1000).toFixed(0)})`);
 

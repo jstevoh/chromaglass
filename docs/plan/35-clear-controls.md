@@ -99,9 +99,12 @@ desk panel, phone sheet, the remote and Draw) is in the project's shared files.*
   - 2026-12-22, #2006: the optional protocol change is the owner's decision.
   - 2026-12-19, #2097: `remote-record` in `src/components/RemoteControl.tsx` now draws `<TapeReels>`; the Settings Sound Source meter already shipped in `35c-7` (`SoundPanel.tsx` inside `SoundSection.tsx`). Remote tempo / `Record makes` remain open (`docs/plan/needs/35f-2-remote-record-tempo.md`), and `npm run panel` / `scripts/draw.mjs` still lack a check line asserting `<TapeReels>` on `remote-record`.
   - 2026-12-22, #2097: the optional protocol change is the owner's decision.
+  - 2026-12-19, #2332: `remote-record` in `src/components/RemoteControl.tsx` now draws `<TapeReels>`; the Settings Sound Source meter already shipped in `35c-7` (`SoundPanel.tsx` inside `SoundSection.tsx`). Remote tempo / `Record makes` remain open (`docs/plan/needs/35f-2-remote-record-tempo.md`), and `npm run panel` / `scripts/draw.mjs` still lack a check line asserting `<TapeReels>` on `remote-record`.
+  - 2026-12-22, #2332: the optional protocol change is the owner's decision.
 
 - **35f-2a** (S, open): add a non-assistant phone tempo tap / `Record makes` protocol action in `src/lib/remoteProtocol.ts`, `src/app/useRemote.ts`, and `server/remote-server.js` if `RemoteControl.tsx` is meant to expose Tap Tempo or `Record makes` (`Segmented`).
   - 2026-12-24, #2097: (2026-12-24, no code changed): blocked on an owner decision (`docs/plan/needs/35f-2-remote-record-tempo.md`, `Need: owner`; `docs/plan/35-clear-controls.md:96,98`, "the optional protocol change is the owner's decision") and on cross-domain protocol/server changes (`src/lib/remoteProtocol.ts`, `src/app/useRemote.ts`, and `server/remote-server.js`, where `assistant-tempo` and `assistant-record` remain in `ASSISTANT_ONLY`). `RemoteControl.tsx` still exposes no Tap Tempo or `Record makes` control, and no check exists yet for a phone protocol action. An owner decision on whether the phone remote should expose Tap Tempo or `Record makes`—plus a Claude brief/PR covering `server/remote-server.js` and the protocol export—clears it.
+  - 2026-12-24, #2332: (2026-12-24, no code changed): blocked on an owner decision (`docs/plan/needs/35f-2-remote-record-tempo.md`, `Need: owner`; `docs/plan/35-clear-controls.md:96,98`, "the optional protocol change is the owner's decision") and on cross-domain protocol/server changes (`src/lib/remoteProtocol.ts`, `src/app/useRemote.ts`, and `server/remote-server.js`, where `assistant-tempo` and `assistant-record` remain in `ASSISTANT_ONLY`). `RemoteControl.tsx` still exposes no Tap Tempo or `Record makes` control, and no check exists yet for a phone protocol action. An owner decision on whether the phone remote should expose Tap Tempo or `Record makes`—plus a Claude brief/PR covering `server/remote-server.js` and the protocol export—clears it.
 - **35d-2** What batch A left: ~~the remote's own sliders (Speed and Evolve Speed in `RemoteControl.tsx`) have
   no snail and hare~~ (shipped 2026-11-29, re-carried #761: `RemoteSlider.tsx` draws `PaceTrack`), and the remote has no group colours; the phone's Settings sheet takes the cap colours
   only on its rail headings, since its sliders are the white-thumbed `set-range`; Kaleido Spin on a knob has
@@ -110,27 +113,13 @@ desk panel, phone sheet, the remote and Draw) is in the project's shared files.*
   - 2026-12-22, #1955: The remote's snail-and-hare item is closed by reversal, not by building it: the owner   asked on 2026-12-22 for every slider to be the same, so no control draws the animals now.   `docs/judging.md` 77 item 2 now says the pace controls look like every other.
   - 2026-12-22, #2006: The remote's snail-and-hare item is closed by reversal, not by building it: the owner   asked on 2026-12-22 for every slider to be the same, so no control draws the animals now.   `docs/judging.md` 77 item 2 now says the pace controls look like every other.
   - 2026-12-22, #2097: The remote's snail-and-hare item is closed by reversal, not by building it: the owner   asked on 2026-12-22 for every slider to be the same, so no control draws the animals now.   `docs/judging.md` 77 item 2 now says the pace controls look like every other.
+  - 2026-12-22, #2332: The remote's snail-and-hare item is closed by reversal, not by building it: the owner   asked on 2026-12-22 for every slider to be the same, so no control draws the animals now.   `docs/judging.md` 77 item 2 now says the pace controls look like every other.
 - **35c-6d** (found in 35c-6c) The Mac app opens its show window at 1440×900 whatever the screen
   (`desktop/main.js`; the native shell's `ShowWindow.swift` the same as content), so on the
   MacBook Pro's 1512×982 it is a short desk with room to spare, and on the Air macOS trims it. Open
   idea: open it at the screen's work area (or remember the last size), so the app's desk is the
   browser's. Check before it ships: the Mac's framecost and jitter rows are taken in that window,
   so a larger plate moves their baselines.
-
-- **35c-10** (S, open): two of `npm run rig`'s `docs/osc.md` lines build their lists from the
-  source text of the files things are written in. 'every setting it names is one MIDI learn
-  offers' cannot see a row built with a map (the mixer's `MIX_CONTROLS`, the fades'
-  `FADE_CONTROLS`) and had to be taught a second file when the panel's rows got one. 'its presets
-  are the app's built-in presets, every one and no other' stood red from the day Soap Film moved
-  to a file of its own (the 59-15 note below) and had to be taught to follow the import. It
-  still sees only a preset written in `src/presets.ts` or in a sibling file whose constant the
-  list names: 35 of the app's 69 on 2026-12-24, counted by loading `PRESETS` itself. The other
-  34 are added to the list as the module loads (`layLooks(PRESETS)`, `src/presetsLay.ts`), and
-  `docs/osc.md` names none of them (`pop-mandala`, `moire-star`, `cut-gels`, `slit-gate` and
-  thirty more), so the page is 34 looks short and the line cannot say so. Read both lists by
-  value, from the built `LEARNABLE_SETTINGS` and `PRESETS`, so the page may name a mixer fader
-  and both lines follow the rows and the looks wherever they are written; then name the 34 on
-  the page.
 
 - **35c-11** (S, open): `npm run panel`'s Lamp Warmth line finds the pin's range with a source
   regex on one named file, and has now followed the row twice (`deskPins.ts`, then the learnable

@@ -44,7 +44,7 @@ import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { PRESETS } from '../src/presets.ts';
 import {
   BACKUP_KEYS, LEFT_OUT, SHOW_KIT_FORMAT, SHOW_KIT_VERSION,
-  backupOf, readBackup, restoreInto, backupSummary,
+  backupOf, readBackup, restoreInto, backupSummary, lostWords, musicLost,
 } from '../src/lib/showKit.ts';
 import { makeUserPreset, saveUserPresets, loadUserPresets } from '../src/lib/userPresets.ts';
 import { saveSetList, loadSetList, storeSavedSets, loadSavedSets, starterSet, writeSetListFile } from '../src/lib/setList.ts';
@@ -73,6 +73,10 @@ const NOT_STORES = new Set([
   // back from a dead native helper, and the page swaps its engine in place
   // (src/components/plateMac.ts, 13-native-6b-14i). Nothing is saved under it.
   'chromaglass:plate-taken-back',
+  // The name of the public repository the downloads, the loops and the films sit
+  // in (19ak-96), quoted in the comments of src/lib/macApp.ts, tvLoops.ts and
+  // tvFilms.ts. A place on the web; nothing in the browser is saved under it.
+  'chromaglass-releases',
 ]);
 const files = [];
 (function walk(dir) {
@@ -225,6 +229,24 @@ check('the song memory is in the file whole', JSON.stringify(back.musicDb) === J
 check('the file says when and from which build', back.made === '2026-12-06T18:00:00.000Z' && back.app === '1.3.2200');
 const said = backupSummary(back);
 check('the summary counts what is in it', /2 saved looks/.test(said) && /2 saved sets/.test(said) && /1 sequence\b/.test(said) && /2 songs remembered/.test(said), said);
+/*
+  What did not go in, in words (54n-2e). A song is lost by its map; one that
+  lost only its fingerprint, or how it had grown, is here in part, and is not
+  counted a second time when its map is gone too. The database itself is
+  `npm run restoresongs`.
+*/
+{
+  const row = (isrc) => ({ isrc }), m = { songMaps: ['A', 'B'].map(row), tracks: ['A', 'B'].map(row), performances: [{ id: 'p' }], fingerprints: ['A', 'B', 'C'].map(row) };
+  const lose = (...rows) => musicLost(m, new Set(rows));
+  const cases = [
+    ['nothing', lose(), null, /, 3 songs remembered$/],
+    ['a map with its fingerprint and its growth', lose(m.songMaps[0], m.fingerprints[0], m.tracks[0]), '1 song could not be saved on this machine', /, 2 of 3 songs remembered$/],
+    ['the fingerprint of a song with no map', lose(m.fingerprints[2]), '1 song could not be saved on this machine', /, 2 of 3 songs remembered$/],
+    ['one map, another\'s growth and a take', lose(m.songMaps[0], m.tracks[1], m.performances[0]), '1 song and part of what was learnt about 1 other song and 1 saved take could not be saved on this machine', /, 2 of 3 songs remembered$/],
+  ];
+  const bad = cases.filter(([, l, words, sum]) => lostWords(l) !== words || !sum.test(backupSummary({ ...back, keys: {}, musicDb: m }, l.songs)));
+  check('what the song memory lost is counted once a song and said', !bad.length, bad.map(([n, l]) => `${n}: ${lostWords(l)}`).join('; ') || `${cases.length} losses`);
+}
 console.log(`      ${(text.length / 1024).toFixed(1)} KB for this show`);
 
 // ── 5. All of it or none, on a storage that is full ──────────────────

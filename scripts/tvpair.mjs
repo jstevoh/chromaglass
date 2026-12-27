@@ -51,7 +51,7 @@ import dgram from 'node:dgram';
 import { WebSocket } from 'ws';
 import { build } from 'esbuild';
 import { launchChromium, port } from './chromium.mjs';
-import { browse, decodeMessage, encodeMessage, MDNS_PORT } from '../server/bonjour.js';
+import { advertise, browse, decodeMessage, encodeMessage, MDNS_PORT } from '../server/bonjour.js';
 import { createTvPairing, PAIR_MAX, PAIR_MS } from '../server/tv-pairing.js';
 
 const PORT = port(4243, 'TVPAIR_PORT');
@@ -126,6 +126,42 @@ await startServer();
 
 const info = await (await fetch(`http://127.0.0.1:${PORT}/remote-info.json`)).json();
 const LAN = info.hosts?.[0] ?? null;
+// The advert on two links at once, on a planted socket: a Wi-Fi and a USB-C cable
+// to an iPad, which has only the addresses its two ends gave themselves (PLAN
+// 54n-4b). No machine that runs this has such a cable, so what is read is each
+// packet the real advertiser hands the socket, and which link it was aimed at.
+{
+  const WIFI = '192.168.1.20', CABLE = '169.254.7.9';
+  let ips = [WIFI, CABLE], out = null, hear = () => {};
+  const sent = [], joins = [];
+  const plant = () => ({
+    on(kind, fn) { if (kind === 'message') hear = fn; },
+    bind(_port, then) { then(); },
+    setMulticastTTL() {}, setMulticastLoopback() {}, dropMembership() {}, close() {},
+    addMembership(_group, ip) { joins.push(ip); },
+    setMulticastInterface(ip) { out = ip; },
+    send(buf, _port, to) { sent.push({ on: out, to, a: decodeMessage(buf).records.filter(r => r.type === 1).map(r => r.value) }); },
+  });
+  const ad = advertise({ port: 1, id: 'feedfacefeedface', name: 'Planted', addresses: () => ips, open: plant, everyMs: 20, log: () => {} });
+  const ask = encodeMessage({ questions: [{ name: '_chromaglass._tcp.local', type: 12 }] });
+  const heardOn = (link) => sent.filter(p => p.on === link).map(p => p.a.join('+'));
+  sent.length = 0;
+  hear(ask, { port: MDNS_PORT, address: CABLE });
+  check('cable: asked, the advert answers on the cable with the cable\'s address and no other', heardOn(CABLE).join() === CABLE, JSON.stringify(sent));
+  check('cable: and the Wi-Fi never hears the cable\'s address', heardOn(WIFI).join() === WIFI, JSON.stringify(sent));
+  sent.length = 0;
+  hear(ask, { port: 40000, address: '192.168.1.31' });
+  hear(ask, { port: 40000, address: '169.254.88.2' });
+  check('cable: a one-shot question gets the address of the side it came from', sent.map(p => p.a.join('+')).join() === `${WIFI},${CABLE}`, JSON.stringify(sent));
+  ips = [WIFI];
+  await new Promise(r => setTimeout(r, 80));
+  ips = [WIFI, CABLE];
+  joins.length = 0; sent.length = 0;
+  await new Promise(r => setTimeout(r, 80));
+  check('cable: pulled and pushed back in with the same address, it is joined again and announced', joins.join() === CABLE && heardOn(CABLE).includes(CABLE), `joined ${joins.join() || 'nothing'}, said ${heardOn(CABLE).join() || 'nothing'} on the cable`);
+  ad.stop();
+}
+
 check('the TVs reach the show at its network address', LAN !== null, LAN ?? 'no LAN address on this machine: pairing cannot be tried as a stranger would');
 if (!LAN) { console.log(`\n${total - failed}/${total} passed`); process.exit(1); }
 

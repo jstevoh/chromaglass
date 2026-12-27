@@ -541,8 +541,13 @@ try {
           substep: a full source beside an air cell gives it its held share,
           and the air cell must count that, not the whole first-order face
           (a give of 1 for full cells counts more than comes and makes colour).
+          What each cell hands on is then solved by the solver's own donor
+          kernels (airDonorStart and its step), the texture the carry binds
+          since 15g-8f. Two steps: the air cells here stand alone, so colour
+          crosses one of them and never two, and an even count ends the
+          answer in the first texture, as solveDonor's does.
         */
-        let give = null, airWas = null, airNow = null, inflow = null;
+        let give = null, airWas = null, airNow = null, inflow = null, donor = null, donorOdd = null;
         if (kind.air) {
           const air = new Float32Array(N * N);
           // C: lone cells almost all air (its liquid 0.01, holding the colour of 0.01 of a cell), each with a full cell west.
@@ -550,15 +555,24 @@ try {
           airWas = tex('r32float', air); airNow = tex('r32float', air);
           give = tex('r32float', new Float32Array(N * N).fill(1));
           inflow = tex('rgba32float', new Float32Array(N * N * 4));
-          entries.push(airWas, airNow, give, inflow);
+          donor = tex('rgba32float', new Float32Array(N * N * 4));
+          donorOdd = tex('rgba32float', new Float32Array(N * N * 4));
+          entries.push(airWas, airNow, donor);
         }
-        let givePipe = null;
+        let givePipe = null, donorStart = null, donorStep = null;
         if (made === 'C') {
           for (let k = 0; k < 400 && !givePipe; k++) {
             givePipe = s.airGivePipe(kind.plate === 'plan');
             if (!givePipe) await new Promise((res) => setTimeout(res, 50));
           }
           if (!givePipe) return { error: `airGive${kind.plate === 'plan' ? 'Sub' : 'Thin'} never built` };
+          const stepName = kind.plate === 'plan' ? 'airDonorSub' : 'airDonorThin';
+          for (let k = 0; k < 400 && !(donorStart && donorStep); k++) {
+            donorStart = s.donorPipe('airDonorStart');
+            donorStep = s.donorPipe(stepName);
+            if (!donorStart || !donorStep) await new Promise((res) => setTimeout(res, 50));
+          }
+          if (!donorStart || !donorStep) return { error: `airDonorStart or ${stepName} never built` };
         }
         let group;
         try {
@@ -594,6 +608,18 @@ try {
           pass.setPipeline(givePipe);
           pass.setBindGroup(0, g);
           pass.dispatchWorkgroups(Math.ceil(N / 8), Math.ceil(N / 8));
+          const solve = (p, list) => {
+            pass.setPipeline(p);
+            pass.setBindGroup(0, device.createBindGroup({
+              layout: p.getBindGroupLayout(0),
+              entries: list.map((res, binding) => ({ binding, resource: res instanceof GPUBuffer ? { buffer: res } : res.createView() })),
+            }));
+            pass.dispatchWorkgroups(Math.ceil(N / 8), Math.ceil(N / 8));
+          };
+          solve(donorStart, [s.sim, argBuf, a, give, donor, donorOdd]);
+          for (const [from, to] of [[donor, donorOdd], [donorOdd, donor]]) {
+            solve(donorStep, [s.sim, argBuf, a, airWas, airNow, give, inflow, from, to, ...(kind.plate === 'plan' ? [subBuf] : [])]);
+          }
         }
         pass.setPipeline(pipe);
         pass.setBindGroup(0, group);

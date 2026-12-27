@@ -206,7 +206,7 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
     if (gpu.cancelled) { if (!isGpuFailure(s)) s.device.destroy(); return; }
     if (isGpuFailure(s)) {
       // Coming back from a loss, the answer is usually "not yet" rather
-      // than "never": ask again, backing off, for about two minutes.
+      // than "never": ask again, backing off, for about two and a half minutes.
       const tries = recoveryTriesRef.current;
       if (glLostRef.current && tries < RECOVERY_TRIES) {
         recoveryTriesRef.current = tries + 1;
@@ -227,7 +227,7 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
       a device that had lived that long was *lost*, so recoveries in quick
       succession — a heal, then a loss, then another — kept adding to one
       count across unrelated incidents, and a long session could spend all
-      eight tries and put up the permanent screen on a loss it would
+      its tries and put up the permanent screen on a loss it would
       otherwise have come back from. The soak's hung-request check found it.
     */
     gpu.healthyTimer = setTimeout(() => {

@@ -441,6 +441,42 @@ export class FluidCore {
   protected readonly hsCycles = MG_CYCLES;
   /** Whether the last step ran as a thin gap: the next frame's deltas are imposed, not added. */
   protected thinLive = false;
+  /**
+   * Whether the glass's dent the gap carries (squeezeUpdate's third number on
+   * a thin gap, PLAN 59-57m) is to be read as none by the next update: the
+   * number there is the old plate's rate, another picture's, or a dent whose
+   * holder has let go.
+   */
+  protected dentStale = true;
+  /**
+   * The glass's change of dent waiting for the next flush (gap units, negative
+   * closes), on the CPU's grid. Its own lay and not the rhythm sheet's: what
+   * comes through here is held (squeezeUpdate's dent), and the spring pulls
+   * the film to rest less it; the sheet's change is not, and springs to rest
+   * as it always has.
+   */
+  protected glassGap: Float32Array | null = null;
+  protected glassLaid = false;
+  /** Lay the glass's change of dent: `add` adds it to the grid handed to it and says how many cells it laid, 0 for none (sim/gapLays.ts). */
+  layGlass(add: (out: Float32Array) => number): number {
+    const cells = add(this.glassGap ??= new Float32Array(this.L * this.L));
+    if (cells > 0) this.glassLaid = true;
+    return cells;
+  }
+  /** Drop a lay that has not landed, and the dent with it: another plate's. */
+  protected dropGlass(): void {
+    if (this.glassLaid) { this.glassGap!.fill(0); this.glassLaid = false; }
+    this.dentStale = true;
+  }
+  /** Nothing holds the glass down: the next update starts its dent from none (sim/gapLays.ts). Not while a lay waits, which would then land on a dent already forgotten. */
+  dentsAtRest(): void { if (!this.glassLaid) this.dentStale = true; }
+  /** squeezeUpdate's A.a.y: 0 the old plate, 1 a thin gap, 2 a thin gap whose dent starts from none. */
+  protected thinArg(): number {
+    if (!this.thinLive) return 0;
+    const stale = this.dentStale;
+    this.dentStale = false;
+    return stale ? 2 : 1;
+  }
   /*
     Oil Bodies: the oil's own share of the dye (see bodyPartition), in the
     dye's format, made the first step a plate has oil on it with Oil Bodies
@@ -631,9 +667,18 @@ export class FluidCore {
   protected breathTex: GPUTexture | null = null;
   /** Whether the next step has a breath on it: laid each step the wind blows, gone the step after, as the hands are. */
   protected breathLive = false;
-  /** The rhythm sheet's change this step (applyDeltas' `sheet`, lib/sheet.ts), on the CPU's grid and on the solver's, made at the first kick it lays. */
-  protected cpuSheetTex: GPUTexture | null = null;
-  protected sheetTex: GPUTexture | null = null;
+  /** The gap changes laid this step, on the CPU's grid and on the solver's, each made at the first lay: the rhythm sheet's (applyDeltas' `sheet`, lib/sheet.ts) and the glass's (layGlass). */
+  protected readonly gapLay: Record<'sheet' | 'glass', { cpu: GPUTexture; full: GPUTexture } | null> = { sheet: null, glass: null };
+  /** One of them up to the card. */
+  protected uploadGapLay(kind: 'sheet' | 'glass', change: Float32Array): void {
+    let t = this.gapLay[kind];
+    if (!t) {
+      const usage = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST;
+      const make = (label: string, size: number) => this.disposer.track(this.device.createTexture({ label, size: [size, size], format: R32, usage }));
+      t = this.gapLay[kind] = { cpu: make(`${kind} (cpu)`, this.L), full: make(kind, this.N) };
+    }
+    this.uploads.write(this.device.queue, t.cpu, change, 4, null, this.L);
+  }
   protected blankRGBA: GPUTexture | null = null;
   /** Scratch for the vorticity and the ferrofluid's chemical potential. */
   protected scratchR: GPUTexture | null = null;
@@ -717,6 +762,30 @@ export class FluidCore {
     no longer read there.
   */
   protected airCoverPrev = 0;
+  /*
+    True from a move onto a new grid until the first step after it, when bubbles
+    were standing on the plate that was left (FieldCarry's `airStood`).
+
+    The air is not among the fields a move carries: the bubbles live on the
+    CPU, which hands them to whichever solver is there, and the first step
+    draws them again. But a step reads what the air has done SINCE THE STEP
+    BEFORE, and a new solver's step before was an empty plate. So all of a
+    crowd's air read as arriving within one step, and the liquid it had long
+    ago pushed aside was pushed aside a second time. Measured on a crowd of 128
+    covering 6.6% of the dish, going from 128 to 192 cells: a mean outward speed
+    of 8.35 on the step after the move, where laying the same crowd on an empty
+    plate gives 8.08 and leaving the plate alone gives 0.00. On the wall it is
+    every bubble jumping outward together within a tenth of a second and leaving
+    white gaps, whenever the quality governor changes the grid in mid-show
+    (PLAN 38h-22).
+
+    So the first step draws the standing bubbles into last step's air too
+    (`stepAir`), and they have not arrived, which is the truth of it. A flag
+    and not the carried texture, because the bubbles are known exactly and a
+    texture stretched onto the new grid would differ from the fresh drawing
+    along every rim, a thin ring of false push round each bubble.
+  */
+  protected airStands = false;
   /** How many quiet seconds the air field has gone with neither bubbles nor boil. */
   protected airQuietSeconds = 0;
   /** How much of a press reaches the flow, from the look's plate pressure. */
@@ -1114,6 +1183,7 @@ export class FluidCore {
   /** Reset JS-side per-plate flags and sub-plates to a clean state (shared by `clear` and `clearSlice`). */
   protected resetClearFlags(): void {
     this.heatSeconds = 0;
+    this.dropGlass();
     // A wiped plate has no print: it is rebuilt from the dye and the reaction
     // on the next deposit, and until then the plate shows the (empty) dye.
     this.printLive = false;
@@ -1144,6 +1214,7 @@ export class FluidCore {
     this.airPush = 0;
     this.airCover = 0;
     this.airCoverPrev = 0;
+    this.airStands = false;
     this.airQuietSeconds = 0;
     this.air?.setBoilAlpha(null);
     this.speciesLive = false;
@@ -1169,13 +1240,24 @@ export class FluidCore {
     this.grainAge = 0;
   }
 
+  /**
+   * Both gaps laid at the dome's own rest: squeezeUpdate's A.a.w. Each reads the
+   * other of the pair, since a dispatch may not sample what it writes; nothing
+   * of what it reads is used.
+   */
+  protected layGapRest(pass: GPUComputePassEncoder): void {
+    const rest = this.arg('gap rest', [0, 0, 0, 1]);
+    this.run(pass, 'squeezeUpdate', this.squeeze.a, [this.squeeze.b, this.deltaVelTex, this.deltaVelTex, this.deltaVelTex, this.deltaVelTex], rest);
+    this.run(pass, 'squeezeUpdate', this.squeeze.b, [this.squeeze.a, this.deltaVelTex, this.deltaVelTex, this.deltaVelTex, this.deltaVelTex], rest);
+  }
+
   /** Wipe the plate: no dye, no motion, the gap at rest. */
   clear(): void {
     this.resetClearFlags();
     const enc = this.device.createCommandEncoder({ label: 'clear' });
     const pass = enc.beginComputePass({ label: 'clear' });
     // The sim buffer only needs its grid sizes for a fill, and the cover's gap
-    // for the gap's rest below (gapRest reads S.cover, PLAN 38r-5): a solver's
+    // for the gap's rest below (squeezeUpdate reads S.cover, PLAN 38r-5): a solver's
     // first clear runs before any step has written it, and laid the gap at
     // the floor, which npm run ferrorest read as the drop's Σc·h growing 650%.
     // And its dish (S.dish, PLAN 58-2): a zero there would make a cell's
@@ -1188,7 +1270,7 @@ export class FluidCore {
     for (const t of [this.div, this.divRaw]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     // At the dome's own shape, not flat: a plate filled flat then sprung
     // toward the dome pumps its liquid inward until the two agree.
-    for (const t of [this.squeeze.a, this.squeeze.b]) this.run(pass, 'gapRest', t, [], this.arg('gap rest', [0, 0, 0, 0]));
+    this.layGapRest(pass);
     for (const t of [this.cur.a, this.cur.b]) this.fill(pass, t, [0, 0, 0, 0], this.M);
     for (const t of [this.curP.a, this.curP.b, this.curDiv]) this.fill(pass, t, [0, 0, 0, 0], this.M);
     for (const t of [this.swirl.a, this.swirl.b, this.swirlP.a, this.swirlP.b, this.swirlDiv]) this.fill(pass, t, [0, 0, 0, 0], this.M);

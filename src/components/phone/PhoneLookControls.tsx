@@ -19,6 +19,10 @@ export interface PhoneLookControlsProps {
   onTwoProjectors: (v: number) => void;
   projectorFocus: number;
   onProjectorFocus: (v: number) => void;
+  bubbleGlow: number;
+  onBubbleGlow: (v: number) => void;
+  bubbleTint: number;
+  onBubbleTint: (v: number) => void;
   benDay: number;
   onBenDay: (v: number) => void;
   reaction: { on: boolean; pattern: number; width: number; print: number; ink: number; drift: number };
@@ -78,6 +82,16 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
               touch testId="phone-projector-focus" />
             <p className="-mt-3 text-[12px] leading-snug text-dim">The lens's focus across the liquid: 50% is sharp; either way a bright and a dark line part at every edge.</p>
           </div>
+          <div className="mt-3">
+            <Slider label="Bubble Glow" value={p.bubbleGlow} {...pinSlider('bubbleGlow', p.bubbleGlow)} min={0} max={1} step={0.05} onChange={p.onBubbleGlow}
+              touch testId="phone-bubble-glow" />
+            <p className="-mt-3 text-[12px] leading-snug text-dim">Bubbles bend the lamp's light: turned up, it fills each dark ring and lands outside as a rim and a glow.</p>
+          </div>
+          <div className="mt-3">
+            <Slider label="Bubble Tint" value={p.bubbleTint} {...pinSlider('bubbleTint', p.bubbleTint)} min={0} max={1} step={0.05} onChange={p.onBubbleTint}
+              touch testId="phone-bubble-tint" />
+            <p className="-mt-3 text-[12px] leading-snug text-dim">The liquid a bubble leaves on the glass: turned up, its white middle takes the colour around it.</p>
+          </div>
           {/*
             The room's front row (lib/viewers.ts), beside the projector's own
             controls because it is the same kind of fact: about the wall and
@@ -108,6 +122,12 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
             <Slider label="Relief / 3D" value={p.mixer.settings.macroRelief ?? 0.7} {...pinSlider('macroRelief', p.mixer.settings.macroRelief ?? 0.7)} step={0.05}
               onChange={(v) => p.mixer.onSetting({ macroRelief: v })} touch testId="phone-drop-bead" />
             <p className="-mt-3 text-[12px] leading-snug text-dim">How much the ferrofluid drop beads up in the close-up, from flat to domed.</p>
+          </div>
+          {/* Fine Edges (PLAN 47a-3): the closeup's dye drawn with thin edges, beside the closeup's other dial here. */}
+          <div className="mt-3">
+            <Slider label="Fine Edges" value={p.mixer.settings.macroEdge ?? 0} {...pinSlider('macroEdge', p.mixer.settings.macroEdge ?? 0)} step={0.05}
+              onChange={(v) => p.mixer.onSetting({ macroEdge: v })} touch testId="phone-fine-edges" />
+            <p className="-mt-3 text-[12px] leading-snug text-dim">Thin dye edges in the close-up. To half: crisp threads and bands. Past half: soft rims become clear outlines.</p>
           </div>
           <div className="mt-3">
             <Slider label="Domain Size" value={p.mixer.settings.phaseScale ?? 0.4} {...pinSlider('phaseScale', p.mixer.settings.phaseScale ?? 0.4)} step={0.05}

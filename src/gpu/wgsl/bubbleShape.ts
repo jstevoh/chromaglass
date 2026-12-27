@@ -53,6 +53,8 @@ import { AIR_RIM_WGSL } from './air';
 
 /** Number of vec4f words per bubble in the touching-neighbour tail of `airGeo` (two 10-bit indices packed per float, 16 slots per bubble). */
 export const AIR_GEO_NBR_VEC4S = 2;
+/** Every vec4f the list holds for one bubble: its disc, its rim, its touching neighbours and its stretch. */
+export const AIR_GEO_VEC4S = 3 + AIR_GEO_NBR_VEC4S;
 
 export const BUBBLE_SHAPE_WGSL = /* wgsl */ `
 ${AIR_RIM_WGSL}
@@ -63,7 +65,8 @@ const AIR_NBR_SLOTS: i32 = ${AIR_GEO_NBR_VEC4S * 8};
  * first 2 * cap interleaved disc and rim pairs (kept in front so plateSurface.ts
  * reads them unchanged), then AIR_GEO_NBR_VEC4S * cap touching-neighbour words
  * (each float packs two 10-bit slots lo + hi * 1024; 0 marks end, 1..512 maps
- * to bubble index v - 1; max 524,800 stays exact in float32 with no subnormals).
+ * to bubble index v - 1; max 524,800 stays exact in float32 with no subnormals),
+ * then cap stretches, one vec4f each (stretchAt, wgsl/air.ts).
  */
 @group(0) @binding(20) var<storage, read> airGeo: array<vec4f>;
 
@@ -182,10 +185,12 @@ fn airDiscN(fuv: vec2f, i: i32, cap: i32) -> AirDiscN {
   let d = airGeo[2 * i];
   let off = fuv - d.xy;
   let r = length(off);
-  var edge = rimAt(atan2(-off.y, off.x), airGeo[2 * i + 1]) * d.z;
+  let uRay = select(vec2f(1.0, 0.0), off / r, r > 1e-6);
+  // Its rim, stretched as the stamp stretched it; both words here are y-down, so the axis needs no turning.
+  var edge = rimAt(atan2(-off.y, off.x), airGeo[2 * i + 1]) * d.z
+    * stretchAt(uRay, airGeo[cap * (2 + i32(AIR_GEO_NBR_VEC4S)) + i].xy);
   let nbrBase = cap * 2 + i * i32(AIR_GEO_NBR_VEC4S);
   let nbr0 = airGeo[nbrBase];
-  let uRay = select(vec2f(1.0, 0.0), off / r, r > 1e-6);
   let slots = select(0, AIR_NBR_SLOTS, nbr0.x != 0.0 && d.z > 0.0 && d.w > 0.0);
   var words = nbr0;
   for (var slot = 0; slot < slots; slot++) {
@@ -208,7 +213,7 @@ fn airDiscN(fuv: vec2f, i: i32, cap: i32) -> AirDiscN {
   is read in clip space's y-up, as the stamp reads it.
 */
 fn airDisc(fuv: vec2f, i: i32) -> vec4f {
-  let cap = i32(arrayLength(&airGeo) / (2u + AIR_GEO_NBR_VEC4S));
+  let cap = i32(arrayLength(&airGeo) / (3u + AIR_GEO_NBR_VEC4S));
   return airDiscN(fuv, i, cap).d;
 }
 
@@ -226,7 +231,7 @@ fn airHere(fuv: vec2f, looks: vec4f, airC: vec4f, spx: f32, dropCam: f32) -> Air
   var bestD = vec4f(0.0);
   var bestNbr0 = vec4f(0.0);
   var seen = vec4i(-1);
-  let cap = i32(arrayLength(&airGeo) / (2u + AIR_GEO_NBR_VEC4S));
+  let cap = i32(arrayLength(&airGeo) / (3u + AIR_GEO_NBR_VEC4S));
   // The four field texels' own bubbles first, then (c from 4) the touching
   // neighbours of the one the point is nearest inside. By a wall the four
   // texels can all name the neighbour (the field's max blend keeps the higher
@@ -372,6 +377,33 @@ fn pastHole(r: f32, rim: f32, hole: f32) -> f32 {
 }
 
 /*
+  How much of a hole a bubble of radius R (uv) leaves in the grid, 0 to 1,
+  so how much of the reach below it needs (PLAN 38h-16cj).
+
+  What was reported: films of Fizz 0.5 and 1, small bright blocky smears in
+  white, pink or orange beside the smallest bubbles, mostly by a drop's edge.
+  The reach was a fixed three texels, so the mirrored read (pastHole) took the
+  colour at a bubble's rim from six texels past it whatever the bubble's size.
+  Round a bubble of 8 cells that is the same liquid. Fizz lays bubbles under
+  one cell, and six texels from one of those is often another drop: its
+  colour was painted beside the bubble, a patch many times the bubble's area.
+
+  What the hole really is, measured in the lab with no band at all, five bubbles
+  each in its own oil body: the air is averaged over a texel, so a bubble of
+  0.7 cells leaves a ring of 5 levels past its rim, under what the eye finds.
+  1.0 leaves 21, 1.2 leaves 28, 1.6 leaves 36 and 2.5 leaves 60. So nothing up
+  to 0.7 cells, the whole reach from 1.2, and a straight line between: every
+  ring is then under 5 levels. A line from 0.8 to 1.6 left 14 round the bubble
+  of 1.2. The liquid beside a smaller bubble is on the grid already, and is
+  read where it stands.
+*/
+const HOLE_NONE: f32 = 0.7;
+const HOLE_WHOLE: f32 = 1.2;
+fn holeShare(R: f32) -> f32 {
+  return clamp((R * f32(textureDimensions(air0).x) - HOLE_NONE) / (HOLE_WHOLE - HOLE_NONE), 0.0, 1.0);
+}
+
+/*
   How far past the rim, in texels, the wedge reads the liquid round it. The
   hole's ramp runs a texel or
   two outside the rim through the bicubic read, and in the lab (a bubble
@@ -387,7 +419,8 @@ fn bubbleColumn(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
   if (h.rim <= 0.0) { return none; }
   let off = fuv - h.centre;
   let r = length(off);
-  let hole = COLUMN_HOLE / f32(textureDimensions(air0).x);
+  let texel = 1.0 / f32(textureDimensions(air0).x);
+  let hole = COLUMN_HOLE * texel * holeShare(h.geo.z);
   let reach = h.rim + hole;
   if (r >= reach) { return none; }
   let at = h.centre + off / max(r, 1e-6) * pastHole(r, h.rim, hole);
@@ -407,7 +440,8 @@ fn bubbleColumn(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
   if (r >= h.rim) {
     let o = airHere(at, textureGather(3, air0, samp, at), textureSampleLevel(air0, samp, at, 0.0), spx, 0.0);
     if (o.rim <= 0.0 || distance(o.centre, h.centre) <= 1e-6) { return vec3f(at, 1.0); }
-    let keep = clamp((distance(at, o.centre) - o.rim - hole) * f32(textureDimensions(air0).x), 0.0, 1.0);
+    // The other bubble's own hole, by its own size.
+    let keep = clamp((distance(at, o.centre) - o.rim) / texel - COLUMN_HOLE * holeShare(o.geo.z), 0.0, 1.0);
     return vec3f(mix(fuv, at, keep), 1.0);
   }
   /*
@@ -478,12 +512,13 @@ fn bubbleRelief(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
   if (h.rim <= 0.0) { return none; }
   let off = fuv - h.centre;
   let r = length(off);
-  let hole = RELIEF_HOLE / f32(textureDimensions(air0).x);
+  let texel = 1.0 / f32(textureDimensions(air0).x);
+  let hole = RELIEF_HOLE * texel * holeShare(h.geo.z);
   if (r >= h.rim + hole) { return none; }
   let at = h.centre + off / max(r, 1e-6) * select(h.rim + hole, pastHole(r, h.rim, hole), r >= h.rim);
   // The point read lies by another bubble: no relief from the grid there, eased over a texel so no hard line runs between the two.
   let o = airHere(at, textureGather(3, air0, samp, at), textureSampleLevel(air0, samp, at, 0.0), spx, 0.0);
   if (o.rim <= 0.0 || distance(o.centre, h.centre) <= 1e-6) { return vec3f(at, 1.0); }
-  return vec3f(at, clamp((distance(at, o.centre) - o.rim - hole) * f32(textureDimensions(air0).x), 0.0, 1.0));
+  return vec3f(at, clamp((distance(at, o.centre) - o.rim) / texel - RELIEF_HOLE * holeShare(o.geo.z), 0.0, 1.0));
 }
 `;
