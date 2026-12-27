@@ -13,7 +13,8 @@ export async function gadgetUiLines({ browser, check, shotsDir }) {
   const entry = `
     import { createRoot } from 'react-dom/client';
     import { createElement as h } from 'react';
-    import { devicesControl } from './src/lib/devices.ts';
+    import { devicesControl, putDevices, setDevicesTouch } from './src/lib/devices.ts';
+    import { TvAsks } from './src/components/CastNetworkItems.tsx';
     import { GadgetsList, GadgetAsks, GadgetsStopAll } from './src/components/GadgetsList.tsx';
     window.__calls = [];
     let root = null;
@@ -26,6 +27,27 @@ export async function gadgetUiLines({ browser, check, shotsDir }) {
         h(GadgetAsks, { control, locked, touch }),
         showList ? h('div', { style: { marginTop: touch ? '440px' : '320px' } }, h(GadgetsList, { control, locked, touch })) : null,
       ));
+    };
+    // The show answering a press at once: the row pressed is gone, and the ones under it have moved up.
+    window.__live = (state, part) => {
+      const control = devicesControl(state, (m) => {
+        window.__calls.push(JSON.stringify(m));
+        const without = (rows) => rows.filter((r) => r.id !== m.id);
+        window.__live({ on: state.on, asks: m.type === 'device-allow' ? without(state.asks) : state.asks, devices: m.type === 'device-forget' ? without(state.devices) : state.devices }, part);
+      });
+      if (!root) root = createRoot(document.getElementById('root'));
+      root.render(h(part === 'asks' ? GadgetAsks : GadgetsList, { control, locked: false, touch: false }));
+    };
+    // The column App draws, fed the way useRemote feeds it.
+    window.__column = (state, tvAsks, touch) => {
+      setDevicesTouch(touch);
+      putDevices(state);
+      if (!root) root = createRoot(document.getElementById('root'));
+      root.render(h(TvAsks, { tv: { asks: tvAsks, count: 0, paired: 0, allow() {}, refuse() {}, forget() {} } }));
+    };
+    window.__pill = (state, locked, touch) => {
+      if (!root) root = createRoot(document.getElementById('root'));
+      root.render(h(GadgetsStopAll, { control: devicesControl(state, (m) => window.__calls.push(JSON.stringify(m))), locked, touch }));
     };
   `;
   const built = await build({
@@ -143,6 +165,31 @@ export async function gadgetUiLines({ browser, check, shotsDir }) {
     check('gadgets (desk): free tier locks the switch behind Home · Pro and sends nothing when pressed',
       sw && lockInfo.calls === 0 && /Home · Pro/.test(lockInfo.badge) && lockInfo.banner && !lockInfo.headerStop,
       JSON.stringify({ sw, ...lockInfo }));
+
+    /*
+      A double click lets in one gadget and forgets one gadget. The rows close
+      up as the show answers, so before the wait (SETTLE_MS) the second half of
+      a double click fell on the next stranger's button and let it in to play
+      with its digits never read. The second row is then let in on purpose, so
+      a button that never wakes up fails here too.
+    */
+    const two = [{ ...askPlay, id: 'p1', name: 'One' }, { ...askPlay, id: 'p2', name: 'Two' }];
+    const pair = [{ ...devices[0], id: 'q1', name: 'One' }, { ...devices[0], id: 'q2', name: 'Two' }];
+    for (const [part, button, type, ids, what] of [
+      ['asks', 'gadget-allow-play', 'device-allow', ['p1', 'p2'], 'lets in the gadget that was pressed and not the one that moves up under it'],
+      ['list', 'gadget-forget', 'device-forget', ['q1', 'q2'], 'forgets the gadget that was pressed and not the one that moves up under it'],
+    ]) {
+      await dPage.evaluate(([state, p]) => { window.__clear(); window.__live(state, p); }, [{ on: true, asks: part === 'asks' ? two : [], devices: pair }, part]);
+      await dPage.waitForTimeout(700);
+      const at = await dPage.locator(`[data-testid="${button}"]`).first().boundingBox();
+      await dPage.mouse.dblclick(at.x + at.width / 2, at.y + at.height / 2, { delay: 40 });
+      await dPage.waitForTimeout(100);
+      const sent = async () => (await dPage.evaluate(() => window.__calls)).map((c) => JSON.parse(c)).filter((m) => m.type === type).map((m) => m.id).join();
+      const first = await sent();
+      await dPage.locator(`[data-testid="${button}"]`).first().click({ timeout: 3000 }).catch(() => {});
+      const then = await sent();
+      check(`gadgets (desk): a double click ${what}, which still answers a press of its own`, first === ids[0] && then === ids.join(), `${first} then ${then}`);
+    }
   } finally {
     await dCtx.close();
   }
@@ -169,6 +216,50 @@ export async function gadgetUiLines({ browser, check, shotsDir }) {
     check('gadgets (phone): every button is at least 44×44 px with no sideways overflow and long name truncated',
       pDom.count > 0 && pDom.small.length === 0 && pDom.over <= 0 && pDom.trunc && pDom.cardStop, JSON.stringify(pDom));
     if (shotsDir) await pPage.screenshot({ path: join(shotsDir, 'gadgets-phone.png'), fullPage: true });
+
+    /*
+      A TV and a gadget asking together: both were fixed to the same place, so
+      the gadget's card covered the TV's digits and buttons. Asked of what is
+      under the middle of every button, which is what a thumb would meet.
+    */
+    const tvAsk = { id: 't1', code: '7310' };
+    await pPage.evaluate(([s, t]) => window.__column(s, t, true), [{ on: true, asks: [askListen], devices }, [tvAsk]]);
+    await pPage.waitForSelector('[data-testid="tv-asks"]');
+    const both = await pPage.evaluate(() => {
+      const cards = ['gadget-asks', 'tv-asks'].map((id) => document.querySelector(`[data-testid="${id}"]`));
+      const btns = cards.flatMap((c) => (c ? [...c.querySelectorAll('button')] : []));
+      const covered = btns.filter((b) => { const r = b.getBoundingClientRect(); return !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).length;
+      return { cards: cards.filter(Boolean).length, buttons: btns.length, covered };
+    });
+    check('gadgets (phone): a TV and a gadget asking at once each keep every button in reach, neither card over the other',
+      both.cards === 2 && both.buttons >= 5 && both.covered === 0, JSON.stringify(both));
+
+    // Nobody asking: no card over the plate, for as long as gadgets are on.
+    await pPage.evaluate((s) => window.__column(s, [], true), { on: true, asks: [], devices });
+    await pPage.waitForFunction(() => !document.querySelector('[data-testid="tv-asks"]'), null, { timeout: 2000 }).catch(() => {});
+    const idle = await pPage.evaluate(() => ({ column: !!document.querySelector('[data-testid="join-asks"]'), cards: document.querySelectorAll('[data-testid="join-asks"] > *').length }));
+    check('gadgets (phone): with gadgets on and nobody asking there is no card over the plate', idle.column && idle.cards === 0, JSON.stringify(idle));
+
+    // The phone's own Stop all, which stays when that card is not there.
+    const pill = async (state, locked) => {
+      await pPage.evaluate(([s, l]) => { window.__clear(); window.__pill(s, l, true); }, [state, locked]);
+      await pPage.waitForTimeout(100);
+      return pPage.evaluate(() => { const r = document.querySelector('[data-testid="gadgets-phone-stop-all"]')?.getBoundingClientRect(); return r ? { w: Math.round(r.width), h: Math.round(r.height) } : null; });
+    };
+    const idleDevices = devices.map((d) => ({ ...d, connected: false }));
+    const lapsed = await pill({ on: true, asks: [], devices: idleDevices }, true);
+    const off = await pill({ on: false, asks: [], devices }, false);
+    const lapsedLive = await pill({ on: true, asks: [], devices }, true);
+    const live = await pill({ on: true, asks: [], devices }, false);
+    await pPage.locator('[data-testid="gadgets-phone-stop-all"]').tap({ timeout: 2000 }).catch(() => {});
+    const stopped = (await pPage.evaluate(() => window.__calls)).join('|');
+    check('gadgets (phone): Stop all is one press at 44 px or more while gadgets are on, there while any is connected, and gone when they are off or the licence has put them out',
+      !!live && live.w >= 44 && live.h >= 44 && !!lapsedLive && !lapsed && !off && stopped === '{"type":"devices-on","on":false}',
+      JSON.stringify({ live, lapsedLive, lapsed, off, stopped }));
+
+    // Both of the phone layout's screens carry it: a component nobody mounts passes the line above.
+    const mounts = ['PhoneStage', 'PhonePlay'].filter((f) => /<GadgetsStopAll touch\b/.test(readFileSync(`src/components/phone/${f}.tsx`, 'utf8')));
+    check('gadgets (phone): the full layout and the Play screen both have it', mounts.length === 2, mounts.join() || 'neither');
   } finally {
     await pCtx.close();
   }

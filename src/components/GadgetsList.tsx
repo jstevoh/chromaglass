@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import {
   allowedModesFor,
   devicesControl,
@@ -30,6 +30,12 @@ import { LIT, LIVE } from './ui';
  *   `"0421"` stays `"0421"`.
  * - Two or more asks can stand at once and expire independently; rows are
  *   keyed by `ask.id` directly from the relay's snapshot with no local copy.
+ * - A row that has only just come to where it is on the screen lets nobody in
+ *   for `SETTLE_MS` (`useSettled` says why): a stranger's ask must not be able
+ *   to arrive under a finger that was already coming down.
+ * - What the gadget asked for is written, never lit. Lit means "this is on"
+ *   everywhere else here, and a gadget that asks to play would be choosing
+ *   which button stands out.
  * - The Free tier shows the list with the switch locked (`disabled` and
  *   guarded), using the same `TierLockBadge` and `TierLockBanner` as every
  *   other Home control, never a switch that looks live.
@@ -50,15 +56,44 @@ const btnClass = (touch: boolean, active = false, danger = false) => {
   return `inline-flex shrink-0 items-center justify-center rounded-full border font-semibold transition-colors active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 ${size} ${tone}`;
 };
 
+/** How long a row stands still before it can let a gadget in or do more to one. Longer than a double click (500 ms by default on a Mac and on Windows), shorter than reading four digits. */
+export const SETTLE_MS = 600;
+
+/**
+ * Whether a row has been standing where it is long enough to be pressed on
+ * purpose. `place` names the rows down to and including this one, so it changes
+ * when this row is new or when one above it goes.
+ *
+ * Asks come from anyone on the network, whenever they like, and the rows close
+ * up as they are answered. Two asks waiting, and a double click on the first
+ * one's button let the second in as well, to play, without its digits ever
+ * being read. The same double click on Forget forgot two gadgets. Refusing,
+ * lowering to Listen and Stop all are never held up: a press that takes
+ * something away is safe wherever it lands. Only the rows from the change down
+ * wait, so an ask joining at the end cannot keep the others from being answered.
+ */
+function useSettled(place: string): boolean {
+  const [settled, setSettled] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(place), SETTLE_MS);
+    return () => clearTimeout(t);
+  }, [place]);
+  return settled === place;
+}
+
+const placeOf = (rows: readonly { id: string }[], at: number) => rows.slice(0, at + 1).map((r) => r.id).join(' ');
+
 const modeLabel = (mode: GadgetMode) => (mode === 'play' ? 'Play' : 'Listen');
 
-function GadgetAskRow({ ask, control, locked, touch }: {
+function GadgetAskRow({ ask, place, control, locked, touch }: {
   ask: GadgetAsk;
+  place: string;
   control: DevicesControl;
   locked: boolean;
   touch: boolean;
 }) {
   const modes = allowedModesFor(ask.wants);
+  const ready = useSettled(place) && !locked;
   const madeBy = ask.made?.by?.trim();
   return (
     <div
@@ -103,18 +138,20 @@ function GadgetAskRow({ ask, control, locked, touch }: {
           <button
             key={mode}
             type="button"
-            disabled={locked}
-            className={btnClass(touch, mode === ask.wants)}
+            disabled={!ready}
+            className={btnClass(touch)}
             data-testid={`gadget-allow-${mode}`}
-            onClick={() => { if (!locked) control.allow(ask.id, mode); }}
+            aria-label={`Let ${ask.name} ${mode}`}
+            onClick={() => { if (ready) control.allow(ask.id, mode); }}
           >
-            {modeLabel(mode)}
+            Let it {mode}
           </button>
         ))}
         <button
           type="button"
           className={btnClass(touch)}
           data-testid="gadget-refuse"
+          aria-label={`No to ${ask.name}`}
           onClick={() => control.refuse(ask.id)}
         >
           No
@@ -124,13 +161,15 @@ function GadgetAskRow({ ask, control, locked, touch }: {
   );
 }
 
-function GadgetRow({ device, control, locked, touch }: {
+function GadgetRow({ device, place, control, locked, touch }: {
   device: Gadget;
+  place: string;
   control: DevicesControl;
   locked: boolean;
   touch: boolean;
 }) {
   const madeBy = device.made?.by?.trim();
+  const settled = useSettled(place);
   return (
     <div
       className="flex flex-col gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2"
@@ -175,10 +214,10 @@ function GadgetRow({ device, control, locked, touch }: {
               key={mode}
               type="button"
               aria-pressed={device.mode === mode}
-              disabled={locked}
+              disabled={locked || (mode === 'play' && !settled)}
               className={btnClass(touch, device.mode === mode)}
               data-testid={`gadget-mode-${mode}`}
-              onClick={() => { if (!locked) control.setMode(device.id, mode); }}
+              onClick={() => { if (!locked && (mode === 'listen' || settled)) control.setMode(device.id, mode); }}
             >
               {modeLabel(mode)}
             </button>
@@ -188,7 +227,9 @@ function GadgetRow({ device, control, locked, touch }: {
           type="button"
           className={`${btnClass(touch)} ml-auto`}
           data-testid="gadget-forget"
-          onClick={() => control.forget(device.id)}
+          aria-label={`Forget ${device.name}`}
+          disabled={!settled}
+          onClick={() => { if (settled) control.forget(device.id); }}
         >
           Forget
         </button>
@@ -225,7 +266,9 @@ export const GadgetsList = memo(function GadgetsList({
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-[12px] font-semibold text-text">Gadgets</span>
         <span className="text-[12px] text-muted" data-testid="gadgets-summary">
-          {control.on
+          {locked && connectedCount === 0
+            ? 'Locked'
+            : control.on
             ? connectedCount > 0
               ? `On · ${connectedCount} connected`
               : 'On'
@@ -282,8 +325,8 @@ export const GadgetsList = memo(function GadgetsList({
       {control.asks.length > 0 && (
         <div className="flex flex-col gap-1.5" data-testid="gadgets-asks">
           <div className="text-[12px] font-medium uppercase tracking-wider text-dim">Asking to join</div>
-          {control.asks.map((ask) => (
-            <GadgetAskRow key={ask.id} ask={ask} control={control} locked={locked} touch={touch} />
+          {control.asks.map((ask, i) => (
+            <GadgetAskRow key={ask.id} ask={ask} place={placeOf(control.asks, i)} control={control} locked={locked} touch={touch} />
           ))}
         </div>
       )}
@@ -295,8 +338,8 @@ export const GadgetsList = memo(function GadgetsList({
             No gadgets let in yet.
           </p>
         ) : (
-          control.devices.map((device) => (
-            <GadgetRow key={device.id} device={device} control={control} locked={locked} touch={touch} />
+          control.devices.map((device, i) => (
+            <GadgetRow key={device.id} device={device} place={placeOf(control.devices, i)} control={control} locked={locked} touch={touch} />
           ))
         )}
       </div>
@@ -322,8 +365,11 @@ export const GadgetsPanel = memo(function GadgetsPanel({
 /**
  * The floating card raised at the top of the laptop's screen whenever a gadget
  * asks to pair — whether or not the list is open (matching `TvAsks`, PLAN
- * 12-tv-2). On the phone layout (`touch`), also carries the one-press Stop all
- * bar while gadgets are on so stopping them never requires opening More first.
+ * 12-tv-2, whose column it stands in: two cards fixed to the same place hid the
+ * TV's ask, digits and buttons, behind the gadget's). On the phone layout
+ * (`touch`) it carries Stop all too, since it covers the pill that has it.
+ * With nobody asking there is no card: one that stood for as long as gadgets
+ * were on lay over the plate all show, through Clean screen as well.
  */
 export const GadgetAsks = memo(function GadgetAsks({
   control: passedControl,
@@ -344,14 +390,11 @@ export const GadgetAsks = memo(function GadgetAsks({
   );
   const locked = passedLocked ?? tierLocked;
   if (!control) return null;
+  if (control.asks.length === 0) return null;
   const showStop = touch && control.on;
-  const showAsks = control.asks.length > 0;
-  if (!showStop && !showAsks) return null;
   return (
     <div
-      className={`fixed left-1/2 z-50 flex max-h-[70dvh] w-[min(92vw,420px)] -translate-x-1/2 flex-col gap-2 overflow-y-auto rounded-2xl border border-white/15 bg-black/85 px-3.5 py-3 text-white backdrop-blur-xl ${
-        touch ? 'top-16' : 'top-14'
-      }`}
+      className="pointer-events-auto flex max-h-[70dvh] w-[min(92vw,420px)] flex-col gap-2 overflow-y-auto rounded-2xl border border-white/15 bg-black/85 px-3.5 py-3 text-white backdrop-blur-xl"
       data-testid="gadget-asks"
     >
       {showStop && (
@@ -369,41 +412,67 @@ export const GadgetAsks = memo(function GadgetAsks({
           </span>
         </div>
       )}
-      {showAsks && (
-        <>
-          <div className="text-[12px] font-medium text-white/80">
-            {control.asks.length === 1 ? 'A gadget wants to join' : `${control.asks.length} gadgets want to join`}
-          </div>
-          {control.asks.map((ask) => (
-            <GadgetAskRow key={ask.id} ask={ask} control={control} locked={locked} touch={touch} />
-          ))}
-          <div className="text-[12px] leading-snug text-white/60">
-            Check the four digits match the gadget before allowing it.
-          </div>
-        </>
-      )}
+      <div className="text-[12px] font-medium text-white/80">
+        {control.asks.length === 1 ? 'A gadget wants to join' : `${control.asks.length} gadgets want to join`}
+      </div>
+      {control.asks.map((ask, i) => (
+        <GadgetAskRow key={ask.id} ask={ask} place={placeOf(control.asks, i)} control={control} locked={locked} touch={touch} />
+      ))}
+      <div className="text-[12px] leading-snug text-white/60">
+        Check the four digits match the gadget before letting it in.
+      </div>
     </div>
   );
 });
 
 /**
- * The desk header's one-press Stop all button, shown beside `GuestsKill` only
- * while gadgets are switched on (so it adds zero width when off, the default).
+ * The one-press Stop all, shown only while gadgets are switched on: in the
+ * desk's header beside `GuestsKill`, and (`touch`, a 48 px button round a 32 px
+ * pill, as the phone's other chips) on both of the phone layout's screens, where
+ * it goes with the rest of the controls on a clean screen.
+ *
+ * The switch is remembered, so a show whose licence has run out can still say
+ * "on". The server has put every gadget out by then, and a lit "0 gadgets ·
+ * Stop all" would look live, so it is left out. Not while one is connected,
+ * whatever this page thinks the licence is: the way to stop it stays.
  */
 export const GadgetsStopAll = memo(function GadgetsStopAll({
   control: passedControl,
+  locked: passedLocked,
+  touch = false,
   className = '',
 }: {
   control?: DevicesControl;
+  locked?: boolean;
+  touch?: boolean;
   className?: string;
 }) {
   const state = useDevices();
+  const tierLocked = useEffectiveTier() === 'free';
   const control = useMemo(
     () => passedControl ?? (state ? devicesControl(state, sendDeviceMessage) : null),
     [passedControl, state],
   );
   if (!control?.on) return null;
   const connectedCount = control.devices.filter((d) => d.connected).length;
+  if ((passedLocked ?? (!passedControl && tierLocked)) && connectedCount === 0) return null;
+  const words = (
+    <>
+      <span className="tabular-nums">{connectedCount === 1 ? '1 gadget' : `${connectedCount} gadgets`}</span>
+      <span>Stop all</span>
+    </>
+  );
+  if (touch) return (
+    <button
+      type="button"
+      onClick={() => control.setOn(false)}
+      aria-label={`Stop all gadgets (${connectedCount} connected). ${GADGETS_RESUME_NOTE}`}
+      data-testid="gadgets-phone-stop-all"
+      className={`pointer-events-auto inline-flex h-12 flex-none items-center self-start active:scale-95 ${className}`}
+    >
+      <span className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[12px] font-semibold ${LIVE}`}>{words}</span>
+    </button>
+  );
   return (
     <button
       type="button"
@@ -413,8 +482,7 @@ export const GadgetsStopAll = memo(function GadgetsStopAll({
       data-testid="gadgets-header-stop-all"
       className={`inline-flex h-7 flex-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[12px] font-semibold active:scale-95 ${LIVE} ${className}`}
     >
-      <span className="tabular-nums">{connectedCount === 1 ? '1 gadget' : `${connectedCount} gadgets`}</span>
-      <span>Stop all</span>
+      {words}
     </button>
   );
 });

@@ -55,6 +55,7 @@ import { MidiPanel, type MidiPanelProps } from '../MidiPanel';
 import { PhoneInkTitle } from './PhoneInkTitle';
 import { PhoneReady } from './PhoneReady';
 import { PhoneGadgets } from './PhoneGadgets';
+import { GadgetsStopAll } from '../GadgetsList';
 import { PhoneBackup } from './PhoneBackup';
 import { PhoneSaveForm, type ExistingLook } from './PhoneSaveForm';
 import { PhoneTabsBody, type PhoneTabs, type PhoneSheetKey } from './PhoneTabsBody';
@@ -1821,6 +1822,7 @@ const PhoneHeader = memo(function PhoneHeader(p: {
           </span>
         </button>
       ))}
+      <GadgetsStopAll touch />
     </div>
   );
 });
