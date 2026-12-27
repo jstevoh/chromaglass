@@ -179,10 +179,11 @@ for (const name of asked.length ? asked : Object.keys(STYLES)) {
     const others = [...h.says.keys()].filter((l) => l && l !== says && (l.startsWith('Counting') || !BAR_LINE.test(`${l}.`)));
     check(`it says "${says}"`, said > 0 && said >= of(ONE_KNOWN, name) * h.estimates && others.length === 0, `${pct(said, h.estimates)}${others.length ? `, and also "${others.join('", "')}"` : ''}`);
     const { answers, heavy: weight } = STYLES[name], hits = (slots, from = a.at) => slots.reduce((n, s) => n + (from.get(s) ?? 0), 0);
-    const best = Math.max(...answers.map((s) => hits([s])));
+    // The least of them, so an ear that heard only the first of two answers is caught.
+    const least = Math.min(...answers.map((s) => hits([s])));
     check('the off-beat hand comes down on the answer, never on the weight', hits(answers) >= 0.95 * a.n && (a.n > 0 || of(ANSWERED, name) === 0) && hits([weight]) === 0,
       `${hits(answers)} of ${a.n} hits on it${a.n ? `, the latest ${(1000 * a.late).toFixed(0)} ms behind` : ''}${a.n > hits(answers) ? `, the rest ${[...a.at].filter(([s]) => !answers.includes(s)).map(([s, n]) => `${n} at half beat ${s}`).join(', ')}` : ''}`);
-    check('  in the bars that have one, and only once the bar is known', best >= of(ANSWERED, name) * bars && a.early === 0, `${answers.map((s) => `${hits([s])} at half beat ${s}`).join(', ')}, in ${bars} bars; ${a.early} before`);
+    check('  in the bars that have one, and only once the bar is known', least >= of(ANSWERED, name) * bars && a.early === 0, `${answers.map((s) => `${hits([s])} at half beat ${s}`).join(', ')}, in ${bars} bars; ${a.early} before`);
     if (name === 'one-drop') check('a hand on the snare, as it was, comes down on the weight in every bar (the control)', hits([weight], a.snare) >= 0.9 * bars, `${hits([weight], a.snare)} times in ${bars} bars, ${a.snares - hits([weight], a.snare)} elsewhere`);
     if (ONE_EMPTY.has(name)) {
       const was = kicks.filter((k) => k.fromTheOne > FULL).length, placed = kicks.filter((k) => k.placed).length;

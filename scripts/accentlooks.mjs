@@ -8,9 +8,11 @@
  * answers it (`npm run barweight` holds that), and until this item no look but
  * one did anything with it. `src/presetsAccent.ts` gives fourteen looks Accent
  * the One, each its own amount, and three a second hand on the off-beat. This
- * plays those looks a one-drop, a waltz and a rock song through the app's own
- * chain (the analyser's readings, `BarGrid`, `HitSource`, `setMasters`,
- * `AreaHands`), and reads the hands. It asks, after the first twenty seconds:
+ * plays the four whose palm is a cord and those three a one-drop, a waltz and
+ * a rock song through the app's own parts (the analyser's readings, `BarGrid`,
+ * `HitSource`, `setMasters`, `AreaHands`), and reads the hands. The rest press
+ * by Beat Squeeze, which `npm run downbeat` weighs; it also holds that the
+ * frame loop joins these parts as this does. It asks, after twenty seconds:
  *
  *   - every look with the accent has a press on the kick for it to weigh, a
  *     palm that is a cord or Beat Squeeze, and the amounts differ;
@@ -20,15 +22,17 @@
  *     are heard too soft, which is the kick ear's to mend and is written down
  *     in the plan), each press is the even one times the weight of the beat it
  *     fell on, within 2 %, and every other beat's is at least a fifth
- *     shallower: so a rock song's three gives way to its one, and a one-drop's
+ *     shallower than it, and than it was itself: so a rock song's three gives way to its one, and a one-drop's
  *     bass notes to its three;
- *   - with the setting at 0 every press is what it was before there was a
- *     setting to read, to the last bit. On the rock song that run is also the
+ *   - with the setting at 0 every press is what it is with no bar to read, to
+ *     the last bit, and Classic's on a rock song's one is the depth it was
+ *     before there was a setting (EVEN_PRESS). On the rock song that run is also the
  *     control: its other beats are pressed as deep as its one, so the line
  *     above is not the drummer's own dynamics;
  *   - the second hand comes down once for each off-beat, on the style's
  *     answer and not on its weight, and it works inside its own area, which is
- *     a different one from every hand of the kick's.
+ *     a different one from every hand of the kick's that lays or presses.
+ *     There are nearly as many off-beats as the song has answers.
  *
  * What it cannot see is whether any of it looks good. That is a film.
  */
@@ -49,6 +53,10 @@ const FROM = 20, L = 256, HZ = 60, SONGS = ['one-drop', 'waltz', 'rock'];
 const PRESSED_BY = 0.15, LATE = 0.14, SOON = 0.03;
 /** Least share of the kicks on the weight that open the palm's gate. */
 const HEARD_HARD = 0.75;
+/** Least share of the song's answers that the ear tells of, once it has heard twenty seconds. */
+const TOLD = 0.85;
+/** How deep Classic's palm goes on a rock song's one with no accent, in thousandths: what it was before PLAN 57-34. */
+const EVEN_PRESS = 4.0;
 
 /** What a cord asks of the sound besides the hits: that there is some. */
 const HEARD = { bass: 0, mid: 0, treble: 0, volume: 0, energy: 0, timbre: 0, complexity: 0, features: { bands: new Array(8).fill(0) } };
@@ -71,6 +79,10 @@ const idle = accented.filter((p) => !(p.settings.beatSqueeze > 0) && !cordsOf(p)
 check('each has a press on the kick for it to weigh', idle.length === 0, idle.length ? `none on ${list(idle)}` : `${accented.filter((p) => cordsOf(p).some(isPalm)).length} have a palm that is a cord, the rest Beat Squeeze`);
 check('they are not all alike, and most looks are still even', new Set(amounts).size >= 6 && Math.max(...amounts) - Math.min(...amounts) >= 0.4 && accented.length < PRESETS.length / 2,
   `${new Set(amounts).size} amounts from ${Math.min(...amounts)} to ${Math.max(...amounts)}`);
+
+// By name, so a look that loses its accent or its palm is seen.
+const WANT = ['classic', 'pop-mandala', 'moire-star', 'moire-waves'];
+check('the four with a palm on a cord are among them', WANT.every((id) => accented.some((p) => p.id === id && cordsOf(p).some(isPalm))), accented.filter((p) => cordsOf(p).some(isPalm)).map((p) => p.id).join(', '));
 
 // ── The looks played ────────────────────────────────────────────────
 const palms = accented.filter((p) => cordsOf(p).some(isPalm)), plate = plateArea(5);
@@ -142,13 +154,15 @@ function play(name) {
       h.downs = downs;
     }
   }
-  return { name, style: truth.style, presses, answers, offs };
+  const due = slots.slice(0, -1).filter((s) => s.t >= FROM && truth.style.answers.includes(s.slot)).length;
+  return { name, style: truth.style, presses, answers, offs, due };
 }
 
 const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 for (const song of SONGS.map(play)) {
   const { name, style } = song;
   console.log(`\n${name}`);
+  check('the ear tells of nearly every answer in the song', song.due >= 10 && song.offs >= TOLD * song.due, `${song.offs} of ${song.due}`);
   for (const { look, kicks, same } of song.presses) {
     const pressed = kicks.filter((k) => k.at0 > 0), off = Math.max(...pressed.map((k) => Math.abs(k.as / k.at0 - k.gain) / k.gain));
     const landed = kicks.filter((k) => k.slot === style.heavy);
@@ -156,10 +170,11 @@ for (const song of SONGS.map(play)) {
     const places = [...new Set(pressed.map((k) => k.slot))].filter((s) => s >= 0 && pressed.filter((k) => k.slot === s).length > 3).sort((a, b) => a - b);
     const others = places.filter((s) => s !== style.heavy);
     check(`${look.id}: the palm presses by the beat's weight, deepest where the song lands`,
-      landed.length >= 10 && landed.filter((k) => k.at0 > 0).length >= HEARD_HARD * landed.length && off < 0.02 && at(style.heavy, 'as') > 1.1 * at(style.heavy, 'at0') && others.every((s) => at(s, 'as') < 0.8 * at(style.heavy, 'as')),
+      landed.length >= 10 && landed.filter((k) => k.at0 > 0).length >= HEARD_HARD * landed.length && off < 0.02 && at(style.heavy, 'as') > 1.1 * at(style.heavy, 'at0') && others.every((s) => at(s, 'as') < 0.8 * at(style.heavy, 'as') && at(s, 'as') < 0.8 * at(s, 'at0')),
       `depth in thousandths: ${places.map((s) => `half beat ${s} ${f(1000 * at(s, 'at0'))} to ${f(1000 * at(s, 'as'))}`).join(', ')}; ${pressed.length} of ${kicks.length} kicks pressed, ${landed.filter((k) => k.at0 > 0).length} of the ${landed.length} on the weight, the worst ${(100 * off).toFixed(1)} % off its weight`);
     if (name === 'rock') check('  every beat was pressed as deep before (the control)', others.length > 0 && others.every((s) => at(s, 'at0') > 0.95 * at(style.heavy, 'at0')), others.map((s) => `half beat ${s} ${(100 * at(s, 'at0') / at(style.heavy, 'at0')).toFixed(0)} % of the one`).join(', '));
-    check('  and at 0 it is the press it was, to the last bit', same, same ? 'every step alike' : 'not so');
+    if (name === 'rock' && look.id === 'classic') check('  at 0 it is as deep as it was before there was a setting', Math.abs(1000 * at(style.heavy, 'at0') / EVEN_PRESS - 1) < 0.05, `${(1000 * at(style.heavy, 'at0')).toFixed(2)} thousandths, for ${EVEN_PRESS.toFixed(1)}`);
+    check('  and at 0 it is the press it is with no bar to read, to the last bit', same, same ? 'every step alike' : 'not so');
   }
   for (const { look, hand, kick, begun } of song.answers) {
     const cord = LOOK_ANSWERS[look.id], areas = PRESET_AREAS[look.id], area = areas[cord.area];

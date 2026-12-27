@@ -20,7 +20,7 @@ Measured on songs made in the repository:
 | off-beat hits on the style's own places, 9 styles on a click and drifting | none told | every one, the latest 84 ms behind |
 | a hand on the snare instead (the control), one-drop | lands on the weight in every bar | |
 
-`npm run accentlooks` (new, 49 lines, five seconds) plays the looks a one-drop, a waltz and a rock song through the app's own ear and hands. `npm run barweight` holds the off-beat, 169 lines. `npm run kickpalm` strikes the off-beat's palm too.
+`npm run accentlooks` (new, 54 lines, five seconds) plays the looks a one-drop, a waltz and a rock song through the app's own ear and hands. `npm run barweight` holds the off-beat, 169 lines. `npm run kickpalm` strikes the off-beat's palm too. `npm run downbeat` holds the order in the app: the hits hear the bar after the grid has.
 
 Tried and left: Poster, 1969 and Red Cabbage had the off-beat hand first. Each answers the music in three ways already, and `npm run soundpatch` holds a look to three, so the hand went to looks with room.
 
@@ -32,4 +32,5 @@ Tried and left: Poster, 1969 and Red Cabbage had the off-beat hand first. Each a
 
 ## Notes
 
+- `npm run eargc` crashed on main after 57-31: its stand-in for a music step had no song shape and no bar for the straws to read. Both are in it now, and it is green, 33 of 33.
 - 57-34: the film of before and after is owed, `docs/plan/needs/57-34-important-beats-film.md`.
