@@ -474,19 +474,32 @@ export const CAP_LIMIT = 3;
   the far side, turned the other way, was heard and calmed the near one. With
   it unheard, a wave m round a drop of radius r is spread as its neighbours
   m − 1 and m + 1 partly are, and m = 1 is barely spread at all, so the drop's
-  own oval (m = 2) keeps a pull the step cannot take: in the deepest glass of
-  1024², where the widest Gaussian is 11 cells, g·(3λΔt + 2) is 7.5 at r 4 and
-  5.1 at r 6 where the step's own bound is 4 (1.7 and 1.7 with every edge
-  heard). It was seen before it was worked out. At 1024²'s tension on 256²,
-  where every drop is four times as small, 16 steps of 36 asked for more than
-  the carry can take (`npm run capdome`; none before). So a source's facing
-  counts less as the edge it is heard at bends tighter than the spread: whole
-  up to a widest width of one radius, gone at one and a half (CAP_TIGHT, on the
-  pull laid there last step). Such a drop is one short edge to this spread, as
-  it always was, and 1 step of 36 asks for too much. The most any drop comes to
-  is 3.1 (`npm run capbound` 11). What is given up: a held drop of water
-  that small still hears the wall's other side, r 8 cells and under at 1024²,
-  2.5 at 384².
+  own oval (m = 2) keeps a pull the step cannot take: on 768², g·(3λΔt + 2)
+  is 5.7 at r 3 and 4.6 at r 4 where the step's own bound is 4 (1.9 and 2.0
+  with every edge heard). So a source's facing counts less as the edge it is
+  heard at bends tighter than the spread: whole up to a widest width of one
+  radius, gone at one and a half (CAP_TIGHT, on the pull laid there last
+  step). Such a drop is one short edge to this spread, as it always was, and
+  the most any drop comes to is 3.5 (`npm run capbound` 11). What is given
+  up: a held drop of water that small still hears the wall's other side, r
+  2.5 cells and under at 384².
+
+  And not on the finest grid (capFaces in ../../fluid/passes.ts hands S in
+  A.b.z). It goes out with the stiffness over the stretch the deepest glass's
+  width comes in on, CAP_STIFF_FROM to CAP_STIFF_FULL: whole at 768² and
+  under, none at 1024² at the default Oil Tension. That is a choice made for
+  the picture and not the law's, and it leaves 1024² with the fault this
+  mends (PLAN 38h-16cy-6c). The widths there are the deepest glass's, 9 cells
+  and more, so nearly every drop Classic holds is smaller than its spread, and
+  hearing every edge is a good part of what keeps that plate calm. With the
+  facing whole, Classic at 1024² had 13 steps of 900 ask for more than the
+  carry can take (none without), and by eight seconds most of its oil was one
+  toothed net with some twenty round drops in it where there had been dozens.
+  With it let off small drops the steps held, but at 1024²'s tension the
+  plate moved twice as fast as it does without (`npm run capdome`, 11.3
+  cells a step to 5.8), and the control that brings back the noise the vote
+  was mended for (VOTE_THREAD) no longer brought it: a plate the check could
+  no longer speak for.
 
   A cell with no edge of its own has no n and takes every source whole, as
   before. A slowed law's edges are left as they were: a thread is narrower
@@ -573,13 +586,16 @@ export const CAP_CURVED = 1.25;
 export const CAP_STIFF_FROM = 115;
 /** The S from which it is the deepest glass's, with that room: 1024² at sixty is 241 at Oil Tension 0.9. */
 export const CAP_STIFF_FULL = 200;
+/** How far up from CAP_STIFF_FROM to CAP_STIFF_FULL an S is, 0 to 1, on its log: what comes in, or goes out, with the stiffness. */
+export function capRampOf(S: number): number {
+  return Math.min(1, Math.max(0, Math.log(Math.max(S, 1e-20) / CAP_STIFF_FROM) / Math.log(CAP_STIFF_FULL / CAP_STIFF_FROM)));
+}
 /**
  * What a step's S is scaled by before capSpreadFor, for the dome it stands under: 1 up to CAP_STIFF_FROM, the deepest
  * glass's (capDeepOf) and CAP_CURVED from CAP_STIFF_FULL, and by the same share of both, on the log of S, between.
  */
 export function capStiffOf(S: number, cover: number, curve: number): number {
-  const t = Math.min(1, Math.max(0, Math.log(Math.max(S, 1e-20) / CAP_STIFF_FROM) / Math.log(CAP_STIFF_FULL / CAP_STIFF_FROM)));
-  return (capDeepOf(cover, curve) * CAP_CURVED) ** t;
+  return (capDeepOf(cover, curve) * CAP_CURVED) ** capRampOf(S);
 }
 /** The step rate whose spread every step takes (capPaceOf, the pace account above): sixty a second, today's look. */
 export const CAP_PACE_RATE = 60;
@@ -990,7 +1006,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let g = grad(p, n);
   // The pull laid here last step, over σ, is this edge's 1/r: how far the widest Gaussian reaches round it (CAP_TIGHT).
   let tight = abs(select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5)) / max(A.a.x, 1e-20) * A.a.w;
-  let way = select(g / max(length(g), 1e-9), vec2f(0.0), none) * (1.0 - smoothstep(${CAP_TIGHT[0].toFixed(1)}, ${CAP_TIGHT[1].toFixed(1)}, tight));
+  // And how far the step's S is up the stretch the facing goes out over (capRampOf, in the shader's own words).
+  let ramp = clamp(log(max(A.b.z, 1e-20) / ${CAP_STIFF_FROM}.0) / ${Math.log(CAP_STIFF_FULL / CAP_STIFF_FROM).toFixed(6)}, 0.0, 1.0);
+  let way = select(g / max(length(g), 1e-9), vec2f(0.0), none) * (1.0 - smoothstep(${CAP_TIGHT[0].toFixed(1)}, ${CAP_TIGHT[1].toFixed(1)}, tight)) * (1.0 - ramp);
   var t = vec2f(0.0);
   if (!slow) { t += alongY(false, p, max(A.a.w, 0.05), n, here.w, way); }
   if (slow || none) { t += alongY(true, p, max(A.b.y, 0.05), n, here.w, way); }

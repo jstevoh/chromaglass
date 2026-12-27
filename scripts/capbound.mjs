@@ -66,7 +66,7 @@ const load = async (entry) => {
   const out = await build({ entryPoints: [entry], bundle: true, format: 'esm', platform: 'neutral', write: false, logLevel: 'silent' });
   return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
 };
-const { capSpreadFor, CAP_LIMIT, CAP_REACH, CAP_LONG_FROM, CAP_ENDS, CAP_FACE_KERNELS, CAP_WIDTHS, CAP_SHARES, CAP_STIFF_FROM, CAP_TIGHT, capDeepOf, capStiffOf } = await load('src/gpu/wgsl/fluid/capFace.ts');
+const { capSpreadFor, CAP_LIMIT, CAP_REACH, CAP_LONG_FROM, CAP_ENDS, CAP_FACE_KERNELS, CAP_WIDTHS, CAP_SHARES, CAP_STIFF_FROM, CAP_STIFF_FULL, CAP_TIGHT, capRampOf, capDeepOf, capStiffOf } = await load('src/gpu/wgsl/fluid/capFace.ts');
 
 // The blur, from the shader the GPU compiles: the taps of mixSmooth's one array and the number its sum is divided by.
 // A second array or none means the kernel has changed shape, and this reading with it: said, not guessed at.
@@ -264,12 +264,13 @@ check('10. up to 768² at sixty, at the dial\'s whole tension, the spread is the
 // 11. A small drop (PLAN 38h-16cy-6). The bound above is a straight edge's. Round a ring of radius r the spread runs along the
 // arc and across to the far side, and since a source counts by how it faces (capFace's (1 + n·n′)/2) the far side is not
 // heard to calm the near one. So the ring's own waves, m round it, are worked out here whole: each Gaussian over its own
-// weight on the circle, λΔt as (m³ − m)/r³, in the middle of 1024²'s default dome, for every r from 3 cells to 80. None may
-// pass the step's own bound of 4. Two controls: facing whole however small the drop is over it, which is what `npm run
-// capdome` went red on; and every edge heard alike is under it, so it is the facing and not the ring.
-const heard = (tight) => { const t = Math.min(1, Math.max(0, (tight - CAP_TIGHT[0]) / (CAP_TIGHT[1] - CAP_TIGHT[0]))); return 1 - t * t * (3 - 2 * t); };
-const ringMost = (r, faces) => {
-  const { S, w: width } = own(1024), w = width(false), n = 720, f = faces(w / r);
+// weight on the circle, λΔt as (m³ − m)/r³, for every r from 3 cells to 80, on glass of the mean gap (what the widths are
+// sized for: capStiffOf), at every S from 256²'s at sixty to 1024²'s. None may pass the step's own bound of 4. Two controls:
+// facing whole however small the drop and however stiff the step is over it, and every edge heard alike is under it, so it is
+// the facing and not the ring. And 1024² at the default tension hears every edge alike, as it did (CAP_STIFF_FULL).
+const heard = (tight, S) => { const t = Math.min(1, Math.max(0, (tight - CAP_TIGHT[0]) / (CAP_TIGHT[1] - CAP_TIGHT[0]))); return (1 - t * t * (3 - 2 * t)) * (1 - capRampOf(S)); };
+const ringMost = (r, S, faces) => {
+  const w = capSpreadFor(S * capStiffOf(S, DISH_REST_GAP, 0.5)), n = 360, f = faces(w / r, S);
   const rings = CAP_WIDTHS.map((q) => {
     const s = Math.max(0.3, w * q), a = Array.from({ length: n }, (_, i) => { const th = 2 * Math.PI * i / n; return Math.exp(-0.5 * (2 * r * Math.sin(th / 2) / s) ** 2) * (1 + f * Math.cos(th)) / 2; });
     const all = a.reduce((x, y) => x + y, 0);
@@ -284,12 +285,18 @@ const ringMost = (r, faces) => {
   return m;
 };
 const SIZES = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 20, 24, 32, 48, 80];
-const ringsOf = (faces) => SIZES.map((r) => ({ r, m: ringMost(r, faces) })).reduce((a, b) => (b.m > a.m ? b : a));
+const STIFFS = [];
+for (let S = stiff(256, 0.9); S < stiff(1024, 0.9) * 1.05; S *= 1.05) STIFFS.push(S);
+STIFFS.push(stiff(768, 1), stiff(1024, 0.9));
+const ringsOf = (faces) => STIFFS.flatMap((S) => SIZES.map((r) => ({ r, S, m: ringMost(r, S, faces) }))).reduce((a, b) => (b.m > a.m ? b : a));
 const tightly = ringsOf(heard), always = ringsOf(() => 1), never = ringsOf(() => 0);
-const tightWgsl = readFileSync('src/gpu/wgsl/fluid/capFace.ts', 'utf8').includes('* (1.0 - smoothstep(${CAP_TIGHT[0].toFixed(1)}, ${CAP_TIGHT[1].toFixed(1)}, tight))');
-check('11. in the middle of 1024²\'s dome no drop of any size has a wave over the step\'s own bound of 4; with the far side unheard however small the drop, one does (the control), and with every edge heard alike none does',
-  tightWgsl && tightly.m < 4 && always.m > 4 && never.m < 4,
-  `the most ${tightly.m.toFixed(2)} at r ${tightly.r}; the far side never heard ${always.m.toFixed(2)} at r ${always.r}; all alike ${never.m.toFixed(2)} at r ${never.r}${tightWgsl ? '' : '; capFace no longer weighs its facing by CAP_TIGHT as this reads it'}`);
+const capText = readFileSync('src/gpu/wgsl/fluid/capFace.ts', 'utf8');
+const tightWgsl = capText.includes('* (1.0 - smoothstep(${CAP_TIGHT[0].toFixed(1)}, ${CAP_TIGHT[1].toFixed(1)}, tight)) * (1.0 - ramp);')
+  && text.includes(`let ramp = clamp(log(max(A.b.z, 1e-20) / ${CAP_STIFF_FROM}.0) / ${Math.log(CAP_STIFF_FULL / CAP_STIFF_FROM).toFixed(6)}, 0.0, 1.0);`);
+const sayRing = (x) => `${x.m.toFixed(2)} at r ${x.r}, S ${x.S.toFixed(0)}`;
+check('11. from 256² to 1024² no drop of any size has a wave over the step\'s own bound of 4; with the far side unheard however small the drop, one does (the control), and with every edge heard alike none does; 1024² at the default tension hears them all alike',
+  tightWgsl && STIFFS.length > 80 && tightly.m < 4 && always.m > 4 && never.m < 4 && capRampOf(stiff(768, 1)) === 0 && capRampOf(stiff(1024, 0.9)) === 1,
+  `the most ${sayRing(tightly)}; the far side never heard ${sayRing(always)}; all alike ${sayRing(never)}${tightWgsl ? '' : '; capFace no longer weighs its facing by CAP_TIGHT and the ramp as this reads it'}`);
 
 console.log(`${passed}/${passed + failed}`);
 if (failed) console.log(' The blur the edge force reads and capFace\'s bound are one law in two files: change one, change both, then run `npm run pinch`, `npm run cellround` and `npm run filmrate` in the lab.');
