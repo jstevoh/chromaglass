@@ -22,7 +22,7 @@ The mixed oil still comes apart (0.05 to 0.97 of a cell across the square in 2 s
 100.0% of their oil and stay 98.3, 99.5 and 99.9% as gathered as before (with no sharpening at all: 22.7, 29.1, 46.6%).
 
 `oiltrace` 16/16, `oilspeckle` 6/6, `oilpace` 7/7, `joinpace` 5/5, `oilkept`, `pinch` and `oildyecarry` pass on a cloud machine. `oiltrace`'s
-`before` control now puts the old facing back as well, since this fix alone thins the specks it must show; no bar moved.
+`before` control now puts the old facing back as well, since this fix alone thins the specks it must show; no bar moved. `cellround` 5/5, `dropcolour` 4/4. `compounddrop` 7/8, its red on main too (Found).
 
 **Tried and not kept** (a model of the step alone): packing only equal to the spreading on weak slopes melts drops two and
 three cells in radius in 30 s; twice it, a smeared drop heals slower. Four times is what ships.
@@ -30,6 +30,9 @@ three cells in radius in 30 s; twice it, a smeared drop heals slower. Four times
 ## Found
 
 - **38h-16cv-1** (S): the dotted grid in pale oil, split from 38h-16cv.
+- **47z-1d-join** (S): `npm run compounddrop`'s first line is red with and without this fix. Its control, Film Hold 0, is to
+  close the ring within 4 s (3 s when it was written) and closes it at 5: fullest 0.17 at 4 s and 0.77 at 5 with the old edge
+  step, 0.19 and 0.83 with the new. Find the merge that slowed it (`npm run culprit`) before touching the 4 s.
 
 ## Notes
 
