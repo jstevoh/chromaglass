@@ -511,7 +511,8 @@ export function jsonSafe(v: unknown, depth = 0, seen = new WeakSet<object>()): u
  * The GPU part, never a throw and never a hang: on the worker path it is an
  * ask across the thread (PLAN 50c-2e), and a worker that never answers (a
  * wedged engine, which is when a report matters most) must not hold the
- * report, so it gets the screenshot's two seconds and then reads as missing.
+ * report, so it gets two seconds and then reads as missing. It needs no frame,
+ * only the engine's thread, so a slow plate answers it as fast as a quick one.
  */
 async function gpuPart(): Promise<unknown> {
   if (!gpuInfo) return null;
@@ -522,13 +523,26 @@ async function gpuPart(): Promise<unknown> {
   } catch (e) { return { failed: describe(e) }; }
 }
 
+/**
+ * How long a report waits for its frame. The frame is a real one: it takes its
+ * turn on the GPU behind the frames already sent, and then as long as a frame
+ * takes. At two seconds, a plate drawing one frame in three (which is when
+ * somebody sends a report) never once had its picture in, fourteen reports
+ * out of fourteen (PLAN 55-20g). Twenty covers three frames of a plate twice
+ * as slow as that one. It is only ever spent on a plate that never answers:
+ * a frame that comes is taken when it comes, and a device known to be gone
+ * says so at once. The worker's ask across the thread (`askNow` in
+ * plateWorker.ts) is a second wait inside this one and uses the same number.
+ */
+export const FRAME_PATIENCE_MS = 20_000;
+
 /** A frame as a JPEG no wider than `maxWidth`, or null — never a throw, never a hang. */
 async function screenshot(maxWidth = 960): Promise<CrashReport['screenshot']> {
   if (!grab) return null;
   try {
     const pending = grab();
     if (!pending) return null;
-    const shot = await Promise.race([pending, new Promise<null>((r) => setTimeout(() => r(null), 2000))]);
+    const shot = await Promise.race([pending, new Promise<null>((r) => setTimeout(() => r(null), FRAME_PATIENCE_MS))]);
     if (!shot || !shot.width || !shot.height) return null;
     const full = document.createElement('canvas');
     full.width = shot.width;

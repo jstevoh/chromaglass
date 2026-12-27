@@ -84,8 +84,12 @@ ${LAMP_PASS_WGSL}
   (lib layerLight, where the balance is written out and its one outside
   number, DYE_ALBEDO, is sourced; PLAN 38h-16l). x is what the dye takes from
   the lamp's beam across one gap (its optical depth, per channel), haze any
-  colourless scatter's. The dye sends DYE_ALBEDO of what it takes on in other
-  directions; the share of that running flatter than the critical angle,
+  colourless scatter's. A suspended pigment scatters broadly in proportion to
+  its particle amount (mean extinction across the three lamp lines, 1/3 each,
+  times DYE_ALBEDO 0.16 from Di Ninni et al. 2010), capped per channel at its
+  own extinction (1.0, energy conservation: single-scattering albedo <= 1;
+  PLAN 38h-16n, pigment half). On grey dye that reduces to DYE_ALBEDO * dye.
+  The share of scattered light running flatter than the critical angle,
   sqrt(1 - 1/n²), is caught between the glass faces and runs along the layer
   until the dye absorbs it or it meets another surface (1/GUIDE_GAPS per
   gap). What the lens's aperture takes of that carried light, against what
@@ -93,10 +97,15 @@ ${LAMP_PASS_WGSL}
   the light, like lampPass. Nothing in clear liquid, where nothing scatters.
 */
 const DYE_ALBEDO: f32 = ${f(DYE_ALBEDO)};
+fn dyeScatter(x: vec3f) -> vec3f {
+  let dye = max(x, vec3f(0.0));
+  let s = DYE_ALBEDO * dot(dye, vec3f(1.0 / 3.0));
+  return min(vec3f(s), dye);
+}
 fn layerLight(x: vec3f, n: vec3f, haze: f32) -> vec3f {
   let dye = max(x, vec3f(0.0));
   let ext = dye + vec3f(max(haze, 0.0));
-  let w = (DYE_ALBEDO * dye + vec3f(max(haze, 0.0))) / (ext + vec3f(1.0 / GUIDE_GAPS));
+  let w = (dyeScatter(dye) + vec3f(max(haze, 0.0))) / (ext + vec3f(1.0 / GUIDE_GAPS));
   let kept = sqrt(vec3f(1.0) - vec3f(1.0) / (n * n));
   // The beam's mean strength through the depth of the layer; its series where the depth is too small to divide by.
   let mean = select((vec3f(1.0) - exp(-ext)) / max(ext, vec3f(1e-6)), vec3f(1.0) - 0.5 * ext, ext < vec3f(1e-3));
@@ -104,16 +113,19 @@ fn layerLight(x: vec3f, n: vec3f, haze: f32) -> vec3f {
 }
 /*
   The dye's own scattered light seen directly by the lens over dyed liquid
-  (lib dyeVeil, PLAN 38h-16s): single scatter from the lamp's beam attenuated
-  on its way to the top glass, plus trapped light from layerLight scattered
-  once back into the lens cone. Zero in clear liquid (x = 0).
+  (lib dyeVeil, PLAN 38h-16s, 38h-16n): single scatter from the lamp's beam
+  attenuated on its way to the top glass, plus trapped light from layerLight
+  scattered once back into the lens cone, both fed from dyeScatter so the
+  veil and the trapped ring agree. Zero in clear liquid (x = 0).
 */
 fn dyeVeil(x: vec3f, n: vec3f) -> vec3f {
   let dye = max(x, vec3f(0.0));
+  let s = dyeScatter(dye);
   let t = exp(-dye);
   let kept = sqrt(vec3f(1.0) - vec3f(1.0) / (n * n));
-  let single = ${f(LAMP_WHOLE * BUBBLE_NA * BUBBLE_NA / 4)} / (n * n) * DYE_ALBEDO * dye * t;
-  let fromGuide = DYE_ALBEDO * kept * (vec3f(1.0) - t) * layerLight(dye, n, 0.0);
+  let mean = select((vec3f(1.0) - t) / max(dye, vec3f(1e-6)), vec3f(1.0) - 0.5 * dye, dye < vec3f(1e-3));
+  let single = ${f(LAMP_WHOLE * BUBBLE_NA * BUBBLE_NA / 4)} / (n * n) * s * t;
+  let fromGuide = s * mean * kept * layerLight(dye, n, 0.0);
   return single + fromGuide;
 }
 /*

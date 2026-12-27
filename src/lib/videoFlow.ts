@@ -144,15 +144,35 @@ export function pourVideoFrame(
  * pictures the CPU pours. `img`'s first row lands on the grid's first, the
  * plate's bottom, so a picture read off a canvas comes turned over
  * (`uprightPicture` for an upload, and `pourText`'s own turn).
+ *
+ * `angle` is how far the dish has turned (`plateAngle`, radians). The dye
+ * lives on the grid and the grid turns with the dish, so a picture laid square
+ * on the grid came out on screen tipped by the dish's whole turn: read on the
+ * Mac app at about 60 degrees. Each cell is asked where it stands on the
+ * screen and takes the picture's pixel from there, by the turn the plate shader draws with (`uvToFluid` in
+ * wgsl/plate/layer0.ts, undone) and the one the logo's paint and the pointer
+ * already use. At an angle of nought a cell stands where it is and the pour is
+ * the one it always was, to the last number. The box's corners reach 0.36 of
+ * the dish from its middle, so no turn takes a picture off the grid.
  */
-export function pourPictureCpu(target: VideoFlowTarget, img: ImageData, S: number): void {
+export function pourPictureCpu(target: VideoFlowTarget, img: ImageData, S: number, angle = 0): void {
   const w = img.width, h = img.height, d = img.data;
   const gx0 = Math.round(S * 0.19), gx1 = Math.round(S * 0.81);
   const gy0 = Math.round(S * 0.31), gy1 = Math.round(S * 0.69);
   const gw = gx1 - gx0, gh = gy1 - gy0;
-  for (let gy = gy0; gy < gy1; gy++) {
-    for (let gx = gx0; gx < gx1; gx++) {
-      const pi = (Math.floor(((gy - gy0) / gh) * h) * w + Math.floor(((gx - gx0) / gw) * w)) * 4;
+  const ca = Math.cos(angle), sa = Math.sin(angle), mid = S / 2 - 0.5;
+  // Every cell the turned box can reach: the square around its half diagonal.
+  const reach = Math.ceil(Math.hypot(gw, gh) / 2) + 1; // hypot: once
+  const lo = Math.max(0, Math.floor(mid - reach)), hi = Math.min(S - 1, Math.ceil(mid + reach));
+  for (let gy = lo; gy <= hi; gy++) {
+    for (let gx = lo; gx <= hi; gx++) {
+      // Where this cell stands on the screen, in cells.
+      const fx = gx - mid, fy = gy - mid;
+      const x = ca * fx - sa * fy + mid, y = sa * fx + ca * fy + mid;
+      // Half a cell either side, so a cell belongs to the box when its middle does.
+      if (x < gx0 - 0.5 || x >= gx1 - 0.5 || y < gy0 - 0.5 || y >= gy1 - 0.5) continue;
+      const px = Math.max(0, Math.floor(((x - gx0) / gw) * w)), py = Math.max(0, Math.floor(((y - gy0) / gh) * h));
+      const pi = (py * w + px) * 4;
       const r = d[pi] / 255, g = d[pi + 1] / 255, b = d[pi + 2] / 255, a = d[pi + 3] / 255;
       if (a < 0.05) continue;
       const brightness = r * 0.3 + g * 0.59 + b * 0.11;

@@ -18,7 +18,7 @@ export interface BubbleDialSettings {
   /** How much the liquid's own weight carries a merged or popped bubble's flow (PLAN 38h-16ax): 0 none (it creeps round and shut), 0.5 nature, 1 sixteen times nature's mass (lib/bubbles.ts wobbleFactor). */
   bubbleWobble?: number;
   /**
-   * Bubble Glow (PLAN 38h-16ap), 0 to 1, 0 as it was: how many millimetres past
+   * Bubble Glow (PLAN 38h-16ap), 0 to 1, a show opens at 0.5, 0 off: how many millimetres past
    * the liquid the lens is focused as the bubbles see it, so the light each rim
    * bends fills its dark ring and lands on the dye outside as a rim and a glow.
    * Real for the first half; past it the lens also opens wider than any
@@ -26,7 +26,7 @@ export interface BubbleDialSettings {
    */
   bubbleGlow?: number;
   /**
-   * Bubble Tint (PLAN 38h-16bk), 0 to 1, 0 as it was: how much of the dyed
+   * Bubble Tint (PLAN 38h-16bk), 0 to 1, a show opens at 0.7, 0 off: how much of the dyed
    * liquid a bubble that touches both glasses leaves on them, so its middle
    * shows the lamp through that film and not the bare lamp. Up to 0.7 a real
    * bubble could leave it; past that, more than any would (`bubbleTint.ts`).
@@ -35,12 +35,22 @@ export interface BubbleDialSettings {
 }
 
 /**
- * All six off. Fizz: the liquid gives up no gas. Drift and raft: a bubble goes only where the liquid carries
+ * The four that move bubbles are off. Fizz: the liquid gives up no gas. Drift and raft: a bubble goes only where the liquid carries
  * it and ignores its neighbours until they touch, as it always has. Wobble: a
  * merged bubble creeps round and a popped one creeps shut, with no ring and no
- * heave. Glow: a bubble's bent light lands where the lens's focus on the
- * liquid puts it. Tint: the glass inside a bubble is wiped dry. Nature is the middle of each dial, but the owner's word on the drift
+ * heave. Nature is the middle of each dial, but the owner's word on the drift
  * and raft films was that bubbles are too distracting, so bubbles that move
  * the plate by themselves are something a hand turns up (PLAN 38h-16ax).
+ *
+ * The two that draw them are on, each as far as a real projector and a real
+ * wet glass go and no further, for the same complaint. With both at 0 a bubble
+ * was a bare white lamp in a hard black ring, the loudest thing on the plate.
+ * On a film of one plate shot four ways on a real GPU (2026-12-26, show size),
+ * the bubbles stood out from the liquid by 32.3 (rms L*) with both off, 23.9
+ * with Glow alone, 28.6 with Tint alone and 22.3 with both; the ten biggest by
+ * 39.4, 28.7, 27.9 and 20.3. Glow quiets the ring and Tint the white middle,
+ * which is why both: the owner picked that take. A look saved before this
+ * says 0 because 0 was the default, and lib/userPresets.ts (version 8) reads
+ * it as the new one.
  */
-export const BUBBLE_DIAL_DEFAULTS: Required<BubbleDialSettings> = { bubbleFizz: 0, bubbleDrift: 0, bubbleRaft: 0, bubbleWobble: 0, bubbleGlow: 0, bubbleTint: 0 };
+export const BUBBLE_DIAL_DEFAULTS: Required<BubbleDialSettings> = { bubbleFizz: 0, bubbleDrift: 0, bubbleRaft: 0, bubbleWobble: 0, bubbleGlow: 0.5, bubbleTint: 0.7 };

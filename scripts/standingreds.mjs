@@ -235,7 +235,7 @@ export const ranAStep = (j) => !(j.conclusion === 'cancelled' && Array.isArray(j
 // logs at a time.
 export async function standingRuns(list, lib) {
   return lib.pool(list, 4, async (run) => {
-    const jobs = ((await lib.api(`actions/runs/${run.id}/jobs?per_page=100`)).jobs ?? []).filter((j) => CHECK_JOB.test(j.name) && j.started_at && j.conclusion !== 'skipped' && ranAStep(j));
+    const jobs = (await lib.jobsOf(run.id)).filter((j) => CHECK_JOB.test(j.name) && j.started_at && j.conclusion !== 'skipped' && ranAStep(j));
     const logs = await lib.pool(jobs, 6, async (j) => {
       try { return await lib.jobLog(j.id); } catch { return null; }
     });
@@ -243,7 +243,7 @@ export async function standingRuns(list, lib) {
   });
 }
 
-// `lib` is culprit's GitHub reading ({ mainRuns, api, jobLog, pool, macOf }),
+// `lib` is culprit's GitHub reading ({ mainRuns, jobsOf, jobLog, pool, macOf }),
 // passed in so this module carries no second copy of it.
 export async function standingReport({ at = null, back = 40, json = false }, lib) {
   const list = await lib.mainRuns(back, at, { sweeps: NIGHTS });
@@ -256,7 +256,7 @@ export async function standingReport({ at = null, back = 40, json = false }, lib
 }
 
 // Run from culprit's selftest, with its `say`.
-export async function standingSelftest(say, { macOf, pool }) {
+export async function standingSelftest(say, { macOf, pool, jobsOf: pages }) {
   const T = '2026-12-22T09:11:00.0000000Z ';
   const log = [
     `${T}✓ The physics, 3 s`,
@@ -375,6 +375,8 @@ export async function standingSelftest(say, { macOf, pool }) {
     jobLog: async (id) => { const [run, k] = id.split('-').map(Number); const { log } = jobsOf(run)[k]; if (log == null) throw new Error('410'); return log; },
     pool,
     macOf,
+    // culprit's own pager, over the made API above.
+    jobsOf: (id) => pages(id, lib.api),
   };
   const out = [];
   const keep = console.log;

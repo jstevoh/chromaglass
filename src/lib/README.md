@@ -73,7 +73,8 @@ hitSource: hits, pitch, note class, timbre and harmony for patches (`HitSource`,
 pulseEar: the beat without a kick drum.
 lyrics: LRCLIB.
 melodyWalk: the melody across the plate (`melodyPlace(pitch, line)`).
-musicDb: IndexedDB (`deleteSongMap`, `deleteFingerprint`, `matchingSongIsrcs`, `hasSongMemory`, `forgetSongMemory`, PLAN 28h-11).
+musicDb: IndexedDB (each `put…` answers whether the record is on the disk, PLAN 54n-2e; `deleteSongMap`, `deleteFingerprint`, `matchingSongIsrcs`, `hasSongMemory`, `forgetSongMemory`, PLAN 28h-11).
+showKit: the show in one file (`exportShowKit`, `importShowKit`, `pickBackup`); `musicLost`, `lostWords` and `backupSummary(b, lost)` count what a restore could not write and say it (PLAN 54n-2, 54n-2e).
 musicLibrary: shipped music.
 musicTypes: types.
 noteVoices: MIDI notes as voices on the plate (`makeNoteVoices`, `voiceOn`, `voiceOff`, `voicePour`, `noteSource`, `VOICE_DEFAULTS`, PLAN 24.3).
@@ -155,7 +156,7 @@ basePath: `BASE`, the path this build is served under (`/` for Stable, `/latest/
 castBuild: `castBuildTag()`, this page's build as a projector window's hello states it, and `castBuildNote(mine, theirs)`, what to say about a window that is not the same build (PLAN 14k; `castbuild`).
 bench: grid sweep.
 checkHooks: the checks' `?debug` doors.
-crashLog: black box (`beats()`, the frames drawn this load, which tells a mid-show GPU failure from a first run; `priorLoadDrew()`, whether an earlier load in the whole stored ring ran WebGPU or lost a device, PLAN 55-20b; `isComeback(e)` and `cameBackAfter(fatal)`, whether the plate came back after a stop, which word the crash button, 55-20; and `grabPlateFrame`, its frame door, which the look chips' thumbs read; `carryTo(send)` in the engine's worker and `carried(carry)` on the page, with `CrashCarry`, keep one log for both threads, each worker line tagged `via: 'worker'`, 50c-2c; `reportGpu()`, the report's GPU part, which on the worker path the page asks the worker for, given up after 2 s, 50c-2e).
+crashLog: black box (`beats()`, the frames drawn this load, which tells a mid-show GPU failure from a first run; `priorLoadDrew()`, whether an earlier load in the whole stored ring ran WebGPU or lost a device, PLAN 55-20b; `isComeback(e)` and `cameBackAfter(fatal)`, whether the plate came back after a stop, which word the crash button, 55-20; and `grabPlateFrame`, its frame door, which the look chips' thumbs read; `carryTo(send)` in the engine's worker and `carried(carry)` on the page, with `CrashCarry`, keep one log for both threads, each worker line tagged `via: 'worker'`, 50c-2c; `reportGpu()`, the report's GPU part, which on the worker path the page asks the worker for, given up after 2 s, 50c-2e; `FRAME_PATIENCE_MS`, how long a report waits for its picture, which `askNow` in `plateWorker.ts` passes on, 55-20g).
 feedback: Settings → Feedback's note and its send (PLAN 39a); feedbackScrub: what a note must not carry.
 platform: where it runs (`EngineStatus.gpuPasses`, from gpuPasses).
 gpuPasses: `framePasses`, `frameGpuMs`, `solverStepMs`, `stepsPerFrame`, `gpuPassTotal`, the GPU pass readout's arithmetic (`npm run passtimes`).

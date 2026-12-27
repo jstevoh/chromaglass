@@ -71,7 +71,7 @@ import { ALL_HANDS, MOUSE_HAND } from './hands';
 /** Where the page's picture sits and how its hands map (pointer.ts `fingerMap`), in the page's CSS pixels. */
 export interface FingerMap {
   left: number; top: number; width: number; height: number;
-  /** The desk's layer, the layers spread into dishes (as the plate's uniforms have it), and whether the tool lays (the edge band reaches). */
+  /** The desk's layer, the layers spread into dishes (used only while the shot does not say), and whether the tool lays (the edge band reaches). */
   layer: number; spread: number; reach: boolean;
 }
 
@@ -86,6 +86,8 @@ export interface SwiftFingers {
 /** The plate's camera the map needs (a `shot`'s fields). */
 export interface FingerShot {
   cx: number; cy: number; zoom: number; turns: number[];
+  /** The dishes as the frame draws them, cords and all (50d-5e-1e). */
+  dishSpread?: number;
   layer1View: { zoom: number; dx: number; dy: number };
 }
 
@@ -140,7 +142,7 @@ export function makeFingerLane(): FingerLane {
 
   const place = (f: { id: number; x: number; y: number }, phase: HandSample['phase'], shot: FingerShot, map: FingerMap, at: number): HandSample => {
     const p = pointerOnPlate(f.x - map.left, f.y - map.top, map.width, map.height, map.layer, shot.turns[map.layer] || 0,
-      shot.cx, shot.cy, shot.zoom, map.spread, shot.layer1View, GRID_SIZE, map.reach);
+      shot.cx, shot.cy, shot.zoom, shot.dishSpread ?? map.spread, shot.layer1View, GRID_SIZE, map.reach);
     return { id: f.id, phase, x: p.x / GRID_SIZE, y: p.y / GRID_SIZE, at };
   };
 

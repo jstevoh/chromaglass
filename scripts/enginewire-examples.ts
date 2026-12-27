@@ -139,7 +139,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
   };
   const OUT: ByType<EngineOut> = {
     ready: { type: 'ready', adapter: 'GPU (Metal)', features: ['shader-f16', 'subgroups', 'float32-filterable'], grid: 512, stepRate: 120 },
-    shot: { type: 'shot', frame: 123456, at, cx: 0.5123, cy: 0.4877, zoom: 1.5, whip: 0.25, turns: [0.1234, -0.05], layer1View: { zoom: 1, dx: 0.01, dy: -0.02 } },
+    shot: { type: 'shot', frame: 123456, at, cx: 0.5123, cy: 0.4877, zoom: 1.5, whip: 0.25, dishSpread: 0.4137, turns: [0.1234, -0.05], layer1View: { zoom: 1, dx: 0.01, dy: -0.02 } },
     status: { type: 'status', status },
     phase: { type: 'phase', phase },
     event: { type: 'event', at, event: events.soundTrigger },

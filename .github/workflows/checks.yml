@@ -9,12 +9,16 @@ name: Checks
 # person remembering to. Since `npm run show` pulls `main` on show night, what
 # that added up to was: an untested `main` is what arrives at the venue.
 #
-# Kinds of job, because they cost very different amounts of time and a fast
-# red X is worth more than a slow one:
+# On a pull request, one job: `measure`, named `Measure`. It holds what were
+# nine jobs until 2026-12-26 (PLAN.md 19ak-20b, scripts/prchecks.mjs), and
+# every other job below is skipped there, which costs no machine.
 #
-#   reach     which files the PR changed, and whether any of them can reach
-#             a Mac shard (a few seconds).
-#   measure   the harnesses that need no GPU, in six parts side by side,
+# Everywhere else (main's batched run, the full sweep), the kinds of job,
+# because they cost very different amounts of time and a fast red X is worth
+# more than a slow one:
+#
+#   reach     which parts and shards this run takes (a few seconds).
+#   measure   the harnesses that need no GPU, in parts side by side,
 #             ten to twenty minutes each, on ubuntu.
 #   webgpu    everything with a picture in it, on a runner with a GPU: the
 #             stage, a show night, the post chain and the wall.
@@ -42,7 +46,7 @@ on:
         type: boolean
         default: false
       # Whether the Mac shards run at all. Main's batched run passes false
-      # (since the dev audit of 2026-12-24, fix 2, they run once a night); the nightly sweep passes what its `mac`
+      # (since the dev audit of 2026-12-24, fix 2, they run once a night); the full sweep passes what its `mac`
       # probe answered, true only on a night the MacBook Pro is free to take
       # them. A pull request has no inputs and `reach` gives it no Mac shard.
       mac:
@@ -69,8 +73,10 @@ on:
       # variable HOME_PARTS and gives a Mac a part only when its runner is
       # online, alone on its label and not held by the calendar. The deploy
       # passes nothing, and a pull request never has inputs, so both run every
-      # part on GitHub's. Only node parts can be named: the probe refuses a
-      # part that draws.
+      # part on GitHub's. A node part named here runs there and nowhere else. A
+      # lab part named here is drawn there as well as on GitHub's, check by
+      # check, until the two have agreed (the `lab-mac` job; PLAN.md 50h-25).
+      # A browser part cannot be named: the probe refuses it.
       home:
         type: string
         default: '{}'
@@ -104,28 +110,35 @@ permissions:
   pull-requests: read
 
 jobs:
-  # What the run checks (scripts/reach.mjs). A pull request: no Mac shard, and
-  # of Measure only the parts `shards.pr` names in scripts/checks.json (the node
-  # checks, the typecheck and the build), narrowed further when the diff is
-  # only check scripts and documents (19k-4, below). PLAN.md 19ak-20: 52 of 93
+  # What the run checks (scripts/reach.mjs), for main and the sweep. A pull
+  # request asks the same script from its one job (`measure`, at the end): no
+  # Mac shard, and of Measure only the parts `shards.pr` names in
+  # scripts/checks.json, less the slow checks that wait for main (19ak-20b),
+  # narrowed further when the diff is only check scripts and documents (19k-4,
+  # below). PLAN.md 19ak-20: 52 of 93
   # PR runs in the week to 2026-11-21 were red, on browser, lab and Mac lines
   # timing a page or a plate on a slow runner, and the owner took them off the
   # PRs. Main's batched run (mainchecks.yml, `main: true`) runs the node parts in full
   # and of the lab and browser checks only those its diff reaches, when that is
   # a quarter of them or fewer (PLAN.md 19ak-70a); the rest wait for the
-  # nightly sweep (sweep.yml), a `workflow_call` from a schedule, which runs
+  # full sweep (sweep.yml), a `workflow_call` from a schedule, which runs
   # every part. Neither reaches the Mac unless its caller passed `mac: true`:
   # main's batched run never does (the dev audit of 2026-12-24, fix 2), and the sweep
   # does on a night its probe found the MacBook Pro free (sweep.yml's `mac`
   # job). The gate never trusts a run that skipped any of it.
   reach:
     name: What the change reaches
-    runs-on: ubuntu-latest
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
       mac: ${{ steps.reach.outputs.mac }}
       shards: ${{ steps.reach.outputs.shards }}
-      parts: ${{ steps.reach.outputs.parts }}
+      # Without the lab parts that have moved to a Mac whole, on a night one
+      # draws them. If the step that says so broke, every part, and no Mac's.
+      parts: ${{ steps.labs.outputs.parts || steps.reach.outputs.parts }}
+      macs: ${{ steps.labs.outputs.macs || '[]' }}
+      lab: ${{ steps.labs.outputs.lab || '{}' }}
       only: ${{ steps.reach.outputs.only }}
     steps:
       # Two deep: the pull request's merge commit and the base it was merged
@@ -145,23 +158,107 @@ jobs:
           v=$(node -p "require('./package-lock.json').packages['node_modules/esbuild'].version")
           npm install --prefix "$RUNNER_TEMP/esb" --no-save --no-audit --no-fund "esbuild@$v" >/dev/null
           echo "ESBUILD_MODULE=$RUNNER_TEMP/esb/node_modules/esbuild/lib/main.js" >> "$GITHUB_ENV"
-      # A pull request runs no Mac shard and only the Measure parts the
-      # manifest names under `shards.pr` (PLAN.md 19ak-20, the owner's call of
-      # 2026-11-22). Main's batched run takes the node parts and the lab and browser
+      # Main's batched run takes the node parts and the lab and browser
       # checks its diff reaches when they are few (PLAN.md 19ak-70a); the Mac
-      # shards run in the nightly sweep alone (50h-10). The deploy gate never
+      # shards run in the full sweep alone (50h-10). The deploy gate never
       # trusts a run that skipped any. The earlier
       # ways of trimming a PR's Mac run (carrying one, per-shard selection,
       # a re-run skipping what passed: 19i, 19k, 19ak-2, 19ak-3a) went with it.
       - name: Which files reach a Mac shard
         id: reach
         env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
           GH_TOKEN: ${{ github.token }}
           CALL_MAC: ${{ inputs.mac }}
           CALL_MAIN: ${{ inputs.main }}
         run: node scripts/reach.mjs --diff
+      # Which lab parts the owner's Macs draw tonight, which of those are still
+      # on trial, and what that leaves Linux (scripts/labhomes.mjs, PLAN.md
+      # 50h-25). Its three answers stand or fall together: the Macs' jobs are
+      # started from the same map that tells Linux's to leave a check out, so a
+      # check is left out only of a run that has a job for it on a Mac.
+      - name: Which lab parts the owner's Macs draw
+        id: labs
+        if: ${{ inputs.home != '' && inputs.home != '{}' }}
+        continue-on-error: true
+        env:
+          HOME_MAP: ${{ inputs.home }}
+          PARTS: ${{ steps.reach.outputs.parts }}
+        run: node scripts/labhomes.mjs --plan
+
+  # The lab on the owner's Macs (PLAN.md 50h-25): the lab parts the sweep's
+  # `home` probe gave to a Mac, drawn on Metal, where GitHub's Linux draws them
+  # in software about thirty times slower. A job of its own beside
+  # `measure-part`, not a part sent elsewhere, because until a check has been
+  # green in both places in two sweeps running, both run it: a check on trial
+  # is said here (△) and answered on Linux. scripts/labhomes.mjs has the rule
+  # and which checks never come here.
+  #
+  # Each part is one turn in the Mac's lock at a film's priority, as a node
+  # part is in `measure-part` ("The checks, in the Mac's lock", whose comment
+  # gives the reasons for every number on that line), so a reading or a show
+  # waits for one part at most and never for the lab. The parts of one Mac run
+  # one after another, since it has one runner.
+  lab-mac:
+    name: Measure · ${{ matrix.part }} on a Mac
+    needs: reach
+    if: ${{ github.event_name != 'pull_request' && needs.reach.outputs.macs != '[]' }}
+    runs-on: ["self-hosted", "${{ matrix.label }}"]
+    timeout-minutes: 150
+    # Nothing in the part has agreed yet, so nothing that stops it (the Mac
+    # busy, set aside, its lid shut) is main's red: Linux ran all of it.
+    continue-on-error: ${{ matrix.trial }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.reach.outputs.macs) }}
+    steps:
+      - uses: actions/checkout@v5
+      # As in `measure-part`: main's calendar, read again as the job starts.
+      - name: The calendar still gives this Mac to the lab
+        timeout-minutes: 2
+        run: |
+          for d in /usr/local/bin /opt/homebrew/bin "$RUNNER_TOOL_CACHE"/node/*/*/bin; do
+            if [ -x "$d/node" ]; then PATH="$d:$PATH"; fi
+          done
+          if ! command -v node >/dev/null 2>&1; then
+            echo "::error title=This Mac has no node to read the hold calendar with::looked on PATH, in Homebrew and in $RUNNER_TOOL_CACHE/node"
+            exit 1
+          fi
+          cal="$RUNNER_TEMP/maclanes-main.json"
+          if git fetch --quiet --depth=1 origin main 2>/dev/null && git show FETCH_HEAD:scripts/maclanes.json > "$cal" 2>/dev/null; then
+            node scripts/maclanes.mjs --runner "$RUNNER_NAME" --calendar "$cal"
+          else
+            node scripts/maclanes.mjs --runner "$RUNNER_NAME"
+          fi
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      # As the Mac shards do: a cancelled job's server may still hold a port.
+      - name: The harness ports are free on the owner's Mac
+        timeout-minutes: 11
+        run: bash scripts/macports.sh 600
+      - name: Install
+        run: npm ci
+      # The Mac keeps it between runs, so this is a second but for the first
+      # run after Playwright moves. No system libraries: macOS has its own.
+      - name: Install Chromium
+        timeout-minutes: 6
+        run: npx playwright install chromium
+      - name: The checks, in the Mac's lock
+        env:
+          CHECKS_ONLY: ${{ needs.reach.outputs.only }}
+          LAB_ON_MAC: '1'
+          PART: ${{ matrix.part }}
+        run: |
+          code=0
+          CG_FILM_LOCK="$HOME/cg-scratch/film.lock" \
+            node scripts/maclock.mjs run --label "measure-$PART" --priority film --max-wait 5400 --max-wait-exit 75 --timeout 2700 -- \
+            env -u CG_FILM_LOCK node scripts/checks.mjs --ci "$PART" || code=$?
+          if [ "$code" = 75 ]; then
+            echo "::error title=The owner's Mac stayed busy::$PART waited 90 minutes for its turn in the Mac's lock and did not run there. Nothing was measured on the Mac; run the sweep again, or take the part out of HOME_PARTS to send it all back to GitHub's."
+          fi
+          exit "$code"
 
   # Measure, in seven parts side by side. As one job it took a median 14.3
   # minutes and at most 14.9 over 87 green runs on 2026-10-03 against its
@@ -207,12 +304,21 @@ jobs:
   measure-part:
     name: Measure · ${{ matrix.part }}
     needs: reach
+    if: ${{ github.event_name != 'pull_request' }}
     # GitHub's Linux, unless the sweep's `home` probe gave this part to one of
     # the owner's Macs (the `home` input above; PLAN.md 50h-4b). Never on a
     # pull request, whatever the input says: while the repository is public a
     # pull request's code does not run on the owner's machines, and the
     # runner's own hook (scripts/macrunner-hook.sh) refuses it a second time.
-    runs-on: ${{ github.event_name != 'pull_request' && fromJSON(inputs.home || '{}')[matrix.part] && fromJSON(format('["self-hosted","{0}"]', fromJSON(inputs.home || '{}')[matrix.part])) || 'ubuntu-latest' }}
+    # Never a lab part either: the Mac's share of one is `lab-mac`'s, above, and
+    # what is left of it here is Linux's while the repository is public.
+    #
+    # Once the repository is private there is no GitHub's Linux to leave a part
+    # on (docs/mac-runner.md, "When the repository is private"). A part that
+    # draws then goes to a Mac's one drawing runner and takes its turn in the
+    # Mac's lock; the others go to a `home` runner, which draws nothing, gives
+    # way to everything else on the Mac and so needs no turn.
+    runs-on: ${{ github.event_name != 'pull_request' && fromJSON(inputs.home || '{}')[matrix.part] && !startsWith(matrix.part, 'lab') && fromJSON(format('["self-hosted","{0}"]', fromJSON(inputs.home || '{}')[matrix.part])) || (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON((startsWith(matrix.part, 'lab') || startsWith(matrix.part, 'browser')) && '["self-hosted","owner-mac"]' || '["self-hosted","home"]') || 'ubuntu-latest' }}
     # The browser part ran 11:47 on main before the switches step (two to three
     # minutes in CI); 15 left it no headroom. 25 since PLAN 33b: the lab part ran
     # 13.8 minutes on a recent PR and `holeline` now builds a third lab (the
@@ -299,7 +405,7 @@ jobs:
     # A part on the owner's Mac has 150: up to 90 minutes waiting its turn in
     # the Mac's lock behind a reading or a film, 45 for the checks themselves
     # (scripts/maclock.mjs ends them there), and the install.
-    timeout-minutes: ${{ (github.event_name != 'pull_request' && fromJSON(inputs.home || '{}')[matrix.part]) && 150 || 35 }}
+    timeout-minutes: ${{ (github.event_name != 'pull_request' && fromJSON(inputs.home || '{}')[matrix.part] && !startsWith(matrix.part, 'lab') || (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes') && 150 || 35 }}
     strategy:
       fail-fast: false
       matrix:
@@ -320,15 +426,19 @@ jobs:
       # after it: a runner started by launchd has only the system's, and the
       # sound parts decode with the Mac's own ffmpeg. `setup-node` comes after
       # and puts its node 22 in front of Homebrew's.
+      # A `home` runner is not asked: the calendar is about who draws.
       - name: The calendar still gives this Mac to the part
-        if: ${{ runner.environment == 'self-hosted' }}
+        if: ${{ runner.environment == 'self-hosted' && !contains(runner.name, '-home') }}
         timeout-minutes: 2
         env:
           PART: ${{ matrix.part }}
+          # Private, every part is on a Mac and one that draws belongs here.
+          OURS: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' }}
         run: |
-          case "$PART" in
-            browser* | lab*)
-              echo "::error title=A part that draws does not run on the owner's Mac::$PART is measured on Linux's software renderer; on Metal its numbers are another machine's (scripts/homeparts.mjs refuses it, so something else sent it here)"
+          case "$OURS/$PART" in
+            true/*) ;;
+            */browser* | */lab*)
+              echo "::error title=A part that draws does not run on the owner's Mac::$PART is measured on Linux's software renderer here; a lab part's share for a Mac is the lab-mac job's (scripts/labhomes.mjs) and a browser part has none, so something else sent it here"
               exit 1
               ;;
           esac
@@ -458,11 +568,13 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (startsWith(matrix.part, 'browser') || startsWith(matrix.part, 'lab')) }}
         run: echo "v=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
       - name: The browser, from the cache when it is there
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && (startsWith(matrix.part, 'browser') || startsWith(matrix.part, 'lab')) }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (startsWith(matrix.part, 'browser') || startsWith(matrix.part, 'lab')) && runner.os == 'Linux' }}
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: ms-playwright-${{ runner.os }}-${{ steps.pw.outputs.v }}
+      # A Mac keeps its own between runs, in another folder, and has no apt: the
+      # cache before this and the libraries after it are Linux's steps.
       # The browser only, not `--with-deps`: with the cache warm this is a
       # second, and the six minutes are for the cold download the cache misses
       # once a Playwright version.
@@ -485,7 +597,7 @@ jobs:
       # retries are for a connection that stalls rather than one that is slow:
       # on 2026-10-22 one held the ffmpeg step for 1474 s without a byte.
       - name: Chromium's system libraries, from apt only if one is missing
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && (startsWith(matrix.part, 'browser') || startsWith(matrix.part, 'lab')) }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (startsWith(matrix.part, 'browser') || startsWith(matrix.part, 'lab')) && runner.os == 'Linux' }}
         timeout-minutes: 8
         run: |
           node scripts/chromiumlibs.mjs && exit 0
@@ -514,11 +626,15 @@ jobs:
       # each has its own timeout where the manifest gives one, and every check
       # runs whatever failed before it. The job's summary is a table of every
       # check's time. A new check is an entry in the manifest, never a step
-      # here: `npm run checks` holds this file to it.
+      # here: `npm run checks` holds this file to it. A `home` runner on a Mac
+      # runs it as GitHub's does, outside the lock: it draws nothing.
       - name: The checks
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.environment != 'self-hosted' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (runner.environment != 'self-hosted' || contains(runner.name, '-home')) }}
         env:
           CHECKS_ONLY: ${{ needs.reach.outputs.only }}
+          # The lab parts a Mac draws in this run: what it has agreed on is left
+          # out here (scripts/labhomes.mjs). Empty on every other run.
+          HOME_MAP: ${{ needs.reach.outputs.lab }}
         run: node scripts/checks.mjs --ci ${{ matrix.part }}
       # The same command on the owner's Mac, as one turn in the Mac's lock
       # (scripts/maclock.mjs), which is what keeps a part from running beside a
@@ -539,7 +655,7 @@ jobs:
       # that tells the lock a deploy's shard holds the Mac, and this part's own
       # turn would then wait on its own mark.
       - name: The checks, in the Mac's lock
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.environment == 'self-hosted' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.environment == 'self-hosted' && !contains(runner.name, '-home') }}
         env:
           CHECKS_ONLY: ${{ needs.reach.outputs.only }}
           PART: ${{ matrix.part }}
@@ -617,7 +733,8 @@ jobs:
   # than the 15 s build each shard does now.
   typecheck:
     name: Compiles, before the Mac
-    runs-on: ubuntu-latest
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v5
@@ -632,20 +749,21 @@ jobs:
   webgpu:
     name: WebGPU (macOS) · ${{ matrix.shard }}
     needs: [reach, typecheck]
-    if: ${{ needs.reach.outputs.mac == 'true' }}
+    if: ${{ github.event_name != 'pull_request' && needs.reach.outputs.mac == 'true' }}
     # GitHub's Mac, or the owner's (PLAN.md 19ah) for a shard `sweep.yml`'s
     # probe named. The repository is public, so a self-hosted runner must
     # never take a pull request's job: anyone's fork can open one, and its
     # workflow is the fork's. Hence the event test as well as the input,
     # which a pull request cannot set. This line is not the guard, though: a
     # branch can edit it, or bring its own workflow asking for `owner-mac`.
-    # The runner itself refuses any job that is not main's nightly sweep, or
+    # The runner itself refuses any job that is not main's full sweep, or
     # main's deploy or desktop release as before (its job-started hook,
     # scripts/macrunner-hook.sh), and a fork's PR waits for the owner's
     # approval (docs/mac-runner.md). Only the owner's label is asked for, not
     # `macOS`, so `npm run macqueue` keeps GitHub's Macs and the owner's
-    # apart; which of the owner's Macs is `mac_label`, above.
-    runs-on: ${{ github.event_name != 'pull_request' && contains(fromJSON(inputs.local || '[]'), matrix.shard) && fromJSON(format('["self-hosted","{0}"]', inputs.mac_label || 'owner-mac')) || 'macos-15' }}
+    # apart; which of the owner's Macs is `mac_label`, above. Private, every
+    # shard is theirs, whether or not a probe named it.
+    runs-on: ${{ github.event_name != 'pull_request' && contains(fromJSON(inputs.local || '[]'), matrix.shard) && fromJSON(format('["self-hosted","{0}"]', inputs.mac_label || 'owner-mac')) || (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","owner-mac"]') || 'macos-15' }}
     # 25 minutes, as Measure's parts have (PLAN 19k-13). At 20, on GitHub's
     # Macs on 2026-11-07 (deploys 668-673 and #690's two runs, eleven
     # attempts), the five shards ran 14:51 to 20:21 a job, 0:39 to 3:07 of it
@@ -664,7 +782,7 @@ jobs:
     # the last one to end (50h-9e), and those minutes are not the checks'
     # (25 + 45 + 90 + the step's own looks). It was 135 while the turn was
     # fifteen minutes for everyone.
-    timeout-minutes: ${{ (github.event_name != 'pull_request' && contains(fromJSON(inputs.local || '[]'), matrix.shard)) && 165 || 25 }}
+    timeout-minutes: ${{ (github.event_name != 'pull_request' && contains(fromJSON(inputs.local || '[]'), matrix.shard) || (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes') && 165 || 25 }}
     strategy:
       fail-fast: false
       # The shards `reach` selected: every one, but for a PR whose change that
@@ -791,11 +909,14 @@ jobs:
   # Green when every shard is, or when the change reached no Mac shard and
   # the shards were skipped for that reason alone (a shard skipped because
   # `reach` itself failed is red here).
+  # On a pull request it is skipped, since no shard runs there. The branch rule
+  # requires this name, and GitHub counts a job skipped by its own `if` as
+  # passing, so the rule holds without a machine being started to say so.
   webgpu-all:
     name: WebGPU (macOS)
     needs: [reach, webgpu]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+    if: ${{ github.event_name != 'pull_request' && !cancelled() }}
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     steps:
       - run: >-
           test "${{ needs.webgpu.result }}" = success ||
@@ -803,25 +924,64 @@ jobs:
             test "${{ needs.reach.outputs.mac }}" = false &&
             test "${{ needs.webgpu.result }}" = skipped; }
 
-  # A pull request that moves a check's bar or input names it (PLAN.md 19x,
-  # scripts/checkguard.mjs). Its own job so that it answers in seconds, and so
-  # that after the body gains its "Check changes:" section, re-running the
-  # failed jobs re-reads the body (the script asks the API for it, not the
-  # event the run started with) without a push or the Mac queue. It reads the
-  # merge commit against its first parent, as `reach` does, and passes with
-  # nothing to name against on a deploy.
-  check-changes:
-    name: Check changes named
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+  # The one name the branch rule requires of Measure, and two jobs in one: on
+  # main and in the sweep it only gathers the parts above, and on a pull request
+  # it is the whole run (PLAN.md 19ak-20b).
+  #
+  # One job there and not nine, because a private repository pays for each
+  # machine by the minute, rounded up, and every one of the nine spent half a
+  # minute or more getting ready before it did anything. One name and not a
+  # second job called `Measure` for pull requests, because two jobs of one name
+  # in a run leave the branch rule with two answers to read.
+  #
+  # Every step after the install runs whatever failed before it, as the parts'
+  # checks do, so one push still finds every red there is: an unnamed bar
+  # change and a red check are both on the page. It is written for the two cores
+  # and 8 GB a private repository's Linux machine has: the checks run one at a
+  # time, and no step draws. Nothing in it is Linux's alone but the ffmpeg
+  # packages, which are held to Linux, so a `home` runner on a Mac takes it by its
+  # `runs-on` once the repository is private; while it is public a pull
+  # request's code never runs on the owner's machines (measure-part, above).
+  measure:
+    name: Measure
+    needs: measure-part
+    if: ${{ !cancelled() }}
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
+    # The bound the parts have, for the parts' reason. The checks take about six
+    # minutes; a change to several slow checks at once has added up to fourteen.
+    timeout-minutes: 35
     steps:
+      - name: Every part is green
+        if: ${{ github.event_name != 'pull_request' }}
+        run: test "${{ needs.measure-part.result }}" = success
+
+      # Two deep: the pull request's merge commit and the base it was merged
+      # into, which is the whole of what the PR changes.
       - uses: actions/checkout@v5
+        if: ${{ github.event_name == 'pull_request' }}
         with:
           fetch-depth: 2
+      # 22 for the reason measure-part gives.
       - uses: actions/setup-node@v5
+        if: ${{ github.event_name == 'pull_request' }}
         with:
           node-version: 22
+          cache: npm
+      - name: Install
+        id: install
+        if: ${{ github.event_name == 'pull_request' }}
+        run: npm ci
+      # A pull request that moves a check's bar or input names it (PLAN.md 19x,
+      # scripts/checkguard.mjs), first so that its answer is on the page within
+      # a minute. It reads the merge commit against its first parent, and asks
+      # the API for the body rather than the event the run started with, so
+      # after the body gains its "Check changes:" section, re-running the failed
+      # job reads it without a push. That re-run is the whole job now, where the
+      # guard was a job of its own: six minutes, on the few pull requests that
+      # forget, against a machine on every push of all of them.
       - name: Every change to a check's bar or input is named, and an Antigravity PR's Measured lines quote what they printed
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && github.event_name == 'pull_request' }}
+        timeout-minutes: 5
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
@@ -829,14 +989,54 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/checkguard.mjs --diff
-
-  # The one name for the six Measure parts and the check-change guard: green
-  # only when all of them are. The guard is under this name because the branch
-  # rule requires Measure, so a PR cannot merge past an unnamed change.
-  measure:
-    name: Measure
-    needs: [measure-part, check-changes]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    steps:
-      - run: test "${{ needs.measure-part.result }}" = success && test "${{ needs.check-changes.result }}" = success
+      # Which checks: `logic` less the slow ones that wait for main, and those
+      # this change is about (scripts/prchecks.mjs, by way of reach.mjs).
+      - name: Which checks this change runs
+        id: reach
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && github.event_name == 'pull_request' }}
+        timeout-minutes: 5
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/reach.mjs --diff
+      # ffmpeg only when a sound check was picked, by the same three steps the
+      # sound parts take and from the same cache; their reasons are there.
+      - name: Which runner image, for ffmpeg's packages
+        id: image
+        if: ${{ !cancelled() && steps.reach.outcome == 'success' && contains(steps.reach.outputs.parts, 'sound') && runner.os == 'Linux' }}
+        run: |
+          echo "os=${ImageOS:-unknown}" >> "$GITHUB_OUTPUT"
+          echo "version=${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+      - name: ffmpeg's packages, from the cache
+        id: ffdebs
+        if: ${{ !cancelled() && steps.image.outcome == 'success' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/ffmpeg-debs
+          key: ffmpeg-debs-${{ steps.image.outputs.os }}-${{ steps.image.outputs.version }}
+          restore-keys: ffmpeg-debs-${{ steps.image.outputs.os }}-
+      - name: ffmpeg, for the sound checks this change runs
+        if: ${{ !cancelled() && steps.image.outcome == 'success' }}
+        timeout-minutes: 4
+        run: |
+          bash scripts/debcache.sh "$HOME/ffmpeg-debs" ffmpeg
+          for b in ffmpeg ffprobe; do
+            command -v "$b" > /dev/null || { echo "::error title=ffmpeg::$b is not on the path after the install; every sound check that decodes or opens a file fails on it"; exit 1; }
+            "$b" -hide_banner -version | sed -n 1p
+          done
+      - name: actionlint's binary, from the cache when it is there
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && github.event_name == 'pull_request' }}
+        uses: actions/cache@v4
+        with:
+          path: scratch/actionlint
+          key: actionlint-${{ runner.os }}-${{ hashFiles('scripts/actionlint.mjs') }}
+      # Every check picked, one after another, each reported as measure-part
+      # says. If the step above that picks them failed there is no list, and
+      # the job is red with that.
+      - name: The checks
+        if: ${{ !cancelled() && steps.reach.outcome == 'success' }}
+        env:
+          PARTS: ${{ steps.reach.outputs.parts }}
+          CHECKS_ONLY: ${{ steps.reach.outputs.only }}
+        run: node scripts/checks.mjs --ci "$PARTS"

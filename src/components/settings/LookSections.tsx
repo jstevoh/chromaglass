@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Palette, Microscope, Film, Clapperboard, Lightbulb, Aperture } from 'lucide-react';
 import { VisualizerSettings, STOCK_TYPES } from '../../types';
 import { groupOf } from '../../lib/settingsMap';
+import { BUBBLE_DIAL_DEFAULTS } from '../../lib/bubbleDials';
 import { settingDisabledReason } from '../../lib/settingGate';
 import { physicalLight } from '../../lib/lightModel';
 import { RAY_LAMP_DEFAULT, raysLamp, raysTier } from '../../lib/rays';
@@ -78,7 +79,7 @@ export const LookSection = ({ c }: { c: SectionCtx }) => {
         />
         <Slider
           label="Bubble Glow"
-          value={settings.bubbleGlow ?? 0}
+          value={settings.bubbleGlow ?? BUBBLE_DIAL_DEFAULTS.bubbleGlow}
           min={0}
           max={1.0}
           step={0.05}
@@ -87,7 +88,7 @@ export const LookSection = ({ c }: { c: SectionCtx }) => {
         />
         <Slider
           label="Bubble Tint"
-          value={settings.bubbleTint ?? 0}
+          value={settings.bubbleTint ?? BUBBLE_DIAL_DEFAULTS.bubbleTint}
           min={0}
           max={1.0}
           step={0.05}

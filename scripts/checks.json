@@ -206,8 +206,36 @@
       ]
     },
     {
+      "name": "What a maker is given, and whose name is on a shared file",
+      "shard": "logic",
+      "run": "npm run kit -- --owed=stand-in,dials,byline,made,lock,examples,page",
+      "why": [
+        "PLAN 61a-1 (scripts/kit.mjs, docs/link.md): the kit an outside builder starts",
+        "from, held to the contract before it is built. Owed: the pretend ChromaGlass",
+        "(stand-in), the list of dials (dials), the made block and the lock in the",
+        "five kinds of shared file (byline, made, lock), the three examples and the",
+        "page to paste (examples, page). Held today: a shared file with no maker on",
+        "it opens and saves as the same file, byte for byte."
+      ]
+    },
+    {
+      "name": "A gadget on the show's network hears and plays only what it was let",
+      "shard": "logic",
+      "pr": "own",
+      "run": "npm run devicelink -- --owed=role,feed",
+      "timeout": 5,
+      "why": [
+        "PLAN 61a-1 (scripts/devicelink.mjs, docs/link.md): one scripted gadget, phone",
+        "and laptop on the real show server. Owed: pairing, the key, what each mode",
+        "may do, the paces, the guard and the plan (role, 61a-2), and the feed's",
+        "numbers, order and backlog (feed, 61a-3). Its own on a pull request: it",
+        "starts servers and, once built, takes about 24 seconds."
+      ]
+    },
+    {
       "name": "A look's opening varies and holds",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run opening",
       "why": [
         "A look opened on the same composition every night: its pools are",
@@ -241,6 +269,7 @@
     {
       "name": "Area cords (the gate and the tables)",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run areacords -- --node",
       "why": [
         "Areas that listen (PLAN 25h): the area cords' gate, timed, and every",
@@ -452,6 +481,7 @@
     {
       "name": "The music's bubbles, the plate's spin and two presses are cords",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run musichands -- --owed=air",
       "why": [
         "PLAN 38x-1, 38x-2, 38x-3 (scripts/musichands.mjs): three things the sound does to a plate that",
@@ -467,6 +497,7 @@
     {
       "name": "The APC40 plays Decks",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run apcdecks",
       "why": [
         "PLAN 51c-5, on 51h and 30c-5 (scripts/apcdecks.mjs): with Decks on each look goes to the",
@@ -656,7 +687,21 @@
         "gallery runs on its label (labels.yml) rather than on every push (19a).",
         "A rename in one file would quietly undo either."
       ]
-    },    {
+    },
+    {
+      "name": "Every job runs where it costs nothing",
+      "shard": "logic",
+      "run": "npm run homeruns",
+      "why": [
+        "Each workflow's runs-on, worked out as GitHub would for every event it",
+        "hears: GitHub's machines while the repository is public (a pull request",
+        "always), the owner's Macs once it is private, back again with HOME_OFF.",
+        "A line that is wrong sends a bill, or a fork's code to a Mac, and stays",
+        "green. A drawing job must also take its turn in the Mac's lock. Fifteen",
+        "faults put into the real files must each be refused."
+      ]
+    },
+    {
       "name": "Where CI's keys can go",
       "shard": "logic",
       "run": "npm run cisecrets",
@@ -772,6 +817,7 @@
     {
       "name": "The API scripts keep the token out of their errors",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run ghapi",
       "why": [
         "The scripts that read GitHub's API never print the token: a 502 from",
@@ -833,8 +879,9 @@
         "And 50h-4b (scripts/homeparts.mjs): which Measure parts the sweep sends to the",
         "owner's Macs. A part goes to a Mac only when one runner carries its label, online",
         "and not held by the calendar; the shared label, a label two runners carry, an",
-        "offline or held Mac, a part that draws, one that is not a part and one asked of",
-        "both Macs all stay on GitHub's, each with its reason; the switch unset, empty,",
+        "offline or held Mac, a browser part, one that is not a part and one asked of",
+        "both Macs all stay on GitHub's, each with its reason (a lab part may go since",
+        "50h-25: `npm run checks` holds what runs where); the switch unset, empty,",
         "{} or not an object of lists is off. And the workflows' own text: a part goes",
         "home only off a pull request, only in the Mac's lock at a film's priority, and",
         "sweep.yml asks only on main with the switch on."
@@ -854,8 +901,22 @@
       ]
     },
     {
+      "name": "Short jobs take turns on the owner's Mac",
+      "shard": "logic",
+      "run": "npm run macturns",
+      "why": [
+        "The turns in the Mac's line (scripts/macturns.mjs, PLAN.md 50h-21): short jobs",
+        "go between long ones for at most a turn, a job past its limit of waiting goes",
+        "before readings and films, a long job may offer a turn and gets the Mac back, and",
+        "every hold and wait leaves one plain line in the log. Real processes on a",
+        "temporary lock, with the copy that was on main before this rule standing in the",
+        "same line (fixtures/maclock-old): never two jobs at once."
+      ]
+    },
+    {
       "name": "A free-space floor on the owner's Mac",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run diskfloor -- --selftest",
       "why": [
         "The free-space floor and the scratch prune maclock runs around every film",
@@ -1088,6 +1149,7 @@
     {
       "name": "Following a song",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run songfollow",
       "why": [
         "Following a known song played live (PLAN.md 28g): a map made from one",
@@ -1360,6 +1422,7 @@
     {
       "name": "The ladder's shape",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run rungs",
       "why": [
         "The shape of the quality ladder: that every rung is a rung, that a",
@@ -1474,6 +1537,7 @@
     {
       "name": "Fizz: bubbles come out of the liquid",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run bubblefizz",
       "why": [
         "Fizz's gas keeps its books, comes out where the lamp warms the liquid, grows by the diffusion law and leaves today's plate alone at 0 (PLAN 38h-21)."
@@ -1513,6 +1577,7 @@
     {
       "name": "The air a look lays stays few and tiny",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run quietair",
       "why": [
         "PLAN 33q-6 (scripts/quietair.mjs, src/sim/lookAir.ts): three minutes of kicks",
@@ -1556,6 +1621,7 @@
     {
       "name": "The draining soap film",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run soapfilm",
       "why": [
         "A draining vertical soap film seen in reflection (PLAN 32a): 2D Darcy",
@@ -1579,6 +1645,7 @@
     {
       "name": "The tank seen through its side",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run tank",
       "why": [
         "The tank's CPU reference (PLAN 47n, src/lib/tank.ts, scripts/tank.mjs):",
@@ -1592,6 +1659,7 @@
     {
       "name": "The dish that boils",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run boil",
       "why": [
         "Heat the performer rides (PLAN 36e): the lamp's hot spot through the dye,",
@@ -1920,6 +1988,7 @@
     {
       "name": "The tools and Evolve lay as much a second at 120 as at sixty",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run toolrate",
       "why": [
         "PLAN 46e-7 and 46e-7b: the real hands' and Evolve's step parts on a plate that",
@@ -1940,6 +2009,7 @@
     {
       "name": "The music stirs only through a cord",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run musicstir",
       "why": [
         "The solver's step takes no sound (PLAN 38u-4, 38u-5): with every cord",
@@ -2000,6 +2070,7 @@
     {
       "name": "The closeup holds still",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run steadycam",
       "why": [
         "The closeup holds still (PLAN.md 27a-8, QA-30): the real closeup camera",
@@ -2037,6 +2108,20 @@
       "why": [
         "The room sensor: painted rooms through the real analysis, a closed",
         "feedback loop, and a person who walks in and stops."
+      ]
+    },
+    {
+      "name": "The plate before the lamp can still be made from today's shaders",
+      "shard": "logic",
+      "run": "npm run lampcontrol",
+      "why": [
+        "PLAN 19ak-97. lampzero compares every look at Lamp Ground 0 with a lab whose shader has the",
+        "lamp's lines taken out by their text (scripts/lampcontrol.mjs), twelve minutes and on main",
+        "only. #2347 (2026-12-25) added a lamp line with no edit for it and #2408 (2026-12-26) added",
+        "one and moved two, both green, and main could not build that lab from the first of them on.",
+        "This makes the edits without drawing: every one finds its line, none is left in any shader",
+        "file, the lab's bundle builds. A lamp line planted in each file in turn and each of today's",
+        "respelled must be refused, brackets stay in pairs and nothing calls what was taken out. Under a second. Whether the picture is right stays lampzero's."
       ]
     },
     {
@@ -2100,14 +2185,14 @@
     {
       "name": "The show asks for its GPU for longer than Chrome refuses one",
       "shard": "logic",
-      "run": "npm run gpuladder -- --owed=last",
+      "run": "npm run gpuladder",
       "why": [
         "PLAN 54r-4f: the engine's own startDevice on a made clock and a made GPU.",
         "After two crashes close together Chrome refuses an adapter for 120.2 s;",
-        "the eight asks end at 121 s, and at 120.0 s when both devices were lost",
-        "young, on the page with the buttons just as the GPU is back. Controls: a",
+        "eight asks ended at 121 s, and at 120.0 s when both devices were lost young,",
+        "on the page with the buttons just as the GPU was back. A ninth ends at 151 and 150. Controls: a",
         "GPU back at 40 s, one there at once, and one gone for good, which must",
-        "still reach the page inside 200 s. --owed=last fails the day it passes."
+        "still reach the page inside 200 s."
       ]
     },
     {
@@ -2292,7 +2377,12 @@
         "that grows over 50 MB an hour, a missing process; and, after a reviewing pass, a minute",
         "the app does not answer, minutes that are missing, a wall presenting with none of the",
         "plate's surfaces on it, a display that falls to 30 Hz, a size asked for that is not a",
-        "size, a process no longer read or replaced part way. Node only, a second."
+        "size, a process no longer read or replaced part way. The soak's own memory mark",
+        "(scripts/nativesoakOwn.mjs, PLAN 54r-1n-u) judges memory in use, macOS's footprint, and",
+        "not resident memory, which still counts pages already given back: two soaks of the same",
+        "files read +17% and +35% resident. Growth in use past 25% must fail even with resident",
+        "flat, resident growth past 25% with use steady must pass, and a judged minute with no",
+        "footprint must fail, never be skipped. Node only, a second."
       ]
     },
     {
@@ -2557,6 +2647,7 @@
     {
       "name": "The native Mac app's bridge and its show server helper",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run macshell -- --core",
       "timeout": 12,
       "why": [
@@ -2758,6 +2849,7 @@
     {
       "name": "The Mac ray tracer's optics are the shared optics",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run raytrace -- --core",
       "timeout": 3,
       "why": [
@@ -2792,6 +2884,18 @@
         "build, the app and the site agree on where a release's .dmg is. Plain",
         "Node with stand-ins for Electron, so `logic`; the real updater against",
         "a feed is `npm run desktop -- --packaged`, in desktop.yml."
+      ]
+    },
+    {
+      "name": "The site's help page",
+      "shard": "logic",
+      "run": "npm run helppage",
+      "why": [
+        "The help page the app and the site send people to (public/help.html,",
+        "scripts/helppage.mjs, PLAN.md 19ak-96c): it is the one docs/guide.md",
+        "and docs/osc.md make, carries every OSC address, names nothing only",
+        "someone with the source can use, and each place that links to it lands",
+        "on a section that is there. Plain Node, under a second, so `logic`."
       ]
     },
     {
@@ -2855,6 +2959,7 @@
       "shard": "lab2",
       "run": "npm run lampzero",
       "minutes": 12.6,
+      "home": "software",
       "why": [
         "Lamp Ground 0 is the plate as it was before the lamp, byte for byte,",
         "every look (PLAN 18b, 19z): two labs, one built with the lamp's lines",
@@ -2933,6 +3038,7 @@
       "shard": "lab9",
       "run": "npm run moire",
       "minutes": 10,
+      "home": "software",
       "why": [
         "The moiré pack's two printed sheets (PLAN 45a), on the real plate",
         "shader: every look without them draws byte for byte as a lab built",
@@ -3073,6 +3179,26 @@
       ]
     },
     {
+      "name": "A small bubble by a drop's edge leaves the liquid beside it alone",
+      "shard": "lab52",
+      "run": "npm run bubblebeside",
+      "minutes": 8,
+      "why": [
+        "The films of Fizz at 0.5 and 1 of 2026-12-26 (PLAN 38h-16cj,",
+        "scripts/bubblebeside.mjs): small bright blocky smears in white, pink or",
+        "orange beside the smallest bubbles. The band pastHole fills outside a",
+        "rim was three texels wide whatever the bubble, so a bubble too small to",
+        "leave a hole in the grid painted the drop up to six texels away beside",
+        "itself. Eighteen bubbles of 0.5, 0.7 and 1 cell along an oil body's edge:",
+        "under a cell the band must add nothing beside any of them, at one cell it",
+        "smears at most 0.6 of what it did (a cut, not a cure), and bubbles from",
+        "0.7 to 2.5 cells in one body must show no ring. Two labs must each fail",
+        "a line: the whole band for every bubble, and no band. It does not cover",
+        "bubbles of 1.2 cells and up by a colour edge, which still smear.",
+        "In lab52, the lightest of the labs."
+      ]
+    },
+    {
       "name": "A projected bubble's light is its meniscus traced",
       "shard": "lab30",
       "run": "npm run bubbleoptics",
@@ -3154,6 +3280,7 @@
     {
       "name": "A slow or lost destination is its own",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run livedrop",
       "why": [
         "The Mac app's live show to several destinations (PLAN.md 37x-4c), in",
@@ -3185,6 +3312,7 @@
     {
       "name": "The foam's coarsening marks",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run foamagemarks",
       "why": [
         "Foam Coarsening's measure (PLAN.md 53-21; `npm run foamage` is the minute of a",
@@ -3412,7 +3540,8 @@
         "before the card is asked for nothing. In Chromium: the projector window (CastDisplay,",
         "bundled from source with a green plate stood in, and a clip the check records itself) as",
         "receiver and as mirror, photographed: the show, then the whole card on black, silent and",
-        "running, then the show again; a clip that cannot play leaves the show up; both windows",
+        "running, then the show again; a clip that cannot play leaves the show up and",
+        "the next press, with the clip there again, brings the card; both windows",
         "without the layer red on the same probe. That the native wall really shows it is",
         "`npm run macshell`, on a Mac. About half a minute."
       ]
@@ -3422,6 +3551,7 @@
       "shard": "lab",
       "run": "npm run live",
       "minutes": 1.5,
+      "home": "speed",
       "env": {"PW_WEBGPU":"1"},
       "why": [
         "The Mac app's live stream (PLAN.md 37x-4b): the lab's plate and a tone",
@@ -3441,6 +3571,7 @@
       "shard": "lab41",
       "run": "npm run live -- --no-processor --seconds 12",
       "minutes": 1.5,
+      "home": "speed",
       "env": {"PW_WEBGPU":"1"},
       "why": [
         "The live stream with MediaStreamTrackProcessor taken from the page, as WebKit",
@@ -3532,6 +3663,7 @@
     {
       "name": "The look kept, against the pull request's base",
       "shard": "lab5",
+      "home": "pull request",
       "run": "node scripts/samelook.mjs",
       "minutes": 0.1,
       "always": true,
@@ -5087,6 +5219,7 @@
       "shard": "lab13",
       "run": "npm run plateboil -- --part=zero",
       "minutes": 1.4,
+      "home": "software",
       "timeout": 6,
       "why": [
         "The Heat dial's default, 0, must leave every look as it is today, and the",
@@ -6813,6 +6946,7 @@
       "shard": "lab43",
       "run": "npm run lampink",
       "minutes": 3,
+      "home": "software",
       "timeout": 12,
       "why": [
         "PLAN 45a-15: ink dense enough hides the lamp, and lampzero divides by what the sheets",
@@ -7175,6 +7309,19 @@
       ]
     },
     {
+      "name": "A drop in Drops mode is as round as its size",
+      "shard": "plate",
+      "run": "node scripts/dropslist.mjs --owed=band,round,cake",
+      "timeout": 10,
+      "why": [
+        "PLAN 38r-2c: the same oil drop read from the list (Drops at 0) and from the 512 picture",
+        "(Drops up). Owed until Drops reads a list: a small round drop's dark ring all the way round",
+        "where the aperture puts it (band), round in the closeup (round), and a big flat drop's thin",
+        "band whole (cake). Held today: a straight wall between pressed drops, a drop inside another,",
+        "a drop drawn out by a merge, and each drop's own dye."
+      ]
+    },
+    {
       "name": "The air lens",
       "shard": "plate",
       "run": "npm run airlens",
@@ -7235,6 +7382,7 @@
     {
       "name": "Fingers on the Mac's touch screen reach the liquid",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run nativefingers",
       "why": [
         "PLAN 13-native-touch (scripts/nativefingers.mjs): no web engine on a touch Mac hands a",
@@ -9431,6 +9579,166 @@
       ]
     },
     {
+      "name": "A crash report from a slow plate carries its picture",
+      "shard": "browser3",
+      "run": "node scripts/slowreport.mjs",
+      "timeout": 5,
+      "why": [
+        "PLAN 55-20g: buildReport and makeWorkerPlate in a blank page on a made",
+        "clock, with a far end that hands over its frame after 3 or 9 s. The",
+        "picture is in the report with the engine on the page (page) and in a",
+        "worker (worker), where two waits of two seconds each left it out.",
+        "Controls: a quick frame is in it, a GPU that never answers still gives",
+        "a report inside 30 s, and one with no frame gives it at once."
+      ]
+    },
+    {
+      "name": "A quick second press of Stand by takes the card down again",
+      "shard": "browser3",
+      "run": "node scripts/standbypress.mjs",
+      "timeout": 5,
+      "why": [
+        "PLAN 54r-0c-2e: the pad, Load-in's bar and the Live Show panel pressed",
+        "twice 120 ms apart, with the clip served half a second late. The card",
+        "ends down (pad, bar, panel), 'on' asked twice leaves the clip playing",
+        "and not frozen (2f), a clip that failed to load plays at the next press",
+        "(2g), and the phone's pill sends 'off' for a second tap made before the",
+        "show has answered. Controls: slow presses put it up and take it down,",
+        "and the second press falls in the gap."
+      ]
+    },
+    {
+      "name": "Undo of an imported set list puts Logo keep back",
+      "shard": "browser3",
+      "run": "node scripts/setundo.mjs",
+      "timeout": 5,
+      "why": [
+        "PLAN 37x-12e-e: the app's own useSetActions mounted with a set and a",
+        "room, and asked through askEdit. Owed until built: Undo of an import",
+        "whose file switched Logo keep puts the switch back (undo), one import",
+        "at a time (steps), and before the app has drawn again (quick). Held",
+        "today: a dimmer moved since stays moved, a refused Undo moves nothing",
+        "in the room, and a file with no show block leaves the switch alone."
+      ]
+    },
+    {
+      "name": "Taking the stand-by card down is not a GPU that came back",
+      "shard": "logic",
+      "run": "npm run comebackword -- --owed=on,off",
+      "timeout": 5,
+      "why": [
+        "PLAN 55-20c: the engine's own startEngine on a made GPU that is lost for",
+        "good, with the stand-by card going on and coming off over the stopped",
+        "plate. Owed until built: neither of the card's lines makes the log say",
+        "recovered (on, off). Held today: both lines are in the report, and a",
+        "rebuilt device and frames found again are each still a comeback."
+      ]
+    },
+    {
+      "name": "The step costs remembered at thirty open the next launch at sixty",
+      "shard": "logic",
+      "run": "npm run ratememo -- --owed=kept,climb",
+      "timeout": 5,
+      "why": [
+        "PLAN 53-2b-4: the app's governor and its stored memo on a made clock.",
+        "Owed until built: a launch at sixty keeps what a show at thirty learnt",
+        "(kept), and does not climb again to the size that show left (climb).",
+        "Held today: a memo saved at sixty is kept, a dearer plate's is thrown",
+        "away, and an entry with no rate in it is read as sixty's."
+      ]
+    },
+    {
+      "name": "Colour lands under the finger while a cord moves the dishes",
+      "shard": "logic",
+      "run": "npm run cordhand",
+      "timeout": 5,
+      "why": [
+        "PLAN 50d-5e-1e: the real patch bay, macro camera, plate uniforms and",
+        "pointer. With a kick on Dish Spread or Macro Zoom the",
+        "hand lands where the plate is drawn, on the page and the wall (cord,",
+        "zoom), in the Mac app's finger lane (finger) and with the engine in its",
+        "worker (worker), where it was 112 and 16 cells off; and the Mac helper",
+        "tells its page of the kick. Controls: no cord is exact,",
+        "and a still plate's worker sends one shot and no more."
+      ]
+    },
+    {
+      "name": "A restore says how many of its songs arrived",
+      "shard": "browser3",
+      "run": "node scripts/restoresongs.mjs",
+      "timeout": 5,
+      "why": [
+        "PLAN 54n-2e: a backup with five songs restored in Chromium, two of them",
+        "refused. The phone gives the right number when the",
+        "write is refused (refused) and when the commit fails (late), so does the",
+        "desk, silent before (desk), and one short of fingerprints alone does not",
+        "read as whole (prints). Held throughout: a full restore says five, and one",
+        "short of songs still brings the looks and starts again."
+      ]
+    },
+    {
+      "name": "A phone fader is stamped when it is touched",
+      "shard": "browser3",
+      "run": "node scripts/fadertouch.mjs --owed=first,drag",
+      "timeout": 5,
+      "why": [
+        "PLAN 54i-2d-touch: the phone's own slider in Chromium with its page held",
+        "up after the touch (40 ms a press, 12 a drag). Owed until built: the",
+        "press and each message of a drag carry the touch's time (first, drag),",
+        "not the send's nor the moment a handler ran. Held today: a drag is still gathered, its last",
+        "value is sent, no message claims a time to come, and a button is",
+        "stamped as it is sent."
+      ]
+    },
+    {
+      "name": "The audio interface is found in another USB socket at launch",
+      "shard": "browser3",
+      "run": "node scripts/inputsocket.mjs --owed=moved,later",
+      "timeout": 5,
+      "why": [
+        "PLAN 14g-1b: the app's sound hooks told they are the Mac app, over",
+        "inputs with WebKit's blank names. Owed until built: an interface in a",
+        "new socket is heard, at launch (moved) and plugged in later (later).",
+        "Held today: the old socket opens, one that is missing is waited for by",
+        "name, nothing else is heard, and the default opens once at most."
+      ]
+    },
+    {
+      "name": "The liquid's motion reads what the liquid does",
+      "shard": "lab",
+      "run": "npm run flowfeed -- --owed=motion,layers,osc,door",
+      "minutes": 0.6,
+      "timeout": 5,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "PLAN 61a-1 (scripts/flowfeed.mjs, docs/link.md): speed, turning and drift for",
+        "a gadget and for OSC out. Owed to 61a-4: a swirl of known speed reads its own",
+        "rate, its mirror the other sign, and a blob of colour goes where drift says",
+        "(motion); the plates into one (layers); OSC out's four addresses (osc); and",
+        "the page asks for them only while OSC out is on (door)."
+      ]
+    },
+    {
+      "name": "A film poured on a turned dish lies level",
+      "shard": "lab",
+      "run": "npm run turnedfilm -- --owed=film,flow,door,pass,passflow",
+      "minutes": 0.2,
+      "timeout": 5,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "PLAN 37x-12e-j (scripts/turnedfilm.mjs): a film poured on a dish at",
+        "several turns. Owed until built: its dye and its flow land level by the",
+        "app's own loop (film, flow), the app tells the solver's pass the turn",
+        "(door), and that pass lays them level (pass, passflow). Held today: a",
+        "dish at rest gets the pour it had, number for number, and a still with",
+        "an edge on a turning dish pushes nothing."
+      ]
+    },
+    {
       "name": "The site opens offline once visited",
       "shard": "browser3",
       "run": "node scripts/offline.mjs",
@@ -9493,6 +9801,7 @@
     {
       "name": "The recorder waits for the engine's own heartbeat",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run untilrunning",
       "why": [
         "PLAN 50c-2f, scripts/untilrunning.mjs: runs the real untilRunning body",
@@ -9675,6 +9984,7 @@
     {
       "name": "A draining soap film keeps one shape, fills its border and holds its black film",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run soapdrain",
       "why": [
         "Soap film drainage (PLAN 53-speed row 20, its split 53-20a, with 32f-2 and 32g-2b; scripts/soapdrain.mjs),",
@@ -9693,6 +10003,7 @@
     {
       "name": "A soap film hangs by its surfactant's pull, stepped past the stiff limit",
       "shard": "logic",
+      "pr": "own",
       "run": "npm run soaptension",
       "why": [
         "The film's Marangoni flow stepped semi-implicitly (PLAN 53-speed row 20, its split 53-20c, with",
@@ -9885,6 +10196,7 @@
     {
       "name": "A merge and a pop carry the liquid",
       "shard": "lab51",
+      "home": "software",
       "run": "npm run bubblewobble",
       "minutes": 3,
       "timeout": 12,
@@ -10032,7 +10344,7 @@
     {
       "name": "A bubble's ring is lit by its own dye, by what lies past it and by its neighbours",
       "shard": "lab",
-      "run": "npm run guidelight -- --owed=albedo,trace,menisci",
+      "run": "npm run guidelight -- --owed=trace,menisci",
       "minutes": 4.5,
       "timeout": 12,
       "env": {
@@ -10055,7 +10367,7 @@
     {
       "name": "The black-and-white stock prints its published characteristic curve",
       "shard": "lab16",
-      "run": "npm run stockcurve -- --owed=curve",
+      "run": "npm run stockcurve",
       "minutes": 0.3,
       "timeout": 5,
       "why": [
