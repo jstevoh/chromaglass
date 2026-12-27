@@ -69,13 +69,19 @@ export const SHOW_KIT_VERSION = 2;
 export const SHOW_KIT_EXT = '.chromaglass-show.json';
 /**
  * The biggest whole-show backup opened, in letters. A shared file stops at
- * eight million, which would turn away a real show: a backup carries every
- * song's map (about a hundred thousand letters for five minutes), so two
- * hundred songs are already past twenty million. Ten times the shared limit
- * leaves room for about eight hundred songs while still refusing a gigabyte
- * file before it is read.
+ * eight million, which would turn away a real show, because a backup carries
+ * the map of every song the show has heard and nothing ever takes one out.
+ *
+ * The number comes from the file as `exportShowKit` writes it, a number to a
+ * line: a four-minute song is about 186,000 letters that way, not the hundred
+ * thousand it is with the spaces out. Eighty million, the first limit here,
+ * was 430 such songs, a few months of long nights, and the backup made after
+ * that would have saved without a word and then been refused on the day it was
+ * needed. This is about 1,300, and still well under the half a gigabyte a
+ * browser can hold as one text. Past it, `backUpShow` says so while the show
+ * is still here to be asked about.
  */
-const BACKUP_MOST = 80_000_000;
+const BACKUP_MOST = 250_000_000;
 
 /** Each store the backup carries, with what it is in a sentence the summary can say. */
 export const BACKUP_KEYS: readonly { key: string; what: string }[] = [
@@ -193,8 +199,8 @@ const CARRIED = new Set(BACKUP_KEYS.map(k => k.key));
  * build whose list has since lost it), is refused or dropped here rather than
  * half-restored.
  */
-export function readBackup(text: string): ShowBackup {
-  const raw = openFile(text, () => 'This is not a ChromaGlass backup: it is not JSON.', BACKUP_MOST);
+export function readBackup(text: string, most: number = BACKUP_MOST): ShowBackup {
+  const raw = openFile(text, () => 'This is not a ChromaGlass backup: it is not JSON.', most);
   if (!isObj(raw) || raw.format !== SHOW_KIT_FORMAT) throw new Error('This is not a ChromaGlass backup.');
   if (typeof raw.version === 'number' && !Number.isFinite(raw.version)) throw new Error('This is not a ChromaGlass backup.');
   const version = typeof raw.version === 'number' ? raw.version : 1;
@@ -449,9 +455,14 @@ export async function exportShowKit(app: string): Promise<{ text: string; name: 
  * better than none. So `missed` says in words what did not go in, and is null
  * when everything did. It was the file's count that was said before, and a
  * full disk read "5 songs remembered" over a machine that had three (54n-2e).
+ *
+ * No size is asked here. `pickBackup` has asked it of a file somebody chose;
+ * the other caller is the hand-over from the older Mac app, whose kit this app
+ * wrote itself a moment ago, and refusing that one for its size would open the
+ * new app with none of the show and only a line in the console to say why.
  */
 export async function importShowKit(text: string): Promise<{ summary: string; missed: string | null; result: RestoreResult }> {
-  const b = readBackup(text);
+  const b = readBackup(text, Infinity);
   const result = restoreInto(b, localStorage);
   if (!b.musicDb) return { summary: backupSummary(b), missed: null, result };
   const refused = new Set<unknown>();
@@ -471,7 +482,8 @@ export async function importShowKit(text: string): Promise<{ summary: string; mi
  * Downloads), and the outcome in words. `ok` is false when the file is short of
  * some of the song memory: the words then open with that, and whoever shows
  * them has to see that they are read, since a file short of its songs looks
- * like any other until it is opened on another machine (54n-2h). A file that
+ * like any other until it is opened on another machine (54n-2h). It is false
+ * too when the file is bigger than a restore opens (61b-6). A file that
  * could not be made is said the same way and never thrown, so the desk and
  * the phone cannot word it differently or forget to.
  */
@@ -479,7 +491,10 @@ export async function backUpShow(app: string): Promise<{ text: string; ok: boole
   try {
     const { text, name, summary, missed } = await exportShowKit(app);
     downloadText(name, text);
-    return { text: `${missed ? `${missed}\n\n` : ''}${name}: ${summary}.`, ok: !missed };
+    // The file is still handed over: what is in it is right, and a later ChromaGlass may open more.
+    const tooBig = text.length > BACKUP_MOST ? 'This backup is too big for ChromaGlass to restore: the show has learnt more songs than one file may carry. Keep this machine\'s show as it is, and do not rely on the file.' : null;
+    const wrong = [tooBig, missed].filter(Boolean).join('\n\n');
+    return { text: `${wrong ? `${wrong}\n\n` : ''}${name}: ${summary}.`, ok: !wrong };
   } catch (err) {
     return { text: `The backup was not made: ${err instanceof Error ? err.message : String(err)}`, ok: false };
   }

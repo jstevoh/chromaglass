@@ -230,13 +230,6 @@ export function freshLensId(name: string, taken: Set<string>): string {
 export const isOwnLensId = (id: unknown): id is string => typeof id === 'string' && id.startsWith(OWN_LENS_PREFIX);
 
 /**
- * A spec (one entry of a file, or of the shelf) as an own lens, every number
- * held to range. `taken` is every id already in use; the new id is added to
- * it. Throws with a message a person can act on when the entry is not a lens
- * at all or has no name; anything else it can mend, it mends and says so in
- * `warnings`.
- */
-/**
  * Parse one lens entry into `OwnLens`, sending every warning through the
  * shared capped `Warnings` collector so a hostile entry cannot flood the
  * designer with thousands of lines or quote a hundred-thousand-letter value.
@@ -295,6 +288,13 @@ function parseLensSpec(raw: unknown, where: string, taken: Set<string>, warnings
   return lens;
 }
 
+/**
+ * A spec (one entry of a file, or of the shelf) as an own lens, every number
+ * held to range. `taken` is every id already in use; the new id is added to
+ * it. Throws with a message a person can act on when the entry is not a lens
+ * at all or has no name; anything else it can mend, it mends and says so in
+ * `warnings`.
+ */
 export function specToLens(raw: unknown, where: string, taken: Set<string>, warnings: string[]): OwnLens {
   const capped = new Warnings();
   const lens = parseLensSpec(raw, where, taken, capped);
