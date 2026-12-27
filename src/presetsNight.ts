@@ -98,17 +98,29 @@ const needle = (feature: 'kickHit' | 'snareHit', depth: number, size: number, bo
 });
 
 /**
- * Glow Ink's own hands, after the music's cords are laid on every look
- * (lib/musicCords.ts): the kick's air and the energy's swell are taken out,
- * the stream stays as the voice's dropper, and the needles go in.
+ * Glow Ink's own hands, laid after the music's cords every look carries
+ * (lib/musicCords.ts), which it keeps: the voice's dropper is one of them.
+ * The energy's swell pours a third of what it does elsewhere: at its full
+ * bottle the drops ran together into a sheet and a third of the dish glowed
+ * within three seconds, where this look is threads in black.
+ *
+ * The two drum needles are the music's hands like the others, with Sound
+ * Drive over both. The kick also lets soap spread on the water and the snare
+ * turns it, so a drum moves the threads that are already there as well as
+ * drawing its own. The last is the hand at rest, a needle carried slowly round
+ * the dish by an LFO with no sound in it, so the dish is never empty before
+ * the first song or between two; Sound Drive has nothing of it to turn down,
+ * and it is none of the music's hands.
  */
 export function finishNightLooks(looks: Preset[]): void {
   const p = looks.find(q => q.id === GLOW_INK.id);
   if (!p) return;
   p.settings.sceneMappings = [
-    ...(p.settings.sceneMappings ?? []).filter(m => m.role !== 'air' && m.role !== 'swell'),
+    ...(p.settings.sceneMappings ?? []).map(m => (m.role === 'swell' ? { ...m, volume: (m.volume ?? 1) / 3 } : m)),
     needle('kickHit', 0.5, 0.8, 0),
     needle('snareHit', 0.4, 0.5, 2),
-    { source: 'shape', feature: 'lfo1', setting: 'areaNeedle', depth: 0.3, size: 0.75, role: 'needle' },
+    { source: 'hits', feature: 'kickHit', setting: 'surfactantFlow', depth: 0.25 },
+    { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.25 },
+    { source: 'shape', feature: 'lfo1', setting: 'areaNeedle', depth: 0.3, size: 0.75 },
   ];
 }

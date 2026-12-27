@@ -543,6 +543,7 @@ Each file holds only open work; its closed items are in [`docs/plan/archive/`](d
 | 60 | The native Mac app: one home for tier N (2026-12-24) | [`60-native-app.md`](docs/plan/60-native-app.md) | The risks, ranked, then the items under the risk each closes | 28 |
 |  | (continued) | [`60-native-app-2.md`](docs/plan/60-native-app-2.md) | Dawn, the surfaces and the helper | 28 |
 | 61 | A platform outside builders can build into: gadgets, shared looks, add-ons (asked 2026-12-26) | [`61-builders.md`](docs/plan/61-builders.md) | 61a gadgets on the network, 61b looks to share, 61c add-ons behind a wall, 61d the public kit, 61e makers who charge; 61a-1 the contract and its red checks goes first | 26 |
+| 62 | Night looks: mostly black, for a dark club or living room (asked 2026-12-26) | [`62-night-looks.md`](docs/plan/62-night-looks.md) | 62-1 the black light and Glow Ink, 62-2 Embers, 62-3 the Night setting, 62-4 Edge Light, 62-5 Night Rings, 62-6 Black Mirror | 7 |
 
 ## Not doing
 

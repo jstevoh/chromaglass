@@ -85,7 +85,7 @@ The built-in looks by id: `classic`, `pop-mandala`, `comet`, `spiral-galaxy`, `c
 `stardust-collapse`, `turing-print`, `poster-1969`, `macro-bead`, `cell-bloom`,
 `lace-run`, `crowd-plate`, `milk-marble`, `soap-film`, `oil-and-water`, `fizz`,
 `red-cabbage`, `chemical-clock`, `magnet-garden`, `home-movie`, `clock-glass`,
-`splodascope`, `bead-mandala`, `foam-cells`, `night-sea`, `drifting-light`,
+`splodascope`, `bead-mandala`, `foam-cells`, `night-sea`, `glow-ink`, `drifting-light`,
 `spark-field`, `louche`, `chemical-garden`, `foam-light`, `ferro-paint`,
 `iron-mandala`, `stack-ferro-garden`, `ferro-drop`, `roy`, `saffron-lace`,
 `lace-mandala`, `classical-vibe`, `mushy-mushy`, `soapy-mess`, `moire-star`,
