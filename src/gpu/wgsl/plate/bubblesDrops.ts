@@ -113,7 +113,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
   let landed = landedShare() * select(0.0, 1.0, U.bubbleStrength > 0.001) * (1.0 - dropCam) * (1.0 - clamp(U.darkField, 0.0, 1.0)) * U.lampGround;
   if (landed > 0.0) {
     let lit = landedAt(fuvAir);
-    let lampHere = max(lampBg * hotSpot, vec3f(1e-4));
+    let lampHere = max(lampBg * backFilt * hotSpot, vec3f(1e-4));
     let wallHere = lightOf(outColor);
     let backHere = wallHere * wallShare;
     let frontHere = wallHere - backHere;
@@ -330,6 +330,9 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       let rimF = vec4f(rimCol, rimA / 6.0);
       let filmT = smoothstep(0.02, 0.28, rimF.a);
       let tint = mix(vec3f(1.0), rimCol / max(max(rimCol.r, max(rimCol.g, rimCol.b)), 1e-3), filmT);
+      // On one lamp, bubble light has crossed the back dish (38h-16cg); rimCol above stays the front's own for tint.
+      let lampFront = lampBg;
+      lampBg *= backFilt;
 
       // The camera's light through the pocket is the pad itself, through
       // whatever liquid airColumn finds on the line (below), with at most a
@@ -533,7 +536,8 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       }
       let wallB = 1.0 - smoothstep(1.0 - softB, 1.0, rr);
       let throughCol = airColumn(c * wetTint, onGround(bgColor, liqUse, thrUse), liqUse.rgb * liqUse.a * 6.0, liqUse.a * 6.0, tB, R, rho) * fm;
-      let bounceCol = camBounce(groundOf(bgColor), rimCol, rimS, rimA, tB, R, rho);
+      let bounceCol = camBounce(groundOf(bgColor), rimCol * backFilt, rimS, rimA, tB, R, rho);
+      lampBg = lampFront;
       let sbLin = vec3f(wall.z * softboxRadiance());
       let wallBase = lightOf(throughCol) * throughW + lightOf(bounceCol) * bouncedW;
       let wallCol = displayOf(select(wallBase + sbLin, wallBase, SPEC_OUT > 0.5));

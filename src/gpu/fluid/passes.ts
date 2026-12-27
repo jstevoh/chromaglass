@@ -68,7 +68,7 @@ export class FluidPasses extends FluidAirDonor {
   private readonly airTex: GPUTexture[] = [];
   private readonly noAirTex: GPUTexture[] = [];
   /** The planned substeps' arguments with the air (airArgs), and their buffers' names, made once. */
-  private readonly airArgBufs: GPUBuffer[] = [];
+  protected readonly airArgBufs: GPUBuffer[] = [];
   private readonly airArgNames = Array.from({ length: 1 + 2 * this.substepPairs }, (_, i) => `body advect thin @${i}`);
 
   /**
@@ -619,11 +619,24 @@ export class FluidPasses extends FluidAirDonor {
    */
   protected stepSpecies(pass: GPUComputePassEncoder, carry = true): void {
     const sp = this.species!;
-    if (carry) this.carrySubsteps(pass, 'bodyAdvect', sp, this.arg('species advect thin', [0, 0, 0, 0, 0, this.speciesDisp, 1, REST_GAP]));
+    /*
+      With air on the plate (PLAN 15g-8e), the species carried alone gets the
+      same per-substep air arguments `airArgs` wrote for the colour's carries,
+      so `carrySubsteps` runs `airGive`, `solveDonor` and `bodyAdvectSubAir`
+      for each substep against that substep's own air (and still falls back to
+      the plain `bodyAdvectSub` if `bodyAdvectSubAir` is not built yet). With
+      no bubble on the plate `this.airCarry` is false, so `argsAt` is undefined
+      and nothing changes. `airArgBufs` is already filled once per substep by
+      `step` before the advect stage and is not overwritten by any stage before
+      here, so each substep keeps its own buffer and no array is allocated.
+      The ouzo and garden fall-back carries below take the same `argsAt`.
+    */
+    const argsAt = this.airCarry ? this.airArgBufs : undefined;
+    if (carry) this.carrySubsteps(pass, 'bodyAdvect', sp, this.arg('species advect thin', [0, 0, 0, 0, 0, this.speciesDisp, 1, REST_GAP]), undefined, argsAt);
     this.run(pass, 'speciesSplat', sp.write, [sp.read, this.squeeze.read], this.arg('species rim', [0, 0, 0, 0, 0, 0, 0, OPEN_RIM]));
     sp.swap();
-    if (this.solventLive && this.solvent) this.stepOuzo(pass, this.solvent);
-    if (this.gardenLive && this.garden) this.stepGarden(pass, this.garden);
+    if (this.solventLive && this.solvent) this.stepOuzo(pass, this.solvent, argsAt);
+    if (this.gardenLive && this.garden) this.stepGarden(pass, this.garden, argsAt);
   }
 
   /**
@@ -654,8 +667,8 @@ export class FluidPasses extends FluidAirDonor {
    * then the reaction (`gardenReact`); then the view the thin solve and the
    * plate are handed in the species' place.
    */
-  private stepGarden(pass: GPUComputePassEncoder, g: PingPong): void {
-    if (!this.gardenCarried) this.carrySubsteps(pass, 'bodyAdvect', g, this.arg('garden advect thin', [0, 0, 0, 0, 0, this.speciesDisp, 1, REST_GAP]));
+  private stepGarden(pass: GPUComputePassEncoder, g: PingPong, argsAt?: GPUBuffer[]): void {
+    if (!this.gardenCarried) this.carrySubsteps(pass, 'bodyAdvect', g, this.arg('garden advect thin', [0, 0, 0, 0, 0, this.speciesDisp, 1, REST_GAP]), undefined, argsAt);
     this.gardenCarried = false;
     /*
       The pascals one unit of drag·|u| makes across a cell, for the
@@ -692,8 +705,8 @@ export class FluidPasses extends FluidAirDonor {
    * change and the rim in one pass (`ouzoCloud`), then the droplets'
    * scattering onto the species for the plate.
    */
-  private stepOuzo(pass: GPUComputePassEncoder, v: PingPong): void {
-    if (!this.solventCarried) this.carrySubsteps(pass, 'bodyAdvect', v, this.arg('solvent advect thin', [0, 0, 0, 0, 0, this.speciesDisp, 1, REST_GAP]));
+  private stepOuzo(pass: GPUComputePassEncoder, v: PingPong, argsAt?: GPUBuffer[]): void {
+    if (!this.solventCarried) this.carrySubsteps(pass, 'bodyAdvect', v, this.arg('solvent advect thin', [0, 0, 0, 0, 0, this.speciesDisp, 1, REST_GAP]), undefined, argsAt);
     this.solventCarried = false;
     this.run(pass, 'ouzoCloud', v.write, [v.read, this.squeeze.read], this.arg('none', [0, 0, 0, 0]));
     v.swap();
