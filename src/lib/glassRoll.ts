@@ -37,6 +37,14 @@ import { reach } from './reach.ts';
   hand's reach takes (lib/reach.ts, minimum jerk). When the kicks
   stop it comes up, slowly.
 
+  And every ROLL_TURN kicks it turns and rolls back the way it came. A hand that
+  went round one way for good carried the drops round with it: a quarter of the
+  picture's width in 36 s, in the flow model of `npm run glassroll`, and the oil
+  a point too far out of the middle in twenty (`npm run classichand`). The film
+  that undoes a straight press undoes this too, over two bars instead of
+  within one kick, so a drop goes round its neighbours and home again: 5% of
+  the width in the same 36 s, at the same speed on the way.
+
   The dial, Glass Roll. At 0 the hand is the old one, bit for bit. Turning it
   up carries the weight further each kick, keeps more of it on the glass
   between them, and narrows the place it bears on, from the whole glass to
@@ -52,6 +60,8 @@ export const ROLL_HOLD = 0.9;
 export const ROLL_REACH = 0.17;
 /** How far round the dish each kick takes it (radians): 69°, so five kicks go once round and the next round falls between the last one's places. */
 export const ROLL_STEP = 1.2;
+/** The kicks it rolls one way before it turns back: two bars, with a kick on each beat. */
+export const ROLL_TURN = 8;
 /** The place the glass bears on, as a share of the whole glass's (KICK_RADII), the dial at 1. */
 export const ROLL_FOOT = 0.6;
 /** The share of the time between kicks the roll takes; the rest the hand holds where it is. */
@@ -85,6 +95,8 @@ export class GlassRoll {
   private toX = 0.5; private toY = 0.5;
   private t = 1; private take = 1;
   private angle = 0.7;
+  /** Which way round it is rolling, and the kicks it has gone that way. */
+  private way = 1; private gone = 0;
   private since = Infinity;
   private kick = 0; private hold = 0; private on = 0;
   /** The kick's own stroke, down and back up: its share of the depth, seconds after it landed (lib/glassPress.ts glassDepthShare). */
@@ -100,13 +112,15 @@ export class GlassRoll {
     const r = glassRollOf(roll);
     if (!(depth > 0) || !(r > 0)) return;
     const beat = Math.max(BEAT_LEAST, Math.min(BEAT_MOST, Number.isFinite(this.since) && this.since < 2 * BEAT_MOST ? this.since : BEAT_GUESS));
-    this.angle += ROLL_STEP;
+    if (this.gone >= ROLL_TURN) { this.way = -this.way; this.gone = 0; }
+    this.gone++;
+    this.angle += ROLL_STEP * this.way;
     this.toX = cx + ROLL_REACH * r * Math.cos(this.angle);
     this.toY = cy + ROLL_REACH * r * Math.sin(this.angle);
     if (!this.live) {
       // A hand not on the glass comes down where the last place would have been, and rolls from there.
-      this.x = cx + ROLL_REACH * r * Math.cos(this.angle - ROLL_STEP);
-      this.y = cy + ROLL_REACH * r * Math.sin(this.angle - ROLL_STEP);
+      this.x = cx + ROLL_REACH * r * Math.cos(this.angle - ROLL_STEP * this.way);
+      this.y = cy + ROLL_REACH * r * Math.sin(this.angle - ROLL_STEP * this.way);
       this.vx = this.vy = 0;
     }
     this.fromX = this.x; this.fromY = this.y; this.fromVX = this.vx; this.fromVY = this.vy;

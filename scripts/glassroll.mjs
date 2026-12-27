@@ -37,6 +37,9 @@
  *   6. the glass comes up when the kicks stop, all of it, and what it laid
  *      down it laid back (the sum of the gap it changed is nothing)
  *   7. it never closes the film past what one kick does alone
+ *   8. it goes home: after two turns there and back a drop is within HOME of
+ *      the picture's width of where it was. A hand that only ever went one way
+ *      round read 10% by twelve seconds and 25% by thirty-six
  */
 import { build } from 'esbuild';
 import { mkdirSync } from 'node:fs';
@@ -52,7 +55,7 @@ await build({
 });
 const { GlassPress, glassDepth, kickDepth, KICK_RADII, plateRest } = await import(pathToFileURL(out).href);
 
-const BACK = 0.1, OWN_STRAIGHT = 0.8, OWN_TIMES = 3, WHOLE = 0.4;
+const BACK = 0.1, OWN_STRAIGHT = 0.8, OWN_TIMES = 3, WHOLE = 0.4, HOME = 8;
 /** The dish's grid, a step, the band's beat (122 bpm), Lava Pop's Plate Shape, and the half of the picture a 16:9 screen shows of the dish. */
 const N = 80, DT = 1 / 60, BEAT = 60 / 122, CURVE = 0.2, HW = 0.3333, HH = 0.1735;
 const RADII = KICK_RADII.map((r) => r * N / 128);
@@ -182,5 +185,10 @@ check('5. the dial runs smoothly up', dial.every((d, i) => i === 0 || d.own > di
   const alone = 1 - DEPTH / plateRest(0.5, 0.5, 0) * 1.02;
   check('7. no thinner than one kick closes it', full.thin >= Math.min(alone, straight.thin) - 0.05, `${full.thin.toFixed(2)} of rest against ${straight.thin.toFixed(2)} for the straight press`);
 }
-console.log(bad ? `\n${bad} failed` : '\nall 7 ok');
+{ // 8: thirty-two kicks, eight each way twice; where the drops are at the end, and how far they had gone by a turn
+  const { U } = played(1, 32 * BEAT), gone = (T) => { let q = 0, c = 0; for (let b = 0; b < 8; b++) for (let a = 0; a < 14; a++) { const x = 0.5 + HW * (2 * a / 13 - 1), y = 0.5 + HH * (2 * b / 7 - 1), [ex, ey] = ride(U, 0, T, x, y); q += Math.hypot(ex - x, ey - y) ** 2; c++; } return 100 * Math.sqrt(q / c) / (2 * HW); };
+  const home = gone(U.length), out = Math.max(...[2, 4, 6, 8].map((k) => gone(Math.round(k * BEAT / DT))));
+  check('8. it rolls there and back, and the drops come home', home < HOME && out > 0.5, `${home.toFixed(1)}% of the picture's width from where they were after 32 kicks (under ${HOME}%), ${out.toFixed(1)}% on the way out`);
+}
+console.log(bad ? `\n${bad} failed` : '\nall 8 ok');
 process.exit(bad ? 1 : 0);
