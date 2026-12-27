@@ -1566,6 +1566,18 @@
       ]
     },
     {
+      "name": "A bubble let go at the open rim has to get its liquid moving",
+      "shard": "logic",
+      "run": "npm run rimvent -- --owed=start,water,dial,frames",
+      "why": [
+        "PLAN 38h-16bc (scripts/rimvent.mjs). A bubble opened at the dish's edge emptied at its",
+        "steady speed from the first step, as if the liquid that fills it weighed nothing. The",
+        "speed has to climb as 1 - exp(-t / T), T = rho b^2 / 12 mu, in oil and in water, and",
+        "Bubble Wobble has to set how much of that weight is counted. Four lines are owed; the",
+        "dial at 0, and the liquid still arriving when the pocket is gone, are held."
+      ]
+    },
+    {
       "name": "Fizz: bubbles come out of the liquid",
       "shard": "logic",
       "pr": "own",
@@ -10340,6 +10352,22 @@
         "Bubble Glow up a ball smaller than the gap went black: its middle must keep half the",
         "light it has with the dials at 0 (0.11 and 0.17 before, 0.79 and 0.71 now).",
         "About 60 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "The back plate's dye shows through a bubble in the front one",
+      "shard": "lab52",
+      "run": "npm run bubbleback -- --owed=stack,close",
+      "minutes": 1,
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-16cg (scripts/bubbleback.mjs). The plate draws a bubble's window afresh from the",
+        "bare lamp, over the finished picture of both dishes, so over a dyed back plate the window",
+        "came out white: 0.96 of the lamp in red where the back's dye lets a tenth of it by. The",
+        "window, half over dye and half not, has to be what the front dish alone lets by times the back",
+        "dish (bar 0.03, 0.05 in the close-up). Two Projectors is right already and is",
+        "held, and so is the bubble's own dark ring. The two red lines are owed.",
+        "About 37 s on SwiftShader."
       ]
     },
     {
