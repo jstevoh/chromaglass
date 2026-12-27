@@ -179,3 +179,24 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 - **54n-11g** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-show-runs-on-through-resizes.md`). — a minimised show is not throttled (rows 2/3): the native line covers a covered window only.
   - 2026-12-25, #2332: no Mac-free code is safe here. Row 2 already has its covered line and row 3's native promise its own (13-native-2c, a minimised show with a cast open) in `scripts/macshell-windows.mjs`; a minimised show's own page frames are a note on purpose, since `mac/Sources/ChromaGlassNative/KeepDrawing.swift` says nothing the app may do keeps a minimised page drawing. What is unmeasured is the Metal plate: its frame clock under a minimised show, and a Metal-fed wall under a minimised show. Both need a hide hook in the `--dawn-plate` run, in `DawnPlate.swift` and `ShowWindowCheck.swift`, which open PRs hold and which 13-native-6b-22c is about to split; write it after the split. Until then the reading is the whole `npm run macshell` on a Mac (need `54n-11g-mbp.md`).
   - 2026-12-25, #2332: done here for a window in the Dock, on a Mac whose screens mirror each other. The same   reading with the projector as its own screen is `docs/plan/needs/54n-11g-windowed-projector.md`,   which takes the place of the older request for a first reading.
+
+## Risk 2: the projector on Metal is unread
+
+- **13-native-1h-2n-4** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-13-native-1h-2n-4-harness-gaps.md`). (S): `npm run quick` does not trace a change under `native/` to `npm run wallqueue`,
+  so a session that edits the wall's source and trusts `quick` alone never runs the check that pins it. CI's
+  Measure runs it in full for `native/`; the reach map should name it too.
+
+## The plate on Metal
+
+- **13-native-6c-4** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-13-native-6c-4-stills-and-logo-on-metal.md`). (M, open): a poured still, the mark and poured words' logo cannot reach
+  the helper: `PictureRef`'s `pixels` kind is declared in `src/engine/messages.ts` and read by
+  no engine. The client's logo reveal needs it (or the surface kind) before it can play on
+  Metal.
+  - 2026-12-19, #1815: the draft's helper is opened with no film, take or picture, as the   wall's has none from the desk yet; a poured still or the mark in a Preview waits on this   item as the wall's does.
+  - 2026-12-19, #1822: the draft's helper is opened with no film, take or picture, as the   wall's has none from the desk yet; a poured still or the mark in a Preview waits on this   item as the wall's does.
+  - 2026-12-19, #1937: the draft's helper is opened with no film, take or picture, as the   wall's has none from the desk yet; a poured still or the mark in a Preview waits on this   item as the wall's does.
+  - 2026-12-19, #2006: the draft's helper is opened with no film, take or picture, as the   wall's has none from the desk yet; a poured still or the mark in a Preview waits on this   item as the wall's does.
+  - 2026-12-19, #2097: the draft's helper is opened with no film, take or picture, as the   wall's has none from the desk yet; a poured still or the mark in a Preview waits on this   item as the wall's does.
+  - 2026-12-19, #2332: the draft's helper is opened with no film, take or picture, as the   wall's has none from the desk yet; a poured still or the mark in a Preview waits on this   item as the wall's does.
+  - 2026-12-19, #2467: the draft's helper is opened with no film, take or picture, as the   wall's has none from the desk yet; a poured still or the mark in a Preview waits on this   item as the wall's does.
+  - 2026-12-26, #2467: its poured still on the Metal plate now follows the dish's angle.

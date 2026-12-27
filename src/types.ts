@@ -5,6 +5,7 @@ import { SLIT_DEFAULTS, type SlitSettings } from './lib/slitScan.ts';
 import { FILM_DIAL_DEFAULTS, type FilmDialSettings } from './lib/filmDials.ts';
 import { BUBBLE_DIAL_DEFAULTS, type BubbleDialSettings } from './lib/bubbleDials.ts';
 import { SOAP_FILM_DIAL_DEFAULTS, type SoapFilmDialSettings } from './lib/soapFilmDials.ts';
+import type { RockStyle } from './lib/rockStyles.ts';
 import { LOOK_BUILD_DEFAULTS, type LookBuildSettings } from './lib/lookBuild.ts';
 
 export const BLEND_MODES = ['screen', 'lighter', 'exclusion', 'multiply', 'overlay', 'filter'] as const;
@@ -785,6 +786,12 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   bubbleMelt?: number;
   plateRock: number;          // a hand tips the dish on the one and three, the heavier colour running downhill each way (lib/plateRock.ts)
   /**
+   * How the hand rocks (lib/rockStyles.ts, PLAN 57-30): 'rock' side to side on
+   * the beat, 'sway' one slow lean a bar, 'swirl' round and round once a bar.
+   * Each follows the passage. Optional: a look saved before it is the rock.
+   */
+  rockStyle?: RockStyle;
+  /**
    * How far the music may move the frame itself rather than the liquid
    * (lib/plateRock.ts): Plate Rock's cover glass sliding the whole picture,
    * the lamp following the rock, a kaleidoscope's turn and breath on the
@@ -1014,6 +1021,8 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   rays: number;               // the projector drawn by rays in the native Mac app (PLAN 52-13d, lib/rays.ts): 0 Off (the plate shader, everywhere else too), 1 Still, 2 Low, 3 High, 4 Max, the ray tracer's tiers cheapest first; needs a GPU that traces rays (M3 on) and the projector drawn by Metal
   raysLamp: number;           // the rays' lamp: 0 bright field, 1 dark field (only bent light reaches the lens), 2 dark field under azure and rose gels
   darkField: number;          // the lamp moved from the bulb to a ring outside the lens's pupil, 0 (bright field) to 1: level liquid goes black and only bent light (rims, borders, fronts) reaches the wall (47b)
+  uvLamp: number;             // a 365 nm black light under the dish: 0 the white lamp, 1 the tube alone (clear water black, dyes glow their own colours), to 3 tubes (62-1)
+  uvFade: number;             // how fast the dyes bleach under it, 0 never to 1 half a second (lib/blackLight.ts, 62-1)
   meniscus: number;           // a drop's edge as the half-round wall it is in the gap, half the gap wide: 0 the phase field's outline (every look before 47b-7), 1 the real wall, so two cells pressed together are two curved lenses back to back with a clear core (the foam's Plateau borders)
   foamCoarsen: number;        // a foam ageing as a real one: gas passes through the films from the cells at higher pressure, so few-sided cells shrink away and the rest grow (von Neumann's law, a wet foam's), 0 off (53-21)
   foamOptics: number;         // a foam drawn by its own light, 0 (off) to 1: each bubble's cap a curved film mirroring a macro ring light and the borders round it, each border a liquid meniscus bending the dark-field ring into two lines (47b-12, wgsl/plateFoam.ts)
@@ -1388,6 +1397,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   bubbles: 0,
   bubbleMelt: 0,            // nature's rate: a pocket between the glasses stays (PLAN 38b)
   plateRock: 0.45,
+  rockStyle: 'rock',        // side to side on the one and three, as it was (lib/rockStyles.ts)
   frameSway: 0,             // the frame holds still; the music moves the liquid (lib/plateRock.ts)
   layerScaleVariety: 0.5,
   hueJourney: 3,
@@ -1446,6 +1456,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   rays: 0,                  // Off: the plate shader draws every projector, as before 52-13d
   raysLamp: 0,              // bright field: dark field drops the dye's colour (lib/rays.ts, RAY_LAMP_DEFAULT)
   darkField: 0,
+  uvLamp: 0,
+  uvFade: 0,
   meniscus: 0,
   foamCoarsen: 0,
   foamOptics: 0,

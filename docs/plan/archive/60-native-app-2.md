@@ -141,3 +141,9 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   not read. Read `src/components/plateWorker.ts`'s side and either drop the older one in the app or
   say why it is harmless.
   - 2026-12-25, #2332: done here.
+- **13-native-6b-29k** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-13-native-1h-2n-4-harness-gaps.md`). (S, Claude, open) `openApp` (`scripts/dawnplate-app.ts`) can throw after its
+  engine started (a canvas format the surfaces are not, a warm frame that threw), and then nothing
+  holds that engine and `closeHalfOpen` has nothing to close: it lives on, taking memory, until the
+  helper ends. It should close its own engine before it rejects. Read from the source, not seen;
+  left out because another pull request was changing that file.
+  - 2026-12-26, #2467: The full `npm run enginehelper` runs on a cloud session with   `mesa-vulkan-drivers` and `libvulkan1` installed; without them it fails with `no-adapter`.

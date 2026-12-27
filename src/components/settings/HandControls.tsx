@@ -97,7 +97,7 @@ export const HandControls = React.memo(function HandControls({ m, i, onPatch, se
 }, handControlsEqual);
 
 const ROLE_NAMES: Record<string, string> = {
-  pulse: 'Pulse', heat: 'Heat', press: 'Press', bloom: 'Kick Bloom', stream: 'Stream', swell: 'Swell', bottle: 'Bottle', dose: 'Dose', spin: 'Spin', blow: 'Blow', air: 'Air', stone: 'Air stone',
+  pulse: 'Pulse', heat: 'Heat', press: 'Press', bloom: 'Kick Bloom', stream: 'Stream', swell: 'Swell', bottle: 'Bottle', dose: 'Dose', spin: 'Spin', blow: 'Blow', air: 'Air', stone: 'Air stone', needle: 'Needle',
 };
 
 type MusicHandsFoldProps = { roles: readonly string[]; open: boolean; onToggle: () => void };

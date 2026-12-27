@@ -542,6 +542,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`gelSpeed`|Gel Speed (rpm)|0 to 30|0.5|turns a minute|
 |`gelWheel`|Gel Wheel|0 to 1|0|level|
 |`glassGrooves`|Grooved Glass|0 to 1|0|level|
+|`glassRoll`|Glass Roll|0 to 1|0|level|
 |`glassSmear`|Glass Smear|0 to 3|0|level|
 |`glassSmearAngle`|Glass Direction|0 to 360|0|degrees|
 |`glitch`|Lost Sync|0 to 1|0|level|
@@ -734,6 +735,8 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`turingInk`|Turing Print Ink|0 to 1|0|level|
 |`turingPrint`|Turing Print|0 to 1|0|level|
 |`twoProjectors`|Two Projectors|0 to 1|0|switch (step 1)|
+|`uvFade`|Dye Fade|0 to 1|0|level|
+|`uvLamp`|UV Lamp|0 to 3|0|level|
 |`vibrationFrequency`|Vibration|0 to 1|0|level|
 |`vortexAngle`|Collision Angle|0 to 20|0|degrees|
 |`vortexEdge`|Edge|0 to 1|0.88|level|
