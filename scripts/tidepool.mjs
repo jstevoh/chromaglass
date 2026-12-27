@@ -19,10 +19,14 @@
  *  5. The music's hands pour no dye, stir nothing and let no bubbles go. The
  *     cords every look is given did all three, and eight dyes stirred
  *     together are brown. The snare and the kick work on different plates.
+ *  6. The kick and the snare each press a place of their own, and there is a
+ *     body under it on every opening.
  *  Each has a control: the fault put back, which its line has to catch.
  */
 import { tideBodies, within, dryEdge, layTide } from '../src/lib/tideLay.ts';
 import { PRESETS } from '../src/presets.ts';
+import { PRESET_AREAS, OWN_SEED_AREAS } from '../src/lib/plateAreas.ts';
+import { SOLVER_OIL_LOOKS } from '../src/sim/solverLay.ts';
 
 let failed = 0;
 const check = (name, ok, detail = '') => {
@@ -104,6 +108,21 @@ check('5. the music pours no dye, stirs nothing in front and lets no bubbles go,
   cords.map((m) => `${m.feature}>${m.setting}${lands(m, look) ? '' : ' (its dial at 0)'}`).join(', '));
 check('5b. control: Kick Bloom turned up would pour and bubble, and is seen to', muddy(cords, { ...look, kickBloom: 0.5 }).length === 2);
 check('5d. control: the same stir on the front plate is seen', muddy(cords.map((m) => ({ ...m, layer: 0 })), look).length === 1);
+/*
+  Where the drums land. A palm moves the liquid under it, and on this dish half
+  of that is clear: with the bodies left to the dice, the middle of a drum's
+  place was bare on more than half of the openings. The two places are also
+  read apart, half the dish's radius being the least `npm run drumplaces` asks.
+*/
+const [kick, snare] = PRESET_AREAS['tide-pool'] ?? [];
+const under = (bodies, a) => bodies.some((b) => within(b, a.x, a.y).in > 0.02);
+const bare = (bodies) => { let n = 0; for (let s = 1; s <= 200; s++) { if (!under(bodies(dice(s), 1), kick) || !under(bodies(dice(s), 0), snare)) n++; } return n; };
+const drumOf = (f) => cords.filter((m) => m.feature === f && m.setting === 'areaPress');
+const gap = Math.hypot(kick.x - snare.x, kick.y - snare.y) / 0.5;
+check('6. each drum presses a place of its own, with a body of its plate under it on every opening', bare(tideBodies) === 0 && gap >= 0.5 && drumOf('kickHit').every((m) => m.area === 0) && drumOf('snareHit').every((m) => m.area === 1), `${bare(tideBodies)} of 200 openings bare, ${gap.toFixed(2)} of the radius apart`);
+const adrift = (float, plate) => tideBodies(float, plate).map((b, i) => (i ? b : { ...b, x: 1.2 }));
+check('6b. control: without that body, openings are bare', bare(adrift) > 100, `${bare(adrift)} of 200`);
+check("6c. the places' liquid is the one the lay pours, so no bottle is opened over it", [kick, snare].every((a) => a.liquid === 'oil') && OWN_SEED_AREAS.has('tide-pool') && SOLVER_OIL_LOOKS.has('tide-pool'));
 const other = PRESETS.find((p) => p.id === 'chemical-garden');
 check('5c. control: the cords another look is given are out', muddy(other.settings.sceneMappings ?? [], other.settings).length > 0, other.id + ': ' + muddy(other.settings.sceneMappings ?? [], other.settings).map((m) => `${m.feature}>${m.setting}`).join(', '));
 

@@ -30,6 +30,7 @@
 */
 
 import { hypot } from './hypot.ts';
+import { PRESET_AREAS } from './plateAreas.ts';
 
 /** The five inks everything here is mixed from, as places in PRESET_CONTRACTS' list for the look. */
 const ROSE = 1, AMBER = 3, TEAL = 4, BLUE = 5, NIGHT = 7;
@@ -193,6 +194,11 @@ function apart(a: TideBody, b: TideBody, gap: number): boolean {
  * through (sim/openingPicture.ts). It moves a body before the bodies are asked
  * whether they are apart, and never bends one already laid, so a varied pool
  * keeps the same clear water between its bodies as a plain one.
+ *
+ * The largest body of each plate lies where that plate's drum lands
+ * (lib/plateAreas.ts: the kick behind, the snare in front). Left to the dice,
+ * the middle of a drum's place was bare paper on 57% of 400 openings behind
+ * and 53% in front, and a palm on clear liquid moves nothing that can be seen.
  */
 export function tideBodies(float: () => number, plate: number, place: Place | null = null): TideBody[] {
   const front = plate === 0, kinds = front ? BODIES : WASHES;
@@ -200,12 +206,12 @@ export function tideBodies(float: () => number, plate: number, place: Place | nu
     ? [0.1, 0.095, 0.088, 0.085, 0.08, 0.075, 0.07, 0.068, 0.062, 0.058, 0.055, 0.052, 0.05, 0.047, 0.044, 0.04, 0.038, 0.035, 0.032, 0.03, 0.028, 0.025, 0.022, 0.02]
     : [0.15, 0.14, 0.125, 0.115, 0.105, 0.095, 0.085, 0.07];
   const gap = front ? 0.006 : 0.012, out: TideBody[] = [];
-  const at = Math.floor(float() * kinds.length);
+  const at = Math.floor(float() * kinds.length), drum = PRESET_AREAS['tide-pool'][front ? 1 : 0];
   sizes.forEach((size, k) => {
     const kind = kinds[(at + k * (front ? 5 : 1)) % kinds.length];
     for (let t = 0; t < 160; t++) {
       const r = REACH * Math.sqrt(float()), q = float() * TAU;
-      const p = [0.5 + r * Math.cos(q), 0.5 + r * Math.sin(q), 1];
+      const p = k === 0 ? [drum.x, drum.y, 1] : [0.5 + r * Math.cos(q), 0.5 + r * Math.sin(q), 1];
       if (place) place(p[0], p[1], p);
       const b = drawBody(float, p[0], p[1], size * p[2], kind);
       if (hypot(p[0] - 0.5, p[1] - 0.5) > REACH + 0.001) continue;

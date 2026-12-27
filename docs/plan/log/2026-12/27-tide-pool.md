@@ -13,6 +13,10 @@ over a second plate of paler washes, and light goes through both where they cros
   the bass a slow palm, the cymbals the paper's grain, and the snare also shivers the water behind while
   the shapes in front hold still. The cords every look is given would have poured eight dyes and stirred
   them, which is brown, so its stir is dropped, and its kick's dye and air wait on Kick Bloom, at 0 here.
+- The kick and the snare each have a place (`PRESET_AREAS`), 0.72 of the dish's radius apart, with a body of
+  their own plate under it. Left to the dice, those places were bare paper on 57% and 53% of 400 openings,
+  and both hands roamed off the picture (85 of 120 hits past its edge, `npm run drumplaces`). An area's
+  bottle is poured six times at the lay; not here, where the bodies are that oil already.
 - Opening Variety moves the bodies before they are asked whether they are apart, so a varied pool keeps
   its clear water.
 - `npm run kickpalm` read a rounding crumb (1.7e-21 of a gap of 0.03) left by a palm that was already up as
