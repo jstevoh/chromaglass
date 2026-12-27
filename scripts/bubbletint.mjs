@@ -25,7 +25,7 @@
  *
  * And a bubble astride two dyes: each half leans to the dye on its own side, by
  * what the smoothest film meeting the liquid round it would, and the two halves
- * together are still the mean of both in the exponent. (The first version took each
+ * together are the whole ring's own mean in the exponent. (The first version took each
  * spoke's own dye and drew the middle as wedges of pie; the second took one flat
  * mean, and a big bubble over patterned dye was a blank disc.) The two dyes meet off the plate's middle,
  * and the bubbles sit off it by different amounts both ways, so a plate that read
@@ -214,20 +214,22 @@ console.log('A bubble astride two dyes');
     }
     return Math.exp((MOST_FILM * sum) / n);
   });
-  // What is held is the lean, left over right, and not the two levels. The level here is
-  // paler than the film by 0.06 to 0.07: where the two round pours part they leave two thin
-  // wedges of nearly clear liquid, a tenth to a seventh of the ring, and the shader's six
-  // samples can put two of their six there. Both halves pale together, so the ratio does not
-  // carry it (within 0.011 when this was written). The next line holds the level to the mean
-  // of both dyes, and `npm run bubblethrough` holds the levels too, on a plate without a gap.
+  // This line holds the lean, left over right, and the next holds the level. The two round
+  // pours part a little, so between them stand two thin wedges of nearly clear liquid, a tenth
+  // to a seventh of the ring, and they are part of what the film is fed from.
   const wl = half(-1), wr = half(1), leanOf = (p, q) => p.map((v, c) => v / q[c]), got = leanOf(a, b), film = leanOf(wl, wr);
   const miss = Math.max(...got.map((v, c) => Math.abs(v - film[c]))), lean = Math.max(...film.map((v) => Math.abs(v - 1)));
   check('each half leans to its own side, by what the smoothest film would', miss < 0.02 && lean > 0.06 && across > 0.06,
     `left over right ${f3(got)}, the film ${f3(film)}; off by ${miss.toFixed(3)} (bar 0.02); left ${f3(a)}, right ${f3(b)}`);
   const share = (s) => s.dyed.map((v, c) => v / read.law[0].clear[c]), sl = share(l), sr = share(r);
-  const want = sl.map((v, c) => Math.sqrt(v * sr[c]) ** MOST_FILM), off = Math.max(...want.map((w, c) => Math.abs((a[c] + b[c]) / 2 - w)));
+  // The level is held to the ring's own film too, wedges and all (38h-16dl). Until 2026-12-27 it
+  // was held to the mean of the two dyes alone, which left the wedges out: that asked for a
+  // darker film than the ring gives, so a film right to 0.007 stood 0.039 off, under a bar of
+  // 0.04. A film fed three quarters of its dye reads 0.097 here. The control stays the nearer dye
+  // alone, which no film between two dyes can be.
+  const want = wl.map((v, c) => (v + wr[c]) / 2), off = Math.max(...want.map((w, c) => Math.abs((a[c] + b[c]) / 2 - w)));
   const one = Math.min(...[sl, sr].map((s) => Math.max(...s.map((v, c) => Math.abs((a[c] + b[c]) / 2 - v ** MOST_FILM)))));
-  check('and that color is the mean of both, not either one', off < 0.04 && one > 0.08, `off by ${off.toFixed(3)}; from the nearer dye alone ${one.toFixed(3)}`);
+  check('and its level is the whole ring\'s, both dyes and the gap between, not either one', off < 0.04 && one > 0.08, `off by ${off.toFixed(3)} (bar 0.04); from the nearer dye alone ${one.toFixed(3)}`);
 }
 console.log(failed ? `\n${failed} FAIL` : '\nall ok');
 process.exit(failed ? 1 : 0);
