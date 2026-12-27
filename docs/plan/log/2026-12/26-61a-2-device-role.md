@@ -36,10 +36,10 @@ and on the phone, is 61a-6. Until then nothing in the app can switch them on.
 - **61c-1**: free to start.
 
 ## Found
-- A hand that moves a dial to somewhere on a gadget's glide's own way is taken for the glide's echo and does not stop it,
+- **61a-10** A hand on a dial inside a gadget's glide (S, after launch): a hand that moves a dial to somewhere on a gadget's glide's own way is taken for the glide's echo and does not stop it,
   as with the assistant's (44d-4). A gadget glides more often, so it will be met more.
-- `play` and `stop` of the sequence are paced as dials and not held by the look gap, so a gadget that
+- **61a-11** Play and Stop from a gadget count as look changes (S, after launch): `play` and `stop` of the sequence are paced as dials and not held by the look gap, so a gadget that
   alternates them can change the look up to twice a second. The contract says so today; 61a-6 or a
   version 2 could hold them too.
-- The Electron app's list of gadgets is not carried to the native Mac app by the handover
+- **61a-12** Paired gadgets come across to the native Mac app (S, after launch): the Electron app's list of gadgets is not carried to the native Mac app by the handover
   (`Handover.swift`), so a gadget paired there pairs again. None are paired yet.
