@@ -77,8 +77,8 @@ hitSource: hits, pitch, note class, timbre and harmony for patches (`HitSource`,
 pulseEar: the beat without a kick drum.
 lyrics: LRCLIB.
 melodyWalk: the melody across the plate (`melodyPlace(pitch, line)`).
-musicDb: IndexedDB (each `put…` answers whether the record is on the disk, PLAN 54n-2e; `deleteSongMap`, `deleteFingerprint`, `matchingSongIsrcs`, `hasSongMemory`, `forgetSongMemory`, PLAN 28h-11).
-showKit: the show in one file (`exportShowKit`, `importShowKit`, `pickBackup`); `musicLost`, `lostWords` and `backupSummary(b, lost)` count what a restore could not write and say it (PLAN 54n-2, 54n-2e).
+musicDb: IndexedDB (each `put…` answers whether the record is on the disk, PLAN 54n-2e; `deleteSongMap`, `deleteFingerprint`, `matchingSongIsrcs`, `hasSongMemory`, `forgetSongMemory`, PLAN 28h-11; `readSongMemory` hands back a `SongMemory` and the names of the stores that would not be read, PLAN 54n-2h).
+showKit: the show in one file (`exportShowKit`, `importShowKit`, `pickBackup`); `musicLost`, `lostWords` and `backupSummary(b, lost)` count what a restore could not write, and `unreadWords` says what a backup could not read; `backUpShow` answers `{ text, ok }`, `exportShowKit` has `missed` (PLAN 54n-2, 54n-2e, 54n-2h).
 musicLibrary: shipped music.
 musicTypes: types.
 noteVoices: MIDI notes as voices on the plate (`makeNoteVoices`, `voiceOn`, `voiceOff`, `voicePour`, `noteSource`, `VOICE_DEFAULTS`, PLAN 24.3).
