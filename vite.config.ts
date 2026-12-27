@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import path from 'path';
 import { defineConfig, loadEnv, type Plugin, type Rollup } from 'vite';
 import { APP_WORDS } from './src/lib/showPath';
-import { assistantSettingsText } from './scripts/assistantSettingsTable.mjs';
+import { assistantSettingsText, deviceDialsText } from './scripts/assistantSettingsTable.mjs';
 
 /**
  * The app's chunks, asked for by the page itself rather than by the entry.
@@ -228,10 +228,12 @@ function assistantSettings(): Plugin {
         logLevel: 'silent',
       });
       const mod = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
-      const outPath = path.resolve(root, 'mcp', 'assistant-settings.json');
-      const next = assistantSettingsText(mod);
-      if (!existsSync(outPath) || readFileSync(outPath, 'utf8') !== next) {
-        writeFileSync(outPath, next);
+      const roomKeys = JSON.parse(readFileSync(path.resolve(root, 'server', 'assistant-room-keys.json'), 'utf8'));
+      for (const [outPath, next] of [
+        [path.resolve(root, 'mcp', 'assistant-settings.json'), assistantSettingsText(mod)],
+        [path.resolve(root, 'server', 'device-dials.json'), deviceDialsText(mod, roomKeys)],
+      ]) {
+        if (!existsSync(outPath) || readFileSync(outPath, 'utf8') !== next) writeFileSync(outPath, next);
       }
     },
   };
