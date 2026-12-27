@@ -1,0 +1,65 @@
+import type { Preset } from './presets';
+
+export const TIDE_POOL: Preset = {
+  id: 'tide-pool',
+  name: 'Tide Pool',
+  description: 'Pebbles, shells and soft washes of colour on a white-lit dish, a second pool showing through the first: striped, ribbed and spotted, each with the thin dark edge a wash leaves as it dries.',
+  settings: {
+    lampGround: 1,
+    oilTension: 0.02,
+    oilThickness: 1,
+    oilBodies: 1,
+    filmHold: 1,
+    globalSpeed: 0.008,
+    surge: 0.2,
+    layerCount: 2,
+    blendMode: 'multiply',
+    gooeyEffect: 0,
+    rotationSpeed: 0.01,
+    centerGravity: 0,
+    ledPlatform: false,
+    ledMode: 'single',
+    ledColor: '#000000',
+    ledSpeed: 0,
+    bubbles: 0,
+    beads: 0,
+    turbulenceScale: 0,
+    vorticityConfinement: 0,
+    diffusionRate: 0,
+    buoyancy: 0,
+    advection: 0.45,
+    damping: 0.985,
+    heatDecay: 0.99,
+    automateRate: 0,
+    kickBloom: 0,
+    platePressure: 0.2,
+    glassSmear: 0,
+    rainDrip: 0,
+    viscosity: 'thick',
+    evaporationRate: 0,
+    airVelocity: 0,
+    vibrationFrequency: 0,
+    audioImpact: 0.3,
+    boundaryContrast: 0,
+    edgeRelief: 0.06,
+    crispEdges: 1,
+    granulation: 0.2,
+    saturationBoost: 1,
+    dyeBudget: 0.5,
+    glossiness: 0,
+    postBlurRadius: 0,
+    depthDrag: 1.2,
+    transmission: 0.4,
+    dishVignette: 0,
+    lampHotspot: 0.1,
+    sceneMappings: [],
+    audioMappings: { velocity: 'none', density: 'none', color: 'none', rotation: 'none' },
+  },
+};
+
+/** Set Tide Pool among the house looks, after Chemical Garden (or at the end, if that look is gone). */
+export function layTideLooks(looks: Preset[]): void {
+  if (looks.some(p => p.id === TIDE_POOL.id)) return;
+  const at = looks.findIndex(p => p.id === 'chemical-garden');
+  looks.splice(at < 0 ? looks.length : at + 1, 0, TIDE_POOL);
+}

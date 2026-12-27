@@ -7,6 +7,7 @@ import { layRetuneLooks } from './presetsRetune';
 import { layGlowLooks } from './presetsGlow';
 import { layOuzoLooks } from './presetsOuzo';
 import { layGardenLooks } from './presetsGarden';
+import { layTideLooks } from './presetsTide';
 import { layVortexLooks } from './presetsVortex';
 import { VORTEX_ON_HOLD } from './lib/vortexHold';
 import { holdLooks } from './lib/lavaHold';
@@ -69,6 +70,7 @@ export function layLooks(presets: Preset[]): void {
   laySpiralGalaxy(presets);
   layOuzoLooks(presets);
   layGardenLooks(presets);
+  layTideLooks(presets);
   layLightOnGlass(presets);
   // On hold (lib/vortexHold.ts, PLAN 56-1k): not laid, so nothing offers it.
   if (!VORTEX_ON_HOLD) layVortexLooks(presets);

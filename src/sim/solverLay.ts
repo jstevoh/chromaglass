@@ -25,13 +25,14 @@
 */
 import type { PlateSolver } from '../gpu/solverTypes';
 import { layCrowd, CLOCK_GLASS_INKS } from '../lib/oilLay';
+import { layTide } from '../lib/tideLay';
 import { plainSeed } from '../presetPlate';
 import { dyeAbsorbances } from '../lib/dye';
 import { OPEN_RIM } from '../lib/turntable';
 import { plateLook } from '../presetPlate';
 
 type MixSplat = { x: number; y: number; r: number; oil: number };
-type SolverSeed = { n: number; dye: Float32Array; oil: Float32Array; mix: MixSplat[] };
+type SolverSeed = { n: number; dye: Float32Array; oil: Float32Array; mix: MixSplat[]; shape?: (x: number, y: number, n: number) => number };
 
 /** Area-weighted resample of an `oldN²×4` RGBA array onto `newN²×4` (same overlap math as `carryArea`). */
 export function resampleRgba(src: Float32Array, oldN: number, newN: number): Float32Array {
@@ -63,7 +64,7 @@ export function resampleRgba(src: Float32Array, oldN: number, newN: number): Flo
   return dst;
 }
 
-export type CrowdPresetId = 'clock-glass' | 'splodascope' | 'classic';
+export type CrowdPresetId = 'clock-glass' | 'splodascope' | 'classic' | 'tide-pool' | 'tide-pool-back';
 
 function buildCrowdSolverLay(
   presetId: CrowdPresetId, gpu: PlateSolver | null, S: number, rand: () => number, dyes: number,
@@ -82,9 +83,14 @@ function buildCrowdSolverLay(
   const put = (to: Float32Array, i: number, d: number, a: readonly number[]) => {
     to[i * 4] += d * a[0]; to[i * 4 + 1] += d * a[1]; to[i * 4 + 2] += d * a[2]; to[i * 4 + 3] += d;
   };
-  layCrowd(presetId, n, rand, dyes, (x, y, r, amount) => { mix.push({ x, y, r, oil: amount }); gpu.addMix?.(x, y, r, { oil: amount }); },
-    (x, y, d) => { put(dye, x + y * n, d, absOf(0)); mass += d; },
-    (x, y, d, k) => { const a = absOf(k); put(dye, x + y * n, d, a); put(oil, x + y * n, d, a); mass += d; });
+  const inOil = (x: number, y: number, d: number, k: number) => { const a = absOf(k); put(dye, x + y * n, d, a); put(oil, x + y * n, d, a); mass += d; };
+  let shape: SolverSeed['shape'];
+  if (presetId === 'tide-pool' || presetId === 'tide-pool-back') {
+    // Tide Pool's bodies are no sum of discs, so its oil is laid cell for cell and the shape kept to lay it again (upload).
+    shape = layTide(rand, presetId === 'tide-pool' ? 0 : 1, n, inOil);
+    gpu.layOil?.(shape);
+  } else layCrowd(presetId, n, rand, dyes, (x, y, r, amount) => { mix.push({ x, y, r, oil: amount }); gpu.addMix?.(x, y, r, { oil: amount }); },
+    (x, y, d) => { put(dye, x + y * n, d, absOf(0)); mass += d; }, inOil);
   if (!gpu.layDye(dye, oil)) return null;
   // The same in-rim sum dishSum takes over the CPU's arrays, capped as it caps.
   for (let j = 0; j < n; j++) {
@@ -95,7 +101,7 @@ function buildCrowdSolverLay(
     }
   }
   const cell = (S / n) * (S / n);
-  return { mean: (inRim * cell) / Math.max(1, dishArea), mass: mass * cell, seed: { n, dye, oil, mix } };
+  return { mean: (inRim * cell) / Math.max(1, dishArea), mass: mass * cell, seed: { n, dye, oil, mix, shape } };
 }
 
 export function layClassicOnSolver(
@@ -177,6 +183,7 @@ export class SolverSeeds {
   private upload(gpu: PlateSolver, entry: SolverSeed): boolean {
     if (this.needMixOn.has(gpu)) {
       this.needMixOn.delete(gpu);
+      if (entry.shape) gpu.layOil?.(entry.shape);
       for (const m of entry.mix) gpu.addMix?.(m.x, m.y, m.r, { oil: m.oil });
     }
     if (!this.uploaded || this.uploaded.gpu !== gpu || this.uploaded.seed !== entry || this.uploaded.n !== gpu.N) {
@@ -323,7 +330,7 @@ export function scaleSince(arrays: Float32Array[], before: Float32Array[], k: nu
   solver's own grid (`layDye`, `layOil`: Classic, Clock Glass, Splodascope,
   Foam Cells).
 */
-export const SOLVER_OIL_LOOKS: ReadonlySet<string> = new Set(['classic', 'clock-glass', 'splodascope', 'foam-cells', 'foam-light']);
+export const SOLVER_OIL_LOOKS: ReadonlySet<string> = new Set(['classic', 'clock-glass', 'splodascope', 'foam-cells', 'foam-light', 'tide-pool']);
 
 type Noise = (x: number, y: number) => number;
 type OwedEntry = { look: string; noise: Noise; dyes: readonly number[] | null; delta: Float32Array[]; oilDelta: Float32Array | null; draws: number[] };
@@ -557,6 +564,10 @@ export function layOilCrowdPreset(
   const put = !gpu && seeds.plain()
     ? () => {}
     : (x: number, y: number, r: number, oil: number) => waitLay(x, y, r, { oil });
+  if (presetId === 'tide-pool' || presetId === 'tide-pool-back') {
+    layTide(rand, presetId === 'tide-pool' ? 0 : 1, S, (x, y, d, k) => { const c = col(k); addOil(x, y, d, c.r, c.g, c.b); });
+    return 0;
+  }
   layCrowd(presetId, S, rand, dyes, put,
     (x, y, d) => addWater(x, y, d, water.r, water.g, water.b),
     (x, y, d, dye) => { const c = col(dye); addOil(x, y, d, c.r, c.g, c.b); });

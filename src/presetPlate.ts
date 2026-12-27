@@ -95,6 +95,7 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'home-movie':         [1, 21, 17, 0, 16, 19], // the colours a Super 8 cartridge loved
   'clock-glass':        [10, 3, 17, 9, 21, 16], // purple water; red, amber, cobalt, coral and teal oil (the seed lays the first as the water; 28i-7: a second family)
   'splodascope':        [9, 0, 6, 3, 2],        // thinner cobalt water (47z-1e, SPLOD_WASH = 0.18); yellow, green, red and hot pink oil
+  'tide-pool':          [23, 11, 21, 17, 16, 18, 12, 22],  // a wash each of lavender, raspberry, coral, amber, teal and ultramarine, rust and midnight for the marks (lib/tideLay.ts names them in this order)
   'foam-cells':         [12, 7, 17, 23],           // rust water (sienna) in the films; pale icy blue, amber and lavender cells (47z-5)
   'foam-light':         [15, 15],                  // clear: Pure White is no dye, so every colour is Dark Field's ring (47b-6)
   'night-sea':          [18, 17, 16],              // a few ultramarine, amber and teal drops in the dark water, the glow's cyan the brightest thing (48c-5)
@@ -216,6 +217,7 @@ export const PRESET_INJECT_STYLES: Record<string, string[]> = {
   'home-movie':         ['drop', 'pour'],
   'clock-glass':        ['drop'],                 // drops that find the middle of the dome on their own
   'splodascope':        ['drop'],                 // a drop at a time into the crowd, as an eyedropper does
+  'tide-pool':          ['drop'],
   'foam-cells':         ['drop'],                 // a drop into the foam presses its neighbours aside
   'foam-light':         ['drop'],
   'night-sea':          ['drop'],                 // a drop now and then into the dark sea (48c-5)
@@ -327,6 +329,7 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   // More oil into the crowd, and now and then the soapy water that holds the films.
   'splodascope':        ['oil', 'oil', 'water'],
   // More oil presses a new cell in among the others; the water wets the films.
+  'tide-pool':          ['water'],  // nothing poured at the lay: a drop of oil landing on a body would join it and wash its pattern out
   'foam-cells':         ['oil', 'water'],
   'foam-light':         ['oil', 'water'],
   // Sea water with drifting plankton patches, thinned by clear water drops (PLAN 48c-1, 48c-2).
@@ -397,7 +400,7 @@ export const phasePourShape = (presetId: string): PhasePourShape => PRESET_PHASE
  * plate draws from its own dice (`plate.fluid.<layer>`, FluidSimulation's
  * rng), so the back foam's cells are not the front's.
  */
-export const LAYS_BACK: ReadonlySet<string> = new Set(['foam-light']);
+export const LAYS_BACK: ReadonlySet<string> = new Set(['foam-light', 'tide-pool']);
 
 /** Liquid id to its definition, for the dose the automation pours. */
 export const LIQUIDS_BY_ID = new Map(DEFAULT_LIQUID_TYPES.map(l => [l.id, l]));
