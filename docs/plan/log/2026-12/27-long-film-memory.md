@@ -35,7 +35,10 @@ at that doubling, one look left on would reach the ceiling in something like hal
 (an estimate, not run). The three-hour soaks did not, most likely because each change of look lets
 views go; that part is not proven.
 
-@@FILM@@
+The same four-minute film at 2560x1440 then finished, once, on a Mac busy with other work (load 9 to
+25): 14,400 pictures in 608 s, no crash report. Room went from 1182 to 1432 MB, and by 4 MB over the
+last 6,000 pictures (0.8 MB per 1000 over the last 9,406; the bar is 5); in use, 820 to 974 MB. Its
+3,160 groups were made again 44,748 times and none had more than 511 uses.
 
 Checks: `npm run viewrenew` drives the module for 14,400 pictures against a stand-in that keeps its
 books as WebKit does (longest list 14,400 before, 450 after); `-- --lab` steps the solver in two pages,
