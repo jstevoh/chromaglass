@@ -380,6 +380,34 @@ only:
 | `{ "type": "device-mode", "id": "k3v9", "mode": "play" }` | Change what it may do. |
 | `{ "type": "device-forget", "id": "k3v9" }` | Its key stops working, and it is closed. |
 
+**What the app remembers of a maker** ("Who made it", above) *(not built yet: PLAN 61b-10,
+`npm run makermemory`)*. Today the sheet asks for `by` and `terms` again at every save, and nothing but a text editor can
+write an `id` or a `version`. The app is to do four things about that:
+
+- **Your name and terms fill themselves in.** What you typed in `by` and `terms` for a thing of
+  your own is kept on this device (`chromaglass-maker` in the browser's storage), and is in the
+  boxes, where you can see it and change it, the next time you save something that has no `made`
+  block yet. `about` stays with the thing it is about. A box you emptied is remembered as empty,
+  and Cancel remembers nothing. The first time, the boxes are empty: the app never fills them
+  from an account. It stays out of "Back up everything", since a backup may be opened by
+  somebody else, who would then be signing as you.
+- **The first save that says anything gives the thing an `id`**, made from its name and
+  different for two things with the same name, on any two devices. It is never changed after that, whatever the
+  thing is called later. Saved with all three boxes empty, a thing with no block gets none.
+- **A Version box** (`made-export-version`) says `1` the first time. After that, if anything in
+  the file has changed since the last time it was saved to one, leaving out every `made` block
+  and date in it, the last whole number goes up by one: `1.2` to `1.3`, `1.9` to `1.10`. A
+  version with no number in it, or an empty one, stays as it is. What you type in the box wins.
+  A thing that has not changed is saved as the same file, to the letter.
+- **The block is put on the thing on this device too**, so it goes along inside a set list.
+
+A thing is yours if it had no block, or has an `id` this device made. Any other opens with its
+own maker's words, keeps its `id` and `version` unless a version is typed, is never given an
+`id`, and nothing typed on it is remembered as you. Several things in one file ("Save all", or
+more than one song) start with empty boxes and no version box, as today: what is typed goes on
+the ones with no block, as words alone, in the file and nowhere else. The app's own sequences
+are nobody's, and start with empty boxes and no version box too.
+
 **A hand at the laptop** *(not built yet: PLAN 61a-10, `npm run handglide` and `hand` in
 `npm run devicelink`)*. The guard learns of a hand from the settings the page reports, and it
 takes any value between a glide's two ends for the glide's own. So a slider the performer puts

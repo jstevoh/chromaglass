@@ -6047,6 +6047,17 @@
       ]
     },
     {
+      "name": "A maker's name, an id and a version are there the next time something is saved",
+      "shard": "browser2",
+      "run": "npm run makermemory -- --owed=remember,version,phone",
+      "why": [
+        "PLAN 61b-10 (scripts/makermemory.mjs, docs/link.md \"What the app remembers of a maker\"), written before",
+        "the app does it: a look, a sequence, a set, a liquid and a song show saved to a file",
+        "on the desk and on the phone layout, read back, changed and saved again. While all",
+        "three are owed it opens no browser; built, it is about 22 s after the build."
+      ]
+    },
+    {
       "name": "The press kit and store listings are what they say",
       "shard": "browser2",
       "run": "npm run presskit",
