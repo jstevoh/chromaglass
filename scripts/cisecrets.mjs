@@ -64,7 +64,9 @@ const check = (ok, what, detail = '') => {
 const DEPLOY_KEY = ['FIREBASE_SERVICE_ACCOUNT'];
 // SPARKLE_ED_PRIVATE_KEY signs the native app's update feed (PLAN 13-native-4): whoever holds it can
 // ship to every installed Native copy, as whoever holds the certificate can, so it is held the same way.
-const SIGNING = ['CSC_LINK', 'CSC_KEY_PASSWORD', 'APPLE_ID', 'APPLE_APP_SPECIFIC_PASSWORD', 'APPLE_TEAM_ID', 'SPARKLE_ED_PRIVATE_KEY'];
+// DOWNLOADS_TOKEN writes to the public downloads repository (PLAN 19ak-96b): whoever holds it can
+// replace the file a person downloads, so it is held with them.
+const SIGNING = ['CSC_LINK', 'CSC_KEY_PASSWORD', 'APPLE_ID', 'APPLE_APP_SPECIFIC_PASSWORD', 'APPLE_TEAM_ID', 'SPARKLE_ED_PRIVATE_KEY', 'DOWNLOADS_TOKEN'];
 const KEYS = [...DEPLOY_KEY, ...SIGNING];
 const MAIN_BY_HAND = "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'";
 const SIGNING_ENV = `\${{ ${MAIN_BY_HAND} && 'mac-signing' || '' }}`;
@@ -192,6 +194,7 @@ const mutants = [
   ['secrets: the deploy key outside its environment', secretsRule, deploy.replace(/\n {4}environment: firebase-live\n/, '\n')],
   ['secrets: the signing environment on every run', secretsRule, desktop.replace(/environment: \$\{\{[^\n]*\n/, 'environment: mac-signing\n')],
   ['secrets: a signing secret passed unguarded', secretsRule, desktop.replace(guarded('CSC_LINK'), '${{ secrets.CSC_LINK }}')],
+  ['secrets: the downloads key passed unguarded', secretsRule, desktop.replace(guarded('DOWNLOADS_TOKEN'), '${{ secrets.DOWNLOADS_TOKEN }}')],
   ['secrets: a guard only in a comment', secretsRule, desktop.replace(/\n {4}environment: [^\n]*\n/, '\n    # environment: mac-signing\n')],
   ['secrets: the whole set as JSON', secretsRule, addStep(desktop, "echo '${{ toJSON(secrets) }}'")],
   ['secrets: an index instead of a name', secretsRule, addStep(desktop, "echo \"${{ secrets['CSC_LINK'] }}\"")],
@@ -224,7 +227,9 @@ const deployJob = jobs(deploy.split('\n'))?.find((j) => j.name === 'deploy');
 const buildJob = jobs(desktop.split('\n'))?.find((j) => j.name === 'build');
 // The native app's job (PLAN 13-native-4) signs, notarizes and signs the feed with the same keys.
 const nativeJob = jobs(desktop.split('\n'))?.find((j) => j.name === 'native');
-check(deployJob?.environment === 'firebase-live' && buildJob?.environment === SIGNING_ENV && nativeJob?.environment === SIGNING_ENV, 'the jobs that hold the keys were found, each in its environment', `deploy ${deployJob?.environment ?? 'not found'}, build ${buildJob?.environment ?? 'not found'}, native ${nativeJob?.environment ?? 'not found'}`);
+// The one that sends a release to the public downloads repository (PLAN 19ak-96b), last in the file.
+const downloadsJob = jobs(desktop.split('\n'))?.find((j) => j.name === 'downloads');
+check(deployJob?.environment === 'firebase-live' && [buildJob, nativeJob, downloadsJob].every((j) => j?.environment === SIGNING_ENV), 'the jobs that hold the keys were found, each in its environment', `deploy ${deployJob?.environment ?? 'not found'}, build ${buildJob?.environment ?? 'not found'}, native ${nativeJob?.environment ?? 'not found'}, downloads ${downloadsJob?.environment ?? 'not found'}`);
 for (const f of files) {
   const text = read(f);
   const wrong = [...secretsRule(text), ...permissionsRule(text), ...pinRule(text), ...(f === 'desktop.yml' ? triggerRule(text) : [])];

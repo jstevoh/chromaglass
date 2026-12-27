@@ -30,13 +30,14 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `PhoneVideoLoop.tsx`: `PhoneVideoLoop`, Video Feedback's dials, Trap/Release button and camera tiller on the Looks sheet and the remote, the controls past the first only while the loop is up (PLAN 59-19, 59-19c).
 - `PhoneTipOrTiller.tsx`: `PhoneTipOrTiller`, the Motion sheet's Tip pad (when Tilt is off) and, while Video Feedback is up, the camera tiller and Trap/Release button (PLAN 18a-13j, 59-19c).
 - `PhoneMoire.tsx`: `PhoneMoire`, the moiré pack's sheets on the Looks sheet (the desk's lists and try-it rule, PLAN 45a).
+- `PhoneClearFilm.tsx`: `PhoneClearFilm` (its settings `ClearFilmDials`), the Dye sheet's Clear Film, its dye, and Film Arms, Film Pulse and Film Stars, each shown while the one it needs is up (PLAN 59-60).
 - `PhoneCutGels.tsx`: `PhoneCutGels`, Cut Gels on the Looks sheet and the remote: the pieces, how much of them, and their dials once they are down (PLAN 59-20).
 - `PhoneLookBuild.tsx`: `PhoneLookBuild`, Build a look on the Looks sheet and the remote: the sheet's own pickers (`settings/LookBuildPickers.tsx`) at thumb size behind one row (PLAN 59-54).
 - `PhoneSlitScan.tsx`: `PhoneSlitScan`, the slit-scan camera, the same way (PLAN 59-20).
 - `PhoneLens.tsx`: `PhoneLens`, the Lens Type picker and its dials (`f-number`, `Distortion`, `Dispersion`, `Prism Turn`, `Shutter`) on the Looks sheet (PLAN 31f-4).
 - `PhoneLookControls.tsx`: `PhoneLookControls`, the Looks sheet's collapsed "Look controls" fold (Lamp Ground, Moiré, Two Projectors, Projector Focus, Lens Type, Dye Index Boost, Relief / 3D, Domain Size, Drop Light, Heat, Ben-Day Dots, Reaction, PLAN 55-3, 29f).
 - `PhoneUi.tsx`: `PhoneSheet`, `PhoneSheetStop`, `SectionLabel`, `Tile`, `pinSlider`, shared phone sheet primitives.
-- `PhoneBackup.tsx`: `PhoneBackup`, the More sheet's Backup: Back up everything and Restore…, the desk's Set menu's two through the same `lib/showKit.ts` functions, no props (PLAN 54n-2; `npm run showkitapp`).
+- `PhoneBackup.tsx`: `PhoneBackup`, the More sheet's Backup: Back up everything and Restore…, the desk's Set menu's two through the same `lib/showKit.ts` functions, no props (PLAN 54n-2; `npm run showkitapp`); a restore short of songs holds the page until it is read (54n-2e, `npm run restoresongs`).
 - `PhoneRecordExtras.tsx`: `PhoneRecordExtras`, the More › Record sheet's Sound in the video, Quality, Frame rate, Format and saved Takes (Replay, Stop and delete) through `app/recordNow.ts` (`useRecordNow`, `askRecord`, PLAN 44k-11a).
 - `TurnPhoneNote.tsx`: `TurnPhoneNote`, warns when a phone is held sideways with Portrait 9:16 selected (`phone-record-turn`, `play-record-turn`), using `lib/clipFrame.ts` (`phoneTurnNote`, PLAN 34f-4).
 - `PhoneSoundEar.tsx`: `PhoneSoundEar`, the Sound sheet's Song Detection, Listen (with Title, Artist and Name it) and Recalibrate room through `app/earNow.ts` (`useEarNow`, `askEar`, PLAN 44k-10b).

@@ -4,12 +4,12 @@
     "air": {
       "githubRunner": "owner-mac",
       "held": false,
-      "holdDates": ["2026-12-26"]
+      "holdDates": []
     },
     "mbp": {
       "githubRunner": "owner-mac-b",
       "held": false,
-      "holdDates": ["2026-12-23", "2026-12-28", "2026-12-29", "2026-12-30"]
+      "holdDates": []
     },
     "third": {
       "githubRunner": "owner-mac-c",

@@ -318,8 +318,40 @@ const count = (raw: string | undefined): number => {
 };
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** What a file holds, in the words the desk and the phone show before and after an import. */
-export function backupSummary(b: ShowBackup): string {
+/**
+ * What a file's song memory lost on its way into this machine (PLAN 54n-2e).
+ * A song is `lost` when its map did not go in (or, for one the file has no map
+ * of, its fingerprint). `part` counts the songs that are here without
+ * everything the file had on them: the fingerprint, or how the look had grown
+ * with the listens.
+ */
+export interface MusicLost { songs: number; part: number; performances: number }
+
+const isrcOf = (r: unknown): unknown => (r as { isrc?: string }).isrc;
+/** The songs a file remembers, each once, by map or by fingerprint. */
+const songsIn = (m: MusicDump): Set<unknown> => new Set([...m.songMaps, ...m.fingerprints].map(isrcOf));
+
+/** Counts it from the records the database would not keep. */
+export function musicLost(m: MusicDump, refused: ReadonlySet<unknown>): MusicLost {
+  const gone = (rows: readonly unknown[]) => new Set(rows.filter(r => refused.has(r)).map(isrcOf));
+  const mapped = new Set(m.songMaps.map(isrcOf));
+  const lost = gone([...m.songMaps, ...m.fingerprints.filter(f => !mapped.has(isrcOf(f)))]);
+  const part = [...gone([...m.fingerprints, ...m.tracks])].filter(id => !lost.has(id));
+  return { songs: lost.size, part: part.length, performances: m.performances.filter(p => refused.has(p)).length };
+}
+
+/** The loss in words, or null where there was none. */
+export function lostWords(l: MusicLost): string | null {
+  const parts = [
+    l.songs ? plural(l.songs, 'song') : '',
+    l.part ? `part of what was learnt about ${plural(l.part, l.songs ? 'other song' : 'song')}` : '',
+    l.performances ? plural(l.performances, 'saved take') : '',
+  ].filter(Boolean);
+  return parts.length ? `${parts.join(' and ')} could not be saved on this machine` : null;
+}
+
+/** What a file holds, in the words the desk and the phone show before and after an import; after one, `lost` is the songs that did not go in. */
+export function backupSummary(b: ShowBackup, lost = 0): string {
   const k = b.keys;
   const parts = [
     plural(count(k['chromaglass-user-presets']), 'saved look'),
@@ -329,8 +361,8 @@ export function backupSummary(b: ShowBackup): string {
   ];
   if (k['chromaglass-midi-map']) parts.push('the MIDI map');
   if (k['chromaglass-output']) parts.push('the projector\'s layout');
-  const songs = b.musicDb ? new Set([...b.musicDb.songMaps, ...b.musicDb.fingerprints].map(s => (s as { isrc?: string }).isrc)).size : 0;
-  if (songs) parts.push(plural(songs, 'song', 'songs') + ' remembered');
+  const songs = b.musicDb ? songsIn(b.musicDb).size : 0;
+  if (songs) parts.push(`${lost ? `${songs - lost} of ` : ''}${plural(songs, 'song')} remembered`);
   return parts.join(', ');
 }
 
@@ -358,17 +390,27 @@ export async function exportShowKit(app: string): Promise<{ text: string; name: 
  * A file into this machine. The caller reloads the page after: every module
  * holds its store in React state from the first render, and only a fresh
  * start reads them all again from what was just written.
+ *
+ * The song memory goes in after the stores, a record at a time and as many as
+ * will fit: the looks and the set are the show, and three songs of five are
+ * better than none. So `missed` says in words what did not go in, and is null
+ * when everything did. It was the file's count that was said before, and a
+ * full disk read "5 songs remembered" over a machine that had three (54n-2e).
  */
-export async function importShowKit(text: string): Promise<{ summary: string; result: RestoreResult }> {
+export async function importShowKit(text: string): Promise<{ summary: string; missed: string | null; result: RestoreResult }> {
   const b = readBackup(text);
   const result = restoreInto(b, localStorage);
-  if (b.musicDb) {
-    for (const sm of b.musicDb.songMaps) await putSongMap(sm);
-    for (const t of b.musicDb.tracks) await putTrackState(t);
-    for (const p of b.musicDb.performances) await putPerformance(p);
-    for (const fp of b.musicDb.fingerprints) await putFingerprint(fp);
-  }
-  return { summary: backupSummary(b), result };
+  if (!b.musicDb) return { summary: backupSummary(b), missed: null, result };
+  const refused = new Set<unknown>();
+  const keep = async <T>(rows: readonly T[], put: (row: T) => Promise<boolean>) => {
+    for (const row of rows) if (!await put(row)) refused.add(row);
+  };
+  await keep(b.musicDb.songMaps, putSongMap);
+  await keep(b.musicDb.tracks, putTrackState);
+  await keep(b.musicDb.performances, putPerformance);
+  await keep(b.musicDb.fingerprints, putFingerprint);
+  const lost = musicLost(b.musicDb, refused);
+  return { summary: backupSummary(b, lost.songs), missed: lostWords(lost), result };
 }
 
 /** Back Up Everything: the file handed to the browser (the Mac apps put it in Downloads). */
@@ -383,10 +425,14 @@ export async function backUpShow(app: string): Promise<string> {
  * this machine's show, then write it and start the page again. One function
  * for the desk's Set menu and the phone's More sheet, so the two cannot
  * restore differently. `ask` is window.confirm on both (the Mac app's WebKit
- * answers it, ShowWindow.swift); `report` hears the outcome in words.
+ * answers it, ShowWindow.swift); `report` hears the outcome in words, with
+ * `ok` false for anything the person has to act on. A restore that went in
+ * short of some songs is one of those, and the page still starts again after
+ * it, so it comes with `again` true: whoever shows it has to hold the page
+ * until it is read, since the words go with the page (54n-2e).
  */
 export function pickBackup(
-  report: (message: string, ok: boolean) => void,
+  report: (message: string, ok: boolean, again: boolean) => void,
   ask: (question: string) => boolean = (q) => window.confirm(q),
   reload: () => void = () => window.location.reload(),
 ): void {
@@ -401,11 +447,13 @@ export function pickBackup(
       const b = readBackup(text);
       const from = b.made ? ` made ${b.made.slice(0, 16).replace('T', ' ')} UTC${b.app ? ` by ${b.app}` : ''}` : '';
       if (!ask(`Replace this machine's show with ${file.name}${from}?\n\n${backupSummary(b)}.`)) return;
-      const { summary } = await importShowKit(text);
-      report(`Restored ${summary}. Starting again…`, true);
+      const { summary, missed } = await importShowKit(text);
+      report(missed
+        ? `Restored ${summary}. ${missed[0].toUpperCase()}${missed.slice(1)}: its storage may be full. Make room, then restore this file again. Starting again…`
+        : `Restored ${summary}. Starting again…`, !missed, true);
       setTimeout(reload, 700);
     } catch (err) {
-      report(`That file did not restore: ${err instanceof Error ? err.message : String(err)}`, false);
+      report(`That file did not restore: ${err instanceof Error ? err.message : String(err)}`, false, false);
     }
   };
   el.click();

@@ -28,6 +28,32 @@
 # file is newer than the workflows of a commit being re-run does not turn a
 # job away; it costs nothing, since it is main's own file either way.
 #
+# When the repository is private it takes more (2026-12-26). A private
+# repository's GitHub minutes are bought, so its everyday jobs run here: the
+# workflows send them by the same flag this reads (docs/mac-runner.md, "When the
+# repository is private"). What the rules above guard against is a stranger's
+# code, and a private repository has no strangers: only someone the owner gave
+# write access can push a branch or open a pull request from one. So then a
+# push, a run by hand, a schedule, a run that follows another and a pull
+# request are all taken, from this repository's own workflows. Still refused
+# are a pull request from a fork (its code is another repository's, and nobody
+# reviewed who can write there), `pull_request_target` (a fork's pull request
+# with this repository's secrets; no workflow here uses it) and every event
+# not named.
+#
+# How it knows. GitHub hands every job the event that started it, as a file
+# (GITHUB_EVENT_PATH), and the repository's own record in it says `private`. No
+# branch can write that file: it comes from GitHub with the job, before any
+# step. A missing file, a missing field, no `jq` to read it with, or anything
+# but `true` leaves the rules above exactly as they were. The switch back to
+# public therefore needs nothing done on a Mac, and neither does the switch to
+# private.
+#
+# The one event with less to go on is a schedule, whose record GitHub does not
+# promise to fill in. One that does not say is taken when it is main's own
+# workflow here, since GitHub starts schedules from nowhere else; and while the
+# repository is public no schedule but the sweep's asks for this Mac.
+#
 # The copy that runs lives outside ~/actions-runner (in ~/.chromaglass-runner),
 # where the runner's own updates never reach. Anything missing is a refusal.
 #
@@ -37,8 +63,49 @@ REPO=jstevoh/chromaglass
 
 refuse() { echo "::error title=Not a job for the owner's Mac::$1 (docs/mac-runner.md)"; exit 1; }
 
+# One field of the event GitHub sent with the job; nothing when there is no
+# file, no such field, or no jq. The runner's PATH is the one it was set up
+# with, so jq's usual homes are asked too (macOS has carried one in /usr/bin
+# since version 15).
+event() {
+  local jq
+  [ -r "${GITHUB_EVENT_PATH:-}" ] || return 0
+  for jq in jq /usr/bin/jq /opt/homebrew/bin/jq /usr/local/bin/jq; do
+    command -v "$jq" > /dev/null 2>&1 || continue
+    "$jq" -r "$1 | if . == null then empty else . end" "$GITHUB_EVENT_PATH" 2> /dev/null
+    return 0
+  done
+}
+
+# The rules while the repository is private (the header says why these).
+private() {
+  case "${GITHUB_WORKFLOW_REF:-}" in
+    "$REPO/.github/workflows/"*) ;;
+    *) refuse "workflow '${GITHUB_WORKFLOW_REF:-}' is not one of $REPO's own" ;;
+  esac
+  case "${GITHUB_EVENT_NAME:-}" in
+    push | workflow_dispatch | schedule | workflow_run) ;;
+    pull_request)
+      local from
+      from=$(event .pull_request.head.repo.full_name)
+      [ "$from" = "$REPO" ] || refuse "a pull request from '${from:-a repository it does not name}', not from a branch of $REPO" ;;
+    *) refuse "event '${GITHUB_EVENT_NAME:-}' is not one this Mac takes" ;;
+  esac
+  local w="${GITHUB_WORKFLOW_REF%@*}"
+  echo "a job of the private repository's ${w##*/} ($GITHUB_EVENT_NAME, run ${GITHUB_RUN_ID:-?}): taken"
+}
+
 check() {
   [ "${GITHUB_REPOSITORY:-}" = "$REPO" ] || refuse "repository '${GITHUB_REPOSITORY:-}' is not $REPO"
+  local is
+  is=$(event .repository.private)
+  if [ "$is" = true ]; then private; return; fi
+  if [ -z "$is" ] && [ "${GITHUB_EVENT_NAME:-}" = schedule ] && [ "${GITHUB_REF:-}" = refs/heads/main ]; then
+    case "${GITHUB_WORKFLOW_REF:-}" in
+      "$REPO/.github/workflows/"*@refs/heads/main)
+        [ -r "${GITHUB_EVENT_PATH:-}" ] && { private; return; } ;;
+    esac
+  fi
   # `schedule` is admitted here and then only for sweep.yml below: a cron run
   # is always the default branch's own copy of the workflow (GitHub starts
   # schedules from nowhere else), so its ref is main and no branch can carry
@@ -129,5 +196,53 @@ expect refuse  GITHUB_REPOSITORY=someone/fork GITHUB_EVENT_NAME=schedule GITHUB_
 expect refuse  GITHUB_REPOSITORY=someone/fork GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main "$W"
 expect refuse  GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main
 expect refuse
+
+# The event file, as GitHub writes it. First: with one that says the repository
+# is public, every answer above is the same (a sample of each kind), so the
+# day it is read is not the day a public repository's branch gets in.
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+ev() { printf '%s' "$2" > "$T/$1.json"; }
+pr() { printf '{"repository":{"private":%s},"pull_request":{"head":{"repo":{"full_name":"%s"}}}}' "$1" "$2"; }
+ev public '{"repository":{"private":false}}'
+ev private '{"repository":{"private":true}}'
+ev silent '{"schedule":"17 7 * * *"}'
+ev word '{"repository":{"private":"yes"}}'
+ev broken '{"repository":{"private":true'
+ev prpublic "$(pr false $REPO)"; ev prown "$(pr true $REPO)"; ev prfork "$(pr true someone/fork)"
+ev prgone '{"repository":{"private":true},"pull_request":{"head":{"repo":null}}}'
+R="GITHUB_REPOSITORY=$REPO" M="GITHUB_REF=refs/heads/main" B="GITHUB_REF=refs/heads/claude/x" P="GITHUB_REF=refs/pull/1/merge"
+C="GITHUB_WORKFLOW_REF=$REPO/.github/workflows/checks.yml"
+file() { echo "GITHUB_EVENT_PATH=$T/$1.json"; }
+expect take    $R GITHUB_EVENT_NAME=push $M "$W" "$(file public)"
+expect take    $R GITHUB_EVENT_NAME=schedule $M "$S@refs/heads/main" "$(file public)"
+expect refuse  $R GITHUB_EVENT_NAME=push $B "$C@refs/heads/claude/x" "$(file public)"
+expect refuse  $R GITHUB_EVENT_NAME=pull_request $P "$C@refs/pull/1/merge" "$(file prpublic)"
+expect refuse  $R GITHUB_EVENT_NAME=workflow_run $M "$C@refs/heads/main" "$(file public)"
+expect refuse  $R GITHUB_EVENT_NAME=schedule $M "$C@refs/heads/main" "$(file public)"
+# Private: our own work, from any branch.
+expect take    $R GITHUB_EVENT_NAME=pull_request $P "$C@refs/pull/1/merge" "$(file prown)"
+expect take    $R GITHUB_EVENT_NAME=push $B "$C@refs/heads/claude/x" "$(file private)"
+expect take    $R GITHUB_EVENT_NAME=workflow_dispatch $B "$C@refs/heads/claude/x" "$(file private)"
+expect take    $R GITHUB_EVENT_NAME=workflow_run $M "$C@refs/heads/main" "$(file private)"
+expect take    $R GITHUB_EVENT_NAME=schedule $M "$C@refs/heads/main" "$(file private)"
+expect take    $R GITHUB_EVENT_NAME=push $M "$W" "$(file private)"
+# Private, and still not ours.
+expect refuse  $R GITHUB_EVENT_NAME=pull_request $P "$C@refs/pull/1/merge" "$(file prfork)"
+expect refuse  $R GITHUB_EVENT_NAME=pull_request $P "$C@refs/pull/1/merge" "$(file prgone)"
+expect refuse  $R GITHUB_EVENT_NAME=pull_request $P "$C@refs/pull/1/merge" "$(file private)"
+expect refuse  $R GITHUB_EVENT_NAME=pull_request_target $M "$C@refs/heads/main" "$(file prown)"
+expect refuse  $R GITHUB_EVENT_NAME=issue_comment $M "$C@refs/heads/main" "$(file private)"
+expect refuse  $R GITHUB_EVENT_NAME=push $M GITHUB_WORKFLOW_REF=someone/fork/.github/workflows/checks.yml@refs/heads/main "$(file private)"
+expect refuse  $R GITHUB_EVENT_NAME=push $M "$(file private)"
+expect refuse  GITHUB_REPOSITORY=someone/fork GITHUB_EVENT_NAME=push $M "$C@refs/heads/main" "$(file private)"
+# A file that does not say so is not a private repository.
+expect refuse  $R GITHUB_EVENT_NAME=push $B "$C@refs/heads/claude/x" "$(file word)"
+expect refuse  $R GITHUB_EVENT_NAME=push $B "$C@refs/heads/claude/x" "$(file broken)"
+expect refuse  $R GITHUB_EVENT_NAME=push $B "$C@refs/heads/claude/x" "$(file missing)"
+expect refuse  $R GITHUB_EVENT_NAME=push $B "$C@refs/heads/claude/x" "$(file silent)"
+# A schedule that does not say: main's own workflow, and only that.
+expect take    $R GITHUB_EVENT_NAME=schedule $M "$C@refs/heads/main" "$(file silent)"
+expect refuse  $R GITHUB_EVENT_NAME=schedule $B "$C@refs/heads/claude/x" "$(file silent)"
+expect refuse  $R GITHUB_EVENT_NAME=schedule $M "$C@refs/heads/main" "$(file missing)"
 echo "$pass passed, $fail failed"
 [ "$fail" = 0 ]

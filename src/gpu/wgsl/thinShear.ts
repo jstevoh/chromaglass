@@ -48,6 +48,47 @@ export const SHEAR_THIN_BINDING = /* wgsl */ `
 @group(0) @binding(17) var<storage, read_write> shearTaken: array<f32>;
 @group(0) @binding(18) var<uniform> shearLaw: vec4f;`;
 
+/*
+  Per-liquid shear thinning for poured liquids (PLAN 37x-12a, 53-17e), kept
+  in its own exports before SHEAR_THIN_STEP so scripts/shearthin.mjs's
+  NO_THINNING control (which strips SHEAR_THIN_STEP alone) keeps bindings 19
+  and 20 statically used and still isolates the carrier's branch.
+
+  `pouredShear` is an rgba32float sidecar texture (all four channels of
+  `species` are already taken by share, lnNu, scatter, and refractive index):
+    .r  column share r_t of shear-thinning poured liquid (n < 1)
+    .g  sum r_t * ln(nu_0 / nu_water), its own rest viscosity sum
+    .b  sum r_t * (1 - n) / 2, positive because bodyAdvect floors channels at 0
+  With nothing shear-thinning poured, `pouredShear` is the 1x1 blank texture
+  and this whole block is skipped. With a pad poured and the dial at 0,
+  `shearLaw.x` is 0 (so the carrier's block is skipped) while this block runs
+  using `shearLaw.y` and stores each cell's thinned share in `shearTakenPad`,
+  so a cell holding both carrier and pad keeps separate eased shares and
+  separate indices and floors.
+*/
+export const POURED_SHEAR_BINDING = /* wgsl */ `
+@group(0) @binding(19) var pouredShear: texture_2d<f32>;
+@group(0) @binding(20) var<storage, read_write> shearTakenPad: array<f32>;`;
+
+/** hsPrep's step for poured shear-thinning liquids. Needs q, n, u0, hw, rP, A, shearLaw.y. */
+export const POURED_SHEAR_STEP = /* wgsl */ `
+  if (textureDimensions(pouredShear).x > 1u) {
+    let ps = textureLoad(pouredShear, min(q, vec2i(textureDimensions(pouredShear)) - 1), 0);
+    let rT = min(clamp(ps.r, 0.0, 1.0), rP);
+    let padAt = q.x + q.y * n;
+    if (rT > 0.0) {
+      let padRate = shearLaw.y * length(u0) / (max(A.a.y, 1e-6) * hw);
+      let lnPad = ps.g / max(ps.r, 1e-6);
+      let pPad = -clamp(ps.b / max(ps.r, 1e-6), 0.0, 0.5);
+      let padWant = (1.0 - exp(-max(lnPad, 0.0))) * (1.0 - pow(1.0 + padRate * padRate, pPad));
+      let padNow = mix(shearTakenPad[padAt], padWant, 1.0 - exp(-A.a.y / ${SHEAR_SETTLE_S.toFixed(4)}));
+      shearTakenPad[padAt] = padNow;
+      kdt *= pow(max(1.0 - padNow, 1e-6), rT);
+    } else {
+      shearTakenPad[padAt] = 0.0;
+    }
+  }`;
+
 /** hsPrep's step: scales `kdt` (a var) by the cell's Carreau factor. Needs q, n, u0, hw, share, oilC, rP, lnClear, A. */
 export const SHEAR_THIN_STEP = /* wgsl */ `
   if (shearLaw.x < 0.0) {

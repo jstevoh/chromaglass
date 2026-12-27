@@ -531,8 +531,9 @@ try {
     && /\S/.test(await page.locator('[data-testid="crash-tail"]').innerText()));
   const sheetSays = await page.locator('[data-testid="crash-sheet"]').innerText().catch(() => '');
   check('and the sheet says the plate recovered', /The plate stopped, then recovered:/.test(sheetSays), sheetSays.split('\n').find((l) => /The plate stopped/.test(l))?.slice(0, 120) ?? 'no such line');
+  // Longer than a report waits for its picture (FRAME_PATIENCE_MS, lib/crashLog.ts).
   const [download] = await Promise.all([
-    page.waitForEvent('download', { timeout: 15_000 }).catch(() => null),
+    page.waitForEvent('download', { timeout: 25_000 }).catch(() => null),
     page.locator('[data-testid="crash-save"]').click(),
   ]);
   check('Save file downloads a report', !!download && /chromaglass-report-.*\.json$/.test(download.suggestedFilename()), download?.suggestedFilename() ?? 'no download');
@@ -540,7 +541,7 @@ try {
 
   // The corner dot: one click, no sheet, a report in Downloads with the whole ring.
   const [dotFile] = await Promise.all([
-    page.waitForEvent('download', { timeout: 15_000 }).catch(() => null),
+    page.waitForEvent('download', { timeout: 25_000 }).catch(() => null),
     page.locator('[data-testid="quick-report"]').click(),
   ]);
   let dotHistory = -1;
@@ -648,11 +649,12 @@ try {
   // (public/looks/*.webp, 2026-12-25): the darkest, Chemical Garden, has 6.3 % of its pixels over
   // that. (The look on the plate here is the one a first visit opens on, whatever the address asks
   // for, and has no still of its own.) Asked again every three seconds, since the
-  // first frames after a new device are laid before the liquid is. The report gives its picture
-  // two seconds and then goes without (lib/crashLog.ts), and software WebGPU that presents takes
-  // about three to draw one frame in a cloud session, so there the answer was null every time
-  // (measured 2026-12-25: fourteen reports over 108 s of a healthy plate, no picture in any).
-  // Thirty seconds without one is taken as a bench that has none to give.
+  // first frames after a new device are laid before the liquid is. The report gave its picture
+  // two seconds and then went without, and software WebGPU that presents takes about three to
+  // draw one frame in a cloud session, so there the answer was null every time (measured
+  // 2026-12-25: fourteen reports over 108 s of a healthy plate, no picture in any). It waits
+  // twenty now (FRAME_PATIENCE_MS, lib/crashLog.ts, 55-20g). No ask is begun after thirty
+  // seconds without one, two asks at the least, and that is taken as a bench with none to give.
   let litShare = 0; // of the last picture opened
   const painted = async (p, ms = 90_000) => {
     litShare = 0;
@@ -686,8 +688,8 @@ try {
   // with no picture to give skips it by name rather than passing it.
   const paintedLine = async (p, name, came) => {
     const picture = came ? await painted(p) : false;
-    if (picture === null && process.platform !== 'darwin') skip(name, 'this bench\'s report carries no picture: its frame is not read back inside the report\'s two seconds');
-    else check(name, picture === true, picture === true ? `the report's frame is painted, ${(litShare * 100).toFixed(0)} % of it lit` : picture === null ? 'the report carried no picture in 30 s' : `no painted frame with light in it in 90 s (the last ${(litShare * 100).toFixed(1)} % lit)`);
+    if (picture === null && process.platform !== 'darwin') skip(name, 'this bench\'s report carries no picture: its frame is not read back inside the report\'s patience');
+    else check(name, picture === true, picture === true ? `the report's frame is painted, ${(litShare * 100).toFixed(0)} % of it lit` : picture === null ? 'no report carried a picture, asked for 30 s and more' : `no painted frame with light in it in 90 s (the last ${(litShare * 100).toFixed(1)} % lit)`);
   };
   // Where presenting was asked for (the Mac; software WebGPU with PW_PRESENT), a load that never
   // draws is a failure, not a reason to skip: a skip there would be green on the one bench that

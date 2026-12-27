@@ -7,6 +7,7 @@ import type { SectionCtx } from './props';
 import { COVER_FULL_ML, COVER_GLASS_G } from '../../lib/cover';
 import { clearFilmGroundNote } from '../../lib/controlHelp';
 import { DEFAULT_SETTINGS } from '../../types';
+import { settingDisabledReason } from '../../lib/settingGate';
 
 /*
   Chemistry: the liquid itself. The squish plate, oil and soap, the ferrofluid and
@@ -423,6 +424,40 @@ export const OilSection = ({ c }: { c: SectionCtx }) => {
             />
           </div>
         )}
+        {/*
+          The film as a spiral galaxy (PLAN 59-60): how firmly it is held as two
+          arms, and the two strikes the music gives it, which a hand can too.
+        */}
+        <Slider
+          label="Film Arms"
+          value={settings.clearFilmArms ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ clearFilmArms: v })}
+          settingKey="clearFilmArms"
+          disabled={settingDisabledReason('clearFilmArms', settings)}
+        />
+        <Slider
+          label="Film Pulse"
+          value={settings.clearFilmPulse ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ clearFilmPulse: v })}
+          settingKey="clearFilmPulse"
+          disabled={settingDisabledReason('clearFilmPulse', settings)}
+        />
+        <Slider
+          label="Film Stars"
+          value={settings.clearFilmStars ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ clearFilmStars: v })}
+          settingKey="clearFilmStars"
+          disabled={settingDisabledReason('clearFilmStars', settings)}
+        />
         <Slider
           label="Hold Apart"
           value={settings.holdApart ?? 0}

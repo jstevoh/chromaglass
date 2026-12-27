@@ -20,7 +20,7 @@ the component.
   while a film plays, and its `n` (frames put in it) is what tells a draw a new frame came (PLAN 13-native-6b-3c).
   `PlateRenderer.carry` (optional) is every layer's carries as one `CarryReading` for the governor (PLAN 53-2). `FrameView.shutters` (optional) carries the projectors' shutter vanes from the stage clocks (PLAN 51a), `FrameView.lamps` (optional) each projector's filament state (PLAN 51a-5), and `FrameView.rack` each projector's focus dissolve share (PLAN 51c).
 - `filmExposure.ts`: `filmLevels` (the plate's film level and near-peak from the CPU's dye, every third cell) and `filmGainOf`, the Exposure's and the macro close-up's reading, moved from `engine/frame/macro.ts` so the lab reads the same (`npm run gelpool`, PLAN 12-tv-loops-5n-e); `FilmLevels`.
-- `constants.ts`: `GRID_SIZE`, `GRID_SCALE`, the macro zoom (`macroZoomOf`, the Macro Zoom alone since PLAN QA-32c: `macroMode` no longer floors it at 4x; `MACRO_PRESET_ZOOM`, what a flag-only saved look or stage is given), Turing's rates, the currents.
+- `constants.ts`: `GRID_SIZE`, `GRID_SCALE`, the macro zoom (`macroZoomOf`, the Macro Zoom alone since PLAN QA-32c: `macroMode` no longer floors it at 4x; `MACRO_PRESET_ZOOM`, what a flag-only saved look or stage is given), Turing's rates, the currents; `dishSpreadOf`, how far apart the dishes are drawn, from the corded settings (PLAN 50d-5e-1e).
 
 ## Contracts
 
@@ -78,6 +78,8 @@ the component.
 - `lookAir.ts`: the air a look lays by itself, for the kick, Evolve and the stills: `airRoom(field, amount, fizz)` (is there room for more; bubbles the liquid let go take none while Fizz is up), `layLookAir(field, dice, x, y, asked, spread, amount)` (lays it, no larger than a ball that fits the gap there), and what they are made of, `airCount`, `airOpen`, `largestAir`, `halfGapCells`, `QUIET_AIR` (PLAN 33q-6). Air put down by hand does not go through it.
 - `sloshStep.ts`: `stepPlateSlosh` and `DishKick`: steps the tilted slosh dish and glass cover rock into reusable scratches for `FluidSimulation.stepSlosh` (PLAN 53-13-2).
 - `ringsLay.ts`: the Rings tool's lay (PLAN 56-1a; on hold since 56-1k, when `layRing` lays nothing): `layRing` (a vortex pair through `lib/vortexPair.ts` into the velocity deltas, and the bottle's dye as its slug), `ringShape`, `ringDue` (a held hand's cadence), `RING_B`, `RING_CORE`, `RING_SPEED`, `RINGS_EVERY`. Called from `engine/frame/stepHands.ts` and the visualizer's `performGesture`.
+- `areaLays.ts`: `layBesideAreas`, the dye a few looks lay round their areas (Cell Bloom's and Red Cabbage's rings, Galaxy's three), for `layLook`.
+- `clearFilm.ts`: `clearFilmStep`, the clear film's dials onto the step (PLAN 59-60).
 - `vortexRingsLayer.ts`: the Vortex Rings look's layer (PLAN 56-1b): `VortexRingsLayer` (`fire`, `fade`, `step(seconds, settings, fire, kick, bass01)` through a `RingsPhase` of idle, run and after, `paint(sink, seconds, settings)` the cores' crossings and the dye near the sheet into a `DyeSink`, `segments(out, settings)` for the GPU's ring pass), `RingsLayerSettings`, `nuOfEdge` (Edge as the water's viscosity, Re 316 to 100,000), `TIME_RATE`, `MAX_G_DT`, `PLATE_PER_UNIT`, `hueRgb`. Run from `engine/frame/stepRings.ts`.
 - `tools.ts`: `HandTool` (every tool a hand can hold, the one list since 56-1a), the hands' settle and hold, the bottles' laying and reach (`layBottle`, `areaSink`), remote held-pad tracking (`recordRemoteHold`, `syncBoilHolds`), `kickCenter` (`stirAlongMove` retired in PLAN 15g-9).
 

@@ -106,7 +106,7 @@ that stood here is what it grew from. In short:
 | page → engine | `command` (the handle's acts, one `op` each, the counters included), `ask` (the handle's questions, by id), `render` (a song render: `begin` with the page's `seed`, a `step` with that frame's sound, `settle`, `end`; each answered by its id, a frame as a transferred `VideoFrame`) | 10, or on an act |
 | ear → engine | `ear` (the bands and the reading, on the ear's own port; from the Mac ear an optional `heard`, when the tap heard it, PLAN 54i-13a) | 60 |
 | page → engine | `tempo` (on a change), `scene` (the room's or the film's reading), `picture` (by reference: a transferred bitmap in a worker, an IOSurface id on the Mac, base64 pixels for the mark and a poured still where the thread takes no bitmap, PLAN 37x-12e, 13-native-6c-4) | 2, 20, 30 |
-| engine → page | `ready`, `shot` (each frame: the closeup camera, the layers' turns), `status`, `phase`, `event` (the component's callbacks), `answer`, `fault`, `clockReply` | `shot` 120, the rest 10 or on an act |
+| engine → page | `ready`, `shot` (each frame: the closeup camera, the dishes' spread as drawn, the layers' turns), `status`, `phase`, `event` (the component's callbacks), `answer`, `fault`, `clockReply` | `shot` 120, the rest 10 or on an act |
 
 The rules it keeps, each written at length in `messages.ts`:
 
@@ -616,7 +616,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   polling coarse phase readbacks through `readPhaseAsync` a few times a second, locating
   the drop with `ferroDropAt`, easing between reads and passing `drop`), the shot pulled to the middle
   over the travel in; then the film's exposure from the plate's density histogram, held
-  under the patch in view and slewed. `MacroView` (`macroOn`, `macroAmount`, `shot`) is one
+  under the patch in view and slewed. The shot carries `dishSpread` as this frame draws it, cords
+  in, which every hand is placed by (50d-5e-1e). `MacroView` (`macroOn`, `macroAmount`, `shot`) is one
   object made once and refilled. 12 KB.
 - `frame/present.ts`: `makePresent(refs)` (`PresentRefs`, the steps', clocks', debug
   report's, start's and pointer's ref shapes picked, plus the canvas and `gpu`) returns

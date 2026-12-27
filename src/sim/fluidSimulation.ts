@@ -44,6 +44,8 @@ import { SheetGapSync } from './sheetGapSync';
 import { GlassPress } from '../lib/glassPress';
 import { PopPiles, type PopSource } from '../lib/bubbleClose';
 import { layGaps } from './gapLays';
+import { layBesideAreas } from './areaLays';
+import { clearFilmStep } from './clearFilm';
 import { layKick } from './kickLay';
 import { thinNow, stepped, gapLaw } from './thinGapNow';
 import { oilFilms } from './oilFilms';
@@ -924,9 +926,9 @@ export class FluidSimulation {
     this.vy[index] += amountY;
   }
 
-  /** A video pour's frame to the solver's own passes (PLAN 14ab-2), held there for the next flush; false when it has none (lib/videoFlow.ts). */
+  /** Video frame to solver passes (PLAN 14ab-2), held for next flush; false if none (lib/videoFlow.ts). */
   pourVideoFrame(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean, dt = 1 / 60): boolean {
-    if (!this.gpu?.pourVideo?.(src, fresh, dt)) return false;
+    if (!this.gpu?.pourVideo?.(src, fresh, dt, this.plateAngle)) return false;
     return (this.foldDue = true);
   }
 
@@ -1104,40 +1106,7 @@ export class FluidSimulation {
     const areas = plateAreas(presetId, look);
     if (areas && !OWN_SEED_AREAS.has(presetId)) {
       this.layAreas(areas, col);
-      if (presetId === 'cell-bloom') {
-        for (const [ringR, count, rad, amt] of [
-          [0.22, 8, 15, 1.4],
-          [0.34, 10, 16, 1.8],
-        ] as const) {
-          for (let i = 0; i < count; i++) {
-            const a = (i / count) * Math.PI * 2 + ringR;
-            const c = col(i);
-            this.splatBlob(
-              cx + Math.cos(a) * S * ringR,
-              cy + Math.sin(a) * S * ringR,
-              rad,
-              amt,
-              c.r,
-              c.g,
-              c.b,
-            );
-          }
-        }
-      } else if (presetId === 'red-cabbage') {
-        // Additional anthocyanin pH zones (violet neutral, teal-green and gold
-        // base) around the two acid/base wells so the dish holds >=3 hues at luma <=0.50 (PLAN 28i-2).
-        const rings: [number, number, number, number][] = [
-          [0.32, 0.68, 15, 2],
-          [0.68, 0.32, 15, 3],
-          [0.50, 0.50, 14, 0],
-          [0.22, 0.32, 13, 1],
-          [0.78, 0.68, 13, 2],
-        ];
-        for (const [fx, fy, rad, ci] of rings) {
-          const c = col(ci);
-          this.splatBlob(fx * S, fy * S, rad, 2.3, c.r, c.g, c.b);
-        }
-      }
+      layBesideAreas(presetId, S, col, (x, y, rad, amt, r, g, b) => this.splatBlob(x, y, rad, amt, r, g, b));
       this.seedMean = Math.max(0, dishSum() - beforeMean);
       this.seedBudget = seedBudgetOf(look);
       return harmony;
@@ -2667,8 +2636,7 @@ export class FluidSimulation {
     oilFilms(p, settings.oilTension, settings.oilBodies, settings.filmHold, settings.meniscus, settings.foamCoarsen, settings.filmStick, settings.filmPop);
     p.surfactantFlow = c01(settings.surfactantFlow); p.soapBreakdown = c01(settings.soapBreakdown);
     p.alcoholBurst = settings.alcoholBurst;
-    // The front plate only (solverTypes.ts says why).
-    p.clearFilm = this.layerIndex === 0 ? c01(settings.clearFilm) : 0;
+    clearFilmStep(p, settings, this.layerIndex === 0);
     p.solutalBuoyancy = c01(settings.solutalBuoyancy, 2);
     p.plateUpright = c01(settings.plateUpright);
     this.downhill(settings.tiltDirection ?? 180, p);

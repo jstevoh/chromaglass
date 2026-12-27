@@ -84,7 +84,7 @@ const past = laid.filter((l) => l.air > BEFORE).map((l) => l.id);
 check('3b. one look is made of air, and no other lays more than that', past.join() === MADE_OF_AIR, past.join(', ') || 'none');
 
 {
-  const galaxy = PRESETS.find((p) => p.id === 'galaxy');
+  const galaxy = PRESETS.find((p) => p.id === 'spiral-galaxy');
   check('4. the dial is still there for a look without air', targetLook(full, galaxy.settings).bubbles === 0
     && PIN_RANGE.has('bubbles') && DEFAULT_RECIPE.includes('bubbles'),
     `Galaxy lays ${targetLook(full, galaxy.settings).bubbles}; Bubbles pinnable ${PIN_RANGE.has('bubbles')}, on the Recipe ${DEFAULT_RECIPE.includes('bubbles')}`);
