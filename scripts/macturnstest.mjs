@@ -226,11 +226,13 @@ try {
     async () => {
       // A lock's start is written in whole seconds, so a running job may read as
       // a second older than it is: nothing beside ten minutes, but the made-up
-      // turn has to be longer than one short job and that second.
-      const l = line('limit', { CG_TURN_SEC: '3.4' });
+      // turn has to be longer than one short job and that second, with room for a
+      // busy machine's starts between them: jobs of 1.8 s in a turn of 3.4 left
+      // 0.6 s for those, and a loaded runner took it (S1 then L2). Now 1.4 s.
+      const l = line('limit', { CG_TURN_SEC: '5.4' });
       await l.holder('L1', [1500]);
       await l.waiter('L2', [50]);
-      for (const s of ['S1', 'S2', 'S3', 'S4']) await l.waiter(s, [s < 'S3' ? 1800 : 50], short);
+      for (const s of ['S1', 'S2', 'S3', 'S4']) await l.waiter(s, [s < 'S3' ? 3000 : 50], short);
       await l.all();
       ok(l.order() === 'L1 S1 S2 L2 S3 S4' && l.clashes() === 0, 'a turn ends at its limit: the long job goes, then the short ones left', l.order());
     },
