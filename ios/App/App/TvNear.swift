@@ -49,7 +49,11 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
     private var receiveBuffer = Data()
 
     @objc func find(_ call: CAPPluginCall) {
-        queue.async {
+        queue.async { [weak self] in
+            guard let self else {
+                call.reject("Plugin unavailable.")
+                return
+            }
             self.browser?.cancel()
             self.browser = nil
             let browser = NWBrowser(
@@ -83,7 +87,11 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("Missing TV id.")
             return
         }
-        queue.async {
+        queue.async { [weak self] in
+            guard let self else {
+                call.reject("Plugin unavailable.")
+                return
+            }
             guard let result = self.resultsById[id] else {
                 call.reject("That TV is no longer on this Wi-Fi.")
                 return
