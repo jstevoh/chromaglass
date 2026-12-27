@@ -9937,7 +9937,7 @@
     {
       "name": "The liquid's motion reads what the liquid does",
       "shard": "lab",
-      "run": "npm run flowfeed -- --owed=motion,layers,osc,door",
+      "run": "npm run flowfeed",
       "minutes": 0.6,
       "timeout": 5,
       "env": {

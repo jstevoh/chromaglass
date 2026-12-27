@@ -217,7 +217,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   are made in plain Node, wired to the state they were handed.
 - `acts.ts` (50d-5d-1): `makeActs(state, inbox, plate, page)`, the handle's acts (the component's
   `useImperativeHandle`, about 400 lines moved word for word: Go, the palette and its lock, the
-  layers' report, Undo's snapshot and restore, themes, the back plate, the stage), made once by
+  layers' report, the plates' combined motion report (`motionReport`, reading each layer's existing `ReadGate` mirror via `motionFromGrid`, fill-weighted or equal when empty, PLAN 61a-4), Undo's snapshot and restore, themes, the back plate, the stage), made once by
   the host and given as its handle. `ActsPage`: the page's two parts (`emit`, `film`; the
   stage's flag goes out as a `staged` event and the sound is the inbox's, 50d-5d-2); the film's six acts make a `<video>` and open captures, so they are
   the page's (`components/plateFilm.ts` `pageFilm(boxes)`, over the film's two boxes, `FilmBoxes`;
@@ -226,7 +226,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   13-native-6b-14i-2, `npm run metalpage` line 17b) and pass through. `npm run enginestate`
   makes them in plain Node and holds that each writes the state it was made from.
 - `handle.ts` (50d-5d-1, was `components/visualizerHandle.ts`): `LiquidVisualizerHandle`, what the
-  app may ask of the plate, `PlateSnapshot`, and `FilmActs` (the film's six, the page's).
+  app may ask of the plate (with `motionReport` since PLAN 61a-4), `PlateSnapshot`, and `FilmActs` (the film's six, the page's).
   `components/LiquidVisualizer.tsx` re-exports the first two, so no importer changed.
   `governor()` answers a `GovernorReading` (the governor's numbers, below), not the object,
   since 50d-5e-3b: the desk reads the same fields off either plate.
