@@ -18,6 +18,7 @@
 import type { RemoteMessage } from '../lib/remoteProtocol';
 import type { Wall } from '../addons/wall';
 import { ADDONS_MAX, endWords, seedOf, type AddonEnd } from '../addons/words';
+import { registerAddonsDoor } from './addonsDoor.ts';
 
 export type AddonAsk = {
   /** Its own short name, small letters, digits and dashes: what the server and its seed know it by. */
@@ -26,6 +27,10 @@ export type AddonAsk = {
   name: string;
   source: string;
   dials?: Record<string, number>;
+  /** Optional explicit seed (e.g. `seedOf(made.id)`) so a shorter server id keeps the file's own luck. */
+  seed?: number;
+  /** Each declared dial's `[min, max]`, so live dial moves stay inside the file's own dials and ends. */
+  dialBounds?: Record<string, readonly [number, number]>;
 };
 export type AddonNow = { id: string; name: string; state: 'starting' | 'on' | 'ended'; reason?: AddonEnd; words?: string };
 /** What the show server says of them. */
@@ -79,11 +84,23 @@ async function raise(h: Held): Promise<void> {
   // Turned off while it was being fetched.
   if (!live(h) || h.wall) return;
   h.wall = raiseWall({
-    source: h.ask.source, seed: seedOf(h.ask.id), dials: h.ask.dials,
+    source: h.ask.source, seed: h.ask.seed ?? seedOf(h.ask.id), dials: h.ask.dials, dialBounds: h.ask.dialBounds,
     say: (say) => link?.({ type: 'addon-say', addon: h.ask.id, say }),
     up: () => { h.now = { ...h.now, state: 'on' }; tell(); },
     ended: (reason, detail) => over(h, reason, endWords(reason, detail)),
   });
+}
+
+/** Update declared dials on a live or starting add-on without restarting its worker. */
+export function setAddonDials(id: string, patch: Record<string, number>): void {
+  const h = held.get(id);
+  if (!live(h)) return;
+  const next = new Map<string, number>(Object.entries(h.ask.dials ?? {}));
+  for (const [k, v] of Object.entries(patch)) {
+    if (typeof v === 'number' && Number.isFinite(v)) next.set(k, v);
+  }
+  h.ask = { ...h.ask, dials: Object.fromEntries(next) };
+  h.wall?.dials(patch);
 }
 
 export function addonOff(id: string): void { const h = held.get(id); if (h) over(h, 'off'); }
@@ -112,6 +129,17 @@ export function setAddonsLink(send: ((m: RemoteMessage) => void) | null): void {
   link = send;
   if (!send) for (const h of [...held.values()]) over(h, 'link', undefined, true);
 }
+
+// Let addonShelf.ts reach these doors without pulling wall.ts's `.wasm?url` import into SSR bundles.
+registerAddonsDoor({
+  on: addonOn,
+  off: addonOff,
+  allOff: addonsOff,
+  setDials: setAddonDials,
+  now: addonsNow,
+  running: addonsRunning,
+  subscribe: subscribeAddons,
+});
 
 // `npm run addons` turns them on from here until there is a panel to press (61c-2). With `?debug` only, as the plate's other back doors.
 if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('debug')) {

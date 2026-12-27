@@ -159,6 +159,7 @@ export const LEFT_OUT: Readonly<Record<string, string>> = {
   'chromaglass-crashlog': 'this machine\'s crashes',
   'chromaglass-crash-seen': 'this machine\'s crashes',
   'chromaglass-governor-steps': 'measured GPU step costs per machine and solver build',
+  'chromaglass-addons': 'third-party add-on scripts stay on the machine they were added to, and are never carried inside a show backup file',
 };
 
 export interface KeyStore {

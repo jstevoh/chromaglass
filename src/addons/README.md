@@ -31,9 +31,9 @@ holey array (`new Array(100)` with nothing set) slipped past the "every one is t
 
 - `limits.ts`: every number of it, with why it is that number.
 - `words.ts`: `AddonEnd` (why one ended), `endWords(reason, detail)` (the same, for the performer to read), `ADDONS_MAX`, `seedOf(id)`. Apart from the rest because the app's first file needs only this, and a show with no add-on loads nothing else here.
-- `sandbox.ts`: `createSandbox({ engine, seed, dials, now, clock })` gives a `Sandbox`: `start(text)`, `tick(json)`, `beat(json)`, `answer(json)`, each a `SandboxTurn` (`out`, what it sent; `end`, a `SandboxEnd` once it is over). Nothing of a browser in it, so it runs in Node as it does in the app: 61c-4's `kit try` uses this.
-- `addonWorker.ts`: the worker (`AddonBoot`, `AddonTurn`, `AddonReply`, its messages). Its name is how the show server knows which file to put the rule on.
-- `wall.ts`: `raiseWall(WallOptions)` gives a `Wall`: `feed`, `beat`, `answer`, `stop`. One question at a time and always the newest report, so a slow script hears less and holds nobody up.
+- `sandbox.ts`: `createSandbox({ engine, seed, dials, dialBounds, now, clock })` gives a `Sandbox`: `start(text)`, `tick(json)`, `beat(json)`, `answer(json)`, `dials(json)` (live dial updates held to declared keys and `[min, max]` behind private getters), each a `SandboxTurn` (`out`, what it sent; `end`, a `SandboxEnd` once it is over). Nothing of a browser in it, so it runs in Node as it does in the app: 61c-4's `kit try` uses this.
+- `addonWorker.ts`: the worker (`AddonBoot` with optional `dialBounds`, `AddonTurn` including `dials`, `AddonReply`, its messages). Its name is how the show server knows which file to put the rule on.
+- `wall.ts`: `raiseWall(WallOptions)` gives a `Wall`: `feed`, `beat`, `answer`, `dials`, `stop`. One question at a time and always the newest report (and coalesced dial updates ahead of turns), so a slow script hears less and holds nobody up.
 
 Which are on is `src/app/addonsNow.ts`, which imports `wall.ts` only when the first is turned on.
 
