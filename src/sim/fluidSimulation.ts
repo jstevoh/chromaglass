@@ -371,7 +371,7 @@ export class FluidSimulation {
   /** Gusts and what is planted in them (windField.ts), made when first asked for. */
   private windy: WindField | null = null;
   private planted = '';
-  /** Fresh strokes as it plays (brushwork.ts), of the look's own dyes. */
+  /** Strokes as it plays (brushwork.ts), of the look's own dyes. */
   private painter: Brushwork | null = null;
   private paints: { col: (i: number) => { r: number; g: number; b: number }; count: number } | null = null;
   /** A remote hand's breath, held between messages (lib/breath.ts). */
@@ -2189,10 +2189,10 @@ export class FluidSimulation {
     this.stepIndex++;
     if (this.breath && breatheHeld(this.held, this.breath, this.size, this.dtSeconds, this.airsFilm(), this.rows, this.airDents) > 0) this.breathLaid = true;
     this.liftStep();
-    const wind = settings.wind ?? 0, flutter = settings.windFlutter ?? 0, brushwork = settings.brushwork ?? 0;
-    if (this.thinGap && (this.windy?.swinging || WindField.on(wind, flutter))) {
+    const wind = settings.wind ?? 0, beat = settings.windFlutter ?? 0, brushwork = settings.brushwork ?? 0;
+    if (this.thinGap && (this.windy?.swinging || WindField.on(wind, beat))) {
       this.hands ??= new Float32Array(GRID_AREA * 4); this.breath ??= new Float32Array(GRID_AREA * 4);
-      (this.windy ??= new WindField(this.size)).step(this.planted, wind, flutter, this.dtSeconds, this.breath, this.hands, this.rows);
+      (this.windy ??= new WindField(this.size)).step(this.planted, wind, beat, this.dtSeconds, this.breath, this.hands, this.rows);
       this.handsLaid = this.breathLaid = true;
     }
     if (this.gpu && this.paints && (this.painter || brushwork > 0.001)) {
