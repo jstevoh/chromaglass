@@ -1,3 +1,4 @@
+import AVFoundation
 import Capacitor
 import Foundation
 import Network
@@ -7,11 +8,20 @@ import UIKit
  Native half of the TV-ear home-network link (`src/lib/tvNear.ts`,
  `docs/near.md` in the TV ear kit).
 
- The plugin decides nothing about the protocol: it only browses Bonjour for
- `_chromaglass-tv._tcp`, opens one `NWConnection` over TCP (`TCP_NODELAY`)
- and one over UDP to the same resolved home host and port, splits incoming
- TCP bytes on `\n` (closing past 4096 bytes), sends lines and 12-byte
- datagrams, and toggles `UIApplication.shared.isIdleTimerDisabled`.
+ The plugin browses Bonjour for `_chromaglass-tv._tcp`, opens one
+ `NWConnection` over TCP (`TCP_NODELAY`) and one over UDP to the same resolved
+ home host and port, splits incoming TCP bytes on `\n` (closing past 4096
+ bytes), sends lines and 12-byte datagrams, and clears
+ `UIApplication.shared.isIdleTimerDisabled` when asked.
+
+ While listening for a TV, it also owns the recording `AVAudioSession`
+ (`.record`, mode `.measurement`, no voice processing) and an `AVAudioEngine`
+ tap feeding `TvEar` and `TvMeasureSender` in Swift. That lets listening carry
+ on after the phone locks without waiting on web-view timers: this plugin sends
+ the 12-byte UDP measures and the 5 s `{"still":1}` keepalive itself, stops
+ and releases the microphone on Stop, on `replaced`, after 15 s of TV silence,
+ or when a call or another app interrupts the audio session, and reports levels
+ to the page roughly ten times a second.
 
  It connects only to services discovered by the active browse, and refuses
  any resolved endpoint outside the home-network address ranges.
@@ -27,14 +37,25 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "say", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "measure", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "awake", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "unlink", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "unlink", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "listen", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stopListening", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "listeningState", returnType: CAPPluginReturnPromise)
     ]
 
     private static let serviceType = "_chromaglass-tv._tcp"
     private static let maxLineBytes = 4096
     private static let measurePacketBytes = 12
+    private static let tokenBytes = 4
     private static let connectTimeoutSeconds: TimeInterval = 8
     private static let browseRetrySeconds: TimeInterval = 2
+    private static let stillMs: UInt64 = 5_000
+    private static let quietMs: UInt64 = 15_000
+    private static let heartbeatIntervalMs = 500
+    private static let tapBufferFrames: AVAudioFrameCount = 1024
+    private static let measuresPerSecond = 60.0
+    private static let levelEveryMeasures = 6   // ~10 Hz across the bridge
+    private static let packetEveryMeasures = 2  // 30 Hz over UDP
 
     private let queue = DispatchQueue(label: "app.chromaglass.tvnear")
     private var browser: NWBrowser?
@@ -54,21 +75,55 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
     private let awakeLock = NSLock()
     private var awakeHeld = false
 
+    // Native listening state; accessed only on `queue`.
+    private var listenGeneration: UInt64 = 0
+    private var listenActive = false
+    private var lastStopReason: String?
+    private var listenToken: [UInt8] = []
+    private var audioEngine: AVAudioEngine?
+    private var ear: TvEar?
+    private var sender: TvMeasureSender?
+    private var sampleCursor = 0.0
+    private var nextMeasureAt = 0.0
+    private var samplesPerMeasure = 800.0
+    private var measureCount = 0
+    private var meterPeak = TvEarReading.zero
+    private var lastHeardMs: UInt64 = 0
+    private var lastSaidMs: UInt64 = 0
+    private var heartbeatTimer: DispatchSourceTimer?
+    private var interruptionObserver: NSObjectProtocol?
+    private var resetObserver: NSObjectProtocol?
+    private var routeObserver: NSObjectProtocol?
+
     deinit {
-        // Release browse, link and screen-awake state if the plugin goes away
-        // without the page calling stopFinding, unlink or awake(false).
+        // Release browse, link, audio capture and screen-awake state if the
+        // plugin goes away without the page calling stopFinding, stopListening,
+        // unlink or awake(false).
         let oldBrowser = browser
         let oldRetry = retryWorkItem
         let oldTcp = tcp
         let oldUdp = udp
         let oldPending = pendingLinkCall
+        let oldTimer = heartbeatTimer
+        let oldEngine = audioEngine
+        let oldInterruption = interruptionObserver
+        let oldReset = resetObserver
+        let oldRoute = routeObserver
+        let wasListening = listenActive
         let clearAwake = takeAwakeHeld()
         browser = nil
         retryWorkItem = nil
         tcp = nil
         udp = nil
         pendingLinkCall = nil
+        heartbeatTimer = nil
+        audioEngine = nil
+        interruptionObserver = nil
+        resetObserver = nil
+        routeObserver = nil
+        listenActive = false
         oldRetry?.cancel()
+        oldTimer?.cancel()
         oldBrowser?.stateUpdateHandler = nil
         oldBrowser?.browseResultsChangedHandler = nil
         oldBrowser?.cancel()
@@ -76,6 +131,17 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
         oldTcp?.cancel()
         oldUdp?.cancel()
         oldPending?.reject("Link cancelled.")
+        if let oldInterruption { NotificationCenter.default.removeObserver(oldInterruption) }
+        if let oldReset { NotificationCenter.default.removeObserver(oldReset) }
+        if let oldRoute { NotificationCenter.default.removeObserver(oldRoute) }
+        if let oldEngine {
+            oldEngine.inputNode.removeTap(onBus: 0)
+            oldEngine.stop()
+            oldEngine.reset()
+        }
+        if wasListening {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
         if clearAwake {
             DispatchQueue.main.async {
                 UIApplication.shared.isIdleTimerDisabled = false
@@ -85,10 +151,11 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc override public func removeAllListeners(_ call: CAPPluginCall?) {
         // CapacitorBridge.reset() calls removeAllListeners with nil when the
-        // page reloads or navigates away; tear down browse, link and wake lock.
+        // page reloads or navigates away; tear down browse, link, audio and wake lock.
         queue.async { [weak self] in
             guard let self else { return }
             self.stopBrowserLocked()
+            self.stopListeningLocked(reason: nil, emit: false)
             self.teardownLocked(emitClosedWhy: nil)
         }
         clearAwakeIfHeld()
@@ -185,6 +252,7 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.reject("That TV is no longer on this Wi-Fi.")
                 return
             }
+            self.stopListeningLocked(reason: nil, emit: false)
             self.teardownLocked(emitClosedWhy: nil)
             self.generation &+= 1
             let myGen = self.generation
@@ -241,6 +309,7 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.reject("Not linked to a TV.")
                 return
             }
+            self.lastSaidMs = Self.monotonicMs()
             conn.send(content: payload, completion: .contentProcessed { error in
                 if let error {
                     call.reject(error.localizedDescription)
@@ -276,6 +345,99 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
                 udp.send(content: data, completion: .contentProcessed { _ in })
             }
             call.resolve()
+        }
+    }
+
+    @objc func listen(_ call: CAPPluginCall) {
+        guard let tokenHex = call.getString("token"), let token = Self.parseTokenHex(tokenHex) else {
+            call.reject("not-linked")
+            return
+        }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else {
+                call.reject("mic-busy")
+                return
+            }
+            // Capture starts only from a tap while the app is open on screen.
+            guard UIApplication.shared.applicationState == .active else {
+                call.reject("not-foreground")
+                return
+            }
+            // Ensure the screen is free to lock while listening natively.
+            self.setAwakeHeld(false)
+            UIApplication.shared.isIdleTimerDisabled = false
+
+            self.queue.async { [weak self] in
+                guard let self else {
+                    call.reject("mic-busy")
+                    return
+                }
+                guard self.linkReady, self.tcp != nil, self.udp != nil else {
+                    call.reject("not-linked")
+                    return
+                }
+                self.listenGeneration &+= 1
+                let myListenGen = self.listenGeneration
+                self.stopListeningLocked(reason: nil, emit: false, bumpGeneration: false)
+
+                AVAudioApplication.requestRecordPermission { [weak self] granted in
+                    guard let self else { return }
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self else { return }
+                        let isActive = UIApplication.shared.applicationState == .active
+                        self.queue.async { [weak self] in
+                            guard let self else { return }
+                            guard self.listenGeneration == myListenGen else {
+                                call.reject("stopped")
+                                return
+                            }
+                            guard granted else {
+                                call.reject("mic-refused")
+                                return
+                            }
+                            guard isActive else {
+                                call.reject("not-foreground")
+                                return
+                            }
+                            guard self.linkReady, self.tcp != nil, self.udp != nil else {
+                                call.reject("not-linked")
+                                return
+                            }
+                            do {
+                                try self.startCaptureLocked(token: token, listenGen: myListenGen)
+                                call.resolve()
+                            } catch let err as ListenStartError {
+                                self.stopListeningLocked(reason: nil, emit: false, bumpGeneration: false)
+                                call.reject(err.code)
+                            } catch {
+                                self.stopListeningLocked(reason: nil, emit: false, bumpGeneration: false)
+                                call.reject("mic-busy")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @objc func stopListening(_ call: CAPPluginCall) {
+        queue.async { [weak self] in
+            self?.stopListeningLocked(reason: "stopped", emit: true)
+            call.resolve()
+        }
+    }
+
+    @objc func listeningState(_ call: CAPPluginCall) {
+        queue.async { [weak self] in
+            guard let self else {
+                call.resolve(["active": false])
+                return
+            }
+            var data: [String: Any] = ["active": self.listenActive]
+            if let reason = self.lastStopReason {
+                data["reason"] = reason
+            }
+            call.resolve(data)
         }
     }
 
@@ -315,8 +477,234 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func unlink(_ call: CAPPluginCall) {
         queue.async {
+            self.stopListeningLocked(reason: nil, emit: false)
             self.teardownLocked(emitClosedWhy: nil)
             call.resolve()
+        }
+    }
+
+    private enum ListenStartError: Error {
+        case code(String)
+        var code: String {
+            switch self {
+            case .code(let value): return value
+            }
+        }
+    }
+
+    private func startCaptureLocked(token: [UInt8], listenGen: UInt64) throws {
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.record, mode: .measurement, options: [])
+            try session.setActive(true, options: [])
+        } catch {
+            throw ListenStartError.code("mic-busy")
+        }
+
+        let engine = AVAudioEngine()
+        let inputNode = engine.inputNode
+        let format = inputNode.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else {
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+            throw ListenStartError.code("no-mic")
+        }
+
+        let ear = TvEar(sampleRate: format.sampleRate)
+        let sender = TvMeasureSender()
+        self.audioEngine = engine
+        self.ear = ear
+        self.sender = sender
+        self.listenToken = token
+        self.sampleCursor = 0
+        self.samplesPerMeasure = format.sampleRate / Self.measuresPerSecond
+        self.nextMeasureAt = self.samplesPerMeasure
+        self.measureCount = 0
+        self.meterPeak = .zero
+        self.lastStopReason = nil
+
+        inputNode.removeTap(onBus: 0)
+        inputNode.installTap(onBus: 0, bufferSize: Self.tapBufferFrames, format: nil) { [weak self] buffer, _ in
+            guard let self else { return }
+            let count = Int(buffer.frameLength)
+            guard count > 0, let channelData = buffer.floatChannelData else { return }
+            let samples = Array(UnsafeBufferPointer(start: channelData[0], count: count))
+            self.queue.async { [weak self] in
+                self?.processSamplesLocked(samples, listenGen: listenGen)
+            }
+        }
+
+        registerAudioObserversLocked(listenGen: listenGen)
+        engine.prepare()
+        do {
+            try engine.start()
+        } catch {
+            throw ListenStartError.code("mic-busy")
+        }
+
+        self.listenActive = true
+        startHeartbeatLocked(listenGen: listenGen)
+        notifyListeners("listening", data: ["active": true])
+    }
+
+    private func processSamplesLocked(_ samples: [Float], listenGen: UInt64) {
+        guard listenActive, listenGeneration == listenGen, let ear, let sender, linkReady else { return }
+        var pos = 0
+        let total = samples.count
+        while pos < total {
+            let remaining = total - pos
+            let needed = Int(ceil(nextMeasureAt - sampleCursor))
+            let take = max(1, min(remaining, needed))
+            samples.withUnsafeBufferPointer { buf in
+                let slice = UnsafeBufferPointer(rebasing: buf[pos..<(pos + take)])
+                ear.push(slice)
+            }
+            pos += take
+            sampleCursor += Double(take)
+            if sampleCursor + 1e-6 >= nextMeasureAt {
+                nextMeasureAt += samplesPerMeasure
+                let m = ear.measure()
+                sender.hear(m)
+                meterPeak.level = m.level
+                meterPeak.bass = m.bass
+                meterPeak.mid = m.mid
+                meterPeak.treble = m.treble
+                if m.hit > meterPeak.hit { meterPeak.hit = m.hit }
+                measureCount += 1
+
+                if measureCount % Self.packetEveryMeasures == 0, let udp, listenToken.count == Self.tokenBytes {
+                    let pkt = sender.packet()
+                    var payload = Data(capacity: Self.measurePacketBytes)
+                    payload.append(contentsOf: listenToken)
+                    payload.append(contentsOf: pkt)
+                    udp.send(content: payload, completion: .contentProcessed { _ in })
+                }
+
+                if measureCount % Self.levelEveryMeasures == 0 {
+                    notifyListeners("level", data: [
+                        "level": meterPeak.level,
+                        "bass": meterPeak.bass,
+                        "mid": meterPeak.mid,
+                        "treble": meterPeak.treble,
+                        "hit": meterPeak.hit
+                    ])
+                    meterPeak.hit = 0
+                }
+            }
+        }
+    }
+
+    private func startHeartbeatLocked(listenGen: UInt64) {
+        heartbeatTimer?.cancel()
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + .milliseconds(Self.heartbeatIntervalMs), repeating: .milliseconds(Self.heartbeatIntervalMs))
+        timer.setEventHandler { [weak self] in
+            guard let self, self.listenActive, self.listenGeneration == listenGen else { return }
+            guard self.linkReady, let tcp = self.tcp else {
+                self.stopListeningLocked(reason: "closed", emit: true)
+                return
+            }
+            let now = Self.monotonicMs()
+            if now >= self.lastHeardMs && now - self.lastHeardMs >= Self.quietMs {
+                self.stopListeningLocked(reason: "gone", emit: true)
+                self.teardownLocked(emitClosedWhy: "quiet-timeout")
+                return
+            }
+            if now >= self.lastSaidMs && now - self.lastSaidMs >= Self.stillMs {
+                self.lastSaidMs = now
+                let keepAlive = Data("{\"still\":1}\n".utf8)
+                tcp.send(content: keepAlive, completion: .contentProcessed { _ in })
+            }
+        }
+        heartbeatTimer = timer
+        timer.resume()
+    }
+
+    private func registerAudioObserversLocked(listenGen: UInt64) {
+        removeAudioObserversLocked()
+        let center = NotificationCenter.default
+        interruptionObserver = center.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: nil
+        ) { [weak self] note in
+            guard let typeValue = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  AVAudioSession.InterruptionType(rawValue: typeValue) == .began else { return }
+            self?.queue.async { [weak self] in
+                guard let self, self.listenActive, self.listenGeneration == listenGen else { return }
+                // Stop and give the session back; never take it back without a new tap.
+                self.stopListeningLocked(reason: "interrupted", emit: true)
+            }
+        }
+        resetObserver = center.addObserver(
+            forName: AVAudioSession.mediaServicesWereResetNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: nil
+        ) { [weak self] _ in
+            self?.queue.async { [weak self] in
+                guard let self, self.listenActive, self.listenGeneration == listenGen else { return }
+                self.stopListeningLocked(reason: "interrupted", emit: true)
+            }
+        }
+        routeObserver = center.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: nil
+        ) { [weak self] note in
+            guard let reasonValue = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                  let reason = AVAudioSession.RouteChangeReason(rawValue: reasonValue) else { return }
+            guard reason == .oldDeviceUnavailable || reason == .categoryChange else { return }
+            self?.queue.async { [weak self] in
+                guard let self, self.listenActive, self.listenGeneration == listenGen else { return }
+                let session = AVAudioSession.sharedInstance()
+                let engineStopped = self.audioEngine?.isRunning != true
+                if engineStopped || session.category != .record {
+                    self.stopListeningLocked(reason: "interrupted", emit: true)
+                }
+            }
+        }
+    }
+
+    private func removeAudioObserversLocked() {
+        let center = NotificationCenter.default
+        if let interruptionObserver { center.removeObserver(interruptionObserver) }
+        if let resetObserver { center.removeObserver(resetObserver) }
+        if let routeObserver { center.removeObserver(routeObserver) }
+        interruptionObserver = nil
+        resetObserver = nil
+        routeObserver = nil
+    }
+
+    private func stopListeningLocked(reason: String?, emit: Bool, bumpGeneration: Bool = true) {
+        if bumpGeneration {
+            listenGeneration &+= 1
+        }
+        let wasActive = listenActive
+        let oldTimer = heartbeatTimer
+        let oldEngine = audioEngine
+        heartbeatTimer = nil
+        audioEngine = nil
+        ear = nil
+        sender = nil
+        listenToken = []
+        listenActive = false
+        meterPeak = .zero
+        if let reason {
+            lastStopReason = reason
+        }
+        removeAudioObserversLocked()
+        oldTimer?.cancel()
+        if let oldEngine {
+            oldEngine.inputNode.removeTap(onBus: 0)
+            oldEngine.stop()
+            oldEngine.reset()
+        }
+        if wasActive || oldEngine != nil {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+        if emit && (wasActive || reason == "stopped") {
+            var data: [String: Any] = ["active": false]
+            if let reason { data["reason"] = reason }
+            notifyListeners("listening", data: data)
         }
     }
 
@@ -371,6 +759,9 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
         udpConn.start(queue: queue)
         udp = udpConn
         linkReady = true
+        let now = Self.monotonicMs()
+        lastHeardMs = now
+        lastSaidMs = now
         pendingLinkCall = nil
         pending.resolve()
         receiveNext(gen: gen, connection: connection)
@@ -383,6 +774,10 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
             teardownLocked(emitClosedWhy: nil)
             pending.reject(why)
         } else {
+            let wasListening = listenActive
+            if wasListening {
+                stopListeningLocked(reason: "closed", emit: true)
+            }
             teardownLocked(emitClosedWhy: why)
         }
     }
@@ -397,23 +792,47 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
                     let restStart = self.receiveBuffer.index(after: lf)
                     self.receiveBuffer = Data(self.receiveBuffer[restStart...])
                     if lineData.count > Self.maxLineBytes {
+                        if self.listenActive {
+                            self.stopListeningLocked(reason: "closed", emit: true)
+                        }
                         self.teardownLocked(emitClosedWhy: "line-too-long")
                         return
                     }
+                    self.lastHeardMs = Self.monotonicMs()
                     if let line = String(data: lineData, encoding: .utf8) {
                         self.notifyListeners("line", data: ["line": line])
+                        if Self.isReplacedLine(lineData) {
+                            // Release the microphone and sockets immediately even if the
+                            // web view is suspended behind a locked screen.
+                            if self.listenActive {
+                                self.stopListeningLocked(reason: "replaced", emit: true)
+                            } else {
+                                self.lastStopReason = "replaced"
+                            }
+                            self.teardownLocked(emitClosedWhy: nil)
+                            return
+                        }
                     }
                 }
                 if self.receiveBuffer.count > Self.maxLineBytes {
+                    if self.listenActive {
+                        self.stopListeningLocked(reason: "closed", emit: true)
+                    }
                     self.teardownLocked(emitClosedWhy: "line-too-long")
                     return
                 }
             }
             if let error {
+                if self.listenActive {
+                    self.stopListeningLocked(reason: "closed", emit: true)
+                }
                 self.teardownLocked(emitClosedWhy: error.localizedDescription)
                 return
             }
             if isComplete {
+                if self.listenActive {
+                    self.stopListeningLocked(reason: "closed", emit: true)
+                }
                 self.teardownLocked(emitClosedWhy: "eof")
                 return
             }
@@ -441,6 +860,31 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
         if let why = emitClosedWhy {
             notifyListeners("closed", data: ["why": why])
         }
+    }
+
+    private static func isReplacedLine(_ data: Data) -> Bool {
+        guard let obj = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] else {
+            return false
+        }
+        return (obj["replaced"] as? Bool) == true
+    }
+
+    private static func parseTokenHex(_ hex: String) -> [UInt8]? {
+        guard hex.utf8.count == tokenBytes * 2 else { return nil }
+        var out = [UInt8]()
+        out.reserveCapacity(tokenBytes)
+        var idx = hex.startIndex
+        for _ in 0..<tokenBytes {
+            let next = hex.index(idx, offsetBy: 2)
+            guard let byte = UInt8(hex[idx..<next], radix: 16) else { return nil }
+            out.append(byte)
+            idx = next
+        }
+        return out
+    }
+
+    private static func monotonicMs() -> UInt64 {
+        return DispatchTime.now().uptimeNanoseconds / 1_000_000
     }
 
     /** Home-network check matching `docs/near.md` and `src/lib/tvNear.ts`. */
