@@ -110,6 +110,9 @@ so is a `description` that is not text.
 The `id` is the add-on's name for good. A newer file with the same `id` takes the older one's place, and
 a set list and a knob go on pointing at it.
 
+A `name` or a `by` made only of letters nobody can see (a zero-width space, say) counts as none, and a dial's
+`name` like that gives way to its key. A dial's `min` and `max` may be any two numbers whose difference is one too.
+
 A file that is broken is refused whole, in a sentence that says what is wrong with it. A file with a
 [`lock`](link.md#who-made-it) is refused as locked before anything else about it is said.
 

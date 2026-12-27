@@ -18,7 +18,7 @@
  * refused.
  */
 
-import { Warnings, openFile, prose, readMade, words, type Made } from './strangerFile.ts';
+import { MADE_CUT, Warnings, openFile, prose, readMade, words, type Made } from './strangerFile.ts';
 
 export const ADDON_FORMAT = 'chromaglass-addon';
 export const ADDON_FORMAT_VERSION = 1;
@@ -69,8 +69,23 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 const finiteNumber = (v: unknown): number | undefined =>
   typeof v === 'number' && Number.isFinite(v) ? v : undefined;
 
-/** Read and validate a single dial entry, using `seen` (a Set, not a plain object) so keys like `constructor` never collide with `Object.prototype`. */
-function readDial(raw: unknown, index: number, seen: Set<string>, warnings: Warnings): AddonDial {
+/**
+ * A line of text a performer can see, or undefined. `words` takes out the letters that do nothing or
+ * turn a line round, and keeps the ones that join letters in real languages and in emoji families, so
+ * a `by` of one zero-width space came through it as a name. Found in review, before anything opened an
+ * add-on: whose program this is was an empty space on the row, and the file had passed for signed. So
+ * here a text made of nothing but blanks counts as no text. Asked of the add-on alone and not put in
+ * `words`: on a look a blank name is untidy, and here it hides who wrote what is about to run.
+ * U+2800 is the braille cell with no dots, which Unicode counts as a picture.
+ */
+const BLANK = /[\p{Default_Ignorable_Code_Point}\p{White_Space}\p{Cc}\u2800]/gu;
+const seen = (v: unknown, most: number): string | undefined => {
+  const line = words(v, most);
+  return line?.replace(BLANK, '') ? line : undefined;
+};
+
+/** Read and validate a single dial entry, using `taken` (a Set, not a plain object) so keys like `constructor` never collide with `Object.prototype`. */
+function readDial(raw: unknown, index: number, taken: Set<string>, warnings: Warnings): AddonDial {
   const num = index + 1;
   if (!isRecord(raw)) {
     throw new Error(`Dial ${num} must be a block with a key, min and max.`);
@@ -79,12 +94,12 @@ function readDial(raw: unknown, index: number, seen: Set<string>, warnings: Warn
   if (key === undefined || !DIAL_KEY_RE.test(key)) {
     throw new Error(`Dial ${num} needs a key starting with a small letter, followed by letters or digits, at most ${ADDON_DIAL_KEY_MOST}.`);
   }
-  if (seen.has(key)) {
+  if (taken.has(key)) {
     throw new Error(`Two dials share the key "${key}".`);
   }
-  seen.add(key);
+  taken.add(key);
 
-  const name = Object.hasOwn(raw, 'name') ? words(raw.name, ADDON_DIAL_NAME_MOST) ?? key : key;
+  const name = Object.hasOwn(raw, 'name') ? seen(raw.name, ADDON_DIAL_NAME_MOST) ?? key : key;
   const label = name === key ? key : `${name} (${key})`;
 
   const min = Object.hasOwn(raw, 'min') ? finiteNumber(raw.min) : undefined;
@@ -97,6 +112,11 @@ function readDial(raw: unknown, index: number, seen: Set<string>, warnings: Warn
   }
   if (min >= max) {
     throw new Error(`Dial ${num} (${label}) must have min smaller than max.`);
+  }
+  // Two ends that are each a number can be further apart than any number: a slider or a knob works out
+  // `min + turn * (max - min)`, and from -1.7e308 to 1.7e308 that is Infinity wherever it is turned.
+  if (!Number.isFinite(max - min)) {
+    throw new Error(`Dial ${num} (${label}) has its min and max too far apart.`);
   }
 
   let value = min;
@@ -175,7 +195,7 @@ function readAddonMade(raw: unknown): AddonMade {
     }
     throw new Error('This add-on’s made id must be 1 to 80 small letters, digits, dots or dashes.');
   }
-  const by = made.by;
+  const by = seen(made.by, MADE_CUT.by);
   if (!by) {
     throw new Error('This add-on’s made block needs to say who made it (by).');
   }
@@ -211,7 +231,7 @@ export function readAddonFile(text: string): AddonFileResult {
     }
   }
 
-  const name = Object.hasOwn(raw, 'name') ? words(raw.name, ADDON_NAME_MOST) : undefined;
+  const name = Object.hasOwn(raw, 'name') ? seen(raw.name, ADDON_NAME_MOST) : undefined;
   if (!name) {
     throw new Error('This add-on needs a name.');
   }
@@ -226,9 +246,9 @@ export function readAddonFile(text: string): AddonFileResult {
     if (raw.dials.length > ADDON_DIALS_MOST) {
       throw new Error('This add-on may have at most eight dials.');
     }
-    const seen = new Set<string>();
+    const taken = new Set<string>();
     for (let i = 0; i < raw.dials.length; i++) {
-      dials.push(readDial(raw.dials[i], i, seen, warnings));
+      dials.push(readDial(raw.dials[i], i, taken, warnings));
     }
   }
 
