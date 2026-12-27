@@ -32,13 +32,13 @@ ends of its own to print.
 ## Found
 - **61b-9** (S, new, idea): the app says nothing of its own when it opens a file and leaves something out.
   The command will know; the app could say the same lines. 61b-7 does it for a sequence.
-- The app keeps the first eight colours, eight liquids, six ways of pouring and 32 cords of a look and drops
-  the rest without a word. No document says so; the check asks for it on the page.
 
 ## Notes
 - **61b-2**: check written, `npm run filecheck -- --owed=schema,page,checker,examples`; it takes out
   `schema`, `page` and `checker`. The schemas have to be written by the build from the app's own tables, as
   `kit/dials.json` is, or each new setting turns this red by hand. `kit/dials.json` leaves the room's dials
   out, and a look may carry those, so their ends come from the app's tables too. Steps are the command's
-  alone: a schema does that sum badly (0.1 is not a whole number of 0.01 to it).
+  alone: a schema does that sum badly (0.1 is not a whole number of 0.01 to it). The app keeps the first
+  eight colours, eight liquids, six ways of pouring and 32 cords of a look and drops the rest without a
+  word; no document says so, and the check asks for it on the page.
 - **61b-4**: the same check; it takes out `examples`. Built after 61b-2, since the command reads them.
