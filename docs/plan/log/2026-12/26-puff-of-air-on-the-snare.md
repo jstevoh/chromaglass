@@ -9,8 +9,10 @@ pulses (five ferrofluid looks), gels, slit and moiré (four each).
 
 **Blow** is a new hand in the patch bay, on the desk and the phone: the Blow tool's air on the film
 (`lib/breath.ts`, 15g) with the music on the straw (`lib/areaBreath.ts`). On a gate, one puff a hit from a
-new side; without one, a held breath whose straw walks round. Comet River, Aurora Borealis, Solar Flare and
-Splodascope puff on the snare (Broken Signal with it, being made from Splodascope); the kick keeps its own.
+new side; without one, a held breath whose straw walks round. Comet River, Aurora Borealis and
+Solar Flare puff on the snare; the kick keeps its own. Splodascope had one until `kindlooks` showed that Bead
+Mandala, Splodascope through a mirror, takes its hands too: eight puffs all blowing at the middle. Its own hand
+will be bubbles (57-25).
 
 | `npm run airbeat`, one snare on the real solver | Comet River | Solar Flare, blowing out |
 |---|---|---|

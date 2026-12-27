@@ -5,7 +5,7 @@
  *
  * What was asked: the looks should answer the music in many ways and not only
  * by pressing the plate (the owner, 2026-12-26). A cord can now blow across
- * the liquid (lib/areaBreath.ts), and four looks do it on the snare. This asks
+ * the liquid (lib/areaBreath.ts), and three looks do it on the snare. This asks
  * whether that is a breath: on its drum and at no other time, in one place and
  * one way while it lasts, from somewhere else on the next, and dragging the
  * liquid under it without sliding the picture.
@@ -67,11 +67,12 @@ function play(cord, look, { drum = 'snare', strength = 1, drive = look.settings.
 const blown = (steps) => steps.filter(Boolean);
 
 // ── 1. The looks' own cords, on the real hands ──────────────────────
-const WANT = ['comet', 'aurora-borealis', 'solar-flare', 'splodascope'];
+const WANT = ['comet', 'aurora-borealis', 'solar-flare'];
 const straws = PRESETS.flatMap(look => (look.settings.sceneMappings ?? []).filter(m => m.setting === 'areaBlow' && m.enabled !== false).map(cord => ({ look, cord })));
 const has = new Set(straws.map(s => s.look.id));
 check('the patch bay offers it, and the looks that should blow do', AREA_TARGETS.some(t => t.key === 'areaBlow') && WANT.every(id => has.has(id)), [...has].join(', '));
-check('the mandala made from Splodascope does not: its mirror would show one puff six times', !has.has('bead-mandala') && PRESETS.some(p => p.id === 'bead-mandala'));
+const mirrored = PRESETS.filter(p => p.settings.kaleidoscope > 1).map(p => p.id);
+check('no look behind a mirror does: it would show one puff many times, all blowing at the middle', mirrored.length >= 4 && !mirrored.some(id => has.has(id)), `${mirrored.length} mirrored looks`);
 
 const wrong = { quiet: [], kick: [], drive: [], miss: [], moves: [], late: [], hangs: [], square: [] };
 let near = Infinity, net = 0, longest = 0;

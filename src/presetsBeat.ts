@@ -217,7 +217,7 @@ const CLAP_PRESS: SceneMapping = { ...onHit('snareHit', 'areaPress', 0.6, 0.12),
   The breath on the snare (PLAN 57-20, 2026-12-27, lib/areaBreath.ts has the
   physics).
 
-  Every look answered the drums by pressing the glass and pouring, so the four
+  Every look answered the drums by pressing the glass and pouring, so the three
   here, whose answers were presses, pours and dials and no hand of their own,
   get a straw: a puff of air across the liquid on each snare, from a new side
   each time. The snare because the kick is taken on all of them (the pulse,
@@ -226,8 +226,11 @@ const CLAP_PRESS: SceneMapping = { ...onHit('snareHit', 'areaPress', 0.6, 0.12),
   Each has its own breath. Comet River's is a short firm gust across the
   stream. Aurora Borealis's is a slow sigh, a third of that drag and half as
   long again, what stirs a curtain. Solar Flare's is the hardest, a gust at the
-  plumes. Splodascope's is a narrow straw, small against its drops, which
-  scoots a few of them past the rest. Each rides Sound Drive as every hand of
+  plumes. Splodascope had one too, until `npm run kindlooks` said what that
+  meant: Bead Mandala is Splodascope through an eight-way mirror and takes its
+  hands, and a mirror shows a puff off to one side eight times over, all
+  blowing at the middle at once. Its own hand will be bubbles (57-25), and no
+  look with a mirror has a straw. Each rides Sound Drive as every hand of
   the music's does, and none is past 0.6 of a depth, the most a cord no other
   look has may have (`npm run desk`). Solar Flare's blew outward at first, a
   depth of -0.6, and that bar said no: a fade from Comet River's takes the
@@ -357,7 +360,6 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   comet: { add: [puff(0.5, 0.25, 1)] },
   'aurora-borealis': { add: [puff(0.4, 0.5, 1)] },
   'solar-flare': { add: [puff(0.6, 0.2, 1)] },
-  splodascope: { add: [puff(0.5, 0.2, 0.6)] },
   /*
     Saffron Lace on the beat (59-38c). The owner's note on it in the rating round of 2026-12-23
     was "a little more movement on the beat". Its hands all act in its small soap pool, and the
@@ -436,8 +438,6 @@ export function finishKindLooks(looks: Preset[]): void {
     if (!s) continue;
     s.kickBloom = 0;
     s.sceneMappings = pressedOnly(s)
-      // Nor its house look's straw (57-20): a mirror shows a puff off to one side six times over, all blowing at the middle.
-      .filter(m => m.role !== 'blow')
       .filter(m => m.role || !(m.setting === MIDS_STIR.setting && m.feature === MIDS_STIR.feature))
       .map(m => m.source === 'hits' && m.feature === 'kickHit' && m.setting === 'platePressure' ? { ...KICK_STIR, depth: 0.15 } : m);
   }
