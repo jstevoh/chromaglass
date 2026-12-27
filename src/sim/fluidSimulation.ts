@@ -368,10 +368,10 @@ export class FluidSimulation {
   /** A Blow's wind on a thin gap this step, as the air's stress on the surface (lib/breath.ts), made at the first breath. */
   private breath: Float32Array | null = null;
   private breathLaid = false;
-  /** Gusts and what is planted in them (windField.ts), made when wind is first asked for. */
+  /** Gusts and what is planted in them (windField.ts), made when first asked for. */
   private windy: WindField | null = null;
   private planted = '';
-  /** Fresh strokes as it plays (brushwork.ts), of the dyes the look was laid with. */
+  /** Fresh strokes as it plays (brushwork.ts), of the look's own dyes. */
   private painter: Brushwork | null = null;
   private paints: { col: (i: number) => { r: number; g: number; b: number }; count: number } | null = null;
   /** A remote hand's breath, held between messages (lib/breath.ts). */
@@ -1131,7 +1131,6 @@ export class FluidSimulation {
       case 'windblown':
         this.laidMass += this.seeds.layPainted(n => paintWind(n, this.owed.rand, col, this.opening), this.gpu, S, this.dishArea);
         break;
-
       case 'galaxy': layGalaxy(this, S, k, col, named); break;
 
       case 'fillmore-wash': {
@@ -2190,7 +2189,7 @@ export class FluidSimulation {
     this.stepIndex++;
     if (this.breath && breatheHeld(this.held, this.breath, this.size, this.dtSeconds, this.airsFilm(), this.rows, this.airDents) > 0) this.breathLaid = true;
     this.liftStep();
-    const { wind = 0, windFlutter: flutter = 0, brushwork = 0 } = settings;
+    const wind = settings.wind ?? 0, flutter = settings.windFlutter ?? 0, brushwork = settings.brushwork ?? 0;
     if (this.thinGap && (this.windy?.swinging || WindField.on(wind, flutter))) {
       this.hands ??= new Float32Array(GRID_AREA * 4); this.breath ??= new Float32Array(GRID_AREA * 4);
       (this.windy ??= new WindField(this.size)).step(this.planted, wind, flutter, this.dtSeconds, this.breath, this.hands, this.rows);
