@@ -230,6 +230,15 @@ const place = (a) => Math.atan2(a.y - L / 2, a.x - L / 2), out = (a) => Math.hyp
   const lengths = (bars) => { const song = new AirSong(), got = []; let t = 0; for (const n of bars) for (let p = 0; p < n; p++, t += beat) { song.hear({ ...quiet, time: t }, { period: beat, beatAt: t, place: p, half: null }, beat); if (!p) got.push(song.barBeats); } return got.join(' '); };
   const slip = lengths([4, 4, 2, 4, 4]), over3 = lengths([4, 4, 3, 3, 3]);
   check('one short bar is the ear changing its mind, two are a new meter', slip === '0 4 4 4 4' && over3 === '0 4 4 4 3', `${slip}; ${over3}`);
+  // A build as a record's is heard, eight beats before its drop and with nothing louder in it: filmed on Comet River it did not show (57-31), its breath at the end 0.35 of a puff's drag and its snares 0.66.
+  const short = new AirSong(), climbs = [];
+  for (let k = 0; k < 12 * 60; k++) {
+    const t = k / 60, n = Math.floor(t * 2 + 1e-9);
+    short.hear({ ...quiet, section: n < 16 ? 'steady' : 'build', tension: n < 16 ? 0 : 0.5, time: t }, { period: 0.5, beatAt: n * 0.5, place: n % 4, half: null }, 1 / 60);
+    if (n >= 16 && (k + 1) % 30 === 0) climbs.push({ swell: short.swell ** 2, snare: short.gain ** 2 });
+  }
+  const end = climbs[climbs.length - 1];
+  check('a build heard two bars before its drop still climbs from a hint to most of a puff, its snares to a whole one', climbs.length === 8 && climbs[1].swell < 0.55 && end.swell >= 0.75 && end.snare >= 1 && end.snare > end.swell && climbs.slice(2).every((c, j) => c.swell > climbs[j + 1].swell && c.snare > climbs[j + 1].snare), `the breath ${climbs.map(c => c.swell.toFixed(2)).join(' ')}, the snares ${climbs.map(c => c.snare.toFixed(2)).join(' ')} of a full puff's drag`);
 }
 {
   // The look's own cord, its hands told by hand: a bar of four at 120, a snare a second, which is every second beat.

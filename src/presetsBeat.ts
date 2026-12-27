@@ -216,19 +216,6 @@ const FIXED_KICK_STIR: SceneMapping = onHit('kickHit', 'turbulenceScale', 0.18, 
 const CLAP_PRESS: SceneMapping = { ...onHit('snareHit', 'areaPress', 0.6, 0.12), attack: PRESS_ATTACK_S, size: 0.42, masters: ['audioImpact'] };
 
 /*
-  A drop of soap on the snare, the cord Soapy Mess and Louche carry (PLAN
-  57-21, `npm run soapdrop` has the physics and the bars). Solar Flare has it in
-  place of a puff of air (57-31): filmed twice on a real GPU, its plumes, its
-  slow turn and its pull to the middle are already moving everything the air
-  would move, so a puff there could not be told from the look. Soap does another
-  thing: it lowers the pull of the surface where it lands and the color runs out
-  from the spot, a dark round hole where the light was, which is a shape nothing
-  else in the look makes.
-*/
-const SOAP_DROP: SceneMapping =
-  { ...onHit('snareHit', 'areaPour', 0.45, 0.25), attack: 0.02, liquid: 'soap', size: 0.5, role: 'dose', masters: ['audioImpact'] };
-
-/*
   The breath on the snare (PLAN 57-20, 2026-12-27, lib/areaBreath.ts has the
   physics).
 
@@ -246,8 +233,13 @@ const SOAP_DROP: SceneMapping =
   long breath stretches Oil & Water's big drop into an S, and Roy's outlined
   shapes bend at each puff (the jump in motion at a snare 4.3% to 8.3% of the
   picture's width a second). Two looks hide any puff behind what they already
-  do and have none: Solar Flare, which has soap instead (above), and
-  Microscopic Chaos (7.2% to 8.0% at a snare, 7.7% to 6.7% away from one).
+  do and have none: Microscopic Chaos (7.2% to 8.0% at a snare, 7.7% to 6.7%
+  away from one), and Solar Flare, which had one until that film. On Solar Flare
+  a drop of soap (57-21), the same at twice the dose and a palm were filmed in
+  its place, and a snare moved the picture no more than a moment without one in
+  any of them (12.7% to 15.1% against 14.1% to 15.4%): the middle of its plate is
+  one even red for most of a song, so there is no edge of color for a push to
+  move. What would be seen there is light and not motion (57-31f).
   Splodascope had one too, until `npm run kindlooks` said what that
   meant: Bead Mandala is Splodascope through an eight-way mirror and takes its
   hands, and a mirror shows a puff off to one side eight times over, all
@@ -435,7 +427,6 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   louche: { add: [draught(0.35)] },
   comet: { add: [puff(0.6, 0.45, 1)] },
   'aurora-borealis': { add: [puff(0.32, 0.5, 1)] },
-  'solar-flare': { add: [SOAP_DROP] },
   'foam-cells': { add: [stone(0.5, 1)] },
   splodascope: { add: [stone(0.4, 0.8)] },
   'clock-glass': { add: [stone(0.35, 0.5)] },
