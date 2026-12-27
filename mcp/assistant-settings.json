@@ -703,6 +703,14 @@
   "learnable": true,
   "help": "How much the dye bends light. ×1 is real dye, too faint to see; turn it up for bright and dark lines at every dye edge out of focus."
  },
+ "edgeLamp": {
+  "label": "Edge Lamps",
+  "min": 0,
+  "max": 2,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Lights the dish from its sides, so only the rims of drops and bubbles show. A drum sends a light once round one rim."
+ },
  "edgeRelief": {
   "label": "Edge Relief",
   "min": 0,

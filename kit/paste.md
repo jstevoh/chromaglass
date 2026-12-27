@@ -496,6 +496,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`dryTime`|Dry Time|0 to 120|0|seconds (step 5)|
 |`dyeBudget`|Dye Budget|0.1 to 1.2|0.85|level|
 |`dyeIndexBoost`|Dye Index Boost|1 to 4000|1|level|
+|`edgeLamp`|Edge Lamps|0 to 2|0|level|
 |`edgeRelief`|Edge Relief|0 to 1|0.4|level|
 |`env1Attack`|Envelope 1 Attack|0.001 to 1|0.012|seconds|
 |`env1Decay`|Envelope 1 Decay|0.02 to 4|0.28|seconds|

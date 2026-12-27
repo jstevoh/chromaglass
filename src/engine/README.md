@@ -530,6 +530,10 @@ same engine runs on the page and each message is a call (Safari's worker support
 - `frame/shutter.ts`: `shutterFrame(plate, view, velocity, light)`, what the camera's shutter pass needs of this
   frame (the plate's turn, the camera, the mirrors, the flow's texture and scale), or null when there is
   no exposure to draw (PLAN 52-9b).
+- `frame/edgelight.ts`: the lamps round the dish (PLAN 62-4, the law in `lib/edgeLamp.ts`, the light in
+  `gpu/wgsl/plateEdgeLight.ts`). `makeEdgeWalk(edge)` returns the walk the frame calls once with the
+  settings, the sound, the shot and the lists of bubbles and beads; each kick and snare is taken once, by
+  the time it landed. It returns at once while Edge Lamps is 0.
 - `frame/firelight.ts`: the fire under the dish (PLAN 62-2, the law in `lib/fireLamp.ts`, the light in
   `gpu/wgsl/plateFireLight.ts`). `walkFire(fire, settings, audio, dt, shot, turn, canvas)` steps `clocks.fire`
   once a drawn frame; `makeFireHeat(fire)` returns the arrow the solver's step calls, each flame warming

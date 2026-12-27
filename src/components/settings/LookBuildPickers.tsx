@@ -140,7 +140,7 @@ export function LookBuildPickers({ settings, onSetting, lookId, onLay, thumb = f
         {parts.dyes.map((d, k) => (
           <span key={`${d}-${k}`} className="inline-block h-6 w-6 rounded-full border border-white/30" style={{ background: hex(d) }} title={PALETTE[d]?.name} />
         ))}
-        {parts.dyes.length === 0 && <span className="text-[12px] opacity-50">None picked: tap colours below.</span>}
+        {parts.dyes.length === 0 && <span className="text-[12px] opacity-60">None picked: tap colours below.</span>}
       </div>
       <div className={`grid ${thumb ? 'grid-cols-6' : 'grid-cols-8'} gap-1.5`}>
         {PALETTE.map((c, i) => {
@@ -172,7 +172,7 @@ export function LookBuildPickers({ settings, onSetting, lookId, onLay, thumb = f
           );
         })}
       </div>
-      <p className="mt-1 text-[12px] leading-snug opacity-50">Tap again for more of one: a bottle counted twice is poured twice as often.</p>
+      <p className="mt-1 text-[12px] leading-snug opacity-60">Tap again for more of one: a bottle counted twice is poured twice as often.</p>
 
       {head('Areas of the dish', parts.byHand.areas, 'lookAreas', parts.areas.length ? 'the look\'s own' : 'none: the music works from the middle')}
       <div className={`flex ${thumb ? 'flex-col' : 'flex-row'} gap-3`}>
@@ -256,7 +256,7 @@ export function LookBuildPickers({ settings, onSetting, lookId, onLay, thumb = f
         {aside && <option value={aside.id}>{aside.name}{REMADE_LOOKS[aside.id] ? ', before it was remade' : ''}</option>}
         {PRESETS.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select>
-      <p className="mt-1 text-[12px] leading-snug opacity-50">
+      <p className="mt-1 text-[12px] leading-snug opacity-60">
         The picture the plate is laid with when the look starts, in this look's dyes. It is seen when the look is laid{onLay ? '' : ': save the look, then Go to it'}.
       </p>
       {onLay && (
@@ -274,7 +274,7 @@ export function LookBuildPickers({ settings, onSetting, lookId, onLay, thumb = f
           </label>
         ))}
       </div>
-      <p className="mt-1 text-[12px] leading-snug opacity-50">The backdrop's two colours, seen when Camera is set to Photograph.</p>
+      <p className="mt-1 text-[12px] leading-snug opacity-60">The backdrop's two colours, seen when Camera is set to Photograph.</p>
       </fieldset>
     </div>
   );

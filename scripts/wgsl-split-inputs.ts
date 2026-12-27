@@ -38,7 +38,7 @@ const OPEN = {
   filmOn: 1, filmRing: 0, filmMix: 0.7, filmKey: 0.1, mixLevel: [0.8, 0.9, 0.7, 0.8], mixBlend: [0, 0, 0, 0],
   markRect: [0.5, 0.5, 0.4, 0.4], markOn: 1, bubbleStrength: 0.8, camZoom: 1,
   moireAmount: 0.8, moireSheetA: 1, moireSheetB: 2, moireDensity: 12, moireGap: 6,
-  blendMode: 0, backBlend: 0, darkField: 1, uvLamp: 1, fireLamp: 0.5, inkWater: 0.5, ringInner: [1, 0.6, 0.2], ringOuter: [0.2, 0.5, 1], logicalGrid: 4,
+  blendMode: 0, backBlend: 0, darkField: 1, uvLamp: 1, fireLamp: 0.5, inkWater: 0.5, edgeLamp: 0.5, ringInner: [1, 0.6, 0.2], ringOuter: [0.2, 0.5, 1], logicalGrid: 4,
 };
 
 /**

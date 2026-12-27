@@ -290,6 +290,19 @@
       ]
     },
     {
+      "name": "A look's bead mask is built before its show opens",
+      "shard": "logic",
+      "pr": "own",
+      "run": "npm run openbeads",
+      "why": [
+        "Beads became dyed drops by default (38h-16bq) and the opening still",
+        "waited for the rings' kernel, so every look built the drops' three on",
+        "its first frames. Only `npm run startup`, on a Mac, could say so. This",
+        "drives the app's own bead drawing for every look with no GPU and holds",
+        "what it asks for against what the opening has built ahead, both ways."
+      ]
+    },
+    {
       "name": "A saved copy behaves like its look",
       "shard": "logic",
       "run": "npm run savedcopy",
@@ -395,12 +408,13 @@
       {
       "name": "The kick, the snare and the hats land in different places",
       "shard": "logic",
-      "run": "npm run drumplaces -- --owed=places",
+      "run": "npm run drumplaces",
       "why": [
-        "PLAN 57-24, owed: on a look with no areas every drum's hand works the middle of",
-        "the dish. Each drum's hand played on its own: two drums at least half the radius",
+        "PLAN 57-24: on a look with no areas every drum's hand worked the middle of the",
+        "dish. Each drum's hand played on its own: two drums at least half the radius",
         "apart, a drum in one place hit after hit, every place in the picture, and the",
-        "same from a saved look. The looks that place their hands on purpose stay."
+        "same from a saved look. The looks that place their hands on purpose stay. And a",
+        "hand with no Spot on its row is not moved by one left on its cord (57-24b)."
       ]
     },
     {
@@ -1542,7 +1556,7 @@
         "the even one times its beat's weight, the same to the last bit with the",
         "setting at 0; the second hand comes down once for each off-beat, on the",
         "answer, in a place the kick has no hand and a wide picture shows, and it",
-        "pours no dye. About fifteen seconds."
+        "pours no dye and drags nothing. About fifteen seconds."
       ]
     },
     {
@@ -1808,7 +1822,7 @@
     {
       "name": "A bubble goes by the gap where it is",
       "shard": "logic",
-      "run": "npm run bubblegap -- --owed=volume,climb",
+      "run": "npm run bubblegap",
       "why": [
         "PLAN 38h-20c (scripts/bubblegap.mjs). The curved dish is 3 mm deep in the middle and 1 mm at",
         "the rim, and a bubble carried between them kept its radius: it held 1.56 times its air on the",
@@ -4046,7 +4060,7 @@
     {
       "name": "A film on the pool slows its levelling to the lowered tension's rate",
       "shard": "lab14",
-      "run": "npm run filmlevel -- --owed=film,soap",
+      "run": "npm run filmlevel",
       "minutes": 0.5,
       "timeout": 8,
       "why": [
@@ -4110,6 +4124,31 @@
         "guard that the multiple-of-32 rounding (the owed line in rungs) solves no",
         "worse. Five solvers, one 1000², about two minutes under SwiftShader: in",
         "lab4, the part with the most room, not with encode in lab."
+      ]
+    },
+    {
+      "name": "WebKit's texture views are made again before its lists on them fill the GPU process",
+      "shard": "logic",
+      "run": "npm run viewrenew",
+      "why": [
+        "WebKit notes every command encoder on every texture view it used and never takes",
+        "it off (gpu/viewRenew.ts, 54r-1n-x): two four-minute films ran the GPU process out",
+        "of address room. A stand-in GPU that keeps its books that way is driven for 14,400",
+        "pictures through the real module: no list passes the limit, every pass gets the",
+        "textures and offsets it named, and with renewing off a list grows by one a picture."
+      ]
+    },
+    {
+      "name": "Making the views again leaves the liquid the same to the bit",
+      "shard": "lab",
+      "run": "npm run viewrenew -- --lab",
+      "minutes": 0.5,
+      "env": {"PW_WEBGPU":"1"},
+      "why": [
+        "The other half of gpu/viewRenew.ts, on a real WebGPU: the solver stepped in two",
+        "pages, one of them making its bind groups and views again after one or two uses.",
+        "No render target is drawn into here: the picture's half (`--plate`) needs a Mac,",
+        "because SwiftShader dies on the whole chain."
       ]
     },
     {
@@ -4619,6 +4658,21 @@
         "to nothing moves near ten a second, and a drum wakes one ember. Its colour is Planck's.",
         "Then the real shaders: both dials at 0 is the plate to the byte without a line of it,",
         "a clear dish is lit as the law says, and a pour or oil is a window in the black water."
+      ]
+    },
+    {
+      "name": "The side lamps light the rims and nothing else",
+      "shard": "lab23",
+      "run": "npm run edgelight",
+      "minutes": 4,
+      "timeout": 12,
+      "why": [
+        "PLAN 62-4 (lib/edgeLamp.ts, gpu/wgsl/plateEdgeLight.ts), the Edge Light look: level",
+        "water and the level middle of a drop are exactly black, oil shines on the side away from",
+        "a lamp and air on the side facing it, and both change sides with the lamp. A made song:",
+        "the lamps walk faster when it is loud and no thirtieth of a second moves the picture by",
+        "2% of white. A drum is a light once round one rim, and a new rim the next time. At 0 the",
+        "plate is the plate to the byte."
       ]
     },
     {
@@ -8819,7 +8873,10 @@
         "5.1 to 44, its leak 1.26 to 44 and at three widths 1.21 to 11.5, each failing one line. And (PLAN",
         "38h-16cy) no wave down to four cells is let go of (0.065 of itself a step at 1024 squared; one Gaussian",
         "4e-49), on 1024 squared the deepest glass under the dome is held (2.50 to 2.51; the mean gap's width 6.20), and up to",
-        "768 squared the width is still the mean gap's, so Classic keeps the water drops held in its oil. 15 lines."
+        "768 squared the width is still the mean gap's, so Classic keeps the water drops held in its oil. Lines 11 to",
+        "11d (PLAN 53-16r): with the share of a step an edge answers by (capStepShare, stepGain), tension's worst",
+        "wave stays at 3.02 or under from 120 to 5 steps a second; answered whole, a thirty is at 5.2 to 5.6, past",
+        "the step's own 4. 19 lines."
       ]
     },
     {
@@ -9346,6 +9403,21 @@
         "bodies; no oil made or lost, and a lone drop untouched. Two 192²",
         "plates of six seconds and two small ones; in the fifth shard, beside",
         "the rim's oil."
+      ]
+    },
+    {
+      "name": "Classic and Splodascope keep their drops whole at thirty steps a second",
+      "shard": "fifth",
+      "run": "npm run dropsalive -- --thirty",
+      "minutes": 1,
+      "timeout": 10,
+      "why": [
+        "PLAN 53-16r (scripts/dropsalive.mjs): at thirty steps a second a step is twice as long, and an",
+        "edge of oil answered the whole of it harder than the step can hold: on 512² Classic and",
+        "Splodascope were in specks some seconds in, after the 25 steps oilspeckle reads. Both looks",
+        "left alone for ten seconds at thirty, with few specks at any reading and their drops still",
+        "drops; the control answers a whole step and must break. In the fifth shard, beside the oil's",
+        "other checks: half a minute on Metal, an hour on software WebGPU."
       ]
     },
     {
@@ -10460,7 +10532,7 @@
     {
       "name": "A phone's tile and fader reach the plate at their own moment",
       "shard": "browser3",
-      "run": "node scripts/phonepatch.mjs --owed=order",
+      "run": "node scripts/phonepatch.mjs",
       "timeout": 5,
       "why": [
         "PLAN 54i-2d-mixed, 54i-2d-batch: the desk's real useRemote in Chromium, handed patches as a",

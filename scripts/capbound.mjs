@@ -47,6 +47,14 @@
  * edge in the middle of the dome is held, which it was not; and 10 that on 768²
  * and coarser the width is still the mean gap's.
  *
+ * A step is not always a sixtieth of a second (PLAN 53-16r). Every step is
+ * spread at sixty's width, so a longer one sits past the limit, and an edge
+ * cell answers by the share of the step it can hold (capStepShare and stepGain in capFace.ts):
+ * lines 11 to 11d hold that share's formula to the shader's text and to what
+ * passes.ts hands it, and ask that with it no wave of tension's is over the
+ * limit at any rate, and that it holds nothing back that need not be. Film
+ * Hold's push is a stiffness of its own that nothing here counts.
+ *
  * What it does not see: that the passes hand the edge force this blur and
  * not another (one mixSmooth pass; fluid.ts runs it twice over for the
  * body's reach, a different reader), and anything of the picture. pinch,
@@ -66,7 +74,7 @@ const load = async (entry) => {
   const out = await build({ entryPoints: [entry], bundle: true, format: 'esm', platform: 'neutral', write: false, logLevel: 'silent' });
   return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
 };
-const { capSpreadFor, CAP_LIMIT, CAP_REACH, CAP_LONG_FROM, CAP_ENDS, CAP_FACE_KERNELS, CAP_WIDTHS, CAP_SHARES, CAP_STIFF_FROM, CAP_STIFF_FULL, CAP_TIGHT, capRampOf, capDeepOf, capStiffOf } = await load('src/gpu/wgsl/fluid/capFace.ts');
+const { capSpreadFor, capPaceOf, capStepShare, CAP_SHARE_STEPS, CAP_LEAK, CAP_LIMIT, CAP_REACH, CAP_LONG_FROM, CAP_ENDS, CAP_FACE_KERNELS, CAP_WIDTHS, CAP_SHARES, CAP_STIFF_FROM, CAP_STIFF_FULL, CAP_TIGHT, capRampOf, capDeepOf, capStiffOf } = await load('src/gpu/wgsl/fluid/capFace.ts');
 
 // The blur, from the shader the GPU compiles: the taps of mixSmooth's one array and the number its sum is divided by.
 // A second array or none means the kernel has changed shape, and this reading with it: said, not guessed at.
@@ -261,7 +269,61 @@ check('10. up to 768² at sixty, at the dial\'s whole tension, the spread is the
   LOW.every((r) => capStiffOf(r.S, DISH_REST_GAP, 0.5) === 1) && RAMP.length > 20 && RAMP.every((m, i) => !i || m <= RAMP[i - 1] * OVER),
   `${LOW.map((r) => `${r.N}² (S ${r.S.toFixed(0)}): ×${capStiffOf(r.S, DISH_REST_GAP, 0.5)}, its middle ${inDeep(r.S, DISH_REST_GAP, 0.5).m.toFixed(2)}`).join('; ')}; then ${RAMP[0].toFixed(2)} down to ${RAMP[RAMP.length - 1].toFixed(2)}`);
 
-// 11. A small drop (PLAN 38h-16cy-6). The bound above is a straight edge's. Round a ring of radius r the spread runs along the
+// 11 to 11d. The step's own bound at a rate that is not sixty (PLAN 53-16r). Every step is spread at sixty's width (capPaceOf),
+// so a thirty's wave sits well past the limit under it, and past the step's own bound of 4: on 512² that broke Splodascope's
+// and Classic's drops into speckle in half a minute, and under music it broke Oil and Water's poured oil into a mist that
+// asked the carry for forty passes a step. Each edge cell now answers by the share stepGain reads, and what that promises is
+// asked here: with the share, no wave tension makes is over CAP_LIMIT at any rate. (Not a film's push, which is a spring of
+// its own that no line here counts: capFace.ts says what counting it did.)
+//
+// The share is read here as the shader reads it, out of the one number capStepShare packs, so the WGSL is held to that one
+// shape, and so is what the passes hand it.
+const passText = passesTs.replace(/\/\/[^\n]*/g, '');
+const GAIN = ['if (A.b.x < 0.5) { return 1.0; }', `return select((floor(A.b.x) - 1.0) / ${CAP_SHARE_STEPS}.0, 2.0 * fract(A.b.x), slowed);`,
+  'let gain = stepGain(slowed);', 'let x = gain * (2.0 * k - kPrev - pPrev);',
+  `vec4f(w * ((1.0 - ${CAP_LEAK}) * x + ${CAP_LEAK} * (gain * k + (1.0 - gain) * pPrev)), w, atan2(g.y, g.x), kind)`];
+const PACKED = ['const share = (m: number): number => Math.min(1, CAP_LIMIT / Math.max(m, 1));',
+  'return 1 + Math.floor(CAP_SHARE_STEPS * share(capWorstWave(S, w))) + 0.5 * share(capWorstWave(Ss, ws, true));'];
+const faceTs = readFileSync('src/gpu/wgsl/fluid/capFace.ts', 'utf8');
+const HANDED = ['const S = Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * this.capPair(p);',
+  'const slow = Math.min(1, THREAD_PULL * Math.abs(a[1]) / Math.max(a[0], 1e-20));',
+  'const S60 = S * (a[3] > 0 ? 1 : capPaceOf(p.magnetSeconds));',
+  'const own = wide * (S / Math.max(S60, 1e-20)), ww = spreadOf(wide), ws = spreadOf(S * slow * wide / Math.max(S60, 1e-20), true);',
+  '[a[0], a[1], a[2], ww, this.capHist ? capStepShare(own, ww, own * slow, ws) : 0, ws, S60,'];
+const astray = [...GAIN.filter((part) => !once(part)), ...PACKED.filter((part) => faceTs.split(part).length !== 2), ...HANDED.filter((part) => passText.split(part).length !== 2)];
+check('11. the share of a step an edge answers by is the one read below, and the passes hand it each law\'s spread and the step\'s own S', astray.length === 0,
+  astray.length ? `not found once each: ${astray.join(' | ')}` : `${GAIN.length + PACKED.length + HANDED.length} lines as they are read here`);
+
+// The two shares out of the packed number, as stepGain takes them from a 32-bit float.
+const sharesOf = (S, w, Ss, ws) => { const x = Math.fround(capStepShare(S, w, Ss, ws)); return { wide: (Math.floor(x) - 1) / CAP_SHARE_STEPS, slowed: 2 * (x - Math.floor(x)) }; };
+// A slowed edge's S beside a whole one's: a thread's pull is slowed to a share of the body's (THREAD_PULL), here a third.
+const SLOWED = 1 / 3;
+const RATES = [120, 60, 45, 30, 15, 5], SIXTY = [0.5, 1, 4, 14.8, 29.8, 89.5, 241, 1073, STIFFEST];
+const steps = [];
+for (const S60 of SIXTY) for (const rate of RATES) {
+  const S = S60 * 60 / rate, w = capSpreadFor(S * capPaceOf(1 / rate)), Ss = S * SLOWED, ws = capSpreadFor(Ss, true), share = sharesOf(S, w, Ss, ws);
+  const whole = most(S, w, T).m;
+  steps.push({ S60, rate, w, share: share.wide, slowed: share.slowed, m: share.wide * whole, ms: share.slowed * most(Ss, ws, T, true).m, whole });
+}
+const sayStep = (r) => `${r.m.toFixed(3)} (S ${r.S60.toFixed(1)} at sixty, ${r.rate} a second, share ${r.share.toFixed(2)})`;
+const most11 = steps.reduce((a, r) => (r.m > a.m ? r : a)), mostSlowed = Math.max(...steps.map((r) => r.ms));
+check(`11b. at ${RATES.join(', ')} steps a second and S ${SIXTY[0]} to ${STIFFEST.toFixed(0)}, no wave of a whole edge's or a slowed one's is over the limit (1%)`,
+  most11.m <= CAP_LIMIT * OVER && mostSlowed <= CAP_LIMIT * OVER, `${steps.length} steps, the most ${sayStep(most11)}; a slowed edge's ${mostSlowed.toFixed(3)}`);
+// A share of a hundredth would pass 11b, so how little it takes is asked too: at sixty and faster the step is whole, today's to
+// the bit, and where it is a share the worst wave sits at the limit and not under it. A slowed edge's spread is its own step's,
+// so its step is whole at every rate; the one place it is not is past where the reach can spread it (the stiffest plate at five
+// steps a second), and there the share holds what the spread could not.
+const easy = steps.filter((r) => r.rate >= 60), slowly = steps.filter((r) => r.share < 1), shared = steps.filter((r) => r.slowed !== 1);
+const least = slowly.reduce((a, r) => (r.m < a.m ? r : a));
+check('11c. and it is not held further than that needs: a whole step at sixty and faster, and for a slowed edge at any rate its spread reaches; and where it is a share, the worst wave at the limit (1%)',
+  easy.length === 2 * SIXTY.length && easy.every((r) => r.share === 1) && slowly.length >= 7 * 3 && least.m > CAP_LIMIT / OVER
+    && shared.every((r) => r.S60 === STIFFEST && r.rate === 5 && r.ms > CAP_LIMIT / OVER),
+  `the least of ${slowly.length} shares ${sayStep(least)}; a slowed edge's a share at ${shared.length} of ${steps.length} (S ${STIFFEST.toFixed(0)} at five a second, ${shared.map((r) => r.slowed.toFixed(2)).join(', ')})`);
+const thirty = steps.filter((r) => r.rate === 30 && r.S60 >= 4);
+check('11d. the control: answered whole, as it was, a thirty is past the step\'s own bound of 4 at every S from 4 up, so 11b fails', thirty.length === 7 && thirty.every((r) => r.whole > 4),
+  thirty.map((r) => r.whole.toFixed(2)).join(', '));
+
+// 12. A small drop (PLAN 38h-16cy-6). The bound above is a straight edge's. Round a ring of radius r the spread runs along the
 // arc and across to the far side, and since a source counts by how it faces (capFace's (1 + n·n′)/2) the far side is not
 // heard to calm the near one. So the ring's own waves, m round it, are worked out here whole: each Gaussian over its own
 // weight on the circle, λΔt as (m³ − m)/r³, for every r from 3 cells to 80, on glass of the mean gap (what the widths are
@@ -296,9 +358,9 @@ const tightWgsl = capText.includes('* (1.0 - smoothstep(${CAP_TIGHT[0].toFixed(1
 // And the shader's side of it: what it takes for the bend, what the facing starts from, that the sum reads it, and the S it is sent.
 const wired = ['let tight = abs(select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5)) / max(A.a.x, 1e-20) * A.a.w;', 'let way = select(g / max(length(g), 1e-9), vec2f(0.0), none) * (1.0 - smoothstep(',
   't += alongY(false, p, max(A.a.w, 0.05), n, here.w, way);'].every(once)
-  && passesTs.includes('spreadOf(wide), this.capHist ? 1 : 0, spreadOf(S * slow * wide / Math.max(S60, 1e-20), true), S60, voted ? 1 + stick : -stick]');
+  && passesTs.includes('[a[0], a[1], a[2], ww, this.capHist ? capStepShare(own, ww, own * slow, ws) : 0, ws, S60,');
 const sayRing = (x) => `${x.m.toFixed(2)} at r ${x.r}, S ${x.S.toFixed(0)}`;
-check('11. on glass of the mean gap, from 256² to 1024², no drop of any size has a wave over the step\'s own bound of 4; with the far side unheard however small the drop, one does (the control), and with every edge heard alike none does; 1024² at the default tension hears them all alike',
+check('12. on glass of the mean gap, from 256² to 1024², no drop of any size has a wave over the step\'s own bound of 4; with the far side unheard however small the drop, one does (the control), and with every edge heard alike none does; 1024² at the default tension hears them all alike',
   tightWgsl && wired && STIFFS.length > 80 && tightly.m < 4 && always.m > 4 && never.m < 4 && capRampOf(stiff(768, 1)) === 0 && capRampOf(stiff(1024, 0.9)) === 1,
   `the most ${sayRing(tightly)}; the far side never heard ${sayRing(always)}; all alike ${sayRing(never)}${tightWgsl && wired ? '' : '; capFace no longer weighs its facing by CAP_TIGHT and the ramp as this reads it'}`);
 

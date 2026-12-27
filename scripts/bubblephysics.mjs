@@ -60,6 +60,21 @@ const CPU = 0.05 * 190 * 60;   // solver units to cells a second (bubbles.ts)
 const M = 0.2 / N;             // metres a cell
 const GAP = DISH_GAP_METRES;   // the rest gap, metres (lib/turntable.ts, PLAN 38r)
 
+// Pocket volume and its inverse worked from the shape itself (ball of radius r,
+// or flat cylinder of radius r − h plus half-torus rim of radius h, by Pappus),
+// apart from the app's code (PLAN 38h-16d).
+const pocketVol = (r, h) => {
+  if (r <= h) return (4 / 3) * Math.PI * r ** 3;
+  const f = r - h;
+  return 2 * h * Math.PI * f * f + Math.PI ** 2 * h * h * f + (4 / 3) * Math.PI * h ** 3;
+};
+const pocketRadius = (v, h) => {
+  const ball = (4 / 3) * Math.PI * h ** 3;
+  if (v <= ball) return Math.cbrt((3 * v) / (4 * Math.PI));
+  const u = v / (Math.PI * h) - (4 / 3) * h * h;
+  return h + (Math.sqrt((Math.PI * h) ** 2 + 8 * u) - Math.PI * h) / 4;
+};
+
 // ── 1. Taylor–Saffman with Bretherton's film drag ────────────────
 {
   const measure = (uFlow) => {
@@ -184,9 +199,10 @@ const GAP = DISH_GAP_METRES;   // the rest gap, metres (lib/turntable.ts, PLAN 3
     viscous.time > small.time * 1.8,
     `t_drain 2x mu (${viscous.time.toFixed(2)}s) > 1x mu (${small.time.toFixed(2)}s)`);
 
-  check('bubbles merge into one area-conserving pancake once film drains',
-    small.merged && Math.abs(small.rFinal - Math.sqrt(8)) < 0.05,
-    `radius ${small.rFinal.toFixed(3)} matches expected sqrt(8) = ${Math.sqrt(8).toFixed(3)}`);
+  const rJoin2 = pocketRadius(2 * pocketVol(2, 0.5 * GAP / M), 0.5 * GAP / M);
+  check('bubbles merge into one volume-conserving pocket once film drains',
+    small.merged && Math.abs(small.rFinal - rJoin2) < 0.05,
+    `radius ${small.rFinal.toFixed(3)} matches expected ${rJoin2.toFixed(3)}`);
 }
 
 // A pocket put down whole at (x, y) with radius r, rather than inflating.
@@ -378,7 +394,7 @@ const still = () => [0, 0];
     let R = R0, T = 0;
     const h = 1e-4;
     while (R > 0.3 * M) {
-      const dA = 2 * Math.PI * D * L * (sigma * (2 / GAP + 1 / R) / 101325) / Math.max(1, Math.log(0.1 / R));
+      const dA = 2 * Math.PI * D * L * (sigma * (R <= GAP / 2 ? 2 / R : 2 / GAP + 1 / R) / 101325) / Math.max(1, Math.log(0.1 / R));
       const A = Math.PI * R * R - dA * h;
       R = A > 0 ? Math.sqrt(A / Math.PI) : 0;
       T += h;
@@ -437,11 +453,12 @@ const still = () => [0, 0];
   let merged = null;
   for (let t = 0; t < 1200 && !merged; t++) { f.step(dt, squeeze, 0, 0, 0); merged = f.events.find((e) => e.kind === 'merge'); }
   const m = f.bubbles[0];
-  // Touching, the pair was 12 cells end to end: an ellipse of their area that long is 6/√18 of its radius.
+  const rJoin3 = pocketRadius(2 * pocketVol(3, 0.5 * GAP / M), 0.5 * GAP / M);
+  // Touching, the pair was 12 cells end to end: an ellipse of their air that long is 6/rJoin3 of its radius.
   const long = merged ? 1 + Math.hypot(m.sx, m.sy) : 0;
   check('two merged start as one pocket of their air, as long as the pair was end to end',
-    merged && f.bubbles.length === 1 && Math.abs(m.r - Math.sqrt(18)) < 0.01 && Math.abs(long / (6 / Math.sqrt(18)) - 1) < 0.02 && Math.abs(m.sy) < 1e-6,
-    merged ? `radius ${m.r.toFixed(3)} (√18 = ${Math.sqrt(18).toFixed(3)}), long semi-axis ${long.toFixed(3)} of it (end to end ${(6 / Math.sqrt(18)).toFixed(3)})` : 'no merge');
+    merged && f.bubbles.length === 1 && Math.abs(m.r - rJoin3) < 0.01 && Math.abs(long / (6 / rJoin3) - 1) < 0.02 && Math.abs(m.sy) < 1e-6,
+    merged ? `radius ${m.r.toFixed(3)} (shape ${rJoin3.toFixed(3)}), long semi-axis ${long.toFixed(3)} of it (end to end ${(6 / rJoin3).toFixed(3)})` : 'no merge');
 }
 
 // ── 9. Strain stretches, and past critical tears ─────────────────────
@@ -482,9 +499,11 @@ const still = () => [0, 0];
     low.split === 0 && Math.abs(low.b.sx / want - 1) < 0.05 && Math.abs(low.b.sy) < 0.01 * want,
     `stretch ${low.b.sx.toFixed(3)} along x (law ${want.toFixed(3)}), ${low.b.sy.toExponential(1)} across`);
   const high = run(r, 0.7 / tau, 4);
+  const rHalf = pocketRadius(0.5 * pocketVol(r, 0.5 * GAP / M), 0.5 * GAP / M);
+  const tearArea = (2 * rHalf * rHalf) / (r * r);
   check('past the critical deformation it tears into two halves of its air',
-    high.split === 1 && high.f.bubbles.length === 2 && Math.abs(high.area / (r * r) - 1) < 1e-3,
-    `${high.split} split into ${high.f.bubbles.length}, air ${(high.area / (r * r)).toFixed(4)} of it`);
+    high.split === 1 && high.f.bubbles.length === 2 && Math.abs(high.area / (r * r) - tearArea) < 1e-3,
+    `${high.split} split into ${high.f.bubbles.length}, air ${(high.area / (r * r)).toFixed(4)} of it (shape ${tearArea.toFixed(4)})`);
 }
 
 // ── 10. Crowding (Durian) ────────────────────────────────────────────

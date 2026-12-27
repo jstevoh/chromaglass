@@ -21,7 +21,8 @@
  * that constant; nothing here types a gap in millimetres).
  */
 import { stream, type Rng } from './rng';
-import { DISH_METRES, DISH_REST_GAP, DISH_GAP_METRES, DISH_GAP_FIELD_METRES, DISH_GAP_RANGE, OPEN_RIM, carrierViscosity, thicknessViscosity } from './turntable';
+import { DISH_METRES, DISH_REST_GAP, DISH_GAP_METRES, DISH_GAP_FIELD_METRES, OPEN_RIM, carrierViscosity, thicknessViscosity } from './turntable';
+import { bubbleGapAt, bubbleRadius, bubbleResize, bubbleVolume, voidShare } from './bubbleVolume';
 import { plateSin } from './plateRock';
 import { hypot } from './hypot';
 import { closes as leavesHole, MOST_CLOSES, openClose, stepCloses, type BubbleClose, type CloseLiquid } from './bubbleClose';
@@ -41,7 +42,7 @@ import {
 import { stepBubbleRings } from './bubbleRing';
 import { driftFactor, raftFilmLife, stepBubbleDrift } from './bubbleDrift';
 
-export { DISH_METRES, DISH_REST_GAP };
+export { DISH_METRES, DISH_REST_GAP, voidShare };
 
 export interface Bubble {
   id: number;
@@ -50,7 +51,7 @@ export interface Bubble {
   r: number;    // radius, cells (of the equivalent circle)
   /** How long it has been on the plate, seconds. Times nothing; a drop's front spares a pocket that has only just arrived. */
   age: number;
-  /** Air still coming in, in r² (cells²): a released pocket inflates at a breath's rate rather than appearing whole. */
+  /** Air still coming in, in volume (cells³): a released pocket inflates at a breath's rate rather than appearing whole. */
   inject: number;
   /** Stretch along a direction: (sx, sy) is axis × (long semi-axis / equivalent radius − 1); 0 is round. */
   sx: number;
@@ -159,25 +160,6 @@ export const OIL_AIR = { rho: 860, sigma: 0.030, ostwald: 0.09 };
   2σ/b triples and a millimetre pocket goes about a quarter sooner, by the
   same law. `npm run bubblephysics` holds the dial to these times.
 */
-/**
- * The share of a column of gap 2ρ that a pocket of plan radius `r` fills
- * where it stands, averaged over its disc: its volume over πr²·2ρ. Under
- * the half-gap the pocket is a ball held off both glasses by its own
- * surface tension (a millimetre of air in oil has a Bond number near 0.3,
- * so it stays round), volume 4/3 πr³ and share 2r/3ρ. Past it the pocket is
- * a pancake: a flat middle of radius r − ρ with a half-torus of tube radius
- * ρ round it (the meniscus the plate draws, `dropBand`), volume
- * 2πρ(r−ρ)² + π²ρ²(r−ρ) + 4/3 πρ³. Both give 2/3 at r = ρ, and the pancake's
- * share climbs towards 1 as the flat middle takes over. Same units for r and ρ.
- */
-export function voidShare(r: number, rho: number): number {
-  if (!(r > 0) || !(rho > 0)) return 0;
-  if (r <= rho) return (2 * r) / (3 * rho);
-  const f = r - rho;
-  const v = 2 * Math.PI * rho * f * f + Math.PI * Math.PI * rho * rho * f + (4 / 3) * Math.PI * rho * rho * rho;
-  return Math.min(1, v / (Math.PI * r * r * 2 * rho));
-}
-
 export const MELT_FLOOR = 1e6;
 export const MELT_DECADES = 5;
 
@@ -276,8 +258,12 @@ export class BubbleField {
    */
   gapField: Float32Array | null = null;
   gapFieldSize = 0;
-  /** The gap at which current bubble radii were computed, so changing `gapMetres` conserves V = πr²b. */
+  /** The gap state at which current bubble radii were computed, so changing the live gap conserves each pocket's air volume. */
   private areaGap = DISH_GAP_METRES;
+  private areaCurve = 0;
+  private prevGapField: Float32Array | null = null;
+  private prevGapSide = 0;
+  private prevGapValid = false;
   /**
    * How many times the real rate air dissolves into the liquid. 1 is real,
    * and real is effectively never on a show's clock (see `step`); a dial
@@ -338,13 +324,14 @@ export class BubbleField {
     events: this.events,
     splitAt: (index, b, sMag) => {
       const ux = b.sx / sMag, uy = b.sy / sMag;
-      const r2 = b.r / Math.SQRT2;
+      const rho = this.halfGapAt(b.x, b.y);
+      const r2 = bubbleRadius(0.5 * bubbleVolume(b.r, rho), rho);
       this.events.push({ kind: 'split', x: b.x, y: b.y, r: b.r });
-      this.bubbles.splice(index, 1, this.half(b, ux * r2, uy * r2), this.half(b, -ux * r2, -uy * r2));
+      this.bubbles.splice(index, 1, this.half(b, ux * r2, uy * r2, rho), this.half(b, -ux * r2, -uy * r2, rho));
     },
     vented: (b, rate) => {
       const r = b.popR ?? 0;
-      if (leavesHole(r)) this.shut({ b, area: 0, q: 0, r0: r * this.cellMetres, vol: 0, dvol: rate * this.gapMetres });
+      if (leavesHole(r)) this.shut({ b, area: 0, q: 0, r0: r * this.cellMetres, vol: 0, dvol: rate * this.gapAt(b.x, b.y) });
     },
     adoptStraw: (into, from) => {
       into.straw = true;
@@ -410,6 +397,9 @@ export class BubbleField {
     this.gas = null;
     this.stones = null;
     this.areaGap = Math.max(1e-6, this.gapMetres);
+    this.areaCurve = this.gapCurve;
+    this.prevGapValid = false;
+    this.prevGapSide = 0;
     this.nextId = 1;
   }
 
@@ -418,6 +408,7 @@ export class BubbleField {
       bubbles: this.bubbles.map((b) => ({ ...b })),
       nextId: this.nextId,
       areaGap: this.areaGap,
+      areaCurve: this.areaCurve,
       gapMetres: this.gapMetres,
       liquidMu: this.liquidMu,
       liquidSigma: this.liquidSigma,
@@ -444,6 +435,9 @@ export class BubbleField {
     this.scratch.drain.load(s.films ?? []);
     this.nextId = s.nextId;
     this.areaGap = s.areaGap;
+    this.areaCurve = s.areaCurve ?? this.gapCurve;
+    this.prevGapValid = false;
+    this.prevGapSide = 0;
     this.gapMetres = s.gapMetres;
     this.liquidMu = s.liquidMu;
     this.liquidSigma = s.liquidSigma;
@@ -514,28 +508,70 @@ export class BubbleField {
     return filmThickness(cellsPerSecond, this.dishMetres / this.grid, mu, sigma);
   }
 
+  /** Live gap in metres under `(x, y)`, and the half-gap in cells. */
+  private gapAt(x: number, y: number): number {
+    return bubbleGapAt(x, y, this.grid, this.gapMetres, this.gapCurve, this.gapField, this.gapFieldSize);
+  }
+  private halfGapAt(x: number, y: number): number {
+    return (0.5 * this.gapAt(x, y)) / (this.dishMetres / this.grid);
+  }
+
   /**
-   * Keep every pocket's volume V = π r² b when the live gap `this.gapMetres`
-   * changes (A = V / b, PLAN 15g-19).
+   * Keep every pocket's real air volume (`bubbleVolume`) when the live gap
+   * under it changes — whether the cover moved, the dish curve changed, or a
+   * fresh solver gap readback landed (PLAN 15g-19, 38h-16d, 38h-20c).
    */
   private syncGap(): void {
     const gap = Math.max(1e-6, this.gapMetres);
-    if (gap === this.areaGap) return;
-    const scale = this.areaGap / gap;
-    const rScale = Math.sqrt(scale);
+    const curve = this.gapCurve;
+    const field = this.gapField;
+    const side = this.gapFieldSize;
+    const hasField = field !== null && side > 0 && field.length === side * side;
+    let sameField = hasField
+      ? this.prevGapValid && this.prevGapSide === side && this.prevGapField !== null && this.prevGapField.length === field.length
+      : !this.prevGapValid;
+    if (hasField && sameField) {
+      const prev = this.prevGapField!;
+      for (let i = 0; i < field.length; i++) {
+        if (prev[i] !== field[i]) { sameField = false; break; }
+      }
+    }
+    if (gap === this.areaGap && curve === this.areaCurve && sameField) return;
+    const m = this.dishMetres / this.grid;
+    const oldField = this.prevGapValid ? this.prevGapField : null;
+    const oldSide = this.prevGapValid ? this.prevGapSide : 0;
+    const newField = hasField ? field : null;
+    const newSide = hasField ? side : 0;
     for (let i = 0; i < this.bubbles.length; i++) {
       const b = this.bubbles[i];
-      b.r *= rScale;
-      b.inject *= scale;
+      const g0 = bubbleGapAt(b.x, b.y, this.grid, this.areaGap, this.areaCurve, oldField, oldSide);
+      const g1 = bubbleGapAt(b.x, b.y, this.grid, gap, curve, newField, newSide);
+      b.r = bubbleResize(b.r, (0.5 * g0) / m, (0.5 * g1) / m);
+      // b.inject is already in volume (cells³), unchanged when the gap moves.
     }
-    for (let i = 0; i < this.closing.length; i++) this.closing[i].area *= scale;
+    for (let i = 0; i < this.closing.length; i++) {
+      const c = this.closing[i];
+      const g0 = bubbleGapAt(c.b.x, c.b.y, this.grid, this.areaGap, this.areaCurve, oldField, oldSide);
+      const g1 = bubbleGapAt(c.b.x, c.b.y, this.grid, gap, curve, newField, newSide);
+      if (g0 !== g1 && g1 > 0) c.area *= g0 / g1;
+    }
     this.areaGap = gap;
+    this.areaCurve = curve;
+    if (hasField) {
+      if (!this.prevGapField || this.prevGapField.length !== field.length) this.prevGapField = new Float32Array(field.length);
+      this.prevGapField.set(field);
+      this.prevGapSide = side;
+      this.prevGapValid = true;
+    } else {
+      this.prevGapValid = false;
+      this.prevGapSide = 0;
+    }
   }
 
-  /** A steady breath's volume, as r² a second (cells²) in the live gap: fills a seventh-of-the-plate disc at the rest gap in 3.5 s. */
+  /** A steady breath's volume rate, cells³ a second: π·rRef²·b₀ / 3.5 in the dish's cell units (fills a seventh-of-the-plate disc at the rest gap in 3.5 s). */
   private get breath(): number {
     const rRef = this.grid * 0.07;
-    return ((rRef * rRef) / 3.5) * (DISH_GAP_METRES / Math.max(1e-6, this.gapMetres));
+    return (Math.PI * rRef * rRef * (DISH_GAP_METRES / (this.dishMetres / this.grid))) / 3.5;
   }
 
   private make(x: number, y: number, r: number): Bubble {
@@ -565,9 +601,10 @@ export class BubbleField {
     return true;
   }
 
-  /** One half of `b` torn along its axis, centred (dx, dy) from it: half its air, all else its own. */
-  private half(b: Bubble, dx: number, dy: number): Bubble {
-    const nb = this.make(b.x + dx, b.y + dy, b.r / Math.SQRT2);
+  /** One half of `b` torn along its axis, centred (dx, dy) from it: half its air volume in its own local gap, all else its own. */
+  private half(b: Bubble, dx: number, dy: number, rho: number): Bubble {
+    const nx = b.x + dx, ny = b.y + dy;
+    const nb = this.make(nx, ny, bubbleRadius(0.5 * bubbleVolume(b.r, rho), this.halfGapAt(nx, ny)));
     nb.film = b.film;
     nb.age = b.age;
     nb.inject = b.inject / 2;
@@ -641,21 +678,28 @@ export class BubbleField {
         well up would leave the music no bubbles at all.
       */
       let under = 0;
-      for (const b of this.bubbles) if (!b.born) under += b.r * b.r + b.inject;
+      for (const b of this.bubbles) if (!b.born) {
+        const rb = this.halfGapAt(b.x, b.y);
+        const rf = b.inject > 0 ? bubbleRadius(bubbleVolume(b.r, rb) + b.inject, rb) : b.r;
+        under += rf * rf;
+      }
       if (Math.PI * (under + size * size) > N * N * 0.16) return;
       const a = this.rng.angle();
       const d = this.rng.float() * spread;
+      const bx = x + Math.cos(a) * d, by = y + Math.sin(a) * d;
+      const rho = this.halfGapAt(bx, by);
       // A seed of half a cell, or less for a pocket smaller than that, so it
       // still swells into its size rather than shrinking to it.
-      const b = this.make(x + Math.cos(a) * d, y + Math.sin(a) * d, Math.min(0.5, size * 0.7));
+      const b = this.make(bx, by, Math.min(0.5, size * 0.7));
       /*
         It comes in as volume, at the rate a steady breath does, so a pocket
         swells from a point in a fifth of a second rather than appearing whole
         or fading in like a sprite (it faded in over 0.35 s). Its film is the
         one its own front lays down as it grows (`filmAt`).
       */
-      b.inject = size * size - b.r * b.r;
-      b.film = this.filmAt(this.breath / (2 * size));
+      b.inject = bubbleVolume(size, rho) - bubbleVolume(b.r, rho);
+      const dVdr = size <= rho ? 4 * Math.PI * size * size : 2 * Math.PI * rho * (2 * (size - rho) + Math.PI * rho);
+      b.film = this.filmAt(this.breath / dVdr);
       if (!this.push(b)) return;
     }
   }
@@ -713,18 +757,18 @@ export class BubbleField {
       this.push(b, true);
       this.strawBubble = b;
     }
-    const rRef = N * 0.07;
-    // Steady breath volume rate (at rest gap DISH_GAP_METRES, fills rRef in 3.5 s), divided by live gap b (PLAN 15g-19).
-    const rate = Math.max(0, strength || 0) * ((Math.PI * rRef * rRef) / 3.5) * (DISH_GAP_METRES / gap);   // cells² a second
+    const rho = this.halfGapAt(b.x, b.y);
+    // Steady breath volume rate (fills rRef at the rest gap in 3.5 s), converted through the live local gap (PLAN 15g-19, 38h-16d, 38h-20c).
+    const rate = Math.max(0, strength || 0) * this.breath;   // cells³ a second
     const r0 = b.r;
-    if (rate > 0 && dt > 0) b.r = Math.sqrt(b.r * b.r + (rate * dt) / Math.PI);
+    if (rate > 0 && dt > 0) b.r = bubbleRadius(bubbleVolume(b.r, rho) + rate * dt, rho);
     const speed = (b.r - r0) / Math.max(dt, 1e-4);                       // cells a second
     // The film under it is the one its growing rim lays down.
     if (speed > 0) b.film = this.filmAt(speed);
     // Paterson's count at the plate's own gap (above): fingers only from two up, as long as the growth is fast.
     const uMps = Math.max(0, speed) * (this.dishMetres / N);
     const Ca = (this.liquidMu * uMps) / this.liquidSigma;
-    const rOverB = (b.r * (this.dishMetres / N)) / this.gapMetres;
+    const rOverB = b.r / (2 * rho);
     const fingers = strawFingers(Ca, rOverB);
     const want = fingers >= 2 ? Math.min(1, speed / (N * 0.03)) * 0.55 : 0;
     b.fing += (want - b.fing) * (1 - Math.exp(-dt / 0.25));
@@ -811,9 +855,12 @@ export class BubbleField {
     sp[13] = this.dissolve;
     sp[14] = this.dishMetres;
     sp[15] = this.wobble;
+    sp[16] = this.gapCurve;
     scratch.grid = N;
     scratch.snap = this.snap;
     scratch.poured = this.poured;
+    scratch.gapField = this.gapField;
+    scratch.gapFieldSize = this.gapFieldSize;
 
     // The bubbles on the end of the straw this step: held where it is, so
     // nothing below moves them (a satellite pressed against one, a merge).
@@ -884,13 +931,9 @@ export class BubbleField {
       (fluid/gap.ts): the cover's gap less the curve's rise, clamped to the
       dish's range.
     */
-    const cellsPerUnit = (0.5 * DISH_GAP_FIELD_METRES) / (this.dishMetres / N);
-    const coverUnits = this.gapMetres / DISH_GAP_FIELD_METRES;
-    const flatRho = (0.5 * this.gapMetres) / (this.dishMetres / N);
-    const bow = DISH_REST_GAP * this.gapCurve * 2;
+    const cellM = this.dishMetres / N;
     const gapField = this.gapField;
     const gapSide = this.gapFieldSize;
-    const hasField = gapField !== null && gapSide > 0 && gapField.length === gapSide * gapSide;
     let n = 0;
     // The live pockets, then the holes the popped ones are still leaving (lib/bubbleClose.ts).
     const whole = this.bubbles.length, all = whole + this.closing.length;
@@ -912,31 +955,7 @@ export class BubbleField {
         pancake too. Still never a fade: a pocket arrives by growing and
         leaves by shrinking (above), and this is its geometry.
       */
-      let rhoCells = flatRho;
-      let fromField = false;
-      if (hasField) {
-        const fx = Math.max(0, Math.min(gapSide - 1, (b.x / N) * gapSide - 0.5));
-        const fy = Math.max(0, Math.min(gapSide - 1, (b.y / N) * gapSide - 0.5));
-        const i0 = Math.floor(fx), j0 = Math.floor(fy);
-        const i1 = Math.min(gapSide - 1, i0 + 1), j1 = Math.min(gapSide - 1, j0 + 1);
-        const tx = fx - i0, ty = fy - j0;
-        const g00 = gapField[j0 * gapSide + i0];
-        const g10 = gapField[j0 * gapSide + i1];
-        const g01 = gapField[j1 * gapSide + i0];
-        const g11 = gapField[j1 * gapSide + i1];
-        const g0 = g00 + (g10 - g00) * tx;
-        const g1 = g01 + (g11 - g01) * tx;
-        const g = g0 + (g1 - g0) * ty;
-        if (g > 0.001) {
-          rhoCells = cellsPerUnit * g;
-          fromField = true;
-        }
-      }
-      if (!fromField && bow !== 0) {
-        const ux = b.x / N - 0.5, uy = b.y / N - 0.5;
-        const r2 = Math.min(1, (ux * ux + uy * uy) * 4);
-        rhoCells = cellsPerUnit * Math.min(DISH_GAP_RANGE[1], Math.max(DISH_GAP_RANGE[0], coverUnits - bow * (r2 - 0.5)));
-      }
+      const rhoCells = (0.5 * bubbleGapAt(b.x, b.y, N, this.gapMetres, this.gapCurve, gapField, gapSide)) / cellM;
       this.packed[o + 3] = voidShare(b.r, rhoCells);
       this.packedShape[o] = b.sx;
       this.packedShape[o + 1] = b.sy;

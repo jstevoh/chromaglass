@@ -18,9 +18,12 @@
  * dye comes back in with the water, then it stops costing anything.
  *
  * What levels it (PLAN 47g-2). The pressure under the surface is the water's
- * weight and the surface's curvature together, P = H − ℓ² ∇²H with
- * ℓ² = σ / (ρ g Δx²) (water's σ, three cells² at 128 across, nearly seven at 192),
- * so a ripple a few cells long is flattened mostly by surface tension. That term
+ * weight and the surface's curvature together, P = H − ℓ² ∇·(w ∇H) with
+ * ℓ² = σ / (ρ g Δx²) (water's σ, three cells² at 128 across, nearly seven at 192)
+ * and w = clamp((σ − Π − drive) / σ, 0, 1) the share of clean water's tension
+ * left after the film and soap/ethanol on each face (PLAN 47g-12), so a ripple
+ * a few cells long is flattened mostly by surface tension on clean water and
+ * lasts longer under a film. That term
  * is fourth order and no sub-step count the frame can pay holds it explicitly, so
  * each step first solves the levelling implicitly (`solveLayer`: a coupled pair
  * H and P on a multigrid of the layer's own, `LAYER_MG_CYCLES` V-cycles of
@@ -238,7 +241,7 @@ export class FluidLayer extends FluidWet {
     const dyeArgs = this.arg('layer dye', [kM / subs, kG / subs, 0, 0, rim, 0, 0, 0]);
     const covArgs = this.arg('layer cov', [kM / subs, kG / subs, keep, 1, rim, 0, 0, 0]);
     const h = this.dropLayer!;
-    const head = this.solveLayer(pass, h.read, sp && this.oilSpreadLive ? sp.read : this.blank('rgba'), wet, kG, rim);
+    const head = this.solveLayer(pass, h.read, sp && this.oilSpreadLive ? sp.read : this.blank('rgba'), wet, driveTex, kG, rim);
     for (let s = 0; s < subs; s++) {
       // Every kernel reads the sub-step's old H and film, so all active fields swap together.
       const spTex = sp && this.oilSpreadLive ? sp.read : this.blank('rgba');
@@ -302,14 +305,15 @@ export class FluidLayer extends FluidWet {
    * from H as it stands. Answers the finest grid's (u, p, f, g) for the
    * sub-steps to read p from.
    *
-   * `h` is the layer's H, `film` and `wet` what the face kernels read (which
-   * faces are open is the same question for both), `kG` the whole step's.
+   * `h` is the layer's H, `film`, `wet` and `drive` what the face kernels read
+   * (which faces are open, and the film and soap/ethanol pulls that lower σ,
+   * PLAN 47g-12), `kG` the whole step's.
    */
-  private solveLayer(pass: GPUComputePassEncoder, h: GPUTexture, film: GPUTexture, wet: GPUTexture, kG: number, rim: number): GPUTexture {
+  private solveLayer(pass: GPUComputePassEncoder, h: GPUTexture, film: GPUTexture, wet: GPUTexture, drive: GPUTexture, kG: number, rim: number): GPUTexture {
     const grids = this.layerGridsFor();
     const last = grids.length - 1;
     const fine = grids[0];
-    this.run(pass, 'layerCoef', fine.coef, [h, film, wet], this.arg('layer mg faces', [0, kG, 0, 0, rim, 0, 0, 0]));
+    this.run(pass, 'layerCoef', fine.coef, [h, film, wet, drive], this.arg('layer mg faces', [0, kG, 0, 0, rim, 0, 0, 0]));
     for (let l = 0; l < last; l++) {
       const g = grids[l];
       this.run(pass, 'layerCoarsen', grids[l + 1].coef, [g.coef], this.arg(g.red, [g.n, 0, g.l2, 0]), g.n / 2);

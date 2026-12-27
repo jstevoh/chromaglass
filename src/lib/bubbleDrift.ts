@@ -88,12 +88,15 @@ const RAFT_REACH = 10;
  * different amount, and the raft shook at 14.7 cells a second with nothing
  * stirring it. At 40, with the overshoot below, Bubble Raft 0.8 settled with
  * no overlap, while at 1 one to four pairs still overlapped by up to a tenth
- * of a radius (PLAN 38h-22b). At 80 none overlaps in three crowds at 1; passes
- * past 40 run only when a pair is still closing faster than half a percent of
- * its smaller radius a step, so looser rafts do not spend the extra passes.
+ * of a radius (PLAN 38h-22b). At 80 none overlapped in three crowds at 1 before
+ * bubbles kept their air in the 3 mm middle (38h-16d, 38h-20c); once pancakes
+ * shrink there the raft packs tighter and seed 7 hit 2.2% at 80 passes, so the
+ * cap is 120. Passes past 40 run only when a pair is still closing faster than
+ * half a percent of its smaller radius a step, so looser rafts do not spend the
+ * extra passes.
  */
 const BASE_CONTACT_PASSES = 40;
-const CONTACT_PASSES = 80;
+const CONTACT_PASSES = 120;
 /** Per-step closing share of the smaller radius that keeps the solver past `BASE_CONTACT_PASSES`. */
 const TIGHT_OVERLAP = 0.005;
 /**

@@ -829,6 +829,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'darkField',       label: 'Dark Field',       min: 0, max: 1 },
   { key: 'uvLamp',          label: 'UV Lamp',          min: 0, max: 3 },
   { key: 'uvFade',          label: 'Dye Fade',         min: 0, max: 1 },
+  { key: 'edgeLamp',        label: 'Edge Lamps',       min: 0, max: 2 },
   { key: 'fireLamp',        label: 'Firelight',        min: 0, max: 2 },
   { key: 'fireFlicker',     label: 'Flicker',          min: 0, max: 2 },
   { key: 'inkWater',        label: 'Black Water',      min: 0, max: 2 },

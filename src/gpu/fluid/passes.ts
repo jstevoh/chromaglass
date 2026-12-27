@@ -16,7 +16,7 @@ import { DYE_FLOOR } from '../../lib/dye';
 import { WebGPUParticles } from '../particles';
 import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
 import { FluidAirDonor } from './airDonor';
-import { capSpreadFor, capPaceOf, capStiffOf, VOTE_S_LEAST } from '../wgsl/fluid/capFace';
+import { capSpreadFor, capPaceOf, capStiffOf, capStepShare, VOTE_S_LEAST } from '../wgsl/fluid/capFace';
 import { bottleAt } from './bottle';
 import { THREAD_PULL } from '../wgsl/fluid/capillary';
 
@@ -1418,18 +1418,19 @@ export class FluidPasses extends FluidAirDonor {
       this.capHs = [this.capField('capillary σκ, a', 'r32float'), this.capField('capillary σκ, b', 'r32float')];
       this.capS = ['sum', 'east', 'north', 'slow'].map((k) => this.capField(`capillary spread, ${k}`, 'rgba32uint'));
     }
-    // S for the spreads (capSpreadFor, which says how it is made): MσΔt in cells³ a step, at the pair's mobility.
+    // S for the spreads (capSpreadFor says how): MσΔt in cells³ a step, at the pair's mobility.
     const S = Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * this.capPair(p);
     // A thread's and beads' pull slowed by THREAD_PULL (capPull) and spread at the slowed S's width.
     const slow = Math.min(1, THREAD_PULL * Math.abs(a[1]) / Math.max(a[0], 1e-20));
-    // S at sixty's step, whatever the step: the body's width, and whether the edges vote (VOTE_S_LEAST). A bottle's is its
-    // own step's (a[3]; fluid/bottle.ts, 2).
+    // S at sixty's step: the body's width, and whether the edges vote. A bottle's is its own (a[3]; fluid/bottle.ts, 2).
     const S60 = S * (a[3] > 0 ? 1 : capPaceOf(p.magnetSeconds));
     // On a fine grid the widths are the deepest glass's, where the pull is strongest (capStiffOf); a bottle has no dome.
     const wide = a[3] > 0 ? S60 : S60 * capStiffOf(S60, this.coverGap, p.plateCurve);
     const stick = filmStickDepth(p.filmStick);
+    // The step's own S, which is sixty's only at sixty: each law's edges answer by the share of it they can hold (53-16r).
+    const own = wide * (S / Math.max(S60, 1e-20)), ww = spreadOf(wide), ws = spreadOf(S * slow * wide / Math.max(S60, 1e-20), true);
     const lay = (from: number, voted: boolean, label: string) => {
-      const args = this.arg(label, [a[0], a[1], a[2], spreadOf(wide), this.capHist ? 1 : 0, spreadOf(S * slow * wide / Math.max(S60, 1e-20), true), S60, voted ? 1 + stick : -stick]);
+      const args = this.arg(label, [a[0], a[1], a[2], ww, this.capHist ? capStepShare(own, ww, own * slow, ws) : 0, ws, S60, voted ? 1 + stick : -stick]);
       // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
       const last = this.capKs[from], now = this.capKs[1 - from];
       this.run2(pass, 'capCurve', now, this.capHs[1 - from], [soft, gap, oil, this.capHs[from], last, this.drainTex()], args);
