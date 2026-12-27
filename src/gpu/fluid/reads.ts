@@ -139,12 +139,18 @@ export class FluidReads extends FluidInputs {
     const enc = this.device.createCommandEncoder({ label: 'bench species' });
     const pass = enc.beginComputePass({ label: 'bench species' });
     const args = this.arg('bench dye carry', [0, 0, 0, 0, 0, this.speciesDisp, 1, REST_GAP]);
-    for (let k = 0; k < reps; k++) {
-      if (what === 'alone') this.stepSpecies(pass);
-      else {
-        this.carrySubsteps(pass, 'bodyAdvect', this.dye, args, what === 'pair' ? this.species : undefined);
-        if (what === 'pair') this.stepSpecies(pass, false);
+    const wasAir = this.airCarry;
+    this.airCarry = false;
+    try {
+      for (let k = 0; k < reps; k++) {
+        if (what === 'alone') this.stepSpecies(pass);
+        else {
+          this.carrySubsteps(pass, 'bodyAdvect', this.dye, args, what === 'pair' ? this.species : undefined);
+          if (what === 'pair') this.stepSpecies(pass, false);
+        }
       }
+    } finally {
+      this.airCarry = wasAir;
     }
     pass.end();
     await this.device.queue.onSubmittedWorkDone();

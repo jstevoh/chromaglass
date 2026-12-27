@@ -126,6 +126,8 @@ try {
     // A browser holds the band back until somebody has touched the page, and a show that hears nothing for five
     // seconds ends its song (useMusicIntelligence.ts): untouched, the score was off the phone before a busy machine
     // had read it, on three runs in four side by side. So the show is touched once, and its band is heard to play.
+    // (A song named into a silence waits for its first sound since 54r-6k, `npm run songwait`. The band still plays
+    // here: a show with a song up is one with music in it.)
     await page.mouse.click(640, 400);
     await page.waitForFunction(() => Number(/band\s+(\d+)%/.exec(document.body.innerText)?.[1]) > 5, null, { timeout: 20_000 });
     return page;

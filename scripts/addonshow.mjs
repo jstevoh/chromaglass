@@ -13,7 +13,7 @@ import { feedFaults, feedOf, sleep } from './linkscript.mjs';
 import { port } from './ports.mjs';
 
 const PORTS = [port(5771, 'ADDONS_PORT'), port(5772, 'ADDONS_PORT_B'), port(5773, 'ADDONS_PORT_C')];
-const SHOW_KEY = '24681357';
+export const SHOW_KEY = '24681357';
 const said = (m) => (m ? JSON.stringify(m).slice(0, 170) : 'nothing came');
 
 // A run that throws takes its servers with it.
@@ -21,7 +21,7 @@ const running = new Set();
 process.on('exit', () => { for (const p of running) p.kill('SIGKILL'); });
 
 /** The real show server on `at`, with every file it keeps in `dir` and not in this repository. `dist` is the built app, or a folder of the check's own. */
-async function startServer(server, at, dir, dist, extra = {}) {
+export async function startServer(server, at, dir, dist, extra = {}) {
   const env = {
     ...process.env, ...(dist ? { REMOTE_DIST: dist } : {}), PORT: String(at), SHOW_KEY, SHOW_KEY_FILE: join(dir, 'key'), OSC_PORT: '0', CHROMAGLASS_OSC_PORT: '0', OSC_OUT: '',
     CHROMAGLASS_ASSISTANT_FILE: join(dir, 'assistant'), CHROMAGLASS_MUSIC_DIR: join(dir, 'music'), CHROMAGLASS_MEDIA_DIR: join(dir, 'media'),
@@ -40,7 +40,7 @@ async function startServer(server, at, dir, dist, extra = {}) {
 }
 
 /** A socket of either kind, holding everything it was sent. */
-async function connect(at, hello) {
+export async function connect(at, hello) {
   const got = [], ws = new WebSocket(`ws://127.0.0.1:${at}/remote-ws`, { headers: { Host: `127.0.0.1:${at}` } });
   const c = {
     got, send: (m) => ws.send(JSON.stringify(m)), close: () => ws.close(),

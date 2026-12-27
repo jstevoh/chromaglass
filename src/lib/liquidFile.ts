@@ -34,7 +34,7 @@
  */
 
 import type { LiquidBehaviour, LiquidType } from '../types';
-import { Warnings, idIn, openFile, prose, said, words } from './strangerFile.ts';
+import { Warnings, idIn, openFile, prose, readMade, said, words, type Made } from './strangerFile.ts';
 
 export const LIQUID_FORMAT = 'chromaglass.liquids';
 export const LIQUID_FORMAT_VERSION = 1;
@@ -81,6 +81,8 @@ export interface LiquidSpec {
   description?: string;
   drop?: { size?: number; amount?: number; heat?: number };
   behaviour?: Partial<Record<keyof LiquidBehaviour, number>>;
+  /** Optional maker block (docs/link.md, PLAN 61e-2 / 61b-3); kept apart from the shelf `id` and format `version`. */
+  made?: Made;
 }
 
 export interface LiquidFile {
@@ -164,6 +166,7 @@ export function specToLiquid(raw: unknown, where: string, taken: Set<string>, wa
   const id = asked && !taken.has(asked) ? asked : freshId(name, taken);
   taken.add(id);
   const description = prose(typeof r.description === 'string' ? r.description.trim() : '', 200) ?? '';
+  const made = readMade(r.made);
   return {
     id,
     name,
@@ -173,6 +176,7 @@ export function specToLiquid(raw: unknown, where: string, taken: Set<string>, wa
     injectAmount: held('amount', 0.8),
     heatAmount: held('heat', 0),
     behaviour: readBehaviour(r.behaviour, name, warnings),
+    ...(made ? { made } : {}),
   };
 }
 
@@ -225,6 +229,8 @@ export function liquidToSpec(l: LiquidType): LiquidSpec {
   const b: Record<string, number> = {};
   for (const p of BEHAVIOUR_PROPERTIES) { const v = l.behaviour?.[p.key]; if (v) b[p.key] = v; }
   if (Object.keys(b).length) spec.behaviour = b;
+  const made = readMade(l.made);
+  if (made) spec.made = made;
   return spec;
 }
 
