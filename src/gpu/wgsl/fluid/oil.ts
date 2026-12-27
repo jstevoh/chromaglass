@@ -10,6 +10,7 @@
  */
 
 import { OPEN_RIM } from '../../../lib/turntable';
+import { OIL_TRACE } from '../oilTrace';
 import { HEAD, W } from './shared';
 import { MIX_PHASE_EPS, MIX_PHASE_FLOW, MIX_PHASE_MAX_CFL } from '../../fluid/phase';
 
@@ -575,7 +576,7 @@ var<workgroup> tAnyFlag: u32;
   of every drop's tail (a drop two cells in radius kept 67% of its oil over 30 s, and
   89% as it was; 86% this way).
 */
-const TRACE = vec2f(0.1, 0.3);
+const TRACE = vec2f(${OIL_TRACE.none}, ${OIL_TRACE.full});
 fn atEdge(sc: i32, stepS: i32, tStepS: i32) -> f32 {
   var most = max(tC[sc], tC[sc + stepS]);
   var least = min(tC[sc], tC[sc + stepS]);
