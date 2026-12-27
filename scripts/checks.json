@@ -1832,6 +1832,19 @@
       ]
     },
     {
+      "name": "The shared files, written down",
+      "shard": "logic",
+      "run": "npm run filecheck -- --owed=schema,page,checker,examples",
+      "why": [
+        "PLAN 61b-2 and 61b-4 (scripts/filecheck.mjs): the five files people share, for a maker",
+        "with no app to look in. A schema an editor reads (schema), a page a person reads (page),",
+        "a command that says in words what is wrong with a file (checker), and two files of each",
+        "kind to start from (examples), all in kit/. The app opens each of 4,082 files too, and",
+        "all of them have to say what it did: nothing missed, nothing complained of that it keeps.",
+        "The command runs from a copy of kit/ in an empty folder. 19 s with all four there."
+      ]
+    },
+    {
       "name": "The set list file",
       "shard": "logic",
       "run": "npm run setlist",

@@ -27,13 +27,23 @@
  *          file refused. `at` is the place, with dots, lists counted from 0
  *          ("" for the whole file). `says` is a sentence of at most 240
  *          letters that names the field and, for a number past its end, both
- *          ends. All of them are listed, never the first few.
+ *          ends; for a word it does not know, a word it does; for a text or a
+ *          list that is too long, how many. All of them are listed, never the
+ *          first few or the first of each list.
+ *
+ * Without it, a person is told the same: each place and each sentence, under the
+ * name of the file.
  *
  * What a file leaves out is not wrong, unless it does not open without it or
  * the thing around it is dropped (a song with no artist). A `$schema` line at
  * the top is for editors and is never wrong. A version older than the app's is
  * not wrong; a newer one is. A `lock` anywhere docs/link.md puts one refuses
  * the file, and `made` is held to the lengths there.
+ *
+ * The schemas are draft-07 or 2020-12, may point at one another by file name, and
+ * may carry the words an editor shows (`markdownDescription` and its like). The
+ * page has a `## ` part for each kind, and puts in `backticks` only fields and
+ * words the app has.
  *
  * It stands on its own: Node and the files in `kit/`, no packages, from any
  * folder. The way that stays true as the app gains settings is for the build to
@@ -58,15 +68,15 @@
  * merged: docs/plan/log/2026-12/27-61b-2-file-checks.md. Node, no browser.
  */
 import Ajv from 'ajv';
+import Ajv2020 from 'ajv/dist/2020.js';
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PRESETS } from '../src/presets.ts';
-import { DEFAULT_SETTINGS, MUSIC_ROLES } from '../src/types.ts';
-import { PACE_MOMENTS } from '../src/lib/scenePacing.ts';
+import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { builtInSequences } from '../src/lib/sequencer.ts';
-import { NOT_OURS, byHand, cases, ends, lengths, settingEnds, shortLists } from './filecases.mjs';
+import { EVERY_WORD, NOT_OURS, WORDS, byHand, cases, ends, lengths, settingEnds, settingWords, shortLists } from './filecases.mjs';
 import { KINDS, ask, at, get, isObj, lost, places, put, write } from './filekeeps.mjs';
 import { COUNTS, LETTERS_IN_AN_ID } from './strangerlimits.mjs';
 
@@ -98,21 +108,32 @@ check('the app opens none of the files that are not ours', NOT_OURS.every(([, t]
   // The harness's own reach: a reader that stopped holding numbers would leave this with nothing to ask, and every row below green.
   const wrong = cases.filter((c) => c.wrong).length, dials = settingEnds.size;
   check('there is plenty wrong in the spoilt files, and plenty right', cases.length > 1500 && wrong > 1000 && cases.length - wrong > 200 && dials > 250 && shortLists.length > 3, `${cases.length} files, ${wrong} with something wrong, ${cases.length - wrong} without; ${dials} settings with two ends, ${shortLists.length} lists the app cuts short`);
+  check('there are words to ask about, and every good value it was given is one the app keeps', settingWords.size > 15 && EVERY_WORD.size > 200 && cases.filter((c) => c.fine).every((c) => !c.wrong), `${settingWords.size} settings with a list of words, ${EVERY_WORD.size} words, ${cases.filter((c) => c.fine).length} files of good values, lost ${some(cases.filter((c) => c.fine && c.wrong).map((c) => `${c.what}: ${c.places[0] ?? 'refused'}`))}`);
+  const spread = cases.filter((c) => c.spots);
+  check('the files with several things wrong lose just those', spread.length === KINDS.length && spread.every((c) => c.opens && c.places.length === c.spots.length && c.spots.every((p) => c.places.includes(p))), some(spread.filter((c) => c.places.length !== c.spots.length || c.spots.some((p) => !c.places.includes(p))).map((c) => `${c.kind.id}: ${c.places.join(', ')}`)));
   const pairs = cases.filter((c) => c.pair);
   check('the fields that do not go together are still kept apart by the app', pairs.length > 5 && pairs.every((c) => c.opens && c.wrong), some(pairs.filter((c) => !c.wrong || !c.opens).map((c) => c.what)));
 }
 
 // ── The schemas ───────────────────────────────────────────────────────
 
-group('schema', 'the schemas', SCHEMAS, () => {
+/** The five, ready to be asked, by name; and what is wrong with any that is none. */
+function compiled() {
   // One may point at another by its file name (a set list holds looks), as an editor follows it.
   // Strict about a keyword it does not know, which an editor passes over in silence and the rule with it. Its other
   // three kinds of strictness are taste: that a branch says again which type it is about, or lists a field again.
-  const ajv = new Ajv({ allErrors: false, strict: true, strictTypes: false, strictRequired: false, strictTuples: false });
-  const bad = [], checks = new Map();
   const read = SCHEMAS.map((f) => [f.split('/').pop(), JSON.parse(readFileSync(f, 'utf8'))]);
+  const ajv = new (read.some(([, s]) => /2020-12/.test(s.$schema ?? '')) ? Ajv2020 : Ajv)({ allErrors: false, strict: true, strictTypes: false, strictRequired: false, strictTuples: false });
+  // What an editor shows and no rule hangs on: the words beside a field, and what it offers to type.
+  for (const word of ['markdownDescription', 'enumDescriptions', 'markdownEnumDescriptions', 'defaultSnippets', 'deprecationMessage', 'errorMessage', 'patternErrorMessage']) ajv.addKeyword(word);
+  const bad = [], checks = new Map();
   for (const [name, schema] of read) try { ajv.addSchema(schema, schema.$id ? undefined : name); } catch (e) { bad.push(`${name}: ${e.message}`); }
   for (const [name, schema] of read) try { checks.set(name.split('.')[0], ajv.getSchema(schema.$id ?? name)); } catch (e) { bad.push(`${name}: ${e.message}`); }
+  return { checks, bad };
+}
+
+group('schema', 'the schemas', SCHEMAS, () => {
+  const { checks, bad } = compiled();
   check('the schemas: each is one an editor can use', !bad.length && [...checks.values()].every(Boolean), some(bad));
   if (bad.length) return;
   // Whether a number lands on a step is arithmetic a schema does badly (0.1 is not a whole number of 0.01 to it), and it cannot
@@ -121,7 +142,7 @@ group('schema', 'the schemas', SCHEMAS, () => {
     const fits = checks.get(kind.schema);
     const asked = [...cases.filter((c) => c.kind === kind && !c.step && !c.opensOnly && !c.commandOnly).map((c) => [c.what, c.text, !c.wrong]), ...byHand.filter((c) => c.kind === kind).map((c) => [c.what, c.text, c.where === null])];
     const missed = [], fussy = [];
-    for (const [what, text, good] of asked) { const ok = fits(JSON.parse(text)); if (ok !== good) (ok ? missed : fussy).push(good ? `${what} (${fits.errors?.[0]?.instancePath} ${fits.errors?.[0]?.message})` : what); }
+    for (const [what, text, good] of asked) { const ok = fits(JSON.parse(text.replace(/^\ufeff/, ''))); if (ok !== good) (ok ? missed : fussy).push(good ? `${what} (${fits.errors?.[0]?.instancePath} ${fits.errors?.[0]?.message})` : what); }
     check(`the schemas: ${kind.name}, everything the app would not keep is marked`, !missed.length, `${asked.filter((a) => !a[2]).length} files, missed ${some(missed)}`);
     check(`the schemas: ${kind.name}, nothing the app keeps is`, !fussy.length, `${asked.filter((a) => a[2]).length} files, marked ${some(fussy)}`);
   }
@@ -129,16 +150,11 @@ group('schema', 'the schemas', SCHEMAS, () => {
 
 // ── The page ──────────────────────────────────────────────────────────
 
-/** Every word a field with a list of them takes, by hand: a page made from the app's list and checked by it would agree with anything. */
-const WORDS = {
-  advance: 'time section hold', section: 'intro verse chorus bridge drop outro any', at: 'start time section kick before-end last-beat',
-  do: 'look drain clear seed burst dyes title signoff zoom kaleidoscope blackout logo lights-up set pour', kind: 'preset saved', mode: 'follow gate',
-  moments: PACE_MOMENTS.join(' '), role: MUSIC_ROLES.join(' '),
-};
-/** Whether a line says a number: "86,400", "0–60" and "−0.5" are all said. */
+/** Whether a line says a number: "86,400", "0–60", "−0.5" and "±1" are all said, and −100 does not say 100. */
 function saysNumber(line, n) {
   const plain = line.replace(/[−‒]/g, '-').replace(/(\d),(?=\d{3}\b)/g, '$1');
-  return [...plain.matchAll(/(-?)(\d+(?:\.\d+)?)/g)].some(([, minus, digits]) => (n < 0 ? minus && -Number(digits) === n : Number(digits) === n));
+  // A dash with a number before it is a "to", not a minus.
+  return [...plain.matchAll(/(±|(?<!\d ?)-)?(\d+(?:\.\d+)?)/g)].some(([, sign, digits]) => Number(digits) === Math.abs(n) && (n === 0 || sign === '±' || (n < 0) === (sign === '-')));
 }
 
 group('page', 'the page', [PAGE], () => {
@@ -146,6 +162,11 @@ group('page', 'the page', [PAGE], () => {
   const about = (field) => lines.filter((l) => l.includes(`\`${field}\``));
   const inSettings = (path) => path.some((k, i) => (k === 'settings' || k === 'controls') && i < path.length - 1) && !path.includes('sceneMappings');
   const all = KINDS.flatMap((kind) => [...places(kind.good)].filter(([p]) => typeof p[p.length - 1] === 'string' && !inSettings(p)).map(([p]) => [kind, p]));
+  /** The part of the page about one kind: from its `## ` heading to the next. */
+  const HEADS = { look: /^## .*\blooks?\b/i, sequence: /^## .*\bsequences?\b/i, setlist: /^## .*\bset ?lists?\b/i, liquid: /^## .*\bliquids?\b/i, songshow: /^## .*\bsong ?shows?\b/i };
+  const part = (id) => { const from = lines.findIndex((l) => HEADS[id].test(l)), to = lines.findIndex((l, i) => i > from && l.startsWith('## ')); return from < 0 ? [] : lines.slice(from, to < 0 ? undefined : to); };
+  const parts = KINDS.filter((k) => !part(k.id).length).map((k) => k.id);
+  check('the page: each kind has a part of its own, with its name in the heading', !parts.length, `missing ${some(parts)}`);
   const names = [...new Set(all.map(([, p]) => p[p.length - 1])), 'made', 'by', 'about', 'terms', 'maker', 'lock'];
   const unsaid = names.filter((n) => !about(n).length);
   check('the page: every field has its name on it', !unsaid.length, `${names.length} fields, missing ${some(unsaid, 12)}`);
@@ -159,11 +180,29 @@ group('page', 'the page', [PAGE], () => {
   texts.add(`id ${LETTERS_IN_AN_ID}`);
   for (const [name, , path, most] of COUNTS) if (KINDS.some((k) => k.name === name)) texts.add(`${path[path.length - 1]} ${most}`);
   for (const [field, most] of shortLists) texts.add(`${field} ${most}`);
+  /*
+    A name is 200 letters on a look and 40 on a liquid, and a page that says
+    both in one place has not said which. Where a field ends in different places
+    in different kinds, each kind's part has to say its own.
+  */
+  const differ = [];
+  for (const [table, of, both] of [[ends, (v) => v, 'ends'], [lengths, (v) => [v], 'letters']]) {
+    const by = new Map();
+    for (const [kind, p] of all) { const v = table.get(`${kind.id} ${at(p)}`), f = p[p.length - 1]; if (v && f !== 'value') { if (!by.has(f)) by.set(f, new Map()); if (!by.get(f).has(String(v))) by.get(f).set(String(v), [kind.id, of(v)]); } }
+    for (const [f, ranges] of by) if (new Set([...ranges.values()].map(([k]) => k)).size > 1) for (const [id, v] of ranges.values()) differ.push([f, id, v, both]);
+  }
+  const unclear = differ.filter(([f, id, v]) => !part(id).some((l) => l.includes(`\`${f}\``) && v.every((n) => saysNumber(l, n))));
+  check('the page: a field that ends in different places in different kinds is told in each', differ.length > 3 && !unclear.length, `${differ.length} of them, missing ${some(unclear.map(([f, id, v, both]) => `${f} in ${id}, ${v.join(' to ')} ${both}`))}`);
   const longer = [...texts].filter((s) => { const [f, n] = s.split(' '); return !about(f).some((l) => saysNumber(l, Number(n))); });
   check('the page: how long a text may be and how many a list may hold, on the line that names it', texts.size > 12 && !longer.length, `${texts.size} limits, missing ${some(longer, 12)}`);
 
   const words = Object.entries(WORDS).flatMap(([f, list]) => list.split(' ').map((w) => [f, w])).filter(([, w]) => !page.includes(`\`${w}\``));
   check('the page: every word a field takes is on it', !words.length, `missing ${some(words.map(([f, w]) => `${f} ${w}`), 12)}`);
+
+  // A field or a word the app does not have is worse than one left out: a maker writes it and nothing happens.
+  const known = new Set([...names, ...EVERY_WORD, ...Object.keys(DEFAULT_SETTINGS), ...KINDS.flatMap((k) => [k.good.format, k.good.kind]), 'id', '$schema', 'all', 'true', 'false', 'null', 'node', 'json']);
+  const invented = [...new Set([...page.replace(/```[\s\S]*?```/g, '').matchAll(/`([$a-zA-Z][a-zA-Z-]*[a-zA-Z])`/g)].map((m) => m[1]))].filter((w) => !known.has(w));
+  check('the page: no field and no word on it is one the app does not have', !invented.length, some(invented, 12));
 
   const shown = [...page.matchAll(/```json\n([\s\S]*?)```/g)].map((m) => { try { return JSON.parse(m[1]); } catch { return undefined; } });
   const whole = shown.filter((o) => isObj(o) && (o.format || o.kind));
@@ -274,12 +313,36 @@ group('checker', 'the command', [COMMAND], () => {
   check('the command: every line is a short sentence, with nothing in it a screen cannot show or only a programmer would know', !rude.length, `${spoken.length} lines, bad ${some(rude.map((w) => JSON.stringify(w.says).slice(0, 120)))}`);
   const nameless = spoken.filter((w) => { const field = w.at.split('.').filter((k) => !/^\d+$/.test(k)).pop(); return field && !w.says.includes(field); });
   check('the command: each names the field', !nameless.length, some(nameless.map((w) => `${w.at}: “${w.says.slice(0, 80)}”`)));
+  const unhelped = cases.flatMap((c, i) => {
+    const said = answers[i].wrong, quotes = (w, list) => list.some((x) => new RegExp(`(^|[^a-zA-Z-])${x}($|[^a-zA-Z-])`).test(w.says.replaceAll('nope', '')));
+    return said.filter((w) => c.words?.[w.at]?.length && !quotes(w, c.words[w.at])).map((w) => `${w.at}: “${w.says.slice(0, 80)}”`);
+  });
+  check('the command: a word it does not know is told a word it does', !unhelped.length, some(unhelped));
+  const long = cases.map((c, i) => [c, answers[i]]).filter(([c]) => c.most), unsized = long.filter(([c, a]) => !a.wrong.some((w) => saysNumber(w.says, c.most)));
+  check('the command: a text too long and a list with too many in it are told how many', long.length > 40 && !unsized.length, `${long.length} files, bad ${some(unsized.map(([c, a]) => `${c.what}: “${a.wrong[0]?.says.slice(0, 80)}”`))}`);
+  // A setting that is not there at all and one with the wrong thing in it are mended differently, so they are not one sentence.
+  const shape = (w) => w.says.replaceAll(w.at.split('.').pop() || w.says, '…').replace(/["“”'`].*?["“”'`]/g, '…');
+  // Asked of a look, which carries every setting: on a stage, the room's are nobody's.
+  const shapes = (test) => new Set(cases.flatMap((c, i) => (c.kind === KINDS[0] && test(c) ? answers[i].wrong.map(shape) : [])));
+  const strangers = shapes((c) => c.what.endsWith('junk nobody knows')), others = shapes((c) => c.what.endsWith(' true') || c.what.endsWith('as text'));
+  check('the command: a field nobody knows and a field with the wrong thing in it are not told the same', strangers.size > 0 && others.size > 0 && ![...strangers].some((s) => others.has(s)), `“${[...strangers][0]?.slice(0, 80)}”, “${[...others][0]?.slice(0, 80)}”`);
   const vague = cases.flatMap((c, i) => (c.far ? answers[i].wrong.filter((w) => { const e = ends.get(`${c.kind.id} ${w.at}`); return e && !(saysNumber(w.says, e[0]) && saysNumber(w.says, e[1])); }) : []));
   const far = cases.reduce((n, c, i) => n + (c.far ? answers[i].wrong.filter((w) => ends.has(`${c.kind.id} ${w.at}`)).length : 0), 0);
   check('the command: a number past its end is told both ends', far > 900 && !vague.length, `${far} numbers, bad ${some(vague.map((w) => `${w.at}: “${w.says.slice(0, 90)}”`))}`);
 
-  // What a person sees, without --json.
-  const good = asFile(cases[0].text), bad = asFile(write(put(put(KINDS[0].good, ['settings', 'glwo'], 1), ['name'], '\u001b[31mRed\u202e')));
+  /*
+    What a person sees, without --json. The same faults in the same words: a
+    build that counted a locked file as good here would pass everything above.
+    A run for each file, so a line can be laid at its file's door.
+  */
+  const plainly = [...cases.map((c, i) => [c, answers[i]]).filter(([c], i, l) => i % Math.ceil(l.length / 12) === 0 || c.spots || c.what === 'every setting in settings, a number as text'), ...byHand.map((c, i) => [c, hand[i]]).filter(([c]) => c.what.includes('locked (false)') || c.mark), ...NOT_OURS.slice(0, 4).map(([what, text], i) => [{ what, text }, none[i]])];
+  const silent = plainly.flatMap(([c, a]) => {
+    const r = node([asFile(c.text)]), clean = !a.wrong.length && a.opens;
+    const unsaid = a.wrong.find((w) => !r.stdout.includes(w.says) || (!UNPRINTABLE.test(w.at) && !r.stdout.includes(w.at)));
+    return (r.status === 0) === clean && !unsaid ? [] : [`${c.what}: left ${r.status}${unsaid ? `, nothing on ${unsaid.at || 'the file'}` : ''}`];
+  });
+  check('the command: it says to a person everything it says to a program, and leaves the same', plainly.length > 25 && !silent.length, `${plainly.length} files, bad ${some(silent)}`);
+  const good = asFile(cases[0].text), bad = asFile(write(put(put(put(KINDS[0].good, ['settings', 'glwo'], 1), ['name'], '\u001b[31mRed\u202e'), ['settings', '\u001b[2Jx'], 1)));
   const fine = node([good]), both = node([good, bad]);
   check('the command: a good file leaves 0, and says so', fine.status === 0 && fine.stdout.includes(good.split('/').pop()) && !fine.stderr, `left ${fine.status}, “${fine.stdout.trim().slice(0, 80)}”`);
   check('the command: a file with a misspelt setting leaves 1, with the file and the setting named', both.status === 1 && both.stdout.includes(bad.split('/').pop()) && both.stdout.includes('glwo'), `left ${both.status}, “${both.stdout.trim().split('\n').pop().slice(0, 100)}”`);
@@ -293,7 +356,9 @@ group('checker', 'the command', [COMMAND], () => {
 // ── The examples ──────────────────────────────────────────────────────
 
 /** What a file says, without what it calls itself: each place and its value. */
-const says = (o) => new Set([...places(o)].filter(([p, v]) => !isObj(v) && !/^(format|kind|version|id|name|description|createdAt|notes|\$schema)$/.test(p[p.length - 1]) && !p.includes('made')).map(([p, v]) => `${at(p)}=${JSON.stringify(v)}`));
+const says = (o) => new Map([...places(o)].filter(([p, v]) => !isObj(v) && !/^(format|kind|version|id|name|description|createdAt|notes|\$schema)$/.test(p[p.length - 1]) && !p.includes('made')).map(([p, v]) => [at(p), v]));
+/** The same thing said: a number within a tenth of the other is, or a copy with every dial nudged would be a new example. */
+const same = (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= 0.1 * Math.max(Math.abs(a), Math.abs(b)) : a === b);
 const HOW_TO = `${FILES}/README.md`;
 
 group('examples', 'the examples', [HOW_TO], () => {
@@ -310,6 +375,10 @@ group('examples', 'the examples', [HOW_TO], () => {
   check('the examples: two of each kind, or more, and the app opens every one', each.every(([, l]) => l.length >= 2) && read.every((r) => r.kept), `${each.map(([k, l]) => `${k.id} ${l.length}`).join(', ')}; not opened ${some(read.filter((r) => !r.kept).map((r) => r.name))}`);
   const dropped = read.filter((r) => r.kept).flatMap((r) => lost(r.o, r.kept).filter((p) => p[0] !== '$schema' && !p.includes('made')).map((p) => `${r.name}: ${at(p)}`));
   check('the examples: the app keeps everything they say', !dropped.length, some(dropped));
+  if (SCHEMAS.every((f) => existsSync(f))) {
+    const fits = compiled().checks, unfit = read.filter((r) => r.kind && !fits.get(r.kind.schema)?.(r.o)).map((r) => r.name);
+    check('the examples: they fit the schemas', !unfit.length, some(unfit));
+  }
   if (existsSync(COMMAND)) {
     const r = node(names.map((n) => join(process.cwd(), FILES, n)));
     check('the examples: the command finds nothing wrong with them', r.status === 0, `left ${r.status}${r.status ? `, ${(r.stdout + r.stderr).trim().slice(0, 200)}` : ''}`);
@@ -317,12 +386,12 @@ group('examples', 'the examples', [HOW_TO], () => {
   const big = read.filter((r) => r.body.length > 8000 || r.body.split('\n').length > 250);
   check('the examples: each is short enough to read', !big.length, `longest ${Math.max(0, ...read.map((r) => r.body.length))} letters; over 8,000 letters or 250 lines ${some(big.map((r) => r.name))}`);
   const alike = each.flatMap(([k, l]) => l.flatMap((a, i) => l.slice(i + 1).map((b) => {
-    const [x, y] = [says(a.o), says(b.o)], same = [...x].filter((s) => y.has(s)).length;
-    return [`${k.id}: ${a.name} and ${b.name}`, same / Math.max(1, Math.min(x.size, y.size))];
+    const [x, y] = [says(a.o), says(b.o)], both = [...x].filter(([p, v]) => y.has(p) && same(v, y.get(p))).length;
+    return [`${k.id}: ${a.name} and ${b.name}`, both / Math.max(1, Math.min(x.size, y.size))];
   })));
   check('the examples: no two of a kind are the same thing twice', alike.length > 0 && alike.every(([, s]) => s <= 0.5), alike.map(([n, s]) => `${n} share ${Math.round(s * 100)}%`).join('; '));
   // Enough in it to learn from: a look with one setting is a file, and no example.
-  const enough = { look: (o) => Object.keys(o.settings).filter((k) => JSON.stringify(o.settings[k]) !== JSON.stringify(DEFAULT_SETTINGS[k])).length >= 6, sequence: (o) => o.sequence.stages.length >= 3, setlist: (o) => o.items.length >= 3, liquid: (o) => o.liquids.some((l) => Object.keys(l.behaviour ?? {}).length >= 2), songshow: (o) => o.shows.some((s) => (s.actions ?? []).length >= 3) };
+  const enough = { look: (o) => Object.keys(o.settings).filter((k) => JSON.stringify(o.settings[k]) !== JSON.stringify(DEFAULT_SETTINGS[k])).length >= 6, sequence: (o) => o.sequence.stages.length >= 3 && new Set(o.sequence.stages.map((s) => s.presetId)).size >= 2, setlist: (o) => o.items.length >= 3, liquid: (o) => o.liquids.some((l) => Object.keys(l.behaviour ?? {}).length >= 2), songshow: (o) => o.shows.some((s) => (s.actions ?? []).length >= 3) };
   const thin = read.filter((r) => r.kept && !enough[r.kind.id](r.o));
   check('the examples: each has enough in it to learn from', !thin.length, `too little in ${some(thin.map((r) => r.name))}`);
   // A look, saved look or sequence the file names has to be ours or in the file: the reader has nothing of the maker's.

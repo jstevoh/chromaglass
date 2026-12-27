@@ -5,7 +5,14 @@
  * hold. The app says it, by what it keeps (scripts/filekeeps.mjs), but for the
  * lock and the `made` block, which it is still getting (61b-3).
  */
-import { DEFAULT_SETTINGS } from '../src/types.ts';
+import * as TYPES from '../src/types.ts';
+import { AREA_TARGETS, CORD_MASTERS } from '../src/lib/areaCords.ts';
+import { VALID_CUT_KINDS } from '../src/lib/cutGels.ts';
+import { LENS_TYPE_IDS } from '../src/lib/lensUi.ts';
+import { VALID_MOIRE_SHEETS } from '../src/lib/moire.ts';
+import { PACE_MOMENTS } from '../src/lib/scenePacing.ts';
+import { SETTING_TRAVEL } from '../src/lib/sceneMap.ts';
+import { VALID_SLIT_SHAPES } from '../src/lib/slitScan.ts';
 import { KINDS, WORKED_OUT, ask, at, get, isObj, lost, places, put, write } from './filekeeps.mjs';
 import { BOXES_DEEP, COUNTS, LETTERS_IN_A_FILE } from './strangerlimits.mjs';
 
@@ -20,6 +27,32 @@ export const ends = new Map();
 /** How long a text may be, as the app cut one of five thousand letters. */
 export const lengths = new Map();
 const FAR = 1e9, LONG = 'x'.repeat(5000);
+const { DEFAULT_SETTINGS } = TYPES;
+
+/** Every word a field with a list of them takes, by hand: a page made from the app's list and checked by it would agree with anything. */
+export const WORDS = {
+  advance: 'time section hold', section: 'intro verse chorus bridge drop outro any', at: 'start time section kick before-end last-beat',
+  do: 'look drain clear seed burst dyes title signoff zoom kaleidoscope blackout logo lights-up set pour', kind: 'preset saved', mode: 'follow gate',
+  moments: PACE_MOMENTS.join(' '), role: TYPES.MUSIC_ROLES.join(' '),
+};
+/**
+ * Every word any field takes, in one heap. Which field takes which is asked of
+ * the app, field by field, so a list here that is short leaves a word unasked
+ * and never asks a wrong one.
+ */
+const HEAP = [...new Set([...Object.values(WORDS).flatMap((l) => l.split(' ')), ...VALID_CUT_KINDS, ...VALID_MOIRE_SHEETS, ...VALID_SLIT_SHAPES, ...LENS_TYPE_IDS,
+  ...Object.values(TYPES).filter((v) => Array.isArray(v) && v.every((w) => typeof w === 'string')).flat(), ...TYPES.DEFAULT_LIQUID_TYPES.map((l) => l.id),
+  ...AREA_TARGETS.map((t) => t.key), ...CORD_MASTERS.map((m) => m.key), ...Object.keys(SETTING_TRAVEL)])];
+export const EVERY_WORD = new Set(HEAP);
+const taken = new Map();
+/** The words of the heap a place takes with nothing lost, asked once for each kind of place there is. */
+function wordsAt(kind, path) {
+  // A cord on an area takes the area's acts, and one on none takes the dials.
+  const place = `${path.filter((k) => typeof k === 'string').slice(-2).join('.')} ${get(kind.good, path.slice(0, -1)).area !== undefined}`;
+  const first = !taken.has(place);
+  if (first) taken.set(place, HEAP.filter((w) => { const v = put(kind.good, path, w), { kept } = ask(kind, write(v)); return kept && !lost(v, kept).length; }));
+  return [taken.get(place), first];
+}
 
 function add(kind, what, value, more) {
   const text = write(value), { kept } = ask(kind, text);
@@ -50,10 +83,14 @@ for (const kind of KINDS) {
     } else if (typeof v === 'string') {
       const cut = spoil(kind, path, 'five thousand letters', LONG);
       const kept = cut.opens ? get(cut.kept, path) : undefined;
-      if (typeof kept === 'string' && kept.length > 5 && LONG.startsWith(kept)) lengths.set(`${kind.id} ${at(path)}`, kept.length);
+      if (typeof kept === 'string' && kept.length > 5 && LONG.startsWith(kept)) { lengths.set(`${kind.id} ${at(path)}`, kept.length); cases[cases.length - 1].most = kept.length; }
       for (const [what, bad] of [['with a letter no screen shows', 'a\u0000b'], ['a number', 3], ['true', true], ['a list', []], ['a block', {}]]) spoil(kind, path, what, bad);
       // A word it does not know is asked about only where the app has a list of them: an id of nothing is kept, and may be somebody's.
-      if (ask(kind, write(put(kind.good, path, 'nope'))).kept === null || lost(put(kind.good, path, 'nope'), ask(kind, write(put(kind.good, path, 'nope'))).kept).length) spoil(kind, path, 'a word it does not know', 'nope');
+      if (ask(kind, write(put(kind.good, path, 'nope'))).kept === null || lost(put(kind.good, path, 'nope'), ask(kind, write(put(kind.good, path, 'nope'))).kept).length) {
+        const [words, first] = wordsAt(kind, path);
+        spoil(kind, path, 'a word it does not know', 'nope', { words: { [at(path)]: words } });
+        if (first) for (const w of words) spoil(kind, path, `the word ${w}`, w);
+      }
     } else if (typeof v === 'boolean') for (const [what, bad] of [['1', 1], ['yes', 'yes'], ['a list', []]]) spoil(kind, path, what, bad);
     else if (Array.isArray(v)) for (const [what, bad] of [['a block', {}], ['text', 'x'], ['a number', 5]]) spoil(kind, path, what, bad);
     else {
@@ -81,6 +118,17 @@ const asks = {
 };
 const blockOf = (say) => Object.fromEntries(EVERY.map(([k, v]) => [k, say(v, k)]).filter(([, v]) => v !== undefined));
 export const settingEnds = new Map();
+/** The words each setting takes that has a list of them, asked of the app. */
+export const settingWords = new Map();
+{
+  // Every setting given the same word at once, so the app is asked once a word and not once a word and setting.
+  const texts = EVERY.filter(([, v]) => typeof v === 'string').map(([k]) => k);
+  const takers = (w) => { const { kept } = ask(KINDS[0], write(put(KINDS[0].good, ['settings'], Object.fromEntries(texts.map((k) => [k, w]))))); return texts.filter((k) => kept?.settings?.[k] === w); };
+  const anything = new Set(takers('nope'));
+  for (const w of HEAP) for (const k of takers(w)) if (!anything.has(k)) settingWords.set(k, [...(settingWords.get(k) ?? []), w]);
+}
+/** Settings this place takes and leaves room for: a stage may not carry the room's. */
+const fitting = (kind, path, block) => { const { kept } = ask(kind, write(put(kind.good, path, block))), left = get(kept, path) ?? {}; return Object.fromEntries(Object.entries(block).filter(([k]) => Object.hasOwn(left, k))); };
 for (const [id, path] of [['look', ['settings']], ['sequence', ['sequence', 'stages', 0, 'settings']], ['setlist', ['items', 0, 'controls']]]) {
   const kind = KINDS.find((k) => k.id === id);
   const every = (what, block, more = {}) => add(kind, `every setting in ${at(path)}, ${what}`, put(kind.good, path, block), { exactly: true, under: at(path), block, ...more });
@@ -93,11 +141,53 @@ for (const [id, path] of [['look', ['settings']], ['sequence', ['sequence', 'sta
   const between = (share) => Object.fromEntries(two.map((k) => [k, low[k] + (high[k] - low[k]) * share]));
   every('at the low end', between(0)); every('at the high end', between(1));
   every('just past the low end', between(-0.01), { far: true }); every('just past the high end', between(1.01), { far: true });
-  every('between two steps', between(0.3137), { step: true });
+  const uneven = every('between two steps', between(0.3137), { step: true });
+  // The step the app moved it to is a good value, and most dials have a point in it: a build that took only whole numbers would pass everything above.
+  every('on a step', fitting(kind, path, get(uneven.kept, path)), { fine: true });
+  for (let n = 0; n < Math.max(...[...settingWords.values()].map((l) => l.length)); n++) {
+    const block = fitting(kind, path, Object.fromEntries([...settingWords].filter(([, l]) => l[n] !== undefined).map(([k, l]) => [k, l[n]])));
+    if (Object.keys(block).length) every(`word ${n + 1} of each list`, block, { fine: true });
+  }
   every('a word it does not know', Object.fromEntries(Object.entries(blockOf((v) => (typeof v === 'string' ? 'nope' : undefined))).filter(([k]) => {
     const block = put(kind.good, path, { [k]: 'nope' }), { kept } = ask(kind, write(block));
     return !kept || lost(block, kept).length;
-  })));
+  })), {
+    // Only where the place takes the setting at all: a room setting on a stage has no word that would do.
+    words: Object.fromEntries([...settingWords].filter(([k, l]) => Object.keys(fitting(kind, path, { [k]: l[0] })).length).map(([k, l]) => [at([...path, k]), l])),
+  });
+}
+
+/*
+  One of every action, and `set` on dials that end in different places. The
+  good file has nine of the sixteen, and one dial.
+*/
+{
+  const kind = KINDS.find((k) => k.id === 'songshow'), path = ['shows', 0, 'actions'];
+  const act = (what, i) => ({ id: `e${i}`, when: { at: 'start' }, what });
+  const given = { look: { look: { kind: 'preset', id: 'classic' }, fade: 2.5 }, zoom: { zoom: 2.5, over: 1.5 }, kaleidoscope: { folds: 7 }, blackout: { over: 2.5 }, 'lights-up': { over: 2.5 }, logo: { beats: 5 }, set: { key: 'glow', value: 0.35, over: 45 }, pour: { color: '#a1b2c3', amount: 0.35 } };
+  add(kind, 'one of every action', put(kind.good, path, WORDS.do.split(' ').map((w, i) => act({ do: w, ...given[w] }, i))), { fine: true });
+  const cannot = new Set(Object.keys(DEFAULT_SETTINGS).filter((k) => !Object.hasOwn(fitting(KINDS.find((k) => k.id === 'setlist'), ['items', 0, 'controls'], { [k]: DEFAULT_SETTINGS[k] }), k)));
+  const dials = [...settingEnds].filter(([k]) => !cannot.has(k)), far = new Map(dials.map(([k, e]) => [e.join(), [k, e]]));
+  for (const [k, [lo, hi]] of far.values()) {
+    const set = (value) => put(kind.good, path, [act({ do: 'set', key: k, value }, 0)]), where = [...path, 0, 'what', 'value'];
+    add(kind, `an action that sets ${k} to its low end`, set(lo), { fine: true }); add(kind, `an action that sets ${k} to its high end`, set(hi), { fine: true });
+    add(kind, `an action that sets ${k} past its high end`, set(hi + (hi - lo) / 100), { where });
+  }
+}
+
+/*
+  Two things wrong in one list, and one somewhere else: whoever mends a file
+  wants all of it at once, not the first of each and then the next.
+*/
+for (const [id, spots] of [
+  ['look', [['settings', 'sceneMappings', 0, 'depth'], ['settings', 'sceneMappings', 1, 'depth'], ['settings', 'glow'], ['song', 'durationSec']]],
+  ['sequence', [['sequence', 'stages', 0, 'seconds'], ['sequence', 'stages', 1, 'seconds'], ['presets', 0, 'settings', 'glow']]],
+  ['setlist', [['items', 0, 'fade'], ['items', 1, 'fade'], ['name']]],
+  ['liquid', [['liquids', 0, 'drop', 'size'], ['liquids', 1, 'description'], ['liquids', 0, 'behaviour', 'body']]],
+  ['songshow', [['shows', 0, 'actions', 2, 'what', 'zoom'], ['shows', 0, 'actions', 3, 'what', 'folds'], ['shows', 0, 'notes']]],
+]) {
+  const kind = KINDS.find((k) => k.id === id);
+  add(kind, `${spots.length} things wrong in different places`, spots.reduce((o, p) => put(o, p, ['name', 'description', 'notes'].includes(p[p.length - 1]) ? 3 : 1e6), kind.good), { exactly: true, under: '-', block: {}, spots: spots.map(at) });
 }
 
 // How many of each, from both sides.
@@ -106,7 +196,7 @@ for (const [name, , path, most] of COUNTS) {
   if (!kind) continue;
   const list = (n) => put(kind.good, path, Array(n).fill(get(kind.good, path)[0]));
   add(kind, `${at(path)}: ${most}`, list(most), { opensOnly: true });
-  add(kind, `${at(path)}: ${most + 1}`, list(most + 1), { where: path });
+  add(kind, `${at(path)}: ${most + 1}`, list(most + 1), { where: path, most });
 }
 
 /*
@@ -121,7 +211,7 @@ for (const kind of KINDS) for (const [path, v] of places(kind.good)) {
   const list = (n) => put(kind.good, path, Array(n).fill(v[0])), most = get(ask(kind, write(list(100))).kept, path)?.length;
   if (!(most > 1 && most < 100)) continue;
   shortLists.push([path[path.length - 1], most]);
-  add(kind, `${at(path)}: ${most}`, list(most)); add(kind, `${at(path)}: ${most + 1}`, list(most + 1), { where: path });
+  add(kind, `${at(path)}: ${most}`, list(most)); add(kind, `${at(path)}: ${most + 1}`, list(most + 1), { where: path, most });
 }
 
 /*
@@ -143,6 +233,8 @@ for (const [[thing, kind, path, value], what, commandOnly] of [
 export const byHand = [];
 const say = (kind, what, value, where, opens = true) => byHand.push({ kind, what, text: write(value), opens, where: where && at(where) });
 for (const kind of KINDS) {
+  // Some programs begin a file with a mark nobody sees. The app never sees it either: a browser takes it off as it reads the file.
+  byHand.push({ kind, what: 'a byte-order mark in front', text: `\ufeff${write(kind.good)}`, opens: true, where: null, mark: true });
   say(kind, 'a $schema line for the editor', { $schema: './x.schema.json', ...kind.good }, null);
   const made = { id: 'blue-hour.2', version: '1.2-beta', by: 'A. Maker', about: 'For slow songs.\nLamp down first.', terms: 'Play it.', maker: 'k' };
   for (const thing of [kind.thing, ...(kind.inside ?? [])]) {
