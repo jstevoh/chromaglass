@@ -7470,7 +7470,7 @@
     {
       "name": "A drop in Drops mode is as round as its size",
       "shard": "plate",
-      "run": "node scripts/dropslist.mjs --owed=band,round,cake",
+      "run": "node scripts/dropslist.mjs",
       "timeout": 10,
       "why": [
         "PLAN 38r-2c: the same oil drop read from the list (Drops at 0) and from the 512 picture",

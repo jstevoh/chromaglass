@@ -21,7 +21,11 @@
  * halves' colours in a buffer, the colours as bytes, which is what the CPU's
  * picture held them as between its steps: the passenger's dome is worked out
  * from the host's red and blue as stored, so quantising them here where the
- * CPU did keeps the passenger's arithmetic the CPU's.
+ * CPU did keeps the passenger's arithmetic the CPU's. Its walls live right
+ * behind the tile entries inside `tiles` (starting at
+ * `args.tiles * args.tiles + 1u + tiles[args.tiles * args.tiles]`) so both
+ * `beadDrops` and the plate's display pass share one buffer and one upload
+ * without adding another storage binding to the display pass (PLAN 38r-2c).
  *
  * Where it can differ from the CPU, and by how much, is `npm run beadmask`'s
  * to say. The hole fill reads its neighbours as they stood before the pass
@@ -101,14 +105,14 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
 const DROPS = /* wgsl */ `${COMMON}
 @group(0) @binding(1) var<storage, read> beads: array<Bead>;
 @group(0) @binding(2) var<storage, read> tiles: array<u32>;
-@group(0) @binding(3) var<storage, read> cuts: array<vec4f>;
-@group(0) @binding(4) var<storage, read_write> state: array<vec4u>;
+@group(0) @binding(3) var<storage, read_write> state: array<vec4u>;
 
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) g: vec3u) {
   if (g.x >= args.S || g.y >= args.S) { return; }
   let t = (g.y / TILE) * args.tiles + g.x / TILE;
   let list = args.tiles * args.tiles + 1u;
+  let cutBase = list + tiles[args.tiles * args.tiles];
   let px = f32(g.x);
   let py = f32(g.y);
   var own = 0.0;
@@ -144,7 +148,13 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
     var second = 1e9;
     var wall = 1e9;
     for (var q = b.cut0; q < b.cut0 + b.nCut; q++) {
-      let c = cuts[q];
+      let co = cutBase + q * 4u;
+      let c = vec4f(
+        bitcast<f32>(tiles[co]),
+        bitcast<f32>(tiles[co + 1u]),
+        bitcast<f32>(tiles[co + 2u]),
+        bitcast<f32>(tiles[co + 3u]),
+      );
       var s: f32;
       if (c.w == 0.0) {
         s = c.z - (vx * c.x + vy * c.y);
