@@ -30,6 +30,7 @@ import { bubbleWet } from '../lib/bubbleTint';
 import { PROJECTOR_DEFOCUS_METRES } from './wgsl/caustic';
 import {
   lensToPlateUniforms,
+  resolveLensSpec,
   type LensSpec,
   type LensTypeId,
   type PlateLensInput,
@@ -37,7 +38,7 @@ import {
   type ProjectorLensDials,
 } from '../lib/lens';
 import { backBoxPx, backDz, backRingOn } from '../lib/backDepth';
-import { closeupLensUniforms } from '../lib/closeupLens';
+import { closeupLensUniforms, closeupStop } from '../lib/closeupLens';
 import { SOAP } from '../lib/filmTable';
 import { soapLampGains } from '../lib/soapLamp';
 import { FARADAY_GAIN_MAX } from '../lib/faraday';
@@ -421,7 +422,17 @@ function fillPlateCloseupLens(pack: UniformPack, ctx: PlateContext): void {
     grid: ctx.grid ?? ctx.fluids[0]?.gpu?.N ?? ctx.logicalGrid ?? LOGICAL_GRID,
   });
   pack.set('closeLens', closeLens[0], closeLens[1], closeLens[2], closeLens[3]);
-  if (on) pack.write1(B_MACRO_DEPTH, 0);
+  if (on) {
+    pack.write1(B_MACRO_DEPTH, 0);
+    // One lens for the dye and the glitter (PLAN 38q-2g): `closeupLensUniforms`
+    // only returns true with the closeup in, the camera pass off and a non-legacy
+    // camera lens picked, so `closeupStop` gives the exact stop the dye used.
+    // At Depth 0 with no explicit f-number it answers 0 ("no blur asked for",
+    // not an f-number), so leave `lensStop` as `fillPlateProjectorAndFocus`
+    // wrote it rather than opening the glitter's lens wide to 0.
+    const stop = closeupStop(resolveLensSpec(ctx.cameraLens), s.macroDepth, ctx.projectorLensDials?.fNumber);
+    if (stop > 0) pack.write1(B_LENS_STOP, stop);
+  }
 }
 
 /**

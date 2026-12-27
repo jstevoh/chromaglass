@@ -728,7 +728,16 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
     let edge = beadEdge();
     let curved = max((1.0 - flat) * R, edge);
     let soft = clamp(0.7 * edge / curved, 0.02, 0.3);
-    let black = smoothstep(DROP_CORE - soft, DROP_CORE + soft, t);
+    /*
+      There is one lens in front of the plate (PLAN 38h-16au): when Bubble Glow
+      opens U.bubbleNa past the real projector's DROP_NA, an oil drop's dark
+      band pulls back under the same thin-lens law as DROP_CORE. Keeping
+      DROP_CORE directly up to DROP_NA leaves every look at or below the dial's
+      middle bit-for-bit unchanged.
+    */
+    let dropX = DROP_X * (U.bubbleNa / DROP_NA);
+    let dropCore = select(DROP_CORE, dropX / sqrt(1.0 + dropX * dropX), U.bubbleNa > DROP_NA);
+    let black = smoothstep(dropCore - soft, dropCore + soft, t);
     let projected = mix(1.0, ${Math.pow(LAMP_STRAY_FLOOR, 1 / 2.2).toFixed(4)}, black);
     /*
       The camera's line, about two and a half texels of the plate wide
