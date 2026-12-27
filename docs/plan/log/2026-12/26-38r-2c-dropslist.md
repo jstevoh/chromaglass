@@ -8,5 +8,15 @@ In `src/gpu/beadMask.ts` and `src/gpu/wgsl/beadMask.ts`, Drops' wall cuts are no
 
 On `main` (`8d9f7c06e`), `dropslist` printed `all 4 passed, 3 owed`: projected ball `21 of 96 rays, at 0.816` and `12 of 96 rays, at 0.848` (aperture says `0.712`, ring `96 of 96 rays, at 0.712`), closeup spread `0.106` (ring `0.002`), flat pancake `28 of 96 rays, at 0.976` (aperture says `0.961`), carried drop edge `8 of 32 rays`, oval `1.46` / `0.76`. On this branch with nothing owed, `dropslist` printed `all 7 passed`: projected ball `96 of 96 rays, at 0.712` at both texel offsets, closeup spread `0.002` (bar `0.03`), flat pancake `96 of 96 rays, at 0.961`, wall green-to-red `-0.1, 0.1, 0.1, 0.1, -0.0` (bar `0.3`) and dark line `-0.2, 0.2, 0.0, 0.1, 0.1` (bar `0.4`), carried drop edge `32 of 32 rays` (green over red `223` / `-211`), oval `1.42` / `0.74` (laid `1.40` / `0.71`), dye `223` / `223` / `-210` / `0`. Also green: `droplens` `22/22 checks passed`, `bubbleround` `all 11 ok`, `beadround` `all 3 ok` (control `least spread 1.96 px > 1.5; worst 3.81 px > 2.5`), `wgsl` `checked 408 shaders`, `halves` `display halves: 12 of 25 pictures the same in two passes as in one, 884736 values compared` (`plate.display lean 34359738368` within its 2.4e-7 allowance at worst `6.0e-8`, exit 0), `lint exit 0`, `sizes` `all passed`. `beadmask` printed `25/26 checks passed`: `drops` upload stayed `92.4 KB`, every mask/wall/empty-list/CPU-time line passed, and only the expected `plate drawn with the field is the plate drawn with the CPU's picture` line differs (`values past 4 levels: 23877 of 196608 (most 213); with no beads 108009`).
 
+Added in review. Drawn sharp, the drops' dark rings are the aperture's own and darker than the smeared ones: over
+Classic the rims stood 29% further off the plate (9.14 of 255 to 11.81) and the crowd's lightness went from 0.75 to 0.87, with
+`npm run beadstand` red on two lines this change had not run. The owner chose (2026-12-27) the sharp drops with a little less
+oil: the default Oil Beads goes from 0.08 to 0.07, which reads 0.75 again (colour 0.83 against 0.85, lines 0.06 both). The
+looks that set their own Oil Beads keep it (Acid Trip's crowd 2.09 to 2.20, the old circles 2.79). Two checks moved
+on the same answer: beadstand's share of a drop's middle to its edge from 0.5 to 0.4 (the old circles read 0.09 to 0.14), and
+`scripts/beadmask.mjs` hands the plate the GPU's mask, not the field, when it asks for the CPU's picture (1 value of 196608 apart),
+with a new line that the list draws the same drops in the same places. beadmask 27/27, beadstand every line ok, droplens
+22/22, beadround 3/3, bubbleround 11/11.
+
 ## Notes
-- **38r-2c**: check move owed at `scripts/beadmask.mjs:409` — it compares `lab.render` with `field.moved()` (which now reads Drops from the list at screen resolution) against `lab.render` with the rasterised 1024 × 512 canvas (`beadArgs.S == 0u`, coarse picture) and expects at most 20 values past 4 levels (now `23877 of 196608 (most 213)`). MacBook Pro frame-cost comparison filed in `docs/plan/needs/38r-2c-frame-cost.md`.
+- **38r-2c**: the MacBook Pro's frame cost, before and after, is asked for in `docs/plan/needs/38r-2c-frame-cost.md`.
