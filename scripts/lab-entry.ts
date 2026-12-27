@@ -40,6 +40,7 @@ import { squishDisc, glassSpring, PressLift, KICK_HOLD, KICK_RADII, BassPress, k
 import { layLift } from '../src/sim/pressLay';
 import { pourToGpu } from '../src/sim/pourLay';
 import { RhythmSheet, stampedVolume, kickRoom } from '../src/lib/sheet';
+import { AirDents } from '../src/lib/airDent';
 import { GlassPress, glassDepth } from '../src/lib/glassPress';
 import { PopPiles } from '../src/lib/bubbleClose';
 import { layGaps, type GapPlate } from '../src/sim/gapLays';
@@ -114,6 +115,7 @@ type Lab = {
   sheetGap: Float32Array | null;
   /** The clock glass pressed whole on a kick (lib/glassPress.ts), made at its first press. */
   glass?: GlassPress;
+  airDents?: AirDents;
   /** The magnets the plate was last stepped with, as the app hands them to the picture. */
   magnets: { x: number; y: number; height: number; strength: number }[];
 };
@@ -436,7 +438,7 @@ const api = {
     if (!l.solver.thinGapLive) { if (l.glass?.live) l.glass.step(l.L, dt, spring, gap(), curve); return; }
     layGaps({
       size: l.L, gpu: l.solver, thinGap: true, dtSeconds: dt, lastStep: { ...BASE, gapSpring: spring, plateCurve: curve } as GpuStepParams,
-      glassPress: l.glass ?? new GlassPress(), popPiles: new PopPiles(), popsFrom: null, sheet: new RhythmSheet(),
+      glassPress: l.glass ?? new GlassPress(), popPiles: new PopPiles(), popsFrom: null, airDents: l.airDents, sheet: new RhythmSheet(),
       pressedCells: {} as GapPlate['pressedCells'], pressedDepth: {} as GapPlate['pressedDepth'],
     }, new SheetGapSync(), gap);
   },
@@ -499,6 +501,11 @@ const api = {
     const l = lab!;
     if (!l.breath) l.breath = new Float32Array(l.L * l.L * 4);
     return layBreath(l.breath, l.L, x, y, r, dx, dy, share);
+  },
+  /** The same air's dent in the film (lib/airDent.ts), which `glassStep` then lays as the app does. */
+  airDent(x: number, y: number, r: number, dx: number, dy: number, share = 1) {
+    const l = lab!;
+    (l.airDents ??= new AirDents()).blow(l.L, x, y, r, dx, dy, share);
   },
   /** A default breath's stress at its middle, in pascals (lib/breath.ts). */
   breathStress: BREATH_STRESS,

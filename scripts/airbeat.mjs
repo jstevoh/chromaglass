@@ -159,12 +159,13 @@ if (!process.argv.includes('--node')) {
           let vel = null, ms = 0;
           for (let k = 0; k < on; k++) {
             const p = air[k];
-            if (blow) { const t = performance.now(); lab.breath(p.x, p.y, p.r, p.dx, p.dy, p.share); ms += performance.now() - t; }
+            if (blow) { const t = performance.now(); lab.breath(p.x, p.y, p.r, p.dx, p.dy, p.share); lab.airDent(p.x, p.y, p.r, p.dx, p.dy, p.share); ms += performance.now() - t; }
+            lab.glassStep(1 / 60);
             lab.flush(DT);
             await lab.step(1, over, true);
             if (k === peak) vel = await lab.field('vel');
           }
-          for (let k = 0; k < 8; k++) { lab.flush(DT); await lab.step(1, over, true); }
+          for (let k = 0; k < 8; k++) { lab.glassStep(1 / 60); lab.flush(DT); await lab.step(1, over, true); }
           return { vel: Array.from(vel), after: Array.from(await lab.field('vel')), dye: Array.from(await lab.field('dye')), ms: ms / on };
         };
         const A = await run(true), B = await run(false), a = air[0];

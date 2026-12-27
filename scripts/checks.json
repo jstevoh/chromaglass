@@ -342,6 +342,18 @@
       ]
     },
     {
+      "name": "Air across the dish dents the film along its way, and is given back",
+      "shard": "logic",
+      "run": "npm run airdent -- --node",
+      "why": [
+        "PLAN 57-20b: a breath pressed a round bowl to the glass, a step at a time,",
+        "and it filmed as a dark ringed spot. The push against numbers by hand; the dent",
+        "no deeper for blowing longer, the same at 30 and 120 steps a second, a furrow",
+        "along the air, gone when it stops; and the mouse, a phone and a cord each lay it",
+        "so in the real app class. The lab half, the picture, is on the plate shard."
+      ]
+    },
+    {
       "name": "The music's hands as cords",
       "shard": "logic",
       "run": "npm run musiccords",
@@ -6919,6 +6931,18 @@
         "beside the same plate with none. The liquid under the straw and the colour in",
         "its lee go the way it blows; across the dish and over the plate as a whole",
         "nothing goes anywhere; it stops when the air does; no colour is lost."
+      ]
+    },
+    {
+      "name": "Where a puff of air lands there is a streak along it and no dark spot",
+      "shard": "plate",
+      "run": "npm run airdent",
+      "timeout": 8,
+      "why": [
+        "PLAN 57-20b: Comet River's snare on the real solver and the plate's picture,",
+        "with its dent, without, and with the old round bowl, which must be seen: 38%",
+        "darker under the straw. The dent now is under a third of that, longer than it",
+        "is wide, and leaves nothing a third of a second after the air stops."
       ]
     },
     {

@@ -206,7 +206,7 @@ export function makeGestures(state: EngineState, inbox: EngineInbox, palette: Pi
       case 'blow':
         // The wind is the mouse's: air on the film on a thin gap, held
         // between this hand's messages (blowWind, PLAN.md 15g-5), and the
-        // carries off one. A puff with no direction keeps the carries (15g-2).
+        // carries off one. Held still it is the straw's bubble (holdRemoteBlow), as the mouse's is.
         if (g.dx !== undefined && g.dy !== undefined && (g.dx !== 0 || g.dy !== 0)) {
           clearRemoteBlow(remoteHandsRef.current, layer, g.id);
           af.blowWind(x, y, remoteBlowRadius(amt, true), BLOW_STRENGTH * amt, g.dx, g.dy, true);
