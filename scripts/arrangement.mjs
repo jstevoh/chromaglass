@@ -79,7 +79,7 @@ function lowPass(x, fc) {
 const noise = (n, rand) => Float32Array.from({ length: n }, () => rand() * 2 - 1);
 const tail = (i, len, sec) => Math.min(1, (len - i) / (sec * SR));
 
-function kick(out, t0, vel) {
+export function kick(out, t0, vel) {
   const s0 = Math.round(t0 * SR), len = Math.round(0.4 * SR);
   let phase = 0;
   for (let i = 0; i < len && s0 + i < out.length; i++) {
@@ -89,7 +89,7 @@ function kick(out, t0, vel) {
     out[s0 + i] += 0.8 * vel * Math.min(1, t / 0.001) * Math.exp(-t / 0.12) * tail(i, len, 0.1) * Math.sin(phase);
   }
 }
-function snare(out, t0, vel, rand) {
+export function snare(out, t0, vel, rand) {
   const s0 = Math.round(t0 * SR), len = Math.round(0.25 * SR);
   const n = lowPass(highPass(highPass(noise(len, rand), 1000), 1000), 8000);
   for (let i = 0; i < len && s0 + i < out.length; i++) {
@@ -99,7 +99,7 @@ function snare(out, t0, vel, rand) {
     out[s0 + i] += vel * Math.min(1, t / 0.001) * tail(i, len, 0.05) * (body + 0.5 * Math.exp(-t / 0.07) * n[i]);
   }
 }
-function hat(out, t0, vel, rand, open = false) {
+export function hat(out, t0, vel, rand, open = false) {
   const s0 = Math.round(t0 * SR), len = Math.round((open ? 0.3 : 0.08) * SR);
   const n = highPass(highPass(highPass(noise(len, rand), 7000), 7000), 7000);
   const decay = open ? 0.12 : 0.015;
@@ -131,7 +131,7 @@ function crash(out, t0, vel, rand) {
   }
 }
 /** One bass note: a sawtooth through a gentle low-pass, re-articulated. */
-function bassNote(out, t0, dur, hz, vel) {
+export function bassNote(out, t0, dur, hz, vel) {
   const s0 = Math.round(t0 * SR), len = Math.round(dur * SR);
   let y = 0;
   const a = 1 - Math.exp(-2 * Math.PI * 600 / SR);
@@ -145,7 +145,7 @@ function bassNote(out, t0, dur, hz, vel) {
 }
 
 /** Am, F, C, G: the roots (Hz) and the triads over them. */
-const CHORDS = [
+export const CHORDS = [
   { root: 55, notes: [220, 261.6, 329.6] },
   { root: 43.65, notes: [174.6, 220, 261.6] },
   { root: 65.41, notes: [196, 261.6, 329.6] },

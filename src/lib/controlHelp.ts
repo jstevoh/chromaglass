@@ -111,7 +111,7 @@ export const CONTROL_HELP: Record<string, string> = {
   kickBloom: 'Each kick throws a ring of dye outward from the bass spot. Zero is no ring.',
   glassRoll: 'The kick\'s hand stays on the top glass and rolls it, carrying drops past each other. Needs Press the Whole Glass and Beat Squeeze.',
   beatSqueeze: 'Each kick presses a dent into the liquid, as if the top glass were pushed down on the beat.',
-  beatAccent: 'Lets the press and the tip follow the bar: the one hits hardest, three lighter, the rest let go.',
+  beatAccent: 'Lets the press and the tip follow the bar: hardest where the song lands heaviest, the rest lighter or let go.',
   fingering: 'A press pushes the liquid out in radial fingers, the way a thin liquid does when it is squeezed (Saffman-Taylor).',
   beads: 'Small drops of oil riding the flow: how many, and how strong.',
   beadDrops: 'Dyes the oil beads: 0 is clear oil, seen only as dark rings; 1 is drops of colour, each a lens.',

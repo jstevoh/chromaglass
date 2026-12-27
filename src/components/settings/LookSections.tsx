@@ -268,7 +268,7 @@ export const ShowSection = ({ c }: { c: SectionCtx }) => {
           settingKey="beatAccent"
         />
         <Info>
-          Accent the One weighs each kick's squeeze and rock by where it falls in the bar: the one pressed hardest, three lighter, two, four and the offbeat left to the plate. The show counts the bar from the music as it plays; until it is sure, every kick lands alike. 0 is every kick alike.
+          Accent the One weighs each kick's squeeze and rock by where it falls in the bar. The hardest press goes where the song lands heaviest: the one in most rock and dance music, three in a reggae one-drop, the offbeat under a salsa bass. The rest are lighter or left to the plate. The show hears this from the music as it plays, in three or in four; until it is sure, every kick lands alike. 0 is every kick alike.
         </Info>
         <Slider
           label="Fingering"

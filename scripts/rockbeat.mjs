@@ -176,7 +176,7 @@ function runTrack(tr, { R = 3, pred = 0.5, lead = 80, thickness = 0.45, withSway
     const bass01 = Math.min(1, ad.bass / 70);
     const meant = t + (tick.predicted ? lead / 1000 : 0);
     const accent = tick.kick ? acc.kick(grid, meant, 0) : 1;
-    if (R > 0 && tick.kick) kickRock(hand, bass01, accent, grid.placeAt(meant), grid.now.period);
+    if (R > 0 && tick.kick) kickRock(hand, bass01, accent, grid.weighAt(meant), grid.now.period);
     stepRock(hand, DT);
 
     const [swX, swY] = withSway ? swayAt(noise, t) : [0, 0];
@@ -390,7 +390,7 @@ check(
 const stepDish = readFileSync('src/engine/frame/stepDish.ts', 'utf8');
 check(
   'stepDish.ts drives Plate Rock through kickRock, stepRock, rockSwing and rockPast on BarGrid',
-  /kickRock\(rock, bass01, accent, barGridRef\.current\.placeAt\(accentAt\), barGridRef\.current\.now\.period\)/.test(stepDish) &&
+  /kickRock\(rock, bass01, accent, barGridRef\.current\.weighAt\(accentAt\), barGridRef\.current\.now\.period\)/.test(stepDish) &&
   /stepRock\(rock, simStepS\)/.test(stepDish) &&
   /rockSwing\(rock, R, \.\.\.swayAt\(noise2D, time\), viewerShare\(currentSettings\.closestViewers\)\)/.test(stepDish) &&
   /fluid\.rockGain = rockPast\(R\)/.test(stepDish),
@@ -594,6 +594,42 @@ for (const [name, run] of songs) {
       low < 0.25 * verse && peak > 0.85 * verse && end === 0 && step > 0.005 && step < most,
       `verse ${f2(verse)}, breakdown ${f2(low)}, top of the build ${f2(peak)}, end ${end}, quickest frame outside a throw ${step.toFixed(3)} (a swirl's own in a build, drawn to the one: ${most.toFixed(3)})`);
   }
+}
+
+/*
+  A bar of three (PLAN 57-33). The songs above are all in four; the grid counts
+  a waltz in three now, and a swirl still turning once in four beats would point
+  somewhere else on every one. The bar is told here, not heard (`npm run
+  barweight` holds the ear to it), and only after the first bar, which the hand
+  begins without knowing where it is.
+*/
+for (const beats of [4, 3]) {
+  // 150 a minute, so that a beat is a whole number of frames and each is one of them.
+  const each = 24, b = each / FPS, bars = 24, frames = bars * beats * each;
+  const now = { ...new BarGrid().now, period: b, beats, beatConfidence: 1, barConfidence: 1 };
+  const shape = { ...new SongShape().now, section: 'verse', intensity: 1 };
+  const read = (style) => {
+    const rock = restingHand(), ones = [];
+    let turned = 0, back = 0, last = null;
+    for (let i = 0; i < frames; i++) {
+      const t = i / FPS, beat = Math.floor(i / each), bar = Math.floor(beat / beats);
+      now.beatAt = beat * b; now.place = bar >= 1 ? beat % beats : null; now.half = null; shape.time = t;
+      hearRock(rock, shape, now, style);
+      if (i % each === 0) kickRock(rock, 1, 1, null, b);
+      stepRock(rock, 1 / FPS);
+      if (bar < 12) continue;
+      const a = Math.atan2(rock.y, rock.x);
+      if (last !== null) { const d = a - last - 2 * Math.PI * Math.round((a - last) / (2 * Math.PI)); turned += d; if (d < 0) back++; }
+      last = a;
+      if (i % (each * beats) === 0) ones.push([rock.x, rock.y]);
+    }
+    const near = ones.slice(1).map((v, i) => (v[0] * ones[i][0] + v[1] * ones[i][1]) / (Math.hypot(...v) * Math.hypot(...ones[i])));
+    return { rate: turned / (2 * Math.PI) / (bars - 12), back, near };
+  };
+  const swirl = read('swirl'), sway = read('sway');
+  check(`in ${beats === 3 ? 'three' : 'four'}: a swirl goes once round a bar and is at the same side on every one, and a sway is at the other side on the next`,
+    Math.abs(swirl.rate - 1) < 0.03 && swirl.back === 0 && swirl.near.length === 11 && Math.min(...swirl.near) > 0.98 && Math.max(...sway.near) < -0.8,
+    `${swirl.rate.toFixed(2)} turns a bar, cos from one to one ${Math.min(...swirl.near).toFixed(2)} at least; the sway's ${Math.max(...sway.near).toFixed(2)} at most`);
 }
 
 // The sizes themselves: a steady passage is the whole lean, whatever its own loudness above FULL_AT, and nothing past the drop's.

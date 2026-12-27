@@ -1441,6 +1441,22 @@
       ]
     },
     {
+      "name": "The press lands where the style's weight falls",
+      "shard": "sound2",
+      "run": "npm run barweight",
+      "why": [
+        "Time signature and where a song's weight falls (PLAN 57-33): nine",
+        "styles made from their bars (one-drop, steppers, rock, half-time,",
+        "shuffle, tumbao, funk, waltz, a slow six-eight), each on a click and",
+        "with the tempo wandering 3 %. The beat a real beat, the bar three or",
+        "four as it is, the one never called on another beat; every full press",
+        "on the half beat the low end lands hardest on, none taken for the end",
+        "of a fill, and the phone's line naming it. The control weighs the same",
+        "kicks from the one, as it was, and presses nothing in the two styles",
+        "that leave the one empty. About half a minute."
+      ]
+    },
+    {
       "name": "Pacing",
       "shard": "sound2",
       "run": "npm run pacing",
