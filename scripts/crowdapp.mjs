@@ -13,8 +13,9 @@
  * minute later, by the same count.
  *
  * Its control is the look as it shipped before: the default bowl, the pull to
- * the middle, the kick's pours open, the snare's paddle back and every other cord at
- * its old depth and place. It must fail. And
+ * the middle, the kick's pours open, the snare's paddle and the kick's Press
+ * back, the glass pressed straight down (Glass Roll 0), no side lamp and the mids at
+ * their old depth. It must fail. And
  * the band must have been heard working: a run whose music never started
  * would keep its crowd for the wrong reason, so each arm also asks that the
  * band's kicks were played on time.
@@ -47,11 +48,13 @@ const KICKS_A_MINUTE = 60, LATE = 0.1;
 
 /** Lava Pop's paddle on the snare as it shipped before (its cord in presets.ts). */
 const PADDLE = { source: 'hits', feature: 'snareHit', setting: 'areaStir', depth: 0.45, mode: 'gate', threshold: 0.3, attack: 0.02, release: 0.25, size: 0.25, wander: 0.6, masters: ['audioImpact'] };
-/** The mids' stir as it shipped before (now presetsCrowd.ts MIDS_STIR), when the snare had no palm. */
+/** The kick's Press, as it shipped before one hand rolled the glass (PLAN 38w-36). */
+const PRESS = { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.3 };
+/** The mids' stir as it shipped before (now presetsCrowd.ts MIDS_STIR). */
 const OLD_MIDS = 0.38, NEW_MIDS = 0.6;
 const ARMS = {
   shipped: { set: {}, paddles: [] },
-  before: { set: { plateCurve: 0.5, centerGravity: 0.05, kickBloom: 1 }, paddles: [PADDLE] },
+  before: { set: { plateCurve: 0.5, centerGravity: 0.05, kickBloom: 1, glassRoll: 0 }, paddles: [PADDLE, PRESS] },
 };
 if (ONE && !ARMS[ONE]) { console.error(`crowdapp: no arm called ${ONE}; there are ${Object.keys(ARMS).join(', ')}`); process.exit(2); }
 
@@ -80,7 +83,7 @@ async function play(label) {
         if (!s?.sceneMappings?.length) return;
         clearInterval(id);
         const cords = !paddles.length ? s.sceneMappings : s.sceneMappings
-          .filter((m) => !(m.setting === 'areaPress' && m.feature === 'snareHit'))
+          .filter((m) => m.setting !== 'sideLight')
           .map((m) => (m.setting === 'turbulenceScale' ? { ...m, depth: oldMids } : m));
         window.chromaglassSettings({ ...set, sceneMappings: [...cords, ...paddles] });
       }, 5);
@@ -103,14 +106,13 @@ async function play(label) {
     }
     const end = await page.evaluate(() => {
       const s = window.chromaglassSettings();
-      return { band: window.__band?.() ?? null, dish: { plateCurve: s.plateCurve, centerGravity: s.centerGravity, kickBloom: s.kickBloom }, paddles: s.sceneMappings.filter((m) => m.setting === 'areaStir').length,
-        palms: s.sceneMappings.filter((m) => m.setting === 'areaPress' && m.wander > 0).length, mids: s.sceneMappings.find((m) => m.setting === 'turbulenceScale')?.depth };
+      return { band: window.__band?.() ?? null, dish: { plateCurve: s.plateCurve, centerGravity: s.centerGravity, kickBloom: s.kickBloom, glassRoll: s.glassRoll }, paddles: s.sceneMappings.filter((m) => m.setting === 'areaStir').length,
+        presses: s.sceneMappings.filter((m) => m.setting === 'areaPress' || m.setting === 'platePressure').length, roll: s.glassRoll, mids: s.sceneMappings.find((m) => m.setting === 'turbulenceScale')?.depth };
     });
     // The arm really was this arm: its dish on the solver's step is printed above, its dials and cords are held here.
     for (const [k, v] of Object.entries(set)) if (end.dish[k] !== v) throw new Error(`crowdapp: the ${label} arm asked for ${k} ${v} and the app has ${end.dish[k]}`);
-    if (end.paddles !== paddles.length) throw new Error(`crowdapp: the ${label} arm should carry ${paddles.length} paddles and the app has ${end.paddles}`);
-    const [palms, mids] = paddles.length ? [0, OLD_MIDS] : [1, NEW_MIDS];
-    if (end.palms !== palms || end.mids !== mids) throw new Error(`crowdapp: the ${label} arm should carry ${palms} roaming palm(s) and the mids at ${mids}, and the app has ${end.palms} and ${end.mids}`);
+    const [stirs, presses, mids, roll] = paddles.length ? [1, 2, OLD_MIDS, 0] : [0, 1, NEW_MIDS, 1];
+    if (end.paddles !== stirs || end.presses !== presses || end.mids !== mids || end.roll !== roll) throw new Error(`crowdapp: the ${label} arm should carry ${stirs} paddle(s), ${presses} press cords, the mids at ${mids} and Glass Roll ${roll}, and the app has ${end.paddles}, ${end.presses}, ${end.mids} and ${end.roll}`);
     return { read, band: end.band, secs: AT.at(-1) };
   } finally { await page.close(); }
 }

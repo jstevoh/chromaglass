@@ -109,6 +109,7 @@ export const CONTROL_HELP: Record<string, string> = {
   postBlurRadius: 'A final soft blur that runs the shapes together. Needs Gooey Blending above 0.',
   melodyWalk: 'Each note of a tune lets go of a drop, low notes at one side of the plate and high ones at the other. Zero lays none.',
   kickBloom: 'Each kick throws a ring of dye outward from the bass spot. Zero is no ring.',
+  glassRoll: 'The kick\'s hand stays on the top glass and rolls it, carrying drops past each other. Needs Press the Whole Glass and Beat Squeeze.',
   beatSqueeze: 'Each kick presses a dent into the liquid, as if the top glass were pushed down on the beat.',
   beatAccent: 'Lets the press and the tip follow the bar: the one hits hardest, three lighter, the rest let go.',
   fingering: 'A press pushes the liquid out in radial fingers, the way a thin liquid does when it is squeezed (Saffman-Taylor).',

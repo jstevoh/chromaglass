@@ -1,6 +1,5 @@
 import type { Preset } from './presets';
 import type { SceneMapping, VisualizerSettings } from './types';
-import { HIT_THRESHOLD, PRESS_ATTACK_S, PRESS_RELEASE_S } from './lib/musicCords';
 
 /*
   Lava Pop's crowd of drops, kept (PLAN 38h-16al).
@@ -47,8 +46,36 @@ import { HIT_THRESHOLD, PRESS_ATTACK_S, PRESS_RELEASE_S } from './lib/musicCords
   Five hands were read, a minute in, with the mids at 1: those two with the
   kick's palm deeper and roaming as well and a stronger lamp heat gave 0.74 %/s and 3.35 s, with 125 of 140 drops left. The
   heat alone moved nothing (0.58) and the kick's palm next to nothing (0.64 at
-  either depth), so those two stay as they were. Two thirds of what still moves
-  is the whole picture sliding, which no cord here touches (38w-36).
+  either depth), so those two stayed as they were. Two thirds of what still moved
+  was the whole picture sliding, which no cord touched.
+
+  **The glass rolled, and the snare given to the lamp (PLAN 38w-36).** That slide
+  was the kick's own press: a clock glass pressed straight down over the whole
+  dish and let straight up zooms the picture and then undoes itself
+  (lib/glassRoll.ts has the physics). So the hand stays on the glass and rolls
+  its weight to a new place with each kick, Glass Roll at full. Filmed on the
+  owner's Mac a minute in, with everything else as it was: the liquid's own
+  motion 0.6 to 1.4 %/s, a form carried across its own size in 2.4 s where it
+  took 4.4 (the real shows, 1.5 to 2.4), and the crowd no worse (118 to 119 of
+  140 drops, the widest 16.9 to 12.8% of the dish). Plate Rock, the other lead,
+  at 0.8: 0.7 %/s, and 75% of what moved was the whole picture.
+
+  And every drum used to answer with a press: the kick three ways (the glass,
+  Press, a palm in the middle) and the snare with its lean. Under a hand that is
+  already rolling the glass the others move next to nothing (1.3 to 1.4 %/s with
+  them and without), so Press and the lean are gone. The kick's palm stays: it is
+  the hand Sound Drive and Bass Boost turn, on this look as on every other. The
+  rest of the music is answered in other kinds. The mids turn the liquid and
+  tighten its drops, the bass warms it, and the snare and the hats are light: a
+  lamp stood low beside the dish catches the curved wall of every drop, so each
+  snare draws a glint round all of them at once and the hats shiver it, and
+  light moves no oil.
+
+  Two other snares were filmed. A drop of alcohol on each one gave the most
+  motion of any (1.7 %/s, 2.0 s) and left 9 drops of 140: it takes the tension
+  that holds a drop together, and between two glasses there is no open surface
+  for it to stream over in the first place. A drop of clear water kept the
+  crowd (117) and could not be seen.
 
   The owner's pick of 2026-12-22 curved every dish; on 2026-12-26 the owner
   chose to flatten this look's, and only this one's. So it is a pass at the
@@ -62,11 +89,18 @@ export const CROWD_DISH: Partial<VisualizerSettings> = { plateCurve: 0.2, center
 /** The snare's paddle: the hand that drives one drop into another. */
 export const paddlesCrowd = (m: { setting: string }): boolean => m.setting === 'areaStir';
 
-/** The snare's hand now: a palm leaning on the glass, somewhere else each time. */
-const SNARE_LEAN: SceneMapping = {
-  source: 'hits', feature: 'snareHit', setting: 'areaPress', depth: 0.6, mode: 'gate', threshold: HIT_THRESHOLD,
-  attack: PRESS_ATTACK_S, release: PRESS_RELEASE_S, size: 0.42, wander: 1, masters: ['audioImpact'],
-};
+/** The cord that pressed the plate on the kick a second way: gone, now one hand rolls the glass (see the top of the file). */
+export const pressesAgain = (m: { setting: string }): boolean => m.setting === 'platePressure';
+
+/**
+ * The light's answers: a lamp low beside the dish (Side Light), flashed on the
+ * snare and shivered by the hats. Half on is a glint on every drop's edge with
+ * the dye's own colours still the picture's.
+ */
+export const LAMP_CORDS: readonly SceneMapping[] = [
+  { source: 'hits', feature: 'snareHit', setting: 'sideLight', depth: 0.5 },
+  { source: 'hits', feature: 'hatsHit', setting: 'sideLight', depth: 0.15 },
+];
 
 /*
   The mids' stir. It first shipped at 1, where the readings above were taken,
@@ -75,7 +109,8 @@ const SNARE_LEAN: SceneMapping = {
   `npm run desk` holds a change of look to, on 126 pairs of looks. The steepest
   tick of a one-second fade is 1.5/30 of the travel, so 0.6 is the deepest cord
   that can come from nothing and stay within it. The crowd held at 0.38 without
-  the snare's palm and at 1 with it; 0.6 itself has not been filmed.
+  the snare's palm and at 1 with it, and at 0.6 the glass rolled keeps it too
+  (119 of 140 a minute in, PLAN 38w-36).
 */
 export const MIDS_STIR = 0.6;
 
@@ -94,7 +129,7 @@ const forCrowd = (m: SceneMapping): SceneMapping => {
 export const BEFORE_CROWD: { settings: Preset['settings'] | null } = { settings: null };
 
 /**
- * The dish, the paddle swapped for a palm, the hands that move the crowd, and the kick's two pours closed at their dial:
+ * The dish, the hand that rolls the glass and the lamp's answers in place of the paddle, and the kick's two pours closed at their dial:
  * Kick Bloom at 0, with the pulse put on that dial too, as the mandalas have
  * it. Closed and not pulled, so a person who wants the kick to pour again
  * turns one dial up and has both back.
@@ -107,6 +142,7 @@ export function layCrowd(looks: Preset[]): void {
     ...look.settings,
     ...CROWD_DISH,
     kickBloom: 0,
-    sceneMappings: [...(look.settings.sceneMappings ?? []).filter(m => !paddlesCrowd(m)).map(forCrowd), SNARE_LEAN],
+    glassRoll: 1,
+    sceneMappings: [...(look.settings.sceneMappings ?? []).filter(m => !paddlesCrowd(m) && !pressesAgain(m)).map(forCrowd), ...LAMP_CORDS],
   };
 }

@@ -120,6 +120,7 @@
  "gelSpeed": {"words":"Gel Speed (rpm)","min":0,"max":30,"default":0.5,"unit":"turns a minute"},
  "gelWheel": {"words":"Gel Wheel","min":0,"max":1,"default":0,"unit":"level"},
  "glassGrooves": {"words":"Grooved Glass","min":0,"max":1,"default":0,"unit":"level"},
+ "glassRoll": {"words":"Glass Roll","min":0,"max":1,"default":0,"unit":"level"},
  "glassSmear": {"words":"Glass Smear","min":0,"max":3,"default":0,"unit":"level"},
  "glassSmearAngle": {"words":"Glass Direction","min":0,"max":360,"default":0,"unit":"degrees"},
  "glitch": {"words":"Lost Sync","min":0,"max":1,"default":0,"unit":"level"},

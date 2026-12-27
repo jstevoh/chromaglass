@@ -297,6 +297,19 @@
       ]
     },
     {
+      "name": "A hand that rolls the clock glass moves the liquid for good",
+      "shard": "logic",
+      "run": "npm run glassroll",
+      "why": [
+        "PLAN 38w-36: Lava Pop's kick pressed the whole glass straight down and up,",
+        "which in a film with no inertia undoes itself and reads as a zoom. The app's",
+        "own glass in a flow model of its own: straight, the liquid goes back where it",
+        "was; rolled (Glass Roll), its own motion is three times that or more and under",
+        "two fifths of what moves is the whole picture; at 0 the press is the old one",
+        "bit for bit, and the glass comes all the way up when the kicks stop."
+      ]
+    },
+    {
       "name": "The kick's palm comes down over three frames, not one",
       "shard": "logic",
       "run": "npm run kickpalm",

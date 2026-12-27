@@ -411,14 +411,15 @@ const api = {
    * it on a thin gap where the kick is the glass (FluidSimulation.pressKick,
    * lib/glassPress.ts, PLAN 38w-28): at plate fraction (x, y), each disc of
    * `radii` (cells of a 128 plate) pressed `amount` as the old stamp took it,
-   * so the middle goes as deep as that stamp closed it. Laid by `glassStep`.
+   * so the middle goes as deep as that stamp closed it. `roll` is Glass Roll,
+   * the hand kept on the glass and rolled (lib/glassRoll.ts). Laid by `glassStep`.
    * Returns the depth its middle reaches.
    */
-  glassPress(x: number, y: number, amount: number, radii: number[] = [...KICK_RADII], down?: number) {
+  glassPress(x: number, y: number, amount: number, radii: number[] = [...KICK_RADII], down?: number, roll = 0) {
     const l = lab!;
     if (!l.glass) l.glass = new GlassPress();
     const depth = glassDepth(amount, radii.length);
-    l.glass.press(l.L, Math.round(x * l.L), Math.round(y * l.L), radii.map((r) => r * l.L / 128), depth, down);
+    l.glass.press(l.L, Math.round(x * l.L), Math.round(y * l.L), radii.map((r) => r * l.L / 128), depth, down, roll);
     return depth;
   },
   /**
