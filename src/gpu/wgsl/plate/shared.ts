@@ -595,7 +595,7 @@ fn decodeFluid(t: texture_2d<f32>, fuv: vec2f, blurFluid: f32, useBlur: bool) ->
   */
   let body = clamp(U.colourBody, 0.0, 1.0);
   let amount = depth * gapScale * (1.0 + 3.0 * body);
-  if (U.lampGround > 0.001 || U.glow > 0.001 || wantThrough) { dyeThrough = lampThrough(unit, amount); }
+  if (U.lampGround > 0.001 || U.glow > 0.001 || U.uvLamp > 0.001 || wantThrough) { dyeThrough = lampThrough(unit, amount); }
   // Written out as it always was, not as amount × the fudge: the same
   // product in another order can round a byte apart, and at Lamp Ground 0
   // the picture is today's to the byte (npm run lamp).

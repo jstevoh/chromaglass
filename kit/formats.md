@@ -75,7 +75,7 @@ Inside `settings`, two fields are nested blocks:
   - `wander`: optional, 0 to 1.
   - `bottle`: optional whole number, −8 to 8.
   - `masters`: optional list (no duplicates) from `audioImpact`, `kickBloom`.
-  - `role`: optional, one of `pulse`, `heat`, `press`, `bloom`, `stream`, `swell`, `bottle`, `dose`, `spin`, `blow`, `air`, `stone`.
+  - `role`: optional, one of `pulse`, `heat`, `press`, `bloom`, `stream`, `swell`, `bottle`, `dose`, `spin`, `blow`, `air`, `stone`, `needle`.
   - `liquid`: optional built-in liquid id (such as `water`, `oil`, `soap`, `glycerine`, `ferrofluid`).
 
 ```json

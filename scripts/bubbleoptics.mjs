@@ -411,7 +411,8 @@ const nG = B.N_WATER_RGB[1];
       && /layerLight\(-log\(lightOf\(thr\)\), n, bubbleHaze\) \* layerSrc/.test(w)
       && w.includes('let onDye = displayOf(lightOf(glow) + lightOf(lampDirect) + lightOf(lampMirror) + lightOf(lampLayer));')
       // The dye beside the bubble is read on that ground too: asked for before the loop that reads it, dropped after.
-      && shared.includes('if (U.lampGround > 0.001 || U.glow > 0.001 || wantThrough) { dyeThrough = lampThrough(unit, amount); }')
+      // (The black light asks for it as well, 62-1: any lamp's own half may stand in the guard, the bubble's must.)
+      && /if \(U\.lampGround > 0\.001 \|\| U\.glow > 0\.001 \|\| (?:U\.uvLamp > 0\.001 \|\| )?wantThrough\) \{ dyeThrough = lampThrough\(unit, amount\); \}/.test(shared)
       && /wantThrough = true;\s*for \(var ri = 0;[\s\S]*?inThrough = dyeThrough;[\s\S]*?wantThrough = false;/.test(drops);
     check('21l. dark-field ring irradiance and dye-ground mirror/layer terms are baked (38h-16r)',
       Math.abs(ringIrr - 2.79 / 0.81) < 1e-9 && ringBaked,

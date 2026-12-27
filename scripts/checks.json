@@ -347,6 +347,18 @@
       ]
     },
     {
+      "name": "The needle draws one thread a drum, and Dye Fade keeps time",
+      "shard": "logic",
+      "run": "npm run needle",
+      "why": [
+        "PLAN 62-1: Glow Ink's needle cords on the real hands. One stroke a hit, over in",
+        "0.42 s, none in silence, on the other drum or with Sound Drive at nothing; the",
+        "same thread cell by cell at 30, 60 and 120 steps a second, a point at both ends,",
+        "shorter and thinner for a softer drum, sixteen of them pushing the liquid no one",
+        "way. Dye Fade at 0 is exactly 1, and bleaches by the second and not the frame."
+      ]
+    },
+    {
       "name": "Bubbles on the hats, few and small and gone when they stop",
       "shard": "logic",
       "run": "npm run airstone",
@@ -4459,6 +4471,20 @@
         "stroked again and again tires, while a short recharge and a rest give the second",
         "stroke back its first's light; off makes no glow; the plate draws it blue in the",
         "band and nowhere else. On the lab's software WebGPU; lab4 held three checks."
+      ]
+    },
+    {
+      "name": "Dyes glow under the black light as measured dyes do",
+      "shard": "lab37",
+      "run": "npm run uvlamp",
+      "minutes": 4,
+      "timeout": 12,
+      "why": [
+        "PLAN 62-1 (gpu/wgsl/plateBlackLight.ts, lib/blackLight.ts): the six bands worked out",
+        "again from the measured spectra, and within a tenth of the full sum over 400 layers.",
+        "Then the real shaders: UV Lamp 0 is the plate to the byte against a control build with",
+        "none of it, and four pools under it glow what the law says for the absorbance read off",
+        "the same pools in white light; clear water and grey stay black."
       ]
     },
     {
@@ -10797,6 +10823,19 @@
         "bare dye changes over the same stretch (at most 1.7), where the old line, drawn again here, changes",
         "24 to 62. No line lands past the last one that Snell's law lets out of the dish, and the window",
         "inside it is the same to the byte. About 2 minutes on SwiftShader."
+      ]
+    },
+    {
+      "name": "A bubble's rim wears the liquid touching it, not the next color along",
+      "shard": "lab53",
+      "run": "npm run bubblerimdye -- --owed=near",
+      "minutes": 1.6,
+      "timeout": 12,
+      "why": [
+        "PLAN 38h-16cm (scripts/bubblerimdye.mjs). The plate reads a rim's liquid three texels past it",
+        "at any size, 3.1 mm on the 192 grid, so a bubble with another color starting a millimeter away",
+        "is rimmed wholly in that one. Two lines are owed; a bubble with the edge through its middle,",
+        "which has to rim each side in its own, is held. About 95 s on SwiftShader."
       ]
     },
     {
