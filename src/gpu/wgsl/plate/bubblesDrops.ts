@@ -95,13 +95,19 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
     dye is read at this point rather than at the rim it came from, a millimetre
     or two away. Added in light, over the lamp ground only: a dark ground has no
     lamp behind it to bend.
+
+    And the bubble's shade with it (PLAN 38h-16cu, wgsl/bubbleShade.ts): at that
+    focus the lamp's cone through a point beside a bubble is partly the
+    bubble's, so the liquid here is lit by what is left of it, and what it
+    lost is what fills the bubble's own dark (bubbleSpill, below).
   */
   let landed = landedShare() * select(0.0, 1.0, U.bubbleStrength > 0.001) * (1.0 - dropCam) * (1.0 - clamp(U.darkField, 0.0, 1.0)) * U.lampGround;
   if (landed > 0.0) {
     let lit = landedAt(fuvAir);
     let lampHere = max(lampBg * hotSpot, vec3f(1e-4));
     let dyeHere = clamp(outColor / lampHere, vec3f(1e-4), vec3f(1.0));
-    outColor = displayOf(lightOf(outColor) + lightOf(lampHere * pow(dyeHere, vec3f(lit.y))) * ${LAMP_BULB_W.toFixed(6)} * lit.x * landed);
+    let kept = 1.0 - ${LAMP_BULB_W.toFixed(6)} * landed * (1.0 - unshadedAt(fuvAir));
+    outColor = displayOf(lightOf(outColor) * kept + lightOf(lampHere * pow(dyeHere, vec3f(lit.y))) * ${LAMP_BULB_W.toFixed(6)} * lit.x * landed);
   }
   if (U.bubbleStrength > 0.001) {
     // A screen pixel in plate uv (uvToFluid, above).
@@ -399,7 +405,11 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
           if (rk >= rimB) {
             cp += outColor;
           } else {
-            if (landedHere > 0.0) { bubbleLanded = vec3f(landedAt(centreB + outB * rk), landedHere); }
+            if (landedHere > 0.0) {
+              bubbleLanded = vec3f(landedAt(centreB + outB * rk), landedHere);
+              // It came down beside the bubble and not through it, so the film the bubble left on the glass (wetTint) is not on its way.
+              bubbleSpill = unshadedAt(centreB + outB * rk) / lightOf(max(wetTint, vec3f(1e-3)));
+            }
             let sk = dropBand(rk / max(rimB, 1e-6), rimB, rho);
             cp += projectorFilm(bubbleLight(sk, ball, liqUse, thrUse, bgColor, lampBg * wetTint) * hotSpot, filmC, filmP, iridP);
           }
