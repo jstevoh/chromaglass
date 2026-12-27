@@ -127,6 +127,7 @@ export const TV_NEAR_MESSAGES = {
   gone: 'The TV has gone. It may be off, or on another Wi-Fi.',
   locked: 'One look is open on this TV. Tap another and the TV shows how to open the rest.',
   privacy: 'The sound stays on this phone. The TV gets eight numbers, thirty times a second.',
+  keepOpen: 'Keep ChromaGlass open while it listens.',
   screenOffIos: 'It keeps listening with the screen off. Stop it here.',
   screenOffAndroid: 'It keeps listening with the screen off. Stop it here, or from the notification.',
   micRefused: 'Microphone access is off. Allow ChromaGlass to use the microphone in your phone\'s settings, then tap Listen again.',

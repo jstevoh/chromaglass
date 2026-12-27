@@ -111,6 +111,8 @@ export default function PhoneTvEar(): React.ReactElement {
     const client = clientRef.current;
     if (client?.hasNativeListening()) {
       void client.stopNativeListening();
+    } else {
+      void client?.setAwake(false);
     }
     setListening(false);
     setMeter(EMPTY_LEVEL);
@@ -221,6 +223,8 @@ export default function PhoneTvEar(): React.ReactElement {
     }
 
     // Web check seam fallback: call startTvEarListening synchronously from the tap.
+    // A web view's microphone ends when the screen sleeps, so keep the screen awake here.
+    void client.setAwake(true);
     let lastDraw = 0;
     void startTvEarListening({
       send: (eightBytes) => {
@@ -425,9 +429,11 @@ export default function PhoneTvEar(): React.ReactElement {
               <p className="text-xs leading-relaxed text-neutral-400">
                 {TV_NEAR_MESSAGES.privacy}
               </p>
-              {listening && clientRef.current?.hasNativeListening() && (
+              {listening && (
                 <p className="text-xs font-medium text-amber-200/90">
-                  {platform === 'android' ? TV_NEAR_MESSAGES.screenOffAndroid : TV_NEAR_MESSAGES.screenOffIos}
+                  {!clientRef.current?.hasNativeListening()
+                    ? TV_NEAR_MESSAGES.keepOpen
+                    : platform === 'android' ? TV_NEAR_MESSAGES.screenOffAndroid : TV_NEAR_MESSAGES.screenOffIos}
                 </p>
               )}
             </section>

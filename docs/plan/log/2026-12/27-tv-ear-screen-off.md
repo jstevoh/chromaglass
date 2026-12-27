@@ -18,6 +18,8 @@ In this Mac's headless Chromium runs, `getUserMedia` produced 0 microphone track
 
 Battery use over an hour of screen-off listening on real hardware and how Apple's App Review evaluates `UIBackgroundModes: audio` used for room listening rather than playback or recording cannot be verified here; both are tracked in `docs/plan/needs/tv-ear-screen-off-proofs.md`.
 
+The web view's listening (`src/lib/tvEarListen.ts`) is now reached only by the check (`scripts/tvear.mjs` without a native listener).
+
 ## Notes
 
 `ios/App/App/TvEar.swift` and `android/app/src/main/java/app/chromaglass/TvEar.java` port `kit/ear/ear.mjs` and `kit/link/measures.mjs` line for line with double arithmetic and float buffers matching JS `Float32Array` rounding and zero allocations inside `push()` and `step()`. Standalone `swiftc -O` verification of `TvEar.swift` against 8 exported kit signals (8136 measures, 237 drums, 4068 packets) measured `maxDiff=3.331e-16`, `drumMismatch=0`, `pktMismatch=0`.
