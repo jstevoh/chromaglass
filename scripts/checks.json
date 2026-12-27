@@ -4717,9 +4717,9 @@
       ]
     },
     {
-      "name": "The rest of a bubble's air, owed until its builds",
+      "name": "The rest of a bubble's air",
       "shard": "lab8",
-      "run": "npm run bubbleair -- --owed=press",
+      "run": "npm run bubbleair",
       "minutes": 6.1,
       "why": [
         "Written before the builds (PLAN.md 15g-8c, 15g-8e, 15g-8f, 15g-8g;",
@@ -4734,8 +4734,8 @@
         "radius is solved to its middle). Since 2026-12-25 oldplate is built and out",
         "of --owed: four lines with airExclude's levelling, then the drifting bubble",
         "(0.120% against 0.1% before, 0.010% since the carry moved the colour per",
-        "unit of liquid, PLAN 38h-16w, and across cell faces now, 38h-16ag). Each owed id",
-        "comes out of --owed in the PR that builds it. Lab, so SwiftShader runs",
+        "unit of liquid, PLAN 38h-16w, and across cell faces now, 38h-16ag). 15g-8e and",
+        "15g-8g are built since 2026-12-27, so nothing is owed. Lab, so SwiftShader runs",
         "it: about three and a half minutes, in lab8 (PLAN 19k-11c moved it from lab4)."
       ]
     },
