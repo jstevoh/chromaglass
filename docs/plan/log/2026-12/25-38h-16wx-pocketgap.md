@@ -72,6 +72,11 @@ No control or UI changes, so there is no phone work. `src/gpu/wgsl/bubbleOptics.
   carry goes from a few substeps to over twenty. A stretched pocket doing the same stays under 2.3.
   Main before 38h-16x does it too (13.5 there, 14.5 with it, at different steps), so the way the air
   is laid is not the cause. The face is a cell the rim barely touches, 0.5% air, next to one of 70%.
+- **38h-16dj** (S): `npm run bubblenotch` is red on main, two lines, with the same numbers there and here:
+  the rim facing away from the oil reads 57 against a bar of 40, and the control that should draw black
+  spikes draws none. It draws Classic's own settings and states neither Bubble Glow nor Bubble Tint, whose
+  defaults went from 0 to 0.5 and 0.7 on 2026-12-26 (nine other checks were told then to state 0). Likely
+  the cause, not proven: draw it with both at 0 first.
 
 ## Notes
 - **38h-16w**: When `sheet.live` is false and bubbles are active on a thin gap, `readGapAsync()`
