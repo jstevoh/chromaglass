@@ -614,6 +614,7 @@ export function roomSway(s: { frameSway?: number; closestViewers?: number }): nu
   slosh takes the rock only as far as Frame Sway (`rockAccel`, lib/slosh.ts).
   Its Frame Sway is small, and `npm run framesway` and `npm run rockbeat` hold
   its slide under Bass Drop's, the one the owner already lives with.
+  The owner watched its films and called it comfortable (57-30n).
 
   Three were filmed on a real record and two were left out. Crowd Plate's whole
   picture slid twice as fast as before from the first bar to the last (5% of
