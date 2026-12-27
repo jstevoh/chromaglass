@@ -7259,6 +7259,22 @@
       ]
     },
     {
+      "name": "The logo and title pad thins under shear",
+      "shard": "plate",
+      "run": "npm run padthin",
+      "timeout": 15,
+      "why": [
+        "Shear-thinning pad (PLAN 37x-12a, 53-17e): with the Shear Thinning",
+        "dial at 0, the gum-thickened pad poured under a logo reveal or ink",
+        "title stays at INK_TITLE_THICK times the plate's drag at rest and",
+        "thins under shear by Carreau's law at n = 0.3, read back from the",
+        "pressure solve's mobility per cell; a pad poured with index 1 stays",
+        "Newtonian, cells with no pad match the run with no index bit for",
+        "bit, and 40 steps under the hardest push stay finite with no GPU",
+        "validation errors."
+      ]
+    },
+    {
       "name": "The liquids on the GPU plate",
       "shard": "plate",
       "run": "npm run liquidsgpu",
@@ -8731,6 +8747,18 @@
       ]
     },
     {
+      "name": "A clear film held as a spiral galaxy",
+      "shard": "open",
+      "run": "npm run filmarms",
+      "why": [
+        "The film fed as two arms (PLAN 59-60, the look Galaxy): read back, it winds as a",
+        "two-armed spiral on its first frame and after eight seconds of a stirred plate, a",
+        "film read the other way or left unfed does not; a kick lights both arms on the beat and its front runs out at half",
+        "a plate a second; a clap lays a new sky and leaves the arms; and Film Arms at 0 is",
+        "the film as it was, value for value. And a cord's level is one strike a hit, in node."
+      ]
+    },
+    {
       "name": "Classic Light Show lays a 1960s dish",
       "shard": "open",
       "run": "npm run classicdish",
@@ -9748,7 +9776,7 @@
     {
       "name": "A film poured on a turned dish lies level",
       "shard": "lab",
-      "run": "npm run turnedfilm -- --owed=film,flow,door,pass,passflow",
+      "run": "npm run turnedfilm",
       "minutes": 0.2,
       "timeout": 5,
       "env": {

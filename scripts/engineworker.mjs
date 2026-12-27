@@ -519,9 +519,9 @@ try {
     const pageTool = await until(() => w.page.evaluate(() => { const t = window.chromaglassDebug?.()?.tool?.(); return t === 'blow' ? t : null; }), 10_000, 300);
     line('the page calls one of the report\'s reads across the seam (debugCall)', pageTool === 'blow', `the page's tool(): ${pageTool ?? 'no answer'}; the worker's ${tool ?? 'unchanged'}`);
 
-    await w.page.evaluate(() => window.chromaglassApplyPreset('galaxy'));
-    const plate = await until(() => w.report(() => { const p = globalThis.chromaglassDebug?.()?.plate; return p === 'galaxy' ? p : null; }), 20_000, 500);
-    line('an act reaches the worker (command message)', plate === 'galaxy', `the worker's live look: ${plate ?? 'unchanged'}`);
+    await w.page.evaluate(() => window.chromaglassApplyPreset('spiral-galaxy'));
+    const plate = await until(() => w.report(() => { const p = globalThis.chromaglassDebug?.()?.plate; return p === 'spiral-galaxy' ? p : null; }), 20_000, 500);
+    line('an act reaches the worker (command message)', plate === 'spiral-galaxy', `the worker's live look: ${plate ?? 'unchanged'}`);
 
     const cell = (p) => (p ? `${p.x.toFixed(1)},${p.y.toFixed(1)} (turn ${p.a.toFixed(2)})` : 'none');
     const near = (a, b) => !!a && !!b && Math.hypot(a.x - b.x, a.y - b.y) <= 2;

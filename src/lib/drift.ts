@@ -256,6 +256,8 @@ const NOT_THE_LOOK = new Set([
   'clearFilm',
   // And its dye (PLAN 20b-13): a dye dissolved in the oil does not thin or deepen by itself.
   'clearFilmDye',
+  // Nor its arms and the music's strikes on them (PLAN 59-60): off is a film with no galaxy in it.
+  'clearFilmArms', 'clearFilmPulse', 'clearFilmStars',
   /*
     The frame's soap film (PLAN 32d) keeps its own clock: it drains, goes
     black and is dipped again on the film's physics, and that cycle is its

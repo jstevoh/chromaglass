@@ -41,6 +41,10 @@ struct SplatArgs {
   n: f32,              // physical grid
   l: f32,              // logical grid the radii are in
   scale: f32,          // dt / (1/60) for frame-rate-independent videoFlow (38v-8)
+  angle: f32,          // dish turn in radians, for videoFlow (37x-12e-j)
+  cosA: f32,
+  sinA: f32,
+  _pad: f32,
 };
 @group(0) @binding(0) var<uniform> A: SplatArgs;
 
@@ -324,6 +328,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
    * frame pours dye and no flow); 2, `dyeIn` and `velIn` hold frames the step
    * has not taken yet, which this one adds to, as the loop's writes summed in
    * the CPU's arrays until the step flushed them.
+   *
+   * When `A.angle` is non-zero (PLAN 37x-12e-j), both `cur` and `prev` are
+   * sampled bilinearly at the dish's present turn with black outside the frame
+   * (never clamp-to-edge), so a film lands level, its flow points in the
+   * grid's axes, and a still picture on a turning dish produces zero diff.
+   * At `A.angle == 0.0` the original integer texel reads run untouched.
    */
   videoFlow: `${SPLAT_STRUCT}
 ${DYE_ABSORBANCE_WGSL}
@@ -336,6 +346,20 @@ ${DYE_ABSORBANCE_WGSL}
 const LUMA = vec3f(${f(VIDEO_LUMA[0])}, ${f(VIDEO_LUMA[1])}, ${f(VIDEO_LUMA[2])});
 // The canvas's bytes, 0..255, as whole numbers.
 fn pixel(t: texture_2d<f32>, p: vec2i) -> vec3f { return round(textureLoad(t, p, 0).rgb * 255.0); }
+// Bilinear read in texel-index coords (0..n-1 at texel centers); outside the frame is black.
+// Unrounded so resampled frames do not add byte-step jitter to the gradient or difference.
+fn sampleTurned(t: texture_2d<f32>, q: vec2f, n: i32) -> vec3f {
+  if (q.x < -0.5 || q.y < -0.5 || q.x >= f32(n) - 0.5 || q.y >= f32(n) - 0.5) { return vec3f(0.0); }
+  let base = floor(q);
+  let f = q - base;
+  let i0 = vec2i(base);
+  var acc = vec3f(0.0);
+  if (i0.x >= 0 && i0.x < n && i0.y >= 0 && i0.y < n) { acc += textureLoad(t, i0, 0).rgb * (1.0 - f.x) * (1.0 - f.y); }
+  if (i0.x + 1 >= 0 && i0.x + 1 < n && i0.y >= 0 && i0.y < n) { acc += textureLoad(t, i0 + vec2i(1, 0), 0).rgb * f.x * (1.0 - f.y); }
+  if (i0.x >= 0 && i0.x < n && i0.y + 1 >= 0 && i0.y + 1 < n) { acc += textureLoad(t, i0 + vec2i(0, 1), 0).rgb * (1.0 - f.x) * f.y; }
+  if (i0.x + 1 >= 0 && i0.x + 1 < n && i0.y + 1 >= 0 && i0.y + 1 < n) { acc += textureLoad(t, i0 + vec2i(1, 1), 0).rgb * f.x * f.y; }
+  return acc * 255.0;
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let n = u32(A.l);
   if (id.x >= n || id.y >= n) { return; }
@@ -344,19 +368,43 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   var vel = vec4f(0.0);
   if ((A.count & 2u) != 0u) { dye = textureLoad(dyeIn, p, 0); vel = textureLoad(velIn, p, 0); }
   if (id.x >= 1u && id.y >= 1u && id.x + 1u < n && id.y + 1u < n) {
-    let c = pixel(cur, p);
-    let l = dot(c, LUMA);
-    if (l > ${f(VIDEO_KEY)}) {
-      let amount = l / 255.0 * ${f(VIDEO_DYE)} * A.scale;
-      dye += vec4f(dyeAbsorbance(c / 255.0) * amount, amount);
-    }
-    if ((A.count & 1u) != 0u) {
-      let diff = l - dot(pixel(prev, p), LUMA);
-      if (abs(diff) > ${f(VIDEO_CHANGE)}) {
-        let gx = dot(pixel(cur, p + vec2i(1, 0)), LUMA) - dot(pixel(cur, p - vec2i(1, 0)), LUMA);
-        let gy = dot(pixel(cur, p + vec2i(0, 1)), LUMA) - dot(pixel(cur, p - vec2i(0, 1)), LUMA);
-        let g2 = gx * gx + gy * gy;
-        if (g2 > ${f(VIDEO_GRAD2)}) { vel += vec4f(-diff * gx / g2 * ${f(VIDEO_FLOW)} * A.scale, -diff * gy / g2 * ${f(VIDEO_FLOW)} * A.scale, 0.0, 0.0); }
+    if (A.angle == 0.0) {
+      let c = pixel(cur, p);
+      let l = dot(c, LUMA);
+      if (l > ${f(VIDEO_KEY)}) {
+        let amount = l / 255.0 * ${f(VIDEO_DYE)} * A.scale;
+        dye += vec4f(dyeAbsorbance(c / 255.0) * amount, amount);
+      }
+      if ((A.count & 1u) != 0u) {
+        let diff = l - dot(pixel(prev, p), LUMA);
+        if (abs(diff) > ${f(VIDEO_CHANGE)}) {
+          let gx = dot(pixel(cur, p + vec2i(1, 0)), LUMA) - dot(pixel(cur, p - vec2i(1, 0)), LUMA);
+          let gy = dot(pixel(cur, p + vec2i(0, 1)), LUMA) - dot(pixel(cur, p - vec2i(0, 1)), LUMA);
+          let g2 = gx * gx + gy * gy;
+          if (g2 > ${f(VIDEO_GRAD2)}) { vel += vec4f(-diff * gx / g2 * ${f(VIDEO_FLOW)} * A.scale, -diff * gy / g2 * ${f(VIDEO_FLOW)} * A.scale, 0.0, 0.0); }
+        }
+      }
+    } else {
+      let ni = i32(n);
+      let mid = A.l * 0.5 - 0.5;
+      let rel = vec2f(p) - mid;
+      let q = vec2f(A.cosA * rel.x - A.sinA * rel.y, A.sinA * rel.x + A.cosA * rel.y) + mid;
+      let stepX = vec2f(A.cosA, A.sinA);
+      let stepY = vec2f(-A.sinA, A.cosA);
+      let c = sampleTurned(cur, q, ni);
+      let l = dot(c, LUMA);
+      if (l > ${f(VIDEO_KEY)}) {
+        let amount = l / 255.0 * ${f(VIDEO_DYE)} * A.scale;
+        dye += vec4f(dyeAbsorbance(c / 255.0) * amount, amount);
+      }
+      if ((A.count & 1u) != 0u) {
+        let diff = l - dot(sampleTurned(prev, q, ni), LUMA);
+        if (abs(diff) > ${f(VIDEO_CHANGE)}) {
+          let gx = dot(sampleTurned(cur, q + stepX, ni), LUMA) - dot(sampleTurned(cur, q - stepX, ni), LUMA);
+          let gy = dot(sampleTurned(cur, q + stepY, ni), LUMA) - dot(sampleTurned(cur, q - stepY, ni), LUMA);
+          let g2 = gx * gx + gy * gy;
+          if (g2 > ${f(VIDEO_GRAD2)}) { vel += vec4f(-diff * gx / g2 * ${f(VIDEO_FLOW)} * A.scale, -diff * gy / g2 * ${f(VIDEO_FLOW)} * A.scale, 0.0, 0.0); }
+        }
       }
     }
   }

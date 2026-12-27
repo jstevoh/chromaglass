@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed — Galaxy is a new look (PLAN 59-60)
+
+- **Galaxy** is now a spiral of glowing lace wound round a gold middle on black, in place of the sprayed dye it was. Each kick runs out along the arms as light, and each clap scatters new stars. A show or a pad that named the old Galaxy plays the new one; Howlround and Scan Relief, which are made from the old dish, look as they did
+- **Film Arms**, **Film Pulse** and **Film Stars** (Settings → Chemistry → Oil & Soap under Clear Film, the desks, the remote, the phone's Dye sheet, MIDI): the clear film held as that spiral, and the two strikes the music plays on it, for any look. 0 in every other look, where the film is as it was
+
 ### Added — Sticky Films and Film Popping, crowds that pack and films that drain and pop (PLAN 47z-6, 47z-7)
 
 - **Sticky Films** (Settings → Chemistry → Oil & Soap under Film Hold, the remote, the phone's look controls, MIDI): the two faces of a thin water film pull on each other, so drops that come close draw in, flatten against each other and gather into a packed raft without merging

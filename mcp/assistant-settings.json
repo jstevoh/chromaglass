@@ -378,6 +378,14 @@
   "learnable": true,
   "help": "Lays a clear oil film that tears into lace. Shows bright on Lamp Ground; darkens on black ground unless dyed."
  },
+ "clearFilmArms": {
+  "label": "Film Arms",
+  "min": 0,
+  "max": 1,
+  "section": "oil",
+  "learnable": true,
+  "help": "Feeds the clear film as two spiral arms round a bright middle, a galaxy. Higher holds the arms more firmly. Needs Clear Film above 0."
+ },
  "clearFilmDye": {
   "label": "Film Dye",
   "min": 0,
@@ -385,6 +393,22 @@
   "section": "oil",
   "learnable": true,
   "help": "Dyes the clear film, so the lace takes a colour, deeper where it is thick, and its holes show the water."
+ },
+ "clearFilmPulse": {
+  "label": "Film Pulse",
+  "min": 0,
+  "max": 1,
+  "section": "oil",
+  "learnable": true,
+  "help": "A quick push up sends one ring of light out from the middle along the arms; a cord from the kick plays it. Needs Film Arms above 0."
+ },
+ "clearFilmStars": {
+  "label": "Film Stars",
+  "min": 0,
+  "max": 1,
+  "section": "oil",
+  "learnable": true,
+  "help": "A quick push up lays a new set of stars between the arms; a cord from the clap plays it. Needs Film Arms above 0."
  },
  "closestViewers": {
   "label": "Closest Viewers",

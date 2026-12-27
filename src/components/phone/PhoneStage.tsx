@@ -20,6 +20,7 @@ import { AttentionGlyph, Slider, Segmented, LIT, LIVE } from '../ui';
 import { makesText } from '../../lib/recordChoice';
 import { ToolGlyph } from '../ui/ToolGlyph';
 import { PhoneTipOrTiller } from './PhoneTipOrTiller';
+import { PhoneClearFilm, type ClearFilmDials } from './PhoneClearFilm';
 import { ACCOUNTS_ON, useSignedIn } from '../../lib/useSignedIn';
 import { musicStirOf, withMusicStir } from '../../lib/stir';
 import { glassSlideOf, withGlassSlide } from '../../lib/glassSlide';
@@ -48,7 +49,6 @@ import { InputFactsNote } from '../InputFactsNote';
 import { useInputLost, inputLostWords } from '../../app/inputLostNow';
 import { PhoneRecordExtras } from './PhoneRecordExtras';
 import { VORTEX_ON_HOLD } from '../../lib/vortexHold';
-import { clearFilmGroundNote } from '../../lib/controlHelp';
 import type { LiquidType, VisualizerSettings } from '../../types';
 import { MixerPanel } from '../MixerPanel';
 import { MidiPanel, type MidiPanelProps } from '../MidiPanel';
@@ -388,7 +388,7 @@ export interface PhoneStageProps {
    * poured: the Oil and Alcohol bottles then thicken it and punch holes in it.
    * With its dye (PLAN 20b-13) beside it, so the settings come as one piece.
    */
-  film: Pick<VisualizerSettings, 'clearFilm' | 'clearFilmDye' | 'clearFilmDyeColor'>;
+  film: ClearFilmDials;
   onFilm: (patch: Partial<VisualizerSettings>) => void;
   // Slosh: how far a tilt sloshes the liquid (lib/slosh.ts), beside the Tilt tile.
   slosh: number;
@@ -816,23 +816,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             </div>
           )}
 
-          <div className="mt-3">
-            <Slider label="Clear Film" value={p.film.clearFilm ?? 0} {...pinSlider('clearFilm', p.film.clearFilm ?? 0)} step={0.05} onChange={(v) => p.onFilm({ clearFilm: v })}
-              touch testId="phone-clear-film" />
-            <p className="-mt-3 text-[12px] leading-snug text-dim">
-              A clear film over the colour that tears into lace. Alcohol opens holes in it, oil thickens it. {clearFilmGroundNote(p.lampGround, p.film.clearFilmDye) ?? 'White on the Lamp Ground.'}
-            </p>
-            {(p.film.clearFilm ?? 0) > 0.001 && (
-              <div className="mt-3 flex items-end gap-3">
-                <div className="flex-1">
-                  <Slider label="Film Dye" value={p.film.clearFilmDye ?? 0} {...pinSlider('clearFilmDye', p.film.clearFilmDye ?? 0)} step={0.05} onChange={(v) => p.onFilm({ clearFilmDye: v })}
-                    touch testId="phone-film-dye" />
-                </div>
-                <input type="color" aria-label="Film dye colour" data-testid="phone-film-dye-colour" value={p.film.clearFilmDyeColor ?? '#ffd21a'}
-                  onChange={(e) => p.onFilm({ clearFilmDyeColor: e.target.value })} className="mb-5 h-11 w-11 cursor-pointer rounded-lg border-0 bg-transparent p-0" />
-              </div>
-            )}
-          </div>
+          <PhoneClearFilm film={p.film} lampGround={p.lampGround} onFilm={p.onFilm} />
 
           <SectionLabel>{liquid ? `${liquid.name}'s colour` : 'Colour'}</SectionLabel>
           {/*

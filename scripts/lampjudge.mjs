@@ -100,7 +100,7 @@ export const OWNER = {
 
 export const INTENT = {
   classic: ['dish', '"lit from below by the projector\'s lamp": dye in a dish'],
-  galaxy: ['light', '"spiral arms of starlight swirl through the void"'],
+  'spiral-galaxy': ['dish', '"glowing lace ... on black": a clear film in a dish, lit from the side'],
   cyberpunk: ['light', '"neon fluids": neon is light, not a filter'],
   'acid-trip': ['dish', '"under a turning colour gel": a gel is a filter on a lamp'],
   'bass-drop': ['dish', '"crimson and ultramarine thrown across ice": dye in a dish'],

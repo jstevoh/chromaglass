@@ -333,7 +333,7 @@ const PATCH_MASTERS: ReadonlySet<string> = new Set(['filmDrive', 'filmImpact', '
   'lfo3Bars', 'lfo3Shape', 'lfo3Restart', 'lfo4Bars', 'lfo4Shape', 'lfo4Restart',
   'env1Attack', 'env1Decay', 'env1On', 'env2Attack', 'env2Decay', 'env2On',
   // Its dye (PLAN 20b-13), dissolved in the oil: a hand's, not the beat's (sceneMap NOT_A_TARGET).
-  'clearFilmDye',
+  'clearFilmDye', 'clearFilmArms',
   // Frame Sway is a hand's alone (the owner, 2026-10-11): a kick routed to it would slide the whole frame on the beat (lib/plateRock.ts).
   'frameSway',
   // Slosh is a hand's alone: the tilt is the owner's, never the room's (lib/slosh.ts).
@@ -882,6 +882,10 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'clearFilm',       label: 'Clear Film',       min: 0, max: 1 },
   // Its dye (PLAN 20b-13): a fader deepens the lace's colour from clear.
   { key: 'clearFilmDye',    label: 'Film Dye',         min: 0, max: 1 },
+  // The film as a spiral galaxy (PLAN 59-60): how firmly it is held, and the two strikes a pad or a cord gives it.
+  { key: 'clearFilmArms',   label: 'Film Arms',        min: 0, max: 1 },
+  { key: 'clearFilmPulse',  label: 'Film Pulse',       min: 0, max: 1 },
+  { key: 'clearFilmStars',  label: 'Film Stars',       min: 0, max: 1 },
   // The plate as a thin gap (PLAN §18a). A switch, stepped, so a pad or the
   // top half of a fader turns it on; and the liquid's thickness in it on a
   // fader, because thinning the liquid mid-song is a gesture: pushes start
