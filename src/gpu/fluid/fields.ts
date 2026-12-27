@@ -658,6 +658,15 @@ export class FluidFields extends FluidCore {
   setCloseupWindow(w: CloseupWindow | null, amount: number, edge = 0): void {
     if (w && !this.fine) this.fine = new FineDye(this.device);
     this.fine?.setWindow(w, amount, edge);
+    // A cut is drawn from this frame's own window and not the next step's (PLAN 47a-3h, `FineDye.cut`). Its own submit,
+    // ahead of the frame's, and not counted as a write: no field of the solver changes, and a count would ask for a
+    // readback, which the camera reads. With no window held the slot is the particles', if the look has any, and the
+    // cut waits for the step: the plate would read their splat as the detail on this frame.
+    if (this.fine?.cut && (this.fine.window || !this.particles)) {
+      const enc = this.device.createCommandEncoder({ label: 'fine dye cut' });
+      this.fine.step(enc, this.dye.read, this.velForced, this.N, 0, 0, 0, this.dishMetres, true);
+      this.submitRead(enc);
+    }
   }
 
   /** The window the fine detail is in, and how much the plate adds; null and 0 when there is none. */
@@ -977,7 +986,7 @@ export class FluidFields extends FluidCore {
       velForced: this.velForced,
       grain: this.grain?.read ?? null,
       /** The particle splat, or in the closeup the fine detail in its place (PLAN 47a-1); null with neither. */
-      particles: this.fineDetail ?? (this.particles && !this.particles.idle ? this.particles.target : null),
+      particles: this.fineDetail ?? (this.particles ? (this.particles.idle ? null : this.particles.target) : this.fine?.spare ?? null),
       /** The air field (H6), or null when no bubble or air edge is on this plate. */
       air: this.airOutLive && this.airOutTex ? this.airOutTex : this.air?.any ? this.air.field : null,
       /** The bubbles as that field was stamped from them, for the plate to draw each from its own disc (38h-15). */

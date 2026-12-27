@@ -9750,13 +9750,17 @@
         "Fine Edges (PLAN 47a-3, sharpRead in gpu/wgsl/fineDye.ts): the owner",
         "found Macro Bead blurry, because the closeup's fine dye was born with",
         "the grid's soft edge. With the dial at a half and at 1 a still",
-        "disc's rim is at most half as wide and no rougher, up to a half a",
-        "soft blob's rim is left as it was and at 1 it is redrawn, on every",
-        "side of a wide rim, no dye moves past three cells, the edge survives",
+        "disc's rim is at most half as wide and no rougher, a soft blob's rim",
+        "is redrawn by degrees and on every side, a steady slope is left",
+        "alone, a poured body's soft rim is thin on the app's film, no dye moves past three cells, the edge survives",
         "a stir with the dial put back to 0, at 0 the frame is the same bytes,",
-        "and the reach is the same length on the plate at any grid. The lab",
-        "only, on the runner's own adapter: eleven plates, about three hundred",
-        "and sixty steps, eleven 768-pixel frames read back."
+        "and the reach is the same length on the plate at any grid. The frame",
+        "of a camera cut is as sharp as the next one (47a-3h), and where dyes",
+        "touch no colour is drawn that none of them holds (47a-3i). A cut leaves",
+        "nothing of the last shot behind, and dye that changes where it lies is",
+        "drawn as it is now and not as it was. The lab",
+        "only, on the runner's own adapter: over thirty plates, about a thousand",
+        "steps, some forty 768-pixel frames and six of 512 read back."
       ]
     },
     {
