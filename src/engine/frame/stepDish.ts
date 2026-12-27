@@ -67,7 +67,8 @@ export function makeStepDish(refs: StepRefs) {
       const kickStep = kickNow && simStep === 0;
       /*
         Accent the One (lib/barGrid.ts): this kick's weight by where it
-        falls in the bar, the one pressed hardest, two and four let go.
+        falls in the bar, the one pressed hardest, two and four let go; or,
+        in a song whose low end lands somewhere else, that place.
         Asked of every kick, whatever the setting, so the one after a
         fill is known when the setting comes up; at 0 it is exactly 1,
         and so are kicks the bar grid is unsure of. At the beat the kick
@@ -78,10 +79,12 @@ export function makeStepDish(refs: StepRefs) {
       /*
         The hand's lean and sway, the slider applied once (lib/plateRock.ts,
         PLAN 27a). The hand leans on the strong beats only, so it is told
-        where in the bar this kick fell, at the same beat the accent means,
+        where in the bar this kick fell, at the same beat the accent means and
+        counted as the accent counts it, from where this song's weight falls
+        (`weighAt`, PLAN 57-33: a one-drop is leaned on at three),
         and the grid's tempo for when the grid is unsure (27f-2).
       */
-      if (R > 0 && kickStep) kickRock(rock, bass01, accent, barGridRef.current.placeAt(accentAt), barGridRef.current.now.period);
+      if (R > 0 && kickStep) kickRock(rock, bass01, accent, barGridRef.current.weighAt(accentAt), barGridRef.current.now.period);
       // The rhythm plate: on a kick the projectionist presses the top
       // glass and the dye spreads out in a ring, then relaxes back.
       const squeezeAmt = c01(currentSettings.beatSqueeze ?? 0);

@@ -151,7 +151,7 @@
   "max": 1,
   "section": "show",
   "learnable": true,
-  "help": "Lets the press and the tip follow the bar: the one hits hardest, three lighter, the rest let go."
+  "help": "Lets the press and the tip follow the bar: hardest where the song lands heaviest, the rest lighter or let go."
  },
  "beatLead": {
   "label": "Beat Lead (ms)",

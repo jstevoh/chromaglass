@@ -47,6 +47,7 @@ import { mkdirSync } from 'node:fs';
 import { launchChromium, port } from './chromium.mjs';
 import { coveredControls, legibility } from './layoutProbe.mjs';
 import { wantsPhoneLayout, tiltReading, phoneScreen } from '../src/lib/phone.ts';
+import { BAR_LINE } from './rhythmstyles.mjs';
 import { CHORD_MS } from '../src/engine/nativeFingers.ts';
 import { playHandLines, playChordLines } from './phoneChords.mjs';
 import { magnetSizeEnds, MAGNET_SIZE_TOP } from './phoneMagnet.mjs';
@@ -750,7 +751,7 @@ try {
       const accentBack = (await page.getByTestId('phone-beat-accent').innerText()).match(/(\d+)%/)?.[1];
       const pxA = b => (b ? `${Math.round(b.y)}–${Math.round(b.y + b.height)}` : 'missing');
       check('Accent the One is only there with sound on, sits under Follow the Song and above Sound Drive, says what it hears of the bar, and goes to 100 % and back',
-        accentSilent === false && placed && accent.width >= 200 && /^(Counting the one|Hearing the backbeat, not yet the one|Hearing the beat, not yet the bar|Listening for the beat)\.$/.test(accentSays)
+        accentSilent === false && placed && accent.width >= 200 && BAR_LINE.test(accentSays)
         && accentAt === '100' && accentBack === '0',
         `with no sound ${accentSilent === null ? 'the sound would not go off' : accentSilent ? 'shown' : 'hidden'}; Follow's line ${pxA(followLine)}, Accent ${pxA(accent)}, Sound Drive ${pxA(driveBox)} px; "${accentSays}", at ${accentAt ?? '?'} % then ${accentBack ?? '?'} %`);
       if (!bandBefore) await tap(page, 'phone-sound-band');

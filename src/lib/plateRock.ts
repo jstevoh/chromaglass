@@ -172,9 +172,10 @@ const ROCK_MAX_ANGLE = (70 * Math.PI) / 180;
 /**
  * A kick: the hand tips the dish on the strong beats and paces a two-beat
  * alternating rock-and-return by `BarGrid`'s beat period. `place` is the
- * kick's place in the bar (`BarGrid.placeAt`: 0 the one, 2 three, STRONG_BEAT
- * one or three, null where the grid is unsure) and `beat` the grid's beat
- * period in seconds (0 unknown). Whether it leant.
+ * kick's place in the bar, counted from the beat the song lands hardest on
+ * (`BarGrid.weighAt`: 0 that beat, 2 the other strong one, STRONG_BEAT one or
+ * the other, null where the grid is unsure) and `beat` the grid's beat period
+ * in seconds (0 unknown). Whether it leant.
  */
 export function kickRock(rock: RockHand, bass01: number, accent: number, place: number | null = null, beat = 0): boolean {
   const b = beat > 0 && Number.isFinite(beat) ? beat : ROCK_BEAT_GUESS;

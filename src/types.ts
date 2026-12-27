@@ -946,8 +946,9 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   /**
    * Accent the One: how far the kick's press (Beat Squeeze) and push (Plate
    * Rock) follow the kick's place in the bar, as a projectionist plays a
-   * rhythm plate: the one pressed hardest, three lighter, two, four and the
-   * "and" let go (lib/barGrid.ts). 0 is every kick alike, as it always was;
+   * rhythm plate: hardest where the song's low end lands heaviest (the one,
+   * mostly; three in a one-drop), the other strong beat lighter, the rest let
+   * go (lib/barGrid.ts). 0 is every kick alike, as it always was;
    * wherever the bar is not yet known, every kick is alike too.
    */
   beatAccent: number;

@@ -158,7 +158,7 @@ function runTrack(tr, { R = 3, pred = 0.5, lead = 80, thickness = 0.45, withSway
     const bass01 = Math.min(1, ad.bass / 70);
     const meant = t + (tick.predicted ? lead / 1000 : 0);
     const accent = tick.kick ? acc.kick(grid, meant, 0) : 1;
-    if (R > 0 && tick.kick) kickRock(hand, bass01, accent, grid.placeAt(meant), grid.now.period);
+    if (R > 0 && tick.kick) kickRock(hand, bass01, accent, grid.weighAt(meant), grid.now.period);
     stepRock(hand, DT);
 
     const [swX, swY] = withSway ? swayAt(noise, t) : [0, 0];
@@ -372,7 +372,7 @@ check(
 const stepDish = readFileSync('src/engine/frame/stepDish.ts', 'utf8');
 check(
   'stepDish.ts drives Plate Rock through kickRock, stepRock, rockSwing and rockPast on BarGrid',
-  /kickRock\(rock, bass01, accent, barGridRef\.current\.placeAt\(accentAt\), barGridRef\.current\.now\.period\)/.test(stepDish) &&
+  /kickRock\(rock, bass01, accent, barGridRef\.current\.weighAt\(accentAt\), barGridRef\.current\.now\.period\)/.test(stepDish) &&
   /stepRock\(rock, simStepS\)/.test(stepDish) &&
   /rockSwing\(rock, R, \.\.\.swayAt\(noise2D, time\), viewerShare\(currentSettings\.closestViewers\)\)/.test(stepDish) &&
   /fluid\.rockGain = rockPast\(R\)/.test(stepDish),
