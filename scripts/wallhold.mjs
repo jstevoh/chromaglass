@@ -56,14 +56,14 @@ const PLACES = Array.from({ length: 9 }, (_, i) => {
   return { wall, off, cx: N / 2 + ((i % 3) - 1) * APART + 0.5, cy: N / 2 + (Math.floor(i / 3) - 1) * APART + 0.5, ux: Math.cos(turn), uy: Math.sin(turn) };
 });
 
-const WAY = 'let way = select(g / max(length(g), 1e-9), vec2f(0.0), none);';
+const WAY = 'let way = select(g / max(length(g), 1e-9), vec2f(0.0), none)';
 const deaf = {
   name: 'wallhold-every-edge', setup(b) {
     b.onLoad({ filter: /wgsl[\\/]fluid[\\/]capFace\.ts$/ }, (a) => {
       const src = readFileSync(a.path, 'utf8');
       if (src.split(WAY).length !== 2) throw new Error('wallhold control: the facing is not where the control expects it');
       // No way of its own hears every edge alike: the spread as it was. g is still read, so the kernel keeps its bindings.
-      return { contents: src.replace(WAY, 'let way = 0.0 * g;'), loader: 'ts' };
+      return { contents: src.replace(WAY, 'let way = 0.0 * g'), loader: 'ts' };
     });
   },
 };
