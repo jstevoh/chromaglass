@@ -37,8 +37,16 @@ static void nvsSaveKey(void*, const char* key) {
   prefs.end();
 }
 
+// The show's colours are screen values, and a screen darkens the middle ones: half on
+// a screen gives about a fifth of the light. A strip gives light in step with the
+// number it is sent, so sent as they are the colours come out pale and too bright.
+// The power 2.2 is that same curve, done here for the strip.
+static uint8_t ledLevel(uint8_t screen) {
+  return static_cast<uint8_t>(lroundf(255.0f * powf(screen / 255.0f, 2.2f)));
+}
+
 static void stripSetColour(void*, uint8_t r, uint8_t g, uint8_t b) {
-  strip.fill(strip.Color(r, g, b));
+  strip.fill(strip.Color(ledLevel(r), ledLevel(g), ledLevel(b)));
   strip.show();
 }
 

@@ -12,16 +12,17 @@ carried inside the kit, built from `docs/link.md`). All examples are MIT-license
 
 1. **`web-light/index.html`** — One self-contained HTML file with no external fonts, scripts, or
    images. It connects to the show serving it, pairs once and stores its key in `localStorage`,
-   tints `#light` to the plate's colour times `master`, pulses an outer ring on each beat while
+   tints `#light` to the plate's colour times `master`, pulses an outer ring on the beat (three times a second at most, for safety) while
    storing the beat number in `data-beat`, and backs off (5 s, 10 s, 30 s) when disconnected.
-   Fits a phone screen. When the show goes quiet for three seconds, the lamp goes out.
+   Fits a phone screen. When the show goes quiet for two seconds, the lamp goes out.
 
 2. **`esp32-strip/`** — A WS2812B / NeoPixel LED strip listener.
    - `link.h` holds all protocol logic (fixed buffers, no exceptions, no heap allocation, no
      `Arduino.h`; oversized messages are dropped whole rather than cut).
    - `esp32-strip.ino` wires `link.h` to WiFi, `Preferences` (NVS key storage), `WebSocketsClient`,
      and `Adafruit_NeoPixel`.
-   - When the show goes quiet for three seconds (closed, or the WiFi dropped) the strip goes out.
+   - When the show goes quiet for two seconds (closed, or the WiFi dropped) the strip goes out.
+   - `ledLevel` turns the show's screen colours into what an LED needs (the power 2.2).
    - `host.cpp` includes the same `link.h` so the message code runs on a computer over stdin/stdout.
    - Parts: ESP32 dev board, WS2812B/NeoPixel strip, suitable 5 V power supply (common ground with
      the ESP32), and a ~330–470 ohm series resistor on the data pin (GPIO 5 by default).

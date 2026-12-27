@@ -174,6 +174,16 @@ async function webRows(browser, port) {
     // Reconnect, while connected: one new connection, and then peace. The first retry would come five seconds on.
     await page.click('#reconnect'); await sleep(6500);
     rows.push(['web page: Reconnect connects once, and stays', hellos.length === 3 && !page.isClosed(), `${hellos.length - 2} more ${hellos.length === 3 ? 'hello' : 'hellos'} in six seconds`]);
+    // Beats seven times a second, as a fast roll makes them: a light that answers each one flashes at a rate that can
+    // bring on a seizure. Three in any second is the most the show itself allows, so it is the most a copy of this does.
+    const pulses = await page.evaluate(async () => {
+      const ring = document.querySelector('#ring'), at = []; let on = false;
+      new MutationObserver(() => { const now = ring.classList.contains('beat'); if (now && !on) at.push(performance.now()); on = now; }).observe(ring, { attributes: true });
+      for (let n = 1; n <= 25; n++) { window.itsSocket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ type: 'beat', n }) })); await new Promise((r) => setTimeout(r, 135)); }
+      return at;
+    });
+    const most = Math.max(0, ...pulses.map((t) => pulses.filter((u) => u >= t && u < t + 1000).length));
+    rows.push(['web page: however fast the beats, it flashes at most three times in a second', most >= 2 && most <= 3, `${most} in the busiest second, ${pulses.length} in all`]);
     // The line goes dead: dark within the four seconds, which is before it has come back.
     const lamp = () => page.evaluate(() => getComputedStyle(document.querySelector('#light')).backgroundColor);
     const lit = await lamp();

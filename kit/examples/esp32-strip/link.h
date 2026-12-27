@@ -27,8 +27,8 @@ static const int kMaxJsonDepth = 16;
 // How long a light trusts the last colour it was told. The show reports twenty
 // times a second while it runs and says nothing when it stops, so a light that
 // kept its last colour would stay lit in a dark room after the show was closed
-// or the WiFi dropped. Three seconds rides out a hiccup.
-static const uint32_t kDarkAfterMs = 3000;
+// or the WiFi dropped. Two seconds rides out a hiccup.
+static const uint32_t kDarkAfterMs = 2000;
 
 // Fixed-size line assembler for stream transports (such as stdin in host.cpp).
 // Lines longer than Cap - 1 bytes are discarded completely until '\n'.

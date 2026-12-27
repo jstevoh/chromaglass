@@ -160,7 +160,12 @@
   const BACKOFF_MS = [5000, 10000, 30000];
   // The show reports twenty times a second and says nothing once it stops, so a
   // light that kept its last colour would stay lit after the show had closed.
-  const DARK_AFTER_MS = 3000;
+  const DARK_AFTER_MS = 2000;
+  // A light that flashes more than three times in a second can bring on a seizure in
+  // someone with photosensitive epilepsy, and a fast roll beats quicker than that. So a
+  // flash waits its turn. Keep this in any light you make from this page: 350 ms apart
+  // is three in a second at most.
+  const FLASH_GAP_MS = 350;
   const STOP_REASONS = new Set(['version', 'licence', 'refused', 'expired', 'full', 'hello']);
 
   const lightEl = document.getElementById('light');
@@ -176,6 +181,7 @@
   let ws = null;
   let retryTimer = null;
   let beatTimer = null;
+  let lastFlashAt = -Infinity;
   let darkTimer = null;
   let backoffStep = 0;
   let keyDeniedCount = 0;
@@ -300,6 +306,8 @@
       lightEl.dataset.beat = String(msg.n);
       beatEl.textContent = '#' + msg.n;
       // Pulse the outer ring so #light's own background always matches colour * master.
+      if (performance.now() - lastFlashAt < FLASH_GAP_MS) return;
+      lastFlashAt = performance.now();
       ringEl.classList.add('beat');
       if (beatTimer !== null) clearTimeout(beatTimer);
       beatTimer = setTimeout(() => {
