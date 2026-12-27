@@ -1,16 +1,24 @@
 package app.chromaglass;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
+import android.os.Build;
+import android.os.SystemClock;
 import android.view.WindowManager;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -37,22 +45,29 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import org.json.JSONException;
+import org.json.JSONObject;
 
 /**
  * Native half of the TV-ear home-network link on Android (`src/lib/tvNear.ts`,
  * `docs/near.md` in the TV ear kit).
  *
- * The plugin decides nothing about the protocol: it browses NSD for
- * `_chromaglass-tv._tcp.`, resolves services one at a time, opens a TCP
- * `Socket` (`TCP_NODELAY`) and a UDP `DatagramSocket` on dedicated threads to
- * the same resolved home host and port, splits incoming TCP bytes on `\n`
- * (closing past 4096 bytes), sends lines and 12-byte datagrams, and updates
- * `FLAG_KEEP_SCREEN_ON`.
+ * The plugin browses NSD for `_chromaglass-tv._tcp.`, resolves services one at
+ * a time, opens a TCP `Socket` (`TCP_NODELAY`) and a UDP `DatagramSocket` on
+ * dedicated threads to the same resolved home host and port, splits incoming
+ * TCP bytes on `\n` (closing past 4096 bytes), sends lines and 12-byte
+ * datagrams, and starts/stops {@link TvEarService} so listening continues with
+ * the screen off.
  *
  * It connects only to services returned by the active browse, and refuses any
  * address outside the home-network ranges listed in `docs/near.md`.
  */
-@CapacitorPlugin(name = "TvNear")
+@CapacitorPlugin(
+    name = "TvNear",
+    permissions = {
+        @Permission(alias = "microphone", strings = {Manifest.permission.RECORD_AUDIO}),
+        @Permission(alias = "notifications", strings = {Manifest.permission.POST_NOTIFICATIONS})
+    }
+)
 public class TvNearPlugin extends Plugin {
 
     private static final String SERVICE_TYPE = "_chromaglass-tv._tcp.";
@@ -60,6 +75,7 @@ public class TvNearPlugin extends Plugin {
     private static final int MEASURE_PACKET_BYTES = 12;
     private static final int CONNECT_TIMEOUT_MS = 8000;
     private static final long RESOLVE_RETRY_MS = 2500L;
+    private static final byte[] STILL_PAYLOAD = "{\"still\":1}\n".getBytes(StandardCharsets.UTF_8);
 
     private final Object lock = new Object();
     private NsdManager nsdManager;
@@ -89,6 +105,85 @@ public class TvNearPlugin extends Plugin {
     private int targetPort = -1;
     private Thread readerThread;
     private volatile boolean awakeHeld = false;
+    private volatile boolean appVisible = true;
+    private volatile boolean notificationsAsked = false;
+    private volatile long lastHeardMs = 0L;
+    private volatile long lastSaidMs = 0L;
+    private volatile String lastStopReason = null;
+    private volatile byte[] pendingListenToken = null;
+    private volatile String pendingListenTvName = "";
+
+    private final TvEarService.Transport serviceTransport = new TvEarService.Transport() {
+        @Override
+        public boolean isLinked() {
+            synchronized (lock) {
+                return tcpOut != null && udpSocket != null && targetHost != null && targetPort > 0;
+            }
+        }
+
+        @Override
+        public void sendMeasure(byte[] twelveBytes) {
+            sendMeasureBytes(twelveBytes);
+        }
+
+        @Override
+        public void sendStill() {
+            sendRawLine(STILL_PAYLOAD);
+        }
+
+        @Override
+        public long getLastHeardMs() {
+            return lastHeardMs;
+        }
+
+        @Override
+        public long getLastSaidMs() {
+            return lastSaidMs;
+        }
+
+        @Override
+        public void onLevel(double level, double bass, double mid, double treble, double hit) {
+            JSObject data = new JSObject();
+            data.put("level", level);
+            data.put("bass", bass);
+            data.put("mid", mid);
+            data.put("treble", treble);
+            data.put("hit", hit);
+            notifyListeners("level", data);
+        }
+
+        @Override
+        public void onListeningChanged(boolean active, String reason) {
+            if (!active && reason != null) {
+                lastStopReason = reason;
+            } else if (active) {
+                lastStopReason = null;
+            }
+            JSObject data = new JSObject();
+            data.put("active", active);
+            if (reason != null) {
+                data.put("reason", reason);
+            }
+            notifyListeners("listening", data);
+        }
+
+        @Override
+        public void onQuietTimeout() {
+            teardown("quiet-timeout");
+        }
+    };
+
+    @Override
+    protected void handleOnStart() {
+        super.handleOnStart();
+        appVisible = true;
+    }
+
+    @Override
+    protected void handleOnStop() {
+        appVisible = false;
+        super.handleOnStop();
+    }
 
     @PluginMethod
     public void find(PluginCall call) {
@@ -229,6 +324,7 @@ public class TvNearPlugin extends Plugin {
             return;
         }
 
+        TvEarService.stopFromPlugin(null);
         final long myGen = teardown(null);
         connectExecutor.execute(() -> {
             final Socket socket;
@@ -265,6 +361,9 @@ public class TvNearPlugin extends Plugin {
                     udpSocket = dgram;
                     targetHost = socket.getInetAddress();
                     targetPort = port;
+                    long now = SystemClock.elapsedRealtime();
+                    lastHeardMs = now;
+                    lastSaidMs = now;
                     Thread reader = new Thread(() -> readLoop(myGen, socket), "tv-near-reader");
                     reader.setDaemon(true);
                     readerThread = reader;
@@ -326,10 +425,12 @@ public class TvNearPlugin extends Plugin {
                 }
             }
             try {
+                lastSaidMs = SystemClock.elapsedRealtime();
                 out.write(payload);
                 out.flush();
                 call.resolve();
             } catch (IOException e) {
+                TvEarService.stopFromPlugin("closed");
                 teardownIfCurrent(myGen, e.getMessage() != null ? e.getMessage() : "write-failed");
                 call.reject("Could not send to TV.");
             }
@@ -358,6 +459,11 @@ public class TvNearPlugin extends Plugin {
             }
         }
 
+        sendMeasureBytes(data);
+        call.resolve();
+    }
+
+    private void sendMeasureBytes(byte[] data) {
         final long myGen;
         final DatagramSocket dgram;
         final InetAddress host;
@@ -380,7 +486,152 @@ public class TvNearPlugin extends Plugin {
                 }
             });
         }
+    }
+
+    private void sendRawLine(byte[] payload) {
+        final long myGen;
+        final OutputStream out;
+        synchronized (lock) {
+            myGen = generation;
+            out = tcpOut;
+        }
+        if (out == null) return;
+        tcpWriteExecutor.execute(() -> {
+            synchronized (lock) {
+                if (generation != myGen || tcpOut != out) return;
+            }
+            try {
+                lastSaidMs = SystemClock.elapsedRealtime();
+                out.write(payload);
+                out.flush();
+            } catch (IOException e) {
+                TvEarService.stopFromPlugin("closed");
+                teardownIfCurrent(myGen, e.getMessage() != null ? e.getMessage() : "write-failed");
+            }
+        });
+    }
+
+    @PluginMethod
+    public void listen(PluginCall call) {
+        String tokenHex = call.getString("token");
+        byte[] token = parseTokenHex(tokenHex);
+        if (token == null) {
+            call.reject("not-linked");
+            return;
+        }
+        if (!serviceTransport.isLinked()) {
+            call.reject("not-linked");
+            return;
+        }
+        Activity activity = getActivity();
+        if (!appVisible || activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            call.reject("not-foreground");
+            return;
+        }
+
+        // Let the screen sleep while the foreground service keeps listening.
+        clearScreenAwakeFlag();
+        pendingListenToken = token;
+        String tvName = call.getString("tvName");
+        pendingListenTvName = tvName != null ? tvName : "";
+
+        if (getPermissionState("microphone") != PermissionState.GRANTED) {
+            requestPermissionForAlias("microphone", call, "onMicrophonePermission");
+            return;
+        }
+        continueAfterMicrophonePermission(call);
+    }
+
+    @PermissionCallback
+    private void onMicrophonePermission(PluginCall call) {
+        if (getPermissionState("microphone") != PermissionState.GRANTED) {
+            pendingListenToken = null;
+            call.reject("mic-refused");
+            return;
+        }
+        continueAfterMicrophonePermission(call);
+    }
+
+    private void continueAfterMicrophonePermission(PluginCall call) {
+        Context context = getContext();
+        if (context == null) {
+            pendingListenToken = null;
+            call.reject("mic-busy");
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            && !notificationsAsked
+            && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            notificationsAsked = true;
+            requestPermissionForAlias("notifications", call, "onNotificationsPermission");
+            return;
+        }
+        startEarService(call);
+    }
+
+    @PermissionCallback
+    private void onNotificationsPermission(PluginCall call) {
+        // Proceed even if notifications were refused: the microphone service still works.
+        startEarService(call);
+    }
+
+    private void startEarService(PluginCall call) {
+        byte[] token = pendingListenToken;
+        String tvName = pendingListenTvName;
+        pendingListenToken = null;
+        if (token == null || !serviceTransport.isLinked()) {
+            call.reject("not-linked");
+            return;
+        }
+        Activity activity = getActivity();
+        if (!appVisible || activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            call.reject("not-foreground");
+            return;
+        }
+        Context context = getContext();
+        if (context == null) {
+            call.reject("mic-busy");
+            return;
+        }
+        clearScreenAwakeFlag();
+        lastStopReason = null;
+        TvEarService.setTransport(serviceTransport);
+        try {
+            TvEarService.start(context.getApplicationContext(), token, tvName);
+            call.resolve();
+        } catch (RuntimeException e) {
+            call.reject("mic-busy");
+        }
+    }
+
+    @PluginMethod
+    public void stopListening(PluginCall call) {
+        pendingListenToken = null;
+        TvEarService.stopFromPlugin("stopped");
         call.resolve();
+    }
+
+    @PluginMethod
+    public void listeningState(PluginCall call) {
+        JSObject data = new JSObject();
+        data.put("active", TvEarService.isRunning());
+        if (lastStopReason != null) {
+            data.put("reason", lastStopReason);
+        }
+        call.resolve(data);
+    }
+
+    private void clearScreenAwakeFlag() {
+        Activity activity = getActivity();
+        if (activity == null) {
+            awakeHeld = false;
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            awakeHeld = false;
+            activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        });
     }
 
     @PluginMethod
@@ -419,6 +670,8 @@ public class TvNearPlugin extends Plugin {
 
     @PluginMethod
     public void unlink(PluginCall call) {
+        pendingListenToken = null;
+        TvEarService.stopFromPlugin(null);
         teardown(null);
         call.resolve();
     }
@@ -426,6 +679,8 @@ public class TvNearPlugin extends Plugin {
     @Override
     public void removeAllListeners() {
         // Bridge.reset() calls this when the page reloads or navigates away.
+        pendingListenToken = null;
+        TvEarService.stopFromPlugin(null);
         stopDiscovery();
         teardown(null);
         clearAwake();
@@ -434,6 +689,9 @@ public class TvNearPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        pendingListenToken = null;
+        TvEarService.stopFromPlugin(null);
+        TvEarService.clearTransport(serviceTransport);
         stopDiscovery();
         teardown(null);
         clearAwake();
@@ -645,6 +903,7 @@ public class TvNearPlugin extends Plugin {
             while (true) {
                 int n = in.read(chunk);
                 if (n < 0) {
+                    TvEarService.stopFromPlugin("closed");
                     teardownIfCurrent(myGen, "eof");
                     return;
                 }
@@ -656,11 +915,24 @@ public class TvNearPlugin extends Plugin {
                         synchronized (lock) {
                             if (generation != myGen) return;
                         }
+                        lastHeardMs = SystemClock.elapsedRealtime();
                         JSObject data = new JSObject();
                         data.put("line", line);
                         notifyListeners("line", data);
+                        if (isReplacedLine(line)) {
+                            // Stop the service and close sockets immediately even if the
+                            // web view is suspended behind a locked screen.
+                            if (TvEarService.isRunning()) {
+                                TvEarService.stopFromPlugin("replaced");
+                            } else {
+                                lastStopReason = "replaced";
+                            }
+                            teardownIfCurrent(myGen, null);
+                            return;
+                        }
                     } else {
                         if (lineLen >= MAX_LINE_BYTES) {
+                            TvEarService.stopFromPlugin("closed");
                             teardownIfCurrent(myGen, "line-too-long");
                             return;
                         }
@@ -670,6 +942,7 @@ public class TvNearPlugin extends Plugin {
             }
         } catch (IOException e) {
             String msg = e.getMessage();
+            TvEarService.stopFromPlugin("closed");
             teardownIfCurrent(myGen, msg != null && !msg.isEmpty() ? msg : "closed");
         }
     }
@@ -727,9 +1000,32 @@ public class TvNearPlugin extends Plugin {
         closeQuietly(oldTcp);
         closeQuietly(oldUdp);
         clearAwake();
-        JSObject data = new JSObject();
-        data.put("why", emitClosedWhy);
-        notifyListeners("closed", data);
+        if (emitClosedWhy != null) {
+            JSObject data = new JSObject();
+            data.put("why", emitClosedWhy);
+            notifyListeners("closed", data);
+        }
+    }
+
+    private static boolean isReplacedLine(String line) {
+        try {
+            JSONObject obj = new JSONObject(line);
+            return obj.optBoolean("replaced", false);
+        } catch (JSONException ignored) {
+            return false;
+        }
+    }
+
+    private static byte[] parseTokenHex(String hex) {
+        if (hex == null || hex.length() != 8) return null;
+        byte[] out = new byte[4];
+        for (int i = 0; i < 4; i++) {
+            int hi = Character.digit(hex.charAt(i * 2), 16);
+            int lo = Character.digit(hex.charAt(i * 2 + 1), 16);
+            if (hi < 0 || lo < 0) return null;
+            out[i] = (byte) ((hi << 4) | lo);
+        }
+        return out;
     }
 
     /** Home-network check matching `docs/near.md` and `src/lib/tvNear.ts`. */
