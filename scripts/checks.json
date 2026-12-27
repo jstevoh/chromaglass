@@ -10563,6 +10563,21 @@
       ]
     },
     {
+      "name": "A bubble's film counts a thin thread of dye beside it by its width, not by luck",
+      "shard": "lab53",
+      "run": "npm run bubblering",
+      "minutes": 3,
+      "timeout": 12,
+      "why": [
+        "PLAN 38h-16cf (scripts/bubblering.mjs). The film a wide bubble leaves took its color from twelve",
+        "points round the bubble, so a thread of dye or a clear gap 1.5 mm wide was missed by all of them",
+        "or counted five times over: up to 0.54 of natural-log density off. The plate now walks the whole",
+        "ring once a bubble. Bubbles of 10 and 5 mm with a thread or a gap beside them, at angles across the",
+        "space between two of the old points: the film must be what Poisson's integral of the ring in the",
+        "same picture asks, near it, in the middle and across from it (bar 0.03). About 90 s on SwiftShader, 200 s beside two others."
+      ]
+    },
+    {
       "name": "The back plate's dye shows through a bubble in the front one",
       "shard": "lab52",
       "run": "npm run bubbleback",
