@@ -13,12 +13,12 @@ import { MIRRORS_WGSL } from './mirrors';
 import { WAX_WGSL } from './wax';
 import { BLACK_LIGHT_WGSL } from '../plateBlackLight';
 import { FIRE_LIGHT_WGSL } from '../plateFireLight';
-import { EDGE_LIGHT_WGSL } from '../plateEdgeLight';
+import { SIDE_LAMPS_WGSL } from '../plateEdgeLight';
 import { DISPLAY_LAYER1_WGSL } from './layer1';
 import { DISPLAY_BUBBLES_DROPS_WGSL } from './bubblesDrops';
 
 /** The display pass: the plate as it reaches the wall. */
-export const DISPLAY_MAIN = /* wgsl */ `${MIRRORS_WGSL}${WAX_WGSL}${BLACK_LIGHT_WGSL}${FIRE_LIGHT_WGSL}${EDGE_LIGHT_WGSL}${DISPLAY_MIXER_WGSL}${DISPLAY_BENDAY_WGSL}${DISPLAY_LAYER0_WGSL}${DISPLAY_PHASE_CHEM_WGSL}${DISPLAY_LAYER1_WGSL}${DISPLAY_BUBBLES_DROPS_WGSL}
+export const DISPLAY_MAIN = /* wgsl */ `${MIRRORS_WGSL}${WAX_WGSL}${BLACK_LIGHT_WGSL}${FIRE_LIGHT_WGSL}${SIDE_LAMPS_WGSL}${DISPLAY_MIXER_WGSL}${DISPLAY_BENDAY_WGSL}${DISPLAY_LAYER0_WGSL}${DISPLAY_PHASE_CHEM_WGSL}${DISPLAY_LAYER1_WGSL}${DISPLAY_BUBBLES_DROPS_WGSL}
   // ── Black water in the dish, and the fires for a lamp (plateFireLight.ts, PLAN 62-2) ──
   if (U.inkWater > 0.001) { outColor = blackWaterOver(outColor, inkLeft(inkFront, max(view.oil, airCover))); }
   if (U.fireLamp > 0.001) { outColor = fireLightOver(outColor, uv); }

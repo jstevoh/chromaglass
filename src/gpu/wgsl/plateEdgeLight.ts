@@ -44,7 +44,7 @@ import { EDGE_LIGHTS } from '../../lib/edgeLamp';
 /** Where a lamp's disc is in the lens's plane, and its radius, in the lens's own radii. */
 export const LAMP_SLANT = 2.55, LAMP_SPAN = 1.45;
 
-export const EDGE_LIGHT_WGSL = /* wgsl */ `
+export const SIDE_LAMPS_WGSL = /* wgsl */ `
 /* A pocket's own side light at this pixel, linear and through its liquid, and how much of the pixel is the pocket. */
 var<private> edgeAir: vec4f = vec4f(0.0);
 /* The same for a bead of oil, over the liquid and under no pocket. */
