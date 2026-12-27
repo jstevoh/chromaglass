@@ -102,6 +102,7 @@ function stringSettingSchema(key, mod) {
   if (key === 'slitShape') return { type: 'string', enum: [...mod.VALID_SLIT_SHAPES] };
   if (key === 'macroCamera') return { type: 'string', enum: [...mod.MACRO_CAMERA_MODES] };
   if (key === 'rockStyle') return { type: 'string', enum: [...mod.ROCK_STYLES] };
+  if (key === 'dropMove') return { type: 'string', enum: [...mod.DROP_MOVE_IDS] };
   if (key === 'plateScale') return { type: 'string', enum: [...mod.PLATE_SCALES] };
   if (key === 'onNewSong') return { type: 'string', enum: [...mod.ON_NEW_SONG_MODES] };
   if (key === 'renderStyle') return { type: 'string', enum: [...mod.RENDER_STYLES] };

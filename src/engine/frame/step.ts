@@ -94,6 +94,7 @@ import { makeStepMusic } from './stepMusic';
 import { makeStepDish } from './stepDish';
 import { stepRings } from './stepRings';
 import { makeFireHeat } from './firelight';
+import { makeDropMove } from './dropMove';
 
 // The refs' shape lives beside the loop (stepRefs.ts) and is still this module's export.
 export type { StepRefs } from './stepRefs';
@@ -118,6 +119,7 @@ export function makeStep(refs: StepRefs) {
   const musicStep = makeStepMusic(refs);
   const dishStep = makeStepDish(refs);
   const fireHeat = makeFireHeat(refs.clocks.fire);
+  const dropMove = makeDropMove(refs);
   return (
     simSteps: number, simStepS: number, time: number, now: number,
     currentSettings: VisualizerSettings,
@@ -126,6 +128,7 @@ export function makeStep(refs: StepRefs) {
     patch: PatchBay, patchCtx: PatchContext, patchNow: number,
     magnetFor: <T extends Partial<VisualizerSettings>>(look: T) => T,
     roomDrive: number, roomReading: SceneReading | null, filmDrive: number, filmReading: SceneReading | null,
+    realDt: number,
   ): void => {
     /*
       The kick this frame's first step lays, if it has one (lib/plateKick.ts,
@@ -150,6 +153,10 @@ export function makeStep(refs: StepRefs) {
     // The look playing, for a kept reveal: made only while one is on the plate or asked for, so a show without one allocates nothing here.
     const revealRun = inkTitleRef.current.reveal;
     const look = revealRun && (revealRun.pending || revealRun.kept) ? { id: livePresetRef.current, turn: handoffRef.current?.start ?? null } : undefined;
+    // Once per frame, never per solver step, so a two-step frame does not advance the drop move twice (PLAN 57-70).
+    if (isActiveRef.current && drainFrameRef.current === 0) {
+      dropMove.step(fluidsRef.current.length, patch, realDt);
+    }
     for (let simStep = 0; simStep < simSteps; simStep++) {
       // A title poured as ink, then its wash, on the lead plate (PLAN 37x-10); the Logo Reveal's hold lets go on the frame's kick.
       stepInkTitle(inkTitleRef.current, fluidsRef.current[0], currentSettings, simStepS, presetContractRef.current ?? harmonyRef.current, rotationAnglesRef.current[0] ?? 0, { periodMs: beatPeriod, kick: kickNow && simStep === 0 }, look);
@@ -237,7 +244,16 @@ export function makeStep(refs: StepRefs) {
         // Each plate takes its own fold: a patch aimed at layer 1 changes
         // how layer 1 moves and leaves the others exactly as they were.
         for (let li = 0; li < fluidsRef.current.length; li++) {
-          fluidsRef.current[li].step(li === 0 ? magnetFor(patch.layer(li)) : patch.layer(li), time, noise2D);
+          const fluid = fluidsRef.current[li];
+          const hand = dropMove.hand(li);
+          const savedHand = fluid.coverHand;
+          if (hand !== 0) fluid.coverHand = Math.max(-1, Math.min(1, savedHand + hand));
+          try {
+            const layer = li === 0 ? magnetFor(patch.layer(li)) : patch.layer(li);
+            fluid.step(dropMove.settings(li, layer), time, noise2D);
+          } finally {
+            if (hand !== 0) fluid.coverHand = savedHand;
+          }
         }
         const ms = performance.now() - t0;
         simMsRef.current += (ms - simMsRef.current) * 0.3;

@@ -538,6 +538,11 @@ same engine runs on the page and each message is a call (Safari's worker support
   `gpu/wgsl/plateFireLight.ts`). `walkFire(fire, settings, audio, dt, shot, turn, canvas)` steps `clocks.fire`
   once a drawn frame; `makeFireHeat(fire)` returns the arrow the solver's step calls, each flame warming
   the liquid over it. Both return at once while Firelight is 0.
+- `frame/dropMove.ts`: what a look does at the drop (PLAN 57-70, the moves in `lib/dropMoves.ts`).
+  `makeDropMove(refs)` (`DropMoveRefs`) holds one `DropMoveState` per plate in `dropMoveRef` and returns
+  `step(count, patch, dt)` (called once per active frame before the step loop), `settings(li, base)` (adds
+  `liquidMl` and `turbulenceScale` into a reused scratch copy, returning `base` untouched when both are 0),
+  and `hand(li)` (the cover glass lift, summed into `fluid.coverHand` for the step and restored).
 - `frame/step.ts`: `makeStep(refs)` (`StepRefs`, re-exported from `frame/stepRefs.ts`): the
   solver's steps for one frame, the loop `renderFrame` ran once per step. Made once per
   effect run; returns the arrow the frame calls with its own fourteen values (the step count

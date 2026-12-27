@@ -153,7 +153,7 @@ export const PACE: Readonly<Record<string, Pace>> = {
       of the dish sees the whole of its picture deepen together.
     - The owner's own saved looks (presetsOwner.ts), kept as they were saved.
 */
-export type Rocking = Pick<VisualizerSettings, 'rockStyle' | 'frameSway' | 'rockDepth'>;
+export type Rocking = Pick<VisualizerSettings, 'rockStyle' | 'frameSway' | 'rockDepth' | 'dropMove' | 'dropAmount'>;
 
 export const ROCKING: Readonly<Record<string, Rocking>> = {
   'soap-film':          { rockStyle: 'sway' },
@@ -166,7 +166,7 @@ export const ROCKING: Readonly<Record<string, Rocking>> = {
   'night-sea':          { rockStyle: 'sway', rockDepth: 0.15 },
   // tide-pool sways too, from its own row (presetsTide.ts).
   'tide-pool':          { rockDepth: 0.7 },
-  'classic':            { rockDepth: 0.8 },
+  'classic':            { rockDepth: 0.8, dropMove: 'stir', dropAmount: 1 },
   'comet':              { rockDepth: 0.7 },
   'cyberpunk':          { rockDepth: 0.7 },
   'acid-trip':          { rockDepth: 0.7 },

@@ -88,6 +88,7 @@ const SECTION_OF: Record<string, string> = {
   turbulenceScale: 'texture',
   plateRock: 'tilt',
   rockDepth: 'tilt',
+  dropAmount: 'tilt',
   frameSway: 'look',
   slosh: 'tilt',
   plateTiltX: 'tilt',

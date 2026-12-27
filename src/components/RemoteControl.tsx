@@ -9,6 +9,7 @@ import { useRemoteLink } from '../hooks/useRemoteLink';
 import { Segmented, LIT, LIVE } from './ui';
 import { ToolGlyph } from './ui/ToolGlyph';
 import { ROCK_STYLE_OPTIONS, type RockStyle } from '../lib/rockStyles';
+import { DROP_MOVES, DROP_MOVE_IDS, type DropMoveId } from '../lib/dropMoves';
 import { SPIN_AUTO_NAMES } from '../lib/turntable';
 import { LensCap, SlideMount, TapeReels, presetSwatch } from './ui/Playful';
 import { foldRemoteState, type HeldRemoteState, type RemoteAction, type RemoteState } from '../lib/remoteProtocol';
@@ -1220,6 +1221,32 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
               />
             </div>
             <Slider label="Rock Depth" field="rockDepth" step={0.01} value={(value('rockDepth') ?? 0) as number} {...sliderProps} connected={connected} />
+            {(() => {
+              const raw = value('dropMove') as string | undefined;
+              const move: DropMoveId = raw && raw in DROP_MOVES ? (raw as DropMoveId) : 'none';
+              return (
+                <>
+                  <label className="mb-5 flex flex-col gap-2">
+                    <span className="text-[12px] font-bold uppercase tracking-[0.2em] text-text-2">At the Drop</span>
+                    <select
+                      value={move}
+                      disabled={!connected}
+                      onChange={(e) => patch({ dropMove: e.target.value as DropMoveId })}
+                      className="h-12 min-w-0 rounded-lg border border-border-strong bg-elevated px-3 text-[16px] text-text disabled:opacity-65"
+                      data-testid="remote-drop-move"
+                    >
+                      {DROP_MOVE_IDS.map((id) => (
+                        <option key={id} value={id}>{DROP_MOVES[id].label}</option>
+                      ))}
+                    </select>
+                    <span className="text-[12px] leading-snug text-dim">{DROP_MOVES[move].hint}</span>
+                  </label>
+                  <div className={move === 'none' ? 'opacity-65' : ''} title={move === 'none' ? 'Pick a move in At the Drop' : undefined}>
+                    <Slider label="Drop Amount" field="dropAmount" step={0.05} value={(value('dropAmount') ?? 1) as number} {...sliderProps} connected={connected && move !== 'none'} />
+                  </div>
+                </>
+              );
+            })()}
             <Slider label="Slosh" field="slosh" step={0.05} value={value('slosh') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Tilt Left/Right" field="plateTiltX" step={0.01} value={(value('plateTiltX') ?? 0) as number} {...sliderProps} connected={connected} />
             <Slider label="Tilt Up/Down" field="plateTiltY" step={0.01} value={(value('plateTiltY') ?? 0) as number} {...sliderProps} connected={connected} />

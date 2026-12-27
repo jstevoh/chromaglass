@@ -7,6 +7,7 @@ import { StrobeRing } from '../ui/Playful';
 import { TipPad } from '../ui/TipPad';
 import { Slider, PinChips } from './controls';
 import { ROCK_STYLE_OPTIONS } from '../../lib/rockStyles';
+import { DROP_MOVES, DROP_MOVE_IDS, type DropMoveId } from '../../lib/dropMoves';
 import { SPIN_AUTO_NAMES } from '../../lib/turntable';
 import { AUDIO_FEATURES } from './patchLists';
 import { drivenBy, musicRouteOf, SPIN_ROUTE } from '../../lib/musicCords';
@@ -100,6 +101,7 @@ export const KaleidoscopeSection = ({ c }: { c: SectionCtx }) => {
 
 export const TiltSection = ({ c }: { c: SectionCtx }) => {
   const { settings, onUpdate, focusSection, keep, shown, CARD, GRID, TITLE } = c;
+  const dropMove: DropMoveId = settings.dropMove && settings.dropMove in DROP_MOVES ? settings.dropMove : 'none';
   return (
     <>
 
@@ -189,6 +191,32 @@ export const TiltSection = ({ c }: { c: SectionCtx }) => {
           step={0.01}
           onChange={(v: number) => onUpdate({ rockDepth: v })}
           settingKey="rockDepth"
+        />
+        {/* What the look does at a song's drop (lib/dropMoves.ts, PLAN 57-70). Reads DROP_MOVES directly so new rows appear automatically. */}
+        <label className="mb-3 flex flex-col gap-1.5" data-testid="drop-move-field">
+          <span className="text-[13px] font-medium text-text-2">At the Drop</span>
+          <select
+            value={dropMove}
+            onChange={(e) => onUpdate({ dropMove: e.target.value as DropMoveId })}
+            className="h-9 min-w-0 rounded-lg border border-border-strong bg-elevated px-2.5 text-[13px] text-text"
+            data-testid="drop-move"
+          >
+            {DROP_MOVE_IDS.map((id) => (
+              <option key={id} value={id} title={DROP_MOVES[id].hint}>{DROP_MOVES[id].label}</option>
+            ))}
+          </select>
+          <span className="text-[12px] leading-snug text-dim" data-testid="drop-move-hint">{DROP_MOVES[dropMove].hint}</span>
+        </label>
+        {/* Literal 0/2 because scripts/panel.mjs scrapes Slider ranges as numbers; matches DROP_AMOUNT_RANGE in lib/dropMoves.ts. */}
+        <Slider
+          label="Drop Amount"
+          value={settings.dropAmount ?? 1}
+          min={0}
+          max={2}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ dropAmount: v })}
+          settingKey="dropAmount"
+          disabled={dropMove === 'none' && 'pick a move in At the Drop'}
         />
         {/*
           The dish on a speaker (PLAN 48f, gpu/faraday.ts): Shaker is the
@@ -589,6 +617,7 @@ export const SpinSection = ({ c }: { c: SectionCtx }) => {
 
 export const PhysicsSection = ({ c }: { c: SectionCtx }) => {
   const { settings, onUpdate, focusSection, keep, shown, CARD, GRID, TITLE } = c;
+  const dropMove: DropMoveId = settings.dropMove && settings.dropMove in DROP_MOVES ? settings.dropMove : 'none';
   return (
     <>
 
@@ -709,6 +738,7 @@ export const PhysicsSection = ({ c }: { c: SectionCtx }) => {
 
 export const AutomationSection = ({ c }: { c: SectionCtx }) => {
   const { settings, onUpdate, focusSection, keep, shown, CARD, GRID, TITLE } = c;
+  const dropMove: DropMoveId = settings.dropMove && settings.dropMove in DROP_MOVES ? settings.dropMove : 'none';
   return (
     <>
 

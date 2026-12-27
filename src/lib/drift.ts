@@ -206,6 +206,7 @@ const NOT_THE_LOOK = new Set([
   'kickBloom',
   // How loosely the top glass sits (Rock Depth, lib/coverLean.ts): it shades the whole picture with the rock, so a hand's.
   'rockDepth',
+  'dropAmount',
   // How far the kick's hand rolls the glass (Glass Roll, PLAN 38w-36): the performer's hand, and it answers the music by its own cord.
   'glassRoll',
   // What the oil beads are made of (Drops, PLAN 38h-16bq): 1 is dyed oil, 0 is clear, and every look
