@@ -10472,7 +10472,7 @@
       "name": "A bubble's ring is lit by its own dye, by what lies past it and by its neighbours",
       "shard": "lab",
       "run": "npm run guidelight",
-      "minutes": 7,
+      "minutes": 8.8,
       "timeout": 18,
       "env": {
         "PW_WEBGPU": "1"
@@ -10485,10 +10485,11 @@
         "magenta sends no more of its red and blue than carbon would; [trace, built] clear water past",
         "the dye beside it dims the ring, a dark pool there brightens it, on a 384 grid as on the 192 one,",
         "and a pool on one side brightens that side; [menisci, built] six bubbles round it light it through clear water",
-        "within a factor of four of rays followed through the walls, and one lights it less; and [albedo, built] a",
+        "within a factor of four of rays followed through the walls, one lights it less, and a dark pool",
+        "between the two takes its share of that light, within a factor of two of Beer's law; and [albedo, built] a",
         "magenta pigment scatters more of the green it passes than a carbon black would (the pigment half",
-        "only: a dissolved or glowing dye waits for 53-19b). Nothing is owed. 2 min 48 s on SwiftShader",
-        "here, so 2.8 x 1.65 = 4.5 minutes; the two 384 pictures were put at 2.5 more (not timed alone). Whoever builds one takes its id out."
+        "only: a dissolved or glowing dye waits for 53-19b). Nothing is owed. 5 min 19 s on SwiftShader",
+        "here with all fourteen pictures, so 5.3 x 1.65 = 8.8 minutes."
       ]
     },
     {

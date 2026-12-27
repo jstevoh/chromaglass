@@ -249,6 +249,8 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       let hazeG = max(0.0, scB * 2.0 * rho * ${(DISH_METRES * 1000).toFixed(1)});
       var metG = vec3f(0.0);
       var leftG = vec3f(1.0);
+      // What each step of the trace takes a gap, kept for the light that crosses the same liquid from another pocket's wall (38h-16p, below).
+      var lostAt: array<vec3f, 7>;
       let cellUv = 1.0 / f32(textureDimensions(air0).x);
       let stepUv = max(2.0 * rho, cellUv);
       let stepG = stepUv / max(2.0 * rho, 1e-6);
@@ -279,6 +281,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
           let litG = select((vec3f(1.0) - exp(-extG)) / max(extG, vec3f(1e-6)), vec3f(1.0) - 0.5 * extG, extG < vec3f(1e-3));
           metG += (dyeScatter(xG) + vec3f(hazeG)) * litG * leftG * (vec3f(1.0) - hereG) / lostG;
           leftG *= hereG;
+          lostAt[ri - 8] = lostG;
         } else if (ri == 7) {
           liqIn = rf;
           inThrough = dyeThrough;
@@ -402,6 +405,12 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
           and horizontal incidence cosine cosB, and feeds wallGuideLight.
           Drop edges are omitted because oil-in-water refracts a vertical ray
           at most 46.5 deg (49.98 deg grazing limit), short of TIR (48.55 deg).
+
+          What the light loses on its way is what the trace above met there,
+          step by step: it crosses the same liquid along the same line. It was
+          first the rim's dye taken over the whole way, so a wall seen across
+          a dark pool lit the ring as if the pool were not there. Past the
+          seventh step the last one's dye carries on, as the trace has it.
         */
         var wallsG = vec3f(0.0);
         if (traces) {
@@ -429,8 +438,12 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
                 let pHit = startW + outB * tHit;
                 let cosB = max(0.0, -dot(normalize(pHit - dj.xy), outB));
                 let distG = tHit / max(2.0 * rho, 1e-6);
-                let extW = max(-log(lightOf(max(thrUse, vec3f(1e-4)))), vec3f(0.0)) + vec3f(bubbleHaze);
-                wallsG = wallGuideLight(cosB, bubbleIndex(bubbleOil)) * min(1.0, dj.z / max(rho, 1e-6)) * exp(-(extW + vec3f(1.0 / GUIDE_GAPS)) * distG);
+                var goneG = vec3f(0.0);
+                for (var wi = 0; wi < 7; wi++) {
+                  let into = max(distG - f32(wi) * stepG, 0.0);
+                  goneG += lostAt[wi] * select(min(into, stepG), into, wi == 6);
+                }
+                wallsG = wallGuideLight(cosB, bubbleIndex(bubbleOil)) * min(1.0, dj.z / max(rho, 1e-6)) * exp(-goneG);
               }
               break;
             }
