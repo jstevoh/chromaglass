@@ -10451,6 +10451,22 @@
       ]
     },
     {
+      "name": "A trace of one liquid in the other goes home, and is not packed into pale specks",
+      "shard": "lab",
+      "run": "npm run oiltrace",
+      "minutes": 5,
+      "timeout": 12,
+      "why": [
+        "PLAN 38h-16aw (scripts/oiltrace.mjs): pale patches with hard edges in Classic's dye were the",
+        "carry's smear of one liquid in the other, a few per cent with no dye, packed into specks by the",
+        "oil's conservative edge step. A still dish laid with such a trace in both liquids holds no cell",
+        "over a twentieth of it four seconds on (96 and 125 cells with the step let loose on a trace, the",
+        "control), the picture has no edge there (24 of 255 a cell against 83), and drops two, three and",
+        "five cells in radius keep 98% of their oil or more, as they did. About 3 min on SwiftShader here,",
+        "so 3 x 1.65 = 5 minutes."
+      ]
+    },
+    {
       "name": "A crowd of drops packs itself, and its films drain and pop one at a time",
       "shard": "lab53",
       "run": "npm run foamcrowd",
