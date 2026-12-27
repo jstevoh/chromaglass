@@ -2,7 +2,8 @@
 Ships: none
 
 The full sweep of 27 December (run 52072723967, at 09e1dbf7) left 45 Mac checks and 11 browser checks red. Read by
-cause, four are plain faults in the app and one is a control that lost its place. They are here together.
+cause, four are plain faults in the app, one is a control that lost its place and five are checks behind the app. They
+are here together.
 
 - **A look that opens with drops of oil built its drops' shaders on the first frame that drew them.** `BeadMask.prepare`
   built the rings' pipelines ahead for every look, and Bead Drops became the default without that list following.
@@ -21,13 +22,22 @@ cause, four are plain faults in the app and one is a control that lost its place
   its exact text, and #2468 reads it twice. It now switches off the one flag both reads ask. The bar, the inputs and
   the picture compared are the same.
 
-Not touched here because an input or a bar would move: they are for the owner.
+Five checks had fallen behind the app, and the owner approved correcting each on 27 December. Every one was then
+tried against its own fault, which it still catches.
+
+- `decks` reads the two-projector Go as it is written now, `keepWall(keepStack(targetLook(now, next.settings), now, ...), now)`.
+  Red before, green after; red again with `keepWall` taken out.
+- `squeeze` lets the glass open 1% more than it closed. The two sums tie at 1684.883 and differ in the last bit. Opened
+  twice, 2% over or not at all is still red.
+- `qa` asks the zoom readout at 1.5, not 5: Regular stops at 2 since 58-1. The page reads 1.5x at 1.5 and 2.0x at 5.
+- `qa` tells the symptom table's ten rows apart by their words. Ten rows give 0 doubled names, the table drawn twice
+  gives 10, one row drawn twice gives 1.
+- `foamlight` sets aside the one cord #2590 gave Foam Light alone, the snare that drops soap. Red before, green after;
+  red again when that cord listens to anything but the snare.
 
 ## Found
-- **19ak-102** (S): `looksgrid` still names `spark-field`'s still (luminance spread 5.1 and colour 11.8, under 20) and
+- **19ak-105** (S): `looksgrid` still names `spark-field`'s still (luminance spread 5.1 and colour 11.8, under 20) and
   `cut-gels` beside `gel-pool` (19.1 apart, 20 or less fails). Spark Field needs a still from a moment with more sparks.
-- **19ak-103** (S): `foamlight`'s line "on the same cords" is red since #2590 gave Foam Light a snare that drops soap
-  and Foam Cells none.
 - **19ak-104** (M): whole displays no longer build on software WebGPU since #2002, which takes the device down in
   `framereads`, `framegroups` and `leandisplay` on GitHub's Linux; all three draw on a Mac. The lab moving to the Macs
   (50h-25) ends it.

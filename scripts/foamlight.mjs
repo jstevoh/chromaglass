@@ -80,9 +80,18 @@ const L = await import(pathToFileURL(`${process.cwd()}/${lawsOut}`).href);
       `${acts.length} pour/press/heat cords laid, ${live.length} live (Sound Drive ${look.settings.audioImpact}, Kick Bloom ${look.settings.kickBloom})`);
   }
   const s = L.FOAM_LIGHT.settings, c = L.FOAM_CELLS.settings;
+  /*
+    Foam Light alone drops soap on the snare (57-21, #2590), and Sound Drive
+    is that cord's only master: at the look's own 0 it pours nothing, which
+    the lines above hold for both looks. So that one cord is set aside, and
+    only while it is exactly that; any other difference is still red. E runs
+    Foam Light, the look with the more cords of the two.
+  */
+  const snareSoap = (m) => m.feature === 'snareHit' && m.setting === 'areaPour' && m.liquid === 'soap' && JSON.stringify(m.masters) === '["audioImpact"]';
+  const heldCords = s.sceneMappings.filter((m) => !snareSoap(m));
   check('Foam Light is Foam Cells\' plate under Dark Field and Meniscus 1, on the same cords (E runs Foam Light\'s)', s.darkField === 1 && s.meniscus === 1
     && ['oilTension', 'filmHold', 'oilBodies', 'platePressure'].every((k) => s[k] === c[k])
-    && JSON.stringify(s.sceneMappings) === JSON.stringify(c.sceneMappings));
+    && JSON.stringify(heldCords) === JSON.stringify(c.sceneMappings));
 }
 
 // ── C-F. The real solver and plate ─────────────────────────────────
