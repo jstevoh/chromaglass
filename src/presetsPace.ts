@@ -125,15 +125,15 @@ export const PACE: Readonly<Record<string, Pace>> = {
       Galaxy because its arms already wind that way.
     - rock, as it was, for everything else, and for every look about a kick.
 
-  And the three looks where the liquid itself may run with the song, by name
-  (`FRAME_MOVING_LOOKS`, lib/plateRock.ts, which says why and how small).
+  And the one of them where the liquid itself may run with the song, by name
+  (`FRAME_MOVING_LOOKS`, lib/plateRock.ts, which says why, how small, and which
+  two were filmed and left out).
 */
 export type Rocking = Pick<VisualizerSettings, 'rockStyle' | 'frameSway'>;
 
 export const ROCKING: Readonly<Record<string, Rocking>> = {
-  'soap-film':          { rockStyle: 'sway', frameSway: 0.2 },
+  'soap-film':          { rockStyle: 'sway' },
   'red-cabbage':        { rockStyle: 'swirl', frameSway: 0.2 },
-  'crowd-plate':        { rockStyle: 'rock', frameSway: 0.2 },
   'spiral-galaxy':      { rockStyle: 'swirl' },
   'oil-and-water':      { rockStyle: 'sway' },
   'aurora-borealis':    { rockStyle: 'sway' },

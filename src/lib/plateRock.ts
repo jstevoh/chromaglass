@@ -617,16 +617,20 @@ export function roomSway(s: { frameSway?: number; closestViewers?: number }): nu
   band patched onto the dish's motor, and a real oil wheel turns at its
   motor's speed whatever the band does, so that patch went into the liquid.
 
-  Soap Film, Red Cabbage and Crowd Plate joined it with PLAN 57-30, the last
-  three the list has room for. A tilt moves only the colour heavier than the
-  rest, so on a look of one even colour the hand that now follows the song
-  could hardly be seen; the liquid's own slosh is what shows it, and the slosh
-  takes the rock only as far as Frame Sway (`rockAccel`, lib/slosh.ts). Their
-  Frame Sway is small, so that the liquid runs and the picture under it hardly
-  slides: `npm run framesway` prints the slide of each beside Bass Drop's, the
-  one the owner already lives with, and holds none of them above it.
+  Red Cabbage joined it with PLAN 57-30. A tilt moves only the colour heavier
+  than the rest, so on a look of one even colour the hand that now follows the
+  song can hardly be seen; the liquid's own slosh is what shows it, and the
+  slosh takes the rock only as far as Frame Sway (`rockAccel`, lib/slosh.ts).
+  Its Frame Sway is small, and `npm run framesway` and `npm run rockbeat` hold
+  its slide under Bass Drop's, the one the owner already lives with.
+
+  Three were filmed on a real record and two were left out. Crowd Plate's whole
+  picture slid twice as fast as before from the first bar to the last (5% of
+  its width a second to 10%), with no build or drop to be seen in it. Soap
+  Film's slid no faster, but nothing in it could be tied to the song. Room on
+  the list is not a reason to fill it.
 */
-export const FRAME_MOVING_LOOKS: ReadonlySet<string> = new Set(['bass-drop', 'soap-film', 'red-cabbage', 'crowd-plate']);
+export const FRAME_MOVING_LOOKS: ReadonlySet<string> = new Set(['bass-drop', 'red-cabbage']);
 /** How many looks the list may ever hold: a handful, never the norm. */
 export const FRAME_MOVING_MOST = 4;
 /** The room the cover has to slide in for the dial: none seated, `COVER_ROOM` at full. */

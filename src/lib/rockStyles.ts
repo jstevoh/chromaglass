@@ -190,9 +190,16 @@ export function hearSong(rock: RockHand, shape: Readonly<SongShapeState>, bar: R
   round a circle 1.3 × its height across, so at 0.75 it is about one: further
   than the rock, never stopping, and never away from where it began.
 
-  In a build both run at twice the pace, as the rock's own swing closes up from
-  four beats to two, and the sway's axis, which otherwise turns as the rock's
-  does, stands still.
+  In a build a sway runs at twice the pace, as the rock's own swing closes up
+  from four beats to two, and its axis, which otherwise turns as the rock's
+  does, stands still. A swirl keeps its pace and only grows. It ran at twice the
+  pace too, and on film that put the drop the wrong way round: Red Cabbage's
+  picture slid at 13% of its width a second in the build and 8% after the drop.
+  Worked out by the hand's own path on the same record, it was the cover glass
+  (`stepCover`), which slides on its film and takes the whole picture along: at
+  twice the pace it ran at 1.55 of the steady passage's speed through the build,
+  and at one pace at 0.79, with the drop's throw at 1.60 the fastest thing in the
+  song. The liquid's own ring hardly cares (0.87 and 0.84).
 */
 export const SWAY_LEAN = 0.6;
 export const SWIRL_LEAN = 0.75;
@@ -231,8 +238,8 @@ export function stepRound(rock: RockHand, dt: number): void {
   rock.high = (rock.high ?? 0) + (rock.rising - (rock.high ?? 0)) * k;
   if (want === 0 && rock.high < 1e-4) { rock.high = 0; rock.rising = 0; rock.x = 0; rock.y = 0; rock.vx = 0; rock.vy = 0; return; }
 
-  // A bar is a turn for a swirl and half a one for a sway; twice that in a build.
-  const perBeat = (Math.PI / 2) * (sway ? 0.5 : 1) * (rock.tight ? 2 : 1);
+  // A bar is a turn for a swirl and half a one for a sway, which goes twice as fast in a build.
+  const perBeat = (Math.PI / 2) * (sway ? (rock.tight ? 1 : 0.5) : 1);
   let angle = (rock.angle ?? 0) + (perBeat * dt) / b;
   if (rock.barBeats && rock.barBeats > 0) {
     // The bar's place repeats every `span` of angle: a beat's worth while only the beat is known, a whole bar's (or a turn) when the one is.

@@ -48,8 +48,8 @@
  *      nothing after it, and in a steady passage as it was.
  *   8. The styles: a sway leans one side a bar and the other the next, a swirl
  *      goes once round a bar at one height and is locked to the grid's one,
- *      both twice as fast in a build, and both throw a drop, follow the
- *      passage and lie down in silence.
+ *      a sway twice as fast in a build and a swirl no faster, and both throw a
+ *      drop, follow the passage and lie down in silence.
  *
  * Pure Node arithmetic, ~15 seconds: the `sound` shard.
  */
@@ -551,8 +551,8 @@ for (const [name, run] of songs) {
   };
   // Read once the angle has been drawn to the bar, which takes up to four bars from the first beat (PULL, rockStyles.ts).
   const round = turning(8, 12), wound = turning(19, 20);
-  check(`${name}: a swirl goes once round a bar, never back, at one height, and twice round in a build`,
-    Math.abs(round.rate - 1) < 0.05 && round.back === 0 && round.low > 0.9 * round.high && round.high > 0.5 && Math.abs(wound.rate - 2) < 0.15 && wound.back === 0,
+  check(`${name}: a swirl goes once round a bar, never back, at one height, and no faster in a build`,
+    Math.abs(round.rate - 1) < 0.05 && round.back === 0 && round.low > 0.9 * round.high && round.high > 0.5 && Math.abs(wound.rate - 1) < 0.15 && wound.back === 0,
     `${round.rate.toFixed(2)} turns a bar, ${round.back} frames back, lean ${f2(round.low)} to ${f2(round.high)}; the last bar of the build ${wound.rate.toFixed(2)}`);
   /*
     Locked to the bar: a quarter turn a beat, and where the grid says the one is,
@@ -589,7 +589,7 @@ for (const [name, run] of songs) {
     // Every frame but a throw's own two beats, which is a stroke like the rock's: the rest is a slow hand, with no jump where the grid finds the one.
     const calm = run.frames.map((f, i, a) => (i && !run.drops.some((d) => f.bar >= d - 0.01 && f.bar < d + 0.5) ? size([f[who][0] - a[i - 1][who][0], f[who][1] - a[i - 1][who][1]]) : 0));
     const step = Math.max(...calm);
-    const most = (1.02 * SWIRL_LEAN * SIZE_BUILD_TO * Math.PI * 1.35) / (FPS * 60 / 124);
+    const most = (1.02 * SWIRL_LEAN * SIZE_BUILD_TO * (Math.PI / 2) * 1.35) / (FPS * 60 / 124);
     check(`${name}: a ${who} follows the passage too, never jumps, and lies down when the song ends`,
       low < 0.25 * verse && peak > 0.85 * verse && end === 0 && step > 0.005 && step < most,
       `verse ${f2(verse)}, breakdown ${f2(low)}, top of the build ${f2(peak)}, end ${end}, quickest frame outside a throw ${step.toFixed(3)} (a swirl's own in a build, drawn to the one: ${most.toFixed(3)})`);
@@ -686,7 +686,7 @@ for (const [what, tension, seconds] of [
   lib/plateRock.ts), each on the whole song in its own style, and what the owner
   was made sick by for a yardstick (PLAN 57-30, `npm run framesway`: every look
   at Frame Sway 1, never told the passage). Bass Drop is the one the owner has
-  lived with since 28f, so its slide is the bar for the three that joined it:
+  lived with since 28f, so its slide is the bar for any that joined it:
   none slides more than it on an ordinary beat (99 frames in 100) or on the
   whole. A drop's one throw is the hardest frame of the song on every one of
   them, and it stays under the hardest frame of what was turned off.

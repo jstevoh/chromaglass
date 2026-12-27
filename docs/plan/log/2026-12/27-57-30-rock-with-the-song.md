@@ -30,11 +30,25 @@ for the lean run round the rim once a bar. Nine looks have a style that suits wh
 
 A tilt moves only the colour heavier than the rest, so on an even look the hand can hardly be seen. The
 liquid's own slosh shows it, and hears the rock only as far as Frame Sway, which was 0 everywhere but Bass
-Drop. SLOSHLOOKS
+Drop. Five looks were filmed on a real record, before and after, and one was kept. How far the whole picture
+slides, % of its width a second, before and after:
+
+| | quiet | build | after the drop | kept |
+|---|---|---|---|---|
+| Red Cabbage | 4, 7 | 4, 13 | 3, 8 | yes, with the swirl fixed below |
+| Crowd Plate | 5, 10 | 6, 10 | 4, 10 | no: the whole picture, all through, and no build or drop in it |
+| Soap Film | 4, 3 | 2, 4 | 4, 4 | no: nothing in it could be tied to the song |
+| Clock Glass | 1, 3 | 1, 10 | 1, 4 | no: a trial, and its dark beads filled with white specks |
+| Oil & Water (no slosh) | 3, 2 | 2, 2 | 2, 2 | the rock alone cannot be seen on it |
+
+Both swirls were busiest in the build and slowed after the drop, because a swirl ran at twice the pace in a
+build. It keeps to once a bar now and only its lean grows. Worked out from the hand's path on the same record,
+Red Cabbage's cover glass, which takes the whole picture with it, slides through the build at 0.79 of its
+speed in the steady passage where it slid at 1.55, and the drop's throw is the fastest at 1.60.
 
 ## Found
 - **57-30** (M, new, the owner's ask of 2026-12-26): the rock follows the song's passages, a rock style per look,
-  and up to three more looks whose liquid sloshes with it. What shipped is above.
+  and up to three more looks whose liquid sloshes with it (one, chosen on film). What shipped is above.
 - **57-30b** (S, new, idea): the drop's tip comes 1.2 to 2.3 beats after the beat lands, because the ear waits
   about half a second to be sure of a drop. The TV app hears its
   drop 0.17 to 0.38 s after it lands (chromaglass-tv's pulse); do the same here for the rock.
@@ -48,6 +62,13 @@ Drop. SLOSHLOOKS
   rock stays steady all through them. Read what they do have before changing `SongShape`.
 - **57-32** (M, new, after 57-31): the rock and the air together. `rock.size` and `rock.tight` are what the air
   can read.
+
+- **57-30f** (M, new): the rock on most looks cannot be seen, only measured. On film Oil & Water looks the same
+  with and without it, because a tilt moves only the colour heavier than the rest. Find what a real tilted dish
+  shows that ours does not (the pool deepening on the low side, the rim drying on the high one) before turning
+  anything up.
+- **57-30g** (S, new): Clock Glass's dark beads fill with white specks under a swirl with Frame Sway 0.2. Cause not
+  looked for. Not a shipped setting.
 
 ## Notes
 - **57-26** (the tilt on the bar): covered by this. The rock keeps to the bar, and Sway and Swirl take one bar
