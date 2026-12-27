@@ -29,11 +29,13 @@ export const QUIET = { bass: 0, mid: 0, treble: 0, volume: 0, energy: 0, timbre:
  * Drive `drive`. Returns each hit's steps of air, in order: a list of
  * { x, y, r, dx, dy, share } or null for a step with none; the steps before the
  * first hit are `before`. `view` is the picture the dish is seen in (areaBreath.ts
- * PlateView); without one the dish is the picture.
+ * PlateView); without one the dish is the picture. `hear(time)` is what the
+ * hands are told of the song that step, [its shape, its bar], or null for a
+ * step the show does not run (a pause); `impact` is Sound Impact.
  */
-export function play(cord, look, { drum = 'snare', strength = 1, drive = look.settings.audioImpact ?? DEFAULT_SETTINGS.audioImpact, sound = QUIET, hits = HITS, view = null } = {}) {
+export function play(cord, look, { drum = 'snare', strength = 1, drive = look.settings.audioImpact ?? DEFAULT_SETTINGS.audioImpact, sound = QUIET, hits = HITS, view = null, hear = null, impact = 1 } = {}) {
   const hands = new AreaHands(), ear = new HitSource(), plate = plateArea(5);
-  const masters = setMasters({}, { audioImpact: drive, kickBloom: 1 }, { passage: 1 });
+  const masters = setMasters({}, { audioImpact: drive, kickBloom: 1, soundImpact: impact }, { passage: 1 });
   const out = Array.from({ length: hits + 1 }, () => []);
   let onset = null, air = null;
   const sink = { heat() {}, dye() {}, paddle() {}, blow(x, y, r, dx, dy, share) { if (air) throw new Error('two breaths from one straw in a step'); air = { x, y, r, dx, dy, share }; } };
@@ -42,7 +44,12 @@ export function play(cord, look, { drum = 'snare', strength = 1, drive = look.se
     if (drum && step % EVERY === 0 && hit > 0) onset = { at: time, last: strength, strength };
     const none = { at: null };
     ear.update({ ...sound, onsets: { kick: (drum === 'kick' && onset) || none, snare: (drum === 'snare' && onset) || none, hats: none } }, time);
-    const ctx = { sound, shape: null, room: null, film: null, hits: ear, roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 1, masters };
+    const ctx = { sound, shape: null, room: null, film: null, hits: ear, roomImpact: 0, filmImpact: 0, soundImpact: impact, shapeImpact: 1, masters };
+    if (hear) {
+      const now = hear(time);
+      if (!now) continue;
+      hands.song.hear(now[0], now[1], 1 / HZ);
+    }
     hands.step([cord], PRESET_AREAS[look.id] ?? null, (m, band) => cordReading(ctx, m, 0, band), 1 / HZ, plate, masters);
     air = null;
     hands.lay(sink, L, 1 / HZ, () => ({ r: 1, g: 1, b: 1 }), 0, { pace: 1, dice: () => 0.5, plate, view });

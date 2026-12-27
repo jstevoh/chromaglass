@@ -90,6 +90,9 @@ const deep = (gap) => -Math.min(...gap);
   check('blowing longer digs no deeper: two seconds of air hold the dent one did', deep(one.gap) < 1.02 * deep(half.gap) && deep(one.gap) > 0.98 * deep(half.gap), `${f(deep(half.gap) * MM, 3)} and ${f(deep(one.gap) * MM, 3)} mm`);
   check('and it is the depth the push can hold', Math.abs(deep(one.gap) * MM - held) < 0.05 * held, `${f(held, 3)} mm`);
   check('the first step of air on a new plate is laid too', half.first > 100, `${half.first} cells`);
+  // Through the class as the app calls it, no angle given: a drop's breath is a longer, flatter furrow and no deeper one.
+  const four = deep(blow({ on: 2, share: BREATH_FLAT }).gap) * MM, drops = deep(blow({ on: 2, share: 6.25 }).gap) * MM, steep = deep(blow({ on: 2, share: 6.25, slant: BREATH_SLANT }).gap) * MM;
+  check('a drop\'s breath at 35 m/s dents the film no deeper than a puff at 28', drops > 0.5 * four && drops < 1.02 * four && steep > 1.3 * four, `${f(drops, 3)} mm to ${f(four, 3)}; ${f(steep, 3)} held at the puff's 9°`);
   const slow = blow({ on: 0.1, rate: 30 }), fast = blow({ on: 0.1, rate: 120 }), mid = blow({ on: 0.1 });
   const a = [slow, mid, fast].map(r => deep(r.gap) * MM);
   check('a tenth of a second of air presses the same at 30, 60 and 120 steps a second', Math.max(...a) < 1.15 * Math.min(...a), `${a.map(v => f(v, 3)).join(', ')} mm`);
@@ -240,7 +243,7 @@ if (!process.argv.includes('--node')) {
     check('in the picture, the bowl that was here is a dark round spot under the straw (the fault, seen)', m.bowl.dark < -0.3 && m.bowl.long < 1.6, `${pc(-m.bowl.dark)} darker, ${f(m.bowl.long, 1)} times as long as wide`);
     check('the dent there now is no such spot', m.held.dark > -0.18 && m.held.dark > 0.5 * m.bowl.dark, `${pc(-m.held.dark)} darker under the straw`);
     check('nor is it a hard dark line anywhere along the air', m.held.darkest > -0.25, `${pc(-m.held.darkest)} darker at its darkest`);
-    check('nor does a drop\'s breath at 35 m/s dig one', m.hard.dark > -0.18 && m.hard.dark > 0.5 * m.bowl.dark && m.hard.darkest > -0.25, `${pc(-m.hard.dark)} darker under the straw at ${f(14 * Math.sqrt(PEAK * HARD), 1)} m/s, ${pc(-m.hard.darkest)} at its darkest`);
+    check('nor does a drop\'s breath at 35 m/s dig one', m.hard.dark > -0.18 && m.hard.dark > 0.5 * m.bowl.dark && m.hard.darkest > -0.25 && m.hard.most > 0.05, `${pc(-m.hard.dark)} darker under the straw at ${f(14 * Math.sqrt(PEAK * HARD), 1)} m/s, ${pc(-m.hard.darkest)} at its darkest, ${pc(m.hard.most)} different at its most`);
     check('but a streak along the air, downwind of where it lands', m.held.long > 2 && m.held.down > 4 && m.held.most > 0.05, `${f(m.held.long, 1)} times as long as wide, its middle ${f(m.held.down, 1)} cells downwind, ${pc(m.held.most)} at its most`);
     check('and a third of a second after the air stops the plate is the one the drag alone leaves', m.after.most < 0.05 && m.after.most < 0.25 * m.held.most, `${pc(m.after.most)} at the most anywhere`);
   } finally { await Promise.all(labs.map(l => l.close())); }

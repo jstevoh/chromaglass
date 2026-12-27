@@ -134,16 +134,21 @@ const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : Number.isFinite(
   Energy, which it rode before, is up through every loud bar and never lets
   go. So this counts how long one note has lasted and answers with that.
 
-  Not until HELD_FROM, a third of a second, because a walking bass and most
+  Not until HELD_FROM, two fifths of a second, because a walking bass and most
   melodies change faster than that; all of it HELD_FULL later, so a note held
   a bar is a bigger breath than one held a beat. The note is followed slowly
   (HELD_FOLLOW), so vibrato, a semitone either way at the most, and a singer
   going flat are the same note, while a step to the next one, a whole tone,
   is not. Whatever octave it is heard in is the same note, for the reason
   given above. HELD_GAP lets a consonant or a drum over the note go by: the
-  ear loses the pitch for a few readings under a snare.
+  ear loses the pitch for a few readings under a snare. Another note heard in
+  its place gets less, HELD_OFF, or a run that keeps coming back to its first
+  note would be one long note with gaps in it. Two things count as held that
+  were not: the same note struck again and again, since this follows the pitch
+  and not the player's fingers, and two notes turned about in sixteenths, a
+  trill, which the ear's own pitch hears as one between them.
 */
-const HELD_FROM = 0.35, HELD_FULL = 0.9, HELD_NEAR = 0.8, HELD_FOLLOW = 0.4, HELD_GAP = 0.14;
+const HELD_FROM = 0.4, HELD_FULL = 0.9, HELD_NEAR = 0.8, HELD_FOLLOW = 0.4, HELD_GAP = 0.14, HELD_OFF = 0.05;
 const HELD_UP = 0.15, HELD_DOWN = 0.45;
 
 type DrumOnset = { at: number | null; last?: number; strength?: number } | undefined;
@@ -240,7 +245,7 @@ export class HitSource {
       hold[0] = (hold[0] + off * -Math.expm1(-dt / HELD_FOLLOW) + 12) % 12;
       hold[1] += dt + hold[2];
       hold[2] = 0;
-    } else if ((hold[2] += dt) > HELD_GAP || hold[0] < 0) {
+    } else if ((hold[2] += dt) > (heard ? HELD_OFF : HELD_GAP) || hold[0] < 0) {
       hold[0] = heard ? fine % 12 : -1;
       hold[1] = hold[2] = 0;
     }

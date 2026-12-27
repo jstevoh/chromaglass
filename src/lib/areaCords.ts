@@ -195,8 +195,10 @@ export const CORD_MASTERS: readonly { key: CordMaster; label: string }[] = [
  * What the masters are worth this step, by key (the caller's: the visualizer
  * reads the settings and the passage), and Bass Boost as the kick's gain
  * (`kickBoost` below; not a master a cord names, so not in CORD_MASTERS).
+ * Sound Impact is in every reading already; it is here for the one hand that
+ * blows without a reading, a build's swell and a drop's breath (57-31).
  */
-export type MasterGains = Partial<Record<CordMaster, number>> & { bassBoost?: number; airDrive?: number };
+export type MasterGains = Partial<Record<CordMaster, number>> & { bassBoost?: number; airDrive?: number; soundImpact?: number };
 /*
   Bass Boost on the kick (PLAN 19ak-48). The slider is a gain on every hand
   that reads the bass (PLAN 27g, `npm run bassboost`): the reading taken back
@@ -804,7 +806,7 @@ export class AreaHands {
           // Where the straw goes, and how hard this part of the song is blown (57-31). A fill's snares find the gate open as fast hats do.
           if (m.setting === 'areaBlow') {
             const straw = s.straw ??= new Straw();
-            straw.amount = amount; straw.full = depth * masterGain(m, masters); straw.at = this.t; straw.dt = dt;
+            straw.amount = amount; straw.full = reading === null ? 0 : depth * masterGain(m, masters) * (masters?.soundImpact ?? 1); straw.at = this.t; straw.dt = dt;
             straw.step(this.song, isGated, struck, m.role === 'blow');
             amount = straw.amount;
           }

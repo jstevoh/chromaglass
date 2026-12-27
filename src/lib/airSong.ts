@@ -98,6 +98,8 @@ export const AXIS_TURN = GOLDEN / 2;
 export const FILL_BEATS = 0.7;
 /** How early a drum may be and still be the coming beat's, beats: an eighth note's ghost before a snare, and a little over. */
 const LEADS = 0.6;
+/** How long a strike waits for its puff to be harder than the breath it is under, seconds: a gate's attack and a little over. */
+const DUE_S = 0.12;
 /** How far round a fill's straw goes at each strike: eight to a round. */
 export const RIM_STEP = Math.PI / 4;
 
@@ -112,6 +114,8 @@ const DRAUGHT_MIN_S = 6, DRAUGHT_MAX_S = 20;
   mistake; and a drop nobody could answer in DROP_WAIT beats is let go.
 */
 const DROP_NOW = 0.35, DROP_WAIT = 3;
+/** A step of the song's own clock longer than this is a pause or a skip, seconds. */
+const SKIP_S = 1;
 /** The breath's length with no bar heard yet, seconds. */
 const BREATH_S = 2;
 /** Its rise, seconds, and the share of it over which it gives out. */
@@ -146,7 +150,10 @@ export class AirSong {
   spot = -0.5;
 
   private heard = false;
+  private time = 0.5;
   private place = -1;
+  /** The last bar's length as heard, believed or not. */
+  private maybe = 0;
   private wound = 0;
   private buildAt = -1;
   private buildFrom = 0;
@@ -161,7 +168,7 @@ export class AirSong {
   forget(): void {
     this.gain = 1; this.swell = 0; this.breath = 0; this.through = 0; this.breaths = 0; this.turnS = DRAUGHT_TURN_S;
     this.bars = 0; this.barKnown = false; this.beatKnown = false; this.beat = BEAT_GUESS; this.barBeats = 0; this.spot = -1;
-    this.heard = false; this.place = -1; this.wound = 0; this.buildAt = -1; this.buildFrom = 0;
+    this.heard = false; this.time = 0; this.place = -1; this.maybe = 0; this.wound = 0; this.buildAt = -1; this.buildFrom = 0;
     this.dropAt = null; this.dropDue = false; this.breathLeft = 0; this.breathS = BREATH_S; this.into = -1;
   }
 
@@ -171,12 +178,25 @@ export class AirSong {
     this.beatKnown = known;
     this.beat = known ? bar.period : BEAT_GUESS;
 
-    // The bar has turned over when the ear's place falls back; the place it fell from is how many beats that bar had.
+    /*
+      The bar has turned over when the ear's place falls back; the place it
+      fell from is how many beats that bar had. A length that differs from the
+      one before is believed the second time running: the ear changing its mind
+      about which beat is the one, or a stumble that skips a beat, makes one
+      short bar and not a song in three.
+    */
     const place = known && bar.place !== null ? bar.place : -1;
-    if (place >= 0 && this.place > place) { this.bars++; if (place === 0) this.barBeats = this.place + 1; }
+    if (place >= 0 && this.place > place) {
+      this.bars++;
+      const long = this.place + 1;
+      if (place === 0) {
+        if (this.barBeats === 0 || this.maybe === long) this.barBeats = long;
+        this.maybe = long;
+      }
+    }
     this.place = place;
     this.barKnown = place >= 0;
-    if (!known) this.barBeats = 0;
+    if (!known) { this.barBeats = 0; this.maybe = 0; }
     this.turnS = this.barBeats > 0
       ? Math.max(DRAUGHT_MIN_S, Math.min(DRAUGHT_MAX_S, DRAUGHT_BARS * this.barBeats * this.beat))
       : DRAUGHT_TURN_S;
@@ -192,6 +212,18 @@ export class AirSong {
     const lag = -Math.expm1(-step / GAIN_LAG_S);
     this.gain += (want - this.gain) * lag;
     this.swell += ((building ? AIR_SWELL_FROM + (1 - AIR_SWELL_FROM) * this.wound : 0) - this.swell) * lag;
+
+    /*
+      A breath belongs to the song it was drawn for. Nobody calls this while the
+      show is paused, so a breath stopped in the middle would be let out into
+      the silence half a minute later (seen in review, played by hand: 1.4 s of
+      a drop's air with no music on). It is let go when the clock has jumped,
+      when the music has stopped, and when the song it answered is forgotten.
+    */
+    const jumped = this.heard && !(shape.time >= this.time && shape.time - this.time < SKIP_S);
+    this.time = shape.time;
+    if (jumped || shape.section === 'quiet' || shape.lastDrop === null) { this.breathLeft = 0; this.dropDue = false; }
+    if (jumped) this.dropAt = shape.lastDrop;
 
     // A drop heard before these hands were told of any is one they missed, not one to answer.
     if (this.heard && shape.lastDrop !== null && shape.lastDrop !== this.dropAt) this.dropDue = true;
@@ -245,8 +277,10 @@ export class Straw {
   private run = 0;
   private breath = 0;
   private from = 0.5;
+  /** A strike the straw has not answered yet: when it was heard. */
+  private due = -0.5;
 
-  constructor() { this.angle = 0; this.turn = Math.PI; this.orbit = PUFF_ORBIT; this.last = -1e9; this.from = 0; }
+  constructor() { this.angle = 0; this.turn = Math.PI; this.orbit = PUFF_ORBIT; this.last = -1e9; this.from = 0; this.due = -1e9; }
 
   /**
    * One step. `gated` is a puff a hit, and `struck` that it was hit this step;
@@ -255,6 +289,14 @@ export class Straw {
    * someone patches by hand does what it was wired to and no more.
    */
   step(song: AirSong, gated: boolean, struck: boolean, own: boolean): void {
+    /*
+      A gate opens over a few steps (its attack), so on the step a snare is
+      heard its puff is still softer than a build's swell, and the swell is
+      what blows. The strike is kept until the puff is the harder of the two,
+      which is when the straw is moved. Taken only on its own step it was lost:
+      six snares in a build moved the straw for none of them.
+    */
+    if (struck) this.due = this.at;
     if (own) {
       this.amount *= song.gain;
       const most = this.full * AIR_DROP * song.breath;
@@ -272,7 +314,7 @@ export class Straw {
         return;
       }
     }
-    if (struck) this.strike(song);
+    if (this.at - this.due <= DUE_S) { this.due = -1e9; this.strike(song); }
     else if (!gated) {
       this.angle += (2 * Math.PI / song.turnS) * this.dt;
       this.turn = Math.PI / 2;

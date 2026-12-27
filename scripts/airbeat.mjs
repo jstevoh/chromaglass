@@ -163,7 +163,7 @@ const place = (a) => Math.atan2(a.y - L / 2, a.x - L / 2), out = (a) => Math.hyp
     return { n: got.length, across: got.filter(p => p.across > Math.PI - 0.05).length, turned: turned.filter(a => a > 0.5 && a < Math.PI - 0.05).length, of: turned.length };
   };
   const now = pairs(playSong([cord], look, BAND)), was = pairs(playSong([cord], look, BAND, { told: false }));
-  check('two and four answer each other from straight across the dish', now.n >= 12 && now.across >= 0.85 * now.n && was.across <= 0.2 * was.n, `${now.across} of ${now.n} bars, and ${was.across} of ${was.n} by hands that never heard the bar`);
+  check('two and four answer each other from straight across the dish', now.n >= 12 && now.across >= 0.85 * now.n && was.n >= 12 && was.across <= 0.2 * was.n, `${now.across} of ${now.n} bars, and ${was.across} of ${was.n} by hands that never heard the bar`);
   check('and the pair turns when the bar does', now.of >= 8 && now.turned >= 0.85 * now.of, `${now.turned} of ${now.of} bars`);
 
   // The club song: a build with its roll, a drop, a breakdown. Three straws: the look's own, one of its own that a level holds open, and one patched by hand.
@@ -179,7 +179,7 @@ const place = (a) => Math.atan2(a.y - L / 2, a.x - L / 2), out = (a) => Math.hyp
   check('the straw walked round the rim as it swells', walked > Math.PI && wind.every(w => Math.abs(out(w) - RIM_ORBIT) < 0.02), `${deg(walked)}° in three bars, ${out(wind[0]).toFixed(2)} of the way out`);
   const drop = a.frames.filter(f => f.bar >= 15.9 && f.bar < 20 && f.breath > 0), top = Math.max(...drop.map(f => f.air[0].share)) / full, beats = (drop[0].bar - 16) * 4;
   let arc = 0; for (let i = 1; i < drop.length; i++) if (drop[i].air[0].share > 0.9 * AIR_DROP ** 2 * full) arc += Math.abs(turn(place(drop[i].air[0]) - place(drop[i - 1].air[0])));
-  check('a drop is one long breath: a bar of it, harder than any puff, begun on a beat', Math.abs(drop.length / HZ / a.truth.bar - 1) < 0.1 && Math.abs(top - AIR_DROP ** 2) < 0.05 && beats >= 0 && beats < 3 && Math.abs(turn(2 * Math.PI * beats)) < 2 * Math.PI * 0.4 && arc > 1,
+  check('a drop is one long breath: a bar of it, harder than any puff, soon after it lands', Math.abs(drop.length / HZ / a.truth.bar - 1) < 0.1 && Math.abs(top - AIR_DROP ** 2) < 0.05 && beats >= 0 && beats < 3 && arc > 1,
     `${(drop.length / HZ / a.truth.bar).toFixed(2)} bars, ${top.toFixed(2)} of a puff's drag, ${beats.toFixed(1)} beats after the drop lands, carried ${deg(arc)}° at its hardest`);
   const still = [0, 1].map(c => mean(over(a, 27, 32, c))), went = mean(over(b, 27, 32, 1));
   check('a breakdown is still, a held breath too', Math.max(...still) < 1e-3 && went > 0.05, `${still.map(v => v.toFixed(4)).join(' and ')}; the held one untold ${went.toFixed(3)}`);
@@ -208,6 +208,37 @@ const place = (a) => Math.atan2(a.y - L / 2, a.x - L / 2), out = (a) => Math.hyp
   check('a bar of three goes round the dish in three, and turns every three beats, with nothing here told of three', across.slice(1).every(s => Math.abs(turn(s - 2 * Math.PI / 3)) < 1e-6) && over.slice(1).every(s => Math.abs(turn(s + 2 * Math.PI / 3 - AXIS_TURN)) < 1e-6) && Math.abs(waltz.song.turnS - DRAUGHT_BARS * 3 * beat) < 1e-6, `${waltz.steps.map(deg).join(', ')}°, a held breath round in ${waltz.song.turnS.toFixed(1)} s`);
   const deaf = told(0, 0.5, [1, 2, 3, 4, 5], 6);
   check('with no beat heard each puff goes on by the golden angle, as every one did', deaf.steps.every(s => Math.abs(turn(s - GOLDEN)) < 1e-6) && deaf.song.turnS === DRAUGHT_TURN_S, `${deaf.steps.map(deg).join(', ')}°`);
+  // The ear thinks again about which beat is the one: a bar of two in the middle of fours is not believed, and a song that goes over to three is.
+  const lengths = (bars) => { const song = new AirSong(), got = []; let t = 0; for (const n of bars) for (let p = 0; p < n; p++, t += beat) { song.hear({ ...quiet, time: t }, { period: beat, beatAt: t, place: p, half: null }, beat); if (!p) got.push(song.barBeats); } return got.join(' '); };
+  const slip = lengths([4, 4, 2, 4, 4]), over3 = lengths([4, 4, 3, 3, 3]);
+  check('one short bar is the ear changing its mind, two are a new meter', slip === '0 4 4 4 4' && over3 === '0 4 4 4 3', `${slip}; ${over3}`);
+}
+{
+  // The look's own cord, its hands told by hand: a bar of four at 120, a snare a second, which is every second beat.
+  const { look, cord } = straws.find(s => s.look.id === 'comet'), beat = 0.5;
+  const bar = (time) => { const n = Math.floor((time - 10) / beat + 1e-6); return { period: beat, beatAt: 10 + n * beat, place: (n + 3) % 4, half: null }; };
+  const at = (over) => (time) => [{ section: 'steady', intensity: 0.5, tension: 0, lastDrop: null, time, ...over(time) }, bar(time)];
+  const build = play(cord, look, { hear: at(() => ({ section: 'build', tension: 0.5 })) }), full = Math.max(...blown(play(cord, look, { hits: 1 }).hits.flat()).map(a => a.share));
+  // A puff's own place is halfway out; the swell's is by the rim.
+  const own = build.hits.map(h => { const inner = blown(h).filter(a => out(a) < (PUFF_ORBIT + RIM_ORBIT) / 2); return inner[0] ? place(inner[0]) : null; });
+  const facing = own.slice(3).filter((p, i) => p !== null && own[i + 2] !== null && Math.abs(turn(p - own[i + 2])) > Math.PI / 4).length;
+  check('a snare heard inside a build still lands as a puff, from its own beat\'s side', own.slice(1, 6).every(p => p !== null) && facing >= 3, `${own.filter(p => p !== null).length} of ${own.length} snares, ${own.map(p => (p === null ? 'none' : `${deg(p)}°`)).join(', ')}`);
+  const peak = (r) => Math.max(0, ...blown([...r.before, ...r.hits.flat()]).map(a => a.share)) / full;
+  // A drop at 12 s, heard with no drum after it, so all the air is the breath's.
+  const drops = (time) => ({ lastDrop: time >= 12 ? 12 : 11 - 10, section: 'steady' });
+  const mute = [1, 0.5, 0].map(impact => [() => ({ section: 'build', tension: 1 }), drops].map(o => peak(play(cord, look, { drum: null, hear: at(o), impact }))));
+  check('Sound Impact turns down the swell and the drop\'s breath with the rest, to nothing at 0', mute[0].every(v => v > 0.9) && mute[1].every((v, i) => Math.abs(v / mute[0][i] - 0.25) < 0.02) && mute[2].every(v => v === 0), mute.map((m, i) => `at ${[1, 0.5, 0][i]}: ${m.map(v => v.toFixed(2)).join(' and ')}`).join('; '));
+  // Paused half a second into the breath and taken up again four seconds on, with the music stopped or going.
+  const paused = (section) => play(cord, look, { drum: null, hear: (time) => (time > 12.5 && time < 16.5 ? null : at(t => ({ ...drops(t), section: t > 14 ? section : 'steady' }))(time)) });
+  const after = ['quiet', 'steady'].map(s => blown(paused(s).hits.slice(4).flat()).length), kept = blown(play(cord, look, { drum: null, hear: at(drops) }).hits.flat()).length;
+  check('a breath stopped by a pause is over: none of it is let out when the show goes on', after.every(n => n === 0) && kept > HZ, `${after.join(' and ')} steps after, of a breath of ${kept}`);
+  // Where it starts: at once within a third of a beat of the last, else on the next.
+  const starts = [0.1, 0.3, 0.5, 0.8].map(late => {
+    const song = new AirSong(), heard = 12 + late * beat;
+    for (let k = 0; k < 6 * HZ; k++) { const time = 10 + k / HZ; song.hear({ section: 'steady', intensity: 0.5, tension: 0, lastDrop: time >= heard ? heard : 1, time }, bar(time), 1 / HZ); if (song.breaths) return (time - 12) / beat; }
+    return NaN;
+  });
+  check('a drop\'s breath starts by a beat: at once near one, else on the next', [0.1, 0.3, 1, 1].every((w, i) => starts[i] - w >= -1e-6 && starts[i] - w < 0.05), `heard 0.1, 0.3, 0.5 and 0.8 of a beat after one, begun at ${starts.map(v => v.toFixed(2)).join(', ')}`);
 }
 {
   // A held note, on the app's ear: a voice with vibrato, made of eight harmonics, alone and over the band.
@@ -232,7 +263,9 @@ const place = (a) => Math.atan2(a.y - L / 2, a.x - L / 2), out = (a) => Math.hyp
   const top = (v, a, b) => Math.max(...v.slice(a * HZ, b * HZ)), alone = heard(long), over = heard(under(long)), quick = Math.max(...heard(run), ...heard(under(run))), none = Math.max(...heard(band).slice(0, Math.floor(BARS * 4 * 60 / 110 * HZ)));
   const held = [alone, over].map(v => [top(v, 1, 3.4), top(v, 4.4, 6.8)]);
   check('Held note is up through a sung note, over a band too', held.flat().every(v => v > 0.8), held.flat().map(v => v.toFixed(2)).join(', '));
-  check('and not for a quick run of them, nor for the band alone', quick < 0.05 && none < 0.05, `${quick.toFixed(2)}, ${none.toFixed(2)}`);
+  // A chord run up and down in sixteenths at 120. (Two notes turned about that fast the ear's own pitch hears as one, and so does this.)
+  const chord = Math.max(...heard(voice([[0, 1], ...Array.from({ length: 32 }, (_, i) => [60 + [0, 4, 7, 4][i % 4], 0.125]), [0, 0.5]])));
+  check('and not for a quick run of them, a chord in sixteenths, nor the band alone', quick < 0.05 && chord < 0.05 && none < 0.05, `${quick.toFixed(2)}, ${chord.toFixed(2)}, ${none.toFixed(2)}`);
   check('it waits for a note to last, and lets go between two', top(alone, 0, 1.25) < 0.05 && Math.min(...alone.slice(4 * HZ, 5 * HZ)) < 0.3, `${top(alone, 0, 1.25).toFixed(2)} a quarter of a second in, ${Math.min(...alone.slice(4 * HZ, 5 * HZ)).toFixed(2)} at its least between them`);
 
   // The straw on that reading, with no attack or release on the cord: either is a gate, and the breath would be a run of puffs thrown round the rim.
