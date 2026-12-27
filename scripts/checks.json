@@ -914,6 +914,18 @@
       ]
     },
     {
+      "name": "Latest never goes back to an older commit by itself, and does when asked",
+      "shard": "logic",
+      "run": "npm run latestorder",
+      "why": [
+        "On 2026-12-27 two merges landed seconds apart, the older one's deploy published second,",
+        "and chromaglass.art/latest went back a commit with every run green. scripts/latestorder.mjs",
+        "runs deploy.yml's own publishing steps in that order against a stand-in site: Latest stays",
+        "on the newer, a promote moves Stable alone, and a hand run with `latest` still goes back.",
+        "Its control is the workflow as it was, which has to end on the older commit."
+      ]
+    },
+    {
       "name": "Freeing the site's storage never deletes the copy being served",
       "shard": "logic",
       "run": "npm run hostingspace -- --selftest",
