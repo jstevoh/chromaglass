@@ -6556,6 +6556,21 @@
       ]
     },
     {
+      "name": "A song named before the band waits for it",
+      "shard": "browser4",
+      "run": "npm run songwait",
+      "why": [
+        "A song named by hand in a silent room was dropped half a second later,",
+        "with its score and lanes (PLAN.md 54r-6k): five seconds of silence end",
+        "a song, and the silence before the name was counted. The rule over six",
+        "nights beside the two it could be mistaken for, then the show's page",
+        "with its band switched off: the song waits, begins at the first sound",
+        "with its show and its sequence, learns its map from there, and the next",
+        "song can be named while that map is being made. The ear",
+        "and the DOM, not the plate, so no GPU; about a minute and a half."
+      ]
+    },
+    {
       "name": "The opening waits for fewer pipelines",
       "shard": "browser4",
       "run": "node scripts/openingtime.mjs --bar --runs 1",
