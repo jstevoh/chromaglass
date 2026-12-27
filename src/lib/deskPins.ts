@@ -244,6 +244,7 @@ const SECTION_OF: Record<string, string> = {
   lensStop: 'special',
   sideLight: 'lamp',
   sideLightHue: 'lamp',
+  sideLightGel: 'lamp',
   sideLightAngle: 'lamp',
   darkField: 'darkfield',
   foamOptics: 'darkfield',

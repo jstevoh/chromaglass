@@ -251,6 +251,7 @@
  "shearThinning": {"min":0,"max":1},
  "sideLight": {"min":0,"max":1},
  "sideLightAngle": {"min":0,"max":360},
+ "sideLightGel": {"min":0,"max":1},
  "sideLightHue": {"min":0,"max":360},
  "slitAt": {"min":0,"max":1},
  "slitFlash": {"min":0,"max":1},

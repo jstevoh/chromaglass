@@ -56,8 +56,8 @@ export type Roots = {
 };
 
 /** The hardest a gust and a flutter drag on open liquid, pascals. A hand's breath is 1.18 (lib/breath.ts). */
-export const GUST_STRESS = 0.55;
-export const FLUTTER_STRESS = 0.7;
+export const GUST_STRESS = 0.2;
+export const FLUTTER_STRESS = 0.3;
 /** How fast each pattern goes by, plate widths a second. */
 export const GUST_SPEED = 0.16;
 export const FLUTTER_SPEED = 0.42;

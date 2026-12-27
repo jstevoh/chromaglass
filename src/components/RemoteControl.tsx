@@ -1393,6 +1393,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             {(settings?.sideLight ?? 0) > 0.001 && (
               <>
                 <Slider label="Side Colour" field="sideLightHue" step={5} value={value('sideLightHue') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Side Gel" field="sideLightGel" step={0.05} value={value('sideLightGel') as number | undefined} {...sliderProps} connected={connected} />
                 <Slider label="Side Angle" field="sideLightAngle" step={5} value={value('sideLightAngle') as number | undefined} {...sliderProps} connected={connected} />
               </>
             )}

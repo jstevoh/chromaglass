@@ -154,15 +154,15 @@ export function paintWind(n: number, rand: () => number, col: (i: number) => Rgb
     gold, then deeper water, and at the foot the greens and golds of a field.
   */
   const ribbons: readonly [number, readonly Paint[], readonly Paint[], number, number][] = [
-    [0.20, ['sky'], ['sky', 'lilac', 'water'], 0.8, 1.5],
-    [0.33, ['sky', 'lilac'], ['lilac', 'cream'], 0.5, 1.2],
-    [0.41, ['peach', 'cream'], ['rose', 'lilac'], 0.6, 1.3],
-    [0.44, ['gold'], ['peach', 'cream'], 0.6, 1.1],
-    [0.60, ['water', 'sky'], ['sky', 'lilac', 'night'], 0.7, 1.4],
-    [0.68, ['lilac', 'cream'], ['peach', 'rose'], 0.6, 1.3],
-    [0.80, ['spring', 'gold'], ['gold', 'spring', 'leaf'], 0.7, 1.4],
-    [0.90, ['rose', 'earth'], ['peach', 'gold'], 0.5, 1.1],
-    [1.01, ['spring', 'gold'], ['leaf', 'cream'], 0.7, 1.4],
+    [0.20, ['sky'], ['sky', 'lilac', 'water'], 0.58, 1.08],
+    [0.33, ['sky', 'lilac'], ['lilac', 'cream'], 0.36, 0.86],
+    [0.41, ['peach', 'cream'], ['rose', 'lilac'], 0.43, 0.94],
+    [0.44, ['gold'], ['peach', 'cream'], 0.43, 0.79],
+    [0.60, ['water', 'sky'], ['sky', 'lilac', 'sky', 'water'], 0.50, 1.01],
+    [0.68, ['lilac', 'cream'], ['peach', 'rose'], 0.43, 0.94],
+    [0.80, ['spring', 'gold'], ['gold', 'spring', 'leaf'], 0.50, 1.01],
+    [0.90, ['rose', 'earth'], ['peach', 'gold'], 0.36, 0.79],
+    [1.01, ['spring', 'gold'], ['leaf', 'cream'], 0.50, 1.01],
   ];
   for (let i = 0; i < 1500; i++) {
     const u = span(0, 1), v = span(0, 1), z = ribbon(u, v) + span(-0.022, 0.022);
@@ -175,25 +175,29 @@ export function paintWind(n: number, rand: () => number, col: (i: number) => Rgb
   }
 
   /*
-    The anchored paint: short dabs standing up from a foot and leaning over,
-    dark ones of leaf and night with a russet or gold fleck, light ones of
-    spring green, gold and rose. Broken at the top, so the open paint shows
-    through and the wind has something to move against.
+    The anchored paint: long strokes thrown up and over from a foot, the way a
+    wrist flicks, dark ones of leaf, water and night, light ones of spring
+    green, gold and rose. They are gestures and not foliage (the owner: it need
+    not "be literal with lakes and trees"), so a clump has no outline: a third
+    of its strokes run on past it into the open paint, and a fifth carry the
+    colour that is behind them.
   */
   for (const t of TUFTS) {
-    const count = Math.round(26000 * t.wide * t.high * (t.dark ? 1 : 0.8));
+    const count = Math.round(9500 * t.wide * t.high);
     for (let i = 0; i < count; i++) {
-      const up = Math.pow(rand(), 1.3), side = (rand() + rand() - 1) * Math.sqrt(1 - up * up * 0.85);
-      const long = t.dark ? span(0.018, 0.036) : span(0.030, 0.055);
-      const fleck = rand() < 0.1, r = rand();
-      const [a, b, amount]: [Paint, Paint, number] = t.dark
-        ? fleck ? [pick<Paint>('earth', 'gold'), 'rose', span(0.7, 1.3)] : ['leaf', pick<Paint>('night', 'leaf', 'night', 'spring'), span(1.0, 1.9) * (1 - 0.35 * up)]
-        : r < 0.5 ? ['spring', pick<Paint>('leaf', 'gold'), span(0.8, 1.5)] : r < 0.72 ? ['gold', 'earth', span(0.7, 1.3)]
-          : r < 0.86 ? ['rose', 'peach', span(0.7, 1.2)] : ['leaf', 'night', span(0.8, 1.5)];
+      const up = Math.pow(rand(), 1.15), side = (rand() + rand() - 1) * 1.15 * Math.sqrt(1 - up * up * 0.6);
+      const u = t.u + side * t.wide + 0.35 * t.high * up * up, v = t.v - up * t.high;
+      const through = rand() < 0.2, r = rand();
+      const near = ribbons.find(z => ribbon(u, v) < z[0]) ?? ribbons[0];
+      const [a, b, amount]: [Paint, Paint, number] = through ? [pick(...near[1]), pick(...near[2]), span(0.5, 0.9)]
+        : t.dark
+          ? r < 0.12 ? ['earth', 'rose', span(0.6, 1.0)] : r < 0.45 ? ['water', pick<Paint>('sky', 'water'), span(0.6, 1.0)] : ['leaf', pick<Paint>('night', 'leaf', 'spring', 'spring'), span(0.5, 0.95)]
+          : r < 0.45 ? ['spring', pick<Paint>('leaf', 'gold'), span(0.6, 1.0)] : r < 0.68 ? ['gold', 'earth', span(0.5, 0.9)]
+            : r < 0.86 ? ['rose', 'peach', span(0.5, 0.9)] : ['leaf', 'night', span(0.6, 1.0)];
       lay({
-        u: t.u + side * t.wide + 0.35 * t.high * up * up, v: t.v - up * t.high,
-        angle: -Math.PI / 2 + 0.75 * up + side * 0.7 + span(-0.35, 0.35), length: long, width: span(0.005, 0.010),
-        a, b, amount, bow: span(0, 0.12), cover: 0.94, bunches: 3,
+        u, v, angle: -Math.PI / 2 + 0.55 + 0.55 * up + side * 0.8 + span(-0.3, 0.3),
+        length: span(0.045, 0.10) * (0.7 + 0.5 * up), width: span(0.006, 0.016),
+        a, b, amount, bow: span(0.02, 0.14), cover: 0.92, bunches: 4,
       });
     }
   }

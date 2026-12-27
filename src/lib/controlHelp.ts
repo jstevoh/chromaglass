@@ -184,6 +184,7 @@ export const CONTROL_HELP: Record<string, string> = {
   lensStop: 'The lens\'s f-number. Wide open, glitter out of focus is big soft discs; stopped down, small discs and long six-pointed stars.',
   sideLight: 'A coloured lamp low beside the dish: glints on the glitter, its colour on the dye and the walls facing it. Clear liquid is untouched.',
   sideLightHue: 'The side lamp\'s colour: 30 is amber, 0 red, 320 magenta.',
+  sideLightGel: 'How deep the side lamp\'s colour is: 0 is a plain white lamp, 1 the full colour.',
   sideLightAngle: 'Where round the dish the side lamp stands, in degrees from the right.',
   darkField: 'Moves the lamp outside the lens: flat liquid goes black and only bent light glows, at bubble rims, foam borders and ink fronts.',
   foamOptics: 'Draws a foam by its own light: clear domed bubbles mirroring the ring light, thin borders bending the lamp into two lines.',

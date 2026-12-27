@@ -233,7 +233,7 @@ function memo2<A, B, V>(fn: (a: A, b: B) => V): (a: A, b: B) => V {
 }
 
 const cachedMixPositions = memo1(mixPositions);
-const cachedSideColour = memo1(sideLampColour);
+const cachedSideColour = memo2(sideLampColour);
 const cachedSidePlace = memo1(sideLampPlace);
 const cachedRingIn = memo2(ringGel);
 const cachedRingOut = memo2(ringGel);
@@ -302,7 +302,7 @@ export function fillPlateGlintPart(pack: UniformPack, s: VisualizerSettings): vo
   pack.write1(B_SATELLITES, Number.isFinite(s.satellites) ? clamp01(s.satellites) : 0);
   const side = Number.isFinite(s.sideLight) ? clamp01(s.sideLight) : 0;
   pack.write1(B_SIDE_LIGHT, side * SIDE_RADIANCE);
-  const sideCol = cachedSideColour(Number.isFinite(s.sideLightHue) ? s.sideLightHue : 30);
+  const sideCol = cachedSideColour(Number.isFinite(s.sideLightHue) ? s.sideLightHue : 30, Number.isFinite(s.sideLightGel) ? s.sideLightGel : 1);
   pack.write3(B_SIDE_COLOR, sideCol[0], sideCol[1], sideCol[2]);
   const sidePlace = cachedSidePlace(Number.isFinite(s.sideLightAngle) ? s.sideLightAngle : 160);
   pack.write4(B_SIDE_LAMP, sidePlace[0], sidePlace[1], sidePlace[2], sidePlace[3]);

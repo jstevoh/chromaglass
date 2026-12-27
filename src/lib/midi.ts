@@ -813,6 +813,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   // The side lamp (PLAN 47b-side): its power, its gel's hue and where it stands round the dish.
   { key: 'sideLight',       label: 'Side Light',       min: 0, max: 1 },
   { key: 'sideLightHue',    label: 'Side Colour',      min: 0, max: 360 },
+  { key: 'sideLightGel',    label: 'Side Gel',         min: 0, max: 1 },
   { key: 'sideLightAngle',  label: 'Side Angle',       min: 0, max: 360 },
   // Polarised light (PLAN 31p-1): the sheets in or out, the analyser's turn (a knob swept
   // from crossed to parallel swings every colour to its complement), and how hard the
