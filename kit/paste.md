@@ -630,7 +630,6 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`moireRatio`|Moiré Scale|0.5 to 2|1|level|
 |`moireSlide`|Moiré Slide|-0.5 to 0.5|0|level|
 |`moireSpin`|Moiré Spin (rpm)|-30 to 30|0|turns a minute|
-|`night`|Night|0 to 2|0|steps (step 0.05)|
 |`oilBodies`|Oil Bodies|0 to 1|0|level|
 |`oilTension`|Oil Tension|0 to 1|0|level|
 |`oilThickness`|Oil Thickness|0 to 1|0.5663233347786729|level|
