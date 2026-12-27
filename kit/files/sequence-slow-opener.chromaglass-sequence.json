@@ -1,0 +1,119 @@
+{
+  "$schema": "../formats/sequence.schema.json",
+  "format": "chromaglass-sequence",
+  "version": 1,
+  "sequence": {
+    "id": "seq-slow-opener",
+    "name": "Slow Room Opener",
+    "description": "A looping timed arc for doors opening: starts on an embedded custom look, warms through aurora curtains and a curved clock glass, and settles into amber oil and teal water.",
+    "loop": true,
+    "builtIn": false,
+    "stages": [
+      {
+        "id": "st-dawn",
+        "name": "Harbour Dawn",
+        "seconds": 60,
+        "advance": "time",
+        "presetId": "user-harbour-dawn",
+        "paletteSize": 2,
+        "paletteLead": 0,
+        "transition": 10,
+        "settings": {
+          "dyeBudget": 0.42,
+          "globalSpeed": 0.011,
+          "turbulenceScale": 0.15,
+          "bubbles": 0
+        },
+        "pace": {
+          "endDark": false,
+          "moments": ["pour"]
+        }
+      },
+      {
+        "id": "st-curtains",
+        "name": "Rising Curtains",
+        "seconds": 90,
+        "advance": "time",
+        "presetId": "aurora-borealis",
+        "paletteSize": 4,
+        "paletteLead": 1,
+        "transition": 18,
+        "settings": {
+          "dyeBudget": 0.5,
+          "exposure": 0.55,
+          "turbulenceScale": 0.28
+        },
+        "pace": {
+          "endDark": false,
+          "moments": ["pour", "dyes"]
+        }
+      },
+      {
+        "id": "st-glass",
+        "name": "Curved Dish",
+        "seconds": 120,
+        "advance": "time",
+        "presetId": "clock-glass",
+        "paletteSize": 5,
+        "paletteLead": 0,
+        "transition": 20,
+        "settings": {
+          "plateRock": 0.28,
+          "bubbles": 0.15,
+          "rotationSpeed": 0.14
+        }
+      },
+      {
+        "id": "st-settle",
+        "name": "Oil and Teal",
+        "seconds": 90,
+        "advance": "time",
+        "presetId": "oil-and-water",
+        "paletteSize": 2,
+        "paletteLead": 0,
+        "transition": 22,
+        "settings": {
+          "oilTension": 0.9,
+          "dyeBudget": 0.78
+        },
+        "pace": {
+          "endDark": true,
+          "moments": ["drain"]
+        }
+      }
+    ],
+    "made": {
+      "id": "example-slow-opener",
+      "version": "1.0",
+      "by": "ChromaGlass",
+      "about": "Example looping timed sequence carrying its own opening look.",
+      "terms": "MIT — copy, change, and share."
+    }
+  },
+  "presets": [
+    {
+      "format": "chromaglass-preset",
+      "version": 9,
+      "id": "user-harbour-dawn",
+      "name": "Harbour Dawn",
+      "description": "Soft teal and lavender wash over a dim navy LED bed for quiet room entry.",
+      "settings": {
+        "lampGround": 0,
+        "ledPlatform": true,
+        "ledMode": "single",
+        "ledColor": "#071422",
+        "globalSpeed": 0.011,
+        "dyeBudget": 0.42,
+        "exposure": 0.5,
+        "turbulenceScale": 0.15,
+        "rotationSpeed": 0.05,
+        "bubbles": 0,
+        "audioImpact": 0.25,
+        "blendMode": "screen"
+      },
+      "contract": [16, 23, 7],
+      "injectStyles": ["pour"],
+      "liquids": ["water", "glycerine"]
+    }
+  ]
+}

@@ -1,0 +1,130 @@
+{
+  "$schema": "../formats/songshow.schema.json",
+  "kind": "chromaglass-song-shows",
+  "version": 1,
+  "shows": [
+    {
+      "id": "show-tide-clock",
+      "song": {
+        "title": "Tide Clock",
+        "artist": "Salt Line",
+        "durationSec": 215
+      },
+      "look": {
+        "kind": "saved",
+        "id": "user-kelp-wash",
+        "name": "Kelp Wash"
+      },
+      "actions": [
+        {
+          "id": "tc-1",
+          "when": {
+            "at": "start"
+          },
+          "what": {
+            "do": "title"
+          }
+        },
+        {
+          "id": "tc-2",
+          "when": {
+            "at": "time",
+            "sec": 42
+          },
+          "what": {
+            "do": "pour",
+            "color": "#22a89a",
+            "amount": 0.55,
+            "x": 0.25,
+            "y": 0.65,
+            "wall": true
+          }
+        },
+        {
+          "id": "tc-3",
+          "when": {
+            "at": "section",
+            "section": "chorus",
+            "nth": 1,
+            "beatsAhead": 2
+          },
+          "what": {
+            "do": "look",
+            "look": {
+              "kind": "preset",
+              "id": "oil-and-water",
+              "name": "Oil & Water"
+            },
+            "fade": 5
+          }
+        },
+        {
+          "id": "tc-4",
+          "when": {
+            "at": "section",
+            "section": "bridge",
+            "nth": 1
+          },
+          "what": {
+            "do": "set",
+            "key": "globalSpeed",
+            "value": 0.008,
+            "over": 6
+          }
+        },
+        {
+          "id": "tc-5",
+          "when": {
+            "at": "before-end",
+            "sec": 12
+          },
+          "what": {
+            "do": "drain"
+          }
+        },
+        {
+          "id": "tc-6",
+          "when": {
+            "at": "before-end",
+            "sec": 5
+          },
+          "what": {
+            "do": "blackout",
+            "over": 4
+          }
+        }
+      ],
+      "notes": "Calm tidal opening using an embedded look, a positioned wall pour, a chorus look fade, a slow bridge glide, and a quiet fade to black.",
+      "made": {
+        "id": "example-tide-clock",
+        "version": "1.0",
+        "by": "ChromaGlass",
+        "about": "Example song show carrying a saved look with timed and section cues.",
+        "terms": "MIT — copy, change, and share."
+      }
+    }
+  ],
+  "looks": [
+    {
+      "format": "chromaglass-preset",
+      "version": 9,
+      "id": "user-kelp-wash",
+      "name": "Kelp Wash",
+      "description": "Deep teal and jade water with low drift for the start of Tide Clock.",
+      "settings": {
+        "lampGround": 0,
+        "ledPlatform": true,
+        "ledMode": "single",
+        "ledColor": "#04161a",
+        "globalSpeed": 0.012,
+        "dyeBudget": 0.55,
+        "exposure": 0.55,
+        "turbulenceScale": 0.2,
+        "rotationSpeed": 0.04
+      },
+      "contract": [16, 19, 7],
+      "injectStyles": ["pour"],
+      "liquids": ["water", "glycerine"]
+    }
+  ]
+}
