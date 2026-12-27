@@ -113,6 +113,7 @@ export const INTENT = {
   'neon-coral-reef': ['dish', '"a reaction grows coral across the glass"'],
   'stardust-collapse': ['light', '"motes of white, lavender and amber dust": glints of light'],
   lumia: ['light', '"Thomas Wilfred\'s aurora: slow folded sheets of light"'],
+  windblown: ['dish', '"Thick brush strokes in sky and meadow colors": opaque paint on the glass, lit from the side'],
   'poster-1969': ['dish', '"two opaque dyes on a single plate"'],
   'macro-bead': ['dish', '"one travelling bead ... on a deep sea-green ground": a dish, close up'],
   'cell-bloom': ['dish', '"paint cells ... across a magnified violet pool"'],

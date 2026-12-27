@@ -16,7 +16,7 @@
 import { createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream';
 
-export function sendFile(req, res, path, { type, size, cache }) {
+export function sendFile(req, res, path, { type, size, cache, headers = {} }) {
   let start = 0, end = size - 1, code = 200;
   // A part is GET's alone, and one that ends before it starts is no part: both are answered as if not asked (RFC 9110, 14.2).
   const m = req.method === 'GET' ? /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? '')) : null;
@@ -26,7 +26,7 @@ export function sendFile(req, res, path, { type, size, cache }) {
     code = 206;
   }
   res.writeHead(code, {
-    'Content-Type': type, 'Content-Length': end - start + 1, 'Accept-Ranges': 'bytes', 'Cache-Control': cache,
+    'Content-Type': type, 'Content-Length': end - start + 1, 'Accept-Ranges': 'bytes', 'Cache-Control': cache, ...headers,
     ...(code === 206 ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}),
   });
   if (req.method === 'HEAD' || size === 0) { res.end(); return; }

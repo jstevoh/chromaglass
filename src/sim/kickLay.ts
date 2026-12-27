@@ -34,7 +34,7 @@ export interface KickPlate {
  * `radii` in cells of a 128 plate, `amount` each disc's press. Remembered
  * for the lift like a hand's press, and let go a moment later.
  */
-export function layKick(p: KickPlate, x: number, y: number, amount: number, fingering: number, radii: readonly number[], nu: number, curve: number): void {
+export function layKick(p: KickPlate, x: number, y: number, amount: number, fingering: number, radii: readonly number[], nu: number, curve: number, roll = 0): void {
   x = Math.round(x);
   y = Math.round(y);
   if (radii.length === 1 && p.gpu && p.thinGap) {
@@ -64,7 +64,7 @@ export function layKick(p: KickPlate, x: number, y: number, amount: number, fing
     const cells = radii.map((r) => Math.round(r * GRID_SCALE));
     p.pressLift.press('kick', x, y, cells[0], amount, fingering, showNow());
     // Counted as a stroke counts what it lays (applySquish): the cells the glass bears on, and how deep.
-    const bears = p.glassPress.press(p.size, x, y, cells, glassDepth(amount, radii.length));
+    const bears = p.glassPress.press(p.size, x, y, cells, glassDepth(amount, radii.length), undefined, roll);
     p.pressedCells.kick += bears.cells;
     p.pressedDepth.kick += bears.depth;
   } else {

@@ -43,6 +43,15 @@
  *   against the finished wall (the first build), a corner the hot-spot dims
  *   to 0.6 read B's share 3.1 times too big (the pre-push review).
  *
+ * - `backFilt`: the back dish's filter at this pixel when two dishes share
+ *   one lamp (PLAN 38h-16cg), set by `plate/layer1.ts` from the `filt1` it
+ *   has already worked out. A bubble on the front plate is drawn after the
+ *   back plate and rebuilds its window from `lampBg`, so without this the
+ *   window came out bare white over a dyed back dish. It stays `vec3f(1.0)`
+ *   with one layer, under Two Projectors (where the beams add through
+ *   `wallB` rather than multiplying), on paper, with a mixer blend row, or
+ *   on the black ground.
+ *
  * With one projector its gain is laid on the finished plates before the film
  * projector's row (the film is its own projector), as `outColor * U.projA.rgb`
  * in the display pass; at the default it is 1, 1, 1 and multiplies nothing.
@@ -50,6 +59,7 @@
 export const PROJECTOR_WGSL = /* wgsl */ `
 var<private> wallB: vec3f = vec3f(0.0);
 var<private> wallShare: vec3f = vec3f(0.0);
+var<private> backFilt: vec3f = vec3f(1.0);
 
 fn projectorLamps() -> vec3f {
   let back = lampBg * U.projB.rgb;

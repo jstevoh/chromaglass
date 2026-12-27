@@ -11,9 +11,11 @@ import type { VisualizerSettings } from '../../types';
  * four-column grid so every button stays at least 44 px wide and tall on a
  * 375 px phone; Kaleido Spin and Kaleido Zoom appear once the mirror is on.
  */
-export function PhoneKaleidoscope({ settings, onSetting }: {
+export function PhoneKaleidoscope({ settings, onSetting, disabled = false }: {
   settings: VisualizerSettings;
   onSetting: (patch: Partial<VisualizerSettings>) => void;
+  /** Grey and switch off every control when the remote has no live show. */
+  disabled?: boolean;
 }) {
   const folds = Math.round(settings.kaleidoscope ?? 0);
   const spin = settings.kaleidoSpin ?? 0;
@@ -28,9 +30,10 @@ export function PhoneKaleidoscope({ settings, onSetting }: {
             type="button"
             role="radio"
             aria-checked={folds === k}
+            disabled={disabled}
             onClick={() => onSetting({ kaleidoscope: k })}
             data-testid={`phone-kaleido-folds-${k}`}
-            className={`h-11 rounded-lg border text-[14px] font-medium transition-colors ${
+            className={`h-11 rounded-lg border text-[14px] font-medium transition-colors disabled:opacity-65 ${
               folds === k ? LIT : 'border-border bg-elevated text-text-2 active:bg-active'
             }`}
           >
@@ -47,6 +50,7 @@ export function PhoneKaleidoscope({ settings, onSetting }: {
             step={0.005}
             onChange={(v) => onSetting({ kaleidoSpin: v })}
             touch
+            disabled={disabled}
             testId="phone-kaleido-spin"
           />
           <Slider
@@ -56,6 +60,7 @@ export function PhoneKaleidoscope({ settings, onSetting }: {
             step={0.01}
             onChange={(v) => onSetting({ kaleidoZoom: v })}
             touch
+            disabled={disabled}
             testId="phone-kaleido-zoom"
           />
         </>

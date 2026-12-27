@@ -22,14 +22,14 @@ holds the three longest:
 | `MidiSection.tsx` | `midi` |
 | `LookSections.tsx` | `look`, `show`, `camera`, `stock`, `lamp`, `macro` |
 | `TextureSection.tsx` | `texture`: `TextureSection`, the dye up close: turbulence, grain, particles, lacing, air (PLAN 35c-8) |
-| `DarkFieldSection.tsx` | `darkfield`: `DarkFieldSection`, dark field, foam optics and the polarisers (PLAN 35c-8) |
+| `DarkFieldSection.tsx` | `darkfield`: `DarkFieldSection`, the black light (UV Lamp, Dye Fade, PLAN 62-1), dark field, foam optics and the polarisers (PLAN 35c-8) |
 | `SpecialSection.tsx` | `special`, in Chemistry: `SpecialSection`, soap film, glow, glitter and the tank (PLAN 35c-8) |
 | `VideoSignalSection.tsx` | `signal`: `VideoSignalSection`, the old video machines (PLAN 59-19b) |
 | `VideoLoopSection.tsx` | `videoloop`: `VideoLoopSection`, the camera on the wall, with Trap/Release and the camera tiller (PLAN 59-19, 59-19c) |
 | `MoireSection.tsx` | `moire`, the moiré pack's sheets (PLAN 45a) |
 | `CutGelsSection.tsx` | `cutgels`: `CutGelsSection`, gel and card on the glass (PLAN 59-20) |
 | `LookBuildSection.tsx` | `build`: `LookBuildSection`, Build a Look: a look's dyes, pour styles, liquids, areas and opening picture (PLAN 59-54) |
-| `LookBuildPickers.tsx` | `LookBuildPickers`, not a section: those pickers, drawn by the section, the phone's Looks sheet and the remote (`thumb` for 44 px targets; `onLay` where the caller can lay the plate again) |
+| `LookBuildPickers.tsx` | `LookBuildPickers`, not a section: those pickers, drawn by the section, the phone's Looks sheet and the remote (`thumb` for 44 px targets; `onLay` where the caller can lay the plate again; `disabled` to switch off every picker and the dish when the remote is offline) |
 | `SlitScanSection.tsx` | `slitscan`: `SlitScanSection`, the slit-scan camera (PLAN 59-20) |
 | `MotionSections.tsx` | `kaleidoscope`, `tilt`, `spin`, `physics`, `automation` |
 | `ChemistrySections.tsx` | `squish`, `oil`, `ferro`, `reactions` |

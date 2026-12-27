@@ -78,7 +78,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     snapshot: { op: 'snapshot', act: 'take', snapshotId: 3 },
   };
   const asks: ByKey<Ask, 'what'> = {
-    kicks: { what: 'kicks' }, songShape: { what: 'songShape' }, macroCentre: { what: 'macroCentre' }, layerReport: { what: 'layerReport' },
+    kicks: { what: 'kicks' }, songShape: { what: 'songShape' }, macroCentre: { what: 'macroCentre' }, layerReport: { what: 'layerReport' }, motionReport: { what: 'motionReport' },
     dyeRoom: { what: 'dyeRoom' }, describePlate: { what: 'describePlate' }, plateReading: { what: 'plateReading', voices: 4 },
     digest: { what: 'digest' }, debug: { what: 'debug', key: 'governor' }, debugCall: { what: 'debugCall', key: 'throwFrames', args: [10] },
     reportGpu: { what: 'reportGpu' }, reportGrab: { what: 'reportGrab', maxWidth: 960 },
@@ -88,6 +88,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     songShape: { what: 'songShape', report: { now: { section: 'verse', energy: 0.4 }, bar: { n: 32 }, events: [{ kind: 'drop', seq: 3 }] } },
     macroCentre: { what: 'macroCentre', centre: { x: 0.51, y: 0.49 } },
     layerReport: { what: 'layerReport', layers: [{ index: 0, fill: 0.62, colour: '#ff8800' }, { index: 1, fill: 0.2, colour: '#2233ff' }] },
+    motionReport: { what: 'motionReport', motion: { speed: 0.03, turning: -1.5, driftX: 0.01, driftY: -0.02 } },
     dyeRoom: { what: 'dyeRoom', room: 0.37 },
     describePlate: { what: 'describePlate', contract: null, injectStyles: ['swirl'], liquids: ['water'], fromPreset: 'lava-lamp' },
     plateReading: { what: 'plateReading', reading: { wetness: 0.7, colour: [0.9, 0.4, 0.1], cells: [1, 2, 3, 4], flow: 0.3, swirl: 0.1 } },

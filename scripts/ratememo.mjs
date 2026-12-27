@@ -33,6 +33,14 @@
  *   has its memory let go, so "stop looking for a different plate" is no fix;
  *   and an entry written before the rate was kept is still read, as sixty's.
  *
+ * And the show that goes to thirty and comes back, found in review with all of
+ * the above green. The rung a move leaves is kept after the rate has changed,
+ * so its cost was labelled with the rate moved to: back at sixty, the store
+ * said thirty's 1.6 ms was sixty's, for good, and the next launch lost its
+ * memory just as before the rate was kept. And the ratio between the rates,
+ * without which sixty is priced with thirty's step and never returns, has to
+ * outlive a change of look and a wall coming and going while at thirty.
+ *
  * `--owed=…` prints a line that is still red without failing the run, and
  * fails it once that line passes, so it comes out with the fix.
  */
@@ -71,17 +79,23 @@ const plate = (step) => (rung, rate) => ({
   draw: 1.5 * rung.dpr ** 2,
   step: step * (rung.grid === 768 ? 7.5 : (rung.grid / 512) ** 2) * (rate === 30 ? 1.6 : 1),
 });
-/** One launch of the app on the store as it stands, `seconds` long, its first `busy` seconds (from the second on) with every frame taking two refreshes. */
-function launch(machine, seconds, busy = 0) {
+/**
+ * One launch of the app on the store as it stands, `seconds` long, `busy` seconds of it (from the second on, or `from`)
+ * with every frame taking two refreshes. `during(at, refs, regovern)` is what happens in the show: a look, a wall.
+ */
+function launch(machine, seconds, busy = 0, { from = 2, during = null } = {}) {
   clock = 0;
   const refs = { governorRef: { current: null }, stageRef: { current: null }, gridCapRef: { current: Infinity }, tier: 'local', livePresetRef: { current: 'a look' } };
-  makeGovernor(refs).govern({ info: { renderer: 'gpu A', gpuClass: 'strong' } }, true);
-  const g = refs.governorRef.current;
+  const feed = makeGovernor(refs);
+  const gpu = { info: { renderer: 'gpu A', gpuClass: 'strong' } };
+  feed.govern(gpu, true);
+  let g = refs.governorRef.current;
   const run = { opened: { ...g.rung }, moves: [], trail: [], g };
   let owedS = 0;
   while (clock < seconds) {
+    if (during) { during(clock, refs, () => feed.govern(gpu, false)); feed.syncLook(); g = run.g = refs.governorRef.current; }
     const cost = machine(g.rung, g.stepRate);
-    const dt = clock >= 2 && clock < 2 + busy ? 2 * REFRESH : REFRESH;
+    const dt = clock >= from && clock < from + busy ? 2 * REFRESH : REFRESH;
     clock += dt;
     // The frame's own count of the steps owed, with the catch-up cap it reads from the governor's average (rungs-rates.mjs).
     const stepS = 1 / g.stepRate;
@@ -133,6 +147,31 @@ for (const k of Object.keys(old.entries)) { const { stepAt, leftAt, held, at } =
 store.set(KEY, JSON.stringify(old));
 const before = launch(plate(1), SECOND);
 check('an entry saved before the rate was kept is still read, and kept, as sixty\'s', onHeld(before) && !gone(before).length && !climbs(before), `${say(before)}; ${lost(before)}`);
+
+// ── A show that goes to thirty and comes back ──
+store.clear();
+const back = launch(plate(1), 240, 5);
+const backEntry = entry();
+const rates = back.moves.map((m) => m.rate);
+const afterBack = launch(plate(1), SECOND);
+check('a show that went to thirty and came back to sixty stores sixty\'s cost as sixty\'s, and the next launch keeps it all and does not try 768² again',
+  rates.includes(30) && back.g.stepRate === 60 && near(backEntry.stepAt[512], 1) && (backEntry.rate ?? 60) === 60 && onHeld(afterBack) && !gone(afterBack).length && !climbs(afterBack) && near(afterBack.trail.at(-1).step, 1),
+  `${say(back)}; stored ${backEntry.stepAt[512].toFixed(2)} ms as ${backEntry.rate ?? 'no rate'}; next: ${say(afterBack)}, ${lost(afterBack)}`);
+
+// A step of 3.2 ms under 6 ms of drawing fits at sixty (9.2 of 11 ms) and not at thirty (11.1), so sixty returns only on the
+// ratio learnt on the way down (rungs-rates.mjs, line 3). Settled for a minute first, so the drop is made on two pixels a point.
+const heavyShow = (during) => { store.clear(); return launch(plate(3.2), 300, 5, { from: 60, during }); };
+const WALL = { width: 3840, height: 2160 };
+const plain = heavyShow((at) => at);
+const looked = heavyShow((at, refs) => { if (at >= 80) refs.livePresetRef.current = 'another look'; });
+const walled = heavyShow((at, refs, regovern) => {
+  const want = at >= 80 && at < 81 ? WALL : null;
+  if (want !== refs.stageRef.current) { refs.stageRef.current = want; regovern(); }
+});
+const returns = (r) => r.moves.some((m) => m.rate === 30) && r.g.stepRate === 60;
+check('control: the heavier plate drops to thirty when it is busy, and sixty comes back', returns(plain), say(plain));
+check('and comes back when the look is changed while it is at thirty, to one this machine has never played', returns(looked), say(looked));
+check('and comes back when a wall comes and goes while it is at thirty', returns(walled), say(walled));
 
 console.log(`\n${failed ? `${failed} of ${passed + failed} failed` : `all ${passed} passed`}${waiting ? `, ${waiting} owed` : ''}`);
 process.exit(failed ? 1 : 0);

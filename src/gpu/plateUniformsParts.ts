@@ -18,6 +18,7 @@ import { PLATE_LAYOUT } from './wgsl/plateFields';
 import { mixBlendIndex, mixGrade, mixPositions } from '../lib/mixer';
 import { moireSheetIndex } from '../lib/moire';
 import { SIDE_RADIANCE, sideLampColour, sideLampPlace } from '../lib/glint';
+import { UV_LAMP_MAX } from '../lib/blackLight';
 import { ringGel, RING_INNER_HUE, RING_OUTER_HUE } from '../lib/darkField';
 import { BIREF_NM_PER_STRAIN } from '../lib/polar';
 import { PER_CELL, SPLAT_SCALE } from './particles';
@@ -62,6 +63,7 @@ const B_SIDE_LIGHT = plateBase('sideLight');
 const B_SIDE_COLOR = plateBase('sideColor');
 const B_SIDE_LAMP = plateBase('sideLamp');
 const B_DARK_FIELD = plateBase('darkField');
+const B_UV_LAMP = plateBase('uvLamp');
 const B_MENISCUS = plateBase('meniscus');
 const B_FOAM_OPTICS = plateBase('foamOptics');
 const B_FOAM_BORDER = plateBase('foamBorder');
@@ -234,7 +236,7 @@ function memo2<A, B, V>(fn: (a: A, b: B) => V): (a: A, b: B) => V {
 }
 
 const cachedMixPositions = memo1(mixPositions);
-const cachedSideColour = memo1(sideLampColour);
+const cachedSideColour = memo2(sideLampColour);
 const cachedSidePlace = memo1(sideLampPlace);
 const cachedRingIn = memo2(ringGel);
 const cachedRingOut = memo2(ringGel);
@@ -303,11 +305,12 @@ export function fillPlateGlintPart(pack: UniformPack, s: VisualizerSettings): vo
   pack.write1(B_SATELLITES, Number.isFinite(s.satellites) ? clamp01(s.satellites) : 0);
   const side = Number.isFinite(s.sideLight) ? clamp01(s.sideLight) : 0;
   pack.write1(B_SIDE_LIGHT, side * SIDE_RADIANCE);
-  const sideCol = cachedSideColour(Number.isFinite(s.sideLightHue) ? s.sideLightHue : 30);
+  const sideCol = cachedSideColour(Number.isFinite(s.sideLightHue) ? s.sideLightHue : 30, Number.isFinite(s.sideLightGel) ? s.sideLightGel : 1);
   pack.write3(B_SIDE_COLOR, sideCol[0], sideCol[1], sideCol[2]);
   const sidePlace = cachedSidePlace(Number.isFinite(s.sideLightAngle) ? s.sideLightAngle : 160);
   pack.write4(B_SIDE_LAMP, sidePlace[0], sidePlace[1], sidePlace[2], sidePlace[3]);
   pack.write1(B_DARK_FIELD, Number.isFinite(s.darkField) ? clamp01(s.darkField) : 0);
+  pack.write1(B_UV_LAMP, Number.isFinite(s.uvLamp) ? clamp(s.uvLamp, 0, UV_LAMP_MAX) : 0);
   pack.write1(B_MENISCUS, Number.isFinite(s.meniscus) ? clamp01(s.meniscus) : 0);
   pack.write1(B_FOAM_OPTICS, Number.isFinite(s.foamOptics) ? clamp01(s.foamOptics) : 0);
   pack.write1(B_WAX_GLOW, clamp01(s.waxGlow ?? 0));

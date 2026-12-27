@@ -180,3 +180,22 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   holds today's 3.608 under 4 and is the line to tighten to 3.
   - 2026-12-25, #2332: cost. 1024² at the default tension reads 45 cells a pass, not 33, in the two   spread passes. The frame time on a real GPU was not read.
   - 2026-12-25, #2332: `npm run capwave` in full (about twenty minutes on software) was not run on this branch; its   own drop and step were, on Dawn: 0.22 of a cell on main after 24 steps, 0.02 here.
+- **53-2b-4** — **Shipped** 2026-12-26, #2476 (`docs/plan/log/2026-12/26-53-2b-4.md`). (S, open): the memo saved while at thirty holds thirty's step costs, and a launch
+  opens at sixty, so it reads them as a different plate after five seconds, as before this change.
+  Save the rate with the memo, in `src/lib/governorMemo.ts`, where the split (47p-7c-2s-a) put
+  the memo's code. Check: `npm run ratememo`.
+  - 2026-12-26, #2476: `src/lib/governor.ts`'s `carry()` previously did not copy `rates` alongside `stepMemo`, so a ladder rebuild (wall attach/detach) would have lost `kept` and learnt ratios; `StepRates.copyFrom` keeps them paired.
+  - 2026-12-26, #2476: When `StepRates.settle` accepts a reading within `RATE_DRIFT` (or rescales `stepAt`), `QualityGovernor.remember()` now updates `stepMemo.rate` and emits even when `GovernorMemo.remember` sees no drift, so the store keeps `stepAt` and `rate` consistent after rate changes mid-session too.
+  - 2026-12-26, #2467: the store in `src/engine/governor.ts` has to carry the rate too, not only the memo's code.
+
+- **53-17e Only the carrier thins.** — **Shipped** 2026-12-25, #2312 (`docs/plan/log/2026-12/25-37x-12a-pad-thins.md`). A poured bottle's liquid (glycerine, syrup, paint) keeps its own Newtonian drag; a per-liquid index belongs with 37x-12a. The floor is water at room temperature whatever the plate's warmth.
+  - 2026-12-25, #2312: per-liquid Carreau shear index is whole for `pourInk(…, carrier)`; bottle liquids in `src/lib/liquidProps.ts` keep Newtonian `n = 1` until their own items assign indexes.
+
+- **53-21n** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-ag-notes.md`). (M, open): under Foam Coarsening the films go sooner than the foam's own. At the dial's 1, 16 cells
+  are lost to popped films in 20 s against the control's 9 (26 cells left against 31), and at 3.3 s the films
+  about to pop number 32 against 8. So a small cell is merged into its neighbour before it shrinks to nothing:
+  one cell shrank away where `npm run foamage` line 3 asks three more than the control's one. What was found
+  and fixed on the way is in the story above (a film's gas trailing its cells broke every film; it now rises
+  in step). What is left may be the real thing in part (a film thins as its small cell empties), or the
+  transfer taking oil from a film's own faces; read which faces lose oil in the steps before a film pops.
+  - 2026-12-26, #2467: already shipped by #2392 (`df521017d`, `53-21b`): on `origin/main` (`8bdfefe2c`), `npm run wgsl` passed (`checked 400 shaders`), `npm run foamage -- --seconds 20` read `7/9` (`1 cells shrank away, 14 lost to popped films` vs control `1` and `14`, share `-0.0003..1.0021`), and `npm run foamage` (60 s, Metal) read `8/9` (`16 cells shrank away, 8 lost to popped films` vs control `1` and `14`, `38` to `19` against `29`, mean cell `1.48` of control; law `60.2` cells²/s per side, correlation `0.83`, partial `0.69`, zero `5.2`; dry law ok `-12.3` on `28` and `197.8` on `7`; straight line `96%`, halves `1.12`, only red on control `1.25` from `53-21i`; oil×gap `-0.58%`; share `-0.0003..1.0021`). Remaining finding in `foamGasField` (`src/gpu/wgsl/fluid/foamGas.ts`): diffuse edge cells (`0.5 <= c < 0.9`) are still pinned to `c̃·P` and newly opened film cells seed from `0.0 + rise`, producing negative gas (`-1.41e-2` at 20 s, `-1.25e-2` at 60 s). Pinning only `oilAt >= 0.9` with `interiorAt` and seeding `shut(g)` from flanking cells cleared negative gas (`0.00e+0..1.17e-2`), cut oil×gap drift (`-0.36%`), raised correlation (`0.85`), and shrunk `26` cells (`38` to `14`, `0` interior left at 60 s), but dropped 7-sided readings from `7` to `4` (line 5 red, `7/9`), so `foamGasField` was left unchanged until `53-21h` adds more interior cells or adjusts the run.

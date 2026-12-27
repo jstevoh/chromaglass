@@ -209,6 +209,20 @@ export const PRESET_AREAS: Record<string, PlateArea[]> = {
     { x: 0.5, y: 0.7, r: 0.12, liquid: 'activator', dye: 2, dyes: [2], band: 'bass' },
   ],
   /*
+    Tide Pool: the two drums' places. The kick
+    presses the pool behind, lower left; the snare presses the one in front,
+    upper right, 0.7 of the dish's radius away, so the two drums are told
+    apart by where they land as well as by depth. Its own lay puts a body of
+    each plate's largest size under each (lib/tideLay.ts, OWN_SEED_AREAS), so
+    a drum always has a shape to press and never bare paper. The liquid is
+    oil because the bodies are: the lay has poured it already, so nothing
+    more is dosed here (engine/lay.ts), which would thin a wash to a hole.
+  */
+  'tide-pool': [
+    { x: 0.335, y: 0.585, r: 0.16, liquid: 'oil', dye: 0, dyes: [0, 5], band: 'bass' },
+    { x: 0.655, y: 0.415, r: 0.13, liquid: 'oil', dye: 2, dyes: [2, 3], band: 'mid' },
+  ],
+  /*
     Saffron Lace (after the owner's lace still, 2026-11-07): the colour under
     a yellow film, laid as pools on the lamp's white rather than as a ground,
     because yellow over a lavender ground filters to amber (presets.ts says
@@ -223,6 +237,16 @@ export const PRESET_AREAS: Record<string, PlateArea[]> = {
     under a film that darkened them further.
   */
   // Galaxy (presetsSpiral.ts, PLAN 59-60): the core, and one place out on an arm. Both glycerine: soap tears the film and oil thickens it.
+  /*
+    Windblown: its strokes are its own seed's (OWN_SEED_AREAS, sim/paintLay.ts),
+    and these are where the music's hands reach the open paint between the
+    rooted clumps (sim/tufts.ts): the blue sweep, the peach one and the grass.
+  */
+  'windblown': [
+    { x: 0.47, y: 0.40, r: 0.08, liquid: 'glycerine', dye: 1, dyes: [1, 0], band: 'mid', fill: 0.2 },
+    { x: 0.58, y: 0.56, r: 0.08, liquid: 'glycerine', dye: 2, dyes: [2], band: 'treble', fill: 0.2 },
+    { x: 0.38, y: 0.60, r: 0.07, liquid: 'glycerine', dye: 3, dyes: [3, 6], band: 'bass', fill: 0.2 },
+  ],
   'spiral-galaxy': [
     { x: 0.5, y: 0.5, r: 0.08, liquid: 'glycerine', dye: 1, dyes: [1, 4], band: 'bass', fill: 0.3 },
     { x: 0.5, y: 0.73, r: 0.06, liquid: 'glycerine', dye: 3, dyes: [3], band: 'mid', fill: 0.12 },
@@ -279,7 +303,7 @@ PRESET_AREAS['lace-mandala'] = [
  * Bloom's bells, Milk Marbling's pale milk dish and food-colouring spots),
  * rather than as pools (layAreas).
  */
-export const OWN_SEED_AREAS: ReadonlySet<string> = new Set(['jellyfish-bloom', 'milk-marble', 'chemical-clock']);
+export const OWN_SEED_AREAS: ReadonlySet<string> = new Set(['jellyfish-bloom', 'milk-marble', 'chemical-clock', 'tide-pool', 'windblown']);
 
 // The registry of the built-in each saved look came from is lib/lookOrigin.ts (PLAN 59-53).
 export { registerSavedPresetOrigin };

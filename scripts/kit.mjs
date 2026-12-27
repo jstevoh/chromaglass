@@ -25,7 +25,10 @@
  * a set list and a song-show file already pass on what they carry untouched),
  * so a reader that changes in between is noticed either way.
  *
- * `--only=dials,page` asks for those groups alone, for whoever is building one.
+ * `--only=dials,page` asks for those groups alone, for whoever is building one. CI
+ * asks in two halves that way, because `stand-in` and `examples` open a page and
+ * the shard the rest runs in has no Chromium (61a-7 went red there on its first
+ * run); the first line below fails if a group is in neither half.
  *
  * Proved before it was merged with a throwaway build of each part, since a
  * check nobody has seen pass may be asking for something impossible: the
@@ -39,7 +42,7 @@ import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { launchChromium } from './chromium.mjs';
 import { port } from './ports.mjs';
-import { roomKeys, wordsMissingFrom } from './linkscript.mjs';
+import { DENIED, REFUSED, roomKeys, wordsMissingFrom } from './linkscript.mjs';
 import { APP_FILES, fileRows } from './kitfiles.mjs';
 import { standRows } from './kitstand.mjs';
 import { EXAMPLES, exampleRows } from './kitexamples.mjs';
@@ -53,6 +56,10 @@ const wanted = (id) => !only.size || only.has(id);
 
 let passed = 0, failed = 0, waiting = 0;
 const check = (name, ok, detail = '') => { ok ? passed++ : failed++; console.log(`${ok ? ' ok  ' : ' FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
+
+const asked = JSON.parse(readFileSync('scripts/checks.json', 'utf8')).checks.map((c) => c.run).filter((r) => /^npm run kit\b/.test(r));
+const left = IDS.filter((id) => !asked.some((r) => { const o = r.match(/--only=(\S+)/); return !o || o[1].split(',').includes(id); }));
+check('every part of the kit is asked for by a check in scripts/checks.json', !left.length, left.length ? `no check asks for ${left.join(', ')}` : `${IDS.length} parts, ${asked.length} checks`);
 
 /**
  * One group's rows. Not owed, every row is a line. Owed, it is one line with
@@ -166,6 +173,48 @@ await filesGroup('page', 'the page to build from', ['kit/paste.md'], () => {
   const said = (k) => { const s = app.PIN_RANGE.get(k); return page.split('\n').some((l) => l.includes(`\`${k}\``) && l.includes(s.label) && [s.min, s.max].every((v) => new RegExp(`(^|[^\\d.])${String(v).replace('-', '[-−]').replace('.', '\\.')}([^\\d.]|\\.?$|\\.\\s)`).test(l))); };
   const silent = dialKeys.filter((k) => !said(k));
   rows.push(['it has a line for every dial, with its name on the desk and its range', !silent.length, `${dialKeys.length - silent.length} of ${dialKeys.length}${silent.length ? `; no line for ${silent.slice(0, 4).join(', ')}` : ''}`]);
+  // The line above asks only for a name and a range, so a page left behind by a
+  // changed default passed it: Oil Beads written as 0.99 degrees (the app says
+  // 0.07, no unit) and every line here was still ok (61a-9b). It had happened to
+  // `kit/dials.json` a day earlier, when a default moved and nobody ran a build.
+  // The table's own columns are read by their headings, so a column that moves is
+  // followed and one that goes missing is a failure, not a pass.
+  const cells = (l) => l.trim().split('|').slice(1, -1).map((c) => c.trim());
+  const table = page.split('\n').filter((l) => l.trim().startsWith('|')).map(cells);
+  const head = table.find((c) => c.includes('Default') && c.includes('Unit')) ?? [];
+  const at = [head.indexOf('Default'), head.indexOf('Unit')];
+  const filed = JSON.parse(readFileSync('kit/dials.json', 'utf8'));
+  const stale = dialKeys.filter((k) => {
+    const row = table.find((c) => c[0] === `\`${k}\``);
+    const { step } = app.PIN_RANGE.get(k);
+    const unit = `${filed[k]?.unit}${step === undefined ? '' : ` (step ${step})`}`;
+    return !row || at[0] < 0 || row[at[0]] !== String(app.DEFAULT_SETTINGS[k]) || row[at[1]] !== unit;
+  });
+  rows.push(["each default is the app's, and each unit and step the file of dials'", !stale.length, `${dialKeys.length - stale.length} of ${dialKeys.length}${stale.length ? `; not so for ${stale.slice(0, 4).join(', ')}` : ''}`]);
+  // The page is read away from this repository, so a link to a file beside
+  // `docs/link.md` leads nowhere (it had one, to osc.md). A link may go to the
+  // web, to a heading on the page itself, or to a file the kit carries.
+  const heads = new Set([...page.matchAll(/^#+ (.+)$/gm)].map((m) => m[1].toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replace(/ /g, '-')));
+  const links = [...page.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1]);
+  const lost = links.filter((l) => !(/^https:\/\//.test(l) || (l.startsWith('#') ? heads.has(l.slice(1)) : existsSync(`kit/${l}`))));
+  rows.push(['every link in it leads somewhere without this repository', links.length > 0 && !lost.length, `${links.length - lost.length} of ${links.length}${lost.length ? `; nowhere: ${lost.join(', ')}` : ''}`]);
+  // 61a-9's cold build gave this page and nothing else to fresh readers. Each
+  // stopped to guess what to do when a message was refused: the table named
+  // seventeen refusals and what to do about none of them.
+  const deeds = ['## Joining', '### What is refused'].map((h) => { const t = page.slice(page.indexOf(`\n${h}`)).split('\n'); const i = t.findIndex((l) => /^\| `reason` \| `words` \|/.test(l)); const rowsOf = []; for (let n = i + 2; i >= 0 && t[n]?.startsWith('|'); n++) rowsOf.push(cells(t[n])); return { h, what: i < 0 ? -1 : cells(t[i]).indexOf('What to do'), rowsOf }; });
+  const asked = deeds.flatMap((d) => d.rowsOf.map((c) => ({ reason: c[0], does: d.what > 0 && /^[A-Z].{3,}/.test(c[d.what] ?? '') })));
+  const idle = asked.filter((r) => !r.does);
+  // Every one the contract has, and `pace` twice: a table cut short by a blank line must not pass on the rows above it.
+  const due = Object.keys(DENIED).length + Object.keys(REFUSED).length + 1;
+  rows.push(['every refusal says what the gadget should do', asked.length === due && !idle.length, `${asked.length - idle.length} of ${due}${idle.length ? `; not ${idle.slice(0, 4).map((r) => r.reason).join(', ')}` : ''}`]);
+  // An example is what an assistant copies. One that is not JSON, or an answer
+  // that leaves out what the contract says it carries, is copied all the same.
+  const shown = [...page.matchAll(/```json\n([\s\S]*?)```/g)].flatMap((m) => m[1].trim().split(/\n(?=\{)/)).map((t) => { try { return JSON.parse(t.startsWith('{') ? t : `{${t}}`); } catch { return { broken: t.slice(0, 50) }; } });
+  const broken = shown.filter((m) => m.broken);
+  rows.push(['every example on it is JSON', shown.length > 9 && !broken.length && page.split('\n').filter((l) => l === '```json').length * 2 === page.split('\n').filter((l) => l.startsWith('```')).length, `${shown.length - broken.length} of ${shown.length}${broken.length ? `; not: ${broken[0].broken}` : ''}`]);
+  const asks = shown.filter((m) => m.type === 'dial' && m.id), told = (m) => shown.find((r) => r.type === 'answer' && r.id === m.id);
+  const apart = asks.filter((m) => JSON.stringify(told(m)?.dials) !== JSON.stringify(m.dials));
+  rows.push(['the answer it shows to a dial carries the dials that were asked for', asks.length > 0 && !apart.length, `${asks.length - apart.length} of ${asks.length}${apart.length ? `; to ${JSON.stringify(apart[0].dials)} it shows ${JSON.stringify(told(apart[0])?.dials ?? null)}` : ''}`]);
   const inside = ['## Inside the laptop', 'CHROMAGLASS_DEVICES_FILE', 'device-list', 'device-allow', 'device-forget', 'PLAN '].filter((w) => page.includes(w));
   const rooms = [...room].filter((k) => page.includes(`\`${k}\``));
   rows.push(["it says nothing of the show's own side or the room's settings", !inside.length && !rooms.length, [...inside, ...rooms].slice(0, 4).join(', ') || 'none of it'], ['it is short enough to paste', page.length < 100_000, `${Math.round(page.length / 1000)} thousand letters, the most is 100`]);

@@ -95,9 +95,11 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'home-movie':         [1, 21, 17, 0, 16, 19], // the colours a Super 8 cartridge loved
   'clock-glass':        [10, 3, 17, 9, 21, 16], // purple water; red, amber, cobalt, coral and teal oil (the seed lays the first as the water; 28i-7: a second family)
   'splodascope':        [9, 0, 6, 3, 2],        // thinner cobalt water (47z-1e, SPLOD_WASH = 0.18); yellow, green, red and hot pink oil
+  'tide-pool':          [23, 11, 21, 17, 16, 18, 12, 22],  // a wash each of lavender, raspberry, coral, amber, teal and ultramarine, rust and midnight for the marks (lib/tideLay.ts names them in this order)
   'foam-cells':         [12, 7, 17, 23],           // rust water (sienna) in the films; pale icy blue, amber and lavender cells (47z-5)
   'foam-light':         [15, 15],                  // clear: Pure White is no dye, so every colour is Dark Field's ring (47b-6)
   'night-sea':          [18, 17, 16],              // a few ultramarine, amber and teal drops in the dark water, the glow's cyan the brightest thing (48c-5)
+  'glow-ink':           [2, 16, 0, 16],            // under the black light: hot pink glows orange, teal blue, lemon green, and blue again, so what mixes goes cyan and not olive (62-1)
   'chemical-garden':    [9, 16, 12, 19],           // cobalt, copper's teal, iron's sienna and nickel's green: each a salt's own colour (48t)
   'vortex-rings':       [22, 7],                   // the two rings' dyes, magenta and icy blue, as their light (56-1b)
   'louche':             [18, 16, 10],              // four ultramarine, teal and purple drops in the dark water (plainSeed), deep enough that the cloud's white is the brightest thing (48s, 48s-6, 48s-7)
@@ -108,6 +110,7 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   // accent. The yellow lace is the film's own dye, not one of these: a yellow in the water
   // under a yellow film laid an olive-black blot in the lab.
   'saffron-lace':       [23, 9, 21, 7],
+  'windblown':          [9, 23, 21, 17, 19, 22, 12], // cobalt, lavender, coral, amber, jade, midnight, sienna: what its paints are mixed from (sim/paintLay.ts, PAINTS)
   'spiral-galaxy':      [18, 0, 10, 20, 17],       // ultramarine arms, a yellow middle with a little amber (all amber went red in 15 s), purple, magenta round the middle (sim/areaLays.ts)
   // Fully saturated sets only: white and graphite wash out fast under
   // subtractive mixing, and at this magnification the highlights and the
@@ -172,8 +175,14 @@ const PLAIN_SEED: Record<string, readonly [number, number, number]> = {
   'drifting-light': [0, 0, 0],
   // Spark Field (59-18): clear water, so every spark is on black.
   'spark-field': [0, 0, 0],
+  // Windblown: its paint is laid in strokes at the solver's own grid (sim/paintLay.ts), so no discs.
+  'windblown': [0, 0, 0],
+  // Glow Ink (62-1): clear water; its opening is a dozen strokes of its own needle (sim/solverLay.ts layPlainPreset).
+  'glow-ink': [0, 0, 0],
   // Vortex Rings (56-1b): clear water; the rings paint the only dye there is.
   'vortex-rings': [0, 0, 0],
+  // Tide Pool lays its own washes (lib/tideLay.ts), and nothing else is painted over them.
+  'tide-pool': [0, 0, 0],
 };
 const PLAIN_SEED_DEFAULT = [5, 15, 2.0] as const;
 
@@ -216,8 +225,10 @@ export const PRESET_INJECT_STYLES: Record<string, string[]> = {
   'home-movie':         ['drop', 'pour'],
   'clock-glass':        ['drop'],                 // drops that find the middle of the dome on their own
   'splodascope':        ['drop'],                 // a drop at a time into the crowd, as an eyedropper does
+  'tide-pool':          ['drop'],
   'foam-cells':         ['drop'],                 // a drop into the foam presses its neighbours aside
   'foam-light':         ['drop'],
+  'glow-ink':           ['drop'],                 // a drop now and then; the needle draws the rest (62-1)
   'night-sea':          ['drop'],                 // a drop now and then into the dark sea (48c-5)
   'louche':             ['drop'],                 // a dropper's drops: each one a bloom or a window (48s)
   'chemical-garden':    ['drop'],                 // a dropper of salts: each drop a wall where it meets the water glass (48t)
@@ -225,6 +236,7 @@ export const PRESET_INJECT_STYLES: Record<string, string[]> = {
   'spark-field':        ['drop'],
   'drifting-light':     ['drop'],                 // a hand's drop: nothing pours here by itself (59-18)
   'saffron-lace':       ['drop'],                 // an eyedropper's drops: each one a hole in the film, or more film
+  'windblown':          ['drop'],
   'spiral-galaxy':      ['drop'],
   'classical-vibe':     ['pour', 'drop'],
   'mushy-mushy':        ['drop', 'splatter'],
@@ -327,10 +339,12 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   // More oil into the crowd, and now and then the soapy water that holds the films.
   'splodascope':        ['oil', 'oil', 'water'],
   // More oil presses a new cell in among the others; the water wets the films.
+  'tide-pool':          ['oil'],                  // its bodies, which its lay pours itself (engine/lay.ts doses no more): a drop of water punches a hole through a wash
   'foam-cells':         ['oil', 'water'],
   'foam-light':         ['oil', 'water'],
   // Sea water with drifting plankton patches, thinned by clear water drops (PLAN 48c-1, 48c-2).
   'night-sea':          ['plankton', 'water', 'water'],
+  'glow-ink':           ['water'],
   // A third of the drops are Ouzo, which bloom white in the water; a third Alcohol, which thins a
   // bloom it lands on and clears it at the second drop (presetsOuzo.ts has the sums; PLAN 48s).
   // 48s-7: still half Ouzo, so the cloud leads, and a third Alcohol (a quarter before), which
@@ -347,6 +361,7 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   // soap and alcohol are solvents that open a hole where they land (PLAN §20b); glycerine
   // is the lavender wash's body, which holds its place under the film.
   'saffron-lace':       ['glycerine', 'soap', 'oil', 'alcohol'],
+  'windblown':          ['water', 'glycerine'],    // colour in the paint: a soap or an oil would open a hole in the strokes
   'spiral-galaxy':      ['glycerine', 'water'],    // colour only: soap and alcohol open the film, oil thickens it
   // The owner's looks: Classical Vibe a thin water, nothing but dye; Mushy Mushy
   // thick, with the activator that sets its reaction going; Soapy Mess soap on water.
@@ -397,7 +412,7 @@ export const phasePourShape = (presetId: string): PhasePourShape => PRESET_PHASE
  * plate draws from its own dice (`plate.fluid.<layer>`, FluidSimulation's
  * rng), so the back foam's cells are not the front's.
  */
-export const LAYS_BACK: ReadonlySet<string> = new Set(['foam-light']);
+export const LAYS_BACK: ReadonlySet<string> = new Set(['foam-light', 'tide-pool']);
 
 /** Liquid id to its definition, for the dose the automation pours. */
 export const LIQUIDS_BY_ID = new Map(DEFAULT_LIQUID_TYPES.map(l => [l.id, l]));

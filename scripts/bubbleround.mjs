@@ -157,6 +157,29 @@ const CONTROL = {
 };
 
 /*
+  Since 38h-16ck the plate is handed fields whose hole is filled
+  (wgsl/airFill.ts), so a control that has the grid's hole read again must
+  first leave the hole there: with the fill in, reading in place draws none.
+*/
+const FILL_LINE = '  if (n.x <= 1 || textureLoad(air, p, 0).a < 0.5) { return false; }\n';
+const leaveHole = (b) => b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]airFill\.ts$/ }, async (a) => {
+  const { readFileSync } = await import('node:fs');
+  const s = readFileSync(a.path, 'utf8');
+  const found = s.split(FILL_LINE).length - 1;
+  if (found !== 1) throw new Error(`bubbleround: the hole's controls found ${found} of 1 "${FILL_LINE.trim()}" in wgsl/airFill.ts`);
+  return { contents: s.replace(FILL_LINE, '  if (n.x > 0) { return false; }\n'), loader: 'ts' };
+});
+
+const HELD_LINE = 'const AIR_HELD: f32 = 1.0;';
+const letGo = (b) => b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]plateSlope\.ts$/ }, async (a) => {
+  const { readFileSync } = await import('node:fs');
+  const s = readFileSync(a.path, 'utf8');
+  const found = s.split(HELD_LINE).length - 1;
+  if (found !== 1) throw new Error(`bubbleround: line 5's control found ${found} of 1 "${HELD_LINE}" in wgsl/plateSlope.ts`);
+  return { contents: s.replace(HELD_LINE, 'const AIR_HELD: f32 = 0.0;'), loader: 'ts' };
+});
+
+/*
   Line 4's control: the plate reads the grid's hole inside the rim, as it
   did before 38h-16 (bubbleColumn says no bubble anywhere).
 */
@@ -164,6 +187,7 @@ const COLUMN_LINE = 'fn bubbleColumn(fuv: vec2f, spx: f32, dropCam: f32) -> vec3
 const CONTROL_HOLE = {
   name: 'grid-hole',
   setup(b) {
+    leaveHole(b);
     b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]bubbleShape\.ts$/ }, async (a) => {
       const { readFileSync } = await import('node:fs');
       const s = readFileSync(a.path, 'utf8');
@@ -176,14 +200,17 @@ const CONTROL_HOLE = {
 
 /*
   Line 5's control since 38h-18 takes the grid's hole back in both reads by
-  a bubble, the relief and the colour: bubbleColumn now also reads the
-  colour past the hole across the ramp outside the rim, so the relief's
-  control alone kept only half the ghost it is there to show. One plugin,
+  a bubble, the relief and the colour. Since 38h-16ck it also leaves the hole
+  unfilled (above) and unheld (plateSlope.ts, AIR_HELD at 0): the slopes now
+  hold the oil's share under a bubble as they held its dye, and either alone
+  hides the ghost the control is there to show. One plugin,
   since esbuild loads a file through the first plugin that takes it.
 */
 const CONTROL_RELIEF_HOLE = {
   name: 'grid-relief-hole',
   setup(b) {
+    leaveHole(b);
+    letGo(b);
     b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]bubbleShape\.ts$/ }, async (a) => {
       const { readFileSync } = await import('node:fs');
       let s = readFileSync(a.path, 'utf8');
@@ -247,8 +274,15 @@ const beadsIn = (page) => page.evaluate(async ({ N, SIZE, ZOOM, INSIDE_CELLS }) 
   const PER = SIZE * 1.5 * ZOOM;
   await lab.create(N, N);
   // Both bubble dials off, as for the lines above: Glow and Tint soften the window the control's beads are read on.
-  const s = { ...lab.look('classic').settings, bubbleGlow: 0, bubbleTint: 0 };
-  if (!(s.beads > 0)) throw new Error(`bubbleround: Classic lays no beads (${s.beads})`);
+  /*
+    Oil Beads stated too, at the 0.08 the bars below were set on. The app's
+    default went to 0.07 with 38r-2c, and this line, which read the default,
+    went with it: the control 35 levels to 30 against a bar of more than 30,
+    the bead across the rim 15 to 13 against 12, on the old drawing of the
+    drops and the new alike. The line asks whether a pocket hides the beads
+    in it, not how many a look lays.
+  */
+  const s = { ...lab.look('classic').settings, bubbleGlow: 0, bubbleTint: 0, beads: 0.08 };
   lab.dyeDisc(0.5, 0.5, 0.45, [0.9, 0.25, 0.35], 1.3);
   lab.flush(); await lab.step(5);
   const u = (Math.floor(0.5 * N) + 0.37) / N, v = (Math.floor(0.5 * N) + 0.61) / N, R = INSIDE_CELLS;

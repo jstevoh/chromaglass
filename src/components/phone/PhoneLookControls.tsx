@@ -116,6 +116,12 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
             <p className="-mt-3 text-[12px] leading-snug text-dim">How differently the look's first picture is set down each time it opens.</p>
             <Toggle label="Same Opening" on={!!p.mixer.settings.openingSame} onChange={on => p.mixer.onSetting({ openingSame: on })} testId="phone-opening-same" />
           </div>
+          {/* The hand that rolls the top glass from kick to kick (lib/glassRoll.ts, PLAN 38w-36), and the switch it needs. */}
+          <div className="mt-3">
+            <Slider label="Glass Roll" value={p.mixer.settings.glassRoll ?? 0} {...pinSlider('glassRoll', p.mixer.settings.glassRoll ?? 0)} step={0.05}
+              onChange={(v) => p.mixer.onSetting(v > 0 ? { glassRoll: v, kickGlass: true } : { glassRoll: v })} touch testId="phone-glass-roll" />
+            <p className="-mt-3 text-[12px] leading-snug text-dim">The kick&apos;s hand rolls the top glass round the dish and carries the drops past each other. Beat Squeeze is how hard it bears.</p>
+          </div>
           {/* The ferrofluid drop's three dials (PLAN 29f): how much it beads up,
               the size it pours at, and where its corner light sits. */}
           <div className="mt-3">

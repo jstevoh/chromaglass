@@ -118,6 +118,8 @@ export function useSoundSource({
   const reopeningInputRef = useRef(false);
   /** The inputs listed when it went, so one of the same name that was there all along is not taken for it. Null when that is not known, and then no name is matched. */
   const audioInputsBeforeLossRef = useRef<ReadonlySet<string> | null>(null);
+  /** The loss for which the default input was already opened once in the Mac app to unlock WebKit's blank names (PLAN 14g-1b). */
+  const unlockedNamesForLossRef = useRef<InputLostInfo | null>(null);
   const clearLost = useCallback(() => {
     lostInputRef.current = null;
     publishInputLost(null);
@@ -378,8 +380,12 @@ export function useSoundSource({
         // new id and was waited for until the show was over. The same name on
         // an id that was not there before is that interface. "Not there
         // before", because two of the same model have the same name: pulling
-        // one must not move the show to the other.
-        const moved = inputs.find(d => d.deviceId && d.label && d.label === lost.label && audioInputsBeforeLossRef.current && !audioInputsBeforeLossRef.current.has(d.deviceId));
+        // one must not move the show to the other. Two new ones of that name
+        // are ambiguous too, so leave the pick to the operator.
+        const movedMatches = audioInputsBeforeLossRef.current
+          ? inputs.filter(d => d.deviceId && d.label && d.label === lost.label && !audioInputsBeforeLossRef.current!.has(d.deviceId))
+          : [];
+        const moved = movedMatches.length === 1 ? movedMatches[0] : undefined;
         if (moved) openId = moved.deviceId;
         // WebKit names no input until one has been opened in the page (their
         // ids are blank), so after a launch with the cable out the list can
@@ -388,7 +394,51 @@ export function useSoundSource({
         else if (!(lost.deviceId && isDesktopApp() && !inputs.some(d => d.deviceId))) return;
         else trying = true;
       }
-      if (trying && !(await opens(openId, lost))) return;
+      if (trying && !(await opens(openId, lost))) {
+        if (
+          lostInputRef.current !== lost
+          || !isDesktopApp()
+          || !lost.deviceId
+          || inputs.length === 0
+          || inputs.some(d => d.label)
+          || unlockedNamesForLossRef.current === lost
+        ) return;
+        // WebKit hides every input's name (and id) until one has opened in the
+        // page, so an interface with no serial number moved to another USB
+        // socket while the app was closed looks the same as one left unplugged:
+        // asking for the old id fails and the list is blanks. In the Mac app
+        // only, open the default input once per loss to unlock the names, stop
+        // it at once without touching the show's sound or raising a notice, and
+        // list again. Never leave the default open: the room microphone driving
+        // the lights is worse than silence.
+        unlockedNamesForLossRef.current = lost;
+        if (!(await opens('', lost))) return;
+        try { devs = await md.enumerateDevices(); } catch { return; }
+        if (lostInputRef.current !== lost || reopeningInputRef.current) return;
+        const unlockedInputs = devs.filter(d => d.kind === 'audioinput');
+        const hasIds = unlockedInputs.some(d => d.deviceId);
+        if (unlockedInputs.some(d => d.deviceId === lost.deviceId)) {
+          openId = lost.deviceId;
+        } else {
+          // Two inputs carrying the lost one's name are ambiguous: leave the
+          // pick to the operator, and keep the unlocked list so neither looks
+          // new on a later look.
+          const sameName = unlockedInputs.filter(d => d.deviceId && d.label && d.label === lost.label);
+          if (sameName.length !== 1) {
+            if (hasIds) audioInputsBeforeLossRef.current = new Set(unlockedInputs.map(d => d.deviceId).filter(Boolean));
+            return;
+          }
+          openId = sameName[0].deviceId;
+        }
+        // Record the unlocked list without the found input so it is still seen
+        // as new (not one that was there all along) on a later look or after a
+        // failed reopen, and so a moved interface plugged in later can be told
+        // apart from inputs already present at launch.
+        if (hasIds) {
+          audioInputsBeforeLossRef.current = new Set(unlockedInputs.map(d => d.deviceId).filter(id => id && id !== openId));
+        }
+        if (!(await opens(openId, lost))) return;
+      }
       reopeningInputRef.current = true;
       const askBefore = sourceAskRef.current;
       const listedBefore = audioInputsBeforeLossRef.current;

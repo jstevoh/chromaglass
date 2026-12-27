@@ -126,8 +126,9 @@ export function beforeLamp(file, source) {
     // glow's filter. With Glow at 0 (every look lampzero draws) both halves are false and the decode
     // is dead in both labs, as it was before the glow. A bubble asks for it too, on either ground
     // (wantThrough, 38h-16r, #2408): it looks through the liquid whatever the plate stands on, so that
-    // half stays with the glow's.
-    edit('decodes through the lamp', /\n([ \t]*)if \(U\.lampGround > 0\.001(?: \|\| (U\.glow > 0\.001(?: \|\| wantThrough)?))?\) \{ (dyeThrough = [^\n]*\})/g,
+    // half stays with the glow's. The black light asks for it as well (62-1): a dye glows by how much
+    // of it there is, and it is as little the lamp's as the plankton is, so its half stays too.
+    edit('decodes through the lamp', /\n([ \t]*)if \(U\.lampGround > 0\.001(?: \|\| (U\.glow > 0\.001(?: \|\| U\.uvLamp > 0\.001)?(?: \|\| wantThrough)?))?\) \{ (dyeThrough = [^\n]*\})/g,
       (_, indent, others, body) => (others ? `\n${indent}if (${others}) { ${body}` : ''), 1);
     if (file === 'plate/shared.ts') {
       // The Exposure as the iris on the lamp (PLAN 12-tv-loops-5n-g, #1627) added two lamp lines here.
@@ -153,15 +154,15 @@ export function beforeLamp(file, source) {
   } else if (file === 'plate/bubblesDrops.ts') {
     // A dyed drop's own glow fades as the ground turns to the lamp (PLAN 38h-2): before the lamp, it was whole.
     edit('dyed drops through the lamp', / \* \(1\.0 - U\.lampGround\)/g, '', 1);
-    // The camera's bubble drawn whole under Dark Field on the lamp ground (47b-5, #1960): before the lamp
-    // the camera's bubble mixed by its own strength only, and at Lamp Ground 0 the live mix's weight is 0,
-    // so the control drops the outer mix and keeps its first argument.
-    edit('camera bubble whole on the dark lamp', /mix\((opac \* U\.bubbleStrength \* mix\(0\.7, 1\.0, filmT\)), opac, U\.darkField \* U\.lampGround\)/g, (_, x) => x, 1);
+    // The camera's bubble carried a lamp line of its own from 47b-5 (#1960) to 38h-18h: it was laid over the
+    // plate at the Bubbles dial's strength, and whole only under Dark Field on the lamp ground. It is whole on
+    // every ground now, at every setting, so there is no lamp in how solid it is and nothing here to take out.
     // The light a bubble's rim throws beside it (38h-16ap, #2347), laid over the lamp ground only: `landed`
     // carries Lamp Ground as a factor, so at 0 the block is never entered, and before the lamp it was not there.
     edit("rims' light landed on the lamp ground", /\n[ \t]*let landed = [^\n]* \* U\.lampGround;\n[ \t]*if \(landed > 0\.0\) \{\n(?:(?![ \t]*\}\n)[^\n]*\n)*[ \t]*\}(?=\n)/g, '', 1);
-    // 3 total since 38h-7 (1 in layer0.ts, 2 here): the closeup bubble's window reads the liquid through onGround too.
-    rewriteCalls('onGround', 2, (x) => `mix(${x[0]}, ${x[1]}.rgb, ${x[1]}.a)`);
+    // 4 total since 38h-18i (1 in layer0.ts, 3 here): the closeup bubble's window reads the liquid through
+    // onGround (38h-7), and so does the liquid outside the rim in a pixel the rim crosses.
+    rewriteCalls('onGround', 3, (x) => `mix(${x[0]}, ${x[1]}.rgb, ${x[1]}.a)`);
   } else if (file === 'plate/layer1.ts') {
     edit('back plates through the lamp', /if \(U\.lampGround > 0\.001\) \{[\s\S]*?\} else \{\n\s*outColor = painted1;\n\s*\}/g, 'outColor = painted1;', 1);
   } else if (file === 'bubbleOptics.ts') {

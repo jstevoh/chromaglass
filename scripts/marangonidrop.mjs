@@ -57,7 +57,7 @@
  *                 radii and the rest the deeper rim's slump (gravity's
  *                 flux grows as h₀³). Bar 2 to 2.8.
  *  5.  app pour  The app's own bottles start it (PLAN 47g-9): milk and
- *                glycerine held for a second at Amount 1 through
+ *                glycerine held for a second at Amount 0.1 through
  *                sim/pourLay.ts, as the sim's onDeposit pours them on an
  *                open dish (a stream every step). Milk thins the
  *                layer and runs a rim out past the pour, glycerine (a third
@@ -276,16 +276,20 @@ try {
      the check's own pourOilSpread; the app's bottles reach the solver
      through sim/pourLay.ts, which until 47g-9 laid a pour's surfactant film
      only on a thin gap, so on an open dish milk did nothing to the pool.
-     Each bottle is held for a second at Amount 1 (the Dropper's default
-     dose), every step with the step's seconds, as sim/tools.ts layBottle
-     pours it: so the take is the stream over the pool's column and Pool
+     Each bottle is held for a second at Amount 0.1, a thin stream, every
+     step with the step's seconds, as sim/tools.ts layBottle pours it: so the take is the stream over the pool's column and Pool
      Depth's millimetres reach the film's coverage. Milk's spreading
      pressure against water is 0.027 N/m (σ 45 mN/m), glycerine's 0.009
      (σ 63), so milk's rim must run out past the pour and glycerine's stand
      nearer it. At Pool Depth 0 the pour lays no film at all (its clock
      reads 0, so RM-D's old spread is not started either), no layer is made
-     and the centre keeps its dye. */
-  const HELD = { amount: 1, steps: Math.round(1 / STEP) };
+     and the centre keeps its dye. The stream is thin because this line is
+     about the film a pour starts and not about the liquid it brings: at the
+     Dropper's own Amount 1 a second of milk is twice the pool under it, so
+     once a pour adds its liquid (PLAN 47g-17, `npm run pourheap`) the drop
+     stands as a heap over the hole, and the highest ring is the heap's and
+     not the rim's. At 0.1 the bars below hold with and without that. */
+  const HELD = { amount: 0.1, steps: Math.round(1 / STEP) };
   const milk = await run(0.3, [8], { bottle: 'milk', ...HELD });
   const gly = await run(0.3, [8], { bottle: 'glycerine', ...HELD });
   const dry = await run(0, [2], { bottle: 'milk', ...HELD });

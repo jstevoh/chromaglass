@@ -33,21 +33,23 @@ const DIALS = [
  * settings (settings/VideoLoopSection.tsx) through the same ranges and
  * readouts. The dials after the first show only while the loop is up.
  */
-export function PhoneVideoLoop({ settings, onSetting, all = false }: {
+export function PhoneVideoLoop({ settings, onSetting, all = false, disabled = false }: {
   settings: VisualizerSettings;
   onSetting: (patch: Partial<VisualizerSettings>) => void;
   /** Every dial, for the remote; without it, the six a thumb plays. */
   all?: boolean;
+  /** Grey and switch off every control when the remote has no live show. */
+  disabled?: boolean;
 }) {
   const amount = settings.feedback ?? 0;
   return (
     <div className="mt-3" data-testid="phone-video-loop">
-      <Slider label="Video Feedback" value={amount} {...pinSlider('feedback', amount)} step={0.05} onChange={v => onSetting({ feedback: v })} touch testId="phone-feedback-amount" />
+      <Slider label="Video Feedback" value={amount} {...pinSlider('feedback', amount)} step={0.05} onChange={v => onSetting({ feedback: v })} touch disabled={disabled} testId="phone-feedback-amount" />
       {amount > 0.001 && (
         <div className="mb-3 flex items-center gap-4" data-testid="phone-feedback-play">
-          <CameraTiller settings={settings} onSetting={onSetting} size={128} testId="phone-feedback-tiller" />
+          <CameraTiller settings={settings} onSetting={onSetting} size={128} disabled={disabled} testId="phone-feedback-tiller" />
           <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <TrapButton settings={settings} onSetting={onSetting} testId="phone-feedback-trap" className="w-full" />
+            <TrapButton settings={settings} onSetting={onSetting} disabled={disabled} testId="phone-feedback-trap" className="w-full" />
             <p className="font-mono text-[12px] text-faint" data-testid="phone-feedback-tiller-readout">
               {tillerReadout(settings.feedbackZoom, settings.feedbackTurn)}
             </p>
@@ -57,7 +59,7 @@ export function PhoneVideoLoop({ settings, onSetting, all = false }: {
       )}
       {amount > 0.001 && DIALS.filter(d => all || !d.more).map(d => {
         const v = settings[d.key] ?? d.rest;
-        return <Slider key={d.key} label={d.label} value={v} {...pinSlider(d.key, v)} step={d.step} onChange={n => onSetting({ [d.key]: n })} touch testId={`phone-feedback-${d.id}`} />;
+        return <Slider key={d.key} label={d.label} value={v} {...pinSlider(d.key, v)} step={d.step} onChange={n => onSetting({ [d.key]: n })} touch disabled={disabled} testId={`phone-feedback-${d.id}`} />;
       })}
       <p className="-mt-3 text-[12px] leading-snug text-dim">A camera films the wall and its picture goes back on it: the liquid draws tunnels, spirals and mazes of itself.</p>
     </div>

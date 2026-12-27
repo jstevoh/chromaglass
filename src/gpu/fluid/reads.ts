@@ -6,7 +6,8 @@
 
 import { PingPong, ReadbackRing, bindGroup, readbackEpoch } from '../kit';
 import type { FrameRider } from '../stage';
-import { STATS_GROUPS, STATS_KERNELS } from '../wgsl/stats';
+import { MOTION_KERNELS, STATS_GROUPS, STATS_KERNELS } from '../wgsl/stats';
+import { motionFromSums, type PlateMotion } from '../../lib/liquidMotion';
 import type { GpuStepParams } from '../solverTypes';
 import { rimCount } from '../../lib/rimMask';
 import { RimRead } from '../rimRead';
@@ -138,12 +139,18 @@ export class FluidReads extends FluidInputs {
     const enc = this.device.createCommandEncoder({ label: 'bench species' });
     const pass = enc.beginComputePass({ label: 'bench species' });
     const args = this.arg('bench dye carry', [0, 0, 0, 0, 0, this.speciesDisp, 1, REST_GAP]);
-    for (let k = 0; k < reps; k++) {
-      if (what === 'alone') this.stepSpecies(pass);
-      else {
-        this.carrySubsteps(pass, 'bodyAdvect', this.dye, args, what === 'pair' ? this.species : undefined);
-        if (what === 'pair') this.stepSpecies(pass, false);
+    const wasAir = this.airCarry;
+    this.airCarry = false;
+    try {
+      for (let k = 0; k < reps; k++) {
+        if (what === 'alone') this.stepSpecies(pass);
+        else {
+          this.carrySubsteps(pass, 'bodyAdvect', this.dye, args, what === 'pair' ? this.species : undefined);
+          if (what === 'pair') this.stepSpecies(pass, false);
+        }
       }
+    } finally {
+      this.airCarry = wasAir;
     }
     pass.end();
     await this.device.queue.onSubmittedWorkDone();
@@ -889,6 +896,141 @@ export class FluidReads extends FluidInputs {
     pass.setPipeline(pipe);
     pass.setBindGroup(0, group);
     pass.dispatchWorkgroups(groups);
+  }
+
+  /*
+    Lazy 32-byte motion reduction (docs/link.md, PLAN 61a-4): allocated and
+    dispatched only when a caller asks for `measureMotion` or
+    `measureMotionNow`. The live app's `motionReport()` (`src/engine/acts.ts`)
+    sums the mirror `ReadGate` already lands, with no second readback; these
+    two methods give the solver itself exact full-grid readings on demand.
+  */
+  private motionArgs: GPUBuffer | null = null;
+  private motionPartials: GPUBuffer | null = null;
+  private motionResult: GPUBuffer | null = null;
+  private motionRing: ReadbackRing | null = null;
+  private readonly motionArgsData = new ArrayBuffer(16);
+  private readonly motionArgsF = new Float32Array(this.motionArgsData);
+  private readonly motionArgsU = new Uint32Array(this.motionArgsData);
+  private readonly motionScale = new Float64Array(4);
+  private readonly motionTileGroups = new Map<GPUTexture, GPUBindGroup>();
+  private motionFoldGroup: GPUBindGroup | null = null;
+  private motionView: Float32Array | null = null;
+  private readonly motionOut: PlateMotion = { speed: 0, turning: 0, driftX: 0, driftY: 0 };
+  private motionHas = false;
+  private motionAsked = -1;
+  private motionTaken = -1;
+  private motionEpoch = -1;
+
+  private motionPerUnit(): number {
+    return this.lastMagnetSeconds > 0 ? this.lastDisp / this.lastMagnetSeconds : 0;
+  }
+
+  private ensureMotion(): ReadbackRing {
+    if (!this.motionRing) {
+      this.motionArgs = this.disposer.track(this.device.createBuffer({ label: 'motion args', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
+      this.motionPartials = this.disposer.track(this.device.createBuffer({ label: 'motion partials', size: STATS_GROUPS * 2 * 16, usage: GPUBufferUsage.STORAGE }));
+      this.motionResult = this.disposer.track(this.device.createBuffer({ label: 'motion result', size: 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
+      this.motionRing = new ReadbackRing(this.device, this.disposer, 32, 2, 'motion');
+    }
+    return this.motionRing;
+  }
+
+  private writeMotionArgs(): void {
+    this.motionArgsF[0] = this.N;
+    this.motionArgsU[1] = STATS_GROUPS;
+    this.motionArgsF[2] = this.thinLive ? 1 : 0;
+    this.motionArgsF[3] = 0;
+    this.device.queue.writeBuffer(this.motionArgs!, 0, this.motionArgsData);
+  }
+
+  private runMotion(pass: GPUComputePassEncoder): boolean {
+    const tilesPipe = this.pipelines.computePipeline('motionTiles', MOTION_KERNELS.motionTiles);
+    const foldPipe = this.pipelines.computePipeline('motionFold', MOTION_KERNELS.motionFold);
+    if (!tilesPipe || !foldPipe) return false;
+    const dye = this.dye.read;
+    let tileGroup = this.motionTileGroups.get(dye);
+    if (!tileGroup) {
+      tileGroup = bindGroup(this.device, tilesPipe, [this.motionArgs!, dye, this.velForced, this.motionPartials!]);
+      this.motionTileGroups.set(dye, tileGroup);
+    }
+    if (!this.motionFoldGroup) {
+      this.motionFoldGroup = bindGroup(this.device, foldPipe, [this.motionArgs!, this.motionPartials!, this.motionResult!]);
+    }
+    pass.setPipeline(tilesPipe);
+    pass.setBindGroup(0, tileGroup);
+    pass.dispatchWorkgroups(STATS_GROUPS);
+    pass.setPipeline(foldPipe);
+    pass.setBindGroup(0, this.motionFoldGroup);
+    pass.dispatchWorkgroups(1);
+    return true;
+  }
+
+  /**
+   * Measure the plate's speed, turning and dye-weighted drift without stalling,
+   * in `docs/link.md`'s units. Starts a 32-byte read when the field has moved
+   * since the last ask and returns the last reading that landed (reused in
+   * place, null before the first).
+   */
+  measureMotion(): PlateMotion | null {
+    const ring = this.ensureMotion();
+    const ep = readbackEpoch();
+    if (this.motionEpoch !== ep) { this.motionEpoch = ep; this.motionAsked = -1; }
+    if (ring.hasFree && (this.reads.count !== this.motionAsked || !ring.latest)) {
+      this.writeMotionArgs();
+      const enc = this.device.createCommandEncoder({ label: 'measure motion' });
+      const pass = enc.beginComputePass({ label: 'measure motion' });
+      const ok = this.runMotion(pass);
+      pass.end();
+      if (ok) {
+        const slot = ring.copyFrom(enc, this.motionResult!);
+        this.submitRead(enc);
+        if (slot) {
+          this.motionScale[ring.issued % 4] = this.motionPerUnit();
+          ring.collect(slot);
+          this.motionAsked = this.reads.count;
+        }
+      }
+    }
+    const data = ring.latest;
+    if (data && ring.landed !== this.motionTaken) {
+      this.motionTaken = ring.landed;
+      let src = this.motionView;
+      if (!src || src.buffer !== data) {
+        src = new Float32Array(data);
+        this.motionView = src;
+      }
+      motionFromSums(src, this.motionScale[ring.landed % 4], this.motionOut);
+      this.motionHas = true;
+    }
+    return this.motionHas ? this.motionOut : null;
+  }
+
+  /**
+   * The same motion measurement, waiting for the GPU. For checks, not the
+   * show: reads the plate as it stands now without disturbing `measureMotion`'s
+   * ring state.
+   */
+  async measureMotionNow(): Promise<PlateMotion> {
+    this.ensureMotion();
+    this.writeMotionArgs();
+    const perUnit = this.motionPerUnit();
+    const out = this.device.createBuffer({ label: 'motion now', size: 32, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const enc = this.device.createCommandEncoder({ label: 'measure motion now' });
+    const pass = enc.beginComputePass({ label: 'measure motion now' });
+    const ok = this.runMotion(pass);
+    pass.end();
+    if (!ok) {
+      out.destroy();
+      return { speed: 0, turning: 0, driftX: 0, driftY: 0 };
+    }
+    enc.copyBufferToBuffer(this.motionResult!, 0, out, 0, 32);
+    this.submitRead(enc);
+    await out.mapAsync(GPUMapMode.READ);
+    const f = new Float32Array(out.getMappedRange().slice(0));
+    out.unmap();
+    out.destroy();
+    return motionFromSums(f, perUnit);
   }
 
   /**

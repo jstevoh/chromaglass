@@ -94,6 +94,7 @@ import * as crashLog from '../lib/crashLog';
 import { introCarry } from '../lib/intro';
 import { TakeFrames, holdTakeFrames } from '../lib/takeFrame';
 import { frameCopied, holdFrameCopies } from '../lib/copies/frameCopies';
+import { RECOVERY_TRIES } from '../sim/stepping';
 import type { TempoSource } from '../lib/tempo';
 import type { VisualizerSettings } from '../types';
 
@@ -299,6 +300,7 @@ export function runEngine(
       case 'songShape': return { what: 'songShape', report: acts.songShape() };
       case 'macroCentre': return { what: 'macroCentre', centre: acts.macroCentre() };
       case 'layerReport': return { what: 'layerReport', layers: acts.layerReport() };
+      case 'motionReport': return { what: 'motionReport', motion: acts.motionReport() };
       case 'dyeRoom': return { what: 'dyeRoom', room: acts.dyeRoom() };
       case 'describePlate': return { what: 'describePlate', ...acts.describePlate() };
       case 'plateReading': return { what: 'plateReading', reading: acts.plateReading(a.voices) };
@@ -467,7 +469,10 @@ export function runEngine(
       case 'copies': holdFrameCopies(m.wants, (stack) => post({ type: 'copyFrame', stack }, stack ? [stack] : [])); return;
       case 'copied': frameCopied(); return;
       case 'retry':
-        state.recoveryTriesRef.current = 0;
+        // One direct try: the performer already waited out the ladder to reach
+        // "The GPU stopped", so a dead GPU brings the page straight back instead
+        // of hiding it behind another two minutes (PLAN 55-20a).
+        state.recoveryTriesRef.current = RECOVERY_TRIES;
         state.gpuSupportedRef.current = null;
         state.glLostRef.current = true;
         post({ type: 'lost', lost: true });

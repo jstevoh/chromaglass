@@ -25,6 +25,7 @@ import type { TabEdit } from '../hooks/useDeskLayout';
 import type { EarView } from '../hooks/useEarView';
 import type { MidiPanelProps } from '../components/MidiPanel';
 import { toolMidiOf } from '../components/ToolAmount';
+import { driveOnListen } from '../lib/musicCords';
 import type { TempoLabel } from '../lib/tempo';
 import type { OscOutLabel } from '../lib/oscOut';
 import type { HandTool } from './useHand';
@@ -343,7 +344,8 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
       latest.current.saveCurrentPreset(name, desc ?? '', forSong ?? false),
     onPhoneListen: (on: boolean) => {
       const c = latest.current;
-      if (on && (c.settings.audioImpact ?? 0) < 0.05) c.updateSettings({ audioImpact: 0.5 });
+      const drive = on ? driveOnListen(c.settings) : undefined;
+      if (drive !== undefined) c.updateSettings({ audioImpact: drive });
       void c.handleSourceChange(on ? 'microphone' : 'none');
     },
     onAllControls: () => latest.current.choosePhoneScreen('stage'),
@@ -513,7 +515,7 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
   }), [d.deskAudio, d.engineStatus, sequenceLine, d.livePhoneCount, recClock, d.songFollowLine, d.showActivity, stageStatus]);
 
   const savedLooks = useMemo(
-    () => d.userPresets.presets.map(u => ({ id: u.id, name: u.name, swatch: d.swatchOf(u.id), description: u.description })),
+    () => d.userPresets.presets.map(u => ({ id: u.id, name: u.name, swatch: d.swatchOf(u.id), description: u.description, ...(u.made ? { made: u.made } : {}) })),
     [d.userPresets.presets, d.swatchOf],
   );
   const savedSetsNames = useMemo(() => d.savedSets.map(x => x.name), [d.savedSets]);

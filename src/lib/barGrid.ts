@@ -20,6 +20,29 @@
  * offset whose comb of beats back through the window collects the most onset
  * strength, the recent beats counting most.
  *
+ * A lag is scored by how well the onsets repeat at it, at twice it and at
+ * four times it, and not at it alone, as it first was. A pattern of threes
+ * against the beat (a kick on the one and the "and" of two; a dotted hat)
+ * repeats as strongly at three quarters or one and a half of the beat as at
+ * the beat itself, and by one lag alone that was the tempo named for a third
+ * of the time on 350 takes of drummers playing by hand. But two beats and four
+ * beats on the music repeats again, and two and four of those do not land on
+ * anything. Measured: the wrong tempo that is no octave of the right one, 38
+ * to 15 % of those takes' time and 21 to 14 % of a thousand recordings'; the
+ * right one 38 to 51 % and 51 to 56 %. And the tempo being counted is kept
+ * while it scores KEEP_TEMPO of the best, because a groove whose two
+ * readings are close swapped them as the window's edge passed each kick, and
+ * the bar is forgotten at every swap: a funk beat at 104 bpm was heard at 70
+ * on every other beat, and its one was known half the time.
+ *
+ * How sure it is of the beat is how well the onsets repeat at the beat, or at
+ * the three lags together where that is more. A salsa bass skips most beats,
+ * so its onsets hardly repeat from one beat to the next and repeat to the hair
+ * from one bar to the next: by the beat alone it stood under
+ * MIN_BEAT_CONFIDENCE in the whole song, with every beat named right, and
+ * nothing was read of its bar. With the three together its one is known on 98
+ * % of estimates, and the drummers' on 29 % of all their beats, from 26.
+ *
  * Not the beat clock, which was tried first and measured: on
  * `npm run downbeat`'s songs, fed the kick onsets, it was locked on the beat
  * for about a third of the groove (four on the floor at 128 bpm: 59 of 96
@@ -37,24 +60,31 @@
  *
  * ## The one: evidence, beat by beat, kept across the song
  *
- * Each beat of the last BAR_WINDOW seconds is read for three things:
+ * Each beat of the last BAR_WINDOW seconds is read for four things:
  *
- *   - **the harmony moves** (HARMONY_W): the two beats from this one against
- *     the two before it, in the four bands from 40 to 800 Hz, each band's
- *     median over its beat so a drum's transient does not count. A chord and
- *     its bass note change on the bar line more than anywhere else, and
- *     across two beats a fill's toms on three and four (which are in those
- *     bands) weigh half what they did across one;
+ *   - **the notes change** (NOTES1_W, NOTES2_W): how loud each of the twelve
+ *     notes sounds in this beat against the last, and in these two beats
+ *     against the two before. A chord and its bass note change on the bar
+ *     line more than anywhere else. The strongest single thing there is, on
+ *     recordings (barEvidence.ts, "The one");
+ *   - **the harmony moves** (HARMONY_W): the same in the four bands from 40
+ *     to 800 Hz, two beats against two, each band's median over its beat so a
+ *     drum's transient does not count. Across two beats a fill's toms on
+ *     three and four (which are in those bands) weigh half what they did
+ *     across one;
  *   - **the backbeat is not the one** (SNARE_W, against): a snare on two and
  *     four;
  *   - **the kick is on it** (KICK_W): the loudest kick of the beat's first
  *     quarter.
  *
- * Each standardised against the window's own, with a floor under the snare's
- * and the kick's spread so a song with neither does not have its noise
- * blown up into evidence; and a beat where the kick comes back after two
+ * Each standardised against the window's own, with a floor under the notes',
+ * the snare's and the kick's spread so a song with none does not have its
+ * noise blown up into evidence; and a beat where the kick comes back after two
  * beats without it (the end of a fill, or of a break) is given FILL_W more,
- * because a drummer's fill lands on the one.
+ * because a drummer's fill lands on the one. Unless a bar before it was the
+ * same: a one-drop's kick, on three alone, comes back after two beats without
+ * it in every bar, and by the rule as it first stood every three was a fill's
+ * end and was taken for the one. A break is a thing the bar before did not do.
  *
  * The first version scored the four places in the bar afresh over each
  * sixteen seconds, and its pick was right 97 to 100 % of the time on these
@@ -62,14 +92,16 @@
  * scored as confidently as a rock song, because a sixteen-second window of
  * noise, standardised, always has a winner. So the beats are numbered (the
  * latest is the last estimate's latest, moved on by whole beats) and each
- * beat's evidence is kept, once, against its number modulo four, fading by
+ * beat's evidence is kept, once, against its number modulo four, and modulo
+ * three beside it (`BeatEar.metre` says which of the two is read), fading by
  * DECAY a beat. Kept as pairs: each beat against each of the three before it,
  * so what neighbouring beats share (a louder chorus, a fill's snare run, the
  * chord) cancels, which is what let the rock songs' one stand out (its
  * paired t reached 3 in a verse where the unpaired one stayed under 2). And
- * kept only where there is a kick within a beat: a breakdown's pad and
+ * kept only where there is a kick within two beats: a breakdown's pad and
  * hats, and a build's snare roll, hold the evidence still rather than
- * wash it out.
+ * wash it out. (Within one beat, at first, which left a one-drop's one unread
+ * for the whole song: its only kick is two beats away.)
  *
  * The place with the most evidence is the one once it stands over each of
  * the other three by BAR_SURE_ON in the paired t (and stays so until it falls
@@ -88,19 +120,29 @@
  * was (a build's thirty-second roll can pull the tempo to its double for a
  * second or two).
  *
+ * ## Where the weight falls (PLAN 57-33)
+ *
+ * The one is where the count starts, not always where the music lands: a
+ * one-drop's kick is on three, a tumbao's bass on the "and" of two. So the
+ * accent does not go by the one but by the place where this song's low end
+ * comes down hardest, wherever that is heard to be somewhere else
+ * (`weighAt`; how it is heard, and what was measured, is in barEvidence.ts).
+ * A song whose low end is level, or not yet told, is weighed from the one.
+ *
  * ## What it does not know
  *
- * Bars that are not four beats; a song whose chord changes land between bar
- * lines. The songs it was weighed on are synthesised, with a chord a bar or
- * every two: nothing on the shelf has a beat, so no recorded song has been
- * measured.
+ * Bars of five or seven; a song whose chord changes land between bar lines.
+ * On a thousand recordings whose bars people have marked it does not name the
+ * one for two thirds of the beats whose tempo it has right, and the accent
+ * then goes by the weight, the half bar, or not at all.
  *
  * Pure: readings and their times in, the grid out. `npm run downbeat` feeds
  * it the songs of `scripts/arrangement.mjs`, whose bars are known to the
- * sample.
+ * sample, and `npm run barweight` the styles of `scripts/rhythmstyles.mjs`.
  */
 import type { AudioReading } from './audioFeatures.ts';
 import type { TempoReading } from './tempo.ts';
+import { BarFold, BeatEar, mod } from './barEvidence.ts';
 
 export interface BarNow {
   /** Seconds a beat, 0 while there is no tempo. */
@@ -114,8 +156,22 @@ export interface BarNow {
    * (two or four: 1). Known sooner than `place`; null while unsure.
    */
   half: number | null;
-  /** 0..1: how sure of the beat (the tempo's peak against the onsets' spread). */
+  /** 0..1: how sure of the beat (how well the onsets repeat at the beat, two and four of them, against their spread). */
   beatConfidence: number;
+  /** Beats in the bar: 3, or 4, which it is until three is heard (barEvidence.ts). */
+  beats: number;
+  /**
+   * Where in the bar the low end lands heaviest, in half beats from the one
+   * (0 the one, 4 three, 3 the "and" of two); null where it is level, or the
+   * one is not known.
+   */
+  heavy: number | null;
+  /**
+   * Whether the accent goes by the weight now (`weighAt`): true as well where
+   * the heaviest place is heard before the one is, when `heavy` has no one to
+   * be counted from.
+   */
+  weighed: boolean;
   /** 0..1: how far the one stands over the next best place, as a share of twice the sure mark. */
   barConfidence: number;
 }
@@ -141,14 +197,17 @@ export const WEAK_BEAT = -3;
   against; the evidence itself is kept across the song.
 
   PREFER_BPM / PREFER_OCTAVES: the log-normal the tempo is weighted by.
-  HARMONY_W, SNARE_W, KICK_W, FILL_W: see "The one" above. The backbeat at
-  twice the harmony found the rock songs' one where either alone did not
-  (the harmony alone: every club song, a third of the rock ones, whose kick
-  on the "and" of three reads as harmony in 40–84 Hz; the backbeat alone the
-  other way about). SNARE_FLOOR, KICK_FLOOR: the least spread either is
-  standardised by, in its own units: on a pad with a hat on each beat the
-  snare's spread was 0.03 and the kick's 0.7 dB, against 0.17 and 4.3 in a
-  rock verse.
+  KEEP_TEMPO 0.85: the share of the best score the tempo being counted may
+  fall to and still be kept.
+
+  HARMONY_W, NOTES1_W, NOTES2_W, SNARE_W, KICK_W, FILL_W: see "The one"
+  above. The backbeat stood at twice the harmony while the harmony was all
+  there was to hear a chord by. With the notes read as well it is worth no
+  more than the kick. The notes across two beats at twice the rest is the flat
+  top of a sweep over the recordings (barEvidence.ts). SNARE_FLOOR, KICK_FLOOR,
+  NOTES_FLOOR: the least spread each is standardised by, in its own units: on
+  a pad with a hat on each beat the snare's spread was 0.03 and the kick's
+  0.7 dB, against 0.17 and 4.3 in a rock verse.
 
   KERNEL 2: beats either side for the harmony's change.
 
@@ -186,6 +245,21 @@ export const WEAK_BEAT = -3;
 
   SLIP, TEMPO_SLIP, SLIP_HOLD: see "The one", last paragraph.
 
+  AND_FROM, AND_TO: a moment is on the "and" between these shares of a beat.
+  Late as well as at the half, because a shuffle's "and" is two thirds in and
+  a hard swing's three quarters.
+
+  HEAVY_SURE_*, HEAVIER_*: where the one is known, another place takes the
+  accent from it when it outweighs it by this paired t and the one has at
+  least this share less. ALONE_*: where the one is not known the place has to
+  stand over every other by more, because nothing else speaks for it. At the
+  lower marks a loop at 132 bpm with the same kick on every beat was given a
+  heavy place on 24 of its 157 kicks (`npm run downbeat`), at these none is.
+  Higher marks for both cost the reggae songs whose weight is off the one a
+  quarter of what they gain. In three with no one known nothing is weighed:
+  three is itself only heard, and on that same loop, taken for three for a
+  while, a place stood over the other two by chance.
+
   ON_BEAT: a moment is on a beat when it is within this share of a period of
   one; a kick further off (the "and") is OFF_THE_BEAT.
 
@@ -198,11 +272,11 @@ const BEAT_WINDOW = 8;
 const BAR_WINDOW = 16;
 const TICK_S = 0.25;
 const MIN_BPM = 70, MAX_BPM = 180;
-const PREFER_BPM = 120, PREFER_OCTAVES = 0.9;
+const PREFER_BPM = 120, PREFER_OCTAVES = 0.9, KEEP_TEMPO = 0.85;
 const HARMONY_BANDS = [9, 10, 11, 12];    // reading.db: band1..band4, 40–800 Hz
 const KICK = 1;
-const HARMONY_W = 1, SNARE_W = 2, KICK_W = 1, FILL_W = 3;
-const SNARE_FLOOR = 0.08, KICK_FLOOR = 2;
+const HARMONY_W = 1, NOTES1_W = 1, NOTES2_W = 2, SNARE_W = 1, KICK_W = 1, FILL_W = 3;
+const SNARE_FLOOR = 0.08, KICK_FLOOR = 2, NOTES_FLOOR = 0.05;
 const KERNEL = 2;
 const MIN_READ = 12;
 const DECAY = 0.993;
@@ -210,9 +284,14 @@ const BAR_SURE_ON = 2.2, BAR_SURE_OFF = 1.5;
 const KICK_THERE_DB = 12, KICK_FLOOR_DB = -70;
 const SLIP = 0.2, TEMPO_SLIP = 0.04, SLIP_HOLD = 4;
 const ON_BEAT = 0.2;
+const AND_FROM = 0.38, AND_TO = 0.8;
+const HEAVY_SURE_ON = 2.2, HEAVY_SURE_OFF = 1.5;
+const HEAVIER_ON = 0.1, HEAVIER_OFF = 0.06;
+const ALONE_SURE_ON = 3, ALONE_SURE_OFF = 2;
+const ALONE_HEAVIER_ON = 0.15, ALONE_HEAVIER_OFF = 0.1;
 export const MIN_BEAT_CONFIDENCE = 0.15;
 
-const EMPTY: BarNow = { period: 0, beatAt: null, place: null, half: null, beatConfidence: 0, barConfidence: 0 };
+const EMPTY: BarNow = { period: 0, beatAt: null, place: null, half: null, beatConfidence: 0, barConfidence: 0, beats: 4, heavy: null, weighed: false };
 /*
   How long a place told from outside (`tell`) stands after the last telling,
   seconds. The teller is Ableton Link (PLAN.md 13.5-link-one), whose readings
@@ -292,17 +371,17 @@ export class BarGrid {
   // decayed sum of the later beat's score less the earlier's, of its square,
   // and how many.
   private heardTo = -Infinity;
-  private readonly sum = new Float64Array(4);
-  private readonly pairSum = new Float64Array(16);
-  private readonly pairSquares = new Float64Array(16);
-  private readonly pairs = new Float64Array(16);
+  private readonly fours = new BarFold(4, DECAY);
+  private readonly threes = new BarFold(3, DECAY);
+  private readonly ear = new BeatEar();
   private estPeriod = 0;
   private estBeatAt = 0;
   private estBeatConf = 0;
-  private readonly recentAt = new Float64Array(3);
-  private readonly recentX = new Float64Array(3);
-  private recentHead = 0;
-  private recentCount = 0;
+  private readonly tempoScore = new Float64Array(Math.ceil((GRID_HZ * 60) / MIN_BPM) + 2);
+  // The heaviest half beat of the numbering, held through a slip; and the
+  // same while the grid stands by it, -1 where there is none.
+  private heavy = -1;
+  private landing = -1;
   private sureOfOne = false;
   private sureOfHalf = false;
   private estimated = 0;
@@ -310,7 +389,7 @@ export class BarGrid {
   private readonly bins = new Float64Array(Math.round(BEAT_WINDOW * GRID_HZ));
   private readonly rawBins = new Float64Array(Math.round(BEAT_WINDOW * GRID_HZ));
   private readonly centered = new Float64Array(Math.round(BEAT_WINDOW * GRID_HZ));
-  private readonly ac = new Float64Array(Math.ceil((GRID_HZ * 60) / MIN_BPM) + 2);
+  private readonly ac = new Float64Array(4 * Math.ceil((GRID_HZ * 60) / MIN_BPM) + 8);
   private starts = new Float64Array(64);
   private bandBuf0 = new Float64Array(128);
   private bandBuf1 = new Float64Array(128);
@@ -322,6 +401,9 @@ export class BarGrid {
   private beatH3 = new Float64Array(64);
   private beatSnare = new Float64Array(64);
   private beatKick = new Float64Array(64);
+  private beatT = new Float64Array(64);
+  private c1Buf = new Float64Array(64);
+  private c2Buf = new Float64Array(64);
   private changeBuf = new Float64Array(64);
   private snareBuf = new Float64Array(64);
   private kickBuf = new Float64Array(64);
@@ -336,13 +418,15 @@ export class BarGrid {
   private clearState(): void {
     const s = this.state;
     s.period = 0; s.beatAt = null; s.place = null; s.half = null;
-    s.beatConfidence = 0; s.barConfidence = 0;
+    s.beatConfidence = 0; s.barConfidence = 0; s.beats = 4; s.heavy = null; s.weighed = false;
+    this.landing = -1;
   }
 
   private setState(period: number, beatAt: number | null, place: number | null, half: number | null, beatConfidence: number, barConfidence: number): void {
     const s = this.state;
     s.period = period; s.beatAt = beatAt; s.place = place; s.half = half;
-    s.beatConfidence = beatConfidence; s.barConfidence = barConfidence;
+    s.beatConfidence = beatConfidence; s.barConfidence = barConfidence; s.heavy = null; s.weighed = false;
+    this.landing = -1;
   }
 
   private growFrames(): void {
@@ -379,6 +463,7 @@ export class BarGrid {
     this.beatH3 = growF64(this.beatH3);
     this.beatSnare = growF64(this.beatSnare);
     this.beatKick = growF64(this.beatKick);
+    this.beatT = growF64(this.beatT);
   }
 
   private growScoreBufs(need: number): void {
@@ -390,6 +475,8 @@ export class BarGrid {
     this.zcBuf = new Float64Array(cap);
     this.zsBuf = new Float64Array(cap);
     this.zkBuf = new Float64Array(cap);
+    this.c1Buf = new Float64Array(cap);
+    this.c2Buf = new Float64Array(cap);
   }
 
   reset(): void {
@@ -403,19 +490,18 @@ export class BarGrid {
     this.grooveFrom = -Infinity;
     this.toldUntil = -Infinity;
     this.clockAt = -Infinity;
+    this.ear.reset();
     this.forget();
   }
 
   private forget(): void {
     this.heardTo = -Infinity;
-    this.sum.fill(0);
-    this.pairSum.fill(0);
-    this.pairSquares.fill(0);
-    this.pairs.fill(0);
-    this.recentHead = 0;
-    this.recentCount = 0;
+    this.fours.forget();
+    this.threes.forget();
+    this.ear.forget();
     this.sureOfOne = false;
     this.sureOfHalf = false;
+    this.heavy = -1;
   }
 
   get now(): Readonly<BarNow> { return this.clockAt <= this.toldUntil ? this.told : this.state; }
@@ -425,30 +511,60 @@ export class BarGrid {
    * whose session's beat zero is every peer's bar line (PLAN.md 13.5-link-one).
    * `beatAt` is when the latest beat fell and `time` is now, both seconds on
    * the readings' clock; `period` is seconds a beat; `place` that beat's place
-   * in the bar, 0 the one.
+   * in the bar, 0 the one; `beats` how many the bar has, four from Link and
+   * what the DAW's time signature says from a DAW.
    *
    * By ear the one takes bars to find (the evidence has to stand over each of
    * the other three places), and on a loop of kicks on one chord it may never
    * be found at all. Live already knows it, so while Link speaks its place is
-   * the grid's from the first bar, and Accent the One and the song's
-   * bar-counted moves land on Live's downbeat even where the onsets would put
-   * it on three. The ear goes on listening underneath, so when the telling
-   * stops (`TOLD_HOLD` later) its own count is back with all it heard.
+   * the grid's from the first bar, and the song's bar-counted moves land on
+   * Live's downbeat even where the onsets would put it on three. The ear goes
+   * on listening underneath, so when the telling stops (`TOLD_HOLD` later) its
+   * own count is back with all it heard.
+   *
+   * What Link does not know is where the song's weight falls: a one-drop
+   * played in Live has its kick on three of Live's bar. So the accent still
+   * goes to the place the ear hears it, counted from the told one, for as long
+   * as the ear is counting the same beats (`sameBeats`).
    *
    * Called every frame while Link is the tempo: the one object is filled in
    * place, never a new one a frame.
    */
-  tell(beatAt: number, period: number, place: number, time: number): void {
+  tell(beatAt: number, period: number, place: number, time: number, beats = 4): void {
     if (!(period > 0) || !Number.isFinite(beatAt)) return;
     const t = this.told;
     t.period = period;
     t.beatAt = beatAt;
-    t.place = mod4(Math.round(place));
-    t.half = t.place % 2;
+    t.beats = Math.max(1, Math.round(beats) || 4);
+    t.place = mod(Math.round(place), t.beats);
+    // The half bar is a thing of four beats, as by ear.
+    t.half = t.beats === 4 ? t.place % 2 : Math.min(1, t.place);
+    t.weighed = this.landing >= 0 && this.sameBeats(t);
+    t.heavy = null;
+    if (t.weighed && this.state.beatAt !== null) {
+      const at = this.anchorIndex + Math.round((beatAt - this.state.beatAt) / this.state.period);
+      t.heavy = mod(this.landing - 2 * (at - t.place), 2 * t.beats);
+    }
     t.beatConfidence = 1;
     t.barConfidence = 1;
     this.toldUntil = time + TOLD_HOLD;
     if (time > this.clockAt) this.clockAt = time;
+  }
+
+  /**
+   * Whether the ear is counting the beats `n` counts: the same bar length and
+   * tempo, and in step. A teller's beats are its own, and the ear is on a wrong
+   * tempo for one beat in seven of a thousand recordings. Then where the ear
+   * hears the weight is not a place in the told bar at all: with Link at one
+   * and a half times the ear's tempo, the told ones were pressed at 0.4 or not
+   * at all until this was asked.
+   */
+  private sameBeats(n: Readonly<BarNow>): boolean {
+    const s = this.state;
+    if (n === s) return true;
+    if (s.beatAt === null || n.beatAt === null || !(s.period > 0) || n.beats !== s.beats) return false;
+    const apart = (n.beatAt - s.beatAt) / s.period;
+    return Math.abs(n.period - s.period) <= TEMPO_SLIP * s.period && Math.abs(apart - Math.round(apart)) <= SLIP;
   }
 
   /**
@@ -495,6 +611,7 @@ export class BarGrid {
     this.frameSnare[tail] = reading.snare;
     this.frameKick[tail] = db[KICK];
     this.frameCount++;
+    this.ear.push(time, reading, BAR_WINDOW + 1);
     while (this.frameCount > 0 && time - this.frameT[this.frameHead] > BAR_WINDOW + 1) {
       this.frameHead = (this.frameHead + 1) % curCap;
       this.frameCount--;
@@ -513,17 +630,32 @@ export class BarGrid {
     if (s.half === null || s.beatAt === null || !(s.period > 0)) return null;
     const k = Math.round((t - s.beatAt) / s.period);
     if (Math.abs(t - (s.beatAt + k * s.period)) > ON_BEAT * s.period) return OFF_THE_BEAT;
-    if (s.place !== null) return mod4(s.place + k);
+    if (s.place !== null) return mod(s.place + k, s.beats);
     return mod4(s.half + k) % 2 === 0 ? STRONG_BEAT : WEAK_BEAT;
   }
 
-  private over(p: number, q: number): number {
-    const idx = (p << 2) | q;
-    const m = this.pairs[idx];
-    if (!(m > 2)) return 0;
-    const mean = this.pairSum[idx] / m;
-    const spread = Math.sqrt(Math.max(1e-12, this.pairSquares[idx] / m - mean * mean));
-    return mean / (spread / Math.sqrt(m));
+  /**
+   * The place a moment has for the accent and the rocking hand: `placeAt`'s
+   * answer counted from where the song's weight falls rather than from the
+   * one, where the two differ (PLAN 57-33). The heaviest place answers 0, as
+   * the one does; half a bar from it, and the one itself, answer 2, as three
+   * does: felt, not pressed. The rest are let go. So a one-drop is pressed on
+   * three, a tumbao on the "and" of two. Where the low end is level or not
+   * yet heard it is `placeAt`'s, but that the third beat of a bar of three (or
+   * five, or seven, where a DAW says so) is not four's three: it is let go, as
+   * the second is.
+   */
+  weighAt(t: number): number | null {
+    const place = this.placeAt(t), s = this.state, now = this.now;
+    if (this.landing < 0 || s.beatAt === null || !(s.period > 0) || !this.sameBeats(now)) return now.beats !== 4 && place === 2 ? 1 : place;
+    const x = (t - s.beatAt) / s.period, on = Math.round(x), down = Math.floor(x), half = 2 * s.beats;
+    let slot: number;
+    if (Math.abs(x - on) <= ON_BEAT) slot = mod(2 * (this.anchorIndex + on), half);
+    else if (x - down > AND_FROM && x - down < AND_TO) slot = mod(2 * (this.anchorIndex + down) + 1, half);
+    else return OFF_THE_BEAT;
+    if (slot === this.landing) return 0;
+    if (place === 0 || (s.beats === 4 && slot === mod(this.landing + 4, half))) return 2;
+    return slot % 2 === 1 ? OFF_THE_BEAT : 1;
   }
 
   private kickedAt(j: number, last: number, kickFloor: number): boolean {
@@ -580,17 +712,28 @@ export class BarGrid {
   private pickTempoAndPhase(from: number, zero: number): boolean {
     const bins = this.bins, x = this.centered, n = bins.length;
     const lo = Math.floor((GRID_HZ * 60) / MAX_BPM), hi = Math.ceil((GRID_HZ * 60) / MIN_BPM);
-    const ac = this.ac;
-    for (let lag = lo - 1; lag <= hi + 1; lag++) {
+    const ac = this.ac, score = this.tempoScore;
+    for (let lag = lo - 1; lag <= 4 * hi + 4; lag++) {
       let s = 0;
       for (let i = lag; i < n; i++) s += x[i] * x[i - lag];
-      ac[lag] = s;
+      // As if the overlap were the whole window, so that a long lag is not
+      // the weaker for having less to be compared with.
+      ac[lag] = (s * n) / (n - lag);
     }
-    let best = lo, bestV = -Infinity;
+    let best = lo;
     for (let lag = lo; lag <= hi; lag++) {
       const bpm = (GRID_HZ * 60) / lag;
       const w = Math.exp(-0.5 * (Math.log2(bpm / PREFER_BPM) / PREFER_OCTAVES) ** 2);
-      if (ac[lag] * w > bestV) { bestV = ac[lag] * w; best = lag; }
+      score[lag] = w * (ac[lag] + this.peakNear(2 * lag, 1) + this.peakNear(4 * lag, 3));
+      if (score[lag] > score[best]) best = lag;
+    }
+    // The tempo already being counted keeps its place while it is nearly as
+    // good (see "The beats").
+    if (this.anchorAt !== null) {
+      const at = Math.round(this.anchorPeriod * GRID_HZ);
+      let held = Math.max(lo, Math.min(hi, at));
+      for (let lag = Math.max(lo, at - 2); lag <= Math.min(hi, at + 2); lag++) if (score[lag] > score[held]) held = lag;
+      if (score[held] >= KEEP_TEMPO * score[best]) best = held;
     }
     // Refined between bins at the autocorrelation's own peak, and only there.
     //
@@ -626,7 +769,8 @@ export class BarGrid {
     // streams never returned (killed at its two-minute deadline). Nothing
     // known is better than that.
     if (!(lag >= lo - 0.5 && lag <= hi + 0.5)) { this.clearState(); return false; }
-    const beatConfidence = Math.max(0, Math.min(1, ac[best] / zero));
+    const together = (ac[best] + this.peakNear(2 * best, 1) + this.peakNear(4 * best, 3)) / 3;
+    const beatConfidence = Math.max(0, Math.min(1, Math.max(ac[best], together) / zero));
 
     // Phase: the comb back from now collecting the most onset, recent beats first.
     let phase = 0, phaseV = -Infinity;
@@ -643,6 +787,13 @@ export class BarGrid {
     this.estBeatAt = from + (n - 1 - phase + 0.5) / GRID_HZ;
     this.estBeatConf = beatConfidence;
     return true;
+  }
+
+  /** The best the onsets repeat within `near` bins of `lag`, or nothing. */
+  private peakNear(lag: number, near: number): number {
+    let m = 0;
+    for (let j = lag - near; j <= lag + near; j++) if (this.ac[j] > m) m = this.ac[j];
+    return m;
   }
 
   private collectBeats(now: number, period: number, beatAt: number): number {
@@ -680,6 +831,8 @@ export class BarGrid {
       this.beatH3[beatCount] = medianSelect(this.bandBuf3, bandCount);
       this.beatSnare[beatCount] = snare;
       this.beatKick[beatCount] = kick;
+      this.beatT[beatCount] = t0;
+      this.ear.readNotes(beatCount, t0, period);
       beatCount++;
     }
     return beatCount;
@@ -705,64 +858,92 @@ export class BarGrid {
         + Math.abs(b3 / KERNEL - a3 / KERNEL);
       this.snareBuf[i] = this.beatSnare[j];
       this.kickBuf[i] = this.beatKick[j];
+      this.c1Buf[i] = this.ear.notesChange(j, 1);
+      this.c2Buf[i] = this.ear.notesChange(j, 2);
     }
     standardiseInto(this.changeBuf, this.zcBuf, jsCount, 0);
     standardiseInto(this.snareBuf, this.zsBuf, jsCount, SNARE_FLOOR);
     standardiseInto(this.kickBuf, this.zkBuf, jsCount, KICK_FLOOR);
+    standardiseInto(this.c1Buf, this.c1Buf, jsCount, NOTES_FLOOR);
+    standardiseInto(this.c2Buf, this.c2Buf, jsCount, NOTES_FLOOR);
     let kickMax = -Infinity;
     for (let i = 0; i < beatCount; i++) if (this.beatKick[i] > kickMax) kickMax = this.beatKick[i];
     const kickFloor = Math.max(KICK_FLOOR_DB, kickMax - KICK_THERE_DB);
     if (jsCount >= MIN_READ) {
+      const m = this.ear.metre;
       for (let i = 0; i < jsCount; i++) {
         const j = KERNEL + i;
         const at = this.anchorIndex - (last - j);
         if (at <= this.heardTo) continue;
         this.heardTo = at;
-        if (!(this.kickedAt(j, last, kickFloor) || this.kickedAt(j - 1, last, kickFloor) || this.kickedAt(j + 1, last, kickFloor))) continue;
-        const fillEnd = this.kickedAt(j, last, kickFloor) && !this.kickedAt(j - 1, last, kickFloor) && !this.kickedAt(j - 2, last, kickFloor) ? FILL_W : 0;
-        const score = HARMONY_W * this.zcBuf[i] - SNARE_W * this.zsBuf[i] + KICK_W * this.zkBuf[i] + fillEnd;
-        const p = mod4(at);
-        for (let q = 0; q < 4; q++) this.sum[q] *= DECAY;
-        for (let qr = 0; qr < 16; qr++) { this.pairSum[qr] *= DECAY; this.pairSquares[qr] *= DECAY; this.pairs[qr] *= DECAY; }
-        this.sum[p] += score;
-        for (let ri = 0; ri < this.recentCount; ri++) {
-          const rIdx = (this.recentHead + ri) % 3;
-          const rAt = this.recentAt[rIdx];
-          if (at - rAt > 3) continue;
-          const q = mod4(rAt), dx = score - this.recentX[rIdx];
-          const pq = (p << 2) | q, qp = (q << 2) | p;
-          this.pairSum[pq] += dx; this.pairSquares[pq] += dx * dx; this.pairs[pq] += 1;
-          this.pairSum[qp] -= dx; this.pairSquares[qp] += dx * dx; this.pairs[qp] += 1;
-        }
-        if (this.recentCount === 3) {
-          this.recentAt[this.recentHead] = at;
-          this.recentX[this.recentHead] = score;
-          this.recentHead = (this.recentHead + 1) % 3;
-        } else {
-          const tail = (this.recentHead + this.recentCount) % 3;
-          this.recentAt[tail] = at;
-          this.recentX[tail] = score;
-          this.recentCount++;
-        }
+        const kicked = this.kickedAt(j, last, kickFloor) || this.kickedAt(j - 1, last, kickFloor) || this.kickedAt(j + 1, last, kickFloor)
+          || this.kickedAt(j - 2, last, kickFloor) || this.kickedAt(j + 2, last, kickFloor);
+        this.ear.beat(at, this.beatT[j], period, kicked);
+        if (!kicked) continue;
+        const fillEnd = this.kickedAt(j, last, kickFloor) && !this.kickedAt(j - 1, last, kickFloor) && !this.kickedAt(j - 2, last, kickFloor)
+          && (this.kickedAt(j - m - 1, last, kickFloor) || this.kickedAt(j - m - 2, last, kickFloor)) ? FILL_W : 0;
+        const score = HARMONY_W * this.zcBuf[i] + NOTES1_W * this.c1Buf[i] + NOTES2_W * this.c2Buf[i]
+          - SNARE_W * this.zsBuf[i] + KICK_W * this.zkBuf[i] + fillEnd;
+        this.fours.add(at, score);
+        this.threes.add(at, score);
       }
     }
 
     // How far place p stands over place q: the paired t.
-    let one = 0;
-    for (let q = 1; q < 4; q++) if (this.sum[q] > this.sum[one]) one = q;
-    const tOne = Math.min(this.over(one, mod4(one + 1)), this.over(one, mod4(one + 2)), this.over(one, mod4(one + 3)));
-    const s0 = one, s1 = mod4(one + 2), w0 = mod4(one + 1), w1 = mod4(one + 3);
-    const tHalf = Math.min(this.over(s0, w0), this.over(s0, w1), this.over(s1, w0), this.over(s1, w1));
+    const beats = this.ear.metre, inThree = beats === 3;
+    // A bar of another length is another count: nothing is sure of it yet.
+    if (beats !== this.state.beats) { this.sureOfOne = false; this.sureOfHalf = false; this.heavy = -1; }
+    const fold = inThree ? this.threes : this.fours;
+    const one = fold.best(), tOne = fold.stands(one);
     this.sureOfOne = tOne >= (this.sureOfOne ? BAR_SURE_OFF : BAR_SURE_ON);
-    this.sureOfHalf = this.sureOfOne || tHalf >= (this.sureOfHalf ? BAR_SURE_OFF : BAR_SURE_ON);
-    const place = mod4(this.anchorIndex - one);
+    // The half bar is a thing of four beats: in three there is the one, or nothing.
+    if (inThree) this.sureOfHalf = this.sureOfOne;
+    else {
+      const s1 = mod4(one + 2), w0 = mod4(one + 1), w1 = mod4(one + 3);
+      const tHalf = Math.min(fold.over(one, w0), fold.over(one, w1), fold.over(s1, w0), fold.over(s1, w1));
+      this.sureOfHalf = this.sureOfOne || tHalf >= (this.sureOfHalf ? BAR_SURE_OFF : BAR_SURE_ON);
+    }
+    const place = mod(this.anchorIndex - one, beats);
+    this.state.beats = beats;
     this.setState(
       period, beatAt,
       this.sureOfOne ? place : null,
-      this.sureOfHalf ? place % 2 : null,
+      this.sureOfHalf ? (inThree ? Math.min(1, place) : place % 2) : null,
       beatConfidence,
       Math.max(0, Math.min(1, tOne / (2 * BAR_SURE_ON))),
     );
+    this.findHeavy(2 * one);
+  }
+
+  /**
+   * Where the low end lands heaviest (barEvidence.ts, "Where the weight
+   * falls"), as a half beat of the numbering. Where the one is known, the
+   * place has only to outweigh the one, which is where the accent would
+   * otherwise go; where it is not, it must stand over every other place,
+   * because then the accent goes by the weight alone. Both by the sure mark,
+   * and by a share of its own weight: over a few minutes a paired t grows
+   * large on a difference no one could hear.
+   */
+  private findHeavy(one: number): void {
+    const fold = this.state.beats === 3 ? this.ear.heft3 : this.ear.heft4;
+    const best = fold.best(), held = this.heavy === best;
+    let t = 0, lighter = 0;
+    if (!this.sureOfOne) {
+      if (this.state.beats === 3) { this.heavy = -1; return; }
+      t = fold.stands(best);
+      lighter = 1;
+      for (let q = 0; q < fold.places; q++) if (q !== best) lighter = Math.min(lighter, fold.lighter(q, best));
+    } else if (best !== one) {
+      t = fold.over(best, one);
+      lighter = fold.lighter(one, best);
+    }
+    const heavier = this.sureOfOne
+      ? t >= (held ? HEAVY_SURE_OFF : HEAVY_SURE_ON) && lighter >= (held ? HEAVIER_OFF : HEAVIER_ON)
+      : t >= (held ? ALONE_SURE_OFF : ALONE_SURE_ON) && lighter >= (held ? ALONE_HEAVIER_OFF : ALONE_HEAVIER_ON);
+    this.heavy = heavier ? best : -1;
+    this.landing = this.heavy;
+    this.state.weighed = heavier;
+    if (this.sureOfOne) this.state.heavy = heavier ? mod(best - one, fold.places) : null;
   }
 
   private estimate(now: number): void {
@@ -803,14 +984,9 @@ export class BarGrid {
 }
 
 /**
- * What the grid knows, in the words the phone's Sound sheet prints beside
- * Accent the One: the setting does nothing until the bar is known, and a
- * performer turning it up should see why the plate has not changed yet.
- */
-/**
  * The frame loop's one call for Link's bar (PLAN.md 13.5-link-one): a tempo
- * reading that knows the bar (`TempoReading.bar`, only Link's does) tells the
- * grid its one. The reading's beat is on the page's milliseconds (`nowMs`)
+ * reading that knows the bar (`TempoReading.bar`: Link's and a DAW's do) tells the
+ * grid its one, and how many beats the bar has where that is not four. The reading's beat is on the page's milliseconds (`nowMs`)
  * and the grid counts on the readings' seconds (`songClock`); the two run
  * together, so the beat is carried across by how far apart they stand this
  * frame. Here rather than in the visualizer, which is over its size budget
@@ -818,11 +994,28 @@ export class BarGrid {
  */
 export function tellBar(grid: BarGrid, reading: TempoReading | null, nowMs: number, songClock: number): void {
   if (!reading || reading.bar === undefined || reading.beatAt === null) return;
-  grid.tell(reading.beatAt / 1000 + songClock - nowMs / 1000, reading.period / 1000, reading.bar, songClock);
+  grid.tell(reading.beatAt / 1000 + songClock - nowMs / 1000, reading.period / 1000, reading.bar, songClock, reading.barLen);
 }
 
+/** How a bar that is not of four is said. */
+const BAR_NAMES: Record<number, string> = { 2: ', in two', 3: ', in three', 5: ', in five', 6: ', in six', 7: ', in seven' };
+/** The half beats of a bar from the one, as a musician says them. */
+const PLACE_NAMES = ['one', '"and" of one', 'two', '"and" of two', 'three', '"and" of three', 'four', '"and" of four'];
+
+/**
+ * What the grid knows, in the words the phone's Sound sheet prints beside
+ * Accent the One: the setting does nothing until the bar is known, and a
+ * performer turning it up should see why the plate has not changed yet.
+ * And where the accent goes somewhere other than the one, where that is:
+ * a kick pressed hard on three looks like a mistake to someone told only
+ * that the one is being counted.
+ */
 export function barLine(now: Readonly<BarNow>): string {
-  if (now.place !== null) return 'Counting the one';
+  if (now.place !== null) {
+    const bar = BAR_NAMES[now.beats] ?? '';
+    return now.weighed && now.heavy ? `Counting the one${bar}, the weight on the ${PLACE_NAMES[now.heavy]}`.replace(/on the (two|three|four)$/, 'on $1') : `Counting the one${bar}`;
+  }
+  if (now.weighed) return 'Hearing where the weight falls, not yet the one';
   if (now.half !== null) return 'Hearing the backbeat, not yet the one';
   if (now.beatAt !== null && now.beatConfidence > 0) return 'Hearing the beat, not yet the bar';
   // Nothing yet: the phone says "Listening for the beat." itself, as it does
@@ -835,7 +1028,9 @@ export function barLine(now: Readonly<BarNow>): string {
 
   What a projectionist does with a rhythm plate, and what PLAN §10 step 3
   asks for: the big press on the one, a lighter one on three, the backbeat
-  and the "and" left to the plate's own motion. With `amount` at 0 every
+  and the "and" left to the plate's own motion. The one, or wherever else
+  this song's low end comes down hardest (`BarGrid.weighAt`), and then the
+  one itself is felt as three is. With `amount` at 0 every
   kick is 1, exactly, which is the show as it was; at 1 the one lands at
   ONE_GAIN, three at THREE_GAIN, and everything else not at all. Between,
   it slides. Where only the half bar is known, the strong beats keep their
@@ -853,7 +1048,17 @@ export function barLine(now: Readonly<BarNow>): string {
   a fill is taken for the one even where the grid knows only the half bar:
   a fill ends on the one. The kicks are the ones the plate reacts to, so in
   the app a beat clock that keeps firing through a fill on its own
-  prediction hides the fill from this.
+  prediction hides the fill from this. And no gap as long may have ended
+  within the bar before (FILL_APART_BEATS, a bar of four and a half beat): a
+  one-drop's kick comes once a bar, a waltz's once in three beats, and a
+  tumbao's bass leaves two and a half in every bar, and by the gap alone every
+  one of those was a fill's end, so the whole song was pressed at
+  AFTER_FILL_GAIN and no fill in it could be told from the rest. (As long less
+  FILL_LOOSE: a tumbao's gap is FILL_GAP_BEATS to the hair, so a player's few
+  hundredths of a second put it under the mark in one bar and over it in the
+  next.) That the kick
+  before the gap had been close on the one before it was tried first, and let
+  the tumbao through.
 
   Where the grid is unsure (no beat, no bar, a kick heard before the grid has
   gathered enough) every kick is 1, as though the setting were off: an
@@ -868,9 +1073,9 @@ export function barLine(now: Readonly<BarNow>): string {
 const ONE_GAIN = 1.25;
 const AFTER_FILL_GAIN = 1.5;
 const THREE_GAIN = 0.4;
-const FILL_GAP_BEATS = 2.5, FILL_GAP_MAX_BEATS = 4.5;
+const FILL_GAP_BEATS = 2.5, FILL_GAP_MAX_BEATS = 4.5, FILL_APART_BEATS = 4.5, FILL_LOOSE = 0.25;
 
-/** A kick's weight by its place (`BarGrid.placeAt`): 1 when `amount` is 0 or the grid is unsure. */
+/** A kick's weight by its place (`BarGrid.weighAt`): 1 when `amount` is 0 or the grid is unsure. */
 export function accentGain(place: number | null, amount: number, afterFill = false): number {
   const a = Math.max(0, Math.min(1, amount));
   if (!(a > 0) || place === null) return 1;
@@ -888,13 +1093,17 @@ export function accentGain(place: number | null, amount: number, afterFill = fal
  */
 export class Accent {
   private lastKick = -Infinity;
-  reset(): void { this.lastKick = -Infinity; }
+  private lastLongGap = -Infinity;
+  reset(): void { this.lastKick = -Infinity; this.lastLongGap = -Infinity; }
   kick(grid: BarGrid, t: number, amount: number): number {
-    const place = grid.placeAt(t);
+    // A clock that goes back is another song's, as the grid takes it.
+    if (t < this.lastKick - 0.5) this.reset();
+    const place = grid.weighAt(t);
     const period = grid.now.period;
     const gap = t - this.lastKick;
-    const afterFill = period > 0 && gap >= FILL_GAP_BEATS * period && gap <= FILL_GAP_MAX_BEATS * period;
+    const afterFill = period > 0 && gap >= FILL_GAP_BEATS * period && gap <= FILL_GAP_MAX_BEATS * period && t - this.lastLongGap > FILL_APART_BEATS * period;
     this.lastKick = t;
+    if (gap >= (FILL_GAP_BEATS - FILL_LOOSE) * period) this.lastLongGap = t;
     return accentGain(place, amount, afterFill);
   }
 }

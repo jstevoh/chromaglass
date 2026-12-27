@@ -41,7 +41,10 @@
  * travels further each way than it did and comes back. The old spring is kept below (`springKick`, `springStep`) so `npm run
  * rides` can print what the rock did before beside what it does now.
  */
-import { STRONG_BEAT } from './barGrid';
+import { STRONG_BEAT, type BarNow } from './barGrid';
+import type { SongShapeState } from './songShape';
+import { SIZE_DROP, hearSong, roundUp, stepRound, type RockStyle } from './rockStyles';
+import { reach } from './reach.ts';
 
 export type RockHand = {
   /** The lean now, in swing units (rockSwing scales it by the slider), and its speed a second. */
@@ -54,6 +57,21 @@ export type RockHand = {
   side?: number; since?: number;
   /** Bar-paced beat period (s) and two-beat rock-and-return cycle state (PLAN 57-7). */
   beat?: number; stage?: number; curToX?: number; curToY?: number;
+  /** The last kick: how hard it leant (0.6 to 1 with the bass, × its accent), and seconds since one was heard. */
+  weight?: number; heard?: number;
+  /**
+   * What the song asks (rockStyles.ts `hearSong`, PLAN 57-30): the style, how
+   * far to lean × a steady passage's, a build's tight swing and the most it has
+   * climbed, the last drop and whether its throw is owed. Absent until the
+   * song is heard, and the hand is then the bar's alone.
+   */
+  style?: RockStyle; size?: number; tight?: boolean; wound?: number; buildAt?: number; buildFrom?: number; dropAt?: number | null; dropDue?: boolean;
+  /** The grid as last heard: how far into the beat (0 to 1, −1 unknown), its period, how far round how many beats of the bar are known, and how many a whole bar has. */
+  into?: number; period?: number; barAt?: number; barBeats?: number; barOf?: number;
+  /** A sway's or a swirl's lean: its angle, its height now and the lag behind it, and which of the two it is while it is let down. */
+  angle?: number; high?: number; rising?: number; going?: RockStyle;
+  /** The stroke under way is a drop's throw: no counter-tip after it. */
+  thrown?: boolean;
 };
 /** The spring as it was (27a to 27f-2), kept for `npm run rides`'s before. */
 export type RockSpring = { x: number; y: number; vx: number; vy: number; phase: number };
@@ -145,22 +163,7 @@ export function restingHand(): RockHand {
   return { x: 0, y: 0, vx: 0, vy: 0, phase: 0.7 };
 }
 
-/**
- * Minimum jerk from where the hand is, moving as it is, to rest at `p1`
- * (Flash and Hogan's quintic with the start's speed kept and both ends'
- * acceleration nought): where the reach is at `tau` (0 to 1) and its speed
- * per unit tau. `v0` is the start's speed per unit tau (speed a second × the
- * reach's seconds). From rest it is 10τ³ − 15τ⁴ + 6τ⁵ of the way; a lean
- * that falls before the last reach has finished carries the hand's speed on
- * into the next rather than stopping it dead.
- */
-export function reach(p0: number, v0: number, p1: number, tau: number): [number, number] {
-  const u = Math.max(0, Math.min(1, tau));
-  const d = p1 - p0 - v0;
-  const c3 = 10 * d + 4 * v0, c4 = -15 * d - 7 * v0, c5 = 6 * d + 3 * v0;
-  const u2 = u * u, u3 = u2 * u;
-  return [p0 + v0 * u + c3 * u3 + c4 * u3 * u + c5 * u3 * u2, v0 + 3 * c3 * u2 + 4 * c4 * u3 + 5 * c5 * u3 * u];
-}
+export { reach } from './reach.ts';
 
 /**
  * Bar-paced hand tilt (PLAN 57-7): on a 2 mm thin gap under oil's viscosity,
@@ -186,15 +189,21 @@ const ROCK_MAX_ANGLE = (70 * Math.PI) / 180;
 /**
  * A kick: the hand tips the dish on the strong beats and paces a two-beat
  * alternating rock-and-return by `BarGrid`'s beat period. `place` is the
- * kick's place in the bar (`BarGrid.placeAt`: 0 the one, 2 three, STRONG_BEAT
- * one or three, null where the grid is unsure) and `beat` the grid's beat
- * period in seconds (0 unknown). Whether it leant.
+ * kick's place in the bar, counted from the beat the song lands hardest on
+ * (`BarGrid.weighAt`: 0 that beat, 2 the other strong one, STRONG_BEAT one or
+ * the other, null where the grid is unsure) and `beat` the grid's beat period
+ * in seconds (0 unknown). Whether it leant.
  */
 export function kickRock(rock: RockHand, bass01: number, accent: number, place: number | null = null, beat = 0): boolean {
   const b = beat > 0 && Number.isFinite(beat) ? beat : ROCK_BEAT_GUESS;
   const every = ROCK_BEATS * b;
   const since = rock.since ?? Infinity;
   const strong = place === 0 || place === 2 || place === STRONG_BEAT;
+  if (!(accent > 0)) return false;
+  rock.weight = (0.6 + 0.4 * Math.max(0, Math.min(1, Number.isFinite(bass01) ? bass01 : 0))) * accent;
+  rock.heard = 0;
+  // A sway and a swirl run with the bar, not from kick to kick (rockStyles.ts): the kick is only how hard, and that there is one.
+  if (roundUp(rock)) return false;
   /*
     On a strong beat at least a beat after the last lean (a double kick on the
     one is one lean); anywhere the grid is unsure, two beats after it; and on
@@ -202,21 +211,70 @@ export function kickRock(rock: RockHand, bass01: number, accent: number, place: 
     so a grid that is sure of the wrong bar cannot hold the hand still.
   */
   const due = place === null ? since >= 0.9 * every : (strong && since >= 0.45 * every) || since >= 2.5 * every;
-  if (!due || !(accent > 0)) return false;
-  const lean = ROCK_BEAT_LEAN * (0.6 + 0.4 * Math.max(0, Math.min(1, Number.isFinite(bass01) ? bass01 : 0))) * accent;
-  rock.side = -(rock.side ?? -1);
-  rock.phase += ROCK_TURN;
+  if (!due) return false;
+  leanRock(rock, rock.size ?? 1, b);
+  return true;
+}
+
+/**
+ * The hand begins a stroke, `size` × a steady passage's lean, on a beat of `b`
+ * seconds, from wherever it is and however it is moving. To the other side of
+ * an axis that has turned a little, unless it is winding up a build: there the
+ * axis stands still and every stroke goes to the same side, which with the
+ * counter-tip on the next beat is one side and the other, beat about. (The
+ * steady rock's sides run + − − +, the counter-tip and the next lean going the
+ * same way, so its swing takes four beats to come round where this takes two.)
+ */
+function leanRock(rock: RockHand, size: number, b: number): void {
+  const lean = ROCK_BEAT_LEAN * size * (rock.weight ?? 1);
+  if (!rock.tight || rock.side === undefined) {
+    rock.side = -(rock.side ?? -1);
+    rock.phase += ROCK_TURN;
+  }
   rock.fromX = rock.x; rock.fromY = rock.y; rock.fromVX = rock.vx; rock.fromVY = rock.vy;
   rock.toX = rock.side * lean * Math.cos(rock.phase);
   rock.toY = rock.side * lean * Math.sin(rock.phase);
-  rock.t = 0; rock.dur = ROCK_BEAT_RISE * b; rock.beat = b; rock.stage = 0; rock.since = 0;
-  return true;
+  rock.t = 0; rock.dur = ROCK_BEAT_RISE * b; rock.beat = b; rock.stage = 0; rock.since = 0; rock.thrown = false;
+}
+
+/**
+ * One frame of the song, before the frame's kick is taken (PLAN 57-30,
+ * rockStyles.ts): the passage sets how far the next lean goes and how tight
+ * the swing winds, a drop throws the dish once and lets it go, and a build
+ * that has taken its kick away is rocked through on the grid's own beat.
+ *
+ * A throw is a lean like any other but higher, with no counter-tip after it:
+ * the hand tips the dish as far as it will go, lets it fall level, and leaves
+ * the liquid to come back by itself. It goes further along the lean the drop's
+ * own kick has just begun, where one has (a drop is heard a fraction of a beat
+ * after it lands), and not back across the dish against it.
+ */
+export function hearRock(rock: RockHand, shape: Readonly<SongShapeState>, bar: Readonly<BarNow>, style: RockStyle = 'rock'): void {
+  const cue = hearSong(rock, shape, bar, style);
+  if (cue === 'none') return;
+  const b = bar.period > 0 ? bar.period : ROCK_BEAT_GUESS;
+  if (cue === 'throw') {
+    const begun = rock.stage === 0 || rock.stage === 1;
+    const { side, phase } = rock;
+    leanRock(rock, SIZE_DROP, b);
+    if (begun && side !== undefined) {
+      const lean = hypot(rock.toX as number, rock.toY as number);
+      rock.side = side; rock.phase = phase;
+      rock.toX = side * lean * Math.cos(phase); rock.toY = side * lean * Math.sin(phase);
+    }
+    rock.thrown = true; rock.high = 0; rock.rising = 0;
+  } else if (!roundUp(rock) && (rock.since ?? Infinity) >= 1.5 * b) {
+    leanRock(rock, rock.size ?? 1, b);
+  }
 }
 
 /** One step of `dt` seconds: the hand along its bar-paced rock-and-return cycle, resting level on off-beats and in silence. */
 export function stepRock(rock: RockHand, dt: number): void {
   if (!(dt > 0) || !Number.isFinite(dt)) return;
   rock.since = (rock.since ?? Infinity) + dt;
+  rock.heard = (rock.heard ?? Infinity) + dt;
+  // Between strokes a sway or a swirl has the dish; a stroke under way (a drop's throw, or the last before the style changed) is finished first.
+  if ((rock.stage ?? 7) === 7 && roundUp(rock)) { stepRound(rock, dt); return; }
   if (rock.dur === undefined || rock.toX === undefined || rock.toY === undefined) { rock.vx = 0; rock.vy = 0; return; }
   const b = rock.beat ?? ROCK_BEAT_GUESS;
   let rem = dt;
@@ -264,7 +322,8 @@ export function stepRock(rock: RockHand, dt: number): void {
       if (stage === 0) {
         rock.stage = 1; rock.t = 0; rock.dur = ROCK_BEAT_HOLD * b;
       } else if (stage === 2) {
-        rock.stage = 3; rock.x = 0; rock.y = 0; rock.vx = 0; rock.vy = 0;
+        // A throw is let go: level, and nothing more until the next lean.
+        rock.stage = rock.thrown ? 7 : 3; rock.x = 0; rock.y = 0; rock.vx = 0; rock.vy = 0;
       } else if (stage === 4) {
         rock.stage = 5; rock.t = 0; rock.dur = ROCK_BEAT_HOLD * b;
       } else {
@@ -544,8 +603,21 @@ export function roomSway(s: { frameSway?: number; closestViewers?: number }): nu
   and its Beat Squeeze presses the whole dish. Oil Wheel is not on it: its
   band patched onto the dish's motor, and a real oil wheel turns at its
   motor's speed whatever the band does, so that patch went into the liquid.
+
+  Red Cabbage joined it with PLAN 57-30. A tilt moves only the colour heavier
+  than the rest, so on a look of one even colour the hand that now follows the
+  song can hardly be seen; the liquid's own slosh is what shows it, and the
+  slosh takes the rock only as far as Frame Sway (`rockAccel`, lib/slosh.ts).
+  Its Frame Sway is small, and `npm run framesway` and `npm run rockbeat` hold
+  its slide under Bass Drop's, the one the owner already lives with.
+
+  Three were filmed on a real record and two were left out. Crowd Plate's whole
+  picture slid twice as fast as before from the first bar to the last (5% of
+  its width a second to 10%), with no build or drop to be seen in it. Soap
+  Film's slid no faster, but nothing in it could be tied to the song. Room on
+  the list is not a reason to fill it.
 */
-export const FRAME_MOVING_LOOKS: ReadonlySet<string> = new Set(['bass-drop']);
+export const FRAME_MOVING_LOOKS: ReadonlySet<string> = new Set(['bass-drop', 'red-cabbage']);
 /** How many looks the list may ever hold: a handful, never the norm. */
 export const FRAME_MOVING_MOST = 4;
 /** The room the cover has to slide in for the dial: none seated, `COVER_ROOM` at full. */

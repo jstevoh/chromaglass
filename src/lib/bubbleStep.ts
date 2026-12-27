@@ -193,13 +193,14 @@ export class BubbleStepScratch {
   readonly strain = new Float64Array(8);
   /**
    * Scalar step parameters: dt, sinX, sinY, m, gap, rimR, cx0, cy0, breath, mu, sigma, rho,
-   * ostwald, dissolve, dish. The last is the solver's dish in metres (PLAN 58-2b): the far
+   * ostwald, dissolve, dish, wobble. Dish is the solver's dish in metres (PLAN 58-2b): the far
    * radius of a dissolving bubble's diffusion field is half the dish, and a dish other than
    * the 0.2 m default (Macro's ~25 mm, 58-3) must bound it at its own rim. It rides here as
    * its own slot rather than as m * grid because that product need not round back to 0.2
-   * exactly, and the default look is kept to the bit.
+   * exactly, and the default look is kept to the bit. Wobble scales the liquid's inertia on
+   * rim venting (PLAN 38h-16bc), 0 at rest so the creeping law runs bit for bit.
    */
-  readonly params = new Float64Array(15);
+  readonly params = new Float64Array(16);
   readonly plateL: BubbleLiquid = { mu: 0, sigma: 0, rho: 0 };
   readonly sampleL: BubbleLiquid = { mu: 0, sigma: 0, rho: 0 };
   readonly hereA: BubbleLiquid = { mu: 0, sigma: 0, rho: 0 };
@@ -313,7 +314,7 @@ export function stepBubbleMotions(
   const rimR = sp[5], cx0 = sp[6], cy0 = sp[7];
   const breath = sp[8];
   const pMu = sp[9], pSigma = sp[10], pRho = sp[11];
-  const ostwald = sp[12], dissolve = sp[13], dish = sp[14];
+  const ostwald = sp[12], dissolve = sp[13], dish = sp[14], wobble = sp[15];
   const v = scratch.vel;
   const u = scratch.strain;
   const hereA = scratch.hereA;
@@ -418,12 +419,42 @@ export function stepBubbleMotions(
     if (!b.venting && Math.sqrt(rx * rx + ry * ry) + b.r >= rimR) {
       b.venting = true;
       b.popR = b.r;
+      b.ventQ = 0;
       events.push({ kind: 'pop', x: b.x, y: b.y, r: b.r });
     }
-    if (b.venting) b.r = Math.sqrt(Math.max(0, b.r * b.r - ((gap * sigma) / (3 * mu)) / (m * m) * dt));
-    if (b.r < 0.3 && b.inject <= 0) {
-      // Emptied by the pop, not melted: what was drawing in goes on arriving (lib/bubbleClose.ts).
-      if (b.venting) host.vented(b, (Math.PI * gap * sigma) / (3 * mu));
+    if (b.venting) {
+      const qS = (Math.PI * gap * sigma) / (3 * mu);
+      let q = qS;
+      if (wobble < 1e-6) {
+        b.r = Math.sqrt(Math.max(0, b.r * b.r - ((gap * sigma) / (3 * mu)) / (m * m) * dt));
+      } else {
+        // The liquid running in starts from rest and has weight, so its speed climbs
+        // toward qS as 1 − exp(−t/τ) with τ = k·ρ·b²/(12μ) (PLAN 38h-16bc). Solved
+        // exactly over dt so a frame longer than τ never overshoots or grows the pocket.
+        const tau = (wobble * lq.rho * gap * gap) / (12 * mu);
+        const q0 = b.ventQ ?? 0;
+        const x = dt / tau;
+        let e1: number, rem: number;
+        if (x < 1e-3) {
+          const x2 = x * x;
+          rem = x2 * (0.5 - x * (1 / 6 - x / 24));
+          e1 = x - rem;
+        } else {
+          e1 = 1 - Math.exp(-x);
+          rem = x - e1;
+        }
+        const dA = tau * (q0 * e1 + qS * rem);
+        q = q0 + (qS - q0) * e1;
+        b.r = Math.sqrt(Math.max(0, b.r * b.r - dA / (Math.PI * m * m)));
+      }
+      b.ventQ = q;
+      if (b.r < 0.3 && b.inject <= 0) {
+        // Emptied by the pop, not melted: what was drawing in goes on arriving (lib/bubbleClose.ts).
+        host.vented(b, q);
+        bs.splice(i, 1);
+        continue;
+      }
+    } else if (b.r < 0.3 && b.inject <= 0) {
       bs.splice(i, 1);
       continue;
     }
@@ -515,6 +546,13 @@ export function stepBubbleMerges(
         continue;
       }
       const wa = a.r * a.r, wc = c.r * c.r;
+      if (a.venting || c.venting) {
+        // The liquid outside has weight, so what runs in toward the pair is what ran in
+        // toward each, and the pile it leaves stands over both (PLAN 38h-16bc).
+        const pa = a.venting ? a.popR ?? a.r : a.r, pc = c.venting ? c.popR ?? c.r : c.r;
+        a.ventQ = (a.venting ? a.ventQ ?? 0 : 0) + (c.venting ? c.ventQ ?? 0 : 0);
+        a.popR = Math.sqrt(pa * pa + pc * pc);
+      }
       // Merged into the one on the straw, it stays on the straw.
       let pin: Bubble | null = null;
       for (let k = 0; k < held.length; k++) {
@@ -533,6 +571,7 @@ export function stepBubbleMerges(
       a.film = (a.film * wa + c.film * wc) / (wa + wc);
       a.venting = a.venting || c.venting;
       if (c.straw) host.adoptStraw(a, c);
+      if (a.co2 || c.co2) a.co2 = ((a.co2 ?? 0) * wa + (c.co2 ?? 0) * wc) / (wa + wc);
       a.age = Math.min(a.age, c.age);
       a.sx = ex * s;
       a.sy = ey * s;
