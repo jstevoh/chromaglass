@@ -223,14 +223,17 @@ const CLAP_PRESS: SceneMapping = { ...onHit('snareHit', 'areaPress', 0.6, 0.12),
   each time. The snare because the kick is taken on all of them (the pulse,
   the bloom, a dial), so the bar has two hands that do two different things.
 
-  Each blows its own way. Comet River's is a short firm gust across the
-  stream. Aurora Borealis's is a slow sigh, a third of that drag and half as long again,
-  what stirs a curtain. Solar Flare's blows outward (a depth below nothing)
-  from half way out to the rim, so its plumes are thrown off the core and not
-  back into it. Splodascope's is a narrow straw, small against its drops, which
+  Each has its own breath. Comet River's is a short firm gust across the
+  stream. Aurora Borealis's is a slow sigh, a third of that drag and half as
+  long again, what stirs a curtain. Solar Flare's is the hardest, a gust at the
+  plumes. Splodascope's is a narrow straw, small against its drops, which
   scoots a few of them past the rest. Each rides Sound Drive as every hand of
   the music's does, and none is past 0.6 of a depth, the most a cord no other
-  look has may have (`npm run desk`).
+  look has may have (`npm run desk`). Solar Flare's blew outward at first, a
+  depth of -0.6, and that bar said no: a fade from Comet River's takes the
+  straw from half full one way to more than half the other in a second, 0.055
+  of a depth a tick against 0.03, which is a hand jumping. So a look's straw
+  blows in, and outward is there for whoever turns the depth below nothing.
 */
 const puff = (depth: number, release: number, size: number): SceneMapping =>
   ({ ...onHit('snareHit', 'areaBlow', depth, release), attack: PRESS_ATTACK_S, size, masters: ['audioImpact'], role: 'blow' });
@@ -353,7 +356,7 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   galaxy: { add: [CLAP_PRESS] },
   comet: { add: [puff(0.5, 0.25, 1)] },
   'aurora-borealis': { add: [puff(0.4, 0.5, 1)] },
-  'solar-flare': { add: [puff(-0.6, 0.2, 1)] },
+  'solar-flare': { add: [puff(0.6, 0.2, 1)] },
   splodascope: { add: [puff(0.5, 0.2, 0.6)] },
   /*
     Saffron Lace on the beat (59-38c). The owner's note on it in the rating round of 2026-12-23

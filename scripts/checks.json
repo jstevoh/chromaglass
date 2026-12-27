@@ -292,6 +292,17 @@
       ]
     },
     {
+      "name": "A puff of air on the snare, and at no other time",
+      "shard": "logic",
+      "run": "npm run airbeat -- --node",
+      "why": [
+        "PLAN 57-20: every built-in look's Blow cord on the real hands. One puff a",
+        "snare, none in silence, on the kick or with Sound Drive at nothing; it stays",
+        "where it landed and blows one way until it dies, and the next comes from",
+        "somewhere else. The lab half, the same air on the solver, is on the plate shard."
+      ]
+    },
+    {
       "name": "The music's hands as cords",
       "shard": "logic",
       "run": "npm run musiccords",
@@ -6817,6 +6828,18 @@
         "on one pool changes the dye, the flow and the heat there 5x what it",
         "changes outside; two areas on two bands each answer their own; and the",
         "rebuilt looks' pours light a place per area where the middle lit one."
+      ]
+    },
+    {
+      "name": "A puff on the snare drags the liquid under it and not the picture",
+      "shard": "plate",
+      "run": "npm run airbeat",
+      "timeout": 8,
+      "why": [
+        "PLAN 57-20: a snare's air, as the look's own cord lays it, on the real solver",
+        "beside the same plate with none. The liquid under the straw and the colour in",
+        "its lee go the way it blows; across the dish and over the plate as a whole",
+        "nothing goes anywhere; it stops when the air does; no colour is lost."
       ]
     },
     {

@@ -138,9 +138,11 @@ if (!process.argv.includes('--node')) {
   const { openLab } = await import('./lab.mjs');
   const { page, close } = await openLab();
   try {
+    // Comet River's as it ships, and Solar Flare's turned to blow outward (a depth below nothing).
     for (const id of ['comet', 'solar-flare']) {
-      const air = played.get(id).hits[0];
-      const on = air.filter(Boolean).length, a = air[0];
+      const { look, cord } = straws.find(s => s.look.id === id), air = (id === 'comet' ? played.get(id) : play({ ...cord, depth: -cord.depth }, look, { hits: 1 })).hits[0];
+      const on = air.filter(Boolean).length, a = air[0], out = (a.x - L / 2) * a.dx + (a.y - L / 2) * a.dy;
+      check(`${id}: the straw blows ${id === 'comet' ? 'in' : 'out, its depth turned below nothing'}`, id === 'comet' ? out < 0 : out > 0);
       const m = await page.evaluate(async ({ id, air, on, L }) => {
         const look = lab.look(id).settings, DT = look.globalSpeed * 0.2;
         const over = { thinGap: 1, gapThickness: look.gapThickness ?? 0.45, dt: DT, advection: look.advection };
