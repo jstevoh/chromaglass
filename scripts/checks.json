@@ -3960,7 +3960,7 @@
     {
       "name": "A clock that runs slow is in the numbers the look guard compares",
       "shard": "logic",
-      "run": "npm run digestclocks -- --owed=moire,cut,motor,wander,shutters,lamps,rack,beat,flow",
+      "run": "npm run digestclocks",
       "why": [
         "PLAN 46-0c-g: the frame's real hand-off (src/engine/frame/present.ts) run for ten frames with no",
         "GPU, then again with one of the stage's clocks three percent slow, and the app's look guard asked",

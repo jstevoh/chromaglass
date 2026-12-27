@@ -200,6 +200,10 @@ export function makePresent(refs: PresentRefs) {
     // mask stands), drawn on the GPU (14ab-6). Off, the shader is told 0.
     const beadMask = (currentSettings.beads ?? 0) > 0 ? beadsRef.current.moved() : null;
 
+    const beatPhase = beatClockRef.current?.period > 0
+      ? (((time * 1000 - beatClockRef.current.nextBeat) / beatClockRef.current.period) % 1.0 + 1.0) % 1.0
+      : 0;
+
     // ── The frame, handed to whatever draws it ────────────
     // The renderer reads the show's state through `view` and nothing
     // else, which is what lets a second one take the same call
@@ -260,8 +264,20 @@ export function makePresent(refs: PresentRefs) {
         rockY: rockRef.current.y,
         lampX: lampRef.current.x,
         lampY: lampRef.current.y,
+        // The show's own seconds, the stage clocks (copied as strings so later
+        // frames cannot rewrite an earlier digest), the beat's phase and the
+        // closeup's cell slide (PLAN 46-0c-g).
+        seconds: wanderClockRef.current,
         gel: clocks.gel,
+        moire: clocks.moire,
+        cut: clocks.cut,
+        lumia: clocks.lumia,
+        shutters: clocks.shutters.join(','),
+        lamps: clocks.lamps.join(','),
+        rack: clocks.rack.share.join(','),
         kaleido: kaleidoPhaseRef.current,
+        beatPhase,
+        flowRate,
         filmLevel: filmLevelRef.current,
         filmGain: filmGainRef.current,
         flashGain: flashGainRef.current,
@@ -324,9 +340,7 @@ export function makePresent(refs: PresentRefs) {
       audio: {
         pitchClass: audioDataRef.current?.features?.pitchClass ?? 0,
         brightness: audioDataRef.current?.features?.brightness ?? 0,
-        beatPhase: beatClockRef.current?.period > 0
-            ? (((time * 1000 - beatClockRef.current.nextBeat) / beatClockRef.current.period) % 1.0 + 1.0) % 1.0
-            : 0,
+        beatPhase,
         // How far the beat may turn and breathe the frame (Frame Sway, lib/plateRock.ts).
         beatSway: roomSway(currentSettings),
       },
