@@ -25,6 +25,7 @@ import { plateLook } from '../presetPlate';
 import { layLavaLamp, layOilShare, layFoamCells } from '../lib/oilLay';
 import { WindField } from './windField';
 import { paintWind } from './paintLay';
+import { layGalaxy } from './galaxyLay';
 import { Brushwork } from './brushwork';
 import { plateAreas, areaFamily, OWN_SEED_AREAS, type PlateArea } from '../lib/plateAreas';
 import { magnetDepth } from '../lib/magnetSize';
@@ -365,13 +366,13 @@ export class FluidSimulation {
   /** A Blow's wind on a thin gap this step, as the air's stress on the surface (lib/breath.ts), made at the first breath. */
   private breath: Float32Array | null = null;
   private breathLaid = false;
-  /** A remote hand's breath, held between messages (lib/breath.ts). */
   /** Gusts and what is planted in them (windField.ts), made when a look or a hand first asks for wind. */
   private windy: WindField | null = null;
   private planted = '';
   /** Fresh strokes as it plays (brushwork.ts), of the dyes the look was laid with. */
   private painter: Brushwork | null = null;
   private paints: { col: (i: number) => { r: number; g: number; b: number }; count: number } | null = null;
+  /** A remote hand's breath, held between messages (lib/breath.ts). */
   private readonly held: HeldBreath = { x: 0, y: 0, r: 0, dx: 0, dy: 0, share: 0, left: 0 };
   /** Whether the last blowWind blew as air on the film (PLAN 15g) rather than by the carries: `npm run tools` counts it. */
   lastBlowAired = false;
@@ -1127,41 +1128,7 @@ export class FluidSimulation {
         this.laidMass += this.seeds.layPainted(n => paintWind(n, this.owed.rand, col), this.gpu, S, this.dishArea);
         break;
 
-      case 'galaxy': {
-        // Gold core (28i-7) + two-arm spiral so the outer cosmos stays dark (PLAN 28i-2).
-        this.splatBlob(cx, cy, 4.2, 3.8, ...named(1.0, 0.8, 0.45, 0));
-        this.splatBlob(cx, cy, 8.5, 1.8, ...named(0.5, 0.25, 0.85, 1));
-        // Two logarithmic spiral arms
-        for (let arm = 0; arm < 2; arm++) {
-          const offset = arm * Math.PI;
-          const c = col(arm);
-          for (let t = 0.3; t < 4.6; t += 0.09) {
-            const r = (2.5 + t * 6.8) * k;
-            const theta = t * 1.3 + offset;
-            const x = cx + r * Math.cos(theta), y = cy + r * Math.sin(theta);
-            const bright = Math.max(0.12, 1.0 - t / 5.2);
-            this.splatBlob(x, y, 1.4 + bright * 1.9, bright * 2.1, c.r, c.g, c.b);
-          }
-        }
-        // Scattered stars
-        for (let i = 0; i < 36; i++) {
-          const a = this.rng.angle(), d = (3 + this.rng.float() * 40) * k;
-          const c = this.rng.float() < 0.25 ? { r: 1, g: 1, b: 1 } : col(this.rng.int(4));
-          this.splatBlob(cx + Math.cos(a) * d, cy + Math.sin(a) * d,
-            0.5 + this.rng.float() * 0.7, 0.35 + this.rng.float() * 0.85, c.r, c.g, c.b);
-        }
-        // Angular velocity for swirl
-        for (let j = 2; j < S - 2; j += 2) {
-          for (let i = 2; i < S - 2; i += 2) {
-            const dx = i - cx, dy = j - cy;
-            const dist = Math.sqrt(dx * dx + dy * dy);
-            if (dist < 2 * k || dist > 55 * k) continue;
-            const spd = 0.14 / (1 + (dist / k) * 0.025);
-            this.addVelocity(i, j, -dy / dist * spd, dx / dist * spd);
-          }
-        }
-        break;
-      }
+      case 'galaxy': layGalaxy(this, S, k, col, named); break;
 
       case 'fillmore-wash': {
         // The second projector: a soft green and purple wash with a cobalt
