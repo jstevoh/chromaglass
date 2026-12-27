@@ -26,10 +26,9 @@
  * last digit, so nothing is made or lost.
  *
  * Shortcuts, named: a lobed outline is taken at each angle as a circle of the
- * radius it has there; two bubbles that touch each hide a whole disc, so the
- * sum is held at one where it is read; and the bubble's own light keeps the
- * narrower lamp it was landed with (LAMP_HALF_ANGLE, PLAN 38h-16ar), which moves
- * where in the bubble its light is and not how much of it there is.
+ * radius it has there; and two bubbles that touch each hide a whole disc, so the
+ * sum is held at one where it is read. The bubble's own light is landed through
+ * this same lamp (bubbleCaustic.ts, PLAN 38h-16ar).
  *
  * It has no pow and no division that can meet a nothing: a GPU may make not-a-number of
  * either (38h-16bn), and these are added up over the plate.
@@ -48,7 +47,7 @@ struct Params {
   throwUv: f32,
   na: f32,
   texel: f32,
-  lampUv: f32,
+  spare: f32,
   sectors: u32,
   rings: u32,
   pad: vec2u,

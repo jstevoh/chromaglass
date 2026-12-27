@@ -10651,8 +10651,8 @@
         "PLAN 38h-16ap (scripts/bubblecaustic.mjs). Bubble Glow and Projector Focus draw",
         "where a bubble's bent light lands. A glow that is simply too bright looks better",
         "than a right one, so the pass's own target is counted in eleven circles round each",
-        "of three bubbles and held to a trace that shares no code with it: 0.001 of the",
-        "light off on the real lens (bar 0.01), 0.006 past real (bar 0.02), where the lens",
+        "of three bubbles and held to a trace that shares no code with it: 0.002 of the",
+        "light off on the real lens (bar 0.01), 0.009 past real (bar 0.02), where the lens",
         "focused the other way or dead on the bubble reads 0.022 and more. Then the picture:",
         "nothing changes at 0, the ring lifts at a half, the dye outside brightens at 1, and",
         "racking the focus changes a bubble. On main the pass is missing and six of its lines",
@@ -10691,9 +10691,10 @@
         "came through it. The film is now read from the ring of liquid round the bubble by",
         "Poisson's rule, and each side of the film must have the density that rule gives (bar",
         "0.03, where the flat mean misses by 0.36), with no seam across it (bar 0.02). And with",
-        "Bubble Glow up a ball smaller than the gap went black: its middle must keep half the",
-        "light it has with the dials at 0 (0.11 and 0.17 before, 0.79 and 0.71 now).",
-        "About 60 s on SwiftShader."
+        "Bubble Glow up a ball smaller than the gap went black. How much of its light its middle",
+        "should keep is traced through the lens (scripts/bubbletrace.mjs, shared with bubblespecks):",
+        "0.38 at 0.4 mm and 0.18 at 0.6, and the plate must keep four fifths of that, the owner's",
+        "choice of 2026-12-26 (0.45 and 0.21 now). About 60 s on SwiftShader."
       ]
     },
     {
@@ -10807,6 +10808,24 @@
         "before, 0.60 to 0.64 traced, 0.47 to 0.63 now), the liquid beside each within 0.08, and all",
         "that the bubbles hide must be their own area. With both dials at 0 no byte moves.",
         "About 75 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "A bubble over two dyes shows the colors a ray trace says, and a wide one's light falls off to its rim",
+      "shard": "lab53",
+      "run": "npm run bubbledyes",
+      "minutes": 3,
+      "timeout": 12,
+      "why": [
+        "PLAN 38h-16cw, 38h-16ar (scripts/bubbledyes.mjs). A small bubble bends its light sideways by",
+        "more than its own width, and the plate tinted it with dye read 1.4 mm out from its rim, so over",
+        "two dyes it broke into gray and lilac wedges. Its light was also blurred by a lamp eleven times",
+        "narrower than the one the rest of the plate is lit by, which left an orange dot in the smallest",
+        "and a hard white coin in the wide ones. Rays traced here through the lens and the bubble say what",
+        "is right: ten balls within 10 levels of 255 of the traced colors and 14 over their worst sixth",
+        "(24 to 35 off before, 4 to 7 now), and three flat bubbles' light a tenth of the radius at a",
+        "time (0.92 of the lamp in the middle of a 2.4 mm one before, 0.37 traced, 0.38 now).",
+        "The controls put the old faults back, together and apart."
       ]
     },
     {

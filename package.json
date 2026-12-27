@@ -705,6 +705,7 @@
     "bubbleoldplate": "node scripts/bubbleoldplate.mjs",
     "glowtimed": "npm run build && PW_WEBGPU=1 node scripts/glowtimed.mjs",
     "bubblespecks": "node scripts/bubblespecks.mjs",
+    "bubbledyes": "node scripts/bubbledyes.mjs",
     "bubblewindow": "node scripts/bubblewindow.mjs",
     "bubblerimdye": "node scripts/bubblerimdye.mjs",
     "bubblelook": "node scripts/bubblelook.mjs",
