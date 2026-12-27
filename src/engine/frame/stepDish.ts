@@ -87,8 +87,11 @@ export function makeStepDish(refs: StepRefs) {
         grid's tempo for when the grid is unsure (27f-2). Before that it is
         told the passage the song is in, once a frame: how far to lean, how
         tight to wind a build, and a drop's throw (57-30, lib/rockStyles.ts).
+        And whether the picture itself moves with the hand, which keeps the
+        drop to one throw (57-30p): asked of the room's sway like every other
+        reader, never of the bare dial.
       */
-      if (R > 0 && simStep === 0) hearRock(rock, songShapeRef.current.now, barGridRef.current.now, currentSettings.rockStyle);
+      if (R > 0 && simStep === 0) hearRock(rock, songShapeRef.current.now, barGridRef.current.now, currentSettings.rockStyle, roomSway(currentSettings) > 0);
       if (R > 0 && kickStep) kickRock(rock, bass01, accent, barGridRef.current.weighAt(accentAt), barGridRef.current.now.period);
       // The rhythm plate: on a kick the projectionist presses the top
       // glass and the dye spreads out in a ring, then relaxes back.
