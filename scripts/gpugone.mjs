@@ -3,7 +3,7 @@
  * What a performer reads while the GPU is gone (PLAN 55-20a, 55-20b, 55-20h).
  *
  *   npm run gpugone                                (builds dist/ first)
- *   npm run gpugone -- --owed=count,over,retry,reload   # what main runs until they are built
+ *   npm run gpugone -- --owed=count,over,retry,reload   # what main ran until they were built (2026-12-26)
  *
  * A show whose GPU drops out asks for it again for about two and a half minutes
  * (`RECOVERY_TRIES`, engine/start.ts) and then puts up "The GPU stopped" with
@@ -31,6 +31,9 @@
  *           in storage knows the load before this one drew. Read twice: a GPU
  *           request that never answers (it is given up after 10 s, gpu/device.ts)
  *           and one refused at once, which is what Chrome does after a crash.
+ *           And once more with the same log a day older: that is not a show
+ *           coming back but a browser whose GPU was switched off since, and
+ *           what it needs is the first-run page, with "How to turn it on".
  *
  * The app is the built one, on software WebGPU, so this runs on a machine with
  * no GPU. `navigator.gpu.requestAdapter` is wrapped before the page's own code
@@ -292,8 +295,21 @@ async function readReload() {
     again(page, 'silent'),
     tab.goto(url).then(() => watch(tab, 8)),
   ]);
+  // The same log a day older: a machine that drew yesterday and has no GPU to give today.
+  const aged = structuredClone(state);
+  for (const o of aged.origins) for (const x of o.localStorage) {
+    if (x.name !== 'chromaglass-crashlog') continue;
+    const day = 24 * 3600_000;
+    x.value = JSON.stringify(JSON.parse(x.value).map((e) => ({ ...e, t: e.t - day, ...(e.lastT ? { lastT: e.lastT - day } : {}) })));
+  }
+  const later = await browser.newContext({ viewport: VIEW, storageState: aged });
+  await switchable(later, 'refused');
+  const next = await later.newPage();
+  await next.goto(url);
+  const yesterday = (await watch(next, 30, (s) => s.firstRun !== null || s.stopped !== null || s.caption !== null)).at(-1);
+  await later.close();
   await other.close(); await context.close();
-  return { silent, refused, drew };
+  return { silent, refused, drew, yesterday };
 }
 
 /** A machine that never drew. */
@@ -397,6 +413,9 @@ check('control: the storage a reload is judged on holds a load that drew and los
   const silent = read(reload.silent), refused = read(reload.refused);
   owedCheck('reload', 'a reload onto a GPU that is still away is not told about browsers, and gets the mid-show page or a time (55-20b)', silent.ok && refused.ok,
     `GPU silent: ${silent.says}; GPU refused: ${refused.says}`);
+  const y = reload.yesterday;
+  check('and a machine that drew yesterday and has no GPU today is told how to turn it on, not that its show dropped out', y.firstRun !== null && y.stopped === null && y.caption === null,
+    `${cut(y.firstRun ?? y.stopped ?? y.caption)} at ${y.t.toFixed(1)} s`);
 }
 
 const bad = checks.filter((ok) => !ok).length;

@@ -25,7 +25,7 @@ type FrameWindow = { __chromaglassFrame?: (ts?: number) => void };
 /** React's side of the plate's device: the "needs WebGPU" screen, the "rebuilding" caption, and the epoch that runs the mount's effect again. */
 export interface DeviceState {
   setFailure: (failure: GpuFailure | null) => void;
-  setLost: (lost: boolean) => void;
+  setLost: (lost: boolean, leftMs?: number) => void;
   setEpoch: (next: (n: number) => number) => void;
 }
 
@@ -40,7 +40,7 @@ export function hearDevice({ setFailure, setLost, setEpoch }: DeviceState): Tell
   return (word) => {
     switch (word.type) {
       case 'failure': setFailure(word.failure); return;
-      case 'lost': setLost(word.lost); return;
+      case 'lost': setLost(word.lost, word.leftMs); return;
       case 'rebuild': setEpoch((n) => n + 1); return;
     }
   };

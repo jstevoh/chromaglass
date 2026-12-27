@@ -27,6 +27,7 @@ import { SlideTray, TapeReels } from '../ui/Playful';
 import { LookPicture } from '../ui/LookChip';
 import { PhoneStatusStrip } from './PhoneStatusStrip';
 import { startHintsWanted } from '../../lib/startHints';
+import { useGpuStopped } from '../NeedsWebGpu';
 import { buildStageStatus, stageStatusEqual, type StageStatus } from '../desk/stageMode';
 
 /**
@@ -184,6 +185,7 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
   /** The name field, while a save is being named; null when it is not. */
   const [saveName, setSaveName] = useState<string | null>(null);
   const [hintsWanted] = useState(startHintsWanted);
+  const gpuStopped = useGpuStopped();
 
   /*
     The tray's pick is the app's hand as Play opens and whenever it changes:
@@ -400,7 +402,7 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
   });
   const deskBrightness = Math.max(0.25, Math.min(1, s.deskBrightness ?? 1));
   const chromeFilter = deskBrightness < 0.999 ? `brightness(${deskBrightness})` : undefined;
-  const showHint = !sheet && !touched && picked === 'dropper' && hintsWanted && accountShows.length === 0;
+  const showHint = !sheet && !touched && picked === 'dropper' && hintsWanted && !gpuStopped && accountShows.length === 0;
 
   return (
     <div

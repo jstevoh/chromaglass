@@ -151,6 +151,21 @@ export function engineLabel({ grid, dpr, post, stage }: { grid: number; dpr: num
  */
 export const RECOVERY_TRIES = 9;
 
+/** How long the recovery ladder waits after failed ask `tries` (0-indexed). */
+export const recoveryWaitMs = (tries: number): number => Math.min(30_000, 1000 * 2 ** tries);
+
+/**
+ * Total wait left on the recovery ladder starting at ask `tries` (inclusive),
+ * before the show stops retrying and puts up "The GPU stopped". Worked out from
+ * `RECOVERY_TRIES` and `recoveryWaitMs` so widening the ladder (PLAN 54r-4f)
+ * updates the countdown without a second copy of the list.
+ */
+export function recoveryRemainingMs(tries: number): number {
+  let total = 0;
+  for (let i = Math.max(0, tries); i < RECOVERY_TRIES; i++) total += recoveryWaitMs(i);
+  return total;
+}
+
 /** Consecutive frames that throw before the stage is rebuilt (about 1.5 s at 60 fps). */
 export const SELF_HEAL_FRAMES = 90;
 
