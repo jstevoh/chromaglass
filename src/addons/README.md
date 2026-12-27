@@ -5,8 +5,14 @@ gestures; it never draws, and it cannot crash, slow or reach outside a show (PLA
 script may do is written for its maker in [docs/addons.md](../../docs/addons.md); this is how the
 wall is built.
 
-**Nothing turns one on yet.** There is no file format and no panel (61c-2), and the set of scripts
-that attack it (61c-5) comes before any add-on ships.
+**Nothing turns one on yet.** There is no file format and no panel (61c-2). The set of scripts that
+attack it (61c-5, done) comes before any add-on ships: it found two holes and closed both. A fault
+with a name or message an attacker sized, or thrown as a bare string, was copied whole out of the
+engine before it was cut short — host work past the tick deadline, and a script that rewrote
+`String.prototype.slice` could steer what was reported; now the fault is read inside the engine with
+the language as it was, so at most 200 characters ever cross back. And a worker that answered a
+holey array (`new Array(100)` with nothing set) slipped past the "every one is text" check, because
+`every` walks only the indices an array has; the list is spread before it is walked, so a hole counts.
 
 ## Four walls, each for when the one before it fails
 
