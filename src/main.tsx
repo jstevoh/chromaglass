@@ -40,7 +40,7 @@ const params = new URLSearchParams(window.location.search);
 // A TV at home (PLAN 12-tv): `/tv` on the laptop's show server plays the
 // show's picture as video, with no visualizer and no GPU of its own.
 const tv = /^\/tv\/?$/.test(appPath());
-const show = !params.has('remote') && !params.has('cast') && !params.has('tvlink') && !params.has('guest') && !params.has('signInFor') && !tv;
+const show = !params.has('remote') && !params.has('cast') && !params.has('tvlink') && !params.has('tvear') && !params.has('guest') && !params.has('signInFor') && !tv;
 // The intro `index.html` painted, listened to from here on: a key or a press
 // on it takes it away, and the plate's first frame does (lib/intro.ts).
 installIntro(show);
@@ -62,6 +62,10 @@ const Root = tv
     // (PLAN.md 12-tv-signin). Its own sign-in, no engine.
     : params.has('tvlink')
       ? lazy(() => import('./components/phone/TvLink'))
+      // The phone app's TV-ear page: listens for a TV on the home Wi-Fi and
+      // sends eight numbers describing the sound thirty times a second. No engine.
+      : params.has('tvear')
+        ? lazy(() => import('./components/phone/PhoneTvEar'))
       // What the Mac app's sign-in tab passes through on its way to Google or
       // Apple (PLAN.md 23.17f-4). The name is HOSTED_SIGN_IN_PARAM's, spelled out
       // so the first look at the address pulls no sign-in code in.

@@ -158,6 +158,8 @@ declare global {
     __cgOpenExternal?: (url: string) => void;
     /** Stands in for the phone apps' camera: the text a scanned code says, or null for a cancel (`lib/appLink.ts`, `scanLaptopCode`; `npm run controller`, part scan). No grid. */
     __cgScan?: () => Promise<string | null>;
+    /** Stands in for the native `TvNear` plugin on the TV-ear page (`lib/tvNear.ts`, `components/phone/PhoneTvEar.tsx`). Also shows the entry outside the phone app. No grid. */
+    __tvNear?: import('./tvNear').TvNearPlugin;
 
     // ── Elsewhere (the file and its gate on each line; no solver grid unless noted) ──
 

@@ -201,6 +201,7 @@ ChromaGlass draws the plate with WebGPU. It runs in Chrome or Edge on a desktop,
 - **Safari:** Update to macOS / iOS 26+, or turn on WebGPU under **Develop → Feature Flags**.
 - **Firefox:** Update to the current Windows release with hardware acceleration enabled.
 - **Phone / tablet without WebGPU:** Choose **Be the laptop's remote** on the Needs WebGPU screen to control a show running on your Mac or laptop over Wi-Fi.
+- **TV ear (phone apps):** Inside the iPhone or Android app, open **More → Listen for a TV** to connect directly over your home Wi-Fi to ChromaGlass on a TV announcing `_chromaglass-tv._tcp`. The microphone stays on the phone; it sends eight numbers thirty times a second and lets you pick the look, toggle **New look each song** (when more than one look is open), set **Song info**, and adjust **Lamp** (40–100). Playing the liquid by hand stays on the Mac app.
 
 ## DAW bridge (Home and Pro)
 

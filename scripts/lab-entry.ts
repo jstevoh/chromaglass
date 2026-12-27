@@ -569,6 +569,16 @@ const api = {
     }
     if (wait) await l.solver['device'].queue.onSubmittedWorkDone();
   },
+  /** A whirl laid into the flow with the next flush, middle at (x, y) and falling off over `width`, in plate units; its edge runs `speed` cells a second, anticlockwise when positive. */
+  whirl(x: number, y: number, width: number, speed: number) {
+    const { velAdd, L } = lab!;
+    for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) {
+      const dx = (i + 0.5) / L - x, dy = (j + 0.5) / L - y;
+      // r·exp(−r²/2w²) is most at r = w, where it is w/√e.
+      const g = speed * Math.sqrt(Math.E) / width * Math.exp(-(dx * dx + dy * dy) / (2 * width * width)), o = (i + j * L) * 4;
+      velAdd[o] -= g * dy; velAdd[o + 1] += g * dx;
+    }
+  },
   addPhase(x: number, y: number, r: number, a: number) { lab!.solver.addPhase(x, y, r, a); },
   /**
    * A colour drop as the app's sim queues it on a thin gap (PLAN 18c-2,

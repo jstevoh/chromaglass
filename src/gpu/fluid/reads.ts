@@ -584,6 +584,7 @@ export class FluidReads extends FluidInputs {
     h.speed = f[2] / (this.N * Math.max(this.carrySeconds[ring.landed % 4], 1e-6));
     // The pairs the landed step's fastest face needed, held as a peak that fades (PLAN 47p-7c-2w-d): what the next steps encode.
     const need = Math.max(0, Math.ceil((Math.ceil(f[2] / CARRY_COURANT) - 1) / 2));
+    this.substepsAsked = Math.max(1, Math.ceil(f[2] / CARRY_COURANT));
     this.pairsPeak = Math.max(Number.isFinite(need) ? need : this.substepPairs, this.pairsPeak * PAIRS_FADE);
   }
 
@@ -595,6 +596,14 @@ export class FluidReads extends FluidInputs {
     on the next. Off a thin gap nothing lands and the step encodes
     CARRY_PAIRS, as it always did.
   */
+  /**
+   * The substeps the last landed step's fastest face asked for (its Courant
+   * number over CARRY_COURANT), before the cap: what the carries ran, where
+   * `substepsNow` is what the step encoded for them. `npm run stages` prints
+   * the two beside the carries' milliseconds (PLAN 52-13a-8), since a carry
+   * costs its kernel times this.
+   */
+  substepsAsked = 1;
   private pairsPeak = 0;
   protected choosePairs(): void {
     this.pairsNow = this.thinGapLive ? carryPairsFor(this.pairsPeak, (this.capNow - 1) / 2) : CARRY_PAIRS;

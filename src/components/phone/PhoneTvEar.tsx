@@ -1,0 +1,486 @@
+/**
+ * The phone app's TV-ear page (`/?tvear=1`).
+ *
+ * Opened from More → "Listen for a TV" inside the phone apps (or whenever
+ * `window.__tvNear` is installed for checks). Loads no engine and no plate:
+ * `main.tsx` routes `?tvear` here before the show's gate, like `TvLink.tsx`.
+ *
+ * The phone is the TV's ear first: it sends eight numbers thirty times a
+ * second while listening, never a sample of the sound. It may also pick the
+ * look and change the TV's three settings (`songs`, `facts`, `lamp`). It never
+ * touches the liquid and shows no prices, store links, or account controls.
+ */
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Mic, MicOff, Tv } from 'lucide-react';
+import { LIT } from '../ui';
+import { goPlay } from '../../lib/appLink';
+import {
+  TV_NEAR_LAMP_MAX,
+  TV_NEAR_LAMP_MIN,
+  TV_NEAR_LAMP_STEP,
+  TV_NEAR_MESSAGES,
+  TvNearClient,
+  getTvNearPlugin,
+  type TvNearFacts,
+  type TvNearFound,
+  type TvNearNotice,
+  type TvNearSnapshot,
+} from '../../lib/tvNear';
+import {
+  TvEarListenError,
+  startTvEarListening,
+  type TvEarListenErrorCode,
+  type TvEarListener,
+} from '../../lib/tvEarListen';
+import type { TvEarReading } from '../../lib/tvEar.mjs';
+
+const FACTS_OPTIONS: { value: TvNearFacts; label: string }[] = [
+  { value: 0, label: 'Off' },
+  { value: 1, label: 'As a song starts' },
+  { value: 2, label: 'Always' },
+];
+
+const EMPTY_LEVEL: TvEarReading = { level: 0, bass: 0, mid: 0, treble: 0, hit: 0 };
+
+function messageForNotice(notice: TvNearNotice): string {
+  switch (notice) {
+    case 'replaced': return TV_NEAR_MESSAGES.replaced;
+    case 'version': return TV_NEAR_MESSAGES.version;
+    case 'gone': return TV_NEAR_MESSAGES.gone;
+    case null: return '';
+  }
+}
+
+function messageForMicError(code: TvEarListenErrorCode): string {
+  switch (code) {
+    case 'mic-refused': return TV_NEAR_MESSAGES.micRefused;
+    case 'no-mic': return TV_NEAR_MESSAGES.noMic;
+    case 'mic-busy': return TV_NEAR_MESSAGES.micBusy;
+    case 'audio-blocked': return TV_NEAR_MESSAGES.audioBlocked;
+    case 'not-https': return TV_NEAR_MESSAGES.notHttps;
+  }
+}
+
+export default function PhoneTvEar(): React.ReactElement {
+  const clientRef = useRef<TvNearClient | null>(null);
+  const listenerRef = useRef<TvEarListener | null>(null);
+  const listeningRef = useRef(false);
+  // Numbers each Listen start so a slow microphone answer from an earlier
+  // Listen-Stop-Listen sequence stops itself instead of staying open.
+  const genRef = useRef(0);
+  const [pluginMissing, setPluginMissing] = useState(false);
+  const [snap, setSnap] = useState<TvNearSnapshot>({
+    phase: 'idle',
+    tvs: [],
+    linkedTv: null,
+    lastTv: null,
+    lastGood: null,
+    shown: null,
+    notice: null,
+    noneAfterWait: false,
+  });
+  const [listening, setListening] = useState(false);
+  const [micError, setMicError] = useState<TvEarListenErrorCode | null>(null);
+  const [meter, setMeter] = useState<TvEarReading>(EMPTY_LEVEL);
+
+  const stopListening = useCallback(() => {
+    listeningRef.current = false;
+    const active = listenerRef.current;
+    listenerRef.current = null;
+    active?.stop();
+    setListening(false);
+    setMeter(EMPTY_LEVEL);
+    void clientRef.current?.setAwake(false);
+  }, []);
+
+  useEffect(() => {
+    const plugin = getTvNearPlugin();
+    if (!plugin) {
+      setPluginMissing(true);
+      return;
+    }
+    const client = new TvNearClient(plugin);
+    clientRef.current = client;
+    const unsub = client.subscribe((next) => {
+      setSnap(next);
+      if (next.phase !== 'linked' && listeningRef.current) {
+        listeningRef.current = false;
+        const active = listenerRef.current;
+        listenerRef.current = null;
+        active?.stop();
+        setListening(false);
+        setMeter(EMPTY_LEVEL);
+      }
+    });
+    void client.startFinding();
+    return () => {
+      listeningRef.current = false;
+      listenerRef.current?.stop();
+      listenerRef.current = null;
+      unsub();
+      clientRef.current = null;
+      void client.dispose();
+    };
+  }, []);
+
+  const handleToggleListen = () => {
+    const client = clientRef.current;
+    if (!client || snap.phase !== 'linked') return;
+    if (listeningRef.current) {
+      stopListening();
+      return;
+    }
+    setMicError(null);
+    listeningRef.current = true;
+    // Remember which Listen tap started this request so a late answer cannot
+    // overwrite a newer listener handle.
+    const gen = ++genRef.current;
+    setListening(true);
+    void client.setAwake(true);
+
+    // Call startTvEarListening synchronously from the tap so AudioContext is unlocked on iOS.
+    let lastDraw = 0;
+    void startTvEarListening({
+      send: (eightBytes) => {
+        clientRef.current?.sendMeasure(eightBytes);
+      },
+      onMeasure: (reading) => {
+        const now = performance.now();
+        if (now - lastDraw >= 30) {
+          lastDraw = now;
+          setMeter(reading);
+        }
+      },
+      onStateError: (code) => {
+        if (!listeningRef.current) return;
+        stopListening();
+        setMicError(code);
+      },
+    })
+      .then((handle) => {
+        if (gen !== genRef.current || !listeningRef.current || clientRef.current?.snapshot().phase !== 'linked') {
+          handle.stop();
+          return;
+        }
+        listenerRef.current = handle;
+      })
+      .catch((err: unknown) => {
+        if (!listeningRef.current) return;
+        stopListening();
+        const code = err instanceof TvEarListenError ? err.code : 'mic-busy';
+        setMicError(code);
+      });
+  };
+
+  const handleLinkTv = (tv: TvNearFound) => {
+    stopListening();
+    setMicError(null);
+    void clientRef.current?.link(tv);
+  };
+
+  const handleTakeBack = () => {
+    stopListening();
+    setMicError(null);
+    void clientRef.current?.takeBack();
+  };
+
+  const handleUnlink = () => {
+    stopListening();
+    setMicError(null);
+    void clientRef.current?.unlink();
+  };
+
+  const noticeText = micError ? messageForMicError(micError) : messageForNotice(snap.notice);
+  const shown = snap.shown;
+  const linked = snap.phase === 'linked' && shown !== null;
+  const connecting = snap.phase === 'hello';
+
+  return (
+    <div
+      data-cg-tvear=""
+      className="min-h-[100dvh] w-full bg-neutral-950 text-neutral-100 px-4 py-5 flex justify-center"
+      style={{
+        paddingTop: 'max(1.25rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))',
+      }}
+    >
+      <div className="w-full max-w-md flex flex-col gap-5">
+        <header className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (linked || connecting) handleUnlink();
+              else goPlay();
+            }}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-white/15 bg-neutral-900 px-3.5 text-sm text-neutral-200 active:bg-neutral-800"
+          >
+            <ArrowLeft size={16} />
+            <span>{linked || connecting ? 'TVs' : 'Back'}</span>
+          </button>
+          <span className="inline-flex items-center gap-1.5 text-sm font-medium text-neutral-300">
+            <Tv size={16} />
+            <span>TV Ear</span>
+          </span>
+          <div className="w-[72px]" aria-hidden="true" />
+        </header>
+
+        {pluginMissing && (
+          <p
+            data-testid="tv-ear-message"
+            role="alert"
+            className="rounded-xl border border-amber-300/30 bg-amber-300/10 px-4 py-3 text-sm leading-relaxed text-amber-100"
+          >
+            Open ChromaGlass in the phone app to listen for a TV on this Wi-Fi.
+          </p>
+        )}
+
+        {!pluginMissing && noticeText && (
+          <div
+            role="alert"
+            className="rounded-xl border border-amber-300/30 bg-amber-300/10 px-4 py-3 flex flex-col gap-3"
+          >
+            <p data-testid="tv-ear-message" className="text-sm leading-relaxed text-amber-100">
+              {noticeText}
+            </p>
+            {snap.notice === 'replaced' && snap.lastTv && !micError && (
+              <button
+                type="button"
+                data-testid="tv-ear-again"
+                onClick={handleTakeBack}
+                className="min-h-11 w-full rounded-lg bg-neutral-100 px-4 text-sm font-medium text-neutral-950 active:scale-[0.99]"
+              >
+                Take it back
+              </button>
+            )}
+          </div>
+        )}
+
+        {!pluginMissing && snap.phase === 'idle' && (
+          <section className="flex flex-col gap-3">
+            <h1 className="text-xl font-medium tracking-tight">Listen for a TV</h1>
+            <p className="text-sm text-neutral-400">
+              Tap your ChromaGlass TV on this Wi-Fi to send it the beat.
+            </p>
+            {snap.tvs.length > 0 ? (
+              <div className="flex flex-col gap-2">
+                {snap.tvs.map((tv) => (
+                  <button
+                    key={tv.id}
+                    type="button"
+                    data-testid="tv-ear-tv"
+                    onClick={() => handleLinkTv(tv)}
+                    className="flex min-h-14 w-full items-center justify-between rounded-xl border border-white/15 bg-neutral-900 px-4 text-left text-base font-medium text-neutral-100 active:bg-neutral-800"
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <Tv size={18} className="shrink-0 text-neutral-400" />
+                      <span className="truncate">{tv.name}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : snap.noneAfterWait ? (
+              <p
+                data-testid="tv-ear-none"
+                className="rounded-xl border border-white/10 bg-neutral-900/70 px-4 py-4 text-sm leading-relaxed text-neutral-300"
+              >
+                {TV_NEAR_MESSAGES.none}
+              </p>
+            ) : (
+              <p className="rounded-xl border border-white/10 bg-neutral-900/60 px-4 py-4 text-sm text-neutral-400">
+                Looking for ChromaGlass TVs on this Wi-Fi…
+              </p>
+            )}
+          </section>
+        )}
+
+        {!pluginMissing && connecting && snap.linkedTv && (
+          <section className="rounded-2xl border border-white/10 bg-neutral-900/70 px-4 py-6 text-center">
+            <h1 data-testid="tv-ear-name" className="text-xl font-medium text-neutral-100">
+              {snap.linkedTv.name}
+            </h1>
+            <p className="mt-2 text-sm text-neutral-400">Connecting…</p>
+          </section>
+        )}
+
+        {!pluginMissing && linked && snap.linkedTv && shown && (
+          <>
+            <section className="flex flex-col gap-3 rounded-2xl border border-white/12 bg-neutral-900/80 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h1 data-testid="tv-ear-name" className="truncate text-xl font-medium text-neutral-100">
+                  {snap.linkedTv.name}
+                </h1>
+              </div>
+
+              <div className="flex items-stretch gap-3">
+                <button
+                  type="button"
+                  data-testid="tv-ear-listen"
+                  aria-pressed={listening}
+                  onClick={handleToggleListen}
+                  className={`flex min-h-16 flex-1 items-center justify-center gap-2.5 rounded-xl border px-5 text-lg font-semibold transition-colors active:scale-[0.99] ${
+                    listening
+                      ? LIT
+                      : 'border-border bg-elevated text-text-2 active:bg-active'
+                  }`}
+                >
+                  {listening ? <MicOff size={22} /> : <Mic size={22} />}
+                  <span>{listening ? 'Stop' : 'Listen'}</span>
+                </button>
+
+                <div
+                  data-testid="tv-ear-level"
+                  aria-label="Sound level"
+                  aria-valuenow={Math.round(meter.level * 100)}
+                  className="flex w-28 shrink-0 flex-col justify-center gap-1.5 rounded-xl border border-white/10 bg-neutral-950 px-3 py-2"
+                >
+                  <LevelBar label="L" value={meter.level} active={listening} hit={meter.hit > 0.12} />
+                  <LevelBar label="B" value={meter.bass} active={listening} />
+                  <LevelBar label="M" value={meter.mid} active={listening} />
+                  <LevelBar label="T" value={meter.treble} active={listening} />
+                </div>
+              </div>
+
+              <p className="text-xs leading-relaxed text-neutral-400">
+                {TV_NEAR_MESSAGES.privacy}
+              </p>
+              {listening && (
+                <p className="text-xs font-medium text-amber-200/90">
+                  {TV_NEAR_MESSAGES.keepOpen}
+                </p>
+              )}
+            </section>
+
+            <section className="flex flex-col gap-2.5">
+              <div className="text-xs font-medium uppercase tracking-wider text-neutral-500">
+                Looks
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {shown.looks.map((lookName, idx) => {
+                  const selected = idx === shown.look;
+                  return (
+                    <button
+                      key={`${idx}-${lookName}`}
+                      type="button"
+                      data-testid="tv-ear-look"
+                      aria-pressed={selected}
+                      onClick={() => clientRef.current?.setLook(idx)}
+                      className={`min-h-12 rounded-xl border px-3 py-2 text-left text-sm font-medium transition-colors active:scale-[0.98] ${
+                        selected
+                          ? 'border-neutral-100 bg-neutral-100 text-neutral-950'
+                          : 'border-white/12 bg-neutral-900 text-neutral-200 active:bg-neutral-800'
+                      }`}
+                    >
+                      <span className="line-clamp-2">{lookName}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {shown.locked && (
+                <p
+                  data-testid="tv-ear-locked"
+                  className="rounded-xl border border-white/10 bg-neutral-900/70 px-3.5 py-2.5 text-xs leading-relaxed text-neutral-300"
+                >
+                  {TV_NEAR_MESSAGES.locked}
+                </p>
+              )}
+            </section>
+
+            <section className="flex flex-col gap-4 rounded-2xl border border-white/10 bg-neutral-900/60 p-4">
+              {!shown.locked && (
+                <button
+                  type="button"
+                  role="switch"
+                  data-testid="tv-ear-songs"
+                  aria-checked={Boolean(shown.songs)}
+                  onClick={() => clientRef.current?.setSongs(!shown.songs)}
+                  className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border border-white/10 bg-neutral-950/60 px-3.5 text-left text-sm font-medium text-neutral-100 active:bg-neutral-800"
+                >
+                  <span>New look each song</span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                      shown.songs ? 'bg-neutral-100 text-neutral-950' : 'bg-neutral-800 text-neutral-400'
+                    }`}
+                  >
+                    {shown.songs ? 'On' : 'Off'}
+                  </span>
+                </button>
+              )}
+
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-medium uppercase tracking-wider text-neutral-500">
+                  Song info
+                </span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {FACTS_OPTIONS.map((opt) => {
+                    const active = shown.facts === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        data-testid={`tv-ear-facts-${opt.value}`}
+                        aria-pressed={active}
+                        onClick={() => clientRef.current?.setFacts(opt.value)}
+                        className={`min-h-11 rounded-lg border px-2 text-xs font-medium leading-tight transition-colors ${
+                          active
+                            ? 'border-neutral-100 bg-neutral-100 text-neutral-950'
+                            : 'border-white/12 bg-neutral-950/60 text-neutral-300 active:bg-neutral-800'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <label className="flex flex-col gap-2">
+                <span className="flex items-center justify-between text-xs font-medium uppercase tracking-wider text-neutral-500">
+                  <span>Lamp</span>
+                  <span className="font-mono tabular-nums text-neutral-200">{shown.lamp}</span>
+                </span>
+                <input
+                  type="range"
+                  data-testid="tv-ear-lamp"
+                  min={TV_NEAR_LAMP_MIN}
+                  max={TV_NEAR_LAMP_MAX}
+                  step={TV_NEAR_LAMP_STEP}
+                  value={shown.lamp}
+                  onChange={(e) => clientRef.current?.setLamp(Number(e.target.value))}
+                  className="h-11 w-full accent-neutral-100"
+                />
+              </label>
+            </section>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function LevelBar({
+  label,
+  value,
+  active,
+  hit = false,
+}: {
+  label: string;
+  value: number;
+  active: boolean;
+  hit?: boolean;
+}) {
+  const clamped = Math.max(0, Math.min(1, value));
+  return (
+    <div className="flex items-center gap-1.5">
+      <span className="w-3 font-mono text-[10px] text-neutral-500">{label}</span>
+      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-neutral-800">
+        <div
+          className={`h-full rounded-full transition-[width] duration-75 ${
+            hit ? 'bg-amber-300' : active ? 'bg-neutral-100' : 'bg-neutral-600'
+          }`}
+          style={{ width: `${active ? Math.round(clamped * 100) : 0}%` }}
+        />
+      </div>
+    </div>
+  );
+}

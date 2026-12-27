@@ -6,6 +6,7 @@
 
 import type { PingPong } from '../kit';
 import type { SolverSnapshot } from '../solverTypes';
+import type { AirSnapshot } from '../air';
 import type { CoverState } from '../../lib/cover';
 import type { FilmArmsState } from './filmArmsState';
 
@@ -147,6 +148,8 @@ export interface FieldSnapshot extends SolverSnapshot {
   readonly hsP2: GPUBuffer | null;
   /** The solve's faces, the thin flow's state (PLAN 18a-8): without them the restored cells' flow is rebuilt from the faces of the moment before. */
   readonly hsFlow: GPUBuffer | null;
+  /** The kept plate's own bubbles, laid back into the air on restore so standing bubbles do not push again (PLAN 38h-22c). */
+  air?: AirSnapshot | null;
 }
 
 /** Capture live GPU fields onto off-screen textures and buffers owned by this snapshot. */

@@ -52,6 +52,20 @@ export const STAGE_TIMINGS = (() => {
 })();
 
 /**
+ * `?stages=kernels`: time every kernel inside each stage as well (PLAN 52-13a-8).
+ *
+ * The stage timer says "advect dye" is 57 % of a 768² step and cannot say
+ * which of that stage's kernels the time is; this gives each kernel its own
+ * pass, which is several hundred pass boundaries a step where `?stages` adds
+ * forty, so it is a separate word and not what `?stages` means. Read once at
+ * load like the flag above, because the solver sizes its timestamp queries
+ * for it when it is built (`gpu/fluid/kernelPass.ts`).
+ */
+export const KERNEL_TIMINGS = (() => {
+  try { return new URLSearchParams(window.location.search).get('stages') === 'kernels'; } catch { return false; }
+})();
+
+/**
  * `?debug`: the page is being looked at by someone measuring it. The
  * visualizer builds the GPU pass list for the Simulation readout only then
  * (PLAN.md 14ab-17), so the show never makes it. Read once, like `?stages`.

@@ -572,6 +572,7 @@ export class WebGPUFluid extends FluidAirCarry {
 
     // One pass, or one per stage: `stage`, in the core, says which and why.
     this.stageEnc = this.stageTimings ? enc : null;
+    this.kernels?.newStep();
     this.stagePass = this.stageEnc ? null : enc.beginComputePass({ label: 'step', timestampWrites: this.profiler.pass('solver step') });
 
     const none = this.arg8('none', 0, 0, 0, 0);

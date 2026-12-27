@@ -5,6 +5,7 @@
  */
 
 import { Disposer, GpuProfiler, PingPong, PipelineCache, ReadbackRing, bindGroup } from '../kit';
+import { KERNEL_SLOTS, KernelPass } from './kernelPass';
 import { kernel } from '../wgsl/fluid';
 import { STATS_GROUPS } from '../wgsl/stats';
 import { ONE_PASS_N } from '../wgsl/thinCoarse';
@@ -256,6 +257,8 @@ export class FluidCore {
   /** The step's encoder while each stage has its own pass (`stageTimings`), and the pass the stages encode into; null between steps. */
   protected stageEnc: GPUCommandEncoder | null = null;
   protected stagePass: GPUComputePassEncoder | null = null;
+  /** Each kernel of a stage in a pass of its own while `stageTimings` is on (`?stages=kernels`, `kernelPass.ts`); null unless the solver was built for it. */
+  readonly kernels: KernelPass | null;
 
   /**
    * The pass a named stage of `step` encodes into: one pass, or one per stage.
@@ -286,6 +289,7 @@ export class FluidCore {
     const enc = this.stageEnc;
     if (!enc) return this.stagePass!;
     this.stagePass?.end();
+    if (this.kernels) return (this.stagePass = this.kernels.begin(enc, label));
     return (this.stagePass = enc.beginComputePass({ label, timestampWrites: this.profiler.pass(label) }));
   }
   /**
@@ -823,7 +827,7 @@ export class FluidCore {
   */
   protected slicedFresh = false;
 
-  constructor(protected readonly device: GPUDevice, physicalSize: number, logicalSize: number, opts: { float32Filterable: boolean; timestamps?: boolean; skipClear?: boolean; dishMetres?: number }) {
+  constructor(protected readonly device: GPUDevice, physicalSize: number, logicalSize: number, opts: { float32Filterable: boolean; timestamps?: boolean; kernelTimings?: boolean; skipClear?: boolean; dishMetres?: number }) {
     this.N = physicalSize;
     this.L = logicalSize;
     this.dishMetres = dishMetresOf(opts.dishMetres);
@@ -833,7 +837,9 @@ export class FluidCore {
     this.capNow = this.substepCap;
     this.M = Math.max(32, Math.round(physicalSize / 2));
     this.pipelines = PipelineCache.for(device, 'fluid');
-    this.profiler = new GpuProfiler(device, this.disposer, !!opts.timestamps);
+    // A step timed kernel by kernel opens a few hundred passes where the profiler's usual 32 slots hold a step's forty stages (kernelPass.ts).
+    this.profiler = new GpuProfiler(device, this.disposer, !!opts.timestamps, opts.kernelTimings ? KERNEL_SLOTS : undefined);
+    this.kernels = opts.kernelTimings ? new KernelPass(this.profiler) : null;
     // As WebGL: the dye is a 32-bit float where one can be filtered, because
     // it is written several times a step and a half float loses a part in a
     // thousand each time. Velocity stays half.

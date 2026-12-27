@@ -1335,10 +1335,13 @@ export const SEAL_KERNEL_NAMES = ['sealSource', 'hsLiftRelax', 'sealFlow'];
 /*
   And Turbulence's stir on the thin gap (PLAN 18a-25, wgsl/fluid/stir.ts),
   relaxed on hsLiftRelax too: until they are in (stirReady) the thin gap is
-  not stirred, rather than stirred out through its open rim.
+  not stirred, rather than stirred out through its open rim. With it the
+  momentum carry's own solve, which runs only beside the stir (PLAN 62-2f,
+  carryMomentum in cover.ts).
 */
-export const STIR_KERNEL_NAMES = ['stirSource', 'hsLiftRelax', 'stirFlow'];
-export const LIFT_KERNELS = ['hsLiftSource', 'hsLiftRelax', 'hsLiftRelaxOil', 'sealSource', 'sealFlow', 'stirSource', 'stirFlow'];
+const CARRY_CLOSE_NAMES = ['carrySource', 'carryLevel', 'carryTail', 'carryFlow'];
+export const STIR_KERNEL_NAMES = ['stirSource', 'hsLiftRelax', 'stirFlow', ...CARRY_CLOSE_NAMES];
+export const LIFT_KERNELS = ['hsLiftSource', 'hsLiftRelax', 'hsLiftRelaxOil', 'sealSource', 'sealFlow', 'stirSource', 'stirFlow', ...CARRY_CLOSE_NAMES];
 /*
   The oil's own kinematic viscosity, from Oil Thickness (PLAN 38w-31): the
   same log scale as the clear liquid's Thickness, 10^(3t) times water's, so
