@@ -677,10 +677,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let rs = ${capReach('ss')};
   let reach = max(rw, rs);
   // Each law's pull and its weight, each with the same times the edge's normal (x, y) after it.
-  var tw = vec3f(0.0);
-  var ww = vec3f(0.0);
-  var ts = vec3f(0.0);
-  var ws = vec3f(0.0);
+  var tw = vec4f(0.0);
+  var ww = vec4f(0.0);
+  var xy = vec2f(0.0);
+  var ts = vec2f(0.0);
   for (var i = -reach; i <= reach; i++) {
     let c = textureLoad(curve, clampP(p + vec2i(i, 0), S.n), 0);
     let wide = abs(i) <= rw && ofLaw(c.w, ${KIND_WIDE});
@@ -688,13 +688,16 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     let s = select(ss, sw, wide);
     let w = length(c.yz);
     let e = exp(-0.5 * f32(i * i) / (s * s));
-    let t = e * c.x * vec3f(1.0, c.yz / max(w, 1e-12));
-    let u = e * vec3f(w, c.yz);
-    if (wide) { tw += t; ww += u; } else { ts += t; ws += u; }
+    if (!wide) { ts += e * vec2f(c.x, w); continue; }
+    let m = c.yz / max(w, 1e-12);
+    let turns = vec4f(1.0, m, m.x * m.x);
+    tw += e * c.x * turns;
+    ww += e * w * turns;
+    xy += e * vec2f(c.x, w) * m.x * m.y;
   }
-  textureStore(dstWide, p, vec4f(tw, here.w));
-  textureStore(dstBoth, p, vec4f(ww, ts.x));
-  textureStore(dstSlow, p, vec4f(ts.yz, ws.xy));
+  textureStore(dstWide, p, tw);
+  textureStore(dstBoth, p, ww);
+  textureStore(dstSlow, p, vec4f(xy, ts));
   var v = vec3f(0.0);
   let r = ${VOTE_CELLS};
   for (var i = -r; i <= r; i++) {
@@ -706,10 +709,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     let w = length(c.yz);
     v += vec3f(select(0.0, w, thin), w, select(0.0, w, thread || (bead && A.b.w > 0.5)));
   }
-  textureStore(dstVote, p, vec4f(v, ws.z));
+  textureStore(dstVote, p, vec4f(v, here.w));
 }`,
   capFace: `${HEAD}${CAPILLARY}${RIM_HELD}${ON_FACES}
-@group(0) @binding(2) var curve: texture_2d<f32>;
+@group(0) @binding(2) var wideX: texture_2d<f32>;
 @group(0) @binding(3) var bothX: texture_2d<f32>;
 @group(0) @binding(4) var slowX: texture_2d<f32>;
 @group(0) @binding(5) var soft: texture_2d<f32>;
@@ -721,18 +724,14 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 // is kind, which only the capwave check's control reads, to put back the cut the account above capSpread tells).
 // Each source counts by how far its edge faces as this one does: o is (1, this edge's normal), so a source's
 // share is 1 + n.n', two for its own edge and nothing for the one facing it. x is the pull, y the weight.
-fn alongY(slow: bool, p: vec2i, s: f32, n: f32, kind: f32, o: vec3f) -> vec2f {
+fn alongY(slow: bool, p: vec2i, s: f32, n: f32, kind: f32, o: vec4f, oxy: f32) -> vec2f {
   let reach = ${capReach('s')};
   var sum = vec2f(0.0);
   for (var j = -reach; j <= reach; j++) {
     let q = clampP(p + vec2i(0, j), n);
-    let c = textureLoad(curve, q, 0);
-    let b = textureLoad(bothX, q, 0);
-    var t = vec2f(dot(c.xyz, o), dot(b.xyz, o));
-    if (slow) {
-      let l = textureLoad(slowX, q, 0);
-      t = vec2f(dot(vec3f(b.w, l.xy), o), dot(vec3f(l.zw, textureLoad(voteX, q, 0).w), o));
-    }
+    let l = textureLoad(slowX, q, 0);
+    var t = 2.0 * l.zw;
+    if (!slow) { t = vec2f(dot(textureLoad(wideX, q, 0), o), dot(textureLoad(bothX, q, 0), o)) + oxy * l.xy; }
     sum += exp(-0.5 * f32(j * j) / (s * s)) * t;
   }
   return sum;
@@ -741,7 +740,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let n = S.n;
-  let here = textureLoad(curve, p, 0);
+  let here = textureLoad(voteX, p, 0);
   if (here.w <= 0.0) { textureStore(dst, p, vec4f(0.0)); return; }
   let held = rimHeld(p, n);
   let soft0 = textureLoad(soft, clampP(p, n), 0).r;
@@ -751,10 +750,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let none = abs(here.w - ${KIND_NONE}) < 0.01;
   // The way this cell's edge faces, fading to no way at all where it has none (EDGE_LEAST).
   let g = grad(p, n);
-  let o = vec3f(1.0, g / max(length(g), ${EDGE_LEAST}));
+  let m = g / max(length(g), ${EDGE_LEAST});
+  let o = vec4f(1.0 + 0.2 - 0.2 * m.y * m.y, m, 0.2 * (m.y * m.y - m.x * m.x));
+  let oxy = -2.0 * 0.2 * m.x * m.y;
   var t = vec2f(0.0);
-  if (!slow) { t += alongY(false, p, max(A.a.w, 0.05), n, here.w, o); }
-  if (slow || none) { t += alongY(true, p, max(A.b.y, 0.05), n, here.w, o); }
+  if (!slow) { t += alongY(false, p, max(A.a.w, 0.05), n, here.w, o, oxy); }
+  if (slow || none) { t += alongY(true, p, max(A.b.y, 0.05), n, here.w, o, oxy); }
   // P = P' + G[w(2σκ − σκ' − P')]/G[w], leaning by CAP_LEAK toward G[wσκ]/G[w] (the step, above CAP_REACH).
   // Out of every edge's reach, nothing: no face there has a jump in c̃ to carry it.
   let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
