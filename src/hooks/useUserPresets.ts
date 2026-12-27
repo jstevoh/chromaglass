@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import type { VisualizerSettings } from '../types';
 import type { Preset } from '../presets';
 import type { SongRef } from '../lib/songRef';
+import { fileText } from '../lib/strangerFile.ts';
 import {
   UserPreset, downloadText, loadUserPresets, makeUserPreset, parsePresetFile, presetFileName,
   saveUserPresets, serializePreset, isUserPresetId, USER_PRESETS_KEY,
@@ -76,7 +77,7 @@ export function useUserPresets() {
   const exportPreset = useCallback((p: UserPreset) => downloadText(presetFileName(p), serializePreset(p)), []);
 
   const importFile = useCallback(async (file: File): Promise<UserPreset> => {
-    const p = parsePresetFile(await file.text());
+    const p = parsePresetFile(await fileText(file));
     upsert(p);
     return p;
   }, [upsert]);

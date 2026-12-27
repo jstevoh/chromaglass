@@ -472,13 +472,13 @@ export interface ReadyMsg { type: 'ready'; adapter: string; features: string[]; 
 
 /**
  * Each frame, what the page needs to place a pointer on the plate and to
- * draw the desk's overlays: the closeup camera (`MacroShot`), each layer's
- * turn, the back layer's view. With it the page answers `wallToPlate` and
+ * draw the desk's overlays: the closeup camera and the dishes' spread as
+ * drawn (`MacroShot`), each layer's turn, the back layer's view. With it the page answers `wallToPlate` and
  * `drawnRect` itself, at once, as it did. About 150 bytes.
  */
 export interface ShotMsg {
   type: 'shot'; frame: number; at: SenderMs;
-  cx: number; cy: number; zoom: number; whip: number;
+  cx: number; cy: number; zoom: number; whip: number; dishSpread?: number;
   turns: number[]; layer1View: { zoom: number; dx: number; dy: number };
 }
 

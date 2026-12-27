@@ -137,8 +137,19 @@ export function engineLabel({ grid, dpr, post, stage }: { grid: number; dpr: num
  */
 
 // choice to the frame-time governor.
-/** How many times a lost device is asked for again before the screen says it is gone (~2 min of backoff). */
-export const RECOVERY_TRIES = 8;
+/**
+ * How many times a lost device is asked for again before the screen says it is
+ * gone (~2.5 min of backoff: 1, 2, 4, 8, 16, 30, 30, 30, 30 s = 151 s, or
+ * 150 s when both devices died young and the 1 s ask was already spent).
+ *
+ * Chrome refuses an adapter for 120.2 s after two GPU process crashes close
+ * together (measured 2026-12-25, PLAN 54r-4f). Eight tries ended at 121.0 s
+ * (120.0 s after two young losses), dropping the show onto "The GPU stopped"
+ * a fifth of a second before the GPU came back. A ninth 30 s ask clears the
+ * refusal with ~30 s to spare while still reaching that page inside 200 s if
+ * the GPU is gone for good.
+ */
+export const RECOVERY_TRIES = 9;
 
 /** Consecutive frames that throw before the stage is rebuilt (about 1.5 s at 60 fps). */
 export const SELF_HEAL_FRAMES = 90;

@@ -122,14 +122,16 @@ export function startHandoverWriter(bridge: HandoverBridge, deps: WriterDeps): (
  */
 export async function takeHandoverKit(
   bridge: HandoverBridge,
-  importKit: (text: string) => Promise<{ summary: string }>,
+  importKit: (text: string) => Promise<{ summary: string; missed?: string | null }>,
 ): Promise<string | null> {
   if (typeof bridge.handoverKit !== 'function') return null;
   let text: string | null = null;
   try { text = await bridge.handoverKit(); } catch { return null; }
   if (typeof text !== 'string' || text.length === 0) return null;
   try {
-    const { summary } = await importKit(text);
+    const { summary, missed } = await importKit(text);
+    // A song the disk refused (54n-2e) is said here too, where a loss of its fingerprint alone leaves the summary whole.
+    if (missed) console.warn(`[handover] ${missed}`);
     return summary;
   } catch (err) {
     console.warn('[handover] the Electron app\'s show kit did not go in', err);

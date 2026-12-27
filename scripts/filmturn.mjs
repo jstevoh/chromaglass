@@ -137,7 +137,7 @@ async function selftest() {
   const secs = (name) => Number(new RegExp(`${name}:-(\\d+)`).exec(sh)?.[1]);
   const need = (Math.max(secs('CG_MACBUSY_FILM_TURN'), secs('CG_MACBUSY_PRIORITY_TURN')) + secs('CG_MACBUSY_FILM_WAIT') + 120) / 60;
   const step = Number(/The owner's Mac is free of other work\n[^\n]*\n\s*timeout-minutes: (\d+)/.exec(yml)?.[1]);
-  const job = Number(/matrix\.shard\)\) && (\d+) \|\| 25 \}\}/.exec(yml)?.[1]);
+  const job = Number(/matrix\.shard\)[^\n]*\) && (\d+) \|\| 25 \}\}/.exec(yml)?.[1]);
   ok(need <= step && step + 25 <= job && LONG_MIN * 60 < secs('CG_MACBUSY_FILM_WAIT'), `the longest turn (a show job's or a reading's), the longest wait and the last look (${need} min) fit the step (${step}), and the checks after it the job (${job})`);
 
   // End to end: a shard's first step as the runner runs it, seconds after the

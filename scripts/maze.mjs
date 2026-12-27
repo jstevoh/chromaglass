@@ -64,6 +64,7 @@
  * there, most of it the 480 steps at 512²).
  */
 import { openLab } from './lab.mjs';
+import { gridInside } from './mazegrid.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -74,23 +75,19 @@ const check = (name, ok, detail = '') => {
 const { page, close } = await openLab();
 try {
   // The whole phase field at a checkpoint: width, mass, cover, grey share,
-  // and the grid-scale part inside the black (physics.mjs's measure).
-  const read = () => page.evaluate(async () => {
+  // and the grid-scale part inside the black (gridInside in mazegrid.mjs,
+  // which physics.mjs reads too, and proves goes red with the grid put back).
+  const read = async () => ({ ...await page.evaluate(async () => {
     const f = await lab.phase(); const n = f.n, d = f.data;
-    let mass = 0, area = 0, edge = 0, grey = 0, hf = 0, inner = 0;
+    let mass = 0, area = 0, edge = 0, grey = 0;
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
       const v = d[x + y * n]; mass += v; if (v > 0.5) area++; if (v > 0.15 && v < 0.85) grey += v;
       if (x + 1 < n && (v > 0.5) !== (d[x + 1 + y * n] > 0.5)) edge++;
       if (y + 1 < n && (v > 0.5) !== (d[x + (y + 1) * n] > 0.5)) edge++;
-      if (x > 0 && y > 0 && x < n - 1 && y < n - 1 && v > 0.9 && Math.min(d[x + 1 + y * n], d[x - 1 + y * n], d[x + (y + 1) * n], d[x + (y - 1) * n]) > 0.6) {
-        const b = (4 * v + 2 * (d[x + 1 + y * n] + d[x - 1 + y * n] + d[x + (y + 1) * n] + d[x + (y - 1) * n])
-          + d[x + 1 + (y + 1) * n] + d[x - 1 + (y + 1) * n] + d[x + 1 + (y - 1) * n] + d[x - 1 + (y - 1) * n]) / 16;
-        hf += Math.abs(v - b); inner++;
-      }
     }
     if (edge === 0 || area === 0) throw new Error(`nothing on the plate: area ${area}, edge ${edge}`);
-    return { n, mass, width: 2 * area / edge / n, cover: area / (n * n), grey: grey / mass, grid: hf / Math.max(1, inner), sum: Array.from(d).reduce((s, v, i) => s + v * ((i % 97) + 1), 0) };
-  });
+    return { n, mass, width: 2 * area / edge / n, cover: area / (n * n), grey: grey / mass, sum: Array.from(d).reduce((s, v, i) => s + v * ((i % 97) + 1), 0) };
+  }), ...await page.evaluate(`lab.phase().then(${gridInside})`) });
   // The eighteen drops of `npm run physics`'s maze, at golden-angle places,
   // so every run starts from the same plate; read at each checkpoint.
   const grow = async (n, detail, checkpoints) => {
@@ -119,8 +116,8 @@ try {
   const drift = (r) => Math.abs(r.mass / r.poured.mass - 1);
   check('and keeps all the ferrofluid', drift({ ...fine[240], poured: fine.poured }) < 0.001 && drift({ ...coarse[480], poured: coarse.poured }) < 0.001,
     `Detail 0.5 ${fine.poured.mass.toFixed(1)} → ${fine[240].mass.toFixed(1)}, Detail 0 ${coarse.poured.mass.toFixed(1)} → ${coarse[480].mass.toFixed(1)}`);
-  check('with the black solid, no grid through it', fine[240].grid < 0.01,
-    `grid-scale part inside it ${fine[240].grid.toFixed(4)} at Detail 0.5 (${coarse[480].grid.toFixed(4)} at 0)`);
+  check('with the black solid, no grid through it', fine[240].inner > 0.01 * fine[240].n ** 2 && fine[240].grid < 0.01,
+    `grid-scale part inside it ${fine[240].grid.toFixed(4)} over ${fine[240].inner} cells at Detail 0.5 (${coarse[480].grid.toFixed(4)} at 0)`);
 
   // The floor. The same plate, sixty steps, Detail 0 and 1 on 256²: the
   // period is clamped to twelve cells either way, so the fields must agree

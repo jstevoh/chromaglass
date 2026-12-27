@@ -169,11 +169,11 @@ Playing the visuals for a band is a different job from running them in a living 
 
 - **The wall, squared and masked.** **Settings → Stage → Wall** is load-in: **Rear** mirrors the picture for projection through a screen or a gauze from behind (which is how most of these shows were rigged, and the surest way to keep the light off the band's faces), the four **corners** pull a projector that could not be hung on axis back into a rectangle, and the **masks** are tape on the light — pull an edge in until the spill stops short of a face, a ceiling or the end of the screen, with **Mask Edge** deciding whether that stop is a hard line or a fade. **Output Gain** and **Gamma** are for the room, so **Dimmer** stays free for riding the song; **Gamma** applies a power curve after gain (`pow(c * gain, gamma)`), so raising it toward 2.5 deepens shadows and mid-tones to counter ambient room washout without extinguishing the plate. None of it is saved into a preset and no fader can reach it: it describes the venue, not the look, and nothing here should move during a song. The Wall's setup needs Home or Pro, and **Settings → Stage → Mapping**, the shapes the picture is cut into, needs Pro (PLAN 23.22); on a copy without the key the section says which one opens it, and whatever was set before is kept on the machine and comes back with the key. The Flash Limit, the test pattern and Identify work on every tier.
 - **Nothing dims, sleeps or screensaves.** The show window holds a screen wake lock while the plate is running, and the projector window always. (It needs a secure context, so it works from the hosted site and from `localhost` — where the show is run — and the panel says plainly when an address cannot have it.)
-- **A lost GPU comes back by itself.** Plugging a projector into a running laptop, a Mac switching between its integrated and discrete GPU, a driver resetting under load: the device is lost and everything in it. WebGPU has no event for getting it back — so the app asks for a new one, lays the look again and carries on, rather than going black until someone reloads and loses the cue list and the sequencer's place with it. If the GPU stays gone (eight tries, about two minutes), a show that was already drawing gets a page of its own, **The GPU stopped**, with **Try again** (asks for the GPU once more and keeps your place) and **Reload** (starts the page again; the set and saved looks are kept either way). The page about browsers and WebGPU is only for a browser that never drew a frame. The report button says which it was: "The plate stopped" while it is down, "The plate stopped, then recovered" once frames are back.
+- **A lost GPU comes back by itself.** Plugging a projector into a running laptop, a Mac switching between its integrated and discrete GPU, a driver resetting under load: the device is lost and everything in it. WebGPU has no event for getting it back — so the app asks for a new one, lays the look again and carries on, rather than going black until someone reloads and loses the cue list and the sequencer's place with it. If the GPU stays gone (nine tries, about two and a half minutes), a show that was already drawing gets a page of its own, **The GPU stopped**, with **Try again** (asks for the GPU once more and keeps your place) and **Reload** (starts the page again; the set and saved looks are kept either way). The page about browsers and WebGPU is only for a browser that never drew a frame. The report button says which it was: "The plate stopped" while it is down, "The plate stopped, then recovered" once frames are back.
 - **A photosensitivity warning, and a Flash Limit if the room wants one.** As the Live Show goes on air or a recording starts, a short card goes up across the top of the picture for nine seconds: "Photosensitivity warning. This show contains flashing lights and fast-changing patterns that may affect people with photosensitive epilepsy." It is on the screen and burned into the stream (a take from the Record button is the plate alone, so it is not in the file), white on a dark band that stays readable over the brightest plate (`npm run showwarning`). **Show warning** in Settings → Stage → Logo & Titles, under Logo melt, and on the phone's Title card, turns it off; it is on by default. **Flash Limit** (Settings → Play → Master; Settings → Stage → Wall shows its state) is the other way: a probe reads back what actually reached the screen and holds the whole field under three flashes a second, the clinical limit for photosensitive seizures, counting flashes rather than smoothing fast changes, so one hard hit on a kick is left alone and only a sustained strobe is pulled back. It is off by default since 2026-11-29, because it dims a strobe the performer chose; a wall set up before then had it stored on and reads it as off once (`npm run showwarning`). Out of reach of every preset and every fader either way.
 - **Send it as NDI® (Mac app, Pro).** **Show → NDI® Out (Pro)** puts the plate on the venue's network as an NDI source named after the Mac, "*Mac name* (ChromaGlass)", which Resolume, VDMX, vMix, TouchDesigner, OBS (with an NDI plugin) and NDI's own tools list beside their cameras: the picture the wall shows, keystone and all, at up to 1920×1080 and 30 frames a second. The line under it in the menu says how many receivers have it. The phone remote has the same switch, an **NDI® out** row on its Controls screen, so it can be turned on when the VJ across the room asks for the feed. NDI's library comes inside the app; nothing else is installed. NDI® is a registered trademark of Vizrt NDI AB; [ndi.video](https://ndi.video/) has NDI's free tools, including a monitor to see the feed on another computer.
 - **Someone else's rig.** A browser cannot output Syphon, NDI or Spout (the Mac app sends NDI itself, above), but the projector window is a plain window: **⌘K → Send the show to a window**, then capture it in OBS (Window Capture) and send it on with the NDI or Syphon plugin into Resolume, HeavyM, MadMapper or whatever the house runs. A **network display** address (`?cast=true&key=…`) is the same picture in any browser on the network, which some capture cards and media servers will take directly.
-- **The whole show in one file.** The desk's **Set** menu → **Back up everything** (and More → **Backup** on the phone) saves one `.chromaglass-show.json` to Downloads: every saved look and its picture, the set and the saved sets, the sequences, the song shows and action sets, your liquids, the MIDI map and ports, the projector's layout and the wall, the palette lock, the desk's tabs and pinned controls, the stream's destinations, Link and OSC out, and the songs the show has learnt. **Restore from backup…** (More → **Restore…**) on another machine says what the file holds, asks once, replaces that machine's show with the file's and starts the page again with it. If that machine's storage has no room for the file, nothing changes and it says so. It never holds the licence, the sign-in, a TV's pairing or a stream key (the keys stay in that Mac's keychain, so each destination asks for its key again), nor which microphone or camera was picked (another Mac's devices have other ids). A file from before this (the old "show kit") still opens, and adds to what is there rather than replacing it. Measured by `npm run showkit` and `npm run showkitapp`.
+- **The whole show in one file.** The desk's **Set** menu → **Back up everything** (and More → **Backup** on the phone) saves one `.chromaglass-show.json` to Downloads: every saved look and its picture, the set and the saved sets, the sequences, the song shows and action sets, your liquids, the MIDI map and ports, the projector's layout and the wall, the palette lock, the desk's tabs and pinned controls, the stream's destinations, Link and OSC out, and the songs the show has learnt. **Restore from backup…** (More → **Restore…**) on another machine says what the file holds, asks once, replaces that machine's show with the file's and starts the page again with it. If the machine's storage could not take some of the songs, it says how many went in ("3 of 5 songs remembered") and waits to be read before starting again; make room and restore the same file once more, and the rest go in. If that machine's storage has no room for the file, nothing changes and it says so. It never holds the licence, the sign-in, a TV's pairing or a stream key (the keys stay in that Mac's keychain, so each destination asks for its key again), nor which microphone or camera was picked (another Mac's devices have other ids). A file from before this (the old "show kit") still opens, and adds to what is there rather than replacing it. Measured by `npm run showkit` and `npm run showkitapp`.
 - **Fewer things to go wrong.** Install the app (below), turn off sleep and updates on the laptop, run the show from `npm run remote`, and put the phone or the controller in charge so nobody has to reach for the trackpad in the dark.
 
 ### Which controller
@@ -187,6 +187,11 @@ ChromaGlass is a Progressive Web App. In Chrome or Edge, open the site (or the s
 With the window-management permission granted (**Settings → Stage → Wall → Second Screen**), the app notices a projector on load and when it is plugged in, and either offers to send the show there in one click or, in Automatic mode, sends it fullscreen on the next click (see *A projector on HDMI*).
 
 ### Turning WebGPU on
+
+<!-- repo -->
+The site's `/help.html` is made from this section, the Art-Net one and [osc.md](osc.md)
+(`npm run helppage`); what stands between two `repo` comments, as this does, is left out of it.
+<!-- /repo -->
 
 ChromaGlass draws the plate with WebGPU. It runs in Chrome or Edge on a desktop, Chrome on a recent Android phone, Safari 26 on macOS and iOS, and Firefox on Windows. If a supported browser says WebGPU is missing or no GPU is available:
 
@@ -385,15 +390,25 @@ the same blue the dye just went, and the projection and the rig stop being two
 things somebody matches by hand.
 
 Art-Net out and in are **Pro**, like OSC: below Pro the server sends no packets and
-ignores a desk's (PLAN.md 34a-7a).
+ignores a desk's.
 
-The browser cannot open a UDP socket, so the show server does the sending — run
-`npm run remote` and give it a host:
+The browser cannot open a UDP socket, so the show server does the sending, and it reads
+where to send as it starts. The Mac app runs one: quit the app, then open it from
+Terminal with the settings in front, which it hands on to its server for that launch:
+
+```
+open -a ChromaGlass --env ARTNET_HOST=10.0.0.255          # broadcast to the lighting network
+open -a ChromaGlass --env ARTNET_HOST=10.0.0.9 --env ARTNET_FIXTURES=6 --env ARTNET_ORDER=rgbw --env ARTNET_START=17
+```
+
+<!-- repo -->
+From this repository's own show server, the same settings go in front of `npm run remote`:
 
 ```
 ARTNET_HOST=10.0.0.255 npm run remote          # broadcast to the lighting network
 ARTNET_HOST=10.0.0.9 ARTNET_FIXTURES=6 ARTNET_ORDER=rgbw ARTNET_START=17 npm run remote
 ```
+<!-- /repo -->
 
 | | |
 |---|---|
@@ -413,14 +428,16 @@ blackout on the rig.
 where the desk holds the running order:
 
 ```
-ARTNET_IN=1:audioImpact,2:gooeyEffect,10:globalSpeed:0:0.1 npm run remote
+open -a ChromaGlass --env ARTNET_IN=1:audioImpact,2:gooeyEffect,10:globalSpeed:0:0.1
 ```
 
 A channel is 0–255 and maps onto 0–1 unless the pair carries its own range, as
 `globalSpeed` does above. A desk sends its universe forty times a second whether
 anything moved or not, so only a channel that actually changed becomes a change
-here. `npm run lights` checks the packet, the patch and a universe over a real
-socket.
+here.
+<!-- repo -->
+`npm run lights` checks the packet, the patch and a universe over a real socket.
+<!-- /repo -->
 
 ## MIDI and game controllers
 
@@ -776,6 +793,7 @@ with.
 | Clean screen | Hide every overlay and the cursor for a projected show via `⌘K` → **Clean screen** (or the eye button on the phone bar); **Esc** (or a finger held still on a touch screen) brings them back. Also on the phone remote |
 | Look menu / Looks panel | **Look ▾** at the top left of the desk and the **Looks** panel list built-in looks grouped Light show / Photograph / Closeup / Moiré pack, with *Yours* at the top; **Save** (`⌘S`) / **Save as…** writes the look to your library and `.chromaglass-preset.json`, **Load file** reads one back |
 | Sequence files | On the **Sequence** tab (`Sequences`), **Save file** writes the selected sequence to a `.chromaglass-sequence.json` file (with any of your presets it uses); **Load file** reads one in |
+| Files from other people | A look, sequence, set list, liquid or song show somebody else made is read with care (`npm run strangerfile`). It cannot move what belongs to your room (the house dimmer, how sound is heard, the Mixer, the logo and the like), except a sequence's own pacing and following the song, and a set list's named Logo keep block. Every setting is held to its range, names and lists are cut at a sensible length, and a file over 8 MB or not of the right kind is refused with the reason. A set list, a liquid and a song show say what was left out. A look or sequence with the same id as one of yours replaces it |
 | Second display / Wall | Open the show window on a projector on HDMI via `⌘K` → **Send the show to a window** or **Settings → Stage → Wall → Second Screen** (which watches for a projector cable and opens fullscreen on the second display — one render, at the projector's resolution, every stroke on the wall in the same frame). Network display (`?cast=true&key=…`) and TV at home (`/tv?key=…`) mirror the show over the LAN |
 | All settings… | In the bottom status bar of the desk: opens Settings on a rail of named sections rather than one long scroll |
 | MIDI dot | The status dot in the top-right bar opens the controller panel — lit when one is connected |

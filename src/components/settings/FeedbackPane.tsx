@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MessageSquare } from 'lucide-react';
 import { Button, LIT, Toggle } from '../ui';
 import { getCachedEmail, isSignedInCached, onAuthFlagChange } from '../../lib/authFlag';
@@ -34,6 +34,14 @@ export function FeedbackPane({ card, title }: {
   const [picture, setPicture] = useState(true);
   const [state, setState] = useState<{ kind: 'idle' } | { kind: 'sending' } | { kind: 'sent'; id: string } | { kind: 'error'; text: string }>({ kind: 'idle' });
   const [preview, setPreview] = useState<string | null>(null);
+  /*
+    Whether the preview is being made, and which one: on a slow plate its
+    picture takes seconds (lib/crashLog.ts, FRAME_PATIENCE_MS), and one asked
+    for before a box was unticked would show what is no longer sent.
+  */
+  const [previewing, setPreviewing] = useState(false);
+  const previewAsk = useRef(0);
+  const dropPreview = () => { previewAsk.current++; setPreviewing(false); setPreview(null); };
   const [account, setAccount] = useState<string | null>(() => (isSignedInCached() ? getCachedEmail() : null));
   useEffect(() => onAuthFlagChange(() => setAccount(isSignedInCached() ? getCachedEmail() : null)), []);
 
@@ -53,16 +61,22 @@ export function FeedbackPane({ card, title }: {
       const id = await sendFeedback(body);
       setState({ kind: 'sent', id });
       setMessage('');
-      setPreview(null);
+      dropPreview();
     } catch (e) {
       setState({ kind: 'error', text: e instanceof Error ? e.message : 'Something went wrong sending that.' });
     }
   };
 
   const showPreview = async () => {
-    if (preview !== null) { setPreview(null); return; }
+    if (preview !== null) { dropPreview(); return; }
+    if (previewing) return;
+    const ask = ++previewAsk.current;
+    setPreviewing(true);
     // The picture is shown as its size, not 150 kB of base64.
-    const body = await buildFeedback({ topic, message: message || '(your note)', replyTo: account ?? replyTo, logs, picture });
+    const body = await buildFeedback({ topic, message: message || '(your note)', replyTo: account ?? replyTo, logs, picture }).catch(() => null);
+    if (ask !== previewAsk.current) return;
+    setPreviewing(false);
+    if (!body) return;
     const pic = body.picture ? { ...body.picture, dataUrl: `(a JPEG, ${Math.round(body.picture.dataUrl.length * 0.75 / 1024)} kB)` } : null;
     setPreview(JSON.stringify({ ...body, picture: pic }, null, 2));
   };
@@ -96,6 +110,8 @@ export function FeedbackPane({ card, title }: {
       <textarea
         value={message}
         onChange={(e) => { setMessage(e.target.value.slice(0, FEEDBACK_MAX)); if (state.kind !== 'sending') setState({ kind: 'idle' }); }}
+        // Held while it goes: the box is emptied once it is in, and what was typed meanwhile was in no note.
+        readOnly={state.kind === 'sending'}
         rows={6}
         maxLength={FEEDBACK_MAX}
         placeholder={topic === 'bug' ? 'What happened, and what were you doing just before?' : 'Tell us…'}
@@ -122,14 +138,14 @@ export function FeedbackPane({ card, title }: {
 
       {FEEDBACK_URL ? (<>
       <div className="mb-1">
-        <Toggle label="Include the app's recent log and this look's settings" on={logs} onChange={(v) => { setLogs(v); setPreview(null); }} testId="feedback-logs" />
-        <Toggle label="Include a picture of the plate" on={picture} onChange={(v) => { setPicture(v); setPreview(null); }} testId="feedback-picture" />
+        <Toggle label="Include the app's recent log and this look's settings" on={logs} onChange={(v) => { setLogs(v); dropPreview(); }} testId="feedback-logs" />
+        <Toggle label="Include a picture of the plate" on={picture} onChange={(v) => { setPicture(v); dropPreview(); }} testId="feedback-picture" />
       </div>
       <p className="mb-4 text-[12px] leading-relaxed text-dim">
         Always sent: the app's version, this browser and screen, the graphics card, the look's name, whether Evolve and a projector are on, and your plan. Never sent: passwords,
         licence keys, stream keys or sign-in tokens; they are taken out of the log first.{' '}
         <button type="button" onClick={showPreview} className="underline decoration-white/25 underline-offset-2 hover:text-white" data-testid="feedback-preview-toggle">
-          {preview === null ? 'See what is sent' : 'Hide it'}
+          {previewing ? 'Preparing…' : preview === null ? 'See what is sent' : 'Hide it'}
         </button>
       </p>
       {preview !== null && (
