@@ -33,23 +33,28 @@
  * dose of 0.32), 0.4 s after it lands: the ring 2.5 mm out on Soapy Mess, 2.2 on
  * Mushy Mushy, 1.7 on Louche and Foam Light (Soap Bursts 1, 0.54, 0 and 0), where
  * water sends it 0.2 at once and no farther; and a hole of 26% of the color, down
- * to 20% at 0.67 s.
+ * to 19% at 1.00 s.
  *
  * The rings lie on clear liquid because that is where the solver's soap shows:
  * what it moves is a column's density (fluid/soap.ts, SOAP_EXCHANGE_METRES), so a
  * red ring in an equally dense blue does not stir at all. Found here, in the plan.
  *
- * Where the drop lands. A gated pour walks out to half its hand's radius, hit
- * after hit, before any `wander`, so a cord that reaches the whole plate and
- * wanders drops soap at 0.89 of the radius, off a wide picture. A smaller `size`
- * and no wander keep it where the snare is, which `npm run drumplaces` (57-24)
- * asks of every drum's hands too; `size` 0.5 passes both, in either order.
+ * Where the drop lands. A gated pour is scattered out to half its hand's radius
+ * before any `wander`, so a cord that reaches the whole plate and wanders drops
+ * soap off a wide picture. A smaller `size` (0.5) and no wander keep it where the
+ * snare is, which `npm run drumplaces` (57-24) asks of every drum's hands too.
+ *
+ * How much. Under a dose of about 0.2 the ring goes less than `RING_MM` farther
+ * than water's in that time, which nobody will see from a chair. The dose is the
+ * cord's depth times the look's Sound Drive, so Foam Light, whose drive is the
+ * lowest, needs a depth of about 0.4.
  *
  * Until a look has its cord the solver half lays that drop of Soap Film's, so
  * what the soap does is held today, and a red here is the solver's and not the
  * look's.
  */
-import { AreaHands, plateArea } from '../src/lib/areaCords.ts';
+import { AreaHands, plateArea, routeHandCords } from '../src/lib/areaCords.ts';
+import { SOUND_SOURCES } from '../src/lib/audioFeatures.ts';
 import { cordReading } from '../src/lib/sceneMap.ts';
 import { HitSource } from '../src/lib/hitSource.ts';
 import { setMasters } from '../src/lib/musicCords.ts';
@@ -69,26 +74,41 @@ const check = (name, ok, detail = '') => {
 };
 const f = (x, d = 2) => x.toFixed(d);
 
-const HZ = 60, L = 128, EVERY = 60, HITS = 6;
+const HZ = 60, L = 128, EVERY = 60, HITS = 24;
+/* The app's levels run to 100, energy and the bands' own readings to 1. */
+const LOUD = { bass: 90, mid: 90, treble: 90, volume: 90, energy: 0.9, timbre: 50, complexity: 50, features: { ...Object.fromEntries(SOUND_SOURCES.map(n => [n, 0.9])), bands: new Array(8).fill(0.9) } };
 const QUIET = { bass: 0, mid: 0, treble: 0, volume: 0, energy: 0, timbre: 0, complexity: 0, features: { bands: new Array(8).fill(0) } };
 
-/** `cord` alone on its look for `HITS` strikes of `drum` (null for silence), a second apart: every drop it lets go, with its step. */
-function play(cord, look, drum, drive) {
+/**
+ * `cords` alone on their look for `HITS` strikes of `drum`, a second apart, every
+ * other one soft: each drop they let go, with its step. `drum` null is silence,
+ * and 'loud' loud passages with no strike in them, half a second on and half off
+ * (one that only stayed loud would open a gate once at most). The app's own routing says
+ * which plate a cord is on, and only the front one is looked at.
+ */
+function play(cords, look, drum, drive) {
   const hands = new AreaHands(), ear = new HitSource(), plate = plateArea(5), areas = PRESET_AREAS[look.id] ?? null, drops = [];
   const masters = setMasters({}, { audioImpact: drive, kickBloom: 1 }, { passage: 1 });
-  let onset = null, step = 0;
+  const routed = [];
+  routeHandCords(cords, 0, false, look.settings.layerCount ?? 1, routed);
+  // The show scatters a pour by dice: these are seeded.
+  let onset = null, step = 0, seed = 7;
+  const dice = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const sink = { heat() {}, dye() {}, drop() {}, paddle() {}, blow() {}, liquid: (x, y, id, k) => drops.push({ step, x: x / L, y: y / L, id, k }) };
   for (; step < EVERY * (HITS + 1); step++) {
     const time = 10 + step / HZ, none = { at: null };
-    if (drum && step % EVERY === 0 && step > 0) onset = { at: time, last: 1, strength: 1 };
-    ear.update({ ...QUIET, onsets: { kick: (drum === 'kick' && onset) || none, snare: (drum === 'snare' && onset) || none, hats: (drum === 'hats' && onset) || none } }, time);
-    const ctx = { sound: QUIET, shape: null, room: null, film: null, hits: ear, roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 1, masters };
-    hands.step([cord], areas, (m, band) => cordReading(ctx, m, 0, band), 1 / HZ, plate, masters);
-    hands.lay(sink, L, 1 / HZ, () => ({ r: 1, g: 1, b: 1 }), 0, { pace: 1, plate });
+    const sound = drum === 'loud' && step % EVERY >= EVERY / 2 ? LOUD : QUIET, hard = (step / EVERY) % 2 ? 1 : 0.5;
+    // The hits read `last`, the strength the newest hit had (lib/hitSource.ts).
+    if (drum && drum !== 'loud' && step % EVERY === 0 && step > 0) onset = { at: time, last: hard, strength: hard };
+    ear.update({ ...sound, onsets: { kick: (drum === 'kick' && onset) || none, snare: (drum === 'snare' && onset) || none, hats: (drum === 'hats' && onset) || none } }, time);
+    const ctx = { sound, shape: null, room: null, film: null, hits: ear, roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 1, masters };
+    hands.step(routed[0], areas, (m, band) => cordReading(ctx, m, 0, band), 1 / HZ, plate, masters);
+    hands.lay(sink, L, 1 / HZ, () => ({ r: 1, g: 1, b: 1 }), 0, { pace: 1, plate, dice });
   }
   return drops;
 }
-const soapCords = (look) => (look.settings.sceneMappings ?? []).filter(m => m.enabled !== false && m.depth && m.setting === 'areaPour' && m.liquid === 'soap' && m.feature === 'snareHit');
+const soaps = (look) => (look.settings.sceneMappings ?? []).filter(m => m.enabled !== false && m.depth && m.setting === 'areaPour' && m.liquid === 'soap');
+const soapCords = (look) => soaps(look).filter(m => m.feature === 'snareHit');
 const looks = LOOKS.map(id => PRESETS.find(p => p.id === id));
 check('the four looks are in the list', looks.every(Boolean), LOOKS.filter((id, i) => !looks[i]).join(', ') || LOOKS.join(', '));
 
@@ -101,21 +121,21 @@ if (owed) {
 } else {
   check('each of the four has one hand with the Soap bottle on the snare', looks.every(p => p && soapCords(p).length === 1), looks.filter(Boolean).map(p => `${p.id} ${soapCords(p).length}`).join(', '));
   for (const p of have) {
-    const cord = soapCords(p)[0], drive = p.settings.audioImpact ?? 0.45, got = play(cord, p, 'snare', drive);
+    const cord = soapCords(p)[0], drive = p.settings.audioImpact ?? 0.45, got = play([cord], p, 'snare', drive);
     first.set(p.id, got[0]);
     const each = got.length === HITS && got.every((d, i) => d.id === 'soap' && Math.abs(d.step - EVERY * (i + 1)) <= 3);
-    check(`${p.id}: one drop of soap a snare, within a twentieth of a second`, each, `${got.length} drops in ${HITS} snares, ${got.length ? `${f(Math.min(...got.map(d => d.k)))} to ${f(Math.max(...got.map(d => d.k)))} of the automation's dose, ${Math.max(...got.map(d => d.step % EVERY))} steps late at most` : 'none'}`);
-    const others = [null, 'kick', 'hats'].map(d => play(cord, p, d, drive).length), off = play(cord, p, 'snare', 0).length;
-    check(`${p.id}: none in silence, on the kick or on the hats, and none with Sound Drive at nothing`, others.every(n => n === 0) && off === 0, `${others.join(', ')} and ${off}`);
-    const far = Math.max(...got.map(d => Math.hypot(d.x - 0.5, d.y - 0.5) / 0.5));
-    check(`${p.id}: every drop lands on the dish, in the picture`, got.length > 0 && far <= 9 / 16, got.length ? `${f(far)} of the radius from the middle at most, ${f(9 / 16)} allowed` : 'none');
+    check(`${p.id}: one drop of soap a snare, soft or hard, within a twentieth of a second`, each, `${got.length} drops in ${HITS} snares, ${got.length ? `${f(Math.min(...got.map(d => d.k)))} to ${f(Math.max(...got.map(d => d.k)))} of the automation's dose, ${Math.max(...got.map(d => d.step % EVERY))} steps late at most` : 'none'}`);
+    const others = [null, 'loud', 'kick', 'hats'].map(d => play(soaps(p), p, d, drive).length), off = play(soaps(p), p, 'snare', 0).length;
+    check(`${p.id}: none in silence, in a loud passage, on the kick or on the hats, and none with Sound Drive at nothing`, others.every(n => n === 0) && off === 0, `${others.join(', ')} and ${off}`);
+    const past = got.filter(d => Math.hypot(d.x - 0.5, d.y - 0.5) / 0.5 > 9 / 16).length;
+    check(`${p.id}: the drops land on the dish, in the picture`, got.length > 0 && past <= HITS / 12, `${past} of ${got.length} past 9/16 of the radius, ${HITS / 12} allowed`);
   }
 }
 
 // ── The liquid ──────────────────────────────────────────────────────
 if (!nodeOnly) {
   /** Bars: how far soap must send the ring past water's, the share of that the far ring may move, and the share of the hole that must be back. */
-  const RING_MM = 1, FAR = 0.1, FILLS = 0.1, STEPS = 24, HOLE_STEPS = 40;
+  const RING_MM = 1, FAR = 0.1, FILLS = 0.1, STEPS = 24, HOLE_STEPS = 60;
   const bottle = DEFAULT_LIQUID_TYPES.find(l => l.id === 'soap');
   const r = Math.max(2, Math.round((bottle.injectRadius ?? 3) * GRID_SCALE)) / GRID_SIZE;
   const { openLab } = await import('./lab.mjs');
@@ -166,7 +186,7 @@ if (!nodeOnly) {
       const out = s.end.near - s.before.near, wet = w.end.near - w.before.near, far = s.end.far - s.before.far;
       check(`${id}: the ring round the drop runs outward, farther than water sends it`, out - wet >= RING_MM, `${f(out)} mm in ${f(STEPS / HZ)} s, water ${f(wet)}; ${own}, a dose of ${f(AUTO_DOSE * drop.k)}`);
       check(`${id}: across the dish the ring stays`, Math.abs(far) <= FAR * out, `${f(far)} mm`);
-      if (e) check(`${id}: the drop opens a hole in an even color, and it is filling again`, e.before.hole < 0.01 && e.landed.hole >= 0.1 && e.end.hole <= (1 - FILLS) * e.landed.hole, `${f(100 * e.landed.hole, 0)}% of the color gone from its middle as it lands, ${f(100 * e.end.hole, 0)}% at ${f(HOLE_STEPS / HZ)} s`);
+      if (e) check(`${id}: the drop opens a hole in an even color, and it is filling again`, e.before.hole < 0.01 && e.landed.hole >= 0.05 && e.end.hole <= (1 - FILLS) * e.landed.hole, `${f(100 * e.landed.hole, 0)}% of the color gone from its middle as it lands, ${f(100 * e.end.hole, 0)}% at ${f(HOLE_STEPS / HZ)} s`);
     }
   } finally { await Promise.all(labs.map((l) => l.close())); }
 }

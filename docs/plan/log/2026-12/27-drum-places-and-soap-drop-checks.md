@@ -5,19 +5,22 @@ Two pieces of the music's variety can now be built without a Mac: `npm run drump
 `npm run soapdrop` (57-21) print what is missing today and fail nothing until it is built. No app code changes.
 
 **The drums in different places.** On a look with no areas, the kick's hand and the snare's both work the
-middle of the dish: on 15 of the 15 looks asked, two drums land 0.10 of the radius apart. The check plays each
+middle of the dish: on 15 of the 15 looks asked, two drums land 0.02 of the radius apart. The check plays each
 drum's hand alone and asks for half the radius between any two, one place a drum hit after hit, in the
 picture whichever way the screen is held, and the same from a saved look.
 
 **A drop of soap on the snare.** Soapy Mess, Mushy Mushy, Louche and Foam Light have no such hand. The node
-half asks for one drop of the Soap bottle a snare and no other time. The solver half runs today, with a drop
+half asks for one drop of the Soap bottle a snare, soft or hard, and none in a loud passage, on another drum or in silence. The solver half runs today, with a drop
 the size of Soap Film's: in 0.4 s it sends a ring of color 2.5, 2.2, 1.7 and 1.7 mm outward, where the same
 drop of water sends it 0.2 and stops; a ring across the dish moves 0.00; and the hole it opens (26% of the
-color) is down to 20% by 0.67 s. About 90 s on a cloud session, three plates side by side.
+color) is down to 19% at 1.00 s. About 90 s on a cloud session, three plates side by side.
 
 Each was turned green by a throwaway build, taken back after: the places as a new field on a cord, the soap
-as one cord a look. They pass together, and each passes with the other still owed. 13 of 14 deliberate breaks of the
-first turn a line red (the fourteenth changes nothing that a look does), and so do all 7 of the second.
+as one cord a look. They pass together, and each passes with the other still owed. A review then found
+builds that would have passed and should not have: hands put on a plate the look has not got, hands turned down
+to nothing, soap let go on the kick or the bass as well, and only hard snares answered (the check's drum never
+played a soft one, and its loud passage was read on the wrong scale, so it was silence). Each now turns a line
+red, and the purposeful looks and the amounts of today are held by tables of what every hand lays.
 
 The first soap build was turned down, and rightly: a cord copied from Soap Film's kick dropped its soap at
 0.89 of the radius, off a wide picture, and in a different place every snare.

@@ -17,21 +17,22 @@
  * the place was written on the cord, so the build may write it as it likes.
  *
  *   - Two drums are half the dish's radius apart, or more. Half way out from the
- *     middle that is 60 degrees round, so three places a third of a turn apart
- *     pass with room (0.87).
+ *     middle that is 60 degrees round; three places a third of a turn apart are 0.6
+ *     apart at 0.36 of the radius out, which leaves the drops room in the picture.
  *   - A drum keeps to its place, hit after hit, and all its hands work there: a
  *     place that moves tells the eye nothing.
  *   - The place is in the picture. The picture is the dish's full width and,
  *     on a 16:9 screen, 9/16 of it the other way; held upright, a phone cuts the
  *     other two sides, and a dish that turns carries the place through both. So
- *     no place may be more than 9/16 of the radius from the middle.
+ *     no place may be more than 9/16 of the radius from the middle, and no more than
+ *     one drop in twelve may fall past that.
  *   - A look opened from a file keeps its places.
  *
  * What is not asked: that a look gets a hand on a drum it has none on (57-21 to
  * 57-29 hand those out, one kind to a look), and the looks in `AS_THEY_ARE`,
  * whose hands are where they are on purpose.
  */
-import { AreaHands, isHandCord, plateArea } from '../src/lib/areaCords.ts';
+import { AreaHands, isHandCord, plateArea, routeHandCords } from '../src/lib/areaCords.ts';
 import { cordReading } from '../src/lib/sceneMap.ts';
 import { HitSource } from '../src/lib/hitSource.ts';
 import { setMasters } from '../src/lib/musicCords.ts';
@@ -46,14 +47,15 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `  (${detail})` : ''}`);
 };
 
-const HZ = 60, L = 128, EVERY = 60, HITS = 24;
+const HZ = 60, L = 128, EVERY = 60, HITS = 120;
 /**
- * Bars, all in the dish's radius. A drop walks about its hand's own reach (0.23
- * out at the widest, for the kick's), so a hit may stray a quarter from its
- * drum's place: half of `APART`, so no hit lands nearer another drum's place
- * than its own. `MIDDLE` is how far that walk leaves today's hands from the middle.
+ * Bars, all in the dish's radius. The show scatters a drop's slug by dice about
+ * its hand's place, so a place is the mean of `HITS` drops thrown with seeded
+ * dice, not one drop's; `KEEPS` is how far out nine of ten of them may fall.
+ * `OUTSIDE` is the share of them that may fall past the picture's edge. `MIDDLE`
+ * is how near the middle a place on it reads.
  */
-const APART = 0.5, KEEPS = 0.25, TOGETHER = 0.2, IN_PICTURE = 9 / 16, MIDDLE = 0.12;
+const APART = 0.5, KEEPS = 0.3, TOGETHER = 0.2, IN_PICTURE = 9 / 16, OUTSIDE = 1 / 12, MIDDLE = 0.05;
 const DRUMS = { kickHit: 'kick', snareHit: 'snare', hatsHit: 'hats' };
 const QUIET = { bass: 0, mid: 0, treble: 0, volume: 0, energy: 0, timbre: 0, complexity: 0, features: { bands: new Array(8).fill(0) } };
 
@@ -65,11 +67,26 @@ const AS_THEY_ARE = {
   'moire-waves': 'the snare\'s hand roams',
   'ferro-drop': 'a closeup that follows one drop, so another place is out of the picture',
 };
-/** What two drums work on today, by look: the build moves these hands and takes none away. */
+/** Every drum hand of those, as it is today: where it works, in radii from the middle, and how much it lays a hit. */
+const SPOTS = { 'kick pulse': [0, 0, 0.312], 'kick press': [0, 0, 0.079], 'kick bloom': [0, 0, 6.05] };
+const STAY = {
+  classic: { ...SPOTS, 'snare areaPress': [0, 0, 0.095] },
+  'stardust-collapse': { 'kick pulse': [0, 0, 0.531], 'kick bloom': [0, 0, 10.28], 'snare areaPress': [0, 0, 0.134] },
+  'moire-star': { ...SPOTS, 'snare areaStir': [0, 0, 31] },
+  'moire-waves': { ...SPOTS, 'snare areaStir': [0, 0, 31] },
+  'ferro-drop': { 'kick bloom': [0, 0, 6.05], 'snare pulse': [0, 0, 0.312] },
+};
+/**
+ * What two drums work on today in the looks that are asked, and how much each
+ * hand lays a hit: the build moves these hands, and takes none away and turns
+ * none down. A drum that is given another kind of hand (57-20 to 57-29) is read
+ * by the hands it still has.
+ */
 const TODAY = {
-  'acid-trip': 'kick snare', 'neon-coral-reef': 'kick hats', 'oil-and-water': 'kick snare', fizz: 'kick snare', 'magnet-garden': 'kick snare',
-  'night-sea': 'kick snare', louche: 'kick snare', 'chemical-garden': 'kick snare', 'ferro-paint': 'kick snare', 'stack-ferro-garden': 'kick snare',
-  'mushy-mushy': 'kick hats', 'screen-maze': 'kick hats', 'mirror-loop': 'kick hats', 'worn-tape': 'kick snare', 'false-colour': 'kick hats',
+  'acid-trip': { 'kick bloom': 9.67, 'snare pulse': 0.5 }, 'worn-tape': { 'kick bloom': 9.67, 'snare pulse': 0.5 },
+  'night-sea': { 'kick bloom': 7.26, 'snare pulse': 0.375 }, louche: { 'kick bloom': 7.26, 'snare pulse': 0.375 },
+  ...Object.fromEntries(['oil-and-water', 'fizz', 'magnet-garden', 'chemical-garden', 'ferro-paint', 'stack-ferro-garden'].map(id => [id, { 'kick bloom': 6.05, 'snare pulse': 0.312 }])),
+  ...Object.fromEntries(['neon-coral-reef', 'mushy-mushy', 'screen-maze', 'mirror-loop', 'false-colour'].map(id => [id, { 'kick bloom': 5.44, 'hats pulse': 0.281 }])),
 };
 
 /**
@@ -80,6 +97,11 @@ const TODAY = {
 function play(cord, look) {
   const hands = new AreaHands(), ear = new HitSource(), plate = plateArea(5), drum = DRUMS[cord.feature];
   const masters = setMasters({}, { audioImpact: look.settings.audioImpact || 0.45, kickBloom: 1 }, { passage: 1 });
+  // The plate it falls on is the app's own choice: a cord on a plate the look has not got falls nowhere, and one on a back plate is not looked for here.
+  const routed = [];
+  routeHandCords([cord], 0, false, look.settings.layerCount ?? 1, routed);
+  let seed = 7;
+  const dice = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const hits = Array.from({ length: HITS }, () => ({ x: 0, y: 0, w: 0 }));
   let into = null, onset = null;
   const put = (x, y, w) => { if (into && w > 0) { into.x += w * x; into.y += w * y; into.w += w; } };
@@ -89,13 +111,13 @@ function play(cord, look) {
   };
   for (let step = 0; step < EVERY * (HITS + 1); step++) {
     const time = 10 + step / HZ, hit = Math.floor(step / EVERY) - 1;
-    if (step % EVERY === 0 && hit >= 0) onset = { at: time, last: 1, strength: 1 };
+    if (step % EVERY === 0 && hit >= 0) onset = { at: time, last: hit % 2 ? 0.5 : 1, strength: hit % 2 ? 0.5 : 1 };
     const none = { at: null };
     ear.update({ ...QUIET, onsets: { kick: (drum === 'kick' && onset) || none, snare: (drum === 'snare' && onset) || none, hats: (drum === 'hats' && onset) || none } }, time);
     const ctx = { sound: QUIET, shape: null, room: null, film: null, hits: ear, roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 1, masters };
-    hands.step([cord], null, (m, band) => cordReading(ctx, m, 0, band), 1 / HZ, plate, masters);
+    hands.step(routed.flat(), null, (m, band) => cordReading(ctx, m, 0, band), 1 / HZ, plate, masters);
     into = hits[hit] ?? null;
-    hands.lay(sink, L, 1 / HZ, () => ({ r: 1, g: 1, b: 1 }), 0, { pace: 1, plate });
+    hands.lay(sink, L, 1 / HZ, () => ({ r: 1, g: 1, b: 1 }), 0, { pace: 1, plate, dice });
     for (const p of hands.presses) put(p.x, p.y, p.depth);
   }
   return hits.map(h => ({ x: (h.x / h.w + 0.5) / (L / 2) - 1, y: (h.y / h.w + 0.5) / (L / 2) - 1, w: h.w }));
@@ -108,7 +130,7 @@ function handsOf(look, cords = look.settings.sceneMappings ?? []) {
   return cords.filter(m => m.enabled !== false && m.depth && m.area === undefined && isHandCord(m) && DRUMS[m.feature] && m.setting !== 'areaBlow' && m.setting !== 'areaHue')
     .map(cord => {
       const hits = play(cord, look), at = mean(hits);
-      return { drum: DRUMS[cord.feature], name: `${DRUMS[cord.feature]} ${cord.role ?? cord.setting}`, at, least: Math.min(...hits.map(h => h.w)), strays: Math.max(...hits.map(h => dist(h, at))) };
+      return { drum: DRUMS[cord.feature], name: `${DRUMS[cord.feature]} ${cord.role ?? cord.setting}`, at, least: Math.min(...hits.map(h => h.w)), lays: hits.reduce((n, h) => n + h.w, 0) / HITS, strays: hits.map(h => dist(h, at)).sort((a, b) => a - b)[Math.floor(0.9 * HITS)], outside: hits.filter(h => !(Math.hypot(h.x, h.y) <= IN_PICTURE)).length };
     });
 }
 const drumsOf = (hands) => [...new Set(hands.map(h => h.drum))].sort((a, b) => 'kick snare hats'.indexOf(a) - 'kick snare hats'.indexOf(b));
@@ -127,12 +149,12 @@ const asked = plain.filter(p => !AS_THEY_ARE[p.id] && drumsOf(all.get(p.id)).len
 console.log(`${PRESETS.length} looks: ${Object.keys(PRESET_AREAS).length} have areas and ${mirrored.length} a mirror, ${Object.keys(AS_THEY_ARE).length} stay as they are, ${plain.length - asked.length - Object.keys(AS_THEY_ARE).length} have a hand on one drum or none, ${asked.length} are asked`);
 
 // ── What holds today, and after ─────────────────────────────────────
-const gone = Object.entries(TODAY).filter(([id, drums]) => !PRESETS.some(p => p.id === id) || !drums.split(' ').every(d => (all.get(id) ?? []).some(h => h.drum === d)));
-check('every look that had hands on two drums still has them', gone.length === 0, gone.length ? `not so: ${gone.map(([id, d]) => `${id} (${d})`).join(', ')}` : `${Object.keys(TODAY).length} looks`);
-const dry = asked.flatMap(p => all.get(p.id).filter(h => !(h.least > 0)).map(h => `${p.id} ${h.name}`));
-check('every hit of the drum lays something', asked.length > 0 && dry.length === 0, dry.length ? `not so: ${dry.join(', ')}` : `${asked.reduce((n, p) => n + all.get(p.id).length, 0)} hands, ${HITS} hits each`);
-const moved = Object.keys(AS_THEY_ARE).filter(id => !(all.get(id) ?? []).some(h => h.drum === 'kick') || all.get(id).some(h => h.drum === 'kick' && Math.hypot(h.at.x, h.at.y) > MIDDLE));
-check('the looks that place their hands on purpose are as they were, the kick at the middle', moved.length === 0, moved.length ? `not so: ${moved.join(', ')}` : Object.keys(AS_THEY_ARE).join(', '));
+const gone = Object.entries(TODAY).filter(([id, hands]) => !PRESETS.some(p => p.id === id) || !Object.keys(hands).every(n => (all.get(id) ?? []).some(h => h.drum === n.split(' ')[0]))).map(([id]) => id);
+check('every look that had hands on two drums still has them', gone.length === 0, gone.length ? `not so: ${gone.join(', ')}` : `${Object.keys(TODAY).length} looks`);
+const dry = asked.flatMap(p => all.get(p.id).filter(h => !(h.least > 0) || !(h.lays >= 0.5 * (TODAY[p.id]?.[h.name] ?? 0))).map(h => `${p.id} ${h.name} ${h.lays.toPrecision(2)} a hit, ${TODAY[p.id]?.[h.name] ?? 'some'} today`));
+check('every hit of the drum lays something, a soft one too, and no less than half of what it did', asked.length > 0 && dry.length === 0, dry.length ? `not so: ${dry.join(', ')}` : `${asked.reduce((n, p) => n + all.get(p.id).length, 0)} hands, ${HITS} hits each`);
+const moved = Object.entries(STAY).flatMap(([id, hands]) => Object.entries(hands).filter(([name, [x, y, lays]]) => !(all.get(id) ?? []).some(h => h.name === name && dist(h.at, { x, y }) <= MIDDLE && h.lays >= 0.5 * lays)).map(([name]) => `${id} ${name}`));
+check('the looks that place their hands on purpose are as they were', moved.length === 0, moved.length ? `not so: ${moved.join(', ')}` : Object.keys(AS_THEY_ARE).join(', '));
 
 // ── What is owed ────────────────────────────────────────────────────
 const near = asked.map(p => ({ id: p.id, ...nearest(all.get(p.id)) }));
@@ -150,11 +172,11 @@ if (owed) {
   check(`two drums land at least ${APART} of the radius apart`, asked.length > 0 && close.length === 0, close.length ? `${close.length} of ${asked.length} do not: ${close.map(n => `${n.id} ${n.a.name} and ${n.b.name} ${f(n.d)}`).join('; ')}` : `the nearest two ${f(Math.min(...near.map(n => n.d)))}, ${asked.length} looks`);
 }
 const roams = asked.flatMap(p => all.get(p.id).filter(h => !(h.strays <= KEEPS)).map(h => `${p.id} ${h.name} ${f(h.strays)}`));
-check('a drum lands in the same place hit after hit', roams.length === 0, roams.length ? `not so: ${roams.join(', ')}` : `the farthest hit ${f(Math.max(...asked.flatMap(p => all.get(p.id).map(h => h.strays))))} of the radius from its drum's place, ${KEEPS} allowed`);
+check('a drum lands in the same place hit after hit', roams.length === 0, roams.length ? `not so: ${roams.join(', ')}` : `nine hits of ten within ${f(Math.max(...asked.flatMap(p => all.get(p.id).map(h => h.strays))))} of the radius of its place, ${KEEPS} allowed`);
 const split = asked.flatMap(p => { const hs = all.get(p.id); return hs.flatMap(a => hs.filter(b => a !== b && a.drum === b.drum && !(dist(a.at, b.at) <= TOGETHER)).map(b => `${p.id} ${a.name} and ${b.name} ${f(dist(a.at, b.at))}`)); });
 check('all of one drum\'s hands work in one place', split.length === 0, split.length ? `not so: ${split.join(', ')}` : `${TOGETHER} of the radius allowed`);
-const out = asked.flatMap(p => all.get(p.id).filter(h => !(Math.hypot(h.at.x, h.at.y) <= IN_PICTURE)).map(h => `${p.id} ${h.name} ${f(Math.hypot(h.at.x, h.at.y))}`));
-check('every place is in the picture, whichever way the screen is held and however the dish has turned', out.length === 0, out.length ? `not so: ${out.join(', ')}` : `the farthest out ${f(Math.max(...asked.flatMap(p => all.get(p.id).map(h => Math.hypot(h.at.x, h.at.y)))))}, ${f(IN_PICTURE)} allowed`);
+const out = asked.flatMap(p => all.get(p.id).filter(h => !(Math.hypot(h.at.x, h.at.y) <= IN_PICTURE && h.outside <= OUTSIDE * HITS)).map(h => `${p.id} ${h.name} ${f(Math.hypot(h.at.x, h.at.y))} out, ${h.outside} of ${HITS} hits past the edge`));
+check('every drum lands in the picture, whichever way the screen is held and however the dish has turned', out.length === 0, out.length ? `not so: ${out.join(', ')}` : `the farthest out ${f(Math.max(...asked.flatMap(p => all.get(p.id).map(h => Math.hypot(h.at.x, h.at.y)))))}, ${Math.max(...asked.flatMap(p => all.get(p.id).map(h => h.outside)))} of ${HITS} hits past the edge at ${f(IN_PICTURE)}, ${OUTSIDE * HITS} allowed`);
 const lost = asked.filter(p => {
   const back = handsOf(p, sanitizePatch(JSON.parse(JSON.stringify({ sceneMappings: p.settings.sceneMappings }))).sceneMappings), was = all.get(p.id);
   return back.length !== was.length || back.some((h, i) => !(dist(h.at, was[i].at) < 0.01));
