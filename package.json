@@ -209,6 +209,7 @@
     "stripe-refund": "node scripts/stripe-refund.mjs",
     "tvcode": "node scripts/tvcode.mjs",
     "tvlink": "node scripts/tvlink.mjs",
+    "tvear": "node scripts/tvear.mjs",
     "tvswift": "node scripts/tvswift.mjs",
     "macshell": "node scripts/macshell.mjs",
     "macworkers": "node scripts/macworkerstest.mjs",
