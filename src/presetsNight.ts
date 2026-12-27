@@ -97,7 +97,7 @@ export const GLOW_INK: Preset = {
  * so the surface creeps away from the flame and carries the colour with it,
  * and the music, by feeding the fire, stirs the dish without touching it.
  *
- * A kick is a breath on the fire (`areaBlow`): the coal under it wakes, the
+ * A snare is a breath on the fire (`areaBlow`): the coal under it wakes, the
  * flames near it lean, the liquid slides off. So the beat is light at one
  * place, somewhere else each time, while the fires dip a little. Nothing
  * presses the glass, as in Glow Ink and for the same reason.
@@ -105,7 +105,7 @@ export const GLOW_INK: Preset = {
 export const EMBERS: Preset = {
   id: 'embers',
   name: 'Embers',
-  description: 'For a dark room: amber syrup and oil in black water over a low fire. The fire burns up and sinks back with the song over several seconds and flickers a little by itself; its heat slides the liquid about, and each kick is a breath that wakes one ember.',
+  description: 'For a dark room: amber syrup and oil in black water over a low fire. The fire burns up and sinks back with the song over several seconds and flickers a little by itself; its heat slides the liquid about, and each snare hit is a breath that wakes one ember.',
   settings: {
     fireLamp: 1,
     fireFlicker: 1,
@@ -172,9 +172,9 @@ const needle = (feature: 'kickHit' | 'snareHit', depth: number, size: number, bo
   size, bottle, masters: ['audioImpact'], role: 'needle',
 });
 
-/** A breath on a drum, eased in as a press is (musicCords.ts PRESS_ATTACK_S), from another side each time (lib/areaBreath.ts). */
-const breath = (feature: 'kickHit' | 'snareHit', depth: number, release: number, size: number): SceneMapping => ({
-  source: 'hits', feature, setting: 'areaBlow', depth, mode: 'gate', threshold: 0.3, attack: PRESS_ATTACK_S, release,
+/** A breath on the snare, as on every look that blows (`npm run airbeat`), eased in as a press is (musicCords.ts PRESS_ATTACK_S), from another side each time (lib/areaBreath.ts). */
+const breath = (depth: number, release: number, size: number): SceneMapping => ({
+  source: 'hits', feature: 'snareHit', setting: 'areaBlow', depth, mode: 'gate', threshold: 0.3, attack: PRESS_ATTACK_S, release,
   size, masters: ['audioImpact'], role: 'blow',
 });
 
@@ -193,11 +193,11 @@ const breath = (feature: 'kickHit' | 'snareHit', depth: number, release: number,
  * before the first song or between two. Sound Drive is over it as over every
  * hand: at 0 the plate is left alone, and at this look's 0.6 it draws at 0.3.
  *
- * Embers. One soft breath, on the kick, as bellows are worked: at the strength
- * the bright looks blow with, the colour covered half the dish in three
- * seconds. The snare has none, since a Go from here to a look that blows on
- * its snare can hand one breath over and not two (`npm run desk`); so it
- * turns the liquid instead. The kick also lets the warm liquid rise harder.
+ * Embers. One soft breath, on the snare, where every look that blows has
+ * its own: at the strength the bright looks blow with, the colour covered half
+ * the dish in three seconds. The kick has none, since a Go from here to one of
+ * them can hand one breath over and not two (`npm run desk`); it lets the warm
+ * liquid rise harder instead, and the snare turns it as it blows.
  * The song itself has no cord here: it feeds the fire
  * (engine/frame/firelight.ts), which has its own two seconds of memory.
  */
@@ -210,7 +210,7 @@ const NIGHT_HANDS: Record<string, readonly SceneMapping[]> = {
     { source: 'shape', feature: 'lfo1', setting: 'areaNeedle', depth: 0.5, size: 0.75, masters: ['audioImpact'], role: 'needle' },
   ],
   embers: [
-    breath('kickHit', 0.3, 0.3, 0.5),
+    breath(0.3, 0.3, 0.5),
     { source: 'hits', feature: 'kickHit', setting: 'buoyancy', depth: 0.25 },
     { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.25 },
   ],

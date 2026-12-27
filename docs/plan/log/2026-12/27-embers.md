@@ -11,8 +11,8 @@ is how hard the song plays beside that song's own usual, so a record cut at half
 **Flicker** (0 to 2) is the slow puff and waver of a flame, with next to nothing near ten a second.
 **Black Water** (0 to 2) is black ink standing in the dish. A pour pushes it aside, and oil and air hold none.
 
-No drum brightens the picture. A kick is a breath across the dish that wakes one ember where it lands, and a
-snare turns the liquid. The
+No drum brightens the picture. A snare hit is a breath across the dish that wakes one ember where it lands,
+and a kick lets the warm liquid rise. The
 flames warm the liquid over them, so the light and the movement come from the same fire.
 
 All three dials are 0 on every other look, and at 0 no line of them runs. They are on the desks, the phone's
