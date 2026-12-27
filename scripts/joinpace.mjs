@@ -86,6 +86,16 @@
  *    filter matched nothing would hand back the plain lab, which would join
  *    in band and fail this line, but say why).
  *
+ * The oil is the light mineral oil every number here was read with (50 mm²/s,
+ * OIL below), and not the look's own since 2026-12-27: Lava Pop's was thinned
+ * to 9 so that its drops run into one faster (PLAN 38h-16av, `npm run
+ * joinround`), and the owner chose to keep this plate on the old oil. With the
+ * thin one the discs join in 0.444 s at sixty, under JOIN_LEAST because they
+ * are faster and not because they were laid touching, and the rates part by
+ * more: 0.428, 0.444 and 0.470 s at 120, 60 and 30, 1.097 from end to end. That
+ * is a real gap in the pace law for a quick liquid, and it is 38h-16dr in the
+ * plan, not something this check says is well.
+ *
  * Measured 2026-12-17 on SwiftShader: see the plan log
  * docs/plan/log/2026-12/17-53-3k-joinpace.md and 17-53-3k-1-sixtys-spread.md
  * for this script's own runs.
@@ -114,6 +124,8 @@ const LAW_OFF = {
   },
 };
 
+/** The oil of the plate this was measured on: 50 mm²/s, on the dial's own scale (log10 over 3). */
+const OIL = Math.log10(50) / 3;
 const N = 256, R_CELLS = 20, GAP = 4, LONGEST = 1.5, STEPPED_SECONDS = 2;
 // JOIN_LEAST and JOIN_MOST bracket sixty's join (0.767 s measured 2026-12-17):
 // under JOIN_LEAST the discs were laid touching, past JOIN_MOST the pull has
@@ -132,12 +144,12 @@ const watchErrors = (page) => {
   page.on('console', (m) => { if (/gpu error|device lost/i.test(m.text())) gpuErrors.push(m.text().slice(0, 200)); });
 };
 // Every arm on one lab page: `which` names them, so the law-off lab runs only its two.
-const run = (page, which) => page.evaluate(async ({ N, R_CELLS, GAP, LONGEST, STEPPED_SECONDS, which }) => {
+const run = (page, which) => page.evaluate(async ({ N, R_CELLS, GAP, LONGEST, STEPPED_SECONDS, OIL, which }) => {
     // rate: steps a second; stepRate: the rate the step's own seconds are
     // handed as (the stepped control hands sixty's at thirty).
     const arm = async (rate, { tension = 0.9, stepRate = rate, seconds = LONGEST } = {}) => {
-      // Classic's liquid on a thin gap, no turbulence, Film Hold 0 (the 19ak-63 b plate).
-      const over = { ...lab.look('classic').settings, thinGap: 1, turbScale: 0, filmHold: 0, oilTension: tension };
+      // Classic's liquid with the oil it was measured in (OIL), on a thin gap, no turbulence, Film Hold 0 (the 19ak-63 b plate).
+      const over = { ...lab.look('classic').settings, thinGap: 1, turbScale: 0, filmHold: 0, oilThickness: OIL, oilTension: tension };
       await lab.create(N, N);
       const s = lab.solver();
       const cx1 = 0.5 - (R_CELLS + GAP / 2) / N, cx2 = 0.5 + (R_CELLS + GAP / 2) / N;
@@ -181,7 +193,7 @@ const run = (page, which) => page.evaluate(async ({ N, R_CELLS, GAP, LONGEST, ST
     const out = {};
     for (const k of which) out[k] = await arms[k]();
     return out;
-  }, { N, R_CELLS, GAP, LONGEST, STEPPED_SECONDS, which });
+  }, { N, R_CELLS, GAP, LONGEST, STEPPED_SECONDS, OIL, which });
 
 const plain = await openLab();
 watchErrors(plain.page);
