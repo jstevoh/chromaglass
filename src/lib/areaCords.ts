@@ -637,7 +637,14 @@ function readCordNums(m: SceneMapping, out: Float64Array, o: number): void {
   out[o + N_RELEASE] = g ? Math.max(0, m.release ?? 0) : 0;
   const rf = m.readingFade;
   out[o + N_FADE_K] = rf && Number.isFinite(rf.k) ? Math.max(0, Math.min(1, rf.k)) : -1;
-  const at = cleanPlace(m.at);
+  /*
+    The place only of a hand that has one (`hasSpot`, the rule the desk and the
+    phone show the Spot by). A straw goes round the dish as the song puts it,
+    and a cord keeps its `at` when its control is changed, so a Press at the
+    snare's corner turned into a Blow carried the whole breath 0.35 of the
+    radius to the left with no slider left on its row to say so (PLAN 57-24b).
+  */
+  const at = hasSpot(m) ? cleanPlace(m.at) : undefined;
   out[o + N_AT_X] = at ? at[0] : 0;
   out[o + N_AT_Y] = at ? at[1] : 0;
 }
