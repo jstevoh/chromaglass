@@ -90,7 +90,7 @@ export function makeStepDish(refs: StepRefs) {
         And whether the picture itself moves with the hand, which keeps the
         drop to one throw (57-30p): asked of the room's sway like every other
         reader, never of the bare dial.
-        And until its first lean it is turned to the picture's long side (57-32e),
+        And until its first lean it is turned to the picture's long side (57-32f),
         by the framing the lead plate is drawn in.
       */
       const framed = fluidsRef.current[0];

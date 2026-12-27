@@ -171,7 +171,7 @@ export function restingHand(): RockHand {
 const OPEN_LEANS = 4;
 /**
  * Turns a hand that has not leant yet to the long side of the picture (PLAN
- * 57-32e). `halfW` and `halfH` are the picture's half sides, in any one unit.
+ * 57-32f). `halfW` and `halfH` are the picture's half sides, in any one unit.
  *
  * The axis turns a little with each lean and always set out from the same
  * angle, which put the first four at 66, 92, 117 and 143 degrees: up and down a
