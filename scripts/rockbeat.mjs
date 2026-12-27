@@ -47,8 +47,9 @@
  *      axis with a side a beat, the highest of the song on the drop with
  *      nothing after it, and in a steady passage as it was.
  *   8. The styles: a sway leans one side a bar and the other the next, a swirl
- *      goes once round a bar at one height and is locked to the one, and both
- *      follow the passage and lie down in silence.
+ *      goes once round a bar at one height and is locked to the grid's one,
+ *      both twice as fast in a build, and both throw a drop, follow the
+ *      passage and lie down in silence.
  *
  * Pure Node arithmetic, ~8 seconds: the `sound` shard.
  */
@@ -426,6 +427,10 @@ function songRock(opts) {
     const accent = tick.kick ? acc.kick(grid, meant, 0) : 1;
     if (shape.now.lastDrop !== lastDrop) { lastDrop = shape.now.lastDrop; drops.push(t / song.truth.bar); }
     const f = { bar: t / song.truth.bar, section: shape.now.section };
+    // Where in the bar the grid says this is, and how many beats that is good for: the bar's four, half a bar's two, or the beat alone.
+    const g = grid.now;
+    f.span = g.beatAt === null || !(g.period > 0) ? 0 : g.place !== null ? 4 : g.half !== null ? 2 : 1;
+    f.at = f.span ? (ad.features.time - g.beatAt) / g.period + (g.place ?? g.half ?? 0) : 0;
     for (const name in hands) {
       const hand = hands[name];
       if (name !== 'before') hearRock(hand, shape.now, grid.now, name);
@@ -466,12 +471,19 @@ const songs = [
 ];
 for (const [name, run] of songs) {
   const f2 = (v) => v.toFixed(2);
+  // How many of the beats in some bars go straight across from the one before: all of them on one held axis, about half on one that turns.
+  const swings = (who, from, to) => {
+    const p = from === null ? [] : beatPeaks(run, who, from, to).filter((v) => size(v) > 0.02);
+    const cos = p.slice(1).map((v, i) => (v[0] * p[i][0] + v[1] * p[i][1]) / (size(v) * size(p[i])));
+    return cos.filter((c) => c < -0.99).length / Math.max(1, cos.length);
+  };
+  const pct = (v) => `${(v * 100).toFixed(0)}%`;
   // A steady passage: the verse once the hand has got over the beat coming in, and the last four bars of the first drop.
   const steady = strokes(run, 'rock', 6, 12), steadyWas = strokes(run, 'before', 6, 12);
   const after = strokes(run, 'rock', 22, 26), afterWas = strokes(run, 'before', 22, 26);
-  check(`${name}: a steady passage rocks as it did (within 2%), before the build and after the drop`,
-    Math.abs(steady / steadyWas - 1) < 0.02 && Math.abs(after / afterWas - 1) < 0.02,
-    `verse ${f2(steadyWas)} -> ${f2(steady)}, after the drop ${f2(afterWas)} -> ${f2(after)}`);
+  check(`${name}: a steady passage rocks as it did (within 2%), its axis turning, before the build and after the drop`,
+    Math.abs(steady / steadyWas - 1) < 0.02 && Math.abs(after / afterWas - 1) < 0.02 && swings('rock', 6, 12) < 0.7 && swings('rock', 22, 26) < 0.7,
+    `verse ${f2(steadyWas)} -> ${f2(steady)}, after the drop ${f2(afterWas)} -> ${f2(after)}; beats straight across ${pct(swings('rock', 6, 12))} and ${pct(swings('rock', 22, 26))}`);
 
   const quiet = strokes(run, 'rock', 0.25, 2), quietWas = strokes(run, 'before', 0.25, 2);
   check(`${name}: the song's first quiet bars are rocked small (under half the verse)`,
@@ -491,39 +503,74 @@ for (const [name, run] of songs) {
   check(`${name}: the build winds up, every bar higher than the last, from under three quarters of the verse to as high`,
     bars.length >= 2 && bars.every((v, i) => i === 0 || v > bars[i - 1] * 1.05) && bars[0] < 0.75 * steady && bars.at(-1) > 0.9 * steady,
     `bars ${barsWas.map(f2).join(' ')} -> ${bars.map(f2).join(' ')}`);
-  const swings = (who) => {
-    const p = up === null ? [] : beatPeaks(run, who, up + 1, 20).filter((v) => size(v) > 0.02);
-    const cos = p.slice(1).map((v, i) => (v[0] * p[i][0] + v[1] * p[i][1]) / (size(v) * size(p[i])));
-    return cos.filter((c) => c < -0.99).length / Math.max(1, cos.length);
-  };
+  const wasOn = up === null ? 1 : swings('before', up + 1, 20), nowOn = up === null ? 0 : swings('rock', up + 1, 20);
   check(`${name}: and tightens, every beat on the other side of one axis`,
-    swings('rock') === 1 && swings('before') < 0.7, `beats straight across from the last ${(swings('before') * 100).toFixed(0)}% -> ${(swings('rock') * 100).toFixed(0)}%`);
+    nowOn === 1 && wasOn < 0.7, `beats straight across from the last ${pct(wasOn)} -> ${pct(nowOn)}`);
 
-  // The first drop after a build: heard within half a bar, thrown on a beat.
-  const heard = run.drops.find((d) => d > 19.9 && d < 21);
-  const near = heard === undefined ? [] : run.frames.filter((f) => f.bar >= heard && f.bar < heard + 0.35);
-  const top = near.reduce((b, f) => (size(f.rock) > size(b.rock) ? f : b), near[0] ?? { rock: [0, 0], before: [0, 0], bar: NaN });
-  const songTop = Math.max(...run.frames.filter((f) => f.bar >= 5 && f.bar < 28).map((f) => size(f.rock)));
-  const gone = run.frames.filter((f) => f.bar >= top.bar + 0.19 && f.bar < top.bar + 0.27).map((f) => size(f.rock));
-  const beat = (top.bar * 4) % 1;
-  check(`${name}: the drop is one throw, the highest lean of the song, on a beat, and then let go`,
-    heard !== undefined && size(top.rock) === songTop && size(top.rock) > 1.3 * steady && beat > 0.1 && beat < 0.7 && Math.min(...gone) < 0.02 * steady,
-    `heard ${heard === undefined ? 'never' : ((heard - 20) * 4).toFixed(2)} beats after it lands, at the top ${((top.bar - 20) * 4).toFixed(2)} beats after: ${f2(size(top.rock))} against the verse's ${f2(steady)}, then ${f2(Math.min(...gone))}`);
+  // Both drops, each after its build: heard within a bar, thrown on a beat, in every style (all three share the throw).
+  const lands = [20, 40];
+  const heardAt = lands.map((l) => run.drops.find((d) => d > l - 0.1 && d < l + 1));
+  const throws = lands.map((l, i) => {
+    const heard = heardAt[i];
+    if (heard === undefined) return null;
+    const near = run.frames.filter((f) => f.bar >= heard && f.bar < heard + 0.35);
+    const top = near.reduce((b, f) => (size(f.rock) > size(b.rock) ? f : b));
+    // The two beats after its top have nothing in them: no counter-tip, which every other stroke has a beat later.
+    const gone = Math.max(...run.frames.filter((f) => f.bar >= top.bar + 0.19 && f.bar < top.bar + 0.27).map((f) => size(f.rock)));
+    return { heard, at: top.bar, lean: size(top.rock), gone, beat: (top.bar * 4) % 1, round: ['sway', 'swirl'].map((who) => Math.max(...near.map((f) => size(f[who])))) };
+  });
+  const songTop = Math.max(...run.frames.map((f) => size(f.rock)));
+  check(`${name}: each drop is one throw, the highest lean of the song, on a beat, and then let go`,
+    throws.every((t) => t && t.lean > songTop - 1e-9 && t.lean > 1.3 * steady && t.beat > 0.1 && t.beat < 0.7 && t.gone < 0.02 * steady),
+    throws.map((t, i) => (t ? `bar ${lands[i]}: heard ${((t.heard - lands[i]) * 4).toFixed(2)} beats after it lands, at the top ${((t.at - lands[i]) * 4).toFixed(2)} after, ${f2(t.lean)} against the verse's ${f2(steady)}, then ${f2(t.gone)}` : `bar ${lands[i]}: never heard`)).join('; '));
+  check(`${name}: and a sway and a swirl throw it as far`,
+    throws.every((t) => t && t.round.every((v) => v > 0.95 * t.lean)), throws.map((t) => (t ? t.round.map(f2).join(' and ') : 'never')).join('; '));
+  /*
+    Every throw of the song, by the bar it comes in. The band coming in is one,
+    since the low end arrives there as it does on a drop. So is the kick coming
+    back after the breakdown where the next build keeps it (bar 36 of the second
+    song): the beat lands there, and a hand that has held the dish near level
+    for eight bars answers it. Nothing else may throw: a throw on a fill or on
+    a kick would be a rock with no reason in it.
+  */
+  const may = [4, 20, 36, 40];
+  check(`${name}: nothing else in the song throws it: only where a beat lands after there was none, and the two drops`,
+    run.drops.every((d) => may.some((m) => d >= m && d < m + 1)) && run.drops.length <= may.length, `thrown in bars ${run.drops.map((d) => d.toFixed(2)).join(', ')}`);
 
   // ── 8. The styles, on the same songs ──
-  const swirl = run.frames.filter((f) => f.bar >= 5.5 && f.bar < 8).map((f) => ({ bar: f.bar, r: size(f.swirl), a: Math.atan2(f.swirl[1], f.swirl[0]) }));
-  let turned = 0;
-  let back = 0;
-  for (let i = 1; i < swirl.length; i++) {
-    let d = swirl[i].a - swirl[i - 1].a;
-    d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
-    turned += d; if (d < 0) back++;
-  }
-  const rs = swirl.map((f) => f.r);
-  const rate = turned / (2 * Math.PI) / (swirl.at(-1).bar - swirl[0].bar);
-  check(`${name}: a swirl goes once round a bar, never back, at one height`,
-    Math.abs(rate - 1) < 0.1 && back === 0 && Math.min(...rs) > 0.9 * Math.max(...rs) && Math.max(...rs) > 0.5,
-    `${rate.toFixed(2)} turns a bar, ${back} frames back, lean ${f2(Math.min(...rs))} to ${f2(Math.max(...rs))}`);
+  const turning = (from, to) => {
+    const fs = run.frames.filter((f) => f.bar >= from && f.bar < to).map((f) => ({ bar: f.bar, r: size(f.swirl), a: Math.atan2(f.swirl[1], f.swirl[0]) }));
+    let turned = 0, back = 0;
+    for (let i = 1; i < fs.length; i++) {
+      let d = fs[i].a - fs[i - 1].a;
+      d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
+      turned += d; if (d < 0) back++;
+    }
+    const rs = fs.map((f) => f.r);
+    return { rate: turned / (2 * Math.PI) / (fs.at(-1).bar - fs[0].bar), back, low: Math.min(...rs), high: Math.max(...rs) };
+  };
+  // Read once the angle has been drawn to the bar, which takes up to four bars from the first beat (PULL, rockStyles.ts).
+  const round = turning(8, 12), wound = turning(19, 20);
+  check(`${name}: a swirl goes once round a bar, never back, at one height, and twice round in a build`,
+    Math.abs(round.rate - 1) < 0.05 && round.back === 0 && round.low > 0.9 * round.high && round.high > 0.5 && Math.abs(wound.rate - 2) < 0.15 && wound.back === 0,
+    `${round.rate.toFixed(2)} turns a bar, ${round.back} frames back, lean ${f2(round.low)} to ${f2(round.high)}; the last bar of the build ${wound.rate.toFixed(2)}`);
+  /*
+    Locked to the bar: a quarter turn a beat, and where the grid says the one is,
+    the one is always on the same side of the dish. Read from the grid and not
+    from the hand, so a swirl that ran on a clock of its own would be caught. On
+    the first song the grid finds the one; on the second it never does, and the
+    swirl is held to as much as it knows. It is the grid's one, and `npm run
+    downbeat` is what holds the grid to the song's.
+  */
+  const held = run.frames.filter((f) => f.bar >= 23 && f.bar < 28 && f.span > 0);
+  const off = held.map((f) => {
+    const e = Math.atan2(f.swirl[1], f.swirl[0]) / (Math.PI / 2) - f.at;
+    return Math.abs(e - f.span * Math.round(e / f.span)) / 4;
+  });
+  const known = Math.min(...held.map((f) => f.span));
+  check(`${name}: and keeps its place in the bar, as far as the grid knows it`,
+    held.length > 0.9 * 5 * 4 * (60 / 128) * FPS && mean(off) < 0.05 && Math.max(...off) < 0.12 && (run !== songs[0][1] || known === 4),
+    `good for ${known} beat${known > 1 ? 's' : ''}: ${mean(off).toFixed(3)} of a turn off, ${Math.max(...off).toFixed(3)} at most`);
 
   // A sway: the lean's own direction at the top of each bar, against the bar before.
   const tops = [];
@@ -533,15 +580,19 @@ for (const [name, run] of songs) {
   check(`${name}: a sway leans to one side for a bar and to the other for the next`,
     across.every((c) => c < -0.8) && crossings >= 6 && crossings <= 8 && Math.min(...tops.map(size)) > 0.5, `cos between bars ${across.map((c) => c.toFixed(2)).join(' ')}, ${crossings} crossings in 7 bars, lean ${f2(Math.min(...tops.map(size)))}`);
 
+  const over = (from, to) => run.frames.filter((f, i, a) => i > 0 && f.bar >= from && f.bar < to && f.sway[0] * a[i - 1].sway[0] + f.sway[1] * a[i - 1].sway[1] < 0).length / (to - from);
+  check(`${name}: and to one side and the other within a bar in a build`, up !== null && Math.abs(over(18, 20) - 2) < 0.6 && over(5, 12) < 1.2,
+    `${over(5, 12).toFixed(2)} crossings a bar in the verse, ${over(18, 20).toFixed(2)} at the top of the build`);
+
   for (const who of ['sway', 'swirl']) {
-    const verse = strokes(run, who, 6, 12), low = strokes(run, who, from + 1, 36), wound = strokes(run, who, 19, 20), end = size(run.frames.at(-1)[who]);
+    const verse = strokes(run, who, 6, 12), low = strokes(run, who, from + 1, 36), peak = strokes(run, who, 19, 20), end = size(run.frames.at(-1)[who]);
     // Every frame but a throw's own two beats, which is a stroke like the rock's: the rest is a slow hand, with no jump where the grid finds the one.
     const calm = run.frames.map((f, i, a) => (i && !run.drops.some((d) => f.bar >= d - 0.01 && f.bar < d + 0.5) ? size([f[who][0] - a[i - 1][who][0], f[who][1] - a[i - 1][who][1]]) : 0));
     const step = Math.max(...calm);
     const most = (1.02 * SWIRL_LEAN * SIZE_BUILD_TO * Math.PI * 1.35) / (FPS * 60 / 124);
     check(`${name}: a ${who} follows the passage too, never jumps, and lies down when the song ends`,
-      low < 0.25 * verse && wound > 0.85 * verse && end === 0 && step > 0.005 && step < most,
-      `verse ${f2(verse)}, breakdown ${f2(low)}, top of the build ${f2(wound)}, end ${end}, quickest frame outside a throw ${step.toFixed(3)} (a swirl's own in a build, drawn to the one: ${most.toFixed(3)})`);
+      low < 0.25 * verse && peak > 0.85 * verse && end === 0 && step > 0.005 && step < most,
+      `verse ${f2(verse)}, breakdown ${f2(low)}, top of the build ${f2(peak)}, end ${end}, quickest frame outside a throw ${step.toFixed(3)} (a swirl's own in a build, drawn to the one: ${most.toFixed(3)})`);
   }
 }
 
@@ -569,7 +620,33 @@ for (const [name, run] of songs) {
   }
   check('a drop thrown at Plate Rock 3 under accent 1.5 stays a real tilt (|sin| < 1)', h.thrown === true && most < 1 && most > 0.9, `sin ${most.toFixed(3)}`);
 }
-// The room's front row (Closest Viewers): the passage and the style are inside the lean it scales, a drop's throw too.
+/*
+  When the throw comes. Both made songs' drops happen to be heard a quarter of
+  the way into a beat, where the hand throws at once, so the wait is asked for
+  here by hand: heard 0.6 into a beat it throws on the next beat and not before,
+  and with no beat to throw on (no tempo, the music gone) it lets the drop by.
+*/
+{
+  const P = 0.5;
+  const thrownAt = (heardInto, beats) => {
+    const h = restingHand();
+    const now = { section: 'steady', intensity: 0.9, action: 0, tension: 0, lastDrop: null, time: 0 };
+    let at = null;
+    for (let k = 0; k < 4 * 60; k++) {
+      const t = 10 + k * DT, into = 10 + heardInto * P;
+      const heard = t >= into - 1e-9;
+      hearRock(h, { ...now, time: t, lastDrop: heard ? into : null }, beats ? { period: P, beatAt: 10 + P * Math.floor((t - 10) / P + 1e-9), place: 0, half: 0 } : { period: 0, beatAt: null, place: null, half: null }, 'rock');
+      if (h.thrown === true && at === null) at = (t - 10) / P;
+      stepRock(h, DT);
+    }
+    return at;
+  };
+  const early = thrownAt(0.2, true), late = thrownAt(0.6, true), none = thrownAt(0.6, false);
+  check('a drop heard early in a beat is thrown at once, one heard late waits for the next beat, and one with no beat to land on is let by',
+    early !== null && Math.abs(early - 0.2) < 0.05 && late !== null && Math.abs(late - 1) < 0.05 && none === null,
+    `heard at 0.20 thrown at ${early?.toFixed(2)}, heard at 0.60 thrown at ${late?.toFixed(2)} beats, with no beat ${none === null ? 'not thrown' : none.toFixed(2)}`);
+}
+// The room's front row (Closest Viewers): the share is taken of the lean at the end, whatever passage or style made it, so what is read here is `rockSwing` on each style's highest lean of the song.
 {
   const run = songs[0][1];
   const worst = ['rock', 'sway', 'swirl'].map((who) => {
@@ -577,7 +654,7 @@ for (const [name, run] of songs) {
     const at = (share) => size(rockSwing({ ...restingHand(), x: top[0], y: top[1] }, 0.45, 0, 0, share));
     return at(viewerShare(2)) / at(viewerShare(0));
   });
-  check('and Closest Viewers scales every style, a throw included: Close is a quarter of Far', worst.every((r) => Math.abs(r - 0.25) < 0.01), worst.map((r) => r.toFixed(3)).join(' '));
+  check('and Closest Viewers scales the highest lean of each style: Close is a quarter of Far', worst.every((r) => Math.abs(r - 0.25) < 0.01), worst.map((r) => r.toFixed(3)).join(' '));
 }
 
 /*
