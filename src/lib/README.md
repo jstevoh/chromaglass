@@ -104,6 +104,7 @@ tempoPace: speed to tempo.
 
 **Desk and phone helpers.**
 guests: who is playing as a guest, for the desk's and the remote's rows (`putGuests`, called by `useRemoteLink` alone; `useGuests`, `setGuests`, `setGuestPlate`, `guestHref`; 14m-guest).
+devices: outside gadgets on the show server, for the laptop's desk and phone layout (`allowedModesFor`, `devicesControl`, `putDevices`, `useDevices`, `setDevicesTouch`, `useDevicesTouch`, `sendDeviceMessage`, `DevicesState`, `DevicesControl`; 61a-6). Never used by the lent phone remote (`?remote`).
 midiAutoSetup: MIDI ports in the native app (`midiAutoSetup`, `MidiAutoSetup`, `MIDI_AUTO_MARK`; `heldBindings` counts an unreadable stored map as held; `npm run midiautosetup`).
 layerSwatch: a layer's mean dye as a swatch for the layer report (`rgbToHex`, normalised by its brightest channel).
 controlHelp: hover text and Clear Film ground note (`clearFilmGroundNote`).

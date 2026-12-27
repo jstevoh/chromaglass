@@ -30,6 +30,8 @@
   keep a dimmed desk dim, it is the room's, not sound-mappable, learnable
   25% to 100%).
 */
+import { gadgetUiLines } from './phoneGadgets.mjs';
+
 const chromeOf = (page) => page.evaluate(() => {
   const f = (el) => (el ? getComputedStyle(el).filter : 'missing');
   const canvas = document.getElementById('liquid-canvas');
@@ -99,4 +101,5 @@ export async function deskBrightnessLines(page, phonePage, tap, check) {
       && dimmed.set === 0.5 && dimmed.desk === 'brightness(0.5)' && dimmed.canvas === 'clear'
       && lit.set === 1 && lit.desk === 'none' && lit.canvas === 'clear',
     `before: desk ${before.desk}, plate ${before.canvas}; ${dimmed.err ?? `after the row: setting ${dimmed.set}, desk ${dimmed.desk}, plate ${dimmed.canvas}`}; ${lit.err ?? `again: setting ${lit.set}, desk ${lit.desk}, plate ${lit.canvas}`}`);
+  await gadgetUiLines({ browser: page.context().browser(), check, shotsDir: process.env.PHONE_SHOTS || null });
 }

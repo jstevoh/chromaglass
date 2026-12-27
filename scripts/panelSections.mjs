@@ -43,6 +43,17 @@ export function remoteVideoDials({ check, root }) {
     check(`the remote has every ${id} dial the desk has`, filed.length > 10 && asked && missing.length === 0,
       `${filed.length - missing.length} of ${filed.length}${asked ? '' : ', and the remote does not ask for all of them'} ${missing.join(', ')}`);
   }
+  // ── Gadgets: laptop page only, plain text, heartbeat kept (PLAN 61a-6) ──
+  const remoteSrc = readFileSync(join(root, 'src/components/RemoteControl.tsx'), 'utf8');
+  const gSrc = readFileSync(join(root, 'src/components/GadgetsList.tsx'), 'utf8');
+  const pgSrc = readFileSync(join(root, 'src/components/phone/PhoneGadgets.tsx'), 'utf8');
+  const urSrc = readFileSync(join(root, 'src/app/useRemote.ts'), 'utf8');
+  const hasRemoteGadgets = /GadgetsList|PhoneGadgets|lib\/devices|devices-on|device-allow|device-refuse|device-mode|device-forget|device-list|gadget-ask-code/.test(remoteSrc);
+  check('the lent phone remote has no gadget controls, pairing codes or device messages', !hasRemoteGadgets);
+  check('the gadgets list renders names and made fields as text only (no HTML sink or link)',
+    !/dangerouslySetInnerHTML|innerHTML|<a\b/.test(gSrc) && /brings back the ones already let in/i.test(gSrc));
+  check('useRemote keeps gadgets.connected on device-list and the gadgets cards draw no Knob or Slider',
+    /case 'device-list':[\s\S]{0,120}gadgets\.connected\(/.test(urSrc) && !/<(Knob|Slider)\b/.test(gSrc + pgSrc));
 }
 
 // The patch bay's markup (PLAN 35c), moved here from panel.mjs as it stood.
