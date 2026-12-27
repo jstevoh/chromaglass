@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Sheet, LIT, SwitchPill, Toggle } from './ui';
 import { SlideMount, presetSwatch } from './ui/Playful';
 import { Play, Pause, Square, SkipBack, SkipForward, Plus, Trash2, Copy, ChevronUp, ChevronDown, Clapperboard, Download, FolderOpen } from 'lucide-react';
@@ -34,7 +34,7 @@ interface SequencerPanelProps {
   presets?: Preset[];
   /** Save a sequence as a file / load one from a file. */
   onExport?: (seq: ShowSequence) => void;
-  onImportFile?: (file: File) => Promise<void>;
+  onImportFile?: (file: File) => Promise<string[] | void>;
   /** The song playing now, and how to make a sequence for it. */
   currentSong?: SongRef | null;
   onBindSong?: (seq: ShowSequence, song: SongRef | null) => void;
@@ -71,10 +71,41 @@ export const SequencerPanel: React.FC<SequencerPanelProps> = ({
   const selected = useMemo(() => sequences.find(q => q.id === selectedId) ?? sequences[0], [sequences, selectedId]);
   const fileRef = useRef<HTMLInputElement>(null);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [fileWarnings, setFileWarnings] = useState<string[]>([]);
+  const fileNoteRef = useRef<HTMLUListElement>(null);
+  /*
+    The note stands under the list of stages, beside the button that was
+    pressed, and the sequence just loaded has redrawn that list above it. With
+    twelve stages the note was pushed off the bottom of the sheet, on the desk
+    and the phone alike, so the file looked as if it had loaded whole. It is
+    brought back into view once, as it appears, and by no more than it takes
+    (PLAN 61b-7b).
+  */
+  useEffect(() => { if (fileWarnings.length) fileNoteRef.current?.scrollIntoView({ block: 'nearest' }); }, [fileWarnings]);
   const [editIndex, setEditIndex] = useState<number | null>(null);
   const isRunningThis = status.sequenceId === selected?.id;
   const editable = selected && !selected.builtIn;
   const stage = editable && editIndex !== null ? selected.stages[editIndex] : null;
+
+  const handleImportFile = async (file: File) => {
+    if (!onImportFile) return;
+    try {
+      setFileError(null);
+      setFileWarnings([]);
+      const warnings = await onImportFile(file);
+      setFileWarnings(warnings ?? []);
+    } catch (err) {
+      setFileError(err instanceof Error ? err.message : 'Could not read that file');
+    }
+  };
+  const warningsNote = (space: string) => fileWarnings.length > 0 && (
+    <ul ref={fileNoteRef} className={`${space} list-disc pl-4 text-[12px] leading-relaxed text-muted`} data-testid="seq-file-note">
+      {fileWarnings.slice(0, 8).map((line, i) => <li key={i}>{line}</li>)}
+      {fileWarnings.length > 8 && (
+        <li>{fileWarnings.slice(8).some(l => l.startsWith('and ')) ? 'and more like these' : `and ${fileWarnings.length - 8} more`}</li>
+      )}
+    </ul>
+  );
 
   const update = (mutate: (seq: ShowSequence) => ShowSequence) => {
     if (!selected || selected.builtIn) return;
@@ -164,11 +195,11 @@ export const SequencerPanel: React.FC<SequencerPanelProps> = ({
             onChange={async (e) => {
               const f = e.target.files?.[0];
               e.target.value = '';
-              if (!f || !onImportFile) return;
-              try { setFileError(null); await onImportFile(f); } catch (err) { setFileError(err instanceof Error ? err.message : 'Could not read that file'); }
+              if (f) await handleImportFile(f);
             }}
           />
           {fileError && <p className="mt-2 text-[12px] text-red-300">{fileError}</p>}
+          {warningsNote('mt-2')}
         </div>
       ) : (
       <>
@@ -266,12 +297,12 @@ export const SequencerPanel: React.FC<SequencerPanelProps> = ({
           onChange={async (e) => {
             const f = e.target.files?.[0];
             e.target.value = '';
-            if (!f || !onImportFile) return;
-            try { setFileError(null); await onImportFile(f); } catch (err) { setFileError(err instanceof Error ? err.message : 'Could not read that file'); }
+            if (f) await handleImportFile(f);
           }}
         />
       </div>
       {fileError && <p className="text-[12px] text-red-300 mb-3">{fileError}</p>}
+      {warningsNote('mb-3')}
 
       {/* Sequence actions */}
       <div className="flex gap-2 mb-3">

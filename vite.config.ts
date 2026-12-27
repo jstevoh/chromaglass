@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import path from 'path';
 import { defineConfig, loadEnv, type Plugin, type Rollup } from 'vite';
 import { APP_WORDS } from './src/lib/showPath';
-import { assistantSettingsText, deviceDialsText } from './scripts/assistantSettingsTable.mjs';
+import { assistantSettingsText, deviceDialsText, kitDialsText } from './scripts/assistantSettingsTable.mjs';
 
 /**
  * The app's chunks, asked for by the page itself rather than by the entry.
@@ -144,6 +144,8 @@ function precacheManifest(): Plugin {
       const assetFiles = existsSync(assetsDir)
         ? readdirSync(assetsDir)
           .filter((name) => !name.endsWith('.map'))
+          // The add-ons' engine and its worker (PLAN 61c-1), 560 kB that only a show with an add-on on ever asks for, and only from the laptop's own show server.
+          .filter((name) => !/^(addonWorker|emscripten-module|wall)-/.test(name))
           .sort()
           .map((name) => `${base}assets/${name}`)
         : [];
@@ -217,6 +219,7 @@ function assistantSettings(): Plugin {
             export { PIN_RANGE } from './src/lib/deskPins.ts';
             export { LEARNABLE_SETTINGS, curveOf } from './src/lib/midi.ts';
             export { helpFor } from './src/lib/controlHelp.ts';
+            export { DEFAULT_SETTINGS } from './src/types.ts';
           `,
           resolveDir: root,
           loader: 'ts',
@@ -232,6 +235,7 @@ function assistantSettings(): Plugin {
       for (const [outPath, next] of [
         [path.resolve(root, 'mcp', 'assistant-settings.json'), assistantSettingsText(mod)],
         [path.resolve(root, 'server', 'device-dials.json'), deviceDialsText(mod, roomKeys)],
+        [path.resolve(root, 'kit', 'dials.json'), kitDialsText(mod, roomKeys)],
       ]) {
         if (!existsSync(outPath) || readFileSync(outPath, 'utf8') !== next) writeFileSync(outPath, next);
       }

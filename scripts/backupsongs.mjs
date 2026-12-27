@@ -29,6 +29,14 @@
  * and are in the file; a machine that has learnt no songs is not told that
  * anything went wrong; and with the songs refused the rest is still backed up.
  *
+ * And three the fix added: with the song maps alone refused, the songs are named
+ * from the stores that still answer and the file is not said to remember them;
+ * a second try, once the database answers, has all five, after an open that was
+ * refused, one that never answered and a connection that had died (each used to
+ * be kept for the life of the page, so the words' own advice could not have
+ * worked, and with no answer there was no file and no word either); and a file
+ * that could not be made at all is said on the desk.
+ *
  * `--owed=…` prints a line that is still red without failing the run, and
  * fails it once that line passes, so it comes out with the fix.
  */
@@ -59,7 +67,7 @@ const js = (await build({
       import { createRoot } from 'react-dom/client';
       import { useSetActions } from './src/app/useSetActions';
       import { PhoneBackup } from './src/components/phone/PhoneBackup';
-      import { putSongMap, putFingerprint } from './src/lib/musicDb';
+      import { putSongMap, putFingerprint, putTrackState, putPerformance } from './src/lib/musicDb';
       import { DEFAULT_SETTINGS } from './src/types';
 
       function Desk() {
@@ -73,7 +81,8 @@ const js = (await build({
       createRoot(document.getElementById('root')!).render(<><Desk /><PhoneBackup /></>);
       (window as any).learn = async (songs: string[]) => {
         const kept = [];
-        for (const isrc of songs) kept.push(await putSongMap({ isrc, title: isrc, sections: [] } as any), await putFingerprint({ isrc, hashes: [] } as any));
+        for (const isrc of songs) kept.push(await putSongMap({ isrc, title: isrc, sections: [] } as any), await putFingerprint({ isrc, title: "Tune " + isrc, hashes: [] } as any), await putTrackState({ isrc, title: "Tune " + isrc } as any));
+        if (songs.length) kept.push(await putPerformance({ id: 'take', isrc: songs[0] } as any));
         return kept.every(Boolean);
       };`,
   },
@@ -97,10 +106,18 @@ const SONGS = ['AAA', 'BBB', 'CCC', 'DDD', 'EEE'].map((s) => `US${s}2600001`), L
  */
 const refuse = (how) => {
   const no = () => new DOMException('The database could not be read.', 'UnknownError');
-  if (how === 'open') {
-    IDBFactory.prototype.open = function () {
+  if (how === 'noblob') { Blob = function () { throw new Error('no room'); }; return; }
+  if (how === 'closed') {
+    const real = IDBDatabase.prototype.transaction;
+    IDBDatabase.prototype.transaction = function (...args) { if (!window.answers) this.close(); return real.apply(this, args); };
+    return;
+  }
+  if (how === 'open' || how === 'once' || how === 'hang') {
+    const real = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function (...args) {
+      if (window.answers) return real.apply(this, args);
       const req = { error: no(), result: undefined, readyState: 'done', onerror: null, onsuccess: null, onupgradeneeded: null, addEventListener(type, fn) { if (type === 'error') this.onerror = fn; } };
-      queueMicrotask(() => req.onerror?.({ target: req }));
+      if (how !== 'hang') queueMicrotask(() => req.onerror?.({ target: req }));
       return req;
     };
     return;
@@ -132,25 +149,39 @@ const backUp = async (from, how, songs = SONGS) => {
   }, [songs, LOOKS]);
   if (how) { await page.addInitScript(refuse, how); await page.goto(url); await words.waitFor(); }
   const before = await words.textContent();
-  const arrives = page.waitForEvent('download', { timeout: 10000 }).catch(() => null);
+  // Longer than the app waits on a database that says nothing; a file that cannot be made is refused at once.
+  const arrives = page.waitForEvent('download', { timeout: how === 'noblob' ? 2000 : 15000 }).catch(() => null);
   await page.getByTestId(from === 'phone' ? 'phone-backup-export' : 'desk-backup').click();
   const down = await arrives;
   // The words may come with the file or just after it.
   if (from === 'phone') await page.waitForFunction((b) => document.querySelector('[data-testid="phone-backup-said"]').textContent !== b, before, { timeout: 5000 }).catch(() => {});
   await page.waitForTimeout(300);
+  let second = null;
+  if (AGAIN.includes(how)) {
+    const first = from === 'phone' ? (await words.textContent()).replace(before, '') : boxes.join(' / ');
+    await page.evaluate(() => { window.answers = true; });
+    const next = page.waitForEvent('download', { timeout: 10000 }).catch(() => null);
+    await page.getByTestId(from === 'phone' ? 'phone-backup-export' : 'desk-backup').click();
+    const file = await next;
+    await page.waitForTimeout(300);
+    second = { first, songs: file ? JSON.parse(readFileSync(await file.path(), 'utf8')).musicDb.songMaps.length : 0, said: from === 'phone' ? await words.textContent() : '', boxes: boxes.length };
+  }
   const said = from === 'phone' ? (await words.textContent()).replace(before, '') : '';
   const file = down ? JSON.parse(readFileSync(await down.path(), 'utf8')) : null;
   await context.close();
-  return { learnt, said: [said, ...boxes].filter(Boolean).join(' / '), boxes, file, looks: JSON.parse(file?.keys?.['chromaglass-user-presets'] ?? '[]').length, songs: file?.musicDb?.songMaps?.length ?? 0, prints: file?.musicDb?.fingerprints?.length ?? 0 };
+  return { learnt, second, said: [said, ...boxes].filter(Boolean).join(' / '), boxes, file, looks: JSON.parse(file?.keys?.['chromaglass-user-presets'] ?? '[]').length, songs: file?.musicDb?.songMaps?.length ?? 0, prints: file?.musicDb?.fingerprints?.length ?? 0, tracks: file?.musicDb?.tracks?.length ?? 0, performances: file?.musicDb?.performances?.length ?? 0 };
 };
+/** Ways that go by: the first try is short, and the one after it should not be. */
+const AGAIN = ['once', 'hang', 'closed'];
 /** No song memory at all, none of it readable, or one of its four stores refused and the other three as they were. */
 const WAYS = ['open', 'read', 'fingerprints', 'tracks', 'performances'];
-let whole, none, phone, desk;
+let whole, none, phone, desk, maps, unmade, twice;
 try {
   whole = await Promise.all(['phone', 'desk'].map((f) => backUp(f)));
   none = await Promise.all(['phone', 'desk'].map((f) => backUp(f, undefined, [])));
   phone = await Promise.all(WAYS.map((how) => backUp('phone', how)));
   desk = await Promise.all(WAYS.map((how) => backUp('desk', how)));
+  [maps, unmade, ...twice] = await Promise.all(['songMaps', 'noblob', ...AGAIN].map((how) => Promise.all(['phone', 'desk'].map((f) => backUp(f, how)))));
 } finally { await browser.close(); server.close(); }
 
 const quote = (s) => (s ? `“${s}”` : 'nothing said');
@@ -168,7 +199,7 @@ for (const [want, s] of [[1, '14 saved looks, 0 song shows. The songs could not 
 
 // ── Controls ──
 check('control: five songs that can be read are in the file, the phone says five and the desk shows no box',
-  whole.every((x) => x.learnt && x.songs === 5 && x.prints === 5) && boasts(whole[0].said) && !tells(whole[0].said) && !whole[1].boxes.length,
+  whole.every((x) => x.learnt && x.songs === 5 && x.prints === 5 && x.tracks === 5 && x.performances === 1) && boasts(whole[0].said) && !tells(whole[0].said) && !whole[1].boxes.length,
   `${whole.map((x) => `${x.songs} songs, ${x.prints} fingerprints`).join('; ')}; phone ${quote(whole[0].said)}; ${whole[1].boxes.length} boxes on the desk`);
 check('control: a machine that has learnt no songs is not told that anything went wrong',
   none.every((x) => x.file && x.songs === 0 && !tells(x.said)) && !!none[0].said && !none[1].boxes.length, `phone ${quote(none[0].said)}; ${none[1].boxes.length} boxes on the desk`);
@@ -180,12 +211,18 @@ check('control: refused whole, no song is in the file, and with the fingerprints
 owing('phone', 'the phone says it when the songs could not be read into the backup (54n-2h)', phone.every((x) => tells(x.said) && (x.songs === 5 || !boasts(x.said))), all(phone), phone.every((x) => x.said && !tells(x.said)));
 owing('desk', 'and the desk says it, in a box (54n-2h)', desk.every((x) => x.boxes.length === 1 && tells(x.boxes[0])), all(desk), desk.every((x) => !x.boxes.length));
 
+check('with the song maps alone refused, the songs are named and the file is not said to remember them', maps.every((x) => x.songs === 0 && x.prints === 5 && tells(x.said) && !boasts(x.said) && SONGS.every((s) => x.said.includes(`Tune ${s}`))), maps.map((x) => quote(x.said)).join('; '));
+check('a second try has all five once the database answers, after a refusal, a silence and a dead connection, and says nothing went wrong',
+  twice.every(([p, d]) => [p, d].every((x) => x.file && x.songs === 0 && tells(x.second.first) && x.second.songs === 5) && boasts(p.second.said) && !tells(p.second.said) && d.boxes.length === 1),
+  twice.map((pair, i) => `${AGAIN[i]}: ${pair.map((x) => `${x.file ? x.songs : 'no file,'} songs, then ${x.second.songs}`).join('; ')}`).join('; '));
+check('a backup that could not be made is said on both', unmade.every((x) => !x.file && /The backup was not made: no room/.test(x.said)) && unmade[1].boxes.length === 1, unmade.map((x) => quote(x.said)).join('; '));
+
 // ── What a fix could break ──
 check('with the songs refused the rest is still backed up', [...phone, ...desk].every((x) => x.looks === LOOKS), [...phone, ...desk].map((x) => `${x.looks} looks`).join(', '));
 // One refused store must not take the readable ones with it: a fix that reads all four or none would.
 check('and with one store refused the songs in the others are still in the file',
-  [phone, desk].every((l) => l.slice(2).every((x, i) => x.songs === 5 && (WAYS[i + 2] === 'fingerprints' || x.prints === 5))),
-  [phone, desk].map((l) => l.slice(2).map((x, i) => `${WAYS[i + 2]} refused: ${x.songs}/${x.prints}`).join(', ')).join('; '));
+  [phone, desk].every((l) => l.slice(2).every((x, i) => { const no = WAYS[i + 2]; return x.songs === 5 && x.prints === (no === 'fingerprints' ? 0 : 5) && x.tracks === (no === 'tracks' ? 0 : 5) && x.performances === (no === 'performances' ? 0 : 1); })),
+  [phone, desk].map((l) => l.slice(2).map((x, i) => `${WAYS[i + 2]} refused: ${x.songs}/${x.prints}/${x.tracks}/${x.performances}`).join(', ')).join('; '));
 
 console.log(`\n${failed ? `${failed} of ${passed + failed} failed` : `all ${passed} passed`}${waiting ? `, ${waiting} owed` : ''}`);
 process.exit(failed ? 1 : 0);

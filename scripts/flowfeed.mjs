@@ -14,6 +14,7 @@
  *   layers  the plates of a look added into one, and turned to the wall (61a-4)
  *   osc     the same four in OSC out (61a-4)
  *   door    the page asks for them only while somebody listens (61a-4)
+ *   handle  the plate's own report, over plates made here (61a-4)
  *
  * What it asks of the code, so there is one shape to build to:
  *
@@ -49,9 +50,14 @@
  * carry), so a reading with today's numbers written into it fails there.
  *
  * Not measured here: what the reading costs a frame, which wants a real GPU
- * (docs/plan/needs), whether the angle handed to `motionOf` is the dish's
- * own, and a gadget's half of `door`, since a page is told of a listener by
- * 61a-3 (`npm run devicelink`).
+ * (docs/plan/needs), and what the show server passes on to a gadget (`npm run devicelink`).
+ * Whether the page sends it anything to pass on is `door`'s.
+ *
+ * `handle` runs the plate's own `motionReport()` (src/engine/acts.ts) over
+ * plates made here, whose mirror holds a stiff swirl: r ω everywhere, so the
+ * turn is ω exactly. It says the seconds, the dish's angle and the count of
+ * plates handed on are the plate's own, and that a frozen or draining plate,
+ * which keeps its last velocity because nothing steps it, reads as still.
  *
  *   npm run flowfeed            the lab: any adapter that computes
  *   … -- --owed=motion,osc      ids not built yet
@@ -62,7 +68,7 @@ import { build } from 'esbuild';
 import { openLab } from './lab.mjs';
 import { feedMessages } from '../server/osc.js';
 
-const IDS = ['motion', 'layers', 'osc', 'door'];
+const IDS = ['motion', 'layers', 'osc', 'door', 'handle'];
 const listed = (flag) => new Set((process.argv.find((a) => a.startsWith(`--${flag}=`)) ?? '').split('=')[1]?.split(',').filter(Boolean) ?? []);
 const owed = listed('owed'), only = listed('only');
 for (const id of [...owed, ...only]) if (!IDS.includes(id)) { console.error(`${id}: not one of ${IDS.join(', ')}`); process.exit(2); }
@@ -122,6 +128,41 @@ async function layerRows() {
   row('a dish turned a quarter anticlockwise carries its drift round with it, and nothing else', [L(0.03, 2, 0.02, 0, 1, Math.PI / 2)], { speed: 0.03, turning: 2, driftX: 0, driftY: 0.02 });
   row('and one turned an eighth the other way', [L(0.03, 2, 0.02, 0, 1, -Math.PI / 4)], { speed: 0.03, turning: 2, driftX: 0.02 * Math.SQRT1_2, driftY: -0.02 * Math.SQRT1_2 });
   row('with no plate up there is no reading', [], null);
+  return { rows, asBefore: false };
+}
+
+// ── The plate's own report ────────────────────────────────────────────
+
+async function handleRows() {
+  const { outputFiles } = await build({ entryPoints: ['src/engine/acts.ts'], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'error', define: { 'import.meta.env': '{}' } });
+  const { makeActs } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+  const n = 64, OMEGA = 3, DRIFT = 0.5, SEC = 1 / 30, dt = 0.01, advection = 0.8, perUnit = dt * advection * (n - 2) / n / SEC;
+  /** A plate the frame has stepped: a stiff swirl of `omega` in field units, carried to the right at `along`. */
+  const plate = (omega, along) => {
+    const f = { size: n, thinGap: false, gpu: null, meanDensity: 0.35, lastStep: { dt, advection, magnetSeconds: SEC }, readDensity: new Float32Array(n * n).fill(0.35), readVx: new Float32Array(n * n), readVy: new Float32Array(n * n) };
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { f.readVx[i + j * n] = along - omega * ((j + 0.5) / n - 0.5); f.readVy[i + j * n] = omega * ((i + 0.5) / n - 0.5); }
+    return f;
+  };
+  const box = (current) => ({ current }), one = plate(OMEGA, DRIFT);
+  const state = { fluidsRef: box([one]), rotationAnglesRef: box([0]), drainFrameRef: box(0) };
+  const inbox = { settingsRef: box({ layerCount: 1 }), isActiveRef: box(true) };
+  const acts = makeActs(state, inbox, {}, {});
+  const read = () => ({ ...acts.motionReport() });
+  const near = (a, b) => Math.abs(a - b) < 1e-4 * Math.max(1, Math.abs(b)), turn = OMEGA * perUnit * 60 / (2 * Math.PI), way = DRIFT * perUnit;
+  const rows = [], row = (what, got, turning, driftX, driftY) => rows.push([what, near(got.turning, turning) && Math.abs(got.driftX - driftX) < 1e-5 && Math.abs(got.driftY - driftY) < 1e-5, `${four(got)}; wanted turning ${n3(turning)}, drift ${n3(driftX)}, ${n3(driftY)}`]);
+  row('a stiff swirl carried to the right reads its own turn and drift, in seconds', read(), turn, way, 0);
+  state.rotationAnglesRef.current = [Math.PI / 2];
+  row('with its dish a quarter round anticlockwise, the drift goes up', read(), turn, 0, way);
+  state.rotationAnglesRef.current = [0, 0]; state.fluidsRef.current = [one, plate(-OMEGA, 0)];
+  row('a second plate that is not up does not count', read(), turn, way, 0);
+  inbox.settingsRef.current = { layerCount: 2 };
+  row('and one that is, does', read(), 0, way / 2, 0);
+  inbox.settingsRef.current = { layerCount: 1 };
+  const still = (what) => { const got = read(); rows.push([what, got.speed === 0 && Math.abs(got.turning) === 0 && Math.abs(got.driftX) === 0 && Math.abs(got.driftY) === 0, four(got)]); };
+  inbox.isActiveRef.current = false; still('frozen, it is still');
+  inbox.isActiveRef.current = true; state.drainFrameRef.current = 5; still('draining, it is still');
+  state.drainFrameRef.current = 0;
+  row('let go, it moves again', read(), turn, way, 0);
   return { rows, asBefore: false };
 }
 
@@ -208,30 +249,45 @@ function motionRows(r) {
 async function doorRows(page) {
   const { outputFiles } = await build({
     bundle: true, format: 'iife', write: false, logLevel: 'error', define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}' },
+    // The add-on's engine comes with the page's code by name (src/addons/wall.ts, 61c-1) and is Vite's to serve.
+    // Nothing here ever raises a wall, so it is bundled as nothing.
+    loader: { '.wasm': 'empty' },
     stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
       import { createElement } from 'react';
       import { createRoot } from 'react-dom/client';
       import { useShowFeed } from './src/app/useShowFeed';
+      import { addonOff, addonOn, setAddonsLink } from './src/app/addonsNow';
+      import { putDevices } from './src/lib/devices';
       const said = [], motion = { speed: 0.03, turning: -1.5, driftX: 0.01, driftY: -0.02 };
-      const door = { asked: 0, said, answer: motion };
+      const door = { asked: 0, kicks: 0, beats: 0, said, answer: motion };
       const hear = { current: null };
-      const wall = { current: { layerReport: () => [{ index: 0, fill: 0.5, colour: '#3366cc' }], kicks: () => 0, motionReport: () => { door.asked++; return door.answer; } } };
-      const relay = { current: (m) => { if (m.type === 'lights') said.push(m); } }, dark = { current: false }, tempo = { current: null };
+      const wall = { current: { layerReport: () => [{ index: 0, fill: 0.5, colour: '#3366cc' }], kicks: () => door.kicks, motionReport: () => { door.asked++; return door.answer; } } };
+      const relay = { current: (m) => { if (m.type === 'lights') said.push(m); if (m.type === 'beat') door.beats++; } }, dark = { current: false }, tempo = { current: null };
       const deps = { connected: true, relaySendRef: relay, wallRef: wall, blackoutRef: dark, hear: () => null, tempoRef: tempo, oscOutHearRef: hear };
       function App() { useShowFeed(deps); return null; }
       createRoot(document.body.appendChild(document.createElement('div'))).render(createElement(App));
       door.osc = (on) => hear.current?.({ type: 'osc-out', on, pro: true, says: on ? 'on' : 'off', target: '127.0.0.1:7000' });
+      // Asked for and not yet answered by the show server: on, as far as the page's feed goes, and no wall raised.
+      door.addon = (on) => { setAddonsLink(on ? () => {} : null); if (on) addonOn({ id: 'one', name: 'One', source: '' }); else addonOff('one'); };
+      // As the show server's device-list says it (app/useRemote.ts): let in, and on the link or not.
+      door.gadget = (connected) => putDevices({ on: true, asks: [], devices: [{ id: 'k3v9', name: 'Strip', mode: 'listen', connected }] });
       window.door = door;` },
   });
   await page.addScriptTag({ content: outputFiles[0].text });
   const r = await page.evaluate(async () => {
     const d = window.door, wait = (ms) => new Promise((x) => setTimeout(x, ms));
-    const spell = async () => { await wait(150); d.said.length = 0; d.asked = 0; await wait(700); return { asked: d.asked, reports: d.said.length, moving: d.said.filter((m) => m.motion).length, last: d.said.at(-1)?.motion ?? null }; };
+    const spell = async () => { await wait(150); d.said.length = 0; d.asked = 0; d.beats = 0; for (let k = 0; k < 7; k++) { d.kicks++; await wait(100); } return { beats: d.beats, asked: d.asked, reports: d.said.length, moving: d.said.filter((m) => m.motion).length, last: d.said.at(-1)?.motion ?? null }; };
     const quiet = await spell();
     d.osc(true); const on = await spell();
     d.answer = null; const blind = await spell();
     d.osc(false); const again = await spell();
-    return { quiet, on, blind, again };
+    d.answer = { speed: 0.03, turning: -1.5, driftX: 0.01, driftY: -0.02 };
+    d.addon(true); const addon = await spell();
+    d.addon(false); const gone = await spell();
+    d.gadget(false); const known = await spell();
+    d.gadget(true); const gadget = await spell();
+    d.gadget(false); const left = await spell();
+    return { quiet, on, blind, again, addon, gone, known, gadget, left };
   });
   const rows = [
     ['with nobody listening the plate is not asked, and the report is as it was', r.quiet.reports > 5 && r.quiet.asked === 0 && r.quiet.moving === 0, `asked ${r.quiet.asked} times in ${r.quiet.reports} reports`],
@@ -239,12 +295,18 @@ async function doorRows(page) {
     ['asked for once a report, no oftener', r.on.asked > 0 && r.on.asked <= r.on.reports + 1, `${r.on.asked} times in ${r.on.reports}`],
     ['a plate that cannot tell sends its report without', r.blind.reports > 5 && r.blind.moving === 0, `${r.blind.moving} of ${r.blind.reports}`],
     ['switched off, it is asked no more', r.on.asked > 0 && r.again.reports > 5 && r.again.asked === 0, `asked ${r.again.asked} times in ${r.again.reports}`],
+    ['an add-on on its own is told how the liquid moves, with OSC out off', r.addon.reports > 5 && r.addon.moving === r.addon.reports && r.addon.last?.turning === -1.5, `${r.addon.moving} of ${r.addon.reports}, the last ${four(r.addon.last)}`],
+    ['and with it off the plate is asked no more', r.addon.asked > 0 && r.gone.reports > 5 && r.gone.asked === 0, `asked ${r.gone.asked} times in ${r.gone.reports}`],
+    // A lamp on a show with no VJ app is the usual one, and the server can only pass on what the page sends it.
+    ['a gadget on its own is sent how the liquid moves, and every beat', r.gadget.reports > 5 && r.gadget.moving === r.gadget.reports && r.gadget.last?.turning === -1.5 && r.gadget.beats === 7, `${r.gadget.moving} of ${r.gadget.reports}, ${r.gadget.beats} of 7 beats`],
+    ['one that is let in and not here, or has left, is sent for no more', [r.known, r.left].every((s) => s.reports > 5 && s.asked === 0 && s.beats === 0), `asked ${r.known.asked} and ${r.left.asked} times, ${r.known.beats} and ${r.left.beats} beats`],
   ];
   return { rows, asBefore: Object.values(r).every((s) => s.asked === 0 && s.moving === 0 && s.reports > 5) };
 }
 
 if (wanted('osc')) { const { rows, asBefore } = oscRows(); group('osc', 'motion in OSC out', rows, asBefore); }
 if (wanted('layers')) { const { rows, asBefore } = await layerRows(); group('layers', 'the plates added into one', rows, asBefore); }
+if (wanted('handle')) { const { rows, asBefore } = await handleRows(); group('handle', 'the plate’s own report', rows, asBefore); }
 if (wanted('motion') || wanted('door')) {
   const { page, close } = await openLab();
   try {

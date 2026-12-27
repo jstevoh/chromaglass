@@ -155,7 +155,7 @@ function band(settings, { kicks = KICKS, areas = PRESET_AREAS[LOOK] } = {}) {
   const { grid, gapMetres, gapCurve, dishMetres } = new BubbleField(GRID_SIZE);
   const bubbles = {
     grid, gapMetres, gapCurve, dishMetres,
-    bubbles: [], anyBlown: false, clearLooks: () => {}, step: () => {},
+    bubbles: [], anyBlown: false, anyKept: false, clearLooks: () => {}, step: () => {},
     spawn: (x, y, r, n = 1) => {
       const placed = drops.length ? drops.some((d) => Math.hypot(d.x - x, d.y - y) < 1.5) : Math.hypot(x / GRID_SIZE - 0.5, y / GRID_SIZE - 0.5) < 0.5;
       blown.push({ tick, r, n, placed });

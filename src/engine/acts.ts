@@ -27,6 +27,8 @@ import { harmonyColor, PALETTE_RGB, pickHarmony } from '../constants';
 import { dyeRoomOf, lookTarget as dyeLookTarget } from '../lib/dyeTarget';
 import { queueInkTitle } from '../lib/inkTitleRun';
 import { rgbToHex } from '../lib/layerSwatch';
+import { stepDisplacement } from '../lib/detailFlow';
+import { motionFromGrid, motionOf, type LayerMotion, type PlateMotion } from '../lib/liquidMotion';
 import { lookOrigin, registerSavedPresetOrigin } from '../lib/lookOrigin';
 import { melodyLine, type MelodyLine } from '../lib/melodyWalk';
 import { plateAreas, type PlateArea } from '../lib/plateAreas';
@@ -66,7 +68,7 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
     lastMacroOnRef, renderApiRef, wallPointRef, laidPresetRef, handoffRef,
   } = state;
   const {
-    activeLayerRef, settingsRef, clearTriggerRef, drainTriggerRef, seedCountRef, lastClearTrigger,
+    activeLayerRef, settingsRef, isActiveRef, clearTriggerRef, drainTriggerRef, seedCountRef, lastClearTrigger,
     lastDrainTrigger, lastSeedCount, audioDataRef,
   } = inbox;
   const { clocks, floodPour, harmonyFromContract, harmonyOf, layPlateRef, applyGestureAt, actAt, build } = plate;
@@ -74,6 +76,10 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
   // Whether a stage holds the plate, told to the page (PLAN 50d-5d-2): the setter it lent before.
   const setStaged = (staged: boolean) => emit({ type: 'event', at: performance.now(), event: { event: 'staged', staged } });
   const backFree = () => !(stageRef.current || backLookRef.current.active);
+  // Reused scratch for `motionReport` so listening at 20 Hz allocates nothing per report (PLAN 61a-4).
+  const motionSlots: LayerMotion[] = [];
+  const motionLayers: LayerMotion[] = [];
+  const motionOut: PlateMotion = { speed: 0, turning: 0, driftX: 0, driftY: 0 };
   return {
     render: () => renderApiRef.current,
     governor: () => governorRef.current,
@@ -217,6 +223,32 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       fill: Math.max(0, Math.min(1, (f?.meanDensity ?? 0) / 0.35)),
       colour: f ? rgbToHex(f.meanColor[0], f.meanColor[1], f.meanColor[2]) : '#000000',
     })),
+    motionReport: () => {
+      const fluids = fluidsRef.current;
+      const count = Math.min(fluids.length, Math.max(1, Math.round(settingsRef.current.layerCount ?? 1)));
+      motionLayers.length = 0;
+      // Frozen or draining, the frame does not step the solver (`step.ts`), so the last step's rate and
+      // velocity stay where they were: a held picture went on reading as moving. Still is 0 (docs/link.md).
+      const held = !isActiveRef.current || drainFrameRef.current > 0;
+      for (let i = 0; i < count; i++) {
+        const f = fluids[i];
+        const p = f?.lastStep;
+        if (!p || (f.gpu && f.gpu.rbDyeLanded < 0)) continue;
+        let slot = motionSlots[motionLayers.length];
+        if (!slot) {
+          slot = { speed: 0, turning: 0, driftX: 0, driftY: 0, fill: 0, angle: 0 };
+          motionSlots[motionLayers.length] = slot;
+        }
+        const sec = p.magnetSeconds ?? 1 / 60;
+        const perUnit = !held && sec > 0 ? stepDisplacement(p.dt, p.advection, f.gpu?.N ?? f.size) / sec : 0;
+        // Read the mirror `syncFromGpu` already refreshes via ReadGate — no extra GPU readback or dispatch.
+        motionFromGrid(f.readDensity, f.readVx, f.readVy, f.size, f.thinGap, perUnit, slot);
+        slot.fill = Math.max(0, Math.min(1, (f.meanDensity ?? 0) / 0.35));
+        slot.angle = rotationAnglesRef.current[i] ?? 0;
+        motionLayers.push(slot);
+      }
+      return motionLayers.length ? motionOf(motionLayers, motionOut) : null;
+    },
     /*
       The same target the regulator holds the plate to (`stepDecay`), without
       the hand bank, read against the plate's mean density: a few reads a

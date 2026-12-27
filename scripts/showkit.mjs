@@ -44,7 +44,7 @@ import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { PRESETS } from '../src/presets.ts';
 import {
   BACKUP_KEYS, LEFT_OUT, SHOW_KIT_FORMAT, SHOW_KIT_VERSION,
-  backupOf, readBackup, restoreInto, backupSummary, lostWords, musicLost,
+  backupOf, readBackup, restoreInto, backupSummary, lostWords, musicLost, unreadWords,
 } from '../src/lib/showKit.ts';
 import { makeUserPreset, saveUserPresets, loadUserPresets } from '../src/lib/userPresets.ts';
 import { saveSetList, loadSetList, storeSavedSets, loadSavedSets, starterSet, writeSetListFile } from '../src/lib/setList.ts';
@@ -245,6 +245,24 @@ check('the summary counts what is in it', /2 saved looks/.test(said) && /2 saved
     ['one map, another\'s growth and a take', lose(m.songMaps[0], m.tracks[1], m.performances[0]), '1 song and part of what was learnt about 1 other song and 1 saved take could not be saved on this machine', /, 2 of 3 songs remembered$/],
   ];
   const bad = cases.filter(([, l, words, sum]) => lostWords(l) !== words || !sum.test(backupSummary({ ...back, keys: {}, musicDb: m }, l.songs)));
+  // Named where the file has a title for it, six at most and none longer than a name: the file may be a stranger's.
+  const song = (n, title = `Song ${n}`) => ({ isrc: `S${n}`, title, artist: 'Band' }), many = { songMaps: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => song(n)), tracks: [], performances: [], fingerprints: [row('S1'), song(9, `x\n${'y'.repeat(5000)}`)] };
+  const named = [
+    [musicLost(many, new Set([many.songMaps[0], many.fingerprints[0], many.songMaps[1]])), '2 songs could not be saved on this machine (Song 1 by Band, Song 2 by Band)'],
+    [musicLost(many, new Set([many.fingerprints[0], many.songMaps[1]])), '1 song and part of what was learnt about 1 other song could not be saved on this machine (Song 2 by Band; in part: Song 1 by Band)'],
+    [musicLost(many, new Set(many.songMaps)), '8 songs could not be saved on this machine (Song 1 by Band, Song 2 by Band, Song 3 by Band, Song 4 by Band, Song 5 by Band, Song 6 by Band and 2 more)'],
+    [musicLost(many, new Set([many.fingerprints[1]])), `1 song could not be saved on this machine (x ${'y'.repeat(57)}… by Band)`],
+  ].filter(([l, words]) => lostWords(l) !== words);
+  check('and the songs are named, six at most, whatever the file calls them', !named.length, named.map(([l]) => lostWords(l)).join('; ') || '4 losses');
+  // And a backup whose maps would not be read names them from the stores that were (54n-2h). The database itself is `npm run backupsongs`.
+  const none = { songMaps: [], tracks: [], performances: [], fingerprints: [] };
+  const unread = [[unreadWords(many, []), /^null$/], [unreadWords({ ...many, songMaps: [] }, ['songMaps']), /^What this show has learnt of its songs could not be read, so it was left out of this file \(among them x y+… by Band\)\./],
+    [unreadWords(none, ['songMaps', 'tracks', 'performances', 'fingerprints']), /^Any songs this show has learnt and any takes saved from your performances could not be read, so they were left out of this file\./],
+    // One store alone says which: a person whose songs are all in the file is not told that they are missing.
+    [unreadWords({ ...many, fingerprints: [] }, ['fingerprints']), /^The fingerprints it knows its songs by could not be read, so they were left out of this file\. The rest/],
+    [unreadWords(many, ['tracks']), /^How the look has grown with each of its songs could not be read, so it was left out of this file\. The rest/],
+    [unreadWords(many, ['performances']), /^Any takes saved from your performances could not be read, so they were left out of this file\. The rest/]].filter(([said, want]) => !want.test(String(said)));
+  check('a backup short of its songs names those it can, and claims none it cannot', !unread.length, unread.map(([said]) => said).join('; ') || '6 backups');
   check('what the song memory lost is counted once a song and said', !bad.length, bad.map(([n, l]) => `${n}: ${lostWords(l)}`).join('; ') || `${cases.length} losses`);
 }
 console.log(`      ${(text.length / 1024).toFixed(1)} KB for this show`);

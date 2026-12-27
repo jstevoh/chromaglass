@@ -47,8 +47,8 @@ const KICKS_A_MINUTE = 60, LATE = 0.1;
 
 /** Lava Pop's paddle on the snare as it shipped before (its cord in presets.ts). */
 const PADDLE = { source: 'hits', feature: 'snareHit', setting: 'areaStir', depth: 0.45, mode: 'gate', threshold: 0.3, attack: 0.02, release: 0.25, size: 0.25, wander: 0.6, masters: ['audioImpact'] };
-/** The mids' stir as it shipped before (now 1), when the snare had no palm. */
-const OLD_MIDS = 0.38;
+/** The mids' stir as it shipped before (now presetsCrowd.ts MIDS_STIR), when the snare had no palm. */
+const OLD_MIDS = 0.38, NEW_MIDS = 0.6;
 const ARMS = {
   shipped: { set: {}, paddles: [] },
   before: { set: { plateCurve: 0.5, centerGravity: 0.05, kickBloom: 1 }, paddles: [PADDLE] },
@@ -109,7 +109,7 @@ async function play(label) {
     // The arm really was this arm: its dish on the solver's step is printed above, its dials and cords are held here.
     for (const [k, v] of Object.entries(set)) if (end.dish[k] !== v) throw new Error(`crowdapp: the ${label} arm asked for ${k} ${v} and the app has ${end.dish[k]}`);
     if (end.paddles !== paddles.length) throw new Error(`crowdapp: the ${label} arm should carry ${paddles.length} paddles and the app has ${end.paddles}`);
-    const [palms, mids] = paddles.length ? [0, OLD_MIDS] : [1, 1];
+    const [palms, mids] = paddles.length ? [0, OLD_MIDS] : [1, NEW_MIDS];
     if (end.palms !== palms || end.mids !== mids) throw new Error(`crowdapp: the ${label} arm should carry ${palms} roaming palm(s) and the mids at ${mids}, and the app has ${end.palms} and ${end.mids}`);
     return { read, band: end.band, secs: AT.at(-1) };
   } finally { await page.close(); }

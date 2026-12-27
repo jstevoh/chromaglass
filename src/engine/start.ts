@@ -706,6 +706,8 @@ function standBy(ring: LiquidRing, on: boolean): void {
   if (on && hand.on()) return;
   if (on) ring.looping = true;
   void hand.set(on).then(() => {
-    crashLog.recovered(on ? 'the stand-by card on the stream while the plate is laid again' : 'the stand-by card off: the plate held');
+    // Its own source, not `recovery`: the stream's switch resolves when it finishes, which can
+    // land after the plate has stopped again, and a stand-by card moving is not a comeback (55-20c).
+    crashLog.record('info', 'standby', on ? 'the stand-by card on the stream while the plate is laid again' : 'the stand-by card off: the plate held');
   }).catch(() => { /* the stream could not switch: the plate's recovery goes on */ });
 }

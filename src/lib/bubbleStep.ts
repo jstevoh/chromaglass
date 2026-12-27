@@ -533,6 +533,7 @@ export function stepBubbleMerges(
       a.film = (a.film * wa + c.film * wc) / (wa + wc);
       a.venting = a.venting || c.venting;
       if (c.straw) host.adoptStraw(a, c);
+      if (a.co2 || c.co2) a.co2 = ((a.co2 ?? 0) * wa + (c.co2 ?? 0) * wc) / (wa + wc);
       a.age = Math.min(a.age, c.age);
       a.sx = ex * s;
       a.sy = ey * s;

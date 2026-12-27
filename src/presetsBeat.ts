@@ -125,7 +125,7 @@ export const PRESS_ONLY: Readonly<Record<string, number>> = {
   the filament has to warm, and light that steps up between two frames over a
   whole wall is a flash (Lava Lamp, below).
 */
-const onHit = (feature: 'kickHit' | 'snareHit', setting: SceneMapping['setting'], depth: number, release: number, attack = 0): SceneMapping =>
+const onHit = (feature: 'kickHit' | 'snareHit' | 'hatsHit', setting: SceneMapping['setting'], depth: number, release: number, attack = 0): SceneMapping =>
   ({ source: 'hits', feature, setting, depth, mode: 'gate', threshold: 0.3, attack, release });
 
 /**
@@ -212,6 +212,62 @@ const FIXED_KICK_STIR: SceneMapping = onHit('kickHit', 'turbulenceScale', 0.18, 
   read the same (2.96x and 2.14x), so it is the gate every other hit has.
 */
 const CLAP_PRESS: SceneMapping = { ...onHit('snareHit', 'areaPress', 0.6, 0.12), attack: PRESS_ATTACK_S, size: 0.42, masters: ['audioImpact'] };
+
+/*
+  The breath on the snare (PLAN 57-20, 2026-12-27, lib/areaBreath.ts has the
+  physics).
+
+  Every look answered the drums by pressing the glass and pouring, so the three
+  here, whose answers were presses, pours and dials and no hand of their own,
+  get a straw: a puff of air across the liquid on each snare, from a new side
+  each time. The snare because the kick is taken on all of them (the pulse,
+  the bloom, a dial), so the bar has two hands that do two different things.
+
+  Each has its own breath. Comet River's is a short firm gust across the
+  stream. Aurora Borealis's is a slow sigh, a third of that drag and half as
+  long again, what stirs a curtain. Solar Flare's is the hardest, a gust at the
+  plumes. Splodascope had one too, until `npm run kindlooks` said what that
+  meant: Bead Mandala is Splodascope through an eight-way mirror and takes its
+  hands, and a mirror shows a puff off to one side eight times over, all
+  blowing at the middle at once. Its own hand will be bubbles (57-25), and no
+  look with a mirror has a straw. Each rides Sound Drive as every hand of
+  the music's does, and none is past 0.6 of a depth, the most a cord no other
+  look has may have (`npm run desk`). Solar Flare's blew outward at first, a
+  depth of -0.6, and that bar said no: a fade from Comet River's takes the
+  straw from half full one way to more than half the other in a second, 0.055
+  of a depth a tick against 0.03, which is a hand jumping. So a look's straw
+  blows in, and outward is there for whoever turns the depth below nothing.
+*/
+const puff = (depth: number, release: number, size: number): SceneMapping =>
+  ({ ...onHit('snareHit', 'areaBlow', depth, release), attack: PRESS_ATTACK_S, size, masters: ['audioImpact'], role: 'blow' });
+
+/*
+  The air stone on the hats (PLAN 57-25, lib/airStone.ts has the physics).
+
+  The three here are dishes of round things, and none of them had a hand on
+  the hats that moves anything: Foam Cells is a crowd of oil cells, Splodascope
+  round splodges, Clock Glass a slow dish of oil over water. So each gets a
+  stone in the dish and the hats on its valve: a few balls under a millimetre
+  from one place, carried off in a line by whatever the liquid is doing, and
+  gone back into it some ten seconds later. The hats because the kick and the bass
+  are taken on all three, and because they are the one drum that comes often
+  enough to make a stream rather than an event.
+
+  They differ in where the stone lies and how far its valve opens: half way
+  out in Foam Cells, nearer in on Splodascope, and close to the middle of Clock
+  Glass, whose Sound Drive is twice Foam Cells's and so needs the least. None
+  is past 0.6 of a depth, the most a cord no other look has may have (`npm run
+  desk`), and each rides Sound Drive as every hand of the music's does.
+
+  Splodascope lends its hands to Bead Mandala, which shows this eight times
+  round. That is why it has no straw (above), and it is no trouble here: a
+  puff is one blow at the middle, and eight at once are a pattern no dish
+  makes, where eight thin streams are only what a mirror does to a stream.
+  Broken Signal is made from it too and is a clean plate, so it has none
+  (presetsVideo.ts).
+*/
+const stone = (depth: number, size: number): SceneMapping =>
+  ({ ...onHit('hatsHit', 'areaStone', depth, 0.12), size, masters: ['audioImpact'], role: 'stone' });
 
 export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'night-sea': {
@@ -329,6 +385,12 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'macro-bead': { color: 'treble', drop: [MIDS_STIR, { setting: 'oilTension', feature: 'tonalMid' }], add: [FIXED_KICK_STIR] },
   'stardust-collapse': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'kickHit' }], add: [FIXED_KICK_STIR, CLAP_PRESS] },
   galaxy: { add: [CLAP_PRESS] },
+  comet: { add: [puff(0.5, 0.25, 1)] },
+  'aurora-borealis': { add: [puff(0.4, 0.5, 1)] },
+  'solar-flare': { add: [puff(0.6, 0.2, 1)] },
+  'foam-cells': { add: [stone(0.5, 1)] },
+  splodascope: { add: [stone(0.4, 0.8)] },
+  'clock-glass': { add: [stone(0.35, 0.5)] },
   /*
     Saffron Lace on the beat (59-38c). The owner's note on it in the rating round of 2026-12-23
     was "a little more movement on the beat". Its hands all act in its small soap pool, and the

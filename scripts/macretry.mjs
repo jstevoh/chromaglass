@@ -24,9 +24,10 @@
 // never tested.
 //
 // Why a re-run and not a cut in what runs: the shortage is GitHub's, not a
-// queue of ours, so running fewer Mac jobs on a pull request would lose the
-// only regular check that the apps pack and open (desktop.yml has no push
-// trigger; main packs only on the release train's runs) and win nothing back.
+// queue of ours, so running fewer Mac jobs for the shortage's sake would lose the
+// check that the apps pack and open and win nothing back. (Since 19ak-95 only
+// a pull request that changes an app's own code builds one, to save the hours,
+// not for this; those are the ones that must not lose their answer.)
 // A job that never got a runner tested nothing and cost nothing, so asking for
 // it again loses no information and hides no failure. That is the whole rule,
 // held narrow on purpose:

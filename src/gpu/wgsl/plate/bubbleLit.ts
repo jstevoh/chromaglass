@@ -64,6 +64,28 @@ fn landedAt(at: vec2f) -> vec2f {
   // but its last texel can still be a hair under 0, and a lamp takes no light away.
   return vec2f(max(l.y, 0.0), clamp(l.x / max(l.y, 1e-5), 0.0, 1.0));
 }
+/** One texel of the shade (wgsl/bubbleShade.ts), two to a word: it lies in the list where the neighbours of bubbles nobody has would be. */
+fn shadeTexel(p: vec2i, side: i32) -> f32 {
+  let q = clamp(p, vec2i(0), vec2i(side - 1));
+  let i = q.y * side + q.x;
+  let room = i32(arrayLength(&airGeo) / (3u + AIR_GEO_NBR_VEC4S));
+  let word = airGeo[2 * room + ${AIR_CAPACITY} * i32(AIR_GEO_NBR_VEC4S) + (i >> 3)][(i >> 1) & 3];
+  return unpack2x16float(bitcast<u32>(word))[i & 1];
+}
+/**
+ * The share of the lamp's light that still reaches a point of the plate past the bubbles round it, 0 to 1. Two that
+ * touch each hide a whole disc, so their sum is held at all of it.
+ */
+fn unshadedAt(at: vec2f) -> f32 {
+  let side = landedSide();
+  let q = at * f32(side) - 0.5;
+  let b = vec2i(floor(q));
+  let w = fract(q);
+  let hid = mix(
+    mix(shadeTexel(b, side), shadeTexel(b + vec2i(1, 0), side), w.x),
+    mix(shadeTexel(b + vec2i(0, 1), side), shadeTexel(b + vec2i(1, 1), side), w.x), w.y);
+  return 1.0 - clamp(hid, 0.0, 1.0);
+}
 /*
   How much one sample of the ring round a bubble counts at a pixel inside it:
   at is the pixel's distance from the middle over the ring's, along the cosine

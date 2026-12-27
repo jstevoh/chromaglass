@@ -19,7 +19,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const BASE = port(5801, 'DEVICELINK_MUTANT_PORT');
 const AT_ONCE = 8;
 
-const relay = 'remote-server.js', door = 'devices.js', guard = 'deviceGuard.js';
+const relay = 'remote-server.js', door = 'devices.js', guard = 'deviceGuard.js', feed = 'deviceFeed.js';
 /** `line` is the words the failing line has to carry. */
 export const MUTANTS = [
   { rule: 'the switch', file: relay, find: "  if (!devices.on()) return turnAway(socket, 'off');\n", replace: '', line: 'gadgets are off until the performer turns them on' },
@@ -54,6 +54,10 @@ export const MUTANTS = [
   { rule: 'an even glide', part: 'rest', file: 'assistant.js', find: "(g.by === 'assistant' ? u * u * (3 - 2 * u) : u)", replace: '(u * u * (3 - 2 * u))', line: 'goes at an even rate' },
   { rule: 'a reset board asks once', part: 'rest', file: door, find: 'if (!laptop) for (const [id, a] of asks)', replace: 'if (false) for (const [id, a] of asks)', line: 'its first ask is closed' },
   { rule: 'three Noes and no more', part: 'rest', file: relay, find: '    if (no.address) wrongKey(no.address);\n', replace: '', line: 'is not heard again' },
+  { rule: 'the beat is sent at once, not held for the next report', part: 'feed', file: relay, find: 'const deviceFeed = createDeviceFeed({ devices });', replace: 'const deviceFeed = createDeviceFeed({ devices });\nlet pendingBeats = 0;', also: [['      deviceFeed.feed(message);\n', '      deviceFeed.feed(message);\n      while (pendingBeats > 0) { pendingBeats--; deviceFeed.beat(); }\n'], ['      deviceFeed.beat();\n', '      pendingBeats++;\n']], line: 'every beat is passed on' },
+  { rule: 'a slow reader is skipped, never queued', part: 'feed', file: feed, find: '      if (socket.bufferedAmount > 0) continue;\n', replace: '', line: 'what it did not take was let go, not kept for it' },
+  { rule: 'a feed is sent only for a report', part: 'feed', file: feed, find: '    feed(report) {\n      broadcast(() => feedOf(report, clock()));\n    },', replace: '    feed(report) {\n      broadcast(() => feedOf(report, clock()));\n      setTimeout(() => broadcast(() => feedOf(report, clock())), 25).unref?.();\n    },', line: 'a report from the page is a report to the gadget, one for one' },
+  { rule: 'a gadget turned off is not fed', file: relay, find: '  for (const id of devices.connected()) turnAway(devices.socketOf(id), reason);\n', replace: '', line: 'switched off, every gadget is told and closed' },
 ];
 
 /** A copy of server/ with the rule gone, or why there is none. */
@@ -83,7 +87,8 @@ export async function runMutants(script, say) {
       const at = BASE + 4 * i;
       const env = { ...process.env, DEVICELINK_PORT: String(at), DEVICELINK_PORT_B: String(at + 1), DEVICELINK_PORT_C: String(at + 2), DEVICELINK_PORT_D: String(at + 3) };
       const out = await new Promise((done) => {
-        const p = spawn(process.execPath, [...process.execArgv, script, `--part=${m.part ?? 'role'}`, `--server=${server}`], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+        const runArgs = m.part === 'feed' ? ['--only=feed'] : [`--part=${m.part ?? 'role'}`];
+        const p = spawn(process.execPath, [...process.execArgv, script, ...runArgs, `--server=${server}`], { env, stdio: ['ignore', 'pipe', 'pipe'] });
         let text = '';
         p.stdout.on('data', (d) => { text += d; });
         p.stderr.on('data', (d) => { text += d; });

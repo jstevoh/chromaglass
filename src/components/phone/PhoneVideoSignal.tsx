@@ -28,11 +28,13 @@ const MACHINES = [
  * desk section's settings (settings/VideoSignalSection.tsx) through the same
  * ranges and readouts. A machine's own dials show only while it is up.
  */
-export function PhoneVideoSignal({ settings, onSetting, all = false }: {
+export function PhoneVideoSignal({ settings, onSetting, all = false, disabled = false }: {
   settings: VisualizerSettings;
   onSetting: (patch: Partial<VisualizerSettings>) => void;
   /** Every dial, for the remote. */
   all?: boolean;
+  /** Grey and switch off every control when the remote has no live show. */
+  disabled?: boolean;
 }) {
   return (
     <div className="mt-3" data-testid="phone-video-signal">
@@ -40,10 +42,10 @@ export function PhoneVideoSignal({ settings, onSetting, all = false }: {
         const amount = settings[m.key] ?? 0;
         return (
           <div key={m.key}>
-            <Slider label={m.label} value={amount} {...pinSlider(m.key, amount)} step={m.step} onChange={v => onSetting({ [m.key]: v })} touch testId={`phone-signal-${m.key}`} />
+            <Slider label={m.label} value={amount} {...pinSlider(m.key, amount)} step={m.step} onChange={v => onSetting({ [m.key]: v })} touch disabled={disabled} testId={`phone-signal-${m.key}`} />
             {amount > 0.001 && m.dials.filter(d => all || !d.more).map(d => {
               const v = settings[d.key] ?? d.rest;
-              return <Slider key={d.key} label={d.label} value={v} {...pinSlider(d.key, v)} step={d.step} onChange={n => onSetting({ [d.key]: n })} touch testId={`phone-signal-${d.key}`} />;
+              return <Slider key={d.key} label={d.label} value={v} {...pinSlider(d.key, v)} step={d.step} onChange={n => onSetting({ [d.key]: n })} touch disabled={disabled} testId={`phone-signal-${d.key}`} />;
             })}
           </div>
         );

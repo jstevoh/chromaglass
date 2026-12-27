@@ -446,6 +446,7 @@ export type Ask =
   | { what: 'songShape' }
   | { what: 'macroCentre' }
   | { what: 'layerReport' }
+  | { what: 'motionReport' }
   | { what: 'dyeRoom' }
   | { what: 'describePlate' }
   | { what: 'plateReading'; voices: number }
@@ -525,6 +526,7 @@ export type AnswerValue =
   | { what: 'songShape'; report: unknown }
   | { what: 'macroCentre'; centre: { x: number; y: number } | null }
   | { what: 'layerReport'; layers: { index: number; fill: number; colour: string }[] }
+  | { what: 'motionReport'; motion: { speed: number; turning: number; driftX: number; driftY: number } | null }
   | { what: 'dyeRoom'; room: number }
   | { what: 'describePlate'; contract: number[] | null; injectStyles: string[]; liquids: string[]; fromPreset: string | null }
   | { what: 'plateReading'; reading: { wetness: number; colour: [number, number, number]; cells: number[]; flow: number; swirl: number } | null }
