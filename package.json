@@ -417,6 +417,7 @@
     "dropcolour": "node scripts/dropcolour.mjs",
     "compounddrop": "node scripts/compounddrop.mjs",
     "oildyecarry": "node scripts/oildyecarry.mjs",
+    "oiltrace": "node scripts/oiltrace.mjs",
     "dropwindow": "node scripts/dropwindow.mjs",
     "foamcrowd": "node scripts/foamcrowd.mjs",
     "foam": "node scripts/foam.mjs",

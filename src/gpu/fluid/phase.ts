@@ -309,6 +309,13 @@ export function mixCHPlan(seconds: number | undefined, n: number, out: Float64Ar
  * 0.5, and the rounding a narrow edge lacks comes from MIX_PHASE_CH.
  */
 export const MIX_PHASE_EPS = 0.5;
+/*
+  And only at an edge (PLAN 38h-16aw). Jain's flux takes the slope's direction at unit
+  length, so it packs a smear of a few per cent as hard as it packs a rim, and holds it:
+  the pale specks in Classic's dye. Where the cells about a face do not hold both liquids
+  it stands aside, both of its terms, and the Cahn-Hilliard step below takes the trace
+  home (`atEdge`, wgsl/fluid/oil.ts, which has the measurements; `npm run oiltrace`).
+*/
 /** Baseline interface regularization speed in m/s at rest (paced by seconds/dx, matching oilpace's n/384 scaling). */
 export const MIX_PHASE_GAMMA = 0.0012;
 /** Flow-coupled regularization multiplier in Jain (2022): Gamma = Gamma_0 + MIX_PHASE_FLOW * |u|. */
