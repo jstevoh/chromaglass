@@ -8,6 +8,7 @@ import { WebGPUOutput, fillOutputUniforms } from '../src/gpu/output';
 import { WebGPUCamera, fillCameraUniforms } from '../src/gpu/camera';
 import { WebGPUPostChain } from '../src/gpu/post';
 import { groupCacheTest } from '../src/gpu/groupCache';
+import { renewViews, viewTally } from '../src/gpu/viewRenew';
 import { fillPlateUniforms, type PlateView } from '../src/gpu/plateUniforms';
 import { sourceSettings } from '../src/lib/plateSources';
 import { normalizeOutput } from '../src/lib/outputConfig';
@@ -123,6 +124,11 @@ const api = {
     if (dye === undefined) { dye = dyeIds.size; dyeIds.set(f.dye, dye); }
     return { ...counts, error: err ? err.message : null, lit: lit / (size * size), particles: !!f.particles, dye };
   },
+  /** Views and groups made again every few uses from here on, as WebKit's page has them every few hundred (`npm run viewrenew -- --lab`). */
+  renewViews: (after: number, spread: number) => renewViews(true, { after, spread }),
+  viewTally,
+  /** A chain's last frame, to hold against another page's. */
+  chainPixels: (id: number) => chains[id].last! as Uint8Array<ArrayBuffer>,
   /** How two chains' last frames differ: the bytes that are not the same, and the largest step between them. */
   chainDiff(a: number, b: number) {
     const x = chains[a].last!, y = chains[b].last!;
