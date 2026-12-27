@@ -24,6 +24,10 @@
  * not, and each says both numbers. The made band has no singer, so the held
  * note is asked of a made voice, over the same band.
  *
+ * Then the dish rocked under them (PLAN 57-32, lib/airLean.ts; the lines are in
+ * airbeatLean.mjs): the same songs with the app's own rocking, played by hands
+ * that feel the lean and by 57-31's, which do not.
+ *
  * What it does not see: how it looks, which is the film's to say, and that the
  * app's loop hands the breath to the solver, which is one call shared with the
  * Blow tool (`fluidSink`, read below from the source as well as run).
@@ -40,6 +44,7 @@ import { HitSource } from '../src/lib/hitSource.ts';
 import { arrange, SR } from './arrangement.mjs';
 import { playStyle } from './rhythmstyles.mjs';
 import { play, playSong, HZ, L, HITS, QUIET } from './puffplay.mjs';
+import { leanChecks, leanSolver } from './airbeatLean.mjs';
 
 let failed = 0;
 const check = (name, ok, detail = '') => {
@@ -290,7 +295,8 @@ const place = (a) => Math.atan2(a.y - L / 2, a.x - L / 2), out = (a) => Math.hyp
 {
   // The loop tells them: once a step, before any plate's hands, with the show's own shape and bar.
   const src = readFileSync('src/engine/frame/stepMusic.ts', 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
-  const at = src.indexOf('areaHandsRef.current.song.hear(songShapeRef.current.now, barGridRef.current.now, simStepS);'), loop = src.indexOf('for (let li = 0; li < plates.length; li++)', Math.max(0, at));
+  const at = src.indexOf('areaHandsRef.current.song.hear(songShapeRef.current.now, barGridRef.current.now, simStepS, rocked);'), loop = src.indexOf('for (let li = 0; li < plates.length; li++)', Math.max(0, at));
+  check('and of the hand that rocks the dish, the one the plate is rocked by, or of none where Plate Rock is at nothing', src.includes('const rocked = (currentSettings.plateRock ?? 0) > 0 ? rockRef.current : null;') && /stepRock\(rock,/.test(readFileSync('src/engine/frame/stepDish.ts', 'utf8')) && readFileSync('src/engine/frame/stepDish.ts', 'utf8').includes('const rock = rockRef.current;'));
   check('the show tells its hands of the song once a step, before any plate\'s', at > 0 && loop > at && loop - at < 200 && src.split('.song.hear(').length === 2);
 }
 {
@@ -300,6 +306,9 @@ const place = (a) => Math.atan2(a.y - L / 2, a.x - L / 2), out = (a) => Math.hyp
   fluidSink(f, 1.5).blow(50.4, 60.6, 6, 1, 0, 0.5);
   check('the app lays it as the Blow tool does, on the film and on a ferrofluid', JSON.stringify(told) === JSON.stringify([['phase', 50, 61, 4, BLOW_STRENGTH * 0.5, 1, 0], ['wind', 50, 61, 4, BLOW_STRENGTH * 0.5, 1, 0]]), JSON.stringify(told));
 }
+
+// ── 1c. The dish rocked under them: blown by its lean (PLAN 57-32) ──
+leanChecks({ check, straws });
 
 // ── 2. The same air on the real solver ──────────────────────────────
 if (!process.argv.includes('--node')) {
@@ -355,6 +364,7 @@ if (!process.argv.includes('--node')) {
       check(`${id}: it stops when the air does`, Math.abs(m.over1) < 0.05 * m.under, `${f(100 * m.over1 / m.under, 1)}% left`);
       check(`${id}: no colour is lost or made`, Math.abs(m.dye - 1) < 0.02, `${f(100 * (m.dye - 1))}%`);
     }
+    await leanSolver({ check, page, straws });
   } finally { await close(); }
 }
 
