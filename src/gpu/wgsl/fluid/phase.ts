@@ -141,7 +141,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 
     Measured on Ferro Paint: forty steps after its pour the clear part of the
     dish had shrunk by 14.6% of the plate with minmod and by 8.0% with this
-    (npm run ferrofilter), and by 3.2% once the separation stopped leaking
+    (npm run ferrofilter), and by 3.4% once the separation stopped leaking
     into empty cells (phaseCHVolume, PLAN 9aa-5). In the running app, 25 seconds into
     a song, the near-black part of the plate went from 79% to 46%. With no
     carry at all the dish hardly darkens, which is what names this step. What

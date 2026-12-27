@@ -62,6 +62,8 @@
 //     poured, and the ferrofluid's amount, its share times the gap, must not move
 //     though its mean share falls. A plate that kept the share instead would read
 //     the amount up by as much as the glass rose, an eighth, against a bar of 0.1%.
+//  6. The separation by itself on a scalloped pool (PLAN 9aa-5): it must pull the
+//     edge round, which is what a mobility that stops the leak can cost.
 //
 // The grids are small and the readings are the ferrofluid's own share, never a
 // picture, so software WebGPU reads them as a real GPU does. What the picture
@@ -94,13 +96,18 @@
 //
 // And the same day, the carry as it is now and the separation by its mobility
 // (phaseCHVolume, PLAN 9aa-5): 4m(1 - m) of the two cells' mean share, which is
-// not nothing beside an empty cell and so let the edge leak into one, against
-// 16 p(1 - p) q(1 - q) of the two cells' own, which is. Both faults are caught.
+// not nothing beside an empty cell and so let the edge leak into one; the product
+// of the two cells' own, 16 p(1 - p) q(1 - q), which stops that and slows every
+// edge's rounding with it; and the smaller of the two cells' own, which ships.
 //
-//                                        mean         each cell's   the second,
-//                                        share        own           minmod carry
-//   Ferro Paint's film, step 1 to 40       -.004        -.026         +.021
-//   its clear dish, step 1 to 40           -.080 FAIL   -.032         -.108 FAIL
+//                                        mean         product       smaller of
+//                                        share                      the two
+//   Ferro Paint's film, step 1 to 40       -.004        -.026         -.023
+//   its clear dish, step 1 to 40           -.080 FAIL   -.032         -.034
+//   a scalloped pool's line, smoothed      92%          66% FAIL      75%
+//
+// With a minmod carry over the product the film grows .021 and the clear dish
+// loses .108 FAIL.
 //
 // With no separation at all the clear dish loses .016, so half of what is left is
 // the carry's. Thin Gap off, by the plain carry's limiter, superbee and minmod:
@@ -233,7 +240,7 @@ const black = poured.last.filter((v) => v > 0.5).length / poured.last.length;
 const stirred = poured.last.reduce((s, v, k) => s + Math.abs(v - poured.first[k]), 0) / poured.last.length;
 check('Ferro Paint: the pour does not smear into a film', f40 - f1 < 0.06 && black > 0.2 && stirred > 0.005,
   `filmy share ${f1.toFixed(3)} at step 1, ${f40.toFixed(3)} at step 40 (grew ${(f40 - f1).toFixed(3)}, bar 0.06); solid ferrofluid ${black.toFixed(3)} (bar 0.2); the plate ran, moving ${stirred.toFixed(3)} a cell (bar 0.005)`);
-// 3.2% of the plate, where the separation that leaked into empty cells lost 8.0%
+// 3.4% of the plate, where the separation that leaked into empty cells lost 8.0%
 // and a minmod carry 10.8% (the last table above). The bar was 11% while the leak
 // was in, and sits between the leak and its mending now, so either fault is red. The
 // start is held too because a plate with no clear dish to lose would pass, and the
@@ -268,6 +275,41 @@ const low = stand(poured.lifted.before), high = stand(poured.lifted.after);
 const rose = high.gap / low.gap, putIn = high.added / low.added, amountMoved = high.amount / low.amount - 1;
 check('Ferro Paint: six clear pours lift the glass and take none of the ferrofluid', Math.abs(amountMoved) < 0.001 && putIn > 1.1 && Math.abs(rose / putIn - 1) < 0.01 && high.share < low.share * 0.95,
   `${((high.added - low.added) * 1e6).toFixed(1)} mL poured on ${(low.added * 1e6).toFixed(1)}; the gap ${low.gap.toFixed(4)} to ${high.gap.toFixed(4)} (${rose.toFixed(3)}x, the liquid ${putIn.toFixed(3)}x, bar within 1%); the mean share ${low.share.toFixed(3)} to ${high.share.toFixed(3)}; the amount, share times gap, ${amountMoved >= 0 ? '+' : ''}${(amountMoved * 100).toFixed(4)}% (bar 0.1%)`);
+
+// ---- 6: an edge pulls itself round. ----
+// Two liquids that do not mix shorten the line between them, and in the maze looks the
+// separation is all that does it here (phaseCapillary is off, PLAN 9h). A mobility that
+// mended the leak by slowing every face passed all the lines above and left both looks
+// torn when they were filmed. So: a pool 64 cells across with twenty scallops in its
+// edge, the separation run a thousand times by itself, and how much of the line's extra
+// length over a round pool's of the same area is gone. 75% now, 92% with the leak, 66%
+// with the slow one, none with no separation. It is held to be a pool still, since a
+// line that faded out would be the shortest of all.
+const scalloped = at((x, y) => {
+  const dx = x - 63.5, dy = y - 63.5;
+  return 0.5 * (1 - Math.tanh((Math.hypot(dx, dy) - 32 * (1 + 0.1 * Math.cos(20 * Math.atan2(dy, dx)))) / 0.7));
+});
+/** Phase Edge's most a pass is 0.018 (phaseCHPlan). */
+const RATE = 0.018;
+/** The length of the line at half full, cut between cells, in cells. */
+const lineOf = (d) => {
+  let length = 0;
+  for (let y = 0; y + 1 < N; y++) for (let x = 0; x + 1 < N; x++) {
+    const ring = [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]], cuts = [];
+    for (let i = 0; i < 4; i++) {
+      const p = ring[i], q = ring[(i + 1) % 4], a = d[p[0] + p[1] * N], b = d[q[0] + q[1] * N];
+      if ((a > 0.5) !== (b > 0.5)) { const t = (a - 0.5) / (a - b); cuts.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]); }
+    }
+    for (let i = 0; i + 1 < cuts.length; i += 2) length += Math.hypot(cuts[i][0] - cuts[i + 1][0], cuts[i][1] - cuts[i + 1][1]);
+  }
+  return length;
+};
+const areaOf = (d) => d.filter((v) => v > 0.5).length;
+const extra = (d) => lineOf(d) / (2 * Math.sqrt(Math.PI * areaOf(d))) - 1;
+const settled = await page.evaluate((a) => window.separateAlone(...a), [scalloped, N, 1000, RATE]);
+const e0 = extra(scalloped), e1 = extra(settled), kept = areaOf(settled) / areaOf(scalloped);
+check("the separation pulls a scalloped pool's edge round", 1 - e1 / e0 > 0.7 && e1 > -0.05 && Math.abs(kept - 1) < 0.05,
+  `the line is ${(e0 * 100).toFixed(1)}% longer than a round pool's as laid, ${(e1 * 100).toFixed(1)}% after 1000 passes (${((1 - e1 / e0) * 100).toFixed(0)}% of it gone, bar 70%); the pool ${kept.toFixed(3)}x its area (bar within 5%)`);
 
 await close();
 const failed = checks.filter((ok) => !ok).length;

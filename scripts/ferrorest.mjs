@@ -21,8 +21,8 @@
  * is kept, at most 1 so the explicit stability limit (≤ M₀) is unchanged,
  * and zero between cells of pure oil or pure ferrofluid. It was 4m(1 − m) at
  * the face's mean share m = ½(cp + cq), which is at its highest across a clean
- * edge; since PLAN 9aa-5 it is the product of each cell's own,
- * 16 cp(1 − cp) cq(1 − cq), nothing where either cell is pure.
+ * edge; since PLAN 9aa-5 it is the smaller of the two cells' own,
+ * 4 min(cp(1 − cp), cq(1 − cq)), nothing where either cell is pure.
  *
  * What this holds, on `ferrodrag`'s resting scene (384², R = 0.022 at
  * (0.36, 0.5), 20 settling steps then 180 resting steps):

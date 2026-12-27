@@ -377,13 +377,26 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     interface moving along itself and nothing else (Lee, Münch and Süli,
     2015 and 2016), which is what two liquids that do not mix do.
 
-    So a face's mobility is 4c(1 − c) of one cell times that of the other:
-    nothing at all when either holds one liquid only, squared in thin film,
-    still 1 at an edge's middle and still the same number from both sides,
-    so Σc·h and the stability limit are as they were. The clear dish now
-    shrinks by 3.2%. Squaring the mean share's instead stopped only a part
-    of it (6.6%), because the face into the empty cell stayed open.
+    So a face carries what the less mobile of its two cells would, the
+    smaller of their 4c(1 − c): nothing at all when either holds one liquid
+    only, and the same number from both sides and never over 1, so Σc·h and
+    the stability limit are as they were. The clear dish now shrinks by 3.4%.
     What the edge may enter it is carried into by the flow.
+
+    That paper's answer, a mobility squared, was tried first: the product of
+    the two cells' own. It stops the leak too (3.2%) but it slows everything,
+    and in the maze this step is the only one that rounds an edge (the tension
+    of phaseCapillary is off there, PLAN 9h). Filmed on Metal with the band
+    playing, both ferrofluid looks came out torn: a line as long as the bodies'
+    size asks for and 5 to 8% more, and in Magnet Garden thin film, too slow to be
+    drawn back in, stood as a net of dark threads across the dish. The smaller
+    of the two adds 2% in Ferro Paint and draws no net; Magnet Garden's line is
+    still 7% longer than it was, over 28% more clear dish (0.345 to 0.440). Along an edge the two cells
+    hold much the same, so there the smaller of the two is the full rate, and
+    that is the direction an edge is smoothed in. \`npm run ferrofilter\` holds
+    both: the clear dish, and a scalloped pool pulling itself round.
+    Squaring the mean share's stopped only a part of the leak (6.6%), because
+    the face into the empty cell stayed open.
   */
   phaseCHVolume: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
@@ -395,9 +408,9 @@ ${STAND_ASIDE}
 fn uu(p: vec2i, n: f32) -> f32 { return textureLoad(mu, clampP(p, n), 0).g; }
 fn hh(p: vec2i, n: f32) -> f32 { return max(textureLoad(sq, clampP(p, n), 0).r, 0.004); }
 fn cc(p: vec2i, n: f32) -> f32 { return clamp(textureLoad(src, clampP(p, n), 0).r, 0.0, 1.0); }
-// A face's mobility, 0..1 of A.b.x: 4c(1 - c) of one cell times the other's, 1 at
-// an edge and nothing where either cell holds one liquid only (the comment above).
-fn mob(cp: f32, cq: f32) -> f32 { return 16.0 * cp * (1.0 - cp) * cq * (1.0 - cq); }
+// A face's mobility, 0..1 of A.b.x: the smaller of its two cells' 4c(1 - c), so
+// nothing where either holds one liquid only (the comment above).
+fn mob(cp: f32, cq: f32) -> f32 { return 4.0 * min(cp * (1.0 - cp), cq * (1.0 - cq)); }
 var<workgroup> chC: array<f32, 100>;
 var<workgroup> chU: array<f32, 100>;
 var<workgroup> chH: array<f32, 100>;
