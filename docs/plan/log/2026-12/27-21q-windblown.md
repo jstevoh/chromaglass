@@ -46,6 +46,9 @@ away, so the plate holds as much dye as it began with (×1.02 after 1440 strokes
   has steps between: the look was blank when it was the first one opened, before the GPU was up; a look change carried the
   last look's brush on to the next plate; and the clumps froze where they leaned when the wind dropped to nothing. All three
   are fixed, and lines 12 to 14 of `npm run windblown` play the look through the app's own step.
+- Opening Variety did nothing to this look, as `npm run opening` said: its strokes never went through the map the other looks
+  slide their blobs through. A stroke now takes the paint the map finds for its place, so the bands of colour bend from one
+  opening to the next and the rooted clumps stay. As the brush repaints the plate the look's own arrangement comes back.
 - Side Light now lights the dye's own surface and not the flat glass under it, which is what shows a brush stroke's ridges.
   Spark Field is the one other look that ships with it up: its still is the same to the byte before and after.
 

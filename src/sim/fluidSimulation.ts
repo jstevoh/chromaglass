@@ -1127,7 +1127,7 @@ export class FluidSimulation {
 
     switch (presetId) {
       case 'windblown':
-        this.laidMass += this.seeds.layPainted(n => paintWind(n, this.owed.rand, col), this.gpu, S, this.dishArea);
+        this.laidMass += this.seeds.layPainted(n => paintWind(n, this.owed.rand, col, this.opening), this.gpu, S, this.dishArea);
         break;
 
       case 'galaxy': layGalaxy(this, S, k, col, named); break;

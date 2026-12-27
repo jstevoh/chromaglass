@@ -1,4 +1,5 @@
 import { dyeAbsorbances } from '../lib/dye';
+import { placeBlob, type Opening } from './openingPicture';
 import { TUFTS, standing, type Tuft } from './tufts';
 
 /**
@@ -225,15 +226,29 @@ function rootedStroke(rand: () => number, t: Tuft): Stroke {
   };
 }
 
-/** Paint Windblown on a canvas `n` cells on a side: the open paint first, the anchored over it. */
-export function paintWind(n: number, rand: () => number, col: (i: number) => Rgb): Canvas {
+/**
+ * Paint Windblown on a canvas `n` cells on a side: the open paint first, the
+ * anchored over it. `opening` is the look's Opening Variety (openingPicture.ts).
+ * The other looks slide their blobs through that map; here each stroke lands
+ * where it would have and takes the paint the map finds for the place, so the
+ * bands of colour bend and shift from one opening to the next and no edge of
+ * the canvas is left bare. The clumps are rooted, so they stay.
+ */
+export function paintWind(n: number, rand: () => number, col: (i: number) => Rgb, opening: Opening | null = null): Canvas {
   const px = new Float32Array(n * n * 4), mixed = palette(col);
   const lay = (s: Stroke) => loadBrush(mixed(s.a), mixed(s.b), rand, s)(n, 0, 1, (x, y, k, r, g, b, a) => {
     // The solver's rows count up from the foot of the picture.
     const i = (x + (n - 1 - y) * n) * 4;
     px[i] += k * (r - px[i]); px[i + 1] += k * (g - px[i + 1]); px[i + 2] += k * (b - px[i + 2]); px[i + 3] += k * (a - px[i + 3]);
   });
-  for (let i = 0; i < 1500; i++) lay(openStroke(rand, rand(), rand(), i / 1500));
+  const from = new Float64Array(3);
+  for (let i = 0; i < 1500; i++) {
+    const u = rand(), v = rand();
+    if (!opening) { lay(openStroke(rand, u, v, i / 1500)); continue; }
+    placeBlob(opening, 1, u, v, from);
+    const s = openStroke(rand, from[0], from[1], i / 1500);
+    lay({ ...s, u, v, width: s.width * from[2] });
+  }
   for (const t of TUFTS) for (let i = Math.round(9500 * t.wide * t.high); i > 0; i--) lay(rootedStroke(rand, t));
   return { n, px };
 }
