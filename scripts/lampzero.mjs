@@ -96,23 +96,37 @@ const S = 192;
  * of its own there (5 or more, the bar the black line below uses) stops the run, because a lamp fault
  * that put its dye out could then hide behind the film. The film has to have its arms too: laid flat
  * it spans 0.468 to 0.474 and Galaxy is black on it, with its arms 0.060 to 1.092.
+ *
+ * A look lit from the sides of the dish (Edge Lamps up: Edge Light, 62-4) is the same case with
+ * another cause. Level liquid sends a side lamp's light past the lens, so on flat dye it is black by
+ * its own physics: 0 of 765. It is drawn on the pools with what it shows, a few drops of oil and some
+ * bubbles, after the looks that stand on the pools alone, and the same question is asked of it first.
  */
 const litByFilm = (s) => (s.darkField ?? 0) > 0 && (s.clearFilm ?? 0) > 0;
+const litByRims = (s) => (s.edgeLamp ?? 0) > 0;
+/** Drops of oil and bubbles for it, in the frame's middle two thirds: x, y and radius, of the dish. */
+const RIMS = { oil: [[0.38, 0.6, 0.06], [0.62, 0.56, 0.07], [0.5, 0.36, 0.05]], air: [[0.3, 0.42, 0.024], [0.5, 0.5, 0.02], [0.66, 0.4, 0.026], [0.44, 0.7, 0.018], [0.7, 0.68, 0.022]] };
 const everyLook = async (lab) => {
-  const pools = (film) => lab.page.evaluate(async ([pools, film]) => {
+  const pools = (film, rims = null) => lab.page.evaluate(async ([pools, film, rims]) => {
     await lab.create(128);
     for (const p of pools) lab.dye(...p);
     lab.flush(); await lab.step(2, film);
+    if (rims) {
+      for (const [x, y, r] of rims.oil) lab.solver().addMix(x, y, r, { oil: 1 });
+      lab.solver().setBubbles(new Float32Array(rims.air.flatMap((b) => [...b, 1])), rims.air.length, new Float32Array(rims.air.length * 4));
+      lab.flush(); await lab.step(2, { oilTension: 0.9 });
+    }
     return lab.lookIds().map((id) => [id, lab.look(id).settings]);
-  }, [POOLS, film]);
+  }, [POOLS, film, rims]);
   const all = await pools({});
-  const ids = [...all.filter(([, s]) => !litByFilm(s)), ...all.filter(([, s]) => litByFilm(s))];
-  for (const [id] of ids.filter(([, s]) => litByFilm(s))) {
+  const own = (s) => litByFilm(s) || litByRims(s);
+  const ids = [...all.filter(([, s]) => !own(s)), ...all.filter(([, s]) => own(s))];
+  for (const [id] of ids.filter(([, s]) => own(s))) {
     const lit = await lab.page.evaluate(async ([id, S]) => {
       const s = lab.look(id).settings, pics = [await lab.render(S, s), await lab.render(S, { ...s, lampGround: 0 })];
       return Math.max(...pics.map((px) => px.reduce((t, v, k) => (k % 4 < 3 ? t + v : t), 0) / (px.length / 4)));
     }, [id, S]);
-    if (lit >= 5) throw new Error(`${id}: lit ${lit.toFixed(1)} by the dye alone, so it is not a look its film lights: draw it on the pools`);
+    if (lit >= 5) throw new Error(`${id}: lit ${lit.toFixed(1)} by the dye alone, so it is not a look its film or its rims light: draw it on the pools`);
   }
   const looks = [];
   for (const [id, set] of ids) {
@@ -124,8 +138,8 @@ const everyLook = async (lab) => {
         return h.reduce((m, v) => Math.max(m, v), -Infinity) - h.reduce((m, v) => Math.min(m, v), Infinity);
       });
       if (!(span > 0.1)) throw new Error(`${id}: its clear film was not laid, or has no arms (it spans ${span})`);
-    }
-    const [lg, ...pictures] = await lab.page.evaluate(async ([id, S]) => {
+    } else if (litByRims(set)) await pools({}, RIMS);
+    const [lg, ...pictures] = await lab.page.evaluate(async ([id, S, air]) => {
       const b64 = (px) => {
         const bytes = Uint8Array.from(px);
         let t = '';
@@ -134,7 +148,7 @@ const everyLook = async (lab) => {
       };
       const s = lab.look(id).settings;
       const back = (s.layerCount ?? 1) > 1;
-      const cam = { backPlate: back, backRotation: back ? 1.1 : 0 };
+      const cam = { backPlate: back, backRotation: back ? 1.1 : 0, ...(air && { bubbles: air }) };
       const lg = s.lampGround ?? 0;
       const draw = async (set) => b64(await lab.render(S, { ...s, ...set }, cam));
       // A look that ships on the lamp under the moiré sheets is drawn twice more with the sheets
@@ -147,9 +161,9 @@ const everyLook = async (lab) => {
       return [lg, await draw({ lampGround: 0 }), lg > 0 ? await draw({}) : null,
         sheeted ? await draw({ ...lit, lampGround: 0, moireAmount: 0 }) : null, sheeted ? await draw({ ...lit, moireAmount: 0 }) : null,
         dim ? await draw({ ...lit, lampGround: 0 }) : null, dim ? await draw(lit) : null];
-    }, [id, S]);
+    }, [id, S, !litByFilm(set) && litByRims(set) ? RIMS.air.length : 0]);
     const [zero, own, bareZero, bareOwn, litZero, litOwn] = pictures.map((t) => (t === null ? null : Buffer.from(t, 'base64')));
-    looks.push([id, lg, zero, own, bareZero && [bareZero, bareOwn], litByFilm(set), litZero && [litZero, litOwn]]);
+    looks.push([id, lg, zero, own, bareZero && [bareZero, bareOwn], litByFilm(set) ? 'film' : litByRims(set) ? 'rims' : null, litZero && [litZero, litOwn]]);
   }
   return { drew: await lab.page.evaluate(() => lab.adapter()), looks };
 };
@@ -176,7 +190,7 @@ check('the control is another program: the plain lab reads Lamp Ground where the
   now.js !== then.js && reads(now.js) > reads(then.js), `${reads(now.js)} reads against ${reads(then.js)}`);
 
 const litOf = (px) => { let t = 0; for (let k = 0; k < px.length; k += 4) t += px[k] + px[k + 1] + px[k + 2]; return t / (px.length / 4); };
-const rows = looksNow.map(([id, lg, a, own, bare, onFilm, lit], i) => {
+const rows = looksNow.map(([id, lg, a, own, bare, stood, lit], i) => {
   const [idThen, , b] = looksThen[i];
   if (idThen !== id || a.length !== S * S * 4 || b.length !== a.length) return { id, lg, worst: NaN, lit: 0 };
   let worst = 0;
@@ -193,13 +207,13 @@ const rows = looksNow.map(([id, lg, a, own, bare, onFilm, lit], i) => {
   // read a share of.
   const sheets = own && bare ? Math.max(litOf(at0) / litOf(bare[0]), litOf(at1) / litOf(bare[1])) : 1;
   const lifted = own && bare ? apart(bare[1], bare[0]) : 0;
-  return { id, lg, onFilm, worst, lit: litOf(a), litOwn: own ? litOf(own) : null, moved: share, shipped, dim: !!lit, sheets, lifted, reach: own ? share / sheets : null };
+  return { id, lg, stood, worst, lit: litOf(a), litOwn: own ? litOf(own) : null, moved: share, shipped, dim: !!lit, sheets, lifted, reach: own ? share / sheets : null };
 });
 const off = rows.filter(r => !(r.worst === 0));
 const dark = rows.filter(r => r.lit < 5);
 check(`every look at Lamp Ground 0 draws the plate as it was before the lamp, byte for byte (${rows.length} looks)`,
   !off.length && !dark.length && rows.length >= 30,
-  `${off.length ? `different: ${off.map(r => `${r.id} ${r.worst}`).join(', ')}; ` : ''}${dark.length ? `black: ${dark.map(r => r.id).join(', ')}` : 'none different'}; on its own clear film: ${rows.filter(r => r.onFilm).map(r => r.id).join(', ') || 'none'}`);
+  `${off.length ? `different: ${off.map(r => `${r.id} ${r.worst}`).join(', ')}; ` : ''}${dark.length ? `black: ${dark.map(r => r.id).join(', ')}` : 'none different'}; on its own clear film: ${rows.filter(r => r.stood === 'film').map(r => r.id).join(', ') || 'none'}; with oil and bubbles: ${rows.filter(r => r.stood === 'rims').map(r => `${r.id} (its light ${r.lit.toFixed(0)} of 765)`).join(', ') || 'none'}`);
 // A look turned up draws a different picture from the same look at 0, by
 // more than the 6% `npm run lampjudge` calls the ground not reaching it, and
 // not a black one. Not "brighter": a look whose own light already glows on
