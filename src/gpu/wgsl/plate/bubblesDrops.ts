@@ -241,7 +241,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       var inThrough = vec3f(1.0);
       var rimLog = vec3f(0.0);
       var rimShare = 0.0;
-      let ringAt = min(rB / (rimB * 1.5 + 0.004), 0.95);
+      let ringAt = min(rB / ringOutOf(rimB), 0.95);
       /*
         Outward layer-light trace along outB (PLAN 38h-16o): seven more turns
         of this same loop (keeping decodeFluid at one call site) walk out from
@@ -283,15 +283,22 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         asked. bubbletint did not see it while the band it compares with was
         a copy of paler liquid further out; read in place, the film was off
         by 0.056 of the light with six reads and is off by 0.029 with twelve.
+
+        Twelve were still points, and a thin thread of dye fell between them or
+        counted five times over (38h-16cf). The film now reads the whole ring,
+        walked once a bubble (wgsl/filmRing.ts), and these points are what is
+        left for the first frames of a show, before that pass is built, and for
+        steam, which no list laid.
       */
       let films = U.bubbleWet > 0.0 && rimB > 0.8 * rho;
+      let ringed = films && ringLaid(bub.listed - 1);
       // The bubble looks through this liquid on either ground: at Lamp Ground 0 the decode would hand back clear water (shared.ts, 38h-16r).
       wantThrough = true;
-      for (var ri = 0; ri < select(select(8, 15, traces), 21, films); ri++) {
+      for (var ri = 0; ri < select(select(8, 15, traces), 21, films && !ringed); ri++) {
         if ((ri == 7 && !ballSide) || (ri > 7 && ri < 15 && !traces)) { continue; }
         let ang = (f32(ri) + select(0.0, 0.5, ri > 14)) * 1.0471976 + id * 6.2831853;
         let traceAt = clamp(centreB + outB * max(rimB + (f32(ri - 8) + 0.5) * stepUv, holeB), vec2f(0.0), vec2f(1.0));
-        let at = select(select(select(centre + vec2f(cos(ang), sin(ang)) * (R * 1.5 + 0.004), liqAt, ri == 6), ballAt, ri == 7), traceAt, ri > 7 && ri < 15);
+        let at = select(select(select(centre + vec2f(cos(ang), sin(ang)) * ringOutOf(R), liqAt, ri == 6), ballAt, ri == 7), traceAt, ri > 7 && ri < 15);
         let rf = decodeFluid(layer0, at, 0.0, false);
         if (ri > 7 && ri < 15) {
           let xG = max(-log(lightOf(max(dyeThrough, vec3f(1e-4)))), vec3f(0.0));
@@ -320,6 +327,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         }
       }
       wantThrough = false;
+      if (ringed) { rimLog = ringThroughLog(bub.listed - 1, ringAt, outB); rimShare = 1.0; }
       rimCol /= 6.0;
       let wetTint = wetFilm(rimLog / rimShare, rimB / max(rho, 1e-6));
       // A ball looks through its own column; a pancake through the rim's. Eased over the last fifth so a growing ball does not jump.

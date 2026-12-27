@@ -61,7 +61,7 @@ const QUIET = { bass: 0, mid: 0, treble: 0, volume: 0, energy: 0, timbre: 0, com
 
 /** Looks whose drums stay where they are, and why. */
 const AS_THEY_ARE = {
-  classic: 'Lava Pop: the kick at the middle, the snare\'s hand roaming',
+  classic: 'Lava Pop: the kick rolls the whole glass from the middle, and the snare and hats are a lamp with no hand on the dish (38w-36)',
   'stardust-collapse': 'the clap\'s palm is on the kick\'s spot so the two pushes add (59-38)',
   'moire-star': 'the snare\'s hand roams',
   'moire-waves': 'the snare\'s hand roams',
@@ -70,7 +70,8 @@ const AS_THEY_ARE = {
 /** Every drum hand of those, as it is today: where it works, in radii from the middle, and how much it lays a hit. */
 const SPOTS = { 'kick pulse': [0, 0, 0.312], 'kick press': [0, 0, 0.079], 'kick bloom': [0, 0, 6.05], 'kick air': [0, 0, 1] };
 const STAY = {
-  classic: { ...SPOTS, 'snare areaPress': [0, 0, 0.095] },
+  // The snare's palm went when the snare became a lamp (PLAN 38w-36): what is left to hold is the kick's.
+  classic: SPOTS,
   'stardust-collapse': { 'kick pulse': [0, 0, 0.531], 'kick bloom': [0, 0, 10.28], 'kick air': [0, 0, 1], 'snare areaPress': [0, 0, 0.134] },
   'moire-star': { ...SPOTS, 'snare areaStir': [0, 0, 31] },
   'moire-waves': { ...SPOTS, 'snare areaStir': [0, 0, 31] },
