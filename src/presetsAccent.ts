@@ -46,15 +46,25 @@ import type { SceneMapping } from './types';
  * is a push on the whole picture, which moves with the music on no look (the
  * owner, 2026-10-11).
  *
- *   - Milk Marbling: a needle drawn once through the low spot, which had no
- *     hand of the drums' on it. It is how marbling is done: the colours are laid, and a
- *     pin combs them.
- *   - Moire Garden, the same dish under rulings: the paddle in that low spot,
- *     which turns back on each hit, down and up as the guitarist's hand goes.
- *     A turn is what bends a ruling, where a needle's thin line would be lost
- *     between two of them.
- *   - Velvet Underground: a fingertip on the glass over the syrup at the
- *     bottom, while the kick warms and turns the soap at the right.
+ *   - Milk Marbling: a small paddle in the milk at the top of the picture,
+ *     which had no hand of the drums' on it. It turns back on each hit, so the
+ *     colours lying there are combed one way and then the other, and it brings
+ *     none of its own. It was a needle first, because a pin is how marbling is
+ *     combed; but the app's needle is dipped in dye (lib/needleStroke.ts), and
+ *     to a waltz that is a hundred threads a minute laid in one place. The film
+ *     showed them as a navy and green heap by the half minute. A hand on the
+ *     answer comes down twice a bar for as long as the song lasts, so it may
+ *     only move what is there: `npm run accentlooks` holds all three to it.
+ *     The paddle is a size smaller than the place, so that its whole turn is
+ *     inside a sixteen by nine picture, which shows 0.19 of the plate above the
+ *     middle where this place reaches 0.22.
+ *   - Moire Garden, the same dish under rulings: the same paddle in the same
+ *     place, down and up as the guitarist's hand goes. A turn is what bends a
+ *     ruling.
+ *   - Velvet Underground: a fingertip on the glass over the glycerine at the
+ *     left, while the kick warms and turns the soap at the right. It was over
+ *     the syrup first, whose middle is past the edge of a wide picture, so on a
+ *     wall nobody could have seen it come down.
  *
  * Poster, 1969 and Red Cabbage had one first, and lost it: each answers the
  * music in three ways already, and a fourth is more than an eye can tell
@@ -96,9 +106,9 @@ const answer = (cord: Pick<SceneMapping, 'setting' | 'depth' | 'area' | 'size'> 
   ({ source: 'hits', feature: 'offbeatHit', mode: 'gate', threshold: 0.5, attack: 0.05, release: 0.12, masters: ['audioImpact'], ...cord });
 
 export const LOOK_ANSWERS: Readonly<Record<string, SceneMapping>> = {
-  'milk-marble': answer({ setting: 'areaNeedle', depth: 0.5, area: 2, size: 1, attack: 0, release: 0.1, role: 'needle' }),
+  'milk-marble': answer({ setting: 'areaStir', depth: 0.5, area: 2, size: 0.8 }),
   'moire-garden': answer({ setting: 'areaStir', depth: 0.5, area: 2, size: 1 }),
-  'velvet-underground': answer({ setting: 'areaPress', depth: 0.55, area: 2, size: 1 }),
+  'velvet-underground': answer({ setting: 'areaPress', depth: 0.55, area: 0, size: 1 }),
 };
 
 /** After the music's hands and every look's own are laid, before the copies of finished looks are made (presetsLay.ts). */

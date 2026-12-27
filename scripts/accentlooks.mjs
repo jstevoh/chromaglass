@@ -32,7 +32,12 @@
  *   - the second hand comes down once for each off-beat, on the style's
  *     answer and not on its weight, and it works inside its own area, which is
  *     a different one from every hand of the kick's that lays or presses.
- *     There are nearly as many off-beats as the song has answers.
+ *     There are nearly as many off-beats as the song has answers;
+ *   - it pours nothing, and a wide picture shows it. Both were got wrong when
+ *     this shipped, and the film told what these lines did not then ask: the
+ *     needle on Milk Marbling is dipped in dye, so its hundred strokes a minute to a waltz
+ *     were a navy and green heap by the half minute, and the finger on Velvet
+ *     Underground came down past the edge of a sixteen by nine picture.
  *
  * What it cannot see is whether any of it looks good. That is a film.
  */
@@ -42,6 +47,7 @@ import { accentGain, BarGrid } from '../src/lib/barGrid.ts';
 import { HitSource } from '../src/lib/hitSource.ts';
 import { setMasters } from '../src/lib/musicCords.ts';
 import { PRESET_AREAS } from '../src/lib/plateAreas.ts';
+import { PLATE_SPAN } from '../src/lib/pointerPlate.ts';
 import { cordReading } from '../src/lib/sceneMap.ts';
 import { PRESETS } from '../src/presets.ts';
 import { LOOK_ACCENTS, LOOK_ANSWERS } from '../src/presetsAccent.ts';
@@ -88,12 +94,13 @@ check('the four with a palm on a cord are among them', WANT.every((id) => accent
 const palms = accented.filter((p) => cordsOf(p).some(isPalm)), plate = plateArea(5);
 /** One look's cords (or one of them) through its own hands, its masters read as the render loop reads them. */
 function player(look, cords, { settings = look.settings, plain = false } = {}) {
-  const hands = new AreaHands(), masters = {}, areas = PRESET_AREAS[look.id] ?? null, touched = [];
+  const hands = new AreaHands(), masters = {}, areas = PRESET_AREAS[look.id] ?? null, touched = [], poured = { n: 0 };
   let any = false;
   const touch = (x, y) => { any = true; touched.push([(x + 0.5) / L, (y + 0.5) / L]); };
-  const sink = { heat: touch, dye: touch, drop: touch, liquid: touch, paddle: touch, stone() {}, blow() {} };
+  const pour = (x, y) => { poured.n++; touch(x, y); };
+  const sink = { heat: touch, dye: pour, drop: pour, liquid: pour, paddle: touch, stone() {}, blow() {} };
   return {
-    look, touched,
+    look, touched, poured,
     step(ear) {
       setMasters(masters, { ...settings, audioImpact: settings.audioImpact || 0.45 }, { passage: 1 }, plain ? undefined : ear);
       const ctx = { sound: HEARD, shape: null, room: null, film: null, hits: ear, roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 1, masters };
@@ -147,7 +154,7 @@ function play(name) {
       if (k && now - k.at <= PRESSED_BY) { k.as = Math.max(k.as, a); k.at0 = Math.max(k.at0, b); }
     }
     for (const h of answers) {
-      if (now < FROM) h.hand.touched.length = h.kick.touched.length = 0;
+      if (now < FROM) h.hand.touched.length = h.kick.touched.length = h.hand.poured.n = 0;
       const { any, downs } = h.hand.step(ear);
       h.kick.step(ear);
       if (downs > h.downs && any && on) h.begun.push(slotAt(now));
@@ -157,6 +164,9 @@ function play(name) {
   const due = slots.slice(0, -1).filter((s) => s.t >= FROM && truth.style.answers.includes(s.slot)).length;
   return { name, style: truth.style, presses, answers, offs, due };
 }
+
+/** How far above and below the middle of the plate a sixteen by nine picture reaches (pointerPlate.ts). */
+const WIDE_HALF = 9 / 16 / 2 / PLATE_SPAN;
 
 const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 for (const song of SONGS.map(play)) {
@@ -184,6 +194,9 @@ for (const song of SONGS.map(play)) {
     const own = (at) => areas.reduce((b, a, i) => (Math.hypot(at[0] - a.x, at[1] - a.y) < Math.hypot(at[0] - areas[b].x, at[1] - areas[b].y) ? i : b), 0);
     const kicks = new Set(kick.touched.map(own));
     check('  in its own place, where the kick has no hand', hand.touched.length > 0 && reach <= 1.15 && kicks.size > 0 && !kicks.has(cord.area), `within ${reach.toFixed(2)} of its area's radius; the kick's in area ${[...kicks].join(' and ')}, this one's in ${cord.area}`);
+    check('  and it pours nothing: twice a bar all night is a heap', hand.touched.length > 0 && hand.poured.n === 0, `${hand.poured.n} of ${hand.touched.length} touches laid dye or liquid`);
+    const out = hand.touched.filter(([, y]) => Math.abs(y - 0.5) > WIDE_HALF).length / hand.touched.length;
+    check('  where a wide picture shows it', hand.touched.length > 0 && out < 0.1, `${(100 * out).toFixed(0)} % of its touches past the edge of a sixteen by nine picture`);
   }
 }
 console.log(`\n${passed}/${passed + failed} checks passed`);
