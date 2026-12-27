@@ -23,11 +23,13 @@ const DIALS = [
  * settings (settings/CutGelsSection.tsx). The pieces and how much of them are
  * always here, so they can be laid over any look; the rest come with them.
  */
-export function PhoneCutGels({ settings, onSetting, all = false }: {
+export function PhoneCutGels({ settings, onSetting, all = false, disabled = false }: {
   settings: VisualizerSettings;
   onSetting: (patch: Partial<VisualizerSettings>) => void;
   /** Every dial, for the remote. */
   all?: boolean;
+  /** Grey and switch off every control when the remote has no live show. */
+  disabled?: boolean;
 }) {
   const amount = settings.cutGels ?? 0;
   return (
@@ -36,17 +38,18 @@ export function PhoneCutGels({ settings, onSetting, all = false }: {
         <span className="text-[13px] font-medium text-text">Cut pieces</span>
         <select
           value={settings.cutKind ?? CUT_KINDS[0].id}
+          disabled={disabled}
           onChange={e => onSetting({ cutKind: e.target.value })}
-          className="h-11 min-w-0 rounded-lg border border-border-strong bg-elevated px-2 text-[16px] text-text"
+          className="h-11 min-w-0 rounded-lg border border-border-strong bg-elevated px-2 text-[16px] text-text disabled:opacity-65"
           data-testid="phone-cut-kind"
         >
           {CUT_KINDS.map(k => <option key={k.id} value={k.id}>{k.name}</option>)}
         </select>
       </label>
-      <Slider label="Cut Gels" value={amount} {...pinSlider('cutGels', amount)} step={0.05} onChange={v => onSetting({ cutGels: v })} touch testId="phone-cut-gels-amount" />
+      <Slider label="Cut Gels" value={amount} {...pinSlider('cutGels', amount)} step={0.05} onChange={v => onSetting({ cutGels: v })} touch disabled={disabled} testId="phone-cut-gels-amount" />
       {amount > 0.001 && DIALS.filter(d => (all || !d.more) && !settingDisabledReason(d.key, settings)).map(d => {
         const v = settings[d.key] ?? d.rest;
-        return <Slider key={d.key} label={d.label} value={v} {...pinSlider(d.key, v)} step={d.step} onChange={n => onSetting({ [d.key]: n })} touch testId={`phone-${d.key}`} />;
+        return <Slider key={d.key} label={d.label} value={v} {...pinSlider(d.key, v)} step={d.step} onChange={n => onSetting({ [d.key]: n })} touch disabled={disabled} testId={`phone-${d.key}`} />;
       })}
       <p className="-mt-3 text-[12px] leading-snug text-dim">Coloured gel or black card on the glass, moved by hand while the lamp shines through.</p>
     </div>
