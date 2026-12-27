@@ -10,14 +10,17 @@ ray trace through the bubble, the dye, the lens and the lamp gave three causes, 
   38h-16ar in `38-realism-audit.md`, about `bubblelevel`'s wake line, is another item and stays open, so it is not in `Ships:`.)
 - **Two focal planes.** A ball under the gap's width was given the fourth power of its size of the lens's throw, to hide what the
   narrow lamp did to it. That bunched its light into the colored point.
-- **The wrong dye.** A small ball throws its light further than its own width, and the plate tinted it with the dye on the
-  pixel's own line. In one even dye the two are the same, so no check saw it; where two dyes meet it was the wedges.
+- **The wrong dye.** A small ball throws its light further than its own width, and the light over it came through the liquid
+  just past its rim. The plate tinted it with dye read 1.4 mm out. In one even dye the two are the same, so no check saw it;
+  where two dyes meet it was the wedges. (The bent light was also tinted on the pixel's own line. That is changed too, but
+  put back alone it moves no ball by more than half a level, so nothing here claims it as a cause.)
 
 Now every bubble has the whole throw, the plate's own bulb, and the dye just round its rim.
 
 | | before | now | traced |
 |---|---|---|---|
-| colors of five balls 0.32 to 0.8 mm in radius over two dyes, levels of 255 off the trace | 15 to 27 | 4 to 6 | 0 |
+| colors of ten balls 0.32 to 0.8 mm in radius over two dyes, levels of 255 off the trace | 24 to 35 | 4 to 7 | 0 |
+| the same over the worst sixth of each ball | 28 to 41 | 5 to 9 | 0 |
 | light in the middle of a flat bubble 2.4 mm wide, share of the lamp's | 0.92 | 0.38 | 0.37 |
 | light landed inside a circle, share off the trace at Glow 0.5 | 2 to 3% | 0.3% | 0 |
 
@@ -36,7 +39,10 @@ So the rims are no longer too dark: with the two dials they are lighter than the
 The lightness of the rims came with the two dials, not with this change.
 
 - New check `npm run bubbledyes`: bubbles over two dyes and a wide bubble's fall to its rim, against a trace that shares
-  nothing with the shader, with the three old faults put back as its control.
+  no code with the shader. Its controls put the old faults back together, and the lamp's and the dye's apart; each misses on all ten balls.
+- `bubblethrough` asked a 0.4 and a 0.6 mm ball to keep half their window's light at Glow 0.5. A real lens leaves 0.38 and
+  0.18 of it there, and the plate now leaves 0.45 and 0.21. The owner chose the real lens (2026-12-26), so its four bars are
+  four fifths of what a trace has. That trace moved out of `bubblespecks` into `scripts/bubbletrace.mjs`, and both read it.
 - `bubblespecks` now judges the middle third it used to print. `bubblecaustic` carried the same second lamp and the same
   shortcut as the shader, so the two agreed with each other and not with a lens; both are out of it.
 
@@ -47,6 +53,10 @@ The lightness of the rims came with the two dials, not with this change.
 - **38h-16dj** (S, open): the light the outer wall mirrors back in is no longer given the bulb's own share for a ball, because the
   landing now carries it, and with it go the 2 to 3% of a ball's bulb light that really is mirrored (`mirrorPass` in
   `src/gpu/wgsl/bubbleOptics.ts`).
+
+- **38h-16dk** (S, open): `npm run bubbleround`'s bead control reads 30 and asks for more than 30 since Classic's Oil Beads went from
+  0.08 to 0.07 (#2526; it draws with both bubble dials at 0, where this change moves no byte). It should name the beads it lays,
+  as the bubble checks name their dials, and not take the look's.
 
 ## Notes
 - **38h-16at**: half done. The bent light takes the dye just round the bubble's rim and not the pixel's own; the slant through

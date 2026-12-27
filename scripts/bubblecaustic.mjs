@@ -20,7 +20,7 @@
  * plane the lens is focused on. The shader bends the whole ray at the bubble's
  * middle plane, a shortcut it states, so the two agree closely on the real lens
  * and less closely once the dial has opened the lens far past a real one. The
- * bars sit between what the two read (0.001 and 0.006 of the bubble's light) and
+ * bars sit between what the two read (up to 0.002 and 0.009 of the bubble's light) and
  * the nearest a wrong focus comes (0.022 and 0.087).
  *
  * What is read: the pass's own target, on the app's own plate in the lab, at two
@@ -67,10 +67,10 @@ const N_OIL = 1.472;
 /** The projector's lens and the bulb's picture in it, as sines. */
 const LENS = 0.25;
 const BULB = 0.9 * LENS;
-/** The dial's two readings: how far past the bubble it focuses, 8 tanh(4 dial / 8) mm, and the aperture. */
+/** The dial's two readings: how far past the bubble it focuses, 8 tanh(4 dial / 8) mm, and the aperture; and the bubbles (in cells) whose light a lamp eleven times narrower would land more than the bar away. A wide one's hardly moves: 0.006. */
 const DIALS = [
-  { dial: 0.5, throwMm: 1.959, na: 0.25, bar: 0.01, name: 'on the real lens (Bubble Glow 0.5)' },
-  { dial: 1, throwMm: 3.697, na: 0.95, bar: 0.02, name: 'on the lens opened past real (Bubble Glow 1)' },
+  { dial: 0.5, throwMm: 1.959, na: 0.25, bar: 0.01, narrow: [0.8, 3], name: 'on the real lens (Bubble Glow 0.5)' },
+  { dial: 1, throwMm: 3.697, na: 0.95, bar: 0.02, narrow: [3], name: 'on the lens opened past real (Bubble Glow 1)' },
 ];
 /** Bubbles: a small ball, a ball's worth over the gap, a wide pancake. */
 const BUBBLES = [
@@ -174,8 +174,11 @@ const BULB_POINTS = Array.from({ length: 8 * 16 }, (_, k) => {
   return [q * Math.cos(t), q * Math.sin(t)];
 });
 
+/** The narrow lamp both sides once had, the liquid caustics' half angle of 0.02: the bar has to tell it from the bulb. */
+const NARROW_POINTS = BULB_POINTS.map(([a, b]) => [(a * 0.02) / BULB, (b * 0.02) / BULB]);
+
 /** Light inside each circle, share of what falls on the bubble; then all of it, and the part whose ray crossed dyed liquid. */
-function trace(R, D, na, circles, n = N) {
+function trace(R, D, na, circles, n = N, bulb = BULB_POINTS) {
   const got = circles.map(() => 0), gotDyed = circles.map(() => 0); let all = 0, dyed = 0;
   const L = Math.min(R, HALF_GAP), flat = R - L;
   const STEPS = 2000;
@@ -190,7 +193,7 @@ function trace(R, D, na, circles, n = N) {
     const wet = e * (1 - (L / HALF_GAP) * Math.sqrt(1 - (Math.max(r - flat, 0) / L) ** 2));
     dyed += wet;
     const from = l.x - (D * l.sin) / Math.sqrt(1 - l.sin ** 2), lands = [];
-    for (const [a, b] of BULB_POINTS) {
+    for (const [a, b] of bulb) {
       const sq = (l.sin + a) ** 2 + b * b;
       if (sq <= na * na) lands.push(Math.hypot(from + (D * (l.sin + a)) / Math.sqrt(1 - sq), (D * b) / Math.sqrt(1 - sq)));
     }
@@ -318,6 +321,10 @@ for (const [i, d] of DIALS.entries()) {
     const back = trace(b.mm, -throwMm, d.na, m.circles), dead = trace(b.mm, 0, d.na, m.circles);
     check(`a ${b.cells} cell bubble's light lands where the trace puts it, ${d.name}`, worst(m.got, t.got) <= d.bar, `worst circle off by ${f2(worst(m.got, t.got))} of the light on the bubble (at most ${d.bar}); focused the other way the trace is ${f2(worst(m.got, back.got))} off, dead on ${f2(worst(m.got, dead.got))}`);
     check(`  and the two other focuses would miss that bar`, worst(m.got, back.got) > d.bar && worst(m.got, dead.got) > d.bar);
+    if (d.narrow.includes(b.cells)) {
+      const narrow = trace(b.mm, throwMm, d.na, m.circles, N, NARROW_POINTS);
+      check(`  and the narrow lamp it was once lit by would miss it`, worst(m.got, narrow.got) > d.bar, `${f2(worst(m.got, narrow.got))} off`);
+    }
     check(`  and none of it is made or lost`, Math.abs(m.all - t.all) <= 0.01, `${f2(m.all)} of the light on the bubble drawn, ${f2(t.all)} traced (within 0.01)`);
     check(`  and as much of it came through dye as the trace says`, Math.abs(m.dyed - t.dyed) <= 0.01, `${f2(m.dyed)} drawn, ${f2(t.dyed)} traced (within 0.01)`);
     check(`  and it is centred on the bubble`, m.off <= m.mm, `${f2(m.off)} mm off (at most a texel, ${f2(m.mm)})`);
