@@ -3810,6 +3810,19 @@
       ]
     },
     {
+      "name": "A clock that runs slow is in the numbers the look guard compares",
+      "shard": "logic",
+      "run": "npm run digestclocks -- --owed=moire,cut,lumia,wander,shutters,lamps,rack,beat,flow",
+      "why": [
+        "PLAN 46-0c-g: the frame's real hand-off (src/engine/frame/present.ts) run for ten frames with no",
+        "GPU, then again with one of the stage's clocks three percent slow, and the app's look guard asked",
+        "whether the two are the same. Owed until the frame digest carries each: the moiré, the cut gels,",
+        "the lumia, the show's own seconds, the shutters, the lamps, the focus dissolve, the beat and the",
+        "closeup's slide. Held today: every slow clock reaches the renderer, the gel wheel is caught, and",
+        "the same run, or one a rounding apart, passes."
+      ]
+    },
+    {
       "name": "The look kept, against the pull request's base",
       "shard": "lab5",
       "home": "pull request",
