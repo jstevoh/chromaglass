@@ -1568,6 +1568,35 @@
       ]
     },
     {
+      "name": "The hands follow the kind of bar and beat",
+      "shard": "sound2",
+      "run": "npm run grooveuses -- --owed=count,press,round,line,wired,swing,pace,level,strikes,hold",
+      "why": [
+        "What the looks do with the groove (PLAN 57-95, 57-96, 57-97): fourteen",
+        "made songs through the real analyser, bar grid, off-beat ear, accent",
+        "and rock hand, the grid told each song's true groove every frame",
+        "(BarGrid.heed), so nothing waits for the ears of 57-91 to 57-94. Each",
+        "song has 1.4 beats cut out after its first kick, so a hand that counts",
+        "from the first sound is wrong. A",
+        "five and a seven, each grouped both ways: counted, the one named, the",
+        "one pressed hardest and the second group's start next, a Swirl once",
+        "round a bar, the phone's line saying in five. A shuffle with its chop",
+        "on the swung and: the off-beat hand there, 0.03 s before to 0.12 after.",
+        "A two-beat rocked every beat, a house kick pressed alike four times a",
+        "bar, a tresillo's strikes the hardest presses, the swing after a drop",
+        "wide for as many backbeats as a rock song's. Never owed: a groove of",
+        "nulls moves no number, told nothing the presses are today's again in",
+        "five seconds, the off-beat hand is still in a silence, the half-time",
+        "lines main already meets, a rock song keeps today's, a shuffle answered on",
+        "its snare stays there, the chop played straight is met, today's round",
+        "hands turn once a bar given a grid that counts five, and the engine",
+        "makes the three calls this plays. The groups named in --owed are not",
+        "built yet; a group comes out of the list in the pull request that",
+        "builds it, and the run fails if it is left in. About fifteen seconds",
+        "today, about forty once the grid heeds."
+      ]
+    },
+    {
       "name": "The looks land on the song's important beats",
       "shard": "sound2",
       "run": "npm run accentlooks",

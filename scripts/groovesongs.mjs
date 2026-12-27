@@ -181,8 +181,17 @@ function pad(out, t0, dur, notes, vel) {
  * the seconds of a beat (`beat`), when each beat fell (`beats`) and its place
  * in the bar (`beatInBar`).
  */
-export function playSong(name, { seconds = 56, seed = 1 } = {}) {
-  const s = SONGS[name], rand = rng(seed);
+export function playSong(name, options) {
+  return playRow(SONGS[name], options);
+}
+
+/**
+ * The same for a row that is not in the table: a check that needs one more
+ * song (`npm run grooveuses` has a shuffle whose chop is on the swung "and")
+ * makes it here without adding a song to every run of `npm run groove`.
+ */
+export function playRow(s, { seconds = 56, seed = 1 } = {}) {
+  const rand = rng(seed);
   const truth = { row: s, beat: s.free ? 0 : 60 / s.bpm, beats: [], beatInBar: [] };
   const out = new Float32Array(Math.ceil((seconds + 3) * SR));
   if (s.free) {
