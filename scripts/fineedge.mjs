@@ -128,9 +128,15 @@
  *      the same under a window made afresh after the change, at 0 and at 1.
  *      The fine field knows only the flow and was held to the grid's thickness
  *      alone: 229 and 123 of 255 off for the colour, 244 and 50 for the
- *      thinning. Each half of the cure is asked for by one of the two: with
- *      the colour not compared the first fails, with the thickness's floor
- *      left as it was the second
+ *      thinning
+ *  14. a body that moves with no flow under it is drawn where it is. A disc of
+ *      one dye goes 24 cells through another, a cell every two steps, by its
+ *      dye being put in and taken out; at most DRIFT of the frame is more than
+ *      32 of 255 off the same under a window made afresh at the end. Line 13
+ *      passed with thin lines left on the films where old dye had its border,
+ *      because nothing in it moves. Held by thickness alone 24.70% of the
+ *      frame at 0 and 19.89% at 1; with blocks of another colour not trusted
+ *      2.50% and 0.07%; now 0.05% and 0.03%
  *
  * Shortcuts, named: the lab lays its discs on a 192² grid, so a disc's rim
  * has the lumps of that grid in it at 0 and at 1 alike, and line 2 asks that
@@ -163,7 +169,7 @@ const N = 256, SIZE = 768, ZOOM = 2.5, SETTLE = 20, STIR = 60, OMEGA = 5;
 const CAM = { zoom: ZOOM, macroAmount: 1, cx: 0.5, cy: 0.5, rotation: 0.6 };
 const DISC_R = 0.045, BLOB_R = 0.06, WIDE_R = 0.07, WIDE_RIM = 12 / 256;
 // BLOB_R is fifteen cells of 256: its parabola falls a fifteenth of its height a cell at the steepest, far from an edge.
-const THIN = 0.5, PLACE = 1.5, TEETH = 0.1, TREND = 25, SLOPE = 8, RIM = 45, GRADED = 20, SECTORS = 24, ROUND = 0.6, KEEP = 0.05, KEEP90 = 0.06, CARRIED = 1.1, FIRST = 0.25, FRINGE = 0.01, OFF = 12, BRIGHTER = 0.02, DIMMER = 0.16, CHROMA = 0.06, SOFT_THIN = 0.6, SEAM = 4, STALE = 6;
+const THIN = 0.5, PLACE = 1.5, TEETH = 0.1, TREND = 25, SLOPE = 8, RIM = 45, GRADED = 20, SECTORS = 24, ROUND = 0.6, KEEP = 0.05, KEEP90 = 0.06, CARRIED = 1.1, FIRST = 0.25, FRINGE = 0.01, OFF = 12, BRIGHTER = 0.02, DIMMER = 0.16, CHROMA = 0.06, SOFT_THIN = 0.6, SEAM = 4, STALE = 6, DRIFT = 0.002;
 /** Screen pixels a length of plate covers: the plate shader's `uvToFluid`, a pixel is 1 / (1.5 · size · zoom) of fluid uv. */
 const PX = 1.5 * SIZE * ZOOM;
 /** The app's film over a Macro Bead plate, read off one: thin dye is lifted five times, so the foot of a soft rim is lit. */
@@ -323,6 +329,35 @@ const stale = (change, edges) => page.evaluate(async ({ N, SIZE, CAM, SETTLE, WI
   }
   return rows;
 }, { N, SIZE, CAM, SETTLE, WIDE_R, change, edges });
+
+/**
+ * Line 14: a body of one dye moved through another with no flow under it: `hops` hops of a grid cell each, two steps
+ * between, the first disc's dye put back to the ground's and the next one's put in. The frame under the held window
+ * beside the same plate under one made at the end, at each of `edges`: the share of the frame more than 32 of 255 off.
+ */
+const drift = (hops, edges) => page.evaluate(async ({ N, SIZE, CAM, SETTLE, hops, edges }) => {
+  const L = 192, ground = [0.9, 0.25, 0.1], body = [0.15, 0.5, 1.2], A = 0.7, R = 0.055, rows = [];
+  const cover = (x) => { const d = new Float32Array(L * L); for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) d[j * L + i] = Math.max(0, Math.min(1, (R - Math.hypot((i + 0.5) / L - x, (j + 0.5) / L - 0.5)) * L / 3)); return d; };
+  const dye = (f) => { const d = new Array(L * L * 4).fill(0); for (let k = 0; k < L * L; k++) for (let c = 0; c < 3; c++) d[k * 4 + c] = f(k) * (body[c] - ground[c]) * A; return d; };
+  for (const edge of edges) {
+    const s = { macroMode: true, macroFine: 1, macroEdge: edge }, away = { ...CAM, cx: 0.15, cy: 0.2 }, shots = [];
+    for (const from of [CAM, away]) {
+      const x = (h) => 0.5 + (h - hops / 2) / N;
+      await lab.create(N);
+      lab.addDye(new Array(L * L * 4).fill(0).map((_, k) => (k % 4 === 3 ? 1 : ground[k % 4]) * A));
+      let now = cover(x(0));
+      lab.addDye(dye((k) => now[k])); lab.flush(); await lab.step(SETTLE);
+      await lab.render(SIZE, s, from); await lab.step(6);
+      for (let h = 1; h <= hops; h++) { const next = cover(x(h)), was = now; lab.addDye(dye((k) => next[k] - was[k])); lab.flush(); now = next; await lab.step(2); }
+      await lab.render(SIZE, s, CAM); await lab.step(1);
+      shots.push(new Uint8Array(await lab.render(SIZE, s, CAM)));
+    }
+    let off = 0, most = 0;
+    for (let k = 0; k < SIZE * SIZE; k++) { let d = 0; for (let c = 0; c < 3; c++) d = Math.max(d, Math.abs(shots[0][k * 4 + c] - shots[1][k * 4 + c])); if (d > 32) off++; if (d > most) most = d; }
+    rows.push({ off: off / (SIZE * SIZE), most });
+  }
+  return rows;
+}, { N, SIZE, CAM, SETTLE, hops, edges });
 
 /** Line 9: a plate of soft discs, each its own dye ([x, y, radius, rim, rgb, thickness]), drawn at each of `edges`. */
 const POOLS = {
@@ -497,6 +532,9 @@ try {
     told.push(`${name}: ${rows.map(([before, held, anew]) => `${gap(held, anew).toFixed(1)} (the change itself ${gap(before, anew).toFixed(0)})`).join(' and ')}`);
   }
   check(`13. dye that changes where it lies is drawn as it is now: a still disc turned another colour, and one thinned to a trace, under a held window, is within ${STALE} of 255 of the same under a new one, at 0 and at 1`, fresh, told.join('; '));
+
+  const drifted = await drift(24, [0, 1]);
+  check(`14. a body that moves with no flow under it is drawn where it is: carried 24 cells through another dye under a held window, at most ${DRIFT * 100}% of the frame is over 32 of 255 off the same under a new one, at 0 and at 1`, drifted.every((r) => r.off <= DRIFT), drifted.map((r) => `${(100 * r.off).toFixed(2)}% (most ${r.most})`).join(' and '));
 
   const [w0, wh, w1] = soft.frames.map((f) => rim(lum(f), WIDE_R * PX, 110));
   check(`10. a poured body's soft rim is drawn thin on the app's film: its 10-to-90 width at 1 is at most ${SOFT_THIN} of at 0, and a half lies between`,

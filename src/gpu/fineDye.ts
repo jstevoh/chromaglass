@@ -29,8 +29,9 @@
  * What the plate shows is each fine field scaled so its mean round each
  * solver cell has the grid's thickness there, in the colour the field
  * carried, and the grid's own dye where the field holds less than the grid
- * (a pour since it was born) or is of another colour than the field (dye
- * changed where it lies, which the flow knows nothing of). So how much dye there is at every scale the
+ * (a pour since it was born). Where the plate's dye has
+ * changed or moved without the flow, the field itself is put right each step
+ * (`FINE_HEAL_WGSL`). So how much dye there is at every scale the
  * grid holds stays the grid's: a pour shows at once, the 1x view and the
  * closeup agree, and only what lies below a cell comes from here.
  * (`FINE_DETAIL_WGSL` has the two forms the lab dropped on the way.)
@@ -51,7 +52,7 @@
  * comes in past the window's edge is the grid's.
  */
 
-import { FINE_LAYOUT, FINE_ADVECT_WGSL, FINE_DIFFUSE_WGSL, FINE_EDGE_ROW_WGSL, FINE_EDGE_COL_WGSL, FINE_REDUCE_WGSL, FINE_WIDEN_WGSL, FINE_DETAIL_WGSL, edgeDial } from './wgsl/fineDye';
+import { FINE_LAYOUT, FINE_NOW_WGSL, FINE_RANGE_WGSL, FINE_ADVECT_WGSL, FINE_DIFFUSE_WGSL, FINE_EDGE_ROW_WGSL, FINE_EDGE_COL_WGSL, FINE_REDUCE_WGSL, FINE_HEAL_WGSL, FINE_WIDEN_WGSL, FINE_DETAIL_WGSL, edgeDial } from './wgsl/fineDye';
 import { D_MOLECULAR, PLATE_METRES } from './fluid/constants';
 import { UniformPack } from './uniforms';
 import { PipelineCache, type Prep } from './kit';
@@ -131,6 +132,10 @@ export class FineDye {
   private l0: GPUTexture | null = null;
   private l1: GPUTexture | null = null;
   private lc: GPUTexture | null = null;
+  /** The plate's dye read as a birth would read it now, and the least and most of it round each block. */
+  private now: GPUTexture | null = null;
+  private least: GPUTexture | null = null;
+  private most: GPUTexture | null = null;
   /** The same means over three blocks each way, which the detail reads when the fields are born sharp (`FINE_WIDEN_WGSL`). */
   private w0: GPUTexture | null = null;
   private w1: GPUTexture | null = null;
@@ -286,6 +291,9 @@ export class FineDye {
     this.l0 = tex(d, 'fine dye means 0', lx, ly);
     this.l1 = tex(d, 'fine dye means 1', lx, ly);
     this.lc = tex(d, 'fine dye grid means', lx, ly);
+    this.now = tex(d, 'fine dye now', w.texX, w.texY, 'rgba32float');
+    this.least = tex(d, 'fine dye least', lx, ly);
+    this.most = tex(d, 'fine dye most', lx, ly);
     this.w0 = tex(d, 'fine dye wide means 0', lx, ly);
     this.w1 = tex(d, 'fine dye wide means 1', lx, ly);
     this.wc = tex(d, 'fine dye wide grid means', lx, ly);
@@ -305,9 +313,9 @@ export class FineDye {
   }
 
   private release(): void {
-    for (const t of [...(this.f0 ?? []), ...(this.f1 ?? []), this.l0, this.l1, this.lc, this.w0, this.w1, this.wc, this.detailTex]) t?.destroy();
+    for (const t of [...(this.f0 ?? []), ...(this.f1 ?? []), this.l0, this.l1, this.lc, this.now, this.least, this.most, this.w0, this.w1, this.wc, this.detailTex]) t?.destroy();
     this.f0 = this.f1 = null;
-    this.l0 = this.l1 = this.lc = this.w0 = this.w1 = this.wc = this.detailTex = null;
+    this.l0 = this.l1 = this.lc = this.now = this.least = this.most = this.w0 = this.w1 = this.wc = this.detailTex = null;
   }
 
   /**
@@ -340,9 +348,12 @@ export class FineDye {
     if (this.held && sized && !now && this.sumDt < FINE_TICK) return;
     const disp = this.sumDisp, dt = this.sumDt, seconds = this.sumSeconds;
     this.sumDisp = this.sumDt = this.sumSeconds = 0;
+    const read = this.pipelines.computePipeline('fine now', FINE_NOW_WGSL);
+    const range = this.pipelines.computePipeline('fine range', FINE_RANGE_WGSL);
     const advect = this.pipelines.computePipeline('fine advect', FINE_ADVECT_WGSL);
     const diffuse = this.pipelines.computePipeline('fine diffuse', FINE_DIFFUSE_WGSL);
     const reduce = this.pipelines.computePipeline('fine reduce', FINE_REDUCE_WGSL);
+    const heal = this.pipelines.computePipeline('fine heal', FINE_HEAL_WGSL);
     const detail = this.pipelines.computePipeline('fine detail', FINE_DETAIL_WGSL);
     // Asked for only with Fine Edges up, so a look without it never waits for these three (they are built behind the
     // show). Should one of them fail to build, the dial does nothing and Fine Detail carries on as at 0: taking the
@@ -352,7 +363,7 @@ export class FineDye {
     const edgeRow = wanted ? this.pipelines.computePipeline('fine edge rows', FINE_EDGE_ROW_WGSL) : null;
     const edgeCol = wanted ? this.pipelines.computePipeline('fine edge columns', FINE_EDGE_COL_WGSL) : null;
     const sharp = !!(widen && edgeRow && edgeCol);
-    if (!advect || !diffuse || !reduce || !detail) { this.held = null; return; }
+    if (!read || !range || !advect || !diffuse || !reduce || !heal || !detail) { this.held = null; return; }
     const dial = edgeDial(sharp ? this.edge : 0, grid);
     const maps = sharp ? this.ensureEdgeMaps(dial.map) : null;
     this.noEdge ??= this.device.createTexture({ label: 'fine dye no edge', size: [1, 1], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING });
@@ -422,8 +433,15 @@ export class FineDye {
       pass.dispatchWorkgroups(mg, mg);
     }
     const edgeOf = maps ?? [this.noEdge, this.noEdge, this.noEdge];
+    // The plate's dye as it is now, read once for everything below.
+    pass.setPipeline(read);
+    pass.setBindGroup(0, groupOf(this.device, read, [this.uniform, dye, ...edgeOf, this.now!]));
+    pass.dispatchWorkgroups(gx, gy);
+    pass.setPipeline(range);
+    pass.setBindGroup(0, groupOf(this.device, range, [this.uniform, this.now!, this.least!, this.most!, this.lc!]));
+    pass.dispatchWorkgroups(Math.ceil(lx / WG), Math.ceil(ly / WG));
     pass.setPipeline(advect);
-    pass.setBindGroup(0, groupOf(this.device, advect, [this.uniform, f0[r], f1[r], dye, vel, f0[cur], f1[cur], ...edgeOf]));
+    pass.setBindGroup(0, groupOf(this.device, advect, [this.uniform, f0[r], f1[r], dye, vel, f0[cur], f1[cur], ...edgeOf, this.now!]));
     pass.dispatchWorkgroups(gx, gy);
     if (runDiffuse) {
       pass.setPipeline(diffuse);
@@ -434,9 +452,18 @@ export class FineDye {
         cur = nxt;
       }
     }
-    pass.setPipeline(reduce);
-    pass.setBindGroup(0, groupOf(this.device, reduce, [this.uniform, f0[cur], f1[cur], this.l0!, this.l1!, dye, ...edgeOf, this.lc!]));
-    pass.dispatchWorkgroups(Math.ceil(lx / WG), Math.ceil(ly / WG));
+    const means = () => {
+      pass.setPipeline(reduce);
+      pass.setBindGroup(0, groupOf(this.device, reduce, [this.uniform, f0[cur], f1[cur], this.l0!, this.l1!]));
+      pass.dispatchWorkgroups(Math.ceil(lx / WG), Math.ceil(ly / WG));
+    };
+    // The fields' means, the fields put right by them, and the means of what they are now.
+    means();
+    pass.setPipeline(heal);
+    pass.setBindGroup(0, groupOf(this.device, heal, [this.uniform, f0[cur], f1[cur], f0[1 - cur], f1[1 - cur], this.l0!, this.l1!, this.lc!, this.now!, this.least!, this.most!]));
+    pass.dispatchWorkgroups(gx, gy);
+    cur = 1 - cur;
+    means();
     // Born sharp, a field is held to the grid's dye over three cells and not one (FINE_WIDEN_WGSL says why).
     if (sharp && widen) {
       pass.setPipeline(widen);
@@ -444,7 +471,7 @@ export class FineDye {
       pass.dispatchWorkgroups(Math.ceil(lx / WG), Math.ceil(ly / WG));
     }
     pass.setPipeline(detail);
-    pass.setBindGroup(0, groupOf(this.device, detail, [this.uniform, f0[cur], f1[cur], sharp ? this.w0! : this.l0!, sharp ? this.w1! : this.l1!, dye, this.detailTex!, ...edgeOf, sharp ? this.wc! : this.lc!]));
+    pass.setBindGroup(0, groupOf(this.device, detail, [this.uniform, f0[cur], f1[cur], sharp ? this.w0! : this.l0!, sharp ? this.w1! : this.l1!, dye, this.detailTex!, this.now!, sharp ? this.wc! : this.lc!]));
     pass.dispatchWorkgroups(gx, gy);
     pass.end();
     this.read = cur;
