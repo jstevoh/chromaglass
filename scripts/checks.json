@@ -6424,7 +6424,7 @@
     {
       "name": "The add-on panel: one file, its dials, and every one off at the start",
       "shard": "browser2",
-      "run": "npm run addonpanel -- --owed=desk,phone,midi,opening,set",
+      "run": "npm run addonpanel -- --owed=midi,set",
       "why": [
         "PLAN 61c-2 (scripts/addonpanel.mjs, docs/addons.md), written before the panel: the",
         "file and what is refused in plain words, the panel on the desk and on the phone, a",
@@ -8592,6 +8592,25 @@
         "edge (bar 0.1%) where the clamp it had, the control, put 62% of Pop Mandala there; nothing",
         "inside the frame moved; no seam; every wedge the same. On a Mac shard, since Linux runners",
         "have no Vulkan; a cloud session runs it on Mesa's software Vulkan in under a minute."
+      ]
+    },
+    {
+      "name": "A look's move at the drop: Flood and Stir on Lava Pop's liquid",
+      "shard": "fifth",
+      "run": "npm run dropmoves -- --owed=wiring",
+      "timeout": 20,
+      "why": [
+        "What a look does at the drop (PLAN 57-70, 57-70a, 57-70b; lib/dropMoves.ts). The tracker gives",
+        "one level from the song's shape: a throw gone in a bar, a hold kept until the breakdown or eight",
+        "bars, both scaled by the drop's strength. Flood's liquid arrives and leaves at 6.5 mL a second",
+        "at most and on the cover glass's own model lets no air in and loses nothing off the dish, where",
+        "the same flood pressed out loses 7.7 mL. Then the real solver on a made plate of Lava Pop's",
+        "liquid rocked to and fro, against the same plate left alone: how much faster the pool runs with",
+        "each move held, what a step costs, whether the picture's centre and radius hold, and how much of",
+        "the motion Stir adds is the pool turning as one piece. The `wiring` lines (the settings, the",
+        "frame, the picker, the preset) are owed until 57-70's build. On a Mac shard, since Linux runners",
+        "have no Vulkan; a cloud session runs it on Mesa's software Vulkan in about twelve minutes,",
+        "`-- --only=flood` or `stir` one move's half of that, `-- --node` the arithmetic in a second."
       ]
     },
     {
