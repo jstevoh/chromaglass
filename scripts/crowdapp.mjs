@@ -109,11 +109,12 @@ async function play(label) {
         const m = await f.gpu.readChemistry('mix');
         const oil = new Array(m.n * m.n);
         for (let i = 0; i < oil.length; i++) oil[i] = +m.data[i * 4].toFixed(3);
-        return { n: m.n, oil, curve: f.lastStep.plateCurve };
+        return { n: m.n, oil, curve: f.lastStep.plateCurve, rate: 1 / f.lastStep.magnetSeconds };
       });
       const b = bodies(got.oil, got.n, (v) => v >= 0.5);
       read.push(b);
       console.log(`${label} t=${at}s ${got.n}², Plate Shape ${got.curve}: ${b.text}`);
+      if (ONE) console.log(`${label} t=${at}s the last step was ${got.rate.toFixed(0)} to the second`);
       if (ONE) console.log(`${label} t=${at}s ${rims(got.oil, got.n, (v) => v >= 0.5, { least: Number(flag('least')) || 8 }).text}`);
       if (OUT) {
         const name = `${OUT}/${label}-${String(at).padStart(3, '0')}`, grey = Buffer.alloc(got.n * got.n);
