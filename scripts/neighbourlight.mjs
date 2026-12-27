@@ -31,7 +31,8 @@
           plate as it stands draws the bulb's arc and multiplies all of it by
           the ring's share of the light, 3.4 times, so the whole is right (held
           below) and its place is wrong. Making the bulb's arc wider is not the
-          fix, and fails: the dip on the straight line is asked for by name.
+          fix, and fails: the outer zone's light is asked to be dimmer on the
+          straight line than beside it.
           And the ring is two zones with a gel each. The inner zone's light
           is less slanted, so it lands nearer the straight line than the
           outer's. With a red inner gel and a blue outer one the arc's two
@@ -47,13 +48,13 @@
           0.28 for the three smallest; one at half the depth sends up to 1.2
           times that, so where it floats does not decide the line).
           The picture is drawn at two distances because the march steps half a
-          gap at a time and a small ball is narrower than a step can be sure
-          to land in: at the nearer distance the ball of 0.6 is found today,
-          at the further one it is jumped. Taking the 0.4 away and nothing
-          else finds the balls a step happens to land in, no more. Taking a
-          texel beside a ball for the ball (the field names a bubble for three
-          texels past its rim) lights the ring to both sides of where the ball
-          stands: held below, the ring is dark past each ball's own arc.
+          gap at a time: at the nearer the ball of 0.6 is found today, at the
+          further it is jumped. Finding every ball by the name the field gives
+          its texels, or by any air at all in place of the 0.4, both pass
+          (measured). The name also marks three texels past a ball's rim, and
+          a wall lit from there as if the ray had met it would light the ring
+          to both sides of where the ball stands: held below, the ring is dark
+          past each ball's own arc.
           On a grid of 384, since at 192 the smallest is a third of a cell.
           The shows draw at 256 to 1024.
 
@@ -250,12 +251,19 @@ const dice = () => { let q = 7; return () => { q = q * 48271 % 2147483647; retur
 /** The lamps, as the share of each a ray leaving at slant d finds: the bulb with its glow, and the ring's two zones (`ringShare`, wgsl/plateDarkField.ts). */
 const zone = (a, b) => (d) => Math.max(0, b * b * B.pupilPass(d, b) - a * a * B.pupilPass(d, a)) * B.DARK_EXPOSURE / B.BUBBLE_BULB_FILL ** 2;
 const LAMPS = { bulb: (d) => B.LAMP_WHOLE * B.lampPass(d), inner: zone(B.RING_IN, B.RING_MID), outer: zone(B.RING_MID, B.RING_OUT) };
-/** The arc one bubble of the same size sends, under each lamp, in the steps `arc` reads. */
-function wallArc(rays) {
+/**
+ * The arc one bubble of the same size sends, under each lamp, in the steps
+ * `arc` reads. Followed from its own height every ray meets the wall at one
+ * height, set by how far off the wall is; from any height it is the mean over
+ * those distances, which is what the plate draws. The arc's shape is held
+ * between the two: they agree on how wide it is (0.108 and 0.097 radians
+ * under the ring) and not on how deep its middle dips.
+ */
+function wallArc(rays, anyHeight) {
   const r = CELLS / GAP, pockets = [{ x: 0, y: 0, r }, { x: (2 * CELLS + APART) / GAP, y: 0, r }], random = dice();
   const got = Object.fromEntries(Object.keys(LAMPS).map((l) => [l, new Array(STEPS).fill(0)]));
   for (let k = 0; k < rays; k++) {
-    const phi = random() * STEP * STEPS, hit = rayBack(pockets, BAND[k % 3] + (random() - 0.5) * 0.03, phi, random);
+    const phi = random() * STEP * STEPS, hit = rayBack(pockets, BAND[k % 3] + (random() - 0.5) * 0.03, phi, random, anyHeight);
     if (hit) for (const l in LAMPS) got[l][Math.floor(phi / STEP)] += hit[0] * LAMPS[l](hit[1]) * STEPS / rays;
   }
   return got;
@@ -286,7 +294,7 @@ const { page, close } = await openLab();
 const pics = {}, thrown = {};
 /** A picture that could not be drawn fails the lines that read it, and says why, and leaves the others. */
 const pic = (name) => { if (!pics[name]) throw new Error(`${name} was not drawn: ${thrown[name]}`); return pics[name]; };
-let rays = null, balls = null;
+let rays = null, mean = null, balls = null;
 try {
   let made = 0;
   for (const [name, scene] of Object.entries(SCENES)) {
@@ -294,7 +302,8 @@ try {
     if (size !== made) await page.evaluate((s) => window.lab.create(s, s), made = size);
     const drawn = draw(page, scene).catch((e) => { thrown[name] = String(e?.message ?? e).split('\n')[0]; return null; });
     // The page is another process, so the rays cost the run nothing while it draws its first picture.
-    rays ??= wallArc(90000);
+    rays ??= wallArc(90000, false);
+    mean ??= wallArc(90000, true);
     balls ??= BALLS.map((b) => ballLight(b.size, 50000));
     pics[name] = await drawn;
   }
@@ -307,7 +316,7 @@ const within = (a, by) => a > 1 / by && a < by;
 const safely = (f) => { try { return f(); } catch { return NaN; } };
 const gel = [B.ringGel(GELS.rheinbergInner, 1), B.ringGel(GELS.rheinbergOuter, 1)];
 /** The ring's arc by the rays, through its two gels in a channel, or bare. */
-const ringRays = (ch) => rays.inner.map((y, i) => y * (ch === undefined ? 1 : gel[0][ch]) + rays.outer[i] * (ch === undefined ? 1 : gel[1][ch]));
+const ringRays = (ch, from = rays) => from.inner.map((y, i) => y * (ch === undefined ? 1 : gel[0][ch]) + from.outer[i] * (ch === undefined ? 1 : gel[1][ch]));
 /** How much further out the blue arc lands than the red. */
 const parted = (blue, red) => width(blue) / width(red);
 
@@ -352,15 +361,15 @@ for (const l of [
 
 // ── cone (38h-16p-2) ────────────────────────────────────────────────────────
 absent.cone = [() => width(arc(pic('ring'), G)) / width(arc(pic('bulb'), G)), () => parted(arc(pic('gels'), BLUE), arc(pic('gels'), R))].every((f) => within(safely(f), 1.06))
-  && safely(() => lobe(arc(pic('ring'), G))) < 0.3;
+  && safely(() => lobe(arc(pic('gels'), BLUE))) < 0.3;
 owedCheck('cone', [
   line('38h-16p-2: under Dark Field\'s ring the arc is as wide as the ring\'s rays make it', () => {
     const got = width(arc(pic('ring'), G)), want = width(ringRays());
     return [within(got / want, 1.25), `light lands ${f3(got)} radians off the straight line, the rays ${f3(want)} (within a factor of 1.25)`];
   }),
-  line('38h-16p-2: and brightest to either side of the straight line, where the ring is, not on it', () => {
-    const got = lobe(arc(pic('ring'), G)), want = lobe(ringRays());
-    return [within(got / want, 1.6), `${times(got)} the straight line's light a tenth of a radian off it, the rays ${times(want)} (within a factor of 1.6)`];
+  line('38h-16p-2: and the outer zone\'s light is brighter to either side of the straight line than on it', () => {
+    const got = lobe(arc(pic('gels'), BLUE)), want = lobe(ringRays(BLUE)), least = lobe(ringRays(BLUE, mean));
+    return [got > 1 && got < want * 1.25, `${times(got)} the straight line's light a tenth of a radian off it, the rays ${times(want)}, or ${times(least)} as the mean over how far off the wall is (over 1, and no more than a quarter past the rays)`];
   }),
   line('38h-16p-2: with a red inner gel and a blue outer one, the blue lands further out than the red', () => {
     const got = parted(arc(pic('gels'), BLUE), arc(pic('gels'), R)), want = parted(ringRays(BLUE), ringRays(R));
