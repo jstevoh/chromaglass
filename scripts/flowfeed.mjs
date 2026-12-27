@@ -249,10 +249,14 @@ function motionRows(r) {
 async function doorRows(page) {
   const { outputFiles } = await build({
     bundle: true, format: 'iife', write: false, logLevel: 'error', define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}' },
+    // The add-on's engine comes with the page's code by name (src/addons/wall.ts, 61c-1) and is Vite's to serve.
+    // Nothing here ever raises a wall, so it is bundled as nothing.
+    loader: { '.wasm': 'empty' },
     stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: `
       import { createElement } from 'react';
       import { createRoot } from 'react-dom/client';
       import { useShowFeed } from './src/app/useShowFeed';
+      import { addonOff, addonOn, setAddonsLink } from './src/app/addonsNow';
       const said = [], motion = { speed: 0.03, turning: -1.5, driftX: 0.01, driftY: -0.02 };
       const door = { asked: 0, said, answer: motion };
       const hear = { current: null };
@@ -262,6 +266,8 @@ async function doorRows(page) {
       function App() { useShowFeed(deps); return null; }
       createRoot(document.body.appendChild(document.createElement('div'))).render(createElement(App));
       door.osc = (on) => hear.current?.({ type: 'osc-out', on, pro: true, says: on ? 'on' : 'off', target: '127.0.0.1:7000' });
+      // Asked for and not yet answered by the show server: on, as far as the page's feed goes, and no wall raised.
+      door.addon = (on) => { setAddonsLink(on ? () => {} : null); if (on) addonOn({ id: 'one', name: 'One', source: '' }); else addonOff('one'); };
       window.door = door;` },
   });
   await page.addScriptTag({ content: outputFiles[0].text });
@@ -272,7 +278,10 @@ async function doorRows(page) {
     d.osc(true); const on = await spell();
     d.answer = null; const blind = await spell();
     d.osc(false); const again = await spell();
-    return { quiet, on, blind, again };
+    d.answer = { speed: 0.03, turning: -1.5, driftX: 0.01, driftY: -0.02 };
+    d.addon(true); const addon = await spell();
+    d.addon(false); const gone = await spell();
+    return { quiet, on, blind, again, addon, gone };
   });
   const rows = [
     ['with nobody listening the plate is not asked, and the report is as it was', r.quiet.reports > 5 && r.quiet.asked === 0 && r.quiet.moving === 0, `asked ${r.quiet.asked} times in ${r.quiet.reports} reports`],
@@ -280,6 +289,8 @@ async function doorRows(page) {
     ['asked for once a report, no oftener', r.on.asked > 0 && r.on.asked <= r.on.reports + 1, `${r.on.asked} times in ${r.on.reports}`],
     ['a plate that cannot tell sends its report without', r.blind.reports > 5 && r.blind.moving === 0, `${r.blind.moving} of ${r.blind.reports}`],
     ['switched off, it is asked no more', r.on.asked > 0 && r.again.reports > 5 && r.again.asked === 0, `asked ${r.again.asked} times in ${r.again.reports}`],
+    ['an add-on on its own is told how the liquid moves, with OSC out off', r.addon.reports > 5 && r.addon.moving === r.addon.reports && r.addon.last?.turning === -1.5, `${r.addon.moving} of ${r.addon.reports}, the last ${four(r.addon.last)}`],
+    ['and with it off the plate is asked no more', r.addon.asked > 0 && r.gone.reports > 5 && r.gone.asked === 0, `asked ${r.gone.asked} times in ${r.gone.reports}`],
   ];
   return { rows, asBefore: Object.values(r).every((s) => s.asked === 0 && s.moving === 0 && s.reports > 5) };
 }
