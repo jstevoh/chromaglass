@@ -9,6 +9,7 @@ export const WINDBLOWN: Preset = {
     lampGround: 1,
     wind: 0.45,
     windFlutter: 0.3,
+    brushwork: 0.22,
     shearThinning: 0.6,
     sideLight: 0.55,
     sideLightHue: 40,
@@ -54,6 +55,8 @@ export const WINDBLOWN: Preset = {
     sceneMappings: [
       { source: 'bands', feature: 'bass', setting: 'wind', depth: 0.5 },
       { source: 'bands', feature: 'treble', setting: 'windFlutter', depth: 0.55 },
+      { source: 'bands', feature: 'mid', setting: 'brushwork', depth: 0.25 },
+      { source: 'hits', feature: 'snareHit', setting: 'brushwork', depth: 0.6, mode: 'gate', threshold: 0.3, attack: 0, release: 0.3 },
     ],
     audioMappings: { velocity: 'none', density: 'none', color: 'none', rotation: 'none' },
   },

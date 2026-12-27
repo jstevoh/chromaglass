@@ -173,7 +173,7 @@ export const PER_LAYER: ReadonlySet<string> = new Set([
   // and how much that liquid thins where it is sheared (PLAN 53-17).
   'thinGap', 'gapThickness', 'shearThinning',
   // The wind over the liquid, its slow gusts and its quick flutter, each for a different part of the sound.
-  'wind', 'windFlutter',
+  'wind', 'windFlutter', 'brushwork',
   // The liquid under this plate's cover and the cover's weight (PLAN 38r-5).
   'liquidMl', 'coverWeight',
   // The liquids' own physics (docs/physics-plan.md): each plate's solver.

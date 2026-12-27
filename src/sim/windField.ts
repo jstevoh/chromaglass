@@ -108,17 +108,23 @@ export function tuftRoots(L: number): Roots {
   for (let y = 0; y < L; y++) for (let x = 0; x < L; x++) {
     const s = standing((x + 0.5) / L, 1 - (y + 0.5) / L);
     if (!s) continue;
-    const { up, tuft, at } = s, i = x + y * L;
+    const { up, tuft, at, deep } = s, i = x + y * L;
+    /*
+      The stems thin out over the clump's last two and a half cells. Full to the
+      edge and then nothing, the paint sheared along the grid's own steps and the
+      clump had a staircase for a side after three seconds of wind.
+    */
+    const thick = Math.min(1, deep * L / 2.5);
     // No two clumps are one size, so no two swing in step.
     const own = 0.5 + 0.5 * Math.sin(at * 2.4 + 1);
     // A stem is held at the foot and free at the tip, so how far it goes grows with height up it.
     cells.push(i);
-    hold.push(1);
+    hold.push(thick);
     lean.push(tuft.high * (tuft.dark ? 0.10 : 0.16) * up * (0.4 + 0.6 * up));
     shake.push((tuft.dark ? 0.0024 : 0.0016) * (0.25 + 0.75 * up));
     slow.push(tuft.dark ? 0.28 + 0.18 * own : 0.60 + 0.30 * own);
     quick.push(tuft.dark ? 2.4 + 1.2 * own : 1.9 + 0.8 * own);
-    open[i] = 0;
+    open[i] = 1 - thick;
     y0 = Math.min(y0, y); y1 = Math.max(y1, y);
   }
   const f = (a: number[]) => Float32Array.from(a);

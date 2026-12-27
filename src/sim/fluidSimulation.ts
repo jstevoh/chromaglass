@@ -25,6 +25,7 @@ import { plateLook } from '../presetPlate';
 import { layLavaLamp, layOilShare, layFoamCells } from '../lib/oilLay';
 import { WindField } from './windField';
 import { paintWind } from './paintLay';
+import { Brushwork } from './brushwork';
 import { plateAreas, areaFamily, OWN_SEED_AREAS, type PlateArea } from '../lib/plateAreas';
 import { magnetDepth } from '../lib/magnetSize';
 import { MAGNET_RADIUS } from '../gpu/wgsl/magnetDisc';
@@ -368,6 +369,9 @@ export class FluidSimulation {
   /** Gusts and what is planted in them (windField.ts), made when a look or a hand first asks for wind. */
   private windy: WindField | null = null;
   private planted = '';
+  /** Fresh strokes as it plays (brushwork.ts), of the dyes the look was laid with. */
+  private painter: Brushwork | null = null;
+  private paints: { col: (i: number) => { r: number; g: number; b: number }; count: number } | null = null;
   private readonly held: HeldBreath = { x: 0, y: 0, r: 0, dx: 0, dy: 0, share: 0, left: 0 };
   /** Whether the last blowWind blew as air on the film (PLAN 15g) rather than by the carries: `npm run tools` counts it. */
   lastBlowAired = false;
@@ -1104,6 +1108,7 @@ export class FluidSimulation {
     const k = GRID_SCALE; // absolute distances below were tuned on a 128 grid
 
     const { harmony, col, named } = seedDyes(look, dyes);
+    this.paints = { col, count: Math.max(1, harmony.length) };
 
     const dishSum = () => dishMean(this.density, S, this.dishArea);
     const beforeMean = dishSum();
@@ -2219,6 +2224,9 @@ export class FluidSimulation {
       this.hands ??= new Float32Array(GRID_AREA * 4); this.breath ??= new Float32Array(GRID_AREA * 4);
       (this.windy ??= new WindField(this.size)).step(this.planted, settings.wind ?? 0, settings.windFlutter ?? 0, this.dtSeconds, this.breath, this.hands, this.rows);
       this.handsLaid = this.breathLaid = true;
+    }
+    if (this.gpu && this.paints && (this.painter?.busy || (settings.brushwork ?? 0) > 0.001)) {
+      (this.painter ??= new Brushwork(this.owed.rand)).step(this.planted, settings.brushwork ?? 0, this.dtSeconds, this.paints.col, this.paints.count, this.gpu);
     }
 
     const p = perSecond(this.deriveStep(settings, time, noise2D, this.lastStep), this.dtSeconds);

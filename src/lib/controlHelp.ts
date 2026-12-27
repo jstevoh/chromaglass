@@ -322,6 +322,7 @@ export const CONTROL_HELP: Record<string, string> = {
   shearThinning: 'How much the liquid thins where it moves fast, as paints do. Up, a push runs further and fingers narrow and branch. 0 is a plain oil.',
   wind: 'Slow gusts that push the liquid along in long bands and lean whatever is rooted on the plate. The bass is a good thing to drive it.',
   windFlutter: 'The wind\'s quick part: small ripples crossing fast, which make rooted strokes shiver. The high notes are a good thing to drive it.',
+  brushwork: 'How often a fresh brush stroke is laid over the plate, in the look\'s own colors. It covers what is under it, so the plate never muddies. A snare is a good thing to drive it.',
   liquidMl: 'How much liquid is under the cover glass. More lifts the glass; past what its edge holds, the extra squeezes out over the rim.',
   coverWeight: 'How heavy the cover glass is. A heavier glass sits lower and squeezes out what its edge cannot hold.',
   dryTime: 'Seconds for the clear liquid to dry to bare glass, lowering its wet film and refractive path. Off keeps the dish wet.',

@@ -149,6 +149,9 @@ export const SquishSection = ({ c }: { c: SectionCtx }) => {
             />
           </>
         )}
+        <Slider label="Brushwork" value={settings.brushwork ?? 0} min={0} max={1} step={0.05} onChange={(v: number) => onUpdate({ brushwork: v })}
+          settingKey="brushwork"
+        />
         {/* The liquid under the cover and the glass on it (PLAN 38r-5): the gap is what they make. */}
         <Slider
           label="Liquid"

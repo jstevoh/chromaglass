@@ -283,7 +283,7 @@ const SECTION_OF: Record<string, string> = {
   clearFilmDye: 'oil', clearFilmArms: 'oil', clearFilmPulse: 'oil', clearFilmStars: 'oil',
   thinGap: 'squish',
   gapThickness: 'squish',
-  shearThinning: 'squish', wind: 'squish', windFlutter: 'squish',
+  shearThinning: 'squish', wind: 'squish', windFlutter: 'squish', brushwork: 'squish',
   liquidMl: 'squish', coverWeight: 'squish', dryTime: 'squish',
   glassSmear: 'squish',
   glassSmearAngle: 'squish',

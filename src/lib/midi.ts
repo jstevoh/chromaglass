@@ -897,6 +897,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'shearThinning',   label: 'Shear Thinning',   min: 0, max: 1 },
   { key: 'wind',            label: 'Wind',             min: 0, max: 1 },
   { key: 'windFlutter',     label: 'Wind Flutter',     min: 0, max: 1 },
+  { key: 'brushwork',       label: 'Brushwork',        min: 0, max: 1 },
   // The water layer under a poured drop (PLAN 47g), in millimetres: a fader
   // down makes the next pour drag the water into a ring.
   { key: 'layerDepth',      label: 'Pool Depth',      min: 0, max: 1 },

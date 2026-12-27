@@ -530,6 +530,12 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   wind: number;
   windFlutter: number;
   /*
+    How often a fresh brush stroke is laid over the plate (sim/brushwork.ts), 0
+    none to 1 two dozen a second. It covers and does not add, so the plate holds
+    its colours and gets its ridges back. 0 on every look but Windblown.
+  */
+  brushwork: number;
+  /*
     The liquid on the plate and the glass on it (PLAN 38r-5, lib/cover.ts).
     `liquidMl` is how much liquid is under the cover, in mL: 62.83 fills the
     0.1 m cover at today's 2 mm. A turn of it is liquid added (poured at the
@@ -1390,6 +1396,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   gapThickness: 0.45,       // a light mineral oil: a push lasts about a tenth of a second
   wind: 0,                  // still air: every look but Windblown
   windFlutter: 0,
+  brushwork: 0,             // nobody painting: every look but Windblown
   shearThinning: 0,         // a Newtonian liquid, as every look was built on (PLAN 53-17)
   liquidMl: 62.83185307179587,     // A·2 mm under the 0.1 m cover (lib/cover.ts COVER_FULL_ML): today's gap
   coverWeight: 157.07963267948966, // a 2 mm float glass, 5 kg/m² (COVER_GLASS_G)

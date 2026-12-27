@@ -1423,6 +1423,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 <Slider label="Wind Flutter" field="windFlutter" step={0.05} value={value('windFlutter') as number | undefined} {...sliderProps} connected={connected} />
               </>
             )}
+            <Slider label="Brushwork" field="brushwork" step={0.05} value={value('brushwork') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Liquid" field="liquidMl" step={1} value={value('liquidMl') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Cover Weight" field="coverWeight" step={5} value={value('coverWeight') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Dry Time" field="dryTime" step={5} value={value('dryTime') as number | undefined} {...sliderProps} connected={connected} />

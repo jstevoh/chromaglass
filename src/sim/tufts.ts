@@ -39,15 +39,15 @@ export const TUFTS: readonly Tuft[] = [
 /** How far a tuft leans over at its tip, in its own heights: the wind has a side it comes from. */
 const LEAN = 0.35;
 
-/** What stands at a place: how far up its tuft it is, 0 to 1, and which tuft; null in open paint. */
-export function standing(u: number, v: number): { up: number; tuft: Tuft; at: number } | null {
+/** What stands at a place: how far up its tuft it is, 0 to 1, which tuft, and how far inside its edge, in plate widths; null in open paint. */
+export function standing(u: number, v: number): { up: number; tuft: Tuft; at: number; deep: number } | null {
   for (let at = 0; at < TUFTS.length; at++) {
     const t = TUFTS[at], up = (t.v - v) / t.high;
     if (up < -0.06 || up > 1) continue;
     const off = (u - t.u - LEAN * t.high * up * up) / t.wide;
     // Full at the foot, ragged and narrower to the tip.
     const wide = Math.sqrt(Math.max(0, 1 - up * up * 0.92)) * (0.88 + 0.12 * Math.sin(up * 17 + t.u * 90));
-    if (Math.abs(off) < wide) return { up: Math.max(0, up), tuft: t, at };
+    if (Math.abs(off) < wide) return { up: Math.max(0, up), tuft: t, at, deep: Math.min((wide - Math.abs(off)) * t.wide, (up + 0.06) * t.high) };
   }
   return null;
 }
