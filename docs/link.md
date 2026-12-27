@@ -1,8 +1,8 @@
 # The link: how a gadget talks to ChromaGlass
 
-*Protocol version 1. The show server pairs a gadget and lets it play (PLAN 61a-2), but the
-app has no screen yet to turn gadgets on or allow one (61a-6), and a listener is not sent
-its feed yet (61a-3). This page is the contract those pieces are built against, written
+*Protocol version 1. The show server pairs a gadget, lets it play (PLAN 61a-2) and sends a
+listener its feed and beats (61a-3), but the app has no screen yet to turn gadgets on or
+allow one (61a-6). This page is the contract those pieces are built against, written
 first so that each side can be made on its own. Three checks hold it: `npm run devicelink` (the laptop), `npm run kit` (the
 stand-in, the dials, the files and the examples) and `npm run flowfeed` (the liquid's
 motion). A line a check still owes says so and prints its number.*

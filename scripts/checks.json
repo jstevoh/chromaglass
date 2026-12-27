@@ -222,7 +222,7 @@
       "name": "A gadget on the show's network hears and plays only what it was let",
       "shard": "logic",
       "pr": "own",
-      "run": "npm run devicelink -- --owed=feed",
+      "run": "npm run devicelink",
       "timeout": 5,
       "why": [
         "PLAN 61a-1 (scripts/devicelink.mjs, docs/link.md): one scripted gadget, phone",

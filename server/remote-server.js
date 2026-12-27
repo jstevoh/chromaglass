@@ -37,6 +37,7 @@ import { createSignInHandoff, SIGNIN_HANDOFF_PATH } from './signin-handoff.js';
 import { LOOPBACK, isLaptop } from './laptop.js';
 import { DEVICES_MAX, LINK_VERSION, createDevices, deniedMessage, readHello } from './devices.js';
 import { DEVICE_PACE, GADGET_LINGER_MS, createDeviceGuard } from './deviceGuard.js';
+import { createDeviceFeed } from './deviceFeed.js';
 import { ipv6Caller, lanAddresses, nearbyIpv6, watchLocalName } from './ownAddresses.js';
 import { createAssistantGuard, readAssistantMode } from './assistant.js';
 import { assistantLicensed, assistantRefusal, effectiveAssistantMode, writeAssistantSwitch } from './assistantLicence.js';
@@ -696,6 +697,7 @@ const applyAssistantMode = () => {
 // Things other people make, let in one at a time by the performer. The door is
 // `devices.js`, what one may say is `deviceGuard.js`, and here are the sockets.
 const devices = createDevices({ file: process.env.CHROMAGLASS_DEVICES_FILE ?? join(HERE, '.devices.json') });
+const deviceFeed = createDeviceFeed({ devices });
 const deviceGuard = createDeviceGuard({
   dials: guard.dials,
   send: (m) => broadcastTo('display', JSON.stringify(m)),
@@ -1255,12 +1257,15 @@ wss.on('connection', (socket, req) => {
         master: typeof message.master === 'number' ? message.master : 1,
       };
       if (oscOut) sendOscOut(encodeBundle(feedMessages(message)));
+      deviceFeed.feed(message);
       return;
     }
-    // A beat the plate pressed on, out to the VJ app at once: 1 now, 0 a
-    // twentieth of a second later, a button's press and release.
+    // A beat the plate pressed on, out to gadgets and the VJ app at once: OSC
+    // sends 1 now and 0 a twentieth of a second later, a button's press and release.
     if (message.type === 'beat') {
-      if (from !== 'display' || !oscOut) return;
+      if (from !== 'display') return;
+      deviceFeed.beat();
+      if (!oscOut) return;
       sendOscOut(encodeOsc('/chromaglass/out/beat', [1]));
       clearTimeout(beatRelease);
       beatRelease = setTimeout(() => { beatRelease = null; sendOscOut(encodeOsc('/chromaglass/out/beat', [0])); }, 50);
