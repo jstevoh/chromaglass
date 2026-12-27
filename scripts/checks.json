@@ -2069,7 +2069,7 @@
     {
       "name": "The shared files, written down",
       "shard": "logic",
-      "run": "npm run filecheck -- --owed=examples",
+      "run": "npm run filecheck",
       "why": [
         "PLAN 61b-2 and 61b-4 (scripts/filecheck.mjs): the five files people share, for a maker",
         "with no app to look in. A schema an editor reads (schema), a page a person reads (page),",
