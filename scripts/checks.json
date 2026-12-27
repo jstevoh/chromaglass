@@ -9637,7 +9637,7 @@
     {
       "name": "The audio interface is found in another USB socket at launch",
       "shard": "browser3",
-      "run": "node scripts/inputsocket.mjs --owed=moved,later",
+      "run": "node scripts/inputsocket.mjs",
       "timeout": 5,
       "why": [
         "PLAN 14g-1b: the app's sound hooks told they are the Mac app, over",

@@ -15,7 +15,7 @@ comments, which moved with it.
 | `useSoundState` | what the show listens to, as state |
 | `useSongLine` | the song's shape, the bar and the heard tempo, for the status lines |
 | `usePour` | an image or a film poured into the dish, and the one video loaded (`LoadedVideo`, `loaded`, `pourLoaded`, PLAN 14ag); a live picture poured by a clone of its stream (`pourStream`, `pourLive`, PLAN 14ag-9) |
-| `useSoundSource` | changing what the show hears; the music player; the drone |
+| `useSoundSource` | changing what the show hears; the music player; the drone; in the Mac app, reopening a missing interface across USB sockets by unlocking WebKit's hidden input names once per loss with the default input stopped at once (PLAN 14g-1b) |
 | `useBench` | the engine's status, Calibrate and the grid sweep (`?bench`) |
 | `useToast` | the one-line notice and rich 8 s Undo toast (`ToastItem`, `showToast`, `clearToast`, `triggerToastAction`, PLAN 49a) |
 | `usePlateUndo` | full solver + settings snapshot & 8 s Undo safety net for `clearPlate`, `drainPlate`, `luckyPlate`, `newPlate`, `randomLookPlate`, and panel-close Undo (`showPanelClosedUndo`), syncing `undoNotice` (`RemoteState.undo`) to the phone remote (PLAN 49a) |
