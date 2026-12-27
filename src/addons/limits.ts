@@ -43,8 +43,6 @@ export const STRIKE_WINDOW_MS = 10_000;
 export const MESSAGE_CHARS = 2_000;
 /** Messages in one second before it is a flood. The guard lets through four dial messages and ten gestures; a script that sends one of each on every tick sends forty and is only refused. */
 export const MESSAGES_PER_S = 100;
-/** Promises it may settle after one tick. */
-export const JOBS_PER_TICK = 1_000;
 
 /**
  * How long the page waits for the worker to answer one tick before it ends it.

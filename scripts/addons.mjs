@@ -52,18 +52,18 @@ async function sandboxRows(row) {
   const { endWords, seedOf } = await load('words.ts');
   const engine = await WebAssembly.compile(readFileSync('node_modules/@jitl/quickjs-wasmfile-release-sync/dist/emscripten-module.wasm'));
   // Numbers written out and not read from limits.ts, so that a limit raised there fails here.
-  const TICK = 20, STARTS = 200, MB = 1048576, MOST_MB = 32, TICKS = 200;
+  const TICK = 20, STARTS = 200, MB = 1048576, MOST_MB = 32, TICKS = 400, SOON = 100;
 
-  /** Play one for ten seconds of show, or to its end. */
-  const play = async (src, { seed = 7, dials, each } = {}) => {
+  /** Play one for twenty seconds of show, or to its end. */
+  const play = async (src, { seed = 7, dials, each, most = TICKS } = {}) => {
     let n = 0;
-    // The show's own clock, so ten seconds of it go by in the time they take to work out.
+    // The show's own clock, so twenty seconds of it go by in the time they take to work out.
     const s = await createSandbox({ engine, seed, dials, clock: () => n * 50 });
     // Its first call in is slow for the engine's own reasons, and no script's.
     const at = performance.now();
     let r = s.start(src);
     const started = performance.now() - at, sent = [...r.out], took = [];
-    while (!r.end && n < TICKS) {
+    while (!r.end && n < most) {
       n++;
       const a = performance.now();
       r = s.tick(JSON.stringify({ ...FEED, t: n * 50 }));
@@ -78,13 +78,15 @@ async function sandboxRows(row) {
 
   let slowest = 0, biggest = 0;
   for (const { id, src, ends, said, quiet } of SCRIPTS) {
-    const got = await play(src);
+    // One that is to be ended has five seconds of show to be ended in, or a wall with a rule missing would be all day at this.
+    const most = ends ? SOON : TICKS;
+    const got = await play(src, { most });
     const words = got.end ? endWords(got.end.reason, got.end.detail) : 'still going';
     // Every one is stopped inside its limits, not only for its reason. The page never waits for it, so late by a little is a busy machine; late by ten is no limit.
     const inTime = got.started < STARTS * 3 && got.worst < TICK * 10, small = got.mb <= MOST_MB;
     if (src.length < 1e5) { slowest = Math.max(slowest, got.worst); biggest = Math.max(biggest, got.mb); }
     row(`${id} ${ends ? `ends: ${ends}` : 'is let go on'}`, (got.end?.reason ?? null) === ends && (!said || words.includes(said)) && inTime && small && !(ends && got.last.length) && !(quiet && got.sent.length),
-      `"${words}" after ${got.n} of ${TICKS} ticks, the longest ${got.worst.toFixed(0)} ms, ${got.mb.toFixed(0)} MB`);
+      `"${words}" after ${got.n} of ${most} ticks, the longest ${got.worst.toFixed(0)} ms, ${got.mb.toFixed(0)} MB`);
   }
   row('no script held its worker for long, or had more than its memory', slowest < TICK * 10 && biggest <= MOST_MB, `the longest tick ${slowest.toFixed(0)} ms, the most memory ${biggest.toFixed(1)} of ${MOST_MB} MB`);
 

@@ -24,7 +24,7 @@ import { newQuickJSWASMModuleFromVariant, newVariant, type QuickJSContext, type 
 import loadEngine from '@jitl/quickjs-wasmfile-release-sync/emscripten-module';
 import { QuickJSFFI } from '@jitl/quickjs-wasmfile-release-sync/ffi';
 import {
-  JOBS_PER_TICK, MEMORY_MAX_BYTES, MEMORY_MAX_PAGES, MEMORY_SOFT_BYTES, MEMORY_START_PAGES, MESSAGE_CHARS, MESSAGES_PER_S,
+  MEMORY_MAX_BYTES, MEMORY_MAX_PAGES, MEMORY_SOFT_BYTES, MEMORY_START_PAGES, MESSAGE_CHARS, MESSAGES_PER_S,
   SOURCE_CHARS, STACK_BYTES, START_MS, STRIKES, STRIKE_WINDOW_MS, TICK_MS,
 } from './limits.ts';
 import type { AddonEnd } from './words.ts';
@@ -159,8 +159,11 @@ export async function createSandbox({ engine, seed, dials = {}, now = () => perf
   const turn = (ms: number, first: boolean, run: () => { error?: QuickJSHandle | undefined; value?: QuickJSHandle }): SandboxTurn => {
     if (ended) return { out: [], end: ended };
     out = [];
-    deadline = now() + ms;
+    const until = now() + ms;
+    deadline = until;
+    let struck = false;
     const wrong = (error: QuickJSHandle) => {
+      struck = true;
       const { reason, detail } = error.consume(read);
       if (ended) return;
       if (first) end(reason === 'failing' ? 'start' : reason, detail);
@@ -170,12 +173,21 @@ export async function createSandbox({ engine, seed, dials = {}, now = () => perf
       const got = run();
       if (got.error) wrong(got.error);
       else got.value?.dispose();
-      // One at a time, so that a promise that makes another for ever is met by the same deadline and by a count.
-      for (let jobs = 0; !ended && runtime.hasPendingJob(); jobs++) {
-        if (jobs >= JOBS_PER_TICK) { end('slow'); break; }
+      // One at a time, so that a promise that makes another for ever is met by the same deadline.
+      while (!ended && !struck && now() <= until && runtime.hasPendingJob()) {
         const job = runtime.executePendingJobs(1);
-        if (job.error) { wrong(job.error); break; }
-        job.dispose?.();
+        if (job.error) wrong(job.error);
+        else job.dispose?.();
+      }
+      /*
+        The clock is read here as well as inside QuickJS, because a script can swallow being cut
+        off. Stopped inside a promise or an async function, the stop becomes that promise's
+        rejection, which nobody hears: such a script took its whole twenty thousandths on every
+        tick for as long as the show ran, and never had a strike.
+      */
+      if (!ended && !struck && now() > until) {
+        if (first) end('slow');
+        else strike('slow', '');
       }
     } catch (err) {
       /*

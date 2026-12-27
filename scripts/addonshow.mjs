@@ -68,7 +68,7 @@ async function openPage(at, key) {
   return page;
 }
 
-const REPORT = { type: 'lights', layers: [{ colour: [0.9, 0.2, 0.1], fill: 0.6 }, { colour: [0.1, 0.3, 0.8], fill: 0.2 }], sound: { level: 0.5, kick: 0.7, bass: 0.4, snare: 0.1, hats: 0.2, note: 0.3 }, bands: [0.1, 0.5, 0.9], bpm: 124, master: 0.8 };
+const REPORT = { type: 'lights', layers: [{ colour: '#e63319', fill: 0.6 }, { colour: '#1a4dcc', fill: 0.2 }], sound: { level: 0.5, kick: 0.7, bass: 0.4, snare: 0.1, hats: 0.2, note: 0.3 }, bands: [0.1, 0.5, 0.9], bpm: 124, master: 0.8 };
 
 export async function serverRows(row, server) {
   const dir = mkdtempSync(join(tmpdir(), 'addons-')), dist = join(dir, 'dist');
