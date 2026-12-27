@@ -620,9 +620,12 @@ fn faceFlux(
   let ppTm = select(pp, tPsi[sc - tStepS], tRim[sc - tStepS] == rp);
   let pqTp = select(pq, tPsi[sqIdx + tStepS], tRim[sqIdx + tStepS] == rp);
   let pqTm = select(pq, tPsi[sqIdx - tStepS], tRim[sqIdx - tStepS] == rp);
-  let dn = pq - pp;
-  let dt = 0.25 * ((ppTp - ppTm) + (pqTp - pqTm));
-  let nDotE = dn / sqrt(dn * dn + dt * dt + 1e-8);
+  // The way the edge faces, from the cells on both sides of each cell and averaged to the face, as
+  // Jain has it, and a whole unit only from a quarter of an edge's own slope (4 across two cells)
+  // up. Why: MIX_PHASE_EPS's note in phase.ts (PLAN 38h-16cv, \`npm run oilgrid\`).
+  let gp = vec2f(pq - select(pp, tPsi[sc - stepS], tRim[sc - stepS] == rp), ppTp - ppTm);
+  let gq = vec2f(select(pq, tPsi[sqIdx + stepS], tRim[sqIdx + stepS] == rp) - pp, pqTp - pqTm);
+  let nDotE = 0.5 * (gp.x / max(1.0, length(gp)) + gq.x / max(1.0, length(gq)));
   let psiF = 0.5 * (pp + pq);
   let th = tanh(0.5 * psiF);
   let sech2 = 1.0 - th * th;

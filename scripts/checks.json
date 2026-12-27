@@ -11280,6 +11280,19 @@
       ]
     },
     {
+      "name": "Oil mixed evenly through water does not turn into a dotted grid",
+      "shard": "lab",
+      "run": "npm run oilgrid",
+      "minutes": 3,
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-16cv (scripts/oilgrid.mjs): a fine dotted grid in pale patches of oil was the oil's edge",
+        "step packing any difference between two cells as hard as a rim, so evenly mixed oil came to rest",
+        "with one cell of oil and one of water by turns: 73% of the cells of a square at 0.87 before, 0.9% after.",
+        "About two minutes on SwiftShader here alone."
+      ]
+    },
+    {
       "name": "A trace of one liquid in the other is not packed into specks, nor drawn as a hole in the dye",
       "shard": "lab",
       "run": "npm run oiltrace",
