@@ -217,7 +217,7 @@ const CLAP_PRESS: SceneMapping = { ...onHit('snareHit', 'areaPress', 0.6, 0.12),
   The breath on the snare (PLAN 57-20, 2026-12-27, lib/areaBreath.ts has the
   physics).
 
-  Every look answered the drums by pressing the glass and pouring, so the looks
+  Every look answered the drums by pressing the glass and pouring, so the three
   here, whose answers were presses, pours and dials and no hand of their own,
   get a straw: a puff of air across the liquid on each snare, from where that
   beat stands round the dish (lib/airSong.ts, 57-31). The snare because the kick is taken on all of them (the pulse,
@@ -271,25 +271,10 @@ const puff = (depth: number, release: number, size: number): SceneMapping =>
 const stone = (depth: number, size: number): SceneMapping =>
   ({ ...onHit('hatsHit', 'areaStone', depth, 0.12), size, masters: ['audioImpact'], role: 'stone' });
 
-/*
-  A held note's draught (PLAN 57-31, 57-28): the straw with no drum on it.
-
-  A singer or a synth holds a note, and somebody at the dish breathes out for
-  as long as it lasts, the straw walked slowly round. `held` (lib/hitSource.ts)
-  has its own rise and fall, a third of a second before it begins and half a
-  second to let go, so the cord has no attack and no release: either of those
-  is a gate (areaCords.ts `gated`), and a gate made of this rise a run of
-  strikes, the straw thrown round the rim in a second and then stopped
-  (`npm run airbeat` found that). For the slow looks, whose drums have hands
-  enough and where a gust on every snare would be somebody else's dish.
-*/
-export const draught = (depth: number): SceneMapping =>
-  ({ source: 'hits', feature: 'held', setting: 'areaBlow', depth, size: 1, masters: ['audioImpact'], role: 'blow' });
-
 export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'night-sea': {
     drop: [{ setting: 'faraday', feature: 'bass' }],
-    add: [draught(0.45), onHit('kickHit', 'faraday', 0.6, 0.25), { source: 'sound', feature: 'bass', setting: 'faraday', depth: 0.1 }],
+    add: [onHit('kickHit', 'faraday', 0.6, 0.25), { source: 'sound', feature: 'bass', setting: 'faraday', depth: 0.1 }],
   },
   /*
     The snare's lamp in place of its hats on Beads, so it keeps three answers
@@ -402,10 +387,6 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'macro-bead': { color: 'treble', drop: [MIDS_STIR, { setting: 'oilTension', feature: 'tonalMid' }], add: [FIXED_KICK_STIR] },
   'stardust-collapse': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'kickHit' }], add: [FIXED_KICK_STIR, CLAP_PRESS] },
   galaxy: { add: [CLAP_PRESS] },
-  'microscopic-chaos': { add: [puff(0.45, 0.4, 1)] },
-  'oil-and-water': { add: [puff(0.45, 0.5, 1)] },
-  roy: { add: [puff(0.5, 0.4, 1)] },
-  louche: { add: [draught(0.35)] },
   comet: { add: [puff(0.6, 0.45, 1)] },
   'aurora-borealis': { add: [puff(0.32, 0.5, 1)] },
   'solar-flare': { add: [puff(0.6, 0.4, 1)] },
