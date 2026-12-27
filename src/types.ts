@@ -5,6 +5,7 @@ import { SLIT_DEFAULTS, type SlitSettings } from './lib/slitScan.ts';
 import { FILM_DIAL_DEFAULTS, type FilmDialSettings } from './lib/filmDials.ts';
 import { BUBBLE_DIAL_DEFAULTS, type BubbleDialSettings } from './lib/bubbleDials.ts';
 import { SOAP_FILM_DIAL_DEFAULTS, type SoapFilmDialSettings } from './lib/soapFilmDials.ts';
+import type { RockStyle } from './lib/rockStyles.ts';
 import { LOOK_BUILD_DEFAULTS, type LookBuildSettings } from './lib/lookBuild.ts';
 
 export const BLEND_MODES = ['screen', 'lighter', 'exclusion', 'multiply', 'overlay', 'filter'] as const;
@@ -785,6 +786,12 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   bubbleMelt?: number;
   plateRock: number;          // a hand tips the dish on the one and three, the heavier colour running downhill each way (lib/plateRock.ts)
   /**
+   * How the hand rocks (lib/rockStyles.ts, PLAN 57-30): 'rock' side to side on
+   * the beat, 'sway' one slow lean a bar, 'swirl' round and round once a bar.
+   * Each follows the passage. Optional: a look saved before it is the rock.
+   */
+  rockStyle?: RockStyle;
+  /**
    * How far the music may move the frame itself rather than the liquid
    * (lib/plateRock.ts): Plate Rock's cover glass sliding the whole picture,
    * the lamp following the rock, a kaleidoscope's turn and breath on the
@@ -1390,6 +1397,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   bubbles: 0,
   bubbleMelt: 0,            // nature's rate: a pocket between the glasses stays (PLAN 38b)
   plateRock: 0.45,
+  rockStyle: 'rock',        // side to side on the one and three, as it was (lib/rockStyles.ts)
   frameSway: 0,             // the frame holds still; the music moves the liquid (lib/plateRock.ts)
   layerScaleVariety: 0.5,
   hueJourney: 3,

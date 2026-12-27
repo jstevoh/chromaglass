@@ -285,6 +285,7 @@
     "rheinberg":{"type":"number","minimum":0,"maximum":1},
     "rheinbergInner":{"type":"number","minimum":0,"maximum":360},
     "rheinbergOuter":{"type":"number","minimum":0,"maximum":360},
+    "rockStyle":{"type":"string","enum":["rock","sway","swirl"]},
     "rotationSpeed":{"type":"number","minimum":0,"maximum":1.3},
     "satellites":{"type":"number","minimum":0,"maximum":1},
     "saturationBoost":{"type":"number","minimum":0,"maximum":3},
