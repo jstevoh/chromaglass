@@ -690,6 +690,7 @@
     "bubblegap": "node scripts/bubblegap.mjs",
     "bubblecrowd": "node scripts/bubblecrowd.mjs",
     "bubblespecks": "node scripts/bubblespecks.mjs",
+    "bubblewindow": "node scripts/bubblewindow.mjs",
     "bubblelook": "node scripts/bubblelook.mjs",
     "bubbleoptics": "node scripts/bubbleoptics.mjs",
     "bubbleraft": "PW_WEBGPU=1 node scripts/bubbleraft.mjs",
