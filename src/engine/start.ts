@@ -206,10 +206,9 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
     if (gpu.cancelled) { if (!isGpuFailure(s)) s.device.destroy(); return; }
     if (isGpuFailure(s)) {
       // Coming back from a loss, the answer is usually "not yet" rather
-      // Coming back from a loss, the answer is usually "not yet" rather
       // than "never": ask again, backing off, for about two and a half minutes.
       // The same holds for a performer who reloads while the GPU is still coming
-      // back: the stored crash log knows an earlier load drew or lost a device
+      // back: the stored crash log knows a load minutes ago drew or lost a device
       // (PLAN 55-20b), so do not drop straight to the first-run page.
       const tries = recoveryTriesRef.current;
       const priorLost = !glLostRef.current && !isDraftRef.current && s.failure !== 'no-webgpu' && crashLog.priorLoadDrew();

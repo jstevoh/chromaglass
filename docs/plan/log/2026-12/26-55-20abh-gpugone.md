@@ -11,6 +11,8 @@ While a show was asking for a lost GPU, the plate showed only "rebuilding the pl
 
 Measured on `origin/main` before these changes (`docs/plan/log/2026-12/26-gpu-gone-red-checks.md`): 62 of 62 caption readings carried no time, 11.6 s after Try again only the caption was shown, and reload showed "ChromaGlass needs WebGPU" at 10.2 s (silent) and 1.2 s (refused). On this branch after merging `origin/main` (`1d429e054`): `npm run gpugone` passed `all 10 passed` (`146 s to 115 s over 31 s, off by 1 s at most`; `145 points along its lines: nothing across it; both buttons on top`; `1.0 s after the press: the page`; reload silent `2:24 left`, refused `2:25 left`).
 
+The review found one more. The stored log holds 200 lines and a quiet load writes a handful, so `priorLoadDrew()` said yes to a show from days ago: a browser whose GPU had been switched off since was told for two and a half minutes that its GPU had dropped out, then to try again, and never reached "How to turn it on". It now asks only about the fifteen minutes before this load. `gpugone` has a line for it, the same stored log a day older: "The GPU dropped out" before, the first-run page after.
+
 ## Notes
 - **55-20b**: on `?engine=worker`, the worker's `crashLog` copy carries lines to the page and keeps no ring of its own, so `priorLoadDrew()` covers the page engine only; `workerHost.ts`'s `case 'retry'` gets the single-try fix.
 - **54r-4f**: already landed on `origin/main` while this branch was open (`RECOVERY_TRIES = 9`); `recoveryRemainingMs` picked up the 150 s ladder with no extra edit.

@@ -57,7 +57,10 @@ export function useGpuStopped(): boolean {
  * "Mid-show" is asked of the crash log, not passed in: has this load drawn a
  * frame (`crashLog.beats()`)? A browser that cannot draw the plate never has;
  * a show that lost its GPU always has, on the page's engine and the worker's
- * alike, since the worker's frames are counted on the page. It is read once,
+ * alike, since the worker's frames are counted on the page. A performer who
+ * reloaded onto a GPU that is still away is mid-show too, and this load has
+ * drawn nothing, so the log is asked about the load minutes before it as well
+ * (`crashLog.priorLoadDrew()`, 55-20b). It is read once,
  * when the screen mounts, so the words do not change under the reader.
  */
 export function NeedsWebGpu({ failure, onRetry }: { failure: GpuFailure['failure']; onRetry: () => void }) {

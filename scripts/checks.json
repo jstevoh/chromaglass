@@ -9593,11 +9593,12 @@
       "timeout": 10,
       "why": [
         "PLAN 55-20a, 55-20b, 55-20h: the built app on software WebGPU, its",
-        "adapter refused or silent once it has drawn. Owed until built: the",
-        "caption says how long is left and is right (count), nothing is printed",
-        "across the GPU-stopped page or its buttons (over), Try again against a",
-        "GPU still gone brings the page or a time back within 12 s (retry), and a",
-        "reload is not told to change browsers (reload). Controls: the page comes",
+        "adapter refused or silent once it has drawn. The caption says how long",
+        "is left and is right (count), nothing is printed across the GPU-stopped",
+        "page or its buttons (over), Try again against a GPU still gone brings",
+        "the page or a time back within 12 s (retry), and a reload is not told to",
+        "change browsers (reload), unless the show was yesterday's: then it is",
+        "told how to turn the GPU on. Controls: the page comes",
         "up, a GPU handed back clears it, a machine that never drew still gets the",
         "first-run page, and the stored log holds the load that drew. An owed line",
         "that passes fails the run."
