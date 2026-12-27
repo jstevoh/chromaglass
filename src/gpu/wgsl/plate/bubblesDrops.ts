@@ -400,6 +400,16 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         guideMet = select(vec3f(-1.0), metG, traces);
         let iridP = clamp((U.iridescence - 0.25) / 0.75, 0.0, 1.0) * (0.4 + 0.6 * k3);
         let landedHere = landedShare();
+        /*
+          What the light that missed the bubble came through (PLAN 38h-16cu):
+          one gap of the liquid round it, the mean its film is tinted by, and
+          not the liquid on this pixel's own line. That line can end in the
+          hole of the bubble next door, which holds no dye, and there the
+          lamp came through bare: a white sliver on the side two bubbles
+          face. Nor did it cross the film the bubble left on the glass, so
+          that comes off again.
+        */
+        let roundB = lightOf(exp(rimLog / rimShare) / max(wetTint, vec3f(1e-3)));
         for (var k = 0; k < 8; k++) {
           let rk = max(rB + (f32(k) - 3.5) * 0.125 * spx, 0.0);
           if (rk >= rimB) {
@@ -407,8 +417,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
           } else {
             if (landedHere > 0.0) {
               bubbleLanded = vec3f(landedAt(centreB + outB * rk), landedHere);
-              // It came down beside the bubble and not through it, so the film the bubble left on the glass (wetTint) is not on its way.
-              bubbleSpill = unshadedAt(centreB + outB * rk) / lightOf(max(wetTint, vec3f(1e-3)));
+              bubbleSpill = unshadedAt(centreB + outB * rk) * roundB;
             }
             let sk = dropBand(rk / max(rimB, 1e-6), rimB, rho);
             cp += projectorFilm(bubbleLight(sk, ball, liqUse, thrUse, bgColor, lampBg * wetTint) * hotSpot, filmC, filmP, iridP);
