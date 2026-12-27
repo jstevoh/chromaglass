@@ -166,7 +166,7 @@ export default function PhoneTvEar(): React.ReactElement {
         listenerRef.current = handle;
       })
       .catch((err: unknown) => {
-        if (!listeningRef.current) return;
+        if (gen !== genRef.current || !listeningRef.current) return;
         stopListening();
         const code = err instanceof TvEarListenError ? err.code : 'mic-busy';
         setMicError(code);
