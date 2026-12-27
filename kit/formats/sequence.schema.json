@@ -168,7 +168,7 @@
     "iridescence":{"type":"number","minimum":0,"maximum":1},
     "kaleidoSpin":{"type":"number","minimum":-0.5,"maximum":0.5},
     "kaleidoZoom":{"type":"number","minimum":0.2,"maximum":1.6},
-    "kaleidoscope":{"type":"number","minimum":0,"maximum":8},
+    "kaleidoscope":{"type":"number","minimum":0,"maximum":12},
     "kickBloom":{"type":"number","minimum":0,"maximum":4},
     "kickGlass":{"type":"boolean"},
     "lacing":{"type":"number","minimum":0,"maximum":1},
