@@ -105,6 +105,8 @@ public class TvNearPlugin extends Plugin {
     private int targetPort = -1;
     private Thread readerThread;
     private volatile boolean awakeHeld = false;
+    private boolean listeningWantsSleep = false;
+    private Boolean savedKeepScreenOn = null;
     private volatile boolean appVisible = true;
     private volatile boolean notificationsAsked = false;
     private volatile long lastHeardMs = 0L;
@@ -158,6 +160,11 @@ public class TvNearPlugin extends Plugin {
                 lastStopReason = reason;
             } else if (active) {
                 lastStopReason = null;
+            }
+            if (active) {
+                beginListeningSleep();
+            } else {
+                endListeningSleep();
             }
             JSObject data = new JSObject();
             data.put("active", active);
@@ -529,8 +536,6 @@ public class TvNearPlugin extends Plugin {
             return;
         }
 
-        // Let the screen sleep while the foreground service keeps listening.
-        clearScreenAwakeFlag();
         pendingListenToken = token;
         String tvName = call.getString("tvName");
         pendingListenTvName = tvName != null ? tvName : "";
@@ -594,13 +599,13 @@ public class TvNearPlugin extends Plugin {
             call.reject("mic-busy");
             return;
         }
-        clearScreenAwakeFlag();
         lastStopReason = null;
         TvEarService.setTransport(serviceTransport);
         try {
             TvEarService.start(context.getApplicationContext(), token, tvName);
             call.resolve();
         } catch (RuntimeException e) {
+            endListeningSleep();
             call.reject("mic-busy");
         }
     }
@@ -609,6 +614,7 @@ public class TvNearPlugin extends Plugin {
     public void stopListening(PluginCall call) {
         pendingListenToken = null;
         TvEarService.stopFromPlugin("stopped");
+        endListeningSleep();
         call.resolve();
     }
 
@@ -622,15 +628,43 @@ public class TvNearPlugin extends Plugin {
         call.resolve(data);
     }
 
-    private void clearScreenAwakeFlag() {
-        Activity activity = getActivity();
-        if (activity == null) {
-            awakeHeld = false;
-            return;
+    private void beginListeningSleep() {
+        synchronized (lock) {
+            listeningWantsSleep = true;
         }
+        syncKeepScreenOnOnUi();
+    }
+
+    private void endListeningSleep() {
+        synchronized (lock) {
+            listeningWantsSleep = false;
+        }
+        syncKeepScreenOnOnUi();
+    }
+
+    private void syncKeepScreenOnOnUi() {
+        Activity activity = getActivity();
+        if (activity == null) return;
         activity.runOnUiThread(() -> {
-            awakeHeld = false;
-            activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            android.view.Window window = activity.getWindow();
+            if (window == null) return;
+            synchronized (lock) {
+                if (listeningWantsSleep) {
+                    if (savedKeepScreenOn == null) {
+                        int flags = window.getAttributes().flags;
+                        savedKeepScreenOn = (flags & WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0;
+                    }
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                } else if (savedKeepScreenOn != null) {
+                    boolean restore = savedKeepScreenOn;
+                    savedKeepScreenOn = null;
+                    if (restore) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    }
+                }
+            }
         });
     }
 
@@ -672,6 +706,7 @@ public class TvNearPlugin extends Plugin {
     public void unlink(PluginCall call) {
         pendingListenToken = null;
         TvEarService.stopFromPlugin(null);
+        endListeningSleep();
         teardown(null);
         call.resolve();
     }
@@ -681,6 +716,7 @@ public class TvNearPlugin extends Plugin {
         // Bridge.reset() calls this when the page reloads or navigates away.
         pendingListenToken = null;
         TvEarService.stopFromPlugin(null);
+        endListeningSleep();
         stopDiscovery();
         teardown(null);
         clearAwake();
@@ -691,6 +727,7 @@ public class TvNearPlugin extends Plugin {
     protected void handleOnDestroy() {
         pendingListenToken = null;
         TvEarService.stopFromPlugin(null);
+        endListeningSleep();
         TvEarService.clearTransport(serviceTransport);
         stopDiscovery();
         teardown(null);

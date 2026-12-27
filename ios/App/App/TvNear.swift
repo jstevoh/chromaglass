@@ -74,6 +74,8 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
     private var receiveBuffer = Data()
     private let awakeLock = NSLock()
     private var awakeHeld = false
+    private var listeningWantsSleep = false
+    private var savedIdleTimerDisabled: Bool? = nil
 
     // Native listening state; accessed only on `queue`.
     private var listenGeneration: UInt64 = 0
@@ -111,6 +113,7 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
         let oldRoute = routeObserver
         let wasListening = listenActive
         let clearAwake = takeAwakeHeld()
+        let restoreIdleTimer = takeSavedIdleTimerOnDeinit()
         browser = nil
         retryWorkItem = nil
         tcp = nil
@@ -142,7 +145,11 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
         if wasListening {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
-        if clearAwake {
+        if let restoreIdleTimer {
+            DispatchQueue.main.async {
+                UIApplication.shared.isIdleTimerDisabled = restoreIdleTimer
+            }
+        } else if clearAwake {
             DispatchQueue.main.async {
                 UIApplication.shared.isIdleTimerDisabled = false
             }
@@ -363,9 +370,6 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.reject("not-foreground")
                 return
             }
-            // Ensure the screen is free to lock while listening natively.
-            self.setAwakeHeld(false)
-            UIApplication.shared.isIdleTimerDisabled = false
 
             self.queue.async { [weak self] in
                 guard let self else {
@@ -475,6 +479,46 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    private func beginListeningSleep() {
+        awakeLock.lock()
+        listeningWantsSleep = true
+        awakeLock.unlock()
+        syncIdleTimerOnMain()
+    }
+
+    private func endListeningSleep() {
+        awakeLock.lock()
+        listeningWantsSleep = false
+        awakeLock.unlock()
+        syncIdleTimerOnMain()
+    }
+
+    private func syncIdleTimerOnMain() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.awakeLock.lock()
+            defer { self.awakeLock.unlock() }
+            if self.listeningWantsSleep {
+                if self.savedIdleTimerDisabled == nil {
+                    self.savedIdleTimerDisabled = UIApplication.shared.isIdleTimerDisabled
+                }
+                UIApplication.shared.isIdleTimerDisabled = false
+            } else if let restore = self.savedIdleTimerDisabled {
+                self.savedIdleTimerDisabled = nil
+                UIApplication.shared.isIdleTimerDisabled = restore
+            }
+        }
+    }
+
+    private func takeSavedIdleTimerOnDeinit() -> Bool? {
+        awakeLock.lock()
+        listeningWantsSleep = false
+        let restore = savedIdleTimerDisabled
+        savedIdleTimerDisabled = nil
+        awakeLock.unlock()
+        return restore
+    }
+
     @objc func unlink(_ call: CAPPluginCall) {
         queue.async {
             self.stopListeningLocked(reason: nil, emit: false)
@@ -542,6 +586,7 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
         }
 
         self.listenActive = true
+        beginListeningSleep()
         startHeartbeatLocked(listenGen: listenGen)
         notifyListeners("listening", data: ["active": true])
     }
@@ -701,6 +746,7 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
         if wasActive || oldEngine != nil {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
+        endListeningSleep()
         if emit && (wasActive || reason == "stopped") {
             var data: [String: Any] = ["active": false]
             if let reason { data["reason"] = reason }

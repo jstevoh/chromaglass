@@ -124,9 +124,6 @@ export default function PhoneTvEar(): React.ReactElement {
     }
     const client = new TvNearClient(plugin);
     clientRef.current = client;
-    if (platform === 'android') {
-      void client.releaseAwake();
-    }
     const unsub = client.subscribe((next) => {
       setSnap(next);
       if (next.phase !== 'linked' && listeningRef.current) {
