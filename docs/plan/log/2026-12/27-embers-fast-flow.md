@@ -31,10 +31,10 @@ The new check runs the old solve as its control, and that goes red on every line
 - **62-2h** (S, open): in a long loud passage Embers' burn law alone eases from 1.00 to 0.61 over 70 s (its liquid
   warms and the law is of the difference). It is slow and may be right for coals; ask only if Embers still seems to
   sink once the racing is gone.
+- **62-2i** (S, open): closing the carry on every look, not only those with Turbulence up, now has a solve that
+  finishes (about 40 small dispatches a step on the lift's grid). Its cost on the show Mac decides it.
 
 ## Notes
 
 - **62-1g**: Glow Ink's threads run together when loud, and its Turbulence is up too, so film it again on this before
   calming its water: the same fault is in every thin-gap look with Turbulence up.
-- **19ak-40c-2**: closing the carry on every look now has a solve that finishes, about 40 small dispatches on the
-  lift's grid; its cost on the show Mac decides it.

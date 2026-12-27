@@ -652,7 +652,7 @@ export class FluidCover extends FluidReads {
    * Mac, whose GPU Classic's 384² already fills (47p-7c-2f). The comet's straight
    * pull keeps 99.96% of the dish carried open (rimstir 4); a hand or a
    * tilt turning near the rim is the same leak in kind, unmeasured: PLAN
-   * 19ak-40c-2 measures it and closes the carry on every look once the cost
+   * 62-2i measures it and closes the carry on every look once the cost
    * is timed on the owner's Mac.
    */
   protected carryMomentum(pass: GPUComputePassEncoder, p: GpuStepParams, mom: number[]): void {
