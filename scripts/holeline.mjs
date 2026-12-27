@@ -113,7 +113,7 @@
  *      the size of the deviation, not the signed mean, so the lit side's
  *      pale ring and the opposite dark one do not cancel. Pixels near another
  *      hole are left out. The control (CONTROL_AIR: plateSlope.ts with
- *      AIR_HELD at 0, so the air is read as dye at zero again) must find the glow: over CONTROL_GLOW
+ *      AIR_HELD at 0 and airFill.ts filling nothing, so the air is read as dye at zero again) must find the glow: over CONTROL_GLOW
  *      on every hole of 5 cells or more (a hole of 3 or 1.8 cells is smaller
  *      than the relief's own tap, so what the glow is there is printed)
  *   5. the pool's rim into clear liquid keeps its relief: what Edge Relief
@@ -122,6 +122,12 @@
  *      MIN_RIM levels in the control, so a relief that is not there at all
  *      cannot pass for one that is kept
  *
+ * Since 38h-16ck the packing passes fill a bubble's hole in the dye wherever
+ * its cell holds any liquid (wgsl/airFill.ts), so in the pictures lines 4 and
+ * 5 read, the hole of 1.8 cells is not there at all and that of 3 cells is
+ * faint. That a hole was cut, and which side of the plate the aside one is
+ * drawn on, is asked of the same plate drawn with the air field withheld
+ * (`bare`): the solver's own dye, unfilled.
  */
 import { openLab } from './lab.mjs';
 
@@ -156,7 +162,8 @@ const INDEX_LIT = 3370;
 const HOLE_FROM = 1, HOLE_TO = 6, HOLE_REF = 10, MAX_GLOW = 6, CONTROL_GLOW = 6, KEEP_RIM = 0.98, KEEP_ARC = 0.95, ARC_REACH = 24, PART_SMALL = 0.9, MIN_RIM = 3, MAX_NEAR = 1, CONTROL_NEAR = 5;
 
 /*
-  The 33b control: wgsl/plateSlope.ts with AIR_HELD at 0, so the slope reads a
+  The 33b control: wgsl/plateSlope.ts with AIR_HELD at 0 and nothing filled
+  (wgsl/airFill.ts, 38h-16ck), so the slope reads a
   bubble's air as dye fallen to zero and the dye's relief is drawn at a hole as
   it was before 33b (PLAN 31s-8 moved the air from a mask on the display's
   normal into the slope itself). As above, the edit is found once or it throws.
@@ -164,13 +171,15 @@ const HOLE_FROM = 1, HOLE_TO = 6, HOLE_REF = 10, MAX_GLOW = 6, CONTROL_GLOW = 6,
 const CONTROL_AIR = {
   name: 'no-air-mask',
   setup(b) {
-    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]plateSlope\.ts$/ }, async (a) => {
+    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/](plateSlope|airFill)\.ts$/ }, async (a) => {
       const { readFileSync } = await import('node:fs');
+      const [file, cut, to] = a.path.endsWith('airFill.ts')
+        ? ['airFill', '  if (n.x <= 1 || textureLoad(air, p, 0).a < 0.5) { return false; }\n', '  if (n.x > 0) { return false; }\n']
+        : ['plateSlope', 'const AIR_HELD: f32 = 1.0;', 'const AIR_HELD: f32 = 0.0;'];
       let s = readFileSync(a.path, 'utf8');
-      const cut = 'const AIR_HELD: f32 = 1.0;';
       const found = s.split(cut).length - 1;
-      if (found !== 1) throw new Error(`holeline: the air control found ${found} of 1 "${cut}" in wgsl/plateSlope.ts`);
-      s = s.replace(cut, 'const AIR_HELD: f32 = 0.0;');
+      if (found !== 1) throw new Error(`holeline: the air control found ${found} of 1 "${cut.trim()}" in wgsl/${file}.ts`);
+      s = s.replace(cut, to);
       return { contents: s, loader: 'ts' };
     });
   },
@@ -315,14 +324,14 @@ const glow = (page) => page.evaluate(async ({ N, SIZE, SIZES, HOLE_FROM, HOLE_TO
   await lab.create(N);
   const F = 1.5, W = SIZE;
   const pink = [1.2, 0.3, 0.8];
-  const shot = async (over) => {
+  const shot = async (over, airField = true) => {
     // At INDEX_LIT, since 38u-10: Edge Relief on the projected plate is the
     // pupil's loss to the optical path's slope, and a dye at its real index
     // has none to lose light to (0.00 levels everywhere here, control and
     // shader alike, at Boost 1). The hole's false ramp is a step in that same
     // path, so it glows only where the dye bends light, and the mask is asked
     // where it has something to take off.
-    const p = new Uint8ClampedArray(await lab.render(SIZE, { boundaryContrast: 0, dyeIndexBoost: INDEX_LIT, ...over }, { zoom: 1, macroAmount: 0, view: true, bubbles: 0, airField: true }));
+    const p = new Uint8ClampedArray(await lab.render(SIZE, { boundaryContrast: 0, dyeIndexBoost: INDEX_LIT, ...over }, { zoom: 1, macroAmount: 0, view: true, bubbles: 0, airField }));
     if (p.length !== W * W * 4) throw new Error(`holeline: a picture came back ${p.length} bytes, not ${W * W * 4}`);
     return p;
   };
@@ -349,6 +358,8 @@ const glow = (page) => page.evaluate(async ({ N, SIZE, SIZES, HOLE_FROM, HOLE_TO
   lab.solver().setBubbles(new Float32Array(holes.flatMap((h) => [h.x, h.y, h.r, 1])), holes.length, new Float32Array(holes.length * 4));
   await lab.step(2, { bubbleClear: 1 });
   const on = await shot({}), off = await shot({ edgeRelief: 0 });
+  // The same plate with no air handed to it, so no hole is filled: where the solver cut them.
+  const bare = await shot({}, false);
   const rgb = (p, i) => [p[4 * i], p[4 * i + 1], p[4 * i + 2]];
   const idx = (u, v) => Math.floor((0.5 + (u - 0.5) * F) * W) + Math.floor((0.5 + (v - 0.5) * F) * W) * W;
   const dev = (a, b) => Math.max(...a.map((v, k) => Math.abs(v - b[k])));
@@ -361,7 +372,7 @@ const glow = (page) => page.evaluate(async ({ N, SIZE, SIZES, HOLE_FROM, HOLE_TO
     return ref;
   };
   const aside = holes.find((h) => h.aside);
-  const askew = [[aside.x, aside.y], [aside.x, 1 - aside.y]].filter(([u, v]) => dev(rgb(on, idx(u, v)), dyeAt(u, v + (v < 0.5 ? 10 : -10) / N)) > 24);
+  const askew = [[aside.x, aside.y], [aside.x, 1 - aside.y]].filter(([u, v]) => dev(rgb(bare, idx(u, v)), dyeAt(u, v + (v < 0.5 ? 10 : -10) / N)) > 24);
   if (askew.length !== 1) throw new Error(`holeline: the aside hole is cut at ${askew.length} of its two candidate places, not one`);
   const [au, av] = askew[0];
   const out = holes.filter((h) => !h.aside).map((h) => {
@@ -374,7 +385,7 @@ const glow = (page) => page.evaluate(async ({ N, SIZE, SIZES, HOLE_FROM, HOLE_TO
       for (let k = 0; k < 3; k++) ref[k] += c[k] / 25;
     }
     // The reference is dye and the hole is not: the centre is far from it.
-    const cut = dev(rgb(on, idx(h.x, h.y)), ref);
+    const cut = dev(rgb(bare, idx(h.x, h.y)), ref);
     if (!(cut > 24)) throw new Error(`holeline: the hole of ${(h.r * N).toFixed(1)} cells is ${cut.toFixed(1)} levels from the dye ${HOLE_REF} cells out (not cut, or the reference is not dye)`);
     // Two rings: the whole 1 to 6 cells and the 1 to 3 cells nearest the rim,
     // where a small hole's glow is (a hole of 1.8 cells has little else).
