@@ -76,6 +76,9 @@ export const KINDS = [
   },
 ];
 
+// A song or a look used twice above is one thing in memory, and spoiling it in one place would spoil it in both.
+for (const kind of KINDS) kind.good = JSON.parse(JSON.stringify(kind.good));
+
 /** What the app keeps of a file, or null and its reason when it does not open. */
 export function ask(kind, text) {
   try { return { kept: JSON.parse(JSON.stringify(kind.keep(text))) }; } catch (e) { return { kept: null, reason: String(e?.message ?? e) }; }

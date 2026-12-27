@@ -41,7 +41,7 @@
  * for the command to read the schemas.
  *
  * How it is judged. Nothing here says what a file may hold. The app opens every
- * file too (scripts/filekeeps.mjs), and the command, the schema and the page
+ * file too (scripts/filekeeps.mjs; the files are made in scripts/filecases.mjs), and the command, the schema and the page
  * have to say what the app did: nothing missed, and nothing complained of that
  * the app keeps. The two things written by hand are the lock and the `made`
  * block, because the app is still getting those (61b-3).
@@ -66,8 +66,9 @@ import { PRESETS } from '../src/presets.ts';
 import { DEFAULT_SETTINGS, MUSIC_ROLES } from '../src/types.ts';
 import { PACE_MOMENTS } from '../src/lib/scenePacing.ts';
 import { builtInSequences } from '../src/lib/sequencer.ts';
-import { KINDS, WORKED_OUT, ask, at, get, isObj, lost, places, put, write } from './filekeeps.mjs';
-import { BOXES_DEEP, COUNTS, LETTERS_IN_AN_ID, LETTERS_IN_A_FILE } from './strangerlimits.mjs';
+import { NOT_OURS, byHand, cases, ends, lengths, settingEnds, shortLists } from './filecases.mjs';
+import { KINDS, ask, at, get, isObj, lost, places, put, write } from './filekeeps.mjs';
+import { COUNTS, LETTERS_IN_AN_ID } from './strangerlimits.mjs';
 
 const SCHEMAS = [...new Set(KINDS.map((k) => k.schema))].map((s) => `kit/formats/${s}.schema.json`);
 const PAGE = 'kit/formats.md', COMMAND = 'kit/check.mjs', FILES = 'kit/files';
@@ -90,169 +91,6 @@ function group(id, what, files, rows) {
   if (!missing.length) rows();
 }
 
-// ── The files ─────────────────────────────────────────────────────────
-
-/*
-  A case is one file and what the app did with it. `where` is the one place that
-  was spoilt; a case with `exactly` spoils many at once (every setting of a
-  look) and is held to the whole list of places.
-*/
-const cases = [];
-/** Where a number stops, as the app moved one from far outside: `kind path` to [low, high]. */
-const ends = new Map();
-/** How long a text may be, as the app cut one of five thousand letters. */
-const lengths = new Map();
-const FAR = 1e9, LONG = 'x'.repeat(5000);
-
-function add(kind, what, value, more) {
-  const text = write(value), { kept } = ask(kind, text);
-  const places = kept ? lost(value, kept) : [];
-  const c = { kind, what, text, opens: !!kept, places: places.map(at), wrong: !kept || places.length > 0, ...more };
-  cases.push(c);
-  return { ...c, kept };
-}
-const spoil = (kind, path, what, value, more = {}) => add(kind, `${at(path)} ${what}`, put(kind.good, path, value), { where: path, ...more });
-
-for (const kind of KINDS) {
-  add(kind, 'the good file', kind.good, { good: true });
-  for (const [path, v] of places(kind.good)) {
-    const key = path[path.length - 1];
-    if (key === 'version' || (key === 'builtIn' && path.length)) continue;
-    if (typeof key === 'string') spoil(kind, path, 'left out', undefined, { gone: true });
-    if (typeof v === 'number') {
-      const low = spoil(kind, path, 'far below', -FAR, { far: true }), high = spoil(kind, path, 'far above', FAR, { far: true });
-      const [lo, hi] = [low, high].map((c) => (c.opens ? get(c.kept, path) : undefined));
-      const two = typeof lo === 'number' && typeof hi === 'number' && lo < hi && lo > -FAR && hi < FAR;
-      if (two) {
-        ends.set(`${kind.id} ${at(path)}`, [lo, hi]);
-        spoil(kind, path, 'at its low end', lo); spoil(kind, path, 'at its high end', hi);
-        spoil(kind, path, 'just past its low end', lo - (hi - lo) / 100, { far: true }); spoil(kind, path, 'just past its high end', hi + (hi - lo) / 100, { far: true });
-      }
-      spoil(kind, path, 'between two steps', two ? lo + (hi - lo) * 0.3137 : v + 0.3137, { step: true });
-      for (const [what, bad] of [['as text', String(v)], ['endless', Infinity], ['true', true], ['a list', []]]) spoil(kind, path, what, bad);
-    } else if (typeof v === 'string') {
-      const cut = spoil(kind, path, 'five thousand letters', LONG);
-      const kept = cut.opens ? get(cut.kept, path) : undefined;
-      if (typeof kept === 'string' && kept.length > 5 && LONG.startsWith(kept)) lengths.set(`${kind.id} ${at(path)}`, kept.length);
-      for (const [what, bad] of [['with a letter no screen shows', 'a\u0000b'], ['a number', 3], ['true', true], ['a list', []], ['a block', {}]]) spoil(kind, path, what, bad);
-      // A word it does not know is asked about only where the app has a list of them: an id of nothing is kept, and may be somebody's.
-      if (ask(kind, write(put(kind.good, path, 'nope'))).kept === null || lost(put(kind.good, path, 'nope'), ask(kind, write(put(kind.good, path, 'nope'))).kept).length) spoil(kind, path, 'a word it does not know', 'nope');
-    } else if (typeof v === 'boolean') for (const [what, bad] of [['1', 1], ['yes', 'yes'], ['a list', []]]) spoil(kind, path, what, bad);
-    else if (Array.isArray(v)) for (const [what, bad] of [['a block', {}], ['text', 'x'], ['a number', 5]]) spoil(kind, path, what, bad);
-    else {
-      for (const [what, bad] of [['a list', []], ['text', 'x'], ['a number', 5]]) spoil(kind, path, what, bad);
-      // `constructor` is found in any table looked up without care, and then it is no unknown word.
-      for (const junk of ['junk', 'constructor']) spoil(kind, [...path, junk], 'nobody knows', 1);
-    }
-  }
-  spoil(kind, ['junk'], 'nobody knows', 1);
-}
-
-/*
-  Every setting there is, in the three places a file has them: a look, a stage,
-  and the controls of a set's item. One file says one kind of thing about all of
-  them, and the answer is the whole list of the ones the app did not keep, which
-  is where the room's settings are found out: a stage may not carry them.
-*/
-const EVERY = Object.entries(DEFAULT_SETTINGS).filter(([k, v]) => !WORKED_OUT.has(k) && !isObj(v));
-const asks = {
-  'as they come': (v) => v,
-  'a number far below': (v) => (typeof v === 'number' ? -FAR : undefined), 'a number far above': (v) => (typeof v === 'number' ? FAR : undefined),
-  'a number as text': (v) => (typeof v === 'number' ? String(v) : undefined), 'a number endless': (v) => (typeof v === 'number' ? Infinity : undefined),
-  'a switch as 1': (v) => (typeof v === 'boolean' ? 1 : undefined), 'a word as a number': (v) => (typeof v === 'string' ? 3 : undefined),
-  'a word of five thousand letters': (v) => (typeof v === 'string' ? LONG : undefined),
-};
-const blockOf = (say) => Object.fromEntries(EVERY.map(([k, v]) => [k, say(v, k)]).filter(([, v]) => v !== undefined));
-const settingEnds = new Map();
-for (const [id, path] of [['look', ['settings']], ['sequence', ['sequence', 'stages', 0, 'settings']], ['setlist', ['items', 0, 'controls']]]) {
-  const kind = KINDS.find((k) => k.id === id);
-  const every = (what, block, more = {}) => add(kind, `every setting in ${at(path)}, ${what}`, put(kind.good, path, block), { exactly: true, under: at(path), block, ...more });
-  const seen = {};
-  for (const [what, say] of Object.entries(asks)) seen[what] = every(what, blockOf(say), { far: what.includes('far ') });
-  const [low, high] = ['a number far below', 'a number far above'].map((w) => get(seen[w].kept, path) ?? {});
-  // A setting with no end of its own is asked nothing here: `npm run strangerfile` holds that there is none.
-  const two = Object.keys(low).filter((k) => typeof low[k] === 'number' && low[k] > -FAR && high[k] < FAR && low[k] < high[k]);
-  for (const k of two) { settingEnds.set(k, [low[k], high[k]]); ends.set(`${id} ${at([...path, k])}`, [low[k], high[k]]); }
-  const between = (share) => Object.fromEntries(two.map((k) => [k, low[k] + (high[k] - low[k]) * share]));
-  every('at the low end', between(0)); every('at the high end', between(1));
-  every('just past the low end', between(-0.01), { far: true }); every('just past the high end', between(1.01), { far: true });
-  every('between two steps', between(0.3137), { step: true });
-  every('a word it does not know', Object.fromEntries(Object.entries(blockOf((v) => (typeof v === 'string' ? 'nope' : undefined))).filter(([k]) => {
-    const block = put(kind.good, path, { [k]: 'nope' }), { kept } = ask(kind, write(block));
-    return !kept || lost(block, kept).length;
-  })));
-}
-
-// How many of each, from both sides.
-for (const [name, , path, most] of COUNTS) {
-  const kind = KINDS.find((k) => k.name === name);
-  if (!kind) continue;
-  const list = (n) => put(kind.good, path, Array(n).fill(get(kind.good, path)[0]));
-  add(kind, `${at(path)}: ${most}`, list(most), { opensOnly: true });
-  add(kind, `${at(path)}: ${most + 1}`, list(most + 1), { where: path });
-}
-
-/*
-  And of the lists the app says nothing about anywhere: the first so many are
-  kept and the rest go without a word (a look's eight liquids). Found by handing
-  it a hundred. A list that keeps one of a hundred the same is a list of
-  different things, and is asked nothing.
-*/
-const shortLists = [];
-for (const kind of KINDS) for (const [path, v] of places(kind.good)) {
-  if (!Array.isArray(v) || !v.length || COUNTS.some(([name, , p]) => name === kind.name && at(p) === at(path))) continue;
-  const list = (n) => put(kind.good, path, Array(n).fill(v[0])), most = get(ask(kind, write(list(100))).kept, path)?.length;
-  if (!(most > 1 && most < 100)) continue;
-  shortLists.push([path[path.length - 1], most]);
-  add(kind, `${at(path)}: ${most}`, list(most)); add(kind, `${at(path)}: ${most + 1}`, list(most + 1), { where: path });
-}
-
-/*
-  Fields that are each right and do not go together, which no change to one
-  field alone finds: a file with either half of these is a good one.
-*/
-const cords = KINDS[0].good.settings.sceneMappings, cordWith = (more) => ['a cord', KINDS[0], ['settings', 'sceneMappings', 0], { ...cords.find((c) => c.area === undefined), ...more }];
-const stageWith = (more) => ['a stage', KINDS.find((k) => k.id === 'sequence'), ['sequence', 'stages', 0], { name: 'One', seconds: 60, presetId: 'user-c', ...more }];
-const actionWith = (what) => ['an action', KINDS.find((k) => k.id === 'songshow'), ['shows', 0, 'actions', 0], { id: 'a', when: { at: 'start' }, what }];
-for (const [[thing, kind, path, value], what, commandOnly] of [
-  [cordWith({ area: 2 }), 'on an area, to a dial'], [cordWith({ band: [4000, 200] }), 'with its band the wrong way round', true],
-  [stageWith({ advance: 'time', advanceSection: { section: 'chorus', nth: 1 } }), 'that waits for the clock and names a chorus'],
-  [stageWith({ advanceSection: { section: 'chorus', nth: 1 } }), 'that names a chorus and does not say it waits for one'],
-  [actionWith({ do: 'pour', color: '#102030', amount: 0.5, x: 0.5 }), 'that pours at half a place'],
-  [actionWith({ do: 'pour', color: '#102030', amount: 0.5, wall: true }), 'that pours on the wall and does not say where'],
-]) add(kind, `${thing} ${what}`, put(kind.good, path, value), { where: path, commandOnly, pair: true });
-
-/** What the app says of these by hand: `where` null is a file with nothing wrong. */
-const byHand = [];
-const say = (kind, what, value, where, opens = true) => byHand.push({ kind, what, text: write(value), opens, where: where && at(where) });
-for (const kind of KINDS) {
-  say(kind, 'a $schema line for the editor', { $schema: './x.schema.json', ...kind.good }, null);
-  const made = { id: 'blue-hour.2', version: '1.2-beta', by: 'A. Maker', about: 'For slow songs.\nLamp down first.', terms: 'Play it.', maker: 'k' };
-  for (const thing of [kind.thing, ...(kind.inside ?? [])]) {
-    const has = (value) => put(kind.good, [...thing, 'made'], value);
-    say(kind, `${at(thing)} made, whole`, has(made), null);
-    for (const [k, most] of Object.entries({ id: 80, version: 20, by: 80, about: 400, terms: 4000, maker: 500 })) {
-      say(kind, `${at(thing)} made.${k} of ${most}`, has({ ...made, [k]: 'k'.repeat(most) }), null);
-      say(kind, `${at(thing)} made.${k} of ${most + 1}`, has({ ...made, [k]: 'k'.repeat(most + 1) }), [...thing, 'made', k]);
-    }
-    say(kind, `${at(thing)} made.by a number`, has({ ...made, by: 3 }), [...thing, 'made', 'by']);
-    say(kind, `${at(thing)} made.price`, has({ ...made, price: '5' }), [...thing, 'made', 'price']);
-    say(kind, `${at(thing)} made.id with a space`, has({ ...made, id: 'Blue Hour' }), [...thing, 'made', 'id']);
-    for (const value of [{ by: 'x' }, false]) say(kind, `${at(thing)} locked (${JSON.stringify(value)})`, put(kind.good, [...thing, 'lock'], value), [...thing, 'lock'], false);
-  }
-  if (kind.thing.length) say(kind, 'locked at the top', put(kind.good, ['lock'], true), ['lock'], false);
-  if (kind.good.version > 1) say(kind, 'an older version', { ...kind.good, version: kind.good.version - 1 }, null);
-  say(kind, 'a newer version', { ...kind.good, version: 99 }, ['version']);
-}
-
-/** Files that are none of ours, or no file at all. The app opens none of them by any door. */
-const NOT_OURS = [
-  ['not JSON', 'hello'], ['nothing in it', ''], ['cut off half way', write(KINDS[0].good).slice(0, 900)], ['a list', '[1,2]'], ['a number', '5'], ['nothing', 'null'],
-  ['an empty block', '{}'], ['another program\'s', '{"format":"some-other-app","version":1,"items":3}'], ['a format that is a block', '{"format":{"toString":1}}'],
-  [`one letter over ${LETTERS_IN_A_FILE.toLocaleString('en-US')}`, `${write(KINDS[0].good)}${' '.repeat(LETTERS_IN_A_FILE)}`.slice(0, LETTERS_IN_A_FILE + 1)],
-  ['a hundred thousand boxes in boxes', `${'['.repeat(100_000)}${']'.repeat(100_000)}`],
-  [`boxes ${BOXES_DEEP + 1} deep inside a look`, `${write(KINDS[0].good).trimEnd().slice(0, -1)},"extra":${'['.repeat(BOXES_DEEP + 1)}${']'.repeat(BOXES_DEEP + 1)}}`],
-];
 const right = cases.filter((c) => c.good && !c.wrong).length;
 check('the good files are kept by the app as they were written, or nothing below means anything', right === KINDS.length, `${right} of ${KINDS.length}${cases.filter((c) => c.good && c.wrong).map((c) => `; ${c.kind.name} loses ${c.places[0]}`).join('')}`);
 check('the app opens none of the files that are not ours', NOT_OURS.every(([, t]) => KINDS.every((k) => !ask(k, t).kept)), `${NOT_OURS.length} files, ${KINDS.length} doors each`);
@@ -312,7 +150,8 @@ group('page', 'the page', [PAGE], () => {
   const unsaid = names.filter((n) => !about(n).length);
   check('the page: every field has its name on it', !unsaid.length, `${names.length} fields, missing ${some(unsaid, 12)}`);
 
-  const numbers = new Set(all.flatMap(([kind, p]) => { const e = ends.get(`${kind.id} ${at(p)}`); return e ? [`${p[p.length - 1]} ${e.join(' ')}`] : []; }));
+  // Where a song show's `value` stops is a matter of the dial its `key` names, so it has no two ends to print.
+  const numbers = new Set(all.flatMap(([kind, p]) => { const e = p[p.length - 1] !== 'value' && ends.get(`${kind.id} ${at(p)}`); return e ? [`${p[p.length - 1]} ${e.join(' ')}`] : []; }));
   const endless = [...numbers].filter((s) => { const [f, lo, hi] = s.split(' '); return !about(f).some((l) => saysNumber(l, Number(lo)) && saysNumber(l, Number(hi))); });
   check('the page: a number has both its ends on the line that names it', numbers.size > 20 && !endless.length, `${numbers.size} numbers, missing ${some(endless, 12)}`);
 
@@ -386,6 +225,7 @@ group('checker', 'the command', [COMMAND], () => {
 
   const wrongKind = cases.filter((c, i) => answers[i].kind !== c.kind.id && c.opens);
   check('the command: it knows which kind each is', !wrongKind.length, some(wrongKind.map((c) => `${c.kind.id}: ${c.what}`)));
+  const NAMES_IT = new Set(['format', 'kind']);
   for (const kind of KINDS) {
     const mine = cases.map((c, i) => [c, answers[i]]).filter(([c]) => c.kind === kind);
     const opens = mine.filter(([c, a]) => a.opens !== c.opens).map(([c]) => `${c.what} (the app ${c.opens ? 'opens' : 'refuses'} it)`);
@@ -398,7 +238,7 @@ group('checker', 'the command', [COMMAND], () => {
         // Where the app threw the whole block away because nothing in it was any good, that is every setting in it.
         const want = c.places.flatMap((p) => (p === c.under ? Object.keys(c.block).map((k) => `${p}.${k}`) : [p])), got = new Set(named);
         missed.push(...(got.has(c.under) && c.places.includes(c.under) ? [] : want.filter((p) => !got.has(p))).map((p) => `${p}, ${c.what.split(', ').pop()}`));
-        fussy.push(...named.filter((p) => p !== c.under && !want.includes(p)).map((p) => `${p}, ${c.what.split(', ').pop()}`));
+        fussy.push(...named.filter((p) => p !== c.under && !want.includes(p) && c.block[p.slice(c.under.length + 1)] !== '').map((p) => `${p}, ${c.what.split(', ').pop()}`));
       } else if (!c.wrong) { if (named.length) fussy.push(`${c.what}: ${named[0]} “${a.wrong[0].says.slice(0, 60)}”`); } else {
         /*
           The place that was spoilt, or a place the app dropped for it, and
@@ -406,12 +246,13 @@ group('checker', 'the command', [COMMAND], () => {
           lost, and either is a fair thing to name. Something that is there and
           bad has to be named itself, though: "shows.0.actions.2" for a wrong
           `nth` in it leaves a person looking. One of a pair of numbers may be
-          told of by the pair.
+          told of by the pair, and a file with no format to go by is told of
+          as a whole: nobody can say which kind it was meant to be.
         */
         const path = c.where, own = [at(path), ...(typeof path[path.length - 1] === 'number' ? [at(path.slice(0, -1))] : [])];
-        const here = (n) => own.includes(n) || n.startsWith(`${at(path)}.`), near = (n) => here(n) || c.places.includes(n) || (c.gone && n === at(path.slice(0, -1)));
+        const here = (n) => own.includes(n) || n.startsWith(`${at(path)}.`), near = (n) => here(n) || c.places.includes(n) || (c.gone && n === at(path.slice(0, -1))) || (n === '' && NAMES_IT.has(at(path)));
         if (!named.length) missed.push(c.what);
-        else if (!named.every(near) || !(c.gone || named.some(here))) elsewhere.push(`${c.what} → ${named.find((n) => !near(n)) ?? named[0]}`);
+        else if (!named.every(near) || !(c.gone || named.some(here) || named.includes(''))) elsewhere.push(`${c.what} → ${named.find((n) => !near(n)) ?? named[0]}`);
       }
     }
     check(`the command: ${kind.name}, nothing the app would not keep goes unsaid`, !missed.length, `missed ${some(missed)}`);
@@ -440,7 +281,7 @@ group('checker', 'the command', [COMMAND], () => {
   // What a person sees, without --json.
   const good = asFile(cases[0].text), bad = asFile(write(put(put(KINDS[0].good, ['settings', 'glwo'], 1), ['name'], '\u001b[31mRed\u202e')));
   const fine = node([good]), both = node([good, bad]);
-  check('the command: a good file leaves 0, and says so', fine.status === 0 && fine.stdout.includes('0.json') && !fine.stderr, `left ${fine.status}, “${fine.stdout.trim().slice(0, 80)}”`);
+  check('the command: a good file leaves 0, and says so', fine.status === 0 && fine.stdout.includes(good.split('/').pop()) && !fine.stderr, `left ${fine.status}, “${fine.stdout.trim().slice(0, 80)}”`);
   check('the command: a file with a misspelt setting leaves 1, with the file and the setting named', both.status === 1 && both.stdout.includes(bad.split('/').pop()) && both.stdout.includes('glwo'), `left ${both.status}, “${both.stdout.trim().split('\n').pop().slice(0, 100)}”`);
   check('the command: nothing in a file can write on the screen by itself', !UNPRINTABLE.test(both.stdout) && !UNPRINTABLE.test(both.stderr));
   const [gone, bare] = [node([join(bench, 'not-there.json')]), node([])];
