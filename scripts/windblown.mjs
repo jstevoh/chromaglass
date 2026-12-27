@@ -25,8 +25,9 @@
  *     alone. Most of the first's movement is slower than 1.2 turns a second and
  *     most of the second's is faster, on both.
  *  4. A stroke drawn in pieces is the stroke. The brush crosses the plate over
- *     a third of a second, a piece a step: the pieces laid one after another
- *     must come to the cell-for-cell sum of the stroke laid at once.
+ *     seconds, a piece at a time, and each cell fills over several of them: the
+ *     pieces laid one after another on a canvas must leave it cell for cell as
+ *     the stroke laid at once does.
  *  5. The plate can be painted for ever. A minute at the full rate on a stand-in
  *     solver that does what layOver says it does: the dye on the plate stays
  *     near what the look laid, its colours stay apart, and no two boxes in one
@@ -61,6 +62,9 @@
  *     at 0, and Listen on the phone, which used to put it at 0.5 on any look,
  *     leaves it where a look's own cords hear the music. The control is a look
  *     at 0 with no cords of its own, which Listen must still wake.
+ * 11. A stroke still being drawn has no cut end. Slow strokes are on show half
+ *     drawn, and sliced straight across they read as bars laid on a painting.
+ *     The control is the slice.
  *
  * WHAT IT CANNOT SEE. Whether it looks like paint. That is a film for the
  * owner's eyes, and whether the look holds for a whole song is a film on a real
@@ -88,7 +92,7 @@ await build({
     export { WindField } from './src/sim/windField.ts';
     export { standing, TUFTS } from './src/sim/tufts.ts';
     export { Brushwork } from './src/sim/brushwork.ts';
-    export { paintWind, windStroke } from './src/sim/paintLay.ts';
+    export { loadBrush, paintWind, windStroke } from './src/sim/paintLay.ts';
     export { PRESETS } from './src/presets.ts';
     export { DEFAULT_SETTINGS } from './src/types.ts';
     export { driveOnListen } from './src/lib/musicCords.ts';
@@ -96,7 +100,7 @@ await build({
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
 });
 const app = await import(pathToFileURL(out).href);
-const { WindField, standing, TUFTS, Brushwork, paintWind, windStroke, PRESETS, DEFAULT_SETTINGS, seedDyes } = app;
+const { WindField, standing, TUFTS, Brushwork, loadBrush, paintWind, windStroke, PRESETS, DEFAULT_SETTINGS, seedDyes } = app;
 const dice = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), seed | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
 // 1: today's looks.
@@ -158,7 +162,9 @@ const { col, harmony } = seedDyes('windblown', null);
   const N = 256;
   for (let s = 0; s < 12; s++) {
     const brush = windStroke(dice(40 + s), col, 0.2 + 0.05 * s, 0.35 + 0.025 * s), whole = new Float64Array(N * N * 5), parts = new Float64Array(N * N * 5);
-    const into = (a) => (x, y, ...v) => v.forEach((n, c) => { a[(x + y * N) * 5 + c] += n; });
+    // A canvas that was already painted: what a cell gives up, and what it takes in its place.
+    const into = (a) => (x, y, k, ...v) => [1, ...v].forEach((n, c) => { const i = (x + y * N) * 5 + c; a[i] += k * (n - a[i]); });
+    whole.fill(0.3); parts.fill(0.3);
     brush(N, 0, 1, into(whole));
     for (let k = 0; k < 17; k++) brush(N, k / 17, (k + 1) / 17, into(parts));
     for (let i = 0; i < whole.length; i++) worst = Math.max(worst, Math.abs(whole[i] - parts[i]));
@@ -192,6 +198,26 @@ const { col, harmony } = seedDyes('windblown', null);
   check('The plate can be painted for ever', hand.laid > 1200 && !clash && dye > 0.75 && dye < 1.3 && light > 0.8 && light < 1.25 && apart > 0.75,
     `${hand.laid} strokes in a minute, ${clash} overlapping writes; dye ×${f(dye)}, light through it ×${f(light)}, colours ×${f(apart)} as far apart`);
   console.log(`      the brush at its full rate takes ${f(ms / 3600)} ms of the CPU a step here, ${f(worst)} at worst`);
+}
+
+// 11: the end of a stroke that is still being drawn.
+{
+  const N = 512, mid = N / 2, load = [1, 1, 1, 1];
+  let jump = 0, cut = 0, trail = 1;
+  for (let s = 0; s < 20; s++) {
+    const brush = loadBrush(load, load, dice(70 + s), { u: 0.5, v: (mid + 0.5) / N, angle: 0, length: 0.16, width: 0.02, amount: 1 }), part = new Float64Array(N * N), whole = new Float64Array(N * N);
+    const into = (a) => (x, y, k) => { a[x + y * N] += k * (1 - a[x + y * N]); };
+    for (let k = 0; k < 20; k++) brush(N, k / 50, (k + 1) / 50, into(part));
+    brush(N, 0, 1, into(whole));
+    const row = (a, y) => Array.from({ length: N }, (_, x) => a[x + y * N]), line = row(part, mid), reach = (y) => row(part, y).findLastIndex(k => k > 0.05);
+    // From where it first is full: the start is another end.
+    const full = line.findIndex(k => k > 0.9);
+    for (let x = full; x < N - 1; x++) jump = Math.max(jump, Math.abs(line[x + 1] - line[x]));
+    cut = Math.max(cut, whole[reach(mid) + mid * N]);
+    trail = Math.min(trail, reach(mid) - reach(mid + 4));
+  }
+  check('A stroke still being drawn has no cut end', jump < 0.15 && cut > 0.8 && trail >= 1,
+    `two fifths of the way along, neighbouring cells at the head differ by at most ${f(jump)} of full cover (under 0.15; sliced across it would be ${f(cut)}), and the brush's middle leads its edge by ${trail} cells or more`);
 }
 
 // 9: how fast a stroke's head goes, from where its paint lands.

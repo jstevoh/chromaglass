@@ -72,15 +72,28 @@ type Touch = (x: number, y: number, k: number, r: number, g: number, b: number, 
  * part of it laid now and the part laid a tenth of a second from now belong to
  * the same brush. `from` and `to` are how far along it, 0 to 1. `y` counts
  * down from the top of the picture.
+ *
+ * The end that is still being drawn is round and wet, not cut. The first
+ * strokes drawn slowly were sliced straight across at the head, and since a
+ * slow stroke is on show for two seconds before it is finished, every still of
+ * the film had a few hard-ended bars in it, like a rule laid on a painting. A
+ * brush has a round tip and lets its paint out as it passes, so a cell fills
+ * over WET widths of the brush's travel, its middle before its edges. What a
+ * cell has had so far it keeps, and each part tops it up to where it should be
+ * by now, so the whole drawn in a hundred parts is still the whole drawn at once.
  */
 export type Loaded = (n: number, from: number, to: number, touch: Touch) => void;
+
+/** How much of the brush's travel it takes a cell to fill, and how far its edges trail its middle, in brush widths. */
+const WET = 2.5, TIP = 0.5;
 
 export function loadBrush(A: Load, B: Load, rand: () => number, s: Mark): Loaded {
   const ca = Math.cos(s.angle), sa = Math.sin(s.angle);
   const half = s.length / 2, wide = s.width / 2, bow = s.bow ?? 0, cover = s.cover ?? 0.92;
   const load = row(rand, s.bunches ?? 5), dry = row(rand, s.bunches ?? 5), side = rand() * 0.5 + 0.25, wander = row(rand, 3);
+  const wet = WET * s.width / half, tip = TIP * s.width / half, head = (p: number) => -1 + p * (2 + wet + tip);
   return (n, from, to, touch) => {
-    const a0 = from * 2 - 1, a1 = to * 2 - 1, mu = s.u + ca * half * (a0 + a1) / 2, mv = s.v + sa * half * (a0 + a1) / 2;
+    const h0 = head(from), h1 = head(to), a0 = Math.max(-1, h0 - wet - tip), a1 = Math.min(1, h1), mu = s.u + ca * half * (a0 + a1) / 2, mv = s.v + sa * half * (a0 + a1) / 2;
     const reach = half * (a1 - a0) / 2, out = wide + Math.abs(bow) * s.length;
     const rx = Math.abs(ca) * reach + Math.abs(sa) * out + 1 / n, ry = Math.abs(sa) * reach + Math.abs(ca) * out + 1 / n;
     const x0 = Math.max(0, Math.floor((mu - rx) * n)), x1 = Math.min(n - 1, Math.ceil((mu + rx) * n));
@@ -95,10 +108,13 @@ export function loadBrush(A: Load, B: Load, rand: () => number, s: Mark): Loaded
       if (across < -1 - soft || across > 1 + soft) continue;
       const t = (across + 1) / 2;
       const edge = 1 - smooth(1 - soft, 1 + soft, Math.abs(across));
-      const start = smooth(-1, -0.86, along);
+      const late = along + tip * Math.min(1, across * across);
+      const start = smooth(-1, -0.86, 2 * along - late);
       const end = 1 - smooth(0.25 + 0.7 * dry(t), 0.45 + 0.7 * dry(t), along);
-      const k = cover * edge * start * end;
-      if (k <= 0.003) continue;
+      const whole = cover * edge * start * end;
+      if (whole <= 0.003) continue;
+      const had = whole * smooth(0, wet, h0 - late), k = 1 - (1 - whole * smooth(0, wet, h1 - late)) / (1 - had);
+      if (k <= 0) continue;
       // The ridge the brush's edge throws up, and the bristles' own.
       const body = s.amount * (0.45 + 1.0 * load(t) + 0.25 * smooth(0.55, 0.9, Math.abs(across)));
       const m = smooth(side - 0.16, side + 0.16, t + 0.3 * (wander((along + 1) / 2) - 0.5));
