@@ -35,7 +35,8 @@
  * the film's lengths are (film.ts F_SIGMA), so the arms are the same at every rung.
  *
  * A.a = (thickness, seconds, dt, Film Arms); A.b = (radius of the newest front, radius of the one
- * before, Film Stars, star seed + the front's strength as its fraction). A radius under 0 is no front.
+ * before, Film Stars, star seed + the front's strength as
+ * its fraction, + 64 where the newest front has no flash, fluid/filmArmsState.ts FLASH_REST). A radius under 0 is no front.
  */
 import { FILM_PRECURSOR } from './film';
 
@@ -90,7 +91,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let laid = A.a.x * mix(body * (0.35 + 0.9 * grain + 0.5 * wisp), 1.5 * bead * bead + 0.25 * grain, smoothstep(0.35, 0.8, core));
   // Stars: single beads on the black, more of them small than large.
   var star = 0.0;
-  let seed = u32(floor(A.b.w)) * 31u;
+  let word = u32(floor(A.b.w));
+  let seed = (word & 63u) * 31u;
   let g = vec2i(floor(q / 22.0));
   for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
     let c = g + vec2i(i, j);
@@ -103,7 +105,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   } }
   let calm = max(laid, star * (1.0 - body));
 ${feed ? `  // The strike itself, over every arm at once and gone in a tenth of a second; the front is what is left of it, running out.
-  let flash = select(0.0, exp(-A.b.x / 0.05), A.b.x >= 0.0);
+  let flash = select(0.0, exp(-A.b.x / 0.05), A.b.x >= 0.0 && word < 64u);
   let wave = max(flash, max(front(r, A.b.x), front(r, A.b.y))) * fract(A.b.w);
   let spark = smoothstep(0.45, 0.6, vn(q / 2.6 + 30.0, 15u + 7u * seed)) * 0.8 * smoothstep(0.12, 0.6, body);
   let h = clamp(mix(calm, spark, wave), ${FILM_PRECURSOR}, 0.85);

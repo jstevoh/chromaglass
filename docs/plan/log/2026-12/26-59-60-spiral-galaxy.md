@@ -20,6 +20,9 @@ On 2026-12-26, off films from the Mac app on two songs, the spiral lace was pick
   and 1.74 times its surroundings and the kick 1.18. The middle is yellow since, where amber went red.
 - Fading into it lays the arms and tears them in one step, 480 passes: 14 to 22 ms of GPU time on an M5
   Max at a 512 plate, no frame gap over 14 ms at that moment. A slower Mac is not measured.
+- Films of the build on two songs: a kick 1.15 and 1.37 times its surroundings (1.18 in the trial), a clap
+  1.53 and 1.81, gold 36 and 37% of the light at 35 s, both arms there. The flash is held to two and a
+  half a second, for photosensitive viewers; the two songs reached 1.5 and 2.
 - The old Galaxy keeps its id off the list (`src/lib/remadeLooks.ts`), because Howlround and Scan Relief
   are made from it: their settings, dyes and areas are the same as before, key for key.
 

@@ -54,7 +54,7 @@ export class FluidFilmArms extends FluidLayer {
     stepArms(s, seconds, p.clearFilmPulse ?? 0, stars);
     if (!this.pipeline('filmFeed', RGBA32)) return;
     this.run(pass, 'filmFeed', f.write, list1(f.read),
-      this.arg8('film feed', h, s.t, seconds, arms, s.near, s.far, stars, s.seed + Math.min(0.999, FRONT_GAIN * s.height)), n);
+      this.arg8('film feed', h, s.t, seconds, arms, s.near, s.far, stars, s.seed + (s.mute ? 64 : 0) + Math.min(0.999, FRONT_GAIN * s.height)), n);
     f.swap();
   }
 

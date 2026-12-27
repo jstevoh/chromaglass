@@ -25,8 +25,18 @@ export function strike(s: Struck, level: number): boolean {
   return true;
 }
 
-export interface FilmArmsState { t: number; near: number; far: number; height: number; seed: number; pulse: Struck; stars: Struck }
-export const armsAtRest = (): FilmArmsState => ({ t: 0, near: -1, far: -1, height: 0, seed: 0, pulse: { peak: 0, low: 0 }, stars: { peak: 0, low: 0 } });
+/**
+ * Seconds between two flashes of the whole spiral at the least. A kick lights both arms at once, so a
+ * fast double kick would flash most of the picture faster than the three times a second that is held
+ * to be safe for a person with photosensitive epilepsy. At 0.39 it is two and a half (the slit
+ * lamp's own limit, lib/slitScan.ts), and every kick of 150 beats a minute still flashes. A kick
+ * inside it sends its front out and nothing else.
+ */
+export const FLASH_REST = 0.39;
+
+/** `flashed` is the arms' clock at the last flash, `mute` whether the newest front came without one. */
+export interface FilmArmsState { flashed: number; mute: boolean; t: number; near: number; far: number; height: number; seed: number; pulse: Struck; stars: Struck }
+export const armsAtRest = (): FilmArmsState => ({ flashed: -1, mute: false, t: 0, near: -1, far: -1, height: 0, seed: 0, pulse: { peak: 0, low: 0 }, stars: { peak: 0, low: 0 } });
 export const copyArms = (s: FilmArmsState): FilmArmsState => ({ ...s, pulse: { ...s.pulse }, stars: { ...s.stars } });
 
 /** One step of the arms' clock and the music's two strikes on them. */
@@ -35,7 +45,7 @@ export function stepArms(s: FilmArmsState, seconds: number, pulse: number, stars
   // A front past the rim is gone; one still on the plate goes on as the older of the two.
   if (s.near >= 0) s.near += ARMS_FRONT * seconds;
   if (s.far >= 0) s.far += ARMS_FRONT * seconds;
-  if (strike(s.pulse, pulse)) { s.far = s.near; s.near = 0; s.height = 0; }
+  if (strike(s.pulse, pulse)) { s.far = s.near; s.near = 0; s.height = 0; s.mute = s.flashed >= 0 && s.t - s.flashed < FLASH_REST; if (!s.mute) s.flashed = s.t; }
   s.height = Math.max(s.height, s.pulse.peak);
   if (strike(s.stars, stars)) s.seed = (s.seed + 1) % 64;
 }

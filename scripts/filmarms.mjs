@@ -11,6 +11,7 @@
  *
  *   1. a strike is one strike: a cord's level going up fires once, its tail does not fire again, and
  *      a run of kicks that never dies quite away fires on each (fluid/filmArmsState.ts, in node)
+ *      And the flash of the whole spiral is held to three a second at the most (1c)
  *   2. it is a two-armed spiral, on the first frame and after eight seconds of a stirred plate. The
  *      measure is the share of the film between the core and the rim that winds with a spiral of two
  *      arms (its angular wave of two, along the arms' own curve). Three controls: the same film
@@ -57,6 +58,24 @@ const { strike, armsAtRest, stepArms } = await import(new URL(`../${out}`, impor
   stepArms(s, 1 / 60, 1, 1);
   check('1b. a second pulse leaves the first still on its way out, and a star strike changes the seed once',
     s.near === 0 && Math.abs(s.far - 0.5 * 31 / 60) < 1e-6 && s.seed === 1, `fronts at ${f2(s.near)} and ${f2(s.far)}, seed ${s.seed}`);
+}
+
+{
+  // Kicks at `rate` a second for four seconds: how many flash the whole spiral, in the busiest second.
+  const flashes = (rate) => {
+    const s = armsAtRest(), at = [];
+    let next = 0, was = s.flashed;
+    for (let k = 0; k < 240; k++) {
+      const hit = k / 60 >= next - 1e-9;
+      if (hit) next += 1 / rate;
+      stepArms(s, 1 / 60, hit ? 0.6 : 0, 0);
+      if (s.flashed !== was) { at.push(k / 60); was = s.flashed; }
+    }
+    return { all: at.length, most: Math.max(...at.map((t) => at.filter((u) => u >= t && u < t + 1).length)) };
+  };
+  const slow = flashes(2.5), fast = [3, 4, 5, 6, 8, 10].map(flashes);
+  check('1c. the whole spiral never flashes more than three times in a second, however fast the kicks, and 150 beats a minute all flash',
+    slow.all === 10 && fast.every((f) => f.most <= 3), `150 a minute: ${slow.all} of 10; at 3 to 10 kicks a second, at most ${fast.map((f) => f.most).join(', ')} in one second`);
 }
 
 const N = 128;
