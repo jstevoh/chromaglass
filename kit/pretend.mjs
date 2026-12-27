@@ -14,7 +14,7 @@
  *   node kit/pretend.mjs [--port 3000] [--host 127.0.0.1] [--seed 7] [--mode play|listen]
  *
  * Program API:
- *   startPretend({ port, host, seed, mode, now }) -> Promise<{ port, url, close }>
+ *   startPretend({ port, host, seed, mode, now, say }) -> Promise<{ port, url, close }>
  *   songAt(seed, ms) -> feed object without `type`
  */
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
@@ -692,7 +692,8 @@ const PAGE_HTML = `<!doctype html>
 /**
  * Start the pretend ChromaGlass server. Resolves to `{ port, url, close }`.
  */
-export async function startPretend({ port = 3000, host = '127.0.0.1', seed = 7, mode = 'play', now = Date.now } = {}) {
+export async function startPretend({ port = 3000, host = '127.0.0.1', seed = 7, mode = 'play', now = Date.now, say = () => {} } = {}) {
+  const originsTold = new Set();
   const maxMode = mode === 'listen' ? 'listen' : 'play';
   const startedAt = now();
   const bpm = songParams(seed).bpm;
@@ -1017,6 +1018,15 @@ export async function startPretend({ port = 3000, host = '127.0.0.1', seed = 7, 
       return;
     }
     if (!originAllowed(req)) {
+      // A board sees only a link that never opens, so its maker is told here.
+      // The most used Arduino WebSocket library sends `Origin: file://` by
+      // itself, and nothing at the board's end says that this was the reason
+      // (61a-9's cold build). Once for each origin, since a board keeps asking.
+      const origin = JSON.stringify(String(req.headers.origin).slice(0, 80));
+      if (!originsTold.has(origin) && originsTold.size < 8) {
+        originsTold.add(origin);
+        say(`turned away a link that said Origin: ${origin}. A gadget that is not a browser must send no Origin. With the Arduino WebSockets library, call setExtraHeaders("X-Gadget: my-gadget") after begin(...)`);
+      }
       socket.end('HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nContent-Length: 18\r\nConnection: close\r\n\r\nNot from this show');
       return;
     }
@@ -1234,7 +1244,7 @@ if (isMain) {
     console.error(e.message);
     process.exit(2);
   }
-  const running = await startPretend(opts);
+  const running = await startPretend({ ...opts, say: (words) => console.log(words) });
   console.log(`pretend ChromaGlass listening on ${running.url} (host ${opts.host}, seed ${opts.seed}, mode ${opts.mode})`);
   const stop = () => {
     running.close().then(() => process.exit(0));

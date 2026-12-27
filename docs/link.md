@@ -32,8 +32,17 @@ says which show it is, so a gadget with no screen can find it.
 
 A web page may connect only when it is served from the laptop itself or from `localhost`: the
 laptop refuses other sites' pages (`403`), so a page opened as a file has to be served by
-something, which the pretend ChromaGlass does. A gadget that is not a browser sends no
-`Origin` and is let in.
+something, which the pretend ChromaGlass does. A gadget that is not a browser must send no
+`Origin`, and is let in.
+
+**Look at what your library sends.** The WebSocket library most ESP32 and other Arduino
+sketches use (`WebSockets`, by Markus Sattler) adds `Origin: file://` by itself. The laptop
+answers that with `403`, before any message, so all the board sees is a link that never
+opens. There, call `setExtraHeaders("X-Gadget: stairs-strip")` straight after `begin(…)`:
+any header of your own takes that one's place. (Node's own `WebSocket` sends no
+`Origin`.) That library also waits out its `setReconnectInterval` before the very first try, so
+one set to an hour asks for nothing in the first hour. And give a board the laptop's address in
+numbers (`192.168.1.20`), since many cannot look up a name ending in `.local`.
 
 The first message is the hello, within five seconds:
 
@@ -52,8 +61,10 @@ The first message is the hello, within five seconds:
 | `made` | Optional: who made it, `{ id, version, by, about }` ([below](#who-made-it)). |
 
 **The first time.** The laptop answers `{ "type": "device-code", "code": "4821" }` and shows
-the performer the same four digits beside the gadget's name and what it wants. When they
-press Allow, the gadget gets its own key, once, and is let in on the same connection:
+the performer the same four digits beside the gadget's name and what it wants. Show the
+digits however the gadget can (a board with no screen prints them to its serial monitor):
+the performer checks that the two agree and presses the button that lets it in. The gadget
+then gets its own key, once, and is let in on the same connection:
 
 ```json
 { "type": "device-key", "key": "device-9f2c…" }
@@ -63,10 +74,15 @@ press Allow, the gadget gets its own key, once, and is let in on the same connec
 
 The key is `device-` and 32 hexadecimal digits. Keep it where a power cut does not lose it.
 It opens the show for this gadget and nothing else, it works for no other role, and the
-performer can forget it at any time. A code left unanswered lasts two minutes. A gadget
+performer can forget it at any time. A code left unanswered lasts two minutes. If the link
+opens and a hello has no answer in ten seconds, treat it as one that did not open. A gadget
 running on the laptop itself pairs like any other: being there is not permission.
 
-**Every time after.** The hello carries `key` and the answer is `welcome`.
+**Every time after.** The hello carries `key` in place of `pair`, and the answer is `welcome`:
+
+```json
+{ "type": "hello", "role": "device", "v": 1, "name": "Stairs LED strip", "wants": "listen", "key": "device-9f2c…" }
+```
 
 `mode` is what the performer allowed, which can be less than `wants`: a gadget that asked to
 play may be let in to listen. When they change it, the gadget is told with
@@ -79,24 +95,38 @@ person: show them if the gadget has a screen.
 
 | `reason` | `words` | What to do |
 |---|---|---|
-| `version` | `this show speaks version 1 of the link` | The message carries `versions`, the list it speaks. |
-| `off` | `gadgets are switched off on the laptop` | Try again after `retryMs` (5000). |
+| `version` | `this show speaks version 1 of the link` | Stop and say so. The message carries `versions`, the list it speaks. |
+| `off` | `gadgets are switched off on the laptop` | Wait 5 seconds, then 10, then 30 each time ("The switch", below). `retryMs` (5000) is the first of these. |
 | `licence` | `gadgets need a Home or Pro licence on the laptop` | Stop and say so. |
-| `key` | `this gadget's key does not open this show: pair it again` | There was no key, it is wrong, or the performer has forgotten it. Drop it, and pair. |
+| `key` | `this gadget's key does not open this show: pair it again` | There was no key, it is wrong, or the performer has forgotten it. Drop it, and pair at once. |
 | `refused` | `the performer said no` | Stop. |
-| `expired` | `nobody answered on the laptop: ask again` | Pair again when a person asks for it. |
+| `expired` | `nobody answered on the laptop: ask again` | Pair again when a person asks for it: at a button, or the next time the gadget is switched on. |
 | `locked` | `too many wrong tries: wait and try again` | Wait `retryMs`. |
 | `busy` | `another gadget is being paired: try again` | Wait `retryMs`. Also said to one that has asked and hung up ten times in a minute. |
 | `full` | `16 gadgets are connected, the most a show takes` | Stop and say so. |
-| `hello` | `not a hello this show understands` | A field is missing or wrong. |
+| `hello` | `not a hello this show understands` | Stop and say so. A field is missing or wrong, and the same hello again gets the same answer. |
+
+To stop is to ask no more until a person starts the gadget again or presses something on it.
+`locked` and `busy` always carry `retryMs`. For a `reason` that is not in the table, show
+`words`, then wait `retryMs` if it came with one, and stop if it did not.
 
 **The switch.** Gadgets are off until the performer turns them on, and the same switch stops
 them all: every gadget is sent `denied` with `off` and closed, and what it was gliding stops
-where it is. Come back quietly: wait five seconds, then ten, then thirty.
+where it is. Come back quietly: wait five seconds, then ten, then thirty each time, and begin
+at five again once a `welcome` has come. Do the same when the link will not open, or closes
+with no `denied`: the laptop is asleep, or the WiFi dropped.
 
 **Staying.** The laptop sends a WebSocket ping every thirty seconds and drops a gadget that
 does not answer it; every WebSocket library answers by itself. A message over 512 KB closes
 the connection.
+
+**Quiet is not gone.** The reports come from ChromaGlass's own page on the laptop. While that
+page is closed or loading again the link stays open and says nothing, and the reports go on by
+themselves when it is back. So a light with no `feed` for two seconds should go dark and stay
+connected, not join again. (The pretend ChromaGlass is never quiet.) To find a link that died
+without closing, count the pings if the library shows them: seventy seconds with nothing at
+all is a dead one. A browser's own `WebSocket`, and Node's, hide them: send a `read` once a
+minute there, which is always answered, if only with a refusal, and take ten seconds with no answer as a dead link.
 
 **Later versions.** Version 1 can gain messages and fields. Ignore any you do not know. A
 change that would break a gadget gets a new number, and the show keeps speaking the old one.
@@ -122,12 +152,17 @@ change that would break a gadget gets a new number, and the show keeps speaking 
 | `layers` | 1 to 8 | Each liquid layer, back to front. |
 | `layers[].red` `green` `blue` | 0..1 | Its mean colour, as sent to the lights. |
 | `layers[].fill` | 0..1 | How much of the glass its dye covers. |
-| `colour` | 0..1 | The layers' colour together, each weighted by its fill. `hue` goes round once from 0 to 1 (0 red, 1/3 green, 2/3 blue); `brightness` is the largest of the three. |
+| `colour` | 0..1 | The layers' colour together, each weighted by its fill. `master` is not in it: multiply by it. `hue` goes round once from 0 to 1 (0 red, 1/3 green, 2/3 blue); `brightness` is the largest of the three. |
 | `master` | 0..1 | How bright the plate is as a whole. 0 in a blackout. A light that obeys it goes dark with the show. |
 | `sound` | 0..1 each, or `null` | How loud, and each drum's own stroke. `null` when the show hears nothing. |
 | `bands` | up to 32, 0..1 | The spectrum, low to high. Empty when the show hears nothing. |
 | `bpm` | 0..400 | The tempo. 0 when it has none. |
 | `motion` | see below, or `null` | How the liquid moves. `null` when no plate is up, or the show cannot tell. |
+
+The colours are as a screen takes them, as in `#rrggbb`. An LED's brightness goes up evenly
+with its number and a screen's does not, so raise each to the power 2.2 for a strip, or its
+dark colours come out pale. A report is under 2,000 letters at its longest. A gadget that
+plays is sent it too, and may ignore it.
 
 Every number is rounded to four decimals, except `t`, which is whole. They are the numbers
 OSC out sends under `/chromaglass/out/`, one for one: a gadget and a VJ app at the same show
@@ -174,7 +209,11 @@ out while no gadget listens and OSC out is off.
 
 Sent at once, not with the next report: inside 50 ms of the plate's own press, on the
 laptop. `n` counts up by one a beat, so a gadget that missed one can tell. A slow gadget is
-skipped here too.
+skipped here too. Beats go on through a blackout, so a flash is multiplied by `master` as the
+colour is.
+
+**Never flash a light more than three times in any second.** Faster can bring on a seizure in
+someone watching, and a quick song has more beats than that: leave some out.
 
 ## What a gadget may send
 
@@ -182,7 +221,7 @@ Every message may carry an `id`, a whole number of the gadget's own. The show an
 message, in order:
 
 ```json
-{ "type": "answer", "id": 7, "ok": true }
+{ "type": "answer", "id": 7, "ok": true, "dials": { "oilTension": 0.6, "spinRpm": -4 } }
 { "type": "answer", "id": 8, "ok": false, "reason": "pace", "words": "too fast: at most 4 setting changes a second" }
 ```
 
@@ -200,6 +239,15 @@ its own range. A number past the end is taken to the end. `glide` is how many se
 move takes, 0.5 to 30, or 1 when it is left out: a dial never jumps. It goes at an even
 rate, so a knob that sends where it is four times a second is followed smoothly. The answer
 says where each dial is going, in `dials`.
+
+- **One message is one setting change, however many dials it names.** The pace is four
+  messages in any one second. So send every knob that moved in one message, four times a
+  second, and not a message for each.
+- One dial refused is the whole message refused.
+- A new message for a dial that is still gliding takes over from where it has got to.
+- A dial with steps goes through the steps between, a `switch` half way along.
+- A knob already points somewhere when its gadget joins. Send nothing for it until it is
+  turned, or the show jumps to wherever the knobs were left.
 
 ### `read`: ask where dials are (Listen or Play)
 
@@ -239,27 +287,28 @@ changes at most every four seconds, whichever gadget asks and the show's assista
 
 ### What is refused
 
-| `reason` | `words` |
-|---|---|
-| `listen` | `this gadget only listens: the performer can let it play` |
-| `message` | `not a message: send JSON with a type` |
-| `type` | `not something a gadget can send: <type>` |
-| `dials` | `not dials a gadget can turn: <names>` |
-| `empty` | `no dials named` |
-| `number` | `a dial takes a number: <names>` |
-| `many` | `at most 32 dials in one message` |
-| `place` | `x and y go from 0 to 1` |
-| `tilt` | `a tilt goes from -1 to 1` |
-| `colour` | `a colour is written #rrggbb` |
-| `action` | `no such action: <action>` |
-| `pace` | `too fast: at most 4 setting changes a second` |
-| `pace` | `too fast: at most 10 gestures a second` |
-| `look` | `a look change at most every 4 s` |
-| `armed` | `nothing is armed: arm a look first` |
-| `hand` | `the performer moved <names> in the last 10 s; their hand wins` |
-| `plate` | `no plate is open on the laptop` |
+| `reason` | `words` | What to do |
+|---|---|---|
+| `listen` | `this gadget only listens: the performer can let it play` | Send nothing until a `mode` message says `play`. `read` still works. |
+| `message` | `not a message: send JSON with a type` | A fault in the program: the same message gets the same answer. |
+| `type` | `not something a gadget can send: <type>` | A fault in the program: the same message gets the same answer. |
+| `dials` | `not dials a gadget can turn: <names>` | This show has no such dial. Send the others without it. |
+| `empty` | `no dials named` | A fault in the program: the same message gets the same answer. |
+| `number` | `a dial takes a number: <names>` | A fault in the program: the same message gets the same answer. |
+| `many` | `at most 32 dials in one message` | A fault in the program: the same message gets the same answer. |
+| `place` | `x and y go from 0 to 1` | A fault in the program: the same message gets the same answer. |
+| `tilt` | `a tilt goes from -1 to 1` | A fault in the program: the same message gets the same answer. |
+| `colour` | `a colour is written #rrggbb` | A fault in the program: the same message gets the same answer. |
+| `action` | `no such action: <action>` | A fault in the program: the same message gets the same answer. |
+| `pace` | `too fast: at most 4 setting changes a second` | Wait a quarter of a second, then send where the knob is now. |
+| `pace` | `too fast: at most 10 gestures a second` | Wait a tenth of a second. |
+| `look` | `a look change at most every 4 s` | Wait. Send it again only if it is still wanted. |
+| `armed` | `nothing is armed: arm a look first` | Nothing: arming a look is the performer's. |
+| `hand` | `the performer moved <names> in the last 10 s; their hand wins` | Leave those dials alone for ten seconds and drop what was sent for them. Send the others again without them. |
+| `plate` | `no plate is open on the laptop` | Try again in a few seconds. |
 
-Names are joined with a comma and a space. The room's settings are refused in the same words
+A `reason` that is not in the table is one that a later version added: show `words`, and do not
+send the message again. `<names>` are the dials' keys, joined with a comma and a space. The room's settings are refused in the same words
 as a dial that does not exist, so the pretend ChromaGlass, which does not know the room's,
 answers as the real one does. When more than one thing is wrong the first of these is given:
 the message, the type, listen, what is in it (in the table's order), the pace, the look, the
@@ -379,6 +428,34 @@ only:
 | `{ "type": "device-refuse", "id": "a1" }` | Say no. |
 | `{ "type": "device-mode", "id": "k3v9", "mode": "play" }` | Change what it may do. |
 | `{ "type": "device-forget", "id": "k3v9" }` | Its key stops working, and it is closed. |
+
+**What the app remembers of a maker** ("Who made it", above) *(not built yet: PLAN 61b-10,
+`npm run makermemory`)*. Today the sheet asks for `by` and `terms` again at every save, and nothing but a text editor can
+write an `id` or a `version`. The app is to do four things about that:
+
+- **Your name and terms fill themselves in.** What you typed in `by` and `terms` for a thing of
+  your own is kept on this device (`chromaglass-maker` in the browser's storage), and is in the
+  boxes, where you can see it and change it, the next time you save something that has no `made`
+  block yet. `about` stays with the thing it is about. A box you emptied is remembered as empty,
+  and Cancel remembers nothing. The first time, the boxes are empty: the app never fills them
+  from an account. It stays out of "Back up everything", since a backup may be opened by
+  somebody else, who would then be signing as you.
+- **The first save that says anything gives the thing an `id`**, made from its name and
+  different for two things with the same name, on any two devices. It is never changed after that, whatever the
+  thing is called later. Saved with all three boxes empty, a thing with no block gets none.
+- **A Version box** (`made-export-version`) says `1` the first time. After that, if anything in
+  the file has changed since the last time it was saved to one, leaving out every `made` block
+  and date in it, the last whole number goes up by one: `1.2` to `1.3`, `1.9` to `1.10`. A
+  version with no number in it, or an empty one, stays as it is. What you type in the box wins.
+  A thing that has not changed is saved as the same file, to the letter.
+- **The block is put on the thing on this device too**, so it goes along inside a set list.
+
+A thing is yours if it had no block, or has an `id` this device made. Any other opens with its
+own maker's words, keeps its `id` and `version` unless a version is typed, is never given an
+`id`, and nothing typed on it is remembered as you. Several things in one file ("Save all", or
+more than one song) start with empty boxes and no version box, as today: what is typed goes on
+the ones with no block, as words alone, in the file and nowhere else. The app's own sequences
+are nobody's, and start with empty boxes and no version box too.
 
 **A hand at the laptop** *(not built yet: PLAN 61a-10, `npm run handglide` and `hand` in
 `npm run devicelink`)*. The guard learns of a hand from the settings the page reports, and it

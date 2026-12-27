@@ -759,18 +759,3 @@ RS-27.)
   meniscus sits between the two faces' angles. Make those faces no-flux in the solve itself
   (a complementarity step: solve, close the faces that push out, solve again).
   - 2026-12-25, #2332: `scripts/rimpin.mjs` (`npm run rimpin`) is added without modifying `scripts/checks.json` or any existing check; `npm run onepass` matched bit for bit on all thin-gap and open-plate pressure solves (`0` words differ at 128², 256², and 130²), while `256²: the levelled surface height` differed by `1.61e-8` in untouched `surfaceHeight`; `npm run encode` matched `193` dispatches on the thin step (`<= 193`), with pre-existing `46v-2` lines (`3 functions made in step's source`, untouched `src/gpu/fluid.ts`) and owed `H2c-2`; `npm run lint` reported `linthypot` note `src/lib/lens.ts 6 → 0` (untouched).
-
-## The top picks
-
-- **38j. The ferrofluid is black by its thickness, not by its distance from an edge** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-38j-ferroblack.md`). (S–M,
-  low; Medium: rim width, the haze's colour, the domes' feet). Sharpens **9aa**, **29b**
-  (after 9ab). *Now:* its optical depth is 1.2 + 12·t^1.3, with t the number of cells
-  inside its half-full line, through an invented spectrum (0.45, 0.7, 1.0)
-  (`plate.ts:2855-2857`); its strands read the phase instead (`:3041-3060`). *Real:*
-  Beer–Lambert through the actual column: a magnetite colloid is opaque in tens of
-  microns, so a millimetre layer is black and only a meniscus or strand under about 50 µm
-  shows brown. The height is already packed for the display by the standing film and the
-  drop (`ferroDrop.ts`'s pack). *Measure:* brown only where the column is under 50 µm, at
-  two magnets.
-  - 2026-12-25, #2332: `npm run spikes` read `6/7` (`10` of `12` domes lit vs `3.5` at their feet, `2.86x` against the `3x` bar). `npm run leandisplay` passed every ferrofluid look (`0 of 102400 bytes differ`); 6 non-ferro looks (`milk-marble`, `red-cabbage`, `roy`, `soapy-mess`, `gel-pool`, `slit-gate`) differed by 1-3 bytes on Apple M4 SwiftShader/Metal.
-  - 2026-12-25, #2332: this is the darkening `docs/plan/needs/38j-ferro-checks.md` expected of the fingers, measured.

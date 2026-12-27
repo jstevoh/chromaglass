@@ -31,7 +31,7 @@ import { thinGapViscosity, THIN_GAP_THICKNESS } from '../../gpu/fluid';
 import { stepHandTilt, tipPlate } from '../../lib/handTilt';
 import { areaForBand } from '../../lib/plateAreas';
 import { softenPress, viewerShare } from '../../lib/viewers';
-import { kickRock, stepRock, rockSwing, swayAt, rockPast, HOLD_TILT, stepCover, plateSin, coverDrag, coverRoom, roomSway } from '../../lib/plateRock';
+import { hearRock, kickRock, stepRock, rockSwing, swayAt, rockPast, HOLD_TILT, stepCover, plateSin, coverDrag, coverRoom, roomSway } from '../../lib/plateRock';
 import { showNow } from '../../lib/showClock';
 import { kickPress, kickDepth } from '../../lib/squish';
 import { stepPlateBeads } from '../../sim/beadStep';
@@ -40,6 +40,7 @@ import { DICE } from '../../sim/dice';
 import { airRoom, layLookAir } from '../../sim/lookAir';
 import { musicAirRolls } from '../../sim/musicAir';
 import { stepPlateBubbles } from '../../sim/speciesPoll';
+import { requestGapRead } from '../../sim/sheetGapSync';
 import { kickCenter } from '../../sim/tools';
 import type { VisualizerSettings } from '../../types';
 import type { PlateKick } from '../../lib/plateKick';
@@ -52,7 +53,7 @@ export function makeStepDish(refs: StepRefs) {
   const {
     c01, fluidsRef, noise2D, drainFrameRef, harmonyRef, areasOf, bubblesRef, beadsRef, rockRef,
     coverRef, externalTiltRef, handTiltRef, areaKicksRef, isActiveRef, musicBubblesRef, musicDropsRef, musicAirRef, barGridRef,
-    accentRef, beadFrameRef
+    accentRef, beadFrameRef, songShapeRef
   } = refs;
   return (simStep: number, simStepS: number, time: number, currentSettings: VisualizerSettings, currentAudioData: { bass: number } | null, kickNow: boolean, plateKick: PlateKick): void => {
     // ── Rock the plate ─────────────────────────────────────
@@ -79,8 +80,12 @@ export function makeStepDish(refs: StepRefs) {
         The hand's lean and sway, the slider applied once (lib/plateRock.ts,
         PLAN 27a). The hand leans on the strong beats only, so it is told
         where in the bar this kick fell, at the same beat the accent means,
-        and the grid's tempo for when the grid is unsure (27f-2).
+        and the grid's tempo for when the grid is unsure (27f-2). Before
+        that it is told the passage the song is in, once a frame: how far
+        to lean, how tight to wind a build, and a drop's throw (57-30,
+        lib/rockStyles.ts).
       */
+      if (R > 0 && simStep === 0) hearRock(rock, songShapeRef.current.now, barGridRef.current.now, currentSettings.rockStyle);
       if (R > 0 && kickStep) kickRock(rock, bass01, accent, barGridRef.current.placeAt(accentAt), barGridRef.current.now.period);
       // The rhythm plate: on a kick the projectionist presses the top
       // glass and the dye spreads out in a ring, then relaxes back.
@@ -251,6 +256,8 @@ export function makeStepDish(refs: StepRefs) {
           layLookAir(bubbles, DICE.music, bx, by, (0.45 + bass01 * 0.5) * GRID_SCALE, 3 * GRID_SCALE, bubbleAmt);
         }
         stepPlateBubbles(bubbles, fluidsRef.current[0], currentSettings, simStepS, tiltX, tiltY);
+      } else if (bubbles.bubbles.length === 0) {
+        requestGapRead(fluidsRef.current[0]?.gpu ?? null, false);
       }
       rock.lastBass = bass01;
     }

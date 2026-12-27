@@ -6,6 +6,7 @@ import { LIT, Segmented, Toggle } from '../ui';
 import { StrobeRing } from '../ui/Playful';
 import { TipPad } from '../ui/TipPad';
 import { Slider, PinChips } from './controls';
+import { ROCK_STYLE_OPTIONS } from '../../lib/rockStyles';
 import { SPIN_AUTO_NAMES } from '../../lib/turntable';
 import { AUDIO_FEATURES } from './patchLists';
 import { drivenBy, musicRouteOf, SPIN_ROUTE } from '../../lib/musicCords';
@@ -167,6 +168,16 @@ export const TiltSection = ({ c }: { c: SectionCtx }) => {
           step={0.05}
           onChange={(v: number) => onUpdate({ plateRock: v })}
           settingKey="plateRock"
+        />
+        {/* The way it rocks (lib/rockStyles.ts, PLAN 57-30). Every one of them follows the song: small in the quiet, winding up in a build, one throw on the drop. */}
+        <Segmented
+          label="Rock Style"
+          value={settings.rockStyle ?? 'rock'}
+          options={ROCK_STYLE_OPTIONS}
+          onChange={(v) => onUpdate({ rockStyle: v })}
+          disabled={(settings.plateRock ?? 0.45) <= 0}
+          fill
+          testId="rock-style"
         />
         {/*
           The dish on a speaker (PLAN 48f, gpu/faraday.ts): Shaker is the

@@ -247,6 +247,8 @@ const SECTION_OF: Record<string, string> = {
   sideLightHue: 'lamp',
   sideLightAngle: 'lamp',
   darkField: 'darkfield',
+  uvLamp: 'darkfield',
+  uvFade: 'darkfield',
   foamOptics: 'darkfield',
   foamBorder: 'darkfield',
   backDepth: 'darkfield',

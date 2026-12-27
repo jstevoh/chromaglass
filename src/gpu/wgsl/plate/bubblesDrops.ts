@@ -6,6 +6,7 @@
 import { STAGE_METRES } from '../lampField';
 import { LAMP_BULB_W, LAMP_STRAY_FLOOR } from '../../../lib/bubbleOptics';
 import { DISH_GAP_FIELD_METRES, DISH_GAP_METRES, DISH_METRES } from '../../../lib/turntable';
+import { BULB_SPREAD } from '../bubbleShade';
 import { AUX_HEIGHT_MAX_MM } from '../../../lib/lens';
 
 export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
@@ -242,7 +243,28 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       var inThrough = vec3f(1.0);
       var rimLog = vec3f(0.0);
       var rimShare = 0.0;
-      let ringAt = min(rB / ringOutOf(rimB), 0.95);
+      // A ball looks through its own column; a pancake through the rim's. Eased over the last fifth so a growing ball does not jump.
+      let ball = clamp(rimB / max(rho, 1e-6), 0.0, 1.0);
+      let toRim = select(1.0, smoothstep(0.8, 1.0, ball), ballSide);
+      let landedHere = landedShare();
+      /*
+        How far out the ring of reads round the bubble stands. For the film a
+        pancake leaves it is 1.5 radii and 0.8 mm, well past the hole the
+        solver cut. For a ball focused past the liquid the ring is what tints
+        the light it bent and the light from round it, and that light crossed
+        the liquid beside the ball, not 1.4 mm away: read out there, a ball
+        half a millimetre wide on one dye took its colour from the next. What
+        lands inside it set out within the lamp's own disc of its rim, and a
+        quarter of that disc is where the traced colours fit best: over five
+        balls 0.3 to 0.8 mm wide across two dyes the drawn colour misses the
+        traced one by 4 to 8 levels of 255, where 1.4 mm out it missed by 21
+        to 34 (PLAN 38h-16cw, npm run bubbledyes). A ball has no hole to
+        clear: its column is stood back up before it is read.
+      */
+      let ringNear = R + 0.25 * abs(U.bubbleThrow) * ${(BULB_SPREAD / DISH_METRES).toFixed(6)};
+      let nearer = landedHere > 0.0 && ballSide;
+      let ringOut = select(ringOutOf(R), mix(ringNear, ringOutOf(R), toRim), nearer);
+      let ringAt = min(rB / select(ringOutOf(rimB), ringOut, nearer), 0.95);
       /*
         Outward layer-light trace along outB (PLAN 38h-16o): seven more turns
         of this same loop (keeping decodeFluid at one call site) walk out from
@@ -299,7 +321,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         if ((ri == 7 && !ballSide) || (ri > 7 && ri < 15 && !traces)) { continue; }
         let ang = (f32(ri) + select(0.0, 0.5, ri > 14)) * 1.0471976 + id * 6.2831853;
         let traceAt = clamp(centreB + outB * max(rimB + (f32(ri - 8) + 0.5) * stepUv, holeB), vec2f(0.0), vec2f(1.0));
-        let at = select(select(select(centre + vec2f(cos(ang), sin(ang)) * ringOutOf(R), liqAt, ri == 6), ballAt, ri == 7), traceAt, ri > 7 && ri < 15);
+        let at = select(select(select(centre + vec2f(cos(ang), sin(ang)) * ringOut, liqAt, ri == 6), ballAt, ri == 7), traceAt, ri > 7 && ri < 15);
         let rf = decodeFluid(layer0, at, 0.0, false);
         if (ri > 7 && ri < 15) {
           let xG = max(-log(lightOf(max(dyeThrough, vec3f(1e-4)))), vec3f(0.0));
@@ -328,12 +350,20 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         }
       }
       wantThrough = false;
-      if (ringed) { rimLog = ringThroughLog(bub.listed - 1, ringAt, outB); rimShare = 1.0; }
+      /*
+        The walked ring stands where the film's does. The light round a ball
+        just short of both glasses still comes from the nearer reads above,
+        and hands over to the walked ring as the ball reaches the glass, so a
+        growing bubble's color does not jump when its film begins (38h-16cw).
+      */
+      var filmLog = rimLog / rimShare;
+      var roundLog = filmLog;
+      if (ringed) {
+        filmLog = ringThroughLog(bub.listed - 1, min(rB / ringOutOf(rimB), 0.95), outB);
+        roundLog = mix(select(filmLog, roundLog, nearer), filmLog, toRim);
+      }
       rimCol /= 6.0;
-      let wetTint = wetFilm(rimLog / rimShare, rimB / max(rho, 1e-6));
-      // A ball looks through its own column; a pancake through the rim's. Eased over the last fifth so a growing ball does not jump.
-      let ball = clamp(rimB / max(rho, 1e-6), 0.0, 1.0);
-      let toRim = select(1.0, smoothstep(0.8, 1.0, ball), ballSide);
+      let wetTint = wetFilm(filmLog, rimB / max(rho, 1e-6));
       let liqUse = mix(liqIn, liqB, toRim);
       let thrUse = mix(inThrough, liqThrough, toRim);
       let rimF = vec4f(rimCol, rimA / 6.0);
@@ -483,7 +513,6 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         }
         guideWalls = wallsG;
         let iridP = clamp((U.iridescence - 0.25) / 0.75, 0.0, 1.0) * (0.4 + 0.6 * k3);
-        let landedHere = landedShare();
         /*
           What the light that missed the bubble came through (PLAN 38h-16cu):
           one gap of the liquid round it, the mean its film is tinted by, and
@@ -493,7 +522,9 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
           face. Nor did it cross the film the bubble left on the glass, so
           that comes off again.
         */
-        let roundB = lightOf(exp(rimLog / rimShare) / max(wetTint, vec3f(1e-3)));
+        let roundB = lightOf(exp(roundLog) / max(wetTint, vec3f(1e-3)));
+        // The light a ball bent crossed the same liquid, though the ring is read so near the rim that this moves it by under a level (bubbledyes). A pancake's crossed its own wall's, which is the rim's on this line.
+        landedThr = mix(max(exp(roundLog), vec3f(1e-4)), thrUse, toRim);
         for (var k = 0; k < 8; k++) {
           let rk = max(rB + (f32(k) - 3.5) * 0.125 * spx, 0.0);
           if (rk >= rimB) {
