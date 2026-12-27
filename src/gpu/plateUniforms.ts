@@ -90,6 +90,9 @@ export interface PlateView {
   flowRate: number;
   /** The lead plate's dye travel, wrapped (lib/detailFlow.ts): what the drawn cells ride. */
   cellClock: number;
+  /** The top glass's lean on the pool (lib/coverLean.ts): the film's extra depth at the right and top rim, as a share of its rest depth. Absent, level. */
+  leanX?: number;
+  leanY?: number;
   /** Where each plate has turned to. */
   rotations: number[];
   /** The working harmony, as indices into `PALETTE_RGB`. */
@@ -454,6 +457,12 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
   fillPlateFilmPart(pack, s, filmGeom);
   fillPlateBubblesAndMacroPart(pack, ctx, logicalGrid);
   pack.set('cellClock', view.cellClock);
+  // The lean is the lead dish's; the back one lies turned from it by the difference of their angles (uvToFluid's turn).
+  const leanX = view.leanX ?? 0, leanY = view.leanY ?? 0, turn = (view.rotations[0] ?? 0) - (view.rotations[1] ?? 0);
+  pack.set('leanX', leanX);
+  pack.set('leanY', leanY);
+  pack.set('leanX1', leanX * Math.cos(turn) - leanY * Math.sin(turn));
+  pack.set('leanY1', leanX * Math.sin(turn) + leanY * Math.cos(turn));
   fillPlateAudioAndParticlesPart(pack, s, view);
   fillPlateCloseupAndFinishPart(pack, ctx);
   fillPlateCloseupLens(pack, ctx);

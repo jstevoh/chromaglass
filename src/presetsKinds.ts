@@ -29,6 +29,9 @@ import type { VisualizerSettings } from './types';
  *     whole charm of a real one: the hand is seen everywhere at once.
  *   - The rig turns once in a minute and a half to three minutes, two of the
  *     four backwards, so two of them in one set do not read as one wheel.
+ *   - The pool under them stays level (Rock Depth 0, PLAN 57-30f): every arm
+ *     is the same side of the dish, so one side deepening with the rock would
+ *     be the whole mandala dimming on the beat.
  *   - Zoom near 1, not the 0.6 to 0.7 first tried. Stills of the real solver
  *     and plate shader (2026-12-23): at 0.6 only the middle of the dish feeds
  *     the wedge, and Clock Glass, Milk Marbling and Lava Pop each came out as
@@ -50,14 +53,14 @@ export const KIND_LOOKS: readonly {
     name: 'Iron Mandala',
     description: 'Ferro Paint through a six-way mirror: black magnetic liquid and hot paint folded into a stained-glass star whose lead lines crawl. Each kick is felt in all six arms at once.',
     from: 'ferro-paint',
-    settings: { kaleidoscope: 6, kaleidoSpin: 0.01, kaleidoZoom: 0.9, dishVignette: 0 },
+    settings: { kaleidoscope: 6, rockDepth: 0, kaleidoSpin: 0.01, kaleidoZoom: 0.9, dishVignette: 0 },
   },
   {
     id: 'bead-mandala',
     name: 'Bead Mandala',
     description: 'Splodascope through an eight-way mirror: packed oil drops become the rings of a rose window, red in blue in gold, and every drop that slides past another slides eight times over.',
     from: 'splodascope',
-    settings: { kaleidoscope: 8, kaleidoSpin: -0.008, kaleidoZoom: 1, dishVignette: 0 },
+    settings: { kaleidoscope: 8, rockDepth: 0, kaleidoSpin: -0.008, kaleidoZoom: 1, dishVignette: 0 },
     still: true,
   },
   {
@@ -65,7 +68,7 @@ export const KIND_LOOKS: readonly {
     name: 'Pop Mandala',
     description: 'Lava Pop through a six-way mirror: flat round cells of orange and blue oil in magenta water, dealt out like a poster and pressed together on the kick.',
     from: 'classic',
-    settings: { kaleidoscope: 6, kaleidoSpin: 0.012, kaleidoZoom: 1.1 },
+    settings: { kaleidoscope: 6, rockDepth: 0, kaleidoSpin: 0.012, kaleidoZoom: 1.1 },
     still: true,
   },
   {
@@ -73,7 +76,7 @@ export const KIND_LOOKS: readonly {
     name: 'Lace Mandala',
     description: 'Saffron Lace through an eight-way mirror: a yellow film over violet and cobalt opens as a slow sunflower. The quiet one of the four.',
     from: 'saffron-lace',
-    settings: { kaleidoscope: 8, kaleidoSpin: -0.006, kaleidoZoom: 0.9, dishVignette: 0 },
+    settings: { kaleidoscope: 8, rockDepth: 0, kaleidoSpin: -0.006, kaleidoZoom: 0.9, dishVignette: 0 },
     still: true,
     /*
       Saffron Lace's own palm on the kick (presetsBeat.ts, PLAN 59-38c) is left out. This look's

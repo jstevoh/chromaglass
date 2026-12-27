@@ -202,6 +202,8 @@ const NOT_THE_LOOK = new Set([
   // which one it reached for, so `npm run slowevolve`'s answer-in-half-a-minute
   // check read 63.5 s with this dial in the pool and passes without it.
   'kickBloom',
+  // How loosely the top glass sits (Rock Depth, lib/coverLean.ts): it shades the whole picture with the rock, so a hand's.
+  'rockDepth',
   // How far the kick's hand rolls the glass (Glass Roll, PLAN 38w-36): the performer's hand, and it answers the music by its own cord.
   'glassRoll',
   // What the oil beads are made of (Drops, PLAN 38h-16bq): 1 is dyed oil, 0 is clear, and every look

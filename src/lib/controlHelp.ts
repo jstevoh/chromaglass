@@ -43,6 +43,7 @@ export const CONTROL_HELP: Record<string, string> = {
   turbulenceScale: 'Adds stirring to the flow: swirls at many sizes, from lazy to churning.',
   turbulenceDetail: 'How many sizes of swirl are stirred in, from broad eddies only to fine curls on top.',
   plateRock: 'A hand tips the dish with the song: small in the quiet, winding up in a build, one big tip on the drop.',
+  rockDepth: 'How loosely the top glass sits. Up, liquid gathers on the low side as the dish rocks, so colour deepens there and pales on the other.',
   frameSway: 'Lets the music move the whole frame, not just the liquid. Kept at zero unless you want the picture itself to move.',
   plateTiltX: 'A hand tipping the flat plate: up dips the right edge, so heavy colour runs right and light oil rises. The middle is level.',
   plateTiltY: 'A hand tipping the flat plate: up dips the top edge, so heavy colour runs up the screen. The middle is level.',

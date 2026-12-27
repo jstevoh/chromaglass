@@ -241,6 +241,7 @@
  "rheinberg": {"words":"Ring Colour","min":0,"max":1,"default":0,"unit":"level"},
  "rheinbergInner": {"words":"Inner Hue","min":0,"max":360,"default":330,"unit":"degrees"},
  "rheinbergOuter": {"words":"Outer Hue","min":0,"max":360,"default":205,"unit":"degrees"},
+ "rockDepth": {"words":"Rock Depth","min":0,"max":1,"default":0,"unit":"level"},
  "rotationSpeed": {"words":"Rotation Speed","min":0,"max":1.3,"default":0,"unit":"level"},
  "satellites": {"words":"Satellites","min":0,"max":1,"default":0,"unit":"level"},
  "saturationBoost": {"words":"Saturation","min":0,"max":3,"default":1.45,"unit":"level"},

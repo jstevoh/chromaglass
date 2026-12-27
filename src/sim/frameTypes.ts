@@ -190,6 +190,9 @@ export interface FrameView {
   flowRate: number;
   /** The lead plate's dye travel, which the closeup's cells slide and breathe on. */
   cellClock: number;
+  /** The top glass's lean on the pool in the lead dish's own frame (lib/coverLean.ts): the film's extra depth at the right and top rim, a share of its rest depth. */
+  leanX?: number;
+  leanY?: number;
 
   // What the show worked out this frame and the renderer only spends.
   /** Where each plate has turned to. */

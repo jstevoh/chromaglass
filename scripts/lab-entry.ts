@@ -1126,7 +1126,7 @@ const api = {
         dye" are the same pixels, and a fault tied to the wrong plate cannot
         be told from the right one.
       */
-      film?: CanvasImageSource; mark?: CanvasImageSource; backPlate?: boolean; backRotation?: number;
+      film?: CanvasImageSource; mark?: CanvasImageSource; backPlate?: boolean; backRotation?: number; leanX?: number; leanY?: number;
       /**
        * How the view holds the film (`npm run videolamp`, PLAN 50d-5e-2): as the page's playing
        * video (the default), as a worker's last sent frame (`frame`, no video), or as neither
@@ -1288,6 +1288,8 @@ const api = {
         macroAmount: cam.macroAmount ?? Math.max(0, Math.min(1, zoom - 1)), isDarkBlend: false,
         // As the app has them: the cells slide on the lab plate's own travel.
         flowRate: CELL_TRAVEL, cellClock: l.cellClock,
+        // The top glass's lean on the pool (Rock Depth, `npm run rockdepth`); level unless asked.
+        leanX: cam.leanX, leanY: cam.leanY,
         rotations: [cam.rotation ?? 0, cam.backRotation ?? 0], harmony: [0, 1, 2, 3], lamp: cam.lamp ?? { x: 0.5, y: 0.5, x2: 0.5, y2: 0.5 }, magnets: cam.magnets ?? l.magnets, gelAngle: cam.gelAngle ?? 0, moireTurn: cam.moireTurn ?? 0,
         rack: cam.rack,
         kaleidoPhase: 0, layer1: { zoom: 1, dx: 0, dy: 0 }, bubbles: { count: 0, strength: cam.bubbles ?? 0 },

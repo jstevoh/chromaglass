@@ -20,7 +20,10 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
     if (closeup) {
       flow1 = fluidFlow(vel1, fuv1) * macroAmt;
     }
+    // The back dish stands on the same table and tips with the front one (Rock Depth, leanDepth), so its pool deepens the same way.
+    gapScale = leanDepth(vec2f(U.leanX1, U.leanY1), fuv1);
     var fluid1 = backFluid(fuv1, phasePx1, blurFluid, useBlur, dof);
+    gapScale = 1.0;
     let through1 = dyeThrough;
     let tint1 = fluid1.rgb;
     let alpha1 = fluid1.a;
