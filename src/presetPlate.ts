@@ -175,6 +175,8 @@ const PLAIN_SEED: Record<string, readonly [number, number, number]> = {
   'spark-field': [0, 0, 0],
   // Vortex Rings (56-1b): clear water; the rings paint the only dye there is.
   'vortex-rings': [0, 0, 0],
+  // Tide Pool lays its own washes (lib/tideLay.ts), and nothing else is painted over them.
+  'tide-pool': [0, 0, 0],
 };
 const PLAIN_SEED_DEFAULT = [5, 15, 2.0] as const;
 

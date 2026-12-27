@@ -7,7 +7,7 @@ import { layRetuneLooks } from './presetsRetune';
 import { layGlowLooks } from './presetsGlow';
 import { layOuzoLooks } from './presetsOuzo';
 import { layGardenLooks } from './presetsGarden';
-import { layTideLooks } from './presetsTide';
+import { layTideLooks, finishTidePool } from './presetsTide';
 import { layVortexLooks } from './presetsVortex';
 import { VORTEX_ON_HOLD } from './lib/vortexHold';
 import { holdLooks } from './lib/lavaHold';
@@ -85,6 +85,7 @@ export function layLooks(presets: Preset[]): void {
   finishBeatLooks(presets);
   finishSoapFilm(presets);
   finishBassDrop(presets);
+  finishTidePool(presets);
   layOwnerLooks(presets);
   layLightLooks(presets);
   layStackedLooks(presets);

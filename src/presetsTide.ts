@@ -63,3 +63,37 @@ export function layTideLooks(looks: Preset[]): void {
   const at = looks.findIndex(p => p.id === 'chemical-garden');
   looks.splice(at < 0 ? looks.length : at + 1, 0, TIDE_POOL);
 }
+
+/**
+ * Tide Pool's own hands on the music, in place of the ones every look is given.
+ *
+ * The family's cords would undo this look within a song: the mids stir the
+ * dish, which draws eighty laid edges out into threads and then into one
+ * grey-brown; the kick, the melody and the swell each pour from the look's
+ * dyes, eight of them, whose sum is that same brown; and the kick lets
+ * bubbles go, which a wash of paint has none of. So this look is given only what
+ * a wet painting does:
+ *
+ * - The snare is a fingertip on the glass, somewhere new each time. The gap
+ *   closes under it, the colour is squeezed out into a ring and the middle goes
+ *   pale, which is the bloom a wet brush leaves in a damp wash; as the finger
+ *   lifts, the liquid comes back and the wash heals. A drop of clean water was
+ *   tried first, as the painter does it. Water will not mix into an oil body,
+ *   so each one stayed as a hard white hole, a song's worth of them for good.
+ * - The kick does the same, broader, in the pool behind, so the two drums are
+ *   seen at two depths.
+ * - The bass leans a broad slow palm on the glass, and the shapes under it
+ *   swell and settle back.
+ * - The treble brings up the grain: pigment lying in the tooth of the paper,
+ *   which shows as cymbals and air come in and fades as they go.
+ */
+export function finishTidePool(looks: Preset[]): void {
+  const s = looks.find((p) => p.id === TIDE_POOL.id)?.settings;
+  if (!s) return;
+  s.sceneMappings = [
+    { source: 'hits', feature: 'snareHit', setting: 'areaPress', depth: 0.6, mode: 'gate', threshold: 0.3, attack: 0.05, release: 0.9, wander: 1, size: 0.16, layer: 0, masters: ['audioImpact'], role: 'press' },
+    { source: 'hits', feature: 'kickHit', setting: 'areaPress', depth: 0.6, mode: 'gate', threshold: 0.4, attack: 0.05, release: 0.9, wander: 1, size: 0.26, layer: 1, masters: ['audioImpact'], role: 'press' },
+    { source: 'sound', feature: 'bass', setting: 'areaPress', depth: 0.4, mode: 'follow', attack: 0.4, release: 1.2, wander: 0.7, size: 0.6, layer: 0, masters: ['audioImpact'], role: 'press' },
+    { source: 'sound', feature: 'treble', setting: 'granulation', depth: 0.3 },
+  ];
+}
