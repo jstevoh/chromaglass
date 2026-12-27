@@ -201,11 +201,10 @@ export function holdBubbleCaustic(
     }));
     hold.side = side;
   }
-  const lampUv = Math.abs(throwMetres) * BULB_SPREAD / DISH_METRES;
   const key = `${throwMetres} ${na} ${side}`;
   if (hold.key !== key) {
     const args = new ArrayBuffer(ARGS_BYTES);
-    new Float32Array(args, 0, 4).set([throwMetres / DISH_METRES, na, 1 / side, lampUv]);
+    new Float32Array(args, 0, 3).set([throwMetres / DISH_METRES, na, 1 / side]);
     new Uint32Array(args, 16, 2).set([SECTORS, RINGS]);
     device.queue.writeBuffer(hold.args, 0, args);
     hold.key = key;

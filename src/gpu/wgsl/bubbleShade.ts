@@ -47,7 +47,7 @@ struct Params {
   throwUv: f32,
   na: f32,
   texel: f32,
-  lampUv: f32,
+  spare: f32,
   sectors: u32,
   rings: u32,
   pad: vec2u,

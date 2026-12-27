@@ -84,8 +84,7 @@ struct Params {
   na: f32,
   /** A texel of the target, plate uv. */
   texel: f32,
-  /** The lamp's disc where it lands, radius in plate uv. */
-  lampUv: f32,
+  spare: f32,
   sectors: u32,
   rings: u32,
   pad: vec2u,
@@ -137,6 +136,28 @@ fn liquidAt(uv: vec2f) -> vec2f {
 fn landed(x: f32, h: f32) -> f32 {
   let p = abs(x + h); let m = abs(x - h);
   return (p * p * p - m * m * m) / (6.0 * h);
+}
+
+fn slope(sine: f32) -> f32 {
+  return sine / sqrt(max(1.0 - sine * sine, 1e-4));
+}
+
+/**
+  A ring's light where it lands is a circle of radius c with a disc of radius a laid over every point of it. It is drawn
+  as a flat ramp along the radius, both sides of the axis, and this is the ramp (its middle, half its width) that holds
+  what the eye would catch: the light per area on the axis, and the mean square distance from it. Out past the disc
+  that is the disc seen edge on, a box of half width a sqrt(3)/2, a little nearer in, so a wide window keeps its
+  level; on the axis it is the whole disc; between them the ramp just reaches the axis. With the box at c everywhere
+  a bubble 6 mm across racked 7.5 mm away kept 0.76 of the light it should inside 1.4 mm, and it keeps 0.88.
+*/
+fn discRamp(c: f32, a: f32) -> vec2f {
+  let x = abs(c);
+  let u = 1.4142136 * a * x;
+  let p = sqrt(a * a + u); let q = sqrt(max(a * a - u, 0.0));
+  var o = 0.5 * vec2f(p - q, p + q);
+  if (x > 0.7071068 * a) { o = vec2f(sqrt(0.5 * x * x + 0.25 * a * a)); }
+  if (x > a) { o = vec2f(sqrt(x * x - 0.25 * a * a), 0.8660254 * a); }
+  return vec2f(select(o.x, -o.x, c < 0.0), o.y);
 }
 
 struct Out {
@@ -198,21 +219,33 @@ fn edgeStep(i: i32, n: i32, bunch: f32) -> f32 {
   // as the lens opens, by the square of its aperture (6% off even on the real one).
   let bunch = 1.0 + P.na * P.na;
   // Four of them, this ring's two and one either side, because a ramp is shared with the ring past it.
-  var s: vec4f; var r: vec4f; var x: vec4f;
+  // Where a ring's light lands is told by what gets through the lens, not by what sets off for it. The bulb sends every
+  // slant within its own spread of the bend, and past the first tenth of the bend the aperture cuts off the outer side
+  // of that, so what is left lands nearer in, and in a narrower disc. Drawn at the whole bulb's middle a ball of 0.8 mm
+  // put 0.91 of the liquid's light beside itself for 0.82 traced, and kept 0.45 in its middle for 0.63.
+  let bulb = ${f(BUBBLE_BULB_FILL * PROJECTOR_NA)};
+  var s: vec4f; var r: vec4f; var x: vec4f; var soft: vec4f;
   for (var k = 0; k < 4; k++) {
     let at = clamp(i32(ring) + k - 1, 0, i32(P.rings));
     s[k] = lo * edgeStep(at - 1, i32(P.rings) - 1, bunch);
     r[k] = select(flatTop + lens * s[k], 0.0, at == 0);
     let b = bent(s[k], n).x;
-    x[k] = r[k] + P.throwUv * b / sqrt(max(1.0 - b * b, 1e-4));
+    let low = max(b - bulb, -P.na); let high = max(min(b + bulb, P.na), low + 1e-5);
+    // Its middle and its size as slopes, from two slants a quarter of the way in from each side: a slope runs away from
+    // its sine on a lens opened past real, where one slant for all of it was 3 of the light in 100 out of place.
+    let near = slope(0.75 * low + 0.25 * high); let far = slope(0.25 * low + 0.75 * high);
+    // What is left is taller than it is wide, so it is laid as the disc of the same area.
+    let disc = abs(P.throwUv) * bulb * sqrt(pupilPass(vec3f(b / P.na), vec3f(bulb / P.na)).x) * 2.0 * (far - near) / (high - low);
+    let lands = discRamp(r[k] + P.throwUv * 0.5 * (near + far), disc);
+    x[k] = lands.x;
+    soft[k] = sqrt(P.texel * P.texel + 4.0 * lands.y * lands.y);
   }
   if (r[2] <= r[1]) { return o; }
   // The window's own edge is a real corner in the wall: it gets no more than the texel and the lamp.
-  let blur = sqrt(P.texel * P.texel + 3.0 * P.lampUv * P.lampUv);
   let wide = abs(x.yzw - x.xyz);
   let last = ring + 1u == P.rings;
-  let w0 = max(blur, select(min(wide.x, wide.y), 0.0, ring <= 1u));
-  let w1 = max(blur, select(min(wide.y, select(wide.z, wide.y, last)), 0.0, ring == 0u));
+  let w0 = max(soft[1], select(min(wide.x, wide.y), 0.0, ring <= 1u));
+  let w1 = max(soft[2], select(min(wide.y, select(wide.z, wide.y, last)), 0.0, ring == 0u));
   // Smaller edge first; then the side of the axis most of the ring lands on is made the near one.
   var e = select(vec4f(x[2], x[1], 0.5 * w1, 0.5 * w0), vec4f(x[1], x[2], 0.5 * w0, 0.5 * w1), x[1] <= x[2]);
   let thin = max(0.25 * P.texel - (e.y - e.x), 0.0);

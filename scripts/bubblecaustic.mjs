@@ -67,8 +67,6 @@ const N_OIL = 1.472;
 /** The projector's lens and the bulb's picture in it, as sines. */
 const LENS = 0.25;
 const BULB = 0.9 * LENS;
-/** The lamp's half angle as a point of the plate sees it, which blurs what lands. */
-const LAMP = 0.02;
 /** The dial's two readings: how far past the bubble it focuses, 8 tanh(4 dial / 8) mm, and the aperture. */
 const DIALS = [
   { dial: 0.5, throwMm: 1.959, na: 0.25, bar: 0.01, name: 'on the real lens (Bubble Glow 0.5)' },
@@ -163,11 +161,24 @@ function taken(at, na) {
   return inside / all;
 }
 
-/** Light inside each circle, share of what falls on the bubble; then all of it, and the part whose ray crossed dyed liquid. The lamp's disc is laid over each landing in two dimensions. */
+/**
+ * Points of equal share over half the bulb's picture (the other half lands as its mirror image), as sines off a ray's own.
+ *
+ * This is the same bulb whose share the lens takes in above, and it has to be: what lands is each of its points sent on
+ * from where the ray left, if the lens takes that point in. It was a second lamp, the liquid caustics', a cone of 0.02
+ * where the bulb's is 0.23, laid whole over a landing worked out from the bulb's middle. The shader had the same two
+ * lamps, so the two agreed on light no dish was lit by (PLAN 38h-16ar).
+ */
+const BULB_POINTS = Array.from({ length: 8 * 16 }, (_, k) => {
+  const q = BULB * Math.sqrt(((k >> 4) + 0.5) / 8), t = (((k & 15) + 0.5) / 16) * Math.PI;
+  return [q * Math.cos(t), q * Math.sin(t)];
+});
+
+/** Light inside each circle, share of what falls on the bubble; then all of it, and the part whose ray crossed dyed liquid. */
 function trace(R, D, na, circles, n = N) {
   const got = circles.map(() => 0), gotDyed = circles.map(() => 0); let all = 0, dyed = 0;
   const L = Math.min(R, HALF_GAP), flat = R - L;
-  const STEPS = 4000, blur = Math.abs(D) * LAMP;
+  const STEPS = 2000;
   for (let i = 0; i < STEPS; i += 1) {
     const r = ((i + 0.5) / STEPS) * R, w = (2 * r) / (R * STEPS);
     const l = ray(r, R, D, n);
@@ -178,11 +189,16 @@ function trace(R, D, na, circles, n = N) {
     // Dyed liquid stands over and under the air: none above a pancake's window, the whole gap at its edge.
     const wet = e * (1 - (L / HALF_GAP) * Math.sqrt(1 - (Math.max(r - flat, 0) / L) ** 2));
     dyed += wet;
+    const from = l.x - (D * l.sin) / Math.sqrt(1 - l.sin ** 2), lands = [];
+    for (const [a, b] of BULB_POINTS) {
+      const sq = (l.sin + a) ** 2 + b * b;
+      if (sq <= na * na) lands.push(Math.hypot(from + (D * (l.sin + a)) / Math.sqrt(1 - sq), (D * b) / Math.sqrt(1 - sq)));
+    }
+    // A sliver of the bulb thinner than the points: it lands where the lens's edge sends it.
+    if (!lands.length) lands.push(Math.abs(from + (D * na) / Math.sqrt(1 - na * na)));
     for (const [k, c] of circles.entries()) {
-      for (let j = 0; j < 12; j += 1) {
-        const t = ((j + 0.5) / 12) * Math.PI;
-        for (const q of [0.409, 0.707, 0.913]) if (Math.hypot(l.x + q * blur * Math.cos(t), q * blur * Math.sin(t)) <= c) { got[k] += e / 36; gotDyed[k] += wet / 36; }
-      }
+      const part = lands.filter((x) => x <= c).length / lands.length;
+      got[k] += e * part; gotDyed[k] += wet * part;
     }
   }
   return { got, gotDyed, all, dyed };
