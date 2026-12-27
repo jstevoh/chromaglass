@@ -293,10 +293,14 @@ const tightly = ringsOf(heard), always = ringsOf(() => 1), never = ringsOf(() =>
 const capText = readFileSync('src/gpu/wgsl/fluid/capFace.ts', 'utf8');
 const tightWgsl = capText.includes('* (1.0 - smoothstep(${CAP_TIGHT[0].toFixed(1)}, ${CAP_TIGHT[1].toFixed(1)}, tight)) * (1.0 - ramp);')
   && text.includes(`let ramp = clamp(log(max(A.b.z, 1e-20) / ${CAP_STIFF_FROM}.0) / ${Math.log(CAP_STIFF_FULL / CAP_STIFF_FROM).toFixed(6)}, 0.0, 1.0);`);
+// And the shader's side of it: what it takes for the bend, what the facing starts from, that the sum reads it, and the S it is sent.
+const wired = ['let tight = abs(select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5)) / max(A.a.x, 1e-20) * A.a.w;', 'let way = select(g / max(length(g), 1e-9), vec2f(0.0), none) * (1.0 - smoothstep(',
+  't += alongY(false, p, max(A.a.w, 0.05), n, here.w, way);'].every(once)
+  && passesTs.includes('spreadOf(wide), this.capHist ? 1 : 0, spreadOf(S * slow * wide / Math.max(S60, 1e-20), true), S60, voted ? 1 + stick : -stick]');
 const sayRing = (x) => `${x.m.toFixed(2)} at r ${x.r}, S ${x.S.toFixed(0)}`;
-check('11. from 256² to 1024² no drop of any size has a wave over the step\'s own bound of 4; with the far side unheard however small the drop, one does (the control), and with every edge heard alike none does; 1024² at the default tension hears them all alike',
-  tightWgsl && STIFFS.length > 80 && tightly.m < 4 && always.m > 4 && never.m < 4 && capRampOf(stiff(768, 1)) === 0 && capRampOf(stiff(1024, 0.9)) === 1,
-  `the most ${sayRing(tightly)}; the far side never heard ${sayRing(always)}; all alike ${sayRing(never)}${tightWgsl ? '' : '; capFace no longer weighs its facing by CAP_TIGHT and the ramp as this reads it'}`);
+check('11. on glass of the mean gap, from 256² to 1024², no drop of any size has a wave over the step\'s own bound of 4; with the far side unheard however small the drop, one does (the control), and with every edge heard alike none does; 1024² at the default tension hears them all alike',
+  tightWgsl && wired && STIFFS.length > 80 && tightly.m < 4 && always.m > 4 && never.m < 4 && capRampOf(stiff(768, 1)) === 0 && capRampOf(stiff(1024, 0.9)) === 1,
+  `the most ${sayRing(tightly)}; the far side never heard ${sayRing(always)}; all alike ${sayRing(never)}${tightWgsl && wired ? '' : '; capFace no longer weighs its facing by CAP_TIGHT and the ramp as this reads it'}`);
 
 console.log(`${passed}/${passed + failed}`);
 if (failed) console.log(' The blur the edge force reads and capFace\'s bound are one law in two files: change one, change both, then run `npm run pinch`, `npm run cellround` and `npm run filmrate` in the lab.');

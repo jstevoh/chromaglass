@@ -480,9 +480,9 @@ export const CAP_LIMIT = 3;
   heard at bends tighter than the spread: whole up to a widest width of one
   radius, gone at one and a half (CAP_TIGHT, on the pull laid there last
   step). Such a drop is one short edge to this spread, as it always was, and
-  the most any drop comes to is 3.5 (`npm run capbound` 11). What is given
-  up: a held drop of water that small still hears the wall's other side, r
-  2.5 cells and under at 384².
+  the most any drop comes to is 3.6 on glass of the mean gap (`npm run capbound` 11). What is given
+  up: a held drop of water that small hears some of the wall's
+  other side, from r 2.7 cells down at 384², and all of it from 1.8.
 
   And not on the finest grid (capFaces in ../../fluid/passes.ts hands S in
   A.b.z). It goes out with the stiffness over the stretch the deepest glass's
@@ -507,9 +507,9 @@ export const CAP_LIMIT = 3;
   measured on it.
 
   Measured on nine still oil drops (384², R 14.5 cells), each holding a drop
-  of water of r 3.6 set off its middle, by the wall left: how far the water
-  has gone toward it by step 30, before and with this. Wall 10.9 cells, 0.01
-  and 0.00; 8, 0.34 and 0.08; 6, 1.08 and 0.27; 5, gone and 0.98
+  of water of r 3.6, by the wall left: how far the water has gone toward it by
+  step 30 on the mean, before and with this. In the oil's middle, 0.01 and
+  0.00; 8 cells, 0.33 and 0.07; 6, 1.15 and 0.28; 5, gone and 0.98
   (`npm run wallhold`). What is left at five cells and under is the grid's:
   the blur reaches three cells from either side, and the oil in the middle of
   the wall is no longer whole.

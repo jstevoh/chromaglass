@@ -38,8 +38,12 @@ they were. No more textures: the sums are kept as halves in the four there were.
 | --- | --- | --- |
 | Classic's held drops at five seconds, plate 1 | 12 of 18 | 18 of 18 |
 | plate 2 | 9 of 16 | 16 of 16 |
-| a still held drop's drift in half a second, 8 cells of oil left | 0.33 cells | 0.07 |
-| 6 cells left | 1.15 | 0.26 |
+| a still held drop's drift in half a second, 8 cells of oil left | 0.33 cells | 0.07 cells |
+| 6 cells left | 1.15 cells | 0.28 cells |
+
+On the Mac: `classicdish` 13 of 13 (18 of 18 and 16 of 16 held), `wallhold` 5 of 5, `capdome` 8 of 8. Classic at 1024²,
+seed 7, 900 steps: none past the carry, as on main, and the same kind of picture at 0.5, 2, 8 and 15 seconds (about 65
+round drops at the end to main's 73, one toothed mass in the middle on both).
 
 New check `npm run wallhold` (the last two rows; the spread as it was fails it).
 

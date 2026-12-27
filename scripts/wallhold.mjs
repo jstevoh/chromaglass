@@ -21,35 +21,44 @@
  *
  * The plate: nine still drops of oil on 384² with Classic's own liquids and
  * tension, level glass with no weight on it, each R 14.5 cells with a drop
- * of water of r 3.6 set off its middle, three each with 10.9, 8 and 6 cells
- * of oil left between it and the open water, every one toward another side,
- * so no line rests on the grid's own axes. Thirty steps, half a second. Read:
- * how far the water's middle has gone toward the wall, in cells, from the
- * oil's own middle (so a plate that drifts whole reads nought).
+ * of water of r 3.6 in it, three each with 10.9, 8 and 6 cells of oil left
+ * between it and the open water. 10.9 is the water in the oil's very middle,
+ * with no nearer side to walk to: the plate's own nought. The other six are
+ * off it, every one toward another side, so no line rests on the grid's own
+ * axes. Thirty steps, half a second. Read: how far the
+ * water's middle has gone toward the wall, in cells, from the oil's own
+ * middle (so a plate that drifts whole reads nought), and how much of the
+ * water is left.
  *
- *   1. all nine drops of water are still there
- *   2. behind 10.9 cells of oil none has moved: a tenth of a cell at most
- *   3. behind 8 cells the three have gone under 0.2 of a cell toward it, on
- *      the mean
- *   4. behind 6, under 0.6
- *   5. the control, the facing taken out so every edge near is heard again,
- *      fails 3 and 4 both
+ *   1. all nine drops of water are still there, and whole: WHOLE of what
+ *      was laid at the least, so one that drains in its place is not held
+ *   2. the three in the middle have not moved: a tenth of a cell at most,
+ *      so what 3 and 4 read is the wall's doing and not the plate's
+ *   3. behind 8 cells none has gone 0.2 of a cell toward it
+ *   4. behind 6, none has gone 0.6
+ *   5. the control, the facing taken out so every edge near is heard again:
+ *      every drop is still held on a sound plate, and every one of 3 and 4
+ *      is past its bar
  *
- * The bars of 3 and 4 are each about midway. What is left of the drift is
- * the grid's: the oil's blur reaches three cells in from either side, so the
- * middle of a six-cell wall is not whole oil. It goes with the grid and not
- * with the law, and the bars are this grid's.
+ * Every drop is asked and not the mean of three, since the nine sides are
+ * there to find a facing that works on most of them. The bars of 3 and 4 are
+ * each between the worst drop now and the best of the control's. What is left
+ * of the drift is the grid's: the oil's blur reaches three cells in from
+ * either side, so the middle of a six-cell wall is not whole oil. It goes
+ * with the grid and not with the law, and the bars are this grid's.
  *
- * What it does not see: a drop pushed by a flow, and Classic itself, which
- * is `npm run classicdish`.
+ * What it does not see: water off the middle of a bigger drop behind a wall
+ * this thick (R 18: 0.01 to 0.12 of a cell, away from the wall, and as much
+ * with every edge heard, so not the facing's), a drop pushed by a flow, and
+ * Classic itself, which is `npm run classicdish`.
  */
 import { readFileSync } from 'node:fs';
 import { openLab } from './lab.mjs';
 
 let failed = 0;
 const check = (name, ok, detail) => { if (!ok) failed++; console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name} — ${detail}`); };
-const N = 384, R = 14.5, r = 3.6, STEPS = 30, WALLS = [10.9, 8, 6], APART = 46;
-const FAR = 0.1, NEAR = 0.2, THIN = 0.6;
+const N = 384, r = 3.6, STEPS = 30, WALLS = [10.9, 8, 6], R = 14.5, APART = 46;
+const FAR = 0.1, NEAR = 0.2, THIN = 0.6, WHOLE = 0.7;
 // Nine places, each wall three times and each toward its own side.
 const PLACES = Array.from({ length: 9 }, (_, i) => {
   const wall = WALLS[i % 3], off = R - r - wall, turn = 0.4 + i * 0.7;
@@ -104,21 +113,23 @@ function drift(oil, p) {
     body++; bx += x; by += y;
     if (at(x, y) < 0.5) { const w = 1 - at(x, y); water += w; wx += x * w; wy += y * w; }
   }
-  return water ? { held: true, gone: (wx / water - bx / body) * p.ux + (wy / water - by / body) * p.uy - p.off } : { held: false, gone: Infinity };
+  return water ? { held: true, left: water / (Math.PI * r * r), gone: (wx / water - bx / body) * p.ux + (wy / water - by / body) * p.uy - p.off } : { held: false, left: 0, gone: Infinity };
 }
 
 const of = (rows, wall) => rows.filter((q) => q.wall === wall).map((q) => q.gone);
-const mean = (v) => v.reduce((a, b) => a + b, 0) / v.length;
 const say = (v) => v.map((x) => (Number.isFinite(x) ? x.toFixed(2) : 'gone')).join(', ');
 
 const now = await run({ tag: 'wallhold' });
-check('1. every drop of water laid in the oil is still held in it', now.every((q) => q.held), `${now.filter((q) => q.held).length} of ${now.length}`);
+const least = (rows) => Math.min(...rows.map((q) => q.left));
+check(`1. every drop of water laid in the oil is still held in it, ${WHOLE} of its water at the least`, now.every((q) => q.held && q.left >= WHOLE), `${now.filter((q) => q.held).length} of ${now.length}, the least ${least(now).toFixed(2)} of what was laid`);
 const [far, near, thin] = WALLS.map((w) => of(now, w));
-check(`2. behind ${WALLS[0]} cells of oil none has moved, a tenth of a cell at most`, far.every((g) => Math.abs(g) <= FAR), `${say(far)} cells toward the wall`);
-check(`3. behind ${WALLS[1]} cells they have gone under ${NEAR} of a cell toward it, on the mean`, mean(near.map(Math.abs)) < NEAR, `${say(near)}`);
-check(`4. behind ${WALLS[2]} cells, under ${THIN}`, mean(thin.map(Math.abs)) < THIN, `${say(thin)}`);
+check(`2. in the middle of its oil, ${WALLS[0]} cells from every side, none has moved, a tenth of a cell at most`, far.every((g) => Math.abs(g) <= FAR), `${say(far)} cells`);
+check(`3. behind ${WALLS[1]} cells none has gone ${NEAR} of a cell toward it`, near.every((g) => Math.abs(g) < NEAR), say(near));
+check(`4. behind ${WALLS[2]} cells none has gone ${THIN}`, thin.every((g) => Math.abs(g) < THIN), say(thin));
 const was = await run({ plugins: [deaf], tag: 'wallhold-every-edge' });
-const [, wasNear, wasThin] = WALLS.map((w) => of(was, w));
-check('5. the control: with every edge near heard alike, as it was, 3 and 4 both fail', mean(wasNear) >= NEAR && mean(wasThin) >= THIN, `${say(wasNear)} behind ${WALLS[1]}; ${say(wasThin)} behind ${WALLS[2]}`);
+const [wasFar, wasNear, wasThin] = WALLS.map((w) => of(was, w));
+check('5. the control: with every edge near heard alike, as it was, the drops are held yet and every one of 3 and 4 is past its bar',
+  was.every((q) => q.held && q.left >= WHOLE) && wasNear.every((g) => g >= NEAR) && wasThin.every((g) => g >= THIN),
+  `${say(wasFar)} behind ${WALLS[0]}; ${say(wasNear)} behind ${WALLS[1]}; ${say(wasThin)} behind ${WALLS[2]}; the least ${least(was).toFixed(2)} of the water left`);
 console.log(failed ? `wallhold: ${failed} failed` : 'wallhold: 5/5');
 process.exit(failed ? 1 : 0);
