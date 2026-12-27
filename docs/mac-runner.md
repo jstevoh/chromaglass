@@ -345,8 +345,21 @@ would be billed, or would bring a pull request here while the repository is publ
 
 What was measured on the MacBook Pro on 2026-12-26, beside its other work and at the light
 runners' priority: `npm ci` 2.4 s, the site built for both channels in 12.9 s, and a
-documents-only pull request's checks in 1 min 33 s with 3.0 GB at the most. A publish from
-macOS had not been tried.
+documents-only pull request's checks in 1 min 33 s with 3.0 GB at the most. A publish by a
+light runner there, the same afternoon: 4 min 17 s, 2 min 54 s of it a first upload of
+npm's files that later runs skip; both channels verified, the key's file gone after.
+
+How many a Mac needs (50h-28), from a pull request's 179 checks run side by side there:
+
+| copies at once | each takes | cores used, of 18 | memory |
+|---|---|---|---|
+| 1 | 4 min 55 s | 0.7 | 2.9 GB |
+| 2 | 5 min 47 s | 1.2 | 5.0 GB |
+| 4 | 7 min 11 s | 2.1 | 10.6 GB |
+
+Two light runners do about twenty of these an hour, beside that Mac's drawing runner. A
+third would be the Mac's fourth runner, and needs `scripts/ports.mjs`'s blocks made
+narrower first (50h-29). The other Macs need none.
 
 ## For a show, or anything else that wants the GPU
 
