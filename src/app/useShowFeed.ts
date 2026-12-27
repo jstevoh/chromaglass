@@ -13,6 +13,7 @@ import type { TempoSource } from '../lib/tempo';
 import { SOUND_OUT, loadOscOut, oscOutTarget, saveOscOut, type OscOutLabel } from '../lib/oscOut';
 import { publishOscOut, setOscOutDoor } from './outputsNow';
 import { addonsRunning, subscribeAddons } from './addonsNow';
+import { useDevices } from '../lib/devices';
 
 type OscOutState = Extract<RemoteMessage, { type: 'osc-out' }>;
 
@@ -113,14 +114,16 @@ export function useShowFeed({ connected, relaySendRef, wallRef, blackoutRef, hea
   }, [relaySendRef]);
 
   /*
-    The beat, out at once while OSC out is on: the frame the plate presses on
-    its kick, not the next twentieth-of-a-second report, which would put a
-    VJ app's strobe up to 50 ms behind the plate's own beat. One read of a
-    counter a frame (`kicks`, the visualizer's own count), and nothing at all
-    while OSC out is off and no add-on is on (PLAN 61c-1).
+    The beat, out at once while OSC out is on, an add-on is running, or a
+    gadget is connected: the frame the plate presses on its kick, not the next
+    twentieth-of-a-second report, which would put a VJ app's strobe or a lamp's
+    flash up to 50 ms behind the plate's own beat. One read of a counter a
+    frame (`kicks`, the visualizer's own count), and nothing at all while none
+    of the three listens (PLAN 61a-3, 61a-4, 61c-1).
   */
   const addons = useSyncExternalStore(subscribeAddons, addonsRunning) > 0;
-  const sending = connected && (addons || (!!oscOut?.on && oscOut.pro));
+  const gadgetConnected = useDevices()?.devices.some((d) => d.connected) ?? false;
+  const sending = connected && (addons || gadgetConnected || (!!oscOut?.on && oscOut.pro));
   motionWantedRef.current = sending;
   useEffect(() => {
     if (!sending) return;

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Sheet, LIT, SwitchPill, Toggle } from './ui';
 import { SlideMount, presetSwatch } from './ui/Playful';
 import { Play, Pause, Square, SkipBack, SkipForward, Plus, Trash2, Copy, ChevronUp, ChevronDown, Clapperboard, Download, FolderOpen } from 'lucide-react';
@@ -76,6 +76,16 @@ export const SequencerPanel: React.FC<SequencerPanelProps> = ({
   const [fileError, setFileError] = useState<string | null>(null);
   const [fileCredits, setFileCredits] = useState<MadeCreditEntry[]>([]);
   const [fileWarnings, setFileWarnings] = useState<string[]>([]);
+  const fileNoteRef = useRef<HTMLUListElement>(null);
+  /*
+    The note stands under the list of stages, beside the button that was
+    pressed, and the sequence just loaded has redrawn that list above it. With
+    twelve stages the note was pushed off the bottom of the sheet, on the desk
+    and the phone alike, so the file looked as if it had loaded whole. It is
+    brought back into view once, as it appears, and by no more than it takes
+    (PLAN 61b-7b).
+  */
+  useEffect(() => { if (fileWarnings.length) fileNoteRef.current?.scrollIntoView({ block: 'nearest' }); }, [fileWarnings]);
   const [editIndex, setEditIndex] = useState<number | null>(null);
   const isRunningThis = status.sequenceId === selected?.id;
   const editable = selected && !selected.builtIn;
@@ -102,7 +112,7 @@ export const SequencerPanel: React.FC<SequencerPanelProps> = ({
     }
   };
   const warningsNote = (space: string) => fileWarnings.length > 0 && (
-    <ul className={`${space} list-disc pl-4 text-[12px] leading-relaxed text-muted`} data-testid="seq-file-note">
+    <ul ref={fileNoteRef} className={`${space} list-disc pl-4 text-[12px] leading-relaxed text-muted`} data-testid="seq-file-note">
       {fileWarnings.slice(0, 8).map((line, i) => <li key={i}>{line}</li>)}
       {fileWarnings.length > 8 && (
         <li>{fileWarnings.slice(8).some(l => l.startsWith('and ')) ? 'and more like these' : `and ${fileWarnings.length - 8} more`}</li>

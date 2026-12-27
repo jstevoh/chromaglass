@@ -37,6 +37,8 @@ export interface ProjectorBankProps {
   onSetting: (patch: Partial<VisualizerSettings>) => void;
   touch?: boolean;
   chips?: (key: keyof VisualizerSettings) => ReactNode;
+  /** Grey and switch off every control when the remote has no live show. */
+  disabled?: boolean;
   testId?: string;
 }
 
@@ -47,7 +49,7 @@ const valueOf = (s: VisualizerSettings, k: BankKey): number => {
   return typeof v === 'number' && Number.isFinite(v) ? v : DEFAULT_SETTINGS[k] as number;
 };
 
-export function ProjectorBank({ settings, onSetting, touch = false, chips, testId = 'bank' }: ProjectorBankProps) {
+export function ProjectorBank({ settings, onSetting, touch = false, chips, disabled = false, testId = 'bank' }: ProjectorBankProps) {
   // The plate's own question (lib/projectorBank.ts), on the look's Lamp Ground: a film in the lamp raises the plate's, which the panel cannot see.
   const two = bankHasTwo(settings, Math.round(settings.layerCount ?? 1), settings.renderStyle === 'photo' ? 0 : settings.lampGround ?? 0);
   const decksOn = two && valueOf(settings, 'projDeck') > 0.5;
@@ -61,7 +63,7 @@ export function ProjectorBank({ settings, onSetting, touch = false, chips, testI
           <Slider label={label} value={v} min={spec.min} max={spec.max} step={0.01}
             display={readSetting(k, v, spec.min, spec.max)}
             onChange={n => onSetting({ [k]: n })}
-            midiKey={`setting:${k}`} touch={touch} testId={`${testId}-${k}`} resetTo={DEFAULT_SETTINGS[k] as number} />
+            midiKey={`setting:${k}`} touch={touch} disabled={disabled} testId={`${testId}-${k}`} resetTo={DEFAULT_SETTINGS[k] as number} />
         </div>
         {chips && <div className="pt-0.5">{chips(k)}</div>}
       </div>
@@ -70,10 +72,10 @@ export function ProjectorBank({ settings, onSetting, touch = false, chips, testI
   const toggle = (k: 'projShutterA' | 'projShutterB' | 'projDeck', title: string, on: string, off: string) => {
     const lit = valueOf(settings, k) > 0.5;
     return (
-      <button type="button" aria-pressed={lit} onClick={() => onSetting({ [k]: lit ? 0 : 1 })}
+      <button type="button" aria-pressed={lit} disabled={disabled} onClick={() => onSetting({ [k]: lit ? 0 : 1 })}
         title={title} data-testid={`${testId}-${k}`}
-        className={`mt-4 shrink-0 rounded-md border px-2 text-[12px] font-medium transition-colors ${touch ? 'h-12 min-w-[64px]' : 'h-7 min-w-[52px]'} ${
-          lit ? LIT : 'border-border text-text-2 hover:bg-hover'
+        className={`mt-4 shrink-0 rounded-md border px-2 text-[12px] font-medium transition-colors disabled:opacity-65 ${touch ? 'h-12 min-w-[64px]' : 'h-7 min-w-[52px]'} ${
+          lit ? LIT : 'border-border text-text-2 enabled:hover:bg-hover'
         }`}>
         {lit ? on : off}
       </button>
