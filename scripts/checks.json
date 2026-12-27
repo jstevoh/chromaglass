@@ -208,13 +208,14 @@
     {
       "name": "What a maker is given, and whose name is on a shared file",
       "shard": "logic",
-      "run": "npm run kit -- --only=dials,byline,made,lock,page --owed=byline,made,lock,page",
+      "run": "npm run kit -- --only=dials,byline,made,lock,page --owed=page",
       "why": [
         "PLAN 61a-1 (scripts/kit.mjs, docs/link.md): the kit an outside builder starts",
         "from, held to the contract before it is built: the list of dials (dials), the",
         "made block and the lock in the five kinds of shared file (byline, made, lock)",
-        "and the page to paste (page). Held today: the dials, and a shared file with no",
-        "maker on it opens and saves as the same file, byte for byte. The two parts that",
+        "and the page to paste (page). Held today: the dials, the made block and the lock",
+        "(61b-3), and a shared file with no maker on it opens and saves as the same file,",
+        "byte for byte. Owed: the page (page). The two parts that",
         "open a page in Chromium are the next entry, since this shard has no browser."
       ]
     },
@@ -4671,7 +4672,7 @@
     {
       "name": "The rest of a bubble's air, owed until its builds",
       "shard": "lab8",
-      "run": "npm run bubbleair -- --owed=species,press",
+      "run": "npm run bubbleair -- --owed=press",
       "minutes": 6.1,
       "why": [
         "Written before the builds (PLAN.md 15g-8c, 15g-8e, 15g-8f, 15g-8g;",
@@ -10480,7 +10481,7 @@
     {
       "name": "The back plate's dye shows through a bubble in the front one",
       "shard": "lab52",
-      "run": "npm run bubbleback -- --owed=stack,close",
+      "run": "npm run bubbleback",
       "minutes": 1,
       "timeout": 10,
       "why": [
@@ -10536,6 +10537,22 @@
         "before, 0.60 to 0.64 traced, 0.47 to 0.63 now), the liquid beside each within 0.08, and all",
         "that the bubbles hide must be their own area. With both dials at 0 no byte moves.",
         "About 75 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "The rim of a small bubble shows the dye round it, not a ring of colored confetti",
+      "shard": "lab53",
+      "run": "npm run bubblewindow",
+      "minutes": 3,
+      "timeout": 12,
+      "why": [
+        "PLAN 38h-16db (scripts/bubblewindow.mjs). The outer quarter of a bubble narrower than the",
+        "gap read the dye 7 to hundreds of radii away, a different place for every pixel, so small",
+        "bubbles wore a ring of pixels in unrelated colors. Over smooth dye, eight balls in water and in",
+        "oil: from one pixel to the next round the rim the color changes 5 to 15 levels, 0.96 to 1.2 of what the",
+        "bare dye changes over the same stretch (at most 1.7), where the old line, drawn again here, changes",
+        "24 to 62. No line lands past the last one that Snell's law lets out of the dish, and the window",
+        "inside it is the same to the byte. About 2 minutes on SwiftShader."
       ]
     },
     {

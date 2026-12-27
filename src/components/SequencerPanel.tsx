@@ -8,6 +8,9 @@ import { ShowSequence, ShowStage, SequencerStatus, StageAdvance, stageId, duplic
 import type { SectionKind } from '../lib/songShows';
 import { songLabel, type SongRef } from '../lib/songRef';
 import { PIN_RANGE, onStep } from '../lib/deskPins';
+import { madeHasVisible } from '../lib/strangerFile';
+import type { UserPreset } from '../lib/userPresets';
+import { MadeCredit, MadeCredits, type MadeCreditEntry } from './MadeFields';
 
 /**
  * The show sequencer: a script for how the plate evolves over a song or a
@@ -34,7 +37,7 @@ interface SequencerPanelProps {
   presets?: Preset[];
   /** Save a sequence as a file / load one from a file. */
   onExport?: (seq: ShowSequence) => void;
-  onImportFile?: (file: File) => Promise<string[] | void>;
+  onImportFile?: (file: File) => Promise<{ sequence: ShowSequence; presets: UserPreset[]; warnings?: string[] } | string[] | void>;
   /** The song playing now, and how to make a sequence for it. */
   currentSong?: SongRef | null;
   onBindSong?: (seq: ShowSequence, song: SongRef | null) => void;
@@ -71,6 +74,7 @@ export const SequencerPanel: React.FC<SequencerPanelProps> = ({
   const selected = useMemo(() => sequences.find(q => q.id === selectedId) ?? sequences[0], [sequences, selectedId]);
   const fileRef = useRef<HTMLInputElement>(null);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [fileCredits, setFileCredits] = useState<MadeCreditEntry[]>([]);
   const [fileWarnings, setFileWarnings] = useState<string[]>([]);
   const fileNoteRef = useRef<HTMLUListElement>(null);
   /*
@@ -91,9 +95,18 @@ export const SequencerPanel: React.FC<SequencerPanelProps> = ({
     if (!onImportFile) return;
     try {
       setFileError(null);
+      setFileCredits([]);
       setFileWarnings([]);
-      const warnings = await onImportFile(file);
-      setFileWarnings(warnings ?? []);
+      const parsed = await onImportFile(file);
+      if (Array.isArray(parsed)) {
+        setFileWarnings(parsed);
+      } else if (parsed) {
+        setFileWarnings(parsed.warnings ?? []);
+        const credits: MadeCreditEntry[] = [];
+        if (parsed.sequence.made && madeHasVisible(parsed.sequence.made)) credits.push({ label: parsed.sequence.name, made: parsed.sequence.made });
+        for (const p of parsed.presets) if (p.made && madeHasVisible(p.made)) credits.push({ label: p.name, made: p.made });
+        setFileCredits(credits);
+      }
     } catch (err) {
       setFileError(err instanceof Error ? err.message : 'Could not read that file');
     }
@@ -192,14 +205,15 @@ export const SequencerPanel: React.FC<SequencerPanelProps> = ({
             accept=".json,application/json"
             className="hidden"
             data-testid="seq-file-input"
-            onChange={async (e) => {
+            onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = '';
-              if (f) await handleImportFile(f);
+              if (f) void handleImportFile(f);
             }}
           />
           {fileError && <p className="mt-2 text-[12px] text-red-300">{fileError}</p>}
           {warningsNote('mt-2')}
+          {fileCredits.length > 0 && <MadeCredits entries={fileCredits} className="mt-2 text-left" testId="seq-file-credits" />}
         </div>
       ) : (
       <>
@@ -210,6 +224,9 @@ export const SequencerPanel: React.FC<SequencerPanelProps> = ({
         </select>
       </Field>
       {selected.description && <p className="text-[12px] leading-relaxed text-muted mb-4">{selected.description}</p>}
+      {selected.made && madeHasVisible(selected.made) && (
+        <MadeCredit made={selected.made} className="mb-4" testId="seq-made" />
+      )}
       {selected.song && (
         <p className="text-[12px] leading-relaxed text-white/70 mb-4" data-testid="seq-song">
           ♪ Made for <span className="text-white/90">{songLabel(selected.song)}</span>: starts when that song is identified, at the right point in it, and stops when it ends.
@@ -294,15 +311,16 @@ export const SequencerPanel: React.FC<SequencerPanelProps> = ({
           accept=".json,application/json"
           className="hidden"
           data-testid="seq-file-input"
-          onChange={async (e) => {
+          onChange={(e) => {
             const f = e.target.files?.[0];
             e.target.value = '';
-            if (f) await handleImportFile(f);
+            if (f) void handleImportFile(f);
           }}
         />
       </div>
       {fileError && <p className="text-[12px] text-red-300 mb-3">{fileError}</p>}
       {warningsNote('mb-3')}
+      {fileCredits.length > 0 && <MadeCredits entries={fileCredits} className="mb-3" testId="seq-file-credits" />}
 
       {/* Sequence actions */}
       <div className="flex gap-2 mb-3">

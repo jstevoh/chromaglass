@@ -169,24 +169,122 @@ export function openFile(text: string, notJson: (reason: string) => string, most
     for (const v of level) if (v !== null && typeof v === 'object') for (const x of Object.values(v)) if (x !== null && typeof x === 'object') next.push(x);
     level = next;
   }
+  refuseLock(raw);
   return raw;
 }
 const TOO_DEEP = 'That file is nested too deep to be one of ChromaGlass\'s.';
 
 /**
- * The `made` block (who made it and on what terms) of a look or a sequence a
- * set list carries, or of a look a song show does. It is kept beside its look
- * as it was written when it is a small block of plain text, and left off when
- * it is anything else: those two kinds of file carried it through before their
- * looks were read here, and a maker's name must not be lost by the reading.
- * The five readers' own reading of the block, and the refusal of a lock, is
- * PLAN 61b-3's, which takes this function's place.
+ * Who made a shared look, sequence, set list, liquid or song show (docs/link.md,
+ * PLAN 61e-2 / 61b-3). Held as its own block so it never collides with a look's,
+ * set list's or liquid's own `id` or `version`. Every field is optional plain text;
+ * `by` is only ever what a person typed, never filled from an account.
  */
-const MADE_FIELDS = 8, MADE_LETTERS = 6000;
-export function madeAsWritten(carried: unknown): { made?: Record<string, string> } {
-  const made = (carried as { made?: unknown } | null | undefined)?.made;
-  if (!made || typeof made !== 'object' || Array.isArray(made)) return {};
-  const parts = Object.entries(made);
-  const plain = parts.length <= MADE_FIELDS && parts.flat().every((v) => typeof v === 'string' && prose(v, MADE_LETTERS) === v);
-  return plain && parts.flat().join('').length <= MADE_LETTERS ? { made: made as Record<string, string> } : {};
+export interface Made {
+  id?: string;
+  version?: string;
+  by?: string;
+  about?: string;
+  terms?: string;
+  maker?: string;
+}
+
+export const MADE_CUT = { by: 80, about: 400, terms: 4000 } as const;
+export const MADE_DROP = { id: 80, version: 20, maker: 500 } as const;
+export const LOCKED_FILE = 'this file is locked, and this ChromaGlass cannot open locked files';
+const MADE_ID_RE = /^[a-z0-9.-]+$/;
+
+/**
+ * Refuse any parsed file that carries a `lock` key anywhere inside it (on the
+ * file itself, on a carried look or sequence, or on a bare liquid). No lock is
+ * defined yet, so whatever the value (`null` and `false` included) the whole
+ * file is refused rather than opened without its lock.
+ */
+export function refuseLock(raw: unknown): void {
+  const stack: unknown[] = [raw];
+  while (stack.length) {
+    const v = stack.pop();
+    if (!v || typeof v !== 'object') continue;
+    if (!Array.isArray(v) && Object.hasOwn(v, 'lock')) throw new Error(LOCKED_FILE);
+    for (const x of Object.values(v)) if (x && typeof x === 'object') stack.push(x);
+  }
+}
+
+/**
+ * Read a `made` block by the contract's rules (docs/link.md): `by`, `about`
+ * and `terms` are cut to length; `id`, `version` and `maker` are dropped past
+ * their lengths (part of one names something else); non-strings, an `id` with
+ * disallowed letters, and unknown fields are dropped. Returns undefined when
+ * nothing remains, so an empty or invalid block is never written back out.
+ */
+export function readMade(v: unknown): Made | undefined {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+  const o = v as Record<string, unknown>;
+  const out: Made = {};
+  if (Object.hasOwn(o, 'id') && typeof o.id === 'string' && o.id.length > 0 && o.id.length <= MADE_DROP.id && MADE_ID_RE.test(o.id)) {
+    out.id = o.id;
+  }
+  if (Object.hasOwn(o, 'version') && typeof o.version === 'string' && o.version.length > 0 && o.version.length <= MADE_DROP.version && words(o.version, MADE_DROP.version) === o.version) {
+    out.version = o.version;
+  }
+  if (Object.hasOwn(o, 'by')) {
+    const by = words(o.by, MADE_CUT.by);
+    if (by) out.by = by;
+  }
+  if (Object.hasOwn(o, 'about')) {
+    const about = prose(o.about, MADE_CUT.about);
+    if (about?.trim()) out.about = about;
+  }
+  if (Object.hasOwn(o, 'terms')) {
+    const terms = prose(o.terms, MADE_CUT.terms);
+    if (terms?.trim()) out.terms = terms;
+  }
+  if (Object.hasOwn(o, 'maker') && typeof o.maker === 'string' && o.maker.length > 0 && o.maker.length <= MADE_DROP.maker && words(o.maker, MADE_DROP.maker) === o.maker) {
+    out.maker = o.maker;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** Whether a `made` block carries any of the three fields shown to a person. */
+export const madeHasVisible = (m: Made | undefined): boolean => !!(m?.by || m?.about || m?.terms);
+
+/**
+ * Combine the maker's typed `by`, `about` and `terms` with an existing block,
+ * keeping `id`, `version` and `maker` untouched.
+ */
+export function madeFromInput(input: { by?: string; about?: string; terms?: string }, base?: Made): Made | undefined {
+  const kept = readMade(base);
+  return readMade({
+    ...(kept?.id !== undefined ? { id: kept.id } : {}),
+    ...(kept?.version !== undefined ? { version: kept.version } : {}),
+    ...(input.by !== undefined ? { by: input.by } : {}),
+    ...(input.about !== undefined ? { about: input.about } : {}),
+    ...(input.terms !== undefined ? { terms: input.terms } : {}),
+    ...(kept?.maker !== undefined ? { maker: kept.maker } : {}),
+  });
+}
+
+/** Attach a cleaned `made` block to a copy of `item`, or omit the key entirely when undefined so plain files stay byte-for-byte identical. */
+export function withMade<T extends { made?: Made }>(item: T, made: Made | undefined): T {
+  const clean = readMade(made);
+  if (!clean) {
+    if (!Object.hasOwn(item, 'made')) return item;
+    const { made: _m, ...rest } = item;
+    void _m;
+    return rest as T;
+  }
+  return { ...item, made: clean };
+}
+
+/**
+ * What was typed when several things are saved to one file, put on one of them.
+ * Only a thing that says nothing about its maker takes it. A shelf holds liquids
+ * from other people beside your own, and "Save all" asks one question for the
+ * lot: a name written over a block that is already there would send somebody
+ * else's liquid out as yours, still carrying their id, their key and their terms.
+ * A block with no name in it is left alone too, since its id or its key says
+ * that it is somebody's.
+ */
+export function patchMade<T extends { made?: Made }>(item: T, draft: { by: string; about: string; terms: string }): T {
+  return readMade(item.made) ? item : withMade(item, madeFromInput(draft));
 }
