@@ -210,6 +210,17 @@ export async function standRows(browser, ports) {
     open.push(evil, home);
     const [e, h] = [await evil.open(), await home.open()];
     rows.push(["another site's page is turned away at the door, a page from localhost is not", !e && evil.status === 403 && h === true, `${evil.status ?? 'let in'} and ${h ? 'let in' : home.closed}`]);
+    // The most used Arduino WebSocket library sends this by itself, and the board
+    // sees only a link that never opens (61a-9's cold build). So the page warns of
+    // it, the stand-in must refuse it as the show does, or a sketch would pass here
+    // and fail there, and it says so where the maker is looking.
+    const board = gadget(ports[0], { origin: 'file://' });
+    open.push(board);
+    const boardIn = await board.open();
+    const tells = () => /Origin: "file:\/\/".*setExtraHeaders/.test(a.said());
+    for (let i = 0; i < 40 && !tells(); i++) await sleep(50);
+    const told = tells();
+    rows.push(["a board whose library sends Origin: file:// is turned away, and the stand-in says why", !boardIn && board.status === 403 && told, `${board.status ?? 'let in'}, and ${told ? 'it says what to do' : `it says only: ${a.said().split('\n').at(-1)}`}`]);
 
     /*
       A stand-in is shared by a table of people and their first sketches, so one
