@@ -325,7 +325,7 @@ fn airHere(fuv: vec2f, looks: vec4f, airC: vec4f, spx: f32, dropCam: f32) -> Air
   out to where the grid's hole ends (COLUMN_HOLE texels past the rim). Only inside the rim: taking the reads outside it
   radially out too drew streaks between two bubbles a few cells apart
   (38h-16's tried list), and outside the rim the liquid really is the
-  whole gap. The rim itself stays the one-pixel edge airHere draws.
+  whole gap, which the pack hands the plate whole (wgsl/airFill.ts). The rim itself stays the one-pixel edge airHere draws.
 
   A ball narrower than the gap (38h-16b, shipped for the projector
   2026-12-22 after the owner's report that small bubbles "white/black out"
@@ -344,58 +344,27 @@ fn airHere(fuv: vec2f, looks: vec4f, airC: vec4f, spx: f32, dropCam: f32) -> Air
   liquid that is really there, a ball's share too, not the field's hole.
 */
 /*
-  Where a pixel outside the rim, on the grid's hole, reads the liquid (PLAN
-  38h-19g). What was reported: the owner's Metal film of 2026-12-11 (Oil &
-  Water, a straw pocket blown into an oil drop's side) had dark radial
-  streaks round the pocket, out to about a third of its radius, and a jagged
-  dark blob on one side. Until this, every pixel between the rim and
-  COLUMN_HOLE texels past it read the same point, the one at rim + hole on
-  its own ray: across those three texels the colour was constant along each
-  ray, so whatever varied round that ring was drawn as spokes. On a plain
-  pool nothing varies there and nothing showed. Beside an oil body the ring
-  crosses the oil's edge, the dark line where the oil lens bends the lamp's
-  light away, and the jagged grid-scale wander of that edge was smeared
-  into wedges a hole deep. In the lab (a pocket of 6 cells pressed into an
-  oil body of 10 on Oil & Water's plate) the oil's dark edge ran into the rim
-  as a straight radial cut instead of curving round it.
-
-  What is really there: the liquid, whole up to the meniscus; the grid has
-  only its hole. Its best stand-in is the liquid just past the hole, laid in
-  without collapsing the band onto one ring. The band cannot be widened to
-  make room (tried: pressing the band out to two holes read the band beyond
-  it evenly, but the air field names a bubble only about a hole past its
-  rim, so the read stopped on the field's square skirt and drew square
-  steps in the oil's edge). So the band is the liquid past it mirrored in
-  the hole's edge: a pixel d inside that edge reads d outside it. At the
-  edge it reads itself (no seam), at the rim two holes out (past the hole,
-  so the halo stays gone), and each radius reads its own radius, so a line
-  that crosses the band keeps crossing it, bent at the edge, instead of
-  turning into a spoke.
+  Outside the rim the liquid is read where it stands (PLAN 38h-16ck). Until
+  then every pixel from the rim to three texels past it read further out on
+  its own ray, first all at one point (streaks, 38h-19g), then mirrored in the
+  band's outer edge: the grid's hole ran past the rim, and read in place it
+  was a dark ring. Beside a drop's edge both painted the far side's colour by
+  the bubble, a patch of 17 to 38 square cells beside one of 2.5 cells radius.
+  The hole is now filled before the plate reads it (wgsl/airFill.ts), so there
+  is nothing to read past, and an edge runs on to the bubble's rim.
 */
-fn pastHole(r: f32, rim: f32, hole: f32) -> f32 {
-  return rim + hole + clamp(rim + hole - r, 0.0, hole);
-}
 
 /*
   How much of a hole a bubble of radius R (uv) leaves in the grid, 0 to 1,
-  so how much of the reach below it needs (PLAN 38h-16cj).
+  so how far in from past it the reads under the bubble must stand (PLAN
+  38h-16cj). Only pixels inside the rim use it now: outside it the hole is
+  filled (38h-16ck).
 
-  What was reported: films of Fizz 0.5 and 1, small bright blocky smears in
-  white, pink or orange beside the smallest bubbles, mostly by a drop's edge.
-  The reach was a fixed three texels, so the mirrored read (pastHole) took the
-  colour at a bubble's rim from six texels past it whatever the bubble's size.
-  Round a bubble of 8 cells that is the same liquid. Fizz lays bubbles under
-  one cell, and six texels from one of those is often another drop: its
-  colour was painted beside the bubble, a patch many times the bubble's area.
-
-  What the hole really is, measured in the lab with no band at all, five bubbles
+  What the hole really is, measured in the lab with no band and no fill, five bubbles
   each in its own oil body: the air is averaged over a texel, so a bubble of
   0.7 cells leaves a ring of 5 levels past its rim, under what the eye finds.
   1.0 leaves 21, 1.2 leaves 28, 1.6 leaves 36 and 2.5 leaves 60. So nothing up
-  to 0.7 cells, the whole reach from 1.2, and a straight line between: every
-  ring is then under 5 levels. A line from 0.8 to 1.6 left 14 round the bubble
-  of 1.2. The liquid beside a smaller bubble is on the grid already, and is
-  read where it stands.
+  to 0.7 cells, the whole reach from 1.2, and a straight line between.
 */
 const HOLE_NONE: f32 = 0.7;
 const HOLE_WHOLE: f32 = 1.2;
@@ -420,30 +389,9 @@ fn bubbleColumn(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
   let off = fuv - h.centre;
   let r = length(off);
   let texel = 1.0 / f32(textureDimensions(air0).x);
-  let hole = COLUMN_HOLE * texel * holeShare(h.geo.z);
-  let reach = h.rim + hole;
-  if (r >= reach) { return none; }
-  let at = h.centre + off / max(r, 1e-6) * pastHole(r, h.rim, hole);
-  /*
-    Outside the rim, across the hole's ramp (PLAN 38h-18, 38h-9): the liquid
-    there is the liquid, whole up to the meniscus, and what the grid has is
-    its hole's edge, thinned dye a texel or two past the rim with a facet per
-    texel. In the lab with the bubble drawn off, that ramp was a pale glowing
-    ring round a polygon; on the lamp ground in the closeup it read 119
-    against the liquid's 105 just past an 18-cell bubble's contact (measured
-    2026-11-01). So it is read radially out past the hole in both views
-    (projector and closeup alike), at full depth, as the relief is
-    (bubbleRelief), and like the relief not where that point lies by another
-    bubble, eased back over a texel past the other's reach so no line runs
-    between the two.
-  */
-  if (r >= h.rim) {
-    let o = airHere(at, textureGather(3, air0, samp, at), textureSampleLevel(air0, samp, at, 0.0), spx, 0.0);
-    if (o.rim <= 0.0 || distance(o.centre, h.centre) <= 1e-6) { return vec3f(at, 1.0); }
-    // The other bubble's own hole, by its own size.
-    let keep = clamp((distance(at, o.centre) - o.rim) / texel - COLUMN_HOLE * holeShare(o.geo.z), 0.0, 1.0);
-    return vec3f(mix(fuv, at, keep), 1.0);
-  }
+  // Outside the rim the liquid is read where it stands: the pack has given it back what the air took (wgsl/airFill.ts).
+  if (r >= h.rim) { return none; }
+  let reach = h.rim + COLUMN_HOLE * texel * holeShare(h.geo.z);
   /*
     Inside the rim the projector no longer reads this decode (38h-18: its
     bubble is the meniscus traced, wgsl/bubbleOptics.ts); only the closeup's
@@ -488,9 +436,9 @@ fn bubbleColumn(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
   What is really there: the liquid round the bubble, whole up to the rim,
   then the meniscus, whose bend of the light the plate already draws from
   the disc (meniscusBend, darkLight, the rim airHere draws a pixel wide).
-  So inside the rim, and across the hole's ramp outside it, the liquid's
-  relief is the liquid's past the hole: read radially out to RELIEF_HOLE
-  texels past the rim, as the colour's column reads (COLUMN_HOLE). The
+  So inside the rim the liquid's relief is the liquid's past the hole: read
+  radially out to RELIEF_HOLE texels past the rim, as the colour's column
+  reads (COLUMN_HOLE). Outside it, where it stands (38h-16ck). The
   meniscus's own bend is not lost: it is the bubble's, drawn once.
 
   Two bubbles closer than the reach: the read radially out from one lands
@@ -514,8 +462,8 @@ fn bubbleRelief(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
   let r = length(off);
   let texel = 1.0 / f32(textureDimensions(air0).x);
   let hole = RELIEF_HOLE * texel * holeShare(h.geo.z);
-  if (r >= h.rim + hole) { return none; }
-  let at = h.centre + off / max(r, 1e-6) * select(h.rim + hole, pastHole(r, h.rim, hole), r >= h.rim);
+  if (r >= h.rim) { return none; }
+  let at = h.centre + off / max(r, 1e-6) * (h.rim + hole);
   // The point read lies by another bubble: no relief from the grid there, eased over a texel so no hard line runs between the two.
   let o = airHere(at, textureGather(3, air0, samp, at), textureSampleLevel(air0, samp, at, 0.0), spx, 0.0);
   if (o.rim <= 0.0 || distance(o.centre, h.centre) <= 1e-6) { return vec3f(at, 1.0); }

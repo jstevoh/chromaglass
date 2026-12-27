@@ -1819,6 +1819,19 @@
       ]
     },
     {
+      "name": "A stranger's MIDI map, lens file and backup have an end",
+      "shard": "logic",
+      "run": "npm run strangerrest -- --owed=doors,counts,text,targets,lens,backup",
+      "why": [
+        "PLAN 61b-6 (scripts/strangerrest.mjs): the three files strangerfile does not open. A",
+        "size asked before the file is read (doors), how many controls and how deep (counts),",
+        "names and ids that end (text), controls that do something the app has (targets), a lens",
+        "file's complaints that end (lens) and a backup's question in a few lines (backup). Held",
+        "throughout: every factory map and a map with every kind of target come through whole,",
+        "a lens file reads as written, and a backup of two hundred songs still opens. 1 s."
+      ]
+    },
+    {
       "name": "The set list file",
       "shard": "logic",
       "run": "npm run setlist",
@@ -3193,8 +3206,8 @@
         "into an oil drop's side): dark radial streaks round the pocket (PLAN",
         "38h-19g, scripts/bubblespoke.mjs). The plate filled the band between the",
         "rim and the grid's hole's edge with one point a ray, so the oil's dark",
-        "edge there was drawn as spokes; pastHole now mirrors the liquid past the",
-        "edge into the band. On Oil & Water, a pocket grown into an oil body's",
+        "edge there was drawn as spokes; the hole is now filled as the fields are",
+        "packed (wgsl/airFill.ts). On Oil & Water, a pocket grown into an oil body's",
         "side: the band's spread along the rays where the ring varies, and no",
         "halo, on the shader and on two labs (read at the edge, read in place),",
         "each of which must draw what was there. One small plate, three labs,",
@@ -3209,17 +3222,15 @@
       "run": "npm run bubblebeside",
       "minutes": 8,
       "why": [
-        "The films of Fizz at 0.5 and 1 of 2026-12-26 (PLAN 38h-16cj,",
-        "scripts/bubblebeside.mjs): small bright blocky smears in white, pink or",
-        "orange beside the smallest bubbles. The band pastHole fills outside a",
-        "rim was three texels wide whatever the bubble, so a bubble too small to",
-        "leave a hole in the grid painted the drop up to six texels away beside",
-        "itself. Eighteen bubbles of 0.5, 0.7 and 1 cell along an oil body's edge:",
-        "under a cell the band must add nothing beside any of them, at one cell it",
-        "smears at most 0.6 of what it did (a cut, not a cure), and bubbles from",
-        "0.7 to 2.5 cells in one body must show no ring. Two labs must each fail",
-        "a line: the whole band for every bubble, and no band. It does not cover",
-        "bubbles of 1.2 cells and up by a colour edge, which still smear.",
+        "The films of Fizz at 0.5 and 1 of 2026-12-26 (PLAN 38h-16cj, 38h-16ck,",
+        "scripts/bubblebeside.mjs): bright blocky smears in white, pink or orange",
+        "beside bubbles. The band outside a rim was filled from the liquid up to",
+        "six texels away, often another drop's. The hole is now filled as the",
+        "fields are packed (wgsl/airFill.ts) and the band is gone. Bubbles of 0.5",
+        "to 2.5 cells along an oil body's edge: under a cell nothing is added, and",
+        "from 1.2 up at most a tenth of what the band smeared, and half its error",
+        "against the same plate with no bubble; in one body none shows a ring. Two",
+        "labs must each fail a line: the band back, and no fill.",
         "In lab52, the lightest of the labs."
       ]
     },
@@ -5908,6 +5919,20 @@
       ]
     },
     {
+      "name": "Songs lost in the move to the new Mac app are said on the screen",
+      "shard": "browser2",
+      "run": "node scripts/handovertold.mjs --owed=told,prints",
+      "timeout": 5,
+      "why": [
+        "PLAN 54n-2i (scripts/handovertold.mjs): the built page started as the native app's",
+        "first start, with a kit handed over and two songs of five refused, at the write and at",
+        "the commit. The screen must give the right number (told) and say when only what was",
+        "learnt by ear was lost (prints); today only the console hears it. Held throughout: the",
+        "show comes across, a whole kit is not talked about, nor is a start with none. Reads the",
+        "dist/ the phone step built; no GPU, 12 s."
+      ]
+    },
+    {
       "name": "A recorded take has a length, in Chromium",
       "shard": "browser2",
       "run": "npm run takeduration -- --browser",
@@ -8072,6 +8097,38 @@
       ]
     },
     {
+      "name": "Lava Pop's crowd of drops is still a crowd after three minutes",
+      "shard": "plate",
+      "run": "npm run crowdlife",
+      "timeout": 30,
+      "why": [
+        "PLAN 38h-16al: a real dish of 1969 stays covered by separate drops,",
+        "and Lava Pop, laid with a crowd of them over a third of the dish, ran",
+        "together in the middle: the default dish is 3 mm deep there and 1 mm at",
+        "the rim, the meniscus pushes a drop to the deep end, and Center Gravity",
+        "pulled as well. Its own flatter pair with no pull keeps them. Three",
+        "minutes of its own kick at 384²: 60% of the drops left and none wider",
+        "than 20% of the dish; the old dish is the control and must fail. Needs",
+        "a real GPU: hours on software WebGPU."
+      ]
+    },
+    {
+      "name": "Lava Pop's crowd of drops lasts a minute of music",
+      "shard": "plate",
+      "run": "npm run crowdapp -- --no-build",
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-16al: the lab's three minutes have no music in them, and with",
+        "the band on the same dish was one slab in half a minute, because every",
+        "kick poured oil near the middle and the snare's paddle drove the",
+        "drops together. The built app on Lava Pop at 384² with the band: a",
+        "minute in, at least 72% of the drops laid are left and none is wider",
+        "than 19% of the dish. The look as it was (the default bowl, the pull to",
+        "the middle, the pours and the paddle back) is the control and must fail, and",
+        "the band's kicks must have been played. Needs a real GPU."
+      ]
+    },
+    {
       "name": "An edge of oil keeps no steps at the solver grid's pitch",
       "shard": "plate",
       "run": "npm run edgesteps",
@@ -8207,7 +8264,9 @@
         "at rest, against the old disc kick, which must pump the oil the way the",
         "dish sends it. PLAN 42a-4: each hand is read against a still dish (the",
         "same look, no kick, no rock), since a curved dish draws the oil to its",
-        "deep middle on its own. Three labs side by side, the still one 20 s long,",
+        "deep middle on its own. The old discs and their own still dish stand on",
+        "the default bowl, where their fault was measured (38h-16al). Four labs",
+        "side by side, the still one 20 s long,",
         "then the settled run: was two labs, about nineteen minutes on software",
         "WebGPU at 256²; the timeout went from 25 to 35 minutes for the third lab",
         "until a Mac run times it (docs/plan/needs/42a-7-dome-reds-mbp.md)."
@@ -9614,18 +9673,19 @@
     {
       "name": "What a performer reads while the GPU is gone",
       "shard": "browser3",
-      "run": "node scripts/gpugone.mjs --owed=count,over,retry,reload",
+      "run": "node scripts/gpugone.mjs",
       "env": {
         "PW_WEBGPU": "1"
       },
       "timeout": 10,
       "why": [
         "PLAN 55-20a, 55-20b, 55-20h: the built app on software WebGPU, its",
-        "adapter refused or silent once it has drawn. Owed until built: the",
-        "caption says how long is left and is right (count), nothing is printed",
-        "across the GPU-stopped page or its buttons (over), Try again against a",
-        "GPU still gone brings the page or a time back within 12 s (retry), and a",
-        "reload is not told to change browsers (reload). Controls: the page comes",
+        "adapter refused or silent once it has drawn. The caption says how long",
+        "is left and is right (count), nothing is printed across the GPU-stopped",
+        "page or its buttons (over), Try again against a GPU still gone brings",
+        "the page or a time back within 12 s (retry), and a reload is not told to",
+        "change browsers (reload), unless the show was yesterday's: then it is",
+        "told how to turn the GPU on. Controls: the page comes",
         "up, a GPU handed back clears it, a machine that never drew still gets the",
         "first-run page, and the stored log holds the load that drew. An owed line",
         "that passes fails the run."
@@ -9730,6 +9790,20 @@
       ]
     },
     {
+      "name": "A backup that could not read the songs says so",
+      "shard": "browser3",
+      "run": "node scripts/backupsongs.mjs --owed=phone,desk",
+      "timeout": 5,
+      "why": [
+        "PLAN 54n-2h (scripts/backupsongs.mjs): Back Up Everything in Chromium with the song",
+        "memory refused three ways: it will not open, its reads are refused, one store of the",
+        "four is refused. The phone's sheet (phone) and the desk (desk) must say the songs",
+        "are not in the file; today neither does. Held throughout: five songs that can be read",
+        "are said and are in the file, a machine with none is told nothing went wrong, and the",
+        "rest of the show is backed up either way. No build, no GPU, 5 s."
+      ]
+    },
+    {
       "name": "A phone fader is stamped when it is touched",
       "shard": "browser3",
       "run": "node scripts/fadertouch.mjs --owed=first,drag",
@@ -9746,7 +9820,7 @@
     {
       "name": "The audio interface is found in another USB socket at launch",
       "shard": "browser3",
-      "run": "node scripts/inputsocket.mjs --owed=moved,later",
+      "run": "node scripts/inputsocket.mjs",
       "timeout": 5,
       "why": [
         "PLAN 14g-1b: the app's sound hooks told they are the Mac app, over",

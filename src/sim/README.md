@@ -64,7 +64,7 @@ the component.
 - `openingPicture.ts`: the map a look's opening picture is set down through (Opening Variety, PLAN 59-55): `drawOpening(variety, areaR, layer)`, `placeBlob`, `smallestArea`, and `splat`, the lay's blob (moved from `FluidSimulation.splatBlob`). `FluidSimulation.seedPreset` takes the variety as its fourth argument, 0 the lay as it was, null the plate's last map again (`npm run opening`).
 - `seedBudget.ts`: `seedBudgetOf`, the Dye Budget the plate's seeded dye is held against: the look's own, or for a saved copy its origin's (`lib/lookOrigin.ts`, PLAN 59-53).
 - `spraySplatter.ts`: real-volume pouring helpers `layVolumeDisc`, `laySpray`, `laySplatter`, `layStreak`, `layPour`, and `streamMomentum` (jug/stream horizontal impact momentum aimed by hand drag, PLAN 18a-20), replacing curl-free radial velocity kicks with volume sources and log-normal `dropRadius` droplets (PLAN 18c-3b, 18k).
-- `stepping.ts`: the step's pinned grid, timings, `?prepare=0`, `?debug` (`DEBUG_PAGE`) and recovery switches,
+- `stepping.ts`: the step's pinned grid, timings, `?prepare=0`, `?debug` (`DEBUG_PAGE`) and recovery switches (`RECOVERY_TRIES`, `recoveryWaitMs`, `recoveryRemainingMs`),
   `resolveSimResolution`, `engineLabel`, `pressSheetKick` (sheet kick with live cover gap),
   `dtCeiling` (the most a step's dt may be: 0.05 a sixtieth, so 0.05 at sixty, 0.1 at thirty,
   half at 120; full Speed the same pace a second at every rate, PLAN 46e-7e), `stepShare` (the share for what a step lays

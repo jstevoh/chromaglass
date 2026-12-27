@@ -157,7 +157,7 @@ export type FromWorker =
   | EngineOut
   | { type: 'store'; write: StoreWrite }
   | { type: 'failure'; failure: GpuFailure | null }
-  | { type: 'lost'; lost: boolean }
+  | { type: 'lost'; lost: boolean; leftMs?: number }
   /** The device was lost and the canvas with it: the page is to hand over a new one, and the plate is built again on that (PLAN 54r-4g). */
   | { type: 'canvasAsk' }
   | { type: 'aim'; x: number; y: number }
