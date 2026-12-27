@@ -164,7 +164,9 @@ export function layCutLooks(looks: Preset[]): void {
  * Vibe, which is laid last. What the liquid does with the song it still does,
  * all but the drum hits and the bands on its own dials: a look carries three
  * fast cords at most (`npm run soundpatch`), and the slit's three are the ones
- * that are seen here.
+ * that are seen here. The straw stays behind with them (57-31): Classical
+ * Vibe's draught drags its liquid sideways, and a streak across a slit is cut
+ * into a row of dashes.
  */
 export function laySlitLooks(looks: Preset[]): void {
   for (const d of CUT_LOOKS) {

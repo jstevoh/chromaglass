@@ -75,7 +75,7 @@ fft: FFT.
 followedPlace: place in song (`showSure(follow, map)`, whether a song show's section cues may fire: the follower's `sure`, held until its first lock, free on a map with no harmony; PLAN 28g-7a; `npm run songs`).
 handSounds: operator's clicks.
 harmony: timbre and harmony as 0..1 cord sources (`HarmonyEar`, `timbreFromHz`, `chordChromaFromDb`, `majorMinorOf`, `TIMBRE_LOW_HZ`, `TIMBRE_HIGH_HZ`, PLAN 48r). hearAhead, hearAheadWorker: analyse a song ahead (hits, beat grid, sections, BS.1770 loudness, tags, set position).
-hitSource: hits, pitch, note class, timbre and harmony for patches (`HitSource`, `HIT_FEATURES`, `HIT_FEATURE_LABELS`, PLAN 28f, 25i, 48r).
+hitSource: hits, pitch, note class, timbre, harmony and a held note (`held`, 57-31) for patches (`HitSource`, `HIT_FEATURES`, `HIT_FEATURE_LABELS`, PLAN 28f, 25i, 48r).
 pulseEar: the beat without a kick drum.
 lyrics: LRCLIB.
 melodyWalk: the melody across the plate (`melodyPlace(pitch, line)`).
