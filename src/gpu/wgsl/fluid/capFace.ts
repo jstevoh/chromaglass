@@ -435,11 +435,64 @@ export const CAP_LIMIT = 3;
   before (512², 20 capped of 36), and the wider one alone held the step and
   kept the teeth (3 capped, 253 specks to the two's 72).
 
-  What was tried first and does not work (PLAN 38h-16cy): a share by the way
-  the source's edge faces, so that a thin wall's two edges do not cancel. It
-  held the first 28 steps and tore on the screen at twelve seconds. A slowed
-  law's edge keeps one Gaussian: its S is the smaller, its waves are the
-  short ones, and pinch is measured on it as it stands.
+  A slowed law's edge keeps one Gaussian: its S is the smaller, its waves are
+  the short ones, and pinch is measured on it as it stands.
+*/
+/*
+  Along the edge, and not across to the next one (PLAN 38h-16cy-6). Classic
+  lays eighteen drops of water inside its oil, and at five seconds twelve were
+  left (`npm run classicdish`, 384²). None of them drained or burst: each
+  walked, a cell or so a second, to the nearest outside edge of the oil and
+  went out through the wall. On a still plate with nothing pushing.
+
+  The spread is there to take one edge's κ along that edge. It is a round
+  kernel, though, some cells wide, and it took in every edge it reached. In a
+  wall of oil between a held drop (radius r) and the open water (the oil's
+  own radius R) there are two, and they bow opposite ways to the oil: σκ is
+  −σ/r on the drop's side and +σ/R on the other. Averaged together both sides
+  of the wall lose most of their pull, while the drop's far side, with no
+  other edge near, keeps all of its own. A drop whose tension is σ/r on one
+  side and half that on the other is pushed toward the weaker one, which is
+  the wall, and the nearer it comes the weaker that side is. With a sharp
+  interface there is nothing of the kind: each edge has its own κ all the way
+  round, the pressures are even, and the drop stays where it is until the wall
+  is as thin as a film. A drop with eleven cells of oil round it does not move here either.
+
+  So a source counts by how its edge faces, (1 + n·n′)/2 of itself, n and n′
+  the ways up the oil's own slope at the two cells. Along one straight edge
+  that is 1, and the spread and its bound (capSpreadFor) are what they were.
+  Straight across a wall it is 0, and the other edge is not heard. Round a
+  drop it fades as the edge turns away, which is where the kernel was cutting
+  across a small drop to its far side. It is a cosine and not a cut because a
+  cosine is a sum: n·n′ = n.x n′.x + n.y n′.y, so the pass along x can sum the
+  pull and the weight three times (plain, times n′.x, times n′.y) without
+  knowing whose n will read them, and the pass along y puts the three together
+  for its own. It is the exact two-way sum, in the same two passes.
+
+  A cell with no edge of its own has no n and takes every source whole, as
+  before. A slowed law's edges are left as they were: a thread is narrower
+  than its spread by nature, its two sides bow the same way, and pinch is
+  measured on it.
+
+  Measured on nine still oil drops (384², R 14.5 cells), each holding a drop
+  of water of r 3.6 set off its middle, by the wall left: how far the water
+  has gone toward it by step 30, before and with this. Wall 10.9 cells, 0.01
+  and 0.00; 8, 0.34 and 0.08; 6, 1.08 and 0.27; 5, gone and 0.98
+  (`npm run wallhold`). What is left at five cells and under is the grid's:
+  the blur reaches three cells from either side, and the oil in the middle of
+  the wall is no longer whole.
+
+  Four fields are the most a kernel may write, and three sums of two times four
+  numbers are six, so each is kept as halves, two to a word (HALVES_WGSL). A
+  half has eleven bits, one part in two thousand; the weight is a slope squared
+  and goes down to 1.6e-5, near where a half begins to lose bits, so it is
+  kept HALF_LIFT times over.
+
+  A share by facing was tried once before, for the noise at 1024² and with one
+  Gaussian (PLAN 38h-16cy): it held the first 28 steps and tore on the screen
+  at twelve seconds. That noise was the short waves one Gaussian lets go of,
+  which no share between edges can bring back; the four above are what hold
+  them.
 */
 /** Each of a whole edge's Gaussians' width over the widest's (the account above). */
 export const CAP_WIDTHS = [1, 1 / 1.9, 1 / 1.9 ** 2, 1 / 1.9 ** 3];
@@ -576,6 +629,18 @@ fn fourAt(i: i32, s: vec4f) -> vec4f {
 }
 `;
 
+// Four pulls and their four weights in one texel, each a half (the account of the facing, above CAP_WIDTHS), and back.
+// The weights go in HALF_LIFT times over, clear of where a half loses its bits: the least is EDGE_LEAST², the most some ten.
+const HALF_LIFT = '1024.0';
+const HALVES_WGSL = /* wgsl */ `
+fn packFours(pull: vec4f, weight: vec4f) -> vec4u {
+  let a = clamp(pull, vec4f(-6e4), vec4f(6e4));
+  let b = clamp(weight * ${HALF_LIFT}, vec4f(-6e4), vec4f(6e4));
+  return vec4u(pack2x16float(a.xy), pack2x16float(a.zw), pack2x16float(b.xy), pack2x16float(b.zw));
+}
+fn halves(t: vec2u) -> vec4f { return vec4f(unpack2x16float(t.x), unpack2x16float(t.y)); }
+`;
+
 /** The least |∇c̃| capCurve reads an edge at (a cell's blur changing by under 0.4% a cell has no edge to pull). */
 const EDGE_LEAST = '0.004';
 // capCurve's σκ where there was no edge, kept for the next step to see (anything past NO_EDGE_BELOW).
@@ -632,8 +697,10 @@ export const CAP_FACE_KERNELS: Record<string, string> = {
   /*
     Each cell's σκ (capPull of the edge's curvature at its middle, a slowed
     edge's by THREAD_PULL's share, with Film Hold's push on it) and its
-    weight w = |∇c̃|², as (w·Y, w, 0, kind): Y the step's
-    X = 2σκ − σκ' − P' leaning by CAP_LEAK to σκ (the step above). And σκ
+    weight w = |∇c̃|², as (w·Y, w, way, kind): Y the step's
+    X = 2σκ − σκ' − P' leaning by CAP_LEAK to σκ (the step above). The way is
+    that up the oil's slope, an angle, which the spread weighs the cell by
+    (the facing, above CAP_WIDTHS). And σκ
     into its own field for the next step. The kind:
     KIND_WIDE or KIND_SLOW, a hair to either side when the cell's own read
     is not its edge's law (the vote), KIND_NONE; ½ for a pull the cells lay
@@ -769,13 +836,14 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let own = select(select(${KIND_WIDE_THIN}, ${KIND_WIDE_THREAD}, thread), ${KIND_WIDE}, wide);
   let ownSlow = select(select(${KIND_SLOW}, ${KIND_SLOW_THREAD}, thread), ${KIND_SLOW_BODY}, wide);
   let kind = select(own, ownSlow, slowed);
-  textureStore(dst, p, vec4f(w * ((1.0 - ${CAP_LEAK}) * x + ${CAP_LEAK} * k), w, 0.0, kind));
+  textureStore(dst, p, vec4f(w * ((1.0 - ${CAP_LEAK}) * x + ${CAP_LEAK} * k), w, atan2(g.y, g.x), kind));
   textureStore(dstK, p, vec4f(k));
 }`,
   /*
     The spread along x (capFace takes it along y) of w·Y and of w: a whole
-    edge's by its four Gaussians (CAP_WIDTHS, the widest A.a.w) into a field
-    each, a slowed one's by one of its own width, A.b.y, into a third, out to
+    edge's by its four Gaussians (CAP_WIDTHS, the widest A.a.w), summed
+    plain and by the two parts of the way each source faces, into a field
+    each, a slowed one's by one of its own width, A.b.y, into a fourth, out to
     CAP_REACH, each law's among its own cells only (ofLaw), at every cell
     whatever that cell's own kind. A cell with no edge of its own takes both.
 
@@ -798,18 +866,18 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     cost little. Each law's sums kept apart and read whole, every edge
     wave sees the width capSpreadFor sets: `npm run capwave`.
   */
-  // And, into the last field, beside the cell's own kind, the vote's sums along x (capFace takes them along y): the edges' weight w within
+  // And, into the last field beside the slowed sums, the cell's own kind and the vote's sums along x (capFace takes them along y): the edges' weight w within
   // VOTE_REACH, and that of cells whose own read is thin (a thread's, a bead's, a ribbon's, a tip's), whatever law
   // they were laid on. The third is the threads' own and their beads' (thin, and laid slowed by a vote). On the lay
   // made only for its vote (A.b.w 0) every thin cell is laid slowed by its own read, which says nothing of a thread,
   // so there the beads are left out. (A kernel of its own, capVote, until the pull had to be whole at a plate's first
   // step: one pipeline fewer to wait for, the same sums over the same cells, PLAN 53-12d-4i.)
-  capSpread: `${HEAD}${ON_FACES}${FOUR_WGSL}
+  capSpread: `${HEAD}${ON_FACES}${FOUR_WGSL}${HALVES_WGSL}
 @group(0) @binding(2) var curve: texture_2d<f32>;
-@group(0) @binding(3) var dstWide: texture_storage_2d<rgba32float, write>;
-@group(0) @binding(4) var dstWeight: texture_storage_2d<rgba32float, write>;
-@group(0) @binding(5) var dstSlow: texture_storage_2d<rgba32float, write>;
-@group(0) @binding(6) var dstVote: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(3) var dstSum: texture_storage_2d<rgba32uint, write>;
+@group(0) @binding(4) var dstEast: texture_storage_2d<rgba32uint, write>;
+@group(0) @binding(5) var dstNorth: texture_storage_2d<rgba32uint, write>;
+@group(0) @binding(6) var dstSlow: texture_storage_2d<rgba32uint, write>;
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
@@ -820,18 +888,23 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let rs = ${capReach('ss')};
   let reach = max(rw, rs);
   let four = fourWidths(sw);
-  var tw = vec4f(0.0);
-  var ww = vec4f(0.0);
+  var tw = vec4f(0.0); var twx = vec4f(0.0); var twy = vec4f(0.0);
+  var ww = vec4f(0.0); var wwx = vec4f(0.0); var wwy = vec4f(0.0);
   var ts = vec2f(0.0);
   for (var i = -reach; i <= reach; i++) {
     let c = textureLoad(curve, clampP(p + vec2i(i, 0), S.n), 0);
     let ii = f32(i * i);
-    if (abs(i) <= rw && ofLaw(c.w, ${KIND_WIDE})) { let e = fourAt(i, four); tw += e * c.x; ww += e * c.y; }
+    if (abs(i) <= rw && ofLaw(c.w, ${KIND_WIDE})) {
+      let e = fourAt(i, four);
+      let way = vec2f(cos(c.z), sin(c.z));
+      tw += e * c.x; twx += e * c.x * way.x; twy += e * c.x * way.y;
+      ww += e * c.y; wwx += e * c.y * way.x; wwy += e * c.y * way.y;
+    }
     if (abs(i) <= rs && ofLaw(c.w, ${KIND_SLOW})) { ts += exp(-0.5 * ii / (ss * ss)) * c.xy; }
   }
-  textureStore(dstWide, p, tw);
-  textureStore(dstWeight, p, ww);
-  textureStore(dstSlow, p, vec4f(ts, 0.0, 0.0));
+  textureStore(dstSum, p, packFours(tw, ww));
+  textureStore(dstEast, p, packFours(twx, wwx));
+  textureStore(dstNorth, p, packFours(twy, wwy));
   var v = vec3f(0.0);
   let r = ${VOTE_CELLS};
   for (var i = -r; i <= r; i++) {
@@ -842,21 +915,27 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     let thin = thread || bead || abs(c.w - ${KIND_WIDE_THIN}) < 0.002;
     v += vec3f(select(0.0, c.y, thin), c.y, select(0.0, c.y, thread || (bead && A.b.w > 0.5)));
   }
-  textureStore(dstVote, p, vec4f(v, here.w));
+  textureStore(dstSlow, p, vec4u(bitcast<vec2u>(ts), pack2x16float(v.xy * ${HALF_LIFT}), pack2x16float(vec2f(v.z * ${HALF_LIFT}, here.w))));
 }`,
-  capFace: `${HEAD}${CAPILLARY}${RIM_HELD}${ON_FACES}${FOUR_WGSL}
-@group(0) @binding(2) var wideX: texture_2d<f32>;
-@group(0) @binding(3) var weightX: texture_2d<f32>;
-@group(0) @binding(4) var slowX: texture_2d<f32>;
-@group(0) @binding(5) var soft: texture_2d<f32>;
-@group(0) @binding(6) var rimPhi: texture_2d<f32>;
-@group(0) @binding(7) var prevF: texture_2d<f32>;
-@group(0) @binding(8) var voteX: texture_2d<f32>;
+  capFace: `${HEAD}${CAPILLARY}${RIM_HELD}${ON_FACES}${FOUR_WGSL}${HALVES_WGSL}
+@group(0) @binding(2) var sumX: texture_2d<u32>;
+@group(0) @binding(3) var eastX: texture_2d<u32>;
+@group(0) @binding(4) var northX: texture_2d<u32>;
+@group(0) @binding(5) var slowX: texture_2d<u32>;
+@group(0) @binding(6) var soft: texture_2d<f32>;
+@group(0) @binding(7) var rimPhi: texture_2d<f32>;
+@group(0) @binding(8) var prevF: texture_2d<f32>;
 @group(0) @binding(9) var dst: texture_storage_2d<rgba32float, write>;
+// The vote's three sums along x at a cell, and its kind.
+fn voteAt(q: vec2i) -> vec4f {
+  let t = halves(textureLoad(slowX, q, 0).zw);
+  return vec4f(t.xyz / ${HALF_LIFT}, t.w);
+}
 // The sums along x (capSpread), taken along y: every cell's, whatever its own kind (here's is kind, which only the
 // capwave check's control reads, to put back the cut the account above capSpread tells). (pull, weight). A whole edge's
-// four each come out over their own weight, so a width whose cells hold no edge near here adds nothing of its own.
-fn alongY(slow: bool, p: vec2i, s: f32, n: f32, kind: f32) -> vec2f {
+// four each come out over their own weight, so a width whose cells hold no edge near here adds nothing of its own. Each
+// source counts by how its edge faces \`way\`, this cell's (the facing, above CAP_WIDTHS); no way (0, 0) hears all alike.
+fn alongY(slow: bool, p: vec2i, s: f32, n: f32, kind: f32, way: vec2f) -> vec2f {
   let reach = ${capReach('s')};
   let four = fourWidths(s);
   var pull = vec4f(0.0);
@@ -864,10 +943,13 @@ fn alongY(slow: bool, p: vec2i, s: f32, n: f32, kind: f32) -> vec2f {
   var one = vec2f(0.0);
   for (var j = -reach; j <= reach; j++) {
     let q = clampP(p + vec2i(0, j), n);
-    if (slow) { one += exp(-0.5 * f32(j * j) / (s * s)) * textureLoad(slowX, q, 0).xy; continue; }
+    if (slow) { one += exp(-0.5 * f32(j * j) / (s * s)) * bitcast<vec2f>(textureLoad(slowX, q, 0).xy); continue; }
     let e = fourAt(j, four);
-    pull += e * textureLoad(wideX, q, 0);
-    weight += e * textureLoad(weightX, q, 0);
+    let all = textureLoad(sumX, q, 0);
+    let east = textureLoad(eastX, q, 0);
+    let north = textureLoad(northX, q, 0);
+    pull += e * 0.5 * (halves(all.xy) + way.x * halves(east.xy) + way.y * halves(north.xy));
+    weight += e * 0.5 * (halves(all.zw) + way.x * halves(east.zw) + way.y * halves(north.zw)) / ${HALF_LIFT};
   }
   if (slow) { return one; }
   return vec2f(dot(pull / max(weight, vec4f(1e-20)), ${vec4Of(CAP_SHARES)}) * weight.x, weight.x);
@@ -876,7 +958,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let n = S.n;
-  let here = textureLoad(voteX, p, 0);
+  let here = voteAt(p);
   if (here.w <= 0.0) { textureStore(dst, p, vec4f(0.0)); return; }
   let held = rimHeld(p, n);
   let soft0 = textureLoad(soft, clampP(p, n), 0).r;
@@ -884,9 +966,11 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // A cell takes its own edge's law's spread, and a cell with no edge of its own both laws'.
   let slow = abs(here.w - ${KIND_SLOW}) < 0.01;
   let none = abs(here.w - ${KIND_NONE}) < 0.01;
+  let g = grad(p, n);
+  let way = select(g / max(length(g), 1e-9), vec2f(0.0), none);
   var t = vec2f(0.0);
-  if (!slow) { t += alongY(false, p, max(A.a.w, 0.05), n, here.w); }
-  if (slow || none) { t += alongY(true, p, max(A.b.y, 0.05), n, here.w); }
+  if (!slow) { t += alongY(false, p, max(A.a.w, 0.05), n, here.w, way); }
+  if (slow || none) { t += alongY(true, p, max(A.b.y, 0.05), n, here.w, way); }
   // P = P' + G[w(2σκ − σκ' − P')]/G[w], leaning by CAP_LEAK toward G[wσκ]/G[w] (the step, above CAP_REACH): w·Y holds both.
   // Out of every edge's reach, nothing: no face there has a jump in c̃ to carry it.
   let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
@@ -895,7 +979,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // The vote for next step's capCurve: slowed (1.5) where VOTE_SLOW of the edges' weight round here is thin reads.
   var v = vec3f(0.0);
   let r = ${VOTE_CELLS};
-  for (var j = -r; j <= r; j++) { v += textureLoad(voteX, clampP(p + vec2i(0, j), n), 0).xyz; }
+  for (var j = -r; j <= r; j++) { v += voteAt(clampP(p + vec2i(0, j), n)).xyz; }
   let vote = select(1.25, select(1.0, 1.5, v.x > ${VOTE_SLOW} * v.y && v.z > ${VOTE_THREAD} * v.y), v.y > 1e-12);
   textureStore(dst, p, vec4f(k, soft0, held, vote));
 }`,

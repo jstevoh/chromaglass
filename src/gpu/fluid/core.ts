@@ -1133,7 +1133,7 @@ export class FluidCore {
     this.runTo(pass, name, [dst0, dst1], reads, args, size);
   }
 
-  /** A dispatch writing every texture of dsts, bound in order after its reads (run2's two; capSpread's three). */
+  /** A dispatch writing every texture of dsts, bound in order after its reads (run2's two; capSpread's four). */
   protected runTo(
     pass: GPUComputePassEncoder,
     name: string,

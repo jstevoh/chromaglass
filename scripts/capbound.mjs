@@ -169,10 +169,14 @@ const once = (part) => text.split(part).length === 2;
 const wgslEnd = (v) => `min(i32(ceil(select(2.5, sqrt(${CAP_ENDS} + 4.0 * log(max(${v}, 1.0))), ${v} > ${CAP_LONG_FROM}.0) * ${v})), ${CAP_REACH})`;
 const v4 = (v) => `vec4f(${v.map((x) => x.toFixed(6)).join(', ')})`;
 const SHAPE = [`let rw = ${wgslEnd('sw')};`, `let rs = ${wgslEnd('ss')};`, 'let reach = max(rw, rs);', 'for (var i = -reach; i <= reach; i++) {', 'let ii = f32(i * i);',
-  'let four = fourWidths(sw);', 'if (abs(i) <= rw && ofLaw(c.w, 1.0)) { let e = fourAt(i, four); tw += e * c.x; ww += e * c.y; }',
+  'let four = fourWidths(sw);', 'if (abs(i) <= rw && ofLaw(c.w, 1.0)) {', 'let e = fourAt(i, four);',
+  // A source counts by how its edge faces, (1 + n·n′)/2, which along the straight edge of the bound is 1: the plain sum's half
+  // and the halves of the two by the slope's parts. So all three are the same sum, or this is not the kernel read here.
+  'let way = vec2f(cos(c.z), sin(c.z));', 'tw += e * c.x; twx += e * c.x * way.x; twy += e * c.x * way.y;', 'ww += e * c.y; wwx += e * c.y * way.x; wwy += e * c.y * way.y;',
   'if (abs(i) <= rs && ofLaw(c.w, 0.75)) { ts += exp(-0.5 * ii / (ss * ss)) * c.xy; }',
-  `let reach = ${wgslEnd('s')};`, 'let four = fourWidths(s);', 'for (var j = -reach; j <= reach; j++) {', 'if (slow) { one += exp(-0.5 * f32(j * j) / (s * s)) * textureLoad(slowX, q, 0).xy; continue; }',
-  'let e = fourAt(j, four);', 'pull += e * textureLoad(wideX, q, 0);', 'weight += e * textureLoad(weightX, q, 0);',
+  `let reach = ${wgslEnd('s')};`, 'let four = fourWidths(s);', 'for (var j = -reach; j <= reach; j++) {', 'if (slow) { one += exp(-0.5 * f32(j * j) / (s * s)) * bitcast<vec2f>(textureLoad(slowX, q, 0).xy); continue; }',
+  'let e = fourAt(j, four);', 'pull += e * 0.5 * (halves(all.xy) + way.x * halves(east.xy) + way.y * halves(north.xy));',
+  'weight += e * 0.5 * (halves(all.zw) + way.x * halves(east.zw) + way.y * halves(north.zw)) / 1024.0;',
   `return vec2f(dot(pull / max(weight, vec4f(1e-20)), ${v4(CAP_SHARES)}) * weight.x, weight.x);`];
 // The four's widths and weights are one text that both passes carry, so found twice.
 const TWICE = [`fn fourWidths(s: f32) -> vec4f { return max(s * ${v4(CAP_WIDTHS)}, vec4f(0.3)); }`,

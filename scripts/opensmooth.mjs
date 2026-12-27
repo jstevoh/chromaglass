@@ -57,7 +57,7 @@ import { openLab } from './lab.mjs';
 
 const N = 256, DONE = 24, LAST = 30, WIDE = 512, WIDE_LAST = 3;
 // By the names the pipelines are kept under: the kernel and the format it writes.
-const PULL = ['capCurve', 'capSpread', 'capFace'].map((name) => `${name}:rgba32float`), DRAIN = 'filmDrainStep:r32float';
+const PULL = ['capCurve:rgba32float', 'capSpread:rgba32uint', 'capFace:rgba32float'], DRAIN = 'filmDrainStep:r32float';
 /*
   Film Hold's four kernels are waited for as one part (`FILM_BUILDS`), and this
   plate runs three of them: `mixFilm` is the push at the cells, for the old
