@@ -25,12 +25,17 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONException;
 
 /**
@@ -54,6 +59,7 @@ public class TvNearPlugin extends Plugin {
     private static final int MAX_LINE_BYTES = 4096;
     private static final int MEASURE_PACKET_BYTES = 12;
     private static final int CONNECT_TIMEOUT_MS = 8000;
+    private static final long RESOLVE_RETRY_MS = 2500L;
 
     private final Object lock = new Object();
     private NsdManager nsdManager;
@@ -62,8 +68,11 @@ public class TvNearPlugin extends Plugin {
     private final Map<String, String> idsByName = new HashMap<>();
     private final Map<String, NsdServiceInfo> resolvedById = new LinkedHashMap<>();
     private final ArrayDeque<NsdServiceInfo> resolveQueue = new ArrayDeque<>();
-    // Failed resolves are kept here and retried the next time discovery reports a service.
+    // Failed resolves are kept here and retried once by timer (and again on the next service found).
     private final Map<String, NsdServiceInfo> failedToRetry = new LinkedHashMap<>();
+    private final Set<String> retriedByTimer = new HashSet<>();
+    private final ScheduledExecutorService retryScheduler = Executors.newSingleThreadScheduledExecutor();
+    private ScheduledFuture<?> retryFuture;
     private long discoveryGen = 0;
     private boolean resolving = false;
 
@@ -100,6 +109,8 @@ public class TvNearPlugin extends Plugin {
             resolvedById.clear();
             resolveQueue.clear();
             failedToRetry.clear();
+            retriedByTimer.clear();
+            cancelRetryLocked();
             // Leave `resolving` to the resolve callbacks so a new find does not
             // start a second concurrent resolve on older Android versions.
             myDiscoveryGen = ++discoveryGen;
@@ -139,6 +150,7 @@ public class TvNearPlugin extends Plugin {
                         idsByName.put(name, "tv-" + nextServiceId++);
                     }
                     failedToRetry.remove(name);
+                    retriedByTimer.remove(name);
                     requeueFailedLocked();
                     // Replace any queued copy with the newest info for this service name.
                     Iterator<NsdServiceInfo> it = resolveQueue.iterator();
@@ -160,6 +172,7 @@ public class TvNearPlugin extends Plugin {
                 synchronized (lock) {
                     if (discoveryGen != myDiscoveryGen) return;
                     failedToRetry.remove(name);
+                    retriedByTimer.remove(name);
                     Iterator<NsdServiceInfo> it = resolveQueue.iterator();
                     while (it.hasNext()) {
                         if (name.equals(it.next().getServiceName())) {
@@ -427,6 +440,7 @@ public class TvNearPlugin extends Plugin {
         connectExecutor.shutdownNow();
         tcpWriteExecutor.shutdownNow();
         udpWriteExecutor.shutdownNow();
+        retryScheduler.shutdownNow();
         super.handleOnDestroy();
     }
 
@@ -440,6 +454,8 @@ public class TvNearPlugin extends Plugin {
             discoveryGen++;
             resolveQueue.clear();
             failedToRetry.clear();
+            retriedByTimer.clear();
+            cancelRetryLocked();
             // Leave `resolving` to the active resolve callback so older Android
             // versions do not answer the next resolve with FAILURE_ALREADY_ACTIVE.
         }
@@ -461,6 +477,53 @@ public class TvNearPlugin extends Plugin {
     }
 
     /** Caller holds {@code lock}. */
+    private void cancelRetryLocked() {
+        if (retryFuture != null) {
+            retryFuture.cancel(false);
+            retryFuture = null;
+        }
+    }
+
+    /** Caller holds {@code lock}. */
+    private void scheduleRetryLocked(long myDiscoveryGen) {
+        if (retryFuture != null || discoveryListener == null || retryScheduler.isShutdown()) return;
+        try {
+            retryFuture = retryScheduler.schedule(() -> {
+                synchronized (lock) {
+                    retryFuture = null;
+                    if (discoveryGen != myDiscoveryGen || discoveryListener == null) return;
+                    requeueFailedFromTimerLocked();
+                    resolveNextLocked();
+                }
+            }, RESOLVE_RETRY_MS, TimeUnit.MILLISECONDS);
+        } catch (RuntimeException ignored) {
+            retryFuture = null;
+        }
+    }
+
+    /** Caller holds {@code lock}. */
+    private void requeueFailedFromTimerLocked() {
+        if (failedToRetry.isEmpty()) return;
+        Iterator<Map.Entry<String, NsdServiceInfo>> it = failedToRetry.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<String, NsdServiceInfo> entry = it.next();
+            String name = entry.getKey();
+            String id = idsByName.get(name);
+            if (id != null && resolvedById.containsKey(id)) {
+                retriedByTimer.remove(name);
+                it.remove();
+                continue;
+            }
+            if (retriedByTimer.contains(name)) continue;
+            retriedByTimer.add(name);
+            if (!queueContainsNameLocked(name)) {
+                resolveQueue.addLast(entry.getValue());
+            }
+            it.remove();
+        }
+    }
+
+    /** Caller holds {@code lock}. */
     private void rememberFailedLocked(NsdServiceInfo info) {
         String name = info != null ? info.getServiceName() : null;
         if (name == null || name.isEmpty()) return;
@@ -468,6 +531,9 @@ public class TvNearPlugin extends Plugin {
         if (id != null && resolvedById.containsKey(id)) return;
         if (!queueContainsNameLocked(name)) {
             failedToRetry.put(name, info);
+            if (!retriedByTimer.contains(name)) {
+                scheduleRetryLocked(discoveryGen);
+            }
         }
     }
 
@@ -515,7 +581,10 @@ public class TvNearPlugin extends Plugin {
                         if (discoveryGen == myDiscoveryGen && discoveryListener != null) {
                             String name = serviceInfo != null ? serviceInfo.getServiceName() : null;
                             InetAddress host = serviceInfo != null ? serviceInfo.getHost() : null;
-                            if (name != null) failedToRetry.remove(name);
+                            if (name != null) {
+                                failedToRetry.remove(name);
+                                retriedByTimer.remove(name);
+                            }
                             if (name != null && host != null && isHomeAddress(host) && serviceInfo.getPort() > 0) {
                                 String id = idsByName.get(name);
                                 if (id == null) {
