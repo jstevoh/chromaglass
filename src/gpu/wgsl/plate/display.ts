@@ -11,11 +11,15 @@ import { DISPLAY_LAYER0_WGSL } from './layer0';
 import { DISPLAY_PHASE_CHEM_WGSL } from './phaseChem';
 import { MIRRORS_WGSL } from './mirrors';
 import { WAX_WGSL } from './wax';
+import { BLACK_LIGHT_WGSL } from '../plateBlackLight';
 import { DISPLAY_LAYER1_WGSL } from './layer1';
 import { DISPLAY_BUBBLES_DROPS_WGSL } from './bubblesDrops';
 
 /** The display pass: the plate as it reaches the wall. */
-export const DISPLAY_MAIN = /* wgsl */ `${MIRRORS_WGSL}${WAX_WGSL}${DISPLAY_MIXER_WGSL}${DISPLAY_BENDAY_WGSL}${DISPLAY_LAYER0_WGSL}${DISPLAY_PHASE_CHEM_WGSL}${DISPLAY_LAYER1_WGSL}${DISPLAY_BUBBLES_DROPS_WGSL}
+export const DISPLAY_MAIN = /* wgsl */ `${MIRRORS_WGSL}${WAX_WGSL}${BLACK_LIGHT_WGSL}${DISPLAY_MIXER_WGSL}${DISPLAY_BENDAY_WGSL}${DISPLAY_LAYER0_WGSL}${DISPLAY_PHASE_CHEM_WGSL}${DISPLAY_LAYER1_WGSL}${DISPLAY_BUBBLES_DROPS_WGSL}
+  // ── The black light: the lamp's picture put out, the dyes' own light laid in it (PLAN 62-1) ──
+  if (U.uvLamp > 0.001) { outColor = blackLightOver(outColor, glowFilter); }
+
   // ── The projectors' rims ─────────────────────────────────────────
   if (U.dishSpread > 0.001) {
     var other = 0.0;

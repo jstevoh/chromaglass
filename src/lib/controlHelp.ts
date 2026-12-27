@@ -187,6 +187,8 @@ export const CONTROL_HELP: Record<string, string> = {
   sideLightHue: 'The side lamp\'s colour: 30 is amber, 0 red, 320 magenta.',
   sideLightAngle: 'Where round the dish the side lamp stands, in degrees from the right.',
   darkField: 'Moves the lamp outside the lens: flat liquid goes black and only bent light glows, at bubble rims, foam borders and ink fronts.',
+  uvLamp: 'Swaps the white lamp for a black light: clear water goes black and the dyes glow, yellow as green, pink as orange, blue as blue.',
+  uvFade: 'How fast the glowing dyes bleach under the black light: 0 never, a quarter in about eight seconds, 1 in half a second.',
   foamOptics: 'Draws a foam by its own light: clear domed bubbles mirroring the ring light, thin borders bending the lamp into two lines.',
   foamBorder: 'How wet the foam is: how far each bubble\'s corners round off and how wide the glassy borders stand between them.',
   backDepth: 'Lays the back plate deeper under Dark Field: its borders glow softly through the black cells, as a deeper foam does.',

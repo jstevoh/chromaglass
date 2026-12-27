@@ -362,6 +362,8 @@
     "turingInk":{"type":"number","minimum":0,"maximum":1},
     "turingPrint":{"type":"number","minimum":0,"maximum":1},
     "twoProjectors":{"type":"number","minimum":0,"maximum":1},
+    "uvFade":{"type":"number","minimum":0,"maximum":1},
+    "uvLamp":{"type":"number","minimum":0,"maximum":3},
     "vibrationFrequency":{"type":"number","minimum":0,"maximum":1},
     "viscosity":{"type":"string","enum":["thick","thin"]},
     "vortexAngle":{"type":"number","minimum":0,"maximum":20},

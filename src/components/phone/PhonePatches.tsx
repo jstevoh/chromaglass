@@ -30,6 +30,7 @@ const ROLE_NAMES: Record<MusicRole, string> = {
   dose: 'Dose',
   air: 'Air',
   stone: 'Air stone',
+  needle: 'Needle',
   spin: 'Spin',
   blow: 'Blow',
 };
