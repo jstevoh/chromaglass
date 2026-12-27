@@ -21,7 +21,11 @@
  *      kept, nothing is sold, and deleting the account deletes them;
  *   4. neither page still carries an OWNER mark in double braces, anywhere
  *      in the file (an href or a comment included), so a half-written page
- *      cannot merge and go live.
+ *      cannot merge and go live;
+ *   5. the Google TV app (androidtv/) is told the truth about in its own item:
+ *      every host its code opens is named there, and it still asks Android for
+ *      the network and nothing else, since the page says it has no camera, no
+ *      microphone and no account.
  *
  * A host built at run time is caught where it can be: a URL whose host is a
  * template (`https://${…}`) must be on TEMPLATE_HOSTS with what it is, and a
@@ -214,6 +218,34 @@ for (const f of [PRIVACY, TERMS]) {
   check(`${f} exists with nothing left for the owner to fill`, existsSync(f) && left.length === 0,
     existsSync(f) ? left.join('; ') : 'missing');
 }
+
+// 5. The Google TV app. Google Play reads this page beside the app's own data
+// form (2026-12-27: Play flagged the form over an email address the app never
+// asks for, while this page had no word on the app at all, only on accounts).
+// The app is Java and one HTML page outside src/, so the scan above never sees
+// it: YouTube's player went into it (12-tv-2h) with this page none the wiser.
+// The hosts are looked for in the app's own item, not the whole page, because
+// the front page's films name YouTube too and would answer for it.
+const TV = 'androidtv/app/src/main';
+const item = visible((text(PRIVACY).replace(/<!--[\s\S]*?-->/g, '').match(/<li><strong>Google TV[\s\S]*?<\/li>/) ?? [''])[0]);
+check('the page has an item for the Google TV app', item.length > 0);
+const tvHosts = new Map();
+const tvFiles = readdirSync(TV, { recursive: true }).map((f) => join(TV, String(f))).filter((f) => ['.java', '.html', '.js'].includes(extname(f)));
+for (const f of tvFiles) {
+  // Block comments go first, their newlines kept so a line number stays true.
+  const code = readFileSync(f, 'utf8').replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
+  code.split('\n').forEach((line, i) => {
+    for (const m of line.replace(/(^|\s)\/\/\s.*$/, '').matchAll(/https?:\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)/gi)) {
+      if (!tvHosts.has(m[1].toLowerCase())) tvHosts.set(m[1].toLowerCase(), `${f}:${i + 1}`);
+    }
+  });
+}
+const tvUnnamed = [...tvHosts].filter(([h]) => !ownNetwork(h) && !item.includes(h));
+check("every host the Google TV app opens is named in the app's own item", tvHosts.size >= 3 && tvUnnamed.length === 0,
+  tvUnnamed.length ? tvUnnamed.map(([h, at]) => `${h} (${at})`).join(', ') : [...tvHosts.keys()].join(', '));
+const TV_MAY_ASK = ['ACCESS_NETWORK_STATE', 'INTERNET'];
+const asks = [...text(`${TV}/AndroidManifest.xml`).replace(/<!--[\s\S]*?-->/g, '').matchAll(/<uses-permission[^>]*android\.permission\.([A-Z_]+)/g)].map((m) => m[1]).sort();
+check('the Google TV app asks for the network and nothing else, as its item says', asks.join() === TV_MAY_ASK.join(), asks.join(', '));
 
 console.log(`\n${passed}/${passed + failed} passed`);
 process.exit(failed ? 1 : 0);
