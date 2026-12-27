@@ -31,6 +31,15 @@ kit, or a file made with it, and holds none of our program's code, is yours to s
 - **Look after your buyers.** Payment, tax, refunds, support and electrical safety are between
   you and them. We take no part in the sale and make no promise about your work.
 
+## Files in this kit
+
+- `kit/MAKERS.md` — this page.
+- `kit/dials.json` — every dial a gadget may turn, with desk words, range, default, step, and unit (built from the app tables).
+- `kit/formats.md` — human-readable reference for the five shared files (looks, sequences, set lists, liquids, and song shows).
+- `kit/formats/` — machine-readable JSON Schemas for the five shared files (`look.schema.json`, `sequence.schema.json`, `setlist.schema.json`, `liquids.schema.json`, `songshow.schema.json`) and `steps.json` (dial step sizes for the checker), generated from the app tables by the build.
+- `kit/check.mjs` — standalone Node checker (`node kit/check.mjs file.json`, `--json` for structured output).
+- `kit/pretend.mjs` — stand-in show server for building gadgets without the app.
+
 ## What to know before you charge
 
 **A file you sell can be copied.** ChromaGlass has no lock for paid files today. Someone who
