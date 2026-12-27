@@ -518,7 +518,10 @@ export class BubbleField {
     nb.age = b.age;
     nb.inject = b.inject / 2;
     nb.venting = b.venting;
-    nb.ventQ = b.ventQ;
+    // The liquid outside keeps the speed it had, so each half starts on half of it, and
+    // each leaves a pile over half the ground (PLAN 38h-16bc).
+    if (b.ventQ !== undefined) nb.ventQ = b.ventQ / 2;
+    if (b.popR !== undefined) nb.popR = b.popR / Math.SQRT2;
     nb.straw = b.straw;
     nb.born = b.born;
     return nb;

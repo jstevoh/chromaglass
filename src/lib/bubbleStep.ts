@@ -433,15 +433,15 @@ export function stepBubbleMotions(
         // exactly over dt so a frame longer than τ never overshoots or grows the pocket.
         const tau = (wobble * lq.rho * gap * gap) / (12 * mu);
         const q0 = b.ventQ ?? 0;
-        const u = dt / tau;
+        const x = dt / tau;
         let e1: number, rem: number;
-        if (u < 1e-3) {
-          const u2 = u * u;
-          rem = u2 * (0.5 - u * (1 / 6 - u / 24));
-          e1 = u - rem;
+        if (x < 1e-3) {
+          const x2 = x * x;
+          rem = x2 * (0.5 - x * (1 / 6 - x / 24));
+          e1 = x - rem;
         } else {
-          e1 = 1 - Math.exp(-u);
-          rem = u - e1;
+          e1 = 1 - Math.exp(-x);
+          rem = x - e1;
         }
         const dA = tau * (q0 * e1 + qS * rem);
         q = q0 + (qS - q0) * e1;
@@ -546,6 +546,13 @@ export function stepBubbleMerges(
         continue;
       }
       const wa = a.r * a.r, wc = c.r * c.r;
+      if (a.venting || c.venting) {
+        // The liquid outside has weight, so what runs in toward the pair is what ran in
+        // toward each, and the pile it leaves stands over both (PLAN 38h-16bc).
+        const pa = a.venting ? a.popR ?? a.r : a.r, pc = c.venting ? c.popR ?? c.r : c.r;
+        a.ventQ = (a.venting ? a.ventQ ?? 0 : 0) + (c.venting ? c.ventQ ?? 0 : 0);
+        a.popR = Math.sqrt(pa * pa + pc * pc);
+      }
       // Merged into the one on the straw, it stays on the straw.
       let pin: Bubble | null = null;
       for (let k = 0; k < held.length; k++) {
@@ -562,7 +569,6 @@ export function stepBubbleMerges(
       // Every bit of both: air leaves only by the rim, a drop or dissolving.
       a.r = Rm;
       a.film = (a.film * wa + c.film * wc) / (wa + wc);
-      if (!a.venting && c.venting) a.ventQ = c.ventQ;
       a.venting = a.venting || c.venting;
       if (c.straw) host.adoptStraw(a, c);
       a.age = Math.min(a.age, c.age);
