@@ -219,6 +219,18 @@
       ]
     },
     {
+      "name": "The three starter add-ons, and trying one without the app",
+      "shard": "logic",
+      "run": "npm run addontry -- --owed=try,starters",
+      "why": [
+        "PLAN 61c-3 and 61c-4 (scripts/addontry.mjs, docs/addons.md), written before either:",
+        "kit/try.mjs makes the moves the app would for the same song, ends what the app would",
+        "end and refuses what it would refuse, from a copy of the kit alone; and what each of",
+        "the three starters does to the show when a note is held, a drum is hit, or nothing is",
+        "playing. Whoever builds one takes its id out of the list."
+      ]
+    },
+    {
       "name": "The pretend ChromaGlass and the examples a maker builds from",
       "shard": "browser4",
       "run": "npm run kit -- --only=stand-in,examples --owed=examples",
@@ -5934,6 +5946,18 @@
         "what the worker's own header lets it reach; and a page with no add-on, which",
         "loads not one of their files. No GPU, so this is the browser's beat: the plate's",
         "own is the fifth Mac shard's line."
+      ]
+    },
+    {
+      "name": "The add-on panel: one file, its dials, and every one off at the start",
+      "shard": "browser2",
+      "run": "npm run addonpanel -- --owed=file,desk,phone,midi,opening,set",
+      "why": [
+        "PLAN 61c-2 (scripts/addonpanel.mjs, docs/addons.md), written before the panel: the",
+        "file and what is refused in plain words, the panel on the desk and on the phone, a",
+        "dial on a knob, a show that opens with every one off, and a set list that turns on",
+        "the ones it was given. Whoever builds a part takes its id out of the list. While all",
+        "are owed it opens no browser; built, it is about 75 s."
       ]
     },
     {
