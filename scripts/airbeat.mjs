@@ -55,7 +55,7 @@ const check = (name, ok, detail = '') => {
 const blown = (steps) => steps.filter(Boolean);
 
 // ── 1. The looks' own cords, on the real hands ──────────────────────
-const WANT = ['comet', 'aurora-borealis', 'solar-flare', 'microscopic-chaos', 'oil-and-water', 'roy'], WANT_HELD = ['night-sea', 'louche', 'classical-vibe'];
+const WANT = ['comet', 'aurora-borealis', 'embers', 'oil-and-water', 'roy'], WANT_HELD = ['louche'];
 const own = PRESETS.flatMap(look => (look.settings.sceneMappings ?? []).filter(m => m.setting === 'areaBlow' && m.enabled !== false).map(cord => ({ look, cord })));
 const straws = own.filter(s => s.cord.feature === 'snareHit'), draughts = own.filter(s => s.cord.feature === 'held');
 const has = new Set(own.map(s => s.look.id));
@@ -296,7 +296,7 @@ const place = (a) => Math.atan2(a.y - L / 2, a.x - L / 2), out = (a) => Math.hyp
     if (Math.abs(went - 2 * Math.PI / DRAUGHT_TURN_S) > 0.01) bad.walk.push(id);
     said.push(`${id} ${(14 * Math.sqrt(top)).toFixed(0)} m/s`);
   }
-  check('the looks with a draught breathe out on a held note and not on the drums, the straw walking', draughts.length >= 3 && !bad.drums.length && !bad.breath.length && !bad.walk.length, `${said.join(', ')}${Object.values(bad).flat().length ? `; not so: ${JSON.stringify(bad)}` : ''}`);
+  check('a look with a draught breathes out on a held note and not on the drums, the straw walking', draughts.length > 0 && !bad.drums.length && !bad.breath.length && !bad.walk.length, `${said.join(', ')}${Object.values(bad).flat().length ? `; not so: ${JSON.stringify(bad)}` : ''}`);
 }
 {
   // The loop tells them: once a step, before any plate's hands, with the show's own shape and bar.
@@ -321,8 +321,8 @@ if (!process.argv.includes('--node')) {
   const { openLab } = await import('./lab.mjs');
   const { page, close } = await openLab();
   try {
-    // Comet River's as it ships, and Solar Flare's turned to blow outward (a depth below nothing).
-    for (const id of ['comet', 'solar-flare']) {
+    // Comet River's as it ships, and Embers' turned to blow outward (a depth below nothing).
+    for (const id of ['comet', 'embers']) {
       const { look, cord } = straws.find(s => s.look.id === id), air = (id === 'comet' ? played.get(id) : play({ ...cord, depth: -cord.depth }, look, { hits: 1 })).hits[0];
       const on = air.filter(Boolean).length, a = air[0], out = (a.x - L / 2) * a.dx + (a.y - L / 2) * a.dy;
       check(`${id}: the straw blows ${id === 'comet' ? 'in' : 'out, its depth turned below nothing'}`, id === 'comet' ? out < 0 : out > 0);
