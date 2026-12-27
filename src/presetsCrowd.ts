@@ -1,5 +1,6 @@
 import type { Preset } from './presets';
-import type { VisualizerSettings } from './types';
+import type { SceneMapping, VisualizerSettings } from './types';
+import { HIT_THRESHOLD, PRESS_ATTACK_S, PRESS_RELEASE_S } from './lib/musicCords';
 
 /*
   Lava Pop's crowd of drops, kept (PLAN 38h-16al).
@@ -34,6 +35,21 @@ import type { VisualizerSettings } from './types';
   (110 and 29%): the oil has nowhere to go (PLAN 38h-16ct). Pop Mandala had the
   same pours taken out for its own reasons (presetsBeat.ts finishKindLooks).
 
+  **The crowd's movement.** Left at that, the picture was too calm: its own
+  motion, what is left once the whole picture's slide is taken out, was 0.62 %/s
+  with a turnover of 5.05 s, where the slab had 0.94 and 2.43 and a real show
+  1.96 to 8.02 and 1.51 to 2.43. So the hands that move drops without driving
+  one into another do more. The snare that paddled now leans on the cover glass,
+  a little further round the dish each time, as a hand does: a press squeezes the
+  film out from under it and lets it back, so neighbours part and return where a
+  paddle drives one through the next. And the mids stir the whole dish to their
+  full depth, which carries the drops round to new places. Five hands were read,
+  a minute in: those two with the kick's palm deeper and roaming as well and a
+  stronger lamp heat gave 0.74 %/s and 3.35 s, with 125 of 140 drops left. The
+  heat alone moved nothing (0.58) and the kick's palm next to nothing (0.64 at
+  either depth), so those two stay as they were. Two thirds of what still moves
+  is the whole picture sliding, which no cord here touches (38w-36).
+
   The owner's pick of 2026-12-22 curved every dish; on 2026-12-26 the owner
   chose to flatten this look's, and only this one's. So it is a pass at the
   very end of presetsLay.ts, after the looks made from Lava Pop (the moiré
@@ -46,6 +62,19 @@ export const CROWD_DISH: Partial<VisualizerSettings> = { plateCurve: 0.2, center
 /** The snare's paddle: the hand that drives one drop into another. */
 export const paddlesCrowd = (m: { setting: string }): boolean => m.setting === 'areaStir';
 
+/** The snare's hand now: a palm leaning on the glass, somewhere else each time. */
+const SNARE_LEAN: SceneMapping = {
+  source: 'hits', feature: 'snareHit', setting: 'areaPress', depth: 0.6, mode: 'gate', threshold: HIT_THRESHOLD,
+  attack: PRESS_ATTACK_S, release: PRESS_RELEASE_S, size: 0.42, wander: 1, masters: ['audioImpact'],
+};
+
+/** A cord of the look's own, as the crowd needs it: see the top of the file for each. */
+const forCrowd = (m: SceneMapping): SceneMapping => {
+  if (m.role === 'pulse' && !m.masters?.includes('kickBloom')) return { ...m, masters: [...(m.masters ?? []), 'kickBloom'] };
+  if (m.setting === 'turbulenceScale') return { ...m, depth: 1 };
+  return m;
+};
+
 /**
  * The look as it stood before this pass, which is what the looks made from it
  * were copied from. Pop Mandala is "its house look but for what its row names"
@@ -54,7 +83,7 @@ export const paddlesCrowd = (m: { setting: string }): boolean => m.setting === '
 export const BEFORE_CROWD: { settings: Preset['settings'] | null } = { settings: null };
 
 /**
- * The dish, the paddle pulled, and the kick's two pours closed at their dial:
+ * The dish, the paddle swapped for a palm, the hands that move the crowd, and the kick's two pours closed at their dial:
  * Kick Bloom at 0, with the pulse put on that dial too, as the mandalas have
  * it. Closed and not pulled, so a person who wants the kick to pour again
  * turns one dial up and has both back.
@@ -67,8 +96,6 @@ export function layCrowd(looks: Preset[]): void {
     ...look.settings,
     ...CROWD_DISH,
     kickBloom: 0,
-    sceneMappings: (look.settings.sceneMappings ?? [])
-      .filter(m => !paddlesCrowd(m))
-      .map(m => (m.role === 'pulse' && !m.masters?.includes('kickBloom') ? { ...m, masters: [...(m.masters ?? []), 'kickBloom'] } : m)),
+    sceneMappings: [...(look.settings.sceneMappings ?? []).filter(m => !paddlesCrowd(m)).map(forCrowd), SNARE_LEAN],
   };
 }

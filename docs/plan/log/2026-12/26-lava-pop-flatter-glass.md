@@ -24,11 +24,16 @@ app, the flatter dish still ended as a slab: each kick poured a slug of drops
 and a dose of oil near the middle, nothing takes oil out of a dish, and the
 snare's paddle drove the drops together. So Lava Pop's Kick Bloom is 0 (turn it
 up and both pours come back) and the paddle is gone from it. The presses, the
-mids' stir and their hand on Oil Tension, and the lamp's heat stay. Two minutes
+mids' hand on Oil Tension and the lamp's heat stay. Two minutes
 in: 117 of 140 drops and the widest 12% of the dish, against 41 and 56% on the
 same dish with every hand in. The paddle at a third of its depth still ended as
 slabs (46, 31%). `npm run crowdapp` holds it, with
 the look as it was for its control.
+
+That dish was too calm: its own motion read 0.62 %/s with a turnover of 5.05 s,
+against 0.94 and 2.43 for the look as it was and 1.96 to 8.02 and 1.51 to 2.43
+at real shows. The snare now leans a palm on the glass, further round the dish
+each time, and the mids stir at their full depth.
 
 ## Found
 - **38h-16cp** (M, open): a real drop does not slide on a gentle slope at all.
@@ -53,6 +58,12 @@ the look as it was for its control.
   minutes of the band.
 
 ## Notes
+- **38w-36**: two thirds of what moves in Lava Pop with the band is the whole
+  picture sliding, and none of six hands tried changed that by more than a
+  twentieth. The drops themselves cross about 6% of the width a second whatever
+  is done to them, as they did before (5%).
+- **38h-16al**: a palm that roams walks round the whole plate, so its middle is
+  in the picture for about a third of the time.
 - **38h-16al**: tried and dropped: the film between drops four times stiffer
   with a smoother dome force. It held 19 of 19 drops in a small dish and lost
   on the full one (5 to 6 left of 175 after three minutes on the default dish),

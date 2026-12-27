@@ -558,9 +558,11 @@ REF.sceneMappings = musicCordsFor(REF, null);
     and the other follows the bass they are two cords on one spot (lib/lookFade.ts pairs a role's cords
     only when their modes match). When the deeper won, the glass let up in the middle of the fade to
     half of either look's own press; summed, it is held through the fade as either look holds it.
+    Only palms that stay on the one spot are asked: Lava Pop's snare leans somewhere else each time
+    (presetsCrowd.ts, 38h-16al), so it is a third palm in another place, which the lines above cover.
   */
   {
-    const look = id => PRESETS.find(p => p.id === id).settings, own = s => (s.sceneMappings ?? []).filter(m => m.setting === 'areaPress');
+    const look = id => PRESETS.find(p => p.id === id).settings, own = s => (s.sceneMappings ?? []).filter(m => m.setting === 'areaPress' && !m.wander);
     const from = look('classic'), to = look('comet'), loud = { sound: FULL, kick: 1 };
     const ends = [play(own(from), loud).press, play(own(to), loud).press];
     const mid = [0.25, 0.5, 0.75].map(t => { const cords = own(blendLooks(from, to, t)); return { t, n: cords.length, press: play(cords, loud).press, deepest: Math.max(...cords.map(c => play([c], loud).press)) }; });
