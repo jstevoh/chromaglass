@@ -81,6 +81,7 @@ import type { VisualizerSettings } from '../../types';
 */
 const PROJECTOR_DIALS: ProjectorLensDials = {};
 import { raysFrame } from './rays';
+import { nightDim } from '../../lib/nightLamp';
 import { filmFrameIsNew } from '../workerPictures';
 import { rayView } from '../../lib/rays';
 import { ringList, ringSegments } from './stepRings';
@@ -121,6 +122,7 @@ export function makeDraw(
   const liveScratch: NonNullable<WebGPUFluid['fields']>[] = [];
   const sourcesScratch: SourceKind[] = [];
   const markRectScratch: number[] = [0, 0, 0, 0];
+  const nightLampScratch: number[] = [1, 1, 1];
   /**
    * The worker's film frame this plate last copied up (PLAN 50d-5e-2). The
    * frame, not its picture: the Mac app's surfaces come round again (its
@@ -334,6 +336,7 @@ export function makeDraw(
       const markOnNow = plate.pack.scalar('markOn');
       if (post) {
         plate.pack.get('markRect', markRectScratch);
+        plate.pack.get('nightLamp', nightLampScratch);
         plate.pack.get('markGrade', markGradeScratch);
       }
       const markBlendNow = plate.pack.scalar('markBlend');
@@ -464,6 +467,7 @@ export function makeDraw(
           post.stock(encoder, view.fxSeed, stockOf(view.settings, view.fxFrame));
           post.finish(encoder, screen, {
             dimmer: dimmerNow,
+            nightLamp: nightLampScratch as [number, number, number],
             markOn: markOnNow,
             markRect: markRectScratch as [number, number, number, number],
             markGrade: markGradeScratch as [number, number, number, number],
@@ -571,7 +575,8 @@ export function makeDraw(
     // It is dimmed by the plate's own dimmer, the flash guard's gain in it (PLAN 52-13q), and framed by
     // the plate's own view of its lead layer (PLAN 52-13l), both read from the uniforms the plate was given.
     if (!isDraftRef.current) {
-      raysFrame(view, fluids, plate.pack.scalar('dimmer'), () => rayView({
+      // Night's grey glass is folded into it too; its colour waits for the tracer's finish to take one (62-3b).
+      raysFrame(view, fluids, plate.pack.scalar('dimmer') * nightDim(view.settings), () => rayView({
         width: plate.pack.scalar('resolution', 0), height: plate.pack.scalar('resolution', 1),
         cx: plate.pack.scalar('camCenter', 0), cy: plate.pack.scalar('camCenter', 1),
         zoom: plate.pack.scalar('camZoom'), rotation: plate.pack.scalar('rotation0'), dishSpread: plate.pack.scalar('dishSpread'),

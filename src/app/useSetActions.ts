@@ -40,7 +40,7 @@ interface SetActionsDeps {
 
 /**
  * The strip as it stands: which ride controls are pinned, and where each one
- * is now (`dimmer` stays the room's). Shared by the set item menu's capture
+ * is now (`dimmer` and `night` stay the room's). Shared by the set item menu's capture
  * and the assistant's `set_list_edit capture` (PLAN 44k-16b).
  */
 function captureSetItemRides(
@@ -50,7 +50,7 @@ function captureSetItemRides(
   const controls: Partial<Record<keyof VisualizerSettings, number>> = {};
   for (const k of rideKeys) {
     const v = settings[k];
-    if (typeof v === 'number' && k !== 'dimmer') controls[k] = v;
+    if (typeof v === 'number' && k !== 'dimmer' && k !== 'night') controls[k] = v;
   }
   return { controls, rides: [...rideKeys] };
 }

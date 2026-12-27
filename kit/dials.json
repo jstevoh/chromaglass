@@ -208,6 +208,7 @@
  "moireRatio": {"words":"Moiré Scale","min":0.5,"max":2,"default":1,"unit":"level"},
  "moireSlide": {"words":"Moiré Slide","min":-0.5,"max":0.5,"default":0,"unit":"level"},
  "moireSpin": {"words":"Moiré Spin (rpm)","min":-30,"max":30,"default":0,"unit":"turns a minute"},
+ "night": {"words":"Night","min":0,"max":2,"default":0,"step":0.05,"unit":"steps"},
  "oilBodies": {"words":"Oil Bodies","min":0,"max":1,"default":0,"unit":"level"},
  "oilTension": {"words":"Oil Tension","min":0,"max":1,"default":0,"unit":"level"},
  "oilThickness": {"words":"Oil Thickness","min":0,"max":1,"default":0.5663233347786729,"unit":"level"},

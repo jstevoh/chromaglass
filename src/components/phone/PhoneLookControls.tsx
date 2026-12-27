@@ -90,6 +90,12 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
               touch testId="phone-bubble-tint" />
             <p className="-mt-3 text-[12px] leading-snug text-dim">The liquid a bubble leaves on the glass: turned up, its white middle takes the colour around it.</p>
           </div>
+          {/* The room's light (lib/nightLamp.ts): the phone is what is in the hand on a sofa when the picture is too bright. */}
+          <div className="mt-3">
+            <Slider label="Night" value={p.mixer.settings.night ?? 0} {...pinSlider('night', p.mixer.settings.night ?? 0)} step={0.05}
+              onChange={(v) => p.mixer.onSetting({ night: v })} touch testId="phone-night" />
+            <p className="-mt-3 text-[12px] leading-snug text-dim">For a dark room: less light and a warmer lamp, on every look until you turn it off.</p>
+          </div>
           {/*
             The room's front row (lib/viewers.ts), beside the projector's own
             controls because it is the same kind of fact: about the wall and
