@@ -158,7 +158,7 @@ New items from steps 2 and 3 (2026-11-29):
 - **53-2b-4** (S, open): the memo saved while at thirty holds thirty's step costs, and a launch
   opens at sixty, so it reads them as a different plate after five seconds, as before this change.
   Save the rate with the memo, in `src/lib/governorMemo.ts`, where the split (47p-7c-2s-a) put
-  the memo's code. Check: `npm run ratememo` (`--owed=kept,climb`).
+  the memo's code. Check: `npm run ratememo`.
 
 - **53-2b-5** (S, open): read the real ratio on the Air: Classic's step at thirty over its step at
   sixty, on the same grid. The replays use 1.45 to 2. `docs/plan/needs/53-2b-5-step-ratio-air.md`.

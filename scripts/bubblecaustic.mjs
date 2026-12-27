@@ -355,7 +355,9 @@ for (const [k, b] of [BUBBLES[1], BUBBLES[2]].entries()) {
   power of nothing, or of less than nothing, made not-a-number, which WGSL allows a GPU to do: the pass has to have
   none left in it, and its light has to come to what it comes to untouched, since an empty target has no broken number
   in it either. One of the bubbles is lobed, and turned so that a sector's edge stands at the very foot of a trough, where
-  the rim's raised cosine is nothing; the rim's own floor is made to keep a not-a-number, for the reason below. Then the ends' own values are
+  the rim's raised cosine is nothing; the rim's own floor is made to keep a not-a-number, for the reason below. Two
+  passes read that rim, the light a bubble throws and the shade it leaves (38h-16cu), so the floor is found twice, and
+  the shade's own target is searched with the light's. Then the ends' own values are
   taken out again, to see that this would have found the fault, and that a plate handed a list with such numbers in it
   still shows its picture. For that the plate's own max(light, 0) is made to keep a not-a-number too: here it gives the
   0, WGSL lets a GPU give either, and with the 0 the plate's guard could be taken away and nothing would tell.
@@ -364,11 +366,12 @@ const hair = async (how) => {
   const torn = how === 'torn', plain = how === 'plain';
   const { page, close } = await openLab();
   const got = await page.evaluate(async ({ torn, plain, bubbles, dials, DISH }) => {
-    let tex = null, device = null, powers = 0, ends = 0, kept = 0, rims = 0;
+    let tex = null, shade = null, device = null, powers = 0, ends = 0, kept = 0, rims = 0, shades = 0;
     const make = GPUDevice.prototype.createTexture, compile = GPUDevice.prototype.createShaderModule;
     GPUDevice.prototype.createTexture = function (d) {
       const t = make.call(this, d);
       if (d.label === 'bubble caustic') { tex = t; device = this; t.destroy = () => {}; }
+      if (d.label === 'bubble shade') { shade = t; t.destroy = () => {}; }
       return t;
     };
     GPUDevice.prototype.createShaderModule = function (d) {
@@ -381,6 +384,7 @@ const hair = async (how) => {
       let code = d.code.replace(/\bpow\(/g, () => { powers += 1; return 'hairPow('; });
       if (torn) code = code.replace(/if \(i >= n\) \{ return 1\.0; \}/, () => { ends += 1; return ''; });
       code = code.replace('return sqrt(max(0.05, ', () => { rims += 1; return 'return sqrt(hairFloor(0.05, '; });
+      if (torn) code = code.replace('return vec4f(covered(', () => { shades += 1; return 'return vec4f(hairPow(0.0, 2.0) + covered('; });
       code += '\nfn hairFloor(low: f32, x: f32) -> f32 { return select(x, low, x < low); }';
       code += '\nfn hairPow(x: f32, y: f32) -> f32 { if (x < 1e-6) { return bitcast<f32>(0x7fc00000u | (P.rings & 1u)); } return pow(x, y); }\n';
       return compile.call(this, { ...d, code });
@@ -395,7 +399,7 @@ const hair = async (how) => {
       const p = new Uint8ClampedArray(await lab.render(384, { lampGround: 1, bubbleGlow }, { zoom: 1, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: 0.8, keepPlate: true }));
       let sum = 0, black = 0;
       for (let i = 0; i < p.length; i += 4) { const c = p[i] + p[i + 1] + p[i + 2]; sum += c / 3; if (c <= 6) black += 1; }
-      let broken = 0, light = 0;
+      let broken = 0, light = 0, shadeBroken = 0, hidden = 0;
       if (tex) {
         const side = tex.width, buf = device.createBuffer({ size: side * side * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
         const enc = device.createCommandEncoder();
@@ -409,9 +413,22 @@ const hair = async (how) => {
         }
         buf.unmap(); buf.destroy();
       }
-      out.push({ drawn: tex !== null, broken, light, mean: (4 * sum) / p.length, black: (4 * black) / p.length });
+      if (shade) {
+        const side = shade.width, buf = device.createBuffer({ size: side * side * 2, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        const enc = device.createCommandEncoder();
+        enc.copyTextureToBuffer({ texture: shade }, { buffer: buf, bytesPerRow: side * 2 }, [side, side]);
+        device.queue.submit([enc.finish()]);
+        await buf.mapAsync(GPUMapMode.READ);
+        for (const h of new Uint16Array(buf.getMappedRange())) {
+          const e = (h >> 10) & 31, m = h & 1023;
+          if (e === 31) shadeBroken += 1;
+          else hidden += e === 0 ? m * 2 ** -24 : (1 + m / 1024) * 2 ** (e - 15);
+        }
+        buf.unmap(); buf.destroy();
+      }
+      out.push({ drawn: tex !== null && shade !== null, broken, light, shadeBroken, hidden, mean: (4 * sum) / p.length, black: (4 * black) / p.length });
     }
-    return { out, powers, ends, kept, rims };
+    return { out, powers, ends, kept, rims, shades };
   }, { torn, plain, bubbles: [...BUBBLES, { ...LOBED, rim: [0.6, 5, 0, 0] }], dials: DIALS.map((d) => d.dial), DISH });
   await close();
   return got;
@@ -420,8 +437,9 @@ const plain = await hair('plain'), off = await hair('hair'), torn = await hair('
 for (const [i, d] of DIALS.entries()) {
   const g = off.out[i + 1], t = torn.out[i + 1], rest = torn.out[0], as = plain.out[i + 1];
   check(`no ring's light is a broken number where a power of nothing is one, at ${d.dial}`, off.powers > 0 && g.drawn && g.broken === 0, `${g.broken} broken halves in the target (${off.powers} powers changed), plate mean ${g.mean.toFixed(1)} of 255`);
-  check('  and the light it lays is all there', off.rims === 1 && as.light > 0 && Math.abs(g.light / as.light - 1) <= 0.001, `${g.light.toFixed(0)} summed over the target, ${as.light.toFixed(0)} untouched (within 0.1%)`);
+  check('  and the light it lays is all there', off.rims === 2 && as.light > 0 && Math.abs(g.light / as.light - 1) <= 0.001, `${g.light.toFixed(0)} summed over the target, ${as.light.toFixed(0)} untouched (within 0.1%)`);
   check('  and this would have found the one that was', torn.ends === 1 && t.broken > 0, `${t.broken} broken halves with the last edge worked out by the power`);
+  check('  and the shade is all there too, with no broken number in it', g.shadeBroken === 0 && as.hidden > 0 && Math.abs(g.hidden / as.hidden - 1) <= 0.001 && torn.shades === 1 && t.shadeBroken > 0, `${g.hidden.toFixed(0)} summed, ${as.hidden.toFixed(0)} untouched, ${g.shadeBroken} broken; ${t.shadeBroken} where it is made to have some`);
   check('  and the plate shows its picture even then', torn.kept > 0 && t.mean >= 0.97 * rest.mean && t.black <= rest.black + 0.001, `mean ${t.mean.toFixed(1)} of 255, ${rest.mean.toFixed(1)} with the dial at 0; black ${(100 * t.black).toFixed(2)}% of the plate, ${(100 * rest.black).toFixed(2)}% at 0`);
 }
 console.log(failed ? `\n${failed} FAILED` : '\nall ok');

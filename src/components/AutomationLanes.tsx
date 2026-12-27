@@ -30,6 +30,8 @@ export interface AutomationLanesProps {
   /** Phone/desk callback to switch a single lane on or off. */
   onToggleLane?: (laneId: string, enabled: boolean) => void;
   touch?: boolean;
+  /** Grey and switch off lane edits and switches when the remote has no live show. */
+  disabled?: boolean;
 }
 
 function pointFromEvent(
@@ -45,7 +47,7 @@ function pointFromEvent(
 }
 
 export function AutomationLanes({
-  lanes, playheadX, sectionStarts = [], onSaveLanes, onToggleLane, touch = false,
+  lanes, playheadX, sectionStarts = [], onSaveLanes, onToggleLane, touch = false, disabled = false,
 }: AutomationLanesProps) {
   const [pickKey, setPickKey] = useState<string>(String(LEARNABLE_SETTINGS[0]?.key ?? 'audioImpact'));
   const drawRef = useRef<{ laneId: string; last: AutomationPoint; lanes: AutomationLane[] } | null>(null);
@@ -64,20 +66,21 @@ export function AutomationLanes({
   const btn = `${btnH} rounded-md border border-border bg-elevated px-2 text-text-2 hover:bg-hover active:bg-active disabled:opacity-65`;
 
   const handleAdd = () => {
-    if (!onSaveLanes || !effectivePick) return;
+    if (disabled || !onSaveLanes || !effectivePick) return;
     const spec = LEARNABLE_SETTINGS.find((s) => String(s.key) === effectivePick);
     if (!spec) return;
     onSaveLanes(addAutomationLane(lanes, spec.key));
   };
 
   const handleToggle = (lane: AutomationLane) => {
+    if (disabled) return;
     const nextEnabled = !lane.enabled;
     if (onToggleLane) onToggleLane(lane.id, nextEnabled);
     else if (onSaveLanes) onSaveLanes(toggleAutomationLane(lanes, lane.id, nextEnabled));
   };
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>, lane: AutomationLane) => {
-    if (!canDraw || !onSaveLanes) return;
+    if (disabled || !canDraw || !onSaveLanes) return;
     const pt = pointFromEvent(e, lane.key);
     if (!pt) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -88,7 +91,7 @@ export function AutomationLanes({
   };
 
   const onPointerMove = (e: PointerEvent<HTMLDivElement>, lane: AutomationLane) => {
-    if (!canDraw || !onSaveLanes) return;
+    if (disabled || !canDraw || !onSaveLanes) return;
     const active = drawRef.current;
     if (!active || active.laneId !== lane.id) return;
     const pt = pointFromEvent(e, lane.key);
@@ -113,9 +116,10 @@ export function AutomationLanes({
             <select
               aria-label="Setting for new automation lane"
               data-testid="automation-setting-picker"
+              disabled={disabled}
               value={effectivePick}
               onChange={(e) => setPickKey(e.target.value)}
-              className="h-7 max-w-[160px] rounded-md border border-border bg-elevated px-1.5 text-[12px] text-text"
+              className="h-7 max-w-[160px] rounded-md border border-border bg-elevated px-1.5 text-[12px] text-text disabled:opacity-65"
             >
               {availableSettings.map((s) => (
                 <option key={String(s.key)} value={String(s.key)}>{s.label}</option>
@@ -124,6 +128,7 @@ export function AutomationLanes({
             <button
               type="button"
               className={btn}
+              disabled={disabled}
               onClick={handleAdd}
               data-testid="automation-add"
             >
@@ -151,9 +156,10 @@ export function AutomationLanes({
               <button
                 type="button"
                 aria-pressed={lane.enabled}
+                disabled={disabled}
                 onClick={() => handleToggle(lane)}
                 data-testid={`automation-toggle-${lane.id}`}
-                className={`${btnH} rounded-md border px-2 font-medium ${lane.enabled
+                className={`${btnH} rounded-md border px-2 font-medium disabled:opacity-65 ${lane.enabled
                   ? 'border-accent-border bg-accent-bg text-accent-text'
                   : 'border-border bg-elevated text-text-2'}`}
               >
@@ -173,7 +179,7 @@ export function AutomationLanes({
                     type="button"
                     className={btn}
                     onClick={() => onSaveLanes(clearAutomationLane(lanes, lane.id))}
-                    disabled={lane.points.length === 0}
+                    disabled={disabled || lane.points.length === 0}
                     aria-label={`Clear ${label} curve`}
                     data-testid={`automation-clear-${lane.id}`}
                   >
@@ -182,6 +188,7 @@ export function AutomationLanes({
                   <button
                     type="button"
                     className={btn}
+                    disabled={disabled}
                     onClick={() => onSaveLanes(removeAutomationLane(lanes, lane.id))}
                     aria-label={`Remove ${label} lane`}
                     data-testid={`automation-remove-${lane.id}`}
@@ -193,13 +200,14 @@ export function AutomationLanes({
             </div>
             <div
               role={canDraw ? 'application' : 'img'}
+              aria-disabled={disabled || undefined}
               aria-label={canDraw ? `Draw ${label} automation curve` : `${label} automation curve`}
               data-testid={`automation-canvas-${lane.id}`}
               onPointerDown={canDraw ? (e) => onPointerDown(e, lane) : undefined}
               onPointerMove={canDraw ? (e) => onPointerMove(e, lane) : undefined}
               onPointerUp={canDraw ? onPointerEnd : undefined}
               onPointerCancel={canDraw ? onPointerEnd : undefined}
-              className={`relative w-full overflow-hidden rounded-md border border-border bg-bg select-none ${canDraw ? 'cursor-crosshair touch-none' : ''}`}
+              className={`relative w-full overflow-hidden rounded-md border border-border bg-bg select-none ${canDraw ? (disabled ? 'cursor-not-allowed' : 'cursor-crosshair touch-none') : ''}`}
               style={{ height: laneHeight, opacity: lane.enabled ? 1 : 0.45 }}
             >
               {sectionStarts.map((sx, i) => (

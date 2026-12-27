@@ -26,7 +26,9 @@ import { TurnPhoneNote } from './TurnPhoneNote';
 import { SlideTray, TapeReels } from '../ui/Playful';
 import { LookPicture } from '../ui/LookChip';
 import { PhoneStatusStrip } from './PhoneStatusStrip';
+import { GadgetsStopAll } from '../GadgetsList';
 import { startHintsWanted } from '../../lib/startHints';
+import { useGpuStopped } from '../NeedsWebGpu';
 import { buildStageStatus, stageStatusEqual, type StageStatus } from '../desk/stageMode';
 
 /**
@@ -184,6 +186,7 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
   /** The name field, while a save is being named; null when it is not. */
   const [saveName, setSaveName] = useState<string | null>(null);
   const [hintsWanted] = useState(startHintsWanted);
+  const gpuStopped = useGpuStopped();
 
   /*
     The tray's pick is the app's hand as Play opens and whenever it changes:
@@ -400,7 +403,7 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
   });
   const deskBrightness = Math.max(0.25, Math.min(1, s.deskBrightness ?? 1));
   const chromeFilter = deskBrightness < 0.999 ? `brightness(${deskBrightness})` : undefined;
-  const showHint = !sheet && !touched && picked === 'dropper' && hintsWanted && accountShows.length === 0;
+  const showHint = !sheet && !touched && picked === 'dropper' && hintsWanted && !gpuStopped && accountShows.length === 0;
 
   return (
     <div
@@ -473,6 +476,7 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
 
       {/* ── The bottom: the hint, then the tray or the sheet ── */}
       <div className="pointer-events-none flex flex-col items-center">
+        <GadgetsStopAll touch className="mx-auto" />
         {accountShows.length > 0 && (
           <div className="pointer-events-auto mb-2 flex w-full max-w-[560px] flex-col gap-1.5 px-3" data-testid="account-shows">
             {accountShows.map((show) => (

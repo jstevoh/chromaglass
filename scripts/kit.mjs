@@ -25,7 +25,10 @@
  * a set list and a song-show file already pass on what they carry untouched),
  * so a reader that changes in between is noticed either way.
  *
- * `--only=dials,page` asks for those groups alone, for whoever is building one.
+ * `--only=dials,page` asks for those groups alone, for whoever is building one. CI
+ * asks in two halves that way, because `stand-in` and `examples` open a page and
+ * the shard the rest runs in has no Chromium (61a-7 went red there on its first
+ * run); the first line below fails if a group is in neither half.
  *
  * Proved before it was merged with a throwaway build of each part, since a
  * check nobody has seen pass may be asking for something impossible: the
@@ -53,6 +56,10 @@ const wanted = (id) => !only.size || only.has(id);
 
 let passed = 0, failed = 0, waiting = 0;
 const check = (name, ok, detail = '') => { ok ? passed++ : failed++; console.log(`${ok ? ' ok  ' : ' FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
+
+const asked = JSON.parse(readFileSync('scripts/checks.json', 'utf8')).checks.map((c) => c.run).filter((r) => /^npm run kit\b/.test(r));
+const left = IDS.filter((id) => !asked.some((r) => { const o = r.match(/--only=(\S+)/); return !o || o[1].split(',').includes(id); }));
+check('every part of the kit is asked for by a check in scripts/checks.json', !left.length, left.length ? `no check asks for ${left.join(', ')}` : `${IDS.length} parts, ${asked.length} checks`);
 
 /**
  * One group's rows. Not owed, every row is a line. Owed, it is one line with

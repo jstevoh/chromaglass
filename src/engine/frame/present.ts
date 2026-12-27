@@ -173,9 +173,9 @@ export function makePresent(refs: PresentRefs) {
     // invisible — the harness caught it as "0 pixels changed".
     {
       const bubbleAmt = c01(currentSettings.bubbles ?? 0);
-      // And the ones blown by hand on a look with none of its own.
+      // And the ones blown by hand, or let go by an air stone, on a look with none of its own.
       const fizz = c01(currentSettings.bubbleFizz ?? 0);
-      const count = bubbleAmt > 0 || fizz > 0 || bubblesRef.current.anyBlown ? bubblesRef.current.pack() : 0;
+      const count = bubbleAmt > 0 || fizz > 0 || bubblesRef.current.anyKept ? bubblesRef.current.pack() : 0;
       bubbleDebugRef.current.count = Math.min(MAX_BUBBLES, count);
       // The liquid's own bubbles are glass as real as the look's. On a plate
       // whose Bubbles is at nothing they would draw at the 0.35 floor, a smudge
@@ -185,7 +185,8 @@ export function makePresent(refs: PresentRefs) {
       // to the strongest there is, which on a scatter of fine beads is a scatter
       // of black outlines (the owner, 2026-12-25: "too distracting"). With Fizz
       // at nothing this is the number it always was.
-      const shown = Math.max(bubbleAmt, fizz > 0 ? 0.3 : 0);
+      // An air stone's on a look with no Bubbles are the same gas and read as strongly as fizz's (57-25).
+      const shown = Math.max(bubbleAmt, fizz > 0 || (bubbleAmt <= 0 && bubblesRef.current.hasStone) ? 0.3 : 0);
       bubbleDebugRef.current.strength = Math.min(0.9, 0.35 + shown * 0.8);
       bubbleDebugRef.current.amount = shown;
     }

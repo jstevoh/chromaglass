@@ -1,6 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { startHintsWanted } from '../../lib/startHints';
+import { useGpuStopped } from '../NeedsWebGpu';
 
 /*
   A stroke takes the lines away for the rest of this page load, so a tab switch or clean
@@ -23,7 +24,8 @@ export const DeskPlateHint = memo(function DeskPlateHint({
 }) {
   const [wanted] = useState(startHintsWanted);
   const [dismissed, setDismissed] = useState(() => strokedThisLoad);
-  const show = wanted && !dismissed;
+  const gpuStopped = useGpuStopped();
+  const show = wanted && !dismissed && !gpuStopped;
   const [rect, setRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
 
   useEffect(() => {

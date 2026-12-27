@@ -15,7 +15,7 @@ import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import { sanitizePatch } from './sanitizeSettings.ts';
 import { macroZoomForScale, migrateLegacyScale, plateScaleOf, scaleZoomOf } from './plateScale.ts';
 import { withStirCordOnce } from './stir.ts';
-import { withBeatHandsOnce, withMusicCordsOnce, withSpinCordOnce, withPalmStrokeOnce } from './musicCords.ts';
+import { withAirCordOnce, withBeatHandsOnce, withMusicCordsOnce, withSpinCordOnce, withPalmStrokeOnce } from './musicCords.ts';
 import type { ShowSequence, ShowStage, StageSectionTarget } from './sequencer';
 import type { SectionKind } from './songShows';
 import { parseSongRef, type SongRef } from './songRef';
@@ -23,7 +23,7 @@ import { PACE_MOMENTS, type PaceMoment, type StagePace } from './scenePacing';
 import { registerSavedPresetOrigin } from './plateAreas.ts';
 import { BUBBLE_DIAL_DEFAULTS } from './bubbleDials.ts';
 import { isRoomKey } from './lookFade';
-import { ID_MOST, idIn, idsIn, listIn, openFile, prose, within, words } from './strangerFile.ts';
+import { ID_MOST, Warnings, idIn, idsIn, listIn, openFile, prose, within, words } from './strangerFile.ts';
 
 export const PRESET_FORMAT = 'chromaglass-preset';
 export const SEQUENCE_FORMAT = 'chromaglass-sequence';
@@ -108,7 +108,15 @@ export const USER_PRESETS_KEY = 'chromaglass-user-presets';
   dial at 0 or missing takes the new default and one turned up keeps its
   value; from 8 on 0 stays 0, since by then it is a choice.
 */
-export const PRESET_VERSION = 8;
+/*
+  And 9 since the kick's bubbles became a cord (PLAN 38x-1). Until then
+  stepDish read the kick and Sound Drive outside any cord, so pulling every
+  cord still blew bubbles; now every look with a bloom cord carries an air
+  cord riding Sound Drive. Read before version 9, a saved look gains that
+  cord once if it carries a bloom cord (`withAirCordOnce`); from 9 on it
+  keeps what it was saved with, pulled out included.
+*/
+export const PRESET_VERSION = 9;
 
 export interface UserPreset {
   format: typeof PRESET_FORMAT;
@@ -137,6 +145,8 @@ export interface SequenceFile {
   sequence: ShowSequence;
   /** User presets the stages refer to, so the sequence arrives whole. */
   presets?: UserPreset[];
+  /** Room settings dropped from the stages as the file was read, in plain words (PLAN 61b-7); not saved back out. */
+  warnings?: string[];
 }
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'preset';
@@ -262,8 +272,9 @@ export function upgradeSaved(p: UserPreset): UserPreset {
  * off only as the old default, the music's stir cord if it was saved
  * before there was one (3), and the music's other cords likewise (4), moved
  * onto the beat (5), Plate Spin's spin cord if it had a rotation route (6),
- * the kick's palm at its slower stroke (7), and Bubble Glow and Bubble Tint on
- * if they were off only as the old default (8). A look saved at this version comes back untouched.
+ * the kick's palm at its slower stroke (7), Bubble Glow and Bubble Tint on
+ * if they were off only as the old default (8), and the kick's air cord (9). A look saved at
+ * this version comes back untouched.
  */
 function readAsNow(version: unknown, settings: VisualizerSettings): VisualizerSettings {
   // Only a number or its digits: `Number` throws on some of the blocks a file can hold here.
@@ -278,6 +289,7 @@ function readAsNow(version: unknown, settings: VisualizerSettings): VisualizerSe
   if (!(v >= 8) && s && typeof s === 'object') {
     s = { ...s, bubbleGlow: s.bubbleGlow || BUBBLE_DIAL_DEFAULTS.bubbleGlow, bubbleTint: s.bubbleTint || BUBBLE_DIAL_DEFAULTS.bubbleTint };
   }
+  if (!(v >= 9) && s && typeof s === 'object') s = withAirCordOnce(s);
   return s;
 }
 
@@ -379,8 +391,23 @@ const STAGE_ROOM: ReadonlySet<string> = new Set(['pacing', 'songFollow']);
  * the 92 room settings tried). Known settings in range, and none of the
  * room's but the two above.
  */
-function stageSettings(raw: unknown): Partial<VisualizerSettings> | undefined {
+function stageSettings(
+  raw: unknown,
+  warnings?: Warnings,
+  where = 'a stage',
+  seenRoom?: Set<string>,
+): Partial<VisualizerSettings> | undefined {
   if (!isBlock(raw)) return undefined;
+  if (warnings) {
+    // Report each room key once per sequence using setList.ts's wording so a
+    // file with hundreds of bad stages stays readable, and never name kept keys
+    // or stranger-supplied stage names in the warning line (PLAN 61b-7).
+    for (const [k, v] of Object.entries(raw)) {
+      if (v === undefined || STAGE_ROOM.has(k) || !isRoomKey(k) || seenRoom?.has(k)) continue;
+      seenRoom?.add(k);
+      warnings.add(`${where}: ${k} belongs to the room, not a look, and is left alone`);
+    }
+  }
   const kept = Object.entries(sanitizePatch(raw as Partial<VisualizerSettings>)).filter(([k]) => STAGE_ROOM.has(k) || !isRoomKey(k));
   return Object.fromEntries(kept) as Partial<VisualizerSettings>;
 }
@@ -404,8 +431,14 @@ export function readCarriedPresets(raw: unknown, left?: () => void): { presets: 
 }
 
 /** A sequence out of a file's block, its own file's or a set list's; null when it has no stages. */
-export function readSequence(s: unknown, renamed: ReadonlyMap<string, string> = new Map()): ShowSequence | null {
+export function readSequence(
+  s: unknown,
+  renamed: ReadonlyMap<string, string> = new Map(),
+  warnings?: Warnings,
+  where?: string,
+): ShowSequence | null {
   if (!isBlock(s) || !Array.isArray(s.stages)) return null;
+  const seenRoom = new Set<string>();
   const stages: ShowStage[] = listIn(s.stages, 'stages').filter(isBlock).map((st, i) => {
     const advance = st.advance === 'section' || st.advance === 'hold' ? st.advance : 'time';
     const advanceSection = advance === 'section' ? parseAdvanceSection(st.advanceSection) : undefined;
@@ -418,7 +451,7 @@ export function readSequence(s: unknown, renamed: ReadonlyMap<string, string> = 
       advance,
       ...(advanceSection ? { advanceSection } : {}),
       presetId: presetId && (renamed.get(presetId) ?? presetId),
-      settings: stageSettings(st.settings),
+      settings: stageSettings(st.settings, warnings, where ? `${where}, stage ${i + 1}` : `stage ${i + 1}`, seenRoom),
       paletteSize: within(st.paletteSize, 0, PALETTE.length),
       paletteLead: within(st.paletteLead, 0, PALETTE.length),
       macro: typeof st.macro === 'boolean' ? st.macro : undefined,
@@ -442,10 +475,11 @@ export function readSequence(s: unknown, renamed: ReadonlyMap<string, string> = 
 export function parseSequenceFile(text: string): SequenceFile {
   const o = openFile(text, NOT_JSON);
   if (!isBlock(o) || o.format !== SEQUENCE_FORMAT) throw new Error('That is not a ChromaGlass sequence file.');
+  const warnings = new Warnings();
   const { presets, renamed } = readCarriedPresets(o.presets);
-  const sequence = readSequence(o.sequence, renamed);
+  const sequence = readSequence(o.sequence, renamed, warnings);
   if (!sequence) throw new Error('The sequence file has no stages.');
-  return { format: SEQUENCE_FORMAT, version: 1, sequence, presets };
+  return { format: SEQUENCE_FORMAT, version: 1, sequence, presets, warnings: warnings.all() };
 }
 
 /** Hand the browser a file to save. */

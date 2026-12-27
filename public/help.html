@@ -205,7 +205,7 @@ open -a ChromaGlass --env ARTNET_HOST=10.0.0.9 --env ARTNET_FIXTURES=6 --env ART
 <p>The plate's own thickness rides the level, so the room dims when the glass thins instead of sitting at full over nothing, and a blackout on the desk is a blackout on the rig.</p>
 <p><strong>The other direction.</strong> <code>ARTNET_IN</code> maps channels onto settings, for a show where the desk holds the running order:</p>
 <pre><code>open -a ChromaGlass --env ARTNET_IN=1:audioImpact,2:gooeyEffect,10:globalSpeed:0:0.1</code></pre>
-<p>A channel is 0–255 and maps onto 0–1 unless the pair carries its own range, as <code>globalSpeed</code> does above. A desk sends its universe forty times a second whether anything moved or not, so only a channel that actually changed becomes a change here.</p>
+<p>A channel is 0–255 and maps onto 0–1 unless the pair carries its own range, as <code>globalSpeed</code> does above. A desk sends its universe forty times a second whether anything moved or not, so only a channel that actually changed becomes a change here. It listens on port 6454, which every desk sends to; <code>ARTNET_IN_PORT</code> names another, for two show servers on one computer.</p>
 </section>
 </main>
 </body>

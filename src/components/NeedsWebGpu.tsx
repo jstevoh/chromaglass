@@ -1,7 +1,31 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import type { GpuFailure } from '../gpu/device';
 import { goRemote, isAndroidApp, openInChrome } from '../lib/appLink';
 import * as crashLog from '../lib/crashLog';
+
+/*
+  Ref-counted mount flag for the mid-show "The GPU stopped" page so overlays
+  rendered outside `plate-frame`'s stacking context (the desk's `DeskPlateHint`
+  at z-25 and the phone's `play-hint` at z-30) hide while it is up instead of
+  sitting on top of its lines and buttons (PLAN 55-20h). First-run `needs-webgpu`
+  leaves this false because `deskreachDeck.mjs` checks the desk hint on machines
+  without WebGPU.
+*/
+let gpuStoppedMounts = 0;
+const stoppedListeners = new Set<() => void>();
+const subscribeGpuStopped = (fn: () => void) => {
+  stoppedListeners.add(fn);
+  return () => { stoppedListeners.delete(fn); };
+};
+const readGpuStopped = () => gpuStoppedMounts > 0;
+function noteGpuStopped(delta: 1 | -1): void {
+  const before = gpuStoppedMounts > 0;
+  gpuStoppedMounts = Math.max(0, gpuStoppedMounts + delta);
+  if ((gpuStoppedMounts > 0) !== before) for (const fn of stoppedListeners) fn();
+}
+export function useGpuStopped(): boolean {
+  return useSyncExternalStore(subscribeGpuStopped, readGpuStopped, () => false);
+}
 
 /**
  * The screen a machine that cannot draw the plate gets, in place of the plate.
@@ -33,15 +57,23 @@ import * as crashLog from '../lib/crashLog';
  * "Mid-show" is asked of the crash log, not passed in: has this load drawn a
  * frame (`crashLog.beats()`)? A browser that cannot draw the plate never has;
  * a show that lost its GPU always has, on the page's engine and the worker's
- * alike, since the worker's frames are counted on the page. It is read once,
+ * alike, since the worker's frames are counted on the page. A performer who
+ * reloaded onto a GPU that is still away is mid-show too, and this load has
+ * drawn nothing, so the log is asked about the load minutes before it as well
+ * (`crashLog.priorLoadDrew()`, 55-20b). It is read once,
  * when the screen mounts, so the words do not change under the reader.
  */
 export function NeedsWebGpu({ failure, onRetry }: { failure: GpuFailure['failure']; onRetry: () => void }) {
   const [helpOpen, setHelpOpen] = useState(false);
-  const [midShow] = useState(() => crashLog.beats() > 0);
+  const [midShow] = useState(() => crashLog.beats() > 0 || (failure !== 'no-webgpu' && crashLog.priorLoadDrew()));
+  useLayoutEffect(() => {
+    if (!midShow) return;
+    noteGpuStopped(1);
+    return () => noteGpuStopped(-1);
+  }, [midShow]);
   if (midShow) {
     return (
-      <div className="pointer-events-auto absolute inset-0 flex items-center justify-center overflow-y-auto p-5" data-testid="gpu-stopped" role="alert">
+      <div className="pointer-events-auto absolute inset-0 z-10 flex items-center justify-center overflow-y-auto bg-black p-5" data-testid="gpu-stopped" role="alert">
         <div className="max-w-sm text-center font-mono text-[12px] leading-relaxed text-white/75">
           <div className="mb-2 text-[15px] tracking-wide text-white">The GPU stopped</div>
           <div className="mb-3 text-white/60">The graphics card dropped out and has not come back by itself.</div>

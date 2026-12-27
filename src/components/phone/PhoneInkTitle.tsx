@@ -87,7 +87,7 @@ export function PhoneInkTitle({ settings, onSetting, disabled = false, testId = 
       </button>
       <Slider label="Logo hold" value={beats} min={LOGO_REVEAL_BEATS_MIN} max={LOGO_REVEAL_BEATS_MAX} step={1}
         display={readSetting('logoRevealBeats', beats, LOGO_REVEAL_BEATS_MIN, LOGO_REVEAL_BEATS_MAX)} midiKey="setting:logoRevealBeats"
-        onChange={(x) => onSetting({ logoRevealBeats: x })} touch testId={`${testId}-hold`} />
+        onChange={(x) => onSetting({ logoRevealBeats: x })} touch disabled={disabled} testId={`${testId}-hold`} />
       {/* Logo keep (PLAN 37x-12d): the desk's "Logo keep", held until the next look instead of Logo hold's beats. */}
       <button
         type="button"

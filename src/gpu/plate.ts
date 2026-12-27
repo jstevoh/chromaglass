@@ -311,7 +311,7 @@ export class WebGPUPlate {
    */
   private packedState: ({
     writes: number; bodies: boolean; drop: boolean;
-    dye: GPUTexture; velForced: GPUTexture; species: GPUTexture | null; oilDye: GPUTexture | null; mix: GPUTexture | null;
+    dye: GPUTexture; velForced: GPUTexture; species: GPUTexture | null; oilDye: GPUTexture | null; mix: GPUTexture | null; air: GPUTexture | null | undefined;
   } | null)[] = [];
   private sources = new Map<string, Source>();
   private aux: GPUTexture | null = null;
@@ -873,7 +873,7 @@ export class WebGPUPlate {
       if (prev.writes !== f.writes || prev.bodies !== bodiesOf[i] || (bodiesOf[i] && oilLayoutDirty)) return true;
       // Named, not an array of them: this runs every frame for every layer, and the frame makes no objects (gpu.md).
       if (prev.dye !== f.dye || prev.velForced !== f.velForced || prev.species !== (f.species ?? null)
-        || prev.oilDye !== (f.oilDye ?? null) || prev.mix !== (f.mix ?? null)) return true;
+        || prev.oilDye !== (f.oilDye ?? null) || prev.mix !== (f.mix ?? null) || prev.air !== f.air) return true;
       return i === 0 && (dropWanted || prev.drop);
     });
     if (dropWanted || packLayer.some(Boolean)) {
@@ -890,7 +890,7 @@ export class WebGPUPlate {
         const pipeVel = this.pipelines.computePipeline('packVel', PACK_KERNELS.packVel);
         if (pipeVel) {
           packPass.setPipeline(pipeVel);
-          packPass.setBindGroup(0, groupOf(this.device, pipeVel, [this.packArgs, fields[i].dye, this.layers[i].dye, fields[i].velForced, this.layers[i].vel, fields[i].species ?? this.blankSpecies]));
+          packPass.setBindGroup(0, groupOf(this.device, pipeVel, [this.packArgs, fields[i].dye, this.layers[i].dye, fields[i].velForced, this.layers[i].vel, fields[i].species ?? this.blankSpecies, fields[i].air ?? this.blank]));
           packPass.dispatchWorkgroups(groups, groups);
         }
         /*
@@ -905,14 +905,14 @@ export class WebGPUPlate {
           pipeOil = this.pipelines.computePipeline('packOil', PACK_KERNELS.packOil);
           if (pipeOil) {
             packPass.setPipeline(pipeOil);
-            packPass.setBindGroup(0, groupOf(this.device, pipeOil, [this.oilPackArgs[i], fields[i].dye, fields[i].oilDye!, fields[i].mix!, this.oilBuf]));
+            packPass.setBindGroup(0, groupOf(this.device, pipeOil, [this.oilPackArgs[i], fields[i].dye, fields[i].oilDye!, fields[i].mix!, this.oilBuf, fields[i].air ?? this.blank]));
             packPass.dispatchWorkgroups(groups, groups);
           }
         }
         const writes = fields[i].writes;
         this.packedState[i] = writes !== undefined && pipeVel && (!bodies || pipeOil)
           ? { writes, bodies, drop: i === 0 && !!height, dye: fields[i].dye, velForced: fields[i].velForced,
-              species: fields[i].species ?? null, oilDye: fields[i].oilDye ?? null, mix: fields[i].mix ?? null }
+              species: fields[i].species ?? null, oilDye: fields[i].oilDye ?? null, mix: fields[i].mix ?? null, air: fields[i].air }
           : null;
       }
       if (height) {

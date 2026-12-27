@@ -759,6 +759,7 @@ export class FluidPasses extends FluidAirDonor {
       this.squeeze.read,
       film ? this.film!.read : this.blankRGBA!,
       this.oilMeniscus(pass, meniscus, has[1]) ?? this.blankR!,
+      this.air?.field ?? this.blankRGBA!,
     ], this.arg('view', [...has.map((h) => (h ? 1 : 0)), BZ_GRID, LIES_GRID, film ? this.film!.size[0] : 1, film ? 1 : 0]));
   }
 
@@ -843,9 +844,12 @@ export class FluidPasses extends FluidAirDonor {
   }
 
   protected stepParticles(enc: GPUCommandEncoder, p: GpuStepParams): void {
+    const stepDisp = stepDisplacement(p.dt, p.advection, this.N);
+    this.lastDisp = stepDisp;
+    this.lastMagnetSeconds = p.magnetSeconds ?? 1 / 60;
     this.stepSurfaceHeight(enc, p);
     // The closeup's fine dye rides the same velocity by the same displacement (PLAN 47a-1, 47a-2, fineDye.ts).
-    this.fine?.step(enc, this.dye.read, this.velForced, this.N, stepDisplacement(p.dt, p.advection, this.N), p.dt, Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60)), this.dishMetres);
+    this.fine?.step(enc, this.dye.read, this.velForced, this.N, stepDisp, p.dt, Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60)), this.dishMetres);
     const want = Math.max(0, Math.min(1, p.particles ?? 0));
     if (want <= 0) {
       if (this.particles) { this.particles.dispose(); this.particles = null; }
@@ -859,7 +863,7 @@ export class FluidPasses extends FluidAirDonor {
       // would pick up a colour that is mostly the plate's own floor and lay
       // it back down as a haze.
       floor: 0.02,
-      disp: stepDisplacement(p.dt, p.advection, this.N),
+      disp: stepDisp,
       dt: p.dt,
       seed: 0x9e3779b9,
     }, this.stageTimings ? this.particleTiming : undefined);

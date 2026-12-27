@@ -60,7 +60,10 @@
  *   1.  chunks (owed): with the network off, every script and stylesheet in
  *       the build's `/assets/` is in the worker's store (`caches.match`) and
  *       loads, byte for byte the size of the file on disk. That is every lazy
- *       panel, not only the ones this visit opened.
+ *       panel, not only the ones this visit opened. But for two, which must be
+ *       absent: what runs somebody else's add-on (PLAN 61c-1). An add-on starts
+ *       only from the laptop's own show server, which then has the files to
+ *       hand, internet or none, and every phone would carry them for nothing.
  *   2.  font (owed): with the network off, the Geist face is drawn from our
  *       own file: the built stylesheet has an `@font-face` for Geist (or
  *       fontsource's "Geist Variable") whose source is a `.woff2` in
@@ -193,6 +196,8 @@ await startServer();
 const BUILT = fs.readdirSync(path.join(DIST, 'assets'))
   .filter((f) => /\.(js|css)$/.test(f))
   .map((f) => ({ url: `/assets/${f}`, bytes: fs.statSync(path.join(DIST, 'assets', f)).size }));
+/** The two the store leaves out on purpose, by name. Were there ever a third of these names, line 1 fails and it is looked at. */
+const LEFT_OUT = BUILT.map((a) => a.url).filter((u) => /^\/assets\/(addonWorker|wall)-[\w-]+\.js$/.test(u));
 const appChunk = BUILT.find((a) => /^\/assets\/App-.*\.js$/.test(a.url))?.url;
 if (!appChunk) { console.error('no App chunk in dist/assets: run the build first'); process.exit(2); }
 
@@ -350,10 +355,11 @@ try {
       }
       return out;
     }, BUILT).catch(() => BUILT.map((a) => ({ url: a.url, ok: false, why: 'page gone' })));
-    const missing = loads.filter((l) => !l.ok);
-    checkOwed('chunks', `1. with the network off, every script and stylesheet of the build loads (${BUILT.length})`,
-      missing.length === 0,
-      `${loads.length - missing.length} of ${BUILT.length} load${missing.length ? `; missing ${missing.slice(0, 4).map((m) => `${m.url.replace('/assets/', '')} (${m.why})`).join(', ')}${missing.length > 4 ? ` and ${missing.length - 4} more` : ''}` : ''}`);
+    const left = loads.filter((l) => LEFT_OUT.includes(l.url)), wanted = loads.filter((l) => !LEFT_OUT.includes(l.url));
+    const missing = wanted.filter((l) => !l.ok), kept = left.filter((l) => l.why !== 'not stored');
+    checkOwed('chunks', `1. with the network off, every script and stylesheet of the build loads (${wanted.length}), and the add-ons' two are left out`,
+      missing.length === 0 && left.length === 2 && !kept.length,
+      `${left.length} left out${kept.length ? `, ${kept.length} of them stored all the same` : ''}; ${wanted.length - missing.length} of ${wanted.length} load${missing.length ? `; missing ${missing.slice(0, 4).map((m) => `${m.url.replace('/assets/', '')} (${m.why})`).join(', ')}${missing.length > 4 ? ` and ${missing.length - 4} more` : ''}` : ''}`);
 
     const font = await page.evaluate(async (files) => {
       await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 5000))]);
