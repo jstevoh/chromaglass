@@ -63,7 +63,7 @@ export function leanChecks({ check, straws }) {
     `${got.map((g, i) => `${STYLES[i]} ${g.with} of ${g.n}`).join(', ')}; ${was.with} of ${was.n} by hands that cannot feel it, ${f2(was.mean)} along it on the whole`);
   check('and on a 16:9 wall and an upright phone with the dish turned under it, to within what fitting the picture bends it', [seen, upright].every(s => s.n >= 18 && s.with >= 0.95 * s.n), [seen, upright].map((s, i) => `${['wall', 'phone'][i]} ${s.with} of ${s.n}, the least ${f2(s.least)} along it`).join('; '));
   /*
-    The opening (57-32e): how much of the push of a song's first two bars goes
+    The opening (57-32f): how much of the push of a song's first two bars goes
     the picture's long way, each step weighed by its air. Half is no way in
     particular. Read on the wall, so the dish's own turn is taken off again.
   */
