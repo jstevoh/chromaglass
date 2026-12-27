@@ -74,6 +74,8 @@ export type RockHand = {
   thrown?: boolean; back?: boolean;
   /** When the last drop was thrown, on the song's clock: the hand rocks wide for a bar from there (`dropSwell`). */
   swellAt?: number;
+  /** The hand has leant, so its axis is its own from here and no longer the picture's (`openRock`). */
+  opened?: boolean;
 };
 /** The spring as it was (27a to 27f-2), kept for `npm run rides`'s before. */
 export type RockSpring = { x: number; y: number; vx: number; vy: number; phase: number };
@@ -163,6 +165,35 @@ export const CUR_ROCK = 0.2;
 /** A hand at rest, level. */
 export function restingHand(): RockHand {
   return { x: 0, y: 0, vx: 0, vy: 0, phase: 0.7 };
+}
+
+/** How many leans a show opens with along the picture's long side, two bars of them. */
+const OPEN_LEANS = 4;
+/**
+ * Turns a hand that has not leant yet to the long side of the picture (PLAN
+ * 57-32e). `halfW` and `halfH` are the picture's half sides, in any one unit.
+ *
+ * The axis turns a little with each lean and always set out from the same
+ * angle, which put the first four at 66, 92, 117 and 143 degrees: up and down a
+ * wide picture, the short way, on every show and every film. By itself that is
+ * a slow slide and nobody minded. Then the snare's puffs were aimed down the
+ * lean (57-32), and the opening's puffs all went the short way too. Filmed on
+ * Embers, whose light is only what its amber lets through, the opening ten
+ * seconds were a fifth to a third darker and stayed so for half a minute: the
+ * middle of the picture was blown bare, and part of what left it went where
+ * the picture does not show. So the first leans are centred on the long
+ * side, with the most room to run and come back in, and the axis turns on from
+ * there through every other as it did.
+ *
+ * Asked every frame until the first lean and never after it: a hand already
+ * rocking is not turned, not even by a phone tipped on its side. Not only on the
+ * first frame, because a plate is framed after its first step (frame/house.ts),
+ * and until then an upright phone's says it is wide.
+ */
+export function openRock(rock: RockHand, halfW: number, halfH: number): void {
+  if (rock.opened) return;
+  if (rock.dur !== undefined || (rock.high ?? 0) > 0) { rock.opened = true; return; }
+  rock.phase = (halfH > halfW ? Math.PI / 2 : 0) - ROCK_TURN * (OPEN_LEANS + 1) / 2;
 }
 
 export { reach } from './reach.ts';
