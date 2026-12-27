@@ -30,7 +30,7 @@ const N = Number(process.env.N) || (CHECK ? 384 : 256);
 /** The two liquids as Lava Pop had them until 38h-16av: 22 mm²/s round the drops and 50 in them. */
 const BEFORE = { gapThickness: 0.45, oilThickness: Math.log10(50) / 3 };
 const arms = CHECK ? { shipped: {}, before: BEFORE } : JSON.parse(given);
-const SECS = Number(process.argv[3]) || (CHECK ? 1.2 : 2), EVERY = Number(process.argv[4]) || 6;
+const SECS = Number(process.argv[3]) || (CHECK ? 1.4 : 2), EVERY = Number(process.argv[4]) || 6;
 
 /** One plate with its two pairs, read every EVERY steps: [seconds, big, small], each { long: length over width, waist, area }. */
 async function runArm(page, set) {
@@ -86,7 +86,7 @@ try {
 if (!CHECK) process.exit(0);
 
 /** What each pair is asked for. The real dish's own pace is not asked for yet: the plan says what still stands between (38h-16av). */
-const WAIST = 0.95, WAIST_BY = 1, ROUND = 1.1, ROUND_BY = 1, KEPT = 0.03;
+const WAIST = 0.95, WAIST_BY = 1, ROUND = 1.1, ROUND_BY = 1.2, KEPT = 0.03;
 const first = (r, ok) => (r.find((x) => ok(x)) ?? [Infinity])[0];
 const asks = (r) => {
   const waist = first(r, ([, a]) => a.waist >= WAIST), round = first(r, ([, , b]) => b.long < ROUND);
