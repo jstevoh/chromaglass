@@ -21,10 +21,10 @@ the same paint with its roots taken out goes 1.41%.
 
 **The brushwork** (`src/sim/brushwork.ts`, setting Brushwork). Liquid paint left alone goes soft: the strokes were gone from
 the picture in a minute. So a fresh stroke of the look's own paint is laid over what is there, and what it covers is taken
-away, so the plate holds as much dye as it began with (×1.01 after 1440 strokes).
+away, so the plate holds as much dye as it began with (×1.02 after 1440 strokes).
 
 - First version: 1.26 strokes a second, each drawn in 0.3 s. The owner found the quick streaks distracting. The head of a
-  stroke crossed 1.07 plate widths a second. Now each takes 1.8 to 3.2 s and the fastest of forty crosses 0.16; the share of
+  stroke crossed 1.07 plate widths a second. Now each takes 1.8 to 3.2 s and the fastest of forty crosses 0.20; the share of
   the picture that jumps more than 40 levels between two frames fell from 0.135% to 0.018%.
 - At that rate four minutes still went to olive and slate (colourfulness 29.2 to 21.9, edges 48 to 21). The plate has to be
   painted over about once in three quarters of a minute. Now 24 strokes a second at full, about six at the look's setting,
@@ -32,12 +32,14 @@ away, so the plate holds as much dye as it began with (×1.01 after 1440 strokes
   the first forty seconds and steady after.
 - Open strokes are longer than a clump is wide and buried the clumps in three minutes, so they now lift where they would
   cross one. The clumps stand at four minutes.
-
 - A dark blue ball the size of a clump fell in the middle at 83 s and at 230 s of the film. It was not the look's: every look
   carries the music's own hands (`lib/musicCords.ts`), and their thin cobalt pour saved itself up and let go as one drop. The
   look now has Sound Drive at 0, as Lava Lamp has, so those hands are silent and there to turn up; the wind and the brush do
   not ride it. Listen on the phone put Sound Drive at 0.5 on any look that had it at 0, which would have brought the ball
   back; it now leaves a look alone whose own cords hear the music (`driveOnListen`).
+- A slow stroke is on show half drawn, and its head was sliced straight across: every still had a few hard-ended bars in it.
+  A cell now fills over two and a half brush widths of the brush's travel, the middle ahead of the edges, so the end is round
+  and wet. Neighbouring cells at the head differ by at most 0.05 of full cover, where the slice was 0.92.
 
 **Shortcuts, said plainly.** The air does not feel the plants. Each stem bends in its first shape only. Paint a stroke covers is
 gone, where on a canvas it would be underneath. The brush does not drag the liquid it crosses. A brush uses the dyes the look
