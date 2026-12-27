@@ -32,6 +32,10 @@
  *  e. Stability and validation: no GPU validation errors, and all fields
  *     (vel, dye, species, mobility) finite after 40 steps under the hardest
  *     push.
+ *  f. After clearChemistry(): pad poured, clearChemistry(), one step, then a
+ *     thick Newtonian liquid (lnNu 6, index 1.47) poured both with volume and
+ *     in place and pushed 5 steps; every cell's mobility matches the same run
+ *     with no pad ever laid bit for bit.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { openLab } from './lab.mjs';
@@ -273,6 +277,46 @@ try {
       }
     }
 
+    // f. After clearChemistry(), a thick Newtonian pour matches a run with no pad bit for bit.
+    const runAfterClear = async (withPad, volume) => {
+      await lab.create(N, N);
+      const o = over(0);
+      await lab.step(1, o, true);
+      const sv = lab.solver();
+      if (withPad) {
+        const ok = sv.pourInk(inkMask, N, [0.5, 0.2, 0.1], 1, buildCarrier('app'));
+        if (!ok) throw new Error('pourInk returned false for clearChemistry check');
+        await lab.step(1, o, true);
+      }
+      sv.clearChemistry();
+      await lab.step(1, o, true);
+      sv.pour(0.5, 0.5, 0.2, 1, { lnNu: 6, density: 1.26, index: 1.47 }, volume);
+      for (let s = 0; s < 5; s++) {
+        lab.addVel(velPush); lab.flush();
+        await lab.step(1, o, true);
+      }
+      return (await sv.readGapMobility()).data;
+    };
+    const afterClear = [];
+    for (const volume of [true, false]) {
+      const ref = await runAfterClear(false, volume);
+      const got = await runAfterClear(true, volume);
+      const br = new Uint32Array(Float32Array.from(ref).buffer);
+      const bg = new Uint32Array(Float32Array.from(got).buffer);
+      let diffs = 0, over2 = 0, worst = 0, firstDiff = null;
+      for (let c = 0; c < N * N; c++) {
+        if (br[c] !== bg[c]) {
+          diffs++;
+          if (!firstDiff) firstDiff = { c, x: c % N, y: Math.floor(c / N), ref: ref[c], got: got[c] };
+        }
+        const a = 1 / ref[c] - 1, b = 1 / got[c] - 1;
+        const e = ref[c] > 0 && got[c] > 0 ? Math.abs(b - a) / Math.max(a, 1e-6) : (br[c] !== bg[c] ? Infinity : 0);
+        if (e > 0.02) over2++;
+        if (e > worst) worst = e;
+      }
+      afterClear.push({ volume, cells: N * N, diffs, over2, worst, firstDiff });
+    }
+
     return {
       adapter: lab.adapter(),
       thick: ink.INK_TITLE_THICK,
@@ -283,6 +327,7 @@ try {
       ctl: { cells: ctlCells, worst: ctlWorst, min: ctlMin },
       noPadCompare,
       hard: { bad, vmax },
+      afterClear,
       carrierHasIndex: 'shearIndex' in buildCarrier('app'),
       carrierIndex: buildCarrier('app').shearIndex,
     };
@@ -319,6 +364,11 @@ try {
   check('no GPU pass failed validation and all fields stay finite after 40 steps under the hardest push',
     gpuErrors.length === 0 && r.hard.bad === 0 && Number.isFinite(r.hard.vmax),
     `non-finite values ${r.hard.bad}, peak speed ${f(r.hard.vmax, 3)}, GPU errors ${gpuErrors.length}${gpuErrors.length ? ` (${gpuErrors.slice(0, 3).join(' | ')})` : ''}`);
+
+  // f.
+  check('after clearChemistry(), a thick Newtonian pour matches the run with no pad bit for bit',
+    gpuErrors.length === 0 && r.afterClear.every((x) => x.diffs === 0),
+    r.afterClear.map((x) => `${x.volume ? 'with volume' : 'in place'}: ${x.diffs} differing bits of ${x.cells} cells (${x.over2} off by >2%, worst drag ${(x.worst * 100).toFixed(2)}%${x.firstDiff ? `, first ${JSON.stringify(x.firstDiff)}` : ''})`).join('; '));
 } catch (e) {
   check('the lab ran', false, e.message.slice(0, 300));
 }

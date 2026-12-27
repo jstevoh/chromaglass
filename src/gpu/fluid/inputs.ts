@@ -1391,7 +1391,9 @@ export class FluidInputs extends FluidPasses {
     this.liquidsLive = false;
     if (this.surfaceHeight) this.surfaceHeight.clear(pass);
     if (this.species) for (const t of [this.species.a, this.species.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    if (this.pouredShear) for (const t of [this.pouredShear.a, this.pouredShear.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     this.speciesLive = false;
+    this.pouredShearLive = false;
     this.solventLive = this.cloudFresh = false;
     this.gardenLive = this.gardenFresh = false;
     this.speciesClears++;
@@ -1414,6 +1416,7 @@ export class FluidInputs extends FluidPasses {
     // depositing, under the next look, in that look's colours.
     if (this.chem) for (const t of [this.chem.a, this.chem.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     pass.end();
+    if (this.hsShearPoured) enc.clearBuffer(this.hsShearPoured);
     this.submit(enc);
     this.mixLive = false;
     this.rxnLive = false;
