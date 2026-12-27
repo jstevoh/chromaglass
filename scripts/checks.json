@@ -8308,7 +8308,10 @@
         "cells long no pull at all, so it stayed. Classic (seed 7, Plate Shape 0.5) on 256 squared with the tension 64",
         "times over, which is 1024 squared's stiffness in cells, 36 steps: at most 10 may ask for more than the carry",
         "can take (3) and the fastest face goes under 16 cells a step over the last 12 (7.6). The step as it was,",
-        "one Gaussian for the mean gap, must fail both (26 and 19.2)."
+        "one Gaussian for the mean gap, must fail both (26 and 19.2). A second pair is the middle of 1024 squared cell",
+        "for cell (512 squared, the lay and the gap twice as large, 15 steps), where walls thinner than the glass is",
+        "deep once slowed a fat drop's edge with them: none of its steps may pass the carry but 2 (0), and the vote",
+        "as it was must fail (7)."
       ]
     },
     {

@@ -10,19 +10,25 @@ Since 38h-16al (ae7d16ae) Lava Pop's own dish is flatter (Plate Shape 0.2), whic
 seen frame by frame at 1024² that look now only grows toothed edges. The same look on the default
 dish (0.5) still broke.
 
-**The cause, two parts.** The oil's surface tension is held stable by spreading its pull along the edge.
+**The cause, three parts.** The oil's surface tension is held stable by spreading its pull along the edge.
 
 1. The spread's width was worked out for the plate's mean gap. The dish is a dome, 1.5 times as deep in
    the middle, and an edge there pulls 2.25 times as hard: its worst wave stood at 6.1 against the
    step's own bound of 4. (4.1 at Plate Shape 0.2.)
 2. The spread was one Gaussian, 6.9 cells wide at 1024². That gives a wave a few cells long no pull at
    all (8e-24 of what it lacks, a step), so a tooth, once made, stayed.
+3. With both mended the default dish still ran away on 1024² itself. An edge that is a thread's is pulled by
+   a slowed law, and which law an edge has is voted by the edges round it. In the dish's middle the glass is
+   15 cells deep at 1024², so a wall of oil between a hole and its drop's edge is narrower than the gap and
+   reads as a thread. A fifth of a patch being such walls slowed the whole patch of a fat drop's edge, some
+   180 times weaker than the edge beside it, and it tore where the two met.
 
 **What changed (`src/gpu/wgsl/fluid/capFace.ts`, `src/gpu/fluid/passes.ts`).** The width is the deepest
 glass's (`capDeepOf`). A whole edge's spread is four Gaussians, each 1.9 times narrower than the last
 with a share as its width cubed, so a wave of any length keeps some pull. And it is held at 2.5, not 3,
 of the bound's 4 (`CAP_LIMIT_WHOLE`), because a real edge is curved and goes ten cells a step in the
-first half second. Threads and beads keep their one Gaussian. The physics is the same law of tension;
+first half second. Threads and beads keep their one Gaussian. And
+a patch is slowed only where nearly all its edge is a thread's own (`VOTE_THREAD`, 0.2 to 0.85). The physics is the same law of tension;
 only how the step carries it changed.
 
 Classic at 1024²'s tension on the default dish, 36 steps at 60 a second (software WebGPU):
@@ -34,6 +40,10 @@ Classic at 1024²'s tension on the default dish, 36 steps at 60 a second (softwa
 | 512² | 11 | 26, 2149 | 1, 116 |
 | 256² (`npm run capdome`) | 7 | 26, 500 | 3, 377 |
 
+On the show Mac, 1024² for 900 steps on the default dish (seed 7): 894 steps at the ceiling before, 893 with
+parts 1 and 2 alone, 0 with all three, the fastest face 19 cells a step in the first half
+second and about 4 from the second on.
+
 Specks are cells a quarter or more off their four neighbours. On 256² they do not tell the two apart at
 one moment, so `capdome` asks for the capped steps (10 at most) and the fastest face over the last twelve
 steps (under 16 cells a step: 7.6 now, 19.2 before).
@@ -43,7 +53,8 @@ steps, and the step as it was fails it. `capbound` asks both laws at their own l
 lines: no wave down to four cells is let go of (one Gaussian fails it), and the deepest glass is held
 (the mean gap's width fails it). `capwave`'s control and `filmrate`'s note follow the new spread.
 
-**Tried and dropped.** Weighing a source by the way its edge faces, so a thin wall's two edges do not
+**Tried and dropped.** Measuring a deep gap's threads further out (`THREAD_REACH` 12 to the gap's own
+length) for part 3: worse, away from the fifth step, for it finds more such walls. Weighing a source by the way its edge faces, so a thin wall's two edges do not
 cancel: clean for 28 steps, noise over 64% of the plate at 12 s on a Mac film. The four Gaussians at the
 mean gap's width: ran away (20 of 36 at the ceiling). The deep width with one Gaussian: held the step,
 kept the teeth. Reading last step's σκ and pull where the edge came from, by the velocity, either way:
@@ -55,6 +66,18 @@ better than 2.5.
 - **38h-16cy** (M, shipped here): the plate turns to black and white noise on the 1024² grid within
   seconds, on every build since at least fbcbcc4.
 - **38h-16cy-1** (S, open): only Classic was read at 1024², and no nightly check runs a look there.
+- **38h-16cy-2** (S, open): on seed 3 at 1024², at Lava Pop's own 0.2, a patch at the left edge still
+  speckles in the first second and heals by the fifth (15 of 900 steps at the ceiling, all in the first
+  two seconds, against 83 before, where the patch stayed). Not had on 512² at the same tension (1 of 36
+  capped), so it belongs to the real grid or to what the app lays there.
+
+- **38h-16cy-3** (S, open): where the glass is deeper than 12.5 cells (the default dish's middle at 1024²) the
+  walk that asks whether oil is broad (`broad`, `THREAD_REACH`) cannot reach two gaps, so every edge there
+  reads thin. With the vote as it is now nothing comes of it; a true thread there is still told by its width.
+- **38h-16cy-4** (S, open): on the default dish at 1024²'s stiffness, when the wall of a hole bursts, one or
+  two drops can keep a row of teeth, 8 to 9 cells apart, for half a second or more. On the real 1024² they
+  are a few small bumps where two drops sit close, and do not spread. In the lab only with Film Hold on:
+  its push holds the two sides of a notch in one drop apart, as it does two drops.
 
 ## Notes
 
