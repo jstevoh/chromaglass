@@ -3884,6 +3884,7 @@
       "name": "The closeup's grain, lacing and cells go out of focus with the dye",
       "shard": "lab11",
       "run": "npm run closeupdetail -- --owed=grain,lacing,cells",
+      "minutes": 1.2,
       "timeout": 8,
       "why": [
         "PLAN 38q-2e: the fine detail of the closeup is drawn after the lens has blurred the dye, so it stays",
@@ -3897,6 +3898,7 @@
       "name": "A film on the pool slows its levelling to the lowered tension's rate",
       "shard": "lab14",
       "run": "npm run filmlevel -- --owed=film,soap",
+      "minutes": 0.5,
       "timeout": 8,
       "why": [
         "PLAN 47g-12: surface tension helps flatten a shallow pool, and soap or a spread film lowers it, but",
@@ -3910,6 +3912,7 @@
       "name": "A pour on a shallow pool adds its own liquid and stands on it",
       "shard": "lab17",
       "run": "npm run pourheap -- --owed=volume,heap",
+      "minutes": 0.8,
       "timeout": 8,
       "why": [
         "PLAN 47g-17: with Pool Depth up, a pour of milk or glycerine lays its film and its colour and no",
