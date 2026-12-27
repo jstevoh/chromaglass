@@ -225,14 +225,22 @@ export function createAssistantGuard(send, now = Date.now) {
     send({ type: 'patch', settings: patch });
   };
 
+  /*
+    How far along a glide is at `u` of its time. The assistant's starts and
+    lands without a kick (smoothstep), since it is one move, made once. A
+    gadget's goes at an even rate, because a knob or a sensor sends its next
+    place before the last one is reached, four times a second: a smoothstep
+    begun again each time starts from rest each time, and the dial goes in four
+    pulses a second where the hand on the knob went steadily.
+  */
+  const along = (g, u) => (g.by === 'assistant' ? u * u * (3 - 2 * u) : u);
+
   const tick = () => {
     const t = now();
     const patch = {};
     for (const [k, g] of glides) {
       const u = Math.min(1, (t - g.start) / g.ms);
-      // Smoothstep: a glide that starts and lands without a kick.
-      const e = u * u * (3 - 2 * u);
-      patch[k] = u >= 1 ? g.to : g.from + (g.to - g.from) * e;
+      patch[k] = u >= 1 ? g.to : g.from + (g.to - g.from) * along(g, u);
       if (u >= 1) glides.delete(k);
     }
     if (Object.keys(patch).length) sendPatch(patch, t);
@@ -262,7 +270,7 @@ export function createAssistantGuard(send, now = Date.now) {
     const g = glides.get(k);
     if (!g) return fallback;
     const u = Math.min(1, (t - g.start) / g.ms);
-    return g.from + (g.to - g.from) * u * u * (3 - 2 * u);
+    return g.from + (g.to - g.from) * along(g, u);
   };
   const remember = (entry) => {
     undo.push(entry);

@@ -275,7 +275,9 @@ export function useRemote({
   const [tvCount, setTvCount] = useState(0);
   const [peerPhones, setPeerPhones] = useState(0);
   const [assistantCount, setAssistantCount] = useState(0);
-  const fullListening = peerPhones > 0 || assistantCount > 0;
+  // Gadgets connected (PLAN 61a-2). One alone on a show needs the state as a phone does: it is how the show server knows where a dial is, and that a hand has just moved it.
+  const [gadgetCount, setGadgetCount] = useState(0);
+  const fullListening = peerPhones > 0 || assistantCount > 0 || gadgetCount > 0;
   const peerListening = fullListening || tvCount > 0;
   // TVs asking to pair by four digits, and how many hold a key (PLAN 12-tv-2).
   const [tvPairing, setTvPairing] = useState<{ asks: { id: string; code: string }[]; paired: number }>({ asks: [], paired: 0 });
@@ -336,6 +338,15 @@ export function useRemote({
           break;
         case 'assistants':
           setAssistantCount(message.count);
+          break;
+        case 'device-list':
+          setGadgetCount(message.devices.filter((d) => d.connected).length);
+          break;
+        case 'devices-on':
+        case 'device-allow':
+        case 'device-refuse':
+        case 'device-mode':
+        case 'device-forget':
           break;
         case 'request-cast':
           relaySendRef.current?.({ type: 'cast', message: { type: 'state', state: castState } });
@@ -888,6 +899,7 @@ export function useRemote({
     if (remoteLink.status !== 'connected') {
       setPeerPhones(0);
       setAssistantCount(0);
+      setGadgetCount(0);
       snapshotBuilderRef.current?.reset();
     }
   }, [remoteLink.status]);

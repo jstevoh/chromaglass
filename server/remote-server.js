@@ -711,7 +711,7 @@ const turnAway = (socket, reason, more) => {
 /** Every gadget, in or asking, out: the switch, or a licence that no longer allows them. */
 const turnAllAway = (reason) => {
   for (const s of devices.endAsks()) turnAway(s, reason);
-  for (const id of devices.connected()) { deviceGuard.stop(id); turnAway(devices.socketOf(id), reason); }
+  for (const id of devices.connected()) turnAway(devices.socketOf(id), reason);
   guard.dials.stop();
 };
 const letIn = (socket, device) => {

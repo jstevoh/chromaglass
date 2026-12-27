@@ -23,18 +23,17 @@
  * said no and passed the message on would answer perfectly.
  *
  * A gadget calls from `show.local`, so the server sees it as it would see one
- * on the venue's network, unless a line is about the laptop itself. Three
- * shows run side by side: the role, the feed, and a free show with the tiers
- * enforced. They share nothing but this process.
+ * on the venue's network, unless a line is about the laptop itself. Four
+ * shows run side by side: the role, what the role does over time and on a bad
+ * link, the feed, and a free show with the tiers enforced. They share nothing but this process.
  *
  * Not measured here: a code nobody answers (two minutes), and the wait after
  * too many wrong tries, which is the server's own lockout and is held by the
- * checks that hold it for phones. The rules' mutants come with the rules
- * (61a-2 and 61a-3), as the assistant's did: there is nothing here yet to take
- * one out of. `--server=path/to/remote-server.js` runs the same lines against
- * a copy, which is what a mutant needs and how this was seen to pass and to
- * fail before the role existed (the numbers are in
- * docs/plan/log/2026-12/26-61a-1-link-contract.md).
+ * checks that hold it for phones. `--server=path/to/remote-server.js` runs the
+ * same lines against a copy. After the role's own lines each of its rules is
+ * taken out of a copy in turn (scripts/devicemutants.mjs) and has to fail its
+ * line; `--no-mutants` leaves them out while something is being built. The
+ * feed's come with the feed (61a-3).
  *
  * Node alone: no browser, no build, no GPU.
  */
@@ -44,15 +43,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import { port } from './ports.mjs';
+import { runMutants } from './devicemutants.mjs';
 import { DENIED, HANDS_PLAYED, REFUSED, feedFaults, feedOf, gadget, handSaid, hello, listenPart, playPart, roomKeys, sleep } from './linkscript.mjs';
 
-const PORTS = [port(5761, 'DEVICELINK_PORT'), port(5762, 'DEVICELINK_PORT_B'), port(5763, 'DEVICELINK_PORT_C')];
+const PORTS = [port(5761, 'DEVICELINK_PORT'), port(5762, 'DEVICELINK_PORT_B'), port(5763, 'DEVICELINK_PORT_C'), port(5764, 'DEVICELINK_PORT_D')];
 const IDS = ['role', 'feed'];
 const value = (flag) => process.argv.find((a) => a.startsWith(`--${flag}=`))?.slice(flag.length + 3);
 const listed = (flag) => new Set((value(flag) ?? '').split(',').filter(Boolean));
 const owed = listed('owed'), only = listed('only');
 for (const id of [...owed, ...only]) if (!IDS.includes(id)) { console.error(`${id}: not one of ${IDS.join(', ')}`); process.exit(2); }
 const SERVER = value('server') ?? 'server/remote-server.js';
+/** One of the role's shows by itself, which is what a mutant runs (scripts/devicemutants.mjs). */
+const part = value('part');
+if (part && !['role', 'free', 'rest'].includes(part)) { console.error(`${part}: not one of role, free, rest`); process.exit(2); }
 const SHOW_KEY = '24681357';
 const KEY = /^device-[0-9a-f]{32}$/;
 
@@ -363,6 +366,91 @@ async function freeRows(at) {
   } finally { page.close(); await show.stop(); rmSync(dir, { recursive: true, force: true }); }
 }
 
+// ── What happens over time, and on a bad link ─────────────────────────
+//
+// Added with the role (61a-2): what building it turned up that the script
+// above does not come to. A show of its own, since half of it needs a page
+// that nobody has been listening to.
+
+async function restRows(at) {
+  const rows = [];
+  const row = (what, ok, detail) => rows.push([what, !!ok, String(detail)]);
+  const dir = mkdtempSync(join(tmpdir(), 'devicelink-'));
+  const show = await startServer(at, dir), page = await openPage(at, show.info.displayKey);
+  const turn = (g, spinRpm, glide = 0.5) => g.ask({ type: 'dial', dials: { spinRpm }, glide });
+  const steps = (from) => page.got.slice(from).filter((r) => r.m.type === 'patch' && r.m.settings?.spinRpm !== undefined);
+  try {
+    page.send({ type: 'devices-on', on: true });
+    await page.listed((l) => l.on === true);
+    const one = await pairOne(at, page, 'play', { wants: 'play' }), id = one.welcome?.device;
+    await sleep(300);
+    const first = await turn(one.g, 0);
+    await sleep(900);
+    one.g.drop();
+    await page.listed((l) => l.devices.every((d) => !d.connected));
+
+    // The page says nothing while nobody listens, so what moved meanwhile is news when it is next asked, and not a hand on the desk now.
+    page.settings.spinRpm = 20;
+    let two = await hello(at, { key: one.key, wants: 'play' });
+    await sleep(300);
+    const read = await two.g.ask({ type: 'read', dials: ['spinRpm'] });
+    const after = await turn(two.g, 0);
+    row('a dial that moved while nobody was listening is where it is now, and may be turned', first.ok === true && read.dials?.spinRpm === 20 && after.ok === true, `${said(read)}, then ${said(after)}`);
+    await sleep(900);
+
+    // A knob sends where it is four times a second, and each time the dial sets off again from where it has got to. The page's steps, over windows of 100 ms once it is under way.
+    let from = page.got.length;
+    for (let i = 1; i <= 12; i++) { await turn(two.g, i, 0.5); await sleep(258); }
+    const moved = steps(from), began = moved[0]?.at ?? 0;
+    const where = (t) => { const i = moved.findIndex((p) => p.at >= t); if (i < 1) return NaN; const [a, b] = [moved[i - 1], moved[i]]; return a.m.settings.spinRpm + (b.m.settings.spinRpm - a.m.settings.spinRpm) * (t - a.at) / (b.at - a.at); };
+    const rates = [];
+    for (let t = began + 1200; t < began + 2700; t += 25) rates.push((where(t + 100) - where(t)) / 0.1);
+    const mean = rates.reduce((s, r) => s + r, 0) / rates.length, least = Math.min(...rates), most = Math.max(...rates);
+    row('a dial following a knob goes at an even rate, not in four pulses a second', rates.length > 50 && least > 0.75 * mean && most < 1.25 * mean, `${least.toFixed(2)} to ${most.toFixed(2)} a second, ${mean.toFixed(2)} on the whole`);
+
+    // The same key on a second link: a board that was reset before its old link was missed. One gadget, one link and one pace.
+    await sleep(1100);
+    let taken = 0;
+    for (let i = 0; i < 10; i++) taken += (await two.g.ask({ type: 'drop', x: 0.5, y: 0.5 })).ok ? 1 : 0;
+    const again = await hello(at, { key: one.key, wants: 'play' });
+    const extra = await again.g.ask({ type: 'drop', x: 0.5, y: 0.5 });
+    row('a gadget back on a new link is in, and the older one is hung up on', again.came?.type === 'welcome' && !!(await two.g.ended(1500)), `${again.came?.type}, the older ${two.g.closed ?? 'still open'}`);
+    row('and calling again does not start a new second', taken === 10 && extra.reason === 'pace', `${taken} drops, then ${said(extra)}`);
+    row('the page still sees one gadget, connected', page.list()?.devices.length === 1 && page.list().devices[0].connected === true, said(page.list()?.devices));
+    two = again;
+
+    // What it was gliding, when the link drops and when the performer takes it off the plate.
+    await sleep(1000);
+    await turn(two.g, 0, 0.5); await sleep(800);
+    await turn(two.g, 10, 2); await sleep(400);
+    two.g.drop(); await sleep(2100);
+    row('a glide under way when its gadget drops off finishes', page.settings.spinRpm === 10, `at ${page.settings.spinRpm} of 10`);
+    two = await hello(at, { key: one.key, wants: 'play' });
+    await sleep(300);
+    await turn(two.g, 40, 5); await sleep(700);
+    page.send({ type: 'device-mode', id, mode: 'listen' });
+    await two.g.next('mode', 1000, 0); await sleep(100);
+    from = page.got.length;
+    const at1 = page.settings.spinRpm;
+    await sleep(600);
+    row('one made to listen in the middle of a glide leaves the dial where it is', at1 > 11 && at1 < 39 && !steps(from).length, `at ${at1} on its way to 40, ${steps(from).length} steps after`);
+
+    // A board that was reset while it was asking, then a stranger who will not take No.
+    const asked = await hello(at, { pair: true }), reset = await hello(at, { pair: true });
+    const late = await asked.g.next('denied', 1500, 0);
+    row('a board that was reset asks again, and its first ask is closed', reset.came?.type === 'device-code' && late?.reason === 'expired' && late.words === DENIED.expired && page.list()?.asks.length === 1, `${said(late)}; ${page.list()?.asks.length} on the page`);
+    let gone = reset, noes = 0;
+    for (let i = 0; i < 3 && gone.came?.type === 'device-code'; i++) {
+      const ask = (await page.listed((l) => l.asks.some((a) => a.code === gone.came.code)))?.asks.find((a) => a.code === gone.came.code);
+      page.send({ type: 'device-refuse', id: ask?.id });
+      if (await gone.g.next('denied', 1500, 0)) noes++;
+      gone = await hello(at, { pair: true });
+    }
+    row('told No three times, a stranger is not heard again for a while', noes === 3 && gone.came?.reason === 'locked' && gone.came.words === DENIED.locked && gone.came.retryMs > 0, `${noes} Noes, then ${said(gone.came)}`);
+    return rows;
+  } finally { page.close(); await show.stop(); rmSync(dir, { recursive: true, force: true }); }
+}
+
 // ── The feed ──────────────────────────────────────────────────────────
 
 const hex = (n) => `#${[0, 1, 2].map((i) => Math.floor(127.5 + 127 * Math.sin(n * (0.11 + 0.07 * i) + i)).toString(16).padStart(2, '0')).join('')}`;
@@ -466,10 +554,16 @@ async function feedRows(at) {
   } finally { for (const o of opened) o.g.drop(); page.close(); phone.drop(); await show.stop(); rmSync(dir, { recursive: true, force: true }); }
 }
 
-const wanted = (id) => !only.size || only.has(id);
+const wanted = (id) => (part ? id === 'role' : !only.size || only.has(id));
+const parted = (id) => wanted('role') && (!part || part === id);
 const none = { rows: [], asBefore: false };
-const [role, free, feed] = await Promise.all([wanted('role') ? roleRows(PORTS[0]) : none, wanted('role') ? freeRows(PORTS[2]) : [], wanted('feed') ? feedRows(PORTS[1]) : none]);
-if (wanted('role')) group('role', 'the gadget role', [...role.rows, ...free], role.asBefore);
+const [role, free, rest, feed] = await Promise.all([parted('role') ? roleRows(PORTS[0]) : none, parted('free') ? freeRows(PORTS[2]) : [], parted('rest') ? restRows(PORTS[3]) : [], wanted('feed') ? feedRows(PORTS[1]) : none]);
+if (wanted('role')) group('role', 'the gadget role', [...role.rows, ...free, ...rest], role.asBefore);
 if (wanted('feed')) group('feed', 'the feed', feed.rows, feed.asBefore);
+// Only once the rules hold here: a mutant of a server that fails anyway shows nothing.
+if (wanted('role') && !part && !value('server') && !process.argv.includes('--no-mutants') && !failed) {
+  console.log('\nEach rule taken out of a copy in turn, which has to fail its own line:');
+  await runMutants(process.argv[1], (ok, rule, detail) => check(`without "${rule}"`, ok, detail));
+}
 console.log(failed ? `\n${failed} of ${passed + failed} failed${waiting ? `, ${waiting} owed` : ''}` : `\nall ${passed} passed${waiting ? `, ${waiting} owed` : ''}`);
 process.exit(failed ? 1 : 0);
