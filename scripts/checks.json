@@ -10448,6 +10448,23 @@
       ]
     },
     {
+      "name": "A bubble over two dyes shows the colors a ray trace says, and a wide one's light falls off to its rim",
+      "shard": "lab53",
+      "run": "npm run bubbledyes",
+      "minutes": 3,
+      "timeout": 12,
+      "why": [
+        "PLAN 38h-16cw, 38h-16ar (scripts/bubbledyes.mjs). A small bubble bends its light sideways by",
+        "more than its own width, and the plate tinted it with the dye on the pixel's own line, so over",
+        "two dyes it broke into gray and lilac wedges. Its light was also blurred by a lamp eleven times",
+        "narrower than the one the rest of the plate is lit by, which left an orange dot in the smallest",
+        "and a hard white coin in the wide ones. Rays traced here through the lens and the bubble say what",
+        "is right: five balls within 14 levels of 255 of the traced colors (15 to 27 off before, 4 to 6",
+        "now), and three flat bubbles' light a tenth of the radius at a time (0.92 of the lamp in the",
+        "middle of a 2.4 mm one before, 0.37 traced, 0.38 now). The control puts the old faults back."
+      ]
+    },
+    {
       "name": "Off the thin gap a bubble's dye goes into the liquid's level, and a popped hole fills",
       "shard": "lab20",
       "run": "npm run bubblelevel",
