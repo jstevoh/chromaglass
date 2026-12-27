@@ -74,11 +74,14 @@ On Metal, with the smaller share in: ferrofilter 21 of 21, ferrodrag 3 of 3 (54 
 the liquid kept), ferrohold 5 of 5, ferroblack 7 of 7, thickwalls 6 of 6, bondmaze 5 of 5, spikes 7 of 7, domes
 4 of 4, ferrodrop 15 of 15, ferroedge 7 of 7, physics 21 of 21, maze 4 of 4. Three stay red as they are on main:
 fingers' rings 3 of 4 (the gaps still read 13%, bar over 33%: this does not move them), ferropress 6 of 7,
-ferrolook 8 of 10. ferrorest reads 5 of 6: the resting drop counts 110, 104 and 108
-half-full cells at steps 20, 200 and 380, a gain of 4 where its line allows 3, with the amount steady; main reads 108, 102, 104. That line counts whole
-cells. Read between the cells, with the drop poured at four places inside one cell, the area moves by 0.3 to
-0.6 of a cell over those 180 steps (main: -0.1 to 0.1) while the count moves by 0 to 4 (main: -1 to 3). So the red
-is mostly the counting; the area does creep up half a cell more than on main, and levels by step 540.
+ferrolook 8 of 10.
+
+ferrorest went red, 5 of 6: its line 5 counted whole cells over a half, 110, 104 and 108 at steps 20, 200 and 380, a
+gain of 4 where it allowed 3, with the amount steady (main: 108, 102, 104). Read between the cells, with the drop
+poured at four places inside one cell, the area moves by 0.3 to 0.6 of a cell over those 180 steps (main: -0.1 to 0.1)
+while the count moves by 0 to 4 (main: -1 to 3). So the red was mostly the counting; the area does creep up half a cell
+more than on main, and levels by step 540. The owner chose to have the line read the drop's real area, with its bar
+brought in from 3 cells to 1, both ways, and without the old way out for a drop that loses half of what it lost before.
 
 **Filmed.** Sixty seconds of each look with the band, on Metal in Chrome, one take each, before and after:
 brightness 0.21 to 0.22 (Ferro Paint) and 0.26 to 0.31 (Magnet Garden), near black 48% to 47% and 32% to 29%, frame
