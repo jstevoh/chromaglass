@@ -2252,7 +2252,7 @@
   "curve": 2,
   "section": "tilt",
   "learnable": true,
-  "help": "A hand tips the dish with the beat, and the heavier colour runs downhill each way."
+  "help": "A hand tips the dish with the song: small in the quiet, winding up in a build, one big tip on the drop."
  },
  "plateSpring": {
   "label": "Press Lift",
