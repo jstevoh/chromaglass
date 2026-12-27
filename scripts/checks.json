@@ -2997,6 +2997,23 @@
       ]
     },
     {
+      "name": "The phone's page that listens for a TV",
+      "shard": "browser",
+      "run": "npm run tvear",
+      "why": [
+        "The phone app's page for a TV on the home's Wi-Fi (src/components/phone/PhoneTvEar.tsx,",
+        "src/lib/tvNear.ts, src/lib/tvEarListen.ts), rendered in Chromium at a phone's size and",
+        "pressed by its test ids. The native plugin is stood in for at `window.__tvNear` by one",
+        "that opens real sockets on loopback, and the TV by a small one that writes down every",
+        "line and datagram it gets: nothing links before a tap, the hello, each ask and its",
+        "answer, an ask the TV refuses, a look changed with the remote, ten asks a second,",
+        "twelve-byte measures with the TV's token thirty a second from Chromium's pretend",
+        "microphone, Stop giving the microphone back, replaced and taken back (a new token),",
+        "another version, a silent TV, a TV switched off, a late failure, two starts. Thirty-",
+        "three lines in about twenty seconds. No GPU, so `browser`."
+      ]
+    },
+    {
       "name": "The native app's films fail when their pictures flicker",
       "shard": "sound2",
       "run": "npm run appfilmtest",
