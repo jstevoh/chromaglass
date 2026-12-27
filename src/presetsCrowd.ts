@@ -87,6 +87,10 @@ import type { SceneMapping, VisualizerSettings } from './types';
   rim: 102 to 104 drops from three starts, the widest at most 14% of the dish,
   and a little more movement than at 0.2 (`npm run crowdlife`, `npm run
   classichand`). Not dead flat: that opened a bare patch under the old press.
+  Filmed in the app with the band to nearly four minutes, as it ships: 106 of
+  140 drops left where the old press had 92, the widest 12% of the dish against
+  19, the liquid's own motion 1.5 %/s against 0.8, a form carried across its
+  own size in 2.3 s against 6.4.
 
   Two other snares were filmed. A drop of alcohol on each one gave the most
   motion of any (1.7 %/s, 2.0 s) and left 9 drops of 140: it takes the tension
