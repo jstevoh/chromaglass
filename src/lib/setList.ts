@@ -53,6 +53,7 @@ import type { ShowSequence } from './sequencer';
 import { isRoomKey } from './lookFade';
 import { sanitizePatch } from './sanitizeSettings.ts';
 import { NAME_MOST, Warnings, idIn, listIn, openFile, prose, readMade, said, words, type Made } from './strangerFile.ts';
+import { SET_ITEM_ADDONS_MAX, cleanSetItemAddons } from './addonMidi.ts';
 
 export const SETLIST_FORMAT = 'chromaglass-setlist';
 export const SETLIST_VERSION = 1;
@@ -73,6 +74,8 @@ export interface SetItem {
   song?: SongRef;
   controls?: Partial<Record<keyof VisualizerSettings, number>>;
   rides?: (keyof VisualizerSettings)[];
+  /** Made ids of up to four add-ons this item turns on when it goes up and off when the next item does. */
+  addons?: string[];
 }
 
 export interface SetList {
@@ -206,6 +209,15 @@ export function readItem(raw: unknown, warnings: Warnings, known: (key: string) 
       if (rides.length) item.rides = rides as (keyof VisualizerSettings)[];
     }
   }
+  if (raw.addons !== undefined) {
+    if (!Array.isArray(raw.addons)) warnings.add(`${where}: addons is not a list of add-on ids`);
+    else {
+      const { addons, dropped, over } = cleanSetItemAddons(raw.addons);
+      if (dropped > 0) warnings.add(`${where}: ${dropped} of its addons ${dropped === 1 ? 'is' : 'are'} not an add-on id, and ${dropped === 1 ? 'is' : 'are'} left out`);
+      if (over > 0) warnings.add(`${where}: a set item keeps at most ${SET_ITEM_ADDONS_MAX} addons, so ${over} ${over === 1 ? 'was' : 'were'} left out`);
+      if (addons.length) item.addons = addons;
+    }
+  }
   return item;
 }
 
@@ -317,6 +329,7 @@ export function writeSetListFile(list: SetList, presets: UserPreset[], sequences
     if (i.song) out.song = i.song;
     if (i.controls && Object.keys(i.controls).length) out.controls = i.controls;
     if (i.rides && i.rides.length) out.rides = i.rides;
+    if (i.addons && i.addons.length) out.addons = i.addons;
     return out;
   });
   const made = readMade(list.made);

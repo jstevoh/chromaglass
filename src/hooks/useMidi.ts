@@ -101,6 +101,13 @@ export interface MidiHost {
   pickHand?: (target: HandTarget) => void;
   toolAmount?: (tool: AmountTool) => number;
   setToolAmount?: (tool: AmountTool, amount: number) => void;
+  /**
+   * Read an add-on dial's current value and bounds for MIDI knobs and feedback,
+   * or null when that add-on or dial is not on the shelf (PLAN 61c-2).
+   */
+  getAddonDial?: (addon: string, dial: string) => { value: number; min: number; max: number; step?: number } | null;
+  /** Move an add-on dial through the shelf's existing door without starting a stopped add-on. */
+  setAddonDial?: (addon: string, dial: string, value: number) => void;
   /** Let go of every held pad: the grid's layout changed under them. */
   releasePads?: () => void;
 }
@@ -305,8 +312,8 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
     const learn = learningRef.current;
     if (learn && e.kind !== 'noteoff') {
       if (learn.target.kind === 'voices' && src.kind !== 'note') return;
-      // toolAmount only handles CC messages below, so ignore accidental notes/pads while learning it.
-      if (learn.target.kind === 'toolAmount' && src.kind !== 'cc') return;
+      // toolAmount and add-on dials only handle CC messages below, so ignore accidental notes/pads while learning them.
+      if ((learn.target.kind === 'toolAmount' || learn.target.kind === 'addon') && src.kind !== 'cc') return;
       const key = sourceKey(src);
       // Learn onto the layer that is live. Bank 1 is the base layer and its
       // bindings are always live (`bank: undefined`), so a map made by
@@ -436,6 +443,35 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
           break;
         }
         case 'padLayout': if (pressed) stepPadLayoutRef.current(t.step); break;
+        case 'addon': {
+          if (e.kind !== 'cc') break;
+          const spec = h.getAddonDial?.(t.addon, t.dial);
+          if (!spec) break;
+          const span = spec.max - spec.min || 1;
+          const stepped = { min: spec.min, max: spec.max, step: spec.step };
+          const cur01 = travelOf(spec.value, spec.min, spec.max, 1);
+          if (b.mode === 'relative') {
+            const d = relativeDelta(e.value);
+            if (d === 0) break;
+            const by = spec.step ?? span / 100;
+            const v = Math.max(spec.min, Math.min(spec.max, spec.value + d * by));
+            h.setAddonDial?.(t.addon, t.dial, onStep(stepped, v));
+            break;
+          }
+          let in01 = e.value / 127;
+          if (spec.step) in01 = travelOf(onStep(stepped, valueAt(in01, spec.min, spec.max, 1)), spec.min, spec.max, 1);
+          if (softRef.current) {
+            const v = takeover.ride(b.id, in01, cur01);
+            if (v === null) {
+              touch(touchKey(t), spec.value, now, 'pickup');
+              held = true;
+              break;
+            }
+            in01 = v;
+          }
+          h.setAddonDial?.(t.addon, t.dial, onStep(stepped, valueAt(in01, spec.min, spec.max, 1)));
+          break;
+        }
         // A binding whose kind has no case here is a control that does
         // nothing when it is touched, and says nothing about why.
         default: unhandled('a MIDI binding', t);
@@ -449,10 +485,10 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
         that is a fader moving, which is exactly when you want to see which
         one you have hold of.
       */
-      if (!held && (t.kind === 'setting' || t.kind === 'toolAmount' ? e.kind !== 'noteoff' : pressed)) {
+      if (!held && (t.kind === 'setting' || t.kind === 'toolAmount' || t.kind === 'addon' ? e.kind !== 'noteoff' : pressed)) {
         // The value goes with it, so the activity view can say where a fader
         // landed without reading the setting back and racing the update.
-        touch(touchKey(t), t.kind === 'setting' ? hostRef.current.getSetting(t.key) : undefined);
+        touch(touchKey(t), t.kind === 'setting' ? hostRef.current.getSetting(t.key) : t.kind === 'addon' ? hostRef.current.getAddonDial?.(t.addon, t.dial)?.value : undefined);
       }
     }
   }, [setMap, takeover]);
@@ -697,6 +733,9 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
         level = f.inHand?.(t) ? 1 : 0;
       } else if (t.kind === 'toolAmount' && b.source.kind === 'cc' && b.mode !== 'relative') {
         level = Math.round(knobOfAmount(hostRef.current.toolAmount?.(t.tool) ?? 1) * 127);
+      } else if (t.kind === 'addon' && b.source.kind === 'cc' && b.mode !== 'relative') {
+        const spec = hostRef.current.getAddonDial?.(t.addon, t.dial);
+        if (spec) level = settingLed(spec.value, spec.min, spec.max, 1);
       } else if (t.kind === 'dye' && b.source.kind === 'note' && b.source.number === 0x33) {
         // Track Select's LEDs are one colour: lit for the dye in hand, dark for the rest (Liquids × Tools).
         level = f.dyeIndex === t.paletteIndex ? 1 : 0;

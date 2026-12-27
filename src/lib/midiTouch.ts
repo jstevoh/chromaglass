@@ -74,6 +74,7 @@ export function touchKey(t: MidiTarget): string {
     case 'hand':    return `hand:${t.tool ?? t.liquid ?? ''}`;
     case 'toolAmount': return `toolAmount:${t.tool}`;
     case 'padLayout':  return `padLayout:${t.step}`;
+    case 'addon':      return `addon:${t.addon}:${t.dial}`;
   }
 }
 

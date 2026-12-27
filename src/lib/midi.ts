@@ -24,6 +24,7 @@ import { LENS_TYPE_MAX } from './lensUi.ts';
 import { KALEIDO_FOLD_STEP, KALEIDO_MAX_FOLDS } from './kaleido.ts';
 import { PANEL_LEARNABLE } from './panelLearnable.ts';
 import { MOST, NAME_MOST, idIn, openFile, within, words } from './strangerFile.ts';
+import { addonTargetLabel, cleanAddonTarget, type AddonDialTarget } from './addonMidi.ts';
 
 /** Where a message comes from: a controller, a note, a program change on a channel (0–15), or a DAW bridge slot (0–31). */
 export interface MidiSource {
@@ -140,7 +141,8 @@ export type MidiTarget =
    * or the liquid in hand; a knob on one tool's Amount; a button stepping
    * the grid's layout.
    */
-  | PadFamilyTarget;
+  | PadFamilyTarget
+  | AddonDialTarget;
 
 export interface MidiBinding {
   id: string;
@@ -526,6 +528,7 @@ export function targetLabel(
       return `Notes as voices (${tool}${liq}, cap ${t.cap ?? VOICE_DEFAULTS.cap})`;
     }
     case 'pad': case 'hand': case 'toolAmount': case 'padLayout': return padTargetLabel(t);
+    case 'addon': return addonTargetLabel(t);
   }
 }
 
@@ -1279,6 +1282,8 @@ function cleanTarget(src: MidiSource, raw: unknown): MidiTarget | null {
     case 'toolAmount':
     case 'padLayout':
       return cleanPadTarget(t);
+    case 'addon':
+      return cleanAddonTarget(t);
     default:
       return null;
   }
