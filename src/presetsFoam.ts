@@ -175,9 +175,11 @@ export const FOAM_LIGHT: typeof FOAM_CELLS = {
     bloom: 0.8,
     chromaticAberration: 0.5,
     // Its own list: presets.ts lays each look's music cords into it.
+    // Snare drops soap in place (57-21): size 0.5 and no wander keep it inside the picture (57-24).
     sceneMappings: [
       { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.2 },
       { source: 'bands', feature: 'tonalMid', setting: 'oilTension', depth: 0.1 },
+      { source: 'hits', feature: 'snareHit', setting: 'areaPour', liquid: 'soap', depth: 0.45, mode: 'gate', threshold: 0.3, attack: 0.02, release: 0.25, size: 0.5, role: 'dose', masters: ['audioImpact'] },
     ],
   },
 };

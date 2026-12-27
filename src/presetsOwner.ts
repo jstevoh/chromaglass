@@ -337,6 +337,8 @@ export const MUSHY_MUSHY: Preset = {
         'audioImpact',
       ], role: 'swell', volume: 1.44, size: 0.2, wander: 0.56, bottle: 3 },
       { source: 'sound', feature: 'mid', setting: 'areaHue', depth: 0.6, mode: 'follow', role: 'bottle', wander: 1 },
+      // Snare drops soap in place (57-21): size 0.5 and no wander keep it inside the picture (57-24).
+      { source: 'hits', feature: 'snareHit', setting: 'areaPour', liquid: 'soap', depth: 0.45, mode: 'gate', threshold: 0.3, attack: 0.02, release: 0.25, size: 0.5, role: 'dose', masters: ['audioImpact'] },
     ],
   },
 };
@@ -474,6 +476,8 @@ export const SOAPY_MESS: Preset = {
         'audioImpact',
       ], role: 'swell', volume: 1.44, size: 0.2, wander: 0.56, bottle: 3 },
       { source: 'sound', feature: 'bass', setting: 'areaHue', depth: 0.6, mode: 'follow', role: 'bottle', wander: 1 },
+      // Snare drops soap in place (57-21): size 0.5 and no wander keep it inside the picture (57-24).
+      { source: 'hits', feature: 'snareHit', setting: 'areaPour', liquid: 'soap', depth: 0.45, mode: 'gate', threshold: 0.3, attack: 0.02, release: 0.25, size: 0.5, role: 'dose', masters: ['audioImpact'] },
     ],
   },
 };

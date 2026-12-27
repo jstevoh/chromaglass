@@ -412,7 +412,7 @@ export const PRESETS: Preset[] = [
       beatSqueeze: 0.8,
       beatAccent: 1.0,           // 28i-2: squeeze and rock accent the bar's downbeat so the plate rests between drops (peak >= 2.5x median)
       kickBloom: 0.06,           // 28i-2: quiet verse kick ring; hats + hatsHit open glassSmear past 0.20 in the chorus to carry peak >= 2.5x median
-      // The one look whose music moves the frame (FRAME_MOVING_LOOKS): a
+      // One of the two looks whose music moves the frame (FRAME_MOVING_LOOKS): a
       // third of Frame Sway's travel, so the rock carries the picture without
       // the full slide #347 had on every look.
       frameSway: 0.35,
@@ -423,7 +423,7 @@ export const PRESETS: Preset[] = [
           mid and treble: `kick` was not one of them, so it read 0 and never
           moved anything (28f). It is the kick's hit now (the `hits` source:
           how hard it landed, falling over a quarter second), not the kick's
-          level, which is loud between kicks too. Bass Drop is the one look
+          level, which is loud between kicks too. Bass Drop is one of two looks
           that may move the frame with the music (FRAME_MOVING_LOOKS,
           lib/plateRock.ts): its Frame Sway above lets the rock carry the
           picture, while the liquid's own smear (opened past its 0.20 gate

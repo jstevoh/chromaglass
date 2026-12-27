@@ -2,8 +2,8 @@
  * Bubbles against bubbles: a stretched one is as long as it is drawn, and the strongest
  * raft presses none into another (PLAN 38h-16ba, 38h-22b).
  *
- *   npm run bubblecrowd                       (every line has to hold)
- *   npm run bubblecrowd -- --owed=shape,deep  (the red lines that wait for their fix)
+ *   npm run bubblecrowd                              (every line has to hold)
+ *   npm run bubblecrowd -- --owed=shape,deep,length  (the red lines that wait for their fix)
  *
  * **shape.** Two bubbles that have just joined, and one a flow draws out, are drawn and take
  * up liquid as an ellipse, but touch their neighbors as the circle of the same area. So
@@ -18,6 +18,14 @@
  * What touching does is what it does today for two round ones, which is held too: they push
  * each other apart, and if they are kept together the film between them drains and they join.
  *
+ * **length.** When two join, what is there at that moment is one pocket as long as the two were
+ * end to end, and it starts as an ellipse that long of their area together. The length was
+ * worked out from the two circles, so a stretched one that joins at its end comes out
+ * shorter than the pair was: stretched by 0.53, where the pair's own length is 0.69. Two round
+ * ones have it right, and are held. The length is typed here from the half length of the
+ * ellipse and the circle's radius, at the distance they were kept. One that joins at its waist
+ * makes a T, which no ellipse is, so it is not asked.
+ *
  * **deep.** With Bubble Raft at its end, about 32 times nature, 128 bubbles lie in one raft.
  * At 0.8 none overlaps another (`npm run bubbledrift`); at 1 a pair or two do for a moment.
  * The bar is bubbledrift's own, a fiftieth of the smaller one's radius on any step.
@@ -28,7 +36,7 @@
 import { build } from 'esbuild';
 
 const owed = new Set((process.argv.find((a) => a.startsWith('--owed='))?.slice(7) ?? '').split(',').filter(Boolean));
-const CAN_OWE = ['shape', 'deep'];
+const CAN_OWE = ['shape', 'deep', 'length'];
 for (const id of owed) if (!CAN_OWE.includes(id)) { console.error(`no owed line is called "${id}" (${CAN_OWE.join(', ')})`); process.exit(2); }
 
 let passed = 0; let failed = 0; let waiting = 0;
@@ -66,7 +74,9 @@ const pair = (s, turn, off, apart, keep, first = true) => {
     f.step(DT, still, 0, 0);
   }
   if (f.bubbles.length === 1) joined = k * DT;
-  return { joined, went: joined ? NaN : Math.hypot(c.x - a.x, c.y - a.y) - apart };
+  // The one that is left is stretched along the line the two lay on, or it is stretched wrong.
+  const l = f.bubbles[0]; const along = l.sx * Math.cos(turn + off) + l.sy * Math.sin(turn + off); const across = l.sy * Math.cos(turn + off) - l.sx * Math.sin(turn + off);
+  return { joined, along: Math.abs(along), across: Math.abs(across), went: joined ? NaN : Math.hypot(c.x - a.x, c.y - a.y) - apart };
 };
 const S = 0.5; const R = 6; const C = 4; const Q = Math.PI / 2;
 const ENDS = R * (1 + S) + C - 1; const WAIST = R / (1 + S) + C + 1; const ROUND = R + C;
@@ -85,6 +95,28 @@ const said = (p) => (p.joined ? `joined after ${p.joined.toFixed(1)} s` : `moved
     runs.every((r) => r.end.went > 0.2 && r.endKept.joined > 0 && Math.abs(r.waist.went) < 0.02 && !r.waistKept.joined),
     ENDS > ROUND && WAIST < ROUND && runs.every((r) => Math.abs(r.end.went) < 0.001 && !r.endKept.joined && r.waist.went > 0.2 && r.waistKept.joined > 0),
     runs.map((r, i) => `stretched ${i ? 'at a slant' : 'along the grid'}, a cell into its end: ${said(r.end)}, kept there ${r.endKept.joined ? said(r.endKept) : 'they stay two'}; a cell clear of its waist: ${said(r.waist)}, kept there ${r.waistKept.joined ? said(r.waistKept) : 'they stay two'}`).join('; '));
+}
+
+{
+  // Read on the step they join, with the ellipse at three stretches and both orders, so that a number put in for one of them does not pass.
+  // It goes a little of the way back to round in the step before the two are looked at, so the length is of what one on its own is left with.
+  const left = (s) => {
+    const f = new BubbleField(192, makeRng(7, 'pair')); f.liquid({ thinGap: 1, viscosity: 'normal', gapThickness: 0.45, bubbleWobble: 0, bubbleDrift: 0, bubbleRaft: 0, bubbleMelt: 0 });
+    f.spawn(96, 96, 2, 1, 0); const b = f.bubbles[0]; Object.assign(b, { x: 96, y: 96, r: R, age: 2, inject: 0, sx: s, sy: 0 });
+    f.step(DT, still, 0, 0);
+    return b.sx;
+  };
+  const joins = (s, turn, first) => {
+    const dist = R * (1 + s) + C - 1; const p = pair(s, turn, 0, dist, true, first);
+    return { s, p, want: (dist + R * (1 + left(s)) + C) / (2 * Math.hypot(R, C)) - 1, circles: (dist + R + C) / (2 * Math.hypot(R, C)) - 1 };
+  };
+  const near = (r, to) => r.p.joined > 0 && Math.abs(r.p.along - to) < 0.02 && r.p.across < 0.02;
+  const tell = (r) => (r.p.joined ? `${f2(r.p.along)} for ${f2(r.want)}` : 'they stay two');
+  const round = [joins(0, 0, true), joins(0, 0.6, false)];
+  check('two round bubbles that join start as long as they were end to end', round.every((r) => near(r, r.want)), `stretched by ${round.map(tell).join(', ')} (within 0.02)`);
+  const runs = [joins(0.25, 0.6, true), joins(S, 0, true), joins(S, 0.6, false)];
+  owedCheck('length', 'and so does a stretched one that joins at its end (38h-16ba-2)', runs.every((r) => near(r, r.want)), runs.every((r) => near(r, r.circles)),
+    `${runs.map((r) => `one stretched by ${r.s} joins and is stretched by ${tell(r)}`).join('; ')} (within 0.02)`);
 }
 
 /** A crowd of 128 on the curved dish, twenty seconds to gather, and what overlaps on any step of the next ten: bubbledrift's own crowd and bar, at another dial. */
