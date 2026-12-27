@@ -28,6 +28,8 @@ export const TV_NEAR_TICK_MS = 500;
 export const TV_NEAR_NO_TV_MS = 3000;
 
 export const TV_NEAR_ASKS_PER_SECOND = 10;
+// Bounds incoming lines per second so a stuck or hostile TV cannot keep the page busy.
+const TV_NEAR_LINES_PER_SECOND = 30;
 export const TV_NEAR_LAMP_DEBOUNCE_MS = 100;
 export const TV_NEAR_MAX_LOOKS = 32;
 export const TV_NEAR_MAX_NAME = 64;
@@ -401,8 +403,12 @@ export class TvNearClient {
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private lampTimer: ReturnType<typeof setTimeout> | null = null;
   private askTimes: number[] = [];
+  private lineTimes: number[] = [];
   private pendingAsks = new Map<AskKey, number | boolean>();
   private pendingLamp: TvNearLamp | null = null;
+  // Numbers each link try so a slow rejection or resolve from an earlier try
+  // cannot end or send hello for a newer try to the same TV.
+  private attempt = 0;
   private awakeOn = false;
   /** Guards against overwriting `replaced`/`version` when the TV closes right after sending it. */
   private closingLocally = false;
@@ -511,6 +517,9 @@ export class TvNearClient {
     if (this.disposed) return;
     await this.ensureListeners();
     if (this.disposed) return;
+    // Stamp this link try so callbacks from an older try are ignored once a
+    // newer try begins.
+    const mine = ++this.attempt;
     this.resetLinkState();
     this.linkedTv = tv;
     this.lastTv = tv;
@@ -525,12 +534,12 @@ export class TvNearClient {
 
     try {
       await this.plugin.link({ id: tv.id });
-      if (this.disposed || this.phase !== 'hello' || this.linkedTv?.id !== tv.id) return;
+      if (mine !== this.attempt || this.disposed || this.phase !== 'hello' || this.linkedTv?.id !== tv.id) return;
       const line = buildHelloLine(this.phoneName);
       this.lastSaidAt = this.now();
       await this.plugin.say({ line });
     } catch {
-      if (this.phase === 'hello' && this.linkedTv?.id === tv.id) {
+      if (mine === this.attempt && this.phase === 'hello' && this.linkedTv?.id === tv.id) {
         this.finishLink('gone');
       }
     }
@@ -561,6 +570,14 @@ export class TvNearClient {
   private onLine(line: string): void {
     if (this.phase === 'idle') return;
     const t = this.now();
+    // Any whole line proves the TV is still there for the 15 s silence rule,
+    // even if its state is refused or ignored.
+    this.lastHeardAt = t;
+    while (this.lineTimes.length > 0 && t - this.lineTimes[0] >= 1000) {
+      this.lineTimes.shift();
+    }
+    if (this.lineTimes.length >= TV_NEAR_LINES_PER_SECOND) return;
+    this.lineTimes.push(t);
     const parsed = parseTvLine(line, this.phase === 'hello');
     if (parsed.kind === 'version') {
       this.finishLink('version');
@@ -576,7 +593,6 @@ export class TvNearClient {
     }
     if (parsed.kind === 'ignore') return;
 
-    this.lastHeardAt = t;
     if (parsed.kind === 'hello') {
       this.token = parsed.token;
       this.lastGood = parsed.state;
@@ -608,6 +624,9 @@ export class TvNearClient {
     this.notice = notice;
     void this.setAwake(false);
     this.emit();
+    // An empty list that arrived while still linked could not start the 3 s
+    // "no TV found" wait until the phase returned to idle.
+    this.onFound(this.tvs);
     void this.plugin.unlink().catch(() => {}).finally(() => {
       this.closingLocally = false;
     });
@@ -619,6 +638,7 @@ export class TvNearClient {
     this.pendingAsks.clear();
     this.pendingLamp = null;
     this.askTimes = [];
+    this.lineTimes = [];
     this.token = null;
     this.linkedTv = null;
     this.lastGood = null;

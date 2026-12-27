@@ -66,6 +66,9 @@ export default function PhoneTvEar(): React.ReactElement {
   const clientRef = useRef<TvNearClient | null>(null);
   const listenerRef = useRef<TvEarListener | null>(null);
   const listeningRef = useRef(false);
+  // Numbers each Listen start so a slow microphone answer from an earlier
+  // Listen-Stop-Listen sequence stops itself instead of staying open.
+  const genRef = useRef(0);
   const [pluginMissing, setPluginMissing] = useState(false);
   const [snap, setSnap] = useState<TvNearSnapshot>({
     phase: 'idle',
@@ -130,6 +133,9 @@ export default function PhoneTvEar(): React.ReactElement {
     }
     setMicError(null);
     listeningRef.current = true;
+    // Remember which Listen tap started this request so a late answer cannot
+    // overwrite a newer listener handle.
+    const gen = ++genRef.current;
     setListening(true);
     void client.setAwake(true);
 
@@ -153,7 +159,7 @@ export default function PhoneTvEar(): React.ReactElement {
       },
     })
       .then((handle) => {
-        if (!listeningRef.current || clientRef.current?.snapshot().phase !== 'linked') {
+        if (gen !== genRef.current || !listeningRef.current || clientRef.current?.snapshot().phase !== 'linked') {
           handle.stop();
           return;
         }

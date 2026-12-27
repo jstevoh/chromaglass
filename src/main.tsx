@@ -62,8 +62,8 @@ const Root = tv
     // (PLAN.md 12-tv-signin). Its own sign-in, no engine.
     : params.has('tvlink')
       ? lazy(() => import('./components/phone/TvLink'))
-      // The phone app's TV-ear page (brief 19): listens for a TV on the home
-      // Wi-Fi and sends eight sound numbers thirty times a second. No engine.
+      // The phone app's TV-ear page: listens for a TV on the home Wi-Fi and
+      // sends eight numbers describing the sound thirty times a second. No engine.
       : params.has('tvear')
         ? lazy(() => import('./components/phone/PhoneTvEar'))
       // What the Mac app's sign-in tab passes through on its way to Google or

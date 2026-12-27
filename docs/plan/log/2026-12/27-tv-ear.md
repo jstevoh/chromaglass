@@ -12,6 +12,8 @@ This Mac has no Android SDK, Gradle, ADB or emulator, so `TvNearPlugin.java` was
 
 On the iPhone 17 simulator, `dns-sd -lo -R` (loopback only) was not visible to `NWBrowser`; plain `dns-sd -R` was visible, and the probe completed hello and sent 10/10 UDP measures with `hit 0.78`.
 
+In `PhoneTvEar.tsx`, the `.catch` handler after `startTvEarListening` checks `listeningRef.current` without comparing `genRef.current`, so a stale failed start after Listen-Stop-Listen could still stop the newer listener; left untouched during review round 1 to keep the tested diff as given.
+
 ## Notes
 
 `src/lib/tvEar.mjs` and `src/lib/tvMeasures.mjs` are byte-for-byte copies of the kit's `ear/ear.mjs` and `link/measures.mjs` (SHA-256 matched; zero numerical difference across all six made signals).
@@ -19,3 +21,5 @@ On the iPhone 17 simulator, `dns-sd -lo -R` (loopback only) was not visible to `
 `ios/App/App/Info.plist` now lists `_chromaglass-tv._tcp` under `NSBonjourServices` and mentions ChromaGlass TVs in `NSLocalNetworkUsageDescription`.
 
 `docs/plan/needs/tv-ear-android-compile.md` tracks compiling and smoke-testing the Android plugin against the pretend TV; `docs/plan/needs/tv-ear-real-devices.md` tracks real iPhone and Android runs against a real TV on Wi-Fi and Apple's local network prompt on first use. Both use `Item: 12-tv-2` because `tv-ear` has no plan item on `main` yet.
+
+Review round 1 applied items 1–12: numbered `Listen` starts in `PhoneTvEar.tsx`, numbered `link()` tries and re-checked empty `found` lists on link end in `src/lib/tvNear.ts`, tracked and closed `connectingSocket` on Android, updated `PhoneStage.tsx` help wording, pinned IPv4 on iOS TCP and UDP connections, retried failed Android resolves on the next walk without clearing `resolving` mid-flight (guarded by `discoveryGen`), restarted failed iOS browsers after 2 s unless stopped, cleared browse/link/screen-awake state in native teardown (`removeAllListeners` and `deinit`/`handleOnDestroy`), counted any whole TV line as heard, capped incoming TV lines at 30/s, wrapped `new AudioContext()` with a 2 s wake timeout in `src/lib/tvEarListen.ts`, and cleaned up the comments in `src/main.tsx` and `TvNearPlugin.java`. Native changes await CI's iPhone simulator and Android builds.

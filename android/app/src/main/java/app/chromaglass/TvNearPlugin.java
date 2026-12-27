@@ -46,9 +46,6 @@ import org.json.JSONException;
  *
  * It connects only to services returned by the active browse, and refuses any
  * address outside the home-network ranges listed in `docs/near.md`.
- *
- * Note: authored without an Android SDK on the development Mac; see
- * `docs/plan/needs/` for the owed Android compile and pretend-TV check.
  */
 @CapacitorPlugin(name = "TvNear")
 public class TvNearPlugin extends Plugin {
@@ -65,6 +62,9 @@ public class TvNearPlugin extends Plugin {
     private final Map<String, String> idsByName = new HashMap<>();
     private final Map<String, NsdServiceInfo> resolvedById = new LinkedHashMap<>();
     private final ArrayDeque<NsdServiceInfo> resolveQueue = new ArrayDeque<>();
+    // Failed resolves are kept here and retried the next time discovery reports a service.
+    private final Map<String, NsdServiceInfo> failedToRetry = new LinkedHashMap<>();
+    private long discoveryGen = 0;
     private boolean resolving = false;
 
     private final ExecutorService connectExecutor = Executors.newSingleThreadExecutor();
@@ -72,12 +72,14 @@ public class TvNearPlugin extends Plugin {
     private final ExecutorService udpWriteExecutor = Executors.newSingleThreadExecutor();
 
     private long generation = 0;
+    private Socket connectingSocket;
     private Socket tcpSocket;
     private OutputStream tcpOut;
     private DatagramSocket udpSocket;
     private InetAddress targetHost;
     private int targetPort = -1;
     private Thread readerThread;
+    private volatile boolean awakeHeld = false;
 
     @PluginMethod
     public void find(PluginCall call) {
@@ -92,15 +94,22 @@ public class TvNearPlugin extends Plugin {
             return;
         }
         stopDiscovery();
+        final long myDiscoveryGen;
         synchronized (lock) {
             nsdManager = manager;
             resolvedById.clear();
             resolveQueue.clear();
-            resolving = false;
+            failedToRetry.clear();
+            // Leave `resolving` to the resolve callbacks so a new find does not
+            // start a second concurrent resolve on older Android versions.
+            myDiscoveryGen = ++discoveryGen;
         }
         NsdManager.DiscoveryListener listener = new NsdManager.DiscoveryListener() {
             @Override
             public void onStartDiscoveryFailed(String serviceType, int errorCode) {
+                synchronized (lock) {
+                    if (discoveryGen != myDiscoveryGen) return;
+                }
                 emitFound();
             }
 
@@ -125,9 +134,12 @@ public class TvNearPlugin extends Plugin {
                 String name = serviceInfo.getServiceName();
                 if (name == null || name.isEmpty()) return;
                 synchronized (lock) {
+                    if (discoveryGen != myDiscoveryGen || discoveryListener == null) return;
                     if (!idsByName.containsKey(name)) {
                         idsByName.put(name, "tv-" + nextServiceId++);
                     }
+                    failedToRetry.remove(name);
+                    requeueFailedLocked();
                     // Replace any queued copy with the newest info for this service name.
                     Iterator<NsdServiceInfo> it = resolveQueue.iterator();
                     while (it.hasNext()) {
@@ -146,6 +158,8 @@ public class TvNearPlugin extends Plugin {
                 String name = serviceInfo.getServiceName();
                 if (name == null) return;
                 synchronized (lock) {
+                    if (discoveryGen != myDiscoveryGen) return;
+                    failedToRetry.remove(name);
                     Iterator<NsdServiceInfo> it = resolveQueue.iterator();
                     while (it.hasNext()) {
                         if (name.equals(it.next().getServiceName())) {
@@ -168,7 +182,7 @@ public class TvNearPlugin extends Plugin {
             call.resolve();
         } catch (RuntimeException e) {
             synchronized (lock) {
-                discoveryListener = null;
+                if (discoveryGen == myDiscoveryGen) discoveryListener = null;
             }
             call.reject("Could not search for TVs on this Wi-Fi.");
         }
@@ -204,7 +218,16 @@ public class TvNearPlugin extends Plugin {
 
         final long myGen = teardown(null);
         connectExecutor.execute(() -> {
-            Socket socket = new Socket();
+            final Socket socket;
+            synchronized (lock) {
+                if (generation != myGen) {
+                    call.reject("Link cancelled.");
+                    return;
+                }
+                // Keep the socket while connecting so unlink or a newer link can close it.
+                socket = new Socket();
+                connectingSocket = socket;
+            }
             DatagramSocket dgram = null;
             try {
                 socket.setTcpNoDelay(true);
@@ -217,6 +240,7 @@ public class TvNearPlugin extends Plugin {
                 OutputStream out = socket.getOutputStream();
                 dgram = new DatagramSocket();
                 synchronized (lock) {
+                    if (connectingSocket == socket) connectingSocket = null;
                     if (generation != myGen) {
                         closeQuietly(socket);
                         closeQuietly(dgram);
@@ -237,8 +261,20 @@ public class TvNearPlugin extends Plugin {
             } catch (IOException e) {
                 closeQuietly(socket);
                 closeQuietly(dgram);
-                String msg = e.getMessage();
-                call.reject(msg != null && !msg.isEmpty() ? msg : "Could not connect to that TV.");
+                final boolean cancelled;
+                synchronized (lock) {
+                    cancelled = generation != myGen;
+                }
+                if (cancelled) {
+                    call.reject("Link cancelled.");
+                } else {
+                    String msg = e.getMessage();
+                    call.reject(msg != null && !msg.isEmpty() ? msg : "Could not connect to that TV.");
+                }
+            } finally {
+                synchronized (lock) {
+                    if (connectingSocket == socket) connectingSocket = null;
+                }
             }
         });
     }
@@ -343,6 +379,7 @@ public class TvNearPlugin extends Plugin {
             return;
         }
         activity.runOnUiThread(() -> {
+            awakeHeld = on;
             if (on) {
                 activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             } else {
@@ -354,6 +391,19 @@ public class TvNearPlugin extends Plugin {
         });
     }
 
+    private void clearAwake() {
+        Activity activity = getActivity();
+        if (activity == null) {
+            awakeHeld = false;
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            if (!awakeHeld) return;
+            awakeHeld = false;
+            activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        });
+    }
+
     @PluginMethod
     public void unlink(PluginCall call) {
         teardown(null);
@@ -361,9 +411,19 @@ public class TvNearPlugin extends Plugin {
     }
 
     @Override
+    public void removeAllListeners() {
+        // Bridge.reset() calls this when the page reloads or navigates away.
+        stopDiscovery();
+        teardown(null);
+        clearAwake();
+        super.removeAllListeners();
+    }
+
+    @Override
     protected void handleOnDestroy() {
         stopDiscovery();
         teardown(null);
+        clearAwake();
         connectExecutor.shutdownNow();
         tcpWriteExecutor.shutdownNow();
         udpWriteExecutor.shutdownNow();
@@ -377,8 +437,11 @@ public class TvNearPlugin extends Plugin {
             manager = nsdManager;
             listener = discoveryListener;
             discoveryListener = null;
+            discoveryGen++;
             resolveQueue.clear();
-            resolving = false;
+            failedToRetry.clear();
+            // Leave `resolving` to the active resolve callback so older Android
+            // versions do not answer the next resolve with FAILURE_ALREADY_ACTIVE.
         }
         if (manager != null && listener != null) {
             try {
@@ -389,6 +452,39 @@ public class TvNearPlugin extends Plugin {
         }
     }
 
+    /** Caller holds {@code lock}. */
+    private boolean queueContainsNameLocked(String name) {
+        for (NsdServiceInfo info : resolveQueue) {
+            if (name.equals(info.getServiceName())) return true;
+        }
+        return false;
+    }
+
+    /** Caller holds {@code lock}. */
+    private void rememberFailedLocked(NsdServiceInfo info) {
+        String name = info != null ? info.getServiceName() : null;
+        if (name == null || name.isEmpty()) return;
+        String id = idsByName.get(name);
+        if (id != null && resolvedById.containsKey(id)) return;
+        if (!queueContainsNameLocked(name)) {
+            failedToRetry.put(name, info);
+        }
+    }
+
+    /** Caller holds {@code lock}. */
+    private void requeueFailedLocked() {
+        if (failedToRetry.isEmpty()) return;
+        for (Map.Entry<String, NsdServiceInfo> entry : failedToRetry.entrySet()) {
+            String name = entry.getKey();
+            String id = idsByName.get(name);
+            if (id != null && resolvedById.containsKey(id)) continue;
+            if (!queueContainsNameLocked(name)) {
+                resolveQueue.addLast(entry.getValue());
+            }
+        }
+        failedToRetry.clear();
+    }
+
     /** Caller holds {@code lock}. NsdManager allows only one resolve at a time on API < 34. */
     @SuppressWarnings("deprecation")
     private void resolveNextLocked() {
@@ -396,6 +492,7 @@ public class TvNearPlugin extends Plugin {
         final NsdServiceInfo next = resolveQueue.pollFirst();
         if (next == null) return;
         resolving = true;
+        final long myDiscoveryGen = discoveryGen;
         final NsdManager manager = nsdManager;
         try {
             manager.resolveService(next, new NsdManager.ResolveListener() {
@@ -403,31 +500,42 @@ public class TvNearPlugin extends Plugin {
                 public void onResolveFailed(NsdServiceInfo serviceInfo, int errorCode) {
                     synchronized (lock) {
                         resolving = false;
+                        if (discoveryGen == myDiscoveryGen && discoveryListener != null) {
+                            rememberFailedLocked(next);
+                        }
                         resolveNextLocked();
                     }
                 }
 
                 @Override
                 public void onServiceResolved(NsdServiceInfo serviceInfo) {
-                    String name = serviceInfo != null ? serviceInfo.getServiceName() : null;
-                    InetAddress host = serviceInfo != null ? serviceInfo.getHost() : null;
+                    boolean changed = false;
                     synchronized (lock) {
                         resolving = false;
-                        if (name != null && host != null && isHomeAddress(host) && serviceInfo.getPort() > 0) {
-                            String id = idsByName.get(name);
-                            if (id == null) {
-                                id = "tv-" + nextServiceId++;
-                                idsByName.put(name, id);
+                        if (discoveryGen == myDiscoveryGen && discoveryListener != null) {
+                            String name = serviceInfo != null ? serviceInfo.getServiceName() : null;
+                            InetAddress host = serviceInfo != null ? serviceInfo.getHost() : null;
+                            if (name != null) failedToRetry.remove(name);
+                            if (name != null && host != null && isHomeAddress(host) && serviceInfo.getPort() > 0) {
+                                String id = idsByName.get(name);
+                                if (id == null) {
+                                    id = "tv-" + nextServiceId++;
+                                    idsByName.put(name, id);
+                                }
+                                resolvedById.put(id, serviceInfo);
+                                changed = true;
                             }
-                            resolvedById.put(id, serviceInfo);
                         }
                         resolveNextLocked();
                     }
-                    emitFound();
+                    if (changed) emitFound();
                 }
             });
         } catch (RuntimeException e) {
             resolving = false;
+            if (discoveryGen == myDiscoveryGen && discoveryListener != null) {
+                rememberFailedLocked(next);
+            }
             resolveNextLocked();
         }
     }
@@ -498,14 +606,17 @@ public class TvNearPlugin extends Plugin {
     }
 
     private long teardown(String emitClosedWhy) {
+        final Socket oldConnecting;
         final Socket oldTcp;
         final DatagramSocket oldUdp;
         final long nextGen;
         synchronized (lock) {
             generation++;
             nextGen = generation;
+            oldConnecting = connectingSocket;
             oldTcp = tcpSocket;
             oldUdp = udpSocket;
+            connectingSocket = null;
             tcpSocket = null;
             tcpOut = null;
             udpSocket = null;
@@ -513,8 +624,10 @@ public class TvNearPlugin extends Plugin {
             targetPort = -1;
             readerThread = null;
         }
+        closeQuietly(oldConnecting);
         closeQuietly(oldTcp);
         closeQuietly(oldUdp);
+        clearAwake();
         if (emitClosedWhy != null) {
             JSObject data = new JSObject();
             data.put("why", emitClosedWhy);
@@ -524,13 +637,16 @@ public class TvNearPlugin extends Plugin {
     }
 
     private void teardownIfCurrent(long myGen, String emitClosedWhy) {
+        final Socket oldConnecting;
         final Socket oldTcp;
         final DatagramSocket oldUdp;
         synchronized (lock) {
             if (generation != myGen) return;
             generation++;
+            oldConnecting = connectingSocket;
             oldTcp = tcpSocket;
             oldUdp = udpSocket;
+            connectingSocket = null;
             tcpSocket = null;
             tcpOut = null;
             udpSocket = null;
@@ -538,8 +654,10 @@ public class TvNearPlugin extends Plugin {
             targetPort = -1;
             readerThread = null;
         }
+        closeQuietly(oldConnecting);
         closeQuietly(oldTcp);
         closeQuietly(oldUdp);
+        clearAwake();
         JSObject data = new JSObject();
         data.put("why", emitClosedWhy);
         notifyListeners("closed", data);

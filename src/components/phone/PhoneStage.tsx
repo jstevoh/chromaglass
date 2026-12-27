@@ -1708,7 +1708,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             Full layout is the laptop's, for the rest of this visit. The phone's comes back next time.
             {p.onPlayScreen && ' Play is the plain one: the plate, the dyes and three hands.'}
             {isPhoneApp() && ' Laptop remote makes this phone the remote for a show running on the laptop; Play here brings it back.'}
-            {canUseTvNear() && ' Listen for a TV sends the room\'s sound to ChromaGlass on your TV over Wi-Fi.'}
+            {canUseTvNear() && ' Listen for a TV keeps the sound on this phone and sends eight numbers that describe it to ChromaGlass on your TV over Wi-Fi.'}
           </p>
           </PanelGuard>
         </PhoneSheet>

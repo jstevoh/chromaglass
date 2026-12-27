@@ -34,9 +34,13 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
     private static let maxLineBytes = 4096
     private static let measurePacketBytes = 12
     private static let connectTimeoutSeconds: TimeInterval = 8
+    private static let browseRetrySeconds: TimeInterval = 2
 
     private let queue = DispatchQueue(label: "app.chromaglass.tvnear")
     private var browser: NWBrowser?
+    private var finding = false
+    private var browseGeneration: UInt64 = 0
+    private var retryWorkItem: DispatchWorkItem?
     private var nextServiceId = 1
     private var idsByKey: [String: String] = [:]
     private var resultsById: [String: NWBrowser.Result] = [:]
@@ -47,6 +51,53 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
     private var pendingLinkCall: CAPPluginCall?
     private var linkReady = false
     private var receiveBuffer = Data()
+    private let awakeLock = NSLock()
+    private var awakeHeld = false
+
+    deinit {
+        // Release browse, link and screen-awake state if the plugin goes away
+        // without the page calling stopFinding, unlink or awake(false).
+        let oldBrowser = browser
+        let oldRetry = retryWorkItem
+        let oldTcp = tcp
+        let oldUdp = udp
+        let oldPending = pendingLinkCall
+        let clearAwake = takeAwakeHeld()
+        browser = nil
+        retryWorkItem = nil
+        tcp = nil
+        udp = nil
+        pendingLinkCall = nil
+        oldRetry?.cancel()
+        oldBrowser?.stateUpdateHandler = nil
+        oldBrowser?.browseResultsChangedHandler = nil
+        oldBrowser?.cancel()
+        oldTcp?.stateUpdateHandler = nil
+        oldTcp?.cancel()
+        oldUdp?.cancel()
+        oldPending?.reject("Link cancelled.")
+        if clearAwake {
+            DispatchQueue.main.async {
+                UIApplication.shared.isIdleTimerDisabled = false
+            }
+        }
+    }
+
+    @objc override public func removeAllListeners(_ call: CAPPluginCall?) {
+        // CapacitorBridge.reset() calls removeAllListeners with nil when the
+        // page reloads or navigates away; tear down browse, link and wake lock.
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.stopBrowserLocked()
+            self.teardownLocked(emitClosedWhy: nil)
+        }
+        clearAwakeIfHeld()
+        if let call {
+            super.removeAllListeners(call)
+        } else {
+            eventListeners?.removeAllObjects()
+        }
+    }
 
     @objc func find(_ call: CAPPluginCall) {
         queue.async { [weak self] in
@@ -54,32 +105,70 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.reject("Plugin unavailable.")
                 return
             }
-            self.browser?.cancel()
-            self.browser = nil
-            let browser = NWBrowser(
-                for: .bonjourWithTXTRecord(type: Self.serviceType, domain: nil),
-                using: .tcp
-            )
-            browser.browseResultsChangedHandler = { [weak self] results, _ in
-                self?.updateFound(results)
-            }
-            browser.stateUpdateHandler = { [weak self] state in
-                if case .failed = state {
-                    self?.emitFound([])
-                }
-            }
-            self.browser = browser
-            browser.start(queue: self.queue)
+            self.finding = true
+            self.startBrowserLocked()
             call.resolve()
         }
     }
 
     @objc func stopFinding(_ call: CAPPluginCall) {
         queue.async {
-            self.browser?.cancel()
-            self.browser = nil
+            self.stopBrowserLocked()
             call.resolve()
         }
+    }
+
+    private func stopBrowserLocked() {
+        finding = false
+        browseGeneration &+= 1
+        retryWorkItem?.cancel()
+        retryWorkItem = nil
+        browser?.stateUpdateHandler = nil
+        browser?.browseResultsChangedHandler = nil
+        browser?.cancel()
+        browser = nil
+    }
+
+    private func startBrowserLocked() {
+        browseGeneration &+= 1
+        let myBrowseGen = browseGeneration
+        retryWorkItem?.cancel()
+        retryWorkItem = nil
+        browser?.stateUpdateHandler = nil
+        browser?.browseResultsChangedHandler = nil
+        browser?.cancel()
+        browser = nil
+
+        let browser = NWBrowser(
+            for: .bonjourWithTXTRecord(type: Self.serviceType, domain: nil),
+            using: .tcp
+        )
+        browser.browseResultsChangedHandler = { [weak self] results, _ in
+            guard let self, self.finding, self.browseGeneration == myBrowseGen else { return }
+            self.updateFound(results)
+        }
+        browser.stateUpdateHandler = { [weak self] state in
+            guard let self, self.finding, self.browseGeneration == myBrowseGen else { return }
+            if case .failed = state {
+                // Cancel the failed browser and retry after a short wait so
+                // discovery recovers without restarting the app, unless stopped.
+                self.resultsById.removeAll()
+                self.emitFound([])
+                self.browser?.stateUpdateHandler = nil
+                self.browser?.browseResultsChangedHandler = nil
+                self.browser?.cancel()
+                self.browser = nil
+                let work = DispatchWorkItem { [weak self] in
+                    guard let self, self.finding, self.browseGeneration == myBrowseGen else { return }
+                    self.retryWorkItem = nil
+                    self.startBrowserLocked()
+                }
+                self.retryWorkItem = work
+                self.queue.asyncAfter(deadline: .now() + Self.browseRetrySeconds, execute: work)
+            }
+        }
+        self.browser = browser
+        browser.start(queue: queue)
     }
 
     @objc func link(_ call: CAPPluginCall) {
@@ -105,6 +194,9 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
             let tcpOpts = NWProtocolTCP.Options()
             tcpOpts.noDelay = true
             let tcpParams = NWParameters(tls: nil, tcp: tcpOpts)
+            // Pin IPv4, as ShowShell.swift does, so a TV with a global IPv6
+            // address is not picked and then rejected by the home-address rule.
+            (tcpParams.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .v4
             let conn = NWConnection(to: result.endpoint, using: tcpParams)
             self.tcp = conn
 
@@ -189,9 +281,35 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func awake(_ call: CAPPluginCall) {
         let on = call.getBool("on") ?? false
-        DispatchQueue.main.async {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else {
+                call.resolve(["on": false])
+                return
+            }
+            self.setAwakeHeld(on)
             UIApplication.shared.isIdleTimerDisabled = on
             call.resolve(["on": on])
+        }
+    }
+
+    private func setAwakeHeld(_ on: Bool) {
+        awakeLock.lock()
+        awakeHeld = on
+        awakeLock.unlock()
+    }
+
+    private func takeAwakeHeld() -> Bool {
+        awakeLock.lock()
+        let was = awakeHeld
+        awakeHeld = false
+        awakeLock.unlock()
+        return was
+    }
+
+    private func clearAwakeIfHeld() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.takeAwakeHeld() else { return }
+            UIApplication.shared.isIdleTimerDisabled = false
         }
     }
 
@@ -247,7 +365,9 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
 
-        let udpConn = NWConnection(host: host, port: port, using: .udp)
+        let udpParams = NWParameters.udp
+        (udpParams.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .v4
+        let udpConn = NWConnection(host: host, port: port, using: udpParams)
         udpConn.start(queue: queue)
         udp = udpConn
         linkReady = true
@@ -314,6 +434,7 @@ public class TvNearPlugin: CAPPlugin, CAPBridgedPlugin {
         oldTcp?.stateUpdateHandler = nil
         oldTcp?.cancel()
         oldUdp?.cancel()
+        clearAwakeIfHeld()
         if let oldPending {
             oldPending.reject("Link cancelled.")
         }

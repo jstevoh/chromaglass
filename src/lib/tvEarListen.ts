@@ -13,6 +13,17 @@ import tvEarWorkletUrl from './tvEarWorklet.ts?worker&url';
 
 const MEASURE_MS = 1000 / (PER_SECOND * 2);
 const WORKLET_NAME = 'tv-ear-tap';
+const WAKE_TIMEOUT_MS = 2000;
+
+function waitAtMost(promise: Promise<void>, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    void promise.finally(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
 
 // Echo cancellation, noise suppression and auto gain are built to erase music.
 const MIC: MediaStreamConstraints = {
@@ -65,8 +76,15 @@ export async function startTvEarListening({
   if (!navigator.mediaDevices?.getUserMedia) throw new TvEarListenError('no-mic');
 
   // Create and wake the AudioContext inside the button tap so iOS Safari unlocks it.
-  const ctx = new AudioContext();
-  const wake = ctx.resume().catch(() => {});
+  // Keep creation inside a try so a thrown AudioContext never leaves Listen lit.
+  let ctx: AudioContext;
+  let wake: Promise<void>;
+  try {
+    ctx = new AudioContext();
+    wake = ctx.resume().catch(() => {});
+  } catch (err) {
+    throw new TvEarListenError('mic-busy', err);
+  }
 
   let stream: MediaStream;
   let source: MediaStreamAudioSourceNode | null = null;
@@ -98,8 +116,8 @@ export async function startTvEarListening({
     const tracks = stream.getAudioTracks();
     if (tracks.length === 0) throw new TvEarListenError('no-mic');
 
-    await wake;
-    if (ctx.state !== 'running') await ctx.resume().catch(() => {});
+    await waitAtMost(wake, WAKE_TIMEOUT_MS);
+    if (ctx.state !== 'running') await waitAtMost(ctx.resume().catch(() => {}), WAKE_TIMEOUT_MS);
     if (ctx.state !== 'running') throw new TvEarListenError('audio-blocked');
 
     if (!ctx.audioWorklet) throw new TvEarListenError('no-mic');
