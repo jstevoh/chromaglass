@@ -123,8 +123,8 @@ check('3. and it is the narrowest that does: the worst wave no more than 2% unde
   `the least ${Math.min(...ours.map((r) => r.m / CAP_LIMIT)).toFixed(3)} of it`);
 
 // 4. Where no wave reaches the limit unspread, nothing is spread (a soft edge keeps the pull cell by cell).
-const SOFT = [{ S: 0.2, one: true }, { S: 0.1, one: false }].map((r) => ({ ...r, w: capSpreadFor(r.S, r.one), ...most(r.S, 0, T, r.one) }));
-check('4. a soft edge (S 0.2 slowed, 0.1 whole) is not spread at all, and its worst wave is under the limit as it is', SOFT.every((r) => r.w === 0 && r.m <= CAP_LIMIT),
+const SOFT = [{ S: 0.2, one: true }, { S: 0.2, one: false }].map((r) => ({ ...r, w: capSpreadFor(r.S, r.one), ...most(r.S, 0, T, r.one) }));
+check('4. a soft edge (S 0.2, under either law) is not spread at all, and its worst wave is under the limit as it is', SOFT.every((r) => r.w === 0 && r.m <= CAP_LIMIT),
   say(SOFT));
 
 // 5. The reach, on the finest grid. The spread reads CAP_REACH cells either way at most and is kept to what fits whole inside
@@ -154,7 +154,7 @@ const highest = scanned.reduce((a, r) => (share(r) > share(a) ? r : a)), lowest 
 const sayFine = (rs) => rs.map((r) => `${r.name} (S ${r.S.toFixed(0)}): w ${r.w.toFixed(2)}, worst ${r.m.toFixed(3)}`).join('; ');
 check('5. on 1024² at sixty the spread still holds the worst wave at the limit, within 1% over and 2% under, from the default oil to every dial at its stiffest with the glass at rest, its middle too, and at every S between',
   Math.abs(fine[0].S - 241.39) < 0.5 && STIFFEST > 20000 && SCAN.length > 4000 && held(fine) && narrow(fine) && held(scanned) && narrow(scanned),
-  `${sayFine(fine)}; of ${SCAN.length} S from 0.5 up, the most ${share(highest).toFixed(3)} of its limit (S ${highest.S.toFixed(1)}), the least ${share(lowest).toFixed(3)} (S ${lowest.S.toFixed(1)})`);
+  `${sayFine(fine)}; of ${SCAN.length} S from 0.5 up, the most ${share(highest).toFixed(3)} of it (S ${highest.S.toFixed(1)}), the least ${share(lowest).toFixed(3)} (S ${lowest.S.toFixed(1)})`);
 
 // 5b. What the shader adds up is not the whole Gaussian but whole cells of it out to an end, and the step it is cut on lets a
 // little of the short waves through, which a stiff edge multiplies: cut at 2.5 widths everywhere, the spread 5 passes is
