@@ -39,6 +39,9 @@ dark spot of 57-20b back; it comes in flatter instead, 7.2°, and pushes the sam
 - The picture's part of the dish is read for the main camera only. A second layer's own zoom, the closeup's
   camera and dishes spread apart each show another part, and a puff can still land outside those.
 
+- **Held note** hears two notes turned about in sixteenths as one held note, because the ear's own pitch gives
+  one between them. A chord or a scale run that fast is not held (0.00).
+
 ## Notes
 
 - **57-32** (rock and air together) is not begun. 57-30's `rockStyles.ts` and `airSong.ts` each read how far a
