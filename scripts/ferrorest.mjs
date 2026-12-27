@@ -258,7 +258,8 @@ try {
     `cells over 0.01: ${sInit.n01} as poured → ${s0.n01} at step 20 → ${s1.n01} at step 200 (+${haloGrowth}, bar <= +120 and <= 450 in all; constant mobility +248, 352 → 600)`,
   );
 
-  // 3. Face-symmetric mob(cp, cq) = 16 cp(1 - cp) cq(1 - cq) keeps Σc·h across every face.
+  // 3. mob(cp, cq) = 4 min(cp(1 - cp), cq(1 - cq)) reads the same from either side of a
+  // face, so what leaves one cell enters the next and Σc·h is kept.
   check(
     'the antisymmetric face mobility conserves the ferrofluid volume Σc·h within 0.1%',
     s0.vol > 3.0 && volDrift <= 1e-3 && volDriftAll <= 1e-3 && volDrift2 <= 1e-3,
