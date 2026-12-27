@@ -19,6 +19,7 @@ import { mixBlendIndex, mixGrade, mixPositions } from '../lib/mixer';
 import { moireSheetIndex } from '../lib/moire';
 import { SIDE_RADIANCE, sideLampColour, sideLampPlace } from '../lib/glint';
 import { UV_LAMP_MAX } from '../lib/blackLight';
+import { FIRE_LAMP_MAX, INK_WATER_MAX, restingFire } from '../lib/fireLamp';
 import { ringGel, RING_INNER_HUE, RING_OUTER_HUE } from '../lib/darkField';
 import { BIREF_NM_PER_STRAIN } from '../lib/polar';
 import { PER_CELL, SPLAT_SCALE } from './particles';
@@ -63,6 +64,8 @@ const B_SIDE_COLOR = plateBase('sideColor');
 const B_SIDE_LAMP = plateBase('sideLamp');
 const B_DARK_FIELD = plateBase('darkField');
 const B_UV_LAMP = plateBase('uvLamp');
+const B_FIRE_LAMP = plateBase('fireLamp');
+const B_INK_WATER = plateBase('inkWater');
 const B_MENISCUS = plateBase('meniscus');
 const B_FOAM_OPTICS = plateBase('foamOptics');
 const B_FOAM_BORDER = plateBase('foamBorder');
@@ -310,6 +313,8 @@ export function fillPlateGlintPart(pack: UniformPack, s: VisualizerSettings): vo
   pack.write4(B_SIDE_LAMP, sidePlace[0], sidePlace[1], sidePlace[2], sidePlace[3]);
   pack.write1(B_DARK_FIELD, Number.isFinite(s.darkField) ? clamp01(s.darkField) : 0);
   pack.write1(B_UV_LAMP, Number.isFinite(s.uvLamp) ? clamp(s.uvLamp, 0, UV_LAMP_MAX) : 0);
+  pack.write1(B_FIRE_LAMP, Number.isFinite(s.fireLamp) ? clamp(s.fireLamp, 0, FIRE_LAMP_MAX) : 0);
+  pack.write1(B_INK_WATER, Number.isFinite(s.inkWater) ? clamp(s.inkWater, 0, INK_WATER_MAX) : 0);
   pack.write1(B_MENISCUS, Number.isFinite(s.meniscus) ? clamp01(s.meniscus) : 0);
   pack.write1(B_FOAM_OPTICS, Number.isFinite(s.foamOptics) ? clamp01(s.foamOptics) : 0);
   pack.write1(B_WAX_GLOW, clamp01(s.waxGlow ?? 0));
@@ -412,6 +417,11 @@ export function fillPlateLampRigPart(pack: UniformPack, s: VisualizerSettings, v
     }
   }
   pack.setAll('magnets', magsScratch);
+  // A low fire of its own where nothing walks them (a still, the lab). Written with Firelight at 0 too, since
+  // the buffer is packed whole and a field left out of a frame keeps whatever the last one put there.
+  const fires = view.fires ?? restingFire();
+  pack.setAll('fireAt', fires.at);
+  pack.setAll('fireLight', fires.light);
   pack.write1(B_LIGHT_PLAY, clamp01(s.lightPlay ?? 0));
   pack.write1(B_IRIDESCENCE, clamp01(s.iridescence ?? 0));
 }

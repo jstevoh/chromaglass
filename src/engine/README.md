@@ -189,7 +189,7 @@ same engine runs on the page and each message is a call (Safari's worker support
 - `plate.ts` (50d-5d): `makePlate(state, inbox)`, the plate's own helpers, made once by the host
   (the component: `useState(() => makePlate(state, inbox))`) and handed to the mount and the
   handle, so both call the same ones (Keep Full's hand and the noise keep state); `PlateHelpers`.
-  It makes, in order: `palette.ts` `makePalette(state, inbox)` (`Palette`: `noise2D`,
+  It makes, in order: `palette.ts` `makePalette(state, inbox, clocks)` (`Palette`: `noise2D`,
   `harmonyOf`, `stylesOf`, `liquidsOf`, `areasOf`, `areaDyeOf`, `heldBottle`, `areaColor`,
   `layAreaLiquids`, `pourIntoArea`, `layMelodyDrop`, `doseArea`, `keepFullRef`,
   `harmonyFromContract`, `musicDice`, `layOptsRef`, `musicSink`); `gesture.ts`
@@ -530,6 +530,10 @@ same engine runs on the page and each message is a call (Safari's worker support
 - `frame/shutter.ts`: `shutterFrame(plate, view, velocity, light)`, what the camera's shutter pass needs of this
   frame (the plate's turn, the camera, the mirrors, the flow's texture and scale), or null when there is
   no exposure to draw (PLAN 52-9b).
+- `frame/firelight.ts`: the fire under the dish (PLAN 62-2, the law in `lib/fireLamp.ts`, the light in
+  `gpu/wgsl/plateFireLight.ts`). `walkFire(fire, settings, audio, dt, shot, turn, canvas)` steps `clocks.fire`
+  once a drawn frame; `makeFireHeat(fire)` returns the arrow the solver's step calls, each flame warming
+  the liquid over it. Both return at once while Firelight is 0.
 - `frame/step.ts`: `makeStep(refs)` (`StepRefs`, re-exported from `frame/stepRefs.ts`): the
   solver's steps for one frame, the loop `renderFrame` ran once per step. Made once per
   effect run; returns the arrow the frame calls with its own fourteen values (the step count

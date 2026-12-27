@@ -1,5 +1,6 @@
 import type { Preset } from './presets';
 import type { SceneMapping } from './types';
+import { PRESS_ATTACK_S } from './lib/musicCords';
 
 /**
  * The Night looks (PLAN section 62): looks for a dark room.
@@ -81,8 +82,82 @@ export const GLOW_INK: Preset = {
   },
 };
 
+/**
+ * Embers (62-2). Asked for as "a fireplace or candle", with "low frequency
+ * lighting changes that tracks the music" (the owner, 2026-12-27). So the lamp
+ * is a fire under the dish (lib/fireLamp.ts): it rises and sinks with the song
+ * over seconds, as a fire that is fed or left, with its own small flicker on
+ * top and no beat in it at all.
+ *
+ * The dish is black ink with syrup and oil poured in it. Clear liquid would
+ * show the fire as a lamp shows through a window, a bright disc with nothing
+ * in it; ink with a few warm pours aside is folds and bodies of amber lit from
+ * below, brightest over a flame and lost a hand away from it. The heat does
+ * the moving. A warm patch pulls less at its surface than the cool round it,
+ * so the surface creeps away from the flame and carries the colour with it,
+ * and the music, by feeding the fire, stirs the dish without touching it.
+ *
+ * A kick is a breath on the fire (`areaBlow`): the coal under it wakes, the
+ * flames near it lean, the liquid slides off. So the beat is light at one
+ * place, somewhere else each time, while the fires dip a little. Nothing
+ * presses the glass, as in Glow Ink and for the same reason.
+ */
+export const EMBERS: Preset = {
+  id: 'embers',
+  name: 'Embers',
+  description: 'For a dark room: amber syrup and oil in black water over a low fire. The fire burns up and sinks back with the song over several seconds and flickers a little by itself; its heat slides the liquid about, and each kick is a breath that wakes one ember.',
+  settings: {
+    fireLamp: 1,
+    fireFlicker: 1,
+    inkWater: 1,
+    globalSpeed: 0.012,
+    surge: 0,
+    layerCount: 1,
+    blendMode: 'screen',
+    gooeyEffect: 0.4,
+    rotationSpeed: 0,
+    centerGravity: 0,
+    ledPlatform: false,
+    ledMode: 'single',
+    ledColor: '#000000',
+    ledSpeed: 0.0,
+    lampGround: 1,             // clear glass is lit, so what the ink leaves is all that is dark
+    dyeBudget: 0.4,
+    oilBodies: 1,
+    oilTension: 0.6,
+    // No Soap Flow. At even a twentieth of it the colours ran together into one soft sheet:
+    // 13% light and 58% of the dish lit after eight seconds, against 8% and 39% without. The
+    // fire still pushes, on the oil's own surface (gpu/fluid/heat.ts) and by the warm water's lift.
+    surfactantFlow: 0,
+    bubbles: 0,
+    beads: 0,
+    diffusionRate: 0.00001,
+    buoyancy: 0.4,
+    advection: 0.45,
+    damping: 0.988,
+    heatDecay: 0.99,
+    automateRate: 0.05,
+    platePressure: 0.2,
+    beatSqueeze: 0,
+    glassSmear: 0,
+    rainDrip: 0,
+    viscosity: 'thick',
+    gapThickness: 0,
+    evaporationRate: 0.002,
+    airVelocity: 0.01,
+    vibrationFrequency: 0,
+    audioImpact: 0.6,
+    kickBloom: 0,
+    boundaryContrast: 0.3,
+    saturationBoost: 1,
+    dishVignette: 0.3,
+    sceneMappings: [],
+    audioMappings: { velocity: 'none', density: 'none', color: 'none', rotation: 'none' },
+  },
+};
+
 /** The night looks, in the order they are listed. */
-export const NIGHT_LOOKS: readonly Preset[] = [GLOW_INK];
+export const NIGHT_LOOKS: readonly Preset[] = [GLOW_INK, EMBERS];
 
 /** Set the night looks among the house looks, after Night Sea (or at the end, if that look is gone). */
 export function layNightLooks(looks: Preset[]): void {
@@ -97,30 +172,57 @@ const needle = (feature: 'kickHit' | 'snareHit', depth: number, size: number, bo
   size, bottle, masters: ['audioImpact'], role: 'needle',
 });
 
+/** A breath on a drum, eased in as a press is (musicCords.ts PRESS_ATTACK_S), from another side each time (lib/areaBreath.ts). */
+const breath = (feature: 'kickHit' | 'snareHit', depth: number, release: number, size: number): SceneMapping => ({
+  source: 'hits', feature, setting: 'areaBlow', depth, mode: 'gate', threshold: 0.3, attack: PRESS_ATTACK_S, release,
+  size, masters: ['audioImpact'], role: 'blow',
+});
+
 /**
- * Glow Ink's own hands, laid after the music's cords every look carries
+ * Each night look's own hands, laid after the music's cords every look carries
  * (lib/musicCords.ts), which it keeps: the voice's dropper is one of them.
  * The energy's swell pours a third of what it does elsewhere: at its full
- * bottle the drops ran together into a sheet and a third of the dish glowed
- * within three seconds, where this look is threads in black.
+ * bottle Glow Ink's drops ran together into a sheet and a third of the dish
+ * glowed within three seconds, where a night look is a little light in black.
  *
- * The two drum needles are the music's hands like the others, with Sound
- * Drive over both. The kick also lets soap spread on the water and the snare
- * turns it, so a drum moves the threads that are already there as well as
- * drawing its own. The last is the hand at rest, a needle carried slowly round
- * the dish by an LFO with no sound in it, so the dish is never empty before
- * the first song or between two. Sound Drive is over it as over every hand:
- * at 0 the plate is left alone, and at this look's 0.6 it draws at 0.3.
+ * Glow Ink. The two drum needles are the music's hands like the others, with
+ * Sound Drive over both. The kick also lets soap spread on the water and the
+ * snare turns it, so a drum moves the threads that are already there as well
+ * as drawing its own. The last is the hand at rest, a needle carried slowly
+ * round the dish by an LFO with no sound in it, so the dish is never empty
+ * before the first song or between two. Sound Drive is over it as over every
+ * hand: at 0 the plate is left alone, and at this look's 0.6 it draws at 0.3.
+ *
+ * Embers. One soft breath, on the kick, as bellows are worked: at the strength
+ * the bright looks blow with, the colour covered half the dish in three
+ * seconds. The snare has none, since a Go from here to a look that blows on
+ * its snare can hand one breath over and not two (`npm run desk`); so it
+ * turns the liquid instead. The kick also lets the warm liquid rise harder.
+ * The song itself has no cord here: it feeds the fire
+ * (engine/frame/firelight.ts), which has its own two seconds of memory.
  */
-export function finishNightLooks(looks: Preset[]): void {
-  const p = looks.find(q => q.id === GLOW_INK.id);
-  if (!p) return;
-  p.settings.sceneMappings = [
-    ...(p.settings.sceneMappings ?? []).map(m => (m.role === 'swell' ? { ...m, volume: (m.volume ?? 1) / 3 } : m)),
+const NIGHT_HANDS: Record<string, readonly SceneMapping[]> = {
+  'glow-ink': [
     needle('kickHit', 0.5, 0.8, 0),
     needle('snareHit', 0.4, 0.5, 2),
     { source: 'hits', feature: 'kickHit', setting: 'surfactantFlow', depth: 0.25 },
     { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.25 },
     { source: 'shape', feature: 'lfo1', setting: 'areaNeedle', depth: 0.5, size: 0.75, masters: ['audioImpact'], role: 'needle' },
-  ];
+  ],
+  embers: [
+    breath('kickHit', 0.3, 0.3, 0.5),
+    { source: 'hits', feature: 'kickHit', setting: 'buoyancy', depth: 0.25 },
+    { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.25 },
+  ],
+};
+
+export function finishNightLooks(looks: Preset[]): void {
+  for (const p of looks) {
+    const own = NIGHT_HANDS[p.id];
+    if (!own) continue;
+    p.settings.sceneMappings = [
+      ...(p.settings.sceneMappings ?? []).map(m => (m.role === 'swell' ? { ...m, volume: (m.volume ?? 1) / 3 } : m)),
+      ...own.map(m => ({ ...m })),
+    ];
+  }
 }

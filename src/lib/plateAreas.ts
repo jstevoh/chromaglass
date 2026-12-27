@@ -159,6 +159,18 @@ export const PRESET_AREAS: Record<string, PlateArea[]> = {
     { x: 0.435, y: 0.5375, r: 0.05, liquid: 'silicone', dye: 2, dyes: [2], band: 'treble' },
   ],
   /*
+    Embers (62-2): what stands over the fires (lib/fireLamp.ts, FLAMES). A
+    broad fold of amber syrup over the hearth, a smaller crimson one over the
+    second fire, and two oils apart from them, whose bodies hold no ink at all
+    and are the brightest things in the dish. The fires walk and the pools do
+    not, so each is lit, then dark, then lit again from another side.
+  */
+  'embers': [
+    { x: 0.4, y: 0.5, r: 0.1, liquid: 'syrup', dye: 0, dyes: [0, 1], band: 'bass', fill: 0.4 },
+    { x: 0.66, y: 0.43, r: 0.075, liquid: 'syrup', dye: 2, dyes: [2, 3], band: 'mid', fill: 0.35 },
+    { x: 0.57, y: 0.62, r: 0.055, liquid: 'oil', dye: 4, dyes: [4], band: 'treble', fill: 0.3 },
+  ],
+  /*
     Poster, 1969 (PLAN 25b-4, 28i-3b): three hard-edged poster shapes apart on
     the glass, so the bass and snare work separate shapes rather than one
     middle stain. Left, a milk shape on the bass whose bottle the lead's note
