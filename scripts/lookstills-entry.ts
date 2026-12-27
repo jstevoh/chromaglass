@@ -33,6 +33,8 @@ import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape,
 import { areaDye, areaFamily, pickArea, plateAreas, pointInArea } from '../src/lib/plateAreas';
 import { makeRng, restartStreams, setShowSeed } from '../src/lib/rng';
 import { stageClocks, turnClocks } from '../src/lib/stageClocks';
+import { makeFireHeat, walkFire } from '../src/engine/frame/firelight';
+import { layFire, windOnFire } from '../src/lib/fireLamp';
 import { MacroCamera } from '../src/lib/macroCamera';
 import { CELL_TRAVEL } from '../src/lib/detailFlow';
 import { BeadField, beadPopulation } from '../src/lib/beads';
@@ -358,6 +360,11 @@ const lookStillsApi = {
           }
           fluid.autoInject(style, Math.round(x), Math.round(y), amount, c.r, c.g, c.b, Math.min(1, amount / 5));
         },
+        // Air on a fire, as the app's own sink has it (engine/palette.ts, PLAN 62-2).
+        blow: baseSink.blow && ((x, y, r, dx, dy, share) => {
+          baseSink.blow!(x, y, r, dx, dy, share);
+          if ((stepSettings.fireLamp ?? 0) > 0.001) windOnFire(clocks.fire, x / GRID_SIZE, y / GRID_SIZE, dx, dy, share);
+        }),
         dose: (x, y, strength, area) => {
           if (area) pourLiquid(fluid, area.liquid, x, y, strength);
           else doseLiquid(fluid, liquids, x, y, strength);
@@ -369,6 +376,8 @@ const lookStillsApi = {
       const hand = makeHandTilt();
 
       const clocks = stageClocks();
+      layFire(clocks.fire);
+      const fireHeat = makeFireHeat(clocks.fire);
       let rot = 0;
       let kaleidoPhase = 0;
       let simTime = 0;
@@ -577,8 +586,10 @@ const lookStillsApi = {
           }
         }
 
+        fireHeat(fluid, dt, stepSettings);
         fluid.step(stepSettings, simTime, noise2D);
         turnClocks(clocks, dt, picSettings);
+        walkFire(clocks.fire, picSettings, audio, dt, shot, rot, { width: srcW, height: srcH });
         rot += (stepSettings.rotationSpeed ?? 0) * dt;
         kaleidoPhase += (stepSettings.kaleidoSpin ?? 0) * dt * Math.PI * 2;
 
@@ -743,6 +754,7 @@ const lookStillsApi = {
         harmony,
         lamp: { x: lx, y: ly, x2: lx2, y2: ly2 },
         magnets: fluid.lastStep ? magnetsOnPlate(fluid.lastStep) : [],
+        fires: clocks.fire,
         gelAngle: clocks.gel,
         moireTurn: clocks.moire,
         kaleidoPhase,

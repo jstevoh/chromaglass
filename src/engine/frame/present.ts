@@ -47,6 +47,7 @@ import { lampRock, roomSway } from '../../lib/plateRock';
 import { streamDraws } from '../../lib/rng';
 import { showNow } from '../../lib/showClock';
 import { turnClocks, turnLumia } from '../../lib/stageClocks';
+import { walkFire } from './firelight';
 import { GRID_SIZE } from '../../sim/constants';
 import { DICE } from '../../sim/dice';
 import type { FrameDigest } from '../../sim/frameTypes';
@@ -153,6 +154,7 @@ export function makePresent(refs: PresentRefs) {
     }
 
     turnClocks(clocks, realDt, currentSettings);
+    walkFire(clocks.fire, currentSettings, currentAudioData, realDt, shot, rotationAnglesRef.current[0] ?? 0, canvas);
     if (isActiveRef.current) turnLumia(clocks, realDt, currentSettings.lumiaSpeed);
 
     // Second-layer throw: zoom grows with the setting, drift is a slow
@@ -237,6 +239,8 @@ export function makePresent(refs: PresentRefs) {
         // rock, and how far the beat turns a kaleidoscope. `npm run render-app` holds them at 0 by default.
         coverVx: coverRef.current.vx,
         coverVy: coverRef.current.vy,
+        leanX: coverRef.current.leanX ?? 0,
+        leanY: coverRef.current.leanY ?? 0,
         lampRock: lampRockLen,
         beatSway: roomSway(currentSettings),
         loudness: loudnessRef.current,
@@ -298,10 +302,13 @@ export function makePresent(refs: PresentRefs) {
       settings: currentSettings, time, seconds: wanderClockRef.current, lumiaSeconds: wanderClockRef.current + clocks.lumia, shot,
       macroOn, macroAmount, isDarkBlend,
       flowRate, cellClock,
+      // The top glass's lean on the pool (Rock Depth, lib/coverLean.ts).
+      leanX: coverRef.current.leanX, leanY: coverRef.current.leanY,
       rotations: rotationAnglesRef.current,
       harmony: harmonyRef.current,
       lamp: lampRef.current,
       magnets: magnetsOnPlate(fluidsRef.current[0]?.lastStep ?? null),
+      fires: clocks.fire,
       gelAngle: clocks.gel, moireTurn: clocks.moire, cutTurn: clocks.cut, shutters: clocks.shutters, lamps: clocks.lamps, rack: clocks.rack.share,
       kaleidoPhase: kaleidoPhaseRef.current,
       layer1: layer1ViewRef.current,

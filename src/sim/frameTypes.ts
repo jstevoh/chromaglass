@@ -190,6 +190,9 @@ export interface FrameView {
   flowRate: number;
   /** The lead plate's dye travel, which the closeup's cells slide and breathe on. */
   cellClock: number;
+  /** The top glass's lean on the pool in the lead dish's own frame (lib/coverLean.ts): the film's extra depth at the right and top rim, a share of its rest depth. */
+  leanX?: number;
+  leanY?: number;
 
   // What the show worked out this frame and the renderer only spends.
   /** Where each plate has turned to. */
@@ -200,6 +203,8 @@ export interface FrameView {
   lamp: { x: number; y: number; x2: number; y2: number };
   /** The magnets the lead plate was last stepped with: what stands the ferrofluid up into spikes. */
   magnets: readonly { x: number; y: number; height: number; strength: number; radius: number }[];
+  /** The fires under the dish (lib/fireLamp.ts); read while Firelight is up. */
+  fires?: { at: ArrayLike<number>; light: ArrayLike<number> };
   gelAngle: number;
   /** The upper moiré sheet's spin, in turns (lib/stageClocks.ts). */
   moireTurn?: number;

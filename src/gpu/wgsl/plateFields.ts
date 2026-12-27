@@ -21,6 +21,8 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'bubbles', type: 'vec4f', count: 40, note: 'x, y, r (fluid uv) and opacity' },
   { name: 'lamp', type: 'vec4f' },
   { name: 'magnets', type: 'vec4f', count: 4, note: 'the magnets under the glass as the lead plate was stepped: x, y (fluid uv), height, strength; strength 0 is none' },
+  { name: 'fireAt', type: 'vec4f', count: 5, note: 'the fires under the dish, three flames and two coals (lib/fireLamp.ts): x, y in the frame (0 to 1), reach in short sides' },
+  { name: 'fireLight', type: 'vec4f', count: 5, note: "and each one's light, linear rgb, the white lamp being 1" },
   { name: 'lamp2', type: 'vec4f' },
   { name: 'markRect', type: 'vec4f', note: 'where it sits: centre xy, half-size xy, all in screen uv' },
   /*
@@ -166,6 +168,10 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'bzShow', type: 'f32', note: 'the Belousov–Zhabotinsky reaction, in ferroin red and blue' },
   { name: 'liesShow', type: 'f32', note: 'Liesegang precipitate bands' },
   { name: 'thickOptics', type: 'f32', note: 'Beer–Lambert gap-depth exponent (1 = real gap depth, up to 3 = deeper contrast; 18l-8a)' },
+  { name: 'leanX', type: 'f32', note: "the top glass's lean on the pool (lib/coverLean.ts, PLAN 57-30f): the film's extra depth at the right rim, a share of its rest depth" },
+  { name: 'leanY', type: 'f32', note: 'and at the top rim' },
+  { name: 'leanX1', type: 'f32', note: 'the same lean in the back dish, turned into its own frame' },
+  { name: 'leanY1', type: 'f32' },
   { name: 'spectral', type: 'f32', note: 'dyes mixed across six bands of the spectrum rather than three' },
   { name: 'benDay', type: 'f32', note: 'the finished picture printed as a comic: flat inks, Ben-Day dots in the tints (the Roy look)' },
   { name: 'lampGround', type: 'f32', note: 'the lamp shining up through the dye (PLAN 18b): 0 the dye painted as light on black, 1 the lamp filtered by it' },
@@ -220,6 +226,8 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'bubbleNa', type: 'f32', note: "sine of the widest ray the lens takes from a bubble: 0.25 a projector's, wider past real" },
   { name: 'bubbleWet', type: 'f32', note: "the Bubble Tint dial's wetting film: dyed liquid a bubble leaves on the two glasses, a share of the gap (lib/bubbleTint.ts)" },
   { name: 'uvLamp', type: 'f32', note: 'the UV Lamp dial (PLAN 62-1, plateBlackLight.ts): 0 the white lamp alone, 1 one black light and no lamp, past 1 more tubes' },
+  { name: 'fireLamp', type: 'f32', note: 'the Firelight dial (PLAN 62-2, plateFireLight.ts): 0 the white lamp, 1 the fires alone, past 1 more fuel (already in fireLight)' },
+  { name: 'inkWater', type: 'f32', note: 'the Black Water dial (PLAN 62-2): how much black ink is in the dish where nothing has been poured, 0 none' },
 ];
 
 export const PLATE_LAYOUT = layOut(PLATE_FIELDS);

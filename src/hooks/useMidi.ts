@@ -367,7 +367,7 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
           const curve = curveOf(t.key);
           /*
             A control that only takes whole steps — the folds — rides them as
-            detents: the sheet offers Off, 2, 4, 6 and 8, so a fader lands on
+            detents: the sheet offers Off and the even counts to 12, so a fader lands on
             those and nothing between. The step is the registry's; the travel
             is the binding's, which `parseMidiMap` has already brought up to
             the same range.

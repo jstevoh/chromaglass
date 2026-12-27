@@ -10,6 +10,7 @@ import { PH_WGSL } from '../../../lib/phIndicator';
 import { PROJECTOR_WGSL } from '../projectors';
 import { LIGHT_WGSL } from '../plateLight';
 import { SLOPE_WGSL } from '../plateSlope';
+import { LEAN_FLOOR } from '../../../lib/coverLean';
 
 /** Bindings every plate shader shares. */
 export const HEAD = /* wgsl */ `
@@ -75,6 +76,13 @@ fn decodeDensity(a: f32) -> f32 { return a * a * DENSITY_SCALE; }
   only one it has), 1 everywhere else.
 */
 var<private> gapScale: f32 = 1.0;
+
+/*
+  The pool under a tipped top glass, as a share of its level depth, at a
+  plate's own uv (Rock Depth, lib/coverLean.ts): a straight slope through 1 at
+  the middle. The floor is the film both glasses keep where they touch.
+*/
+fn leanDepth(lean: vec2f, fuv: vec2f) -> f32 { return max(1.0 + dot(lean, fuv * 2.0 - 1.0), ${LEAN_FLOOR}); }
 
 /*
   The lamp through the dye (PLAN 18b): what fraction of the lamp, colour by

@@ -1031,6 +1031,11 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             {(settings?.uvLamp ?? 0) > 0.001 && (
               <Slider label="Dye Fade" field="uvFade" step={0.01} value={value('uvFade') as number | undefined} {...sliderProps} connected={connected} />
             )}
+            <Slider label="Firelight" field="fireLamp" step={0.05} value={value('fireLamp') as number | undefined} {...sliderProps} connected={connected} />
+            {(settings?.fireLamp ?? 0) > 0.001 && (
+              <Slider label="Flicker" field="fireFlicker" step={0.05} value={value('fireFlicker') as number | undefined} {...sliderProps} connected={connected} />
+            )}
+            <Slider label="Black Water" field="inkWater" step={0.05} value={value('inkWater') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Foam Optics" field="foamOptics" step={0.05} value={value('foamOptics') as number | undefined} {...sliderProps} connected={connected} />
             {(settings?.foamOptics ?? 0) > 0.001 && (
               <Slider label="Foam Border" field="foamBorder" step={0.05} value={value('foamBorder') as number | undefined} {...sliderProps} connected={connected} />
@@ -1213,6 +1218,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 testId="remote-rock-style"
               />
             </div>
+            <Slider label="Rock Depth" field="rockDepth" step={0.01} value={(value('rockDepth') ?? 0) as number} {...sliderProps} connected={connected} />
             <Slider label="Slosh" field="slosh" step={0.05} value={value('slosh') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Tilt Left/Right" field="plateTiltX" step={0.01} value={(value('plateTiltX') ?? 0) as number} {...sliderProps} connected={connected} />
             <Slider label="Tilt Up/Down" field="plateTiltY" step={0.01} value={(value('plateTiltY') ?? 0) as number} {...sliderProps} connected={connected} />

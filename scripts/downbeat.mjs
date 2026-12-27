@@ -717,6 +717,19 @@ console.log('\nWiring');
   check('each kick is weighed by the accent, at the beat the clock means, with the setting',
     /const accentAt = plateKick\.meant\(currentSettings\.beatLead\);\s*const accent = kickStep \? accentRef\.current\.kick\(barGridRef\.current, accentAt, currentSettings\.beatAccent \?\? 0\) : 1;/.test(vis));
   /*
+    The hits are told the bar and the hands' masters are told the hits (PLAN
+    57-34). Both are arguments a caller may leave out, so the typecheck is
+    quiet without them: the off-beat would never come and a palm on a cord
+    would press every kick alike, while `npm run accentlooks`, which makes the
+    same calls itself, stayed green.
+  */
+  const masters = vis.match(/setMasters\(cordMastersRef\.current,[^)]*\)/g) ?? [];
+  check('the hits hear the bar after the grid has, and every hand\'s masters hear the hits',
+    /barGridRef\.current\.update\(heard, songClockRef\.current\);[\s\S]*hitSourceRef\.current\.update\(heard, songClockRef\.current, barGridRef\.current\);/.test(vis)
+    && (vis.match(/hitSourceRef\.current\.update\(/g) ?? []).length === 1
+    && masters.length === 2 && masters.every((m) => m.endsWith(', hitSourceRef.current)')),
+    `${masters.length} calls of setMasters`);
+  /*
     The rock's shove and the squeeze's depth moved into src/lib/plateRock.ts
     and src/lib/squish.ts (PLAN 27a, 27b), so the lab's `npm run rides` could
     measure the same numbers the app uses. The grep now reads that the frame

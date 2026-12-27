@@ -244,7 +244,7 @@ export function makeTick(refs: TickRefs) {
       const songEvents = songShapeRef.current.update(heard, songClockRef.current);
       barGridRef.current.update(heard, songClockRef.current);
       tellBar(barGridRef.current, tempoNow, nowMs, songClockRef.current);
-      hitSourceRef.current.update(heard, songClockRef.current);
+      hitSourceRef.current.update(heard, songClockRef.current, barGridRef.current);
       /*
         The melody hears every reading whatever the setting, so turning
         Melody Walk up mid-song finds its armed note as it is; it queues drops only while the dial is up, and only a few (a

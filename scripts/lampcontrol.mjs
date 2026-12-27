@@ -127,8 +127,9 @@ export function beforeLamp(file, source) {
     // is dead in both labs, as it was before the glow. A bubble asks for it too, on either ground
     // (wantThrough, 38h-16r, #2408): it looks through the liquid whatever the plate stands on, so that
     // half stays with the glow's. The black light asks for it as well (62-1): a dye glows by how much
-    // of it there is, and it is as little the lamp's as the plankton is, so its half stays too.
-    edit('decodes through the lamp', /\n([ \t]*)if \(U\.lampGround > 0\.001(?: \|\| (U\.glow > 0\.001(?: \|\| U\.uvLamp > 0\.001)?(?: \|\| wantThrough)?))?\) \{ (dyeThrough = [^\n]*\})/g,
+    // of it there is, and it is as little the lamp's as the plankton is, so its half stays too. And so does the
+    // black water (62-2), which asks how much was poured to say how far the ink was pushed aside.
+    edit('decodes through the lamp', /\n([ \t]*)if \(U\.lampGround > 0\.001(?: \|\| (U\.glow > 0\.001(?: \|\| U\.uvLamp > 0\.001)?(?: \|\| U\.inkWater > 0\.001)?(?: \|\| wantThrough)?))?\) \{ (dyeThrough = [^\n]*\})/g,
       (_, indent, others, body) => (others ? `\n${indent}if (${others}) { ${body}` : ''), 1);
     if (file === 'plate/shared.ts') {
       // The Exposure as the iris on the lamp (PLAN 12-tv-loops-5n-g, #1627) added two lamp lines here.

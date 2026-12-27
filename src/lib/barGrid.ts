@@ -142,7 +142,8 @@
  */
 import type { AudioReading } from './audioFeatures.ts';
 import type { TempoReading } from './tempo.ts';
-import { BarFold, BeatEar, mod } from './barEvidence.ts';
+import { BarFold, BeatEar, middleOf, mod } from './barEvidence.ts';
+import type { Offbeat } from './offbeat.ts';
 
 export interface BarNow {
   /** Seconds a beat, 0 while there is no tempo. */
@@ -289,6 +290,8 @@ const HEAVY_SURE_ON = 2.2, HEAVY_SURE_OFF = 1.5;
 const HEAVIER_ON = 0.1, HEAVIER_OFF = 0.06;
 const ALONE_SURE_ON = 3, ALONE_SURE_OFF = 2;
 const ALONE_HEAVIER_ON = 0.15, ALONE_HEAVIER_OFF = 0.1;
+/** The beat half a bar on is the weight a second time while it is lighter by no more than this share: on the made styles it is under 0.2 where a kick lands there and over 0.8 where none does. */
+const SECOND = 0.5;
 export const MIN_BEAT_CONFIDENCE = 0.15;
 
 const EMPTY: BarNow = { period: 0, beatAt: null, place: null, half: null, beatConfidence: 0, barConfidence: 0, beats: 4, heavy: null, weighed: false };
@@ -420,6 +423,7 @@ export class BarGrid {
     s.period = 0; s.beatAt = null; s.place = null; s.half = null;
     s.beatConfidence = 0; s.barConfidence = 0; s.beats = 4; s.heavy = null; s.weighed = false;
     this.landing = -1;
+    this.ear.offbeat.places = 0;
   }
 
   private setState(period: number, beatAt: number | null, place: number | null, half: number | null, beatConfidence: number, barConfidence: number): void {
@@ -427,6 +431,7 @@ export class BarGrid {
     s.period = period; s.beatAt = beatAt; s.place = place; s.half = half;
     s.beatConfidence = beatConfidence; s.barConfidence = barConfidence; s.heavy = null; s.weighed = false;
     this.landing = -1;
+    this.ear.offbeat.places = 0;
   }
 
   private growFrames(): void {
@@ -612,6 +617,8 @@ export class BarGrid {
     this.frameKick[tail] = db[KICK];
     this.frameCount++;
     this.ear.push(time, reading, BAR_WINDOW + 1);
+    const s = this.state;
+    this.ear.offbeat.listen(time, middleOf(db), s.beatAt !== null && s.period > 0 ? (time - s.beatAt) / s.period : 0, this.anchorIndex);
     while (this.frameCount > 0 && time - this.frameT[this.frameHead] > BAR_WINDOW + 1) {
       this.frameHead = (this.frameHead + 1) % curCap;
       this.frameCount--;
@@ -656,6 +663,18 @@ export class BarGrid {
     if (slot === this.landing) return 0;
     if (place === 0 || (s.beats === 4 && slot === mod(this.landing + 4, half))) return 2;
     return slot % 2 === 1 ? OFF_THE_BEAT : 1;
+  }
+
+  /** The song's last off-beat, the hit that answers its weight (offbeat.ts): when, and how hard. */
+  get offbeat(): Readonly<Offbeat> { return this.ear.offbeat.hit; }
+
+  /** The off-beats' places in the bar, a bit for each half beat from the one; 0 while there are none or the one is not known. */
+  get offbeats(): number {
+    const s = this.state, places = this.ear.offbeat.places, half = 2 * s.beats;
+    if (!places || s.place === null) return 0;
+    let from = 0;
+    for (let q = 0; q < half; q++) if (places & (1 << q)) from |= 1 << mod(q - 2 * (this.anchorIndex - s.place), half);
+    return from;
   }
 
   private kickedAt(j: number, last: number, kickFloor: number): boolean {
@@ -944,6 +963,17 @@ export class BarGrid {
     this.landing = this.heavy;
     this.state.weighed = heavier;
     if (this.sureOfOne) this.state.heavy = heavier ? mod(best - one, fold.places) : null;
+    /*
+      What the off-beat answers (offbeat.ts): the place the press goes to, or,
+      where only the half bar is known, both the beats it could be. Counted by
+      the ear's own grid, so a teller's bar (Link, a DAW) moves nothing here:
+      the chop is where it is heard. The beat half a bar on goes with it where
+      the low end comes down there too (SECOND).
+    */
+    const at = heavier ? best : mod(one, fold.places), again = mod(at + 4, 8);
+    let on = heavier || this.sureOfOne || this.sureOfHalf ? 1 << at : 0;
+    if (on && fold.places === 8 && (heavier || this.sureOfOne ? fold.lighter(again, at) < SECOND : true)) on |= 1 << again;
+    this.ear.offbeat.place(this.state.beats, on);
   }
 
   private estimate(now: number): void {
@@ -1094,16 +1124,27 @@ export function accentGain(place: number | null, amount: number, afterFill = fal
 export class Accent {
   private lastKick = -Infinity;
   private lastLongGap = -Infinity;
-  reset(): void { this.lastKick = -Infinity; this.lastLongGap = -Infinity; }
+  private place: number | null = null;
+  private afterFill = false;
+  reset(): void { this.lastKick = -Infinity; this.lastLongGap = -Infinity; this.place = null; this.afterFill = false; }
   kick(grid: BarGrid, t: number, amount: number): number {
+    this.hear(grid, t);
+    return this.gain(amount);
+  }
+  /**
+   * The last kick heard, at `amount`. Held from one kick to the next, so a
+   * hand that is still coming up is not weighed again half way (`setMasters`
+   * asks this every frame for the press that is a cord).
+   */
+  gain(amount: number): number { return accentGain(this.place, amount, this.afterFill); }
+  hear(grid: BarGrid, t: number): void {
     // A clock that goes back is another song's, as the grid takes it.
     if (t < this.lastKick - 0.5) this.reset();
-    const place = grid.weighAt(t);
+    this.place = grid.weighAt(t);
     const period = grid.now.period;
     const gap = t - this.lastKick;
-    const afterFill = period > 0 && gap >= FILL_GAP_BEATS * period && gap <= FILL_GAP_MAX_BEATS * period && t - this.lastLongGap > FILL_APART_BEATS * period;
+    this.afterFill = period > 0 && gap >= FILL_GAP_BEATS * period && gap <= FILL_GAP_MAX_BEATS * period && t - this.lastLongGap > FILL_APART_BEATS * period;
     this.lastKick = t;
     if (gap >= (FILL_GAP_BEATS - FILL_LOOSE) * period) this.lastLongGap = t;
-    return accentGain(place, amount, afterFill);
   }
 }

@@ -234,7 +234,7 @@
     {
       "name": "The pretend ChromaGlass and the examples a maker builds from",
       "shard": "browser4",
-      "run": "npm run kit -- --only=stand-in,examples --owed=examples",
+      "run": "npm run kit -- --only=stand-in,examples",
       "why": [
         "PLAN 61a-7 (scripts/kitstand.mjs, scripts/kitexamples.mjs, docs/link.md): the",
         "stand-in show answers a gadget in the contract's words, sends the song twenty",
@@ -914,6 +914,18 @@
       ]
     },
     {
+      "name": "Latest never goes back to an older commit by itself, and does when asked",
+      "shard": "logic",
+      "run": "npm run latestorder",
+      "why": [
+        "On 2026-12-27 two merges landed seconds apart, the older one's deploy published second,",
+        "and chromaglass.art/latest went back a commit with every run green. scripts/latestorder.mjs",
+        "runs deploy.yml's own publishing steps in that order against a stand-in site: Latest stays",
+        "on the newer, a promote moves Stable alone, and a hand run with `latest` still goes back.",
+        "Its control is the workflow as it was, which has to end on the older commit."
+      ]
+    },
+    {
       "name": "Freeing the site's storage never deletes the copy being served",
       "shard": "logic",
       "run": "npm run hostingspace -- --selftest",
@@ -1370,7 +1382,10 @@
         "is small in the quiet, near level in the breakdown, winds up through the",
         "build on one axis and throws once on each drop, a sway and a swirl keep",
         "the bar, and the looks that may slide the picture slide it no more than",
-        "Bass Drop. Arithmetic only, about fifteen seconds."
+        "Bass Drop. Then how far the pool leans on every look with Rock Depth",
+        "(PLAN 57-30f): 0.25 to 0.6 at the rim in the strong moments, under a third",
+        "of the verse in the breakdown, never to the glass, and none on a look that",
+        "slides, folds or feeds back. Arithmetic only, about fifteen seconds."
       ]
     },
     {
@@ -1464,7 +1479,23 @@
         "on the half beat the low end lands hardest on, none taken for the end",
         "of a fill, and the phone's line naming it. The control weighs the same",
         "kicks from the one, as it was, and presses nothing in the two styles",
-        "that leave the one empty. About half a minute."
+        "that leave the one empty. And the off-beat (57-34): the hits that",
+        "answer the weight, on the style's own places and never on the weight,",
+        "where a hand on the snare comes down on it in every bar of a one-drop.",
+        "About half a minute."
+      ]
+    },
+    {
+      "name": "The looks land on the song's important beats",
+      "shard": "sound2",
+      "run": "npm run accentlooks",
+      "why": [
+        "The looks with Accent the One and the three with a second hand on the",
+        "off-beat (PLAN 57-34, src/presetsAccent.ts), played a one-drop, a",
+        "waltz and a rock song through the app's own ear and hands. A press is",
+        "the even one times its beat's weight, the same to the last bit with the",
+        "setting at 0; the second hand comes down once for each off-beat, on the",
+        "answer, in a place the kick has no hand. About five seconds."
       ]
     },
     {
@@ -4511,6 +4542,21 @@
         "stroked again and again tires, while a short recharge and a rest give the second",
         "stroke back its first's light; off makes no glow; the plate draws it blue in the",
         "band and nowhere else. On the lab's software WebGPU; lab4 held three checks."
+      ]
+    },
+    {
+      "name": "The fire follows the song and never flashes",
+      "shard": "lab37",
+      "run": "npm run firelight",
+      "minutes": 4,
+      "timeout": 12,
+      "why": [
+        "PLAN 62-2 (lib/fireLamp.ts, gpu/wgsl/plateFireLight.ts), the Embers look: a made song",
+        "played to the fire. It rises into the chorus in about two seconds and sinks in five, as",
+        "far for a quiet record; no thirtieth of a second moves the picture by 2% of white, next",
+        "to nothing moves near ten a second, and a drum wakes one ember. Its colour is Planck's.",
+        "Then the real shaders: both dials at 0 is the plate to the byte without a line of it,",
+        "a clear dish is lit as the law says, and a pour or oil is a window in the black water."
       ]
     },
     {
@@ -8346,6 +8392,22 @@
       ]
     },
     {
+      "name": "The rock deepens the pool on the low side and moves nothing",
+      "shard": "fifth",
+      "run": "npm run rockdepth",
+      "timeout": 4,
+      "why": [
+        "Rock Depth (PLAN 57-30f, lib/coverLean.ts): a tip was seen only where one colour is",
+        "heavier than another. The top glass now leans on the pool: as fast as Reynolds' equation",
+        "lets the liquid run (within 1%), to a level surface, on the side the solver's heavy liquid",
+        "goes to. Then the real plate shader: level is the old picture to the byte; tipped, every",
+        "pixel is Beer's law at the pool's depth there within 3 steps of 255, drops' edges included,",
+        "where the same picture one pixel over is 48 out; the whole changes under 5%; a turned back",
+        "dish deepens with the front one. On a Mac shard, since Linux runners have no Vulkan; a cloud",
+        "session runs it on Mesa's software Vulkan in about 40 s."
+      ]
+    },
+    {
       "name": "Lava Lamp's wax is lit from the bulb under it",
       "shard": "fifth",
       "run": "npm run waxglow",
@@ -8641,15 +8703,36 @@
         "along an edge, with the edge blur's transfer function written in as cos^4(k/2). The blur itself is",
         "mixSmooth's [1 4 6 4 1] in oil.ts; 53-16 changed one without the other and broke filmrate's step.",
         "This reads the taps from mixSmooth's own WGSL, works out what they pass, and asks that the worst",
-        "wave at capSpreadFor's width sits at the limit at S 0.5, 1, 4, 30 and 89.5 (2.992 to 3.013 against",
-        "3: held, and no wider than needed), that a soft edge is not spread, and that 1024 squared at sixty",
-        "is held the same from the default oil (S 241) to every dial at its stiffest with the glass at rest (S 9471)",
-        "and at 1975 S between: 2.989 to 3.028 (PLAN 53-16s; the reach's 16 cells let it to 3.61 and past the",
+        "wave at capSpreadFor's width sits at the limit at S 0.5, 1, 4, 30 and 89.5 (2.992 to 3.013 against 3, for a",
+        "whole edge's four Gaussians and a slowed one's single: held, and no wider than needed), that a soft edge is not spread, and that 1024 squared at sixty",
+        "is held the same from the default oil (S 241) to every dial at its stiffest in the middle of the dome (S 26638)",
+        "and at 4366 S between: 0.996 to 1.009 of the limit (PLAN 53-16s; the reach's 16 cells let it to 3.61 and past the",
         "step's own 4 from S 273). It also sums the spread as the shader does, to where the WGSL's own loops end:",
         "at most 3.32, under 3.5, and what the cut end lets through of the short waves is at most 0.61, under 0.7",
         "(it stood as teeth on still drops). Controls: a [1 2 1] blur reads 3.07 to 4.35 (over), a",
-        "[1 6 15 20 15 6 1] blur 2.57 to 2.96 (under), the old reach 3.61 to 121.7, the sum cut at 2.5 widths",
-        "5.79 to 26.7, its leak 1.65 to 26.7 and at three widths 1.27 to 6.4, each failing one line. 12 lines."
+        "[1 6 15 20 15 6 1] blur 2.57 to 2.96 (under), the old reach over 4.7, the sum cut at 2.5 widths",
+        "5.1 to 44, its leak 1.26 to 44 and at three widths 1.21 to 11.5, each failing one line. And (PLAN",
+        "38h-16cy) no wave down to four cells is let go of (0.065 of itself a step at 1024 squared; one Gaussian",
+        "4e-49), on 1024 squared the deepest glass under the dome is held (2.50 to 2.51; the mean gap's width 6.20), and up to",
+        "768 squared the width is still the mean gap's, so Classic keeps the water drops held in its oil. 15 lines."
+      ]
+    },
+    {
+      "name": "Classic on the default dish stays drops at the 1024² grid's stiffness",
+      "shard": "plate",
+      "run": "npm run capdome",
+      "timeout": 15,
+      "why": [
+        "PLAN 38h-16cy (scripts/capdome.mjs, software WebGPU, 8 min): on 1024 squared the plate tore into black and",
+        "white noise within seconds. The oil's capillary step was spread for the plate's mean gap, and the dish is",
+        "1.5 times as deep in its middle, where it pulls 2.25 times as hard; and one Gaussian gave a tooth a few",
+        "cells long no pull at all, so it stayed. Classic (seed 7, Plate Shape 0.5) on 256 squared with the tension 64",
+        "times over, which is 1024 squared's stiffness in cells, 36 steps: at most 10 may ask for more than the carry",
+        "can take (3) and the fastest face goes under 16 cells a step over the last 12 (7.6). The step as it was,",
+        "one Gaussian for the mean gap, must fail both (26 and 19.2). A second pair is the middle of 1024 squared cell",
+        "for cell (512 squared, the lay and the gap twice as large, 15 steps), where walls thinner than the glass is",
+        "deep once slowed a fat drop's edge with them: none of its steps may pass the carry but 2 (0), and the vote",
+        "as it was must fail (7)."
       ]
     },
     {

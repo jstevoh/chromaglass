@@ -200,7 +200,7 @@ export const CORD_MASTERS: readonly { key: CordMaster; label: string }[] = [
  * Sound Impact is in every reading already; it is here for the one hand that
  * blows without a reading, a build's swell and a drop's breath (57-31).
  */
-export type MasterGains = Partial<Record<CordMaster, number>> & { bassBoost?: number; airDrive?: number; soundImpact?: number };
+export type MasterGains = Partial<Record<CordMaster, number>> & { bassBoost?: number; airDrive?: number; soundImpact?: number; accent?: number };
 /*
   Bass Boost on the kick (PLAN 19ak-48). The slider is a gain on every hand
   that reads the bass (PLAN 27g, `npm run bassboost`): the reading taken back
@@ -219,6 +219,24 @@ export function kickBoost(m: SceneMapping, gains: MasterGains | undefined): numb
   if (m.feature !== 'kickHit' || m.source !== 'hits') return 1;
   const b = gains?.bassBoost;
   return Number.isFinite(b) ? Math.max(0, b as number) : 1;
+}
+/*
+  Accent the One on the kick's press (PLAN 57-34). The setting weighs each kick
+  by where it falls in the song's bar (lib/barGrid.ts) and scaled the plate's
+  own two answers, Beat Squeeze and Plate Rock. On the looks whose palm is a
+  cord on the kick (`kickSqueeze`: Classic, the foams, the moiré looks) that
+  palm is the bigger press of the two, and it came down alike on every kick
+  whatever the setting said: the dial looked broken on Classic. So it scales
+  what passes this gate as well, as Bass Boost does and for the same reason:
+  the kick is heard as it was, and the hand is what changes. Only the press:
+  the drops a kick pours are the song's colour, and a bar with three of its
+  four kicks unpoured is a duller plate, not a better phrased one. Exactly 1
+  with the setting at 0, and while the bar is not known.
+*/
+export function accentOf(m: SceneMapping, gains: MasterGains | undefined): number {
+  if (m.setting !== 'areaPress' || m.feature !== 'kickHit' || m.source !== 'hits') return 1;
+  const a = gains?.accent;
+  return Number.isFinite(a) ? Math.max(0, a as number) : 1;
 }
 /** A cord's masters multiplied, 1 with none. */
 export function masterGain(m: SceneMapping, gains: MasterGains | undefined): number {
@@ -779,7 +797,7 @@ export class AreaHands {
           const opened = gate.fires > before;
           // A gated paddle turns back on each hit: a hand folding, not a motor.
           if (m.setting === 'areaStir' && isGated && opened && before > 0) s.dir = -s.dir;
-          const g = isGated ? (m.setting === 'areaAir' ? airMasterGain(m, masters) : masterGain(m, masters)) * kickBoost(m, masters) : 1;
+          const g = isGated ? (m.setting === 'areaAir' ? airMasterGain(m, masters) : masterGain(m, masters)) * kickBoost(m, masters) * accentOf(m, masters) : 1;
           /*
             A pour scales its slug by the hit's strength, while air scales only
             by the cord's depth and masters (PLAN 38x-1): real kick onsets from

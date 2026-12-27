@@ -534,6 +534,8 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`filmPop`|Film Popping|0 to 1|0|level|
 |`filmStick`|Sticky Films|0 to 1|0|level|
 |`fingering`|Fingering|0 to 1|0|level|
+|`fireFlicker`|Flicker|0 to 2|1|level|
+|`fireLamp`|Firelight|0 to 2|0|level|
 |`foamBorder`|Foam Border|0 to 1|0.5|level|
 |`foamCoarsen`|Foam Coarsening|0 to 1|0|level|
 |`foamOptics`|Foam Optics|0 to 1|0|level|
@@ -560,6 +562,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`heatDecay`|Heat Decay|0.8 to 1|0.98|level|
 |`holdApart`|Hold Apart|0 to 1|0|level|
 |`hueJourney`|Hue Journey|0 to 30|3|minutes|
+|`inkWater`|Black Water|0 to 2|0|level|
 |`iridescence`|Iridescence|0 to 1|0.25|level|
 |`kaleidoSpin`|Kaleido Spin|-0.5 to 0.5|0.02|level|
 |`kaleidoZoom`|Kaleido Zoom|0.2 to 1.6|0.72|level|
@@ -663,6 +666,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`rheinberg`|Ring Colour|0 to 1|0|level|
 |`rheinbergInner`|Inner Hue|0 to 360|330|degrees|
 |`rheinbergOuter`|Outer Hue|0 to 360|205|degrees|
+|`rockDepth`|Rock Depth|0 to 1|0|level|
 |`rotationSpeed`|Rotation Speed|0 to 1.3|0|level|
 |`satellites`|Satellites|0 to 1|0|level|
 |`saturationBoost`|Saturation|0 to 3|1.45|level|

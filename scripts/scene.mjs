@@ -39,7 +39,6 @@ import { SceneSense } from '../src/lib/sceneSense.ts';
 import { RoomStir, ROOM_STALE_MS } from '../src/lib/roomStir.ts';
 import { PatchBay } from '../src/lib/sceneMap.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
-import { KALEIDO_FOLD_OPTIONS, KALEIDO_MAX_FOLDS } from '../src/lib/kaleido.ts';
 
 const N = 96;
 const FRAMES = 40;
@@ -483,7 +482,7 @@ const mostOfOne = folds([onFolds(0.15)], 50);                   // 0.9 of a fold
 const twoOfThose = folds([onFolds(0.15), onFolds(0.15)], 50);   // 1.8
 
 checks.push(
-  ['a patch on the folds lands on a fold the sheet offers', foldSweep.every(v => KALEIDO_FOLD_OPTIONS.includes(v)) && foldSweep.at(-1) === KALEIDO_MAX_FOLDS],
+  ['a patch on the folds lands on a fold the sheet offers', foldSweep.every(v => [0, 2, 4, 6, 8, 10, 12].includes(v)) && foldSweep.at(-1) === 12],
   ['and most of a fold on its own is no fold', mostOfOne === 0],
   ['but two patches that each add most of one add up to one', twoOfThose === 2],
 );

@@ -32,6 +32,7 @@ import { stepHandTilt, tipPlate } from '../../lib/handTilt';
 import { areaForBand } from '../../lib/plateAreas';
 import { softenPress, viewerShare } from '../../lib/viewers';
 import { hearRock, kickRock, stepRock, rockSwing, swayAt, rockPast, HOLD_TILT, stepCover, plateSin, coverDrag, coverRoom, roomSway } from '../../lib/plateRock';
+import { rockDepth, stepLean } from '../../lib/coverLean';
 import { showNow } from '../../lib/showClock';
 import { kickPress, kickDepth } from '../../lib/squish';
 import { stepPlateBeads } from '../../sim/beadStep';
@@ -166,6 +167,14 @@ export function makeStepDish(refs: StepRefs) {
       stepCover(cover, plateSin(tiltX, rockX), plateSin(tiltY, rockY),
         coverDrag(currentSettings.gapThickness ?? THIN_GAP_THICKNESS, 1000, currentSettings.coverWeight, fluidsRef.current[0]?.gpu?.coverMetres), simStepS,
         coverRoom(roomSway(currentSettings)));
+      /*
+        And it leans on the pool under it, which deepens on the low side
+        (Rock Depth, lib/coverLean.ts, PLAN 57-30f): the rock seen in an evenly
+        coloured liquid, with nothing in the picture sliding. The same tilt as
+        the solver's, so a phone's tip and the Tilt knobs do it too.
+      */
+      stepLean(cover, plateSin(tiltX, rockX), plateSin(tiltY, rockY), rockDepth(currentSettings.rockDepth),
+        thinGapViscosity(currentSettings.gapThickness ?? THIN_GAP_THICKNESS), fluidsRef.current[0]?.gpu?.coverMetres ?? 0, simStepS);
       for (const fluid of fluidsRef.current) { fluid.coverX = cover.vx; fluid.coverY = cover.vy; }
 
       // ── Oil beads ───────────────────────────────────────
