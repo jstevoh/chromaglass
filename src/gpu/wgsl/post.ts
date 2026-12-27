@@ -186,13 +186,15 @@ const TRIX_7266_EXPOSURE_SHIFT = -0.555;
  *               Mono (kind 4) uses Kodak TRI-X Reversal 7266's published curve
  *   the dyes    a per-channel crossover, which is what gives each stock its
  *               cast, and a saturation response that is not flat
- *   the grain   dye clouds, per channel, heaviest in the mid-tones, re-rolled
- *               on the *film* frame rather than the display's
+ *   the grain   dye clouds per channel on colour stocks, one silver layer on
+ *               Mono (kind 4), heaviest in the mid-tones, re-rolled on the
+ *               *film* frame rather than the display's
  *
- * Grain is per channel because colour film grain is: three dye layers, each with its
- * own clumps, which is why film grain reads as colour speckle and video noise
- * reads as grey. Heaviest in the mid-tones because the toe and the shoulder
- * have less dye to clump.
+ * Grain is per channel on colour film because colour film has three dye layers,
+ * each with its own clumps, which is why its grain reads as colour speckle.
+ * Black-and-white film has one silver image, so its clumps attenuate red, green
+ * and blue together and its grain reads as grey. Heaviest in the mid-tones
+ * because the toe and the shoulder have less dye or silver to clump.
  *
  * (No backticks in this comment: one inside a WGSL comment ends the
  * TypeScript template literal holding it.)
@@ -324,20 +326,27 @@ fn curve(x: f32, toe: f32, shoulder: f32) -> f32 {
   }
 
   /*
-    Grain, per channel and heaviest in the mid-tones.
+    Grain, heaviest in the mid-tones.
 
-    Film grain is three dye layers of clumps, so it reads as colour speckle
-    where video noise reads as grey. The toe and the shoulder have less dye
-    to clump, so the weight peaks in the middle of the curve.
+    Colour film has three dye layers, each with its own clumps, so it rolls one
+    random number per channel and reads as colour speckle. Black-and-white film
+    (Mono, stockType 4) holds one silver image, so a single clump stops red,
+    green and blue alike: it reuses the first draw across all three channels,
+    keeping the same per-channel strength as the colour stocks rather than
+    averaging the three (which would cut the rms by sqrt(3)). Using select keeps
+    every colour stock's bytes identical. The toe and the shoulder have less dye
+    or silver to clump, so the weight peaks in the middle of the curve.
   */
   if (U.stockGrain > 0.001) {
     let cell = max(U.stockGrainSize, 1.0);
     let g = vec2u(in.uv * U.resolution / cell);
     let weight = 4.0 * grey * (1.0 - grey);
-    let n = vec3f(
-      fxRand(g, U.stockFrame, U.seed) - 0.5,
+    let nr = fxRand(g, U.stockFrame, U.seed) - 0.5;
+    let rgb = vec3f(
+      nr,
       fxRand(g + vec2u(101u, 0u), U.stockFrame, U.seed ^ 0x9e37u) - 0.5,
       fxRand(g + vec2u(0u, 211u), U.stockFrame, U.seed ^ 0x85ebu) - 0.5);
+    let n = select(rgb, vec3f(nr), U.stockType == 4);
     c = c + n * U.stockGrain * 0.28 * weight;
   }
 
