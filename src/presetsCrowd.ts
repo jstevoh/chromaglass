@@ -42,10 +42,10 @@ import { HIT_THRESHOLD, PRESS_ATTACK_S, PRESS_RELEASE_S } from './lib/musicCords
   one into another do more. The snare that paddled now leans on the cover glass,
   a little further round the dish each time, as a hand does: a press squeezes the
   film out from under it and lets it back, so neighbours part and return where a
-  paddle drives one through the next. And the mids stir the whole dish to their
-  full depth, which carries the drops round to new places. Five hands were read,
-  a minute in: those two with the kick's palm deeper and roaming as well and a
-  stronger lamp heat gave 0.74 %/s and 3.35 s, with 125 of 140 drops left. The
+  paddle drives one through the next. And the mids stir the whole dish deeper
+  than before (0.38 to MIDS_STIR), which carries the drops round to new places.
+  Five hands were read, a minute in, with the mids at 1: those two with the
+  kick's palm deeper and roaming as well and a stronger lamp heat gave 0.74 %/s and 3.35 s, with 125 of 140 drops left. The
   heat alone moved nothing (0.58) and the kick's palm next to nothing (0.64 at
   either depth), so those two stay as they were. Two thirds of what still moves
   is the whole picture sliding, which no cord here touches (38w-36).
@@ -68,10 +68,21 @@ const SNARE_LEAN: SceneMapping = {
   attack: PRESS_ATTACK_S, release: PRESS_RELEASE_S, size: 0.42, wander: 1, masters: ['audioImpact'],
 };
 
+/*
+  The mids' stir. It first shipped at 1, where the readings above were taken,
+  and that was too deep to fade: few looks have a stir near it, so a one-second
+  change to or from Lava Pop moved it 0.050 of a depth in a tick, over the 0.03
+  `npm run desk` holds a change of look to, on 126 pairs of looks. The steepest
+  tick of a one-second fade is 1.5/30 of the travel, so 0.6 is the deepest cord
+  that can come from nothing and stay within it. The crowd held at 0.38 without
+  the snare's palm and at 1 with it; 0.6 itself has not been filmed.
+*/
+export const MIDS_STIR = 0.6;
+
 /** A cord of the look's own, as the crowd needs it: see the top of the file for each. */
 const forCrowd = (m: SceneMapping): SceneMapping => {
   if (m.role === 'pulse' && !m.masters?.includes('kickBloom')) return { ...m, masters: [...(m.masters ?? []), 'kickBloom'] };
-  if (m.setting === 'turbulenceScale') return { ...m, depth: 1 };
+  if (m.setting === 'turbulenceScale') return { ...m, depth: MIDS_STIR };
   return m;
 };
 
