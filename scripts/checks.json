@@ -11541,6 +11541,26 @@
         "exposure index and the screen's white free. A print made from the curve passes the",
         "same fit. --owed=curve until the stock is that curve; the build takes the id out."
       ]
+    },
+    {
+      "name": "The air's bookkeeping costs nothing where there is no air",
+      "shard": "lab8",
+      "home": "software",
+      "run": "npm run airoffair -- --owed=idle,same",
+      "minutes": 3.8,
+      "timeout": 10,
+      "why": [
+        "PLAN 52-13a-9 (scripts/airoffair.mjs): on a made 128^2 thin-gap plate with oil, dye,",
+        "heat and one push (7 substeps), always run on software WebGPU so readings compare.",
+        "Compares no air, one small bubble (1/256 tiles = 0.39%), and a plate half covered in",
+        "air (49.8% cells, 140/256 tiles = 54.7%). Prints median step times and spread over",
+        "nine interleaved turns; GPU cell counts carry line idle (owed) because SwiftShader",
+        "spread (1.079-1.274) exceeds gap/3 (0.166-0.386) and even an immediate tile early-exit",
+        "still reads a 2.489 time ratio on SwiftShader. Line air (control) holds half-air slower",
+        "by more than small's spread and >= 45% work on all 8 kernels with small > 0. Line same",
+        "(owed) waits for solver.airAllTiles (default false; true treats every tile as holding",
+        "air) to check bit-for-bit equality over 30 steps. About 2.3 min locally on SwiftShader."
+      ]
     }
   ]
 }

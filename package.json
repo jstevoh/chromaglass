@@ -718,6 +718,7 @@
     "gridnull": "node scripts/gridnull.mjs",
     "bubbleair": "node scripts/bubbleair.mjs",
     "bubblecarry": "node scripts/bubblecarry.mjs",
+    "airoffair": "node scripts/airoffair.mjs",
     "bubblecaustic": "node scripts/bubblecaustic.mjs",
     "bubbletint": "node scripts/bubbletint.mjs",
     "bubblethrough": "node scripts/bubblethrough.mjs",
