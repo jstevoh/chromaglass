@@ -55,7 +55,10 @@
  *
  * Four controls, each the shipped shader with a line of its text changed.
  * `before` has neither: the edge step let loose (`atEdge`) and every share a
- * column of its own (`oilEdgeAt`), the plate as it was before 38h-16aw. It must
+ * column of its own (`oilEdgeAt`), the plate as it was before 38h-16aw. Its edges
+ * also face as they did then (FACED): since 38h-16cv a weak slope is packed
+ * weakly, which by itself thins the water's specks (6 cells of the 60 asked
+ * for were left with the edge step let loose alone). It must
  * keep its specks and draw them with an edge, and its drops must keep no more
  * oil than ours to within SAME: the fix may not pay for a clean plate with the
  * small drops. `columns` has only the light as it was, and must draw the haze.
@@ -78,6 +81,8 @@ const THICK = 0.05, LAID = 150, STAYS = 60;
 const EDGE = 6, HARD = 18, PALE = 10, SHOWN = 40, RIM = 1.5;
 const KEEPS = 0.95, SAME = 0.01, WHOLE = 1e-3, GATHERED = 1.1, SPOTS = 3;
 const DEEP = 6, HELD = 0.45, STUCK = 0.75;
+// The way an edge faced until PLAN 38h-16cv: from its two cells alone, a whole unit for any difference.
+const FACED = 'let nDotE = (pq - pp) / sqrt((pq - pp) * (pq - pp) + 0.0625 * (ppTp - ppTm + pqTp - pqTm) * (ppTp - ppTm + pqTp - pqTm) + 1e-8);';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -91,14 +96,14 @@ const gpuErrors = [];
 page.on('console', (m) => { if (/gpu error|device lost/i.test(m.text())) gpuErrors.push(m.text().slice(0, 300)); });
 page.on('pageerror', (e) => gpuErrors.push(String(e).slice(0, 300)));
 
-const dish = (arm, lay = 'clear') => page.evaluate(async ({ N, STEPS, W, POOL, DROPS, THICK, DEEP, arm, lay }) => {
+const dish = (arm, lay = 'clear') => page.evaluate(async ({ N, STEPS, W, POOL, DROPS, THICK, DEEP, FACED, arm, lay }) => {
   const haze = lay === 'haze', dyed = lay === 'dyed', caught = lay === 'caught';
   // A control is the shipped shader with a factor taken out of its text, and `cut` counts that each was found there.
-  const cut = { step: 0, light: 0, home: 0, way: 0, rim: 0 };
+  const cut = { step: 0, face: 0, light: 0, home: 0, way: 0, rim: 0 };
   const compile = window.compile ??= GPUDevice.prototype.createShaderModule;
   GPUDevice.prototype.createShaderModule = function (d) {
     let code = d.code;
-    if (arm === 'before') code = code.replace(/atEdge\(sc, stepS, tStepS\) \* /g, () => { cut.step++; return ''; });
+    if (arm === 'before') code = code.replace(/atEdge\(sc, stepS, tStepS\) \* /g, () => { cut.step++; return ''; }).replace(/let nDotE = [^;]+;/g, () => { cut.face++; return FACED; });
     if (arm === 'gather') code = code.replace(/let near = [^;]+;/g, () => { cut.home++; return 'let near = 1.0;'; }).replace(/\* max\(1\.0, A\.a\.x\)/, () => { cut.way++; return ''; });
     else if (arm === 'rim') code = code.replace(/let up = clamp\(A\.b\.x/, () => { cut.rim++; return 'let up = smoothstep(0.1, 0.3, 1.0 - min(rh, rq)) * clamp(A.b.x'; });
     else if (arm !== 'shipped') code = code.replace(/oilEdgeAt\(mixT, p, share\)/g, () => { cut.light++; return '1.0'; });
@@ -184,7 +189,7 @@ const dish = (arm, lay = 'clear') => page.evaluate(async ({ N, STEPS, W, POOL, D
   const now = haze ? was : await read();
   GPUDevice.prototype.createShaderModule = compile;
   return { was, now, cut };
-}, { N, STEPS, W, POOL, DROPS, THICK, DEEP, arm, lay });
+}, { N, STEPS, W, POOL, DROPS, THICK, DEEP, FACED, arm, lay });
 
 const cells = (t) => `${t.cells} cells of the water, ${t.most.toFixed(3)} the most, and ${t.inOil} of the pool, ${t.mostIn.toFixed(3)}`;
 const flat = (r) => ({ cells: r.water.cells, most: r.water.most, inOil: r.body.cells, mostIn: r.body.most });
@@ -192,10 +197,10 @@ try {
   const d = await dish('shipped'), h = await dish('shipped', 'haze'), c = await dish('shipped', 'dyed'), u = await dish('shipped', 'caught');
   const d0 = await dish('before'), h0 = await dish('columns', 'haze'), c0 = await dish('gather', 'dyed'), u0 = await dish('rim', 'caught');
   const kept = d.now.drops.map((v, i) => v / d.was.drops[i]), kept0 = d0.now.drops.map((v, i) => v / d0.was.drops[i]);
-  const found = d.cut.step + d.cut.light + h.cut.light + c.cut.home + c.cut.way + u.cut.rim === 0 && c0.cut.home > 0 && c0.cut.way > 0 && u0.cut.rim > 0 && d0.cut.step > 0 && d0.cut.light > 0 && h0.cut.light > 0;
+  const found = d.cut.step + d.cut.face + d.cut.light + h.cut.light + c.cut.home + c.cut.way + u.cut.rim === 0 && c0.cut.home > 0 && c0.cut.way > 0 && u0.cut.rim > 0 && d0.cut.step > 0 && d0.cut.face > 0 && d0.cut.light > 0 && h0.cut.light > 0;
   check('a trace was laid in both liquids, and the controls\' shaders are the old ones', Math.min(d.was.water.cells, d.was.body.cells) >= LAID && found, `over ${THICK} in ${cells(flat(d.was))} (at least ${LAID} each); ${JSON.stringify([d0.cut, h0.cut, c0.cut, u0.cut])}`);
   check('four seconds on, no speck of either liquid is left in the other', d.now.water.cells === 0 && d.now.body.cells === 0, `over ${THICK} in ${cells(flat(d.now))} (bar 0)`);
-  check('  control: with the edge step let loose on a trace, they stay', d0.now.water.cells >= STAYS && d0.now.body.cells >= STAYS, `${cells(flat(d0.now))} (at least ${STAYS} each)`);
+  check('  control: with the edge step let loose on a trace and facing as it did, they stay', d0.now.water.cells >= STAYS && d0.now.body.cells >= STAYS, `${cells(flat(d0.now))} (at least ${STAYS} each)`);
   check('and the picture has no edge where they were', d.now.seen > 1000 && d.now.step <= EDGE, `${d.now.step} of 255 the largest step from a cell to the next, over ${d.now.seen} pairs, and ${d.was.step} as laid (bar ${EDGE})`);
   check('  control: the plate as it was draws them with one', d0.now.step >= HARD, `${d0.now.step} of 255 (at least ${HARD})`);
   check('drops two, three and five cells in radius keep their oil', Math.min(...kept) >= KEEPS, `${kept.map(pct).join(', ')} (bar ${pct(KEEPS)})`);
