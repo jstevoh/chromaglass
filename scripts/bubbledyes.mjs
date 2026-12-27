@@ -75,8 +75,8 @@ const NARROW = [
   ['P.throwUv * sent(', 'P.throwUv * pow(min(d.z / halfGap, 1.0), 4.0) * sent('],
   ['P.throwUv * mid.x', 'P.throwUv * pow(min(d.z / halfGap, 1.0), 4.0) * mid.x'],
 ];
-const FAR = ['let ringOut = select(ringFar, mix(ringNear, ringFar, toRim), landedHere > 0.0 && ballSide);', 'let ringOut = ringFar;'];
-const OWN = ['landedThr = mix(max(exp(rimLog / rimShare), vec3f(1e-4)), thrUse, toRim);', 'landedThr = thrUse;'];
+const FAR = ['let ringOut = select(ringOutOf(R), mix(ringNear, ringOutOf(R), toRim), nearer);', 'let ringOut = ringOutOf(R);'];
+const OWN = ['landedThr = mix(max(exp(roundLog), vec3f(1e-4)), thrUse, toRim);', 'landedThr = thrUse;'];
 /**
  * Each control and the bubbles it is drawn on. The dye on the pixel's own line has none to itself: with the ring read
  * close to the rim the two are the same dye, and put back alone it moved no ball by more than half a level.

@@ -523,7 +523,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         */
         let roundB = lightOf(exp(roundLog) / max(wetTint, vec3f(1e-3)));
         // The light a ball bent crossed the same liquid, though the ring is read so near the rim that this moves it by under a level (bubbledyes). A pancake's crossed its own wall's, which is the rim's on this line.
-        landedThr = mix(max(exp(rimLog / rimShare), vec3f(1e-4)), thrUse, toRim);
+        landedThr = mix(max(exp(roundLog), vec3f(1e-4)), thrUse, toRim);
         for (var k = 0; k < 8; k++) {
           let rk = max(rB + (f32(k) - 3.5) * 0.125 * spx, 0.0);
           if (rk >= rimB) {

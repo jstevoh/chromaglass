@@ -86,7 +86,7 @@ const draw = async (how) => {
       }
       if (how === 'now' || !d.code.includes('fn unshadedAt')) return compile.call(this, d);
       if (how === 'line') {
-        const code = d.code.replace('lightOf(exp(rimLog / rimShare) /', () => { cut += 1; return 'lightOf(thrUse /'; });
+        const code = d.code.replace('lightOf(exp(roundLog) /', () => { cut += 1; return 'lightOf(thrUse /'; });
         return compile.call(this, { ...d, code });
       }
       const code = d.code
