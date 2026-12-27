@@ -109,7 +109,7 @@ export function closeupWindowOf(
   width: number,
   height: number,
   grid: number,
-  s: Partial<Pick<VisualizerSettings, 'kaleidoscope' | 'dishSpread'>>,
+  s: Partial<Pick<VisualizerSettings, 'kaleidoscope' | 'dishSpread' | 'macroEdge'>>,
 ): CloseupWindow | null {
   if (!(amount > 0.001) || width <= 0 || height <= 0 || grid <= 0) return null;
   if (Math.round(s.kaleidoscope ?? 0) >= 2 || (s.dishSpread ?? 0) > 0.001) return null;
@@ -125,8 +125,12 @@ export function closeupWindowOf(
   // only on paper: at 2560 x 1440 the height is 576 texels exactly, which came out a hair over at three zooms in four
   // and was rounded up to 584. A window that changes size has its textures made again and both fine fields born again,
   // so a glide that crossed such zooms did that over and over, and a cut that did could not be drawn sharp on its own
-  // frame (`FineDye.cut`; five of fourteen in Macro Bead's films, PLAN 47a-3h). Hence the thousandth of a step.
-  const edge = (px: number) => Math.max(8, Math.ceil((px * WINDOW_MARGIN * perPx) / texel / 8 - 1e-3) * 8);
+  // frame (`FineDye.cut`; five of fourteen in Macro Bead's films, PLAN 47a-3h). Hence the thousandth of a step,
+  // with Fine Edges up. At 0 the count is left as it was, because there the size's flipping is what keeps the picture:
+  // it bears the fields again before they have drifted from the plate, and Macro Bead filmed at 0 with the size held
+  // had rings and folds the live picture has not (wgsl/fineDyePlain.ts).
+  const slack = closeupEdge(s) > 0.001 ? 1e-3 : 0;
+  const edge = (px: number) => Math.max(8, Math.ceil((px * WINDOW_MARGIN * perPx) / texel / 8 - slack) * 8);
   const texX = edge(width), texY = edge(height);
   const hx = texX * texel / 2, hy = texY * texel / 2;
   if (4 * hx * hy > 0.25) return null;

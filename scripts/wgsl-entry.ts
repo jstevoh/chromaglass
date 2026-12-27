@@ -13,6 +13,7 @@ import { SOAP_ELASTIC_KERNELS } from '../src/gpu/wgsl/soapFilmElastic';
 import { SOAP_PLATE_KERNELS } from '../src/gpu/wgsl/soapFilmPlate';
 import { SOAP_AIR_KERNELS } from '../src/gpu/wgsl/soapAir';
 import { FINE_NOW_WGSL, FINE_RANGE_WGSL, FINE_HEAL_WGSL, FINE_ADVECT_WGSL, FINE_DIFFUSE_WGSL, FINE_EDGE_ROW_WGSL, FINE_EDGE_COL_WGSL, FINE_REDUCE_WGSL, FINE_WIDEN_WGSL, FINE_DETAIL_WGSL } from '../src/gpu/wgsl/fineDye';
+import { FINE_REDUCE_PLAIN_WGSL, FINE_DETAIL_PLAIN_WGSL } from '../src/gpu/wgsl/fineDyePlain';
 import { STEP_WGSL, SPLAT_WGSL, LENS_WGSL } from '../src/gpu/wgsl/glint';
 import { PROJECTOR_LENS_WGSL } from '../src/gpu/wgsl/projectorLens';
 import { SAT_STEP_WGSL, SAT_SPLAT_WGSL } from '../src/gpu/wgsl/satellites';
@@ -32,7 +33,7 @@ import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
 
 /** The closeup's fine dye (PLAN 47a): carried, averaged and turned into detail, built behind the show. */
-const FINE_KERNELS: Record<string, string> = { now: FINE_NOW_WGSL, range: FINE_RANGE_WGSL, heal: FINE_HEAL_WGSL, advect: FINE_ADVECT_WGSL, diffuse: FINE_DIFFUSE_WGSL, edgeRow: FINE_EDGE_ROW_WGSL, edgeCol: FINE_EDGE_COL_WGSL, reduce: FINE_REDUCE_WGSL, widen: FINE_WIDEN_WGSL, detail: FINE_DETAIL_WGSL };
+const FINE_KERNELS: Record<string, string> = { plainReduce: FINE_REDUCE_PLAIN_WGSL, plainDetail: FINE_DETAIL_PLAIN_WGSL, now: FINE_NOW_WGSL, range: FINE_RANGE_WGSL, heal: FINE_HEAL_WGSL, advect: FINE_ADVECT_WGSL, diffuse: FINE_DIFFUSE_WGSL, edgeRow: FINE_EDGE_ROW_WGSL, edgeCol: FINE_EDGE_COL_WGSL, reduce: FINE_REDUCE_WGSL, widen: FINE_WIDEN_WGSL, detail: FINE_DETAIL_WGSL };
 
 const FORMATS: Record<string, string> = {};
 let leanCount = 0;

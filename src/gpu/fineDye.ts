@@ -53,6 +53,7 @@
  */
 
 import { FINE_LAYOUT, FINE_NOW_WGSL, FINE_RANGE_WGSL, FINE_ADVECT_WGSL, FINE_DIFFUSE_WGSL, FINE_EDGE_ROW_WGSL, FINE_EDGE_COL_WGSL, FINE_REDUCE_WGSL, FINE_HEAL_WGSL, FINE_WIDEN_WGSL, FINE_DETAIL_WGSL, edgeDial } from './wgsl/fineDye';
+import { FINE_DETAIL_PLAIN_WGSL, FINE_REDUCE_PLAIN_WGSL } from './wgsl/fineDyePlain';
 import { D_MOLECULAR, PLATE_METRES } from './fluid/constants';
 import { UniformPack } from './uniforms';
 import { PipelineCache, type Prep } from './kit';
@@ -175,12 +176,17 @@ export class FineDye {
     return [
       cache.computePrep('fine advect', FINE_ADVECT_WGSL, !open.closeup),
       cache.computePrep('fine diffuse', FINE_DIFFUSE_WGSL, !open.closeup),
-      cache.computePrep('fine reduce', FINE_REDUCE_WGSL, !open.closeup),
-      // Fine Edges' three: before the show only for a look that opens in the closeup with the dial up, behind it for every other.
+      cache.computePrep('fine now', FINE_NOW_WGSL, !open.closeup),
+      cache.computePrep('fine plain reduce', FINE_REDUCE_PLAIN_WGSL, !open.closeup),
+      cache.computePrep('fine plain detail', FINE_DETAIL_PLAIN_WGSL, !open.closeup),
+      // Fine Edges' own: before the show only for a look that opens in the closeup with the dial up, behind it for every other.
+      cache.computePrep('fine range', FINE_RANGE_WGSL, !open.closeupEdges),
+      cache.computePrep('fine reduce', FINE_REDUCE_WGSL, !open.closeupEdges),
+      cache.computePrep('fine heal', FINE_HEAL_WGSL, !open.closeupEdges),
       cache.computePrep('fine widen', FINE_WIDEN_WGSL, !open.closeupEdges),
       cache.computePrep('fine edge rows', FINE_EDGE_ROW_WGSL, !open.closeupEdges),
       cache.computePrep('fine edge columns', FINE_EDGE_COL_WGSL, !open.closeupEdges),
-      cache.computePrep('fine detail', FINE_DETAIL_WGSL, !open.closeup),
+      cache.computePrep('fine detail', FINE_DETAIL_WGSL, !open.closeupEdges),
     ];
   }
 
@@ -239,11 +245,12 @@ export class FineDye {
    * Whether the picture of window `w` is another shot than the held one's, and
    * not the same one a glide later.
    *
-   * It is also when both fields are born again (`step`). They were carried
+   * It is also when both fields are born again, with Fine Edges up (`step`;
+   * at 0 the closeup is left as it was, wgsl/fineDyePlain.ts). They were carried
    * over a cut wherever the new window overlapped the old, and read from the
    * grid where it did not, so the old window's edge stood across the new shot
    * as a straight seam, the dye three seconds folded on one side and the
-   * grid's on the other, at any setting of the dial. The films of 2026-12-26
+   * grid's on the other. The films of 2026-12-26
    * showed it after three of fourteen cuts, once the window kept its size
    * (closeupWindow.ts): until then most cuts there made the textures again
    * and were born whole by accident (`fineedge`, line 12).
@@ -349,27 +356,23 @@ export class FineDye {
     const disp = this.sumDisp, dt = this.sumDt, seconds = this.sumSeconds;
     this.sumDisp = this.sumDt = this.sumSeconds = 0;
     const read = this.pipelines.computePipeline('fine now', FINE_NOW_WGSL);
-    const range = this.pipelines.computePipeline('fine range', FINE_RANGE_WGSL);
     const advect = this.pipelines.computePipeline('fine advect', FINE_ADVECT_WGSL);
     const diffuse = this.pipelines.computePipeline('fine diffuse', FINE_DIFFUSE_WGSL);
-    const reduce = this.pipelines.computePipeline('fine reduce', FINE_REDUCE_WGSL);
-    const heal = this.pipelines.computePipeline('fine heal', FINE_HEAL_WGSL);
-    const detail = this.pipelines.computePipeline('fine detail', FINE_DETAIL_WGSL);
-    // Asked for only with Fine Edges up, so a look without it never waits for these three (they are built behind the
-    // show). Should one of them fail to build, the dial does nothing and Fine Detail carries on as at 0: taking the
-    // fine dye away for as long as the dial is up would turn a missing extra into a missing closeup.
-    const wanted = this.edge > 0.001;
-    const widen = wanted ? this.pipelines.computePipeline('fine widen', FINE_WIDEN_WGSL) : null;
-    const edgeRow = wanted ? this.pipelines.computePipeline('fine edge rows', FINE_EDGE_ROW_WGSL) : null;
-    const edgeCol = wanted ? this.pipelines.computePipeline('fine edge columns', FINE_EDGE_COL_WGSL) : null;
-    const sharp = !!(widen && edgeRow && edgeCol);
-    if (!read || !range || !advect || !diffuse || !reduce || !heal || !detail) { this.held = null; return; }
+    const plainReduce = this.pipelines.computePipeline('fine plain reduce', FINE_REDUCE_PLAIN_WGSL);
+    const plainDetail = this.pipelines.computePipeline('fine plain detail', FINE_DETAIL_PLAIN_WGSL);
+    if (!read || !advect || !diffuse || !plainReduce || !plainDetail) { this.held = null; return; }
+    // Asked for only with Fine Edges up, so a look without it never waits for these (they are built behind the
+    // show) and draws as it did before the dial (wgsl/fineDyePlain.ts says why). Should one of them fail to build,
+    // the dial does nothing and Fine Detail carries on as at 0: taking the fine dye away for as long as the dial is
+    // up would turn a missing extra into a missing closeup.
+    const own = this.edge > 0.001 ? this.edgeKernels() : null;
+    const sharp = own !== null;
     const dial = edgeDial(sharp ? this.edge : 0, grid);
     const maps = sharp ? this.ensureEdgeMaps(dial.map) : null;
     this.noEdge ??= this.device.createTexture({ label: 'fine dye no edge', size: [1, 1], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING });
-    // Fresh when there was no window, its textures were made again, or the camera has cut: both
+    // Fresh when there was no window, its textures were made again, or the camera has cut with Fine Edges up: both
     // fields are born from the grid now, half a life apart in age.
-    const fresh = this.ensure(w) || !this.held || this.jumped(w, this.held);
+    const fresh = this.ensure(w) || !this.held || (sharp && this.jumped(w, this.held));
     let re0 = fresh, re1 = fresh;
     if (fresh) { this.a0 = 0; this.a1 = FINE_LIFE / 2; } else {
       const step = Math.max(0, dt);
@@ -423,23 +426,22 @@ export class FineDye {
     const gx = Math.ceil(w.texX / WG), gy = Math.ceil(w.texY / WG);
     const pass = enc.beginComputePass({ label: 'fine dye' });
     // The edge maps of the grid's dye as it is now, for the texels born this step and for what the fields are held to (sharpRead).
-    if (maps && edgeRow && edgeCol) {
+    if (maps && own) {
       const mg = Math.ceil(dial.map / WG);
-      pass.setPipeline(edgeRow);
-      pass.setBindGroup(0, groupOf(this.device, edgeRow, [this.uniform, dye, ...this.edgeRows!]));
+      pass.setPipeline(own.edgeRow);
+      pass.setBindGroup(0, groupOf(this.device, own.edgeRow, [this.uniform, dye, ...this.edgeRows!]));
       pass.dispatchWorkgroups(mg, mg);
-      pass.setPipeline(edgeCol);
-      pass.setBindGroup(0, groupOf(this.device, edgeCol, [this.uniform, ...this.edgeRows!, ...maps]));
+      pass.setPipeline(own.edgeCol);
+      pass.setBindGroup(0, groupOf(this.device, own.edgeCol, [this.uniform, ...this.edgeRows!, ...maps]));
       pass.dispatchWorkgroups(mg, mg);
     }
     const edgeOf = maps ?? [this.noEdge, this.noEdge, this.noEdge];
-    // The plate's dye as it is now, read once for everything below.
-    pass.setPipeline(read);
-    pass.setBindGroup(0, groupOf(this.device, read, [this.uniform, dye, ...edgeOf, this.now!]));
-    pass.dispatchWorkgroups(gx, gy);
-    pass.setPipeline(range);
-    pass.setBindGroup(0, groupOf(this.device, range, [this.uniform, this.now!, this.least!, this.most!, this.lc!]));
-    pass.dispatchWorkgroups(Math.ceil(lx / WG), Math.ceil(ly / WG));
+    // The plate's dye as it is now, read once for everything below; at 0 only a birth asks.
+    if (own || re0 || re1) {
+      pass.setPipeline(read);
+      pass.setBindGroup(0, groupOf(this.device, read, [this.uniform, dye, ...edgeOf, this.now!]));
+      pass.dispatchWorkgroups(gx, gy);
+    }
     pass.setPipeline(advect);
     pass.setBindGroup(0, groupOf(this.device, advect, [this.uniform, f0[r], f1[r], dye, vel, f0[cur], f1[cur], ...edgeOf, this.now!]));
     pass.dispatchWorkgroups(gx, gy);
@@ -452,30 +454,53 @@ export class FineDye {
         cur = nxt;
       }
     }
-    const means = () => {
-      pass.setPipeline(reduce);
-      pass.setBindGroup(0, groupOf(this.device, reduce, [this.uniform, f0[cur], f1[cur], this.l0!, this.l1!]));
-      pass.dispatchWorkgroups(Math.ceil(lx / WG), Math.ceil(ly / WG));
-    };
-    // The fields' means, the fields put right by them, and the means of what they are now.
-    means();
-    pass.setPipeline(heal);
-    pass.setBindGroup(0, groupOf(this.device, heal, [this.uniform, f0[cur], f1[cur], f0[1 - cur], f1[1 - cur], this.l0!, this.l1!, this.lc!, this.now!, this.least!, this.most!]));
-    pass.dispatchWorkgroups(gx, gy);
-    cur = 1 - cur;
-    means();
-    // Born sharp, a field is held to the grid's dye over three cells and not one (FINE_WIDEN_WGSL says why).
-    if (sharp && widen) {
-      pass.setPipeline(widen);
-      pass.setBindGroup(0, groupOf(this.device, widen, [this.uniform, this.l0!, this.l1!, this.w0!, this.w1!, this.lc!, this.wc!]));
-      pass.dispatchWorkgroups(Math.ceil(lx / WG), Math.ceil(ly / WG));
+    const lgx = Math.ceil(lx / WG), lgy = Math.ceil(ly / WG);
+    if (own) {
+      pass.setPipeline(own.range);
+      pass.setBindGroup(0, groupOf(this.device, own.range, [this.uniform, this.now!, this.least!, this.most!, this.lc!]));
+      pass.dispatchWorkgroups(lgx, lgy);
+      const means = () => {
+        pass.setPipeline(own.reduce);
+        pass.setBindGroup(0, groupOf(this.device, own.reduce, [this.uniform, f0[cur], f1[cur], this.l0!, this.l1!]));
+        pass.dispatchWorkgroups(lgx, lgy);
+      };
+      // The fields' means, the fields put right by them, and the means of what they are now.
+      means();
+      pass.setPipeline(own.heal);
+      pass.setBindGroup(0, groupOf(this.device, own.heal, [this.uniform, f0[cur], f1[cur], f0[1 - cur], f1[1 - cur], this.l0!, this.l1!, this.lc!, this.now!, this.least!, this.most!]));
+      pass.dispatchWorkgroups(gx, gy);
+      cur = 1 - cur;
+      means();
+      // Born sharp, a field is held to the grid's dye over three cells and not one (FINE_WIDEN_WGSL says why).
+      pass.setPipeline(own.widen);
+      pass.setBindGroup(0, groupOf(this.device, own.widen, [this.uniform, this.l0!, this.l1!, this.w0!, this.w1!, this.lc!, this.wc!]));
+      pass.dispatchWorkgroups(lgx, lgy);
+      pass.setPipeline(own.detail);
+      pass.setBindGroup(0, groupOf(this.device, own.detail, [this.uniform, f0[cur], f1[cur], this.w0!, this.w1!, dye, this.detailTex!, this.now!, this.wc!]));
+      pass.dispatchWorkgroups(gx, gy);
+    } else {
+      pass.setPipeline(plainReduce);
+      pass.setBindGroup(0, groupOf(this.device, plainReduce, [this.uniform, f0[cur], f1[cur], this.l0!, this.l1!, dye]));
+      pass.dispatchWorkgroups(lgx, lgy);
+      pass.setPipeline(plainDetail);
+      pass.setBindGroup(0, groupOf(this.device, plainDetail, [this.uniform, f0[cur], f1[cur], this.l0!, this.l1!, dye, this.detailTex!]));
+      pass.dispatchWorkgroups(gx, gy);
     }
-    pass.setPipeline(detail);
-    pass.setBindGroup(0, groupOf(this.device, detail, [this.uniform, f0[cur], f1[cur], sharp ? this.w0! : this.l0!, sharp ? this.w1! : this.l1!, dye, this.detailTex!, this.now!, sharp ? this.wc! : this.lc!]));
-    pass.dispatchWorkgroups(gx, gy);
     pass.end();
     this.read = cur;
     this.held = w;
+  }
+
+  /** Fine Edges' own kernels, or null while one of them is not built. */
+  private edgeKernels() {
+    const edgeRow = this.pipelines.computePipeline('fine edge rows', FINE_EDGE_ROW_WGSL);
+    const edgeCol = this.pipelines.computePipeline('fine edge columns', FINE_EDGE_COL_WGSL);
+    const range = this.pipelines.computePipeline('fine range', FINE_RANGE_WGSL);
+    const reduce = this.pipelines.computePipeline('fine reduce', FINE_REDUCE_WGSL);
+    const heal = this.pipelines.computePipeline('fine heal', FINE_HEAL_WGSL);
+    const widen = this.pipelines.computePipeline('fine widen', FINE_WIDEN_WGSL);
+    const detail = this.pipelines.computePipeline('fine detail', FINE_DETAIL_WGSL);
+    return edgeRow && edgeCol && range && reduce && heal && widen && detail ? { edgeRow, edgeCol, range, reduce, heal, widen, detail } : null;
   }
 
   dispose(): void {

@@ -384,7 +384,7 @@ fn sharpRead(t: texture_2d<f32>, loMap: texture_2d<f32>, hiMap: texture_2d<f32>,
 }
 `;
 
-const HEAD = `${STRUCT}${SAMPLE}${SHARP}${WINDOW}
+export const HEAD = `${STRUCT}${SAMPLE}${SHARP}${WINDOW}
 @group(0) @binding(0) var<uniform> U: Fine;
 `;
 

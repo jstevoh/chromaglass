@@ -110,7 +110,7 @@
  *      build reads 1.00 of the width at a half and 1.31 at 1 here, and the one
  *      before it 1.00 and 1.74
  *
- *  11. the window keeps its size whatever the zoom: `closeupWindowOf` over
+ *  11. with the dial up the window keeps its size whatever the zoom: `closeupWindowOf` over
  *      two thousand zooms gives one texture size at each of four screens (no
  *      lab). At 2560 by 1440 rounding gave two, 576 and 584 texels high, and a
  *      cut from one to the other makes the textures again and is soft for a
@@ -118,14 +118,14 @@
  *  12. a cut leaves nothing of the last shot behind: a stirred disc is cut to
  *      from a shot the new one overlaps, and again from one across the dish,
  *      and the two frames are the same to within SEAM of 255 at every pixel,
- *      at 0 and at 1. The fine dye was carried over a cut wherever the two
+ *      at a half and at 1. The fine dye was carried over a cut wherever the two
  *      windows overlapped and read from the grid where they did not, and the
  *      old window's edge stood across the picture as a straight seam for a
  *      second or so
  *  13. dye that changes where it lies is drawn as it is now. A still disc
  *      under a held window is given another colour, or thinned to a trace
  *      (six hundredths), and the mean of its middle is within STALE of 255 of
- *      the same under a window made afresh after the change, at 0 and at 1.
+ *      the same under a window made afresh after the change, at a half and at 1.
  *      The fine field knows only the flow and was held to the grid's thickness
  *      alone: 229 and 123 of 255 off for the colour, 244 and 50 for the
  *      thinning
@@ -517,24 +517,24 @@ try {
   }
   check(`9. dyes that touch are moved together: at a half and at 1 at most ${FRINGE * 100}% of the picture is a colour the picture at 0 does not hold within the reach, its light is at most ${BRIGHTER * 100}% up and ${DIMMER * 100}% down, and its chroma within ${CHROMA * 100}%`, together, said.join('; '));
   const sizes = [[2560, 1440], [1920, 1080], [3024, 1964], [1280, 720]].map(([w, h]) => { const seen = new Set(); let none = 0;
-    for (let k = 0; k < 2000; k++) { const win = closeupWindowOf({ cx: 0.5, cy: 0.5, zoom: 2 + k * 0.00311 }, 1, 0.3, w, h, 512, {}); if (win) seen.add(`${win.texX}x${win.texY}`); else none++; }
+    for (let k = 0; k < 2000; k++) { const win = closeupWindowOf({ cx: 0.5, cy: 0.5, zoom: 2 + k * 0.00311 }, 1, 0.3, w, h, 512, { macroEdge: 1 }); if (win) seen.add(`${win.texX}x${win.texY}`); else none++; }
     return { screen: `${w}x${h}`, seen: [...seen], none }; });
-  check('11. the window keeps its size whatever the zoom: one texture size at each of four screens, over two thousand zooms', sizes.every((q) => q.seen.length === 1 && q.none === 0), sizes.map((q) => `${q.screen}: ${q.seen.join(' and ')}`).join('; '));
+  check('11. with the dial up the window keeps its size whatever the zoom: one texture size at each of four screens, over two thousand zooms', sizes.every((q) => q.seen.length === 1 && q.none === 0), sizes.map((q) => `${q.screen}: ${q.seen.join(' and ')}`).join('; '));
 
-  const seams = (await overlaps([0, 1])).map(([near, far]) => { let most = 0, lit = 0; for (let i = 0; i < near.length; i++) { if (i % 4 === 3) continue; most = Math.max(most, Math.abs(near[i] - far[i])); lit = Math.max(lit, far[i]); } return { most, lit }; });
-  check(`12. a cut leaves nothing of the last shot behind: cut to from a shot it overlaps and from one across the dish, a stirred plate's frame differs by at most ${SEAM} of 255 anywhere, with the dial at 0 and at 1`, seams.every((q) => q.lit > 60 && q.most <= SEAM), `at most ${seams.map((q) => q.most).join(' and ')} (the brightest is ${seams.map((q) => q.lit).join(' and ')})`);
+  const seams = (await overlaps([0.5, 1])).map(([near, far]) => { let most = 0, lit = 0; for (let i = 0; i < near.length; i++) { if (i % 4 === 3) continue; most = Math.max(most, Math.abs(near[i] - far[i])); lit = Math.max(lit, far[i]); } return { most, lit }; });
+  check(`12. a cut leaves nothing of the last shot behind: cut to from a shot it overlaps and from one across the dish, a stirred plate's frame differs by at most ${SEAM} of 255 anywhere, with the dial at a half and at 1`, seams.every((q) => q.lit > 60 && q.most <= SEAM), `at most ${seams.map((q) => q.most).join(' and ')} (the brightest is ${seams.map((q) => q.lit).join(' and ')})`);
 
   const told = [];
   let fresh = true;
   for (const [name, change] of [['another colour', [0.8, -1.1, 0.5, 0]], ['nearly gone', [-0.47, -1.22, -0.28, -0.94]]]) {
-    const rows = await stale(change, [0, 1]), gap = (a, b) => Math.max(...a.map((v, c) => Math.abs(v - b[c])));
+    const rows = await stale(change, [0.5, 1]), gap = (a, b) => Math.max(...a.map((v, c) => Math.abs(v - b[c])));
     for (const [before, held, anew] of rows) fresh &&= gap(before, anew) > 40 && gap(held, anew) <= STALE;
     told.push(`${name}: ${rows.map(([before, held, anew]) => `${gap(held, anew).toFixed(1)} (the change itself ${gap(before, anew).toFixed(0)})`).join(' and ')}`);
   }
-  check(`13. dye that changes where it lies is drawn as it is now: a still disc turned another colour, and one thinned to a trace, under a held window, is within ${STALE} of 255 of the same under a new one, at 0 and at 1`, fresh, told.join('; '));
+  check(`13. dye that changes where it lies is drawn as it is now: a still disc turned another colour, and one thinned to a trace, under a held window, is within ${STALE} of 255 of the same under a new one, at a half and at 1`, fresh, told.join('; '));
 
-  const drifted = await drift(24, [0, 1]);
-  check(`14. a body that moves with no flow under it is drawn where it is: carried 24 cells through another dye under a held window, at most ${DRIFT * 100}% of the frame is over 32 of 255 off the same under a new one, at 0 and at 1`, drifted.every((r) => r.off <= DRIFT), drifted.map((r) => `${(100 * r.off).toFixed(2)}% (most ${r.most})`).join(' and '));
+  const drifted = await drift(24, [0.5, 1]);
+  check(`14. a body that moves with no flow under it is drawn where it is: carried 24 cells through another dye under a held window, at most ${DRIFT * 100}% of the frame is over 32 of 255 off the same under a new one, at a half and at 1`, drifted.every((r) => r.off <= DRIFT), drifted.map((r) => `${(100 * r.off).toFixed(2)}% (most ${r.most})`).join(' and '));
 
   const [w0, wh, w1] = soft.frames.map((f) => rim(lum(f), WIDE_R * PX, 110));
   check(`10. a poured body's soft rim is drawn thin on the app's film: its 10-to-90 width at 1 is at most ${SOFT_THIN} of at 0, and a half lies between`,
