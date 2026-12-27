@@ -37,9 +37,9 @@ class Grown {
    */
   constructor(private readonly device: GPUDevice, private readonly disposer: Disposer,
     private readonly label: string, private readonly least = 16) {}
-  write(data: ArrayBufferView & { buffer: ArrayBufferLike }, bytes: number): GPUBuffer {
+  write(data: ArrayBufferView & { buffer: ArrayBufferLike }, bytes: number, tail?: ArrayBufferView & { buffer: ArrayBufferLike }, tailBytes = 0): GPUBuffer {
     // Never empty: a binding has to have one element behind it.
-    const need = Math.max(this.least, Math.ceil(bytes / 16) * 16);
+    const need = Math.max(this.least, Math.ceil((bytes + tailBytes) / 16) * 16);
     if (!this.buffer || this.buffer.size < need) {
       if (this.buffer) this.disposer.release(this.buffer);
       this.buffer = this.disposer.track(this.device.createBuffer({
@@ -48,6 +48,7 @@ class Grown {
       }));
     }
     if (bytes > 0) this.device.queue.writeBuffer(this.buffer, 0, data.buffer, data.byteOffset, Math.ceil(bytes / 4) * 4);
+    if (tail && tailBytes > 0) this.device.queue.writeBuffer(this.buffer, bytes, tail.buffer, tail.byteOffset, Math.ceil(tailBytes / 4) * 4);
     return this.buffer;
   }
 }
@@ -56,7 +57,6 @@ export class BeadMask {
   private readonly packer = new BeadPacker();
   private readonly args: GPUBuffer;
   private readonly beads: Grown;
-  private readonly cuts: Grown;
   private readonly tiles: Grown;
   private state: [GPUBuffer, GPUBuffer] | null = null;
   private stateSize = 0;
@@ -68,7 +68,6 @@ export class BeadMask {
   constructor(private readonly device: GPUDevice, private readonly pipelines: PipelineCache, private readonly disposer: Disposer) {
     this.args = disposer.track(device.createBuffer({ label: 'bead args', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
     this.beads = new Grown(device, disposer, 'bead list', BEAD_FLOATS * 4);
-    this.cuts = new Grown(device, disposer, 'bead walls');
     this.tiles = new Grown(device, disposer, 'bead tiles');
   }
 
@@ -89,9 +88,13 @@ export class BeadMask {
     new Float32Array(words.buffer)[3] = p.amount;
     this.device.queue.writeBuffer(this.args, 0, words);
     this.beads.write(p.beads, p.n * BEAD_FLOATS * 4);
-    this.tiles.write(p.tiles, p.tileWords * 4);
-    if (p.wide) this.cuts.write(p.cuts, p.nCuts * 16);
-    this.bytes = 16 + (p.n * BEAD_FLOATS + p.tileWords + (p.wide ? p.nCuts * 4 : 0)) * 4;
+    // For drops, pack the wall cuts right behind the tile entries (starting at
+    // T*T + 1 + tiles[T*T]) so the display shader reads them through binding 24
+    // without adding another storage buffer binding, and beadDrops shares the
+    // single upload instead of writing a separate cuts buffer (PLAN 38r-2c).
+    const cutBytes = p.wide ? p.nCuts * 16 : 0;
+    this.tiles.write(p.tiles, p.tileWords * 4, cutBytes > 0 ? p.cuts : undefined, cutBytes);
+    this.bytes = 16 + (p.n * BEAD_FLOATS + p.tileWords) * 4 + cutBytes;
     this.due = p;
     this.ringsLive = !p.wide;
     this.listLive = true;
@@ -111,9 +114,10 @@ export class BeadMask {
 
   /**
    * The packed list as `set` last wrote it, whether rings or drops (`null`
-   * once a picture stands in via `cancel()`). `PlateSurface` reads this for
-   * rings (exact float discs) and falls back to `beadTex` for drops or a
-   * picture mask.
+   * once a picture stands in via `cancel()`). The display pass binds this for
+   * both rings and drops (38h-17, 38r-2c), with Drops' wall cuts appended
+   * behind the tile entries in `tiles`. `PlateSurface` reads this for rings
+   * (exact float discs) and falls back to `beadTex` for drops or a picture mask.
    */
   get list(): { args: GPUBuffer; beads: GPUBuffer; tiles: GPUBuffer } | null {
     return this.listLive && this.beads.buffer && this.tiles.buffer ? { args: this.args, beads: this.beads.buffer, tiles: this.tiles.buffer } : null;
@@ -154,7 +158,7 @@ export class BeadMask {
     const drops = pipe('beadDrops'), holes = pipe('beadHoles'), finish = pipe('beadFinish');
     if (drops && holes && finish) {
       pass.setPipeline(drops);
-      pass.setBindGroup(0, groupOf(this.device, drops, [this.args, this.beads.buffer!, this.tiles.buffer!, this.cuts.buffer!, a]));
+      pass.setBindGroup(0, groupOf(this.device, drops, [this.args, this.beads.buffer!, this.tiles.buffer!, a]));
       pass.dispatchWorkgroups(groups, groups);
       // Twice over, as rasterDrops: a to b, and back.
       pass.setPipeline(holes);

@@ -27,14 +27,14 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `PhoneReady.tsx`: `PhoneReady`, the More sheet's **Ready for the show** card (`phone-ready`, PLAN 54r-6): the desk's `ReadyPanel` in the phone's card, with 44 px controls. The same list from the same stores, so the phone and the desk cannot disagree.
 - `PhoneGadgets.tsx`: `PhoneGadgets`, the More sheet's **Gadgets** card (`phone-gadgets`, PLAN 61a-6): the shared `GadgetsPanel` with 44 px touch targets, shown only when the show server has sent `device-list` (phone layout of the laptop's page, never `?remote`). The one-press Stop all is `GadgetsStopAll touch` from the same file, in the top bar of `PhoneStage` and at the foot of `PhonePlay`, there only while gadgets are on.
 - `PhoneInkTitle.tsx`: `PhoneInkTitle`, the Title switch, Logo melt, Reveal logo, Show warning and Warn (PLAN 37x-10, 37x-11, 37x-12, 14r-7, 14r-8), on the More sheet and the remote's Controls.
-- `PhoneVideoSignal.tsx`: `PhoneVideoSignal`, Analogue Video's four machines on the Looks sheet and the remote, each one's dials only while it is up (PLAN 59-19b).
-- `PhoneVideoLoop.tsx`: `PhoneVideoLoop`, Video Feedback's dials, Trap/Release button and camera tiller on the Looks sheet and the remote, the controls past the first only while the loop is up (PLAN 59-19, 59-19c).
+- `PhoneVideoSignal.tsx`: `PhoneVideoSignal`, Analogue Video's four machines on the Looks sheet and the remote, each one's dials only while it is up (`disabled` when the remote is offline, PLAN 59-19b, 54r-6i).
+- `PhoneVideoLoop.tsx`: `PhoneVideoLoop`, Video Feedback's dials, Trap/Release button and camera tiller on the Looks sheet and the remote, the controls past the first only while the loop is up (`disabled` when the remote is offline, PLAN 59-19, 59-19c, 54r-6i).
 - `PhoneTipOrTiller.tsx`: `PhoneTipOrTiller`, the Motion sheet's Tip pad (when Tilt is off) and, while Video Feedback is up, the camera tiller and Trap/Release button (PLAN 18a-13j, 59-19c).
 - `PhoneMoire.tsx`: `PhoneMoire`, the moiré pack's sheets on the Looks sheet (the desk's lists and try-it rule, PLAN 45a).
 - `PhoneClearFilm.tsx`: `PhoneClearFilm` (its settings `ClearFilmDials`), the Dye sheet's Clear Film, its dye, and Film Arms, Film Pulse and Film Stars, each shown while the one it needs is up (PLAN 59-60).
-- `PhoneCutGels.tsx`: `PhoneCutGels`, Cut Gels on the Looks sheet and the remote: the pieces, how much of them, and their dials once they are down (PLAN 59-20).
-- `PhoneLookBuild.tsx`: `PhoneLookBuild`, Build a look on the Looks sheet and the remote: the sheet's own pickers (`settings/LookBuildPickers.tsx`) at thumb size behind one row (PLAN 59-54).
-- `PhoneSlitScan.tsx`: `PhoneSlitScan`, the slit-scan camera, the same way (PLAN 59-20).
+- `PhoneCutGels.tsx`: `PhoneCutGels`, Cut Gels on the Looks sheet and the remote: the pieces, how much of them, and their dials once they are down (`disabled` when the remote is offline, PLAN 59-20, 54r-6i).
+- `PhoneLookBuild.tsx`: `PhoneLookBuild`, Build a look on the Looks sheet and the remote: the sheet's own pickers (`settings/LookBuildPickers.tsx`) at thumb size behind one row (`disabled` switches off the pickers when the remote is offline while the fold stays openable, PLAN 59-54, 54r-6i).
+- `PhoneSlitScan.tsx`: `PhoneSlitScan`, the slit-scan camera, the same way (`disabled` when the remote is offline, PLAN 59-20, 54r-6i).
 - `PhoneLens.tsx`: `PhoneLens`, the Lens Type picker and its dials (`f-number`, `Distortion`, `Dispersion`, `Prism Turn`, `Shutter`) on the Looks sheet (PLAN 31f-4).
 - `PhoneLookControls.tsx`: `PhoneLookControls`, the Looks sheet's collapsed "Look controls" fold (Lamp Ground, Moiré, Two Projectors, Projector Focus, Lens Type, Dye Index Boost, Relief / 3D, Domain Size, Drop Light, Heat, Ben-Day Dots, Reaction, PLAN 55-3, 29f).
 - `PhoneUi.tsx`: `PhoneSheet`, `PhoneSheetStop`, `SectionLabel`, `Tile`, `pinSlider`, shared phone sheet primitives.

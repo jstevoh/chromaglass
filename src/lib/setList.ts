@@ -52,7 +52,7 @@ import { PRESET_FORMAT, SEQUENCE_FORMAT, readCarriedPresets, readPreset, readSeq
 import type { ShowSequence } from './sequencer';
 import { isRoomKey } from './lookFade';
 import { sanitizePatch } from './sanitizeSettings.ts';
-import { NAME_MOST, Warnings, idIn, listIn, madeAsWritten, openFile, prose, said, words } from './strangerFile.ts';
+import { NAME_MOST, Warnings, idIn, listIn, openFile, prose, readMade, said, words, type Made } from './strangerFile.ts';
 
 export const SETLIST_FORMAT = 'chromaglass-setlist';
 export const SETLIST_VERSION = 1;
@@ -80,6 +80,8 @@ export interface SetList {
   items: SetItem[];
   /** Emptied on purpose ("New empty set"), so it opens empty rather than as the starter set. */
   emptied?: boolean;
+  /** Optional maker block (docs/link.md, PLAN 61e-2 / 61b-3); kept apart from the file format `version`. */
+  made?: Made;
 }
 
 /**
@@ -142,7 +144,7 @@ export function storeSavedSets(sets: SetList[]): void {
 
 /** `set` kept under its name, replacing a set of the same name. */
 export function withSavedSet(sets: SetList[], set: SetList): SetList[] {
-  const kept = { name: set.name, items: set.items.map((i) => ({ ...i })) };
+  const kept: SetList = { name: set.name, items: set.items.map((i) => ({ ...i })), ...(set.made ? { made: set.made } : {}) };
   const at = sets.findIndex((x) => x.name === set.name);
   return at < 0 ? [...sets, kept] : sets.map((x, i) => (i === at ? kept : x));
 }
@@ -220,6 +222,7 @@ export function readSetListFile(text: string, known: (key: string) => boolean): 
   let name = 'Imported set';
   let rawItems: unknown[] = [];
   let rawShow: unknown;
+  let made: Made | undefined;
 
   /*
     The saved looks a file carries, then the sequences, through the readers
@@ -228,19 +231,20 @@ export function readSetListFile(text: string, known: (key: string) => boolean): 
     items after them follow any id that had to be a new one.
   */
   const takeLooks = (from: unknown): Map<string, string> => {
-    const { presets: read, blocks, renamed } = readCarriedPresets(from, () => warnings.add('a saved look in the file has no settings, and is left out'));
-    presets.push(...read.map((p, i) => ({ ...p, ...madeAsWritten(blocks[i]) })));
+    const { presets: read, renamed } = readCarriedPresets(from, () => warnings.add('a saved look in the file has no settings, and is left out'));
+    presets.push(...read);
     return renamed;
   };
   const takeSequences = (from: unknown, looks: ReadonlyMap<string, string>): Map<string, string> => {
     const renamed = new Map<string, string>();
-    for (const q of listIn(from, 'sequences')) {
-      const seq = readSequence(q, looks);
-      if (!seq) { warnings.add('a sequence in the file has no stages, and is left out'); continue; }
+    const list = listIn(from, 'sequences');
+    list.forEach((q, i) => {
+      const seq = readSequence(q, looks, warnings, list.length > 1 ? `sequence ${i + 1}` : undefined);
+      if (!seq) { warnings.add('a sequence in the file has no stages, and is left out'); return; }
       const was = (q as { id?: unknown }).id;
       if (typeof was === 'string' && was !== seq.id) renamed.set(was, seq.id);
-      sequences.push({ ...seq, ...madeAsWritten(q) });
-    }
+      sequences.push(seq);
+    });
     return renamed;
   };
   let looksNow = new Map<string, string>(), sequencesNow = new Map<string, string>();
@@ -250,7 +254,7 @@ export function readSetListFile(text: string, known: (key: string) => boolean): 
     // A saved look on its own: one item, carrying it.
     if (!str(raw.id) || !isObj(raw.settings)) throw new Error('This preset file has no id or settings.');
     const look = readPreset(raw);
-    presets.push({ ...look, ...madeAsWritten(raw) });
+    presets.push(look);
     rawItems = [{ saved: look.id, name: raw.name }];
     name = str(raw.name) ?? name;
   } else if (isObj(raw) && raw.format === SEQUENCE_FORMAT) {
@@ -264,6 +268,7 @@ export function readSetListFile(text: string, known: (key: string) => boolean): 
       warnings.add(`written by a newer version (${said(raw.version)}); what this one knows is read`);
     }
     rawShow = raw.show;
+    made = readMade(raw.made);
     name = str(raw.name) ?? name;
     rawItems = listIn(raw.items, 'items');
     looksNow = takeLooks(raw.presets);
@@ -284,7 +289,7 @@ export function readSetListFile(text: string, known: (key: string) => boolean): 
   if (!items.length) throw new Error(warnings.lines[0] ? `Nothing in it could be used: ${warnings.lines[0]}.` : 'There are no items in it.');
   // Read after the items, so a set with nothing usable still names an item as its reason, not the room.
   const show = readShow(rawShow, warnings);
-  return { list: { name, items }, presets, sequences, warnings: warnings.all(), ...(show ? { show } : {}) };
+  return { list: { name, items, ...(made ? { made } : {}) }, presets, sequences, warnings: warnings.all(), ...(show ? { show } : {}) };
 }
 
 /** The file's show block, held to the switches a set list may carry for the room; each thing left out is named. */
@@ -314,8 +319,10 @@ export function writeSetListFile(list: SetList, presets: UserPreset[], sequences
     if (i.rides && i.rides.length) out.rides = i.rides;
     return out;
   });
+  const made = readMade(list.made);
   return JSON.stringify({
     format: SETLIST_FORMAT, version: SETLIST_VERSION, name: list.name, items,
+    ...(made ? { made } : {}),
     ...(usedPresets.length ? { presets: usedPresets } : {}),
     ...(usedSequences.length ? { sequences: usedSequences } : {}),
   }, null, 2);
@@ -337,7 +344,8 @@ export function loadSetList(first: () => SetList = emptySet): SetList {
       const items = parsed.items.filter((i: unknown): i is SetItem =>
         isObj(i) && typeof i.id === 'string' && typeof i.ref === 'string' && ['look', 'saved', 'sequence'].includes(i.kind as string));
       if (items.length === 0 && parsed.emptied !== true) return first();
-      return { name: str(parsed.name) ?? 'My set', items, ...(parsed.emptied === true ? { emptied: true } : {}) };
+      const made = readMade(parsed.made);
+      return { name: str(parsed.name) ?? 'My set', items, ...(parsed.emptied === true ? { emptied: true } : {}), ...(made ? { made } : {}) };
     }
   } catch { /* a broken store is a fresh start */ }
   return first();
