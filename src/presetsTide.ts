@@ -17,6 +17,7 @@ export const TIDE_POOL: Preset = {
     blendMode: 'multiply',
     gooeyEffect: 0,
     rotationSpeed: 0.2,           // a turn in three and a half minutes: at 0.01 the first films stood still (0.28% of the width a second against 1% and more)
+    rockStyle: 'sway',            // one slow lean a bar (lib/rockStyles.ts): the liquid here is thick, and a quick tip only makes its edges twitch
     centerGravity: 0,
     ledPlatform: false,
     ledMode: 'single',

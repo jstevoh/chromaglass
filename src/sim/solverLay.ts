@@ -32,7 +32,6 @@ import { dyeAbsorbances } from '../lib/dye';
 import { OPEN_RIM } from '../lib/turntable';
 import { plateLook } from '../presetPlate';
 import { layNightThreads } from './nightLay';
-import type { Opening } from './openingPicture';
 
 type MixSplat = { x: number; y: number; r: number; oil: number };
 type SolverSeed = { n: number; dye: Float32Array; oil: Float32Array; mix: MixSplat[]; shape?: (x: number, y: number, n: number) => number };
