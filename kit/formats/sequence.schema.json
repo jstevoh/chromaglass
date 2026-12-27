@@ -144,6 +144,7 @@
     "gelSpeed":{"type":"number","minimum":0,"maximum":30},
     "gelWheel":{"type":"number","minimum":0,"maximum":1},
     "glassGrooves":{"type":"number","minimum":0,"maximum":1},
+    "glassRoll":{"type":"number","minimum":0,"maximum":1},
     "glassSmear":{"type":"number","minimum":0,"maximum":3},
     "glassSmearAngle":{"type":"number","minimum":0,"maximum":360},
     "glitch":{"type":"number","minimum":0,"maximum":1},
