@@ -1,0 +1,37 @@
+# Red checks for the drums in three places and for a drop of soap on the snare
+Ships: none
+
+Two pieces of the music's variety can now be built without a Mac: `npm run drumplaces` (57-24) and
+`npm run soapdrop` (57-21) print what is missing today and fail nothing until it is built. No app code changes.
+
+**The drums in different places.** On a look with no areas, the kick's hand and the snare's both work the
+middle of the dish: on 15 of the 15 looks asked, two drums land 0.10 of the radius apart. The check plays each
+drum's hand alone and asks for half the radius between any two, one place a drum hit after hit, in the
+picture whichever way the screen is held, and the same from a saved look.
+
+**A drop of soap on the snare.** Soapy Mess, Mushy Mushy, Louche and Foam Light have no such hand. The node
+half asks for one drop of the Soap bottle a snare and no other time. The solver half runs today, with a drop
+the size of Soap Film's: in 0.4 s it sends a ring of color 2.5, 2.2, 1.7 and 1.7 mm outward, where the same
+drop of water sends it 0.2 and stops; a ring across the dish moves 0.00; and the hole it opens (26% of the
+color) is down to 20% by 0.67 s. About 90 s on a cloud session, three plates side by side.
+
+Each was turned green by a throwaway build, taken back after: the places as a new field on a cord, the soap
+as one cord a look. They pass together, and each passes with the other still owed. 13 of 14 deliberate breaks of the
+first turn a line red (the fourteenth changes nothing that a look does), and so do all 7 of the second.
+
+The first soap build was turned down, and rightly: a cord copied from Soap Film's kick dropped its soap at
+0.89 of the radius, off a wide picture, and in a different place every snare.
+
+## Found
+- **57-21b** (S, new, gap): soap does not stir two colors of the same strength. What the solver moves under
+  soap is how dense the color is (SOAP_EXCHANGE_METRES), so a red ring in an equally dense blue stays where
+  it is (10.36 mm before and after 20 steps, against 12.27 on clear liquid), where in a dish the surface would
+  carry the red out over the blue. A drop of soap shows most on a plate with clear places.
+
+## Notes
+- **57-24**: check written, `npm run drumplaces -- --owed=places`; the build takes out `places`. It needs a new
+  field on a cord (with its clean-up, its control on the desk and the phone, and the shared file's formats),
+  so it is code and not only data.
+- **57-21**: check written, `npm run soapdrop -- --owed=soap` and its half with no GPU,
+  `npm run soapdrop -- --node --owed=soap`; the build takes `soap` out of both lines. One cord a look, data only.
+  Give the cord a smaller `size` and no `wander`, or `npm run drumplaces` turns red.
