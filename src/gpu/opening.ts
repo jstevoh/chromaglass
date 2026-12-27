@@ -181,9 +181,9 @@ export interface Opening {
   closeup: boolean;
   /**
    * Fine Edges up in a closeup the look opens on (PLAN 47a-3, `sharpRead`):
-   * the fine dye's edge maps and its wider means, three kernels more, asked
-   * for in the first steps. No look ships so today; one that wears the dial
-   * (47a-3d) would otherwise compile them on the frame.
+   * the fine dye's edge maps, its healing and its wider means, asked
+   * for in the first steps. Macro Bead ships so (47a-3d) and would otherwise
+   * compile them on the frame.
    */
   closeupEdges: boolean;
   /**
