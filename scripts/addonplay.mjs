@@ -12,6 +12,7 @@
  * `kit/try.mjs` has to keep it too.
  */
 import { readFileSync } from 'node:fs';
+import { HAND_MS } from '../server/assistant.js';
 import { createDeviceGuard } from '../server/deviceGuard.js';
 import { fromApp } from './addonfiles.mjs';
 
@@ -23,15 +24,18 @@ const DIALS = JSON.parse(readFileSync('kit/dials.json', 'utf8'));
  * The dials as the show server knows them, for a guard on a clock of our own.
  * The assistant's own (server/assistant.js) glide by a timer, which a song
  * played in half a second never sees fire; these are at the same even rate,
- * worked out when they are asked for. Nobody's hand is on any.
+ * worked out when they are asked for.
  */
 function dialsAt(now, rest) {
   const at = new Map(Object.entries(DIALS).map(([k, d]) => [k, { from: d.default, to: d.default, start: 0, ms: 0 }]));
   for (const [k, v] of Object.entries(rest)) at.set(k, { from: v, to: v, start: 0, ms: 0 });
   const where = (k) => { const g = at.get(k), u = g.ms ? Math.min(1, (now() - g.start) / g.ms) : 1; return u >= 1 ? g.to : g.from + (g.to - g.from) * u; };
   let look = -Infinity;
+  const touched = new Map();
   return {
-    known: () => true, has: (k) => at.has(k), held: () => [], where, armed: () => false,
+    known: () => true, has: (k) => at.has(k), held: (names) => names.filter((k) => now() - (touched.get(k) ?? -Infinity) < HAND_MS), where, armed: () => false,
+    /** The performer's own hand: there at once, and theirs for the next ten seconds, as in the app. */
+    hand(to) { for (const [k, v] of Object.entries(to)) { at.set(k, { from: v, to: v, start: 0, ms: 0 }); touched.set(k, now()); } },
     glide(to, seconds) { for (const [k, v] of Object.entries(to)) at.set(k, { from: where(k), to: v, start: now(), ms: Math.min(30, Math.max(0.5, seconds)) * 1000 }); },
     lookTooSoon: () => now() - look < 4000, lookChanged() { look = now(); },
   };
@@ -46,7 +50,8 @@ export async function theApp(reader) {
   /**
    * `addon` is an opened file. `song(ms)` gives a feed without its type, and
    * `beats` the tempo. `dials` are its own dials where they are not where the
-   * file starts them, `rest` the show's where they are not at their defaults.
+   * file starts them, `rest` the show's where they are not at their defaults,
+   * and `hands` what the performer moves on the way, `[[ms, { dial: value }], …]`.
    * A call has the app's twenty thousandths of a second only when `timed`, and
    * then of the processor's time and not the wall's. A song played in a third
    * of a second has five calls held up in the same ten seconds of it whenever
@@ -55,14 +60,14 @@ export async function theApp(reader) {
    * Gives every message with its answer; what ended it, if anything did; and,
    * ten times a second, where the dials named in `watch` stood.
    */
-  async function play(addon, { song, bpm, ms, dials = {}, rest = {}, watch = [], timed = false }) {
+  async function play(addon, { song, bpm, ms, dials = {}, rest = {}, hands = [], watch = [], timed = false }) {
     let t = 0;
     const now = () => t;
     const show = dialsAt(now, rest);
     const guard = createDeviceGuard({ dials: show, send() {}, showing: () => true, now });
     const box = await createSandbox({ engine, seed: seedOf(addon.made.id), dials: { ...Object.fromEntries(addon.dials.map((d) => [d.key, d.value])), ...dials }, clock: now, now: timed ? worked : () => 0 });
     const moves = [], track = [];
-    let end = null;
+    let end = null, moved = 0;
     const heard = (turn) => {
       const out = [...turn.out];
       end ??= turn.end;
@@ -80,6 +85,7 @@ export async function theApp(reader) {
         const report = r * REPORT_MS, beat = bpm ? Math.round(b * 60_000 / bpm) : Infinity;
         t = Math.min(report, beat);
         if (t >= ms) break;
+        while (hands.length > moved && hands[moved][0] <= t) show.hand(hands[moved++][1]);
         // A beat first, when they are due together: the plate has pressed before the report of it is written.
         if (beat <= report) { heard(box.beat(JSON.stringify({ type: 'beat', t: beat, n: b }))); b++; continue; }
         heard(box.tick(JSON.stringify({ type: 'feed', ...song(report), t: report })));

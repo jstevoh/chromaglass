@@ -74,7 +74,17 @@ export async function openShow(browser, at, { phone = false, init = null, arg = 
       }
       return !!await until(() => s.seen('addons-panel'), 5000);
     },
-    async close() { if (phone && await s.seen('addons-panel')) { await page.keyboard.press('Escape'); await until(async () => !await s.seen('addons-panel'), 3000); } },
+    /** Put away, as it is for most of a night. */
+    async close() {
+      if (!await s.seen('addons-panel')) return true;
+      if (phone) await page.keyboard.press('Escape');
+      else {
+        // The way to shut a panel shows only while the pointer is over it.
+        await s.at('floating-addons').hover({ position: { x: 24, y: 10 }, timeout: 5000 }).catch(() => {});
+        await page.locator('[data-testid="floating-addons"] button[aria-label*="lose"]').first().click({ timeout: 5000 }).catch(() => {});
+      }
+      return !!await until(async () => !await s.seen('addons-panel'), 3000);
+    },
     /** A file handed over as a person does, by the picker behind the button. */
     async add(v, name = 'an.chromaglass-addon.json') { await s.at('addon-file').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(text(v)) }); await sleep(250); },
     row: (id) => page.locator(`[data-testid="addon-row"][data-addon="${id}"]`),
@@ -121,7 +131,10 @@ export async function deskRows(s) {
   row('one that was added is not running', !await s.isOn(SWIRL) && await s.quiet(1500), `${await s.running()} running`);
 
   row('its switch turns it on, and its dials start where the file says', await s.turn(SWIRL) && await s.comes('spinRpm', 8) && await s.comes('oilTension', 0.3), `spinRpm ${s.get('spinRpm')} for 8, oilTension ${s.get('oilTension')} for 0.3`);
-  row('and what stops them all is on the desk while it runs', await s.seen('addons-stop-all'), 'addons-stop-all');
+  // With the panel shut, because on the night it is: a stop that lives in the panel is a search away when it is wanted at once.
+  const shut = await s.close(), stop = await s.seen('addons-stop-all'), on = await s.running();
+  row('and what stops them all is on the desk while it runs, with the panel shut', shut && stop && on === 1, `the panel ${shut ? 'shut' : 'would not shut'}, ${stop ? 'there' : 'not there'}, ${on} running`);
+  await s.open();
   const from = s.frames.length;
   await s.move(SWIRL, 'amount', 1);
   const top = await s.comes('spinRpm', 20), topAt = s.get('spinRpm');
@@ -134,8 +147,11 @@ export async function deskRows(s) {
   await s.add(swirl({ description: 'The new one.' }));
   await sleep(600);
   row('one put in place of one that is running is not started by it', !await s.isOn(SWIRL) && await s.running() === 0, `${await s.running()} running`);
+  await s.move(SWIRL, 'amount', 1);
   await s.turn(SWIRL);
+  row('a dial moved while it is off is where it starts', await s.comes('spinRpm', 20), `spinRpm ${s.get('spinRpm')} for 20`);
   row('its switch turns it off', await s.turn(SWIRL, false) && await until(async () => await s.running() === 0 && s.workers() === 0) && !await s.seen('addons-stop-all'), `${await s.running()} running, ${s.workers()} workers`);
+  row('and nothing is said of why, since the performer knows', !await s.inRow(SWIRL, 'addon-words').count(), `${await s.inRow(SWIRL, 'addon-words').count()} addon-words`);
 
   await s.add('function tick() {}');
   const words = await s.at('addon-error').innerText().catch(() => '');
@@ -259,10 +275,11 @@ export async function midiRows(s) {
   await sweep(127);
   const top = await s.comes('spinRpm', 20), at = s.get('spinRpm'), drawn = await s.along(SWIRL, 'amount');
   row('the knob moves the dial, in the show and on the screen', top && drawn > 0.98, `spinRpm ${at} for 20, and the dial drawn ${(100 * drawn).toFixed(0)}% along`);
+  const shut = await s.close();
   await sweep(0);
   const low = await s.comes('spinRpm', 2), lowAt = s.get('spinRpm');
   await sweep(64);
-  row('over the whole of its travel, and no other dial', low && await s.comes('spinRpm', 11.07, 0.3) && near(s.get('oilTension'), 0.3), `spinRpm ${lowAt} for 2, ${s.get('spinRpm')} for 11.07; oilTension ${s.get('oilTension')} for 0.3`);
+  row('over the whole of its travel with the panel shut, and no other dial', shut && low && await s.comes('spinRpm', 11.07, 0.3) && near(s.get('oilTension'), 0.3), `spinRpm ${lowAt} for 2, ${s.get('spinRpm')} for 11.07; oilTension ${s.get('oilTension')} for 0.3`);
   await sweep(127, 22);
   row('a second knob has the second', await s.comes('oilTension', 1) && near(s.get('spinRpm'), 11.07, 0.3), `oilTension ${s.get('oilTension')} for 1, spinRpm still ${s.get('spinRpm')}`);
   await s.load();
@@ -283,6 +300,8 @@ export async function setRows(s) {
   // Said to the chip itself and not pressed with the mouse: the add-on panel floats, and where it lands is over the cues.
   const say = (id, event) => s.at(id).dispatchEvent(event, {}, { timeout: 5000 }).catch(() => {});
   const live = async (item) => { await say(`cue-${item}`, 'dblclick'); await sleep(400); };
+  /** The other way an item goes up: pressed once to be next, and then Go. */
+  const go = async (item) => { await say(`cue-${item}`, 'click'); await sleep(200); await say('go-button', 'click'); await sleep(400); };
   const keep = async (item) => { await say(`cue-${item}`, 'contextmenu'); await say('cue-menu-addons', 'click'); await sleep(200); if (await s.seen('cue-menu')) await say('cue-menu-close', 'click'); };
   // Which look is up is read off its chip: the show stops naming its look once any dial of it has been moved, and an add-on moves one.
   const up = (item) => until(async () => await s.at(`cue-${item}`).getAttribute('data-state').catch(() => null) === 'live', 8000);
@@ -301,12 +320,22 @@ export async function setRows(s) {
   await live(C);
   const off = !!await until(async () => !await s.isOn(SWIRL), 5000);
   row('the next item, given none, turns it off, and leaves what the performer turned on', off && await s.isOn(HAND), `the set’s ${off ? 'off' : 'still on'}, the performer’s ${await s.isOn(HAND) ? 'still on' : 'off'}`);
+  await s.turn(SWIRL);
+  await live(B);
+  await sleep(500);
+  await live(C);
+  await sleep(1000);
+  row('one the performer had on already is left on, though the item had it too', await s.isOn(SWIRL), await s.isOn(SWIRL) ? 'still on' : 'turned off');
   await s.load();
   const still = await s.quiet();
   row('the show opens with none on, the set list’s too', still, still ? 'none in the first 3 s' : 'one was on');
+  // A panel left open is open again after a reload, and this one is about a night when nobody opens it.
+  await s.close();
+  await go(B);
+  const ran = !!await until(async () => await s.running() === 1, 5000), open = await s.seen('addons-panel'), wentUp = !!await up(B);
+  row('until its item goes up, by Go and with the panel shut', ran && !open && wentUp, `${await s.running()} running, the panel ${open ? 'open' : 'shut'}, the item ${wentUp ? 'up' : 'not up'}`);
   await s.open();
-  await live(B);
-  row('until its item goes up', !!await until(() => s.isOn(SWIRL), 5000) && !await s.isOn(HAND), `the set’s ${await s.isOn(SWIRL) ? 'on' : 'off'}, the other ${await s.isOn(HAND) ? 'on' : 'off'}`);
+  row('and it is that one', await s.isOn(SWIRL) && !await s.isOn(HAND), `the set’s ${await s.isOn(SWIRL) ? 'on' : 'off'}, the other ${await s.isOn(HAND) ? 'on' : 'off'}`);
   await live(C);
   await until(async () => !await s.isOn(SWIRL), 5000);
   await s.inRow(SWIRL, 'addon-remove').click();

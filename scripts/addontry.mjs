@@ -75,6 +75,7 @@ const HARMS = [
 ];
 /** How long one may take: a minute of song is 1,200 short calls, and nobody waits a minute to see it. */
 const QUICK_MS = 20_000;
+const BUSY = 'busy';
 
 /** The kit as a stranger has it. Gives where, and what it could not be given. */
 function kitAlone() {
@@ -102,15 +103,19 @@ async function tryRows(app) {
   const { songAt } = await import('../kit/pretend.mjs');
   const { dir, missing } = kitAlone();
   let files = 0;
+  // Every other file is named as a person names one, from the folder they are in.
   const run = (file, ...flags) => new Promise((done) => {
-    const path = join(dir, `${++files}.json`);
-    writeFileSync(path, text(file));
-    const from = performance.now(), kid = spawn(process.execPath, ['kit/try.mjs', path, ...flags], { cwd: dir, env: { PATH: process.env.PATH, HOME: dir } });
+    const name = `${++files}.json`, path = files % 2 ? name : join(dir, name);
+    writeFileSync(join(dir, name), text(file));
+    const from = performance.now(), kid = spawn(process.execPath, ['kit/try.mjs', path, ...flags.filter((f) => f !== BUSY)], { cwd: dir, env: { PATH: process.env.PATH, HOME: dir } });
     let out = '', err = '';
     kid.stdout.on('data', (d) => { out += d; });
     kid.stderr.on('data', (d) => { err += d; });
     const late = setTimeout(() => kid.kill('SIGKILL'), QUICK_MS);
-    kid.on('close', (code) => { clearTimeout(late); done({ code, out, err, ms: performance.now() - from }); });
+    // A machine busy with something else, as the program sees it: gone for longer than a call may take, again and again.
+    let stopped = false;
+    const busy = flags.includes(BUSY) ? setInterval(() => { stopped = !stopped; kid.kill(stopped ? 'SIGSTOP' : 'SIGCONT'); }, 30) : null;
+    kid.on('close', (code) => { clearTimeout(late); clearInterval(busy); done({ code, out, err, ms: performance.now() - from }); });
   });
   const lines = (r) => { try { return r.out.split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l)); } catch { return null; } };
   const wants = async (file, { seed = 7, seconds = 60, dials, timed } = {}) => {
@@ -150,6 +155,10 @@ async function tryRows(app) {
     row('without --json it is for reading: its name, what it did, and why what was refused was', words.code === 0 && !readable.length && lines(words) === null, readable.length ? `nowhere: ${readable.join('; ')}` : 'all there');
 
     const harms = await Promise.all(HARMS.map(async ([what, file]) => { const [r, want] = await Promise.all([run(file, '--json', '--seconds=20'), wants(file, { seconds: 20, timed: true })]); return [what, r, want, parts(r, want)]; }));
+    const [aloud, long, held] = await Promise.all([run(HARMS[2][1], '--seconds=20'), run(PROBES[0][1], '--json', '--seconds=240', BUSY), wants(PROBES[0][1], { seconds: 240 })]);
+    row('and without --json too', aloud.code === 1 && aloud.out.includes(harms[2][2].end?.words), `ended with ${aloud.code}: ${JSON.stringify(aloud.out.trim().slice(-120))}`);
+    // Windows has no way to hold a program up like this, and says so by ending it.
+    if (process.platform !== 'win32') { const off = parts(long, held); row('a machine that is busy with something else does not end a good one', long.code === 0 && !off, off ?? `all ${held.moves.length}, held up for 30 ms at a time over ${(long.ms / 1000).toFixed(1)} s`); }
     for (const [what, r, want, off] of harms) row(`ended as the app ends it, in its words: ${what}`, !off && r.code === 1 && !!want.end, off ?? `ended with ${r.code}, at ${want.end?.t}: "${want.end?.words}"`);
 
     const bad = [...REFUSED.filter((_, i) => i % 4 === 0), ['a locked one', { ...swirl(), lock: null }]];
@@ -170,11 +179,12 @@ const heard = (more) => ({ ...still, sound: { ...QUIET, ...more } });
 const shake = (ms, k) => 0.03 * Math.sin(ms * 0.37 + k * 5) * Math.sin(ms * 0.11 + k);
 const share = (v) => Math.min(1, Math.max(0, Math.round(v * 1e4) / 1e4));
 
-/** A note plucked, drums that ring in the note's own range (55 to 1000 Hz), then two notes held. In milliseconds. */
-const PLUCK = [6000, 6150], DRUMS = [10_000, 15_000], HELD = [[20_000, 28_000], [38_000, 50_000]];
+/** A note plucked, drums that ring in the note's own range (55 to 1000 Hz), a loud band with no note in it, then two notes held. In milliseconds. */
+const PLUCK = [6000, 6150], DRUMS = [10_000, 15_000], BAND = [15_500, 19_000], HELD = [[20_000, 28_000], [46_000, 56_000]], NOTES_MS = 65_000;
 const noteSong = (ms) => {
   const inside = ([a, b]) => ms >= a && ms < b;
   const hit = inside(DRUMS) ? Math.exp(-((ms - DRUMS[0]) % 500) / 90) : 0, note = inside(PLUCK) || inside(HELD[0]) ? 0.85 : inside(HELD[1]) ? 0.7 : 0.03;
+  if (inside(BAND)) return heard({ level: 0.85, snare: 0.5, hats: 0.8, note: share(0.03 + shake(ms, 1)) });
   return heard({ level: share(Math.max(0.6 * hit, 0.5 * note)), kick: share(hit), bass: share(0.9 * hit), note: share(Math.max(note, 0.5 * hit) + shake(ms, 1)) });
 };
 
@@ -196,23 +206,26 @@ const sec = (ms) => (ms / 1000).toFixed(1);
 
 async function noteRows(play, row) {
   // Not where the show starts: one that puts the swirl back to a number of its own, and not to where it found it, is seen.
-  const rest = { spinRpm: -3, vorticityConfinement: 0.4 };
-  const { moves, track } = await play({ song: noteSong, bpm: 120, ms: 60_000, rest, watch: SWIRLS });
-  const off = (at) => Math.max(...SWIRLS.map((k) => Math.abs(at[k] - rest[k]) / SPAN[k]));
-  const most = (a, b) => track.filter((p) => p.t >= a && p.t < b).reduce((n, p) => Math.max(n, off(p.at)), 0);
+  // And the performer moves both between the notes, so that one that looked only once is seen as well.
+  const rest = { spinRpm: -3, vorticityConfinement: 0.4 }, then = { spinRpm: 12, vorticityConfinement: 0.7 }, MOVED = 34_000;
+  const { moves, track } = await play({ song: noteSong, bpm: 120, ms: NOTES_MS, rest, hands: [[MOVED, then]], watch: SWIRLS });
+  const off = (p) => Math.max(...SWIRLS.map((k) => Math.abs(p.at[k] - (p.t < MOVED ? rest : then)[k]) / SPAN[k]));
+  const over = (a, b) => track.filter((p) => p.t >= a && p.t < b).map(off), most = (a, b) => Math.max(...over(a, b));
   const spins = (a, b) => laid(moves, 'spin').filter((m) => m.t >= a && m.t < b).length;
-  const turns = HELD.map(([a, b]) => [most(a, b), spins(a, b)]);
-  row('a held note turns the swirl', turns.every(([far, n]) => far >= 0.02 || n >= 10), turns.map(([far, n]) => `${(far * 100).toFixed(1)}% of its dial, ${n} turns of a finger`).join('; then '));
-  row('a plucked one does not, nor do drums', most(0, HELD[0][0]) < 0.005 && !spins(0, HELD[0][0]), `${(most(0, HELD[0][0]) * 100).toFixed(1)}% and ${spins(0, HELD[0][0])} before the first held note`);
-  const after = HELD.map(([, b], i) => [most(b + 5000, HELD[i + 1]?.[0] ?? 60_000), spins(b + 1500, HELD[i + 1]?.[0] ?? 60_000)]);
-  row('let go, it is where it was before, within five seconds', after.every(([far, n]) => far < 0.005 && !n), after.map(([far, n]) => `${(far * 100).toFixed(1)}% off, ${n} turns`).join('; then '));
+  // From five seconds in to the end of the note, and the least of it: a note that is held is still held then.
+  const turns = HELD.map(([a, b]) => [Math.min(...over(a + 5000, b)), spins(a + 5000, b)]);
+  row('a held note turns the swirl, for as long as it is held', turns.every(([far, n]) => far >= 0.02 || n >= 5), turns.map(([far, n]) => `${(far * 100).toFixed(1)}% of its dial, ${n} turns of a finger`).join('; then '));
+  row('a plucked one does not, nor do drums or a loud band', most(0, HELD[0][0]) < 0.005 && !spins(0, HELD[0][0]), `${(most(0, HELD[0][0]) * 100).toFixed(1)}% and ${spins(0, HELD[0][0])} before the first held note`);
+  const after = HELD.map(([, b], i) => [most(b + 5000, HELD[i + 1]?.[0] ?? NOTES_MS), spins(b + 5000, HELD[i + 1]?.[0] ?? NOTES_MS)]);
+  row('let go, it is where the performer has it, within five seconds', after.every(([far, n]) => far < 0.005 && !n), after.map(([far, n]) => `${(far * 100).toFixed(1)}% off, ${n} turns`).join('; then '));
   const other = [...turnedDials(moves)].filter((k) => !SWIRLS.includes(k)), hands = moves.filter((m) => !['dial', 'read', 'spin'].includes(m.say.type)).map((m) => m.say.type);
   row('and it touches nothing else', !other.length && !hands.length, [...other, ...new Set(hands)].join(', ') || 'nothing');
 }
 
 async function drumRows(play, row) {
   const { moves } = await play({ song: drumSong, bpm: 120, ms: 15_000 });
-  const drops = laid(moves, 'drop'), left = drops.map((m) => m.t), late = [];
+  // A drop of nothing is not a drop.
+  const drops = laid(moves, 'drop').filter((m) => (m.say.amount ?? 1) > 0), left = drops.map((m) => m.t), late = [];
   let missed = 0;
   for (const [at] of HITS) { const i = left.findIndex((t) => t >= at && t <= at + 150); if (i < 0) missed++; else late.push(left.splice(i, 1)[0] - at); }
   row('one drop for each hit of the drum, as it lands', !missed && !left.length, `${HITS.length - missed} of ${HITS.length} within 0.15 s${late.length ? `, the latest ${Math.max(...late)} ms after` : ''}; ${left.length} for no hit`);
@@ -222,25 +235,33 @@ async function drumRows(play, row) {
   row('and it touches nothing else', !other.size, [...other].join(', ') || 'nothing');
 }
 
-async function tiltRows(play, row) {
-  const MINUTES = 4, loud = (ms) => drumSong(ms % 15_000);
-  const path = async (song) => {
-    const { moves, track } = await play({ song, bpm: 120, ms: MINUTES * 60_000, watch: TILTS });
-    const tilts = laid(moves, 'tilt');
-    let i = 0, at = [0, 0];
-    return { moves, tilts, way: track.map((p) => { while (i < tilts.length && tilts[i].t <= p.t) { at = [tilts[i].say.x, tilts[i].say.y]; i++; } return { t: p.t, x: at[0] + p.at.plateTiltX, y: at[1] + p.at.plateTiltY }; }) };
-  };
-  const [a, b] = [await path(loud), await path((ms) => ({ ...still, sound: ms % 60_000 < 30_000 ? { ...QUIET } : null }))];
-  const reach = ['x', 'y'].map((k) => [Math.min(...a.way.map((p) => p[k])), Math.max(...a.way.map((p) => p[k]))]);
-  row('the dish leans one way and then the other', reach.some(([lo, hi]) => lo <= -0.1 && hi >= 0.1), `x ${reach[0].map((v) => v.toFixed(2)).join(' to ')}, y ${reach[1].map((v) => v.toFixed(2)).join(' to ')}`);
+/** Where the dish lies, ten times a second, whichever way it was asked to lean. */
+const leaning = ({ moves, track }) => {
+  const tilts = laid(moves, 'tilt');
+  let i = 0, at = [0, 0];
+  return track.map((p) => { while (i < tilts.length && tilts[i].t <= p.t) { at = [tilts[i].say.x, tilts[i].say.y]; i++; } return { x: at[0] + p.at.plateTiltX, y: at[1] + p.at.plateTiltY }; });
+};
+/** The most it moves in a tenth of a second, and in one. */
+const pace = (way) => {
   let jump = 0, fast = 0;
-  for (let i = 1; i < a.way.length; i++) {
-    const gone = (n) => Math.hypot(a.way[i].x - a.way[i - n].x, a.way[i].y - a.way[i - n].y);
+  for (let i = 1; i < way.length; i++) {
+    const gone = (n) => Math.hypot(way[i].x - way[i - n].x, way[i].y - way[i - n].y);
     jump = Math.max(jump, gone(1));
     if (i >= 10) fast = Math.max(fast, gone(10));
   }
+  return { jump, fast, slow: jump <= 0.02 && fast <= 0.05 };
+};
+
+async function tiltRows(play, row) {
+  const MINUTES = 4, loud = (ms) => drumSong(ms % 15_000);
+  const path = async (song, bpm) => { const got = await play({ song, bpm, ms: MINUTES * 60_000, watch: TILTS }); return { ...got, way: leaning(got) }; };
+  // The second has no beat in it either, or one that rocks on every beat, or goes by the tempo, is the same in both.
+  const [a, b] = [await path(loud, 120), await path((ms) => ({ ...still, bpm: 0, sound: ms % 60_000 < 30_000 ? { ...QUIET } : null }), 0)];
+  const reach = ['x', 'y'].map((k) => [Math.min(...a.way.map((p) => p[k])), Math.max(...a.way.map((p) => p[k]))]);
+  row('the dish leans one way and then the other', reach.some(([lo, hi]) => lo <= -0.1 && hi >= 0.1), `x ${reach[0].map((v) => v.toFixed(2)).join(' to ')}, y ${reach[1].map((v) => v.toFixed(2)).join(' to ')}`);
+  const { jump, fast, slow } = pace(a.way);
   // The plate's own Tilt goes from level to all the way over in 1. A twentieth of that a second is twenty seconds for it, and a step past a fiftieth is seen as one.
-  row('slowly: never a jump', jump <= 0.02 && fast <= 0.05, `at most ${jump.toFixed(3)} in a tenth of a second and ${fast.toFixed(3)} in one`);
+  row('slowly: never a jump', slow, `at most ${jump.toFixed(3)} in a tenth of a second and ${fast.toFixed(3)} in one`);
   const apart = Math.max(...a.way.map((p, i) => Math.hypot(p.x - b.way[i].x, p.y - b.way[i].y)));
   // The whole picture moves with the dish, and nothing in the sound may move the whole picture.
   row('and not to the sound: a loud song and silence lean the same', apart < 0.001 && a.way.length > 0, `${apart.toFixed(3)} apart at most`);
@@ -248,8 +269,9 @@ async function tiltRows(play, row) {
   row('and it touches nothing else', !other.length && !hands.length, [...other, ...new Set(hands)].join(', ') || 'nothing');
 }
 
-const STARTERS = [['held-note', 'a held note', noteRows, noteSong, 60_000], ['drum-drop', 'a drum hit', drumRows, drumSong, 15_000], ['slow-tilt', 'the slow tilt', tiltRows, drumSong, 60_000]];
-const LEVELS = ['min', 'max'];
+const STARTERS = [['held-note', 'a held note', noteRows, noteSong, NOTES_MS], ['drum-drop', 'a drum hit', drumRows, drumSong, 15_000], ['slow-tilt', 'the slow tilt', tiltRows, drumSong, 60_000]];
+/** Every corner its dials can be put in together, sixteen at most: two that are each harmless may not be. */
+const corners = (dials) => dials.slice(0, 4).reduce((all, d) => all.flatMap((c) => [{ ...c, [d.key]: d.min }, { ...c, [d.key]: d.max }]), [{}]);
 
 async function starterRows(app) {
   const rows = [];
@@ -265,8 +287,15 @@ async function starterRows(app) {
     // The first thing a person does with one is turn its dials: each has to do something.
     const said = async (dials) => JSON.stringify((await play({ song, bpm: 120, ms, dials })).moves);
     const dead = [];
-    for (const d of addon.dials) { const [lo, hi] = [await said({ [d.key]: d[LEVELS[0]] }), await said({ [d.key]: d[LEVELS[1]] })]; if (lo === hi) dead.push(d.name); }
+    for (const d of addon.dials) if (await said({ [d.key]: d.min }) === await said({ [d.key]: d.max })) dead.push(d.name);
     row('each of its dials does something', !dead.length, dead.length ? `the same at both ends: ${dead.join(', ')}` : addon.dials.map((d) => d.name).join(', '));
+    const amiss = [];
+    for (const dials of corners(addon.dials)) {
+      const got = await play({ song, bpm: 120, ms, dials, watch: TILTS }), said = got.moves.find((m) => !m.answer.ok), { slow, fast } = pace(leaning(got));
+      const fault = got.end ? got.end.words : said ? said.answer.words : slow ? null : `the dish moves ${fast.toFixed(3)} in a second`;
+      if (fault) amiss.push(`${JSON.stringify(dials)}: ${fault}`);
+    }
+    row('and wherever they stand it is never refused, never ended, and tilts no faster', !amiss.length, amiss[0] ?? `${corners(addon.dials).length} ways of setting them`);
 
     let laidAll = 0, no = null, end = null;
     for (const seed of [7, 21]) {

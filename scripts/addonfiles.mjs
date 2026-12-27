@@ -82,13 +82,13 @@ export const REFUSED = [
   ['one whose script is 200,001 letters', swirl({ script: `function tick() {}${' '.repeat(200_001 - 18)}` }), /script/i],
   ['nine dials', swirl({ dials: dials(9) }), /eight|\b8\b/i],
   ['dials that are not a list', swirl({ dials: { amount: 3 } }), /dials/i],
-  ['a dial whose ends are the wrong way round', swirl({ dials: [dial({ min: 20, max: 2 })] }), /amount|dial 1/i],
-  ['a dial with no top', swirl({ dials: [dial({ max: undefined })] }), /amount|dial 1/i],
-  ['a dial whose top is a word', swirl({ dials: [dial({ max: '20' })] }), /amount|dial 1/i],
+  ['a dial whose ends are the wrong way round', swirl({ dials: [dial({ min: 20, max: 2 })] }), /amount|How fast|dial 1/i],
+  ['a dial with no top', swirl({ dials: [dial({ max: undefined })] }), /amount|How fast|dial 1/i],
+  ['a dial whose top is a word', swirl({ dials: [dial({ max: '20' })] }), /amount|How fast|dial 1/i],
   ['a dial with no key', swirl({ dials: [dial({ key: undefined })] }), /key|dial 1/i],
   ['a dial whose key is two words', swirl({ dials: [dial({ key: 'how fast' })] }), /key|dial 1/i],
   ['a dial whose key is __proto__', text(swirl({ dials: [dial({ key: '__proto__' })] })), /key|dial 1/i],
-  ['two dials with one key', swirl({ dials: [dial(), dial()] }), /amount|two|twice|same/i],
+  ['two dials with one key', swirl({ dials: [dial(), dial()] }), /amount|How fast|two|twice|same/i],
 ];
 
 const LOCKS = [
@@ -118,6 +118,13 @@ export function fileRows(read) {
   opens('or none', swirl({ dials: undefined }), (a) => same(a.dials, []) || `dials: ${JSON.stringify(a.dials)}`);
   opens('a script of 200,000 letters is not too long', swirl({ script: `function tick() {}${' '.repeat(200_000 - 18)}` }), (a) => a.script.length >= 18 || 'no script');
   opens('an id may be 80 letters, with dots and dashes', swirl({ made: made(`a.b-${'c'.repeat(76)}`) }), (a) => a.made.id.length === 80 || a.made.id);
+
+  // What the page says may be left out, left out; and the same fields holding what they should not.
+  opens('a dial with no name goes by its key', swirl({ dials: [dial({ name: undefined })] }), (a) => a.dials[0].name === 'amount' || `it is called ${JSON.stringify(a.dials[0].name)}`);
+  opens('one that does not say where it starts, starts at its bottom', swirl({ dials: [dial({ value: undefined })] }), (a, w) => (a.dials[0].value === 2 && !w.length) || `it starts at ${a.dials[0].value}${w.length ? `, and warns: ${w[0]}` : ''}`);
+  opens('so does one that says it in a word, and that is said', swirl({ dials: [dial({ value: 'half' })] }), (a, w) => (a.dials[0].value === 2 && w.some((l) => /amount|How fast/.test(l))) || `it starts at ${a.dials[0].value}, and ${w[0] ?? 'nothing is said'}`);
+  for (const step of [-1, 0, 'fine']) opens(`a step of ${JSON.stringify(step)} is no step`, swirl({ dials: [dial({ step })] }), (a) => a.dials[0].step === undefined || `its step is ${JSON.stringify(a.dials[0].step)}`);
+  for (const [what, description] of [['with no description opens', undefined], ['whose description is not text opens without it', { a: 1 }]]) opens(`one ${what}`, swirl({ description }), (a) => a.description === '' || `its description is ${JSON.stringify(a.description)}`);
 
   const wrong = [];
   for (const [what, v, about] of REFUSED) {

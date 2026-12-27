@@ -265,6 +265,8 @@
     "fadertouch": "node scripts/fadertouch.mjs",
     "kit": "node scripts/kit.mjs",
     "addons": "npm run build && node --experimental-strip-types scripts/addons.mjs",
+    "addonpanel": "npm run build && node scripts/addonpanel.mjs",
+    "addontry": "node scripts/addontry.mjs",
     "devicelink": "node --experimental-strip-types scripts/devicelink.mjs",
     "flowfeed": "PW_WEBGPU=1 node scripts/flowfeed.mjs",
     "inputsocket": "node scripts/inputsocket.mjs",
