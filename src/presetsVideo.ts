@@ -171,7 +171,9 @@ export const VIDEO_BASE: ReadonlyMap<string, string> = new Map(VIDEO_LOOKS.map(v
  * Lay the video looks, each over its finished house look, that look's cords
  * kept and the loop's added. All but the glass's slide: that cord is what the
  * older looks kept of a constant slide they were built around, and a new look's
- * glass moves when someone moves it (`npm run glassstill`).
+ * glass moves when someone moves it (`npm run glassstill`). And an air stone,
+ * on a look whose own Bubbles is put to nothing: Broken Signal is a clean plate
+ * made from Splodascope, and would have had a stream of them on its hats (57-25).
  */
 export function layVideoLooks(looks: Preset[]): void {
   for (const v of VIDEO_LOOKS) {
@@ -179,7 +181,7 @@ export function layVideoLooks(looks: Preset[]): void {
     if (!from) continue;
     looks.push({
       id: v.id, name: v.name, description: v.description,
-      settings: { ...from.settings, ...v.settings, sceneMappings: [...(from.settings.sceneMappings ?? []).filter(m => m.setting !== 'glassSmear' && !(!m.role && v.without?.includes(m.setting))), ...(v.settings.sceneMappings ?? [])] },
+      settings: { ...from.settings, ...v.settings, sceneMappings: [...(from.settings.sceneMappings ?? []).filter(m => m.setting !== 'glassSmear' && !(m.role === 'stone' && v.settings.bubbles === 0) && !(!m.role && v.without?.includes(m.setting))), ...(v.settings.sceneMappings ?? [])] },
     });
   }
 }

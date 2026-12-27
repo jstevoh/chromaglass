@@ -233,7 +233,7 @@
       "name": "A gadget on the show's network hears and plays only what it was let",
       "shard": "logic",
       "pr": "own",
-      "run": "npm run devicelink -- --owed=feed",
+      "run": "npm run devicelink",
       "timeout": 5,
       "why": [
         "PLAN 61a-1 (scripts/devicelink.mjs, docs/link.md): one scripted gadget, phone",
@@ -317,6 +317,17 @@
         "drives in one 60 fps frame. Every built-in look's gated palm, played on its own",
         "drum: no frame may carry more than half of either, down or up, it is down in",
         "0.05 s, and a look saved before the fix opens with the slower stroke."
+      ]
+    },
+    {
+      "name": "Bubbles on the hats, few and small and gone when they stop",
+      "shard": "logic",
+      "run": "npm run airstone",
+      "why": [
+        "PLAN 57-25: every built-in look's Air stone cord on the real hands and the",
+        "real bubbles. One or two a hat, none in silence, on another drum or with",
+        "Sound Drive at nothing; from one place, one after another; still balls, so no",
+        "white disc, after a minute of sixteenths; and gone when the hats stop."
       ]
     },
     {
@@ -1590,13 +1601,13 @@
     {
       "name": "A bubble let go at the open rim has to get its liquid moving",
       "shard": "logic",
-      "run": "npm run rimvent -- --owed=start,water,dial,frames",
+      "run": "npm run rimvent",
       "why": [
         "PLAN 38h-16bc (scripts/rimvent.mjs). A bubble opened at the dish's edge emptied at its",
         "steady speed from the first step, as if the liquid that fills it weighed nothing. The",
         "speed has to climb as 1 - exp(-t / T), T = rho b^2 / 12 mu, in oil and in water, and",
-        "Bubble Wobble has to set how much of that weight is counted. Four lines are owed; the",
-        "dial at 0, and the liquid still arriving when the pocket is gone, are held."
+        "Bubble Wobble has to set how much of that weight is counted. A venting bubble that tears",
+        "in two, or joins another, has to leave the liquid outside running at the speed it had."
       ]
     },
     {
@@ -6032,9 +6043,10 @@
       "why": [
         "PLAN 54r-6h, 54r-6i (scripts/offlineremote.mjs): a display and three phone pages through the",
         "show server. The display closes: Offline is said, Draw loses its picture, and every control",
-        "that would change the show has to be off. Build a look and its neighbours, the mixer, Logo",
-        "hold and the song score still take a finger. Held throughout: they are there with a show up,",
-        "they come back with it, and one of two displays closing changes nothing. No GPU, 10 s."
+        "that would change the show has to be off, Build a look and its neighbours, the mixer, Logo",
+        "hold and the song score with its automation lanes among them. The dish and the camera tiller",
+        "are pressed for real, and nothing may leave the phone. Held throughout: they are there with a",
+        "show up, they come back with it, and one of two displays closing changes nothing. No GPU, 15 s."
       ]
     },
     {
