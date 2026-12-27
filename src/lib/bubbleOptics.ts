@@ -541,13 +541,34 @@ export function meniscusLight(s: number, n: number, a: number, ball = 1): { lamp
  * line half way out lands about twice as far out (s 0.5 → 1.1 radii on the
  * 3 mm middle of the dish for a ball of 0.7 ρ). This is why a real bubble
  * is a little window onto the dye with the dye's own patterns shrunk in it,
- * not a white dot. Past the critical angle (n s ≥ 1) nothing gets through
- * (meniscusRay gives no lamp there): the line is held at its last crossing,
- * and a chord that would leave through the upper half is held at the
- * equator, where it leaves sideways into the liquid round the ball.
+ * not a white dot.
+ *
+ * Where the view ends (PLAN 38h-16db). The line has turned δ = 2(θa − θ) from
+ * straight down, and it only gets out of the dish while n sin δ < 1. Past that
+ * the bottom glass's outer face throws it back and it runs on along the layer,
+ * trapped (meniscusRay's `guided`): it images no point under the ball. Until
+ * 2026-12-27 the line was held only where the ball's own wall turns it away
+ * (n s = 1), so every line past that, the outer quarter of the ball, landed
+ * where δ is steepest: for a ball of 0.7 ρ 7 radii out in water, 21 in a liquid
+ * half oil, and past n = √2 (58% oil), where δ is over a right angle and the
+ * tangent has gone through infinity, on the far side of the plate. Neighbouring
+ * pixels of the rim showed dye from places cells apart: a ring of coloured
+ * confetti round every small bubble, which is what the owner saw as pixels. So
+ * the line is held at the last one that leaves, sin δ = 1/n: with φ = δ/2,
+ * n sin θ = sin(θ + φ) gives s = sin φ / √(n² − 2 n cos φ + 1), 0.70 in water
+ * and 0.56 in oil, the same places bubbleLight's lamp ends and its trapped ring
+ * begins. The same ball then sees 2.1 radii out in water and 1.7 in oil.
+ *
+ * What a trapped ray really gathers is the dye's light all along its way, some
+ * GUIDE_GAPS gaps of it; it is given the dye where the last free ray lands,
+ * one point on that way (a shortcut: PLAN 38h-16dc). A chord that would leave
+ * through the ball's upper half is held at the equator, where it leaves
+ * sideways into the liquid round the ball.
  */
 export function ballSeen(s: number, n: number, ball: number): number {
-  const ss = Math.min(Math.max(s, 0), (1 - 1e-4) / n);
+  const flat = 0.5 * Math.asin(1 / n);
+  const last = Math.sin(flat) / Math.sqrt(n * n - 2 * n * Math.cos(flat) + 1);
+  const ss = Math.min(Math.max(s, 0), last);
   const th = Math.asin(ss);
   const ta = Math.asin(n * ss);
   const e = Math.min(2 * ta - th, Math.PI / 2);
