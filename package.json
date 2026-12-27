@@ -722,6 +722,7 @@
     "bubbleoptics": "node scripts/bubbleoptics.mjs",
     "bubbleraft": "PW_WEBGPU=1 node scripts/bubbleraft.mjs",
     "guidelight": "PW_WEBGPU=1 node scripts/guidelight.mjs",
+    "neighbourlight": "PW_WEBGPU=1 node scripts/neighbourlight.mjs",
     "bubbleround": "node scripts/bubbleround.mjs",
     "bubblelevel": "node scripts/bubblelevel.mjs",
     "bubblewobble": "node scripts/bubblewobble.mjs",
