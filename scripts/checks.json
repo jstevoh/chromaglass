@@ -355,6 +355,18 @@
       ]
     },
     {
+      "name": "Air across the dish dents the film along its way, and is given back",
+      "shard": "logic",
+      "run": "npm run airdent -- --node",
+      "why": [
+        "PLAN 57-20b: a breath pressed a round bowl to the glass, a step at a time,",
+        "and it filmed as a dark ringed spot. The push against numbers by hand; the dent",
+        "no deeper for blowing longer, the same at 30 and 120 steps a second, a furrow",
+        "along the air, gone when it stops; and the mouse, a phone and a cord each lay it",
+        "so in the real app class. The lab half, the picture, is on the plate shard."
+        ]
+      },
+      {
       "name": "The kick, the snare and the hats land in different places",
       "shard": "logic",
       "run": "npm run drumplaces -- --owed=places",
@@ -7022,6 +7034,18 @@
       ]
     },
     {
+      "name": "Where a puff of air lands there is a streak along it and no dark spot",
+      "shard": "plate",
+      "run": "npm run airdent",
+      "timeout": 8,
+      "why": [
+        "PLAN 57-20b: Comet River's snare on the real solver and the plate's picture,",
+        "with its dent, without, and with the old round bowl, which must be seen: 44%",
+        "darker under the straw. The dent now is under a fifth of that, longer than it",
+        "is wide, and leaves nothing a third of a second after the air stops."
+        ]
+      },
+      {
       "name": "A drop of soap sends the color round it outward",
       "shard": "plate",
       "run": "npm run soapdrop -- --owed=soap",

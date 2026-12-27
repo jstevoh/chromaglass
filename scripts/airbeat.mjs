@@ -21,14 +21,11 @@
  * app's loop hands the breath to the solver, which is one call shared with the
  * Blow tool (`fluidSink`, read below from the source as well as run).
  */
-import { AreaHands, AREA_TARGETS, fluidSink, plateArea } from '../src/lib/areaCords.ts';
+import { AREA_TARGETS, fluidSink } from '../src/lib/areaCords.ts';
 import { DRAUGHT_TURN_S, PUFF_ORBIT } from '../src/lib/areaBreath.ts';
 import { BLOW_STRENGTH } from '../src/lib/handCarry.ts';
-import { cordReading } from '../src/lib/sceneMap.ts';
-import { HitSource } from '../src/lib/hitSource.ts';
-import { setMasters } from '../src/lib/musicCords.ts';
 import { PRESETS } from '../src/presets.ts';
-import { PRESET_AREAS } from '../src/lib/plateAreas.ts';
+import { play, HZ, L, HITS, QUIET } from './puffplay.mjs';
 
 let failed = 0;
 const check = (name, ok, detail = '') => {
@@ -36,34 +33,6 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `  (${detail})` : ''}`);
 };
 
-const HZ = 60, L = 128, EVERY = 60, HITS = 8;
-const QUIET = { bass: 0, mid: 0, treble: 0, volume: 0, energy: 0, timbre: 0, complexity: 0, features: { bands: new Array(8).fill(0) } };
-
-/**
- * `cord` alone for `HITS` strikes of `drum` (or none), a second apart, at Sound
- * Drive `drive`. Returns each hit's steps of air, in order: a list of
- * { x, y, r, dx, dy, share } or null for a step with none; the steps before the
- * first hit are `before`.
- */
-function play(cord, look, { drum = 'snare', strength = 1, drive = look.settings.audioImpact || 0.45, sound = QUIET, hits = HITS } = {}) {
-  const hands = new AreaHands(), ear = new HitSource(), plate = plateArea(5);
-  const masters = setMasters({}, { audioImpact: drive, kickBloom: 1 }, { passage: 1 });
-  const out = Array.from({ length: hits + 1 }, () => []);
-  let onset = null, air = null;
-  const sink = { heat() {}, dye() {}, paddle() {}, blow(x, y, r, dx, dy, share) { if (air) throw new Error('two breaths from one straw in a step'); air = { x, y, r, dx, dy, share }; } };
-  for (let step = 0; step < EVERY * (hits + 1); step++) {
-    const time = 10 + step / HZ, hit = Math.floor(step / EVERY);
-    if (drum && step % EVERY === 0 && hit > 0) onset = { at: time, last: strength, strength };
-    const none = { at: null };
-    ear.update({ ...sound, onsets: { kick: (drum === 'kick' && onset) || none, snare: (drum === 'snare' && onset) || none, hats: none } }, time);
-    const ctx = { sound, shape: null, room: null, film: null, hits: ear, roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 1, masters };
-    hands.step([cord], PRESET_AREAS[look.id] ?? null, (m, band) => cordReading(ctx, m, 0, band), 1 / HZ, plate, masters);
-    air = null;
-    hands.lay(sink, L, 1 / HZ, () => ({ r: 1, g: 1, b: 1 }), 0, { pace: 1, dice: () => 0.5, plate });
-    out[hit].push(air);
-  }
-  return { before: out[0], hits: out.slice(1) };
-}
 const blown = (steps) => steps.filter(Boolean);
 
 // ── 1. The looks' own cords, on the real hands ──────────────────────
@@ -159,12 +128,13 @@ if (!process.argv.includes('--node')) {
           let vel = null, ms = 0;
           for (let k = 0; k < on; k++) {
             const p = air[k];
-            if (blow) { const t = performance.now(); lab.breath(p.x, p.y, p.r, p.dx, p.dy, p.share); ms += performance.now() - t; }
+            if (blow) { const t = performance.now(); lab.breath(p.x, p.y, p.r, p.dx, p.dy, p.share); lab.airDent(p.x, p.y, p.r, p.dx, p.dy, p.share); ms += performance.now() - t; }
+            lab.glassStep(1 / 60);
             lab.flush(DT);
             await lab.step(1, over, true);
             if (k === peak) vel = await lab.field('vel');
           }
-          for (let k = 0; k < 8; k++) { lab.flush(DT); await lab.step(1, over, true); }
+          for (let k = 0; k < 8; k++) { lab.glassStep(1 / 60); lab.flush(DT); await lab.step(1, over, true); }
           return { vel: Array.from(vel), after: Array.from(await lab.field('vel')), dye: Array.from(await lab.field('dye')), ms: ms / on };
         };
         const A = await run(true), B = await run(false), a = air[0];

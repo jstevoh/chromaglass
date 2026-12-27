@@ -525,6 +525,7 @@
     "airblow": "node scripts/airblow.mjs",
     "airstone": "esbuild scripts/airstone.mjs --bundle --platform=node --format=esm --log-level=warning --external:esbuild --outfile=node_modules/.cache/airstone.mjs && node node_modules/.cache/airstone.mjs",
     "airbeat": "esbuild scripts/airbeat.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --external:esbuild --outfile=node_modules/.cache/airbeat.mjs && node node_modules/.cache/airbeat.mjs",
+    "airdent": "esbuild scripts/airdent.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --external:esbuild --outfile=node_modules/.cache/airdent.mjs && node node_modules/.cache/airdent.mjs",
     "soapdrop": "esbuild scripts/soapdrop.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --external:esbuild --outfile=node_modules/.cache/soapdrop.mjs && node node_modules/.cache/soapdrop.mjs",
     "drumplaces": "esbuild scripts/drumplaces.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/drumplaces.mjs && node node_modules/.cache/drumplaces.mjs",
     "blowrange": "node scripts/blowrange.mjs",
