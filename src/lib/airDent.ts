@@ -78,6 +78,8 @@ import { DISH_GAP_FIELD_METRES, DISH_METRES } from './turntable';
  * and the spot under the straw came back (`npm run airdent`).
  */
 export const BREATH_SLANT = 9 * Math.PI / 180;
+/** The share of a firm breath's drag that angle was set at: 28 m/s, the hardest a look's own snare blows. */
+export const BREATH_FLAT = 4;
 
 const GRAVITY = 9.81, LIQUID_DENSITY = 1000;
 /** Under this everywhere (gap units, a tenth of a micron) the dent is gone. */
@@ -87,6 +89,19 @@ const GONE = GAP_FLOOR * 4e-4;
 export function airPressure(share: number, slant: number): number {
   const into = breathSpeed(share) * Math.sin(slant);
   return 0.5 * AIR_DENSITY * into * into;
+}
+
+/**
+ * The angle a breath of `share` comes in at. Air harder than a look's hardest
+ * puff, a drop's breath at 35 m/s or the hand's at Force's top, is held
+ * flatter, so that the push into the liquid is no more than that puff's
+ * (PLAN 57-31): it drags harder and digs no deeper. At one angle the push
+ * would be half as much again at 35 m/s, past what brought the dark spot
+ * under the straw back. It is also what a hand does: a straw that is digging
+ * a hole is lowered until it pushes the liquid along.
+ */
+export function breathSlant(share: number): number {
+  return share > BREATH_FLAT ? Math.asin(Math.sin(BREATH_SLANT) * Math.sqrt(BREATH_FLAT / share)) : BREATH_SLANT;
 }
 
 /** How far past the straw's landing the middle of the footprint lies, in jet radii. */
@@ -137,7 +152,7 @@ export class AirDents {
    * radius, blowing along (dx, dy) at `share` of a firm breath's drag. With no
    * way to go it is a straw held upright.
    */
-  blow(L: number, x: number, y: number, r: number, dx: number, dy: number, share: number, slant = BREATH_SLANT): void {
+  blow(L: number, x: number, y: number, r: number, dx: number, dy: number, share: number, slant = breathSlant(share)): void {
     if (!(r > 0) || !(share > 0) || !Number.isFinite(x + y + share)) return;
     const len = hypot(dx, dy), along = len > 1e-6;
     const angle = along ? slant : Math.PI / 2;

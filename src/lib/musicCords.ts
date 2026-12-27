@@ -535,6 +535,7 @@ export function setMasters(out: MasterGains, s: Partial<VisualizerSettings>, sou
   out.kickBloom = Number.isFinite(kb) ? Math.max(0, Math.min(4, kb as number)) : 1;
   // Bass Boost as the kick's gain (areaCords.ts kickBoost, PLAN 19ak-48), kept to the slider's travel as the bass's is.
   out.bassBoost = bassBoostGain(s.bassBoost);
+  out.soundImpact = Number.isFinite(s.soundImpact) ? Math.max(0, s.soundImpact as number) : 1;
   return out;
 }
 
