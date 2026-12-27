@@ -60,12 +60,14 @@ export const DRUM_PLACE_LOOKS: ReadonlySet<string> = new Set([
   'clock-glass',
   'splodascope',
   'foam-cells',
+  'foam-light',
   'night-sea',
   'louche',
   'chemical-garden',
   'glow-ink',
   'ferro-paint',
   'mushy-mushy',
+  'soapy-mess',
 ]);
 
 /** Set `at` on each eligible drum hand of the listed looks with no areas. */
