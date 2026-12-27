@@ -11114,7 +11114,7 @@
     {
       "name": "An undo gives a bubble back with the air it held",
       "shard": "lab53",
-      "run": "npm run bubbleundo -- --owed=stands",
+      "run": "npm run bubbleundo",
       "minutes": 1,
       "timeout": 10,
       "why": [
