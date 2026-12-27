@@ -119,16 +119,53 @@ export function rims(oil, M, want, { least = 8, K = 128 } = {}) {
       const p = r[(a + w) % K], q = r[(a - w + K) % K], d1 = (p - q) / (2 * h), d2 = (p - 2 * r[a] + q) / (h * h);
       if (r[a] * r[a] + 2 * d1 * d1 - r[a] * d2 < 0) hollow++;
     }
-    read.push({ x: cx / M, y: cy / M, radius: mean, wavy: Math.sqrt(sum) / mean, count, apart: 2 * Math.PI * mean / count, hollow: hollow / K });
+    // Do the rim's dents face the neighbours? Past the rim along each ray, how near the next oil is (1 touching, 0 none
+    // within a radius, eight cells at least), set against how far the rim stands in there: 1 is every dent at a neighbour.
+    const reach = Math.max(8, mean), near = new Float64Array(K);
+    for (let a = 0; a < K; a++) {
+      const dx = Math.cos(2 * Math.PI * a / K), dy = Math.sin(2 * Math.PI * a / K);
+      for (let g = 1; g <= reach; g += 0.5) if (at(cx + dx * (r[a] + g), cy + dy * (r[a] + g)) >= 0.5) { near[a] = 1 - g / reach; break; }
+    }
+    let nm = 0; for (const v of near) nm += v / K;
+    let sxy = 0, sxx = 0, syy = 0;
+    for (let a = 0; a < K; a++) { const u = mean - r[a], v = near[a] - nm; sxy += u * v; sxx += u * u; syy += v * v; }
+    const faces = sxx > 0 && syy > 0 ? sxy / Math.sqrt(sxx * syy) : 0;
+    // And which way a four-sided drop's corners point: 0 degrees along the grid's lines, 45 along its diagonals.
+    let re4 = 0, im4 = 0;
+    for (let a = 0; a < K; a++) { re4 += r[a] * Math.cos(8 * Math.PI * a / K); im4 += r[a] * Math.sin(8 * Math.PI * a / K); }
+    const corner = ((Math.atan2(im4, re4) / 4 * 180 / Math.PI) % 90 + 90) % 90, four = 2 * Math.hypot(re4, im4) / K / mean;
+    read.push({ x: cx / M, y: cy / M, radius: mean, wavy: Math.sqrt(sum) / mean, count, apart: 2 * Math.PI * mean / count, hollow: hollow / K, faces, four, corner: Math.min(corner, 90 - corner) });
   }
   read.sort((a, b) => b.wavy - a.wavy);
   const by = (f) => read.map(f).sort((a, b) => a - b);
   const q = (v, p) => (v.length ? v[Math.min(v.length - 1, Math.floor(p * v.length))] : 0);
   const wavy = by((b) => b.wavy), hollow = by((b) => b.hollow);
   const pc = (v) => (100 * v).toFixed(1);
+  // Of the drops with four sides to speak of (a hundredth of the radius), how many point along the grid: by chance a quarter each way.
+  const sided = read.filter((b) => b.four >= 0.01), lines = sided.filter((b) => b.corner < 11.25).length, diagonals = sided.filter((b) => b.corner > 33.75).length;
+  const faces = by((b) => b.faces);
   return {
+    faces: { mid: q(faces, 0.5) }, sided: { n: sided.length, lines, diagonals },
     n: read.length, skipped, read, wavy: { mid: q(wavy, 0.5), p90: q(wavy, 0.9), most: q(wavy, 1) }, hollow: { mid: q(hollow, 0.5), p90: q(hollow, 0.9), most: q(hollow, 1) },
     text: `${String(read.length).padStart(3)} rims read (${skipped} skipped): wavy med ${pc(q(wavy, 0.5))}% p90 ${pc(q(wavy, 0.9))}% most ${pc(q(wavy, 1))}% of the radius | hollow med ${pc(q(hollow, 0.5))}% p90 ${pc(q(hollow, 0.9))}% most ${pc(q(hollow, 1))}% of the rim`
-      + read.slice(0, 4).map((b) => `\n      at ${b.x.toFixed(2)},${b.y.toFixed(2)} radius ${b.radius.toFixed(1)} cells: wavy ${pc(b.wavy)}%, ${b.count} waves ${b.apart.toFixed(1)} cells apart, hollow ${pc(b.hollow)}%`).join(''),
+      + read.slice(0, 4).map((b) => `\n      at ${b.x.toFixed(2)},${b.y.toFixed(2)} radius ${b.radius.toFixed(1)} cells: wavy ${pc(b.wavy)}%, ${b.count} waves ${b.apart.toFixed(1)} cells apart, hollow ${pc(b.hollow)}%, dents face neighbours ${b.faces.toFixed(2)}, four-sided ${pc(b.four)}% corners ${b.corner.toFixed(0)}° off the grid's lines`).join('')
+      + `\n      dents face neighbours med ${q(faces, 0.5).toFixed(2)} (1 all, 0 none); of ${sided.length} four-sided drops ${lines} point along the grid's lines, ${diagonals} along its diagonals (a quarter each by chance)`,
   };
+}
+
+/*
+ * A saved field read again: `node scripts/crowdbodies.mjs field.pgm [--least=8]`
+ * prints the bodies and the rims of a grey picture of the oil (what a probe's
+ * `--out=` writes), so a question thought of after a long run does not need
+ * the run again.
+ */
+if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop()) && process.argv[2]) {
+  const { readFileSync } = await import('node:fs');
+  const least = Number(process.argv.find((a) => a.startsWith('--least='))?.split('=')[1]) || 8;
+  for (const file of process.argv.slice(2).filter((a) => !a.startsWith('--'))) {
+    const raw = readFileSync(file), head = raw.subarray(0, 32).toString('latin1').match(/^P5\s+(\d+)\s+(\d+)\s+255\s/);
+    if (!head || head[1] !== head[2]) { console.error(`${file}: not a square grey picture`); process.exit(2); }
+    const n = Number(head[1]), oil = Array.from(raw.subarray(head[0].length), (v) => v / 255);
+    console.log(`${file} ${n}²: ${bodies(oil, n, (v) => v >= 0.5).text}\n${file} ${rims(oil, n, (v) => v >= 0.5, { least }).text}`);
+  }
 }
