@@ -10485,7 +10485,7 @@
     {
       "name": "A phone's tile and fader reach the plate at their own moment",
       "shard": "browser3",
-      "run": "node scripts/phonepatch.mjs --owed=order",
+      "run": "node scripts/phonepatch.mjs",
       "timeout": 5,
       "why": [
         "PLAN 54i-2d-mixed, 54i-2d-batch: the desk's real useRemote in Chromium, handed patches as a",
