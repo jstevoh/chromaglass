@@ -50,8 +50,8 @@ const KICKS_A_MINUTE = 60, LATE = 0.1;
 const PADDLE = { source: 'hits', feature: 'snareHit', setting: 'areaStir', depth: 0.45, mode: 'gate', threshold: 0.3, attack: 0.02, release: 0.25, size: 0.25, wander: 0.6, masters: ['audioImpact'] };
 /** The kick's Press, as it shipped before one hand rolled the glass (PLAN 38w-36). */
 const PRESS = { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.3 };
-/** The mids' stir as it shipped before (now presetsCrowd.ts MIDS_STIR). */
-const OLD_MIDS = 0.38, NEW_MIDS = 0.6;
+/** The mids' stir: 0.38 on both, as it was before PLAN 38h-16al deepened it and is again since the glass rolls (38w-36). */
+const MIDS = 0.38;
 const ARMS = {
   shipped: { set: {}, paddles: [] },
   before: { set: { plateCurve: 0.5, centerGravity: 0.05, kickBloom: 1, glassRoll: 0 }, paddles: [PADDLE, PRESS] },
@@ -77,17 +77,17 @@ async function play(label) {
      * (`?set=` takes numbers and words). `asked` says it was done, and the
      * read below says it held.
      */
-    await page.addInitScript(({ set, paddles, oldMids }) => {
+    await page.addInitScript(({ set, paddles, mids }) => {
       const id = setInterval(() => {
         const s = window.chromaglassSettings?.();
         if (!s?.sceneMappings?.length) return;
         clearInterval(id);
         const cords = !paddles.length ? s.sceneMappings : s.sceneMappings
           .filter((m) => m.setting !== 'sideLight')
-          .map((m) => (m.setting === 'turbulenceScale' ? { ...m, depth: oldMids } : m));
+          .map((m) => (m.setting === 'turbulenceScale' ? { ...m, depth: mids } : m));
         window.chromaglassSettings({ ...set, sceneMappings: [...cords, ...paddles] });
       }, 5);
-    }, { set, paddles, oldMids: OLD_MIDS });
+    }, { set, paddles, mids: MIDS });
     await page.goto(`http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=classic&seed=7&sim=384${engineQuery()}`, { waitUntil: 'load' });
     await page.waitForFunction(() => { const f = window.chromaglassDebug?.()?.fluids?.[0]; return !!(f?.gpu && f.lastStep); }, null, { timeout: 90_000, polling: 100 });
     const t0 = Date.now(), read = [];
@@ -111,7 +111,7 @@ async function play(label) {
     });
     // The arm really was this arm: its dish on the solver's step is printed above, its dials and cords are held here.
     for (const [k, v] of Object.entries(set)) if (end.dish[k] !== v) throw new Error(`crowdapp: the ${label} arm asked for ${k} ${v} and the app has ${end.dish[k]}`);
-    const [stirs, presses, mids, roll] = paddles.length ? [1, 2, OLD_MIDS, 0] : [0, 1, NEW_MIDS, 1];
+    const [stirs, presses, mids, roll] = paddles.length ? [1, 2, MIDS, 0] : [0, 1, MIDS, 1];
     if (end.paddles !== stirs || end.presses !== presses || end.mids !== mids || end.roll !== roll) throw new Error(`crowdapp: the ${label} arm should carry ${stirs} paddle(s), ${presses} press cords, the mids at ${mids} and Glass Roll ${roll}, and the app has ${end.paddles}, ${end.presses}, ${end.mids} and ${end.roll}`);
     return { read, band: end.band, secs: AT.at(-1) };
   } finally { await page.close(); }
