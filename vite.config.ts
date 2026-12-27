@@ -2,11 +2,12 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { createHash } from 'crypto';
 import { build as esbuild } from 'esbuild';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import path from 'path';
 import { defineConfig, loadEnv, type Plugin, type Rollup } from 'vite';
 import { APP_WORDS } from './src/lib/showPath';
 import { assistantSettingsText, deviceDialsText, kitDialsText } from './scripts/assistantSettingsTable.mjs';
+import { fileFormatOutputs } from './scripts/fileFormatSchemas.mjs';
 
 /**
  * The app's chunks, asked for by the page itself rather than by the entry.
@@ -219,7 +220,22 @@ function assistantSettings(): Plugin {
             export { PIN_RANGE } from './src/lib/deskPins.ts';
             export { LEARNABLE_SETTINGS, curveOf } from './src/lib/midi.ts';
             export { helpFor } from './src/lib/controlHelp.ts';
-            export { DEFAULT_SETTINGS } from './src/types.ts';
+            export { DEFAULT_SETTINGS, BLEND_MODES, MIX_BLENDS, LED_MODES, AUDIO_FEATURES, ON_NEW_SONG_MODES, VISCOSITY_MODES, MACRO_CAMERA_MODES, PLATE_SCALES, RENDER_STYLES, DEFAULT_LIQUID_TYPES, MUSIC_ROLES } from './src/types.ts';
+            export { PALETTE } from './src/constants.ts';
+            export { SETTING_TRAVEL } from './src/lib/sceneMap.ts';
+            export { isRoomKey } from './src/lib/lookFade.ts';
+            export { sanitizePatch } from './src/lib/sanitizeSettings.ts';
+            export { VALID_MOIRE_SHEETS } from './src/lib/moire.ts';
+            export { VALID_CUT_KINDS } from './src/lib/cutGels.ts';
+            export { VALID_SLIT_SHAPES } from './src/lib/slitScan.ts';
+            export { POUR_STYLES, AREA_BANDS, MAX_LOOK_DYES, MAX_LOOK_LIQUIDS, MAX_LOOK_AREAS, PALETTE_SIZE } from './src/lib/lookBuild.ts';
+            export { AREA_TARGETS, CORD_MASTERS, HAND_VOLUME_MAX } from './src/lib/areaCords.ts';
+            export { PACE_MOMENTS } from './src/lib/scenePacing.ts';
+            export { PRESET_VERSION, PRESET_FORMAT, SEQUENCE_FORMAT } from './src/lib/userPresets.ts';
+            export { SETLIST_FORMAT, SETLIST_VERSION } from './src/lib/setList.ts';
+            export { LIQUID_FORMAT, LIQUID_FORMAT_VERSION, BEHAVIOUR_PROPERTIES, DROP_RANGES } from './src/lib/liquidFile.ts';
+            export { SHOWS_FILE_KIND } from './src/lib/songShows.ts';
+            export { NAME_MOST, PROSE_MOST, ID_MOST, SONG_MOST, MOST } from './src/lib/strangerFile.ts';
           `,
           resolveDir: root,
           loader: 'ts',
@@ -232,11 +248,14 @@ function assistantSettings(): Plugin {
       });
       const mod = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
       const roomKeys = JSON.parse(readFileSync(path.resolve(root, 'server', 'assistant-room-keys.json'), 'utf8'));
+      const formatsDir = path.resolve(root, 'kit', 'formats');
       for (const [outPath, next] of [
         [path.resolve(root, 'mcp', 'assistant-settings.json'), assistantSettingsText(mod)],
         [path.resolve(root, 'server', 'device-dials.json'), deviceDialsText(mod, roomKeys)],
         [path.resolve(root, 'kit', 'dials.json'), kitDialsText(mod, roomKeys)],
+        ...fileFormatOutputs(mod).map(([name, text]) => [path.resolve(formatsDir, name), text]),
       ]) {
+        mkdirSync(path.dirname(outPath), { recursive: true });
         if (!existsSync(outPath) || readFileSync(outPath, 'utf8') !== next) writeFileSync(outPath, next);
       }
     },

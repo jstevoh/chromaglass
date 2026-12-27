@@ -300,7 +300,7 @@ function editSet(d: EditDoor, m: Msg, p: ReturnType<typeof parts>, keep: (k: Kep
       const before = p.saved();
       const hit = before.find(s => s.name === m.name) ?? before.find(s => lc(s.name) === lc(String(m.name)));
       if (!hit) return no(`no kept set "${m.name}" (kept: ${before.map(s => s.name).join(', ') || 'none'})`);
-      if (m.op === 'open') { write({ name: hit.name, items: hit.items.map(i => ({ ...i })) }, true); return ok({ items: hit.items.length }); }
+      if (m.op === 'open') { write({ name: hit.name, items: hit.items.map(i => ({ ...i })), ...(hit.made ? { made: hit.made } : {}) }, true); return ok({ items: hit.items.length }); }
       const after = before.filter(s => s !== hit);
       p.writeSaved(after);
       keep({ saved: [before, after] });

@@ -24,6 +24,7 @@ import { blendGels } from './cutGels.ts';
 import { blendSlit } from './slitScan.ts';
 import type { StagePace } from './scenePacing';
 import { sectionsAt, sectionKind, type SectionKind } from './songShows';
+import { readMade, type Made } from './strangerFile.ts';
 
 /** How a stage hands over to the next one. */
 export type StageAdvance = 'time' | 'section' | 'hold';
@@ -76,6 +77,8 @@ export interface ShowSequence {
   builtIn?: boolean;
   /** The song this was made for: it starts when that song is identified, at the right point, and stops when it ends. */
   song?: SongRef;
+  /** Optional maker block (docs/link.md, PLAN 61e-2 / 61b-3). */
+  made?: Made;
 }
 
 let idCounter = 0;
@@ -425,7 +428,15 @@ export function loadUserSequences(): ShowSequence[] {
     const raw = localStorage.getItem(SEQUENCES_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as ShowSequence[];
-    return Array.isArray(parsed) ? parsed.filter(q => q && Array.isArray(q.stages)) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter(q => q && Array.isArray(q.stages)).map(q => {
+        if (!Object.hasOwn(q, 'made')) return q;
+        const made = readMade(q.made);
+        const { made: _m, ...rest } = q;
+        void _m;
+        return made ? { ...rest, made } : rest;
+      })
+      : [];
   } catch {
     return [];
   }
