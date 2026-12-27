@@ -8293,8 +8293,8 @@
         "[1 6 15 20 15 6 1] blur 2.57 to 2.96 (under), the old reach 3.61 to 121.7, the sum cut at 2.5 widths",
         "5.79 to 26.7, its leak 1.65 to 26.7 and at three widths 1.27 to 6.4, each failing one line. The spread weighs an edge by the way it faces",
         "(PLAN 38h-16cy), so a small circle hears less of itself: every wave round every circle from R 3 to 40",
-        "is at the limit or under from S 30 to 268 (3.00), and an edge facing the reader counts nothing;",
-        "without CAP_TURN those circles read 3.43 to 6.34 and fail. 14 lines."
+        "is under the limit from S 30 to 9471 (2.99), and an edge facing the reader counts nothing; without",
+        "CAP_TURN those circles read 3.43 to 20, and with all of it at any size 22 to 260 past S 1000. 14 lines."
       ]
     },
     {
@@ -8307,11 +8307,12 @@
         "that holds the oil's capillary step was a round Gaussian, 6.9 cells wide there, and across a wall",
         "of oil thinner than about 20 cells it averaged in the edge facing this one, whose pull has the",
         "other sign: each edge pushed the other and the wall bent until it burst. A source now counts by the",
-        "way its edge faces, the facing one nothing. A pocket of R 13 behind a wall of 10 cells in a drop of",
-        "R 45, on 256² with the tension raised to 1024²'s S 241: in 28 steps no wave on it may pass 0.15 of a",
-        "cell (0.03) and no face 0.2 cells a step (0.01), and with the plain spread back the same wall must",
-        "burst (1.60 cells, 15 of its rays with no edge left, 0.80 cells a step). About 75 seconds on",
-        "software WebGPU."
+        "way its edge faces, the facing one nothing. Four pockets of R 13 behind walls of 8 cells, facing",
+        "13, 103, 222 and 312 degrees, in a drop of R 90 on 256² with the tension raised to 1024²'s S 241:",
+        "in 28 steps no wave on a round one or the drop may pass 0.15 of a cell (0.07), none may move half a",
+        "cell (0.26), no face pass 0.1 cells a step (0.07), and the one laid three-cornered must come round",
+        "(1.00 to 0.01 in 12 steps). With the plain spread back every wall must burst (90 to 354 rays of 360",
+        "with no edge left, 7.1 cells a step). About 75 seconds on software WebGPU."
       ]
     },
     {

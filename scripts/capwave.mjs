@@ -80,7 +80,7 @@ const cut = {
       const src = readFileSync(a.path, 'utf8');
       const at = 'sum += exp(-0.5 * f32(j * j) / (s * s)) * t;';
       if (src.split(at).length !== 2) throw new Error('capwave control: the spread along y is not where the control expects it');
-      return { contents: src.replace(at, 'sum += select(0.0, exp(-0.5 * f32(j * j) / (s * s)), abs(textureLoad(voteX, q, 0).w - kind) < 0.01) * t;'), loader: 'ts' };
+      return { contents: src.replace(at, 'let e = select(0.0, exp(-0.5 * f32(j * j) / (s * s)), abs(textureLoad(voteX, q, 0).w - kind) < 0.01);'), loader: 'ts' };
     });
   },
 };

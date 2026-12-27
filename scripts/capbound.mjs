@@ -158,7 +158,7 @@ const SHAPE = [`let rw = ${wgslEnd('sw')};`, `let rs = ${wgslEnd('ss')};`, 'let 
   'let wide = abs(i) <= rw && ofLaw(c.w, 1.0);', 'if (!wide && !(abs(i) <= rs && ofLaw(c.w, 0.75))) { continue; }', 'let s = select(ss, sw, wide);',
   'let e = exp(-0.5 * f32(i * i) / (s * s));', 'if (!wide) { ts += e * vec2f(c.x, w); continue; }', 'let turns = vec4f(1.0, m, m.x * m.x);',
   'tw += e * c.x * turns;', 'ww += e * w * turns;', 'xy += e * vec2f(c.x, w) * m.x * m.y;',
-  `let reach = ${wgslEnd('s')};`, 'for (var j = -reach; j <= reach; j++) {', 'sum += exp(-0.5 * f32(j * j) / (s * s)) * t;'];
+  `let reach = ${wgslEnd('s')};`, 'for (var j = -reach; j <= reach; j++) {', 'let e = exp(-0.5 * f32(j * j) / (s * s));'];
 const missing = SHAPE.filter((part) => !once(part));
 const ends = text.split('i32(ceil(').length - 1, loops = text.split('= -reach;').length - 1;
 const endOf = (w) => Math.min(Math.ceil((w > CAP_LONG_FROM ? Math.sqrt(CAP_ENDS + 4 * Math.log(Math.max(w, 1))) : 2.5) * w), CAP_REACH);
@@ -191,36 +191,49 @@ check('5e. what the cut end lets of the short waves through stays under 0.7 at e
 
 // 5f. Round a circle, and across a wall (PLAN 38h-16cy). The spread weighs a source by the way its edge faces, so on a small
 // drop it no longer averages the whole circle, and a circle's own waves are held only by what is left. Worked out as the WGSL
-// does it, the reader's o and oxy over the source's (1, nx, ny, nx²) and nx·ny, each line held to its shape: on a circle of
-// radius R a wave m round relaxes at S·m(m² − 1)/R³, with mixSmooth's blur along the edge as on a line. No wave of any circle
-// over three cells in radius goes over CAP_LIMIT (the blur is five across, so a smaller drop has no middle), a source facing the reader counts nothing at any slant, and one facing with it counts two.
-const TURNED = [`let o = vec4f(1.0 + ${CAP_TURN} * (1.0 - m.y * m.y), m, ${CAP_TURN} * (m.y * m.y - m.x * m.x));`, `let oxy = -2.0 * ${CAP_TURN} * m.x * m.y;`,
-  'let t = select(vec2f(dot(textureLoad(wideX, q, 0), o), dot(textureLoad(weightX, q, 0), o)) + oxy * l.xy, 2.0 * l.zw, slow);'];
+// does it: the mean of cos 2θ over what is read, T from it, then the reader's o and oxy over the source's (1, nx, ny, nx²) and
+// nx·ny. Every line of that is held to its shape, the normals and what capSpread and capCurve store with them: any one of them
+// lost (a normal's y dropped, a store left out) would leave the numbers here standing and let the wall's far edge back in.
+// On a circle of radius R a wave m round relaxes at S·m(m² − 1)/R³, with mixSmooth's blur along the edge as on a line. No wave
+// of any circle from three cells in radius up goes over CAP_LIMIT (the blur is five across, so a smaller drop has no middle).
+const TURNED = ['let w = length(c.yz);\n    let e = exp(', 'let m = c.yz / max(w, 1e-12);', 'textureStore(dstWide, p, tw);', 'textureStore(dstWeight, p, ww);', 'textureStore(dstSlow, p, vec4f(xy, ts));',
+  'let w = gl * gl;', '* k), gl * g, kind));', `let m = g / max(length(g), 0.004);`, 't += alongY(false, p, max(A.a.w, 0.05), n, here.w, m);', 't += alongY(true, p, max(A.b.y, 0.05), n, here.w, m);',
+  'rest += e * textureLoad(slowX, q, 0);', 'pull += e * textureLoad(wideX, q, 0);', 'weight += e * textureLoad(weightX, q, 0);', 'if (slow) { return 2.0 * rest.zw; }',
+  'let along = weight.x * m.y * m.y + weight.w * (m.x * m.x - m.y * m.y) + 2.0 * rest.y * m.x * m.y;', 'let r = 2.0 * along / max(weight.x, 1e-12) - 1.0;', `let T = min(${CAP_TURN}, sqrt(8.0 * max(r, 0.0)));`,
+  'let o = vec4f(1.0 + T * (1.0 - m.y * m.y), m, T * (m.y * m.y - m.x * m.x));', 'let oxy = -2.0 * T * m.x * m.y;', 'return vec2f(dot(pull, o), dot(weight, o)) + oxy * rest.xy;'];
 const share = (turn, a, b) => { // the reader's normal at angle a, the source's at b
   const x = Math.cos(a), y = Math.sin(a), X = Math.cos(b), Y = Math.sin(b);
   return (1 + turn * (1 - y * y)) + x * X + y * Y + turn * (y * y - x * x) * X * X - 2 * turn * x * y * X * Y;
 };
+// How much of the second factor the reader takes, from the sums it holds: the sources' weights e at angles b, read from angle a.
+const turnOf = (a, by) => {
+  const x = Math.cos(a), y = Math.sin(a); let w = 0, xx = 0, xy = 0;
+  for (const [b, e] of by) { w += e; xx += e * Math.cos(b) ** 2; xy += e * Math.cos(b) * Math.sin(b); }
+  return Math.min(CAP_TURN, Math.sqrt(8 * Math.max(2 * (w * y * y + xx * (x * x - y * y) + 2 * xy * x * y) / w - 1, 0)));
+};
 const circle = (S, w, R, turn) => {
   const J = 720, by = [];
-  for (let q = 0; q < J; q++) { const th = 2 * Math.PI * q / J, chord = 2 * R * Math.sin(th / 2); by.push(Math.exp(-0.5 * chord * chord / (w * w)) * share(turn, 0.3, 0.3 + th)); }
-  const all = by.reduce((a, b) => a + b, 0);
+  for (let q = 0; q < J; q++) { const th = 2 * Math.PI * q / J, chord = 2 * R * Math.sin(th / 2); by.push([0.3 + th, Math.exp(-0.5 * chord * chord / (w * w))]); }
+  const T0 = turn(0.3, by), g = by.map(([b, e]) => e * share(T0, 0.3, b)), all = g.reduce((a, b) => a + b, 0);
   let most = 0;
   for (let m = 2; m <= Math.PI * R; m++) {
-    const g = by.reduce((a, b, q) => a + b * Math.cos(2 * Math.PI * m * q / J), 0) / all;
-    most = Math.max(most, Math.abs(g) * (3 * S * m * (m * m - 1) / R ** 3 * T(m / R) + 2));
+    const h = g.reduce((a, b, q) => a + b * Math.cos(2 * Math.PI * m * q / J), 0) / all;
+    most = Math.max(most, Math.abs(h) * (3 * S * m * (m * m - 1) / R ** 3 * T(m / R) + 2));
   }
   return most;
 };
-const RADII = [3, 3.5, 4, 5, 6, 8, 10, 14, 20, 40], ROUND = [30.2, 60.3, 102, 241.4, 268];
+const RADII = [3, 3.5, 4, 5, 6, 7, 8, 9, 10, 12, 14, 18, 20, 28, 40], ROUND = [30.2, 60.3, 102, ...FINE.map(([, S]) => S)];
 const worstRound = (turn) => ROUND.map((S) => RADII.map((R) => ({ S, R, m: circle(S, capSpreadFor(S), R, turn) })).reduce((a, r) => (r.m > a.m ? r : a)));
-const turned = worstRound(CAP_TURN), bare = worstRound(0);
+const turned = worstRound(turnOf), bare = worstRound(() => 0), fullTurn = worstRound(() => CAP_TURN);
 const slants = Array.from({ length: 24 }, (_, i) => i * Math.PI / 12);
-const across = Math.max(...slants.map((a) => Math.abs(share(CAP_TURN, a, a + Math.PI)))), along = Math.max(...slants.map((a) => Math.abs(share(CAP_TURN, a, a) - 2)));
-const sayRound = (rs) => rs.map((r) => `S ${r.S}: ${r.m.toFixed(2)} at R ${r.R}`).join('; ');
-check('5f. round a circle of any size from R 3 the worst wave stays under the limit too, and the edge across a wall counts nothing in the spread',
+const wallTurn = slants.map((a) => turnOf(a, [[a, 1], [a + Math.PI, 1]]));
+const across = Math.max(...slants.map((a, i) => Math.abs(share(wallTurn[i], a, a + Math.PI)))), along = Math.max(...slants.map((a, i) => Math.abs(share(wallTurn[i], a, a) - 2)));
+const sayRound = (rs) => rs.map((r) => `S ${r.S.toFixed(0)}: ${r.m.toFixed(2)} at R ${r.R}`).join('; ');
+check('5f. round a circle of any size from R 3 the worst wave stays under the limit too, at every S above, and the edge across a wall counts nothing in the spread',
   TURNED.every(once) && turned.every((r) => r.m <= CAP_LIMIT * OVER) && across < 1e-9 && along < 1e-9,
   TURNED.every(once) ? `${sayRound(turned)}; a facing edge's share ${across.toFixed(3)}` : `not found once each in the kernels: ${TURNED.filter((p) => !once(p)).join(' | ')}`);
-check('5g. the control: with CAP_TURN at nothing (1 + c alone) a small drop on 1024² goes over the step\'s own bound of 4, so 5f fails', bare.slice(3).every((r) => r.m > 4), sayRound(bare));
+check('5g. the controls: with no CAP_TURN (1 + c alone) a small drop goes over the step\'s own bound of 4 all over 1024², and with all of it at any size it does past S 1000, so 5f fails either way',
+  bare.slice(3).every((r) => r.m > 4) && fullTurn.filter((r) => r.S > 1000).length > 0 && fullTurn.filter((r) => r.S > 1000).every((r) => r.m > 4), `none: ${sayRound(bare)}. All of it: ${sayRound(fullTurn)}`);
 
 // 6, 7. The controls: another blur in mixSmooth's place, the bound left as it is.
 const thin = reads(passes([1, 2, 1])), wide = reads(passes([1, 6, 15, 20, 15, 6, 1]));
