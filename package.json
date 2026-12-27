@@ -500,6 +500,7 @@
     "darkfield": "node scripts/darkfield.mjs",
     "uvlamp": "node scripts/uvlamp.mjs",
     "firelight": "node scripts/firelight.mjs",
+    "edgelight": "node scripts/edgelight.mjs",
     "nightlamp": "node scripts/nightlamp.mjs",
     "foamlight": "node scripts/foamlight.mjs",
     "foamoptics": "node scripts/foamoptics.mjs",

@@ -48,6 +48,7 @@ import { streamDraws } from '../../lib/rng';
 import { showNow } from '../../lib/showClock';
 import { turnClocks, turnLumia } from '../../lib/stageClocks';
 import { walkFire } from './firelight';
+import { makeEdgeWalk } from './edgelight';
 import { GRID_SIZE } from '../../sim/constants';
 import { DICE } from '../../sim/dice';
 import type { FrameDigest } from '../../sim/frameTypes';
@@ -100,6 +101,7 @@ export function makePresent(refs: PresentRefs) {
     postForceRef, postTestRef, fxSeedRef, fxHoldRef, layer1ViewRef, liquidRingRef, canvas, gpu,
     wanderClockRef,
   } = refs;
+  const walkEdge = makeEdgeWalk(clocks.edge);
   return (rendering: PresentRendering | null, currentSettings: VisualizerSettings,
     currentAudioData: Folded['currentAudioData'], realDt: number, time: number, simSteps: number,
     isDarkBlend: boolean, macroOn: boolean, macroAmount: number, shot: MacroShot): void => {
@@ -155,6 +157,8 @@ export function makePresent(refs: PresentRefs) {
 
     turnClocks(clocks, realDt, currentSettings);
     walkFire(clocks.fire, currentSettings, currentAudioData, realDt, shot, rotationAnglesRef.current[0] ?? 0, canvas);
+    walkEdge(currentSettings, currentAudioData, realDt, shot, rotationAnglesRef.current[0] ?? 0, canvas,
+      bubblesRef.current.bubbles, beadsRef.current.beads, fluidsRef.current[0]?.size ?? GRID_SIZE);
     if (isActiveRef.current) turnLumia(clocks, realDt, currentSettings.lumiaSpeed);
 
     // Second-layer throw: zoom grows with the setting, drift is a slow
@@ -324,7 +328,7 @@ export function makePresent(refs: PresentRefs) {
       harmony: harmonyRef.current,
       lamp: lampRef.current,
       magnets: magnetsOnPlate(fluidsRef.current[0]?.lastStep ?? null),
-      fires: clocks.fire,
+      fires: clocks.fire, edges: clocks.edge,
       gelAngle: clocks.gel, moireTurn: clocks.moire, cutTurn: clocks.cut, shutters: clocks.shutters, lamps: clocks.lamps, rack: clocks.rack.share,
       kaleidoPhase: kaleidoPhaseRef.current,
       layer1: layer1ViewRef.current,

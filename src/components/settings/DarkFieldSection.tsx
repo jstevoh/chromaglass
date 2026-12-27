@@ -66,6 +66,10 @@ export const DarkFieldSection = ({ c }: { c: SectionCtx }) => {
         <Slider label="Black Water" value={settings.inkWater ?? 0} min={0} max={2} step={0.05} onChange={(v: number) => onUpdate({ inkWater: v })}
           settingKey="inkWater"
         />
+        {/* Lamps round the dish and none under it (PLAN 62-4): crossfaded in by 1, more light past it. */}
+        <Slider label="Edge Lamps" value={settings.edgeLamp ?? 0} min={0} max={2} step={0.05} onChange={(v: number) => onUpdate({ edgeLamp: v })}
+          settingKey="edgeLamp"
+        />
         {/* Foam Optics (PLAN 47b-12): a foam drawn by its own light, bubble caps
             mirroring the ring light and borders bending the dark-field ring;
             its Plateau radius while it is on. */}

@@ -171,6 +171,15 @@ export const PRESET_AREAS: Record<string, PlateArea[]> = {
     { x: 0.57, y: 0.62, r: 0.055, liquid: 'oil', dye: 4, dyes: [4], band: 'treble', fill: 0.3 },
   ],
   /*
+    Edge Light (62-4): three oils of three sizes, apart from one another, each
+    a closed rim with black in it and black round it.
+  */
+  'edge-light': [
+    { x: 0.41, y: 0.45, r: 0.085, liquid: 'oil', dye: 0, dyes: [0], band: 'bass', fill: 0.12 },
+    { x: 0.64, y: 0.41, r: 0.055, liquid: 'oil', dye: 1, dyes: [1], band: 'mid', fill: 0.12 },
+    { x: 0.57, y: 0.61, r: 0.065, liquid: 'oil', dye: 2, dyes: [2, 3], band: 'treble', fill: 0.12 },
+  ],
+  /*
     Poster, 1969 (PLAN 25b-4, 28i-3b): three hard-edged poster shapes apart on
     the glass, so the bass and snare work separate shapes rather than one
     middle stain. Left, a milk shape on the bass whose bottle the lead's note

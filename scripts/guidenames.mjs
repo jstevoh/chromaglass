@@ -126,9 +126,9 @@ function drawnPrefix(step, drawn) {
   Paths into other programs' settings, which the guide gives on purpose
   (macOS's System Settings → Displays for the projector, Chrome's Settings →
   System for graphics acceleration): not ours to walk. Told by the program
-  named just before the path.
+  named just before the path. Edge Lamps is a dial of ours and no browser.
 */
-const OTHER_APPS = /\b(System|Chrome|Edge|Safari|Firefox|macOS|iOS|iPadOS|Windows)\b[^.\n]{0,12}$/;
+const OTHER_APPS = /\b(System|Chrome|Edge(?! Lamps)|Safari|Firefox|macOS|iOS|iPadOS|Windows)\b[^.\n]{0,12}$/;
 const skipped = [];
 /** Rows of the settings rail that are not a group: Feedback, under the groups (FeedbackPane.tsx, PLAN 39a). */
 const RAIL_ROWS = ['Feedback'];
