@@ -156,3 +156,49 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   71.4), where the kick's and the bass's hand give the gap wholly back. The lab's replay stops laying; it does
   not run the app's own lift. Whether the app's glass comes back as slowly after a hand lifts is
   `npm run heldpress`'s question; read it there before calling it a fault.
+- **59-19j** — **Shipped** 2026-12-25, #2467 (`docs/plan/log/2026-12/25-59-19j-appfilm-flicker.md`). (S, open): `npm run appfilm` judges a film by one frame at 70%, so a film that alternates passes. Read
+  a run of frames in every film (the next frame against the ones after, as `npm run videoloop` does) and call a
+  picture that comes back a bad film.
+  - 2026-12-25, #2467: the gate has not yet judged a real take. The next `npm run appfilm` on the MacBook Pro   does that by itself; a look that strobes on purpose would fail it, and none has been filmed yet.
+
+- **59-47** — **Shipped** 2026-12-25, #2467 (`docs/plan/log/2026-12/25-59-47-lace-mandala-middle.md`). (S, open): Lace Mandala lost clearly twice in round five, to Iron Mandala ("B reacts to
+  the music better") and in the gallery to Scan Relief ("kinda boring and not reactive to the
+  music"). Give it what Iron Mandala does to the song, or leave the kind to Iron Mandala.
+  - 2026-12-24, #2124: Lace Mandala ("not reactive to the music") does not get its answer from this; it is   as it was.
+  - 2026-12-24, #2332: Lace Mandala ("not reactive to the music") does not get its answer from this; it is   as it was.
+  - 2026-12-25, #2332: why Lace Mandala does not answer the song, read off the look as laid. Every hand the music has   on it acts in Saffron Lace's soap pool (the kick's palm, `area` 1), which lies left of the dish's middle, at   about 190° from the mirror's axis. An eight-way mirror shows one 22.5° slice of the dish, starting on the   right over the lavender wash, and the rig turns once in 167 s: the slice reaches the soap pool about 75 s   in. Both of the round's films are that lavender star for their whole 20 s, with the music pressing a place   the mirror is not looking at (reelreader's `hits` read of the round's film: faint, 0.03% of the light). Iron   Mandala answers because Ferro Paint's magnet and press are at the dish's middle, which every slice holds.   Eight ways were filmed in the Mac app to the round's steady song (33 hits; `npm run beatlock`, the picture   carried after a hit over before, and reelreader's read of the picture on the sound's hits): as it is 1.12x   and faint (0.04% of the light), the round's own film 1.13x; the soap pool on the mirror's axis 1.28x at its   own width and 1.88x at a reach of 0.15 (72% of it a slide, strong, 0.47%); a palm at the middle with the dish   as it is 2.11x (strong, 0.88%) but soft in the middle after 14 s; soap dropped at the middle on the kick, Kick   Bloom back at 0.3, or the house look's pours all grow a dark green blob at the middle. The owner picked the   pool on the axis at the wider reach (2026-12-25). It is not written here: laid that way the soap pool   overlaps the lavender wash and the coral (`npm run plate` is red: 0.21 apart where 1.2 times the radii is   0.37), which the trial build did not run. The pools are moved apart and filmed once more before the look   changes, in its own PR.
+  - 2026-12-24, #2467: Lace Mandala ("not reactive to the music") does not get its answer from this; it is   as it was.
+  - 2026-12-25, #2467: why Lace Mandala does not answer the song, read off the look as laid. Every hand the music has   on it acts in Saffron Lace's soap pool (the kick's palm, `area` 1), which lies left of the dish's middle, at   about 190° from the mirror's axis. An eight-way mirror shows one 22.5° slice of the dish, starting on the   right over the lavender wash, and the rig turns once in 167 s: the slice reaches the soap pool about 75 s   in. Both of the round's films are that lavender star for their whole 20 s, with the music pressing a place   the mirror is not looking at (reelreader's `hits` read of the round's film: faint, 0.03% of the light). Iron   Mandala answers because Ferro Paint's magnet and press are at the dish's middle, which every slice holds.   Eight ways were filmed in the Mac app to the round's steady song (33 hits; `npm run beatlock`, the picture   carried after a hit over before, and reelreader's read of the picture on the sound's hits): as it is 1.12x   and faint (0.04% of the light), the round's own film 1.13x; the soap pool on the mirror's axis 1.28x at its   own width and 1.88x at a reach of 0.15 (72% of it a slide, strong, 0.47%); a palm at the middle with the dish   as it is 2.11x (strong, 0.88%) but soft in the middle after 14 s; soap dropped at the middle on the kick, Kick   Bloom back at 0.3, or the house look's pours all grow a dark green blob at the middle. The owner picked the   pool on the axis at the wider reach (2026-12-25). It is not written here: laid that way the soap pool   overlaps the lavender wash and the coral (`npm run plate` is red: 0.21 apart where 1.2 times the radii is   0.37), which the trial build did not run. The pools are moved apart and filmed once more before the look   changes, in its own PR.
+  - 2026-12-26, #2467: on round five's take, before the fixes since, Lace Mandala answers a steady beat after 29 of   40 hits but with 0.03% of its light, where Iron Mandala, which the owner said reacts better, moves   1.6%. A new take to the same song has to beat that.
+
+- **59-45** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-59-45-appfilm-light-frames.md`). (S, open): `npm run appfilm` calls a film black from one frame at 70% of it. Fractal Dream,
+  a dark look that works, failed there (brightest 38, the bar 40). Judge several frames of the film.
+  - 2026-12-26, #2467: no real Fractal Dream take has been judged by the new gate yet; the next `npm run appfilm` run does it.
+
+- **59-57s** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-59-57s-kick-dose-spot.md`). (S, shipped here). Every kick's dose of clear liquid lands on one spot at the middle of the
+  hand's reach.
+
+- **59-60** — **Shipped** 2026-12-26, #2370 (`docs/plan/log/2026-12/26-59-60-spiral-galaxy.md`). (M, open): Galaxy made again, so it reads as a galaxy and answers the kick and the clap.
+
+- **59-57k** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-lava-pop-kick-jump.md`). The frame after each kick in Lava Pop jumps, at every step of Closest Viewers. Median change
+  from the frame before, in percent, over 31 kicks, from one frame before the kick to three after:
+  Far 2.48, 3.35, **6.15**, 3.79, 3.18; Middle 0.59, 0.92, **2.04**, 1.23, 0.95; Close 0.23, 0.40, **0.93**,
+  0.62, 0.40. So Close makes it 6.6 times smaller but does not remove it: it still stands 1.5 to 2.3 times
+  above the frames beside it. The pools are pushed outward whole by 2 to 3 pixels. Nine more takes, each
+  with one thing off, found the cause: the kick's own press cord (`kickHit > areaPress`, `kickSqueeze` in
+  `src/lib/musicCords.ts`). With Beat Squeeze at 0 the jump is 2.82; with the kick's pours pulled as well it
+  is still 2.47; with the kick's press pulled instead it is 0.45, level with its neighbours. The cord's palm
+  comes down in 0.02 s, which at 60 frames a second puts 83% of the whole stroke in the first frame, and a
+  squeezed film flows out as fast as its gap closes, so the flow lands in that frame too. Suggested fix, not
+  made here: `PRESS_ATTACK_S` 0.02 to 0.05, which spreads the stroke over three equal frames (0.33 each, read
+  on the real gate) and is still inside what `npm run musiccords` pins. It moves seven looks, at Far as well,
+  and those looks were given this cord because it reads as more on the beat, so it wants a check that is red
+  first, a film before and after, and the beat lock of the seven looks read again. Start it after PR 2399,
+  which is in the same files. Not filmed: the kick's press pulled with Beat Squeeze left at its normal 1.
+  - 2026-12-26, #2467: read with `npx reelreader bubbles`, Lava Pop before this fix throws its bodies 1.8 to 2.0 times a second at 33 to 37% of the width a second; real clips 0 to 0.3 times. Its film should be read the same way.
+  - 2026-12-26, #2467: changed the press cord's attack on the same day. It does not touch this fault: the new   check is red on the old solver with that change in.
+  - 2026-12-26, #2467: filmed, and closed by this reading. The kick's frame went from 1.72 times its neighbours   to 1.27, better than the 1.35 estimated.
+
+- **59-57m** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-glass-wound-shut.md`). (shipped here). A white disc of bare glass opens in Lava Pop and never closes: the
+  kick's glass, pressed together with the bass's palm, wound the plate shut.
+  - 2026-12-26, #2467: confirmed on the film, as above.

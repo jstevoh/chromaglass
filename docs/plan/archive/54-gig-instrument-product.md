@@ -257,3 +257,94 @@ plate either side, the card's sound only while it is up, the track whole through
   Only the Ready list reads `midiChosenGone()`. Carry it on `MidiNow`.
 
 - **54r-6g** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-54r-6g-lib-readme-split.md`). (S, open) `src/lib/README.md` is 102,440 bytes on main, 40 over the 102,400 byte limit (two merges each fitted alone), so `npm run sizes` is red on any pull request that resizes it; this one was red at 102,791 and again at 103,083 as main moved under it. This PR leaves that file as main has it and puts the Ready list's two modules and their words in `src/lib/show/`, the first folder under `src/lib` with a README of its own, which `npm run readmes` already reads. Split `src/lib/README.md` as a pure move in a PR of its own, by its bold paragraphs, either into folders like this one or into files beside it that `scripts/readmedrift.mjs` learns to read.
+
+#### 54r-0c. The stand-by card played by the app itself (shipped 2026-11-29, asked by the owner the same day)
+
+- **54r-0c-2d** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-54r-0c-2d-setup-plate-bar.md`). (new, S): at 1280×800 the plate drops 36 px on Setup and is 36 px shorter than on
+  Perform (356,222 550×234 against 356,186 550×270), so it jumps when the tab is changed. By
+  reading, not by bisecting: the Stand by button (54r-0c-2) made Setup's plate bar one button too
+  wide for one row there, and it wraps. `npm run layout` is red on it, 107/108, on main as well as here, with the same numbers;
+  layout runs only in the nightly sweep, so that change's own checks could not say so.
+  - 2026-12-26, #2467: `npm run layout` could not run here because `reelreader` run `51915159728` held the Mac runner lock past 15 minutes. Confirm the `scripts/layoutDock.mjs:125` line passes at 1280×800 and 1440×900 (and check with Stand by pressed to `Back to show`, and with Blackout pressed to `Blacked out` at 1280×800).
+
+- **54r-0c-2e** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-54r-0c-2efg-standbypress.md`). (new, S): a second press of Stand By inside the moment the card takes to start asks for
+  it up again rather than down, because "up" is read once the card is playing.
+  Reproduced 12-26 on all three buttons (the pad, Load-in's bar, the Live Show panel), and the card
+  it leaves up is a frozen one (54r-0c-2f); a clip that failed to load once never plays again (54r-0c-2g).
+  All three are in `setStandby` (`src/lib/liveStandby.ts`) and the buttons' `!standby.on`, one fix.
+  "On" asked twice must stay on. Check: `npm run standbypress` (`--owed=pad,bar,panel,frozen,retry`).
+  - 2026-12-26, #2467: the phone's pill is covered by `npm run standbypress` too.
+  - 2026-12-26, #2467: reproduced, check written, `npm run standbypress -- --owed=pad,bar,panel,frozen,retry`.   One fix can take 2f and 2g with it. Not covered: the phone's own pill, which asks for on or off by   name from what it last heard.
+
+## 54i. The instrument: timing a performer can trust
+
+- **54i-2d-osc** — **Shipped** 2026-12-25, #2467 (`docs/plan/log/2026-12/25-54i-2d-remote-stamps.md`). (S, Claude, open) *An OSC or Art-Net setting is an unstamped patch.* Only hands
+  get the relay's `at`. OSC has a timetag (`oscHandAt`); Art-Net has none and can only be stamped
+  on its arrival at the relay.
+
+- **54n-2e** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-restore-count-report-picture-corded-dishes.md`). (S, open): the song memory goes in after the stores, and each of its writes swallows
+  its own failure (`musicDb.ts`), so a restore whose songs did not all arrive still says
+  "Restored". Read in the code, not seen happen. Count the songs that went in and say the number. Check: `npm run restoresongs`
+  (`--owed=refused,late,desk,prints`).
+
+- **54r-4f** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-54r-4f-gpuladder.md`). Two crashes of the GPU process close together make Chrome refuse the page an adapter for 120.2 s (measured 2026-12-25). The rebuild ladder's eight asks run for 121 s, so it is saved by 0.8 s; and if the first device was also short-lived the 1 s ask is already spent, the ladder ends at 120 s, and the show lands on the "GPU stopped" page just as the GPU is back (Try again works at once there). One more ask at the ladder's end would cover it, at the price of that page coming 30 s later when the GPU is really gone. Check: `npm run gpuladder` (`--owed=last`); a ninth ask passes it. `scripts/crash.mjs` section 6 spells out the waits (`2 4 8 16 30 30 30`), so the same change turns that line red until it is moved, with the change named under "Check changes".
+  - 2026-12-26, #2467: the price is the one the item named: with the GPU gone for good, "The GPU stopped" comes 30 s later than it did (151 s, was 121 s). `node scripts/crash.mjs` whole, on the page and with `--worker`, has not run on a Mac with this change; main's `tools` shard is the first to, and docs/plan/needs/55-20-crash-mac.md now names the new waits.
+  - 2026-12-26, #2478: already landed on `origin/main` while this branch was open (`RECOVERY_TRIES = 9`); `recoveryRemainingMs` picked up the 150 s ladder with no extra edit.
+  - 2026-12-26, #2467: check written, `npm run gpuladder -- --owed=last`. It asks for 5 s to spare, because 120.2 s is one   reading on one machine.
+
+- **54r-6c** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-ag-notes.md`). (S, open) the iPhone and iPad app's keep-awake reading is unknown to the page, so
+  Awake reads grey there. The bridge could report the idle timer's state.
+  - 2026-12-26, #2467: already shipped by #2363 (`9dcade6d6`, 16 h after #2196 filed it at `b879cc075`): `ios/App/App/ShowShell.swift:35-41` adds `ShowShellPlugin.keepAwake` (sets `UIApplication.shared.isIdleTimerDisabled = on` and resolves `["on": on]`), `src/lib/iosShell.ts:17,37-50` adds `isIosApp()` and `holdScreen(want, onHeld)`, and `src/hooks/useWakeLock.ts:62-68` sets `supported = isIosApp() || !!api()` and calls `holdScreen(want, setHeld)`, so `src/app/useDeskHandlers.ts:257-262` publishes `{ supported: true, held }` and `awakeLine` (`src/lib/show/showReady.ts:278-293`) reads `ok` or `warn` instead of grey (`unknown`). Note: `ShowShell.swift` resolves `["on": on]` rather than reading back `UIApplication.shared.isIdleTimerDisabled` and `iosShell.ts` ignores the resolved payload (`.then(() => true, () => false)`); real-device idle-timer testing waits on `docs/plan/needs/12-ctl-find-ipad.md`, and Android's wake lock is tracked separately as `12-ctl-android-awake`.
+
+- **54r-6h** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-54r-6h-remote-displays-offline.md`). (new, S): with the show's page closed the remote's header still says it is linked, and the
+  rest of the page keeps its last values. The relay's `displays` count is there to read; only the Ready
+  card reads it so far.
+  - 2026-12-26, #2467: check owed — `scripts/remotesongs.mjs` checks that `remote-ready` disappears when the display closes and returns when it reopens, but does not yet assert that `remote-link-banner` moves to `data-phase="offline"` / `"Offline"`, Draw sets `data-linked="false"` with `draw-picture` hidden, live/NDI/plateLost cards hide, and controls disable (nor the 2-displays-to-1 case).
+  - 2026-12-26, #2487: the check it owed is the same script: Offline said, Draw unlinked with no picture, and one of   two displays closing leaves the phone linked.
+
+- **54r-6i** — **Shipped** 2026-12-26, #2505 (`docs/plan/log/2026-12/26-54r-6i.md`). (new, S): when the remote is offline (`!connected`, whether the socket dropped or the last display closed), `MixerPanel`, `PhoneLookBuild`, `PhoneCutGels`, `PhoneSlitScan`, `PhoneVideoLoop`, `PhoneVideoSignal`, and `SongScore` on `RemoteSongs` do not receive a `disabled` prop, so their controls remain clickable while the rest of the remote is disabled.
+  - 2026-12-26, #2505: pre-existing unrelated failures observed while checking: `desk` `64/65` (`sound|mid|turbulenceScale|all on classic → pop-mandala`), `decks` `11/12` (`the Go wired false`), `mixer` `68/69` (shader blend level `0.002`).
+  - 2026-12-26, #2505: baseline `npm run phone` hit `TypeError: Cannot read properties of undefined (reading 'x')` at `scripts/phone.mjs:1427` once; after the edits `npm run phone` completed `515/515 passed`.
+  - 2026-12-26, #2505: full `npm run quick` (`306 to run here, 190 on the Mac only`) was not run locally because `AutomationLanes.tsx` marks every app check reachable; the targeted checks above and PR CI cover the changed paths.
+  - 2026-12-26, #2519: reviewed and merged as it stood. No code of the app's changes here.
+  - 2026-12-26, #2487: check written, `npm run offlineremote -- --owed=looks,mixer,hold,score`. Logo hold   (`src/components/phone/PhoneInkTitle.tsx`) has the same fault and is in it.
+
+- **54r-6k** — **Shipped** 2026-12-27, #2529 (`docs/plan/log/2026-12/27-54r-6k-song-named-before-the-band.md`). (S, new): a song named by hand while the room has been silent for five seconds is dropped within
+  about half a second, because naming it does not start the silence count again (`manualTag` and
+  `lastLoudMsRef` in `src/hooks/useMusicIntelligence.ts`). Somebody who names the first song before the band
+  starts loses it, and its score and lanes with it. Read in the code, and seen here as a score that never came
+  to the phone in 3 runs of 8 that named the song late, and left it at once in a fourth; not yet tried by hand on a show.
+  - 2026-12-27, #2529: the first sound over the silence floor starts the song, so a cough or a line check does too, and five   seconds of silence after it end the song. That is how a song already playing ended before; naming it again, or a   nudge on the score, puts it right.
+
+- **54r-1n-u** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-54r-1n-u-memory-in-use.md`). (S, open): `nativesoak`'s memory mark reads resident memory, and that can hide growth.
+  In this run the page's footprint rose 38% between the mark's own two windows (555 to 766 MB) while
+  the mark read +17% for everything together. Resident memory fell in all three processes at minute
+  120, probably macOS compressing it (a guess). The soak should print each process's footprint beside
+  the mark. Whether footprint is also judged, and at what bar, is the owner's call.
+  - 2026-12-26, #2467: now measured both ways. On the same files the mark read +17% and then +35%, while page   and GPU footprint together rose about 22% and then 8%: the mark passed the run that grew more and   failed the run that grew less. Proposed: judge footprint at the same 25%, and print resident memory   beside it. Both runs would pass, the first with little room. The app's own process was not sampled   for footprint, so the soak has to read that too. This changes what a red check measures, so it   waits for the owner's own answer; nothing in the check is changed here.
+
+- **54n-2i** — **Shipped** 2026-12-26, #2493 (`docs/plan/log/2026-12/26-songs-lost-are-said.md`). (S, open): the first start of the native app copies the old app's show over by the same
+  restore (`src/lib/handoverKit.ts`), and a song lost there is said only in the console, which nobody
+  playing a show reads. Say it on the screen, as a restore by hand does.
+  - 2026-12-26, #2484: check written, `npm run handovertold -- --owed=told,prints`. A box, or words that stay five   seconds after the page starts again, both pass.
+
+- **54r-6j** — **Shipped** 2026-12-26, #2519 (`docs/plan/log/2026-12/26-54r-6j-offline-remote-check.md`). (S, new): with two show pages up, closing one can take the song score off the phone's Songs
+  page though the song still plays on the other. Seen in 2 runs of 5 in software, not traced.
+
+- **54n-2g** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-restore-count-report-picture-corded-dishes.md`). (S, gap): on the phone a restore that lost songs restarts the page 0.7 s after its words, too
+  short to read a count. Once 54n-2e says the number, a restore that is short should wait to be read.
+  - 2026-12-26, #2484: already fixed and held by `npm run restoresongs` ("the phone holds the page on a short   restore until it is read"). It can be marked done.
+
+- **54n-2h** — **Shipped** 2026-12-26, #2493 (`docs/plan/log/2026-12/26-songs-lost-are-said.md`). (S, bug): a backup made while the song memory refuses to be read holds no songs and says
+  nothing. `getAllSongMaps` and `getAllFingerprints` answer a failure with an empty list, so the backup's
+  own catch never runs. Read in the code, not seen happen.
+  - 2026-12-26, #2484: check written, `npm run backupsongs -- --owed=phone,desk`. `getAll…` in `musicDb.ts` must go   on answering an empty list to its other callers.
+
+- **54r-0c-2f** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-54r-0c-2efg-standbypress.md`). (S): "on" asked twice while the card is starting (a phone that repeats itself, the
+  engine's recovery after a press) leaves the card up with its clip paused: a still on the wall and no
+  music on the stream. Check: `npm run standbypress` (`frozen`). [S]
+
+- **54r-0c-2g** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-54r-0c-2efg-standbypress.md`). (S): a stand-by clip that failed to load once never plays again until the page is
+  reloaded, whatever is pressed: the kept video element refuses every play until it is told to load
+  again. Check: `npm run standbypress` (`retry`). [S]
+  - 2026-12-26, #2467: fixed in both places that keep a video element, the desk's and the wall's.

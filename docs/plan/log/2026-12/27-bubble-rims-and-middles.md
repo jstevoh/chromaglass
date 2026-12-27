@@ -63,16 +63,13 @@ pass that lands the light costs 0.09 ms more. Oil & Water does not visibly chang
   shortcut as the shader, so the two agreed with each other and not with a lens; both are out of it.
 
 ## Found
-- **38h-16di** (S, open): the landing bends every ray at a bubble's middle plane. A flat bubble has two faces, and the lamp has a
+- **38h-16dm** (S, open): the landing bends every ray at a bubble's middle plane. A flat bubble has two faces, and the lamp has a
   millimeter further to spread from the far one, so one about 3 mm wide keeps 0.96 of the lamp in its very middle where the
   trace has 0.78. `bubbledyes` holds that size to 0.2 and the others to 0.1; the fix brings it to 0.1 too.
-- **38h-16dj** (S, open): the light the outer wall mirrors back in is no longer given the bulb's own share for a ball, because the
+- **38h-16dn** (S, open): the light the outer wall mirrors back in is no longer given the bulb's own share for a ball, because the
   landing now carries it, and with it go the 2 to 3% of a ball's bulb light that really is mirrored (`mirrorPass` in
   `src/gpu/wgsl/bubbleOptics.ts`).
-
-- **38h-16dk** (S, shipped by #2546): `npm run bubbleround`'s bead control read 30 and asks for more than 30 once Classic's Oil Beads
-  went from 0.08 to 0.07 (#2526). It now states the 0.08 it was set on.
-- **38h-16dl** (S, check): `npm run bubblenotch` has two red lines, and had them before this change (built at b6d9f8d: the rim's
+- **38h-16dp** (S, check): `npm run bubblenotch` has two red lines, and had them before this change (built at b6d9f8d: the rim's
   darkest, facing away, 57 where it may be 40; here 47). It draws Classic without naming Bubble Glow and Bubble Tint, so it took the
   0.5 and 0.7 that #2419 made the default; with both named at 0 the same rim reads 7. The nine checks that state both dials don't
   include this one. Its other red line, the spikes its control should draw (0, more than 4 wanted), was not read with the dials at 0.
