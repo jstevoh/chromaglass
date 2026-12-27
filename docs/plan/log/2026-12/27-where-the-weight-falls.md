@@ -35,6 +35,7 @@ Found on the way and fixed here: a kick after a gap was called the end of a fill
 
 ## Found
 
+- **57-33** (M): the plate knows neither the time signature nor where a style's weight falls (the owner, 2026-12-26). Bars of three are counted in four, and the biggest press goes to the one in a reggae song that leaves it empty.
 - **57-34** (M, open): **the looks do not use it yet.** Accent the One is 0 in all but one built-in look, so most of them still press on every kick alike. Give the looks that press on the kick some of it, film before and after, and let a hand play the "and" (a reggae guitar's chop is as much the style as its kick).
 - **57-35** (S, open): sound learn's "Each bar" (`src/lib/soundLearn.ts`, the `bar` source) still fires on every fourth beat of the clock, whichever beat that is. The grid's place and its three or four are there to use.
 - **57-36** (M, open): a song in three played by a drummer alone is mostly counted from the wrong beat (five takes, 65 % of their beats, two beats off), and bars of five and seven are not counted at all. `scripts/rhythmstyles.mjs` has room for more styles: 5/4, 7/8, samba, dembow, drum and bass, and a six-eight slower than 70 a dotted beat.
