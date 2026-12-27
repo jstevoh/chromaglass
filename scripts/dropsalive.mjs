@@ -105,8 +105,8 @@ const most = (r) => Math.max(...r.rows.map((x) => x.specks + x.holes));
 // Each look's plate as laid (bodies, so a count that found nothing cannot pass), its specks at any reading and the share of
 // its drops still drops at the end. Drops only join, so more of them than were laid is a break into pieces too big to be
 // specks, asked at every reading; and the plate has to have moved and kept its oil, or whole drops say nothing.
-// Set from Metal, with the share and with the control's whole step: specks at most 0 and 11 (Splodascope), 6 and 253 (Classic,
-// whose six are at five seconds); drops at least 91% and 97%, 74% and 54%; fastest face 3.5 and 19.5, 8.0 and 36.0 cells a step. Splodascope has
+// Set from Metal, with the share and with the control's whole step: specks at most 3 and 11 (Splodascope), 6 and 253 (Classic,
+// whose six are at five seconds); drops at least 94% and 97%, 76% and 54%; fastest face 8.6 and 19.5, 7.6 and 36.0 cells a step. Splodascope has
 // only begun to break at ten seconds, so the face, which runs away first, is asked beside the specks it goes on to make.
 const BARS = { splodascope: { laid: 30, specks: 5, left: 0.8, face: 12 }, classic: { laid: 150, specks: 12, left: 0.64, face: 12 } };
 const read = (r, bar) => {

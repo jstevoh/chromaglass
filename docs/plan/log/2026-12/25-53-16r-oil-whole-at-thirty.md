@@ -12,7 +12,7 @@ edge wave's g·(3λΔt + 2) is under 4. Every step is spread along the edge at s
 
 **What changed (`src/gpu/wgsl/fluid/capFace.ts`, `stepGain`).** Each edge cell answers a step by the share of it
 that the step can hold: 1, or 3 over its worst wave, worked out once a step for each law (`capWorstWave`). Where the pull settles is the same whatever the share, so a drop at
-rest is what it was; a stiff edge gets there over a few steps and not one. At sixty and faster the share is 1 and nothing changes.
+rest is what it was; a stiff edge gets there over a few steps and not one. At sixty and faster the share is 1, so nothing changes there but the last bit of rounding.
 This is the damping an implicit step would give those waves, taken a cell at a time and not solved for the
 plate (53-16u).
 
@@ -21,11 +21,11 @@ plate (53-16u).
 | look, steps a second | drops, start to end | specks at the end | fastest face, cells a step |
 |---|---|---|---|
 | Classic, 30, before | 168 → 20 | 267 | 40.0 |
-| Classic, 30, after | 168 → 103 | being read | 7.6 |
+| Classic, 30, after | 168 → 105 | 3 | 7.6 |
 | Splodascope, 30, before | 35 → 2 | 308 | 25.9 |
-| Splodascope, 30, after | 35 → 30 | being read | 12.2 |
-| Classic, 60, before and after | 168 → 103 both | 1 at most after | 4.8, 4.8 |
-| Splodascope, 60, before and after | 35 → 29, 35 → 31 | 13, 3 | 7.4, 3.7 |
+| Splodascope, 30, after | 35 → 31 | 9 | 15.1 |
+| Classic, 60, before and after | 168 → 103 both | 1 after | 4.8, 5.9 |
+| Splodascope, 60, before and after | 35 → 29, 35 → 33 | 13, 6 | 7.4, 6.6 |
 
 **Tried and left out.** Putting back alone at thirty: the film push (still 35 → 3), the edges' vote (35 → 1), Film Hold
 off (35 → 2); none is the cause. Spreading a thirty at its own width calms part of it and merges the drops
