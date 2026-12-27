@@ -116,13 +116,21 @@ fn edgeDrop(p: vec2f, inward: vec2f, r: f32, R: f32, rho: f32, spx: f32) -> vec3
   return sum * 0.25;
 }
 
-/* Which way the liquid's optical path climbs at uv: the path itself is in the derive pass's w. */
+/*
+  Which way the liquid's optical path climbs at uv: the path is in the derive
+  pass's w, a cell at a time. Two rings of eight taps, the reach of that pass's
+  own slope (derive.ts): the pass keeps how steep a rim is and not which way it
+  faces, and a difference across a cell and a half read the solver's 8-bit oil
+  a step at a time, so a round rim's lit side ended in cell-sized patches.
+*/
 fn edgeClimb(uv: vec2f) -> vec2f {
-  let e = 1.5 / U.logicalGrid;
-  let a = vec2f(e, 0.0); let b = vec2f(0.0, e);
-  let g = vec2f(
-    bicubicSigned(derived0, uv + a).w - bicubicSigned(derived0, uv - a).w,
-    bicubicSigned(derived0, uv + b).w - bicubicSigned(derived0, uv - b).w);
+  let cell = 1.0 / U.logicalGrid;
+  var g = vec2f(0.0);
+  for (var k = 0; k < 8; k++) {
+    let a = 0.7853982 * f32(k);
+    let d = vec2f(cos(a), sin(a));
+    g += d * (tex2(derived0, uv + d * (1.2 * cell)).w + tex2(derived0, uv + d * (2.4 * cell)).w);
+  }
   let m = dot(g, g);
   return select(vec2f(0.0), g * inverseSqrt(max(m, 1e-20)), m > 1e-14);
 }
