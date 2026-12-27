@@ -469,6 +469,25 @@ export const CAP_LIMIT = 3;
   knowing whose n will read them, and the pass along y puts the three together
   for its own. It is the exact two-way sum, in the same two passes.
 
+  But not on a drop smaller than the spread itself. The bound is a straight
+  edge's, and on a small ring it was kept by the very thing this takes away:
+  the far side, turned the other way, was heard and calmed the near one. With
+  it unheard, a wave m round a drop of radius r is spread as its neighbours
+  m − 1 and m + 1 partly are, and m = 1 is barely spread at all, so the drop's
+  own oval (m = 2) keeps a pull the step cannot take: in the deepest glass of
+  1024², where the widest Gaussian is 11 cells, g·(3λΔt + 2) is 7.5 at r 4 and
+  5.1 at r 6 where the step's own bound is 4 (1.7 and 1.7 with every edge
+  heard). It was seen before it was worked out. At 1024²'s tension on 256²,
+  where every drop is four times as small, 16 steps of 36 asked for more than
+  the carry can take (`npm run capdome`; none before). So a source's facing
+  counts less as the edge it is heard at bends tighter than the spread: whole
+  up to a widest width of one radius, gone at one and a half (CAP_TIGHT, on the
+  pull laid there last step). Such a drop is one short edge to this spread, as
+  it always was, and 1 step of 36 asks for too much. The most any drop comes to
+  is 3.1 (`npm run capbound` 11). What is given up: a held drop of water
+  that small still hears the wall's other side, r 8 cells and under at 1024²,
+  2.5 at 384².
+
   A cell with no edge of its own has no n and takes every source whole, as
   before. A slowed law's edges are left as they were: a thread is narrower
   than its spread by nature, its two sides bow the same way, and pinch is
@@ -498,6 +517,8 @@ export const CAP_LIMIT = 3;
 export const CAP_WIDTHS = [1, 1 / 1.9, 1 / 1.9 ** 2, 1 / 1.9 ** 3];
 /** And its share of the pull, as its width cubed (the account above): they add to one. */
 export const CAP_SHARES = (() => { const c = CAP_WIDTHS.map((w) => w ** 3), all = c.reduce((a, b) => a + b, 0); return c.map((v) => v / all); })();
+/** The widest Gaussian's width over an edge's own radius, from which that edge begins to hear the ones facing away, and where it hears them whole (the account above). */
+export const CAP_TIGHT = [1, 1.5];
 /** How many of its own widths each Gaussian is read to, inside the loop's end (the widest edge there is reads just under it). */
 const CAP_CUT = '4.0';
 /** The least width a Gaussian is read at, in cells: under it only the cell itself counts. */
@@ -967,7 +988,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let slow = abs(here.w - ${KIND_SLOW}) < 0.01;
   let none = abs(here.w - ${KIND_NONE}) < 0.01;
   let g = grad(p, n);
-  let way = select(g / max(length(g), 1e-9), vec2f(0.0), none);
+  // The pull laid here last step, over σ, is this edge's 1/r: how far the widest Gaussian reaches round it (CAP_TIGHT).
+  let tight = abs(select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5)) / max(A.a.x, 1e-20) * A.a.w;
+  let way = select(g / max(length(g), 1e-9), vec2f(0.0), none) * (1.0 - smoothstep(${CAP_TIGHT[0].toFixed(1)}, ${CAP_TIGHT[1].toFixed(1)}, tight));
   var t = vec2f(0.0);
   if (!slow) { t += alongY(false, p, max(A.a.w, 0.05), n, here.w, way); }
   if (slow || none) { t += alongY(true, p, max(A.b.y, 0.05), n, here.w, way); }
