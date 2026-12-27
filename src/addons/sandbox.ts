@@ -60,6 +60,10 @@ export type SandboxOptions = {
 const PRELUDE = `(function (post, seed, dials) {
   'use strict';
   const parse = JSON.parse, write = JSON.stringify, assign = Object.assign, imul = Math.imul, G = globalThis;
+  // Taken before the script runs, so that reading a failure uses the language as it was, not as the
+  // script left it. rapply is called as a plain function, never as a method, so a script that later
+  // rewrites Reflect.apply or Function.prototype.call cannot reach the call that truncates the text.
+  const rapply = Reflect.apply, slc = String.prototype.slice;
   let a = seed >>> 0, n = 0;
   Object.defineProperty(Math, 'random', { configurable: true, writable: true, enumerable: false, value: function random() {
     a = (a + 0x6D2B79F5) | 0;
@@ -82,6 +86,16 @@ const PRELUDE = `(function (post, seed, dials) {
     beat: (s) => { if (typeof beat === 'function') beat(parse(s)); },
     answer: (s) => { if (typeof answer === 'function') answer(parse(s)); },
     any: () => typeof tick === 'function' || typeof beat === 'function',
+    /*
+      What a failure was, read in here where the language is still the language's. An error's name and
+      message are the script's to write, and may be getters that run again, so each is cut to two
+      hundred letters with the slice we took first. The host then copies out at most that, never the
+      megabytes a replaced String.prototype.slice would have returned for it to truncate too late.
+    */
+    fault: (e) => {
+      const one = (v) => { try { return typeof v === 'string' ? rapply(slc, v, [0, 200]) : ''; } catch (x) { return ''; } };
+      return [e == null ? '' : one(e.name), e == null ? '' : one(e.message), typeof e === 'string' ? rapply(slc, e, [0, 200]) : ''];
+    },
   };
 })`;
 
@@ -128,21 +142,22 @@ export async function createSandbox({ engine, seed, dials = {}, now = () => perf
 
   let entries: Record<Entry, QuickJSHandle> | null = null;
   let source: QuickJSHandle | null = null;
+  // The prelude's reader of a failure, held so that it is not built afresh from the script's own
+  // (by then rewritten) prototypes each time (see PRELUDE's `fault`).
+  let fault: QuickJSHandle | null = null;
 
   /** What a failure was, without trusting what it says it is: an error's own `name` and `message` are the script's to write. */
   const read = (error: QuickJSHandle): { reason: AddonEnd; detail: string } => {
     if (now() > deadline) return { reason: ended?.reason ?? 'slow', detail: '' };
     // Reading it can run the script again (a getter), so it is under a deadline too.
     deadline = now() + TICK_MS;
-    const text = (key: string) => {
-      const got = vm.unwrapResult(vm.evalCode(`(function(e){try{const v=e&&e[${JSON.stringify(key)}];return typeof v==='string'?v.slice(0,200):''}catch{return ''}})`))
-        .consume((f) => vm.callFunction(f, vm.undefined, error));
-      if (got.error) { got.error.dispose(); return ''; }
-      return got.value.consume((v) => vm.getString(v));
-    };
-    const name = text('name'), message = text('message');
+    let name = '', message = '', plain = '';
+    // `fault` cuts each field to two hundred letters in there, so what crosses back is small whatever
+    // the script made of it: never the eight megabytes a thrown string or a replaced slice could hold.
+    const got = fault ? vm.callFunction(fault, vm.undefined, error) : null;
+    if (!got || got.error) got?.error.dispose();
+    else got.value.consume((arr) => { [name, message, plain] = [0, 1, 2].map((i) => vm.getProp(arr, i).consume((h) => vm.getString(h))); });
     if (name === 'InternalError' && message === 'out of memory') return { reason: 'memory', detail: '' };
-    const plain = vm.typeof(error) === 'string' ? vm.getString(error).slice(0, 200) : '';
     return { reason: 'failing', detail: [name, message].filter(Boolean).join(': ') || plain || 'an error with nothing in it' };
   };
 
@@ -216,6 +231,7 @@ export async function createSandbox({ engine, seed, dials = {}, now = () => perf
         const args = [post, vm.newNumber(seed >>> 0), vm.newString(JSON.stringify(dials))];
         const made = vm.unwrapResult(vm.unwrapResult(vm.evalCode(PRELUDE, 'addon-prelude.js')).consume((f) => vm.callFunction(f, vm.undefined, ...args)));
         entries = Object.fromEntries(ENTRIES.map((k) => [k, vm.getProp(made, k)])) as Record<Entry, QuickJSHandle>;
+        fault = vm.getProp(made, 'fault');
         source = made;
       } catch (err) { end('engine', err instanceof Error ? err.message : ''); return { out: [], end: ended }; }
       const said = turn(START_MS, true, () => vm.evalCode(text, 'addon.js', { type: 'global' }));
@@ -241,7 +257,7 @@ export async function createSandbox({ engine, seed, dials = {}, now = () => perf
     dispose() {
       if (ended && ended.reason !== 'off') return;
       end('off');
-      try { for (const h of Object.values(entries ?? {})) h.dispose(); source?.dispose(); post.dispose(); vm.dispose(); runtime.dispose(); } catch { /* the memory goes with this object either way */ }
+      try { for (const h of Object.values(entries ?? {})) h.dispose(); fault?.dispose(); source?.dispose(); post.dispose(); vm.dispose(); runtime.dispose(); } catch { /* the memory goes with this object either way */ }
     },
   };
 }
