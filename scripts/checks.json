@@ -322,6 +322,19 @@
       ]
     },
     {
+      "name": "A hand that rolls the clock glass moves the liquid for good",
+      "shard": "logic",
+      "run": "npm run glassroll",
+      "why": [
+        "PLAN 38w-36: Lava Pop's kick pressed the whole glass straight down and up,",
+        "which in a film with no inertia undoes itself and reads as a zoom. The app's",
+        "own glass in a flow model of its own: straight, the liquid goes back where it",
+        "was; rolled (Glass Roll), its own motion is three times that or more and under",
+        "two fifths of what moves is the whole picture; at 0 the press is the old one",
+        "bit for bit, and the glass comes all the way up when the kicks stop."
+      ]
+    },
+    {
       "name": "The kick's palm comes down over three frames, not one",
       "shard": "logic",
       "run": "npm run kickpalm",
@@ -1969,7 +1982,7 @@
     {
       "name": "A stranger's MIDI map, lens file and backup have an end",
       "shard": "logic",
-      "run": "npm run strangerrest -- --owed=doors,counts,text,targets,lens,backup",
+      "run": "npm run strangerrest",
       "why": [
         "PLAN 61b-6 (scripts/strangerrest.mjs): the three files strangerfile does not open. A",
         "size asked before the file is read (doors), how many controls and how deep (counts),",
@@ -10561,6 +10574,21 @@
         "should keep is traced through the lens (scripts/bubbletrace.mjs, shared with bubblespecks):",
         "0.38 at 0.4 mm and 0.18 at 0.6, and the plate must keep four fifths of that, the owner's",
         "choice of 2026-12-26 (0.45 and 0.21 now). About 60 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "A bubble's film counts a thin thread of dye beside it by its width, not by luck",
+      "shard": "lab53",
+      "run": "npm run bubblering",
+      "minutes": 3,
+      "timeout": 12,
+      "why": [
+        "PLAN 38h-16cf (scripts/bubblering.mjs). The film a wide bubble leaves took its color from twelve",
+        "points round the bubble, so a thread of dye or a clear gap 1.5 mm wide was missed by all of them",
+        "or counted five times over: up to 0.54 of natural-log density off. The plate now walks the whole",
+        "ring once a bubble. Bubbles of 10 and 5 mm with a thread or a gap beside them, at angles across the",
+        "space between two of the old points: the film must be what Poisson's integral of the ring in the",
+        "same picture asks, near it, in the middle and across from it (bar 0.03). About 90 s on SwiftShader, 200 s beside two others."
       ]
     },
     {

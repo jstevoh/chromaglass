@@ -136,7 +136,7 @@ const VEC4 = 16;
  * bubbles' own list instead. That list is the discs and rims, two vec4s a
  * bubble, then every bubble's neighbours, then its stretch, and its readers
  * find the last two from the list's length. So the joined list is laid out as a longer one: the
- * real discs first, the light where the discs of bubbles nobody has would be,
+ * real discs and their rings of dye (wgsl/filmRing.ts) first, the light where the discs of bubbles nobody has would be,
  * and the neighbours and stretches where that longer list keeps them. Its readers need no
  * change, and the light's side comes back out of the length
  * (wgsl/plate/bubbleLit.ts).

@@ -98,6 +98,7 @@ const SECTION_OF: Record<string, string> = {
   vortexRings: 'tilt', vortexEdge: 'tilt', vortexSpeed: 'tilt', vortexAngle: 'tilt', vortexLight: 'tilt', vortexHold: 'tilt', vortexHueA: 'tilt', vortexHueB: 'tilt',
   plateTiltY: 'tilt',
   beatSqueeze: 'show',
+  glassRoll: 'show',
   kickBloom: 'show',
   melodyWalk: 'show',
   beatAccent: 'show',

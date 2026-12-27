@@ -260,10 +260,10 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         to 34 (PLAN 38h-16cw, npm run bubbledyes). A ball has no hole to
         clear: its column is stood back up before it is read.
       */
-      let ringFar = R * 1.5 + 0.004;
       let ringNear = R + 0.25 * abs(U.bubbleThrow) * ${(BULB_SPREAD / DISH_METRES).toFixed(6)};
-      let ringOut = select(ringFar, mix(ringNear, ringFar, toRim), landedHere > 0.0 && ballSide);
-      let ringAt = min(rB / select(rimB * 1.5 + 0.004, ringOut, landedHere > 0.0 && ballSide), 0.95);
+      let nearer = landedHere > 0.0 && ballSide;
+      let ringOut = select(ringOutOf(R), mix(ringNear, ringOutOf(R), toRim), nearer);
+      let ringAt = min(rB / select(ringOutOf(rimB), ringOut, nearer), 0.95);
       /*
         Outward layer-light trace along outB (PLAN 38h-16o): seven more turns
         of this same loop (keeping decodeFluid at one call site) walk out from
@@ -305,11 +305,18 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         asked. bubbletint did not see it while the band it compares with was
         a copy of paler liquid further out; read in place, the film was off
         by 0.056 of the light with six reads and is off by 0.029 with twelve.
+
+        Twelve were still points, and a thin thread of dye fell between them or
+        counted five times over (38h-16cf). The film now reads the whole ring,
+        walked once a bubble (wgsl/filmRing.ts), and these points are what is
+        left for the first frames of a show, before that pass is built, and for
+        steam, which no list laid.
       */
       let films = U.bubbleWet > 0.0 && rimB > 0.8 * rho;
+      let ringed = films && ringLaid(bub.listed - 1);
       // The bubble looks through this liquid on either ground: at Lamp Ground 0 the decode would hand back clear water (shared.ts, 38h-16r).
       wantThrough = true;
-      for (var ri = 0; ri < select(select(8, 15, traces), 21, films); ri++) {
+      for (var ri = 0; ri < select(select(8, 15, traces), 21, films && !ringed); ri++) {
         if ((ri == 7 && !ballSide) || (ri > 7 && ri < 15 && !traces)) { continue; }
         let ang = (f32(ri) + select(0.0, 0.5, ri > 14)) * 1.0471976 + id * 6.2831853;
         let traceAt = clamp(centreB + outB * max(rimB + (f32(ri - 8) + 0.5) * stepUv, holeB), vec2f(0.0), vec2f(1.0));
@@ -342,8 +349,20 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         }
       }
       wantThrough = false;
+      /*
+        The walked ring stands where the film's does. The light round a ball
+        just short of both glasses still comes from the nearer reads above,
+        and hands over to the walked ring as the ball reaches the glass, so a
+        growing bubble's color does not jump when its film begins (38h-16cw).
+      */
+      var filmLog = rimLog / rimShare;
+      var roundLog = filmLog;
+      if (ringed) {
+        filmLog = ringThroughLog(bub.listed - 1, min(rB / ringOutOf(rimB), 0.95), outB);
+        roundLog = mix(select(filmLog, roundLog, nearer), filmLog, toRim);
+      }
       rimCol /= 6.0;
-      let wetTint = wetFilm(rimLog / rimShare, rimB / max(rho, 1e-6));
+      let wetTint = wetFilm(filmLog, rimB / max(rho, 1e-6));
       let liqUse = mix(liqIn, liqB, toRim);
       let thrUse = mix(inThrough, liqThrough, toRim);
       let rimF = vec4f(rimCol, rimA / 6.0);
@@ -502,7 +521,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
           face. Nor did it cross the film the bubble left on the glass, so
           that comes off again.
         */
-        let roundB = lightOf(exp(rimLog / rimShare) / max(wetTint, vec3f(1e-3)));
+        let roundB = lightOf(exp(roundLog) / max(wetTint, vec3f(1e-3)));
         // The light a ball bent crossed the same liquid, though the ring is read so near the rim that this moves it by under a level (bubbledyes). A pancake's crossed its own wall's, which is the rim's on this line.
         landedThr = mix(max(exp(rimLog / rimShare), vec3f(1e-4)), thrUse, toRim);
         for (var k = 0; k < 8; k++) {
