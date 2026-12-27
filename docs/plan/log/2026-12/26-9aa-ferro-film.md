@@ -79,6 +79,10 @@ cells. Read between the cells, with the drop poured at four places inside one ce
 0.6 of a cell over those 180 steps (main: -0.1 to 0.1) while the count moves by 0 to 4 (main: -1 to 3). So the red
 is mostly the counting; the area does creep up half a cell more than on main, and levels by step 540.
 
+**Filmed.** Sixty seconds of each look with the band, on Metal in Chrome, one take each, before and after:
+brightness 0.21 to 0.22 (Ferro Paint) and 0.26 to 0.31 (Magnet Garden), near black 48% to 47% and 32% to 29%, frame
+on an edge 27% to 27% and 22% to 24%. The busy dark patches are about as ragged as before; this does not smooth them.
+
 ## Found
 
 - **9aa-9** (S, open, the owner's eyes): with the band playing Ferro Paint sits at half the brightness it has
