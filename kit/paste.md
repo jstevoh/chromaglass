@@ -438,6 +438,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`birefringence`|Birefringence|0 to 1|0.3|level|
 |`bloom`|Bloom|0 to 1|0.4|level|
 |`boundaryContrast`|Boundary Glow|0 to 1|0.45|level|
+|`brushwork`|Brushwork|0 to 1|0|level|
 |`bubbleDrift`|Bubble Drift|0 to 1|0|level|
 |`bubbleFizz`|Fizz|0 to 1|0|level|
 |`bubbleGlow`|Bubble Glow|0 to 1|0.5|level|
@@ -677,6 +678,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`shearThinning`|Shear Thinning|0 to 1|0|level|
 |`sideLight`|Side Light|0 to 1|0|level|
 |`sideLightAngle`|Side Angle|0 to 360|160|degrees|
+|`sideLightGel`|Side Gel|0 to 1|1|level|
 |`sideLightHue`|Side Colour|0 to 360|30|degrees|
 |`slitAt`|Slit Place|0 to 1|0.5|level|
 |`slitFlash`|Slit Flash|0 to 1|0|level|
@@ -752,3 +754,5 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`vorticityConfinement`|Swirl|0 to 2|0|level|
 |`waterGlass`|Water Glass|0 to 1|0|level|
 |`waxGlow`|Wax Glow|0 to 1|0|level|
+|`wind`|Wind|0 to 1|0|level|
+|`windFlutter`|Wind Flutter|0 to 1|0|level|

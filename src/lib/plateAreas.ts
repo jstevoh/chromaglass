@@ -235,6 +235,16 @@ export const PRESET_AREAS: Record<string, PlateArea[]> = {
     under a film that darkened them further.
   */
   // Galaxy (presetsSpiral.ts, PLAN 59-60): the core, and one place out on an arm. Both glycerine: soap tears the film and oil thickens it.
+  /*
+    Windblown: its strokes are its own seed's (OWN_SEED_AREAS, sim/paintLay.ts),
+    and these are where the music's hands reach the open paint between the
+    rooted clumps (sim/tufts.ts): the blue sweep, the peach one and the grass.
+  */
+  'windblown': [
+    { x: 0.47, y: 0.40, r: 0.08, liquid: 'glycerine', dye: 1, dyes: [1, 0], band: 'mid', fill: 0.2 },
+    { x: 0.58, y: 0.56, r: 0.08, liquid: 'glycerine', dye: 2, dyes: [2], band: 'treble', fill: 0.2 },
+    { x: 0.38, y: 0.60, r: 0.07, liquid: 'glycerine', dye: 3, dyes: [3, 6], band: 'bass', fill: 0.2 },
+  ],
   'spiral-galaxy': [
     { x: 0.5, y: 0.5, r: 0.08, liquid: 'glycerine', dye: 1, dyes: [1, 4], band: 'bass', fill: 0.3 },
     { x: 0.5, y: 0.73, r: 0.06, liquid: 'glycerine', dye: 3, dyes: [3], band: 'mid', fill: 0.12 },
@@ -291,7 +301,7 @@ PRESET_AREAS['lace-mandala'] = [
  * Bloom's bells, Milk Marbling's pale milk dish and food-colouring spots),
  * rather than as pools (layAreas).
  */
-export const OWN_SEED_AREAS: ReadonlySet<string> = new Set(['jellyfish-bloom', 'milk-marble', 'chemical-clock']);
+export const OWN_SEED_AREAS: ReadonlySet<string> = new Set(['jellyfish-bloom', 'milk-marble', 'chemical-clock', 'windblown']);
 
 // The registry of the built-in each saved look came from is lib/lookOrigin.ts (PLAN 59-53).
 export { registerSavedPresetOrigin };

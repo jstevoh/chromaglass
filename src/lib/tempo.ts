@@ -98,10 +98,13 @@ export interface TempoReading {
   seq: number;
   /**
    * That beat's place in the bar, 0 being the one, from a source that knows
-   * the bar (Link, whose session agrees on it in fours); absent otherwise.
-   * The bar grid takes it as the one (`BarGrid.tell`, PLAN 13.5-link-one).
+   * the bar (Link, whose session agrees on it in fours, and a DAW, which has a
+   * time signature); absent otherwise. The bar grid takes it as the one
+   * (`BarGrid.tell`, PLAN 13.5-link-one).
    */
   bar?: number;
+  /** How many beats that bar has, where the source says; four where it does not. */
+  barLen?: number;
 }
 
 /** The same range the beat clock works in: 60 to 200 bpm. */
@@ -354,7 +357,7 @@ export class TempoSource {
       if (whole !== d.whole) { d.whole = whole; this.seq++; }
       const barLen = d.barLen || 4;
       const bar = ((Math.round(whole + d.barOffset) % barLen) + barLen) % barLen;
-      return { period: clampPeriod(d.period), beatAt: d.origin + whole * d.period, source: 'daw', seq: this.seq, bar };
+      return { period: clampPeriod(d.period), beatAt: d.origin + whole * d.period, source: 'daw', seq: this.seq, bar, barLen };
     }
     if (!this.kind || this.period <= 0) return null;
     return { period: this.period, beatAt: this.beatAt, source: this.kind, seq: this.seq };

@@ -281,7 +281,7 @@ const NOT_THE_LOOK = new Set([
     or walk a lamp round the dish under nobody's hand, and leaving them out
     keeps the pool, and so Evolve's pace, as it was (PLAN 10-8d-3).
   */
-  'glitter', 'lensStop', 'sideLight', 'sideLightHue', 'sideLightAngle',
+  'glitter', 'lensStop', 'sideLight', 'sideLightHue', 'sideLightGel', 'sideLightAngle',
   /*
     The tank's side view (PLAN 47n) for the same reason: Tank is whether the
     picture is a tank at all, and its nozzle, feed and dye are the
