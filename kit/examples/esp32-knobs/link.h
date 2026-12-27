@@ -26,7 +26,13 @@ static const size_t kWordsBufSize = 160;
 static const int kMaxJsonDepth = 16;
 static const size_t kKnobCount = 4;
 static const size_t kMaxWindow = 16;
-static const double kDeadband = 0.002;
+// A turn smaller than this is taken for noise: an ESP32 reads a still knob a few
+// counts of 4095 apart, and further apart while its radio is sending.
+static const double kDeadband = 0.006;
+// This close to an end is the end. A smoothed reading creeps toward 0 or 1 and
+// need never land on it. Kept under the deadband, so a knob resting at its stop
+// does not flicker between the end and just short of it.
+static const double kEndSnap = 0.003;
 static const double kGlideSeconds = 0.5;
 
 struct KnobSpec {
@@ -269,6 +275,11 @@ struct Cursor {
     return true;
   }
 
+  bool atNumber() {
+    skipWs();
+    return p < end && (*p == '-' || (*p >= '0' && *p <= '9'));
+  }
+
   bool parseBool(bool* out) {
     skipWs();
     if (end - p >= 4 && std::memcmp(p, "true", 4) == 0) {
@@ -380,7 +391,7 @@ public:
   void setKnobBaseline(size_t index, double norm) {
     if (index >= kKnobCount || !std::isfinite(norm)) return;
     knobs_[index].hasBaseline = true;
-    knobs_[index].baseline = clamp01(norm);
+    knobs_[index].baseline = settle(norm);
     knobs_[index].current = knobs_[index].baseline;
   }
 
@@ -388,7 +399,7 @@ public:
   // packed together and paced within the show's dialsPerSecond window.
   void setKnob(size_t index, double norm, uint32_t nowMs) {
     if (index >= kKnobCount || !std::isfinite(norm)) return;
-    const double clamped = clamp01(norm);
+    const double clamped = settle(norm);
     KnobState& k = knobs_[index];
     k.current = clamped;
 
@@ -401,6 +412,7 @@ public:
     } else {
       k.dirty = true;
     }
+    if (k.refused) k.dirty = true;
     flushIfReady(nowMs);
   }
 
@@ -461,6 +473,7 @@ public:
     char words[kWordsBufSize] = {0};
     double retryMsVal = 0.0;
     double dpsVal = 0.0;
+    double idVal = 0.0;
     bool hasRetryMs = false;
     bool hasDps = false;
     bool ok = true;
@@ -471,7 +484,10 @@ public:
 
     char field[32];
     for (;;) {
-      if (!c.parseString(field, sizeof(field))) return;
+      // A name longer than this buffer is one this gadget does not know. It is cut
+      // short, never refused: refusing it would lose the whole message, and the
+      // link says to ignore a field you do not know, not the message it came in.
+      if (!c.parseDisplayString(field, sizeof(field))) return;
       if (!c.consume(':')) return;
 
       if (std::strcmp(field, "type") == 0) {
@@ -481,9 +497,9 @@ public:
       } else if (std::strcmp(field, "key") == 0) {
         if (!c.parseString(newKey, sizeof(newKey))) return;
       } else if (std::strcmp(field, "mode") == 0) {
-        if (!c.parseString(mode, sizeof(mode))) return;
+        if (!c.parseDisplayString(mode, sizeof(mode))) return;
       } else if (std::strcmp(field, "reason") == 0) {
-        if (!c.parseString(reason, sizeof(reason))) return;
+        if (!c.parseDisplayString(reason, sizeof(reason))) return;
       } else if (std::strcmp(field, "words") == 0) {
         if (!c.parseDisplayString(words, sizeof(words))) return;
       } else if (std::strcmp(field, "retryMs") == 0) {
@@ -492,6 +508,8 @@ public:
       } else if (std::strcmp(field, "dialsPerSecond") == 0) {
         if (!c.parseNumber(&dpsVal)) return;
         hasDps = true;
+      } else if (std::strcmp(field, "id") == 0 && c.atNumber()) {
+        if (!c.parseNumber(&idVal)) return;
       } else if (std::strcmp(field, "ok") == 0) {
         if (!c.parseBool(&ok)) return;
         hasOk = true;
@@ -536,6 +554,15 @@ public:
         if (std::strcmp(reason, "pace") == 0) {
           pacingBackoff_ = true;
           blockedUntilMs_ = nowMs + 1100u;
+          // The show never took that turn. A knob that has since come to rest
+          // would not be sent again by itself, so the dial would stay where it
+          // was: send it again, unless a later message already has.
+          for (size_t i = 0; i < kKnobCount; ++i) {
+            if (knobs_[i].hasSent && static_cast<double>(knobs_[i].sentId) == idVal) {
+              knobs_[i].refused = true;
+              knobs_[i].dirty = true;
+            }
+          }
         }
         if (cb_.onRefused) cb_.onRefused(cb_.user, reason, words);
       }
@@ -550,10 +577,19 @@ private:
     bool hasBaseline = false;
     bool hasSent = false;
     bool dirty = false;
+    bool refused = false;
+    uint32_t sentId = 0;
     double baseline = 0.0;
     double lastSent = 0.0;
     double current = 0.0;
   };
+
+  static double settle(double norm) {
+    const double v = clamp01(norm);
+    if (v <= kEndSnap) return 0.0;
+    if (v >= 1.0 - kEndSnap) return 1.0;
+    return v;
+  }
 
   bool hasDirty() const {
     for (size_t i = 0; i < kKnobCount; ++i) {
@@ -616,6 +652,8 @@ private:
       knobs_[i].lastSent = knobs_[i].current;
       knobs_[i].hasSent = true;
       knobs_[i].dirty = false;
+      knobs_[i].refused = false;
+      knobs_[i].sentId = nextId_;
     }
 
     ++nextId_;

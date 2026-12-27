@@ -92,6 +92,16 @@ async function stripRows(bin, port) {
   await b.start();
   const again = await b.g.next((m) => m.type === 'welcome' || m.type === 'device-code' || m.type === 'denied', 4000, 0);
   rows.push(['strip: after a power cut its key is enough', again?.type === 'welcome', said(again)]);
+  // A field this gadget has never heard of, with a name longer than anything it knows: the link may add one any day.
+  b.g.drop(); await sleep(300);
+  const lit = b.lights.length;
+  b.tell(JSON.stringify({ type: 'feed', ['a name nobody has thought of yet '.repeat(3)]: 1, colour: { red: 1, green: 0.5, blue: 0, ['another long name '.repeat(3)]: 2 }, master: 1 }));
+  await sleep(300);
+  rows.push(['strip: a field it does not know costs it nothing', b.lights.length === lit + 1 && String(b.lights.at(-1).rgb) === '255,128,0', `lit ${b.lights.length - lit} times, the last ${b.lights.at(-1)?.rgb}`]);
+  // And then nobody speaks: a show closed in a dark room must not leave its lights on.
+  await sleep(4000);
+  const end = b.lights.at(-1), wait = (end?.at ?? 0) - (b.lights.at(-2)?.at ?? 0);
+  rows.push(['strip: when the show goes quiet the light goes out', String(end?.rgb) === '0,0,0' && wait > 1000, `${end?.rgb}, ${(wait / 1000).toFixed(1)} s after the last colour`]);
   b.stop();
   return rows;
 }
@@ -116,6 +126,19 @@ async function knobRows(bin, port) {
   const before = b.sent.length;
   await sleep(2000);
   rows.push(['knobs: a knob nobody touches sends nothing', b.sent.length === before, `${b.sent.length - before} messages in two seconds`]);
+  // A still knob on a real board reads a few counts of 4095 up and down, at its stop and away from it.
+  const noise = b.sent.length;
+  for (let i = 0; i < 100; i++) { b.tell(`knob 0 ${(1 - (i % 5) / 1000).toFixed(3)}`); await sleep(10); }
+  rows.push(['knobs: the noise of a knob at its stop sends nothing', b.sent.length === noise, `${b.sent.length - noise} messages from a reading 0.004 unsteady`]);
+  // A turn the show refused for its pace, by a knob that then rests: only the gadget knows it was lost.
+  await sleep(1200);
+  const turn = b.sent.length;
+  b.tell('knob 0 0.25'); await sleep(200);
+  const lost = JSON.parse(b.sent[turn]?.text ?? '{}');
+  b.tell(JSON.stringify({ type: 'answer', id: lost.id, ok: false, reason: 'pace', words: 'too fast: at most 4 setting changes a second' }));
+  await sleep(2000);
+  const after = b.sent.slice(turn + 1).map((x) => JSON.parse(x.text));
+  rows.push(['knobs: a turn refused for its pace is sent once more', !!lost.id && after.length === 1 && after[0].dials?.spinRpm === lost.dials.spinRpm, `${after.length} more, ${said(after[0])}`]);
   b.stop();
   return rows;
 }
@@ -123,6 +146,8 @@ async function knobRows(bin, port) {
 async function webRows(browser, port) {
   const rows = [];
   const page = await browser.newPage();
+  // The page's own connection, within reach, so that it can be cut from under it.
+  await page.addInitScript(() => { const Real = WebSocket; window.WebSocket = class extends Real { constructor(...a) { super(...a); window.itsSocket = this; } }; });
   const hellos = [], away = [], wrong = [];
   page.on('websocket', (ws) => ws.on('framesent', ({ payload }) => { try { const m = JSON.parse(payload); if (m.type === 'hello') hellos.push(m); } catch { /* not ours */ } }));
   page.on('request', (r) => { const u = r.url(); if (!/^(data|blob):/.test(u) && new URL(u).host !== `127.0.0.1:${port}`) away.push(u); });
@@ -146,6 +171,15 @@ async function webRows(browser, port) {
     rows.push(['web page: it has the beat', beats.filter((d) => d === 0).length >= 27, `the same beat ${beats.filter((d) => d === 0).length} times of 30`]);
     await page.reload(); await sleep(1500);
     rows.push(['web page: it pairs once, and comes back with its key', hellos.length === 2 && hellos[0].pair === true && /^device-/.test(hellos[1].key ?? ''), hellos.map((h) => (h.key ? 'a key' : h.pair ? 'pairing' : 'neither')).join(', then ') || 'no hello']);
+    // Reconnect, while connected: one new connection, and then peace. The first retry would come five seconds on.
+    await page.click('#reconnect'); await sleep(6500);
+    rows.push(['web page: Reconnect connects once, and stays', hellos.length === 3 && !page.isClosed(), `${hellos.length - 2} more ${hellos.length === 3 ? 'hello' : 'hellos'} in six seconds`]);
+    // The line goes dead: dark within the four seconds, which is before it has come back.
+    const lamp = () => page.evaluate(() => getComputedStyle(document.querySelector('#light')).backgroundColor);
+    const lit = await lamp();
+    await page.evaluate(() => window.itsSocket.close()); await sleep(4000);
+    const out = await lamp();
+    rows.push(['web page: when the show goes quiet the lamp goes out', lit !== 'rgb(0, 0, 0)' && out === 'rgb(0, 0, 0)', `${lit}, then ${out}`]);
     rows.push(['web page: it asks nobody else for anything, and has no error', !away.length && !wrong.length, away[0] ?? wrong[0] ?? 'all from the stand-in']);
   } catch (e) { rows.push(['web page: it opens', false, e.message.split('\n')[0]]); }
   ear.g.drop();
@@ -166,6 +200,12 @@ export async function exampleRows(browser, port) {
       const ino = readdirSync(dir).find((f) => f.endsWith('.ino'));
       rows.push([`${name}: the board's own sketch and the program run here share link.h, which knows no board`,
         !!ino && [ino, 'host.cpp'].every((f) => /#include\s+"link\.h"/.test(readFileSync(join(dir, f), 'utf8'))) && !/#include\s*[<"]Arduino\.h/.test(readFileSync(join(dir, 'link.h'), 'utf8')), ino ?? 'no .ino']);
+      // Two things about the socket library no compiler sees, both found by running it on a computer (61a-8): its
+      // interval holds back the first connection as well as the next, and by itself it says `Origin: file://`,
+      // which the show answers with a 403. Reading the sketch for them is thin, but the library is not here to run.
+      const sketch = ino ? readFileSync(join(dir, ino), 'utf8') : '';
+      rows.push([`${name}: its sketch lets the first connection through, and does not claim to be a web page`,
+        /setReconnectInterval\(0\);\s*webSocket\.loop\(\);/.test(sketch) && /setExtraHeaders\(""\);/.test(sketch), /setExtraHeaders/.test(sketch) ? 'both said' : 'left to the library']);
       const bin = join(out, name);
       const made = spawnSync('c++', ['-std=c++17', '-Wall', '-Wextra', '-Werror', '-O1', '-o', bin, join(dir, 'host.cpp')], { encoding: 'utf8' });
       rows.push([`${name}: it compiles with every warning on`, made.status === 0, made.status === 0 ? 'c++ -Wall -Wextra' : (made.error?.message ?? made.stderr.split('\n').find((l) => /error/.test(l)) ?? made.stderr.slice(0, 200))]);

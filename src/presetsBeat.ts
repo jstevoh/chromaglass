@@ -223,10 +223,12 @@ const CLAP_PRESS: SceneMapping = { ...onHit('snareHit', 'areaPress', 0.6, 0.12),
   each time. The snare because the kick is taken on all of them (the pulse,
   the bloom, a dial), so the bar has two hands that do two different things.
 
-  Each has its own breath. Comet River's is a short firm gust across the
-  stream. Aurora Borealis's is a slow sigh, a third of that drag and half as
-  long again, what stirs a curtain. Solar Flare's is the hardest, a gust at the
-  plumes. Splodascope had one too, until `npm run kindlooks` said what that
+  Each has its own breath. Comet River's is a firm gust across the stream, 28
+  m/s with the look's Sound Drive. Aurora Borealis's is a sigh at half that
+  speed, a little over a quarter of the drag, what stirs a curtain. Solar
+  Flare's is as hard as Comet River's and shorter, a gust at the plumes. Both
+  gusts were a fifth to a third weaker and half as long until filmed: on those
+  two looks the push was hard to find. Splodascope had one too, until `npm run kindlooks` said what that
   meant: Bead Mandala is Splodascope through an eight-way mirror and takes its
   hands, and a mirror shows a puff off to one side eight times over, all
   blowing at the middle at once. Its own hand will be bubbles (57-25), and no
@@ -385,9 +387,9 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'macro-bead': { color: 'treble', drop: [MIDS_STIR, { setting: 'oilTension', feature: 'tonalMid' }], add: [FIXED_KICK_STIR] },
   'stardust-collapse': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'kickHit' }], add: [FIXED_KICK_STIR, CLAP_PRESS] },
   galaxy: { add: [CLAP_PRESS] },
-  comet: { add: [puff(0.5, 0.25, 1)] },
-  'aurora-borealis': { add: [puff(0.4, 0.5, 1)] },
-  'solar-flare': { add: [puff(0.6, 0.2, 1)] },
+  comet: { add: [puff(0.6, 0.45, 1)] },
+  'aurora-borealis': { add: [puff(0.32, 0.5, 1)] },
+  'solar-flare': { add: [puff(0.6, 0.4, 1)] },
   'foam-cells': { add: [stone(0.5, 1)] },
   splodascope: { add: [stone(0.4, 0.8)] },
   'clock-glass': { add: [stone(0.35, 0.5)] },

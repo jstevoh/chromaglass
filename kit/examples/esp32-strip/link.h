@@ -24,6 +24,11 @@ static const size_t kKeyBufSize = 48;
 static const size_t kCodeBufSize = 16;
 static const size_t kWordsBufSize = 160;
 static const int kMaxJsonDepth = 16;
+// How long a light trusts the last colour it was told. The show reports twenty
+// times a second while it runs and says nothing when it stops, so a light that
+// kept its last colour would stay lit in a dark room after the show was closed
+// or the WiFi dropped. Three seconds rides out a hiccup.
+static const uint32_t kDarkAfterMs = 3000;
 
 // Fixed-size line assembler for stream transports (such as stdin in host.cpp).
 // Lines longer than Cap - 1 bytes are discarded completely until '\n'.
@@ -320,7 +325,9 @@ public:
         deniedOnSocket_(false),
         backoffStep_(0),
         keyDeniedCount_(0),
-        nextRetryAtMs_(0) {
+        lit_(false),
+        nextRetryAtMs_(0),
+        lastFeedAtMs_(0) {
     key_[0] = '\0';
     name_[0] = '\0';
     copyStr(name_, sizeof(name_), name);
@@ -383,8 +390,12 @@ public:
     nextRetryAtMs_ = nowMs + nextBackoffMs();
   }
 
+  // Call often, connected or not: this is what turns the light off when the
+  // show has gone quiet.
   void onTick(uint32_t nowMs) {
-    (void)nowMs;
+    if (!lit_ || static_cast<int32_t>(nowMs - lastFeedAtMs_) < static_cast<int32_t>(kDarkAfterMs)) return;
+    lit_ = false;
+    if (cb_.onLight) cb_.onLight(cb_.user, 0, 0, 0);
   }
 
   void onMessage(const char* msg, size_t len, uint32_t nowMs) {
@@ -411,7 +422,10 @@ public:
 
     char field[32];
     for (;;) {
-      if (!c.parseString(field, sizeof(field))) return;
+      // A name longer than this buffer is one this gadget does not know. It is cut
+      // short, never refused: refusing it would lose the whole message, and the
+      // link says to ignore a field you do not know, not the message it came in.
+      if (!c.parseDisplayString(field, sizeof(field))) return;
       if (!c.consume(':')) return;
 
       if (std::strcmp(field, "type") == 0) {
@@ -421,9 +435,9 @@ public:
       } else if (std::strcmp(field, "key") == 0) {
         if (!c.parseString(newKey, sizeof(newKey))) return;
       } else if (std::strcmp(field, "mode") == 0) {
-        if (!c.parseString(mode, sizeof(mode))) return;
+        if (!c.parseDisplayString(mode, sizeof(mode))) return;
       } else if (std::strcmp(field, "reason") == 0) {
-        if (!c.parseString(reason, sizeof(reason))) return;
+        if (!c.parseDisplayString(reason, sizeof(reason))) return;
       } else if (std::strcmp(field, "words") == 0) {
         if (!c.parseDisplayString(words, sizeof(words))) return;
       } else if (std::strcmp(field, "retryMs") == 0) {
@@ -464,6 +478,8 @@ public:
       if (cb_.onWelcome && mode[0] != '\0') cb_.onWelcome(cb_.user, mode);
     } else if (std::strcmp(type, "feed") == 0) {
       if (hasColour && hasRed && hasGreen && hasBlue && hasMaster && cb_.onLight) {
+        lit_ = true;
+        lastFeedAtMs_ = nowMs;
         cb_.onLight(cb_.user, toChannel(red, master), toChannel(green, master), toChannel(blue, master));
       }
     } else if (std::strcmp(type, "denied") == 0) {
@@ -480,7 +496,7 @@ private:
     if (c.p < c.end && *c.p == '}') { ++c.p; return true; }
     char sub[24];
     for (;;) {
-      if (!c.parseString(sub, sizeof(sub))) return false;
+      if (!c.parseDisplayString(sub, sizeof(sub))) return false;
       if (!c.consume(':')) return false;
       if (std::strcmp(sub, "red") == 0) {
         if (!c.parseNumber(red)) return false;
@@ -548,7 +564,9 @@ private:
   bool deniedOnSocket_;
   uint8_t backoffStep_;
   uint8_t keyDeniedCount_;
+  bool lit_;
   uint32_t nextRetryAtMs_;
+  uint32_t lastFeedAtMs_;
 };
 
 }  // namespace cg_strip

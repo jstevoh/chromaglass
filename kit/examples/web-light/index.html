@@ -4,6 +4,8 @@
   Connects to the show (or node kit/pretend.mjs), pairs once and saves its key
   in localStorage, tints #light with the plate's colour times master, and records
   the last beat number in data-beat. Makes no requests anywhere outside the show.
+  The show is whoever served this page, or the one named in the address:
+  ?show=127.0.0.1:3000
 -->
 <html lang="en">
 <head>
@@ -148,9 +150,17 @@
   </section>
 <script>
 (() => {
-  const KEY_STORAGE = 'chromaglass.webLight.key';
+  // ChromaGlass itself does not serve this page, so to light it from the real show
+  // it is served by something else on the same computer and told where the show is.
+  // A key belongs to the show that gave it, so each named show has its own.
+  const named = new URLSearchParams(location.search).get('show') ?? '';
+  const SHOW = /^[\w.-]+(:\d{1,5})?$/.test(named) ? named : location.host;
+  const KEY_STORAGE = 'chromaglass.webLight.key' + (SHOW === location.host ? '' : '.' + SHOW);
   const DEVICE_KEY = /^device-[0-9a-f]{32}$/;
   const BACKOFF_MS = [5000, 10000, 30000];
+  // The show reports twenty times a second and says nothing once it stops, so a
+  // light that kept its last colour would stay lit after the show had closed.
+  const DARK_AFTER_MS = 3000;
   const STOP_REASONS = new Set(['version', 'licence', 'refused', 'expired', 'full', 'hello']);
 
   const lightEl = document.getElementById('light');
@@ -166,10 +176,10 @@
   let ws = null;
   let retryTimer = null;
   let beatTimer = null;
+  let darkTimer = null;
   let backoffStep = 0;
   let keyDeniedCount = 0;
   let stopRetry = false;
-  let manualClose = false;
   let deniedOnSocket = false;
 
   const clamp01 = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
@@ -227,6 +237,12 @@
     }, ms);
   }
 
+  function paint(r, g, b, master) {
+    lightEl.style.backgroundColor = 'rgb(' + r + ', ' + g + ', ' + b + ')';
+    rgbEl.textContent = r + ', ' + g + ', ' + b;
+    masterEl.textContent = master.toFixed(2);
+  }
+
   function handleMessage(raw) {
     let msg;
     try {
@@ -273,9 +289,9 @@
       const r = Math.round(255 * clamp01(c.red) * master);
       const g = Math.round(255 * clamp01(c.green) * master);
       const b = Math.round(255 * clamp01(c.blue) * master);
-      lightEl.style.backgroundColor = 'rgb(' + r + ', ' + g + ', ' + b + ')';
-      rgbEl.textContent = r + ', ' + g + ', ' + b;
-      masterEl.textContent = master.toFixed(2);
+      paint(r, g, b, master);
+      clearTimeout(darkTimer);
+      darkTimer = setTimeout(() => paint(0, 0, 0, 0), DARK_AFTER_MS);
       return;
     }
 
@@ -327,16 +343,17 @@
       stopRetry = true;
       return;
     }
-    if (ws) {
-      manualClose = true;
-      try { ws.close(); } catch { /* closing */ }
-      ws = null;
-    }
+    // The old connection's own "close" arrives after the new one has begun. Every
+    // listener below asks first whether it is still the current one: if the old
+    // one's goodbye counted, it would book a retry, and the retry would close the
+    // good connection, and so on for ever.
+    const old = ws;
+    ws = null;
+    if (old) old.close();
 
-    manualClose = false;
     deniedOnSocket = false;
     const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
-    const socket = new WebSocket(proto + location.host + '/remote-ws');
+    const socket = new WebSocket(proto + SHOW + '/remote-ws');
     ws = socket;
     setStatus('Connecting…');
 
@@ -349,12 +366,13 @@
     });
 
     socket.addEventListener('message', (event) => {
-      if (typeof event.data === 'string') handleMessage(event.data);
+      if (ws === socket && typeof event.data === 'string') handleMessage(event.data);
     });
 
     socket.addEventListener('close', () => {
-      if (ws === socket) ws = null;
-      if (manualClose || stopRetry || deniedOnSocket) return;
+      if (ws !== socket) return;
+      ws = null;
+      if (stopRetry || deniedOnSocket) return;
       const wait = nextBackoffMs();
       showCode('');
       setStatus('Disconnected — retrying in ' + Math.round(wait / 1000) + ' s.');

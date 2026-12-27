@@ -10,6 +10,10 @@
 //   out  keep device-...   the key to save across a power cut
 //   out  light r g b       the strip colour, 0 to 255
 
+// The Arduino tools build every .cpp in a sketch's folder. This one is for a
+// computer, so on a board it comes to nothing.
+#ifndef ARDUINO
+
 #include "link.h"
 
 #include <cstdint>
@@ -77,3 +81,5 @@ int main() {
   }
   return 0;
 }
+
+#endif  // ARDUINO

@@ -10,6 +10,10 @@
 //   out  {...}             a message to the show
 //   out  keep device-...   the key to save across a power cut
 
+// The Arduino tools build every .cpp in a sketch's folder. This one is for a
+// computer, so on a board it comes to nothing.
+#ifndef ARDUINO
+
 #include "link.h"
 
 #include <cmath>
@@ -87,3 +91,5 @@ int main() {
   }
   return 0;
 }
+
+#endif  // ARDUINO

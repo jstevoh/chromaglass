@@ -84,8 +84,8 @@ export async function runMutants(script, say) {
     for (let next; (next = left.shift());) {
       const { m, i } = next, { server, why } = copyWithout(m, i);
       if (!server) { say(false, m.rule, why); continue; }
-      const at = BASE + 4 * i;
-      const env = { ...process.env, DEVICELINK_PORT: String(at), DEVICELINK_PORT_B: String(at + 1), DEVICELINK_PORT_C: String(at + 2), DEVICELINK_PORT_D: String(at + 3) };
+      const at = BASE + 5 * i;
+      const env = { ...process.env, DEVICELINK_PORT: String(at), DEVICELINK_PORT_B: String(at + 1), DEVICELINK_PORT_C: String(at + 2), DEVICELINK_PORT_D: String(at + 3), DEVICELINK_PORT_E: String(at + 4) };
       const out = await new Promise((done) => {
         const runArgs = m.part === 'feed' ? ['--only=feed'] : [`--part=${m.part ?? 'role'}`];
         const p = spawn(process.execPath, [...process.execArgv, script, ...runArgs, `--server=${server}`], { env, stdio: ['ignore', 'pipe', 'pipe'] });

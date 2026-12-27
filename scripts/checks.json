@@ -246,16 +246,17 @@
       "name": "A gadget on the show's network hears and plays only what it was let",
       "shard": "logic",
       "pr": "own",
-      "run": "npm run devicelink",
+      "run": "npm run devicelink -- --owed=hand",
       "timeout": 5,
       "why": [
         "PLAN 61a-1 (scripts/devicelink.mjs, docs/link.md): one scripted gadget, phone",
         "and laptop on the real show server: pairing, the key, what each mode may do,",
-        "the paces, the guard, the plan and a bad link (role, 61a-2). Then each of 32",
-        "rules is taken out of a copy of the server and has to fail its own line",
-        "(scripts/devicemutants.mjs). Owed: the feed's numbers, order and backlog",
-        "(feed, 61a-3). Its own on a pull request: it starts servers, and the whole",
-        "takes about 100 seconds, eight copies at a time."
+        "the paces, the guard, the plan and a bad link (role, 61a-2), and what the feed",
+        "says (feed, 61a-3). Then each rule is taken out of a copy of the server and has",
+        "to fail its own line (scripts/devicemutants.mjs). Owed: a performer's hand on a",
+        "dial inside a glide's way (hand, 61a-10, scripts/handrows.mjs). Its own on a pull",
+        "request: it starts servers, and the whole takes about 100 seconds, eight copies",
+        "at a time."
       ]
     },
     {
@@ -355,6 +356,18 @@
       ]
     },
     {
+      "name": "Air across the dish dents the film along its way, and is given back",
+      "shard": "logic",
+      "run": "npm run airdent -- --node",
+      "why": [
+        "PLAN 57-20b: a breath pressed a round bowl to the glass, a step at a time,",
+        "and it filmed as a dark ringed spot. The push against numbers by hand; the dent",
+        "no deeper for blowing longer, the same at 30 and 120 steps a second, a furrow",
+        "along the air, gone when it stops; and the mouse, a phone and a cord each lay it",
+        "so in the real app class. The lab half, the picture, is on the plate shard."
+        ]
+      },
+      {
       "name": "The kick, the snare and the hats land in different places",
       "shard": "logic",
       "run": "npm run drumplaces -- --owed=places",
@@ -4705,9 +4718,9 @@
       ]
     },
     {
-      "name": "The rest of a bubble's air, owed until its builds",
+      "name": "The rest of a bubble's air",
       "shard": "lab8",
-      "run": "npm run bubbleair -- --owed=press",
+      "run": "npm run bubbleair",
       "minutes": 6.1,
       "why": [
         "Written before the builds (PLAN.md 15g-8c, 15g-8e, 15g-8f, 15g-8g;",
@@ -4722,8 +4735,8 @@
         "radius is solved to its middle). Since 2026-12-25 oldplate is built and out",
         "of --owed: four lines with airExclude's levelling, then the drifting bubble",
         "(0.120% against 0.1% before, 0.010% since the carry moved the colour per",
-        "unit of liquid, PLAN 38h-16w, and across cell faces now, 38h-16ag). Each owed id",
-        "comes out of --owed in the PR that builds it. Lab, so SwiftShader runs",
+        "unit of liquid, PLAN 38h-16w, and across cell faces now, 38h-16ag). 15g-8e and",
+        "15g-8g are built since 2026-12-27, so nothing is owed. Lab, so SwiftShader runs",
         "it: about three and a half minutes, in lab8 (PLAN 19k-11c moved it from lab4)."
       ]
     },
@@ -6022,6 +6035,18 @@
       ]
     },
     {
+      "name": "A slider put somewhere on a gadget's glide stays where it was put",
+      "shard": "browser2",
+      "run": "npm run handglide -- --owed=desk,phone",
+      "why": [
+        "PLAN 61a-10 and 44d-4 (scripts/handglide.mjs, docs/link.md), written before the",
+        "page says it: the built app with a paired gadget gliding its dials, and a slider",
+        "on the desk, a knob on a controller and a slider on the app's phone layout moved",
+        "to a place the glide has yet to pass. While both are owed it opens no browser;",
+        "built, it is about 55 s. The show server's half is `hand` in `npm run devicelink`."
+      ]
+    },
+    {
       "name": "The press kit and store listings are what they say",
       "shard": "browser2",
       "run": "npm run presskit",
@@ -7022,6 +7047,18 @@
       ]
     },
     {
+      "name": "Where a puff of air lands there is a streak along it and no dark spot",
+      "shard": "plate",
+      "run": "npm run airdent",
+      "timeout": 8,
+      "why": [
+        "PLAN 57-20b: Comet River's snare on the real solver and the plate's picture,",
+        "with its dent, without, and with the old round bowl, which must be seen: 44%",
+        "darker under the straw. The dent now is under a fifth of that, longer than it",
+        "is wide, and leaves nothing a third of a second after the air stops."
+        ]
+      },
+      {
       "name": "A drop of soap sends the color round it outward",
       "shard": "plate",
       "run": "npm run soapdrop -- --owed=soap",

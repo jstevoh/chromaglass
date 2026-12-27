@@ -6,7 +6,7 @@
 // Preferences (NVS), and sends dial moves at a pace the show accepts.
 // All link, deadband, and pacing logic lives in link.h.
 //
-// Not yet compiled for an ESP32 or tested on real hardware in this repo.
+// Compiled for an ESP32 (versions in ../README.md). Not yet tried on a real board.
 // Replace the WiFi and show address placeholders below before flashing.
 
 #include <Preferences.h>
@@ -17,7 +17,7 @@
 
 static const char* WIFI_NAME = "YOUR_WIFI_NAME";
 static const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
-static const char* SHOW_HOST = "show.local";  // Or your computer's LAN IP, e.g. "192.168.1.10"
+static const char* SHOW_HOST = "YOUR_COMPUTERS_ADDRESS";  // Its address on your WiFi, e.g. "192.168.1.10"
 static const uint16_t SHOW_PORT = 3000;
 
 // ADC1 pins only: GPIO 32, 33, 34, 35 work alongside WiFi.
@@ -79,9 +79,19 @@ static double readKnob(size_t i) {
   return static_cast<double>(sum) / (4.0 * 4095.0);
 }
 
+// One attempt to connect, made now. When to try is cgLink's business (5 s, 10 s,
+// then every 30 s, and never after a person said no), so the library's own
+// retrying is kept switched off. Its interval holds back the FIRST attempt too:
+// left at "never", the board would never connect at all. So it is opened for
+// this one call and shut again. If nobody answers, the library reports a
+// disconnect on its next loop(), which starts cgLink's wait.
+static const unsigned long NEVER_BY_ITSELF = 0xFFFFFFFFUL;
+
 static void startSocket() {
   socketConnecting = true;
-  webSocket.begin(SHOW_HOST, SHOW_PORT, "/remote-ws");
+  webSocket.setReconnectInterval(0);
+  webSocket.loop();
+  webSocket.setReconnectInterval(NEVER_BY_ITSELF);
 }
 
 static void onWsEvent(WStype_t type, uint8_t* payload, size_t length) {
@@ -98,8 +108,11 @@ static void onWsEvent(WStype_t type, uint8_t* payload, size_t length) {
         socketConnecting = false;
         cgLink.onClosed(nowMs);
         if (cgLink.retryAllowed()) {
-          Serial.printf("Disconnected — retrying in %lu ms.\n",
+          Serial.printf("Disconnected (%s) — retrying in %lu ms.\n",
+                        payload && length > 0 ? reinterpret_cast<const char*>(payload) : "nobody answered",
                         static_cast<unsigned long>(cgLink.retryDelayRemainingMs(nowMs)));
+        } else {
+          Serial.println("Stopped. Press the board's reset button to try again.");
         }
       }
       break;
@@ -140,16 +153,18 @@ void setup() {
   }
   Serial.printf("\nWiFi ready: %s\n", WiFi.localIP().toString().c_str());
 
-  // Reconnect timing is handled by cgLink (5 s, 10 s, 30 s) rather than a tight loop.
+  webSocket.begin(SHOW_HOST, SHOW_PORT, "/remote-ws");
+  // Left alone, the library says it is a web page opened from a file ("Origin:
+  // file://"), and the show turns away pages it does not know. A board says nothing.
+  webSocket.setExtraHeaders("");
   webSocket.onEvent(onWsEvent);
-  webSocket.setReconnectInterval(86400000UL);
   webSocket.enableHeartbeat(30000, 3000, 2);
   startSocket();
 }
 
 void loop() {
-  const uint32_t nowMs = millis();
   webSocket.loop();
+  const uint32_t nowMs = millis();
 
   if (static_cast<uint32_t>(nowMs - lastReadMs) >= READ_EVERY_MS) {
     lastReadMs = nowMs;
