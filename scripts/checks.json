@@ -4620,6 +4620,21 @@
       ]
     },
     {
+      "name": "The side lamps light the rims and nothing else",
+      "shard": "lab23",
+      "run": "npm run edgelight",
+      "minutes": 4,
+      "timeout": 12,
+      "why": [
+        "PLAN 62-4 (lib/edgeLamp.ts, gpu/wgsl/plateEdgeLight.ts), the Edge Light look: level",
+        "water and the level middle of a drop are exactly black, oil shines on the side away from",
+        "a lamp and air on the side facing it, and both change sides with the lamp. A made song:",
+        "the lamps walk faster when it is loud and no thirtieth of a second moves the picture by",
+        "2% of white. A drum is a light once round one rim, and a new rim the next time. At 0 the",
+        "plate is the plate to the byte."
+      ]
+    },
+    {
       "name": "Night is a gel and a grey glass over the lens",
       "shard": "lab50",
       "run": "npm run nightlamp",

@@ -59,6 +59,15 @@ const LAMPS = [
   { rgb: [0.85, 0.12, 0.80], from: 4.5, idle: -0.05, push: -0.36 },
   { rgb: [1.00, 0.50, 0.14], from: 0.3, idle: 0.06, push: 0.30 },
 ] as const;
+/**
+ * How bright the lamps are, against ones that just light a steep wall to white.
+ * Half, because at full a wall that sees a lamp squarely and one that sees it
+ * at a slant both sat at the top of the shoulder and every rim was a flat band
+ * of one tone. At half the band keeps its shape and its colour, a dish of drops
+ * and bubbles reads 4.3% of white where it read 6.0%, and a torch going past
+ * stands out from it. Edge Lamps at 2 is the full light.
+ */
+const LAMP_LIGHT = 0.5;
 /** The kick's torch, a warm white, and the snare's, a cool one. */
 const TORCHES = [[1.00, 0.80, 0.52], [0.66, 0.90, 1.00]] as const;
 
@@ -177,7 +186,7 @@ export function stepEdge(e: EdgeLamp, dt: number, sound: EdgeSound | null, size:
     const x = LAMP_OUT * Math.cos(e.angle[i]), y = LAMP_OUT * Math.sin(e.angle[i]);
     e.at[o] = 0.5 + c * x - s * y; e.at[o + 1] = 0.5 + s * x + c * y; e.at[o + 2] = LAMP_UP; e.at[o + 3] = 0;
     const share = EDGE_LAMPS * (REST_SHARE + e.parts[i]) / all;
-    for (let k = 0; k < 3; k++) e.light[o + k] = L.rgb[k] * share * reach;
+    for (let k = 0; k < 3; k++) e.light[o + k] = LAMP_LIGHT * L.rgb[k] * share * reach;
   }
   for (let j = 0; j < EDGE_TORCHES; j++) {
     const o = (EDGE_LAMPS + j) * 4, on = e.on[j];
