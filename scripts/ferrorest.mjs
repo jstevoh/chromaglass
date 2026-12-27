@@ -293,7 +293,10 @@ try {
   // area is what the line is about, so the area is read, and the owner chose
   // it with the bar brought in from 3 cells to 1 (2026-12-26). It is held in
   // both directions, and the half-of-the-first-loss way out is gone: a drop
-  // that lost 20 cells and then 10 passed by it, and is not at rest.
+  // that lost 20 cells and then 10 passed by it, and is not at rest. On Metal
+  // it reads +0.36, and -1.98 with constant mobility put back. Lines 1 and 2
+  // no longer catch that control on today's solver (PLAN 9aa-10), so this is
+  // the line that catches it.
   const areaDrift = s2.area - s1.area;
   check(
     'the resting drop comes to rest: the area inside its edge changes by at most 1 cell from step 200 to 380',

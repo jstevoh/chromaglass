@@ -82,6 +82,8 @@ poured at four places inside one cell, the area moves by 0.3 to 0.6 of a cell ov
 while the count moves by 0 to 4 (main: -1 to 3). So the red was mostly the counting; the area does creep up half a cell
 more than on main, and levels by step 540. The owner chose to have the line read the drop's real area, with its bar
 brought in from 3 cells to 1, both ways, and without the old way out for a drop that loses half of what it lost before.
+On Metal the line reads +0.36 now, -0.05 with main's rate, and -1.98 (red) with one rate everywhere, the leak this
+check was written for; ferrorest is 6 of 6.
 
 **Filmed.** Sixty seconds of each look with the band, on Metal in Chrome, one take each, before and after:
 brightness 0.21 to 0.22 (Ferro Paint) and 0.26 to 0.31 (Magnet Garden), near black 48% to 47% and 32% to 29%, frame
@@ -92,6 +94,11 @@ on an edge 27% to 27% and 22% to 24%. The busy dark patches are about as ragged 
 - **9aa-9** (S, open, the owner's eyes): with the band playing Ferro Paint sits at half the brightness it has
   in silence, because its pours lay dye faster than it fades. It levels by about 25 s and keeps its colour, where
   the silent plate goes pale, so this is a choice about the look, not a fault: pour less, or let it fade sooner.
+
+- **9aa-10** (S, open): ferrorest's lines 1 and 2 no longer catch the leak they were written for. With one rate
+  everywhere the drop now keeps 100 of its cells (bar 88) and its film grows by 81 cells (bar 120), so both pass; the
+  84 cells and +248 they print are readings of an older solver. Line 5 alone goes red on it. Bars for the film to
+  sit between: +30 now, +66 with main's rate, +81 with one rate. A bar moves on the owner's word.
 
 ## Notes
 
