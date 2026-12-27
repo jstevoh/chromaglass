@@ -269,6 +269,7 @@
     "addons": "npm run build && node --experimental-strip-types scripts/addons.mjs",
     "addonpanel": "npm run build && node scripts/addonpanel.mjs",
     "handglide": "npm run build && node scripts/handglide.mjs",
+    "makermemory": "npm run build && node scripts/makermemory.mjs",
     "addontry": "node scripts/addontry.mjs",
     "devicelink": "node --experimental-strip-types scripts/devicelink.mjs",
     "flowfeed": "PW_WEBGPU=1 node scripts/flowfeed.mjs",
