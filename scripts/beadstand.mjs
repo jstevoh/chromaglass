@@ -69,7 +69,16 @@ const CLEAR = {
   'macro-bead': 'the closeup down a camera, where a clear drop is a lens with the colours under it turned over inside it (npm run droplens), not a circle',
 };
 /** A middle at least this share of its edge is a body with a colour; an empty circle reads under EMPTY. */
-const BODY = 0.5, EMPTY = 0.25;
+/*
+  It was half until 38r-2c drew the drops from their list. The edge it divides by was read off a
+  picture coarser than the screen, which smeared the dark ring wider and fainter than the aperture
+  makes it; drawn sharp the ring is real and darker, and the middles did not move (Classic's 5.07
+  of 255 before, 5.08 after, its edge 9.14 and 11.81). Oil Beads came down from 0.08 to 0.07 with
+  it, so the crowd's lightness stands out no more than it did (0.75 before and after), but a dial
+  scales middle and edge alike and cannot mend a share. The owner's answer, 2026-12-27. The
+  circles this is here to refuse read 0.09 to 0.14.
+*/
+const BODY = 0.4, EMPTY = 0.25;
 /** A bead counts as dyed from here: at a tenth of the dye it is still a circle. */
 const DYED = 0.5;
 /** How far off the plate, of 255, a bead's middle has to be to be a colour anybody sees. */
