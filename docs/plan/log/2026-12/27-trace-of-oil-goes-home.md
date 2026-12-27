@@ -43,6 +43,12 @@ cells and 2.12), and 40 s take as long to run (44 s and 43 at 256², 62 and 61 a
 differs from one build to the other; one run of each does not say whether joining got easier or harder, and
 `joinpace` times two discs the same (0.527 s and 0.526).
 
+A hard stir, five slightly different rates in each build (`stircount`'s dish, 512², no Film Hold): the specks the
+stir leaves halve at rate 8 (1299 to 656) and fall by a fifth at rate 4 (279 to 224), and as many drops form within
+the spread. Oil lost over the stir is the same at rate 2 (none) and rate 8 (2.5% before, 2.4% after); at rate 4 it was
+0.22% (0.00 to 0.47) and is 0.73% (0.30 to 1.84), a lean and not a proof. `stircount` itself keeps its four red
+lines in both builds, and `joinpace` its one.
+
 **Tried and failed.** Dropping only the packing half of the edge step in a trace. Its spreading half, left on
 by itself, draws oil out of every drop's tail: in the model a drop two cells in radius kept 67% of its oil over
 30 s, 89% before.
@@ -53,6 +59,9 @@ by itself, draws oil out of every drop's tail: in the model a drop two cells in 
   before and after this change alike.
 - **38h-16da** (S, open): drops that have joined under the press carry broad cream areas where their dye has
   thinned. Not a trace of the other liquid; not looked into. Lava Pop's rolled glass (#2512) shows less of it.
+- **38h-16db** (S, open): `npm run lavaround` stops before it judges anything. Its guard arm rewrites a line of the
+  oil's kernel (`let g = vec2f(-8.0, 8.0);`) that `oilDyeCarry.ts` has asked for unchanged since #2300, so the arm throws.
+  Neither file is touched here.
 
 ## Notes
 
