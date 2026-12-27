@@ -32,5 +32,5 @@ Tried and left: Poster, 1969 and Red Cabbage had the off-beat hand first. Each a
 
 ## Notes
 
-- `npm run eargc` crashed on main after 57-31: its stand-in for a music step had no song shape and no bar for the straws to read. Both are in it now, and it is green, 33 of 33.
-- 57-34: the film of before and after is owed, `docs/plan/needs/57-34-important-beats-film.md`.
+- **57-31**: `npm run eargc` crashed on main after it: the check's stand-in for a music step had no song shape and no bar for the straws to read. Both are in it now, and it is green, 33 of 33.
+- **57-34**: the film of before and after is owed, `docs/plan/needs/57-34-important-beats-film.md`.
