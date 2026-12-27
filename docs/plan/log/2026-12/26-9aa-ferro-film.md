@@ -74,7 +74,10 @@ the liquid kept), ferrohold 5 of 5, ferroblack 7 of 7, thickwalls 6 of 6, bondma
 4 of 4, ferrodrop 15 of 15, ferroedge 7 of 7, physics 21 of 21, maze 4 of 4. Three stay red as they are on main:
 fingers' rings 3 of 4 (the gaps still read 13%, bar over 33%: this does not move them), ferropress 6 of 7,
 ferrolook 8 of 10. ferrorest reads 5 of 6: the resting drop counts 110, 104 and 108
-half-full cells at steps 20, 200 and 380, a gain of 4 where its line allows 3, with the amount steady.
+half-full cells at steps 20, 200 and 380, a gain of 4 where its line allows 3, with the amount steady; main reads 108, 102, 104. That line counts whole
+cells. Read between the cells, with the drop poured at four places inside one cell, the area moves by 0.3 to
+0.6 of a cell over those 180 steps (main: -0.1 to 0.1) while the count moves by 0 to 4 (main: -1 to 3). So the red
+is mostly the counting; the area does creep up half a cell more than on main, and levels by step 540.
 
 ## Found
 
