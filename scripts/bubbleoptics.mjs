@@ -363,7 +363,7 @@ const nG = B.N_WATER_RGB[1];
     const baked = w.includes(`const DYE_ALBEDO: f32 = ${A.toFixed(6)};`) && /fn layerLight\(x: vec3f, n: vec3f, haze: f32\) -> vec3f/.test(w)
       && w.includes(`${(B.LAMP_WHOLE * B.BUBBLE_NA ** 2 / 4).toFixed(6)} / (n * n)`)
       && /displayOf\(guided \* layerLight\(-log\(lightOf\(thr\)\), n, bubbleHaze\) \* layerSrc\)/.test(w)
-      && /let lampT = displayOf\(lightOf\(lampIn \* mix\(bulb, ring, dfOn\)\) \+ lightOf\(lampMirror\) \+ lightOf\(lampLayer\)\);/.test(w);
+      && /let lampT = displayOf\(lightOf\(lampIn \* mix\(bulb, ring, dfOn\)\) \+ lightOf\(lampMirror\) \+ lightOf\(lampLayer\) \+ spill\);/.test(w);
     check('17. the layer\'s carried light is nothing in clear liquid, linear in a trace of dye, under its bound, and the dye\'s albedo is pigment ink\'s',
       ok && black && lit && Math.abs(linear - 2) < 0.02 && top > 2 * dark && hazy > 0 && A > 0.1 && A < 0.2 && baked,
       `albedo ${A}; most ${top.toFixed(6)} of the light at ${topX.toFixed(2)} of dye (bound ${bound.toFixed(6)}), ${dark.toFixed(6)} in dye of 20; the lab's dye at s 0.8: ${(255 * Math.pow(dyed.layer, 1 / 2.2)).toFixed(2)} of 255; clear water ${clear.layer}; shader ${baked ? 'baked' : 'NOT baked'}`);

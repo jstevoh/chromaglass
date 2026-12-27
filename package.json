@@ -678,6 +678,7 @@
     "bubblethrough": "node scripts/bubblethrough.mjs",
     "bubbleback": "node scripts/bubbleback.mjs",
     "rimvent": "node scripts/rimvent.mjs",
+    "bubblespecks": "node scripts/bubblespecks.mjs",
     "bubblelook": "node scripts/bubblelook.mjs",
     "bubbleoptics": "node scripts/bubbleoptics.mjs",
     "bubbleraft": "PW_WEBGPU=1 node scripts/bubbleraft.mjs",
