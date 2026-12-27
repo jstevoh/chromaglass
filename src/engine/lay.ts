@@ -22,7 +22,8 @@
 import { endLogoReveal } from '../lib/logoReveal';
 import { melodyLine } from '../lib/melodyWalk';
 import { phasePour, phasePourLevel } from '../lib/phasePour';
-import { plateAreas, layAngle } from '../lib/plateAreas';
+import { plateAreas, layAngle, OWN_SEED_AREAS } from '../lib/plateAreas';
+import { SOLVER_OIL_LOOKS } from '../sim/solverLay';
 import { lookOpening, lookOrigin } from '../lib/lookOrigin';
 import { restartStreams } from '../lib/rng';
 import { PRESET_CONTRACTS, phasePourShape, LAYS_BACK } from '../presetPlate';
@@ -168,8 +169,12 @@ export function makeLay(state: EngineState, inbox: EngineInbox, palette: Pick<Pa
     // doses apiece, under the pool its seed laid there: the liquid is what
     // makes that part of the plate behave unlike the rest.
     const areas = areasRef.current;
-    if (fluid && areas) layAreaLiquids(fluid, 0, areas, 6);
-    else if (fluid) for (let i = 0; i < 15; i++) {
+    // Not where the look's own lay has poured that liquid already, as Tide
+    // Pool's bodies are oil from the start: six more doses, clear ones, would
+    // only thin its washes to holes.
+    if (fluid && areas) {
+      if (!(OWN_SEED_AREAS.has(origin) && SOLVER_OIL_LOOKS.has(origin))) layAreaLiquids(fluid, 0, areas, 6);
+    } else if (fluid) for (let i = 0; i < 15; i++) {
       doseLiquid(fluid, plateLiquidsRef.current,
         10 + DICE.lay.float() * (GRID_SIZE - 20), 10 + DICE.lay.float() * (GRID_SIZE - 20), 1.2);
     }

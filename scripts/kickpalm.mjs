@@ -104,7 +104,10 @@ function strokes(cord, look, strength) {
     for (const spot of new Set(frames.flatMap(f => [...f.keys()]))) {
       const p = frames.map(f => f.get(spot) ?? 0);
       const top = Math.max(...p);
-      if (!(top > 0)) continue;
+      // A palm that is up again can leave a rounding crumb where it was, 1.7e-21 of a gap of 0.03 (a look at Sound Drive
+      // 0.3, whose depths do not add back to exactly nothing). Read as a stroke, the crumb is "100% in one frame", and its
+      // flow is nothing over nothing. The glass itself never moves by less than a millionth of the gap.
+      if (!(top > 1e-6 * REST)) continue;
       const peak = p.findIndex(v => v >= top - 1e-9);
       const film = p.map(v => Math.log(1 / REST ** 2 + (6 * v) / REST ** 3));
       const rest = Math.log(1 / REST ** 2), all = film[peak] - rest;
@@ -167,7 +170,7 @@ for (const { look, cord } of palms) {
 console.log(`     not judged: ${presses.length - palms.length} palms that follow a level (PLAN 59-57q)`);
 
 // Every look with a palm on a drum today, by name, so one that loses its palm is seen. Lava Pop's id is 'classic', from before it had its name.
-const WANT = ['classic', 'pop-mandala', 'galaxy', 'stardust-collapse', 'bead-mandala', 'foam-cells', 'foam-light', 'saffron-lace', 'lace-mandala', 'moire-star', 'moire-waves'];
+const WANT = ['classic', 'tide-pool', 'pop-mandala', 'galaxy', 'stardust-collapse', 'bead-mandala', 'foam-cells', 'foam-light', 'saffron-lace', 'lace-mandala', 'moire-star', 'moire-waves'];
 check('every gated palm in the built-in looks goes down on its drum, every look that should have one among them',
   silent.length === 0 && WANT.every(id => played.has(id)),
   `${palms.length} palms on ${played.size} looks${silent.length ? `; silent: ${silent.join(', ')}` : ''}${WANT.every(id => played.has(id)) ? '' : `; missing: ${WANT.filter(id => !played.has(id)).join(', ')}`}`);
