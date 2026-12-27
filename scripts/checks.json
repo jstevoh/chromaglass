@@ -5933,6 +5933,33 @@
       ]
     },
     {
+      "name": "A shared sequence says which settings it left out",
+      "shard": "browser2",
+      "run": "node scripts/sequencetold.mjs --owed=desk,phone,carried",
+      "timeout": 5,
+      "why": [
+        "PLAN 61b-7 (scripts/sequencetold.mjs): a sequence file whose stage asks for the dimmer or",
+        "the front row loses them as it is read, and nothing says so, nor when a set list carries it.",
+        "The built app's Sequence sheet, at a desk's size and a phone's, is handed files and the",
+        "screen is read. Held throughout: a file that asks for nothing of the room's is not talked",
+        "about, and three hundred bad stages are not three hundred lines. Reads the dist/ the phone",
+        "step built; no GPU, 16 s."
+      ]
+    },
+    {
+      "name": "With no show to answer, the phone remote's controls switch off",
+      "shard": "browser2",
+      "run": "node_modules/.bin/esbuild scripts/offlineremote.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --outfile=node_modules/.cache/offlineremote.mjs && node node_modules/.cache/offlineremote.mjs --owed=looks,mixer,hold,score",
+      "timeout": 5,
+      "why": [
+        "PLAN 54r-6h, 54r-6i (scripts/offlineremote.mjs): a display and three phone pages through the",
+        "show server. The display closes: Offline is said, Draw loses its picture, and every control",
+        "that would change the show has to be off. Build a look and its neighbours, the mixer, Logo",
+        "hold and the song score still take a finger. Held throughout: they are there with a show up,",
+        "they come back with it, and one of two displays closing changes nothing. No GPU, 10 s."
+      ]
+    },
+    {
       "name": "A recorded take has a length, in Chromium",
       "shard": "browser2",
       "run": "npm run takeduration -- --browser",

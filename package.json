@@ -259,6 +259,8 @@
     "restoresongs": "node scripts/restoresongs.mjs",
     "backupsongs": "node scripts/backupsongs.mjs",
     "handovertold": "node scripts/handovertold.mjs",
+    "sequencetold": "node scripts/sequencetold.mjs",
+    "offlineremote": "npm run build && esbuild scripts/offlineremote.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --outfile=node_modules/.cache/offlineremote.mjs && node node_modules/.cache/offlineremote.mjs",
     "fadertouch": "node scripts/fadertouch.mjs",
     "kit": "node scripts/kit.mjs",
     "devicelink": "node --experimental-strip-types scripts/devicelink.mjs",
