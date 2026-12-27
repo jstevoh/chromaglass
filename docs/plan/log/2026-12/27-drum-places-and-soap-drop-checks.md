@@ -35,7 +35,8 @@ The first soap build was turned down, and rightly: a cord copied from Soap Film'
 ## Notes
 - **57-24**: check written, `npm run drumplaces -- --owed=places`; the build takes out `places`. It needs a new
   field on a cord (with its clean-up, its control on the desk and the phone, and the shared file's formats),
-  so it is code and not only data.
+  so it is code and not only data. The hats' air stones (57-25) may stay where they lie if the kick's place is
+  turned a little away from them: (0.12, 0.34) leaves the nearest two drums 0.54 apart.
 - **57-21**: check written, `npm run soapdrop -- --owed=soap` and its half with no GPU,
   `npm run soapdrop -- --node --owed=soap`; the build takes `soap` out of both lines. One cord a look, data only.
   Give the cord a smaller `size` and no `wander`, or `npm run drumplaces` turns red.
