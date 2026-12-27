@@ -503,9 +503,9 @@ const api = {
     return layBreath(l.breath, l.L, x, y, r, dx, dy, share);
   },
   /** The same air's dent in the film (lib/airDent.ts), which `glassStep` then lays as the app does. */
-  airDent(x: number, y: number, r: number, dx: number, dy: number, share = 1) {
+  airDent(x: number, y: number, r: number, dx: number, dy: number, share = 1, slant?: number) {
     const l = lab!;
-    (l.airDents ??= new AirDents()).blow(l.L, x, y, r, dx, dy, share);
+    (l.airDents ??= new AirDents()).blow(l.L, x, y, r, dx, dy, share, slant);
   },
   /** A default breath's stress at its middle, in pascals (lib/breath.ts). */
   breathStress: BREATH_STRESS,
