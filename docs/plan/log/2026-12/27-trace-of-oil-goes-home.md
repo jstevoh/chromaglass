@@ -1,4 +1,4 @@
-# 38h-16aw: a trace of oil is not packed into pale specks, nor drawn as a hole in the dye (2026-12-27)
+# 38h-16aw: a trace of oil is not packed into pale specks, nor its dye heaped, nor drawn as a hole in the dye (2026-12-27)
 
 Ships: 38h-16aw
 
@@ -40,6 +40,15 @@ over a twentieth: 0 and 0, with the old kernel 96 in the water and 125 in the oi
 picture from a cell to the next: 4 of 255, before 83. A wide 7% haze stands 6 levels over the clean water and 3
 over the clean oil, with the old light 67 and 67. Drops two, three and five cells in
 radius keep 98.4, 99.5 and 99.8% of their oil (99.0, 99.7 and 99.9% before).
+
+**The third part: the dye.** Filmed again (MacBook Pro, the same two takes), the pale share of the still Classic dish's
+water fell to 0.19% at 20 s and 0.47% at 40 s (2.77 and 2.18% before), and small dark squares stood where some of the
+traces had been: 6 and 5 of them. The new light only showed what the solver held there. Two steps send stray dye back to
+its own liquid, up the oil's slope (`homeward`) and down a blur of it (`bodyPartition`'s drift), and each took any
+slope at all for the way home. In a trace out in the open that way leads to the trace's own middle, so its dye was
+heaped there: in the lab a trace of 0.09 of a drop's dye in the water stood at 0.72 after two seconds, and one of 0.12
+of the water's in the pool at 0.84 (2.07 after four). Both now ask first whether a body is there to go home to, by the same 10 to 30%.
+A trace's dye then only thins: 0.074 and 0.077, and `oiltrace` holds it (line 12, the old way its control).
 
 In Classic's own dish on the MacBook Pro, 40 s with the same hand in both builds, specks of one liquid in
 the other (oil in water, then water in oil):

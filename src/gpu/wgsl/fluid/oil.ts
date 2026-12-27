@@ -351,8 +351,18 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       faces cannot drain more than 0.8 of a cell's colour (otherwise
       w + o < o drops dilute water dye to zero). The oil's colour has no
       such drift: it rides the oil's own flux (oilDyeCarry.ts).
+
+      And only toward water that is there (PLAN 38h-16aw). The gain takes any
+      step of the blur at all for the way, so a trace of water inside a body
+      drew its colour in from all round to its own middle: laid at 0.12 in
+      \`npm run oiltrace\`, it stood at 2.07 four seconds later, a dark spot in
+      the drop. The blur itself says whether there is water to go to: beside
+      real water it falls well under one, and over a trace it hardly dips
+      (\`near\`, by the numbers in oilTrace.ts). The lesser of the face's two
+      ends is asked, so both cells give the face the same answer.
     */
-    let up = clamp(A.b.x * (rq - rh), -0.2, 0.2);
+    let near = smoothstep(${OIL_TRACE.none}, ${OIL_TRACE.full}, 1.0 - min(rh, rq));
+    let up = near * clamp(A.b.x * (rq - rh), -0.2, 0.2);
     let dw = A.a.x * gw * (s.w / (1.0 - s.f + E) - h.w / (1.0 - h.f + E))
       + max(up, 0.0) * s.w * astray(1.0 - s.f) - max(-up, 0.0) * h.w * astray(1.0 - h.f);
     w += clamp(dw, -0.2 * h.w, 0.2 * s.w);
