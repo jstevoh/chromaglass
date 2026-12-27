@@ -10736,8 +10736,8 @@
       "name": "A trace of one liquid in the other is not packed into specks, nor drawn as a hole in the dye",
       "shard": "lab",
       "run": "npm run oiltrace",
-      "minutes": 10,
-      "timeout": 20,
+      "minutes": 15,
+      "timeout": 30,
       "why": [
         "PLAN 38h-16aw (scripts/oiltrace.mjs): pale patches with hard edges in Classic's dye were the",
         "carry's smear of one liquid in the other, a few per cent with no dye, packed into specks by the",
@@ -10747,7 +10747,9 @@
         "a wide 7% haze stands 6 and 3 levels over the clean liquids (67 and 67), and drops two, three and",
         "five cells in radius keep 98% of their oil or more, as they did. Where the trace is dyed, no spot",
         "of it is stronger two seconds on than it was laid (8 and 7 times as strong with stray dye sent up",
-        "any slope, the control). About 6 min on SwiftShader here, so 6 x 1.65 = 10 minutes."
+        "any slope, the control), and of the water's dye caught six cells inside a drop 33% is left there",
+        "in that time (88% with the way out open only beside water, the control). About 9 min on",
+        "SwiftShader here, so 9 x 1.65 = 15 minutes."
       ]
     },
     {

@@ -47,8 +47,16 @@ traces had been: 6 and 5 of them. The new light only showed what the solver held
 its own liquid, up the oil's slope (`homeward`) and down a blur of it (`bodyPartition`'s drift), and each took any
 slope at all for the way home. In a trace out in the open that way leads to the trace's own middle, so its dye was
 heaped there: in the lab a trace of 0.09 of a drop's dye in the water stood at 0.72 after two seconds, and one of 0.12
-of the water's in the pool at 0.84 (2.07 after four). Both now ask first whether a body is there to go home to, by the same 10 to 30%.
-A trace's dye then only thins: 0.074 and 0.077, and `oiltrace` holds it (line 12, the old way its control).
+of the water's in the pool at 0.84 (2.07 after four). The oil's step now asks first whether a body is there to go
+home to, by the same 10 to 30%. The water's follows a blur eight cells wide, and that blur is now of an oil whose
+traces of water are counted as oil (`BODY_WAY`), so that only water which is a liquid of its own dips it and every way
+in it leads there. A trace's dye then only thins: 0.074 and 0.064, and `oiltrace` holds it, the old way its control.
+
+The first try at the water's side asked, like the oil's, whether the face stood near water. It cured the squares and
+shut in whatever was more than four or five cells deep: a film of it had violet patches in the blue drops (9,357 pixels
+at 20 s, 1,249 before), the water's pink caught in a fold and handed to the oil for good. No check of ours saw that. `oiltrace` now lays
+the water's dye six cells inside a drop: two seconds on 33% of it is still in there (32% by the old way), and 88% with that first try,
+which is the control.
 
 In Classic's own dish on the MacBook Pro, 40 s with the same hand in both builds, specks of one liquid in
 the other (oil in water, then water in oil):
@@ -79,6 +87,8 @@ Taking the haze home faster in the solver: a plain diffusion of whatever trace i
 off at edges. It clears the haze in ten seconds and drains the small drops: two cells in radius kept 82.6% of
 its oil over 10 s against 96.2%, and 95.0% with the drops' own side of each face held. The haze was the light's
 mistake and not too much oil, so the solver is left as it was.
+
+Asking of the water's drift, at each face, whether water stands near it: violet patches, above.
 
 ## Found
 

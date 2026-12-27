@@ -352,17 +352,17 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       w + o < o drops dilute water dye to zero). The oil's colour has no
       such drift: it rides the oil's own flux (oilDyeCarry.ts).
 
-      And only toward water that is there (PLAN 38h-16aw). The gain takes any
-      step of the blur at all for the way, so a trace of water inside a body
-      drew its colour in from all round to its own middle: laid at 0.12 in
-      \`npm run oiltrace\`, it stood at 2.07 four seconds later, a dark spot in
-      the drop. The blur itself says whether there is water to go to: beside
-      real water it falls well under one, and over a trace it hardly dips
-      (\`near\`, by the numbers in oilTrace.ts). The lesser of the face's two
-      ends is asked, so both cells give the face the same answer.
+      The way back leads to water that is a liquid of its own and never to a
+      trace of it mixed into the oil (PLAN 38h-16aw): the blur is of an oil
+      whose traces of water have been counted as oil (mixSmooth, BODY_WAY).
+      Before, a trace inside a body drew its colour in from all round to its
+      own middle: laid at 0.12 in \`npm run oiltrace\`, it stood at 2.07 four
+      seconds later, a dark spot in the drop. Asking here instead whether the
+      two ends of the face stood near water cured the spots and left the
+      colour caught more than four or five cells in with no way out at all:
+      it was handed to the oil, and films of blue drops had violet patches.
     */
-    let near = smoothstep(${OIL_TRACE.none}, ${OIL_TRACE.full}, 1.0 - min(rh, rq));
-    let up = near * clamp(A.b.x * (rq - rh), -0.2, 0.2);
+    let up = clamp(A.b.x * (rq - rh), -0.2, 0.2);
     let dw = A.a.x * gw * (s.w / (1.0 - s.f + E) - h.w / (1.0 - h.f + E))
       + max(up, 0.0) * s.w * astray(1.0 - s.f) - max(-up, 0.0) * h.w * astray(1.0 - h.f);
     w += clamp(dw, -0.2 * h.w, 0.2 * s.w);
@@ -734,6 +734,11 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
   /*
     The oil, blurred [1 4 6 4 1]² into a scratch texture, for mixForce to
     take the edge's direction and curvature from.
+
+    \`A.a.x\` over one lays the oil thicker before it is blurred, never past
+    a full cell, so that a trace of water in it is not seen: the first of the
+    blurs bodyPartition's stray colour follows home (BODY_WAY says why). The
+    capillary force's blur and every later one leave it at nought.
   */
   mixSmooth: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
@@ -743,7 +748,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(workgroup_id) wg
   let base = vec2i(wg.xy) * 8 - 2;
   for (var idx = i32(lidx); idx < 144; idx += 64) {
     let tp = base + vec2i(idx % 12, idx / 12);
-    tile[idx] = clamp(textureLoad(src, clampP(tp, S.n), 0).r, 0.0, 1.0);
+    tile[idx] = clamp(textureLoad(src, clampP(tp, S.n), 0).r * max(1.0, A.a.x), 0.0, 1.0);
   }
   workgroupBarrier();
   if (!inGrid(id)) { return; }

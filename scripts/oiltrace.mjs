@@ -46,13 +46,23 @@
  *      two seconds no cell of a trace holds over GATHERED times the strongest
  *      dye laid in one. It may only thin: nothing out there is a home to it.
  *
- * Three controls, each the shipped shader with a factor taken out of its text.
+ *   7. CAUGHT. The dish with no trace in it, and spots of the water's own dye
+ *      DEEP cells inside the pool, no water with them, as a fold of the flow
+ *      leaves it. Two seconds on no more than HELD of it is still in the pool.
+ *      (What stays is handed to the oil and is the drop's for good: the first
+ *      cure for 6 stopped the way out along with the heaping, and films of blue
+ *      drops had violet patches in them.)
+ *
+ * Four controls, each the shipped shader with a line of its text changed.
  * `before` has neither: the edge step let loose (`atEdge`) and every share a
  * column of its own (`oilEdgeAt`), the plate as it was before 38h-16aw. It must
  * keep its specks and draw them with an edge, and its drops must keep no more
  * oil than ours to within SAME: the fix may not pay for a clean plate with the
  * small drops. `columns` has only the light as it was, and must draw the haze.
- * `gather` lets stray dye follow any slope (`near`, in both steps), and must heap it.
+ * `gather` lets stray dye follow any slope: the oil's own share (`near`, in
+ * oilDyeCarry.ts) and the blur's, traces and all (BODY_WAY, in mixSmooth), and
+ * must heap it. `rim` is that first cure, the water's dye moved only at a face
+ * near water, and must keep what is caught.
  *
  * What it does not ask: how much trace a moving dish leaves (that is the
  * carry's, `splitcarry`), nor how soon the last of a haze goes home, which is
@@ -67,6 +77,7 @@ const DROPS = [{ x: 60.3, y: 14.2, r: 2 }, { x: 69.2, y: 21.4, r: 3 }, { x: 76.1
 const THICK = 0.05, LAID = 150, STAYS = 60;
 const EDGE = 6, HARD = 18, PALE = 10, SHOWN = 40, RIM = 1.5;
 const KEEPS = 0.95, SAME = 0.01, WHOLE = 1e-3, GATHERED = 1.1, SPOTS = 3;
+const DEEP = 6, HELD = 0.45, STUCK = 0.75;
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -80,15 +91,16 @@ const gpuErrors = [];
 page.on('console', (m) => { if (/gpu error|device lost/i.test(m.text())) gpuErrors.push(m.text().slice(0, 300)); });
 page.on('pageerror', (e) => gpuErrors.push(String(e).slice(0, 300)));
 
-const dish = (arm, lay = 'clear') => page.evaluate(async ({ N, STEPS, W, POOL, DROPS, THICK, arm, lay }) => {
-  const haze = lay === 'haze', dyed = lay === 'dyed';
+const dish = (arm, lay = 'clear') => page.evaluate(async ({ N, STEPS, W, POOL, DROPS, THICK, DEEP, arm, lay }) => {
+  const haze = lay === 'haze', dyed = lay === 'dyed', caught = lay === 'caught';
   // A control is the shipped shader with a factor taken out of its text, and `cut` counts that each was found there.
-  const cut = { step: 0, light: 0, home: 0 };
+  const cut = { step: 0, light: 0, home: 0, way: 0, rim: 0 };
   const compile = window.compile ??= GPUDevice.prototype.createShaderModule;
   GPUDevice.prototype.createShaderModule = function (d) {
     let code = d.code;
     if (arm === 'before') code = code.replace(/atEdge\(sc, stepS, tStepS\) \* /g, () => { cut.step++; return ''; });
-    if (arm === 'gather') code = code.replace(/let near = [^;]+;/g, () => { cut.home++; return 'let near = 1.0;'; });
+    if (arm === 'gather') code = code.replace(/let near = [^;]+;/g, () => { cut.home++; return 'let near = 1.0;'; }).replace(/\* max\(1\.0, A\.a\.x\)/, () => { cut.way++; return ''; });
+    else if (arm === 'rim') code = code.replace(/let up = clamp\(A\.b\.x/, () => { cut.rim++; return 'let up = smoothstep(0.1, 0.3, 1.0 - min(rh, rq)) * clamp(A.b.x'; });
     else if (arm !== 'shipped') code = code.replace(/oilEdgeAt\(mixT, p, share\)/g, () => { cut.light++; return '1.0'; });
     return compile.call(this, { ...d, code });
   };
@@ -113,7 +125,7 @@ const dish = (arm, lay = 'clear') => page.evaluate(async ({ N, STEPS, W, POOL, D
     let c = b;
     const wide = (cx, cy, r) => 0.07 * Math.exp(-((x - cx) ** 2 + (y - cy) ** 2) / 2 / r ** 2);
     if (haze) { if (b < 0.02) c += wide(26, 20, 8); if (b > 0.98) c -= wide(28, 60, 7); }
-    else {
+    else if (!caught) {
       if (b < 0.02) for (const [a, d] of wet) c += speck(x, y, a, d, 0.09);
       if (b > 0.98) for (const [a, d] of dry) c -= speck(x, y, a, d, 0.12);
     }
@@ -125,15 +137,17 @@ const dish = (arm, lay = 'clear') => page.evaluate(async ({ N, STEPS, W, POOL, D
     const t = Math.abs(c - b);
     if (dyed && b < 0.5) { oilDye[i + 1] = 1.4 * t; oilDye[i + 2] = 0.9 * t; oilDye[i + 3] = t; }
     if (dyed && b >= 0.5) { water[i] = 0.9 * t; water[i + 1] = 1.4 * t; water[i + 3] = t; }
+    // Eight spots round the pool, no water with them. Red is in the water's dye and never in the pool's own.
+    if (caught) for (let k = 0; k < 8; k++) water[i] += speck(x, y, POOL.x + (POOL.r - DEEP) * Math.cos(k * Math.PI / 4), POOL.y + (POOL.r - DEEP) * Math.sin(k * Math.PI / 4), 0.5);
   }
   s.layOil((u, v) => laid[Math.floor(u * N) + Math.floor(v * N) * N]);
   lab.addDye(water); lab.addOilDye(oilDye); lab.flush();
   const near = (f, x, y, r) => { let m = 0; for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { const i = Math.max(0, Math.min(N - 1, x + a)), j = Math.max(0, Math.min(N - 1, y + b)); m = Math.max(m, f(i + j * N)); } return m; };
   const read = async () => {
     const m = (await s.readChemistry('mix')).data;
-    const oils = dyed ? await lab.field('oilDye') : null, all = dyed ? await lab.field('dye') : null;
+    const oils = dyed ? await lab.field('oilDye') : null, all = dyed || caught ? await lab.field('dye') : null;
     const px = await lab.render(W, k, { zoom: 1, macroAmount: 0 });
-    const out = { oil: 0, drops: DROPS.map(() => 0), step: 0, seen: 0 };
+    const out = { held: 0, oil: 0, drops: DROPS.map(() => 0), step: 0, seen: 0 };
     // The picture shows the middle two thirds of the plate, y down. Sampled at each cell's middle, and a pair is read where both cells are three clear of a body's edge.
     const at = (x, y) => { const X = Math.round((((x + 0.5) / N - 0.5) * 1.5 + 0.5) * W), Y = Math.round((0.5 - ((y + 0.5) / N - 0.5) * 1.5) * W); return X >= 0 && Y >= 0 && X < W && Y < W ? (X + Y * W) * 4 : -1; };
     const inside = (x, y) => { const c = m[(x + y * N) * 4], own = c < 0.5 ? (i) => m[i * 4] : (i) => 1 - m[i * 4]; return near(own, x, y, 3) < 0.45; };
@@ -162,24 +176,24 @@ const dish = (arm, lay = 'clear') => page.evaluate(async ({ N, STEPS, W, POOL, D
       }
       out[name] = t;
     }
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const c = m[(x + y * N) * 4]; out.oil += c; DROPS.forEach((o, q) => { if (Math.hypot(x - o.x, y - o.y) < o.r + 3) out.drops[q] += c; }); }
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const c = m[(x + y * N) * 4]; out.oil += c; if (caught && Math.hypot(x - POOL.x, y - POOL.y) < POOL.r - 2) out.held += all[(x + y * N) * 4]; DROPS.forEach((o, q) => { if (Math.hypot(x - o.x, y - o.y) < o.r + 3) out.drops[q] += c; }); }
     return out;
   };
   const was = await read();
-  if (!haze) await lab.step(dyed ? STEPS / 2 : STEPS, over);
+  if (!haze) await lab.step(dyed || caught ? STEPS / 2 : STEPS, over);
   const now = haze ? was : await read();
   GPUDevice.prototype.createShaderModule = compile;
   return { was, now, cut };
-}, { N, STEPS, W, POOL, DROPS, THICK, arm, lay });
+}, { N, STEPS, W, POOL, DROPS, THICK, DEEP, arm, lay });
 
 const cells = (t) => `${t.cells} cells of the water, ${t.most.toFixed(3)} the most, and ${t.inOil} of the pool, ${t.mostIn.toFixed(3)}`;
 const flat = (r) => ({ cells: r.water.cells, most: r.water.most, inOil: r.body.cells, mostIn: r.body.most });
 try {
-  const d = await dish('shipped'), h = await dish('shipped', 'haze'), c = await dish('shipped', 'dyed');
-  const d0 = await dish('before'), h0 = await dish('columns', 'haze'), c0 = await dish('gather', 'dyed');
+  const d = await dish('shipped'), h = await dish('shipped', 'haze'), c = await dish('shipped', 'dyed'), u = await dish('shipped', 'caught');
+  const d0 = await dish('before'), h0 = await dish('columns', 'haze'), c0 = await dish('gather', 'dyed'), u0 = await dish('rim', 'caught');
   const kept = d.now.drops.map((v, i) => v / d.was.drops[i]), kept0 = d0.now.drops.map((v, i) => v / d0.was.drops[i]);
-  const found = d.cut.step + d.cut.light + h.cut.light + c.cut.home === 0 && c0.cut.home >= 2 && d0.cut.step > 0 && d0.cut.light > 0 && h0.cut.light > 0;
-  check('a trace was laid in both liquids, and the controls\' shaders are the old ones', Math.min(d.was.water.cells, d.was.body.cells) >= LAID && found, `over ${THICK} in ${cells(flat(d.was))} (at least ${LAID} each); ${JSON.stringify([d0.cut, h0.cut, c0.cut])}`);
+  const found = d.cut.step + d.cut.light + h.cut.light + c.cut.home + c.cut.way + u.cut.rim === 0 && c0.cut.home > 0 && c0.cut.way > 0 && u0.cut.rim > 0 && d0.cut.step > 0 && d0.cut.light > 0 && h0.cut.light > 0;
+  check('a trace was laid in both liquids, and the controls\' shaders are the old ones', Math.min(d.was.water.cells, d.was.body.cells) >= LAID && found, `over ${THICK} in ${cells(flat(d.was))} (at least ${LAID} each); ${JSON.stringify([d0.cut, h0.cut, c0.cut, u0.cut])}`);
   check('four seconds on, no speck of either liquid is left in the other', d.now.water.cells === 0 && d.now.body.cells === 0, `over ${THICK} in ${cells(flat(d.now))} (bar 0)`);
   check('  control: with the edge step let loose on a trace, they stay', d0.now.water.cells >= STAYS && d0.now.body.cells >= STAYS, `${cells(flat(d0.now))} (at least ${STAYS} each)`);
   check('and the picture has no edge where they were', d.now.seen > 1000 && d.now.step <= EDGE, `${d.now.step} of 255 the largest step from a cell to the next, over ${d.now.seen} pairs, and ${d.was.step} as laid (bar ${EDGE})`);
@@ -195,6 +209,9 @@ try {
   const grew = (q) => ['water', 'body'].map((l) => q.now[l].dye / q.was[l].dye), said = (q) => ['water', 'body'].map((l) => `${q.was[l].dye.toFixed(3)} to ${q.now[l].dye.toFixed(3)}`).join(', ');
   check('two seconds on, a dyed trace is no darker anywhere than it was', Math.max(...grew(c)) <= GATHERED, `the strongest of the oil's dye in the water, and of the water's in the pool: ${said(c)} (at most ${GATHERED} times)`);
   check('  control: with stray dye sent up any slope, it gathers in spots', Math.min(...grew(c0)) >= SPOTS, `${said(c0)} (at least ${SPOTS} times each)`);
+  const stays = (q) => q.now.held / q.was.held;
+  check(`and the water's dye caught ${DEEP} cells inside a drop finds its way out of it`, u.was.held > 10 && stays(u) <= HELD, `${pct(stays(u))} of it is still inside two seconds on (at most ${pct(HELD)})`);
+  check('  control: moved only where water is near, it stays', stays(u0) >= STUCK, `${pct(stays(u0))} (at least ${pct(STUCK)})`);
   check('no GPU errors', gpuErrors.length === 0, gpuErrors[0] ?? '');
 } finally {
   await close();
