@@ -56,6 +56,7 @@ import { askLogoReveal } from '../lib/logoReveal';
 import { showShowWarning } from '../lib/showWarning';
 import { wantReady } from './readyReport';
 import { createGadgetsHeard } from '../lib/gadgetsHeard';
+import { putDevices, setDevicesTouch } from '../lib/devices';
 import { PALETTE } from '../constants';
 
 /**
@@ -343,6 +344,7 @@ export function useRemote({
           break;
         case 'device-list':
           gadgets.connected(message.devices.filter((d) => d.connected).length);
+          putDevices({ on: message.on, asks: message.asks, devices: message.devices }, (m) => remoteLinkRef.current?.(m));
           break;
         case 'devices-on':
         case 'device-allow':
@@ -897,11 +899,14 @@ export function useRemote({
     }
   }, [remoteLink.status, peerPhones, liftRemotePads]);
   useEffect(() => liftRemotePads, [liftRemotePads]);
+  // Let the floating gadget card match the phone layout's 44 px targets without growing App.tsx.
+  useEffect(() => { setDevicesTouch(phone); }, [phone]);
   useEffect(() => {
     if (remoteLink.status !== 'connected') {
       setPeerPhones(0);
       setAssistantCount(0);
       gadgets.end();
+      putDevices(null);
       snapshotBuilderRef.current?.reset();
     }
   }, [remoteLink.status]);

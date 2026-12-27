@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { Info } from './Info';
+import { GadgetAsks } from './GadgetsList';
 import type { RelayInfo, RemoteMessage } from '../lib/remoteProtocol';
 import { NetworkDisplayAddresses } from './NetworkDisplayAddresses';
 
@@ -64,12 +65,16 @@ function TvAsk({ ask, tv }: { ask: { id: string; code: string }; tv: TvAtHome })
  * when answered, or after the relay's two minutes.
  */
 export const TvAsks = memo(function TvAsks({ tv }: { tv: TvAtHome }) {
-  if (tv.asks.length === 0) return null;
   return (
-    <div className="fixed top-14 left-1/2 z-50 -translate-x-1/2 w-[min(92vw,380px)] space-y-2 rounded-2xl border border-white/15 bg-black/80 px-4 py-3 text-white backdrop-blur-xl" data-testid="tv-asks">
-      {tv.asks.map((a) => <TvAsk key={a.id} ask={a} tv={tv} />)}
-      <div className="text-[11px] opacity-50 leading-snug">Allow it if these digits are the ones on your TV.</div>
-    </div>
+    <>
+      {tv.asks.length > 0 && (
+        <div className="fixed top-14 left-1/2 z-50 -translate-x-1/2 w-[min(92vw,380px)] space-y-2 rounded-2xl border border-white/15 bg-black/80 px-4 py-3 text-white backdrop-blur-xl" data-testid="tv-asks">
+          {tv.asks.map((a) => <TvAsk key={a.id} ask={a} tv={tv} />)}
+          <div className="text-[11px] opacity-50 leading-snug">Allow it if these digits are the ones on your TV.</div>
+        </div>
+      )}
+      <GadgetAsks />
+    </>
   );
 });
 
