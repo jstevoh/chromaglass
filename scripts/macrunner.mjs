@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Does the MacBook Pro take tonight's Mac shards? The nightly sweep's probe
+// Does the MacBook Pro take this sweep's Mac shards? The full sweep's probe
 // (sweep.yml, job `mac`; PLAN.md 50h-10, after 19ah and 50h-9). It writes
 // `shards=<JSON list>` and `label=<the runner's label>` to $GITHUB_OUTPUT:
-// the Mac shards of checks.yml to run on the owner's MacBook Pro tonight, all
+// the Mac shards of checks.yml to run on the owner's MacBook Pro, all
 // of them or none.
 //
 // What this was. Until 2026-12-24 this was the deploy's probe: every merge to
@@ -17,15 +17,17 @@
 // a report that is red every time on a machine chosen by chance reports
 // nothing.
 //
-// What it is now. The Mac shards left the deploy. They run once a night, in
-// the sweep, on one Mac, always the same one: the MacBook Pro, the machine
-// the shows play on, so a red there is a red on the show's GPU and the same
-// machine measured it the night before. This probe answers three questions,
+// What it is now. The Mac shards left the deploy. They run in the full sweep,
+// when it is asked for them (`mac` ticked), on one Mac, always the same one:
+// the MacBook Pro, the machine the shows play on, so a red there is a red on
+// the show's GPU and the same machine measured it the time before. (From
+// 2026-12-24 to 12-26 that was once a night; 19ak-95b ended the nightly sweep.)
+// This probe answers three questions,
 // in the order of what is cheapest to know:
 //
 //   1. Is the MacBook Pro kept for a rehearsal or a show? The hold calendar
 //      (scripts/maclanes.json, read by scripts/maclanes.mjs) says, for the
-//      fourteen hours a run of five shards can last. Held: no shards tonight.
+//      fourteen hours a run of five shards can last. Held: no shards.
 //   2. Does a runner carry the lane's own label? Both Macs' runners carry
 //      `owner-mac`, and GitHub hands a job to any runner with its labels, so
 //      "the MacBook Pro only" needs a label the Air does not have. The
@@ -41,10 +43,10 @@
 // Why none means none, and not GitHub's Macs. The old probe's fallback was
 // GitHub's hosted Mac, whose GPU is a paravirtual one: the engine's timing
 // checks never passed there and the picture checks differ (PLAN.md 19ah), so
-// a night there is a second machine's reds mixed into the first's, which is
-// what this change removes. A night without Mac shards is said in a warning
-// on the run and costs nothing; the next free night measures main's head, and
-// `npm run culprit` reads the last night that did run.
+// a sweep there is a second machine's reds mixed into the first's, which is
+// what this change removes. A sweep without Mac shards is said in a warning
+// on the run; the next one that has them measures main's head, and
+// `npm run culprit` reads the last one that did.
 //
 // Why all or none. The old probe could send the first N shards
 // (OWNER_MAC_SHARDS) and leave the rest to GitHub's Macs. With no second
@@ -52,7 +54,7 @@
 // no one has asked for; the variable is no longer read.
 //
 // It never fails the run: every way of not knowing (no token, the API down,
-// a calendar it cannot read) answers "none tonight" with a warning. The token
+// a calendar it cannot read) answers "none" with a warning. The token
 // is the `mac-runner` environment's MAC_RUNNER_PROBE (Administration: read),
 // which only main can use, so a sweep run by hand on a branch gets no token
 // and no Mac; the runner's own hook (scripts/macrunner-hook.sh) refuses a
@@ -60,25 +62,25 @@
 //
 //   GH_TOKEN=<token> node scripts/macrunner.mjs        (in CI: the probe)
 //   GH_TOKEN=$(gh auth token) node scripts/macrunner.mjs --dry
-//                                (on the Mac: what tonight's sweep would do)
+//                                (on the Mac: what a sweep would do)
 //   node scripts/macrunner.mjs --selftest   (the decision, on known answers)
 import { readFileSync, appendFileSync } from 'node:fs';
 import { ghCurlSync } from './ghapi.mjs';
 import { lanes, heldWhy, WINDOW_H } from './maclanes.mjs';
 
-/** The lane of the calendar the nightly shards run on. */
+/** The lane of the calendar the Mac shards run on. */
 const LANE = 'mbp';
 const repo = process.env.GITHUB_REPOSITORY || 'jstevoh/chromaglass';
 const dry = process.argv.includes('--dry');
 
 /**
- * Tonight's answer, from the lane of the calendar, GitHub's list of runners,
+ * The answer, from the lane of the calendar, GitHub's list of runners,
  * the Mac shards and the time. Pure: the selftest gives it known answers.
  * `level` is `notice` for an answer that is the plan working (the shards
  * go, or a hold keeps them away) and `warning` for one somebody should fix.
  */
 function decide({ lane, runners, all, now }) {
-  const none = (why, level = 'warning') => ({ shards: [], label: lane?.githubRunner ?? '', why: `${why}. No Mac shards tonight`, level });
+  const none = (why, level = 'warning') => ({ shards: [], label: lane?.githubRunner ?? '', why: `${why}. No Mac shards in this sweep`, level });
   if (!Array.isArray(all) || !all.length) return none('checks.json lists no Mac shards');
   const held = heldWhy(lane, now);
   if (held) return none(`the MacBook Pro is held: ${held}`, lane && Array.isArray(lane.holdDates) ? 'notice' : 'warning');
@@ -92,7 +94,7 @@ function decide({ lane, runners, all, now }) {
   if (ours.length > 1) return none(`${ours.length} runners carry the label ${label} (${ours.map((r) => r.name).join(', ')}), so the shards could land on either or run two at a time; one Mac's runner only may carry it`);
   const [r] = ours;
   if (r.status !== 'online') return none(`the MacBook Pro's runner ${r.name} is ${r.status}`);
-  return { shards: all, label, why: `the MacBook Pro's runner ${r.name} is online${r.busy ? ' (busy now; the shards wait their turn)' : ''} and no hold date falls in the next ${WINDOW_H} h: all ${all.length} Mac shards run there tonight, one after another`, level: 'notice' };
+  return { shards: all, label, why: `the MacBook Pro's runner ${r.name} is online${r.busy ? ' (busy now; the shards wait their turn)' : ''} and no hold date falls in the next ${WINDOW_H} h: all ${all.length} Mac shards run there, one after another`, level: 'notice' };
 }
 
 function selftest() {
@@ -103,7 +105,7 @@ function selftest() {
   const runner = (name, status, busy, ...labels) => ({ name, status, busy, labels: ['self-hosted', 'macOS', 'ARM64', ...labels].map((n) => ({ name: n })) });
   const air = runner('owner-mac', 'online', false, 'owner-mac');
   const pro = runner('owner-mac-b', 'online', false, 'owner-mac', 'owner-mac-b');
-  const free = Date.parse('2026-12-26T11:17:00Z'); // 3:17 AM Pacific, the cron's hour, on a night with no hold
+  const free = Date.parse('2026-12-26T11:17:00Z'); // 3:17 AM Pacific, the old cron's hour, on a night with no hold
   const cases = [
     // [what, input, the shards, the level, a word the reason must hold]
     ['a free night, the runner online and idle', { lane, runners: [air, pro], all, now: free }, all, 'notice', 'online'],
@@ -140,12 +142,12 @@ if (process.argv.includes('--selftest')) selftest();
 
 const answer = ({ shards, label, why, level }) => {
   const json = JSON.stringify(shards);
-  console.log(`${process.env.GITHUB_ACTIONS ? `::${level} title=The MacBook Pro tonight::` : ''}${why}`);
+  console.log(`${process.env.GITHUB_ACTIONS ? `::${level} title=The MacBook Pro and the Mac shards::` : ''}${why}`);
   console.log(`shards on the MacBook Pro: ${json}`);
   if (process.env.GITHUB_OUTPUT && !dry) appendFileSync(process.env.GITHUB_OUTPUT, `shards=${json}\nlabel=${label}\n`);
   process.exit(0);
 };
-const none = (why, label = '') => answer({ shards: [], label, why: `${why}. No Mac shards tonight`, level: 'warning' });
+const none = (why, label = '') => answer({ shards: [], label, why: `${why}. No Mac shards in this sweep`, level: 'warning' });
 
 let lane;
 try {

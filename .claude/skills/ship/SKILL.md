@@ -38,11 +38,11 @@ description: Merge a green ChromaGlass PR, confirm the Firebase deploy, report i
    19ak-21 its `Build and deploy` job runs as soon as the gate answers (a few
    minutes). The deploy run answers only "is it live". The browser and lab
    checks are the `Main checks` run (`mainchecks.yml`, one per batch of merges),
-   and the wide ones and the Mac's are the nightly sweep's. It publishes
+   and the wide ones and the Mac's are the full sweep's, before a release. It publishes
    to Latest (chromaglass.art/latest); the root of chromaglass.art is Stable and moves
    only when the release train runs `promote` (PLAN.md 13-train-5), so the
    report says "live on Latest".
-3. If `Main checks` or the nightly sweep goes red, the site has already changed: the
+3. If `Main checks` or a full sweep goes red, the site has already changed: the
    bug is live. Fix it on a fresh branch from `main` (the `steward` skill), starting from
    `npm run culprit`, since one suite covers several merges. A suite starts after five
    merges or half an hour and is never cancelled, so your merge may be read by the next one.

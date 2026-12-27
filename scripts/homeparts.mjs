@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Which Measure parts run on the owner's Macs tonight? (CI; PLAN 50h-4b.)
+// Which Measure parts of a full sweep run on the owner's Macs? (CI; PLAN 50h-4b.)
 //
 // What this is for. The repository is to go private, and a private
 // repository's hosted minutes are counted. The Measure parts are most of
@@ -82,7 +82,7 @@ export function wanted(text) {
 }
 
 /**
- * Tonight's answer. Pure: the selftest gives it known answers.
+ * One sweep's answer. Pure: the selftest gives it known answers.
  *   want     the variable, parsed: { label: [part, …] }
  *   cal      the lanes of scripts/maclanes.json
  *   runners  GitHub's list of the repository's runners

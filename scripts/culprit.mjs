@@ -34,7 +34,7 @@
 // --run), it walks older deploys of main until the check last printed ✓.
 // Main's checks are their own workflow since 2026-12-25 (mainchecks.yml, one
 // run per batch of merges; they were jobs of the deploy before). A run does only the lab and browser checks its merges
-// reach, when they are few, and the nightly sweep (sweep.yml) runs them all
+// reach, when they are few, and the full sweep (sweep.yml) runs them all
 // (19ak-70). All three workflows are walked as one list, newest first, and
 // each run is named as checks, a sweep or a deploy in the report; a deploy
 // from after the move holds no check, so it is stepped over as "did not run".
@@ -303,7 +303,7 @@ async function pickChecks(text) {
 }
 
 // The workflows whose runs on main carry `Checks / …` jobs: main's own batched
-// run, the nightly sweep of every lab and browser check (19ak-70b), and the
+// run, the full sweep of every lab and browser check (19ak-70b), and the
 // deploys, which carried main's checks until 2026-12-25. A deploy since then has
 // none and is left out (withoutBareDeploys); once forty newer runs of the other
 // two cover the window that matters, the deploys can go.
@@ -327,7 +327,7 @@ export function withoutBareDeploys(list) {
 }
 
 // The runs read: the newest `back`, and past them the next `sweeps` sweeps.
-// Since 12-24 (50h-10) the Mac shards run in the nightly sweep only, and
+// Since 12-24 (50h-10) the Mac shards run in the full sweep only, and
 // forty runs of main are a day or so of batches, so the standing report
 // (19ak-77b) asks for the sweeps before them as well: those are where a Mac's
 // earlier readings are. The walk of one check asks for none, as before.
@@ -486,7 +486,7 @@ export function redNames(log) {
 }
 
 // `--reds <run id>`: every check a sweep (or deploy) run printed red, each
-// walked from that run (the nightly sweep runs this when it is red, 19ak-70b).
+// walked from that run (the full sweep runs this when it is red, 19ak-70b).
 // Capped at MAX_REDS: a sweep with more reds than that has a common cause
 // (a runner, a package) that one walk will name as well as eight.
 const MAX_REDS = 8;
@@ -598,7 +598,7 @@ async function selftest() {
     [{ id: 30, path: '.github/workflows/deploy.yml', created_at: '2026-12-22T15:00:00Z' }, { id: 10, path: '.github/workflows/deploy.yml', created_at: '2026-12-21T09:00:00Z' }],
     [{ id: 20, path: '.github/workflows/sweep.yml', created_at: '2026-12-22T11:17:00Z' }],
   ]);
-  say(mixed.map((r) => r.id).join() === '30,20,10' && mixed[1].kind === 'sweep' && mixed[0].kind === 'deploy', `the nightly sweep is walked between the deploys around it, marked as a sweep (got ${mixed.map((r) => `${r.id}:${r.kind}`).join(' ')})`);
+  say(mixed.map((r) => r.id).join() === '30,20,10' && mixed[1].kind === 'sweep' && mixed[0].kind === 'deploy', `the full sweep is walked between the deploys around it, marked as a sweep (got ${mixed.map((r) => `${r.id}:${r.kind}`).join(' ')})`);
   const cut = withoutBareDeploys(newestFirst([
     Array.from({ length: 50 }, (_, i) => ({ id: 100 + i, path: '.github/workflows/deploy.yml', created_at: `2026-12-26T00:${String(i + 1).padStart(2, '0')}:00Z` })),
     [{ id: 2, path: '.github/workflows/mainchecks.yml', created_at: '2026-12-26T00:00:00Z' }, { id: 1, path: '.github/workflows/deploy.yml', created_at: '2026-12-22T00:00:00Z' }],

@@ -34,7 +34,7 @@ name: Deploy to Firebase Hosting
 # This workflow publishes and nothing else, so its colour is about the site: a
 # green run means the commit is live, a red one that it is not. Main's slow
 # checks run beside it in their own workflow, a batch of merges at a time
-# (mainchecks.yml), and the whole set runs every night (sweep.yml). What holds a
+# (mainchecks.yml), and the whole set runs before a release (sweep.yml). What holds a
 # merge is its pull request's own run of checks.yml.
 #
 # FIREBASE_SERVICE_ACCOUNT is set, and deploys are live. These are the steps
@@ -147,8 +147,7 @@ jobs:
     runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     permissions:
       contents: read
-      # write: the last two steps here may dispatch sweep.yml and
-      # mainchecks.yml.
+      # write: the last step here may dispatch mainchecks.yml.
       actions: write
       pull-requests: read
     outputs:
@@ -165,20 +164,11 @@ jobs:
           # main as it stood before this push, for the gate's fallback rule.
           BEFORE: ${{ github.event.before }}
         run: bash scripts/deploygate.sh "$GITHUB_SHA" "$BEFORE"
-      # The nightly sweep's cron came hours late, so the first merge after
-      # 07:00 UTC starts it (the reasons are in the script). A step of this job
-      # rather than a job of its own, so it costs no runner; and a failure here
-      # is a warning, never a deploy held.
-      - name: Start tonight's sweep if none has started
-        if: ${{ github.event_name == 'push' }}
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/sweepdue.mjs --dispatch
       # Main's slow checks, once per five merges or thirty minutes, whichever
       # comes first, and never while a suite is running (the rule, and what the
-      # one-suite-per-merge queue did instead, are in the script). Here for the
-      # sweep step's reasons: no runner of its own, and a failure is a warning.
+      # one-suite-per-merge queue did instead, are in the script). A step of
+      # this job rather than a job of its own, so it costs no runner; and a
+      # failure here is a warning, never a deploy held.
       - name: Start main's checks if a batch is due
         if: ${{ github.event_name == 'push' }}
         continue-on-error: true
@@ -207,7 +197,7 @@ jobs:
   # 399 deploys on main read "cancelled", 104 "failed" and none green, though
   # the job that publishes the site had not failed in any run sampled. The
   # checks are in mainchecks.yml now, which starts a suite only when a batch is
-  # due and none is running, so no suite is ever replaced. The Mac shards run once a night (sweep.yml's `mac` job and
+  # due and none is running, so no suite is ever replaced. The Mac shards run in the full sweep, when it is asked for them (sweep.yml's `mac` job and
   # scripts/macrunner.mjs, PLAN.md 50h-10).
 
   # The deploy waits for nothing but the gate's answer (PLAN.md 19ak-21): what

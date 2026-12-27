@@ -773,15 +773,16 @@
       ]
     },
     {
-      "name": "Tonight's sweep is started once, by the first merge after 07:00 UTC or else the cron",
+      "name": "The full sweep runs only when it is asked for, and a hand run still sweeps",
       "shard": "logic",
       "run": "npm run sweepdue -- --selftest",
       "why": [
-        "The sweep's cron (11:17 UTC) fired six hours and forty minutes late on 2026-12-22 and",
-        "12-23, after the morning plan run had read main. scripts/sweepdue.mjs, known answers on",
-        "those days: a merge starts it once, two merges a minute apart sweep once, a run that",
-        "stood down never counts as a tree swept green, a hand run always sweeps, and deploy.yml",
-        "and sweep.yml still call it."
+        "PLAN.md 19ak-95b: sweep.yml ran every night until 2026-12-26, about thirteen",
+        "job-hours each, and now runs at a release's cut only. An automatic start is one",
+        "line in a workflow that no pull request would show. scripts/sweepdue.mjs reads",
+        "the workflows and scripts: sweep.yml answers to workflow_dispatch and nothing",
+        "else, nothing here calls or dispatches it, and a run by hand reaches checks.yml",
+        "and is never cancelled by a second. Each has a control with the old line put back."
       ]
     },
     {

@@ -43,7 +43,7 @@
 //
 // Main's checks run this on a red `checks` job and write it to the run's
 // summary page (mainchecks.yml, job "Which reds are new"), and so does the
-// nightly sweep (sweep.yml, job "Which merge turned it red").
+// full sweep (sweep.yml, job "Which merge turned it red").
 //
 // Each Mac has its own reds (19ak-77b). Deploy 2143 (12-24) printed 42 reds
 // and this report called nine of them new, each "green on deploy 2139". None

@@ -4,15 +4,15 @@ Moved out of `CLAUDE.md` (PLAN 19ai-1) because `CLAUDE.md` is loaded on every st
 every session; read this when a PR's checks or a deploy need explaining.
 
 `.github/workflows/checks.yml`, on every PR, called by `mainchecks.yml` for each batch of
-merges to main and by `sweep.yml` every night.
+merges to main and by `sweep.yml` before a release.
 
 **A pull request runs only the fast, deterministic checks** (PLAN.md 19ak-20, the
 owner's call of 2026-11-22, after 52 of 93 PR runs in the week to 11-21 went red on
 browser, lab and Mac lines that time a page or a plate on a slow runner): the typecheck,
 the site's build, the scripts parsing, the workflows linted and the quick node harnesses,
 and no Mac shard. Every other Measure part (Chromium, the lab on SwiftShader) runs on
-**main only** (Main checks or the nightly sweep), and every Mac shard in **the nightly sweep
-only** (PLAN.md 50h-10, 2026-12-24, below). A GPU regression is found
+**main only** (Main checks or the full sweep), and every Mac shard in **the full sweep
+only**, when it is asked for them (PLAN.md 50h-10, 2026-12-24, below). A GPU regression is found
 on main, not on its PR: main's steward fixes it there. Where a bullet
 below says what a PR's run does, it is history kept for its numbers.
 
@@ -33,7 +33,7 @@ skipped job as passing. What it runs (`scripts/prchecks.mjs`):
 - Drafts run it too: a draft here is a pull request waiting for its checks, and one whose
   `Measure` was skipped would read as green.
 
-**Main runs only what a merge reaches; the rest is swept nightly** (PLAN.md 19ak-70, the
+**Main runs only what a merge reaches; the rest is swept before a release** (PLAN.md 19ak-70 and 19ak-95b, the
 owner, 2026-12-21: "are we over testing? question everything"). In the week to 2026-12-20
 main's deploys ran every Measure part after every merge: about 255 Linux job-hours a day,
 69% of it the 44 lab shards (about 9 CPU-hours a merge), 46% of lab shards cancelled and
@@ -41,22 +41,24 @@ main's deploys ran every Measure part after every merge: about 255 Linux job-hou
 - **Main checks** (`mainchecks.yml`, below; `reach.mjs` on main, `selectMain` in `scripts/checks.mjs`) runs the node
   parts (`logic`, `sound`, `sound2`) and the `always` checks every time, and the lab and
   browser checks the batch's diff reaches when they are at most a quarter of them (`WIDE`).
-  A wider reach, or one it cannot read, defers the lab and browser to the sweep. Replayed
+  A wider reach, or one it cannot read, defers the lab and browser to the full sweep. Replayed
   on 235 merges of that week: 157 deferred, 78 narrow.
-- **The nightly sweep** (`sweep.yml`, started by the first merge after 07:00 UTC, else by
-  its 11:17 UTC cron, and by hand: the release train starts one at its cut) runs every Measure part on main's head on GitHub's Linux runners, and
-  every Mac shard on the MacBook Pro when its probe says the Mac is the checks' tonight (below), never cancelled, and skips a tree it has already swept green. On a red, its
+- **The full sweep** (`sweep.yml`, by hand only: the release train starts one at its cut,
+  about thirteen job-hours) runs every Measure part on main's head on GitHub's Linux
+  runners, and with `mac` ticked every Mac shard on the MacBook Pro when its probe says the
+  Mac is free (below). It is never cancelled. On a red, its
   `Which merge turned it red` job runs `npm run culprit -- --reds <run>`, walking main's
   checks and sweeps as one list to the merge that turned each check red. Its next step prints
   `npm run culprit -- --standing --run <run>`: which reds are new and which were red
-  already, each Mac's against its own earlier nights (19ak-77b; a red only one Mac has
+  already, each Mac's against its own earlier sweeps (19ak-77b; a red only one Mac has
   is that Mac's standing red, not a new one each time the shards change Macs).
-- **Why a merge starts it:** the cron came six hours forty late (2026-12-22 and 12-23).
-  The last step of `deploy.yml`'s first job runs `scripts/sweepdue.mjs --dispatch`, and the
-  sweep asks the same question as it starts, so one night is swept once: a run stands down
-  if one created since 07:00 UTC is waiting, running or ran its checks, or the head was
-  already swept green. A run that itself stood down is no sweep. A hand run always sweeps. On a night with no merge after 07:00 the late cron is what is left
-  (one night in the ten counted).
+- **It does not run at night any more** (19ak-95b, 2026-12-26). From 12-21 it ran once a
+  night, by a cron (which came six hours forty late) and then by the first merge after
+  07:00 UTC. Every night that measured was red, mostly on checks already known to be red,
+  and a private repository's hours are counted. What that costs: a wide merge's lab and
+  browser checks, and a red in one of them, wait for the next release's cut, up to about
+  four days, and `culprit` then has more merges to walk. `npm run sweepdue` fails if
+  anything in the repository starts it again. To ask about one check, run its own script.
 - **No watchdog** (19ak-70c): its `hosted` re-runs were every-part runs (a
   `workflow_dispatch` is not a push), about 108 Linux job-hours that week.
 - Estimate: main about 32 Linux job-hours a day (from about 255); PR runs about 35,
@@ -113,7 +115,7 @@ and 104 red. Now `deploy.yml` answers "is it live" and `mainchecks.yml` "is main
   ever cancelled for a newer tree. Replayed on 51 merges 12 minutes apart with a 45-minute
   suite: 13 suites, none overlapping, every merge answered within 103 minutes.
 - **What is left at the end of a burst** (under five merges, inside the half hour) waits for
-  the next merge or the nightly sweep. To have it now: Actions, "Main checks", Run workflow.
+  the next merge. To have it now: Actions, "Main checks", Run workflow.
 - **Which merge broke it**: a suite covers every merge since the last one that answered, and
   `npm run culprit` ranks them by what the red check reads. `npm run mainhold` (two red in a
   row), `flakes` and `fingerprints` read this workflow's runs, and `deploy.yml`'s older ones.
@@ -184,23 +186,23 @@ nothing (the build step fails first).
   file the site is built from differs from the commit that is live (a docs, check
   or workflow merge; PLAN.md 19j), the deploy checks and publishes nothing, green in
   seconds. A run started by hand always checks and deploys.
-- **The Mac shards run once a night, on the MacBook Pro** (PLAN.md 50h-10, the dev audit of
-  2026-12-24). Until then every deploy sent its five `WebGPU (macOS)` shards to whichever
+- **The Mac shards run in a full sweep that asks for them, on the MacBook Pro** (PLAN.md
+  50h-10, the dev audit of 2026-12-24; once a night until 19ak-95b). Until then every deploy sent its five `WebGPU (macOS)` shards to whichever
   of the owner's two Macs was idle, and on 2026-12-23 all 65 of those shards failed, 22 Mac
   hours, holding the film queue ahead of the readings the Macs are for; a red also flipped
   between "the Air's" and "the MacBook Pro's" as shards swapped machines. Now a deploy
   calls `checks.yml` with `mac: false`, and `sweep.yml`'s job `Does the MacBook Pro take
-  tonight's Mac shards` (`scripts/macrunner.mjs`) hands all five to the runner that carries
+  the Mac shards` (`scripts/macrunner.mjs`) hands all five to the runner that carries
   the label `owner-mac-b`, one after another, when that runner is online and
   `scripts/maclanes.json` (the hold calendar: a lane's `held` switch and its `holdDates`,
   Pacific days) does not hold the Mac within the next fourteen hours; each shard asks the
-  calendar again as its first step and stops on a held Mac. Otherwise the night
+  calendar again as its first step and stops on a held Mac. Otherwise the sweep
   has no Mac shards and the job says why in a notice: nothing falls back to the Air or to
   GitHub's macOS machines. Never a pull request's run: the runner's job-started hook
   refuses all but main's `sweep.yml` (and main's `deploy.yml`, which no longer asks). A
   hand run of `sweep.yml` takes the Mac only with `mac` ticked. Setup, pausing it for a
   show, the calendar and what a job there can reach: `docs/mac-runner.md` (PLAN.md 19ah).
-- **Some Measure parts can run on the owner's Macs, at night, behind a switch** (PLAN.md
+- **Some Measure parts can run on the owner's Macs, in a full sweep, behind a switch** (PLAN.md
   50h-4b). The repository variable `HOME_PARTS` (a runner's own label to a list of parts;
   unset, the default, is off) is read only by main's `sweep.yml`: its job `Which Measure
   parts the owner's Macs take` (`scripts/homeparts.mjs`) gives a part to a Mac when exactly

@@ -2,7 +2,7 @@
 // this job. Its re-runs were workflow_dispatch runs, which `reach.mjs` gives
 // every part, so each one was a whole lab and browser sweep (about 108 Linux
 // job-hours in the week to 2026-12-20, most of the cancelled lab shards). A
-// deploy now runs only the narrow checks a merge reaches and the nightly
+// deploy now runs only the narrow checks a merge reaches and the full
 // `sweep.yml` measures the rest. The file and its `--selftest` (in `npm run
 // macguard`) stay until a PR removes both, so the rule is on record if the
 // owner's Mac ever takes main's whole suite again.
