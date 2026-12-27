@@ -549,6 +549,47 @@ var<workgroup> tH: array<f32, 100>;
 var<workgroup> tFilm: array<f32, 100>;
 var<workgroup> tAny: atomic<u32>;
 var<workgroup> tAnyFlag: u32;
+/*
+  Whether a face stands at an edge, 1, or in a trace, 0 (PLAN 38h-16aw).
+
+  Jain's flux is a model of an edge: it packs the liquid up its own slope until the
+  profile is a tanh, and it takes the slope's direction at unit length however faint the
+  slope is. So it does the same to a trace. The carry leaves a smear of a few per cent of
+  oil in the water behind every moving rim (and of water in the oil where two drops have
+  joined), and with nothing but this flux over it the smear was packed into specks a cell
+  or two across that peaked at 3 to 13% and stayed: a tanh profile with its radius below
+  nothing is still one of Jain's equilibria. Each is too small to be a drop on this grid,
+  its colour has gone home without it (\`dyeWithOil\`), and the plate reads a tenth of a
+  column with no dye in it as a tenth of clear liquid, which lets the bare lamp through:
+  pale hard patches in the dye. Classic after 40 s at 256², from a Mac's field with the
+  flow stopped: 16 specks at the start, 31 after 30 s of this flux alone, none after 10 s
+  of Cahn-Hilliard alone, 6 after 30 s of the two together.
+
+  Real oil and water have no such state. What is not a drop is taken up by the bodies: a
+  speck's own pressure (Gibbs-Thomson) is the highest there is, and that is the term
+  Cahn-Hilliard has. So where no edge stands, this flux stands aside, spreading and
+  packing both, and Cahn-Hilliard's step, run before it, feeds the trace back to the
+  bodies. An edge has both liquids beside it: the most oil and the most water in the
+  twelve cells about the face each have to come to more than a trace. Dropping the
+  packing alone was tried and is worse: the spreading, left on by itself, draws oil out
+  of every drop's tail (a drop two cells in radius kept 67% of its oil over 30 s, and
+  89% as it was; 86% this way).
+*/
+const TRACE = vec2f(0.1, 0.3);
+fn atEdge(sc: i32, stepS: i32, tStepS: i32) -> f32 {
+  var most = max(tC[sc], tC[sc + stepS]);
+  var least = min(tC[sc], tC[sc + stepS]);
+  // Most faces that matter have both liquids in their own two cells: nothing further to read.
+  if (most < TRACE.y || least > 1.0 - TRACE.y) {
+    for (var j = -1; j <= 1; j++) {
+      let row = sc + j * tStepS;
+      let four = vec4f(tC[row - stepS], tC[row], tC[row + stepS], tC[row + 2 * stepS]);
+      most = max(most, max(max(four.x, four.y), max(four.z, four.w)));
+      least = min(least, min(min(four.x, four.y), min(four.z, four.w)));
+    }
+  }
+  return smoothstep(TRACE.x, TRACE.y, most) * smoothstep(TRACE.x, TRACE.y, 1.0 - least);
+}
 fn faceFlux(
   p: vec2i, e: vec2i, ni: i32,
   sc: i32, stepS: i32, tStepS: i32,
@@ -578,7 +619,7 @@ fn faceFlux(
   let vf = 0.5 * (tVel[ic] + tVel[iq]);
   let flowCells = length(vf) * S.disp * S.n;
   let tau = min((A.a.x + ${MIX_PHASE_FLOW.toFixed(4)} * flowCells) / mEff, ${(MIX_PHASE_MAX_CFL / MIX_PHASE_EPS).toFixed(6)});
-  var f = tau * (${MIX_PHASE_EPS.toFixed(4)} * (cq - cp) - 0.25 * sech2 * nDotE);
+  var f = atEdge(sc, stepS, tStepS) * tau * (${MIX_PHASE_EPS.toFixed(4)} * (cq - cp) - 0.25 * sech2 * nDotE);
   if (hasFilm) {
     let m = 0.5 * (clamp(cp, 0.0, 1.0) + clamp(cq, 0.0, 1.0));
     // Film Hold's push is the film step shared over this step's substeps, and nothing

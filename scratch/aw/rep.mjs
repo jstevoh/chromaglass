@@ -74,6 +74,11 @@ function handOf(settings, press, secs = SECONDS) {
 
 
 /** Pale cells: inside the dish, less than 0.6 of dye in all (the palest ink laid, the cyan, is 0.86). Joined into patches; each printed with what stands in it. */
+// Specks (38h-16aw): a local peak of one liquid's trace, 3 to 40%, with no body of it within two cells; and the cells such traces fill.
+function specks(tag,g){const N=g.m.n,o=(i,j)=>g.m.d[(Math.max(0,Math.min(N-1,i))+Math.max(0,Math.min(N-1,j))*N)*4],r=[];
+for(const f of [(v)=>v,(v)=>1-v]){let k=0,area=0,sum=0;for(let j=0;j<N;j++)for(let i=0;i<N;i++){if(Math.hypot(i-N/2,j-N/2)>N*.47)continue;const c=f(o(i,j));if(c<0.0121||c>0.4)continue;let m1=0,m2=0;for(let b=-2;b<=2;b++)for(let a=-2;a<=2;a++){const v=f(o(i+a,j+b));if(v>m2)m2=v;if(Math.abs(a)<2&&Math.abs(b)<2&&v>m1)m1=v;}if(m2>=0.45)continue;sum+=c;if(c>0.03){area++;if(c>=m1)k++;}}r.push(k,area,+sum.toFixed(1));}
+let oil=0,big=0;for(let k=0;k<g.m.d.length;k+=4){oil+=g.m.d[k];if(g.m.d[k]>=0.5)big++;}
+console.log(`${tag}: SPECKS oil in water ${r[0]} (${r[1]} cells, ${r[2]} of oil), water in oil ${r[3]} (${r[4]} cells, ${r[5]}); oil ${oil.toFixed(0)}, cells over half ${big}`);}
 function pale(tag,g){const M=g.m.n,D=(i,j)=>{const k=(i+j*M)*4;return g.d.d[k]+g.d.d[k+1]+g.d.d[k+2];};const flag=new Uint8Array(M*M);
 for(let j=9;j<M-9;j++)for(let i=9;i<M-9;i++){if(Math.hypot((i+.5)/M-.5,(j+.5)/M-.5)>.46)continue;if(D(i,j)<.6)flag[i+j*M]=1;}
 const seen=new Uint8Array(M*M),ps=[];for(let k=0;k<M*M;k++)if(flag[k]&&!seen[k]){const st=[k],c=[];seen[k]=1;while(st.length){const q=st.pop();c.push(q);for(const o of[1,-1,M,-M,M+1,M-1,-M+1,-M-1]){const z=q+o;if(flag[z]&&!seen[z]){seen[z]=1;st.push(z);}}}ps.push(c);}
@@ -103,7 +108,7 @@ try {
       const f=(x)=>({n:x.n??x.N??null,d:Array.from(x.data??x)});return{px,m:f(m),d:f(d),o:f(o),v:f(v)};},{W,s:settings,cam:{zoom:1,macroAmount:0}});
     writeFileSync(join(OUT,tag+'.png'),png(g.px,W,W));
     for(const k of ['m','d','o'])writeFileSync(join(OUT,`${tag}-${k}.gz`),q16(g[k].d));
-    pale(tag,g);
+    pale(tag,g); specks(tag,g);
   };
   await grab('t00');
   const t0=Date.now();
