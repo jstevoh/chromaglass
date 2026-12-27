@@ -5,8 +5,9 @@ Ships: 38h-16cy
 **What was wrong.** On the 1024² grid Classic turned to black and white noise over most of the
 plate within seconds. It needs no music, no bubbles and nothing laid on it: the fastest face of
 the oil's carry went 2.6, 4.8, 2.1 and then 27, 45, 71 cells a step, capped from step nine. The
-Mac app, a local build and a desktop browser with a Pro licence pick 1024² by themselves on a
-one-to-one screen up to 1920x1200; the hosted site stops at 512² and never showed it.
+Mac app, a local build and a desktop browser with a Pro licence may pick 1024² by themselves on a
+one-to-one screen up to 1920x1200, when the machine has the speed to spare; the hosted site stops
+at 512² and never showed it.
 
 **The cause.** The oil's surface tension is held stable by spreading its pull along the edge, a
 Gaussian 6.9 cells wide at 1024² (`capSpread`, `capFace`). That Gaussian was laid over the grid, not
@@ -39,14 +40,19 @@ against the step's own 4. A fixed second factor of 0.2: holds to S 400, and 16 o
 
 ## Found
 
-- A lone drop under about five cells in radius creeps at 1024²'s stiffness, 0.6 to 1 cells a step at
-  R 4 where it was 0.05 to 0.46 before. It stays round and keeps its oil, and from R 5 up it moves as
-  before. Its own pull should not move it at all: the grid's reading of so small a circle is lopsided.
-- Only Classic was read at 1024². Any look with oil walls thinner than about 20 cells had the same
-  fault, and no nightly check runs a look on 1024².
+- **38h-16cy** (M, shipped here): Classic turns to black and white noise on the 1024² grid within
+  seconds, on every build since at least fbcbcc4.
+- **38h-16cy-1** (S, open): a lone drop under about five cells in radius creeps at 1024²'s stiffness,
+  0.6 to 1 cells a step at R 4 where it was 0.05 to 0.46 before. It stays round and keeps its oil, and
+  from R 5 up it moves as before. Its own pull should not move it at all: the grid's reading of so
+  small a circle is lopsided.
+- **38h-16cy-2** (S, open): only Classic was read at 1024². Any look with oil walls thinner than about
+  20 cells had the same fault, and no nightly check runs a look on 1024².
 
 ## Notes
 
-- **47p-7c-2w-d-3h**: Classic's own runaway at 1024², left open there and in 53-16s, was this.
-- Phones run the same solver on smaller grids, where the spread is narrow: the same change, no control
-  of its own to add.
+- **53-3k**: `joinpace`'s line 3 was red on main before this and still is, by less: 30 steps a second
+  takes 1.059 of 120's seconds on 987f8da9 and 1.050 with this, limit 1.05 (software WebGPU).
+
+Classic's own runaway at 1024², left open by 47p-7c-2w-d-3h and in 53-16s, was this. Phones run the
+same solver on smaller grids, where the spread is narrow: the same change, no control of its own to add.

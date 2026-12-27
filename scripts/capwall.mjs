@@ -150,7 +150,7 @@ const lost = Math.max(...FACES.map((_, i) => most(now, (x) => x.pockets[i].lost)
 const moved = Math.max(...FACES.map((_, i) => most(now, (x) => Math.max(x.pockets[i].off, Math.abs(x.pockets[i].size - laid.pockets[i].size)))));
 check(`1. for ${STEPS} steps the round pockets and the drop stay round (no wave past 0.15 of a cell), and every pocket keeps its size and place (within half a cell)`,
   lost === 0 && wave < 0.15 && moved < 0.5, `${wave.toFixed(2)} at most, ${lost} rays lost, ${moved.toFixed(2)} moved`);
-check('2. and nothing races: from step 8 on, the fastest face is under 0.1 cells a step', from8(now) < 0.1, from8(now).toFixed(2));
+check('2. the plate settles: from step 8 on, the fastest face stays under 0.1 cells a step', from8(now) < 0.1, from8(now).toFixed(2));
 const threes = now.reads.map((x) => x.pockets[BENT].three);
 check('3. the bent one comes round behind its wall: its three corners are under a quarter of what was laid by step 12 and stay so', threes.slice(12).every((h) => h < 0.25 * threes[0]), `${[0, 4, 8, 12, STEPS].map((i) => threes[i].toFixed(2)).join(', ')} at steps 0, 4, 8, 12 and ${STEPS}`);
 const broke = rounds.map((i) => ({ d: FACES[i], wave: most(was, (x) => x.pockets[i].wave), lost: most(was, (x) => x.pockets[i].lost) }));
