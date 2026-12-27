@@ -13,9 +13,14 @@
  *
  * So this opens the debug build of the native app on one look with the page's plate, does one thing
  * for a minute or so (plays, or makes a Song film), and reads that app's GPU process with `footprint`
- * every five seconds. The answer is a slope: MB kept per thousand pictures, from the memory in use and
- * from the heap alone. A minute is enough because the fault is per picture, not per hour, and it stops
- * well short of the heap's end.
+ * and `vmmap` every five seconds. The answer is a slope: MB kept per thousand pictures. A minute is
+ * enough because the fault is per picture, not per hour, and it stops well short of the heap's end.
+ *
+ * Two figures, because they are not the same thing. Memory in use is what the process holds. Room is
+ * the stretch of addresses its heap has spread over, freed pieces included, and that is what ran out:
+ * the system log said "malloc: Failed to allocate segment from range group - out of space" as each
+ * process died, with about 9.2 GB of room taken and memory to spare on the Mac. A process can hold a
+ * steady amount in use and still spread, so a soak that reads only memory in use cannot see it.
  *
  * The arms after the first two change one thing about a film, from outside and with no rebuild:
  *
@@ -23,6 +28,8 @@
  *   film       the Song film as it is
  *   film-rest  the same, but every frame waits for the next screen refresh once the GPU is done
  *   film-blank the same, but the encoder is handed a blank picture and the plate's canvas is never read
+ *   metal      plays on the Metal plate, as a show does: the process read is the plate's helper
+ *              (needs CG_DAWN_NODE, the dawn.node that bash mac/dawn/build.sh prints)
  *   live-read  plays, and a VideoFrame is made of the canvas and closed at every refresh, encoding nothing
  */
 import { execFile, spawn, spawnSync } from 'node:child_process';
@@ -34,7 +41,7 @@ import { acquireFilmLock } from './maclock.mjs';
 import { appWebKit, domainListing } from './nativesoakOwn.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-export const ARMS = ['live', 'film', 'film-rest', 'film-blank', 'live-read'];
+export const ARMS = ['live', 'film', 'film-rest', 'film-blank', 'metal', 'live-read'];
 
 const UNIT = { B: 1, BYTES: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3 };
 const mb = (n, unit) => (Number(n) * UNIT[unit.toUpperCase()]) / UNIT.MB;
@@ -53,6 +60,17 @@ export function readFootprint(text) {
     if (r) kinds[r[8]] = { dirty: mb(r[1], r[2]), reclaimable: mb(r[5], r[6]), regions: Number(r[7]) };
   }
   return inUse === null ? null : { inUse, kinds, heap: Object.entries(kinds).filter(([k]) => /malloc/i.test(k)).reduce((a, [, v]) => a + v.dirty, 0) };
+}
+
+/** MB of address room `vmmap -summary` gives the heap's kinds of region, guard pages apart. Null when there are none. */
+export function readRoom(text) {
+  let room = null;
+  for (const line of String(text ?? '').split('\n')) {
+    if (/^\s*MALLOC ZONE/i.test(line)) break;
+    const m = /^((?:Web ?Kit )?malloc\b.*?)\s{2,}([\d.]+)([KMG])\s/i.exec(line);
+    if (m && !/guard/i.test(m[1])) room = (room ?? 0) + mb(m[2], `${m[3]}B`);
+  }
+  return room;
 }
 
 /** Least squares slope of `y` over `x`, and how much of the spread it explains. */
@@ -81,12 +99,17 @@ export function picturesAt(ticks, t) {
 const question = ({ arm, seconds, width, height, fps }) => `
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const dbg = () => window.chromaglassDebug && window.chromaglassDebug();
-  let d = null;
-  for (let i = 0; i < 480; i++) { d = dbg(); if (d && window.chromaglassRender && ((d.webgpu && d.webgpu.frames) || 0) > 60) break; await sleep(250); }
-  if (!d || !window.chromaglassRender) return JSON.stringify({ error: 'the plate never drew, or the render hook is missing' });
+  const arm = ${JSON.stringify(arm)}, filming = arm.startsWith('film');
+  // Under the Metal plate the page draws nothing and its own count stays at 0: the app counts the
+  // helper's pictures (PlateMinuteReport.swift).
+  let helper = null;
+  const metal = async () => { try { const m = await window.webkit.messageHandlers.chromaglass.postMessage({ name: 'plate-minute', body: { reset: false } }); helper = m.helper ?? helper; return m.plate?.frames ?? 0; } catch { return 0; } };
+  const drawn = async () => (arm === 'metal' ? await metal() : dbg()?.webgpu?.frames ?? 0);
+  let up = false;
+  for (let i = 0; i < 480 && !up; i++) { up = !!window.chromaglassRender && (await drawn()) > 60; if (!up) await sleep(250); }
+  if (!up) return JSON.stringify({ error: 'the plate never drew, or the render hook is missing' });
   // A look's first seconds build its pipelines and lay its liquid: that memory is kept once, not per picture.
   await sleep(10000);
-  const arm = ${JSON.stringify(arm)}, filming = arm.startsWith('film');
   const Real = window.VideoFrame;
   let made = 0;
   let blank = null;
@@ -106,9 +129,8 @@ const question = ({ arm, seconds, width, height, fps }) => `
     const done = GPUQueue.prototype.onSubmittedWorkDone;
     GPUQueue.prototype.onSubmittedWorkDone = async function () { await done.call(this); await new Promise((r) => requestAnimationFrame(() => r())); };
   }
-  const count = () => (filming ? made : dbg().webgpu.frames);
   const ticks = [];
-  const tick = () => ticks.push({ t: performance.timeOrigin + performance.now(), n: count() });
+  const tick = async () => { const n = filming ? made : await drawn(); ticks.push({ t: performance.timeOrigin + performance.now(), n }); };
   const timer = setInterval(tick, 250);
   const t0 = performance.now();
   let said = {};
@@ -130,20 +152,21 @@ const question = ({ arm, seconds, width, height, fps }) => `
     }
     said.read = made;
   }
-  tick();
   clearInterval(timer);
+  await tick();
   const st = (dbg() || {}).status || {};
-  return JSON.stringify({ ...said, seconds: (performance.now() - t0) / 1000, engine: (dbg() || {}).engine, grid: st.grid, ticks });
+  return JSON.stringify({ ...said, seconds: (performance.now() - t0) / 1000, engine: (dbg() || {}).engine, grid: st.grid, helper, ticks });
 `;
 
-const psRows = () => (spawnSync('ps', ['-axo', 'pid=,ppid=,comm='], { encoding: 'utf8' }).stdout || '').split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter(Boolean).map((m) => ({ pid: +m[1], ppid: +m[2], comm: m[3] }));
-const gpuPid = (appPid) => appWebKit(psRows(), appPid, (pid) => domainListing((p) => spawnSync('launchctl', ['print', `pid/${p}`], { encoding: 'utf8', timeout: 5000 }), pid).text).webkit.find((p) => /WebKit\.GPU/.test(p.comm))?.pid ?? null;
-const footprint = (pid) => new Promise((done) => execFile('footprint', ['-f', 'bytes', '-p', String(pid)], { encoding: 'utf8', timeout: 15_000, maxBuffer: 16 * 1024 * 1024 }, (_e, stdout) => done(stdout ?? '')));
+const psRows = () => (spawnSync('ps', ['-axo', 'pid=,ppid=,args='], { encoding: 'utf8' }).stdout || '').split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter(Boolean).map((m) => ({ pid: +m[1], ppid: +m[2], comm: m[3] }));
+// The process whose memory is the plate's: WebKit's GPU process, or under Metal the helper the app started.
+const platePid = (arm, appPid) => arm === 'metal' ? appWebKit(psRows(), appPid, () => '').app.find((p) => /dawnplate/.test(p.comm))?.pid ?? null : appWebKit(psRows(), appPid, (pid) => domainListing((p) => spawnSync('launchctl', ['print', `pid/${p}`], { encoding: 'utf8', timeout: 5000 }), pid).text).webkit.find((p) => /WebKit\.GPU/.test(p.comm))?.pid ?? null;
+const ask = (cmd, args) => new Promise((done) => execFile(cmd, args, { encoding: 'utf8', timeout: 15_000, maxBuffer: 16 * 1024 * 1024 }, (_e, stdout) => done(stdout ?? '')));
 
 async function one(arm, o) {
   const data = mkdtempSync(join(tmpdir(), 'cg-gpugrow-')), file = join(data, 'question.js');
   writeFileSync(file, question({ arm, ...o }));
-  const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_BONJOUR: '0', CHROMAGLASS_CHECK_ON_TOP: '1', CG_METAL_PLATE: '0',
+  const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_BONJOUR: '0', CHROMAGLASS_CHECK_ON_TOP: '1', CG_METAL_PLATE: arm === 'metal' ? '1' : '0',
     CHROMAGLASS_QUERY: `?debug&gpu=strong&tier=local&look=${encodeURIComponent(o.look)}&seed=7` };
   for (const k of ['SHOW_KEY', 'PORT', 'CHROMAGLASS_OFFLINE', 'CHROMAGLASS_ASSISTANT', 'CHROMAGLASS_ASSISTANT_FILE']) delete env[k];
   let said = '', over = false;
@@ -155,11 +178,11 @@ async function one(arm, o) {
   let pid = null;
   while (!over) {
     const began = Date.now();
-    pid ??= gpuPid(child.pid);
+    pid ??= platePid(arm, child.pid);
     if (pid) {
-      const text = await footprint(pid), read = readFootprint(text);
-      if (read) readings.push({ t: (began + Date.now()) / 2, ...read });
-      if (read || !readings.length) writeFileSync(join(o.out, `${arm}-footprint-last.txt`), text);
+      const text = await ask('footprint', ['-f', 'bytes', '-p', String(pid)]), summary = await ask('vmmap', ['-summary', String(pid)]), read = readFootprint(text);
+      if (read) readings.push({ t: (began + Date.now()) / 2, ...read, room: readRoom(summary) });
+      if (read || !readings.length) writeFileSync(join(o.out, `${arm}-last.txt`), `${text}\n\n${summary}`);
     }
     await Promise.race([gone, new Promise((r) => setTimeout(r, Math.max(500, 5000 - (Date.now() - began))))]);
   }
@@ -170,9 +193,11 @@ async function one(arm, o) {
   try { page = line ? JSON.parse(line.slice(7)) : null; } catch { page = null; }
   if (!page?.ticks) return { arm, error: page?.error ?? `no answer; the app said: ${said.split('\n').slice(-6).join(' | ').slice(0, 600)}`, readings };
   const placed = readings.map((r) => ({ ...r, pictures: picturesAt(page.ticks, r.t) })).filter((r) => r.pictures !== null);
-  const per = (key) => slope(placed.map((r) => ({ x: r.pictures / 1000, y: r[key] })));
+  const per = (key) => slope(placed.map((r) => ({ x: r.pictures / 1000, y: r[key] })).filter((p) => p.y !== null));
+  // The helper read from outside has to be the one the app says is drawing.
+  if (arm === 'metal' && page.helper?.pid !== pid) return { arm, error: `the process read was ${pid}, and the app's helper is ${page.helper?.pid}`, readings };
   const { ticks, ...rest } = page;
-  return { arm, ...rest, pictures: ticks.at(-1).n - ticks[0].n, inUse: per('inUse'), heap: per('heap'), readings: placed, all: readings };
+  return { arm, ...rest, pictures: ticks.at(-1).n - ticks[0].n, inUse: per('inUse'), heap: per('heap'), room: per('room'), readings: placed, all: readings };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -183,6 +208,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const o = { seconds: Number(opt('seconds', 60)), fps: Number(opt('fps', 60)), width, height, look: opt('look', 'classic'), out: resolve(opt('out', join(root, 'scratch', 'gpugrow'))) };
   const arms = opt('arms', 'live,film').split(',');
   for (const a of arms) if (!ARMS.includes(a)) throw new Error(`gpugrow: no arm called ${a} (${ARMS.join(', ')})`);
+  if (arms.includes('metal') && !process.env.CG_DAWN_NODE) throw new Error('gpugrow: the metal arm needs CG_DAWN_NODE, the dawn.node that bash mac/dawn/build.sh prints');
   mkdirSync(o.out, { recursive: true });
   const run = (cmd, a) => { const r = spawnSync(cmd, a, { stdio: 'inherit', cwd: root }); if (r.status !== 0) throw new Error(`${cmd} ${a.join(' ')} failed (${r.status})`); };
   if (!args.includes('--no-build')) { run('npm', ['run', 'build']); run('swift', ['build', '--package-path', join(root, 'mac'), '--product', 'ChromaGlassNative']); }
@@ -196,7 +222,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       if (r.error || !r.inUse) { failed++; console.log(`FAIL ${arm}: ${r.error ?? 'too few readings'}`); continue; }
       const kinds = new Set(r.readings.flatMap((x) => Object.keys(x.kinds))), first = r.readings[0], last = r.readings.at(-1);
       const grew = [...kinds].map((k) => [k, (last.kinds[k]?.dirty ?? 0) - (first.kinds[k]?.dirty ?? 0), (last.kinds[k]?.reclaimable ?? 0) - (first.kinds[k]?.reclaimable ?? 0)]).filter(([, a, b]) => Math.abs(a) > 5 || Math.abs(b) > 5).sort((a, b) => b[1] - a[1]);
-      console.log(`${arm}: ${r.pictures} pictures in ${r.seconds.toFixed(0)} s at ${r.width}x${r.height}, grid ${r.grid}, ${r.phase ?? 'played'}; in use ${first.inUse.toFixed(0)} to ${last.inUse.toFixed(0)} MB, ${r.inUse.perX.toFixed(1)} MB per 1000 pictures (fit ${r.inUse.fit.toFixed(2)}); heap ${r.heap.perX.toFixed(1)}`);
+      console.log(`${arm}: ${r.pictures} pictures in ${r.seconds.toFixed(0)} s at ${r.width}x${r.height}, grid ${r.grid}, ${r.phase ?? 'played'}; in use ${first.inUse.toFixed(0)} to ${last.inUse.toFixed(0)} MB, ${r.inUse.perX.toFixed(1)} MB per 1000 pictures (fit ${r.inUse.fit.toFixed(2)}); room ${first.room?.toFixed(0) ?? '--'} to ${last.room?.toFixed(0) ?? '--'} MB, ${r.room ? r.room.perX.toFixed(1) : '--'} per 1000`);
       for (const [k, a, b] of grew) console.log(`    ${k}: in use ${a >= 0 ? '+' : ''}${a.toFixed(0)} MB, freed and not taken back ${b >= 0 ? '+' : ''}${b.toFixed(0)} MB`);
     }
   } finally { release(); }
