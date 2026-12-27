@@ -227,6 +227,7 @@ export class WebGPUFluid extends FluidAirCarry {
       ['filmMu', [R32], open.film],
       ['filmUpdate', [RGBA32], open.film],
       ['filmSplat', [RGBA32], false],
+      ...FluidFilmDrain.armsBuilds(open.filmArms),
       // The reaction (chemical-clock) and the gel, each on its own
       // full-float grid.
       ['rxnStep', [RGBA32], open.reaction],
@@ -1453,7 +1454,7 @@ export class WebGPUFluid extends FluidAirCarry {
     if (filmWant > 0.001) {
       const pass = this.stage('film');
       const f = this.ensureFilm();
-      const n = f.size[0];
+      const n = f.size[0], arms = this.armsOf(p);
       /*
         What is on the plate is what was poured, so `filmLaid` follows the
         pours, not the control: a first lay at the precursor (a fade starting
@@ -1468,11 +1469,14 @@ export class WebGPUFluid extends FluidAirCarry {
         const h = Math.max(FILM_HP, FILM_MAX * filmWant);
         { const laid = nums4(h, 0, 0, 0); this.fill(pass, f.a, laid, n); this.fill(pass, f.b, laid, n); }
         this.filmLaid = h / FILM_MAX;
-      } else if (Math.abs(filmWant - this.filmLaid) > 1e-4) {
+        if (arms) this.layArms(pass, f, n, h, p.filmDust ?? 1);
+      } else if (arms) this.filmLaid = filmWant; // the feed lays it at its new thickness
+      else if (Math.abs(filmWant - this.filmLaid) > 1e-4) {
         this.run(pass, 'filmSplat', f.write, list1(f.read), this.arg8('film level', 0, 0, 0, 1, FILM_MAX * (filmWant - this.filmLaid), 0, 0, 0), n);
         f.swap();
         this.filmLaid = filmWant;
       }
+      if (arms) this.feedArms(pass, f, n, Math.max(FILM_HP, FILM_MAX * filmWant), arms, p); // Film Arms (fluid/filmArms.ts)
       this.carryFilm(pass, f, disp * n, n);   // in the colour's planned substeps (fluid/filmCarry.ts)
       const span = FILM_RATE * Math.max(0, p.magnetSeconds ?? 1 / 60);
       const subs = Math.max(1, Math.min(FILM_SUBSTEPS, Math.ceil(span / FILM_DT)));

@@ -26,6 +26,7 @@ import type { CoverState } from '../../lib/cover';
 import { KEEP_BUILDS } from './behind';
 import { KeepPool, keepSmall } from './keep';
 import { mixBox } from './mixBox';
+import { copyArms } from './filmArmsState';
 import { captureFluidSnapshot, restoreFluidSnapshot, type FieldSnapshot, type SnapshotScalars, type SnapshotTargets } from './snapshot';
 
 /** Configuration for pulsed source-sink Hele-Shaw stirring (Jones & Aref 1988; PLAN 47f-4). */
@@ -1839,6 +1840,7 @@ export class FluidInputs extends FluidPasses {
         airCoverPrev: this.airCoverPrev,
         airQuietSeconds: this.airQuietSeconds,
         filmLaid: this.filmLaid,
+        armsLive: copyArms(this.armsLive),
         grainAge: this.grainAge,
         heatSeconds: this.heatSeconds,
         coverGap: this.coverGap,
@@ -1902,6 +1904,7 @@ export class FluidInputs extends FluidPasses {
     this.airQuietSeconds = s.airQuietSeconds;
     this.air?.setBoilAlpha(this.boilLive && this.boilAlpha ? this.boilAlpha.read : null);
     this.filmLaid = s.filmLaid;
+    this.armsLive = copyArms(s.armsLive);
     this.grainAge = s.grainAge;
     this.heatSeconds = s.heatSeconds;
     this.coverGap = s.coverGap;

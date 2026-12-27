@@ -7,6 +7,7 @@
 import type { PingPong } from '../kit';
 import type { SolverSnapshot } from '../solverTypes';
 import type { CoverState } from '../../lib/cover';
+import type { FilmArmsState } from './filmArmsState';
 
 export interface SnapshotScalars {
   phaseLive: boolean;
@@ -48,6 +49,7 @@ export interface SnapshotScalars {
   airCoverPrev: number;
   airQuietSeconds: number;
   filmLaid: number;
+  armsLive: FilmArmsState;
   grainAge: number;
   heatSeconds: number;
   coverGap: number;

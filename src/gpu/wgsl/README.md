@@ -70,6 +70,7 @@ The shader sources, as TypeScript modules that export WGSL strings (`/* wgsl */`
 - `bubbleFilm.ts`: `BUBBLE_FILM_WGSL` (the projected bubble's film as the light through it, T = 1 - R, the pale complement of the reflected colour and never more than the lamp, `projectorFilm`, PLAN 38h-14) and its constant `FILM_R_RAINBOW`; built into the plate shader after `CLOSEUP_DEPTH_WGSL`, reading its `filmTableAt`; `npm run nolight` line 16 checks it.
 - `film.ts`: a clear film that tears; `FILM_PRECURSOR`, the precursor its holes sit on.
 - `filmDye.ts`: `FILM_DYE_WGSL` (`filmDyeThrough`, Beer–Lambert over the clear film's thickness above its precursor; `filmDyePaint`, the same on the black ground) and `FILM_DYE_DEPTH`; built into the plate shader after `TRANSMIT_WGSL`; `npm run lace` 8 checks it (PLAN 20b-13).
+- `filmArms.ts`: `filmArmsKernels` (`filmArms` lays the clear film as two spiral arms, a core and stars; `filmFeed` keeps it there, with a pulse's front and a new sky of stars), `ARMS_FEED` (a second) and `ARMS_FRONT` (plate a second) (PLAN 59-60).
 - `fluid/`: the solver's kernels, one file a pass.
 - `plate/`: the composite's passes and shared includes (PLAN 50e).
 - `output.ts`, `outputFields.ts`: projector pass.

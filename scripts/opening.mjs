@@ -46,7 +46,9 @@ import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { FluidSimulation } from '../src/sim/fluidSimulation.ts';
 import { GRID_SIZE, GRID_SCALE } from '../src/sim/constants.ts';
 import { setShowSeed, restartStreams, stream, streamDraws } from '../src/lib/rng.ts';
-import { PRESETS } from '../src/presets.ts';
+import { PRESETS as SHELF } from '../src/presets.ts';
+import { HELD_PRESETS } from '../src/lib/lavaHold.ts';
+import { REMADE_LOOKS } from '../src/lib/remadeLooks.ts';
 import { plateAreas } from '../src/lib/plateAreas.ts';
 import { plateLook } from '../src/presetPlate.ts';
 import { openLook, OPENING_STREAMS, OPENING_SEED } from '../src/lib/openingSame.ts';
@@ -59,6 +61,9 @@ import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { DRIFTABLE } from '../src/lib/drift.ts';
 import { OPENING_VARIETY } from '../src/presetsOpening.ts';
 import { splat, drawOpening, placeBlob } from '../src/sim/openingPicture.ts';
+
+// The old Galaxy too, kept aside because Howlround and Scan Relief are made from it: its lay is theirs.
+const PRESETS = [...SHELF, ...HELD_PRESETS.filter(p => REMADE_LOOKS[p.id])];
 
 let failed = 0;
 const check = (ok, name, detail) => {
