@@ -1,4 +1,4 @@
-# 38h-16aw: a trace of oil in the water goes home, and is not packed into pale specks (2026-12-27)
+# 38h-16aw: a trace of oil is not packed into pale specks, nor drawn as a hole in the dye (2026-12-27)
 
 Ships: 38h-16aw
 
@@ -7,9 +7,8 @@ bubbles, and once the smears beside the bubbles were gone they were what was lef
 
 **What they were.** Read from the solver's own fields after 40 s at 256² (MacBook Pro), each patch sat
 where the water held 3 to 13% of oil with none of the oil's dye in it, or the oil that much clear water.
-The plate reads a tenth of a column of clear liquid as a tenth of the lamp let through, which is right: at
-one of them the oil share, 0.129, says a green of 97 of 255 and the picture had 83, against 1 beside it.
-So the drawing was not at fault, and nothing in it changed.
+The plate drew a tenth of a cell of clear liquid as a tenth of its area with no dye in it: at one of them
+the oil share, 0.129, says a green of 97 of 255 by that rule, and the picture had 83, against 1 beside it.
 
 **Where they came from.** Any moving rim leaves a smear of a few per cent behind it on a grid. The oil's
 edge step (Jain's conservative phase field, `mixPhase`) then packed the smear up its own slope into
@@ -18,14 +17,28 @@ faint the slope is. The colour had gone home without the liquid (`dyeWithOil`), 
 With the flow stopped, in a model of the two steps on that field: 16 specks at the start, 31 after 30 s of the edge
 step alone, none after 10 s of Cahn-Hilliard alone, 6 after 30 s of both.
 
-**The fix.** Jain's step is a model of an edge, and now runs only at one. The most oil and the most water
+**The fix, first half.** Jain's step is a model of an edge, and now runs only at one. The most oil and the most water
 in the twelve cells about a face must each come to more than a trace (10 to 30%), or the step stands aside
 and Cahn-Hilliard, which runs before it and holds the pressure a speck really has, takes the trace back to
 the bodies (`atEdge`, `src/gpu/wgsl/fluid/oil.ts`).
 
+**What the films then showed.** With that alone (MacBook Pro, Classic left still for 40 s) the hard scraps were
+gone and a wide, soft pale haze lay where they had been: 8.7% of the water pale, against 2.2% before. The
+trace was the same few per cent, spread instead of packed, and the plate still drew it as a hole. Clear oil at
+7% of a cell lit the deep blue's green channel from 5 to 71 of 255, with a front where the share crossed 1.2%.
+
+**The fix, second half: the light.** The plate splits a cell's area between the two liquids because a drop
+stands from glass to glass, so a cell that is part oil is the smear of a sharp edge (47z-1). A trace has no
+edge near it. It is mixed through the depth, every ray crosses all the dye there is, and 7% of clear oil thins
+the colour by 7% and no more. So where no edge stands within a cell (the same 10 to 30% as the solver asks,
+`OIL_TRACE`, `src/gpu/wgsl/oilTrace.ts`) the trace and its dye are counted into the liquid they are mixed in,
+as the plate's dye is packed (`pack.ts`), and the light goes through both by Beer and Lambert. Edges keep the
+old rule: 0.03 of 255 the mean change over the edge cells.
+
 `npm run oiltrace` (new) lays a trace of each liquid in the other on a still dish. Four seconds on, cells
 over a twentieth: 0 and 0, with the old kernel 96 in the water and 125 in the oil. The largest step in the
-picture from a cell to the next: 24 of 255, with the old kernel 83. Drops two, three and five cells in
+picture from a cell to the next: 4 of 255, before 83. A wide 7% haze stands 6 levels over the clean water and 3
+over the clean oil, with the old light 67 and 67. Drops two, three and five cells in
 radius keep 98.4, 99.5 and 99.8% of their oil (99.0, 99.7 and 99.9% before).
 
 In Classic's own dish on the MacBook Pro, 40 s with the same hand in both builds, specks of one liquid in
@@ -53,13 +66,18 @@ lines in both builds, and `joinpace` its one.
 by itself, draws oil out of every drop's tail: in the model a drop two cells in radius kept 67% of its oil over
 30 s, 89% before.
 
+Taking the haze home faster in the solver: a plain diffusion of whatever trace is over 1 or 2%, 12 cells² a second,
+off at edges. It clears the haze in ten seconds and drains the small drops: two cells in radius kept 82.6% of
+its oil over 10 s against 96.2%, and 95.0% with the drops' own side of each face held. The haze was the light's
+mistake and not too much oil, so the solver is left as it was.
+
 ## Found
 
-- **38h-16cz** (S, open): with the glass pressed, some drops at 256² wear a rim of small teeth a cell apart,
+- **38h-16aw-2** (S, open): with the glass pressed, some drops at 256² wear a rim of small teeth a cell apart,
   before and after this change alike.
-- **38h-16da** (S, open): drops that have joined under the press carry broad cream areas where their dye has
+- **38h-16aw-3** (S, open): drops that have joined under the press carry broad cream areas where their dye has
   thinned. Not a trace of the other liquid; not looked into. Lava Pop's rolled glass (#2512) shows less of it.
-- **38h-16db** (S, open): `npm run lavaround` stops before it judges anything. Its guard arm rewrites a line of the
+- **38h-16aw-4** (S, open): `npm run lavaround` stops before it judges anything. Its guard arm rewrites a line of the
   oil's kernel (`let g = vec2f(-8.0, 8.0);`) that `oilDyeCarry.ts` has asked for unchanged since #2300, so the arm throws.
   Neither file is touched here.
 

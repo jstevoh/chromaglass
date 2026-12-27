@@ -10733,19 +10733,20 @@
       ]
     },
     {
-      "name": "A trace of one liquid in the other goes home, and is not packed into pale specks",
+      "name": "A trace of one liquid in the other is not packed into specks, nor drawn as a hole in the dye",
       "shard": "lab",
       "run": "npm run oiltrace",
-      "minutes": 5,
-      "timeout": 12,
+      "minutes": 7,
+      "timeout": 16,
       "why": [
         "PLAN 38h-16aw (scripts/oiltrace.mjs): pale patches with hard edges in Classic's dye were the",
         "carry's smear of one liquid in the other, a few per cent with no dye, packed into specks by the",
-        "oil's conservative edge step. A still dish laid with such a trace in both liquids holds no cell",
-        "over a twentieth of it four seconds on (96 and 125 cells with the step let loose on a trace, the",
-        "control), the picture has no edge there (24 of 255 a cell against 83), and drops two, three and",
-        "five cells in radius keep 98% of their oil or more, as they did. About 3 min on SwiftShader here,",
-        "so 3 x 1.65 = 5 minutes."
+        "oil's conservative edge step and drawn by the plate as clear holes. A still dish laid with such a",
+        "trace in both liquids holds no cell over a twentieth of it four seconds on (96 and 125 cells with",
+        "both rules as they were, the control), the picture has no edge there (4 of 255 a cell against 83),",
+        "a wide 7% haze stands 6 and 3 levels over the clean liquids (67 and 67), and drops two, three and",
+        "five cells in radius keep 98% of their oil or more, as they did. About 4 min on SwiftShader here,",
+        "so 4 x 1.65 = 7 minutes."
       ]
     },
     {

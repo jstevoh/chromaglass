@@ -560,9 +560,9 @@ var<workgroup> tAnyFlag: u32;
   joined), and with nothing but this flux over it the smear was packed into specks a cell
   or two across that peaked at 3 to 13% and stayed: a tanh profile with its radius below
   nothing is still one of Jain's equilibria. Each is too small to be a drop on this grid,
-  its colour has gone home without it (\`dyeWithOil\`), and the plate reads a tenth of a
+  its colour has gone home without it (\`dyeWithOil\`), and the plate drew a tenth of a
   column with no dye in it as a tenth of clear liquid, which lets the bare lamp through:
-  pale hard patches in the dye. Classic after 40 s at 256², from a Mac's field with the
+  pale hard patches in the dye (the light had a mistake of its own there: pack.ts). Classic after 40 s at 256², from a Mac's field with the
   flow stopped: 16 specks at the start, 31 after 30 s of this flux alone, none after 10 s
   of Cahn-Hilliard alone, 6 after 30 s of the two together.
 
