@@ -38,6 +38,10 @@ syrup had been stirred in (`INK_THIN` 2.6, now 1.4). The pours were not the caus
   them. True of a real camera over a real table, but a close shot can leave all three outside the picture.
 - **62-2c** (S, open): the 2% limit on how far the whole picture may move is met with 0.01% to spare on a dish with nothing in
   it. The look itself is a third as bright, so it has room; Firelight at 2 on a clear dish does not.
+- **The random pick thinned the moiré pack with every new look.** Fixed here. The pack was weighed as two looks in all, set when
+  there were about thirty others. Embers is the 61st, and the pack came up on 3.9% of picks, one in 26, where
+  one in sixteen was meant (`panel` red under 4%). It is now a share of the pick (`PACK_SHARE`, `src/lib/lookPick.ts`), so the
+  next look cannot thin it: 6.1% of 20,000 picks, and 56 of the 61 house looks still turn up in 200.
 
 ## Notes
 
