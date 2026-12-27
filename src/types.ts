@@ -1689,10 +1689,11 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   // at zero, so thirty of the thirty-two presets had none and the only hard
   // edges on those plates were the ones the dye happened to make. Low enough
   // that a preset which wants a clean wash still reads as one. Was 0.18 of
-  // clear oil; see beadDrops.
-  beads: 0.08,
+  // clear oil, then 0.08 dyed (beadDrops), then this when the drops' rims came
+  // out sharp: 0.07 stands out no more than 0.08 did soft (38r-2c, beadstand).
+  beads: 0.07,
   // Dyed, as a show's oil is. Clear drops read as empty circles (38h-16bq);
-  // dye gives them a body, so amounts are 0.45 of what they were.
+  // dye gives them a body, so amounts are under half what they were.
   beadDrops: 1,
   dishSpread: 0,
   cells: 0,

@@ -342,9 +342,12 @@ function fillPlateProjectorAndFocus(
   // pass already spreads that light by the depth and the trace then spread
   // it again. So the depth stays the box's alone: 52-8d is parked there (the
   // plan log of 2026-12-25, 52-8c's entry) until the owner reopens it.
-  pack.write1(B_WALL_DZ, wallDz(lookFocus, contrast, rackA));
+  // One plane for the front head, read once: the bubbles' lens is focused on the same plane the caustic is traced to, so
+  // the two cannot part (and `npm run backfoam`, which holds this plane still to read the lens alone, holds it for both).
+  const planeA = wallDz(lookFocus, contrast, rackA);
+  pack.write1(B_WALL_DZ, planeA);
   pack.write1(B_WALL_DZ_B, wallDz(lookFocus, contrast, rackB));
-  pack.write1(B_BUBBLE_THROW, bubbleThrow(s.bubbleGlow, wallDz(lookFocus, contrast, rackA) * PROJECTOR_DEFOCUS_METRES));
+  pack.write1(B_BUBBLE_THROW, bubbleThrow(s.bubbleGlow, planeA * PROJECTOR_DEFOCUS_METRES));
   pack.write1(B_BUBBLE_NA, bubbleNa(s.bubbleGlow));
   pack.write1(B_BUBBLE_WET, bubbleWet(s.bubbleTint));
   if (backRing) {
