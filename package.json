@@ -683,6 +683,7 @@
     "bubblecaustic": "node scripts/bubblecaustic.mjs",
     "bubbletint": "node scripts/bubbletint.mjs",
     "bubblethrough": "node scripts/bubblethrough.mjs",
+    "bubblering": "node scripts/bubblering.mjs",
     "bubbleback": "node scripts/bubbleback.mjs",
     "rimvent": "node scripts/rimvent.mjs",
     "bubblecamera": "node scripts/bubblecamera.mjs",
