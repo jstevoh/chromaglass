@@ -202,6 +202,8 @@ const NOT_THE_LOOK = new Set([
   // which one it reached for, so `npm run slowevolve`'s answer-in-half-a-minute
   // check read 63.5 s with this dial in the pool and passes without it.
   'kickBloom',
+  // How loosely the top glass sits (Rock Depth, lib/coverLean.ts): it shades the whole picture with the rock, so a hand's.
+  'rockDepth',
   // How far the kick's hand rolls the glass (Glass Roll, PLAN 38w-36): the performer's hand, and it answers the music by its own cord.
   'glassRoll',
   // What the oil beads are made of (Drops, PLAN 38h-16bq): 1 is dyed oil, 0 is clear, and every look
@@ -281,7 +283,7 @@ const NOT_THE_LOOK = new Set([
     or walk a lamp round the dish under nobody's hand, and leaving them out
     keeps the pool, and so Evolve's pace, as it was (PLAN 10-8d-3).
   */
-  'glitter', 'lensStop', 'sideLight', 'sideLightHue', 'sideLightAngle',
+  'glitter', 'lensStop', 'sideLight', 'sideLightHue', 'sideLightGel', 'sideLightAngle',
   /*
     The tank's side view (PLAN 47n) for the same reason: Tank is whether the
     picture is a tank at all, and its nozzle, feed and dye are the
@@ -322,7 +324,7 @@ const NOT_THE_LOOK = new Set([
     by a hand at the projector, and wandering in it would black every level
     part of the plate out under nobody's hand.
   */
-  'darkField', 'rheinberg', 'rheinbergInner', 'rheinbergOuter', 'backDepth', 'foamOptics', 'foamBorder',
+  'darkField', 'uvLamp', 'uvFade', 'fireLamp', 'fireFlicker', 'inkWater', 'rheinberg', 'rheinbergInner', 'rheinbergOuter', 'backDepth', 'foamOptics', 'foamBorder',
   /*
     Water Glass (PLAN 48t) is what the dish was filled with: it is read when
     the first salt lands, so a wander would change nothing on the plate it

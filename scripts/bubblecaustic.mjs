@@ -20,7 +20,7 @@
  * plane the lens is focused on. The shader bends the whole ray at the bubble's
  * middle plane, a shortcut it states, so the two agree closely on the real lens
  * and less closely once the dial has opened the lens far past a real one. The
- * bars sit between what the two read (0.001 and 0.006 of the bubble's light) and
+ * bars sit between what the two read (up to 0.002 and 0.009 of the bubble's light) and
  * the nearest a wrong focus comes (0.022 and 0.087).
  *
  * What is read: the pass's own target, on the app's own plate in the lab, at two
@@ -67,12 +67,10 @@ const N_OIL = 1.472;
 /** The projector's lens and the bulb's picture in it, as sines. */
 const LENS = 0.25;
 const BULB = 0.9 * LENS;
-/** The lamp's half angle as a point of the plate sees it, which blurs what lands. */
-const LAMP = 0.02;
-/** The dial's two readings: how far past the bubble it focuses, 8 tanh(4 dial / 8) mm, and the aperture. */
+/** The dial's two readings: how far past the bubble it focuses, 8 tanh(4 dial / 8) mm, and the aperture; and the bubbles (in cells) whose light a lamp eleven times narrower would land more than the bar away. A wide one's hardly moves: 0.006. */
 const DIALS = [
-  { dial: 0.5, throwMm: 1.959, na: 0.25, bar: 0.01, name: 'on the real lens (Bubble Glow 0.5)' },
-  { dial: 1, throwMm: 3.697, na: 0.95, bar: 0.02, name: 'on the lens opened past real (Bubble Glow 1)' },
+  { dial: 0.5, throwMm: 1.959, na: 0.25, bar: 0.01, narrow: [0.8, 3], name: 'on the real lens (Bubble Glow 0.5)' },
+  { dial: 1, throwMm: 3.697, na: 0.95, bar: 0.02, narrow: [3], name: 'on the lens opened past real (Bubble Glow 1)' },
 ];
 /** Bubbles: a small ball, a ball's worth over the gap, a wide pancake. */
 const BUBBLES = [
@@ -163,11 +161,27 @@ function taken(at, na) {
   return inside / all;
 }
 
-/** Light inside each circle, share of what falls on the bubble; then all of it, and the part whose ray crossed dyed liquid. The lamp's disc is laid over each landing in two dimensions. */
-function trace(R, D, na, circles, n = N) {
+/**
+ * Points of equal share over half the bulb's picture (the other half lands as its mirror image), as sines off a ray's own.
+ *
+ * This is the same bulb whose share the lens takes in above, and it has to be: what lands is each of its points sent on
+ * from where the ray left, if the lens takes that point in. It was a second lamp, the liquid caustics', a cone of 0.02
+ * where the bulb's is 0.23, laid whole over a landing worked out from the bulb's middle. The shader had the same two
+ * lamps, so the two agreed on light no dish was lit by (PLAN 38h-16ar).
+ */
+const BULB_POINTS = Array.from({ length: 8 * 16 }, (_, k) => {
+  const q = BULB * Math.sqrt(((k >> 4) + 0.5) / 8), t = (((k & 15) + 0.5) / 16) * Math.PI;
+  return [q * Math.cos(t), q * Math.sin(t)];
+});
+
+/** The narrow lamp both sides once had, the liquid caustics' half angle of 0.02: the bar has to tell it from the bulb. */
+const NARROW_POINTS = BULB_POINTS.map(([a, b]) => [(a * 0.02) / BULB, (b * 0.02) / BULB]);
+
+/** Light inside each circle, share of what falls on the bubble; then all of it, and the part whose ray crossed dyed liquid. */
+function trace(R, D, na, circles, n = N, bulb = BULB_POINTS) {
   const got = circles.map(() => 0), gotDyed = circles.map(() => 0); let all = 0, dyed = 0;
   const L = Math.min(R, HALF_GAP), flat = R - L;
-  const STEPS = 4000, blur = Math.abs(D) * LAMP;
+  const STEPS = 2000;
   for (let i = 0; i < STEPS; i += 1) {
     const r = ((i + 0.5) / STEPS) * R, w = (2 * r) / (R * STEPS);
     const l = ray(r, R, D, n);
@@ -178,11 +192,16 @@ function trace(R, D, na, circles, n = N) {
     // Dyed liquid stands over and under the air: none above a pancake's window, the whole gap at its edge.
     const wet = e * (1 - (L / HALF_GAP) * Math.sqrt(1 - (Math.max(r - flat, 0) / L) ** 2));
     dyed += wet;
+    const from = l.x - (D * l.sin) / Math.sqrt(1 - l.sin ** 2), lands = [];
+    for (const [a, b] of bulb) {
+      const sq = (l.sin + a) ** 2 + b * b;
+      if (sq <= na * na) lands.push(Math.hypot(from + (D * (l.sin + a)) / Math.sqrt(1 - sq), (D * b) / Math.sqrt(1 - sq)));
+    }
+    // A sliver of the bulb thinner than the points: it lands where the lens's edge sends it.
+    if (!lands.length) lands.push(Math.abs(from + (D * na) / Math.sqrt(1 - na * na)));
     for (const [k, c] of circles.entries()) {
-      for (let j = 0; j < 12; j += 1) {
-        const t = ((j + 0.5) / 12) * Math.PI;
-        for (const q of [0.409, 0.707, 0.913]) if (Math.hypot(l.x + q * blur * Math.cos(t), q * blur * Math.sin(t)) <= c) { got[k] += e / 36; gotDyed[k] += wet / 36; }
-      }
+      const part = lands.filter((x) => x <= c).length / lands.length;
+      got[k] += e * part; gotDyed[k] += wet * part;
     }
   }
   return { got, gotDyed, all, dyed };
@@ -291,19 +310,21 @@ for (const [i, d] of DIALS.entries()) {
   const g = read.light[i];
   if (!g) { check(`the bent light is drawn ${d.name}`, false, 'the pass made no target'); continue; }
   for (const [j, b] of BUBBLES.entries()) {
-    // The trace throws every bubble's light by one distance, as one real lens does. The plate is not one lens any more
-    // (38h-16ce): a bubble smaller than half the gap is a strong little lens hanging in the dye, and thrown the whole way
-    // its light left it altogether, so the owner's opening dials drew the small ones as black specks. The shader now
-    // pulls the focus in by the fourth power of how much of the half gap the bubble fills, and the trace is asked the
-    // same question: where a REAL lens focused that near would put the light. A bubble of half the gap or more is
-    // thrown as before, and the bars are the ones that stood here. Only which plane is in focus moved, not how close
-    // the drawing must land to it.
-    const throwMm = d.throwMm * Math.min(b.mm / HALF_GAP, 1) ** 4;
+    // Every bubble's light is thrown the same distance, as one lens focused at one place throws it. For a while a bubble
+    // smaller than half the gap was thrown the fourth power of its size instead (38h-16ce), here and in the shader, to
+    // hide that the whole throw drew the small ones as black specks. It drew a bright coloured point in the middle of
+    // each instead (38h-16cw). What had made them black was the landed light's own two faults, the second lamp named at
+    // BULB_POINTS and a tint taken from the wrong place, and with those gone one lens does for all of them.
+    const throwMm = d.throwMm;
     const m = g.out[j], t = trace(b.mm, throwMm, d.na, m.circles);
     if (process.env.VERBOSE) console.log(`   circles ${m.circles.map(f2)}\n   drawn   ${m.got.map(f2)} all ${f2(m.all)}\n   traced  ${t.got.map(f2)} all ${f2(t.all)}`);
     const back = trace(b.mm, -throwMm, d.na, m.circles), dead = trace(b.mm, 0, d.na, m.circles);
     check(`a ${b.cells} cell bubble's light lands where the trace puts it, ${d.name}`, worst(m.got, t.got) <= d.bar, `worst circle off by ${f2(worst(m.got, t.got))} of the light on the bubble (at most ${d.bar}); focused the other way the trace is ${f2(worst(m.got, back.got))} off, dead on ${f2(worst(m.got, dead.got))}`);
     check(`  and the two other focuses would miss that bar`, worst(m.got, back.got) > d.bar && worst(m.got, dead.got) > d.bar);
+    if (d.narrow.includes(b.cells)) {
+      const narrow = trace(b.mm, throwMm, d.na, m.circles, N, NARROW_POINTS);
+      check(`  and the narrow lamp it was once lit by would miss it`, worst(m.got, narrow.got) > d.bar, `${f2(worst(m.got, narrow.got))} off`);
+    }
     check(`  and none of it is made or lost`, Math.abs(m.all - t.all) <= 0.01, `${f2(m.all)} of the light on the bubble drawn, ${f2(t.all)} traced (within 0.01)`);
     check(`  and as much of it came through dye as the trace says`, Math.abs(m.dyed - t.dyed) <= 0.01, `${f2(m.dyed)} drawn, ${f2(t.dyed)} traced (within 0.01)`);
     check(`  and it is centred on the bubble`, m.off <= m.mm, `${f2(m.off)} mm off (at most a texel, ${f2(m.mm)})`);

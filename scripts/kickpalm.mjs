@@ -97,12 +97,17 @@ function strokes(cord, look, strength) {
   const down = new Map();
   const out = { push: 0, flow: 0, seconds: 0, deepest: 0, count: 0, up: 0, left: 0 };
   let onset = null, frames = [];
+  // The off-beat (PLAN 57-34) is told by the bar, not by a drum. Here it is struck with the drums, by a bar that knows nothing else: what is judged is the palm's stroke, and `npm run accentlooks` holds when it comes.
+  const struck = { get offbeat() { return onset ?? { at: null }; }, weighAt: () => null, now: { period: 0 } };
   const read = () => {
     // Each spot the palm went down on since the hit, frame by frame.
     for (const spot of new Set(frames.flatMap(f => [...f.keys()]))) {
       const p = frames.map(f => f.get(spot) ?? 0);
       const top = Math.max(...p);
-      if (!(top > 0)) continue;
+      // A palm that is up again can leave a rounding crumb where it was, 1.7e-21 of a gap of 0.03 (a look at Sound Drive
+      // 0.3, whose depths do not add back to exactly nothing). Read as a stroke, the crumb is "100% in one frame", and its
+      // flow is nothing over nothing. The glass itself never moves by less than a millionth of the gap.
+      if (!(top > 1e-6 * REST)) continue;
       const peak = p.findIndex(v => v >= top - 1e-9);
       const film = p.map(v => Math.log(1 / REST ** 2 + (6 * v) / REST ** 3));
       const rest = Math.log(1 / REST ** 2), all = film[peak] - rest;
@@ -124,7 +129,7 @@ function strokes(cord, look, strength) {
       read();
       if (step <= EVERY * HITS) onset = { at: time, last: strength, strength };
     }
-    ear.update({ ...QUIET, onsets: { kick: onset ?? { at: null }, snare: onset ?? { at: null }, hats: { at: null } } }, time);
+    ear.update({ ...QUIET, onsets: { kick: onset ?? { at: null }, snare: onset ?? { at: null }, hats: { at: null } } }, time, struck);
     const ctx = { sound: QUIET, shape: null, room: null, film: null, hits: ear, roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 1, masters };
     hands.step([cord], areas, (m, band) => cordReading(ctx, m, 0, band), 1 / HZ, plate, masters);
     hands.lay(SINK, 192, 1 / HZ, () => ({ r: 1, g: 1, b: 1 }), 0, { pace: 1, dice: () => 0.5, plate });
@@ -165,7 +170,7 @@ for (const { look, cord } of palms) {
 console.log(`     not judged: ${presses.length - palms.length} palms that follow a level (PLAN 59-57q)`);
 
 // Every look with a palm on a drum today, by name, so one that loses its palm is seen. Lava Pop's id is 'classic', from before it had its name.
-const WANT = ['classic', 'pop-mandala', 'galaxy', 'stardust-collapse', 'bead-mandala', 'foam-cells', 'foam-light', 'saffron-lace', 'lace-mandala', 'moire-star', 'moire-waves'];
+const WANT = ['classic', 'tide-pool', 'pop-mandala', 'galaxy', 'stardust-collapse', 'bead-mandala', 'foam-cells', 'foam-light', 'saffron-lace', 'lace-mandala', 'moire-star', 'moire-waves'];
 check('every gated palm in the built-in looks goes down on its drum, every look that should have one among them',
   silent.length === 0 && WANT.every(id => played.has(id)),
   `${palms.length} palms on ${played.size} looks${silent.length ? `; silent: ${silent.join(', ')}` : ''}${WANT.every(id => played.has(id)) ? '' : `; missing: ${WANT.filter(id => !played.has(id)).join(', ')}`}`);

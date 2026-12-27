@@ -1,0 +1,82 @@
+{
+  "$schema": "../formats/setlist.schema.json",
+  "format": "chromaglass-setlist",
+  "version": 1,
+  "name": "Club Peak Set",
+  "items": [
+    {
+      "id": "cl-1",
+      "look": "cyberpunk",
+      "name": "Neon Opener",
+      "fade": 1.5,
+      "controls": {
+        "kaleidoscope": 4,
+        "beatSqueeze": 0.6
+      },
+      "rides": ["kaleidoscope", "beatSqueeze"]
+    },
+    {
+      "id": "cl-2",
+      "saved": "user-neon-rinse",
+      "name": "Acid Rinse",
+      "fade": 2,
+      "song": {
+        "title": "Subway Strobe",
+        "artist": "Kiln Echo",
+        "durationSec": 196
+      },
+      "controls": {
+        "audioImpact": 0.85,
+        "plateRock": 0.65
+      },
+      "rides": ["audioImpact", "plateRock"]
+    },
+    {
+      "id": "cl-3",
+      "sequence": "verse-chorus",
+      "name": "Main Track Flow",
+      "fade": 3
+    },
+    {
+      "id": "cl-4",
+      "look": "magnet-garden",
+      "name": "Ferro Closer",
+      "fade": 3.5,
+      "controls": {
+        "magnetStrength": 1.2,
+        "magnetWalk": 0.85
+      },
+      "rides": ["magnetStrength"]
+    }
+  ],
+  "presets": [
+    {
+      "format": "chromaglass-preset",
+      "version": 9,
+      "id": "user-neon-rinse",
+      "name": "Acid Rinse",
+      "description": "Bright hot-pink and teal trails on black glass built for fast drums.",
+      "settings": {
+        "lampGround": 0,
+        "layerCount": 2,
+        "blendMode": "lighter",
+        "viscosity": "thin",
+        "globalSpeed": 0.026,
+        "turbulenceScale": 0.6,
+        "vorticityConfinement": 0.7,
+        "audioImpact": 0.85,
+        "dyeBudget": 0.55
+      },
+      "contract": [2, 16, 6, 18],
+      "injectStyles": ["splatter", "streak"],
+      "liquids": ["water", "soap", "silicone"]
+    }
+  ],
+  "made": {
+    "id": "example-club-peak-set",
+    "version": "1.0",
+    "by": "ChromaGlass",
+    "about": "Example high-energy set list pairing built-in looks, an embedded look, and a built-in sequence.",
+    "terms": "MIT — copy, change, and share."
+  }
+}

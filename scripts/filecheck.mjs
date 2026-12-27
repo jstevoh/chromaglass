@@ -416,6 +416,20 @@ group('examples', 'the examples', [HOW_TO], () => {
   });
   check('the examples: everything they name is in the file or in ChromaGlass', !strays.length, some(strays));
 
+  // A step does its one thing and stays done, so an example that goes in has to come back out: a zoom left in or a mirror
+  // left on is a mistake a copy would carry, and Fade to black takes the room's own dimmer down, into the next song too.
+  // For the same reason each show opens with the light up. And only a step that does something new each time is counted by kicks.
+  const stuck = read.filter((r) => r.kept && r.o.shows).flatMap((r) => r.o.shows.flatMap(({ actions }) => {
+    const does = (what, ok) => actions.some((a) => a.what.do === what && ok(a));
+    return [
+      does('kaleidoscope', (a) => a.what.folds > 1) && !does('kaleidoscope', (a) => a.what.folds < 2) && 'the mirror stays on',
+      does('zoom', (a) => a.what.zoom > 1) && !does('zoom', (a) => a.what.zoom <= 1) && 'the zoom stays in',
+      !does('lights-up', (a) => a.when.at === 'start') && 'it does not start with the light up',
+      actions.some((a) => a.when.at === 'kick' && !['dyes', 'burst', 'pour', 'seed'].includes(a.what.do)) && 'a step counted by kicks does nothing the second time',
+    ].filter(Boolean).map((why) => `${r.name}: ${why}`);
+  }));
+  check('the examples: a song show puts back what it changes, and starts with the light up', !stuck.length, some(stuck));
+
   /*
     The line on what to change first. It is only help if the place is there and
     turning it does something, so the first place each line names is turned here:

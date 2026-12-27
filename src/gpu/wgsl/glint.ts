@@ -385,8 +385,13 @@ override FLIP_Y: f32 = 1.0;
     // Its irradiance on the glass: the lamp's radiance over its disc, slanting in (lib/glint sideFalloff).
     let foot = U.sideLamp.xy * U.sideLamp.z;
     let toLamp = vec3f(foot - stage, U.sideLamp.w);
-    let cosIn = U.sideLamp.w / length(toLamp);
-    let irr = U.sideLight * PI * ray.w * ray.w * cosIn;
+    // The dye's own surface, as aperture.ts reads it, faces the lamp or turns from it: a matt body is lit by the cosine
+    // to its surface, not to the flat glass under it. That is what makes the ridges of a brush stroke show in raking
+    // light, one flank bright and the other in shade. A flat body reads the same as it did, since its normal is up.
+    let nxy = -(a.xy * 2.0 - 1.0);
+    let n = vec3f(nxy, sqrt(max(1.0 - dot(nxy, nxy), 0.0)));
+    let facing = max(dot(n, toLamp / length(toLamp)), 0.0);
+    let irr = U.sideLight * PI * ray.w * ray.w * facing;
     // The pigment sends a share back up, coloured by the dye it is (none where the glass is clear).
     // The steep walls' Fresnel reflection passes through PlateAperture in specPsf (PLAN 47d-2).
     let scatter = irr * ${f(SIDE_SCATTER)} / PI * dyeFilter(base, a.z) * clamp(a.z, 0.0, 1.0);

@@ -328,7 +328,7 @@ const nG = B.N_WATER_RGB[1];
     // At the outline the wall stands upright: the mirror is whole, the ray runs straight down the layer, and the
     // pocket's last thread is the dye beside it (one gap of dye over the whole lamp), so no seam is drawn there.
     const seam = Math.abs(edge.down - 1) < 1e-9 && edge.sinDown === 0 && Math.abs(edge.downPath - 1) < 1e-9 && Math.abs(edgeLamp.mirror - Math.exp(-1.5)) < 1e-6;
-    const baked = /let sinM = n \* \(2\.0 \* ss \* ci\);/.test(w) && /displayOf\(lampM \* lampPass\(sinM \/ DROP_NA\)\)/.test(w)
+    const baked = /let sinM = n \* \(2\.0 \* ss \* ci\);/.test(w) && /displayOf\(lampM \* mirrorPass\)/.test(w) && w.includes('let mirrorPass = mix(lampPass(sinM / DROP_NA), ')
       && /pathM = 0\.5 \* \(share \+ \(2\.0 - share\) \/ max\(2\.0 \* ss \* ss - 1\.0, 1e-3\)\)/.test(w)
       // The review of this law found two ways to put the mirror out in the shader with every line above still
       // matching: its condition (past 45° of tilt and not trapped) turned to never, or the term dropped where
@@ -363,7 +363,7 @@ const nG = B.N_WATER_RGB[1];
     const baked = w.includes(`const DYE_ALBEDO: f32 = ${A.toFixed(6)};`) && /fn layerLight\(x: vec3f, n: vec3f, haze: f32\) -> vec3f/.test(w)
       && w.includes(`${(B.LAMP_WHOLE * B.BUBBLE_NA ** 2 / 4).toFixed(6)} / (n * n)`)
       && /displayOf\(guided \* layerLight\(-log\(lightOf\(thr\)\), n, bubbleHaze\) \* layerSrc\)/.test(w)
-      && /let lampT = displayOf\(lightOf\(lampIn \* mix\(bulb, ring, dfOn\)\) \+ lightOf\(lampMirror\) \+ lightOf\(lampLayer\) \+ spill\);/.test(w);
+      && /let lampT = displayOf\(lightOf\(lampIn \* mix\(bulb, ring, dfOn\)\) \+ lightOf\(lampMirror\) \+ lightOf\(lampLayer\) \+ spill \+ landed\);/.test(w);
     check('17. the layer\'s carried light is nothing in clear liquid, linear in a trace of dye, under its bound, and the dye\'s albedo is pigment ink\'s',
       ok && black && lit && Math.abs(linear - 2) < 0.02 && top > 2 * dark && hazy > 0 && A > 0.1 && A < 0.2 && baked,
       `albedo ${A}; most ${top.toFixed(6)} of the light at ${topX.toFixed(2)} of dye (bound ${bound.toFixed(6)}), ${dark.toFixed(6)} in dye of 20; the lab's dye at s 0.8: ${(255 * Math.pow(dyed.layer, 1 / 2.2)).toFixed(2)} of 255; clear water ${clear.layer}; shader ${baked ? 'baked' : 'NOT baked'}`);
@@ -409,9 +409,10 @@ const nG = B.N_WATER_RGB[1];
     const ringIrr = B.darkRingWhole(1.1, 1.5, 2.0, B.BUBBLE_BULB_FILL);
     const ringBaked = w.includes('let layerSrc = mix(vec3f(1.0), ringIrr *')
       && /layerLight\(-log\(lightOf\(thr\)\), n, bubbleHaze\) \* layerSrc/.test(w)
-      && w.includes('let onDye = displayOf(lightOf(glow) + lightOf(lampDirect) + lightOf(lampMirror) + lightOf(lampLayer));')
+      && w.includes('let onDye = displayOf(lightOf(glow) + lightOf(lampDirect) + landed + lightOf(lampMirror) + lightOf(lampLayer));')
       // The dye beside the bubble is read on that ground too: asked for before the loop that reads it, dropped after.
-      && shared.includes('if (U.lampGround > 0.001 || U.glow > 0.001 || wantThrough) { dyeThrough = lampThrough(unit, amount); }')
+      // (The black light asks for it as well, 62-1: any lamp's own half may stand in the guard, the bubble's must.)
+      && /if \(U\.lampGround > 0\.001 \|\| U\.glow > 0\.001 \|\| (?:U\.uvLamp > 0\.001 \|\| )?wantThrough\) \{ dyeThrough = lampThrough\(unit, amount\); \}/.test(shared)
       && /wantThrough = true;\s*for \(var ri = 0;[\s\S]*?inThrough = dyeThrough;[\s\S]*?wantThrough = false;/.test(drops);
     check('21l. dark-field ring irradiance and dye-ground mirror/layer terms are baked (38h-16r)',
       Math.abs(ringIrr - 2.79 / 0.81) < 1e-9 && ringBaked,

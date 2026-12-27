@@ -336,6 +336,8 @@ const PATCH_MASTERS: ReadonlySet<string> = new Set(['filmDrive', 'filmImpact', '
   'clearFilmDye', 'clearFilmArms',
   // Frame Sway is a hand's alone (the owner, 2026-10-11): a kick routed to it would slide the whole frame on the beat (lib/plateRock.ts).
   'frameSway',
+  // Rock Depth is how the glass sits, and the rock it shows hears the song already (lib/coverLean.ts).
+  'rockDepth',
   // Slosh is a hand's alone: the tilt is the owner's, never the room's (lib/slosh.ts).
   'slosh',
   // Where the front row sits is set at the load-in, not ridden (lib/viewers.ts).
@@ -610,6 +612,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'dyeBudget',       label: 'Dye Budget',       min: 0.1, max: 1.2 },
   { key: 'turbulenceScale', label: 'Turbulence',       min: 0, max: 1 },
   { key: 'plateRock',       label: 'Plate Rock',       min: 0, max: 3, curve: 2, wanderSpan: 1 },
+  { key: 'rockDepth',       label: 'Rock Depth',       min: 0, max: 1 },
   { key: 'frameSway',       label: 'Frame Sway',       min: 0, max: 1 },
   { key: 'slosh',           label: 'Slosh',            min: 0, max: 1 },
   // A hand's tip of the flat plate, on two knobs (lib/handTilt.ts, PLAN 18a-13m): the middle is level.
@@ -815,11 +818,17 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   // The side lamp (PLAN 47b-side): its power, its gel's hue and where it stands round the dish.
   { key: 'sideLight',       label: 'Side Light',       min: 0, max: 1 },
   { key: 'sideLightHue',    label: 'Side Colour',      min: 0, max: 360 },
+  { key: 'sideLightGel',    label: 'Side Gel',         min: 0, max: 1 },
   { key: 'sideLightAngle',  label: 'Side Angle',       min: 0, max: 360 },
   // Polarised light (PLAN 31p-1): the sheets in or out, the analyser's turn (a knob swept
   // from crossed to parallel swings every colour to its complement), and how hard the
   // liquid's stretch turns the light.
   { key: 'darkField',       label: 'Dark Field',       min: 0, max: 1 },
+  { key: 'uvLamp',          label: 'UV Lamp',          min: 0, max: 3 },
+  { key: 'uvFade',          label: 'Dye Fade',         min: 0, max: 1 },
+  { key: 'fireLamp',        label: 'Firelight',        min: 0, max: 2 },
+  { key: 'fireFlicker',     label: 'Flicker',          min: 0, max: 2 },
+  { key: 'inkWater',        label: 'Black Water',      min: 0, max: 2 },
   { key: 'foamOptics',      label: 'Foam Optics',      min: 0, max: 1 },
   { key: 'foamBorder',      label: 'Foam Border',      min: 0, max: 1 },
   { key: 'rheinberg',       label: 'Ring Colour',      min: 0, max: 1 },
@@ -896,6 +905,9 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   // How much the gap's liquid thins where it is sheared (PLAN 53-17): a
   // fader up turns the oil into a paint, whose fingers narrow and branch.
   { key: 'shearThinning',   label: 'Shear Thinning',   min: 0, max: 1 },
+  { key: 'wind',            label: 'Wind',             min: 0, max: 1 },
+  { key: 'windFlutter',     label: 'Wind Flutter',     min: 0, max: 1 },
+  { key: 'brushwork',       label: 'Brushwork',        min: 0, max: 1 },
   // The water layer under a poured drop (PLAN 47g), in millimetres: a fader
   // down makes the next pour drag the water into a ring.
   { key: 'layerDepth',      label: 'Pool Depth',      min: 0, max: 1 },

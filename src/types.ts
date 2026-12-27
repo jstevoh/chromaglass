@@ -5,6 +5,7 @@ import { SLIT_DEFAULTS, type SlitSettings } from './lib/slitScan.ts';
 import { FILM_DIAL_DEFAULTS, type FilmDialSettings } from './lib/filmDials.ts';
 import { BUBBLE_DIAL_DEFAULTS, type BubbleDialSettings } from './lib/bubbleDials.ts';
 import { SOAP_FILM_DIAL_DEFAULTS, type SoapFilmDialSettings } from './lib/soapFilmDials.ts';
+import type { RockStyle } from './lib/rockStyles.ts';
 import { LOOK_BUILD_DEFAULTS, type LookBuildSettings } from './lib/lookBuild.ts';
 
 export const BLEND_MODES = ['screen', 'lighter', 'exclusion', 'multiply', 'overlay', 'filter'] as const;
@@ -376,6 +377,22 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   thinGap: number;
   gapThickness: number;
   shearThinning: number;
+  /*
+    Wind over the plate (sim/windField.ts). `wind` is the gusts: slow streaks of
+    air, seconds long, that drag the open liquid along and lean anything the
+    look has planted. `windFlutter` is the quick, fine part of the same air: a
+    shiver on the liquid's face and in the leaves. Two dials and not one because
+    the two answer different music, a bass line and a hi-hat, and because in
+    the air they are two things. Both 0 on every look but Windblown.
+  */
+  wind: number;
+  windFlutter: number;
+  /*
+    How often a fresh brush stroke is laid over the plate (sim/brushwork.ts), 0
+    none to 1 two dozen a second. It covers and does not add, so the plate holds
+    its colours and gets its ridges back. 0 on every look but Windblown.
+  */
+  brushwork: number;
   /*
     The liquid on the plate and the glass on it (PLAN 38r-5, lib/cover.ts).
     `liquidMl` is how much liquid is under the cover, in mL: 62.83 fills the
@@ -785,6 +802,14 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   bubbleMelt?: number;
   plateRock: number;          // a hand tips the dish on the one and three, the heavier colour running downhill each way (lib/plateRock.ts)
   /**
+   * How the hand rocks (lib/rockStyles.ts, PLAN 57-30): 'rock' side to side on
+   * the beat, 'sway' one slow lean a bar, 'swirl' round and round once a bar.
+   * Each follows the passage. Optional: a look saved before it is the rock.
+   */
+  rockStyle?: RockStyle;
+  /** Rock Depth: how loosely the top glass sits, so the pool deepens and darkens on the low side of a rock (lib/coverLean.ts, PLAN 57-30f). 0, the default, clamped. */
+  rockDepth?: number;
+  /**
    * How far the music may move the frame itself rather than the liquid
    * (lib/plateRock.ts): Plate Rock's cover glass sliding the whole picture,
    * the lamp following the rock, a kaleidoscope's turn and breath on the
@@ -946,8 +971,9 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   /**
    * Accent the One: how far the kick's press (Beat Squeeze) and push (Plate
    * Rock) follow the kick's place in the bar, as a projectionist plays a
-   * rhythm plate: the one pressed hardest, three lighter, two, four and the
-   * "and" let go (lib/barGrid.ts). 0 is every kick alike, as it always was;
+   * rhythm plate: hardest where the song's low end lands heaviest (the one,
+   * mostly; three in a one-drop), the other strong beat lighter, the rest let
+   * go (lib/barGrid.ts). 0 is every kick alike, as it always was;
    * wherever the bar is not yet known, every kick is alike too.
    */
   beatAccent: number;
@@ -1010,10 +1036,16 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   lensStop: number;           // the lens's f-number, 1.4 to 22: wide open the glitter off the focal plane is big discs; stopped down, small discs and long star spikes (47d)
   sideLight: number;          // a coloured lamp low beside the dish, 0 (off) to 1: glints on the glitter, the dye's pigment and the walls facing it (47b-side)
   sideLightHue: number;       // the side lamp's colour as a hue, degrees (30 amber, 0 red, 320 magenta)
+  sideLightGel: number;       // how deep the side lamp's gel is, 0 (a white lamp) to 1 (as it always was)
   sideLightAngle: number;     // where round the dish the side lamp stands, degrees from the right, counter-clockwise
   rays: number;               // the projector drawn by rays in the native Mac app (PLAN 52-13d, lib/rays.ts): 0 Off (the plate shader, everywhere else too), 1 Still, 2 Low, 3 High, 4 Max, the ray tracer's tiers cheapest first; needs a GPU that traces rays (M3 on) and the projector drawn by Metal
   raysLamp: number;           // the rays' lamp: 0 bright field, 1 dark field (only bent light reaches the lens), 2 dark field under azure and rose gels
   darkField: number;          // the lamp moved from the bulb to a ring outside the lens's pupil, 0 (bright field) to 1: level liquid goes black and only bent light (rims, borders, fronts) reaches the wall (47b)
+  uvLamp: number;             // a 365 nm black light under the dish: 0 the white lamp, 1 the tube alone (clear water black, dyes glow their own colours), to 3 tubes (62-1)
+  fireLamp: number;           // the dish lit by a fire: 0 the white lamp, 1 three flames and the coals under them, burning with the song, to 2 more fuel (lib/fireLamp.ts, 62-2)
+  fireFlicker: number;        // how much those flames flicker by themselves: 0 steady, 1 as a fire does, 2 in a draught (62-2)
+  inkWater: number;           // black ink in the dish's water, so light comes through only where something is poured: 0 none, 1 one part in a hundred through, 2 (62-2)
+  uvFade: number;             // how fast the dyes bleach under it, 0 never to 1 half a second (lib/blackLight.ts, 62-1)
   meniscus: number;           // a drop's edge as the half-round wall it is in the gap, half the gap wide: 0 the phase field's outline (every look before 47b-7), 1 the real wall, so two cells pressed together are two curved lenses back to back with a clear core (the foam's Plateau borders)
   foamCoarsen: number;        // a foam ageing as a real one: gas passes through the films from the cells at higher pressure, so few-sided cells shrink away and the rest grow (von Neumann's law, a wet foam's), 0 off (53-21)
   foamOptics: number;         // a foam drawn by its own light, 0 (off) to 1: each bubble's cap a curved film mirroring a macro ring light and the borders round it, each border a liquid meniscus bending the dark-field ring into two lines (47b-12, wgsl/plateFoam.ts)
@@ -1234,6 +1266,9 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   layerDepth: 0,            // off: the pour film on deep water, as before (PLAN 47g)
   thinGap: 1,               // on in every look: the owner's pick (2026-10-03), see the note above
   gapThickness: 0.45,       // a light mineral oil: a push lasts about a tenth of a second
+  wind: 0,                  // still air: every look but Windblown
+  windFlutter: 0,
+  brushwork: 0,             // nobody painting: every look but Windblown
   shearThinning: 0,         // a Newtonian liquid, as every look was built on (PLAN 53-17)
   liquidMl: 62.83185307179587,     // A·2 mm under the 0.1 m cover (lib/cover.ts COVER_FULL_ML): today's gap
   coverWeight: 157.07963267948966, // a 2 mm float glass, 5 kg/m² (COVER_GLASS_G)
@@ -1388,6 +1423,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   bubbles: 0,
   bubbleMelt: 0,            // nature's rate: a pocket between the glasses stays (PLAN 38b)
   plateRock: 0.45,
+  rockStyle: 'rock',        // side to side on the one and three, as it was (lib/rockStyles.ts)
+  rockDepth: 0,             // the top glass clamped in its rim, the pool as deep everywhere (lib/coverLean.ts)
   frameSway: 0,             // the frame holds still; the music moves the liquid (lib/plateRock.ts)
   layerScaleVariety: 0.5,
   hueJourney: 3,
@@ -1442,10 +1479,16 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   lensStop: 4,
   sideLight: 0,
   sideLightHue: 30,
+  sideLightGel: 1,
   sideLightAngle: 160,
   rays: 0,                  // Off: the plate shader draws every projector, as before 52-13d
   raysLamp: 0,              // bright field: dark field drops the dye's colour (lib/rays.ts, RAY_LAMP_DEFAULT)
   darkField: 0,
+  uvLamp: 0,
+  uvFade: 0,
+  fireLamp: 0,
+  fireFlicker: 1,
+  inkWater: 0,
   meniscus: 0,
   foamCoarsen: 0,
   foamOptics: 0,

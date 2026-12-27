@@ -38,6 +38,7 @@
     "blendMode":{"type":"string","enum":["screen","lighter","exclusion","multiply","overlay","filter"]},
     "bloom":{"type":"number","minimum":0,"maximum":1},
     "boundaryContrast":{"type":"number","minimum":0,"maximum":1},
+    "brushwork":{"type":"number","minimum":0,"maximum":1},
     "bubbleDrift":{"type":"number","minimum":0,"maximum":1},
     "bubbleFizz":{"type":"number","minimum":0,"maximum":1},
     "bubbleGlow":{"type":"number","minimum":0,"maximum":1},
@@ -135,6 +136,8 @@
     "filmPop":{"type":"number","minimum":0,"maximum":1},
     "filmStick":{"type":"number","minimum":0,"maximum":1},
     "fingering":{"type":"number","minimum":0,"maximum":1},
+    "fireFlicker":{"type":"number","minimum":0,"maximum":2},
+    "fireLamp":{"type":"number","minimum":0,"maximum":2},
     "foamBorder":{"type":"number","minimum":0,"maximum":1},
     "foamCoarsen":{"type":"number","minimum":0,"maximum":1},
     "foamOptics":{"type":"number","minimum":0,"maximum":1},
@@ -161,6 +164,7 @@
     "heatDecay":{"type":"number","minimum":0.8,"maximum":1},
     "holdApart":{"type":"number","minimum":0,"maximum":1},
     "hueJourney":{"type":"number","minimum":0,"maximum":30},
+    "inkWater":{"type":"number","minimum":0,"maximum":2},
     "iridescence":{"type":"number","minimum":0,"maximum":1},
     "kaleidoSpin":{"type":"number","minimum":-0.5,"maximum":0.5},
     "kaleidoZoom":{"type":"number","minimum":0.2,"maximum":1.6},
@@ -285,6 +289,8 @@
     "rheinberg":{"type":"number","minimum":0,"maximum":1},
     "rheinbergInner":{"type":"number","minimum":0,"maximum":360},
     "rheinbergOuter":{"type":"number","minimum":0,"maximum":360},
+    "rockDepth":{"type":"number","minimum":0,"maximum":1},
+    "rockStyle":{"type":"string","enum":["rock","sway","swirl"]},
     "rotationSpeed":{"type":"number","minimum":0,"maximum":1.3},
     "satellites":{"type":"number","minimum":0,"maximum":1},
     "saturationBoost":{"type":"number","minimum":0,"maximum":3},
@@ -298,6 +304,7 @@
     "shearThinning":{"type":"number","minimum":0,"maximum":1},
     "sideLight":{"type":"number","minimum":0,"maximum":1},
     "sideLightAngle":{"type":"number","minimum":0,"maximum":360},
+    "sideLightGel":{"type":"number","minimum":0,"maximum":1},
     "sideLightHue":{"type":"number","minimum":0,"maximum":360},
     "slitAt":{"type":"number","minimum":0,"maximum":1},
     "slitFlash":{"type":"number","minimum":0,"maximum":1},
@@ -362,6 +369,8 @@
     "turingInk":{"type":"number","minimum":0,"maximum":1},
     "turingPrint":{"type":"number","minimum":0,"maximum":1},
     "twoProjectors":{"type":"number","minimum":0,"maximum":1},
+    "uvFade":{"type":"number","minimum":0,"maximum":1},
+    "uvLamp":{"type":"number","minimum":0,"maximum":3},
     "vibrationFrequency":{"type":"number","minimum":0,"maximum":1},
     "viscosity":{"type":"string","enum":["thick","thin"]},
     "vortexAngle":{"type":"number","minimum":0,"maximum":20},
@@ -374,7 +383,9 @@
     "vortexSpeed":{"type":"number","minimum":0.5,"maximum":2},
     "vorticityConfinement":{"type":"number","minimum":0,"maximum":2},
     "waterGlass":{"type":"number","minimum":0,"maximum":1},
-    "waxGlow":{"type":"number","minimum":0,"maximum":1}
+    "waxGlow":{"type":"number","minimum":0,"maximum":1},
+    "wind":{"type":"number","minimum":0,"maximum":1},
+    "windFlutter":{"type":"number","minimum":0,"maximum":1}
    }
   }
  }

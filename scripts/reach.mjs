@@ -74,7 +74,7 @@ const NOT_MAC = [
   /^ios\//,
   /^desktop\//,
   /^LICENSE[^/]*$/,
-  /^scripts\/(closedruns\.mjs|homeruns\.mjs|macqueue\.mjs|deploygate\.sh|checkguard\.mjs|quick\.mjs|mainhold\.mjs|mainhold-deploys\.json|sweepdue\.mjs|mainchecksdue\.mjs)$/,
+  /^scripts\/(closedruns\.mjs|homeruns\.mjs|macqueue\.mjs|deploygate\.sh|checkguard\.mjs|quick\.mjs|mainhold\.mjs|mainhold-deploys\.json|sweepdue\.mjs|mainchecksdue\.mjs|latestorder\.mjs)$/,
 ];
 
 export const reachesMac = (path) => !NOT_MAC.some((re) => re.test(path));
@@ -181,6 +181,7 @@ async function selftest() {
     ['scripts/mainhold.mjs', false],
     ['scripts/sweepdue.mjs', false],
     ['scripts/mainchecksdue.mjs', false],
+    ['scripts/latestorder.mjs', false],
     ['.github/workflows/mainchecks.yml', false],
     ['scripts/closedruns.mjs.bak', true],
     ['scripts/lab/closedruns.mjs', true],

@@ -52,7 +52,11 @@ export type LookPhase = { phaseAmount?: number; phaseScale?: number; openingVari
  * a check asks (`begin({ digest: true })`, which the render asks for only
  * when it is hashing frames), the numbers the frame is drawn from are kept
  * beside its hash, taken at the moment the plate is handed to the renderer:
- * the clocks, the canvas and the grid, the steps taken, the phrase and the
+ * the clocks (the show's own seconds, the gel wheel, the moiré sheet, the cut
+ * gels, the lumia motor's lead, each projector's shutter vane, lamp filament
+ * and focus dissolve share as comma-separated snapshots, and the kaleidoscope
+ * phase), the beat's phase and the closeup's cell slide rate, the canvas and
+ * the grid, the steps taken, the phrase and the
  * modulators, the rock and the lamp, the dye regulator's reading, the flash
  * guard's gain, the dice drawn so far on each stream, a few cells of the
  * readback, a hash of the settings. The check prints the first of these
@@ -190,6 +194,9 @@ export interface FrameView {
   flowRate: number;
   /** The lead plate's dye travel, which the closeup's cells slide and breathe on. */
   cellClock: number;
+  /** The top glass's lean on the pool in the lead dish's own frame (lib/coverLean.ts): the film's extra depth at the right and top rim, a share of its rest depth. */
+  leanX?: number;
+  leanY?: number;
 
   // What the show worked out this frame and the renderer only spends.
   /** Where each plate has turned to. */
@@ -200,6 +207,8 @@ export interface FrameView {
   lamp: { x: number; y: number; x2: number; y2: number };
   /** The magnets the lead plate was last stepped with: what stands the ferrofluid up into spikes. */
   magnets: readonly { x: number; y: number; height: number; strength: number; radius: number }[];
+  /** The fires under the dish (lib/fireLamp.ts); read while Firelight is up. */
+  fires?: { at: ArrayLike<number>; light: ArrayLike<number> };
   gelAngle: number;
   /** The upper moiré sheet's spin, in turns (lib/stageClocks.ts). */
   moireTurn?: number;

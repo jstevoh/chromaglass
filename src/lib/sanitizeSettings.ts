@@ -26,12 +26,14 @@ import { VALID_SLIT_SHAPES } from './slitScan.ts';
 import { isLookBuildKey, validLookBuild } from './lookBuild.ts';
 import { LENS_TYPE_IDS, lensTypeIndex } from './lensUi.ts';
 import { MACRO_BASE_ZOOM, SCALE_ZOOM_MAX } from './plateScale.ts';
+import { ROCK_STYLES } from './rockStyles.ts';
 import { idIn } from './strangerFile.ts';
 
 const VALID_VISCOSITY = new Set<string>(VISCOSITY_MODES);
 const VALID_BLEND_MODE = new Set<string>(BLEND_MODES);
 const VALID_LED_MODE = new Set<string>(LED_MODES);
 const VALID_MACRO_CAMERA = new Set<string>(MACRO_CAMERA_MODES);
+const VALID_ROCK_STYLE = new Set<string>(ROCK_STYLES);
 const VALID_PLATE_SCALE = new Set<string>(PLATE_SCALES);
 const VALID_ON_NEW_SONG = new Set<string>(ON_NEW_SONG_MODES);
 const VALID_ROW_BLEND = new Set<string>(MIX_BLENDS);
@@ -154,6 +156,8 @@ export function sanitizePatch(raw: unknown): Partial<VisualizerSettings> {
         if (VALID_SLIT_SHAPES.has(value)) out.slitShape = value;
       } else if (key === 'macroCamera') {
         if (VALID_MACRO_CAMERA.has(value)) out.macroCamera = value as VisualizerSettings['macroCamera'];
+      } else if (key === 'rockStyle') {
+        if (VALID_ROCK_STYLE.has(value)) out.rockStyle = value as VisualizerSettings['rockStyle'];
       } else if (key === 'plateScale') {
         if (VALID_PLATE_SCALE.has(value)) out.plateScale = value as VisualizerSettings['plateScale'];
       } else if (key === 'onNewSong') {

@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — The air and the rock are one pair of hands (PLAN 57-32)
+
+- On the looks with a **Blow** patch of their own (Comet River, Aurora Borealis, Solar Flare, Embers), the air is blown by the way the dish is leaning. A puff on the snare goes down the side the dish is tipping to, so the push and the slide go the same way. In a quiet passage it goes up the lean instead and turns the colour back. A build is blown in gusts, one with each lean and each harder than the last, and the drop's long breath sets out the way the dish is thrown
+- Nothing to set, and it is the same on the desk, the remote and the phone. With **Plate Rock** at 0 the air is as it was, and so is a Blow patch you add yourself
+
+### Added — Rock Depth, the rock seen in the liquid (PLAN 57-30f)
+
+- **Rock Depth** (Settings → Motion → Tilt & Rock under Rock Style, the remote, the phone's Motion sheet, MIDI): how loosely the top glass sits on the liquid. As the dish rocks with the song the pool gathers on the low side, so colour deepens there and pales on the other, and swaps with the beat. Nothing in the picture moves from its place
+- On in 35 looks, where the rock could hardly be seen before. 0 in the rest and in saved looks, which look as they did
+
+### Added — Windblown, and the wind and the brush it is made of (PLAN 21q)
+
+- **Windblown**, a new look: thick paint in brush strokes, sky and meadow colours, with wind over it. Clumps rooted to the glass sway and come back while the open paint is carried along
+- **Wind** and **Wind Flutter** (Settings → Chemistry → Squish Plate, the desks, the remote, the phone's settings sheet, MIDI): slow gusts and quick ripples over the liquid, for any look, each its own dial so each can follow its own part of the sound
+- **Brushwork** (the same places): fresh strokes drawn slowly over the plate in the look's own colours, up to twenty-four a second, covering what is under them
+- **Side Gel** (Settings → Look → Lamp & Light, the desks, the remote, MIDI): how deep the side lamp's colour is, down to a plain white lamp
+- All four rest where every other look was, so no other look moves or is painted
+- **Side Light** now falls on the dye's own surface, one flank of a ridge bright and the other in shade, instead of on flat glass. Spark Field, the only other look that ships with it up, is the same picture (its water holds no dye for the lamp to light); a look saved with Side Light up over dye shows more relief
+- **Listen** on the phone no longer turns Sound Drive up on a look painted with a brush, whose wind and brush hear the music by cords of their own. Every other look is raised as before
+
+### Added — The plate rocks with the song, and Rock Style (PLAN 57-30)
+
+- **Plate Rock** follows the song and not only its beat, on every look: small while the band is quiet, winding up to a swing on every beat through a build, one big tip and let go when the beat lands, nearly level while the drums are out. A steady passage rocks as it did
+- **Rock Style** (Settings → Motion → Tilt & Rock under Plate Rock, the remote, the phone's Motion sheet): Rock as before, Sway for one slow lean a bar, or Swirl, round the rim once a bar as a hand swirls a glass. Red Cabbage and Galaxy swirl; Oil & Water, Soap Film, Aurora Borealis, Jellyfish Bloom, Velvet Underground and Night Sea sway; every other look rocks
+- The liquid of **Red Cabbage** now sloshes with the rock, as Bass Drop's does, with a little Frame Sway. Every other look still holds the frame still
+
 ### Changed — Galaxy is a new look (PLAN 59-60)
 
 - **Galaxy** is now a spiral of glowing lace wound round a gold middle on black, in place of the sprayed dye it was. Each kick runs out along the arms as light, and each clap scatters new stars. A show or a pad that named the old Galaxy plays the new one; Howlround and Scan Relief, which are made from the old dish, look as they did

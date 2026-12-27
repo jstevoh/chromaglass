@@ -93,6 +93,7 @@ import { makeStepHandover } from './stepHandover';
 import { makeStepMusic } from './stepMusic';
 import { makeStepDish } from './stepDish';
 import { stepRings } from './stepRings';
+import { makeFireHeat } from './firelight';
 
 // The refs' shape lives beside the loop (stepRefs.ts) and is still this module's export.
 export type { StepRefs } from './stepRefs';
@@ -116,6 +117,7 @@ export function makeStep(refs: StepRefs) {
   const handoverStep = makeStepHandover(refs);
   const musicStep = makeStepMusic(refs);
   const dishStep = makeStepDish(refs);
+  const fireHeat = makeFireHeat(refs.clocks.fire);
   return (
     simSteps: number, simStepS: number, time: number, now: number,
     currentSettings: VisualizerSettings,
@@ -198,6 +200,9 @@ export function makeStep(refs: StepRefs) {
 
       // The Vortex Rings look's rings, once a frame, painting their slice into the lead plate (`stepRings.ts`, PLAN 56-1b).
       stepRings(fluidsRef.current[0], simStep, simSteps, simStepS, currentSettings, currentAudioData, kickNow);
+
+      // The fire under the dish warms the liquid over each flame (`firelight.ts`, PLAN 62-2).
+      fireHeat(fluidsRef.current[0], simStepS, currentSettings);
 
       // ── Advance the solver ───────────────────────────────
       // Keep the held magnet synced to the latest pointer/touch positions even

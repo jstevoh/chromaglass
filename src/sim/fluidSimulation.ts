@@ -21,8 +21,13 @@ import { fingerCarry, blowCarry, carryDyeAlong, blowDye, blowOil, BLOW_STRENGTH 
 import { VisualizerSettings } from '../types';
 import { lookTarget as dyeLookTarget } from '../lib/dyeTarget';
 import { seedBudgetOf } from './seedBudget';
+import { bleachLeft } from '../lib/blackLight';
 import { plateLook } from '../presetPlate';
 import { layLavaLamp, layOilShare, layFoamCells } from '../lib/oilLay';
+import { WindField } from './windField';
+import { paintWind } from './paintLay';
+import { layGalaxy } from './galaxyLay';
+import { Brushwork } from './brushwork';
 import { plateAreas, areaFamily, OWN_SEED_AREAS, type PlateArea } from '../lib/plateAreas';
 import { magnetDepth } from '../lib/magnetSize';
 import { MAGNET_RADIUS } from '../gpu/wgsl/magnetDisc';
@@ -364,6 +369,12 @@ export class FluidSimulation {
   /** A Blow's wind on a thin gap this step, as the air's stress on the surface (lib/breath.ts), made at the first breath. */
   private breath: Float32Array | null = null;
   private breathLaid = false;
+  /** Gusts and what is planted in them (windField.ts), made when first asked for. */
+  private windy: WindField | null = null;
+  private planted = '';
+  /** Strokes as it plays (brushwork.ts), of the look's own dyes. */
+  private painter: Brushwork | null = null;
+  private paints: { col: (i: number) => { r: number; g: number; b: number }; count: number } | null = null;
   /** A remote hand's breath, held between messages (lib/breath.ts). */
   private readonly held: HeldBreath = { x: 0, y: 0, r: 0, dx: 0, dy: 0, share: 0, left: 0 };
   /** Whether the last blowWind blew as air on the film (PLAN 15g) rather than by the carries: `npm run tools` counts it. */
@@ -999,6 +1010,7 @@ export class FluidSimulation {
   clearChemistry() { this.wait.drop(); this.seeds.clearPlain(); this.oilAdd = null; this.gpu?.clearChemistry?.(); }
   clearAll() {
     this.owed.clear();
+    this.painter = null;
     this.seed = this.seedOil = null;
     this.liquid.clear();
     this.speciesPoll.clear();
@@ -1095,12 +1107,14 @@ export class FluidSimulation {
 
   private layLook(look: string, noise2D: Noise2D, dyes: readonly number[] | null): number[] {
     this.seeds.beginLay();
-    const presetId = plateLook(look);
+    const presetId = this.planted = plateLook(look);
     const S = this.size;
     const cx = S / 2, cy = S / 2;
     const k = GRID_SCALE; // absolute distances below were tuned on a 128 grid
 
     const { harmony, col, named } = seedDyes(look, dyes);
+    this.paints = { col, count: Math.max(1, harmony.length) };
+    this.painter &&= new Brushwork(() => this.owed.rand(), true);
 
     const dishSum = () => dishMean(this.density, S, this.dishArea);
     const beforeMean = dishSum();
@@ -1115,41 +1129,10 @@ export class FluidSimulation {
     }
 
     switch (presetId) {
-      case 'galaxy': {
-        // Gold core (28i-7) + two-arm spiral so the outer cosmos stays dark (PLAN 28i-2).
-        this.splatBlob(cx, cy, 4.2, 3.8, ...named(1.0, 0.8, 0.45, 0));
-        this.splatBlob(cx, cy, 8.5, 1.8, ...named(0.5, 0.25, 0.85, 1));
-        // Two logarithmic spiral arms
-        for (let arm = 0; arm < 2; arm++) {
-          const offset = arm * Math.PI;
-          const c = col(arm);
-          for (let t = 0.3; t < 4.6; t += 0.09) {
-            const r = (2.5 + t * 6.8) * k;
-            const theta = t * 1.3 + offset;
-            const x = cx + r * Math.cos(theta), y = cy + r * Math.sin(theta);
-            const bright = Math.max(0.12, 1.0 - t / 5.2);
-            this.splatBlob(x, y, 1.4 + bright * 1.9, bright * 2.1, c.r, c.g, c.b);
-          }
-        }
-        // Scattered stars
-        for (let i = 0; i < 36; i++) {
-          const a = this.rng.angle(), d = (3 + this.rng.float() * 40) * k;
-          const c = this.rng.float() < 0.25 ? { r: 1, g: 1, b: 1 } : col(this.rng.int(4));
-          this.splatBlob(cx + Math.cos(a) * d, cy + Math.sin(a) * d,
-            0.5 + this.rng.float() * 0.7, 0.35 + this.rng.float() * 0.85, c.r, c.g, c.b);
-        }
-        // Angular velocity for swirl
-        for (let j = 2; j < S - 2; j += 2) {
-          for (let i = 2; i < S - 2; i += 2) {
-            const dx = i - cx, dy = j - cy;
-            const dist = Math.sqrt(dx * dx + dy * dy);
-            if (dist < 2 * k || dist > 55 * k) continue;
-            const spd = 0.14 / (1 + (dist / k) * 0.025);
-            this.addVelocity(i, j, -dy / dist * spd, dx / dist * spd);
-          }
-        }
+      case 'windblown':
+        this.laidMass += this.seeds.layPainted(n => paintWind(n, this.owed.rand, col, this.opening), this.gpu, S, this.dishArea);
         break;
-      }
+      case 'galaxy': layGalaxy(this, S, k, col, named); break;
 
       case 'fillmore-wash': {
         // The second projector: a soft green and purple wash with a cobalt
@@ -1598,10 +1581,10 @@ export class FluidSimulation {
 
       case 'clock-glass':
       case 'splodascope':
-      case 'classic':
-        // Oil and coloured water (oilLay.ts), laid on solver via SolverSeeds/OwedLay.
+      case 'classic': case 'tide-pool':
+        // Oil and coloured water (oilLay.ts).
         this.laidMass += layOilCrowdPreset(presetId, this.seeds, this.gpu, S, this.owed.rand, harmony.length, col, this.dishArea,
-          this.wait.lay, this.addDensity.bind(this), this.addOilDensity.bind(this));
+          this.wait.lay, this.addDensity.bind(this), this.addOilDensity.bind(this), this);
         break;
 
       case 'foam-cells': case 'foam-light':
@@ -1671,7 +1654,7 @@ export class FluidSimulation {
       }
 
       default:
-        layPlainPreset(presetId, S, this.rng.float, col, this.gpu, this.seeds.plain(), (x, y, r, a, cr, cg, cb) => this.splatBlob(x, y, r, a, cr, cg, cb));
+        layPlainPreset(presetId, S, this.rng.float, col, this.gpu, this.seeds.plain(), this.splatBlob.bind(this), (x, y, a, c) => this.addDensity(x, y, a, c.r, c.g, c.b), this.opening);
         break;
     }
 
@@ -2207,6 +2190,15 @@ export class FluidSimulation {
     this.stepIndex++;
     if (this.breath && breatheHeld(this.held, this.breath, this.size, this.dtSeconds, this.airsFilm(), this.rows, this.airDents) > 0) this.breathLaid = true;
     this.liftStep();
+    const wind = settings.wind ?? 0, beat = settings.windFlutter ?? 0, brushwork = settings.brushwork ?? 0;
+    if (this.thinGap && (this.windy?.swinging || WindField.on(wind, beat))) {
+      this.hands ??= new Float32Array(GRID_AREA * 4); this.breath ??= new Float32Array(GRID_AREA * 4);
+      (this.windy ??= new WindField(this.size)).step(this.planted, wind, beat, this.dtSeconds, this.breath, this.hands, this.rows);
+      this.handsLaid = this.breathLaid = true;
+    }
+    if (this.gpu && this.paints && (this.painter || brushwork > 0.001)) {
+      (this.painter ??= new Brushwork(() => this.owed.rand())).step(this.planted, brushwork, this.dtSeconds, this.paints.col, this.paints.count, this.gpu);
+    }
 
     const p = perSecond(this.deriveStep(settings, time, noise2D, this.lastStep), this.dtSeconds);
     this.coverSlide.bound(p, settings.glassSmear, settings.glassSmearAngle ?? 0, stepDisplacement(p.dt, p.advection, this.gpu?.N ?? this.size));
@@ -2552,11 +2544,10 @@ export class FluidSimulation {
       and the regulator switches itself off the moment the plate reaches its
       budget. It cannot dry past the target however steep it is.
 
-      The control said so plainly — with the ceiling and without it, the same
-      readings to two decimal places — so it was taken out rather than kept as
-      insurance against something that does not happen.
+      With the ceiling and without, the same readings, so it went.
     */
-    const evapFactor = Math.pow(Math.max(0.0001, perStep), Math.max(0, this.dt) / DT_FULL);
+    const evapFactor = Math.pow(Math.max(0.0001, perStep), Math.max(0, this.dt) / DT_FULL)
+      * bleachLeft(settings, this.dtSeconds);
     const spin = layerSpinDrag(settings, this.gpu?.coverMetres, THIN_GAP_THICKNESS, SPIN_SCRATCH);
     const sharp01 = c01(settings.sharpness);
     const p = out ?? ({

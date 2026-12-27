@@ -91,8 +91,10 @@ import { hitRoomOf, pourRoomOf } from './dyeTarget.ts';
 import { DROP_AMOUNT } from './dropImpact.ts';
 import { scatterBloom } from './kickBloom.ts';
 import { discHeat, discDye, type Disc } from './areaDisc.ts';
-import { puffAt, DRAUGHT_TURN_S, type Puff } from './areaBreath.ts';
+import { puffAt, type PlateView, type Puff } from './areaBreath.ts';
+import { AirSong, Straw } from './airSong.ts';
 import { stoneAt, STONE_FLOW, STONE_HIT, STONE_STEP } from './airStone.ts';
+import { layThread, newNeedle, strike, strokeOn, threadCells, walkOn, NEEDLE_DRAG, type Needle } from './needleStroke.ts';
 import { BLOW_STRENGTH } from './handCarry.ts';
 
 /*
@@ -118,6 +120,7 @@ export const AREA_TARGETS: readonly { key: AreaTarget; label: string; plate: str
   { key: 'areaBlow', label: 'Blow here', plate: 'Blow', hint: 'a puff of air blown across the liquid through a straw' },
   { key: 'areaAir', label: 'Air here', plate: 'Air', hint: 'bubbles released into the liquid on a hit' },
   { key: 'areaStone', label: 'Air stone here', plate: 'Air stone', hint: 'a stream of small bubbles from one place, that go back into the liquid' },
+  { key: 'areaNeedle', label: 'Needle here', plate: 'Needle', hint: 'a needle dipped in dye and drawn across, leaving a thread' },
 ];
 const AREA_TARGET_KEYS: ReadonlySet<string> = new Set(AREA_TARGETS.map(t => t.key));
 export const isAreaTarget = (s: unknown): s is AreaTarget => typeof s === 'string' && AREA_TARGET_KEYS.has(s);
@@ -194,8 +197,10 @@ export const CORD_MASTERS: readonly { key: CordMaster; label: string }[] = [
  * What the masters are worth this step, by key (the caller's: the visualizer
  * reads the settings and the passage), and Bass Boost as the kick's gain
  * (`kickBoost` below; not a master a cord names, so not in CORD_MASTERS).
+ * Sound Impact is in every reading already; it is here for the one hand that
+ * blows without a reading, a build's swell and a drop's breath (57-31).
  */
-export type MasterGains = Partial<Record<CordMaster, number>> & { bassBoost?: number; airDrive?: number };
+export type MasterGains = Partial<Record<CordMaster, number>> & { bassBoost?: number; airDrive?: number; soundImpact?: number; accent?: number };
 /*
   Bass Boost on the kick (PLAN 19ak-48). The slider is a gain on every hand
   that reads the bass (PLAN 27g, `npm run bassboost`): the reading taken back
@@ -214,6 +219,24 @@ export function kickBoost(m: SceneMapping, gains: MasterGains | undefined): numb
   if (m.feature !== 'kickHit' || m.source !== 'hits') return 1;
   const b = gains?.bassBoost;
   return Number.isFinite(b) ? Math.max(0, b as number) : 1;
+}
+/*
+  Accent the One on the kick's press (PLAN 57-34). The setting weighs each kick
+  by where it falls in the song's bar (lib/barGrid.ts) and scaled the plate's
+  own two answers, Beat Squeeze and Plate Rock. On the looks whose palm is a
+  cord on the kick (`kickSqueeze`: Classic, the foams, the moiré looks) that
+  palm is the bigger press of the two, and it came down alike on every kick
+  whatever the setting said: the dial looked broken on Classic. So it scales
+  what passes this gate as well, as Bass Boost does and for the same reason:
+  the kick is heard as it was, and the hand is what changes. Only the press:
+  the drops a kick pours are the song's colour, and a bar with three of its
+  four kicks unpoured is a duller plate, not a better phrased one. Exactly 1
+  with the setting at 0, and while the bar is not known.
+*/
+export function accentOf(m: SceneMapping, gains: MasterGains | undefined): number {
+  if (m.setting !== 'areaPress' || m.feature !== 'kickHit' || m.source !== 'hits') return 1;
+  const a = gains?.accent;
+  return Number.isFinite(a) ? Math.max(0, a as number) : 1;
 }
 /** A cord's masters multiplied, 1 with none. */
 export function masterGain(m: SceneMapping, gains: MasterGains | undefined): number {
@@ -477,6 +500,8 @@ export interface LayOptions {
   dice?: () => number;
   /** Which of `PlateArea`s the acts' `area` is the whole plate, for the caller's colour and dose. */
   plate?: PlateArea | null;
+  /** What of the plate the picture shows, for the hands that stay in sight (57-20d): the plate itself (`viewHalfW`, `viewHalfH`, `plateAngle`). */
+  view?: PlateView | null;
 }
 
 /** Where the press of this step's strongest Press act is (38v-1), or null with none on. */
@@ -535,6 +560,10 @@ interface CordState {
   held: number | null;
   /** When a gated roaming palm came down, on the roam's clock: it stays where it landed until it lifts. Null while it is up. */
   landed: number | null;
+  /** A Blow cord's straw (57-31), made when it first blows. */
+  straw: Straw | null;
+  /** The needle this hand draws (62-1), made on its first stroke. */
+  needle: Needle | null;
 }
 /*
   Music role cords are keyed by their role, act, area and liquid rather than
@@ -671,6 +700,8 @@ export class AreaHands {
   private readonly pool: AreaAct[] = [];
   /** The breath `lay` hands the sink, written in place as `disc` is (57-20). */
   private readonly puff: Puff = { x: 0.5, y: 0.5, r: 0.5, dx: 0.5, dy: 0.5, share: 0.5 };
+  /** The song as every plate's straws hear it (57-31): the loop tells it once a step, before the hands. */
+  song = new AirSong();
   private readonly stonePut = { x: 0.5, y: 0.5 };
   /** The disc `lay` hands discHeat and discDye, written in place (PLAN 50c-7c-8); its fields start as fractions, so each is held as a number. */
   private readonly disc: Disc = { cx: 0.5, cy: 0.5, R: 0.5, size: 0.5, k: 0.5 };
@@ -731,7 +762,7 @@ export class AreaHands {
         const index = onPlate ? PLATE_INDEX : m.area!;
         let s = this.state.get(k);
         if (!s) {
-          s = { key: k, seenGen: gen, gate: new CordGate(), band: new BandRange(), bandTo: null, angle: 0, dir: 1, held: null, landed: null, phase: phaseOf(k), heard: 0.5 };
+          s = { key: k, seenGen: gen, gate: new CordGate(), band: new BandRange(), bandTo: null, angle: 0, dir: 1, held: null, landed: null, phase: phaseOf(k), heard: 0.5, straw: null, needle: null };
           this.state.set(k, s);
           this.entries.push(s);
         } else {
@@ -766,7 +797,7 @@ export class AreaHands {
           const opened = gate.fires > before;
           // A gated paddle turns back on each hit: a hand folding, not a motor.
           if (m.setting === 'areaStir' && isGated && opened && before > 0) s.dir = -s.dir;
-          const g = isGated ? (m.setting === 'areaAir' ? airMasterGain(m, masters) : masterGain(m, masters)) * kickBoost(m, masters) : 1;
+          const g = isGated ? (m.setting === 'areaAir' ? airMasterGain(m, masters) : masterGain(m, masters)) * kickBoost(m, masters) * accentOf(m, masters) : 1;
           /*
             A pour scales its slug by the hit's strength, while air scales only
             by the cord's depth and masters (PLAN 38x-1): real kick onsets from
@@ -775,7 +806,7 @@ export class AreaHands {
             and cut Classic's kick-bubble share from ~45% to 18%.
           */
           hit = opened
-            ? (m.setting === 'areaAir' ? Math.abs(depth) * g : m.setting === 'areaPour' || m.setting === 'areaStone' ? Math.abs(depth) * Math.max(0, reading ?? 0) * g : 0)
+            ? (m.setting === 'areaAir' ? Math.abs(depth) * g : m.setting === 'areaPour' || m.setting === 'areaStone' || m.setting === 'areaNeedle' ? Math.abs(depth) * Math.max(0, reading ?? 0) * g : 0)
             : 0;
           /*
             Hats come faster than a gate lets go. A hit falls away over a
@@ -786,13 +817,21 @@ export class AreaHands {
             much gas as it opens it further (57-25), once that is `STONE_STEP`:
             a cord on a level, which trembles, is not a string of hats.
           */
-          if (m.setting === 'areaStone' && isGated) {
+          let struck = opened;
+          if ((m.setting === 'areaStone' || m.setting === 'areaBlow') && isGated) {
             const wider = gate.x - s.heard;
-            if (!opened && gate.open && wider >= STONE_STEP) hit = Math.abs(depth) * wider * g;
+            if (!opened && gate.open && wider >= STONE_STEP) { struck = true; if (m.setting === 'areaStone') hit = Math.abs(depth) * wider * g; }
             if (opened || wider < 0 || wider >= STONE_STEP) s.heard = gate.x;
           }
           drop = Math.min(1, hit);
           amount = v * depth * g;
+          // Where the straw goes, and how hard this part of the song is blown (57-31). A fill's snares find the gate open as fast hats do.
+          if (m.setting === 'areaBlow') {
+            const straw = s.straw ??= new Straw();
+            straw.amount = amount; straw.full = reading === null ? 0 : depth * masterGain(m, masters) * (masters?.soundImpact ?? 1); straw.at = this.t; straw.dt = dt;
+            straw.step(this.song, isGated, struck, m.role === 'blow');
+            amount = straw.amount;
+          }
         }
         const a = pool[n] ??= { cord: m, area, index, slot: i, target: m.setting as AreaTarget, amount: 0.5, key: k, drop: 0.5, hit: 0.5 };
         a.cord = m; a.area = area; a.index = index; a.slot = i; a.target = m.setting as AreaTarget;
@@ -867,6 +906,7 @@ export class AreaHands {
     if (!h && create) {
       if (!this.layers) this.layers = new Map();
       h = new AreaHands();
+      h.song = this.song;
       this.layers.set(layer, h);
     }
     return h;
@@ -886,6 +926,7 @@ export class AreaHands {
    * 240 frames differed, against 0 on main).
    */
   forget(): void {
+    this.song.forget();
     this.state.clear();
     this.entries.length = 0;
     this.twins.clear();
@@ -1184,10 +1225,9 @@ export class AreaHands {
         const x1 = cx + Math.cos(s.angle) * orbit, y1 = cy + Math.sin(s.angle) * orbit;
         sink.paddle(x1, y1, AREA_PADDLE_R * R, x1 - x0, y1 - y0);
       } else if (a.target === 'areaBlow') {
-        // One puff a hit, held where it landed until it dies; with no gate, a breath whose straw walks round (lib/areaBreath.ts).
-        if (!st || a.amount === 0 || !sink.blow) continue;
-        if (!isGated) st.angle += (2 * Math.PI / DRAUGHT_TURN_S) * dt;
-        const p = puffAt(this.puff, cx, cy, R, a.amount, isGated ? Math.max(1, st.gate.fires) : 0, st.angle);
+        // One puff a hit, held where it landed until it dies; with no gate, a breath whose straw walks round. `step` has put the straw where the song wants it.
+        if (!st?.straw || a.amount === 0 || !sink.blow) continue;
+        const p = puffAt(this.puff, cx, cy, R, a.amount, st.straw, size, area === opts.plate ? opts.view ?? null : null);
         sink.blow(p.x, p.y, p.r, p.dx, p.dy, p.share);
       } else if (a.target === 'areaStone') {
         /*
@@ -1201,6 +1241,30 @@ export class AreaHands {
         if (!(gas > 0)) continue;
         stoneAt(this.stonePut, area.x * size, area.y * size, R, st.phase);
         sink.stone(this.stonePut.x, this.stonePut.y, gas);
+      } else if (a.target === 'areaNeedle') {
+        /*
+          One stroke a hit, its colour the bottle it was dipped in (the next in
+          turn, or the Bottle cord's), with the dish's room at the hit; with no
+          gate a needle held down and walked round (lib/needleStroke.ts). A dish
+          already full of dye is still drawn through: the needle is dry then,
+          and moves the liquid all the same. The stroke bends, so its thread is
+          laid in pieces of a 120th of a second: at thirty steps a second whole
+          steps left it a row of straight chords, 22% of its dye in other cells.
+        */
+        if (!st) continue;
+        const nd = st.needle ??= newNeedle(), h = a.hit ?? a.drop;
+        if (isGated && h > 0) strike(nd, st.gate.fires, 2 * h, cx, cy, R);
+        const n = areaFamily(area).length;
+        let b = this.picked(a.index, area) ?? (isGated ? Math.max(0, st.gate.fires - 1) % n : Math.floor(this.t / PLATE_BOTTLE_WALK_S) % n);
+        if (isGated) { if (h > 0 || st.held === null) st.held = b; else b = st.held; }
+        const rgb = colour(area, this.bottleFor(a, b)), fromX = nd.x, fromY = nd.y, bits = Math.max(1, Math.ceil(dt * 120 - 1e-6));
+        let moved = false;
+        for (let q = 0; q < bits; q++) {
+          if (!(isGated ? strokeOn(nd, dt / bits, cx, cy, R) : walkOn(nd, a.amount, dt / bits, st.phase, cx, cy, R))) continue;
+          moved = true;
+          layThread(sink, nd, R, size, isGated ? hit : held, rgb);
+        }
+        if (moved) sink.paddle(nd.x, nd.y, NEEDLE_DRAG * threadCells(R), nd.x - fromX, nd.y - fromY);
       }
     }
     for (let k = 0; k < spots; k++) {
