@@ -13,7 +13,7 @@ from the side shows the ridges (`src/sim/paintLay.ts`).
 
 **The wind** (`src/sim/windField.ts`, settings Wind and Wind Flutter, both 0 on every other look). The open paint is pushed by
 slow gusts that cross the plate, and by a quick flutter. A clump is stems fixed at the foot: each is a sprung, damped rod
-pushed by the same air, so it leans, comes back and lags the gust. Bass drives the gusts and treble the flutter.
+pushed by the same air, so it leans, comes back and lags the gust. Bass drives the gusts and the hats the flutter.
 Measured by `npm run windblown`: the furthest stem leans 5.03% of the plate in the hardest wind and is back within 0.01% twelve
 seconds after it drops; gusts alone hold no movement faster than 1.2 a second, flutter alone is 92% (stems) and 73% (open
 paint) faster than that; on the solver the open paint has gone 1.10% of the plate where the rooted paint has gone 0.00%, and
@@ -46,6 +46,10 @@ away, so the plate holds as much dye as it began with (×1.02 after 1440 strokes
   has steps between: the look was blank when it was the first one opened, before the GPU was up; a look change carried the
   last look's brush on to the next plate; and the clumps froze where they leaned when the wind dropped to nothing. All three
   are fixed, and lines 12 to 14 of `npm run windblown` play the look through the app's own step.
+- The high notes never made anything shiver. The look's cords named `treble` and `mid`, which the ear does not publish, so
+  they read nothing; `npm run soundpatch` said so on the pull request, where the look's own harness had turned the flutter by
+  hand. The flutter now rides the hats (0.14 at rest, 0.3 of the hats on top, where it stood at 0.22 whatever played), and
+  the brush rides the snare alone, as it really did all along.
 - Opening Variety did nothing to this look, as `npm run opening` said: its strokes never went through the map the other looks
   slide their blobs through. A stroke now takes the paint the map finds for its place, so the bands of colour bend from one
   opening to the next and the rooted clumps stay. As the brush repaints the plate the look's own arrangement comes back.

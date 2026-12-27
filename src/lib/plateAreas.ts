@@ -229,9 +229,9 @@ export const PRESET_AREAS: Record<string, PlateArea[]> = {
     rooted clumps (sim/tufts.ts): the blue sweep, the peach one and the grass.
   */
   'windblown': [
-    { x: 0.47, y: 0.40, r: 0.08, liquid: 'water', dye: 1, dyes: [1, 0], band: 'mid', fill: 0.2 },
-    { x: 0.58, y: 0.55, r: 0.08, liquid: 'water', dye: 2, dyes: [2], band: 'treble', fill: 0.2 },
-    { x: 0.38, y: 0.60, r: 0.07, liquid: 'water', dye: 3, dyes: [3, 6], band: 'bass', fill: 0.2 },
+    { x: 0.47, y: 0.40, r: 0.08, liquid: 'glycerine', dye: 1, dyes: [1, 0], band: 'mid', fill: 0.2 },
+    { x: 0.58, y: 0.56, r: 0.08, liquid: 'glycerine', dye: 2, dyes: [2], band: 'treble', fill: 0.2 },
+    { x: 0.38, y: 0.60, r: 0.07, liquid: 'glycerine', dye: 3, dyes: [3, 6], band: 'bass', fill: 0.2 },
   ],
   'spiral-galaxy': [
     { x: 0.5, y: 0.5, r: 0.08, liquid: 'glycerine', dye: 1, dyes: [1, 4], band: 'bass', fill: 0.3 },
