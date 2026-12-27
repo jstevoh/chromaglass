@@ -61,10 +61,14 @@ import type { SceneMapping } from './types';
  *   - Moire Garden, the same dish under rulings: the same paddle in the same
  *     place, down and up as the guitarist's hand goes. A turn is what bends a
  *     ruling.
- *   - Velvet Underground: a fingertip on the glass over the glycerine at the
- *     left, while the kick warms and turns the soap at the right. It was over
- *     the syrup first, whose middle is past the edge of a wide picture, so on a
- *     wall nobody could have seen it come down.
+ *   - Velvet Underground: a fingertip on the glass over the syrup, while the
+ *     kick warms and turns the soap at the right. On a dish at rest that place
+ *     is past the top of a wide picture, and for a morning the finger was moved
+ *     to the glycerine for it. But this dish turns, once in about 72 s, and
+ *     carries the place round through the picture; and the film showed what the
+ *     glycerine had to lose: the magenta strand there was worn through by 26 s
+ *     (7.7 % of the picture magenta at 30 s, for 11.6 % with no hand and 12.8 %
+ *     with the finger on the syrup).
  *
  * Poster, 1969 and Red Cabbage had one first, and lost it: each answers the
  * music in three ways already, and a fourth is more than an eye can tell
@@ -108,7 +112,7 @@ const answer = (cord: Pick<SceneMapping, 'setting' | 'depth' | 'area' | 'size'> 
 export const LOOK_ANSWERS: Readonly<Record<string, SceneMapping>> = {
   'milk-marble': answer({ setting: 'areaStir', depth: 0.5, area: 2, size: 0.8 }),
   'moire-garden': answer({ setting: 'areaStir', depth: 0.5, area: 2, size: 1 }),
-  'velvet-underground': answer({ setting: 'areaPress', depth: 0.55, area: 0, size: 1 }),
+  'velvet-underground': answer({ setting: 'areaPress', depth: 0.55, area: 2, size: 1 }),
 };
 
 /** After the music's hands and every look's own are laid, before the copies of finished looks are made (presetsLay.ts). */
