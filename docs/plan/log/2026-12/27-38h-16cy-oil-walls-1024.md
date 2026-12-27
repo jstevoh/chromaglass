@@ -40,9 +40,21 @@ Classic at 1024²'s tension on the default dish, 36 steps at 60 a second (softwa
 | 512² | 11 | 26, 2149 | 1, 116 |
 | 256² (`npm run capdome`) | 7 | 26, 500 | 3, 377 |
 
-On the show Mac, 1024² for 900 steps on the default dish (seed 7): 894 steps at the ceiling before, 893 with
-parts 1 and 2 alone, 0 with all three, the fastest face 19 cells a step in the first half
-second and about 4 from the second on.
+On the show Mac, 900 steps, seed 7, steps at the ceiling and how the plate looks at 0.5, 2, 8 and 15 s:
+
+| grid, Plate Shape | main | this |
+| --- | --- | --- |
+| 1024², 0.5 | 894, black and white noise | 0, whole, short rows of teeth that come and go |
+| 1024², 0.5, Oil Tension 0.5 (halfway in) | 849, noise | 0, whole |
+| 1024², 0.2 | not read again | 0, whole |
+| 768², 0.5 | 2, whole, long teeth in the first half second | 0, whole and smoother |
+| 512², 0.5 | not read again | 0, whole |
+
+The mean gap's width on 1024² (with the other two mended) tears into frilly edges in half a second, with only 23
+steps at the ceiling: read the pictures, not only the count.
+
+With parts 1 and 2 alone 1024² read 893. `joinpace` is green with this (5/5, 4/5 before), and `classicdish`
+holds what main holds: 13 of 34 at 384², 10 of 81 at 512² (main 11).
 
 Specks are cells a quarter or more off their four neighbours. On 256² they do not tell the two apart at
 one moment, so `capdome` asks for the capped steps (10 at most) and the fastest face over the last twelve
@@ -78,7 +90,9 @@ its oil where main keeps 13 (`classicdish`, 384²), and 1 of 81 where main keeps
 - **38h-16cy-4** (S, open): on the default dish at 1024²'s stiffness, when the wall of a hole bursts, one or
   two drops can keep a row of teeth, 8 to 9 cells apart, for half a second or more. On the real 1024² they
   are a few small bumps where two drops sit close, and do not spread. In the lab only with Film Hold on:
-  its push holds the two sides of a notch in one drop apart, as it does two drops.
+  its push holds the two sides of a notch in one drop apart, as it does two drops. On the Mac's 1024² each row
+  heals in a second or two and new ones keep coming, mostly on the big drops, through 25 s. A guess, not
+  tested: the edge fingers as the heaving glass draws it back.
 
 - **38h-16cy-5** (M, open): the wider spread comes in between 768²'s stiffness and 1024²'s, a choice for the
   picture and not the law's. Below it the middle of the dome still stands past the step's own bound (6.1 of
