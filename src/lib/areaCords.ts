@@ -92,6 +92,7 @@ import { DROP_AMOUNT } from './dropImpact.ts';
 import { scatterBloom } from './kickBloom.ts';
 import { discHeat, discDye, type Disc } from './areaDisc.ts';
 import { puffAt, DRAUGHT_TURN_S, type Puff } from './areaBreath.ts';
+import { stoneAt, STONE_FLOW, STONE_HIT, STONE_STEP } from './airStone.ts';
 import { BLOW_STRENGTH } from './handCarry.ts';
 
 /*
@@ -116,6 +117,7 @@ export const AREA_TARGETS: readonly { key: AreaTarget; label: string; plate: str
   { key: 'areaPress', label: 'Press here', plate: 'Press', hint: 'a palm pressing the glass down on the liquid' },
   { key: 'areaBlow', label: 'Blow here', plate: 'Blow', hint: 'a puff of air blown across the liquid through a straw' },
   { key: 'areaAir', label: 'Air here', plate: 'Air', hint: 'bubbles released into the liquid on a hit' },
+  { key: 'areaStone', label: 'Air stone here', plate: 'Air stone', hint: 'a stream of small bubbles from one place, that go back into the liquid' },
 ];
 const AREA_TARGET_KEYS: ReadonlySet<string> = new Set(AREA_TARGETS.map(t => t.key));
 export const isAreaTarget = (s: unknown): s is AreaTarget => typeof s === 'string' && AREA_TARGET_KEYS.has(s);
@@ -457,6 +459,8 @@ export interface AreaSink {
   dose?(x: number, y: number, strength: number, area: PlateArea | null): void;
   /** A step of breath from a straw at (x, y), `r` cells across its footprint, blowing along (dx, dy) at `share` of a firm breath's drag (57-20). */
   blow?(x: number, y: number, r: number, dx: number, dy: number, share: number): void;
+  /** `gas` hits' worth of gas into the air stone lying at (x, y) (57-25, lib/airStone.ts). */
+  stone?(x: number, y: number, gas: number): void;
 }
 
 /** How a hand's acts are laid this step, beyond what every act takes (38v-1). */
@@ -525,6 +529,8 @@ interface CordState {
   gate: CordGate; band: BandRange; bandTo: BandRange | null; angle: number; dir: number;
   /** Where this hand's roam starts on its path (38v-1): its key's own, so two hands roam apart. */
   phase: number;
+  /** How far open an air stone's valve last was, so a hat on top of a hat is heard (57-25). */
+  heard: number;
   /** The bottle a gated pour took up when its gate opened, which it pours from until the next opening. */
   held: number | null;
   /** When a gated roaming palm came down, on the roam's clock: it stays where it landed until it lifts. Null while it is up. */
@@ -665,6 +671,7 @@ export class AreaHands {
   private readonly pool: AreaAct[] = [];
   /** The breath `lay` hands the sink, written in place as `disc` is (57-20). */
   private readonly puff: Puff = { x: 0.5, y: 0.5, r: 0.5, dx: 0.5, dy: 0.5, share: 0.5 };
+  private readonly stonePut = { x: 0.5, y: 0.5 };
   /** The disc `lay` hands discHeat and discDye, written in place (PLAN 50c-7c-8); its fields start as fractions, so each is held as a number. */
   private readonly disc: Disc = { cx: 0.5, cy: 0.5, R: 0.5, size: 0.5, k: 0.5 };
   /**
@@ -724,7 +731,7 @@ export class AreaHands {
         const index = onPlate ? PLATE_INDEX : m.area!;
         let s = this.state.get(k);
         if (!s) {
-          s = { key: k, seenGen: gen, gate: new CordGate(), band: new BandRange(), bandTo: null, angle: 0, dir: 1, held: null, landed: null, phase: phaseOf(k) };
+          s = { key: k, seenGen: gen, gate: new CordGate(), band: new BandRange(), bandTo: null, angle: 0, dir: 1, held: null, landed: null, phase: phaseOf(k), heard: 0.5 };
           this.state.set(k, s);
           this.entries.push(s);
         } else {
@@ -768,8 +775,22 @@ export class AreaHands {
             and cut Classic's kick-bubble share from ~45% to 18%.
           */
           hit = opened
-            ? (m.setting === 'areaAir' ? Math.abs(depth) * g : m.setting === 'areaPour' ? Math.abs(depth) * Math.max(0, reading ?? 0) * g : 0)
+            ? (m.setting === 'areaAir' ? Math.abs(depth) * g : m.setting === 'areaPour' || m.setting === 'areaStone' ? Math.abs(depth) * Math.max(0, reading ?? 0) * g : 0)
             : 0;
+          /*
+            Hats come faster than a gate lets go. A hit falls away over a
+            quarter of a second, so on eighths at 120 the reading never drops
+            back under the threshold and the gate opens once for the whole
+            run: a minute of them was one bubble. So an air stone's valve is
+            read as a valve: a hat that finds it still partly open gives as
+            much gas as it opens it further (57-25), once that is `STONE_STEP`:
+            a cord on a level, which trembles, is not a string of hats.
+          */
+          if (m.setting === 'areaStone' && isGated) {
+            const wider = gate.x - s.heard;
+            if (!opened && gate.open && wider >= STONE_STEP) hit = Math.abs(depth) * wider * g;
+            if (opened || wider < 0 || wider >= STONE_STEP) s.heard = gate.x;
+          }
           drop = Math.min(1, hit);
           amount = v * depth * g;
         }
@@ -1168,6 +1189,18 @@ export class AreaHands {
         if (!isGated) st.angle += (2 * Math.PI / DRAUGHT_TURN_S) * dt;
         const p = puffAt(this.puff, cx, cy, R, a.amount, isGated ? Math.max(1, st.gate.fires) : 0, st.angle);
         sink.blow(p.x, p.y, p.r, p.dx, p.dy, p.share);
+      } else if (a.target === 'areaStone') {
+        /*
+          Gas by the hit, as a pour's slug is, so a harder hat is more bubbles;
+          with no gate the level holds the valve open. The laid depth, 0.5, at
+          Sound Drive's 1x is one hit's worth, as `areaAir` has it. The stone
+          lies where it was put, so a hand's `wander` does not move it.
+        */
+        if (!st || !sink.stone) continue;
+        const gas = isGated ? 2 * (a.hit ?? a.drop) : 2 * Math.abs(a.amount) * (STONE_FLOW / STONE_HIT) * dt;
+        if (!(gas > 0)) continue;
+        stoneAt(this.stonePut, area.x * size, area.y * size, R, st.phase);
+        sink.stone(this.stonePut.x, this.stonePut.y, gas);
       }
     }
     for (let k = 0; k < spots; k++) {

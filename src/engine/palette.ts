@@ -45,7 +45,7 @@ import { box, type EngineState } from './state';
 export function makePalette(state: EngineState, inbox: EngineInbox) {
   const {
     fluidsRef, harmonyRef, harmonyLockRef, journeyRef, paletteWindowRef, presetContractRef, backDyesRef, areaHandsRef,
-    areaBottlesRef, areasRef, injectStyleRef, plateLiquidsRef, musicDropsRef,
+    areaBottlesRef, areasRef, injectStyleRef, plateLiquidsRef, musicDropsRef, bubblesRef,
   } = state;
   const { activeLayerRef, settingsRef } = inbox;
   /*
@@ -226,6 +226,8 @@ export function makePalette(state: EngineState, inbox: EngineInbox) {
       if (area) doseArea(af, layer, area, x, y, strength);
       else doseLiquid(af, liquidsOf(layer), x, y, strength);
     },
+    // The dish has one list of bubbles, whichever plate the hand works (57-25).
+    stone: (x, y, gas) => bubblesRef.current.feedStone(x, y, gas),
   });
 
   return {

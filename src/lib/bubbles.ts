@@ -27,6 +27,7 @@ import { hypot } from './hypot';
 import { closes as leavesHole, MOST_CLOSES, openClose, stepCloses, type BubbleClose, type CloseLiquid } from './bubbleClose';
 import type { PouredLiquid, SpeciesSnapshot } from './bubbleLiquid';
 import { BubbleGas, OIL_CO2, WATER_CO2, type BubbleGasHost } from './bubbleGas';
+import { AirStones, countStone, dissolveStone, type StoneHost } from './airStone';
 import {
   BubbleStepScratch,
   FILM_COEF,
@@ -60,6 +61,8 @@ export interface Bubble {
   venting?: boolean;
   /** How big it was when it opened to the air: how wide the liquid heaps where it has emptied. */
   popR?: number;
+  /** Area-closing speed while venting at the rim, m²/s (PLAN 38h-16bc); climbs from rest when it opens. */
+  ventQ?: number;
   /**
    * Fingering: how far the rim has broken into fingers (0 round, 1 the
    * fingers as long as the radius), how many there are, and where they sit.
@@ -86,6 +89,8 @@ export interface Bubble {
   ringVY: number;
   /** Came out of the liquid itself (Fizz, lib/bubbleGas.ts): all gas the liquid knows, so it can go back in. */
   born?: boolean;
+  /** The share of it that is carbon dioxide from an air stone (lib/airStone.ts), which goes back into the liquid in seconds; absent, none. */
+  co2?: number;
 }
 
 export const MAX_BUBBLES = 128;
@@ -299,6 +304,8 @@ export class BubbleField {
    * neither made nor stepped, and the plate is the one it always was.
    */
   fizz = 0;
+  /** Whether the carrier is water and not oil. */
+  private water = false;
   private gasBeta = OIL_CO2.beta;
   private gasB = OIL_CO2.B;
   /** The gas dissolved in the liquid and the beads it is making, while Fizz is up. */
@@ -307,6 +314,12 @@ export class BubbleField {
   private readonly gasHost: BubbleGasHost = {
     bubbles: this.bubbles,
     release: (x, y, r) => this.letGo(x, y, r),
+  };
+  /** The air stones the music's hands feed (PLAN 57-25), once one has been. */
+  private stones: AirStones | null = null;
+  private readonly stoneHost: StoneHost = {
+    bubbles: this.bubbles,
+    release: (x, y, r) => this.letGo(x, y, r, 1),
   };
 
   private snap: SpeciesSnapshot | null = null;
@@ -367,7 +380,8 @@ export class BubbleField {
     const co2 = s.viscosity === 'thin' ? WATER_CO2 : OIL_CO2;
     this.gasBeta = co2.beta;
     this.gasB = co2.B;
-    const c = s.viscosity === 'thin' ? WATER_AIR : OIL_AIR;
+    this.water = s.viscosity === 'thin';
+    const c = this.water ? WATER_AIR : OIL_AIR;
     this.liquidRho = c.rho;
     this.liquidSigma = c.sigma;
     this.liquidOstwald = c.ostwald;
@@ -386,6 +400,7 @@ export class BubbleField {
     this.snap = null;
     this.poured = null;
     this.gas = null;
+    this.stones = null;
     this.areaGap = Math.max(1e-6, this.gapMetres);
     this.nextId = 1;
   }
@@ -408,6 +423,7 @@ export class BubbleField {
       // from the first one on it was a different plate.
       films: this.scratch.drain.save(),
       gas: this.gas ? this.gas.snapshot() : null,
+      stones: this.stones ? this.stones.snapshot() : null,
     };
   }
 
@@ -432,19 +448,51 @@ export class BubbleField {
     // A state saved with no fizz (or before there was any) goes back to none.
     if (s.gas) (this.gas ??= new BubbleGas(this.grid)).restore(s.gas);
     else this.gas = null;
+    if (s.stones) (this.stones ??= new AirStones()).restore(s.stones);
+    else this.stones = null;
   }
 
   /**
    * Let the look's own bubbles go and keep the ones blown by hand: a look
-   * with no bubbles of its own still keeps what the straw put there.
+   * with no bubbles of its own still keeps what the straw put there, and what
+   * an air stone is giving it, which goes by itself (lib/airStone.ts).
+   *
+   * The films draining between touching bubbles are forgotten only when one
+   * went. The frame loop asks this every frame of such a look, and forgetting
+   * them each time meant that two bubbles there lay side by side and never
+   * joined (`npm run airstone`: none in Foam Cells' minute of hats).
    */
   clearLooks(): void {
-    for (let i = this.bubbles.length - 1; i >= 0; i--) if (!this.bubbles[i].straw) this.bubbles.splice(i, 1);
-    this.scratch.drain.clear();
+    const had = this.bubbles.length;
+    for (let i = had - 1; i >= 0; i--) if (!this.bubbles[i].straw && !this.bubbles[i].co2) this.bubbles.splice(i, 1);
+    if (this.bubbles.length !== had) this.scratch.drain.clear();
   }
 
   /** Whether any bubble on the plate was blown by hand. */
   get anyBlown(): boolean { return this.bubbles.some((b) => b.straw); }
+
+  /**
+   * Whether there is any bubble a plate keeps and draws whatever its look's
+   * own dials say: one blown by hand, or an air stone's, there or on its way.
+   * Foam Cells has Bubbles and Fizz at nothing and a stone on its hats, so
+   * the frame loop asks this and not only for the straw's.
+   */
+  get anyKept(): boolean {
+    if (this.stones?.owes) return true;
+    for (let i = 0; i < this.bubbles.length; i++) if (this.bubbles[i].straw || this.bubbles[i].co2) return true;
+    return false;
+  }
+
+  /** `gas` hits' worth of gas into the air stone at (x, y), cells (PLAN 57-25). */
+  feedStone(x: number, y: number, gas: number): void {
+    (this.stones ??= new AirStones()).feed(x, y, gas);
+  }
+
+  /** Whether the dish has an air stone in it. */
+  get hasStone(): boolean { return this.stones !== null; }
+
+  /** How many bubbles on the plate an air stone let go. */
+  get stoneCount(): number { return countStone(this.bubbles); }
 
   /** How many bubbles on the plate came out of the liquid. */
   get bornCount(): number {
@@ -516,8 +564,13 @@ export class BubbleField {
     nb.age = b.age;
     nb.inject = b.inject / 2;
     nb.venting = b.venting;
+    // The liquid outside keeps the speed it had, so each half starts on half of it, and
+    // each leaves a pile over half the ground (PLAN 38h-16bc).
+    if (b.ventQ !== undefined) nb.ventQ = b.ventQ / 2;
+    if (b.popR !== undefined) nb.popR = b.popR / Math.SQRT2;
     nb.straw = b.straw;
     nb.born = b.born;
+    if (b.co2) nb.co2 = b.co2;
     return nb;
   }
 
@@ -531,9 +584,10 @@ export class BubbleField {
    * the top of the dial took all the gas and no small ones were left between
    * them (17 on the plate at thirty seconds where there was room for 96).
    */
-  private letGo(x: number, y: number, r: number): boolean {
+  private letGo(x: number, y: number, r: number, co2 = 0): boolean {
     const b = this.make(x, y, r);
     b.born = true;
+    if (co2 > 0) b.co2 = co2;
     return this.push(b);
   }
 
@@ -748,6 +802,7 @@ export class BubbleField {
     sp[12] = this.liquidOstwald;
     sp[13] = this.dissolve;
     sp[14] = this.dishMetres;
+    sp[15] = this.wobble;
     scratch.grid = N;
     scratch.snap = this.snap;
     scratch.poured = this.poured;
@@ -768,6 +823,11 @@ export class BubbleField {
       l.B = this.gasB;
       (this.gas ??= new BubbleGas(N)).step(this.gasHost, dt, this.fizz, l, m, gap, velocity, this.warmth);
     } else if (this.gas) this.gas = null;
+    if (this.stones) {
+      this.stones.step(this.stoneHost, dt, this.liquidSigma, m, this.rng);
+      // With Fizz up the liquid is charged, and its own law feeds or empties these with the rest.
+      if (!(this.fizz > 0)) dissolveStone(bs, dt, this.liquidMu, this.water, m, gap / 2, velocity);
+    }
     // What moves a bubble by itself (bubbleDrift.ts). Skipped with both dials down.
     const drift = scratch.drift;
     if ((this.driftForce > 0 || this.raftForce > 0) && dt > 0) {

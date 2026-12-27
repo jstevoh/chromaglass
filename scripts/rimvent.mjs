@@ -40,6 +40,15 @@
  * empty, the liquid that was running in goes on arriving at the speed it had: that is
  * what heaves the pile (src/lib/bubbleClose.ts). A fix that slows the pocket and still hands
  * the pile the steady speed would invent liquid, so the two are held together.
+ *
+ * And a venting bubble that tears in two, or that joins another, changes nothing for
+ * the liquid outside in that instant: it has weight, so what runs in toward the pair is
+ * what was running in toward the one. Each of these is read as the speed at which all
+ * the open air on the plate lets go, the step after against the step before, with the
+ * weight at the top of the dial so that the climb itself moves it by little. Copying
+ * the whole speed into both halves doubles it; keeping only one bubble's speed at
+ * a join loses the other's. The ground the pile will stand on (`popR`) is held with it,
+ * since a half that forgets how wide it was leaves no pile at all.
  */
 import { build } from 'esbuild';
 
@@ -139,6 +148,49 @@ check('with no weight counted, where the dial rests, it shuts at the steady spee
   // The speed over the last twentieth of its area against the speed handed on.
   const off = [oil, water].map((v) => { const n = v.area.length - 1; let i = n; while (v.area[i] < 0.05 * v.area[0]) i--; return v.arriving / ((v.area[i] - v.area[n]) / ((n - i) * v.h)); });
   check('when it is empty, the liquid goes on arriving at the speed it was running in', off.every((x) => x > 0.8 && x < 1.25), `${off.map((x) => x.toFixed(2)).join(' in oil, ')} in water of the speed it had`);
+}
+
+/** Venting bubbles laid by `lay(f)`, stepped five times and then sent by `go(f)` to change their number to `want`: the speed all their air lets go, after over before, and the ground their piles will stand on, likewise. */
+function through(want, velocity, lay, go) {
+  const f = new BubbleField(N);
+  f.liquid({ thinGap: 1, bubbleWobble: 1, bubbleMelt: 0, ...WATER });
+  // A film that never drains, until `go` says otherwise.
+  f.filmLife = 1e9;
+  lay(f);
+  const h = 1 / 2000; const n = f.bubbles.length;
+  const air = () => f.bubbles.reduce((a, b) => a + b.r * b.r, 0), ground = () => f.bubbles.reduce((a, b) => a + (b.popR ?? 0) ** 2, 0);
+  let was = 0, foot = 0, a0 = air();
+  for (let i = 0; i < 10; i++) {
+    if (i === 5) go(f);
+    f.step(h, velocity, 0, 0);
+    const a1 = air();
+    if (f.bubbles.length !== n) {
+      const after = f.bubbles.length, stood = ground();
+      f.step(h, velocity, 0, 0);
+      return { ok: after === want, speed: (a1 - air()) / was, foot: stood / foot };
+    }
+    was = a0 - a1; a0 = a1; foot = ground();
+  }
+  return { ok: false, speed: NaN, foot: NaN };
+}
+/** An open bubble against the rim at `y`, already shutting at `q` of its steady speed. */
+const open = (f, y, r, q) => {
+  f.spawn(N / 2, N / 2, 4, 1, 0);
+  const b = f.bubbles[f.bubbles.length - 1];
+  Object.assign(b, { r, age: 2, inject: 0, x: N - r + 0.01, y });
+  if (q > 0) Object.assign(b, { venting: true, popR: r, ventQ: (q * Math.PI * f.gapMetres * f.liquidSigma) / (3 * f.liquidMu) });
+  return b;
+};
+{
+  // A flow that draws it out along the rim, hard enough to tear it once it is long.
+  const tear = through(2, (x, y) => [N - 14 - x, y - N / 2], (f) => { open(f, N / 2, 14, 0.02); }, (f) => { f.bubbles[0].sx = -1; });
+  check('a venting bubble that tears in two leaves the liquid outside at the speed it had, over the same ground',
+    tear.ok && Math.abs(tear.speed - 1) < 0.1 && Math.abs(tear.foot - 1) < 0.02, `${tear.speed.toFixed(2)} of the speed and ${tear.foot.toFixed(2)} of the ground (a whole speed in each half would be 2, a half with no ground 0)`);
+}
+{
+  const join = through(1, still, (f) => { open(f, N / 2 - 7.8, 8, 0.02); open(f, N / 2 + 7.8, 8, 0.03); }, (f) => { const [a, c] = f.bubbles; a.y = c.y - a.r - c.r + 0.1; f.filmLife = 0; });
+  check('and two venting bubbles that join leave it at the sum of theirs',
+    join.ok && Math.abs(join.speed - 1) < 0.1 && Math.abs(join.foot - 1) < 0.02, `${join.speed.toFixed(2)} of the speed and ${join.foot.toFixed(2)} of the ground (one speed kept and the other lost would be 0.4 or 0.6)`);
 }
 
 console.log(`\n${passed} passed, ${failed} failed${waiting ? `, ${waiting} owed` : ''}`);
