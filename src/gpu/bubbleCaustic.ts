@@ -27,9 +27,8 @@
 import { Disposer, PipelineCache, type Prep, layoutEntries, type RenderRecipe } from './kit';
 import { groupOf, viewOf } from './groupCache';
 import { DISH_METRES } from '../lib/turntable';
-import { LAMP_HALF_ANGLE } from './wgsl/caustic';
 import { BUBBLE_CAUSTIC_WGSL } from './wgsl/bubbleCaustic';
-import { BUBBLE_SHADE_WGSL } from './wgsl/bubbleShade';
+import { BUBBLE_SHADE_WGSL, BULB_SPREAD } from './wgsl/bubbleShade';
 import { AIR_GEO_NBR_VEC4S, AIR_GEO_VEC4S } from './wgsl/bubbleShape';
 
 /** The target's side, texels. The most is 0.1 mm to a texel, ten across a meniscus. */
@@ -121,7 +120,7 @@ function release(disposer: Disposer, hold: BubbleCausticHold): void {
 
 /** The target's side for a throw: finer than a third of the lamp's disc buys nothing, since the disc has blurred it. */
 export function bubbleCausticSide(throwMetres: number): number {
-  const texel = Math.max(DISH_METRES / SIDE_MOST, Math.abs(throwMetres) * LAMP_HALF_ANGLE / 3);
+  const texel = Math.max(DISH_METRES / SIDE_MOST, Math.abs(throwMetres) * BULB_SPREAD / 3);
   let side = SIDE_LEAST;
   while (side < SIDE_MOST && DISH_METRES / side > texel * 1.01) side *= 2;
   return side;
@@ -202,7 +201,7 @@ export function holdBubbleCaustic(
     }));
     hold.side = side;
   }
-  const lampUv = Math.abs(throwMetres) * LAMP_HALF_ANGLE / DISH_METRES;
+  const lampUv = Math.abs(throwMetres) * BULB_SPREAD / DISH_METRES;
   const key = `${throwMetres} ${na} ${side}`;
   if (hold.key !== key) {
     const args = new ArrayBuffer(ARGS_BYTES);
