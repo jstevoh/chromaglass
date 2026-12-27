@@ -177,7 +177,18 @@ for (const [flowName, flow] of [['drawn to the middle', gathering], ['stirred', 
   const blown = f.bubbles[0]?.r ?? 0, straw = f.bubbles[0]?.straw === true;
   const beside = airRoom(f, 0.2, 0);
   for (let k = 0; k < 60; k++) f.step(DT, () => [0, 0], 0, 0, 0);
-  const meant = N * 0.07 * Math.sqrt(3 / 3.5);
+  /*
+    How large three seconds of breath should be, worked out here from the air blown and the glass, not asked of the app.
+    A steady breath gives in 3.5 s the air that fills a disc of 0.07 of the plate at the 2 mm mean gap. This was written
+    as that disc's own width, which is right only where the gap is 2 mm. The straw is in the middle, where the glass is
+    3 mm apart, and since PLAN 38h-16d a bubble keeps its air: the same air stands taller there and so narrower (12.4
+    cells became 10.5). The owner said yes to this expectation on 2026-12-27. The shape is a flat middle of radius `flat`
+    from glass to glass and a half-round rim of half the gap, so its air is 2πρ·flat² + π²ρ²·flat + 4/3πρ³.
+  */
+  const mm = (f.dishMetres / N) * 1000, rho = 1.5 / mm;
+  const air = Math.PI * (N * 0.07) ** 2 * (2 / mm) * (3 / 3.5);
+  const qa = 2 * Math.PI * rho, qb = (Math.PI * rho) ** 2, qc = (4 / 3) * Math.PI * rho ** 3 - air;
+  const meant = rho + (Math.sqrt(qb * qb - 4 * qa * qc) - qb) / (2 * qa);
   check('a bubble somebody blows is as large as they blew it, stays, and the look adds nothing beside it',
     empty && straw && Math.abs(blown - meant) < 0.1 * meant && !beside && f.bubbles.length === 1 && f.bubbles[0].r > 0.95 * blown,
     `room on a bare plate ${empty}, beside a straw's bubble of ${blown.toFixed(1)} cells radius (a steady breath makes ${meant.toFixed(1)}) ${beside}; ${f.bubbles[0]?.r.toFixed(1)} a second later`);
