@@ -221,8 +221,8 @@ const CLAP_PRESS: SceneMapping = { ...onHit('snareHit', 'areaPress', 0.6, 0.12),
 
   Every look answered the drums by pressing the glass and pouring, so the three
   here, whose answers were presses, pours and dials and no hand of their own,
-  get a straw: a puff of air across the liquid on each snare, from a new side
-  each time. The snare because the kick is taken on all of them (the pulse,
+  get a straw: a puff of air across the liquid on each snare, from where that
+  beat stands round the dish (lib/airSong.ts, 57-31). The snare because the kick is taken on all of them (the pulse,
   the bloom, a dial), so the bar has two hands that do two different things.
 
   Each has its own breath. Comet River's is a firm gust across the stream, 28
