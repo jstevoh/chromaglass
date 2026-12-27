@@ -1,5 +1,4 @@
 import { Contrast } from 'lucide-react';
-import { UV_LAMP_MAX } from '../../lib/blackLight';
 import { groupOf } from '../../lib/settingsMap';
 import { Slider } from './controls';
 import type { SectionCtx } from './props';
@@ -47,7 +46,7 @@ export const DarkFieldSection = ({ c }: { c: SectionCtx }) => {
           </>
         )}
         {/* The black light (PLAN 62-1): the white lamp crossfades to a 365 nm tube by 1, and past 1 is more tubes. */}
-        <Slider label="UV Lamp" value={settings.uvLamp ?? 0} min={0} max={UV_LAMP_MAX} step={0.05} onChange={(v: number) => onUpdate({ uvLamp: v })}
+        <Slider label="UV Lamp" value={settings.uvLamp ?? 0} min={0} max={3} step={0.05} onChange={(v: number) => onUpdate({ uvLamp: v })}
           settingKey="uvLamp"
         />
         {(settings.uvLamp ?? 0) > 0.001 && (
