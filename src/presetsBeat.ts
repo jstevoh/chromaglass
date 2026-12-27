@@ -213,6 +213,34 @@ const FIXED_KICK_STIR: SceneMapping = onHit('kickHit', 'turbulenceScale', 0.18, 
 */
 const CLAP_PRESS: SceneMapping = { ...onHit('snareHit', 'areaPress', 0.6, 0.12), attack: PRESS_ATTACK_S, size: 0.42, masters: ['audioImpact'] };
 
+/*
+  The breath on the snare (PLAN 57-20, 2026-12-27, lib/areaBreath.ts has the
+  physics).
+
+  Every look answered the drums by pressing the glass and pouring, so the three
+  here, whose answers were presses, pours and dials and no hand of their own,
+  get a straw: a puff of air across the liquid on each snare, from a new side
+  each time. The snare because the kick is taken on all of them (the pulse,
+  the bloom, a dial), so the bar has two hands that do two different things.
+
+  Each has its own breath. Comet River's is a short firm gust across the
+  stream. Aurora Borealis's is a slow sigh, a third of that drag and half as
+  long again, what stirs a curtain. Solar Flare's is the hardest, a gust at the
+  plumes. Splodascope had one too, until `npm run kindlooks` said what that
+  meant: Bead Mandala is Splodascope through an eight-way mirror and takes its
+  hands, and a mirror shows a puff off to one side eight times over, all
+  blowing at the middle at once. Its own hand will be bubbles (57-25), and no
+  look with a mirror has a straw. Each rides Sound Drive as every hand of
+  the music's does, and none is past 0.6 of a depth, the most a cord no other
+  look has may have (`npm run desk`). Solar Flare's blew outward at first, a
+  depth of -0.6, and that bar said no: a fade from Comet River's takes the
+  straw from half full one way to more than half the other in a second, 0.055
+  of a depth a tick against 0.03, which is a hand jumping. So a look's straw
+  blows in, and outward is there for whoever turns the depth below nothing.
+*/
+const puff = (depth: number, release: number, size: number): SceneMapping =>
+  ({ ...onHit('snareHit', 'areaBlow', depth, release), attack: PRESS_ATTACK_S, size, masters: ['audioImpact'], role: 'blow' });
+
 export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'night-sea': {
     drop: [{ setting: 'faraday', feature: 'bass' }],
@@ -329,6 +357,9 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'macro-bead': { color: 'treble', drop: [MIDS_STIR, { setting: 'oilTension', feature: 'tonalMid' }], add: [FIXED_KICK_STIR] },
   'stardust-collapse': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'kickHit' }], add: [FIXED_KICK_STIR, CLAP_PRESS] },
   galaxy: { add: [CLAP_PRESS] },
+  comet: { add: [puff(0.5, 0.25, 1)] },
+  'aurora-borealis': { add: [puff(0.4, 0.5, 1)] },
+  'solar-flare': { add: [puff(0.6, 0.2, 1)] },
   /*
     Saffron Lace on the beat (59-38c). The owner's note on it in the rating round of 2026-12-23
     was "a little more movement on the beat". Its hands all act in its small soap pool, and the
