@@ -204,6 +204,42 @@
       "expect": [
         "A show night"
       ]
+    },
+    {
+      "id": "tv-ear-mic-left-open",
+      "plan": "#2621",
+      "fixed": "d9ef94b",
+      "file": "src/components/phone/PhoneTvEar.tsx",
+      "find": "if (gen !== genRef.current || !listeningRef.current ||",
+      "replace": "if (!listeningRef.current ||",
+      "fault": "On the phone's page that listens for a TV, Listen, Stop, Listen while the phone still asks about the microphone: both starts come back, the second handle overwrites the first, and after Stop a microphone is still open and measures are still sent to the TV.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-late-failure-ends-second-try",
+      "plan": "#2621",
+      "fixed": "d9ef94b",
+      "file": "src/lib/tvNear.ts",
+      "find": "if (mine === this.attempt && this.phase === 'hello' && this.linkedTv?.id === tv.id) {",
+      "replace": "if (this.phase === 'hello' && this.linkedTv?.id === tv.id) {",
+      "fault": "A first try to link to the TV that fails late (Android gives a connection eight seconds, the page gives up at five) ends the second try the person tapped in between, because the failure is not asked which try it belongs to.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
+    },
+    {
+      "id": "tv-ear-no-tv-never-said",
+      "plan": "#2621",
+      "fixed": "d9ef94b",
+      "file": "src/lib/tvNear.ts",
+      "find": "    this.onFound(this.tvs);\n    void this.plugin.unlink()",
+      "replace": "    void this.plugin.unlink()",
+      "fault": "After a linked TV is switched off, the phone's page shows an empty list and never says that no TV is on this Wi-Fi: the empty list arrived while still linked, and nothing starts the three-second wait when the link then ends.",
+      "expect": [
+        "The phone's page that listens for a TV"
+      ]
     }
   ]
 }

@@ -66,7 +66,7 @@ const load = async (entry) => {
   const out = await build({ entryPoints: [entry], bundle: true, format: 'esm', platform: 'neutral', write: false, logLevel: 'silent' });
   return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
 };
-const { capSpreadFor, CAP_LIMIT, CAP_REACH, CAP_LONG_FROM, CAP_ENDS, CAP_FACE_KERNELS, CAP_WIDTHS, CAP_SHARES, CAP_STIFF_FROM, capDeepOf, capStiffOf } = await load('src/gpu/wgsl/fluid/capFace.ts');
+const { capSpreadFor, CAP_LIMIT, CAP_REACH, CAP_LONG_FROM, CAP_ENDS, CAP_FACE_KERNELS, CAP_WIDTHS, CAP_SHARES, CAP_STIFF_FROM, CAP_STIFF_FULL, CAP_TIGHT, capRampOf, capDeepOf, capStiffOf } = await load('src/gpu/wgsl/fluid/capFace.ts');
 
 // The blur, from the shader the GPU compiles: the taps of mixSmooth's one array and the number its sum is divided by.
 // A second array or none means the kernel has changed shape, and this reading with it: said, not guessed at.
@@ -169,10 +169,14 @@ const once = (part) => text.split(part).length === 2;
 const wgslEnd = (v) => `min(i32(ceil(select(2.5, sqrt(${CAP_ENDS} + 4.0 * log(max(${v}, 1.0))), ${v} > ${CAP_LONG_FROM}.0) * ${v})), ${CAP_REACH})`;
 const v4 = (v) => `vec4f(${v.map((x) => x.toFixed(6)).join(', ')})`;
 const SHAPE = [`let rw = ${wgslEnd('sw')};`, `let rs = ${wgslEnd('ss')};`, 'let reach = max(rw, rs);', 'for (var i = -reach; i <= reach; i++) {', 'let ii = f32(i * i);',
-  'let four = fourWidths(sw);', 'if (abs(i) <= rw && ofLaw(c.w, 1.0)) { let e = fourAt(i, four); tw += e * c.x; ww += e * c.y; }',
+  'let four = fourWidths(sw);', 'if (abs(i) <= rw && ofLaw(c.w, 1.0)) {', 'let e = fourAt(i, four);',
+  // A source counts by how its edge faces, (1 + n·n′)/2, which along the straight edge of the bound is 1: the plain sum's half
+  // and the halves of the two by the slope's parts. So all three are the same sum, or this is not the kernel read here.
+  'let way = vec2f(cos(c.z), sin(c.z));', 'tw += e * c.x; twx += e * c.x * way.x; twy += e * c.x * way.y;', 'ww += e * c.y; wwx += e * c.y * way.x; wwy += e * c.y * way.y;',
   'if (abs(i) <= rs && ofLaw(c.w, 0.75)) { ts += exp(-0.5 * ii / (ss * ss)) * c.xy; }',
-  `let reach = ${wgslEnd('s')};`, 'let four = fourWidths(s);', 'for (var j = -reach; j <= reach; j++) {', 'if (slow) { one += exp(-0.5 * f32(j * j) / (s * s)) * textureLoad(slowX, q, 0).xy; continue; }',
-  'let e = fourAt(j, four);', 'pull += e * textureLoad(wideX, q, 0);', 'weight += e * textureLoad(weightX, q, 0);',
+  `let reach = ${wgslEnd('s')};`, 'let four = fourWidths(s);', 'for (var j = -reach; j <= reach; j++) {', 'if (slow) { one += exp(-0.5 * f32(j * j) / (s * s)) * bitcast<vec2f>(textureLoad(slowX, q, 0).xy); continue; }',
+  'let e = fourAt(j, four);', 'pull += e * 0.5 * (halves(all.xy) + way.x * halves(east.xy) + way.y * halves(north.xy));',
+  'weight += e * 0.5 * (halves(all.zw) + way.x * halves(east.zw) + way.y * halves(north.zw)) / 1024.0;',
   `return vec2f(dot(pull / max(weight, vec4f(1e-20)), ${v4(CAP_SHARES)}) * weight.x, weight.x);`];
 // The four's widths and weights are one text that both passes carry, so found twice.
 const TWICE = [`fn fourWidths(s: f32) -> vec4f { return max(s * ${v4(CAP_WIDTHS)}, vec4f(0.3)); }`,
@@ -256,6 +260,47 @@ for (let S = CAP_STIFF_FROM; S <= stiff(1024, 0.9); S *= 1.02) RAMP.push(inDeep(
 check('10. up to 768² at sixty, at the dial\'s whole tension, the spread is the mean gap\'s; from there to 1024² the worst wave in the deepest glass falls all the way',
   LOW.every((r) => capStiffOf(r.S, DISH_REST_GAP, 0.5) === 1) && RAMP.length > 20 && RAMP.every((m, i) => !i || m <= RAMP[i - 1] * OVER),
   `${LOW.map((r) => `${r.N}² (S ${r.S.toFixed(0)}): ×${capStiffOf(r.S, DISH_REST_GAP, 0.5)}, its middle ${inDeep(r.S, DISH_REST_GAP, 0.5).m.toFixed(2)}`).join('; ')}; then ${RAMP[0].toFixed(2)} down to ${RAMP[RAMP.length - 1].toFixed(2)}`);
+
+// 11. A small drop (PLAN 38h-16cy-6). The bound above is a straight edge's. Round a ring of radius r the spread runs along the
+// arc and across to the far side, and since a source counts by how it faces (capFace's (1 + n·n′)/2) the far side is not
+// heard to calm the near one. So the ring's own waves, m round it, are worked out here whole: each Gaussian over its own
+// weight on the circle, λΔt as (m³ − m)/r³, for every r from 3 cells to 80, on glass of the mean gap (what the widths are
+// sized for: capStiffOf), at every S from 256²'s at sixty to 1024²'s. None may pass the step's own bound of 4. Two controls:
+// facing whole however small the drop and however stiff the step is over it, and every edge heard alike is under it, so it is
+// the facing and not the ring. And 1024² at the default tension hears every edge alike, as it did (CAP_STIFF_FULL).
+const heard = (tight, S) => { const t = Math.min(1, Math.max(0, (tight - CAP_TIGHT[0]) / (CAP_TIGHT[1] - CAP_TIGHT[0]))); return (1 - t * t * (3 - 2 * t)) * (1 - capRampOf(S)); };
+const ringMost = (r, S, faces) => {
+  const w = capSpreadFor(S * capStiffOf(S, DISH_REST_GAP, 0.5)), n = 360, f = faces(w / r, S);
+  const rings = CAP_WIDTHS.map((q) => {
+    const s = Math.max(0.3, w * q), a = Array.from({ length: n }, (_, i) => { const th = 2 * Math.PI * i / n; return Math.exp(-0.5 * (2 * r * Math.sin(th / 2) / s) ** 2) * (1 + f * Math.cos(th)) / 2; });
+    const all = a.reduce((x, y) => x + y, 0);
+    return a.map((v) => v / all);
+  });
+  let m = 0;
+  for (let k = 2; k <= Math.min(60, Math.PI * r); k++) {
+    let g = 0;
+    rings.forEach((a, j) => { let sum = 0; for (let i = 0; i < n; i++) sum += a[i] * Math.cos(2 * Math.PI * ((i * k) % n) / n); g += CAP_SHARES[j] * sum; });
+    m = Math.max(m, g * (3 * S * (k ** 3 - k) / r ** 3 * T(k / r) + 2));
+  }
+  return m;
+};
+const SIZES = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 20, 24, 32, 48, 80];
+const STIFFS = [];
+for (let S = stiff(256, 0.9); S < stiff(1024, 0.9) * 1.05; S *= 1.05) STIFFS.push(S);
+STIFFS.push(stiff(768, 1), stiff(1024, 0.9));
+const ringsOf = (faces) => STIFFS.flatMap((S) => SIZES.map((r) => ({ r, S, m: ringMost(r, S, faces) }))).reduce((a, b) => (b.m > a.m ? b : a));
+const tightly = ringsOf(heard), always = ringsOf(() => 1), never = ringsOf(() => 0);
+const capText = readFileSync('src/gpu/wgsl/fluid/capFace.ts', 'utf8');
+const tightWgsl = capText.includes('* (1.0 - smoothstep(${CAP_TIGHT[0].toFixed(1)}, ${CAP_TIGHT[1].toFixed(1)}, tight)) * (1.0 - ramp);')
+  && text.includes(`let ramp = clamp(log(max(A.b.z, 1e-20) / ${CAP_STIFF_FROM}.0) / ${Math.log(CAP_STIFF_FULL / CAP_STIFF_FROM).toFixed(6)}, 0.0, 1.0);`);
+// And the shader's side of it: what it takes for the bend, what the facing starts from, that the sum reads it, and the S it is sent.
+const wired = ['let tight = abs(select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5)) / max(A.a.x, 1e-20) * A.a.w;', 'let way = select(g / max(length(g), 1e-9), vec2f(0.0), none) * (1.0 - smoothstep(',
+  't += alongY(false, p, max(A.a.w, 0.05), n, here.w, way);'].every(once)
+  && passesTs.includes('spreadOf(wide), this.capHist ? 1 : 0, spreadOf(S * slow * wide / Math.max(S60, 1e-20), true), S60, voted ? 1 + stick : -stick]');
+const sayRing = (x) => `${x.m.toFixed(2)} at r ${x.r}, S ${x.S.toFixed(0)}`;
+check('11. on glass of the mean gap, from 256² to 1024², no drop of any size has a wave over the step\'s own bound of 4; with the far side unheard however small the drop, one does (the control), and with every edge heard alike none does; 1024² at the default tension hears them all alike',
+  tightWgsl && wired && STIFFS.length > 80 && tightly.m < 4 && always.m > 4 && never.m < 4 && capRampOf(stiff(768, 1)) === 0 && capRampOf(stiff(1024, 0.9)) === 1,
+  `the most ${sayRing(tightly)}; the far side never heard ${sayRing(always)}; all alike ${sayRing(never)}${tightWgsl && wired ? '' : '; capFace no longer weighs its facing by CAP_TIGHT and the ramp as this reads it'}`);
 
 console.log(`${passed}/${passed + failed}`);
 if (failed) console.log(' The blur the edge force reads and capFace\'s bound are one law in two files: change one, change both, then run `npm run pinch`, `npm run cellround` and `npm run filmrate` in the lab.');

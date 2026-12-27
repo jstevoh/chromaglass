@@ -68,6 +68,25 @@
  *    takes its cap from its seconds before it chooses its pairs, and the
  *    buffers are made for thirty's most.
  *
+ * 11. And the oil's edge (PLAN 53-16r, 38h-16cy-6d). The thin gap's
+ *    capillary pull is one semi-implicit step whose curvature is spread for
+ *    a sixtieth of a second, so over a thirtieth it overshoots: on the
+ *    owner's MacBook Air (Metal, 512², Oil and Water under music, 30 s) the
+ *    plate at thirty read 6.67% of itself as mist, held at sixty 1.07%. The
+ *    solver says each step whether that pull ran on poured oil
+ *    (`carryHeard.edge`, the rate it holds at), the renderer hands it
+ *    (`edgeRate`), and the governor does not halve the rate under it
+ *    (`CarryWatch.holds`). Held here: missing steps at 512² give up the grid
+ *    and keep sixty, where the same frames with no edge heard go to thirty
+ *    (the control, and main's answer to both); slow frames give up the rung
+ *    and not the rate, by either of the governor's two ways to thirty; a plate already at thirty when the edge is first
+ *    heard is back at sixty on the next frame, a grid down; at the last
+ *    rung sixty is held with nothing left to give; an edge that dips out
+ *    for part of a beat (a cord from the bass to Oil Tension) still holds,
+ *    and one gone for longer than `EDGE_HOLD_S` lets the rate go; ambient
+ *    mode, which stands at the floor rate by its own rule, makes no move on
+ *    the edge; and the wiring, read from the source.
+ *
  * Lines 1 to 8 hear the cap as it was before 46e-7e-3, the same a step at
  * every rate (the reading without `capRate`): the rule they hold, the rung
  * goes and not the rate where half the rate would cap, is the governor's
@@ -86,7 +105,8 @@
  */
 import { readFileSync } from 'node:fs';
 import { QualityGovernor, STEP_RATES } from '../src/lib/governor';
-import { CarryWatch, CARRY_FIT, PEAK_HALF_S } from '../src/lib/carryWatch';
+import { CarryWatch, CARRY_FIT, PEAK_HALF_S, EDGE_HOLD_S } from '../src/lib/carryWatch';
+import { CAP_PACE_RATE } from '../src/gpu/wgsl/fluid/capFace';
 import { magnetPeakGrad } from '../src/gpu/fluid/phase';
 import { MAGNET_RADIUS, discFieldVec, discGap } from '../src/gpu/wgsl/magnetDisc';
 import { MAGNET_BS, MAGNET_E, SPIKE_B_REF } from '../src/gpu/wgsl/spikes';
@@ -432,6 +452,117 @@ function reader(perSecond = false) {
     errs.every((e) => e < 5e-4) && two >= one && two >= solo2 && magnetPeakGrad([], MAGNET_RADIUS, 384) === 0,
     `error ${errs.map((e) => (e * 100).toFixed(4) + '%').join(', ')}; two ${two.toFixed(3)} against ${one.toFixed(3)} and ${solo2.toFixed(3)}`);
 
+}
+
+// 11. The oil's edge (PLAN 53-16r): the rate is not halved under what it holds at.
+{
+  const say = (m) => m ? `${m.why} to ${LADDER[m.rung].grid}² at ${LADDER[m.rung].dpr}x, ${m.stepRate} steps, at ${m.at.toFixed(1)} s` : 'no move';
+  // A still plate of poured oil: nothing fast, so the carries' own rule (lines 1 to 9) has nothing to say, only the edge.
+  const oil = (on = true) => ({ ...reader(true), edgeRate: on ? CAP_PACE_RATE : 0 });
+
+  // Missing steps at 512², the share's verdict, which with nothing heard only ever gives up the rate.
+  k = 0;
+  const g = new QualityGovernor(LADDER, 1, 0);
+  run(g, 0, 3, onTime, () => oil());
+  run(g, 3, 4, missing, () => oil());
+  const first = g.moveLog[0];
+  k = 0;
+  const ctl = new QualityGovernor(LADDER, 1, 0);
+  run(ctl, 0, 3, onTime, () => oil(false));
+  run(ctl, 3, 4, missing, () => oil(false));
+  const cFirst = ctl.moveLog[0];
+  check('frames missing their step at 512² with an oil edge on the plate give up the grid and keep sixty; with no edge heard the same frames go to thirty (the control, and the plate before)',
+    first && first.why === 'edge' && first.stepRate === 60 && LADDER[first.rung].grid === 384 && !g.moveLog.some((m) => m.stepRate < 60)
+      && cFirst && cFirst.why === 'dropping' && cFirst.stepRate === 30 && cFirst.rung === 1,
+    `edge: ${say(first)}; none: ${say(cFirst)}`);
+
+  // Slow frames: the rate was the first thing given, as free; under an edge the rung goes.
+  const s1 = new QualityGovernor(LADDER, 1, 0);
+  run(s1, 0, 3, onTime, () => oil());
+  run(s1, 3, 3, slow, () => oil());
+  const s0 = new QualityGovernor(LADDER, 1, 0);
+  run(s0, 0, 3, onTime, () => oil(false));
+  run(s0, 3, 3, slow, () => oil(false));
+  check('slow frames at 512² with an oil edge give up the rung, not the rate; with none they halve the rate first (the control)',
+    s1.moveLog[0] && s1.moveLog[0].stepRate === 60 && s1.moveLog[0].rung > 1 && !s1.moveLog.some((m) => m.stepRate < 60)
+      && s0.moveLog[0] && s0.moveLog[0].stepRate === 30 && s0.moveLog[0].rung === 1,
+    `edge: ${say(s1.moveLog[0])}; none: ${say(s0.moveLog[0])}`);
+
+  // And slow frames with the GPU under its budget, no step missed by its count (a fill-bound plate): the governor's other
+  // way to thirty, "the step rate first, because it is free". Under an edge it is not, and the next rung goes.
+  const idle = () => ({ s: 0.028, gpu: 5 });
+  const f1 = new QualityGovernor(LADDER, 1, 0);
+  run(f1, 0, 3, onTime, () => oil());
+  run(f1, 3, 3, idle, () => oil());
+  const f0 = new QualityGovernor(LADDER, 1, 0);
+  run(f0, 0, 3, onTime, () => oil(false));
+  run(f0, 3, 3, idle, () => oil(false));
+  check('slow frames with the GPU under budget (the "rate first, it is free" rule) with an oil edge give up the next rung and keep sixty; with none they halve the rate (the control)',
+    f1.moveLog[0] && f1.moveLog[0].why === 'slow' && f1.moveLog[0].stepRate === 60 && f1.moveLog[0].rung === 2 && !f1.moveLog.some((m) => m.stepRate < 60)
+      && f0.moveLog[0] && f0.moveLog[0].why === 'slow' && f0.moveLog[0].stepRate === 30 && f0.moveLog[0].rung === 1,
+    `edge: ${say(f1.moveLog[0])}; none: ${say(f0.moveLog[0])}`);
+
+  // Oil poured on a plate that had already given the rate up.
+  k = 0;
+  const late = new QualityGovernor(LADDER, 1, 0);
+  let t = run(late, 0, 3, onTime, () => oil(false));
+  t = run(late, t, 4, missing, () => oil(false));
+  const was = { rate: late.stepRate, grid: late.rung.grid, moves: late.moveLog.length };
+  const poured = t;
+  t = run(late, t, 2 / HZ, onTime, () => oil());
+  const back = late.moveLog[was.moves];
+  check('a plate at thirty when oil is poured is back at sixty within two frames, a grid down',
+    was.rate === 30 && was.grid === 512 && back && back.why === 'edge' && back.stepRate === 60 && LADDER[back.rung].grid === 384 && back.at - poured < 2.5 / HZ,
+    `was ${was.grid}² at ${was.rate}; ${say(back)}, ${back ? ((back.at - poured) * 1000).toFixed(0) : '?'} ms after the pour`);
+
+  // The last rung: nothing smaller to give, and thirty is still refused.
+  k = 0;
+  const last = new QualityGovernor(LADDER, LADDER.length - 1, 0);
+  run(last, 0, 3, onTime, () => oil());
+  run(last, 3, 20, missing, () => oil());
+  k = 0;
+  const lastCtl = new QualityGovernor(LADDER, LADDER.length - 1, 0);
+  run(lastCtl, 0, 3, onTime, () => oil(false));
+  run(lastCtl, 3, 20, missing, () => oil(false));
+  check('at the last rung, twenty seconds of missed steps with an oil edge hold sixty; with none the rate goes (the control)',
+    last.stepRate === 60 && last.moveLog.length === 0 && lastCtl.stepRate === 30,
+    `edge: ${last.rung.grid}² at ${last.stepRate}, ${last.moveLog.length} moves; none: ${lastCtl.rung.grid}² at ${lastCtl.stepRate}`);
+
+  // An edge that dips out between beats, and one that is gone.
+  const w = new CarryWatch();
+  w.hear(oil(), 0);
+  w.hear(oil(false), EDGE_HOLD_S - 0.1);
+  const dipped = w.holds(30);
+  w.hear(oil(false), EDGE_HOLD_S + 0.1);
+  const gone = w.holds(30);
+  const off = new CarryWatch();
+  off.hear(oil(), 0);
+  off.hear(null, 0.1);
+  k = 0;
+  const beat = new QualityGovernor(LADDER, LADDER.length - 1, 0);
+  // Two seconds in every three with the pull at nothing: under the hold, so thirty stays refused throughout.
+  run(beat, 0, 3, onTime, () => oil());
+  run(beat, 3, 20, missing, (u) => oil(u % 3 < 1));
+  check(`an edge last heard ${(EDGE_HOLD_S - 0.1).toFixed(1)} s ago still holds the rate and one ${(EDGE_HOLD_S + 0.1).toFixed(1)} s ago does not; off a thin gap (nothing to hear) nothing is held; a pull that is off two seconds in three never lets thirty in`,
+    !dipped && gone && w.holds(60) && off.holds(30) && new CarryWatch().holds(30) && beat.stepRate === 60 && !beat.moveLog.some((m) => m.stepRate < 60),
+    `holds thirty: ${dipped} then ${gone}; after a null reading ${off.holds(30)}; the dipping edge ended at ${beat.stepRate} steps`);
+
+  // Ambient mode stands at the floor rate by its own rule; the edge must not walk its grid down, frame after frame, for that.
+  const amb = new QualityGovernor(LADDER, 1, 0);
+  amb.setAmbient(true);
+  run(amb, 0, 10, onTime, () => oil());
+  check('ambient mode with an oil edge makes no move on it (its thirty is its own rule, not a rate given up)',
+    amb.moveLog.length === 0 && amb.rung.grid === 512 && amb.stepRate === 30, `${amb.moveLog.length} moves, ${amb.rung.grid}² at ${amb.stepRate}`);
+
+  const passes = readFileSync('src/gpu/fluid/passes.ts', 'utf8');
+  const reads = readFileSync('src/gpu/fluid/reads.ts', 'utf8');
+  const start = readFileSync('src/engine/start.ts', 'utf8');
+  check('the wiring: the pull says each step that it ran on poured oil, the reads hand it with the carries, the renderer hands every layer\'s, and it is a rate the governor has',
+    passes.includes('this.edgeLaid = this.mixLive ? CAP_PACE_RATE : 0;')
+      && /this\.carryHeard\.edge = this\.edgeLaid;\s*this\.edgeLaid = 0;/.test(reads)
+      && start.includes('carryNow.edgeRate = Math.max(carryNow.edgeRate ?? 0, h.edge);') && /carryNow\.where = null; carryNow\.edgeRate = 0;/.test(start)
+      && STEP_RATES.includes(CAP_PACE_RATE) && STEP_RATES[STEP_RATES.length - 1] < CAP_PACE_RATE,
+    `the edge holds at ${CAP_PACE_RATE}, the floor is ${STEP_RATES[STEP_RATES.length - 1]}`);
 }
 
 console.log(`  the cap ${CAP.toFixed(1)} cells a step up to ${CARRY_GRID}², in proportion above it, a move taken under ${CARRY_FIT} of it; rates ${STEP_RATES.join('/')}`);

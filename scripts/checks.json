@@ -729,7 +729,7 @@
     {
       "name": "A look put back in a soak marks its row",
       "shard": "logic",
-      "run": "npm run soaklooks -- --owed=rows",
+      "run": "npm run soaklooks",
       "why": [
         "PLAN 54r-1n-v (scripts/soaklooks.mjs, scripts/nativesoakPage.mjs): a soak row says every look",
         "arrived when one came and was then replaced by another. Owed until built: the row is marked with",
@@ -1568,6 +1568,35 @@
       ]
     },
     {
+      "name": "The hands follow the kind of bar and beat",
+      "shard": "sound2",
+      "run": "npm run grooveuses -- --owed=count,press,round,line,wired,swing,pace,level,strikes,hold",
+      "why": [
+        "What the looks do with the groove (PLAN 57-95, 57-96, 57-97): fourteen",
+        "made songs through the real analyser, bar grid, off-beat ear, accent",
+        "and rock hand, the grid told each song's true groove every frame",
+        "(BarGrid.heed), so nothing waits for the ears of 57-91 to 57-94. Each",
+        "song has 1.4 beats cut out after its first kick, so a hand that counts",
+        "from the first sound is wrong. A",
+        "five and a seven, each grouped both ways: counted, the one named, the",
+        "one pressed hardest and the second group's start next, a Swirl once",
+        "round a bar, the phone's line saying in five. A shuffle with its chop",
+        "on the swung and: the off-beat hand there, 0.03 s before to 0.12 after.",
+        "A two-beat rocked every beat, a house kick pressed alike four times a",
+        "bar, a tresillo's strikes the hardest presses, the swing after a drop",
+        "wide for as many backbeats as a rock song's. Never owed: a groove of",
+        "nulls moves no number, told nothing the presses are today's again in",
+        "five seconds, the off-beat hand is still in a silence, the half-time",
+        "lines main already meets, a rock song keeps today's, a shuffle answered on",
+        "its snare stays there, the chop played straight is met, today's round",
+        "hands turn once a bar given a grid that counts five, and the engine",
+        "makes the three calls this plays. The groups named in --owed are not",
+        "built yet; a group comes out of the list in the pull request that",
+        "builds it, and the run fails if it is left in. About fifteen seconds",
+        "today, about forty once the grid heeds."
+      ]
+    },
+    {
       "name": "The looks land on the song's important beats",
       "shard": "sound2",
       "run": "npm run accentlooks",
@@ -1698,7 +1727,12 @@
         "capped step steps the grid down at once and keeps sixty steps a second;",
         "slow or missing frames give up the rung, not the rate, where half the",
         "rate would cap the carries; a climb into a grid that would cap waits for",
-        "the press's peak to fade; and with nothing heard every move is main's."
+        "the press's peak to fade; and with nothing heard every move is main's.",
+        "And the oil's edge (PLAN 53-16r): its pull is stepped for a sixtieth, so at",
+        "thirty poured oil breaks into mist (the Air, 512²: 6.67% of the plate against",
+        "1.07% at sixty). With an edge heard, missing or slow frames give up the grid",
+        "or the rung and keep sixty, a plate found at thirty is taken back a grid down,",
+        "the last rung holds sixty, and ambient mode is left alone; each with a control."
       ]
     },
     {
@@ -2994,6 +3028,23 @@
         "and is sent whole with the account's token; a code that came in a link",
         "sends nothing on a tap or Enter until the player ticks that the TV in front",
         "of them shows it (the review found the one-tap phish). No GPU, so `browser`."
+      ]
+    },
+    {
+      "name": "The phone's page that listens for a TV",
+      "shard": "browser",
+      "run": "npm run tvear",
+      "why": [
+        "The phone app's page for a TV on the home's Wi-Fi (src/components/phone/PhoneTvEar.tsx,",
+        "src/lib/tvNear.ts, src/lib/tvEarListen.ts), rendered in Chromium at a phone's size and",
+        "pressed by its test ids. The native plugin is stood in for at `window.__tvNear` by one",
+        "that opens real sockets on loopback, and the TV by a small one that writes down every",
+        "line and datagram it gets: nothing links before a tap, the hello, each ask and its",
+        "answer, an ask the TV refuses, a look changed with the remote, ten asks a second,",
+        "twelve-byte measures with the TV's token thirty a second from Chromium's pretend",
+        "microphone, Stop giving the microphone back, replaced and taken back (a new token),",
+        "another version, a silent TV, a TV switched off, a late failure, two starts. Thirty-",
+        "three lines in about twenty seconds. No GPU, so `browser`."
       ]
     },
     {
@@ -8560,6 +8611,20 @@
       ]
     },
     {
+      "name": "A fast flow runs down, and does not feed itself",
+      "shard": "fifth",
+      "run": "npm run fastflow",
+      "timeout": 6,
+      "why": [
+        "PLAN 62-2f and 62-2g (scripts/fastflow.mjs): in a loud song Embers' flow went from 4 to",
+        "130 cells a second and stayed, washing its dye out under a comb of the grid, because the",
+        "solve that closes the momentum carry on the dish lagged behind it. Whirls at 300 cells a",
+        "second are under 2 after 150 steps (0.50) with the dye smooth; the old solve, built as the",
+        "control, is still at 84. On a Mac shard, since Linux runners have no Vulkan; a cloud",
+        "session runs it on Mesa's software Vulkan in about 2 minutes."
+      ]
+    },
+    {
       "name": "Lava Lamp's wax is lit from the bulb under it",
       "shard": "fifth",
       "run": "npm run waxglow",
@@ -8857,6 +8922,21 @@
         "high from the spread's cut end), the fastest face must stay under two cells a",
         "step, and the spread cut as before must fail. About twenty minutes on",
         "software WebGPU, seconds on Metal."
+      ]
+    },
+    {
+      "name": "A drop of water held in oil stays put behind a thin wall",
+      "shard": "plate",
+      "run": "npm run wallhold",
+      "timeout": 20,
+      "why": [
+        "PLAN 38h-16cy-6 (scripts/wallhold.mjs, software WebGPU): Classic lost six of its eighteen held drops of water",
+        "in five seconds with nothing pushing. The spread that takes an oil edge's curvature along the edge also heard",
+        "the wall's other edge, which bows the other way, so the pull cancelled on the wall's side and the drop walked",
+        "out through it. Sharp edges give no drift at all. Nine still oil drops on 384 squared each hold a drop of water",
+        "in the middle, or off it with 8 or 6 cells of oil left toward six different sides; after thirty steps each must",
+        "be there with 0.7 of its water, and may have moved 0.1, 0.2 and 0.6 of a cell. With every edge heard alike, as",
+        "it was, every drop of the last two must go further."
       ]
     },
     {
@@ -11070,7 +11150,7 @@
     {
       "name": "An undo gives a bubble back with the air it held",
       "shard": "lab53",
-      "run": "npm run bubbleundo -- --owed=stands",
+      "run": "npm run bubbleundo",
       "minutes": 1,
       "timeout": 10,
       "why": [

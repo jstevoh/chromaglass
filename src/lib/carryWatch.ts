@@ -27,7 +27,10 @@
  *   the same liquid), never the rate;
  * - the rate is not halved where the carries would cap at half the rate;
  *   the grid goes instead;
- * - a rung is not climbed to where the carries would cap at its grid.
+ * - a rung is not climbed to where the carries would cap at its grid;
+ * - and the rate is not halved under what an oil edge on the plate holds at
+ *   (`holds`, PLAN 53-16r): the grid goes instead, and a plate already at
+ *   thirty when oil is poured goes back to sixty a rung down.
  *
  * And the cap is a distance on the plate (PLAN 47p-7c-2w-d), and a length
  * of time (PLAN 46e-7e-3, `capRate`): a step at thirty has twice sixty's.
@@ -86,6 +89,19 @@ export interface CarryReading {
   capRate?: number;
   /** The fastest face the layers' solvers have carried, and where (PLAN 47p-7c-2w-d-3); absent where a renderer does not say. */
   where?: CarryPlace | null;
+  /**
+   * The slowest step rate the oil's edge holds at (60, `CAP_PACE_RATE` in
+   * src/gpu/wgsl/fluid/capFace.ts; PLAN 53-16r, 38h-16cy-6d), while any
+   * layer's last step laid the edge's pull round oil that is on the plate;
+   * 0 or left out with none. The pull is one semi-implicit step a solver
+   * step, spread at sixty's width at every rate, and a step longer than a
+   * sixtieth at that width is past its stability bound: the oil breaks
+   * into mist. The solver says it with no readback (`edgeLaid`, set by
+   * `capFaces` in src/gpu/fluid/passes.ts, handed on by the reads'
+   * `carryHeard.edge`). See `holds`; the readings are in lib/governor.ts,
+   * where a plate found at thirty is taken back to sixty.
+   */
+  edgeRate?: number;
 }
 
 /**
@@ -112,6 +128,20 @@ export const PEAK_HALF_S = 30;
  * was enough for every press of `npm run carrycap`'s replay.
  */
 export const CARRY_FIT = 0.9;
+/**
+ * How long after the last step that laid an oil edge's pull the rate is
+ * still held at the edge's (`holds`, PLAN 53-16r), in seconds. The pull is
+ * laid on every step while oil is on the plate and Oil Tension is up, so
+ * the reading only stops when the look goes or the dial reaches nothing; a
+ * cord from the bass to Oil Tension takes it to nothing for a part of a
+ * beat and back. Without a hold, a quiet half second would let the rate
+ * halve (a second and a half of slow frames is all that asks) and the next
+ * beat would find the oil at thirty. Five seconds is longer than any gap
+ * between beats and than the governor's own verdicts (a second and a half,
+ * then two and a half to settle), and short enough that a look with no oil
+ * is governed as it always was by the time its first verdict could come.
+ */
+export const EDGE_HOLD_S = 5;
 
 export class CarryWatch {
   /** The fastest face heard, grids a second, fading (`PEAK_HALF_S`). */
@@ -129,6 +159,9 @@ export class CarryWatch {
   private seenCapped = 0;
   private seenClamped = 0;
   private heardAt: number | null = null;
+  /** The rate the oil's edge holds at, as last heard (`edgeRate`), and when; null before any and off a thin gap. */
+  private edgeRate = 0;
+  private edgeAt: number | null = null;
 
   /**
    * Fold in one frame's reading; `now` in seconds. A missing reading (no
@@ -137,11 +170,12 @@ export class CarryWatch {
    * one is governed exactly as before 53-2.
    */
   hear(r: CarryReading | null | undefined, now: number): void {
-    if (!r) { this.peak = 0; this.heardAt = now; return; }
+    if (!r) { this.peak = 0; this.heardAt = now; this.edgeAt = null; return; }
     if (this.heardAt !== null && now > this.heardAt) this.peak *= Math.pow(0.5, (now - this.heardAt) / PEAK_HALF_S);
     this.heardAt = now;
     if (Number.isFinite(r.speed) && r.speed > this.peak) this.peak = r.speed;
     if (r.where && (!this.where || r.where.courant / r.where.grid > this.where.courant / this.where.grid)) this.where = { ...r.where };
+    if (r.edgeRate !== undefined && r.edgeRate > 0) { this.edgeRate = r.edgeRate; this.edgeAt = now; }
     if (r.cap > 0) { this.cap = r.cap; this.capGrid = r.capGrid && r.capGrid > 0 ? r.capGrid : Number.POSITIVE_INFINITY; this.capRate = r.capRate && r.capRate > 0 ? r.capRate : 0; }
     /*
       A fall in the sum is a layer gone (removed, its Thin Gap off, or a
@@ -162,6 +196,7 @@ export class CarryWatch {
   copyFrom(o: CarryWatch): void {
     this.peak = o.peak; this.where = o.where; this.capped = o.capped; this.clamped = o.clamped; this.cap = o.cap; this.capGrid = o.capGrid; this.capRate = o.capRate;
     this.seenCapped = o.seenCapped; this.seenClamped = o.seenClamped; this.heardAt = o.heardAt;
+    this.edgeRate = o.edgeRate; this.edgeAt = o.edgeAt;
   }
 
   /** Capped steps heard since the last call, and forget them: what a judgement acts on once. */
@@ -193,5 +228,36 @@ export class CarryWatch {
   /** Whether the carries would keep up on `grid` at `rate`: the peak's cells a step there under `CARRY_FIT` of that grid's cap at that rate. */
   fits(grid: number, rate: number): boolean {
     return this.cellsAt(grid, rate) <= CARRY_FIT * this.capAt(grid, rate);
+  }
+
+  /**
+   * Whether the oil's edge holds at `rate` steps a second (PLAN 53-16r,
+   * 38h-16cy-6d): true with no edge's pull heard in the last `EDGE_HOLD_S`,
+   * and at the edge's rate and above with one.
+   *
+   * What it is for. Halving the step rate was the governor's free move:
+   * the same liquid, in steps twice as long. With oil on a thin gap it is
+   * neither free nor safe. The edge's pull is stepped once a solver step
+   * and its step is cut for a sixtieth (`edgeRate`), so at thirty the
+   * poured oil breaks into mist; and the mist costs more than the halving
+   * saved, so the plate at thirty computed fewer liquid seconds a second
+   * than at sixty (the Air, Oil and Water at 512², 0.13 to 0.15 against
+   * 0.21). So where the edge would not hold, the governor gives up a grid
+   * instead, as it does where half the rate would cap the carries
+   * (`fits`): a smaller grid is the same liquid drawn less sharply, and the
+   * oil stays whole. What that costs the picture is in the plan's log for
+   * 53-16r.
+   *
+   * Why the governor and not the step. No one step a frame passes both
+   * `joinpace` and `filmrate` at thirty: each edge cell taking the share of
+   * a step its worst wave can stand, the leak scaled by the rate, and the
+   * spread at thirty's own width were all built and measured, and each
+   * fails one or the other. What is still owed is the edge stepped twice
+   * inside a thirty step, the only form in which thirty could be taken
+   * again with oil on the plate; until then this is what keeps it whole.
+   */
+  holds(rate: number): boolean {
+    if (this.edgeAt === null || this.heardAt === null || this.heardAt - this.edgeAt > EDGE_HOLD_S) return true;
+    return rate >= this.edgeRate;
   }
 }

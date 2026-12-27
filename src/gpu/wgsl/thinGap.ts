@@ -626,7 +626,7 @@ fn at(q: vec2i, m: i32) -> vec2f {
   let i = x + y * m;
   if (!liftIn(q, m)) { psi[i] = vec2f(0.0); return; }
   let gs = 0.25 * (at(q + vec2i(1, 0), m) + at(q - vec2i(1, 0), m) + at(q + vec2i(0, 1), m) + at(q - vec2i(0, 1), m) + src[i]);
-  psi[i] = psi[i] + vec2f(A.a.z, select(A.a.z, A.a.w, A.a.w > 0.0)) * (gs - psi[i]);
+  psi[i] = psi[i] + A.a.z * (gs - psi[i]);
 }`,
     /*
       The same sweep with the oil's drag on Ψ's faces (hsBody says why):

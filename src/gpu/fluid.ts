@@ -273,7 +273,7 @@ export class WebGPUFluid extends FluidAirCarry {
       // compile on the frame mid-set is the same stop: built behind.
       ['mixForce', [VEL], open.gravity || open.oilPull],
       // The oil's pull at its faces: there from the first step (fluid/behind.ts says why it may not wait).
-      ['capCurve', [RGBA32], open.oilPull], ['capSpread', [RGBA32], open.oilPull], ['capFace', [RGBA32], open.oilPull],
+      ['capCurve', [RGBA32], open.oilPull], ['capSpread', ['rgba32uint'], open.oilPull], ['capFace', [RGBA32], open.oilPull],
       // Film Hold's push, inside the mix force: starts when built, the first behind the show (FILM_BUILDS, filmDrain.ts).
       ['mixFilm', [VEL], false],
       ...FluidFilmDrain.filmDrainBuilds(),
@@ -572,6 +572,7 @@ export class WebGPUFluid extends FluidAirCarry {
 
     // One pass, or one per stage: `stage`, in the core, says which and why.
     this.stageEnc = this.stageTimings ? enc : null;
+    this.kernels?.newStep();
     this.stagePass = this.stageEnc ? null : enc.beginComputePass({ label: 'step', timestampWrites: this.profiler.pass('solver step') });
 
     const none = this.arg8('none', 0, 0, 0, 0);

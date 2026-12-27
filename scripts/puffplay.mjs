@@ -71,7 +71,7 @@ export function play(cord, look, { drum = 'snare', strength = 1, drive = look.se
  * (`stepDish.ts`: after the music's hands, so they feel the lean of the step
  * before), and `felt` false is hands that are told of the song and not of the
  * lean, which are the ones from 57-31. With a `view` the dish is turned to the
- * picture until it leans; `opened` false is the hand before that (57-32e). Returns the song's truth, what was
+ * picture until it leans; `opened` false is the hand before that (57-32f). Returns the song's truth, what was
  * heard, and each frame's air with the bar it fell in and the lean under it.
  */
 export function playSong(cords, look, opts, how = {}) {
