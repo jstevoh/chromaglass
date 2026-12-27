@@ -31,6 +31,8 @@ export const MUTANTS = [
   { rule: 'a change of mode is told', file: relay, find: "    if (socket) sendTo(socket, { type: 'mode', mode });\n", replace: '', line: 'and the gadget is told' },
   { rule: 'the room is not a gadget’s', file: 'device-dials.json', find: '{\n', replace: '{\n "dimmer": {"min":0,"max":1},\n', line: 'a room setting (dimmer) is refused' },
   { rule: 'four dials a second', file: guard, all: true, find: "    if (!free(recent, PATCHES_PER_S)) return tooFast('dial');\n", replace: '', line: 'the fifth does not' },
+  { rule: 'a message is one change, whatever it names', file: guard, find: "    recent.push(now());\n    const to =", replace: "    for (const _ of names) recent.push(now());\n    const to =", line: 'nor does naming two dials in each cost any more' },
+  { rule: 'a board that says file:// is not from here', file: relay, find: "  if (!origin) return true;\n", replace: "  if (!origin || origin === 'file://') return true;\n", line: 'so is a board whose library sends Origin: file://' },
   { rule: 'ten gestures a second', file: guard, find: "    if (!free(recent, GESTURES_PER_S)) return tooFast('hand');\n", replace: '', line: 'the eleventh does not' },
   { rule: 'a pace each', file: guard, find: 'paces.get(id)', replace: "paces.get('all')", also: [["paces.has(id)", "paces.has('all')"], ["paces.set(id,", "paces.set('all',"]], line: 'each has a pace of its own' },
   { rule: 'one look in four seconds', file: guard, find: 'LOOKS.has(asked) && dials.lookTooSoon()', replace: 'false', line: 'a second look change at once is not' },
@@ -84,8 +86,8 @@ export async function runMutants(script, say) {
     for (let next; (next = left.shift());) {
       const { m, i } = next, { server, why } = copyWithout(m, i);
       if (!server) { say(false, m.rule, why); continue; }
-      const at = BASE + 4 * i;
-      const env = { ...process.env, DEVICELINK_PORT: String(at), DEVICELINK_PORT_B: String(at + 1), DEVICELINK_PORT_C: String(at + 2), DEVICELINK_PORT_D: String(at + 3) };
+      const at = BASE + 5 * i;
+      const env = { ...process.env, DEVICELINK_PORT: String(at), DEVICELINK_PORT_B: String(at + 1), DEVICELINK_PORT_C: String(at + 2), DEVICELINK_PORT_D: String(at + 3), DEVICELINK_PORT_E: String(at + 4) };
       const out = await new Promise((done) => {
         const runArgs = m.part === 'feed' ? ['--only=feed'] : [`--part=${m.part ?? 'role'}`];
         const p = spawn(process.execPath, [...process.execArgv, script, ...runArgs, `--server=${server}`], { env, stdio: ['ignore', 'pipe', 'pipe'] });

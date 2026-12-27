@@ -64,7 +64,7 @@ export const PRESS_STEP_S = 1 / 60;
  *
  * At sixty steps a second the share is exactly 1 and the plate presses bit
  * for bit as it did. Only a held press goes through this (the Press tool's
- * hands each step, a bubble's standing squeeze each step): a dent laid once,
+ * hands each step): a dent laid once,
  * a drop's impact or a pad's hit, is a dent, not a rate.
  */
 export function pressOverStep(amount: number, dtSeconds: number): number {
@@ -111,7 +111,7 @@ export function handPress(af: PressHand, x: number, y: number, k: number, finger
   af.squeezeOut(x, y, PALM_RADII[0] * share * gridScale, pa);
 }
 
-/** A bubble's standing squeeze on its footprint for one step (speciesPoll), a rate as the hand's is. */
+/** The standing squeeze the app laid under a bubble each step until 15g-8g, a rate as the hand's is. No plate lays it now; `npm run pressclock` reads it. */
 export const bubbleSqueeze = (dtSeconds: number): number => pressOverStep(0.0035, dtSeconds);
 
 /** The solver's own lay of a lift's spokes (`liftSpokes` in gpu/solverTypes.ts). */

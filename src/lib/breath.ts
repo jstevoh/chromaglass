@@ -1,4 +1,4 @@
-import { DISH_GAP_METRES } from './turntable';
+import type { AirDents } from './airDent';
 import { hypot } from './hypot';
 
 /**
@@ -39,15 +39,13 @@ import { hypot } from './hypot';
  * force. Updraft is the same physics spread over the plate (hsBody), a
  * draught where this is a breath.
  *
- * What it leaves out, each a plan item (PLAN.md §15g): the jet's own
- * pressure, ½ρ_air U² where it meets the surface, which presses a dimple and
- * pushes liquid out from under the nozzle (a held puff's ring: it belongs in
- * the gap field the Press squeezes); and the film's surface itself, whose
- * height the solve holds as the gap (a rigid lid), so the liquid a breath
- * pushes ahead piles into no bow wave and the thinning where it hits is not
- * there. A held puff is all pressure and an outward shear, which under a
- * rigid lid is all divergence and moves nothing, so it keeps the carries
- * until the dimple is built.
+ * The jet's own pressure where it meets the surface, which dents the film and
+ * pushes liquid out from under it, is lib/airDent.ts: little for a breath
+ * across the dish, all there is for a straw held still over it.
+ *
+ * What it leaves out (PLAN.md 15g-3): the film's surface itself, whose height
+ * the solve holds as the gap, so the liquid a breath pushes ahead piles into
+ * no bow wave.
  */
 
 /*
@@ -127,8 +125,8 @@ export const BREATH_STRESS = 0.5 * AIR_DENSITY * WALL_JET_FRICTION * BREATH_SPEE
   0.54 r + 0.15 s. Behind the landing it falls off as the footprint does. It
   is laid down to a twentieth of the middle's stress, 22 radii out (13 cm),
   brought smoothly to nothing there, since a force with a hard edge is a
-  sheet of vorticity no breath has. What it leaves out is still 15g-2's
-  (the jet's pressure and its dimple) and 15g-3's (the free surface).
+  sheet of vorticity no breath has. What it leaves out is 15g-3's (the free
+  surface).
 
   Measured in the lab (`npm run airblow`, software WebGPU), the disc
   against the jet: under a held breath the liquid ran 19.62 and runs 31.84
@@ -223,7 +221,7 @@ export function layBreath(out: Float32Array, L: number, x: number, y: number, r:
   liquid's own capillary length (√(σ/ρg), 1.9 mm for the oil), and a firm
   breath's dynamic pressure where it lands, ½ρ_air U² = 118 Pa at 14 m/s,
   is six times the weight of the whole film under it (ρ g h = 17 to 20 Pa):
-  the film is pressed aside down toward the glass (the dimple, 15g-2) long
+  the film is pressed aside down toward the glass (the dent, lib/airDent.ts) long
   before a wave on it could break. So a breath over the film drags it and
   dents it and folds no air in, at any Amount. Bubbles come from air let
   out under the liquid, which is what the straw does (a press held still:
@@ -239,18 +237,6 @@ export const breathSpeed = (share: number): number => BREATH_SPEED * Math.sqrt(M
 
 /** A breath's dynamic pressure where it lands, in pascals, at `share` of a default breath's stress: ½ρ_air U². */
 export const breathPressure = (share: number): number => 0.5 * AIR_DENSITY * breathSpeed(share) ** 2;
-
-const FILM_WEIGHT_PA = 1000 * 9.81 * DISH_GAP_METRES;
-
-/**
- * The jet's stagnation dimple (PLAN §15g-2) for one step of `dtSeconds` at
- * `share` of a full breath: ½ρ_air U² against the 2 mm film's weight
- * drives a pressBowl depth without painting or carving dye.
- */
-export function breathDimple(share: number, dtSeconds: number): number {
-  const dt = Number.isFinite(dtSeconds) && dtSeconds > 0 ? dtSeconds : 1 / 60;
-  return 0.004 * (breathPressure(share) / (6 * FILM_WEIGHT_PA)) * (dt * 60);
-}
 
 /**
  * Seconds a remote hand's breath goes on after its last message (PLAN.md
@@ -282,14 +268,16 @@ export function holdBreath(h: HeldBreath, x: number, y: number, r: number, dx: n
 
 /**
  * One solver step of a held breath: lays its jet (layBreath) while it has
- * time left, and returns the stress laid. `airs` is whether the plate still
- * takes a breath as air (a thin gap on the GPU); a plate that has stopped
- * doing so drops the breath rather than keep it for when it does again.
+ * time left and the air for its dent (`dents`), and returns the cells laid.
+ * `airs` is whether the plate still takes a breath as air (a thin gap on the
+ * GPU); a plate that has stopped doing so drops the breath rather than keep it
+ * for when it does again.
  */
 export function breatheHeld(h: HeldBreath, out: Float32Array, L: number, dt: number, airs: boolean,
-  rows?: { add(y0: number, y1: number): void }): number {
+  rows?: { add(y0: number, y1: number): void }, dents?: AirDents): number {
   if (!(h.left > 0)) return 0;
   h.left = airs ? h.left - dt : 0;
+  if (airs) dents?.blow(L, h.x, h.y, h.r, h.dx, h.dy, h.share);
   return airs ? layBreath(out, L, h.x, h.y, h.r, h.dx, h.dy, h.share, rows) : 0;
 }
 

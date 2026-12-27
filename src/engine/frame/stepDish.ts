@@ -128,7 +128,7 @@ export function makeStepDish(refs: StepRefs) {
             deep as a hard one; now two thirds (kickDepth).
           */
           const a = kickDepth(squeezeAmt, bass01, accent);
-          leadPlate.pressKick(cx, cy, a * press.share, currentSettings.fingering ?? 0, press.radii, nu, Math.max(-1, Math.min(1, currentSettings.plateCurve ?? 0)));
+          leadPlate.pressKick(cx, cy, a * press.share, currentSettings.fingering ?? 0, press.radii, nu, Math.max(-1, Math.min(1, currentSettings.plateCurve ?? 0)), currentSettings.glassRoll ?? 0);
         }
       }
       stepRock(rock, simStepS);

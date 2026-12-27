@@ -216,7 +216,7 @@ const check = (name, ok, detail = '') => {
       { id: 'b2', source: { kind: 'cc', channel: 0, number: 2 }, target: { kind: 'setting', key: 'blendMode', min: 0, max: 1 } },
       { id: 'b3', source: { kind: 'cc', channel: 0, number: 3 }, target: { kind: 'setting', key: 'constructor', min: 0, max: 1 } },
       { id: 'b4', source: { kind: 'cc', channel: 0, number: 4 }, target: { kind: 'setting', key: '__proto__', min: 0, max: 1 } },
-      { id: 'b5', source: { kind: 'cc', channel: 0, number: 5 }, target: { kind: 'action', action: 'play' } },
+      { id: 'b5', source: { kind: 'cc', channel: 0, number: 5 }, target: { kind: 'action', action: 'play-toggle' } },
     ]
   }));
   check('parseMidiMap keeps only LEARNABLE_BY_KEY with spec min/max',

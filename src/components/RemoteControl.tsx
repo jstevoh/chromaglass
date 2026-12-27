@@ -1192,6 +1192,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             >
               Same opening
             </button>
+            <Slider label="Glass Roll" field="glassRoll" step={0.05} value={(value('glassRoll') ?? 0) as number} {...sliderProps} connected={connected} />
             <Slider label="Plate Rock" field="plateRock" step={0.01} value={value('plateRock') as number | undefined} {...sliderProps} connected={connected} />
             <div className="mb-5">
               <div className="mb-2 flex items-baseline justify-between">

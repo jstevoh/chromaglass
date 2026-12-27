@@ -35,7 +35,7 @@ slides, % of its width a second, before and after:
 
 | | quiet | build | after the drop | kept |
 |---|---|---|---|---|
-| Red Cabbage | 4, 7 | 4, 13 | 3, 8 | yes, with the swirl fixed below |
+| Red Cabbage, first try | 4, 7 | 4, 13 | 3, 8 | yes, with the swirl fixed below |
 | Crowd Plate | 5, 10 | 6, 10 | 4, 10 | no: the whole picture, all through, and no build or drop in it |
 | Soap Film | 4, 3 | 2, 4 | 4, 4 | no: nothing in it could be tied to the song |
 | Clock Glass | 1, 3 | 1, 10 | 1, 4 | no: a trial, and its dark beads filled with white specks |
@@ -45,6 +45,12 @@ Both swirls were busiest in the build and slowed after the drop, because a swirl
 build. It keeps to once a bar now and only its lean grows. Worked out from the hand's path on the same record,
 Red Cabbage's cover glass, which takes the whole picture with it, slides through the build at 0.79 of its
 speed in the steady passage where it slid at 1.55, and the drop's throw is the fastest at 1.60.
+
+Red Cabbage was filmed again with that. The build's slide fell from 13.4 to 9.8, the half second after the
+drop went from 13.5 to 14.9, and both of the drop's throws can be seen on the film, where the first try's
+could not be told from the build. Two things are still short of what was wanted. The build slides about as
+fast as the steady passage (9.8 against 9.6), so it winds up in the hand's lean and not to the eye. And the
+quiet is nearly twice as busy as before the change (3.9 to 7.0).
 
 ## Found
 - **57-30** (M, new, the owner's ask of 2026-12-26): the rock follows the song's passages, a rock style per look,
@@ -69,6 +75,9 @@ speed in the steady passage where it slid at 1.55, and the drop's throw is the f
   anything up.
 - **57-30g** (S, new): Clock Glass's dark beads fill with white specks under a swirl with Frame Sway 0.2. Cause not
   looked for. Not a shipped setting.
+- **57-30h** (S, new): Red Cabbage's quiet slides at 7.0% of its width a second where it was 3.9, its build no
+  faster than its steady passage, and its second drop is met by ordinary beats nearly as fast three seconds
+  later. Try the slosh's share following the passage as the lean does, and film it again.
 
 ## Notes
 - **57-26** (the tilt on the bar): covered by this. The rock keeps to the bar, and Sway and Swirl take one bar
