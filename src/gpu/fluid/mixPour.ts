@@ -13,10 +13,10 @@
  * share of the column (mixAdvectSub), a cut of s/n in each of its n sub-steps,
  * so full oil came out of the step at (1 − s/n)ⁿ, e^−s where they are many
  * (0.67 measured, e^−0.42 is 0.66): the drop's own oil was thinned by its own
- * volume, as if every bottle poured water. A mixture like that is nothing the conservative phase
- * field knows: its sharpening (faceFlux in wgsl/fluid/oil.ts) pushes ¼ of the
- * edge's flux up any difference between two cells against ½ of that
- * difference, so evenly mixed oil settles into a checkerboard of 0.4 or so.
+ * volume, as if every bottle poured water. The phase field's sharpening (faceFlux in
+ * wgsl/fluid/oil.ts) then made a checkerboard of 0.4 or so of the mixture: it packed any
+ * difference between two cells as hard as an edge. It does not since PLAN 38h-16cv, but
+ * a drop thinned by its own volume would still be wrong.
  *
  * So a pour's volume is given the oil of the cell it goes into just before the
  * carry takes it out again, e^s of what the cell holds: a full cell ends the
