@@ -20,6 +20,7 @@
  * be brought to.
  */
 import { spawn } from 'node:child_process';
+import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -33,6 +34,43 @@ const ELSEWHERE = process.platform === 'linux' ? '127.0.0.2' : null;
 
 const answers = (host, port) => new Promise((r) => { const s = connect({ host, port }); const end = (v) => { s.destroy(); r(v); }; s.once('connect', () => end(true)); s.once('error', () => end(false)); setTimeout(() => end(false), 1500); });
 const getJson = async (url) => { try { const r = await fetch(url, { signal: AbortSignal.timeout(1500) }); return await r.json(); } catch { return null; } };
+
+/** Say `text` to a port as bare TCP and hear the first line back; `slam` resets the line at once instead of waiting. */
+const bare = (port, text, slam = false) => new Promise((r) => {
+  const s = connect({ host: '127.0.0.1', port });
+  let got = '';
+  const end = () => { s.destroy(); r(got.split('\r\n')[0]); };
+  s.once('connect', () => { s.write(text); if (slam) { s.resetAndDestroy(); r(''); } });
+  s.on('data', (d) => { got += d; if (got.includes('\r\n')) end(); });
+  s.on('error', end); s.on('close', end);
+  setTimeout(end, 1500).unref();
+});
+
+/**
+ * A gadget that has not taken the last report. Loopback swallows megabytes
+ * before the show would notice a real one, so the show's own end of the line is
+ * corked instead: what it writes stays with it, as it does behind a full
+ * network, and is let go a second later. One report held is the one it had not
+ * taken; twenty are a queue.
+ */
+async function slowRow(port) {
+  let end = null;
+  const caught = ({ socket }) => { end = socket; };
+  subscribe('net.server.socket', caught);
+  const slow = await pair(port, { wants: 'listen', name: 'Slow' }).finally(() => unsubscribe('net.server.socket', caught));
+  await sleep(200);
+  const before = slow.g.of('feed').length;
+  end?.cork();
+  await sleep(1000);
+  const during = slow.g.of('feed').length - before;
+  end?.uncork();
+  await sleep(20);
+  const late = slow.g.of('feed').length - before - during;
+  await sleep(400);
+  const after = slow.g.of('feed').length - before - during - late;
+  slow.g.drop();
+  return ['a gadget that has not taken the last report is not sent the next', !!end && before > 0 && during <= 1 && late >= 1 && late <= 2 && after >= 4, `${before} before; held for a second: ${during} came, then ${late} at once, then ${after} in 0.4 s`];
+}
 
 /** `kit/` on its own in a new folder; `gone()` takes it away. */
 export function kitAlone() {
@@ -139,6 +177,10 @@ async function pageRows(browser, port, g) {
     rows.push(['its page lists a dial it was sent, by its key and its value', a.ok === true && /\boilTension\b/.test(text) && /\b0\.37[45]/.test(text), a.ok === true ? `${/\boilTension\b/.test(text) ? 'the key is there' : 'no key'}, ${/\b0\.37[45]/.test(text) ? 'so is 0.375' : 'no 0.375'}` : said(a)]);
     const away = asked.filter((u) => !/^(data|blob|about):/.test(u) && new URL(u).host !== `127.0.0.1:${port}`);
     rows.push(['its page asks nobody else for anything, and has no error', !away.length && !wrong.length, away[0] ?? wrong[0] ?? `${asked.length} requests, all its own`]);
+    // The board on the bench is read from a phone as often as from a laptop.
+    await page.setViewportSize({ width: 390, height: 780 });
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+    rows.push(['its page fits a phone held upright', wide <= 390, `${wide} px of page on a 390 px screen`]);
   } catch (e) { rows.push(['its page opens', false, e.message.split('\n')[0]]); }
   await page.close();
   return rows;
@@ -168,6 +210,22 @@ export async function standRows(browser, ports) {
     open.push(evil, home);
     const [e, h] = [await evil.open(), await home.open()];
     rows.push(["another site's page is turned away at the door, a page from localhost is not", !e && evil.status === 403 && h === true, `${evil.status ?? 'let in'} and ${h ? 'let in' : home.closed}`]);
+
+    /*
+      A stand-in is shared by a table of people and their first sketches, so one
+      of them must not end it for the rest. Two did, in 61a-7's first build: an
+      address that is not one, and a board that reset while it was being turned
+      away (forty of those, since only some land before the answer is written).
+    */
+    const odd = await bare(ports[0], 'GET // HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n');
+    for (let i = 0; i < 40; i++) {
+      await bare(ports[0], 'GET /remote-ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nOrigin: https://somebody.example\r\nSec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\r\nSec-WebSocket-Version: 13\r\n\r\n', true);
+      await sleep(3);
+    }
+    await sleep(100);
+    const still = (await getJson(`http://127.0.0.1:${ports[0]}/remote-info.json`))?.pretend === true;
+    rows.push(['an address that is not one, and a board that hangs up at the door, do not end it', /^HTTP\/1\.1 400/.test(odd) && still, `${odd || 'no answer'}, and then ${still ? 'it still answers' : a.said() || 'nobody'}`]);
+    if (!still) return rows;
 
     // Hellos that are not.
     for (const [what, extra, reason] of [
@@ -214,6 +272,7 @@ export async function standRows(browser, ports) {
     if (p) { open.push(p.g); now += 60_000; await sleep(200); }
     const t = p?.g.of('feed').at(-1)?.m.t;
     rows.push(['a program can start one, on a free port and its own clock', t === 60_000 && mine.url === `http://127.0.0.1:${mine.port}/`, `${mine?.url}, a minute on its feed says ${t}`]);
+    if (mine?.port) rows.push(await slowRow(mine.port));
     await mine?.close?.();
     rows.push(['and stop it', !!mine?.port && !(await answers('127.0.0.1', mine.port)), 'its port is free again']);
   } catch (e) {

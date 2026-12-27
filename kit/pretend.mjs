@@ -44,7 +44,8 @@ const FRAMES_PER_S = 1000;
 const MAX_FRAME = 512 * 1024;
 const HELLO_MS = 5_000;
 const PING_MS = 30_000;
-const BACKPRESSURE_LIMIT = 1_000_000;
+/** What a gadget may leave unread of its own answers before it is put out, as the show does. */
+const UNREAD_MAX = 1_000_000;
 const DEVICE_KEY = /^device-[0-9a-f]{32}$/;
 const MODES = new Set(['listen', 'play']);
 const LOCAL_ORIGIN = /^(capacitor|ionic):\/\/localhost$|^https?:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/;
@@ -304,6 +305,15 @@ function readHello(message) {
   return { name, wants: message.wants, made: readMade(message.made) };
 }
 
+/**
+ * The path a request asks for, or null when it asks for none. `new URL('//')`
+ * throws, and a throw in here is the end of the process: one mistyped address
+ * from somebody's first sketch stopped the show for every other gadget on it.
+ */
+function pathOf(req) {
+  try { return new URL(req.url ?? '/', 'http://127.0.0.1').pathname; } catch { return null; }
+}
+
 function originAllowed(req) {
   const origin = req.headers.origin;
   if (!origin) return true;
@@ -496,6 +506,7 @@ const PAGE_HTML = `<!doctype html>
   .empty { color: #7e889e; font-size: 12px; margin: 4px 0 0; }
   .beat-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #2c3447; margin-right: 6px; vertical-align: middle; }
   .beat-dot.on { background: #ffffff; box-shadow: 0 0 12px #ffffff; }
+  @media (max-width: 640px) { body { padding: 12px; } header { flex-wrap: wrap; } main { grid-template-columns: minmax(0, 1fr); } }
   .log { margin-top: 12px; font-size: 12px; color: #96a0b5; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 </style>
 </head>
@@ -768,10 +779,16 @@ export async function startPretend({ port = 3000, host = '127.0.0.1', seed = 7, 
     client.sendText(JSON.stringify(obj));
   }
 
+  /*
+    Anything of the last report still waiting here means the gadget has not
+    taken it, and the next is not sent (docs/link.md: skipped, never queued).
+    A megabyte let through first, as this once had it, is a minute of reports:
+    a slow board would have read the past here and the present at the show.
+  */
   function broadcastGadget(obj) {
     const raw = JSON.stringify(obj);
     for (const client of socketsById.values()) {
-      if (!client.closed && client.bufferedAmount <= BACKPRESSURE_LIMIT) client.sendText(raw);
+      if (!client.closed && client.bufferedAmount === 0) client.sendText(raw);
     }
   }
 
@@ -947,8 +964,12 @@ export async function startPretend({ port = 3000, host = '127.0.0.1', seed = 7, 
   }
 
   const server = createServer((req, res) => {
-    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
-    const pathname = url.pathname;
+    const pathname = pathOf(req);
+    if (pathname === null) {
+      res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Bad request');
+      return;
+    }
     if (pathname === '/remote-info.json') {
       const body = JSON.stringify(infoPayload());
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -988,8 +1009,10 @@ export async function startPretend({ port = 3000, host = '127.0.0.1', seed = 7, 
   });
 
   server.on('upgrade', (req, socket, head) => {
-    const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
-    if (pathname !== '/remote-ws') {
+    // Node takes its own listener off an upgraded socket. Without one here a
+    // board that reset while it was being turned away ended the process.
+    socket.on('error', () => socket.destroy());
+    if (pathOf(req) !== '/remote-ws') {
       socket.end('HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');
       return;
     }
@@ -1083,7 +1106,7 @@ export async function startPretend({ port = 3000, host = '127.0.0.1', seed = 7, 
         client.terminate();
         return;
       }
-      if (client.bufferedAmount > BACKPRESSURE_LIMIT) {
+      if (client.bufferedAmount > UNREAD_MAX) {
         client.terminate();
         return;
       }
