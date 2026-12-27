@@ -17,9 +17,14 @@ import { loadBrush, sweep, windStroke, type Load, type Loaded, type Rgb } from '
  * puff or a drop. The setting is how often a stroke is laid, so a cord to it
  * plays the rate: a busy passage is painted fast, and a hit lays a few at once.
  *
- * Each stroke is drawn from one end to the other over a third of a second, the
- * way a brush crosses that much of a table. Laid whole in one frame, it is a
- * mark that appears, and twenty of them a second are a flicker.
+ * Each stroke is drawn from one end to the other over two or three seconds, off
+ * slowly and in to rest slowly. The first version crossed in a third of a
+ * second, a wrist's flick, and the owner's word on its film was that "some of
+ * the quick streaks are distracting": in the film's frame-to-frame difference
+ * the brightest thing on the whole plate was the heads of those strokes, small
+ * and darting, which is what pulls an eye most. At this pace the head goes no
+ * faster than the wind carries the paint beside it, so it is one more thing
+ * moving in the picture and not the thing in front of it.
  *
  * It covers and does not add. The plate's light is what the dye leaves of the
  * lamp's, so a plate painted over and over by adding goes to black; a cell a
@@ -31,11 +36,11 @@ import { loadBrush, sweep, windStroke, type Load, type Loaded, type Rgb } from '
  */
 
 /** Strokes a second with the setting full. The rate goes as the setting to 1.5, so its low half is gentle. */
-export const STROKES = 24;
-/** How long the brush takes to cross one, seconds: a wrist's flick to an arm's sweep. */
-const CROSS = [0.22, 0.42];
-/** The most brushes down at once. */
-const HANDS = 12;
+export const STROKES = 5;
+/** How long the brush takes to cross one, seconds. */
+const CROSS = [1.8, 3.2];
+/** The most brushes down at once: the full rate keeps about twelve. */
+const HANDS = 16;
 /** Strokes land inside this far from the middle, plate widths: paint laid on the rim goes over it. */
 const REACH = 0.43;
 
@@ -43,7 +48,7 @@ const REACH = 0.43;
 export type Patch = { x: number; y: number; w: number; h: number; keep: Float32Array; add: Float32Array };
 
 export class Brushwork {
-  private down: { brush: Loaded; done: number; rate: number }[] = [];
+  private down: { brush: Loaded; time: number; done: number; rate: number }[] = [];
   private due = 0;
   /** Strokes begun since the plate was made, for the check. */
   laid = 0;
@@ -62,20 +67,20 @@ export class Brushwork {
       const r = REACH * Math.sqrt(this.rand()), a = this.rand() * Math.PI * 2, u = 0.5 + r * Math.cos(a), v = 0.5 + r * Math.sin(a);
       this.down.push({
         brush: look === 'windblown' ? windStroke(this.rand, col, u, v) : this.own(col, count, u, v),
-        done: 0, rate: 1 / (CROSS[0] + (CROSS[1] - CROSS[0]) * this.rand()),
+        time: 0, done: 0, rate: 1 / (CROSS[0] + (CROSS[1] - CROSS[0]) * this.rand()),
       });
       this.laid++;
     }
     if (!this.down.length) return;
     const n = solver.N, laid: Patch[] = [];
     for (const s of this.down) {
-      const to = Math.min(1, s.done + s.rate * dt), p = patch(s.brush, n, s.done, to);
+      const time = Math.min(1, s.time + s.rate * dt), to = time * time * (3 - 2 * time), p = patch(s.brush, n, s.done, to);
       // Two brushes on one cell take turns: this one goes on from here next step.
       if (p && laid.some(q => p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h)) continue;
-      s.done = to;
+      s.time = time; s.done = to;
       if (p) laid.push(p);
     }
-    this.down = this.down.filter(s => s.done < 1);
+    this.down = this.down.filter(s => s.time < 1);
     if (laid.length) solver.layOver(laid);
   }
 

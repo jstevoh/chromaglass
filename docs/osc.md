@@ -87,7 +87,7 @@ The built-in looks by id: `classic`, `pop-mandala`, `comet`, `spiral-galaxy`, `c
 `red-cabbage`, `chemical-clock`, `magnet-garden`, `home-movie`, `clock-glass`,
 `splodascope`, `bead-mandala`, `foam-cells`, `night-sea`, `drifting-light`,
 `spark-field`, `louche`, `chemical-garden`, `foam-light`, `ferro-paint`,
-`iron-mandala`, `stack-ferro-garden`, `ferro-drop`, `roy`, `saffron-lace`,
+`iron-mandala`, `stack-ferro-garden`, `ferro-drop`, `roy`, `windblown`, `saffron-lace`,
 `lace-mandala`, `classical-vibe`, `mushy-mushy`, `soapy-mess`, `moire-star`,
 `moire-waves`, `moire-ripple`, `moire-garden`, `moire-press`, `moire-groove`,
 `cut-gels`, `gel-tiles`, `black-card`, `gel-pool`, `howlround`, `screen-maze`,

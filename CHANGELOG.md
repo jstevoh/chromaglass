@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Windblown, and the wind and the brush it is made of (PLAN 21q)
+
+- **Windblown**, a new look: thick paint in brush strokes, sky and meadow colours, with wind over it. Clumps rooted to the glass sway and come back while the open paint is carried along
+- **Wind** and **Wind Flutter** (Settings → Chemistry → Squish Plate, the desks, the remote, the phone's settings sheet, MIDI): slow gusts and quick ripples over the liquid, for any look, each its own dial so each can follow its own part of the sound
+- **Brushwork** (the same places): fresh strokes drawn slowly over the plate in the look's own colours, up to five a second, covering what is under them
+- **Side Gel** (Settings → Look → Lamp & Light, the desks, the remote, MIDI): how deep the side lamp's colour is, down to a plain white lamp
+- All four rest where every other look was, so nothing else changes
+
 ### Changed — Galaxy is a new look (PLAN 59-60)
 
 - **Galaxy** is now a spiral of glowing lace wound round a gold middle on black, in place of the sprayed dye it was. Each kick runs out along the arms as light, and each clap scatters new stars. A show or a pad that named the old Galaxy plays the new one; Howlround and Scan Relief, which are made from the old dish, look as they did
