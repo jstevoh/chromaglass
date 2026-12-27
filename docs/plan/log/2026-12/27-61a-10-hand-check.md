@@ -8,15 +8,20 @@ from the settings the page reports, and takes any value between a glide's two en
 cannot tell them apart from the value, so the page has to say so: a new message, `hand-moved`, written down in
 docs/link.md under "Inside the laptop" and marked as not built.
 
-Two checks ask for it, and no app code changes. `hand` in `npm run devicelink` (scripts/handrows.mjs, 11
-lines, 20 s) holds the server to its half from a stand-in page. `npm run handglide` (22 lines, 55 s) is the
-built app with a paired gadget. Today 7 of the first and 13 of the second fail, each for the reason above.
+Two checks ask for it, and no app code changes. `hand` in `npm run devicelink` (scripts/handrows.mjs, 13
+lines, 25 s) holds the server to its half from a stand-in page. `npm run handglide` (26 lines, 55 s) is the
+built app with a paired gadget. Today 10 of the first and 18 of the second fail, because nothing says the hand was there.
 
-Turned green once by a throwaway build of 25 lines, which was taken back. That build was then broken 10 ways
-in the server and 9 in the page. All but two were caught, and the two are now caught as well: a hand that
-takes hold of a dial exactly where it is was stopped but not kept for ten seconds, which no report from the
-page could show since the value never changed; and a page that held to ten a second by dropping the last place
-of a drag passed by luck, so a drag now ends with three places at once.
+Turned green once by a throwaway build of 27 lines, which was taken back. That build was then broken 13 ways
+in the server and 14 in the page, and each is caught by a line that names it. Four got past an earlier draft or
+a second reader, and are why these lines are there: a hand that takes hold of a dial exactly where it is was
+stopped but not kept for ten seconds, which no report from the page could show since the value never changed; a
+page that held to ten a second by dropping the last place of a drag passed by luck; one that kept only the newest
+of several dials moved together passed, since no two ever moved within a tenth of a second; and a step that
+goes by Input Delay's own door instead of the batch was never sent.
+
+`stop()` in scripts/addonshow.mjs and scripts/devicelink.mjs waited for ever on a server that had already gone
+(its port taken by another run). It now ends at once, so the run says what went wrong.
 
 ## Notes
 - **61a-10**: check written. `npm run devicelink -- --only=hand --no-mutants` takes out `hand`, and

@@ -23,8 +23,8 @@
  * - let go of a step already on its way. A patch waits up to 50 ms in the
  *   page's own batch (src/app/useRemote.ts), so one that came in before the
  *   hand can land after it, with the glide stopped and nothing to put the dial
- *   right again. It is one hand in a few, so eight are tried here, each at
- *   another point of the batch. One can also be on the wire still, sent before
+ *   right again. It is one hand in a few, so eight are tried here, at six
+ *   points of the batch. One can also be on the wire still, sent before
  *   the server had read of the hand: rare on a quick machine, and seen on a
  *   busy one, as a laptop is that plays a show. So a step for a setting a hand
  *   moved less than about a third of a second ago is let go too, and no longer than
@@ -44,7 +44,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { KNOB } from './addondesk.mjs';
-import { connect, startServer } from './addonshow.mjs';
+import { SHOW_KEY, connect, startServer } from './addonshow.mjs';
 import { launchChromium } from './chromium.mjs';
 import { hello, sleep } from './linkscript.mjs';
 import { port } from './ports.mjs';
@@ -70,7 +70,7 @@ const until = async (f, ms) => { for (const end = Date.now() + ms; ;) { const v 
 /** One show, its page and one gadget that is allowed to play. */
 async function openShow(browser, id, { init = null } = {}) {
   const at = PORTS[id], phone = id === 'phone';
-  const show = await startServer('server/remote-server.js', at, mkdtempSync(join(tmpdir(), 'handglide-')), null);
+  const show = await startServer('server/remote-server.js', at, mkdtempSync(join(tmpdir(), 'handglide-')), null, { CHROMAGLASS_ASSISTANT: 'play' });
   // Let in once by a stand-in for the page, so that nothing here waits on the panel's own buttons, and then the gadget comes back with its key.
   const desk = await connect(at, { type: 'hello', role: 'display', key: show.info.displayKey });
   desk.send({ type: 'devices-on', on: true });
@@ -113,7 +113,7 @@ async function openShow(browser, id, { init = null } = {}) {
   await page.waitForFunction(() => !!window.__cgAddons && window.__wire.some((r) => !r.out && r.m.type === 'device-list'), null, { timeout: 60_000 });
   await sleep(1000);
   const s = {
-    page, faults,
+    page, faults, at,
     wire: () => page.evaluate(() => window.__wire.filter((r) => ['hand-moved', 'patch', 'state'].includes(r.m.type)).map((r) => ({ at: r.at, out: r.out, type: r.m.type, settings: r.m.type === 'state' ? r.m.state?.settings : r.m.settings }))),
     now: () => page.evaluate(() => performance.now()),
     /** The page's own settings as it has said them by `at`: a report after the first carries only what changed. */
@@ -169,11 +169,11 @@ async function dragRows(s, row, label, k) {
 
 async function deskRows(s) {
   const [rows, row] = list(s), quiet = await s.now();
-  await s.page.evaluate(() => window.__put('Macro Chase', 1));
+  const put0 = await s.page.evaluate(() => window.__put('Macro Chase', 1));
   await sleep(500);
   const early = (await s.hands(quiet)).length;
   await s.plug();
-  row('nothing is said of a hand while nobody listens', early === 0, `${early} sent with no gadget there`);
+  row('nothing is said of a hand while nobody listens', put0 !== null && early === 0, put0 === null ? 'no slider was moved' : `${early} sent with no gadget there`);
 
   // Nobody's hand: the steps come in by the doors a hand uses, and are not one.
   let from = await s.glide({ vorticityConfinement: 1, layerDepth: 1 }, 1.5).catch((e) => e);
@@ -182,9 +182,9 @@ async function deskRows(s) {
   const claimed = await s.hands(from), again = await s.dial({ vorticityConfinement: 0.5 }, 0.5);
   row('a glide nobody touches gets there, and is not called a hand', near(await s.get('layerDepth'), 1) && !claimed.length && again.ok === true, `at ${await s.get('layerDepth')} for 1, ${claimed.length} hands said, and the gadget may ${again.ok ? '' : 'not '}turn it again`);
 
-  // Eight hands on one glide, one place each, at eight points of the 50 ms a patch waits.
+  // Eight hands on one glide, one place each, at six points of the 50 ms a patch waits. The last three move in one go: the first can be said at once, and the other two wait together.
   from = await s.glide({ ...Object.fromEntries(SLIDERS.map(([, k, top]) => [k, top])), layerDepth: 0.9 }, 8);
-  const put = await s.page.evaluate((l) => Promise.all(l.map(([label, k, top], i) => new Promise((r) => setTimeout(() => r([k, top * (i % 2 ? 0.75 : 0.1), window.__put(label, top * (i % 2 ? 0.75 : 0.1))]), 1800 + i * 406)))), SLIDERS);
+  const put = await s.page.evaluate((l) => Promise.all(l.map(([label, k, top], i) => new Promise((r) => setTimeout(() => r([k, top * (i % 2 ? 0.75 : 0.1), window.__put(label, top * (i % 2 ? 0.75 : 0.1))]), 1800 + Math.min(i, 5) * 406)))), SLIDERS);
   await sleep(400);
   const refused = await s.dial({ [SLIDERS[7][1]]: 0.2 }, 0.5);
   await sleep(4000);
@@ -206,16 +206,23 @@ async function deskRows(s) {
   row('a knob turned to somewhere on the way holds it too', near(await s.get('bloom'), 80 / 127, 0.012), `${await s.get('bloom')} for ${(80 / 127).toFixed(3)}`);
 
   // A step that was on the wire: handed to the page's own socket behind the hand, since the wire here is too quick to lose the race by itself. The same step a second later is nobody's race, and is taken.
-  const [caught, taken] = await s.page.evaluate(async () => {
-    const step = (v) => window.__link.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ type: 'patch', settings: { surfactantFlow: v } }) }));
+  // Then once more with Input Delay up, where a patch of plain numbers goes by the ride's door and not by the batch (`rideOfPatch`, src/lib/ride.ts).
+  const [caught, taken, delayed] = await s.page.evaluate(async () => {
+    const step = (settings) => window.__link.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ type: 'patch', settings }) }));
     const dial = () => Number([...document.querySelectorAll('input[type=range]')].find((e) => e.getAttribute('aria-label') === 'Soap Bursts' && e.offsetParent).value), wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    window.__put('Soap Bursts', 0.4); await wait(120); step(0.9); await wait(900);
-    const kept = dial();
-    step(0.9); await wait(600);
-    return [kept, dial()];
+    const race = async () => { window.__put('Soap Bursts', 0.4); await wait(120); step({ surfactantFlow: 0.9 }); await wait(900); return dial(); };
+    const kept = await race();
+    step({ surfactantFlow: 0.9 }); await wait(600);
+    const took = dial();
+    step({ inputDelay: 80 }); await wait(600);
+    const late = await race();
+    step({ inputDelay: 0 }); await wait(400);
+    return [kept, took, late];
   });
   row('a step still on the wire when the hand moved does not put it back', near(caught, 0.4, 0.012), `${caught} for 0.4`);
   row('and a second later another’s step is taken as ever', near(taken, 0.9, 0.012), `${taken} for 0.9`);
+
+  row('nor does it with Input Delay up', near(delayed, 0.4, 0.012), `${delayed} for 0.4`);
 
   // A look going up moves most of the dials there are, and is not a hand on any.
   const cue = await s.now();
@@ -225,7 +232,16 @@ async function deskRows(s) {
   const n = Object.keys(is).filter((k) => JSON.stringify(is[k]) !== JSON.stringify(was[k])).length;
   row('a look put up at the desk is not a hand on its dials', n > 5 && !by.length, `${n} settings moved, ${by.length} hands said`);
 
-  await sleep(11_000);
+  // And a hand on one of them while another look goes up is still a hand, on that one alone.
+  const second = await s.now();
+  await s.page.getByTestId('cue-spiral-galaxy').dispatchEvent('dblclick');
+  await sleep(300);
+  await s.page.evaluate(() => window.__put('Beat Squeeze', 0.35));
+  await sleep(1500);
+  const named = [...new Set((await s.hands(second)).flatMap((r) => Object.keys(r.settings ?? {})))];
+  row('but a slider moved while one goes up is', named.join() === 'beatSqueeze', named.join(', ') || 'nothing said');
+
+  await sleep(9000);
   await dragRows(s, row, 'Oil Tension', 'oilTension');
   row('nothing on the page threw', !s.faults.length, s.faults[0] ?? '0 errors');
   return rows;
@@ -233,9 +249,21 @@ async function deskRows(s) {
 
 async function phoneRows(s) {
   const [rows, row] = list(s);
-  await s.plug();
   await s.page.getByTestId('phone-open-dye').tap();
   await s.page.getByLabel('Clear Film', { exact: true }).waitFor();
+  // The assistant's glide with no gadget there, since the page is to speak to whoever is listening (44d-4).
+  const helper = await connect(s.at, { type: 'hello', role: 'assistant', key: SHOW_KEY });
+  await sleep(700);
+  helper.send({ type: 'patch', id: 1, settings: { layerDepth: 1 }, glide: 4 });
+  await sleep(1200);
+  const mid = await s.get('layerDepth');
+  await s.page.evaluate(() => window.__put('Pool Depth', 0.95));
+  await sleep(4000);
+  row('the assistant’s glide lets go of a slider too, with no gadget there', mid < 0.94 && near(await s.get('layerDepth'), 0.95), `at ${mid} when it was put at 0.95; it rests at ${await s.get('layerDepth')}`);
+  helper.close();
+
+  await s.plug();
+  await sleep(5500);
   await s.glide({ clearFilm: 1, layerDepth: 1 }, 5);
   await sleep(1500);
   const at = await s.page.evaluate(() => window.__put('Clear Film', 0.7));
@@ -246,6 +274,15 @@ async function phoneRows(s) {
   row('the one nobody touched gets to its end', near(await s.get('layerDepth'), 1), `${await s.get('layerDepth')} for 1`);
   row('and the gadget is told whose it is', refused.ok === false && refused.reason === 'hand', JSON.stringify(refused).slice(0, 140));
   await dragRows(s, row, 'Pool Depth', 'layerDepth');
+
+  // A gadget that goes while its glide is under way leaves the glide running (src/lib/gadgetsHeard.ts), so the page has to go on saying it.
+  await s.glide({ clearFilm: 1 }, 6);
+  await sleep(1000);
+  s.g.close();
+  await sleep(500);
+  await s.page.evaluate(() => window.__put('Clear Film', 0.7));
+  await sleep(5000);
+  row('a slider stays where it was put when the gadget has gone and its glide has not', near(await s.get('clearFilm'), 0.7), `${await s.get('clearFilm')} for 0.7`);
   row('nothing on the page threw', !s.faults.length, s.faults[0] ?? '0 errors');
   return rows;
 }

@@ -57,14 +57,14 @@ export async function handRows(at, { startServer, openPage, openPhone, pairOne, 
    * is later, since on a busy machine it can be (the clock's ping, sent behind it, is answered in turn). A step that was
    * on the wire is put right, as the real page is to do.
    */
-  const hand = async (k, v) => {
+  const hand = async (k, v, also = {}) => {
     const t0 = performance.now(), pong = () => page.got.find((r) => r.m.type === 'clock-pong' && r.m.t0 === t0);
-    page.moved(k, v);
-    page.send({ type: 'hand-moved', settings: { [k]: v } });
+    for (const [n, x] of Object.entries({ [k]: v, ...also })) page.moved(n, x);
+    page.send({ type: 'hand-moved', settings: { [k]: v, ...also } });
     page.send({ type: 'clock-ping', t0 });
     await sleep(STOPS_MS);
     while (!pong() && performance.now() < t0 + 2000) await sleep(5);
-    if (page.settings[k] !== v) page.moved(k, v);
+    for (const [n, x] of Object.entries({ [k]: v, ...also })) if (page.settings[n] !== x) page.moved(n, x);
     return Math.max(t0 + STOPS_MS, pong()?.at ?? 0);
   };
   /** What the glide did to `k` once it should have been over: nothing. A server that says the hand's own number back does no harm. */
@@ -82,14 +82,16 @@ export async function handRows(at, { startServer, openPage, openPhone, pairOne, 
     other.send({ type: 'hello', role: 'assistant', key: showKey });
     const mode = await other.next('assistant-mode', 3000, 0);
 
-    // One glide of three settings, and a hand on two of them: one put ahead of the glide, and one taken hold of where it is.
+    // One glide of four settings, and a hand on three of them: two put ahead of the glide in one message, and one taken hold of where it is.
     await sleep(300);
-    const going = await g.ask({ type: 'dial', dials: { spinRpm: 26, oilTension: 0.9, bloom: 0.8 }, glide: 5 });
+    const going = await g.ask({ type: 'dial', dials: { spinRpm: 26, oilTension: 0.9, bloom: 0.8, beads: 0.8 }, glide: 5 });
     await sleep(1500);
     const before = steps('spinRpm').length, where = steps('spinRpm').at(-1)?.v ?? NaN;
-    const t = await hand('spinRpm', 18);
+    const t = await hand('spinRpm', 18, { beads: 0.6 });
     await sleep(700);
     const held = steps('bloom').at(-1)?.v ?? NaN, t2 = await hand('bloom', held);
+    const askAt = async (ms) => { await sleep(Math.max(0, t2 + ms - performance.now())); return g.ask({ type: 'dial', dials: { bloom: 0.8 }, glide: 0.1 }); };
+    const nine = askAt(9000);
     await sleep(500);
     const again = await g.ask({ type: 'dial', dials: { spinRpm: 26 }, glide: 1 });
     const its = await g.ask({ type: 'dial', dials: { bloom: 0.8 }, glide: 1 });
@@ -99,8 +101,9 @@ export async function handRows(at, { startServer, openPage, openPhone, pairOne, 
     row('it was gliding, and had not got as far as the hand', going.ok === true && before > 10 && where > 7 && where < 17, `${before} steps, to ${where.toFixed(2)}`);
     row('a hand that puts the dial further along the way stops it within a tenth of a second', !after('spinRpm', 18, t).length && page.settings.spinRpm === 18, `put at 18; ${rode('spinRpm', 18, t)}`);
     row('so does one that takes hold of it where it is', !after('bloom', held, t2).length && page.settings.bloom === held, `held at ${held.toFixed(3)}; ${rode('bloom', held, t2)}`);
+    row('and the other setting the same message names', !after('beads', 0.6, t).length && page.settings.beads === 0.6, `put at 0.6; ${rode('beads', 0.6, t)}`);
     // A dial held where it is never changes, so no report of the page's says it was touched: only the hand's own message can.
-    row('and that one is the hand’s for ten seconds as well', its.ok === false && its.reason === 'hand', said(its));
+    row('and that one is the hand’s as well', its.ok === false && its.reason === 'hand', said(its));
     row('what the hand did not touch glides on to its end', Math.abs(page.settings.oilTension - 0.9) < 1e-9, `oilTension ${page.settings.oilTension} for 0.9`);
     row('and the gadget is told whose the dial is', again.ok === false && again.reason === 'hand' && read.dials?.spinRpm === 18, `${said(again)}, then ${said(read)}`);
 
@@ -119,13 +122,18 @@ export async function handRows(at, { startServer, openPage, openPhone, pairOne, 
     const heardAt = page.got.length;
     phone.send({ type: 'hand-moved', settings: { bubbles: 0.3 } });
     const from = await g.ask({ type: 'hand-moved', settings: { bubbles: 0.3 } });
-    await hand('beads', 0.6);
+    await hand('beads', 0.4);
     await sleep(2200);
     const passed = page.since(heardAt).filter((m) => m.type === 'hand-moved').length;
     row('only the laptop’s page can say it', Math.abs(page.settings.bubbles - 0.8) < 1e-9 && from.ok === false && from.reason === 'type' && !passed, `bubbles ${page.settings.bubbles} for 0.8, the gadget was told ${said(from)}, ${passed} passed on to the page`);
     const told = [['the phone', phone], ['the gadget', g], ['the assistant', other]].filter(([, s]) => s.of('hand-moved').length).map(([n]) => n);
     spread = told.includes('the phone');
     row('and nobody else is sent it', !told.length, told.join(' and ') || 'none of the three');
+
+    // Asked before the look is armed: a dial that turns has the page report itself, and its report here says nothing is.
+    const late = [await nine, await askAt(11_000)], when = ((performance.now() - t2) / 1000).toFixed(1);
+    await sleep(800);
+    row('a dial is the hand’s for ten seconds, and no longer', late[0].ok === false && late[0].reason === 'hand' && late[1].ok === true, `after nine ${said(late[0])}, after ${when} ${said(late[1])}`);
 
     // While a look goes up every value the page reports is taken for the look's. A hand is still a hand.
     page.send({ type: 'state', state: { settings: { ...page.settings }, activePresetId: 'calm', cuedPresetId: 'dawn', isActive: true, blackout: false, fadeSeconds: 2, sequencer: { running: false, stages: [], sequences: [] } } });

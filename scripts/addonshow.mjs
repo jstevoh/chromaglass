@@ -36,7 +36,7 @@ export async function startServer(server, at, dir, dist, extra = {}) {
   for (let i = 0; i < 100 && !info && proc.exitCode === null; i++) { await sleep(100); try { info = await (await fetch(`http://127.0.0.1:${at}/remote-info.json`)).json(); } catch { /* not yet */ } }
   await sleep(100);
   if (!info?.displayKey || proc.exitCode !== null) { proc.kill(); throw new Error(`the show server did not start on ${at}:\n${log.slice(-600)}`); }
-  return { info, stop: () => new Promise((r) => { proc.once('exit', r); proc.kill(); }) };
+  return { info, stop: () => new Promise((r) => { if (proc.exitCode !== null || proc.signalCode) return r(); proc.once('exit', r); proc.kill(); }) };
 }
 
 /** A socket of either kind, holding everything it was sent. */
