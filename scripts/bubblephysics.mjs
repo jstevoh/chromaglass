@@ -37,6 +37,7 @@
  *  16. Across its disc the air is as deep as the solid is there: a ball's
  *      chord, a pancake's flat core and round rim, averaging to its share.
  */
+import { readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 
 const checks = [];
@@ -657,32 +658,67 @@ const still = () => [0, 0];
   thousand times the plate's speed, capped the carries and, on the Mac, blew
   the dye up to its cap over the whole dish (kick bubbles 0 on the plate).
   Asked: the frame's own bubble step (sim/speciesPoll.ts stepPlateBubbles)
-  lays no press under a pocket on a thin gap; the control, the old plate,
-  which keeps the squeeze until its own air lands (15g-8c), lays one per
-  pocket, so a step that never reached the press cannot pass.
+  lays no press under a standing pocket, on a thin gap or on the old plate. The old
+  plate was this line's control while it kept the squeeze; its own air has
+  carried the colour since 15g-8c, so 15g-8g took the squeeze away there too
+  and a count of none on both plates no longer shows that the line can fail.
+  The control now is that squeeze put back: the same module built a second
+  time with the old loop written in just before the step's last line, run the
+  same way. It has to lay one press a pocket a step on each plate. A stand-in
+  plate that lost its `applySquish`, a pocket too small or too near the wall
+  to have been pressed, or a step that stopped early would lay none there
+  either, and this goes red with it. The app's own step has to have reached
+  that same last line (it hands the plate its pockets, `popsFrom`), with both
+  pockets still standing.
 */
 {
-  const outPoll = 'node_modules/.cache/bubblephysics-speciespoll.mjs';
-  await build({ entryPoints: ['src/sim/speciesPoll.ts'], bundle: true, format: 'esm', platform: 'node', outfile: outPoll, logLevel: 'warning' });
+  const entry = 'src/sim/speciesPoll.ts';
+  const lastLine = '  if (lead) lead.popsFrom = bubbles;\n';
+  const oldSqueeze = `  if (lead) for (const b of bubbles.bubbles) {
+    if (b.r < 1.2) continue;
+    const bx = Math.round(b.x), by = Math.round(b.y);
+    if (bx > 2 && by > 2 && bx < GRID_SIZE - 3 && by < GRID_SIZE - 3) lead.applySquish(bx, by, Math.max(1, b.r * 0.85), 0.0035, 0, false, 'press', 'bubble');
+  }\n`;
+  const putBack = {
+    name: 'the old squeeze, put back',
+    setup: (b) => b.onLoad({ filter: /sim[\\/]speciesPoll\.ts$/ }, () => {
+      const parts = readFileSync(entry, 'utf8').split(lastLine);
+      if (parts.length !== 2) throw new Error(`the control has nowhere to put the squeeze: ${entry} holds "${lastLine.trim()}" ${parts.length - 1} times, not once`);
+      return { contents: parts[0] + oldSqueeze + lastLine + parts[1], loader: 'ts' };
+    }),
+  };
+  const poll = async (name, plugins) => {
+    const outfile = `node_modules/.cache/bubblephysics-${name}.mjs`;
+    await build({ entryPoints: [entry], bundle: true, format: 'esm', platform: 'node', outfile, logLevel: 'warning', plugins });
+    return (await import(`../${outfile}`)).stepPlateBubbles;
+  };
   // The poll's module reaches the GPU's (an instanceof test against WebGPUFluid): its usage flags, as the lab harnesses stub them.
   globalThis.GPUTextureUsage ??= { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
   globalThis.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
   globalThis.GPUMapMode ??= { READ: 1, WRITE: 2 };
   globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
-  const { stepPlateBubbles } = await import(`../${outPoll}`);
-  const pressesOn = (thin) => {
+  const app = await poll('speciespoll', []), squeezed = await poll('speciespoll-squeezed', [putBack]);
+  const STEPS = 10, POCKETS = 2;
+  const pressesOn = (step, thin) => {
     const f = new BubbleField(N);
     f.spawn(70, 96, 4, 1, 0);
     f.spawn(120, 96, 4, 1, 0);
     const pressed = [];
-    const lead = { thinGap: thin, dt: 0.0004, dtSeconds: 0.03, speciesPoll: { latest: null }, applySquish: (...a) => pressed.push(a) };
-    for (let k = 0; k < 10; k++) stepPlateBubbles(f, lead, { thinGap: thin ? 1 : 0, advection: 0.45 }, 0.03, 0, 0);
-    return { pressed: pressed.length, pockets: f.bubbles.length };
+    // As full as a live plate is (a GPU solver, its velocity read back, a poured liquid's snapshot), so a press that waits on any of them is seen.
+    const lead = {
+      thinGap: thin, dt: 0.0004, dtSeconds: 0.03, gpu: {}, readVx: new Float32Array(N * N), readVy: new Float32Array(N * N),
+      speciesPoll: { latest: { L: 8, data: new Float32Array(256), poured: { sigma: 0.03, rho: 1000 } } },
+      applySquish: (...a) => pressed.push(a),
+    };
+    for (let k = 0; k < STEPS; k++) step(f, lead, { thinGap: thin ? 1 : 0, advection: 0.45 }, 0.03, 0, 0);
+    return { pressed: pressed.length, pockets: f.bubbles.length, done: lead.popsFrom === f };
   };
-  const thin = pressesOn(true), old = pressesOn(false);
-  check('a pocket on a thin gap presses no glass under it; the old plate (the control) still squeezes each one',
-    thin.pressed === 0 && old.pressed >= old.pockets * 10 && old.pockets === 2,
-    `thin gap: ${thin.pressed} presses over 10 steps of ${thin.pockets} pockets; old plate: ${old.pressed} over 10 steps of ${old.pockets}`);
+  const plates = [true, false];
+  const now = plates.map((thin) => pressesOn(app, thin)), before = plates.map((thin) => pressesOn(squeezed, thin));
+  check('a pocket presses no glass under it, on a thin gap or on the old plate; the old squeeze put back (the control) presses each one on both',
+    now.every((x) => x.pressed === 0 && x.pockets === POCKETS && x.done)
+      && before.every((x) => x.pressed === POCKETS * STEPS && x.pockets === POCKETS),
+    `over ${STEPS} steps of ${now.map((x) => x.pockets).join(' / ')} pockets (thin gap / old plate): ${now.map((x) => x.pressed).join(' / ')} presses; with the squeeze back ${before.map((x) => x.pressed).join(' / ')}, ${POCKETS * STEPS} asked`);
 }
 
 // ── 16. A drop's speed is smooth across a cell's edge (PLAN 29a-9) ─────────
