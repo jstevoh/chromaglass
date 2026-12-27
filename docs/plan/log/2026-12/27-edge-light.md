@@ -29,6 +29,9 @@ The dial is on the desks, the phone's remote, the patch bay and MIDI. At 0, whic
 | a dish of drops and bubbles, mean of the picture | 3.9% of white (the look's own still 3.2%) |
 | a closeup as the dial leaves 0 | 1 of 255; 13 before the rims' soft shoulder was kept off the lamp below |
 
+The look keeps its air bubbles, at 0.4 (the owner, 2026-12-27). `lookair` holds air to the looks made for it, and names two
+now: Fizz and this one.
+
 ## Found
 
 - **62-4b** (S, open): the back plate's rims take no side light, only the front one's do. The look has one plate, so it shows on
