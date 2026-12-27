@@ -38,6 +38,22 @@ light as a share of the liquid's beside it. The real dome (`25-bubbles-beside-re
 So the rims are no longer too dark: with the two dials they are lighter than the real one, and near its width from 7 mm up.
 The lightness of the rims came with the two dials, not with this change.
 
+**The film**, 2026-12-27, a MacBook Pro's own graphics, 768 grid, zoom 1, Lava Pop at the opening dials, the same 35 bubbles in both
+builds (b6d9f8d and dfaa27f). The colored point is gone and the wide bubbles' bright disc has no hard edge. Stand-out is
+the difference in L* between a bubble and the liquid beside it, one take each, the middle value over six moments:
+
+| bubble, mm wide | bubbles | before | now |
+|---|---|---|---|
+| under 0.8 | 10 | 6.1 | 6.9 |
+| 0.8 to 1.2 | 9 | 10.7 | 13.0 |
+| 1.2 to 2 | 7 | 19.7 | 19.7 |
+| 2 to 4 | 6 | 24.3 | 23.5 |
+| over 4 | 3 | 21.6 | 20.5 |
+
+So bubbles about a millimeter wide are louder, all nine of them: their middles are as dark as the traced lens has them, and on
+pink and pale dye they read as small soft dark dots. Everything over 2 mm is a little quieter. 60 frames a second in both; the
+pass that lands the light costs 0.09 ms more. Oil & Water does not visibly change.
+
 - New check `npm run bubbledyes`: bubbles over two dyes and a wide bubble's fall to its rim, against a trace that shares
   no code with the shader. Its controls put the old faults back together, and the lamp's and the dye's apart; each misses on all ten balls.
 - `bubblethrough` asked a 0.4 and a 0.6 mm ball to keep half their window's light at Glow 0.5. A real lens leaves 0.38 and
@@ -64,3 +80,7 @@ The lightness of the rims came with the two dials, not with this change.
 - **38h-16i**: the reason for a thinner layer was a rim twice too thick and four times too dark. At the opening dials it is
   neither from 7 mm up. Best left alone unless the owner still finds the small ones' rims thick.
 - **38h-16t**: the glare would lift a rim that already has 60 to 70% of the light beside it where the real one has 35%. Not needed for bubbles.
+
+## Notes
+- **38h-16i**, **38h-16t**: the rims this was to cure are no longer darker than the real dome's at zoom 1 (the table above), so
+  the advice is to leave the layer's thickness and the projector's glare as they are. Still the owner's call.
