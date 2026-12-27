@@ -459,12 +459,18 @@ export async function importShowKit(text: string): Promise<{ summary: string; mi
  * Downloads), and the outcome in words. `ok` is false when the file is short of
  * some of the song memory: the words then open with that, and whoever shows
  * them has to see that they are read, since a file short of its songs looks
- * like any other until it is opened on another machine (54n-2h).
+ * like any other until it is opened on another machine (54n-2h). A file that
+ * could not be made is said the same way and never thrown, so the desk and
+ * the phone cannot word it differently or forget to.
  */
 export async function backUpShow(app: string): Promise<{ text: string; ok: boolean }> {
-  const { text, name, summary, missed } = await exportShowKit(app);
-  downloadText(name, text);
-  return { text: `${missed ? `${missed}\n\n` : ''}${name}: ${summary}.`, ok: !missed };
+  try {
+    const { text, name, summary, missed } = await exportShowKit(app);
+    downloadText(name, text);
+    return { text: `${missed ? `${missed}\n\n` : ''}${name}: ${summary}.`, ok: !missed };
+  } catch (err) {
+    return { text: `The backup was not made: ${err instanceof Error ? err.message : String(err)}`, ok: false };
+  }
 }
 
 /**

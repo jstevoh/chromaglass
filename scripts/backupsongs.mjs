@@ -215,7 +215,7 @@ check('with the song maps alone refused, the songs are named and the file is not
 check('a second try has all five once the database answers, after a refusal, a silence and a dead connection, and says nothing went wrong',
   twice.every(([p, d]) => [p, d].every((x) => x.file && x.songs === 0 && tells(x.second.first) && x.second.songs === 5) && boasts(p.second.said) && !tells(p.second.said) && d.boxes.length === 1),
   twice.map((pair, i) => `${AGAIN[i]}: ${pair.map((x) => `${x.file ? x.songs : 'no file,'} songs, then ${x.second.songs}`).join('; ')}`).join('; '));
-check('a backup that could not be made is said on both', unmade.every((x) => !x.file && /no room/.test(x.said)) && unmade[1].boxes.length === 1, unmade.map((x) => quote(x.said)).join('; '));
+check('a backup that could not be made is said on both', unmade.every((x) => !x.file && /The backup was not made: no room/.test(x.said)) && unmade[1].boxes.length === 1, unmade.map((x) => quote(x.said)).join('; '));
 
 // ── What a fix could break ──
 check('with the songs refused the rest is still backed up', [...phone, ...desk].every((x) => x.looks === LOOKS), [...phone, ...desk].map((x) => `${x.looks} looks`).join(', '));

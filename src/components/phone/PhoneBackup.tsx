@@ -33,7 +33,7 @@ export function PhoneBackup() {
           type="button"
           className={btn}
           data-testid="phone-backup-export"
-          onClick={() => { void backUpShow(APP_VERSION).then(setSaid, err => setSaid({ text: `The backup was not made: ${err instanceof Error ? err.message : String(err)}`, ok: false })); }}
+          onClick={() => { void backUpShow(APP_VERSION).then(setSaid); }}
         >
           <Download size={16} /> Back up everything
         </button>
