@@ -64,11 +64,12 @@ export function play(cord, look, { drum = 'snare', strength = 1, drive = look.se
  * source, and those into the hands as `stepMusic.ts` tells them (PLAN 57-31).
  * `told` false is the hands before 57-31, which nobody told of the song. The
  * passage's own level is held at 1, so what is read is the song's shape and
- * not the loudness that Sound Drive already carries. Returns the song's truth,
+ * not the loudness that Sound Drive already carries. `opts` is what `arrange`
+ * takes, or a song already made, with `truth.downbeats` and `truth.bar`. Returns the song's truth,
  * what was heard, and each frame's air with the bar it fell in.
  */
 export function playSong(cords, look, opts, { told = true, view = null } = {}) {
-  const song = arrange(opts), ear = new SongEar(song.pcm, SR, HZ);
+  const song = opts.pcm ? opts : arrange(opts), ear = new SongEar(song.pcm, SR, HZ);
   const clock = new BeatClock(), grid = new BarGrid(), shape = new SongShape(), hits = new HitSource();
   const runs = cords.map(() => ({ hands: new AreaHands(), air: null }));
   const plate = plateArea(5), frames = [];

@@ -38,6 +38,7 @@ import { AirSong, Straw, AXIS_TURN, RIM_STEP, AIR_DROP, DRAUGHT_BARS } from '../
 import { SongEar } from '../src/lib/songTrack.ts';
 import { HitSource } from '../src/lib/hitSource.ts';
 import { arrange, SR } from './arrangement.mjs';
+import { playStyle } from './rhythmstyles.mjs';
 import { play, playSong, HZ, L, HITS, QUIET } from './puffplay.mjs';
 
 let failed = 0;
@@ -164,6 +165,18 @@ const place = (a) => Math.atan2(a.y - L / 2, a.x - L / 2), out = (a) => Math.hyp
   };
   const now = pairs(playSong([cord], look, BAND)), was = pairs(playSong([cord], look, BAND, { told: false }));
   check('two and four answer each other from straight across the dish', now.n >= 12 && now.across >= 0.85 * now.n && was.n >= 12 && was.across <= 0.2 * was.n, `${now.across} of ${now.n} bars, and ${was.across} of ${was.n} by hands that never heard the bar`);
+  // A song in three, played and heard (57-33's waltz): two and three stand a third of the dish apart, and no hand is told of three.
+  const three = playStyle('waltz', { bars: 60 }), ones = three.truth.beats.filter((_, i) => three.truth.beatInBar[i] === 0), bar = ones[1] - ones[0];
+  const thirds = (told) => {
+    const { frames } = playSong([cord], look, { pcm: three.pcm, truth: { downbeats: ones, bar } }, { told }), got = [];
+    for (let b = 16; b < 58; b++) {
+      const at = (q) => { const f = frames.find(x => x.bar >= b + q / 3 + 0.05); return f?.air[0] ? place(f.air[0]) : null; }, two = at(1), last = at(2);
+      if (two !== null && last !== null) got.push(Math.abs(turn(last - two)));
+    }
+    return { n: got.length, third: got.filter(a => Math.abs(a - 2 * Math.PI / 3) < 0.05).length };
+  };
+  const danced = thirds(true), deafened = thirds(false);
+  check('and in a waltz two and three stand a third of the dish apart', danced.n >= 30 && danced.third >= 0.85 * danced.n && deafened.n >= 30 && deafened.third <= 0.2 * deafened.n, `${danced.third} of ${danced.n} bars, and ${deafened.third} of ${deafened.n} by hands that never heard the bar`);
   check('and the pair turns when the bar does', now.of >= 8 && now.turned >= 0.85 * now.of, `${now.turned} of ${now.of} bars`);
 
   // The club song: a build with its roll, a drop, a breakdown. Three straws: the look's own, one of its own that a level holds open, and one patched by hand.
