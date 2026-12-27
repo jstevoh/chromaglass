@@ -16,6 +16,7 @@
  * leaves the sheet closed, as the lines did in place.
  */
 import { soapStretchLines } from './phoneSoapStretch.mjs';
+import { rockDepthLines } from './phoneRock.mjs';
 
 // Open the sheet's fold and say whether it opened. The fold starts shut on
 // every opening of the sheet (useState(false) in PhoneLookControls), so this
@@ -136,4 +137,5 @@ export async function lookControlsLines(page, tap, visible, check) {
 
   // The soap film's stretch, on the Sound sheet, while Roy (no film) is still on.
   await soapStretchLines(page, tap, visible, check);
+  await rockDepthLines(page, tap, visible, check);
 }

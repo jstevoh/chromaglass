@@ -40,6 +40,9 @@ there and shallow on the other side, and by Beer's law the colour deepens and pa
   own weight, a colour a little heavier than its water in the look's recipe, so that it runs downhill (ROCK_FALL).
 - **57-30l** (S, new): a tilted top glass is also a thin prism and shifts the image by a hair (under a tenth of a
   millimetre at a lean of 0.5 on a 2 mm film). Not drawn.
+- `npm run steadycam` is red on main since 57-30 (PR 2540): its list of looks that may turn the frame on (`OPT_IN`,
+  line 195) names Bass Drop only, and Red Cabbage joined it. The list should be `FRAME_MOVING_LOOKS`, which
+  `framesway` holds to four; a change to what a check allows is the owner's to say, so it is not made here.
 
 ## Notes
 - **57-32**: the rock and the air together can start; both are in.
