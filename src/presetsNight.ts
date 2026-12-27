@@ -267,7 +267,7 @@ const breath = (depth: number, release: number, size: number): SceneMapping => (
  * The song itself has no cord here: it feeds the fire
  * (engine/frame/firelight.ts), which has its own two seconds of memory.
  *
- * Edge Light. The same soft breath on the snare and lift on the kick; the
+ * Edge Light. The same soft breath and turn on the snare and lift on the kick; the
  * kick's bubbles are the air cord every look carries. The drums' light has no
  * cord, as the fire has none: the torches hear the drums themselves
  * (engine/frame/edgelight.ts), with Sound Drive over them.
@@ -288,6 +288,7 @@ const NIGHT_HANDS: Record<string, readonly SceneMapping[]> = {
   'edge-light': [
     breath(0.3, 0.3, 0.5),
     { source: 'hits', feature: 'kickHit', setting: 'buoyancy', depth: 0.25 },
+    { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.25 },
   ],
 };
 

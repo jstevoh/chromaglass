@@ -147,14 +147,19 @@ fn edgeLiquid(uv: vec2f, theta: f32) -> vec3f {
   slopes bend in; through the dish's transmission. The dial crosses from one to
   the other to 1 and is more light past it. Held to white by the brightest
   channel on a soft shoulder, as the fires are, so a bright rim keeps its hue.
+  The shoulder is the side light's alone, in the room the lamp below leaves:
+  over both, it took clear water under that lamp from white to 242 at the
+  dial's first hair, the whole picture 13 of 255 darker in one step.
 */
 fn edgeLightOver(c: vec3f, liquid: vec3f, through: vec3f) -> vec3f {
   let clear = lightOf(clamp(through, vec3f(0.0), vec3f(1.0)));
   var side = mix(liquid * clear, edgeBead.rgb * clear, edgeBead.a);
   side = mix(side, edgeAir.rgb, edgeAir.a);
-  let lit = soapDecode(clamp(c, vec3f(0.0), vec3f(1.0))) * (1.0 - min(U.edgeLamp, 1.0)) + side * U.edgeLamp;
-  let top = max(lit.r, max(lit.g, lit.b));
+  let below = soapDecode(clamp(c, vec3f(0.0), vec3f(1.0))) * (1.0 - min(U.edgeLamp, 1.0));
+  side *= U.edgeLamp;
+  let room = max(1.0 - max(below.r, max(below.g, below.b)), 1e-4);
+  let top = max(side.r, max(side.g, side.b)) / room;
   let held = select(top, 0.7 + 0.3 * (1.0 - exp(-(top - 0.7) / 0.3)), top > 0.7);
-  return soapEncode(lit * (held / max(top, 1e-5)));
+  return soapEncode(below + side * (held / max(top, 1e-5)));
 }
 `;

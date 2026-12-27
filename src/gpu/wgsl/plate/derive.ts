@@ -7,7 +7,7 @@
 import { SURFACE_PATH_WGSL } from '../caustic';
 import { CALC_OPL_WGSL, VIEW_PROPS_WGSL } from '../plateView';
 import { DYE_INDEX_WGSL } from '../dyeIndex';
-import { RELIEF_GAIN } from '../plateTransmit';
+import { EDGE_TAKES, RELIEF_GAIN } from '../plateTransmit';
 import { DECODE, HEAD, SAMPLING, VERT } from './shared';
 import { DISH_GAP_METRES, DISH_GAP_RANGE, DISH_REST_GAP } from '../../../lib/turntable';
 
@@ -122,8 +122,8 @@ fn deriveTexel(in: VsOut) -> vec4f {
   // camLap (PLAN 18e-7; plateTransmit.ts says why). Under Dark Field (with no
   // physical camera height competing for .z) it falls through to the same
   // optical-path stencil the projector uses, keeping camPath in .w (PLAN 47b-5).
-  // Edge Lamps needs that slope too, and which way it runs, so it keeps the whole path in .w as
-  // the projector's view does (plateEdgeLight.ts, PLAN 62-4).
+  // Edge Lamps needs that slope too, and which way it runs, so .w comes over to the whole path
+  // over the dial's first tenth (EDGE_TAKES, plateTransmit.ts, PLAN 62-4).
   var camPath = 0.0;
   let cameraDark = isCamera && (U.darkField > 0.001 || U.edgeLamp > 0.001) && U.cameraOn <= 1;
   if (isCamera) {
@@ -249,7 +249,9 @@ fn deriveTexel(in: VsOut) -> vec4f {
   let more = select(0.0, ${RELIEF_GAIN.toFixed(1)} * U.glossiness, U.glossiness >= 0.005);
   let oplGrad = length((go + more * gd) * (3.0 / m2) * dyeHere);
 
-  let outW = select(select(surfacePath(oC, vC, in.uv) - N_CLEAR, oC, useLayer), camPath, isCamera && U.edgeLamp <= 0.001);
+  let wholeW = select(surfacePath(oC, vC, in.uv) - N_CLEAR, oC, useLayer);
+  var outW = select(wholeW, camPath, isCamera);
+  if (U.edgeLamp > 0.001) { outW = mix(outW, wholeW, ${EDGE_TAKES}); }
   return vec4f(g, oplGrad, outW);
 }
 `;

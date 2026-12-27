@@ -195,8 +195,7 @@ const BEFORE = {
         // The blocks, by their own indent to the brace that closes them, and the one-line one.
         .replace(/^([ \t]*)if \(U\.edgeLamp > 0\.001[^\n]*\{\n(?:(?!\1\}\n)[^\n]*\n)*\1\}\n/gm, () => { cut++; return ''; })
         .replace(/^[ \t]*if \(U\.edgeLamp > 0\.001\) \{.*\}[ \t]*\n/gm, () => { cut++; return ''; })
-        .replaceAll(' || U.edgeLamp > 0.001', () => { cut++; return ''; })
-        .replaceAll(' && U.edgeLamp <= 0.001', () => { cut++; return ''; });
+        .replaceAll(' || U.edgeLamp > 0.001', () => { cut++; return ''; });
       if (/U\.edgeLamp/.test(out)) throw new Error(`edgelight: the control left a line of it in ${a.path}`);
       return { contents: out, loader: 'ts' };
     });
@@ -208,7 +207,8 @@ const one = (x, y) => ({ at: [x, y, L.LAMP_UP, ...new Array(17).fill(0)], light:
 const LAID = [[0.32, 0.6, 0.022], [0.44, 0.36, 0.016], [0.6, 0.62, 0.026], [0.68, 0.45, 0.014], [0.5, 0.52, 0.012], [0.37, 0.45, 0.018]];
 const swing = (() => {
   const e = L.edgeLamp(), rims = LAID.map(([x, y, r]) => ({ x: x * SIZE, y: y * SIZE, r: r * SIZE })), frames = [];
-  const keep = () => frames.push({ at: [...e.at], light: [...e.light] });
+  // The lamps' own slow walk is left out: over half a second it brightens every rim a little, and the reading is of the torch.
+  const T = 4 * 3, keep = () => frames.push({ at: [...(frames[0] ?? e).at.slice(0, T), ...e.at.slice(T)], light: [...(frames[0] ?? e).light.slice(0, T), ...e.light.slice(T)] });
   L.stepEdge(e, 1 / 30, null, SIZE); keep();
   L.swingTorch(e, 0, 1, rims, [], SIZE); const n = rims.indexOf(e.on[0]);
   for (let i = 0; i < 15; i++) { L.stepEdge(e, 1 / 30, null, SIZE); keep(); }
@@ -218,6 +218,7 @@ const scene = async ({ SIZE, right, left, LAID, frames, full }) => {
   const PX = 480, cam = { zoom: 1, macroAmount: 0, cx: 0.5, cy: 0.5, bubbles: LAID.length }, base = { lampGround: 1, oilBodies: 1 };
   const hash = (p) => { let h = 2166136261; for (let i = 0; i < p.length; i++) h = Math.imul(h ^ p[i], 16777619) >>> 0; return h; };
   const shot = async (set, c = {}) => new Uint8ClampedArray(await lab.render(PX, { ...base, ...set }, { ...cam, ...c }));
+  const mean = (p) => { let m = 0; for (let i = 0; i < p.length; i += 4) m += 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2]; return m / (255 * PX * PX); };
   await lab.create(SIZE);
   const oil = [0.5, 0.45, 0.07], dye = [0.36, 0.7];
   lab.solver().addMix(oil[0], oil[1], oil[2], { oil: 1 });
@@ -255,8 +256,7 @@ const scene = async ({ SIZE, right, left, LAID, frames, full }) => {
   const means = [], arcs = []; let rest = null;
   for (const f of frames) {
     const p = await shot({ edgeLamp: 1 }, { edges: f });
-    let m = 0; for (let i = 0; i < p.length; i += 4) m += 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2];
-    means.push(m / (255 * PX * PX));
+    means.push(mean(p));
     if (!rest) { rest = p; continue; }
     // Where this frame is brighter than the lamps alone: the middle of it, weighed by how much, and how much of it is off the bubble the torch is on.
     let sx = 0, sy = 0, s = 0; const near = new Float64Array(LAID.length + 1);
@@ -268,7 +268,15 @@ const scene = async ({ SIZE, right, left, LAID, frames, full }) => {
     }
     arcs.push({ x: sx / Math.max(s, 1e-9), y: sy / Math.max(s, 1e-9), s, near: [...near] });
   }
-  return { hashes, jump, R, L: Lf, means, arcs };
+  // The dish as the look fills it, for how dark the room is: nine drops and twenty-six bubbles, laid by a fixed draw.
+  let q = 7; const any = () => (q = q * 16807 % 2147483647) / 2147483647;
+  await lab.create(SIZE);
+  for (let i = 0; i < 9; i++) lab.solver().addMix(0.25 + 0.5 * any(), 0.25 + 0.5 * any(), 0.02 + 0.045 * any(), { oil: 1 });
+  lab.flush(); await lab.step(8, { oilTension: 0.9 });
+  const many = []; for (let i = 0; i < 26; i++) many.push(0.2 + 0.6 * any(), 0.2 + 0.6 * any(), 0.004 + 0.02 * any() ** 2, 1);
+  lab.solver().setBubbles(new Float32Array(many), 26, new Float32Array(26 * 4)); lab.flush(); await lab.step(1, { oilTension: 0.9 });
+  const party = mean(await shot({ edgeLamp: 1 }, { bubbles: 26, edges: frames[0] }));
+  return { hashes, jump, R, L: Lf, means, arcs, party };
 };
 const run = async (opts, full) => { const { page, close } = await openLab(opts); try { return await page.evaluate(scene, { SIZE, right: one(1.12, 0.5), left: one(-0.12, 0.5), LAID, frames: swing.frames, full }); } finally { await close(); } };
 const [out, before] = await Promise.all([run({}, true), run({ plugins: [BEFORE], tag: 'before-edgelight' }, false)]);
@@ -280,7 +288,7 @@ const n0 = (v) => v.toFixed(0), pair = (p) => `right ${n0(p[0])}, left ${n0(p[1]
 check('level water and the level middle of a drop are exactly black', [out.R, out.L].every((r) => r.water === 0 && r.middle === 0), `water ${out.R.water} and ${out.L.water}, the drop's middle ${out.R.middle} and ${out.L.middle} of 255`);
 check('oil shines on the side away from the lamp', out.R.oil[1] > 40 && out.R.oil[1] > 8 * out.R.oil[0] && out.L.oil[0] > 40 && out.L.oil[0] > 8 * out.L.oil[1], `of 255, lamp at the right: ${pair(out.R.oil)}; at the left: ${pair(out.L.oil)}`);
 check('and air on the side facing it', out.R.air[0] > 40 && out.R.air[0] > 4 * out.R.air[1] && out.L.air[1] > 40 && out.L.air[1] > 4 * out.L.air[0], `of 255, lamp at the right: ${pair(out.R.air)}; at the left: ${pair(out.L.air)}`);
-check('a dish of drops and bubbles is nearly black', out.means[0] > 0.03 && out.means[0] < 0.10, `mean ${(100 * out.means[0]).toFixed(1)}% of white`);
+check('a dish of drops and bubbles is nearly black', out.party > 0.03 && out.party < 0.10, `mean ${(100 * out.party).toFixed(1)}% of white with nine drops and twenty-six bubbles, ${(100 * out.means[0]).toFixed(1)}% with five and six`);
 {
   let most = 0; for (let i = 1; i < out.means.length; i++) most = Math.max(most, Math.abs(out.means[i] - out.means[i - 1]));
   check('a drum moves the whole picture by under 2% of white in a thirtieth of a second', most < 0.02, `at most ${(100 * most).toFixed(2)}%`);

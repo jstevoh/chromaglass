@@ -17,6 +17,9 @@ import { MOIRE_WGSL } from './plateMoire';
  */
 export const RELIEF_GAIN = 3;
 
+/** How much of a closeup's spare channel Edge Lamps has: edgeTakes, below, for the derive pass too. */
+export const EDGE_TAKES = 'smoothstep(0.0, 0.1, U.edgeLamp)';
+
 export const TRANSMIT_WGSL = /* wgsl */ `
 /*
   Glossiness, as the relief of the dye's surface (PLAN 38h). It was a lamp
@@ -134,6 +137,16 @@ fn defocusShadow(t: texture_2d<f32>, uv: vec2f, wall: f32) -> f32 {
   between two dyes still reads nothing (npm run camrelief).
 */
 const CAMERA_DISC: f32 = 2.0;
+/*
+  Edge Lamps in a closeup (PLAN 62-4). Its rims need which way the whole path
+  climbs, and the closeup's one spare channel holds the dye's path alone, for
+  camLap, which over the whole path draws every cell as a stair (above). So the
+  channel is handed over across the dial's first tenth, and camLap, whose lines
+  are the bench lamp's light brought together by the dye, bows out as it goes.
+  A shortcut: that lamp is still at nine tenths there, and its lines should
+  fade with it. A second channel would keep both (PLAN 62-4e).
+*/
+fn edgeTakes() -> f32 { return ${EDGE_TAKES}; }
 fn camAir(a: texture_2d<f32>, uv: vec2f) -> f32 { return smoothstep(0.02, 0.3, textureSampleLevel(a, samp, uv, 0.0).r); }
 fn camLap(t: texture_2d<f32>, air: texture_2d<f32>, uv: vec2f, dz: f32) -> f32 {
   let c = tex2(t, uv).w;
@@ -168,7 +181,7 @@ fn camLap(t: texture_2d<f32>, air: texture_2d<f32>, uv: vec2f, dz: f32) -> f32 {
     inner += i;
   }
   let lap = (outer / f32(nOuter) - inner / f32(nInner)) * 4.0 / (R * R * (8.0 / 9.0)) * 50.0 * e * e;
-  return lap / c * (1.0 - near);
+  return lap / c * (1.0 - near) * (1.0 - edgeTakes());
 }
 
 /*

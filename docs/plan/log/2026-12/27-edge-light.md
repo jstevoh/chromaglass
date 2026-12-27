@@ -24,7 +24,8 @@ The dial is on the desks, the phone's remote, the patch bay and MIDI. At 0, whic
 | a lamp's walk in ten seconds, quiet and loud | 80 and 173 degrees (the bass's) |
 | a loud song, the most the rims' light moves in a thirtieth of a second | 3.5% of itself, 0.35% of white |
 | a drum | the wall it passes brightens by 79% of white, the other rims by 6% |
-| a dish of drops and bubbles, mean of the picture | 6.0% of white at full lamps, 4.3% as shipped |
+| a dish of drops and bubbles, mean of the picture | 3.9% of white (the look's own still 3.2%) |
+| a closeup as the dial leaves 0 | 1 of 255; 13 before the rims' soft shoulder was kept off the lamp below |
 
 ## Found
 
@@ -34,6 +35,8 @@ The dial is on the desks, the phone's remote, the patch bay and MIDI. At 0, whic
   because that camera keeps a height where the side lamps read a slope.
 - **62-4d** (S, open, shortcut): a lamp is one disc seen from each place, with no shadow of one drop on the next. Real side
   light is blocked by a tall drop, so a crowd of drops should be darker on its far side.
+- **62-4e** (S, open, shortcut): in a closeup the bench lamp's own bright lines (`camLap`) leave over the first tenth of Edge
+  Lamps, where they should fade with that lamp, because the derive pass has one spare channel for two readings.
 
 ## Notes
 
