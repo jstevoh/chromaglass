@@ -322,6 +322,19 @@
       ]
     },
     {
+      "name": "A hand that rolls the clock glass moves the liquid for good",
+      "shard": "logic",
+      "run": "npm run glassroll",
+      "why": [
+        "PLAN 38w-36: Lava Pop's kick pressed the whole glass straight down and up,",
+        "which in a film with no inertia undoes itself and reads as a zoom. The app's",
+        "own glass in a flow model of its own: straight, the liquid goes back where it",
+        "was; rolled (Glass Roll), its own motion is three times that or more and under",
+        "two fifths of what moves is the whole picture; at 0 the press is the old one",
+        "bit for bit, and the glass comes all the way up when the kicks stop."
+      ]
+    },
+    {
       "name": "The kick's palm comes down over three frames, not one",
       "shard": "logic",
       "run": "npm run kickpalm",
@@ -331,6 +344,18 @@
         "drives in one 60 fps frame. Every built-in look's gated palm, played on its own",
         "drum: no frame may carry more than half of either, down or up, it is down in",
         "0.05 s, and a look saved before the fix opens with the slower stroke."
+      ]
+    },
+    {
+      "name": "The needle draws one thread a drum, and Dye Fade keeps time",
+      "shard": "logic",
+      "run": "npm run needle",
+      "why": [
+        "PLAN 62-1: Glow Ink's needle cords on the real hands. One stroke a hit, over in",
+        "0.42 s, none in silence, on the other drum or with Sound Drive at nothing; the",
+        "same thread cell by cell at 30, 60 and 120 steps a second, a point at both ends,",
+        "shorter and thinner for a softer drum, sixteen of them pushing the liquid no one",
+        "way. Dye Fade at 0 is exactly 1, and bleaches by the second and not the frame."
       ]
     },
     {
@@ -3858,6 +3883,72 @@
       ]
     },
     {
+      "name": "A clock that runs slow is in the numbers the look guard compares",
+      "shard": "logic",
+      "run": "npm run digestclocks -- --owed=moire,cut,motor,wander,shutters,lamps,rack,beat,flow",
+      "why": [
+        "PLAN 46-0c-g: the frame's real hand-off (src/engine/frame/present.ts) run for ten frames with no",
+        "GPU, then again with one of the stage's clocks three percent slow, and the app's look guard asked",
+        "whether the two are the same. Owed until the frame digest carries each: the moiré, the cut gels,",
+        "the lumia, the show's own seconds, the shutters, the lamps, the focus dissolve, the beat and the",
+        "closeup's slide. Held today: every slow clock reaches the renderer, the gel wheel is caught, and",
+        "the same run, or one a rounding apart, passes."
+      ]
+    },
+    {
+      "name": "The closeup's glitter closes with the aperture the dye uses",
+      "shard": "logic",
+      "run": "npm run onelens -- --owed=specks",
+      "why": [
+        "PLAN 38q-2g: the glitter in the closeup is lit through one stop of the lens and the dye through",
+        "another. The plate's real uniforms filled with no GPU, and the stop the glitter is given set beside",
+        "the stop the dye's own blur was made from. Owed until they are one number. Held today: with the",
+        "closeup lens off, and with no lens at all, the glitter keeps the stop it has now."
+      ]
+    },
+    {
+      "name": "The closeup's grain, lacing and cells go out of focus with the dye",
+      "shard": "lab11",
+      "run": "npm run closeupdetail -- --owed=grain,lacing,cells",
+      "minutes": 1.2,
+      "timeout": 8,
+      "why": [
+        "PLAN 38q-2e: the fine detail of the closeup is drawn after the lens has blurred the dye, so it stays",
+        "pin sharp on a plate that is out of focus. Each detail alone, on the back plate and on the front",
+        "layer a millimetre off focus, against the same picture put through the lens's own disc. Owed until",
+        "the detail is inside the disc. Held today: the detail is there to be blurred, does not move while it",
+        "is on the focal plane, and fading it out instead of blurring it would not pass."
+      ]
+    },
+    {
+      "name": "A film on the pool slows its levelling to the lowered tension's rate",
+      "shard": "lab14",
+      "run": "npm run filmlevel -- --owed=film,soap",
+      "minutes": 0.5,
+      "timeout": 8,
+      "why": [
+        "PLAN 47g-12: surface tension helps flatten a shallow pool, and soap or a spread film lowers it, but",
+        "the pool levels at clean water's rate everywhere. Ripples half under a film and half on clean water,",
+        "each half against the rate worked out from its own tension and the liquid's weight. Owed until the",
+        "levelling reads the tension left at each place. Held today: the clean half, and a long ripple under",
+        "the film, which weight flattens and tension hardly touches, so slowing everything would not pass."
+      ]
+    },
+    {
+      "name": "A pour on a shallow pool adds its own liquid and stands on it",
+      "shard": "lab17",
+      "run": "npm run pourheap -- --owed=volume,heap",
+      "minutes": 0.8,
+      "timeout": 8,
+      "why": [
+        "PLAN 47g-17: with Pool Depth up, a pour of milk or glycerine lays its film and its colour and no",
+        "liquid, so the pool is as deep after it as before. The volume poured against the pool's gain, and a",
+        "deep drop still standing two seconds on with the film thinned ahead of it. Owed until a pour brings",
+        "its volume. Held today: Pool Depth 0 makes no pool, and the same drop laid by hand makes the shape",
+        "only when the film reaches past the drop's edge."
+      ]
+    },
+    {
       "name": "The look kept, against the pull request's base",
       "shard": "lab5",
       "home": "pull request",
@@ -4376,6 +4467,20 @@
         "stroked again and again tires, while a short recharge and a rest give the second",
         "stroke back its first's light; off makes no glow; the plate draws it blue in the",
         "band and nowhere else. On the lab's software WebGPU; lab4 held three checks."
+      ]
+    },
+    {
+      "name": "Dyes glow under the black light as measured dyes do",
+      "shard": "lab37",
+      "run": "npm run uvlamp",
+      "minutes": 4,
+      "timeout": 12,
+      "why": [
+        "PLAN 62-1 (gpu/wgsl/plateBlackLight.ts, lib/blackLight.ts): the six bands worked out",
+        "again from the measured spectra, and within a tenth of the full sum over 400 layers.",
+        "Then the real shaders: UV Lamp 0 is the plate to the byte against a control build with",
+        "none of it, and four pools under it glow what the law says for the absorbance read off",
+        "the same pools in white light; clear water and grey stay black."
       ]
     },
     {
@@ -6044,6 +6149,17 @@
         "on the desk, a knob on a controller and a slider on the app's phone layout moved",
         "to a place the glide has yet to pass. While both are owed it opens no browser;",
         "built, it is about 55 s. The show server's half is `hand` in `npm run devicelink`."
+      ]
+    },
+    {
+      "name": "A maker's name, an id and a version are there the next time something is saved",
+      "shard": "browser2",
+      "run": "npm run makermemory -- --owed=remember,version,phone",
+      "why": [
+        "PLAN 61b-10 (scripts/makermemory.mjs, docs/link.md \"What the app remembers of a maker\"), written before",
+        "the app does it: a look, a sequence, a set, a liquid and a song show saved to a file",
+        "on the desk and on the phone layout, read back, changed and saved again. While all",
+        "three are owed it opens no browser; built, it is about 22 s after the build."
       ]
     },
     {
@@ -10093,6 +10209,20 @@
       ]
     },
     {
+      "name": "A phone's tile and fader reach the plate at their own moment",
+      "shard": "browser3",
+      "run": "node scripts/phonepatch.mjs --owed=mixed,batch",
+      "timeout": 5,
+      "why": [
+        "PLAN 54i-2d-mixed, 54i-2d-batch: the desk's real useRemote in Chromium, handed patches as a",
+        "phone sends them. Owed until built: a tile (numbers and a toggle or pick together) lands",
+        "whole at its touch plus Input Delay (mixed), and with no Input Delay a fader is on the plate",
+        "within 12 ms of its message, not at the end of the 50 ms batch (batch). Held today: a fader",
+        "alone rides to its touch plus Input Delay, a patch lands once and never half laid, and React",
+        "is not told of every message of a drag."
+      ]
+    },
+    {
       "name": "A phone fader is stamped when it is touched",
       "shard": "browser3",
       "run": "node scripts/fadertouch.mjs --owed=first,drag",
@@ -10563,6 +10693,21 @@
       ]
     },
     {
+      "name": "A bubble's film counts a thin thread of dye beside it by its width, not by luck",
+      "shard": "lab53",
+      "run": "npm run bubblering",
+      "minutes": 3,
+      "timeout": 12,
+      "why": [
+        "PLAN 38h-16cf (scripts/bubblering.mjs). The film a wide bubble leaves took its color from twelve",
+        "points round the bubble, so a thread of dye or a clear gap 1.5 mm wide was missed by all of them",
+        "or counted five times over: up to 0.54 of natural-log density off. The plate now walks the whole",
+        "ring once a bubble. Bubbles of 10 and 5 mm with a thread or a gap beside them, at angles across the",
+        "space between two of the old points: the film must be what Poisson's integral of the ring in the",
+        "same picture asks, near it, in the middle and across from it (bar 0.03). About 90 s on SwiftShader, 200 s beside two others."
+      ]
+    },
+    {
       "name": "The back plate's dye shows through a bubble in the front one",
       "shard": "lab52",
       "run": "npm run bubbleback",
@@ -10674,6 +10819,19 @@
         "bare dye changes over the same stretch (at most 1.7), where the old line, drawn again here, changes",
         "24 to 62. No line lands past the last one that Snell's law lets out of the dish, and the window",
         "inside it is the same to the byte. About 2 minutes on SwiftShader."
+      ]
+    },
+    {
+      "name": "A bubble's rim wears the liquid touching it, not the next color along",
+      "shard": "lab53",
+      "run": "npm run bubblerimdye -- --owed=near",
+      "minutes": 1.6,
+      "timeout": 12,
+      "why": [
+        "PLAN 38h-16cm (scripts/bubblerimdye.mjs). The plate reads a rim's liquid three texels past it",
+        "at any size, 3.1 mm on the 192 grid, so a bubble with another color starting a millimeter away",
+        "is rimmed wholly in that one. Two lines are owed; a bubble with the edge through its middle,",
+        "which has to rim each side in its own, is held. About 95 s on SwiftShader."
       ]
     },
     {

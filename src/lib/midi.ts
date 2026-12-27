@@ -618,6 +618,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'kickBloom',       label: 'Kick Bloom',       min: 0, max: 4, curve: 1.5, wanderSpan: 1.5 },
   { key: 'melodyWalk',      label: 'Melody Walk',      min: 0, max: 2, wanderSpan: 1 },
   { key: 'beatSqueeze',     label: 'Beat Squeeze',     min: 0, max: 1 },
+  { key: 'glassRoll',       label: 'Glass Roll',       min: 0, max: 1 },
   // A knob: a verse wants every kick, a chorus the one.
   { key: 'beatAccent',      label: 'Accent the One',   min: 0, max: 1 },
   { key: 'fingering',       label: 'Fingering',        min: 0, max: 1 },
@@ -819,6 +820,8 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   // from crossed to parallel swings every colour to its complement), and how hard the
   // liquid's stretch turns the light.
   { key: 'darkField',       label: 'Dark Field',       min: 0, max: 1 },
+  { key: 'uvLamp',          label: 'UV Lamp',          min: 0, max: 3 },
+  { key: 'uvFade',          label: 'Dye Fade',         min: 0, max: 1 },
   { key: 'foamOptics',      label: 'Foam Optics',      min: 0, max: 1 },
   { key: 'foamBorder',      label: 'Foam Border',      min: 0, max: 1 },
   { key: 'rheinberg',       label: 'Ring Colour',      min: 0, max: 1 },

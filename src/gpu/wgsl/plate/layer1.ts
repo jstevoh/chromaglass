@@ -51,6 +51,7 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
       more1 *= grain;
       lampGrain1 = grain;
     }
+    if (U.uvLamp > 0.001) { uvBehind = throughScaled(through1, dish1.x * lampGrain1 * U.mixLevel.z); }   // the back dish's inks (plateBlackLight.ts)
 
     if (darkBlend) { fluid1.a *= 0.6; }
 

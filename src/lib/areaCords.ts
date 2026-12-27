@@ -94,6 +94,7 @@ import { discHeat, discDye, type Disc } from './areaDisc.ts';
 import { puffAt, type PlateView, type Puff } from './areaBreath.ts';
 import { AirSong, Straw } from './airSong.ts';
 import { stoneAt, STONE_FLOW, STONE_HIT, STONE_STEP } from './airStone.ts';
+import { layThread, newNeedle, strike, strokeOn, threadCells, walkOn, NEEDLE_DRAG, type Needle } from './needleStroke.ts';
 import { BLOW_STRENGTH } from './handCarry.ts';
 
 /*
@@ -119,6 +120,7 @@ export const AREA_TARGETS: readonly { key: AreaTarget; label: string; plate: str
   { key: 'areaBlow', label: 'Blow here', plate: 'Blow', hint: 'a puff of air blown across the liquid through a straw' },
   { key: 'areaAir', label: 'Air here', plate: 'Air', hint: 'bubbles released into the liquid on a hit' },
   { key: 'areaStone', label: 'Air stone here', plate: 'Air stone', hint: 'a stream of small bubbles from one place, that go back into the liquid' },
+  { key: 'areaNeedle', label: 'Needle here', plate: 'Needle', hint: 'a needle dipped in dye and drawn across, leaving a thread' },
 ];
 const AREA_TARGET_KEYS: ReadonlySet<string> = new Set(AREA_TARGETS.map(t => t.key));
 export const isAreaTarget = (s: unknown): s is AreaTarget => typeof s === 'string' && AREA_TARGET_KEYS.has(s);
@@ -542,6 +544,8 @@ interface CordState {
   landed: number | null;
   /** A Blow cord's straw (57-31), made when it first blows. */
   straw: Straw | null;
+  /** The needle this hand draws (62-1), made on its first stroke. */
+  needle: Needle | null;
 }
 /*
   Music role cords are keyed by their role, act, area and liquid rather than
@@ -740,7 +744,7 @@ export class AreaHands {
         const index = onPlate ? PLATE_INDEX : m.area!;
         let s = this.state.get(k);
         if (!s) {
-          s = { key: k, seenGen: gen, gate: new CordGate(), band: new BandRange(), bandTo: null, angle: 0, dir: 1, held: null, landed: null, phase: phaseOf(k), heard: 0.5, straw: null };
+          s = { key: k, seenGen: gen, gate: new CordGate(), band: new BandRange(), bandTo: null, angle: 0, dir: 1, held: null, landed: null, phase: phaseOf(k), heard: 0.5, straw: null, needle: null };
           this.state.set(k, s);
           this.entries.push(s);
         } else {
@@ -784,7 +788,7 @@ export class AreaHands {
             and cut Classic's kick-bubble share from ~45% to 18%.
           */
           hit = opened
-            ? (m.setting === 'areaAir' ? Math.abs(depth) * g : m.setting === 'areaPour' || m.setting === 'areaStone' ? Math.abs(depth) * Math.max(0, reading ?? 0) * g : 0)
+            ? (m.setting === 'areaAir' ? Math.abs(depth) * g : m.setting === 'areaPour' || m.setting === 'areaStone' || m.setting === 'areaNeedle' ? Math.abs(depth) * Math.max(0, reading ?? 0) * g : 0)
             : 0;
           /*
             Hats come faster than a gate lets go. A hit falls away over a
@@ -1219,6 +1223,30 @@ export class AreaHands {
         if (!(gas > 0)) continue;
         stoneAt(this.stonePut, area.x * size, area.y * size, R, st.phase);
         sink.stone(this.stonePut.x, this.stonePut.y, gas);
+      } else if (a.target === 'areaNeedle') {
+        /*
+          One stroke a hit, its colour the bottle it was dipped in (the next in
+          turn, or the Bottle cord's), with the dish's room at the hit; with no
+          gate a needle held down and walked round (lib/needleStroke.ts). A dish
+          already full of dye is still drawn through: the needle is dry then,
+          and moves the liquid all the same. The stroke bends, so its thread is
+          laid in pieces of a 120th of a second: at thirty steps a second whole
+          steps left it a row of straight chords, 22% of its dye in other cells.
+        */
+        if (!st) continue;
+        const nd = st.needle ??= newNeedle(), h = a.hit ?? a.drop;
+        if (isGated && h > 0) strike(nd, st.gate.fires, 2 * h, cx, cy, R);
+        const n = areaFamily(area).length;
+        let b = this.picked(a.index, area) ?? (isGated ? Math.max(0, st.gate.fires - 1) % n : Math.floor(this.t / PLATE_BOTTLE_WALK_S) % n);
+        if (isGated) { if (h > 0 || st.held === null) st.held = b; else b = st.held; }
+        const rgb = colour(area, this.bottleFor(a, b)), fromX = nd.x, fromY = nd.y, bits = Math.max(1, Math.ceil(dt * 120 - 1e-6));
+        let moved = false;
+        for (let q = 0; q < bits; q++) {
+          if (!(isGated ? strokeOn(nd, dt / bits, cx, cy, R) : walkOn(nd, a.amount, dt / bits, st.phase, cx, cy, R))) continue;
+          moved = true;
+          layThread(sink, nd, R, size, isGated ? hit : held, rgb);
+        }
+        if (moved) sink.paddle(nd.x, nd.y, NEEDLE_DRAG * threadCells(R), nd.x - fromX, nd.y - fromY);
       }
     }
     for (let k = 0; k < spots; k++) {

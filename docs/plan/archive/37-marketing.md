@@ -173,3 +173,30 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   domains, so the owner is asked first.
   - 2026-12-24, #2332: the line of about 350 KB through the Swift app's pipe to the helper has never been   read on a Mac. The helper's side is Node's readline, which has no line limit; the cloud's check   writes straight to the helper's stdin.
   - 2026-12-25, #2332: its mark on its road is now held by `npm run metalpage`.
+- **37x-12a. The pad as the shear-thinning gum it stands for.** — **Shipped** 2026-12-25, #2312 (`docs/plan/log/2026-12/25-37x-12a-pad-thins.md`). *(M.)* A gum-thickened
+  ink (xanthan, guar) is thick at rest and thins where it is sheared (a power law,
+  n about 0.3): the pad is a Newtonian liquid twenty times the plate's. Made shear-thinning
+  in hsPrep (the species field's spare channel as the power), the look's flow would
+  still go round a logo at rest and the rods' shear would thin it where they pass. Needs
+  a solver change and the Mac's checks.
+  - 2026-12-25, #2312: frame cost on Metal with a pad down and a before/after reveal film are left for `docs/plan/needs/37x-12a-padthin-mac.md`. In `padthin`, lines a–d pass `inertia: 0, dimmer: 0` because `carryMomentum` shifts `vel` before `hsPrev` snapshots `u0` (giving `2.96e-3` / `7.35e-3` discrepancy near stagnation points) and `decayDye`'s stochastic `heatRound` introduces `1.97e-6` K in `vel.z` where dye drifts onto non-pad edge cells; line e runs with both defaults on. `inktitle --thin --part=flow` still passes (`0.727` at 2.5 s and `0.701` at 3 s vs `0.820` / `0.806` on `main` `0f0780240`) because the lively flow slightly thins the pad edges before the rinse starts.
+- **37x-12e-c** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-13-native-6c-4-stills-and-logo-on-metal.md`). (S, gap): the logo as a watermark, a poured still and the poured words' logo
+  still do not reach the helper: a mark held as pixels has nothing to draw. The watermark could
+  be uploaded from the same pixels with `writeTexture`. Poured words probably cannot be drawn
+  there at all (no canvas for the type); not read.
+
+- **37x-12e-e** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-37x-12e-e-setundo.md`). (S, gap): the assistant's Undo of an imported set list puts the set back and
+  leaves the room's Logo keep where the import set it.
+  Reproduced 12-26. The Undo is `restore` in `src/app/editNow.ts`; the door it writes through
+  (`useSetActions.ts`) can set the switch and cannot yet read it. What the performer moved since,
+  the dimmer say, stays theirs. Check: `npm run setundo` (`--owed=undo,steps,quick`).
+  - 2026-12-26, #2467: fixed in `src/app/editNow.ts` and `src/app/useSetActions.ts`; `--owed=undo,steps,quick` removed from `scripts/checks.json`.
+  - 2026-12-26, #2467: reproduced, check written, `npm run setundo -- --owed=undo,steps,quick`.
+
+- **37x-12e-i** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-37x-12e-i-still-level-on-a-turned-dish.md`). (S, bug): a still poured on a dish that had turned landed tipped by the dish's whole turn. Fixed here.
+
+- **37x-12e-j** — **Shipped** 2026-12-26, #2475 (`docs/plan/log/2026-12/26-37x-12e-j.md`). (S, gap): a film poured on a turned dish probably lands tipped the same way. Neither
+  `pourVideoFrameCpu` nor the GPU's `videoSample` and `videoFlow` passes take the dish's angle. Read
+  in the code, not run.
+  - 2026-12-26, #2475: fixed on both the CPU loop and the GPU solver passes, with `npm run turnedfilm`   now green without `--owed`.
+  - 2026-12-26, #2467: the splat pass's uniform buffer is 16 bytes and has to grow to carry the turn.

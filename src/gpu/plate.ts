@@ -40,6 +40,7 @@ import { drawRings } from './ringDraw';
 import type { TankPlateField } from './tankPlate';
 import type { FaradayField } from './faraday';
 import { type LumiaGrid, makeLumiaGrid, prepareLumia, throwLumia } from './lumia';
+import { layFilmRings, prepareFilmRing } from './filmRing';
 import { type BubbleCausticHold, emptyBubbleCaustic, holdBubbleCaustic, prepareBubbleCaustic } from './bubbleCaustic';
 import { type FaradayCausticHold, holdFaradayCaustic, prepareFaradayCaustic } from './faradayCaustic';
 import { PlateCaustics, causticDz } from './caustic';
@@ -465,6 +466,7 @@ export class WebGPUPlate {
       ...PlateSurface.prepare(cache),
       ...prepareFaradayCaustic(cache, open),
       ...prepareBubbleCaustic(device, cache),
+      ...prepareFilmRing(cache, open),
       ...prepareLumia(cache, open),
       cache.renderPrep('derive', deriveRecipe(device)),
       ...BeadMask.prepare(cache),
@@ -1028,6 +1030,8 @@ export class WebGPUPlate {
     holdFaradayCaustic(this.device, this.disposer, this.pipelines, encoder, this.faradayCaustic,
       fields[0].faraday?.eta, fields[0].faraday?.n ?? 0, this.pack.scalar('faraday'), fields[0].dishMetres);
     throwLumia(this.device, this.pipelines, encoder, this.lumiaGrid, this.pack.scalar('lumia'), this.pack.scalar('resolution', 0) / Math.max(1, this.pack.scalar('resolution', 1)), this.pack.scalar('lumiaSeconds'));
+    // The dye round each bubble, for the film it leaves (PLAN 38h-16cf, gpu/filmRing.ts): before the pass below, which copies the list it is laid in.
+    if (this.pack.scalar('bubbleStrength') > 0.001) layFilmRings(this.device, this.pipelines, encoder, fields[0].airGeo, this.layers[0].dye, this.pack.scalar('bubbleWet'));
     // The lamp's light as each bubble bends it, where the lens is focused past the liquid (PLAN 38h-16ap, gpu/bubbleCaustic.ts).
     holdBubbleCaustic(this.device, this.disposer, this.pipelines, encoder, this.bubbleCaustic, fields[0].airGeo, fields[0].view,
       this.pack.scalar('bubbleStrength') > 0.001 ? this.pack.scalar('bubbleThrow') : 0, this.pack.scalar('bubbleNa'));

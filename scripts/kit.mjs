@@ -42,7 +42,7 @@ import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { launchChromium } from './chromium.mjs';
 import { port } from './ports.mjs';
-import { roomKeys, wordsMissingFrom } from './linkscript.mjs';
+import { DENIED, REFUSED, roomKeys, wordsMissingFrom } from './linkscript.mjs';
 import { APP_FILES, fileRows } from './kitfiles.mjs';
 import { standRows } from './kitstand.mjs';
 import { EXAMPLES, exampleRows } from './kitexamples.mjs';
@@ -198,6 +198,23 @@ await filesGroup('page', 'the page to build from', ['kit/paste.md'], () => {
   const links = [...page.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1]);
   const lost = links.filter((l) => !(/^https:\/\//.test(l) || (l.startsWith('#') ? heads.has(l.slice(1)) : existsSync(`kit/${l}`))));
   rows.push(['every link in it leads somewhere without this repository', links.length > 0 && !lost.length, `${links.length - lost.length} of ${links.length}${lost.length ? `; nowhere: ${lost.join(', ')}` : ''}`]);
+  // 61a-9's cold build gave this page and nothing else to fresh readers. Each
+  // stopped to guess what to do when a message was refused: the table named
+  // seventeen refusals and what to do about none of them.
+  const deeds = ['## Joining', '### What is refused'].map((h) => { const t = page.slice(page.indexOf(`\n${h}`)).split('\n'); const i = t.findIndex((l) => /^\| `reason` \| `words` \|/.test(l)); const rowsOf = []; for (let n = i + 2; i >= 0 && t[n]?.startsWith('|'); n++) rowsOf.push(cells(t[n])); return { h, what: i < 0 ? -1 : cells(t[i]).indexOf('What to do'), rowsOf }; });
+  const asked = deeds.flatMap((d) => d.rowsOf.map((c) => ({ reason: c[0], does: d.what > 0 && /^[A-Z].{3,}/.test(c[d.what] ?? '') })));
+  const idle = asked.filter((r) => !r.does);
+  // Every one the contract has, and `pace` twice: a table cut short by a blank line must not pass on the rows above it.
+  const due = Object.keys(DENIED).length + Object.keys(REFUSED).length + 1;
+  rows.push(['every refusal says what the gadget should do', asked.length === due && !idle.length, `${asked.length - idle.length} of ${due}${idle.length ? `; not ${idle.slice(0, 4).map((r) => r.reason).join(', ')}` : ''}`]);
+  // An example is what an assistant copies. One that is not JSON, or an answer
+  // that leaves out what the contract says it carries, is copied all the same.
+  const shown = [...page.matchAll(/```json\n([\s\S]*?)```/g)].flatMap((m) => m[1].trim().split(/\n(?=\{)/)).map((t) => { try { return JSON.parse(t.startsWith('{') ? t : `{${t}}`); } catch { return { broken: t.slice(0, 50) }; } });
+  const broken = shown.filter((m) => m.broken);
+  rows.push(['every example on it is JSON', shown.length > 9 && !broken.length && page.split('\n').filter((l) => l === '```json').length * 2 === page.split('\n').filter((l) => l.startsWith('```')).length, `${shown.length - broken.length} of ${shown.length}${broken.length ? `; not: ${broken[0].broken}` : ''}`]);
+  const asks = shown.filter((m) => m.type === 'dial' && m.id), told = (m) => shown.find((r) => r.type === 'answer' && r.id === m.id);
+  const apart = asks.filter((m) => JSON.stringify(told(m)?.dials) !== JSON.stringify(m.dials));
+  rows.push(['the answer it shows to a dial carries the dials that were asked for', asks.length > 0 && !apart.length, `${asks.length - apart.length} of ${asks.length}${apart.length ? `; to ${JSON.stringify(apart[0].dials)} it shows ${JSON.stringify(told(apart[0])?.dials ?? null)}` : ''}`]);
   const inside = ['## Inside the laptop', 'CHROMAGLASS_DEVICES_FILE', 'device-list', 'device-allow', 'device-forget', 'PLAN '].filter((w) => page.includes(w));
   const rooms = [...room].filter((k) => page.includes(`\`${k}\``));
   rows.push(["it says nothing of the show's own side or the room's settings", !inside.length && !rooms.length, [...inside, ...rooms].slice(0, 4).join(', ') || 'none of it'], ['it is short enough to paste', page.length < 100_000, `${Math.round(page.length / 1000)} thousand letters, the most is 100`]);

@@ -83,20 +83,8 @@ Left, each its own plan item:
     0.000; no `depositBubbleRims` left in src/).
     - 2026-12-25, #2332: the drift's total no longer keeps it open: every `oldplate` line of   `npm run bubbleair` holds as a plain line. What is left of it is `airExclude` itself, which   15g-8c asked to go and 38h-16f kept and made keep the dye; 38h-16v (a height field the solver   carries) is what would replace it.
     - 2026-12-25, #2332: built in part. Off the thin gap the plate's total now holds through a bubble's   arrival and its pop, the hole fills back, and `depositBubbleRims` is gone. The drift's total   (38h-16w above) is what keeps it open.
-  - **15g-8e Every carry of what the liquid holds takes the air.** With 15g-8b the colour, the
-    poured liquids, the oil's colour, the reaction and the species riding with the colour move per
-    unit of liquid under a bubble; the species carried alone (`passes.ts`, A.a.y 0), the maze's own
-    path and the oil's mix (`mixAdvectSub`) do not. So under a bubble with Oil Bodies a body's
-    colour and its edge can part, and two setups `npm run thick` holds equal differ under air.
-    Give each the same accounting (airLiquid takes any amount carry), with a lab case per carry.
-    *The oil's mix shipped 2026-12-11* (`mixAdvectSubAir`, wgsl/fluid/airCarry.ts; 38h-19c's first
-    half): the mix's upwind values take the colour's donor rule where a face has air, airGive
-    before each substep on the colour's own arguments, airShed after. Left in a whole bubble's
-    middle: 0.220 of the pool's oil (main) to -0.008, the amount kept to 0.000%.
-    Check written first: `npm run bubbleair` ids `species`, `mix`, `maze` (no more left in a whole
-    bubble's middle than the colour's own carry leaves there, 0.005 over it at most, today a bar of
-    0.011; main 0.343 for the species alone, 0.203 for the oil's mix, 0.031 on the maze's path,
-    which takes the air but has no airShed after it).
+    - 2026-12-25, #2467: the drift's total no longer keeps it open: every `oldplate` line of   `npm run bubbleair` holds as a plain line. What is left of it is `airExclude` itself, which   15g-8c asked to go and 38h-16f kept and made keep the dye; 38h-16v (a height field the solver   carries) is what would replace it.
+    - 2026-12-25, #2467: built in part. Off the thin gap the plate's total now holds through a bubble's   arrival and its pop, the hole fills back, and `depositBubbleRims` is gone. The drift's total   (38h-16w above) is what keeps it open.
   - **15g-8f-2 What the solve costs on a real GPU.** The passes grow with the widest bubble: two for
     a bubble up to about five and a half cells, four at eight, eight at 38, twenty-two for one of
     115 cells at 384², per field per substep. A cloud
@@ -110,16 +98,7 @@ Left, each its own plan item:
     step: the few cells at the middle come back at up to 1.45 of the pool with the solve finished,
     where the old carry left a wide middle 10 to 20% short inside a rich ring. More passes do not
     change it. Why was not looked into, nor whether a look ever pops one that big at once.
-  - **15g-8g The app still presses the glass under every bubble.** `LiquidVisualizer` lays a
-    standing 'press' squish on each bubble's footprint "so the field flows round the bubbles". With
-    the solve's air shut (15g-8d) the liquid goes round them by itself; the press is a shortcut that
-    dents the gap under the air, a source the solve then has to answer. Measure the plate with and
-    without it (`npm run holeline`, `bubbles`, the Mac's `tools`), and take it out if the flow round
-    a bubble is the same. Measured (`npm run bubbleair`): in the lab the flow round a drifting
-    bubble is the same with the app's press and without it to 0.09%, nothing runs through it
-    either way, and the press dents the gap under it 0.0300 → 0.0273, so it goes; owed id `press`
-    (no applySquish with the presser 'bubble' left in src/). Still the Mac's `bubbles`/`tools`. **Thin-gap half shipped** (PR #1288, 19ak-38d-2d): no squeeze under a pocket on a thin gap (it held the gap at the solver's floor and, beside the kick's pressed glass, blew the dye up on GitHub's Mac; `npm run bubblephysics` 15). The old plate keeps it until its own air carries the colour (15g-8c), so the owed `press` line stays owed.
-    - 2026-12-26, #2382: Still owed in `npm run bubbleair` (`--owed=species,press`), as is the species' own line.
+- **15g-8h** (S): on the old plate with Oil Bodies on, the oil's mix stays under a bubble (0.958 of the pool left there, where the colour leaves 0): the air's rule there moves the dye alone. The press hid nothing, it piled more oil there (2.567). Every shipped look runs a thin gap, so this shows only with Thin Gap off.
 - **15g-10 The drop's splash presses as the hand.** `applySquish` with the `splash` stroke
   (`src/sim/fluidSimulation.ts`, the drop's landing) takes the default presser, the hand, so a
   drop falling during a Blow stroke would count in `npm run tools`' "presses no glass along

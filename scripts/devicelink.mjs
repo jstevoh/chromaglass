@@ -41,7 +41,7 @@
  * Node alone: no browser, no build, no GPU.
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
@@ -290,6 +290,11 @@ async function roleRows(at) {
     const evil = gadget(at, { origin: 'https://example.com' });
     await evil.ended();
     row('a page from another site is turned away at the door', evil.status === 403, evil.closed);
+    // What the most used Arduino WebSocket library sends unless it is told not to:
+    // docs/link.md says it is refused here, and what to call (61a-9's cold build).
+    const board = gadget(at, { origin: 'file://' });
+    await board.ended();
+    row('so is a board whose library sends Origin: file://', board.status === 403, board.closed);
 
     // Let go in the middle of something.
     page.send({ type: 'device-mode', id, mode: 'listen' }); await one.g.next((m) => m.type === 'mode' && m.mode === 'listen', 2000, 0);
@@ -556,6 +561,11 @@ async function feedRows(at) {
     // Nobody is sent a feed, and a beat goes nowhere either: anything else is a feed half built.
     if (!feeds.length) { page.send({ type: 'beat' }); await sleep(300); return { rows, asBefore: ![ear, player, slow].some((o) => o.g.of('feed').length || o.g.of('beat').length) }; }
     const faults = [...new Set(feeds.flatMap((f) => feedFaults(f.m)))];
+    // The page gives a board's maker one number to make room for. The longest there
+    // is: eight layers, a hearing show, and every number at its longest.
+    const long = JSON.stringify({ type: 'feed', t: 86_400_000, ...feedOf({ type: 'lights', layers: Array.from({ length: 8 }, () => ({ colour: '#7b7c7d', fill: 0.12345 })), master: 0.12345, bpm: 127.1234, sound: Object.fromEntries(['level', 'kick', 'bass', 'snare', 'hats', 'note'].map((k) => [k, 0.12345])), bands: Array(40).fill(0.12345), motion: { speed: 1.12345, turning: -7.12345, driftX: -0.12345, driftY: -0.12345 } }) }).length;
+    const longest = Math.max(long, ...feeds.map((f) => f.bytes)), room = 1000 * Number(readFileSync('docs/link.md', 'utf8').match(/under (\d+),000 letters at its longest/)?.[1]);
+    row('none is longer than the page says to make room for', longest < room, `${longest} letters, the page says under ${room}`);
     row('every one is what the contract’s table allows', !faults.length, faults[0] ?? 'six seconds of layers, silence, no motion and numbers past their ends');
     const differ = feeds.findIndex((f, i) => !sent[i] || !alike(bare(f.m), sent[i].want));
     row('and says what OSC out says of the same report, field for field', differ < 0, differ < 0 ? `${feeds.length} reports` : `the first that differs is ${differ}: ${said(feeds[differ].m)}, wanted ${said(sent[differ]?.want)}`);
