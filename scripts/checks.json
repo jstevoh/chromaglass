@@ -4426,7 +4426,7 @@
     {
       "name": "Mono's grain is grey",
       "shard": "lab16",
-      "run": "npm run monograin -- --owed=grey",
+      "run": "npm run monograin",
       "minutes": 0.8,
       "timeout": 5,
       "why": [

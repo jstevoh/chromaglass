@@ -31,7 +31,7 @@ import { thinGapViscosity, THIN_GAP_THICKNESS } from '../../gpu/fluid';
 import { stepHandTilt, tipPlate } from '../../lib/handTilt';
 import { areaForBand } from '../../lib/plateAreas';
 import { softenPress, viewerShare } from '../../lib/viewers';
-import { hearRock, kickRock, stepRock, rockSwing, swayAt, rockPast, HOLD_TILT, stepCover, plateSin, coverDrag, coverRoom, roomSway } from '../../lib/plateRock';
+import { openRock, hearRock, kickRock, stepRock, rockSwing, swayAt, rockPast, HOLD_TILT, stepCover, plateSin, coverDrag, coverRoom, roomSway } from '../../lib/plateRock';
 import { rockDepth, stepLean } from '../../lib/coverLean';
 import { showNow } from '../../lib/showClock';
 import { kickPress, kickDepth } from '../../lib/squish';
@@ -90,7 +90,11 @@ export function makeStepDish(refs: StepRefs) {
         And whether the picture itself moves with the hand, which keeps the
         drop to one throw (57-30p): asked of the room's sway like every other
         reader, never of the bare dial.
+        And until its first lean it is turned to the picture's long side (57-32f),
+        by the framing the lead plate is drawn in.
       */
+      const framed = fluidsRef.current[0];
+      if (R > 0 && framed) openRock(rock, framed.viewHalfW, framed.viewHalfH);
       if (R > 0 && simStep === 0) hearRock(rock, songShapeRef.current.now, barGridRef.current.now, currentSettings.rockStyle, roomSway(currentSettings) > 0);
       if (R > 0 && kickStep) kickRock(rock, bass01, accent, barGridRef.current.weighAt(accentAt), barGridRef.current.now.period);
       // The rhythm plate: on a kick the projectionist presses the top

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed — A show opens rocking along the picture, not across it (PLAN 57-32f)
+
+- **Plate Rock** always began up and down the picture, the short way on a wide screen, and the snare's puffs follow it, so Embers opened up to a third darker than it had. It now begins along the long side, on a wide screen or an upright phone
+
 ### Added — The air and the rock are one pair of hands (PLAN 57-32)
 
 - On the looks with a **Blow** patch of their own (Comet River, Aurora Borealis, Solar Flare, Embers), the air is blown by the way the dish is leaning. A puff on the snare goes down the side the dish is tipping to, so the push and the slide go the same way. In a quiet passage it goes up the lean instead and turns the colour back. A build is blown in gusts, one with each lean and each harder than the last, and the drop's long breath sets out the way the dish is thrown
