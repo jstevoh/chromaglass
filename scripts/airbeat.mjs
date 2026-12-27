@@ -321,8 +321,12 @@ if (!process.argv.includes('--node')) {
   const { openLab } = await import('./lab.mjs');
   const { page, close } = await openLab();
   try {
-    // Comet River's as it ships, and Embers' turned to blow outward (a depth below nothing).
-    for (const id of ['comet', 'embers']) {
+    /*
+      Comet River's as it ships, and Roy's turned to blow outward (a depth below nothing). Both are the default light
+      oil, whose push the glass stops in a tenth of a second, which is what the 5% below is the bar for. Embers, Night
+      Sea and Glow Ink are water (Thickness 0), and water coasts: Embers under the same air had 9% left (57-31).
+    */
+    for (const id of ['comet', 'roy']) {
       const { look, cord } = straws.find(s => s.look.id === id), air = (id === 'comet' ? played.get(id) : play({ ...cord, depth: -cord.depth }, look, { hits: 1 })).hits[0];
       const on = air.filter(Boolean).length, a = air[0], out = (a.x - L / 2) * a.dx + (a.y - L / 2) * a.dy;
       check(`${id}: the straw blows ${id === 'comet' ? 'in' : 'out, its depth turned below nothing'}`, id === 'comet' ? out < 0 : out > 0);
