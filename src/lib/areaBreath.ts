@@ -28,15 +28,14 @@
 
   Where it lands. Each hit is one puff that stays where it landed and blows
   the one way until it dies, as a breath does; the straw is moved between
-  hits. It goes round half way out by the golden angle, so two puffs in a row
-  are never from the same side and a bar of them is spread round the dish.
-  And it blows not at the middle but `PUFF_SKEW` to one side of it, the other
-  side on the next: a jet through the exact middle of a round dish makes two
-  equal rolls that undo each other's work, and one that passes to the side
-  leaves the liquid turning, one way and then the other. A cord with no gate
-  is a held breath: the straw is walked slowly round, once in `DRAUGHT_TURN_S`,
-  blowing along with the walk, harder as the level is louder. A cord with its
-  depth below nothing blows the other way, out to the rim.
+  hits. It stands half way out, never twice running on the same side, and blows
+  not at the middle but `PUFF_SKEW` to one side of it: a jet through the exact
+  middle of a round dish makes two equal rolls that undo each other's work, and
+  one that passes to the side leaves the liquid turning. A cord with no gate is
+  a held breath: the straw is walked slowly round, blowing along with the walk,
+  harder as the level is louder. A cord with its depth below nothing blows the
+  other way, out to the rim. Which side, which way round and how hard is the
+  song's to say (lib/airSong.ts, 57-31); this is only the air.
 
   What it is not. Nothing here moves the picture: only the liquid the jet
   runs over is dragged, and it stops when the air does (2 mm of liquid under
@@ -56,10 +55,10 @@ export const PUFF_MIN_CELLS = 2;
 export const PUFF_ORBIT = 0.5;
 /** How far to the side of the middle it blows, radians (34 degrees). */
 export const PUFF_SKEW = 0.6;
-/** A held breath's walk once round the dish, seconds. */
+/** A held breath's walk once round the dish, seconds, where the song has no bar to walk it by. */
 export const DRAUGHT_TURN_S = 12;
-/** The golden angle: no two puffs near in time land near in place. */
-const GOLDEN = 2.399963;
+/** The golden angle: places a step of it apart never fall near each other. */
+export const GOLDEN = 2.399963;
 
 /** A breath to lay: where the straw stands (cells), its footprint, which way it blows, and its share of a firm breath's drag. */
 export interface Puff { x: number; y: number; r: number; dx: number; dy: number; share: number }
@@ -72,17 +71,13 @@ export const puffShare = (amount: number): number => {
 
 /**
  * The puff an act lays this step, written into `out` (no object a step). `cx`,
- * `cy`, `R` the hand's middle and reach in cells. `n` is which hit it is,
- * from 1, or 0 for a held breath, whose straw is at `walk` radians.
+ * `cy`, `R` the hand's middle and reach in cells, `at` where the straw is
+ * (lib/airSong.ts).
  */
-export function puffAt(out: Puff, cx: number, cy: number, R: number, amount: number, n: number, walk: number): Puff {
-  const a = n > 0 ? n * GOLDEN : walk;
-  const ux = Math.cos(a), uy = Math.sin(a);
-  // Inward and to one side for a puff; along the walk (a quarter turn on from outward) for a held breath.
-  const turn = n > 0 ? Math.PI + (n % 2 ? PUFF_SKEW : -PUFF_SKEW) : Math.PI / 2;
-  const b = a + turn, way = amount < 0 ? -1 : 1;
-  out.x = cx + ux * PUFF_ORBIT * R;
-  out.y = cy + uy * PUFF_ORBIT * R;
+export function puffAt(out: Puff, cx: number, cy: number, R: number, amount: number, at: { angle: number; turn: number; orbit: number }): Puff {
+  const b = at.angle + at.turn, way = amount < 0 ? -1 : 1;
+  out.x = cx + Math.cos(at.angle) * at.orbit * R;
+  out.y = cy + Math.sin(at.angle) * at.orbit * R;
   out.r = Math.max(PUFF_MIN_CELLS, PUFF_R * R);
   out.dx = way * Math.cos(b);
   out.dy = way * Math.sin(b);

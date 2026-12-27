@@ -1,0 +1,282 @@
+/*
+  What the song asks of the breath on the plate (PLAN 57-31): where the straw
+  goes next, how hard it is blown, and the one long breath a drop earns.
+  `areaBreath.ts` is the breath itself (how fast air drags a liquid, how wide
+  it lands); this is the person holding the straw, who has heard the song.
+
+  What was asked for (the owner, 2026-12-26): "Let's get blowing and rocking
+  linked to the music in intelligent ways". The puff (57-20) knew one thing,
+  that a snare had been struck. It came from the next place round a circle
+  whether the snare was the bar's second beat, its fourth or the ninth of a
+  fill, and as hard in a hushed verse as on the drop, so what it answered was
+  a drum and not a song. A person with a straw hears four more things, and
+  each is a rule here:
+
+  The bar. Two snares in a bar are a question and its answer, and a person
+  leans across the dish between them. So each puff comes from straight across
+  the one before, and when the bar turns over the pair turns too, by
+  `AXIS_TURN`, and blows the other side of the middle. Two breaths from
+  opposite sides that each pass the middle on the same hand are a couple: they
+  push the plate no one way and turn the liquid between them, one way in this
+  bar and back in the next.
+
+  The fill. Strikes closer together than `FILL_BEATS` are a run, and a run is
+  one breath with the straw walked round the rim, a step for each strike, the
+  air running on along the wall. A snare roll through a build is the longest
+  run there is, and winds the whole edge of the dish round.
+
+  The passage. A build starts held back and is blown harder with every beat; a
+  breakdown is still, because the drums are gone and a hand that goes on
+  blowing says they are not. A quiet passage has no rule here on purpose: the
+  cord rides Sound Drive, which already carries how loud the passage is against
+  the song's loud ones (soundLevels.ts `musicHands`), and a second hand on the
+  same lever would be the quiet counted twice.
+
+  The drop. One breath a bar long, the straw walked half round the dish as it
+  blows, and the snares under it are let go by: there is one straw.
+
+  How the bar is known. Only from the ear (barGrid.ts), and nowhere here is it
+  written how many beats a bar has: a bar is what passes between two times the
+  ear's place falls back to the one, and its length is counted as it goes by.
+  A waltz is a pair of puffs and a turn every three beats as soon as the ear
+  hears one. Until the ear has the one, the pair turns every second puff; and
+  with no beat at all each puff goes on by the golden angle, as every one did.
+
+  Pure, and nothing is made after a cord's straw is: the frame loop calls both
+  every step.
+*/
+import type { BarNow } from './barGrid';
+import type { SongShapeState } from './songShape';
+import { DRAUGHT_TURN_S, GOLDEN, PUFF_ORBIT, PUFF_SKEW } from './areaBreath';
+
+/*
+  How hard, × the cord's own speed. The drag goes by the square, so a build
+  runs from a third of the look's usual push to half again as much.
+
+  BUILD climbs by the square of the beats, slow and then fast, all the way in
+  `WIND_BEATS`, or as far as the riser's loudness has got if that is further.
+  Both halves of that are 57-30's reading of six produced records: real builds
+  are heard two to seven seconds before their drop, and their loudness alone
+  reaches the top on one in four. It keeps the most it has reached, because the
+  tension wavers from bar to bar and someone building up a breath does not let
+  it go.
+
+  The top is 1.25 and not more because the dent the air makes goes by the
+  square too, and it is what drew the dark spot the owner saw (airDent.ts).
+*/
+export const AIR_BUILD_FROM = 0.55;
+export const AIR_BUILD_TO = 1.25;
+export const AIR_DROP = 1.25;
+const WIND_BEATS = 12;
+const TENSION_FROM = 0.5;
+/** Seconds the breath takes to change with the passage: a chest, not a switch. */
+const GAIN_LAG_S = 0.35;
+/** A beat while the ear has none, seconds, for the rules that need a length. */
+const BEAT_GUESS = 0.5;
+
+/** How far the pair of puffs turns when the bar does: half the golden angle, so its two ends never come back to where they were. */
+export const AXIS_TURN = GOLDEN / 2;
+/** Strikes closer than this many beats are a fill. Eighths are; a snare on every beat is not. */
+export const FILL_BEATS = 0.7;
+/** How far round a fill's straw goes at each strike: eight to a round. */
+export const RIM_STEP = Math.PI / 4;
+/** How far out the straw stands in a fill, as a share of the reach. */
+export const RIM_ORBIT = 0.78;
+
+/** A held breath goes round the dish once in this many bars, a phrase, held to between the two times below, seconds. */
+export const DRAUGHT_BARS = 4;
+const DRAUGHT_MIN_S = 6, DRAUGHT_MAX_S = 20;
+
+/*
+  A drop is heard one to two beats after it lands (songShape.ts waits to be
+  sure the low end has stayed). Within DROP_NOW of a beat the breath starts at
+  once; later it waits for the next, since a breath between beats reads as a
+  mistake; and a drop nobody could answer in DROP_WAIT beats is let go.
+*/
+const DROP_NOW = 0.35, DROP_WAIT = 3;
+/** The breath's length with no bar heard yet, seconds. */
+const BREATH_S = 2;
+/** Its rise, seconds, and the share of it over which it gives out. */
+const BREATH_RISE_S = 0.12, BREATH_FALL = 0.5;
+/** How far round the dish it goes. */
+export const BREATH_ARC = Math.PI;
+
+const clamp01 = (x: number): number => (x > 0 ? (x < 1 ? x : 1) : 0);
+
+/** The song as the hands with a straw hear it, told once a step. */
+export class AirSong {
+  /** × the speed of a look's own puffs in this passage. */
+  gain = 0.5;
+  /** How hard the drop's breath is blowing now, 0 to 1, and how far through it is. */
+  breath = 0;
+  through = 0.5;
+  /** Which breath this is: a straw takes its place when it changes. */
+  breaths = 0;
+  /** Seconds a held breath takes to go once round. */
+  turnS = DRAUGHT_TURN_S + 0.5;
+  /** Bars gone by, whether the ear has the bar, and whether it has a beat. */
+  bars = 0;
+  barKnown = false;
+  beatKnown = false;
+  /** Seconds a beat. */
+  beat = BEAT_GUESS;
+  /** How long the last whole bar was, beats; 0 until one has gone by. */
+  barBeats = 0;
+
+  private heard = false;
+  private place = -1;
+  private wound = 0;
+  private buildAt = -1;
+  private buildFrom = 0;
+  private dropAt: number | null = null;
+  private dropDue = false;
+  private breathLeft = 0;
+  private breathS = BREATH_S;
+  private into = -1;
+
+  constructor() { this.forget(); }
+
+  forget(): void {
+    this.gain = 1; this.breath = 0; this.through = 0; this.breaths = 0; this.turnS = DRAUGHT_TURN_S;
+    this.bars = 0; this.barKnown = false; this.beatKnown = false; this.beat = BEAT_GUESS; this.barBeats = 0;
+    this.heard = false; this.place = -1; this.wound = 0; this.buildAt = -1; this.buildFrom = 0;
+    this.dropAt = null; this.dropDue = false; this.breathLeft = 0; this.breathS = BREATH_S; this.into = -1;
+  }
+
+  hear(shape: Readonly<SongShapeState>, bar: Readonly<BarNow>, dt: number): void {
+    const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
+    const known = bar.period > 0 && bar.beatAt !== null;
+    this.beatKnown = known;
+    this.beat = known ? bar.period : BEAT_GUESS;
+
+    // The bar has turned over when the ear's place falls back; the place it fell from is how many beats that bar had.
+    const place = known && bar.place !== null ? bar.place : -1;
+    if (place >= 0 && this.place > place) { this.bars++; if (place === 0) this.barBeats = this.place + 1; }
+    this.place = place;
+    this.barKnown = place >= 0;
+    if (!known) this.barBeats = 0;
+    this.turnS = this.barBeats > 0
+      ? Math.max(DRAUGHT_MIN_S, Math.min(DRAUGHT_MAX_S, DRAUGHT_BARS * this.barBeats * this.beat))
+      : DRAUGHT_TURN_S;
+
+    const building = shape.section === 'build';
+    if (!building) { this.wound = 0; this.buildAt = -1; }
+    else {
+      if (this.buildAt < 0) { this.buildAt = shape.time; this.buildFrom = Math.max(TENSION_FROM, shape.tension); }
+      const by = clamp01((shape.time - this.buildAt) / this.beat / WIND_BEATS), from = this.buildFrom;
+      this.wound = Math.max(this.wound, by * by, from < 1 ? clamp01((shape.tension - from) / (1 - from)) : 0);
+    }
+    const want = shape.section === 'breakdown' ? 0 : building ? AIR_BUILD_FROM + (AIR_BUILD_TO - AIR_BUILD_FROM) * this.wound : 1;
+    this.gain += (want - this.gain) * -Math.expm1(-step / GAIN_LAG_S);
+
+    // A drop heard before these hands were told of any is one they missed, not one to answer.
+    if (this.heard && shape.lastDrop !== null && shape.lastDrop !== this.dropAt) this.dropDue = true;
+    this.dropAt = shape.lastDrop;
+    this.heard = true;
+    const beats = known ? (shape.time - (bar.beatAt as number)) / bar.period : -1;
+    const into = known ? beats - Math.floor(beats) : -1, crossed = this.into - into > 0.5;
+    this.into = into;
+    if (this.dropDue) {
+      if (shape.time - (shape.lastDrop ?? -Infinity) > DROP_WAIT * this.beat) this.dropDue = false;
+      else if (!known || crossed || into < DROP_NOW) {
+        this.dropDue = false;
+        this.breathS = this.barBeats > 0 ? this.barBeats * this.beat : BREATH_S;
+        this.breathLeft = this.breathS;
+        this.breaths++;
+      }
+    }
+    this.breathLeft = Math.max(0, this.breathLeft - step);
+    const gone = this.breathS - this.breathLeft;
+    this.through = gone / this.breathS;
+    this.breath = this.breathLeft > 0 ? Math.min(1, gone / BREATH_RISE_S, (1 - this.through) / BREATH_FALL) : 0;
+  }
+}
+
+/**
+ * One cord's straw: where it stands and which way it blows (`turn`, from
+ * straight outward, radians). The hands write `amount`, `full`, `at` and `dt`
+ * and call `step`, which answers in `amount`: fractions handed over in fields
+ * and not as arguments, which are boxed (areaCords.ts `CordGate`).
+ */
+export class Straw {
+  /** The cord's amount this step, and back out with the song in it. */
+  amount = 0.5;
+  /** The cord's depth with its masters on it: what its amount is at a full hit. */
+  full = 0.5;
+  /** The hands' clock and this step, seconds. */
+  at = 0.5;
+  dt = 0.5;
+  angle = 0.5;
+  turn = 0.5;
+  orbit = 0.5;
+  /** Which way the pair turns the liquid this bar: 1 or −1. */
+  spin = 1;
+  private strikes = 0;
+  /** How many this bar has had, and which bar that is. */
+  private count = 0;
+  private bar = -1;
+  private last = 0.5;
+  private breath = 0;
+  private from = 0.5;
+
+  constructor() { this.angle = 0; this.turn = Math.PI; this.orbit = PUFF_ORBIT; this.last = -1e9; this.from = 0; }
+
+  /**
+   * One step. `gated` is a puff a hit, and `struck` that it was hit this step;
+   * without a gate it is a held breath whose straw is walked round. `own` is a
+   * look's own hand (role `blow`), which hears the passage and the drop: a cord
+   * someone patches by hand does what it was wired to and no more.
+   */
+  step(song: AirSong, gated: boolean, struck: boolean, own: boolean): void {
+    if (own) {
+      this.amount *= song.gain;
+      const most = this.full * AIR_DROP * song.breath;
+      if (song.breath > 0 && Math.abs(most) >= Math.abs(this.amount)) {
+        this.amount = most;
+        this.sweep(song);
+        return;
+      }
+    }
+    if (struck) this.strike(song);
+    else if (!gated) {
+      this.angle += (2 * Math.PI / song.turnS) * this.dt;
+      this.turn = Math.PI / 2;
+      this.orbit = PUFF_ORBIT;
+    }
+  }
+
+  /** A drum has been struck: the straw is moved to where this one is blown from. */
+  private strike(song: AirSong): void {
+    const gap = this.at - this.last, n = ++this.strikes;
+    this.last = this.at;
+    if (gap < FILL_BEATS * song.beat) {
+      // Along the wall and a little in, the way it is walking, so each strike's air runs on into the next one's.
+      this.angle += this.spin * RIM_STEP;
+      this.turn = this.spin * (Math.PI / 2 + PUFF_SKEW / 2);
+      this.orbit = RIM_ORBIT;
+      this.count = 2;
+      return;
+    }
+    this.orbit = PUFF_ORBIT;
+    if (!song.beatKnown) {
+      this.angle = n * GOLDEN;
+      this.spin = n % 2 ? 1 : -1;
+      this.count = 0;
+    } else {
+      const over = song.barKnown ? song.bars !== this.bar : this.count >= 2;
+      this.angle += Math.PI;
+      if (over) { this.angle += AXIS_TURN; this.spin = -this.spin; this.count = 0; }
+      this.bar = song.bars;
+      this.count++;
+    }
+    this.turn = Math.PI + this.spin * PUFF_SKEW;
+  }
+
+  /** The drop's breath: from across the dish, walked round by `BREATH_ARC` as it blows, along its walk and a little in. */
+  private sweep(song: AirSong): void {
+    if (this.breath !== song.breaths) { this.breath = song.breaths; this.from = this.angle + Math.PI; }
+    this.orbit = PUFF_ORBIT;
+    this.angle = this.from + this.spin * BREATH_ARC * song.through;
+    this.turn = this.spin * (Math.PI / 2 + PUFF_SKEW);
+  }
+}
