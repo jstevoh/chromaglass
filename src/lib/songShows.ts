@@ -24,6 +24,7 @@ import { sameSong, parseSongRef, songLabel, type SongRef } from './songRef';
 import { isRoomKey } from './lookFade';
 import { sanitizePatch } from './sanitizeSettings.ts';
 import { Warnings, idIn, listIn, openFile, prose, words } from './strangerFile.ts';
+import { readCarriedPresets, type UserPreset } from './userPresets';
 
 // ── The model ─────────────────────────────────────────────────────────
 
@@ -252,16 +253,22 @@ const countActions = (o: unknown): unknown => { listIn((o as { actions?: unknown
 /**
  * A file of songs, or a single action set; what it was is in `kind`. Throws
  * with a sentence a person can act on; `leftOut` is what was taken out of a
- * file that could be read. `looks` are as the file has them, for whoever keeps
- * them to read with `parsePresetFile`.
+ * file that could be read. `looks` are read here, by the reader a look's own
+ * file goes through, and a song that plays one follows it to a new id: when
+ * the panel's caller read them instead, a look that had to be renamed was
+ * kept under a name no song in the file asked for.
  */
-export function parseFile(text: string): { shows?: SongShow[]; set?: ActionSet; looks?: unknown[]; leftOut: string[] } {
+export function parseFile(text: string): { shows?: SongShow[]; set?: ActionSet; looks?: UserPreset[]; leftOut: string[] } {
   const f = openFile(text, () => 'That file is not JSON.') as { kind?: unknown; shows?: unknown; set?: unknown; looks?: unknown } | null;
   const left = new Warnings();
   if (f?.kind === SHOWS_FILE_KIND) {
-    const shows = parseShows(listIn(f.shows, 'shows', 'songs').map(countActions))
-      .map((s) => ({ ...s, actions: withoutTheRoom(s.actions, songLabel(s.song), left) }));
-    return { shows, looks: listIn(f.looks, 'looks'), leftOut: left.all() };
+    const { presets: looks, renamed } = readCarriedPresets(f.looks, () => left.add('a saved look in the file has no settings, and is left out'));
+    const now = (l: SongLook): SongLook => (l.kind === 'saved' && renamed.has(l.id) ? { ...l, id: renamed.get(l.id)! } : l);
+    const shows = parseShows(listIn(f.shows, 'shows', 'songs').map(countActions)).map((s) => ({
+      ...s, look: now(s.look),
+      actions: withoutTheRoom(s.actions, songLabel(s.song), left).map((a) => (a.what.do === 'look' ? { ...a, what: { ...a.what, look: now(a.what.look) } } : a)),
+    }));
+    return { shows, looks, leftOut: left.all() };
   }
   if (f?.kind === SET_FILE_KIND) {
     const set = parseSets([countActions(f.set)])[0];

@@ -1794,6 +1794,17 @@
       ]
     },
     {
+      "name": "A file from a stranger",
+      "shard": "logic",
+      "run": "npm run strangerfile",
+      "pr": "own",
+      "why": [
+        "A look, sequence, set list, liquid or song show somebody else made",
+        "(PLAN 61b-1): hostile files at every import. None moves the room, every",
+        "setting lands in range, and what is refused is refused in words."
+      ]
+    },
+    {
       "name": "The set list file",
       "shard": "logic",
       "run": "npm run setlist",

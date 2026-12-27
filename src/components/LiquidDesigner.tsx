@@ -18,6 +18,7 @@ import {
   BEHAVIOUR_PROPERTIES, DROP_RANGES, freshId, isCustomLiquid, meets, readLiquidFile, writeLiquidFile,
 } from '../lib/liquidFile';
 import { bottleSwatch } from '../lib/liquidColour';
+import { fileText } from '../lib/strangerFile.ts';
 import { ProMakerUpsell, useCanMakeOwn } from './ProMaker';
 
 export interface LiquidDesignerProps {
@@ -107,7 +108,7 @@ export function LiquidDesigner({ shelf, onShelve, onRemove, onPick }: LiquidDesi
     for (const f of Array.from(files)) {
       try {
         if (f.size > 512 * 1024) throw new Error('larger than a liquids file can be (512 KB)');
-        const { liquids, warnings, replaces } = readLiquidFile(await f.text(), running);
+        const { liquids, warnings, replaces } = readLiquidFile(await fileText(f), running);
         running = [...running.filter((l) => !liquids.some((m) => m.id === l.id)), ...liquids];
         made.push(...liquids);
         lines.push(`${f.name}: ${liquids.map((l) => l.name).join(', ')}${replaces.length ? ` (${replaces.length} updated)` : ''}`);

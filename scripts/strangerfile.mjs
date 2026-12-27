@@ -18,9 +18,10 @@
   it is added to the good file, and a reader that passes something through
   untouched is caught by the first thing passed through.
 
-  The limits are written here again, on purpose, and not read from the module
-  that holds them (src/lib/strangerFile.ts): a check that imports the limit it
-  is checking stays green when the limit is raised to a billion.
+  The limits are written again in scripts/strangerlimits.mjs, on purpose, and
+  not read from the module that holds them (src/lib/strangerFile.ts): a check
+  that imports the limit it is checking stays green when the limit is raised to
+  a billion.
 
   Usage: npm run strangerfile
 */
@@ -30,16 +31,18 @@ import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { PRESETS } from '../src/presets.ts';
 import { PRESET_CONTRACTS } from '../src/presetPlate.ts';
 import { sanitizePatch } from '../src/lib/sanitizeSettings.ts';
-import { RIG_KEYS, SETUP_KEYS, lookOf, targetLook, evolvedLook } from '../src/lib/lookFade.ts';
+import { RIG_KEYS, SETUP_KEYS, isRoomKey, lookOf, targetLook, evolvedLook } from '../src/lib/lookFade.ts';
 import { GLIDES, builtInSequences, loadUserSequences, saveUserSequences } from '../src/lib/sequencer.ts';
 import {
   parsePresetFile, serializePreset, parseSequenceFile, serializeSequence, loadUserPresets, saveUserPresets,
-  PRESET_FORMAT, SEQUENCE_FORMAT, PRESET_VERSION,
+  SEQUENCE_FORMAT,
 } from '../src/lib/userPresets.ts';
 import { readSetListFile, writeSetListFile, SETLIST_FORMAT, loadSetList, saveSetList } from '../src/lib/setList.ts';
 import { readLiquidFile, writeLiquidFile } from '../src/lib/liquidFile.ts';
 import { parseFile, showsFile, setFile, loadShows, saveShows, BUILT_IN_SETS } from '../src/lib/songShows.ts';
 import { fileText } from '../src/lib/strangerFile.ts';
+import { BOXES_DEEP, COUNTS, LETTERS_IN_A_FILE, NUMBER_SETTINGS, THE_ROOMS, ends, pastTheDial, pastTheLimit } from './strangerlimits.mjs';
+import { song, look, made, stage, sequence, actions } from './strangergood.mjs';
 
 const shelf = new Map();
 globalThis.localStorage = { getItem: (k) => shelf.get(k) ?? null, setItem: (k, v) => shelf.set(k, String(v)), removeItem: (k) => shelf.delete(k) };
@@ -56,37 +59,9 @@ const some = (list, n = 3) => `${list.length}${list.length ? `: ${list.slice(0, 
 const room = [...new Set([...RIG_KEYS, ...SETUP_KEYS])];
 
 // The most a file may leave behind. Written again here: see the note at the top.
-const TEXT_MOST = 4000, NUMBER_MOST = 100_000, SAID_MOST = 300, WARNINGS_MOST = 51;
+const SAID_MOST = 300, WARNINGS_MOST = 51;
 
-// ── The good files, every field filled in ─────────────────────────────
-const song = { title: 'A Song', artist: 'A Band', isrc: 'USRC17607839', durationSec: 200 };
-const cord = {
-  source: 'hits', feature: 'kickHit', setting: 'areaPress', depth: 0.5, layer: 1, area: 2, mode: 'gate', gain: 2, band: [60, 200],
-  threshold: 0.4, attack: 0.1, release: 0.3, size: 0.4, volume: 0.5, drops: 3, wander: 0.2, bottle: 1, masters: ['audioImpact'], role: 'press', liquid: 'oil',
-};
-const look = (id, name, more = {}) => ({
-  format: PRESET_FORMAT, version: PRESET_VERSION, id, name, description: 'What it is.', createdAt: '2026-01-01T00:00:00.000Z',
-  settings: { ...DEFAULT_SETTINGS, spinRpm: 3, sceneMappings: [cord, { feature: 'motion', setting: 'glow', depth: 0.2 }] },
-  contract: [0, 2], injectStyles: ['drop', 'pour'], liquids: ['oil'], song, fromPreset: 'classic', ...more,
-});
-const made = { id: 'blue-hour', version: '1.2', by: 'A. Maker', about: 'For slow songs.', terms: 'Play it.' };
-const stage = (n, more = {}) => ({
-  id: `st-${n}`, name: `Stage ${n}`, seconds: 30, advance: 'section', advanceSection: { section: 'chorus', nth: 2 }, presetId: 'user-b',
-  settings: { glow: 0.4, kaleidoscope: 4, pacing: 0.5 }, paletteSize: 3, paletteLead: 1, macro: true, transition: 4, pace: { endDark: true, moments: ['pour'] }, ...more,
-});
-const sequence = (id, name, more = {}) => ({ id, name, description: 'How it goes.', loop: true, stages: [stage(1), stage(2)], builtIn: false, song, ...more });
-const actions = [
-  { id: 'a1', when: { at: 'start' }, what: { do: 'title' } },
-  { id: 'a2', when: { at: 'time', sec: 60 }, what: { do: 'look', look: { kind: 'saved', id: 'user-c', name: 'C' }, fade: 4 } },
-  { id: 'a3', when: { at: 'section', section: 'chorus', nth: 2, beatsAhead: 2 }, what: { do: 'zoom', zoom: 4, over: 3 } },
-  { id: 'a4', when: { at: 'kick', every: 4 }, what: { do: 'kaleidoscope', folds: 6 } },
-  { id: 'a5', when: { at: 'before-end', sec: 6 }, what: { do: 'blackout', over: 4 } },
-  { id: 'a6', when: { at: 'last-beat', beatsAhead: 2 }, what: { do: 'lights-up', over: 4 } },
-  { id: 'a7', when: { at: 'last-beat' }, what: { do: 'set', key: 'globalSpeed', value: 0.1, over: 2 } },
-  { id: 'a8', when: { at: 'start' }, what: { do: 'pour', color: '#4da3ff', amount: 0.6, x: 0.2, y: 0.3, wall: true } },
-  { id: 'a9', when: { at: 'start' }, what: { do: 'logo', beats: 8 } },
-];
-
+// ── The kinds of file (their parts, every field filled in, are in strangergood.mjs) ──
 /*
   `open` is the reader; `save` what the app writes of what it read; `settings`
   every block of settings in what was read, as [where, block, is it a whole look].
@@ -127,8 +102,7 @@ const KINDS = [
   {
     name: 'a song show',
     good: { kind: 'chromaglass-song-shows', version: 1, shows: [{ id: 'song-1', song, look: { kind: 'preset', id: 'classic', name: 'X' }, actions, notes: 'Loud.' }], looks: [look('user-c', 'C')] },
-    // The app opens the looks a song file carries as looks, one by one, and skips what is not one.
-    open: (t) => { const o = parseFile(t); return { ...o, looks: (o.looks ?? []).flatMap((l) => { try { return [parsePresetFile(JSON.stringify(l))]; } catch { return []; } }) }; },
+    open: parseFile,
     save: (o) => showsFile(o.shows, o.looks),
     settings: (o) => [...o.looks.map((p) => ['a carried look', p.settings]), ...o.shows.flatMap((s) => s.actions.filter((a) => a.what.do === 'set').map((a) => ['a set action', { [a.what.key]: a.what.value }]))],
   },
@@ -139,6 +113,19 @@ const KINDS = [
     settings: (o) => o.set.actions.filter((a) => a.what.do === 'set').map((a) => ['a set action', { [a.what.key]: a.what.value }]),
   },
 ];
+/*
+  The other ways in. The set list's reader also takes a look's file, a
+  sequence's, a bare list of items and one item on its own, and the liquid's a
+  bare list and one liquid. Each is its own branch in the reader, and one that
+  took its block as it was written would let a look in unread.
+*/
+const [, , SETS, LIQUIDS] = KINDS;
+for (const [name, like, good] of [
+  ['a look opened as a set', SETS, look('user-a', 'A', { made })],
+  ['a sequence opened as a set', SETS, KINDS[1].good],
+  ['a bare list of a set\'s items', SETS, SETS.good.items], ['one item of a set', SETS, SETS.good.items[0]],
+  ['a bare list of liquids', LIQUIDS, LIQUIDS.good.liquids], ['one liquid', LIQUIDS, LIQUIDS.good.liquids[0]],
+]) KINDS.push({ ...like, name, good, other: true });
 
 // ── Walking, spoiling and reading back ────────────────────────────────
 /** Every place in a value: [path, value], lists by index. */
@@ -169,9 +156,8 @@ function wrongs(kind, out) {
   const bad = [];
   for (const [path, v] of places(out)) {
     const at = spot(path);
-    if (typeof v === 'number' && !Number.isFinite(v)) bad.push(`${at} is ${v}`);
-    else if (typeof v === 'number' && Math.abs(v) > NUMBER_MOST) bad.push(`${at} is ${v}`);
-    else if (typeof v === 'string' && v.length > TEXT_MOST) bad.push(`${at} is ${v.length} letters`);
+    const past = pastTheLimit(at, v);
+    if (past) bad.push(past);
     else if (typeof v === 'string' && CONTROL.test(v)) bad.push(`${at} holds a control character`);
     if (v === undefined || at === '') continue;
     // The grid is 'auto' or a number, and a cord's layer a number or 'all'.
@@ -182,6 +168,7 @@ function wrongs(kind, out) {
     else if (right !== is) bad.push(`${at} is a ${is}, not a ${right}`);
   }
   for (const [where, s] of kind.settings(out)) {
+    bad.push(...pastTheDial(where, s));
     let held;
     try { held = s && byKey(sanitizePatch(s)); } catch (e) { held = e.message; }
     if (s && !same(held, byKey(s))) bad.push(`${where}'s settings are not held to range`);
@@ -198,8 +185,10 @@ function open(kind, text) {
   }
 }
 /** What is wrong with a spoilt file's opening: a refusal nobody could read, a bad result, or one that does not open again as itself. */
+let refusals = 0;
 function verdict(kind, text) {
   const r = open(kind, text);
+  if (!r.out) refusals++;
   if (!r.out) return r.plain ? [] : [`${r.type}: ${r.said.slice(0, 80)}${r.said.length > 80 ? '…' : ''}`];
   // A shape so wrong that this check trips over it is one the app trips over too.
   let bad, saved;
@@ -210,14 +199,14 @@ function verdict(kind, text) {
 }
 /** Spoils each of `paths` with each of `values`, and gathers what went wrong, one line per place. */
 function trouble(kind, paths, values) {
-  const bad = new Map();
+  const bad = new Map(), before = refusals;
   let tried = 0;
   for (const path of paths) for (const [what, value] of values) {
     tried++;
     const v = verdict(kind, write(spoil(kind.good, path, value)));
     if (v.length && !bad.has(`${spot(path)}`)) bad.set(spot(path), `${spot(path) || 'the file'} ${what} → ${v[0]}`);
   }
-  return { tried, bad: [...bad.values()] };
+  return { tried, bad: [...bad.values()], refused: refusals - before };
 }
 
 for (const kind of KINDS) {
@@ -248,6 +237,7 @@ for (const kind of KINDS) {
   const r = open(kind, write(kind.good));
   const bad = r.out ? wrongs(kind, r.out) : [r.said];
   check(`${kind.name} opens, and nothing about it is wrong by this check's own rules`, bad.length === 0, some(bad));
+  if (kind.other) continue;
   const lost = [...places(kind.good)].filter(([p, v]) => !isObj(v) && !/^(format|version|kind)$/.test(p.join('.'))).filter(([p, v]) => {
     let at = JSON.parse(kind.save(r.out));
     for (const k of p) at = at?.[k];
@@ -260,8 +250,7 @@ for (const kind of KINDS) {
   const bad = PRESETS.filter((p) => {
     const text = serializePreset(parsePresetFile(write({ ...look(`user-${p.id}`, p.name), settings: { ...DEFAULT_SETTINGS, ...p.settings }, contract: PRESET_CONTRACTS?.[p.id] })));
     const o = JSON.parse(text);
-    // Every setting the look gives comes back; the zoom pair is mapped into its scale by the reader, as it was before this.
-    const moved = Object.entries(p.settings).filter(([k, v]) => !['simResolution', 'plateScale', 'macroMode', 'macroZoom', 'sceneMappings', 'audioMappings'].includes(k) && !same(o.settings[k], v));
+    const moved = Object.entries(p.settings).filter(([k, v]) => !same(o.settings[k], v));
     return moved.length || serializePreset(parsePresetFile(text)) !== text;
   }).map((p) => p.id);
   check('every look the app ships, saved as a file, comes back as it was', bad.length === 0, `${bad.length} of ${PRESETS.length} changed${bad.length ? `: ${bad.slice(0, 5).join(', ')}` : ''}`);
@@ -269,7 +258,7 @@ for (const kind of KINDS) {
     const copy = { ...s, id: `seq-${s.id}`, builtIn: false };
     const a = parseSequenceFile(serializeSequence(copy, [])).sequence;
     const b = readSetListFile(writeSetListFile({ name: 'x', items: [{ id: '1', kind: 'sequence', ref: copy.id }] }, [], [copy]), () => true).sequences[0];
-    return s.stages.some((st, i) => [a, b].some((q) => ['name', 'seconds', 'presetId', 'settings', 'paletteSize', 'paletteLead', 'macro', 'transition'].some((k) => !same(isObj(st[k]) ? byKey(st[k]) : st[k], isObj(q.stages[i][k]) ? byKey(q.stages[i][k]) : q.stages[i][k]))));
+    return s.stages.some((st, i) => [a, b].some((q) => ['name', 'seconds', 'presetId', 'settings', 'paletteSize', 'paletteLead', 'macro', 'transition', ...(st.advance ? ['advance'] : []), 'advanceSection', 'pace'].some((k) => !same(isObj(st[k]) ? byKey(st[k]) : st[k], isObj(q.stages[i][k]) ? byKey(q.stages[i][k]) : q.stages[i][k]))));
   }).map((s) => s.id);
   check('every sequence the app ships, copied and saved as a file or in a set, comes back as it was', seqs.length === 0, `${seqs.length} of ${BUILT_IN_SEQUENCES.length} changed${seqs.length ? `: ${seqs.join(', ')}` : ''}`);
   const sets = BUILT_IN_SETS.filter((s) => !same(parseFile(setFile(s)).set.actions, s.actions)).map((s) => s.id);
@@ -290,6 +279,9 @@ for (const kind of KINDS) {
 const allSettings = (value) => {
   const every = Object.fromEntries(Object.keys(DEFAULT_SETTINGS).map((k) => [k, value]));
   const [LOOK, SEQ, SET, , SONGS] = KINDS;
+  // One song takes five hundred steps, and the app will have more settings than that one day: two hundred to a song.
+  const steps = Object.keys(every).map((key, i) => ({ id: `a${i}`, when: { at: 'start' }, what: { do: 'set', key, value, over: 1 } }));
+  const songs = Array.from({ length: Math.ceil(steps.length / 200) }, (_, i) => ({ ...SONGS.good.shows[0], id: `song-${i}`, actions: steps.slice(i * 200, i * 200 + 200) }));
   return [
     ['a look', LOOK, spoil(LOOK.good, ['settings'], every)],
     ['a stage', SEQ, spoil(SEQ.good, ['sequence', 'stages', 0, 'settings'], every)],
@@ -297,7 +289,8 @@ const allSettings = (value) => {
     ['a stage carried in a set', SET, spoil(SET.good, ['sequences', 0, 'stages', 0, 'settings'], every)],
     ['a look carried in a set', SET, spoil(SET.good, ['presets', 0, 'settings'], every)],
     ['a set item\'s controls', SET, spoil(SET.good, ['items', 0, 'controls'], every)],
-    ['a song\'s set actions', SONGS, spoil(SONGS.good, ['shows', 0, 'actions'], Object.keys(every).map((key, i) => ({ id: `a${i}`, when: { at: 'start' }, what: { do: 'set', key, value, over: 1 } })))],
+    ['a song\'s set actions', SONGS, spoil(SONGS.good, ['shows'], songs)],
+    ['a look opened as a set', KINDS.find((k) => k.name === 'a look opened as a set'), spoil(LOOK.good, ['settings'], every)],
   ];
 };
 /** One row a place: every setting there given each of `values`, and the names of what got past. */
@@ -305,7 +298,10 @@ function everySetting(title, values) {
   const past = new Map();
   for (const [what, value] of values) for (const [where, kind, file] of allSettings(value)) {
     if (!past.has(where)) past.set(where, new Set());
+    const before = refusals;
     for (const v of verdict(kind, write(file))) past.get(where).add(`${what} → ${v}`);
+    // A file refused whole has shown nothing about its settings: a wrong setting is left out or held, never a reason to refuse the look.
+    if (refusals > before) past.get(where).add(`${what} → the whole file is refused`);
   }
   for (const [where, bad] of past) check(`${where}: ${title}`, bad.size === 0, `${Object.keys(DEFAULT_SETTINGS).length} settings, ${values.length} values, got past ${some([...bad])}`);
 }
@@ -315,8 +311,18 @@ console.log('\nNumbers no dial goes to');
 const HUGE = [['1e308', 1e308], ['-1e308', -1e308], ['without end', ENDLESS], ['below without end', `-${ENDLESS}`]];
 for (const kind of KINDS) {
   const numbers = [...places(kind.good)].filter(([p, v]) => typeof v === 'number' && kind.paths.some((q) => same(p, q))).map(([p]) => p);
-  const { tried, bad } = trouble(kind, numbers, HUGE);
-  check(`${kind.name}: every number held to its range or left out`, bad.length === 0, `${numbers.length} numbers, ${tried} files, bad ${some(bad)}`);
+  const { tried, bad, refused } = trouble(kind, numbers, HUGE);
+  check(`${kind.name}: every number held to its range or left out, and the rest of the file kept`, bad.length === 0 && refused === 0, `${numbers.length} numbers, ${tried} files, ${refused} refused, bad ${some(bad)}`);
+}
+{
+  // Held, and not left out: a number past a dial's end is somebody asking for all of it.
+  const at = (v) => parsePresetFile(write(look('user-a', 'A', { settings: { ...DEFAULT_SETTINGS, plateScale: 'macro', ...Object.fromEntries(NUMBER_SETTINGS.map((k) => [k, v])) } }))).settings;
+  const [low, high] = [at(-1e308), at(1e308)];
+  const none = NUMBER_SETTINGS.filter((k) => !ends(k));
+  check('every setting that is a number has two ends', NUMBER_SETTINGS.length > 200 && none.length === 0, `${NUMBER_SETTINGS.length} settings, ${some(none)} without`);
+  // The closeup's zoom is read into its scale's own 1 to 2.
+  const off = NUMBER_SETTINGS.filter((k) => ends(k) && k !== 'macroZoom').filter((k) => { const [lo, hi] = ends(k), near = (hi - lo) / 20; return Math.abs(low[k] - lo) > near || Math.abs(high[k] - hi) > near; });
+  check('and a look that asks for more than all of it lands on the end', off.length === 0, `${NUMBER_SETTINGS.length} settings, ${some(off)} elsewhere`);
 }
 everySetting('no setting past its range', HUGE);
 
@@ -324,6 +330,8 @@ everySetting('no setting past its range', HUGE);
 console.log('\nThe room is not the file\'s to set');
 {
   const now = { ...DEFAULT_SETTINGS };
+  const strays = THE_ROOMS.filter((k) => !isRoomKey(k) || !(k in DEFAULT_SETTINGS));
+  check('the app still counts as the room\'s what the room cannot do without', strays.length === 0, `${THE_ROOMS.length} asked, ${some(strays)} not`);
   /** Another value this setting really takes, so that a key left out is left out for whose it is and not for what it says. */
   const other = (k) => {
     const d = DEFAULT_SETTINGS[k];
@@ -402,9 +410,16 @@ console.log('\nText without an end, and text that is not text');
   const src = files('src').map((f) => [f, readFileSync(f, 'utf8')]);
   const raw = src.filter(([, t]) => /dangerouslySetInnerHTML|\.(inner|outer)HTML\s*\+?=|insertAdjacentHTML|document\.write\(|\beval\(|new Function\(/.test(t)).map(([f]) => f);
   check('nothing in the app draws text as markup or runs it', src.length > 300 && raw.length === 0, `${src.length} files, ${some(raw)}`);
-  const doors = [['src/hooks/useUserPresets.ts', 1], ['src/app/useSetActions.ts', 2], ['src/components/SongsPanel.tsx', 1]];
-  const past = doors.filter(([f, n]) => { const t = readFileSync(f, 'utf8'); return /\bfile\.text\(\)/.test(t) || (t.match(/fileText\(file\)/g) ?? []).length !== n; }).map(([f]) => f);
-  check('every door asks a file\'s size before it reads it', past.length === 0, some(past));
+  /*
+    A file's text is read in one place, which asks its size first. The other
+    three read files this item does not cover (a lens, a MIDI map and the
+    owner's own backup, PLAN 61b-6), and are named so that a new one is not.
+  */
+  const doors = ['src/hooks/useUserPresets.ts', 'src/app/useSetActions.ts', 'src/components/SongsPanel.tsx', 'src/components/LiquidDesigner.tsx'];
+  const elsewhere = ['src/lib/strangerFile.ts', 'src/components/LensDesigner.tsx', 'src/hooks/useMidi.ts', 'src/lib/showKit.ts'];
+  const past = [...doors.filter((f) => !/await fileText\(|fileText\(file\)/.test(readFileSync(f, 'utf8'))),
+    ...src.filter(([f, t]) => /\b(f|file|files\[\d\])\.text\(\)|readAsText\(/.test(t) && !elsewhere.includes(f)).map(([f]) => f)];
+  check('every door asks a file\'s size before it reads it', past.length === 0, `${doors.length} doors, ${some(past)}`);
 }
 
 // ── What nobody wrote ─────────────────────────────────────────────────
@@ -445,12 +460,27 @@ console.log('\nToo much of it');
   };
   /** The most of anything a file may leave: the longest list in what came back. */
   const longest = (o) => Math.max(0, ...[...places(o)].filter(([, v]) => Array.isArray(v)).map(([, v]) => v.length));
-  for (const kind of KINDS) for (const [what, path, item] of lists[kind.name]) {
+  for (const kind of KINDS) for (const [what, path, item] of lists[kind.name] ?? []) {
     const t0 = performance.now();
     const r = open(kind, write(spoil(kind.good, path, Array(what === 'shows' ? 5000 : n).fill(item))));
     const ms = Math.round(performance.now() - t0);
     const most = r.out ? longest(r.out) : 0;
     check(`${kind.name} with far too many ${what}: refused in plain words, or held to a few`, r.out ? most <= 200 : r.plain, `${r.out ? `longest list ${most}` : `“${r.said.slice(0, 90)}”`}, ${ms} ms`);
+  }
+  // The limit itself, from both sides: one hundred thousand is refused by a limit of ninety-nine thousand too.
+  for (const [name, what, path, most] of COUNTS) {
+    const kind = KINDS.find((k) => k.name === name);
+    let item = kind.good;
+    for (const p of path) item = item[p];
+    const of = (count) => open(kind, write(spoil(kind.good, path, Array(count).fill(item[0]))));
+    const [full, over] = [of(most), of(most + 1)];
+    check(`${name} opens with ${most} ${what}, and not with one more`, !!full.out && !over.out && over.plain, full.out ? over.said ?? 'one more opened' : full.said);
+  }
+  {
+    const body = write(KINDS[0].good), padded = (letters) => open(KINDS[0], body + ' '.repeat(letters - body.length));
+    check(`a file of ${LETTERS_IN_A_FILE.toLocaleString('en-US')} letters opens, and not one letter longer`, !!padded(LETTERS_IN_A_FILE).out && !padded(LETTERS_IN_A_FILE + 1).out);
+    const boxes = (deep) => open(KINDS[0], `${body.slice(0, -1)},"extra":${'['.repeat(deep)}${']'.repeat(deep)}}`);
+    check(`boxes ${BOXES_DEEP} deep inside the file open, and not one deeper`, !!boxes(BOXES_DEEP).out && !boxes(BOXES_DEEP + 1).out);
   }
   const junk = Object.fromEntries(Array.from({ length: n }, (_, i) => [`${'k'.repeat(100)}${i}`, 1]));
   for (const [what, kind, path] of [['controls', KINDS[2], ['items', 0, 'controls']], ['show switches', KINDS[2], ['show']], ['behaviours', KINDS[3], ['liquids', 0, 'behaviour']], ['stage settings', KINDS[1], ['sequence', 'stages', 0, 'settings']]]) {
@@ -460,7 +490,8 @@ console.log('\nToo much of it');
   }
   const long = open(KINDS[2], write(spoil(KINDS[2].good, ['items', 0, 'controls'], { ['k'.repeat(100_000)]: 1 })));
   check('a made-up control with a name of a hundred thousand letters is said in a short line', long.out ? long.out.warnings.every((l) => l.length <= SAID_MOST) : long.plain, `${long.out?.warnings[0]?.length ?? 0} letters`);
-  for (const kind of KINDS) {
+  // The other ways in go through the same door as their own kind, and a bare list has no key to hide a box in.
+  for (const kind of KINDS.filter((k) => !k.other)) {
     const body = write(kind.good);
     const deep = ['['.repeat(n) + ']'.repeat(n), '{"a":'.repeat(n) + '1' + '}'.repeat(n)];
     const texts = [...deep, ...deep.map((d) => `${body.slice(0, -1)},"extra":${d}}`), ...deep.map((d) => body.replace(/"(description|notes)":"[^"]*"/, (_, k) => `"${k}":${d}`))];
@@ -489,7 +520,16 @@ console.log('\nA file cannot take the place of what the app ships');
   const [p, q] = [r.presets[0].id, r.sequences[0].id];
   check('a look and a sequence that call themselves by the app\'s own names get names of their own', p.startsWith('user-') && q.startsWith('seq-'), `${p}, ${q}`);
   check('and the set still plays them, and the app\'s own look where it asked for that', same(r.list.items.map((i) => [i.kind, i.ref]), [['saved', p], ['sequence', q], ['look', 'classic']]), JSON.stringify(r.list.items.map((i) => i.ref)));
-  check('and so does the sequence', same(r.sequences[0].stages.map((s) => s.presetId), [p, 'galaxy']), JSON.stringify(r.sequences[0].stages.map((s) => s.presetId)));
+  check('and so does the sequence in it', same(r.sequences[0].stages.map((s) => s.presetId), [p, 'galaxy']), JSON.stringify(r.sequences[0].stages.map((s) => s.presetId)));
+  // The same by a sequence's own file and a song show's, with two looks of one name read in the same millisecond.
+  const twins = [look('classic', 'Twin'), look('galaxy', 'Twin')];
+  const s1 = parseSequenceFile(write({ ...KINDS[1].good, presets: twins, sequence: { ...KINDS[1].good.sequence, id: builtIn, stages: [stage(1, { presetId: 'classic' }), stage(2, { presetId: 'galaxy' })] } }));
+  const ids = s1.presets.map((x) => x.id);
+  check('two looks of one name get two ids, and the sequence\'s own file plays each', new Set(ids).size === 2 && ids.every((x) => x.startsWith('user-')) && same(s1.sequence.stages.map((x) => x.presetId), ids) && s1.sequence.id.startsWith('seq-'), JSON.stringify([ids, s1.sequence.id]));
+  const saved = (id) => ({ kind: 'saved', id, name: 'Twin' });
+  const s2 = parseFile(write({ ...KINDS[4].good, looks: twins, shows: [{ id: 'song-1', song, look: saved('classic'), actions: [{ id: 'a', when: { at: 'start' }, what: { do: 'look', look: saved('galaxy'), fade: 1 } }, { id: 'b', when: { at: 'start' }, what: { do: 'look', look: { kind: 'preset', id: 'classic' }, fade: 1 } }] }] }));
+  const plays = [s2.shows[0].look.id, ...s2.shows[0].actions.map((a) => a.what.look.id)];
+  check('and a song show plays each, and the app\'s own where it asked for that', new Set(plays).size === 3 && same(plays, [...s2.looks.map((x) => x.id), 'classic']), JSON.stringify(plays));
 }
 
 console.log(`\n${failed ? `${failed} of ${rows} failed` : `all ${rows} passed`}`);

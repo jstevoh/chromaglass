@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ListMusic, Play, Square, Plus, Trash2, Download, FolderOpen, Save, ChevronUp, ChevronDown, Ear, RotateCcw } from 'lucide-react';
 import { Sheet, Toggle, LIT } from './ui';
 import type { SongRef } from '../lib/songRef';
+import type { UserPreset } from '../lib/userPresets';
 import { fileText } from '../lib/strangerFile.ts';
 import { hasSongMemory } from '../lib/musicDb';
 import { hearSongAgain, useSongMemoryRev } from '../app/songShowNow';
@@ -45,7 +46,7 @@ interface SongsPanelProps {
   /** The songs as a file, with the saved looks they use. */
   exportShows: () => string;
   /** Saved looks that arrived in a songs file. */
-  onImportLooks: (looks: unknown[]) => void;
+  onImportLooks: (looks: UserPreset[]) => void;
   onClose: () => void;
   /** Drawn in a desk panel rather than as a sheet (`Sheet embed`). */
   embed?: boolean;

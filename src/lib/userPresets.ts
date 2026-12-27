@@ -341,7 +341,13 @@ function parseStagePace(raw: unknown): StagePace | undefined {
   const o = raw as { endDark?: unknown; moments?: unknown };
   const endDark = typeof o.endDark === 'boolean' ? o.endDark : undefined;
   const moments = Array.isArray(o.moments)
-    ? PACE_MOMENTS.filter((m) => (o.moments as unknown[]).includes(m))
+    /*
+      In the order the file has them, each once: the first is the stage's own
+      opening move (scenePacing.ts). They came back in the app's order before
+      PLAN 61b-1, so a saved copy of The Light Show Night opened with a pour
+      where the shipped one changes the dyes or presses the dish.
+    */
+    ? [...new Set(o.moments as unknown[])].filter((m): m is PaceMoment => (PACE_MOMENTS as readonly unknown[]).includes(m))
     : undefined;
   return endDark === undefined && moments === undefined ? undefined : { endDark, moments };
 }
