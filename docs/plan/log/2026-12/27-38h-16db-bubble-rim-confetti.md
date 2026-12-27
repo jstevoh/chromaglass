@@ -34,6 +34,11 @@ and 0.85 of the radius:
 What is left is the dye's own change over the stretch the ball squeezes into a pixel (0.96 to 1.2 of it;
 3.5 to 10 before). The phone and the desk draw the same plate shader.
 
+Filmed on a real GPU, before and after, same seed and same moments (mean color jump between neighboring pixels at the
+rim). Oil & Water: a 1.9 mm bubble 31.0 to 6.7, a 0.9 mm bubble 62.2 to 12.3, a 4 mm bubble (fills the gap, so not this lens)
+3.7 both; median of the small bubbles over ten moments 30.7 to 8.3. Classic: 4.0 to 3.7, it was calm already.
+Nothing further than 1.3 radii from a bubble changed. Plate pass 5.08 to 5.18 ms and 3.59 to 3.63 ms, within the takes' spread.
+
 Tried and not it: the dye at a pancake's rim (`liqB`), the milk, the outward light trace, cell noise in
 the dye.
 
@@ -43,6 +48,8 @@ the dye.
 - **38h-16dc** (S, open): a trapped ray gathers the dye's light all along its way, `GUIDE_GAPS` gaps of it. It is
   given the dye at one point, where the last free line lands (a shortcut, said in `ballSeen`'s comment). The
   real thing is that sum, as the ring's light already does it for its own part.
+  On the films this is what is left to see: flat, hard-sided wedges across a rim where the dye changes color
+  quickly beside the bubble. The point in each bubble's middle (38h-16cw) may have a share in it; not told apart yet.
 
 ## Notes
 
