@@ -111,7 +111,9 @@ const PAIR = [{ u: 0.5 - 3.25 / DISH, v: 0.5, mm: 3 }, { u: 0.5 + 3.25 / DISH, v
 
 /**
  * The plate as it is ('now'), with the light from round a bubble taken out again ('old'), or with
- * that light crossing the liquid on the pixel's own line ('line').
+ * that light crossing the liquid on the pixel's own line ('line'). The pack fills a bubble's hole with the liquid
+ * beside it (wgsl/airFill.ts, 38h-16ck), which hides that last fault too, so there the fill is taken out with it
+ * where there is one: each of the two has to hold by itself.
  */
 const draw = async (how) => {
   const { page, close } = await openLab();
@@ -121,6 +123,7 @@ const draw = async (how) => {
     let cut = 0, tex = null, device = null;
     const compile = GPUDevice.prototype.createShaderModule, make = GPUDevice.prototype.createTexture;
     GPUDevice.prototype.createShaderModule = function (d) {
+      if (how === 'line' && d.code.includes('if (airFillAt(air, p))')) return compile.call(this, { ...d, code: d.code.replaceAll('if (airFillAt(air, p))', 'if (airFillAt(air, p) && false)') });
       if (how === 'now' || !d.code.includes('fn unshadedAt')) return compile.call(this, d);
       if (how === 'line') {
         const code = d.code.replace('lightOf(exp(rimLog / rimShare) /', () => { cut += 1; return 'lightOf(thrUse /'; });
