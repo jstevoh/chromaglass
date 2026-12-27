@@ -9,6 +9,7 @@ What it does now, all from the sound, with no style to pick:
 - **Three beats or four.** Each beat's strikes are compared with the twelve before it; a song in three is most like itself three, six and nine beats back.
 - **Which is the one.** The change of the twelve notes at the bar line is read as well as four broad bands. It is the strongest evidence there is on recordings.
 - **Where the weight falls.** The low end's rise is measured on each half beat of the bar. Where one place outweighs the one, the full press goes there: three in a one-drop, the "and" of two under a salsa bass. `BarGrid.weighAt` is that place, and Accent the One and Plate Rock's lean both go by it. `BarNow` carries `beats`, `heavy` and `weighed`.
+- **Sway and Swirl** (57-30) take one bar each; a bar of three is three beats to them now, where they turned once in four (`npm run rockbeat`: 1.00 turns a bar in three, 0.67 without it).
 - **The tempo** is scored at the beat, two beats and four together, so a pattern of threes against the beat is no longer taken for the beat.
 - The phone's Sound sheet says it: "Counting the one, the weight on three".
 
@@ -38,4 +39,3 @@ Found on the way and fixed here: a kick after a gap was called the end of a fill
 - **57-35** (S, open): sound learn's "Each bar" (`src/lib/soundLearn.ts`, the `bar` source) still fires on every fourth beat of the clock, whichever beat that is. The grid's place and its three or four are there to use.
 - **57-36** (M, open): a song in three played by a drummer alone is mostly counted from the wrong beat (five takes, 65 % of their beats, two beats off), and bars of five and seven are not counted at all. `scripts/rhythmstyles.mjs` has room for more styles: 5/4, 7/8, samba, dembow, drum and bass, and a six-eight slower than 70 a dotted beat.
 - **57-40** (S, open): when a band goes from one song into the next at the same tempo with no gap, the last song's weight fades over about a hundred beats and the new one's is slow to be heard. The song's shape knows when a song ends.
-- **57-41** (S, open): two lines of `npm run rides` about the rock hand are red on `main` ("not a pulse on the kick", 20.77 times as much; "tips the plate half as far as the spring's peak", 1.334 against 1.028), the same to the last digit with and without this change. The hand's lean or the lines are out of date.
