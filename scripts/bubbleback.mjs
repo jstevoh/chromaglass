@@ -37,6 +37,15 @@
  * that left the bubble out would pass on color alone, since the front's dye really is
  * gone from under it.
  *
+ * Beside the bubble there is one more light to hold. With Bubble Glow up the lens is
+ * focused past the liquid, and what the front bubble's rim bends aside lands on the dye
+ * round it. That light has crossed the back dish too, wherever it lands. The plate worked
+ * out how much dye it met from the finished picture, both dishes' at once, and let it off
+ * most of the back's as well as most of the front's, so a red-tinged halo stood round a
+ * front bubble over a dyed back dish: 0.19 of the lamp in red where the two dishes let 0.11
+ * by, and no line above could see it, since they all draw the bubble in focus. So both
+ * are drawn again with the dial at its end, and the pair has to gain what the front gained.
+ *
  * The lab draws the same dish twice, the second one turned half round its middle, so
  * the back's dye is laid across the middle from the bubble, and what stands on the left
  * of the window is what the dish has on the right of the place across.
@@ -101,15 +110,39 @@ const read = await page.evaluate(async ({ DISH, BUBBLE, ACROSS, FRONT, BACK, DIS
     // The ring: the darkest half-millimeter annulus from the middle out to just past the rim, on the half with no dye behind it.
     let ring = 1;
     for (let r0 = BUBBLE.mm * 0.6; r0 < BUBBLE.mm * 1.05; r0 += 0.25) ring = Math.min(ring, Math.max(...mean((r) => r >= r0 && r < r0 + 0.5, BUBBLE.u, 1, 1)));
-    return { window: halves(middle), beside: halves(round, BUBBLE.u, 8), across: halves(middle, ACROSS), acrossBeside: halves(round, ACROSS, 8), ring };
+    return { p, window: halves(middle), beside: halves(round, BUBBLE.u, 8), across: halves(middle, ACROSS), acrossBeside: halves(round, ACROSS, 8), ring };
+  };
+  /**
+   * The light just outside the rim, over the back's dye: what the two dishes show there with the dial up, and what
+   * they should. The dial changes the front's light alone, so whatever it does to the front's own picture it does to
+   * the two dishes' as well: the pair in focus, times what the front gained. Pixel by pixel, because the dyes are
+   * grained and fall off here. (The front's picture times the back's is the same thing where the dye is even, but
+   * by its edge the pair stands up to a fifth over that product in focus too, and this is a line about the halo.)
+   */
+  const halo = ({ both, bothUp, front, frontUp }) => {
+    const sum = { got: [0, 0, 0], want: [0, 0, 0], was: [0, 0, 0], up: [0, 0, 0] }; let n = 0;
+    for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+      const dx = (x + 0.5 - SIZE / 2) / pxPerMm - (BUBBLE.u - 0.5) * DISH; const r = Math.hypot(dx, (y + 0.5 - SIZE / 2) / pxPerMm);
+      if (r < BUBBLE.mm + 0.5 || r > BUBBLE.mm + 1.5 || dx > -3.2) continue;
+      for (let c = 0; c < 3; c++) {
+        const i = 4 * (y * SIZE + x) + c; const f0 = lin(front[i]); const f1 = lin(frontUp[i]);
+        sum.got[c] += lin(bothUp[i]); sum.want[c] += (lin(both[i]) * f1) / Math.max(f0, 1e-3); sum.was[c] += f0; sum.up[c] += f1;
+      }
+      n += 1;
+    }
+    return Object.fromEntries(Object.entries(sum).map(([k, v]) => [k, v.map((t) => t / n)]));
   };
   await lab.create(256);
   lab.dyeDisc(ACROSS + DISC, 0.5, DISC, BACK, 0.9); lab.dyeDisc(BUBBLE.u, 0.5, 0.075, FRONT, 0.9); lab.flush(); await lab.step(2);
   lab.solver().setBubbles(new Float32Array([BUBBLE.u, BUBBLE.v, BUBBLE.mm / DISH, 1]), 1, new Float32Array([0, 0, 1, 0]));
   await lab.step(2, { bubbleClear: 1 });
+  const front = await shot({}, {}); const both = await shot({ layerCount: 2 }, BOTH);
+  const frontUp = await shot({ bubbleGlow: 1 }, {}); const bothUp = await shot({ layerCount: 2, bubbleGlow: 1 }, BOTH);
+  const bare = ({ p, ...rest }) => rest;
   return {
-    one: await shot({}, {}), oneClose: await shot({}, { macroAmount: 1 }),
-    stack: await shot({ layerCount: 2 }, BOTH), beams: await shot({ layerCount: 2, twoProjectors: 1 }, BOTH), close: await shot({ layerCount: 2 }, { ...BOTH, macroAmount: 1 }),
+    halo: halo({ both: both.p, bothUp: bothUp.p, front: front.p, frontUp: frontUp.p }),
+    one: bare(front), oneClose: bare(await shot({}, { macroAmount: 1 })),
+    stack: bare(both), beams: bare(await shot({ layerCount: 2, twoProjectors: 1 }, BOTH)), close: bare(await shot({ layerCount: 2 }, { ...BOTH, macroAmount: 1 })),
   };
 }, { DISH, BUBBLE, ACROSS, FRONT, BACK, DISC });
 await close();
@@ -146,6 +179,12 @@ for (const id of IDS) {
 check('and the bubble is still drawn: on its clear half the dark ring is as dark as with one dish, in the close-up too',
   read.one.ring < 0.25 && read.oneClose.ring < 0.8 && Math.abs(read.stack.ring - read.one.ring) < 0.03 && Math.abs(read.close.ring - read.oneClose.ring) < 0.03,
   `${read.stack.ring.toFixed(3)} and ${read.one.ring.toFixed(3)}, and ${read.close.ring.toFixed(3)} and ${read.oneClose.ring.toFixed(3)} in the close-up`);
+{
+  // The dial has to have thrown light there at all, or two pictures in focus would agree about nothing.
+  const { got, want, was, up } = read.halo; const three = (a) => a.map((v) => v.toFixed(3)).join(' ');
+  check('with Bubble Glow up, the light a front bubble throws beside itself has gone through the back dye too', off(got, want) < NEAR && up[2] - was[2] > 0.05,
+    `${three(got)} just outside the rim, and it should be ${three(want)}; the front alone goes from ${was[2].toFixed(3)} to ${up[2].toFixed(3)} in blue as the dial goes up`);
+}
 
 console.log(`\n${passed} passed, ${failed} failed${waiting ? `, ${waiting} owed` : ''}`);
 process.exit(failed ? 1 : 0);

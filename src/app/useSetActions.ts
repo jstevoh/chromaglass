@@ -2,7 +2,9 @@ import { useState, useCallback, useEffect, useRef, type RefObject, type Dispatch
 import { type SetItemKind, setItemId, readSetListFile, withSavedSet, loadSavedSets, SETLIST_FILE_EXT, writeSetListFile, starterSet, moveItem, type SetList, type SetListShow } from '../lib/setList';
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import type { SetAction, SetItemAction } from '../components/desk/deskProps';
-import { downloadText, parseSequenceFile, type UserPreset } from '../lib/userPresets';
+import { downloadText, parseSequenceFile, sequenceFileName, serializeSequence, type UserPreset } from '../lib/userPresets';
+import { askMadeExport } from '../lib/madeExport';
+import { madeFromInput, madeHasVisible, withMade, type Made } from '../lib/strangerFile';
 import { backUpShow, pickBackup } from '../lib/showKit';
 import { APP_VERSION } from '../lib/appVersion';
 import { PRESETS } from '../presets';
@@ -63,7 +65,7 @@ export function useSetActions({
     changeSet(prev => ({ ...prev, items: [...prev.items, { id: setItemId(), kind, ref }] }));
   }, [changeSet]);
   /** A file into the set: a whole set list replaces it; a saved look or a sequence is one more item. */
-  const importToSet = useCallback(async (file: File): Promise<{ summary: string; warnings: string[] }> => {
+  const importToSet = useCallback(async (file: File): Promise<{ summary: string; warnings: string[]; credits: { label: string; made: Made }[] }> => {
     const known = (k: string) => Object.hasOwn(DEFAULT_SETTINGS, k);
     const read = readSetListFile(await fileText(file), known);
     for (const p of read.presets) userPresets.upsert(p);
@@ -71,6 +73,10 @@ export function useSetActions({
     const whole = read.list.items.length > 1 || /setlist/i.test(file.name);
     if (whole) changeSet(read.list);
     else changeSet(prev => ({ ...prev, items: [...prev.items, ...read.list.items] }));
+    const credits: { label: string; made: Made }[] = [];
+    if (read.list.made && madeHasVisible(read.list.made)) credits.push({ label: read.list.name, made: read.list.made });
+    for (const p of read.presets) if (p.made && madeHasVisible(p.made)) credits.push({ label: p.name, made: p.made });
+    for (const q of read.sequences) if (q.made && madeHasVisible(q.made)) credits.push({ label: q.name, made: q.made });
     // The file's show block (PLAN 37x-12e): what it asks of the room, which is Logo keep today. It is the room's setting and
     // not the set's, so it goes to the settings and is said in the summary, so nobody finds the switch moved without a word.
     if (read.show) updateSettings(read.show);
@@ -79,6 +85,7 @@ export function useSetActions({
     return {
       summary: (whole ? `The set is now “${read.list.name}”: ${n} item${n === 1 ? '' : 's'}.` : `Added ${read.list.items[0].name ?? read.list.items[0].ref}.`) + room,
       warnings: read.warnings,
+      credits,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [changeSet]);
@@ -87,14 +94,23 @@ export function useSetActions({
     else if (a === 'save') changeSaved(prev => withSavedSet(prev, setListRef.current));
     else if (a === 'open' && name) {
       const kept = loadSavedSets().find(x => x.name === name);
-      if (kept) { changeSet({ name: kept.name, items: kept.items.map(i => ({ ...i })) }); setLiveItemId(null); }
+      if (kept) { changeSet({ name: kept.name, items: kept.items.map(i => ({ ...i })), ...(kept.made ? { made: kept.made } : {}) }); setLiveItemId(null); }
     } else if (a === 'delete' && name) changeSaved(prev => prev.filter(x => x.name !== name));
     else if (a === 'rename' && name?.trim()) changeSet(prev => ({ ...prev, name: name.trim() }));
     else if (a === 'new') { changeSet({ name: 'New set', items: [], emptied: true }); setLiveItemId(null); }
     else if (a === 'export') {
       const list = setListRef.current;
-      downloadText(`${list.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'set'}${SETLIST_FILE_EXT}`,
-        writeSetListFile(list, userPresetsRef.current, sequencerRef.current?.sequences ?? []));
+      const presets = userPresetsRef.current;
+      const sequences = sequencerRef.current?.sequences ?? [];
+      askMadeExport({
+        title: 'Export set list',
+        initial: list.made,
+        onExport: (draft) => {
+          const next = withMade(list, madeFromInput(draft, list.made));
+          downloadText(`${next.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'set'}${SETLIST_FILE_EXT}`,
+            writeSetListFile(next, presets, sequences));
+        },
+      });
     }
     // A whole backup needs no box: the file arrives. One short of its songs, or none at all, does (54n-2h).
     else if (a === 'export-show') void backUpShow(APP_VERSION).then(({ text, ok }) => { if (!ok) window.alert(text); });
@@ -123,12 +139,24 @@ export function useSetActions({
     sequencer.upsertSequence({ ...seq, song: song ?? undefined });
   };
 
-  const importSequenceFile = async (file: File): Promise<string[]> => {
+  const exportSequence = (seq: ShowSequence) => {
+    const used = userPresetsRef.current.filter(p => seq.stages.some(st => st.presetId === p.id));
+    askMadeExport({
+      title: 'Export sequence',
+      initial: seq.made,
+      onExport: (draft) => {
+        const next = withMade(seq, madeFromInput(draft, seq.made));
+        downloadText(sequenceFileName(next), serializeSequence(next, used));
+      },
+    });
+  };
+
+  const importSequenceFile = async (file: File): Promise<{ sequence: ShowSequence; presets: UserPreset[]; warnings: string[] }> => {
     const parsed = parseSequenceFile(await fileText(file));
     for (const p of parsed.presets ?? []) userPresets.upsert(p);
     sequencer.upsertSequence(parsed.sequence);
     sequencer.setSelectedId(parsed.sequence.id);
-    return parsed.warnings ?? [];
+    return { sequence: parsed.sequence, presets: parsed.presets ?? [], warnings: parsed.warnings ?? [] };
   };
 
   /*
@@ -168,6 +196,6 @@ export function useSetActions({
 
   return {
     addingToSet, setAddingToSet, addToSet, importToSet, onSetAction, onItemAction,
-    bindSequenceToSong, importSequenceFile,
+    bindSequenceToSong, importSequenceFile, exportSequence,
   };
 }

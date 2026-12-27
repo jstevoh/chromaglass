@@ -515,7 +515,7 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
   }), [d.deskAudio, d.engineStatus, sequenceLine, d.livePhoneCount, recClock, d.songFollowLine, d.showActivity, stageStatus]);
 
   const savedLooks = useMemo(
-    () => d.userPresets.presets.map(u => ({ id: u.id, name: u.name, swatch: d.swatchOf(u.id), description: u.description })),
+    () => d.userPresets.presets.map(u => ({ id: u.id, name: u.name, swatch: d.swatchOf(u.id), description: u.description, ...(u.made ? { made: u.made } : {}) })),
     [d.userPresets.presets, d.swatchOf],
   );
   const savedSetsNames = useMemo(() => d.savedSets.map(x => x.name), [d.savedSets]);
