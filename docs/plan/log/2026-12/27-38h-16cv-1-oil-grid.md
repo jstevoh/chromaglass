@@ -21,7 +21,8 @@ dispatch and no new read outside the kernel's tile.
 The mixed oil still comes apart (0.05 to 0.97 of a cell across the square in 2 s), and still drops of 2, 3 and 5 cells keep
 100.0% of their oil and stay 98.3, 99.5 and 99.9% as gathered as before (with no sharpening at all: 22.7, 29.1, 46.6%).
 
-@@CHECKS@@
+`oiltrace` 16/16, `oilspeckle` 6/6, `oilpace` 7/7, `joinpace` 5/5, `oilkept`, `pinch` and `oildyecarry` pass on a cloud machine. `oiltrace`'s
+`before` control now puts the old facing back as well, since this fix alone thins the specks it must show; no bar moved.
 
 **Tried and not kept** (a model of the step alone): packing only equal to the spreading on weak slopes melts drops two and
 three cells in radius in 30 s; twice it, a smeared drop heals slower. Four times is what ships.
