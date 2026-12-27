@@ -3823,6 +3823,30 @@
       ]
     },
     {
+      "name": "The closeup's glitter closes with the aperture the dye uses",
+      "shard": "logic",
+      "run": "npm run onelens -- --owed=specks",
+      "why": [
+        "PLAN 38q-2g: the glitter in the closeup is lit through one stop of the lens and the dye through",
+        "another. The plate's real uniforms filled with no GPU, and the stop the glitter is given set beside",
+        "the stop the dye's own blur was made from. Owed until they are one number. Held today: with the",
+        "closeup lens off, and with no lens at all, the glitter keeps the stop it has now."
+      ]
+    },
+    {
+      "name": "The closeup's grain, lacing and cells go out of focus with the dye",
+      "shard": "lab11",
+      "run": "npm run closeupdetail -- --owed=grain,lacing,cells",
+      "timeout": 8,
+      "why": [
+        "PLAN 38q-2e: the fine detail of the closeup is drawn after the lens has blurred the dye, so it stays",
+        "pin sharp on a plate that is out of focus. Each detail alone, on the back plate and on the front",
+        "layer a millimetre off focus, against the same picture put through the lens's own disc. Owed until",
+        "the detail is inside the disc. Held today: the detail is there to be blurred, does not move while it",
+        "is on the focal plane, and fading it out instead of blurring it would not pass."
+      ]
+    },
+    {
       "name": "The look kept, against the pull request's base",
       "shard": "lab5",
       "home": "pull request",

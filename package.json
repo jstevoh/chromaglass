@@ -719,6 +719,8 @@
     "poursweep": "PW_WEBGPU=1 node scripts/poursweep.mjs",
     "oilspeckle": "PW_WEBGPU=1 node scripts/oilspeckle.mjs",
     "dropsalive": "PW_WEBGPU=1 node scripts/dropsalive.mjs",
+    "onelens": "node scripts/onelens.mjs",
+    "closeupdetail": "PW_WEBGPU=1 node scripts/closeupdetail.mjs",
     "marangonidrop": "PW_WEBGPU=1 node scripts/marangonidrop.mjs",
     "stepcuts": "PW_WEBGPU=1 node scripts/stepcuts.mjs",
     "inktitle": "PW_WEBGPU=1 node scripts/inktitle.mjs",
