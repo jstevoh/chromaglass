@@ -263,7 +263,11 @@ const breath = (depth: number, release: number, size: number): SceneMapping => (
  * its own: at the strength the bright looks blow with, the colour covered half
  * the dish in three seconds. The kick has none, since a Go from here to one of
  * them can hand one breath over and not two (`npm run desk`); it lets the warm
- * liquid rise harder instead, and the snare turns it as it blows.
+ * liquid rise harder instead, and the snare turns it as it blows. Its 0.19
+ * is the 0.3 it had: a full depth is faster since 57-32g (areaBreath.ts
+ * `PUFF_FULL`), and the bright looks' harder air is not for a night look, for
+ * the reason above. Its build's gusts and its drop's front are wide like
+ * theirs (airSong.ts).
  * The song itself has no cord here: it feeds the fire
  * (engine/frame/firelight.ts), which has its own two seconds of memory.
  *
@@ -281,12 +285,12 @@ const NIGHT_HANDS: Record<string, readonly SceneMapping[]> = {
     { source: 'shape', feature: 'lfo1', setting: 'areaNeedle', depth: 0.5, size: 0.75, masters: ['audioImpact'], role: 'needle' },
   ],
   embers: [
-    breath(0.3, 0.3, 0.5),
+    breath(0.19, 0.3, 0.5),
     { source: 'hits', feature: 'kickHit', setting: 'buoyancy', depth: 0.25 },
     { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.25 },
   ],
   'edge-light': [
-    breath(0.3, 0.3, 0.5),
+    breath(0.19, 0.3, 0.5),
     { source: 'hits', feature: 'kickHit', setting: 'buoyancy', depth: 0.25 },
     { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.25 },
   ],

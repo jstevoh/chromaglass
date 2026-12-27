@@ -33,7 +33,7 @@
  * Blow tool (`fluidSink`, read below from the source as well as run).
  */
 import { AREA_TARGETS, fluidSink } from '../src/lib/areaCords.ts';
-import { DRAUGHT_TURN_S, GOLDEN, PUFF_ORBIT, RIM_ORBIT } from '../src/lib/areaBreath.ts';
+import { DRAUGHT_TURN_S, FRONT_WIDE, GOLDEN, GUST_WIDE, PUFF_ORBIT, PUFF_WIDE, RIM_ORBIT } from '../src/lib/areaBreath.ts';
 import { PLATE_SPAN } from '../src/lib/pointerPlate.ts';
 import { BLOW_STRENGTH } from '../src/lib/handCarry.ts';
 import { PRESETS } from '../src/presets.ts';
@@ -199,6 +199,25 @@ const place = (a) => Math.atan2(a.y - L / 2, a.x - L / 2), out = (a) => Math.hyp
   let arc = 0; for (let i = 1; i < drop.length; i++) if (drop[i].air[0].share > 0.9 * AIR_DROP ** 2 * full) arc += Math.abs(turn(place(drop[i].air[0]) - place(drop[i - 1].air[0])));
   check('a drop is one long breath: a bar of it, harder than any puff, soon after it lands', Math.abs(drop.length / HZ / a.truth.bar - 1) < 0.1 && Math.abs(top - AIR_DROP ** 2) < 0.05 && beats >= 0 && beats < 3 && arc > 1,
     `${(drop.length / HZ / a.truth.bar).toFixed(2)} bars, ${top.toFixed(2)} of a puff's drag, ${beats.toFixed(1)} beats after the drop lands, carried ${deg(arc)}° at its hardest`);
+  /*
+    The drop is a front and not a spot (57-32g), and the mouth is as wide as
+    the song is big. The owner, shown the drop's breath as a straw walked half
+    round the dish beside the film without it: "I can barely tell the
+    difference. Make it a bigger change". Read against the cord patched by
+    hand, which is the Blow tool's straw whatever the song does: a look's own
+    snare a little wider, a build's breath opened as it climbs, and the drop
+    wide from by the rim, blown one way for the whole of its hardest while the
+    mouth is carried across that way.
+  */
+  const strawR = blown(over(a, 4, 8, 2))[0].r, snareR = Math.max(...blown(over(a, 4, 8, 0)).map(p => p.r)), gustR = Math.max(...blown(over(a, 15.5, 15.95, 0)).map(p => p.r));
+  const handR = blown(a.frames.map(f => f.air[2])).map(p => p.r);
+  check('a look\'s own snare is blown from the lips, a build opens the mouth, and a cord patched by hand keeps the straw', Math.abs(snareR / strawR - PUFF_WIDE) < 0.02 && gustR / strawR > 0.9 * GUST_WIDE && gustR / strawR <= GUST_WIDE + 0.02 && handR.length > 1000 && handR.every(r => r === strawR),
+    `a snare ${(snareR / strawR).toFixed(2)} straws wide, the build's last beats ${(gustR / strawR).toFixed(2)}, the hand's ${Math.min(...handR) / strawR} to ${Math.max(...handR) / strawR} over ${handR.length} frames`);
+  const front = drop.map(f => f.air[0]).filter(p => p.share > 0.9 * AIR_DROP ** 2 * full), ways = front.map(p => Math.atan2(p.dy, p.dx)), bent = Math.max(...ways.map(w => Math.abs(turn(w - ways[0]))));
+  const side = front.map(p => (-(p.x - L / 2) * Math.sin(ways[0]) + (p.y - L / 2) * Math.cos(ways[0])) / (L / 2)), upwind = front.map(p => -((p.x - L / 2) * Math.cos(ways[0]) + (p.y - L / 2) * Math.sin(ways[0])) / (L / 2));
+  const crossed = Math.max(...side) - Math.min(...side);
+  check('the drop is a front: wide, from by the rim, blown one way while the mouth is carried across it', front.length > 0.3 * drop.length && front.every(p => Math.abs(p.r / strawR - FRONT_WIDE) < 0.02 && Math.abs(out(p) - RIM_ORBIT) < 0.02) && bent < 0.01 && crossed > 0.6 && Math.min(...upwind) > 0.2,
+    `${(front[0].r / strawR).toFixed(2)} straws wide, ${out(front[0]).toFixed(2)} of the way out, its way within ${(bent * 180 / Math.PI).toFixed(1)}° for ${(front.length / HZ).toFixed(2)} s, the mouth carried ${crossed.toFixed(2)} of the dish's radius across it and never less than ${Math.min(...upwind).toFixed(2)} upwind of the middle`);
   const still = [0, 1].map(c => mean(over(a, 27, 32, c))), went = mean(over(b, 27, 32, 1));
   check('a breakdown is still, a held breath too', Math.max(...still) < 1e-3 && went > 0.05, `${still.map(v => v.toFixed(4)).join(' and ')}; the held one untold ${went.toFixed(3)}`);
   const same = a.frames.every((f, i) => (f.air[2]?.share ?? 0) === (b.frames[i].air[2]?.share ?? 0));

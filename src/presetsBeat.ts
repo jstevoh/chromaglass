@@ -253,6 +253,19 @@ const CLAP_PRESS: SceneMapping = { ...onHit('snareHit', 'areaPress', 0.6, 0.12),
   straw from half full one way to more than half the other in a second, 0.055
   of a depth a tick against 0.03, which is a hand jumping. So a look's straw
   blows in, and outward is there for whoever turns the depth below nothing.
+
+  Harder, 57-32g. The owner, shown these with the air aimed by the rocking
+  beside the same looks without: "Honestly, I can barely tell the difference.
+  Make it a bigger change". A full depth went from 35 m/s to 56
+  (areaBreath.ts `PUFF_FULL`), so the rows that kept their number blow 1.6
+  times as fast and drag two and a half times as hard: Comet River and Solar
+  Flare 45 m/s where they were 28, Oil & Water and Fizz 28 for 17, Aurora
+  Borealis 24 for 15, and Comet River and Aurora Borealis let go more slowly.
+  Roy's row came down to hold its 21 m/s: turned outward at 34, as
+  `npm run airbeat` turns it, its puff carried the colour in its lee to the
+  dish's rim, where the solver loses it (27% of it in one snare, 57-32h), and
+  at 21 it stops short and none is lost. The other rows blow in, across the
+  middle, where Comet River's at 45 loses none.
 */
 const puff = (depth: number, release: number, size: number): SceneMapping =>
   ({ ...onHit('snareHit', 'areaBlow', depth, release), attack: PRESS_ATTACK_S, size, masters: ['audioImpact'], role: 'blow' });
@@ -304,6 +317,10 @@ const stone = (depth: number, size: number): SceneMapping =>
   it. Night Sea went from 0.9% to 23.8%, a slow blue swirl turned into
   flickering stripes within ten seconds that stayed when the note ended, so no
   air goes on that look until what the wind does to it is known.
+
+  Louche's 0.22 is the 0.35 it was filmed at: a full depth is faster since
+  57-32g (areaBreath.ts `PUFF_FULL`), and a breath held for a whole note was
+  not what the owner asked to be bigger.
 */
 const draught = (depth: number): SceneMapping =>
   ({ source: 'hits', feature: 'held', setting: 'areaBlow', depth, size: 1, masters: ['audioImpact'], role: 'blow' });
@@ -425,10 +442,10 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'stardust-collapse': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'kickHit' }], add: [FIXED_KICK_STIR, CLAP_PRESS] },
   galaxy: { add: [CLAP_PRESS] },
   'oil-and-water': { add: [puff(0.45, 0.5, 1)] },
-  roy: { add: [puff(0.5, 0.4, 1)] },
-  louche: { add: [draught(0.35)] },
-  comet: { add: [puff(0.6, 0.45, 1)] },
-  'aurora-borealis': { add: [puff(0.32, 0.5, 1)] },
+  roy: { add: [puff(0.31, 0.4, 1)] },
+  louche: { add: [draught(0.22)] },
+  comet: { add: [puff(0.6, 0.65, 1)] },
+  'aurora-borealis': { add: [puff(0.32, 0.6, 1)] },
   'solar-flare': { add: [puff(0.6, 0.4, 1)] },
   'foam-cells': { add: [stone(0.5, 1)] },
   splodascope: { add: [stone(0.4, 0.8)] },

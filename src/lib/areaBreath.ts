@@ -15,16 +15,43 @@
   with the music's hand on the straw.
 
   What a puff is. The cord's amount is how fast the air goes, and the drag is
-  the speed squared, as it is in `blowWind`: two fifths of full depth is a firm
-  breath (14 m/s, BREATH_SPEED) and full depth is 35 m/s, a rubber bulb
-  squeezed hard. A cord ridden past full by Sound Drive goes on to an air
-  line's 56 m/s and stops there. Down at a tenth it is a sigh the eye only
-  just finds. Full depth was 28 m/s until 2026-12-27: filmed on a real GPU,
-  the push was hard to find on Comet River and Solar Flare, whose liquid is
-  moving already, and a cord may not go past three fifths of its depth beside
-  the others on the same role (`npm run desk`), so the reach was at the top of
-  the dial and not in the looks. Aurora Borealis, which read as air at
-  11.2 m/s, was turned down by as much and blows as it did.
+  the speed squared, as it is in `blowWind`: a quarter of full depth is a firm
+  breath (14 m/s, BREATH_SPEED) and full depth is 56 m/s, a workshop's air
+  line. A cord ridden past full by Sound Drive goes on to a blow gun's 70 m/s
+  and stops there. Down at a tenth it is a sigh the eye only just finds.
+
+  Full depth has been raised twice, both times because a film on a real GPU
+  said the air was there and could not be seen. At 28 m/s the push was hard to
+  find on Comet River and Solar Flare, whose liquid is moving already, so it
+  went to 35 (57-20b). Then the puffs were turned to the dish's lean (57-32)
+  and the owner, shown before and after, 2026-12-27: "Honestly, I can barely
+  tell the difference. Make it a bigger change". Measured on those films'
+  song, how far the liquid goes in a beat, as a share of the picture's width,
+  for the middle of it and for its fastest tenth: with Comet River's puff at
+  full depth, 2.8% and 8.4% through a build and 4.8% and 14.2% at the drop,
+  where the river's own run with the dish rocked harder and no more air was
+  2.1% and 4.7%, 2.6% and 6.1%. Rocking the dish twice as far moved the liquid
+  hardly farther on either look (a lean slides a 2 mm film at 0.4 to 2 mm/s,
+  airLean.ts), and Aurora Borealis at nine tenths of that depth went 12% and
+  33%, the whole picture streaming. So the air is the lever, a look's own
+  depth is how much of it that look can take, and what was missing was the
+  top of the dial: a cord may not stand more than three fifths of a depth from
+  the others on its role (`npm run desk`), so Comet River could not be given
+  full depth while Embers' breath is a third. Full depth is 56 m/s now, and
+  each look's row says in its own place what it was given.
+
+  How wide. The footprint is the Blow tool's 6 mm for a breath through a straw
+  (a cord patched by hand, a held note's draught). A look's own snare is blown
+  from the lips, a little wider (`PUFF_WIDE`); a build's gusts open as it
+  climbs, to an open mouth's (`GUST_WIDE`); and the drop's breath is a front,
+  a mouth nearly as open carried along the dish's rim (`FRONT_WIDE`, and
+  airSong.ts for why it is no wider). Width is what carries the push
+  across the picture without digging: in the lab, on Comet River's liquid, a
+  jet twice as wide at the same speed had the same speed under it (171 mm/s
+  for 160) and two and a half times the mean over the picture (37 for 15),
+  because a jet's reach along the surface goes by its own width. Speed alone
+  digs: the push into the film goes by its square (airDent.ts, which lays a
+  hard jet flatter for that reason).
 
   Where it lands. Each hit is one puff that stays where it landed and blows
   the one way until it dies, as a breath does; the straw is moved between
@@ -60,12 +87,18 @@
 
 import { hypot } from './hypot';
 
-/** The air's speed at a cord's full amount, in firm breaths (BREATH_SPEED, 14 m/s). */
-export const PUFF_FULL = 2.5;
-/** The fastest it goes whatever rides the cord, in full amounts: 56 m/s, a workshop's air line. */
-export const PUFF_MAX = 1.6;
+/** The air's speed at a cord's full amount, in firm breaths (BREATH_SPEED, 14 m/s): 56 m/s, a workshop's air line. */
+export const PUFF_FULL = 4;
+/** The fastest it goes whatever rides the cord, in full amounts: 70 m/s, a blow gun at the bench. */
+export const PUFF_MAX = 1.25;
 /** The straw's footprint as a share of the cord's reach: the Blow tool's own 6 mm on the whole plate. */
 export const PUFF_R = 0.0625;
+/** How wide a look's own snare is blown, × the straw: from the lips. */
+export const PUFF_WIDE = 1.2;
+/** How wide a build's gusts are by its end: an open mouth. */
+export const GUST_WIDE = 2;
+/** And the drop's breath, which blows one way for a whole bar: as wide as keeps the colour in the dish (airSong.ts, the drop). */
+export const FRONT_WIDE = 1.8;
 /** And the least it is, in cells: under two the jet falls between them. */
 export const PUFF_MIN_CELLS = 2;
 /** How far out from the middle the straw stands, as a share of the reach. */
@@ -98,11 +131,11 @@ export const fitView = (half: number, R: number, r: number): number =>
 /**
  * The puff an act lays this step, written into `out` (no object a step). `cx`,
  * `cy`, `R` the hand's middle and reach in cells, `at` where the straw is
- * (lib/airSong.ts), and `view` the picture its places are kept inside, on a
+ * (lib/airSong.ts) and how wide it is blown, × the straw, and `view` the picture its places are kept inside, on a
  * dish of `size` cells; without one the dish is the picture.
  */
-export function puffAt(out: Puff, cx: number, cy: number, R: number, amount: number, at: { angle: number; turn: number; orbit: number }, size = 0, view: PlateView | null = null): Puff {
-  const b = at.angle + at.turn, way = amount < 0 ? -1 : 1, r = Math.max(PUFF_MIN_CELLS, PUFF_R * R);
+export function puffAt(out: Puff, cx: number, cy: number, R: number, amount: number, at: { angle: number; turn: number; orbit: number; wide?: number }, size = 0, view: PlateView | null = null): Puff {
+  const b = at.angle + at.turn, way = amount < 0 ? -1 : 1, r = Math.max(PUFF_MIN_CELLS, PUFF_R * (at.wide ?? 1) * R);
   let x = Math.cos(at.angle) * at.orbit * R, y = Math.sin(at.angle) * at.orbit * R;
   let dx = way * Math.cos(b), dy = way * Math.sin(b);
   if (view) {

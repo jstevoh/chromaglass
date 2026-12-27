@@ -83,9 +83,18 @@ function blow({ share = PEAK, on, until = on, rate = 60, dx = -1, dy = 0, slant 
 const MM = 1000 * DISH_GAP_FIELD_METRES, REST = plateRest(0.5, 0.5, 0);
 const deep = (gap) => -Math.min(...gap);
 {
-  const half = blow({ on: 1 }), one = blow({ on: 2 }), full = 1000 * airDentDepth(PEAK, BREATH_SLANT, R / L * 0.2);
+  /*
+    At the slant the air lands at, which is the puff's own 9 degrees up to a
+    share of BREATH_FLAT and flatter past it (breathSlant). Comet River's puff
+    was exactly that share until 57-32g made it 45 m/s, a share of 10: this
+    line had the 9 degrees written in, asked 1.596 mm of a dent that was held
+    at 0.394, and 0.394 is what the push at 5.6 degrees holds. For a puff at
+    or under BREATH_FLAT the two are the same number.
+  */
+  const lands = breathSlant(PEAK);
+  const half = blow({ on: 1 }), one = blow({ on: 2 }), full = 1000 * airDentDepth(PEAK, lands, R / L * 0.2);
   let peak = 0;
-  for (let s = -1; s < 12; s += 0.02) peak = Math.max(peak, airDentShape(s, 0, BREATH_SLANT));
+  for (let s = -1; s < 12; s += 0.02) peak = Math.max(peak, airDentShape(s, 0, lands));
   const held = full * peak;
   check('blowing longer digs no deeper: two seconds of air hold the dent one did', deep(one.gap) < 1.02 * deep(half.gap) && deep(one.gap) > 0.98 * deep(half.gap), `${f(deep(half.gap) * MM, 3)} and ${f(deep(one.gap) * MM, 3)} mm`);
   check('and it is the depth the push can hold', Math.abs(deep(one.gap) * MM - held) < 0.05 * held, `${f(held, 3)} mm`);

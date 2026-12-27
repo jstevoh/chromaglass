@@ -48,8 +48,35 @@
   the song's loud ones (soundLevels.ts `musicHands`), and a second hand on the
   same lever would be the quiet counted twice.
 
-  The drop. One breath a bar long, the straw walked half round the dish as it
-  blows, and the snares under it are let go by: there is one straw.
+  The drop. One breath a bar long, and the snares under it are let go by: there
+  is one straw. It is a front and not a spot (57-32g): blown wide from by the
+  dish's rim, one way for the whole bar, while the mouth is carried along that
+  rim from one side of the middle to the other, as a card is fanned across a
+  table. The first build of it stood half way out and was walked half
+  round the dish, blowing along its walk: a straw's spot going round, which on
+  film was one more thing moving among the snares and not the bar the song
+  turns on (the owner, shown it beside the film without it: "I can barely tell
+  the difference").
+
+  How wide (57-32g). A look's own snare is blown from the lips and not through
+  a straw (areaBreath.ts `PUFF_WIDE`); a build opens the mouth as it climbs, to
+  `GUST_WIDE` by its end; the drop is `FRONT_WIDE`. A cord patched by hand and
+  a held note's breath stay the Blow tool's straw.
+
+  The front is narrower than the build's last gust, and that was measured. A
+  gust lasts a beat and the next comes from the other side; the front blows
+  one way for a bar, and air that hard for that long carries the liquid a
+  good part of the way across the dish. What reaches the rim is gone: the
+  solver loses colour there (57-32h). In the lab, Comet River's liquid with
+  blots of colour out to seven tenths of the radius and nothing feeding them,
+  which is the worst case: the drop as it shipped before this (a straw's spot
+  walked round, at 35 m/s where this is 56) moved a fifth of the picture
+  faster than 20 mm/s
+  and lost nothing; a front three straws wide moved nine tenths of it and
+  lost 62% of the colour; two straws 23%; 1.8 straws 15%, with nine tenths
+  of the picture still moving. That last is what a trial lost at the same
+  strength from a spot (16%), and the trial on film kept its colour and was
+  the first the drop could be seen in with nothing beside it.
 
   The lean (PLAN 57-32, airLean.ts). Where the dish is being rocked, all of
   these are blown by its lean. A puff goes down the side the dish is tipping
@@ -59,7 +86,7 @@
   has no crest, so its breath runs round with the dish and does not gust.
   A drum with no lean under it steps on from the last puff by its own place in
   the bar: across the dish for a four, a third of the way round in a waltz. The
-  drop's breath sets out the way the dish is thrown. Two and four still answer
+  drop's front goes the way the dish is thrown. Two and four still answer
   from across the dish, because the lean they are blown along does. A fill
   still walks the rim: it is faster than any hand can rock.
 
@@ -79,7 +106,7 @@ import type { SongShapeState } from './songShape';
 import { windUp, type Winding } from './songBuild';
 import type { RockHand } from './plateRock';
 import { AirLean } from './airLean';
-import { DRAUGHT_TURN_S, GOLDEN, PUFF_ORBIT, PUFF_SKEW, RIM_ORBIT } from './areaBreath';
+import { DRAUGHT_TURN_S, FRONT_WIDE, GOLDEN, GUST_WIDE, PUFF_ORBIT, PUFF_SKEW, PUFF_WIDE, RIM_ORBIT } from './areaBreath';
 
 /*
   How hard, × the cord's own speed. The drag goes by the square, so a build
@@ -101,6 +128,10 @@ import { DRAUGHT_TURN_S, GOLDEN, PUFF_ORBIT, PUFF_SKEW, RIM_ORBIT } from './area
 
   The top is 1.25 and not more because the dent the air makes goes by the
   square too, and it is what drew the dark spot the owner saw (airDent.ts).
+  It was left there when a cord's full depth was raised to 56 m/s (57-32g,
+  areaBreath.ts): air past 28 m/s is laid flatter and digs no deeper
+  (`npm run airdent`), and the fastest a cord goes is held at 70 m/s whatever
+  the build asks of it.
 */
 export const AIR_BUILD_FROM = 0.7;
 export const AIR_BUILD_TO = 1.25;
@@ -143,8 +174,8 @@ const SKIP_S = 1;
 const BREATH_S = 2;
 /** Its rise, seconds, and the share of it over which it gives out. */
 const BREATH_RISE_S = 0.12, BREATH_FALL = 0.5;
-/** How far round the dish it goes. */
-export const BREATH_ARC = Math.PI;
+/** How far along the rim the mouth is carried as the drop is blown: three eighths of the way round, from 67 degrees one side of straight upwind to 67 the other, which carries the front across the dish's whole width. */
+export const FRONT_ARC = 3 * Math.PI / 4;
 
 const clamp01 = (x: number): number => (x > 0 ? (x < 1 ? x : 1) : 0);
 
@@ -156,6 +187,8 @@ export class AirSong {
   gain = 0.5;
   /** How hard a build's held breath is blowing now, × the cord's full speed: 0 outside a build. */
   swell = 0.5;
+  /** How far a build has opened the mouth that blows it, 0 to 1: as far as it has climbed. */
+  open = 0.5;
   /** How hard the drop's breath is blowing now, 0 to 1, and how far through it is. */
   breath = 0;
   through = 0.5;
@@ -191,7 +224,7 @@ export class AirSong {
 
   forget(): void {
     this.lean.forget();
-    this.gain = 1; this.swell = 0; this.breath = 0; this.through = 0; this.breaths = 0; this.turnS = DRAUGHT_TURN_S;
+    this.gain = 1; this.swell = 0; this.open = 0; this.breath = 0; this.through = 0; this.breaths = 0; this.turnS = DRAUGHT_TURN_S;
     this.bars = 0; this.barKnown = false; this.beatKnown = false; this.beat = BEAT_GUESS; this.barBeats = 0; this.spot = -1;
     this.heard = false; this.time = 0; this.place = -1; this.maybe = 0; this.wind.wound = 0; this.wind.buildAt = undefined;
     this.dropAt = null; this.dropDue = false; this.breathLeft = 0; this.breathS = BREATH_S; this.into = -1;
@@ -234,6 +267,7 @@ export class AirSong {
     const lag = -Math.expm1(-step / GAIN_LAG_S);
     this.gain += (want - this.gain) * lag;
     this.swell += ((building ? AIR_SWELL_FROM + (AIR_SWELL_TO - AIR_SWELL_FROM) * climb : 0) - this.swell) * lag;
+    this.open += ((building ? climb : 0) - this.open) * lag;
 
     /*
       A breath belongs to the song it was drawn for. Nobody calls this while the
@@ -289,6 +323,8 @@ export class Straw {
   angle = 0.5;
   turn = 0.5;
   orbit = 0.5;
+  /** How wide it is blown, × the straw's own footprint (areaBreath.ts `puffAt`). */
+  wide = 1;
   /** Which way the pair turns the liquid this bar: 1 or −1. */
   spin = 1;
   private strikes = 0;
@@ -298,7 +334,6 @@ export class Straw {
   /** Quick strikes in a row. */
   private run = 0;
   private breath = 0;
-  private from = 0.5;
   /** How far a build's straw has wandered along the high rim, radians. */
   private walk = 0.5;
   /** The way a gust or a puff is to go, radians. */
@@ -313,7 +348,7 @@ export class Straw {
   /** A strike the straw has not answered yet: when it was heard. */
   private due = -0.5;
 
-  constructor() { this.angle = 0; this.turn = Math.PI; this.orbit = PUFF_ORBIT; this.last = -1e9; this.from = 0; this.walk = 0; this.way = 0; this.part = -1; this.tied = 0; this.pulled = 1; this.due = -1e9; }
+  constructor() { this.angle = 0; this.turn = Math.PI; this.orbit = PUFF_ORBIT; this.last = -1e9; this.walk = 0; this.way = 0; this.part = -1; this.tied = 0; this.pulled = 1; this.due = -1e9; }
 
   /**
    * One step. `gated` is a puff a hit, and `struck` that it was hit this step;
@@ -350,6 +385,7 @@ export class Straw {
       if (Math.abs(swell) > Math.abs(this.amount)) {
         // The rim walked round in half the time of a held note's: a phrase's build is two rounds.
         this.amount = swell;
+        this.wide = PUFF_WIDE + (GUST_WIDE - PUFF_WIDE) * song.open;
         if (lean.rocking) { this.gust(song); return; }
         this.angle += this.spin * (4 * Math.PI / song.turnS) * this.dt;
         this.rim();
@@ -367,6 +403,7 @@ export class Straw {
       this.angle += (2 * Math.PI / song.turnS) * this.dt;
       this.turn = Math.PI / 2;
       this.orbit = PUFF_ORBIT;
+      this.wide = 1;
     }
   }
 
@@ -383,6 +420,8 @@ export class Straw {
       the bar's own clock, which put a two and its four on one side.
     */
     const lean = song.lean, down = own && lean.rocking;
+    // A look's own snare is blown from the lips; a cord patched by hand is the Blow tool's straw, as it was wired.
+    this.wide = own ? PUFF_WIDE : 1;
     const beat = Math.floor(song.spot + LEADS), part = song.barKnown && song.barBeats > 0 ? beat / song.barBeats : -1;
     if (down) {
       if (lean.aimed) this.down(lean);
@@ -443,22 +482,24 @@ export class Straw {
   }
 
   /**
-   * The drop's breath: from across the dish, walked round by `BREATH_ARC` as it
-   * blows, along its walk and a little in. Where the dish is thrown it sets out
-   * down the throw, which begins a step after it (the hands are played before
-   * the dish), so the straw may still be moved while the breath is rising.
+   * The drop's breath: a front. The mouth stands out by the rim, upwind, and
+   * blows one way across the dish for the whole bar while it is carried along
+   * that rim by `FRONT_ARC`, so the air crosses the picture as a band that
+   * passes over it and not as a spot that goes round in it. Which way: back
+   * across the dish from the last puff, until the dish is thrown, and then
+   * down the throw, which begins a step after the breath does (the hands are
+   * played before the dish), so the front may still be turned while it rises.
    */
   private sweep(song: AirSong): void {
-    if (this.breath !== song.breaths) { this.breath = song.breaths; this.from = this.angle + Math.PI; this.thrown = false; }
-    if (!this.thrown && song.lean.thrown && song.through * song.breathS < BREATH_RISE_S) {
-      this.thrown = true;
-      this.turn = this.spin * (Math.PI / 2 + PUFF_SKEW);
-      this.way = song.lean.coming;
-      this.aim();
-      this.from = this.angle - this.spin * BREATH_ARC * song.through;
+    if (this.breath !== song.breaths) {
+      this.breath = song.breaths;
+      this.thrown = false;
+      this.way = this.angle + this.turn + (this.full < 0 ? Math.PI : 0) + Math.PI;
     }
-    this.orbit = PUFF_ORBIT;
-    this.angle = this.from + this.spin * BREATH_ARC * song.through;
-    this.turn = this.spin * (Math.PI / 2 + PUFF_SKEW);
+    if (!this.thrown && song.lean.thrown && song.through * song.breathS < BREATH_RISE_S) { this.thrown = true; this.way = song.lean.coming; }
+    this.orbit = RIM_ORBIT;
+    this.wide = FRONT_WIDE;
+    this.angle = this.way + Math.PI + this.spin * FRONT_ARC * (song.through - 0.5);
+    this.turn = this.way + (this.full < 0 ? Math.PI : 0) - this.angle;
   }
 }
