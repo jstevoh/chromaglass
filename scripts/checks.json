@@ -219,6 +219,18 @@
       ]
     },
     {
+      "name": "The three starter add-ons, and trying one without the app",
+      "shard": "logic",
+      "run": "npm run addontry -- --owed=try,starters",
+      "why": [
+        "PLAN 61c-3 and 61c-4 (scripts/addontry.mjs, docs/addons.md), written before either:",
+        "kit/try.mjs makes the moves the app would for the same song, ends what the app would",
+        "end and refuses what it would refuse, from a copy of the kit alone; and what each of",
+        "the three starters does to the show when a note is held, a drum is hit, or nothing is",
+        "playing. Whoever builds one takes its id out of the list."
+      ]
+    },
+    {
       "name": "The pretend ChromaGlass and the examples a maker builds from",
       "shard": "browser4",
       "run": "npm run kit -- --only=stand-in,examples --owed=examples",
@@ -1611,6 +1623,31 @@
       ]
     },
     {
+      "name": "A bubble goes by the gap where it is",
+      "shard": "logic",
+      "run": "npm run bubblegap -- --owed=volume,climb",
+      "why": [
+        "PLAN 38h-20c (scripts/bubblegap.mjs). The curved dish is 3 mm deep in the middle and 1 mm at",
+        "the rim, and a bubble carried between them kept its radius: it held 1.56 times its air on the",
+        "way in and 0.64 on the way out, and with the plate tipped it climbed at the rim as fast as in",
+        "the middle. Its air has to be kept and its climb has to follow the gap squared. Two lines are",
+        "owed; a ball narrower than the gap keeps its radius, and that is held."
+      ]
+    },
+    {
+      "name": "Bubbles against bubbles: a stretched one is as long as it is drawn",
+      "shard": "logic",
+      "run": "npm run bubblecrowd -- --owed=shape,deep",
+      "why": [
+        "PLAN 38h-16ba, 38h-22b (scripts/bubblecrowd.mjs). A stretched bubble is drawn as an ellipse and",
+        "touched its neighbors as a circle: overlapped at its end by a cell it did nothing, and a cell",
+        "clear of its waist it pushed and joined. And with Bubble Raft at 1, one to four pairs of 128",
+        "press into each other. Two lines are owed; round bubbles pushing and joining is held, and so is",
+        "the top of the dial's pull, so the raft cannot be fixed by pulling less.",
+        "About 10 s."
+      ]
+    },
+    {
       "name": "Fizz: bubbles come out of the liquid",
       "shard": "logic",
       "pr": "own",
@@ -1896,7 +1933,7 @@
     {
       "name": "The shared files, written down",
       "shard": "logic",
-      "run": "npm run filecheck -- --owed=schema,page,checker,examples",
+      "run": "npm run filecheck -- --owed=examples",
       "why": [
         "PLAN 61b-2 and 61b-4 (scripts/filecheck.mjs): the five files people share, for a maker",
         "with no app to look in. A schema an editor reads (schema), a page a person reads (page),",
@@ -5937,6 +5974,18 @@
       ]
     },
     {
+      "name": "The add-on panel: one file, its dials, and every one off at the start",
+      "shard": "browser2",
+      "run": "npm run addonpanel -- --owed=file,desk,phone,midi,opening,set",
+      "why": [
+        "PLAN 61c-2 (scripts/addonpanel.mjs, docs/addons.md), written before the panel: the",
+        "file and what is refused in plain words, the panel on the desk and on the phone, a",
+        "dial on a knob, a show that opens with every one off, and a set list that turns on",
+        "the ones it was given. Whoever builds a part takes its id out of the list. While all",
+        "are owed it opens no browser; built, it is about 75 s."
+      ]
+    },
+    {
       "name": "The press kit and store listings are what they say",
       "shard": "browser2",
       "run": "npm run presskit",
@@ -6553,6 +6602,21 @@
         "bar, the track panel and the phone's Sound sheet each saying which",
         "song is followed and how sure, the track panel's section the band's.",
         "The ear and the DOM, not the plate, so no GPU; on the same dist/."
+      ]
+    },
+    {
+      "name": "A song named before the band waits for it",
+      "shard": "browser4",
+      "run": "npm run songwait",
+      "why": [
+        "A song named by hand in a silent room was dropped half a second later,",
+        "with its score and lanes (PLAN.md 54r-6k): five seconds of silence end",
+        "a song, and the silence before the name was counted. The rule over six",
+        "nights beside the two it could be mistaken for, then the show's page",
+        "with its band switched off: the song waits, begins at the first sound",
+        "with its show and its sequence, learns its map from there, and the next",
+        "song can be named while that map is being made. The ear",
+        "and the DOM, not the plate, so no GPU; about a minute and a half."
       ]
     },
     {
@@ -10427,6 +10491,33 @@
         "dish (bar 0.03, 0.05 in the close-up). Two Projectors is right already and is",
         "held, and so is the bubble's own dark ring. The two red lines are owed.",
         "About 37 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "The close-up's bubble is solid, and its thin dark line is there at any size of pixel",
+      "shard": "lab53",
+      "run": "npm run bubblecamera -- --owed=solid,line",
+      "minutes": 1,
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-18h, 38h-18i (scripts/bubblecamera.mjs). In the close-up a bubble was laid over the",
+        "plate at the Bubbles dial's strength, so the plate showed through it, and where a pixel is wider",
+        "than its dark line the line was mostly stepped over. One bubble has to be the same picture at",
+        "every setting of the dial, with its line black, and one pixel the mean of the sixteen it is. Two",
+        "lines are owed; the projector's bubble is right already and is held. About 60 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "Bubble Glow opens the lens for a drop of oil too",
+      "shard": "lab53",
+      "run": "npm run dropglow -- --owed=wide",
+      "minutes": 1,
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-16au (scripts/dropglow.mjs). Bubble Glow opens the lens a bubble is seen through and",
+        "left the drop beside it with the real one's black edge: 0.71 of the radius lets light by at every",
+        "setting, where a ray traced through the same lens gives 0.73, 0.73, 0.82, 0.96 and 1.00. The line is",
+        "owed; the drop at 0 and at the dial's middle is held. About 16 s on SwiftShader."
       ]
     },
     {

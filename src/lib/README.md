@@ -93,6 +93,7 @@ songMapLead: a first listen's map moved to the song's seconds (`songSecAt`, `shi
 songRef: song match.
 songScore: timeline (`scoreStages`, `ScoreStage` for a sequence's stages against the sections, PLAN 28h-4).
 songShape: builds, drops.
+songSilence: what the room's sound says of a named song (`songHearing`: waiting, starts, playing, over; `SILENCE_END_MS`; PLAN 54r-6k, `npm run songwait`).
 songTrack: render's ear.
 soundLevels: levels.
 systemTap: Mac System audio (`NativePcmTap`'s listener takes a third argument, `channels`: 2 means left and right in turn, so a take made in the native app plays in stereo; PLAN 13-native-3b; and a fourth, `PcmStamp` `{host, wall}`, when the tap heard its first frame, PLAN 54i-13a; re-exports `tapTimeOf`, PLAN 54i-16b).
