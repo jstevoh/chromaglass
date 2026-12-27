@@ -61,7 +61,8 @@
 //  5. Six clear pours onto 3's plate (PLAN 9aa-6). The glass must rise by what was
 //     poured, and the ferrofluid's amount, its share times the gap, must not move
 //     though its mean share falls. A plate that kept the share instead would read
-//     the amount up by as much as the glass rose, an eighth, against a bar of 0.1%.
+//     the amount up by as much as the glass rose, an eighth, against a bar of 0.1%
+//     (+12.6%, FAIL, read 2026-12-26 with the solver's `phaseVolume` off for the pours).
 //  6. The separation by itself on a scalloped pool (PLAN 9aa-5): it must pull the
 //     edge round, which is what a mobility that stops the leak can cost.
 //
@@ -162,9 +163,10 @@ const pourFerroPaint = (thinGap, lift = false) => page.evaluate(async ({ N, thin
   return {
     lifted,
     n: last.n, first: first.data, last: last.data, gap: gap?.gap ?? null, standing,
-    // The carry's own kernels are asked for too: the solver skips a step whose kernel
-    // did not build, and a ferrofluid nothing carries keeps the clearest dish of all.
-    failed: ['phaseSeparate', 'phaseGrid', 'phaseGridPlan', 'phaseAdvect', 'phaseAdvectPlan', 'phasePlan', 'phaseFaces'].filter((k) => window.lab.failed(k)),
+    // The carry's own kernels are asked for too, and the separation's: the solver skips
+    // a step whose kernel did not build, and a ferrofluid nothing carries, or nothing
+    // separates, keeps the clearest dish of all.
+    failed: ['phaseSeparate', 'phaseGrid', 'phaseGridPlan', 'phaseAdvect', 'phaseAdvectPlan', 'phasePlan', 'phaseFaces', 'phaseMu', 'phaseCH', 'phaseCHVolume'].filter((k) => window.lab.failed(k)),
   };
 }, { N, thinGap, lift });
 const poured = await pourFerroPaint(1, true);
@@ -199,8 +201,9 @@ const grain = (d) => {
 for (const which of ['phaseSeparate', 'phaseGrid']) {
   const run = (data, times, gap = null, held = false) => page.evaluate((a) => window.filterAlone(...a), [which, data, N, times, gap, held]);
   // What each copy must keep: the shallow-water one the share, the thin-gap one
-  // the share times the gap it stands in, which is the actual amount of liquid.
-  const amount = (d, gap = poured.gap) => d.reduce((s, v, k) => s + v * (which === 'phaseGrid' ? Math.max(gap[k], 0.004) : 1), 0);
+  // the share times the gap it stands in, which is the actual amount of liquid. That
+  // is the glass as line 5's pours left it, which is what the kernel reads here.
+  const amount = (d, gap = poured.lifted.after.gap) => d.reduce((s, v, k) => s + v * (which === 'phaseGrid' ? Math.max(gap[k], 0.004) : 1), 0);
 
   const after = await run(pool, 100);
   const moved = Math.max(...after.map((v, k) => Math.abs(v - pool[k])));
@@ -254,7 +257,7 @@ check('Ferro Paint: the clear dish stays clear', c1 - c40 < 0.055 && c1 > 0.35 &
 const df = film(deep.last) - film(deep.first), d1 = clear(deep.first), d40 = clear(deep.last);
 const heldDeep = mean(deep.last) / mean(deep.first) - 1;
 const stirredDeep = deep.last.reduce((s, v, k) => s + Math.abs(v - deep.first[k]), 0) / deep.last.length;
-check('Ferro Paint with Thin Gap off: the plain carry keeps the film and the clear dish too', deep.failed.length === 0 && df < 0.06 && d1 - d40 < 0.18 && d1 > 0.35 && Math.abs(heldDeep) < 0.02 && stirredDeep > 0.005,
+check('Ferro Paint with Thin Gap off: the plain carry keeps the film and the clear dish too', deep.failed.length === 0 && deep.standing && df < 0.06 && d1 - d40 < 0.18 && d1 > 0.35 && Math.abs(heldDeep) < 0.02 && stirredDeep > 0.005,
   `the film grew ${df.toFixed(3)} (bar 0.06); ${(d1 * 100).toFixed(1)}% clear at step 1 (bar over 35%), ${(d40 * 100).toFixed(1)}% at step 40 (lost ${((d1 - d40) * 100).toFixed(1)}%, bar 18%); the ferrofluid ${heldDeep >= 0 ? '+' : ''}${(heldDeep * 100).toFixed(2)}% (bar 2%); the plate ran, moving ${stirredDeep.toFixed(3)} a cell (bar 0.005)`);
 
 // ---- 5: a pour lifts the glass, and the ferrofluid is still all there. ----
@@ -284,7 +287,10 @@ check('Ferro Paint: six clear pours lift the glass and take none of the ferroflu
 // edge, the separation run a thousand times by itself, and how much of the line's extra
 // length over a round pool's of the same area is gone. 75% now, 92% with the leak, 66%
 // with the slow one, none with no separation. It is held to be a pool still, since a
-// line that faded out would be the shortest of all.
+// line that faded out would be the shortest of all: by its area, and by the film
+// round it, .023 of the plate, which a plain blur in the separation's place leaves at
+// .104 with the line round and the area within its bar, and this mobility with the
+// energy's two wells taken out at .041.
 const scalloped = at((x, y) => {
   const dx = x - 63.5, dy = y - 63.5;
   return 0.5 * (1 - Math.tanh((Math.hypot(dx, dy) - 32 * (1 + 0.1 * Math.cos(20 * Math.atan2(dy, dx)))) / 0.7));
@@ -308,8 +314,8 @@ const areaOf = (d) => d.filter((v) => v > 0.5).length;
 const extra = (d) => lineOf(d) / (2 * Math.sqrt(Math.PI * areaOf(d))) - 1;
 const settled = await page.evaluate((a) => window.separateAlone(...a), [scalloped, N, 1000, RATE]);
 const e0 = extra(scalloped), e1 = extra(settled), kept = areaOf(settled) / areaOf(scalloped);
-check("the separation pulls a scalloped pool's edge round", 1 - e1 / e0 > 0.7 && e1 > -0.05 && Math.abs(kept - 1) < 0.05,
-  `the line is ${(e0 * 100).toFixed(1)}% longer than a round pool's as laid, ${(e1 * 100).toFixed(1)}% after 1000 passes (${((1 - e1 / e0) * 100).toFixed(0)}% of it gone, bar 70%); the pool ${kept.toFixed(3)}x its area (bar within 5%)`);
+check("the separation pulls a scalloped pool's edge round", 1 - e1 / e0 > 0.7 && e1 > -0.05 && Math.abs(kept - 1) < 0.05 && film(settled) < 0.03,
+  `the line is ${(e0 * 100).toFixed(1)}% longer than a round pool's as laid, ${(e1 * 100).toFixed(1)}% after 1000 passes (${((1 - e1 / e0) * 100).toFixed(0)}% of it gone, bar 70%); the pool ${kept.toFixed(3)}x its area (bar within 5%), film round it ${film(settled).toFixed(3)} of the plate (bar 0.03)`);
 
 await close();
 const failed = checks.filter((ok) => !ok).length;

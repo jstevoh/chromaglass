@@ -67,7 +67,8 @@ own edges settle then, and the grid steps from 384² to 512².
 now, 8.0% with the leak); a line with Thin Gap off (16.4% lost, bar 18%, 19.3% with a minmod carry); a line
 that pours six times onto the look and asks that the glass rise by what was poured (1.126 times, both) and
 the amount not move (bar 0.1%); and a line that runs the separation alone on a scalloped pool and asks that 70%
-of its line's extra length go (75% now, 92% with the leak, 66% with the product, which passed all the others).
+of its line's extra length go (75% now, 92% with the leak, 66% with the product, which passed all the others)
+without a film left round it, which is what a plain blur in its place leaves (0.104 of the plate, bar 0.03, 0.023 now).
 
 On Metal, with the smaller share in: ferrofilter 21 of 21, ferrodrag 3 of 3 (54 of the 110 cells held, 98.2% of
 the liquid kept), ferrohold 5 of 5, ferroblack 7 of 7, thickwalls 6 of 6, bondmaze 5 of 5, spikes 7 of 7, domes
