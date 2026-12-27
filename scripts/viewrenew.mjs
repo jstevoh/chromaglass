@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+/**
+ * Texture views are made again before WebKit's lists on them grow (`src/gpu/viewRenew.ts`).
+ *
+ *   npm run viewrenew
+ *
+ * Two four-minute films ended with the GPU process out of address room: WebKit writes the number of
+ * every command encoder on every texture view it used and never takes it off. The Mac reading is
+ * `npm run gpugrow`. This is the part any machine can run: a stand-in GPU that keeps its books the way
+ * WebKit's source does (a view's list is emptied only by losing the view; a buffer's is not modelled,
+ * since that one is taken off when the work is done), driven through the real module for as many
+ * pictures as the films had.
+ *
+ * What has to hold: no view's list passes the limit, however long it is drawn with; every pass is
+ * bound to the very textures, buffers and offsets the caller named, at every picture; a caller's
+ * description comes back as it was given. The control is the same run with renewing off, which has to
+ * grow by one number a picture, or the stand-in would pass a module that did nothing.
+ */
+import { build } from 'esbuild';
+
+const PICTURES = 14_400; // four minutes at 60 a second, the films that died
+const out = await build({ entryPoints: ['src/gpu/viewRenew.ts'], bundle: true, write: false, format: 'esm', platform: 'node' });
+const code = `data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`;
+
+let failed = 0;
+const check = (name, ok, detail) => { if (!ok) failed++; console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}: ${detail}`); };
+
+let copy = 0;
+/** A run of its own: fresh GPU classes, and a fresh copy of the module over them. */
+async function run(renew) {
+  let encoders = 0, longest = 0, most = 0;
+  const seen = (view, encoder) => { view.list.add(encoder.id); longest = Math.max(longest, view.list.size); };
+  class View { constructor(texture, desc) { this.texture = texture; this.desc = desc; this.list = new Set(); } }
+  globalThis.GPUTexture = class { constructor(name) { this.name = name; } createView(desc) { return new View(this, desc); } };
+  globalThis.GPUDevice = class { createBindGroup(desc) { return { desc }; } };
+  class Pass {
+    constructor(encoder) { this.encoder = encoder; this.bound = []; }
+    setBindGroup(index, group, ...offsets) {
+      this.bound.push({ index, group, offsets });
+      for (const e of group?.desc.entries ?? []) if (e.resource instanceof View) seen(e.resource, this.encoder);
+    }
+  }
+  globalThis.GPUComputePassEncoder = class extends Pass { setBindGroup(...a) { return super.setBindGroup(...a); } };
+  globalThis.GPURenderPassEncoder = class extends Pass { setBindGroup(...a) { return super.setBindGroup(...a); } };
+  globalThis.GPUCommandEncoder = class {
+    constructor() { this.id = ++encoders; }
+    beginRenderPass(desc) { this.drew = desc.colorAttachments.map((a) => a && { ...a }); for (const a of this.drew) if (a) seen(a.view, this); return new GPURenderPassEncoder(this); }
+  };
+  const m = await import(`${code}#${++copy}`);
+  m.renewViews(renew);
+
+  const device = new GPUDevice(), buffer = { buffer: 'args' }, layout = { layout: 'one' };
+  const a = new GPUTexture('a'), b = new GPUTexture('b'), target = new GPUTexture('target');
+  const whole = { dimension: '2d-array' };
+  const va = a.createView(), vb = b.createView(whole), vt = target.createView();
+  // Two groups share a view, as the group cache's do, and the pair is turned round every picture.
+  const one = device.createBindGroup({ label: 'one', layout, entries: [{ binding: 0, resource: buffer }, { binding: 1, resource: va }, { binding: 2, resource: vb }] });
+  const two = device.createBindGroup({ label: 'two', layout, entries: [{ binding: 0, resource: va }] });
+  const plain = device.createBindGroup({ label: 'buffers', layout, entries: [{ binding: 0, resource: buffer }] });
+  const kept = { colorAttachments: [{ view: vt, loadOp: 'load', storeOp: 'store' }, null] };
+  const wrong = new Set();
+  const same = (group, names) => group.desc.layout === layout && group.desc.entries.map((e) => e.resource instanceof View ? e.resource.texture.name + (e.resource.desc?.dimension ?? '') : e.resource.buffer).join() === names;
+  const offsets = new Uint32Array([256, 512]);
+  const frames = [];
+  let before = 0;
+  for (let k = 0; k < PICTURES; k++) {
+    const enc = new GPUCommandEncoder();
+    const c = new GPUComputePassEncoder(enc);
+    c.setBindGroup(0, one); c.setBindGroup(1, two, [256]); c.setBindGroup(2, plain); c.setBindGroup(3, two, offsets, 1, 1); c.setBindGroup(1, null);
+    const [p, q, r, s, t] = c.bound;
+    if (!same(p.group, 'args,a,b2d-array') || !same(q.group, 'a') || r.group !== plain || !same(s.group, 'a') || t.group !== null) wrong.add('a texture');
+    if (c.bound.map((x) => x.index).join() !== '0,1,2,3,1' || p.offsets.length || q.offsets[0]?.[0] !== 256 || q.offsets.length !== 1 || s.offsets[0] !== offsets || s.offsets[1] !== 1 || s.offsets[2] !== 1) wrong.add('an offset');
+    const r2 = enc.beginRenderPass(kept);
+    if (enc.drew[0].view.texture !== target || enc.drew[1] !== null || enc.drew[0].loadOp !== 'load') wrong.add('a target');
+    if (kept.colorAttachments[0].view !== vt) wrong.add('the caller\'s description');
+    r2.setBindGroup(0, one);
+    if (!same(r2.bound[0].group, 'args,a,b2d-array')) wrong.add('a texture in a render pass');
+    const now = m.viewTally().renewed;
+    if (now > before) frames.push(now - before);
+    before = now;
+  }
+  most = m.viewTally().most;
+  return { longest, most, wrong: [...wrong], renewed: m.viewTally().renewed, busiest: Math.max(0, ...frames), limit: m.RENEW_AFTER + m.RENEW_SPREAD, m };
+}
+
+const keep = await run(false), renewed = await run(true);
+console.log(`  ${PICTURES} pictures, a view's longest list: kept ${keep.longest}, renewed ${renewed.longest} (${renewed.renewed} renewals, ${renewed.busiest} at most in one picture)`);
+check('control: with views kept for good, a list grows by one number a picture', keep.longest === PICTURES && keep.renewed === 0, `${keep.longest} after ${PICTURES}`);
+check('no view\'s list passes the limit', renewed.longest <= renewed.limit * 2, `longest ${renewed.longest}; ${renewed.limit} for one group, and the first views are shared by two`);
+check('every pass was given the textures, offsets and targets the caller named', !renewed.wrong.length && !keep.wrong.length, [...renewed.wrong, ...keep.wrong].join(', ') || `${PICTURES * 6} bindings and ${PICTURES} targets read`);
+
+// Many groups made at one moment, as a new size makes them, must not all come due on one picture.
+{
+  const { RENEW_AFTER, RENEW_SPREAD } = renewed.m;
+  const device = new GPUDevice(), t = new GPUTexture('t');
+  const many = Array.from({ length: 512 }, () => device.createBindGroup({ layout: {}, entries: [{ binding: 0, resource: t.createView() }] }));
+  let before = renewed.m.viewTally().renewed, worst = 0;
+  for (let k = 0; k < RENEW_AFTER + RENEW_SPREAD; k++) {
+    const pass = new GPUComputePassEncoder(new GPUCommandEncoder());
+    for (const g of many) pass.setBindGroup(0, g);
+    const now = renewed.m.viewTally().renewed;
+    worst = Math.max(worst, now - before); before = now;
+  }
+  check('512 groups made at once are renewed over many pictures', worst > 0 && worst <= 8, `${worst} at most in one picture`);
+}
+
+// Which browsers: the ones built on WebKit, and no other.
+const on = renewed.m.viewsKeepEncoders;
+const agents = [
+  ['Safari on a Mac', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15', true],
+  ['the Mac app\'s web view', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)', true],
+  ['Chrome on an iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/150.0.0.0 Mobile/15E148 Safari/604.1', true],
+  ['Chrome on a Mac', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36', false],
+  ['Firefox', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:150.0) Gecko/20100101 Firefox/150.0', false],
+  ['the Metal helper (Node)', 'Node.js/24', false],
+];
+const misread = agents.filter(([, ua, want]) => on(ua) !== want).map(([n]) => n);
+check('it is on in WebKit and off elsewhere', !misread.length, misread.join(', ') || agents.map(([n, , w]) => `${n} ${w ? 'on' : 'off'}`).join(', '));
+console.log(failed ? `viewrenew: ${failed} failed` : 'viewrenew: ok');
+process.exit(failed ? 1 : 0);

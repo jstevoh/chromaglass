@@ -9,6 +9,7 @@
 
 import type { GpuClass } from '../lib/platform';
 import { optionalFeatures, shaderCaps } from './shaderCaps';
+import { startViewRenewal } from './viewRenew';
 
 export interface Gpu {
   adapter: GPUAdapter;
@@ -103,6 +104,8 @@ async function askGpu(): Promise<Gpu | GpuFailure> {
   if (typeof navigator === 'undefined' || !('gpu' in navigator) || !navigator.gpu) {
     return { failure: 'no-webgpu', detail: 'navigator.gpu is missing' };
   }
+  // Before the first texture: WebKit's views grow for as long as they are kept (`viewRenew.ts`).
+  startViewRenewal();
   let adapter: GPUAdapter | null = null;
   try {
     adapter = await settles(navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }), 'requestAdapter');

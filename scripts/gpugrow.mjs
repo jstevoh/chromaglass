@@ -22,26 +22,28 @@
  * process died, with about 9.2 GB of room taken and memory to spare on the Mac. A process can hold a
  * steady amount in use and still spread, so a soak that reads only memory in use cannot see it.
  *
- * The arms after the first two change one thing about a film, from outside and with no rebuild:
+ * What was found: WebKit writes the number of every command encoder on every texture view it used and
+ * never takes it off, so a view that is kept grows for as long as it is drawn with. `src/gpu/viewRenew.ts`
+ * makes the groups and views again before that tells; the two `keep` arms are the app without it.
  *
  *   live       plays, nothing filmed
- *   film       the Song film as it is
- *   film-rest  the same, but every frame waits for the next screen refresh once the GPU is done
- *   film-blank the same, but the encoder is handed a blank picture and the plate's canvas is never read
- *   metal      plays on the Metal plate, as a show does: the process read is the plate's helper
- *              (needs CG_DAWN_NODE, the dawn.node that bash mac/dawn/build.sh prints)
- *   live-read  plays, and a VideoFrame is made of the canvas and closed at every refresh, encoding nothing
+ *   live-keep  the same, with every bind group and view kept for good ("?views=keep")
+ *   film       makes a Song film
+ *   film-keep  the same, with every bind group and view kept for good
+ *   metal      plays on the Metal plate, as a show does: the process read is the plate's helper, which is
+ *              Google's Dawn and not WebKit (needs CG_DAWN_NODE, the dawn.node bash mac/dawn/build.sh prints)
  */
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildPlateBundle } from './dawnplate-pack.mjs';
 import { acquireFilmLock } from './maclock.mjs';
 import { appWebKit, domainListing } from './nativesoakOwn.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-export const ARMS = ['live', 'film', 'film-rest', 'film-blank', 'metal', 'live-read'];
+export const ARMS = ['live', 'live-keep', 'film', 'film-keep', 'metal'];
 
 const UNIT = { B: 1, BYTES: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3 };
 const mb = (n, unit) => (Number(n) * UNIT[unit.toUpperCase()]) / UNIT.MB;
@@ -112,25 +114,16 @@ const question = ({ arm, seconds, width, height, fps }) => `
   await sleep(10000);
   const Real = window.VideoFrame;
   let made = 0;
-  let blank = null;
   if (filming) window.VideoFrame = class extends Real {
     constructor(source, init) {
       if (source instanceof HTMLCanvasElement) {
         made++;
-        if (arm === 'film-blank') {
-          if (!blank) { blank = document.createElement('canvas'); blank.width = source.width; blank.height = source.height; blank.getContext('2d').fillRect(0, 0, 1, 1); }
-          source = blank;
-        }
       }
       super(source, init);
     }
   };
-  if (arm === 'film-rest') {
-    const done = GPUQueue.prototype.onSubmittedWorkDone;
-    GPUQueue.prototype.onSubmittedWorkDone = async function () { await done.call(this); await new Promise((r) => requestAnimationFrame(() => r())); };
-  }
-  const ticks = [];
-  const tick = async () => { const n = filming ? made : await drawn(); ticks.push({ t: performance.timeOrigin + performance.now(), n }); };
+  const ticks = [], views = [];
+  const tick = async () => { const n = filming ? made : await drawn(); ticks.push({ t: performance.timeOrigin + performance.now(), n }); if (ticks.length % 40 === 1) views.push({ n, ...dbg()?.webgpu?.views }); };
   const timer = setInterval(tick, 250);
   const t0 = performance.now();
   let said = {};
@@ -148,14 +141,12 @@ const question = ({ arm, seconds, width, height, fps }) => `
     said = { width: plate.width, height: plate.height };
     while (performance.now() < until) {
       await new Promise((r) => requestAnimationFrame(() => r()));
-      if (arm === 'live-read') { const f = new Real(plate, { timestamp: Math.round(performance.now() * 1000) }); f.close(); made++; }
     }
-    said.read = made;
   }
   clearInterval(timer);
   await tick();
   const st = (dbg() || {}).status || {};
-  return JSON.stringify({ ...said, seconds: (performance.now() - t0) / 1000, engine: (dbg() || {}).engine, grid: st.grid, helper, ticks });
+  return JSON.stringify({ ...said, seconds: (performance.now() - t0) / 1000, engine: (dbg() || {}).engine, grid: st.grid, helper, views, ticks });
 `;
 
 const psRows = () => (spawnSync('ps', ['-axo', 'pid=,ppid=,args='], { encoding: 'utf8' }).stdout || '').split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter(Boolean).map((m) => ({ pid: +m[1], ppid: +m[2], comm: m[3] }));
@@ -167,7 +158,8 @@ async function one(arm, o) {
   const data = mkdtempSync(join(tmpdir(), 'cg-gpugrow-')), file = join(data, 'question.js');
   writeFileSync(file, question({ arm, ...o }));
   const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_BONJOUR: '0', CHROMAGLASS_CHECK_ON_TOP: '1', CG_METAL_PLATE: arm === 'metal' ? '1' : '0',
-    CHROMAGLASS_QUERY: `?debug&gpu=strong&tier=local&look=${encodeURIComponent(o.look)}&seed=7` };
+    CHROMAGLASS_QUERY: `?debug&gpu=strong&tier=local&look=${encodeURIComponent(o.look)}&seed=7${arm.endsWith('-keep') ? '&views=keep' : ''}` };
+  if (arm === 'metal') env.CG_DAWNPLATE_BUNDLE = o.bundle;
   for (const k of ['SHOW_KEY', 'PORT', 'CHROMAGLASS_OFFLINE', 'CHROMAGLASS_ASSISTANT', 'CHROMAGLASS_ASSISTANT_FILE']) delete env[k];
   let said = '', over = false;
   const child = spawn(o.bin, ['--check-eval', file], { env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -213,6 +205,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const run = (cmd, a) => { const r = spawnSync(cmd, a, { stdio: 'inherit', cwd: root }); if (r.status !== 0) throw new Error(`${cmd} ${a.join(' ')} failed (${r.status})`); };
   if (!args.includes('--no-build')) { run('npm', ['run', 'build']); run('swift', ['build', '--package-path', join(root, 'mac'), '--product', 'ChromaGlassNative']); }
   o.bin = join(spawnSync('swift', ['build', '--package-path', join(root, 'mac'), '--show-bin-path'], { encoding: 'utf8' }).stdout.trim(), 'ChromaGlassNative');
+  if (arms.includes('metal')) {
+    // The helper loads the page's own drawing code as one file, which no build of the app makes (scripts/helperlives.mjs).
+    o.bundle = join(root, 'node_modules', '.cache', 'dawnplate', 'plate.mjs');
+    mkdirSync(dirname(o.bundle), { recursive: true });
+    await buildPlateBundle(o.bundle);
+  }
   const release = await acquireFilmLock({ label: 'gpugrow.mjs (what the GPU process keeps per picture)' });
   let failed = 0;
   try {
@@ -223,6 +221,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const kinds = new Set(r.readings.flatMap((x) => Object.keys(x.kinds))), first = r.readings[0], last = r.readings.at(-1);
       const grew = [...kinds].map((k) => [k, (last.kinds[k]?.dirty ?? 0) - (first.kinds[k]?.dirty ?? 0), (last.kinds[k]?.reclaimable ?? 0) - (first.kinds[k]?.reclaimable ?? 0)]).filter(([, a, b]) => Math.abs(a) > 5 || Math.abs(b) > 5).sort((a, b) => b[1] - a[1]);
       console.log(`${arm}: ${r.pictures} pictures in ${r.seconds.toFixed(0)} s at ${r.width}x${r.height}, grid ${r.grid}, ${r.phase ?? 'played'}; in use ${first.inUse.toFixed(0)} to ${last.inUse.toFixed(0)} MB, ${r.inUse.perX.toFixed(1)} MB per 1000 pictures (fit ${r.inUse.fit.toFixed(2)}); room ${first.room?.toFixed(0) ?? '--'} to ${last.room?.toFixed(0) ?? '--'} MB, ${r.room ? r.room.perX.toFixed(1) : '--'} per 1000`);
+      const v = r.views?.at(-1);
+      if (v?.on) console.log(`    views: ${v.groups} groups and ${v.views} views made by the page, ${v.renewed} renewals, ${v.uses} uses; the most any one had was ${v.most}`);
       for (const [k, a, b] of grew) console.log(`    ${k}: in use ${a >= 0 ? '+' : ''}${a.toFixed(0)} MB, freed and not taken back ${b >= 0 ? '+' : ''}${b.toFixed(0)} MB`);
     }
   } finally { release(); }
