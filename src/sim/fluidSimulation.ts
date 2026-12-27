@@ -926,9 +926,9 @@ export class FluidSimulation {
     this.vy[index] += amountY;
   }
 
-  /** A video pour's frame to the solver's own passes (PLAN 14ab-2), held there for the next flush; false when it has none (lib/videoFlow.ts). */
+  /** Video frame to solver passes (PLAN 14ab-2), held for next flush; false if none (lib/videoFlow.ts). */
   pourVideoFrame(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean, dt = 1 / 60): boolean {
-    if (!this.gpu?.pourVideo?.(src, fresh, dt)) return false;
+    if (!this.gpu?.pourVideo?.(src, fresh, dt, this.plateAngle)) return false;
     return (this.foldDue = true);
   }
 
