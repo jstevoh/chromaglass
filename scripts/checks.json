@@ -1601,13 +1601,13 @@
     {
       "name": "A bubble let go at the open rim has to get its liquid moving",
       "shard": "logic",
-      "run": "npm run rimvent -- --owed=start,water,dial,frames",
+      "run": "npm run rimvent",
       "why": [
         "PLAN 38h-16bc (scripts/rimvent.mjs). A bubble opened at the dish's edge emptied at its",
         "steady speed from the first step, as if the liquid that fills it weighed nothing. The",
         "speed has to climb as 1 - exp(-t / T), T = rho b^2 / 12 mu, in oil and in water, and",
-        "Bubble Wobble has to set how much of that weight is counted. Four lines are owed; the",
-        "dial at 0, and the liquid still arriving when the pocket is gone, are held."
+        "Bubble Wobble has to set how much of that weight is counted. A venting bubble that tears",
+        "in two, or joins another, has to leave the liquid outside running at the speed it had."
       ]
     },
     {
