@@ -23,6 +23,8 @@ import { lookTarget as dyeLookTarget } from '../lib/dyeTarget';
 import { seedBudgetOf } from './seedBudget';
 import { plateLook } from '../presetPlate';
 import { layLavaLamp, layOilShare, layFoamCells } from '../lib/oilLay';
+import { WindField } from './windField';
+import { paintWind } from './paintLay';
 import { plateAreas, areaFamily, OWN_SEED_AREAS, type PlateArea } from '../lib/plateAreas';
 import { magnetDepth } from '../lib/magnetSize';
 import { MAGNET_RADIUS } from '../gpu/wgsl/magnetDisc';
@@ -363,6 +365,9 @@ export class FluidSimulation {
   private breath: Float32Array | null = null;
   private breathLaid = false;
   /** A remote hand's breath, held between messages (lib/breath.ts). */
+  /** Gusts and what is planted in them (windField.ts), made when a look or a hand first asks for wind. */
+  private windy: WindField | null = null;
+  private planted = '';
   private readonly held: HeldBreath = { x: 0, y: 0, r: 0, dx: 0, dy: 0, share: 0, left: 0 };
   /** Whether the last blowWind blew as air on the film (PLAN 15g) rather than by the carries: `npm run tools` counts it. */
   lastBlowAired = false;
@@ -1093,7 +1098,7 @@ export class FluidSimulation {
 
   private layLook(look: string, noise2D: Noise2D, dyes: readonly number[] | null): number[] {
     this.seeds.beginLay();
-    const presetId = plateLook(look);
+    const presetId = this.planted = plateLook(look);
     const S = this.size;
     const cx = S / 2, cy = S / 2;
     const k = GRID_SCALE; // absolute distances below were tuned on a 128 grid
@@ -1113,6 +1118,10 @@ export class FluidSimulation {
     }
 
     switch (presetId) {
+      case 'windblown':
+        this.laidMass += this.seeds.layPainted(n => paintWind(n, this.owed.rand, col), this.gpu, S, this.dishArea);
+        break;
+
       case 'galaxy': {
         // Gold core (28i-7) + two-arm spiral so the outer cosmos stays dark (PLAN 28i-2).
         this.splatBlob(cx, cy, 4.2, 3.8, ...named(1.0, 0.8, 0.45, 0));
@@ -2206,6 +2215,11 @@ export class FluidSimulation {
     this.stepIndex++;
     this.liftStep();
     if (this.breath && breatheHeld(this.held, this.breath, this.size, this.dtSeconds, this.airsFilm(), this.rows) > 0) this.breathLaid = true;
+    if (this.thinGap && WindField.on(settings.wind ?? 0, settings.windFlutter ?? 0)) {
+      this.hands ??= new Float32Array(GRID_AREA * 4); this.breath ??= new Float32Array(GRID_AREA * 4);
+      (this.windy ??= new WindField(this.size)).step(this.planted, settings.wind ?? 0, settings.windFlutter ?? 0, this.dtSeconds, this.breath, this.hands, this.rows);
+      this.handsLaid = this.breathLaid = true;
+    }
 
     const p = perSecond(this.deriveStep(settings, time, noise2D, this.lastStep), this.dtSeconds);
     this.coverSlide.bound(p, settings.glassSmear, settings.glassSmearAngle ?? 0, stepDisplacement(p.dt, p.advection, this.gpu?.N ?? this.size));

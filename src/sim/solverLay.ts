@@ -202,7 +202,31 @@ export class SolverSeeds {
    */
   lay(presetId: CrowdPresetId, gpu: PlateSolver | null, S: number, rand: () => number, dyes: number,
     col: (i: number) => { r: number; g: number; b: number }, dishArea: number): number {
-    const res = buildCrowdSolverLay(presetId, gpu, S, rand, dyes, col, dishArea);
+    return this.settle(buildCrowdSolverLay(presetId, gpu, S, rand, dyes, col, dishArea), gpu);
+  }
+
+  /**
+   * A look laid as brush strokes (paintLay.ts), at the solver's own grid: the
+   * dye laid, 0 where there is no solver to take it. `paint` draws the look on
+   * a canvas `n` cells on a side. It has no oil, and no bodies to hand over.
+   */
+  layPainted(paint: (n: number) => { px: Float32Array }, gpu: PlateSolver | null, S: number, dishArea: number): number {
+    const n = gpu?.N ?? S;
+    if (!gpu?.layDye || !gpu.layShare || !(n > S)) return 0;
+    const dye = paint(n).px, oil = new Float32Array(n * n * 4);
+    if (!gpu.layDye(dye, oil)) return 0;
+    let mass = 0, inRim = 0;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const d = dye[(i + j * n) * 4 + 3], u = (i + 0.5) / n - 0.5, v = (j + 0.5) / n - 0.5;
+      mass += d;
+      if (u * u + v * v < OPEN_RIM * OPEN_RIM) inRim += Math.min(6.0, d);
+    }
+    const cell = (S / n) * (S / n);
+    return this.settle({ mean: (inRim * cell) / Math.max(1, dishArea), mass: mass * cell, seed: { n, dye, oil, mix: [] } }, gpu);
+  }
+
+  /** Give a lay just made its share at once, or hold it for the look change it belongs to. */
+  private settle(res: ReturnType<typeof buildCrowdSolverLay>, gpu: PlateSolver | null): number {
     if (!res) return 0;
     this.laid = true;
     this.mean += res.mean;
