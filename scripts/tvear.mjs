@@ -35,9 +35,27 @@
 // served beside the page by a small server on this machine. That the built site carries the worklet is `npm run build`'s
 // to show (the file is in `dist/assets`), and a real phone's to prove.
 //
+// Since the phone apps listen with the screen off, the plugin on a phone has a listener of
+// its own (`listen`, `stopListening`, `listeningState`, and what it tells as `level` and
+// `listening`): it takes the microphone, runs the ear and sends the measures natively, and
+// the web view's microphone is not used on any phone. So the check has two passes. The
+// first is the one above, with a stand-in that has no listener: the page then listens
+// through the web view as it did before, and every line about that path stays as it was
+// (the screen is asked to stay awake there, because a web view's microphone ends when the
+// screen sleeps). The second pass (`open({ native })`) gives the stand-in a listener that
+// decides as little as it can: it writes down what it was asked and in what order, says
+// `listening` when it starts and when it is stopped, and says `level` or an interruption
+// only when the scenario tells it to. What those lines read is what the page asks of the
+// listener and what it shows; that the listener hears, sends and stops by itself is the
+// plugins' own, and stays in docs/plan/needs/ with the rest. One more thing is unread
+// here: the stand-in is put at `window.__tvNear`, the seam the page looks at first, so the
+// few lines of src/lib/tvNear.ts that hand `listen` and `listeningState` to the real
+// bridge of a phone app are never run by this check. A phone is what reads them.
+//
 // What no browser can show stays a hole and is written in docs/plan/needs/: the two
 // native plugins themselves (Bonjour, the sockets, the home-address rule, the screen
-// kept awake), and a real phone beside a real TV on one Wi-Fi.
+// kept awake, the listening with the screen off), and a real phone beside a real TV on
+// one Wi-Fi.
 
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
@@ -211,14 +229,30 @@ const opened = [];
  * iPhone's plugin ends a waiting connection at the next `link` or `unlink`, which is the
  * easier of the two for the page, so the harder one is what is stood in. `micDelay` holds the microphone's answer
  * back, as a phone does while its permission question is open.
+ *
+ * `native` ('android' or 'ios') gives the stand-in the listener the phone apps have, and
+ * tells the page which phone it is on the way the apps do (`Capacitor.getPlatform()`).
+ * The listener starts and stops at once, in the order it is asked, and says each change
+ * as `listening`; `listenDelay` holds the answer to `listen` back that many milliseconds
+ * on its way to the page, as the bridge between an app and its web view can, while the
+ * listener itself has already started. `plugin.order` is every `listen`, and every
+ * `stopListening` that stopped a running listener, as they were asked (`asks(plugin)`
+ * reads it; a stop asked of a listener that is not running stops nothing and is not
+ * written down), `plugin.listens` what each `listen` was given,
+ * `plugin.active` whether the listener is running, and `plugin.interrupt()` ends it as a
+ * phone call does (`{ silent: true }` without telling the page, as when the web view is
+ * asleep behind a locked screen and only `listeningState` can say what happened).
  */
-async function open({ found = [], lateFail = 0, micDelay = 0 } = {}) {
+async function open({ found = [], lateFail = 0, micDelay = 0, native = '', listenDelay = 0 } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true, permissions: ['microphone'] });
   opened.push(ctx);
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
-  const plugin = { found, links: 0, awake: [], refused: 0, linkAt: [], failAt: 0, socket: null, port: 0, udp: dgram.createSocket('udp4'), errors };
+  const plugin = {
+    found, links: 0, awake: [], refused: 0, linkAt: [], failAt: 0, socket: null, port: 0, udp: dgram.createSocket('udp4'), errors,
+    order: [], listens: [], answered: 0, active: false, why: '',
+  };
   const tell = (name, data) => page.evaluate(([n, d]) => window.__tvNearTell?.(n, d), [name, data]).catch(() => {});
   plugin.tell = tell;
   plugin.tellFound = () => tell('found', { tvs: plugin.found.map(({ id, name }) => ({ id, name })) });
@@ -272,9 +306,36 @@ async function open({ found = [], lateFail = 0, micDelay = 0 } = {}) {
     awake: async ({ on }) => { plugin.awake.push(on); },
     unlink: async () => { drop(); },
   };
+  if (native) {
+    calls.listen = async (asked) => {
+      plugin.order.push('listen');
+      plugin.listens.push(asked);
+      plugin.active = true;
+      plugin.why = '';
+      await tell('listening', { active: true });
+      if (listenDelay) await sleep(listenDelay);
+      plugin.answered += 1;
+    };
+    calls.stopListening = async () => {
+      // Only a stop that stops something is written down. A page may ask one when it
+      // links, or again after an interruption it was already told of: both stop nothing
+      // and are no fault, and a line that counted them would go red on a correct page.
+      if (!plugin.active) return;
+      plugin.order.push('stopListening');
+      plugin.active = false;
+      plugin.why = 'stopped';
+      await tell('listening', { active: false, reason: 'stopped' });
+    };
+    calls.listeningState = async () => (plugin.why ? { active: plugin.active, reason: plugin.why } : { active: plugin.active });
+    plugin.interrupt = async ({ silent = false } = {}) => {
+      plugin.active = false;
+      plugin.why = 'interrupted';
+      if (!silent) await tell('listening', { active: false, reason: 'interrupted' });
+    };
+  }
   await ctx.exposeFunction('__tvNearCall', (name, arg) => calls[name](arg ?? {}));
-  await ctx.addInitScript((hold) => {
-    const heard = { found: new Set(), line: new Set(), closed: new Set() };
+  await ctx.addInitScript(([hold, phone]) => {
+    const heard = { found: new Set(), line: new Set(), closed: new Set(), level: new Set(), listening: new Set() };
     window.__tvNearTell = (name, data) => { for (const f of [...heard[name]]) f(data); };
     // Times on the page's own clock (a call's way to this script and back can be slow on
     // a busy machine): when each of the plugin's calls was first made, and when the page
@@ -293,6 +354,10 @@ async function open({ found = [], lateFail = 0, micDelay = 0 } = {}) {
       measure: call('measure'), awake: call('awake'), unlink: call('unlink'),
       addListener: (name, f) => { heard[name].add(f); return Promise.resolve({ remove: async () => { heard[name].delete(f); } }); },
     };
+    if (phone) {
+      Object.assign(window.__tvNear, { listen: call('listen'), stopListening: call('stopListening'), listeningState: call('listeningState') });
+      window.Capacitor = { getPlatform: () => phone };
+    }
     window.__mic = { asked: [], tracks: [], hold };
     const devices = navigator.mediaDevices;
     if (devices?.getUserMedia) {
@@ -305,7 +370,7 @@ async function open({ found = [], lateFail = 0, micDelay = 0 } = {}) {
         return stream;
       };
     }
-  }, micDelay);
+  }, [micDelay, native]);
   await page.goto(`${site}/?tvear=1`);
   return { page, plugin };
 }
@@ -317,6 +382,13 @@ const pressedLook = (page) => page.$$eval(at('tv-ear-look'), (all) => all.findIn
 const listening = (page) => page.$eval(at('tv-ear-listen'), (b) => b.getAttribute('aria-pressed') === 'true').catch(() => false);
 const micOpen = (page) => page.evaluate(() => window.__mic.tracks.filter((t) => t.readyState !== 'ended').length);
 const micCount = (page) => page.evaluate(() => window.__mic.tracks.length);
+/** What was asked of the app's own listener, in order, from the first `listen` on. */
+const asks = (plugin) => (plugin.order.includes('listen') ? plugin.order.slice(plugin.order.indexOf('listen')) : []).join();
+const micAsked = (page) => page.evaluate(() => window.__mic.asked.length);
+/** The meter's level as the page shows it, in hundredths. */
+const meter = (page) => page.$eval(at('tv-ear-level'), (el) => el.getAttribute('aria-valuenow')).catch(() => null);
+/** Whether the page says, anywhere on it, that it keeps listening with the screen off. */
+const saysScreenOff = (page) => page.evaluate(() => /keeps? listening[^.]*screen (is )?off/i.test(document.body.innerText));
 /** The slider moved as a finger moves it: the value set, then the event React listens for. */
 const slide = (page, v) => page.$eval(at('tv-ear-lamp'), (el, value) => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, String(value));
@@ -463,6 +535,10 @@ async function evening(out) {
   out.push(['the microphone is asked for the room as it is: no echo cancelling, noise removal or levelling',
     asked?.echoCancellation === false && asked?.noiseSuppression === false && asked?.autoGainControl === false, JSON.stringify(asked)]);
   out.push(['the screen is kept awake while it listens', plugin.awake.at(-1) === true, `awake asked: ${plugin.awake.join(', ')}`]);
+  // Listening through the web view ends when the screen sleeps, so the promise the phone
+  // apps make with their own listener must not be made here.
+  out.push(['listening through the web view, the page does not say that it keeps listening with the screen off',
+    (await listening(page)) && !(await saysScreenOff(page)), (await saysScreenOff(page)) ? 'it says so' : 'not said']);
 
   await page.click(at('tv-ear-listen'));
   await sleep(400);
@@ -663,9 +739,113 @@ async function twoStarts(out) {
   await tv.close();
 }
 
+/** The phone app's own listener, start to end: Listen, the meter, a phone call, Stop, a call behind a locked screen. */
+async function ownListener(out) {
+  const tv = await standInTv();
+  const { page, plugin } = await open({ found: [{ id: 'tv-1', name: 'Living Room', tv }], native: 'android' });
+  await link(page);
+  await sleep(300);
+  // The app keeps its screen awake for the plate and the remote (Android sets it for the
+  // whole app when it opens). A page that lets go of that when it is only visited leaves
+  // the plate free to sleep in the middle of a show: the first review found exactly that.
+  out.push(['with the app\'s own listener, opening the page and linking asks nothing of the screen', plugin.awake.length === 0, `awake asked: ${plugin.awake.join(', ') || 'never'}`]);
+
+  await page.click(at('tv-ear-listen'));
+  await until(() => plugin.listens.length > 0, 3000);
+  await sleep(500);
+  const first = plugin.listens[0];
+  out.push(['Listen asks the app\'s own listener, with the link\'s token and the TV\'s name; the web view\'s microphone is never asked and the page sends no measure itself',
+    plugin.listens.length === 1 && first?.token === tv.token && first?.tvName === 'Living Room' && (await micAsked(page)) === 0 && tv.grams.length === 0 && plugin.refused === 0 && (await listening(page)),
+    `asked ${plugin.listens.length} times, first ${JSON.stringify(first)}, the TV's token ${tv.token}, the web view's microphone asked ${await micAsked(page)} times, ${tv.grams.length} datagrams from the page, ${plugin.refused} asks refused, page shows Stop: ${await listening(page)}`]);
+
+  const still = await meter(page);
+  await plugin.tell('level', { level: 0.8, bass: 0.6, mid: 0.4, treble: 0.2, hit: 0 });
+  const moved = await until(async () => (await meter(page)) === '80', 2000);
+  out.push(['the level the listener tells moves the meter', still === '0' && moved === true, `meter ${still} before, ${await meter(page)} after a level of 0.8`]);
+
+  out.push(['listening this way, the page says that it keeps listening with the screen off, and does not ask for the screen to stay awake',
+    (await saysScreenOff(page)) && !plugin.awake.includes(true), `said: ${await saysScreenOff(page)}, awake asked: ${plugin.awake.join(', ') || 'never'}`]);
+
+  await plugin.interrupt();
+  const told = await until(() => says(page, 'call or another app'), 3000);
+  // Two seconds of touching nothing: only a tap may take the microphone back.
+  await sleep(2000);
+  out.push(['a phone call or another app taking the microphone: the page says so, shows that it is not listening, and asks for nothing again by itself',
+    told === true && !(await listening(page)) && (await meter(page)) === '0' && plugin.listens.length === 1 && asks(plugin) === 'listen',
+    `said: ${Boolean(told)}, page shows Stop: ${await listening(page)}, meter ${await meter(page)}, asked of the listener: ${asks(plugin)} (${plugin.listens.length} listens)`]);
+
+  await page.click(at('tv-ear-listen'));
+  await until(() => plugin.listens.length === 2, 3000);
+  await sleep(300);
+  const again = (await listening(page)) && plugin.active && !(await says(page, 'call or another app'));
+  await page.click(at('tv-ear-listen'));
+  await until(() => plugin.order.at(-1) === 'stopListening', 3000);
+  await sleep(300);
+  // A level that was on its way when Stop was tapped must not light the meter again.
+  await plugin.tell('level', { level: 0.5, bass: 0.5, mid: 0.5, treble: 0.5, hit: 0 });
+  await sleep(300);
+  out.push(['a new tap listens again, and Stop asks the listener to stop: not listening, the meter empty and left empty by a level that comes late',
+    again && asks(plugin) === 'listen,listen,stopListening' && !plugin.active && !(await listening(page)) && (await meter(page)) === '0',
+    `listening after the new tap: ${again}; then asked of the listener: ${asks(plugin)}, listener running: ${plugin.active}, page shows Stop: ${await listening(page)}, meter ${await meter(page)}`]);
+
+  // The screen is off and the web view asleep when a call takes the microphone, so the
+  // page is told nothing (what the listener says then is lost). Back on the screen it
+  // must ask the listener how it is, not go on showing Stop on its own memory.
+  await page.click(at('tv-ear-listen'));
+  await until(() => plugin.listens.length === 3, 3000);
+  await sleep(300);
+  const was = (await listening(page)) && !(await says(page, 'call or another app'));
+  await plugin.interrupt({ silent: true });
+  await sleep(500);
+  // A page that asks the listener every so often has learned already, and is right: what
+  // it showed in between is printed, not judged.
+  const unaware = await listening(page);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  const learned = await until(async () => !(await listening(page)) && (await says(page, 'call or another app')), 3000);
+  out.push(['a call that came while the screen was off, with nothing told to the sleeping page: back on the screen the page asks the listener, shows that it is not listening and says why',
+    was && learned === true && plugin.listens.length === 3,
+    `listening before: ${was}, still showing Stop before it was back on screen: ${unaware}, then not listening and told why: ${Boolean(learned)}`]);
+  // The fault the first review found at opening can as well sit at Stop or at an
+  // interruption: a page that tells the screen it may sleep after the listener has given
+  // the screen back to the app. So, after three starts, a stop and two interruptions:
+  // whatever the page asked of the screen, the last thing was to keep it awake. A page
+  // that lets go while the listener runs and puts it back after passes, as it should.
+  out.push(['with the app\'s own listener, the page never leaves the screen free to sleep: it asks nothing of the screen, or the last thing it asked was to keep it awake',
+    plugin.awake.length === 0 || plugin.awake.at(-1) === true, `awake asked: ${plugin.awake.join(', ') || 'never'}`]);
+  // A link that drops while the app's own listener runs has no line here: the listener
+  // ends itself then (the plugins' own), and the page's part, to stop showing that it
+  // listens, is the same code for both ways of listening and is read by `replaced` above
+  // (a line written for it here passed with that code taken out, so it was not kept).
+  await tv.close();
+}
+
+/** The app's own listener: Listen, Stop, Listen while the first answer is still on its way to the page. */
+async function ownListenerTwoStarts(out) {
+  const tv = await standInTv();
+  const { page, plugin } = await open({ found: [{ id: 'tv-1', name: 'Living Room', tv }], native: 'ios', listenDelay: 3000 });
+  await link(page);
+  await page.click(at('tv-ear-listen'));
+  await sleep(150);
+  await page.click(at('tv-ear-listen'));
+  await sleep(150);
+  await page.click(at('tv-ear-listen'));
+  await until(() => asks(plugin).split(',').length >= 3, 1000);
+  // All three taps must be with the listener before the first answer is back at the page,
+  // or the late answer never meets a newer start and the line reads nothing.
+  const inTime = plugin.answered === 0 && asks(plugin) === 'listen,stopListening,listen';
+  await until(() => plugin.answered === 2, 8000);
+  await sleep(800);
+  // There is one listener. An answer that belongs to the first tap must not stop it when
+  // the third tap is the one listening: the last tap was Listen, so the phone listens.
+  out.push(['Listen, Stop, Listen while the first answer is still on its way: the late answer stops nothing, and the phone is listening',
+    inTime && asks(plugin) === 'listen,stopListening,listen' && plugin.active && (await listening(page)),
+    `asked of the listener: ${asks(plugin)}; listener running: ${plugin.active}, page shows Stop: ${await listening(page)}${inTime ? '' : ', but the three taps were not all with the listener before the first answer came back (too late, or the page held its calls back), so nothing was read'}`]);
+  await tv.close();
+}
+
 // ---------------------------------------------------------------- run
 
-const scenarios = [evening, nobody, oneLookOpen, replaced, otherVersion, silence, switchedOff, lateFailure, twoStarts];
+const scenarios = [evening, nobody, oneLookOpen, replaced, otherVersion, silence, switchedOff, lateFailure, twoStarts, ownListener, ownListenerTwoStarts];
 let failed = 0;
 let total = 0;
 try {

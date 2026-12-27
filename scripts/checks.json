@@ -3043,8 +3043,13 @@
         "answer, an ask the TV refuses, a look changed with the remote, ten asks a second,",
         "twelve-byte measures with the TV's token thirty a second from Chromium's pretend",
         "microphone, Stop giving the microphone back, replaced and taken back (a new token),",
-        "another version, a silent TV, a TV switched off, a late failure, two starts. Thirty-",
-        "three lines in about twenty seconds. No GPU, so `browser`."
+        "another version, a silent TV, a TV switched off, a late failure, two starts. A second",
+        "pass gives the stand-in the listener the phone apps have (`listen`, `stopListening`,",
+        "`listeningState`, `level`, `listening`), for listening with the screen off: the page",
+        "asks nothing of the screen when it opens, Listen goes to that listener with the link's",
+        "token and never to the web view's microphone, its level moves the meter, a call is",
+        "said, also one that came behind a locked screen, Stop stops it, and a late answer",
+        "stops nothing. Forty-three lines in about twenty seconds. No GPU, so `browser`."
       ]
     },
     {
