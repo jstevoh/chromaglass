@@ -10009,6 +10009,20 @@
       ]
     },
     {
+      "name": "A phone's tile and fader reach the plate at their own moment",
+      "shard": "browser3",
+      "run": "node scripts/phonepatch.mjs --owed=mixed,batch",
+      "timeout": 5,
+      "why": [
+        "PLAN 54i-2d-mixed, 54i-2d-batch: the desk's real useRemote in Chromium, handed patches as a",
+        "phone sends them. Owed until built: a tile (numbers and a toggle or pick together) lands",
+        "whole at its touch plus Input Delay (mixed), and with no Input Delay a fader is on the plate",
+        "within 12 ms of its message, not at the end of the 50 ms batch (batch). Held today: a fader",
+        "alone rides to its touch plus Input Delay, a patch lands once and never half laid, and React",
+        "is not told of every message of a drag."
+      ]
+    },
+    {
       "name": "A phone fader is stamped when it is touched",
       "shard": "browser3",
       "run": "node scripts/fadertouch.mjs --owed=first,drag",
