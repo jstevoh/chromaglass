@@ -96,7 +96,7 @@ check("the contract's page has every refusal, in the words these checks ask for"
 
 // ── The dials ─────────────────────────────────────────────────────────
 
-const UNITS = ['level', 'switch', 'steps', 'degrees', 'seconds', 'minutes', 'beats', 'bars', 'turns a minute', 'hertz', 'millilitres', 'nanometres'];
+const UNITS = ['level', 'switch', 'steps', 'degrees', 'seconds', 'minutes', 'beats', 'bars', 'turns a minute', 'hertz', 'millilitres', 'nanometres', 'millimetres'];
 /**
  * The dials whose unit is not a matter of taste, read off the desk's own label
  * and help line for each ("Minutes per step", "in degrees", "How many bars").
@@ -115,6 +115,7 @@ const UNIT_OF = {
   hertz: 'faradayHz faradayHz2 faradayRock',
   millilitres: 'liquidMl',
   nanometres: 'soapFilmThin',
+  millimetres: 'moireGap',
   steps: 'lensType cellophaneLayers colorizerBands kaleidoscope spinAuto',
   level: 'oilTension advection beatSqueeze exposure',
 };
