@@ -2022,6 +2022,19 @@
       ]
     },
     {
+      "name": "The public kit, packed, stands alone and holds nothing of ours",
+      "shard": "logic",
+      "run": "npm run kitpackcheck -- --owed=tree,words,alone,runs,ship",
+      "why": [
+        "PLAN 61d-1 (scripts/kitpackcheck.mjs, docs/kit-repo.md), written before the pack script is: the public",
+        "repository made from kit/ and mcp/, packed into a folder far from here and asked everything there. The right",
+        "files and no others (tree), nothing private and one version (words), the assistant's server word for word as",
+        "ours over every tool it has (alone), its own npm test on whole and broken copies (runs), and npm, the Desktop",
+        "extension and release.yml (ship). Owed, it takes a second; built, about 50 s, and `ship` may fetch the",
+        "extension's packer from npm."
+      ]
+    },
+    {
       "name": "The set list file",
       "shard": "logic",
       "run": "npm run setlist",
