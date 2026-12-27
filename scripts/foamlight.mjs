@@ -117,9 +117,11 @@ const BEFORE = {
       left to take out, and the derive pass the control builds is the
       shipped one. What the control holds against Meniscus 0 is now the
       one place the dial still reaches the plate's inputs, packView's read
-      of the phase field below.
+      of the phase field below. Since 38h-16ck (#2468) that read is made
+      twice, the second beside a bubble, and both ask `seen`, so the control
+      answers `seen` no and takes the pair out together.
     */
-    swap(/src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]fields\.ts$/, [['  if (textureDimensions(oilSeen).x > 1u) { m.r = textureLoad(oilSeen, p, 0).r; }\n', '']]);
+    swap(/src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]fields\.ts$/, [['let seen = textureDimensions(oilSeen).x > 1u;', 'let seen = false;']]);
   },
 };
 const scene = async ({ N, NK, SECONDS, full, cords, look, kick }) => {

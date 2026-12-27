@@ -14,6 +14,7 @@
  * keeps its other targets. The rings need neither.
  */
 import { Disposer, PipelineCache } from './kit';
+import type { Opening } from './opening';
 import { groupOf } from './groupCache';
 import { BEAD_KERNELS } from './wgsl/beadMask';
 import { BEAD_FLOATS, BeadPacker, type BeadPack } from '../lib/beadPack';
@@ -71,9 +72,13 @@ export class BeadMask {
     this.tiles = new Grown(device, disposer, 'bead tiles');
   }
 
-  /** The kernels, built before they are first needed (the plate's opening, `WebGPUPlate.prepare`). */
-  static prepare(cache: PipelineCache) {
-    return Object.entries(BEAD_KERNELS).map(([name, code]) => cache.computePrep(name, code, name !== 'beadRings'));
+  /**
+   * The kernels, built before they are first needed (the plate's opening,
+   * `WebGPUPlate.prepare`): the mask the opening look draws ahead of the show
+   * and the other one behind it, or both behind when the look has no beads.
+   */
+  static prepare(cache: PipelineCache, open: Opening) {
+    return Object.entries(BEAD_KERNELS).map(([name, code]) => cache.computePrep(name, code, !(name === 'beadRings' ? open.beadRings : open.beadDrops)));
   }
 
   /**

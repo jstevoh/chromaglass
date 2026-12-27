@@ -290,6 +290,19 @@
       ]
     },
     {
+      "name": "A look's bead mask is built before its show opens",
+      "shard": "logic",
+      "pr": "own",
+      "run": "npm run openbeads",
+      "why": [
+        "Beads became dyed drops by default (38h-16bq) and the opening still",
+        "waited for the rings' kernel, so every look built the drops' three on",
+        "its first frames. Only `npm run startup`, on a Mac, could say so. This",
+        "drives the app's own bead drawing for every look with no GPU and holds",
+        "what it asks for against what the opening has built ahead, both ways."
+      ]
+    },
+    {
       "name": "A saved copy behaves like its look",
       "shard": "logic",
       "run": "npm run savedcopy",
