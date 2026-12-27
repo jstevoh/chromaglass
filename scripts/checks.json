@@ -1590,7 +1590,7 @@
     {
       "name": "A bubble let go at the open rim has to get its liquid moving",
       "shard": "logic",
-      "run": "npm run rimvent -- --owed=start,water,dial,frames",
+      "run": "npm run rimvent",
       "why": [
         "PLAN 38h-16bc (scripts/rimvent.mjs). A bubble opened at the dish's edge emptied at its",
         "steady speed from the first step, as if the liquid that fills it weighed nothing. The",

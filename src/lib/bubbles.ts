@@ -60,6 +60,8 @@ export interface Bubble {
   venting?: boolean;
   /** How big it was when it opened to the air: how wide the liquid heaps where it has emptied. */
   popR?: number;
+  /** Area-closing speed while venting at the rim, m²/s (PLAN 38h-16bc); climbs from rest when it opens. */
+  ventQ?: number;
   /**
    * Fingering: how far the rim has broken into fingers (0 round, 1 the
    * fingers as long as the radius), how many there are, and where they sit.
@@ -516,6 +518,7 @@ export class BubbleField {
     nb.age = b.age;
     nb.inject = b.inject / 2;
     nb.venting = b.venting;
+    nb.ventQ = b.ventQ;
     nb.straw = b.straw;
     nb.born = b.born;
     return nb;
@@ -748,6 +751,7 @@ export class BubbleField {
     sp[12] = this.liquidOstwald;
     sp[13] = this.dissolve;
     sp[14] = this.dishMetres;
+    sp[15] = this.wobble;
     scratch.grid = N;
     scratch.snap = this.snap;
     scratch.poured = this.poured;
