@@ -363,7 +363,9 @@ await group('ship', async (row) => {
   row("the tag is v and the package's version", /\bv\$[({]/.test(rel) && /package\.json|npm pkg get version/.test(rel), rel.match(/[^\n]*\bv\$[({][^\n]*/)?.[0].trim() ?? 'no tag made from a version');
   const fetched = walk(TREE).filter((f) => !f.endsWith('.md')).flatMap((f) => [...read(at(f)).matchAll(/@anthropic-ai\/mcpb(?!(?:@|["']\s*:\s*["'])\d+\.\d+\.\d+)/g)].map(() => f));
   row("the extension's packer, if it is fetched, is pinned to a version", !fetched.length, some(fetched));
-  row('with the extension on the GitHub release', /npm run mcpb|mcpb\.mjs/.test(rel) && /gh release create[^\n]*\.mcpb/.test(rel), (rel.match(/gh release create[^\n]*/) ?? ['no GitHub release'])[0]);
+  /* The command is the packed repository's own, not this one's, so it is written as a pattern: `npm run panel`
+     reads every command spelled out in this folder as one that has to run here, and there is no such script here. */
+  row('with the extension on the GitHub release', /npm\s+run\s+mcpb\b|mcpb\.mjs/.test(rel) && /gh release create[^\n]*\.mcpb/.test(rel), (rel.match(/gh release create[^\n]*/) ?? ['no GitHub release'])[0]);
   row('and every pull request there runs the test', Object.entries(flows).some(([f, t]) => f !== 'release.yml' && triggers(t).includes('pull_request') && TEST.test(t)), Object.keys(flows).join(', '));
 });
 
