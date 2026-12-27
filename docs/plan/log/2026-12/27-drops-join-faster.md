@@ -51,6 +51,8 @@ The bar for the crowd is 60% and 20% (`npm run crowdlife`), so the oil stops at 
   where it kept 51, but the glass's spring ran fast in that probe and today's
   liquids got worse, so it is a lead and not a finding. *Measure:* `joinround`
   under 0.3 s with `crowdlife` still passing.
+- Fixed on the way: Glass Roll (#2512) had no line on the page a maker builds from
+  (`kit/paste.md`), so `npm run kit` was red on main, two lines of 94.
 - **38h-16dl** (S, open): with both liquids thin, drops' edges grow teeth a few
   cells apart within three minutes, worst with the film held longest. Ties to
   38h-16cq.
