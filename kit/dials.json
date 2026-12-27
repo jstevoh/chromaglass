@@ -144,7 +144,7 @@
  "iridescence": {"words":"Iridescence","min":0,"max":1,"default":0.25,"unit":"level"},
  "kaleidoSpin": {"words":"Kaleido Spin","min":-0.5,"max":0.5,"default":0.02,"unit":"level"},
  "kaleidoZoom": {"words":"Kaleido Zoom","min":0.2,"max":1.6,"default":0.72,"unit":"level"},
- "kaleidoscope": {"words":"Kaleidoscope","min":0,"max":8,"default":0,"step":2,"unit":"steps"},
+ "kaleidoscope": {"words":"Kaleidoscope","min":0,"max":12,"default":0,"step":2,"unit":"steps"},
  "kickBloom": {"words":"Kick Bloom","min":0,"max":4,"default":1,"unit":"level"},
  "lacing": {"words":"Lacing","min":0,"max":1,"default":0,"unit":"level"},
  "lampGround": {"words":"Lamp Ground","min":0,"max":1,"default":0,"unit":"level"},

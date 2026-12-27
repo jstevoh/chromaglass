@@ -10979,7 +10979,7 @@
     {
       "name": "Bubble Glow opens the lens for a drop of oil too",
       "shard": "lab53",
-      "run": "npm run dropglow -- --owed=wide",
+      "run": "npm run dropglow",
       "minutes": 1,
       "timeout": 10,
       "why": [

@@ -10,6 +10,14 @@ import { RING_LIGHT_WGSL } from '../ringLight';
 import { EDGE_LIGHT_WGSL } from '../plateTransmit';
 import { CLOSEUP_DEPTH_WGSL } from '../closeupDepth';
 import { BUBBLE_FILM_WGSL } from '../bubbleFilm';
+import { PROJECTOR_NA } from '../caustic';
+import { DISH_GAP_METRES, DISH_METRES } from '../../../lib/turntable';
+
+const MILK_N_WATER = 1.333;
+const MILK_TAN_W = PROJECTOR_NA / Math.sqrt(MILK_N_WATER * MILK_N_WATER - PROJECTOR_NA * PROJECTOR_NA);
+const MILK_GAP_UV = DISH_GAP_METRES / DISH_METRES;
+const MILK_CONE_SHARE = PROJECTOR_NA * PROJECTOR_NA;
+const fMilk = (v: number) => v.toFixed(8);
 
 /** One lamp for every material, and what a dye edge does with it. */
 export const LIGHTING = /* wgsl */ `
@@ -83,43 +91,79 @@ fn fluidFlow(vtex: texture_2d<f32>, fuv: vec2f) -> vec2f {
   return tex2(vtex, fuv).rg * U.flowRate;
 }
 
+const MILK_GAP_UV: f32 = ${fMilk(MILK_GAP_UV)};
+const MILK_TAN_W: f32 = ${fMilk(MILK_TAN_W)};
+const MILK_CONE_SHARE: f32 = ${fMilk(MILK_CONE_SHARE)};
+const MILK_DIAG: f32 = 0.70710678;
+
 /**
- * Forward scattering halo around milky pools (PLAN 18j).
- * A soft 4-tap blur of the packed scattering coefficient (vtex.a).
+ * Radius of the projector head lens's acceptance cone across the liquid
+ * layer, in plate UV units: h_uv * tan(theta_w), where Snell's law sets
+ * n_w * sin(theta_w) = PROJECTOR_NA inside water. Scales strictly with the
+ * gap and stays fixed in plate units across camera zoom (PLAN 38i).
  */
-fn milkScatterHalo(vtex: texture_2d<f32>, fuv: vec2f) -> f32 {
-  let d = 0.020;
-  let s0 = tex2(vtex, fuv + vec2f(-d, -d)).a;
-  let s1 = tex2(vtex, fuv + vec2f(d, -d)).a;
-  let s2 = tex2(vtex, fuv + vec2f(-d, d)).a;
-  let s3 = tex2(vtex, fuv + vec2f(d, d)).a;
-  return (s0 + s1 + s2 + s3) * 0.25;
+fn milkHaloRadius(gap: f32) -> f32 {
+  return max(0.0, gap) * MILK_GAP_UV * MILK_TAN_W;
 }
 
 /**
- * Projector lamp transmission with aperture loss and forward halo (PLAN 18j):
+ * Transmitted fraction of a ray crossing scattering coefficient sc (1/mm)
+ * over gap (in rest-gap units of DISH_GAP_METRES): the unscattered direct
+ * beam exp(-tau) plus the fraction of diffuse forward-scattered light
+ * (T_KM - direct) collected inside the projector lens's numerical aperture
+ * (sin²(theta_NA) = NA² for Lambertian forward flux exiting to air).
+ * Because exp(tau) >= 1 + tau for all tau >= 0, diffuse forward flux is
+ * always non-negative and direct + fwd <= T_KM = 1 / (1 + tau) <= 1.
+ */
+fn milkSampleTransmit(sc: f32, gap: f32) -> vec3f {
+  if (sc <= 0.001) { return vec3f(1.0); }
+  let tau = MILK_KAPPA * (max(0.0, sc) * MILK_GAP_MM * max(0.0, gap));
+  let direct = exp(-tau);
+  let diffuseTotal = vec3f(1.0) / (vec3f(1.0) + tau);
+  let fwd = (diffuseTotal - direct) * MILK_CONE_SHARE;
+  return direct + fwd;
+}
+
+/**
+ * Projector lamp transmission through a scattering layer (PLAN 18j, 38i).
  *
- * Collimated beam extinction with projector aperture loss:
- * T_direct = exp(-kappa * sc * f_loss * d_eff * gap).
- * - kappa = vec3f(0.85, 0.95, 1.20): casein micelles (50-300 nm) exhibit
- *   Rayleigh-Gans scattering (~lambda^-1.5), scattering blue more than red
- *   and giving transmitted light a warm cast (tR > tB).
- * - f_loss = 0.90: f/2.0 projector lens collects ~10% of forward-scattered
- *   light, losing 90% out of the lens pupil (PLAN 18j).
- * - d_eff = 1.0 mm: shortcut for the effective optical thickness of the
- *   illuminated liquid layer in show conditions (diluted emulsion).
- * Forward lobe halo: fwd = (halo * 0.08) * exp(-sc * 0.6) * vec3f(1.05, 1.0, 0.92)
- * adds forward-scattered light collected by the lens. Just outside the pool
- * boundary (sc ~ 0, halo > 0), this adds light on top of the unattenuated
- * beam, forming a soft bright forward halo (T > 1.0).
+ * The previous version extinguished the straight beam and then added an
+ * empirical forward halo (0.08 * halo * exp(-0.6 * sc)) over a fixed 0.020
+ * blur regardless of gap or zoom, pushing transmission above 1.0 in a bright
+ * rim ringing every pool. Light scattered forward into the lens's acceptance
+ * cone comes from the beam, not on top of it: averaging the conservative
+ * per-ray transmission (direct + lens-collected forward scatter) over a
+ * 9-tap disc of physical radius gap * tan(theta_w) in plate units keeps
+ * direct + forward <= 1 at every pixel, leaves no surround pixel above clear
+ * liquid, doubles the halo width with the gap, and keeps zero-scatter liquid
+ * bit-for-bit unchanged.
  */
 fn milkTransmission(tIn: vec3f, vtex: texture_2d<f32>, fuv: vec2f, gap: f32) -> vec3f {
   let sc = max(0.0, tex2(vtex, fuv).a);
-  let halo = milkScatterHalo(vtex, fuv);
-  if (sc <= 0.001 && halo <= 0.001) { return tIn; }
-  let ext = exp(-vec3f(0.85, 0.95, 1.20) * (sc * 0.90) * gap);
-  let fwd = (halo * 0.08) * exp(-sc * 0.6) * vec3f(1.05, 1.0, 0.92);
-  return tIn * ext + fwd;
+  let r = milkHaloRadius(gap);
+  if (r <= 1e-6) {
+    if (sc <= 0.001) { return tIn; }
+    return tIn * milkSampleTransmit(sc, gap);
+  }
+  let rd = r * MILK_DIAG;
+  let s0 = max(0.0, tex2(vtex, fuv + vec2f( r, 0.0)).a);
+  let s1 = max(0.0, tex2(vtex, fuv + vec2f(-r, 0.0)).a);
+  let s2 = max(0.0, tex2(vtex, fuv + vec2f(0.0,  r)).a);
+  let s3 = max(0.0, tex2(vtex, fuv + vec2f(0.0, -r)).a);
+  let s4 = max(0.0, tex2(vtex, fuv + vec2f( rd,  rd)).a);
+  let s5 = max(0.0, tex2(vtex, fuv + vec2f(-rd,  rd)).a);
+  let s6 = max(0.0, tex2(vtex, fuv + vec2f( rd, -rd)).a);
+  let s7 = max(0.0, tex2(vtex, fuv + vec2f(-rd, -rd)).a);
+  if (sc <= 0.001 && s0 <= 0.001 && s1 <= 0.001 && s2 <= 0.001 && s3 <= 0.001 &&
+      s4 <= 0.001 && s5 <= 0.001 && s6 <= 0.001 && s7 <= 0.001) {
+    return tIn;
+  }
+  let sum = milkSampleTransmit(sc, gap)
+    + milkSampleTransmit(s0, gap) + milkSampleTransmit(s1, gap)
+    + milkSampleTransmit(s2, gap) + milkSampleTransmit(s3, gap)
+    + milkSampleTransmit(s4, gap) + milkSampleTransmit(s5, gap)
+    + milkSampleTransmit(s6, gap) + milkSampleTransmit(s7, gap);
+  return tIn * (sum / 9.0);
 }
 `;
 

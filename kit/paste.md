@@ -566,7 +566,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`iridescence`|Iridescence|0 to 1|0.25|level|
 |`kaleidoSpin`|Kaleido Spin|-0.5 to 0.5|0.02|level|
 |`kaleidoZoom`|Kaleido Zoom|0.2 to 1.6|0.72|level|
-|`kaleidoscope`|Kaleidoscope|0 to 8|0|steps (step 2)|
+|`kaleidoscope`|Kaleidoscope|0 to 12|0|steps (step 2)|
 |`kickBloom`|Kick Bloom|0 to 4|1|level|
 |`lacing`|Lacing|0 to 1|0|level|
 |`lampGround`|Lamp Ground|0 to 1|0|level|
