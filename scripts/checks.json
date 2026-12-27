@@ -355,6 +355,28 @@
       ]
     },
     {
+      "name": "The kick, the snare and the hats land in different places",
+      "shard": "logic",
+      "run": "npm run drumplaces -- --owed=places",
+      "why": [
+        "PLAN 57-24, owed: on a look with no areas every drum's hand works the middle of",
+        "the dish. Each drum's hand played on its own: two drums at least half the radius",
+        "apart, a drum in one place hit after hit, every place in the picture, and the",
+        "same from a saved look. The looks that place their hands on purpose stay."
+      ]
+    },
+    {
+      "name": "A drop of soap on the snare, and at no other time",
+      "shard": "logic",
+      "run": "npm run soapdrop -- --node --owed=soap",
+      "why": [
+        "PLAN 57-21, owed: Soapy Mess, Mushy Mushy, Louche and Foam Light, each look's own",
+        "cord on the real hands. One drop of the Soap bottle a snare, none in silence, loud, on",
+        "the kick, on the hats or with Sound Drive at nothing, and in the picture. The lab",
+        "half, the same drop on the solver, is on the plate shard."
+      ]
+    },
+    {
       "name": "The music's hands as cords",
       "shard": "logic",
       "run": "npm run musiccords",
@@ -4735,7 +4757,7 @@
     {
       "name": "The rest of a bubble's air, owed until its builds",
       "shard": "lab8",
-      "run": "npm run bubbleair -- --owed=species,press",
+      "run": "npm run bubbleair -- --owed=press",
       "minutes": 6.1,
       "why": [
         "Written before the builds (PLAN.md 15g-8c, 15g-8e, 15g-8f, 15g-8g;",
@@ -7047,6 +7069,18 @@
         "beside the same plate with none. The liquid under the straw and the colour in",
         "its lee go the way it blows; across the dish and over the plate as a whole",
         "nothing goes anywhere; it stops when the air does; no colour is lost."
+      ]
+    },
+    {
+      "name": "A drop of soap sends the color round it outward",
+      "shard": "plate",
+      "run": "npm run soapdrop -- --owed=soap",
+      "timeout": 8,
+      "why": [
+        "PLAN 57-21: the snare's drop of soap, as the look's own cord lays it, on the real",
+        "solver beside the same drop of water. The ring round it runs outward farther than",
+        "water sends it, the ring across the dish stays, and the hole fills again. Until the",
+        "looks have the cord it lays a drop the size of Soap Film's, so the soap is held now."
       ]
     },
     {
