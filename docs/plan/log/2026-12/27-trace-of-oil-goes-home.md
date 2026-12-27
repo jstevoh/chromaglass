@@ -58,7 +58,13 @@ at 20 s, 1,249 before), the water's pink caught in a fold and handed to the oil 
 the water's dye six cells inside a drop: two seconds on 33% of it is still in there (32% by the old way), and 88% with that first try,
 which is the control.
 
-In Classic's own dish on the MacBook Pro, 40 s with the same hand in both builds, specks of one liquid in
+**Filmed as shipped** (MacBook Pro, Classic left still, three starts, eight stills of each 40 s film): pale share of
+the water, mean, 0.47, 0.38 and 0.47% against 2.09, 2.05 and 1.83% on main; hard pale border 0.30, 0.27 and 0.29%
+against 1.34, 1.29 and 1.23%. The violet is as main's (67 pixels at 40 s, 66 on main). Soft red spots in the water went up,
+89 over the 24 stills against 23: a trace of dyed oil now shows as faint dye where it used to show as a pale hole. The solver
+step takes as long as on main within the spread, no frame dropped.
+
+The specks themselves, counted with the solver's first half alone: in Classic's own dish on the MacBook Pro, 40 s with the same hand in both builds, specks of one liquid in
 the other (oil in water, then water in oil):
 
 | dish | 20 s before | 20 s after | 40 s before | 40 s after |
@@ -99,6 +105,12 @@ Asking of the water's drift, at each face, whether water stands near it: violet 
 - **38h-16aw-4** (S, open): `npm run lavaround` stops before it judges anything. Its guard arm rewrites a line of the
   oil's kernel (`let g = vec2f(-8.0, 8.0);`) that `oilDyeCarry.ts` has asked for unchanged since #2300, so the arm throws.
   Neither file is touched here.
+- **38h-16aw-5** (M, open): soft red smears in Classic's pink water, near the water's own brightness, three to five times as
+  many as before. They are the dyed trace a moving rim leaves, drawn rightly now; the thing to mend is the smear itself,
+  in the carry (`splitcarry` measures it), not its light or its dye.
+- **38h-16aw-6** (S, open): where a drop has just torn apart a clump of pale scraps still shows for a few seconds.
+- **38h-16aw-7** (S, open): the biggest drop at 40 s was larger than on main in all three starts (15.0, 30.2 and 30.3% of the
+  picture against 11.8, 24.9 and 16.7). Three films do not say drops join more easily; `joinpace` times two discs the same.
 
 ## Notes
 
