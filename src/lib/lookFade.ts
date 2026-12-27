@@ -29,6 +29,7 @@
  */
 
 import { DEFAULT_SETTINGS, type AudioMappings, type SceneMapping, type VisualizerSettings } from '../types';
+import { cleanPlace } from './areaCords.ts';
 import { PIN_RANGE } from './deskPins';
 import { blendGels } from './cutGels.ts';
 import { blendSlit } from './slitScan.ts';
@@ -561,15 +562,27 @@ function crossfadePatches(a: SceneMapping[], b: SceneMapping[], k: number): Scen
     return at < 0 ? null : unclaimed.splice(at, 1)[0];
   });
   const out: SceneMapping[] = [];
+  const mixPlace = (p: SceneMapping['at'], q: SceneMapping['at']): [number, number] | undefined => {
+    if (p === undefined && q === undefined) return undefined;
+    const pa = cleanPlace(p), pb = cleanPlace(q);
+    const ax = pa ? pa[0] : 0, ay = pa ? pa[1] : 0;
+    const bx = pb ? pb[0] : 0, by = pb ? pb[1] : 0;
+    return [ax + (bx - ax) * k, ay + (by - ay) * k];
+  };
   olds.forEach((m, i) => {
     const n = handed[i];
     if (n) {
       const { readingFade: _from, ...was } = m, { readingFade: _to, ...will } = n;
-      out.push({ ...(k < 0.5 ? was : will), depth: (m.depth || 0) + ((n.depth || 0) - (m.depth || 0)) * k, readingFade: { from: reading(m), to: reading(n), k } });
+      const base = k < 0.5 ? was : will;
+      const at = mixPlace(m.at, n.at);
+      const depth = (m.depth || 0) + ((n.depth || 0) - (m.depth || 0)) * k;
+      out.push(at ? { ...base, at, depth, readingFade: { from: reading(m), to: reading(n), k } } : { ...base, depth, readingFade: { from: reading(m), to: reading(n), k } });
       return;
     }
     const then = partner[i] ? (partner[i]!.depth || 0) : 0;
-    out.push({ ...m, depth: (m.depth || 0) + (then - (m.depth || 0)) * k });
+    const at = partner[i] ? mixPlace(m.at, partner[i]!.at) : m.at;
+    const depth = (m.depth || 0) + (then - (m.depth || 0)) * k;
+    out.push(at ? { ...m, at, depth } : { ...m, depth });
   });
   for (const m of unclaimed) out.push({ ...m, depth: (m.depth || 0) * k });
   return out;

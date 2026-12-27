@@ -18,7 +18,7 @@ import {
 } from '../types.ts';
 import { PIN_RANGE, onStep } from './deskPins.ts';
 import { SETTING_TRAVEL } from './sceneMap.ts';
-import { isAreaTarget, CORD_MASTERS, HAND_VOLUME_MAX } from './areaCords.ts';
+import { isAreaTarget, cleanPlace, CORD_MASTERS, HAND_VOLUME_MAX } from './areaCords.ts';
 import { MUSIC_ROLES, type CordMaster } from '../types';
 import { VALID_MOIRE_SHEETS } from './moire.ts';
 import { VALID_CUT_KINDS } from './cutGels.ts';
@@ -72,7 +72,7 @@ const EXTRA_NUMERIC_RANGES: Record<string, { min: number; max: number; step?: nu
  * nor taken from outside.
  */
 const CORD_FIELDS = ['source', 'feature', 'setting', 'depth', 'layer', 'area', 'mode', 'gain', 'band', 'threshold', 'attack', 'release',
-  'size', 'volume', 'drops', 'wander', 'bottle', 'masters', 'role', 'liquid'] as const satisfies readonly Exclude<keyof SceneMapping, 'readingFade'>[];
+  'size', 'volume', 'drops', 'wander', 'at', 'bottle', 'masters', 'role', 'liquid'] as const satisfies readonly Exclude<keyof SceneMapping, 'readingFade'>[];
 /** The highest plate a cord may name. The app has two; the rest is room for more. */
 const CORD_LAYER_MOST = 7;
 
@@ -249,6 +249,10 @@ export function sanitizePatch(raw: unknown): Partial<VisualizerSettings> {
         if (m.volume !== undefined) out.volume = Math.max(0, Math.min(HAND_VOLUME_MAX, m.volume));
         if (m.drops !== undefined) out.drops = Math.max(1, Math.min(16, Math.round(m.drops)));
         if (m.wander !== undefined) out.wander = Math.max(0, Math.min(1, m.wander));
+        if (m.at !== undefined) {
+          const at = cleanPlace(m.at);
+          if (at) out.at = at; else delete out.at;
+        }
         if (m.bottle !== undefined) out.bottle = Math.max(-8, Math.min(8, Math.round(m.bottle)));
         if (m.masters !== undefined) {
           const ms = Array.isArray(m.masters) ? (m.masters as unknown[]).filter((k): k is CordMaster => CORD_MASTERS.some(c => c.key === k)) : [];

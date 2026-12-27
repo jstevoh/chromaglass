@@ -73,6 +73,7 @@ Inside `settings`, two fields are nested blocks:
   - `volume`: optional, 0 to 40.
   - `drops`: optional whole number, 1 to 16.
   - `wander`: optional, 0 to 1.
+  - `at`: optional pair of dish radii from the middle (`[across, down]`), each −1 to 1 (kept within the dish's rim), used when `area` is absent (ignored on Bottle, Blow and Air stone).
   - `bottle`: optional whole number, −8 to 8.
   - `masters`: optional list (no duplicates) from `audioImpact`, `kickBloom`.
   - `role`: optional, one of `pulse`, `heat`, `press`, `bloom`, `stream`, `swell`, `bottle`, `dose`, `spin`, `blow`, `air`, `stone`, `needle`.
