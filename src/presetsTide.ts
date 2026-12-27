@@ -16,7 +16,7 @@ export const TIDE_POOL: Preset = {
     layerCount: 2,
     blendMode: 'multiply',
     gooeyEffect: 0,
-    rotationSpeed: 0.01,
+    rotationSpeed: 0.2,           // a turn in three and a half minutes: at 0.01 the first films stood still (0.28% of the width a second against 1% and more)
     centerGravity: 0,
     ledPlatform: false,
     ledMode: 'single',
@@ -40,7 +40,7 @@ export const TIDE_POOL: Preset = {
     evaporationRate: 0,
     airVelocity: 0,
     vibrationFrequency: 0,
-    audioImpact: 0.3,
+    audioImpact: 0.6,
     boundaryContrast: 0,
     edgeRelief: 0,
     crispEdges: 1,
@@ -84,8 +84,11 @@ export function layTideLooks(looks: Preset[]): void {
  * - The kick does the same, broader, on a body in the pool behind and across
  *   the dish from it, so the two drums are seen at two depths and in two
  *   places (lib/plateAreas.ts).
- * - The bass leans a broad slow palm on the glass, and the shapes under it
- *   swell and settle back.
+ * - The bass leans a broad slow palm on the pool behind, and the washes there
+ *   swell and settle back. It leaned on the pool in front at first. A press
+ *   pushes liquid all across its plate, and carrying a pattern to and fro on
+ *   the grid blurs it, so that palm cost the front its ribs and spots and
+ *   slid the whole picture by 0.8 of a pixel on a hit (0.25 without it).
  * - The snare also gives the water behind one short stir, and none of the
  *   liquid in front: the pale washes shiver behind shapes that hold still.
  * - The cymbals bring up the grain: pigment lying in the tooth of the paper,
@@ -100,9 +103,9 @@ export function finishTidePool(looks: Preset[]): void {
     .map(m => ({ ...m, masters: [...new Set([...(m.masters ?? []), 'kickBloom' as const])] }));
   // The kick's is first: Bass Boost and the desk read a look's first press as its squeeze, and a look that pours nothing is squeezed on the kick (presetsBeat.ts PRESS_ONLY).
   s.sceneMappings = [
-    { source: 'hits', feature: 'kickHit', setting: 'areaPress', depth: 0.6, mode: 'gate', threshold: 0.4, attack: PRESS_ATTACK_S, release: PRESS_RELEASE_S, area: 0, wander: 0.2, layer: 1, masters: ['audioImpact'], role: 'press' },
-    { source: 'hits', feature: 'snareHit', setting: 'areaPress', depth: 0.6, mode: 'gate', threshold: 0.3, attack: PRESS_ATTACK_S, release: PRESS_RELEASE_S, area: 1, wander: 0.2, layer: 0, masters: ['audioImpact'], role: 'press' },
-    { source: 'sound', feature: 'bass', setting: 'areaPress', depth: 0.4, mode: 'follow', attack: 0.4, release: 1.2, wander: 0.7, size: 0.6, layer: 0, masters: ['audioImpact'], role: 'press' },
+    { source: 'hits', feature: 'kickHit', setting: 'areaPress', depth: 0.5, mode: 'gate', threshold: 0.4, attack: PRESS_ATTACK_S, release: PRESS_RELEASE_S, area: 0, wander: 0.2, layer: 1, masters: ['audioImpact'], role: 'press' },
+    { source: 'hits', feature: 'snareHit', setting: 'areaPress', depth: 0.5, mode: 'gate', threshold: 0.3, attack: PRESS_ATTACK_S, release: PRESS_RELEASE_S, area: 1, wander: 0.2, layer: 0, masters: ['audioImpact'], role: 'press' },
+    { source: 'sound', feature: 'bass', setting: 'areaPress', depth: 0.25, mode: 'follow', attack: 0.4, release: 1.2, wander: 0.7, size: 0.6, layer: 1, masters: ['audioImpact'], role: 'press' },
     { source: 'hits', feature: 'snareHit', setting: 'turbulenceScale', depth: 0.25, mode: 'gate', threshold: 0.3, attack: 0, release: 0.3, layer: 1 },
     { source: 'bands', feature: 'band7', setting: 'granulation', depth: 0.3 },
     ...spare,
