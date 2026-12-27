@@ -363,10 +363,10 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   thinner liquid (396 at Thickness 0), a thinner oil with it (9471 with Oil
   Thickness 0 too) or a lifted glass (its gap squared) grew its edges' waves
   every step (PLAN 53-16s). It was 96 then. The middle of the default dish is
-  2.25 times as stiff again (capDeepOf), and the widest of the four is 1.19
-  times one Gaussian's (CAP_WIDTHS), so 160 now: room for S 26300, which is
+  2.8 times as stiff again (capStiffOf), and the widest of the four is 1.11
+  times one Gaussian's (CAP_WIDTHS), so 160 now: room for S 33000, which is
   1024² with every one of those dials at its end under the default dome
-  (21300), or the glass lifted to twice its gap with the default liquids
+  (26600), or the glass lifted to twice its gap with the default liquids
   (1073). The thinnest pair under a lifted glass is still past it. Splitting the step
   instead is two tension steps at half S for a width a fifth narrower, twice
   every pass here for what a few more cells do. One drop on the solver at S
@@ -401,15 +401,6 @@ const capReach = (s: string): string => `min(i32(ceil(select(2.5, sqrt(${CAP_END
 const CAP_WIDEST = (() => { let w = CAP_REACH / 4; for (let i = 0; i < 40; i++) w = CAP_REACH / Math.sqrt(CAP_ENDS + 4 * Math.log(w)); return w; })();
 /** The most g·(3λΔt + 2) any edge wave may have once spread (capSpreadFor): the step's own bound is 4 (the step above). */
 export const CAP_LIMIT = 3;
-/**
- * And a whole edge's, whose spread is four Gaussians (CAP_WIDTHS). The bound is a straight edge's, on glass that stands
- * still, and moving less than a cell a step. Classic's own are curved, on glass that heaves, and in its first half second
- * they go ten cells a step, so what the step remembers (σκ', P') was laid some cells behind them. At 3 that was enough to
- * grow teeth again on one seed in three (512², 36 steps, seed 3: 281 specks and 2 steps capped, 184 and 7 on another run);
- * at 2.5, for a spread a sixteenth wider, 68 and none; at 2.25, 123 and none, so nothing is won past it. Reading what the
- * step remembers where the edge came from, by the velocity either way, was worse than either (PLAN 38h-16cy).
- */
-export const CAP_LIMIT_WHOLE = 2.5;
 /*
   The whole edge's spread, as four Gaussians and not one (PLAN 38h-16cy).
   On 1024² every look on the default dish tore itself into black and white
@@ -427,9 +418,9 @@ export const CAP_LIMIT_WHOLE = 2.5;
   share as its width cubed, falls just so: at any k the one whose width is
   about 1/k carries it, with a share of 1/k³. Four, 1.9 apart, reach from
   the widest at 1024² to about a cell. A wave four cells long now closes by
-  0.11 of itself a step at S 241 (0.18 at 512², where one Gaussian left it
-  3e-5), and every wave is still under its limit (CAP_LIMIT_WHOLE), for a
-  widest that is 1.19 times the one Gaussian's (capSpreadFor finds it; `npm run capbound` 8).
+  0.15 of itself a step at S 241 (0.23 at 512², where one Gaussian left it
+  2e-5), and every wave is still under its limit (CAP_LIMIT), for a
+  widest that is 1.11 times the one Gaussian's (capSpreadFor finds it; `npm run capbound` 8).
   The tail is worth nothing for the longest waves, which is why the drops
   round and join at the pace they did.
 
@@ -471,6 +462,28 @@ const CAP_NARROWEST = 0.3;
   needs, as S^⅓: 1.3 times at the mean, which slows only waves near the
   spread's own length. One width a plate and not one a cell, because the
   spread is parted into x and y and both must be the same Gaussian.
+
+  And room beside it (CAP_CURVED). The bound is a straight edge's, on glass
+  that stands still, moving less than a cell a step. Classic's own are
+  curved, on glass that heaves, and in their first half second they go ten
+  cells a step, so what the step remembers (σκ', P') was laid some cells
+  behind them. With the worst wave at 3 in the deepest glass that was enough
+  to grow teeth again on one seed in three (512² at 1024²'s tension, 36
+  steps, seed 3: 281 specks and 2 steps capped, 184 and 7 on another run);
+  at 2.5, for a spread a sixteenth wider, 68 and none; at 2.25, 123 and none,
+  so nothing is won past it. S a quarter up is the spread that holds 2.5.
+  Reading what the step remembers where the edge came from, by the velocity
+  either way, was worse than either.
+
+  Both come in with the stiffness, from CAP_STIFF_FROM to CAP_STIFF_FULL, and
+  are nothing below it. That is a choice made for the picture and not the
+  law's: on 768² and coarser the middle's worst wave stands past the step's
+  bound just as it does on 1024², at 6.1, and yet no look has been seen to
+  break there. What the wider spread costs there is measured: with it at
+  every stiffness 4 of 34 drops of water were still held in Classic's oil
+  where 13 were without (`npm run classicdish`, 384²), and on 512² 1 of 81
+  where 11 were; the four Gaussians cost none. A width found for each cell's
+  own gap would need no such choice (PLAN 38h-16cy-5).
 */
 /**
  * What a step's S is scaled by for the deepest place of the glass at rest: the cover's gap over the plate's mean one,
@@ -479,6 +492,20 @@ const CAP_NARROWEST = 0.3;
 export function capDeepOf(cover: number, curve: number): number {
   const deepest = Math.min(DISH_GAP_RANGE[1], cover + DISH_REST_GAP * Math.abs(curve));
   return cover > 0 ? Math.max(1, deepest / cover) ** 2 : 1;
+}
+/** Past the deepest glass's own pull, how much stiffer again its curved, moving edges are taken to be (the account above). */
+export const CAP_CURVED = 1.25;
+/** The S up to which a body's spread is the mean gap's: 768² at sixty is 102 at Oil Tension 0.9 and 113 at 1. */
+export const CAP_STIFF_FROM = 115;
+/** The S from which it is the deepest glass's, with that room: 1024² at sixty is 241 at Oil Tension 0.9. */
+export const CAP_STIFF_FULL = 200;
+/**
+ * What a step's S is scaled by before capSpreadFor, for the dome it stands under: 1 up to CAP_STIFF_FROM, the deepest
+ * glass's (capDeepOf) and CAP_CURVED from CAP_STIFF_FULL, and by the same share of both, on the log of S, between.
+ */
+export function capStiffOf(S: number, cover: number, curve: number): number {
+  const t = Math.min(1, Math.max(0, Math.log(Math.max(S, 1e-20) / CAP_STIFF_FROM) / Math.log(CAP_STIFF_FULL / CAP_STIFF_FROM)));
+  return (capDeepOf(cover, curve) * CAP_CURVED) ** t;
 }
 /** The step rate whose spread every step takes (capPaceOf, the pace account above): sixty a second, today's look. */
 export const CAP_PACE_RATE = 60;
@@ -515,8 +542,8 @@ function mostWave(S: number, w: number, one: boolean): number {
 }
 /**
  * The narrowest spread, in cells, that holds every wave along an edge under
- * its limit: a whole edge's four Gaussians under CAP_LIMIT_WHOLE (the widest's
- * width; CAP_WIDTHS), or with `one` a slowed edge's single one under CAP_LIMIT. g·(3λΔt + 2) with g = exp(−k²s²/2),
+ * CAP_LIMIT: a whole edge's four Gaussians (the widest's width; CAP_WIDTHS),
+ * or with `one` a slowed edge's single one. g·(3λΔt + 2) with g = exp(−k²s²/2),
  * or the four's sum of it, and
  * λΔt = S·k³·cos⁴(k/2) for k up to π, S = MσΔt in cells³ a step, cos⁴(k/2)
  * mixSmooth's own blur of the oil along the edge. In S (capFaces) σΔt at the
@@ -530,10 +557,9 @@ function mostWave(S: number, w: number, one: boolean): number {
 export function capSpreadFor(S0: number, one = false): number {
   const S = S0 > 0 ? Math.exp(Math.round(Math.log(S0) * 100) / 100) : 0;
   for (let i = 0; i < 2; i++) if (S === spreadAsked[i] && one === spreadOne[i]) return spreadIs[i];
-  const limit = one ? CAP_LIMIT : CAP_LIMIT_WHOLE;
   let lo = 0, hi = CAP_WIDEST;
-  if (!(S > 0) || mostWave(S, 0, one) <= limit) hi = 0;
-  else for (let i = 0; i < 24; i++) { const w = (lo + hi) / 2; if (mostWave(S, w, one) > limit) lo = w; else hi = w; }
+  if (!(S > 0) || mostWave(S, 0, one) <= CAP_LIMIT) hi = 0;
+  else for (let i = 0; i < 24; i++) { const w = (lo + hi) / 2; if (mostWave(S, w, one) > CAP_LIMIT) lo = w; else hi = w; }
   spreadAsked[spreadNext] = S;
   spreadOne[spreadNext] = one;
   spreadIs[spreadNext] = hi;

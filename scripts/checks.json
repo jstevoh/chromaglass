@@ -8283,17 +8283,18 @@
         "along an edge, with the edge blur's transfer function written in as cos^4(k/2). The blur itself is",
         "mixSmooth's [1 4 6 4 1] in oil.ts; 53-16 changed one without the other and broke filmrate's step.",
         "This reads the taps from mixSmooth's own WGSL, works out what they pass, and asks that the worst",
-        "wave at capSpreadFor's width sits at the limit at S 0.5, 1, 4, 30 and 89.5 (2.494 to 2.508 against 2.5 for",
-        "a whole edge's four Gaussians, 2.992 to 3.013 against 3 for a slowed one's: held, and no wider than needed), that a soft edge is not spread, and that 1024 squared at sixty",
-        "is held the same from the default oil (S 241) to every dial at its stiffest in the middle of the dome (S 21310)",
-        "and at 4276 S between: 0.996 to 1.009 of the limit (PLAN 53-16s; the reach's 16 cells let it to 3.61 and past the",
+        "wave at capSpreadFor's width sits at the limit at S 0.5, 1, 4, 30 and 89.5 (2.992 to 3.013 against 3, for a",
+        "whole edge's four Gaussians and a slowed one's single: held, and no wider than needed), that a soft edge is not spread, and that 1024 squared at sixty",
+        "is held the same from the default oil (S 241) to every dial at its stiffest in the middle of the dome (S 26638)",
+        "and at 4366 S between: 0.996 to 1.009 of the limit (PLAN 53-16s; the reach's 16 cells let it to 3.61 and past the",
         "step's own 4 from S 273). It also sums the spread as the shader does, to where the WGSL's own loops end:",
         "at most 3.32, under 3.5, and what the cut end lets through of the short waves is at most 0.61, under 0.7",
         "(it stood as teeth on still drops). Controls: a [1 2 1] blur reads 3.07 to 4.35 (over), a",
-        "[1 6 15 20 15 6 1] blur 2.26 to 2.96 (under), the old reach 4.73 to 385, the sum cut at 2.5 widths",
-        "4.2 to 35.6, its leak 1.43 to 35.6 and at three widths 1.13 to 8.55, each failing one line. And (PLAN",
+        "[1 6 15 20 15 6 1] blur 2.57 to 2.96 (under), the old reach over 4.7, the sum cut at 2.5 widths",
+        "5.1 to 44, its leak 1.26 to 44 and at three widths 1.21 to 11.5, each failing one line. And (PLAN",
         "38h-16cy) no wave down to four cells is let go of (0.065 of itself a step at 1024 squared; one Gaussian",
-        "4e-42), and the deepest glass under the dome is held (2.49 to 2.51; the mean gap's width 5.03). 14 lines."
+        "4e-49), on 1024 squared the deepest glass under the dome is held (2.50 to 2.51; the mean gap's width 6.20), and up to",
+        "768 squared the width is still the mean gap's, so Classic keeps the water drops held in its oil. 15 lines."
       ]
     },
     {

@@ -23,11 +23,11 @@ dish (0.5) still broke.
    reads as a thread. A fifth of a patch being such walls slowed the whole patch of a fat drop's edge, some
    180 times weaker than the edge beside it, and it tore where the two met.
 
-**What changed (`src/gpu/wgsl/fluid/capFace.ts`, `src/gpu/fluid/passes.ts`).** The width is the deepest
-glass's (`capDeepOf`). A whole edge's spread is four Gaussians, each 1.9 times narrower than the last
-with a share as its width cubed, so a wave of any length keeps some pull. And it is held at 2.5, not 3,
-of the bound's 4 (`CAP_LIMIT_WHOLE`), because a real edge is curved and goes ten cells a step in the
-first half second. Threads and beads keep their one Gaussian. And
+**What changed (`src/gpu/wgsl/fluid/capFace.ts`, `src/gpu/fluid/passes.ts`).** A whole edge's spread is
+four Gaussians, each 1.9 times narrower than the last with a share as its width cubed, so a wave of any
+length keeps some pull. On 1024² the width is the deepest glass's (`capDeepOf`), with a quarter more
+(`CAP_CURVED`), because a real edge is curved and goes ten cells a step in the first half second. Up to
+768² the width stays the mean gap's (`capStiffOf`; 38h-16cy-5 below). Threads and beads keep their one Gaussian. And
 a patch is slowed only where nearly all its edge is a thread's own (`VOTE_THREAD`, 0.2 to 0.85). The physics is the same law of tension;
 only how the step carries it changed.
 
@@ -49,9 +49,9 @@ one moment, so `capdome` asks for the capped steps (10 at most) and the fastest 
 steps (under 16 cells a step: 7.6 now, 19.2 before).
 
 **Checks.** `npm run capdome` is new: Classic on the default dish at 1024²'s tension stays drops for 36
-steps, and the step as it was fails it. `capbound` asks both laws at their own limits, and has two new
-lines: no wave down to four cells is let go of (one Gaussian fails it), and the deepest glass is held
-(the mean gap's width fails it). `capwave`'s control and `filmrate`'s note follow the new spread.
+steps, and the step as it was fails it. `capbound` asks both laws, and has three new
+lines: no wave down to four cells is let go of (one Gaussian fails it), on 1024² the deepest glass is held
+(the mean gap's width fails it), and up to 768² the width is the mean gap's. `capwave`'s control and `filmrate`'s note follow the new spread.
 
 **Tried and dropped.** Measuring a deep gap's threads further out (`THREAD_REACH` 12 to the gap's own
 length) for part 3: worse, away from the fifth step, for it finds more such walls. Weighing a source by the way its edge faces, so a thin wall's two edges do not
@@ -59,7 +59,8 @@ cancel: clean for 28 steps, noise over 64% of the plate at 12 s on a Mac film. T
 mean gap's width: ran away (20 of 36 at the ceiling). The deep width with one Gaussian: held the step,
 kept the teeth. Reading last step's σκ and pull where the edge came from, by the velocity, either way:
 worse (256², 24 of 36 at the ceiling and 4074 specks one way, 11 of 22 the other). A limit of 2.25: no
-better than 2.5.
+better than 2.5. The deepest glass's width on every grid: Classic kept 4 of 34 drops of water held in
+its oil where main keeps 13 (`classicdish`, 384²), and 1 of 81 where main keeps 11 on 512².
 
 ## Found
 
@@ -78,6 +79,15 @@ better than 2.5.
   two drops can keep a row of teeth, 8 to 9 cells apart, for half a second or more. On the real 1024² they
   are a few small bumps where two drops sit close, and do not spread. In the lab only with Film Hold on:
   its push holds the two sides of a notch in one drop apart, as it does two drops.
+
+- **38h-16cy-5** (M, open): the wider spread comes in between 768²'s stiffness and 1024²'s, a choice for the
+  picture and not the law's. Below it the middle of the dome still stands past the step's own bound (6.1 of
+  4), as it always has, and no look has been seen to break there; above it small held drops round slower than
+  they should. A width found for each cell's own gap would need no such choice.
+- **38h-16cy-6** (S, open): Classic already holds fewer water drops in its oil than `classicdish` asks, on
+  main and before this: 13 of 34 at 384², 11 of 81 at 512², against its bar of 75%.
+- **38h-16cy-7** (S, open): `lavaround` does not start, on main either: its control looks for a line
+  (`let g = vec2f(-8.0, 8.0);`) that `oilDyeCarry` no longer has.
 
 ## Notes
 

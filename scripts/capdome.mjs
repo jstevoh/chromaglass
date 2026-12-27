@@ -8,7 +8,7 @@
  * What was found. On the 1024² grid the plate tore itself into black and
  * white noise within seconds, with nothing laid and no music, and stayed so.
  * Two things in the oil's capillary step did it (wgsl/fluid/capFace.ts,
- * CAP_WIDTHS and capDeepOf). The spread that holds the step was worked out
+ * CAP_WIDTHS and capStiffOf). The spread that holds the step was worked out
  * for the plate's mean gap, and the dish is a dome: its middle, 1.5 times as
  * deep, pulls 2.25 times as hard, and there the step's own bound was broken.
  * And the spread was one Gaussian, which at that stiffness gives a wave a few
@@ -75,7 +75,7 @@ const PASSES = /gpu[\\/]fluid[\\/]passes\.ts$/, CAPFACE = /wgsl[\\/]fluid[\\/]ca
 // The tension raised where the capillary step is told of it, σ and Film Hold's σ, so nothing else of the look is touched.
 const tense = (stiff) => ['// S for the spreads (capSpreadFor', `a = [a[0] * ${stiff}, a[1], a[2] * ${stiff}, a[3]];\n    // S for the spreads (capSpreadFor`];
 const TENSE = tense(STIFF);
-const MEAN = ['S60 * capDeepOf(this.coverGap, p.plateCurve)', 'S60'];
+const MEAN = ['S60 * capStiffOf(S60, this.coverGap, p.plateCurve)', 'S60'];
 const LONE = [['capSpreadFor(S0: number, one = false): number {', 'capSpreadFor(S0: number, one = false): number { one = true;'],
   ['return c.map((v) => v / all); })();', 'return c.map((v, i) => (i ? 0 : 1)); })();']];
 // The middle of the plate, DEEP_ZOOM times as large: the oil as 1024² is laid (each grid draws its own), how deep the glass is in cells, and how far
