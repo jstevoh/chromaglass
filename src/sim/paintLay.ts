@@ -222,9 +222,21 @@ export function paintWind(n: number, rand: () => number, col: (i: number) => Rgb
   return { n, px };
 }
 
-/** One more stroke for Windblown as it plays (brushwork.ts), of the paint that belongs where it lands. */
+/** A brush in the open goes round what is planted once it is this far inside its edge, plate widths. */
+const ROUND = 0.005;
+
+/**
+ * One more stroke for Windblown as it plays (brushwork.ts), of the paint that
+ * belongs where it lands. An open stroke is longer than a clump is wide, so it
+ * lifts where it would cross one: laid straight across, the open paint had
+ * most of the clumps buried in three minutes.
+ */
 export function windStroke(rand: () => number, col: (i: number) => Rgb, u: number, v: number): Loaded {
   const mixed = palette(col), at = standing(u, v);
   const s = at ? rootedStroke(rand, at.tuft) : openStroke(rand, u, v, rand());
-  return loadBrush(mixed(s.a), mixed(s.b), rand, s);
+  const brush = loadBrush(mixed(s.a), mixed(s.b), rand, s);
+  if (at) return brush;
+  return (n, from, to, touch) => brush(n, from, to, (x, y, k, r, g, b, a) => {
+    if ((standing((x + 0.5) / n, (y + 0.5) / n)?.deep ?? 0) < ROUND) touch(x, y, k, r, g, b, a);
+  });
 }

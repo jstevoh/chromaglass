@@ -38,7 +38,7 @@
  *  6. The brush's way in (layOver) leaves each cell the share it was told to
  *     and adds the paint it was given, and touches nothing else.
  *  7. The wind moves the open paint and the rooted paint comes back. A second
- *     of hard wind and a second of calm: the open paint is somewhere else, and
+ *     and a half of hard wind and a second of calm: the open paint is somewhere else, and
  *     the clumps are back where they grow. It is read after the calm because
  *     a stem in a gust really does lean, by about its own width, and a picture
  *     of leaning strokes laid over a picture of standing ones agrees nowhere.
@@ -220,8 +220,8 @@ const N = 256, STEPS = 150;
 const HARD = { wind: 0.7, windFlutter: 0.5 };
 const arms = {
   still: { set: {}, steps: STEPS },
-  wind: { set: HARD, steps: 120, calm: 60 },
-  bare: { set: HARD, steps: 120, calm: 60, bare: true },
+  wind: { set: HARD, steps: STEPS, calm: 90 },
+  bare: { set: HARD, steps: STEPS, calm: 90, bare: true },
   brush: { set: { brushwork: 1 }, steps: STEPS },
 };
 const got = {};
@@ -234,28 +234,51 @@ await Promise.all([0, 1].map(async () => {
   } finally { await close(); }
 }));
 
-/** Where the clumps are well inside their edges, and where the paint is open and away from the rim. */
-const rooted = [], free = [];
+/** Open paint, away from the clumps and the rim. */
+const free = [];
 for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-  const u = (x + 0.5) / N, v = 1 - (y + 0.5) / N, s = standing(u, v);
-  if (s ? s.deep < 0.012 : Math.hypot(u - 0.5, v - 0.5) > 0.36) continue;
-  (s ? rooted : free).push(x + y * N);
+  const u = (x + 0.5) / N, v = 1 - (y + 0.5) / N;
+  if (!standing(u, v) && Math.hypot(u - 0.5, v - 0.5) < 0.36) free.push(x + y * N);
 }
-/** How far the light through these cells has changed, as a share of how much it varies from cell to cell: 1.4 is another picture. */
 const light = (d, i, c) => Math.exp(-d[i * 4 + c]);
-const moved = (a, b, cells) => {
-  let diff = 0, m = [0, 0, 0], v = [0, 0, 0];
-  for (const i of cells) for (let c = 0; c < 3; c++) { const s = light(a, i, c), t = light(b, i, c); diff += (s - t) ** 2; m[c] += s; v[c] += s * s; }
-  return Math.sqrt(diff / v.reduce((a, s, c) => a + s - m[c] ** 2 / cells.length, 0));
+/**
+ * How far the paint at a place has gone, in cells: the shift that lays the
+ * piece of picture round it, 17 cells across, best over the later picture. It
+ * is read as a shift and not as a difference, because the strokes are three
+ * cells wide and a clump that comes back a cell from where it stood is another
+ * picture cell for cell, and the same clump to anyone looking.
+ */
+const HALF = 8, FAR = 20;
+const gone = (a, b, [x, y]) => {
+  let best = Infinity, by = 0;
+  for (let sy = -FAR; sy <= FAR; sy++) for (let sx = -FAR; sx <= FAR; sx++) {
+    let sum = 0;
+    for (let q = -HALF; q <= HALF && sum < best; q++) for (let p = -HALF; p <= HALF; p++) {
+      const i = x + p + (y + q) * N, j = x + p + sx + (y + q + sy) * N;
+      for (let c = 0; c < 3; c++) sum += (light(a, i, c) - light(b, j, c)) ** 2;
+    }
+    if (sum < best) { best = sum; by = Math.hypot(sx, sy); }
+  }
+  return by;
 };
+const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
+const cell = (u, v) => [Math.round(u * N), Math.round((1 - v) * N)];
+/** A place on each clump, a third of the way up it, and as many places in the open with no clump within reach. */
+const clumps = TUFTS.filter(t => Math.hypot(t.u - 0.5, t.v - 0.5) < 0.38).map(t => cell(t.u + 0.04 * t.high, t.v - 0.35 * t.high));
+const places = [];
+for (let v = 0.2; v < 0.8; v += 0.06) for (let u = 0.2; u < 0.8; u += 0.06) {
+  let near = Math.hypot(u - 0.5, v - 0.5) > 0.36;
+  for (const du of [-0.04, 0, 0.04]) for (const dv of [-0.04, 0, 0.04]) near ||= !!standing(u + du, v + dv);
+  if (!near) places.push(cell(u, v));
+}
 const dye = (d) => { let s = 0; for (let i = 3; i < d.length; i += 4) s += d[i]; return s; };
 
 check('A stroke goes over what is there and touches nothing else', Object.values(got).every(g => g.over), `each cell of two boxes holds its share and the paint it was given, every other cell what it had, on ${Object.keys(got).length} plates`);
 {
-  const one = (g, cells) => moved(g.dye[0], g.dye[1], cells);
-  const open = one(got.wind, free), held = one(got.wind, rooted), pulled = one(got.bare, rooted), idle = one(got.still, free);
-  check('The wind moves the open paint and the rooted paint comes back', open > 2 * held && pulled > 2 * held && idle < 0.3 * open,
-    `changed by a second of hard wind and a second of calm: open ${f(open)}, rooted ${f(held)} (under half of it), the same clumps with no roots ${f(pulled)} (over twice), open with no wind at all ${f(idle)} (under a third)`);
+  const one = (g, at) => 100 * middle(at.map(p => gone(g.dye[0], g.dye[1], p))) / N;
+  const open = one(got.wind, places), held = one(got.wind, clumps), pulled = one(got.bare, clumps), idle = one(got.still, places);
+  check('The wind moves the open paint and the rooted paint comes back', open > 3 * held && pulled > 3 * held && open > 3 * idle && open > 100 / N,
+    `gone after a second and a half of hard wind and a second of calm, the middle of ${places.length} places and ${clumps.length} clumps: open paint ${f(open)}% of the plate (over a cell, ${f(100 / N)}%), rooted ${f(held)}% (under a third of it), the same clumps with no roots ${f(pulled)}% (over three times), open paint with no wind ${f(idle)}%`);
 }
 {
   const end = (g) => g.dye[g.dye.length - 1], a = end(got.still), b = end(got.brush), mass = dye(b) / dye(a);
