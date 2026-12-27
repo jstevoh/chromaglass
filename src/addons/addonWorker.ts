@@ -26,9 +26,9 @@ import { createSandbox, type Sandbox, type SandboxTurn } from './sandbox.ts';
 import type { AddonEnd } from './words.ts';
 
 /** The first message: everything the worker will ever be given but the show. */
-export type AddonBoot = { engine: WebAssembly.Module; source: string; seed: number; dials: Record<string, number> };
+export type AddonBoot = { engine: WebAssembly.Module; source: string; seed: number; dials: Record<string, number>; dialBounds?: Record<string, readonly [number, number]> };
 /** One thing for the script to hear, and its number. */
-export type AddonTurn = { n: number; kind: 'tick' | 'beat' | 'answer'; json: string };
+export type AddonTurn = { n: number; kind: 'tick' | 'beat' | 'answer' | 'dials'; json: string };
 /** What came of number `n`. Loading is -1 and the script's first run is 0. */
 export type AddonReply = { n: number; out: string[]; end: SandboxTurn['end'] };
 

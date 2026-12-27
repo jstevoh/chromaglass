@@ -56,6 +56,8 @@ import { PhoneInkTitle } from './PhoneInkTitle';
 import { PhoneReady } from './PhoneReady';
 import { PhoneGadgets } from './PhoneGadgets';
 import { GadgetsStopAll } from '../GadgetsList';
+import { PhoneAddons } from './PhoneAddons';
+import { AddonsStopAll } from '../AddonsPanel';
 import { PhoneBackup } from './PhoneBackup';
 import { PhoneSaveForm, type ExistingLook } from './PhoneSaveForm';
 import { PhoneTabsBody, type PhoneTabs, type PhoneSheetKey } from './PhoneTabsBody';
@@ -1625,6 +1627,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
           <SectionLabel>Ready for the show</SectionLabel>
           <PhoneReady />
           <PhoneGadgets />
+          <PhoneAddons />
           <SectionLabel>Show &amp; Tools</SectionLabel>
           <div className="grid grid-cols-3 gap-1.5">
             <Tile
@@ -1825,6 +1828,7 @@ const PhoneHeader = memo(function PhoneHeader(p: {
         </button>
       ))}
       <GadgetsStopAll touch />
+      <AddonsStopAll touch />
     </div>
   );
 });
