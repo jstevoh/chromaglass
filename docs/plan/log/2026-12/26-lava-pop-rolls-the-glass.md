@@ -45,3 +45,7 @@ Tried on film and left out:
 
 - **38h-16al**: the crowd is as it left it at a minute and a little thinner at two (94 and 104 of 140 against 110).
   Two takes of one build differ by ten drops and nine points in the widest.
+- **38h-16aw**: on Lava Pop the straight press is what the pale patches grew under. Both takes open at a mean
+  brightness of 77 of 255; after a minute the old press stands at 127, its drops pale in the middle, and the
+  rolled glass at 89, near the colours the look opens with. Why the press thins the dye was not looked into, and
+  every other look with a whole-glass press still has it.
