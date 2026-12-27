@@ -678,6 +678,52 @@
       ]
     },
     {
+      "name": "An OSC bundle goes as one, however full the line is",
+      "shard": "logic",
+      "run": "npm run oscbundle -- --owed=straddle",
+      "why": [
+        "PLAN 54i-2e-straddle (scripts/oscbundle.mjs, server/osc.js): the show server holds a bundle",
+        "tagged ahead of now, message by message, up to 256. Owed until built: a bundle with only part",
+        "of its room left waits whole or goes at arrival whole; today its last half goes 700 ms before",
+        "its first. Held today: a flood is still capped, a bundle with room waits, one inside another",
+        "keeps its own time, and none is lost. The real server over UDP, 5 s."
+      ]
+    },
+    {
+      "name": "The website's films stay out of the phone apps",
+      "shard": "logic",
+      "run": "npm run captrim",
+      "why": [
+        "PLAN 12-ctl-weight (scripts/captrim.mjs, scripts/cap-trim.mjs): the copy Capacitor makes of the",
+        "site, laid in a throwaway project by name and size, then the package's own copy hook: video,",
+        "press, landing and live are out of both apps, every other file is kept, and no folder left but",
+        "music weighs over a megabyte. 85 MB would ship without it, 38 does. No build, a second."
+      ]
+    },
+    {
+      "name": "The straw blows where it was aimed",
+      "shard": "logic",
+      "run": "npm run strawaim -- --owed=wall,area",
+      "why": [
+        "PLAN 57-32b, 57-32c (scripts/strawaim.mjs, lib/areaBreath.ts): every puff on five screens, laid",
+        "back on the wall. Owed until built: it blows the way it was aimed, to a degree, where the",
+        "picture is not square (wall; 25 degrees off today), and a breath in an area stays put in the",
+        "room while the dish turns under it (area). Held today: puffs stand inside the picture, all",
+        "round it, and blow past the middle. No browser, under a second."
+      ]
+    },
+    {
+      "name": "A look put back in a soak marks its row",
+      "shard": "logic",
+      "run": "npm run soaklooks -- --owed=rows",
+      "why": [
+        "PLAN 54r-1n-v (scripts/soaklooks.mjs, scripts/nativesoakPage.mjs): a soak row says every look",
+        "arrived when one came and was then replaced by another. Owed until built: the row is marked with",
+        "the look, what replaced it and when. Held today: a look that never came is marked, and a run",
+        "where each came and stayed is not. No Mac, instant."
+      ]
+    },
+    {
       "name": "Phone touches carry event.timeStamp into stampHand",
       "shard": "logic",
       "run": "npm run touchtime",
@@ -4312,6 +4358,20 @@
         "black slide through camera, stock and finish stays at black (mean at most 2 of",
         "255, no pixel past 3), with the first draft's lifted black, made, failing that",
         "bar. Every line held since 52-10 landed (#1683). About fifteen seconds."
+      ]
+    },
+    {
+      "name": "Mono's grain is grey",
+      "shard": "lab16",
+      "run": "npm run monograin -- --owed=grey",
+      "minutes": 0.8,
+      "timeout": 5,
+      "why": [
+        "PLAN 52-10b-2 (scripts/monograin.mjs): Mono is one image of silver, so a speck of its grain",
+        "stops red, green and blue alike. Owed until built: the channels of one speck are equal; today",
+        "they are strangers, 10 to 19 levels apart on greys 80 and 104. Held today: the colour stocks",
+        "keep three layers of their own, and Mono's grain is as strong in each channel as it is now and",
+        "re-rolled two film frames on, in both light models. The lab, 44 s."
       ]
     },
     {
@@ -10351,7 +10411,7 @@
     {
       "name": "A phone's tile and fader reach the plate at their own moment",
       "shard": "browser3",
-      "run": "node scripts/phonepatch.mjs",
+      "run": "node scripts/phonepatch.mjs --owed=order",
       "timeout": 5,
       "why": [
         "PLAN 54i-2d-mixed, 54i-2d-batch: the desk's real useRemote in Chromium, handed patches as a",
@@ -10359,7 +10419,8 @@
         "whole at its touch plus Input Delay (mixed), and with no Input Delay a fader is on the plate",
         "within 12 ms of its message, not at the end of the 50 ms batch (batch). Held today: a fader",
         "alone rides to its touch plus Input Delay, a patch lands once and never half laid, and React",
-        "is not told of every message of a drag."
+        "is not told of every message of a drag. Owed until built (54i-2d-order): of a tile and a",
+        "fader on one number 15 ms apart, the one touched last is the one left standing."
       ]
     },
     {
