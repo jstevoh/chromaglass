@@ -11,6 +11,7 @@ import { PingPong, bindGroup } from '../kit';
 import { kernel } from '../wgsl/fluid';
 import { FluidReads } from './reads';
 import type { GpuStepParams, SolverCarry, SolverSnapshot } from '../solverTypes';
+import type { AirSnapshot } from '../air';
 import type { FieldSnapshot } from './snapshot';
 import { type FieldCarry, LIFT_SWEEPS, THIN_GAP_THICKNESS, thinGapViscosity, CARRY_COURANT, REST_GAP, GAP_METRES, LIQUID_DENSITY, WET_SUBSTEPS, WET_PAIRS, R32, VEL, AIR_EDGE_KERNELS } from './constants';
 import { bottleAt } from './bottle';
@@ -225,23 +226,50 @@ export class FluidCover extends FluidReads {
 
   /** Copy every live GPU field and cover state for plate-level Undo (PLAN 49a). */
   takeSnapshot(): SolverSnapshot | null {
-    return this.captureFieldSnapshot({
+    const snap = this.captureFieldSnapshot({
       cover: this.cover ? { ...this.cover } : null,
       coverMl: this.coverMl,
       coverPoured: this.coverPoured,
       coverLaid: this.coverLaid,
     });
+    if (snap && this.air && this.airCover > 0) snap.air = this.air.snapshot();
+    return snap;
   }
 
   /** Restore fields and cover state captured by `takeSnapshot`. */
   restoreSnapshot(snap: SolverSnapshot): boolean {
-    const s = this.applyFieldSnapshot(snap as FieldSnapshot);
+    const fs = snap as FieldSnapshot;
+    const s = this.applyFieldSnapshot(fs);
     if (!s) return false;
     this.cover = s.cover ? { ...s.cover } : null;
     this.coverMl = s.coverMl;
     this.coverPoured = s.coverPoured;
     this.coverLaid = s.coverLaid;
+    this.restoreAir(fs.air ?? null);
     return true;
+  }
+
+  /**
+   * Lay the kept plate's own bubbles back into both air fields (or clear what
+   * stood on the undone plate) so the first step after Undo sees them as
+   * standing, not arriving (PLAN 38h-22c). Never sets `airStands`: a new
+   * crowd put down after Undo still has to push.
+   */
+  private restoreAir(snap: AirSnapshot | null): void {
+    this.airStands = false;
+    if (snap && snap.count > 0) {
+      const air = this.ensureAir();
+      if (this.boilLive && this.boilAlpha) air.setBoilAlpha(this.boilAlpha.read);
+      const enc = this.device.createCommandEncoder({ label: 'plate undo air' });
+      air.restore(enc, snap);
+      this.submit(enc);
+      return;
+    }
+    if (!this.air) return;
+    if (!this.air.any && !this.air.needsSplat && this.air.geo.count === 0 && this.air.widest === 0) return;
+    const enc = this.device.createCommandEncoder({ label: 'plate undo air clear' });
+    this.air.clear(enc);
+    this.submit(enc);
   }
 
   /** Whether `gapShape` will dispatch anything on this step (47p-7c-2g-2: avoid opening an empty `squeeze` pass). */
