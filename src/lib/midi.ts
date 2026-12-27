@@ -815,6 +815,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   // The side lamp (PLAN 47b-side): its power, its gel's hue and where it stands round the dish.
   { key: 'sideLight',       label: 'Side Light',       min: 0, max: 1 },
   { key: 'sideLightHue',    label: 'Side Colour',      min: 0, max: 360 },
+  { key: 'sideLightGel',    label: 'Side Gel',         min: 0, max: 1 },
   { key: 'sideLightAngle',  label: 'Side Angle',       min: 0, max: 360 },
   // Polarised light (PLAN 31p-1): the sheets in or out, the analyser's turn (a knob swept
   // from crossed to parallel swings every colour to its complement), and how hard the
@@ -898,6 +899,9 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   // How much the gap's liquid thins where it is sheared (PLAN 53-17): a
   // fader up turns the oil into a paint, whose fingers narrow and branch.
   { key: 'shearThinning',   label: 'Shear Thinning',   min: 0, max: 1 },
+  { key: 'wind',            label: 'Wind',             min: 0, max: 1 },
+  { key: 'windFlutter',     label: 'Wind Flutter',     min: 0, max: 1 },
+  { key: 'brushwork',       label: 'Brushwork',        min: 0, max: 1 },
   // The water layer under a poured drop (PLAN 47g), in millimetres: a fader
   // down makes the next pour drag the water into a ring.
   { key: 'layerDepth',      label: 'Pool Depth',      min: 0, max: 1 },

@@ -745,7 +745,7 @@ console.log('\nWiring');
     this replaced); bubblephysics and tools read the liquid moving them.
   */
   check('and the weight reaches the rock and the squeeze',
-    /if \(R > 0 && kickStep\) kickRock\(rock, bass01, accent, barGridRef\.current\.placeAt\(accentAt\), barGridRef\.current\.now\.period\);/.test(vis)
+    /if \(R > 0 && kickStep\) kickRock\(rock, bass01, accent, barGridRef\.current\.weighAt\(accentAt\), barGridRef\.current\.now\.period\);/.test(vis)
     && /const a = kickDepth\(squeezeAmt, bass01, accent\);/.test(vis)
     && shoveScales && depthScales,
     `the rock's lean ×${(shove(1.5) / shove(1)).toFixed(3)} and the squeeze's depth ×${(kickDepth(0.9, 0.8, 1.5) / kickDepth(0.9, 0.8, 1)).toFixed(3)} at an accent of 1.5`);

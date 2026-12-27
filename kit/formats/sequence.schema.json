@@ -38,6 +38,7 @@
     "blendMode":{"type":"string","enum":["screen","lighter","exclusion","multiply","overlay","filter"]},
     "bloom":{"type":"number","minimum":0,"maximum":1},
     "boundaryContrast":{"type":"number","minimum":0,"maximum":1},
+    "brushwork":{"type":"number","minimum":0,"maximum":1},
     "bubbleDrift":{"type":"number","minimum":0,"maximum":1},
     "bubbleFizz":{"type":"number","minimum":0,"maximum":1},
     "bubbleGlow":{"type":"number","minimum":0,"maximum":1},
@@ -285,6 +286,7 @@
     "rheinberg":{"type":"number","minimum":0,"maximum":1},
     "rheinbergInner":{"type":"number","minimum":0,"maximum":360},
     "rheinbergOuter":{"type":"number","minimum":0,"maximum":360},
+    "rockStyle":{"type":"string","enum":["rock","sway","swirl"]},
     "rotationSpeed":{"type":"number","minimum":0,"maximum":1.3},
     "satellites":{"type":"number","minimum":0,"maximum":1},
     "saturationBoost":{"type":"number","minimum":0,"maximum":3},
@@ -298,6 +300,7 @@
     "shearThinning":{"type":"number","minimum":0,"maximum":1},
     "sideLight":{"type":"number","minimum":0,"maximum":1},
     "sideLightAngle":{"type":"number","minimum":0,"maximum":360},
+    "sideLightGel":{"type":"number","minimum":0,"maximum":1},
     "sideLightHue":{"type":"number","minimum":0,"maximum":360},
     "slitAt":{"type":"number","minimum":0,"maximum":1},
     "slitFlash":{"type":"number","minimum":0,"maximum":1},
@@ -376,7 +379,9 @@
     "vortexSpeed":{"type":"number","minimum":0.5,"maximum":2},
     "vorticityConfinement":{"type":"number","minimum":0,"maximum":2},
     "waterGlass":{"type":"number","minimum":0,"maximum":1},
-    "waxGlow":{"type":"number","minimum":0,"maximum":1}
+    "waxGlow":{"type":"number","minimum":0,"maximum":1},
+    "wind":{"type":"number","minimum":0,"maximum":1},
+    "windFlutter":{"type":"number","minimum":0,"maximum":1}
    }
   }
  }

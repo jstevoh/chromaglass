@@ -16,18 +16,12 @@
  *    real one; past it the aperture opens to 0.95, a lens no projector has,
  *    and the whole rim's light arrives. That half is the "past real" half.
  *
- * And one stated shortcut: a bubble narrower than the gap, a ball with liquid
- * over and under it, takes only a share of the focus distance, the fourth power
- * of its radius in half gaps (wgsl/bubbleCaustic.ts). A real projector has one
- * focal plane for every bubble on the glass. But a throw of two millimetres is
- * the whole width of a ball under a millimetre, so nearly all its light left its
- * own disc and the smallest bubbles stood as dark specks, a third as bright as
- * the liquid round them, which is what the dial was meant to get rid of. A
- * bubble that touches both glasses still gets the whole throw. Most of what was
- * missing in those specks has since been found: the light that comes in from
- * round a small ball at that focus (wgsl/bubbleShade.ts, 38h-16cu), which is drawn
- * at the true distance for every size. With it the shortcut leaves a ball
- * up to 0.1 too bright, bunched in its middle, and taking it out is PLAN 38h-16cw.
+ * Every bubble gets the whole distance, the smallest too: a projector has one
+ * focal plane. For a while a ball narrower than the gap took only a share of it,
+ * because at the full throw the smallest stood as dark specks. What was missing
+ * in them was the light that comes in from round a small ball at that focus
+ * (wgsl/bubbleShade.ts, 38h-16cu); with it drawn, the share only left a bright
+ * colored point in the middle of each one, and it is gone (38h-16cw).
  *
  * The dial only goes toward the wall. The lamp's side was built and looked at
  * first: there the light gathers inside the window, which is already the

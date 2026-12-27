@@ -1355,7 +1355,11 @@
         "reaches a real hand tilt (≥ 45°, |sinθ| < 1), locks clearly above main's",
         "0.06 across tracks (pred 0 and default pred 0.5), paces across 90 and",
         "140 bpm with alternating drift cancellation and zero whole-frame motion",
-        "at Frame Sway 0. Arithmetic only, about five seconds."
+        "at Frame Sway 0. Then the song (PLAN 57-30): on two made club songs the hand",
+        "is small in the quiet, near level in the breakdown, winds up through the",
+        "build on one axis and throws once on each drop, a sway and a swirl keep",
+        "the bar, and the looks that may slide the picture slide it no more than",
+        "Bass Drop. Arithmetic only, about fifteen seconds."
       ]
     },
     {
@@ -1434,6 +1438,22 @@
         "naming a tempo outside the range nor hanging (a child process with a",
         "deadline); an estimate's median and 99th percentile cost; and the",
         "accent at 0 leaving every kick at exactly 1. About a minute and a half."
+      ]
+    },
+    {
+      "name": "The press lands where the style's weight falls",
+      "shard": "sound2",
+      "run": "npm run barweight",
+      "why": [
+        "Time signature and where a song's weight falls (PLAN 57-33): nine",
+        "styles made from their bars (one-drop, steppers, rock, half-time,",
+        "shuffle, tumbao, funk, waltz, a slow six-eight), each on a click and",
+        "with the tempo wandering 3 %. The beat a real beat, the bar three or",
+        "four as it is, the one never called on another beat; every full press",
+        "on the half beat the low end lands hardest on, none taken for the end",
+        "of a fill, and the phone's line naming it. The control weighs the same",
+        "kicks from the one, as it was, and presses nothing in the two styles",
+        "that leave the one empty. About half a minute."
       ]
     },
     {
@@ -2015,6 +2035,19 @@
         "kind to start from (examples), all in kit/. The app opens each of 4,082 files too, and",
         "all of them have to say what it did: nothing missed, nothing complained of that it keeps.",
         "The command runs from a copy of kit/ in an empty folder. 19 s with all four there."
+      ]
+    },
+    {
+      "name": "The public kit, packed, stands alone and holds nothing of ours",
+      "shard": "logic",
+      "run": "npm run kitpackcheck -- --owed=tree,words,alone,runs,ship",
+      "why": [
+        "PLAN 61d-1 (scripts/kitpackcheck.mjs, docs/kit-repo.md), written before the pack script is: the public",
+        "repository made from kit/ and mcp/, packed into a folder far from here and asked everything there. The right",
+        "files and no others (tree), nothing private and one version (words), the assistant's server word for word as",
+        "ours over every tool it has (alone), its own npm test on whole and broken copies (runs), and npm, the Desktop",
+        "extension and release.yml (ship). Owed, it takes a second; built, about 50 s, and `ship` may fetch the",
+        "extension's packer from npm."
       ]
     },
     {
@@ -7558,6 +7591,19 @@
       ]
     },
     {
+      "name": "Wind moves the open paint, what is rooted holds, and the brush never muddies the plate",
+      "shard": "plate",
+      "run": "npm run windblown",
+      "timeout": 20,
+      "why": [
+        "Windblown's wind (PLAN 21q) goes by in two speeds, slow gusts and quick",
+        "flutter, and only drags on the liquid: stems rooted to the glass lean and",
+        "come back while the open paint is carried along. A brush lays fresh",
+        "strokes over the top, so the colours hold for as long as it plays.",
+        "Every other look keeps still air and no brush, as it was."
+      ]
+    },
+    {
       "name": "The glass pressed on the oil every step keeps every drop of it",
       "shard": "open",
       "run": "npm run oilkept",
@@ -10647,8 +10693,8 @@
         "PLAN 38h-16ap (scripts/bubblecaustic.mjs). Bubble Glow and Projector Focus draw",
         "where a bubble's bent light lands. A glow that is simply too bright looks better",
         "than a right one, so the pass's own target is counted in eleven circles round each",
-        "of three bubbles and held to a trace that shares no code with it: 0.001 of the",
-        "light off on the real lens (bar 0.01), 0.006 past real (bar 0.02), where the lens",
+        "of three bubbles and held to a trace that shares no code with it: 0.002 of the",
+        "light off on the real lens (bar 0.01), 0.009 past real (bar 0.02), where the lens",
         "focused the other way or dead on the bubble reads 0.022 and more. Then the picture:",
         "nothing changes at 0, the ring lifts at a half, the dye outside brightens at 1, and",
         "racking the focus changes a bubble. On main the pass is missing and six of its lines",
@@ -10687,9 +10733,10 @@
         "came through it. The film is now read from the ring of liquid round the bubble by",
         "Poisson's rule, and each side of the film must have the density that rule gives (bar",
         "0.03, where the flat mean misses by 0.36), with no seam across it (bar 0.02). And with",
-        "Bubble Glow up a ball smaller than the gap went black: its middle must keep half the",
-        "light it has with the dials at 0 (0.11 and 0.17 before, 0.79 and 0.71 now).",
-        "About 60 s on SwiftShader."
+        "Bubble Glow up a ball smaller than the gap went black. How much of its light its middle",
+        "should keep is traced through the lens (scripts/bubbletrace.mjs, shared with bubblespecks):",
+        "0.38 at 0.4 mm and 0.18 at 0.6, and the plate must keep four fifths of that, the owner's",
+        "choice of 2026-12-26 (0.45 and 0.21 now). About 60 s on SwiftShader."
       ]
     },
     {
@@ -10803,6 +10850,24 @@
         "before, 0.60 to 0.64 traced, 0.47 to 0.63 now), the liquid beside each within 0.08, and all",
         "that the bubbles hide must be their own area. With both dials at 0 no byte moves.",
         "About 75 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "A bubble over two dyes shows the colors a ray trace says, and a wide one's light falls off to its rim",
+      "shard": "lab53",
+      "run": "npm run bubbledyes",
+      "minutes": 3,
+      "timeout": 12,
+      "why": [
+        "PLAN 38h-16cw, 38h-16ar (scripts/bubbledyes.mjs). A small bubble bends its light sideways by",
+        "more than its own width, and the plate tinted it with dye read 1.4 mm out from its rim, so over",
+        "two dyes it broke into gray and lilac wedges. Its light was also blurred by a lamp eleven times",
+        "narrower than the one the rest of the plate is lit by, which left an orange dot in the smallest",
+        "and a hard white coin in the wide ones. Rays traced here through the lens and the bubble say what",
+        "is right: ten balls within 10 levels of 255 of the traced colors and 14 over their worst sixth",
+        "(24 to 35 off before, 4 to 7 now), and three flat bubbles' light a tenth of the radius at a",
+        "time (0.92 of the lamp in the middle of a 2.4 mm one before, 0.37 traced, 0.38 now).",
+        "The controls put the old faults back, together and apart."
       ]
     },
     {
@@ -11009,6 +11074,26 @@
         "larger drop across the water; the drops keep one strength within 2%. Every colour's total is",
         "kept, in the dye the plate draws and in the oil's share of it. About 3 min on SwiftShader here",
         "beside other checks, so 3 x 1.65 = 5 minutes."
+      ]
+    },
+    {
+      "name": "A trace of one liquid in the other is not packed into specks, nor drawn as a hole in the dye",
+      "shard": "lab",
+      "run": "npm run oiltrace",
+      "minutes": 15,
+      "timeout": 30,
+      "why": [
+        "PLAN 38h-16aw (scripts/oiltrace.mjs): pale patches with hard edges in Classic's dye were the",
+        "carry's smear of one liquid in the other, a few per cent with no dye, packed into specks by the",
+        "oil's conservative edge step and drawn by the plate as clear holes. A still dish laid with such a",
+        "trace in both liquids holds no cell over a twentieth of it four seconds on (96 and 125 cells with",
+        "both rules as they were, the control), the picture has no edge there (4 of 255 a cell against 83),",
+        "a wide 7% haze stands 6 and 3 levels over the clean liquids (67 and 67), and drops two, three and",
+        "five cells in radius keep 98% of their oil or more, as they did. Where the trace is dyed, no spot",
+        "of it is stronger two seconds on than it was laid (8 and 7 times as strong with stray dye sent up",
+        "any slope, the control), and of the water's dye caught six cells inside a drop 33% is left there",
+        "in that time (88% with the way out open only beside water, the control). About 9 min on",
+        "SwiftShader here, so 9 x 1.65 = 15 minutes."
       ]
     },
     {
