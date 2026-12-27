@@ -51,6 +51,8 @@ export function useShowFeed({ connected, relaySendRef, wallRef, blackoutRef, hea
   */
   const hearRef = useRef(hear);
   hearRef.current = hear;
+  // Updated below once `oscOut` state is declared; held in a ref so flipping OSC out never resets the 50 ms feed interval.
+  const motionWantedRef = useRef(false);
   useEffect(() => {
     if (!connected) return;
     const id = setInterval(() => {
@@ -62,10 +64,13 @@ export function useShowFeed({ connected, relaySendRef, wallRef, blackoutRef, hea
       const master = blackoutRef.current ? 0 : Math.min(1, fill * 1.6);
       const f = hearRef.current()?.features;
       const sound = f ? Object.fromEntries(SOUND_OUT.map(k => [k, f[k]])) : undefined;
+      // Ask the plate for motion only while somebody listens (PLAN 61a-4).
+      const motion = motionWantedRef.current ? wallRef.current?.motionReport?.() ?? null : null;
       relaySendRef.current?.({
         type: 'lights', layers: layers.map(l => ({ colour: l.colour, fill: l.fill })), master,
         ...(f ? { sound, bands: f.bands.slice() } : {}),
         bpm: tempoRef.current?.bpm ?? 0,
+        ...(motion ? { motion } : {}),
       });
     }, 50);
     return () => clearInterval(id);
@@ -116,6 +121,7 @@ export function useShowFeed({ connected, relaySendRef, wallRef, blackoutRef, hea
   */
   const addons = useSyncExternalStore(subscribeAddons, addonsRunning) > 0;
   const sending = connected && (addons || (!!oscOut?.on && oscOut.pro));
+  motionWantedRef.current = sending;
   useEffect(() => {
     if (!sending) return;
     let last = wallRef.current?.kicks() ?? 0;

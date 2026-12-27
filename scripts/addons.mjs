@@ -227,6 +227,7 @@ async function wallRows(row) {
     'an answer ahead of the question': (n) => ({ n: n + 1, out: ['{}'], end: null }),
     'nothing at all': () => null,
     'a list that is not one': (n) => ({ n, out: { length: 1, 0: '{}' }, end: null }),
+    'a list with a hole in it': (n) => ({ n, out: Object.assign(new Array(3), { 0: '{}', 2: '{}' }), end: null }),
     'something that is not text': (n) => ({ n, out: ['{}', { toString: 1 }], end: null }),
     'a text of 2,001 letters': (n) => ({ n, out: ['a'.repeat(2001)], end: null }),
     'a hundred and one at once': (n) => ({ n, out: many, end: null }),

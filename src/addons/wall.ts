@@ -60,7 +60,10 @@ function readReply(data: unknown, n: number): AddonReply | null {
   const m = data as AddonReply | null;
   if (!m || typeof m !== 'object' || m.n !== n || !Array.isArray(m.out) || m.out.length > MESSAGES_PER_S) return null;
   if (m.end !== null && !(ITS_ENDS.includes(m.end?.reason) && typeof m.end.detail === 'string' && m.end.detail.length <= DETAIL_CHARS)) return null;
-  return m.out.every((s) => typeof s === 'string' && s.length <= MESSAGE_CHARS) ? m : null;
+  // Spread it first, so a hole counts. `every` walks only the indices an array has, and a worker that
+  // answered `new Array(100)` — a length of a hundred and not one of them set — would pass a test on
+  // each as if there were nothing to test, and then `say(undefined)` a hundred times down the line.
+  return [...m.out].every((s) => typeof s === 'string' && s.length <= MESSAGE_CHARS) ? m : null;
 }
 
 export function raiseWall({ source, seed, dials = {}, say, up, ended }: WallOptions): Wall {
