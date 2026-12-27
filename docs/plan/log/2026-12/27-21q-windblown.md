@@ -33,6 +33,12 @@ away, so the plate holds as much dye as it began with (×1.01 after 1440 strokes
 - Open strokes are longer than a clump is wide and buried the clumps in three minutes, so they now lift where they would
   cross one. The clumps stand at four minutes.
 
+- A dark blue ball the size of a clump fell in the middle at 83 s and at 230 s of the film. It was not the look's: every look
+  carries the music's own hands (`lib/musicCords.ts`), and their thin cobalt pour saved itself up and let go as one drop. The
+  look now has Sound Drive at 0, as Lava Lamp has, so those hands are silent and there to turn up; the wind and the brush do
+  not ride it. Listen on the phone put Sound Drive at 0.5 on any look that had it at 0, which would have brought the ball
+  back; it now leaves a look alone whose own cords hear the music (`driveOnListen`).
+
 **Shortcuts, said plainly.** The air does not feel the plants. Each stem bends in its first shape only. Paint a stroke covers is
 gone, where on a canvas it would be underneath. The brush does not drag the liquid it crosses. A brush uses the dyes the look
 was laid with.

@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Brushwork** (the same places): fresh strokes drawn slowly over the plate in the look's own colours, up to twenty-four a second, covering what is under them
 - **Side Gel** (Settings → Look → Lamp & Light, the desks, the remote, MIDI): how deep the side lamp's colour is, down to a plain white lamp
 - All four rest where every other look was, so nothing else changes
+- **Listen** on the phone no longer turns Sound Drive up on a look that keeps it at 0 because its own cords hear the music (Windblown, Lava Lamp)
 
 ### Changed — Galaxy is a new look (PLAN 59-60)
 

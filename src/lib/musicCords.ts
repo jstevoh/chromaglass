@@ -412,6 +412,19 @@ export function withAirCordOnce<T extends Partial<VisualizerSettings>>(settings:
 export const isMusicCord = (m: SceneMapping | null | undefined): boolean => !!m && typeof m.role === 'string';
 
 /**
+ * What Listen on the phone does to a look's Sound Drive: up to 0.5 where the
+ * look would otherwise sit still, undefined (leave it) where it would not. A
+ * look can have it at 0 on purpose and hear the music by cords of its own, as
+ * Windblown's wind and Lava Lamp's rocking do; brought up anyway,
+ * Listen turned on the very pours those looks had turned off (PLAN 21q).
+ */
+export function driveOnListen(s: Partial<VisualizerSettings>): number | undefined {
+  if ((s.audioImpact ?? 0) >= 0.05) return undefined;
+  const hears = (s.sceneMappings ?? []).some(m => !isMusicCord(m) && !m.masters?.length && m.depth !== 0 && ['sound', 'bands', 'hits', 'notes'].includes(m.source ?? 'room'));
+  return hears ? undefined : 0.5;
+}
+
+/**
  * Give every look its music's cords (presets.ts, after the looks and the
  * pack's are written, beside layStirCords). `areasFor` is a look's areas by
  * id, the built-in looks' own (plateAreas.ts PRESET_AREAS) unless given:

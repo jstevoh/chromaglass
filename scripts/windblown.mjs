@@ -55,6 +55,12 @@
  *     A head's speed is measured from where its paint lands, step by step, and
  *     held under what the wind itself moves paint at. The control is the first
  *     version's pace.
+ * 10. Nothing is poured on the paint. The app's own music hands drip dye on every
+ *     look, and on this one the drip fell as a dark blue ball the size of a
+ *     clump, twice in four minutes. They ride Sound Drive, so the look has it
+ *     at 0, and Listen on the phone, which used to put it at 0.5 on any look,
+ *     leaves it where a look's own cords hear the music. The control is a look
+ *     at 0 with no cords of its own, which Listen must still wake.
  *
  * WHAT IT CANNOT SEE. Whether it looks like paint. That is a film for the
  * owner's eyes, and whether the look holds for a whole song is a film on a real
@@ -85,6 +91,7 @@ await build({
     export { paintWind, windStroke } from './src/sim/paintLay.ts';
     export { PRESETS } from './src/presets.ts';
     export { DEFAULT_SETTINGS } from './src/types.ts';
+    export { driveOnListen } from './src/lib/musicCords.ts';
     export { seedDyes } from './src/lib/pinnedDyes.ts';`, resolveDir: root, loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
 });
@@ -211,6 +218,15 @@ const { col, harmony } = seedDyes('windblown', null);
   const now = pace(1), first = pace(7.8);
   check('No stroke darts across the picture', now.top < 0.25 && first.mid > 2 * now.mid && first.top > 0.25,
     `the head of the fastest of forty strokes crosses ${f(now.top)} of the plate a second (under 0.25), the middle one ${f(now.mid)}; at the first version's pace ${f(first.top)} and ${f(first.mid)}`);
+}
+
+// 10: the pours stay off it.
+{
+  const look = PRESETS.find(p => p.id === 'windblown').settings, bare = { ...look, sceneMappings: look.sceneMappings.filter(m => m.role) };
+  const pours = look.sceneMappings.filter(m => m.setting === 'areaPour'), loose = pours.filter(m => !m.masters?.includes('audioImpact'));
+  const kept = app.driveOnListen(look), woken = app.driveOnListen(bare), on = app.driveOnListen({ ...look, audioImpact: 0.3 });
+  check('Nothing is poured on the paint', look.audioImpact === 0 && pours.length > 0 && !loose.length && kept === undefined && woken === 0.5 && on === undefined,
+    `Sound Drive ${look.audioImpact}, and all but ${loose.length} of its ${pours.length} pours ride it; Listen leaves it (${kept}), wakes a look with no cords of its own (${woken}) and one already on it leaves (${on})`);
 }
 
 if (process.argv.includes('--cpu')) { console.log(failed ? `${failed} failed` : 'all ok'); process.exit(failed ? 1 : 0); }
