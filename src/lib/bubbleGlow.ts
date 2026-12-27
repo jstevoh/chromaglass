@@ -26,8 +26,8 @@
  * bubble that touches both glasses still gets the whole throw. Most of what was
  * missing in those specks has since been found: the light that comes in from
  * round a small ball at that focus (wgsl/bubbleShade.ts, 38h-16cu), which is drawn
- * at the true distance for every size. With it the shortcut leaves the smallest
- * balls up to 0.1 too bright, and taking it out is PLAN 38h-16cw.
+ * at the true distance for every size. With it the shortcut leaves a ball
+ * up to 0.1 too bright, bunched in its middle, and taking it out is PLAN 38h-16cw.
  *
  * The dial only goes toward the wall. The lamp's side was built and looked at
  * first: there the light gathers inside the window, which is already the

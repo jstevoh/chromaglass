@@ -15,18 +15,23 @@
  * What is right is worked out here and not taken from the plate: rays are followed
  * back from the picture through the lens, past the ball or through it by Snell's and
  * Fresnel's laws, down to the lamp, with the dye's own absorption on the way. That
- * says 0.55 to 0.75 of the liquid's light over the whole ball, with a soft edge and
+ * says 0.48 to 0.63 of the liquid's light over the whole ball, with a soft edge and
  * the liquid close by a little dimmer, since what fills the ball came from there. The
- * plate is held to it for five sizes, at the size a show is watched at.
+ * plate is held to it for five sizes: over the whole ball, over the outer third of its
+ * radius, where the black ring was, and in the liquid beside it. Each color is traced
+ * through its own dye, read off the plate beside the ball against a plate with no dye,
+ * because a ball treats a weak color and a strong one very differently. The pictures are
+ * twice the size of a 1080 plate's at zoom 1, for the pixels.
  *
  * The lamp is the one the plate draws every bubble and drop with: an effective
  * aperture of 0.25, nine tenths filled (wgsl/caustic.ts PROJECTOR_NA,
  * lib/bubbleOptics.ts BUBBLE_BULB_FILL), written out again here as numbers.
  *
- * What the bars let through: the plate keeps more of a ball's own light inside it than a
- * real lens would (the fourth-power shortcut in lib/bubbleGlow.ts), so its smallest
- * balls are up to 0.09 brighter than traced. The drawing before this fix was darker by 0.3
- * and more on the four smallest, and is drawn again here to show that it misses.
+ * What the bars let through: the plate keeps more of a ball's own light in the middle of it
+ * than a real lens would (the fourth-power shortcut in lib/bubbleGlow.ts), so the balls are
+ * about 0.09 brighter than traced and their very middles a good deal more, which is
+ * printed and not judged: it is PLAN 38h-16cw. The drawing before this fix is drawn again
+ * here to show that its ring misses.
  *
  * One more fault is held off, which the first draft of the fix had. The light that comes in from
  * round a bubble takes the color of the liquid it crossed. Read on the pixel's own line out of the
@@ -52,7 +57,9 @@ const BALLS = [0.32, 0.4, 0.5, 0.6, 0.8].map((mm, i) => ({ u: 0.38 + 0.06 * i, v
 /** The ring of liquid beside a ball that lends it light, mm from its outline. */
 const BESIDE = 0.4;
 /** How far the plate may be from the trace, as a share of the liquid's light. */
-const DISC_BAR = 0.12, BESIDE_BAR = 0.08;
+const DISC_BAR = 0.12, EDGE_BAR = 0.15, BESIDE_BAR = 0.08;
+/** What each channel weighs in light. */
+const LUMA = [0.2126, 0.7152, 0.0722];
 
 /** Even points on 0..1 in four directions at once (a Kronecker sequence): the same answer every run. */
 const G = 1.1673039782614187;
@@ -82,8 +89,8 @@ const ray = (q, R, past, dye, sx, sy) => {
   const wet = (R - top[2]) / l[2] + (2 * HALF_GAP - R + foot[2]) / -z[2];
   return lamp(sine) * pass(ci, ct, INDEX) ** 2 * dye ** (wet / (2 * HALF_GAP));
 };
-/** The mean light between two radii, as a share of the liquid's far from the ball. */
-const trace = (R, past, dye, from, to, rays = 4e5) => {
+/** One color's mean light between two radii, as a share of the liquid's far from the ball. */
+const traceOne = (R, past, dye, from, to, rays = 1e5) => {
   let sum = 0, bare = 0;
   for (let i = 1; i <= rays; i++) {
     const [a, b, c] = steps.map((s) => (i * s) % 1);
@@ -92,6 +99,11 @@ const trace = (R, past, dye, from, to, rays = 4e5) => {
     bare += lamp(m) * dye;
   }
   return sum / bare;
+};
+/** The same in light, each color through its own dye. */
+const trace = (R, past, dye, from, to) => {
+  const light = dye.map((d, c) => LUMA[c] * d);
+  return dye.reduce((s, d, c) => s + light[c] * traceOne(R, past, d, from, to), 0) / light.reduce((a, b) => a + b, 0);
 };
 
 /** Two flat bubbles in the dark dye, their outlines 0.5 mm apart, and how much brighter one may be where they face. */
@@ -103,8 +115,8 @@ const PAIR = [{ u: 0.5 - 3.25 / DISH, v: 0.5, mm: 3 }, { u: 0.5 + 3.25 / DISH, v
  */
 const draw = async (how) => {
   const { page, close } = await openLab();
-  const got = await page.evaluate(async ({ how, OFF, SHOW, BALLS, PAIR, DISH, BESIDE }) => {
-    const SIZE = 384, ZOOM = 2.8125; // A pixel of a 1080 plate at zoom 1.
+  const got = await page.evaluate(async ({ how, OFF, SHOW, BALLS, PAIR, DISH, BESIDE, LUMA }) => {
+    const SIZE = 384, ZOOM = 5.625; // Two pixels to one of a 1080 plate at zoom 1.
     const lin = (v) => (v / 255) ** 2.2;
     let cut = 0, tex = null, device = null;
     const compile = GPUDevice.prototype.createShaderModule, make = GPUDevice.prototype.createTexture;
@@ -124,15 +136,17 @@ const draw = async (how) => {
       if (d.label === 'bubble shade') { tex = t; device = this; t.destroy = () => {}; }
       return t;
     };
-    await lab.create(256);
-    lab.dyeDisc(0.5, 0.5, 0.45, [0.25, 1.1, 0.9], 0.9);
-    lab.flush(); await lab.step(8);
     const lay = async (list) => {
       lab.solver().setBubbles(new Float32Array(list.flatMap((b) => [b.u, b.v, b.mm / DISH, 1])), list.length, new Float32Array(list.length * 4));
       await lab.step(2, { bubbleClear: 1 });
     };
     const shot = async (dial, u, v) => new Uint8ClampedArray(await lab.render(SIZE, { lampGround: 1, saturationBoost: 1, ...dial },
       { zoom: ZOOM, macroAmount: 0, view: true, cx: u, cy: v, bubbles: 0.8, keepPlate: true }));
+    await lab.create(256);
+    await lab.step(4);
+    const clear = await shot(SHOW, 0.5, 0.5), bare = [0, 1, 2].map((c) => lin(clear[4 * ((SIZE * SIZE) / 2 + SIZE / 2) + c]));
+    lab.dyeDisc(0.5, 0.5, 0.45, [0.25, 1.1, 0.9], 0.9);
+    lab.flush(); await lab.step(8);
     const pxPerMm = (SIZE * ZOOM * 1.5) / DISH;
     const rows = [[], []];
     let hidden = 0;
@@ -140,18 +154,18 @@ const draw = async (how) => {
     // With the dials at 0 one ball is enough: nothing here may move a byte.
     if (how !== 'line') for (const [k, dial] of [OFF, SHOW].entries()) for (const b of k ? BALLS : BALLS.slice(3, 4)) {
       const p = await shot(dial, b.u, b.v);
-      const light = [0, 0, 0], n = [0, 0, 0];
+      // By color, and a count: the middle third of the radius, the outer third, the whole ball, the liquid beside it, the liquid clear of it.
+      const zones = Array.from({ length: 5 }, () => [0, 0, 0, 0]);
       let hash = 2166136261;
       for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
         const i = 4 * (y * SIZE + x), r = Math.hypot(x + 0.5 - SIZE / 2, y + 0.5 - SIZE / 2) / pxPerMm;
         for (let c = 0; c < 3; c++) hash = Math.imul(hash ^ p[i + c], 16777619) >>> 0;
-        const at = r < b.mm ? 0 : r < b.mm + BESIDE ? 1 : r > b.mm + 1 && r < b.mm + 2.5 ? 2 : -1;
-        if (at < 0) continue;
-        light[at] += 0.2126 * lin(p[i]) + 0.7152 * lin(p[i + 1]) + 0.0722 * lin(p[i + 2]);
-        n[at] += 1;
+        const at = [r < b.mm / 3, r < b.mm && r >= (2 * b.mm) / 3, r < b.mm, r >= b.mm && r < b.mm + BESIDE, r > b.mm + 1 && r < b.mm + 2.5];
+        for (const [z, inside] of at.entries()) if (inside) { for (let c = 0; c < 3; c++) zones[z][c] += lin(p[i + c]); zones[z][3] += 1; }
       }
-      const [disc, near, far] = light.map((v, j) => v / n[j]);
-      rows[k].push({ disc: disc / far, near: near / far, far, hash });
+      const [middle, edge, disc, near, far] = zones.map((z) => LUMA.reduce((s, w, c) => s + (w * z[c]) / z[3], 0));
+      const dye = bare.map((v, c) => Math.min(1, zones[4][c] / zones[4][3] / v));
+      rows[k].push({ middle: middle / far, edge: edge / far, disc: disc / far, near: near / far, dye, hash });
     }
     if (tex && how === 'now') {
       const side = tex.width, row = Math.ceil((side * 2) / 256) * 256;
@@ -180,7 +194,7 @@ const draw = async (how) => {
       }
     }
     return { rows, cut, shade: hidden, facing: facing / away };
-  }, { how, OFF, SHOW, BALLS, PAIR, DISH, BESIDE });
+  }, { how, OFF, SHOW, BALLS, PAIR, DISH, BESIDE, LUMA });
   await close();
   return got;
 };
@@ -188,18 +202,18 @@ const draw = async (how) => {
 const now = await draw('now'), was = await draw('old'), line = await draw('line');
 const f = (v) => v.toFixed(2);
 for (const [i, b] of BALLS.entries()) {
-  const dye = now.rows[1][i].far / 0.85; // The bare lamp is drawn at 0.85 of white.
-  const disc = trace(b.mm, PAST, dye, 0, b.mm), near = trace(b.mm, PAST, dye, b.mm, b.mm + BESIDE);
-  const g = now.rows[1][i], o = was.rows[1][i];
-  console.log(`A ball ${b.mm} mm in radius, Glow 0.5 and Tint 0.7 (traced in focus: ${f(trace(b.mm, 0, dye, 0, b.mm))} of the liquid's light):`);
+  const g = now.rows[1][i], o = was.rows[1][i], R = b.mm, dye = g.dye;
+  const disc = trace(R, PAST, dye, 0, R), edge = trace(R, PAST, dye, (2 * R) / 3, R), near = trace(R, PAST, dye, R, R + BESIDE);
+  console.log(`A ball ${R} mm in radius, Glow 0.5 and Tint 0.7 (in focus a real one is ${f(trace(R, 0, dye, 0, R))} of the liquid's light; its middle here ${f(g.middle)}, ${f(trace(R, PAST, dye, 0, R / 3))} traced, owed to 38h-16cw):`);
   check('it is as dark as a real one', Math.abs(g.disc - disc) <= DISC_BAR, `${f(g.disc)} of the liquid's light, ${f(disc)} traced (within ${DISC_BAR})`);
+  check('  and so is the ring that was black', Math.abs(g.edge - edge) <= EDGE_BAR, `${f(g.edge)} over the outer third of the radius, ${f(edge)} traced (within ${EDGE_BAR})`);
   check('  and the liquid beside it dims by what went in', Math.abs(g.near - near) <= BESIDE_BAR, `${f(g.near)} within ${BESIDE} mm of it, ${f(near)} traced (within ${BESIDE_BAR})`);
-  check('  and the drawing before would have missed', was.cut === 2 && Math.abs(o.disc - disc) > DISC_BAR, `${f(o.disc)} of the liquid's light with the light from round it left out`);
+  check('  and the drawing before would have missed the ring', was.cut === 2 && o.edge < edge - EDGE_BAR, `${f(o.edge)} with the light from round it left out (whole ball ${f(o.disc)}, beside ${f(o.near)})`);
 }
 const area = BALLS.reduce((s, b) => s + Math.PI * b.mm ** 2, 0);
 check('what the bubbles hide is their own area, no more and no less', Math.abs(now.shade / area - 1) <= 0.01, `${now.shade.toFixed(3)} square mm of lamp hidden, ${area.toFixed(3)} of bubble (within 1%)`);
-check('with both dials at 0 the picture is byte for byte what it was', was.cut === 2 && now.rows[0].every((r, i) => r.hash === was.rows[0][i].hash) && now.rows[1].every((r, i) => r.hash !== was.rows[1][i].hash), 'and with them up it is not');
-check('two bubbles have no white sliver where they face', now.facing <= FACING_BAR, `its brightest point is ${f(now.facing)} times the other side's (bar ${FACING_BAR})`);
+check('with both dials at 0 none of this moves a byte', was.cut === 2 && now.rows[0].every((r, i) => r.hash === was.rows[0][i].hash) && now.rows[1].every((r, i) => r.hash !== was.rows[1][i].hash), 'and with them up it is not');
+check('two bubbles have no white sliver where they face', now.facing <= FACING_BAR && now.facing >= 1 / FACING_BAR, `its brightest point is ${f(now.facing)} times the other side's (from ${f(1 / FACING_BAR)} to ${FACING_BAR})`);
 check('  and with the liquid read on the pixel\'s own line they would', line.cut === 1 && line.facing > FACING_BAR, `${f(line.facing)} times`);
 console.log(failed ? `\n${failed} FAILED` : '\nall ok');
 process.exit(failed ? 1 : 0);
