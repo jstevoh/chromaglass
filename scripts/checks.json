@@ -10495,7 +10495,7 @@
     {
       "name": "The back plate's dye shows through a bubble in the front one",
       "shard": "lab52",
-      "run": "npm run bubbleback -- --owed=stack,close",
+      "run": "npm run bubbleback",
       "minutes": 1,
       "timeout": 10,
       "why": [
@@ -10551,6 +10551,22 @@
         "before, 0.60 to 0.64 traced, 0.47 to 0.63 now), the liquid beside each within 0.08, and all",
         "that the bubbles hide must be their own area. With both dials at 0 no byte moves.",
         "About 75 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "The rim of a small bubble shows the dye round it, not a ring of colored confetti",
+      "shard": "lab53",
+      "run": "npm run bubblewindow",
+      "minutes": 3,
+      "timeout": 12,
+      "why": [
+        "PLAN 38h-16db (scripts/bubblewindow.mjs). The outer quarter of a bubble narrower than the",
+        "gap read the dye 7 to hundreds of radii away, a different place for every pixel, so small",
+        "bubbles wore a ring of pixels in unrelated colors. Over smooth dye, eight balls in water and in",
+        "oil: from one pixel to the next round the rim the color changes 5 to 15 levels, 0.96 to 1.2 of what the",
+        "bare dye changes over the same stretch (at most 1.7), where the old line, drawn again here, changes",
+        "24 to 62. No line lands past the last one that Snell's law lets out of the dish, and the window",
+        "inside it is the same to the byte. About 2 minutes on SwiftShader."
       ]
     },
     {
