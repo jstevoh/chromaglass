@@ -28,8 +28,7 @@
  * already come up, and an even field stays exactly even. A ramp is as wide as
  * the narrower of its two rings, so the steps close into one slope, and never
  * narrower than a texel and the lamp's own disc, whose blur it also stands for
- * (a disc of radius R seen along a line spreads as a box of width R sqrt 3
- * does). The light is shared over the area the ramps really cover (landed()),
+ * (discRamp). The light is shared over the area the ramps really cover (landed()),
  * so the sum holds to the last digit also at a fold and on the axis, where
  * a ring has no width and its light no bound.
  *
@@ -47,9 +46,9 @@
  * lands, and it was drawn 0.04: the flat window of a bubble stayed a white coin
  * cut out with a knife, and the wall's light, a third as bright beside it, read
  * as a thick dark ring. Traced through one lamp, a bubble 3.2 mm across keeps
- * 0.57 of the lamp's light at 0.35 of its radius and 0.25 at 0.65; drawn, it was
- * 0.74 and 0.17, and is now 0.59 and 0.20. A bubble 2.4 mm across had 2.4 times the light it
- * should in its middle.
+ * 0.58 of the lamp's light at 0.35 of its radius and 0.25 at 0.65; drawn, it was
+ * 0.79 and 0.20, and is now 0.64 and 0.22. A bubble 2.4 mm across had 0.92 of it in
+ * its middle where the trace has 0.37, and has 0.38 (scripts/bubbledyes.mjs).
  *
  * The narrow lamp also had to be hidden for the smallest. A ball under the gap's
  * width throws nearly all its light past its own disc, so it was given a share of
@@ -60,12 +59,15 @@
  * a wall: the lamp's cone reaching round it (bubbleShade.ts).
  *
  * Shortcuts, all named: the ray bends at the bubble's middle plane, not at two
- * heights of it; the bend is along the radius, where a lobed outline's true
+ * heights of it, so the lamp spreads a millimetre less than it does from the far face
+ * of a flat bubble, and one about 3 mm across keeps 0.96 of the lamp in its very
+ * middle where the trace has 0.78; the bend is along the radius, where a lobed outline's true
  * normal leans a little off it; two touching bubbles each throw a whole rim
  * (the flat wall between them bends light another way, and it is
  * the drawing in bubblesDrops.ts that knows the wall); one index
- * stands for the three colours; the lamp's disc is laid along the radius only,
- * which is exact where a ring is wide of the axis and close to it on the axis.
+ * stands for the three colours; the lamp's disc is laid as a flat ramp along the
+ * radius that holds its level and its spread and not its rounded shoulder (discRamp),
+ * and what the lens cuts from its side leaves it a smaller disc, not a lens shape.
  */
 import { LAMP_FIELD_WGSL } from './lampField';
 import { AIR_RIM_WGSL } from './air';
@@ -167,7 +169,7 @@ fn sent(b: f32) -> vec2f {
   what the eye would catch: the light per area on the axis, and the mean square distance from it. Out past the disc
   that is the disc seen edge on, a box of half width a sqrt(3)/2, a little nearer in, so a wide window keeps its
   level; on the axis it is the whole disc; between them the ramp just reaches the axis. With the box at c everywhere
-  a bubble 6 mm across racked 7.5 mm away kept 0.76 of the light it should inside 1.4 mm, and it keeps 0.88.
+  a bubble 6 mm across racked 7.5 mm away lost a quarter of the light it should have near its axis.
 */
 fn discRamp(c: f32, a: f32) -> vec2f {
   let x = abs(c);
@@ -226,7 +228,7 @@ fn edgeStep(i: i32, n: i32, bunch: f32) -> f32 {
   // Past the steepest wall whose light the lens takes there is nothing to draw: the rings are spent on the part that lands.
   // s where the bend meets the aperture, by halving (the bend grows with s all the way).
   var lo = 0.0; var hi = 1.0 / n;
-  let widest = min(P.na * (1.0 + ${f(BUBBLE_BULB_FILL * PROJECTOR_NA)} / P.na), 0.998);
+  let widest = min(P.na + BULB, 0.998);
   for (var k = 0; k < 12; k++) {
     let m = 0.5 * (lo + hi);
     if (n * sin(2.0 * (asin(min(n * m, 1.0)) - asin(m))) < widest) { lo = m; } else { hi = m; }

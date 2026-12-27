@@ -27,11 +27,12 @@
  * aperture of 0.25, nine tenths filled (wgsl/caustic.ts PROJECTOR_NA,
  * lib/bubbleOptics.ts BUBBLE_BULB_FILL), written out again here as numbers.
  *
- * What the bars let through: the plate keeps more of a ball's own light in the middle of it
- * than a real lens would (the fourth-power shortcut in lib/bubbleGlow.ts), so the balls are
- * about 0.09 brighter than traced and their very middles a good deal more, which is
- * printed and not judged: it is PLAN 38h-16cw. The drawing before this fix is drawn again
- * here to show that its ring misses.
+ * The middle third of the radius is held too. The plate used to give a small ball a share of
+ * the lens's focus distance, the fourth power of its size, which bunched its light into a bright
+ * point there: 0.94 of the liquid's light at 0.8 mm where the trace has 0.63. That was printed
+ * here and owed; with one focus for every bubble (PLAN 38h-16cw) it reads 0.73, and the other four
+ * are within 0.07. The drawing before the first fix is drawn again here to show that
+ * its ring misses.
  *
  * One more fault is held off, which the first draft of the fix had. The light that comes in from
  * round a bubble takes the color of the liquid it crossed. Read on the pixel's own line out of the
@@ -57,7 +58,7 @@ const BALLS = [0.32, 0.4, 0.5, 0.6, 0.8].map((mm, i) => ({ u: 0.38 + 0.06 * i, v
 /** The ring of liquid beside a ball that lends it light, mm from its outline. */
 const BESIDE = 0.4;
 /** How far the plate may be from the trace, as a share of the liquid's light. */
-const DISC_BAR = 0.12, EDGE_BAR = 0.15, BESIDE_BAR = 0.08;
+const DISC_BAR = 0.12, MIDDLE_BAR = 0.15, EDGE_BAR = 0.15, BESIDE_BAR = 0.08;
 /** What each channel weighs in light. */
 const LUMA = [0.2126, 0.7152, 0.0722];
 
@@ -206,9 +207,10 @@ const now = await draw('now'), was = await draw('old'), line = await draw('line'
 const f = (v) => v.toFixed(2);
 for (const [i, b] of BALLS.entries()) {
   const g = now.rows[1][i], o = was.rows[1][i], R = b.mm, dye = g.dye;
-  const disc = trace(R, PAST, dye, 0, R), edge = trace(R, PAST, dye, (2 * R) / 3, R), near = trace(R, PAST, dye, R, R + BESIDE);
-  console.log(`A ball ${R} mm in radius, Glow 0.5 and Tint 0.7 (in focus a real one is ${f(trace(R, 0, dye, 0, R))} of the liquid's light; its middle here ${f(g.middle)}, ${f(trace(R, PAST, dye, 0, R / 3))} traced, owed to 38h-16cw):`);
+  const disc = trace(R, PAST, dye, 0, R), middle = trace(R, PAST, dye, 0, R / 3), edge = trace(R, PAST, dye, (2 * R) / 3, R), near = trace(R, PAST, dye, R, R + BESIDE);
+  console.log(`A ball ${R} mm in radius, Glow 0.5 and Tint 0.7 (in focus a real one is ${f(trace(R, 0, dye, 0, R))} of the liquid's light):`);
   check('it is as dark as a real one', Math.abs(g.disc - disc) <= DISC_BAR, `${f(g.disc)} of the liquid's light, ${f(disc)} traced (within ${DISC_BAR})`);
+  check('  and has no bright point in its middle', Math.abs(g.middle - middle) <= MIDDLE_BAR, `${f(g.middle)} over the middle third of the radius, ${f(middle)} traced (within ${MIDDLE_BAR})`);
   check('  and so is the ring that was black', Math.abs(g.edge - edge) <= EDGE_BAR, `${f(g.edge)} over the outer third of the radius, ${f(edge)} traced (within ${EDGE_BAR})`);
   check('  and the liquid beside it dims by what went in', Math.abs(g.near - near) <= BESIDE_BAR, `${f(g.near)} within ${BESIDE} mm of it, ${f(near)} traced (within ${BESIDE_BAR})`);
   check('  and the drawing before would have missed the ring', was.cut === 2 && o.edge < edge - EDGE_BAR, `${f(o.edge)} with the light from round it left out (whole ball ${f(o.disc)}, beside ${f(o.near)})`);
