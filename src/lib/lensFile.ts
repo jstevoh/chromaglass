@@ -75,6 +75,7 @@ import {
   type LensTypeId,
 } from './lens';
 import { lensTypeIndex, nextLensTypeIndex } from './lensUi';
+import { Warnings, idIn, openFile, prose, said, words } from './strangerFile';
 
 export const LENS_FORMAT = 'chromaglass.lenses';
 export const LENS_FORMAT_VERSION = 1;
@@ -82,6 +83,8 @@ export const LENS_FORMAT_VERSION = 1;
 export const OWN_LENS_PREFIX = 'own-';
 /** A shelf holds this many lenses, and a file may carry this many. */
 export const OWN_LENS_MAX = 64;
+/** Matches the file door in `LensDesigner.tsx` (512 KB), enforced inside `readLensFile` too. */
+const LENS_FILE_MOST = 512 * 1024;
 
 export type OwnLensActsOn = 'projector' | 'camera';
 
@@ -233,57 +236,69 @@ export const isOwnLensId = (id: unknown): id is string => typeof id === 'string'
  * at all or has no name; anything else it can mend, it mends and says so in
  * `warnings`.
  */
-export function specToLens(raw: unknown, where: string, taken: Set<string>, warnings: string[]): OwnLens {
+/**
+ * Parse one lens entry into `OwnLens`, sending every warning through the
+ * shared capped `Warnings` collector so a hostile entry cannot flood the
+ * designer with thousands of lines or quote a hundred-thousand-letter value.
+ */
+function parseLensSpec(raw: unknown, where: string, taken: Set<string>, warnings: Warnings): OwnLens {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(`${where} is not a lens (an object with a "name")`);
   const r = raw as Record<string, unknown>;
-  const name = typeof r.name === 'string' ? r.name.trim().slice(0, 40) : '';
+  const name = words(r.name, 40) ?? '';
   if (!name) throw new Error(`${where} has no "name"`);
   const lens: OwnLens = {
     ...OWN_LENS_DEFAULTS,
     lampImageMm: [OWN_LENS_DEFAULTS.lampImageMm[0], OWN_LENS_DEFAULTS.lampImageMm[1]],
     id: '',
     name,
-    description: typeof r.description === 'string' ? r.description.trim().slice(0, 200) : '',
-    from: typeof r.from === 'string' ? r.from.slice(0, 40) : '',
+    description: prose(r.description, 200)?.trim() ?? '',
+    from: words(r.from, 40) ?? '',
   };
   const known = new Set<string>(['id', 'name', 'description', 'from', 'actsOn', 'mapping', 'lampImageMm', ...LENS_PROPERTIES.map((p) => p.key)]);
   for (const k of Object.keys(r)) {
-    if (!known.has(k)) warnings.push(`${name}: "${k}" is not something a lens has, ignored`);
+    if (!known.has(k)) warnings.add(`${name}: "${said(k)}" is not something a lens has, ignored`);
   }
   if (r.actsOn !== undefined) {
     if (r.actsOn === 'projector' || r.actsOn === 'camera') lens.actsOn = r.actsOn;
-    else warnings.push(`${name}: actsOn "${String(r.actsOn)}" is not "projector" or "camera", read as projector`);
+    else warnings.add(`${name}: actsOn "${said(r.actsOn)}" is not "projector" or "camera", read as projector`);
   }
   if (r.mapping !== undefined) {
     if (r.mapping === 'rectilinear' || r.mapping === 'equidistant') lens.mapping = r.mapping;
-    else warnings.push(`${name}: mapping "${String(r.mapping)}" is not "rectilinear" or "equidistant", read as rectilinear`);
+    else warnings.add(`${name}: mapping "${said(r.mapping)}" is not "rectilinear" or "equidistant", read as rectilinear`);
   }
   for (const p of LENS_PROPERTIES) {
     if (r[p.key] === undefined) continue;
     const n = num(r[p.key]);
-    if (n === undefined) { warnings.push(`${name}: ${p.label} is not a number, ignored`); continue; }
+    if (n === undefined) { warnings.add(`${name}: ${p.label} is not a number, ignored`); continue; }
     let c = clamp(n, p.min, p.max);
     if (p.whole) c = Math.round(c);
     if (p.key === 'petzvalRadiusMm' && c > 0 && c < PETZVAL_MIN_MM) c = PETZVAL_MIN_MM;
-    if (c !== n) warnings.push(`${name}: ${p.label} ${n} is outside ${p.min} to ${p.max}${p.whole ? ' or not whole' : ''}, held to ${c}`);
+    if (c !== n) warnings.add(`${name}: ${p.label} ${n} is outside ${p.min} to ${p.max}${p.whole ? ' or not whole' : ''}, held to ${c}`);
     lens[p.key] = c;
   }
   if (r.lampImageMm !== undefined) {
     const a = r.lampImageMm;
     if (!Array.isArray(a) || a.length !== 2 || num(a[0]) === undefined || num(a[1]) === undefined) {
-      warnings.push(`${name}: lampImageMm is not [long, short] in mm, read as Classic overhead's`);
+      warnings.add(`${name}: lampImageMm is not [long, short] in mm, read as Classic overhead's`);
     } else {
       const held = [clamp(a[0] as number, LAMP_IMAGE_RANGE.min, LAMP_IMAGE_RANGE.max), clamp(a[1] as number, LAMP_IMAGE_RANGE.min, LAMP_IMAGE_RANGE.max)] as [number, number];
-      if (held[0] !== a[0] || held[1] !== a[1]) warnings.push(`${name}: lampImageMm [${a[0]}, ${a[1]}] is outside ${LAMP_IMAGE_RANGE.min} to ${LAMP_IMAGE_RANGE.max}, held to [${held[0]}, ${held[1]}]`);
+      if (held[0] !== a[0] || held[1] !== a[1]) warnings.add(`${name}: lampImageMm [${said(a[0])}, ${said(a[1])}] is outside ${LAMP_IMAGE_RANGE.min} to ${LAMP_IMAGE_RANGE.max}, held to [${held[0]}, ${held[1]}]`);
       lens.lampImageMm = held;
     }
   }
   // An id the entry asks for is kept when it is an own lens's and free, so
   // the same file imported twice replaces rather than duplicates (the caller
   // decides that); any other gets a fresh one. Never a built-in's id.
-  const asked = isOwnLensId(r.id) ? r.id.slice(0, 64) : null;
+  const asked = isOwnLensId(r.id) && idIn(r.id) !== undefined ? r.id.slice(0, 64) : null;
   lens.id = asked && !taken.has(asked) ? asked : freshLensId(name, taken);
   taken.add(lens.id);
+  return lens;
+}
+
+export function specToLens(raw: unknown, where: string, taken: Set<string>, warnings: string[]): OwnLens {
+  const capped = new Warnings();
+  const lens = parseLensSpec(raw, where, taken, capped);
+  warnings.push(...capped.all());
   return lens;
 }
 
@@ -296,17 +311,16 @@ export interface LensReadResult { lenses: OwnLens[]; warnings: string[]; replace
  * gets an id nothing on the shelf has.
  */
 export function readLensFile(text: string, shelf: readonly OwnLens[]): LensReadResult {
-  let data: unknown;
-  try { data = JSON.parse(text); } catch (e) { throw new Error(`not JSON: ${(e as Error).message}`); }
-  const warnings: string[] = [];
+  const data = openFile(text, (why) => `not JSON: ${why}`, LENS_FILE_MOST);
+  const warnings = new Warnings();
   let list: unknown[];
   if (Array.isArray(data)) list = data;
   else if (data && typeof data === 'object' && Array.isArray((data as { lenses?: unknown }).lenses)) {
     const f = data as { format?: unknown; version?: unknown; lenses: unknown[] };
-    if (f.format !== undefined && f.format !== LENS_FORMAT) warnings.push(`format "${String(f.format)}" is not "${LENS_FORMAT}", read anyway`);
-    if (typeof f.version === 'number' && f.version > LENS_FORMAT_VERSION) warnings.push(`written for version ${f.version} of the format; this app reads ${LENS_FORMAT_VERSION}, and anything newer is left out`);
+    if (f.format !== undefined && f.format !== LENS_FORMAT) warnings.add(`format "${said(f.format)}" is not "${LENS_FORMAT}", read anyway`);
+    if (typeof f.version === 'number' && Number.isFinite(f.version) && f.version > LENS_FORMAT_VERSION) warnings.add(`written for version ${f.version} of the format; this app reads ${LENS_FORMAT_VERSION}, and anything newer is left out`);
     list = f.lenses;
-  } else if (data && typeof data === 'object' && 'name' in (data as object)) list = [data];
+  } else if (data && typeof data === 'object' && Object.hasOwn(data, 'name')) list = [data];
   else throw new Error(`no lenses in it: expected {"format": "${LENS_FORMAT}", "lenses": [...]}`);
   if (list.length === 0) throw new Error('the file has no lenses in it');
   if (list.length > OWN_LENS_MAX) throw new Error(`${list.length} lenses is more than a shelf holds (${OWN_LENS_MAX})`);
@@ -315,15 +329,15 @@ export function readLensFile(text: string, shelf: readonly OwnLens[]): LensReadR
   const taken = new Set<string>();
   const replaces: string[] = [];
   const lenses = list.map((raw, i) => {
-    const r = raw as Record<string, unknown> | null;
+    const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : null;
     const asked = r && isOwnLensId(r.id) && onShelf.has(r.id) && !taken.has(r.id) ? r.id : null;
     const avoid = asked ? new Set(taken) : new Set([...taken, ...onShelf]);
-    const l = specToLens(raw, `lens ${i + 1}`, avoid, warnings);
+    const l = parseLensSpec(raw, `lens ${i + 1}`, avoid, warnings);
     taken.add(l.id);
     if (asked && l.id === asked) replaces.push(asked);
     return l;
   });
-  return { lenses, warnings, replaces };
+  return { lenses, warnings: warnings.all(), replaces };
 }
 
 /**

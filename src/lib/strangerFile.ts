@@ -136,11 +136,12 @@ const TOO_BIG = 'That file is too big to be one of ChromaGlass\'s.';
 /**
  * A file's text, its size asked first: reading a three gigabyte file to find
  * out that it is too big is the thing to avoid, and on a phone it closes the
- * tab. Every place that takes a shared file reads it through here.
+ * tab. Every place that takes a shared file reads it through here; a whole-show
+ * backup passes its own larger `most` because it carries every song's map.
  */
-export async function fileText(file: File): Promise<string> {
+export async function fileText(file: File, most: number = FILE_MOST): Promise<string> {
   // A letter is one to three bytes, so a file inside the limit in letters is never refused here for its bytes.
-  if (file.size > FILE_MOST * 3) throw new Error(TOO_BIG);
+  if (file.size > most * 3) throw new Error(TOO_BIG);
   return file.text();
 }
 
@@ -154,8 +155,8 @@ export async function fileText(file: File): Promise<string> {
  * thousand boxes in boxes ends that with "Maximum call stack size exceeded",
  * which tells nobody anything.
  */
-export function openFile(text: string, notJson: (reason: string) => string): unknown {
-  if (text.length > FILE_MOST) throw new Error(TOO_BIG);
+export function openFile(text: string, notJson: (reason: string) => string, most: number = FILE_MOST): unknown {
+  if (text.length > most) throw new Error(TOO_BIG);
   let raw: unknown;
   try { raw = JSON.parse(text); } catch (e) {
     if (e instanceof RangeError) throw new Error(TOO_DEEP);

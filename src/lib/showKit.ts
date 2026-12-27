@@ -61,11 +61,21 @@ import type { LiquidType } from '../types';
 import {
   readSongMemory, putSongMap, putTrackState, putPerformance, putFingerprint, type SongMemory
 } from './musicDb';
+import { NAME_MOST, fileText, openFile, words } from './strangerFile';
 
 export const SHOW_KIT_FORMAT = 'chromaglass-show';
 /** 2: the stores' own strings (54n-2). 1 (#1114) is still read, and merged. */
 export const SHOW_KIT_VERSION = 2;
 export const SHOW_KIT_EXT = '.chromaglass-show.json';
+/**
+ * The biggest whole-show backup opened, in letters. A shared file stops at
+ * eight million, which would turn away a real show: a backup carries every
+ * song's map (about a hundred thousand letters for five minutes), so two
+ * hundred songs are already past twenty million. Ten times the shared limit
+ * leaves room for about eight hundred songs while still refusing a gigabyte
+ * file before it is read.
+ */
+const BACKUP_MOST = 80_000_000;
 
 /** Each store the backup carries, with what it is in a sentence the summary can say. */
 export const BACKUP_KEYS: readonly { key: string; what: string }[] = [
@@ -184,9 +194,9 @@ const CARRIED = new Set(BACKUP_KEYS.map(k => k.key));
  * half-restored.
  */
 export function readBackup(text: string): ShowBackup {
-  let raw: unknown;
-  try { raw = JSON.parse(text); } catch { throw new Error('This is not a ChromaGlass backup: it is not JSON.'); }
+  const raw = openFile(text, () => 'This is not a ChromaGlass backup: it is not JSON.', BACKUP_MOST);
   if (!isObj(raw) || raw.format !== SHOW_KIT_FORMAT) throw new Error('This is not a ChromaGlass backup.');
+  if (typeof raw.version === 'number' && !Number.isFinite(raw.version)) throw new Error('This is not a ChromaGlass backup.');
   const version = typeof raw.version === 'number' ? raw.version : 1;
   if (version > SHOW_KIT_VERSION) throw new Error('This backup is from a newer ChromaGlass. Update the app, then import it.');
   const music = isObj(raw.musicDb) ? musicOf(raw.musicDb) : undefined;
@@ -195,8 +205,10 @@ export function readBackup(text: string): ShowBackup {
   if (isObj(raw.keys)) for (const [k, v] of Object.entries(raw.keys)) if (CARRIED.has(k) && typeof v === 'string') keys[k] = v;
   return {
     format: SHOW_KIT_FORMAT, version,
-    made: typeof raw.made === 'string' ? raw.made : undefined,
-    app: typeof raw.app === 'string' ? raw.app : undefined,
+    // Header strings end up in the confirm box, so they are bounded to one clean line;
+    // the stores inside `keys` and `musicDb` stay untouched byte for byte.
+    made: words(raw.made, 40),
+    app: words(raw.app, NAME_MOST),
     keys, ...(music ? { musicDb: music } : {}),
   };
 }
@@ -496,10 +508,11 @@ export function pickBackup(
     const file = el.files?.[0];
     if (!file) return;
     try {
-      const text = await file.text();
+      const text = await fileText(file, BACKUP_MOST);
       const b = readBackup(text);
+      const name = words(file.name, NAME_MOST) ?? 'this file';
       const from = b.made ? ` made ${b.made.slice(0, 16).replace('T', ' ')} UTC${b.app ? ` by ${b.app}` : ''}` : '';
-      if (!ask(`Replace this machine's show with ${file.name}${from}?\n\n${backupSummary(b)}.`)) return;
+      if (!ask(`Replace this machine's show with ${name}${from}?\n\n${backupSummary(b)}.`)) return;
       const { summary, missed } = await importShowKit(text);
       report(missed
         ? `Restored ${summary}. ${missed[0].toUpperCase()}${missed.slice(1)}: its storage may be full. Make room, then restore this file again. Starting again…`
