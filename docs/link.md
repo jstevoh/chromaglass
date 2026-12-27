@@ -380,6 +380,25 @@ only:
 | `{ "type": "device-mode", "id": "k3v9", "mode": "play" }` | Change what it may do. |
 | `{ "type": "device-forget", "id": "k3v9" }` | Its key stops working, and it is closed. |
 
+**A hand at the laptop** *(not built yet: PLAN 61a-10, `npm run handglide` and `hand` in
+`npm run devicelink`)*. The guard learns of a hand from the settings the page reports, and it
+takes any value between a glide's two ends for the glide's own. So a slider the performer puts
+part of the way along is ridden over. The page is to say it itself, as soon as a person at
+this laptop moves a setting, by a slider, a key or a controller:
+
+```json
+{ "type": "hand-moved", "settings": { "spinRpm": 18 } }
+```
+
+with only what that hand moved, ten times a second at most and the last place always among
+them, and only while the page is reporting its settings. A patch that came in over the link is
+not a hand, whoever it came from, and neither is a look going up. A step the page has already
+taken in for a setting the hand has moved is let go, and so is one that comes in within a third
+of a second of it, since it was sent before the server knew. The server believes it from the laptop's
+page alone and sends it to nobody. Each setting it names is the performer's for ten seconds,
+and any glide on it, a gadget's, an add-on's or the assistant's, stops within a tenth of a
+second. That holds while a look is going up too. A page that never says it is heard as before.
+
 A gadget's gesture reaches the page as a hand's does, with `wall: true`, since it is aimed at
 the picture. The page's `lights` report carries `motion` when there is a listener or OSC out
 is on. `beat` comes from the page while there is either. The server sends one `feed` for each

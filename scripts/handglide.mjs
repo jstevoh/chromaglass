@@ -12,7 +12,7 @@
  *   desk   a slider on the desk, and a knob
  *   phone  a slider in the app's own phone layout
  *
- * What the page has to do for it, beside sending `hands`:
+ * What the page has to do for it, beside sending `hand-moved`:
  *
  * - say it for a person at this laptop alone. A gadget's step, the
  *   assistant's and a phone's come in through the very same doors in
@@ -24,14 +24,18 @@
  *   page's own batch (src/app/useRemote.ts), so one that came in before the
  *   hand can land after it, with the glide stopped and nothing to put the dial
  *   right again. It is one hand in a few, so eight are tried here, each at
- *   another point of the batch.
+ *   another point of the batch. One can also be on the wire still, sent before
+ *   the server had read of the hand: rare on a quick machine, and seen on a
+ *   busy one, as a laptop is that plays a show. So a step for a setting a hand
+ *   moved less than about a third of a second ago is let go too, and no longer than
+ *   that, or a phone's fader would be shut out.
  * - say it at once and then no more than about ten times a second, since a
  *   finger on a slider moves sixty times a second. The last place counts.
  * - say nothing while nobody is listening, as it says nothing of its settings
  *   then (`src/lib/gadgetsHeard.ts`).
  *
  * `--owed=…` in scripts/checks.json names what is not built. While all of it
- * is, and no `hands` is sent anywhere in src/, this opens no browser. Whoever
+ * is, and nothing in src/ says `hand-moved`, this opens no browser. Whoever
  * builds it takes the ids out, `hand` in `npm run devicelink` with them.
  * `--only=desk` asks for one. Needs `npm run build`; no GPU.
  */
@@ -51,12 +55,12 @@ const IDS = Object.keys(WHAT);
 const listed = (flag) => new Set((process.argv.find((a) => a.startsWith(`--${flag}=`))?.slice(flag.length + 3) ?? '').split(',').filter(Boolean));
 const owed = listed('owed'), only = listed('only');
 for (const id of [...owed, ...only]) if (!IDS.includes(id)) { console.error(`${id}: not one of ${IDS.join(', ')}`); process.exit(2); }
-const sends = readdirSync('src', { recursive: true }).filter((f) => /\.tsx?$/.test(f)).some((f) => /type: 'hands'/.test(readFileSync(join('src', f), 'utf8')));
+const sends = readdirSync('src', { recursive: true }).filter((f) => /\.tsx?$/.test(f)).some((f) => /'hand-moved'/.test(readFileSync(join('src', f), 'utf8')));
 
 let passed = 0, failed = 0, waiting = 0;
 const check = (name, ok, detail = '') => { ok ? passed++ : failed++; console.log(`${ok ? ' ok  ' : ' FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
 function group(id, rows) {
-  if (!rows) { waiting++; console.log(` owed  ${WHAT[id]} — no message of type 'hands' is sent anywhere in src/`); return; }
+  if (!rows) { waiting++; console.log(` owed  ${WHAT[id]} — nothing in src/ says 'hand-moved'`); return; }
   for (const [name, ok, detail] of rows) check(`${WHAT[id]}: ${name}`, ok, detail);
   if (owed.has(id)) check(`${WHAT[id]} is owed`, false, rows.every((r) => r[1]) ? `all ${rows.length} pass, so nothing is: take "${id}" out of --owed` : 'but it has been started: finish it, and take it out of --owed');
 }
@@ -89,7 +93,7 @@ async function openShow(browser, id, { init = null } = {}) {
     const send = WebSocket.prototype.send;
     WebSocket.prototype.send = function (d) {
       if (typeof d === 'string') { try { const m = JSON.parse(d); wire.push({ at: performance.now(), out: true, m }); } catch { /* not ours */ } }
-      if (!this.__heard) { this.__heard = true; this.addEventListener('message', (e) => { if (typeof e.data === 'string') { try { wire.push({ at: performance.now(), out: false, m: JSON.parse(e.data) }); } catch { /* not ours */ } } }); }
+      if (!this.__heard) { this.__heard = true; window.__link = this; this.addEventListener('message', (e) => { if (typeof e.data === 'string') { try { wire.push({ at: performance.now(), out: false, m: JSON.parse(e.data) }); } catch { /* not ours */ } } }); }
       return send.call(this, d);
     };
     /** Put a slider somewhere, as a browser does under a finger. Every hand is timed in here. */
@@ -110,12 +114,12 @@ async function openShow(browser, id, { init = null } = {}) {
   await sleep(1000);
   const s = {
     page, faults,
-    wire: () => page.evaluate(() => window.__wire.filter((r) => ['hands', 'patch', 'state'].includes(r.m.type)).map((r) => ({ at: r.at, out: r.out, type: r.m.type, settings: r.m.type === 'state' ? r.m.state?.settings : r.m.settings }))),
+    wire: () => page.evaluate(() => window.__wire.filter((r) => ['hand-moved', 'patch', 'state'].includes(r.m.type)).map((r) => ({ at: r.at, out: r.out, type: r.m.type, settings: r.m.type === 'state' ? r.m.state?.settings : r.m.settings }))),
     now: () => page.evaluate(() => performance.now()),
     /** The page's own settings as it has said them by `at`: a report after the first carries only what changed. */
     settings: async (at = Infinity) => Object.assign({}, ...(await s.wire()).filter((r) => r.type === 'state' && r.out && r.at < at).map((r) => r.settings)),
     get: async (k) => (await s.settings())[k],
-    hands: async (from = 0) => (await s.wire()).filter((r) => r.out && r.type === 'hands' && r.at >= from),
+    hands: async (from = 0) => (await s.wire()).filter((r) => r.out && r.type === 'hand-moved' && r.at >= from),
     /** The gadget back on the link, and its glides. */
     async plug() { const { g } = await hello(at, { key, wants: 'play' }); await g.next('welcome', 3000, 0); await sleep(700); s.g = g; return g; },
     dial: (dials, glide) => s.g.ask({ type: 'dial', dials, glide }),
@@ -191,8 +195,8 @@ async function deskRows(s) {
   row('because the glide stops, and not because the page holds out against it', !late.length, late.length ? `${late.map(([k]) => k).join(', ')} still being sent` : 'no steps of theirs came in after');
   row('the gadget is told whose it is', refused.ok === false && refused.reason === 'hand', JSON.stringify(refused).slice(0, 140));
   row('and the one nobody touched gets to its end', near(rest, 0.9), `${rest} for 0.9`);
-  const wrong = wire.filter((r) => r.out && r.type === 'hands' && r.at >= from).flatMap((r) => Object.keys(r.settings ?? {})).filter((k) => !SLIDERS.some((x) => x[1] === k));
-  row('each hand names what it moved and nothing else', !wrong.length && SLIDERS.every(([, k]) => wire.some((r) => r.out && r.type === 'hands' && r.settings?.[k] !== undefined)), wrong.length ? `also ${[...new Set(wrong)].join(', ')}` : 'eight names');
+  const wrong = wire.filter((r) => r.out && r.type === 'hand-moved' && r.at >= from).flatMap((r) => Object.keys(r.settings ?? {})).filter((k) => !SLIDERS.some((x) => x[1] === k));
+  row('each hand names what it moved and nothing else', !wrong.length && SLIDERS.every(([, k]) => wire.some((r) => r.out && r.type === 'hand-moved' && r.settings?.[k] !== undefined)), wrong.length ? `also ${[...new Set(wrong)].join(', ')}` : 'eight names');
 
   // A knob goes by another door (`rideSetting`), 200 messages a second. Swept up from the bottom, since a knob waits until it meets its dial.
   await s.glide({ bloom: 1 }, 6);
@@ -200,6 +204,18 @@ async function deskRows(s) {
   await s.page.evaluate(async () => { for (let i = 0; i <= 80; i++) { window.__knob(i); await new Promise((r) => setTimeout(r, 6)); } });
   await sleep(5000);
   row('a knob turned to somewhere on the way holds it too', near(await s.get('bloom'), 80 / 127, 0.012), `${await s.get('bloom')} for ${(80 / 127).toFixed(3)}`);
+
+  // A step that was on the wire: handed to the page's own socket behind the hand, since the wire here is too quick to lose the race by itself. The same step a second later is nobody's race, and is taken.
+  const [caught, taken] = await s.page.evaluate(async () => {
+    const step = (v) => window.__link.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ type: 'patch', settings: { surfactantFlow: v } }) }));
+    const dial = () => Number([...document.querySelectorAll('input[type=range]')].find((e) => e.getAttribute('aria-label') === 'Soap Bursts' && e.offsetParent).value), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    window.__put('Soap Bursts', 0.4); await wait(120); step(0.9); await wait(900);
+    const kept = dial();
+    step(0.9); await wait(600);
+    return [kept, dial()];
+  });
+  row('a step still on the wire when the hand moved does not put it back', near(caught, 0.4, 0.012), `${caught} for 0.4`);
+  row('and a second later another’s step is taken as ever', near(taken, 0.9, 0.012), `${taken} for 0.9`);
 
   // A look going up moves most of the dials there are, and is not a hand on any.
   const cue = await s.now();

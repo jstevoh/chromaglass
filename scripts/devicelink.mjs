@@ -100,7 +100,7 @@ async function startServer(at, dir, extra = {}) {
   // One that stopped at once found the port taken, and what answered there is somebody else's.
   await sleep(100);
   if (!info?.displayKey || proc.exitCode !== null) { proc.kill(); throw new Error(`the show server did not start on ${at}:\n${log.slice(-600)}`); }
-  return { info, log: () => log, stop: () => new Promise((r) => { proc.once('exit', r); proc.kill(); }) };
+  return { info, log: () => log, stop: () => new Promise((r) => { if (proc.exitCode !== null || proc.signalCode) return r(); proc.once('exit', r); proc.kill(); }) };
 }
 
 /** The stand-in for the page on the laptop. `moved` is the performer's own hand on the desk: a dial that changes with no patch asking for it. */
