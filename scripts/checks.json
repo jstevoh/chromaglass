@@ -6002,7 +6002,7 @@
     {
       "name": "A shared sequence says which settings it left out",
       "shard": "browser2",
-      "run": "node scripts/sequencetold.mjs --owed=desk,phone,carried",
+      "run": "node scripts/sequencetold.mjs",
       "timeout": 5,
       "why": [
         "PLAN 61b-7 (scripts/sequencetold.mjs): a sequence file whose stage asks for the dimmer or",
