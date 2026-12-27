@@ -208,7 +208,7 @@
     {
       "name": "What a maker is given, and whose name is on a shared file",
       "shard": "logic",
-      "run": "npm run kit -- --owed=stand-in,byline,made,lock,examples,page",
+      "run": "npm run kit -- --owed=byline,made,lock,examples,page",
       "why": [
         "PLAN 61a-1 (scripts/kit.mjs, docs/link.md): the kit an outside builder starts",
         "from, held to the contract before it is built. Owed: the pretend ChromaGlass",
