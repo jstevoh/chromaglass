@@ -399,12 +399,22 @@ try {
     // Reopened with the cable out, the list blank as WebKit's is before a first capture.
     const cold = await launch((id) => { window.__gone.add(id); window.__blank = true; }, usb.id);
     await cold.waitForFunction(() => window.__asks.length > 0, null, { timeout: 10_000 }).catch(() => {});
-    await cold.waitForTimeout(4000);
+    // Two of the app's looks round, three seconds apart: over one, a default opened at every look reads as opened once.
+    await cold.waitForTimeout(7500);
     const waiting = await mediaOf(cold)();
     const coldNote = await lostNote(cold);
     check('Mac app opened with its interface unplugged: it says which input is missing, by name, where it used to open on Off and say nothing',
       waiting.live.length === 0 && !!usb.label && coldNote.includes(usb.label), `chip ${(await chip(cold)) ? 'up' : 'none'}, note "${coldNote.slice(0, 120)}"`);
-    check('and it asks for no other input in the meantime', waiting.asks.every((id) => id === usb.id), `${waiting.asks.length} asks, ${waiting.asks.filter((id) => id !== usb.id).length} for another`);
+    // Until 14g-1b every ask had to be for the interface. WebKit names no input until one has opened,
+    // so an interface moved to another socket could never be told from one left at home; the app may
+    // now open the default input (an ask with no id) once in a loss to read the names, which the owner
+    // allowed 2026-12-26. A second one, or any other input by its id, still fails, as does an app that
+    // asks for nothing at all, which this line used to pass (14g-1e). That the default is stopped at
+    // once is the line above: nothing is live.
+    const unlocks = waiting.asks.filter((id) => id === null).length;
+    const strays = waiting.asks.filter((id) => id !== null && id !== usb.id).length;
+    check('and it asks for no other input in the meantime, but for the default opened once at most to learn the names', waiting.asks.includes(usb.id) && unlocks <= 1 && strays === 0,
+      `${waiting.asks.length} asks, ${unlocks} for the default, ${strays} for another`);
     // Plugged in, and no event sent: WebKit does not promise one to a page that has opened nothing.
     await cold.evaluate((id) => { window.__gone.delete(id); }, usb.id);
     await cold.waitForFunction(() => window.__streams.some((s) => s.getAudioTracks().some((t) => t.readyState === 'live')) && !document.querySelector('[data-testid="input-lost-chip"]'), null, { timeout: 12_000 }).catch(() => {});
