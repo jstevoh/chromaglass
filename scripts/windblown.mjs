@@ -37,22 +37,31 @@
  *
  *  6. The brush's way in (layOver) leaves each cell the share it was told to
  *     and adds the paint it was given, and touches nothing else.
- *  7. The wind moves the open paint and the rooted paint holds. After three
- *     seconds the open paint has changed several times as much as the clumps
- *     have. The control pulls the clumps up by the roots (the same paint, the
- *     same wind, nothing planted) and they must then change much more, or it
- *     is not the roots that hold them. And with every dial at 0 the open paint
- *     hardly changes at all, so it is the wind that moves it.
- *  8. The brush puts back what the wind takes. The wind alone loses much of the
- *     plate's fine detail in those seconds; with the brush at full it keeps
- *     more of it, and the dye on the plate stays what it was.
+ *  7. The wind moves the open paint and the rooted paint comes back. A second
+ *     of hard wind and a second of calm: the open paint is somewhere else, and
+ *     the clumps are back where they grow. It is read after the calm because
+ *     a stem in a gust really does lean, by about its own width, and a picture
+ *     of leaning strokes laid over a picture of standing ones agrees nowhere.
+ *     The control pulls the clumps up by the roots (the same paint, the same
+ *     wind, nothing planted), and they must then stay moved, or it is not the
+ *     roots that hold them. And with every dial at 0 the open paint hardly
+ *     changes at all, so it is the wind that moves it.
+ *  8. A fresh stroke reaches the real plate and costs it nothing. In still air
+ *     with the brush at full, part of the open plate is new paint, and the dye
+ *     on the whole of it is what it was.
+ *  9. No stroke darts. The owner, on the first film: "Some of the quick streaks
+ *     are distracting." The strokes crossed in a third of a second, and their
+ *     heads were the brightest thing in the film's frame-to-frame difference.
+ *     A head's speed is measured from where its paint lands, step by step, and
+ *     held under what the wind itself moves paint at. The control is the first
+ *     version's pace.
  *
  * WHAT IT CANNOT SEE. Whether it looks like paint. That is a film for the
- * owner's eyes (docs/plan/needs/), and the frame's cost on a real GPU is there
- * too. The CPU's own share of a step is printed, not held.
+ * owner's eyes, and whether the look holds for a whole song is a film on a real
+ * GPU too (docs/plan/log/2026-12/27-21q-windblown.md has both). The CPU's own share of a step is printed, not held.
  *
  * No canvas, so it runs on any adapter that computes (PW_WEBGPU=1 for Linux's
- * software one). `-- --cpu` stops after line 5, in a few seconds.
+ * software one). `-- --cpu` stops before the solver, in a few seconds.
  */
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -173,26 +182,57 @@ const { col, harmony } = seedDyes('windblown', null);
   let ms = 0, worst = 0;
   for (let k = 0; k < 3600; k++) { const a = performance.now(); hand.step('windblown', 1, DT, col, harmony.length, solver); const t = performance.now() - a; ms += t; if (k > 60) worst = Math.max(worst, t); }
   const to = read(), dye = to.dye / from.dye, light = to.light / from.light, apart = to.apart / from.apart;
-  check('The plate can be painted for ever', hand.laid > 250 && !clash && dye > 0.75 && dye < 1.3 && light > 0.8 && light < 1.25 && apart > 0.75,
+  check('The plate can be painted for ever', hand.laid > 1200 && !clash && dye > 0.75 && dye < 1.3 && light > 0.8 && light < 1.25 && apart > 0.75,
     `${hand.laid} strokes in a minute, ${clash} overlapping writes; dye ×${f(dye)}, light through it ×${f(light)}, colours ×${f(apart)} as far apart`);
   console.log(`      the brush at its full rate takes ${f(ms / 3600)} ms of the CPU a step here, ${f(worst)} at worst`);
+}
+
+// 9: how fast a stroke's head goes, from where its paint lands.
+{
+  const N = 512, pace = (stretch) => {
+    const hand = new Brushwork(dice(9)), all = [];
+    let top = 0;
+    // One brush at a time, so every write is one head's: the next goes down when the last is up.
+    for (let s = 0; s < 40; s++) {
+      const heads = [];
+      let k = 0, fastest = 0;
+      const solver = { N, layOver: ([p]) => { heads.push([k, (p.x + p.w / 2) / N, (p.y + p.h / 2) / N]); } };
+      while (!hand.busy) hand.step('windblown', 1, DT, col, harmony.length, solver);
+      for (; hand.busy && k < 600; k++) hand.step('windblown', 0, DT * stretch, col, harmony.length, solver);
+      // Over a tenth of a second, since at this pace a head stands on one row of cells for a few steps.
+      for (const [t, x, y] of heads) {
+        const far = heads.find(([q]) => q >= t + 6);
+        if (far) fastest = Math.max(fastest, Math.hypot(far[1] - x, far[2] - y) / ((far[0] - t) * DT));
+      }
+      all.push(fastest); top = Math.max(top, fastest);
+    }
+    return { top, mid: all.sort((a, b) => a - b)[20] };
+  };
+  const now = pace(1), first = pace(7.8);
+  check('No stroke darts across the picture', now.top < 0.25 && first.mid > 2 * now.mid && first.top > 0.25,
+    `the head of the fastest of forty strokes crosses ${f(now.top)} of the plate a second (under 0.25), the middle one ${f(now.mid)}; at the first version's pace ${f(first.top)} and ${f(first.mid)}`);
 }
 
 if (process.argv.includes('--cpu')) { console.log(failed ? `${failed} failed` : 'all ok'); process.exit(failed ? 1 : 0); }
 
 // 6 to 8: the look on the real solver. Four plates, each its own page, side by side.
-const N = 256, STEPS = 180;
+const N = 256, STEPS = 150;
+const HARD = { wind: 0.7, windFlutter: 0.5 };
 const arms = {
-  still: { set: {}, steps: 60 },
-  wind: { set: { wind: 0.7, windFlutter: 0.5 }, steps: STEPS, at: [60] },
-  bare: { set: { wind: 0.7, windFlutter: 0.5 }, steps: 60, bare: true },
-  brush: { set: { wind: 0.7, windFlutter: 0.5, brushwork: 1 }, steps: STEPS },
+  still: { set: {}, steps: STEPS },
+  wind: { set: HARD, steps: 120, calm: 60 },
+  bare: { set: HARD, steps: 120, calm: 60, bare: true },
+  brush: { set: { brushwork: 1 }, steps: STEPS },
 };
-const { page, close } = await openLab({ entry: 'scripts/windblown-entry.ts' });
 const got = {};
-try {
-  for (const [name, arm] of Object.entries(arms)) got[name] = await page.evaluate(([n, a]) => window.windblownLab.run(n, a), [N, arm]);
-} finally { await close(); }
+// Two at a time: a plate leaves half a software GPU idle while it waits on its own reads.
+const queue = Object.entries(arms).reverse();
+await Promise.all([0, 1].map(async () => {
+  const { page, close } = await openLab({ entry: 'scripts/windblown-entry.ts' });
+  try {
+    for (let next; (next = queue.pop());) got[next[0]] = await page.evaluate(([n, a]) => window.windblownLab.run(n, a), [N, next[1]]);
+  } finally { await close(); }
+}));
 
 /** Where the clumps are well inside their edges, and where the paint is open and away from the rim. */
 const rooted = [], free = [];
@@ -208,30 +248,20 @@ const moved = (a, b, cells) => {
   for (const i of cells) for (let c = 0; c < 3; c++) { const s = light(a, i, c), t = light(b, i, c); diff += (s - t) ** 2; m[c] += s; v[c] += s * s; }
   return Math.sqrt(diff / v.reduce((a, s, c) => a + s - m[c] ** 2 / cells.length, 0));
 };
-/** Fine detail: how far each cell is from the mean of the eight round it. */
-const fine = (d) => {
-  let sum = 0;
-  for (const i of free) for (let c = 0; c < 3; c++) {
-    let near = 0;
-    for (const j of [-N - 1, -N, -N + 1, -1, 1, N - 1, N, N + 1]) near += light(d, i + j, c);
-    sum += Math.abs(light(d, i, c) - near / 8);
-  }
-  return sum / free.length / 3;
-};
 const dye = (d) => { let s = 0; for (let i = 3; i < d.length; i += 4) s += d[i]; return s; };
 
 check('A stroke goes over what is there and touches nothing else', Object.values(got).every(g => g.over), `each cell of two boxes holds its share and the paint it was given, every other cell what it had, on ${Object.keys(got).length} plates`);
 {
   const one = (g, cells) => moved(g.dye[0], g.dye[1], cells);
   const open = one(got.wind, free), held = one(got.wind, rooted), pulled = one(got.bare, rooted), idle = one(got.still, free);
-  check('The wind moves the open paint and the rooted paint holds', open > 2 * held && pulled > 2 * held && idle < 0.3 * open,
-    `changed after a second: open ${f(open)}, rooted ${f(held)} (under half of it), the same clumps with no roots ${f(pulled)} (over twice), open with no wind ${f(idle)} (under a third)`);
+  check('The wind moves the open paint and the rooted paint comes back', open > 2 * held && pulled > 2 * held && idle < 0.3 * open,
+    `changed by a second of hard wind and a second of calm: open ${f(open)}, rooted ${f(held)} (under half of it), the same clumps with no roots ${f(pulled)} (over twice), open with no wind at all ${f(idle)} (under a third)`);
 }
 {
-  const end = (g) => g.dye[g.dye.length - 1], from = fine(got.wind.dye[0]);
-  const alone = fine(end(got.wind)) / from, kept = fine(end(got.brush)) / from, mass = dye(end(got.brush)) / dye(got.brush.dye[0]);
-  check('The brush puts back the detail the wind takes', kept > alone * 1.2 && mass > 0.93 && mass < 1.07,
-    `fine detail left after ${STEPS / 60} s of wind: ${pct(alone)} alone, ${pct(kept)} with ${got.brush.laid} strokes laid (at least a fifth more); the dye on the plate ×${f(mass, 3)}`);
+  const end = (g) => g.dye[g.dye.length - 1], a = end(got.still), b = end(got.brush), mass = dye(b) / dye(a);
+  const fresh = free.filter(i => Math.abs(light(a, i, 0) - light(b, i, 0)) + Math.abs(light(a, i, 1) - light(b, i, 1)) + Math.abs(light(a, i, 2) - light(b, i, 2)) > 0.15).length / free.length;
+  check('A fresh stroke reaches the plate and costs it nothing', fresh > 0.02 && mass > 0.97 && mass < 1.03,
+    `${got.brush.laid} strokes in ${STEPS / 60} s changed ${pct(fresh)} of the open plate (over 2%), and the dye on all of it is ×${f(mass, 3)} (within 3%)`);
 }
 console.log(failed ? `${failed} failed` : 'all ok');
 process.exit(failed ? 1 : 0);

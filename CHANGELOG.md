@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Windblown**, a new look: thick paint in brush strokes, sky and meadow colours, with wind over it. Clumps rooted to the glass sway and come back while the open paint is carried along
 - **Wind** and **Wind Flutter** (Settings → Chemistry → Squish Plate, the desks, the remote, the phone's settings sheet, MIDI): slow gusts and quick ripples over the liquid, for any look, each its own dial so each can follow its own part of the sound
-- **Brushwork** (the same places): fresh strokes drawn slowly over the plate in the look's own colours, up to five a second, covering what is under them
+- **Brushwork** (the same places): fresh strokes drawn slowly over the plate in the look's own colours, up to twenty-four a second, covering what is under them
 - **Side Gel** (Settings → Look → Lamp & Light, the desks, the remote, MIDI): how deep the side lamp's colour is, down to a plain white lamp
 - All four rest where every other look was, so nothing else changes
 

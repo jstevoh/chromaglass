@@ -201,7 +201,7 @@ function rootedStroke(rand: () => number, t: Tuft): Stroke {
     : t.dark
       ? r < 0.12 ? ['earth', 'rose', span(rand, 0.6, 1.0)] : r < 0.45 ? ['water', pick<Paint>(rand, ['sky', 'water']), span(rand, 0.6, 1.0)] : ['leaf', pick<Paint>(rand, ['night', 'leaf', 'spring', 'spring']), span(rand, 0.5, 0.95)]
       : r < 0.45 ? ['spring', pick<Paint>(rand, ['leaf', 'gold']), span(rand, 0.6, 1.0)] : r < 0.68 ? ['gold', 'earth', span(rand, 0.5, 0.9)]
-        : r < 0.86 ? ['rose', 'peach', span(rand, 0.5, 0.9)] : ['leaf', 'night', span(rand, 0.6, 1.0)];
+        : r < 0.86 ? ['rose', 'peach', span(rand, 0.5, 0.9)] : ['leaf', 'night', span(rand, 0.4, 0.7)];
   return {
     u, v, angle: -Math.PI / 2 + 0.55 + 0.55 * up + side * 0.8 + span(rand, -0.3, 0.3),
     length: span(rand, 0.045, 0.10) * (0.7 + 0.5 * up), width: span(rand, 0.006, 0.016),
@@ -225,6 +225,6 @@ export function paintWind(n: number, rand: () => number, col: (i: number) => Rgb
 /** One more stroke for Windblown as it plays (brushwork.ts), of the paint that belongs where it lands. */
 export function windStroke(rand: () => number, col: (i: number) => Rgb, u: number, v: number): Loaded {
   const mixed = palette(col), at = standing(u, v);
-  const s = at ? rootedStroke(rand, at.tuft) : openStroke(rand, u, v, 0.4 + 0.6 * rand());
+  const s = at ? rootedStroke(rand, at.tuft) : openStroke(rand, u, v, rand());
   return loadBrush(mixed(s.a), mixed(s.b), rand, s);
 }

@@ -10,16 +10,16 @@ import { GRID_SIZE } from '../src/sim/constants';
 import { FluidSimulation } from '../src/sim/fluidSimulation';
 import { restartStreams, setShowSeed } from '../src/lib/rng';
 
-type Arm = { set: Partial<VisualizerSettings>; steps: number; at?: number[]; bare?: boolean };
+type Arm = { set: Partial<VisualizerSettings>; steps: number; at?: number[]; bare?: boolean; calm?: number };
 
 const api = {
   /**
    * One run of the look: laid, then `steps` steps with `set` over its settings.
-   * The dye is read at each count in `at` and at the end. `bare` pulls the
+   * The wind drops after `calm` steps. The dye is read at each count in `at` and at the end. `bare` pulls the
    * clumps up by the roots and leaves the same paint where it is, which is the
    * control for "it is the roots that hold them".
    */
-  async run(N: number, { set, steps, at = [], bare = false }: Arm): Promise<{ dye: number[][]; laid: number; over: boolean }> {
+  async run(N: number, { set, steps, at = [], bare = false, calm = steps }: Arm): Promise<{ dye: number[][]; laid: number; over: boolean }> {
     const adapter = await navigator.gpu.requestAdapter();
     if (!adapter) throw new Error('no WebGPU adapter');
     const f32 = adapter.features.has('float32-filterable');
@@ -36,6 +36,7 @@ const api = {
     if (bare) (fluid as unknown as { planted: string }).planted = 'nothing-planted';
     const dye: number[][] = [], read = async () => { dye.push(Array.from(await solver.readField('dye', 'gpu'))); };
     for (let k = 1; k <= steps; k++) {
+      if (k === calm + 1) settings.wind = settings.windFlutter = 0;
       fluid.step(settings, k / 60, () => 0);
       if (k === 1 || at.includes(k) || k === steps) { await solver['device'].queue.onSubmittedWorkDone(); await read(); }
     }

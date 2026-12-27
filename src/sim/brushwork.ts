@@ -15,7 +15,7 @@ import { loadBrush, sweep, windStroke, type Load, type Loaded, type Rgb } from '
  *
  * And it is a hand, so it is a thing the music can move that is not a press, a
  * puff or a drop. The setting is how often a stroke is laid, so a cord to it
- * plays the rate: a busy passage is painted fast, and a hit lays a few at once.
+ * plays the rate: a busy passage is painted over often, and a quiet one is let alone.
  *
  * Each stroke is drawn from one end to the other over two or three seconds, off
  * slowly and in to rest slowly. The first version crossed in a third of a
@@ -25,6 +25,15 @@ import { loadBrush, sweep, windStroke, type Load, type Loaded, type Rgb } from '
  * and darting, which is what pulls an eye most. At this pace the head goes no
  * faster than the wind carries the paint beside it, so it is one more thing
  * moving in the picture and not the thing in front of it.
+ *
+ * There are many of them at once, because a slow brush covers no less ground
+ * than a quick one but the wind does not wait for it. At about one stroke a
+ * second, four minutes of the look at 512 cells went from paint to smears by
+ * the second minute, its reds and golds run into olive and slate. So the rate
+ * is set by the ground: at the look's own setting every place is painted over
+ * about once in three quarters of a minute, which is sooner than the wind can
+ * mix it, and the places are taken in an order that leaves none out
+ * (Roberts' R2 sequence) where a dice would leave some for minutes.
  *
  * It covers and does not add. The plate's light is what the dye leaves of the
  * lamp's, so a plate painted over and over by adding goes to black; a cell a
@@ -36,11 +45,18 @@ import { loadBrush, sweep, windStroke, type Load, type Loaded, type Rgb } from '
  */
 
 /** Strokes a second with the setting full. The rate goes as the setting to 1.5, so its low half is gentle. */
-export const STROKES = 5;
+export const STROKES = 24;
 /** How long the brush takes to cross one, seconds. */
 const CROSS = [1.8, 3.2];
-/** The most brushes down at once: the full rate keeps about twelve. */
-const HANDS = 16;
+/** The most brushes down at once: the full rate keeps about sixty. */
+const HANDS = 80;
+/**
+ * A brush puts down its paint once in this many steps, each on its own turn. A
+ * head goes about a third of a cell in a step on a 512-cell plate, so painting
+ * every step wrote the same row of cells three times over, and a write to the
+ * plate is what a stroke costs.
+ */
+const TURN = 3;
 /** Strokes land inside this far from the middle, plate widths: paint laid on the rim goes over it. */
 const REACH = 0.43;
 
@@ -48,8 +64,10 @@ const REACH = 0.43;
 export type Patch = { x: number; y: number; w: number; h: number; keep: Float32Array; add: Float32Array };
 
 export class Brushwork {
-  private down: { brush: Loaded; time: number; done: number; rate: number }[] = [];
+  private down: { brush: Loaded; time: number; done: number; rate: number; wait: number }[] = [];
   private due = 0;
+  /** Where along the R2 sequence the next stroke's place is; begun anywhere, so two plates are not painted alike. */
+  private place = -1;
   /** Strokes begun since the plate was made, for the check. */
   laid = 0;
 
@@ -64,23 +82,27 @@ export class Brushwork {
     while (this.due >= 1) {
       this.due--;
       if (this.down.length >= HANDS) continue;
-      const r = REACH * Math.sqrt(this.rand()), a = this.rand() * Math.PI * 2, u = 0.5 + r * Math.cos(a), v = 0.5 + r * Math.sin(a);
+      if (this.place < 0) this.place = Math.floor(this.rand() * 4096);
+      const i = this.place++, r = REACH * Math.sqrt((i * 0.7548776662466927) % 1), a = ((i * 0.5698402909980532) % 1) * Math.PI * 2;
+      const u = 0.5 + r * Math.cos(a), v = 0.5 + r * Math.sin(a);
       this.down.push({
         brush: look === 'windblown' ? windStroke(this.rand, col, u, v) : this.own(col, count, u, v),
-        time: 0, done: 0, rate: 1 / (CROSS[0] + (CROSS[1] - CROSS[0]) * this.rand()),
+        time: 0, done: 0, rate: 1 / (CROSS[0] + (CROSS[1] - CROSS[0]) * this.rand()), wait: this.laid % TURN,
       });
       this.laid++;
     }
     if (!this.down.length) return;
     const n = solver.N, laid: Patch[] = [];
     for (const s of this.down) {
-      const time = Math.min(1, s.time + s.rate * dt), to = time * time * (3 - 2 * time), p = patch(s.brush, n, s.done, to);
+      const time = s.time = Math.min(1, s.time + s.rate * dt);
+      if (++s.wait < TURN && time < 1) continue;
+      const to = time * time * (3 - 2 * time), p = patch(s.brush, n, s.done, to);
       // Two brushes on one cell take turns: this one goes on from here next step.
       if (p && laid.some(q => p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h)) continue;
-      s.time = time; s.done = to;
+      s.done = to; s.wait = 0;
       if (p) laid.push(p);
     }
-    this.down = this.down.filter(s => s.time < 1);
+    this.down = this.down.filter(s => s.done < 1);
     if (laid.length) solver.layOver(laid);
   }
 

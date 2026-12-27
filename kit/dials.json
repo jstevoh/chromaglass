@@ -9,13 +9,14 @@
  "backDepth": {"words":"Back Depth","min":0,"max":1,"default":0,"unit":"level"},
  "backgroundLoop": {"words":"Background Loop","min":0,"max":1.4,"default":0.5,"unit":"level"},
  "beadDrops": {"words":"Bead Drops","min":0,"max":1,"default":1,"unit":"level"},
- "beads": {"words":"Oil Beads","min":0,"max":1,"default":0.08,"unit":"level"},
+ "beads": {"words":"Oil Beads","min":0,"max":1,"default":0.07,"unit":"level"},
  "beatAccent": {"words":"Accent the One","min":0,"max":1,"default":0,"unit":"level"},
  "beatSqueeze": {"words":"Beat Squeeze","min":0,"max":1,"default":0,"unit":"level"},
  "benDay": {"words":"Ben-Day Dots","min":0,"max":1,"default":0,"unit":"level"},
  "birefringence": {"words":"Birefringence","min":0,"max":1,"default":0.3,"unit":"level"},
  "bloom": {"words":"Bloom","min":0,"max":1,"default":0.4,"unit":"level"},
  "boundaryContrast": {"words":"Boundary Glow","min":0,"max":1,"default":0.45,"unit":"level"},
+ "brushwork": {"words":"Brushwork","min":0,"max":1,"default":0,"unit":"level"},
  "bubbleDrift": {"words":"Bubble Drift","min":0,"max":1,"default":0,"unit":"level"},
  "bubbleFizz": {"words":"Fizz","min":0,"max":1,"default":0,"unit":"level"},
  "bubbleGlow": {"words":"Bubble Glow","min":0,"max":1,"default":0.5,"unit":"level"},
@@ -251,6 +252,7 @@
  "shearThinning": {"words":"Shear Thinning","min":0,"max":1,"default":0,"unit":"level"},
  "sideLight": {"words":"Side Light","min":0,"max":1,"default":0,"unit":"level"},
  "sideLightAngle": {"words":"Side Angle","min":0,"max":360,"default":160,"unit":"degrees"},
+ "sideLightGel": {"words":"Side Gel","min":0,"max":1,"default":1,"unit":"level"},
  "sideLightHue": {"words":"Side Colour","min":0,"max":360,"default":30,"unit":"degrees"},
  "slitAt": {"words":"Slit Place","min":0,"max":1,"default":0.5,"unit":"level"},
  "slitFlash": {"words":"Slit Flash","min":0,"max":1,"default":0,"unit":"level"},
@@ -323,5 +325,7 @@
  "vortexSpeed": {"words":"Ring Speed","min":0.5,"max":2,"default":1,"unit":"level"},
  "vorticityConfinement": {"words":"Swirl","min":0,"max":2,"default":0,"unit":"level"},
  "waterGlass": {"words":"Water Glass","min":0,"max":1,"default":0,"unit":"level"},
- "waxGlow": {"words":"Wax Glow","min":0,"max":1,"default":0,"unit":"level"}
+ "waxGlow": {"words":"Wax Glow","min":0,"max":1,"default":0,"unit":"level"},
+ "wind": {"words":"Wind","min":0,"max":1,"default":0,"unit":"level"},
+ "windFlutter": {"words":"Wind Flutter","min":0,"max":1,"default":0,"unit":"level"}
 }
