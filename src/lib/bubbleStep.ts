@@ -70,6 +70,38 @@ const SPLIT_STRETCH = stretchOf(SPLIT_D);
 const MAX_STRETCH = stretchOf(0.95);
 
 /**
+ * Sum of two bubbles' radial reaches along the line between their centers,
+ * matching `stretchAt` in `src/gpu/wgsl/air.ts` (PLAN 38h-16ba). Both bubbles
+ * are evaluated along the same center-to-center line, whichever came first,
+ * and two round bubbles return `a.r + c.r` identically so plates without
+ * stretched bubbles behave bit for bit as before.
+ *
+ * Takes no float arguments so even if an inlining budget leaves it out, the
+ * call boxes no arguments; kept compact so `stepBubbleMerges` keeps `commit`
+ * inside V8's 800-byte cumulative budget (PLAN 46j-4c).
+ */
+export function pairReach(a: Bubble, c: Bubble): number {
+  const as2 = a.sx * a.sx + a.sy * a.sy;
+  const cs2 = c.sx * c.sx + c.sy * c.sy;
+  if (as2 < 1e-12 && cs2 < 1e-12) return a.r + c.r;
+  const dx = c.x - a.x, dy = c.y - a.y;
+  const d2 = dx * dx + dy * dy;
+  let r = 0;
+  for (let k = 0; k < 2; k++) {
+    const b = k ? c : a;
+    const s2 = k ? cs2 : as2;
+    if (s2 < 1e-12) { r += b.r; continue; }
+    const s = Math.sqrt(s2);
+    const dot = d2 > 1e-12 ? dx * b.sx + dy * b.sy : b.sx;
+    let c2 = (dot * dot) / (d2 > 1e-12 ? d2 * s2 : s2);
+    if (c2 > 1) c2 = 1;
+    const l = (1 + s) * (1 + s);
+    r += b.r / Math.sqrt(c2 / l + (1 - c2) * l);
+  }
+  return r;
+}
+
+/**
  * Ping-pong flat typed-array table for touching-pair film drainage times.
  *
  * Replaces `Map<number, number>` + `Set<number>` without boxing floating-point
@@ -513,7 +545,7 @@ export function stepBubbleMerges(
       const a = bs[i], c = bs[j];
       const ddx = a.x - c.x, ddy = a.y - c.y;
       const dist = Math.sqrt(ddx * ddx + ddy * ddy);
-      if (dist >= a.r + c.r + CONTACT || a.inject > 0 || c.inject > 0) continue;
+      if (a.inject > 0 || c.inject > 0 || dist >= pairReach(a, c) + CONTACT) continue;
       const lo = a.id < c.id ? a.id : c.id;
       const hi = a.id < c.id ? c.id : a.id;
       const Re = (a.r * c.r) / (a.r + c.r);
@@ -624,11 +656,14 @@ export function stepBubbleCrowding(host: BubbleStepHost, scratch: BubbleStepScra
       const a = bs[i], c = bs[j];
       const ddx = c.x - a.x, ddy = c.y - a.y;
       const dist = hypot(ddx, ddy) || 1e-3;
-      const over = a.r + c.r - dist;
+      const over = pairReach(a, c) - dist;
       if (over <= 0) continue;
       const Ra = Math.max(a.r, 0.3) * m, Rc = Math.max(c.r, 0.3) * m;
-      const la = sampleRingLiquid(a, scratch, snap, poured, grid, pMu, pSigma, pRho, hereA);
-      const lc = sampleRingLiquid(c, scratch, snap, poured, grid, pMu, pSigma, pRho, hereC);
+      const la = hereA;
+      const lc = hereC;
+      for (let side = 0; side < 2; side++) {
+        sampleRingLiquid(side === 0 ? a : c, scratch, snap, poured, grid, pMu, pSigma, pRho, side === 0 ? la : lc);
+      }
       const sigmaPair = la.sigma === lc.sigma ? la.sigma : 0.5 * (la.sigma + lc.sigma);
       const k = (sigmaPair * gap * (Ra + Rc)) / (Ra * Rc);
       // A held bubble does not give: the other takes the whole of the move.
