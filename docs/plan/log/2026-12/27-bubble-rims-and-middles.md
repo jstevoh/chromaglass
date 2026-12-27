@@ -1,0 +1,56 @@
+# Bubbles: one lamp, one focus, and the dye the light really crossed
+Ships: 38h-16cw
+
+At normal zoom the smallest bubbles in Classic kept an orange or red point in the middle, and taking the shortcut behind it
+out left their edges broken into gray and lilac wedges. The wide ones were a hard white coin in a thick dark ring. A
+ray trace through the bubble, the dye, the lens and the lamp gave three causes, all in the light a bubble bends:
+
+- **Two lamps.** The bent light was blurred by the liquid caustics' lamp, a half angle of 0.02, where the bulb the rest of
+  the plate is lit by has 0.225. This is the item `25-bubble-glow.md` filed as 38h-16ar. (The id was taken twice: the
+  38h-16ar in `38-realism-audit.md`, about `bubblelevel`'s wake line, is another item and stays open, so it is not in `Ships:`.)
+- **Two focal planes.** A ball under the gap's width was given the fourth power of its size of the lens's throw, to hide what the
+  narrow lamp did to it. That bunched its light into the colored point.
+- **The wrong dye.** A small ball throws its light further than its own width, and the plate tinted it with the dye on the
+  pixel's own line. In one even dye the two are the same, so no check saw it; where two dyes meet it was the wedges.
+
+Now every bubble has the whole throw, the plate's own bulb, and the dye just round its rim.
+
+| | before | now | traced |
+|---|---|---|---|
+| colors of five balls 0.32 to 0.8 mm in radius over two dyes, levels of 255 off the trace | 15 to 27 | 4 to 6 | 0 |
+| light in the middle of a flat bubble 2.4 mm wide, share of the lamp's | 0.92 | 0.38 | 0.37 |
+| light landed inside a circle, share off the trace at Glow 0.5 | 2 to 3% | 0.3% | 0 |
+
+**The rims at zoom 1**, measured again with the opening dials (Glow 0.5, Tint 0.7), rim width as a share of the radius and its
+light as a share of the liquid's beside it. The real dome (`25-bubbles-beside-real-dishes.md`) is 18% at 35%.
+
+| bubble, mm wide | dials at 0 | opening dials before this | now |
+|---|---|---|---|
+| 2.4 | 59% at 4% | 82% at 57% | 55% at 61% |
+| 4.8 | 31% at 7% | 43% at 67% | 38% at 67% |
+| 7 | | 31% at 64% | 30% at 62% |
+| 10 | 16% at 8% | 24% at 73% | 23% at 71% |
+| 14 | | 16% at 71% | 19% at 67% |
+
+So the rims are no longer too dark: with the two dials they are lighter than the real one, and near its width from 7 mm up.
+The lightness of the rims came with the two dials, not with this change.
+
+- New check `npm run bubbledyes`: bubbles over two dyes and a wide bubble's fall to its rim, against a trace that shares
+  nothing with the shader, with the three old faults put back as its control.
+- `bubblespecks` now judges the middle third it used to print. `bubblecaustic` carried the same second lamp and the same
+  shortcut as the shader, so the two agreed with each other and not with a lens; both are out of it.
+
+## Found
+- **38h-16di** (S, open): the landing bends every ray at a bubble's middle plane. A flat bubble has two faces, and the lamp has a
+  millimeter further to spread from the far one, so one about 3 mm wide keeps 0.96 of the lamp in its very middle where the
+  trace has 0.78. `bubbledyes` holds that size to 0.2 and the others to 0.1; the fix brings it to 0.1 too.
+- **38h-16dj** (S, open): the light the outer wall mirrors back in is no longer given the bulb's own share for a ball, because the
+  landing now carries it, and with it go the 2 to 3% of a ball's bulb light that really is mirrored (`mirrorPass` in
+  `src/gpu/wgsl/bubbleOptics.ts`).
+
+## Notes
+- **38h-16at**: half done. The bent light takes the dye just round the bubble's rim and not the pixel's own; the slant through
+  two dyes along one ray is still not followed.
+- **38h-16i**: the reason for a thinner layer was a rim twice too thick and four times too dark. At the opening dials it is
+  neither from 7 mm up. Best left alone unless the owner still finds the small ones' rims thick.
+- **38h-16t**: the glare would lift a rim that already has 60 to 70% of the light beside it where the real one has 35%. Not needed for bubbles.
