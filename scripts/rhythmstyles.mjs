@@ -27,6 +27,13 @@
  * bar and not worked out from it, so a bar changed without its answer is a
  * red line and not a quiet agreement.
  *
+ * `answers` is where the middle of the band strikes back at that weight, which
+ * is what a second hand plays (PLAN 57-34, `src/lib/offbeat.ts`): the chop or
+ * the snare, whichever the style is known by. In tumbao it is the slap on two,
+ * just before the bass; the piano's one is there too, softer than its own
+ * "and"s once the bass has rung over it, and the ear does not tell of it. The
+ * beat half a bar on from the weight is not one where the kick lands again.
+ *
  * A live band has no click: `drift` wanders the tempo by that share either
  * side, slowly, as players do.
  *
@@ -39,15 +46,15 @@ import { SR, rng, kick, snare, hat, bassNote, CHORDS } from './arrangement.mjs';
   falls.
 */
 export const STYLES = {
-  'one-drop': { beats: 4, heavy: 4, bpm: 76, swing: 0.6, kick: { 4: 1 }, snare: { 4: 0.6 }, hat: 'eighths', bass: { 3: 0.5, 4: 1, 6: 0.6, 7: 0.5 }, chop: { 2: 1, 6: 1 } },
-  steppers: { beats: 4, heavy: 0, bpm: 138, swing: 0.5, kick: { 0: 1, 2: 1, 4: 1, 6: 1 }, snare: { 4: 0.6 }, hat: 'eighths', bass: { 0: 1, 3: 0.6, 4: 0.8, 6: 0.6 }, chop: { 2: 1, 6: 1 } },
-  rock: { beats: 4, heavy: 0, bpm: 112, swing: 0.5, kick: { 0: 1, 4: 0.9, 5: 0.7 }, snare: { 2: 1, 6: 1 }, hat: 'eighths', bass: { 0: 1, 1: 0.7, 2: 0.7, 3: 0.7, 4: 0.9, 5: 0.7, 6: 0.7, 7: 0.7 }, chop: {} },
-  'half-time': { beats: 4, heavy: 0, bpm: 140, swing: 0.5, kick: { 0: 1, 3: 0.6 }, snare: { 4: 1 }, hat: 'eighths', bass: { 0: 1, 3: 0.6 }, chop: {} },
-  shuffle: { beats: 4, heavy: 0, bpm: 120, swing: 0.67, kick: { 0: 1, 4: 0.9 }, snare: { 2: 1, 6: 1 }, hat: 'eighths', bass: { 0: 1, 1: 0.6, 2: 0.8, 3: 0.6, 4: 0.9, 5: 0.6, 6: 0.8, 7: 0.6 }, chop: {} },
-  tumbao: { beats: 4, heavy: 3, bpm: 96, swing: 0.5, kick: { 3: 1, 6: 0.5 }, snare: { 2: 0.4 }, hat: 'beats', bass: { 3: 1, 6: 0.6 }, chop: { 0: 0.8, 3: 0.6, 5: 0.6, 7: 0.6 } },
-  funk: { beats: 4, heavy: 0, bpm: 104, swing: 0.5, kick: { 0: 1, 3: 0.6, 5: 0.7 }, snare: { 2: 1, 6: 1 }, hat: 'eighths', bass: { 0: 1, 3: 0.6, 5: 0.7 }, chop: { 3: 0.8 } },
-  waltz: { beats: 3, heavy: 0, bpm: 150, swing: 0.5, kick: { 0: 1 }, snare: { 2: 0.35, 4: 0.35 }, hat: 'beats', bass: { 0: 1 }, chop: { 2: 0.8, 4: 0.8 } },
-  'six-eight': { beats: 4, heavy: 0, bpm: 84, swing: 0.67, kick: { 0: 1, 4: 0.9 }, snare: { 2: 0.9, 6: 0.9 }, hat: 'thirds', bass: { 0: 1, 3: 0.5, 4: 0.8, 7: 0.5 }, chop: {} },
+  'one-drop': { beats: 4, heavy: 4, answers: [2, 6], bpm: 76, swing: 0.6, kick: { 4: 1 }, snare: { 4: 0.6 }, hat: 'eighths', bass: { 3: 0.5, 4: 1, 6: 0.6, 7: 0.5 }, chop: { 2: 1, 6: 1 } },
+  steppers: { beats: 4, heavy: 0, answers: [2, 6], bpm: 138, swing: 0.5, kick: { 0: 1, 2: 1, 4: 1, 6: 1 }, snare: { 4: 0.6 }, hat: 'eighths', bass: { 0: 1, 3: 0.6, 4: 0.8, 6: 0.6 }, chop: { 2: 1, 6: 1 } },
+  rock: { beats: 4, heavy: 0, answers: [2, 6], bpm: 112, swing: 0.5, kick: { 0: 1, 4: 0.9, 5: 0.7 }, snare: { 2: 1, 6: 1 }, hat: 'eighths', bass: { 0: 1, 1: 0.7, 2: 0.7, 3: 0.7, 4: 0.9, 5: 0.7, 6: 0.7, 7: 0.7 }, chop: {} },
+  'half-time': { beats: 4, heavy: 0, answers: [4], bpm: 140, swing: 0.5, kick: { 0: 1, 3: 0.6 }, snare: { 4: 1 }, hat: 'eighths', bass: { 0: 1, 3: 0.6 }, chop: {} },
+  shuffle: { beats: 4, heavy: 0, answers: [2, 6], bpm: 120, swing: 0.67, kick: { 0: 1, 4: 0.9 }, snare: { 2: 1, 6: 1 }, hat: 'eighths', bass: { 0: 1, 1: 0.6, 2: 0.8, 3: 0.6, 4: 0.9, 5: 0.6, 6: 0.8, 7: 0.6 }, chop: {} },
+  tumbao: { beats: 4, heavy: 3, answers: [2], bpm: 96, swing: 0.5, kick: { 3: 1, 6: 0.5 }, snare: { 2: 0.4 }, hat: 'beats', bass: { 3: 1, 6: 0.6 }, chop: { 0: 0.8, 3: 0.6, 5: 0.6, 7: 0.6 } },
+  funk: { beats: 4, heavy: 0, answers: [2, 6], bpm: 104, swing: 0.5, kick: { 0: 1, 3: 0.6, 5: 0.7 }, snare: { 2: 1, 6: 1 }, hat: 'eighths', bass: { 0: 1, 3: 0.6, 5: 0.7 }, chop: { 3: 0.8 } },
+  waltz: { beats: 3, heavy: 0, answers: [2, 4], bpm: 150, swing: 0.5, kick: { 0: 1 }, snare: { 2: 0.35, 4: 0.35 }, hat: 'beats', bass: { 0: 1 }, chop: { 2: 0.8, 4: 0.8 } },
+  'six-eight': { beats: 4, heavy: 0, answers: [2, 6], bpm: 84, swing: 0.67, kick: { 0: 1, 4: 0.9 }, snare: { 2: 0.9, 6: 0.9 }, hat: 'thirds', bass: { 0: 1, 3: 0.5, 4: 0.8, 7: 0.5 }, chop: {} },
 };
 
 /** A chord held from `t0`: three voices of four partials, as the pads elsewhere are. */

@@ -30,6 +30,20 @@
  *     every bar, and by the gap alone every one of them was;
  *   - the phone's line says the count and where the weight is.
  *
+ * And of the off-beat (PLAN 57-34, `src/lib/offbeat.ts`), the hand that answers
+ * the weight, heard as the plate hears it (`HitSource`, Off-beat hit):
+ *
+ *   - 95 % of its hits are on the style's `answers`, begun within 120 ms of
+ *     them, and none is on the weight;
+ *   - ANSWERED of the bars have one on the place the style is known by. Tumbao
+ *     is asked for less, its slap being the softest thing in the song, and
+ *     steppers for nothing: its one is not known for much of the song;
+ *   - the control is the hand that was there before, a cord on the snare. A
+ *     one-drop's cross-stick comes down with its kick, so that hand is on the
+ *     weight in every bar. If that were not so the ear would not be needed;
+ *   - and before the bar is known, no hit at all: a hand on the wrong beat is
+ *     worse than one at rest.
+ *
  * And with the bar told (`BarGrid.tell`): with Link's bar the one-drop is still
  * pressed on three and the line still says so; with Link at a tempo the ear
  * does not hear, the told ones are pressed and nothing of the ear's; and a
@@ -51,6 +65,7 @@
  */
 import { analysePcm } from '../src/lib/audioFeatures.ts';
 import { Accent, accentGain, BarGrid, barLine, tellBar } from '../src/lib/barGrid.ts';
+import { HitSource } from '../src/lib/hitSource.ts';
 import { SR } from './arrangement.mjs';
 import { BAR_LINE, playStyle, STYLES } from './rhythmstyles.mjs';
 
@@ -58,6 +73,9 @@ const FROM = 20, NEAR = 0.07, FULL = 1.2, AFTER_FILL = 1.26;
 /** Least share of estimates the one is known on, and of the heavy place's kicks pressed full. */
 const ONE_KNOWN = { default: 0.9, steppers: 0 };
 const PRESSED = { default: 0.95, 'half-time': 0.45, steppers: 0 };
+/** Least share of the song's bars whose best answered place has a hit, and how late one may begin. */
+const ANSWERED = { default: 0.9, tumbao: 0.7, steppers: 0 };
+const LATE = 0.12, SOON = 0.03;
 const COUNTED_AT_HALF = new Set(['half-time']);
 /** The styles whose one is left empty: weighed from the one, nothing is pressed. */
 const ONE_EMPTY = new Set(['one-drop', 'tumbao']);
@@ -88,8 +106,27 @@ function listen(name, drift) {
     { t: t + truth.style.swing * (truth.beats[i + 1] - t), slot: 2 * truth.beatInBar[i] + 1 },
   ]);
   let next = 0, half = 0, estimated = -1, b = 0;
+  // Every answer and every snare the plate is told of, by the half beat it falls on; -1 is none of them.
+  const ear = new HitSource(), last = { offbeat: null, snare: null };
+  const answers = { at: new Map(), n: 0, late: 0, early: 0, snare: new Map(), snares: 0 };
+  const slotAt = (t) => slots.find((s) => t >= s.t - SOON && t <= s.t + LATE) ?? { slot: -1, t };
+  const hear = (what, t) => {
+    if (t === null || t === last[what]) return;
+    last[what] = t;
+    if (what === 'offbeat' && grid.now.place === null && grid.now.half === null) answers.early++;
+    if (t < FROM || t > slots[slots.length - 1].t) return;
+    const s = slotAt(t), into = what === 'snare' ? answers.snare : answers.at;
+    into.set(s.slot, (into.get(s.slot) ?? 0) + 1);
+    if (what === 'snare') answers.snares++;
+    else { answers.n++; answers.late = Math.max(answers.late, t - s.t); }
+  };
   for (const reading of analysePcm(pcm, SR, 60)) {
     grid.update(reading, reading.time);
+    ear.update(reading, reading.time, grid);
+    const up = ear.value('offbeatHit');
+    if (up > (last.up ?? 0)) hear('offbeat', grid.offbeat.at);
+    last.up = up;
+    hear('snare', reading.onsets?.snare?.at ?? null);
     while (next < truth.kicks.length && truth.kicks[next].t <= reading.time) {
       const { t, slot } = truth.kicks[next++], gain = accent.kick(grid, t, 1);
       if (t >= FROM) kicks.push({ onHeavy: slot === truth.style.heavy, gain, placed: grid.placeAt(t) !== null, fromTheOne: accentGain(grid.placeAt(t), 1) });
@@ -116,14 +153,15 @@ function listen(name, drift) {
     heard.beat++;
     if (now.place !== null) heard[now.place === truth.beatInBar[b] ? 'right' : 'wrong']++;
   }
-  return { heard, kicks, halves };
+  const bars = truth.beats.filter((t, i) => t >= FROM && truth.beatInBar[i] === 0).length;
+  return { heard, kicks, halves, answers, bars };
 }
 
 const asked = process.argv.slice(2).filter((a) => !a.startsWith('-'));
 for (const name of asked) if (!STYLES[name]) { console.error(`no style "${name}": ${Object.keys(STYLES).join(', ')}`); process.exit(2); }
 for (const name of asked.length ? asked : Object.keys(STYLES)) {
   for (const drift of [0, 0.03]) {
-    const { heard: h, kicks, halves } = listen(name, drift);
+    const { heard: h, kicks, halves, answers: a, bars } = listen(name, drift);
     console.log(`\n${name}, ${STYLES[name].beats} beats at ${STYLES[name].bpm}${drift ? ', the tempo wandering 3 %' : ''}`);
     check('the beat it names is a beat', h.estimates > 100 && h.beat >= 0.9 * h.estimates, `${pct(h.beat, h.estimates)} of ${h.estimates} estimates`);
     check(`the bar is of ${STYLES[name].beats}`, h.metre >= 0.95 * h.estimates, pct(h.metre, h.estimates));
@@ -140,6 +178,13 @@ for (const name of asked.length ? asked : Object.keys(STYLES)) {
     const says = of(SAYS, name), said = h.says.get(says) ?? 0;
     const others = [...h.says.keys()].filter((l) => l && l !== says && (l.startsWith('Counting') || !BAR_LINE.test(`${l}.`)));
     check(`it says "${says}"`, said > 0 && said >= of(ONE_KNOWN, name) * h.estimates && others.length === 0, `${pct(said, h.estimates)}${others.length ? `, and also "${others.join('", "')}"` : ''}`);
+    const { answers, heavy: weight } = STYLES[name], hits = (slots, from = a.at) => slots.reduce((n, s) => n + (from.get(s) ?? 0), 0);
+    // The least of them, so an ear that heard only the first of two answers is caught.
+    const least = Math.min(...answers.map((s) => hits([s])));
+    check('the off-beat hand comes down on the answer, never on the weight', hits(answers) >= 0.95 * a.n && (a.n > 0 || of(ANSWERED, name) === 0) && hits([weight]) === 0,
+      `${hits(answers)} of ${a.n} hits on it${a.n ? `, the latest ${(1000 * a.late).toFixed(0)} ms behind` : ''}${a.n > hits(answers) ? `, the rest ${[...a.at].filter(([s]) => !answers.includes(s)).map(([s, n]) => `${n} at half beat ${s}`).join(', ')}` : ''}`);
+    check('  in the bars that have one, and only once the bar is known', least >= of(ANSWERED, name) * bars && a.early === 0, `${answers.map((s) => `${hits([s])} at half beat ${s}`).join(', ')}, in ${bars} bars; ${a.early} before`);
+    if (name === 'one-drop') check('a hand on the snare, as it was, comes down on the weight in every bar (the control)', hits([weight], a.snare) >= 0.9 * bars, `${hits([weight], a.snare)} times in ${bars} bars, ${a.snares - hits([weight], a.snare)} elsewhere`);
     if (ONE_EMPTY.has(name)) {
       const was = kicks.filter((k) => k.fromTheOne > FULL).length, placed = kicks.filter((k) => k.placed).length;
       check('weighed from the one, as it was, nothing is pressed (the control)', was === 0 && placed >= 0.9 * kicks.length, `${was} of ${kicks.length} kicks, ${placed} of them placed`);

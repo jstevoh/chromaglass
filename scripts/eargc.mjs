@@ -682,12 +682,12 @@ if (!gc) {
     const root = fileURLToPath(new URL('..', import.meta.url));
     await build({
       stdin: {
-        contents: "export { makeStepMusic } from './src/engine/frame/stepMusic.ts'; export { AreaHands, CordGate, masterGain, isAreaCord, isPlateHand, gated, areaWeight, reachOf, AREA_POUR_SPREAD } from './src/lib/areaCords.ts'; export { PRESETS } from './src/presets.ts'; export { PRESET_AREAS, areaFamily } from './src/lib/plateAreas.ts'; export { routeOfHit } from './src/lib/musicCords.ts';",
+        contents: "export { makeStepMusic } from './src/engine/frame/stepMusic.ts'; export { SongShape } from './src/lib/songShape.ts'; export { BarGrid } from './src/lib/barGrid.ts'; export { AreaHands, CordGate, masterGain, isAreaCord, isPlateHand, gated, areaWeight, reachOf, AREA_POUR_SPREAD } from './src/lib/areaCords.ts'; export { PRESETS } from './src/presets.ts'; export { PRESET_AREAS, areaFamily } from './src/lib/plateAreas.ts'; export { routeOfHit } from './src/lib/musicCords.ts';",
         resolveDir: root, loader: 'ts',
       },
       bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
     });
-    const { makeStepMusic, AreaHands, CordGate, masterGain, isAreaCord, isPlateHand, gated, areaWeight, reachOf, AREA_POUR_SPREAD, PRESETS, PRESET_AREAS, areaFamily, routeOfHit } = await import(pathToFileURL(out).href);
+    const { makeStepMusic, SongShape, BarGrid, AreaHands, CordGate, masterGain, isAreaCord, isPlateHand, gated, areaWeight, reachOf, AREA_POUR_SPREAD, PRESETS, PRESET_AREAS, areaFamily, routeOfHit } = await import(pathToFileURL(out).href);
     const poster = PRESETS.find((p) => p.id === 'poster-1969');
     const areas = PRESET_AREAS['poster-1969'];
     // Poster's hands with its press and pulse following their route's level, as
@@ -716,6 +716,7 @@ if (!gc) {
         areaHandsRef: { current: new AreaHands() }, areaSinksRef: { current: new WeakMap(plates.map((p) => [p, sink])) },
         platesAreaRef: { current: [] }, cordMastersRef: { current: {} }, layOptsRef: { current: {} }, musicSink: (_f, b) => b,
         areaKicksRef: { current: 0 }, activeLayerRef: { current: 0 }, isActiveRef: { current: true },
+        songShapeRef: { current: new SongShape() }, barGridRef: { current: new BarGrid() },   // where the straws go is the song's to say (airSong, 57-31)
         melodyQueueRef: { current: [] }, melodyLineRef: { current: null }, noteVoicesRef: { current: { slots: [] } },
         voiceDropsRef: { current: [] }, musicDropsRef: { current: [] }, musicAirRef: { current: { drive: 0, fired: false, x: 0, y: 0, r: 0 } },
       };

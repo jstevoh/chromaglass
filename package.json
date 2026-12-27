@@ -58,6 +58,7 @@
     "shape": "esbuild scripts/shape.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --outfile=node_modules/.cache/shape.mjs && node node_modules/.cache/shape.mjs",
     "downbeat": "esbuild scripts/downbeat.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/downbeat.mjs && node node_modules/.cache/downbeat.mjs",
     "barweight": "esbuild scripts/barweight.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/barweight.mjs && node node_modules/.cache/barweight.mjs",
+    "accentlooks": "esbuild scripts/accentlooks.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/accentlooks.mjs && node node_modules/.cache/accentlooks.mjs",
     "breakdown": "esbuild scripts/breakdown.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/breakdown.mjs && node node_modules/.cache/breakdown.mjs",
     "beatlock": "esbuild scripts/beatlock.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/beatlock.mjs && node node_modules/.cache/beatlock.mjs",
     "beatstroke": "esbuild scripts/beatstroke.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/beatstroke.mjs && node node_modules/.cache/beatstroke.mjs",

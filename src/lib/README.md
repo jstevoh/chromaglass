@@ -65,7 +65,7 @@ audioCalibration: room trim.
 slidingMedian: `SortedWindow`, a window kept in order so its median and MAD are reads (the onset detectors' thresholds, PLAN 54i-3c; `npm run eargc`).
 audioFeatures: bands, onsets (`new AudioFeatures({ lag })`: flux that many frames back, for the ear on the audio clock; 1 by default, PLAN 54i-3).
 audioFeaturesBins: single-pass ear bin layout, 15-frame kept-order median cache, and pure spectral helpers for `audioFeatures` (`LN10_10`, `binsFor`, `spectralCentroid`, `spectralCentroidInto`, `maxHarmonicSum`, `fillDbAndPeak`, `MedianSpectrum15`, `RegionBinLayout`, `RangeBank`, PLAN 54i-3e, 46j-5).
-barGrid: strong beats (`tell` takes Link's bar), three or four to a bar; `placeAt` is a moment's place from the one, `weighAt` from where the song's low end lands heaviest, which is what a press goes by. barEvidence: what those are heard from (`BeatEar` each beat's strikes, `BarFold` them folded over a bar, `mod` a place round it).
+barGrid: strong beats (`tell` takes Link's bar), three or four to a bar; `placeAt` is a moment's place from the one, `weighAt` from where the song's low end lands heaviest, which is what a press goes by. barEvidence: what those are heard from (`BeatEar` each beat's strikes, `BarFold` them folded over a bar, `mod` a place round it, `middleOf` how loud the guitar and keys are). offbeat: what answers the weight (`OffbeatEar`, the grid's `offbeat` and `offbeats`; `npm run barweight`).
 beatClock: beats ahead (and `plate`, the kick it decided held for the plate's next step).
 plateKick: a kick held until the plate steps (`PlateKick`: `decide`, `take` once a frame, `meant` the beat it falls on for the accent, `counts` taken/let go/stalls; `KICK_OWED_MS`, PLAN 30a-3; `npm run platekick`).
 chroma: note classes.
@@ -76,7 +76,7 @@ fft: FFT.
 followedPlace: place in song (`showSure(follow, map)`, whether a song show's section cues may fire: the follower's `sure`, held until its first lock, free on a map with no harmony; PLAN 28g-7a; `npm run songs`).
 handSounds: operator's clicks.
 harmony: timbre and harmony as 0..1 cord sources (`HarmonyEar`, `timbreFromHz`, `chordChromaFromDb`, `majorMinorOf`, `TIMBRE_LOW_HZ`, `TIMBRE_HIGH_HZ`, PLAN 48r). hearAhead, hearAheadWorker: analyse a song ahead (hits, beat grid, sections, BS.1770 loudness, tags, set position).
-hitSource: hits, pitch, note class, timbre, harmony and a held note (`held`, 57-31) for patches (`HitSource`, `HIT_FEATURES`, `HIT_FEATURE_LABELS`, PLAN 28f, 25i, 48r).
+hitSource: hits, pitch, note class, timbre, harmony and a held note (`held`, 57-31) for patches (`HitSource`, `HIT_FEATURES`, `HIT_FEATURE_LABELS`, PLAN 28f, 25i, 48r); given the bar grid, also `offbeatHit` and `accent`, the last kick's weight (57-34).
 pulseEar: the beat without a kick drum.
 lyrics: LRCLIB.
 melodyWalk: the melody across the plate (`melodyPlace(pitch, line)`).
