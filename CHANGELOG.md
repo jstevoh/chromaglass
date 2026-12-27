@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed — A show opens rocking along the picture, not across it (PLAN 57-32e)
+### Fixed — A show opens rocking along the picture, not across it (PLAN 57-32f)
 
 - **Plate Rock** always began up and down the picture, the short way on a wide screen, and the snare's puffs follow it, so Embers opened up to a third darker than it had. It now begins along the long side, on a wide screen or an upright phone
 

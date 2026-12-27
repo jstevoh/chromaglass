@@ -38,6 +38,9 @@ Filmed with the change itself (#2626), the same song and seed, brightness of 255
 That build also carries the rest of the day's merges (stronger air in a build, a changed swing after the drop), so only its
 first ten seconds are the opening's own doing: Embers reads 15.2 and 18.5 there, and 15.3 and 18.8 with the number changed alone.
 
+## Found
+- **57-32f** (S): a show's first four leans, and the puffs that follow them, go up and down a wide picture (this entry).
+
 ## Notes
 - **57-32**: filmed on its four looks. Both film needs are gone.
 - **57-32e** is open. #2626 used that number for this by mistake; 57-32e is the missing check of what the straw makes in a
