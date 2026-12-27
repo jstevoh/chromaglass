@@ -366,6 +366,8 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       let wetTint = wetFilm(filmLog, rimB / max(rho, 1e-6));
       let liqUse = mix(liqIn, liqB, toRim);
       let thrUse = mix(inThrough, liqThrough, toRim);
+      // The lamps round the dish on this wall (plateEdgeLight.ts, PLAN 62-4).
+      if (U.edgeLamp > 0.001) { edgeAir = vec4f(edgeBubble(fuvAir, outB, rB, rimB, rho, ball, spx, thrUse), airCover); }
       let rimF = vec4f(rimCol, rimA / 6.0);
       let filmT = smoothstep(0.02, 0.28, rimF.a);
       let tint = mix(vec3f(1.0), rimCol / max(max(rimCol.r, max(rimCol.g, rimCol.b)), 1e-3), filmT);
@@ -701,6 +703,9 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
     let R = drop.w;
     // Full strength in clear water: the band is the oil's curve (38u-14).
     let k = clamp(U.beads * 2.0, 0.0, 1.0) * inner * (1.0 - airCover);
+    if (U.edgeLamp > 0.001 && R > 0.0) {
+      edgeBead = vec4f(edgeDrop(fuvSurf, dropIn, r, R, dropRho, px0), k);
+    }
     let flat = dropFlat(R, dropRho);
     let t = dropBand(r, R, dropRho);
     // How much oil the light crosses: 1 over the flat top (or a small drop's

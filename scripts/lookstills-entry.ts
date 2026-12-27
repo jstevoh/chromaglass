@@ -35,6 +35,8 @@ import { makeRng, restartStreams, setShowSeed } from '../src/lib/rng';
 import { stageClocks, turnClocks } from '../src/lib/stageClocks';
 import { makeFireHeat, walkFire } from '../src/engine/frame/firelight';
 import { layFire, windOnFire } from '../src/lib/fireLamp';
+import { makeEdgeWalk } from '../src/engine/frame/edgelight';
+import { layEdge } from '../src/lib/edgeLamp';
 import { nightGain } from '../src/lib/nightLamp';
 import { MacroCamera } from '../src/lib/macroCamera';
 import { CELL_TRAVEL } from '../src/lib/detailFlow';
@@ -378,6 +380,8 @@ const lookStillsApi = {
 
       const clocks = stageClocks();
       layFire(clocks.fire);
+      layEdge(clocks.edge);
+      const walkEdge = makeEdgeWalk(clocks.edge);
       const fireHeat = makeFireHeat(clocks.fire);
       let rot = 0;
       let kaleidoPhase = 0;
@@ -591,6 +595,7 @@ const lookStillsApi = {
         fluid.step(stepSettings, simTime, noise2D);
         turnClocks(clocks, dt, picSettings);
         walkFire(clocks.fire, picSettings, audio, dt, shot, rot, { width: srcW, height: srcH });
+        walkEdge(picSettings, audio, dt, shot, rot, { width: srcW, height: srcH }, bubbles.bubbles, [], GRID_SIZE);
         rot += (stepSettings.rotationSpeed ?? 0) * dt;
         kaleidoPhase += (stepSettings.kaleidoSpin ?? 0) * dt * Math.PI * 2;
 
@@ -755,7 +760,7 @@ const lookStillsApi = {
         harmony,
         lamp: { x: lx, y: ly, x2: lx2, y2: ly2 },
         magnets: fluid.lastStep ? magnetsOnPlate(fluid.lastStep) : [],
-        fires: clocks.fire,
+        fires: clocks.fire, edges: clocks.edge,
         gelAngle: clocks.gel,
         moireTurn: clocks.moire,
         kaleidoPhase,

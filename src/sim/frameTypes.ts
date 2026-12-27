@@ -209,6 +209,8 @@ export interface FrameView {
   magnets: readonly { x: number; y: number; height: number; strength: number; radius: number }[];
   /** The fires under the dish (lib/fireLamp.ts); read while Firelight is up. */
   fires?: { at: ArrayLike<number>; light: ArrayLike<number> };
+  /** The lamps round the dish and the drum's torches (lib/edgeLamp.ts); read while Edge Lamps is up. */
+  edges?: { at: ArrayLike<number>; light: ArrayLike<number> };
   gelAngle: number;
   /** The upper moiré sheet's spin, in turns (lib/stageClocks.ts). */
   moireTurn?: number;

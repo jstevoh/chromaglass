@@ -18,11 +18,11 @@ holds the three longest:
 | `RoomFilmSections.tsx` | `room`, `film` |
 | `PatchesSection.tsx` | `patches` |
 | `ControlSelect.tsx` | `ControlSelect`, a patch row's Control list: one option until someone reaches it, then the whole list (`npm run golookdom`) |
-| `HandControls.tsx` | none of its own: a hand cord's Size, Roam, Volume, Drops and masters, under its row in `patches` (PLAN 38v-1) |
+| `HandControls.tsx` | none of its own: a hand cord's Size, Roam, Spot (Across/Down when no area is picked, 57-24), Volume, Drops and masters, under its row in `patches` (PLAN 38v-1) |
 | `MidiSection.tsx` | `midi` |
 | `LookSections.tsx` | `look`, `show`, `camera`, `stock`, `lamp`, `macro` |
 | `TextureSection.tsx` | `texture`: `TextureSection`, the dye up close: turbulence, grain, particles, lacing, air (PLAN 35c-8) |
-| `DarkFieldSection.tsx` | `darkfield`: `DarkFieldSection`, the black light (UV Lamp, Dye Fade, PLAN 62-1), the fire and the black water (Firelight, Flicker, Black Water, 62-2), dark field, foam optics and the polarisers (PLAN 35c-8) |
+| `DarkFieldSection.tsx` | `darkfield`: `DarkFieldSection`, the black light (UV Lamp, Dye Fade, PLAN 62-1), the fire and the black water (Firelight, Flicker, Black Water, 62-2), the lamps at the side (Edge Lamps, 62-4), dark field, foam optics and the polarisers (PLAN 35c-8) |
 | `SpecialSection.tsx` | `special`, in Chemistry: `SpecialSection`, soap film, glow, glitter and the tank (PLAN 35c-8) |
 | `VideoSignalSection.tsx` | `signal`: `VideoSignalSection`, the old video machines (PLAN 59-19b) |
 | `VideoLoopSection.tsx` | `videoloop`: `VideoLoopSection`, the camera on the wall, with Trap/Release and the camera tiller (PLAN 59-19, 59-19c) |

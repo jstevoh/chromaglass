@@ -43,7 +43,7 @@
  */
 import { STRONG_BEAT, type BarNow } from './barGrid';
 import type { SongShapeState } from './songShape';
-import { SIZE_DROP, hearSong, roundUp, stepRound, type RockStyle } from './rockStyles';
+import { SIZE_DROP, hearSong, roundUp, stepRound, throwRound, type RockStyle } from './rockStyles';
 import { reach } from './reach.ts';
 
 export type RockHand = {
@@ -70,8 +70,10 @@ export type RockHand = {
   into?: number; period?: number; barAt?: number; barBeats?: number; barOf?: number;
   /** A sway's or a swirl's lean: its angle, its height now and the lag behind it, and which of the two it is while it is let down. */
   angle?: number; high?: number; rising?: number; going?: RockStyle;
-  /** The stroke under way is a drop's throw: no counter-tip after it. */
-  thrown?: boolean;
+  /** The stroke under way is a drop's throw, and whether the hand tips it back a beat later (a counter-tip) or lets it lie. */
+  thrown?: boolean; back?: boolean;
+  /** When the last drop was thrown, on the song's clock: the hand rocks wide for a bar from there (`dropSwell`). */
+  swellAt?: number;
 };
 /** The spring as it was (27a to 27f-2), kept for `npm run rides`'s before. */
 export type RockSpring = { x: number; y: number; vx: number; vy: number; phase: number };
@@ -243,26 +245,35 @@ function leanRock(rock: RockHand, size: number, b: number): void {
  * the swing winds, a drop throws the dish once and lets it go, and a build
  * that has taken its kick away is rocked through on the grid's own beat.
  *
- * A throw is a lean like any other but higher, with no counter-tip after it:
- * the hand tips the dish as far as it will go, lets it fall level, and leaves
- * the liquid to come back by itself. It goes further along the lean the drop's
- * own kick has just begun, where one has (a drop is heard a fraction of a beat
- * after it lands), and not back across the dish against it.
+ * A throw is a lean like any other but higher: the hand tips the dish as far
+ * as it will go and then as far the other way, and rocks wide for a bar after it
+ * (rockStyles.ts `dropSwell`, PLAN 57-30p: thick liquid is carried across by a
+ * tip and its return, and one tip alone left it lying on one side). It goes
+ * further along the lean the drop's own kick has just begun, where one has (a
+ * drop is heard a fraction of a beat after it lands), and not back across the
+ * dish against it. A sway and a swirl have no counter-tip, and are the return
+ * themselves: `throwRound` lays the throw where they will carry it on.
+ *
+ * `frameMoves` is a look whose whole picture slides with the rock (Frame Sway
+ * up). There a drop stays one throw, let fall level and left.
  */
-export function hearRock(rock: RockHand, shape: Readonly<SongShapeState>, bar: Readonly<BarNow>, style: RockStyle = 'rock'): void {
+export function hearRock(rock: RockHand, shape: Readonly<SongShapeState>, bar: Readonly<BarNow>, style: RockStyle = 'rock', frameMoves = false): void {
   const cue = hearSong(rock, shape, bar, style);
   if (cue === 'none') return;
   const b = bar.period > 0 ? bar.period : ROCK_BEAT_GUESS;
   if (cue === 'throw') {
-    const begun = rock.stage === 0 || rock.stage === 1;
-    const { side, phase } = rock;
+    const begun = rock.stage === 0 || rock.stage === 1, round = style !== 'rock' && !frameMoves;
+    const { side, phase } = rock, axis = round ? throwRound(rock) : phase;
     leanRock(rock, SIZE_DROP, b);
-    if (begun && side !== undefined) {
-      const lean = hypot(rock.toX as number, rock.toY as number);
-      rock.side = side; rock.phase = phase;
-      rock.toX = side * lean * Math.cos(phase); rock.toY = side * lean * Math.sin(phase);
+    if (round || (begun && side !== undefined)) {
+      const lean = hypot(rock.toX as number, rock.toY as number), way = round ? 1 : side as number;
+      rock.side = way; rock.phase = phase;
+      rock.toX = way * lean * Math.cos(axis); rock.toY = way * lean * Math.sin(axis);
     }
-    rock.thrown = true; rock.high = 0; rock.rising = 0;
+    rock.thrown = true; rock.high = 0;
+    rock.back = style === 'rock' && !frameMoves;
+    // A sway or a swirl comes up from under the throw at the height it had, not from nothing: the pool is on its way back within the beat.
+    if (frameMoves) { rock.rising = 0; rock.swellAt = undefined; } else rock.swellAt = shape.time;
   } else if (!roundUp(rock) && (rock.since ?? Infinity) >= 1.5 * b) {
     leanRock(rock, rock.size ?? 1, b);
   }
@@ -322,8 +333,8 @@ export function stepRock(rock: RockHand, dt: number): void {
       if (stage === 0) {
         rock.stage = 1; rock.t = 0; rock.dur = ROCK_BEAT_HOLD * b;
       } else if (stage === 2) {
-        // A throw is let go: level, and nothing more until the next lean.
-        rock.stage = rock.thrown ? 7 : 3; rock.x = 0; rock.y = 0; rock.vx = 0; rock.vy = 0;
+        // A throw that is not tipped back is let go: level, and nothing more until the next lean.
+        rock.stage = rock.thrown && !rock.back ? 7 : 3; rock.x = 0; rock.y = 0; rock.vx = 0; rock.vy = 0;
       } else if (stage === 4) {
         rock.stage = 5; rock.t = 0; rock.dur = ROCK_BEAT_HOLD * b;
       } else {

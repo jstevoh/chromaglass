@@ -156,8 +156,74 @@ export const EMBERS: Preset = {
   },
 };
 
+/**
+ * Edge Light (62-4). Black drops and bubbles lit from the side, so only their
+ * rims show. The lamps stand round the dish and none is under it
+ * (lib/edgeLamp.ts): level liquid sends their light past the lens and is
+ * black, and a rim bends it in. So what is in the dish is chosen for its rims:
+ * clear water, a few bodies of nearly clear oil held round by their own
+ * tension, small drops of oil between them and air bubbles. The dye is a
+ * trace, enough to tell one oil from another where a rim is seen through it;
+ * more would take the lamp's colour out of the light it is there to show.
+ *
+ * The song turns the lamps, slowly, and shares one amount of light between
+ * them. A drum swings a torch once round one rim, the kick's and the snare's
+ * each at a place of its own. Under the light the liquid has its hands too:
+ * the kick lets go a few bubbles, which are new rims, and the snare is a
+ * breath that slides the oil. Nothing presses the glass.
+ */
+export const EDGE_LIGHT: Preset = {
+  id: 'edge-light',
+  name: 'Edge Light',
+  description: 'For a dark room: oil, drops and air bubbles in black water, lit from the sides so only their rims show, in blue, violet and amber. The lamps walk round the dish with the song, and each kick and snare sends one light once round one rim.',
+  settings: {
+    edgeLamp: 1,
+    globalSpeed: 0.013,
+    surge: 0,
+    layerCount: 1,
+    blendMode: 'screen',
+    gooeyEffect: 0.4,
+    rotationSpeed: 0.08,       // the lamps stand in the room, so a slow turn walks every rim through all three
+    centerGravity: 0,
+    ledPlatform: false,
+    ledMode: 'single',
+    ledColor: '#000000',
+    ledSpeed: 0.0,
+    lampGround: 0,
+    dyeBudget: 0.1,
+    oilBodies: 1,
+    oilTension: 0.9,
+    surfactantFlow: 0,
+    bubbles: 0.4,
+    beads: 0.1,
+    beadDrops: 0.2,
+    diffusionRate: 0,
+    buoyancy: 0.3,
+    advection: 0.45,
+    damping: 0.988,
+    heatDecay: 0.99,
+    automateRate: 0.04,
+    platePressure: 0.2,
+    beatSqueeze: 0,
+    glassSmear: 0,
+    rainDrip: 0,
+    viscosity: 'thick',
+    gapThickness: 0,
+    evaporationRate: 0.003,
+    airVelocity: 0.01,
+    vibrationFrequency: 0,
+    audioImpact: 0.6,
+    kickBloom: 0,
+    boundaryContrast: 0.3,
+    saturationBoost: 1,
+    dishVignette: 0.3,
+    sceneMappings: [],
+    audioMappings: { velocity: 'none', density: 'none', color: 'none', rotation: 'none' },
+  },
+};
+
 /** The night looks, in the order they are listed. */
-export const NIGHT_LOOKS: readonly Preset[] = [GLOW_INK, EMBERS];
+export const NIGHT_LOOKS: readonly Preset[] = [GLOW_INK, EMBERS, EDGE_LIGHT];
 
 /** Set the night looks among the house looks, after Night Sea (or at the end, if that look is gone). */
 export function layNightLooks(looks: Preset[]): void {
@@ -200,6 +266,11 @@ const breath = (depth: number, release: number, size: number): SceneMapping => (
  * liquid rise harder instead, and the snare turns it as it blows.
  * The song itself has no cord here: it feeds the fire
  * (engine/frame/firelight.ts), which has its own two seconds of memory.
+ *
+ * Edge Light. The same soft breath and turn on the snare and lift on the kick; the
+ * kick's bubbles are the air cord every look carries. The drums' light has no
+ * cord, as the fire has none: the torches hear the drums themselves
+ * (engine/frame/edgelight.ts), with Sound Drive over them.
  */
 const NIGHT_HANDS: Record<string, readonly SceneMapping[]> = {
   'glow-ink': [
@@ -210,6 +281,11 @@ const NIGHT_HANDS: Record<string, readonly SceneMapping[]> = {
     { source: 'shape', feature: 'lfo1', setting: 'areaNeedle', depth: 0.5, size: 0.75, masters: ['audioImpact'], role: 'needle' },
   ],
   embers: [
+    breath(0.3, 0.3, 0.5),
+    { source: 'hits', feature: 'kickHit', setting: 'buoyancy', depth: 0.25 },
+    { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.25 },
+  ],
+  'edge-light': [
     breath(0.3, 0.3, 0.5),
     { source: 'hits', feature: 'kickHit', setting: 'buoyancy', depth: 0.25 },
     { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.25 },

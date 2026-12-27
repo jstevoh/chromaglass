@@ -119,6 +119,15 @@ export interface SceneMapping {
   drops?: number;
   /** How far the hand roams its area or the plate as it acts, 0 (its middle) to 1 (out to the reach). */
   wander?: number;
+  /**
+   * Where on the dish a hand with no area works (`area === undefined`), in
+   * radii from the middle: `[x, y]`, across and down, kept inside the dish
+   * (`hypot <= 1`; PLAN 57-24, lib/areaCords.ts `cleanPlace`). Absent, the hand
+   * works the middle `(0, 0)` as before. Ignored on area cords, Bottle, Blow
+   * (whose straw moves round the dish by the song) and Air stone (which stays
+   * where it lies).
+   */
+  at?: [number, number];
   /** Which bottle along the hand reaches for, after the one picked or in turn (a whole number). */
   bottle?: number;
   /** The dials this cord rides as masters (`CordMaster`), each scaling its reading. */

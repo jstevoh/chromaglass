@@ -1090,6 +1090,9 @@ export const PRESETS: Preset[] = [
       macroLacing: 0,
       macroDepth: 0.6,
       macroRelief: 0.8,       // domed beads with wet highlights
+      // The owner found the look blurry, and of films of it live, at a half and at 1 picked 1 (47a-3d, 2026-12-27):
+      // every poured body's rim is drawn as a clear outline. The faint glow round the bodies goes with the soft rim.
+      macroEdge: 1,
       beads: 0.7,             // each a lens on the colour under it
       beadDrops: 0,           // clear oil on purpose: the camera sees the lens, not a dye
       globalSpeed: 0.07476,

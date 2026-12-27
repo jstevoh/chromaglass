@@ -52,6 +52,7 @@ import { WebGPUPlate } from '../gpu/plate';
 import { WebGPUFrameProbe } from '../gpu/probe';
 import type { PostTest } from '../gpu/post';
 import { isGpuFailure } from '../gpu/device';
+import { viewTally } from '../gpu/viewRenew';
 import { kitSelfTest, pressureSelfTest } from '../gpu/selftest';
 import { prepareShow } from '../gpu/prepare';
 import { openingOf } from '../gpu/opening';
@@ -556,6 +557,8 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
           skipped: gpu.stage.skipped,
           // What the screen can show (52-3) and whether this frame was shown in it: on the owner's M5 Max this should read hdr true.
           screen: { ...gpu.stage.screen, now: gpu.stage.hdrNow, top: gpu.stage.screenTop, why: screenWhy(gpu.stage, gpu.screenMask) },
+          // Texture views made again before WebKit's lists on them grow (`gpu/viewRenew.ts`), for `npm run gpugrow`.
+          views: viewTally(),
           cpuMs: +gpu.cpuMs.toFixed(3),
           timings: Object.fromEntries(gpu.stage.profiler.ms),
           /**

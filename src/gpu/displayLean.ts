@@ -134,6 +134,7 @@ const GATES: readonly Gate[] = [
   { test: 'U.uvLamp > 0.001', may: above('uvLamp'), corded: ['uvLamp'] },
   // 62-2: the fires' sum over the plate, and the black water in the dish (plateFireLight.ts). Default 0; Embers sets both.
   { test: 'U.fireLamp > 0.001', may: above('fireLamp'), corded: ['fireLamp'] },
+  { test: 'U.edgeLamp > 0.001', may: above('edgeLamp'), corded: ['edgeLamp'] },
   { test: 'U.inkWater > 0.001', may: above('inkWater'), corded: ['inkWater'] },
 ];
 

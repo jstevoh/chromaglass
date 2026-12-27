@@ -134,7 +134,8 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
     flow0 = fluidFlow(vel0, fuv0) * macroAmt;
   }
   // Black Water is pushed aside by the dye, so it asks what gets through it on every ground (plateFireLight.ts).
-  if (U.inkWater > 0.001) { wantThrough = true; }
+  // And Edge Lamps' light crosses it on the way up (plateEdgeLight.ts).
+  if (U.inkWater > 0.001 || U.edgeLamp > 0.001) { wantThrough = true; }
   // The front plate's own physics, once, where it sits on the plate.
   let view = viewAt(fuvBase);
   let phasePx = px0;

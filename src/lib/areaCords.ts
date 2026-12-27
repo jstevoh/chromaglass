@@ -96,6 +96,7 @@ import { AirSong, Straw } from './airSong.ts';
 import { stoneAt, STONE_FLOW, STONE_HIT, STONE_STEP } from './airStone.ts';
 import { layThread, newNeedle, strike, strokeOn, threadCells, walkOn, NEEDLE_DRAG, type Needle } from './needleStroke.ts';
 import { BLOW_STRENGTH } from './handCarry.ts';
+import { hypot } from './hypot.ts';
 
 /*
   The hands (PLAN 25h; the whole plate and the press, 38v-1).
@@ -598,8 +599,8 @@ const keyOf = (m: SceneMapping): string =>
   an edit, or each frame of a look fade, which builds its cords again), and
   by slot on every step and lay.
 */
-const N_DEPTH = 0, N_REACH = 1, N_WANDER = 2, N_ROAM = 3, N_VOLUME = 4, N_DROPS = 5, N_BOTTLE = 6, N_GATED = 7, N_THRESH = 8, N_ATTACK = 9, N_RELEASE = 10, N_FADE_K = 11;
-const CORD_NUMS = 12;
+const N_DEPTH = 0, N_REACH = 1, N_WANDER = 2, N_ROAM = 3, N_VOLUME = 4, N_DROPS = 5, N_BOTTLE = 6, N_GATED = 7, N_THRESH = 8, N_ATTACK = 9, N_RELEASE = 10, N_FADE_K = 11, N_AT_X = 12, N_AT_Y = 13;
+const CORD_NUMS = 14;
 /** How many places `lay` keeps apart in a step; palms past that are one hand, the deepest, as all were. */
 export const PRESS_SPOTS = 4;
 const SPOT_NUMS = 4;
@@ -636,6 +637,9 @@ function readCordNums(m: SceneMapping, out: Float64Array, o: number): void {
   out[o + N_RELEASE] = g ? Math.max(0, m.release ?? 0) : 0;
   const rf = m.readingFade;
   out[o + N_FADE_K] = rf && Number.isFinite(rf.k) ? Math.max(0, Math.min(1, rf.k)) : -1;
+  const at = cleanPlace(m.at);
+  out[o + N_AT_X] = at ? at[0] : 0;
+  out[o + N_AT_Y] = at ? at[1] : 0;
 }
 
 export class AreaHands {
@@ -1049,6 +1053,11 @@ export class AreaHands {
       const st = this.state.get(a.key);
       const w = nums[o + N_WANDER];
       let cx = area.x * size, cy = area.y * size;
+      // A whole-plate hand's place on the dish (PLAN 57-24); absent, (0, 0) adds nothing.
+      if (a.index === PLATE_INDEX) {
+        cx += R0 * nums[o + N_AT_X];
+        cy += R0 * nums[o + N_AT_Y];
+      }
       if (w > 0) {
         /*
           A palm on a drum lands and leans (PLAN 38h-16al): it is where its
@@ -1314,6 +1323,35 @@ export const PLATE_BOTTLE_WALK_S = 10;
 /** A cord's reach as a share of its area's radius: `size`, kept to 0.02..1, the whole area without one. */
 export function reachOf(m: SceneMapping): number {
   return Number.isFinite(m.size) ? Math.max(0.02, Math.min(1, m.size as number)) : 1;
+}
+/**
+ * A whole-plate hand's place on the dish (`SceneMapping.at`), cleaned: two
+ * finite numbers in radii from the middle, pulled back radially to the dish's
+ * rim (`hypot <= 1`) when past it. Undefined when absent, half missing, not
+ * numbers or not finite, so bad input from a file falls back to the middle
+ * and never reaches the solver.
+ */
+export function cleanPlace(raw: unknown): [number, number] | undefined {
+  if (!Array.isArray(raw) || raw.length !== 2) return undefined;
+  const x = raw[0], y = raw[1];
+  if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return undefined;
+  const d = hypot(x, y);
+  const nx = d > 1 ? x / d : x;
+  const ny = d > 1 ? y / d : y;
+  return [nx === 0 ? 0 : nx, ny === 0 ? 0 : ny];
+}
+/** Where a whole-plate hand works, in dish radii from the middle: `(0, 0)` when absent or invalid. */
+export function placeOf(m: SceneMapping): [number, number] {
+  return cleanPlace(m.at) ?? [0, 0];
+}
+/** Whether a cord's `at` place moves it: a whole-plate hand other than Bottle, Blow and Air stone. */
+export const hasSpot = (m: SceneMapping): boolean =>
+  isPlateHand(m) && m.setting !== 'areaHue' && m.setting !== 'areaBlow' && m.setting !== 'areaStone';
+/** The patch for setting one axis of a hand's place, kept on the dish and cleared at the middle. */
+export function spotPatch(m: SceneMapping, axis: 0 | 1, value: number): Partial<SceneMapping> {
+  const [cx, cy] = placeOf(m);
+  const next = cleanPlace(axis === 0 ? [value, cy] : [cx, value]);
+  return !next || (next[0] === 0 && next[1] === 0) ? { at: undefined } : { at: next };
 }
 /** A pour's dropper: its `volume`, drops' worth (0 without one: a wash of dye, as before 38v-1). */
 /** The most a dropper holds, in drops: the desk's Volume slider, the file reader and the pour all stop here. */

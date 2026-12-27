@@ -113,6 +113,9 @@ function readTurn(lock) {
   return { usedSec: 0, atMs: 0 };
 }
 
+/** Which hold a lock is: what the turn's file names as `dead`, the last hold whose time is already in it. */
+export const holdId = (cur) => `${cur.pid} ${cur.startedAt}`;
+
 export function writeTurn(lock, usedSec, dead) {
   try {
     const tmp = `${turnPath(lock)}.${process.pid}`;
@@ -142,12 +145,20 @@ export function watcher() {
   return seen;
 }
 
-/** Seconds of the turn used up, with `cur` holding the lock (null: it is free). */
+/**
+ * Seconds of the turn used up, with `cur` holding the lock (null: it is free).
+ *
+ * A short job writes its time and then lets its lock go, so for a moment both
+ * say it. A waiter that looked just then added the two, found the turn used up
+ * at half its length and gave its place back, and the long job went after one
+ * short job and not two (about one run in six of `npm run macturns`). So a hold
+ * the file already names is not added again.
+ */
 export function usedNow(lock, seen, cur) {
   if (cur && !cur.raw.trim()) cur = null;
   if (cur && !cur.short) return 0;
-  const { usedSec, atMs } = readTurn(lock);
-  return (seen.oldLongMs >= atMs ? 0 : usedSec) + (cur?.passes ? cur.ageSec : 0);
+  const { usedSec, atMs, dead } = readTurn(lock);
+  return (seen.oldLongMs >= atMs ? 0 : usedSec) + (cur?.passes && dead !== holdId(cur) ? cur.ageSec : 0);
 }
 
 // ─── The log ───────────────────────────────────────────────────────────────
@@ -196,7 +207,7 @@ export function logUnseen(lock, seen) {
  * waiters may see the same dead lock, so the file names the one it counted.
  */
 export function countDead(lock, cur, seen) {
-  const id = `${cur.pid} ${cur.startedAt}`;
+  const id = holdId(cur);
   if (cur.passes && readTurn(lock).dead !== id) writeTurn(lock, usedNow(lock, seen, null) + Math.min(cur.ageSec, cur.timeoutSec), id);
 }
 

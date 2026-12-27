@@ -290,6 +290,19 @@
       ]
     },
     {
+      "name": "A look's bead mask is built before its show opens",
+      "shard": "logic",
+      "pr": "own",
+      "run": "npm run openbeads",
+      "why": [
+        "Beads became dyed drops by default (38h-16bq) and the opening still",
+        "waited for the rings' kernel, so every look built the drops' three on",
+        "its first frames. Only `npm run startup`, on a Mac, could say so. This",
+        "drives the app's own bead drawing for every look with no GPU and holds",
+        "what it asks for against what the opening has built ahead, both ways."
+      ]
+    },
+    {
       "name": "A saved copy behaves like its look",
       "shard": "logic",
       "run": "npm run savedcopy",
@@ -395,7 +408,7 @@
       {
       "name": "The kick, the snare and the hats land in different places",
       "shard": "logic",
-      "run": "npm run drumplaces -- --owed=places",
+      "run": "npm run drumplaces",
       "why": [
         "PLAN 57-24, owed: on a look with no areas every drum's hand works the middle of",
         "the dish. Each drum's hand played on its own: two drums at least half the radius",
@@ -4113,6 +4126,31 @@
       ]
     },
     {
+      "name": "WebKit's texture views are made again before its lists on them fill the GPU process",
+      "shard": "logic",
+      "run": "npm run viewrenew",
+      "why": [
+        "WebKit notes every command encoder on every texture view it used and never takes",
+        "it off (gpu/viewRenew.ts, 54r-1n-x): two four-minute films ran the GPU process out",
+        "of address room. A stand-in GPU that keeps its books that way is driven for 14,400",
+        "pictures through the real module: no list passes the limit, every pass gets the",
+        "textures and offsets it named, and with renewing off a list grows by one a picture."
+      ]
+    },
+    {
+      "name": "Making the views again leaves the liquid the same to the bit",
+      "shard": "lab",
+      "run": "npm run viewrenew -- --lab",
+      "minutes": 0.5,
+      "env": {"PW_WEBGPU":"1"},
+      "why": [
+        "The other half of gpu/viewRenew.ts, on a real WebGPU: the solver stepped in two",
+        "pages, one of them making its bind groups and views again after one or two uses.",
+        "No render target is drawn into here: the picture's half (`--plate`) needs a Mac,",
+        "because SwiftShader dies on the whole chain."
+      ]
+    },
+    {
       "name": "A frame's passes make no bind group they had",
       "shard": "lab9",
       "run": "npm run framegroups",
@@ -4619,6 +4657,21 @@
         "to nothing moves near ten a second, and a drum wakes one ember. Its colour is Planck's.",
         "Then the real shaders: both dials at 0 is the plate to the byte without a line of it,",
         "a clear dish is lit as the law says, and a pour or oil is a window in the black water."
+      ]
+    },
+    {
+      "name": "The side lamps light the rims and nothing else",
+      "shard": "lab23",
+      "run": "npm run edgelight",
+      "minutes": 4,
+      "timeout": 12,
+      "why": [
+        "PLAN 62-4 (lib/edgeLamp.ts, gpu/wgsl/plateEdgeLight.ts), the Edge Light look: level",
+        "water and the level middle of a drop are exactly black, oil shines on the side away from",
+        "a lamp and air on the side facing it, and both change sides with the lamp. A made song:",
+        "the lamps walk faster when it is loud and no thirtieth of a second moves the picture by",
+        "2% of white. A drum is a light once round one rim, and a new rim the next time. At 0 the",
+        "plate is the plate to the byte."
       ]
     },
     {
@@ -9750,13 +9803,17 @@
         "Fine Edges (PLAN 47a-3, sharpRead in gpu/wgsl/fineDye.ts): the owner",
         "found Macro Bead blurry, because the closeup's fine dye was born with",
         "the grid's soft edge. With the dial at a half and at 1 a still",
-        "disc's rim is at most half as wide and no rougher, up to a half a",
-        "soft blob's rim is left as it was and at 1 it is redrawn, on every",
-        "side of a wide rim, no dye moves past three cells, the edge survives",
+        "disc's rim is at most half as wide and no rougher, a soft blob's rim",
+        "is redrawn by degrees and on every side, a steady slope is left",
+        "alone, a poured body's soft rim is thin on the app's film, no dye moves past three cells, the edge survives",
         "a stir with the dial put back to 0, at 0 the frame is the same bytes,",
-        "and the reach is the same length on the plate at any grid. The lab",
-        "only, on the runner's own adapter: eleven plates, about three hundred",
-        "and sixty steps, eleven 768-pixel frames read back."
+        "and the reach is the same length on the plate at any grid. The frame",
+        "of a camera cut is as sharp as the next one (47a-3h), and where dyes",
+        "touch no colour is drawn that none of them holds (47a-3i). A cut leaves",
+        "nothing of the last shot behind, and dye that changes where it lies is",
+        "drawn as it is now and not as it was. The lab",
+        "only, on the runner's own adapter: over thirty plates, about a thousand",
+        "steps, some forty 768-pixel frames and six of 512 read back."
       ]
     },
     {
@@ -10441,7 +10498,7 @@
     {
       "name": "A phone's tile and fader reach the plate at their own moment",
       "shard": "browser3",
-      "run": "node scripts/phonepatch.mjs --owed=order",
+      "run": "node scripts/phonepatch.mjs",
       "timeout": 5,
       "why": [
         "PLAN 54i-2d-mixed, 54i-2d-batch: the desk's real useRemote in Chromium, handed patches as a",
@@ -11277,6 +11334,19 @@
         "larger drop across the water; the drops keep one strength within 2%. Every colour's total is",
         "kept, in the dye the plate draws and in the oil's share of it. About 3 min on SwiftShader here",
         "beside other checks, so 3 x 1.65 = 5 minutes."
+      ]
+    },
+    {
+      "name": "Oil mixed evenly through water does not turn into a dotted grid",
+      "shard": "lab",
+      "run": "npm run oilgrid",
+      "minutes": 3,
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-16cv (scripts/oilgrid.mjs): a fine dotted grid in pale patches of oil was the oil's edge",
+        "step packing any difference between two cells as hard as a rim, so evenly mixed oil came to rest",
+        "with one cell of oil and one of water by turns: 73% of the cells of a square at 0.87 before, 0.9% after.",
+        "About two minutes on SwiftShader here alone."
       ]
     },
     {

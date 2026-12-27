@@ -181,9 +181,9 @@ export interface Opening {
   closeup: boolean;
   /**
    * Fine Edges up in a closeup the look opens on (PLAN 47a-3, `sharpRead`):
-   * the fine dye's edge maps and its wider means, three kernels more, asked
-   * for in the first steps. No look ships so today; one that wears the dial
-   * (47a-3d) would otherwise compile them on the frame.
+   * the fine dye's edge maps, its healing and its wider means, asked
+   * for in the first steps. Macro Bead ships so (47a-3d) and would otherwise
+   * compile them on the frame.
    */
   closeupEdges: boolean;
   /**
@@ -250,6 +250,17 @@ export interface Opening {
   walls: boolean;
   /** Trapped-air bubbles on the plate at the start, which alone splat the air's field (air.ts, 53-12d-4b). */
   bubbles: boolean;
+  /**
+   * Oil beads on the plate at the start, and which of the two masks draws them
+   * (gpu/beadMask.ts): the rings take one kernel, the drops three others. The
+   * plate asked for the rings on every opening and left the drops' three for
+   * later, which was right while Drops was 0 in nearly every look. Since
+   * 2026-12-26 (38h-16bq) beads are dyed drops by default, so every look with
+   * beads asked for a kernel it never ran and built the three it did run on
+   * its first frames: `npm run startup` read them there in all 32 looks.
+   */
+  beadRings: boolean;
+  beadDrops: boolean;
   /** The oil's lift up a rocked plate (PLAN 27f-5): a thin gap, Plate Rock above zero and oil that pulls. */
   oilLift: boolean;
 }
@@ -337,6 +348,8 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
     oilBodies: oilPull && on(s.oilBodies),
     walls: on(s.glassGrooves) || on(s.waterGlass),
     bubbles: on(s.bubbles),
+    beadRings: on(s.beads) && !on(s.beadDrops),
+    beadDrops: on(s.beads) && on(s.beadDrops),
     oilLift: oilPull && thin && on(s.plateRock ?? DEFAULT_SETTINGS.plateRock),
   };
 }

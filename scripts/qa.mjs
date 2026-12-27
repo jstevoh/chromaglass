@@ -28,6 +28,7 @@ import { chromium } from 'playwright';
 import { launchChromium, port } from './chromium.mjs';
 import { installFrameReader, isGpuEngine, lastFrameRead } from './frame.mjs';
 import { clickAt, modeSwitchX, legibility, coveredControls, statusDots, COVER_WIDTHS } from './layoutProbe.mjs';
+import { testIdCountsOn } from './testIds.mjs';
 import { chooseSourceOn, presetChecks, patchBayChecks, pinToRides, unpinRides, ridesShown } from './qaDesk.mjs';
 import { spawn } from 'node:child_process';
 
@@ -341,15 +342,7 @@ const viaPalette = async (query) => {
 
 const chooseSource = (id) => chooseSourceOn(page, clickOn, settle, id);
 
-/** Every `data-testid` in the document now, with how many elements carry it. */
-const testIdCounts = () => page.evaluate(() => {
-  const seen = {};
-  for (const el of document.querySelectorAll('[data-testid]')) {
-    const id = el.getAttribute('data-testid');
-    seen[id] = (seen[id] ?? 0) + 1;
-  }
-  return seen;
-});
+const testIdCounts = () => testIdCountsOn(page);
 /** Ids seen more than once across everything opened so far. */
 const duplicated = {};
 const noteDuplicates = async () => {
@@ -766,11 +759,11 @@ try {
     await at(1);
     await page.evaluate((s) => window.chromaglassSettings?.(s), wasMoving);
 
-    // The readout follows the zoom, not the old flag.
-    await page.evaluate(() => window.chromaglassSettings?.({ macroZoom: 5 }));
+    // The readout follows the zoom, not the old flag. 1.5 is inside Regular, which stops at 2 (58-1).
+    await page.evaluate(() => window.chromaglassSettings?.({ macroZoom: 1.5 }));
     await settle(600);
     const readout = await page.evaluate(() => document.querySelector('[data-testid="macro-zoom-value"]')?.textContent ?? null);
-    check('and the frame says how far in it is', readout === '5.0×', `readout ${readout}`);
+    check('and the frame says how far in it is', readout === '1.5×', `readout ${readout}`);
 
     // The camera is the person's: held, it stays where it is aimed, for as
     // long as it is held. It used to cut to a new subject every few seconds

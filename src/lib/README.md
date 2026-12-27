@@ -96,6 +96,7 @@ songMapLead: a first listen's map moved to the song's seconds (`songSecAt`, `shi
 songRef: song match.
 songScore: timeline (`scoreStages`, `ScoreStage` for a sequence's stages against the sections, PLAN 28h-4).
 songShape: builds, drops.
+rockStyles: how the hand that rocks the dish follows the song, its three styles and its height by the passage (`dropSwell`, how wide it goes on rocking after a drop, by `SWELL_BARS` and `SWELL_GONE`; `throwRound`, where a drop throws a sway or a swirl, 57-30p). The hand itself is plateRock's (`hearRock(…, frameMoves)`: a look whose whole picture slides is thrown once and let go).
 songSilence: what the room's sound says of a named song (`songHearing`: waiting, starts, playing, over; `SILENCE_END_MS`; PLAN 54r-6k, `npm run songwait`).
 songTrack: render's ear.
 soundLevels: levels.

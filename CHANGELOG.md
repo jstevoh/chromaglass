@@ -76,7 +76,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added — Fine Edges: a dye's edge drawn thin in the close-up (PLAN 47a-3)
 
-- **Fine Edges** (Settings → Look → Macro Closeup beside Fine Detail, the phone's Look controls, MIDI, the desks): the grid holds every dye edge soft, which up close is a rim tens of pixels wide. With Fine Edges up the close-up's fine dye starts each of its lives with the edge put back on the middle of that rim, then carries it with the flow. To half it touches only what is plainly an edge, so threads and bands come out crisp; past half it takes a soft rim as the edge of a body, so poured colours get clear outlines. 0, the default, is every look as it was, and no look wears it yet. It needs Fine Detail.
+- **Fine Edges** (Settings → Look → Macro Closeup beside Fine Detail, the phone's Look controls, MIDI, the desks): the grid holds every dye edge soft, which up close is a rim tens of pixels wide. With Fine Edges up the close-up's fine dye starts each of its lives with the edge put back on the middle of that rim, then carries it with the flow. The dial is how far each soft rim is drawn in: about half as wide at a half, a clear outline at full. 0, the default, is the look as it was; **Macro Bead** wears it at full (47a-3d). It needs Fine Detail.
 
 ### Added — Pour Sweep, and Macro Bead opens full again (PLAN 59-20f)
 
