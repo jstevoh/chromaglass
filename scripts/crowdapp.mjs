@@ -26,7 +26,8 @@
  */
 import { execSync } from 'node:child_process';
 import { launchChromium, port } from './chromium.mjs';
-import { bodies } from './crowdbodies.mjs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { bodies, rims } from './crowdbodies.mjs';
 import { engineQuery } from './frame.mjs';
 import { AUTOPLAY, withBand } from './recorder.mjs';
 import { resolveChromium, startPreviewServer } from './stutter.mjs';
@@ -35,6 +36,16 @@ const args = process.argv.slice(2);
 const flag = (k) => args.find((a) => a.startsWith(`--${k}=`))?.split('=')[1];
 const ONE = flag('arm');
 const AT = (flag('at') ?? '0,60').split(',').map(Number);
+/*
+ * A probe (one arm asked for by name) may also ask for another grid
+ * (`--sim=512`, or `--sim=app` for the one the app picks), another oil
+ * (`--oil=0.5663`, the Oil Thickness dial) and a folder for what it saw
+ * (`--out=`: the oil's field as a grey picture and the page as drawn, at each
+ * time). It also says how round the drops' rims are (PLAN 38h-16dq). The
+ * check itself takes none of these: it is 384² and the look's own oil.
+ */
+const SIM = ONE ? flag('sim') ?? '384' : '384', OIL = ONE && flag('oil') ? Number(flag('oil')) : null, OUT = ONE ? flag('out') : null;
+if (OUT) mkdirSync(OUT, { recursive: true });
 
 /*
  * The bars. At 60 s the shipped look read 129 of 140 drops (92%) with the
@@ -67,7 +78,7 @@ const browser = await launchChromium(chromium, { args: [AUTOPLAY] });
 
 /** One arm played: the bodies on the plate at every time asked, and what the band played by the last. */
 async function play(label) {
-  const { set, paddles } = ARMS[label];
+  const { set: dish, paddles } = ARMS[label], set = OIL == null ? dish : { ...dish, oilThickness: OIL };
   const page = await browser.newPage({ viewport: { width: 1536, height: 960 } });
   try {
     await withBand(page);
@@ -88,7 +99,7 @@ async function play(label) {
         window.chromaglassSettings({ ...set, sceneMappings: [...cords, ...paddles] });
       }, 5);
     }, { set, paddles, mids: MIDS });
-    await page.goto(`http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=classic&seed=7&sim=384${engineQuery()}`, { waitUntil: 'load' });
+    await page.goto(`http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=classic&seed=7${SIM === 'app' ? '' : `&sim=${SIM}`}${engineQuery()}`, { waitUntil: 'load' });
     await page.waitForFunction(() => { const f = window.chromaglassDebug?.()?.fluids?.[0]; return !!(f?.gpu && f.lastStep); }, null, { timeout: 90_000, polling: 100 });
     const t0 = Date.now(), read = [];
     for (const at of AT) {
@@ -103,10 +114,17 @@ async function play(label) {
       const b = bodies(got.oil, got.n, (v) => v >= 0.5);
       read.push(b);
       console.log(`${label} t=${at}s ${got.n}², Plate Shape ${got.curve}: ${b.text}`);
+      if (ONE) console.log(`${label} t=${at}s ${rims(got.oil, got.n, (v) => v >= 0.5, { least: Number(flag('least')) || 8 }).text}`);
+      if (OUT) {
+        const name = `${OUT}/${label}-${String(at).padStart(3, '0')}`, grey = Buffer.alloc(got.n * got.n);
+        for (let i = 0; i < grey.length; i++) grey[i] = Math.round(255 * Math.min(1, Math.max(0, got.oil[i])));
+        writeFileSync(`${name}.pgm`, Buffer.concat([Buffer.from(`P5 ${got.n} ${got.n} 255\n`), grey]));
+        await page.screenshot({ path: `${name}.jpg`, quality: 85 });
+      }
     }
     const end = await page.evaluate(() => {
       const s = window.chromaglassSettings();
-      return { band: window.__band?.() ?? null, dish: { plateCurve: s.plateCurve, centerGravity: s.centerGravity, kickBloom: s.kickBloom, glassRoll: s.glassRoll }, paddles: s.sceneMappings.filter((m) => m.setting === 'areaStir').length,
+      return { band: window.__band?.() ?? null, dish: { plateCurve: s.plateCurve, centerGravity: s.centerGravity, kickBloom: s.kickBloom, glassRoll: s.glassRoll, oilThickness: s.oilThickness }, paddles: s.sceneMappings.filter((m) => m.setting === 'areaStir').length,
         presses: s.sceneMappings.filter((m) => m.setting === 'areaPress' || m.setting === 'platePressure').length, roll: s.glassRoll, mids: s.sceneMappings.find((m) => m.setting === 'turbulenceScale')?.depth };
     });
     // The arm really was this arm: its dish on the solver's step is printed above, its dials and cords are held here.
