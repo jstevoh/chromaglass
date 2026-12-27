@@ -4560,6 +4560,21 @@
       ]
     },
     {
+      "name": "Night is a gel and a grey glass over the lens",
+      "shard": "lab50",
+      "run": "npm run nightlamp",
+      "minutes": 3,
+      "timeout": 10,
+      "why": [
+        "PLAN 62-3 (lib/nightLamp.ts, finishLight in gpu/wgsl/plate/finish.ts), any look in a dark",
+        "room. White is left a third of its light at 1 and a ninth at 2, and the lamp goes to a",
+        "flame's 2200 K and an ember's 1650 K by Planck's law; every shipped look keeps it on and",
+        "neither the sound nor Evolve reaches it. Then the real shaders: off is the plate to the",
+        "byte without a word of it, and on is the law at every shade by six ways of drawing, the",
+        "logo with it. Glow Ink's and Embers' own light is left as it is."
+      ]
+    },
+    {
       "name": "Dyes glow under the black light as measured dyes do",
       "shard": "lab37",
       "run": "npm run uvlamp",

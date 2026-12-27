@@ -35,6 +35,7 @@ import { makeRng, restartStreams, setShowSeed } from '../src/lib/rng';
 import { stageClocks, turnClocks } from '../src/lib/stageClocks';
 import { makeFireHeat, walkFire } from '../src/engine/frame/firelight';
 import { layFire, windOnFire } from '../src/lib/fireLamp';
+import { nightGain } from '../src/lib/nightLamp';
 import { MacroCamera } from '../src/lib/macroCamera';
 import { CELL_TRAVEL } from '../src/lib/detailFlow';
 import { BeadField, beadPopulation } from '../src/lib/beads';
@@ -818,6 +819,7 @@ const lookStillsApi = {
         });
         post.finish(enc, target.createView(), {
           dimmer: picSettings.dimmer ?? 1,
+          nightLamp: nightGain(picSettings),
           markOn: 0,
           markRect: [0.5, 0.5, 0.5, 0.5],
           markGrade: [1, 1, 1, 0],
