@@ -176,21 +176,30 @@ const DeskControl = memo(function DeskControl({
  * the panel's: Rides are faders, these are knobs, whatever each is learned
  * to. `npm run panelkinds` renders every panel and fails one that draws both.
  */
-function ControlGrid({ keys, p, prefix }: { keys: (keyof VisualizerSettings)[]; p: DeskProps; prefix: string }) {
+function ControlGrid({ keys, p, prefix, seven }: { keys: (keyof VisualizerSettings)[]; p: DeskProps; prefix: string; seven?: boolean }) {
   const specs = keys.map(k => RANGE.get(String(k))).filter((s): s is DeskSpec => !!s);
   if (specs.length === 0) return null;
   /*
     Three to a row when narrow (under 280 px inside, e.g. a side column),
     four in a 352 px knobs panel (`326 px` inside, ~78 px per knob so long
     single-word names like Iridescence, Evaporation and Birefringence fit
-    without breaking mid-word), and six when 370 px wide inside (Macro at
-    400 px, PLAN 35c-6b, keeping its eleven dials in two rows so every dial
-    fits without scrolling, `npm run deskreach`'s macro). A container query
-    follows the panel's own width wherever it is docked (PLAN 55-13).
+    without breaking mid-word), and six when 370 px wide inside. A container
+    query follows the panel's own width wherever it is docked (PLAN 55-13).
+
+    Macro takes seven there. The deck is two rows of knobs tall, and one
+    click on Macro's name must show every one of its dials (PLAN 35c-6b,
+    `npm run deskreach`'s macro); six to a row held twelve, so Fine Edges,
+    the thirteenth (47a-3), fell to a third row under "All of Macro
+    Closeup". It is seven for Macro alone because a cell is then 50 px:
+    room for the longest word in Macro's names (Length, Across), and not for
+    Iridescence or Birefringence on the other panels. The panel is not made
+    wider instead because 400 px is the most a deck panel may be (`npm run
+    desklayout`). Fourteen dials fit; a fifteenth needs another answer.
   */
+  const wide = seven ? '@min-[370px]:grid-cols-7' : '@min-[370px]:grid-cols-6';
   return (
     <div className="@container">
-      <div className="grid grid-cols-3 justify-items-center gap-x-1 gap-y-1 pt-0.5 @min-[280px]:grid-cols-4 @min-[370px]:grid-cols-6">
+      <div className={`grid grid-cols-3 justify-items-center gap-x-1 gap-y-1 pt-0.5 @min-[280px]:grid-cols-4 ${wide}`}>
         {specs.map(s => {
           const isZoom = s.key === 'macroZoom';
           const scale = isZoom ? plateScaleOf(p.settings) : undefined;
@@ -1153,7 +1162,7 @@ const KnobsBody = memo(function KnobsBody({ id, p }: { id: string; p: DeskProps 
             />
           </label>
         )}
-        <ControlGrid keys={keys.filter(k => !elsewhere.has(String(k)))} p={p} prefix="knob" />
+        <ControlGrid keys={keys.filter(k => !elsewhere.has(String(k)))} p={p} prefix="knob" seven={id === 'macro'} />
         {oilGroundNote && (
           <p className="mt-2 text-[11px] leading-snug text-dim" data-testid="desk-clear-film-ground-note">
             {oilGroundNote}
