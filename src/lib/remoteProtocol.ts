@@ -14,6 +14,7 @@
  */
 
 import type { VisualizerSettings } from '../types';
+import type { PlateMotion } from './liquidMotion';
 import type { CastMessage } from './castProtocol';
 import type { LiveSetup } from './liveShow';
 import type { NdiNow } from './ndiOut';
@@ -631,6 +632,8 @@ export type RemoteMessage =
       bands?: number[];
       /** The beat clock's tempo, 0 before it has one. */
       bpm?: number;
+      /** How the liquid moves, in `docs/link.md`'s units, sent while somebody listens (PLAN 61a-4). */
+      motion?: PlateMotion | null;
     }
   /**
    * A TV at home (PLAN 12-tv, lib/tvFeed.ts). Relay → display: a TV joined,

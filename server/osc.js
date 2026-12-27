@@ -355,6 +355,7 @@ export const oscToMessage = ({ address, args = [] }, inMap = null) => {
 //   /chromaglass/out/sound/<name>             0..1, level kick bass snare hats note: the ear's fast readings
 //   /chromaglass/out/band/<n>                 0..1, the ear's bands low to high, n from 1
 //   /chromaglass/out/bpm                      the beat clock's tempo, bpm (0 before it has one)
+//   /chromaglass/out/motion/speed|turning|drift-x|drift-y   how the liquid moves (docs/link.md), sent while present
 //   /chromaglass/out/beat                     1 on each beat the plate presses on, 0 the next feed: a button press and release
 
 const pad4 = (n) => (n + 4) & ~3;   // a string's bytes plus its NUL, to a multiple of four
@@ -458,5 +459,15 @@ export function feedMessages(feed) {
   if (Array.isArray(feed?.bands)) feed.bands.slice(0, 32).forEach((v, i) => out.push([`/chromaglass/out/band/${i + 1}`, [unit(v)]]));
   const bpm = typeof feed?.bpm === 'number' && Number.isFinite(feed.bpm) ? Math.max(0, Math.min(400, feed.bpm)) : 0;
   out.push(['/chromaglass/out/bpm', [bpm]]);
+  const motion = feed?.motion && typeof feed.motion === 'object' ? feed.motion : null;
+  if (motion) {
+    const finiteOr0 = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+    out.push(
+      ['/chromaglass/out/motion/speed', [finiteOr0(motion.speed)]],
+      ['/chromaglass/out/motion/turning', [finiteOr0(motion.turning)]],
+      ['/chromaglass/out/motion/drift-x', [finiteOr0(motion.driftX)]],
+      ['/chromaglass/out/motion/drift-y', [finiteOr0(motion.driftY)]],
+    );
+  }
   return out;
 }
