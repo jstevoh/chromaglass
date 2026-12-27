@@ -1,8 +1,8 @@
 # tv-ear: the Android side compiles, and links to the pretend TV
 Need: owner
-Item: tv-ear
+Item: 12-tv-2
 Run: npm run build && npx cap sync android && ./android/gradlew -p android assembleDebug
-Waits: Android TvNearPlugin.java compilation and pretend-TV link check (no Android SDK on the development Mac)
+Waits: tv-ear (no plan item id yet; filed under 12-tv-2) Android TvNearPlugin.java compilation and pretend-TV link check (no Android SDK on the development Mac)
 Added: 2026-12-27
 
 The Android plugin (`android/app/src/main/java/app/chromaglass/TvNearPlugin.java`)

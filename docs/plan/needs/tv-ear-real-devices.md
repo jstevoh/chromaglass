@@ -1,8 +1,8 @@
 # tv-ear: real iPhone and Android phones against a real TV on real Wi-Fi
 Need: owner
-Item: tv-ear
+Item: 12-tv-2
 Run: open More → Listen for a TV on a real iPhone and a real Android phone on the same Wi-Fi as a TV running ChromaGlass
-Waits: real-device TV ear measurements and Apple's first-run local network prompt check
+Waits: tv-ear (no plan item id yet; filed under 12-tv-2) real-device TV ear measurements and Apple's first-run local network prompt check
 Added: 2026-12-27
 
 The simulator and Node socket proofs run on loopback (`127.0.0.1`) with the
