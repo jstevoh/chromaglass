@@ -26,7 +26,6 @@ import { SoundPanel } from './components/SoundPanel';
 import { SaveLookSheet } from './components/desk/SaveLookSheet';
 import { AddToSetSheet } from './components/desk/AddToSetSheet';
 import { MadeExportHost } from './components/MadeFields';
-import { applyMadeToMany } from './lib/madeExport';
 import { targetLook, LaterWrites, RIG_KEYS, lookOf } from './lib/lookFade';
 import { SettingRide } from './lib/ride';
 import { Play, Pause, X, Microscope, Projector, Film } from 'lucide-react';
@@ -1870,7 +1869,7 @@ export default function App() {
       onRun={songRuntime.start}
       onStop={songRuntime.stop}
       onOpenSequences={() => { setShowSongs(false); setShowSequencer(true); }}
-      exportShows={(draft) => { const used = savedLooksUsed(songShows); return showsFile(applyMadeToMany(songShows, draft), userPresets.presets.filter(p => used.has(p.id))); }}
+      exportShows={(list = songShows) => { const used = savedLooksUsed(list); return showsFile(list, userPresets.presets.filter(p => used.has(p.id))); }}
       onImportLooks={(looks) => looks.forEach(userPresets.upsert)}
       embed={embed}
       onClose={() => setShowSongs(false)}

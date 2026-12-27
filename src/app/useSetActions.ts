@@ -3,8 +3,8 @@ import { type SetItemKind, setItemId, readSetListFile, withSavedSet, loadSavedSe
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import type { SetAction, SetItemAction } from '../components/desk/deskProps';
 import { downloadText, parseSequenceFile, sequenceFileName, serializeSequence, type UserPreset } from '../lib/userPresets';
-import { askMadeExport } from '../lib/madeExport';
-import { madeFromInput, madeHasVisible, withMade, type Made } from '../lib/strangerFile';
+import { askItemMadeExport } from '../lib/makerMemory';
+import { madeHasVisible, withMade, type Made } from '../lib/strangerFile';
 import { backUpShow, pickBackup } from '../lib/showKit';
 import { APP_VERSION } from '../lib/appVersion';
 import { PRESETS } from '../presets';
@@ -102,14 +102,13 @@ export function useSetActions({
       const list = setListRef.current;
       const presets = userPresetsRef.current;
       const sequences = sequencerRef.current?.sequences ?? [];
-      askMadeExport({
+      askItemMadeExport({
         title: 'Export set list',
-        initial: list.made,
-        onExport: (draft) => {
-          const next = withMade(list, madeFromInput(draft, list.made));
-          downloadText(`${next.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'set'}${SETLIST_FILE_EXT}`,
-            writeSetListFile(next, presets, sequences));
-        },
+        item: list,
+        name: list.name,
+        write: (next) => writeSetListFile(next, presets, sequences),
+        download: (next, text) => downloadText(`${next.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'set'}${SETLIST_FILE_EXT}`, text),
+        keep: (next) => changeSet(prev => withMade(prev, next.made)),
       });
     }
     // A whole backup needs no box: the file arrives. One short of its songs, or none at all, does (54n-2h).
@@ -141,13 +140,14 @@ export function useSetActions({
 
   const exportSequence = (seq: ShowSequence) => {
     const used = userPresetsRef.current.filter(p => seq.stages.some(st => st.presetId === p.id));
-    askMadeExport({
+    askItemMadeExport({
       title: 'Export sequence',
-      initial: seq.made,
-      onExport: (draft) => {
-        const next = withMade(seq, madeFromInput(draft, seq.made));
-        downloadText(sequenceFileName(next), serializeSequence(next, used));
-      },
+      item: seq,
+      name: seq.name,
+      nobody: !!seq.builtIn,
+      write: (next) => serializeSequence(next, used),
+      download: (next, text) => downloadText(sequenceFileName(next), text),
+      keep: seq.builtIn ? undefined : (next) => sequencer.upsertSequence(next),
     });
   };
 
