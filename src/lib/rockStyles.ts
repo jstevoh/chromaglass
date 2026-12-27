@@ -93,12 +93,15 @@ export function rockSize(section: SongShapeState['section'], intensity: number, 
 }
 
 /*
-  A drop is heard a fifth of a beat after it lands where the kick had gone,
-  and up to a beat and a third after where the build kept its kick (`npm run
-  rockbeat` prints both). Within DROP_NOW of a beat the hand throws at once,
-  carrying on from the stroke that beat began; later it waits for the next
-  one, because a throw that lands between beats reads as a mistake. A drop
-  nobody could answer in DROP_WAIT beats (the music stopped) is let go by.
+  A drop is heard a beat and a quarter after it lands where the kick had gone,
+  and two and a quarter where the build kept it (`npm run rockbeat` prints
+  both): `SongShape` waits until the low end has stayed for half
+  a second, so that a fill is not taken for one. The drop's own kick has had
+  its lean by then, and the throw is the next beat's. Within DROP_NOW of a beat
+  the hand throws at once, carrying on from the stroke that beat began; later
+  it waits for the next one, because a throw that lands between beats reads as
+  a mistake. A drop nobody could answer in DROP_WAIT beats (the music stopped)
+  is let go by.
 */
 const DROP_NOW = 0.35;
 const DROP_WAIT = 3;
