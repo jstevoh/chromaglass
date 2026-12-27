@@ -138,6 +138,17 @@ export const SquishSection = ({ c }: { c: SectionCtx }) => {
             settingKey="shearThinning"
           />
         )}
+        {/* The wind over the liquid in two speeds, each its own dial so each can follow its own part of the sound. */}
+        {(settings.thinGap ?? 1) > 0.5 && (
+          <>
+            <Slider label="Wind" value={settings.wind ?? 0} min={0} max={1} step={0.05} onChange={(v: number) => onUpdate({ wind: v })}
+              settingKey="wind"
+            />
+            <Slider label="Wind Flutter" value={settings.windFlutter ?? 0} min={0} max={1} step={0.05} onChange={(v: number) => onUpdate({ windFlutter: v })}
+              settingKey="windFlutter"
+            />
+          </>
+        )}
         {/* The liquid under the cover and the glass on it (PLAN 38r-5): the gap is what they make. */}
         <Slider
           label="Liquid"
