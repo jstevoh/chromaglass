@@ -35,6 +35,10 @@ against 0.94 and 2.43 for the look as it was and 1.96 to 8.02 and 1.51 to 2.43
 at real shows. The snare now leans a palm on the glass, further round the dish
 each time, and the mids stir at their full depth.
 
+A palm on a drum with a roam had never been in a built-in look, and it slid
+across the glass while it was down: `kickpalm` read all of a stroke in one
+frame. It now stays where it lands until it lifts, as a hand does.
+
 ## Found
 - **38h-16cp** (M, open): a real drop does not slide on a gentle slope at all.
   Its contact line sticks until the push passes the difference between its
