@@ -276,7 +276,7 @@ instructions by hand:
   space, runs each one, restores the tree and pastes the results under `Controls:`. A
   check is not changed without this.
 - **prepush-reviewer**: reads its own diff against the list in that file and runs
-  `npm run lint` plus whatever the "Which checks for which files" table (`docs/checks-map.md`) asks
+  `npm run lint` plus whatever the "Which checks for which files" table (`docs/checks-map*.md`) asks
   for.
 - **steward, ship**: followed step by step. Merging is under "Ready, review, merge"
   below: a PR that owes no review before merge is merged by Antigravity as soon as CI
