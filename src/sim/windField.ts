@@ -60,7 +60,7 @@ export const GUST_STRESS = 0.2;
 export const FLUTTER_STRESS = 0.3;
 /** How fast each pattern goes by, plate widths a second. */
 export const GUST_SPEED = 0.16;
-export const FLUTTER_SPEED = 0.42;
+export const FLUTTER_SPEED = 0.62;
 /** The share of critical damping: boughs and stems in air ring a little. */
 const DAMP_SLOW = 0.22, DAMP_QUICK = 0.12;
 /** The noise sheet's side, and how much of the plate it spans along and across the wind. */
