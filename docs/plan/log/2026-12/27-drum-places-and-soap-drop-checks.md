@@ -5,7 +5,8 @@ Two pieces of the music's variety can now be built without a Mac: `npm run drump
 `npm run soapdrop` (57-21) print what is missing today and fail nothing until it is built. No app code changes.
 
 **The drums in different places.** On a look with no areas, the kick's hand and the snare's both work the
-middle of the dish: on 15 of the 15 looks asked, two drums land 0.02 of the radius apart. The check plays each
+middle of the dish: of the 18 looks asked, two drums land within 0.01 of the radius of each other on 15, and
+0.23 to 0.48 apart on the three with an air stone on the hats (57-25). The check plays each
 drum's hand alone and asks for half the radius between any two, one place a drum hit after hit, in the
 picture whichever way the screen is held, and the same from a saved look.
 

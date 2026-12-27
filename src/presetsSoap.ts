@@ -134,6 +134,7 @@ export function finishSoapFilm(looks: Preset[]): void {
       ...m, ...(m.volume !== undefined ? { volume: m.volume * POUR_VOLUME } : {}), ...(m.size !== undefined ? { size: m.size * POUR_SIZE } : {}),
     }),
     { source: 'hits', feature: 'kickHit', setting: 'areaPour', depth: 0.6, mode: 'gate', threshold: 0.3, attack: 0.02, release: 0.3, wander: 1, layer: 1, size: 1, volume: BACK_VOLUME, masters: ['audioImpact', 'kickBloom'], role: 'bloom' },
+    { source: 'hits', feature: 'kickHit', setting: 'areaAir', depth: 0.5, mode: 'gate', threshold: 0.3, attack: 0, release: 0.1, layer: 1, masters: ['audioImpact'], role: 'air' },
     { source: 'shape', feature: 'lfo1', setting: 'cometSpeed', depth: 0.3, layer: 1 },
   ];
 }

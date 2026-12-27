@@ -59,6 +59,8 @@ const file = (seq) => JSON.stringify({ format: SEQUENCE_FORMAT, version: 1, sequ
 const FINE = { glow: 0.4, kaleidoscope: 4, pacing: 0.5, songFollow: 0.5 };
 const good = sequence('good', 'Slow tide', [stage(1, FINE), stage(2, { glow: 0.7 })]);
 const bad = sequence('bad', 'Low lamp', [stage(1, FINE), stage(2, { glow: 0.7, dimmer: 0.1, closestViewers: 2 })]);
+/** The same two asked for, in a sequence as long as a song's: its list is taller than the sheet, and what is said must not land under it. */
+const tall = sequence('tall', 'Whole song', Array.from({ length: 12 }, (_, i) => stage(i, i === 1 ? { glow: 0.7, dimmer: 0.1, closestViewers: 2 } : { glow: 0.5 })));
 /** A second file asking for another of the room's, so words written for the first two alone are not enough. */
 const other = sequence('other', 'Dark table', [stage(1, FINE), stage(2, { glow: 0.7, deskBrightness: 0.3 })]);
 const OTHER = [/desk ?brightness/i];
@@ -131,7 +133,7 @@ const load = async (size, files) => {
 const DESK = { viewport: { width: 1280, height: 800 } }, PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 let desk, phone;
 try {
-  const files = [['Slow tide', file(good)], ['Low lamp', file(bad)], ['Slow tide', file(good)], ['All of it', file(everything)], ['Dark table', file(other)]];
+  const files = [['Slow tide', file(good)], ['Low lamp', file(bad)], ['Slow tide', file(good)], ['All of it', file(everything)], ['Dark table', file(other)], ['Whole song', file(tall)]];
   [desk, phone] = await Promise.all([load(DESK, files), load(PHONE, files)]);
 } finally { await browser.close(); server.close(); }
 
@@ -163,6 +165,9 @@ owing('phone', 'and so it does on the phone (61b-7)', told(phone), quote(phone[1
   check('control: a set list says it of its own item', tells(item.warnings), item.warnings.join(' / '));
   owing('carried', 'and of a sequence it carries (61b-7)', tells(carried.warnings), carried.warnings.join(' / ') || 'nothing said', carried.sequences.length === 1 && !carried.warnings.length);
 }
+
+check('a sequence of twelve stages says it where it can be seen, not under its own list (61b-7b)', both.every((x) => x[5].kept?.stages.length === 12 && tells(x[5].said) && x[5].seen),
+  both.map((x, i) => `${['desk', 'phone'][i]}: ${!about(x[5].said).length ? 'nothing said' : x[5].seen ? 'in view' : 'said, below the edge of the sheet'}`).join('; '));
 
 // ── What a fix could break ──
 check('the words go when the next file has nothing to say', both.every((x) => x[2].kept && !about(x[2].said).length), both.map((x) => about(x[2].said).join(' / ').slice(0, 120) || 'gone').join('; '));

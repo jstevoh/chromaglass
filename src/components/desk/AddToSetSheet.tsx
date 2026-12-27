@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Button, Segmented, Sheet } from '../ui';
+import { MadeCredits, type MadeCreditEntry } from '../MadeFields';
 
 export interface SetSource {
   id: string;
@@ -31,13 +32,13 @@ export function AddToSetSheet({ looks, saved, sequences, count, onAdd, onImport,
   count: number;
   onAdd: (kind: 'look' | 'saved' | 'sequence', id: string) => void;
   /** Read a file: a whole set, or one item. Resolves to what it said, or throws why it could not. */
-  onImport: (file: File) => Promise<{ summary: string; warnings: string[] }>;
+  onImport: (file: File) => Promise<{ summary: string; warnings: string[]; credits?: MadeCreditEntry[] }>;
   onClose: () => void;
 }) {
   const [tab, setTab] = useState<Tab>('look');
   const [filter, setFilter] = useState('');
   const [added, setAdded] = useState<string | null>(null);
-  const [fileNote, setFileNote] = useState<{ ok: boolean; text: string; warnings: string[] } | null>(null);
+  const [fileNote, setFileNote] = useState<{ ok: boolean; text: string; warnings: string[]; credits: MadeCreditEntry[] } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const list = tab === 'look' ? looks : tab === 'saved' ? saved : tab === 'sequence' ? sequences : [];
@@ -53,9 +54,9 @@ export function AddToSetSheet({ looks, saved, sequences, count, onAdd, onImport,
   const readFile = async (file: File) => {
     try {
       const r = await onImport(file);
-      setFileNote({ ok: true, text: r.summary, warnings: r.warnings });
+      setFileNote({ ok: true, text: r.summary, warnings: r.warnings, credits: r.credits ?? [] });
     } catch (e) {
-      setFileNote({ ok: false, text: (e as Error).message, warnings: [] });
+      setFileNote({ ok: false, text: (e as Error).message, warnings: [], credits: [] });
     }
   };
 
@@ -123,6 +124,9 @@ export function AddToSetSheet({ looks, saved, sequences, count, onAdd, onImport,
                   <ul className="mt-1 list-disc pl-4 text-[12px] text-muted">
                     {fileNote.warnings.slice(0, 8).map((w, i) => <li key={i}>{w}</li>)}
                   </ul>
+                )}
+                {fileNote.credits.length > 0 && (
+                  <MadeCredits entries={fileNote.credits} className="mt-2" testId="add-to-set-file-credits" />
                 )}
               </div>
             )}

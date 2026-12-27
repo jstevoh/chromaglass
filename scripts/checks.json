@@ -208,21 +208,45 @@
     {
       "name": "What a maker is given, and whose name is on a shared file",
       "shard": "logic",
-      "run": "npm run kit -- --owed=stand-in,byline,made,lock,examples,page",
+      "run": "npm run kit -- --only=dials,byline,made,lock,page --owed=page",
       "why": [
         "PLAN 61a-1 (scripts/kit.mjs, docs/link.md): the kit an outside builder starts",
-        "from, held to the contract before it is built. Owed: the pretend ChromaGlass",
-        "(stand-in), the list of dials (dials), the made block and the lock in the",
-        "five kinds of shared file (byline, made, lock), the three examples and the",
-        "page to paste (examples, page). Held today: a shared file with no maker on",
-        "it opens and saves as the same file, byte for byte."
+        "from, held to the contract before it is built: the list of dials (dials), the",
+        "made block and the lock in the five kinds of shared file (byline, made, lock)",
+        "and the page to paste (page). Held today: the dials, the made block and the lock",
+        "(61b-3), and a shared file with no maker on it opens and saves as the same file,",
+        "byte for byte. Owed: the page (page). The two parts that",
+        "open a page in Chromium are the next entry, since this shard has no browser."
+      ]
+    },
+    {
+      "name": "The three starter add-ons, and trying one without the app",
+      "shard": "logic",
+      "run": "npm run addontry -- --owed=try,starters",
+      "why": [
+        "PLAN 61c-3 and 61c-4 (scripts/addontry.mjs, docs/addons.md), written before either:",
+        "kit/try.mjs makes the moves the app would for the same song, ends what the app would",
+        "end and refuses what it would refuse, from a copy of the kit alone; and what each of",
+        "the three starters does to the show when a note is held, a drum is hit, or nothing is",
+        "playing. Whoever builds one takes its id out of the list."
+      ]
+    },
+    {
+      "name": "The pretend ChromaGlass and the examples a maker builds from",
+      "shard": "browser4",
+      "run": "npm run kit -- --only=stand-in,examples --owed=examples",
+      "why": [
+        "PLAN 61a-7 (scripts/kitstand.mjs, scripts/kitexamples.mjs, docs/link.md): the",
+        "stand-in show answers a gadget in the contract's words, sends the song twenty",
+        "times a second, outlives a bad address and a board that resets at the door, and",
+        "draws its page in Chromium, on a phone too. Owed: the three examples (examples)."
       ]
     },
     {
       "name": "A gadget on the show's network hears and plays only what it was let",
       "shard": "logic",
       "pr": "own",
-      "run": "npm run devicelink -- --owed=feed",
+      "run": "npm run devicelink",
       "timeout": 5,
       "why": [
         "PLAN 61a-1 (scripts/devicelink.mjs, docs/link.md): one scripted gadget, phone",
@@ -306,6 +330,17 @@
         "drives in one 60 fps frame. Every built-in look's gated palm, played on its own",
         "drum: no frame may carry more than half of either, down or up, it is down in",
         "0.05 s, and a look saved before the fix opens with the slower stroke."
+      ]
+    },
+    {
+      "name": "Bubbles on the hats, few and small and gone when they stop",
+      "shard": "logic",
+      "run": "npm run airstone",
+      "why": [
+        "PLAN 57-25: every built-in look's Air stone cord on the real hands and the",
+        "real bubbles. One or two a hat, none in silence, on another drum or with",
+        "Sound Drive at nothing; from one place, one after another; still balls, so no",
+        "white disc, after a minute of sixteenths; and gone when the hats stop."
       ]
     },
     {
@@ -534,7 +569,7 @@
       "name": "The music's bubbles, the plate's spin and two presses are cords",
       "shard": "logic",
       "pr": "own",
-      "run": "npm run musichands -- --owed=air",
+      "run": "npm run musichands",
       "why": [
         "PLAN 38x-1, 38x-2, 38x-3 (scripts/musichands.mjs): three things the sound does to a plate that",
         "no cord carries, or that two cords cannot both do. The frame's own steps run in node on the real",
@@ -1601,13 +1636,38 @@
     {
       "name": "A bubble let go at the open rim has to get its liquid moving",
       "shard": "logic",
-      "run": "npm run rimvent -- --owed=start,water,dial,frames",
+      "run": "npm run rimvent",
       "why": [
         "PLAN 38h-16bc (scripts/rimvent.mjs). A bubble opened at the dish's edge emptied at its",
         "steady speed from the first step, as if the liquid that fills it weighed nothing. The",
         "speed has to climb as 1 - exp(-t / T), T = rho b^2 / 12 mu, in oil and in water, and",
-        "Bubble Wobble has to set how much of that weight is counted. Four lines are owed; the",
-        "dial at 0, and the liquid still arriving when the pocket is gone, are held."
+        "Bubble Wobble has to set how much of that weight is counted. A venting bubble that tears",
+        "in two, or joins another, has to leave the liquid outside running at the speed it had."
+      ]
+    },
+    {
+      "name": "A bubble goes by the gap where it is",
+      "shard": "logic",
+      "run": "npm run bubblegap -- --owed=volume,climb",
+      "why": [
+        "PLAN 38h-20c (scripts/bubblegap.mjs). The curved dish is 3 mm deep in the middle and 1 mm at",
+        "the rim, and a bubble carried between them kept its radius: it held 1.56 times its air on the",
+        "way in and 0.64 on the way out, and with the plate tipped it climbed at the rim as fast as in",
+        "the middle. Its air has to be kept and its climb has to follow the gap squared. Two lines are",
+        "owed; a ball narrower than the gap keeps its radius, and that is held."
+      ]
+    },
+    {
+      "name": "Bubbles against bubbles: a stretched one is as long as it is drawn",
+      "shard": "logic",
+      "run": "npm run bubblecrowd -- --owed=shape,deep",
+      "why": [
+        "PLAN 38h-16ba, 38h-22b (scripts/bubblecrowd.mjs). A stretched bubble is drawn as an ellipse and",
+        "touched its neighbors as a circle: overlapped at its end by a cell it did nothing, and a cell",
+        "clear of its waist it pushed and joined. And with Bubble Raft at 1, one to four pairs of 128",
+        "press into each other. Two lines are owed; round bubbles pushing and joining is held, and so is",
+        "the top of the dial's pull, so the raft cannot be fixed by pulling less.",
+        "About 10 s."
       ]
     },
     {
@@ -1896,7 +1956,7 @@
     {
       "name": "The shared files, written down",
       "shard": "logic",
-      "run": "npm run filecheck -- --owed=schema,page,checker,examples",
+      "run": "npm run filecheck -- --owed=examples",
       "why": [
         "PLAN 61b-2 and 61b-4 (scripts/filecheck.mjs): the five files people share, for a maker",
         "with no app to look in. A schema an editor reads (schema), a page a person reads (page),",
@@ -5937,6 +5997,18 @@
       ]
     },
     {
+      "name": "The add-on panel: one file, its dials, and every one off at the start",
+      "shard": "browser2",
+      "run": "npm run addonpanel -- --owed=file,desk,phone,midi,opening,set",
+      "why": [
+        "PLAN 61c-2 (scripts/addonpanel.mjs, docs/addons.md), written before the panel: the",
+        "file and what is refused in plain words, the panel on the desk and on the phone, a",
+        "dial on a knob, a show that opens with every one off, and a set list that turns on",
+        "the ones it was given. Whoever builds a part takes its id out of the list. While all",
+        "are owed it opens no browser; built, it is about 75 s."
+      ]
+    },
+    {
       "name": "The press kit and store listings are what they say",
       "shard": "browser2",
       "run": "npm run presskit",
@@ -6024,7 +6096,7 @@
     {
       "name": "A shared sequence says which settings it left out",
       "shard": "browser2",
-      "run": "node scripts/sequencetold.mjs --owed=desk,phone,carried",
+      "run": "node scripts/sequencetold.mjs",
       "timeout": 5,
       "why": [
         "PLAN 61b-7 (scripts/sequencetold.mjs): a sequence file whose stage asks for the dimmer or",
@@ -6038,14 +6110,15 @@
     {
       "name": "With no show to answer, the phone remote's controls switch off",
       "shard": "browser2",
-      "run": "node_modules/.bin/esbuild scripts/offlineremote.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --outfile=node_modules/.cache/offlineremote.mjs && node node_modules/.cache/offlineremote.mjs --owed=looks,mixer,hold,score",
+      "run": "node_modules/.bin/esbuild scripts/offlineremote.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --outfile=node_modules/.cache/offlineremote.mjs && node node_modules/.cache/offlineremote.mjs",
       "timeout": 5,
       "why": [
         "PLAN 54r-6h, 54r-6i (scripts/offlineremote.mjs): a display and three phone pages through the",
         "show server. The display closes: Offline is said, Draw loses its picture, and every control",
-        "that would change the show has to be off. Build a look and its neighbours, the mixer, Logo",
-        "hold and the song score still take a finger. Held throughout: they are there with a show up,",
-        "they come back with it, and one of two displays closing changes nothing. No GPU, 10 s."
+        "that would change the show has to be off, Build a look and its neighbours, the mixer, Logo",
+        "hold and the song score with its automation lanes among them. The dish and the camera tiller",
+        "are pressed for real, and nothing may leave the phone. Held throughout: they are there with a",
+        "show up, they come back with it, and one of two displays closing changes nothing. No GPU, 15 s."
       ]
     },
     {
@@ -6552,6 +6625,21 @@
         "bar, the track panel and the phone's Sound sheet each saying which",
         "song is followed and how sure, the track panel's section the band's.",
         "The ear and the DOM, not the plate, so no GPU; on the same dist/."
+      ]
+    },
+    {
+      "name": "A song named before the band waits for it",
+      "shard": "browser4",
+      "run": "npm run songwait",
+      "why": [
+        "A song named by hand in a silent room was dropped half a second later,",
+        "with its score and lanes (PLAN.md 54r-6k): five seconds of silence end",
+        "a song, and the silence before the name was counted. The rule over six",
+        "nights beside the two it could be mistaken for, then the show's page",
+        "with its band switched off: the song waits, begins at the first sound",
+        "with its show and its sequence, learns its map from there, and the next",
+        "song can be named while that map is being made. The ear",
+        "and the DOM, not the plate, so no GPU; about a minute and a half."
       ]
     },
     {
@@ -7517,7 +7605,7 @@
     {
       "name": "A drop in Drops mode is as round as its size",
       "shard": "plate",
-      "run": "node scripts/dropslist.mjs --owed=band,round,cake",
+      "run": "node scripts/dropslist.mjs",
       "timeout": 10,
       "why": [
         "PLAN 38r-2c: the same oil drop read from the list (Drops at 0) and from the 512 picture",
@@ -10438,6 +10526,33 @@
         "dish (bar 0.03, 0.05 in the close-up). Two Projectors is right already and is",
         "held, and so is the bubble's own dark ring. The two red lines are owed.",
         "About 37 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "The close-up's bubble is solid, and its thin dark line is there at any size of pixel",
+      "shard": "lab53",
+      "run": "npm run bubblecamera -- --owed=solid,line",
+      "minutes": 1,
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-18h, 38h-18i (scripts/bubblecamera.mjs). In the close-up a bubble was laid over the",
+        "plate at the Bubbles dial's strength, so the plate showed through it, and where a pixel is wider",
+        "than its dark line the line was mostly stepped over. One bubble has to be the same picture at",
+        "every setting of the dial, with its line black, and one pixel the mean of the sixteen it is. Two",
+        "lines are owed; the projector's bubble is right already and is held. About 60 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "Bubble Glow opens the lens for a drop of oil too",
+      "shard": "lab53",
+      "run": "npm run dropglow -- --owed=wide",
+      "minutes": 1,
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-16au (scripts/dropglow.mjs). Bubble Glow opens the lens a bubble is seen through and",
+        "left the drop beside it with the real one's black edge: 0.71 of the radius lets light by at every",
+        "setting, where a ray traced through the same lens gives 0.73, 0.73, 0.82, 0.96 and 1.00. The line is",
+        "owed; the drop at 0 and at the dial's middle is held. About 16 s on SwiftShader."
       ]
     },
     {

@@ -46,8 +46,10 @@
 // kick pour and an LFO sweep with `layer: 1`, src/presetsBass.ts). The count
 // here is the look's own cord count, so it follows the look to 18; what the
 // line asks is unchanged: every cord the show plays is a row with its sliders.
-const LOOKS = [['bass-drop', 'Bass Drop', 18], ['classic', 'Classic', 8]];
-const HANDS = new Set(['areaHeat', 'areaStir', 'areaPour', 'areaHue', 'areaPress', 'areaBlow']);
+// 19 and Classic's 9 since the kick's bubbles are a cord of their own (PLAN
+// 38x-1, `areaAir`): one more row on each look.
+const LOOKS = [['bass-drop', 'Bass Drop', 19], ['classic', 'Classic', 9]];
+const HANDS = new Set(['areaHeat', 'areaStir', 'areaPour', 'areaHue', 'areaPress', 'areaBlow', 'areaAir', 'areaStone']);
 
 /** Close whatever phone sheet is open, by its scrim, near the corner: the sheet covers the scrim's middle. */
 export const closeSheet = async (page) => {

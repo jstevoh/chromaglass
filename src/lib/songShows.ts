@@ -23,7 +23,7 @@ import type { VisualizerSettings } from '../types';
 import { sameSong, parseSongRef, songLabel, type SongRef } from './songRef';
 import { isRoomKey } from './lookFade';
 import { sanitizePatch } from './sanitizeSettings.ts';
-import { Warnings, idIn, listIn, madeAsWritten, openFile, prose, words } from './strangerFile.ts';
+import { Warnings, idIn, listIn, openFile, prose, readMade, words, type Made } from './strangerFile.ts';
 import { readCarriedPresets, type UserPreset } from './userPresets';
 
 // ── The model ─────────────────────────────────────────────────────────
@@ -76,6 +76,8 @@ export interface SongShow {
   look: SongLook;
   actions: SongAction[];
   notes?: string;
+  /** Optional maker block (docs/link.md, PLAN 61e-2 / 61b-3). */
+  made?: Made;
 }
 
 export interface ActionSet {
@@ -262,8 +264,7 @@ export function parseFile(text: string): { shows?: SongShow[]; set?: ActionSet; 
   const f = openFile(text, () => 'That file is not JSON.') as { kind?: unknown; shows?: unknown; set?: unknown; looks?: unknown } | null;
   const left = new Warnings();
   if (f?.kind === SHOWS_FILE_KIND) {
-    const { presets, blocks, renamed } = readCarriedPresets(f.looks, () => left.add('a saved look in the file has no settings, and is left out'));
-    const looks = presets.map((p, i) => ({ ...p, ...madeAsWritten(blocks[i]) }));
+    const { presets: looks, renamed } = readCarriedPresets(f.looks, () => left.add('a saved look in the file has no settings, and is left out'));
     const now = (l: SongLook): SongLook => (l.kind === 'saved' && renamed.has(l.id) ? { ...l, id: renamed.get(l.id)! } : l);
     const shows = parseShows(listIn(f.shows, 'shows', 'songs').map(countActions)).map((s) => ({
       ...s, look: now(s.look),
@@ -399,7 +400,8 @@ export function parseShows(raw: unknown): SongShow[] {
     const song = parseSongRef(o?.song);
     const look = parseLook(o?.look);
     if (!song || !look) continue;
-    out.push({ id: idIn(o?.id) ?? newId('song'), song, look, actions: parseActions(o?.actions), notes: prose(o?.notes) });
+    const made = readMade((o as { made?: unknown } | null)?.made);
+    out.push({ id: idIn(o?.id) ?? newId('song'), song, look, actions: parseActions(o?.actions), notes: prose(o?.notes), ...(made ? { made } : {}) });
   }
   return out;
 }

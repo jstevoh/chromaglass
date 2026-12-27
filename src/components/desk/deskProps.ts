@@ -110,9 +110,10 @@ export interface DeskProps {
   onSave: () => void;
   onSaveOver?: () => void;
   onNew: () => void;
-  savedLooks: { id: string; name: string; swatch: string; description?: string }[];
+  savedLooks: { id: string; name: string; swatch: string; description?: string; made?: import('../../lib/strangerFile').Made }[];
   openLookId: string | null;
   onOpenSaved: (id: string) => void;
+  onExportSaved?: (id: string) => void;
   onDeleteSaved: (id: string) => void;
   videoRecording?: boolean;
   videoSeconds?: number;

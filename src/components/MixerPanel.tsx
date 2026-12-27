@@ -76,6 +76,8 @@ export interface MixerPanelProps {
    * know (the remote), and then the row says nothing about it.
    */
   backLook?: string | null;
+  /** Grey and switch off every show-changing control when the remote has no live show (drawers still open). */
+  disabled?: boolean;
   testId?: string;
 }
 
@@ -89,7 +91,7 @@ const BLEND_HINT: Record<Exclude<MixBlend, 'own'>, string> = {
 
 const SPEC = (key: keyof VisualizerSettings) => PIN_RANGE.get(String(key)) ?? { min: 0, max: 1 };
 
-export const MixerPanel = memo(function MixerPanel({ settings, onSetting, hasFilm, hasMark, touch = false, chips, onFade, fading = {}, backLook, testId = 'mixer' }: MixerPanelProps) {
+export const MixerPanel = memo(function MixerPanel({ settings, onSetting, hasFilm, hasMark, touch = false, chips, onFade, fading = {}, backLook, disabled = false, testId = 'mixer' }: MixerPanelProps) {
   const [open, setOpen] = useState<MixSource | null>(null);
   const stack = mixStack(settings.mixOrder);
   const rows = [...stack].reverse();
@@ -122,11 +124,12 @@ export const MixerPanel = memo(function MixerPanel({ settings, onSetting, hasFil
               key={b}
               role="radio"
               aria-checked={now === b}
+              disabled={disabled}
               onClick={() => onSetting({ [blendKey(id)]: b } as Partial<VisualizerSettings>)}
               title={b === 'own' ? `Its own way in: ${ownIs(id)}` : BLEND_HINT[b]}
               data-testid={`${testId}-${id}-blend-${b}`}
-              className={`min-w-0 rounded-md border text-[12px] tracking-tight transition-colors ${touch ? 'h-12' : 'h-7'} ${
-                now === b ? LIT : 'border-border text-text-2 hover:bg-hover'
+              className={`min-w-0 rounded-md border text-[12px] tracking-tight transition-colors disabled:opacity-65 ${touch ? 'h-12' : 'h-7'} ${
+                now === b ? LIT : 'border-border text-text-2 enabled:hover:bg-hover'
               }`}
             >
               {MIX_BLEND_LABEL[b]}
@@ -170,6 +173,7 @@ export const MixerPanel = memo(function MixerPanel({ settings, onSetting, hasFil
             onChange={n => onSetting({ [key]: n } as Partial<VisualizerSettings>)}
             midiKey={`setting:${String(key)}`}
             touch={touch}
+            disabled={disabled}
             testId={`${testId}-${String(key)}`}
           />
         </div>
@@ -199,13 +203,14 @@ export const MixerPanel = memo(function MixerPanel({ settings, onSetting, hasFil
     return (
       <button
         onClick={() => onFade?.(id)}
+        disabled={disabled}
         aria-pressed={!!running}
         aria-label={`${MIX_SOURCE_INFO[id].name}: ${label.toLowerCase()}`}
         title={running ? `Fading ${running}; press to turn it round` : cut ? `${label} at once (its fade time is 0)` : `${label} over its fade time`}
         data-testid={`${testId}-${id}-take`}
         data-way={way}
-        className={`mt-1 shrink-0 rounded-md border px-2 text-[12px] transition-colors ${touch ? 'h-12 min-w-[76px]' : 'h-7 min-w-[64px]'} ${
-          running ? LIT : 'border-border text-text-2 hover:bg-hover'
+        className={`mt-1 shrink-0 rounded-md border px-2 text-[12px] transition-colors disabled:opacity-65 ${touch ? 'h-12 min-w-[76px]' : 'h-7 min-w-[64px]'} ${
+          running ? LIT : 'border-border text-text-2 enabled:hover:bg-hover'
         }`}
       >
         {label}
@@ -220,7 +225,7 @@ export const MixerPanel = memo(function MixerPanel({ settings, onSetting, hasFil
     return (
       <button
         onClick={() => { if (ok) move(id as MixMover, dir); }}
-        disabled={!ok}
+        disabled={disabled || !ok}
         aria-label={`${name} ${dir > 0 ? 'up' : 'down'} the stack`}
         title={id === 'front' ? 'The front plate is the glass the lamp shines through; the rest stack on it'
           : ok ? `Move ${name} ${dir > 0 ? 'up' : 'down'}` : dir < 0 && !lampish(id) ? 'Only the LED ring, the gel and the lumia go under the front plate' : undefined}
@@ -239,7 +244,7 @@ export const MixerPanel = memo(function MixerPanel({ settings, onSetting, hasFil
       <p className={`${touch ? 'text-[13px]' : 'text-[12px]'} leading-snug text-muted`}>
         Top of the list is on top on the wall. What is under the front plate is its lamp; the LED ring and the lumia above it are beams, the gel a filter on the lens. {onFade ? 'Fade takes a row out over its fade time and back. ' : ''}Grade opens a row's blend, fade time and grade.
       </p>
-      <ProjectorBank settings={settings} onSetting={onSetting} touch={touch} chips={chips} testId={`${testId}-bank`} />
+      <ProjectorBank settings={settings} onSetting={onSetting} touch={touch} chips={chips} disabled={disabled} testId={`${testId}-bank`} />
       <MixerAnalyzer touch={touch} testId={`${testId}-analyzer`} />
       {rows.map(id => {
         const info = MIX_SOURCE_INFO[id];
@@ -307,8 +312,9 @@ export const MixerPanel = memo(function MixerPanel({ settings, onSetting, hasFil
                 <span className="text-[12px] leading-snug text-dim">{off.why}</span>
                 {off.fix && (
                   <button
+                    disabled={disabled}
                     onClick={() => onSetting(off.fix!.patch)}
-                    className={`shrink-0 rounded-md border border-border px-3 text-[12px] text-text-2 hover:bg-hover ${touch ? 'h-12' : 'h-7'}`}
+                    className={`shrink-0 rounded-md border border-border px-3 text-[12px] text-text-2 disabled:opacity-65 enabled:hover:bg-hover ${touch ? 'h-12' : 'h-7'}`}
                     data-testid={`${testId}-${id}-fix`}
                   >
                     {off.fix.label}
@@ -331,7 +337,7 @@ export const MixerPanel = memo(function MixerPanel({ settings, onSetting, hasFil
                     const c = MIX_CONTROLS.find(m => m.key === gradeKey(id, g))!;
                     return [c.key, c.none];
                   })) as Partial<VisualizerSettings>)}
-                  disabled={!graded}
+                  disabled={disabled || !graded}
                   className={`mb-2 flex w-full items-center justify-center gap-2 rounded-md border border-border text-[12px] text-text-2 disabled:opacity-65 enabled:hover:bg-hover ${touch ? 'h-12' : 'h-8'}`}
                   data-testid={`${testId}-${id}-reset`}
                 >
@@ -352,6 +358,7 @@ export const MixerPanel = memo(function MixerPanel({ settings, onSetting, hasFil
   a.onFade === b.onFade &&
   a.fading === b.fading &&
   a.backLook === b.backLook &&
+  a.disabled === b.disabled &&
   a.testId === b.testId &&
   a.onSetting === b.onSetting &&
   sameMixerSettings(a.settings, b.settings),

@@ -14,11 +14,11 @@ import type { ModulatorFeature } from './lib/modulators';
 /**
  * What a hand does to the liquid (PLAN 25h, 38v-1, lib/areaCords.ts): warms
  * it, stirs it with a paddle, pours into it, picks which bottle pours,
- * presses the glass down on it, or blows across it (57-20). A cord aimed at an area does it there; a cord
+ * presses the glass down on it, blows across it (57-20), lets bubbles go into it (38x-1), or opens an air stone in it (57-25). A cord aimed at an area does it there; a cord
  * with no area does it to the whole plate, whose bottles are the look's dyes.
  * A cord aimed at an area can take nothing else.
  */
-export type AreaTarget = 'areaHeat' | 'areaStir' | 'areaPour' | 'areaHue' | 'areaPress' | 'areaBlow';
+export type AreaTarget = 'areaHeat' | 'areaStir' | 'areaPour' | 'areaHue' | 'areaPress' | 'areaBlow' | 'areaAir' | 'areaStone';
 
 /**
  * A dial a cord can ride as a master (PLAN 38v-1, lib/areaCords.ts
@@ -34,7 +34,7 @@ export type CordMaster = 'audioImpact' | 'kickBloom';
  * it. Absent on every other cord.
  */
 /** The music's hands, by what each did (lib/musicCords.ts); the list is what a file may name. */
-export const MUSIC_ROLES = ['pulse', 'heat', 'press', 'bloom', 'stream', 'swell', 'bottle', 'dose', 'spin', 'blow'] as const;
+export const MUSIC_ROLES = ['pulse', 'heat', 'press', 'bloom', 'stream', 'swell', 'bottle', 'dose', 'spin', 'blow', 'air', 'stone'] as const;
 export type MusicRole = typeof MUSIC_ROLES[number];
 
 /**

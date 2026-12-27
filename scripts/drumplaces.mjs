@@ -68,13 +68,13 @@ const AS_THEY_ARE = {
   'ferro-drop': 'a closeup that follows one drop, so another place is out of the picture',
 };
 /** Every drum hand of those, as it is today: where it works, in radii from the middle, and how much it lays a hit. */
-const SPOTS = { 'kick pulse': [0, 0, 0.312], 'kick press': [0, 0, 0.079], 'kick bloom': [0, 0, 6.05] };
+const SPOTS = { 'kick pulse': [0, 0, 0.312], 'kick press': [0, 0, 0.079], 'kick bloom': [0, 0, 6.05], 'kick air': [0, 0, 1] };
 const STAY = {
   classic: { ...SPOTS, 'snare areaPress': [0, 0, 0.095] },
-  'stardust-collapse': { 'kick pulse': [0, 0, 0.531], 'kick bloom': [0, 0, 10.28], 'snare areaPress': [0, 0, 0.134] },
+  'stardust-collapse': { 'kick pulse': [0, 0, 0.531], 'kick bloom': [0, 0, 10.28], 'kick air': [0, 0, 1], 'snare areaPress': [0, 0, 0.134] },
   'moire-star': { ...SPOTS, 'snare areaStir': [0, 0, 31] },
   'moire-waves': { ...SPOTS, 'snare areaStir': [0, 0, 31] },
-  'ferro-drop': { 'kick bloom': [0, 0, 6.05], 'snare pulse': [0, 0, 0.312] },
+  'ferro-drop': { 'kick bloom': [0, 0, 6.05], 'kick air': [0, 0, 1], 'snare pulse': [0, 0, 0.312] },
 };
 /**
  * What two drums work on today in the looks that are asked, and how much each
@@ -83,11 +83,17 @@ const STAY = {
  * by the hands it still has.
  */
 const TODAY = {
-  'acid-trip': { 'kick bloom': 9.67, 'snare pulse': 0.5 }, 'worn-tape': { 'kick bloom': 9.67, 'snare pulse': 0.5 },
-  'night-sea': { 'kick bloom': 7.26, 'snare pulse': 0.375 }, louche: { 'kick bloom': 7.26, 'snare pulse': 0.375 },
-  ...Object.fromEntries(['oil-and-water', 'fizz', 'magnet-garden', 'chemical-garden', 'ferro-paint', 'stack-ferro-garden'].map(id => [id, { 'kick bloom': 6.05, 'snare pulse': 0.312 }])),
-  ...Object.fromEntries(['neon-coral-reef', 'mushy-mushy', 'screen-maze', 'mirror-loop', 'false-colour'].map(id => [id, { 'kick bloom': 5.44, 'hats pulse': 0.281 }])),
+  'acid-trip': { 'kick air': 1, 'kick bloom': 9.67, 'snare pulse': 0.5 }, 'worn-tape': { 'kick air': 1, 'kick bloom': 9.67, 'snare pulse': 0.5 },
+  'night-sea': { 'kick air': 1, 'kick bloom': 7.26, 'snare pulse': 0.375 }, louche: { 'kick air': 1, 'kick bloom': 7.26, 'snare pulse': 0.375 },
+  ...Object.fromEntries(['oil-and-water', 'fizz', 'magnet-garden', 'chemical-garden', 'ferro-paint', 'stack-ferro-garden'].map(id => [id, { 'kick air': 1, 'kick bloom': 6.05, 'snare pulse': 0.312 }])),
+  ...Object.fromEntries(['neon-coral-reef', 'mushy-mushy', 'screen-maze', 'mirror-loop', 'false-colour'].map(id => [id, { 'kick air': 1, 'kick bloom': 5.44, 'hats pulse': 0.281 }])),
+  'clock-glass': { 'kick air': 1, 'kick bloom': 8.46, 'kick pulse': 0.438, 'hats stone': 0.817 },
+  splodascope: { 'kick air': 1, 'kick bloom': 6.05, 'kick pulse': 0.312, 'hats stone': 0.667 },
+  'foam-cells': { 'kick air': 0.778, 'kick bloom': 4.23, 'kick pulse': 0.219, 'kick press': 0.055, 'hats stone': 0.583 },
 };
+
+/** How far apart the nearest two drums are today where it is not nothing: the hats' air stone lies off the middle (57-25), short of what is asked. */
+const APART_TODAY = { 'clock-glass': 0.23, splodascope: 0.38, 'foam-cells': 0.48 };
 
 /**
  * `cord` alone for `HITS` strikes of its drum, a second apart: where each hit's
@@ -107,7 +113,7 @@ function play(cord, look) {
   const put = (x, y, w) => { if (into && w > 0) { into.x += w * x; into.y += w * y; into.w += w; } };
   const sink = {
     heat: (x, y, k) => put(x, y, Math.abs(k)), dye: (x, y, k) => put(x, y, k), drop: (x, y, k) => put(x, y, k),
-    liquid: (x, y, id, k) => put(x, y, k), paddle: (x, y) => put(x, y, 1), blow() {},
+    liquid: (x, y, id, k) => put(x, y, k), paddle: (x, y) => put(x, y, 1), stone: (x, y, gas) => put(x, y, gas), blow() {},
   };
   for (let step = 0; step < EVERY * (HITS + 1); step++) {
     const time = 10 + step / HZ, hit = Math.floor(step / EVERY) - 1;
@@ -119,6 +125,8 @@ function play(cord, look) {
     into = hits[hit] ?? null;
     hands.lay(sink, L, 1 / HZ, () => ({ r: 1, g: 1, b: 1 }), 0, { pace: 1, plate, dice });
     for (const p of hands.presses) put(p.x, p.y, p.depth);
+    // The kick's air is not laid by the sink: `lay` leaves where it goes for the dish's own step (38x-1).
+    if (hands.airAt?.fired) put(hands.airAt.x, hands.airAt.y, hands.airAt.drive);
   }
   return hits.map(h => ({ x: (h.x / h.w + 0.5) / (L / 2) - 1, y: (h.y / h.w + 0.5) / (L / 2) - 1, w: h.w }));
 }
@@ -161,11 +169,12 @@ const near = asked.map(p => ({ id: p.id, ...nearest(all.get(p.id)) }));
 const close = near.filter(n => !(n.d >= APART));
 if (owed) {
   /*
-    Owed means as it is today and no other way: every one of them on one spot,
-    the middle. Some moved, or moved a little, is a build under way, and is red.
+    Owed means as it is today and no other way: a drum at the middle and the next
+    on the same spot, or on the three looks with an air stone as far off as it lies.
+    Some moved, or moved a little, is a build under way, and is red.
   */
-  const known = close.length === asked.length && near.every(n => n.d < MIDDLE && Math.hypot(n.a.at.x, n.a.at.y) < MIDDLE);
-  if (known) console.log(` owed  the drums in different places: on ${close.length} of ${asked.length} looks two drums land on one spot at the middle, ${f(Math.max(...near.map(n => n.d)))} of the radius apart at most, where ${APART} is asked`);
+  const known = close.length === asked.length && near.every(n => Math.abs(n.d - (APART_TODAY[n.id] ?? 0)) < MIDDLE && Math.min(...[n.a, n.b].map(h => Math.hypot(h.at.x, h.at.y))) < MIDDLE);
+  if (known) console.log(` owed  the drums in different places: on ${near.filter(n => !APART_TODAY[n.id]).length} of ${asked.length} looks two drums land on one spot at the middle, ${f(Math.max(...near.filter(n => !APART_TODAY[n.id]).map(n => n.d)))} of the radius apart at most, and on ${Object.keys(APART_TODAY).join(', ')} up to ${f(Math.max(...near.map(n => n.d)))}, where ${APART} is asked`);
   else check('the drums in different places are owed', false, close.length === 0 ? 'it passes: take --owed=places off its line in scripts/checks.json' : `begun and not finished: ${close.length} of ${asked.length} looks still under ${APART}: ${close.map(n => `${n.id} ${f(n.d)}`).join(', ')}`);
 } else {
   for (const p of asked) console.log(`     ${p.id}: ${all.get(p.id).map(h => `${h.name} ${at(h)}`).join(', ')}`);

@@ -131,6 +131,14 @@ export function useSongShows(a: Args): SongShowRuntime {
     if (run && !run.manual && run.trackIsrc !== (a.track?.isrc ?? null)) stop();
   }, [a.track?.isrc, stop]);
 
+  // The same song back at its beginning (named before the band started, and now it has: lib/songSilence.ts; or
+  // named again) has all of its show to come. What ran in the wait was played to a silent room, and without this
+  // it stayed fired. The look is left: it is up already, unless somebody has since put up another.
+  useEffect(() => {
+    const run = runRef.current;
+    if (run && !run.manual) { run.fired = new Map(); run.kicksAtStart = argsRef.current.kicks(); }
+  }, [a.track?.identifiedAtMs]);
+
   /*
     The clock: every frame. It was ten times a second ("finer than any action
     needs"), reading a position set twice a second, so a section's action

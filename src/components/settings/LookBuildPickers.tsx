@@ -31,7 +31,7 @@ import { LIT } from '../ui';
   here until the finger lifts and written once, so the plate (and Undo) hear
   one move and not sixty.
 */
-export function LookBuildPickers({ settings, onSetting, lookId, onLay, thumb = false, testId = 'build' }: {
+export function LookBuildPickers({ settings, onSetting, lookId, onLay, thumb = false, disabled = false, testId = 'build' }: {
   settings: Partial<VisualizerSettings>;
   onSetting: (patch: Partial<VisualizerSettings>) => void;
   /** The look on the plate, for what "its own" is. */
@@ -40,6 +40,8 @@ export function LookBuildPickers({ settings, onSetting, lookId, onLay, thumb = f
   onLay?: () => void;
   /** Thumb-sized targets (the phone and the remote). */
   thumb?: boolean;
+  /** Grey and switch off every picker and the dish when the remote has no live show. */
+  disabled?: boolean;
   testId?: string;
 }) {
   // Under the sheet's own name for it, which is how `npm run panel` finds a setting's control.
@@ -108,6 +110,7 @@ export function LookBuildPickers({ settings, onSetting, lookId, onLay, thumb = f
     return { x: x + 0.5, y: y + 0.5 };
   };
   const addArea = (e: React.MouseEvent) => {
+    if (disabled) return;
     const p = at(e);
     if (!p || parts.areas.length >= MAX_LOOK_AREAS) return;
     // The first dye no other area leads with, so a new place is a new colour.
@@ -131,6 +134,7 @@ export function LookBuildPickers({ settings, onSetting, lookId, onLay, thumb = f
 
   return (
     <div data-testid={testId}>
+      <fieldset disabled={disabled} className={`m-0 min-w-0 border-0 p-0 ${disabled ? 'opacity-65' : ''}`}>
       {head('Dyes', parts.byHand.dyes, 'lookDyes', parts.dyes.length ? 'the look\'s own' : 'a fresh palette each time')}
       <div className="mb-2 flex min-h-[28px] flex-wrap items-center gap-1.5" data-testid={`${testId}-dyes`}>
         {parts.dyes.map((d, k) => (
@@ -173,18 +177,19 @@ export function LookBuildPickers({ settings, onSetting, lookId, onLay, thumb = f
       {head('Areas of the dish', parts.byHand.areas, 'lookAreas', parts.areas.length ? 'the look\'s own' : 'none: the music works from the middle')}
       <div className={`flex ${thumb ? 'flex-col' : 'flex-row'} gap-3`}>
         <svg ref={dish} width={SIZE} height={SIZE} viewBox="0 0 1 1" className="shrink-0 touch-none select-none rounded-full" role="group"
+          aria-disabled={disabled || undefined}
           aria-label="The dish: tap bare glass to add an area, tap an area to pick it, drag it to move it" data-testid={`${testId}-dish`}>
           <circle cx={0.5} cy={0.5} r={0.49} fill="#0b0910" stroke="#ffffff33" strokeWidth={0.008} onClick={addArea} />
           {areas.map((a, i) => {
             const fam = family(a);
             const on = picked === i;
             return (
-              <g key={i} role="button" tabIndex={0} aria-pressed={on} aria-label={`Area ${i + 1}: ${a.liquid}, ${AREA_BAND_NAMES[a.band]}`}
-                data-testid={`${testId}-area-${i}`} className="cursor-grab outline-none"
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPicked(i); } }}
-                onPointerDown={(e) => { setPicked(i); (e.currentTarget as Element).setPointerCapture?.(e.pointerId); const p = at(e); if (p) setDrag({ i, ...p }); }}
-                onPointerMove={(e) => { if (drag && drag.i === i) { const p = at(e); if (p) setDrag({ i, ...p }); } }}
-                onPointerUp={() => { if (drag && drag.i === i) { const moved = Math.abs(drag.x - parts.areas[i].x) + Math.abs(drag.y - parts.areas[i].y) > 0.004; if (moved) change(i, { x: drag.x, y: drag.y }); setDrag(null); } }}
+              <g key={i} role="button" tabIndex={disabled ? -1 : 0} aria-pressed={on} aria-disabled={disabled || undefined} aria-label={`Area ${i + 1}: ${a.liquid}, ${AREA_BAND_NAMES[a.band]}`}
+                data-testid={`${testId}-area-${i}`} className={`${disabled ? 'cursor-not-allowed' : 'cursor-grab'} outline-none`}
+                onKeyDown={(e) => { if (!disabled && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setPicked(i); } }}
+                onPointerDown={(e) => { if (disabled) return; setPicked(i); (e.currentTarget as Element).setPointerCapture?.(e.pointerId); const p = at(e); if (p) setDrag({ i, ...p }); }}
+                onPointerMove={(e) => { if (!disabled && drag && drag.i === i) { const p = at(e); if (p) setDrag({ i, ...p }); } }}
+                onPointerUp={() => { if (disabled) { setDrag(null); return; } if (drag && drag.i === i) { const moved = Math.abs(drag.x - parts.areas[i].x) + Math.abs(drag.y - parts.areas[i].y) > 0.004; if (moved) change(i, { x: drag.x, y: drag.y }); setDrag(null); } }}
                 onPointerCancel={() => setDrag(null)}>
                 {/* A target never under 44 px across, as the patch bay's picker holds its own. */}
                 <circle cx={a.x} cy={a.y} r={Math.max(a.r, 22 / SIZE)} fill="transparent" />
@@ -270,6 +275,7 @@ export function LookBuildPickers({ settings, onSetting, lookId, onLay, thumb = f
         ))}
       </div>
       <p className="mt-1 text-[12px] leading-snug opacity-50">The backdrop's two colours, seen when Camera is set to Photograph.</p>
+      </fieldset>
     </div>
   );
 }
