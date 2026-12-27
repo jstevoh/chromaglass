@@ -53,7 +53,7 @@ export function makeStepMusic(refs: StepRefs) {
     fluidsRef, drainFrameRef, backDyesRef, harmonyOf, areasOf, areaDyeOf, layMelodyDrop,
     areaHandsRef, areaSinksRef, platesAreaRef, cordMastersRef, layOptsRef, musicSink, areaKicksRef,
     activeLayerRef, isActiveRef, melodyQueueRef, melodyLineRef, noteVoicesRef, voiceDropsRef, musicDropsRef, musicAirRef,
-    songShapeRef, barGridRef
+    songShapeRef, barGridRef, rockRef
   } = refs;
   // Made once per stepMusic instance (PLAN 50c-7c-2, 50c-7c-3): these read only
   // destructured refs and step-scoped locals updated synchronously before
@@ -148,8 +148,9 @@ export function makeStepMusic(refs: StepRefs) {
           }
           curPatchCtx = patchCtx;
           curPatchNow = patchNow;
-          // Where the straws go and how hard they blow is the song's to say (lib/airSong.ts, 57-31).
-          areaHandsRef.current.song.hear(songShapeRef.current.now, barGridRef.current.now, simStepS);
+          // Where the straws go and how hard they blow is the song's to say (lib/airSong.ts, 57-31), and which way the rocked dish's (57-32).
+          const rocked = (currentSettings.plateRock ?? 0) > 0 ? rockRef.current : null;
+          areaHandsRef.current.song.hear(songShapeRef.current.now, barGridRef.current.now, simStepS, rocked);
           for (let li = 0; li < plates.length; li++) {
             const list = layerCords[li];
             const af = plates[li];
