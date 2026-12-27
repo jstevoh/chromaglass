@@ -37,7 +37,7 @@ export const ADDON_CSP = "default-src 'none'; script-src 'wasm-unsafe-eval'";
 export const addonHeaders = (path) => (/[\\/]addonWorker-[\w-]+\.js$/.test(path) ? { 'Content-Security-Policy': ADDON_CSP } : {});
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
-/** How many a page may have on. The page's own count is the same (ADDONS_MAX, src/addons/limits.ts); this is for a page that is not ours. */
+/** How many a page may have on. The page's own count is the same (ADDONS_MAX, src/addons/words.ts); this is for a page that is not ours. */
 const MOST = 4;
 
 /**

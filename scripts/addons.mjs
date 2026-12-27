@@ -24,6 +24,8 @@
  *
  *   npm run addons
  *   npm run addons -- --part=wall     one part, no mutants
+ *   node --experimental-strip-types scripts/addons.mjs --node
+ *                                     all but the browser, with the mutants, and no build needed
  *   npm run addons -- --no-mutants
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -36,6 +38,7 @@ import { runMutants } from './addonmutants.mjs';
 const value = (flag) => process.argv.find((a) => a.startsWith(`--${flag}=`))?.slice(flag.length + 3);
 const PARTS = ['sandbox', 'wall', 'server', 'page'];
 const part = value('part');
+const node = process.argv.includes('--node');
 if (part && !PARTS.includes(part)) { console.error(`${part}: not one of ${PARTS.join(', ')}`); process.exit(2); }
 /** Copies with a rule taken out are run from here (scripts/addonmutants.mjs). */
 const HOME = resolve(value('addons') ?? 'src/addons'), SERVER = value('server') ?? 'server/remote-server.js';
@@ -104,6 +107,13 @@ async function sandboxRows(row) {
   const hears = await play('function tick(f) { send({ type: "x", f, d: dials.reach }); }', { dials: { reach: 0.7 } });
   const heard = JSON.parse(hears.sent[0]);
   row('it hears the whole report, and has its own dials', JSON.stringify(heard.f) === JSON.stringify({ ...FEED, t: 50 }) && heard.d === 0.7, `${Object.keys(heard.f).length} fields, reach ${heard.d}`);
+  // The page its maker reads, run as it stands there.
+  const written = readFileSync('docs/addons.md', 'utf8').match(/```js\n([\s\S]*?)```/)?.[1] ?? '';
+  const eg = await createSandbox({ engine, seed: 7 }), eight = [eg.start(written)];
+  for (let n = 1; n <= 8; n++) eight.push(eg.beat(JSON.stringify({ type: 'beat', t: n * 500, n })));
+  eg.dispose();
+  const drops = eight.map((t) => t.out.map((o) => JSON.parse(o).type).join());
+  row('the example in docs/addons.md does what it says', drops.join() === ',,,,drop,,,,drop' && !eight.some((t) => t.end), `eight beats: ${drops.filter(Boolean).join(' and ') || JSON.stringify(eight.find((t) => t.end)?.end ?? 'nothing sent')}`);
   const tamper = await play('JSON.stringify = () => "x"; Object.assign = () => 1; JSON.parse = () => { throw 1; }; Object.prototype.toJSON = undefined; function tick() { send({ type: "drop" }); }');
   row('one that rewrites the language only rewrites its own', tamper.end === null && tamper.sent[0] === '{"type":"drop","id":1}', tamper.sent[0] ?? JSON.stringify(tamper.end));
   const apart = await Promise.all([play('globalThis.left = 1; function tick() { send({ type: "x" }); }'), play('function tick() { send({ type: "x", left: typeof left }); }')]);
@@ -208,7 +218,7 @@ async function wallRows(row) {
 
 // ── All of it ─────────────────────────────────────────────────────────
 
-const wanted = (id) => !part || part === id;
+const wanted = (id) => part ? part === id : !(node && id === 'page');
 /** A part's lines, printed together: two of the four wait on the clock, so they run side by side. */
 async function collect(run) { const rows = []; await run((...r) => rows.push(r)); return rows; }
 const print = (title, rows) => { console.log(`\n${title}`); for (const [name, ok, detail] of rows) check(name, !!ok, detail); };
