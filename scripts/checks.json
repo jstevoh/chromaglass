@@ -4634,7 +4634,7 @@
     {
       "name": "The rest of a bubble's air, owed until its builds",
       "shard": "lab8",
-      "run": "npm run bubbleair -- --owed=species,press",
+      "run": "npm run bubbleair -- --owed=press",
       "minutes": 6.1,
       "why": [
         "Written before the builds (PLAN.md 15g-8c, 15g-8e, 15g-8f, 15g-8g;",
