@@ -100,7 +100,27 @@ export class KernelPass {
   setBindGroup(index: number, group: GPUBindGroup | null, offsets?: Iterable<number>): void {
     this.groups[index] = group;
     this.offsets[index] = offsets ? [...offsets] : undefined;
-    this.real?.setBindGroup(index, group, this.offsets[index]);
+    if (this.real) this.bind(this.real, index);
+  }
+
+  /**
+   * Hand the real pass a remembered group. Without offsets the call has two
+   * arguments, never a third that is undefined: on the owner's Air the Oil and
+   * Water look threw "The provided value cannot be converted to a sequence"
+   * from here on every step (2026-12-27), so its frames were dropped and the
+   * stage rebuilt over and over. What cannot be bound says which stage,
+   * kernel and group it was, since a minified stack does not.
+   */
+  private bind(real: GPUComputePassEncoder, index: number): void {
+    const group = this.groups[index];
+    const offsets = this.offsets[index];
+    if (group === undefined) return;
+    try {
+      if (offsets && offsets.length) real.setBindGroup(index, group, offsets);
+      else real.setBindGroup(index, group);
+    } catch (e) {
+      throw new Error(`${this.stageLabel}/${this.pipeline?.label || 'unnamed'}: group ${index} (${Object.prototype.toString.call(group)}, offsets ${JSON.stringify(offsets)}) would not bind: ${String(e)}`);
+    }
   }
 
   dispatchWorkgroups(x: number, y?: number, z?: number): void {
@@ -126,10 +146,7 @@ export class KernelPass {
     if (!timestampWrites && this.profiler.enabled) this.untimed++;
     const real = (this.real = this.enc!.beginComputePass({ label, timestampWrites }));
     if (this.pipeline) real.setPipeline(this.pipeline);
-    for (let i = 0; i < this.groups.length; i++) {
-      const group = this.groups[i];
-      if (group !== undefined) real.setBindGroup(i, group, this.offsets[i]);
-    }
+    for (let i = 0; i < this.groups.length; i++) this.bind(real, i);
     return real;
   }
 
