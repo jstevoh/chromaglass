@@ -1,0 +1,123 @@
+{
+  "$schema": "../formats/sequence.schema.json",
+  "format": "chromaglass-sequence",
+  "version": 1,
+  "sequence": {
+    "id": "seq-song-arc",
+    "name": "Glass Meridian Arc",
+    "description": "A section-driven sequence for one track: waits on song sections from the intro through the chorus, then holds the bridge until you step forward.",
+    "loop": false,
+    "builtIn": false,
+    "song": {
+      "title": "Glass Meridian",
+      "artist": "Harbour Static",
+      "durationSec": 234
+    },
+    "stages": [
+      {
+        "id": "s-intro",
+        "name": "Intro Print",
+        "seconds": 24,
+        "advance": "section",
+        "advanceSection": {
+          "section": "verse",
+          "nth": 1
+        },
+        "presetId": "turing-print",
+        "transition": 4,
+        "settings": {
+          "turingDrift": 0.5,
+          "audioImpact": 0.3
+        },
+        "pace": {
+          "moments": ["pour"]
+        }
+      },
+      {
+        "id": "s-verse",
+        "name": "Verse Pulse",
+        "seconds": 40,
+        "advance": "section",
+        "advanceSection": {
+          "section": "chorus",
+          "nth": 1
+        },
+        "presetId": "user-amber-pulse",
+        "transition": 6,
+        "macro": false,
+        "settings": {
+          "audioImpact": 0.45,
+          "beatSqueeze": 0.25
+        }
+      },
+      {
+        "id": "s-chorus",
+        "name": "Chorus Mirror",
+        "seconds": 36,
+        "advance": "section",
+        "advanceSection": {
+          "section": "bridge",
+          "nth": 1
+        },
+        "presetId": "fractal-dream",
+        "transition": 3,
+        "macro": true,
+        "settings": {
+          "kaleidoscope": 6,
+          "audioImpact": 0.85,
+          "beatSqueeze": 0.75,
+          "saturationBoost": 1.6
+        },
+        "pace": {
+          "moments": ["burst", "dyes"]
+        }
+      },
+      {
+        "id": "s-bridge",
+        "name": "Bridge Hold",
+        "seconds": 48,
+        "advance": "hold",
+        "presetId": "velvet-underground",
+        "transition": 8,
+        "settings": {
+          "rotationSpeed": 0.16,
+          "exposure": 0.65
+        },
+        "pace": {
+          "endDark": true,
+          "moments": ["drain"]
+        }
+      }
+    ],
+    "made": {
+      "id": "example-song-arc",
+      "version": "1.0",
+      "by": "ChromaGlass",
+      "about": "Example section-cued and hold-stage sequence for a single song.",
+      "terms": "MIT — copy, change, and share."
+    }
+  },
+  "presets": [
+    {
+      "format": "chromaglass-preset",
+      "version": 9,
+      "id": "user-amber-pulse",
+      "name": "Amber Pulse",
+      "description": "Warm amber and coral pools over a low red lamp for an opening verse.",
+      "settings": {
+        "lampGround": 1,
+        "dyeBudget": 0.68,
+        "saturationBoost": 1.35,
+        "globalSpeed": 0.015,
+        "oilBodies": 1,
+        "oilTension": 0.85,
+        "plateRock": 0.3,
+        "turbulenceScale": 0.1,
+        "audioImpact": 0.45
+      },
+      "contract": [17, 21, 1, 0],
+      "injectStyles": ["drop", "streak"],
+      "liquids": ["oil", "water"]
+    }
+  ]
+}

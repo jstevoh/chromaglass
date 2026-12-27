@@ -234,7 +234,7 @@
     {
       "name": "The pretend ChromaGlass and the examples a maker builds from",
       "shard": "browser4",
-      "run": "npm run kit -- --only=stand-in,examples --owed=examples",
+      "run": "npm run kit -- --only=stand-in,examples",
       "why": [
         "PLAN 61a-7 (scripts/kitstand.mjs, scripts/kitexamples.mjs, docs/link.md): the",
         "stand-in show answers a gadget in the contract's words, sends the song twenty",
@@ -2069,7 +2069,7 @@
     {
       "name": "The shared files, written down",
       "shard": "logic",
-      "run": "npm run filecheck -- --owed=examples",
+      "run": "npm run filecheck",
       "why": [
         "PLAN 61b-2 and 61b-4 (scripts/filecheck.mjs): the five files people share, for a maker",
         "with no app to look in. A schema an editor reads (schema), a page a person reads (page),",
@@ -3960,7 +3960,7 @@
     {
       "name": "A clock that runs slow is in the numbers the look guard compares",
       "shard": "logic",
-      "run": "npm run digestclocks -- --owed=moire,cut,motor,wander,shutters,lamps,rack,beat,flow",
+      "run": "npm run digestclocks",
       "why": [
         "PLAN 46-0c-g: the frame's real hand-off (src/engine/frame/present.ts) run for ten frames with no",
         "GPU, then again with one of the stage's clocks three percent slow, and the app's look guard asked",
@@ -3973,7 +3973,7 @@
     {
       "name": "The closeup's glitter closes with the aperture the dye uses",
       "shard": "logic",
-      "run": "npm run onelens -- --owed=specks",
+      "run": "npm run onelens",
       "why": [
         "PLAN 38q-2g: the glitter in the closeup is lit through one stop of the lens and the dye through",
         "another. The plate's real uniforms filled with no GPU, and the stop the glitter is given set beside",
@@ -3984,7 +3984,7 @@
     {
       "name": "The closeup's grain, lacing and cells go out of focus with the dye",
       "shard": "lab11",
-      "run": "npm run closeupdetail -- --owed=grain,lacing,cells",
+      "run": "npm run closeupdetail",
       "minutes": 1.2,
       "timeout": 8,
       "why": [
@@ -10366,7 +10366,7 @@
     {
       "name": "A phone's tile and fader reach the plate at their own moment",
       "shard": "browser3",
-      "run": "node scripts/phonepatch.mjs --owed=mixed,batch",
+      "run": "node scripts/phonepatch.mjs",
       "timeout": 5,
       "why": [
         "PLAN 54i-2d-mixed, 54i-2d-batch: the desk's real useRemote in Chromium, handed patches as a",

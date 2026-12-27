@@ -15,7 +15,8 @@ import { PRESET_AREAS } from '../src/lib/plateAreas.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { SongEar } from '../src/lib/songTrack.ts';
 import { BeatClock } from '../src/lib/beatClock.ts';
-import { BarGrid } from '../src/lib/barGrid.ts';
+import { BarGrid, Accent } from '../src/lib/barGrid.ts';
+import { restingHand, hearRock, kickRock, stepRock } from '../src/lib/plateRock.ts';
 import { SongShape } from '../src/lib/songShape.ts';
 import { beatAt } from '../src/lib/hitSource.ts';
 import { arrange, SR } from './arrangement.mjs';
@@ -65,36 +66,57 @@ export function play(cord, look, { drum = 'snare', strength = 1, drive = look.se
  * `told` false is the hands before 57-31, which nobody told of the song. The
  * passage's own level is held at 1, so what is read is the song's shape and
  * not the loudness that Sound Drive already carries. `opts` is what `arrange`
- * takes, or a song already made, with `truth.downbeats` and `truth.bar`. Returns the song's truth,
- * what was heard, and each frame's air with the bar it fell in.
+ * takes, or a song already made, with `truth.downbeats` and `truth.bar`. `rock` is the
+ * style the dish is rocked in under them (PLAN 57-32), by the same hand as the app's
+ * (`stepDish.ts`: after the music's hands, so they feel the lean of the step
+ * before), and `felt` false is hands that are told of the song and not of the
+ * lean, which are the ones from 57-31. Returns the song's truth, what was
+ * heard, and each frame's air with the bar it fell in and the lean under it.
  */
-export function playSong(cords, look, opts, { told = true, view = null } = {}) {
+export function playSong(cords, look, opts, how = {}) {
+  return playSongs(cords, look, opts, [how])[0];
+}
+
+/** The same, for several casts of hands at once: the song is heard once, which is most of the work. */
+export function playSongs(cords, look, opts, hows) {
   const song = opts.pcm ? opts : arrange(opts), ear = new SongEar(song.pcm, SR, HZ);
-  const clock = new BeatClock(), grid = new BarGrid(), shape = new SongShape(), hits = new HitSource();
-  const runs = cords.map(() => ({ hands: new AreaHands(), air: null }));
-  const plate = plateArea(5), frames = [];
+  const clock = new BeatClock(), grid = new BarGrid(), shape = new SongShape(), hits = new HitSource(), acc = new Accent();
+  const casts = hows.map(({ told = true, view = null, rock = null, felt = true }) => ({
+    told, view, rock, dish: rock ? restingHand() : null, felt, frames: [], runs: cords.map(() => ({ hands: new AreaHands(), air: null })),
+  }));
+  const plate = plateArea(5);
   const masters = setMasters({}, { audioImpact: look.settings.audioImpact ?? DEFAULT_SETTINGS.audioImpact, kickBloom: 1 }, { passage: 1 });
   let lastKick = null;
   for (let i = 0; i < ear.frames; i++) {
     const t = i / HZ, ad = ear.next(), f = ad.features;
     shape.update(f, f.time);
     const kickAt = beatAt(f);
-    clock.update(t * 1000, kickAt !== null && kickAt !== lastKick ? t * 1000 : null, 0.5, 80);
+    const tick = clock.update(t * 1000, kickAt !== null && kickAt !== lastKick ? t * 1000 : null, 0.5, 80);
     lastKick = kickAt;
     grid.update(f, t);
     hits.update(f, f.time);
+    const meant = t + (tick.predicted ? 0.08 : 0), accent = tick.kick ? acc.kick(grid, meant, 0) : 1;
     const ctx = { sound: ad, shape: null, room: null, film: null, hits, roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 1, masters };
-    const frame = { bar: (t - song.truth.downbeats[0]) / song.truth.bar, t, section: shape.now.section, place: grid.now.place, air: [], held: hits.value('held') };
-    for (let c = 0; c < cords.length; c++) {
-      const run = runs[c];
-      if (told) run.hands.song.hear(shape.now, grid.now, 1 / HZ);
-      run.hands.step([cords[c]], PRESET_AREAS[look.id] ?? null, (m, band) => cordReading(ctx, m, 0, band), 1 / HZ, plate, masters);
-      run.air = null;
-      run.hands.lay({ heat() {}, dye() {}, paddle() {}, blow(x, y, r, dx, dy, share) { run.air = { x, y, r, dx, dy, share }; } }, L, 1 / HZ, () => ({ r: 1, g: 1, b: 1 }), 0, { pace: 1, dice: () => 0.5, plate, view });
-      frame.air.push(run.air);
+    for (const { told, view, rock, dish, felt, frames, runs } of casts) {
+      const frame = { bar: (t - song.truth.downbeats[0]) / song.truth.bar, t, section: shape.now.section, place: grid.now.place, air: [], held: hits.value('held') };
+      for (let c = 0; c < cords.length; c++) {
+        const run = runs[c];
+        if (told) run.hands.song.hear(shape.now, grid.now, 1 / HZ, felt ? dish : null);
+        run.hands.step([cords[c]], PRESET_AREAS[look.id] ?? null, (m, band) => cordReading(ctx, m, 0, band), 1 / HZ, plate, masters);
+        run.air = null;
+        run.hands.lay({ heat() {}, dye() {}, paddle() {}, blow(x, y, r, dx, dy, share) { run.air = { x, y, r, dx, dy, share }; } }, L, 1 / HZ, () => ({ r: 1, g: 1, b: 1 }), 0, { pace: 1, dice: () => 0.5, plate, view });
+        frame.air.push(run.air);
+      }
+      const { song: heard } = runs[0].hands;
+      frame.gain = heard.gain; frame.breath = heard.breath; frame.turnS = heard.turnS;
+      if (dish) {
+        frame.lean = [dish.x, dish.y]; frame.size = dish.size; frame.stage = dish.stage; frame.thrown = dish.thrown === true && (dish.stage ?? 7) <= 1;
+        hearRock(dish, shape.now, grid.now, rock);
+        if (tick.kick) kickRock(dish, Math.min(1, ad.bass / 70), accent, grid.weighAt(meant), grid.now.period);
+        stepRock(dish, 1 / HZ);
+      }
+      frames.push(frame);
     }
-    frame.gain = runs[0].hands.song.gain; frame.breath = runs[0].hands.song.breath; frame.turnS = runs[0].hands.song.turnS;
-    frames.push(frame);
   }
-  return { truth: song.truth, frames };
+  return casts.map(({ frames }) => ({ truth: song.truth, frames }));
 }

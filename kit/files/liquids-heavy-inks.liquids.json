@@ -1,0 +1,55 @@
+{
+  "$schema": "../formats/liquids.schema.json",
+  "format": "chromaglass.liquids",
+  "version": 1,
+  "liquids": [
+    {
+      "id": "custom-honey-resin",
+      "name": "Honey Resin",
+      "color": "#d99a26",
+      "description": "Dense polar amber resin that sinks and drags slowly behind thinner water.",
+      "drop": {
+        "size": 2,
+        "amount": 1.8,
+        "heat": 0.05
+      },
+      "behaviour": {
+        "weight": 0.42,
+        "polarity": 0.75,
+        "body": 0.85,
+        "repel": 0.15
+      },
+      "made": {
+        "id": "example-honey-resin",
+        "version": "1.0",
+        "by": "ChromaGlass",
+        "about": "Example heavy polar bottle for slow layered trails.",
+        "terms": "MIT — copy, change, and share."
+      }
+    },
+    {
+      "id": "custom-iron-gall",
+      "name": "Iron Gall",
+      "color": "#222a48",
+      "description": "Heavy acidic indigo ink that settles low and pushes pH indicator dyes toward pink.",
+      "drop": {
+        "size": 4,
+        "amount": 1.1,
+        "heat": 0
+      },
+      "behaviour": {
+        "weight": 0.28,
+        "polarity": 0.5,
+        "acid": 0.65,
+        "body": 0.3
+      },
+      "made": {
+        "id": "example-iron-gall",
+        "version": "1.0",
+        "by": "ChromaGlass",
+        "about": "Example acidic dark ink for pH indicator dishes.",
+        "terms": "MIT — copy, change, and share."
+      }
+    }
+  ]
+}

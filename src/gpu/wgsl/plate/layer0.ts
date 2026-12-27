@@ -266,7 +266,7 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
   */
   var lampGrain0 = 1.0;
   if (U.granulation > 0.002 && fluid0.a > 0.004) {
-    let grain = max(0.0, 1.0 + U.granulation * pigmentGrain(grain0, fuv0) * 1.6);
+    let grain = grainAtLens(grain0, fuv0, bare0, vec2f(U.closeLens.x, U.closeLens.z));
     let gd0 = grainedDepth(bare0, grain);
     fluid0.a = min(1.0, fluid0.a * gd0);
     more0 *= grain;
@@ -341,7 +341,7 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
     let grad0 = clamp((1.0 - normal0.z) * 5.0, 0.0, 1.0);
     var camK0 = 0.0;
     if (sharp0 && U.derivedOn > 0.5 && U.macroRelief > 0.005) { camK0 = camLap(derived0, air0, fuv0, U.macroRelief * CAMERA_DEFOCUS); }
-    let detail0 = macroDetail(fluid0.rgb, fluid0.a, grain0, fuv0, flow0, normal0, grad0, dof, camK0);
+    let detail0 = macroDetail(fluid0.rgb, fluid0.a, grain0, fuv0, flow0, normal0, grad0, dof, camK0, vec2f(U.closeLens.x, U.closeLens.z));
     // The film follows what the closeup does to the opacity, as it did when
     // it read fluid0.a here; only the grain is kept out of it.
     film0 = mix(film0, detail0.a * film0 / max(fluid0.a, 1e-4), macroAmt);
@@ -409,7 +409,7 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
     let sc0 = max(0.0, tex2(vel0, fuv0).a);
     let t0 = milkTransmission(through0, vel0, fuv0, layerGap0);
     let glowT0 = select(more0, dish0.x * select(1.0, fluid0.a / max(film0, 1e-4) * lampGrain0, film0 > 0.004), U.lampGround > 0.001);
-    glowFilter = throughScaled(through0, glowT0) * ft0 * exp(-vec3f(0.85, 0.95, 1.20) * (sc0 * 0.90) * layerGap0);
+    glowFilter = throughScaled(through0, glowT0) * ft0 * milkDirect(sc0, layerGap0);
     outColor = onMilkyGround(filmDyePaint(outColor, ft0, 1.0), vec4f(filmDyePaint(fluid0.rgb, ft0, 0.0), fluid0.a),
       throughScaled(t0, glowT0) * reliefOf(fluid0.rgb, tint0, alpha0) * ft0, sc0, layerGap0);
     // Faint scattered veil from the dye itself under the lamp (PLAN 38h-16s), skipped on clear liquid so pixels stay identical.
@@ -417,7 +417,7 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
     if (U.uvLamp > 0.001) { uvFront = dyeThr0; }   // the black light's inks (plateBlackLight.ts)
     if (U.inkWater > 0.001) { inkFront = dyeThr0; }   // what was poured, for the black water it pushed aside (plateFireLight.ts)
     if (U.lampGround > 0.001 && any(dyeThr0 < vec3f(0.9999))) {
-      let milkExt0 = exp(-vec3f(0.85, 0.95, 1.20) * (sc0 * 0.90) * layerGap0);
+      let milkExt0 = milkDirect(sc0, layerGap0);
       let veil0 = dyeVeil(-log(lightOf(max(dyeThr0, vec3f(1e-4)))), bubbleIndex(view.oil)) * milkExt0;
       outColor = displayOf(lightOf(outColor) + lightOf(lampBg) * veil0 * U.lampGround);
     }

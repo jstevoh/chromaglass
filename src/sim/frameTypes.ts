@@ -52,7 +52,11 @@ export type LookPhase = { phaseAmount?: number; phaseScale?: number; openingVari
  * a check asks (`begin({ digest: true })`, which the render asks for only
  * when it is hashing frames), the numbers the frame is drawn from are kept
  * beside its hash, taken at the moment the plate is handed to the renderer:
- * the clocks, the canvas and the grid, the steps taken, the phrase and the
+ * the clocks (the show's own seconds, the gel wheel, the moiré sheet, the cut
+ * gels, the lumia motor's lead, each projector's shutter vane, lamp filament
+ * and focus dissolve share as comma-separated snapshots, and the kaleidoscope
+ * phase), the beat's phase and the closeup's cell slide rate, the canvas and
+ * the grid, the steps taken, the phrase and the
  * modulators, the rock and the lamp, the dye regulator's reading, the flash
  * guard's gain, the dice drawn so far on each stream, a few cells of the
  * readback, a hash of the settings. The check prints the first of these
