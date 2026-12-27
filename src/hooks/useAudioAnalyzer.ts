@@ -390,7 +390,7 @@ export function useAudioAnalyzer(
           earView.publish(next);
           // Read again each time, not once at the start: a device whose rate is
           // changed under the show keeps its track and changes its settings.
-          publishInputFacts(inputFacts(stream, sides.clip.clipping));
+          publishInputFacts(inputFacts(stream, sides.clip.clipping, sides.hum.hz));
         }
         if (deafRef.current && audioContext.state === 'running') { deafRef.current = false; setDeaf(false); }
       };
