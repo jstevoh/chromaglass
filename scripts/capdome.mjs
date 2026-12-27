@@ -78,14 +78,14 @@ const TENSE = tense(STIFF);
 const MEAN = ['S60 * capDeepOf(this.coverGap, p.plateCurve)', 'S60'];
 const LONE = [['capSpreadFor(S0: number, one = false): number {', 'capSpreadFor(S0: number, one = false): number { one = true;'],
   ['return c.map((v) => v / all); })();', 'return c.map((v, i) => (i ? 0 : 1)); })();']];
-// The middle of the plate, DEEP_ZOOM times as large: where the oil is laid, how deep the glass is in cells, and how far
+// The middle of the plate, DEEP_ZOOM times as large: the oil as 1024² is laid (each grid draws its own), how deep the glass is in cells, and how far
 // the vote looks. (The dye is laid as it was: it has no say in the step.)
 const deep = (b, thread) => {
   swap(PASSES, [tense(DEEP_ZOOM ** 3)])(b);
   swap(/wgsl[\\/]fluid[\\/]capillary\.ts$/, [['* n * (${DISH_METRES.toFixed(1)} / S.dish);\n  let gl', `* n * (\${DISH_METRES.toFixed(1)} / S.dish) * ${DEEP_ZOOM}.0;\n  let gl`]])(b);
   swap(CAPFACE, [['VOTE_REACH = 1 / 32;', `VOTE_REACH = ${DEEP_ZOOM} / 32;`], ...(thread ? [['VOTE_THREAD = 0.85;', `VOTE_THREAD = ${thread};`]] : [])])(b);
   swap(/dawnplate-entry\.ts$/, [['for (const m of lay.mixes) sv.addMix(m.x, m.y, m.r, { oil: m.oil });',
-    `for (const m of lay.mixes) {
+    `for (const m of classicLay(N * ${DEEP_ZOOM}, seed).mixes) {
       const at = (v: number) => (v - 0.5) * ${DEEP_ZOOM} + 0.5, x = at(m.x), y = at(m.y), r = m.r * ${DEEP_ZOOM};
       if (x + r > 0 && y + r > 0 && x - r < 1 && y - r < 1) sv.addMix(x, y, r, { oil: m.oil });
     }`]])(b);
