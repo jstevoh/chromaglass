@@ -51,7 +51,7 @@
  *      both twice as fast in a build, and both throw a drop, follow the
  *      passage and lie down in silence.
  *
- * Pure Node arithmetic, ~8 seconds: the `sound` shard.
+ * Pure Node arithmetic, ~15 seconds: the `sound` shard.
  */
 import { readFileSync } from 'node:fs';
 import { createNoise2D } from 'simplex-noise';

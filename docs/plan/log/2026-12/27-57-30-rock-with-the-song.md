@@ -33,7 +33,8 @@ Drop. SLOSHLOOKS
 - **57-30c** (S, new): two lines of `npm run rides` have been red on main since 57-7 (20.77× and 1.334, the
   same with and without this change). They hold the rock to the slow cross-over 57-7 replaced. The lines want
   rewriting for the bar-paced rock, not a wider bar.
-- The first beat of a song after a quiet opening is heard as a drop too, so it gets the one tip.
+- The first beat of a song after a quiet opening is heard as a drop too, and so is the kick coming back after a
+  breakdown, so each gets the one tip.
 
 ## Notes
 - **57-26** (the tilt on the bar): covered by this. The rock keeps to the bar, and Sway and Swirl take one bar
