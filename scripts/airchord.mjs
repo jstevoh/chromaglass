@@ -131,7 +131,11 @@ const COARSE = [
 ];
 // How far one place on a coarse grid may leave a pocket's volume. The splat's sixteen points leave 2.8%.
 const PLACE = 0.05;
-const EXPECTED = 7 + COARSE.length;
+// Sub-texel volume spread bar for 38h-16x: half a percent across all 64 eighth-texel offsets.
+const SPREAD = 0.005;
+// A stretched pocket's half-axes are 1.5 and 1/1.5 of its round radius, so its air spreads (1.5)^4 = 5.06 times as far along as across, squared.
+const LONG = 1.5 ** 4;
+const EXPECTED = 11 + COARSE.length;
 
 // The old law, put back for the control: a flat disc whose last quarter fades. A build where the line has moved throws, so it cannot pass by patching nothing.
 const CHORD_MEAN = 'a /= 16.0;';
@@ -163,7 +167,7 @@ const readIn = (page, controlOnly) => page.evaluate(async ({ sizes, bareSizes, C
     };
     await bench(128);
     // Sixteen pockets a pass, one to a window of the plate, each a quarter texel on from the last in x and in y.
-    const pass = async (r, share, sx, sy) => {
+    const pass = async (r, share, sx, sy, rim = [0, 0, 0, 0], shape = [0, 0]) => {
       const packed = new Float32Array(SIDE * SIDE * 4);
       const at = [];
       for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) {
@@ -173,7 +177,9 @@ const readIn = (page, controlOnly) => page.evaluate(async ({ sizes, bareSizes, C
         packed.set([x / L, y / L, r / L, share], k * 4);
         at.push({ x, y });
       }
-      s.setBubbles(packed, SIDE * SIDE, new Float32Array(SIDE * SIDE * 4));
+      const rims = new Float32Array(SIDE * SIDE * 4), shapes = new Float32Array(SIDE * SIDE * 4);
+      for (let k = 0; k < SIDE * SIDE; k++) { rims.set(rim, k * 4); shapes.set(shape, k * 4); }
+      s.setBubbles(packed, SIDE * SIDE, rims, shapes);
       await lab.step(2, over);
       const f = await s.readAir();
       if (!f || f.n !== N) throw new Error(`the air field came back ${f ? f.n : 'missing'}, not ${N}`);
@@ -183,7 +189,13 @@ const readIn = (page, controlOnly) => page.evaluate(async ({ sizes, bareSizes, C
         sums[w] += f.data[y * N + x] * texel * texel;
       }
       const mid = f.data[Math.floor(at[0].y / texel) * N + Math.floor(at[0].x / texel)];
-      return { sums, mid };
+      // How far the first pocket's air spreads along each diagonal of the plate, cells squared: its second moments about its own centre.
+      let along = 0, across = 0, all = 0;
+      for (let y = 0; y < PITCH / texel; y++) for (let x = 0; x < PITCH / texel; x++) {
+        const v = f.data[y * N + x], dx = (x + 0.5) * texel - at[0].x, dy = (y + 0.5) * texel - at[0].y;
+        all += v; along += v * (dx + dy) ** 2 / 2; across += v * (dx - dy) ** 2 / 2;
+      }
+      return { sums, mid, along: along / all, across: across / all };
     };
     // Four passes an eighth of a texel apart: sixty-four positions on an eighth-texel lattice.
     const lay = async (r, share) => {
@@ -208,7 +220,42 @@ const readIn = (page, controlOnly) => page.evaluate(async ({ sizes, bareSizes, C
       for (const z of c.sizes) rows.push({ ...z, ...(await lay(z.r, z.share)) });
       coarse.push({ name: c.name, rows });
     }
-    return { res, bare, empty, coarse };
+    // 38h-16x: sub-texel spread at 1 texel (R 0.5 cells) and 2 texels (R 1.0 cell) at N=256, L=128,
+    // plus a live pressed plate read back through readGapAsync() (38h-16w).
+    await bench(128);
+    const subTexel = [];
+    for (const r of [0.5, 1.0]) {
+      const share = sizes.find((z) => z.r === r)?.share ?? (r <= 0.96 ? (2 / 3) * (r / 0.96) : 1 - (2 - Math.PI / 2) * (0.96 / r) + (5 / 3 - Math.PI / 2) * (0.96 / r) ** 2);
+      const vol = Math.PI * r * r * share;
+      subTexel.push({ r, share, vol, ...(await lay(r, share)) });
+    }
+    // A pocket that is not round: stretched by half along the diagonal (y down), and one broken into fingers.
+    const LEAN = 0.5 / Math.SQRT2;
+    const odd = [];
+    for (const [name, r, rim, shape] of [['stretched', 1, [0, 0, 0, 0], [LEAN, LEAN]], ['stretched', 4, [0, 0, 0, 0], [LEAN, LEAN]], ['fingered', 4, [0.5, 7, 0.7, 0], [0, 0]]]) {
+      const share = sizes.find((z) => z.r === r)?.share ?? subTexel.find((z) => z.r === r).share;
+      odd.push({ name, r, vol: Math.PI * r * r * share, ...(await pass(r, share, 0, 0, rim, shape)) });
+    }
+    // 38h-16w: press the middle of a flat plate, read rbGapView back asynchronously, and compare with readSqueeze().
+    const pressOver = { thinGap: 1, gapThickness: look.gapThickness ?? 0.45, gapMemory: 0, plateCurve: 0, dt: DT, advection: look.advection, gapSpring: 0, bubbleClear: 1 };
+    lab.flush(DT);
+    await lab.step(2, pressOver);
+    for (let k = 0; k < 20; k++) {
+      lab.squish(L / 2, L / 2, 22, 0.004, 0, 'press', 0, true);
+      lab.flush(DT);
+      await lab.step(1, pressOver, true);
+    }
+    const exactSq = await s.readSqueeze();
+    let gapLanded = false;
+    for (let i = 0; i < 40 && !gapLanded; i++) {
+      if (s.readGapAsync()) gapLanded = true;
+      await s.device.queue.onSubmittedWorkDone();
+      if (!gapLanded) await new Promise((res) => setTimeout(res, 8));
+    }
+    const cIdx = (L / 2) * L + (L / 2);
+    const sqMid = exactSq ? exactSq.gap[(N / 2) * N + (N / 2)] : NaN;
+    const rbMid = gapLanded && s.rbGapView ? s.rbGapView[cIdx] : NaN;
+    return { res, bare, empty, coarse, subTexel, odd, pressGap: { sqMid, rbMid, gapLanded } };
   }, { sizes, bareSizes, COARSE, controlOnly });
 
 let failed = false;
@@ -232,6 +279,37 @@ try {
   for (const l of lines) console.log(`  ${l}`);
   check(`volume: a pocket's air in the field is the solid's volume to ${100 * VOLUME}%, from half a cell to 9.6`,
     out.res.length === sizes.length && worst < VOLUME, `off by ${(100 * worst).toFixed(2)}% at worst`);
+
+  // 38h-16x: sub-texel conservation at 1 texel (R 0.5) and 2 texels (R 1.0) radius.
+  const spreads = out.subTexel.map((row) => {
+    const mn = Math.min(...row.sums) / row.vol, mx = Math.max(...row.sums) / row.vol;
+    return { r: row.r, mn, mx, spread: mx - mn };
+  });
+  const worstSpread = Math.max(...spreads.map((x) => x.spread));
+  check(`sub-texel: deposited air varies by under ${(100 * SPREAD).toFixed(1)}% over 64 positions at 1 and 2 texels (38h-16x)`,
+    spreads.length === 2 && worstSpread < SPREAD,
+    spreads.map((x) => `R ${x.r} (${x.r * 2} tex): ${x.mn.toFixed(4)} to ${x.mx.toFixed(4)} (spread ${(100 * x.spread).toFixed(2)}%)`).join(', '));
+
+  /*
+    The plate draws a stretched pocket oval (stretchAt, 38h-16ax), and the
+    air under it has to be that oval too. The first exact-edge splat read the
+    fingers' rim and not the stretch, and left a round hole with the right
+    volume under an oval bubble, which every other line here passed.
+  */
+  const lean = out.odd.filter((o) => o.name === 'stretched' && o.r === 4)[0];
+  const ratio = lean ? lean.along / lean.across : NaN;
+  check("a stretched pocket's air is stretched with it, along the axis it was given (38h-16x)",
+    Math.abs(ratio / LONG - 1) < 0.05, `its air spreads ${ratio.toFixed(2)} times as far along as across (squared), against ${LONG.toFixed(2)}`);
+  const oddOff = out.odd.map((o) => ({ ...o, off: Math.max(...o.sums.map((v) => Math.abs(v / o.vol - 1))) }));
+  check(`volume: a stretched pocket holds its round one's air to ${100 * SPREAD}%, and a fingered one to ${100 * VOLUME}%`,
+    oddOff.length === 3 && oddOff.every((o) => o.off < (o.name === 'fingered' ? VOLUME : SPREAD)),
+    oddOff.map((o) => `${o.name} R ${o.r} off by ${(100 * o.off).toFixed(2)}%`).join(', '));
+
+  // 38h-16w: live pressed gap returned by readGapAsync() matches squeeze.read.r at the press middle.
+  const { sqMid, rbMid, gapLanded } = out.pressGap;
+  check('gap readback: readGapAsync() matches the pressed solver gap at the middle (38h-16w)',
+    gapLanded && Number.isFinite(sqMid) && Number.isFinite(rbMid) && sqMid < 0.025 && Math.abs(rbMid - sqMid) < 5e-4,
+    `rbGapView ${rbMid.toFixed(5)} vs squeeze ${sqMid.toFixed(5)} (rest 0.03000)`);
 
   for (const c of out.coarse) {
     const v = readVolumes(c.rows);
