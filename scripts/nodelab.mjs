@@ -25,6 +25,8 @@ import { build } from 'esbuild';
  * check that needs one stays with lab.mjs.
  */
 const DAWN_NPM = '0.6.2';
+/** Counted into each lab's bundle name: Node keeps a module by its address, so a second lab at the first's would be the first. */
+let labSeq = 0;
 
 /** Dawn's compiler and Mesa's both overflow Linux's 8 MB stack on the whole plate shader: run this script again, once, with the limit off. */
 export function labStack() {
@@ -35,7 +37,8 @@ export function labStack() {
   process.exit(r.status ?? 1);
 }
 
-export async function openNodeLab() {
+/** `plugins` are esbuild's, for a control built on altered sources, as lab.mjs's are. */
+export async function openNodeLab({ plugins = [] } = {}) {
   const root = process.cwd(), dir = join(root, 'node_modules', '.cache', 'dawnplate', `npm-${DAWN_NPM}`);
   const index = join(dir, 'node_modules', 'webgpu', 'index.js');
   if (!existsSync(index)) {
@@ -51,8 +54,8 @@ export async function openNodeLab() {
   globalThis.location ??= new URL('http://localhost/');
   globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
   if (!await gpu.requestAdapter()) throw new Error('no WebGPU adapter (a cloud session needs mesa-vulkan-drivers)');
-  const out = join(root, 'node_modules', '.cache', `nodelab-${process.pid}.mjs`);
-  await build({ entryPoints: [join(root, 'scripts', 'lab-entry.ts')], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning', absWorkingDir: root, logOverride: { 'empty-import-meta': 'silent' } });
+  const out = join(root, 'node_modules', '.cache', `nodelab-${process.pid}-${++labSeq}.mjs`);
+  await build({ entryPoints: [join(root, 'scripts', 'lab-entry.ts')], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning', absWorkingDir: root, plugins, logOverride: { 'empty-import-meta': 'silent' } });
   try { await import(pathToFileURL(out).href); } finally { rmSync(out, { force: true }); }
   return { lab: globalThis.lab, close: () => { try { globalThis.lab.solver()?.destroy?.(); } catch { /* the process ends next */ } } };
 }
