@@ -271,10 +271,13 @@ const puff = (depth: number, release: number, size: number): SceneMapping =>
 const stone = (depth: number, size: number): SceneMapping =>
   ({ ...onHit('hatsHit', 'areaStone', depth, 0.12), size, masters: ['audioImpact'], role: 'stone' });
 
+const draught = (depth: number): SceneMapping =>
+  ({ source: 'hits', feature: 'held', setting: 'areaBlow', depth, attack: 0.25, release: 0.4, size: 1, masters: ['audioImpact'], role: 'blow' });
+
 export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'night-sea': {
     drop: [{ setting: 'faraday', feature: 'bass' }],
-    add: [onHit('kickHit', 'faraday', 0.6, 0.25), { source: 'sound', feature: 'bass', setting: 'faraday', depth: 0.1 }],
+    add: [draught(0.45), onHit('kickHit', 'faraday', 0.6, 0.25), { source: 'sound', feature: 'bass', setting: 'faraday', depth: 0.1 }],
   },
   /*
     The snare's lamp in place of its hats on Beads, so it keeps three answers
@@ -387,6 +390,11 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'macro-bead': { color: 'treble', drop: [MIDS_STIR, { setting: 'oilTension', feature: 'tonalMid' }], add: [FIXED_KICK_STIR] },
   'stardust-collapse': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'kickHit' }], add: [FIXED_KICK_STIR, CLAP_PRESS] },
   galaxy: { add: [CLAP_PRESS] },
+  'microscopic-chaos': { add: [puff(0.45, 0.4, 1)] },
+  'oil-and-water': { add: [puff(0.45, 0.5, 1)] },
+  roy: { add: [puff(0.5, 0.4, 1)] },
+  louche: { add: [draught(0.35)] },
+  'classical-vibe': { add: [draught(0.6)] },
   comet: { add: [puff(0.6, 0.45, 1)] },
   'aurora-borealis': { add: [puff(0.32, 0.5, 1)] },
   'solar-flare': { add: [puff(0.6, 0.4, 1)] },
