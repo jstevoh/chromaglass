@@ -30,7 +30,7 @@ import { createSocket } from 'node:dgram';
 import { startLink } from './abletonLink.js';
 import { encodeBundle, encodeOsc, feedMessages, makeOscLine, oscHandAt, oscLeadOf, oscOutTarget, oscToMessage, parseOscInMap, readOsc } from './osc.js';
 import { startDawBridge } from './dawBridge.js';
-import { ARTNET_PORT, artnetConfig, artnetInUniverse, buildUniverse, decodeArtDmx, encodeArtDmx, parseInMap, patchFromUniverse } from './artnet.js';
+import { artnetConfig, artnetInPort, artnetInUniverse, buildUniverse, decodeArtDmx, encodeArtDmx, parseInMap, patchFromUniverse } from './artnet.js';
 import { ACCOUNT_SHOWS_PATH, createAccountShowsHandler } from './account-shows.js';
 import { createServerLicenseManager, LICENSE_ACTIVATE_PATH, LICENSE_DEACTIVATE_PATH, LICENSE_INFO_PATH } from './server-license.js';
 import { createSignInHandoff, SIGNIN_HANDOFF_PATH } from './signin-handoff.js';
@@ -1451,6 +1451,7 @@ setOsc(OSC_PORT, OSC_BIND);
 const artnet = artnetConfig();
 const ARTNET_IN = parseInMap(process.env.ARTNET_IN);
 const ARTNET_IN_UNIVERSE = artnetInUniverse();
+const ARTNET_IN_PORT = artnetInPort();
 let artnetStatus = artnet ? `${artnet.host}:${artnet.port} universe ${artnet.universe}` : 'off';
 /** The last thing the display said about the plate, resent at the frame rate. */
 let plate = { layers: [], master: 0 };
@@ -1499,7 +1500,7 @@ if (ARTNET_IN.size > 0) {
       broadcastTo('display', JSON.stringify(msg));
     }
   });
-  listen.bind(ARTNET_PORT, '0.0.0.0');
+  listen.bind(ARTNET_IN_PORT, '0.0.0.0');
 }
 
 // ── Ableton Link ───────────────────────────────────────────────────────
@@ -1781,7 +1782,7 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`  Laptop (the show):  http://localhost:${PORT}/`);
   if (oscOut) console.log(`  OSC out:            ${oscOutSays}  (/chromaglass/out/colour, /sound, /band, /bpm, /beat; docs/osc.md)`);
   if (artnet) console.log(`  Art-Net out:        ${artnetStatus}  (${artnet.count} x ${artnet.order} from channel ${artnet.start}, ${artnet.rate} fps)`);
-  if (ARTNET_IN.size > 0) console.log(`  Art-Net in:         udp port ${ARTNET_PORT}${ARTNET_IN_UNIVERSE === null ? '' : ` universe ${ARTNET_IN_UNIVERSE}`}  (${[...ARTNET_IN].map(([c, m]) => `${c}->${m.key}`).join(', ')})`);
+  if (ARTNET_IN.size > 0) console.log(`  Art-Net in:         udp port ${ARTNET_IN_PORT}${ARTNET_IN_UNIVERSE === null ? '' : ` universe ${ARTNET_IN_UNIVERSE}`}  (${[...ARTNET_IN].map(([c, m]) => `${c}->${m.key}`).join(', ')})`);
   if (OSC_PORT > 0) console.log(`  OSC in:             udp port ${OSC_PORT}${OSC_BIND === '0.0.0.0' ? '' : ` on ${OSC_BIND}`}  (/chromaglass/setting/<key> <n>, /chromaglass/action/<name>, /chromaglass/preset <id>, /blow /drop /press /wall/blow /wall/drop /wall/press /tilt /dye; every address: docs/osc.md)`);
   if (OSC_IN.size > 0) console.log(`  OSC in map:         ${[...OSC_IN].map(([from, m]) => `${from}->${m.to}${m.range ? ` (${m.range.inLo}..${m.range.inHi}->${m.range.outLo}..${m.range.outHi})` : ''}`).join(', ')}`);
   if (DAW_BRIDGE_PORT > 0) {

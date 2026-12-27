@@ -166,6 +166,20 @@ export function artnetInUniverse(env = process.env) {
 }
 
 /**
+ * The port Art-Net in listens on, from ARTNET_IN_PORT: 6454, which every desk
+ * and node sends to, unless it names another.
+ *
+ * It was fixed, and two show servers on one computer then both take 6454 and
+ * the system hands each packet to one of them. Two copies of a pull request's
+ * checks side by side on one of the owner's Macs lost the desk's packet that
+ * way (PLAN.md 50h-30). Named apart from ARTNET_PORT, which is the port we
+ * send to: a venue whose node listens elsewhere has not moved its desk.
+ */
+export function artnetInPort(env = process.env) {
+  return within(env.ARTNET_IN_PORT, ARTNET_PORT, 1, 65535);
+}
+
+/**
  * Channels that drive settings, for Art-Net in: `ARTNET_IN=1:audioImpact,2:gooeyEffect`.
  *
  * A channel is 0..255 and a setting is its own range, so the map carries the
