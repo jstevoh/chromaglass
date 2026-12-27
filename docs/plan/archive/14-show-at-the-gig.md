@@ -88,3 +88,14 @@ Story in `docs/plan-shipped.md`. Left open from it:
   browser4) has one red line at 91d36e29, "the Microphone comes back in a relaunched app, on the input it
   was on", 29 of 30. With the same launch line it reads 30 of 30 on GitHub's launch path. One line in
   `scripts/opensource.mjs`.
+- **14g-1b** — **Shipped** 2026-12-26, #2479 (`docs/plan/log/2026-12/26-14g-1b.md`). (S, Claude, open) the interface moved to another USB socket while the app is closed:
+  its id is new and WebKit hides names before the first capture, so it cannot be recognised and
+  has to be picked from the list. Open the default input once to unlock the names, then match.
+  Only for an interface with no serial number: the owner's has one and keeps its id on any socket.
+  Check: `npm run inputsocket` (`--owed=moved,later`).
+  - 2026-12-26, #2479: Real-Mac verification on an interface with no serial number is tracked in `docs/plan/needs/14g-1b-socket-mac.md`.
+  - 2026-12-26, #2479: `docs/plan/14-show-at-the-gig.md:550` still carries `(\`--owed=moved,later\`)` so this PR avoids editing a section file.
+
+- **14g-1e** — **Shipped** 2026-12-26, #2479 (`docs/plan/log/2026-12/26-14g-1b.md`). *A line of the knocked cable check passes on nothing* (S, open). "and it asks for no other input
+  in the meantime" is true when the app asks for nothing at all. It reads 3 asks today; it should also
+  want at least one, as the line on the twin already does.
