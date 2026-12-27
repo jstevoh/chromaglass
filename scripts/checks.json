@@ -1819,6 +1819,19 @@
       ]
     },
     {
+      "name": "A stranger's MIDI map, lens file and backup have an end",
+      "shard": "logic",
+      "run": "npm run strangerrest -- --owed=doors,counts,text,targets,lens,backup",
+      "why": [
+        "PLAN 61b-6 (scripts/strangerrest.mjs): the three files strangerfile does not open. A",
+        "size asked before the file is read (doors), how many controls and how deep (counts),",
+        "names and ids that end (text), controls that do something the app has (targets), a lens",
+        "file's complaints that end (lens) and a backup's question in a few lines (backup). Held",
+        "throughout: every factory map and a map with every kind of target come through whole,",
+        "a lens file reads as written, and a backup of two hundred songs still opens. 1 s."
+      ]
+    },
+    {
       "name": "The set list file",
       "shard": "logic",
       "run": "npm run setlist",
@@ -5908,6 +5921,20 @@
       ]
     },
     {
+      "name": "Songs lost in the move to the new Mac app are said on the screen",
+      "shard": "browser2",
+      "run": "node scripts/handovertold.mjs --owed=told,prints",
+      "timeout": 5,
+      "why": [
+        "PLAN 54n-2i (scripts/handovertold.mjs): the built page started as the native app's",
+        "first start, with a kit handed over and two songs of five refused, at the write and at",
+        "the commit. The screen must give the right number (told) and say when only what was",
+        "learnt by ear was lost (prints); today only the console hears it. Held throughout: the",
+        "show comes across, a whole kit is not talked about, nor is a start with none. Reads the",
+        "dist/ the phone step built; no GPU, 12 s."
+      ]
+    },
+    {
       "name": "A recorded take has a length, in Chromium",
       "shard": "browser2",
       "run": "npm run takeduration -- --browser",
@@ -9728,6 +9755,20 @@
         "desk, silent before (desk), and one short of fingerprints alone does not",
         "read as whole (prints). Held throughout: a full restore says five, and one",
         "short of songs still brings the looks and starts again."
+      ]
+    },
+    {
+      "name": "A backup that could not read the songs says so",
+      "shard": "browser3",
+      "run": "node scripts/backupsongs.mjs --owed=phone,desk",
+      "timeout": 5,
+      "why": [
+        "PLAN 54n-2h (scripts/backupsongs.mjs): Back Up Everything in Chromium with the song",
+        "memory refused three ways: it will not open, its reads are refused, one store of the",
+        "four is refused. The phone's sheet (phone) and the desk (desk) must say the songs",
+        "are not in the file; today neither does. Held throughout: five songs that can be read",
+        "are said and are in the file, a machine with none is told nothing went wrong, and the",
+        "rest of the show is backed up either way. No build, no GPU, 5 s."
       ]
     },
     {
