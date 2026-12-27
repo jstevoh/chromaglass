@@ -54,13 +54,13 @@ export const NEEDLE_LENGTH = 1.3;
 export const NEEDLE_ASIDE = 0.28;
 /** How far the stroke bows, as a share of the reach: a wrist turns about the elbow. */
 export const NEEDLE_BOW = 0.16;
-/** The thread's half width as a share of the reach: 1.4 mm on the whole plate. */
+/** The thread's half width as a share of the reach: about a millimetre on the whole plate. */
 export const NEEDLE_R = 0.011;
 /** And the least it is, in cells: under this the grid cannot carry a thread. */
 export const NEEDLE_MIN_CELLS = 0.95;
 /** The needle itself against its thread: the liquid is dragged a little wider than the dye. */
 export const NEEDLE_DRAG = 2;
-/** How much of its film is left when it has gone a reach's length: 1/e. */
+/** How far it goes, as a share of the reach, while its film thins to 1/e. */
 export const NEEDLE_RINSE = 0.5;
 /** The dye at the middle of the thread where a full hit's needle goes in, in the plate's density. */
 export const NEEDLE_DYE = 0.3;

@@ -1211,17 +1211,24 @@ export class AreaHands {
           turn, or the Bottle cord's), with the dish's room at the hit; with no
           gate a needle held down and walked round (lib/needleStroke.ts). A dish
           already full of dye is still drawn through: the needle is dry then,
-          and moves the liquid all the same.
+          and moves the liquid all the same. The stroke bends, so its thread is
+          laid in pieces of a 120th of a second: at thirty steps a second whole
+          steps left it a row of straight chords, 22% of its dye in other cells.
         */
         if (!st) continue;
         const nd = st.needle ??= newNeedle(), h = a.hit ?? a.drop;
         if (isGated && h > 0) strike(nd, st.gate.fires, 2 * h, cx, cy, R);
-        if (!(isGated ? strokeOn(nd, dt, cx, cy, R) : walkOn(nd, a.amount, dt, st.phase, cx, cy, R))) continue;
         const n = areaFamily(area).length;
         let b = this.picked(a.index, area) ?? (isGated ? Math.max(0, st.gate.fires - 1) % n : Math.floor(this.t / PLATE_BOTTLE_WALK_S) % n);
         if (isGated) { if (h > 0 || st.held === null) st.held = b; else b = st.held; }
-        sink.paddle(nd.x, nd.y, NEEDLE_DRAG * threadCells(R), nd.x - nd.x0, nd.y - nd.y0);
-        layThread(sink, nd, R, size, isGated ? hit : held, colour(area, this.bottleFor(a, b)));
+        const rgb = colour(area, this.bottleFor(a, b)), fromX = nd.x, fromY = nd.y, bits = Math.max(1, Math.ceil(dt * 120 - 1e-6));
+        let moved = false;
+        for (let q = 0; q < bits; q++) {
+          if (!(isGated ? strokeOn(nd, dt / bits, cx, cy, R) : walkOn(nd, a.amount, dt / bits, st.phase, cx, cy, R))) continue;
+          moved = true;
+          layThread(sink, nd, R, size, isGated ? hit : held, rgb);
+        }
+        if (moved) sink.paddle(nd.x, nd.y, NEEDLE_DRAG * threadCells(R), nd.x - fromX, nd.y - fromY);
       }
     }
     for (let k = 0; k < spots; k++) {

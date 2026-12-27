@@ -523,6 +523,7 @@
     "airblow": "node scripts/airblow.mjs",
     "airstone": "esbuild scripts/airstone.mjs --bundle --platform=node --format=esm --log-level=warning --external:esbuild --outfile=node_modules/.cache/airstone.mjs && node node_modules/.cache/airstone.mjs",
     "airbeat": "esbuild scripts/airbeat.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --external:esbuild --outfile=node_modules/.cache/airbeat.mjs && node node_modules/.cache/airbeat.mjs",
+    "needle": "esbuild scripts/needle.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --external:esbuild --outfile=node_modules/.cache/needle.mjs && node node_modules/.cache/needle.mjs",
     "blowrange": "node scripts/blowrange.mjs",
     "forces": "node scripts/forces.mjs",
     "rides": "node scripts/rides.mjs",

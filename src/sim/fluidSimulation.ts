@@ -2552,8 +2552,7 @@ export class FluidSimulation {
       and the regulator switches itself off the moment the plate reaches its
       budget. It cannot dry past the target however steep it is.
 
-      The control read the same to two decimals with the ceiling and without,
-      so it was taken out.
+      With the ceiling and without, the same readings, so it went.
     */
     const evapFactor = Math.pow(Math.max(0.0001, perStep), Math.max(0, this.dt) / DT_FULL)
       * bleachLeft(settings, this.dtSeconds);
