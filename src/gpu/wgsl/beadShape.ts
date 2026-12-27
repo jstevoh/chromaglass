@@ -45,6 +45,30 @@
  * Cost: one tile's beads twice over (coverage, then rims), at each of the
  * lens's five reads, only where `beads` is on. A tile is sixteen mask texels
  * and holds a handful of beads; perf §46 measures it on the Mac.
+ *
+ * ── Drops mode too (PLAN 38r-2c) ──
+ *
+ * Drops mode (`beadArgs.wide == 1u`) had stayed on the 1024 × 512 picture
+ * (`beadTex`), whose texel is 0.00195 of the plate: under the real 2 mm gap
+ * (`DROP_HALF_GAP` 0.005) a ball drop is only 2.5 texels across its radius,
+ * so central differences a texel apart straddle apex and contact. On main,
+ * `npm run dropslist` found the projected ball's dark ring on 12 to 21 of 96
+ * rays (at 0.82 to 0.85 instead of 0.712), ragged by 0.106 of the radius in
+ * the closeup, and found a pancake's thin band on only 28 of 96 rays.
+ *
+ * So `beadDropHit` now evaluates Drops mode from the same packed list too:
+ * the merge oval (`b.q.z`, `b.u`), the straight and Laplace-curved walls
+ * packed right after the tile entries inside `beadTiles` (no new storage
+ * binding past the display pass's limit), the smooth-min pillowed dome, and
+ * any carried passenger (`b.inn`, `b.icol`). Evaluating pressed drops from
+ * the list as well keeps their walls and dark lines sharp at screen
+ * resolution instead of kicking every touching pair in a crowd back to the
+ * 512² picture. Only a clamped-wall hole pixel (inside some drop's circle but
+ * past every clamped wall, which `beadHoles` fills from a neighbour) and a
+ * canvas mask handed in place of a list (`beadArgs.S == 0u`) still read
+ * `beadTex`. `beadColour` reads the winning drop's float colour (blended with
+ * its passenger over a screen-pixel edge) from the same list so the dye
+ * matches the crisp dark edge instead of lagging on the 512² grid.
  */
 import { BEAD_STRUCT_WGSL } from './beadMask';
 import { BEAD_TILE } from '../../lib/beadPack';
@@ -97,6 +121,123 @@ fn beadRingsAt(uv: vec2f) -> vec4f {
   return vec4f(col.r, min(rim, 1.0), col.b, 1.0);
 }
 
+fn beadTexAt(uv: vec2f) -> vec4f {
+  if (!beadWide()) { return tex2(beadTex, uv); }
+  let w = f32(textureDimensions(beadTex).x);
+  return tex2(beadTex, vec2f(clamp(uv.x * 0.5, 0.5 / w, 0.5 - 1.0 / w), uv.y));
+}
+
+fn beadColourTex(uv: vec2f) -> vec3f {
+  let w = f32(textureDimensions(beadTex).x);
+  return tex2(beadTex, vec2f(clamp(0.5 + uv.x * 0.5, 0.5 + 1.0 / w, 1.0 - 0.5 / w), uv.y)).rgb;
+}
+
+struct BeadHit { mask: vec4f, col: vec3f }
+
+/*
+  Drops mode evaluated at uv straight from the packed list and the walls
+  packed at the tail of beadTiles (PLAN 38r-2c), antialiased over a screen
+  pixel w rather than a mask texel. Matches rasterDrops' arithmetic for
+  ovals, Laplace-curved and straight walls, smooth-min pillowed domes, and
+  carried passengers, keeping coverage hard across shared walls so no plate
+  gap opens between pressed drops. Falls back to beadTex only on the rare
+  triangle pixel left past every clamped wall inside a drop's circle (filled
+  by beadHoles), or when no list is bound (beadAt / beadColour).
+*/
+fn beadDropHit(uv: vec2f, wantCol: bool) -> BeadHit {
+  let S = f32(beadArgs.S);
+  let T = beadArgs.tiles;
+  let pos = uv * S;
+  let tc = clamp(vec2i(floor(pos / BEAD_TILE_PX)), vec2i(0), vec2i(i32(T) - 1));
+  let t = u32(tc.y) * T + u32(tc.x);
+  let list = T * T + 1u;
+  let cutBase = list + beadTiles[T * T];
+  let w = clamp(S / (max(U.resolution.x, U.resolution.y) * 1.5 * U.camZoom), 1e-3, 1.0);
+  var own = 0.0;
+  var best = -1;
+  var hole = false;
+  var out = vec4f(0.0, 0.0, 0.0, 1.0);
+  for (var k = beadTiles[t]; k < beadTiles[t + 1u]; k++) {
+    let idx = beadTiles[list + k];
+    let b = beadList[idx];
+    let R = b.p.z;
+    let v = pos - b.p.xy;
+    let A = b.q.z;
+    var d: f32;
+    if (A > 1.0) {
+      let along = (v.x * b.u.x + v.y * b.u.y) / A;
+      let across = (v.y * b.u.x - v.x * b.u.y) * A;
+      d = sqrt(along * along + across * across);
+    } else {
+      d = length(v);
+    }
+    if (d > R + 0.5 * w) { continue; }
+    var edge = R - d;
+    var second = 1e9;
+    var wall = 1e9;
+    for (var q = b.cut0; q < b.cut0 + b.nCut; q++) {
+      let co = cutBase + q * 4u;
+      let c = vec4f(
+        bitcast<f32>(beadTiles[co]),
+        bitcast<f32>(beadTiles[co + 1u]),
+        bitcast<f32>(beadTiles[co + 2u]),
+        bitcast<f32>(beadTiles[co + 3u]),
+      );
+      var s: f32;
+      if (c.w == 0.0) {
+        s = c.z - (v.x * c.x + v.y * c.y);
+      } else {
+        let along = c.z - c.w;
+        let ax = v.x - c.x * along;
+        let ay = v.y - c.y * along;
+        s = c.w - sign(c.w) * sqrt(ax * ax + ay * ay);
+      }
+      wall = min(wall, s);
+      if (s < edge) { second = edge; edge = s; } else if (s < second) { second = s; }
+    }
+    let kS = 0.2 * R;
+    let gap = second - edge;
+    let hS = select(0.0, (kS - gap) / kS, gap < kS);
+    let soft = edge - hS * hS * kS * 0.25;
+    let cov = select(0.0, clamp((R - d) / w + 0.5, 0.0, 1.0), wall > 0.0);
+    if (cov <= 0.0) {
+      if (wall <= 0.0 && d < R) { hole = true; }
+      continue;
+    }
+    let a = cov * b.p.w;
+    if (a <= own) { continue; }
+    own = a;
+    best = i32(idx);
+    let h = clamp(soft / R, 0.0, 1.0);
+    let ring = clamp((b.q.y - edge) / w + 0.5, 0.0, 1.0) * cov * b.q.x;
+    out = vec4f(a, ring, a * h, 1.0);
+  }
+  var col = vec3f(0.0);
+  if (best >= 0) {
+    let b = beadList[u32(best)];
+    if (wantCol) { col = b.col.rgb; }
+    if (b.col.w > 0.0) {
+      let iR = b.inn.z;
+      let iEdge = iR - length(pos - b.inn.xy);
+      let iCov = clamp(iEdge / w + 0.5, 0.0, 1.0);
+      if (iCov > 0.0) {
+        let iH = min(1.0, iEdge / iR);
+        let wt = iCov * beadArgs.amount;
+        let iRing = clamp((b.inn.w - iEdge) / w + 0.5, 0.0, 1.0) * wt * b.q.x;
+        out.g = max(out.g, iRing);
+        let under = out.b / max(out.r, 1e-6);
+        out.b = out.r * (under + (iH - under) * wt);
+        if (wantCol) { col = mix(col, b.icol.rgb, wt); }
+      }
+    }
+    return BeadHit(out, col);
+  }
+  if (hole) {
+    return BeadHit(beadTexAt(uv), select(col, beadColourTex(uv), wantCol));
+  }
+  return BeadHit(out, col);
+}
+
 /*
   How fine the beads are resolved where they are read, in plate uv: the
   scale the drop lens takes its dome's gradient over and the projector's
@@ -112,29 +253,31 @@ fn beadRingsAt(uv: vec2f) -> vec4f {
   reads 0 where the cone would go on falling, so the slope halves and the
   size it implies doubles, and a ball reads as a pancake whose dark band is
   a sliver): npm run droplens measured no dark ring round the small drop at
-  all (its half point "Infinity"). The list is exact at any point, so there
-  the scale is the edge's own antialiasing, a screen pixel (beadRingsAt's w),
-  never wider than the texel.
+  all (its half point "Infinity"). The list is exact at any point, for both
+  rings and drops (PLAN 38r-2c), so there the scale is the edge's own
+  antialiasing, a screen pixel (beadRingsAt's w), never wider than the texel.
 */
 fn beadEdge() -> f32 {
   let texel = 1.0 / f32(textureDimensions(beadTex).y);
+  if (beadArgs.S > 0u && beadArgs.wide == 1u) {
+    return min(texel, 1.0 / (max(U.resolution.x, U.resolution.y) * 1.5 * U.camZoom));
+  }
   if (beadArgs.S > 0u && beadArgs.wide == 0u) {
     return min(texel, 1.0 / (max(U.resolution.x, U.resolution.y) * 1.5 * U.camZoom));
   }
   return texel;
 }
 
-/** Plate uv to the mask's own. Wide, the read is kept off the seam, where a
-    bilinear tap would pick up the colour half's first column as a drop. */
+/** Plate uv to the mask's own. Both rings and drops read the packed list when
+    bound (falling back to beadTex for clamped-wall holes or a canvas mask). */
 fn beadAt(uv: vec2f) -> vec4f {
   if (beadArgs.S > 0u && beadArgs.wide == 0u) { return beadRingsAt(uv); }
-  if (!beadWide()) { return tex2(beadTex, uv); }
-  let w = f32(textureDimensions(beadTex).x);
-  return tex2(beadTex, vec2f(clamp(uv.x * 0.5, 0.5 / w, 0.5 - 1.0 / w), uv.y));
+  if (beadArgs.S > 0u && beadArgs.wide == 1u) { return beadDropHit(uv, false).mask; }
+  return beadTexAt(uv);
 }
 /** The drop's colour at uv, as seen lit; only a wide mask has one. */
 fn beadColour(uv: vec2f) -> vec3f {
-  let w = f32(textureDimensions(beadTex).x);
-  return tex2(beadTex, vec2f(clamp(0.5 + uv.x * 0.5, 0.5 + 1.0 / w, 1.0 - 0.5 / w), uv.y)).rgb;
+  if (beadArgs.S > 0u && beadArgs.wide == 1u) { return beadDropHit(uv, true).col; }
+  return beadColourTex(uv);
 }
 `;
