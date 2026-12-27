@@ -680,7 +680,7 @@
     {
       "name": "An OSC bundle goes as one, however full the line is",
       "shard": "logic",
-      "run": "npm run oscbundle -- --owed=straddle",
+      "run": "npm run oscbundle",
       "why": [
         "PLAN 54i-2e-straddle (scripts/oscbundle.mjs, server/osc.js): the show server holds a bundle",
         "tagged ahead of now, message by message, up to 256. Owed until built: a bundle with only part",
