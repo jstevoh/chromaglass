@@ -1,4 +1,5 @@
 import type { Preset } from './presets';
+import { PRESS_ATTACK_S, PRESS_RELEASE_S } from './lib/musicCords';
 
 export const TIDE_POOL: Preset = {
   id: 'tide-pool',
@@ -43,7 +44,7 @@ export const TIDE_POOL: Preset = {
     boundaryContrast: 0,
     edgeRelief: 0,
     crispEdges: 1,
-    granulation: 0.2,
+    granulation: 0,
     saturationBoost: 1,
     dyeBudget: 0.5,
     glossiness: 0,
@@ -84,21 +85,25 @@ export function layTideLooks(looks: Preset[]): void {
  *   seen at two depths.
  * - The bass leans a broad slow palm on the glass, and the shapes under it
  *   swell and settle back.
- * - The treble brings up the grain: pigment lying in the tooth of the paper,
- *   which shows as cymbals and air come in and fades as they go.
+ * - The snare also gives the water behind one short stir, and none of the
+ *   liquid in front: the pale washes shiver behind shapes that hold still.
+ * - The cymbals bring up the grain: pigment lying in the tooth of the paper,
+ *   which shows as they come in and is gone as they stop.
  */
 export function finishTidePool(looks: Preset[]): void {
   const s = looks.find((p) => p.id === TIDE_POOL.id)?.settings;
   if (!s) return;
-  // No pulse and no heat, so no route for them; Kick Bloom's pour stays on the desk at 0, there to turn up as on every look.
+  // No pulse and no heat, so no route for them; Kick Bloom's pour and its air stay on the desk at 0, there to turn up as on every look.
   s.audioMappings = { ...(s.audioMappings ?? { velocity: 'bass', color: 'none', rotation: 'none' }), density: 'none' };
-  const bloom = (s.sceneMappings ?? []).filter(m => m.role === 'bloom');
+  const spare = (s.sceneMappings ?? []).filter(m => m.role === 'bloom' || m.role === 'air')
+    .map(m => ({ ...m, masters: [...new Set([...(m.masters ?? []), 'kickBloom' as const])] }));
   // The kick's is first: Bass Boost and the desk read a look's first press as its squeeze, and a look that pours nothing is squeezed on the kick (presetsBeat.ts PRESS_ONLY).
   s.sceneMappings = [
-    { source: 'hits', feature: 'kickHit', setting: 'areaPress', depth: 0.6, mode: 'gate', threshold: 0.4, attack: 0.05, release: 0.9, wander: 1, size: 0.26, layer: 1, masters: ['audioImpact'], role: 'press' },
-    { source: 'hits', feature: 'snareHit', setting: 'areaPress', depth: 0.6, mode: 'gate', threshold: 0.3, attack: 0.05, release: 0.9, wander: 1, size: 0.16, layer: 0, masters: ['audioImpact'], role: 'press' },
+    { source: 'hits', feature: 'kickHit', setting: 'areaPress', depth: 0.6, mode: 'gate', threshold: 0.4, attack: PRESS_ATTACK_S, release: PRESS_RELEASE_S, wander: 1, size: 0.26, layer: 1, masters: ['audioImpact'], role: 'press' },
+    { source: 'hits', feature: 'snareHit', setting: 'areaPress', depth: 0.6, mode: 'gate', threshold: 0.3, attack: PRESS_ATTACK_S, release: PRESS_RELEASE_S, wander: 1, size: 0.16, layer: 0, masters: ['audioImpact'], role: 'press' },
     { source: 'sound', feature: 'bass', setting: 'areaPress', depth: 0.4, mode: 'follow', attack: 0.4, release: 1.2, wander: 0.7, size: 0.6, layer: 0, masters: ['audioImpact'], role: 'press' },
-    { source: 'sound', feature: 'treble', setting: 'granulation', depth: 0.3 },
-    ...bloom,
+    { source: 'hits', feature: 'snareHit', setting: 'turbulenceScale', depth: 0.25, mode: 'gate', threshold: 0.3, attack: 0, release: 0.3, layer: 1 },
+    { source: 'bands', feature: 'band7', setting: 'granulation', depth: 0.3 },
+    ...spare,
   ];
 }

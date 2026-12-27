@@ -414,6 +414,8 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
     Slit Gate is copied from it without any look's own hits (presetsCut.ts `laySlitLooks`).
   */
   'saffron-lace': { add: [{ ...onHit('kickHit', 'areaPress', 0.6, 0.12), attack: PRESS_ATTACK_S, size: 1, area: 1, masters: ['audioImpact'] }] },
+  // Tide Pool's washes are not stirred by the band: the snare shivers the water behind them instead (presetsTide.ts finishTidePool adds it).
+  'tide-pool': { drop: [MIDS_STIR] },
   'fractal-dream': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'snareHit' }], add: [{ ...FIXED_KICK_STIR, feature: 'snareHit' }] },
 };
 

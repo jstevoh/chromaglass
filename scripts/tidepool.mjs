@@ -97,11 +97,13 @@ check('4. the front plate keeps bare paper between its bodies', Math.min(...pape
 const look = PRESETS.find((p) => p.id === 'tide-pool')?.settings ?? {}, cords = look.sceneMappings ?? [];
 // A cord under a dial that stands at 0 lands nothing: Kick Bloom's pour stays on the desk for whoever turns it up.
 const lands = (m, s) => !(m.masters ?? []).some((k) => s[k] === 0);
-const muddy = (list, s) => list.filter((m) => lands(m, s)).filter((m) => ['areaStir', 'areaHue', 'areaAir', 'turbulenceScale', 'automateRate'].includes(m.setting) || (m.setting === 'areaPour' && !m.liquid));
+// The snare's stir is for the pale water behind (layer 1): the shapes are all in front, and a stir there would draw them into threads.
+const muddy = (list, s) => list.filter((m) => lands(m, s)).filter((m) => !(m.setting === 'turbulenceScale' && m.layer === 1)).filter((m) => ['areaStir', 'areaHue', 'areaAir', 'turbulenceScale', 'automateRate'].includes(m.setting) || (m.setting === 'areaPour' && !m.liquid));
 const layerOf = (f) => cords.find((m) => m.feature === f)?.layer;
-check('5. the music pours no dye, stirs nothing and lets no bubbles go, and the drums work on two plates', cords.length > 0 && muddy(cords, look).length === 0 && layerOf('snareHit') === 0 && layerOf('kickHit') === 1,
+check('5. the music pours no dye, stirs nothing in front and lets no bubbles go, and the drums work on two plates', cords.length > 0 && muddy(cords, look).length === 0 && layerOf('snareHit') === 0 && layerOf('kickHit') === 1,
   cords.map((m) => `${m.feature}>${m.setting}${lands(m, look) ? '' : ' (its dial at 0)'}`).join(', '));
-check('5b. control: Kick Bloom turned up would pour, and is seen to', muddy(cords, { ...look, kickBloom: 0.5 }).length === 1);
+check('5b. control: Kick Bloom turned up would pour and bubble, and is seen to', muddy(cords, { ...look, kickBloom: 0.5 }).length === 2);
+check('5d. control: the same stir on the front plate is seen', muddy(cords.map((m) => ({ ...m, layer: 0 })), look).length === 1);
 const other = PRESETS.find((p) => p.id === 'chemical-garden');
 check('5c. control: the cords another look is given are out', muddy(other.settings.sceneMappings ?? [], other.settings).length > 0, other.id + ': ' + muddy(other.settings.sceneMappings ?? [], other.settings).map((m) => `${m.feature}>${m.setting}`).join(', '));
 
