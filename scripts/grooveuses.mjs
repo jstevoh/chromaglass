@@ -68,7 +68,7 @@
  *   half-time and a two-beat as in a rock song (2.4 to half its height: the
  *   swell of `rockStyles.ts`, a bar and a fifth of four). It is the one drop
  *   move on main; the others (57-70 to 57-83) owe the same line in their own
- *   check, `npm run dropmoves`, once it is there
+ *   check (`scripts/dropmoves.mjs`, the script `dropmoves`), once it is there
  *   (docs/plan/needs/57-97-drop-moves-read-the-groove.md).
  *
  * `--owed=<groups>` names the groups not built yet: a red answer in one prints
