@@ -355,7 +355,7 @@ async function sheared(opts) {
 
 /*
   3c. The push itself: the same Kolmogorov push on a plate of water and then
-  on a plate of oil (tension off, twelve steps each; the drag keeps 0.47 of
+  on a plate of oil (tension off, no weight on the glass, twelve steps each; the drag keeps 0.47 of
   water's velocity a step and 0.31 of oil's, so a phase forgets the one
   before it to under a thousandth, and the last two reads must agree within
   half a percent), its speed along the row y = 1/8 where it peaks, read in
@@ -367,7 +367,19 @@ async function pushed() {
   page.on('console', (q) => { if (/gpu error|device lost|validation/i.test(q.text())) errors.push(q.text().slice(0, 200)); });
   try {
     const r = await page.evaluate(async ({ N, SHEAR }) => {
-      const T = { thinGap: 1, gapThickness: 0.45, gapSpring: 0, oilTension: 0, oilBodies: 0, diff: 0 };
+      /*
+        No glass weight on this plate (the owner's choice, 2026-12-27; PLAN 19ak-101).
+        It asks one thing, how fast one push moves each liquid, and it was written while
+        the rim took no notice of what the cover glass weighs. Since 18g-8e it does, as a
+        real rim must: oil keeps its edge only while its tension outpulls the glass, and
+        with the tension off, as here, the default 157 g squeezes the oil out of the dish
+        and lets water in through the rim. The plate then never stops moving. Each phase
+        was still changing by over 0.5% a step where it must hold within that, so both
+        lines failed as not settled while their speeds read right (0.506 and 0.656). With
+        no weight on it the plate settles and reads 0.507 and 0.660. The pass marks are
+        as they were.
+      */
+      const T = { thinGap: 1, gapThickness: 0.45, gapSpring: 0, coverGrams: 0, oilTension: 0, oilBodies: 0, diff: 0 };
       await lab.create(N, N);
       await lab.step(1, T);
       const push = new Array(N * N * 4).fill(0);
