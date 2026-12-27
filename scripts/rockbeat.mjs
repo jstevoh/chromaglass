@@ -409,7 +409,7 @@ check(
 );
 check(
   'stepDish.ts tells the hand the passage and the look\'s style once a frame, before the frame\'s kick',
-  /if \(R > 0 && simStep === 0\) hearRock\(rock, songShapeRef\.current\.now, barGridRef\.current\.now, currentSettings\.rockStyle, \(currentSettings\.frameSway \?\? 0\) > 0\);\s*if \(R > 0 && kickStep\) kickRock\(/.test(stepDish),
+  /if \(R > 0 && simStep === 0\) hearRock\(rock, songShapeRef\.current\.now, barGridRef\.current\.now, currentSettings\.rockStyle, roomSway\(currentSettings\) > 0\);\s*if \(R > 0 && kickStep\) kickRock\(/.test(stepDish),
 );
 
 // ── 7. The hand follows the song (PLAN 57-30) ───────────────────────────
