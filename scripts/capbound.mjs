@@ -150,12 +150,12 @@ const STIFFEST = FINE[FINE.length - 1][1];
 const fine = FINE.map(([name, S]) => ({ name, S, w: capSpreadFor(S), ...most(S, capSpreadFor(S), T) }));
 const SCAN = [];
 // The slowed law's S is the whole one's by THREAD_PULL's share at most, so it is asked over the same run and never needs more.
-for (const one of [false, true]) for (let S = 0.5; S < STIFFEST; S *= 1.01) SCAN.push({ S, one, w: capSpreadFor(S, one) });
+for (const one of [false, true]) for (let S = 0.5; S < STIFFEST; S *= 1.005) SCAN.push({ S, one, w: capSpreadFor(S, one) });
 const scanned = SCAN.map((r) => ({ ...r, ...most(r.S, r.w, T, r.one) })), share = (r) => r.m / limitOf(r);
 const highest = scanned.reduce((a, r) => (share(r) > share(a) ? r : a)), lowest = scanned.reduce((a, r) => (share(r) < share(a) ? r : a));
 const sayFine = (rs) => rs.map((r) => `${r.name} (S ${r.S.toFixed(0)}): w ${r.w.toFixed(2)}, worst ${r.m.toFixed(3)}`).join('; ');
 check('5. on 1024² at sixty the spread still holds the worst wave at the limit, within 1% over and 2% under, from the default oil to every dial at its stiffest with the glass at rest, its middle too, and at every S between',
-  Math.abs(fine[0].S - 241.39) < 0.5 && STIFFEST > 20000 && SCAN.length > 2000 && held(fine) && narrow(fine) && held(scanned) && narrow(scanned),
+  Math.abs(fine[0].S - 241.39) < 0.5 && STIFFEST > 20000 && SCAN.length > 4000 && held(fine) && narrow(fine) && held(scanned) && narrow(scanned),
   `${sayFine(fine)}; of ${SCAN.length} S from 0.5 up, the most ${share(highest).toFixed(3)} of its limit (S ${highest.S.toFixed(1)}), the least ${share(lowest).toFixed(3)} (S ${lowest.S.toFixed(1)})`);
 
 // 5b. What the shader adds up is not the whole Gaussian but whole cells of it out to an end, and the step it is cut on lets a

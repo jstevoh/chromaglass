@@ -8283,15 +8283,32 @@
         "along an edge, with the edge blur's transfer function written in as cos^4(k/2). The blur itself is",
         "mixSmooth's [1 4 6 4 1] in oil.ts; 53-16 changed one without the other and broke filmrate's step.",
         "This reads the taps from mixSmooth's own WGSL, works out what they pass, and asks that the worst",
-        "wave at capSpreadFor's width sits at the limit at S 0.5, 1, 4, 30 and 89.5 (2.992 to 3.013 against",
-        "3: held, and no wider than needed), that a soft edge is not spread, and that 1024 squared at sixty",
-        "is held the same from the default oil (S 241) to every dial at its stiffest with the glass at rest (S 9471)",
-        "and at 1975 S between: 2.989 to 3.028 (PLAN 53-16s; the reach's 16 cells let it to 3.61 and past the",
+        "wave at capSpreadFor's width sits at the limit at S 0.5, 1, 4, 30 and 89.5 (2.494 to 2.508 against 2.5 for",
+        "a whole edge's four Gaussians, 2.992 to 3.013 against 3 for a slowed one's: held, and no wider than needed), that a soft edge is not spread, and that 1024 squared at sixty",
+        "is held the same from the default oil (S 241) to every dial at its stiffest in the middle of the dome (S 21310)",
+        "and at 4276 S between: 0.996 to 1.009 of the limit (PLAN 53-16s; the reach's 16 cells let it to 3.61 and past the",
         "step's own 4 from S 273). It also sums the spread as the shader does, to where the WGSL's own loops end:",
         "at most 3.32, under 3.5, and what the cut end lets through of the short waves is at most 0.61, under 0.7",
         "(it stood as teeth on still drops). Controls: a [1 2 1] blur reads 3.07 to 4.35 (over), a",
-        "[1 6 15 20 15 6 1] blur 2.57 to 2.96 (under), the old reach 3.61 to 121.7, the sum cut at 2.5 widths",
-        "5.79 to 26.7, its leak 1.65 to 26.7 and at three widths 1.27 to 6.4, each failing one line. 12 lines."
+        "[1 6 15 20 15 6 1] blur 2.26 to 2.96 (under), the old reach 4.73 to 385, the sum cut at 2.5 widths",
+        "4.2 to 35.6, its leak 1.43 to 35.6 and at three widths 1.13 to 8.55, each failing one line. And (PLAN",
+        "38h-16cy) no wave down to four cells is let go of (0.065 of itself a step at 1024 squared; one Gaussian",
+        "4e-42), and the deepest glass under the dome is held (2.49 to 2.51; the mean gap's width 5.03). 14 lines."
+      ]
+    },
+    {
+      "name": "Classic on the default dish stays drops at the 1024² grid's stiffness",
+      "shard": "plate",
+      "run": "npm run capdome",
+      "timeout": 15,
+      "why": [
+        "PLAN 38h-16cy (scripts/capdome.mjs, software WebGPU, 8 min): on 1024 squared the plate tore into black and",
+        "white noise within seconds. The oil's capillary step was spread for the plate's mean gap, and the dish is",
+        "1.5 times as deep in its middle, where it pulls 2.25 times as hard; and one Gaussian gave a tooth a few",
+        "cells long no pull at all, so it stayed. Classic (seed 7, Plate Shape 0.5) on 256 squared with the tension 64",
+        "times over, which is 1024 squared's stiffness in cells, 36 steps: at most 10 may ask for more than the carry",
+        "can take (3) and the fastest face goes under 16 cells a step over the last 12 (7.6). The step as it was,",
+        "one Gaussian for the mean gap, must fail both (26 and 19.2)."
       ]
     },
     {

@@ -21,9 +21,12 @@
  * laid as the app lays it (seed 7), its Plate Shape set to the default dish's
  * 0.5 (the look's own is 0.2 since 38h-16al, which is what hid this), and run
  * 36 steps, over half a second at sixty. Then two things: how many of the steps asked for a
- * face faster than the carry can take (capped), and how much of the oil is
- * specks, cells standing a quarter or more off the mean of their four
- * neighbours, which a round drop has only at a tight tip and noise has all over.
+ * face faster than the carry can take (capped), and how fast the plate's fastest
+ * face goes, on the mean of the last twelve steps. The specks, cells standing a
+ * quarter or more off the mean of their four neighbours, are printed and not
+ * asked: at one moment on this small a grid they are a matter of which drop is
+ * just closing (200 to 435 on three seeds of the same step), and only on 512²
+ * do they stand clear, 63 to 116 against 1268 to 2149.
  *
  * The control is the step as it was: one Gaussian, sized for the mean gap.
  *
@@ -38,8 +41,9 @@ import { openLab } from './lab.mjs';
 let failed = 0;
 const check = (name, ok, detail) => { if (!ok) failed++; console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name} — ${detail}`); };
 const N = 256, STEPS = 36, SEED = Number(process.env.SEED) || 7, STIFF = (1024 / N) ** 3;
-// The bars: capped steps and specks (the account above says what each was read at).
-const CAPPED = 6, SPECKS = 380;
+// The bars, each about midway: 0 to 3 steps capped against 20 to 27 on three seeds and two grids,
+// and a fastest face of 5 to 13 cells a step against 19 to 25.
+const CAPPED = 10, FACE = 16, LAST = 12;
 
 // One word of a source file changed on its way into the lab, and loud if it has moved.
 const swap = (file, pairs) => (b) => b.onLoad({ filter: file }, (a) => {
@@ -91,15 +95,16 @@ async function run(arm) {
 const t0 = Date.now();
 const names = process.env.ARMS ? process.env.ARMS.split(',') : ['ours', 'was'];
 const got = Object.fromEntries(await Promise.all(names.map(async (a) => [a, await run(a)])));
-const say = (r) => `${r.capped} of ${STEPS} steps capped, ${r.specks} specks in ${Math.round(r.oil)} cells of oil, fastest face ${r.pace[STEPS - 1].toFixed(1)} cells a step at the end (${Math.max(...r.pace).toFixed(1)} at most)`;
+const late = (r) => r.pace.slice(-LAST).reduce((a, v) => a + v, 0) / LAST;
+const say = (r) => `${r.capped} of ${STEPS} steps capped, ${r.specks} specks in ${Math.round(r.oil)} cells of oil, fastest face ${late(r).toFixed(1)} cells a step over the last ${LAST} (${Math.max(...r.pace).toFixed(1)} at most)`;
 if (process.env.ARMS) for (const a of names) console.log(`  ${a}: ${say(got[a])}`);
 else {
   const { ours, was } = got;
   check('nothing in the step is refused by the GPU', !ours.errors.length && !was.errors.length, [...ours.errors, ...was.errors][0] ?? 'no errors');
   check('the plate is laid and moving', ours.oil > 5000 && Math.max(...ours.pace) > 0.5, say(ours));
   check(`at most ${CAPPED} steps ask for more than the carry can take`, ours.capped <= CAPPED, `${ours.capped} of ${STEPS}`);
-  check(`the oil is drops, not specks (under ${SPECKS})`, ours.specks < SPECKS, `${ours.specks}`);
-  check('and as it was, one Gaussian for the mean gap, both fail', was.capped > CAPPED && was.specks > SPECKS, say(was));
+  check(`the fastest face goes under ${FACE} cells a step over the last ${LAST}`, late(ours) < FACE, late(ours).toFixed(1));
+  check('and as it was, one Gaussian for the mean gap, both fail', was.capped > CAPPED && late(was) > FACE, say(was));
 }
 console.log(`(${((Date.now() - t0) / 60000).toFixed(1)} min)`);
 process.exit(failed ? 1 : 0);
