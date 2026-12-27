@@ -1,4 +1,4 @@
-# More looks with air, chosen from a film, and a build that shows
+# More looks with air, chosen from a film, and a build that blows harder
 Ships: 57-31
 
 The air that hears the song was live on three looks and nobody had seen it. Nine looks were filmed on a real GPU, before
@@ -19,7 +19,7 @@ and after, same song, seed and still frame. Motion is in % of the picture's widt
 Solar Flare was also filmed with a drop of soap on the snare (57-21), with twice the dose, and with a palm. In none of them
 does a snare move the picture more than a moment without one. Its snare goes back to nothing.
 
-A build now shows. Its breath followed the build's reading in speed, and the push goes by the square, so on a build heard two
+A build blows harder. Its breath followed the build's reading in speed, and the push goes by the square, so on a build heard two
 bars before its drop the breath ended at 0.35 of a puff's push and the snares at 0.66: the river moved less with the air on
 than off (3.0 against 3.5). The speed now climbs by the root of the reading: 0.77 and 1.07. `npm run airbeat` has a line for
 it, red on the old numbers.
