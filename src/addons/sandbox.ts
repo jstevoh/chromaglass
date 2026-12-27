@@ -67,6 +67,7 @@ const PRELUDE = `(function (post, seed, dials) {
     t ^= t + imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   } });
+  delete G.SharedArrayBuffer;
   const put = (k, value) => Object.defineProperty(G, k, { configurable: false, writable: false, enumerable: true, value });
   put('send', function send(m) {
     if (m === null || typeof m !== 'object') throw new TypeError('send takes a message, such as { type: "drop", x: 0.5, y: 0.5 }');
@@ -101,7 +102,7 @@ export async function createSandbox({ engine, seed, dials = {}, now = () => perf
   let deadline = Infinity;
   runtime.setInterruptHandler(() => now() > deadline);
 
-  // `Date` is the only thing left out by name. The rest of the list is the language's own.
+  // `Date` is left out here, and the prelude takes off `SharedArrayBuffer`, which comes with the typed arrays and has nobody to share with. The rest is the language's own.
   const vm: QuickJSContext = runtime.newContext({
     intrinsics: { BaseObjects: true, Date: false, Eval: true, StringNormalize: true, RegExp: true, RegExpCompiler: true, JSON: true, Proxy: true, MapSet: true, TypedArrays: true, Promise: true },
   });
