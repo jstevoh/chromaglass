@@ -91,6 +91,8 @@ import { hitRoomOf, pourRoomOf } from './dyeTarget.ts';
 import { DROP_AMOUNT } from './dropImpact.ts';
 import { scatterBloom } from './kickBloom.ts';
 import { discHeat, discDye, type Disc } from './areaDisc.ts';
+import { puffAt, DRAUGHT_TURN_S, type Puff } from './areaBreath.ts';
+import { BLOW_STRENGTH } from './handCarry.ts';
 
 /*
   The hands (PLAN 25h; the whole plate and the press, 38v-1).
@@ -112,6 +114,7 @@ export const AREA_TARGETS: readonly { key: AreaTarget; label: string; plate: str
   { key: 'areaPour', label: 'Pour here', plate: 'Pour', hint: 'dye, or liquid from a dropper, from the bottles' },
   { key: 'areaHue', label: 'Bottle here', plate: 'Bottle', hint: 'which bottle pours next' },
   { key: 'areaPress', label: 'Press here', plate: 'Press', hint: 'a palm pressing the glass down on the liquid' },
+  { key: 'areaBlow', label: 'Blow here', plate: 'Blow', hint: 'a puff of air blown across the liquid through a straw' },
 ];
 const AREA_TARGET_KEYS: ReadonlySet<string> = new Set(AREA_TARGETS.map(t => t.key));
 export const isAreaTarget = (s: unknown): s is AreaTarget => typeof s === 'string' && AREA_TARGET_KEYS.has(s);
@@ -430,6 +433,8 @@ export interface AreaSink {
   drop?(x: number, y: number, amount: number, rgb: { r: number; g: number; b: number }, slug: boolean): void;
   /** A dose of the bottle's own liquid at (x, y), `strength` of the automation's doses: an area's, or the look's bench with `area` null. */
   dose?(x: number, y: number, strength: number, area: PlateArea | null): void;
+  /** A step of breath from a straw at (x, y), `r` cells across its footprint, blowing along (dx, dy) at `share` of a firm breath's drag (57-20). */
+  blow?(x: number, y: number, r: number, dx: number, dy: number, share: number): void;
 }
 
 /** How a hand's acts are laid this step, beyond what every act takes (38v-1). */
@@ -456,6 +461,9 @@ export interface AreaFluid {
   addTemp(x: number, y: number, kelvin: number): void;
   addDensity(x: number, y: number, amount: number, r: number, g: number, b: number): void;
   fingerDrag(x: number, y: number, radius: number, strength: number, dx: number, dy: number, phase?: boolean, moved?: { x: number; y: number }): void;
+  /** The Blow tool's air on the film, and its hand on a ferrofluid where there is no film (57-20). */
+  blowWind?(x: number, y: number, radius: number, strength: number, dx: number, dy: number): number;
+  blowPhase?(x: number, y: number, radius: number, strength: number, dx: number, dy: number): void;
 }
 
 /**
@@ -474,6 +482,12 @@ export function fluidSink<F extends AreaFluid>(f: F, gridScale: number, pour?: (
     heat: (x, y, k) => f.addTemp(x, y, k),
     dye: (x, y, amount, c) => f.addDensity(x, y, amount, c.r, c.g, c.b),
     paddle: (x, y, r, mx, my) => f.fingerDrag(Math.round(x), Math.round(y), r / gridScale, 0.1, mx, my, false, { x: mx, y: my }),
+    // Whole cells: off the thin gap the breath falls back to a push laid cell by cell.
+    blow: f.blowWind && ((x, y, r, dx, dy, share) => {
+      const u = Math.round(x), v = Math.round(y), radius = r / gridScale, strength = BLOW_STRENGTH * share;
+      f.blowPhase?.(u, v, radius, strength, dx, dy);
+      f.blowWind!(u, v, radius, strength, dx, dy);
+    }),
   };
 }
 
@@ -616,6 +630,8 @@ export class AreaHands {
     every number then written to it is a new boxed number.
   */
   private readonly pool: AreaAct[] = [];
+  /** The breath `lay` hands the sink, written in place as `disc` is (57-20). */
+  private readonly puff: Puff = { x: 0.5, y: 0.5, r: 0.5, dx: 0.5, dy: 0.5, share: 0.5 };
   /** The disc `lay` hands discHeat and discDye, written in place (PLAN 50c-7c-8); its fields start as fractions, so each is held as a number. */
   private readonly disc: Disc = { cx: 0.5, cy: 0.5, R: 0.5, size: 0.5, k: 0.5 };
   /**
@@ -1086,6 +1102,12 @@ export class AreaHands {
         s.angle += turn;
         const x1 = cx + Math.cos(s.angle) * orbit, y1 = cy + Math.sin(s.angle) * orbit;
         sink.paddle(x1, y1, AREA_PADDLE_R * R, x1 - x0, y1 - y0);
+      } else if (a.target === 'areaBlow') {
+        // One puff a hit, held where it landed until it dies; with no gate, a breath whose straw walks round (lib/areaBreath.ts).
+        if (!st || a.amount === 0 || !sink.blow) continue;
+        if (!isGated) st.angle += (2 * Math.PI / DRAUGHT_TURN_S) * dt;
+        const p = puffAt(this.puff, cx, cy, R, a.amount, isGated ? Math.max(1, st.gate.fires) : 0, st.angle);
+        sink.blow(p.x, p.y, p.r, p.dx, p.dy, p.share);
       }
     }
     for (let k = 0; k < spots; k++) {

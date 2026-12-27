@@ -9,6 +9,7 @@ import {
   mixerBodyEqual, recipeEqual, ridesEqual, sectionBodyEqual, toolsEqual,
 } from './deskEqual';
 import { GuestsControls } from '../GuestsControls';
+import { GadgetsPanel } from '../GadgetsList';
 import { useDeskNow } from '../../app/deskNow';
 import { QrCodeImage } from './QrCodeImage';
 import { MixerPanel } from '../MixerPanel';
@@ -1360,6 +1361,7 @@ const PhoneBody = memo(function PhoneBody({ p }: { p: DeskProps }) {
           {hasRelay && info && (
             <GuestsControls origin={`http://${guestAddress(info)}:${info.port}`} plates={plates} className="mt-2 border-t border-border pt-3" />
           )}
+          <GadgetsPanel className="mt-2 border-t border-border pt-3" />
         </>
       )}
     </div>

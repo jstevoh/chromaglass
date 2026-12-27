@@ -78,8 +78,8 @@ hitSource: hits, pitch, note class, timbre and harmony for patches (`HitSource`,
 pulseEar: the beat without a kick drum.
 lyrics: LRCLIB.
 melodyWalk: the melody across the plate (`melodyPlace(pitch, line)`).
-musicDb: IndexedDB (each `put…` answers whether the record is on the disk, PLAN 54n-2e; `deleteSongMap`, `deleteFingerprint`, `matchingSongIsrcs`, `hasSongMemory`, `forgetSongMemory`, PLAN 28h-11).
-showKit: the show in one file (`exportShowKit`, `importShowKit`, `pickBackup`); `musicLost`, `lostWords` and `backupSummary(b, lost)` count what a restore could not write and say it (PLAN 54n-2, 54n-2e).
+musicDb: IndexedDB (each `put…` answers whether the record is on the disk, PLAN 54n-2e; `deleteSongMap`, `deleteFingerprint`, `matchingSongIsrcs`, `hasSongMemory`, `forgetSongMemory`, PLAN 28h-11; `readSongMemory` hands back a `SongMemory` and the names of the stores that would not be read, PLAN 54n-2h).
+showKit: the show in one file (`exportShowKit`, `importShowKit`, `pickBackup`); `musicLost`, `lostWords` and `backupSummary(b, lost)` count what a restore could not write, and `unreadWords` says what a backup could not read; `backUpShow` answers `{ text, ok }`, `exportShowKit` has `missed` (PLAN 54n-2, 54n-2e, 54n-2h).
 musicLibrary: shipped music.
 musicTypes: types.
 noteVoices: MIDI notes as voices on the plate (`makeNoteVoices`, `voiceOn`, `voiceOff`, `voicePour`, `noteSource`, `VOICE_DEFAULTS`, PLAN 24.3).
@@ -105,6 +105,7 @@ tempoPace: speed to tempo.
 
 **Desk and phone helpers.**
 guests: who is playing as a guest, for the desk's and the remote's rows (`putGuests`, called by `useRemoteLink` alone; `useGuests`, `setGuests`, `setGuestPlate`, `guestHref`; 14m-guest).
+devices: outside gadgets on the show server, for the laptop's desk and phone layout (`allowedModesFor`, `devicesControl`, `putDevices`, `useDevices`, `setDevicesTouch`, `useDevicesTouch`, `sendDeviceMessage`, `DevicesState`, `DevicesControl`; 61a-6). Never used by the lent phone remote (`?remote`).
 midiAutoSetup: MIDI ports in the native app (`midiAutoSetup`, `MidiAutoSetup`, `MIDI_AUTO_MARK`; `heldBindings` counts an unreadable stored map as held; `npm run midiautosetup`).
 layerSwatch: a layer's mean dye as a swatch for the layer report (`rgbToHex`, normalised by its brightest channel).
 controlHelp: hover text and Clear Film ground note (`clearFilmGroundNote`).
