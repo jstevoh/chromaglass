@@ -424,6 +424,19 @@ export const loadId = LOAD;
  */
 export const beats = (): number => frames;
 /**
+ * Whether an earlier load in the stored ring ran WebGPU or lost a WebGPU
+ * device (PLAN 55-20b). Reads the whole `ring`, not `previousTail` (only the
+ * last 40 lines of the last load), because a GPU lost while pipelines are
+ * building logs more than 40 failed builds after "device lost". A load that
+ * only failed to find WebGPU never sets `snap.engine` off `'none'` and never
+ * logs a device loss or retry, so a machine that never drew still reads false.
+ */
+export const priorLoadDrew = (): boolean => ring.some((e) =>
+  e.load !== LOAD && (
+    (typeof e.snap?.engine === 'string' && e.snap.engine !== 'none')
+    || (e.source === 'gpu' && /device lost|no device yet after a loss/i.test(e.msg))
+  ));
+/**
  * A line that says the plate came back: the recovery's own ("a new device,
  * the look laid again") or the heartbeat's "frames resumed". Kept here, beside
  * the two places that write those lines, so the chip that reads them cannot
