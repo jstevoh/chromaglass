@@ -167,4 +167,5 @@ jobs:
           name: app-on-ipad
           path: ${{ runner.temp }}/ipad
           if-no-files-found: ignore
-          retention-days: 7
+          # A day on a pull request: whoever fixes it looks the same day (19ak-95).
+          retention-days: ${{ github.event_name == 'pull_request' && 1 || 7 }}

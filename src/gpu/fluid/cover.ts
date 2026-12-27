@@ -416,9 +416,33 @@ export class FluidCover extends FluidReads {
     the frame, and `arg` writes its buffer only when a number changed.
   */
   private shearLaw: GPUBuffer | null = null;
+  private pouredShearCarried = false;
   protected override hsRun(pass: GPUComputePassEncoder, name: string, args: GPUBuffer, resources: (GPUBuffer | GPUTexture)[], count?: number): void {
-    if (name === 'hsPrep') resources.push(this.hsShear!, this.shearLaw!);
+    if (name === 'hsPrep') {
+      const hasPad = this.pouredShearLive && this.pouredShear && this.hsShearPoured;
+      resources.push(this.hsShear!, this.shearLaw!, hasPad ? this.pouredShear!.read : this.blank('rgba'), hasPad ? this.hsShearPoured! : this.blankShear());
+    }
     super.hsRun(pass, name, args, resources, count);
+  }
+
+  /** Carry poured shear-thinning liquids alongside the species (PLAN 37x-12a; kept here so passes.ts stays at its size ceiling). */
+  protected override carrySolvent(pass: GPUComputePassEncoder, args: GPUBuffer, argsAt?: GPUBuffer[]): void {
+    if (this.pouredShearLive && this.pouredShear) {
+      this.carrySubsteps(pass, 'bodyAdvect', this.pouredShear, args, undefined, argsAt);
+      this.pouredShearCarried = true;
+    }
+    super.carrySolvent(pass, args, argsAt);
+  }
+
+  /** Carry (when not fused above) and rim-clear poured shear-thinning liquids with the species stage. */
+  protected override stepSpecies(pass: GPUComputePassEncoder, carry = true): void {
+    super.stepSpecies(pass, carry);
+    if (!this.pouredShearLive || !this.pouredShear) { this.pouredShearCarried = false; return; }
+    const ps = this.pouredShear;
+    if (!this.pouredShearCarried) this.carrySubsteps(pass, 'bodyAdvect', ps, this.arg('poured shear advect thin', [0, 0, 0, 0, 0, this.speciesDisp, 1, REST_GAP]));
+    this.pouredShearCarried = false;
+    this.run(pass, 'speciesSplat', ps.write, [ps.read, this.squeeze.read], this.arg('species rim', [0, 0, 0, 0, 0, 0, 0, OPEN_RIM]));
+    ps.swap();
   }
 
   /**

@@ -53,6 +53,7 @@ import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { PRESETS, RETIRED_PRESETS, findPreset } from '../src/presets.ts';
 import { DRIFTING_LIGHT, KIND_LOOKS, SPARK_FIELD } from '../src/presetsKinds.ts';
 import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape, plainSeed, plateLook } from '../src/presetPlate.ts';
+import { BEFORE_CROWD, CROWD_LOOK } from '../src/presetsCrowd.ts';
 import { kickSqueeze } from '../src/lib/musicCords.ts';
 import { plateAreas } from '../src/lib/plateAreas.ts';
 import { liquidOf } from '../src/lib/lookPick.ts';
@@ -73,9 +74,18 @@ const lost = ids.filter((id) => PRESETS.filter((p) => p.id === id).length !== 1 
 const before = KIND_LOOKS.filter((k) => !(at(k.id) > at(k.from) && at(k.from) >= 0)).map((k) => k.id);
 check('1. every kind look is on the shelf once, after its house look', ids.length >= 7 && lost.length === 0 && before.length === 0, [...lost, ...before].join(', ') || ids.join(', '));
 
+/*
+  A row's house look as the row copied it. Lava Pop is given a flatter dish and
+  loses its kick pours and its snare's paddle after its copies are taken (PLAN
+  38h-16al: the owner chose that for Lava Pop alone, 2026-12-26), so the Lava Pop
+  on the shelf is no longer what Pop Mandala was made from. Read against the
+  shelf, Pop Mandala had drifted in three keys though nothing in it had moved,
+  and 2e's control lost the pours it needs its house look to have.
+*/
+const house = (id) => (id === CROWD_LOOK ? BEFORE_CROWD.settings : look(id).settings);
 /** The house look's settings less the cords a row says it does without (`without`): its own on those settings, never one of the music's hands. */
 const rowFrom = (k) => {
-  const from = look(k.from).settings;
+  const from = house(k.from);
   return k.without ? { ...from, sceneMappings: from.sceneMappings.filter((m) => m.role || !k.without.includes(m.setting)) } : from;
 };
 /** The keys a look differs from its house look in, beyond the ones its row names. */
@@ -98,7 +108,7 @@ check('2c. control: one key drifted is seen', drift(KIND_LOOKS[0], { ...look(KIN
 /* A row that leaves a cord out (Lace Mandala, Saffron Lace's palm on the kick, PLAN 59-38c): the house look has it, and the look carrying it again would be drift. */
 const sparing = KIND_LOOKS.filter((k) => k.without);
 const palmBack = sparing.map((k) => {
-  const own = look(k.from).settings.sceneMappings.filter((m) => !m.role && k.without.includes(m.setting));
+  const own = house(k.from).sceneMappings.filter((m) => !m.role && k.without.includes(m.setting));
   const s = look(k.id).settings;
   return { id: k.id, n: own.length, seen: drift(k, { ...s, sceneMappings: [...s.sceneMappings, ...own] }).join() };
 });
@@ -114,7 +124,7 @@ check('2f. a row leaves out only a cord its house look has, and that cord back o
   const still = KIND_LOOKS.filter((k) => k.still), poured = still.filter((k) => open(look(k.id).settings).length).map((k) => k.id);
   const unpressed = still.filter((k) => !look(k.id).settings.sceneMappings.some((m) => m.role === 'press')).map((k) => k.id);
   check('2d. the music pours nothing on a look it only presses, and does press it', still.length >= 3 && !poured.length && !unpressed.length, [...poured, ...unpressed].join(', ') || still.map((k) => k.id).join(', '));
-  check('2e. control: their house looks pour', still.every((k) => open(look(k.from).settings).length > 0), still.map((k) => `${k.from} ${open(look(k.from).settings).length}`).join(', '));
+  check('2e. control: their house looks pour', still.every((k) => open(house(k.from)).length > 0), still.map((k) => `${k.from} ${open(house(k.from)).length}`).join(', '));
 }
 
 /** The looks that say their own dyes: any other whose dyes are not its house look's was missed by a table. */

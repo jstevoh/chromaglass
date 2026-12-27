@@ -103,6 +103,15 @@ export function carreau(rate: number, n: number, floor: number): number {
 }
 
 /**
+ * Carreau's exponent (n − 1)/2 for a poured liquid's own index `n` (PLAN
+ * 37x-12a): 0 at n = 1 (Newtonian), clamped down to SHEAR_INDEX_LEAST.
+ */
+export function indexPower(n: number): number {
+  const c = Number.isFinite(n) ? Math.max(SHEAR_INDEX_LEAST, Math.min(1, n)) : 1;
+  return (c - 1) / 2;
+}
+
+/**
  * What hsPrep needs of the dial (src/gpu/wgsl/thinShear.ts): the law's
  * exponent (n − 1)/2, 0 with the dial off, which is what the kernel tests.
  */

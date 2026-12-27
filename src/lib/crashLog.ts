@@ -101,6 +101,8 @@ export const IGNORE: RegExp[] = [
 // `?seed=` — which is exactly the case a report about a seeded render is.
 const LOAD = Math.random().toString(36).slice(2, 8);
 const T0 = performance.now();
+/** The same moment on the wall clock, which is what a stored line is dated by. */
+const BORN = Date.now();
 
 let installed = false;
 let ring: CrashEntry[] = [];
@@ -423,6 +425,31 @@ export const loadId = LOAD;
  * browser to change; one that came, drew and went is a show to get back.
  */
 export const beats = (): number => frames;
+/** How long before this load a show can have been drawing and still be the one a reload is trying to get back. */
+const SHOW_GONE_MS = 15 * 60_000;
+/**
+ * Whether a load just before this one ran WebGPU or lost its device: a
+ * performer who reloads while the GPU is still coming back (PLAN 55-20b).
+ * Reads the whole `ring`, not `previousTail` (only the last 40 lines of the
+ * last load), because a GPU lost while pipelines are building logs more than 40
+ * failed builds after "device lost". A load that only failed to find WebGPU
+ * never sets `snap.engine` off `'none'` and never loses a device, so a machine
+ * that never drew still reads false.
+ *
+ * Just before, not ever. The ring holds 200 lines and a quiet load writes a
+ * handful, so a show from last week is still in it. A browser whose GPU was
+ * switched off since would then be told for two and a half minutes that its GPU
+ * had dropped out, and after that to try again, and never reach the page that
+ * says how to turn it on. Fifteen minutes is the whole ladder several times
+ * over. It is counted back from this load's start and not from now, so the
+ * answer is the same when the ladder ends as when it began; and the asks of a
+ * load that never got a device do not count, or reloading would keep it true.
+ */
+export const priorLoadDrew = (): boolean => ring.some((e) =>
+  e.load !== LOAD && BORN - (e.lastT ?? e.t) < SHOW_GONE_MS && (
+    (typeof e.snap?.engine === 'string' && e.snap.engine !== 'none')
+    || (e.source === 'gpu' && /device lost/i.test(e.msg))
+  ));
 /**
  * A line that says the plate came back: the recovery's own ("a new device,
  * the look laid again") or the heartbeat's "frames resumed". Kept here, beside

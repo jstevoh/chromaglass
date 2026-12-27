@@ -145,7 +145,7 @@ export function makeGpuState(): GpuState {
  */
 export type DeviceWord =
   | { type: 'failure'; failure: GpuFailure | null }
-  | { type: 'lost'; lost: boolean }
+  | { type: 'lost'; lost: boolean; leftMs?: number }
   | { type: 'rebuild' };
 
 /** The host's ear for `DeviceWord`s (`EngineHost.device`). */

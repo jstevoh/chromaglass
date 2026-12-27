@@ -56,3 +56,54 @@ export function deviceDialsText(mod, roomKeys) {
   });
   return `{\n${lines.join(',\n')}\n}\n`;
 }
+
+/**
+ * Physical units the app does not store on `PIN_RANGE` itself, named by each
+ * dial's desk label, help line, or `src/types.ts` comment (`docs/link.md`,
+ * "The dials"). A new dial gets `switch` if its travel is 0..1 step 1, `steps`
+ * if it has another `step`, and `level` otherwise unless listed here.
+ */
+const DIAL_UNITS = new Map(Object.entries({
+  degrees: 'analyserAngle cellophaneAngle colorizerTurn cometAngle cutHue dropLight feedbackGlassTurn feedbackHue feedbackTurn glassSmearAngle moireAngle prismAngle rheinbergInner rheinbergOuter sideLightAngle sideLightHue soapFilmAngle soapFilmTilt tankHue tiltDirection vortexAngle vortexHueA vortexHueB',
+  seconds: 'cameraShutter dryTime env1Attack env1Decay env2Attack env2Decay feedbackDelay glowRecharge macroHold',
+  minutes: 'hueJourney',
+  beats: 'spinBeats',
+  bars: 'lfo1Bars lfo2Bars lfo3Bars lfo4Bars',
+  'turns a minute': 'gelSpeed moireSpin spinRpm',
+  hertz: 'faradayHz faradayHz2 faradayRock',
+  millilitres: 'liquidMl',
+  nanometres: 'soapFilmThin',
+}).flatMap(([unit, keys]) => keys.split(' ').map((k) => [k, unit])));
+
+function dialUnit(key, spec) {
+  if (spec.min === 0 && spec.max === 1 && spec.step === 1) return 'switch';
+  const named = DIAL_UNITS.get(key);
+  if (named) return named;
+  if (spec.step !== undefined) return 'steps';
+  return 'level';
+}
+
+/**
+ * The kit's table of dials a gadget may turn (PLAN 61a-5), as the text
+ * `kit/dials.json` holds. Built from the same `PIN_RANGE` and `roomKeys`
+ * (`server/assistant-room-keys.json`, which `server/assistant.js`'s `ROOM_KEYS`
+ * reads) as `deviceDialsText`, plus `DEFAULT_SETTINGS`, the desk label as
+ * `words`, and `unit` from `docs/link.md`'s list. One dial per line keeps the
+ * file compact (under the 40 KB warning) and diffs readable.
+ */
+export function kitDialsText(mod, roomKeys) {
+  const room = new Set(roomKeys);
+  const lines = [...mod.PIN_RANGE.keys()].filter((k) => !room.has(k)).sort().map((k) => {
+    const spec = mod.PIN_RANGE.get(k);
+    const entry = {
+      words: spec.label,
+      min: spec.min,
+      max: spec.max,
+      default: mod.DEFAULT_SETTINGS[k],
+      ...(spec.step === undefined ? {} : { step: spec.step }),
+      unit: dialUnit(k, spec),
+    };
+    return ` ${JSON.stringify(k)}: ${JSON.stringify(entry)}`;
+  });
+  return `{\n${lines.join(',\n')}\n}\n`;
+}

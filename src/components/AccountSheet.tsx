@@ -319,6 +319,7 @@ export const AccountSheet: React.FC<AccountSheetProps> = ({ onClose }) => {
                 activeLock.feature === 'live-show' ||
                 activeLock.feature === 'song-id' ||
                 activeLock.feature === 'phone-remote' ||
+                activeLock.feature === 'gadgets' ||
                 (activeLock.feature === 'moire' && licenseInfo.valid && licenseInfo.packs.includes('moire')));
             if (unlockedByHome) return null;
             return (

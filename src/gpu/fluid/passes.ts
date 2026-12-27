@@ -759,6 +759,7 @@ export class FluidPasses extends FluidAirDonor {
       this.squeeze.read,
       film ? this.film!.read : this.blankRGBA!,
       this.oilMeniscus(pass, meniscus, has[1]) ?? this.blankR!,
+      this.air?.field ?? this.blankRGBA!,
     ], this.arg('view', [...has.map((h) => (h ? 1 : 0)), BZ_GRID, LIES_GRID, film ? this.film!.size[0] : 1, film ? 1 : 0]));
   }
 

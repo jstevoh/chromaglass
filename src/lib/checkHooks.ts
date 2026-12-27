@@ -62,6 +62,8 @@ declare global {
     chromaglassDebug?: () => unknown;
     /** The ride's counters themselves, read every frame by `npm run renders` (the report is too much to build per frame). No grid (frame/step counters). */
     __cgRiding?: unknown;
+    /** Other people's add-ons, on and off, until the panel is there to press (app/addonsNow.ts, PLAN 61c-1). `?debug` only. */
+    __cgAddons?: { on: (a: import('../app/addonsNow').AddonAsk) => void; off: (id: string) => void; allOff: () => void; now: () => import('../app/addonsNow').AddonNow[] };
     /** The Mac touch screen's finger counts (engine/nativeFingers.ts, `npm run nativefingers`). No solver grid (touch screen pixel & chord counts). */
     __cgNativeFingers?: () => import('../engine/nativeFingers').FingerStats;
     /** Turn the plates to given angles in radians, to reproduce a report's plate exactly. No grid (dish angles in radians). */

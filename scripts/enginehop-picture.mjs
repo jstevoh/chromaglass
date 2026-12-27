@@ -33,15 +33,35 @@ const BOX = { x: 40, y: 60, width: 663, height: 342 };
 const STAGE = { width: 3840, height: 2160 };
 const REST = { type: 'shot', frame: 0, at: 0, cx: 0.5, cy: 0.5, zoom: 1, whip: 0, turns: [0, 0], layer1View: { zoom: 1, dx: 0, dy: 0 } };
 
-/** The page's globals `makeWorkerPlate` reads, stood in for as long as `run` takes, then put back as they were. */
+/** The page's globals `makeWorkerPlate` reads, stood in for until `run` and every plate it opened have finished, then put back as they were. */
 async function onAPage(run) {
   const target = () => { const t = new EventTarget(); return t; };
   const rect = (x, y, width, height) => ({ x, y, left: x, top: y, width, height, right: x + width, bottom: y + height });
   const door = { sent: [], hear: null };
+  /*
+    `makeWorkerPlate`'s release waits a task (`setTimeout(stop, 0)` in
+    `plateWorker.ts`, for React strict mode's double mount) before `stop`
+    cancels its animation frame, clears its interval, posts `close` and deletes
+    its window hooks. Taking the made page down as soon as `run` returned left
+    `cancelAnimationFrame` undefined when `stop` fired on the next tick, so
+    full `npm run enginehop` exited red (PLAN 19ak-77i). Wait on each opened
+    plate's `close` message instead of a fixed sleep; resolving the promise
+    resumes `finally` in a microtask, after `stop` has returned.
+  */
+  let open = 0, settled = null;
   const window = Object.assign(target(), {
     innerWidth: 1440, innerHeight: 830, devicePixelRatio: 2, setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {},
     matchMedia: () => Object.assign(target(), { matches: false }),
-    __cgMacEngine: { post(l) { door.sent.push(JSON.parse(l)); return true; }, listen(h) { door.hear = h; } },
+    __cgMacEngine: {
+      post(l) {
+        const m = JSON.parse(l);
+        door.sent.push(m);
+        if (m.type === 'open') open++;
+        else if (m.type === 'close' && open > 0 && --open === 0 && settled) { const done = settled; settled = null; done(); }
+        return true;
+      },
+      listen(h) { door.hear = h; },
+    },
   });
   const store = { getItem: () => null, setItem() {}, removeItem() {} };
   const stand = {
@@ -53,7 +73,14 @@ async function onAPage(run) {
   const was = Object.fromEntries(Object.keys(stand).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
   for (const k in stand) Object.defineProperty(globalThis, k, { value: stand[k], configurable: true, writable: true });
   const canvas = Object.assign(target(), { clientWidth: BOX.width, clientHeight: BOX.height, style: {}, getBoundingClientRect: () => rect(BOX.x, BOX.y, BOX.width, BOX.height) });
-  try { return await run(canvas, door); } finally {
+  let ok = false;
+  try {
+    const out = await run(canvas, door);
+    ok = true;
+    return out;
+  } finally {
+    // Only wait when `run` returned cleanly: if `run` threw before calling `close`, waiting would mask that error.
+    if (ok && open > 0) await new Promise((r) => { settled = r; });
     for (const k in was) { if (was[k]) Object.defineProperty(globalThis, k, was[k]); else delete globalThis[k]; }
   }
 }

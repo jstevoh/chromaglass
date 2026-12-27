@@ -1,30 +1,33 @@
 /**
- * The show's live feed and beat, sent out to connected gadgets (PLAN 61a-3,
- * docs/link.md, "What the show sends").
+ * The `feed` message of docs/link.md, made from one of the page's `lights`
+ * reports (PLAN 61c-1, for add-ons; 61a-3 sends the same one to gadgets), and
+ * the sender that delivers `feed` and `beat` to connected gadgets.
  *
- * Built from `feedMessages` (`server/osc.js`), the same function OSC out calls
- * for the same `lights` report, so a VJ app and a gadget at one show always
- * read the exact same rounded numbers rather than a second reading of the
- * plate. `motion` is passed through when the report carries it and sent as
- * `null` when it does not (61a-4 owns measuring it).
+ * Made out of `feedMessages`, which is what OSC out sends, and not beside it:
+ * the contract says a gadget and a VJ app at the same show read the same
+ * plate, one number for one, and two sums of the plate's colour would sooner
+ * or later be two colours. Pure, so a check reads what a socket would.
  *
- * Each `beat` goes out on the moment it arrives with no wait for the next
- * `lights` report, on the same monotonic clock as `feed`, counting up by one
- * so a gadget that missed a beat can tell. A gadget that has not taken its
- * last frame (`socket.bufferedAmount > 0`) is skipped rather than queued, so a
- * slow reader always wakes back up at now and never holds up the other
- * gadgets, the phones or the wall.
+ * `t` is the show server's own monotonic clock (whole ms). `motion` is passed
+ * through when all four fields are finite numbers (clamped to the contract's
+ * ranges and rounded to four decimals) and `null` otherwise (61a-4 owns
+ * measuring it). Each `beat` goes out immediately with no wait for the next
+ * `lights` report, counting up by one so a gadget that missed one can tell. A
+ * gadget that has not taken its last frame (`socket.bufferedAmount > 0`) is
+ * skipped rather than queued, so a slow reader always wakes back up at now and
+ * never holds up other gadgets, phones or the wall.
  */
-import { feedMessages } from './osc.js';
+import { SOUND_OUT, feedMessages } from './osc.js';
 
-const OSC_PREFIX = '/chromaglass/out/';
 const MOTION_MAX = 1e4;
+const PRE = '/chromaglass/out/';
+const finite = (v) => typeof v === 'number' && Number.isFinite(v);
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const r4 = (v) => {
+  if (!finite(v)) return 0;
   const r = Math.round(v * 1e4) / 1e4;
   return r === 0 ? 0 : r;
 };
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 
 function motionOf(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -38,50 +41,16 @@ function motionOf(raw) {
 }
 
 /** One `lights` report turned into the contract's `feed` message at clock `t` (whole ms). */
-export function feedFromReport(report, t) {
-  const osc = new Map();
-  for (const [address, values] of feedMessages(report)) {
-    osc.set(address.slice(OSC_PREFIX.length), r4(values[0]));
-  }
-  const layers = [];
-  for (let n = 1; osc.has(`layer/${n}/red`); n++) {
-    layers.push({
-      red: osc.get(`layer/${n}/red`),
-      green: osc.get(`layer/${n}/green`),
-      blue: osc.get(`layer/${n}/blue`),
-      fill: osc.get(`layer/${n}/fill`),
-    });
-  }
-  const colour = osc.has('colour/red')
-    ? {
-        red: osc.get('colour/red'),
-        green: osc.get('colour/green'),
-        blue: osc.get('colour/blue'),
-        hue: osc.get('colour/hue'),
-        brightness: osc.get('colour/brightness'),
-      }
-    : { red: 0, green: 0, blue: 0, hue: 0, brightness: 0 };
-  const sound = osc.has('sound/level')
-    ? {
-        level: osc.get('sound/level'),
-        kick: osc.get('sound/kick'),
-        bass: osc.get('sound/bass'),
-        snare: osc.get('sound/snare'),
-        hats: osc.get('sound/hats'),
-        note: osc.get('sound/note'),
-      }
-    : null;
-  const bands = [];
-  for (let n = 1; osc.has(`band/${n}`); n++) bands.push(osc.get(`band/${n}`));
+export function feedOf(report, t = performance.now()) {
+  const at = new Map(feedMessages(report).map(([address, [value]]) => [address.slice(PRE.length), r4(value)]));
+  const some = (head, names) => Object.fromEntries(names.map((k) => [k, at.get(`${head}/${k}`) ?? 0]));
+  const layers = [], bands = [];
+  for (let n = 1; at.has(`layer/${n}/red`); n++) layers.push(some(`layer/${n}`, ['red', 'green', 'blue', 'fill']));
+  for (let n = 1; at.has(`band/${n}`); n++) bands.push(at.get(`band/${n}`));
   return {
-    type: 'feed',
-    t,
-    layers,
-    colour,
-    master: osc.get('master'),
-    sound,
-    bands,
-    bpm: osc.get('bpm'),
+    type: 'feed', t: Math.max(0, Math.round(t)), layers,
+    colour: some('colour', ['red', 'green', 'blue', 'hue', 'brightness']), master: at.get('master') ?? 0,
+    sound: at.has('sound/level') ? some('sound', SOUND_OUT) : null, bands, bpm: at.get('bpm') ?? 0,
     motion: motionOf(report?.motion),
   };
 }
@@ -109,7 +78,7 @@ export function createDeviceFeed({ devices, now = () => performance.now() }) {
   return {
     /** Send one `feed` for a `lights` report from the display, and none without a report. */
     feed(report) {
-      broadcast(() => feedFromReport(report, clock()));
+      broadcast(() => feedOf(report, clock()));
     },
     /** Send one `beat` at once, never waiting for the next `lights` report. */
     beat() {
