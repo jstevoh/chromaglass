@@ -1,0 +1,204 @@
+#!/usr/bin/env node
+/**
+ * What WebKit's GPU process keeps of every picture it draws, live and in a film.
+ *
+ *   npm run gpugrow -- [--arms live,film] [--seconds 60] [--size 2560x1440] [--fps 60]
+ *                      [--look classic] [--out <dir>] [--no-build]
+ *
+ * What was reported (2026-12-27): two four-minute Song films at 2560x1440 ended with "the GPU was
+ * lost during the render" after 220 and 266 seconds. Both crash reports say WebKit's GPU process ran
+ * out of heap at the same size, about 9 GB of Malloc regions, inside `wgpuComputePassEncoderSetBindGroup`.
+ * The same process draws the page's own plate in a show, so the question is whether hours of playing
+ * reach what four minutes of filming did.
+ *
+ * So this opens the debug build of the native app on one look with the page's plate, does one thing
+ * for a minute or so (plays, or makes a Song film), and reads that app's GPU process with `footprint`
+ * every five seconds. The answer is a slope: MB kept per thousand pictures, from the memory in use and
+ * from the heap alone. A minute is enough because the fault is per picture, not per hour, and it stops
+ * well short of the heap's end.
+ *
+ * The arms after the first two change one thing about a film, from outside and with no rebuild:
+ *
+ *   live       plays, nothing filmed
+ *   film       the Song film as it is
+ *   film-rest  the same, but every frame waits for the next screen refresh once the GPU is done
+ *   film-blank the same, but the encoder is handed a blank picture and the plate's canvas is never read
+ *   live-read  plays, and a VideoFrame is made of the canvas and closed at every refresh, encoding nothing
+ */
+import { execFile, spawn, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { acquireFilmLock } from './maclock.mjs';
+import { appWebKit, domainListing } from './nativesoakOwn.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+export const ARMS = ['live', 'film', 'film-rest', 'film-blank', 'live-read'];
+
+const UNIT = { B: 1, BYTES: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3 };
+const mb = (n, unit) => (Number(n) * UNIT[unit.toUpperCase()]) / UNIT.MB;
+
+/**
+ * One process out of `footprint -p`: the ledger's figure, and each kind of memory by name as
+ * { dirty, reclaimable, regions } in MB. Null where the figure is not there, never nought.
+ */
+export function readFootprint(text) {
+  const kinds = {};
+  let inUse = null;
+  for (const line of String(text ?? '').split('\n')) {
+    const f = /^\s*phys_footprint:\s*([\d.]+)\s*(B|bytes|KB|MB|GB)\s*$/i.exec(line);
+    if (f) { inUse = mb(f[1], f[2]); continue; }
+    const r = /^\s*([\d.]+)\s*(B|KB|MB|GB)\s+([\d.]+)\s*(B|KB|MB|GB)\s+([\d.]+)\s*(B|KB|MB|GB)\s+(\d+)\s+(\S.*?)\s*$/.exec(line);
+    if (r) kinds[r[8]] = { dirty: mb(r[1], r[2]), reclaimable: mb(r[5], r[6]), regions: Number(r[7]) };
+  }
+  return inUse === null ? null : { inUse, kinds, heap: Object.entries(kinds).filter(([k]) => /malloc/i.test(k)).reduce((a, [, v]) => a + v.dirty, 0) };
+}
+
+/** Least squares slope of `y` over `x`, and how much of the spread it explains. */
+export function slope(points) {
+  const n = points.length;
+  if (n < 3) return null;
+  const mx = points.reduce((a, p) => a + p.x, 0) / n, my = points.reduce((a, p) => a + p.y, 0) / n;
+  const sxx = points.reduce((a, p) => a + (p.x - mx) ** 2, 0), sxy = points.reduce((a, p) => a + (p.x - mx) * (p.y - my), 0), syy = points.reduce((a, p) => a + (p.y - my) ** 2, 0);
+  return sxx > 0 ? { perX: sxy / sxx, fit: syy > 0 ? (sxy * sxy) / (sxx * syy) : 1 } : null;
+}
+
+/** Pictures drawn by time `t`, read off the page's own count between the two readings around it. */
+export function picturesAt(ticks, t) {
+  for (let i = 1; i < ticks.length; i++) {
+    const a = ticks[i - 1], b = ticks[i];
+    if (t >= a.t && t <= b.t) return a.n + ((b.n - a.n) * (t - a.t)) / Math.max(1, b.t - a.t);
+  }
+  return null;
+}
+
+/*
+  The page's half, the body of an async function the app runs (`--check-eval`). It counts its pictures
+  against the wall clock once a quarter second, so the script can lay them beside `footprint`'s readings.
+  The film's sound is made here, a click twice a second over a low tone, so no song file is needed.
+*/
+const question = ({ arm, seconds, width, height, fps }) => `
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const dbg = () => window.chromaglassDebug && window.chromaglassDebug();
+  let d = null;
+  for (let i = 0; i < 480; i++) { d = dbg(); if (d && window.chromaglassRender && ((d.webgpu && d.webgpu.frames) || 0) > 60) break; await sleep(250); }
+  if (!d || !window.chromaglassRender) return JSON.stringify({ error: 'the plate never drew, or the render hook is missing' });
+  // A look's first seconds build its pipelines and lay its liquid: that memory is kept once, not per picture.
+  await sleep(10000);
+  const arm = ${JSON.stringify(arm)}, filming = arm.startsWith('film');
+  const Real = window.VideoFrame;
+  let made = 0;
+  let blank = null;
+  if (filming) window.VideoFrame = class extends Real {
+    constructor(source, init) {
+      if (source instanceof HTMLCanvasElement) {
+        made++;
+        if (arm === 'film-blank') {
+          if (!blank) { blank = document.createElement('canvas'); blank.width = source.width; blank.height = source.height; blank.getContext('2d').fillRect(0, 0, 1, 1); }
+          source = blank;
+        }
+      }
+      super(source, init);
+    }
+  };
+  if (arm === 'film-rest') {
+    const done = GPUQueue.prototype.onSubmittedWorkDone;
+    GPUQueue.prototype.onSubmittedWorkDone = async function () { await done.call(this); await new Promise((r) => requestAnimationFrame(() => r())); };
+  }
+  const count = () => (filming ? made : dbg().webgpu.frames);
+  const ticks = [];
+  const tick = () => ticks.push({ t: performance.timeOrigin + performance.now(), n: count() });
+  const timer = setInterval(tick, 250);
+  const t0 = performance.now();
+  let said = {};
+  if (filming) {
+    const rate = 48000, n = Math.round(rate * ${seconds}), wav = new DataView(new ArrayBuffer(44 + n * 2));
+    const word = (at, s) => { for (let i = 0; i < 4; i++) wav.setUint8(at + i, s.charCodeAt(i)); };
+    word(0, 'RIFF'); wav.setUint32(4, 36 + n * 2, true); word(8, 'WAVE'); word(12, 'fmt '); wav.setUint32(16, 16, true); wav.setUint16(20, 1, true); wav.setUint16(22, 1, true);
+    wav.setUint32(24, rate, true); wav.setUint32(28, rate * 2, true); wav.setUint16(32, 2, true); wav.setUint16(34, 16, true); word(36, 'data'); wav.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) { const t = i / rate, k = t % 0.5; wav.setInt16(44 + i * 2, 32767 * (0.15 * Math.sin(2 * Math.PI * 110 * t) + 0.7 * Math.exp(-k * 18) * Math.sin(2 * Math.PI * 60 * k)), true); }
+    const r = await window.chromaglassRender({ song: wav.buffer, width: ${width}, height: ${height}, fps: ${fps}, seed: 7, hashFrames: false, raw: true });
+    said = { phase: r.phase, message: r.message, length: r.length, width: r.renderedWidth, height: r.renderedHeight };
+  } else {
+    const until = performance.now() + ${seconds} * 1000;
+    const plate = [...document.querySelectorAll('canvas')].sort((a, b) => b.width * b.height - a.width * a.height)[0];
+    said = { width: plate.width, height: plate.height };
+    while (performance.now() < until) {
+      await new Promise((r) => requestAnimationFrame(() => r()));
+      if (arm === 'live-read') { const f = new Real(plate, { timestamp: Math.round(performance.now() * 1000) }); f.close(); made++; }
+    }
+    said.read = made;
+  }
+  tick();
+  clearInterval(timer);
+  const st = (dbg() || {}).status || {};
+  return JSON.stringify({ ...said, seconds: (performance.now() - t0) / 1000, engine: (dbg() || {}).engine, grid: st.grid, ticks });
+`;
+
+const psRows = () => (spawnSync('ps', ['-axo', 'pid=,ppid=,comm='], { encoding: 'utf8' }).stdout || '').split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter(Boolean).map((m) => ({ pid: +m[1], ppid: +m[2], comm: m[3] }));
+const gpuPid = (appPid) => appWebKit(psRows(), appPid, (pid) => domainListing((p) => spawnSync('launchctl', ['print', `pid/${p}`], { encoding: 'utf8', timeout: 5000 }), pid).text).webkit.find((p) => /WebKit\.GPU/.test(p.comm))?.pid ?? null;
+const footprint = (pid) => new Promise((done) => execFile('footprint', ['-f', 'bytes', '-p', String(pid)], { encoding: 'utf8', timeout: 15_000, maxBuffer: 16 * 1024 * 1024 }, (_e, stdout) => done(stdout ?? '')));
+
+async function one(arm, o) {
+  const data = mkdtempSync(join(tmpdir(), 'cg-gpugrow-')), file = join(data, 'question.js');
+  writeFileSync(file, question({ arm, ...o }));
+  const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_BONJOUR: '0', CHROMAGLASS_CHECK_ON_TOP: '1', CG_METAL_PLATE: '0',
+    CHROMAGLASS_QUERY: `?debug&gpu=strong&tier=local&look=${encodeURIComponent(o.look)}&seed=7` };
+  for (const k of ['SHOW_KEY', 'PORT', 'CHROMAGLASS_OFFLINE', 'CHROMAGLASS_ASSISTANT', 'CHROMAGLASS_ASSISTANT_FILE']) delete env[k];
+  let said = '', over = false;
+  const child = spawn(o.bin, ['--check-eval', file], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  child.stdout.on('data', (d) => { said += d; }); child.stderr.on('data', (d) => { said += d; });
+  const cap = setTimeout(() => child.kill('SIGKILL'), (o.seconds * 6 + 180) * 1000);
+  const gone = new Promise((done) => child.once('exit', () => { over = true; done(); }));
+  const readings = [];
+  let pid = null;
+  while (!over) {
+    const began = Date.now();
+    pid ??= gpuPid(child.pid);
+    if (pid) {
+      const text = await footprint(pid), read = readFootprint(text);
+      if (read) readings.push({ t: (began + Date.now()) / 2, ...read });
+      if (read || !readings.length) writeFileSync(join(o.out, `${arm}-footprint-last.txt`), text);
+    }
+    await Promise.race([gone, new Promise((r) => setTimeout(r, Math.max(500, 5000 - (Date.now() - began))))]);
+  }
+  clearTimeout(cap);
+  rmSync(data, { recursive: true, force: true });
+  const line = said.split('\n').find((l) => l.startsWith('RESULT '));
+  let page = null;
+  try { page = line ? JSON.parse(line.slice(7)) : null; } catch { page = null; }
+  if (!page?.ticks) return { arm, error: page?.error ?? `no answer; the app said: ${said.split('\n').slice(-6).join(' | ').slice(0, 600)}`, readings };
+  const placed = readings.map((r) => ({ ...r, pictures: picturesAt(page.ticks, r.t) })).filter((r) => r.pictures !== null);
+  const per = (key) => slope(placed.map((r) => ({ x: r.pictures / 1000, y: r[key] })));
+  const { ticks, ...rest } = page;
+  return { arm, ...rest, pictures: ticks.at(-1).n - ticks[0].n, inUse: per('inUse'), heap: per('heap'), readings: placed, all: readings };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2);
+  const opt = (name, d) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : d; };
+  if (process.platform !== 'darwin') { console.log('gpugrow: the native app is a Mac app; run this on the MacBook Pro'); process.exit(1); }
+  const [width, height] = opt('size', '2560x1440').split('x').map(Number);
+  const o = { seconds: Number(opt('seconds', 60)), fps: Number(opt('fps', 60)), width, height, look: opt('look', 'classic'), out: resolve(opt('out', join(root, 'scratch', 'gpugrow'))) };
+  const arms = opt('arms', 'live,film').split(',');
+  for (const a of arms) if (!ARMS.includes(a)) throw new Error(`gpugrow: no arm called ${a} (${ARMS.join(', ')})`);
+  mkdirSync(o.out, { recursive: true });
+  const run = (cmd, a) => { const r = spawnSync(cmd, a, { stdio: 'inherit', cwd: root }); if (r.status !== 0) throw new Error(`${cmd} ${a.join(' ')} failed (${r.status})`); };
+  if (!args.includes('--no-build')) { run('npm', ['run', 'build']); run('swift', ['build', '--package-path', join(root, 'mac'), '--product', 'ChromaGlassNative']); }
+  o.bin = join(spawnSync('swift', ['build', '--package-path', join(root, 'mac'), '--show-bin-path'], { encoding: 'utf8' }).stdout.trim(), 'ChromaGlassNative');
+  const release = await acquireFilmLock({ label: 'gpugrow.mjs (what the GPU process keeps per picture)' });
+  let failed = 0;
+  try {
+    for (const arm of arms) {
+      const r = await one(arm, o);
+      writeFileSync(join(o.out, `${arm}.json`), JSON.stringify(r, null, 1));
+      if (r.error || !r.inUse) { failed++; console.log(`FAIL ${arm}: ${r.error ?? 'too few readings'}`); continue; }
+      const kinds = new Set(r.readings.flatMap((x) => Object.keys(x.kinds))), first = r.readings[0], last = r.readings.at(-1);
+      const grew = [...kinds].map((k) => [k, (last.kinds[k]?.dirty ?? 0) - (first.kinds[k]?.dirty ?? 0), (last.kinds[k]?.reclaimable ?? 0) - (first.kinds[k]?.reclaimable ?? 0)]).filter(([, a, b]) => Math.abs(a) > 5 || Math.abs(b) > 5).sort((a, b) => b[1] - a[1]);
+      console.log(`${arm}: ${r.pictures} pictures in ${r.seconds.toFixed(0)} s at ${r.width}x${r.height}, grid ${r.grid}, ${r.phase ?? 'played'}; in use ${first.inUse.toFixed(0)} to ${last.inUse.toFixed(0)} MB, ${r.inUse.perX.toFixed(1)} MB per 1000 pictures (fit ${r.inUse.fit.toFixed(2)}); heap ${r.heap.perX.toFixed(1)}`);
+      for (const [k, a, b] of grew) console.log(`    ${k}: in use ${a >= 0 ? '+' : ''}${a.toFixed(0)} MB, freed and not taken back ${b >= 0 ? '+' : ''}${b.toFixed(0)} MB`);
+    }
+  } finally { release(); }
+  process.exit(failed ? 1 : 0);
+}
