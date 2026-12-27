@@ -15,6 +15,19 @@ import type { PlateSolver } from '../gpu/solverTypes';
 import type { RhythmSheet } from '../lib/sheet';
 
 const SNAP_SLOTS = 4;
+const gapReaders = new WeakSet<PlateSolver>();
+
+/**
+ * Ask `SheetGapSync.sync` to keep `gpu.readGapAsync()` running while the rhythm
+ * sheet is idle (so live bubbles' `pack()` reads grooves and presses from the
+ * same non-blocking, rider-carried readback, PLAN 38h-16w). When the sheet is
+ * live, `sync` still owns the call exclusively and never drops a matched read.
+ */
+export function requestGapRead(gpu: PlateSolver | null, wanted: boolean): void {
+  if (!gpu) return;
+  if (wanted) gapReaders.add(gpu);
+  else gapReaders.delete(gpu);
+}
 
 export class SheetGapSync {
   private readonly heldSnaps: (Float32Array | null)[] = [null, null, null, null];
@@ -72,6 +85,7 @@ export class SheetGapSync {
     if (!gpu?.readGapAsync) return false;
     if (!sheet.live) {
       if (this.currentGap) this.reset();
+      if (gapReaders.has(gpu)) gpu.readGapAsync();
       return false;
     }
     if (this.hookedGpu !== gpu) this.attach(gpu);

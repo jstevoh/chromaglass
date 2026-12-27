@@ -157,14 +157,83 @@ struct VOut {
   @location(4) @interpolate(flat) wall: f32,
   /** Its stretch, y up, as local is. */
   @location(5) @interpolate(flat) shape: vec2f,
+  /** Its centre (y down, as the builtin position is) and its radius, in texels: every texel works out the same edge from these (38h-16x). */
+  @location(6) @interpolate(flat) boxTex: vec4f,
 };
 
-/** The share of the column a pocket packed at share fills at t of its radius (airChord, lib/airChord.ts), its wall x of that radius. */
-fn airChord(t: f32, share: f32, x: f32) -> f32 {
-  if (t >= 1.0) { return 0.0; }
-  if (share <= ${2 / 3}) { return 1.5 * share * sqrt(1.0 - t * t); }
-  let m = clamp((t - (1.0 - x)) / x, 0.0, 1.0);
-  return sqrt(1.0 - m * m);
+/**
+ * Radial antiderivative H(u) = int_0^u s * airChord(s, share, wall) ds (38h-16x).
+ * For a ball: share/2 * (1 - (1 - u^2)^(3/2)). For a pancake with flat core
+ * c0 = 1 - wall: u^2/2 inside c0, then c0*wall/2 * (m*sqrt(1-m^2) + asin(m))
+ * + (wall^2/3) * (1 - (1-m^2)^(3/2)) across the half-round meniscus.
+ * At u = 1, 2*pi*H(1) = pi*share, the pocket's exact volume per unit R^2.
+ */
+fn chordRadial(u: f32, share: f32, wall: f32) -> f32 {
+  if (u <= 0.0) { return 0.0; }
+  if (share <= ${2 / 3}) {
+    let s = min(1.0, u);
+    let om2 = max(0.0, 1.0 - s * s);
+    return 0.5 * share * (1.0 - om2 * sqrt(om2));
+  }
+  let c0 = 1.0 - wall;
+  if (u <= c0) { return 0.5 * u * u; }
+  let m = min(1.0, (u - c0) / wall);
+  let om2 = max(0.0, 1.0 - m * m);
+  return 0.5 * c0 * c0
+    + 0.5 * c0 * wall * (m * sqrt(om2) + asin(m))
+    + (wall * wall / 3.0) * (1.0 - om2 * sqrt(om2));
+}
+
+/** Air, or liquid, under this share of a texel is the sum's rounding (two steps of the field's half floats below 1). */
+const AIR_SLIVER: f32 = 0.001;
+
+/**
+ * Sixteen times the air's flux across one texel edge, by Green's theorem
+ * (38h-16x). The edge is horizontal (y = c, x from a to b) or upright (x = c,
+ * y from a to b), in radii from the pocket's centre, and always runs the same
+ * way, so the two texels that share it work out the same number and it
+ * cancels between them.
+ *
+ * The rim stands at E(theta) radii: the fingers' reach times the stretch's
+ * (rimAt, stretchAt), 1 for a round pocket. A point's depth is read at its
+ * offset over the rim at its own angle, airChord(r / E), and the radial
+ * vector E^2 H(r / E) / r has exactly that as its divergence whatever E does
+ * with the angle, because it has no part along the angle to differentiate.
+ * So one integral, E^2 H(r / E) over the angle the edge covers, is a round
+ * pocket's, a fingered one's and a stretched one's. A stretched pocket needs
+ * its E here and not only at the quad: without it the field held a round hole
+ * under an oval one (38h-16ax drew the oval first, and the two met here).
+ *
+ * It is summed along the edge and not over the angle. The angle turns by
+ * c / r^2 for each step along the edge, and H starts as r^2, so along the
+ * edge the integrand is smooth and nearly flat even where the edge passes
+ * the centre and covers half a turn at once; over the angle it is a spike at
+ * each end that sixteen even steps still missed. Four points of Gauss's rule
+ * hold the volume of a pocket 0.3 of a texel in radius to 0.12%, of one a
+ * texel and up to 0.01%, and of a fingered one of two texels to 0.03%, with
+ * a quarter of the rim's readings and, for a round pocket, no angle at all.
+ */
+const FLUX_AT = vec4f(-0.8611363116, -0.3399810436, 0.3399810436, 0.8611363116);
+const FLUX_WEIGHT = vec4f(0.3478548451, 0.6521451549, 0.6521451549, 0.3478548451);
+fn edgeFlux(upright: bool, c: f32, a: f32, b: f32, share: f32, wall: f32, rim: vec4f, shape: vec2f) -> f32 {
+  let isRound = rim.x <= 0.001 && dot(shape, shape) < 1e-12;
+  let mid = 0.5 * (a + b);
+  let half = 0.5 * (b - a);
+  // H over r^2 at the very middle: half the depth there.
+  let k0 = select(0.5, 0.75 * share, share <= ${2 / 3});
+  var sum = 0.0;
+  for (var k = 0; k < 4; k++) {
+    let s = mid + half * FLUX_AT[k];
+    let p = select(vec2f(s, c), vec2f(c, s), upright);
+    let r2 = dot(p, p);
+    // At the centre itself there is no angle to read and none is needed.
+    if (r2 < 1e-10) { sum += FLUX_WEIGHT[k] * k0; continue; }
+    let r = sqrt(r2);
+    var e = 1.0;
+    if (!isRound) { e = max(rimAt(atan2(p.y, p.x), rim) * stretchAt(p / r, shape), 1e-3); }
+    sum += FLUX_WEIGHT[k] * e * e * chordRadial(r / e, share, wall) / r2;
+  }
+  return 16.0 * select(-c, c, upright) * half * sum;
 }
 
 /** The share of its column a pocket of plan radius r fills in a gap of half-height rho: voidShare, lib/bubbles.ts. */
@@ -214,61 +283,72 @@ fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
   o.index = f32(i);
   let root = sqrt(max(0.0, ${CHORD_B * CHORD_B} - ${4 * CHORD_A} * (1.0 - clamp(share, ${2 / 3}, 1.0))));
   o.wall = clamp((${CHORD_B} - root) / ${2 * CHORD_A}, 1e-3, 1.0);
+  o.boxTex = vec4f(d.x * A.grid, d.y * A.grid, d.z * A.grid, 0.0);
   return o;
 }
 
 @fragment
 fn fs(in: VOut) -> @location(0) vec4f {
-  // A texel, in units of this bubble's radius (before anything is discarded).
-  let px = fwidth(in.local.x);
+  // Exact texel size in units of this bubble's radius, and exact shared texel edges from builtin position.
+  let cTex = in.boxTex.xy;
+  let rTex = max(in.boxTex.z, 1e-6);
+  let px = 1.0 / rTex;
   let r = length(in.local);
   let edge = rimAt(atan2(in.local.y, in.local.x), in.rim) * stretchAt(in.local / max(r, 1e-6), in.shape);
   // Past the skirt, nothing.
   if (r > edge + AIR_SKIRT * px) { discard; }
   /*
-    How much of the column is air here: the pocket's own chord (38h-16g).
+    How much of the column is air here: the pocket's own chord (38h-16g),
+    integrated over the texel square by Green's theorem along its four
+    canonical edges (38h-16x).
 
-    The share a bubble is packed with is the mean over its disc (voidShare,
-    lib/bubbles.ts), and it was laid as that same number everywhere on the
-    disc with the soft rim taken off it: a short cylinder standing in the
-    liquid. No pocket is that. A ball under the half-gap is deepest in the
-    middle, 2R of a gap 2ρ, and nothing at its edge; a pancake touches both
-    glasses out to r - ρ and its meniscus closes the last ρ as a quarter
-    circle. So liquid and dye were taken evenly from under a ball whose rim
-    has almost none of either to give, and the soft rim took air away
-    besides: the disc with a quarter of its radius soft sums to 0.77 of the
-    πr²·share that the pour's coverage and the ring deposit count, and one
-    two texels in radius, whose rim was never drawn sharper than a texel and
-    a half and so faded over three quarters of it, to 0.42 (the integral of
-    that law over the disc).
-
-    Both shapes follow from the share alone (lib/airChord.ts, the same law
-    and the same two constants): 2/3 or less is a ball, whose R/ρ is
-    3·share/2; more is a pancake whose ρ/r is the root of voidShare's own
-    quadratic. The mean of this over the disc is the share again, which
-    bubblephysics holds.
-
-    Averaged over the texel, sixteen points of it (38h-16v), because the
-    meniscus is as wide as the half-gap and that is about a texel: 0.96
-    cells at rest and 0.58 at the curved dish's rim, against a texel of 0.75
-    at the app's lowest rung. Read at the texel's middle a pocket gains and
-    loses whole texels as it drifts and a small one is a staircase; and the
-    first cure, a meniscus never drawn under a texel and a half, widened it
-    inward and cost a pancake up to 15% of its air (R 0.96 cells at the
-    lowest rung and the rim's gap). The mean over the texel is the volume
-    that is in the texel, so the sum is the pocket's at any resolution (npm
-    run airchord, 1b; npm run bubblelevel, held), and a texel the rim only
-    crosses holds its sliver.
-    The rim's angle is the texel middle's for all sixteen, the fingers
-    turning little across one.
+    The 4x4 midpoint average (38h-16v) kept the mean over sub-texel offsets
+    near the solid's volume, but any single pocket a texel or two in radius
+    still varied by several percent depending on whether it landed on or
+    between texel centres (5.5% at 1 texel, 1.7% at 2 texels). Converting the
+    area integral to a boundary integral of H(u) = int_0^u s*airChord(s) ds
+    makes adjacent texels share bit-identical edges of opposite sign (from
+    in.pos.xy +- 0.5 against cTex), so interior edges cancel and the sum over
+    the field equals 2*pi*H(1) = pi*share*R^2 wherever the pocket lands, for
+    balls, pancakes, fingered and stretched rims alike, with only float16
+    rounding left.
   */
+  let x0 = (in.pos.x - 0.5 - cTex.x) * px;
+  let x1 = (in.pos.x + 0.5 - cTex.x) * px;
+  let y0 = (cTex.y - (in.pos.y + 0.5)) * px;
+  let y1 = (cTex.y - (in.pos.y - 0.5)) * px;
+  /*
+    Most texels of a big pocket need no sum. The rim's lowest trough and its
+    longest reach bound it at every angle (rimAt's own limits, times the
+    stretch's short and long half-axes), so a texel wholly inside the flat
+    middle of the lowest trough is all air, and one wholly past the longest
+    reach has none. Both are what the sum comes to there, so the volume does
+    not move; only the ring of texels between pays for it.
+  */
+  let fing = clamp(in.rim.x, 0.0, 1.0) * 2.0 * FINGER_REACH;
+  let long = 1.0 + length(in.shape);
+  let low = sqrt(max(0.05, 1.0 - fing * 63.0 / 256.0)) / long;
+  let far = sqrt(1.0 + fing * 1.25) * long;
+  let halfDiag = 0.70711 * px;
   var a = 0.0;
-  if (in.amt > 0.0) {
-    for (var k = 0; k < 16; k++) {
-      let at = in.local + px * (vec2f(f32(k & 3), f32(k >> 2)) - 1.5) * 0.25;
-      a += airChord(length(at) / max(edge, 1e-3), in.amt, in.wall);
-    }
+  if (in.amt > ${2 / 3} && r + halfDiag <= low * (1.0 - in.wall)) {
+    a = 1.0;
+  } else if (in.amt > 0.0 && r - halfDiag < far) {
+    // Counter-clockwise round the texel, over its own area (px squared).
+    a = (edgeFlux(false, y0, x0, x1, in.amt, in.wall, in.rim, in.shape)
+      + edgeFlux(true, x1, y0, y1, in.amt, in.wall, in.rim, in.shape)
+      - edgeFlux(false, y1, x0, x1, in.amt, in.wall, in.rim, in.shape)
+      - edgeFlux(true, x0, y0, y1, in.amt, in.wall, in.rim, in.shape)) * rTex * rTex;
     a /= 16.0;
+    a = clamp(a, 0.0, 1.0);
+    /*
+      The four edges are far larger than what is left when they cancel, so a
+      texel with no rim in it comes back a few parts in ten thousand off 0 or
+      1. The liquid's carry takes any air at all for a film to be solved
+      (liquidAt, wgsl/fluid/airCarry.ts), so that much is said to be none.
+    */
+    if (a < AIR_SLIVER) { a = 0.0; }
+    if (a > 1.0 - AIR_SLIVER) { a = 1.0; }
   }
   /*
     Where in the bubble this is, across and down in units of its radius, in
