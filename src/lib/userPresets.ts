@@ -23,7 +23,7 @@ import { PACE_MOMENTS, type PaceMoment, type StagePace } from './scenePacing';
 import { registerSavedPresetOrigin } from './plateAreas.ts';
 import { BUBBLE_DIAL_DEFAULTS } from './bubbleDials.ts';
 import { isRoomKey } from './lookFade';
-import { ID_MOST, idIn, idsIn, listIn, openFile, prose, within, words } from './strangerFile.ts';
+import { ID_MOST, Warnings, idIn, idsIn, listIn, openFile, prose, within, words } from './strangerFile.ts';
 
 export const PRESET_FORMAT = 'chromaglass-preset';
 export const SEQUENCE_FORMAT = 'chromaglass-sequence';
@@ -137,6 +137,8 @@ export interface SequenceFile {
   sequence: ShowSequence;
   /** User presets the stages refer to, so the sequence arrives whole. */
   presets?: UserPreset[];
+  /** Room settings dropped from the stages as the file was read, in plain words (PLAN 61b-7); not saved back out. */
+  warnings?: string[];
 }
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'preset';
@@ -379,8 +381,23 @@ const STAGE_ROOM: ReadonlySet<string> = new Set(['pacing', 'songFollow']);
  * the 92 room settings tried). Known settings in range, and none of the
  * room's but the two above.
  */
-function stageSettings(raw: unknown): Partial<VisualizerSettings> | undefined {
+function stageSettings(
+  raw: unknown,
+  warnings?: Warnings,
+  where = 'a stage',
+  seenRoom?: Set<string>,
+): Partial<VisualizerSettings> | undefined {
   if (!isBlock(raw)) return undefined;
+  if (warnings) {
+    // Report each room key once per sequence using setList.ts's wording so a
+    // file with hundreds of bad stages stays readable, and never name kept keys
+    // or stranger-supplied stage names in the warning line (PLAN 61b-7).
+    for (const [k, v] of Object.entries(raw)) {
+      if (v === undefined || STAGE_ROOM.has(k) || !isRoomKey(k) || seenRoom?.has(k)) continue;
+      seenRoom?.add(k);
+      warnings.add(`${where}: ${k} belongs to the room, not a look, and is left alone`);
+    }
+  }
   const kept = Object.entries(sanitizePatch(raw as Partial<VisualizerSettings>)).filter(([k]) => STAGE_ROOM.has(k) || !isRoomKey(k));
   return Object.fromEntries(kept) as Partial<VisualizerSettings>;
 }
@@ -404,8 +421,14 @@ export function readCarriedPresets(raw: unknown, left?: () => void): { presets: 
 }
 
 /** A sequence out of a file's block, its own file's or a set list's; null when it has no stages. */
-export function readSequence(s: unknown, renamed: ReadonlyMap<string, string> = new Map()): ShowSequence | null {
+export function readSequence(
+  s: unknown,
+  renamed: ReadonlyMap<string, string> = new Map(),
+  warnings?: Warnings,
+  where?: string,
+): ShowSequence | null {
   if (!isBlock(s) || !Array.isArray(s.stages)) return null;
+  const seenRoom = new Set<string>();
   const stages: ShowStage[] = listIn(s.stages, 'stages').filter(isBlock).map((st, i) => {
     const advance = st.advance === 'section' || st.advance === 'hold' ? st.advance : 'time';
     const advanceSection = advance === 'section' ? parseAdvanceSection(st.advanceSection) : undefined;
@@ -418,7 +441,7 @@ export function readSequence(s: unknown, renamed: ReadonlyMap<string, string> = 
       advance,
       ...(advanceSection ? { advanceSection } : {}),
       presetId: presetId && (renamed.get(presetId) ?? presetId),
-      settings: stageSettings(st.settings),
+      settings: stageSettings(st.settings, warnings, where ? `${where}, stage ${i + 1}` : `stage ${i + 1}`, seenRoom),
       paletteSize: within(st.paletteSize, 0, PALETTE.length),
       paletteLead: within(st.paletteLead, 0, PALETTE.length),
       macro: typeof st.macro === 'boolean' ? st.macro : undefined,
@@ -442,10 +465,11 @@ export function readSequence(s: unknown, renamed: ReadonlyMap<string, string> = 
 export function parseSequenceFile(text: string): SequenceFile {
   const o = openFile(text, NOT_JSON);
   if (!isBlock(o) || o.format !== SEQUENCE_FORMAT) throw new Error('That is not a ChromaGlass sequence file.');
+  const warnings = new Warnings();
   const { presets, renamed } = readCarriedPresets(o.presets);
-  const sequence = readSequence(o.sequence, renamed);
+  const sequence = readSequence(o.sequence, renamed, warnings);
   if (!sequence) throw new Error('The sequence file has no stages.');
-  return { format: SEQUENCE_FORMAT, version: 1, sequence, presets };
+  return { format: SEQUENCE_FORMAT, version: 1, sequence, presets, warnings: warnings.all() };
 }
 
 /** Hand the browser a file to save. */
