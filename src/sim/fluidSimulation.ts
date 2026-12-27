@@ -1007,6 +1007,7 @@ export class FluidSimulation {
   clearChemistry() { this.wait.drop(); this.seeds.clearPlain(); this.oilAdd = null; this.gpu?.clearChemistry?.(); }
   clearAll() {
     this.owed.clear();
+    this.painter = null;
     this.seed = this.seedOil = null;
     this.liquid.clear();
     this.speciesPoll.clear();
@@ -1110,6 +1111,7 @@ export class FluidSimulation {
 
     const { harmony, col, named } = seedDyes(look, dyes);
     this.paints = { col, count: Math.max(1, harmony.length) };
+    this.painter &&= new Brushwork(() => this.owed.rand(), true);
 
     const dishSum = () => dishMean(this.density, S, this.dishArea);
     const beforeMean = dishSum();
@@ -2187,13 +2189,14 @@ export class FluidSimulation {
     this.stepIndex++;
     this.liftStep();
     if (this.breath && breatheHeld(this.held, this.breath, this.size, this.dtSeconds, this.airsFilm(), this.rows) > 0) this.breathLaid = true;
-    if (this.thinGap && WindField.on(settings.wind ?? 0, settings.windFlutter ?? 0)) {
+    const { wind = 0, windFlutter: flutter = 0, brushwork = 0 } = settings;
+    if (this.thinGap && (this.windy?.swinging || WindField.on(wind, flutter))) {
       this.hands ??= new Float32Array(GRID_AREA * 4); this.breath ??= new Float32Array(GRID_AREA * 4);
-      (this.windy ??= new WindField(this.size)).step(this.planted, settings.wind ?? 0, settings.windFlutter ?? 0, this.dtSeconds, this.breath, this.hands, this.rows);
+      (this.windy ??= new WindField(this.size)).step(this.planted, wind, flutter, this.dtSeconds, this.breath, this.hands, this.rows);
       this.handsLaid = this.breathLaid = true;
     }
-    if (this.gpu && this.paints && (this.painter?.busy || (settings.brushwork ?? 0) > 0.001)) {
-      (this.painter ??= new Brushwork(this.owed.rand)).step(this.planted, settings.brushwork ?? 0, this.dtSeconds, this.paints.col, this.paints.count, this.gpu);
+    if (this.gpu && this.paints && (this.painter || brushwork > 0.001)) {
+      (this.painter ??= new Brushwork(() => this.owed.rand())).step(this.planted, brushwork, this.dtSeconds, this.paints.col, this.paints.count, this.gpu);
     }
 
     const p = perSecond(this.deriveStep(settings, time, noise2D, this.lastStep), this.dtSeconds);

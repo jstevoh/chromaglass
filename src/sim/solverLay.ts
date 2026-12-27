@@ -345,9 +345,10 @@ export function scaleSince(arrays: Float32Array[], before: Float32Array[], k: nu
   on it, oil and all. Lava Lamp keeps its oil splats directly in `mixWait`
   (`src/sim/mixWait.ts`, PLAN 27f-9m); this holds the looks that lay onto the
   solver's own grid (`layDye`, `layOil`: Classic, Clock Glass, Splodascope,
-  Foam Cells).
+  Foam Cells). Windblown has no oil, but its strokes are laid on the solver's
+  own grid too, so opened on it the app showed clear glass until this held it.
 */
-export const SOLVER_OIL_LOOKS: ReadonlySet<string> = new Set(['classic', 'clock-glass', 'splodascope', 'foam-cells', 'foam-light']);
+export const SOLVER_OIL_LOOKS: ReadonlySet<string> = new Set(['classic', 'clock-glass', 'splodascope', 'foam-cells', 'foam-light', 'windblown']);
 
 type Noise = (x: number, y: number) => number;
 type OwedEntry = { look: string; noise: Noise; dyes: readonly number[] | null; delta: Float32Array[]; oilDelta: Float32Array | null; draws: number[] };

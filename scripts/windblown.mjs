@@ -60,11 +60,15 @@
  *     look, and on this one the drip fell as a dark blue ball the size of a
  *     clump, twice in four minutes. They ride Sound Drive, so the look has it
  *     at 0, and Listen on the phone, which used to put it at 0.5 on any look,
- *     leaves it where a look's own cords hear the music. The control is a look
- *     at 0 with no cords of its own, which Listen must still wake.
+ *     leaves a painted look alone. The control is every other look at 0, which
+ *     Listen must still wake.
  * 11. A stroke still being drawn has no cut end. Slow strokes are on show half
  *     drawn, and sliced straight across they read as bars laid on a painting.
  *     The control is the slice.
+ * 12 to 14. The look as the app plays it, through FluidSimulation's own step on
+ *     a solver that only counts: opened before the GPU is up it is still painted,
+ *     the clumps come back when the wind drops, and a look change takes the
+ *     strokes with it. A review found all three broken with every line above green.
  *
  * WHAT IT CANNOT SEE. Whether it looks like paint. That is a film for the
  * owner's eyes, and whether the look holds for a whole song is a film on a real
@@ -95,10 +99,14 @@ await build({
     export { loadBrush, paintWind, windStroke } from './src/sim/paintLay.ts';
     export { PRESETS } from './src/presets.ts';
     export { DEFAULT_SETTINGS } from './src/types.ts';
+    export { FluidSimulation } from './src/sim/fluidSimulation.ts';
+    export { GRID_SIZE } from './src/sim/constants.ts';
     export { driveOnListen } from './src/lib/musicCords.ts';
     export { seedDyes } from './src/lib/pinnedDyes.ts';`, resolveDir: root, loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
 });
+// The app's solver module reads the browser's flag names as it loads; nothing here makes a buffer with them.
+for (const k of ['GPUTextureUsage', 'GPUBufferUsage', 'GPUShaderStage', 'GPUMapMode']) globalThis[k] ??= new Proxy({}, { get: () => 1 });
 const app = await import(pathToFileURL(out).href);
 const { WindField, standing, TUFTS, Brushwork, loadBrush, paintWind, windStroke, PRESETS, DEFAULT_SETTINGS, seedDyes } = app;
 const dice = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), seed | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -248,11 +256,58 @@ const { col, harmony } = seedDyes('windblown', null);
 
 // 10: the pours stay off it.
 {
-  const look = PRESETS.find(p => p.id === 'windblown').settings, bare = { ...look, sceneMappings: look.sceneMappings.filter(m => m.role) };
+  const look = PRESETS.find(p => p.id === 'windblown').settings, bare = { ...DEFAULT_SETTINGS, audioImpact: 0, brushwork: 0 };
   const pours = look.sceneMappings.filter(m => m.setting === 'areaPour'), loose = pours.filter(m => !m.masters?.includes('audioImpact'));
   const kept = app.driveOnListen(look), woken = app.driveOnListen(bare), on = app.driveOnListen({ ...look, audioImpact: 0.3 });
-  check('Nothing is poured on the paint', look.audioImpact === 0 && pours.length > 0 && !loose.length && kept === undefined && woken === 0.5 && on === undefined,
-    `Sound Drive ${look.audioImpact}, and all but ${loose.length} of its ${pours.length} pours ride it; Listen leaves it (${kept}), wakes a look with no cords of its own (${woken}) and one already on it leaves (${on})`);
+  // Every other look at 0 is raised as it always was.
+  const off = PRESETS.filter(p => p.id !== 'windblown' && (p.settings.audioImpact ?? 0) < 0.05), others = off.filter(p => app.driveOnListen(p.settings) !== 0.5).map(p => p.id);
+  check('Nothing is poured on the paint', look.audioImpact === 0 && pours.length > 0 && !loose.length && kept === undefined && woken === 0.5 && on === undefined && off.length > 0 && others.length === 0,
+    `Sound Drive ${look.audioImpact}, and all but ${loose.length} of its ${pours.length} pours ride it; Listen leaves it (${kept}), still raises the ${off.length} other looks that have it off (not raised: ${others.join() || 'none'}) and leaves one already on (${on})`);
+}
+
+/*
+  12 to 14: the look as the app plays it, through FluidSimulation's own step, on a
+  solver that only counts what it is handed. The parts above call the wind and the
+  brush by hand, and three faults lived in the space between: each part was right
+  and the app never called it.
+*/
+{
+  const make = () => {
+    const sum = { layDye: 0, over: 0, last: 0 };
+    const own = { N: 256, layDye: (dye) => { sum.layDye++; sum.last = dye.reduce((a, d, i) => a + (i % 4 === 3 ? d : 0), 0); return true; }, layShare: () => true, layOver: (ps) => { sum.over += ps.length; }, thinGapLive: true };
+    return { sum, solver: new Proxy(own, { get: (o, k) => k in o ? o[k] : k === 'then' ? undefined : () => undefined, has: () => true }) };
+  };
+  const settingsOf = (id, over) => ({ ...DEFAULT_SETTINGS, ...PRESETS.find(p => p.id === id).settings, layerCount: 1, ...over });
+  const open = (first) => {
+    const { sum, solver } = make(), fluid = new app.FluidSimulation(app.GRID_SIZE, 0, 0.0001, 0.01);
+    if (first) fluid.attachGpu(solver);
+    fluid.seedPreset('windblown', () => 0);
+    if (!first) fluid.attachGpu(solver);
+    return { sum, fluid };
+  };
+  // 12: the app opens its first look before the GPU is up.
+  const late = open(false), early = open(true);
+  check('Opened on, it is painted', early.sum.last > 0 && Math.abs(late.sum.last / early.sum.last - 1) < 0.05,
+    `dye laid ${f(early.sum.last, 0)} with the solver there first, ${f(late.sum.last, 0)} when the look is opened before it (within 5%)`);
+
+  // 13: the wind drops, in the app.
+  const { fluid, sum } = early, go = (id, over, steps, from = 0) => { for (let k = 0; k < steps; k++) fluid.step(settingsOf(id, over), (from + k) / 60, () => 0); };
+  go('windblown', { wind: 1, windFlutter: 1, brushwork: 0 }, 300);
+  const leant = fluid.windy?.swung() ?? 0;
+  go('windblown', { wind: 0, windFlutter: 0, brushwork: 0 }, 1200, 300);
+  const back = fluid.windy?.swung() ?? 1;
+  check('In the app too, the clumps come back', leant > 0.005 && back < 0.001 && !fluid.windy.swinging,
+    `leaning ${f(100 * leant)}% of the plate when the wind stops, ${f(100 * back, 3)}% twenty seconds later (under 0.1%), and nothing left to step`);
+
+  // 14: a look change takes the brush with it.
+  go('windblown', { brushwork: 1 }, 240, 1020);
+  const painting = sum.over, down = fluid.painter.down.length;
+  fluid.seedPreset('spark-field', () => 0);
+  for (let k = 0; k < 300; k++) fluid.step(settingsOf('spark-field', { brushwork: 1 - k / 299 }), (1260 + k) / 60, () => 0);
+  const after = sum.over - painting;
+  go('spark-field', { brushwork: 1 }, 120, 1560);
+  check('The next look is not painted with this one\'s brush', down > 20 && after === 0 && sum.over > painting,
+    `${down} strokes were down at the change; ${after} writes in the five seconds Brushwork took to go, and ${sum.over - painting} in two once it is turned up there by hand`);
 }
 
 if (process.argv.includes('--cpu')) { console.log(failed ? `${failed} failed` : 'all ok'); process.exit(failed ? 1 : 0); }

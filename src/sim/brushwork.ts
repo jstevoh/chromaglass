@@ -59,6 +59,8 @@ const HANDS = 80;
 const TURN = 3;
 /** Strokes land inside this far from the middle, plate widths: paint laid on the rim goes over it. */
 const REACH = 0.43;
+/** How long a new look waits for the last one's Brushwork to go, seconds: longer than most fades. */
+const SETTLE = 8;
 
 /** A part of the plate to be painted over: `keep` is the share of each cell that stays, `add` the paint that comes. */
 export type Patch = { x: number; y: number; w: number; h: number; keep: Float32Array; add: Float32Array };
@@ -66,19 +68,31 @@ export type Patch = { x: number; y: number; w: number; h: number; keep: Float32A
 export class Brushwork {
   private down: { brush: Loaded; time: number; done: number; rate: number; wait: number }[] = [];
   private due = 0;
+  /** Seconds since this look was laid. */
+  private time = 0;
   /** Where along the R2 sequence the next stroke's place is; begun anywhere, so two plates are not painted alike. */
   private place = -1;
   /** Strokes begun since the plate was made, for the check. */
   laid = 0;
 
-  constructor(private readonly rand: () => number) {}
+  /**
+   * `settling`: this is a new look on a plate that was being painted. The old
+   * look's setting is still on its way down through the change, and painted
+   * with it, a look of clear water got bars of its own dyes across it that
+   * nobody asked for. So a look with no paints of its own waits until the
+   * setting has once reached nothing, or for SETTLE if it is not going to.
+   */
+  constructor(private readonly rand: () => number, private settling = false) {}
 
   get busy(): boolean { return this.down.length > 0; }
 
   /** One step of painting. `amount` is the setting, `look` whose paint it is, `col` and `count` the plate's own dyes. */
   step(look: string, amount: number, dt: number, col: (i: number) => Rgb, count: number, solver: PlateSolver): void {
     if (!solver.layOver) return;
-    this.due += STROKES * Math.pow(Math.min(1, Math.max(0, amount)), 1.5) * dt;
+    const want = Number.isFinite(amount) ? Math.min(1, Math.max(0, amount)) : 0;
+    this.time += dt;
+    if (look === 'windblown' || want <= 0.001 || this.time > SETTLE) this.settling = false;
+    if (!this.settling) this.due += STROKES * Math.pow(want, 1.5) * dt;
     while (this.due >= 1) {
       this.due--;
       if (this.down.length >= HANDS) continue;

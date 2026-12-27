@@ -36,10 +36,18 @@ away, so the plate holds as much dye as it began with (×1.02 after 1440 strokes
   carries the music's own hands (`lib/musicCords.ts`), and their thin cobalt pour saved itself up and let go as one drop. The
   look now has Sound Drive at 0, as Lava Lamp has, so those hands are silent and there to turn up; the wind and the brush do
   not ride it. Listen on the phone put Sound Drive at 0.5 on any look that had it at 0, which would have brought the ball
-  back; it now leaves a look alone whose own cords hear the music (`driveOnListen`).
+  back; it now leaves a look that is painted with a brush, and still raises the other fourteen looks that rest at 0
+  (`driveOnListen`).
 - A slow stroke is on show half drawn, and its head was sliced straight across: every still had a few hard-ended bars in it.
   A cell now fills over two and a half brush widths of the brush's travel, the middle ahead of the edges, so the end is round
   and wet. Neighbouring cells at the head differ by at most 0.05 of full cover, where the slice was 0.92.
+
+- A review of the change found faults the harness could not see, since it called the wind and the brush by hand and the app
+  has steps between: the look was blank when it was the first one opened, before the GPU was up; a look change carried the
+  last look's brush on to the next plate; and the clumps froze where they leaned when the wind dropped to nothing. All three
+  are fixed, and lines 12 to 14 of `npm run windblown` play the look through the app's own step.
+- Side Light now lights the dye's own surface and not the flat glass under it, which is what shows a brush stroke's ridges.
+  Spark Field is the one other look that ships with it up: its still is the same to the byte before and after.
 
 **Shortcuts, said plainly.** The air does not feel the plants. Each stem bends in its first shape only. Paint a stroke covers is
 gone, where on a canvas it would be underneath. The brush does not drag the liquid it crosses. A brush uses the dyes the look

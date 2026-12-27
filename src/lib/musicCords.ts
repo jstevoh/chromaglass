@@ -412,16 +412,14 @@ export function withAirCordOnce<T extends Partial<VisualizerSettings>>(settings:
 export const isMusicCord = (m: SceneMapping | null | undefined): boolean => !!m && typeof m.role === 'string';
 
 /**
- * What Listen on the phone does to a look's Sound Drive: up to 0.5 where the
- * look would otherwise sit still, undefined (leave it) where it would not. A
- * look can have it at 0 on purpose and hear the music by cords of its own, as
- * Windblown's wind and Lava Lamp's rocking do; brought up anyway,
- * Listen turned on the very pours those looks had turned off (PLAN 21q).
+ * What Listen on the phone does to a look's Sound Drive: up to 0.5 where it is
+ * off, so a look that would sit still moves to the room; undefined to leave it.
+ * A look that is painted with a brush is left at 0. Its wind and its brush hear
+ * the music by cords of their own, and Sound Drive there only turns on the
+ * music's pours, whose drops fall on the paint as dark balls (PLAN 21q).
  */
 export function driveOnListen(s: Partial<VisualizerSettings>): number | undefined {
-  if ((s.audioImpact ?? 0) >= 0.05) return undefined;
-  const hears = (s.sceneMappings ?? []).some(m => !isMusicCord(m) && !m.masters?.length && m.depth !== 0 && ['sound', 'bands', 'hits', 'notes'].includes(m.source ?? 'room'));
-  return hears ? undefined : 0.5;
+  return (s.audioImpact ?? 0) >= 0.05 || (s.brushwork ?? 0) > 0 ? undefined : 0.5;
 }
 
 /**

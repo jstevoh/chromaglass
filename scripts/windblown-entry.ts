@@ -15,7 +15,7 @@ type Arm = { set: Partial<VisualizerSettings>; steps: number; at?: number[]; bar
 const api = {
   /**
    * One run of the look: laid, then `steps` steps with `set` over its settings.
-   * The wind drops after `calm` steps. The dye is read at each count in `at` and at the end. `bare` pulls the
+   * The wind drops after `calm` steps, or never if that is not given. The dye is read at each count in `at` and at the end. `bare` pulls the
    * clumps up by the roots and leaves the same paint where it is, which is the
    * control for "it is the roots that hold them".
    */

@@ -156,7 +156,10 @@ export class WindField {
     this.swing = new Float32Array((this.roots?.cells.length ?? 0) * 4);
   }
 
-  /** True while there is wind to step, or a stem still swinging from it. */
+  /** True while a stem is off its rest or moving. Without it the wind dropping to nothing froze every clump mid-lean. */
+  swinging = false;
+
+  /** True while a setting asks for wind; `swinging` says whether a stem still has to come back from the last of it. */
   static on(wind: number, flutter: number): boolean { return wind > 0.001 || flutter > 0.001; }
 
   /**
@@ -166,6 +169,7 @@ export class WindField {
    */
   step(look: string, wind: number, flutter: number, dt: number, breath: Float32Array, hands: Float32Array, rows?: { add(y0: number, y1: number): void }): void {
     this.plant(look);
+    this.swinging = false;
     const { L } = this;
     const gust = this.gust ??= sheet(7), fine = this.flutter ??= sheet(91);
     // A harder wind also goes by faster, as it does.
@@ -187,21 +191,27 @@ export class WindField {
     rows?.add(1, L - 2);
     if (!roots) return;
     const { cells, hold, lean, shake, slow, quick } = roots, s = this.swing, TAU = Math.PI * 2;
+    // The quickest stem's spring goes unstable past a twelfth of a second a step, slower than any rate but a diagnostic's.
+    const h = Math.min(dt, 1 / 20);
+    let stir = 0;
     for (let q = 0; q < cells.length; q++) {
       const i = cells[q], x = i % L, y = (i - x) / L, u = x / L, v = y / L, k = q * 4;
       // A steady lean with the wind, and the gusts round it.
       const push = wind * (0.35 + 1.5 * air(u, v)), beat = flutter * 1.7 * buzz(u, v);
       const a = TAU * slow[q], b = TAU * quick[q];
-      s[k + 1] += dt * (a * a * (push * lean[q] * L - s[k]) - 2 * DAMP_SLOW * a * s[k + 1]);
-      s[k] += dt * s[k + 1];
-      s[k + 3] += dt * (b * b * (beat * shake[q] * L - s[k + 2]) - 2 * DAMP_QUICK * b * s[k + 3]);
-      s[k + 2] += dt * s[k + 3];
-      const h = hold[q], along = (s[k + 1] + s[k + 3]) * dt;
-      hands[i * 4] += h * along;
+      s[k + 1] += h * (a * a * (push * lean[q] * L - s[k]) - 2 * DAMP_SLOW * a * s[k + 1]);
+      s[k] += h * s[k + 1];
+      s[k + 3] += h * (b * b * (beat * shake[q] * L - s[k + 2]) - 2 * DAMP_QUICK * b * s[k + 3]);
+      s[k + 2] += h * s[k + 3];
+      stir = Math.max(stir, Math.abs(s[k]) + Math.abs(s[k + 1]) + Math.abs(s[k + 2]) + Math.abs(s[k + 3]));
+      const held = hold[q], along = (s[k + 1] + s[k + 3]) * h;
+      hands[i * 4] += held * along;
       // The tip of a leaning stem dips as it goes over.
-      hands[i * 4 + 1] -= h * 0.25 * along;
-      hands[i * 4 + 2] += h;
+      hands[i * 4 + 1] -= held * 0.25 * along;
+      hands[i * 4 + 2] += held;
     }
+    // In cells: under a hundredth of one nobody can see, and the last of a damped swing never quite ends.
+    this.swinging = stir > 0.01;
     rows?.add(roots.y0, roots.y1);
   }
 
