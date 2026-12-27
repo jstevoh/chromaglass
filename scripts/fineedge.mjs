@@ -122,6 +122,15 @@
  *      windows overlapped and read from the grid where they did not, and the
  *      old window's edge stood across the picture as a straight seam for a
  *      second or so
+ *  13. dye that changes where it lies is drawn as it is now. A still disc
+ *      under a held window is given another colour, or thinned to a trace
+ *      (six hundredths), and the mean of its middle is within STALE of 255 of
+ *      the same under a window made afresh after the change, at 0 and at 1.
+ *      The fine field knows only the flow and was held to the grid's thickness
+ *      alone: 229 and 123 of 255 off for the colour, 244 and 50 for the
+ *      thinning. Each half of the cure is asked for by one of the two: with
+ *      the colour not compared the first fails, with the thickness's floor
+ *      left as it was the second
  *
  * Shortcuts, named: the lab lays its discs on a 192² grid, so a disc's rim
  * has the lumps of that grid in it at 0 and at 1 alike, and line 2 asks that
@@ -154,7 +163,7 @@ const N = 256, SIZE = 768, ZOOM = 2.5, SETTLE = 20, STIR = 60, OMEGA = 5;
 const CAM = { zoom: ZOOM, macroAmount: 1, cx: 0.5, cy: 0.5, rotation: 0.6 };
 const DISC_R = 0.045, BLOB_R = 0.06, WIDE_R = 0.07, WIDE_RIM = 12 / 256;
 // BLOB_R is fifteen cells of 256: its parabola falls a fifteenth of its height a cell at the steepest, far from an edge.
-const THIN = 0.5, PLACE = 1.5, TEETH = 0.1, TREND = 25, SLOPE = 8, RIM = 45, GRADED = 20, SECTORS = 24, ROUND = 0.6, KEEP = 0.05, KEEP90 = 0.06, CARRIED = 1.1, FIRST = 0.25, FRINGE = 0.01, OFF = 12, BRIGHTER = 0.02, DIMMER = 0.16, CHROMA = 0.06, SOFT_THIN = 0.6, SEAM = 4;
+const THIN = 0.5, PLACE = 1.5, TEETH = 0.1, TREND = 25, SLOPE = 8, RIM = 45, GRADED = 20, SECTORS = 24, ROUND = 0.6, KEEP = 0.05, KEEP90 = 0.06, CARRIED = 1.1, FIRST = 0.25, FRINGE = 0.01, OFF = 12, BRIGHTER = 0.02, DIMMER = 0.16, CHROMA = 0.06, SOFT_THIN = 0.6, SEAM = 4, STALE = 6;
 /** Screen pixels a length of plate covers: the plate shader's `uvToFluid`, a pixel is 1 / (1.5 · size · zoom) of fluid uv. */
 const PX = 1.5 * SIZE * ZOOM;
 /** The app's film over a Macro Bead plate, read off one: thin dye is lifted five times, so the foot of a soft rim is lit. */
@@ -287,6 +296,33 @@ const overlaps = (edges) => page.evaluate(async ({ N, SIZE, CAM, SETTLE, STIR, O
   }
   return shots;
 }, { N, SIZE, CAM, SETTLE, STIR, OMEGA, DISC_R, edges });
+
+/**
+ * Line 13: a still disc under a held window, then its dye changed where it lies (`change`: what is added to each of its
+ * four channels, a share of the thickness), and the same with the window made afresh after the change. The mean of the
+ * disc's middle in each frame, and before the change, at each of `edges`.
+ */
+const stale = (change, edges) => page.evaluate(async ({ N, SIZE, CAM, SETTLE, WIDE_R, change, edges }) => {
+  const L = 192, rgb = [0.5, 1.3, 0.3], A = 0.9, rows = [];
+  const disc = (v) => { const d = new Array(L * L * 4).fill(0);
+    for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) { const f = Math.max(0, Math.min(1, (WIDE_R - Math.hypot((i + 0.5) / L - 0.5, (j + 0.5) / L - 0.5)) * L / 3)) * A; for (let c = 0; c < 4; c++) d[(j * L + i) * 4 + c] = f * v[c]; }
+    return d; };
+  const middle = (p) => { const m = [0, 0, 0]; let n = 0; for (let y = SIZE / 2 - 40; y < SIZE / 2 + 40; y++) for (let x = SIZE / 2 - 40; x < SIZE / 2 + 40; x++) { for (let c = 0; c < 3; c++) m[c] += p[(y * SIZE + x) * 4 + c]; n++; } return m.map((v) => v / n); };
+  for (const edge of edges) {
+    const s = { macroMode: true, macroFine: 1, macroEdge: edge }, away = { ...CAM, cx: 0.15, cy: 0.2 }, row = [];
+    for (const from of [CAM, away]) {
+      await lab.create(N);
+      lab.addDye(disc([...rgb, 1])); lab.flush(); await lab.step(SETTLE);
+      await lab.render(SIZE, s, from); await lab.step(6);
+      if (from === CAM) row.push(middle(new Uint8Array(await lab.render(SIZE, s, CAM))));
+      lab.addDye(disc(change)); lab.flush(); await lab.step(6);
+      await lab.render(SIZE, s, CAM); await lab.step(3);
+      row.push(middle(new Uint8Array(await lab.render(SIZE, s, CAM))));
+    }
+    rows.push(row);
+  }
+  return rows;
+}, { N, SIZE, CAM, SETTLE, WIDE_R, change, edges });
 
 /** Line 9: a plate of soft discs, each its own dye ([x, y, radius, rim, rgb, thickness]), drawn at each of `edges`. */
 const POOLS = {
@@ -452,6 +488,15 @@ try {
 
   const seams = (await overlaps([0, 1])).map(([near, far]) => { let most = 0, lit = 0; for (let i = 0; i < near.length; i++) { if (i % 4 === 3) continue; most = Math.max(most, Math.abs(near[i] - far[i])); lit = Math.max(lit, far[i]); } return { most, lit }; });
   check(`12. a cut leaves nothing of the last shot behind: cut to from a shot it overlaps and from one across the dish, a stirred plate's frame differs by at most ${SEAM} of 255 anywhere, with the dial at 0 and at 1`, seams.every((q) => q.lit > 60 && q.most <= SEAM), `at most ${seams.map((q) => q.most).join(' and ')} (the brightest is ${seams.map((q) => q.lit).join(' and ')})`);
+
+  const told = [];
+  let fresh = true;
+  for (const [name, change] of [['another colour', [0.8, -1.1, 0.5, 0]], ['nearly gone', [-0.47, -1.22, -0.28, -0.94]]]) {
+    const rows = await stale(change, [0, 1]), gap = (a, b) => Math.max(...a.map((v, c) => Math.abs(v - b[c])));
+    for (const [before, held, anew] of rows) fresh &&= gap(before, anew) > 40 && gap(held, anew) <= STALE;
+    told.push(`${name}: ${rows.map(([before, held, anew]) => `${gap(held, anew).toFixed(1)} (the change itself ${gap(before, anew).toFixed(0)})`).join(' and ')}`);
+  }
+  check(`13. dye that changes where it lies is drawn as it is now: a still disc turned another colour, and one thinned to a trace, under a held window, is within ${STALE} of 255 of the same under a new one, at 0 and at 1`, fresh, told.join('; '));
 
   const [w0, wh, w1] = soft.frames.map((f) => rim(lum(f), WIDE_R * PX, 110));
   check(`10. a poured body's soft rim is drawn thin on the app's film: its 10-to-90 width at 1 is at most ${SOFT_THIN} of at 0, and a half lies between`,

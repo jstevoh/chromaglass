@@ -546,6 +546,7 @@ export const FINE_REDUCE_WGSL = /* wgsl */ `${HEAD}
 @group(0) @binding(6) var edgeLo: texture_2d<f32>;
 @group(0) @binding(7) var edgeHi: texture_2d<f32>;
 @group(0) @binding(8) var edgeSteep: texture_2d<f32>;
+@group(0) @binding(9) var lc: texture_storage_2d<rgba16float, write>;
 
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -554,23 +555,24 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let size = vec2i(U.newTurn.zw);
   let base = vec2i(id.xy) * b;
   let top = min(base + b, size);
-  var s0 = 0.0;
-  var s1 = 0.0;
-  var sc = 0.0;
+  var s0 = vec4f(0.0);
+  var s1 = vec4f(0.0);
+  var sc = vec4f(0.0);
   let skip = select(1, 2, U.edge > 0.0);
   var n = 0.0;
   for (var y = base.y; y < top.y; y += skip) {
     for (var x = base.x; x < top.x; x += skip) {
       n += 1.0;
-      s0 += textureLoad(f0, vec2i(x, y), 0).a;
-      s1 += textureLoad(f1, vec2i(x, y), 0).a;
+      s0 += textureLoad(f0, vec2i(x, y), 0);
+      s1 += textureLoad(f1, vec2i(x, y), 0);
       let q = (vec2f(f32(x), f32(y)) + 0.5) / U.newTurn.zw;
-      sc += sharpRead(dye, edgeLo, edgeHi, edgeSteep, clamp(fromWin(q, U.newWin, U.newTurn.xy), vec2f(0.0), vec2f(1.0)), U.grid).a;
+      sc += sharpRead(dye, edgeLo, edgeHi, edgeSteep, clamp(fromWin(q, U.newWin, U.newTurn.xy), vec2f(0.0), vec2f(1.0)), U.grid);
     }
   }
   n = max(n, 1.0);
-  textureStore(l0, id.xy, vec4f(s0, sc, 0.0, 0.0) / n);
-  textureStore(l1, id.xy, vec4f(s1, sc, 0.0, 0.0) / n);
+  textureStore(l0, id.xy, s0 / n);
+  textureStore(l1, id.xy, s1 / n);
+  textureStore(lc, id.xy, sc / n);
 }`;
 
 /**
@@ -592,6 +594,8 @@ export const FINE_WIDEN_WGSL = /* wgsl */ `${HEAD}
 @group(0) @binding(2) var l1: texture_2d<f32>;
 @group(0) @binding(3) var w0: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(4) var w1: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(5) var lc: texture_2d<f32>;
+@group(0) @binding(6) var wc: texture_storage_2d<rgba16float, write>;
 
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -599,16 +603,19 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let hi = vec2i(i32(U.lx) - 1, i32(U.ly) - 1);
   var s0 = vec4f(0.0);
   var s1 = vec4f(0.0);
+  var sc = vec4f(0.0);
   for (var b = -1; b <= 1; b++) {
     for (var a = -1; a <= 1; a++) {
       let at = clamp(vec2i(id.xy) + vec2i(a, b), vec2i(0), hi);
       s0 += textureLoad(l0, at, 0);
       s1 += textureLoad(l1, at, 0);
+      sc += textureLoad(lc, at, 0);
     }
   }
   let wide = clamp(U.edge * 4.0, 0.0, 1.0);
   textureStore(w0, id.xy, mix(textureLoad(l0, vec2i(id.xy), 0), s0 / 9.0, wide));
   textureStore(w1, id.xy, mix(textureLoad(l1, vec2i(id.xy), 0), s1 / 9.0, wide));
+  textureStore(wc, id.xy, mix(textureLoad(lc, vec2i(id.xy), 0), sc / 9.0, wide));
 }`;
 
 /**
@@ -624,6 +631,21 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
  * carried. Where the field holds less dye round a cell than the grid does (a
  * pour since it was born, dye carried in from past the window), it is
  * trusted that much less and the grid's own dye fills the rest.
+ *
+ * And where the field is no longer the dye that is there. It knows only the
+ * flow, so dye that changes where it lies (a colour turned, a pour over
+ * another, a wash that clears it) goes on in the field as it was until the
+ * field is born again, up to three seconds on. Only the thickness was held to
+ * the grid's, and that no lower than a quarter: a still disc given another
+ * colour was drawn up to 229 of 255 off, and one thinned to a trace 244 off
+ * (`fineedge`, line 13), and in Macro Bead's film the dark opening dye stayed
+ * two seconds after the plate had cleared. Now all four channels are
+ * averaged. Where the field's mean colour, at the grid's thickness, is off the
+ * grid's by more than `FINE_HUE_FROM` of its strongest channel the trust falls,
+ * to none at `FINE_HUE_FULL`; and it falls as the field holds from twice to
+ * `FINE_MOST` times the grid's thickness. The flow alone moves a block's mean
+ * less than that: `finedye` reads more made by the flow with this than
+ * without (a rise of 0.037, 0.027 before) and nearer the grid's thickness.
  *
  * With Fine Edges up, "what the grid has" is the grid read as the dial draws
  * it: `sharpRead` of it now, both in the block means and where the grid fills
@@ -674,6 +696,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
  */
 export const FINE_EPS = 0.01;
 export const FINE_MOST = 4;
+export const FINE_HUE_FROM = 0.15;
+export const FINE_HUE_FULL = 0.5;
 export const FINE_DETAIL_WGSL = /* wgsl */ `${HEAD}
 @group(0) @binding(1) var f0: texture_2d<f32>;
 @group(0) @binding(2) var f1: texture_2d<f32>;
@@ -684,13 +708,17 @@ export const FINE_DETAIL_WGSL = /* wgsl */ `${HEAD}
 @group(0) @binding(7) var edgeLo: texture_2d<f32>;
 @group(0) @binding(8) var edgeHi: texture_2d<f32>;
 @group(0) @binding(9) var edgeSteep: texture_2d<f32>;
+@group(0) @binding(10) var lc: texture_2d<f32>;
 
 const EPS: f32 = ${FINE_EPS};
 const MOST: f32 = ${FINE_MOST.toFixed(1)};
+const HUE_FROM: f32 = ${FINE_HUE_FROM};
+const HUE_FULL: f32 = ${FINE_HUE_FULL};
 
 /*
-  m.x is the field's thickness over the block round this texel, m.y the
-  plate's over the same block: the same texels, both read the plate's way.
+  m is the field's mean over the block round this texel and h the plate's
+  over the same block (dye in rgb, thickness in a): the same texels, both
+  read the plate's way.
   Mean against mean is what keeps the cell's dye the grid's and lets the
   field only move it about inside the cell. The scale was once the plate's
   value at this texel over the field's mean, which is not 1 even for a field
@@ -698,11 +726,22 @@ const MOST: f32 = ${FINE_MOST.toFixed(1)};
   edge it dimmed the pool side and lifted the dark side, block by block, and
   that was the grid of squares and the toothed rims on still pools.
 */
-fn says(f: vec4f, m: vec4f, c: vec4f) -> vec4f {
-  let mf = max(m.x, 0.0);
-  let mc = max(m.y, 0.0);
+// How far a field's block is still the plate's (the comment over FINE_EPS).
+fn trusted(m: vec4f, h: vec4f) -> f32 {
+  let mf = max(m.a, 0.0);
+  let mc = max(h.a, 0.0);
+  let k = (mc + EPS) / (mf + EPS);
+  let off = abs(m.rgb * k - h.rgb);
+  let far = max(off.r, max(off.g, off.b)) / (max(h.r, max(h.g, h.b)) + EPS);
+  return clamp(mf / max(mc, EPS), 0.0, 1.0)
+    * (1.0 - smoothstep(HUE_FROM, HUE_FULL, far))
+    * smoothstep(1.0 / MOST, 2.0 / MOST, k);
+}
+
+fn says(f: vec4f, m: vec4f, h: vec4f, trust: f32, c: vec4f) -> vec4f {
+  let mf = max(m.a, 0.0);
+  let mc = max(h.a, 0.0);
   let k = clamp((mc + EPS) / (mf + EPS), 1.0 / MOST, MOST);
-  let trust = clamp(mf / max(mc, EPS), 0.0, 1.0);
   return mix(c, max(f, vec4f(0.0)) * k, trust);
 }
 
@@ -717,11 +756,14 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let lq = (vec2f(id.xy) + 0.5) / U.block / ln;
   let m0 = cr(l0, lq, ln, true);
   let m1 = cr(l1, lq, ln, true);
+  let h = cr(lc, lq, ln, true);
+  let r0 = trusted(m0, h);
+  let r1 = trusted(m1, h);
   // What fills in where a field holds too little: the plate's dye, with its edges as thin as the field's.
   var g = c;
-  if (U.edge > 0.0 && (m0.x < 0.995 * m0.y || m1.x < 0.995 * m1.y)) { g = sharpRead(dye, edgeLo, edgeHi, edgeSteep, p, U.grid); }
-  let t0 = says(textureLoad(f0, vec2i(id.xy), 0), m0, g);
-  let t1 = says(textureLoad(f1, vec2i(id.xy), 0), m1, g);
+  if (U.edge > 0.0 && min(r0, r1) < 0.995) { g = sharpRead(dye, edgeLo, edgeHi, edgeSteep, p, U.grid); }
+  let t0 = says(textureLoad(f0, vec2i(id.xy), 0), m0, h, r0, g);
+  let t1 = says(textureLoad(f1, vec2i(id.xy), 0), m1, h, r1, g);
   let want = t0 * U.w0 + t1 * U.w1;
   let ratio = clamp((want + EPS) / (c + EPS), vec4f(0.0), vec4f(MOST));
   textureStore(detail, id.xy, mix(ratio, sqrt(ratio), clamp(U.edge * 4.0, 0.0, 1.0)));

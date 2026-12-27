@@ -29,7 +29,8 @@
  * What the plate shows is each fine field scaled so its mean round each
  * solver cell has the grid's thickness there, in the colour the field
  * carried, and the grid's own dye where the field holds less than the grid
- * (a pour since it was born). So how much dye there is at every scale the
+ * (a pour since it was born) or is of another colour than the field (dye
+ * changed where it lies, which the flow knows nothing of). So how much dye there is at every scale the
  * grid holds stays the grid's: a pour shows at once, the 1x view and the
  * closeup agree, and only what lies below a cell comes from here.
  * (`FINE_DETAIL_WGSL` has the two forms the lab dropped on the way.)
@@ -129,9 +130,11 @@ export class FineDye {
   /** Each field's block means; sized for the smallest block (`WINDOW_MIN_CELL`). */
   private l0: GPUTexture | null = null;
   private l1: GPUTexture | null = null;
+  private lc: GPUTexture | null = null;
   /** The same means over three blocks each way, which the detail reads when the fields are born sharp (`FINE_WIDEN_WGSL`). */
   private w0: GPUTexture | null = null;
   private w1: GPUTexture | null = null;
+  private wc: GPUTexture | null = null;
   /** What the plate multiplies the grid's dye by: the fine dye over the grid's, channel by channel. */
   private detailTex: GPUTexture | null = null;
   /** Which of each pair holds the fields now. */
@@ -282,8 +285,10 @@ export class FineDye {
     const lx = Math.ceil(w.texX / WINDOW_MIN_CELL), ly = Math.ceil(w.texY / WINDOW_MIN_CELL);
     this.l0 = tex(d, 'fine dye means 0', lx, ly);
     this.l1 = tex(d, 'fine dye means 1', lx, ly);
+    this.lc = tex(d, 'fine dye grid means', lx, ly);
     this.w0 = tex(d, 'fine dye wide means 0', lx, ly);
     this.w1 = tex(d, 'fine dye wide means 1', lx, ly);
+    this.wc = tex(d, 'fine dye wide grid means', lx, ly);
     this.detailTex = tex(d, 'fine dye detail', w.texX, w.texY);
     this.read = 0;
     return true;
@@ -300,9 +305,9 @@ export class FineDye {
   }
 
   private release(): void {
-    for (const t of [...(this.f0 ?? []), ...(this.f1 ?? []), this.l0, this.l1, this.w0, this.w1, this.detailTex]) t?.destroy();
+    for (const t of [...(this.f0 ?? []), ...(this.f1 ?? []), this.l0, this.l1, this.lc, this.w0, this.w1, this.wc, this.detailTex]) t?.destroy();
     this.f0 = this.f1 = null;
-    this.l0 = this.l1 = this.w0 = this.w1 = this.detailTex = null;
+    this.l0 = this.l1 = this.lc = this.w0 = this.w1 = this.wc = this.detailTex = null;
   }
 
   /**
@@ -430,16 +435,16 @@ export class FineDye {
       }
     }
     pass.setPipeline(reduce);
-    pass.setBindGroup(0, groupOf(this.device, reduce, [this.uniform, f0[cur], f1[cur], this.l0!, this.l1!, dye, ...edgeOf]));
+    pass.setBindGroup(0, groupOf(this.device, reduce, [this.uniform, f0[cur], f1[cur], this.l0!, this.l1!, dye, ...edgeOf, this.lc!]));
     pass.dispatchWorkgroups(Math.ceil(lx / WG), Math.ceil(ly / WG));
     // Born sharp, a field is held to the grid's dye over three cells and not one (FINE_WIDEN_WGSL says why).
     if (sharp && widen) {
       pass.setPipeline(widen);
-      pass.setBindGroup(0, groupOf(this.device, widen, [this.uniform, this.l0!, this.l1!, this.w0!, this.w1!]));
+      pass.setBindGroup(0, groupOf(this.device, widen, [this.uniform, this.l0!, this.l1!, this.w0!, this.w1!, this.lc!, this.wc!]));
       pass.dispatchWorkgroups(Math.ceil(lx / WG), Math.ceil(ly / WG));
     }
     pass.setPipeline(detail);
-    pass.setBindGroup(0, groupOf(this.device, detail, [this.uniform, f0[cur], f1[cur], sharp ? this.w0! : this.l0!, sharp ? this.w1! : this.l1!, dye, this.detailTex!, ...edgeOf]));
+    pass.setBindGroup(0, groupOf(this.device, detail, [this.uniform, f0[cur], f1[cur], sharp ? this.w0! : this.l0!, sharp ? this.w1! : this.l1!, dye, this.detailTex!, ...edgeOf, sharp ? this.wc! : this.lc!]));
     pass.dispatchWorkgroups(gx, gy);
     pass.end();
     this.read = cur;
