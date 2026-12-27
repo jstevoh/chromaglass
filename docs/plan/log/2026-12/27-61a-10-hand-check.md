@@ -13,12 +13,13 @@ lines, 25 s) holds the server to its half from a stand-in page. `npm run handgli
 built app with a paired gadget. Today 10 of the first and 18 of the second fail, because nothing says the hand was there.
 
 Turned green once by a throwaway build of 27 lines, which was taken back. That build was then broken 13 ways
-in the server and 14 in the page, and each is caught by a line that names it. Four got past an earlier draft or
-a second reader, and are why these lines are there: a hand that takes hold of a dial exactly where it is was
+in the server and 14 in the page, and each is caught by a line that names it. Five got past an earlier draft,
+and are why these lines are there: a hand that takes hold of a dial exactly where it is was
 stopped but not kept for ten seconds, which no report from the page could show since the value never changed; a
 page that held to ten a second by dropping the last place of a drag passed by luck; one that kept only the newest
-of several dials moved together passed, since no two ever moved within a tenth of a second; and a step that
-goes by Input Delay's own door instead of the batch was never sent.
+of several dials moved together passed, since no two ever moved within a tenth of a second; a step that
+goes by Input Delay's own door instead of the batch was never sent; and a page that waited for the finger to
+stop said only a drag's first and last places, so a drag must be heard at least three times a second.
 
 `stop()` in scripts/addonshow.mjs and scripts/devicelink.mjs waited for ever on a server that had already gone
 (its port taken by another run). It now ends at once, so the run says what went wrong.

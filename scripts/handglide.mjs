@@ -162,7 +162,8 @@ async function dragRows(s, row, label, k) {
   await sleep(600);
   const said = (await s.hands(began)).filter((r) => r.settings?.[k] !== undefined), rate = said.length / ((ended - began) / 1000 + 0.1);
   row('a finger that drags one is heard as soon as it moves', said.length > 0 && said[0].at - began < 250, said.length ? `${(said[0].at - began).toFixed(0)} ms after` : 'never');
-  row('and then about ten times a second at most, its last place among them', said.length > 0 && rate <= 13 && near(said.at(-1).settings[k], 0.6), `${rate.toFixed(1)} a second, the last ${said.at(-1)?.settings[k]} for 0.6`);
+  // No less than three either: a page that waited for the finger to stop would say only the first place and the last, and a drag longer than the ten seconds a hand is kept for would have its dial taken from under it.
+  row('and then about ten times a second at most, its last place among them', rate >= 3 && rate <= 13 && near(said.at(-1).settings[k], 0.6), `${rate.toFixed(1)} a second, the last ${said.at(-1)?.settings[k]} for 0.6`);
   await sleep(4500);
   row('and the dial stays where it was let go', near(await s.get(k), 0.6), `${await s.get(k)} for 0.6`);
 }
