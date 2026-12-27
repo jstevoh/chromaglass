@@ -28,9 +28,10 @@ export const QUIET = { bass: 0, mid: 0, treble: 0, volume: 0, energy: 0, timbre:
  * `cord` alone for `HITS` strikes of `drum` (or none), a second apart, at Sound
  * Drive `drive`. Returns each hit's steps of air, in order: a list of
  * { x, y, r, dx, dy, share } or null for a step with none; the steps before the
- * first hit are `before`.
+ * first hit are `before`. `view` is the picture the dish is seen in (areaBreath.ts
+ * PlateView); without one the dish is the picture.
  */
-export function play(cord, look, { drum = 'snare', strength = 1, drive = look.settings.audioImpact ?? DEFAULT_SETTINGS.audioImpact, sound = QUIET, hits = HITS } = {}) {
+export function play(cord, look, { drum = 'snare', strength = 1, drive = look.settings.audioImpact ?? DEFAULT_SETTINGS.audioImpact, sound = QUIET, hits = HITS, view = null } = {}) {
   const hands = new AreaHands(), ear = new HitSource(), plate = plateArea(5);
   const masters = setMasters({}, { audioImpact: drive, kickBloom: 1 }, { passage: 1 });
   const out = Array.from({ length: hits + 1 }, () => []);
@@ -44,7 +45,7 @@ export function play(cord, look, { drum = 'snare', strength = 1, drive = look.se
     const ctx = { sound, shape: null, room: null, film: null, hits: ear, roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 1, masters };
     hands.step([cord], PRESET_AREAS[look.id] ?? null, (m, band) => cordReading(ctx, m, 0, band), 1 / HZ, plate, masters);
     air = null;
-    hands.lay(sink, L, 1 / HZ, () => ({ r: 1, g: 1, b: 1 }), 0, { pace: 1, dice: () => 0.5, plate });
+    hands.lay(sink, L, 1 / HZ, () => ({ r: 1, g: 1, b: 1 }), 0, { pace: 1, dice: () => 0.5, plate, view });
     out[hit].push(air);
   }
   return { before: out[0], hits: out.slice(1) };
@@ -59,7 +60,7 @@ export function play(cord, look, { drum = 'snare', strength = 1, drive = look.se
  * not the loudness that Sound Drive already carries. Returns the song's truth,
  * what was heard, and each frame's air with the bar it fell in.
  */
-export function playSong(cords, look, opts, { told = true } = {}) {
+export function playSong(cords, look, opts, { told = true, view = null } = {}) {
   const song = arrange(opts), ear = new SongEar(song.pcm, SR, HZ);
   const clock = new BeatClock(), grid = new BarGrid(), shape = new SongShape(), hits = new HitSource();
   const runs = cords.map(() => ({ hands: new AreaHands(), air: null }));
@@ -81,7 +82,7 @@ export function playSong(cords, look, opts, { told = true } = {}) {
       if (told) run.hands.song.hear(shape.now, grid.now, 1 / HZ);
       run.hands.step([cords[c]], PRESET_AREAS[look.id] ?? null, (m, band) => cordReading(ctx, m, 0, band), 1 / HZ, plate, masters);
       run.air = null;
-      run.hands.lay({ heat() {}, dye() {}, paddle() {}, blow(x, y, r, dx, dy, share) { run.air = { x, y, r, dx, dy, share }; } }, L, 1 / HZ, () => ({ r: 1, g: 1, b: 1 }), 0, { pace: 1, dice: () => 0.5, plate });
+      run.hands.lay({ heat() {}, dye() {}, paddle() {}, blow(x, y, r, dx, dy, share) { run.air = { x, y, r, dx, dy, share }; } }, L, 1 / HZ, () => ({ r: 1, g: 1, b: 1 }), 0, { pace: 1, dice: () => 0.5, plate, view });
       frame.air.push(run.air);
     }
     frame.gain = runs[0].hands.song.gain; frame.breath = runs[0].hands.song.breath; frame.turnS = runs[0].hands.song.turnS;

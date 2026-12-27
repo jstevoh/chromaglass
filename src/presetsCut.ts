@@ -170,7 +170,7 @@ export function laySlitLooks(looks: Preset[]): void {
   for (const d of CUT_LOOKS) {
     const from = looks.find(p => p.id === d.from);
     if (!filmed(d) || !from || looks.some(p => p.id === d.id)) continue;
-    const kept = (from.settings.sceneMappings ?? []).filter(m => (m.source === 'sound' || m.role) && m.setting !== 'glassSmear' && m.setting !== 'melodyWalk');
+    const kept = (from.settings.sceneMappings ?? []).filter(m => (m.source === 'sound' || m.role) && m.setting !== 'glassSmear' && m.setting !== 'melodyWalk' && m.setting !== 'areaBlow');
     looks.push({ id: d.id, name: d.name, description: d.description, settings: { ...from.settings, ...d.settings, sceneMappings: [...kept, ...(d.settings.sceneMappings ?? [])] } });
   }
 }

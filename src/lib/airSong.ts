@@ -13,12 +13,17 @@
   each is a rule here:
 
   The bar. Two snares in a bar are a question and its answer, and a person
-  leans across the dish between them. So each puff comes from straight across
-  the one before, and when the bar turns over the pair turns too, by
-  `AXIS_TURN`, and blows the other side of the middle. Two breaths from
+  leans across the dish between them. So the bar is laid round the dish as
+  hours are round a clock, and each puff comes from where its beat stands: two
+  and four of a bar of four from straight across each other, two and three of a
+  waltz a third of the way round. When the bar turns over the clock turns too,
+  by `AXIS_TURN`, and blows the other side of the middle. Two breaths from
   opposite sides that each pass the middle on the same hand are a couple: they
   push the plate no one way and turn the liquid between them, one way in this
-  bar and back in the next.
+  bar and back in the next. The first build of this only took turns, each puff
+  across from the last, and the ear's ghosts broke it: a drum half heard on
+  three sent the four back to the side the two had come from, in three bars of
+  thirteen. A place on the clock is the beat's own, whatever was heard between.
 
   The fill. Strikes closer together than `FILL_BEATS` are a run, and a run is
   one breath with the straw walked round the rim, a step for each strike, the
@@ -48,8 +53,9 @@
   How the bar is known. Only from the ear (barGrid.ts), and nowhere here is it
   written how many beats a bar has: a bar is what passes between two times the
   ear's place falls back to the one, and its length is counted as it goes by.
-  A waltz is a pair of puffs and a turn every three beats as soon as the ear
-  hears one. Until the ear has the one, the pair turns every second puff; and
+  A waltz turns every three beats as soon as the ear hears one. Until the ear
+  has had a whole bar the puffs take turns, across and back, and the pair turns
+  every second one; and
   with no beat at all each puff goes on by the golden angle, as every one did.
 
   Pure, and nothing is made after a cord's straw is: the frame loop calls both
@@ -57,7 +63,7 @@
 */
 import type { BarNow } from './barGrid';
 import type { SongShapeState } from './songShape';
-import { DRAUGHT_TURN_S, GOLDEN, PUFF_ORBIT, PUFF_SKEW } from './areaBreath';
+import { DRAUGHT_TURN_S, GOLDEN, PUFF_ORBIT, PUFF_SKEW, RIM_ORBIT } from './areaBreath';
 
 /*
   How hard, × the cord's own speed. The drag goes by the square, so a build
@@ -86,14 +92,14 @@ const GAIN_LAG_S = 0.35;
 /** A beat while the ear has none, seconds, for the rules that need a length. */
 const BEAT_GUESS = 0.5;
 
-/** How far the pair of puffs turns when the bar does: half the golden angle, so its two ends never come back to where they were. */
+/** How far the clock turns when the bar does: half the golden angle, so the ends of a pair never come back to where they were. */
 export const AXIS_TURN = GOLDEN / 2;
 /** Strikes closer than this many beats are a fill. Eighths are; a snare on every beat is not. */
 export const FILL_BEATS = 0.7;
+/** How early a drum may be and still be the coming beat's, beats: an eighth note's ghost before a snare, and a little over. */
+const LEADS = 0.6;
 /** How far round a fill's straw goes at each strike: eight to a round. */
 export const RIM_STEP = Math.PI / 4;
-/** How far out the straw stands in a fill, as a share of the reach. */
-export const RIM_ORBIT = 0.78;
 
 /** A held breath goes round the dish once in this many bars, a phrase, held to between the two times below, seconds. */
 export const DRAUGHT_BARS = 4;
@@ -136,6 +142,8 @@ export class AirSong {
   beat = BEAT_GUESS;
   /** How long the last whole bar was, beats; 0 until one has gone by. */
   barBeats = 0;
+  /** How far into its bar the song is, beats, or below 0 where the ear has no one. */
+  spot = -0.5;
 
   private heard = false;
   private place = -1;
@@ -152,7 +160,7 @@ export class AirSong {
 
   forget(): void {
     this.gain = 1; this.swell = 0; this.breath = 0; this.through = 0; this.breaths = 0; this.turnS = DRAUGHT_TURN_S;
-    this.bars = 0; this.barKnown = false; this.beatKnown = false; this.beat = BEAT_GUESS; this.barBeats = 0;
+    this.bars = 0; this.barKnown = false; this.beatKnown = false; this.beat = BEAT_GUESS; this.barBeats = 0; this.spot = -1;
     this.heard = false; this.place = -1; this.wound = 0; this.buildAt = -1; this.buildFrom = 0;
     this.dropAt = null; this.dropDue = false; this.breathLeft = 0; this.breathS = BREATH_S; this.into = -1;
   }
@@ -192,6 +200,8 @@ export class AirSong {
     const beats = known ? (shape.time - (bar.beatAt as number)) / bar.period : -1;
     const into = known ? beats - Math.floor(beats) : -1, crossed = this.into - into > 0.5;
     this.into = into;
+    // Not `into`: a drum on the beat is often heard a frame before the ear has counted that beat, a whole beat past the last one.
+    this.spot = this.barKnown ? place + beats : -1;
     if (this.dropDue) {
       if (shape.time - (shape.lastDrop ?? -Infinity) > DROP_WAIT * this.beat) this.dropDue = false;
       else if (!known || crossed || into < DROP_NOW) {
@@ -228,9 +238,8 @@ export class Straw {
   /** Which way the pair turns the liquid this bar: 1 or −1. */
   spin = 1;
   private strikes = 0;
-  /** How many this bar has had, and which bar that is. */
+  /** How many this pair has had, while the ear has no bar. */
   private count = 0;
-  private bar = -1;
   private last = 0.5;
   /** Quick strikes in a row. */
   private run = 0;
@@ -288,11 +297,15 @@ export class Straw {
       this.angle = n * GOLDEN;
       this.spin = n % 2 ? 1 : -1;
       this.count = 0;
+    } else if (song.barKnown && song.barBeats > 0) {
+      // The beat it was struck for: a drum half a beat early leads into the next (LEADS), and one before the next bar's one is that bar's.
+      const at = Math.floor(song.spot + LEADS), bar = song.bars + (at >= song.barBeats ? 1 : 0);
+      this.angle = bar * AXIS_TURN + 2 * Math.PI * at / song.barBeats;
+      this.spin = bar % 2 ? 1 : -1;
+      this.count = 0;
     } else {
-      const over = song.barKnown ? song.bars !== this.bar : this.count >= 2;
       this.angle += Math.PI;
-      if (over) { this.angle += AXIS_TURN; this.spin = -this.spin; this.count = 0; }
-      this.bar = song.bars;
+      if (this.count >= 2) { this.angle += AXIS_TURN; this.spin = -this.spin; this.count = 0; }
       this.count++;
     }
     this.turn = Math.PI + this.spin * PUFF_SKEW;

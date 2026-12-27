@@ -91,7 +91,7 @@ import { hitRoomOf, pourRoomOf } from './dyeTarget.ts';
 import { DROP_AMOUNT } from './dropImpact.ts';
 import { scatterBloom } from './kickBloom.ts';
 import { discHeat, discDye, type Disc } from './areaDisc.ts';
-import { puffAt, type Puff } from './areaBreath.ts';
+import { puffAt, type PlateView, type Puff } from './areaBreath.ts';
 import { AirSong, Straw } from './airSong.ts';
 import { stoneAt, STONE_FLOW, STONE_HIT, STONE_STEP } from './airStone.ts';
 import { BLOW_STRENGTH } from './handCarry.ts';
@@ -478,6 +478,8 @@ export interface LayOptions {
   dice?: () => number;
   /** Which of `PlateArea`s the acts' `area` is the whole plate, for the caller's colour and dose. */
   plate?: PlateArea | null;
+  /** What of the plate the picture shows, for the hands that stay in sight (57-20d): the plate itself (`viewHalfW`, `viewHalfH`, `plateAngle`). */
+  view?: PlateView | null;
 }
 
 /** Where the press of this step's strongest Press act is (38v-1), or null with none on. */
@@ -1201,7 +1203,7 @@ export class AreaHands {
       } else if (a.target === 'areaBlow') {
         // One puff a hit, held where it landed until it dies; with no gate, a breath whose straw walks round. `step` has put the straw where the song wants it.
         if (!st?.straw || a.amount === 0 || !sink.blow) continue;
-        const p = puffAt(this.puff, cx, cy, R, a.amount, st.straw);
+        const p = puffAt(this.puff, cx, cy, R, a.amount, st.straw, size, area === opts.plate ? opts.view ?? null : null);
         sink.blow(p.x, p.y, p.r, p.dx, p.dy, p.share);
       } else if (a.target === 'areaStone') {
         /*

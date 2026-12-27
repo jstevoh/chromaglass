@@ -165,6 +165,7 @@ export function makeStepMusic(refs: StepRefs) {
               // 38x-5: dropper pours by volume/s regardless of gel pace.
               const opts = layOptsRef.current;
               opts.plate = plate;
+              opts.view = af;
               curLayer = li;
               curPlate = plate;
               curPlateDyes = plateDyes;
