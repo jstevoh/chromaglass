@@ -206,7 +206,9 @@ export default function PhoneTvEar(): React.ReactElement {
     if (client.hasNativeListening()) {
       void client.startNativeListening(snap.linkedTv?.name)
         .then(() => {
-          if (gen !== genRef.current || !listeningRef.current || clientRef.current?.snapshot().phase !== 'linked') {
+          // There is one native listener: a stale resolution must stop it only
+          // when nobody is listening (or the link is gone), never over a newer tap.
+          if (!listeningRef.current || clientRef.current?.snapshot().phase !== 'linked') {
             void client.stopNativeListening();
           }
         })
