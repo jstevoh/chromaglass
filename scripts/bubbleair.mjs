@@ -3,7 +3,7 @@
  * The rest of a bubble's air, its checks written before the builds (PLAN
  * 15g-8c, 15g-8e, 15g-8f and 15g-8g in docs/plan/15-tools-on-liquids.md).
  *
- *   npm run bubbleair -- --owed=species,press
+ *   npm run bubbleair         (every id is built since 15g-8g, so none is owed)
  *                             (the lab: any adapter that computes; in Measure's lab8 part)
  *
  * Each line under an id is printed as owed while what it asks for is absent,
@@ -189,9 +189,10 @@
  *
  * ## press (15g-8g)
  *
- * The app lays a standing 'press' squish on every bubble's footprint each
- * frame (src/sim/speciesPoll.ts, `applySquish(..., 'press', 'bubble')`) "so
- * the field flows round the bubbles". Since 15g-8d the thin solve gives
+ * Until 15g-8g (2026-12-27; the line is plain since) the app laid a standing
+ * 'press' squish on every bubble's footprint each frame
+ * (src/sim/speciesPoll.ts, `applySquish(..., 'press', 'bubble')`) "so the
+ * field flows round the bubbles". Since 15g-8d the thin solve gives
  * standing air no mobility, so the liquid goes round by itself, and the
  * press only dents the glass under the air, a source the solve must answer.
  * The lab lays the same press (radius 0.85 of the bubble's, 0.0035 deep,
