@@ -274,8 +274,15 @@ const beadsIn = (page) => page.evaluate(async ({ N, SIZE, ZOOM, INSIDE_CELLS }) 
   const PER = SIZE * 1.5 * ZOOM;
   await lab.create(N, N);
   // Both bubble dials off, as for the lines above: Glow and Tint soften the window the control's beads are read on.
-  const s = { ...lab.look('classic').settings, bubbleGlow: 0, bubbleTint: 0 };
-  if (!(s.beads > 0)) throw new Error(`bubbleround: Classic lays no beads (${s.beads})`);
+  /*
+    Oil Beads stated too, at the 0.08 the bars below were set on. The app's
+    default went to 0.07 with 38r-2c, and this line, which read the default,
+    went with it: the control 35 levels to 30 against a bar of more than 30,
+    the bead across the rim 15 to 13 against 12, on the old drawing of the
+    drops and the new alike. The line asks whether a pocket hides the beads
+    in it, not how many a look lays.
+  */
+  const s = { ...lab.look('classic').settings, bubbleGlow: 0, bubbleTint: 0, beads: 0.08 };
   lab.dyeDisc(0.5, 0.5, 0.45, [0.9, 0.25, 0.35], 1.3);
   lab.flush(); await lab.step(5);
   const u = (Math.floor(0.5 * N) + 0.37) / N, v = (Math.floor(0.5 * N) + 0.61) / N, R = INSIDE_CELLS;

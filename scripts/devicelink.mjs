@@ -14,6 +14,9 @@
  *         may do, and what the performer can take back (61a-2)
  *   feed  the show's colour, sound and motion twenty times a second, and the
  *         beat the moment it lands (61a-3)
+ *   hand  the performer's hand on a dial somewhere on a glide's own way, which
+ *         stops it (61a-10, 44d-4: scripts/handrows.mjs, which says what is to
+ *         be built; the page's half is `npm run handglide`)
  *
  * The server is the real one, started with an empty dist/ and its own files in
  * a temporary folder. The page on the laptop is a stand-in: it joins with the
@@ -23,9 +26,9 @@
  * said no and passed the message on would answer perfectly.
  *
  * A gadget calls from `show.local`, so the server sees it as it would see one
- * on the venue's network, unless a line is about the laptop itself. Four
+ * on the venue's network, unless a line is about the laptop itself. Five
  * shows run side by side: the role, what the role does over time and on a bad
- * link, the feed, and a free show with the tiers enforced. They share nothing but this process.
+ * link, the feed, a hand on a glide, and a free show with the tiers enforced. They share nothing but this process.
  *
  * Not measured here: a code nobody answers (two minutes), and the wait after
  * too many wrong tries, which is the server's own lockout and is held by the
@@ -38,17 +41,18 @@
  * Node alone: no browser, no build, no GPU.
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import { port } from './ports.mjs';
 import { createGadgetsHeard } from '../src/lib/gadgetsHeard.ts';
 import { runMutants } from './devicemutants.mjs';
+import { handRows } from './handrows.mjs';
 import { DENIED, HANDS_PLAYED, REFUSED, feedFaults, feedOf, gadget, handSaid, hello, listenPart, playPart, roomKeys, sleep } from './linkscript.mjs';
 
-const PORTS = [port(5761, 'DEVICELINK_PORT'), port(5762, 'DEVICELINK_PORT_B'), port(5763, 'DEVICELINK_PORT_C'), port(5764, 'DEVICELINK_PORT_D')];
-const IDS = ['role', 'feed'];
+const PORTS = [port(5761, 'DEVICELINK_PORT'), port(5762, 'DEVICELINK_PORT_B'), port(5763, 'DEVICELINK_PORT_C'), port(5764, 'DEVICELINK_PORT_D'), port(5765, 'DEVICELINK_PORT_E')];
+const IDS = ['role', 'feed', 'hand'];
 const value = (flag) => process.argv.find((a) => a.startsWith(`--${flag}=`))?.slice(flag.length + 3);
 const listed = (flag) => new Set((value(flag) ?? '').split(',').filter(Boolean));
 const owed = listed('owed'), only = listed('only');
@@ -56,7 +60,7 @@ for (const id of [...owed, ...only]) if (!IDS.includes(id)) { console.error(`${i
 const SERVER = value('server') ?? 'server/remote-server.js';
 /** One of the role's shows by itself, which is what a mutant runs (scripts/devicemutants.mjs). */
 const part = value('part');
-if (part && !['role', 'free', 'rest'].includes(part)) { console.error(`${part}: not one of role, free, rest`); process.exit(2); }
+if (part && !['role', 'free', 'rest', 'hand'].includes(part)) { console.error(`${part}: not one of role, free, rest, hand`); process.exit(2); }
 const SHOW_KEY = '24681357';
 const KEY = /^device-[0-9a-f]{32}$/;
 
@@ -96,12 +100,12 @@ async function startServer(at, dir, extra = {}) {
   // One that stopped at once found the port taken, and what answered there is somebody else's.
   await sleep(100);
   if (!info?.displayKey || proc.exitCode !== null) { proc.kill(); throw new Error(`the show server did not start on ${at}:\n${log.slice(-600)}`); }
-  return { info, log: () => log, stop: () => new Promise((r) => { proc.once('exit', r); proc.kill(); }) };
+  return { info, log: () => log, stop: () => new Promise((r) => { if (proc.exitCode !== null || proc.signalCode) return r(); proc.once('exit', r); proc.kill(); }) };
 }
 
 /** The stand-in for the page on the laptop. `moved` is the performer's own hand on the desk: a dial that changes with no patch asking for it. */
-async function openPage(at, displayKey) {
-  const settings = { spinRpm: 6, oilTension: 0.5, dimmer: 1, sensitivity: 0.4 };
+async function openPage(at, displayKey, more = {}) {
+  const settings = { spinRpm: 6, oilTension: 0.5, dimmer: 1, sensitivity: 0.4, ...more };
   const got = [];
   const ws = new WebSocket(`ws://127.0.0.1:${at}/remote-ws`, { headers: { Host: `127.0.0.1:${at}` } });
   // While nobody listens the real page says nothing of a dial that moves (src/app/useRemote.ts), and by the same reading as this.
@@ -286,6 +290,11 @@ async function roleRows(at) {
     const evil = gadget(at, { origin: 'https://example.com' });
     await evil.ended();
     row('a page from another site is turned away at the door', evil.status === 403, evil.closed);
+    // What the most used Arduino WebSocket library sends unless it is told not to:
+    // docs/link.md says it is refused here, and what to call (61a-9's cold build).
+    const board = gadget(at, { origin: 'file://' });
+    await board.ended();
+    row('so is a board whose library sends Origin: file://', board.status === 403, board.closed);
 
     // Let go in the middle of something.
     page.send({ type: 'device-mode', id, mode: 'listen' }); await one.g.next((m) => m.type === 'mode' && m.mode === 'listen', 2000, 0);
@@ -552,6 +561,11 @@ async function feedRows(at) {
     // Nobody is sent a feed, and a beat goes nowhere either: anything else is a feed half built.
     if (!feeds.length) { page.send({ type: 'beat' }); await sleep(300); return { rows, asBefore: ![ear, player, slow].some((o) => o.g.of('feed').length || o.g.of('beat').length) }; }
     const faults = [...new Set(feeds.flatMap((f) => feedFaults(f.m)))];
+    // The page gives a board's maker one number to make room for. The longest there
+    // is: eight layers, a hearing show, and every number at its longest.
+    const long = JSON.stringify({ type: 'feed', t: 86_400_000, ...feedOf({ type: 'lights', layers: Array.from({ length: 8 }, () => ({ colour: '#7b7c7d', fill: 0.12345 })), master: 0.12345, bpm: 127.1234, sound: Object.fromEntries(['level', 'kick', 'bass', 'snare', 'hats', 'note'].map((k) => [k, 0.12345])), bands: Array(40).fill(0.12345), motion: { speed: 1.12345, turning: -7.12345, driftX: -0.12345, driftY: -0.12345 } }) }).length;
+    const longest = Math.max(long, ...feeds.map((f) => f.bytes)), room = 1000 * Number(readFileSync('docs/link.md', 'utf8').match(/under (\d+),000 letters at its longest/)?.[1]);
+    row('none is longer than the page says to make room for', longest < room, `${longest} letters, the page says under ${room}`);
     row('every one is what the contract’s table allows', !faults.length, faults[0] ?? 'six seconds of layers, silence, no motion and numbers past their ends');
     const differ = feeds.findIndex((f, i) => !sent[i] || !alike(bare(f.m), sent[i].want));
     row('and says what OSC out says of the same report, field for field', differ < 0, differ < 0 ? `${feeds.length} reports` : `the first that differs is ${differ}: ${said(feeds[differ].m)}, wanted ${said(sent[differ]?.want)}`);
@@ -610,12 +624,13 @@ async function feedRows(at) {
   } finally { for (const o of opened) o.g.drop(); page.close(); phone.drop(); await show.stop(); rmSync(dir, { recursive: true, force: true }); }
 }
 
-const wanted = (id) => (part ? id === 'role' : !only.size || only.has(id));
+const wanted = (id) => (part ? id === (part === 'hand' ? 'hand' : 'role') : !only.size || only.has(id));
 const parted = (id) => wanted('role') && (!part || part === id);
 const none = { rows: [], asBefore: false };
-const [role, free, rest, feed] = await Promise.all([parted('role') ? roleRows(PORTS[0]) : none, parted('free') ? freeRows(PORTS[2]) : [], parted('rest') ? restRows(PORTS[3]) : [], wanted('feed') ? feedRows(PORTS[1]) : none]);
+const [role, free, rest, feed, hand] = await Promise.all([parted('role') ? roleRows(PORTS[0]) : none, parted('free') ? freeRows(PORTS[2]) : [], parted('rest') ? restRows(PORTS[3]) : [], wanted('feed') ? feedRows(PORTS[1]) : none, wanted('hand') ? handRows(PORTS[4], { startServer, openPage, openPhone, pairOne, showKey: SHOW_KEY }) : none]);
 if (wanted('role')) group('role', 'the gadget role', [...role.rows, ...free, ...rest], role.asBefore);
 if (wanted('feed')) group('feed', 'the feed', feed.rows, feed.asBefore);
+if (wanted('hand')) group('hand', 'a hand on a glide', hand.rows, hand.asBefore);
 // Only once the rules hold here: a mutant of a server that fails anyway shows nothing.
 if (wanted('role') && !part && !value('server') && !process.argv.includes('--no-mutants') && !failed) {
   console.log('\nEach rule taken out of a copy in turn, which has to fail its own line:');

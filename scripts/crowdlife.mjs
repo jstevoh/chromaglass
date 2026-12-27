@@ -81,7 +81,7 @@ function handOf(settings, press, secs) {
       if (R > 0) app.kickRock(rock, 0.8, 1);
       // Where the app lands it (sim/tools.ts kickCenter): the sheet anywhere in the middle half, the glass within 30 cells of 128 of the middle.
       const spread = press === 'sheet' ? 0.5 : 30 / 128;
-      if (SQ > 0) kick = { x: 0.5 + (rnd() - 0.5) * spread, y: 0.5 + (rnd() - 0.5) * spread, a: app.kickDepth(SQ, 0.8, 1) * kp.share, radii: kp.radii };
+      if (SQ > 0) kick = { x: 0.5 + (rnd() - 0.5) * spread, y: 0.5 + (rnd() - 0.5) * spread, a: app.kickDepth(SQ, 0.8, 1) * kp.share, radii: kp.radii, roll: settings.glassRoll ?? 0 };
     }
     app.stepRock(rock, 1 / 60);
     const [sx, sy] = app.rockSwing(rock, R, 0, 0);
@@ -115,7 +115,7 @@ async function runArm(label, over) {
         const n = Math.min(60, at * 60 - k);
         await page.evaluate(async ({ P, hand, nu, kg }) => {
           for (const h of hand) {
-            if (h.kick) { if (kg) lab.glassPress(h.kick.x, h.kick.y, h.kick.a, h.kick.radii); else lab.sheetPress(h.kick.x, h.kick.y, h.kick.a, nu, undefined, P.plateCurve); }
+            if (h.kick) { if (kg) lab.glassPress(h.kick.x, h.kick.y, h.kick.a, h.kick.radii, undefined, h.kick.roll); else lab.sheetPress(h.kick.x, h.kick.y, h.kick.a, nu, undefined, P.plateCurve); }
             lab.sheetStep(1 / 60, P.gapSpring, P.plateCurve); lab.glassStep(1 / 60, P.gapSpring, P.plateCurve); lab.flush();
             await lab.step(1, { ...P, rockX: h.rockX, rockY: h.rockY, rockGain: h.rockGain }, true);
           }
@@ -139,7 +139,8 @@ if (!CHECK) { await runArm(flag('label') ?? LOOK, over); process.exit(0); }
  * The check: three minutes under the look's own kick and rock, at 384², the
  * grid the app settles on for this look on the owner's Mac (256 to 512 in its
  * soak readings, never 768). The control is the dish it shipped with until
- * PLAN 38h-16al, the default bowl and a standing pull to the middle, and it
+ * PLAN 38h-16al, the default bowl and a standing pull to the middle, under the
+ * glass as it was pressed then (Glass Roll 0, PLAN 38w-36), and it
  * must fail the same two asks: if it passes, they are measuring the lay and
  * not what keeps it. A minute is too short to tell the two apart (113 and 120
  * drops of 133 left), because the drops have first to slide together.
@@ -148,7 +149,7 @@ const KEPT = 0.6, WIDEST = 20;
 const asks = ([laid, end]) => ({ kept: end.n / laid.n, widest: end.widest, ok: end.n >= KEPT * laid.n && end.widest <= WIDEST });
 const say = (r) => `${(100 * r.kept).toFixed(0)}% of the drops laid are left (at least ${100 * KEPT}), the widest ${r.widest.toFixed(1)}% of the dish (at most ${WIDEST})`;
 const mine = asks(await runArm('shipped', {}));
-const bowl = asks(await runArm('default-dish', { plateCurve: app.DEFAULT_SETTINGS.plateCurve, centerGravity: 0.05 }));
+const bowl = asks(await runArm('default-dish', { plateCurve: app.DEFAULT_SETTINGS.plateCurve, centerGravity: 0.05, glassRoll: 0 }));
 console.log(`${mine.ok ? 'ok  ' : 'FAIL'} Lava Pop's crowd of drops is still a crowd after three minutes of its hand: ${say(mine)}`);
 console.log(`${!bowl.ok ? 'ok  ' : 'FAIL'} the control, on the old dish, runs together and fails it: ${say(bowl)}`);
 process.exit(mine.ok && !bowl.ok ? 0 : 1);
