@@ -3,8 +3,7 @@
  * the dial-step table (`kit/formats/steps.json`) from the app's own modules
  * (PLAN 61b-2, `npm run filecheck`).
  *
- * The build calls `fileFormatSchemas(mod)` and `fileFormatSteps(mod)` inside
- * `vite.config.ts` (the same `assistantSettings()` plugin that writes
+ * The build calls `fileFormatOutputs(mod)` inside `vite.config.ts` (the same `assistantSettings()` plugin that writes
  * `kit/dials.json`), so a setting added to `DEFAULT_SETTINGS`, `PIN_RANGE` or
  * `sanitizePatch` reaches the schemas on the next build without anyone editing
  * a schema by hand. A second build produces the exact same bytes because every
@@ -15,18 +14,9 @@
  * not an exact multiple of 0.01 there), and `kit/check.mjs` reads both the
  * schemas and `steps.json` so it needs no source imports and no packages.
  *
- * `mod` holds the app's own exports bundled by `vite.config.ts`:
- *   DEFAULT_SETTINGS, STOCK_TYPES, BLEND_MODES, MIX_BLENDS, LED_MODES,
- *   AUDIO_FEATURES, ON_NEW_SONG_MODES, VISCOSITY_MODES, MACRO_CAMERA_MODES,
- *   PLATE_SCALES, RENDER_STYLES, DEFAULT_LIQUID_TYPES, MUSIC_ROLES,
- *   PALETTE, PIN_RANGE, SETTING_TRAVEL, RIG_KEYS, SETUP_KEYS, isRoomKey,
- *   sanitizePatch, VALID_MOIRE_SHEETS, VALID_CUT_KINDS, VALID_SLIT_SHAPES,
- *   POUR_STYLES, AREA_BANDS, MAX_LOOK_DYES, MAX_LOOK_LIQUIDS, MAX_LOOK_AREAS,
- *   AREA_R_MIN, AREA_R_MAX, PALETTE_SIZE, AREA_TARGETS, CORD_MASTERS,
- *   HAND_VOLUME_MAX, PACE_MOMENTS, PRESET_VERSION, PRESET_FORMAT,
- *   SEQUENCE_FORMAT, SETLIST_FORMAT, SETLIST_VERSION, LIQUID_FORMAT,
- *   LIQUID_FORMAT_VERSION, BEHAVIOUR_PROPERTIES, DROP_RANGES, SHOWS_FILE_KIND,
- *   FILE_MOST, NAME_MOST, PROSE_MOST, ID_MOST, SONG_MOST, MOST
+ * `mod` holds the app's own exports. The list is the entry in `vite.config.ts`'s
+ * `assistantSettings()`, and is not copied here: the copy named six the build
+ * never handed over.
  */
 
 const SCHEMA_DRAFT = 'https://json-schema.org/draft/2020-12/schema';

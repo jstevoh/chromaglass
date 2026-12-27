@@ -30,9 +30,9 @@ Common rules across all five files:
 - Optional fields left out are fine unless the object round them cannot open or would be dropped (such as a `song` without `artist`).
 - An older `version` number is allowed; a newer one than the app knows is reported.
 - Single-line text (`name`, `id`, `title`, `artist`, `isrc`, `createdAt`, `by`) may not hold control characters, odd line breaks, bidi overrides, or leading/trailing spaces. Prose (`description`, `notes`, `about`, `terms`) allows newlines and tabs.
-- A `id` field is at most 120 characters; ids that do not match the app's prefix or rules are replaced on import.
+- An `id` field is at most 120 characters; ids that do not match the app's prefix or rules are replaced on import.
 - All five files use the same optional `song` block: `title` (up to 300 characters), `artist` (up to 300 characters), optional `isrc` (up to 40 characters), and optional `durationSec` (above 0 to 86400).
-- On a look, sequence, set list, liquid, or song show, an optional `made` block records who made it (see [Who made it and locks](#who-made-it-and-locks)). A `lock` field anywhere refuses the whole file.
+- On a look, sequence, set list, liquid, or song show, an optional `made` block records who made it (see [Who made it and locks](#who-made-it-and-locks)). A `lock` field on the file, or on anything it carries, refuses the whole file.
 
 ## Looks
 
@@ -40,7 +40,7 @@ A saved look (`*.chromaglass-preset.json`) carries its settings, optional dye an
 
 Top-level fields:
 
-- `format`: required, `"chromaglass-preset"`.
+- `format`: required, `"chromaglass-preset"`. Without this line the file does not open.
 - `version`: optional whole number, 1 to 9.
 - `id`: optional, starts with `user-`, up to 120 characters.
 - `name`: optional, up to 200 characters.
@@ -544,4 +544,4 @@ Any shared look, sequence, set list, liquid, or song show may carry an optional 
 - `terms`: up to 4000 characters, prose.
 - `maker`: up to 500 characters (reserved for a future public key).
 
-`lock` is reserved for future locked files and is refused whole wherever it appears, whatever its value (`true`, `false`, `null`, text, or an object).
+`lock` is reserved for future locked files and is refused whole wherever a `made` block could stand, or at the top of the file, whatever its value (`true`, `false`, `null`, text, or an object).
