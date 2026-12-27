@@ -1,8 +1,9 @@
 # The link: how a gadget talks to ChromaGlass
 
-*Protocol version 1. Nothing on this page works in the app yet: it is the contract the
-pieces are built against (PLAN section 61), written first so that each side can be made on
-its own. Three checks hold it: `npm run devicelink` (the laptop), `npm run kit` (the
+*Protocol version 1. The show server pairs a gadget and lets it play (PLAN 61a-2), but the
+app has no screen yet to turn gadgets on or allow one (61a-6), and a listener is not sent
+its feed yet (61a-3). This page is the contract those pieces are built against, written
+first so that each side can be made on its own. Three checks hold it: `npm run devicelink` (the laptop), `npm run kit` (the
 stand-in, the dials, the files and the examples) and `npm run flowfeed` (the liquid's
 motion). A line a check still owes says so and prints its number.*
 
@@ -196,8 +197,9 @@ half of it. It does not count against the pace either.
 
 `dials` names one or more dials from [`kit/dials.json`](#the-dials), each with a number in
 its own range. A number past the end is taken to the end. `glide` is how many seconds the
-move takes, 0.5 to 30, or 1 when it is left out: a dial never jumps. The answer says where
-each dial is going, in `dials`.
+move takes, 0.5 to 30, or 1 when it is left out: a dial never jumps. It goes at an even
+rate, so a knob that sends where it is four times a second is followed smoothly. The answer
+says where each dial is going, in `dials`.
 
 ### `read`: ask where dials are (Listen or Play)
 
@@ -233,7 +235,7 @@ One to 32 names. It is paced with `dial`. While a dial glides, the answer is whe
 
 `go` (put up the look that is armed), and the sequence's `play`, `pause`, `next`, `previous`
 and `stop`. It is paced with `dial`; `go`, `next` and `previous` change the look, and a look
-changes at most every four seconds.
+changes at most every four seconds, whichever gadget asks and the show's assistant with them.
 
 ### What is refused
 
