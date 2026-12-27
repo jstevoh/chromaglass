@@ -169,7 +169,7 @@ export function makeFold(refs: FoldRefs) {
     // is sixty allocations a second for a show that runs for hours.
     const patch = patchRef.current!;
     // Kept for the area cords (lib/areaCords.ts), which read the same sources the same way below.
-    const cordGains = setMasters(cordMastersRef.current, settingsRef.current, currentAudioData);
+    const cordGains = setMasters(cordMastersRef.current, settingsRef.current, currentAudioData, hitSourceRef.current);
     if (currentAudioData) cordGains.audioImpact = (cordGains.audioImpact ?? 0) * tempoMulRef.current;
     // The same context every frame, its fields written again in the order it was made in (50c-7d-1).
     patchCtx.room = clockIsFixed() ? null : sceneRef?.current ?? null;
@@ -200,7 +200,7 @@ export function makeFold(refs: FoldRefs) {
     // Again on the folded settings: an LFO or a sound cord on Sound Drive or
     // Kick Bloom reaches the music's hands, and Tempo Sync paces those cords (38u-6).
     {
-      const g = setMasters(cordMastersRef.current, currentSettings, currentAudioData);
+      const g = setMasters(cordMastersRef.current, currentSettings, currentAudioData, hitSourceRef.current);
       if (currentAudioData) g.audioImpact = (g.audioImpact ?? 0) * tempoMulRef.current;
     }
     out.currentAudioData = currentAudioData;
