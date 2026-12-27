@@ -923,12 +923,12 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   /**
    * Press the Whole Glass (PLAN 38w-28): Beat Squeeze's kick bears on the
    * clock glass across the dish, one rigid piece down and back up
-   * (lib/glassPress.ts), as a 1960s projectionist's hand did, rather than a
+   * (lib/glassPress.ts), as a projectionist's hand did, rather than a
    * fingertip on the rhythm sheet. The whole picture breathes on the kick.
-   * Off by default: every look keeps the sheet but Lava Pop (and Bass Drop,
-   * whose Frame Sway already presses the glass).
+   * Off by default; Bass Drop's Frame Sway already presses the glass.
    */
   kickGlass?: boolean;
+  glassRoll?: number;         // the kick's hand rolls it (lib/glassRoll.ts)
   /**
    * Opening Variety (PLAN 59-55, sim/openingPicture.ts): how differently the
    * look's opening picture is set down each time it is laid, 0 to 1. The
@@ -1412,6 +1412,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   layerScaleVariety: 0.5,
   hueJourney: 3,
   beatSqueeze: 0.0,
+  glassRoll: 0,
   kickGlass: false,           // the kick a fingertip on the rhythm sheet, as every look had it
   openingVariety: 0,          // the opening laid where the code has it; a built-in look takes OPENING_VARIETY (presetsOpening.ts)
   openingSame: false,         // each night its own opening

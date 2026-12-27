@@ -196,31 +196,13 @@ console.log('\n1. the relay clock estimator');
     return end < 0 || !rest.slice(0, end).includes('handAt(message)');
   });
   check('every hand case in useRemote.ts passes handAt(message)', missing.length === 0, missing.join(', '));
-  // The display's half of a ride (PLAN.md 54i-2d). The `patch` case asks `rideOfPatch` whether
-  // this patch is a pure ride at the Input Delay in force, hands each of its keys to
-  // `rideSetting` with the one stamp `handAt(message)` mapped, and leaves every other patch
-  // (a toggle, a pick, a tile that sets a group, any patch at delay 0) on the 50 ms batch it
-  // has always had. The case's body is cut the way the hands' are above, and its comments are
-  // taken out first, the `//` lines and the blocks alike (a quoted string is stepped over, so a
-  // slash inside one starts nothing), so neither a sentence about the call nor the call itself
-  // inside a comment can stand in for the call. The `else` is read as the else of that same
-  // `if`. A review's control put the ride's line inside a block comment with an empty
-  // `if (!rides) { }` above the `else`, so no ride reached `rideSetting` at all, and the
-  // three lines here stayed green: only `//` comments were cut, and each line was read on
-  // its own.
-  {
-    const start = src.lastIndexOf('\n        case \'patch\':');
-    const rest = start < 0 ? '' : src.slice(start + 1);
-    const end = rest.search(/\n {10}break;/);
-    const body = (end < 0 ? '' : rest.slice(0, end))
-      .replace(/("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (cut, quoted) => quoted ?? '');
-    const ride = String.raw`\n[ \t]*if \(rides\) \{ const at = handAt\(message\); for \(const \[k, v\] of rides\) rideSetting\([^;]*, v, at\); \}`;
-    check('the patch case in useRemote.ts asks rideOfPatch, at the Input Delay in force, whether the patch is a ride',
-      /\n[ \t]*const rides = rideOfPatch\(message\.settings, [^;]*inputDelay\);/.test(body));
-    check('a ride\'s keys go to rideSetting with the one stamp handAt(message) mapped', new RegExp(ride).test(body));
-    check('and every other patch is still batched through queuePatch: the else of that same if',
-      new RegExp(ride + String.raw`\s*else queuePatch\(message\.settings\);`).test(body) && (body.match(/queuePatch\(/g) || []).length === 1);
-  }
+  // The display's half of a ride (PLAN.md 54i-2d), the `patch` case, was held here by three lines
+  // on its text: that it asked `rideOfPatch`, that a ride's keys went to `rideSetting` with the
+  // stamp, that everything else went whole to the 50 ms batch. The last of those is what
+  // 54i-2d-mixed is there to change, so any fix turned them red. `npm run phonepatch` runs the
+  // case instead: it hands the real `useRemote` patches sent some known time ago and reads when
+  // each part is on the plate, which a commented-out ride, a lost stamp, a patch queued twice or
+  // one that goes nowhere all get wrong, however the case is written.
   // The gamepad's hand (54i-2f): useGamepad hands its pad's timestamp to the
   // host as the gesture's seventh argument (npm run timers drives that); the
   // host in useControllers must pass it on to applyGesture, or the stamp

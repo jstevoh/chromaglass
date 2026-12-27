@@ -247,6 +247,18 @@ export const ShowSection = ({ c }: { c: SectionCtx }) => {
           title="Each kick presses the whole clock glass down and lets it back up, so the picture breathes on the beat"
         />
         <Slider
+          label="Glass Roll"
+          value={settings.glassRoll ?? 0}
+          min={0}
+          max={1.0}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ glassRoll: v })}
+          settingKey="glassRoll"
+        />
+        <Info>
+          Glass Roll keeps the hand on the cover glass and rolls its weight round the dish, a little further with each kick, as a 1960s operator did. The liquid is pushed ahead of the hand and flows back round its sides, so drops travel past each other instead of breathing out and in. It needs Press the Whole Glass on and Beat Squeeze up.
+        </Info>
+        <Slider
           label="Accent the One"
           value={settings.beatAccent ?? 0}
           min={0}

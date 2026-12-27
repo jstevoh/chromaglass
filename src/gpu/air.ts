@@ -21,6 +21,7 @@
 import { hypot } from '../lib/hypot';
 import { AIR_BOIL_WGSL, AIR_LOOK_SPAN, AIR_SPLAT_WGSL } from './wgsl/air';
 import { AIR_GEO_NBR_VEC4S, AIR_GEO_VEC4S } from './wgsl/bubbleShape';
+import { airListRoom } from './wgsl/filmRing';
 import type { Opening } from './opening';
 import { Disposer, PipelineCache, type Prep, layoutFromWgsl, type RenderRecipe } from './kit';
 import { groupOf, viewOf } from './groupCache';
@@ -183,7 +184,12 @@ export class WebGPUAir {
       handed over since may have lost a bubble and moved every index after it.
     */
     if (capacity > AIR_LOOK_SPAN) throw new Error(`WebGPUAir: room for ${capacity} bubbles, and the field's index holds ${AIR_LOOK_SPAN}`);
-    const cap = Math.max(1, capacity);
+    /*
+      Room for more bubbles than there can be: the dye round each one (PLAN
+      38h-16cf, wgsl/filmRing.ts) is laid by the plate where the discs of
+      those would lie, and every reader finds the later parts from the length.
+    */
+    const cap = airListRoom(Math.max(1, capacity));
     this.cap = cap;
     // First 2 * cap vec4fs are interleaved [disc, rim] pairs; the tail holds
     // AIR_GEO_NBR_VEC4S * cap vec4fs of touching-neighbour indices (PLAN 38g-2)

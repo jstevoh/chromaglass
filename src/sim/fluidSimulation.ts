@@ -1717,9 +1717,9 @@ export class FluidSimulation {
     if (layGaps(this, this.sheetGapSync, () => this.sheetGap ??= new Float32Array(this.size * this.size))) this.sheetLaid = this.dirty = true;
   }
 
-  /** Beat Squeeze's kick: the rhythm sheet's dent, or the clock glass pressed whole (sim/kickLay.ts). */
-  pressKick(x: number, y: number, amount: number, fingering: number, radii: readonly number[], nu = NU_REF, curve = 0): void {
-    layKick(this, x, y, amount, fingering, radii, nu, curve);
+  /** Beat Squeeze's kick: the rhythm sheet's dent, or the clock glass (kickLay.ts). */
+  pressKick(x: number, y: number, amount: number, fingering: number, radii: readonly number[], nu = NU_REF, curve = 0, roll = 0): void {
+    layKick(this, x, y, amount, fingering, radii, nu, curve, roll);
   }
 
   /** Sound Drive's bass hands on a thin gap (see `BassPresses`, PLAN 27e / 38x-3). */
