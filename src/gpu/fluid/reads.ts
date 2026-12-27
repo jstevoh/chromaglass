@@ -895,8 +895,8 @@ export class FluidReads extends FluidInputs {
   /*
     Lazy 32-byte motion reduction (docs/link.md, PLAN 61a-4): allocated and
     dispatched only when a caller asks for `measureMotion` or
-    `measureMotionNow`. The live app reads its existing `ReadGate` mirror in
-    `FluidSimulation.measureMotion` without issuing a second readback; these
+    `measureMotionNow`. The live app's `motionReport()` (`src/engine/acts.ts`)
+    sums the mirror `ReadGate` already lands, with no second readback; these
     two methods give the solver itself exact full-grid readings on demand.
   */
   private motionArgs: GPUBuffer | null = null;

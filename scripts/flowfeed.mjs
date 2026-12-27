@@ -14,6 +14,7 @@
  *   layers  the plates of a look added into one, and turned to the wall (61a-4)
  *   osc     the same four in OSC out (61a-4)
  *   door    the page asks for them only while somebody listens (61a-4)
+ *   handle  the plate's own report, over plates made here (61a-4)
  *
  * What it asks of the code, so there is one shape to build to:
  *
@@ -49,9 +50,14 @@
  * carry), so a reading with today's numbers written into it fails there.
  *
  * Not measured here: what the reading costs a frame, which wants a real GPU
- * (docs/plan/needs), whether the angle handed to `motionOf` is the dish's
- * own, and a gadget's half of `door`, since a page is told of a listener by
+ * (docs/plan/needs), and a gadget's half of `door`, since a page is told of a listener by
  * 61a-3 (`npm run devicelink`).
+ *
+ * `handle` runs the plate's own `motionReport()` (src/engine/acts.ts) over
+ * plates made here, whose mirror holds a stiff swirl: r ω everywhere, so the
+ * turn is ω exactly. It says the seconds, the dish's angle and the count of
+ * plates handed on are the plate's own, and that a frozen or draining plate,
+ * which keeps its last velocity because nothing steps it, reads as still.
  *
  *   npm run flowfeed            the lab: any adapter that computes
  *   … -- --owed=motion,osc      ids not built yet
@@ -62,7 +68,7 @@ import { build } from 'esbuild';
 import { openLab } from './lab.mjs';
 import { feedMessages } from '../server/osc.js';
 
-const IDS = ['motion', 'layers', 'osc', 'door'];
+const IDS = ['motion', 'layers', 'osc', 'door', 'handle'];
 const listed = (flag) => new Set((process.argv.find((a) => a.startsWith(`--${flag}=`)) ?? '').split('=')[1]?.split(',').filter(Boolean) ?? []);
 const owed = listed('owed'), only = listed('only');
 for (const id of [...owed, ...only]) if (!IDS.includes(id)) { console.error(`${id}: not one of ${IDS.join(', ')}`); process.exit(2); }
@@ -122,6 +128,41 @@ async function layerRows() {
   row('a dish turned a quarter anticlockwise carries its drift round with it, and nothing else', [L(0.03, 2, 0.02, 0, 1, Math.PI / 2)], { speed: 0.03, turning: 2, driftX: 0, driftY: 0.02 });
   row('and one turned an eighth the other way', [L(0.03, 2, 0.02, 0, 1, -Math.PI / 4)], { speed: 0.03, turning: 2, driftX: 0.02 * Math.SQRT1_2, driftY: -0.02 * Math.SQRT1_2 });
   row('with no plate up there is no reading', [], null);
+  return { rows, asBefore: false };
+}
+
+// ── The plate's own report ────────────────────────────────────────────
+
+async function handleRows() {
+  const { outputFiles } = await build({ entryPoints: ['src/engine/acts.ts'], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'error', define: { 'import.meta.env': '{}' } });
+  const { makeActs } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+  const n = 64, OMEGA = 3, DRIFT = 0.5, SEC = 1 / 30, dt = 0.01, advection = 0.8, perUnit = dt * advection * (n - 2) / n / SEC;
+  /** A plate the frame has stepped: a stiff swirl of `omega` in field units, carried to the right at `along`. */
+  const plate = (omega, along) => {
+    const f = { size: n, thinGap: false, gpu: null, meanDensity: 0.35, lastStep: { dt, advection, magnetSeconds: SEC }, readDensity: new Float32Array(n * n).fill(0.35), readVx: new Float32Array(n * n), readVy: new Float32Array(n * n) };
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { f.readVx[i + j * n] = along - omega * ((j + 0.5) / n - 0.5); f.readVy[i + j * n] = omega * ((i + 0.5) / n - 0.5); }
+    return f;
+  };
+  const box = (current) => ({ current }), one = plate(OMEGA, DRIFT);
+  const state = { fluidsRef: box([one]), rotationAnglesRef: box([0]), drainFrameRef: box(0) };
+  const inbox = { settingsRef: box({ layerCount: 1 }), isActiveRef: box(true) };
+  const acts = makeActs(state, inbox, {}, {});
+  const read = () => ({ ...acts.motionReport() });
+  const near = (a, b) => Math.abs(a - b) < 1e-4 * Math.max(1, Math.abs(b)), turn = OMEGA * perUnit * 60 / (2 * Math.PI), way = DRIFT * perUnit;
+  const rows = [], row = (what, got, turning, driftX, driftY) => rows.push([what, near(got.turning, turning) && Math.abs(got.driftX - driftX) < 1e-5 && Math.abs(got.driftY - driftY) < 1e-5, `${four(got)}; wanted turning ${n3(turning)}, drift ${n3(driftX)}, ${n3(driftY)}`]);
+  row('a stiff swirl carried to the right reads its own turn and drift, in seconds', read(), turn, way, 0);
+  state.rotationAnglesRef.current = [Math.PI / 2];
+  row('with its dish a quarter round anticlockwise, the drift goes up', read(), turn, 0, way);
+  state.rotationAnglesRef.current = [0, 0]; state.fluidsRef.current = [one, plate(-OMEGA, 0)];
+  row('a second plate that is not up does not count', read(), turn, way, 0);
+  inbox.settingsRef.current = { layerCount: 2 };
+  row('and one that is, does', read(), 0, way / 2, 0);
+  inbox.settingsRef.current = { layerCount: 1 };
+  const still = (what) => { const got = read(); rows.push([what, got.speed === 0 && Math.abs(got.turning) === 0 && Math.abs(got.driftX) === 0 && Math.abs(got.driftY) === 0, four(got)]); };
+  inbox.isActiveRef.current = false; still('frozen, it is still');
+  inbox.isActiveRef.current = true; state.drainFrameRef.current = 5; still('draining, it is still');
+  state.drainFrameRef.current = 0;
+  row('let go, it moves again', read(), turn, way, 0);
   return { rows, asBefore: false };
 }
 
@@ -245,6 +286,7 @@ async function doorRows(page) {
 
 if (wanted('osc')) { const { rows, asBefore } = oscRows(); group('osc', 'motion in OSC out', rows, asBefore); }
 if (wanted('layers')) { const { rows, asBefore } = await layerRows(); group('layers', 'the plates added into one', rows, asBefore); }
+if (wanted('handle')) { const { rows, asBefore } = await handleRows(); group('handle', 'the plate’s own report', rows, asBefore); }
 if (wanted('motion') || wanted('door')) {
   const { page, close } = await openLab();
   try {

@@ -35,7 +35,7 @@ export interface LayerMotion extends PlateMotion {
 const TURNS_PER_MIN = 60 / (2 * Math.PI);
 
 /**
- * Convert the GPU reduction's 7 sums (`[spin, arm, fast, cells, ink, dx, dy]`)
+ * Convert the seven sums (`[spin, arm, fast, cells, ink, dx, dy]`)
  * and the step's displacement-per-second scale (`perUnit`) into `PlateMotion`.
  * Writes into `out` when supplied so the frame path allocates nothing.
  */

@@ -68,7 +68,7 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
     lastMacroOnRef, renderApiRef, wallPointRef, laidPresetRef, handoffRef,
   } = state;
   const {
-    activeLayerRef, settingsRef, clearTriggerRef, drainTriggerRef, seedCountRef, lastClearTrigger,
+    activeLayerRef, settingsRef, isActiveRef, clearTriggerRef, drainTriggerRef, seedCountRef, lastClearTrigger,
     lastDrainTrigger, lastSeedCount, audioDataRef,
   } = inbox;
   const { clocks, floodPour, harmonyFromContract, harmonyOf, layPlateRef, applyGestureAt, actAt, build } = plate;
@@ -227,6 +227,9 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       const fluids = fluidsRef.current;
       const count = Math.min(fluids.length, Math.max(1, Math.round(settingsRef.current.layerCount ?? 1)));
       motionLayers.length = 0;
+      // Frozen or draining, the frame does not step the solver (`step.ts`), so the last step's rate and
+      // velocity stay where they were: a held picture went on reading as moving. Still is 0 (docs/link.md).
+      const held = !isActiveRef.current || drainFrameRef.current > 0;
       for (let i = 0; i < count; i++) {
         const f = fluids[i];
         const p = f?.lastStep;
@@ -237,7 +240,7 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
           motionSlots[motionLayers.length] = slot;
         }
         const sec = p.magnetSeconds ?? 1 / 60;
-        const perUnit = sec > 0 ? stepDisplacement(p.dt, p.advection, f.gpu?.N ?? f.size) / sec : 0;
+        const perUnit = !held && sec > 0 ? stepDisplacement(p.dt, p.advection, f.gpu?.N ?? f.size) / sec : 0;
         // Read the mirror `syncFromGpu` already refreshes via ReadGate — no extra GPU readback or dispatch.
         motionFromGrid(f.readDensity, f.readVx, f.readVy, f.size, f.thinGap, perUnit, slot);
         slot.fill = Math.max(0, Math.min(1, (f.meanDensity ?? 0) / 0.35));
