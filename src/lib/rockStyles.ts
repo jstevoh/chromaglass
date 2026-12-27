@@ -89,8 +89,9 @@ export const ROCK_STYLE_OPTIONS: [RockStyle, string, undefined, string][] = [
   loudness counts from what it was when the build was heard, so one that is
   recognised already loud starts from the same half as every other.
 
-  DROP: one throw, a third again the steady lean. At the default Plate Rock
-  that is 11 degrees for a beat, where the steady rock is 8.
+  DROP: a throw a third again the steady lean. At the default Plate Rock
+  that is 11 degrees for a beat, where the steady rock is 8. What follows it
+  is `dropSwell`, below.
 */
 export const SIZE_QUIET = 0.35;
 export const SIZE_BREAKDOWN = 0.15;
@@ -107,6 +108,45 @@ export function rockSize(section: SongShapeState['section'], intensity: number, 
   if (section === 'build') return SIZE_BUILD_FROM + (SIZE_BUILD_TO - SIZE_BUILD_FROM) * clamp01(wound);
   const u = clamp01((intensity - QUIET_AT) / (FULL_AT - QUIET_AT));
   return SIZE_QUIET + (1 - SIZE_QUIET) * u * u * (3 - 2 * u);
+}
+
+/*
+  After the throw (PLAN 57-30p).
+
+  What was reported: on film the pool's swing was small in the seconds after a
+  drop, 10% from side to side on Lava Pop where its strongest was 38%, and 3 and
+  1% on Aurora Borealis and Jellyfish Bloom, whose strongest came before the
+  drop. The drop is where it should be strongest.
+
+  The throw was one tip, higher than any other, and then nothing: the dish level
+  and the next lean an ordinary one. A thin liquid shows that, because it lies
+  where the dish does. A thick one does not. It takes three to ten seconds to
+  level (`leanSeconds`, coverLean.ts), so what it does in a beat is to run
+  toward the low side for as long as there is one, and how far it goes is the
+  tilt times how long it is held. A steady rock's counter-tip and the next lean
+  go the same way (+ − − +), so its pool is carried across by two strokes at
+  once; a sway's holds one side for four beats. One throw of 1.35 is less than
+  either, and with no tip back the pool stayed on the side it was thrown to. Read
+  over the two bars from each drop (`npm run rockbeat`), Lava Pop's pool swung
+  0.74 and 0.82 of its depth where its verse swings 0.83.
+
+  So a drop is a throw there and back, and the hand goes on rocking as wide as
+  the throw for a bar before it comes down to the steady lean, which is what a
+  person does with a dish of thick oil when they want to see it go: the liquid
+  is let run all the way over, and then all the way back. It is done by the
+  second bar line after the drop, half a bar after it began to fade.
+
+  Not on a look whose whole picture slides with the rock (Frame Sway). There the
+  throw is still one throw and then level, as it was: a wide rock held for a bar
+  is the wall heaving, which made the owner sick.
+*/
+export const SWELL_BARS = 1;
+export const SWELL_GONE = 1.4;
+/** How much wider than its passage the hand rocks, `bars` after a drop's throw: SIZE_DROP for a bar, 1 by SWELL_GONE. */
+export function dropSwell(bars: number): number {
+  if (!(bars >= 0)) return 1;
+  const u = clamp01((SWELL_GONE - bars) / (SWELL_GONE - SWELL_BARS));
+  return 1 + (SIZE_DROP - 1) * u * u * (3 - 2 * u);
 }
 
 /*
@@ -137,6 +177,10 @@ export function hearSong(rock: RockHand, shape: Readonly<SongShapeState>, bar: R
   const building = windUp(rock, shape, bar.period > 0 ? bar.period : BEAT_GUESS);
   rock.tight = building;
   rock.size = rockSize(shape.section, shape.intensity, rock.wound ?? 0);
+  // Wide after a drop's throw, unless the song has already gone on to take the beat away or wind up again.
+  if (rock.swellAt !== undefined && !building && shape.section !== 'breakdown') {
+    rock.size *= dropSwell((shape.time - rock.swellAt) / ((bar.period > 0 ? bar.period : BEAT_GUESS) * (bar.beats ?? 4)));
+  }
 
   // Where the grid's beat is now: nought on the beat, to one. Unknown (−1) before there is a tempo.
   const known = bar.period > 0 && bar.beatAt !== null;
@@ -208,6 +252,29 @@ const BEAT_GUESS = 0.5;
   half bar's error is gone in four bars.
 */
 const PULL = 0.35;
+
+/**
+ * Where a drop throws a sway or a swirl: the axis, radians, of a throw to its
+ * plus side. The lean that follows has to carry the pool on from the throw and
+ * not back over it, which on thick liquid takes as long again as the throw did.
+ *
+ * A swirl's pool trails the hand round the dish by up to a quarter turn, so a
+ * throw a quarter turn ahead of the hand sends it straight across the middle,
+ * and the swirl comes round to meet it.
+ *
+ * A sway is thrown to the side this bar leans to, and its angle is put where
+ * the grid says it is, so that the other side's lean is the next bar's: the
+ * throw one way, then a long wide lean the other. It may be put there and not
+ * drawn there (PULL) because the throw has the dish: the sway's height is
+ * nought, and starts again under it. Left where it was, a sway coming out of a
+ * short build, where it runs at twice the pace, could go on leaning the way it
+ * was thrown for a bar more, and pile the pool against its stop.
+ */
+export function throwRound(rock: RockHand): number {
+  if (rock.style !== 'sway') return (rock.angle ?? 0) + Math.PI / 2;
+  rock.angle = (Math.PI / (rock.barOf ?? 4)) * (rock.barAt ?? 0);
+  return rock.phase;
+}
 
 /** Whether the hand still has a round lean up: the style asks for one, or one is being let down after a change of style. */
 export function roundUp(rock: RockHand): boolean {

@@ -88,7 +88,7 @@ export function makeStepDish(refs: StepRefs) {
         told the passage the song is in, once a frame: how far to lean, how
         tight to wind a build, and a drop's throw (57-30, lib/rockStyles.ts).
       */
-      if (R > 0 && simStep === 0) hearRock(rock, songShapeRef.current.now, barGridRef.current.now, currentSettings.rockStyle);
+      if (R > 0 && simStep === 0) hearRock(rock, songShapeRef.current.now, barGridRef.current.now, currentSettings.rockStyle, (currentSettings.frameSway ?? 0) > 0);
       if (R > 0 && kickStep) kickRock(rock, bass01, accent, barGridRef.current.weighAt(accentAt), barGridRef.current.now.period);
       // The rhythm plate: on a kick the projectionist presses the top
       // glass and the dye spreads out in a ring, then relaxes back.
