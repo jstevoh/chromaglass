@@ -41,6 +41,7 @@ import { AIR_LEVELS } from './fluid/airLevels';
 import { AIR_GIVE_KEPT } from './fluid/airGiveKept';
 import { airDonorStart, airDonorStep } from './fluid/airDonor';
 import { filmKernels } from './film';
+import { filmArmsKernels } from './filmArms';
 import { slumpKernels } from './slump';
 export { SIM_STRUCT, NOISE_WGSL } from './fluid/shared';
 export { RIM_SAMPLES, FILM_REACH, FILM_DECAY } from './fluid/capillary';
@@ -100,6 +101,8 @@ export const KERNELS: Record<string, string> = {
   ...thinGapKernels(HEAD, W, NOISE_WGSL),
   // A clear film that tears (PLAN §20b): see wgsl/film.ts.
   ...filmKernels(HEAD, W),
+  // The same film fed as a spiral galaxy (PLAN 59-60): see wgsl/filmArms.ts.
+  ...filmArmsKernels(HEAD, W),
   // A drop of ink slumps under its own weight (PLAN 18m): see wgsl/slump.ts.
   ...slumpKernels(HEAD, W),
 };

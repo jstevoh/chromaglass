@@ -26,7 +26,7 @@ export interface InkTitleTarget {
   gpu: {
     readonly N: number;
     readonly thinGapLive?: boolean;
-    pourInk?(mask: Float32Array, n: number, rgb: readonly number[], density: number, carrier?: { share: number; lnNu: number; index: number; mask?: Float32Array }): boolean;
+    pourInk?(mask: Float32Array, n: number, rgb: readonly number[], density: number, carrier?: { share: number; lnNu: number; index: number; mask?: Float32Array; shearIndex?: number }): boolean;
     pour?(x: number, y: number, radius: number, take: number, sp: null, volume?: boolean): void;
   } | null;
   addDensity(x: number, y: number, amount: number, r?: number, g?: number, b?: number): void;

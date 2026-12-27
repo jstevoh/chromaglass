@@ -147,6 +147,8 @@ export interface Opening {
    * on the control mid-show, never an opening, so it stays behind the show.
    */
   film: boolean;
+  /** The film fed as a spiral galaxy (Film Arms, wgsl/filmArms.ts): its two kernels, from the first step. */
+  filmArms: boolean;
   /**
    * The sealed bottle (PLAN 27f-9): a thin gap stood up (Plate Upright above
    * nought) takes its weight as the closed cell's circulation from the first
@@ -316,6 +318,7 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
         // The Tilt knobs tip it too, either way (lib/handTilt.ts).
         || (on(s.slosh) && (on(s.plateUpright) || on(Math.abs(s.plateTiltX ?? 0)) || on(Math.abs(s.plateTiltY ?? 0))))),
     film: (s.clearFilm ?? 0) > 0.001,
+    filmArms: (s.clearFilm ?? 0) > 0.001 && (s.clearFilmArms ?? 0) > 0.001,
     sealed: thin && on(s.plateUpright),
     soap: (s.soapFilm ?? 0) > 0.001,
     closeup: closeupFine(s, macroAmountOf({ ...DEFAULT_SETTINGS, ...s })) > 0.001

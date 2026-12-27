@@ -1,6 +1,8 @@
 import React, { useRef, useState } from 'react';
 import { PALETTE } from '../../constants';
 import { PRESETS } from '../../presets';
+import { HELD_PRESETS } from '../../lib/lavaHold';
+import { REMADE_LOOKS } from '../../lib/remadeLooks';
 import { DEFAULT_LIQUID_TYPES, type VisualizerSettings } from '../../types';
 import {
   AREA_BANDS, AREA_BAND_NAMES, AREA_R_MAX, AREA_R_MIN, MAX_LOOK_AREAS, MAX_LOOK_DYES, MAX_LOOK_LIQUIDS, POUR_STYLES, POUR_STYLE_NAMES,
@@ -43,6 +45,8 @@ export function LookBuildPickers({ settings, onSetting, lookId, onLay, thumb = f
   // Under the sheet's own name for it, which is how `npm run panel` finds a setting's control.
   const onUpdate = onSetting;
   const parts = lookPartsShown(lookId, settings);
+  // A look saved from one that has since been remade keeps the old picture (lib/remadeLooks.ts), which the list below no longer holds.
+  const aside = PRESETS.some(p => p.id === parts.opening) ? undefined : HELD_PRESETS.find(p => p.id === parts.opening);
   const [picked, setPicked] = useState<number | null>(null);
   const [drag, setDrag] = useState<{ i: number; x: number; y: number } | null>(null);
   const dish = useRef<SVGSVGElement | null>(null);
@@ -244,6 +248,7 @@ export function LookBuildPickers({ settings, onSetting, lookId, onLay, thumb = f
         className={`${thumb ? 'h-11 text-[16px]' : 'py-1.5 text-[12px]'} w-full rounded-lg border border-white/10 bg-black/30 px-2 text-white/85`}>
         {!parts.opening && <option value="">Plain pools{parts.areas.length ? ', one in each area' : ''}</option>}
         {parts.opening && <option value="default">Plain pools{parts.areas.length ? ', one in each area' : ''}</option>}
+        {aside && <option value={aside.id}>{aside.name}{REMADE_LOOKS[aside.id] ? ', before it was remade' : ''}</option>}
         {PRESETS.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select>
       <p className="mt-1 text-[12px] leading-snug opacity-50">

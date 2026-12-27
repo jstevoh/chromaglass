@@ -58,6 +58,7 @@
  * own look, and the owner's ask was about the built-in one.
  */
 import type { Preset } from '../presets';
+import { REMADE_LOOKS } from './remadeLooks';
 
 /**
  * `true` holds the looks; `false` brings them back everywhere. One door stays open while
@@ -77,14 +78,13 @@ export const LAVA_HELD: Readonly<Record<string, string>> = {
   'stack-lava-star': 'moire-star',
 };
 
-/** The held looks, taken out of PRESETS by holdLooks; the lab still finds them here. */
+/** The held looks, and a look made again under another id (lib/remadeLooks.ts), taken out of PRESETS by holdLooks; the lab still finds them here. */
 export const HELD_PRESETS: Preset[] = [];
 
 /** Takes the held looks out of the laid list, once, after every pass has run. */
 export function holdLooks(presets: Preset[]): void {
-  if (!LAVA_ON_HOLD) return;
   for (let i = presets.length - 1; i >= 0; i--) {
-    if (LAVA_HELD[presets[i].id] === undefined) continue;
+    if (heldStandIn(presets[i].id) === presets[i].id) continue;
     HELD_PRESETS.unshift(presets[i]);
     presets.splice(i, 1);
   }
@@ -92,5 +92,5 @@ export function holdLooks(presets: Preset[]): void {
 
 /** The id a reference to a held look plays while it is held; any other id unchanged. */
 export function heldStandIn(id: string): string {
-  return LAVA_ON_HOLD ? (LAVA_HELD[id] ?? id) : id;
+  return REMADE_LOOKS[id] ?? (LAVA_ON_HOLD ? (LAVA_HELD[id] ?? id) : id);
 }
