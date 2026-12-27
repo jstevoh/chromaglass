@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — The plate rocks with the song, and Rock Style (PLAN 57-30)
+
+- **Plate Rock** follows the song and not only its beat, on every look: small while the band is quiet, winding up to a swing on every beat through a build, one big tip and let go when the beat lands, nearly level while the drums are out. A steady passage rocks as it did
+- **Rock Style** (Settings → Motion → Tilt & Rock under Plate Rock, the remote, the phone's Motion sheet): Rock as before, Sway for one slow lean a bar, or Swirl, round the rim once a bar as a hand swirls a glass. Red Cabbage and Galaxy swirl; Oil & Water, Soap Film, Aurora Borealis, Jellyfish Bloom, Velvet Underground and Night Sea sway; every other look rocks
+- The liquid of **Soap Film**, **Red Cabbage** and **Crowd Plate** now sloshes with the rock, as Bass Drop's does, with a little Frame Sway each. Every other look still holds the frame still
+
 ### Changed — Galaxy is a new look (PLAN 59-60)
 
 - **Galaxy** is now a spiral of glowing lace wound round a gold middle on black, in place of the sprayed dye it was. Each kick runs out along the arms as light, and each clap scatters new stars. A show or a pad that named the old Galaxy plays the new one; Howlround and Scan Relief, which are made from the old dish, look as they did
