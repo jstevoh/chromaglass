@@ -5,10 +5,14 @@
  * `window.__tvNear` is installed for checks). Loads no engine and no plate:
  * `main.tsx` routes `?tvear` here before the show's gate, like `TvLink.tsx`.
  *
- * The phone is the TV's ear first: it sends eight numbers thirty times a
- * second while listening, never a sample of the sound. It may also pick the
- * look and change the TV's three settings (`songs`, `facts`, `lamp`). It never
- * touches the liquid and shows no prices, store links, or account controls.
+ * The phone is the TV's ear first: in the iPhone and Android apps the native
+ * `TvNear` plugin owns the microphone, runs the ear, and sends eight numbers
+ * thirty times a second over UDP plus the `still` heartbeat so listening carries
+ * on with the screen off. Never a sample of the sound leaves the phone. When a
+ * check seam (`window.__tvNear`) exposes no native listener, it falls back to
+ * `lib/tvEarListen.ts`. It may also pick the look and change the TV's three
+ * settings (`songs`, `facts`, `lamp`). It never touches the liquid and shows no
+ * prices, store links, or account controls.
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -21,6 +25,7 @@ import {
   TV_NEAR_LAMP_STEP,
   TV_NEAR_MESSAGES,
   TvNearClient,
+  getTvNearPlatform,
   getTvNearPlugin,
   type TvNearFacts,
   type TvNearFound,
@@ -52,14 +57,27 @@ function messageForNotice(notice: TvNearNotice): string {
   }
 }
 
-function messageForMicError(code: TvEarListenErrorCode): string {
+type TvEarUiError = TvEarListenErrorCode | 'interrupted' | 'not-foreground';
+
+function messageForMicError(code: TvEarUiError): string {
   switch (code) {
     case 'mic-refused': return TV_NEAR_MESSAGES.micRefused;
     case 'no-mic': return TV_NEAR_MESSAGES.noMic;
     case 'mic-busy': return TV_NEAR_MESSAGES.micBusy;
     case 'audio-blocked': return TV_NEAR_MESSAGES.audioBlocked;
+    case 'interrupted': return TV_NEAR_MESSAGES.interrupted;
+    case 'not-foreground': return TV_NEAR_MESSAGES.notForeground;
     case 'not-https': return TV_NEAR_MESSAGES.notHttps;
   }
+}
+
+function parseNativeListenError(err: unknown): TvEarUiError {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  if (msg.includes('mic-refused')) return 'mic-refused';
+  if (msg.includes('no-mic')) return 'no-mic';
+  if (msg.includes('not-foreground')) return 'not-foreground';
+  if (msg.includes('audio-blocked')) return 'audio-blocked';
+  return 'mic-busy';
 }
 
 export default function PhoneTvEar(): React.ReactElement {
@@ -81,17 +99,21 @@ export default function PhoneTvEar(): React.ReactElement {
     noneAfterWait: false,
   });
   const [listening, setListening] = useState(false);
-  const [micError, setMicError] = useState<TvEarListenErrorCode | null>(null);
+  const [micError, setMicError] = useState<TvEarUiError | null>(null);
   const [meter, setMeter] = useState<TvEarReading>(EMPTY_LEVEL);
+  const platform = getTvNearPlatform();
 
   const stopListening = useCallback(() => {
     listeningRef.current = false;
     const active = listenerRef.current;
     listenerRef.current = null;
     active?.stop();
+    const client = clientRef.current;
+    if (client?.hasNativeListening()) {
+      void client.stopNativeListening();
+    }
     setListening(false);
     setMeter(EMPTY_LEVEL);
-    void clientRef.current?.setAwake(false);
   }, []);
 
   useEffect(() => {
@@ -102,6 +124,9 @@ export default function PhoneTvEar(): React.ReactElement {
     }
     const client = new TvNearClient(plugin);
     clientRef.current = client;
+    if (platform === 'android') {
+      void client.releaseAwake();
+    }
     const unsub = client.subscribe((next) => {
       setSnap(next);
       if (next.phase !== 'linked' && listeningRef.current) {
@@ -113,16 +138,59 @@ export default function PhoneTvEar(): React.ReactElement {
         setMeter(EMPTY_LEVEL);
       }
     });
+    const unsubLevel = client.subscribeLevel((reading) => {
+      if (listeningRef.current) setMeter(reading);
+    });
+    const unsubListening = client.subscribeListening((ev) => {
+      if (ev.active) {
+        listeningRef.current = true;
+        setListening(true);
+        return;
+      }
+      if (listeningRef.current) {
+        listeningRef.current = false;
+        setListening(false);
+        setMeter(EMPTY_LEVEL);
+      }
+      if (ev.reason === 'interrupted') {
+        setMicError('interrupted');
+      }
+    });
+    // When returning from a locked screen or another app, ask the native
+    // plugin directly in case an interruption happened while the web view slept.
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible' || !client.hasNativeListening()) return;
+      void client.getNativeListeningState().then((state) => {
+        if (!state || clientRef.current !== client) return;
+        if (state.active) {
+          listeningRef.current = true;
+          setListening(true);
+        } else {
+          if (listeningRef.current) {
+            listeningRef.current = false;
+            setListening(false);
+            setMeter(EMPTY_LEVEL);
+          }
+          if (state.reason === 'interrupted') {
+            setMicError('interrupted');
+          }
+        }
+      });
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     void client.startFinding();
     return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
       listeningRef.current = false;
       listenerRef.current?.stop();
       listenerRef.current = null;
+      unsubLevel();
+      unsubListening();
       unsub();
       clientRef.current = null;
       void client.dispose();
     };
-  }, []);
+  }, [platform]);
 
   const handleToggleListen = () => {
     const client = clientRef.current;
@@ -134,12 +202,26 @@ export default function PhoneTvEar(): React.ReactElement {
     setMicError(null);
     listeningRef.current = true;
     // Remember which Listen tap started this request so a late answer cannot
-    // overwrite a newer listener handle.
+    // overwrite or stop a newer listener handle.
     const gen = ++genRef.current;
     setListening(true);
-    void client.setAwake(true);
 
-    // Call startTvEarListening synchronously from the tap so AudioContext is unlocked on iOS.
+    if (client.hasNativeListening()) {
+      void client.startNativeListening(snap.linkedTv?.name)
+        .then(() => {
+          if (gen !== genRef.current || !listeningRef.current || clientRef.current?.snapshot().phase !== 'linked') {
+            void client.stopNativeListening();
+          }
+        })
+        .catch((err: unknown) => {
+          if (gen !== genRef.current || !listeningRef.current) return;
+          stopListening();
+          setMicError(parseNativeListenError(err));
+        });
+      return;
+    }
+
+    // Web check seam fallback: call startTvEarListening synchronously from the tap.
     let lastDraw = 0;
     void startTvEarListening({
       send: (eightBytes) => {
@@ -346,7 +428,7 @@ export default function PhoneTvEar(): React.ReactElement {
               </p>
               {listening && (
                 <p className="text-xs font-medium text-amber-200/90">
-                  {TV_NEAR_MESSAGES.keepOpen}
+                  {platform === 'android' ? TV_NEAR_MESSAGES.screenOffAndroid : TV_NEAR_MESSAGES.screenOffIos}
                 </p>
               )}
             </section>
