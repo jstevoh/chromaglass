@@ -18,7 +18,7 @@
  * (strength 0.4), a breakdown, a build, a full drop (strength 1), a
  * breakdown, and at the end a full drop into a groove that never breaks
  * down. Made, because the tracker's rules are about the song's shape and a
- * heard song's shape is `npm run songshape`'s to prove.
+ * heard song's shape is `npm run shape`'s to prove.
  *
  * Two halves.
  *
