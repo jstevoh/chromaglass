@@ -49,7 +49,8 @@ import {
   ACTION_LABELS, FACTORY_MAPS, MIDI_FORMAT, apc40Mk2Map, apcMiniMk2Map, launchControlXlMap, launchpadMap, nanoKontrol2Map, parseMidiMap, serializeMidiMap,
 } from '../src/lib/midi.ts';
 import { importLensFile, lensFromBuiltIn, readLensFile, writeLensFile } from '../src/lib/lensFile.ts';
-import { SHOW_KIT_FORMAT, pickBackup, readBackup } from '../src/lib/showKit.ts';
+import { SHOW_KIT_FORMAT, backUpShow, importShowKit, pickBackup, readBackup } from '../src/lib/showKit.ts';
+import { takeHandoverKit } from '../src/lib/handoverKit.ts';
 
 const LETTERS_IN_A_FILE = 8_000_000, NAME = 200, ID = 120, SAID = 300, SAID_LINES = 51;
 /** Six thousand messages a controller can send, on each of four banks and on none: no map can use more. */
@@ -150,6 +151,65 @@ const songMap = (i) => ({ isrc: `S${i}`, title: `Song ${i}`, durationSec: 300, s
   const night = file({ ...backup, musicDb: { ...backup.musicDb, songMaps: Array.from({ length: 200 }, (_, i) => songMap(i)) } });
   const big = await pick({ name: 'night.json', size: night.length, text: () => Promise.resolve(night) });
   check('control: a backup with two hundred songs in it still opens', night.length > 3 * LETTERS_IN_A_FILE / 2 && big.asked.length === 1 && big.asked[0].includes('200') && big.said.length === 0, `${(night.length / 1e6).toFixed(1)} million letters, ${big.asked.length ? 'asked' : short(big.said[0])}`);
+}
+/*
+  And as the app writes it, which is a number to a line and nearly twice as
+  long. The line above has the spaces out, so it could not see that the first
+  limit, eighty million, was about 340 songs of five minutes: past those a
+  backup saved without a word and would not open again. Six hundred is well
+  into a second year of long nights, and nothing takes an old song out.
+*/
+{
+  const year = JSON.stringify({ ...backup, musicDb: { ...backup.musicDb, songMaps: Array.from({ length: 600 }, (_, i) => songMap(i)) } }, null, 1);
+  // Through the button, whose door asks the size a second time: the reader alone would pass with that door left at a shared file's.
+  const r = await pick({ name: 'year.json', size: year.length, text: () => Promise.resolve(year) });
+  check('control: a backup of six hundred songs opens, spaced as the app writes it', year.length > 100e6 && r.asked.length === 1 && r.asked[0].includes('600 songs') && r.said.length === 0, `${(year.length / 1e6).toFixed(1)} million letters, ${r.asked.length ? 'asked' : short(r.said[0])}`);
+}
+/*
+  The one who makes a file too big to restore hears it then, and not on the day
+  it is needed. Where the reader stops is found by asking it (spaces are not
+  JSON, so what it says tells a refusal for size from one for sense), and two
+  shows are then backed up for real, one ending on that letter and one a letter
+  past it. No number is written here, so neither the limit nor the warning can
+  move without the other. The song memory answers, and is empty, because the
+  app says `ok: false` of a memory it could not read as well, and the desk
+  speaks only when it is false: with no database here that alone would have
+  passed. One long store stands in for the songs, since only the size counts.
+
+  The same too-big show is then handed from the old Mac app to the new one,
+  which must take it: it is the app's own, and nobody would be told.
+*/
+{
+  const back = async (letters) => {
+    let made = '';
+    const answer = (o, result) => { queueMicrotask(() => { o.result = result; o.onsuccess?.(); }); return o; };
+    globalThis.indexedDB = { open: () => answer({}, { transaction: () => ({ objectStore: () => ({ getAll: () => answer({}, []) }) }) }) };
+    globalThis.localStorage = { getItem: (k) => (k === 'chromaglass-setlist' ? 'x'.repeat(letters) : null) };
+    globalThis.document = { createElement: () => ({ click: () => {}, remove: () => {} }), body: { appendChild: () => {} } };
+    const [B, url] = [globalThis.Blob, URL.createObjectURL];
+    globalThis.Blob = class { constructor([t]) { made = t; } };
+    URL.createObjectURL = () => 'blob:none';
+    const said = await backUpShow('ChromaGlass 1.3');
+    [globalThis.Blob, URL.createObjectURL] = [B, url];
+    delete globalThis.localStorage; delete globalThis.document;
+    return { made, quiet: said.ok && !/too big/.test(said.text), warned: !said.ok && /too big/.test(said.text) };
+  };
+  let opens = LETTERS_IN_A_FILE, stops = 500_000_000;
+  const tooLong = (n) => { try { readBackup(' '.repeat(n)); } catch (e) { return BIG.test(e.message); } return false; };
+  const bounded = !tooLong(opens) && tooLong(stops);
+  while (bounded && stops - opens > 1) { const n = Math.floor((opens + stops) / 2); if (tooLong(n)) stops = n; else opens = n; }
+  const around = (await back(0)).made.length;
+  const fits = await back(opens - around), over = await back(stops - around);
+  const tell = (s) => `${s.made.length.toLocaleString('en-US')} letters and it ${s.warned ? 'said so' : s.quiet ? 'said nothing' : 'said something else'}`;
+  check('control: a backup one letter too big to restore says so when it is made, and one that just fits does not', bounded && fits.made.length === opens && over.made.length === stops && fits.quiet && over.warned, `${tell(fits)}; ${tell(over)}`);
+
+  const kept = new Map(), long = stops - around;
+  globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
+  const warn = console.warn; let why = '';
+  console.warn = (...m) => { why = m.map(String).join(' '); };
+  const across = await takeHandoverKit({ handoverKit: async () => over.made }, importShowKit);
+  console.warn = warn; delete globalThis.localStorage; delete globalThis.indexedDB;
+  check('control: a show that big still crosses from the old Mac app to the new one', across !== null && kept.get('chromaglass-setlist')?.length === long, across !== null ? `${long.toLocaleString('en-US')} letters of it kept` : short(why));
 }
 
 console.log('\nWhat a stranger\'s file may do');

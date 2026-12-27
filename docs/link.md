@@ -1,8 +1,8 @@
 # The link: how a gadget talks to ChromaGlass
 
-*Protocol version 1. The show server pairs a gadget and lets it play (PLAN 61a-2), the laptop's
-desk and phone layout have the screen to turn gadgets on, allow one, change Listen/Play, forget
-it or stop all (61a-6), and a listener is not sent its feed yet (61a-3). This page is the contract those pieces are built against, written
+*Protocol version 1. The show server pairs a gadget, lets it play (PLAN 61a-2) and sends a
+listener its feed and beats (61a-3), and the laptop's desk and phone layout have the screen
+to turn gadgets on, allow one, change Listen/Play, forget it or stop all (61a-6). This page is the contract those pieces are built against, written
 first so that each side can be made on its own. Three checks hold it: `npm run devicelink` (the laptop), `npm run kit` (the
 stand-in, the dials, the files and the examples) and `npm run flowfeed` (the liquid's
 motion). A line a check still owes says so and prints its number.*
@@ -130,8 +130,8 @@ change that would break a gadget gets a new number, and the show keeps speaking 
 | `motion` | see below, or `null` | How the liquid moves. `null` when no plate is up, or the show cannot tell. |
 
 Every number is rounded to four decimals, except `t`, which is whole. They are the numbers
-OSC out sends ([osc.md](osc.md)), one for one: a gadget and a VJ app at the same show read
-the same plate.
+OSC out sends under `/chromaglass/out/`, one for one: a gadget and a VJ app at the same show
+read the same plate.
 
 **A slow gadget is skipped, never queued.** If a gadget has not taken the last report, the
 next is not sent to it, so what it reads is always now. Use `t` to see a gap.
@@ -379,6 +379,25 @@ only:
 | `{ "type": "device-refuse", "id": "a1" }` | Say no. |
 | `{ "type": "device-mode", "id": "k3v9", "mode": "play" }` | Change what it may do. |
 | `{ "type": "device-forget", "id": "k3v9" }` | Its key stops working, and it is closed. |
+
+**A hand at the laptop** *(not built yet: PLAN 61a-10, `npm run handglide` and `hand` in
+`npm run devicelink`)*. The guard learns of a hand from the settings the page reports, and it
+takes any value between a glide's two ends for the glide's own. So a slider the performer puts
+part of the way along is ridden over. The page is to say it itself, as soon as a person at
+this laptop moves a setting, by a slider, a key or a controller:
+
+```json
+{ "type": "hand-moved", "settings": { "spinRpm": 18 } }
+```
+
+with only what that hand moved, ten times a second at most and the last place always among
+them, and only while the page is reporting its settings. A patch that came in over the link is
+not a hand, whoever it came from, and neither is a look going up. A step the page has already
+taken in for a setting the hand has moved is let go, and so is one that comes in within a third
+of a second of it, since it was sent before the server knew. The server believes it from the laptop's
+page alone and sends it to nobody. Each setting it names is the performer's for ten seconds,
+and any glide on it, a gadget's, an add-on's or the assistant's, stops within a tenth of a
+second. That holds while a look is going up too. A page that never says it is heard as before.
 
 A gadget's gesture reaches the page as a hand's does, with `wall: true`, since it is aimed at
 the picture. The page's `lights` report carries `motion` when there is a listener or OSC out

@@ -62,6 +62,8 @@ export interface SongScoreProps {
   onToggleLane?: (laneId: string, enabled: boolean) => void;
   onOpenSound?: () => void;
   touch?: boolean;
+  /** Grey and switch off every show-changing control when the remote has no live show (section browsing stays live). */
+  disabled?: boolean;
 }
 
 // Match the Songs panel menu's default pour entry so a one-tap quick-pin uses
@@ -265,24 +267,24 @@ export function SongScore(p: SongScoreProps) {
       */}
       {ready && (
       <div className="flex flex-wrap items-center gap-1.5" data-testid="score-nudge">
-        <button type="button" className={btn} onClick={() => p.onNudge(-step)} data-testid="score-nudge-earlier"
+        <button type="button" className={btn} disabled={p.disabled} onClick={() => p.onNudge(-step)} data-testid="score-nudge-earlier"
           title="The show is ahead of the song: move it back">
           − {hasBeat(p.bpm) ? 'beat' : '½ s'}
         </button>
-        <button type="button" className={btn} onClick={() => p.onNudge(step)} data-testid="score-nudge-later"
+        <button type="button" className={btn} disabled={p.disabled} onClick={() => p.onNudge(step)} data-testid="score-nudge-later"
           title="The show is behind the song: move it on">
           + {hasBeat(p.bpm) ? 'beat' : '½ s'}
         </button>
-        <button type="button" className={btn} disabled={toStart === null} onClick={() => p.onNudgeToSection('section-start')} data-testid="score-section-now"
+        <button type="button" className={btn} disabled={p.disabled || toStart === null} onClick={() => p.onNudgeToSection('section-start')} data-testid="score-section-now"
           title="The show reached this section early: it starts now">
           Section starts now
         </button>
-        <button type="button" className={btn} disabled={toNext === null} onClick={() => p.onNudgeToSection('next-section')} data-testid="score-next-now"
+        <button type="button" className={btn} disabled={p.disabled || toNext === null} onClick={() => p.onNudgeToSection('next-section')} data-testid="score-next-now"
           title="The song is already in the next section">
           Next section now
         </button>
         {nudgeLabel(p.nudgeSec) && (
-          <button type="button" className={btn} onClick={p.onResetNudge} data-testid="score-nudge-reset" title="Take the nudge back out">
+          <button type="button" className={btn} disabled={p.disabled} onClick={p.onResetNudge} data-testid="score-nudge-reset" title="Take the nudge back out">
             {nudgeLabel(p.nudgeSec)} · reset
           </button>
         )}
@@ -306,7 +308,7 @@ export function SongScore(p: SongScoreProps) {
           {score.cues.filter(c => c.section === sel.index).map((c, i) => (
             <div key={`${c.actionId}-${i}`} className="flex items-center gap-1.5 text-text-2" data-testid="score-section-cue">
               <span className="min-w-0 flex-1 truncate">{c.what} <span className="text-dim">({c.when.toLowerCase()})</span></span>
-              <button type="button" className={btn} aria-label={`Remove ${c.what}`} onClick={() => p.onRemoveCue(c.actionId)} data-testid="score-cue-remove">×</button>
+              <button type="button" className={btn} disabled={p.disabled} aria-label={`Remove ${c.what}`} onClick={() => p.onRemoveCue(c.actionId)} data-testid="score-cue-remove">×</button>
             </div>
           ))}
           {sel.kind && sel.kind !== 'any' && (
@@ -323,7 +325,7 @@ export function SongScore(p: SongScoreProps) {
           )}
           <div className="flex flex-wrap gap-1.5" data-testid="score-pin">
             {PIN_WHATS.map(w => (
-              <button key={w.label} type="button" className={btn} title={w.title}
+              <button key={w.label} type="button" className={btn} disabled={p.disabled} title={w.title}
                 data-testid={`score-pin-${w.label.toLowerCase().replace(/\s+/g, '-')}`}
                 onClick={() => p.onPin(pinWhen(sel, every && !!sel.kind && sel.kind !== 'any'), { ...w.what })}>
                 + {w.label}
@@ -347,6 +349,7 @@ export function SongScore(p: SongScoreProps) {
           onSaveLanes={p.onSaveLanes}
           onToggleLane={p.onToggleLane}
           touch={p.touch}
+          disabled={p.disabled}
         />
       )}
     </div>

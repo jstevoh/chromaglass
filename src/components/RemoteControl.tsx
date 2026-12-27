@@ -1054,11 +1054,11 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 <Slider label="Print Drift" field="turingDrift" step={0.05} value={value('turingDrift') as number | undefined} {...sliderProps} connected={connected} />
               </>
             )}
-            {settings && <PhoneLookBuild settings={settings as VisualizerSettings} onSetting={patchThrottled} lookId={state?.plateLookId ?? state?.activePresetId} />}
-            {settings && <PhoneCutGels settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
-            {settings && <PhoneSlitScan settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
-            {settings && <PhoneVideoLoop settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
-            {settings && <PhoneVideoSignal settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
+            {settings && <PhoneLookBuild settings={settings as VisualizerSettings} onSetting={patchThrottled} lookId={state?.plateLookId ?? state?.activePresetId} disabled={!connected} />}
+            {settings && <PhoneCutGels settings={settings as VisualizerSettings} onSetting={patchThrottled} all disabled={!connected} />}
+            {settings && <PhoneSlitScan settings={settings as VisualizerSettings} onSetting={patchThrottled} all disabled={!connected} />}
+            {settings && <PhoneVideoLoop settings={settings as VisualizerSettings} onSetting={patchThrottled} all disabled={!connected} />}
+            {settings && <PhoneVideoSignal settings={settings as VisualizerSettings} onSetting={patchThrottled} all disabled={!connected} />}
             <Slider label="Meniscus" field="meniscus" step={0.05} value={value('meniscus') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Satellites" field="satellites" step={0.05} value={value('satellites') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Sticky Films" field="filmStick" step={0.05} value={value('filmStick') as number | undefined} {...sliderProps} connected={connected} />
@@ -1191,6 +1191,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             >
               Same opening
             </button>
+            <Slider label="Glass Roll" field="glassRoll" step={0.05} value={(value('glassRoll') ?? 0) as number} {...sliderProps} connected={connected} />
             <Slider label="Plate Rock" field="plateRock" step={0.01} value={value('plateRock') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Slosh" field="slosh" step={0.05} value={value('slosh') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Tilt Left/Right" field="plateTiltX" step={0.01} value={(value('plateTiltX') ?? 0) as number} {...sliderProps} connected={connected} />
@@ -1235,6 +1236,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                     touch
                     onFade={(id) => action(`mix-fade-${id}` as RemoteAction)}
                     fading={state?.rowFading}
+                    disabled={!connected}
                     testId="remote-mixer-panel"
                   />
                 </div>

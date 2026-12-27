@@ -100,14 +100,28 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
     focus the lamp's cone through a point beside a bubble is partly the
     bubble's, so the liquid here is lit by what is left of it, and what it
     lost is what fills the bubble's own dark (bubbleSpill, below).
+
+    Both are the front projector's light alone. With two projectors B's beam
+    never meets the front plate, so a bubble there can neither shade it nor
+    tint it: B's share of the light (wallShare, wgsl/projectors.ts) is taken
+    out first and put back whole. Shaded with the rest, B's picture had a dark
+    ring where a bubble lay on a plate whose lamp was out: 41 levels at the
+    crossfade's B end, against none before the shade (npm run projectors).
+    The share is counted again at the end, because the focus pass splits the
+    finished picture by it and the front's part of it has just changed.
   */
   let landed = landedShare() * select(0.0, 1.0, U.bubbleStrength > 0.001) * (1.0 - dropCam) * (1.0 - clamp(U.darkField, 0.0, 1.0)) * U.lampGround;
   if (landed > 0.0) {
     let lit = landedAt(fuvAir);
-    let lampHere = max(lampBg * hotSpot, vec3f(1e-4));
-    let dyeHere = clamp(outColor / lampHere, vec3f(1e-4), vec3f(1.0));
+    let lampHere = max(lampBg * backFilt * hotSpot, vec3f(1e-4));
+    let wallHere = lightOf(outColor);
+    let backHere = wallHere * wallShare;
+    let frontHere = wallHere - backHere;
+    let dyeHere = clamp(displayOf(frontHere) / lampHere, vec3f(1e-4), vec3f(1.0));
     let kept = 1.0 - ${LAMP_BULB_W.toFixed(6)} * landed * (1.0 - unshadedAt(fuvAir));
-    outColor = displayOf(lightOf(outColor) * kept + lightOf(lampHere * pow(dyeHere, vec3f(lit.y))) * ${LAMP_BULB_W.toFixed(6)} * lit.x * landed);
+    let wallNow = backHere + frontHere * kept + lightOf(lampHere * pow(dyeHere, vec3f(lit.y))) * ${LAMP_BULB_W.toFixed(6)} * lit.x * landed;
+    wallShare = backHere / max(wallNow, vec3f(1e-6));
+    outColor = displayOf(wallNow);
   }
   if (U.bubbleStrength > 0.001) {
     // A screen pixel in plate uv (uvToFluid, above).
@@ -227,7 +241,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       var inThrough = vec3f(1.0);
       var rimLog = vec3f(0.0);
       var rimShare = 0.0;
-      let ringAt = min(rB / (rimB * 1.5 + 0.004), 0.95);
+      let ringAt = min(rB / ringOutOf(rimB), 0.95);
       /*
         Outward layer-light trace along outB (PLAN 38h-16o): seven more turns
         of this same loop (keeping decodeFluid at one call site) walk out from
@@ -269,15 +283,22 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         asked. bubbletint did not see it while the band it compares with was
         a copy of paler liquid further out; read in place, the film was off
         by 0.056 of the light with six reads and is off by 0.029 with twelve.
+
+        Twelve were still points, and a thin thread of dye fell between them or
+        counted five times over (38h-16cf). The film now reads the whole ring,
+        walked once a bubble (wgsl/filmRing.ts), and these points are what is
+        left for the first frames of a show, before that pass is built, and for
+        steam, which no list laid.
       */
       let films = U.bubbleWet > 0.0 && rimB > 0.8 * rho;
+      let ringed = films && ringLaid(bub.listed - 1);
       // The bubble looks through this liquid on either ground: at Lamp Ground 0 the decode would hand back clear water (shared.ts, 38h-16r).
       wantThrough = true;
-      for (var ri = 0; ri < select(select(8, 15, traces), 21, films); ri++) {
+      for (var ri = 0; ri < select(select(8, 15, traces), 21, films && !ringed); ri++) {
         if ((ri == 7 && !ballSide) || (ri > 7 && ri < 15 && !traces)) { continue; }
         let ang = (f32(ri) + select(0.0, 0.5, ri > 14)) * 1.0471976 + id * 6.2831853;
         let traceAt = clamp(centreB + outB * max(rimB + (f32(ri - 8) + 0.5) * stepUv, holeB), vec2f(0.0), vec2f(1.0));
-        let at = select(select(select(centre + vec2f(cos(ang), sin(ang)) * (R * 1.5 + 0.004), liqAt, ri == 6), ballAt, ri == 7), traceAt, ri > 7 && ri < 15);
+        let at = select(select(select(centre + vec2f(cos(ang), sin(ang)) * ringOutOf(R), liqAt, ri == 6), ballAt, ri == 7), traceAt, ri > 7 && ri < 15);
         let rf = decodeFluid(layer0, at, 0.0, false);
         if (ri > 7 && ri < 15) {
           let xG = max(-log(lightOf(max(dyeThrough, vec3f(1e-4)))), vec3f(0.0));
@@ -306,6 +327,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         }
       }
       wantThrough = false;
+      if (ringed) { rimLog = ringThroughLog(bub.listed - 1, ringAt, outB); rimShare = 1.0; }
       rimCol /= 6.0;
       let wetTint = wetFilm(rimLog / rimShare, rimB / max(rho, 1e-6));
       // A ball looks through its own column; a pancake through the rim's. Eased over the last fifth so a growing ball does not jump.
@@ -316,6 +338,9 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       let rimF = vec4f(rimCol, rimA / 6.0);
       let filmT = smoothstep(0.02, 0.28, rimF.a);
       let tint = mix(vec3f(1.0), rimCol / max(max(rimCol.r, max(rimCol.g, rimCol.b)), 1e-3), filmT);
+      // On one lamp, bubble light has crossed the back dish (38h-16cg); rimCol above stays the front's own for tint.
+      let lampFront = lampBg;
+      lampBg *= backFilt;
 
       // The camera's light through the pocket is the pad itself, through
       // whatever liquid airColumn finds on the line (below), with at most a
@@ -519,7 +544,8 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       }
       let wallB = 1.0 - smoothstep(1.0 - softB, 1.0, rr);
       let throughCol = airColumn(c * wetTint, onGround(bgColor, liqUse, thrUse), liqUse.rgb * liqUse.a * 6.0, liqUse.a * 6.0, tB, R, rho) * fm;
-      let bounceCol = camBounce(groundOf(bgColor), rimCol, rimS, rimA, tB, R, rho);
+      let bounceCol = camBounce(groundOf(bgColor), rimCol * backFilt, rimS, rimA, tB, R, rho);
+      lampBg = lampFront;
       let sbLin = vec3f(wall.z * softboxRadiance());
       let wallBase = lightOf(throughCol) * throughW + lightOf(bounceCol) * bouncedW;
       let wallCol = displayOf(select(wallBase + sbLin, wallBase, SPEC_OUT > 0.5));

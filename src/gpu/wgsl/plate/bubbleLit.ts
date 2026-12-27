@@ -16,7 +16,7 @@
  * texels. So the two are blended over the first 0.3 mm, where the light has
  * moved less than a texel or two.
  */
-import { AIR_CAPACITY } from '../../fluid/constants';
+import { AIR_LIST_ROOM } from '../filmRing';
 
 const f = (x: number) => x.toFixed(6);
 /** The throw over which the drawn picture hands over to the landed light, metres. */
@@ -26,7 +26,7 @@ export const LANDED_WHOLE = 0.0003;
 export const BUBBLE_LIT_WGSL = /* wgsl */ `
 /** The landed light's side in texels, 0 when the bubbles' list carries none. */
 fn landedSide() -> i32 {
-  let room = i32(arrayLength(&airGeo) / (3u + AIR_GEO_NBR_VEC4S)) - ${AIR_CAPACITY};
+  let room = i32(arrayLength(&airGeo) / (3u + AIR_GEO_NBR_VEC4S)) - ${AIR_LIST_ROOM};
   if (room <= 0) { return 0; }
   return i32(round(sqrt(f32(room) * 8.0)));
 }
@@ -44,7 +44,7 @@ fn landedShare() -> f32 {
 fn landedTexel(p: vec2i, side: i32) -> vec2f {
   let q = clamp(p, vec2i(0), vec2i(side - 1));
   let i = q.y * side + q.x;
-  let halves = bitcast<u32>(airGeo[${2 * AIR_CAPACITY} + (i >> 2)][i & 3]);
+  let halves = bitcast<u32>(airGeo[${2 * AIR_LIST_ROOM} + (i >> 2)][i & 3]);
   // A half with all five exponent bits up is infinity or not-a-number, and one of those in a bilinear read blackens
   // the plate round it. No light lands there that anyone could name, so it counts as none. Asked of the bits, because
   // a compiler told to assume ordinary numbers may drop the question when it is asked of the value.
@@ -69,7 +69,7 @@ fn shadeTexel(p: vec2i, side: i32) -> f32 {
   let q = clamp(p, vec2i(0), vec2i(side - 1));
   let i = q.y * side + q.x;
   let room = i32(arrayLength(&airGeo) / (3u + AIR_GEO_NBR_VEC4S));
-  let word = airGeo[2 * room + ${AIR_CAPACITY} * i32(AIR_GEO_NBR_VEC4S) + (i >> 3)][(i >> 1) & 3];
+  let word = airGeo[2 * room + ${AIR_LIST_ROOM} * i32(AIR_GEO_NBR_VEC4S) + (i >> 3)][(i >> 1) & 3];
   return unpack2x16float(bitcast<u32>(word))[i & 1];
 }
 /**

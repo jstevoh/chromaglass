@@ -389,7 +389,7 @@ export class PressLift {
   get live(): boolean { return this.at !== null; }
 }
 
-/** Who pressed: a hand (the Press tool, a finger, the pad, a person standing still), the beat squeeze's kick, or a bubble's standing squeeze on its footprint (a held Blow's straw bubble is one), so a count of the hand's cells is the hand's alone. */
+/** Who pressed: a hand (the Press tool, a finger, the pad, a person standing still), the beat squeeze's kick, or a bubble's standing squeeze (nothing lays one since 15g-8g), so a count of the hand's cells is the hand's alone. */
 export type Presser = 'hand' | 'kick' | 'bubble';
 
 /**

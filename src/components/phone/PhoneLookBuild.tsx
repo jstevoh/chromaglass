@@ -13,10 +13,12 @@ import type { VisualizerSettings } from '../../types';
  * the list as it was before the first and wrote over it: two dyes tapped
  * quickly kept one, and a dragged area jumped back to where it had been.
  */
-export function PhoneLookBuild({ settings, onSetting, lookId }: {
+export function PhoneLookBuild({ settings, onSetting, lookId, disabled = false }: {
   settings: Partial<VisualizerSettings>;
   onSetting: (patch: Partial<VisualizerSettings>) => void;
   lookId?: string | null;
+  /** Grey and switch off the pickers when the remote has no live show (the fold itself stays openable). */
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [held, setHeld] = useState<Partial<VisualizerSettings>>({});
@@ -39,7 +41,7 @@ export function PhoneLookBuild({ settings, onSetting, lookId }: {
       {open && (
         <div className="mt-1 rounded-lg border border-border bg-elevated/50 px-3 pb-3 pt-1">
           <p className="mt-2 text-[12px] leading-snug text-dim">The look's dyes, pours, liquids, the places on the dish its music works, and the picture it opens on.</p>
-          <LookBuildPickers settings={{ ...settings, ...held }} onSetting={set} lookId={lookId} thumb testId="phone-build" />
+          <LookBuildPickers settings={{ ...settings, ...held }} onSetting={set} lookId={lookId} thumb disabled={disabled} testId="phone-build" />
         </div>
       )}
     </div>

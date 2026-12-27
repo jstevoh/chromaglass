@@ -347,6 +347,21 @@ group('checker', 'the command', [COMMAND], () => {
   check('the command: a good file leaves 0, and says so', fine.status === 0 && fine.stdout.includes(good.split('/').pop()) && !fine.stderr, `left ${fine.status}, “${fine.stdout.trim().slice(0, 80)}”`);
   check('the command: a file with a misspelt setting leaves 1, with the file and the setting named', both.status === 1 && both.stdout.includes(bad.split('/').pop()) && both.stdout.includes('glwo'), `left ${both.status}, “${both.stdout.trim().split('\n').pop().slice(0, 100)}”`);
   check('the command: nothing in a file can write on the screen by itself', !UNPRINTABLE.test(both.stdout) && !UNPRINTABLE.test(both.stderr));
+  /*
+    A field's name is the file's own writing too, and the place a fault is at is
+    made of those names. The sentences were held to 240 letters and the place in
+    front of them to nothing, so one name of three million letters filled the
+    screen (a reviewer's file, 61b-2). Only the screen's copy is cut.
+  */
+  const book = node([asFile(write(put(KINDS[0].good, ['settings', 'k'.repeat(100_000)], 1)))]), widest = Math.max(...book.stdout.split('\n').map((l) => l.length));
+  check('the command: a field with a name as long as a book is still told in one short line', book.status === 1 && book.stdout.includes('settings.kkk') && widest < 450, `longest line ${widest}`);
+  // A look or a sequence with everything but the line that says what it is: the app refuses it, and the maker needs to be told which line.
+  const unnamed = KINDS.slice(0, 2).map((k) => { const o = JSON.parse(write(k.good)); const { format } = o; delete o.format; return [k, format, node([asFile(write(o))])]; });
+  check('the command: a look or a sequence without its format line is told the line to add', unnamed.every(([, format, r]) => r.status === 1 && r.stdout.includes(`"format": "${format}"`)), unnamed.map(([k, , r]) => `${k.id}: “${r.stdout.trim().split('\n').pop().slice(0, 100)}”`).join(', '));
+  const twice = answers.flatMap((a, i) => (new Set(a.wrong.map((w) => `${w.at} ${w.says}`)).size === a.wrong.length ? [] : [cases[i].what]));
+  const three = node(['--json', asFile(write(put(KINDS[0].good, ['settings', 'sceneMappings'], [{ feature: 'bass', setting: 'glow', depth: 3, band: [20, 30, 40] }])))]);
+  const bands = JSON.parse(three.stdout)[0].wrong.filter((w) => w.at.endsWith('.band')).length;
+  check('the command: nothing is told twice', !twice.length && bands === 1, `${answers.length} files, twice in ${some(twice)}; a band of three numbers is told ${bands} time${bands === 1 ? '' : 's'}`);
   const [gone, bare] = [node([join(bench, 'not-there.json')]), node([])];
   check('the command: a file that is not there, and no file at all, are said in words', [gone, bare].every((r) => r.status !== 0 && r.status !== null && /[a-z] [a-z]/i.test(r.stdout + r.stderr) && !JARGON.test(r.stdout + r.stderr)) && (gone.stdout + gone.stderr).includes('not-there.json'), `left ${gone.status} and ${bare.status}`);
   const slow = node(['--json', ...NOT_OURS.map(([, t]) => asFile(t))]);

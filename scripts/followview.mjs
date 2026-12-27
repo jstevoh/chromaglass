@@ -28,6 +28,9 @@
  *     times in five, a second apart, and the clock's four times in five is
  *     not; the phone's Sound sheet says the same as the desk, under the
  *     song's shape;
+ *   - the same song named again in its middle, while the show is sure of
+ *     it: it goes back to its start at once, and a cue of its show from
+ *     before where it was does not run (54r-6k: they all ran, together);
  *   - the song in C sharp: after twenty seconds of hearing it (longer than
  *     the band's song took to be sure), five readings a second apart each
  *     not sure, under 50%, following its sound, with the follower hearing
@@ -137,8 +140,9 @@ const secs = (t) => { const [m, s] = String(t ?? '').trim().split(':').map(Numbe
 const browser = await launchChromium(chromium);
 try {
   /** A laptop page at `width`, the band playing, the maps stored. */
-  const laptop = async (width, height) => {
+  const laptop = async (width, height, shows = []) => {
     const ctx = await browser.newContext({ viewport: { width, height } });
+    await ctx.addInitScript((s) => localStorage.setItem('chromaglass-song-shows', JSON.stringify(s)), shows);
     const page = await ctx.newPage();
     page.setDefaultTimeout(30_000);
     page.on('pageerror', (e) => console.log('  [pageerror]', e.message.slice(0, 200)));
@@ -219,11 +223,33 @@ try {
 
   // ── The desk (Perform, 1440 wide): its status bar ─────────────────────
   {
-    const { ctx, page } = await laptop(1440, 900);
+    const { ctx, page } = await laptop(1440, 900, [{ id: 'fv', song: { title: BAND, artist: ARTIST }, look: { kind: 'preset', id: 'classic' }, actions: [{ id: 'fv-cue', when: { at: 'time', sec: 10 }, what: { do: 'kaleidoscope', folds: 5 } }] }]);
     const status = page.getByTestId('status-song');
     await tag(page, BAND);
     const deskBand = await firm(status, SURE(BAND), await until(status, SURE(BAND), 40_000));
     check('desk, the band\'s own song: the status bar names it and follows it, at least 50% sure', deskBand.ok, deskBand.detail);
+    // The cue is ten seconds in, and ran on the way here or runs now; put back to none, it may only come again in its turn.
+    const cue = () => page.evaluate(() => window.chromaglassSettings().kaleidoscope);
+    await page.waitForFunction(() => window.chromaglassSettings().kaleidoscope === 5, null, { timeout: 30_000 }).catch(() => {});
+    const ran = await cue();
+    await page.waitForFunction(() => window.__followed()?.at > 15, null, { timeout: 40_000 }).catch(() => {});
+    const was = (await followed(page))?.at ?? 0, sureStill = SURE(BAND).test((await text(status)).replace(/^·\s*/, ''));
+    await page.evaluate(() => { window.chromaglassSettings({ kaleidoscope: 0 }); });
+    // The song's map is read again when it is named, and until it has come the show reads the place it has. That is a few
+    // milliseconds, less than a frame, and an app with the fault passed here. So the store is kept busy for 0.8 s.
+    const again = await page.evaluate(async ([a, t]) => {
+      const db = await new Promise((resolve, reject) => { const r = indexedDB.open('chromaglass-music'); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+      const store = db.transaction('songMaps', 'readwrite').objectStore('songMaps'), until = performance.now() + 800;
+      const hold = () => { if (performance.now() < until) store.count().onsuccess = hold; else db.close(); };
+      hold();
+      window.__tagSong(a, t);
+      const read = [];
+      for (let i = 0; i < 12; i++) { await new Promise((r) => setTimeout(r, 100)); read.push({ at: window.__followed()?.at ?? null, folds: window.chromaglassSettings().kaleidoscope }); }
+      return read;
+    }, [ARTIST, BAND]);
+    const back = again.find((x) => x.at !== null && x.at < 5);
+    check('desk, that song named again in its middle: back at its start, and no cue from before where it was runs', ran === 5 && sureStill && was > 15 && !!back && again.every((x) => x.folds === 0),
+      `the cue at 10 s ${ran === 5 ? 'had run' : 'never ran'}; ${sureStill ? 'sure' : 'not sure'} at ${was.toFixed(1)} s, then ${back ? `${back.at.toFixed(1)} s` : `${again.at(-1).at?.toFixed(1) ?? '–'} s`}; folds after: ${[...new Set(again.map((x) => x.folds))].join(', ')} (5 is the cue)`);
     await tag(page, OTHER);
     const desk = await staysUnsure(page, status, NOT_SURE(OTHER));
     check('desk, a song the band is not playing: not sure where in it, following its sound, under 50%, after twenty seconds of hearing it', desk.ok, desk.detail);
