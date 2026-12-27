@@ -27,6 +27,7 @@ export const CONTROL_HELP: Record<string, string> = {
   // Master and sound
   dimmer: 'The house dimmer for the whole picture. Down is blackout.',
   stageMode: 'Darkens the desk and phone around the plate so the screen does not light your face.',
+  night: 'For a dark room: dims and warms the picture, and stays on from look to look. 1 is a third of the light, by a flame.',
   deskBrightness: 'Dims the desk controls for a dark room without changing the plate.',
   closestViewers: 'How near the front row sits. Nearer makes presses, flicks, rocks, tilts, sway and spin smaller; the liquid\'s own flow stays.',
   audioImpact: 'How hard the music moves the plate. At zero the plate ignores the sound.',

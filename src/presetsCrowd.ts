@@ -98,6 +98,18 @@ import type { SceneMapping, VisualizerSettings } from './types';
   for it to stream over in the first place. A drop of clear water kept the
   crowd (117) and could not be seen.
 
+  **The oil, thinner (PLAN 38h-16av).** Two drops whose film gives way run into
+  one, and how fast is the liquids' business: tension times the gap squared, over
+  the thickness of the oil and the water added. This look poured both as thick as
+  a mineral oil (50 mm²/s and 22), so a pair kept a waist between them for 1.9 s
+  where the dish of 1969 loses it in about 0.13, and drops that met read as stuck
+  to each other. The oil is a light lamp oil now, 9 mm²/s, as real shows used,
+  and the waist is gone in 1.0 s (`npm run joinround`). Not thinner, and the water
+  as it was: joining quicker is also how a crowd becomes a slab, and with oil at 4
+  the count after three minutes fell under six in ten, with thin water as well to
+  a third. At 9 it keeps 65 and 64% of its drops with the widest 12 and 16% of the
+  dish. The rest of the way to the real dish is 38h-16dk.
+
   The owner's pick of 2026-12-22 curved every dish; on 2026-12-26 the owner
   chose to flatten this look's, and only this one's. So it is a pass at the
   very end of presetsLay.ts, after the looks made from Lava Pop (the moiré
@@ -105,7 +117,7 @@ import type { SceneMapping, VisualizerSettings } from './types';
   they keep the dish they had.
 */
 export const CROWD_LOOK = 'classic';
-export const CROWD_DISH: Partial<VisualizerSettings> = { plateCurve: 0.05, centerGravity: 0 };
+export const CROWD_DISH: Partial<VisualizerSettings> = { plateCurve: 0.05, centerGravity: 0, oilThickness: 0.32 };
 
 /** The snare's paddle: the hand that drives one drop into another. */
 export const paddlesCrowd = (m: { setting: string }): boolean => m.setting === 'areaStir';

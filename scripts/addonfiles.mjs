@@ -59,6 +59,7 @@ export const text = (v) => (typeof v === 'string' ? v : JSON.stringify(v, null, 
 /** Never in a sentence for a performer: what a program says to a programmer. */
 const NOT_WORDS = /undefined|\[object|Unexpected|TypeError|SyntaxError|NaN|null|JSON at|is not a function|Cannot read/;
 const dial = (more) => ({ ...swirl().dials[0], ...more });
+const escaped = (s) => [...s].map((c) => `U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`).join(' ');
 const dials = (n) => Array.from({ length: n }, (_, i) => dial({ key: `d${i + 1}`, name: `Dial ${i + 1}` }));
 
 /** What is refused, and a word its sentence has to carry so that it is about this and not only a refusal. */
@@ -68,12 +69,19 @@ export const REFUSED = [
   ['an empty file', '', /JSON|read|empty/i],
   ['a look', { format: 'chromaglass-preset', version: 1, name: 'A look', settings: {} }, /add-on/i],
   ['a list', [swirl()], /add-on/i],
+  // Every sentence here says "add-on", so the look above is refused for its missing parts by a reader that never asks what the file is. These two are whole but for that.
+  ['a whole one that calls itself a look', swirl({ format: 'chromaglass-preset' }), /not a ChromaGlass add-on/i],
+  ['a whole one that does not say what it is', swirl({ format: undefined }), /not a ChromaGlass add-on/i],
+  ['one whose version is a word', swirl({ version: '1' }), /version/i],
   ['one with no `made` block', swirl({ made: undefined }), /made|who/i],
   ['one whose `made` block is a line of text', swirl({ made: 'The Dye Works' }), /made|who/i],
   ['one with no id', swirl({ made: made(undefined) }), /\bid\b/i],
   ['one whose id has a space and capitals', swirl({ made: made('Dye Works') }), /\bid\b/i],
   ['one whose id is 81 letters', swirl({ made: made('a'.repeat(81)) }), /\bid\b/i],
   ['one that does not say who made it', swirl({ made: made('dye-works.x', { by: undefined }) }), /\bby\b|who/i],
+  // Letters nobody can see: a zero-width space, a joiner, the Hangul filler (a letter, to Unicode) and the braille cell with no dots.
+  ...['\u200b', '\u200d\u2060', '\u3164', '\u2800'].map((s) => [`one signed with ${escaped(s)} alone`, swirl({ made: made('dye-works.x', { by: s }) }), /\bby\b|who/i]),
+  ['one whose name cannot be seen', swirl({ name: '\u200b\u3164' }), /name/i],
   ['one with no name', swirl({ name: undefined }), /name/i],
   ['one whose name is only spaces', swirl({ name: '   ' }), /name/i],
   ['one with no script', swirl({ script: undefined }), /script/i],
@@ -83,10 +91,15 @@ export const REFUSED = [
   ['nine dials', swirl({ dials: dials(9) }), /eight|\b8\b/i],
   ['dials that are not a list', swirl({ dials: { amount: 3 } }), /dials/i],
   ['a dial whose ends are the wrong way round', swirl({ dials: [dial({ min: 20, max: 2 })] }), /amount|How fast|dial 1/i],
+  ['a dial whose ends are the same', swirl({ dials: [dial({ min: 5, max: 5 })] }), /amount|How fast|dial 1/i],
+  ['a dial whose ends are further apart than any number', swirl({ dials: [dial({ min: -1.7e308, max: 1.7e308 })] }), /amount|How fast|dial 1/i],
+  ['a dial whose bottom is a word', swirl({ dials: [dial({ min: '2' })] }), /amount|How fast|dial 1/i],
   ['a dial with no top', swirl({ dials: [dial({ max: undefined })] }), /amount|How fast|dial 1/i],
   ['a dial whose top is a word', swirl({ dials: [dial({ max: '20' })] }), /amount|How fast|dial 1/i],
   ['a dial with no key', swirl({ dials: [dial({ key: undefined })] }), /key|dial 1/i],
   ['a dial whose key is two words', swirl({ dials: [dial({ key: 'how fast' })] }), /key|dial 1/i],
+  ['a dial whose key starts with a capital', swirl({ dials: [dial({ key: 'Amount' })] }), /key|dial 1/i],
+  ['a dial whose key is 33 letters', swirl({ dials: [dial({ key: 'k'.repeat(33) })] }), /key|dial 1/i],
   ['a dial whose key is __proto__', text(swirl({ dials: [dial({ key: '__proto__' })] })), /key|dial 1/i],
   ['two dials with one key', swirl({ dials: [dial(), dial()] }), /amount|How fast|two|twice|same/i],
 ];
@@ -121,6 +134,9 @@ export function fileRows(read) {
 
   // What the page says may be left out, left out; and the same fields holding what they should not.
   opens('a dial with no name goes by its key', swirl({ dials: [dial({ name: undefined })] }), (a) => a.dials[0].name === 'amount' || `it is called ${JSON.stringify(a.dials[0].name)}`);
+  opens('so does one whose name cannot be seen', swirl({ dials: [dial({ name: '\u200b' })] }), (a) => a.dials[0].name === 'amount' || `it is called ${JSON.stringify(a.dials[0].name)}`);
+  opens('a joiner inside a name is kept, for the emoji and the languages that need it', swirl({ name: 'Night \u{1F469}\u200d\u{1F3A8}', made: made('dye-works.join', { by: '\u0645\u06cc\u200c\u062e' }) }), (a) => (a.name === 'Night \u{1F469}\u200d\u{1F3A8}' && a.made.by === '\u0645\u06cc\u200c\u062e') || JSON.stringify([a.name, a.made.by]));
+  opens('one written for a newer ChromaGlass opens, and that is said', swirl({ version: 2 }), (a, w) => w.some((l) => /version/i.test(l)) || 'nothing is said');
   opens('one that does not say where it starts, starts at its bottom', swirl({ dials: [dial({ value: undefined })] }), (a, w) => (a.dials[0].value === 2 && !w.length) || `it starts at ${a.dials[0].value}${w.length ? `, and warns: ${w[0]}` : ''}`);
   opens('so does one that says it in a word, and that is said', swirl({ dials: [dial({ value: 'half' })] }), (a, w) => (a.dials[0].value === 2 && w.some((l) => /amount|How fast/.test(l))) || `it starts at ${a.dials[0].value}, and ${w[0] ?? 'nothing is said'}`);
   for (const step of [-1, 0, 'fine']) opens(`a step of ${JSON.stringify(step)} is no step`, swirl({ dials: [dial({ step })] }), (a) => a.dials[0].step === undefined || `its step is ${JSON.stringify(a.dials[0].step)}`);

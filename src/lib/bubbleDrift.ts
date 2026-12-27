@@ -53,7 +53,7 @@
 */
 
 import { liquidAtCell, type BubbleLiquid } from './bubbleLiquid';
-import type { BubbleStepScratch } from './bubbleStep';
+import { pairReach, type BubbleStepScratch } from './bubbleStep';
 import type { Bubble } from './bubbles';
 import { DISH_GAP_FIELD_METRES, DISH_GAP_RANGE } from './turntable';
 
@@ -86,9 +86,16 @@ const RAFT_REACH = 10;
  * was 10, checked on rafts of a few bubbles. A raft of 120 with the pull near
  * the top of its dial then never settled: each step's answer was wrong by a
  * different amount, and the raft shook at 14.7 cells a second with nothing
- * stirring it. At 40, with the overshoot below, it moves 1.2; at 200 passes 1.0.
+ * stirring it. At 40, with the overshoot below, Bubble Raft 0.8 settled with
+ * no overlap, while at 1 one to four pairs still overlapped by up to a tenth
+ * of a radius (PLAN 38h-22b). At 80 none overlaps in three crowds at 1; passes
+ * past 40 run only when a pair is still closing faster than half a percent of
+ * its smaller radius a step, so looser rafts do not spend the extra passes.
  */
-const CONTACT_PASSES = 40;
+const BASE_CONTACT_PASSES = 40;
+const CONTACT_PASSES = 80;
+/** Per-step closing share of the smaller radius that keeps the solver past `BASE_CONTACT_PASSES`. */
+const TIGHT_OVERLAP = 0.005;
 /**
  * Each correction is taken this much too far, which carries a push across a
  * raft in fewer passes (successive over-relaxation; it converges below 2).
@@ -416,8 +423,8 @@ function settleContacts(bs: readonly Bubble[], w: BubbleDriftWork, n: number, dt
       if (!(dragA[i] > 0 && dragA[j] > 0)) continue; // empty: no wall to anyone
       const ex = c.x - a.x, ey = c.y - a.y;
       const cells = Math.sqrt(ex * ex + ey * ey);
-      const room = cells - a.r - c.r;
       if (cells < 1e-6 || pairs === PAIRS) continue;
+      const room = cells - pairReach(a, c);
       if (room > (reach + Math.sqrt(vx[j] * vx[j] + vy[j] * vy[j])) * dt) continue;
       pairA[pairs] = i; pairB[pairs] = j;
       pairX[pairs] = ex / cells; pairY[pairs] = ey / cells;
@@ -452,6 +459,8 @@ function settleContacts(bs: readonly Bubble[], w: BubbleDriftWork, n: number, dt
     for (let k = 0; k < pairs; k++) { pairStiff[k] = 1 / (ease[pairA[k]] + ease[pairB[k]]); pushWas[k] = push[k]; }
     for (let pass = 0; pass < CONTACT_PASSES; pass++) {
       let worst = 0;
+      let deep = false;
+      const checkDeep = pass >= BASE_CONTACT_PASSES - 1;
       for (let k = 0; k < pairs; k++) {
         const i = pairA[k], j = pairB[k];
         const nx = pairX[k], ny = pairY[k];
@@ -462,11 +471,12 @@ function settleContacts(bs: readonly Bubble[], w: BubbleDriftWork, n: number, dt
         const more = next - had;
         push[k] = next;
         if (over > worst) worst = over; else if (next > 0 && -over > worst) worst = -over;
+        if (checkDeep && over > 0 && over * dt > TIGHT_OVERLAP * Math.min(bs[i].r, bs[j].r)) deep = true;
         const di = more * ease[i], dj = more * ease[j];
         vx[i] -= di * nx; vy[i] -= di * ny;
         vx[j] += dj * nx; vy[j] += dj * ny;
       }
-      if (worst < CONTACT_SLACK) break;
+      if (worst < CONTACT_SLACK || (checkDeep && !deep)) break;
     }
     for (let k = 0; k < pairs; k++) {
       const more = push[k] - pushWas[k];

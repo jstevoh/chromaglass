@@ -96,6 +96,8 @@ const CALIBRATION = new Set([
   // Evolve wandering it would make the same kick a wide press in one bar and a
   // narrow one in the next, for no reason anybody in the room could see.
   'closestViewers',
+  // Nor how dark the room is (lib/nightLamp.ts).
+  'night',
 ]);
 /*
   **What moves the whole picture** is never Evolve's (the owner, 2026-10-11:

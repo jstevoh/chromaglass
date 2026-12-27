@@ -341,8 +341,8 @@ const PATCH_MASTERS: ReadonlySet<string> = new Set(['filmDrive', 'filmImpact', '
   'rockDepth',
   // Slosh is a hand's alone: the tilt is the owner's, never the room's (lib/slosh.ts).
   'slosh',
-  // Where the front row sits is set at the load-in, not ridden (lib/viewers.ts).
-  'closestViewers',
+  // Where the front row sits is set at the load-in, not ridden (lib/viewers.ts). Nor is how dark the room is (lib/nightLamp.ts).
+  'closestViewers', 'night',
   // So are the Tilt knobs: a kick routed to them would be the sound tipping the plate (lib/handTilt.ts).
   'plateTiltX', 'plateTiltY',
   // Tank is whether the picture is a tank or the dish (PLAN 47n): the whole frame, never the beat's (sceneMap NOT_A_TARGET).
@@ -585,6 +585,8 @@ export const MIDI_BANKS = 4;
  */
 export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string; min: number; max: number; step?: number; curve?: number; wanderSpan?: number }[] = [
   { key: 'dimmer',          label: 'Dimmer',           min: 0, max: 1 },
+  // The room at night (lib/nightLamp.ts): less light, a warmer lamp, on any look.
+  { key: 'night',           label: 'Night',            min: 0, max: 2, step: 0.05 },
   { key: 'stageMode',       label: 'Stage mode',       min: 0, max: 1, step: 1 },
   // Desk screen dimmer for dark rooms (PLAN 55-16): 25%..100%, never dims the plate.
   { key: 'deskBrightness',  label: 'Desk brightness',  min: 0.25, max: 1 },

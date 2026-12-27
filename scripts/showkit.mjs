@@ -77,6 +77,11 @@ const NOT_STORES = new Set([
   // in (19ak-96), quoted in the comments of src/lib/macApp.ts, tvLoops.ts and
   // tvFilms.ts. A place on the web; nothing in the browser is saved under it.
   'chromaglass-releases',
+  // What an add-on file says it is, in its `format` line (src/lib/addonFile.ts,
+  // 61c-2). The reader compares against it and saves nothing. The shelf that
+  // will hold a person's add-ons is a store, and has to be carried or left out
+  // by its own name when it is built.
+  'chromaglass-addon',
 ]);
 const files = [];
 (function walk(dir) {
