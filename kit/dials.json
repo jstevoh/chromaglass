@@ -204,7 +204,7 @@
  "moireAngle": {"words":"Moiré Turn","min":-180,"max":180,"default":4,"unit":"degrees"},
  "moireCurl": {"words":"Moiré Curl","min":0,"max":1,"default":0.3,"unit":"level"},
  "moireDensity": {"words":"Moiré Lines","min":4,"max":400,"default":48,"unit":"level"},
- "moireGap": {"words":"Moiré Gap (mm)","min":0,"max":20,"default":3,"unit":"level"},
+ "moireGap": {"words":"Moiré Gap (mm)","min":0,"max":20,"default":3,"unit":"millimetres"},
  "moireRatio": {"words":"Moiré Scale","min":0.5,"max":2,"default":1,"unit":"level"},
  "moireSlide": {"words":"Moiré Slide","min":-0.5,"max":0.5,"default":0,"unit":"level"},
  "moireSpin": {"words":"Moiré Spin (rpm)","min":-30,"max":30,"default":0,"unit":"turns a minute"},
