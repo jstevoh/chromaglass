@@ -8,6 +8,7 @@ import { bottleSwatch, isClearLiquid } from '../lib/liquidColour';
 import { useRemoteLink } from '../hooks/useRemoteLink';
 import { Segmented, LIT, LIVE } from './ui';
 import { ToolGlyph } from './ui/ToolGlyph';
+import { ROCK_STYLE_OPTIONS, type RockStyle } from '../lib/rockStyles';
 import { SPIN_AUTO_NAMES } from '../lib/turntable';
 import { LensCap, SlideMount, TapeReels, presetSwatch } from './ui/Playful';
 import { foldRemoteState, type HeldRemoteState, type RemoteAction, type RemoteState } from '../lib/remoteProtocol';
@@ -1202,6 +1203,19 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             </button>
             <Slider label="Glass Roll" field="glassRoll" step={0.05} value={(value('glassRoll') ?? 0) as number} {...sliderProps} connected={connected} />
             <Slider label="Plate Rock" field="plateRock" step={0.01} value={value('plateRock') as number | undefined} {...sliderProps} connected={connected} />
+            <div className="mb-5">
+              <div className="mb-2 flex items-baseline justify-between">
+                <span className="text-[12px] font-bold uppercase tracking-[0.2em] text-text-2">Rock Style</span>
+              </div>
+              <Segmented
+                value={(value('rockStyle') as RockStyle | undefined) ?? 'rock'}
+                options={ROCK_STYLE_OPTIONS}
+                onChange={(v) => patch({ rockStyle: v })}
+                disabled={!connected}
+                fill
+                testId="remote-rock-style"
+              />
+            </div>
             <Slider label="Slosh" field="slosh" step={0.05} value={value('slosh') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Tilt Left/Right" field="plateTiltX" step={0.01} value={(value('plateTiltX') ?? 0) as number} {...sliderProps} connected={connected} />
             <Slider label="Tilt Up/Down" field="plateTiltY" step={0.01} value={(value('plateTiltY') ?? 0) as number} {...sliderProps} connected={connected} />

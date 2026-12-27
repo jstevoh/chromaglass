@@ -16,6 +16,7 @@ import { PRESETS } from '../src/presets.ts';
 import { CUT_KINDS } from '../src/lib/cutGels.ts';
 import { SLIT_SHAPES } from '../src/lib/slitScan.ts';
 import { MOIRE_SHEETS } from '../src/lib/moire.ts';
+import { ROCK_STYLES } from '../src/lib/rockStyles.ts';
 import { sanitizePatch } from '../src/lib/sanitizeSettings.ts';
 import { parseRemoteGesture } from '../src/lib/remoteProtocol.ts';
 import { parseMidiMap } from '../src/lib/midi.ts';
@@ -110,6 +111,8 @@ const check = (name, ok, detail = '') => {
     ['viscosity', VISCOSITY_MODES], ['macroCamera', MACRO_CAMERA_MODES], ['renderStyle', RENDER_STYLES],
     // The plate's two scales (58-1), Regular and Macro.
     ['plateScale', PLATE_SCALES],
+    // How the hand rocks the dish (PLAN 57-30).
+    ['rockStyle', ROCK_STYLES],
     // The moiré pack's two sheets (PLAN 45a), every design either side.
     ['moireSheetA', MOIRE_SHEETS.map(x => x.id)], ['moireSheetB', MOIRE_SHEETS.map(x => x.id)],
     // Cut Gels' pieces and the slits (PLAN 59-20).

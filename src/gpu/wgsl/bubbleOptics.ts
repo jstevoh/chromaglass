@@ -75,6 +75,14 @@ var<private> bubbleHaze: f32 = 0.0;
   oil share above is, so the laws that call bubbleLight still read it as it was.
 */
 var<private> bubbleLanded: vec3f = vec3f(0.0);
+/*
+  What one whole gap of the liquid that landed light crossed lets through
+  (PLAN 38h-16cw). Not the liquid on this pixel's line: at the opening dial the
+  light has come two millimetres sideways by the time it lands, more than the
+  whole of a small bubble, so where two dyes met under one its light was
+  tinted by whichever the pixel happened to stand on.
+*/
+var<private> landedThr: vec3f = vec3f(1.0);
 /** The share of the bulb's light that reaches this point past the bubble, through the liquid round it (wgsl/bubbleShade.ts, 38h-16cu). */
 var<private> bubbleSpill: vec3f = vec3f(0.0);
 fn bubbleIndex(oil: f32) -> vec3f {
@@ -309,14 +317,16 @@ fn bubbleLight(s: f32, ball: f32, liq: vec4f, through: vec3f, bg: vec3f, lampC: 
   /*
     Focused past the liquid, the bulb's light is not where it crossed the
     wall but where its bend carried it by then, crowded or thinned. The
-    condenser's glow comes from every side, so it stays where it was. The dye
-    is what the ray crossed on its way (its own wedge, not this point's), so
-    the tint is taken back to the share lampIn carries below.
+    condenser's glow comes from every side, so it stays where it was, through
+    this line's liquid. The bulb's part comes off here and is added below as a
+    light of its own, through the dye it did cross: its own wedge (the share in
+    y) of its own liquid (landedThr). It was laid here on this line's dye with
+    the difference taken back out, and in deep dye that was a division by next
+    to nothing: gray and lilac wedges where two dyes met under a small bubble.
   */
   if (bubbleLanded.z > 0.0) {
     let glow = lampW * ${f(LAMP_STRAY_W)} * pupilPass(sinOut / DROP_NA, vec3f(${f(LAMP_STRAY_FILL)}));
-    let landed = ${f(LAMP_BULB_W)} * bubbleLanded.x * lightOf(pow(thr, vec3f(bubbleLanded.y - share)));
-    bulb = displayOf(mix(lightOf(bulb), glow + landed, bubbleLanded.z));
+    bulb = displayOf(mix(lightOf(bulb), glow, bubbleLanded.z));
   }
   let dfOn = clamp(U.darkField, 0.0, 1.0);
   /*
@@ -335,7 +345,18 @@ fn bubbleLight(s: f32, ball: f32, liq: vec4f, through: vec3f, bg: vec3f, lampC: 
   let sinM = n * (2.0 * ss * ci);
   let lampM = select(vec3f(0.0), Rf, vec3<bool>(ss > ci) & (sinM < vec3f(1.0)));
   let pathM = 0.5 * (share + (2.0 - share) / max(2.0 * ss * ss - 1.0, 1e-3));
-  let mirror = displayOf(lampM * lampPass(sinM / DROP_NA));
+  /*
+    Focused past the liquid the thread goes too (PLAN 38h-16ar): the bulb's
+    light off the wall leaves at the slants the aperture takes, so by then it
+    is spread over the same disc as the rest of the bulb's, half a millimetre
+    each way at the opening dial, and a line a pixel wide drawn at full
+    strength was a hard bright outline no such projector throws. The
+    condenser's glow in it stays. Its bulb light, two or three hundredths of
+    what a ball bends, is dropped and not spread: a stated shortcut, for the
+    landed pass (bubbleCaustic.ts) follows only the light that crosses.
+  */
+  let mirrorPass = mix(lampPass(sinM / DROP_NA), ${f(LAMP_STRAY_W)} * pupilPass(sinM / DROP_NA, vec3f(${f(LAMP_STRAY_FILL)})), bubbleLanded.z);
+  let mirror = displayOf(lampM * mirrorPass);
   let ringM = vec3f(darkLight(sinM.r / DROP_NA).r, darkLight(sinM.g / DROP_NA).g, darkLight(sinM.b / DROP_NA).b) * lampM;
   let lampMirror = lampC * pow(thr, vec3f(pathM)) * mix(mirror, ringM, dfOn);
   /*
@@ -362,7 +383,9 @@ fn bubbleLight(s: f32, ball: f32, liq: vec4f, through: vec3f, bg: vec3f, lampC: 
     there is no such cone.
   */
   let spill = lightOf(lampC * (1.0 - dfOn)) * (${f(LAMP_BULB_W)} * bubbleLanded.z * bubbleSpill);
-  let lampT = displayOf(lightOf(lampIn * mix(bulb, ring, dfOn)) + lightOf(lampMirror) + lightOf(lampLayer) + spill);
+  // The bulb's light the bubble did bend, where it lands and through the liquid it crossed (above).
+  let landed = lightOf(lampC * (1.0 - dfOn)) * (${f(LAMP_BULB_W)} * bubbleLanded.z * bubbleLanded.x * lightOf(pow(max(landedThr, vec3f(1e-4)), vec3f(bubbleLanded.y))));
+  let lampT = displayOf(lightOf(lampIn * mix(bulb, ring, dfOn)) + lightOf(lampMirror) + lightOf(lampLayer) + spill + landed);
   // On the dye-as-light ground: the corners' thin dye, and the trapped share's view along the layer.
   let a = clamp(liq.a, 0.0, 0.999);
   let thin = mix(bg, liq.rgb, 1.0 - pow(1.0 - a, share));
@@ -409,7 +432,7 @@ fn bubbleLight(s: f32, ball: f32, liq: vec4f, through: vec3f, bg: vec3f, lampC: 
   */
   let lampDirect = lampIn * bulb * (1.0 - dfOn);
   // Both the wall's mirror and the layer's guided light exist on the dye-as-light ground too (PLAN 38h-16r).
-  let onDye = displayOf(lightOf(glow) + lightOf(lampDirect) + lightOf(lampMirror) + lightOf(lampLayer));
+  let onDye = displayOf(lightOf(glow) + lightOf(lampDirect) + landed + lightOf(lampMirror) + lightOf(lampLayer));
   if (U.lampGround <= 0.001) { return onDye; }
   return onWall(mixLight(onDye, lampT, U.lampGround));
 }
