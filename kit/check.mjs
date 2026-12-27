@@ -30,6 +30,7 @@ const SCHEMA_FILES = {
 
 const FILE_MOST = 8_000_000;
 const DEPTH_MOST = 24;
+const PLACE_MOST = 160;
 const LOCKED_WORDS = 'this file is locked, and this ChromaGlass cannot open locked files';
 
 // Strip C0/C1 controls, odd line breaks and bidi controls from anything printed.
@@ -549,7 +550,8 @@ function validateNode(schema, value, at, file, wrong) {
     if (schema.minItems !== undefined && value.length < schema.minItems) {
       wrong.push({ at, says: `${field} needs at least ${schema.minItems} ${schema.minItems === 1 ? 'entry' : 'entries'}.` });
     }
-    if (schema.maxItems !== undefined && value.length > schema.maxItems) {
+    // A pair (`prefixItems`) says its own length just below, and was told twice when both did.
+    if (schema.maxItems !== undefined && value.length > schema.maxItems && !Array.isArray(schema.prefixItems)) {
       wrong.push({ at, says: `${field} has ${value.length} entries, and the most is ${schema.maxItems}.` });
     }
     if (Array.isArray(schema.prefixItems)) {
@@ -716,6 +718,12 @@ function checkFile(filePath) {
   }
   const kind = detectKind(root);
   if (!kind) {
+    // The likeliest slip in a file made by hand: all of it is there but the line that says what it is.
+    // The app refuses it for that alone, and "not a ChromaGlass file" does not say what to add.
+    const missing = isObj(root.settings) ? ['look', 'chromaglass-preset'] : isObj(root.sequence) ? ['sequence', 'chromaglass-sequence'] : null;
+    if (missing) {
+      return { file: filePath, kind: null, opens: false, wrong: [{ at: '', says: `That file needs the line "format": "${missing[1]}" at its top to open as a ${missing[0]}.` }] };
+    }
     return { file: filePath, kind: null, opens: false, wrong: [{ at: '', says: 'That file is not a ChromaGlass look, sequence, set list, liquids, or song show file.' }] };
   }
   const locks = findLocks(kind, root);
@@ -753,7 +761,10 @@ if (asJson) {
     } else {
       process.stdout.write(`${shownName}: ${r.opens ? 'opens with notes' : 'will not open'} (${r.kind ?? 'unknown'})\n`);
       for (const w of r.wrong) {
-        const where = w.at ? w.at.replace(UNPRINTABLE_OR_NL, '') : '(file)';
+        // Cut as the sentences are: a place is made of the file's own field names, and one of three
+        // million letters filled the screen. `--json` keeps it whole, since a program has to match it.
+        const clean = w.at.replace(UNPRINTABLE_OR_NL, '');
+        const where = clean === '' ? '(file)' : clean.length <= PLACE_MOST ? clean : `${cutText(clean, PLACE_MOST - 3)}...`;
         process.stdout.write(`  ${where}: ${w.says}\n`);
       }
     }
