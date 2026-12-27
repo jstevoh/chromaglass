@@ -8538,6 +8538,20 @@
       ]
     },
     {
+      "name": "A fast flow runs down, and does not feed itself",
+      "shard": "fifth",
+      "run": "npm run fastflow",
+      "timeout": 6,
+      "why": [
+        "PLAN 62-2f and 62-2g (scripts/fastflow.mjs): in a loud song Embers' flow went from 4 to",
+        "130 cells a second and stayed, washing its dye out under a comb of the grid, because the",
+        "solve that closes the momentum carry on the dish lagged behind it. Whirls at 300 cells a",
+        "second are under 2 after 150 steps (0.50) with the dye smooth; the old solve, built as the",
+        "control, is still at 84. On a Mac shard, since Linux runners have no Vulkan; a cloud",
+        "session runs it on Mesa's software Vulkan in about 2 minutes."
+      ]
+    },
+    {
       "name": "Lava Lamp's wax is lit from the bulb under it",
       "shard": "fifth",
       "run": "npm run waxglow",
