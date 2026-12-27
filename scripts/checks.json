@@ -320,6 +320,17 @@
       ]
     },
     {
+      "name": "Bubbles on the hats, few and small and gone when they stop",
+      "shard": "logic",
+      "run": "npm run airstone",
+      "why": [
+        "PLAN 57-25: every built-in look's Air stone cord on the real hands and the",
+        "real bubbles. One or two a hat, none in silence, on another drum or with",
+        "Sound Drive at nothing; from one place, one after another; still balls, so no",
+        "white disc, after a minute of sixteenths; and gone when the hats stop."
+      ]
+    },
+    {
       "name": "A puff of air on the snare, and at no other time",
       "shard": "logic",
       "run": "npm run airbeat -- --node",
