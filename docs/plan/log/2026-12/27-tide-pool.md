@@ -22,6 +22,9 @@ over a second plate of paler washes, and light goes through both where they cros
   front, and carrying a pattern to and fro on the grid blurs it: with every hand pulled and no oil tension the
   ribs and spots keep all their detail for 20 s, with the hands on they keep a quarter. It leans on the pool
   behind now. Oil tension 0 kept the ribs while nothing pressed and tore into teeth and threads when it did.
+- Seven more films on that version: 1.2% of the width a second, 17% of the kick's place and 25% of the snare's
+  change on their hits (7% with no hit), no joins, tears or browning in 150 s. Oil tension is 0.005: small pebbles
+  round into discs at 0.02 and 0.05.
 - Opening Variety moves the bodies before they are asked whether they are apart, so a varied pool keeps
   its clear water.
 - `npm run kickpalm` read a rounding crumb (1.7e-21 of a gap of 0.03) left by a palm that was already up as
@@ -32,6 +35,10 @@ over a second plate of paler washes, and light goes through both where they cros
 - **18g-13**: a drop of clean water let into a wash (the painter's bloom, tried on the snare) does not mix
   into an oil body here. It stays as a hard white hole, so the press took its place. A bloom needs a
   solvent that the oil takes up.
+
+- **18g-14**: a pattern inside a body wears away as the presses carry it to and fro: spots and ribs keep 65% of
+  their edge at 19 s and the smallest spots are gone by a minute (Tide Pool, filmed). With no hands and no
+  tension they keep all of it, so it is the carry's blur on the grid and not a real spreading.
 
 ## Notes
 - **18g-3**: Tide Pool's dried edge is worked out once, at the lay (`dryEdge` in `src/lib/tideLay.ts`), and

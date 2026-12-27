@@ -7,7 +7,7 @@ export const TIDE_POOL: Preset = {
   description: 'Pebbles, shells and soft washes of colour on a white-lit dish, a second pool showing through the first: striped, ribbed and spotted, each with the thin dark edge a wash leaves as it dries.',
   settings: {
     lampGround: 1,
-    oilTension: 0.02,
+    oilTension: 0.005,            // enough to hold an edge under a press (at 0 it tore into teeth and threads), too little to round a small pebble into a disc within twenty seconds, as 0.02 and 0.05 did
     oilThickness: 1,
     oilBodies: 1,
     filmHold: 1,
@@ -16,7 +16,7 @@ export const TIDE_POOL: Preset = {
     layerCount: 2,
     blendMode: 'multiply',
     gooeyEffect: 0,
-    rotationSpeed: 0.2,           // a turn in three and a half minutes: at 0.01 the first films stood still (0.28% of the width a second against 1% and more)
+    rotationSpeed: 0.2,           // a turn in three and a half minutes: at 0.01 the first films stood still (0.28% of the width a second; it is 1.2% now)
     rockStyle: 'sway',            // one slow lean a bar (lib/rockStyles.ts): the liquid here is thick, and a quick tip only makes its edges twitch
     centerGravity: 0,
     ledPlatform: false,
