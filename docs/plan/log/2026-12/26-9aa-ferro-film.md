@@ -69,7 +69,12 @@ that pours six times onto the look and asks that the glass rise by what was pour
 the amount not move (bar 0.1%); and a line that runs the separation alone on a scalloped pool and asks that 70%
 of its line's extra length go (75% now, 92% with the leak, 66% with the product, which passed all the others).
 
-COUNTS
+On Metal, with the smaller share in: ferrofilter 21 of 21, ferrodrag 3 of 3 (54 of the 110 cells held, 98.2% of
+the liquid kept), ferrohold 5 of 5, ferroblack 7 of 7, thickwalls 6 of 6, bondmaze 5 of 5, spikes 7 of 7, domes
+4 of 4, ferrodrop 15 of 15, ferroedge 7 of 7, physics 21 of 21, maze 4 of 4. Three stay red as they are on main:
+fingers' rings 3 of 4 (the gaps still read 13%, bar over 33%: this does not move them), ferropress 6 of 7,
+ferrolook 8 of 10. ferrorest reads 5 of 6: the resting drop counts 110, 104 and 108
+half-full cells at steps 20, 200 and 380, a gain of 4 where its line allows 3, with the amount steady.
 
 ## Found
 
