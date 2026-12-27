@@ -208,14 +208,14 @@
     {
       "name": "What a maker is given, and whose name is on a shared file",
       "shard": "logic",
-      "run": "npm run kit -- --only=dials,byline,made,lock,page --owed=page",
+      "run": "npm run kit -- --only=dials,byline,made,lock,page",
       "why": [
         "PLAN 61a-1 (scripts/kit.mjs, docs/link.md): the kit an outside builder starts",
         "from, held to the contract before it is built: the list of dials (dials), the",
         "made block and the lock in the five kinds of shared file (byline, made, lock)",
         "and the page to paste (page). Held today: the dials, the made block and the lock",
-        "(61b-3), and a shared file with no maker on it opens and saves as the same file,",
-        "byte for byte. Owed: the page (page). The two parts that",
+        "(61b-3), the page to paste (61a-9), and a shared file with no maker on it opens",
+        "and saves as the same file, byte for byte. The two parts that",
         "open a page in Chromium are the next entry, since this shard has no browser."
       ]
     },
@@ -355,6 +355,18 @@
       ]
     },
     {
+      "name": "Air across the dish dents the film along its way, and is given back",
+      "shard": "logic",
+      "run": "npm run airdent -- --node",
+      "why": [
+        "PLAN 57-20b: a breath pressed a round bowl to the glass, a step at a time,",
+        "and it filmed as a dark ringed spot. The push against numbers by hand; the dent",
+        "no deeper for blowing longer, the same at 30 and 120 steps a second, a furrow",
+        "along the air, gone when it stops; and the mouse, a phone and a cord each lay it",
+        "so in the real app class. The lab half, the picture, is on the plate shard."
+        ]
+      },
+      {
       "name": "The kick, the snare and the hats land in different places",
       "shard": "logic",
       "run": "npm run drumplaces -- --owed=places",
@@ -1596,6 +1608,19 @@
         "engine status carries the pass list and Settings -> Simulation draws",
         "it, saying what the status says, inside the screen. Lab2 for the",
         "software WebGPU the page needs."
+      ]
+    },
+    {
+      "name": "Bubble Glow's own light is in the GPU total",
+      "shard": "lab2",
+      "run": "npm run glowtimed -- --owed=timed",
+      "minutes": 0.8,
+      "timeout": 8,
+      "why": [
+        "PLAN 38h-16bs (scripts/glowtimed.mjs). The dial draws two passes of its own that never asked the",
+        "profiler for a place, so the frame cost the app reads was short by them, about half a millisecond.",
+        "It watches the passes the real app begins. One line is owed. Lab2 beside passtimesapp, which needs",
+        "the same page on software WebGPU."
       ]
     },
     {
@@ -7072,6 +7097,18 @@
       ]
     },
     {
+      "name": "Where a puff of air lands there is a streak along it and no dark spot",
+      "shard": "plate",
+      "run": "npm run airdent",
+      "timeout": 8,
+      "why": [
+        "PLAN 57-20b: Comet River's snare on the real solver and the plate's picture,",
+        "with its dent, without, and with the old round bowl, which must be seen: 44%",
+        "darker under the straw. The dent now is under a fifth of that, longer than it",
+        "is wide, and leaves nothing a third of a second after the air stops."
+        ]
+      },
+      {
       "name": "A drop of soap sends the color round it outward",
       "shard": "plate",
       "run": "npm run soapdrop -- --owed=soap",
@@ -10617,6 +10654,43 @@
         "than its dark line the line was mostly stepped over. One bubble has to be the same picture at",
         "every setting of the dial, with its line black, and one pixel the mean of the sixteen it is. Two",
         "lines are owed; the projector's bubble is right already and is held. About 60 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "An undo gives a bubble back with the air it held",
+      "shard": "lab53",
+      "run": "npm run bubbleundo -- --owed=stands",
+      "minutes": 1,
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-22c (scripts/bubbleundo.mjs). An undo puts the liquid back and not the air's own memory,",
+        "so a crowd that had stood for a minute was taken for new air and pushed the liquid out again. One",
+        "line is owed; the plate that comes back when no air changed is held. About 52 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "The dye beside a drop of oil stays the pool's when a bubble grows by it",
+      "shard": "lab53",
+      "run": "npm run bubbleoilside -- --owed=beside",
+      "minutes": 1.6,
+      "timeout": 12,
+      "why": [
+        "PLAN 38h-16cn (scripts/bubbleoilside.mjs). Oil Bodies counts the cells under a bubble as full of",
+        "liquid with no dye in it and levels the dye beside the bubble into them: next to a drop of oil it",
+        "falls to 0.70 of the pool. Two lines are owed; the drop alone is held. About 95 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "Off the thin gap a bubble leaves nothing standing under it",
+      "shard": "lab53",
+      "run": "npm run bubbleoldplate -- --owed=under,bodies",
+      "minutes": 1,
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-16aq, 38h-16aj, 38h-16ad (scripts/bubbleoldplate.mjs). With Thin Gap off a bubble moves the",
+        "dye out of its way and not the poured liquids or the chemistry: 0.95 of them stands under it, and is",
+        "swept up to 9 times the pool against its rim. Four lines are owed; the flow round a drifting bubble",
+        "and the plate's totals are held. About 52 s on SwiftShader."
       ]
     },
     {

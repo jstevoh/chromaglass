@@ -342,9 +342,10 @@ would be billed, or would bring a pull request here while the repository is publ
   Jobs then wait in line, up to a day, and nothing merges or deploys until `start`.
 - **What stays on GitHub's machines:** the phone and TV apps' builds (`android.yml`,
   `androidtv.yml`, `ios.yml`, `tvos.yml`), which need Xcode or the Android SDK, and neither
-  is on these Macs. They run only when those apps' own files change. GitHub's Mac costs
-  about ten times its Linux by the minute, so the iPhone build is the one to watch
-  (PLAN.md 19ak-96g).
+  is on these Macs. They run only when those apps' own files change. The iPhone and Apple TV
+  builds use GitHub's Mac, which costs about ten times its Linux by the minute, so once private
+  a pull request skips them: run `ios.yml` or `tvos.yml` by hand on the branch, and always
+  before an app build that matters (PLAN.md 19ak-96g; `npm run homeruns` holds it).
 - **`HOME_PARTS`** still sends a Measure part to a Mac by name, the third Mac's included.
   The lab's parts on trial there are then drawn here as well: GitHub's half of the
   comparison becomes the drawing runner's.
