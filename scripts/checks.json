@@ -4892,7 +4892,7 @@
       "shard": "lab51",
       "run": "npm run soapplate",
       "minutes": 8,
-      "timeout": 20,
+      "timeout": 16,
       "why": [
         "Soap Film draws the frame's own draining film (PLAN 32d, gpu/soapFilmPlate.ts):",
         "off is the plate to the byte and makes no film; on, the plate's colours follow the",
