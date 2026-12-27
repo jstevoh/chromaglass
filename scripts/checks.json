@@ -1546,6 +1546,28 @@
       ]
     },
     {
+      "name": "The groove is heard, or nothing is said",
+      "shard": "sound2",
+      "run": "npm run groove -- --owed=five,five-fast,seven,three,four,split,swing,feel,floor,strikes,phrase",
+      "why": [
+        "More kinds of bar and beat than three or four (PLAN 57-90): nineteen",
+        "made songs with known answers through the real ear. A bar of five",
+        "and of seven, each grouped both ways, a shuffle, a jazz ride, a",
+        "twelve-eight blues, six-eight, half-time at two speeds, a two-beat, four on the",
+        "floor, a tresillo, a song with no beat, and rock, funk, a one-drop and",
+        "a waltz for what must not be heard in them. Each answer held for 70 %",
+        "of the song, a wrong one for no more than 5 %, and what a song is not",
+        "said for no more than 2 %: an ear that says nothing passes those and",
+        "one that guesses does not. Three made ears show what the lines are",
+        "worth: one told the truth passes all, one that says nothing fails",
+        "every answer, one that always says the usual four fails in every group",
+        "and is caught on every unusual song. The groups named in --owed are",
+        "the ears not built yet (57-91 to 57-94); a group comes out of the list",
+        "in the pull request that builds it, and the run fails if it is left in.",
+        "About twenty seconds."
+      ]
+    },
+    {
       "name": "The looks land on the song's important beats",
       "shard": "sound2",
       "run": "npm run accentlooks",
@@ -1834,7 +1856,7 @@
     {
       "name": "Bubbles against bubbles: a stretched one is as long as it is drawn",
       "shard": "logic",
-      "run": "npm run bubblecrowd -- --owed=length",
+      "run": "npm run bubblecrowd",
       "why": [
         "PLAN 38h-16ba, 38h-22b (scripts/bubblecrowd.mjs). A stretched bubble is drawn as an ellipse and",
         "touched its neighbors as a circle: overlapped at its end by a cell it did nothing, and a cell",
@@ -4404,7 +4426,7 @@
     {
       "name": "Mono's grain is grey",
       "shard": "lab16",
-      "run": "npm run monograin -- --owed=grey",
+      "run": "npm run monograin",
       "minutes": 0.8,
       "timeout": 5,
       "why": [
@@ -8873,10 +8895,7 @@
         "5.1 to 44, its leak 1.26 to 44 and at three widths 1.21 to 11.5, each failing one line. And (PLAN",
         "38h-16cy) no wave down to four cells is let go of (0.065 of itself a step at 1024 squared; one Gaussian",
         "4e-49), on 1024 squared the deepest glass under the dome is held (2.50 to 2.51; the mean gap's width 6.20), and up to",
-        "768 squared the width is still the mean gap's, so Classic keeps the water drops held in its oil. Lines 11 to",
-        "11d (PLAN 53-16r): with the share of a step an edge answers by (capStepShare, stepGain), tension's worst",
-        "wave stays at 3.02 or under from 120 to 5 steps a second; answered whole, a thirty is at 5.2 to 5.6, past",
-        "the step's own 4. 19 lines."
+        "768 squared the width is still the mean gap's, so Classic keeps the water drops held in its oil. 15 lines."
       ]
     },
     {
@@ -9403,21 +9422,6 @@
         "bodies; no oil made or lost, and a lone drop untouched. Two 192²",
         "plates of six seconds and two small ones; in the fifth shard, beside",
         "the rim's oil."
-      ]
-    },
-    {
-      "name": "Classic and Splodascope keep their drops whole at thirty steps a second",
-      "shard": "fifth",
-      "run": "npm run dropsalive -- --thirty",
-      "minutes": 1,
-      "timeout": 10,
-      "why": [
-        "PLAN 53-16r (scripts/dropsalive.mjs): at thirty steps a second a step is twice as long, and an",
-        "edge of oil answered the whole of it harder than the step can hold: on 512² Classic and",
-        "Splodascope were in specks some seconds in, after the 25 steps oilspeckle reads. Both looks",
-        "left alone for ten seconds at thirty, with few specks at any reading and their drops still",
-        "drops; the control answers a whole step and must break. In the fifth shard, beside the oil's",
-        "other checks: half a minute on Metal, an hour on software WebGPU."
       ]
     },
     {

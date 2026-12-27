@@ -16,7 +16,7 @@ import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { SongEar } from '../src/lib/songTrack.ts';
 import { BeatClock } from '../src/lib/beatClock.ts';
 import { BarGrid, Accent } from '../src/lib/barGrid.ts';
-import { restingHand, hearRock, kickRock, stepRock } from '../src/lib/plateRock.ts';
+import { restingHand, openRock, hearRock, kickRock, stepRock } from '../src/lib/plateRock.ts';
 import { SongShape } from '../src/lib/songShape.ts';
 import { beatAt } from '../src/lib/hitSource.ts';
 import { arrange, SR } from './arrangement.mjs';
@@ -70,7 +70,8 @@ export function play(cord, look, { drum = 'snare', strength = 1, drive = look.se
  * style the dish is rocked in under them (PLAN 57-32), by the same hand as the app's
  * (`stepDish.ts`: after the music's hands, so they feel the lean of the step
  * before), and `felt` false is hands that are told of the song and not of the
- * lean, which are the ones from 57-31. Returns the song's truth, what was
+ * lean, which are the ones from 57-31. With a `view` the dish is turned to the
+ * picture until it leans; `opened` false is the hand before that (57-32e). Returns the song's truth, what was
  * heard, and each frame's air with the bar it fell in and the lean under it.
  */
 export function playSong(cords, look, opts, how = {}) {
@@ -81,8 +82,8 @@ export function playSong(cords, look, opts, how = {}) {
 export function playSongs(cords, look, opts, hows) {
   const song = opts.pcm ? opts : arrange(opts), ear = new SongEar(song.pcm, SR, HZ);
   const clock = new BeatClock(), grid = new BarGrid(), shape = new SongShape(), hits = new HitSource(), acc = new Accent();
-  const casts = hows.map(({ told = true, view = null, rock = null, felt = true }) => ({
-    told, view, rock, dish: rock ? restingHand() : null, felt, frames: [], runs: cords.map(() => ({ hands: new AreaHands(), air: null })),
+  const casts = hows.map(({ told = true, view = null, rock = null, felt = true, opened = true }) => ({
+    told, view, rock, dish: rock ? restingHand() : null, opened, felt, frames: [], runs: cords.map(() => ({ hands: new AreaHands(), air: null })),
   }));
   const plate = plateArea(5);
   const masters = setMasters({}, { audioImpact: look.settings.audioImpact ?? DEFAULT_SETTINGS.audioImpact, kickBloom: 1 }, { passage: 1 });
@@ -97,7 +98,7 @@ export function playSongs(cords, look, opts, hows) {
     hits.update(f, f.time);
     const meant = t + (tick.predicted ? 0.08 : 0), accent = tick.kick ? acc.kick(grid, meant, 0) : 1;
     const ctx = { sound: ad, shape: null, room: null, film: null, hits, roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 1, masters };
-    for (const { told, view, rock, dish, felt, frames, runs } of casts) {
+    for (const { told, view, rock, dish, felt, frames, runs, opened } of casts) {
       const frame = { bar: (t - song.truth.downbeats[0]) / song.truth.bar, t, section: shape.now.section, place: grid.now.place, air: [], held: hits.value('held') };
       for (let c = 0; c < cords.length; c++) {
         const run = runs[c];
@@ -111,6 +112,8 @@ export function playSongs(cords, look, opts, hows) {
       frame.gain = heard.gain; frame.breath = heard.breath; frame.turnS = heard.turnS;
       if (dish) {
         frame.lean = [dish.x, dish.y]; frame.size = dish.size; frame.stage = dish.stage; frame.thrown = dish.thrown === true && (dish.stage ?? 7) <= 1;
+        // Turned to the picture until it leans. The first step sees the plate as it is made, wide, as the app's does (frame/house.ts frames it after).
+        if (view && opened) openRock(dish, i ? view.viewHalfW : 0.33, i ? view.viewHalfH : 0.21);
         hearRock(dish, shape.now, grid.now, rock);
         if (tick.kick) kickRock(dish, Math.min(1, ad.bass / 70), accent, grid.weighAt(meant), grid.now.period);
         stepRock(dish, 1 / HZ);

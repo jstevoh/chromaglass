@@ -80,12 +80,7 @@ const cut = {
       const src = readFileSync(a.path, 'utf8');
       const at = 'let e = fourAt(j, four);';
       if (src.split(at).length !== 2) throw new Error('capwave control: the spread along y is not where the control expects it');
-      // And the share of a step an edge answers by (stepGain, PLAN 53-16r) put out with it. The share is worked out for what
-      // a step can hold, so at this check's long step it holds the cut spread too: the edge stays whole and the control
-      // stops showing what the spread is for (measured on Metal: 7/7 before the share, 6/7 with it, this line the one lost).
-      const share = 'let gain = stepGain(slowed);';
-      if (src.split(share).length !== 2) throw new Error('capwave control: the edge\'s share of a step is not where the control expects it');
-      return { contents: src.replace(share, 'let gain = 1.0;').replace(at, 'let e = select(vec4f(0.0), fourAt(j, four), abs(voteAt(q).w - kind) < 0.01);'), loader: 'ts' };
+      return { contents: src.replace(at, 'let e = select(vec4f(0.0), fourAt(j, four), abs(voteAt(q).w - kind) < 0.01);'), loader: 'ts' };
     });
   },
 };

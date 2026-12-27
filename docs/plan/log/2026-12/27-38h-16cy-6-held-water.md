@@ -25,7 +25,7 @@ they were. No more textures: the sums are kept as halves in the four there were.
 
 - *A drop smaller than the spread.* Its far side was what calmed its near one, so with the far side unheard its oval
   outran the step (5.7 at r 3 on 768², where the step's own bound is 4). The facing fades on an edge that bends
-  tighter than the spread (`CAP_TIGHT`); the most any drop comes to is then 3.6 (`capbound`'s new line 12).
+  tighter than the spread (`CAP_TIGHT`); the most any drop comes to is then 3.6 (`capbound`'s new line 11).
 - *The finest grid.* Whole up to 768², gone by 1024² at the default Oil Tension, over the same stretch of stiffness
   the deepest glass's spread comes in on (`capRampOf`). At 1024² the spread is 9 cells and more, wider than nearly
   every drop Classic holds, and hearing every edge is part of what keeps that plate calm. With the facing whole there
@@ -49,7 +49,7 @@ New check `npm run wallhold` (the last two rows; the spread as it was fails it).
 
 **Check changes:** no pass mark and no plate. Three checks read the kernels by their text, and that text
 moved: `capbound` 5b looks for the new sums (the same bound), `capwave`'s control reads the cell's
-kind through `voteAt`, and `opensmooth` waits for `capSpread:rgba32uint` where it was `rgba32float`. `capbound` gains line 12, a drop's own waves,
+kind through `voteAt`, and `opensmooth` waits for `capSpread:rgba32uint` where it was `rgba32float`. `capbound` gains line 11, a drop's own waves,
 with two controls (16 of 16).
 
 ## Found
