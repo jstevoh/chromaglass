@@ -222,6 +222,12 @@ export async function playPart(g, { room }) {
   row('four dial messages in a second go through and the fifth does not', many.slice(0, 4).every((r) => r.ok === true) && refusedAs(many[4], 'pace', REFUSED.pace()), many.map(saw).join(' · '));
   a = await g.ask({ type: 'drop', x: 0.5, y: 0.5 });
   row('the hands have their own pace: a drop still lands', a.ok === true, a);
+  // All four programs of 61a-9's cold build sent a message for each dial, since
+  // the page did not say that a message is one change whatever it names. It says
+  // so now, and a guard that counted dials would refuse the third of these.
+  await fresh();
+  many = await Promise.all([1, 2, 3, 4, 5].map((v) => g.ask({ type: 'dial', dials: { spinRpm: v, oilTension: 0.3 + v / 50 }, glide: 0.5 })));
+  row('nor does naming two dials in each cost any more', many.slice(0, 4).every((r) => r.ok === true) && refusedAs(many[4], 'pace', REFUSED.pace()), many.map(saw).join(' · '));
   // Its answer says no; this says it did not turn the dial all the same. The
   // wait is the glide and then the time a page takes to say where a dial is.
   await sleep(1200);
