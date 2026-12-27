@@ -11,7 +11,9 @@ frames a second. It is really two things: the waist is gone in about 0.13 s, and
 the oval left rounds over about a second (1.80 long to 1.24 in half a second for
 drops 0.18 of the dish's radius).
 
-**Ours.** The same pair in the lab at 384²: 1.6 s to lose the waist. Film Hold is
+**Ours.** The same pair in the lab at 384²: 1.6 s to lose the waist at Plate
+Shape 0.2, and 1.9 s at the 0.05 Lava Pop has now, because a flatter glass leaves
+less depth in the middle where the pair sits. Film Hold is
 not what slows it (the same to two figures with it off), and the solver keeps the
 thin gap's own law, so the speed is the liquids': tension times the gap squared
 over the two thicknesses added. Lava Pop was poured with both as thick as
@@ -24,14 +26,17 @@ with its drain time held 22 times longer, still 9. A flatter glass helps
 (Plate Shape 0.05 on today's liquids, 75% kept where 0.2 kept 54%, both under
 the glass that rolls), which is now the look's own dish. The carrier has to stay as it was.
 Thinning only the oil, to 9 mm²/s (Oil Thickness 0.32), a light lamp oil, joins
-the pair in 0.8 s and keeps the crowd.
+the pair in 1.0 s where it took 1.9 and keeps the crowd.
 
-| both seeds, three minutes, 384² | the waist gone | drops left | widest |
+At the look's own dish and roll (Plate Shape 0.05), both seeds:
+
+| three minutes, 384² | the waist gone | drops left | widest |
 |---|---|---|---|
-| both as mineral oil (before) | 1.6 s | 75% | 15% |
-| oil 9 mm²/s (shipped) | 0.8 s | 66, 66% | 12, 14% |
-| oil 4 mm²/s | 0.7 s | 58, 56% | 13, 15% |
-| oil 4, water 8 mm²/s | 0.3 s | 32% | 17% |
+| both as mineral oil (before) | 1.9 s | 76, 81% | 17, 14% |
+| oil 9 mm²/s (shipped) | 1.0 s | 65, 64% | 12, 16% |
+
+Thinner still, read on flatter glass (Plate Shape 0.02 to 0.05) before that dish
+was settled: oil at 4 mm²/s kept 58 and 56%, and oil 4 with water at 8 kept 32 to 34%.
 
 The bar for the crowd is 60% and 20% (`npm run crowdlife`), so the oil stops at 9.
 

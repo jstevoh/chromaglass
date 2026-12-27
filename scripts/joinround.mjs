@@ -6,7 +6,7 @@
  *
  * In the film of a 1969 dish the waist between two drops is gone about 0.13 s
  * after they touch, and the oval that is left rounds over the next second
- * (three pairs, read a frame at a time at thirty a second). Ours took 1.6 s to
+ * (three pairs, read a frame at a time at thirty a second). Ours took 1.9 s to
  * lose the waist. Nothing held it: Film Hold has no part once two drops are
  * one body, and the solver's own pace is the thin gap's law (`npm run
  * droplaw`), λR³ = σh²/(2ρ(ν water + ν oil)). The liquids were slow. Lava Pop
@@ -30,7 +30,7 @@ const N = Number(process.env.N) || (CHECK ? 384 : 256);
 /** The two liquids as Lava Pop had them until 38h-16av: 22 mm²/s round the drops and 50 in them. */
 const BEFORE = { gapThickness: 0.45, oilThickness: Math.log10(50) / 3 };
 const arms = CHECK ? { shipped: {}, before: BEFORE } : JSON.parse(given);
-const SECS = Number(process.argv[3]) || (CHECK ? 1.4 : 2), EVERY = Number(process.argv[4]) || 6;
+const SECS = Number(process.argv[3]) || (CHECK ? 1.6 : 2), EVERY = Number(process.argv[4]) || 6;
 
 /** One plate with its two pairs, read every EVERY steps: [seconds, big, small], each { long: length over width, waist, area }. */
 async function runArm(page, set) {
@@ -85,8 +85,8 @@ try {
 } finally { await close(); }
 if (!CHECK) process.exit(0);
 
-/** What each pair is asked for. The real dish's own pace is not asked for yet: the plan says what still stands between (38h-16av). */
-const WAIST = 0.95, WAIST_BY = 1, ROUND = 1.1, ROUND_BY = 1.2, KEPT = 0.03;
+/** What each pair is asked for: between 1.0 and 1.2 s read on a Mac when the liquids changed, and 1.9 and over 2 for the ones before. The real dish's own pace is not asked for yet: the plan says what still stands between (38h-16av). */
+const WAIST = 0.95, WAIST_BY = 1.3, ROUND = 1.1, ROUND_BY = 1.5, KEPT = 0.03;
 const first = (r, ok) => (r.find((x) => ok(x)) ?? [Infinity])[0];
 const asks = (r) => {
   const waist = first(r, ([, a]) => a.waist >= WAIST), round = first(r, ([, , b]) => b.long < ROUND);
