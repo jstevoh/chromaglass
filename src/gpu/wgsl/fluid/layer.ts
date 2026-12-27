@@ -91,12 +91,13 @@
  * the giving cell, so a coarse step can never drive H negative; the surface
  * velocity is clamped at 0.22 of a cell a sub-step, as RM-D's is; the film's
  * pull is explicit, so past the sub-step ceiling (gpu/fluid/layer.ts) its
- * fastest faces are held by that limit (PLAN 47g-11); capillarity uses clean
- * water's σ under the film too, which lowers it by up to a third (47g-12).
+ * fastest faces are held by that limit (PLAN 47g-11).
  *
- *   - `layerCoef`, `layerCoarsen`: the solve's face conductances and open
- *     weights (+x, +y of each cell: M_x, M_y, w_x, w_y), on the plate's grid
- *     from H and on each coarser grid from the one above.
+ *   - `layerCoef`, `layerCoarsen`: the solve's face conductances and tension
+ *     shares (+x, +y of each cell: M_x, M_y, w_x, w_y, where w is the share of
+ *     clean water's surface tension left on the face after the film's Π and
+ *     `driveT`'s soap/ethanol pull, clamped to [0, 1]; PLAN 47g-12), on the
+ *     plate's grid from H and on each coarser grid from the one above.
  *   - `layerStart`: the solve's first guess (u = H, p from the last step or,
  *     cold, H − ℓ² ∇²H) and its right side, as (u, p, f, g).
  *   - `layerSmooth`, `layerRestrict`, `layerProlong`: the multigrid's sweep
@@ -114,6 +115,8 @@
  * converted back to N/m and added to the film's Π so a squirt of soap or
  * alcohol thins the shallow pool and pushes up a rim just as a pour film does.
  * A 1×1 blank texture contributes zero, leaving pour-film and RM-D runs unchanged.
+ * `layerCoef` reads it too (binding 5) so soap and ethanol lower the levelling
+ * solve's surface tension alongside the film's Π (PLAN 47g-12).
  * `pT` (binding 6) is the solve's (u, p, f, g); a 1×1 blank there means no
  * levelling this step.
  *
@@ -127,6 +130,7 @@
 import { HEAD, W } from './shared';
 import { FILM_FACE } from './wet';
 import { SOAP_DROP } from '../../fluid/soap';
+import { WATER_SIGMA } from '../../../lib/alcohol';
 
 /** Most of a cell's layer one face may pass in a sub-step: four faces at 0.24 leave it 4%. */
 export const LAYER_FACE_LIMIT = 0.24;
@@ -149,8 +153,14 @@ const LAYER_FILM_SHARE = 0.15;
 */
 const LAYER_OPEN = `
 @group(0) @binding(2) var hT: texture_2d<f32>;${FILM_FACE}
+@group(0) @binding(5) var driveT: texture_2d<f32>;
 fn hAt(q: vec2i, n: i32) -> f32 {
   return max(textureLoad(hT, clamp(q, vec2i(0), vec2i(n - 1)), 0).r, 0.0);
+}
+// Soap's and ethanol's pull at a cell, N/m (tensionDrive): 0 where neither is on.
+fn driveAt(q: vec2i, n: i32) -> f32 {
+  if (textureDimensions(driveT).x <= 1) { return 0.0; }
+  return wetAt(q) * max(textureLoad(driveT, clamp(q, vec2i(0), vec2i(n - 1)), 0).g, 0.0) * ${SOAP_DROP};
 }
 fn openFace(a: vec2i, b: vec2i, n: i32) -> bool {
   if (!insideDish(a, n) || !insideDish(b, n)) { return false; }
@@ -158,13 +168,7 @@ fn openFace(a: vec2i, b: vec2i, n: i32) -> bool {
 }`;
 
 const LAYER_FACE = `${LAYER_OPEN}
-@group(0) @binding(5) var driveT: texture_2d<f32>;
 @group(0) @binding(6) var pT: texture_2d<f32>;
-// Soap's and ethanol's pull at a cell, N/m (tensionDrive): 0 where neither is on.
-fn driveAt(q: vec2i, n: i32) -> f32 {
-  if (textureDimensions(driveT).x <= 1) { return 0.0; }
-  return wetAt(q) * max(textureLoad(driveT, clamp(q, vec2i(0), vec2i(n - 1)), 0).g, 0.0) * ${SOAP_DROP};
-}
 // The layer's pressure head P = H − ℓ²∇²H at the end of the step, from the solve.
 fn headAt(q: vec2i, n: i32) -> f32 {
   return textureLoad(pT, clamp(q, vec2i(0), vec2i(n - 1)), 0).g;
@@ -197,7 +201,7 @@ fn layerFace(a: vec2i, e: vec2i, n: i32) -> vec3f {
 /*
   The solve's two textures on one grid and the sums every one of its kernels
   needs at a cell: over the four faces, the conductances M and M·p of the
-  cell across, and ℓ² times the open weights w and w·u of the cell across.
+  cell across, and ℓ² times the face tension shares w and w·u of the cell across.
   A cell's +x and +y faces are its own; its −x and −y faces are its
   neighbours' +x and +y. Past the grid's edge there is no face (zero).
 */
@@ -225,25 +229,34 @@ fn onGrid(id: vec3u, n: i32) -> bool { return i32(id.x) < n && i32(id.y) < n; }`
 
 export const LAYER_KERNELS: Record<string, string> = {
   layerCoef: `${HEAD}${LAYER_OPEN}
-@group(0) @binding(5) var dst: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(6) var dst: texture_storage_2d<rgba32float, write>;
+// Share of clean water's surface tension left at a cell (PLAN 47g-12): clamped
+// at 0 so a strong film over soap cannot flip curvature into pushing crests up.
+fn tensionShareAt(q: vec2i, n: i32) -> f32 {
+  let pull = max(filmAt(q, n).x, 0.0) + driveAt(q, n);
+  return clamp((${WATER_SIGMA} - pull) / ${WATER_SIGMA}, 0.0, 1.0);
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy); let n = i32(S.n);
   let x = vec2i(1, 0); let y = vec2i(0, 1);
   var out = vec4f(0.0);
   let h = hAt(p, n);
+  let tw = tensionShareAt(p, n);
   if (p.x + 1 < n && openFace(p, p + x, n)) {
     let hf = 0.5 * (h + hAt(p + x, n));
-    out.x = A.a.y * hf * hf * hf; out.z = 1.0;
+    out.x = A.a.y * hf * hf * hf;
+    out.z = 0.5 * (tw + tensionShareAt(p + x, n));
   }
   if (p.y + 1 < n && openFace(p, p + y, n)) {
     let hf = 0.5 * (h + hAt(p + y, n));
-    out.y = A.a.y * hf * hf * hf; out.w = 1.0;
+    out.y = A.a.y * hf * hf * hf;
+    out.w = 0.5 * (tw + tensionShareAt(p + y, n));
   }
   textureStore(dst, p, select(vec4f(0.0), out, finite4(out)));
 }`,
 
-  // A coarse face is two fine faces side by side over twice the distance: half their summed flux for a cell of four, so a quarter of their mean conductance; the open weight is their mean (ℓ² carries its own quarter).
+  // A coarse face is two fine faces side by side over twice the distance: half their summed flux for a cell of four, so a quarter of their mean conductance; the tension share is their mean (ℓ² carries its own quarter).
   layerCoarsen: `${HEAD}
 @group(0) @binding(2) var fineT: texture_2d<f32>;
 @group(0) @binding(3) var dst: texture_storage_2d<rgba32float, write>;
@@ -318,8 +331,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let s0 = textureLoad(stT, p, 0);
   let c = cf(p, n); let cx = cf(p - vec2i(1, 0), n); let cy = cf(p - vec2i(0, 1), n);
   let e = textureLoad(coarseT, p / 2, 0);
-  // A cell with no open face is not in the system: it keeps u = H.
-  let open = c.z + cx.z + c.w + cy.w > 0.0;
+  // A cell with no open face is not in the system: it keeps u = H. Check M too,
+  // since a wet face whose tension fell to 0 still levels by gravity (PLAN 47g-12).
+  let open = c.x + cx.x + c.y + cy.y > 0.0 || c.z + cx.z + c.w + cy.w > 0.0;
   textureStore(dst, p, select(s0, s0 + vec4f(e.x, e.y, 0.0, 0.0), open));
 }`,
 
