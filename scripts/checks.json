@@ -10784,7 +10784,7 @@
     {
       "name": "The close-up's bubble is solid, and its thin dark line is there at any size of pixel",
       "shard": "lab53",
-      "run": "npm run bubblecamera -- --owed=solid,line",
+      "run": "npm run bubblecamera",
       "minutes": 1,
       "timeout": 10,
       "why": [

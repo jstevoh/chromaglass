@@ -197,11 +197,12 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       */
       let rho = airHalfGap(fuvAir);
       let tB = dropBand(rr, R, rho);
-      let curvedB = max((1.0 - dropFlat(R, rho)) * R, spx);
-      let softB = clamp(0.7 * spx / curvedB, 0.02, 0.3);
-      var wall = vec4f(1.0, 0.0, 0.0, 0.0);
-      if (dropCam > 0.001) { wall = airWallSeen(tB, softB, outward); }
-      let liqAt = centreB + outB * (holeB + max(rB + 2.0 * rho * wall.w - holeB, 0.0) * dropCam);
+      // Flat window strictly inside the meniscus and rim: all 8 radial taps in
+      // the closeup wall average see t = 0 (and turn = 0 here).
+      let flatAll = rB + 0.5 * spx < rimB && dropBand((rB + 0.5 * spx) / max(rimB, 1e-6), rimB, rho) <= 0.0;
+      var wallW = 0.0;
+      if (dropCam > 0.001 && !flatAll) { wallW = airWallAt(tB, outward).w; }
+      let liqAt = centreB + outB * (holeB + max(rB + 2.0 * rho * wallW - holeB, 0.0) * dropCam);
       // Carry milk's scatter from the rim into the bubble block (PLAN 38h-16q); reset after it.
       let scB = max(0.0, tex2(vel0, liqAt).a);
       milkScatter = scB;
@@ -553,43 +554,87 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         filled back in (38h-18e).
 
         Combined in linear light and encoded once (PLAN 38h-12, matching
-        ferroDrop.ts 29a-13): wall.x (transmittance including the second
-        wall and pad cone), wall.y (Fresnel reflection), and wall.z
-        (softbox reflection, radiance in the pad's units as glint.ts
-        already uses it) are linear factors. Multiplied straight into
-        display values, a 2% reflection of white came out 5 of 255 instead
-        of about 43 (2.2 curve); in linear light the dark band, the
-        contact reflection, and the softbox add as light. SOFTBOX_GAIN
-        stays 80 here until re-tuned against drops/references (not in
-        the repo). wallB blends the curved wall into the flat window in
-        linear light as well (exact at both ends). Under the camera's
-        dark field (47b-5) throughW and bouncedW are the wall's light past
-        the stop, linear factors too, so they multiply light as well.
+        ferroDrop.ts 29a-13): airWallAt's x (transmittance including the
+        second wall and pad cone), y (Fresnel reflection), and z (softbox
+        reflection, radiance in the pad's units as glint.ts already uses it)
+        are linear factors. Multiplied straight into display values, a 2%
+        reflection of white came out 5 of 255 instead of about 43 (2.2 curve);
+        in linear light the dark band, the contact reflection, and the softbox
+        add as light. SOFTBOX_GAIN stays 80 here until re-tuned against
+        drops/references (not in the repo). Under the camera's dark field
+        (47b-5) throughW and bouncedW are the wall's light past the stop,
+        linear factors too, so they multiply light as well.
+
+        Averaged over eight radial points across the pixel, in linear light,
+        with no texture read in the loop (PLAN 38h-18i): the same rule as the
+        projector's loop above. The dark line is ~0.2 mm wide, and the old
+        three-tap airWallSeen covered only 0.7 px capped at 0.3 of the meniscus,
+        so wider pixels stepped straight over it. wallB also faded the outer
+        softB (up to 30% of the radius, nearly the whole meniscus at wide zoom)
+        back into the bright flat window instead of letting the wall reach the
+        contact rim; removing it keeps the wall's real shape at every pixel
+        size. Pixels strictly inside the flat window or the outer 0.0625 px
+        sliver past the innermost tap evaluate once.
       */
-      var throughW = vec3f(wall.x);
-      var bouncedW = vec3f(wall.y);
-      if (dropCam > 0.001 && U.darkField > 0.001) {
-        let wallD = airWallDarkSeen(tB, softB, outward);
-        throughW = mix(throughW, wallD.through, U.darkField);
-        bouncedW = mix(bouncedW, wallD.bounced, U.darkField);
-      }
-      let wallB = 1.0 - smoothstep(1.0 - softB, 1.0, rr);
-      let throughCol = airColumn(c * wetTint, onGround(bgColor, liqUse, thrUse), liqUse.rgb * liqUse.a * 6.0, liqUse.a * 6.0, tB, R, rho) * fm;
-      let bounceCol = camBounce(groundOf(bgColor), rimCol * backFilt, rimS, rimA, tB, R, rho);
-      lampBg = lampFront;
-      let sbLin = vec3f(wall.z * softboxRadiance());
-      let wallBase = lightOf(throughCol) * throughW + lightOf(bounceCol) * bouncedW;
-      let wallCol = displayOf(select(wallBase + sbLin, wallBase, SPEC_OUT > 0.5));
-      c = mixLight(throughCol, wallCol, wallB);
       let inside = smoothstep(0.0, 0.2, h);
-      // The camera's bubble as it was (38h-7); under Dark Field on the lamp ground,
-      // drawn whole as the projector's is so zooming across dropCam does not dim the ring (47b-5).
-      let camMix = mix(opac * U.bubbleStrength * mix(0.7, 1.0, filmT), opac, U.darkField * U.lampGround);
-      let camOut = mix(outColor, c, camMix);
+      // A pocket of air is there or it is not, in the closeup as on the
+      // projector (PLAN 38h-18h): the Bubbles dial sets how many and how
+      // large, never how solid, on every ground and in clear liquid alike.
+      let camMix = opac;
+      var camOut = outColor;
+      var sbLin = vec3f(0.0);
+      if (dropCam > 0.001 && camMix > 0.0) {
+        let baseC = c * wetTint;
+        let liqOnG = onGround(bgColor, liqUse, thrUse);
+        let liqRgb = liqUse.rgb * liqUse.a * 6.0;
+        let liqA = liqUse.a * 6.0;
+        let bncG = groundOf(bgColor);
+        let bncRim = rimCol * backFilt;
+        let sbRad = softboxRadiance();
+        let hasDark = U.darkField > 0.001;
+        // Flat window takes one tap at t = 0; the outer 0.0625 px sliver where
+        // all 8 taps fall past rimB takes one tap at the contact wall (t = 1).
+        let oneOnly = flatAll || rB - 0.4375 * spx >= rimB;
+        let camTaps = select(8, 1, oneOnly);
+        var camSum = vec3f(0.0);
+        var sbSum = 0.0;
+        var inN = 0;
+        for (var k = 0; k < camTaps; k++) {
+          let rk = select(max(rB + (f32(k) - 3.5) * 0.125 * spx, 0.0), min(rB, rimB), oneOnly);
+          if (!oneOnly && rk >= rimB) { continue; }
+          let tk = dropBand(rk / max(rimB, 1e-6), rimB, rho);
+          let wk = airWallAt(tk, outward);
+          var throughW = vec3f(wk.x);
+          var bouncedW = vec3f(wk.y);
+          if (hasDark) {
+            let wallD = airWallDarkAt(tk, outward);
+            throughW = mix(throughW, wallD.through, U.darkField);
+            bouncedW = mix(bouncedW, wallD.bounced, U.darkField);
+          }
+          let throughCol = airColumn(baseC, liqOnG, liqRgb, liqA, tk, R, rho) * fm;
+          let bounceCol = camBounce(bncG, bncRim, rimS, rimA, tk, R, rho);
+          let sbK = wk.z * sbRad;
+          let wallBase = lightOf(throughCol) * throughW + lightOf(bounceCol) * bouncedW;
+          camSum += select(wallBase + vec3f(sbK), wallBase, SPEC_OUT > 0.5);
+          sbSum += sbK;
+          inN += 1;
+        }
+        let invN = 1.0 / f32(inN);
+        sbLin = vec3f(sbSum * invN);
+        // Inside the rim layer0 already thinned outColor through bubbleColumn,
+        // so the (1 - camMix) share of a rim-straddling pixel outside a listed
+        // bubble takes the surrounding liquid instead of that cleared hole.
+        var outsideCol = outColor;
+        if (bub.rim > 0.0 && rB < rimB && camMix < 1.0) {
+          outsideCol = onWall(onGround(bgColor, liqB, liqThrough)) * hotSpot;
+        }
+        camOut = mixLight(outsideCol, displayOf(camSum * invN), camMix);
+      }
+      lampBg = lampFront;
       outColor = select(mix(cp, camOut, dropCam), camOut, dropCam >= 0.999);
       if (SPEC_OUT > 0.5) {
         let bubZ = 0.5 + 0.5 * min(R, rho) * sqrt(max(0.0, 1.0 - tB * tB)) / max(rho, 1e-6);
-        specAdd(sbLin * wallB * camMix * dropCam, bubZ);
+        specAdd(sbLin * camMix * dropCam, bubZ);
       }
       /*
         The camera pass (wgsl/camera.ts) bends the screen along this normal,
