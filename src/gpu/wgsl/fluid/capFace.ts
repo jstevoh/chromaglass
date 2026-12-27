@@ -263,6 +263,20 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   slowed where VOTE_SLOW of the weight round it is thin and VOTE_THREAD of
   it is a thread's own: pinch's thread with its beads is, and is slowed all
   along. A tip, a dip or a small drop beside a body goes with the body.
+  VOTE_THREAD was a fifth until PLAN 38h-16cy: a wall of oil left standing
+  between a small hole and its drop's edge is narrower than the gap where
+  the glass is deep, and reads as a thread, rightly. Once such walls came to
+  a fifth of the edge about them, that patch of a fat drop's edge was slowed
+  with them. A thread's pull at 1024² is some 180 times weaker than a
+  body's (it is the same few cells³ a step on every grid, a body's goes as
+  the grid cubed), so the drop's edge tore where the two laws met, the torn
+  bits read as more thread, and in the middle of the default dish, 15 cells
+  deep there, the plate ran away to noise from the sixth step. A thread is
+  slowed for being all there is, so it now asks for nearly all: with the
+  thread's share at the thin share's own 0.85 the same plate has 0.1 to 0.3%
+  of its edge slowed and no step past the carry in 56 (from step 7 without).
+  Measuring a deep gap's threads further out (THREAD_REACH) was tried
+  first and made it worse: it finds more such walls.
   Without the second share Classic's small drops, thin by their own read
   and with no thread near, were voted slow in patches. Each cell keeps its
   own read in its kind beside the law it was laid by, so the next vote
@@ -562,8 +576,8 @@ export const VOTE_REACH = 1 / 32;
 const VOTE_CELLS = `max(2, i32(round(S.n * ${VOTE_REACH.toFixed(6)})))`;
 /** The share of the edges' weight round a cell, of cells whose own read is thin, past which its law is slowed. */
 export const VOTE_SLOW = 0.85;
-/** The least share of it that must be a thread's own (oil narrower than the gap, or its beads) for that law to be slowed at all. */
-export const VOTE_THREAD = 0.2;
+/** The least share of it that must be a thread's own (oil narrower than the gap, or its beads) for that law to be slowed at all: nearly all (the vote's account, 38h-16cy). */
+export const VOTE_THREAD = 0.85;
 /** The least S at sixty's step (cells³, A.b.z) the vote runs at: under it each cell's own read decides (the vote's account). */
 export const VOTE_S_LEAST = 8;
 // A cell whose pull the faces lay (capCurve's kinds over 0.7).
