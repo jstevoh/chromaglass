@@ -3847,6 +3847,32 @@
       ]
     },
     {
+      "name": "A film on the pool slows its levelling to the lowered tension's rate",
+      "shard": "lab14",
+      "run": "npm run filmlevel -- --owed=film,soap",
+      "timeout": 8,
+      "why": [
+        "PLAN 47g-12: surface tension helps flatten a shallow pool, and soap or a spread film lowers it, but",
+        "the pool levels at clean water's rate everywhere. Ripples half under a film and half on clean water,",
+        "each half against the rate worked out from its own tension and the liquid's weight. Owed until the",
+        "levelling reads the tension left at each place. Held today: the clean half, and a long ripple under",
+        "the film, which weight flattens and tension hardly touches, so slowing everything would not pass."
+      ]
+    },
+    {
+      "name": "A pour on a shallow pool adds its own liquid and stands on it",
+      "shard": "lab17",
+      "run": "npm run pourheap -- --owed=volume,heap",
+      "timeout": 8,
+      "why": [
+        "PLAN 47g-17: with Pool Depth up, a pour of milk or glycerine lays its film and its colour and no",
+        "liquid, so the pool is as deep after it as before. The volume poured against the pool's gain, and a",
+        "deep drop still standing two seconds on with the film thinned ahead of it. Owed until a pour brings",
+        "its volume. Held today: Pool Depth 0 makes no pool, and the same drop laid by hand makes the shape",
+        "only when the film reaches past the drop's edge."
+      ]
+    },
+    {
       "name": "The look kept, against the pull request's base",
       "shard": "lab5",
       "home": "pull request",

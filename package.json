@@ -721,6 +721,8 @@
     "dropsalive": "PW_WEBGPU=1 node scripts/dropsalive.mjs",
     "onelens": "node scripts/onelens.mjs",
     "closeupdetail": "PW_WEBGPU=1 node scripts/closeupdetail.mjs",
+    "filmlevel": "PW_WEBGPU=1 node scripts/filmlevel.mjs",
+    "pourheap": "PW_WEBGPU=1 node scripts/pourheap.mjs",
     "marangonidrop": "PW_WEBGPU=1 node scripts/marangonidrop.mjs",
     "stepcuts": "PW_WEBGPU=1 node scripts/stepcuts.mjs",
     "inktitle": "PW_WEBGPU=1 node scripts/inktitle.mjs",
