@@ -35,16 +35,22 @@ worst difference `3.3e-16`, every drum on the same measure (42, 42, 44, 0, 0,
      restored when listening ends for any reason or when leaving `/?tvear=1`.
 2. **Real iPhone proofs:**
    - Listening with the screen locked on a physical iPhone (5 minutes, >= 95 in
-     100 measures received, Stop within 1 s with microphone indicator off,
-     `replaced`, 15 s silence, call/other-app interruption reported on return
-     without taking the session back without a tap).
+     100 measures received from the real `AVAudioEngine` hardware tap — the
+     simulator probe kept the link, session and `still` heartbeat alive for
+     301.68 s in `.background` and passed Stop/replaced/15 s silence and
+     `isIdleTimerDisabled` restoration, but iOS coalesced its timer-based made
+     signal feeder to ~3.3 ticks/s and `simctl` cannot lock the screen).
    - **Music playing from the same iPhone:** the audio session category is
      `.record`, which does not mix with other audio, so starting to listen will
      most likely pause music playing from that same phone (e.g. a phone also
      feeding a speaker). Not tried yet; if it does pause playback, a mixing
      category is the thing to try.
    - Screen keep-awake (`isIdleTimerDisabled`) is cleared only while native
-     listening runs and restored afterwards to whatever `ShowShell` had set.
+     listening runs and restored afterwards to whatever `ShowShell` had set
+     (verified on the simulator probe; confirm on a real iPhone alongside
+     `ShowShell`).
+   - Call/other-app interruption reported on return without taking the session
+     back without a tap.
 3. **Battery for 1 hour of screen-off listening on real phones:**
    Measure battery percentage drain over 60 minutes of screen-off listening on
    a physical iPhone and a physical Android phone.
