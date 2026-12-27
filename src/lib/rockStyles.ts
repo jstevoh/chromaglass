@@ -68,8 +68,25 @@ export const ROCK_STYLE_OPTIONS: [RockStyle, string, undefined, string][] = [
   BUILD: from BUILD_FROM as one is heard to BUILD_TO at its top. It starts
   below the steady rock and not at it: a build is heard as a build only if the
   hand first holds back, and it is the climb that is felt, not the height.
-  The tension it follows is about 0.5 when a build is first recognised (it is
-  recognised by having climbed), so the climb is read from there.
+
+  What it climbs on is the build's length and not only its loudness.
+  `SongShape`'s tension is how many decibels the top end has risen, of twenty,
+  and a made riser starts at 0.5 when it is recognised and reaches 1. Real
+  records do not. Read off six produced tracks through the same ear, builds that
+  ran into a drop were recognised at 0.2 to 0.6 and ended at 0.23, 0.32, 0.71
+  and 0.90, so a hand that wound up by tension alone fell to half its lean on
+  two of the four and stayed there. They did agree on how long is left: 2.3 to
+  6.7 seconds from being heard as a build to the drop. So each beat of a build
+  winds the hand on, all the way in WIND_BEATS (three bars), which is what a
+  person does who knows a drop is coming and not how loud it will be; and a
+  riser that climbs faster than that takes the hand with it.
+
+  It goes by the square of the beats, slow and then fast. By the beats alone
+  the first whole bar of a made build was already at 1.19 and 1.23 of a drawn
+  lean where the verse is 1.41, so the holding back above was gone before it
+  was seen; squared it is 1.05 on both, and the top is where it was. The
+  loudness counts from what it was when the build was heard, so one that is
+  recognised already loud starts from the same half as every other.
 
   DROP: one throw, a third again the steady lean. At the default Plate Rock
   that is 11 degrees for a beat, where the steady rock is 8.
@@ -81,13 +98,14 @@ export const SIZE_BUILD_TO = 1.1;
 export const SIZE_DROP = 1.35;
 const QUIET_AT = 0.25, FULL_AT = 0.6;
 const TENSION_FROM = 0.5;
+const WIND_BEATS = 12;
 
 const clamp01 = (x: number): number => (x > 0 ? (x < 1 ? x : 1) : 0);
 
-/** How far the hand leans in this passage, × a steady one's lean. `tension` is the most this build has reached. */
-export function rockSize(section: SongShapeState['section'], intensity: number, tension: number): number {
+/** How far the hand leans in this passage, × a steady one's lean. `wound` is how far up its build has wound the hand, 0 to 1. */
+export function rockSize(section: SongShapeState['section'], intensity: number, wound: number): number {
   if (section === 'breakdown') return SIZE_BREAKDOWN;
-  if (section === 'build') return SIZE_BUILD_FROM + (SIZE_BUILD_TO - SIZE_BUILD_FROM) * clamp01((tension - TENSION_FROM) / (1 - TENSION_FROM));
+  if (section === 'build') return SIZE_BUILD_FROM + (SIZE_BUILD_TO - SIZE_BUILD_FROM) * clamp01(wound);
   const u = clamp01((intensity - QUIET_AT) / (FULL_AT - QUIET_AT));
   return SIZE_QUIET + (1 - SIZE_QUIET) * u * u * (3 - 2 * u);
 }
@@ -118,10 +136,17 @@ export type RockCue = 'none' | 'throw' | 'carry';
 export function hearSong(rock: RockHand, shape: Readonly<SongShapeState>, bar: Readonly<BarNow>, style: RockStyle): RockCue {
   rock.style = style;
   const building = shape.section === 'build';
-  // The most a build has climbed: its measure wavers by a tenth from bar to bar, and a hand winding up does not wind down.
-  rock.tension = building ? Math.max(rock.tension ?? 0, shape.tension) : 0;
+  // By the beats since the build was heard or by how loud it has got, whichever is further on. The most it has reached:
+  // the tension wavers by a tenth from bar to bar, and a hand winding up does not wind down.
+  if (!building) { rock.wound = 0; rock.buildAt = undefined; }
+  else {
+    if (rock.buildAt === undefined) { rock.buildAt = shape.time; rock.buildFrom = shape.tension; }
+    const beats = (shape.time - rock.buildAt) / (bar.period > 0 ? bar.period : BEAT_GUESS);
+    const by = clamp01(beats / WIND_BEATS), from = Math.max(TENSION_FROM, rock.buildFrom ?? 0);
+    rock.wound = Math.max(rock.wound ?? 0, by * by, from < 1 ? clamp01((shape.tension - from) / (1 - from)) : 0);
+  }
   rock.tight = building;
-  rock.size = rockSize(shape.section, shape.intensity, rock.tension);
+  rock.size = rockSize(shape.section, shape.intensity, rock.wound);
 
   // Where the grid's beat is now: nought on the beat, to one. Unknown (−1) before there is a tempo.
   const known = bar.period > 0 && bar.beatAt !== null;

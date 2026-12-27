@@ -621,6 +621,30 @@ for (const [name, run] of songs) {
   check('a drop thrown at Plate Rock 3 under accent 1.5 stays a real tilt (|sin| < 1)', h.thrown === true && most < 1 && most > 0.9, `sin ${most.toFixed(3)}`);
 }
 /*
+  A build on a real record. The made songs' riser climbs 24 dB, which the ear
+  hears as tension 0.5 to 1; read off a produced track (its first build, 5.7 s
+  long), the tension the ear gave each second was this, and a hand that wound up
+  by tension alone sat at half its lean until the drop.
+*/
+for (const [what, tension, seconds] of [
+  ['a real build whose top end climbs only a little', [0.20, 0.22, 0.22, 0.27, 0.29, 0.32], 5.7],
+  ['a long one that wavers', [0.52, 0.46, 0.54, 0.51, 0.59, 0.55, 0.48, 0.57, 0.58, 0.63, 0.59, 0.55, 0.58, 0.62, 0.66, 0.65, 0.70, 0.66, 0.53, 0.62, 0.62], 21],
+]) {
+  const h = restingHand(), P = 60 / 128, sizes = [];
+  const now = { section: 'steady', intensity: 0.9, action: 0, tension: 0, lastDrop: null, time: 0 };
+  hearRock(h, { ...now, time: 10 - DT }, { period: P, beatAt: 10 - DT, place: null, half: null }, 'rock');
+  for (let k = 0; k < seconds * 60; k++) {
+    const t = 10 + k * DT;
+    hearRock(h, { ...now, section: 'build', time: t, tension: tension[Math.min(tension.length - 1, Math.floor(k / 60))] }, { period: P, beatAt: 10 + P * Math.floor((t - 10) / P + 1e-9), place: null, half: null }, 'rock');
+    if (k % 60 === 0) sizes.push(h.size);
+  }
+  sizes.push(h.size);
+  const topAt = sizes.findIndex((v) => v >= SIZE_BUILD_TO - 1e-9);
+  check(`${what} still winds the hand up: from half the lean, higher every second, to the top or its drop`,
+    sizes[0] < 0.6 && sizes.every((v, i) => i === 0 || v > sizes[i - 1] || v >= SIZE_BUILD_TO - 1e-9) && sizes.at(-1) > 0.95 && (topAt < 0 || topAt >= 4),
+    sizes.slice(0, 8).map((v) => v.toFixed(2)).join(' '));
+}
+/*
   When the throw comes. Both made songs' drops happen to be heard a quarter of
   the way into a beat, where the hand throws at once, so the wait is asked for
   here by hand: heard 0.6 into a beat it throws on the next beat and not before,

@@ -64,7 +64,7 @@ export type RockHand = {
    * climbed, the last drop and whether its throw is owed. Absent until the
    * song is heard, and the hand is then the bar's alone.
    */
-  style?: RockStyle; size?: number; tight?: boolean; tension?: number; dropAt?: number | null; dropDue?: boolean;
+  style?: RockStyle; size?: number; tight?: boolean; wound?: number; buildAt?: number; buildFrom?: number; dropAt?: number | null; dropDue?: boolean;
   /** The grid as last heard: how far into the beat (0 to 1, −1 unknown), its period, and how far round how many beats of the bar. */
   into?: number; period?: number; barAt?: number; barBeats?: number;
   /** A sway's or a swirl's lean: its angle, its height now and the lag behind it, and which of the two it is while it is let down. */

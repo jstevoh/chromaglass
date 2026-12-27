@@ -16,7 +16,13 @@ move, and because a cord could only make the same rock bigger. On two made club 
 | the quiet first bars | 1.26 | 0.45 |
 | the breakdown | 1.39 | 0.21 |
 | beats of the build's last half the hand swings straight across | half | all |
+| the build, its whole bars one after another | 1.43 1.41 | 1.05 1.39 |
 | the drop's tip | as any beat | 1.96, then level |
+
+A build winds the hand up by its beats as well as by how loud it gets. The first version went by loudness
+alone, which suits a made riser. On six real tracks the builds that ran into a drop only reached 0.23, 0.32,
+0.71 and 0.90 of it, so on the quiet two the hand fell to half its lean and stayed there. It now winds all the
+way in twelve beats, slow and then fast: 0.50 to 1.10 on the 0.32 one.
 
 Rock Style is new, on the desk, the remote and the phone: Rock as it was, Sway for one slow lean a bar, Swirl
 for the lean run round the rim once a bar. Nine looks have a style that suits what is in the dish
@@ -38,6 +44,8 @@ Drop. SLOSHLOOKS
 - **57-30d** (S, new, a judgement): the first beat after a quiet opening is heard as a drop, and so is the kick
   coming back after a breakdown, so each gets the one tip. Kept, because the beat does land there; say so if it
   reads as one tip too many.
+- **57-30e** (M, new): on three of those six tracks the ear named no build and no drop in the first 200 s, so the
+  rock stays steady all through them. Read what they do have before changing `SongShape`.
 - **57-32** (M, new, after 57-31): the rock and the air together. `rock.size` and `rock.tight` are what the air
   can read.
 
