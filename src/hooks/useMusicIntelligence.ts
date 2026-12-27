@@ -23,6 +23,7 @@ import type { AutomationLane } from '../lib/automationLanes';
 import { songStartMs, finishTake, takeSong, replayPosition, dueGestures, type TakeSong } from '../lib/performanceTake';
 import { ListenRecorder, generateSongMap, sectionAt } from '../lib/songMap';
 import { songSecAt } from '../lib/songMapLead';
+import { songHearing } from '../lib/songSilence';
 import { SongPosition, nudgeFor, type NudgeKind } from '../lib/songScore';
 import { FollowedPlace, readSection } from '../lib/followedPlace';
 import { buildLyrics, LyricsResult, lineAt, sectionSentiment } from '../lib/lyrics';
@@ -37,7 +38,6 @@ import {
 } from '../lib/musicDb';
 import { sameSong, songRefFromTrack, type SongRef } from '../lib/songRef';
 
-const SILENCE_END_MS = 5_000;   // this long below the silence floor ⇒ listen ended
 const SILENCE_VOLUME = 2.5;
 const MIN_LISTEN_MS = 60_000;   // shorter listens don't count toward evolution
 
@@ -165,6 +165,10 @@ export function useMusicIntelligence(
   const musicRef = useRef(music);
   const lastLoudMsRef = useRef(performance.now());
   const listenStartMsRef = useRef(0);
+  // Named, and not a sound since (lib/songSilence.ts): what has gone by is no listen yet.
+  const unheardRef = useRef(false);
+  // The song whose listen has been finished, or is being.
+  const finalizedRef = useRef<TrackIdentity | null>(null);
   // When the first listen's recorder really started: after the awaits in adoptTrack, so a little after listenStartMsRef.
   const recordStartMsRef = useRef<number | null>(null);
   const lastPosRef = useRef(0);
@@ -195,23 +199,18 @@ export function useMusicIntelligence(
   //
   // Keyed on the identification's own numbers, not the track object, which
   // is replaced for other reasons (a title filled in): a resync to the clock
-  // for nothing would undo what the follower had heard since. A new
-  // identification of the same song (a local match every twelve seconds, the
-  // service every thirty-five) is news, though: its offset is where the
-  // recording is, and a recording played back is where its fingerprint says.
-  // While the follower is sure it is not moved by it (a band live is not the
-  // recording, and its offset is the record's, not the band's); unsure, it
-  // is the best place there is.
+  // for nothing would undo what the follower had heard since. A song named
+  // again, or begun at its first sound, is a new place even while the
+  // follower is sure. It used to be kept then, for the automatic song ID that
+  // named the same song again every few seconds and is gone (2026-11-27);
+  // what was left of it was a song named again in its middle reading its old
+  // place for a moment and then its start, and its show, begun again
+  // meanwhile, ran every cue before the old place at once (54r-6k).
   const trackIsrc = track?.isrc ?? null, identifiedAtMs = track?.identifiedAtMs ?? null, offsetSec = track?.offsetSec ?? 0;
   useEffect(() => {
     if (trackIsrc === null || identifiedAtMs === null) { placeRef.current = null; setFollow(null); return; }
-    let held = placeRef.current;
-    if (!held || held.map !== songMap || held.isrc !== trackIsrc) {
-      held = placeRef.current = { place: new FollowedPlace(songMap), map: songMap, isrc: trackIsrc };
-    } else if (held.place.at(performance.now() / 1000).sure) return;
-    // The score's nudge (PLAN.md 28h) is part of where the song is found: a
-    // new identification while the follower is unsure keeps it, as the clock
-    // did, rather than putting the song back where the fingerprint says.
+    const held = placeRef.current = { place: new FollowedPlace(songMap), map: songMap, isrc: trackIsrc };
+    // The score's nudge (PLAN.md 28h) is part of where the song is found: a map that arrives after its song keeps it.
     held.place.resync(offsetSec + posClockRef.current.nudge, identifiedAtMs / 1000, performance.now() / 1000);
   }, [trackIsrc, identifiedAtMs, offsetSec, songMap]);
   // Under ?debug, which map the place reads and whether it is hearing, for
@@ -220,7 +219,7 @@ export function useMusicIntelligence(
     if (!new URLSearchParams(window.location.search).has('debug')) return;
     (window as unknown as { __followed?: () => unknown }).__followed = () => {
       const held = placeRef.current;
-      return held ? { isrc: held.isrc, map: held.map?.isrc ?? null, harmony: held.place.following, hops: held.place.hops } : null;
+      return held ? { isrc: held.isrc, map: held.map?.isrc ?? null, harmony: held.place.following, hops: held.place.hops, at: held.place.at(performance.now() / 1000).positionSec } : null;
     };
   }, []);
   useEffect(() => {
@@ -241,6 +240,7 @@ export function useMusicIntelligence(
 
   // ── Adopt a newly identified track ──────────────────────────────────
   const adoptTrack = useCallback(async (identity: TrackIdentity, streamForRecording: MediaStream | null) => {
+    trackRef.current = identity;   // now, not at the next render: a listen still being finished asks whose turn it is
     setTrack(identity);
     setReplayListenNumber(null);
     posClockRef.current.forget();
@@ -250,6 +250,7 @@ export function useMusicIntelligence(
     firedTriggerIdxRef.current = new Set();
     firedGestureIdxRef.current = new Set();
     listenStartMsRef.current = performance.now();
+    unheardRef.current = false;
 
     let state = await getTrackState(identity.isrc);
     if (!state) state = newTrackState(identity.isrc, identity.title, identity.artist);
@@ -292,13 +293,20 @@ export function useMusicIntelligence(
   const finalizeListen = useCallback(async (reason: 'silence' | 'trackChange' | 'manual', trimToSec?: number) => {
     const currentTrack = trackRef.current;
     const listenMs = performance.now() - listenStartMsRef.current;
+    // A name taken back before the band began: a map of the silence would be this song's for good, and a listen
+    // nobody heard would be counted.
+    const listened = !unheardRef.current && listenMs > MIN_LISTEN_MS && finalizedRef.current !== currentTrack;
+    // The next song can be named while this one's map is still being made, a few seconds after its last note. So a
+    // listen is finished once, on its own song's record, and does not take the next song away when it is done.
+    const listenedTo = trackStateRef.current;
+    finalizedRef.current = currentTrack;
     const recording = await recorderRef.current.stop();
     setRecordingActive(false);
 
     if (!currentTrack) return;
 
     // Generate + cache the song map from the first-listen recording
-    if (recording && !songMapRef.current && listenMs > MIN_LISTEN_MS) {
+    if (recording && !songMapRef.current && listened) {
       setAnalyzing(true);
       // The recording began seconds into the song (PLAN 28h-9): its first
       // sample is the song second the clock read then, by the newest anchor
@@ -320,21 +328,48 @@ export function useMusicIntelligence(
     }
 
     // Count the listen + evolve parameters
-    if (listenMs > MIN_LISTEN_MS && trackStateRef.current) {
+    if (listened && listenedTo) {
       const snapshot = paramsRef.current ? paramsToSnapshot(paramsRef.current) : {};
-      const evolved = evolveAfterListen(trackStateRef.current, snapshot, musicRef.current.evolutionSpeed);
+      const evolved = evolveAfterListen(listenedTo, snapshot, musicRef.current.evolutionSpeed);
       await putTrackState(evolved);
       if (trackRef.current?.isrc === currentTrack.isrc) setTrackState(evolved);
       refreshTracks();
     }
 
-    if (reason !== 'trackChange') {
+    if (reason !== 'trackChange' && trackRef.current === currentTrack) {
       setTrack(null); setSongMap(null); setLyrics(null);
       setPositionSec(0);
       posClockRef.current.forget();
       setNudgeSec(0);
     }
   }, [refreshTracks]);
+
+  const replaySongStarts = useRef<(isrc: string) => void>(() => {});
+  /**
+   * The first sound after a song was named into a silence: the song is at its beginning now, with everything
+   * the wait ran past still to come, and its first listen is recorded from here.
+   */
+  const songStarts = useCallback((named: TrackIdentity, now: number) => {
+    const song = { ...named, offsetSec: 0, identifiedAtMs: now };
+    trackRef.current = song;
+    setTrack(song);
+    posClockRef.current.forget();
+    setNudgeSec(0);
+    setPositionSec(0);
+    lastPosRef.current = 0;
+    firedTriggerIdxRef.current = new Set();
+    firedGestureIdxRef.current = new Set();
+    listenStartMsRef.current = now;
+    replaySongStarts.current(song.isrc);
+    if (!stream || !recorderRef.current.isRecording) return;
+    // Stopped and waited for, not discarded: a recorder let go hands over its last chunk late, into the next one's.
+    void recorderRef.current.stop().then(() => {
+      if (trackRef.current !== song) return;
+      const ok = recorderRef.current.start(stream);
+      recordStartMsRef.current = ok ? performance.now() : null;
+      setRecordingActive(ok);
+    });
+  }, [stream]);
 
   // ── Position + trigger loop, and the end of a listen ─────────────────
   useEffect(() => {
@@ -350,8 +385,11 @@ export function useMusicIntelligence(
       const currentTrack = trackRef.current;
 
       // Silence tracking
-      if (audio && audio.volume > SILENCE_VOLUME) lastLoudMsRef.current = now;
-      const silentFor = now - lastLoudMsRef.current;
+      const loud = !!audio && audio.volume > SILENCE_VOLUME;
+      const hearing = songHearing(loud, now, listenStartMsRef.current, lastLoudMsRef.current);
+      if (loud) lastLoudMsRef.current = now;
+      unheardRef.current = !!currentTrack && hearing === 'waiting';
+      if (currentTrack && hearing === 'starts') { songStarts(currentTrack, now); return; }
 
       // Position clock
       if (currentTrack?.identifiedAtMs != null) {
@@ -400,7 +438,7 @@ export function useMusicIntelligence(
 
       // End of listen on sustained silence — trim the recording back to when
       // the sound actually stopped
-      if (currentTrack && silentFor > SILENCE_END_MS && !busyRef.current) {
+      if (currentTrack && hearing === 'over' && !busyRef.current) {
         busyRef.current = true;
         const playedSec = Math.max(0, (lastLoudMsRef.current - listenStartMsRef.current) / 1000);
         // In a `finally`: one throw here used to leave the flag up for the
@@ -425,7 +463,7 @@ export function useMusicIntelligence(
     }, 500);
 
     return () => window.clearInterval(tick);
-  }, [music.enabled, stream, finalizeListen]);
+  }, [music.enabled, stream, finalizeListen, songStarts]);
 
   // ── Derived: section, line, sentiment ───────────────────────────────
   const section = useMemo(() => readSection(songMap?.sections, { positionSec, sure: follow?.sure ?? false, confidence: follow?.confidence ?? null }), [songMap, positionSec, follow]);
@@ -628,6 +666,11 @@ export function useMusicIntelligence(
     perfReplayRef.current = { perf, startMs: now, last, fired: new Set(), end: Math.max(0, ...perf.gestures.map(g => g.t)) };
     setReplayingPerformance(perf);
   }, [savedPerformances]);
+  // A take played with the song begins again with it. One shorter than the wait is over by then, and stays over.
+  replaySongStarts.current = (isrc) => {
+    const r = perfReplayRef.current;
+    if (r && r.perf.clock === 'song' && r.perf.isrc === isrc) { r.last = -0.001; r.fired = new Set(); }
+  };
   const stopPerformanceReplay = useCallback(() => { perfReplayRef.current = null; setReplayingPerformance(null); }, []);
   useEffect(() => {
     if (!replayingPerformance) return;
