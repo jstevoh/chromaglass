@@ -70,9 +70,13 @@ pass that lands the light costs 0.09 ms more. Oil & Water does not visibly chang
   landing now carries it, and with it go the 2 to 3% of a ball's bulb light that really is mirrored (`mirrorPass` in
   `src/gpu/wgsl/bubbleOptics.ts`).
 
-- **38h-16dk** (S, open): `npm run bubbleround`'s bead control reads 30 and asks for more than 30 since Classic's Oil Beads went from
-  0.08 to 0.07 (#2526; it draws with both bubble dials at 0, where this change moves no byte). It should name the beads it lays,
-  as the bubble checks name their dials, and not take the look's.
+- **38h-16dk** (S, shipped by #2546): `npm run bubbleround`'s bead control read 30 and asks for more than 30 once Classic's Oil Beads
+  went from 0.08 to 0.07 (#2526). It now states the 0.08 it was set on.
+- **38h-16dl** (S, check): `npm run bubblenotch` has two red lines, and had them before this change (built at b6d9f8d: the rim's
+  darkest, facing away, 57 where it may be 40; here 47). It draws Classic without naming Bubble Glow and Bubble Tint, so it took the
+  0.5 and 0.7 that #2419 made the default; with both named at 0 the same rim reads 7. The nine checks that state both dials don't
+  include this one. Its other red line, the spikes its control should draw (0, more than 4 wanted), was not read with the dials at 0.
+  No bar was changed.
 
 ## Notes
 - **38h-16at**: half done. The bent light takes the dye just round the bubble's rim and not the pixel's own; the slant through

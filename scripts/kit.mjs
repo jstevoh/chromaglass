@@ -173,6 +173,31 @@ await filesGroup('page', 'the page to build from', ['kit/paste.md'], () => {
   const said = (k) => { const s = app.PIN_RANGE.get(k); return page.split('\n').some((l) => l.includes(`\`${k}\``) && l.includes(s.label) && [s.min, s.max].every((v) => new RegExp(`(^|[^\\d.])${String(v).replace('-', '[-−]').replace('.', '\\.')}([^\\d.]|\\.?$|\\.\\s)`).test(l))); };
   const silent = dialKeys.filter((k) => !said(k));
   rows.push(['it has a line for every dial, with its name on the desk and its range', !silent.length, `${dialKeys.length - silent.length} of ${dialKeys.length}${silent.length ? `; no line for ${silent.slice(0, 4).join(', ')}` : ''}`]);
+  // The line above asks only for a name and a range, so a page left behind by a
+  // changed default passed it: Oil Beads written as 0.99 degrees (the app says
+  // 0.07, no unit) and every line here was still ok (61a-9b). It had happened to
+  // `kit/dials.json` a day earlier, when a default moved and nobody ran a build.
+  // The table's own columns are read by their headings, so a column that moves is
+  // followed and one that goes missing is a failure, not a pass.
+  const cells = (l) => l.trim().split('|').slice(1, -1).map((c) => c.trim());
+  const table = page.split('\n').filter((l) => l.trim().startsWith('|')).map(cells);
+  const head = table.find((c) => c.includes('Default') && c.includes('Unit')) ?? [];
+  const at = [head.indexOf('Default'), head.indexOf('Unit')];
+  const filed = JSON.parse(readFileSync('kit/dials.json', 'utf8'));
+  const stale = dialKeys.filter((k) => {
+    const row = table.find((c) => c[0] === `\`${k}\``);
+    const { step } = app.PIN_RANGE.get(k);
+    const unit = `${filed[k]?.unit}${step === undefined ? '' : ` (step ${step})`}`;
+    return !row || at[0] < 0 || row[at[0]] !== String(app.DEFAULT_SETTINGS[k]) || row[at[1]] !== unit;
+  });
+  rows.push(["each default is the app's, and each unit and step the file of dials'", !stale.length, `${dialKeys.length - stale.length} of ${dialKeys.length}${stale.length ? `; not so for ${stale.slice(0, 4).join(', ')}` : ''}`]);
+  // The page is read away from this repository, so a link to a file beside
+  // `docs/link.md` leads nowhere (it had one, to osc.md). A link may go to the
+  // web, to a heading on the page itself, or to a file the kit carries.
+  const heads = new Set([...page.matchAll(/^#+ (.+)$/gm)].map((m) => m[1].toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replace(/ /g, '-')));
+  const links = [...page.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1]);
+  const lost = links.filter((l) => !(/^https:\/\//.test(l) || (l.startsWith('#') ? heads.has(l.slice(1)) : existsSync(`kit/${l}`))));
+  rows.push(['every link in it leads somewhere without this repository', links.length > 0 && !lost.length, `${links.length - lost.length} of ${links.length}${lost.length ? `; nowhere: ${lost.join(', ')}` : ''}`]);
   const inside = ['## Inside the laptop', 'CHROMAGLASS_DEVICES_FILE', 'device-list', 'device-allow', 'device-forget', 'PLAN '].filter((w) => page.includes(w));
   const rooms = [...room].filter((k) => page.includes(`\`${k}\``));
   rows.push(["it says nothing of the show's own side or the room's settings", !inside.length && !rooms.length, [...inside, ...rooms].slice(0, 4).join(', ') || 'none of it'], ['it is short enough to paste', page.length < 100_000, `${Math.round(page.length / 1000)} thousand letters, the most is 100`]);

@@ -326,6 +326,13 @@ would be billed, or would bring a pull request here while the repository is publ
 - **The way back.** `gh variable set HOME_OFF --body yes` sends every job after it to
   GitHub's machines, which bills (or, at a budget of $0, stops once the plan's minutes are
   used); `gh variable delete HOME_OFF` brings them home. For a Mac that is away or broken.
+  It is a way back for one job or an hour, not for a day: this repository's ordinary load
+  empties a plan's monthly minutes in well under a day. Those minutes are one pool for every
+  private repository of the account, so another one can have emptied it first, and then this
+  sends the jobs to a machine that never starts: they end red within seconds and with no
+  log ("recent account payments have failed or your spending limit needs to be increased").
+  The pool fills again on the first of the month at 00:00 UTC. A Mac away for longer than
+  that means waiting for it, or opening the repository again.
 - **For a show**, stop the light runners too. The loop below stops only the others:
 
   ```bash
@@ -335,7 +342,10 @@ would be billed, or would bring a pull request here while the repository is publ
   Jobs then wait in line, up to a day, and nothing merges or deploys until `start`.
 - **What stays on GitHub's machines:** the phone and TV apps' builds (`android.yml`,
   `androidtv.yml`, `ios.yml`, `tvos.yml`), which need Xcode or the Android SDK, and neither
-  is on these Macs. They run only when those apps' own files change.
+  is on these Macs. They run only when those apps' own files change. The iPhone and Apple TV
+  builds use GitHub's Mac, which costs about ten times its Linux by the minute, so once private
+  a pull request skips them: run `ios.yml` or `tvos.yml` by hand on the branch, and always
+  before an app build that matters (PLAN.md 19ak-96g; `npm run homeruns` holds it).
 - **`HOME_PARTS`** still sends a Measure part to a Mac by name, the third Mac's included.
   The lab's parts on trial there are then drawn here as well: GitHub's half of the
   comparison becomes the drawing runner's.

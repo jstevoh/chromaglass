@@ -15,10 +15,16 @@
   with the music's hand on the straw.
 
   What a puff is. The cord's amount is how fast the air goes, and the drag is
-  the speed squared, as it is in `blowWind`: half depth is a firm breath
-  (14 m/s, BREATH_SPEED) and full depth twice that, about as fast as lips can
-  blow. A cord ridden past full by Sound Drive goes on to an air line's
-  56 m/s and stops there. Down at a tenth it is a sigh the eye only just finds.
+  the speed squared, as it is in `blowWind`: two fifths of full depth is a firm
+  breath (14 m/s, BREATH_SPEED) and full depth is 35 m/s, a rubber bulb
+  squeezed hard. A cord ridden past full by Sound Drive goes on to an air
+  line's 56 m/s and stops there. Down at a tenth it is a sigh the eye only
+  just finds. Full depth was 28 m/s until 2026-12-27: filmed on a real GPU,
+  the push was hard to find on Comet River and Solar Flare, whose liquid is
+  moving already, and a cord may not go past three fifths of its depth beside
+  the others on the same role (`npm run desk`), so the reach was at the top of
+  the dial and not in the looks. Aurora Borealis, which read as air at
+  11.2 m/s, was turned down by as much and blows as it did.
 
   Where it lands. Each hit is one puff that stays where it landed and blows
   the one way until it dies, as a breath does; the straw is moved between
@@ -39,9 +45,9 @@
 */
 
 /** The air's speed at a cord's full amount, in firm breaths (BREATH_SPEED, 14 m/s). */
-export const PUFF_FULL = 2;
+export const PUFF_FULL = 2.5;
 /** The fastest it goes whatever rides the cord, in full amounts: 56 m/s, a workshop's air line. */
-export const PUFF_MAX = 2;
+export const PUFF_MAX = 1.6;
 /** The straw's footprint as a share of the cord's reach: the Blow tool's own 6 mm on the whole plate. */
 export const PUFF_R = 0.0625;
 /** And the least it is, in cells: under two the jet falls between them. */

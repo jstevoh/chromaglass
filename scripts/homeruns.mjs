@@ -24,6 +24,12 @@
 //   private, HOME_OFF   as public: the way back when the Macs are away (the
 //                       repository variable HOME_OFF set to `yes`)
 //
+// A job that stays and asks for GitHub's Mac has one rule more: once private it
+// starts by hand and no other way. That Mac bills about ten times what the Linux
+// does by the minute, so one app's build on pull requests that only move the
+// lockfile could empty the plan's minutes alone (PLAN.md 19ak-96g). Its `if:` is
+// worked out like the lines above: it runs in every world but that one.
+//
 // And, for a job that goes to a Mac's drawing runner, that it takes its turn
 // there behind the films and readings; and for one that goes to a `home`
 // runner, that it installs no browser, since that runner takes no turn.
@@ -46,7 +52,7 @@ const DIR = new URL('../.github/workflows/', import.meta.url);
 export const STAYS = {
   'android.yml': "needs the Android SDK, which neither Mac has; runs only when the phone app's own files change",
   'androidtv.yml': 'the same, for the TV app',
-  'ios.yml': 'needs Xcode, and the Macs carry only its command line tools',
+  'ios.yml': 'needs Xcode, and the Macs carry only its command line tools; by hand only when private',
   'tvos.yml': 'the same, for the TV app',
 };
 /**
@@ -169,7 +175,7 @@ const ctxOf = ({ event, p }, { priv = false, vis = priv, off = '', inputs = {} }
 /** Every fault in a set of workflows ({ file: text }), one line each; [] when there is none. */
 export function faults(files) {
   const out = [];
-  const seen = { hosted: 0, home: 0, draws: 0, stays: 0 };
+  const seen = { hosted: 0, home: 0, draws: 0, stays: 0, byHand: new Set() };
   for (const [file, text] of Object.entries(files)) {
     const { events, jobs, lines } = read(text);
     if (!events.length || !Object.keys(jobs).length) { out.push(`${file}: no event or no job could be read`); continue; }
@@ -212,6 +218,16 @@ export function faults(files) {
             } else seen.home++;
           }
           if (!onMac(pub)) seen.hosted++;
+          if (STAYS[file] && pub[0].startsWith('macos')) {
+            const runs = (o) => !job.cond || truthy(evaluate(job.cond.replace(/^\$\{\{(.*)\}\}$/, '$1'), ctxOf(w, o)));
+            const hand = w.event === 'workflow_dispatch';
+            if (!runs()) say(`${w.event} does not start it while the repository is public`);
+            for (const o of [{ priv: true }, { priv: true, vis: false }, { priv: false, vis: true }]) {
+              if (runs(o) === hand) continue;
+              say(hand ? 'cannot be run by hand when private' : `${w.event} starts GitHub's Mac when private, at about ten times the price of its Linux`);
+            }
+            seen.byHand.add(at);
+          }
         }
       } catch (e) { say(`its runs-on could not be worked out: ${e.message}`); }
       if (STAYS[file]) seen.stays++;
@@ -235,6 +251,7 @@ failed += real.length;
 const jobs = Object.values(files).reduce((n, t) => n + Object.values(read(t).jobs).filter((j) => j.runsOn).length, 0);
 check(!real.length && real.seen.hosted > 0 && real.seen.home > 0 && real.seen.draws > 0,
   `${jobs} jobs in ${Object.keys(files).length} workflows: hosted while public, on our Macs when private, back again with HOME_OFF; ${real.seen.stays} stay on GitHub's by the list`);
+check(real.seen.byHand.size > 0, `of those, the ones on GitHub's Mac start only by hand when private, and as before while public: ${[...real.seen.byHand].join(', ')}`);
 for (const [f, why] of Object.entries(STAYS)) { check(!!files[f], `${f} stays on GitHub's: ${why}`); }
 
 // The one way in by hand while public: a publish from a named Mac, started from
@@ -290,6 +307,9 @@ for (const [what, made, want] of [
   ['a publish that leaves its key behind', swap('deploy.yml', 'if: always()\n        run: rm -f "$RUNNER_TEMP"/tmp-*', 'run: "true"'), /leaves the publishing key/],
   ['the Mac app opened outside the lock', swap('desktop.yml', 'bash scripts/homelock.sh "desktop app check" 40 ', ''), /desktop\.yml\/build: .*without taking its turn/],
   ['a job that stays sent to a Mac', swap('ios.yml', /runs-on: .*/, 'runs-on: ["self-hosted","owner-mac"]'), /listed as staying|while the repository is public/],
+  ['the iPhone build started by a private pull request', swap('ios.yml', /^ {4}if: .*\n/m, ''), /ios\.yml\/build: pull_request starts GitHub's Mac when private/],
+  ['the same, held back by only one of the two flags', swap('tvos.yml', "github.event.repository.private || github.repository_visibility == 'private'", 'github.event.repository.private'), /tvos\.yml\/video: pull_request starts GitHub's Mac when private/],
+  ['the iPhone build off for everyone', swap('ios.yml', "github.event_name != 'pull_request' || !(", "github.event_name != 'pull_request' && !("), /does not start it while|cannot be run by hand/],
 ]) {
   const { changed, ...only } = made;
   const got = faults(only);
