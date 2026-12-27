@@ -60,13 +60,17 @@ export class StepRates {
   private readonly rel = new Map<number, number>();
 
   /**
-   * Tell the table which rate a loaded `stepAt` is already in (0 when empty),
-   * and clear ratios learnt on another look so the next rate change reads this
-   * look's own ratio instead of borrowing the previous look's (PLAN 53-2b-4).
+   * A memo was loaded, its costs in `rate`'s units; 0 when it holds none, and then what is kept stays
+   * as it was, there being nothing for it to be wrong about (PLAN 53-2b-4).
+   *
+   * The ratios learnt so far are kept, though a load is a change of look and they were the last look's.
+   * The first settled reading replaces them wherever this look has a cost to compare it with, and where
+   * it has none they are the only word there is on what sixty costs. Cleared, a look brought in while
+   * the plate was at thirty priced sixty with thirty's step and stayed at thirty for the rest of the
+   * show (`npm run ratememo`, the look line: back at 153.6 s with them, still at thirty at 300 s without).
    */
   load(rate: number): void {
-    this.kept = rate > 0 && Number.isFinite(rate) ? rate : 0;
-    this.rel.clear();
+    if (rate > 0 && Number.isFinite(rate)) this.kept = rate;
   }
 
   /**
