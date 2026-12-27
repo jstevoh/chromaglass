@@ -32,10 +32,14 @@ Filmed with the change itself (#2626), the same song and seed, brightness of 255
 |---|---|---|---|
 | Comet River | 82.8, 81% | 84.8, 81% | 86.2, 82% |
 | Aurora Borealis | 54.7, 56% | 55.8, 57% | 57.0, 59% |
-| Solar Flare | 82.2, 97% | 82.0, 96% | 81.8, 96% |
+| Solar Flare | 82.2, 97% | 82.0, 96% | 81.0, 97% |
 | Embers | 24.1, 51% | 17.7, 39% | 22.7, 49% |
 
-That build also carries the rest of the day's merges (stronger air in a build, a changed swing after the drop), so only its
+Solar Flare is filmed on the merge of #2626, since the commit before it had its air off (#2624 put it back for the drop); the
+other three on the pull request's own head. At the big drop its band does not bend into the S that 57-32's film showed, in two
+takes that match, so on this song its air cannot be picked out.
+
+Those builds also carry the rest of the day's merges (stronger air in a build, a changed swing after the drop), so only the
 first ten seconds are the opening's own doing: Embers reads 15.2 and 18.5 there, and 15.3 and 18.8 with the number changed alone.
 
 ## Found
