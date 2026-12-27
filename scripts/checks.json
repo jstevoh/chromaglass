@@ -9676,7 +9676,7 @@
     {
       "name": "Taking the stand-by card down is not a GPU that came back",
       "shard": "logic",
-      "run": "npm run comebackword -- --owed=on,off",
+      "run": "npm run comebackword",
       "timeout": 5,
       "why": [
         "PLAN 55-20c: the engine's own startEngine on a made GPU that is lost for",
