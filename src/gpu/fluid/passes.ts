@@ -16,7 +16,7 @@ import { DYE_FLOOR } from '../../lib/dye';
 import { WebGPUParticles } from '../particles';
 import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
 import { FluidAirDonor } from './airDonor';
-import { capSpreadFor, capLeakOf, capPaceOf, capStiffOf, VOTE_S_LEAST } from '../wgsl/fluid/capFace';
+import { capSpreadFor, capPaceOf, capStiffOf, VOTE_S_LEAST } from '../wgsl/fluid/capFace';
 import { bottleAt } from './bottle';
 import { THREAD_PULL } from '../wgsl/fluid/capillary';
 
@@ -1428,10 +1428,8 @@ export class FluidPasses extends FluidAirDonor {
     // On a fine grid the widths are the deepest glass's, where the pull is strongest (capStiffOf); a bottle has no dome.
     const wide = a[3] > 0 ? S60 : S60 * capStiffOf(S60, this.coverGap, p.plateCurve);
     const stick = filmStickDepth(p.filmStick);
-    // How far this step's pull leans toward the edge's own (capLeakOf): under 0 on a step with none before it.
-    const leak = capLeakOf(p.magnetSeconds);
     const lay = (from: number, voted: boolean, label: string) => {
-      const args = this.arg(label, [a[0], a[1], a[2], spreadOf(wide), this.capHist ? leak : -leak, spreadOf(S * slow * wide / Math.max(S60, 1e-20), true), S60, voted ? 1 + stick : -stick]);
+      const args = this.arg(label, [a[0], a[1], a[2], spreadOf(wide), this.capHist ? 1 : 0, spreadOf(S * slow * wide / Math.max(S60, 1e-20), true), S60, voted ? 1 + stick : -stick]);
       // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
       const last = this.capKs[from], now = this.capKs[1 - from];
       this.run2(pass, 'capCurve', now, this.capHs[1 - from], [soft, gap, oil, this.capHs[from], last, this.drainTex()], args);

@@ -321,7 +321,7 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   And along the edge κ still wanders from cell to cell by a percent or so,
   which the step also walks toward, a wave the spread nearly zeroes at g a
   step: the current round three still drops crept up from step 20 to
-  40 (R 16 0.009 → 0.015). So the pull leans by CAP_LEAK a step at sixty (capLeakOf) toward the
+  40 (R 16 0.009 → 0.015). So the pull leans by CAP_LEAK a step toward the
   spread's own G·K, which is a wave's g/(g + ε(1 − g)) of its law at rest:
   0.98 for R 12's mode 2, a twentieth for the cell-to-cell waves. With both
   (512², software WebGPU, droplaw's runs): at rest R 10, 20, 40 round at
@@ -685,19 +685,6 @@ const NO_EDGE = '1e30';
 const NO_EDGE_BELOW = '1e29';
 // How far the pull leans each step toward the spread's own G·σκ (the step above): what keeps the edge's cell-to-cell κ out.
 export const CAP_LEAK = 0.1;
-/**
- * That lean for a step of `seconds`: CAP_LEAK at sixty, and the same calming a
- * second at every other rate, 1 − 0.9^(60Δt). A lean is how fast the pull
- * forgets, so it belongs to a second and not to a step. Held at 0.1 a step it
- * was half as strong at thirty, where the edge is spread at sixty's width and
- * rings most (capPaceOf), and there a kick on Classic did not die down: the
- * fastest face ended a second and a half faster than it began, where at sixty
- * it slowed (PLAN 38h-16cy-6d, `npm run filmrate`). A stall keeps thirty's.
- */
-export function capLeakOf(seconds: number | undefined): number {
-  const pace = capPaceOf(seconds);
-  return pace === 1 ? CAP_LEAK : 1 - (1 - CAP_LEAK) ** (1 / pace);
-}
 // capCurve's kinds of cell on the faces: a wide body's, a thread's or its beads' (slowed), no edge at all.
 const KIND_WIDE = '1.0';
 const KIND_SLOW = '0.75';
@@ -875,20 +862,18 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (A.a.z > 0.0) { k += filmPush(vec2f(p) + 0.5 + g / gl * d, g / gl, drainF, n); }
   k = select(0.0, k, abs(k) < 1e30);
   // The step (above CAP_REACH): what the spread is laid on is 2σκ − σκ' − P', last step's σκ and pull at
-  // this cell; with no history (A.b.x under 0) σκ' is this step's and P' nothing, and with no edge here last step
+  // this cell; with no history (A.b.x 0) σκ' is this step's and P' nothing, and with no edge here last step
   // σκ' is this step's and P' what the spread laid here from the edges near it.
   let was = textureLoad(prevK, p, 0).r;
-  let kPrev = select(k, was, A.b.x > 0.0 && was < ${NO_EDGE_BELOW});
-  let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.0);
+  let kPrev = select(k, was, A.b.x > 0.5 && was < ${NO_EDGE_BELOW});
+  let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
   let x = 2.0 * k - kPrev - pPrev;
-  // The step's lean toward this step's own σκ (capLeakOf), which A.b.x holds, its sign the history's.
-  let lean = abs(A.b.x);
   let w = gl * gl;
   let thread = tw.x != 0.0;
   let own = select(select(${KIND_WIDE_THIN}, ${KIND_WIDE_THREAD}, thread), ${KIND_WIDE}, wide);
   let ownSlow = select(select(${KIND_SLOW}, ${KIND_SLOW_THREAD}, thread), ${KIND_SLOW_BODY}, wide);
   let kind = select(own, ownSlow, slowed);
-  textureStore(dst, p, vec4f(w * ((1.0 - lean) * x + lean * k), w, atan2(g.y, g.x), kind));
+  textureStore(dst, p, vec4f(w * ((1.0 - ${CAP_LEAK}) * x + ${CAP_LEAK} * k), w, atan2(g.y, g.x), kind));
   textureStore(dstK, p, vec4f(k));
 }`,
   /*
@@ -1020,7 +1005,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let none = abs(here.w - ${KIND_NONE}) < 0.01;
   let g = grad(p, n);
   // The pull laid here last step, over σ, is this edge's 1/r: how far the widest Gaussian reaches round it (CAP_TIGHT).
-  let tight = abs(select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.0)) / max(A.a.x, 1e-20) * A.a.w;
+  let tight = abs(select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5)) / max(A.a.x, 1e-20) * A.a.w;
   // And how far the step's S is up the stretch the facing goes out over (capRampOf, in the shader's own words).
   let ramp = clamp(log(max(A.b.z, 1e-20) / ${CAP_STIFF_FROM}.0) / ${Math.log(CAP_STIFF_FULL / CAP_STIFF_FROM).toFixed(6)}, 0.0, 1.0);
   let way = select(g / max(length(g), 1e-9), vec2f(0.0), none) * (1.0 - smoothstep(${CAP_TIGHT[0].toFixed(1)}, ${CAP_TIGHT[1].toFixed(1)}, tight)) * (1.0 - ramp);
@@ -1029,8 +1014,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (slow || none) { t += alongY(true, p, max(A.b.y, 0.05), n, here.w, way); }
   // P = P' + G[w(2σκ − σκ' − P')]/G[w], leaning by CAP_LEAK toward G[wσκ]/G[w] (the step, above CAP_REACH): w·Y holds both.
   // Out of every edge's reach, nothing: no face there has a jump in c̃ to carry it.
-  let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.0);
-  var k = select(0.0, (1.0 - abs(A.b.x)) * pPrev + t.x / t.y, t.y > 1e-12);
+  let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
+  var k = select(0.0, (1.0 - ${CAP_LEAK}) * pPrev + t.x / t.y, t.y > 1e-12);
   k = select(0.0, k, abs(k) < 1e30);
   // The vote for next step's capCurve: slowed (1.5) where VOTE_SLOW of the edges' weight round here is thin reads.
   var v = vec3f(0.0);
