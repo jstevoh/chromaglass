@@ -109,9 +109,42 @@ export const PACE: Readonly<Record<string, Pace>> = {
   'home-movie':    { plateRock: 0.8,  beatSqueeze: 0.5,  automateRate: 0.3,  gapThickness: 0.3 },
 };
 
+/*
+  How each look's dish is rocked (PLAN 57-30, lib/rockStyles.ts). Every look
+  was rocked the same way, a tip on the one and the three with the direction
+  turning by the golden angle, so forty looks danced one dance. The hand that
+  is right depends on what is in the dish:
+
+    - sway, one slow lean a bar: thick or layered liquid, which a quick tip
+      cannot move before the next one takes it back (Oil & Water), and the
+      looks whose picture is a hanging or drifting thing (the aurora's curtain,
+      the jellyfish, Velvet Underground's syrup, the swell of Night Sea, and
+      Soap Film, whose bands slide down the way the film leans).
+    - swirl, the lean's direction running round once a bar: a glass turned in
+      the hand. Red Cabbage because that is how a chemist mixes an indicator,
+      Galaxy because its arms already wind that way.
+    - rock, as it was, for everything else, and for every look about a kick.
+
+  And the three looks where the liquid itself may run with the song, by name
+  (`FRAME_MOVING_LOOKS`, lib/plateRock.ts, which says why and how small).
+*/
+export type Rocking = Pick<VisualizerSettings, 'rockStyle' | 'frameSway'>;
+
+export const ROCKING: Readonly<Record<string, Rocking>> = {
+  'soap-film':          { rockStyle: 'sway', frameSway: 0.2 },
+  'red-cabbage':        { rockStyle: 'swirl', frameSway: 0.2 },
+  'crowd-plate':        { rockStyle: 'rock', frameSway: 0.2 },
+  'spiral-galaxy':      { rockStyle: 'swirl' },
+  'oil-and-water':      { rockStyle: 'sway' },
+  'aurora-borealis':    { rockStyle: 'sway' },
+  'jellyfish-bloom':    { rockStyle: 'sway' },
+  'velvet-underground': { rockStyle: 'sway' },
+  'night-sea':          { rockStyle: 'sway' },
+};
+
 export function layPaceLooks(looks: Preset[]): void {
   for (const look of looks) {
-    const pace = PACE[look.id];
-    if (pace) look.settings = { ...look.settings, ...pace };
+    const pace = PACE[look.id], rocking = ROCKING[look.id];
+    if (pace || rocking) look.settings = { ...look.settings, ...pace, ...rocking };
   }
 }

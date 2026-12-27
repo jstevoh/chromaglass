@@ -64,9 +64,11 @@ import { beatAt } from '../src/lib/hitSource.ts';
 import { SIZE_BREAKDOWN, SIZE_BUILD_TO, SIZE_DROP, SIZE_QUIET, SWIRL_LEAN, rockSize } from '../src/lib/rockStyles.ts';
 import {
   restingHand, hearRock, kickRock, stepRock, rockSwing, swayAt, plateSin, rockPast,
-  HOLD_TILT, stepCover, coverDrag, coverRoom, lampRock,
+  HOLD_TILT, stepCover, coverDrag, coverRoom, lampRock, FRAME_MOVING_LOOKS,
   ROCK_LEVEL_AFTER, ROCK_LEVEL_MOVE,
 } from '../src/lib/plateRock.ts';
+import { PRESETS } from '../src/presets.ts';
+import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { viewerShare } from '../src/lib/viewers.ts';
 import { DISH_GAP_METRES, DISH_METRES, thicknessViscosity } from '../src/lib/turntable.ts';
 
@@ -576,6 +578,41 @@ for (const [name, run] of songs) {
     return at(viewerShare(2)) / at(viewerShare(0));
   });
   check('and Closest Viewers scales every style, a throw included: Close is a quarter of Far', worst.every((r) => Math.abs(r - 0.25) < 0.01), worst.map((r) => r.toFixed(3)).join(' '));
+}
+
+/*
+  The looks where the picture itself may slide with the rock (FRAME_MOVING_LOOKS,
+  lib/plateRock.ts), each on the whole song in its own style, and what the owner
+  was made sick by for a yardstick (PLAN 57-30, `npm run framesway`: every look
+  at Frame Sway 1, never told the passage). Bass Drop is the one the owner has
+  lived with since 28f, so its slide is the bar for the three that joined it:
+  none slides more than it on an ordinary beat (99 frames in 100) or on the
+  whole. A drop's one throw is the hardest frame of the song on every one of
+  them, and it stays under the hardest frame of what was turned off.
+*/
+{
+  const slides = (who, S) => {
+    const R = S.plateRock, drag = coverDrag(S.gapThickness), room = coverRoom(S.frameSway);
+    const cover = { x: 0, y: 0, vx: 0, vy: 0 }, hand = restingHand(), all = [];
+    for (const f of songs[0][1].frames) {
+      hand.x = f[who][0]; hand.y = f[who][1];
+      const [sx, sy] = rockSwing(hand, R, 0, 0);
+      stepCover(cover, plateSin(sx * HOLD_TILT, sx), plateSin(sy * HOLD_TILT, sy), drag, DT, room);
+      all.push((50 * Math.hypot(cover.vx, cover.vy) * DT) / DISH_METRES);
+    }
+    all.sort((a, b) => a - b);
+    return { most: all.at(-1), beat: all[Math.floor(0.99 * all.length)], whole: mean(all) };
+  };
+  const say = (n, v) => `${n} ${v.beat.toFixed(2)} / ${v.whole.toFixed(2)} / ${v.most.toFixed(2)}`;
+  const sick = slides('before', { ...DEFAULT_SETTINGS, frameSway: 1 });
+  const rows = [...FRAME_MOVING_LOOKS].map((id) => {
+    const S = { ...DEFAULT_SETTINGS, ...PRESETS.find((p) => p.id === id).settings };
+    return { id, ...slides(S.rockStyle ?? 'rock', S) };
+  });
+  const bar = rows.find((r) => r.id === 'bass-drop');
+  check('the looks that may slide the picture slide it no more than Bass Drop does, beat for beat and over the song, and a throw stays under what was turned off',
+    rows.length > 1 && bar.beat > 0 && rows.every((r) => r.whole > 0 && r.beat <= bar.beat && r.whole <= bar.whole && r.most < sick.most),
+    `% of the plate a frame, an ordinary beat / the song / the throw: ${rows.map((r) => say(r.id, r)).join('; ')}; ${say('turned off in 2026-10', sick)}`);
 }
 
 if (failed) { console.log(`\nrockbeat: ${failed} FAILED`); process.exit(1); }

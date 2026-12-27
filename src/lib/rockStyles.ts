@@ -16,7 +16,7 @@
  * `SongShape` (songShape.ts) already hears those passages for the desk's
  * status line and the triggers. Here they become three things the hand can
  * use: how far to lean (`rockSize`), whether to wind the swing tight
- * (`rockTight`), and the one throw a drop earns.
+ *, and the one throw a drop earns.
  *
  * The hand is told, and not a patch cord onto Plate Rock, because a cord may
  * not reach that dial outside the few looks whose frame may move with sound
