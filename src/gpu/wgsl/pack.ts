@@ -18,6 +18,8 @@
  * look while lifting the absorbance cap past 60,000 and removing 8-bit banding.
  */
 
+import { AIR_FILL_WGSL } from './airFill.ts';
+
 export const PACKED_DYE_FORMAT = 'rgba16float' as const;
 
 /**
@@ -193,15 +195,22 @@ struct OilPackArgs {
 @group(0) @binding(2) var oilDye: texture_2d<f32>;
 @group(0) @binding(3) var mixT: texture_2d<f32>;
 @group(0) @binding(4) var<storage, read_write> outBuf: array<u32>;
+@group(0) @binding(5) var air: texture_2d<f32>;
+${AIR_FILL_WGSL}
 const DENSITY_SCALE = 8.0;
 const OIL_PACK_WORDS = ${OIL_PACK_WORDS}u;
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= A.n || id.y >= A.n) { return; }
   let p = vec2i(id.xy);
-  let t = max(textureLoad(dye, p, 0), vec4f(0.0));
-  let o = clamp(textureLoad(oilDye, p, 0), vec4f(0.0), t);
+  var dyeP = textureLoad(dye, p, 0);
+  var oilP = textureLoad(oilDye, p, 0);
+  var mixP = textureLoad(mixT, p, 0);
+  // Beside a bubble each is its amount in the liquid, not in the cell (38h-16ck).
+  if (airFillAt(air, p)) { dyeP = airFilled(dye, p); oilP = airFilled(oilDye, p); mixP = airFilled(mixT, p); }
+  let t = max(dyeP, vec4f(0.0));
+  let o = clamp(oilP, vec4f(0.0), t);
   let w = t - o;
-  let c = clamp(textureLoad(mixT, p, 0).r, 0.0, 1.0);
+  let c = clamp(mixP.r, 0.0, 1.0);
   let k = A.off + OIL_PACK_WORDS * (id.y * A.n + id.x);
   let os = sqrt(clamp(o, vec4f(0.0), vec4f(60000.0)) / DENSITY_SCALE);
   let ws = sqrt(clamp(w, vec4f(0.0), vec4f(60000.0)) / DENSITY_SCALE);
@@ -227,11 +236,15 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(3) var vel: texture_2d<f32>;
 @group(0) @binding(4) var dst: texture_storage_2d<${PACKED_VEL_FORMAT}, write>;
 @group(0) @binding(5) var species: texture_2d<f32>;
+@group(0) @binding(6) var air: texture_2d<f32>;
+${AIR_FILL_WGSL}
 fn finite1(x: f32) -> bool { return (bitcast<u32>(x) & 0x7f800000u) != 0x7f800000u; }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= u32(A.n) || id.y >= u32(A.n)) { return; }
   let p = vec2i(id.xy);
-  let d = textureLoad(dye, p, 0);
+  var d = textureLoad(dye, p, 0);
+  // Beside a bubble, the dye in the liquid, not in the cell (38h-16ck).
+  if (airFillAt(air, p)) { d = airFilled(dye, p); }
   let dSafe = vec4f(
     select(0.0, clamp(d.r, 0.0, 60000.0), finite1(d.r)),
     select(0.0, clamp(d.g, 0.0, 60000.0), finite1(d.g)),
