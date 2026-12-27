@@ -3871,6 +3871,72 @@
       ]
     },
     {
+      "name": "A clock that runs slow is in the numbers the look guard compares",
+      "shard": "logic",
+      "run": "npm run digestclocks -- --owed=moire,cut,motor,wander,shutters,lamps,rack,beat,flow",
+      "why": [
+        "PLAN 46-0c-g: the frame's real hand-off (src/engine/frame/present.ts) run for ten frames with no",
+        "GPU, then again with one of the stage's clocks three percent slow, and the app's look guard asked",
+        "whether the two are the same. Owed until the frame digest carries each: the moiré, the cut gels,",
+        "the lumia, the show's own seconds, the shutters, the lamps, the focus dissolve, the beat and the",
+        "closeup's slide. Held today: every slow clock reaches the renderer, the gel wheel is caught, and",
+        "the same run, or one a rounding apart, passes."
+      ]
+    },
+    {
+      "name": "The closeup's glitter closes with the aperture the dye uses",
+      "shard": "logic",
+      "run": "npm run onelens -- --owed=specks",
+      "why": [
+        "PLAN 38q-2g: the glitter in the closeup is lit through one stop of the lens and the dye through",
+        "another. The plate's real uniforms filled with no GPU, and the stop the glitter is given set beside",
+        "the stop the dye's own blur was made from. Owed until they are one number. Held today: with the",
+        "closeup lens off, and with no lens at all, the glitter keeps the stop it has now."
+      ]
+    },
+    {
+      "name": "The closeup's grain, lacing and cells go out of focus with the dye",
+      "shard": "lab11",
+      "run": "npm run closeupdetail -- --owed=grain,lacing,cells",
+      "minutes": 1.2,
+      "timeout": 8,
+      "why": [
+        "PLAN 38q-2e: the fine detail of the closeup is drawn after the lens has blurred the dye, so it stays",
+        "pin sharp on a plate that is out of focus. Each detail alone, on the back plate and on the front",
+        "layer a millimetre off focus, against the same picture put through the lens's own disc. Owed until",
+        "the detail is inside the disc. Held today: the detail is there to be blurred, does not move while it",
+        "is on the focal plane, and fading it out instead of blurring it would not pass."
+      ]
+    },
+    {
+      "name": "A film on the pool slows its levelling to the lowered tension's rate",
+      "shard": "lab14",
+      "run": "npm run filmlevel -- --owed=film,soap",
+      "minutes": 0.5,
+      "timeout": 8,
+      "why": [
+        "PLAN 47g-12: surface tension helps flatten a shallow pool, and soap or a spread film lowers it, but",
+        "the pool levels at clean water's rate everywhere. Ripples half under a film and half on clean water,",
+        "each half against the rate worked out from its own tension and the liquid's weight. Owed until the",
+        "levelling reads the tension left at each place. Held today: the clean half, and a long ripple under",
+        "the film, which weight flattens and tension hardly touches, so slowing everything would not pass."
+      ]
+    },
+    {
+      "name": "A pour on a shallow pool adds its own liquid and stands on it",
+      "shard": "lab17",
+      "run": "npm run pourheap -- --owed=volume,heap",
+      "minutes": 0.8,
+      "timeout": 8,
+      "why": [
+        "PLAN 47g-17: with Pool Depth up, a pour of milk or glycerine lays its film and its colour and no",
+        "liquid, so the pool is as deep after it as before. The volume poured against the pool's gain, and a",
+        "deep drop still standing two seconds on with the film thinned ahead of it. Owed until a pour brings",
+        "its volume. Held today: Pool Depth 0 makes no pool, and the same drop laid by hand makes the shape",
+        "only when the film reaches past the drop's edge."
+      ]
+    },
+    {
       "name": "The look kept, against the pull request's base",
       "shard": "lab5",
       "home": "pull request",
@@ -10103,6 +10169,20 @@
         "answer at all, or a dead connection), and say it when the file could not be made. Held throughout: five songs that can be read are said and are",
         "in the file, a machine with none is told nothing went wrong, and the rest of the show",
         "is backed up either way. No build, no GPU, 20 s (10 of them the app's own wait)."
+      ]
+    },
+    {
+      "name": "A phone's tile and fader reach the plate at their own moment",
+      "shard": "browser3",
+      "run": "node scripts/phonepatch.mjs --owed=mixed,batch",
+      "timeout": 5,
+      "why": [
+        "PLAN 54i-2d-mixed, 54i-2d-batch: the desk's real useRemote in Chromium, handed patches as a",
+        "phone sends them. Owed until built: a tile (numbers and a toggle or pick together) lands",
+        "whole at its touch plus Input Delay (mixed), and with no Input Delay a fader is on the plate",
+        "within 12 ms of its message, not at the end of the 50 ms batch (batch). Held today: a fader",
+        "alone rides to its touch plus Input Delay, a patch lands once and never half laid, and React",
+        "is not told of every message of a drag."
       ]
     },
     {
