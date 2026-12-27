@@ -40,6 +40,13 @@ was settled: oil at 4 mm²/s kept 58 and 56%, and oil 4 with water at 8 kept 32 
 
 The bar for the crowd is 60% and 20% (`npm run crowdlife`), so the oil stops at 9.
 
+**Two checks.** `joinpace` read its oil from the look, so the thinner oil put it
+under its half-second floor and its rates apart. It is held on the old oil, the
+one it was measured in (the owner's choice, 2026-12-27), and what it saw is
+38h-16dr. `droplaw` (3c and its control, "not settled") and `classicdish` (water
+drops held, 12 of 18 and 9 of 16) are red on the Mac with the old oil too, the
+same to the figure.
+
 Fixed on the way: Glass Roll (#2512) had no line on the page a maker builds from
 (`kit/paste.md`), so `npm run kit` was red on main, two lines of 94.
 
@@ -54,6 +61,13 @@ Fixed on the way: Glass Roll (#2512) had no line on the page a maker builds from
   where it kept 51, but the glass's spring ran fast in that probe and today's
   liquids got worse, so it is a lead and not a finding. *Measure:* `joinround`
   under 0.3 s with `crowdlife` still passing.
-- **38h-16dl** (S, open): with both liquids thin, drops' edges grow teeth a few
+- **38h-16dr** (S, open): a quick liquid's drops join a little slower at thirty
+  steps a second. `joinpace`'s plate with Lava Pop's new oil joins in 0.428,
+  0.444 and 0.470 s at 120, 60 and 30, 1.097 from end to end where the check
+  allows 1.05 (1.035 with the old oil). The pace law spreads every rate's edge
+  at sixty's width, and what is left is the one semi-implicit step a frame. The
+  owner chose to keep `joinpace` on the old oil and fix this after. *Measure:*
+  `joinpace` in band with `oilThickness` 0.32.
+- **38h-16dq** (S, open): with both liquids thin, drops' edges grow teeth a few
   cells apart within three minutes, worst with the film held longest. Ties to
   38h-16cq.
