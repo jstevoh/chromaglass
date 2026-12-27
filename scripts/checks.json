@@ -477,6 +477,17 @@
       ]
     },
     {
+      "name": "Tide Pool's washes stay apart, dry with their own pigment and are not stirred to brown",
+      "shard": "logic",
+      "run": "npm run tidepool",
+      "why": [
+        "The watercolour look (lib/tideLay.ts): over five openings no body touches another on its",
+        "plate, a fifth or more of the dish is one wash seen through another, the dried rim is the",
+        "body's own dye moved outward (within 3%; the first edge was up to 29.5% out), half the front is",
+        "bare paper, and the music's hands pour no dye and stir nothing. Four controls. Node, 5 s."
+      ]
+    },
+    {
       "name": "A hand's drop carries a dye its own liquid dissolves",
       "shard": "logic",
       "run": "npm run owndye",

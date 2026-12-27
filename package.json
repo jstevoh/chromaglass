@@ -368,6 +368,7 @@
     "bodies": "node scripts/bodies.mjs",
     "oilmarble": "node scripts/oilmarble.mjs",
     "dyeprobe": "node scripts/dyeprobe.mjs",
+    "tidepool": "esbuild scripts/tidepool.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/tidepool.mjs && node node_modules/.cache/tidepool.mjs",
     "owndye": "esbuild scripts/owndye.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/owndye.mjs && node node_modules/.cache/owndye.mjs",
     "clockglass": "node scripts/clockglass.mjs",
     "clockalive": "npm run build && node scripts/clockalive.mjs",
