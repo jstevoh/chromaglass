@@ -38,3 +38,21 @@ export function assistantSettingsText(mod) {
   }
   return `${JSON.stringify(table, null, 1)}\n`;
 }
+
+/**
+ * The dials a gadget may turn (PLAN 61a-2), as the text `server/device-dials.json`
+ * holds: every pinnable setting but the room's, with its travel. A gadget is
+ * told where the dial it turned will stop, so the show server has to know the
+ * travel, and it can read neither the app's TypeScript nor `mcp/`, which the
+ * Mac app does not carry. Made and compared exactly as the table above is, so
+ * a setting added to the app is a gadget's to turn without anyone listing it,
+ * and one added to `roomKeys` (server/assistant-room-keys.json) is not.
+ */
+export function deviceDialsText(mod, roomKeys) {
+  const room = new Set(roomKeys);
+  const lines = [...mod.PIN_RANGE.keys()].filter((k) => !room.has(k)).sort().map((k) => {
+    const { min, max, step } = mod.PIN_RANGE.get(k);
+    return ` ${JSON.stringify(k)}: ${JSON.stringify(step === undefined ? { min, max } : { min, max, step })}`;
+  });
+  return `{\n${lines.join(',\n')}\n}\n`;
+}

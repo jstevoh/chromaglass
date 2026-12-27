@@ -154,6 +154,16 @@ branches and add `main`; no required reviewers), not as repository secrets:
 | `APPLE_APP_SPECIFIC_PASSWORD` | An app-specific password from account.apple.com → Sign-In and Security |
 | `APPLE_TEAM_ID` | The ten-character team ID from developer.apple.com → Membership |
 
+The same environment holds one more, `DOWNLOADS_TOKEN`, which signs nothing: it lets a
+release reach the public repository people download from, `jstevoh/chromaglass-releases`
+(PLAN.md 19ak-96b, `scripts/downloads.mjs`, the last job of `desktop.yml`). It is a
+fine-grained personal access token (GitHub → Settings → Developer settings →
+Fine-grained tokens): repository access to `chromaglass-releases` alone, the one
+permission Contents: Read and write, and a year to live. Each release says so from 45
+days before it runs out; make a new one the same way and save it over the old. Without
+it a release here still succeeds and the job warns; once this repository is private it
+is red instead, because installed Macs would not hear of the version.
+
 With them a Run workflow on main signs with the hardened runtime and notarizes; every
 other run (each pull request, a run on a branch) signs ad hoc, which is what lets an
 Apple silicon Mac open it at all. Why an environment (the security audit of

@@ -21,6 +21,10 @@
 
 import type { VisualizerSettings } from '../types';
 import { sameSong, parseSongRef, songLabel, type SongRef } from './songRef';
+import { isRoomKey } from './lookFade';
+import { sanitizePatch } from './sanitizeSettings.ts';
+import { Warnings, idIn, listIn, madeAsWritten, openFile, prose, words } from './strangerFile.ts';
+import { readCarriedPresets, type UserPreset } from './userPresets';
 
 // ── The model ─────────────────────────────────────────────────────────
 
@@ -154,7 +158,7 @@ export const COMMON_ACTIONS: CommonAction[] = [
   { label: 'Kaleidoscope off on every verse', when: { at: 'section', section: 'verse' }, what: { do: 'kaleidoscope', folds: 0 } },
   { label: 'New dyes at every section', when: { at: 'section', section: 'any' }, what: { do: 'dyes' } },
   { label: 'Drain at the bridge', when: { at: 'section', section: 'bridge' }, what: { do: 'drain' } },
-  { label: 'Switch look at the bridge', when: { at: 'section', section: 'bridge' }, what: { do: 'look', look: { kind: 'preset', id: 'galaxy', name: 'Galaxy' }, fade: 4 } },
+  { label: 'Switch look at the bridge', when: { at: 'section', section: 'bridge' }, what: { do: 'look', look: { kind: 'preset', id: 'spiral-galaxy', name: 'Galaxy' }, fade: 4 } },
   { label: 'Switch look at 1:00', when: { at: 'time', sec: 60 }, what: { do: 'look', look: { kind: 'preset', id: 'classic', name: 'Lava Pop' }, fade: 4 } },
   { label: 'Drain 8 s before the end', when: { at: 'before-end', sec: 8 }, what: { do: 'drain' } },
   { label: 'Show the name 6 s before the end', when: { at: 'before-end', sec: 6 }, what: { do: 'signoff' } },
@@ -227,16 +231,52 @@ export function savedLooksUsed(shows: SongShow[]): Set<string> {
 export const setFile = (s: ActionSet): string =>
   JSON.stringify({ kind: SET_FILE_KIND, version: 1, set: { ...s, builtIn: undefined } }, null, 2);
 
-/** A file of songs, or a single action set; what it was is in `kind`. Throws with a sentence a person can act on. */
-export function parseFile(text: string): { shows?: SongShow[]; set?: ActionSet; looks?: unknown[] } {
-  let o: unknown;
-  try { o = JSON.parse(text); } catch { throw new Error('That file is not JSON.'); }
-  const f = o as { kind?: string; shows?: unknown; set?: unknown; looks?: unknown };
-  if (f?.kind === SHOWS_FILE_KIND) return { shows: parseShows(f.shows), looks: Array.isArray(f.looks) ? f.looks : [] };
+/**
+ * A list of actions from a file, without the ones that set something of the
+ * room's: a song show that put the dimmer at nothing on the first note would
+ * leave a stranger's room dark with no button lit to say why (PLAN 61b-1).
+ * What was left out goes in `left`, by song. Only at a file's door: an action
+ * the owner made here, or asked their assistant for, sets what they said, and
+ * Fade to black is an action of its own that a file may carry.
+ */
+function withoutTheRoom(actions: SongAction[], whose: string, left: Warnings): SongAction[] {
+  return actions.filter((a) => {
+    if (a.what.do !== 'set' || !isRoomKey(a.what.key)) return true;
+    left.add(`${words(whose, 80)}: ${a.what.key} belongs to the room, so the step that sets it is left out`);
+    return false;
+  });
+}
+
+/** The actions a file gives one song or set, counted before any is read. */
+const countActions = (o: unknown): unknown => { listIn((o as { actions?: unknown } | null)?.actions, 'actions', 'actions for one song'); return o; };
+
+/**
+ * A file of songs, or a single action set; what it was is in `kind`. Throws
+ * with a sentence a person can act on; `leftOut` is what was taken out of a
+ * file that could be read. `looks` are read here, by the reader a look's own
+ * file goes through, and a song that plays one follows it to a new id: when
+ * the panel's caller read them instead, a look that had to be renamed was
+ * kept under a name no song in the file asked for.
+ */
+export function parseFile(text: string): { shows?: SongShow[]; set?: ActionSet; looks?: UserPreset[]; leftOut: string[] } {
+  const f = openFile(text, () => 'That file is not JSON.') as { kind?: unknown; shows?: unknown; set?: unknown; looks?: unknown } | null;
+  const left = new Warnings();
+  if (f?.kind === SHOWS_FILE_KIND) {
+    const { presets, blocks, renamed } = readCarriedPresets(f.looks, () => left.add('a saved look in the file has no settings, and is left out'));
+    const looks = presets.map((p, i) => ({ ...p, ...madeAsWritten(blocks[i]) }));
+    const now = (l: SongLook): SongLook => (l.kind === 'saved' && renamed.has(l.id) ? { ...l, id: renamed.get(l.id)! } : l);
+    const shows = parseShows(listIn(f.shows, 'shows', 'songs').map(countActions)).map((s) => ({
+      ...s, look: now(s.look),
+      actions: withoutTheRoom(s.actions, songLabel(s.song), left).map((a) => (a.what.do === 'look' ? { ...a, what: { ...a.what, look: now(a.what.look) } } : a)),
+    }));
+    return { shows, looks, leftOut: left.all() };
+  }
   if (f?.kind === SET_FILE_KIND) {
-    const sets = parseSets([f.set]);
-    if (!sets.length) throw new Error('That action set has no actions ChromaGlass knows.');
-    return { set: { ...sets[0], id: newId('set') } };
+    const set = parseSets([countActions(f.set)])[0];
+    if (!set) throw new Error('That action set has no actions ChromaGlass knows.');
+    const actions = withoutTheRoom(set.actions, set.name, left);
+    if (!actions.length) throw new Error('Everything in that action set belongs to the room (the dimmer, the projector, the sound), so there is nothing to add.');
+    return { set: { ...set, id: newId('set'), actions }, leftOut: left.all() };
   }
   throw new Error('That is not a ChromaGlass song or action-set file.');
 }
@@ -247,8 +287,9 @@ const num = (v: unknown, lo: number, hi: number, dflt: number): number =>
 
 function parseLook(raw: unknown): SongLook | null {
   const l = raw as Partial<SongLook> | null;
-  if (!l || (l.kind !== 'preset' && l.kind !== 'saved') || typeof l.id !== 'string' || !l.id) return null;
-  return { kind: l.kind, id: l.id, name: typeof l.name === 'string' ? l.name : undefined };
+  if (!l || (l.kind !== 'preset' && l.kind !== 'saved') ) return null;
+  const id = idIn(l.id);
+  return id ? { kind: l.kind, id, name: words(l.name) } : null;
 }
 
 const beats = (v: unknown): number | undefined =>
@@ -291,8 +332,12 @@ function parseWhat(raw: unknown): ActionWhat | null {
     case 'blackout': return { do: 'blackout', over: num(a.over, 0, 30, 4) };
     case 'logo': return { do: 'logo', beats: Math.round(num(a.beats, 1, 32, 8)) };
     case 'lights-up': return { do: 'lights-up', over: num(a.over, 0, 30, 2) };
-    case 'set': return typeof a.key === 'string' && typeof a.value === 'number'
-      ? { do: 'set', key: a.key as keyof VisualizerSettings, value: a.value, over: num(a.over, 0, 60, 0) } : null;
+    case 'set': {
+      // The value held to the setting's own range by the table that has them all; a key that is no numeric setting comes back as nothing.
+      if (typeof a.key !== 'string' || typeof a.value !== 'number') return null;
+      const key = a.key as keyof VisualizerSettings, value = sanitizePatch({ [key]: a.value })[key];
+      return typeof value === 'number' ? { do: 'set', key, value, over: num(a.over, 0, 60, 0) } : null;
+    }
     case 'pour': {
       if (typeof a.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(a.color)) return null;
       const at = typeof a.x === 'number' && typeof a.y === 'number' ? { x: num(a.x, 0, 1, 0.5), y: num(a.y, 0, 1, 0.5), ...(a.wall === true ? { wall: true as const } : {}) } : {};
@@ -341,7 +386,7 @@ function parseActions(raw: unknown): SongAction[] {
   for (const r of raw) {
     const when = parseWhen((r as { when?: unknown })?.when);
     const what = parseWhat((r as { what?: unknown })?.what);
-    if (when && what) out.push({ id: typeof (r as { id?: unknown }).id === 'string' ? (r as { id: string }).id : newId('act'), when, what });
+    if (when && what) out.push({ id: idIn((r as { id?: unknown }).id) ?? newId('act'), when, what });
   }
   return out;
 }
@@ -354,7 +399,7 @@ export function parseShows(raw: unknown): SongShow[] {
     const song = parseSongRef(o?.song);
     const look = parseLook(o?.look);
     if (!song || !look) continue;
-    out.push({ id: typeof o?.id === 'string' ? o.id : newId('song'), song, look, actions: parseActions(o?.actions), notes: typeof o?.notes === 'string' ? o.notes : undefined });
+    out.push({ id: idIn(o?.id) ?? newId('song'), song, look, actions: parseActions(o?.actions), notes: prose(o?.notes) });
   }
   return out;
 }
@@ -364,10 +409,11 @@ export function parseSets(raw: unknown): ActionSet[] {
   const out: ActionSet[] = [];
   for (const r of raw) {
     const o = r as Partial<ActionSet> | null;
-    if (typeof o?.name !== 'string' || !o.name.trim()) continue;
+    const name = words(o?.name);
+    if (!o || !name) continue;
     const actions = parseActions(o.actions);
     if (!actions.length) continue;
-    out.push({ id: typeof o.id === 'string' ? o.id : newId('set'), name: o.name.trim(), description: typeof o.description === 'string' ? o.description : undefined, actions });
+    out.push({ id: idIn(o.id) ?? newId('set'), name, description: prose(o.description), actions });
   }
   return out;
 }

@@ -543,6 +543,15 @@ export interface GuestsStatus {
   list: { id: number; plate: number }[];
 }
 
+/** What an outside gadget may do (docs/link.md): hear the show, or play it too. The performer chooses, never the gadget. */
+export type GadgetMode = 'listen' | 'play';
+/** Who made it, in the gadget's own words: shown, never trusted. */
+export type GadgetMade = { id?: string; version?: string; by?: string; about?: string; maker?: string; terms?: string };
+/** A gadget waiting for the performer's Allow, with the four digits it is showing. */
+export type GadgetAsk = { id: string; code: string; name: string; wants: GadgetMode; made?: GadgetMade };
+/** A gadget that was allowed. Its key stays on the server. */
+export type Gadget = { id: string; name: string; mode: GadgetMode; wants: GadgetMode; made?: GadgetMade; connected: boolean };
+
 export type RemoteMessage =
   /** Sent on connect so the relay knows which way to route. A mirror is a network display: any browser on the LAN showing the show. */
   | {
@@ -651,6 +660,18 @@ export type RemoteMessage =
   | { type: 'tv-refuse'; id: string }
   | { type: 'tv-forget' }
   | { type: 'tv-key'; key: string }
+  /**
+   * Gadgets (PLAN 61a-2, docs/link.md "Inside the laptop", server/devices.js).
+   * Relay → display, on hello and on every change: the switch, who is asking
+   * with which digits, and every gadget let in. Never a key. Display → relay:
+   * the rest, which the relay takes from the laptop's page alone.
+   */
+  | { type: 'device-list'; on: boolean; asks: GadgetAsk[]; devices: Gadget[] }
+  | { type: 'devices-on'; on: boolean }
+  | { type: 'device-allow'; id: string; mode: GadgetMode }
+  | { type: 'device-refuse'; id: string }
+  | { type: 'device-mode'; id: string; mode: GadgetMode }
+  | { type: 'device-forget'; id: string }
   /**
    * The TV's remote picks the look (PLAN 12-tv-remote, server/tv-remote.js).
    * Relay → TV: the laptop's presets in its order, and the live one, when

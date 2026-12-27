@@ -29,6 +29,7 @@ import type { TempoLabel } from '../lib/tempo';
 import type { OscOutLabel } from '../lib/oscOut';
 import type { HandTool } from './useHand';
 import { publishReadyFeed } from './readyNow';
+import type { ClearFilmDials } from '../components/phone/PhoneClearFilm';
 
 /**
  * Stable handlers and memoised prop slices for the desk and the phone (PLAN 46h).
@@ -646,9 +647,12 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
     drift: reactionDrift,
   }), [reactionOn, reactionPattern, reactionWidth, reactionPrint, reactionInk, reactionDrift]);
 
-  const phoneFilm = useMemo<Pick<VisualizerSettings, 'clearFilm' | 'clearFilmDye' | 'clearFilmDyeColor'>>(
-    () => ({ clearFilm: d.settings.clearFilm, clearFilmDye: d.settings.clearFilmDye, clearFilmDyeColor: d.settings.clearFilmDyeColor }),
-    [d.settings.clearFilm, d.settings.clearFilmDye, d.settings.clearFilmDyeColor],
+  const phoneFilm = useMemo<ClearFilmDials>(
+    () => ({
+      clearFilm: d.settings.clearFilm, clearFilmDye: d.settings.clearFilmDye, clearFilmDyeColor: d.settings.clearFilmDyeColor,
+      clearFilmArms: d.settings.clearFilmArms, clearFilmPulse: d.settings.clearFilmPulse, clearFilmStars: d.settings.clearFilmStars,
+    }),
+    [d.settings.clearFilm, d.settings.clearFilmDye, d.settings.clearFilmDyeColor, d.settings.clearFilmArms, d.settings.clearFilmPulse, d.settings.clearFilmStars],
   );
 
   // Where the projector is focused, for the liquid and for the bubbles: one

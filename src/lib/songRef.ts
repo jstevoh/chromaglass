@@ -6,6 +6,7 @@
  */
 
 import type { TrackIdentity } from './musicTypes';
+import { SONG_MOST, within, words } from './strangerFile.ts';
 
 export interface SongRef {
   title: string;
@@ -39,11 +40,14 @@ export function sameSong(a: SongRef | null | undefined, b: SongRef | null | unde
 export function parseSongRef(raw: unknown): SongRef | undefined {
   const o = raw as Partial<SongRef> | null;
   if (!o || typeof o !== 'object' || typeof o.title !== 'string' || typeof o.artist !== 'string') return undefined;
-  if (!o.title.trim() || !o.artist.trim()) return undefined;
+  const title = words(o.title, SONG_MOST), artist = words(o.artist, SONG_MOST);
+  if (!title || !artist) return undefined;
   return {
-    title: o.title.trim(),
-    artist: o.artist.trim(),
-    isrc: typeof o.isrc === 'string' && o.isrc.trim() ? o.isrc.trim() : undefined,
-    durationSec: Number.isFinite(o.durationSec) && (o.durationSec as number) > 0 ? o.durationSec : undefined,
+    title,
+    artist,
+    // An ISRC is twelve characters, a few more with its dashes.
+    isrc: words(o.isrc, 40),
+    // A day: longer than any recording, and short enough to count.
+    durationSec: typeof o.durationSec === 'number' && o.durationSec > 0 ? within(o.durationSec, 0, 86_400) : undefined,
   };
 }

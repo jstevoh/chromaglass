@@ -1,8 +1,9 @@
 # The link: how a gadget talks to ChromaGlass
 
-*Protocol version 1. Nothing on this page works in the app yet: it is the contract the
-pieces are built against (PLAN section 61), written first so that each side can be made on
-its own. Three checks hold it: `npm run devicelink` (the laptop), `npm run kit` (the
+*Protocol version 1. The show server pairs a gadget and lets it play (PLAN 61a-2), but the
+app has no screen yet to turn gadgets on or allow one (61a-6), and a listener is not sent
+its feed yet (61a-3). This page is the contract those pieces are built against, written
+first so that each side can be made on its own. Three checks hold it: `npm run devicelink` (the laptop), `npm run kit` (the
 stand-in, the dials, the files and the examples) and `npm run flowfeed` (the liquid's
 motion). A line a check still owes says so and prints its number.*
 
@@ -85,7 +86,7 @@ person: show them if the gadget has a screen.
 | `refused` | `the performer said no` | Stop. |
 | `expired` | `nobody answered on the laptop: ask again` | Pair again when a person asks for it. |
 | `locked` | `too many wrong tries: wait and try again` | Wait `retryMs`. |
-| `busy` | `another gadget is being paired: try again` | Wait `retryMs`. |
+| `busy` | `another gadget is being paired: try again` | Wait `retryMs`. Also said to one that has asked and hung up ten times in a minute. |
 | `full` | `16 gadgets are connected, the most a show takes` | Stop and say so. |
 | `hello` | `not a hello this show understands` | A field is missing or wrong. |
 
@@ -196,8 +197,9 @@ half of it. It does not count against the pace either.
 
 `dials` names one or more dials from [`kit/dials.json`](#the-dials), each with a number in
 its own range. A number past the end is taken to the end. `glide` is how many seconds the
-move takes, 0.5 to 30, or 1 when it is left out: a dial never jumps. The answer says where
-each dial is going, in `dials`.
+move takes, 0.5 to 30, or 1 when it is left out: a dial never jumps. It goes at an even
+rate, so a knob that sends where it is four times a second is followed smoothly. The answer
+says where each dial is going, in `dials`.
 
 ### `read`: ask where dials are (Listen or Play)
 
@@ -233,7 +235,7 @@ One to 32 names. It is paced with `dial`. While a dial glides, the answer is whe
 
 `go` (put up the look that is armed), and the sequence's `play`, `pause`, `next`, `previous`
 and `stop`. It is paced with `dial`; `go`, `next` and `previous` change the look, and a look
-changes at most every four seconds.
+changes at most every four seconds, whichever gadget asks and the show's assistant with them.
 
 ### What is refused
 
@@ -268,6 +270,9 @@ back to level and a finger lifts. A glide already under way finishes.
 
 **Not in version 1:** arming a look, picking a bottle, undo, and anything of the room's. They
 can be added without a new number.
+
+**Too many messages.** Past 1,000 in one second, of any kind, the link is closed without a word.
+The paces above are far below that.
 
 ## The dials
 
@@ -362,7 +367,9 @@ other keys when it is not named), and tells the page on the laptop:
   "devices": [ { "id": "k3v9", "name": "Stairs LED strip", "mode": "listen", "wants": "listen", "connected": true } ] }
 ```
 
-sent when the page joins and whenever any of it changes. The page answers, from the laptop
+sent when the page joins and whenever any of it changes, four times a second at most for
+gadgets coming and going. The page reports its settings while a gadget is connected and for 40
+seconds after the last has gone, so that a hand still wins over a glide that is finishing. It answers, from the laptop
 only:
 
 | Message | What it does |
