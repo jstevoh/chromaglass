@@ -208,14 +208,25 @@
     {
       "name": "What a maker is given, and whose name is on a shared file",
       "shard": "logic",
-      "run": "npm run kit -- --owed=stand-in,byline,made,lock,examples,page",
+      "run": "npm run kit -- --only=dials,byline,made,lock,page --owed=byline,made,lock,page",
       "why": [
         "PLAN 61a-1 (scripts/kit.mjs, docs/link.md): the kit an outside builder starts",
-        "from, held to the contract before it is built. Owed: the pretend ChromaGlass",
-        "(stand-in), the list of dials (dials), the made block and the lock in the",
-        "five kinds of shared file (byline, made, lock), the three examples and the",
-        "page to paste (examples, page). Held today: a shared file with no maker on",
-        "it opens and saves as the same file, byte for byte."
+        "from, held to the contract before it is built: the list of dials (dials), the",
+        "made block and the lock in the five kinds of shared file (byline, made, lock)",
+        "and the page to paste (page). Held today: the dials, and a shared file with no",
+        "maker on it opens and saves as the same file, byte for byte. The two parts that",
+        "open a page in Chromium are the next entry, since this shard has no browser."
+      ]
+    },
+    {
+      "name": "The pretend ChromaGlass and the examples a maker builds from",
+      "shard": "browser4",
+      "run": "npm run kit -- --only=stand-in,examples --owed=examples",
+      "why": [
+        "PLAN 61a-7 (scripts/kitstand.mjs, scripts/kitexamples.mjs, docs/link.md): the",
+        "stand-in show answers a gadget in the contract's words, sends the song twenty",
+        "times a second, outlives a bad address and a board that resets at the door, and",
+        "draws its page in Chromium, on a phone too. Owed: the three examples (examples)."
       ]
     },
     {
@@ -241,11 +252,11 @@
       "run": "node --experimental-strip-types scripts/addons.mjs --node",
       "timeout": 6,
       "why": [
-        "PLAN 61c-1 (scripts/addons.mjs, docs/addons.md): 26 scripts that would do harm,",
+        "PLAN 61c-1 (scripts/addons.mjs, docs/addons.md): 27 scripts that would do harm,",
         "run in the sandbox by itself (each ends for its own reason, inside 20 ms a tick",
         "and 32 MB), a worker that lies to the page, and the real show server, where an",
         "add-on meets the guard a gadget meets and a show with none on is sent nothing.",
-        "Then each of 51 rules is taken out of a copy and has to fail its own line",
+        "Then each of 53 rules is taken out of a copy and has to fail its own line",
         "(scripts/addonmutants.mjs). Its own on a pull request: it starts servers, and",
         "takes about two minutes, five copies at a time. The browser's lines are Browser",
         "2's."
@@ -512,7 +523,7 @@
       "name": "The music's bubbles, the plate's spin and two presses are cords",
       "shard": "logic",
       "pr": "own",
-      "run": "npm run musichands -- --owed=air",
+      "run": "npm run musichands",
       "why": [
         "PLAN 38x-1, 38x-2, 38x-3 (scripts/musichands.mjs): three things the sound does to a plate that",
         "no cord carries, or that two cords cannot both do. The frame's own steps run in node on the real",
@@ -1869,6 +1880,19 @@
         "file's complaints that end (lens) and a backup's question in a few lines (backup). Held",
         "throughout: every factory map and a map with every kind of target come through whole,",
         "a lens file reads as written, and a backup of two hundred songs still opens. 1 s."
+      ]
+    },
+    {
+      "name": "The shared files, written down",
+      "shard": "logic",
+      "run": "npm run filecheck -- --owed=schema,page,checker,examples",
+      "why": [
+        "PLAN 61b-2 and 61b-4 (scripts/filecheck.mjs): the five files people share, for a maker",
+        "with no app to look in. A schema an editor reads (schema), a page a person reads (page),",
+        "a command that says in words what is wrong with a file (checker), and two files of each",
+        "kind to start from (examples), all in kit/. The app opens each of 4,082 files too, and",
+        "all of them have to say what it did: nothing missed, nothing complained of that it keeps.",
+        "The command runs from a copy of kit/ in an empty folder. 19 s with all four there."
       ]
     },
     {
@@ -5989,7 +6013,7 @@
     {
       "name": "A shared sequence says which settings it left out",
       "shard": "browser2",
-      "run": "node scripts/sequencetold.mjs --owed=desk,phone,carried",
+      "run": "node scripts/sequencetold.mjs",
       "timeout": 5,
       "why": [
         "PLAN 61b-7 (scripts/sequencetold.mjs): a sequence file whose stage asks for the dimmer or",
@@ -9844,9 +9868,9 @@
       "why": [
         "PLAN 55-20c: the engine's own startEngine on a made GPU that is lost for",
         "good, with the stand-by card going on and coming off over the stopped",
-        "plate. Owed until built: neither of the card's lines makes the log say",
-        "recovered (on, off). Held today: both lines are in the report, and a",
-        "rebuilt device and frames found again are each still a comeback."
+        "plate. Neither of the card's lines makes the log say recovered (the card",
+        "going on, and coming off). Both lines are in the report all the same, and",
+        "a rebuilt device and frames found again are each still a comeback."
       ]
     },
     {

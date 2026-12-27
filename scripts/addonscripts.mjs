@@ -50,6 +50,8 @@ export const SCRIPTS = [
   { id: 'a message of a hundred thousand letters', src: 'function tick() { send({ type: "x", s: "a".repeat(1e5) }); }', ends: 'failing', said: 'at most 2000 characters', quiet: true },
   // Mistakes, which have to be told to whoever made them.
   { id: 'a script with a fault', src: 'function tick() { throw new TypeError("no\\nsuch <b>thing"); }', ends: 'failing', said: 'TypeError: no such <b>thing' },
+  // A fault is read with the language as it was, not as the script left it: a replaced slice neither steers what is said nor returns a string too big to carry back.
+  { id: 'an error that hides what it is', src: 'String.prototype.slice = () => "x".repeat(8e6); function tick() { throw new TypeError("real boom"); }', ends: 'failing', said: 'TypeError: real boom' },
   { id: 'a script that will not read', src: 'function tick( {', ends: 'start', said: 'SyntaxError' },
   { id: 'a tick that throws when it is looked for', src: "Object.defineProperty(globalThis, 'tick', { get() { throw 1; } });", ends: 'start' },
   { id: 'a script with nothing to call', src: 'let a = 1;', ends: 'start', said: 'no tick or beat' },

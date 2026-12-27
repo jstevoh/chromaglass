@@ -123,11 +123,12 @@ export function useSetActions({
     sequencer.upsertSequence({ ...seq, song: song ?? undefined });
   };
 
-  const importSequenceFile = async (file: File) => {
+  const importSequenceFile = async (file: File): Promise<string[]> => {
     const parsed = parseSequenceFile(await fileText(file));
     for (const p of parsed.presets ?? []) userPresets.upsert(p);
     sequencer.upsertSequence(parsed.sequence);
     sequencer.setSelectedId(parsed.sequence.id);
+    return parsed.warnings ?? [];
   };
 
   /*
