@@ -134,7 +134,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'node_modules', '.cache', 'filmrate', 'app.mjs');
 mkdirSync(dirname(out), { recursive: true });
 await build({
-  stdin: { contents: "export { FluidSimulation } from './src/sim/fluidSimulation.ts'; export { PRESETS } from './src/presets.ts'; export { DEFAULT_SETTINGS } from './src/types.ts'; export { setShowSeed } from './src/lib/rng.ts'; export { kickDepth, kickPress } from './src/lib/squish.ts'; export { thinGapViscosity, NU_REF, OIL_CELLS } from './src/gpu/fluid/constants.ts'; export { capSpreadFor, CAP_LIMIT } from './src/gpu/wgsl/fluid/capFace.ts'; export { THREAD_PULL } from './src/gpu/wgsl/fluid/capillary.ts'; export { STEP_RATES } from './src/lib/governor.ts';", resolveDir: root, loader: 'ts' },
+  stdin: { contents: "export { FluidSimulation } from './src/sim/fluidSimulation.ts'; export { PRESETS } from './src/presets.ts'; export { DEFAULT_SETTINGS } from './src/types.ts'; export { setShowSeed } from './src/lib/rng.ts'; export { kickDepth, kickPress } from './src/lib/squish.ts'; export { thinGapViscosity, NU_REF, OIL_CELLS } from './src/gpu/fluid/constants.ts'; export { capSpreadFor, CAP_LIMIT, CAP_WIDTHS, CAP_SHARES } from './src/gpu/wgsl/fluid/capFace.ts'; export { THREAD_PULL } from './src/gpu/wgsl/fluid/capillary.ts'; export { STEP_RATES } from './src/lib/governor.ts';", resolveDir: root, loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
 });
 globalThis.GPUTextureUsage ??= { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
@@ -153,22 +153,23 @@ const settings = { ...app.DEFAULT_SETTINGS, ...app.PRESETS.find((p) => p.id === 
   THREAD_PULL·OIL_CELLS·pair whatever the grid and rate (1.35 there: the
   note before 3f-c took that for the whole S).
 */
-function mostWave(S, w) {
+function mostWave(S, w, one) {
   let m = 0;
-  for (let k = 0.02; k <= Math.PI; k += 0.02) m = Math.max(m, Math.exp(-0.5 * k * k * w * w) * (3 * S * k ** 3 * Math.cos(k / 2) ** 4 + 2));
+  const spread = (k) => (one ? Math.exp(-0.5 * k * k * w * w) : app.CAP_WIDTHS.reduce((g, v, i) => g + app.CAP_SHARES[i] * Math.exp(-0.5 * (k * w * v) ** 2), 0));
+  for (let k = 0.02; k <= Math.PI; k += 0.02) m = Math.max(m, spread(k) * (3 * S * k ** 3 * Math.cos(k / 2) ** 4 + 2));
   return m;
 }
 {
   const S256 = Number(process.env.S256) || 3.77;
   const slowS = Number(process.env.SLOW_S) || 1.35;   // THREAD_PULL·OIL_CELLS·pair, the pair about a third (capFaces' comment)
-  const thread = app.capSpreadFor(slowS);
+  const thread = app.capSpreadFor(slowS, true);
   let worstNow = 0, worstOld = 0, oldBad = [];
   const at = Math.max(thread, 0.05);
   for (const n of [256, 384, 512, 768, 1024]) for (const rate of app.STEP_RATES) {
     // Rounded to 1% as capSpreadFor rounds it (its last two answers are kept by that S).
     const S = Math.exp(Math.round(Math.log(S256 * (n / 256) ** 3 * (60 / rate)) * 100) / 100);
-    // A film's whole pull at its own width along the edge (capSpreadFor's, the body's); and at the thread's width.
-    const now = mostWave(S, app.capSpreadFor(S)), old = mostWave(S, at);
+    // A film's whole pull at its own width along the edge (capSpreadFor's, the body's four Gaussians); and at the thread's, one.
+    const now = mostWave(S, app.capSpreadFor(S)), old = mostWave(S, at, true);
     worstNow = Math.max(worstNow, now); worstOld = Math.max(worstOld, old);
     if (old > 4 && rate === 30 && n >= 384) oldBad.push(`${n}²`);
   }

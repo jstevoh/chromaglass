@@ -25,9 +25,12 @@ import { VIDEO_BASE } from '../presetsVideo';
  * So a pick is weighted, not counted:
  *
  *  - a house look weighs 1;
- *  - an art pack weighs `PACK_WEIGHT` looks *in all*, shared among its looks,
- *    so the moiré pack comes up about once in sixteen picks however many looks
- *    it grows to, and it is still there to be found;
+ *  - an art pack takes `PACK_SHARE` of the picks *in all*, shared among its
+ *    looks, so the moiré pack comes up about once in sixteen picks however many
+ *    looks it or the house grows to, and it is still there to be found. It was
+ *    a weight, two looks' worth, until 62-2: right beside the thirty or so house looks it
+ *    was set against (5.8%), and thinner with each one added since, 3.9% of
+ *    20,000 picks at 61. A share holds where a count drifts;
  *  - looks that share a liquid weigh 1 between them, for the pack's reason:
  *    Pop Mandala (presetsKinds.ts) is Lava Pop's dish in a mirror and Howlround
  *    (presetsVideo.ts) is Galaxy with a camera on it. At 1 each such a liquid
@@ -48,7 +51,7 @@ import { VIDEO_BASE } from '../presetsVideo';
  * Every pick is a whole shipped look, tuned by hand, so a random pick is as
  * physically plausible as choosing one from the menu: nothing here mixes them.
  */
-export const PACK_WEIGHT = 2;
+export const PACK_SHARE = 1 / 16;
 export const RECENT = 6;
 
 /**
@@ -80,11 +83,9 @@ export function pickLook(
   { currentId = null, locked = () => false }: { currentId?: string | null; locked?: (pack: Preset['pack']) => boolean } = {},
 ): Preset | undefined {
   const playable = pool.filter(p => !p.settings.macroMode && p.id !== currentId && !locked(p.pack));
-  const packSize = new Map<string, number>();
-  for (const p of playable) if (p.pack) packSize.set(p.pack, (packSize.get(p.pack) ?? 0) + 1);
   const dishSize = new Map<string, number>();
   for (const p of playable) if (!p.pack) dishSize.set(liquidOf(p.id), (dishSize.get(liquidOf(p.id)) ?? 0) + 1);
-  const weight = (p: Preset): number => (p.pack ? PACK_WEIGHT / (packSize.get(p.pack) ?? 1) : 1 / (dishSize.get(liquidOf(p.id)) ?? 1));
+  const houseWeight = (p: Preset): number => 1 / (dishSize.get(liquidOf(p.id)) ?? 1);
 
   const away = new Set(recent);
   if (currentId) away.add(liquidOf(currentId));
@@ -92,6 +93,14 @@ export function pickLook(
   if (!fresh.length && currentId) fresh = playable.filter(p => liquidOf(p.id) !== liquidOf(currentId));
   if (!fresh.length) fresh = playable;
   if (!fresh.length) return undefined;
+
+  // A pack's share is taken of what this pick can land on, so the packs are counted here, after the looks just
+  // played are out. With no house look left to share with, the packs' looks are even.
+  const packSize = new Map<string, number>();
+  for (const p of fresh) if (p.pack) packSize.set(p.pack, (packSize.get(p.pack) ?? 0) + 1);
+  const house = fresh.reduce((sum, p) => sum + (p.pack ? 0 : houseWeight(p)), 0);
+  const packWeight = house > 0 ? (house * PACK_SHARE) / (1 - PACK_SHARE * packSize.size) : 1;
+  const weight = (p: Preset): number => (p.pack ? packWeight / (packSize.get(p.pack) ?? 1) : houseWeight(p));
 
   const total = fresh.reduce((sum, p) => sum + weight(p), 0);
   let r = rand() * total;

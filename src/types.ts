@@ -1042,6 +1042,9 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   raysLamp: number;           // the rays' lamp: 0 bright field, 1 dark field (only bent light reaches the lens), 2 dark field under azure and rose gels
   darkField: number;          // the lamp moved from the bulb to a ring outside the lens's pupil, 0 (bright field) to 1: level liquid goes black and only bent light (rims, borders, fronts) reaches the wall (47b)
   uvLamp: number;             // a 365 nm black light under the dish: 0 the white lamp, 1 the tube alone (clear water black, dyes glow their own colours), to 3 tubes (62-1)
+  fireLamp: number;           // the dish lit by a fire: 0 the white lamp, 1 three flames and the coals under them, burning with the song, to 2 more fuel (lib/fireLamp.ts, 62-2)
+  fireFlicker: number;        // how much those flames flicker by themselves: 0 steady, 1 as a fire does, 2 in a draught (62-2)
+  inkWater: number;           // black ink in the dish's water, so light comes through only where something is poured: 0 none, 1 one part in a hundred through, 2 (62-2)
   uvFade: number;             // how fast the dyes bleach under it, 0 never to 1 half a second (lib/blackLight.ts, 62-1)
   meniscus: number;           // a drop's edge as the half-round wall it is in the gap, half the gap wide: 0 the phase field's outline (every look before 47b-7), 1 the real wall, so two cells pressed together are two curved lenses back to back with a clear core (the foam's Plateau borders)
   foamCoarsen: number;        // a foam ageing as a real one: gas passes through the films from the cells at higher pressure, so few-sided cells shrink away and the rest grow (von Neumann's law, a wet foam's), 0 off (53-21)
@@ -1483,6 +1486,9 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   darkField: 0,
   uvLamp: 0,
   uvFade: 0,
+  fireLamp: 0,
+  fireFlicker: 1,
+  inkWater: 0,
   meniscus: 0,
   foamCoarsen: 0,
   foamOptics: 0,

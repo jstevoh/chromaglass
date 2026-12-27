@@ -30,14 +30,15 @@ import type { EngineState } from './state';
 
 /** The plate's helpers, made once per plate from its state and its inbox. */
 export function makePlate(state: EngineState, inbox: EngineInbox) {
-  const palette = makePalette(state, inbox);
+  const clocks = stageClocks();
+  const palette = makePalette(state, inbox, clocks);
   const gestures = makeGestures(state, inbox, palette);
   const build = makeBuild(state, inbox, palette.harmonyFromContract);
   const lay = makeLay(state, inbox, palette, build);
   // A hand's gesture held until a fixed delay after it started (PLAN 54i-2): the handle's
   // `applyGesture` holds through it, the frame's head lets them go.
   const held = makeHeldGestures(inbox.settingsRef, gestures.performGestureBanked);
-  return { ...palette, ...gestures, ...lay, ...held, build, readVideoFrame: makeReadVideoFrame(state), clocks: stageClocks() };
+  return { ...palette, ...gestures, ...lay, ...held, build, readVideoFrame: makeReadVideoFrame(state), clocks };
 }
 
 /** What `makePlate` gives back: what the mount and the component's handle call. */

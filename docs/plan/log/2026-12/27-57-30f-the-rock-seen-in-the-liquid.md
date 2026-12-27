@@ -43,6 +43,8 @@ there and shallow on the other side, and by Beer's law the colour deepens and pa
 - `npm run steadycam` is red on main since 57-30 (PR 2540): its list of looks that may turn the frame on (`OPT_IN`,
   line 195) names Bass Drop only, and Red Cabbage joined it. The list should be `FRAME_MOVING_LOOKS`, which
   `framesway` holds to four; a change to what a check allows is the owner's to say, so it is not made here.
+- `docs/checks-map.md` is 140 bytes under the 100 KB a file may be: the next row trips `npm run sizes`. It wants
+  splitting by area (plate, music, desks, Mac), as a pure move.
 
 ## Notes
 - **57-32**: the rock and the air together can start; both are in.

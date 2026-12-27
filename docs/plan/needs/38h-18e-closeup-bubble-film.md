@@ -10,3 +10,7 @@ The closeup's bubbles kept a half gap 3.2 times the air's own, so each had a thi
 ring. They now take the real one: a clear window to near the rim and a line about 0.2 mm wide. The
 lab's pictures say thinner rings and cleaner windows; how a crowd of them reads in motion, and
 whether the thin line shimmers as a bubble drifts, needs a real GPU and the owner's eyes.
+
+2026-12-27: 38h-18h and 38h-18i make the bubble solid and the line whole at every Bubbles
+setting, so take the after film with those in, at the Bubbles dial's usual 0.2 and at 1. The
+highlight and the line are both stronger than they were; whether the line shimmers matters more.

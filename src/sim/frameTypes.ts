@@ -203,6 +203,8 @@ export interface FrameView {
   lamp: { x: number; y: number; x2: number; y2: number };
   /** The magnets the lead plate was last stepped with: what stands the ferrofluid up into spikes. */
   magnets: readonly { x: number; y: number; height: number; strength: number; radius: number }[];
+  /** The fires under the dish (lib/fireLamp.ts); read while Firelight is up. */
+  fires?: { at: ArrayLike<number>; light: ArrayLike<number> };
   gelAngle: number;
   /** The upper moiré sheet's spin, in turns (lib/stageClocks.ts). */
   moireTurn?: number;

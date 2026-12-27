@@ -18,6 +18,7 @@
 import { walkLamps, walkShutters, type BankSettings } from './projectorBank.ts';
 import { rackClock, startDeckRack, startRack, walkRack, type DissolvePlan, type RackClock } from './focusDissolve.ts';
 import { showNow } from './showClock.ts';
+import { fireLamp, type FireLamp } from './fireLamp.ts';
 import { CUT_PACE, gelsOn, type CutSettings } from './cutGels.ts';
 
 export interface StageClocks {
@@ -42,10 +43,12 @@ export interface StageClocks {
   lamps: Float32Array;
   /** Each projector's focus dissolve, its share in `rack.share` (lib/focusDissolve.ts). */
   rack: RackClock;
+  /** The fires under the dish, walked by engine/frame/firelight.ts while Firelight is up (lib/fireLamp.ts, PLAN 62-2). */
+  fire: FireLamp;
 }
 
 export function stageClocks(): StageClocks {
-  return { gel: 0, moire: 0, lumia: 0, cut: 0, cutPace: -1, shutters: new Float32Array(2), lamps: new Float32Array([1, 1]), rack: rackClock() };
+  return { gel: 0, moire: 0, lumia: 0, cut: 0, cutPace: -1, shutters: new Float32Array(2), lamps: new Float32Array([1, 1]), rack: rackClock(), fire: fireLamp() };
 }
 
 /** Seconds the hand takes to come most of the way to a faster speed, and to a slower one. */

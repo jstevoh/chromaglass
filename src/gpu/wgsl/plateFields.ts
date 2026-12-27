@@ -21,6 +21,8 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'bubbles', type: 'vec4f', count: 40, note: 'x, y, r (fluid uv) and opacity' },
   { name: 'lamp', type: 'vec4f' },
   { name: 'magnets', type: 'vec4f', count: 4, note: 'the magnets under the glass as the lead plate was stepped: x, y (fluid uv), height, strength; strength 0 is none' },
+  { name: 'fireAt', type: 'vec4f', count: 5, note: 'the fires under the dish, three flames and two coals (lib/fireLamp.ts): x, y in the frame (0 to 1), reach in short sides' },
+  { name: 'fireLight', type: 'vec4f', count: 5, note: "and each one's light, linear rgb, the white lamp being 1" },
   { name: 'lamp2', type: 'vec4f' },
   { name: 'markRect', type: 'vec4f', note: 'where it sits: centre xy, half-size xy, all in screen uv' },
   /*
@@ -224,6 +226,8 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'bubbleNa', type: 'f32', note: "sine of the widest ray the lens takes from a bubble: 0.25 a projector's, wider past real" },
   { name: 'bubbleWet', type: 'f32', note: "the Bubble Tint dial's wetting film: dyed liquid a bubble leaves on the two glasses, a share of the gap (lib/bubbleTint.ts)" },
   { name: 'uvLamp', type: 'f32', note: 'the UV Lamp dial (PLAN 62-1, plateBlackLight.ts): 0 the white lamp alone, 1 one black light and no lamp, past 1 more tubes' },
+  { name: 'fireLamp', type: 'f32', note: 'the Firelight dial (PLAN 62-2, plateFireLight.ts): 0 the white lamp, 1 the fires alone, past 1 more fuel (already in fireLight)' },
+  { name: 'inkWater', type: 'f32', note: 'the Black Water dial (PLAN 62-2): how much black ink is in the dish where nothing has been poured, 0 none' },
 ];
 
 export const PLATE_LAYOUT = layOut(PLATE_FIELDS);
