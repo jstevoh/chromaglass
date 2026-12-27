@@ -15,7 +15,7 @@ import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import { sanitizePatch } from './sanitizeSettings.ts';
 import { macroZoomForScale, migrateLegacyScale, plateScaleOf, scaleZoomOf } from './plateScale.ts';
 import { withStirCordOnce } from './stir.ts';
-import { withBeatHandsOnce, withMusicCordsOnce, withSpinCordOnce, withPalmStrokeOnce } from './musicCords.ts';
+import { withAirCordOnce, withBeatHandsOnce, withMusicCordsOnce, withSpinCordOnce, withPalmStrokeOnce } from './musicCords.ts';
 import type { ShowSequence, ShowStage, StageSectionTarget } from './sequencer';
 import type { SectionKind } from './songShows';
 import { parseSongRef, type SongRef } from './songRef';
@@ -108,7 +108,15 @@ export const USER_PRESETS_KEY = 'chromaglass-user-presets';
   dial at 0 or missing takes the new default and one turned up keeps its
   value; from 8 on 0 stays 0, since by then it is a choice.
 */
-export const PRESET_VERSION = 8;
+/*
+  And 9 since the kick's bubbles became a cord (PLAN 38x-1). Until then
+  stepDish read the kick and Sound Drive outside any cord, so pulling every
+  cord still blew bubbles; now every look with a bloom cord carries an air
+  cord riding Sound Drive. Read before version 9, a saved look gains that
+  cord once if it carries a bloom cord (`withAirCordOnce`); from 9 on it
+  keeps what it was saved with, pulled out included.
+*/
+export const PRESET_VERSION = 9;
 
 export interface UserPreset {
   format: typeof PRESET_FORMAT;
@@ -262,8 +270,9 @@ export function upgradeSaved(p: UserPreset): UserPreset {
  * off only as the old default, the music's stir cord if it was saved
  * before there was one (3), and the music's other cords likewise (4), moved
  * onto the beat (5), Plate Spin's spin cord if it had a rotation route (6),
- * the kick's palm at its slower stroke (7), and Bubble Glow and Bubble Tint on
- * if they were off only as the old default (8). A look saved at this version comes back untouched.
+ * the kick's palm at its slower stroke (7), Bubble Glow and Bubble Tint on
+ * if they were off only as the old default (8), and the kick's air cord (9). A look saved at
+ * this version comes back untouched.
  */
 function readAsNow(version: unknown, settings: VisualizerSettings): VisualizerSettings {
   // Only a number or its digits: `Number` throws on some of the blocks a file can hold here.
@@ -278,6 +287,7 @@ function readAsNow(version: unknown, settings: VisualizerSettings): VisualizerSe
   if (!(v >= 8) && s && typeof s === 'object') {
     s = { ...s, bubbleGlow: s.bubbleGlow || BUBBLE_DIAL_DEFAULTS.bubbleGlow, bubbleTint: s.bubbleTint || BUBBLE_DIAL_DEFAULTS.bubbleTint };
   }
+  if (!(v >= 9) && s && typeof s === 'object') s = withAirCordOnce(s);
   return s;
 }
 
