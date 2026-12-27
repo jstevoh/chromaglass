@@ -16,12 +16,12 @@ import { DYE_FLOOR } from '../../lib/dye';
 import { WebGPUParticles } from '../particles';
 import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
 import { FluidAirDonor } from './airDonor';
-import { capSpreadFor, capPaceOf, VOTE_S_LEAST } from '../wgsl/fluid/capFace';
+import { capSpreadFor, capPaceOf, capDeepOf, VOTE_S_LEAST } from '../wgsl/fluid/capFace';
 import { bottleAt } from './bottle';
 import { THREAD_PULL } from '../wgsl/fluid/capillary';
 
 // The spread for an S (capSpreadFor), one call for both laws so droplaw's control nulls both.
-function spreadOf(S: number): number { return capSpreadFor(S); }
+function spreadOf(S: number, one = false): number { return capSpreadFor(S, one); }
 import type { SlumpPlan } from './slump';
 import { thinSolve, type ThinLevel, type ThinRig } from './thinSolve';
 import { PLATE_BOIL_WGSL } from '../wgsl/lampBoil';
@@ -52,7 +52,7 @@ export class FluidPasses extends FluidAirDonor {
   protected airCarry = false;
   /** The oil's σκ, c̃ and rim Φ a cell for the thin solve's faces (PLAN 38e-2b, wgsl/fluid/capFace.ts), and whether this step wrote it. */
   private capK: GPUTexture | null = null;
-  // capSpread's three: a wide edge's pull by the way it faces, its weight so, and a thread's.
+  // capSpread's three (a whole edge's pull, its weight, a thread's both).
   private capS: GPUTexture[] = [];
   // The vote's sums along x (capSpread), the edges' weight round each cell and its thin reads'.
   private capV: GPUTexture | null = null;
@@ -1415,9 +1415,11 @@ export class FluidPasses extends FluidAirDonor {
     // S at sixty's step, whatever the step: the body's width, and whether the edges vote (VOTE_S_LEAST). A bottle's is its
     // own step's (a[3]; fluid/bottle.ts, 2).
     const S60 = S * (a[3] > 0 ? 1 : capPaceOf(p.magnetSeconds));
+    // The widths are the deepest glass's, where the pull is strongest (capDeepOf); a bottle has no dome.
+    const wide = a[3] > 0 ? S60 : S60 * capDeepOf(this.coverGap, p.plateCurve);
     const stick = filmStickDepth(p.filmStick);
     const lay = (from: number, voted: boolean, label: string) => {
-      const args = this.arg(label, [a[0], a[1], a[2], spreadOf(S60), this.capHist ? 1 : 0, spreadOf(S * slow), S60, voted ? 1 + stick : -stick]);
+      const args = this.arg(label, [a[0], a[1], a[2], spreadOf(wide), this.capHist ? 1 : 0, spreadOf(S * slow * wide / Math.max(S60, 1e-20), true), S60, voted ? 1 + stick : -stick]);
       // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
       const last = this.capKs[from], now = this.capKs[1 - from];
       this.run2(pass, 'capCurve', now, this.capHs[1 - from], [soft, gap, oil, this.capHs[from], last, this.drainTex()], args);

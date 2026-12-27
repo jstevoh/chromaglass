@@ -72,6 +72,7 @@ import { HEAD, W, FILM_DRAIN_READ_WGSL } from './shared';
 import { RIM_SIDE } from './oil';
 import { CAPILLARY, THREAD, RIM_HELD, FILM_REACH, FILM_DECAY } from './capillary';
 import { FILM_PUSH, FILM_RUPTURE_PULL } from '../../fluid/constants';
+import { DISH_GAP_RANGE, DISH_REST_GAP } from '../../../lib/turntable';
 
 /** capFlux(q, ax, n): the capillary flux through cell q's east (ax 0) or north (ax 1) face. Needs `mob`, `capF`; A.a.y the drive, 0 for none. */
 export const CAP_FACE_FLUX = /* wgsl */ `
@@ -335,62 +336,6 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   before this one. A cell with no edge last step (NO_EDGE) takes K' as this
   step's, and P' as what the spread laid there from the edges near it, so a
   drop moving into new cells meets its own pull there.
-
-  Along the edge and never across (PLAN 38h-16cy). On 1024² Classic tore
-  itself into black and white noise within seconds, with nothing laid and
-  no music: its fastest face went 2.6, 4.8, 2.1 and then 27, 45, 71 cells a
-  step, capped from step nine. The spread is called one along the edge, but
-  what was laid is a plain Gaussian over the grid, and it reads every edge
-  within its reach. At S 241 that is 22 cells at a width of 6.9, and
-  Classic is full of walls thinner than that: a pocket of water near its
-  drop's rim, two drops side by side, a ring. The edge across a wall faces
-  the other way, so when the wall bends the one's σκ rises by what the
-  other's falls. The average of the two is nothing, and the wall has no
-  tension left against the one motion it is freest to make. Read on one
-  pocket (R 13 in an R 45 drop, 256², the tension raised to S 241): with
-  18 cells of oil between the two edges it lies still, with 14 it creeps,
-  and with 10 its wave grows 1.3 times a step to a cusp and bursts the
-  wall. At 512² the width is 3.4 cells and few walls are that thin, which
-  is why it was only ever seen here. The vote, the slowed threads' law and
-  Film Hold's push each make it start sooner; taken out in turn, and all
-  together, it still ran.
-
-  So a source counts by the way its edge faces. With c the cosine between
-  its normal and the reader's, its share is (1 + c)(1 + CAP_TURN(1 − c)):
-  two for an edge facing as this one does, nothing for the one facing it,
-  however near. It has to be nothing: with a fifth or a third of the facing
-  edge let in (1.5 + c, 2 + c) the noise only came later, at step 20 and
-  15. The first factor alone does that, but round a small drop it leaves the
-  spread half its circle to average over, and a circle's mode 2 then passes
-  the step's own bound of 4: 5.1 at R 4 and S 241, where a line's worst wave
-  is 3. The second factor is nothing to a flat edge (it is one at c = 1) and
-  takes that back, because what it adds, sin², is a mode 2 of the other
-  sign. It is a polynomial in the normal, so the sums still part into x and
-  y, over the pull times (1, nx, ny, nx², nx·ny), ny² being 1 − nx².
-
-  How much of it depends on the circle. The mode 2 the first factor leaves
-  goes as (R/w)², and the second takes back a quarter of T, so what cancels
-  it is T = (R/w)²: held at a quarter everywhere it is right down to R w/2 and
-  overshoots below, where the whole circle is well inside the spread. That
-  is R 3.5 at S 268, but with the liquids at their thinnest or the glass
-  lifted (S 1073, w 11.4) such a drop's mode 2 stood at 16. R/w need not be
-  known: on a circle well inside the spread the mean of cos 2θ over the edges
-  the spread reads, θ from this one's way to theirs, is I₂/I₀ of (R/w)²,
-  its square over 8, and the sums hold that mean. So T is √8r, CAP_TURN at
-  most. On a flat edge and across a wall r is 1 and T is CAP_TURN. With it
-  every circle from R 3 up is under CAP_LIMIT's 3 at every S
-  from 30 to 9471, 1024²'s stiffest (capbound's 5f).
-
-  The slowed law keeps the plain spread. A thread is all wall, its two edges
-  a few cells apart by what it is, its spread is the slowed S's and narrow,
-  and pinch is measured on it as it stands. It is counted twice, the share a
-  whole edge gives its own, so a cell that takes both laws weighs them as
-  before.
-
-  With it pockets behind walls of eight cells lie still whichever way the
-  wall faces, and one laid bent comes round (`npm run capwall`, where the
-  plain spread bursts every one), and Classic on 1024² runs 2.6, 4.5, 4.7
-  and then 0.8 to 3.1 for 28 steps, none capped, inside the law's own 2 to 8.
 */
 /*
   The furthest the spread reads, in cells, either way. A ceiling on what a
@@ -403,14 +348,17 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   3.61 against CAP_LIMIT's 3, and past S 273 the step's own 4 broke: a
   thinner liquid (396 at Thickness 0), a thinner oil with it (9471 with Oil
   Thickness 0 too) or a lifted glass (its gap squared) grew its edges' waves
-  every step (PLAN 53-16s). 96 has room for S 11500: 1024² with every one of
-  those dials at its end and the glass at rest, or the glass lifted to six
-  times its gap with the default liquids. The thinnest pair under a lifted
-  glass is still past it. Splitting the step instead is two tension steps at
-  half S for a width a fifth narrower, twice every pass here for what a few
-  more cells do. One drop on the solver at S 1071 (512², the tension raised):
-  with 16 cells its fastest face went from 2 to 214 cells a step in twelve
-  steps, now it falls from 1.9 to 0.01. `npm run capbound` holds the bound.
+  every step (PLAN 53-16s). It was 96 then. The middle of the default dish is
+  2.25 times as stiff again (capDeepOf), and the widest of the four is 1.11
+  times one Gaussian's (CAP_WIDTHS), so 144 now: room for S 24800, which is
+  1024² with every one of those dials at its end under the default dome
+  (21300), or the glass lifted to twice its gap with the default liquids
+  (1073). The thinnest pair under a lifted glass is still past it. Splitting the step
+  instead is two tension steps at half S for a width a fifth narrower, twice
+  every pass here for what a few more cells do. One drop on the solver at S
+  1071 (512², the tension raised): with 16 cells its fastest face went from 2
+  to 214 cells a step in twelve steps, now it falls from 1.9 to 0.01. `npm
+  run capbound` holds the bound.
 
   And how many widths it reads (CAP_ENDS). A Gaussian cut at x widths ends
   on a step exp(−x²/2) of its middle high, and a step's transform does not
@@ -425,20 +373,90 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   1.5 holds what is let through under 0.62 of a wave's own pull from S 30 to
   the reach's end (it was 1.1 where teeth stood), and the teeth are 0.01 to
   0.03 of a cell. It is read so past CAP_LONG_FROM cells (S 49, between 512² and 768²
-  at sixty): 22 cells and not 18 at 1024²; under it 2.5, as it always was,
+  at sixty): 22 cells and not 18 for a width of 6.9; under it 2.5, as it always was,
   to the bit.
 */
-export const CAP_REACH = 96;
+export const CAP_REACH = 144;
 /** The width, in cells, past which the spread's end is CAP_ENDS's and not 2.5 widths (CAP_REACH's account). */
 export const CAP_LONG_FROM = 4;
 /** How many widths a wide spread is read to, squared, over 4·ln of its width (CAP_REACH's account). */
 export const CAP_ENDS = 1.5;
 /** How far a spread of the width named `s` in the shader reads, in whole cells either way (CAP_REACH's account). */
 const capReach = (s: string): string => `min(i32(ceil(select(2.5, sqrt(${CAP_ENDS} + 4.0 * log(max(${s}, 1.0))), ${s} > ${CAP_LONG_FROM}.0) * ${s})), ${CAP_REACH})`;
-// The widest spread that end leaves whole inside the reach (25.3 cells): w·√(CAP_ENDS + 4·ln w) = CAP_REACH, by its own fixed point.
+// The widest spread that end leaves whole inside the reach (36.2 cells): w·√(CAP_ENDS + 4·ln w) = CAP_REACH, by its own fixed point.
 const CAP_WIDEST = (() => { let w = CAP_REACH / 4; for (let i = 0; i < 40; i++) w = CAP_REACH / Math.sqrt(CAP_ENDS + 4 * Math.log(w)); return w; })();
 /** The most g·(3λΔt + 2) any edge wave may have once spread (capSpreadFor): the step's own bound is 4 (the step above). */
 export const CAP_LIMIT = 3;
+/*
+  The whole edge's spread, as four Gaussians and not one (PLAN 38h-16cy).
+  On 1024² every look on the default dish tore itself into black and white
+  noise within seconds, with nothing laid and no music, and stayed so. One
+  Gaussian wide enough for the long waves there (6.9 cells) passes nothing
+  at all of the short ones: a wave four cells long keeps 8e-24 of its own
+  pull, so it is not held, it is let go of. No tension draws it back, and
+  whatever writes it (a thin wall bursting, a cap, the carry's own grain)
+  stays written, until the edges are all teeth and each tooth is a wall to
+  burst. The step does not ask for that. A wave of k relaxes at λ, which goes
+  as k³, and the bound is on g·λ, so g may fall as slowly as 1/k³ and the
+  short waves still be under it.
+
+  A sum of Gaussians, each narrower than the last by one ratio and with a
+  share as its width cubed, falls just so: at any k the one whose width is
+  about 1/k carries it, with a share of 1/k³. Four, 1.9 apart, reach from
+  the widest at 1024² to about a cell. A wave four cells long now closes by
+  0.15 of itself a step at S 241 (0.23 at 512², where one Gaussian left it
+  3e-5), and every wave is still under CAP_LIMIT, for a widest that is 1.11
+  times the one Gaussian's (capSpreadFor finds it; `npm run capbound` 8).
+  The tail is worth nothing for the longest waves, which is why the drops
+  round and join at the pace they did.
+
+  Each of the four is divided by its own weight and not all by one, because
+  a width is only right at its share: near a tip or a small bead the wide
+  one has most of its reach over nothing, the narrow one has not.
+
+  Measured on Classic with the default dish at 1024²'s tension (S 241,
+  256², 36 steps, seed 7): the fastest face ends at 26.7 cells a step, with
+  25 steps capped and 605 specks; the four, and the width below, 4.6, 1 and
+  258. Both are needed. The four alone, sized for the mean gap, ran away as
+  before (512², 20 capped of 36), and the wider one alone held the step and
+  kept the teeth (3 capped, 253 specks to the two's 72).
+
+  What was tried first and does not work (PLAN 38h-16cy): a share by the way
+  the source's edge faces, so that a thin wall's two edges do not cancel. It
+  held the first 28 steps and tore on the screen at twelve seconds. A slowed
+  law's edge keeps one Gaussian: its S is the smaller, its waves are the
+  short ones, and pinch is measured on it as it stands.
+*/
+/** Each of a whole edge's Gaussians' width over the widest's (the account above). */
+export const CAP_WIDTHS = [1, 1 / 1.9, 1 / 1.9 ** 2, 1 / 1.9 ** 3];
+/** And its share of the pull, as its width cubed (the account above): they add to one. */
+export const CAP_SHARES = (() => { const c = CAP_WIDTHS.map((w) => w ** 3), all = c.reduce((a, b) => a + b, 0); return c.map((v) => v / all); })();
+/** How many of its own widths each Gaussian is read to, inside the loop's end (the widest edge there is reads just under it). */
+const CAP_CUT = '4.0';
+/** The least width a Gaussian is read at, in cells: under it only the cell itself counts. */
+const CAP_NARROWEST = 0.3;
+/*
+  The deepest glass (PLAN 38h-16cy). S is worked out for the plate's mean
+  gap, and an edge's own goes as the square of the gap it stands in, as all
+  flow between two plates does. The dish is a dome (Plate Shape, 0.5 on most
+  looks): its middle is 1.5 times the mean gap, so an edge there pulls and
+  moves 2.25 times as hard as its spread was sized for, and its worst wave
+  sat at 6.1 where the step's own bound is 4. That is why the noise began in
+  the middle of the plate, and why it hid on Lava Pop once that look was
+  given a flatter dish (0.2: 1.44 times, 4.1, only just over). So the widths are found for the
+  deepest place there is. A shallower one is spread a little further than it
+  needs, as S^⅓: 1.3 times at the mean, which slows only waves near the
+  spread's own length. One width a plate and not one a cell, because the
+  spread is parted into x and y and both must be the same Gaussian.
+*/
+/**
+ * What a step's S is scaled by for the deepest place of the glass at rest: the cover's gap over the plate's mean one,
+ * squared, `cover` the mean gap (REST_GAP's units) and `curve` Plate Shape, whose dome squeezeUpdate lays (gap.ts).
+ */
+export function capDeepOf(cover: number, curve: number): number {
+  const deepest = Math.min(DISH_GAP_RANGE[1], cover + DISH_REST_GAP * Math.abs(curve));
+  return cover > 0 ? Math.max(1, deepest / cover) ** 2 : 1;
+}
 /** The step rate whose spread every step takes (capPaceOf, the pace account above): sixty a second, today's look. */
 export const CAP_PACE_RATE = 60;
 /** The least capPaceOf scales a step's S by: sixty's at thirty; a longer step (a stall) keeps half its own. */
@@ -455,19 +473,28 @@ export function capPaceOf(seconds: number | undefined): number {
 // The last two answers, for S rounded to 1% (S has the frame's own seconds in it, which wander): a
 // steady show works nothing out again, and a spread 0.3% off moves nothing.
 const spreadAsked = [-1, -1];
+const spreadOne = [false, false];
 const spreadIs = [0, 0];
 let spreadNext = 0;
-// The most of g·(3λΔt + 2) over every wave along the edge, for S and a spread w (capSpreadFor, the step's own bound).
-function mostWave(S: number, w: number): number {
+// The most of g·(3λΔt + 2) over every wave along the edge, for S and a spread w (capSpreadFor, the step's own bound): one
+// Gaussian's, or a whole edge's four with w the widest's.
+function mostWave(S: number, w: number, one: boolean): number {
   // The worst wave sits near √3/w and its peak is as narrow, so a wide spread is sampled finer; 0.02 up to ten cells.
   const dk = Math.min(0.02, 0.2 / Math.max(w, 1e-6));
   let m = 0;
-  for (let k = dk; k <= Math.PI; k += dk) m = Math.max(m, Math.exp(-0.5 * k * k * w * w) * (3 * S * k ** 3 * Math.cos(k / 2) ** 4 + 2));
+  for (let k = dk; k <= Math.PI; k += dk) {
+    let g = 0;
+    if (one) g = Math.exp(-0.5 * k * k * w * w);
+    else for (let i = 0; i < CAP_WIDTHS.length; i++) g += CAP_SHARES[i] * Math.exp(-0.5 * (k * w * CAP_WIDTHS[i]) ** 2);
+    m = Math.max(m, g * (3 * S * k ** 3 * Math.cos(k / 2) ** 4 + 2));
+  }
   return m;
 }
 /**
- * The narrowest Gaussian spread, in cells, that holds every wave along an
- * edge under CAP_LIMIT: g·(3λΔt + 2) with g = exp(−k²s²/2) and
+ * The narrowest spread, in cells, that holds every wave along an edge under
+ * CAP_LIMIT: a whole edge's four Gaussians (the widest's width; CAP_WIDTHS),
+ * or with `one` a slowed edge's single one. g·(3λΔt + 2) with g = exp(−k²s²/2),
+ * or the four's sum of it, and
  * λΔt = S·k³·cos⁴(k/2) for k up to π, S = MσΔt in cells³ a step, cos⁴(k/2)
  * mixSmooth's own blur of the oil along the edge. In S (capFaces) σΔt at the
  * reference liquid's mobility is σ times the cap's disp·N, and M the pair's
@@ -477,18 +504,27 @@ function mostWave(S: number, w: number): number {
  * where the blur alone holds them (a weak tension, or a slow pair).
  * Bisected, and the last two kept (S to 1%), so a step with the same tension works nothing out.
  */
-export function capSpreadFor(S0: number): number {
+export function capSpreadFor(S0: number, one = false): number {
   const S = S0 > 0 ? Math.exp(Math.round(Math.log(S0) * 100) / 100) : 0;
-  if (S === spreadAsked[0]) return spreadIs[0];
-  if (S === spreadAsked[1]) return spreadIs[1];
+  for (let i = 0; i < 2; i++) if (S === spreadAsked[i] && one === spreadOne[i]) return spreadIs[i];
   let lo = 0, hi = CAP_WIDEST;
-  if (!(S > 0) || mostWave(S, 0) <= CAP_LIMIT) hi = 0;
-  else for (let i = 0; i < 24; i++) { const w = (lo + hi) / 2; if (mostWave(S, w) > CAP_LIMIT) lo = w; else hi = w; }
+  if (!(S > 0) || mostWave(S, 0, one) <= CAP_LIMIT) hi = 0;
+  else for (let i = 0; i < 24; i++) { const w = (lo + hi) / 2; if (mostWave(S, w, one) > CAP_LIMIT) lo = w; else hi = w; }
   spreadAsked[spreadNext] = S;
+  spreadOne[spreadNext] = one;
   spreadIs[spreadNext] = hi;
   spreadNext = 1 - spreadNext;
   return hi;
 }
+
+const vec4Of = (v: number[]): string => `vec4f(${v.map((x) => x.toFixed(6)).join(', ')})`;
+// A whole edge's Gaussians, the widest `s` cells: their widths, and their weights at a cell i away, each read to CAP_CUT of its own.
+const FOUR_WGSL = /* wgsl */ `
+fn fourWidths(s: f32) -> vec4f { return max(s * ${vec4Of(CAP_WIDTHS)}, vec4f(${CAP_NARROWEST})); }
+fn fourAt(i: i32, s: vec4f) -> vec4f {
+  return select(vec4f(0.0), exp(-0.5 * f32(i * i) / (s * s)), vec4f(f32(abs(i))) <= ${CAP_CUT} * s);
+}
+`;
 
 /** The least |∇c̃| capCurve reads an edge at (a cell's blur changing by under 0.4% a cell has no edge to pull). */
 const EDGE_LEAST = '0.004';
@@ -497,8 +533,6 @@ const NO_EDGE = '1e30';
 const NO_EDGE_BELOW = '1e29';
 // How far the pull leans each step toward the spread's own G·σκ (the step above): what keeps the edge's cell-to-cell κ out.
 export const CAP_LEAK = 0.1;
-/** How much more an edge a quarter-turn round counts in the spread, over (1 + c) (the turned share, above CAP_REACH). */
-export const CAP_TURN = 0.25;
 // capCurve's kinds of cell on the faces: a wide body's, a thread's or its beads' (slowed), no edge at all.
 const KIND_WIDE = '1.0';
 const KIND_SLOW = '0.75';
@@ -548,7 +582,7 @@ export const CAP_FACE_KERNELS: Record<string, string> = {
   /*
     Each cell's σκ (capPull of the edge's curvature at its middle, a slowed
     edge's by THREAD_PULL's share, with Film Hold's push on it) and its
-    weight w = |∇c̃|², as (w·Y, w·n, kind): n the edge's normal, Y the step's
+    weight w = |∇c̃|², as (w·Y, w, 0, kind): Y the step's
     X = 2σκ − σκ' − P' leaning by CAP_LEAK to σκ (the step above). And σκ
     into its own field for the next step. The kind:
     KIND_WIDE or KIND_SLOW, a hair to either side when the cell's own read
@@ -685,18 +719,15 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let own = select(select(${KIND_WIDE_THIN}, ${KIND_WIDE_THREAD}, thread), ${KIND_WIDE}, wide);
   let ownSlow = select(select(${KIND_SLOW}, ${KIND_SLOW_THREAD}, thread), ${KIND_SLOW_BODY}, wide);
   let kind = select(own, ownSlow, slowed);
-  textureStore(dst, p, vec4f(w * ((1.0 - ${CAP_LEAK}) * x + ${CAP_LEAK} * k), gl * g, kind));
+  textureStore(dst, p, vec4f(w * ((1.0 - ${CAP_LEAK}) * x + ${CAP_LEAK} * k), w, 0.0, kind));
   textureStore(dstK, p, vec4f(k));
 }`,
   /*
-    The spread along x (capFace takes it along y): a Gaussian of each law's
-    own width, A.a.w for a whole edge's pull (capSpreadFor) and A.b.y for a
-    slowed one's, out to CAP_REACH, each law's among its own cells only
-    (ofLaw), at every cell whatever that cell's own kind. For a whole edge it
-    is w·Y and w themselves, each times 1, nx, ny and nx² (capFace weighs an
-    edge by the way it faces, CAP_TURN's account), in a field each; the
-    fifth, times nx·ny, shares the third field with the slowed law's two
-    plain sums, four fields being what a pass may write. A cell with no edge of its own takes both.
+    The spread along x (capFace takes it along y) of w·Y and of w: a whole
+    edge's by its four Gaussians (CAP_WIDTHS, the widest A.a.w) into a field
+    each, a slowed one's by one of its own width, A.b.y, into a third, out to
+    CAP_REACH, each law's among its own cells only (ofLaw), at every cell
+    whatever that cell's own kind. A cell with no edge of its own takes both.
 
     Until PLAN 47p-7c-2w-d-3g this pass summed, at each cell, only the
     sources of that cell's own kind, and capFace's pass along y took only
@@ -717,13 +748,13 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     cost little. Each law's sums kept apart and read whole, every edge
     wave sees the width capSpreadFor sets: `npm run capwave`.
   */
-  // And, into a third field, the vote's sums along x (capFace takes them along y): the edges' weight w within
+  // And, into the last field, beside the cell's own kind, the vote's sums along x (capFace takes them along y): the edges' weight w within
   // VOTE_REACH, and that of cells whose own read is thin (a thread's, a bead's, a ribbon's, a tip's), whatever law
   // they were laid on. The third is the threads' own and their beads' (thin, and laid slowed by a vote). On the lay
   // made only for its vote (A.b.w 0) every thin cell is laid slowed by its own read, which says nothing of a thread,
   // so there the beads are left out. (A kernel of its own, capVote, until the pull had to be whole at a plate's first
   // step: one pipeline fewer to wait for, the same sums over the same cells, PLAN 53-12d-4i.)
-  capSpread: `${HEAD}${ON_FACES}
+  capSpread: `${HEAD}${ON_FACES}${FOUR_WGSL}
 @group(0) @binding(2) var curve: texture_2d<f32>;
 @group(0) @binding(3) var dstWide: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(4) var dstWeight: texture_storage_2d<rgba32float, write>;
@@ -738,29 +769,19 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let rw = ${capReach('sw')};
   let rs = ${capReach('ss')};
   let reach = max(rw, rs);
-  // A whole edge's pull (tw) and weight (ww), each times (1, nx, ny, nx²) of the source's normal, and both times nx·ny
-  // (xy), for capFace to weigh by the way it faces (the turned share, above CAP_REACH). A slowed one's plain (ts).
+  let four = fourWidths(sw);
   var tw = vec4f(0.0);
   var ww = vec4f(0.0);
-  var xy = vec2f(0.0);
   var ts = vec2f(0.0);
   for (var i = -reach; i <= reach; i++) {
     let c = textureLoad(curve, clampP(p + vec2i(i, 0), S.n), 0);
-    let wide = abs(i) <= rw && ofLaw(c.w, ${KIND_WIDE});
-    if (!wide && !(abs(i) <= rs && ofLaw(c.w, ${KIND_SLOW}))) { continue; }
-    let s = select(ss, sw, wide);
-    let w = length(c.yz);
-    let e = exp(-0.5 * f32(i * i) / (s * s));
-    if (!wide) { ts += e * vec2f(c.x, w); continue; }
-    let m = c.yz / max(w, 1e-12);
-    let turns = vec4f(1.0, m, m.x * m.x);
-    tw += e * c.x * turns;
-    ww += e * w * turns;
-    xy += e * vec2f(c.x, w) * m.x * m.y;
+    let ii = f32(i * i);
+    if (abs(i) <= rw && ofLaw(c.w, ${KIND_WIDE})) { let e = fourAt(i, four); tw += e * c.x; ww += e * c.y; }
+    if (abs(i) <= rs && ofLaw(c.w, ${KIND_SLOW})) { ts += exp(-0.5 * ii / (ss * ss)) * c.xy; }
   }
   textureStore(dstWide, p, tw);
   textureStore(dstWeight, p, ww);
-  textureStore(dstSlow, p, vec4f(xy, ts));
+  textureStore(dstSlow, p, vec4f(ts, 0.0, 0.0));
   var v = vec3f(0.0);
   let r = ${VOTE_CELLS};
   for (var i = -r; i <= r; i++) {
@@ -769,12 +790,11 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     let thread = abs(c.w - ${KIND_SLOW_THREAD}) < 0.002 || abs(c.w - ${KIND_WIDE_THREAD}) < 0.002;
     let bead = abs(c.w - ${KIND_SLOW}) < 0.002;
     let thin = thread || bead || abs(c.w - ${KIND_WIDE_THIN}) < 0.002;
-    let w = length(c.yz);
-    v += vec3f(select(0.0, w, thin), w, select(0.0, w, thread || (bead && A.b.w > 0.5)));
+    v += vec3f(select(0.0, c.y, thin), c.y, select(0.0, c.y, thread || (bead && A.b.w > 0.5)));
   }
   textureStore(dstVote, p, vec4f(v, here.w));
 }`,
-  capFace: `${HEAD}${CAPILLARY}${RIM_HELD}${ON_FACES}
+  capFace: `${HEAD}${CAPILLARY}${RIM_HELD}${ON_FACES}${FOUR_WGSL}
 @group(0) @binding(2) var wideX: texture_2d<f32>;
 @group(0) @binding(3) var weightX: texture_2d<f32>;
 @group(0) @binding(4) var slowX: texture_2d<f32>;
@@ -783,33 +803,24 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(7) var prevF: texture_2d<f32>;
 @group(0) @binding(8) var voteX: texture_2d<f32>;
 @group(0) @binding(9) var dst: texture_storage_2d<rgba32float, write>;
-// One law's sums along x (capSpread), taken along y at width s: every cell's, whatever its own kind (here's
-// is kind, which only the capwave check's control reads, to put back the cut the account above capSpread tells).
-// A whole edge's source counts by the way it faces, m the way this cell's does: (1 + c)(1 + T(1 − c)), c = n·m, which
-// with ny² written as 1 − nx² is o over the source's (1, nx, ny, nx²) and oxy over its nx·ny. Two for an edge facing as
-// this one does and nothing for the one facing it. T is CAP_TURN, or less where the edges in reach turn all the way
-// round (CAP_TURN's account): r is the mean of cos 2θ over them, θ from this one's way to theirs. A slowed one's
-// source counts two wherever it is. x is the pull, y the weight.
-fn alongY(slow: bool, p: vec2i, s: f32, n: f32, kind: f32, m: vec2f) -> vec2f {
+// The sums along x (capSpread), taken along y: every cell's, whatever its own kind (here's is kind, which only the
+// capwave check's control reads, to put back the cut the account above capSpread tells). (pull, weight). A whole edge's
+// four each come out over their own weight, so a width whose cells hold no edge near here adds nothing of its own.
+fn alongY(slow: bool, p: vec2i, s: f32, n: f32, kind: f32) -> vec2f {
   let reach = ${capReach('s')};
+  let four = fourWidths(s);
   var pull = vec4f(0.0);
   var weight = vec4f(0.0);
-  var rest = vec4f(0.0);
+  var one = vec2f(0.0);
   for (var j = -reach; j <= reach; j++) {
     let q = clampP(p + vec2i(0, j), n);
-    let e = exp(-0.5 * f32(j * j) / (s * s));
-    rest += e * textureLoad(slowX, q, 0);
-    if (slow) { continue; }
+    if (slow) { one += exp(-0.5 * f32(j * j) / (s * s)) * textureLoad(slowX, q, 0).xy; continue; }
+    let e = fourAt(j, four);
     pull += e * textureLoad(wideX, q, 0);
     weight += e * textureLoad(weightX, q, 0);
   }
-  if (slow) { return 2.0 * rest.zw; }
-  let along = weight.x * m.y * m.y + weight.w * (m.x * m.x - m.y * m.y) + 2.0 * rest.y * m.x * m.y;
-  let r = 2.0 * along / max(weight.x, 1e-12) - 1.0;
-  let T = min(${CAP_TURN}, sqrt(8.0 * max(r, 0.0)));
-  let o = vec4f(1.0 + T * (1.0 - m.y * m.y), m, T * (m.y * m.y - m.x * m.x));
-  let oxy = -2.0 * T * m.x * m.y;
-  return vec2f(dot(pull, o), dot(weight, o)) + oxy * rest.xy;
+  if (slow) { return one; }
+  return vec2f(dot(pull / max(weight, vec4f(1e-20)), ${vec4Of(CAP_SHARES)}) * weight.x, weight.x);
 }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
@@ -823,13 +834,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // A cell takes its own edge's law's spread, and a cell with no edge of its own both laws'.
   let slow = abs(here.w - ${KIND_SLOW}) < 0.01;
   let none = abs(here.w - ${KIND_NONE}) < 0.01;
-  // The way this cell's edge faces, fading to no way at all where it has none (EDGE_LEAST).
-  let g = grad(p, n);
-  let m = g / max(length(g), ${EDGE_LEAST});
   var t = vec2f(0.0);
-  if (!slow) { t += alongY(false, p, max(A.a.w, 0.05), n, here.w, m); }
-  if (slow || none) { t += alongY(true, p, max(A.b.y, 0.05), n, here.w, m); }
-  // P = P' + G[w(2σκ − σκ' − P')]/G[w], leaning by CAP_LEAK toward G[wσκ]/G[w] (the step, above CAP_REACH).
+  if (!slow) { t += alongY(false, p, max(A.a.w, 0.05), n, here.w); }
+  if (slow || none) { t += alongY(true, p, max(A.b.y, 0.05), n, here.w); }
+  // P = P' + G[w(2σκ − σκ' − P')]/G[w], leaning by CAP_LEAK toward G[wσκ]/G[w] (the step, above CAP_REACH): w·Y holds both.
   // Out of every edge's reach, nothing: no face there has a jump in c̃ to carry it.
   let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
   var k = select(0.0, (1.0 - ${CAP_LEAK}) * pPrev + t.x / t.y, t.y > 1e-12);

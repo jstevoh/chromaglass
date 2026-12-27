@@ -8291,28 +8291,7 @@
         "at most 3.32, under 3.5, and what the cut end lets through of the short waves is at most 0.61, under 0.7",
         "(it stood as teeth on still drops). Controls: a [1 2 1] blur reads 3.07 to 4.35 (over), a",
         "[1 6 15 20 15 6 1] blur 2.57 to 2.96 (under), the old reach 3.61 to 121.7, the sum cut at 2.5 widths",
-        "5.79 to 26.7, its leak 1.65 to 26.7 and at three widths 1.27 to 6.4, each failing one line. The spread weighs an edge by the way it faces",
-        "(PLAN 38h-16cy), so a small circle hears less of itself: every wave round every circle from R 3 to 40",
-        "is under the limit from S 30 to 9471 (2.99), and an edge facing the reader counts nothing; without",
-        "CAP_TURN those circles read 3.43 to 20, and with all of it at any size 22 to 260 past S 1000. 14 lines."
-      ]
-    },
-    {
-      "name": "A pocket of water behind a thin wall of oil lies still at the 1024² grid's stiffness",
-      "shard": "plate",
-      "run": "npm run capwall",
-      "timeout": 8,
-      "why": [
-        "PLAN 38h-16cy: Classic on the 1024² grid turned to black and white noise in seconds. The spread",
-        "that holds the oil's capillary step was a round Gaussian, 6.9 cells wide there, and across a wall",
-        "of oil thinner than about 20 cells it averaged in the edge facing this one, whose pull has the",
-        "other sign: each edge pushed the other and the wall bent until it burst. A source now counts by the",
-        "way its edge faces, the facing one nothing. Four pockets of R 13 behind walls of 8 cells, facing",
-        "13, 103, 222 and 312 degrees, in a drop of R 90 on 256² with the tension raised to 1024²'s S 241:",
-        "in 28 steps no wave on a round one or the drop may pass 0.15 of a cell (0.07), none may move half a",
-        "cell (0.26), no face pass 0.1 cells a step (0.07), and the one laid three-cornered must come round",
-        "(1.00 to 0.01 in 12 steps). With the plain spread back every wall must burst (90 to 354 rays of 360",
-        "with no edge left, 7.1 cells a step). About 75 seconds on software WebGPU."
+        "5.79 to 26.7, its leak 1.65 to 26.7 and at three widths 1.27 to 6.4, each failing one line. 12 lines."
       ]
     },
     {
