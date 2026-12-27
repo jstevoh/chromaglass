@@ -23,6 +23,11 @@
  * film's texture), `soap` is the soap in the water (47g-7, the pull made by `tensionDrive`), which has
  * no film texture at all.
  *
+ * And two amounts of it. A weaker film (Π half as strong) has a rate of its own between the two, so a
+ * switch from one tension to another where there is a film is not enough. Film and soap together can
+ * take more than all of water's tension; a skin cannot push, so there the ripple levels by its weight,
+ * or close to it, and never slower or the wrong way.
+ *
  * True today and held: the clean side levels at clean water's rate beside either film, the water is
  * conserved, and a long ripple, which its weight levels and not its skin, keeps the same share on both
  * sides. That last one is what stops a fix from slowing the whole of the levelling under a film.
@@ -45,8 +50,8 @@ const owing = (id, name, ok, detail, asBefore) => {
 const N = 128, STEP = 1 / 60, AMP = 0.02, STEPS = 2;
 const CLEAN = 0.072, PULL = 0.035, DX = 0.2 / N;
 /*
-  The film's Π is 0.035 N/m in both cases: a full layer of soap's (SOAP_DROP), and for the poured film a
-  bottle of 20 against air and 17.8 against water, whose sum water's 72.8 beats by 35. Where each lies flat and where it ends, in
+  The film's Π is 0.035 N/m unless a case names its own `pull`: a full layer of soap's (SOAP_DROP), and for the poured film a
+  bottle whose tensions against air and water add to 35 less than water's 72.8. Where each lies flat and where it ends, in
   plates from the middle of the left edge: the poured film is whole to 0.72 of its 0.5 (oilSpreadSplat's
   profile), the soap, a dome six layers deep in the middle, to 0.36 of its 0.4. The windows keep a
   margin of a dozen cells and more from the film's edge, whose own pull moves the water near it.
@@ -58,6 +63,8 @@ const CASES = [
   { depth: 0.6, cells: 4 },
   { depth: 1, cells: 32, long: true },
 ];
+/** The film alone, at 18.5 mN/m, and a film of 50 under soap of 35: 85 of water's 72. `least` is what the tension left may be at most, for a floor kept above nothing. */
+const WEAK = { depth: 1, cells: 8, pull: 0.0185 }, OVER = { depth: 1, cells: 8, pull: 0.05, soap: true, least: 0.01 };
 /** The share of a ripple `cells` long that one step leaves, for a surface tension of `sigma`. */
 const kept = (depthMm, cells, sigma) => {
   const kG = (1000 * 9.81 * (depthMm / 1000) ** 3 * STEP) / (3 * 0.05 * DX * DX);
@@ -77,15 +84,15 @@ const { page, close } = await openLab();
 try {
   for (const id of IDS) {
     console.log(id === 'film' ? '\nA poured film over the left of the pool' : '\nSoap in the left of the pool');
-    for (const { depth, cells, long } of CASES) {
-      const got = await page.evaluate(async ([N, STEP, AMP, STEPS, id, depth, cells, LEFT, RIGHT, ROWS]) => {
+    for (const { depth, cells, long, pull = PULL, soap = id === 'soap', least } of id === 'film' ? [...CASES, WEAK, OVER] : CASES) {
+      const got = await page.evaluate(async ([N, STEP, AMP, STEPS, id, depth, cells, LEFT, RIGHT, ROWS, pull, soap]) => {
         await lab.create(N, N);
         const wave = (i) => Math.cos((2 * Math.PI * (i + 0.5)) / cells);
         const laid = new Array(N * N);
         for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) laid[j * N + i] = 1 + AMP * wave(i);
         lab.setLayer(laid, depth);
-        if (id === 'film') lab.solver().pourOilSpread(0, 0.5, 0.5, { tension: 20, interfacial: 17.8 }, 3);
-        else lab.solver().addMix(0, 0.5, 0.4, { soap: 6 });
+        if (id === 'film') lab.solver().pourOilSpread(0, 0.5, 0.5, { tension: 10, interfacial: 62.8 - 1000 * pull }, 3);
+        if (soap) lab.solver().addMix(0, 0.5, 0.4, { soap: 6 });
         const amp = (data, [from, to]) => {
           let a = 0;
           for (let j = ROWS[0]; j < ROWS[1]; j++) for (let i = from; i < to; i++) a += (data[j * N + i] - 1) * wave(i);
@@ -94,7 +101,7 @@ try {
         const reads = [{ left: AMP, right: AMP }];
         let drift = 0;
         for (let s = 0; s < STEPS; s++) {
-          await lab.step(1, { magnetSeconds: STEP, layerDepth: depth, ...(id === 'soap' ? { surfactantFlow: 1 } : {}) });
+          await lab.step(1, { magnetSeconds: STEP, layerDepth: depth, ...(soap ? { surfactantFlow: 1 } : {}) });
           const layer = await lab.solver().readLayer();
           if (!layer) return null;
           let sum = 0;
@@ -104,16 +111,20 @@ try {
         }
         const share = (side) => reads.slice(1).map((r, i) => r[side] / reads[i][side]);
         return { left: share('left'), right: share('right'), drift };
-      }, [N, STEP, AMP, STEPS, id, depth, cells, LEFT, RIGHT, ROWS]);
-      const what = `${id}, ${depth} mm, a ripple of ${((1000 * 0.2 * cells) / N).toFixed(1)} mm`;
+      }, [N, STEP, AMP, STEPS, id, depth, cells, LEFT, RIGHT, ROWS, pull, soap]);
+      const what = `${id}${pull === PULL ? '' : ` of ${1000 * pull} mN/m`}${id === 'film' && soap ? ' under soap' : ''}, ${depth} mm, a ripple of ${((1000 * 0.2 * cells) / N).toFixed(1)} mm`;
       if (!got) { check(`${what}: there is a layer to read`, false, 'readLayer gave nothing'); continue; }
-      const clean = kept(depth, cells, CLEAN), under = kept(depth, cells, CLEAN - PULL);
+      const clean = kept(depth, cells, CLEAN), under = kept(depth, cells, Math.max(0, CLEAN - pull - (id === 'film' && soap ? PULL : 0)));
       const said = (s) => s.map((x) => x.toFixed(4)).join(', ');
       check(`${what}: the clean side levels at clean water's rate, and no water is lost`, within(got.right, clean, 0.02) && loses(got.right, clean, 0.1) && got.drift <= 1e-5,
         `kept a step ${said(got.right)}, for ${clean.toFixed(4)}; mean H off 1 by ${got.drift.toExponential(1)}`);
       if (long) {
         check(`${what}: under the film its weight still levels it`, loses(got.left, under, 0.1),
           `kept a step ${said(got.left)}, for ${under.toFixed(4)} (clean ${clean.toFixed(4)})`);
+      } else if (least) {
+        const floor = kept(depth, cells, least);
+        owing(id, `${what}: with no tension left it levels by its weight, and no slower`, got.left.every((s) => s >= floor * 0.98 && s <= under * 1.02),
+          `kept a step ${said(got.left)}, for ${floor.toFixed(4)} to ${under.toFixed(4)}; clean water's is ${clean.toFixed(4)}`, within(got.left, clean, 0.02));
       } else {
         owing(id, `${what}: under the film it levels at the lower tension's rate`, within(got.left, under, 0.02),
           `kept a step ${said(got.left)}, for ${under.toFixed(4)}; clean water's is ${clean.toFixed(4)}`, within(got.left, clean, 0.02));

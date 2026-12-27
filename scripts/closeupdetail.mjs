@@ -19,8 +19,10 @@
  * law. The dye's own blur drops out, because it is in both pictures of the pair.
  *
  * Both layers are asked: the back plate, 3.75 mm down, at f/1.4, and the front one 1 mm off focus at
- * the same stop. The front's disc is small enough that the cells must still be seen through it, so
- * detail that is simply faded out when a layer leaves focus fails there.
+ * the same stop. A lens moves light about and loses none, so what the disc should leave is asked for
+ * as well: how much of the blurred detail, the shape worked out here, is in the picture. Faded instead
+ * of blurred, detail is gone in the right amount and that part of it is gone too. A fade to 0.45 of the
+ * sharp detail is worked out and judged beside each, and has to fail.
  *
  * True today and held: the detail is there to be lost (levels), the pictures are not clipped where it
  * is read, and with the front layer on the focal plane its detail does not move at all when the lens
@@ -64,12 +66,14 @@ const CASES = [
   lacing and 0.56 to 0.65 for the grain, which is finer than the taps are apart.
 */
 const BAR = 0.7;
+/** How much of what the disc leaves must be there: 1 is all of it. */
+const STAYS = 0.75, FADE = 0.45;
 const DETAIL = { grain: { granulation: 1 }, lacing: { macroLacing: 1 }, cells: { macroCells: 0.25 } };
 
 const { page, close } = await openLab();
 let out;
 try {
-  out = await page.evaluate(async ({ N, SIZE, ZOOM, X, BACK, CASES, DETAIL }) => {
+  out = await page.evaluate(async ({ N, SIZE, ZOOM, X, BACK, CASES, DETAIL, FADE }) => {
     await lab.create(N);
     // One wide pale pour with seven small dense drops in it, off centre: the back plate is turned half
     // round, so the two layers' patches lie side by side and each is read alone.
@@ -102,26 +106,28 @@ try {
       const bare = overDisc(sharp.none, r, side);
       for (const id of Object.keys(DETAIL)) {
         const want = overDisc(sharp[id], r, side);
-        let left = 0, go = 0, gone = 0, size = 0, moved = 0, clipped = 0, n = 0;
+        let left = 0, go = 0, gone = 0, size = 0, moved = 0, clipped = 0, n = 0, on = 0, faded = 0, fadedOn = 0, ww = 0;
         each(side, (k) => {
           if (Math.max(sharp[id][k], sharp[id][k + 1], sharp[id][k + 2]) > 253) clipped++;
           for (let c = 0; c < 3; c++) {
             const w = want[k + c] - bare[k + c], raw = sharp[id][k + c] - sharp.none[k + c];
-            left += Math.abs(soft[i][id][k + c] - soft[i].none[k + c] - w); go += Math.abs(raw - w); gone += Math.abs(w); size += Math.abs(raw); n++;
+            const now = soft[i][id][k + c] - soft[i].none[k + c];
+            on += now * w; fadedOn += FADE * raw * w; ww += w * w; faded += Math.abs(FADE * raw - w);
+            left += Math.abs(now - w); go += Math.abs(raw - w); gone += Math.abs(w); size += Math.abs(raw); n++;
           }
         });
         // The front layer on the focal plane: its own picture at f/1.4, Focus in the middle, is the back plate's case.
         if (i === 1) each(side, (k) => { for (let c = 0; c < 3; c++) moved += Math.abs(soft[0][id][k + c] - sharp[id][k + c]); });
-        rows.push({ i, id, share: left / go, go: go / n, gone: gone / go, size: size / n, moved: moved / n, clipped: clipped / (n / 3) });
+        rows.push({ i, id, share: left / go, stays: on / ww, faded: faded / go, fadedStays: fadedOn / ww, go: go / n, gone: gone / go, size: size / n, moved: moved / n, clipped: clipped / (n / 3) });
       }
     });
     return rows;
-  }, { N, SIZE, ZOOM, X, BACK, CASES, DETAIL });
+  }, { N, SIZE, ZOOM, X, BACK, CASES, DETAIL, FADE });
 } finally { await close(); }
 
 const lv = (v) => v.toFixed(2);
 console.log(`\nThe lens's disc in pixels: ${CASES.map((c) => `${c.name} ${lv(c.r)}`).join(', ')}`);
-for (const { i, id, share, go, gone, size, moved, clipped } of out) {
+for (const { i, id, share, stays, faded, fadedStays, go, gone, size, moved, clipped } of out) {
   const on = CASES[i].name;
   // Said first, so that a share of next to nothing is never read. The cells are asked for at a quarter
   // because at 1 their bright rims run past white, and past white a picture no longer says how much
@@ -131,7 +137,8 @@ for (const { i, id, share, go, gone, size, moved, clipped } of out) {
     check(`${id} on ${on}: held still while it is on the focal plane`, moved < 0.1, `${lv(moved)} levels at f/1.4`);
     check(`${id} on ${on}: fading it out instead would not pass`, gone > BAR, `${lv(gone)} of what should go, were it simply gone`);
   }
-  owing(id, `${id} on ${on}: out of focus with the dye it lies in`, share < BAR, `${lv(share)} of what should go is still there, under ${BAR} wanted`, share > 0.9 && share < 1.3);
+  check(`${id} on ${on}: faded to ${FADE} of itself instead, it would not pass`, !(faded < BAR && fadedStays >= STAYS), `${lv(faded)} of what should go still there, ${lv(fadedStays)} of what should stay`);
+  owing(id, `${id} on ${on}: out of focus with the dye it lies in`, share < BAR && stays >= STAYS, `${lv(share)} of what should go is still there, under ${BAR} wanted; ${lv(stays)} of what should stay, ${STAYS} or more wanted`, share > 0.9 && share < 1.3);
 }
 console.log(`\n${passed} passed, ${failed} failed, ${waiting} owed`);
 process.exit(failed ? 1 : 0);

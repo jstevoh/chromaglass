@@ -17,7 +17,11 @@
  * `volume`: the pool holds more water after a pour, by what was poured. A held bottle lets go half a
  * millilitre a second (HELD_POUR), so what the pool's mean depth should gain is that volume over the
  * dish's area, worked out here; a single drop of Amount a is a heap `a` pools deep in the middle, half
- * that on average over its circle. And it stands where it was poured, not spread over the dish.
+ * that on average over its circle. And it stands where it was poured, not spread over the dish. Syrup
+ * is asked as well as milk and glycerine: its own tension is above water's, so it lays no film, and a
+ * build that added the volume where it lays the film would add none of it. And a narrow stream at the
+ * Pour tool's four times the dropper on a tenth of a millimetre, two pools deep a step: the share the
+ * film is laid by stops at one pool (pourShare), and the liquid may not.
  *
  * `heap`: one drop as deep as twenty five of the film it lands on, two seconds on. The drop still
  * stands, the film just ahead of it has thinned and a rim stands ahead of that. Two controls lay the
@@ -48,6 +52,8 @@ const N = 128, STEP = 1 / 60, DISH = 0.2, HELD = 0.5e-6;
 const POURS = [
   { name: 'milk held for half a second on 1 mm', bottle: 'milk', r: 0.1, depth: 1, held: 30, amount: 1, want: (HELD * 0.5) / (1e-3 * DISH * DISH) },
   { name: 'milk held for half a second on 0.4 mm', bottle: 'milk', r: 0.15, depth: 0.4, held: 30, amount: 1, want: (HELD * 0.5) / (0.4e-3 * DISH * DISH) },
+  { name: 'syrup held for half a second on 1 mm', bottle: 'syrup', r: 0.1, depth: 1, held: 30, amount: 1, want: (HELD * 0.5) / (1e-3 * DISH * DISH) },
+  { name: 'a narrow stream of milk, four times as fast, on 0.1 mm', bottle: 'milk', r: 0.05, depth: 0.1, held: 5, amount: 4, want: (4 * HELD * 5 * STEP) / (0.1e-3 * DISH * DISH) },
   { name: 'one drop of glycerine, half the pool deep', bottle: 'glycerine', r: 0.1, depth: 0.5, amount: 0.5, want: (0.5 * Math.PI * 0.1 * 0.1) / 2 },
 ];
 /*
@@ -69,7 +75,7 @@ try {
       for (let i = 0; i < (p.held ?? 1); i++) lab.pourBottle(0.5, 0.5, p.r, p.amount, p.bottle, p.depth, p.held ? STEP : undefined);
       await lab.step(1, { magnetSeconds: STEP, layerDepth: p.depth });
       const layer = await lab.solver().readLayer();
-      if (!layer) return null;
+      if (!layer) return { all: 0, near: 0, none: true };
       let all = 0, near = 0;
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
         const more = layer.data[j * N + i] - 1;
@@ -78,10 +84,9 @@ try {
       }
       return { all: all / (N * N), near: near / (N * N) };
     }, [N, STEP, { ...p, want: 0 }]);
-    if (!got) { check(`${p.name}: there is a pool to read`, false, 'readLayer gave nothing'); continue; }
     owing('volume', `${p.name}: the pool gains what was poured, where it was poured`,
       Math.abs(got.all / p.want - 1) <= 0.03 && got.near >= 0.6 * p.want,
-      `${(100 * got.all).toFixed(3)}% more water, for ${(100 * p.want).toFixed(3)}%; within a quarter of its radius past its edge, ${(100 * got.near).toFixed(3)}%`,
+      `${(100 * got.all).toFixed(3)}% more water, for ${(100 * p.want).toFixed(3)}%; within a quarter of its radius past its edge, ${(100 * got.near).toFixed(3)}%${got.none ? ' (no pool was made)' : ''}`,
       Math.abs(got.all) <= 0.01 * p.want);
   }
   const dry = await page.evaluate(async ([N, STEP]) => {

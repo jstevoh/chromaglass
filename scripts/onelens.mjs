@@ -24,8 +24,11 @@
  * projector lens with no camera lens keeps its own f-number; and the camera pass, which has a lens of
  * its own, keeps that.
  *
- * Not asked, and said so: Depth at 0, where the dye is given no blur at all, so there is no stop to
- * agree with; the way in, where the dye's disc is eased from nothing; and whether the shaders draw
+ * With Depth at 0 the dye is given no blur at all, so there is no stop to agree with. The glitter
+ * still has a lens there: the dial, as today, or the lens as marked. What it may not be is the 0 that
+ * says "no depth of field" to the dye, which the glitter's shader takes for a lens wide open.
+ *
+ * Not asked, and said so: the way in, where the dye's disc is eased from nothing; and whether the shaders draw
  * the discs these numbers ask for, which is `npm run stillcloseup` for the dye. That the glitter's
  * shader reads this number and no other is held by reading it for the name, the last line.
  *
@@ -109,6 +112,10 @@ const keeps = (name, ctx, want) => { const got = stops(ctx); check(name, near(go
 keeps('Classic: the Lens Stop dial', { cameraLens: 'classic', set: { macroDepth: 1 } }, DIAL);
 keeps('no lens picked: the Lens Stop dial', { set: { macroDepth: 1 } }, DIAL);
 keeps('the plate view, a camera lens picked: the Lens Stop dial', { cameraLens: 'macro_1_1', amount: 0, set: { macroDepth: 1 } }, DIAL);
+{
+  const got = stops({ cameraLens: 'macro_1_1', set: { macroDepth: 0 } }).specks;
+  check('Depth at 0, a camera lens picked: the dial or the lens as marked, and never no stop at all', near(got, DIAL) || near(got, 2.8), `${f(got)}, for ${f(DIAL)} or ${f(2.8)}`);
+}
 keeps('a projector lens and no camera lens: that lens\'s own', { projectorLens: 'fast', set: { macroDepth: 1 } }, 2);
 keeps('the camera pass on, which has its own lens: that one\'s', { cameraLens: 'macro_1_1', cameraOn: true, set: { macroDepth: 1 } }, 2.8);
 
