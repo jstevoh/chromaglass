@@ -111,3 +111,22 @@ export const COUNTS = [
   ['an action set', 'actions', ['set', 'actions'], 500],
 ];
 export const LETTERS_IN_A_FILE = 8_000_000, BOXES_DEEP = 24;
+
+/** The longest id a file may bring. A longer one is swapped for a new one, since half an id is a different one. */
+export const LETTERS_IN_AN_ID = 120;
+
+/** Texts no name, note or id should come through as. An id is kept or made new by how it begins, so each beginning is tried long as well. */
+export const LONG = [
+  ['two hundred thousand letters', 'x'.repeat(200_000)],
+  ['control characters', `a\u0000b\u001b[31mc\u202egnp.exe\u2066\u2028`],
+  ...['user-', 'seq-', 'custom-'].map((begins) => ['a long id', `${begins}${'x'.repeat(100_000)}`]),
+];
+
+/*
+  A file's text is read in one place, which asks its size first, and these are
+  the places that ask it to. The other list is that one place and the three
+  files this item does not cover (a lens, a MIDI map and the owner's own backup,
+  PLAN 61b-6), named so that a new one is not missed.
+*/
+export const DOORS = ['src/hooks/useUserPresets.ts', 'src/app/useSetActions.ts', 'src/components/SongsPanel.tsx', 'src/components/LiquidDesigner.tsx'];
+export const OTHER_DOORS = ['src/lib/strangerFile.ts', 'src/components/LensDesigner.tsx', 'src/hooks/useMidi.ts', 'src/lib/showKit.ts'];

@@ -41,7 +41,7 @@ import { readSetListFile, writeSetListFile, SETLIST_FORMAT, loadSetList, saveSet
 import { readLiquidFile, writeLiquidFile } from '../src/lib/liquidFile.ts';
 import { parseFile, showsFile, setFile, loadShows, saveShows, BUILT_IN_SETS } from '../src/lib/songShows.ts';
 import { fileText } from '../src/lib/strangerFile.ts';
-import { BOXES_DEEP, COUNTS, LETTERS_IN_A_FILE, NUMBER_SETTINGS, THE_ROOMS, ends, pastTheDial, pastTheLimit } from './strangerlimits.mjs';
+import { BOXES_DEEP, COUNTS, DOORS, LETTERS_IN_A_FILE, LETTERS_IN_AN_ID, LONG, NUMBER_SETTINGS, OTHER_DOORS, THE_ROOMS, ends, pastTheDial, pastTheLimit } from './strangerlimits.mjs';
 import { song, look, made, stage, sequence, actions } from './strangergood.mjs';
 
 const shelf = new Map();
@@ -386,15 +386,17 @@ console.log('\nThe room is not the file\'s to set');
 // ── Text ──────────────────────────────────────────────────────────────
 console.log('\nText without an end, and text that is not text');
 {
-  const LONG = [['two hundred thousand letters', 'x'.repeat(200_000)], ['control characters', `a\u0000b\u001b[31mc\u202egnp.exe\u2066\u2028`]];
-  // An id is kept or made new by how it begins, so each beginning is tried long as well.
-  const ids = [['a long id', `user-${'x'.repeat(100_000)}`], ['a long id', `seq-${'x'.repeat(100_000)}`], ['a long id', `custom-${'x'.repeat(100_000)}`]];
   for (const kind of KINDS) {
     const texts = [...places(kind.good)].filter(([p, v]) => typeof v === 'string' && kind.paths.some((q) => same(p, q))).map(([p]) => p);
-    const { tried, bad } = trouble(kind, texts, [...LONG, ...ids]);
+    const { tried, bad } = trouble(kind, texts, LONG);
     check(`${kind.name}: no text comes through without an end or with control characters`, bad.length === 0, `${texts.length} texts, ${tried} files, bad ${some(bad)}`);
   }
   everySetting('no text without an end in any setting', [['ten thousand letters', 'x'.repeat(10_000)], LONG[1]]);
+  const idAt = (n) => [
+    [parsePresetFile(write(look('user-'.padEnd(n, 'x'), 'A'))).id, 'user-'], [parseSequenceFile(write(spoil(KINDS[1].good, ['sequence', 'id'], 'seq-'.padEnd(n, 'x')))).sequence.id, 'seq-'],
+    [readLiquidFile(write(spoil(KINDS[3].good, ['liquids', 0, 'id'], 'custom-'.padEnd(n, 'x'))), []).liquids[0].id, 'custom-'], [parseFile(write(spoil(KINDS[4].good, ['shows', 0, 'id'], 'song-'.padEnd(n, 'x')))).shows[0].id, 'song-'],
+  ].filter(([id, begins]) => id === begins.padEnd(n, 'x')).length;
+  check(`an id of ${LETTERS_IN_AN_ID} letters is kept, and one letter longer is given a new one, never cut`, idAt(LETTERS_IN_AN_ID) === 4 && idAt(LETTERS_IN_AN_ID + 1) === 0, `${idAt(LETTERS_IN_AN_ID)} of 4 kept, then ${idAt(LETTERS_IN_AN_ID + 1)}`);
   const name = '<img src=x onerror=alert(1)> & <b>Friday</b> “ü” 日本 👩‍🎤';
   const got = [
     parsePresetFile(write(look('user-a', name))).name, parseSequenceFile(write(spoil(KINDS[1].good, ['sequence', 'name'], name))).sequence.name,
@@ -410,16 +412,9 @@ console.log('\nText without an end, and text that is not text');
   const src = files('src').map((f) => [f, readFileSync(f, 'utf8')]);
   const raw = src.filter(([, t]) => /dangerouslySetInnerHTML|\.(inner|outer)HTML\s*\+?=|insertAdjacentHTML|document\.write\(|\beval\(|new Function\(/.test(t)).map(([f]) => f);
   check('nothing in the app draws text as markup or runs it', src.length > 300 && raw.length === 0, `${src.length} files, ${some(raw)}`);
-  /*
-    A file's text is read in one place, which asks its size first. The other
-    three read files this item does not cover (a lens, a MIDI map and the
-    owner's own backup, PLAN 61b-6), and are named so that a new one is not.
-  */
-  const doors = ['src/hooks/useUserPresets.ts', 'src/app/useSetActions.ts', 'src/components/SongsPanel.tsx', 'src/components/LiquidDesigner.tsx'];
-  const elsewhere = ['src/lib/strangerFile.ts', 'src/components/LensDesigner.tsx', 'src/hooks/useMidi.ts', 'src/lib/showKit.ts'];
-  const past = [...doors.filter((f) => !/await fileText\(|fileText\(file\)/.test(readFileSync(f, 'utf8'))),
-    ...src.filter(([f, t]) => /\b(f|file|files\[\d\])\.text\(\)|readAsText\(/.test(t) && !elsewhere.includes(f)).map(([f]) => f)];
-  check('every door asks a file\'s size before it reads it', past.length === 0, `${doors.length} doors, ${some(past)}`);
+  const past = [...DOORS.filter((f) => !/await fileText\(|fileText\(file\)/.test(readFileSync(f, 'utf8'))),
+    ...src.filter(([f, t]) => /\b(f|file|files\[\d\])\.text\(\)|readAsText\(/.test(t) && !OTHER_DOORS.includes(f)).map(([f]) => f)];
+  check('every door asks a file\'s size before it reads it', past.length === 0, `${DOORS.length} doors, ${some(past)}`);
 }
 
 // ── What nobody wrote ─────────────────────────────────────────────────
