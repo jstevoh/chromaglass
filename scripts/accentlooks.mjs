@@ -36,6 +36,9 @@
  *   - it pours nothing: the needle Milk Marbling had first is dipped in dye,
  *     and its hundred strokes a minute to a waltz were a navy and green heap by
  *     the half minute of the film;
+ *   - it drags nothing solid through the dish: the paddle that Milk Marbling had
+ *     next, and Moire Garden from the first, turned back on each hit along one
+ *     short arc and bit a straight-sided notch out of the orange;
  *   - a sixteen by nine picture shows it, or for the most of a turn on a look
  *     whose dish turns.
  *
@@ -94,13 +97,14 @@ check('the four with a palm on a cord are among them', WANT.every((id) => accent
 const palms = accented.filter((p) => cordsOf(p).some(isPalm)), plate = plateArea(5);
 /** One look's cords (or one of them) through its own hands, its masters read as the render loop reads them. */
 function player(look, cords, { settings = look.settings, plain = false } = {}) {
-  const hands = new AreaHands(), masters = {}, areas = PRESET_AREAS[look.id] ?? null, touched = [], poured = { n: 0 };
+  const hands = new AreaHands(), masters = {}, areas = PRESET_AREAS[look.id] ?? null, touched = [], poured = { n: 0 }, dragged = { n: 0 };
   let any = false;
   const touch = (x, y) => { any = true; touched.push([(x + 0.5) / L, (y + 0.5) / L]); };
   const pour = (x, y) => { poured.n++; touch(x, y); };
-  const sink = { heat: touch, dye: pour, drop: pour, liquid: pour, paddle: touch, stone() {}, blow() {} };
+  const drag = (x, y) => { dragged.n++; touch(x, y); };
+  const sink = { heat: touch, dye: pour, drop: pour, liquid: pour, paddle: drag, stone() {}, blow() {} };
   return {
-    look, touched, poured,
+    look, touched, poured, dragged,
     step(ear) {
       setMasters(masters, { ...settings, audioImpact: settings.audioImpact || 0.45 }, { passage: 1 }, plain ? undefined : ear);
       const ctx = { sound: HEARD, shape: null, room: null, film: null, hits: ear, roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 1, masters };
@@ -154,7 +158,7 @@ function play(name) {
       if (k && now - k.at <= PRESSED_BY) { k.as = Math.max(k.as, a); k.at0 = Math.max(k.at0, b); }
     }
     for (const h of answers) {
-      if (now < FROM) h.hand.touched.length = h.kick.touched.length = h.hand.poured.n = 0;
+      if (now < FROM) h.hand.touched.length = h.kick.touched.length = h.hand.poured.n = h.hand.dragged.n = 0;
       const { any, downs } = h.hand.step(ear);
       h.kick.step(ear);
       if (downs > h.downs && any && on) h.begun.push(slotAt(now));
@@ -203,6 +207,7 @@ for (const song of SONGS.map(play)) {
     const kicks = new Set(kick.touched.map(own));
     check('  in its own place, where the kick has no hand', hand.touched.length > 0 && reach <= 1.15 && kicks.size > 0 && !kicks.has(cord.area), `within ${reach.toFixed(2)} of its area's radius; the kick's in area ${[...kicks].join(' and ')}, this one's in ${cord.area}`);
     check('  and it pours nothing: twice a bar all night is a heap', hand.touched.length > 0 && hand.poured.n === 0, `${hand.poured.n} of ${hand.touched.length} touches laid dye or liquid`);
+    check('  and drags nothing solid: the same short stroke all night is a notch', hand.touched.length > 0 && hand.dragged.n === 0, `${hand.dragged.n} of ${hand.touched.length} touches dragged a paddle or a needle`);
     const turns = look.settings.rotationSpeed > 0, seen = mean(hand.touched.map(turns ? shareOfTurn : ([, y]) => (Math.abs(y - 0.5) <= WIDE_HALF ? 1 : 0)));
     check('  where a wide picture shows it', hand.touched.length > 0 && seen >= (turns ? 0.5 : 0.9), `${(100 * seen).toFixed(0)} % of its touches inside a sixteen by nine picture${turns ? ', over a turn of the dish' : ''}`);
   }

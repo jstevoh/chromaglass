@@ -46,21 +46,23 @@ import type { SceneMapping } from './types';
  * is a push on the whole picture, which moves with the music on no look (the
  * owner, 2026-10-11).
  *
- *   - Milk Marbling: a small paddle in the milk at the top of the picture,
- *     which had no hand of the drums' on it. It turns back on each hit, so the
- *     colours lying there are combed one way and then the other, and it brings
- *     none of its own. It was a needle first, because a pin is how marbling is
+ *   - Milk Marbling: a fingertip on the glass over the milk at the top of the
+ *     picture, which had no hand of the drums' on it. The colours under it are
+ *     squeezed aside and flow back, so the orange there goes pale for a tenth
+ *     of a second and is itself again. It is the third hand tried, and the
+ *     films chose it. A needle was first, because a pin is how marbling is
  *     combed; but the app's needle is dipped in dye (lib/needleStroke.ts), and
- *     to a waltz that is a hundred threads a minute laid in one place. The film
- *     showed them as a navy and green heap by the half minute. A hand on the
+ *     to a waltz that is a hundred threads a minute laid in one place: a navy
+ *     and green heap by the half minute. Then a paddle, which adds nothing; but
+ *     it is a solid thing dragged through the dish, turned back on each hit
+ *     along the same short arc, so it was hard to see (30 of 52 strokes, for
+ *     48) and it bit a straight-sided notch out of the orange. A hand on the
  *     answer comes down twice a bar for as long as the song lasts, so it may
- *     only move what is there: `npm run accentlooks` holds all three to it.
- *     The paddle is a size smaller than the place, so that its whole turn is
- *     inside a sixteen by nine picture, which shows 0.19 of the plate above the
- *     middle where this place reaches 0.22.
- *   - Moire Garden, the same dish under rulings: the same paddle in the same
- *     place, down and up as the guitarist's hand goes. A turn is what bends a
- *     ruling.
+ *     neither pour nor drag, only press and let go: `npm run accentlooks` holds
+ *     all three to it. A full-depth press is plainer and is too much: its
+ *     off-beats outdid beat three in 7 of a one-drop's 10 bars, for 2 of 10.
+ *   - Moire Garden, the same dish under rulings: the same fingertip in the same
+ *     place. It had the paddle, and the same notch.
  *   - Velvet Underground: a fingertip on the glass over the syrup, while the
  *     kick warms and turns the soap at the right. On a dish at rest that place
  *     is past the top of a wide picture, and for a morning the finger was moved
@@ -110,8 +112,8 @@ const answer = (cord: Pick<SceneMapping, 'setting' | 'depth' | 'area' | 'size'> 
   ({ source: 'hits', feature: 'offbeatHit', mode: 'gate', threshold: 0.5, attack: 0.05, release: 0.12, masters: ['audioImpact'], ...cord });
 
 export const LOOK_ANSWERS: Readonly<Record<string, SceneMapping>> = {
-  'milk-marble': answer({ setting: 'areaStir', depth: 0.5, area: 2, size: 0.8 }),
-  'moire-garden': answer({ setting: 'areaStir', depth: 0.5, area: 2, size: 1 }),
+  'milk-marble': answer({ setting: 'areaPress', depth: 0.55, area: 2, size: 1 }),
+  'moire-garden': answer({ setting: 'areaPress', depth: 0.55, area: 2, size: 1 }),
   'velvet-underground': answer({ setting: 'areaPress', depth: 0.55, area: 2, size: 1 }),
 };
 
