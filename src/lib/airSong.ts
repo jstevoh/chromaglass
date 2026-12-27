@@ -92,8 +92,12 @@ import { DRAUGHT_TURN_S, GOLDEN, PUFF_ORBIT, PUFF_SKEW, RIM_ORBIT } from './area
   Comet River was filmed through a build (2026-12-27): the push then went by the
   fourth power of the beats, a real build is often heard only two or three bars
   before its drop, and its gusts came to 11% to 21% of a puff's push while the
-  snares fell to half of theirs. The build moved the river less with the air on
-  than with it off, 3.0% of the picture's width a second against 3.5%.
+  snares fell to half of theirs: 2 of a build's 10 snares stood clear of the
+  river. By the root, 7 of the 10 do, and the last ones before the drop jump
+  twice as far as the first (21% to 23% of the picture's width a second against
+  10%). The river as a whole runs no faster for it: it speeds up through the
+  build by 37% with the air and 39% without, which is within what two takes of
+  one song differ by.
 
   The top is 1.25 and not more because the dent the air makes goes by the
   square too, and it is what drew the dark spot the owner saw (airDent.ts).

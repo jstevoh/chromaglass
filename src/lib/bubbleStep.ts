@@ -580,7 +580,9 @@ export function stepBubbleMerges(
       const a = bs[i], c = bs[j];
       const ddx = a.x - c.x, ddy = a.y - c.y;
       const dist = Math.sqrt(ddx * ddx + ddy * ddy);
-      if (a.inject > 0 || c.inject > 0 || dist >= pairReach(a, c) + CONTACT) continue;
+      if (a.inject > 0 || c.inject > 0) continue;
+      const reach = pairReach(a, c);
+      if (dist >= reach + CONTACT) continue;
       const lo = a.id < c.id ? a.id : c.id;
       const hi = a.id < c.id ? c.id : a.id;
       const Re = (a.r * c.r) / (a.r + c.r);
@@ -652,8 +654,9 @@ export function stepBubbleMerges(
       vol[0] = vw; vol[1] = rhoM;
       radiusInto(vol);
       const Rm = vol[0];
-      // End to end the pair was dist + a.r + c.r long: an ellipse that long of the pair's air.
-      const s = Rm > 0 ? Math.min(MAX_STRETCH, Math.max(0, (dist + a.r + c.r) / (2 * Rm) - 1)) : 0;
+      // End to end the pair was dist + reach long (using the reach the contact test just worked out):
+      // an ellipse that long of the pair's air, keeping area unchanged so longer means narrower.
+      const s = Rm > 0 ? Math.min(MAX_STRETCH, Math.max(0, (dist + reach) / (2 * Rm) - 1)) : 0;
       a.x = mx;
       a.y = my;
       // Every bit of both: air leaves only by the rim, a drop or dissolving.
