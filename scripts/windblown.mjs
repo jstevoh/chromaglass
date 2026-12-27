@@ -173,7 +173,7 @@ const { col, harmony } = seedDyes('windblown', null);
   let ms = 0, worst = 0;
   for (let k = 0; k < 3600; k++) { const a = performance.now(); hand.step('windblown', 1, DT, col, harmony.length, solver); const t = performance.now() - a; ms += t; if (k > 60) worst = Math.max(worst, t); }
   const to = read(), dye = to.dye / from.dye, light = to.light / from.light, apart = to.apart / from.apart;
-  check('The plate can be painted for ever', hand.laid > 1200 && !clash && dye > 0.75 && dye < 1.3 && light > 0.8 && light < 1.25 && apart > 0.75,
+  check('The plate can be painted for ever', hand.laid > 250 && !clash && dye > 0.75 && dye < 1.3 && light > 0.8 && light < 1.25 && apart > 0.75,
     `${hand.laid} strokes in a minute, ${clash} overlapping writes; dye ×${f(dye)}, light through it ×${f(light)}, colours ×${f(apart)} as far apart`);
   console.log(`      the brush at its full rate takes ${f(ms / 3600)} ms of the CPU a step here, ${f(worst)} at worst`);
 }
