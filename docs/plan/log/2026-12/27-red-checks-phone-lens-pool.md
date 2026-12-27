@@ -8,7 +8,7 @@ fix tried in a copy and taken back, and goes red again when that fix is spoilt. 
 | item | command | today | with the trial fix |
 |---|---|---|---|
 | 54i-2d-mixed, 54i-2d-batch | `npm run phonepatch -- --owed=mixed,batch` | 7 passed, 6 owed | 13 passed |
-| 46-0c-g | `npm run digestclocks -- --owed=moire,cut,lumia,wander,shutters,lamps,rack,beat,flow` | 13 passed, 9 owed | 22 passed |
+| 46-0c-g | `npm run digestclocks -- --owed=moire,cut,motor,wander,shutters,lamps,rack,beat,flow` | 13 passed, 9 owed | 22 passed |
 | 38q-2g | `npm run onelens -- --owed=specks` | 13 passed, 6 owed | 19 passed |
 | 38q-2e | `npm run closeupdetail -- --owed=grain,lacing,cells` | 18 passed, 6 owed | 24 passed |
 | 47g-12 | `npm run filmlevel -- --owed=film,soap` | 12 passed, 8 owed | 20 passed |
