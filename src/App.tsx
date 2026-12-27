@@ -25,6 +25,8 @@ import { unhandled } from './lib/unhandled';
 import { SoundPanel } from './components/SoundPanel';
 import { SaveLookSheet } from './components/desk/SaveLookSheet';
 import { AddToSetSheet } from './components/desk/AddToSetSheet';
+import { MadeExportHost } from './components/MadeFields';
+import { applyMadeToMany } from './lib/madeExport';
 import { targetLook, LaterWrites, RIG_KEYS, lookOf } from './lib/lookFade';
 import { SettingRide } from './lib/ride';
 import { Play, Pause, X, Microscope, Projector, Film } from 'lucide-react';
@@ -56,7 +58,7 @@ import { type SimulatedMusic } from './lib/simulatedMusic';
 import { useWakeLock } from './hooks/useWakeLock';
 import type { MidiAction, MidiMap } from './lib/midi';
 import { useUserPresets, asPreset } from './hooks/useUserPresets';
-import { downloadText, extrasOf, sequenceFileName, serializeSequence, isUserPresetId, type UserPreset } from './lib/userPresets';
+import { extrasOf, isUserPresetId, type UserPreset } from './lib/userPresets';
 import type { ShowSequence } from './lib/sequencer';
 import { sameSong, songRefFromTrack, songLabel, type SongRef } from './lib/songRef';
 import { useShowSequencer } from './hooks/useShowSequencer';
@@ -933,11 +935,6 @@ export default function App() {
     setDocDirty(false);
     setCued(null);
   };
-  const exportSequence = (seq: ShowSequence) => {
-    const used = userPresets.presets.filter(p => seq.stages.some(st => st.presetId === p.id));
-    downloadText(sequenceFileName(seq), serializeSequence(seq, used));
-  };
-
   /** The sequencer's stage change: the preset's dyes and style, the plate kept. */
   const adoptPreset = useCallback((presetId: string) => {
     setPinnedPresetId(presetId);
@@ -1389,7 +1386,7 @@ export default function App() {
 
   const {
     addingToSet, setAddingToSet, addToSet, importToSet, onSetAction, onItemAction,
-    bindSequenceToSong, importSequenceFile,
+    bindSequenceToSong, importSequenceFile, exportSequence,
   } = useSetActions({
     changeSet, userPresets, sequencer, changeSaved, setListRef, setLiveItemId, userPresetsRef,
     sequencerRef, setShowSongs, currentSong, rideKeys, settingsRef, updateSettings,
@@ -1873,7 +1870,7 @@ export default function App() {
       onRun={songRuntime.start}
       onStop={songRuntime.stop}
       onOpenSequences={() => { setShowSongs(false); setShowSequencer(true); }}
-      exportShows={() => { const used = savedLooksUsed(songShows); return showsFile(songShows, userPresets.presets.filter(p => used.has(p.id))); }}
+      exportShows={(draft) => { const used = savedLooksUsed(songShows); return showsFile(applyMadeToMany(songShows, draft), userPresets.presets.filter(p => used.has(p.id))); }}
       onImportLooks={(looks) => looks.forEach(userPresets.upsert)}
       embed={embed}
       onClose={() => setShowSongs(false)}
@@ -2649,6 +2646,7 @@ export default function App() {
           onNew={dh.handlers.onNew}
           openLookId={docId}
           onOpenSaved={dh.handlers.onOpenSaved}
+          onExportSaved={dh.handlers.onExportLook}
           onDeleteSaved={dh.handlers.onDeleteSaved}
           videoRecording={recorder.recording}
           videoSeconds={recorder.seconds}
@@ -2739,6 +2737,7 @@ export default function App() {
         />
         </PanelGuard>
       )}
+      <MadeExportHost />
 
       {showSave && (
         <PanelGuard name="Save" onClose={() => setShowSave(false)}>
