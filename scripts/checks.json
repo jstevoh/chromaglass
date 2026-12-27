@@ -208,7 +208,7 @@
     {
       "name": "What a maker is given, and whose name is on a shared file",
       "shard": "logic",
-      "run": "npm run kit -- --owed=stand-in,dials,byline,made,lock,examples,page",
+      "run": "npm run kit -- --owed=stand-in,byline,made,lock,examples,page",
       "why": [
         "PLAN 61a-1 (scripts/kit.mjs, docs/link.md): the kit an outside builder starts",
         "from, held to the contract before it is built. Owed: the pretend ChromaGlass",
@@ -232,6 +232,23 @@
         "(scripts/devicemutants.mjs). Owed: the feed's numbers, order and backlog",
         "(feed, 61a-3). Its own on a pull request: it starts servers, and the whole",
         "takes about 100 seconds, eight copies at a time."
+      ]
+    },
+    {
+      "name": "Somebody else's add-on cannot stop the show or reach outside it",
+      "shard": "logic",
+      "pr": "own",
+      "run": "node --experimental-strip-types scripts/addons.mjs --node",
+      "timeout": 6,
+      "why": [
+        "PLAN 61c-1 (scripts/addons.mjs, docs/addons.md): 26 scripts that would do harm,",
+        "run in the sandbox by itself (each ends for its own reason, inside 20 ms a tick",
+        "and 32 MB), a worker that lies to the page, and the real show server, where an",
+        "add-on meets the guard a gadget meets and a show with none on is sent nothing.",
+        "Then each of 51 rules is taken out of a copy and has to fail its own line",
+        "(scripts/addonmutants.mjs). Its own on a pull request: it starts servers, and",
+        "takes about two minutes, five copies at a time. The browser's lines are Browser",
+        "2's."
       ]
     },
     {
@@ -1816,6 +1833,19 @@
         "A look, sequence, set list, liquid or song show somebody else made",
         "(PLAN 61b-1): hostile files at every import. None moves the room, every",
         "setting lands in range, and what is refused is refused in words."
+      ]
+    },
+    {
+      "name": "A stranger's MIDI map, lens file and backup have an end",
+      "shard": "logic",
+      "run": "npm run strangerrest -- --owed=doors,counts,text,targets,lens,backup",
+      "why": [
+        "PLAN 61b-6 (scripts/strangerrest.mjs): the three files strangerfile does not open. A",
+        "size asked before the file is read (doors), how many controls and how deep (counts),",
+        "names and ids that end (text), controls that do something the app has (targets), a lens",
+        "file's complaints that end (lens) and a backup's question in a few lines (backup). Held",
+        "throughout: every factory map and a map with every kind of target come through whole,",
+        "a lens file reads as written, and a backup of two hundred songs still opens. 1 s."
       ]
     },
     {
@@ -5836,6 +5866,19 @@
       ]
     },
     {
+      "name": "The page keeps its frame rate while an add-on misbehaves",
+      "shard": "browser2",
+      "run": "npm run addons -- --part=page",
+      "why": [
+        "PLAN 61c-1 (scripts/addonshow.mjs): the built app from the real show server, its",
+        "pictures a second while a loop, a memory grab, a flood and a hang are each kept",
+        "going, against the same page left alone and against one that is really held up;",
+        "what the worker's own header lets it reach; and a page with no add-on, which",
+        "loads not one of their files. No GPU, so this is the browser's beat: the plate's",
+        "own is the fifth Mac shard's line."
+      ]
+    },
+    {
       "name": "The press kit and store listings are what they say",
       "shard": "browser2",
       "run": "npm run presskit",
@@ -5903,6 +5946,47 @@
         "node_modules/esbuild/bin/esbuild`: on Linux esbuild's install swaps that JS shim",
         "for its native binary, so node read an ELF file and died at 0 s on every deploy",
         "from 1922 (#1833's review change; 19ak-69)."
+      ]
+    },
+    {
+      "name": "Songs lost in the move to the new Mac app are said on the screen",
+      "shard": "browser2",
+      "run": "node scripts/handovertold.mjs --owed=told,prints",
+      "timeout": 5,
+      "why": [
+        "PLAN 54n-2i (scripts/handovertold.mjs): the built page started as the native app's",
+        "first start, with a kit handed over and two songs of five refused, at the write and at",
+        "the commit. The screen must give the right number (told) and say when only what was",
+        "learnt by ear was lost (prints); today only the console hears it. Held throughout: the",
+        "show comes across, a whole kit is not talked about, nor is a start with none. Reads the",
+        "dist/ the phone step built; no GPU, 12 s."
+      ]
+    },
+    {
+      "name": "A shared sequence says which settings it left out",
+      "shard": "browser2",
+      "run": "node scripts/sequencetold.mjs --owed=desk,phone,carried",
+      "timeout": 5,
+      "why": [
+        "PLAN 61b-7 (scripts/sequencetold.mjs): a sequence file whose stage asks for the dimmer or",
+        "the front row loses them as it is read, and nothing says so, nor when a set list carries it.",
+        "The built app's Sequence sheet, at a desk's size and a phone's, is handed files and the",
+        "screen is read. Held throughout: a file that asks for nothing of the room's is not talked",
+        "about, and three hundred bad stages are not three hundred lines. Reads the dist/ the phone",
+        "step built; no GPU, 16 s."
+      ]
+    },
+    {
+      "name": "With no show to answer, the phone remote's controls switch off",
+      "shard": "browser2",
+      "run": "node_modules/.bin/esbuild scripts/offlineremote.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --outfile=node_modules/.cache/offlineremote.mjs && node node_modules/.cache/offlineremote.mjs --owed=looks,mixer,hold,score",
+      "timeout": 5,
+      "why": [
+        "PLAN 54r-6h, 54r-6i (scripts/offlineremote.mjs): a display and three phone pages through the",
+        "show server. The display closes: Offline is said, Draw loses its picture, and every control",
+        "that would change the show has to be off. Build a look and its neighbours, the mixer, Logo",
+        "hold and the song score still take a finger. Held throughout: they are there with a show up,",
+        "they come back with it, and one of two displays closing changes nothing. No GPU, 10 s."
       ]
     },
     {
@@ -8070,6 +8154,38 @@
       ]
     },
     {
+      "name": "Lava Pop's crowd of drops is still a crowd after three minutes",
+      "shard": "plate",
+      "run": "npm run crowdlife",
+      "timeout": 30,
+      "why": [
+        "PLAN 38h-16al: a real dish of 1969 stays covered by separate drops,",
+        "and Lava Pop, laid with a crowd of them over a third of the dish, ran",
+        "together in the middle: the default dish is 3 mm deep there and 1 mm at",
+        "the rim, the meniscus pushes a drop to the deep end, and Center Gravity",
+        "pulled as well. Its own flatter pair with no pull keeps them. Three",
+        "minutes of its own kick at 384²: 60% of the drops left and none wider",
+        "than 20% of the dish; the old dish is the control and must fail. Needs",
+        "a real GPU: hours on software WebGPU."
+      ]
+    },
+    {
+      "name": "Lava Pop's crowd of drops lasts a minute of music",
+      "shard": "plate",
+      "run": "npm run crowdapp -- --no-build",
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-16al: the lab's three minutes have no music in them, and with",
+        "the band on the same dish was one slab in half a minute, because every",
+        "kick poured oil near the middle and the snare's paddle drove the",
+        "drops together. The built app on Lava Pop at 384² with the band: a",
+        "minute in, at least 72% of the drops laid are left and none is wider",
+        "than 19% of the dish. The look as it was (the default bowl, the pull to",
+        "the middle, the pours and the paddle back) is the control and must fail, and",
+        "the band's kicks must have been played. Needs a real GPU."
+      ]
+    },
+    {
       "name": "An edge of oil keeps no steps at the solver grid's pitch",
       "shard": "plate",
       "run": "npm run edgesteps",
@@ -8205,7 +8321,9 @@
         "at rest, against the old disc kick, which must pump the oil the way the",
         "dish sends it. PLAN 42a-4: each hand is read against a still dish (the",
         "same look, no kick, no rock), since a curved dish draws the oil to its",
-        "deep middle on its own. Three labs side by side, the still one 20 s long,",
+        "deep middle on its own. The old discs and their own still dish stand on",
+        "the default bowl, where their fault was measured (38h-16al). Four labs",
+        "side by side, the still one 20 s long,",
         "then the settled run: was two labs, about nineteen minutes on software",
         "WebGPU at 256²; the timeout went from 25 to 35 minutes for the third lab",
         "until a Mac run times it (docs/plan/needs/42a-7-dome-reds-mbp.md)."
@@ -9415,6 +9533,15 @@
       ]
     },
     {
+      "name": "The plate keeps its frame rate while an add-on misbehaves",
+      "shard": "fifth",
+      "run": "npm run addons -- --part=page",
+      "why": [
+        "The same lines as Measure's (PLAN 61c-1), on Metal, where the liquid is running",
+        "and has frames to lose."
+      ]
+    },
+    {
       "name": "A drop lands only where it is dropped",
       "shard": "show",
       "run": "node scripts/mirror.mjs",
@@ -9689,7 +9816,7 @@
     {
       "name": "The step costs remembered at thirty open the next launch at sixty",
       "shard": "logic",
-      "run": "npm run ratememo -- --owed=kept,climb",
+      "run": "npm run ratememo",
       "timeout": 5,
       "why": [
         "PLAN 53-2b-4: the app's governor and its stored memo on a made clock.",
@@ -9726,6 +9853,20 @@
         "desk, silent before (desk), and one short of fingerprints alone does not",
         "read as whole (prints). Held throughout: a full restore says five, and one",
         "short of songs still brings the looks and starts again."
+      ]
+    },
+    {
+      "name": "A backup that could not read the songs says so",
+      "shard": "browser3",
+      "run": "node scripts/backupsongs.mjs --owed=phone,desk",
+      "timeout": 5,
+      "why": [
+        "PLAN 54n-2h (scripts/backupsongs.mjs): Back Up Everything in Chromium with the song",
+        "memory refused three ways: it will not open, its reads are refused, one store of the",
+        "four is refused. The phone's sheet (phone) and the desk (desk) must say the songs",
+        "are not in the file; today neither does. Held throughout: five songs that can be read",
+        "are said and are in the file, a machine with none is told nothing went wrong, and the",
+        "rest of the show is backed up either way. No build, no GPU, 5 s."
       ]
     },
     {
@@ -10196,6 +10337,24 @@
         "Bubble Glow up a ball smaller than the gap went black: its middle must keep half the",
         "light it has with the dials at 0 (0.11 and 0.17 before, 0.79 and 0.71 now).",
         "About 60 s on SwiftShader."
+      ]
+    },
+    {
+      "name": "A small bubble is as dark as a real one, not a black dot, with the dials a show opens with",
+      "shard": "lab52",
+      "run": "npm run bubblespecks",
+      "minutes": 2,
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-16cu (scripts/bubblespecks.mjs). Bubbles under about 1.2 mm stood as black dots at",
+        "the size a show is watched at. With the lens focused two millimeters past them, light from",
+        "round a ball that small reaches into its shadow, and the plate left it out. Rays traced here",
+        "back from the picture to the lamp say what is right: five balls must be within 0.12 of the",
+        "traced share of the liquid's light (0.15 to 0.26 before on the four smallest, where 0.48 to",
+        "0.60 is traced; 0.57 to 0.70 now), the outer third of the radius within 0.15 (0.02 to 0.13",
+        "before, 0.60 to 0.64 traced, 0.47 to 0.63 now), the liquid beside each within 0.08, and all",
+        "that the bubbles hide must be their own area. With both dials at 0 no byte moves.",
+        "About 75 s on SwiftShader."
       ]
     },
     {

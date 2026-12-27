@@ -579,6 +579,8 @@ export class QualityGovernor {
   private emaDraw = 0;
   /** The rung those two were measured on: a move scales them to the new one before it measures again. */
   private costRung: QualityRung;
+  /** The step rate the step was measured at: a move has already changed `stepRate` when the rung it leaves is kept (53-2b-4). */
+  private costRate = 0;
   /** Per-grid step and drawing measurements, leave ratios, held rung and handover state (`governorMemo.ts`). */
   private readonly stepMemo = new GovernorMemo();
   /** Exposed for `scripts/rungs-pixels.mjs`, which reads `g.drawAt.size`. */
@@ -700,6 +702,7 @@ export class QualityGovernor {
     // What the carries said is the plate's, not the ladder's (PLAN 53-2): a wall coming does not make a press slower.
     next.carries.copyFrom(from.carries);
     next.stepMemo.copyFrom(from.stepMemo);
+    next.rates.copyFrom(from.rates);
     // The lag outside the plate is the machine's (a projector's window, the compositor), not the look's: a new look does not test it again.
     next.lagOutside = from.lagOutside;
     next.onMemo = from.onMemo;
@@ -1487,6 +1490,7 @@ export class QualityGovernor {
       this.emaDraw = this.drawAt.get(rungKey(cur)) ?? this.emaDraw * (cur.dpr / this.costRung.dpr) ** 2;
       this.costRung = cur;
     }
+    this.costRate = this.stepRate;
     const draw = Math.max(0, gpuMs - stepMs * steps);
     if (this.emaStep === 0) {
       this.emaStep = stepMs;
@@ -1505,6 +1509,9 @@ export class QualityGovernor {
   /** Replace per-grid measurements from a persisted memo for this GPU, look and solver build (PLAN 47p-7c-2s). */
   loadMemo(memo: StepMemo | null | undefined): void {
     this.stepMemo.load(memo);
+    // Tell the rate table which rate the loaded costs were saved in (PLAN 53-2b-4),
+    // so a launch opening at sixty rescales a memo saved at thirty instead of dropping it.
+    this.rates.load(this.stepMemo.rate);
   }
 
   /** Open on the rung this GPU and look last held (`StepMemo.held`, PLAN 47p-7c-2s, 47p-7c-2x). */
@@ -1535,10 +1542,17 @@ export class QualityGovernor {
   private remember(now: number, leaving = false): void {
     // A rate change is not a different plate (stepRates.ts): the kept costs are brought to this rate before the memo
     // judges them, under the memo's own guard (a settled rung, no crossfade), or MEMO_DRIFT would wipe them (53-2b).
+    // When `settle` accepts the reading or rescales `stepAt`, record the new rate and emit so the store stays in sync (53-2b-4).
+    // Leaving, the cost is `costRate`'s and not `stepRate`'s, which is already the rate moved to: called the new rate's,
+    // thirty's costs were stored as sixty's when sixty came back, and the rescale that followed saw no change to store.
+    let rescaled = false;
     if (!leaving && this.emaStep > 0 && !this.stepMemo.handover && this.costRung === this.rung) {
-      this.rates.settle(this.stepMemo.stepAt, this.stepRate, this.costRung.grid, this.emaStep);
+      if (this.rates.settle(this.stepMemo.stepAt, this.stepRate, this.costRung.grid, this.emaStep) && this.stepMemo.rate !== this.stepRate) {
+        this.stepMemo.rate = this.stepRate;
+        rescaled = true;
+      }
     }
-    if (this.stepMemo.remember(now, this.rung, this.costRung, this.emaStep, this.emaDraw, leaving)) this.emitMemo();
+    if (this.stepMemo.remember(now, this.rung, this.costRung, this.emaStep, this.emaDraw, leaving, this.costRate) || rescaled) this.emitMemo();
   }
 
   /** The first rung below of a smaller grid, or -1 (PLAN 53-2): one that only drops pixels leaves the carries where they were. */

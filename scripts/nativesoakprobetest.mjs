@@ -387,8 +387,18 @@ const says = (v) => `short ${JSON.stringify(v.short)}, slow ${JSON.stringify(v.s
   The watcher is the soak's own, with the real `ps`; the only thing passed in
   is a wrapper that keeps the last list, so that "not seen" can be told from
   "not there yet". Only processes started here are stopped, by their handles.
+
+  The stand-in's name carries this process's number. `ps` lists the whole
+  machine, and a probe aimed by name is aimed at every app of that name, so two
+  copies of this test on one Mac each saw the other's `vmmap soak-standin` as a
+  probe on their own app (4 lines red in one copy and 1 in the other, once;
+  PLAN.md 50h-30). The rule was right and the test was not alone. A word after
+  the number ends it, or 123's probe would also be aimed at 1234's app. The
+  other copy is now played here, from the start: its probe must not be seen.
 */
 {
+  const appIs = (pid) => `cg-soak-played-${pid}-app`, partOf = (pid) => `soak-played-${pid}-`;
+  const APP = appIs(process.pid);
   const idle = ['-e', 'setTimeout(()=>{},60000)'];
   const started = [];
   const start = (argv0, ...args) => { const p = spawn(process.execPath, [...idle, ...args], { argv0, stdio: 'ignore' }); started.push(p); return p; };
@@ -397,12 +407,15 @@ const says = (v) => `short ${JSON.stringify(v.short)}, slow ${JSON.stringify(v.s
   const ps = async () => (last = await listProcesses());
   const listed = (p, name) => psRows(last).some((r) => r.pid === p.pid && r.args.split(/\s+/)[0] === name);
   try {
-    const app = start('cg-soak-standin');
+    const app = start(APP);
     const child = start('cg-soak-child');
-    const w = probeWatcher({ appPid: app.pid, appBin: '/opt/cg/cg-soak-standin', ps });
-    for (let i = 0; i < 50 && !(listed(app, 'cg-soak-standin') && listed(child, 'cg-soak-child')); i++) { await w.look(); await sleep(100); }
-    check('live: ps answers here and lists the stand-in app under its name', listed(app, 'cg-soak-standin') && w.state.polls > 0 && w.state.blind === 0, `${w.state.polls} looks, ${w.state.blind} blind, ${psRows(last).length} rows`);
-    check('live: with no probe running, none is seen', w.state.spans.length === 0 && !w.state.open);
+    // Another copy's app and its probe by name; its number starts with ours.
+    const other = Number(`${process.pid}7`);
+    const theirApp = start(appIs(other)), theirProbe = start('vmmap', partOf(other));
+    const w = probeWatcher({ appPid: app.pid, appBin: `/opt/cg/${APP}`, ps });
+    for (let i = 0; i < 50 && !(listed(app, APP) && listed(child, 'cg-soak-child') && listed(theirApp, appIs(other)) && listed(theirProbe, 'vmmap')); i++) { await w.look(); await sleep(100); }
+    check('live: ps answers here and lists the stand-in app under its name', listed(app, APP) && w.state.polls > 0 && w.state.blind === 0, `${w.state.polls} looks, ${w.state.blind} blind, ${psRows(last).length} rows`);
+    check('live: with no probe on it, none is seen, though another copy of this test has one on its own app', listed(theirApp, appIs(other)) && listed(theirProbe, 'vmmap') && w.state.spans.length === 0 && !w.state.open, JSON.stringify(w.spans()));
 
     const tClean = Date.now();
     await w.look();
@@ -416,7 +429,7 @@ const says = (v) => `short ${JSON.stringify(v.short)}, slow ${JSON.stringify(v.s
     for (let i = 0; i < 50 && !w.state.open; i++) { await w.look(); await sleep(100); }
     check('live: a heap aimed at the app\'s pid is seen', !!w.state.open && same(w.state.open.tools, ['heap']) && listed(probe, 'heap'), JSON.stringify(w.state.open));
     check('live: its span opens at a look made before it started', !!w.state.open && w.state.open.from >= tClean && w.state.open.from <= tProbe, w.state.open ? `${w.state.open.from - tClean} ms after the clean look, ${tProbe - w.state.open.from} ms before the probe` : 'no span');
-    const byName = start('vmmap', 'soak-standin');
+    const byName = start('vmmap', partOf(process.pid));
     for (let i = 0; i < 50 && !(w.state.open?.tools.includes('vmmap')); i++) { await w.look(); await sleep(100); }
     check('live: a vmmap aimed at the app by part of its name joins the same span', !!w.state.open && same(w.state.open.tools, ['heap', 'vmmap']) && w.state.spans.length === 0, JSON.stringify(w.state.open));
 

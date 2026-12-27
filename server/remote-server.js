@@ -30,13 +30,14 @@ import { createSocket } from 'node:dgram';
 import { startLink } from './abletonLink.js';
 import { encodeBundle, encodeOsc, feedMessages, makeOscLine, oscHandAt, oscLeadOf, oscOutTarget, oscToMessage, parseOscInMap, readOsc } from './osc.js';
 import { startDawBridge } from './dawBridge.js';
-import { ARTNET_PORT, artnetConfig, artnetInUniverse, buildUniverse, decodeArtDmx, encodeArtDmx, parseInMap, patchFromUniverse } from './artnet.js';
+import { artnetConfig, artnetInPort, artnetInUniverse, buildUniverse, decodeArtDmx, encodeArtDmx, parseInMap, patchFromUniverse } from './artnet.js';
 import { ACCOUNT_SHOWS_PATH, createAccountShowsHandler } from './account-shows.js';
 import { createServerLicenseManager, LICENSE_ACTIVATE_PATH, LICENSE_DEACTIVATE_PATH, LICENSE_INFO_PATH } from './server-license.js';
 import { createSignInHandoff, SIGNIN_HANDOFF_PATH } from './signin-handoff.js';
 import { LOOPBACK, isLaptop } from './laptop.js';
 import { DEVICES_MAX, LINK_VERSION, createDevices, deniedMessage, readHello } from './devices.js';
 import { DEVICE_PACE, GADGET_LINGER_MS, createDeviceGuard } from './deviceGuard.js';
+import { addonHeaders, createAddons } from './addons.js';
 import { ipv6Caller, lanAddresses, nearbyIpv6, watchLocalName } from './ownAddresses.js';
 import { createAssistantGuard, readAssistantMode } from './assistant.js';
 import { assistantLicensed, assistantRefusal, effectiveAssistantMode, writeAssistantSwitch } from './assistantLicence.js';
@@ -281,6 +282,7 @@ const handle = (req, res) => {
     type: MIME[extname(filePath)] ?? 'application/octet-stream',
     size: found.size,
     cache: 'no-cache',
+    headers: addonHeaders(filePath),
   });
 };
 const server = createServer(handle);
@@ -504,7 +506,7 @@ const heartbeat = setInterval(() => {
 heartbeat.unref();
 
 /** Messages only the relay itself may send; a client sending one is ignored. */
-const RELAY_ONLY = new Set(['clock-pong', 'denied', 'request-state', 'request-cast', 'mirrors', 'controllers', 'displays', 'assistants', 'hello', 'link', 'osc-out', 'daw', 'daw-slot', 'daw-transport', 'assistant-mode', 'assistant-reply', 'tv-join', 'tv-leave', 'tv-show', 'tv-code', 'tv-key', 'tv-pairing', 'tv-looks', 'guests', 'guest', 'guest-you', 'device-list', 'device-code', 'device-key', 'welcome', 'mode', 'answer', 'feed']);
+const RELAY_ONLY = new Set(['clock-pong', 'denied', 'request-state', 'request-cast', 'mirrors', 'controllers', 'displays', 'assistants', 'hello', 'link', 'osc-out', 'daw', 'daw-slot', 'daw-transport', 'assistant-mode', 'assistant-reply', 'tv-join', 'tv-leave', 'tv-show', 'tv-code', 'tv-key', 'tv-pairing', 'tv-looks', 'guests', 'guest', 'guest-you', 'device-list', 'device-code', 'device-key', 'welcome', 'mode', 'answer', 'feed', 'addon-in', 'addon-out', 'addon-answer', 'addon-feed', 'addon-beat']);
 /** Last full `RemoteState` and version received from each display socket, so deltas merge cleanly for legacy peers and late joiners. */
 const displayStates = new Map();
 /** Controller sockets whose `hello` advertised support for versioned incremental `state` deltas. */
@@ -731,9 +733,14 @@ const turnAllAway = (reason) => {
   for (const id of devices.connected()) turnAway(devices.socketOf(id), reason);
   guard.dials.stop();
 };
+/** With nobody listening the page has been saying nothing, so what the guard holds may be old (`newcomer`, assistant.js). Not when a gadget has only just gone: what changed since is the performer's hand. */
+const joining = () => {
+  if (Date.now() - gadgetsLeftAt > GADGET_LINGER_MS && !addons.count() && ![...wss.clients].some((c) => ['controller', 'assistant', 'device'].includes(roles.get(c)))) guard.dials.newcomer();
+};
+/** Other people's scripts, walled off in the laptop's page and heard here as gadgets are (PLAN 61c-1). */
+const addons = createAddons({ guard: deviceGuard, send: (socket, m) => sendTo(socket, m), allowed: () => homeLinks(), joining, left: () => { gadgetsLeftAt = Date.now(); } });
 const letIn = (socket, device) => {
-  // With nobody listening the page has been saying nothing, so what the guard holds may be old (`newcomer`, assistant.js). Not when a gadget has only just gone: what changed since is the performer's hand.
-  if (Date.now() - gadgetsLeftAt > GADGET_LINGER_MS && ![...wss.clients].some((c) => ['controller', 'assistant', 'device'].includes(roles.get(c)))) guard.dials.newcomer();
+  joining();
   const old = devices.connect(device.id, socket);
   if (old) { deviceGuard.letGo(device.id); roles.set(old, 'gone'); old.terminate(); }
   roles.set(socket, 'device');
@@ -770,6 +777,8 @@ const greetDevice = (socket, message, address, laptop) => {
 /** What the laptop's page may say about gadgets, and only it: a phone is lent, and this hands out keys. */
 const DEVICE_DESK = {
   'devices-on'({ on }) {
+    // One switch stops everything that is not the performer's own, whether or not a gadget was let in.
+    if (on === false) addons.end('off');
     if (typeof on !== 'boolean' || !devices.setOn(on)) return;
     if (!on) turnAllAway('off');
   },
@@ -814,6 +823,7 @@ askWatch.unref?.();
 
 onTierRead = () => {
   applyAssistantMode();
+  if (!homeLinks()) addons.end('licence');
   // A key taken out closes the gadgets as it closes the assistant (the owner, 2026-12-26: they need Home or Pro).
   if (!homeLinks() && (devices.connected().length || devices.list().asks.length)) { turnAllAway('licence'); tellDevices(); }
 };
@@ -1059,6 +1069,7 @@ wss.on('connection', (socket, req) => {
       if (Number.isFinite(message.t0)) sendTo(socket, { type: 'clock-pong', t0: message.t0, t1: performance.now() });
       return;
     }
+    if (addons.hear(from === 'display' ? socket : null, message)) return;
     if (Object.hasOwn(DEVICE_DESK, message.type)) {
       if (from !== 'display') return;
       DEVICE_DESK[message.type](message);
@@ -1255,12 +1266,15 @@ wss.on('connection', (socket, req) => {
         master: typeof message.master === 'number' ? message.master : 1,
       };
       if (oscOut) sendOscOut(encodeBundle(feedMessages(message)));
+      addons.report(socket, message);
       return;
     }
     // A beat the plate pressed on, out to the VJ app at once: 1 now, 0 a
     // twentieth of a second later, a button's press and release.
     if (message.type === 'beat') {
-      if (from !== 'display' || !oscOut) return;
+      if (from !== 'display') return;
+      addons.beat(socket);
+      if (!oscOut) return;
       sendOscOut(encodeOsc('/chromaglass/out/beat', [1]));
       clearTimeout(beatRelease);
       beatRelease = setTimeout(() => { beatRelease = null; sendOscOut(encodeOsc('/chromaglass/out/beat', [0])); }, 50);
@@ -1353,6 +1367,7 @@ wss.on('connection', (socket, req) => {
     // A display gone: its TVs move to another, or hear the show is off.
     if (role === 'display') {
       displayStates.delete(socket);
+      addons.gone(socket);
       for (const tv of clientsOf('tv')) if (tvDisplay.get(tv) === socket) pairTv(tv, socket);
       // The phones are told too. Nothing else says it: their own link is to this server and stays up, so the last thing the show
       // said would stand on the phone as if it were still being said (the Ready list kept its green lines with the laptop's lid shut).
@@ -1451,6 +1466,7 @@ setOsc(OSC_PORT, OSC_BIND);
 const artnet = artnetConfig();
 const ARTNET_IN = parseInMap(process.env.ARTNET_IN);
 const ARTNET_IN_UNIVERSE = artnetInUniverse();
+const ARTNET_IN_PORT = artnetInPort();
 let artnetStatus = artnet ? `${artnet.host}:${artnet.port} universe ${artnet.universe}` : 'off';
 /** The last thing the display said about the plate, resent at the frame rate. */
 let plate = { layers: [], master: 0 };
@@ -1499,7 +1515,7 @@ if (ARTNET_IN.size > 0) {
       broadcastTo('display', JSON.stringify(msg));
     }
   });
-  listen.bind(ARTNET_PORT, '0.0.0.0');
+  listen.bind(ARTNET_IN_PORT, '0.0.0.0');
 }
 
 // ── Ableton Link ───────────────────────────────────────────────────────
@@ -1781,7 +1797,7 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`  Laptop (the show):  http://localhost:${PORT}/`);
   if (oscOut) console.log(`  OSC out:            ${oscOutSays}  (/chromaglass/out/colour, /sound, /band, /bpm, /beat; docs/osc.md)`);
   if (artnet) console.log(`  Art-Net out:        ${artnetStatus}  (${artnet.count} x ${artnet.order} from channel ${artnet.start}, ${artnet.rate} fps)`);
-  if (ARTNET_IN.size > 0) console.log(`  Art-Net in:         udp port ${ARTNET_PORT}${ARTNET_IN_UNIVERSE === null ? '' : ` universe ${ARTNET_IN_UNIVERSE}`}  (${[...ARTNET_IN].map(([c, m]) => `${c}->${m.key}`).join(', ')})`);
+  if (ARTNET_IN.size > 0) console.log(`  Art-Net in:         udp port ${ARTNET_IN_PORT}${ARTNET_IN_UNIVERSE === null ? '' : ` universe ${ARTNET_IN_UNIVERSE}`}  (${[...ARTNET_IN].map(([c, m]) => `${c}->${m.key}`).join(', ')})`);
   if (OSC_PORT > 0) console.log(`  OSC in:             udp port ${OSC_PORT}${OSC_BIND === '0.0.0.0' ? '' : ` on ${OSC_BIND}`}  (/chromaglass/setting/<key> <n>, /chromaglass/action/<name>, /chromaglass/preset <id>, /blow /drop /press /wall/blow /wall/drop /wall/press /tilt /dye; every address: docs/osc.md)`);
   if (OSC_IN.size > 0) console.log(`  OSC in map:         ${[...OSC_IN].map(([from, m]) => `${from}->${m.to}${m.range ? ` (${m.range.inLo}..${m.range.inHi}->${m.range.outLo}..${m.range.outHi})` : ''}`).join(', ')}`);
   if (DAW_BRIDGE_PORT > 0) {

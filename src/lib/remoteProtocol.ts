@@ -676,6 +676,21 @@ export type RemoteMessage =
   | { type: 'device-mode'; id: string; mode: GadgetMode }
   | { type: 'device-forget'; id: string }
   /**
+   * Other people's add-ons (PLAN 61c-1, server/addons.js). Display → relay:
+   * one is on, one message its script sent (as its text, unread by the page),
+   * one is over. Relay → that display: whether it may be, the guard's answer,
+   * the feed and the beat of docs/link.md while it has any on, and one ended
+   * from there.
+   */
+  | { type: 'addon-on'; addon: string }
+  | { type: 'addon-say'; addon: string; say: string }
+  | { type: 'addon-off'; addon: string }
+  | { type: 'addon-in'; addon: string; ok: boolean; reason?: string; words?: string }
+  | { type: 'addon-answer'; addon: string; answer: { type: 'answer'; id: number | null; ok: boolean; reason?: string; words?: string } }
+  | { type: 'addon-feed'; feed: Record<string, unknown> }
+  | { type: 'addon-beat'; beat: { type: 'beat'; t: number; n: number } }
+  | { type: 'addon-out'; addon: string; reason: 'off' | 'flood' | 'licence' }
+  /**
    * The TV's remote picks the look (PLAN 12-tv-remote, server/tv-remote.js).
    * Relay → TV: the laptop's presets in its order, and the live one, when
    * either changes and when the TV joins. TV → relay: play this one, which
