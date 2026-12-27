@@ -7,7 +7,8 @@ name: iPhone app
 #
 # Its own workflow, not a job in checks.yml: deploy.yml calls checks.yml, and
 # the website should not wait on, or be stopped by, the app's build. It runs
-# only when something the app is made from changes.
+# only when something the app is made from changes, and once the repository is
+# private only when it is run by hand (the job's `if:` says why).
 
 on:
   workflow_dispatch:
@@ -37,6 +38,12 @@ permissions:
 jobs:
   build:
     name: iPhone app (simulator build)
+    # Once the repository is private, by hand only (PLAN.md 19ak-96g). GitHub bills
+    # its Macs at about ten times its Linux by the minute, out of the one pool the
+    # account's private repositories share, and a pull request that only moves the
+    # lockfile starts this. So a private pull request skips it: run this workflow by
+    # hand on the branch, before an app build that matters. `npm run homeruns` holds it.
+    if: ${{ github.event_name != 'pull_request' || !(github.event.repository.private || github.repository_visibility == 'private') }}
     runs-on: macos-15
     timeout-minutes: 30
     steps:
