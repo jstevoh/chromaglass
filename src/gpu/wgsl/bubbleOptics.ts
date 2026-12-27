@@ -75,6 +75,8 @@ var<private> bubbleHaze: f32 = 0.0;
   oil share above is, so the laws that call bubbleLight still read it as it was.
 */
 var<private> bubbleLanded: vec3f = vec3f(0.0);
+/** The share of the bulb's light that reaches this point past the bubble, through the liquid round it (wgsl/bubbleShade.ts, 38h-16cu). */
+var<private> bubbleSpill: vec3f = vec3f(0.0);
 fn bubbleIndex(oil: f32) -> vec3f {
   return mix(N_WATER_RGB, N_OIL_RGB, clamp(oil, 0.0, 1.0));
 }
@@ -277,7 +279,15 @@ fn bubbleLight(s: f32, ball: f32, liq: vec4f, through: vec3f, bg: vec3f, lampC: 
     + ${f((RING_OUT * RING_OUT - RING_MID * RING_MID) / (BUBBLE_BULB_FILL * BUBBLE_BULB_FILL))} * U.ringOuter;
   let layerSrc = mix(vec3f(1.0), ringIrr * ${f(DARK_EXPOSURE / LAMP_WHOLE)}, dfOn);
   let lampLayer = lampC * pow(thr, vec3f(0.5 * share)) * displayOf(guided * layerLight(-log(lightOf(thr)), n, bubbleHaze) * layerSrc);
-  let lampT = displayOf(lightOf(lampIn * mix(bulb, ring, dfOn)) + lightOf(lampMirror) + lightOf(lampLayer));
+  /*
+    And, focused past the liquid, the light that missed the bubble. The lamp's
+    cone is wider, that far past, than a small ball is, so the liquid round it
+    lights its middle too. Without it the smallest bubbles were black dots at
+    the dials a show opens with (PLAN 38h-16cu). Under the dark-field stop
+    there is no such cone.
+  */
+  let spill = lightOf(lampC * (1.0 - dfOn)) * (${f(LAMP_BULB_W)} * bubbleLanded.z * bubbleSpill);
+  let lampT = displayOf(lightOf(lampIn * mix(bulb, ring, dfOn)) + lightOf(lampMirror) + lightOf(lampLayer) + spill);
   // On the dye-as-light ground: the corners' thin dye, and the trapped share's view along the layer.
   let a = clamp(liq.a, 0.0, 0.999);
   let thin = mix(bg, liq.rgb, 1.0 - pow(1.0 - a, share));
