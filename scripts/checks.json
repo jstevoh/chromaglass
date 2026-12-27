@@ -1834,7 +1834,7 @@
     {
       "name": "Bubbles against bubbles: a stretched one is as long as it is drawn",
       "shard": "logic",
-      "run": "npm run bubblecrowd -- --owed=length",
+      "run": "npm run bubblecrowd",
       "why": [
         "PLAN 38h-16ba, 38h-22b (scripts/bubblecrowd.mjs). A stretched bubble is drawn as an ellipse and",
         "touched its neighbors as a circle: overlapped at its end by a cell it did nothing, and a cell",
