@@ -329,7 +329,7 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   // More oil into the crowd, and now and then the soapy water that holds the films.
   'splodascope':        ['oil', 'oil', 'water'],
   // More oil presses a new cell in among the others; the water wets the films.
-  'tide-pool':          ['water'],  // nothing poured at the lay: a drop of oil landing on a body would join it and wash its pattern out
+  'tide-pool':          [],                       // nothing poured at the lay: a bottle's drop punches a hole through a body's wash
   'foam-cells':         ['oil', 'water'],
   'foam-light':         ['oil', 'water'],
   // Sea water with drifting plankton patches, thinned by clear water drops (PLAN 48c-1, 48c-2).

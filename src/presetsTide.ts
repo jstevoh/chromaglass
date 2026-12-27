@@ -41,7 +41,7 @@ export const TIDE_POOL: Preset = {
     vibrationFrequency: 0,
     audioImpact: 0.3,
     boundaryContrast: 0,
-    edgeRelief: 0.06,
+    edgeRelief: 0,
     crispEdges: 1,
     granulation: 0.2,
     saturationBoost: 1,

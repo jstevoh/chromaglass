@@ -62,13 +62,13 @@ const ROSE_DEEP: Tint = [[ROSE, 0.07], [AMBER, 0.034], [NIGHT, 0.036]];
 const PLUM: Tint = [[ROSE, 0.074], [AMBER, 0.054], [NIGHT, 0.117]];
 const SHELL: Tint = [[ROSE, 0.037], [AMBER, 0.054], [NIGHT, 0.012]];
 const STRAW: Tint = [[AMBER, 0.05], [NIGHT, 0.008], [ROSE, 0.008]];
-const HONEY: Tint = [[AMBER, 0.13], [ROSE, 0.028], [NIGHT, 0.017]];
+const HONEY: Tint = [[AMBER, 0.095], [ROSE, 0.02], [NIGHT, 0.016]];
 const RUST: Tint = [[AMBER, 0.19], [ROSE, 0.051], [NIGHT, 0.063]];
 const OLIVE: Tint = [[AMBER, 0.082], [NIGHT, 0.062], [ROSE, 0.009]];
 const SAGE: Tint = [[AMBER, 0.036], [NIGHT, 0.036], [TEAL, 0.008]];
 const SEA: Tint = [[TEAL, 0.03], [NIGHT, 0.04], [AMBER, 0.012]];
 const DEEP_SEA: Tint = [[NIGHT, 0.138], [TEAL, 0.051], [AMBER, 0.041]];
-const CHARCOAL: Tint = [[NIGHT, 0.192], [AMBER, 0.106], [ROSE, 0.037]];
+const CHARCOAL: Tint = [[NIGHT, 0.12], [AMBER, 0.066], [ROSE, 0.023]];
 const LILAC: Tint = [[NIGHT, 0.03], [ROSE, 0.013], [AMBER, 0.003]];
 
 type Kind = {
