@@ -155,7 +155,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'lamp', name: 'Lamp & Light', category: 'look',
     terms: 'light play motion hotspot second lamp iridescence projector bulb lumia aurora wilfred chemistry reaction coral sensual laboratory boyle gel wheel colour color rpm warmth halogen exposure grade transmission light through dye thickness depth pale deep side light heat' },
   { id: 'darkfield', name: 'Dark Field & Polarisers', category: 'look',
-    terms: 'dark field rheinberg ring gels foam optics plateau polariser polarisers polarized analyser quarter wave birefringence dish stress cellophane photoelastic microscope' },
+    terms: 'dark field black light blacklight uv ultraviolet fluorescent glow neon rheinberg ring gels foam optics plateau polariser polarisers polarized analyser quarter wave birefringence dish stress cellophane photoelastic microscope' },
   { id: 'camera', name: 'Lens', category: 'look',
     terms: 'camera photograph paper focus aperture bloom chromatic aberration refraction droplets thin film lens depth of field' },
   { id: 'macro', name: 'Macro Closeup', category: 'look',

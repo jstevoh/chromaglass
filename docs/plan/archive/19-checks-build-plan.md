@@ -195,3 +195,47 @@ Old reds, red on every finished Mac read back to the dates given (not new at 177
 
 - **19ak-40b** — **Shipped** 2026-12-25, #2332 (`docs/plan/log/2026-12/25-main-checks-batched.md`). (S, done here): faraday's breaking dishes take the whole of a CI job and are cut on most nights;
   they are two parts now.
+- **19ak-95** — **Shipped** 2026-12-26, #2448 (`docs/plan/log/2026-12/26-19ak-95-app-builds-on-demand.md`). (S, done): a pull request builds the Mac, iPhone or Android app only when that app's
+  own files change, and what a pull request uploads is dropped or kept one day (above).
+
+- **19ak-96d** — **Shipped** 2026-12-26, #2528 (`docs/plan/log/2026-12/26-before-the-switch-lines-and-loops.md`). (S, done): the hourly job is out of the downloads repository.
+
+- **19ak-96e** — **Shipped** 2026-12-26, #2528 (`docs/plan/log/2026-12/26-before-the-switch-lines-and-loops.md`). (S, done): `DOWNLOADS_TOKEN` is made and used. It lasts a year, and each release warns
+  from 45 days before its end.
+
+- **19ak-96** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-downloads-in-their-own-place.md`). (S, done): this change.
+  - 2026-12-26, #2467: native versions up to 1.3.3896, and every version of the earlier app, read the old address. A copy that has not   updated past them before the repository is private has to be downloaded once by hand.
+  - 2026-12-26, #2467: the job runs while this repository is public, so the road is proven before the switch.
+
+- **19ak-96b** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-releases-reach-the-public-downloads.md`). (M, open): the release jobs in `desktop.yml` still publish here and the downloads
+  repository copies from here. Once this repository is private that copy cannot read it, so
+  publishing has to go straight there, with a token that can write to that one repository.
+
+- **19ak-96c** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-help-page-on-the-site.md`). (S, open): links to `docs/guide.md` and `docs/osc.md` in the app, the Mac app and
+  `pro.html` will not open for anyone else once the repository is private.
+  - 2026-12-26, #2467: the reading of `open -a ChromaGlass --env ARTNET_HOST=…` on a Mac is   `docs/plan/needs/19ak-96c-artnet-env.md`.
+
+- **19ak-96g** — **Shipped** 2026-12-27, #2548 (`docs/plan/log/2026-12/27-the-iphone-build-by-hand-when-private.md`). (S, open, before the switch): the iPhone build runs on GitHub's Mac at about ten times
+  the price of its Linux, on any pull request that moves the lockfile. Once private it can empty the
+  pool alone. Make it run by hand only while the repository is private, or put Xcode on one of our
+  Macs. The Android build is small and can stay.
+
+- **19ak-96h** — **Shipped** 2026-12-27, #2548 (`docs/plan/log/2026-12/27-the-iphone-build-by-hand-when-private.md`). (S, open, before the switch): nobody has seen a job on our own Mac start while the
+  pool is empty. GitHub's page says such jobs are free and says nothing about this case. Prove it
+  with one job from a private repository whose pool is empty, and read whether it starts.
+
+- **19ak-89** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-gap-rest-binding.md`). (S, done): the gap laid at rest binds what its kernel reads; `npm run bindcount`.
+
+- **19ak-98** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-jobs-on-our-own-macs.md`). (M, gap): once the repository is private every job is billed unless it runs on the owner's Macs;
+  none could. Shipped here.
+  - 2026-12-27, #2545: `HOME_OFF` is for one job or an hour, not for a day.
+
+- **19ak-97** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-lamp-control-builds.md`). (S, done): this change.
+
+- **19ak-20b** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-one-job-pull-request-checks.md`). (S, gap): a pull request's checks are one job of about six minutes, with the slow
+  and sound checks left to main unless the diff is about them (`scripts/prchecks.mjs`).
+
+- **19ak-77i** — **Shipped** 2026-12-26, #2492 (`docs/plan/log/2026-12/26-19ak-77i.md`). (S, open): `npm run enginehop` in full exits red after all its lines pass, on main too: the
+  picture part (`scripts/enginehop-picture.mjs`) takes its made page's `cancelAnimationFrame` away before the
+  worker plate it opened has stopped, a tick later, so the stop throws. `-- --lane-only`, which a pull request runs, is clean.
+  - 2026-12-26, #2492: in this run on `origin/main`, the `Timeout.stop` throw fired as soon as the event   loop yielded for `build()`, after the 35 lane/picture lines and before the 14 Dawn helper lines   ran. The earlier finding entry described it as throwing after all lines passed.

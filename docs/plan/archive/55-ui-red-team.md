@@ -340,3 +340,29 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   264 to 735 px, plate 303 to 696 px; the carry reads the same boxes, so the chip is 471 px wide
   against a 393 px plate. Which merge widened it was not looked for. Let the chip wrap or drop its
   labels at that width. Pass mark: both lines ok, and the 1280 and 1440 lines still ok.
+
+## The Mac apps (read in the code; verify on the Mac)
+
+- **55-20a** — **Shipped** 2026-12-26, #2478 (`docs/plan/log/2026-12/26-55-20abh-gpugone.md`). (S, open): "Rebuilding the plate…" is still a developer's caption. While the ladder runs, and for two more minutes after a Try again with the GPU still gone, the performer sees the old caption and no count of how long is left. The mid-show page could come back at once on a retry that fails its first ask, or the caption could say "trying again, about two minutes". Check: `npm run gpugone` (`--owed=count,retry`): the time left has to be right to 20 s and fall with the clock; Try again has to bring the page or a time back within 12 s. [S]
+  - 2026-12-26, #2467: check written, `npm run gpugone -- --owed=count,retry`. The time left is the whole ladder's,   not the next ask's; a caption may say both.
+
+- **55-20b** — **Shipped** 2026-12-26, #2478 (`docs/plan/log/2026-12/26-55-20abh-gpugone.md`). (S, open): A first load whose GPU request times out (10 s, `src/gpu/device.ts`) gets the first-run page with no ladder. A performer who reloads onto a GPU that is still coming back is told about browsers. The stored crash log knows the load before drew; the page could use that. Check: `npm run gpugone` (`--owed=reload`), with the GPU silent and with it refused at once. Trap: `previous()` hands back only the last 40 lines of that load, and a GPU that goes while pipelines are still building logs more than 40 after "device lost", so read the whole stored log (`entries()`) or store a mark of its own. [S]
+  - 2026-12-26, #2478: on `?engine=worker`, the worker's `crashLog` copy carries lines to the page and keeps no ring of its own, so `priorLoadDrew()` covers the page engine only; `workerHost.ts`'s `case 'retry'` gets the single-try fix.
+  - 2026-12-26, #2467: check written, `npm run gpugone -- --owed=reload`. A trap for the fix: the crash log's   `previous()` is the last 40 lines of the load before, and in three runs of five more than forty lines   (a failed build for each pipeline still waiting) came after "device lost". The first trial fix read it   there and stayed red; reading the whole stored log passed. Not covered: a second reload in a row,   when the load before is one that never drew.
+
+- **55-20c** — **Shipped** 2026-12-26, #2489 (`docs/plan/log/2026-12/26-55-20c.md`). (S, open): `isComeback` takes any `recovery`-source line, and `standBy()` (`engine/start.ts`) writes two of them ("the stand-by card on…", "…off: the plate held"). Both follow a new device today, so the words are not wrong, but a stand-by line written at any other time would turn the chip to "recovered". A level or a tag on the real comeback line would close it; no check covered it. Check, 2026-12-26: `npm run comebackword` (`--owed=on,off`). [S]
+  - 2026-12-26, #2489: `docs/plan/55-ui-red-team.md:95` still carries `(\`--owed=on,off\`)` so this PR avoids editing a section file; the daily fold marks it shipped.
+  - 2026-12-26, #2489: `npm run quick -- --dry` selects `312 to run here, 188 on the Mac only` because `src/engine/start.ts` ships to the site; the full 312-check run (including browser/lab checks sharing `maclock`) was not run locally.
+  - 2026-12-26, #2467: , **53-2b-4**, **54n-2e**, **54i-2d-touch**, **50d-5e-1e**, **14g-1b**, **37x-12e-j**: check written, above.
+
+- **55-20g** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-restore-count-report-picture-corded-dishes.md`). (S, open): The report has no picture on a slow plate. Its screenshot gets two seconds; at one frame in three seconds it is always null (fourteen reports over 108 s, none with a picture). A report from a machine that is crawling, which is when one is sent, carries no frame. There are two waits of two seconds, `screenshot` in `src/lib/crashLog.ts` and `askNow` in `src/components/plateWorker.ts` (the engine in a worker), and both have to move. Check: `npm run slowreport` (`--owed=page,worker`). [S]
+  - 2026-12-26, #2467: how long the read-back takes on a real slow plate is still unread; a plate slower than   about 6 s a frame with two ahead of it would still go without.
+  - 2026-12-26, #2467: check written, `npm run slowreport -- --owed=page,worker`. It holds the wait to 30 s when   no frame ever comes, since a person is waiting on Save. Not covered: the real read-back on a real slow   machine.
+
+## Chosen on 2026-12-05, and what is parked
+
+- **55-20h** — **Shipped** 2026-12-26, #2478 (`docs/plan/log/2026-12/26-55-20abh-gpugone.md`). (S, open): the "GPU stopped" page comes up with other words printed across it. The
+  "rebuilding the plate…" caption is never taken down when the page goes up, so it runs through the
+  middle of the instructions, and on a desk that still shows its first tips the "Drag on the plate to
+  pour" card sits on Try again and Reload. The page has no ground of its own, so what is under it shows
+  too. Seen in the picture `gpugone` takes, 1280x800. Check: `npm run gpugone` (`--owed=over`).

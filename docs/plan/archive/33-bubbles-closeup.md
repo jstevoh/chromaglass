@@ -45,3 +45,8 @@ Left from it, so none of it is lost:
   asks it at, unseen while `holeline` threw on its rim check. Held now by
   `airShare` (air × `AIR_WALL` 12, clamped; `wgsl/plateSlope.ts`): 0.30 levels, the
   pool's rim beside a hole kept at the control's 27.69. `npm run holeline`.
+
+## 33q. Fewer beads, and the oil in the dye's place (asked 2026-11-26)
+
+- **33q-6** — **Shipped** 2026-12-26, #2467 (`docs/plan/log/2026-12/26-33q-6-quiet-air.md`). the air a look lays is a few tiny balls, never a white disc (shipped here).
+  - 2026-12-26, #2467: filmed on a real GPU, one 60 s take per look and build under the same music and seed. Bubbles on the plate on average, before to after: Classic 6.0 to 2.5, Oil & Water 6.0 to 2.6, Clock Glass 6.5 to 2.0. Widest: 5.8 to 1.7 mm, 5.4 to 1.5, 4.5 to 1.4. No white disc is left in any of the three. The film is with the owner; whether it is quiet enough is not answered yet.

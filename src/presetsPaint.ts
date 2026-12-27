@@ -4,7 +4,7 @@ import type { Preset } from './presets';
 export const WINDBLOWN: Preset = {
   id: 'windblown',
   name: 'Windblown',
-  description: 'Thick brush strokes in sky and meadow colors. Bass sends slow gusts through the open paint while rooted clumps sway in place, and high notes make them shiver.',
+  description: 'Thick brush strokes in sky and meadow colors. Bass sends slow gusts through the open paint while rooted clumps sway in place, and the hats make them shiver.',
   settings: {
     lampGround: 1,
     wind: 0.45,
