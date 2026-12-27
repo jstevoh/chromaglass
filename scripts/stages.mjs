@@ -15,6 +15,7 @@
  *   npm run stages -- --seconds 30  longer, for a quieter median
  *   npm run stages -- --looks classic,lava-lamp   those looks, one after another
  *   npm run stages -- --looks all   every look in src/presets.ts (PLAN 46d)
+ *   npm run stages -- --kernels     each kernel inside each stage as well (PLAN 52-13a-8)
  *
  * `--looks` is for 46d's question, which is not "where does a step go" but
  * "on which look": a look that turns on the second layer, ferrofluid, the
@@ -27,6 +28,18 @@
  * whole is about twenty minutes on the Mac, so the run belongs under
  * maclock. The default is still Classic alone, the plate every earlier
  * number in docs/webgpu-plan.md was read on.
+ *
+ * `--kernels` is for the question the stage table raises and cannot answer:
+ * "advect dye" is 57 % of a 768² step on the owner's Macs, and that stage is
+ * the faces, the substep plan and a carry for each thing the flow carries.
+ * `?stages=kernels` gives every kernel a pass of its own
+ * (`src/gpu/fluid/kernelPass.ts`), and the table under each look names them
+ * as `stage/kernel` with how many passes a step each took. Several hundred
+ * pass boundaries a step make the split sum read higher than `--kernels`
+ * off; the line above the table gives both, and a kernel's share is what to
+ * read. The browser is started with its developer features on for this, so
+ * its timestamps are not rounded to a tenth of a millisecond: a kernel's pass
+ * at a small grid is shorter than that.
  *
  * **Compare two settings by alternating runs in pairs, not by running each
  * once.** The plate is chaotic and its state changes what a step costs: one
@@ -66,6 +79,8 @@ const LOOKS = LOOKS_ARG === 'all' ? PRESET_IDS : LOOKS_ARG.split(',').map((x) =>
     process.exit(2);
   }
 }
+/** `--kernels`: time each kernel inside each stage, not only the stage. */
+const KERNELS = process.argv.includes('--kernels');
 /** `--json out.json` — every look's tables as numbers, for a write-up or a diff of two runs. */
 const JSON_OUT = argOf('json', null);
 
@@ -85,7 +100,7 @@ process.on('exit', stop);
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { stop(); process.exit(130); });
 await new Promise((r) => setTimeout(r, 2500));
 
-const browser = await launchChromium(chromium);
+const browser = await launchChromium(chromium, KERNELS ? { args: ['--enable-webgpu-developer-features'] } : {});
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 await page.addInitScript(() => { try { sessionStorage['chromaglass-audio-source'] = 'simulated'; } catch { /* first run */ } });
 
@@ -97,7 +112,7 @@ for (const LOOK of LOOKS) {
   if (LOOKS.length > 1) console.log(`\n=== ${LOOK} (${LOOKS.indexOf(LOOK) + 1} of ${LOOKS.length}) ===`);
   // `?stages` from the first frame, a pinned grid so the governor is not also
   // moving, and the look named so the plate is the same plate every run.
-  await page.goto(`http://localhost:${PORT}/?debug&stages&look=${LOOK}&tier=local&sim=${GRID}${argOf('steps', null) ? `&steps=${argOf('steps', '')}` : ''}`, { waitUntil: 'load' });
+  await page.goto(`http://localhost:${PORT}/?debug&stages${KERNELS ? '=kernels' : ''}&look=${LOOK}&tier=local&sim=${GRID}${argOf('steps', null) ? `&steps=${argOf('steps', '')}` : ''}`, { waitUntil: 'load' });
   await page.waitForFunction((g) => window.chromaglassDebug?.().status?.grid === g, GRID, { timeout: 60_000 });
   if (SET) {
     const patch = Object.fromEntries(SET.split(';').map((kv) => {
@@ -116,6 +131,7 @@ const read = async () => page.evaluate(() => {
   const d = window.chromaglassDebug();
   return {
     solver: d.webgpu?.solver ?? [],
+    untimed: d.webgpu?.untimedKernels ?? [],
     stage: d.webgpu?.timings ?? {},
     steps: d.solver().stepsPerSec,
     layers: d.solver().layers,
@@ -129,7 +145,28 @@ const read = async () => page.evaluate(() => {
     frameMs: d.status?.frameMs ?? 0,
   };
 });
-const staged = await read();
+const split = await read();
+/*
+  Under `--kernels` a layer's readings are named `stage/kernel#turn`, one per
+  pass. Folded twice: by stage, so the tables below and the summary read as
+  they do without the flag, and by kernel, summing the turns, because a carry
+  that comes back to the same kernel after another's turn costs the step all
+  of its passes.
+*/
+const fold = (layer, key) => {
+  const out = {};
+  for (const [k, ms] of Object.entries(layer ?? {})) {
+    const name = key(k);
+    out[name] = (out[name] ?? 0) + ms;
+  }
+  return out;
+};
+const kernels = KERNELS ? split.solver.map((layer) => {
+  const ms = fold(layer, (k) => k.replace(/#\d+$/, ''));
+  const passes = fold(Object.fromEntries(Object.keys(layer ?? {}).map((k) => [k, 1])), (k) => k.replace(/#\d+$/, ''));
+  return Object.entries(ms).filter(([k]) => k.includes('/')).map(([k, v]) => ({ kernel: k, ms: v, passes: passes[k] })).sort((a, b) => b.ms - a.ms);
+}) : null;
+const staged = KERNELS ? { ...split, solver: split.solver.map((layer) => fold(layer, (k) => k.split('/')[0])) } : split;
 
 // The same plate with the splitting off, for what a step really costs.
 await page.evaluate(() => window.chromaglassDebug().webgpu.stageTimings(false));
@@ -147,6 +184,16 @@ for (let i = 0; i < staged.solver.length; i++) {
     console.log(`  ${pad(k, 18)}${padL(ms.toFixed(3), 8)}${padL((ms / sum * 100).toFixed(1) + '%', 8)}`);
   }
   console.log('');
+  if (kernels?.[i]?.length) {
+    const untimed = split.untimed[i] ?? 0;
+    console.log(`  ${kernels[i].length} kernels in ${kernels[i].reduce((n, r) => n + r.passes, 0)} passes a step` +
+      (untimed ? `; ${untimed} passes went UNTIMED for want of a slot, so these shares are short` : '') + '\n');
+    console.log(`  ${pad('stage/kernel', 44)}${padL('ms', 8)}${padL('share', 8)}${padL('passes', 8)}`);
+    for (const r of kernels[i].slice(0, 30)) {
+      console.log(`  ${pad(r.kernel, 44)}${padL(r.ms.toFixed(3), 8)}${padL((r.ms / sum * 100).toFixed(1) + '%', 8)}${padL(r.passes, 8)}`);
+    }
+    console.log('');
+  }
 }
 
 const drawing = Object.entries(whole.stage).reduce((a, [, ms]) => a + ms, 0);
@@ -164,7 +211,7 @@ console.log(`  the drawing  ${drawing.toFixed(2)} ms a frame`);
 const byStage = {};
 for (const layer of staged.solver) for (const [k, ms] of Object.entries(layer ?? {})) if (k !== 'solver step') byStage[k] = (byStage[k] ?? 0) + ms;
 const top = Object.entries(byStage).sort((a, b) => b[1] - a[1]).slice(0, 3);
-summary.push({ look: LOOK, frameMs: whole.frameMs, stepMs, drawingMs: drawing, steps: whole.steps, layers: whole.layers, top, staged: staged.solver, whole: whole.solver, stage: whole.stage });
+summary.push({ look: LOOK, frameMs: whole.frameMs, stepMs, drawingMs: drawing, steps: whole.steps, layers: whole.layers, top, staged: staged.solver, whole: whole.solver, stage: whole.stage, ...(kernels ? { kernels, untimed: split.untimed } : {}) });
 }
 
 if (LOOKS.length > 1) {
