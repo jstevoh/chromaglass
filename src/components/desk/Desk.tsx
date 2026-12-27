@@ -1,6 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { LogIn, User } from 'lucide-react';
+import { Download, LogIn, User } from 'lucide-react';
+import { MadeCredit } from '../MadeFields';
+import type { Made } from '../../lib/strangerFile';
 import { getFlashGuardRule, subscribeFlashGuardRule } from '../../lib/flashGuard';
 import { Button, PanelFrame, Segmented, Tag } from '../ui';
 import { useScrollEdges } from '../ui/ScrollCue';
@@ -685,10 +687,11 @@ export function Desk(p: DeskProps) {
       onSave={p.onSave}
       onSaveOver={p.onSaveOver}
       onOpenSaved={p.onOpenSaved}
+      onExportSaved={p.onExportSaved}
       onDeleteSaved={p.onDeleteSaved}
       onSendSaved={p.onSendSaved}
     />
-  ), [p.lookName, p.edited, p.liveLookId, p.openLookId, p.savedLooks, p.onNew, p.onSave, p.onSaveOver, p.onOpenSaved, p.onDeleteSaved, p.onSendSaved]);
+  ), [p.lookName, p.edited, p.liveLookId, p.openLookId, p.savedLooks, p.onNew, p.onSave, p.onSaveOver, p.onOpenSaved, p.onExportSaved, p.onDeleteSaved, p.onSendSaved]);
   // Layout-edit control grouped beside the tab pencil in DeskHeader (PLAN 55-40).
   const editAction = useMemo(() => (
     <button
@@ -1583,17 +1586,18 @@ const Layers = memo(function Layers({
  */
 const DocMenu = memo(function DocMenu({
   lookName, edited, liveLookId, openLookId, savedLooks,
-  onNew, onSave, onSaveOver, onOpenSaved, onDeleteSaved, onSendSaved,
+  onNew, onSave, onSaveOver, onOpenSaved, onExportSaved, onDeleteSaved, onSendSaved,
 }: {
   lookName: string | null;
   edited: boolean;
   liveLookId: string | null;
   openLookId: string | null;
-  savedLooks: { id: string; name: string; swatch: string; description?: string }[];
+  savedLooks: { id: string; name: string; swatch: string; description?: string; made?: Made }[];
   onNew: () => void;
   onSave: () => void;
   onSaveOver?: () => void;
   onOpenSaved: (id: string) => void;
+  onExportSaved?: (id: string) => void;
   onDeleteSaved: (id: string) => void;
   onSendSaved: (id: string) => void;
 }) {
@@ -1661,6 +1665,11 @@ const DocMenu = memo(function DocMenu({
                   {kbd ? <span className="font-mono text-[12px] text-faint">{kbd}</span> : null}
                 </button>
               ))}
+              {savedLooks.find(sl => sl.id === openLookId)?.made && (
+                <div className="border-t border-border px-2 py-1.5">
+                  <MadeCredit made={savedLooks.find(sl => sl.id === openLookId)?.made} testId="doc-open-made" />
+                </div>
+              )}
               {savedLooks.length > 0 && (
                 <div className="border-t border-border py-1" data-testid="doc-saved">
                   <div className="px-3 pb-1 pt-1.5 text-[12px] text-faint">Your saved looks</div>
@@ -1676,6 +1685,17 @@ const DocMenu = memo(function DocMenu({
                           <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: sl.swatch }} />
                           <span className="truncate">{sl.name}</span>
                         </button>
+                        {onExportSaved && (
+                          <button
+                            onClick={() => { setAt(null); onExportSaved(sl.id); }}
+                            className="rounded p-1.5 text-faint hover:bg-hover hover:text-text"
+                            title={`Export ${sl.name}`}
+                            aria-label={`Export ${sl.name}`}
+                            data-testid={`doc-saved-export-${sl.id}`}
+                          >
+                            <Download size={12} />
+                          </button>
+                        )}
                         <button
                           onClick={() => onDeleteSaved(sl.id)}
                           className="mr-1 rounded p-1.5 text-faint hover:bg-hover hover:text-text"

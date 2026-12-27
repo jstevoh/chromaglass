@@ -1,0 +1,17 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "ChromaGlass liquids file",
+ "description": "Custom liquids (*.liquids.json). Generated from the app tables by the build.",
+ "type": "object",
+ "required": ["liquids"],
+ "additionalProperties": false,
+ "properties": {
+  "$schema":{"type":"string"},
+  "format":{"const":"chromaglass.liquids"},
+  "liquids":{"type":"array","minItems":1,"maxItems":64,"items":{"$ref":"#/$defs/liquid"}},
+  "version":{"type":"integer","minimum":1,"maximum":1}
+ },
+ "$defs": {
+  "liquid": {"type":"object","required":["name"],"additionalProperties":false,"properties":{"behaviour":{"type":"object","additionalProperties":false,"properties":{"acid":{"type":"number","minimum":-1,"maximum":1},"body":{"type":"number","minimum":0,"maximum":1},"magnetic":{"type":"number","minimum":0,"maximum":1},"polarity":{"type":"number","minimum":-1,"maximum":1},"repel":{"type":"number","minimum":0,"maximum":1},"soap":{"type":"number","minimum":0,"maximum":1},"weight":{"type":"number","minimum":-0.5,"maximum":0.5}}},"color":{"type":"string","pattern":"^#[0-9a-f]{6}$"},"description":{"type":"string","maxLength":200,"pattern":"^(|(?!\\s)(?!.*\\s$)[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+)$"},"drop":{"type":"object","additionalProperties":false,"properties":{"amount":{"type":"number","minimum":0,"maximum":3},"heat":{"type":"number","minimum":0,"maximum":1},"size":{"type":"number","minimum":1,"maximum":8}}},"id":{"type":"string","minLength":8,"maxLength":120,"pattern":"^custom-(?!.*\\s$)[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$"},"made":{"$ref":"look.schema.json#/$defs/made"},"name":{"type":"string","minLength":1,"maxLength":40,"pattern":"^(?!\\s)(?!.*\\s$)[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$"}}}
+ }
+}
