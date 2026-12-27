@@ -19,7 +19,7 @@ import { LIQUID_SIGMA } from '../../lib/bubbles';
 import { interfacialTension } from '../../lib/liquidProps';
 import type { LiquidBehaviour } from '../../types';
 import { GARDEN_DOME_CELLS, METAL_MOLAR, SILICATE_MOLAR } from '../../lib/garden';
-import { OIL_TENSION_SIGMA, LIES_B0, BZ_GRID, CHEM_REF, CHEM_STABLE, CHEM_MOST, LIES_GRID, PHASE_EDGE_CELLS, R32, REST_GAP, RG32, RGBA32, VEL, type FieldCarry } from './constants';
+import { OIL_TENSION_SIGMA, BZ_GRID, CHEM_REF, CHEM_STABLE, CHEM_MOST, LIES_GRID, PHASE_EDGE_CELLS, R32, REST_GAP, RG32, RGBA32, VEL, type FieldCarry } from './constants';
 import { SurfaceHeight } from '../surfaceHeight';
 import { FluidPasses } from './passes';
 import type { CoverState } from '../../lib/cover';
@@ -371,7 +371,7 @@ export class FluidInputs extends FluidPasses {
    * carrier's share is carried with the dye from then on, so the two stay
    * together until the wash breaks them up and the plate mixes them in.
    */
-  pourInk(mask: Float32Array, n: number, rgb: readonly number[], density: number, carrier?: { share: number; lnNu: number; index: number; mask?: Float32Array }): boolean {
+  pourInk(mask: Float32Array, n: number, rgb: readonly number[], density: number, carrier?: { share: number; lnNu: number; index: number; mask?: Float32Array; shearIndex?: number }): boolean {
     if (!(n > 0) || mask.length < n * n || !(density > 0)) return false;
     const d = this.device;
     if (!this.inkSrc || this.inkSrc.width !== n) {
@@ -414,6 +414,7 @@ export class FluidInputs extends FluidPasses {
       }
       this.run(pass, 'inkSpecies', s.write, [s.read, pad, this.sampler], this.arg('ink species', [Math.min(1, carrier.share), Math.max(0, carrier.lnNu), 0, carrier.index]));
       s.swap();
+      this.layInkShear(pass, pad, carrier);
       this.speciesLive = true;
       this.speciesQuiet++;
       // With ouzo on the plate (PLAN 48s): the ink takes the column's place, so the same share of the ethanol and the oil goes with what it replaced.
@@ -520,7 +521,7 @@ export class FluidInputs extends FluidPasses {
    * False when nothing was poured (no frame yet, a frame that cannot be
    * read, a kernel not built), so the app can try its own way.
    */
-  pourVideo(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean, dt = 1 / 60): boolean {
+  pourVideo(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean, dt = 1 / 60, angle = 0): boolean {
     const w = 'videoWidth' in src ? src.videoWidth : src.width;
     const h = 'videoHeight' in src ? src.videoHeight : src.height;
     if (!w || !h) return false;
@@ -550,7 +551,8 @@ export class FluidInputs extends FluidPasses {
       return false;
     }
     const frames = this.videoFrames, dye = this.videoDye!, vel = this.videoVel!;
-    this.writeSplatArgs((fresh || !this.videoPrimed ? 0 : 1) | (this.videoPending ? 2 : 0), Math.max(0, dt) * 60);
+    // `angle` turns both raw frames in `videoFlow` at the dish's present turn (37x-12e-j).
+    this.writeSplatArgs((fresh || !this.videoPrimed ? 0 : 1) | (this.videoPending ? 2 : 0), Math.max(0, dt) * 60, angle);
     const enc = d.createCommandEncoder({ label: 'video pour' });
     const pass = enc.beginComputePass({ label: 'video pour' });
     /*
@@ -919,6 +921,7 @@ export class FluidInputs extends FluidPasses {
       if (!this.speciesLive) for (const t of [s.a, s.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
       this.run(pass, 'speciesSplat', s.write, [s.read, this.squeeze.read], this.arg('species splat', [x, y, radius, take, sp.lnNu, sp.scatter ?? 0, sp.index, push ? 1 : 0]));
       s.swap();
+      if (this.pouredShearLive && !push) this.splatPouredShear(pass, x, y, radius, take);
       this.speciesLive = true;
       this.speciesQuiet++;
       this.speciesPoured = pouredOf(what ?? sp, plateSigma);
@@ -1397,50 +1400,6 @@ export class FluidInputs extends FluidPasses {
     this.rxnLive = true;
   }
 
-  /** Take the mix and the reactions off the plate. */
-  clearChemistry(): void {
-    const enc = this.device.createCommandEncoder({ label: 'clear chemistry' });
-    const pass = enc.beginComputePass();
-    if (this.mix) for (const t of [this.mix.a, this.mix.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    this.clearMixBead();
-    if (this.filmDrain) for (const t of [this.filmDrain.a, this.filmDrain.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    this.filmDrainLive = false;
-    if (this.liquids0) for (const t of [this.liquids0.a, this.liquids0.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    if (this.liquids1) for (const t of [this.liquids1.a, this.liquids1.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    this.liquidsLive = false;
-    if (this.surfaceHeight) this.surfaceHeight.clear(pass);
-    if (this.species) for (const t of [this.species.a, this.species.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    this.speciesLive = false;
-    this.solventLive = this.cloudFresh = false;
-    this.gardenLive = this.gardenFresh = false;
-    this.speciesClears++;
-    this.speciesPoured = null;
-    this.speciesSnap = null;
-    this.pendingPlankton.length = 0;
-    this.glowPlate?.reset();
-    // With the oil gone its colour is the water's: the share is emptied, the dye kept.
-    if (this.oilDye) for (const t of [this.oilDye.a, this.oilDye.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    this.oilPoured = 0;
-    this.soapPoured = false;
-    this.oilSigma = OIL_TENSION_SIGMA;
-    this.oilNuPoured = null;
-    this.oilRhoPoured = null;
-    if (this.carrierWet) for (const t of [this.carrierWet.a, this.carrierWet.b]) this.fill(pass, t, [1, 0, 0, 1], this.N);
-    this.carrierWetLive = false;
-    if (this.rxn) for (const t of [this.rxn.a, this.rxn.b]) this.fill(pass, t, [0, 0, 0, 0], BZ_GRID);
-    if (this.lies) for (const t of [this.lies.a, this.lies.b]) this.fill(pass, t, [0, LIES_B0, 0, 0], LIES_GRID);
-    // Gray–Scott too: it was left out, so a look's coral kept growing, and
-    // depositing, under the next look, in that look's colours.
-    if (this.chem) for (const t of [this.chem.a, this.chem.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-    pass.end();
-    this.submit(enc);
-    this.mixLive = false;
-    this.rxnLive = false;
-    this.liesLive = false;
-    this.chemLive = false;
-    this.reagentLive = false;
-  }
-
   /**
    * The liquids that live only here, copied out for the next solver (PLAN 9w).
    *
@@ -1558,6 +1517,7 @@ export class FluidInputs extends FluidPasses {
       oilNuPoured: this.oilNuPoured,
       oilRhoPoured: this.oilRhoPoured,
       species: copy(this.species, this.speciesLive),
+      pouredShear: copy(this.pouredShear, this.pouredShearLive),
       liquids0: copy(this.liquids0, this.liquidsLive),
       liquids1: copy(this.liquids1, this.liquidsLive),
       speciesPoured: this.speciesPoured ? { ...this.speciesPoured } : null,
@@ -1687,6 +1647,7 @@ export class FluidInputs extends FluidPasses {
       this.speciesQuiet++;
       this.speciesPoured = carry.speciesPoured ? { ...carry.speciesPoured } : null;
     }
+    if (carry.pouredShear) this.takePouredShear(pass, carry.pouredShear, carry.n);
     /*
       And the ouzo's ethanol and oil with it (PLAN 48s). The species came
       across a governor's move from 18d-10 on, and a plate that kept its
@@ -1783,6 +1744,8 @@ export class FluidInputs extends FluidPasses {
       liquids1: this.liquids1,
       species: this.species,
       ensureSpecies: () => (this.species ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'species')),
+      pouredShear: this.pouredShear,
+      ensurePouredShear: () => this.ensurePouredShear(),
       solvent: this.solvent,
       ensureSolvent: () => (this.solvent ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'solvent')),
       garden: this.garden,
@@ -1818,6 +1781,7 @@ export class FluidInputs extends FluidPasses {
         oilLayPending: this.oilLayPending,
         liquidsLive: this.liquidsLive,
         speciesLive: this.speciesLive,
+        pouredShearLive: this.pouredShearLive,
         solventLive: this.solventLive,
         gardenLive: this.gardenLive,
         carrierWetLive: this.carrierWetLive,
@@ -1880,6 +1844,8 @@ export class FluidInputs extends FluidPasses {
     this.oilLayPending = s.oilLayPending;
     this.liquidsLive = s.liquidsLive;
     this.speciesLive = s.speciesLive;
+    this.pouredShearLive = !!s.pouredShearLive;
+    if (this.pouredShearLive) this.ensureHsShearPoured();
     this.carrierWetLive = s.carrierWetLive;
     this.speciesClears = s.speciesClears;
     this.speciesPoured = s.speciesPoured ? { ...s.speciesPoured } : null;

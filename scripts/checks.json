@@ -7259,6 +7259,22 @@
       ]
     },
     {
+      "name": "The logo and title pad thins under shear",
+      "shard": "plate",
+      "run": "npm run padthin",
+      "timeout": 15,
+      "why": [
+        "Shear-thinning pad (PLAN 37x-12a, 53-17e): with the Shear Thinning",
+        "dial at 0, the gum-thickened pad poured under a logo reveal or ink",
+        "title stays at INK_TITLE_THICK times the plate's drag at rest and",
+        "thins under shear by Carreau's law at n = 0.3, read back from the",
+        "pressure solve's mobility per cell; a pad poured with index 1 stays",
+        "Newtonian, cells with no pad match the run with no index bit for",
+        "bit, and 40 steps under the hardest push stay finite with no GPU",
+        "validation errors."
+      ]
+    },
+    {
       "name": "The liquids on the GPU plate",
       "shard": "plate",
       "run": "npm run liquidsgpu",
@@ -9598,18 +9614,19 @@
     {
       "name": "What a performer reads while the GPU is gone",
       "shard": "browser3",
-      "run": "node scripts/gpugone.mjs --owed=count,over,retry,reload",
+      "run": "node scripts/gpugone.mjs",
       "env": {
         "PW_WEBGPU": "1"
       },
       "timeout": 10,
       "why": [
         "PLAN 55-20a, 55-20b, 55-20h: the built app on software WebGPU, its",
-        "adapter refused or silent once it has drawn. Owed until built: the",
-        "caption says how long is left and is right (count), nothing is printed",
-        "across the GPU-stopped page or its buttons (over), Try again against a",
-        "GPU still gone brings the page or a time back within 12 s (retry), and a",
-        "reload is not told to change browsers (reload). Controls: the page comes",
+        "adapter refused or silent once it has drawn. The caption says how long",
+        "is left and is right (count), nothing is printed across the GPU-stopped",
+        "page or its buttons (over), Try again against a GPU still gone brings",
+        "the page or a time back within 12 s (retry), and a reload is not told to",
+        "change browsers (reload), unless the show was yesterday's: then it is",
+        "told how to turn the GPU on. Controls: the page comes",
         "up, a GPU handed back clears it, a machine that never drew still gets the",
         "first-run page, and the stored log holds the load that drew. An owed line",
         "that passes fails the run."
@@ -9760,7 +9777,7 @@
     {
       "name": "A film poured on a turned dish lies level",
       "shard": "lab",
-      "run": "npm run turnedfilm -- --owed=film,flow,door,pass,passflow",
+      "run": "npm run turnedfilm",
       "minutes": 0.2,
       "timeout": 5,
       "env": {
