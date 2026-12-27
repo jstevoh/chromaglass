@@ -331,14 +331,17 @@ fn fs(in: VOut) -> @location(0) vec4f {
   let far = sqrt(1.0 + fing * 1.25) * long;
   let halfDiag = 0.70711 * px;
   var a = 0.0;
-  if (in.amt > ${2 / 3} && r + halfDiag <= low * (1.0 - in.wall)) {
-    a = 1.0;
-  } else if (in.amt > 0.0 && r - halfDiag < far) {
-    // Counter-clockwise round the texel, over its own area (px squared).
-    a = (edgeFlux(false, y0, x0, x1, in.amt, in.wall, in.rim, in.shape)
-      + edgeFlux(true, x1, y0, y1, in.amt, in.wall, in.rim, in.shape)
-      - edgeFlux(false, y1, x0, x1, in.amt, in.wall, in.rim, in.shape)
-      - edgeFlux(true, x0, y0, y1, in.amt, in.wall, in.rim, in.shape)) * rTex * rTex;
+  if (in.amt > 0.0) {
+    // Sixteen times the mean depth, either way, so that every texel's air goes through the one line below.
+    if (in.amt > ${2 / 3} && r + halfDiag <= low * (1.0 - in.wall)) {
+      a = 16.0;
+    } else if (r - halfDiag < far) {
+      // Counter-clockwise round the texel, over its own area (px squared).
+      a = (edgeFlux(false, y0, x0, x1, in.amt, in.wall, in.rim, in.shape)
+        + edgeFlux(true, x1, y0, y1, in.amt, in.wall, in.rim, in.shape)
+        - edgeFlux(false, y1, x0, x1, in.amt, in.wall, in.rim, in.shape)
+        - edgeFlux(true, x0, y0, y1, in.amt, in.wall, in.rim, in.shape)) * rTex * rTex;
+    }
     a /= 16.0;
     a = clamp(a, 0.0, 1.0);
     /*

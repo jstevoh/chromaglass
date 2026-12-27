@@ -33,7 +33,7 @@ texel square into a boundary integral of `H(u) = int_0^u s * airChord(s, share, 
 texel's four canonical edges (from `in.pos.xy +- 0.5` against the bubble centre in texels, passed via
 flat `boxTex`). Adjacent texels evaluate the exact same shared edge with opposite sign, so interior
 edges cancel and the field sums to `2*pi*H(1) = pi*share*R^2` wherever the pocket lands, for balls,
-pancakes and fingered rims alike. It still ends in `a /= 16.0;` so the
+pancakes and fingered rims alike. Every texel's air still goes through `a /= 16.0;` so the
 `SOFT_RIM` (`scripts/airchord.mjs`) and `OLD_FADE` (`scripts/bubblelevel.mjs`) control anchors stay
 intact.
 
@@ -57,10 +57,10 @@ in a step of about 1,200 ms.
 - One place to another on the grid: a pocket one texel in radius varied by 5.52% and one of two by
   1.67% before; both under 0.05% after.
 - The volume line, `R 0.5` to `9.6`: 0.88% off at worst before. On the coarse grids 0.25% on
-  average and 1.10% at one place before; 0.01% and 0.02% after.
+  average and 1.10% at one place before; 0.01% and 0.05% after.
 - New: a pocket stretched by half spreads its air 5.01 times as far along as across, squared
   (5.06 is the oval's). With the stretch left out of the integral it reads 1.00.
-- New: a stretched pocket's volume is off by 0.01% at worst, a fingered one's by under 0.01%.
+- New: a stretched pocket's volume is off by 0.02% at worst, a fingered one's by under 0.01%.
 
 No control or UI changes, so there is no phone work. `src/gpu/wgsl/bubbleOptics.ts` and
 `src/gpu/wgsl/plate/bubblesDrops.ts` were not edited.
