@@ -1,0 +1,227 @@
+/**
+ * The room somebody else's script runs in (PLAN 61c-1): the first wall.
+ *
+ * QuickJS is a whole JavaScript engine compiled to WebAssembly. A script in it is not running in
+ * the browser's engine at all, so there is nothing to hide from it: `fetch`, `document`, `window`
+ * and the show do not exist in there and never did. It gets a language, what is handed in, and one
+ * function that hands something out.
+ *
+ *     function tick(feed) { … }      twenty times a second, the feed of docs/link.md
+ *     function beat(b) { … }         on each beat
+ *     function answer(a) { … }       what became of a message it sent
+ *     send({ type: 'drop', x, y })   the messages a gadget may send; gives back its number
+ *
+ * There is no clock and no luck of its own. `Date` is left out and `Math.random` starts from a
+ * seed the caller gives, so the same feed gives the same moves: that is what lets `kit try` (61c-4)
+ * show a builder at a desk what the app will do on the night. `feed.t` is the time.
+ *
+ * Nothing in this file knows about a browser. The worker (addonWorker.ts) runs it in the app, and
+ * Node runs the same file for the check and the kit. What it says it holds is only half of the
+ * promise: a fault in QuickJS or in this file would be inside the worker, which is the second wall
+ * (wall.ts), and that one trusts nothing said here.
+ */
+import { newQuickJSWASMModuleFromVariant, newVariant, type QuickJSContext, type QuickJSHandle, type QuickJSSyncVariant } from 'quickjs-emscripten-core';
+import loadEngine from '@jitl/quickjs-wasmfile-release-sync/emscripten-module';
+import { QuickJSFFI } from '@jitl/quickjs-wasmfile-release-sync/ffi';
+import {
+  JOBS_PER_TICK, MEMORY_MAX_BYTES, MEMORY_MAX_PAGES, MEMORY_SOFT_BYTES, MEMORY_START_PAGES, MESSAGE_CHARS, MESSAGES_PER_S,
+  SOURCE_CHARS, STACK_BYTES, START_MS, STRIKES, STRIKE_WINDOW_MS, TICK_MS,
+} from './limits.ts';
+import type { AddonEnd } from './words.ts';
+
+/** The package's own list loads these two on demand. Named here instead, so that the worker is one file and needs leave to load nothing (server/addons.js's `ADDON_CSP`). */
+const ENGINE = { type: 'sync', importFFI: async () => QuickJSFFI, importModuleLoader: async () => loadEngine } as unknown as QuickJSSyncVariant;
+
+export type SandboxEnd = { reason: AddonEnd; detail?: string };
+/** What came of one call: the messages it sent, as the text of each, and why it ended if it did. */
+export type SandboxTurn = { out: string[]; end: SandboxEnd | null };
+
+export type SandboxOptions = {
+  /** QuickJS's WebAssembly, compiled. Whoever makes the sandbox fetches it: the worker may not. */
+  engine: WebAssembly.Module;
+  /** Where `Math.random` starts. */
+  seed: number;
+  /** The add-on's own dials, by name (61c-2). */
+  dials?: Record<string, number>;
+  /** Milliseconds, for the time limits. */
+  now?: () => number;
+  /** Milliseconds, for messages a second and strikes: the feed's clock where a night is played faster than it lasts. */
+  clock?: () => number;
+};
+
+/*
+  Run before the script, and what it returns is kept out here and never put where the script can
+  reach it. Everything it uses later is taken now: a script that replaces `JSON.stringify` or
+  `Object.assign` changes its own, and `send` goes on writing what it was given.
+
+  The names are looked up at each call (`typeof tick`), so `function tick`, `const tick = () =>` and
+  a `tick` put there on the first beat all work.
+*/
+const PRELUDE = `(function (post, seed, dials) {
+  'use strict';
+  const parse = JSON.parse, write = JSON.stringify, assign = Object.assign, imul = Math.imul, G = globalThis;
+  let a = seed >>> 0, n = 0;
+  Object.defineProperty(Math, 'random', { configurable: true, writable: true, enumerable: false, value: function random() {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = imul(a ^ (a >>> 15), a | 1);
+    t ^= t + imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  } });
+  const put = (k, value) => Object.defineProperty(G, k, { configurable: false, writable: false, enumerable: true, value });
+  put('send', function send(m) {
+    if (m === null || typeof m !== 'object') throw new TypeError('send takes a message, such as { type: "drop", x: 0.5, y: 0.5 }');
+    const id = ++n;
+    const s = write(assign({}, m, { id }));
+    post(typeof s === 'string' ? s : '');
+    return id;
+  });
+  put('dials', parse(dials));
+  return {
+    tick: (s) => { if (typeof tick === 'function') tick(parse(s)); },
+    beat: (s) => { if (typeof beat === 'function') beat(parse(s)); },
+    answer: (s) => { if (typeof answer === 'function') answer(parse(s)); },
+    any: () => typeof tick === 'function' || typeof beat === 'function',
+  };
+})`;
+
+const ENTRIES = ['tick', 'beat', 'answer', 'any'] as const;
+type Entry = (typeof ENTRIES)[number];
+
+export type Sandbox = Awaited<ReturnType<typeof createSandbox>>;
+
+export async function createSandbox({ engine, seed, dials = {}, now = () => performance.now(), clock = now }: SandboxOptions) {
+  // A memory of its own, with a ceiling the browser holds: see MEMORY_MAX_PAGES.
+  const memory = new WebAssembly.Memory({ initial: MEMORY_START_PAGES, maximum: MEMORY_MAX_PAGES });
+  // Emscripten writes to the console as it goes down. A stranger's crash is ours to put in words, not its.
+  const quiet = () => {};
+  const quick = await newQuickJSWASMModuleFromVariant(newVariant(ENGINE, { wasmModule: engine, wasmMemory: memory, emscriptenModule: { print: quiet, printErr: quiet } as never }));
+  const runtime = quick.newRuntime();
+  runtime.setMemoryLimit(MEMORY_SOFT_BYTES);
+  runtime.setMaxStackSize(STACK_BYTES);
+  let deadline = Infinity;
+  runtime.setInterruptHandler(() => now() > deadline);
+
+  // `Date` is the only thing left out by name. The rest of the list is the language's own.
+  const vm: QuickJSContext = runtime.newContext({
+    intrinsics: { BaseObjects: true, Date: false, Eval: true, StringNormalize: true, RegExp: true, RegExpCompiler: true, JSON: true, Proxy: true, MapSet: true, TypedArrays: true, Promise: true },
+  });
+
+  let ended: SandboxEnd | null = null;
+  let out: string[] = [];
+  const sent: number[] = [];
+  const strikes: { at: number; reason: AddonEnd; detail: string }[] = [];
+  const end = (reason: AddonEnd, detail = '') => { ended ??= { reason, detail }; };
+
+  const post = vm.newFunction('post', (h) => {
+    if (ended) return;
+    const t = clock();
+    while (sent.length && t - sent[0] >= 1000) sent.shift();
+    sent.push(t);
+    // Cut off where it stands: the loop that is sending is still running, and the deadline is what stops it.
+    if (sent.length > MESSAGES_PER_S) { end('flood'); deadline = -Infinity; return; }
+    // Its length is asked before it is copied out: a string can be as big as the sandbox.
+    const length = vm.getProp(h, 'length').consume((l) => vm.getNumber(l));
+    if (!(length > 0 && length <= MESSAGE_CHARS)) return { error: vm.newError(`a message is at most ${MESSAGE_CHARS} characters`) };
+    out.push(vm.getString(h));
+  });
+
+  let entries: Record<Entry, QuickJSHandle> | null = null;
+  let source: QuickJSHandle | null = null;
+
+  /** What a failure was, without trusting what it says it is: an error's own `name` and `message` are the script's to write. */
+  const read = (error: QuickJSHandle): { reason: AddonEnd; detail: string } => {
+    if (now() > deadline) return { reason: ended?.reason ?? 'slow', detail: '' };
+    // Reading it can run the script again (a getter), so it is under a deadline too.
+    deadline = now() + TICK_MS;
+    const text = (key: string) => {
+      const got = vm.unwrapResult(vm.evalCode(`(function(e){try{const v=e&&e[${JSON.stringify(key)}];return typeof v==='string'?v.slice(0,200):''}catch{return ''}})`))
+        .consume((f) => vm.callFunction(f, vm.undefined, error));
+      if (got.error) { got.error.dispose(); return ''; }
+      return got.value.consume((v) => vm.getString(v));
+    };
+    const name = text('name'), message = text('message');
+    if (name === 'InternalError' && message === 'out of memory') return { reason: 'memory', detail: '' };
+    const plain = vm.typeof(error) === 'string' ? vm.getString(error).slice(0, 200) : '';
+    return { reason: 'failing', detail: [name, message].filter(Boolean).join(': ') || plain || 'an error with nothing in it' };
+  };
+
+  const strike = (reason: AddonEnd, detail: string) => {
+    // Memory is not given a second chance. What it holds is still held, and the next tick would only fail the same way.
+    if (reason === 'memory') return end('memory');
+    const t = clock();
+    while (strikes.length && t - strikes[0].at >= STRIKE_WINDOW_MS) strikes.shift();
+    strikes.push({ at: t, reason, detail });
+    if (strikes.length >= STRIKES) end(reason, detail);
+  };
+
+  /** Anything the script does, does it in here. */
+  const turn = (ms: number, first: boolean, run: () => { error?: QuickJSHandle | undefined; value?: QuickJSHandle }): SandboxTurn => {
+    if (ended) return { out: [], end: ended };
+    out = [];
+    deadline = now() + ms;
+    const wrong = (error: QuickJSHandle) => {
+      const { reason, detail } = error.consume(read);
+      if (ended) return;
+      if (first) end(reason === 'failing' ? 'start' : reason, detail);
+      else strike(reason, detail);
+    };
+    try {
+      const got = run();
+      if (got.error) wrong(got.error);
+      else got.value?.dispose();
+      // One at a time, so that a promise that makes another for ever is met by the same deadline and by a count.
+      for (let jobs = 0; !ended && runtime.hasPendingJob(); jobs++) {
+        if (jobs >= JOBS_PER_TICK) { end('slow'); break; }
+        const job = runtime.executePendingJobs(1);
+        if (job.error) { wrong(job.error); break; }
+        job.dispose?.();
+      }
+    } catch (err) {
+      /*
+        Not an error in the script: the engine itself gave way. JSON nested a hundred thousand deep
+        did it, running the WebAssembly stack out under QuickJS's own count of it. What it left
+        behind is in no known state, so this sandbox is never entered again.
+      */
+      end(memory.buffer.byteLength >= MEMORY_MAX_BYTES ? 'memory' : 'broke', err instanceof Error ? err.message : '');
+    }
+    deadline = Infinity;
+    // A tick that was ended says nothing: half of what it meant to do is not something it meant to do.
+    return ended ? { out: [], end: ended } : { out, end: null };
+  };
+
+  const call = (entry: Entry, json: string, ms = TICK_MS, first = false) => turn(ms, first, () => {
+    const arg = vm.newString(json);
+    try { return vm.callFunction(entries![entry], vm.undefined, arg); } finally { arg.dispose(); }
+  });
+
+  return {
+    /** Read the script and run it through once. */
+    start(text: string): SandboxTurn {
+      if (ended || entries) return { out: [], end: ended ?? { reason: 'start', detail: 'it was started already' } };
+      if (text.length > SOURCE_CHARS) { end('size'); return { out: [], end: ended }; }
+      try {
+        const args = [post, vm.newNumber(seed >>> 0), vm.newString(JSON.stringify(dials))];
+        const made = vm.unwrapResult(vm.unwrapResult(vm.evalCode(PRELUDE, 'addon-prelude.js')).consume((f) => vm.callFunction(f, vm.undefined, ...args)));
+        entries = Object.fromEntries(ENTRIES.map((k) => [k, vm.getProp(made, k)])) as Record<Entry, QuickJSHandle>;
+        source = made;
+      } catch (err) { end('engine', err instanceof Error ? err.message : ''); return { out: [], end: ended }; }
+      const said = turn(START_MS, true, () => vm.evalCode(text, 'addon.js', { type: 'global' }));
+      if (ended) return said;
+      const any = vm.unwrapResult(vm.callFunction(entries.any, vm.undefined)).consume((v) => vm.dump(v));
+      if (!any) { end('start', 'it has no tick or beat in it'); return { out: [], end: ended }; }
+      return said;
+    },
+    tick: (json: string) => call('tick', json),
+    beat: (json: string) => call('beat', json),
+    answer: (json: string) => call('answer', json),
+    ended: () => ended,
+    /** Bytes of memory it has taken, the engine's own included. */
+    memory: () => memory.buffer.byteLength,
+    /** Let go of it. Not after the engine broke: tidying up walks what it broke. */
+    dispose() {
+      if (ended && ended.reason !== 'off') return;
+      end('off');
+      try { for (const h of Object.values(entries ?? {})) h.dispose(); source?.dispose(); post.dispose(); vm.dispose(); runtime.dispose(); } catch { /* the memory goes with this object either way */ }
+    },
+  };
+}

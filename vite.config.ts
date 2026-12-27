@@ -144,6 +144,8 @@ function precacheManifest(): Plugin {
       const assetFiles = existsSync(assetsDir)
         ? readdirSync(assetsDir)
           .filter((name) => !name.endsWith('.map'))
+          // The add-ons' engine and its worker (PLAN 61c-1), 560 kB that only a show with an add-on on ever asks for, and only from the laptop's own show server.
+          .filter((name) => !/^(addonWorker|emscripten-module)-/.test(name))
           .sort()
           .map((name) => `${base}assets/${name}`)
         : [];
