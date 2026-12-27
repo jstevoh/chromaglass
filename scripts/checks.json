@@ -10481,7 +10481,7 @@
     {
       "name": "The back plate's dye shows through a bubble in the front one",
       "shard": "lab52",
-      "run": "npm run bubbleback -- --owed=stack,close",
+      "run": "npm run bubbleback",
       "minutes": 1,
       "timeout": 10,
       "why": [
