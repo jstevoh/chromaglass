@@ -12,7 +12,8 @@
  * working-out carries the blur inside it, as one factor: a wave of k radians
  * a cell along the edge relaxes at λΔt = S·k³·T(k) a step, where T is how
  * much of that wave the blur lets through, and the spread w is the narrowest
- * that keeps g·(3λΔt + 2) at CAP_LIMIT or under for every wave, g =
+ * that keeps g·(3λΔt + 2) at CAP_LIMIT (3; a whole edge's at
+ * CAP_LIMIT_WHOLE, 2.5) or under for every wave, g =
  * exp(−k²w²/2). For [1 4 6 4 1] T is cos⁴(k/2), and that is written into
  * capFace as a number, not read from the blur. 53-16 tried the obvious
  * change, a rounder blur for the edge force, and it broke filmrate's step
@@ -26,7 +27,7 @@
  * So this reads the blur's taps from mixSmooth's own WGSL, works out what
  * they pass of a wave along an edge, and asks of capSpreadFor's answer the
  * two things the bound promises, at the stiffnesses the solver runs: that
- * the worst wave sits at CAP_LIMIT (not over: the step holds; not well
+ * the worst wave sits at its law's limit (not over: the step holds; not well
  * under: nothing is spread further than it must be). No GPU and no lab:
  * seconds, so a pull request that changes either side sees it before the
  * lab checks that would (pinch, cellround, filmrate run on main only).
@@ -65,7 +66,7 @@ const load = async (entry) => {
   const out = await build({ entryPoints: [entry], bundle: true, format: 'esm', platform: 'neutral', write: false, logLevel: 'silent' });
   return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
 };
-const { capSpreadFor, CAP_LIMIT, CAP_REACH, CAP_LONG_FROM, CAP_ENDS, CAP_FACE_KERNELS, CAP_WIDTHS, CAP_SHARES, capDeepOf } = await load('src/gpu/wgsl/fluid/capFace.ts');
+const { capSpreadFor, CAP_LIMIT, CAP_LIMIT_WHOLE, CAP_REACH, CAP_LONG_FROM, CAP_ENDS, CAP_FACE_KERNELS, CAP_WIDTHS, CAP_SHARES, capDeepOf } = await load('src/gpu/wgsl/fluid/capFace.ts');
 
 // The blur, from the shader the GPU compiles: the taps of mixSmooth's one array and the number its sum is divided by.
 // A second array or none means the kernel has changed shape, and this reading with it: said, not guessed at.
@@ -98,6 +99,8 @@ const T = passes(taps);
 // Both laws: a whole edge's four Gaussians, w the widest's, and with `one` a slowed edge's single one.
 const DK = 0.001;
 const parts = (one) => (one ? [[1, 1]] : CAP_WIDTHS.map((v, i) => [v, CAP_SHARES[i]]));
+// Each law's own limit: 3 for one Gaussian, a sixth less for a whole edge's four (CAP_LIMIT_WHOLE says why).
+const limitOf = (r) => (r.one ? CAP_LIMIT : CAP_LIMIT_WHOLE);
 const gauss = (k, w, one) => parts(one).reduce((a, [v, share]) => a + share * Math.exp(-0.5 * (k * w * v) ** 2), 0);
 const most = (S, w, t, one = false) => { let m = 0, at = 0; for (let k = DK; k <= Math.PI; k += DK) { const v = gauss(k, w, one) * (3 * S * k ** 3 * t(k) + 2); if (v > m) { m = v; at = k; } } return { m, at }; };
 
@@ -114,17 +117,17 @@ const STIFF = [0.5, 1, 4, 30, 89.5];
 const OVER = 1.01, UNDER = 0.98;
 const reads = (t) => [false, true].flatMap((one) => STIFF.map((S) => ({ S, one, w: capSpreadFor(S, one), ...most(S, capSpreadFor(S, one), t, one) })));
 const say = (rs) => rs.map((r) => `${r.one ? 'slowed ' : ''}S ${r.S}: w ${r.w.toFixed(3)} cells, worst ${r.m.toFixed(3)} at k ${r.at.toFixed(2)}`).join('; ');
-const held = (rs) => rs.every((r) => r.w > 0 && r.m <= CAP_LIMIT * OVER);
-const narrow = (rs) => rs.every((r) => r.m >= CAP_LIMIT * UNDER);
+const held = (rs) => rs.every((r) => r.w > 0 && r.m <= limitOf(r) * OVER);
+const narrow = (rs) => rs.every((r) => r.m >= limitOf(r) * UNDER);
 const ours = reads(T);
-check(`2. at S ${STIFF.join(', ')} each law's spread holds the worst wave at the limit ${CAP_LIMIT}: within 1% over`, held(ours), say(ours));
+check(`2. at S ${STIFF.join(', ')} each law's spread holds the worst wave at its limit, ${CAP_LIMIT_WHOLE} for a whole edge's and ${CAP_LIMIT} for a slowed one's: within 1% over`, held(ours), say(ours));
 check('3. and it is the narrowest that does: the worst wave no more than 2% under the limit at any of them', narrow(ours),
-  `the least ${Math.min(...ours.map((r) => r.m)).toFixed(3)}`);
+  `the least ${Math.min(...ours.map((r) => r.m / limitOf(r))).toFixed(3)} of its limit`);
 
 // 4. Where no wave reaches the limit unspread, nothing is spread (a soft edge keeps the pull cell by cell).
-const soft = most(0.2, 0, T);
-check('4. a soft edge (S 0.2) is not spread at all, and its worst wave is under the limit as it is', capSpreadFor(0.2) === 0 && soft.m <= CAP_LIMIT,
-  `spread ${capSpreadFor(0.2)}, worst ${soft.m.toFixed(3)}`);
+const SOFT = [{ S: 0.2, one: true }, { S: 0.1, one: false }].map((r) => ({ ...r, w: capSpreadFor(r.S, r.one), ...most(r.S, 0, T, r.one) }));
+check('4. a soft edge (S 0.2 slowed, 0.1 whole) is not spread at all, and its worst wave is under the limit as it is', SOFT.every((r) => r.w === 0 && r.m <= limitOf(r)),
+  say(SOFT));
 
 // 5. The reach, on the finest grid. The spread reads CAP_REACH cells either way at most and is kept to what fits whole inside
 // that, so past some stiffness it can widen no more and the bound goes. At 16 cells that was S 193, and 1024² at sixty is past
@@ -148,12 +151,12 @@ const fine = FINE.map(([name, S]) => ({ name, S, w: capSpreadFor(S), ...most(S, 
 const SCAN = [];
 // The slowed law's S is the whole one's by THREAD_PULL's share at most, so it is asked over the same run and never needs more.
 for (const one of [false, true]) for (let S = 0.5; S < STIFFEST; S *= 1.01) SCAN.push({ S, one, w: capSpreadFor(S, one) });
-const scanned = SCAN.map((r) => ({ ...r, ...most(r.S, r.w, T, r.one) }));
-const highest = scanned.reduce((a, r) => (r.m > a.m ? r : a)), lowest = scanned.reduce((a, r) => (r.m < a.m ? r : a));
+const scanned = SCAN.map((r) => ({ ...r, ...most(r.S, r.w, T, r.one) })), share = (r) => r.m / limitOf(r);
+const highest = scanned.reduce((a, r) => (share(r) > share(a) ? r : a)), lowest = scanned.reduce((a, r) => (share(r) < share(a) ? r : a));
 const sayFine = (rs) => rs.map((r) => `${r.name} (S ${r.S.toFixed(0)}): w ${r.w.toFixed(2)}, worst ${r.m.toFixed(3)}`).join('; ');
 check('5. on 1024² at sixty the spread still holds the worst wave at the limit, within 1% over and 2% under, from the default oil to every dial at its stiffest with the glass at rest, its middle too, and at every S between',
   Math.abs(fine[0].S - 241.39) < 0.5 && STIFFEST > 20000 && SCAN.length > 2000 && held(fine) && narrow(fine) && held(scanned) && narrow(scanned),
-  `${sayFine(fine)}; of ${SCAN.length} S from 0.5 up, the most ${highest.m.toFixed(3)} (S ${highest.S.toFixed(1)}), the least ${lowest.m.toFixed(3)} (S ${lowest.S.toFixed(1)})`);
+  `${sayFine(fine)}; of ${SCAN.length} S from 0.5 up, the most ${share(highest).toFixed(3)} of its limit (S ${highest.S.toFixed(1)}), the least ${share(lowest).toFixed(3)} (S ${lowest.S.toFixed(1)})`);
 
 // 5b. What the shader adds up is not the whole Gaussian but whole cells of it out to an end, and the step it is cut on lets a
 // little of the short waves through, which a stiff edge multiplies: cut at 2.5 widths everywhere, the spread 5 passes is
@@ -208,7 +211,7 @@ check('5e. what the cut end lets of the short waves through stays under 0.7 at e
 
 // 6, 7. The controls: another blur in mixSmooth's place, the bound left as it is.
 const thin = reads(passes([1, 2, 1])), wide = reads(passes([1, 6, 15, 20, 15, 6, 1]));
-check('6. the control: a [1 2 1] blur (cos²) under the same spread goes over the limit at every one of them, so 2 fails', thin.every((r) => r.m > CAP_LIMIT * OVER), say(thin));
+check('6. the control: a [1 2 1] blur (cos²) under the same spread goes over the limit at every one of them, so 2 fails', thin.every((r) => r.m > limitOf(r) * OVER), say(thin));
 check('7. the control: a [1 6 15 20 15 6 1] blur (cos⁶) under the same spread sits under the floor, so 3 fails', !narrow(wide), say(wide));
 
 // 8. No wave is let go of (PLAN 38h-16cy). A short wave relaxes at λ, as k³, and the bound is on g·λ, so g has no need to fall
@@ -239,7 +242,7 @@ const DOMES = [[1, 0.2], [1, 0.5], [1, 1], [1, -0.5], [1.5, 0.5], [2, 0.5], [0.5
   return { lift, curve, own, m: most(own, w, T).m, mean: most(own, capSpreadFor(S), T).m };
 });
 check('9. an edge in the deepest glass is held at the limit too, within 1% over and 2% under, for a flatter dish, the default, the deepest, a bowl and a lifted or pressed glass; sized for the mean gap the default dome\'s middle goes over the step\'s own bound of 4 (the control)',
-  domed && DOMES.every((r) => r.m <= CAP_LIMIT * OVER && r.m >= CAP_LIMIT * UNDER) && DOMES[1].mean > 4,
+  domed && DOMES.every((r) => r.m <= CAP_LIMIT_WHOLE * OVER && r.m >= CAP_LIMIT_WHOLE * UNDER) && DOMES[1].mean > 4,
   domed ? DOMES.map((r) => `gap ×${r.lift}, Plate Shape ${r.curve}: ${r.m.toFixed(3)} (mean gap's width ${r.mean.toFixed(2)})`).join('; ') : 'the dome gap.ts lays, or passes.ts\'s use of capDeepOf, is not found as this reads it');
 
 console.log(`${passed}/${passed + failed}`);

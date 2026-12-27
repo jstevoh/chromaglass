@@ -349,8 +349,8 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   thinner liquid (396 at Thickness 0), a thinner oil with it (9471 with Oil
   Thickness 0 too) or a lifted glass (its gap squared) grew its edges' waves
   every step (PLAN 53-16s). It was 96 then. The middle of the default dish is
-  2.25 times as stiff again (capDeepOf), and the widest of the four is 1.11
-  times one Gaussian's (CAP_WIDTHS), so 144 now: room for S 24800, which is
+  2.25 times as stiff again (capDeepOf), and the widest of the four is 1.19
+  times one Gaussian's (CAP_WIDTHS), so 160 now: room for S 26300, which is
   1024² with every one of those dials at its end under the default dome
   (21300), or the glass lifted to twice its gap with the default liquids
   (1073). The thinnest pair under a lifted glass is still past it. Splitting the step
@@ -376,17 +376,26 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   at sixty): 22 cells and not 18 for a width of 6.9; under it 2.5, as it always was,
   to the bit.
 */
-export const CAP_REACH = 144;
+export const CAP_REACH = 160;
 /** The width, in cells, past which the spread's end is CAP_ENDS's and not 2.5 widths (CAP_REACH's account). */
 export const CAP_LONG_FROM = 4;
 /** How many widths a wide spread is read to, squared, over 4·ln of its width (CAP_REACH's account). */
 export const CAP_ENDS = 1.5;
 /** How far a spread of the width named `s` in the shader reads, in whole cells either way (CAP_REACH's account). */
 const capReach = (s: string): string => `min(i32(ceil(select(2.5, sqrt(${CAP_ENDS} + 4.0 * log(max(${s}, 1.0))), ${s} > ${CAP_LONG_FROM}.0) * ${s})), ${CAP_REACH})`;
-// The widest spread that end leaves whole inside the reach (36.2 cells): w·√(CAP_ENDS + 4·ln w) = CAP_REACH, by its own fixed point.
+// The widest spread that end leaves whole inside the reach (39.7 cells): w·√(CAP_ENDS + 4·ln w) = CAP_REACH, by its own fixed point.
 const CAP_WIDEST = (() => { let w = CAP_REACH / 4; for (let i = 0; i < 40; i++) w = CAP_REACH / Math.sqrt(CAP_ENDS + 4 * Math.log(w)); return w; })();
 /** The most g·(3λΔt + 2) any edge wave may have once spread (capSpreadFor): the step's own bound is 4 (the step above). */
 export const CAP_LIMIT = 3;
+/**
+ * And a whole edge's, whose spread is four Gaussians (CAP_WIDTHS). The bound is a straight edge's, on glass that stands
+ * still, and moving less than a cell a step. Classic's own are curved, on glass that heaves, and in its first half second
+ * they go ten cells a step, so what the step remembers (σκ', P') was laid some cells behind them. At 3 that was enough to
+ * grow teeth again on one seed in three (512², 36 steps, seed 3: 281 specks and 2 steps capped, 184 and 7 on another run);
+ * at 2.5, for a spread a sixteenth wider, 68 and none; at 2.25, 123 and none, so nothing is won past it. Reading what the
+ * step remembers where the edge came from, by the velocity either way, was worse than either (PLAN 38h-16cy).
+ */
+export const CAP_LIMIT_WHOLE = 2.5;
 /*
   The whole edge's spread, as four Gaussians and not one (PLAN 38h-16cy).
   On 1024² every look on the default dish tore itself into black and white
@@ -404,9 +413,9 @@ export const CAP_LIMIT = 3;
   share as its width cubed, falls just so: at any k the one whose width is
   about 1/k carries it, with a share of 1/k³. Four, 1.9 apart, reach from
   the widest at 1024² to about a cell. A wave four cells long now closes by
-  0.15 of itself a step at S 241 (0.23 at 512², where one Gaussian left it
-  3e-5), and every wave is still under CAP_LIMIT, for a widest that is 1.11
-  times the one Gaussian's (capSpreadFor finds it; `npm run capbound` 8).
+  0.11 of itself a step at S 241 (0.18 at 512², where one Gaussian left it
+  3e-5), and every wave is still under its limit (CAP_LIMIT_WHOLE), for a
+  widest that is 1.19 times the one Gaussian's (capSpreadFor finds it; `npm run capbound` 8).
   The tail is worth nothing for the longest waves, which is why the drops
   round and join at the pace they did.
 
@@ -492,8 +501,8 @@ function mostWave(S: number, w: number, one: boolean): number {
 }
 /**
  * The narrowest spread, in cells, that holds every wave along an edge under
- * CAP_LIMIT: a whole edge's four Gaussians (the widest's width; CAP_WIDTHS),
- * or with `one` a slowed edge's single one. g·(3λΔt + 2) with g = exp(−k²s²/2),
+ * its limit: a whole edge's four Gaussians under CAP_LIMIT_WHOLE (the widest's
+ * width; CAP_WIDTHS), or with `one` a slowed edge's single one under CAP_LIMIT. g·(3λΔt + 2) with g = exp(−k²s²/2),
  * or the four's sum of it, and
  * λΔt = S·k³·cos⁴(k/2) for k up to π, S = MσΔt in cells³ a step, cos⁴(k/2)
  * mixSmooth's own blur of the oil along the edge. In S (capFaces) σΔt at the
@@ -507,9 +516,10 @@ function mostWave(S: number, w: number, one: boolean): number {
 export function capSpreadFor(S0: number, one = false): number {
   const S = S0 > 0 ? Math.exp(Math.round(Math.log(S0) * 100) / 100) : 0;
   for (let i = 0; i < 2; i++) if (S === spreadAsked[i] && one === spreadOne[i]) return spreadIs[i];
+  const limit = one ? CAP_LIMIT : CAP_LIMIT_WHOLE;
   let lo = 0, hi = CAP_WIDEST;
-  if (!(S > 0) || mostWave(S, 0, one) <= CAP_LIMIT) hi = 0;
-  else for (let i = 0; i < 24; i++) { const w = (lo + hi) / 2; if (mostWave(S, w, one) > CAP_LIMIT) lo = w; else hi = w; }
+  if (!(S > 0) || mostWave(S, 0, one) <= limit) hi = 0;
+  else for (let i = 0; i < 24; i++) { const w = (lo + hi) / 2; if (mostWave(S, w, one) > limit) lo = w; else hi = w; }
   spreadAsked[spreadNext] = S;
   spreadOne[spreadNext] = one;
   spreadIs[spreadNext] = hi;

@@ -400,6 +400,7 @@
     "latestpath": "npm run build && node scripts/latestpath.mjs",
     "capwave": "node scripts/capwave.mjs",
     "capbound": "node scripts/capbound.mjs",
+    "capdome": "node scripts/capdome.mjs",
     "rings": "node scripts/rings.mjs",
     "vortexrings": "node --experimental-strip-types scripts/vortexrings.mjs",
     "cutgels": "node --experimental-strip-types scripts/cutgels.mjs",

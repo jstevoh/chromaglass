@@ -38,6 +38,8 @@ import { openLab } from './lab.mjs';
 let failed = 0;
 const check = (name, ok, detail) => { if (!ok) failed++; console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name} — ${detail}`); };
 const N = 256, STEPS = 36, SEED = Number(process.env.SEED) || 7, STIFF = (1024 / N) ** 3;
+// The bars: capped steps and specks (the account above says what each was read at).
+const CAPPED = 6, SPECKS = 380;
 
 // One word of a source file changed on its way into the lab, and loud if it has moved.
 const swap = (file, pairs) => (b) => b.onLoad({ filter: file }, (a) => {
@@ -90,6 +92,14 @@ const t0 = Date.now();
 const names = process.env.ARMS ? process.env.ARMS.split(',') : ['ours', 'was'];
 const got = Object.fromEntries(await Promise.all(names.map(async (a) => [a, await run(a)])));
 const say = (r) => `${r.capped} of ${STEPS} steps capped, ${r.specks} specks in ${Math.round(r.oil)} cells of oil, fastest face ${r.pace[STEPS - 1].toFixed(1)} cells a step at the end (${Math.max(...r.pace).toFixed(1)} at most)`;
-for (const a of names) if (process.env.ARMS) console.log(`  ${a}: ${say(got[a])}`);
+if (process.env.ARMS) for (const a of names) console.log(`  ${a}: ${say(got[a])}`);
+else {
+  const { ours, was } = got;
+  check('nothing in the step is refused by the GPU', !ours.errors.length && !was.errors.length, [...ours.errors, ...was.errors][0] ?? 'no errors');
+  check('the plate is laid and moving', ours.oil > 5000 && Math.max(...ours.pace) > 0.5, say(ours));
+  check(`at most ${CAPPED} steps ask for more than the carry can take`, ours.capped <= CAPPED, `${ours.capped} of ${STEPS}`);
+  check(`the oil is drops, not specks (under ${SPECKS})`, ours.specks < SPECKS, `${ours.specks}`);
+  check('and as it was, one Gaussian for the mean gap, both fail', was.capped > CAPPED && was.specks > SPECKS, say(was));
+}
 console.log(`(${((Date.now() - t0) / 60000).toFixed(1)} min)`);
 process.exit(failed ? 1 : 0);
