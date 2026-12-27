@@ -21,7 +21,7 @@
  */
 import engineUrl from '@jitl/quickjs-wasmfile-release-sync/wasm?url';
 import type { AddonBoot, AddonReply, AddonTurn } from './addonWorker.ts';
-import { HANG_STEP_MS, HANG_STEPS, LOAD_STEPS, MESSAGE_CHARS, MESSAGES_PER_S, SOURCE_CHARS } from './limits.ts';
+import { DETAIL_CHARS, HANG_STEP_MS, HANG_STEPS, LOAD_STEPS, MESSAGE_CHARS, MESSAGES_PER_S, SOURCE_CHARS } from './limits.ts';
 import type { AddonEnd } from './words.ts';
 
 export type WallOptions = {
@@ -48,10 +48,18 @@ const compiled = () => {
   return engine;
 };
 
+/**
+ * The ends that are the worker's to tell. The others are this page's or the show server's to say,
+ * and a word that is none of them has no sentence to it: looking one up threw, and the add-on
+ * stayed on the list as if it ran.
+ */
+const ITS_ENDS: unknown[] = ['start', 'slow', 'memory', 'flood', 'failing', 'broke', 'size', 'engine', 'unsealed'] satisfies AddonEnd[];
+
 /** One of the worker's answers, or null when it is not one. */
 function readReply(data: unknown, n: number): AddonReply | null {
   const m = data as AddonReply | null;
   if (!m || typeof m !== 'object' || m.n !== n || !Array.isArray(m.out) || m.out.length > MESSAGES_PER_S) return null;
+  if (m.end !== null && !(ITS_ENDS.includes(m.end?.reason) && typeof m.end.detail === 'string' && m.end.detail.length <= DETAIL_CHARS)) return null;
   return m.out.every((s) => typeof s === 'string' && s.length <= MESSAGE_CHARS) ? m : null;
 }
 
@@ -99,7 +107,7 @@ export function raiseWall({ source, seed, dials = {}, say, up, ended }: WallOpti
     const m = waiting ? readReply(data, n) : null;
     if (!m) return end('broke');
     clearTimeout(timer);
-    if (m.end) return end(m.end.reason, String(m.end.detail ?? ''));
+    if (m.end) return end(m.end.reason, m.end.detail);
     // Its number is taken only once it is answered, so a worker cannot answer ahead.
     if (n === -1) { n = 0; wait(HANG_STEPS); return; }
     waiting = false;
@@ -131,7 +139,13 @@ export function raiseWall({ source, seed, dials = {}, say, up, ended }: WallOpti
   return {
     feed(json) { next.feed = json; give(); },
     beat(json) { next.beat = json; give(); },
-    answer(json) { if (!over) { next.answer.push(json); give(); } },
+    // It is told what became of everything it said, so these are kept and not only the newest. No more than it may say in a second: past that it is asking and not listening.
+    answer(json) {
+      if (over) return;
+      if (next.answer.length >= MESSAGES_PER_S) return end('flood');
+      next.answer.push(json);
+      give();
+    },
     stop,
   };
 }

@@ -24,7 +24,7 @@ import { newQuickJSWASMModuleFromVariant, newVariant, type QuickJSContext, type 
 import loadEngine from '@jitl/quickjs-wasmfile-release-sync/emscripten-module';
 import { QuickJSFFI } from '@jitl/quickjs-wasmfile-release-sync/ffi';
 import {
-  MEMORY_MAX_BYTES, MEMORY_MAX_PAGES, MEMORY_SOFT_BYTES, MEMORY_START_PAGES, MESSAGE_CHARS, MESSAGES_PER_S,
+  DETAIL_CHARS, MEMORY_MAX_BYTES, MEMORY_MAX_PAGES, MEMORY_SOFT_BYTES, MEMORY_START_PAGES, MESSAGE_CHARS, MESSAGES_PER_S,
   SOURCE_CHARS, STACK_BYTES, START_MS, STRIKES, STRIKE_WINDOW_MS, TICK_MS,
 } from './limits.ts';
 import type { AddonEnd } from './words.ts';
@@ -111,7 +111,7 @@ export async function createSandbox({ engine, seed, dials = {}, now = () => perf
   let out: string[] = [];
   const sent: number[] = [];
   const strikes: { at: number; reason: AddonEnd; detail: string }[] = [];
-  const end = (reason: AddonEnd, detail = '') => { ended ??= { reason, detail }; };
+  const end = (reason: AddonEnd, detail = '') => { ended ??= { reason, detail: detail.slice(0, DETAIL_CHARS) }; };
 
   const post = vm.newFunction('post', (h) => {
     if (ended) return;
@@ -220,9 +220,16 @@ export async function createSandbox({ engine, seed, dials = {}, now = () => perf
       } catch (err) { end('engine', err instanceof Error ? err.message : ''); return { out: [], end: ended }; }
       const said = turn(START_MS, true, () => vm.evalCode(text, 'addon.js', { type: 'global' }));
       if (ended) return said;
-      const any = vm.unwrapResult(vm.callFunction(entries.any, vm.undefined)).consume((v) => vm.dump(v));
+      // Asking what it has runs it again: `tick` can be a getter, and one that looped here, outside any deadline, held the worker for good.
+      let any = false;
+      const asked = turn(START_MS, true, () => {
+        const got = vm.callFunction(entries!.any, vm.undefined);
+        if (!got.error) any = vm.dump(got.value) === true;
+        return got;
+      });
+      if (ended) return asked;
       if (!any) { end('start', 'it has no tick or beat in it'); return { out: [], end: ended }; }
-      return said;
+      return { out: [...said.out, ...asked.out], end: null };
     },
     tick: (json: string) => call('tick', json),
     beat: (json: string) => call('beat', json),

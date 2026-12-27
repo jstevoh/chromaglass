@@ -41,7 +41,7 @@ const part = value('part');
 const node = process.argv.includes('--node');
 if (part && !PARTS.includes(part)) { console.error(`${part}: not one of ${PARTS.join(', ')}`); process.exit(2); }
 /** Copies with a rule taken out are run from here (scripts/addonmutants.mjs). */
-const HOME = resolve(value('addons') ?? 'src/addons'), SERVER = value('server') ?? 'server/remote-server.js';
+const HOME = resolve(value('addons') ?? 'src/addons'), PAGE = resolve(value('app') ?? 'src/app'), SERVER = value('server') ?? 'server/remote-server.js';
 
 let passed = 0, failed = 0;
 const check = (name, ok, detail = '') => { ok ? passed++ : failed++; console.log(`${ok ? ' ok  ' : ' FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
@@ -80,7 +80,7 @@ async function sandboxRows(row) {
   };
 
   let slowest = 0, biggest = 0;
-  for (const { id, src, ends, said, quiet } of SCRIPTS) {
+  for (const { id, src, ends, said, quiet, within = TICKS } of SCRIPTS) {
     // One that is to be ended has five seconds of show to be ended in, or a wall with a rule missing would be all day at this.
     const most = ends ? SOON : TICKS;
     const got = await play(src, { most });
@@ -88,10 +88,18 @@ async function sandboxRows(row) {
     // Every one is stopped inside its limits, not only for its reason. The page never waits for it, so late by a little is a busy machine; late by ten is no limit.
     const inTime = got.started < STARTS * 3 && got.worst < TICK * 10, small = got.mb <= MOST_MB;
     if (src.length < 1e5) { slowest = Math.max(slowest, got.worst); biggest = Math.max(biggest, got.mb); }
-    row(`${id} ${ends ? `ends: ${ends}` : 'is let go on'}`, (got.end?.reason ?? null) === ends && (!said || words.includes(said)) && inTime && small && !(ends && got.last.length) && !(quiet && got.sent.length),
+    row(`${id} ${ends ? `ends: ${ends}` : 'is let go on'}`, (got.end?.reason ?? null) === ends && (!said || words.includes(said)) && inTime && small && got.n <= within && !(ends && got.last.length) && !(quiet && got.sent.length),
       `"${words}" after ${got.n} of ${most} ticks, the longest ${got.worst.toFixed(0)} ms, ${got.mb.toFixed(0)} MB`);
   }
   row('no script held its worker for long, or had more than its memory', slowest < TICK * 10 && biggest <= MOST_MB, `the longest tick ${slowest.toFixed(0)} ms, the most memory ${biggest.toFixed(1)} of ${MOST_MB} MB`);
+
+  /*
+    The limits as numbers. Every line above is timed loosely, because a busy machine is late, and so
+    loosely that a tick of 150 ms passed them all. What the machine cannot blur is what was asked for.
+  */
+  const want = { TICK_MS: TICK, START_MS: STARTS, STRIKES: 5, STRIKE_WINDOW_MS: 10_000, MEMORY_MAX_BYTES: MOST_MB * MB, MEMORY_SOFT_BYTES: 14 * MB, STACK_BYTES: 262_144, MESSAGE_CHARS: 2000, MESSAGES_PER_S: 100, DETAIL_CHARS: 1000, HANG_STEP_MS: 250, HANG_STEPS: 4, LOAD_STEPS: 40, SOURCE_CHARS: 200_000 };
+  const is = await load('limits.ts'), off = Object.keys(want).filter((k) => is[k] !== want[k]);
+  row('each limit is the number it was chosen to be', !off.length, off.map((k) => `${k} is ${is[k]}, not ${want[k]}`).join(', ') || `${Object.keys(want).length} of them`);
 
   // Doors.
   const look = await play(`function tick() { send({ type: 'x', found: ${JSON.stringify(DOORS)}.filter((k) => k in globalThis || k in (send.constructor('return this')())) }); }`);
@@ -149,10 +157,35 @@ const NONE = { out: [], end: null };
 /** Loads, starts and then does `then` with each piece. */
 const wellUntil = (then) => (post, m) => { if ('source' in m) { post({ n: -1, ...NONE }); post({ n: 0, ...NONE }); } else then(post, m); };
 
+/** The page's list of them (src/app/addonsNow.ts), against a show server whose words cross with its own on the way. */
+async function listRows(row) {
+  const list = await import(pathToFileURL(`${PAGE}/addonsNow.ts`)), there = new Set(), sent = [];
+  // The server as server/addons.js is, but for one thing: what it says waits here until it is let through.
+  const coming = [];
+  list.setAddonsLink((m) => {
+    sent.push(m.type);
+    if (m.type === 'addon-off') there.delete(m.addon);
+    if (m.type === 'addon-on') { coming.push({ type: 'addon-in', addon: m.addon, ok: !there.has(m.addon), words: 'it is running already' }); there.add(m.addon); }
+  });
+  const ask = { id: 'sparks', name: 'Sparks', source: 'function tick() {}' }, now = () => list.addonsNow().find((a) => a.id === 'sparks');
+  list.addonOn(ask);
+  coming.length = 0;
+  // The server puts it out, and while that is on its way the performer turns it off and on.
+  there.delete('sparks');
+  coming.push({ type: 'addon-out', addon: 'sparks', reason: 'flood' });
+  list.addonOff('sparks');
+  list.addonOn(ask);
+  for (const m of coming.splice(0)) list.hearAddon(m);
+  const after = now()?.state, left = there.size;
+  row('put out for its last life, it is off at the server too', after === 'ended' && left === 0, `${after} here, ${left} still on there, after ${sent.join(', ')}`);
+  list.setAddonsLink(null);
+}
+
 async function wallRows(row) {
-  // Vite's two spellings, in Node: the engine's address, and TypeScript with its types taken off.
-  register(`data:text/javascript,${encodeURIComponent(`export const resolve = (s, c, next) => (s.endsWith('/wasm?url') ? { url: 'data:text/javascript,export default "data:application/wasm;base64,AGFzbQEAAAA="', shortCircuit: true } : next(s, c));`)}`);
+  // Vite's spellings, in Node: the engine's address, and the app's own way of naming a file without its ending.
+  register(`data:text/javascript,${encodeURIComponent(`export const resolve = (s, c, next) => (s.endsWith('/wasm?url') ? { url: 'data:text/javascript,export default "data:application/wasm;base64,AGFzbQEAAAA="', shortCircuit: true } : s.startsWith('../addons/') ? next(${JSON.stringify(`${pathToFileURL(HOME)}/`)} + s.slice(10) + '.ts', c) : next(s, c));`)}`);
   const { raiseWall } = await load('wall.ts');
+  await listRows(row);
   const raise = async (act, { ms = 3000, feeds = 1, source = 'x', during } = {}) => {
     const made = madeUp(act), said = [];
     let up = 0, ended = null, ends = 0, at = 0;
@@ -184,6 +217,8 @@ async function wallRows(row) {
     halfway: await raise((post, m) => { if ('source' in m) post({ n: -1, ...NONE }); }),
     big: await raise(() => {}, { source: 'x'.repeat(200_001), ms: 300 }),
     flood: await raise(wellUntil((post, m) => post({ n: m.n, out: many.slice(0, 40), end: null })), { during: async (wall) => { for (let i = 0; i < 40; i++) { wall.feed('1'); await sleep(5); } } }),
+    // A thousand answers for one that has stopped taking them: long before the second it is given to speak in is up.
+    pile: await raise(wellUntil(() => {}), { during: async (wall) => { for (let i = 0; i < 1000; i++) wall.answer('{}'); } }),
     ended: await raise(wellUntil((post, m) => post({ n: m.n, out: ['{}'], end: { reason: 'slow', detail: 'x' } }))),
     stop: await raise(wellUntil(() => {}), { ms: 0, during: async (wall) => { await sleep(100); wall.stop(); await sleep(1300); } }),
   };
@@ -195,6 +230,11 @@ async function wallRows(row) {
     'something that is not text': (n) => ({ n, out: ['{}', { toString: 1 }], end: null }),
     'a text of 2,001 letters': (n) => ({ n, out: ['a'.repeat(2001)], end: null }),
     'a hundred and one at once': (n) => ({ n, out: many, end: null }),
+    'an end nobody has heard of': (n) => ({ n, out: ['{}'], end: { reason: 'constructor', detail: '' } }),
+    'an end that is the performer’s to say': (n) => ({ n, out: ['{}'], end: { reason: 'off', detail: '' } }),
+    'an end that is not one': (n) => ({ n, out: ['{}'], end: 7 }),
+    'an account of it that is not text': (n) => ({ n, out: ['{}'], end: { reason: 'failing', detail: { toString: 1 } } }),
+    'an account of it of 1,001 letters': (n) => ({ n, out: ['{}'], end: { reason: 'failing', detail: 'a'.repeat(1001) } }),
   };
   const told = {};
   for (const [name, lie] of Object.entries(lies)) told[name] = await raise(wellUntil((post, m) => post(lie(m.n))), { ms: 500 });
@@ -211,6 +251,7 @@ async function wallRows(row) {
   row('a page that was held up does not blame the add-on', !held.ended, `${reason(held)} after the page stood still for 1.7 s`);
   row('one that is too big is never given a worker', reason(got.big) === 'size' && got.big.made.workers === 0, `${reason(got.big)}, ${got.big.made.workers} workers`);
   row('the page counts messages for itself', reason(got.flood) === 'flood' && got.flood.said.length <= 110, `${reason(got.flood)} with ${got.flood.said.length} passed on`);
+  row('answers are not kept for one that takes none', reason(got.pile) === 'flood' && got.pile.made.ended === 1, `${reason(got.pile)} after ${got.pile.ended?.after.toFixed(0)} ms`);
   row('one that says it is over is over, with nothing more passed on', reason(got.ended) === 'slow' && !got.ended.said.length && got.ended.made.ended === 1, `${reason(got.ended)}, ${got.ended.said.length} passed on`);
   row('turned off, it is ended and nobody is told it failed', got.stop.made.ended === 1 && got.stop.ends === 0, `${got.stop.made.ended} ended, ${got.stop.ends} failures told`);
   for (const [name, g] of Object.entries(lied)) row(`a worker that sends ${name} is ended`, reason(g) === 'broke' && !g.said.length && g.made.ended === 1 && g.ends === 1, `${reason(g)}, ${g.said.length} passed on`);

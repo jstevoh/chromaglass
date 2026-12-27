@@ -42,7 +42,8 @@ const WORDS: Record<AddonEnd, string> = {
 /** The end in words. `detail` is what the script or the server said, a stranger's text: one short line of it, and never markup. */
 export function endWords(reason: AddonEnd, detail = ''): string {
   // Control characters and line ends out, so that an error cannot draw a second message under the first.
-  const said = detail.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu, ' ').trim().slice(0, 160);
+  // Cut before it is tidied as well as after: tidying a hundred million characters held the page for seconds.
+  const said = detail.slice(0, 1000).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu, ' ').trim().slice(0, 160);
   const words = WORDS[reason];
   if (words.endsWith('.')) return words;
   return said ? `${words}: ${said}` : `${words}.`;

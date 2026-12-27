@@ -7,7 +7,7 @@
  * one part of the check, in a process of its own, against a copy in `scratch/`
  * of the folder the rule lives in. The page's own part has none here. Its two
  * rules, the browser's hold on the worker and the stripping of its world, are
- * each taken away inside that part, by handing the browser a changed file.
+ * each taken away inside that part, in a copy of the built app and of the server.
  *
  * A limit is raised and not removed where removing it would leave a loop that
  * really is endless.
@@ -22,12 +22,17 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const BASE = port(5841, 'ADDONS_MUTANT_PORT');
 const AT_ONCE = 5, PATIENCE_MS = 60_000;
 
-const box = 'sandbox.ts', wall = 'wall.ts', limits = 'limits.ts', relay = 'remote-server.js', door = 'addons.js';
+const box = 'sandbox.ts', wall = 'wall.ts', limits = 'limits.ts', relay = 'remote-server.js', door = 'addons.js', list = 'addonsNow.ts';
 /** `line` is the words the failing line has to carry. */
 export const MUTANTS = [
   // The sandbox.
   { part: 'sandbox', rule: 'a tick has twenty thousandths of a second', file: limits, find: 'TICK_MS = 20;', replace: 'TICK_MS = 400;', line: 'an endless loop ends: slow' },
   { part: 'sandbox', rule: 'and its first run a fifth', file: limits, find: 'START_MS = 200;', replace: 'START_MS = 1500;', line: 'an endless loop as it starts' },
+  // Numbers a loose line lets by, each a little under what that line would see.
+  { part: 'sandbox', rule: 'and not a hundred and fifty', file: limits, find: 'TICK_MS = 20;', replace: 'TICK_MS = 150;', line: 'each limit is the number' },
+  { part: 'sandbox', rule: 'nor twice the memory QuickJS may hand out', file: limits, find: 'MEMORY_SOFT_BYTES = 14 ', replace: 'MEMORY_SOFT_BYTES = 28 ', line: 'each limit is the number' },
+  { part: 'sandbox', rule: 'looking for its tick is timed', file: box, find: 'const asked = turn(START_MS, true,', replace: 'const asked = turn(1500, true,', line: 'a tick that loops when it is looked for' },
+  { part: 'sandbox', rule: 'memory has no second chance', file: box, find: "if (reason === 'memory') return end('memory');", replace: '', line: 'a memory grab ends: memory' },
   { part: 'sandbox', rule: 'five strikes', file: box, find: 'if (strikes.length >= STRIKES)', replace: 'if (false)', line: 'an endless loop ends: slow' },
   { part: 'sandbox', rule: 'and an old strike is forgotten', file: box, find: 'while (strikes.length && t - strikes[0].at >= STRIKE_WINDOW_MS) strikes.shift();', replace: '', line: 'one slow tick in sixty' },
   { part: 'sandbox', rule: 'thirty-two megabytes', file: limits, find: 'MEMORY_MAX_PAGES = 512;', replace: 'MEMORY_MAX_PAGES = 2048;', also: [['MEMORY_SOFT_BYTES = 14 ', 'MEMORY_SOFT_BYTES = 90 ']], line: 'more than its memory' },
@@ -54,6 +59,11 @@ export const MUTANTS = [
   { part: 'wall', rule: 'the worker is ended', file: wall, find: 'worker.terminate(); ', replace: '', line: 'turned off, it is ended' },
   { part: 'wall', rule: 'over is over', file: wall, find: 'if (m.end) return', replace: 'if (false) return', line: 'one that says it is over' },
   { part: 'wall', rule: 'too big is not begun', file: wall, find: 'if (source.length > SOURCE_CHARS)', replace: 'if (false)', line: 'too big is never given a worker' },
+  { part: 'wall', rule: 'an end it may tell', file: wall, find: 'ITS_ENDS.includes(m.end?.reason)', replace: '!!m.end.reason', line: 'an end that is the performer’s to say' },
+  { part: 'wall', rule: 'an account that is text', file: wall, find: "typeof m.end.detail === 'string' && ", replace: '!!', line: 'an account of it that is not text' },
+  { part: 'wall', rule: 'a short account', file: wall, find: ' && m.end.detail.length <= DETAIL_CHARS', replace: '', line: 'an account of it of 1,001 letters' },
+  { part: 'wall', rule: 'no pile of answers', file: wall, find: 'if (next.answer.length >= MESSAGES_PER_S)', replace: 'if (false)', line: 'answers are not kept' },
+  { part: 'wall', rule: 'the server is told, though it spoke', file: list, find: "'add-ons need ChromaGlass Home or Pro') : undefined);", replace: "'add-ons need ChromaGlass Home or Pro') : undefined, true);", line: 'put out for its last life' },
   // The show server.
   { part: 'server', rule: 'the worker’s rule', file: door, find: "'Content-Security-Policy': ADDON_CSP", replace: '', line: 'leave to load nothing' },
   { part: 'server', rule: 'and only the worker’s', file: door, find: '(/[\\\\/]addonWorker-[\\w-]+\\.js$/.test(path) ?', replace: '(true ?', line: 'and only that file' },
@@ -74,7 +84,7 @@ export const MUTANTS = [
 
 /** A copy of the folder with the rule gone, or why there is none. */
 function copyWithout(m, i) {
-  const dir = join(ROOT, 'scratch', 'addon-mutants', String(i)), from = m.part === 'server' ? 'server' : 'src/addons';
+  const dir = join(ROOT, 'scratch', 'addon-mutants', String(i)), from = m.part === 'server' ? 'server' : m.file === list ? 'src/app' : 'src/addons';
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   // Not this machine's own keys and licence.
@@ -86,7 +96,7 @@ function copyWithout(m, i) {
     src = src.replace(find, () => replace);
   }
   writeFileSync(file, src);
-  return { arg: m.part === 'server' ? `--server=${join(dir, 'copy', 'remote-server.js')}` : `--addons=${join(dir, 'copy')}` };
+  return { arg: m.part === 'server' ? `--server=${join(dir, 'copy', 'remote-server.js')}` : `--${m.file === list ? 'app' : 'addons'}=${join(dir, 'copy')}` };
 }
 
 /** Run them all, or those of one part; `say(ok, name, detail)` for each. */

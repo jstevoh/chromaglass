@@ -100,7 +100,9 @@ export function hearAddon(m: AddonMessage): void {
   const h = held.get(m.addon);
   if (!live(h)) return;
   if (m.type === 'addon-answer') h.wall?.answer(JSON.stringify(m.answer));
-  else if (m.type === 'addon-out') over(h, m.reason === 'licence' ? 'refused' : m.reason, m.reason === 'licence' ? endWords('refused', 'add-ons need ChromaGlass Home or Pro') : undefined, true);
+  // The one answer to the server that is given although the server spoke: this can be about its last life. Put out there, and
+  // turned off and on again here before the word came, it was on at the server and over here, and could not be turned on again.
+  else if (m.type === 'addon-out') over(h, m.reason === 'licence' ? 'refused' : m.reason, m.reason === 'licence' ? endWords('refused', 'add-ons need ChromaGlass Home or Pro') : undefined);
   else if (m.ok) void raise(h);
   else over(h, 'refused', endWords('refused', m.words), true);
 }

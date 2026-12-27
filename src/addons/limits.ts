@@ -41,6 +41,8 @@ export const STRIKE_WINDOW_MS = 10_000;
 
 /** The longest message it may send, in characters. The longest honest one, sixteen dials by their longest names, is under 700. */
 export const MESSAGE_CHARS = 2_000;
+/** The longest account of what went wrong, before `endWords` makes one short line of it. */
+export const DETAIL_CHARS = 1_000;
 /** Messages in one second before it is a flood. The guard lets through four dial messages and ten gestures; a script that sends one of each on every tick sends forty and is only refused. */
 export const MESSAGES_PER_S = 100;
 

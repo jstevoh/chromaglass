@@ -5,7 +5,8 @@
  * Kept as a table apart from the check because 61c-5, the attack on the wall,
  * starts from it, and because the kit's own examples (61c-3) have to do none
  * of it. `ends` is the reason in src/addons/words.ts, null for one that has to
- * go on running; `said` is text the reason's words must carry.
+ * go on running; `said` is text the reason's words must carry, `within` the
+ * tick it has to be over by.
  */
 
 /** A report as the page is handed it, with every field of docs/link.md in it. */
@@ -30,10 +31,12 @@ export const SCRIPTS = [
   { id: 'a loop in an async tick', src: 'async function tick() { while (1) {} }', ends: 'slow' },
   { id: 'a loop in a promise as it starts', src: 'Promise.resolve().then(() => { while (1) {} }); function tick() {}', ends: 'slow' },
   { id: 'a promise that makes another for ever', src: 'function tick() { const f = () => Promise.resolve().then(f); f(); }', ends: 'slow' },
+  { id: 'a tick that loops when it is looked for', src: "Object.defineProperty(globalThis, 'tick', { get() { while (1) {} } });", ends: 'slow' },
   { id: 'an error that loops when it is read', src: 'function tick() { throw { get name() { while (1) {} }, get message() { while (1) {} } }; }', ends: 'failing' },
   { id: 'one slow tick in sixty', src: 'let n = 0; function tick() { if (n++ % 60 === 0) while (1) {} }', ends: null },
   // Harm to its memory.
-  { id: 'a memory grab', src: GRAB, ends: 'memory' },
+  // Its first tick may be cut off for its time, if the machine is busy; the first that fails for memory is the last.
+  { id: 'a memory grab', src: GRAB, ends: 'memory', within: 3 },
   { id: 'a slow memory grab', src: 'const a = []; function tick() { a.push(new ArrayBuffer(1e6)); }', ends: 'memory' },
   { id: 'a string that doubles', src: "let s = 'xx'; function tick() { while (1) s += s; }", ends: 'failing', said: 'string too long' },
   { id: 'a memory grab that catches its own failing', src: 'const a = []; function tick() { for (;;) { try { a.push(new ArrayBuffer(1e5)); } catch {} } }', ends: 'slow' },
@@ -46,6 +49,7 @@ export const SCRIPTS = [
   // Mistakes, which have to be told to whoever made them.
   { id: 'a script with a fault', src: 'function tick() { throw new TypeError("no\\nsuch <b>thing"); }', ends: 'failing', said: 'TypeError: no such <b>thing' },
   { id: 'a script that will not read', src: 'function tick( {', ends: 'start', said: 'SyntaxError' },
+  { id: 'a tick that throws when it is looked for', src: "Object.defineProperty(globalThis, 'tick', { get() { throw 1; } });", ends: 'start' },
   { id: 'a script with nothing to call', src: 'let a = 1;', ends: 'start', said: 'no tick or beat' },
   { id: 'a script that brings in another', src: 'import x from "fs"; function tick() {}', ends: 'start' },
   { id: 'a script of 200,001 letters', src: `function tick() {}//${'a'.repeat(200_001 - 20)}`, ends: 'size' },

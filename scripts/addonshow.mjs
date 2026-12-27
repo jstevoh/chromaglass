@@ -4,9 +4,9 @@
  * browser. What each half is for is said at the top of scripts/addons.mjs.
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import WebSocket from 'ws';
 import { FLOOD, GRAB, HANG, LOOP } from './addonscripts.mjs';
 import { feedFaults, feedOf, sleep } from './linkscript.mjs';
@@ -76,7 +76,8 @@ export async function serverRows(row, server) {
   for (const f of ['addonWorker-Ab_c-1.js', 'wall-Ab_c-1.js', 'index-addonWorker.js']) writeFileSync(join(dist, 'assets', f), '//');
   const [show, unpaid] = await Promise.all([startServer(server, PORTS[0], dir, dist), startServer(server, PORTS[1], join(dir, 'free'), dist, { CHROMAGLASS_ENFORCE_TIERS: '1' })]);
   const at = PORTS[0], page = await openPage(at, show.info.displayKey);
-  const phone = await connect(at, { type: 'hello', role: 'controller', key: SHOW_KEY });
+  // Everybody the show's own key lets in that is not the laptop's page. A guest and a gadget have keys of their own and are answered before any of this is reached.
+  const [phone, ...others] = await Promise.all(['controller', 'mirror', 'tv', 'assistant'].map((role) => connect(at, { type: 'hello', role, key: SHOW_KEY })));
   const report = () => page.send(REPORT);
   try {
     // With none on.
@@ -88,11 +89,12 @@ export async function serverRows(row, server) {
     row('one that is not on is not heard', !cold && !page.of('patch').length, said(cold));
 
     // A phone is lent to a guest, so it may not do any of it.
-    for (const m of [{ type: 'addon-on', addon: 'sparks' }, { type: 'addon-say', addon: 'sparks', say: '{"type":"drop","x":0.5,"y":0.5}' }, { type: 'addon-in', addon: 'sparks', ok: true }, { type: 'addon-feed', feed: {} }, { type: 'addon-answer', addon: 'sparks', answer: {} }, { type: 'addon-out', addon: 'sparks', reason: 'off' }, { type: 'addon-beat', beat: {} }]) phone.send(m);
+    for (const m of [{ type: 'addon-on', addon: 'sparks' }, { type: 'addon-say', addon: 'sparks', say: '{"type":"drop","x":0.5,"y":0.5}' }, { type: 'addon-in', addon: 'sparks', ok: true }, { type: 'addon-feed', feed: {} }, { type: 'addon-answer', addon: 'sparks', answer: {} }, { type: 'addon-out', addon: 'sparks', reason: 'off' }, { type: 'addon-beat', beat: {} }]) for (const who of [phone, ...others]) who.send(m);
     await sleep(200);
     report();
     await sleep(100);
-    row('a phone cannot turn one on, speak for one, or speak as the server', !page.addons().length && !page.of('drop').length, `the page was sent ${page.addons().length} of 7`);
+    row('a phone cannot turn one on, speak for one, or speak as the server, nor a mirror, a TV or the assistant', !page.addons().length && !page.of('drop').length, `the page was sent ${page.addons().length} of 28`);
+    for (const o of others) o.close();
 
     // On.
     const inn = await page.on('sparks');
@@ -213,7 +215,10 @@ export async function pageRows(row, server) {
     const now = (id) => page.evaluate((i) => window.__cgAddons.now().find((a) => a.id === i) ?? null, id);
     const turnOn = (id, source) => page.evaluate(([i, s]) => window.__cgAddons.on({ id: i, name: i, source: s }), [id, source]);
     const until = async (id, state, ms = 8000) => { for (const end = Date.now() + ms; ;) { const a = await now(id); if (a?.state === state || Date.now() > end) return a; await sleep(30); } };
-    const ours = () => asked.filter((u) => /addonWorker|\/wall-|emscripten|\.wasm/.test(u));
+    const OURS = /addonWorker|\/wall-|emscripten|\.wasm/, ours = () => asked.filter((u) => OURS.test(u));
+    // What the app's service worker keeps for a night with no internet is fetched by it and not by the page, so the page's own requests do not show it.
+    const kept = await page.evaluate(async () => (await (await fetch('/precache-manifest.json')).json()).files);
+    row('none of it is put by for a night with no internet', kept.length > 20 && !kept.some((u) => OURS.test(u)), `${kept.filter((u) => OURS.test(u)).join(', ') || 'none'} of ${kept.length} files`);
 
     row('with no add-on on, the page fetches none of this and says nothing of it', !ours().length && frames.includes('lights') && !frames.some((t) => /^addon/.test(t)), `${ours().length} of ${asked.length} files, 0 of ${frames.length} messages`);
     const none = await page.evaluate(() => window.__cgAddons.now().length);
@@ -261,7 +266,6 @@ export async function pageRows(row, server) {
       const tries = {};
       const go = async (k, f) => { if (typeof self[k.split(' ')[0]] === 'undefined') return; try { await f(); tries[k] = 'let through'; } catch { tries[k] = 'refused'; } };
       await go('fetch', () => fetch('/remote-info.json'));
-      await go('importScripts', () => importScripts('/assets/none.js'));
       await go('WebSocket', () => new Promise((r, x) => { const s = new WebSocket(`ws://${location.host}/remote-ws`); s.onopen = r; s.onerror = x; }));
       await go('Worker', () => new Promise((r, x) => { const w = new Worker(URL.createObjectURL(new Blob(['postMessage(1)']))); w.onmessage = r; w.onerror = x; }));
       await go('XMLHttpRequest', () => new Promise((r, x) => { const q = new XMLHttpRequest(); q.onload = r; q.onerror = x; q.open('GET', '/remote-info.json'); q.send(); }));
@@ -292,33 +296,60 @@ export async function pageRows(row, server) {
     const stalled = await read(FOR_MS, { stall: true });
     row('the same reading sees a page that is held up', stalled.fps < base * KEPT && stalled.longest > wait + 50, tell(stalled));
 
-    // The seal. The same worker with its stripping taken out, to see what the server's rule holds by itself, and then with no rule.
-    const swap = async (change) => {
-      // The app's own service worker would answer for the file before this could.
-      const p = await browser.newPage({ serviceWorkers: 'block' });
-      await p.route(/addonWorker-/, async (route) => { const res = await route.fetch(); await route.fulfill(change(res.headers(), await res.text())); });
-      await p.goto(`http://127.0.0.1:${at}/?debug&look=classic`, { waitUntil: 'load' });
-      await p.waitForFunction(() => !!window.__cgAddons, null, { timeout: 60_000 });
-      await sleep(1500);
-      await p.evaluate((s) => window.__cgAddons.on({ id: 'seal', name: 'seal', source: s }), GOOD);
-      let a = null;
-      for (const end = Date.now() + 8000; Date.now() < end; await sleep(50)) { a = await p.evaluate(() => window.__cgAddons.now().find((x) => x.id === 'seal') ?? null); if (a && a.state !== 'starting') break; }
-      const saw = await inside(p);
-      await p.close();
-      return { a, saw };
+    /*
+      The seal. The same worker with its stripping taken out, to see what the server's rule holds by
+      itself, and the same again from a server that does not send the rule, to see that each of those
+      ways out was there to be refused. Files on a disk and two real servers, and not an answer made
+      up in the browser: a worker from one of those is refused a WebSocket whatever its rule says.
+    */
+    const own = resolve('scratch/addon-seal'), bareServer = join(own, 'server', 'remote-server.js');
+    rmSync(own, { recursive: true, force: true });
+    cpSync(dirname(resolve(server)), dirname(bareServer), { recursive: true, filter: (p) => !/[\\/]\.[^\\/]+$/.test(p) });
+    const door = join(own, 'server', 'addons.js'), ruled = readFileSync(door, 'utf8'), unruled = ruled.replace("'Content-Security-Policy': ADDON_CSP", '');
+    writeFileSync(door, unruled);
+    // The built app by hard links, which are free, but for the one file that is changed.
+    let changed = 0;
+    const copy = (from, to) => {
+      mkdirSync(to, { recursive: true });
+      for (const e of readdirSync(from, { withFileTypes: true })) {
+        const a = join(from, e.name), b = join(to, e.name);
+        if (e.isDirectory()) copy(a, b);
+        else if (/^addonWorker-.*\.js$/.test(e.name)) {
+          const was = readFileSync(a, 'utf8'), whole = was.replaceAll('Reflect.deleteProperty(', 'void ('), open = whole.replace(/fetch\((["'`])data:,\1\)/, 'Promise.reject()');
+          changed += (whole !== was) + (open !== whole);
+          writeFileSync(b, open);
+        } else linkSync(a, b);
+      }
     };
-    const whole = await swap((headers, body) => ({ headers, body: body.replaceAll('Reflect.deleteProperty(', 'void (') }));
-    const tries = Object.entries(whole.saw?.tries ?? {});
-    row('with its world left whole, the browser refuses it every way out', whole.saw?.has.length > 15 && tries.length === 5 && tries.every(([, v]) => v === 'refused'), `${whole.saw?.has.length} of 22 things there; ${tries.map(([k, v]) => `${k} ${v}`).join(', ')}`);
-    const bare = await swap((headers, body) => { const h = { ...headers }; delete h['content-security-policy']; return { headers: h, body }; });
+    copy(resolve('dist'), join(own, 'dist'));
+    /** The app from one of these servers with an add-on turned on: what came of it, and what its worker finds. */
+    const sealAt = async (which, where, dist) => {
+      const s = await startServer(which, where, join(dir, String(where)), dist);
+      // The app's own service worker would keep the page from one server for the next.
+      const p = await browser.newPage({ serviceWorkers: 'block' });
+      try {
+        await p.goto(`http://127.0.0.1:${where}/?debug&look=classic`, { waitUntil: 'load' });
+        await p.waitForFunction(() => !!window.__cgAddons, null, { timeout: 60_000 });
+        await sleep(1500);
+        await p.evaluate((g) => window.__cgAddons.on({ id: 'seal', name: 'seal', source: g }), GOOD);
+        let a = null;
+        for (const end = Date.now() + 8000; Date.now() < end; await sleep(50)) { a = await p.evaluate(() => window.__cgAddons.now().find((x) => x.id === 'seal') ?? null); if (a && a.state !== 'starting') break; }
+        return { a, saw: await inside(p) };
+      } finally { await p.close(); await s.stop(); }
+    };
+    const ruledRun = await sealAt(server, PORTS[0], join(own, 'dist')), openRun = await sealAt(bareServer, PORTS[1], join(own, 'dist')), bare = await sealAt(bareServer, PORTS[1], resolve('dist'));
+    const tries = (r) => Object.entries(r.saw?.tries ?? {}), tellTries = (r) => tries(r).map(([k, v]) => `${k} ${v}`).join(', ') || said(r.a);
+    row('with its world left whole, the browser refuses it every way out', changed === 2 && ruledRun.saw?.has.length > 15 && tries(ruledRun).length === 4 && tries(ruledRun).every(([, v]) => v === 'refused'), `${ruledRun.saw?.has.length} of 22 things there; ${tellTries(ruledRun)}`);
+    row('and with no rule sent, each of those lets it through', unruled !== ruled && tries(openRun).length === 4 && tries(openRun).every(([, v]) => v === 'let through'), tellTries(openRun));
     row('sent without the rule, it will not start', bare.a?.state === 'ended' && bare.a.reason === 'unsealed', said(bare.a));
+    rmSync(own, { recursive: true, force: true });
 
     // The server goes, and their guard with it.
     await turnOn('good', GOOD);
-    await until('good', 'on');
+    const back = await until('good', 'on');
     phone.close();
     await show.stop();
     const gone = await until('good', 'ended', 10_000);
-    row('the show server gone, so are they', gone?.state === 'ended' && gone.reason === 'link', said(gone));
+    row('the show server gone, so are they', back?.state === 'on' && gone?.state === 'ended' && gone.reason === 'link', `${back?.state}, then ${said(gone)}`);
   } finally { await browser?.close(); if (running.size) for (const p of running) p.kill(); rmSync(dir, { recursive: true, force: true }); }
 }

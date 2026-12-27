@@ -241,11 +241,11 @@
       "run": "node --experimental-strip-types scripts/addons.mjs --node",
       "timeout": 6,
       "why": [
-        "PLAN 61c-1 (scripts/addons.mjs, docs/addons.md): 24 scripts that would do harm,",
+        "PLAN 61c-1 (scripts/addons.mjs, docs/addons.md): 26 scripts that would do harm,",
         "run in the sandbox by itself (each ends for its own reason, inside 20 ms a tick",
         "and 32 MB), a worker that lies to the page, and the real show server, where an",
         "add-on meets the guard a gadget meets and a show with none on is sent nothing.",
-        "Then each of 42 rules is taken out of a copy and has to fail its own line",
+        "Then each of 51 rules is taken out of a copy and has to fail its own line",
         "(scripts/addonmutants.mjs). Its own on a pull request: it starts servers, and",
         "takes about two minutes, five copies at a time. The browser's lines are Browser",
         "2's."
