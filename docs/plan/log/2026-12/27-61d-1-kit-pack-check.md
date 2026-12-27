@@ -32,5 +32,3 @@ contract now asks for a list of what was packed, and nothing that is not on it i
   `release.yml`, `test.yml` and `scripts/mcpb.mjs` are the ones to start from. The check runs the script from its own copy of the
   repository, so nothing here is at risk while it is being written. `ship` fetches the extension's packer, so it needs the network once.
   Claude reads the first packed tree.
-- The gap already filed, that `npm run quick` leaves out the checks marked `always`, cost this pull request one red run: the check named a
-  command of the packed repository, and only `npm run panel` reads for that.
