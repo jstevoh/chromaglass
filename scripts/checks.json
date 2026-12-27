@@ -9561,7 +9561,7 @@
     {
       "name": "What a performer reads while the GPU is gone",
       "shard": "browser3",
-      "run": "node scripts/gpugone.mjs --owed=count,over,retry,reload",
+      "run": "node scripts/gpugone.mjs",
       "env": {
         "PW_WEBGPU": "1"
       },
