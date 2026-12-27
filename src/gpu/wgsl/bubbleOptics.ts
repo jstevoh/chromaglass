@@ -110,6 +110,78 @@ fn dyeScatter(x: vec3f) -> vec3f {
   projector loop still evaluate the uniform steady state.
 */
 var<private> guideMet: vec3f = vec3f(-1.0);
+/*
+  Lamp light reflected into the liquid guide by another pocket's meniscus wall
+  (PLAN 38h-16p), added at the end of layerLight so bubbleLight applies guided,
+  pow(thr, 0.5 * share), layerSrc, lampC and hotSpot uniformly. Zero outside
+  the projector loop so dyeVeil and isolated bubbles stay unchanged.
+*/
+var<private> guideWalls: vec3f = vec3f(0.0);
+/*
+  The share of the lamp's light a trapped guide ray (s = 0.80, the centre of
+  the trapped band) picks up from hitting another pocket's half-round meniscus
+  wall at horizontal incidence cosine cosB in liquid of index n (PLAN 38h-16p).
+
+  Most of the light (~99.6%) does not refract directly into the neighbour's
+  air pocket: it reflects off the lower half of the neighbour's curved wall
+  (Fresnel R, total past the critical angle), turns steeply downward, crosses
+  the bottom glass (1 - R_glass) and meets the lamp cone (lampPass). Averaged
+  uniformly over the ray's arrival height z in [0, 1] and vertical direction
+  (up or down), integrated over the in-plane angle chord inside the stray glow
+  cone (rMax = NA * (LAMP_STRAY_FILL + 1)) with the exact half-round wall
+  Jacobian dz = 0.25 * sp / (n * inPlane) * du and 4 midpoint taps. Returns
+  zero when the conserved lateral sine n * sinTh * sinB misses rMax.
+*/
+fn wallGuideLight(cosB: f32, n: vec3f) -> vec3f {
+  let cb = clamp(cosB, 0.0, 1.0);
+  let s = 0.80;
+  let c = 0.60;
+  let sinTh = 2.0 * s * c;
+  let cosThAbs = abs(2.0 * c * c - 1.0);
+  let sinLat = sinTh * sqrt(max(0.0, 1.0 - cb * cb));
+  let sinLatAir = n * sinLat;
+  let rMax = ${(BUBBLE_NA * (LAMP_STRAY_FILL + 1)).toFixed(6)};
+  if (all(sinLatAir >= vec3f(rMax))) { return vec3f(0.0); }
+  let uMax = min(
+    sqrt(max(vec3f(0.0), vec3f(rMax * rMax) - sinLatAir * sinLatAir)),
+    sqrt(max(vec3f(0.0), vec3f(1.0) - sinLatAir * sinLatAir))
+  );
+  let inPlane = sqrt(max(1e-4, 1.0 - sinLat * sinLat));
+  let du = 0.25 * uMax;
+  var intU = vec3f(0.0);
+  for (var k = 0; k < 4; k++) {
+    let u = (f32(k) + 0.5) * du;
+    let sinAir = sqrt(sinLatAir * sinLatAir + u * u);
+    let siG = min(sinAir / n, vec3f(1.0));
+    let ciG = sqrt(max(vec3f(0.0), vec3f(1.0) - siG * siG));
+    let coG = sqrt(max(vec3f(0.0), vec3f(1.0) - sinAir * sinAir));
+    let rsG = (n * ciG - coG) / max(n * ciG + coG, vec3f(1e-6));
+    let rpG = (ciG - n * coG) / max(ciG + n * coG, vec3f(1e-6));
+    let Tgl = select(vec3f(0.0), vec3f(1.0) - 0.5 * (rsG * rsG + rpG * rpG), sinAir < vec3f(1.0));
+    intU += lampPass(sinAir / DROP_NA) * Tgl;
+  }
+  intU *= 2.0 * du;
+  var total = vec3f(0.0);
+  for (var ud = 0; ud < 2; ud++) {
+    let dz = select(-cosThAbs, cosThAbs, ud == 1);
+    let hx = sinTh * cb;
+    let hz = -inPlane - dz;
+    let hl = max(sqrt(hx * hx + hz * hz), 1e-6);
+    let sp = hx / hl;
+    let cp = hz / hl;
+    if (sp <= 0.0 || cp >= 0.0) { continue; }
+    let ci = sp * sinTh * cb - cp * dz;
+    if (ci <= 0.0) { continue; }
+    let si = sqrt(max(0.0, 1.0 - ci * ci));
+    let st = n * si;
+    let ct = sqrt(max(vec3f(0.0), vec3f(1.0) - st * st));
+    let rs = (n * ci - ct) / max(n * ci + ct, vec3f(1e-6));
+    let rp = (vec3f(ci) - n * ct) / max(vec3f(ci) + n * ct, vec3f(1e-6));
+    let R = select(vec3f(1.0), 0.5 * (rs * rs + rp * rp), st < vec3f(1.0));
+    total += 0.5 * R * (0.25 * sp / (n * inPlane)) * intU;
+  }
+  return ${f(LAMP_WHOLE)} * total;
+}
 fn layerLight(x: vec3f, n: vec3f, haze: f32) -> vec3f {
   let dye = max(x, vec3f(0.0));
   let ext = dye + vec3f(max(haze, 0.0));
@@ -118,7 +190,7 @@ fn layerLight(x: vec3f, n: vec3f, haze: f32) -> vec3f {
   // The beam's mean strength through the depth of the layer; its series where the depth is too small to divide by.
   let mean = select((vec3f(1.0) - exp(-ext)) / max(ext, vec3f(1e-6)), vec3f(1.0) - 0.5 * ext, ext < vec3f(1e-3));
   let met = select(guideMet, w * mean, guideMet < vec3f(0.0));
-  return ${f(LAMP_WHOLE * BUBBLE_NA * BUBBLE_NA / 4)} / (n * n) * met / (vec3f(1.0) - w * kept);
+  return ${f(LAMP_WHOLE * BUBBLE_NA * BUBBLE_NA / 4)} / (n * n) * met / (vec3f(1.0) - w * kept) + guideWalls;
 }
 /*
   The dye's own scattered light seen directly by the lens over dyed liquid

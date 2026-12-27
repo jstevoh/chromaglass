@@ -392,6 +392,52 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       if (dropCam < 0.999) {
         bubbleHaze = scB * 2.0 * rho * ${(DISH_METRES * 1000).toFixed(1)};
         guideMet = select(vec3f(-1.0), metG, traces);
+        /*
+          Neighbouring pockets' meniscus walls (PLAN 38h-16p): one ray leaves
+          past our rim straight along outB (where the mirror keeps a trapped
+          ray in its upright plane), stepping in half-gaps max(rho, cellUv)
+          for 16 steps (8 gaps, exp(-8/3) ~ 0.07 left) so the answer does not
+          change with the grid. Unfiltered textureLoad reads air0's exact
+          bubble index (never a blended skirt value), skips our own pocket,
+          solves the exact ray-circle hit against airGeo[2 * j] for distance
+          and horizontal incidence cosine cosB, and feeds wallGuideLight.
+          Drop edges are omitted because oil-in-water refracts a vertical ray
+          at most 46.5 deg (49.98 deg grazing limit), short of TIR (48.55 deg).
+        */
+        var wallsG = vec3f(0.0);
+        if (traces) {
+          let dimsW = vec2f(textureDimensions(air0));
+          let capW = i32(arrayLength(&airGeo) / (3u + AIR_GEO_NBR_VEC4S));
+          let startW = centreB + outB * rimB;
+          let stepW = max(rho, cellUv);
+          for (var wk = 1; wk <= 16; wk++) {
+            let goneW = f32(wk) * stepW;
+            let pW = startW + outB * goneW;
+            if (any(pW < vec2f(0.0)) || any(pW > vec2f(1.0))) { break; }
+            let texW = textureLoad(air0, vec2i(clamp(pW * dimsW, vec2f(0.0), dimsW - vec2f(1.0))), 0);
+            if (texW.r > 0.4) {
+              let j = airIndex(texW.a);
+              if (j >= 0 && j < capW) {
+                let dj = airGeo[2 * j];
+                if (distance(dj.xy, centreB) <= 1e-6 || dj.z <= 0.0 || dj.w <= 0.0) { continue; }
+                let vJ = dj.xy - startW;
+                let proj = dot(vJ, outB);
+                let perp2 = dot(vJ, vJ) - proj * proj;
+                let inDisc = dj.z * dj.z > perp2 && proj > 0.0;
+                let tRaw = proj - sqrt(max(0.0, dj.z * dj.z - perp2));
+                if (inDisc && tRaw <= 0.0) { break; }
+                let tHit = select(goneW, tRaw, inDisc);
+                let pHit = startW + outB * tHit;
+                let cosB = max(0.0, -dot(normalize(pHit - dj.xy), outB));
+                let distG = tHit / max(2.0 * rho, 1e-6);
+                let extW = max(-log(lightOf(max(thrUse, vec3f(1e-4)))), vec3f(0.0)) + vec3f(bubbleHaze);
+                wallsG = wallGuideLight(cosB, bubbleIndex(bubbleOil)) * min(1.0, dj.z / max(rho, 1e-6)) * exp(-(extW + vec3f(1.0 / GUIDE_GAPS)) * distG);
+              }
+              break;
+            }
+          }
+        }
+        guideWalls = wallsG;
         let iridP = clamp((U.iridescence - 0.25) / 0.75, 0.0, 1.0) * (0.4 + 0.6 * k3);
         let landedHere = landedShare();
         for (var k = 0; k < 8; k++) {
@@ -405,6 +451,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
           }
         }
         guideMet = vec3f(-1.0);
+        guideWalls = vec3f(0.0);
         cp *= 0.125;
       }
       let fm = camFilm(filmC, filmP, irid, F);
