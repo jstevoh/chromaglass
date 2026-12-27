@@ -13,7 +13,7 @@ import { ferroEffectiveNu } from '../../lib/liquidProps';
 import { WebGPUAir } from '../air';
 import { StandingFilm } from '../standing';
 import { fieldOnAxis, MAGNET_BR, SPIKE_B_REF } from '../wgsl/spikes';
-import { AIR_CAPACITY, REST_GAP, CARRY_COURANT, CARRY_CLAMP, CARRY_SUB_BYTES, FERRO_NU, FILM_GRID, GAP_METRES, LIES_B0, BZ_GRID, LIES_GRID, OIL_THICKNESS, SWIRL_DISH_MIN, SWIRL_SPIN_MIN, liftGrid, GRAIN_PERIOD, VEL, R32, RGBA32, HOLD_APART_FINE, oilBodyLn, oilNuOf, oilRhoOf, type FieldStats, thinGapViscosity, NU_REF, THIN_GAP_THICKNESS } from './constants';
+import { AIR_CAPACITY, REST_GAP, CARRY_COURANT, CARRY_CLAMP, CARRY_SUB_BYTES, FERRO_NU, FILM_GRID, GAP_METRES, LIES_B0, BZ_GRID, LIES_GRID, OIL_TENSION_SIGMA, OIL_THICKNESS, SWIRL_DISH_MIN, SWIRL_SPIN_MIN, liftGrid, GRAIN_PERIOD, VEL, R32, RGBA32, HOLD_APART_FINE, oilBodyLn, oilNuOf, oilRhoOf, type FieldStats, thinGapViscosity, NU_REF, THIN_GAP_THICKNESS } from './constants';
 import { indexPower } from '../../lib/rheology';
 import { CLAMP_BUILDS } from './behind';
 import { FluidCore } from './core';
@@ -760,6 +760,53 @@ export class FluidFields extends FluidCore {
     this.run(pass, 'carryArea', ps.write, [tex], this.arg('carry poured shear', [n, this.N, 0, 0]));
     ps.swap();
     this.pouredShearLive = true;
+  }
+
+  /** Take the mix and the reactions off the plate (moved from inputs.ts to keep it under 100 KB). */
+  clearChemistry(): void {
+    const enc = this.device.createCommandEncoder({ label: 'clear chemistry' });
+    const pass = enc.beginComputePass();
+    if (this.mix) for (const t of [this.mix.a, this.mix.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    this.clearMixBead();
+    if (this.filmDrain) for (const t of [this.filmDrain.a, this.filmDrain.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    this.filmDrainLive = false;
+    if (this.liquids0) for (const t of [this.liquids0.a, this.liquids0.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    if (this.liquids1) for (const t of [this.liquids1.a, this.liquids1.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    this.liquidsLive = false;
+    if (this.surfaceHeight) this.surfaceHeight.clear(pass);
+    if (this.species) for (const t of [this.species.a, this.species.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    if (this.pouredShear) for (const t of [this.pouredShear.a, this.pouredShear.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    this.speciesLive = false;
+    this.pouredShearLive = false;
+    this.solventLive = this.cloudFresh = false;
+    this.gardenLive = this.gardenFresh = false;
+    this.speciesClears++;
+    this.speciesPoured = null;
+    this.speciesSnap = null;
+    this.pendingPlankton.length = 0;
+    this.glowPlate?.reset();
+    // With the oil gone its colour is the water's: the share is emptied, the dye kept.
+    if (this.oilDye) for (const t of [this.oilDye.a, this.oilDye.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    this.oilPoured = 0;
+    this.soapPoured = false;
+    this.oilSigma = OIL_TENSION_SIGMA;
+    this.oilNuPoured = null;
+    this.oilRhoPoured = null;
+    if (this.carrierWet) for (const t of [this.carrierWet.a, this.carrierWet.b]) this.fill(pass, t, [1, 0, 0, 1], this.N);
+    this.carrierWetLive = false;
+    if (this.rxn) for (const t of [this.rxn.a, this.rxn.b]) this.fill(pass, t, [0, 0, 0, 0], BZ_GRID);
+    if (this.lies) for (const t of [this.lies.a, this.lies.b]) this.fill(pass, t, [0, LIES_B0, 0, 0], LIES_GRID);
+    // Gray–Scott too: it was left out, so a look's coral kept growing, and
+    // depositing, under the next look, in that look's colours.
+    if (this.chem) for (const t of [this.chem.a, this.chem.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    pass.end();
+    if (this.hsShearPoured) enc.clearBuffer(this.hsShearPoured);
+    this.submit(enc);
+    this.mixLive = false;
+    this.rxnLive = false;
+    this.liesLive = false;
+    this.chemLive = false;
+    this.reagentLive = false;
   }
 
   /**
