@@ -109,6 +109,7 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   // accent. The yellow lace is the film's own dye, not one of these: a yellow in the water
   // under a yellow film laid an olive-black blot in the lab.
   'saffron-lace':       [23, 9, 21, 7],
+  'windblown':          [9, 23, 21, 17, 19, 22, 12], // cobalt, lavender, coral, amber, jade, midnight, sienna: what its paints are mixed from (sim/paintLay.ts, PAINTS)
   'spiral-galaxy':      [18, 0, 10, 20, 17],       // ultramarine arms, a yellow middle with a little amber (all amber went red in 15 s), purple, magenta round the middle (sim/areaLays.ts)
   // Fully saturated sets only: white and graphite wash out fast under
   // subtractive mixing, and at this magnification the highlights and the
@@ -173,6 +174,8 @@ const PLAIN_SEED: Record<string, readonly [number, number, number]> = {
   'drifting-light': [0, 0, 0],
   // Spark Field (59-18): clear water, so every spark is on black.
   'spark-field': [0, 0, 0],
+  // Windblown: its paint is laid in strokes at the solver's own grid (sim/paintLay.ts), so no discs.
+  'windblown': [0, 0, 0],
   // Glow Ink (62-1): clear water; its opening is a dozen strokes of its own needle (sim/solverLay.ts layPlainPreset).
   'glow-ink': [0, 0, 0],
   // Vortex Rings (56-1b): clear water; the rings paint the only dye there is.
@@ -229,6 +232,7 @@ export const PRESET_INJECT_STYLES: Record<string, string[]> = {
   'spark-field':        ['drop'],
   'drifting-light':     ['drop'],                 // a hand's drop: nothing pours here by itself (59-18)
   'saffron-lace':       ['drop'],                 // an eyedropper's drops: each one a hole in the film, or more film
+  'windblown':          ['drop'],
   'spiral-galaxy':      ['drop'],
   'classical-vibe':     ['pour', 'drop'],
   'mushy-mushy':        ['drop', 'splatter'],
@@ -352,6 +356,7 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   // soap and alcohol are solvents that open a hole where they land (PLAN §20b); glycerine
   // is the lavender wash's body, which holds its place under the film.
   'saffron-lace':       ['glycerine', 'soap', 'oil', 'alcohol'],
+  'windblown':          ['water', 'glycerine'],    // colour in the paint: a soap or an oil would open a hole in the strokes
   'spiral-galaxy':      ['glycerine', 'water'],    // colour only: soap and alcohol open the film, oil thickens it
   // The owner's looks: Classical Vibe a thin water, nothing but dye; Mushy Mushy
   // thick, with the activator that sets its reaction going; Soapy Mess soap on water.

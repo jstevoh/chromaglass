@@ -712,6 +712,9 @@ export const LampSection = ({ c }: { c: SectionCtx }) => {
             <Slider label="Side Colour" value={settings.sideLightHue ?? 30} min={0} max={360} step={5} onChange={(v: number) => onUpdate({ sideLightHue: v })}
               settingKey="sideLightHue"
             />
+            <Slider label="Side Gel" value={settings.sideLightGel ?? 1} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ sideLightGel: v })}
+              settingKey="sideLightGel"
+            />
             <Slider label="Side Angle" value={settings.sideLightAngle ?? 160} min={0} max={360} step={5} onChange={(v: number) => onUpdate({ sideLightAngle: v })}
               settingKey="sideLightAngle"
             />

@@ -84,7 +84,7 @@ const PRESET_BUCKETS = {
   calm:   ['classic', 'jellyfish-bloom', 'velvet-underground', 'clock-glass', 'home-movie', 'lava-lamp'].filter(id => heldStandIn(id) === id),
   // Microscopic Chaos sits in both dreamy and heavy on purpose: soft cellular
   // drift on quiet bright tracks, turbulent beads when bass drives the mix.
-  dreamy: ['spiral-galaxy', 'aurora-borealis', 'fractal-dream', 'microscopic-chaos', 'soap-film'],
+  dreamy: ['spiral-galaxy', 'aurora-borealis', 'fractal-dream', 'microscopic-chaos', 'soap-film', 'windblown'],
   bright: ['cyberpunk', 'neon-coral-reef', 'stardust-collapse', 'acid-trip', 'crowd-plate'],
   heavy:  ['bass-drop', 'solar-flare', 'comet', 'microscopic-chaos', 'magnet-garden'],
 };

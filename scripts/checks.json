@@ -7591,6 +7591,19 @@
       ]
     },
     {
+      "name": "Wind moves the open paint, what is rooted holds, and the brush never muddies the plate",
+      "shard": "plate",
+      "run": "npm run windblown",
+      "timeout": 20,
+      "why": [
+        "Windblown's wind (PLAN 21q) goes by in two speeds, slow gusts and quick",
+        "flutter, and only drags on the liquid: stems rooted to the glass lean and",
+        "come back while the open paint is carried along. A brush lays fresh",
+        "strokes over the top, so the colours hold for as long as it plays.",
+        "Every other look keeps still air and no brush, as it was."
+      ]
+    },
+    {
       "name": "The glass pressed on the oil every step keeps every drop of it",
       "shard": "open",
       "run": "npm run oilkept",
