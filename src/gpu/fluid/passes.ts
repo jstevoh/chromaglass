@@ -16,7 +16,7 @@ import { DYE_FLOOR } from '../../lib/dye';
 import { WebGPUParticles } from '../particles';
 import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
 import { FluidAirDonor } from './airDonor';
-import { capSpreadFor, capPaceOf, capStiffOf, VOTE_S_LEAST } from '../wgsl/fluid/capFace';
+import { capSpreadFor, capPaceOf, capStiffOf, VOTE_S_LEAST, CAP_PACE_RATE } from '../wgsl/fluid/capFace';
 import { bottleAt } from './bottle';
 import { THREAD_PULL } from '../wgsl/fluid/capillary';
 
@@ -1403,6 +1403,9 @@ export class FluidPasses extends FluidAirDonor {
   /** Hook overridden by `FluidCover` to stamp air cells, curvature and rim jump before divergence. */
   protected wetPrepPass(_pass: GPUComputePassEncoder, _p: GpuStepParams, _disp: number): void {}
 
+  /** The slowest step rate this step's oil edge holds at, 0 with none laid (PLAN 53-16r): why, and who hears it, in lib/carryWatch.ts (`holds`). */
+  protected edgeLaid = 0;
+
   /**
    * The oil's capillary pull for the thin solve's faces (PLAN 38e-2b, on a
    * semi-implicit step since 47z-2d and 38e-2c): each cell's σκ, its blur
@@ -1411,6 +1414,7 @@ export class FluidPasses extends FluidAirDonor {
    * rim's ring and the oil; `a` is (σ, the thread's cap, σ times Film Hold for its push at the faces, 1 in a bottle).
    */
   protected capFaces(pass: GPUComputePassEncoder, p: GpuStepParams, [soft, gap, rim, oil]: GPUTexture[], a: number[]): void {
+    this.edgeLaid = this.mixLive ? CAP_PACE_RATE : 0;
     // The faces' fields, two so last step's is this step's history (capFace's step), each written by capCurve and
     // then by capFace over it once capSpread has read it; each cell's σκ, two likewise; and the spreads between.
     if (!this.capS.length) {

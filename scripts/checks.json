@@ -1727,7 +1727,12 @@
         "capped step steps the grid down at once and keeps sixty steps a second;",
         "slow or missing frames give up the rung, not the rate, where half the",
         "rate would cap the carries; a climb into a grid that would cap waits for",
-        "the press's peak to fade; and with nothing heard every move is main's."
+        "the press's peak to fade; and with nothing heard every move is main's.",
+        "And the oil's edge (PLAN 53-16r): its pull is stepped for a sixtieth, so at",
+        "thirty poured oil breaks into mist (the Air, 512²: 6.67% of the plate against",
+        "1.07% at sixty). With an edge heard, missing or slow frames give up the grid",
+        "or the rung and keep sixty, a plate found at thirty is taken back a grid down,",
+        "the last rung holds sixty, and ambient mode is left alone; each with a control."
       ]
     },
     {
