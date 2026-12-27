@@ -279,7 +279,7 @@ const SECTION_OF: Record<string, string> = {
   soapBreakdown: 'oil',
   alcoholBurst: 'oil',
   clearFilm: 'oil',
-  clearFilmDye: 'oil',
+  clearFilmDye: 'oil', clearFilmArms: 'oil', clearFilmPulse: 'oil', clearFilmStars: 'oil',
   thinGap: 'squish',
   gapThickness: 'squish',
   shearThinning: 'squish',

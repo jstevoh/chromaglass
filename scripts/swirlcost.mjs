@@ -5,7 +5,7 @@
  *
  *   npm run swirlcost                       laptop and phone, the nine looks
  *   npm run swirlcost -- --screen phone     one layout
- *   npm run swirlcost -- --looks galaxy,acid-trip
+ *   npm run swirlcost -- --looks cyberpunk,acid-trip
  *
  * Since 22h (#252) a look whose music is routed to rotation sways its dish
  * under its liquid, so Ω − ω_l is over the swirl's floor most of the time
@@ -55,7 +55,7 @@ const argOf = (name, fallback) => {
 };
 // The thin looks with music routed to rotation (src/presets.ts): nine when
 // this was written, eight since Boiling Point was retired (PLAN.md 28a).
-const THIN = ['galaxy', 'cyberpunk', 'acid-trip', 'microscopic-chaos',
+const THIN = ['cyberpunk', 'acid-trip', 'microscopic-chaos',
   'aurora-borealis', 'solar-flare', 'fractal-dream', 'stardust-collapse'];
 const LOOKS = argOf('looks', null)?.split(',') ?? THIN;
 /**
