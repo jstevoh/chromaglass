@@ -16,7 +16,8 @@ was already held out of that slope and the oil's never was.
 **The fix.** What a pixel of liquid shows is its concentration, the amount over the liquid it is in. The
 passes that pack the solver's fields for the plate now divide each amount by the liquid's share of its
 cell (`src/gpu/wgsl/airFill.ts`), and the liquid beside a bubble is read where it stands. The copied band
-is gone, and with it the shortcut that 38h-16cj had said was one. A cell that is all air stays empty.
+is gone, and with it the shortcut that 38h-16cj had said was one. Cells that are all air stay empty but
+for the two next to the liquid.
 `AIR_WALL` goes from 12 to 2.5 from half air up, for dye and oil alike: 12 was set when the solver took
 dye out of a bubble's cells every step, which it has not done since 38h-16f.
 
@@ -61,6 +62,21 @@ or the unfilled hole:
   the holes are the same, and its control leaves the hole unfilled. 21 of 21.
 - `bubbleround` line 5's control hid the fault once the slopes held the oil too (6.0 levels against the
   10 it must pass). It now leaves the hole unfilled and unheld: 12.4, and a halo of 25.4 against 8.
+
+The owner agreed to the first two on 2026-12-26.
+
+**Two checks went red and were right.** Neither was changed.
+
+- `bubbleoptics` line 9, 9 levels against 6: a line half a cell wide along the rim stood too dark. The
+  plate's cubic read undershoots two cells from a step, and the first cells inside the rim were still
+  empty. They now take the liquid's strength too: 187 pixels over 5 levels, then none.
+- `bubbletint`, off by 0.056 against 0.04: the film under a bubble was laid from six reads of the ring
+  round it, and two could land in the thin clear wedges between two dyes. The old copied band was paler
+  than the liquid that is there, which hid it. Twelve reads now, only where there is a film: 0.029, and
+  each side's lean is off by 0.001 where it was 0.011.
+- Found while in there: a ball's own column was stood up to a whole gap by the pack and again in the
+  bubble, so the dye under a small bubble drew too deep. Once now, and as on main (0.60, 0.39 and 0.19 of
+  the density beside it at 0.4, 0.6 and 0.8 mm; main 0.60, 0.40 and 0.18).
 
 ## Found
 - **38h-16cn** (S, open): a bubble blown quickly into a plate (0.3 cells of radius a step) leaves the liquid
