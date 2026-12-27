@@ -7,7 +7,7 @@
  * by the time each last landed, so a frame that comes late still sees it once
  * and a held reading is not taken twice. Nothing is done while Edge Lamps is 0.
  */
-import { stepEdge, swingTorch, type EdgeLamp, type Rim } from '../../lib/edgeLamp';
+import { dropTorches, stepEdge, swingTorch, type EdgeLamp, type Rim } from '../../lib/edgeLamp';
 import type { AudioReading } from '../../lib/audioFeatures';
 import { levels01 } from '../../lib/soundLevels';
 import type { VisualizerSettings } from '../../types';
@@ -25,7 +25,7 @@ export function makeEdgeWalk(edge: EdgeLamp) {
     const kick = audio?.features?.onsets?.kick, snare = audio?.features?.onsets?.snare;
     const kicked = !!kick && kick.at !== null && kick.at !== kickAt, snared = !!snare && snare.at !== null && snare.at !== snareAt;
     kickAt = kick?.at ?? null; snareAt = snare?.at ?? null;
-    if (!((s.edgeLamp ?? 0) > 0.001)) return;
+    if (!((s.edgeLamp ?? 0) > 0.001)) { dropTorches(edge); return; }
     const v = edge.view;
     v.cx = shot.cx; v.cy = shot.cy; v.zoom = shot.zoom; v.turn = turn; v.w = canvas.width; v.h = canvas.height;
     // Sound Drive is over the lamps as over every hand the music has: at 0 they walk by themselves and no torch is swung.

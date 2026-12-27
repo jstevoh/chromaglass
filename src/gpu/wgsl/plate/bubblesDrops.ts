@@ -704,8 +704,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
     // Full strength in clear water: the band is the oil's curve (38u-14).
     let k = clamp(U.beads * 2.0, 0.0, 1.0) * inner * (1.0 - airCover);
     if (U.edgeLamp > 0.001 && R > 0.0) {
-      let toMid = select(vec2f(0.0), normalize(drop.xy), dot(drop.xy, drop.xy) > 1e-16);
-      edgeBead = vec4f(edgeDrop(fuvSurf, toMid, r, R, dropRho, px0), k);
+      edgeBead = vec4f(edgeDrop(fuvSurf, dropIn, r, R, dropRho, px0), k);
     }
     let flat = dropFlat(R, dropRho);
     let t = dropBand(r, R, dropRho);

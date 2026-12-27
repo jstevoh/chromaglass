@@ -80,7 +80,7 @@ export const TURN_S = 0.42;
 const CATCH_S = 0.05, OUT_S = 0.12;
 /** How far off the rim a torch is held, and the least height it is held at, plate widths. */
 const TORCH_OFF = 0.012, TORCH_UP = 0.03;
-/** The smallest rim worth a torch (plate widths), the largest that counts for more, and how near the last place is the same place. */
+/** The smallest rim worth a torch (plate widths), the largest that counts for more, and how near the last place is the same place (over the zoom). */
 const LEAST_R = 0.004, MOST_R = 0.03, NEW_PLACE = 0.07;
 /** A torch goes only where the frame shows it, this far in from its edge (share of the frame). */
 const IN_FRAME = 0.06;
@@ -133,8 +133,15 @@ const ease = (now: number, to: number, dt: number, s: number): number => now + (
 const roll = (e: EdgeLamp): number => { e.dice = (e.dice * 16807) % 2147483647; return e.dice / 2147483647; };
 
 const spot = new Float64Array(2);
-/** The best rim for torch `j` among `rims`, against the best so far: a wide one more often than a small, and never where a torch last was. */
+/**
+ * The best rim for torch `j` among `rims`, against the best so far: a wide one
+ * more often than a small, where a torch last was only with nowhere else to go,
+ * and the one the other torch is on last of all. Refusing those places outright
+ * left a dish of one bubble dark from its second drum on, and a closeup, whose
+ * whole frame is a few of them wide, from its third.
+ */
 function consider(e: EdgeLamp, rims: readonly Rim[], size: number, best: number, j: number): number {
+  const near = NEW_PLACE / Math.max(1, e.view.zoom);
   for (let i = 0; i < rims.length; i++) {
     const b = rims[i], r = b.r / size, x = b.x / size, y = b.y / size;
     if (!(r > LEAST_R)) continue;
@@ -143,10 +150,10 @@ function consider(e: EdgeLamp, rims: readonly Rim[], size: number, best: number,
     let stale = false;
     for (let k = 0; k < EDGE_TORCHES; k++) {
       const dx = x - e.rim[k * 3], dy = y - e.rim[k * 3 + 1];
-      if (dx * dx + dy * dy < NEW_PLACE * NEW_PLACE) stale = true;
+      if (dx * dx + dy * dy < near * near) stale = true;
     }
-    if (stale) continue;
-    const score = Math.min(r, MOST_R) * (0.35 + roll(e));
+    // By the root of its width: by the width itself the few widest rims took nearly every drum, 7 of 24 in a verse.
+    const score = Math.sqrt(Math.min(r, MOST_R)) * (0.2 + roll(e)) * (e.on[1 - j] === b ? 1e-6 : stale ? 1e-3 : 1);
     if (score > best) { best = score; e.on[j] = b; }
   }
   return best;
@@ -166,6 +173,11 @@ export function swingTorch(e: EdgeLamp, j: number, hard: number, bubbles: readon
   e.hard[j] = 0.45 + 0.55 * Math.min(1, hard);
   e.from[j] = 2 * Math.PI * roll(e);
   return true;
+}
+
+/** Both torches put down where they are, for a dial at 0: one left half round its rim would finish the turn when the dial came back, with no drum. */
+export function dropTorches(e: EdgeLamp): void {
+  e.since.fill(-1); e.on[0] = e.on[1] = null;
 }
 
 /** One frame of the lamps: `dt` its real seconds, the sound (null with none), and the solver's cells a side, which a rim's place is in. */

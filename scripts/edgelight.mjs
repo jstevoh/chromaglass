@@ -172,10 +172,41 @@ const torches = [];
 }
 {
   // Where the lamps are and what the torches give, every half second, at three frame rates.
-  const at = (fps) => { const out = []; play(fps, (e, t, i) => { if (i % (fps / 2) === fps / 2 - 1) out.push([...e.angle]); }, { to: 45 }); return out; };
+  const at = (fps) => {
+    const out = [], arcs = [0, 1].map(() => ({ light: 0, turn: 0, a: null }));
+    play(fps, (e, t, i) => {
+      if (i % (fps / 2) === fps / 2 - 1) out.push([...e.angle]);
+      arcs.forEach((T, j) => {
+        const o = (L.EDGE_LAMPS + j) * 4; T.light += e.light[o + 1] / fps;
+        const a = e.light[o + 1] > 0 ? Math.atan2(e.at[o + 1] - e.rim[j * 3 + 1], e.at[o] - e.rim[j * 3]) : null;
+        if (a !== null && T.a !== null && e.since[j] > 1.5 / fps) { let d = a - T.a; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); T.turn += Math.abs(d) / (2 * Math.PI); }
+        T.a = a;
+      });
+    }, { to: 45 });
+    return Object.assign(out, { arcs });
+  };
   const [a, b, c] = [30, 60, 120].map(at); let most = 0;
   b.forEach((v, k) => v.forEach((x, i) => { for (const o of [a[k][i], c[k][i]]) { let d = o - x; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); most = Math.max(most, Math.abs(d)); } }));
   check('30, 60 and 120 frames a second walk alike', most < 0.05, `the lamps are at most ${(most * 57.3).toFixed(2)} degrees apart in 45 seconds`);
+  const apart = (of) => Math.max(...[0, 1].flatMap((j) => [a, c].map((x) => Math.abs(of(x.arcs[j]) / of(b.arcs[j]) - 1))));
+  const lit = apart((T) => T.light), gone = apart((T) => T.turn);
+  check('and swing their torches alike', lit < 0.08 && gone < 0.1, `the light they give is within ${(100 * lit).toFixed(1)}% and the way they go within ${(100 * gone).toFixed(1)}%`);
+}
+{
+  // The fewest rims there can be, and a closeup of a full dish, whose whole frame is a few rims wide: a drum is still seen.
+  const drums = (rims, zoom) => {
+    const e = L.edgeLamp(); e.view.zoom = zoom; let lit = 0;
+    for (let n = 0; n < 24; n++) { if (L.swingTorch(e, n % 2, 1, rims, [], SIZE)) lit++; for (let i = 0; i < 40; i++) L.stepEdge(e, 1 / 60, null, SIZE); }
+    return lit;
+  };
+  const mid = [{ x: 0.5 * SIZE, y: 0.5 * SIZE, r: 0.02 * SIZE }, { x: 0.55 * SIZE, y: 0.5 * SIZE, r: 0.015 * SIZE }];
+  const got = [['one bubble', drums(mid.slice(0, 1), 1)], ['two', drums(mid, 1)], ['a closeup at 4', drums(mid, 4)], ['no bubble', drums([], 1)]];
+  check('a dish with one rim still answers every drum, and one with none stays dark', got[0][1] === 24 && got[1][1] === 24 && got[2][1] === 24 && got[3][1] === 0, `of 24 drums: ${got.map(([k, v]) => `${k} ${v}`).join(', ')}`);
+  // The dial taken to 0 in the middle of a turn and brought back: the old drum is over.
+  const e = L.edgeLamp(), walk = L.makeEdgeWalk(e), go = (dial) => walk({ edgeLamp: dial, audioImpact: 0.6 }, null, 1 / 60, SHOT, 0, CANVAS, mid, [], SIZE);
+  go(1); L.swingTorch(e, 0, 1, mid, [], SIZE); for (let i = 0; i < 6; i++) go(1);
+  const before = e.light[13]; go(0); go(1);
+  check('a dial at 0 puts the torches down', before > 0.1 && e.light[13] === 0, `the torch gave ${before.toFixed(2)} before and ${e.light[13].toFixed(2)} when the dial came back`);
 }
 
 const done = () => { const bad = results.filter((r) => !r.ok); console.log(`\n${results.length - bad.length}/${results.length} ok`); process.exit(bad.length ? 1 : 0); };
@@ -250,6 +281,17 @@ const scene = async ({ SIZE, right, left, LAID, frames, full }) => {
   const read = (p) => ({ water: Math.max(top(p, 0.72, 0.7, 12), top(p, 0.7, 0.28, 12)), middle: top(p, oil[0], oil[1], 6),
     oil: [side(p, oil, 0, 0.7, 1.3), side(p, oil, Math.PI, 0.7, 1.3)], air: [side(p, [0.33, 0.36, 0.028], 0, 0.8, 1), side(p, [0.33, 0.36, 0.028], Math.PI, 0.8, 1)] });
   const R = read(await shot({ edgeLamp: 1 }, { ...lone, edges: right })), Lf = read(await shot({ edgeLamp: 1 }, { ...lone, edges: left }));
+  /* An oil bead, close to, on clear water: a small one, a ball, and one wide enough to lie flat, whose lens pushes nothing sideways and so cannot say which way its middle is. */
+  const bead = async (rad, edges) => {
+    const f = new lab.BeadField(SIZE); f.beads.push({ age: 5, seed: 0.5, x: 0.72 * SIZE, y: 0.7 * SIZE, r: rad * SIZE }); f.dirty = true;
+    const p = await shot({ edgeLamp: 1, beads: 0.8, beadDrops: 0 }, { ...lone, cx: 0.72, cy: 0.7, zoom: 3, edges, beadMask: f });
+    const half = (to) => { let s = 0, n = 0; for (let k = -8; k <= 8; k++) for (let q = 0.4; q <= 1; q += 0.04) {
+      const a = to + k * Math.PI / 24, w = rad * q * 1.5 * 3 * PX, o = 4 * (Math.round(PX / 2 + w * Math.cos(a)) + Math.round(PX / 2 - w * Math.sin(a)) * PX);
+      s += Math.max(p[o], p[o + 1], p[o + 2]); n++; } return s / n; };
+    return [half(0), half(Math.PI)];
+  };
+  const beads = [];
+  for (const rad of [0.008, 0.018]) beads.push([rad, await bead(rad, right), await bead(rad, left)]);
   // The dish of drops and bubbles, and one drum on it.
   for (const [x, y, r] of [[0.28, 0.42, 0.04], [0.7, 0.6, 0.05], [0.42, 0.64, 0.045], [0.62, 0.33, 0.035]]) lab.solver().addMix(x, y, r, { oil: 1 });
   lab.solver().setBubbles(new Float32Array(LAID.flatMap((b) => [...b, 1])), LAID.length, new Float32Array(LAID.length * 4)); lab.flush(); await lab.step(2, { oilTension: 0.9 });
@@ -276,7 +318,7 @@ const scene = async ({ SIZE, right, left, LAID, frames, full }) => {
   const many = []; for (let i = 0; i < 26; i++) many.push(0.2 + 0.6 * any(), 0.2 + 0.6 * any(), 0.004 + 0.02 * any() ** 2, 1);
   lab.solver().setBubbles(new Float32Array(many), 26, new Float32Array(26 * 4)); lab.flush(); await lab.step(1, { oilTension: 0.9 });
   const party = mean(await shot({ edgeLamp: 1 }, { bubbles: 26, edges: frames[0] }));
-  return { hashes, jump, R, L: Lf, means, arcs, party };
+  return { hashes, jump, beads, R, L: Lf, means, arcs, party };
 };
 const run = async (opts, full) => { const { page, close } = await openLab(opts); try { return await page.evaluate(scene, { SIZE, right: one(1.12, 0.5), left: one(-0.12, 0.5), LAID, frames: swing.frames, full }); } finally { await close(); } };
 const [out, before] = await Promise.all([run({}, true), run({ plugins: [BEFORE], tag: 'before-edgelight' }, false)]);
@@ -288,6 +330,7 @@ const n0 = (v) => v.toFixed(0), pair = (p) => `right ${n0(p[0])}, left ${n0(p[1]
 check('level water and the level middle of a drop are exactly black', [out.R, out.L].every((r) => r.water === 0 && r.middle === 0), `water ${out.R.water} and ${out.L.water}, the drop's middle ${out.R.middle} and ${out.L.middle} of 255`);
 check('oil shines on the side away from the lamp', out.R.oil[1] > 40 && out.R.oil[1] > 8 * out.R.oil[0] && out.L.oil[0] > 40 && out.L.oil[0] > 8 * out.L.oil[1], `of 255, lamp at the right: ${pair(out.R.oil)}; at the left: ${pair(out.L.oil)}`);
 check('and air on the side facing it', out.R.air[0] > 40 && out.R.air[0] > 4 * out.R.air[1] && out.L.air[1] > 40 && out.L.air[1] > 4 * out.L.air[0], `of 255, lamp at the right: ${pair(out.R.air)}; at the left: ${pair(out.L.air)}`);
+check('a small oil bead and a flat one shine on the side away from it, as a drop does', out.beads.every(([, r, l]) => r[1] > 15 && r[1] > 2 * r[0] && l[0] > 15 && l[0] > 2 * l[1]), out.beads.map(([rad, r, l]) => `${rad} across the dish: lamp at the right ${pair(r)}, at the left ${pair(l)}`).join('; '));
 check('a dish of drops and bubbles is nearly black', out.party > 0.03 && out.party < 0.10, `mean ${(100 * out.party).toFixed(1)}% of white with nine drops and twenty-six bubbles, ${(100 * out.means[0]).toFixed(1)}% with five and six`);
 {
   let most = 0; for (let i = 1; i < out.means.length; i++) most = Math.max(most, Math.abs(out.means[i] - out.means[i - 1]));
