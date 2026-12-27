@@ -2,8 +2,8 @@
 /**
  * What WebKit's GPU process keeps of every picture it draws, live and in a film.
  *
- *   npm run gpugrow -- [--arms live,film] [--seconds 60] [--size 2560x1440] [--fps 60]
- *                      [--look classic] [--out <dir>] [--no-build]
+ *   npm run gpugrow -- [--arms live,film] [--seconds 240] [--size 2560x1440] [--fps 60]
+ *                      [--look classic] [--out <dir>] [--slope] [--no-build]
  *
  * What was reported (2026-12-27): two four-minute Song films at 2560x1440 ended with "the GPU was
  * lost during the render" after 220 and 266 seconds. Both crash reports say WebKit's GPU process ran
@@ -14,8 +14,9 @@
  * So this opens the debug build of the native app on one look with the page's plate, does one thing
  * for a minute or more (plays, or makes a Song film), and reads that app's GPU process with `footprint`
  * and `vmmap` every five seconds. The answer is a slope: MB kept per thousand pictures. A minute is
- * enough to see a slope; `--seconds 240` is what passes or fails (`roomVerdict`), because the tables
- * double and stand still for thousands of pictures between.
+ * enough to see a slope (`--seconds 60 --slope`, which says so and judges nothing); four are what
+ * passes or fails (`roomVerdict`), because the tables double and stand still for thousands of
+ * pictures between.
  *
  * Two figures, because they are not the same thing. Memory in use is what the process holds. Room is
  * the stretch of addresses its heap has spread over, freed pieces included, and that is what ran out:
@@ -97,13 +98,18 @@ export function slope(points) {
  * then jump, and a short run can sit wholly between two jumps.
  */
 export const ROOM_BAR = 5, JUDGED_FEWEST = 3000;
-export function roomVerdict(readings) {
+export function roomVerdict(readings, ticks = []) {
+  // A process that died is replaced and the page's count starts again: the readings then stop short, or belong to two of them.
+  if (ticks.some((t, i) => i && t.n < ticks[i - 1].n)) return { judged: false, why: 'the count of pictures went back, so the GPU was lost on the way' };
+  if (ticks.length && readings.length && ticks.at(-1).t - readings.at(-1).t > 20_000) return { judged: false, why: `the process stopped answering ${Math.round((ticks.at(-1).t - readings.at(-1).t) / 1000)} s before the end` };
   const known = readings.filter((r) => Number.isFinite(r.room) && Number.isFinite(r.pictures));
   if (known.length < 3) return { judged: false, why: 'too few readings' };
   const from = known[0].pictures + (known.at(-1).pictures - known[0].pictures) / 3;
   const late = known.filter((r) => r.pictures >= from), pictures = late.at(-1).pictures - late[0].pictures;
-  if (late.length < 3 || pictures < JUDGED_FEWEST) return { judged: false, why: `${Math.round(pictures)} pictures after the first third, ${JUDGED_FEWEST} are needed` };
-  const per = ((late.at(-1).room - late[0].room) / pictures) * 1000;
+  if (late.length < 6 || pictures < JUDGED_FEWEST) return { judged: false, why: `${Math.round(pictures)} pictures after the first third, ${JUDGED_FEWEST} are needed` };
+  // The middle of three at each end, so that one odd reading neither hides a slope nor makes one.
+  const middle = (rs, key) => rs.map((r) => r[key]).sort((a, b) => a - b)[1], head = late.slice(0, 3), tail = late.slice(-3);
+  const per = ((middle(tail, 'room') - middle(head, 'room')) / (middle(tail, 'pictures') - middle(head, 'pictures'))) * 1000;
   return { judged: true, per, pictures, ok: per <= ROOM_BAR };
 }
 
@@ -212,7 +218,7 @@ async function one(arm, o) {
   // The helper read from outside has to be the one the app says is drawing.
   if (arm === 'metal' && page.helper?.pid !== pid) return { arm, error: `the process read was ${pid}, and the app's helper is ${page.helper?.pid}`, readings };
   const { ticks, ...rest } = page;
-  return { arm, ...rest, pictures: ticks.at(-1).n - ticks[0].n, inUse: per('inUse'), heap: per('heap'), room: per('room'), readings: placed, all: readings };
+  return { arm, ...rest, ticks, pictures: ticks.at(-1).n - ticks[0].n, inUse: per('inUse'), heap: per('heap'), room: per('room'), readings: placed, all: readings };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -220,7 +226,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const opt = (name, d) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : d; };
   if (process.platform !== 'darwin') { console.log('gpugrow: the native app is a Mac app; run this on the MacBook Pro'); process.exit(1); }
   const [width, height] = opt('size', '2560x1440').split('x').map(Number);
-  const o = { seconds: Number(opt('seconds', 60)), fps: Number(opt('fps', 60)), width, height, look: opt('look', 'classic'), out: resolve(opt('out', join(root, 'scratch', 'gpugrow'))) };
+  const o = { seconds: Number(opt('seconds', 240)), slope: args.includes('--slope'), fps: Number(opt('fps', 60)), width, height, look: opt('look', 'classic'), out: resolve(opt('out', join(root, 'scratch', 'gpugrow'))) };
   const arms = opt('arms', 'live,film').split(',');
   for (const a of arms) if (!ARMS.includes(a)) throw new Error(`gpugrow: no arm called ${a} (${ARMS.join(', ')})`);
   if (arms.includes('metal') && !process.env.CG_DAWN_NODE) throw new Error('gpugrow: the metal arm needs CG_DAWN_NODE, the dawn.node that bash mac/dawn/build.sh prints');
@@ -249,8 +255,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       // A film that stopped says so in its phase, with the process's own readings intact: it is a failure, not a short run.
       if (arm.startsWith('film') && r.phase !== 'done') { failed++; console.log(` FAIL ${arm}: the film stopped after ${r.pictures} pictures: ${r.message}`); }
       // The `keep` arms are the control: they have to grow, or the reading cannot see what it is for.
-      const v2 = roomVerdict(r.readings), control = arm.endsWith('-keep');
-      if (!v2.judged) console.log(`    room not judged: ${v2.why}`);
+      const v2 = roomVerdict(r.readings, r.ticks), control = arm.endsWith('-keep');
+      if (!v2.judged) { if (!o.slope) failed++; console.log(` ${o.slope ? '    ' : 'FAIL'} ${arm}: room not judged: ${v2.why}`); }
       else {
         const ok = control ? !v2.ok : v2.ok;
         if (!ok) failed++;

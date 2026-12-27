@@ -32,6 +32,9 @@ const PICTURES = 14_400; // four minutes at 60 a second, the films that died
 const out = await build({ entryPoints: ['src/gpu/viewRenew.ts'], bundle: true, write: false, format: 'esm', platform: 'node' });
 const code = `data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`;
 
+// Written here and not read from the module, or a limit raised by mistake would raise the bar with it.
+const LIST_MOST = 512;
+
 let failed = 0;
 const check = (name, ok, detail) => { if (!ok) failed++; console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}: ${detail}`); };
 
@@ -93,7 +96,7 @@ if (plate || process.argv.includes('--lab')) {
 let copy = 0;
 /** A run of its own: fresh GPU classes, and a fresh copy of the module over them. */
 async function run(renew) {
-  let encoders = 0, longest = 0, most = 0;
+  let encoders = 0, longest = 0;
   const seen = (view, encoder) => { view.list.add(encoder.id); longest = Math.max(longest, view.list.size); };
   class View { constructor(texture, desc) { this.texture = texture; this.desc = desc; this.list = new Set(); } }
   globalThis.GPUTexture = class { constructor(name) { this.name = name; } createView(desc) { return new View(this, desc); } };
@@ -117,12 +120,14 @@ async function run(renew) {
   const device = new GPUDevice(), buffer = { buffer: 'args' }, layout = { layout: 'one' };
   const a = new GPUTexture('a'), b = new GPUTexture('b'), target = new GPUTexture('target');
   const whole = { dimension: '2d-array' };
-  const va = a.createView(), vb = b.createView(whole), vt = target.createView();
+  // The lens's passes draw into one mip or layer at a time, so a target keeps its description too.
+  const mip = { baseMipLevel: 1, mipLevelCount: 1 }, side = new GPUTexture('side');
+  const va = a.createView(), vb = b.createView(whole), vt = target.createView(mip), vs = side.createView(mip);
   // Two groups share a view, as the group cache's do, and the pair is turned round every picture.
   const one = device.createBindGroup({ label: 'one', layout, entries: [{ binding: 0, resource: buffer }, { binding: 1, resource: va }, { binding: 2, resource: vb }] });
   const two = device.createBindGroup({ label: 'two', layout, entries: [{ binding: 0, resource: va }] });
   const plain = device.createBindGroup({ label: 'buffers', layout, entries: [{ binding: 0, resource: buffer }] });
-  const kept = { colorAttachments: [{ view: vt, loadOp: 'load', storeOp: 'store' }, null] };
+  const kept = { colorAttachments: [{ view: vt, loadOp: 'load', storeOp: 'store' }, null, { view: vs, loadOp: 'clear', storeOp: 'store' }] };
   const wrong = new Set();
   const same = (group, names) => group.desc.layout === layout && group.desc.entries.map((e) => e.resource instanceof View ? e.resource.texture.name + (e.resource.desc?.dimension ?? '') : e.resource.buffer).join() === names;
   const offsets = new Uint32Array([256, 512]);
@@ -136,37 +141,39 @@ async function run(renew) {
     if (!same(p.group, 'args,a,b2d-array') || !same(q.group, 'a') || r.group !== plain || !same(s.group, 'a') || t.group !== null) wrong.add('a texture');
     if (c.bound.map((x) => x.index).join() !== '0,1,2,3,1' || p.offsets.length || q.offsets[0]?.[0] !== 256 || q.offsets.length !== 1 || s.offsets[0] !== offsets || s.offsets[1] !== 1 || s.offsets[2] !== 1) wrong.add('an offset');
     const r2 = enc.beginRenderPass(kept);
-    if (enc.drew[0].view.texture !== target || enc.drew[1] !== null || enc.drew[0].loadOp !== 'load') wrong.add('a target');
-    if (kept.colorAttachments[0].view !== vt) wrong.add('the caller\'s description');
+    const [d, none, e] = enc.drew;
+    if (d.view.texture !== target || none !== null || e.view.texture !== side || d.loadOp !== 'load' || e.loadOp !== 'clear') wrong.add('a target');
+    if (d.view.desc !== mip || e.view.desc !== mip) wrong.add('a target\'s mip');
+    if (kept.colorAttachments[0].view !== vt || kept.colorAttachments[2].view !== vs) wrong.add('the caller\'s description');
     r2.setBindGroup(0, one);
     if (!same(r2.bound[0].group, 'args,a,b2d-array')) wrong.add('a texture in a render pass');
     const now = m.viewTally().renewed;
     if (now > before) frames.push(now - before);
     before = now;
   }
-  most = m.viewTally().most;
-  return { longest, most, wrong: [...wrong], renewed: m.viewTally().renewed, busiest: Math.max(0, ...frames), limit: m.RENEW_AFTER + m.RENEW_SPREAD, m };
+  return { longest, wrong: [...wrong], renewed: m.viewTally().renewed, busiest: Math.max(0, ...frames), m, longestFrom: () => { longest = 0; return () => longest; } };
 }
 
 const keep = await run(false), renewed = await run(true);
 console.log(`  ${PICTURES} pictures, a view's longest list: kept ${keep.longest}, renewed ${renewed.longest} (${renewed.renewed} renewals, ${renewed.busiest} at most in one picture)`);
 check('control: with views kept for good, a list grows by one number a picture', keep.longest === PICTURES && keep.renewed === 0, `${keep.longest} after ${PICTURES}`);
-check('no view\'s list passes the limit', renewed.longest <= renewed.limit * 2, `longest ${renewed.longest}; ${renewed.limit} for one group, and the first views are shared by two`);
-check('every pass was given the textures, offsets and targets the caller named', !renewed.wrong.length && !keep.wrong.length, [...renewed.wrong, ...keep.wrong].join(', ') || `${PICTURES * 6} bindings and ${PICTURES} targets read`);
+check('no view\'s list passes the limit', renewed.longest <= LIST_MOST, `longest ${renewed.longest}, ${LIST_MOST} allowed`);
+check('every pass was given the textures, offsets and targets the caller named', !renewed.wrong.length && !keep.wrong.length, [...renewed.wrong, ...keep.wrong].join(', ') || `${PICTURES * 6} bindings and ${PICTURES} pairs of targets read`);
 
-// Many groups made at one moment, as a new size makes them, must not all come due on one picture.
+// Many groups made at one moment, as a new size makes them, must not all come due on one picture, and
+// every one of them has to be renewed: one left out would grow by itself for as long as it is drawn with.
 {
-  const { RENEW_AFTER, RENEW_SPREAD } = renewed.m;
-  const device = new GPUDevice(), t = new GPUTexture('t');
+  const device = new GPUDevice(), t = new GPUTexture('t'), longest = renewed.longestFrom();
   const many = Array.from({ length: 512 }, () => device.createBindGroup({ layout: {}, entries: [{ binding: 0, resource: t.createView() }] }));
   let before = renewed.m.viewTally().renewed, worst = 0;
-  for (let k = 0; k < RENEW_AFTER + RENEW_SPREAD; k++) {
+  for (let k = 0; k < 1100; k++) {
     const pass = new GPUComputePassEncoder(new GPUCommandEncoder());
     for (const g of many) pass.setBindGroup(0, g);
     const now = renewed.m.viewTally().renewed;
     worst = Math.max(worst, now - before); before = now;
   }
   check('512 groups made at once are renewed over many pictures', worst > 0 && worst <= 8, `${worst} at most in one picture`);
+  check('and not one of the 512 is left out', longest() <= LIST_MOST, `longest list ${longest()} after 1100 pictures`);
 }
 
 // Which browsers: the ones built on WebKit, and no other.
@@ -181,4 +188,26 @@ const agents = [
 ];
 const misread = agents.filter(([, ua, want]) => on(ua) !== want).map(([n]) => n);
 check('it is on in WebKit and off elsewhere', !misread.length, misread.join(', ') || agents.map(([n, , w]) => `${n} ${w ? 'on' : 'off'}`).join(', '));
+
+// And the app turns it on: the page's own way to the GPU, asked for in each browser and refused an adapter.
+{
+  const wired = await build({ stdin: { contents: `export { requestGpu } from './src/gpu/device.ts'; export { viewTally } from './src/gpu/viewRenew.ts';`, resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node' });
+  const page = `data:text/javascript;base64,${Buffer.from(wired.outputFiles[0].text).toString('base64')}`;
+  const renewals = async (userAgent) => {
+    globalThis.GPUTexture = class { createView(desc) { return { desc }; } };
+    globalThis.GPUDevice = class { createBindGroup(desc) { return { desc }; } };
+    globalThis.GPUComputePassEncoder = class { setBindGroup() {} };
+    globalThis.GPURenderPassEncoder = class { setBindGroup() {} };
+    globalThis.GPUCommandEncoder = class { beginRenderPass() {} };
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent, gpu: { requestAdapter: async () => null } } });
+    const m = await import(`${page}#${++copy}`);
+    await m.requestGpu();
+    const group = new GPUDevice().createBindGroup({ layout: {}, entries: [{ binding: 0, resource: new GPUTexture().createView() }] });
+    for (let k = 0; k < 600; k++) new GPUComputePassEncoder().setBindGroup(0, group);
+    return m.viewTally().renewed;
+  };
+  const got = [];
+  for (const [name, ua, want] of agents) got.push({ name, want, n: await renewals(ua) });
+  check('asking for the GPU turns it on in WebKit and nowhere else', got.every((g) => (g.n > 0) === g.want), got.map((g) => `${g.name} ${g.n}`).join(', '));
+}
 done();

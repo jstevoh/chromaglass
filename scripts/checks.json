@@ -4133,7 +4133,8 @@
       "why": [
         "The other half of gpu/viewRenew.ts, on a real WebGPU: the solver stepped in two",
         "pages, one of them making its bind groups and views again after one or two uses.",
-        "The drawn picture's half (`--plate`) needs a Mac: SwiftShader dies on the whole chain."
+        "No render target is drawn into here: the picture's half (`--plate`) needs a Mac,",
+        "because SwiftShader dies on the whole chain."
       ]
     },
     {
