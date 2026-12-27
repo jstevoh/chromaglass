@@ -459,7 +459,12 @@ export function waveBytes(pcm: Float32Array, end: number, fftSize: number, out: 
   and the swell, gated at 0.15, never once poured on any look since it was
   written. `npm run musicforce` holds the scale.
 */
-export function levels01(a: { bass: number; mid: number; treble: number; energy: number }): { bass: number; mid: number; treble: number; energy: number } {
+export function levels01(
+  a: { bass: number; mid: number; treble: number; energy: number },
+  /** Filled in and handed back, for a caller that asks every frame. */
+  out: { bass: number; mid: number; treble: number; energy: number } = { bass: 0, mid: 0, treble: 0, energy: 0 },
+): { bass: number; mid: number; treble: number; energy: number } {
   const clip = (x: number) => (Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0);
-  return { bass: clip(a.bass / 70), mid: clip(a.mid / 70), treble: clip(a.treble / 70), energy: clip(a.energy) };
+  out.bass = clip(a.bass / 70); out.mid = clip(a.mid / 70); out.treble = clip(a.treble / 70); out.energy = clip(a.energy);
+  return out;
 }

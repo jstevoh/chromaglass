@@ -4514,6 +4514,21 @@
       ]
     },
     {
+      "name": "The fire follows the song and never flashes",
+      "shard": "lab37",
+      "run": "npm run firelight",
+      "minutes": 4,
+      "timeout": 12,
+      "why": [
+        "PLAN 62-2 (lib/fireLamp.ts, gpu/wgsl/plateFireLight.ts), the Embers look: a made song",
+        "played to the fire. It rises into the chorus in about two seconds and sinks in five, as",
+        "far for a quiet record; no thirtieth of a second moves the picture by 2% of white, next",
+        "to nothing moves near ten a second, and a drum wakes one ember. Its colour is Planck's.",
+        "Then the real shaders: both dials at 0 is the plate to the byte without a line of it,",
+        "a clear dish is lit as the law says, and a pour or oil is a window in the black water."
+      ]
+    },
+    {
       "name": "Dyes glow under the black light as measured dyes do",
       "shard": "lab37",
       "run": "npm run uvlamp",

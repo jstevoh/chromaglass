@@ -1100,6 +1100,22 @@
   "learnable": true,
   "help": "A press pushes the liquid out in radial fingers, the way a thin liquid does when it is squeezed (Saffman-Taylor)."
  },
+ "fireFlicker": {
+  "label": "Flicker",
+  "min": 0,
+  "max": 2,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "How much the fire flickers by itself: 0 a steady glow, 1 like a real fire, 2 like one in a draught."
+ },
+ "fireLamp": {
+  "label": "Firelight",
+  "min": 0,
+  "max": 2,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Swaps the white lamp for a fire under the dish: three flames that rise and sink with the song over seconds, and flicker a little."
+ },
  "foamBorder": {
   "label": "Foam Border",
   "min": 0,
@@ -1401,6 +1417,14 @@
   "section": "show",
   "learnable": true,
   "help": "Minutes per step of a slow walk through the look's dyes. At zero the hues are not walked."
+ },
+ "inkWater": {
+  "label": "Black Water",
+  "min": 0,
+  "max": 2,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Black ink in the water, so light only comes through where oil, air or colour has pushed it aside. Good with Firelight."
  },
  "inputDelay": {
   "label": "Input Delay (ms)",
