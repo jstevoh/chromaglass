@@ -71,6 +71,18 @@ import type { SceneMapping, VisualizerSettings } from './types';
   snare draws a glint round all of them at once and the hats shiver it, and
   light moves no oil.
 
+  **The dish, flatter again.** A hand that keeps the drops moving past each
+  other also has them meet, and over three minutes the ones that met in the
+  deep middle joined: on the dish at 0.2 the rolled glass left 67 to 80 of 133
+  where the straight press had left 101, and by the third minute in the app one
+  muddy slab stood in the middle of the picture. A gentler roll was no way out
+  (0.4 left 78 to 89 and gave most of the movement away), and nor was a
+  stiffer film between the drops (74 and 77). What gathers them is still the
+  dish, so it is nearly flat now, about 2.1 mm in the middle and 1.9 at the
+  rim: 102 to 104 drops from three starts, the widest at most 14% of the dish,
+  and a little more movement than at 0.2 (`npm run crowdlife`, `npm run
+  classichand`). Not dead flat: that opened a bare patch under the old press.
+
   Two other snares were filmed. A drop of alcohol on each one gave the most
   motion of any (1.7 %/s, 2.0 s) and left 9 drops of 140: it takes the tension
   that holds a drop together, and between two glasses there is no open surface
@@ -84,7 +96,7 @@ import type { SceneMapping, VisualizerSettings } from './types';
   they keep the dish they had.
 */
 export const CROWD_LOOK = 'classic';
-export const CROWD_DISH: Partial<VisualizerSettings> = { plateCurve: 0.2, centerGravity: 0 };
+export const CROWD_DISH: Partial<VisualizerSettings> = { plateCurve: 0.05, centerGravity: 0 };
 
 /** The snare's paddle: the hand that drives one drop into another. */
 export const paddlesCrowd = (m: { setting: string }): boolean => m.setting === 'areaStir';
