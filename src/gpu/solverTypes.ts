@@ -507,9 +507,10 @@ export interface PlateSolver {
    * A frame of the video pour, its dye and its motion worked out on the GPU
    * and added to the CPU's deltas at the next flush (PLAN 14ab-2). Optional:
    * without it the app pours the frame through the CPU's arrays
-   * (lib/videoFlow.ts). False when it poured nothing.
+   * (lib/videoFlow.ts). False when it poured nothing. `angle` is the dish's
+   * turn in radians so the film and its flow land level on screen (37x-12e-j).
    */
-  pourVideo?(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean, dt?: number): boolean;
+  pourVideo?(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean, dt?: number, angle?: number): boolean;
   /**
    * A title poured as ink (PLAN 37x-10, lib/inkTitle.ts): `mask` n × n of
    * coverage 0..1, row 0 at the plate's bottom, sampled onto the solver's own
