@@ -1670,7 +1670,7 @@ export class FluidSimulation {
       }
 
       default:
-        layPlainPreset(presetId, S, this.rng.float, col, this.gpu, this.seeds.plain(), (x, y, r, a, cr, cg, cb) => this.splatBlob(x, y, r, a, cr, cg, cb), (x, y, a, c) => this.addDensity(x, y, a, c.r, c.g, c.b));
+        layPlainPreset(presetId, S, this.rng.float, col, this.gpu, this.seeds.plain(), this.splatBlob.bind(this), (x, y, a, c) => this.addDensity(x, y, a, c.r, c.g, c.b), this.opening);
         break;
     }
 

@@ -30,6 +30,7 @@ import { dyeAbsorbances } from '../lib/dye';
 import { OPEN_RIM } from '../lib/turntable';
 import { plateLook } from '../presetPlate';
 import { layNightThreads } from './nightLay';
+import type { Opening } from './openingPicture';
 
 type MixSplat = { x: number; y: number; r: number; oil: number };
 type SolverSeed = { n: number; dye: Float32Array; oil: Float32Array; mix: MixSplat[] };
@@ -571,8 +572,9 @@ export function layPlainPreset(
   gpu: PlateSolver | null, plain: boolean,
   splat: (x: number, y: number, r: number, a: number, cr: number, cg: number, cb: number) => void,
   dye: (x: number, y: number, amount: number, c: { r: number; g: number; b: number }) => void,
+  opening: Opening | null = null,
 ): void {
-  if (presetId === 'glow-ink') { layNightThreads(S, rand, col, dye); return; }
+  if (presetId === 'glow-ink') { layNightThreads(S, rand, col, dye, opening); return; }
   const [n, rad, amt] = plainSeed(presetId);
   for (let i = 0; i < n; i++) {
     const c = col(i);

@@ -109,8 +109,8 @@ const needle = (feature: 'kickHit' | 'snareHit', depth: number, size: number, bo
  * turns it, so a drum moves the threads that are already there as well as
  * drawing its own. The last is the hand at rest, a needle carried slowly round
  * the dish by an LFO with no sound in it, so the dish is never empty before
- * the first song or between two; Sound Drive has nothing of it to turn down,
- * and it is none of the music's hands.
+ * the first song or between two. Sound Drive is over it as over every hand:
+ * at 0 the plate is left alone, and at this look's 0.6 it draws at 0.3.
  */
 export function finishNightLooks(looks: Preset[]): void {
   const p = looks.find(q => q.id === GLOW_INK.id);
@@ -121,6 +121,6 @@ export function finishNightLooks(looks: Preset[]): void {
     needle('snareHit', 0.4, 0.5, 2),
     { source: 'hits', feature: 'kickHit', setting: 'surfactantFlow', depth: 0.25 },
     { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.25 },
-    { source: 'shape', feature: 'lfo1', setting: 'areaNeedle', depth: 0.3, size: 0.75 },
+    { source: 'shape', feature: 'lfo1', setting: 'areaNeedle', depth: 0.5, size: 0.75, masters: ['audioImpact'], role: 'needle' },
   ];
 }

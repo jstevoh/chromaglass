@@ -3128,6 +3128,22 @@
   "learnable": true,
   "help": "Lays the layers over each other as two projectors on one screen, so their light adds."
  },
+ "uvFade": {
+  "label": "Dye Fade",
+  "min": 0,
+  "max": 1,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "How fast the glowing dyes bleach under the black light: 0 never, a quarter in about eight seconds, 1 in half a second."
+ },
+ "uvLamp": {
+  "label": "UV Lamp",
+  "min": 0,
+  "max": 3,
+  "section": "darkfield",
+  "learnable": true,
+  "help": "Swaps the white lamp for a black light: clear water goes black and the dyes glow, yellow as green, pink as orange, blue as blue."
+ },
  "vibrationFrequency": {
   "label": "Vibration",
   "min": 0,
