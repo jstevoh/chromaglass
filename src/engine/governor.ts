@@ -44,6 +44,8 @@ interface StoredMemoEntry {
   leftAt: Record<number, number>;
   /** The rung the plate last held (`StepMemo.held`): the one the next launch opens on. Absent in entries written before it. */
   held?: { grid: number; dpr: number };
+  /** The step rate (steps a second) `stepAt` was measured in (`StepMemo.rate`). Absent in entries written before it, read as sixty's (53-2b-4). */
+  rate?: number;
   at: number;
 }
 
@@ -88,7 +90,9 @@ function readMemoStore(): StoredStepMemos {
 function readStepMemo(gpu: string, look: string): StepMemo | null {
   const entry = readMemoStore().entries[memoKey(gpu, look)];
   if (!entry) return null;
-  return entry.held ? { stepAt: entry.stepAt, leftAt: entry.leftAt, held: entry.held } : { stepAt: entry.stepAt, leftAt: entry.leftAt };
+  const memo: StepMemo = entry.held ? { stepAt: entry.stepAt, leftAt: entry.leftAt, held: entry.held } : { stepAt: entry.stepAt, leftAt: entry.leftAt };
+  if (typeof entry.rate === 'number' && Number.isFinite(entry.rate) && entry.rate > 0) memo.rate = entry.rate;
+  return memo;
 }
 
 function saveStepMemo(gpu: string, look: string, memo: StepMemo): void {
@@ -97,6 +101,7 @@ function saveStepMemo(gpu: string, look: string, memo: StepMemo): void {
     const store = readMemoStore();
     const entry: StoredMemoEntry = { stepAt: memo.stepAt, leftAt: memo.leftAt, at: Date.now() };
     if (memo.held) entry.held = memo.held;
+    if (typeof memo.rate === 'number' && Number.isFinite(memo.rate) && memo.rate > 0) entry.rate = memo.rate;
     store.entries[memoKey(gpu, look)] = entry;
     const keys = Object.keys(store.entries);
     if (keys.length > MAX_MEMO_ENTRIES) {

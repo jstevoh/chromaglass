@@ -82,6 +82,9 @@ export const rungKey = (r: QualityRung): string => `${r.grid}@${r.dpr}`;
  */
 export const HELD_AFTER_S = 30;
 
+/** Step rate (steps a second) assumed for a persisted `StepMemo` saved before `rate` was kept (PLAN 53-2b-4). */
+export const DEFAULT_MEMO_RATE = 60;
+
 /** Per-grid GPU step measurements kept across sessions for one GPU, look and solver build (PLAN 47p-7c-2s). */
 export interface StepMemo {
   /** Grid size → measured solver step time (ms). */
@@ -94,6 +97,11 @@ export interface StepMemo {
    * rung has been held that long; dropped with the steps when they drift.
    */
   held?: { grid: number; dpr: number };
+  /**
+   * The step rate (steps a second) `stepAt` was measured in (PLAN 53-2b-4).
+   * Absent in memos saved before it, which are read as sixty's (`DEFAULT_MEMO_RATE`).
+   */
+  rate?: number;
 }
 
 /** Timed rung failures remembered per ladder across `carry` rebuilds when a wall comes and goes (14c-governor). */
@@ -222,6 +230,8 @@ export class GovernorMemo {
   driftSince: number | null = null;
   /** How far over the budget each grid was when a climb to it was undone (`SUSPECT_OVER`). */
   readonly leftAt = new Map<number, number>();
+  /** The step rate (steps a second) `stepAt` is currently expressed in, or 0 before any cost is settled or loaded (PLAN 53-2b-4). */
+  rate = 0;
   /** The rung held `HELD_AFTER_S` with no move, kept for the next launch (`StepMemo.held`, PLAN 47p-7c-2s). */
   held: { grid: number; dpr: number } | null = null;
   /** This governor opened on a held rung (`openOnHeld`) and has not moved since: the opening is still the memo's, not a verdict of its own. */
@@ -237,6 +247,7 @@ export class GovernorMemo {
     for (const [grid, ms] of from.stepAt) this.stepAt.set(grid, ms);
     for (const [grid, ratio] of from.leftAt) this.leftAt.set(grid, ratio);
     this.held = from.held;
+    this.rate = from.rate;
     this.handover = from.handover;
   }
 
@@ -256,7 +267,9 @@ export class GovernorMemo {
     const leftAt: Record<number, number> = {};
     for (const [g, ms] of this.stepAt) if (Number.isFinite(ms) && ms > 0) stepAt[g] = ms;
     for (const [g, ratio] of this.leftAt) if (Number.isFinite(ratio) && ratio > 0) leftAt[g] = ratio;
-    return this.held ? { stepAt, leftAt, held: { ...this.held } } : { stepAt, leftAt };
+    const out: StepMemo = this.held ? { stepAt, leftAt, held: { ...this.held } } : { stepAt, leftAt };
+    if (this.rate > 0 && Number.isFinite(this.rate)) out.rate = this.rate;
+    return out;
   }
 
   /** Replace per-grid measurements from a persisted memo for this GPU, look and solver build (PLAN 47p-7c-2s). */
@@ -267,6 +280,7 @@ export class GovernorMemo {
     this.pixelsLeftAt.clear();
     this.driftSince = null;
     this.held = null;
+    this.rate = 0;
     if (!memo) return;
     for (const [k, v] of Object.entries(memo.stepAt ?? {})) {
       const g = Number(k);
@@ -279,6 +293,11 @@ export class GovernorMemo {
     const h = memo.held;
     if (h && typeof h.grid === 'number' && typeof h.dpr === 'number' && h.grid > 0 && h.dpr > 0 && Number.isFinite(h.grid) && Number.isFinite(h.dpr)) {
       this.held = { grid: h.grid, dpr: h.dpr };
+    }
+    // Entries saved before `rate` existed hold sixty's costs, so an absent or invalid rate reads as sixty's (PLAN 53-2b-4).
+    if (this.stepAt.size > 0) {
+      const r = memo.rate;
+      this.rate = typeof r === 'number' && Number.isFinite(r) && r > 0 ? r : DEFAULT_MEMO_RATE;
     }
   }
 
@@ -383,14 +402,24 @@ export class GovernorMemo {
     emaStep: number,
     emaDraw: number,
     leaving = false,
+    stepRate = 0,
   ): boolean {
     // `costRung` is the rung the step was last measured on: the one being left, in `moved`, its index already changed.
     if (!(emaStep > 0) || (!leaving && (this.handover || costRung !== rung))) return false;
     const grid = costRung.grid;
-    if (leaving) { this.stepAt.set(grid, emaStep); this.drawAt.set(rungKey(costRung), emaDraw); return true; }
+    if (leaving) {
+      this.stepAt.set(grid, emaStep);
+      this.drawAt.set(rungKey(costRung), emaDraw);
+      if (stepRate > 0) this.rate = stepRate;
+      return true;
+    }
     if (!this.drawAt.has(rungKey(costRung))) this.drawAt.set(rungKey(costRung), emaDraw);
     const kept = this.stepAt.get(grid);
-    if (kept === undefined) { this.stepAt.set(grid, emaStep); return true; }
+    if (kept === undefined) {
+      this.stepAt.set(grid, emaStep);
+      if (stepRate > 0) this.rate = stepRate;
+      return true;
+    }
     if (Math.abs(emaStep / kept - 1) <= MEMO_DRIFT) { this.driftSince = null; return false; }
     this.driftSince ??= now;
     if (now - this.driftSince < MEMO_DRIFT_S) return false;
@@ -401,6 +430,7 @@ export class GovernorMemo {
     this.held = null;
     this.stepAt.set(grid, emaStep);
     this.drawAt.set(rungKey(costRung), emaDraw);
+    if (stepRate > 0) this.rate = stepRate;
     this.driftSince = null;
     return true;
   }
