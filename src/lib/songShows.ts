@@ -23,7 +23,7 @@ import type { VisualizerSettings } from '../types';
 import { sameSong, parseSongRef, songLabel, type SongRef } from './songRef';
 import { isRoomKey } from './lookFade';
 import { sanitizePatch } from './sanitizeSettings.ts';
-import { Warnings, idIn, listIn, openFile, prose, words } from './strangerFile.ts';
+import { Warnings, idIn, listIn, madeAsWritten, openFile, prose, words } from './strangerFile.ts';
 import { readCarriedPresets, type UserPreset } from './userPresets';
 
 // ── The model ─────────────────────────────────────────────────────────
@@ -262,7 +262,8 @@ export function parseFile(text: string): { shows?: SongShow[]; set?: ActionSet; 
   const f = openFile(text, () => 'That file is not JSON.') as { kind?: unknown; shows?: unknown; set?: unknown; looks?: unknown } | null;
   const left = new Warnings();
   if (f?.kind === SHOWS_FILE_KIND) {
-    const { presets: looks, renamed } = readCarriedPresets(f.looks, () => left.add('a saved look in the file has no settings, and is left out'));
+    const { presets, blocks, renamed } = readCarriedPresets(f.looks, () => left.add('a saved look in the file has no settings, and is left out'));
+    const looks = presets.map((p, i) => ({ ...p, ...madeAsWritten(blocks[i]) }));
     const now = (l: SongLook): SongLook => (l.kind === 'saved' && renamed.has(l.id) ? { ...l, id: renamed.get(l.id)! } : l);
     const shows = parseShows(listIn(f.shows, 'shows', 'songs').map(countActions)).map((s) => ({
       ...s, look: now(s.look),

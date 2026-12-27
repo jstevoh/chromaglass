@@ -101,7 +101,7 @@ const KINDS = [
   },
   {
     name: 'a song show',
-    good: { kind: 'chromaglass-song-shows', version: 1, shows: [{ id: 'song-1', song, look: { kind: 'preset', id: 'classic', name: 'X' }, actions, notes: 'Loud.' }], looks: [look('user-c', 'C')] },
+    good: { kind: 'chromaglass-song-shows', version: 1, shows: [{ id: 'song-1', song, look: { kind: 'preset', id: 'classic', name: 'X' }, actions, notes: 'Loud.' }], looks: [look('user-c', 'C', { made })] },
     open: parseFile,
     save: (o) => showsFile(o.shows, o.looks),
     settings: (o) => [...o.looks.map((p) => ['a carried look', p.settings]), ...o.shows.flatMap((s) => s.actions.filter((a) => a.what.do === 'set').map((a) => ['a set action', { [a.what.key]: a.what.value }]))],

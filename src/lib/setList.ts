@@ -52,7 +52,7 @@ import { PRESET_FORMAT, SEQUENCE_FORMAT, readCarriedPresets, readPreset, readSeq
 import type { ShowSequence } from './sequencer';
 import { isRoomKey } from './lookFade';
 import { sanitizePatch } from './sanitizeSettings.ts';
-import { NAME_MOST, Warnings, idIn, listIn, openFile, prose, said, words } from './strangerFile.ts';
+import { NAME_MOST, Warnings, idIn, listIn, madeAsWritten, openFile, prose, said, words } from './strangerFile.ts';
 
 export const SETLIST_FORMAT = 'chromaglass-setlist';
 export const SETLIST_VERSION = 1;
@@ -155,22 +155,6 @@ const numberIn = (v: unknown): number => (typeof v === 'number' || (typeof v ===
 
 /** A setting there is. `known` is the caller's own answer, and the defaults' own keys the last: `in` says yes to `constructor`. */
 const isSetting = (k: string, known: (key: string) => boolean): boolean => Object.hasOwn(DEFAULT_SETTINGS, k) && known(k);
-
-/**
- * The `made` block of a look or a sequence a set list carries (who made it and
- * on what terms), kept beside it as it was written when it is a small block of
- * plain text, and left off when it is anything else. The five readers' own
- * reading of the block, and the refusal of a lock, is PLAN 61b-3's, which
- * takes this function's place.
- */
-const MADE_FIELDS = 8, MADE_LETTERS = 6000;
-function madeAsWritten(carried: unknown): { made?: Record<string, string> } {
-  const made = isObj(carried) ? carried.made : undefined;
-  if (!isObj(made)) return {};
-  const parts = Object.entries(made);
-  const plain = parts.length <= MADE_FIELDS && parts.flat().every((v) => typeof v === 'string' && prose(v, MADE_LETTERS) === v);
-  return plain && parts.flat().join('').length <= MADE_LETTERS ? { made: made as Record<string, string> } : {};
-}
 
 /**
  * One item from what a file says, or null with the reason added to `warnings`.

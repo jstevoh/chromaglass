@@ -171,3 +171,21 @@ export function openFile(text: string, notJson: (reason: string) => string): unk
   return raw;
 }
 const TOO_DEEP = 'That file is nested too deep to be one of ChromaGlass\'s.';
+
+/**
+ * The `made` block (who made it and on what terms) of a look or a sequence a
+ * set list carries, or of a look a song show does. It is kept beside its look
+ * as it was written when it is a small block of plain text, and left off when
+ * it is anything else: those two kinds of file carried it through before their
+ * looks were read here, and a maker's name must not be lost by the reading.
+ * The five readers' own reading of the block, and the refusal of a lock, is
+ * PLAN 61b-3's, which takes this function's place.
+ */
+const MADE_FIELDS = 8, MADE_LETTERS = 6000;
+export function madeAsWritten(carried: unknown): { made?: Record<string, string> } {
+  const made = (carried as { made?: unknown } | null | undefined)?.made;
+  if (!made || typeof made !== 'object' || Array.isArray(made)) return {};
+  const parts = Object.entries(made);
+  const plain = parts.length <= MADE_FIELDS && parts.flat().every((v) => typeof v === 'string' && prose(v, MADE_LETTERS) === v);
+  return plain && parts.flat().join('').length <= MADE_LETTERS ? { made: made as Record<string, string> } : {};
+}

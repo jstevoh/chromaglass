@@ -36,5 +36,5 @@ following the song, since those are what a sequence is. The phone uses the same 
 - **61b-8** (S, open): a look or sequence whose id matches one of yours replaces it without asking. That is right for the same file opened twice and wrong for a stranger's; `made` (61b-3) can tell the two apart.
 
 ## Notes
-- **61b-3**: the set list passes a small plain-text `made` block through as written (`madeAsWritten` in `setList.ts`); replace it with the real reader. Read `made` and refuse `lock` after `openFile`, in each of the five readers.
+- **61b-3**: the set list and the song show pass a small plain-text `made` block through as written (`madeAsWritten` in `strangerFile.ts`); replace it with the real reader. Read `made` and refuse `lock` after `openFile`, in each of the five readers.
 - **61b-2**: the lengths and counts to write down are the constants at the top of `strangerFile.ts`. The Fillmore East look's Sunburst stage asks a dye budget of 1.3 where the dial stops at 1.2: a file's range goes to 1.3, so the shipped look is kept, and the dial was not moved.
