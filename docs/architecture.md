@@ -22,6 +22,7 @@ folder, and modules small enough to read whole, turn a 50 KB hunt into a 2 KB re
 | Sound | readings from the audio, and the cords that carry them | `hooks/useAudioAnalyzer.ts`, `lib/audioFeatures`, `lib/earClock`, `lib/sceneMap` (cords), `lib/areaCords`, `lib/plateDrone` |
 | Show | looks, set lists, MIDI, the frame loop | `src/presets.ts`, `lib/lookFade`, `lib/setList`, `lib/midi`, the frame loop in `LiquidVisualizer.tsx` on its way to `src/engine/` (50c) |
 | Desks | app state, settings and panels | `App.tsx` and its hooks in `src/app/`, `components/desk/`, `SettingsPanel.tsx` and its sections in `components/settings/` |
+| Add-ons | other people's scripts, walled off: they hear the show and ask, and never draw (PLAN 61c) | `src/addons/`, `src/app/addonsNow.ts`, `server/addons.js`; their moves go through the gadgets' guard, `server/deviceGuard.js` |
 | Phone | the phone and iPad layout | `components/phone/`, `lib/phone`, the touch handlers in `engine/pointer.ts` |
 | Accounts and licence | sign-in, keys, tiers, the Workers | `lib/firebaseAuth`, `lib/accountLicense`, `lib/licenseKey`, `lib/tierGates`, `server/` |
 | Mac app | the Electron shell, projector, updates, and the wall Metal draws after the plate (MetalFX, a present on the screen's own clock; a library and a checked road, PLAN.md 13.8a) | `desktop/`, `native/metal/`, `lib/macApp`, `hooks/useProjector`, `hooks/useCastSession` |

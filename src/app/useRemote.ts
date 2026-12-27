@@ -57,6 +57,7 @@ import { showShowWarning } from '../lib/showWarning';
 import { wantReady } from './readyReport';
 import { createGadgetsHeard } from '../lib/gadgetsHeard';
 import { putDevices, setDevicesTouch } from '../lib/devices';
+import { addonsRunning, hearAddon, setAddonsLink, subscribeAddons } from './addonsNow';
 import { PALETTE } from '../constants';
 
 /**
@@ -280,6 +281,9 @@ export function useRemote({
   // Whether a gadget is connected, or was a moment ago (PLAN 61a-2). One alone on a show needs the state as a phone does: it is how the show server knows where a dial is, and that a hand has just moved it.
   const [gadgetHeard, setGadgetHeard] = useState(false);
   const [gadgets] = useState(() => createGadgetsHeard(setGadgetHeard));
+  // An add-on counts as one (PLAN 61c-1): it goes through the same guard, which knows of the performer's hand the same way.
+  const gadgetsInRef = useRef(0);
+  useEffect(() => subscribeAddons(() => gadgets.connected(gadgetsInRef.current + addonsRunning())), [gadgets]);
   const fullListening = peerPhones > 0 || assistantCount > 0 || gadgetHeard;
   const peerListening = fullListening || tvCount > 0;
   // TVs asking to pair by four digits, and how many hold a key (PLAN 12-tv-2).
@@ -343,9 +347,20 @@ export function useRemote({
           setAssistantCount(message.count);
           break;
         case 'device-list':
-          gadgets.connected(message.devices.filter((d) => d.connected).length);
+          gadgetsInRef.current = message.devices.filter((d) => d.connected).length;
+          gadgets.connected(gadgetsInRef.current + addonsRunning());
           putDevices({ on: message.on, asks: message.asks, devices: message.devices }, (m) => remoteLinkRef.current?.(m));
           break;
+        case 'addon-in':
+        case 'addon-out':
+        case 'addon-answer':
+        case 'addon-feed':
+        case 'addon-beat':
+          hearAddon(message);
+          break;
+        case 'addon-on':
+        case 'addon-say':
+        case 'addon-off':
         case 'devices-on':
         case 'device-allow':
         case 'device-refuse':
@@ -905,10 +920,12 @@ export function useRemote({
     if (remoteLink.status !== 'connected') {
       setPeerPhones(0);
       setAssistantCount(0);
+      gadgetsInRef.current = 0;
+      setAddonsLink(null);
       gadgets.end();
       putDevices(null);
       snapshotBuilderRef.current?.reset();
-    }
+    } else setAddonsLink((m) => remoteLinkRef.current?.(m));
   }, [remoteLink.status]);
   useEffect(() => {
     if (!peerListening) snapshotBuilderRef.current?.reset();

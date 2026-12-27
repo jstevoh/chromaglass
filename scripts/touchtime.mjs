@@ -45,7 +45,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import WebSocket from 'ws';
 import { encodeOsc, NTP_UNIX_OFFSET_S } from '../server/osc.js';
-import { ARTNET_PORT, encodeArtDmx } from '../server/artnet.js';
+import { encodeArtDmx } from '../server/artnet.js';
 
 const BREAK = process.argv.includes('--break');
 let fails = 0;
@@ -341,6 +341,10 @@ console.log('\n5. OSC / Art-Net setting stamps');
   const ARTNET_UNIVERSE = 29;
   const showPort = await freeTcpPort();
   const oscPort = await freeUdpPort();
+  // Not 6454: a second copy of this on the same Mac has a server there too, and
+  // the packet below went to whichever the system chose (3 of 6 copies red, two
+  // at once, on the owner's Mac; PLAN.md 50h-30).
+  const artnetPort = await freeUdpPort();
   const dir = mkdtempSync(join(tmpdir(), 'touchtime-osc-'));
   mkdirSync(join(dir, 'dist'), { recursive: true });
   const modeFile = join(dir, 'assistant');
@@ -354,6 +358,7 @@ console.log('\n5. OSC / Art-Net setting stamps');
     OSC_PORT: String(oscPort),
     OSC_BIND: '127.0.0.1',
     ARTNET_IN: '1:audioImpact',
+    ARTNET_IN_PORT: String(artnetPort),
     ARTNET_IN_UNIVERSE: String(ARTNET_UNIVERSE),
     CHROMAGLASS_ASSISTANT_FILE: modeFile,
   };
@@ -454,7 +459,7 @@ console.log('\n5. OSC / Art-Net setting stamps');
     const frame = new Uint8Array(512);
     frame[0] = 128;
     const artLocal = realNow();
-    await sendUdp(encodeArtDmx(ARTNET_UNIVERSE, 1, frame), ARTNET_PORT);
+    await sendUdp(encodeArtDmx(ARTNET_UNIVERSE, 1, frame), artnetPort);
     const artPatch = await until((m) => m.type === 'patch' && 'audioImpact' in (m.settings ?? {}));
     const artAt = artPatch && typeof artPatch.at === 'number' ? dc.toLocal(artPatch.at) : undefined;
     const artBar = 5 + dc.rtt / 2;

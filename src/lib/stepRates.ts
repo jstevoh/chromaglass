@@ -60,23 +60,53 @@ export class StepRates {
   private readonly rel = new Map<number, number>();
 
   /**
+   * A memo was loaded, its costs in `rate`'s units; 0 when it holds none, and then what is kept stays
+   * as it was, there being nothing for it to be wrong about (PLAN 53-2b-4).
+   *
+   * The ratios learnt so far are kept, though a load is a change of look and they were the last look's.
+   * The first settled reading replaces them wherever this look has a cost to compare it with, and where
+   * it has none they are the only word there is on what sixty costs. Cleared, a look brought in while
+   * the plate was at thirty priced sixty with thirty's step and stayed at thirty for the rest of the
+   * show (`npm run ratememo`, the look line: back at 153.6 s with them, still at thirty at 300 s without).
+   */
+  load(rate: number): void {
+    if (rate > 0 && Number.isFinite(rate)) this.kept = rate;
+  }
+
+  /**
+   * Carry the kept rate and learnt ratios across a ladder rebuild, keeping them
+   * matched to `GovernorMemo.copyFrom` so a wall coming or going does not drop
+   * the rate `stepAt` is expressed in (PLAN 53-2b-4).
+   */
+  copyFrom(from: StepRates): void {
+    this.kept = from.kept;
+    this.rel.clear();
+    for (const [rate, rel] of from.rel) this.rel.set(rate, rel);
+  }
+
+  /**
    * The plate has settled at `rate` and a step on `grid` now costs `step` ms: if the kept costs
    * (`stepAt`, grid to ms) are in another rate's units, bring them to this one's and learn the ratio.
+   * Returns true when `stepAt` is now known to be in `rate`'s units (rescaled, or a reading within
+   * `RATE_DRIFT` confirmed it); false when `from` already matched, no prior rate was known, or a
+   * reading outside `RATE_DRIFT` left `stepAt` unscaled for the memo's drift test to judge.
    */
-  settle(stepAt: Map<number, number>, rate: number, grid: number, step: number): void {
+  settle(stepAt: Map<number, number>, rate: number, grid: number, step: number): boolean {
     const from = this.kept;
-    if (from === rate) return;
+    if (from === rate) return false;
     this.kept = rate;
-    if (!(from > 0)) return;
+    if (!(from > 0)) return false;
     // A step at `rate` covers `span` of a step at `from`: 2 on the way down to thirty, a half on the way back.
     const span = from / rate;
     const was = stepAt.get(grid);
     let k = this.over(from, rate);
+    let believed = k !== 1;
     if (was !== undefined && was > 0 && step > 0) {
       const read = step / was;
       const fit = Math.min(Math.max(read, Math.min(1, span)), Math.max(1, span));
       if (Math.abs(read / fit - 1) <= RATE_DRIFT) {
         k = fit;
+        believed = true;
         const a = this.rel.get(from);
         const b = this.rel.get(rate);
         if (a !== undefined) this.rel.set(rate, a * k);
@@ -85,6 +115,7 @@ export class StepRates {
       }
     }
     if (k !== 1) for (const [g, ms] of stepAt) stepAt.set(g, ms * k);
+    return believed;
   }
 
   /** A step at `to` steps a second as a multiple of the same step at `from`; 1 until both rates have been run. */
