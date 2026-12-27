@@ -29,7 +29,8 @@
  * full shift: by Beer's law half the thickness passes the square root of what the
  * whole passes, which is also what half an adaptation does to each cone's
  * gain. On white at Night 1 that is .52, .30, .09 of red, green and blue in
- * light: a warm room, with the blues dim and still blue.
+ * light: a warm room, with the blues dim and still blue. Past about 1.5 there is
+ * no blue left in the lamp, and a pure blue dye is black, as it is by an ember.
  *
  * **Why glass and not a dimmed filament**, as the plan's first words had it.
  * Running a halogen down to 2200 K does warm it, but it takes the light with
@@ -114,6 +115,6 @@ export function nightGain(s: { night?: number; uvLamp?: number; fireLamp?: numbe
  */
 export const nightDim = (s: { night?: number; uvLamp?: number; fireLamp?: number }): number => NIGHT_STEP ** (nightOn(s) * DISPLAY_POWER);
 
-/** What the readout says: the lamp the gel makes of a plain one, and the light left of white. */
+/** What the readout says: the lamp the room is taken to be lit by, from a plain one (half its shift is what the wall gets, above), and the light left of white. */
 export const nightReadout = (v: number): string =>
   held(v) <= 0 ? 'Off' : `${Math.round(nightKelvin(v) / 50) * 50} K · ${Math.round(100 * NIGHT_STEP ** held(v))}%`;

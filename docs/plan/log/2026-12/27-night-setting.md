@@ -38,6 +38,9 @@ fades out as UV Lamp or Firelight takes over.
 - **62-3c** (S, open): the half shift is an assumption about how far eyes adapt in a dark room. It wants the owner's eyes on a wall
   at night.
 
+- **62-3d** (S, open): Night fades out as UV Lamp or Firelight comes up, so a sound patched to either of those takes Night with it.
+  Neither is on the ear in any shipped look.
+
 ## Notes
 
 - **62-4** to **62-6**: a look lit by the plain lamp gets Night with nothing done. One lit by a light of its own names it in `nightOn`
