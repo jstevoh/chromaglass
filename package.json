@@ -360,6 +360,8 @@
     "classicbeat": "node scripts/classicbeat.mjs",
     "oilride": "node scripts/oilride.mjs",
     "classichand": "node scripts/classichand.mjs",
+    "crowdapp": "node scripts/crowdapp.mjs",
+    "crowdlife": "node scripts/crowdlife.mjs",
     "splitcarry": "node scripts/splitcarry.mjs",
     "bodydecay": "node scripts/bodydecay.mjs",
     "substeps": "node scripts/substeps.mjs",

@@ -8070,6 +8070,38 @@
       ]
     },
     {
+      "name": "Lava Pop's crowd of drops is still a crowd after three minutes",
+      "shard": "plate",
+      "run": "npm run crowdlife",
+      "timeout": 30,
+      "why": [
+        "PLAN 38h-16al: a real dish of 1969 stays covered by separate drops,",
+        "and Lava Pop, laid with a crowd of them over a third of the dish, ran",
+        "together in the middle: the default dish is 3 mm deep there and 1 mm at",
+        "the rim, the meniscus pushes a drop to the deep end, and Center Gravity",
+        "pulled as well. Its own flatter pair with no pull keeps them. Three",
+        "minutes of its own kick at 384²: 60% of the drops left and none wider",
+        "than 20% of the dish; the old dish is the control and must fail. Needs",
+        "a real GPU: hours on software WebGPU."
+      ]
+    },
+    {
+      "name": "Lava Pop's crowd of drops lasts a minute of music",
+      "shard": "plate",
+      "run": "npm run crowdapp -- --no-build",
+      "timeout": 10,
+      "why": [
+        "PLAN 38h-16al: the lab's three minutes have no music in them, and with",
+        "the band on the same dish was one slab in half a minute, because every",
+        "kick poured oil near the middle and the snare's paddle drove the",
+        "drops together. The built app on Lava Pop at 384² with the band: a",
+        "minute in, at least 72% of the drops laid are left and none is wider",
+        "than 19% of the dish. The look as it was (the default bowl, the pull to",
+        "the middle, the pours and the paddle back) is the control and must fail, and",
+        "the band's kicks must have been played. Needs a real GPU."
+      ]
+    },
+    {
       "name": "An edge of oil keeps no steps at the solver grid's pitch",
       "shard": "plate",
       "run": "npm run edgesteps",
@@ -8205,7 +8237,9 @@
         "at rest, against the old disc kick, which must pump the oil the way the",
         "dish sends it. PLAN 42a-4: each hand is read against a still dish (the",
         "same look, no kick, no rock), since a curved dish draws the oil to its",
-        "deep middle on its own. Three labs side by side, the still one 20 s long,",
+        "deep middle on its own. The old discs and their own still dish stand on",
+        "the default bowl, where their fault was measured (38h-16al). Four labs",
+        "side by side, the still one 20 s long,",
         "then the settled run: was two labs, about nineteen minutes on software",
         "WebGPU at 256²; the timeout went from 25 to 35 minutes for the third lab",
         "until a Mac run times it (docs/plan/needs/42a-7-dome-reds-mbp.md)."

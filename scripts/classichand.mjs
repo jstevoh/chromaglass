@@ -367,7 +367,19 @@ check('1. Lava Pop presses the whole glass on the kick, rocked at a real hand\'s
   adds. On the flat dish the still dish's change is the zero the asks were
   written against, and they ask exactly what they asked.
 */
-const [now, discs, still] = await Promise.all([run(shipped, shipped.kickGlass ? 'glass' : 'sheet', true, 'now'), run(shipped, 'discs', false, 'discs'), run({ ...shipped, beatSqueeze: 0, plateRock: 0 }, shipped.kickGlass ? 'glass' : 'sheet', false, 'still', Math.max(SECONDS, SETTLE_SECS))]);
+/*
+  The old discs' own dish. What the control shows is a fault measured on the
+  bowl the app gives every look unless it says otherwise (Plate Shape 0.5, where
+  the discs pumped 7.2 points of oil in), and Lava Pop left that bowl at PLAN
+  38h-16al. On its flatter 0.2 the same discs pump the oil the other way: -3.5
+  points past the still dish on the owner's Mac, still past the bar and still a
+  fault, but between the flat dish's -6.2 and the bowl's +7.2, so how much of it
+  shows there is an accident of the curve. So the discs and the still dish they
+  are read against both stand on the default bowl, and the bar and the
+  direction asked are the ones it was written with.
+*/
+const OLD_DISH = { ...shipped, plateCurve: app.DEFAULT_SETTINGS.plateCurve };
+const [now, discs, still, stillOld] = await Promise.all([run(shipped, shipped.kickGlass ? 'glass' : 'sheet', true, 'now'), run(OLD_DISH, 'discs', false, 'discs'), run({ ...shipped, beatSqueeze: 0, plateRock: 0 }, shipped.kickGlass ? 'glass' : 'sheet', false, 'still', Math.max(SECONDS, SETTLE_SECS)), run({ ...OLD_DISH, beatSqueeze: 0, plateRock: 0 }, shipped.kickGlass ? 'glass' : 'sheet', false, 'still-old')]);
 // The still dish's own change between two of its reads (one a second), the same reads a hand run took.
 const stillDrift = (from, to) => (still.oil.length > to ? still.oil[to] - still.oil[from] : NaN);
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
@@ -415,9 +427,9 @@ check('5. the colour kept', now.colours >= 2 * RATE && now.colourStart > 0 && no
   which does not wet the glass, is pushed toward the deeper gap the dome
   already draws it to. Either is a hand ask 4 would fail.
 */
-const pumped = discs.oil.at(-1) - discs.oil[0] - stillDrift(0, discs.oil.length - 1);
+const pumped = discs.oil.at(-1) - discs.oil[0] - (stillOld.oil[discs.oil.length - 1] - stillOld.oil[0]);
 check('6. the control: the old discs pump the oil in the frame, past the still dish', fin(pumped) && discs.kicks === 2 * SECONDS && (discs.curve > 0 ? pumped > PUMPED : pumped < -PUMPED),
-  `${r(discs.oil[0], 1)} → ${r(discs.oil.at(-1), 1)} %, the still dish ${r(still.oil[0], 1)} → ${r(still.oil[discs.oil.length - 1], 1)} %: the discs' own ${pumped >= 0 ? '+' : ''}${r(pumped, 1)} (${discs.curve > 0 ? 'in' : 'out'} by more than ${PUMPED} points, Plate Shape ${discs.curve}; ${discs.kicks} of ${2 * SECONDS} kicks)`);
+  `${r(discs.oil[0], 1)} → ${r(discs.oil.at(-1), 1)} %, the still dish ${r(stillOld.oil[0], 1)} → ${r(stillOld.oil[discs.oil.length - 1], 1)} %: the discs' own ${pumped >= 0 ? '+' : ''}${r(pumped, 1)} (${discs.curve > 0 ? 'in' : 'out'} by more than ${PUMPED} points, Plate Shape ${discs.curve}; ${discs.kicks} of ${2 * SECONDS} kicks)`);
 const settled = await run(shipped, shipped.kickGlass ? 'glass' : 'sheet', false, 'settled', Math.max(SECONDS, SETTLE_SECS));
 const settleDrift = stillDrift(settled.oil.length - 1 - SETTLE_WINDOW, settled.oil.length - 1);
 const settleDelta = settled.oil.at(-1) - settled.oil.at(-1 - SETTLE_WINDOW) - settleDrift;
