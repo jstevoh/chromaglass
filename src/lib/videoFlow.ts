@@ -46,6 +46,45 @@ export interface VideoFlowTarget {
 
 const lum = (d: ArrayLike<number>, i: number) => VIDEO_LUMA[0] * d[i] + VIDEO_LUMA[1] * d[i + 1] + VIDEO_LUMA[2] * d[i + 2];
 
+/** Bilinear luma (0..255) at pixel-index coords (rx, ry), rows down; outside the frame is black. */
+function turnedLuma(d: ArrayLike<number>, rx: number, ry: number, S: number): number {
+  if (rx < -0.5 || ry < -0.5 || rx >= S - 0.5 || ry >= S - 0.5) return 0;
+  const x0 = Math.floor(rx), y0 = Math.floor(ry), fx = rx - x0, fy = ry - y0;
+  let l = 0;
+  for (let j = 0; j < 2; j++) {
+    const y = y0 + j;
+    if (y < 0 || y >= S) continue;
+    const wy = j ? fy : 1 - fy;
+    for (let k = 0; k < 2; k++) {
+      const x = x0 + k;
+      if (x < 0 || x >= S) continue;
+      l += lum(d, (y * S + x) * 4) * (k ? fx : 1 - fx) * wy;
+    }
+  }
+  return l;
+}
+
+/** Bilinear RGB (0..255) into out at pixel-index coords (rx, ry), rows down; outside the frame is black. */
+function turnedRgb(d: ArrayLike<number>, rx: number, ry: number, S: number, out: [number, number, number]): void {
+  out[0] = out[1] = out[2] = 0;
+  if (rx < -0.5 || ry < -0.5 || rx >= S - 0.5 || ry >= S - 0.5) return;
+  const x0 = Math.floor(rx), y0 = Math.floor(ry), fx = rx - x0, fy = ry - y0;
+  for (let j = 0; j < 2; j++) {
+    const y = y0 + j;
+    if (y < 0 || y >= S) continue;
+    const wy = j ? fy : 1 - fy;
+    for (let k = 0; k < 2; k++) {
+      const x = x0 + k;
+      if (x < 0 || x >= S) continue;
+      const w = (k ? fx : 1 - fx) * wy;
+      const i = (y * S + x) * 4;
+      out[0] += d[i] * w;
+      out[1] += d[i + 1] * w;
+      out[2] += d[i + 2] * w;
+    }
+  }
+}
+
 /**
  * One frame, on the CPU. `data` is the frame drawn at S×S, RGBA, its rows
  * counting down as a canvas's do; `prev` the last frame's, or null for a first
@@ -63,23 +102,60 @@ const lum = (d: ArrayLike<number>, i: number) => VIDEO_LUMA[0] * d[i] + VIDEO_LU
  * full-size draw a frame on the path 14ab exists to make lighter. The
  * solver's pass turns its frame in the copy that takes it (`flipY` in
  * `pourVideo`, gpu/fluid/inputs.ts), which costs nothing either.
+ *
+ * `angle` is how far the dish has turned (`plateAngle`, radians; PLAN
+ * 37x-12e-j). Because the plate shader draws the grid turned by that angle
+ * (`uvToFluid` in wgsl/plate/lighting.ts), a frame laid square on the grid
+ * landed tipped and pushed the liquid along the film's own axes. When `angle`
+ * is non-zero, both `data` and the raw `prev` are sampled bilinearly at the
+ * dish's present turn (black outside the frame, never edge-clamped). Turning
+ * each frame as it arrives and keeping `prev` at its old turn would make a
+ * still picture on a turning dish sweep across the grid and stir the liquid.
+ * Because the gradient is taken between turned grid neighbours, the flow
+ * vector lands in the grid's axes automatically. At `angle === 0` the original
+ * loop runs untouched so every number matches today's.
  */
-export function pourVideoFrameCpu(target: VideoFlowTarget, data: ArrayLike<number>, prev: ArrayLike<number> | null, S: number, dt = 1 / 60): void {
+export function pourVideoFrameCpu(target: VideoFlowTarget, data: ArrayLike<number>, prev: ArrayLike<number> | null, S: number, dt = 1 / 60, angle = 0): void {
   const row = S * 4;
   const scale = Math.max(0, dt) * 60;
   const dyeGain = VIDEO_DYE * scale;
   const flowGain = VIDEO_FLOW * scale;
+  if (angle === 0) {
+    for (let y = 1; y < S - 1; y++) {
+      const r = (S - 1 - y) * row;
+      for (let x = 1; x < S - 1; x++) {
+        const i = r + x * 4;
+        const l = lum(data, i);
+        if (l > VIDEO_KEY) target.addDensity(x, y, (l / 255) * dyeGain, data[i] / 255, data[i + 1] / 255, data[i + 2] / 255);
+        if (!prev) continue;
+        const diff = l - lum(prev, i);
+        if (Math.abs(diff) <= VIDEO_CHANGE) continue;
+        const gx = lum(data, i + 4) - lum(data, i - 4);
+        const gy = lum(data, i - row) - lum(data, i + row);
+        const g2 = gx * gx + gy * gy;
+        if (g2 > VIDEO_GRAD2) target.addVelocity(x, y, -diff * gx / g2 * flowGain, -diff * gy / g2 * flowGain);
+      }
+    }
+    return;
+  }
+  const ca = Math.cos(angle), sa = Math.sin(angle), mid = S / 2 - 0.5;
+  const rgb: [number, number, number] = [0, 0, 0];
   for (let y = 1; y < S - 1; y++) {
-    const r = (S - 1 - y) * row;
+    const fy = y - mid;
     for (let x = 1; x < S - 1; x++) {
-      const i = r + x * 4;
-      const l = lum(data, i);
-      if (l > VIDEO_KEY) target.addDensity(x, y, (l / 255) * dyeGain, data[i] / 255, data[i + 1] / 255, data[i + 2] / 255);
+      const fx = x - mid;
+      const sx = ca * fx - sa * fy + mid;
+      const sy = sa * fx + ca * fy + mid;
+      const rx = sx;
+      const ry = S - 1 - sy;
+      turnedRgb(data, rx, ry, S, rgb);
+      const l = VIDEO_LUMA[0] * rgb[0] + VIDEO_LUMA[1] * rgb[1] + VIDEO_LUMA[2] * rgb[2];
+      if (l > VIDEO_KEY) target.addDensity(x, y, (l / 255) * dyeGain, rgb[0] / 255, rgb[1] / 255, rgb[2] / 255);
       if (!prev) continue;
-      const diff = l - lum(prev, i);
+      const diff = l - turnedLuma(prev, rx, ry, S);
       if (Math.abs(diff) <= VIDEO_CHANGE) continue;
-      const gx = lum(data, i + 4) - lum(data, i - 4);
-      const gy = lum(data, i - row) - lum(data, i + row);
+      const gx = turnedLuma(data, rx + ca, ry - sa, S) - turnedLuma(data, rx - ca, ry + sa, S);
+      const gy = turnedLuma(data, rx - sa, ry - ca, S) - turnedLuma(data, rx + sa, ry + ca, S);
       const g2 = gx * gx + gy * gy;
       if (g2 > VIDEO_GRAD2) target.addVelocity(x, y, -diff * gx / g2 * flowGain, -diff * gy / g2 * flowGain);
     }
@@ -89,6 +165,7 @@ export function pourVideoFrameCpu(target: VideoFlowTarget, data: ArrayLike<numbe
 /** What a plate offers a video's frame: its solver's passes (FluidSimulation.pourVideoFrame) and the loop's writes. */
 export interface VideoPourPlate extends VideoFlowTarget {
   readonly size: number;
+  readonly plateAngle?: number;
   pourVideoFrame(src: HTMLVideoElement | HTMLCanvasElement | ImageBitmap, fresh: boolean, dt?: number): boolean;
 }
 
@@ -130,7 +207,7 @@ export function pourVideoFrame(
   }
   const data = read(src, plate.size);
   if (!data) return 'none';
-  pourVideoFrameCpu(plate, data, fresh ? null : state.prev, plate.size, dt);
+  pourVideoFrameCpu(plate, data, fresh ? null : state.prev, plate.size, dt, plate.plateAngle ?? 0);
   state.source = source;
   state.prev = data;
   return 'cpu';
