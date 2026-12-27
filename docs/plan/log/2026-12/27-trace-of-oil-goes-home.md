@@ -61,8 +61,9 @@ which is the control.
 **Filmed as shipped** (MacBook Pro, Classic left still, three starts, eight stills of each 40 s film): pale share of
 the water, mean, 0.47, 0.38 and 0.47% against 2.09, 2.05 and 1.83% on main; hard pale border 0.30, 0.27 and 0.29%
 against 1.34, 1.29 and 1.23%. The violet is as main's (67 pixels at 40 s, 66 on main). Soft red spots in the water went up,
-89 over the 24 stills against 23: a trace of dyed oil now shows as faint dye where it used to show as a pale hole. The solver
-step takes as long as on main within the spread, no frame dropped.
+89 over the 24 stills against 23: a trace of dyed oil now shows as faint dye where it used to show as a pale hole. No frame
+dropped, and the solver step took as long as main's within the spread (timed on the build before last; only the
+number the first blur is multiplied by has changed since).
 
 The specks themselves, counted with the solver's first half alone: in Classic's own dish on the MacBook Pro, 40 s with the same hand in both builds, specks of one liquid in
 the other (oil in water, then water in oil):
