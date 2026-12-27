@@ -434,7 +434,8 @@ open -a ChromaGlass --env ARTNET_IN=1:audioImpact,2:gooeyEffect,10:globalSpeed:0
 A channel is 0–255 and maps onto 0–1 unless the pair carries its own range, as
 `globalSpeed` does above. A desk sends its universe forty times a second whether
 anything moved or not, so only a channel that actually changed becomes a change
-here.
+here. It listens on port 6454, which every desk sends to; `ARTNET_IN_PORT` names
+another, for two show servers on one computer.
 <!-- repo -->
 `npm run lights` checks the packet, the patch and a universe over a real socket.
 <!-- /repo -->
