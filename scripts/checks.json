@@ -1969,7 +1969,7 @@
     {
       "name": "A stranger's MIDI map, lens file and backup have an end",
       "shard": "logic",
-      "run": "npm run strangerrest -- --owed=doors,counts,text,targets,lens,backup",
+      "run": "npm run strangerrest",
       "why": [
         "PLAN 61b-6 (scripts/strangerrest.mjs): the three files strangerfile does not open. A",
         "size asked before the file is read (doors), how many controls and how deep (counts),",
