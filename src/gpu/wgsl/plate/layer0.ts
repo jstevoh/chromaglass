@@ -266,7 +266,7 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
   */
   var lampGrain0 = 1.0;
   if (U.granulation > 0.002 && fluid0.a > 0.004) {
-    let grain = max(0.0, 1.0 + U.granulation * pigmentGrain(grain0, fuv0) * 1.6);
+    let grain = grainAtLens(grain0, fuv0, bare0, vec2f(U.closeLens.x, U.closeLens.z));
     let gd0 = grainedDepth(bare0, grain);
     fluid0.a = min(1.0, fluid0.a * gd0);
     more0 *= grain;
@@ -341,7 +341,7 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
     let grad0 = clamp((1.0 - normal0.z) * 5.0, 0.0, 1.0);
     var camK0 = 0.0;
     if (sharp0 && U.derivedOn > 0.5 && U.macroRelief > 0.005) { camK0 = camLap(derived0, air0, fuv0, U.macroRelief * CAMERA_DEFOCUS); }
-    let detail0 = macroDetail(fluid0.rgb, fluid0.a, grain0, fuv0, flow0, normal0, grad0, dof, camK0);
+    let detail0 = macroDetail(fluid0.rgb, fluid0.a, grain0, fuv0, flow0, normal0, grad0, dof, camK0, vec2f(U.closeLens.x, U.closeLens.z));
     // The film follows what the closeup does to the opacity, as it did when
     // it read fluid0.a here; only the grain is kept out of it.
     film0 = mix(film0, detail0.a * film0 / max(fluid0.a, 1e-4), macroAmt);

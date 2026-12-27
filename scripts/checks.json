@@ -3984,7 +3984,7 @@
     {
       "name": "The closeup's grain, lacing and cells go out of focus with the dye",
       "shard": "lab11",
-      "run": "npm run closeupdetail -- --owed=grain,lacing,cells",
+      "run": "npm run closeupdetail",
       "minutes": 1.2,
       "timeout": 8,
       "why": [
