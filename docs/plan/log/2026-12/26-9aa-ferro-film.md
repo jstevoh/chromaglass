@@ -31,7 +31,13 @@ meniscus at the glass's edge holds about 2.5 mm, a gap of 0.0375, and past that 
 **The clear-dish line covers both carries (9aa-7).** It pours once more with Thin Gap off, where the plain
 carry runs.
 
-DIMMING
+**Why it dims as well.** The music's pours again, by their dye. On Metal with this fix in, the middle of the
+picture reads 0.096 at 10 s and 0.057 at 25 s, then holds between 0.048 and 0.057 to 70 s; without the
+sound it settles near 0.10. The ferrofluid is not the difference: its shares at 70 s, through the plate's own
+absorption law, let 0.157 of the light through with the band playing and 0.159 without. The dye is: its mean
+goes from 0.38 to 0.42 with the band, and fades from 0.34 to 0.20 without. (The split is worked out from the
+readings, not filmed with one of them held.) Some of the first drop, 10 to 25 s, is in every arm: the pour's
+own edges settle then, and the grid steps from 384² to 512².
 
 **The checks.** `npm run ferrofilter`: the clear dish's bar tightens from 11% to 5.5% of the plate (3.2%
 now, 8.0% with the leak); a line with Thin Gap off (16.4% lost, bar 18%, 19.3% with a minmod carry); a line
@@ -41,6 +47,10 @@ the amount not move (bar 0.1%).
 COUNTS
 
 ## Found
+
+- **9aa-9** (S, open, the owner's eyes): with the band playing Ferro Paint sits at half the brightness it has
+  in silence, because its pours lay dye faster than it fades. It levels by about 25 s and keeps its colour, where
+  the silent plate goes pale, so this is a choice about the look, not a fault: pour less, or let it fade sooner.
 
 ## Notes
 
