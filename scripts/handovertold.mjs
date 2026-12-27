@@ -112,7 +112,10 @@ const start = async (how, only, withKit = true) => {
   for (const until = Date.now() + 20000; withKit && loads < 2 && Date.now() < until;) await page.waitForTimeout(50);
   // From here on the page is the one the show comes back to. A sentence counts once it has been up five seconds together.
   const since = new Map(), stayed = new Set();
-  for (const t0 = Date.now(); Date.now() - t0 < STAYS * 2;) {
+  // The ten seconds begin when the desk is up, more than the line it starts under: with other checks beside
+  // this one the desk took nine seconds to draw, and the controls then read a page with nothing on it yet.
+  const opened = Date.now();
+  for (let t0 = opened; Date.now() - t0 < STAYS * 2;) {
     // `checkVisibility` alone passes words behind the picture or off the screen; `elementFromPoint` asks what is really in front.
     const now = await page.evaluate(() => {
       const out = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -126,6 +129,7 @@ const start = async (how, only, withKit = true) => {
       }
       return out;
     }).catch(() => []);
+    if (now.length < 10 && Date.now() - opened < 30000) t0 = Date.now();
     const at = Date.now(), up = new Set(now);
     for (const s of [...since.keys()]) if (!up.has(s)) since.delete(s);
     for (const s of up) { if (!since.has(s)) since.set(s, at); if (at - since.get(s) >= STAYS) stayed.add(s); }
@@ -176,6 +180,10 @@ check('control: refused at the write or at the commit, the machine is without th
 // ── What is said ──
 owing('told', 'the first start says on the screen how many songs did not come across (54n-2i)', [refused, late].every((x) => x.words.some(right)), `at the write: ${quote(refused)}; at the commit: ${quote(late)}`, [refused, late].every(consoleOnly));
 owing('prints', 'and that two of them are not known by ear, where only that was lost (54n-2i)', prints.words.some(tells), quote(prints), consoleOnly(prints));
+
+// Which two, and where they still are: the file named here is the one the app sets the kit aside as (Handover.swift, Launch.swift).
+const swift = (f) => readFileSync(`mac/Sources/${f}`, 'utf8'), aside = `${swift('ChromaGlassNative/Launch.swift').match(/"(ChromaGlass Native)"/)?.[1]}/${swift('ChromaGlassShellCore/Handover.swift').match(/kitTaken = "([^"]+)"/)?.[1]}`;
+check('it names the two songs, and the file they can still be restored from, as the app keeps it', [refused, late, prints].every((x) => x.words.some((s) => LOST.every((l) => s.includes(l)) && SONGS.every((l) => LOST.includes(l) || !s.includes(l)) && s.includes(`Application Support/${aside}`))), `${aside}; “${(refused.words.find(tells) ?? '').replace(/\s+/g, ' ')}”`);
 
 // ── What a fix could break ──
 check('short of two songs the show still comes across, and the page starts again on it and draws', [refused, late, prints].every((x) => x.looks === LOOKS && x.loads === 2 && x.drawn > 0 && !x.wrong.length), [refused, late, prints].map((x) => `${x.looks} looks, ${x.loads} loads${x.wrong.length ? `, ${x.wrong[0]}` : ''}`).join('; '));

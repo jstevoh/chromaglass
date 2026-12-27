@@ -2,15 +2,47 @@
   One patch cord, as a look or a saved file keeps it: what it listens to, what
   it moves and how it shapes the reading on the way. It sits beside types.ts
   because that file had reached the size limit (npm run sizes); types.ts still
-  exports it, so nothing that imports it changes.
+  exports it, so nothing that imports it changes. What a hand does (`AreaTarget`),
+  the music's roles, the masters and the gate's mode are here with it.
 */
-import type {
-  AreaTarget, AudioFeature, CordMaster, CordMode, MusicRole, PatchSource, SceneFeature, VisualizerSettings,
-} from './types.ts';
+import type { AudioFeature, PatchSource, SceneFeature, VisualizerSettings } from './types.ts';
 import type { SourceName } from './lib/audioFeatures';
 import type { HitFeature } from './lib/hitSource';
 import type { NoteFeature } from './lib/noteVoices';
 import type { ModulatorFeature } from './lib/modulators';
+
+/**
+ * What a hand does to the liquid (PLAN 25h, 38v-1, lib/areaCords.ts): warms
+ * it, stirs it with a paddle, pours into it, picks which bottle pours,
+ * presses the glass down on it, blows across it (57-20), or lets bubbles go into it (38x-1). A cord aimed at an area does it there; a cord
+ * with no area does it to the whole plate, whose bottles are the look's dyes.
+ * A cord aimed at an area can take nothing else.
+ */
+export type AreaTarget = 'areaHeat' | 'areaStir' | 'areaPour' | 'areaHue' | 'areaPress' | 'areaBlow' | 'areaAir';
+
+/**
+ * A dial a cord can ride as a master (PLAN 38v-1, lib/areaCords.ts
+ * `CORD_MASTERS`): the cord's reading is scaled by it, so one knob turns a
+ * whole family of cords up or down. Sound Drive is the master of the music's
+ * hands, Kick Bloom of the kick's pour.
+ */
+export type CordMaster = 'audioImpact' | 'kickBloom';
+
+/**
+ * Which of the music's hands a cord stands for (PLAN 38v-1, lib/musicCords.ts),
+ * so the coarse wiring on the desk and the phone's sliders can find and turn
+ * it. Absent on every other cord.
+ */
+/** The music's hands, by what each did (lib/musicCords.ts); the list is what a file may name. */
+export const MUSIC_ROLES = ['pulse', 'heat', 'press', 'bloom', 'stream', 'swell', 'bottle', 'dose', 'spin', 'blow', 'air'] as const;
+export type MusicRole = typeof MUSIC_ROLES[number];
+
+/**
+ * How a sound or band cord shapes its reading before it moves a setting or an
+ * area (PLAN 30a): `follow` rides the reading directly (with `gain` applied),
+ * while `gate` fires a shaped pulse when the gained reading crosses `threshold`.
+ */
+export type CordMode = 'follow' | 'gate';
 
 export interface SceneMapping {
   /** Absent on anything saved before there was more than one source. */

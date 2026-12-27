@@ -237,13 +237,14 @@ export function readSetListFile(text: string, known: (key: string) => boolean): 
   };
   const takeSequences = (from: unknown, looks: ReadonlyMap<string, string>): Map<string, string> => {
     const renamed = new Map<string, string>();
-    for (const q of listIn(from, 'sequences')) {
-      const seq = readSequence(q, looks);
-      if (!seq) { warnings.add('a sequence in the file has no stages, and is left out'); continue; }
+    const list = listIn(from, 'sequences');
+    list.forEach((q, i) => {
+      const seq = readSequence(q, looks, warnings, list.length > 1 ? `sequence ${i + 1}` : undefined);
+      if (!seq) { warnings.add('a sequence in the file has no stages, and is left out'); return; }
       const was = (q as { id?: unknown }).id;
       if (typeof was === 'string' && was !== seq.id) renamed.set(was, seq.id);
       sequences.push(seq);
-    }
+    });
     return renamed;
   };
   let looksNow = new Map<string, string>(), sequencesNow = new Map<string, string>();

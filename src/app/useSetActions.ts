@@ -111,7 +111,9 @@ export function useSetActions({
             writeSetListFile(next, presets, sequences));
         },
       });
-    } else if (a === 'export-show') void backUpShow(APP_VERSION);
+    }
+    // A whole backup needs no box: the file arrives. One short of its songs, or none at all, does (54n-2h).
+    else if (a === 'export-show') void backUpShow(APP_VERSION).then(({ text, ok }) => { if (!ok) window.alert(text); });
     // The success needs no box: the page starts again with the show in it.
     else if (a === 'import-show') pickBackup((message, ok) => { if (!ok) window.alert(message); });
     else if (a === 'clear') { changeSet(starterSet(PRESETS.map(p => p.id))); setLiveItemId(null); }
@@ -149,12 +151,12 @@ export function useSetActions({
     });
   };
 
-  const importSequenceFile = async (file: File) => {
+  const importSequenceFile = async (file: File): Promise<{ sequence: ShowSequence; presets: UserPreset[]; warnings: string[] }> => {
     const parsed = parseSequenceFile(await fileText(file));
     for (const p of parsed.presets ?? []) userPresets.upsert(p);
     sequencer.upsertSequence(parsed.sequence);
     sequencer.setSelectedId(parsed.sequence.id);
-    return { sequence: parsed.sequence, presets: parsed.presets ?? [] };
+    return { sequence: parsed.sequence, presets: parsed.presets ?? [], warnings: parsed.warnings ?? [] };
   };
 
   /*

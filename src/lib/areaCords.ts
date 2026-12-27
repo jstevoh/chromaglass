@@ -91,6 +91,8 @@ import { hitRoomOf, pourRoomOf } from './dyeTarget.ts';
 import { DROP_AMOUNT } from './dropImpact.ts';
 import { scatterBloom } from './kickBloom.ts';
 import { discHeat, discDye, type Disc } from './areaDisc.ts';
+import { puffAt, DRAUGHT_TURN_S, type Puff } from './areaBreath.ts';
+import { BLOW_STRENGTH } from './handCarry.ts';
 
 /*
   The hands (PLAN 25h; the whole plate and the press, 38v-1).
@@ -112,6 +114,8 @@ export const AREA_TARGETS: readonly { key: AreaTarget; label: string; plate: str
   { key: 'areaPour', label: 'Pour here', plate: 'Pour', hint: 'dye, or liquid from a dropper, from the bottles' },
   { key: 'areaHue', label: 'Bottle here', plate: 'Bottle', hint: 'which bottle pours next' },
   { key: 'areaPress', label: 'Press here', plate: 'Press', hint: 'a palm pressing the glass down on the liquid' },
+  { key: 'areaBlow', label: 'Blow here', plate: 'Blow', hint: 'a puff of air blown across the liquid through a straw' },
+  { key: 'areaAir', label: 'Air here', plate: 'Air', hint: 'bubbles released into the liquid on a hit' },
 ];
 const AREA_TARGET_KEYS: ReadonlySet<string> = new Set(AREA_TARGETS.map(t => t.key));
 export const isAreaTarget = (s: unknown): s is AreaTarget => typeof s === 'string' && AREA_TARGET_KEYS.has(s);
@@ -189,7 +193,7 @@ export const CORD_MASTERS: readonly { key: CordMaster; label: string }[] = [
  * reads the settings and the passage), and Bass Boost as the kick's gain
  * (`kickBoost` below; not a master a cord names, so not in CORD_MASTERS).
  */
-export type MasterGains = Partial<Record<CordMaster, number>> & { bassBoost?: number };
+export type MasterGains = Partial<Record<CordMaster, number>> & { bassBoost?: number; airDrive?: number };
 /*
   Bass Boost on the kick (PLAN 19ak-48). The slider is a gain on every hand
   that reads the bass (PLAN 27g, `npm run bassboost`): the reading taken back
@@ -214,6 +218,27 @@ export function masterGain(m: SceneMapping, gains: MasterGains | undefined): num
   if (!m.masters || m.masters.length === 0) return 1;
   let g = 1;
   for (const k of m.masters) {
+    const v = gains?.[k];
+    g *= Number.isFinite(v) ? Math.max(0, v as number) : 1;
+  }
+  return g;
+}
+
+/**
+ * Sound Drive for an `areaAir` cord without `sound.passage` (PLAN 38x-1).
+ * Pre-cord kick bubbles read `Math.min(1, audioImpact / 0.45)` directly, not
+ * the passage-scaled `musicHands`, so during `simulatedMusic`'s verse/break
+ * after a chorus (where `passage` dips to ~0.46) using `audioImpact` dropped
+ * `drive` from 1 to 0.565 and cut Classic's release share from ~45% to 20% in
+ * `npm run kickbubbles`.
+ */
+function airMasterGain(m: SceneMapping, gains: MasterGains | undefined): number {
+  if (!m.masters || !m.masters.includes('audioImpact')) return masterGain(m, gains);
+  const raw = gains?.airDrive;
+  if (!Number.isFinite(raw)) return masterGain(m, gains);
+  let g = Math.max(0, raw as number);
+  for (const k of m.masters) {
+    if (k === 'audioImpact') continue;
     const v = gains?.[k];
     g *= Number.isFinite(v) ? Math.max(0, v as number) : 1;
   }
@@ -430,6 +455,8 @@ export interface AreaSink {
   drop?(x: number, y: number, amount: number, rgb: { r: number; g: number; b: number }, slug: boolean): void;
   /** A dose of the bottle's own liquid at (x, y), `strength` of the automation's doses: an area's, or the look's bench with `area` null. */
   dose?(x: number, y: number, strength: number, area: PlateArea | null): void;
+  /** A step of breath from a straw at (x, y), `r` cells across its footprint, blowing along (dx, dy) at `share` of a firm breath's drag (57-20). */
+  blow?(x: number, y: number, r: number, dx: number, dy: number, share: number): void;
 }
 
 /** How a hand's acts are laid this step, beyond what every act takes (38v-1). */
@@ -451,11 +478,21 @@ export interface LayOptions {
 /** Where the press of this step's strongest Press act is (38v-1), or null with none on. */
 export interface PressAt { x: number; y: number; r: number; depth: number }
 
+/**
+ * The strongest Air act that opened this step (PLAN 38x-1), handed from
+ * `stepMusic` to `stepDish` so the bubbles read the cord's hit, Sound Drive
+ * and reach without reading the sound outside the patch bay.
+ */
+export interface AirAt { drive: number; fired: boolean; x: number; y: number; r: number }
+
 /** What of a plate an area's acts are laid through: the visualizer's FluidSimulation has all three. */
 export interface AreaFluid {
   addTemp(x: number, y: number, kelvin: number): void;
   addDensity(x: number, y: number, amount: number, r: number, g: number, b: number): void;
   fingerDrag(x: number, y: number, radius: number, strength: number, dx: number, dy: number, phase?: boolean, moved?: { x: number; y: number }): void;
+  /** The Blow tool's air on the film, and its hand on a ferrofluid where there is no film (57-20). */
+  blowWind?(x: number, y: number, radius: number, strength: number, dx: number, dy: number): number;
+  blowPhase?(x: number, y: number, radius: number, strength: number, dx: number, dy: number): void;
 }
 
 /**
@@ -474,6 +511,12 @@ export function fluidSink<F extends AreaFluid>(f: F, gridScale: number, pour?: (
     heat: (x, y, k) => f.addTemp(x, y, k),
     dye: (x, y, amount, c) => f.addDensity(x, y, amount, c.r, c.g, c.b),
     paddle: (x, y, r, mx, my) => f.fingerDrag(Math.round(x), Math.round(y), r / gridScale, 0.1, mx, my, false, { x: mx, y: my }),
+    // Whole cells: off the thin gap the breath falls back to a push laid cell by cell.
+    blow: f.blowWind && ((x, y, r, dx, dy, share) => {
+      const u = Math.round(x), v = Math.round(y), radius = r / gridScale, strength = BLOW_STRENGTH * share;
+      f.blowPhase?.(u, v, radius, strength, dx, dy);
+      f.blowWind!(u, v, radius, strength, dx, dy);
+    }),
   };
 }
 
@@ -573,6 +616,10 @@ export class AreaHands {
   t = 0;
   /** The press the last `lay` asked for (the strongest Press act), or null: the caller lays it on the glass. */
   pressAt: PressAt | null = null;
+  /** The air release the last `lay` asked for (the strongest Air act that opened), or null (PLAN 38x-1). */
+  airAt: AirAt | null = null;
+  /** The one AirAt `lay` writes in place (no object a step), `airAt` pointing at it or null. */
+  private readonly air: AirAt = { drive: 0.5, fired: false, x: 0.5, y: 0.5, r: 0.5 };
   /** Every distinct spot pressed by the last `lay` (up to `PRESS_SPOTS`, palms on one spot summed), written in place (PLAN 38x-3). */
   readonly presses: PressAt[] = [];
   /** The one PressAt `lay` writes in place (no object a step), `pressAt` pointing at it or null. */
@@ -616,6 +663,8 @@ export class AreaHands {
     every number then written to it is a new boxed number.
   */
   private readonly pool: AreaAct[] = [];
+  /** The breath `lay` hands the sink, written in place as `disc` is (57-20). */
+  private readonly puff: Puff = { x: 0.5, y: 0.5, r: 0.5, dx: 0.5, dy: 0.5, share: 0.5 };
   /** The disc `lay` hands discHeat and discDye, written in place (PLAN 50c-7c-8); its fields start as fractions, so each is held as a number. */
   private readonly disc: Disc = { cx: 0.5, cy: 0.5, R: 0.5, size: 0.5, k: 0.5 };
   /**
@@ -710,8 +759,17 @@ export class AreaHands {
           const opened = gate.fires > before;
           // A gated paddle turns back on each hit: a hand folding, not a motor.
           if (m.setting === 'areaStir' && isGated && opened && before > 0) s.dir = -s.dir;
-          const g = isGated ? masterGain(m, masters) * kickBoost(m, masters) : 1;
-          hit = m.setting === 'areaPour' && opened ? Math.abs(depth) * Math.max(0, reading ?? 0) * g : 0;
+          const g = isGated ? (m.setting === 'areaAir' ? airMasterGain(m, masters) : masterGain(m, masters)) * kickBoost(m, masters) : 1;
+          /*
+            A pour scales its slug by the hit's strength, while air scales only
+            by the cord's depth and masters (PLAN 38x-1): real kick onsets from
+            HitSource cross threshold 0.3 at ~0.5–0.9, so multiplying air by
+            reading dropped drive at Audio Impact 0.55 to 0.625 in kickbubbles
+            and cut Classic's kick-bubble share from ~45% to 18%.
+          */
+          hit = opened
+            ? (m.setting === 'areaAir' ? Math.abs(depth) * g : m.setting === 'areaPour' ? Math.abs(depth) * Math.max(0, reading ?? 0) * g : 0)
+            : 0;
           drop = Math.min(1, hit);
           amount = v * depth * g;
         }
@@ -817,6 +875,7 @@ export class AreaHands {
     this.acts.length = 0;
     this.t = 0;
     this.pressAt = null;
+    this.airAt = null;
     this.presses.length = 0;
     if (this.layers) for (const h of this.layers.values()) h.forget();
   }
@@ -911,7 +970,8 @@ export class AreaHands {
   lay(sink: AreaSink, size: number, dt: number, colour: (area: PlateArea, k: number) => { r: number; g: number; b: number }, fill = 0, opts: LayOptions = {}): void {
     const held = pourRoomOf(fill), hit = hitRoomOf(fill);
     let press: PressAt | null = null;
-    const pressOut = this.press, acts = this.acts, nums = this.nums;
+    let air: AirAt | null = null;
+    const pressOut = this.press, airOut = this.air, acts = this.acts, nums = this.nums;
     const spot = this.spot;
     let spots = 0;
     for (let i = 0; i < acts.length; i++) {
@@ -978,6 +1038,22 @@ export class AreaHands {
             else spot[q + 3] = Math.min(PRESS_MAX, spot[q + 3] + depth);
             if (!press || spot[q + 3] > press.depth) { pressOut.x = cx; pressOut.y = cy; pressOut.r = R; pressOut.depth = spot[q + 3]; press = pressOut; }
           } else if (!press || depth > press.depth) { pressOut.x = cx; pressOut.y = cy; pressOut.r = R; pressOut.depth = depth; press = pressOut; }
+        }
+        continue;
+      }
+      if (a.target === 'areaAir') {
+        const h = a.hit ?? a.drop;
+        if (h > 0) {
+          /*
+            The music's air cord is laid at depth 0.5 (like every music cord
+            at 1x), and Sound Drive's master is already audioImpact / 0.45.
+            Multiplying by 2 and capping at 1 keeps 1x at drive 1, 0.2 at
+            0.2 / 0.45, and half depth at 0.5, matching today's bubble odds.
+          */
+          const d = Math.min(1, h * 2);
+          if (!air || d > air.drive) {
+            airOut.drive = d; airOut.fired = true; airOut.x = cx; airOut.y = cy; airOut.r = R; air = airOut;
+          }
         }
         continue;
       }
@@ -1086,6 +1162,12 @@ export class AreaHands {
         s.angle += turn;
         const x1 = cx + Math.cos(s.angle) * orbit, y1 = cy + Math.sin(s.angle) * orbit;
         sink.paddle(x1, y1, AREA_PADDLE_R * R, x1 - x0, y1 - y0);
+      } else if (a.target === 'areaBlow') {
+        // One puff a hit, held where it landed until it dies; with no gate, a breath whose straw walks round (lib/areaBreath.ts).
+        if (!st || a.amount === 0 || !sink.blow) continue;
+        if (!isGated) st.angle += (2 * Math.PI / DRAUGHT_TURN_S) * dt;
+        const p = puffAt(this.puff, cx, cy, R, a.amount, isGated ? Math.max(1, st.gate.fires) : 0, st.angle);
+        sink.blow(p.x, p.y, p.r, p.dx, p.dy, p.share);
       }
     }
     for (let k = 0; k < spots; k++) {
@@ -1095,6 +1177,7 @@ export class AreaHands {
     }
     if (this.presses.length !== spots) this.presses.length = spots;
     this.pressAt = press;
+    this.airAt = air;
   }
 }
 

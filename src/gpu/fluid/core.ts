@@ -805,6 +805,9 @@ export class FluidCore {
   /** How much of a press reaches the flow, from the look's plate pressure. */
   protected squeezeGain = 0;
   protected lastDt = 1 / 60;
+  /** The last step's advection displacement and real seconds, so `measureMotion` converts velocity to plate widths a second without guessing (PLAN 61a-4). */
+  protected lastDisp = 0;
+  protected lastMagnetSeconds = 1 / 60;
 
   /** True once `clear()` or all `clearSlice()` passes finished and nothing wrote to the solver since. */
   protected plateClean = false;

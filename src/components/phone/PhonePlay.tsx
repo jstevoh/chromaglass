@@ -26,6 +26,7 @@ import { TurnPhoneNote } from './TurnPhoneNote';
 import { SlideTray, TapeReels } from '../ui/Playful';
 import { LookPicture } from '../ui/LookChip';
 import { PhoneStatusStrip } from './PhoneStatusStrip';
+import { GadgetsStopAll } from '../GadgetsList';
 import { startHintsWanted } from '../../lib/startHints';
 import { useGpuStopped } from '../NeedsWebGpu';
 import { buildStageStatus, stageStatusEqual, type StageStatus } from '../desk/stageMode';
@@ -475,6 +476,7 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
 
       {/* ── The bottom: the hint, then the tray or the sheet ── */}
       <div className="pointer-events-none flex flex-col items-center">
+        <GadgetsStopAll touch className="mx-auto" />
         {accountShows.length > 0 && (
           <div className="pointer-events-auto mb-2 flex w-full max-w-[560px] flex-col gap-1.5 px-3" data-testid="account-shows">
             {accountShows.map((show) => (

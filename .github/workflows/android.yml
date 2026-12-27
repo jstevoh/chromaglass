@@ -19,7 +19,9 @@ on:
     paths:
       - 'android/**'
       - 'capacitor.config.json'
-      - 'package.json'
+      # The lockfile and not package.json, for ios.yml's reason: package.json
+      # changes for every new `npm run` check. With it here 57 of the last 200
+      # pull requests built this app; without it, 4 (19ak-95, 2026-12-26).
       - 'package-lock.json'
       - 'src/lib/appLink.ts'
       - 'src/main.tsx'
@@ -72,4 +74,6 @@ jobs:
           name: chromaglass-android-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 14
+          # A day on a pull request: long enough to try it on a phone, and the
+          # APK is about 85 MB. A run by hand keeps its own for longer.
+          retention-days: ${{ github.event_name == 'pull_request' && 1 || 14 }}

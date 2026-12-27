@@ -717,7 +717,7 @@ if (!gc) {
         platesAreaRef: { current: [] }, cordMastersRef: { current: {} }, layOptsRef: { current: {} }, musicSink: (_f, b) => b,
         areaKicksRef: { current: 0 }, activeLayerRef: { current: 0 }, isActiveRef: { current: true },
         melodyQueueRef: { current: [] }, melodyLineRef: { current: null }, noteVoicesRef: { current: { slots: [] } },
-        voiceDropsRef: { current: [] }, musicDropsRef: { current: [] },
+        voiceDropsRef: { current: [] }, musicDropsRef: { current: [] }, musicAirRef: { current: { drive: 0, fired: false, x: 0, y: 0, r: 0 } },
       };
       return { step: makeStepMusic(refs), refs, settings: { ...poster.settings, melodyWalk: 1, sceneMappings: cords } };
     };
@@ -777,7 +777,7 @@ if (!gc) {
     const allB = all.kb * 1024 / N;
     // The heat cord heats its disc every step, the gated pour pours its disc while a kick holds its gate open, the bloom lets go a slug on every kick and the snare's paddle stirs: each lay path ran in the window.
     check(`50c-7c-6/7: on all ${hand.length} of Poster's hands (its heat cord and its ${gates} gated hands with the ${hand.length - gates - heats} that follow) the music's step makes under ${ALL_BAR.toLocaleString('en-US')} B a step (122,829 before 50c-7c-6/7, 1,425 before 50c-7c-8), heating every step, pouring through a kick's gate, letting go the bloom's drops and stirring on the snare`,
-      all.during === 0 && allB < ALL_BAR && hand.length === 9 && heats === 1 && gates === 3 && all.heated >= 100 * N && all.heated % N === 0 && all.poured > 3 * N && all.slugs >= 5 * (N / 60) && all.paddled > 0 && all.pressed === N && all.letUp === N,
+      all.during === 0 && allB < ALL_BAR && hand.length === 10 && heats === 1 && gates === 4 && all.heated >= 100 * N && all.heated % N === 0 && all.poured > 3 * N && all.slugs >= 5 * (N / 60) && all.paddled > 0 && all.pressed === N && all.letUp === N,
       `${allB.toFixed(0)} B a step, ${all.during} collections; ${all.heated / N} cells heated a step, ${all.poured} pours, ${all.slugs} bloom drops on ${N / 60} kicks, ${all.paddled} paddle strokes`);
 
     /*

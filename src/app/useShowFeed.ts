@@ -5,13 +5,14 @@
   out arrived, and the rest stands beside it, so the one report the server
   turns into both stays one.
 */
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import type { RemoteMessage } from '../lib/remoteProtocol';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 import type { AudioData } from '../hooks/useAudioAnalyzer';
 import type { TempoSource } from '../lib/tempo';
 import { SOUND_OUT, loadOscOut, oscOutTarget, saveOscOut, type OscOutLabel } from '../lib/oscOut';
 import { publishOscOut, setOscOutDoor } from './outputsNow';
+import { addonsRunning, subscribeAddons } from './addonsNow';
 
 type OscOutState = Extract<RemoteMessage, { type: 'osc-out' }>;
 
@@ -50,6 +51,8 @@ export function useShowFeed({ connected, relaySendRef, wallRef, blackoutRef, hea
   */
   const hearRef = useRef(hear);
   hearRef.current = hear;
+  // Updated below once `oscOut` state is declared; held in a ref so flipping OSC out never resets the 50 ms feed interval.
+  const motionWantedRef = useRef(false);
   useEffect(() => {
     if (!connected) return;
     const id = setInterval(() => {
@@ -61,10 +64,13 @@ export function useShowFeed({ connected, relaySendRef, wallRef, blackoutRef, hea
       const master = blackoutRef.current ? 0 : Math.min(1, fill * 1.6);
       const f = hearRef.current()?.features;
       const sound = f ? Object.fromEntries(SOUND_OUT.map(k => [k, f[k]])) : undefined;
+      // Ask the plate for motion only while somebody listens (PLAN 61a-4).
+      const motion = motionWantedRef.current ? wallRef.current?.motionReport?.() ?? null : null;
       relaySendRef.current?.({
         type: 'lights', layers: layers.map(l => ({ colour: l.colour, fill: l.fill })), master,
         ...(f ? { sound, bands: f.bands.slice() } : {}),
         bpm: tempoRef.current?.bpm ?? 0,
+        ...(motion ? { motion } : {}),
       });
     }, 50);
     return () => clearInterval(id);
@@ -111,9 +117,11 @@ export function useShowFeed({ connected, relaySendRef, wallRef, blackoutRef, hea
     its kick, not the next twentieth-of-a-second report, which would put a
     VJ app's strobe up to 50 ms behind the plate's own beat. One read of a
     counter a frame (`kicks`, the visualizer's own count), and nothing at all
-    while OSC out is off.
+    while OSC out is off and no add-on is on (PLAN 61c-1).
   */
-  const sending = connected && !!oscOut?.on && oscOut.pro;
+  const addons = useSyncExternalStore(subscribeAddons, addonsRunning) > 0;
+  const sending = connected && (addons || (!!oscOut?.on && oscOut.pro));
+  motionWantedRef.current = sending;
   useEffect(() => {
     if (!sending) return;
     let last = wallRef.current?.kicks() ?? 0;

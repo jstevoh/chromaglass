@@ -128,40 +128,9 @@ export type PatchSource = 'room' | 'film' | 'sound' | 'bands' | 'hits' | 'notes'
  * migration step to get wrong. Read them as `?? 'room'` and `?? 'all'` and the
  * old shape is a special case of the new one rather than a thing to convert.
  */
-/**
- * What a hand does to the liquid (PLAN 25h, 38v-1, lib/areaCords.ts): warms
- * it, stirs it with a paddle, pours into it, picks which bottle pours, or
- * presses the glass down on it. A cord aimed at an area does it there; a cord
- * with no area does it to the whole plate, whose bottles are the look's dyes.
- * A cord aimed at an area can take nothing else.
- */
-export type AreaTarget = 'areaHeat' | 'areaStir' | 'areaPour' | 'areaHue' | 'areaPress';
-
-/**
- * A dial a cord can ride as a master (PLAN 38v-1, lib/areaCords.ts
- * `CORD_MASTERS`): the cord's reading is scaled by it, so one knob turns a
- * whole family of cords up or down. Sound Drive is the master of the music's
- * hands, Kick Bloom of the kick's pour.
- */
-export type CordMaster = 'audioImpact' | 'kickBloom';
-
-/**
- * Which of the music's hands a cord stands for (PLAN 38v-1, lib/musicCords.ts),
- * so the coarse wiring on the desk and the phone's sliders can find and turn
- * it. Absent on every other cord.
- */
-/** The music's hands, by what each did (lib/musicCords.ts); the list is what a file may name. */
-export const MUSIC_ROLES = ['pulse', 'heat', 'press', 'bloom', 'stream', 'swell', 'bottle', 'dose', 'spin'] as const;
-export type MusicRole = typeof MUSIC_ROLES[number];
-
-/**
- * How a sound or band cord shapes its reading before it moves a setting or an
- * area (PLAN 30a): `follow` rides the reading directly (with `gain` applied),
- * while `gate` fires a shaped pulse when the gained reading crosses `threshold`.
- */
-export type CordMode = 'follow' | 'gate';
-
-export type { SceneMapping } from './typesCord.ts';
+/** What a cord is made of, beside the cord itself (this file is at its size limit). */
+export { MUSIC_ROLES } from './typesCord.ts';
+export type { AreaTarget, CordMaster, CordMode, MusicRole, SceneMapping } from './typesCord.ts';
 
 /** With Cut Gels', the slit-scan camera's (lib/cutGels.ts, lib/slitScan.ts, PLAN 59-20) and the video signal's, each kept beside what it shapes. */
 export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSignalSettings, LookBuildSettings, BubbleDialSettings, FilmDialSettings, SoapFilmDialSettings {

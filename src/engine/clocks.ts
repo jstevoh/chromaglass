@@ -32,7 +32,7 @@ import type { FluidSimulation } from '../sim/fluidSimulation';
 import { type DropLaid, type RemoteHoldMap, freshLaid } from '../sim/tools';
 import type { VisualizerSettings } from '../types';
 import type { Accent, BarGrid } from '../lib/barGrid';
-import type { AreaHands } from '../lib/areaCords';
+import type { AirAt, AreaHands } from '../lib/areaCords';
 import type { AudioReading } from '../lib/audioFeatures';
 import type { BackLook } from '../lib/backLook';
 import type { BeadField } from '../lib/beads';
@@ -61,6 +61,7 @@ export interface ClockRefs {
   lastThinRef: Box<number>;
   lastFloodRef: Box<number>;
   musicDropsRef: Box<{ x: number; y: number }[]>;
+  musicAirRef: Box<AirAt>;
   bzSeedAtRef: Box<number>;
   liesSeedAtRef: Box<number>;
   magnetWalkAtRef: Box<number>;
@@ -139,7 +140,7 @@ export interface Clocks {
 
 export function makeClocks(refs: ClockRefs): Clocks {
   const {
-    lastTimeRef, lastStampRef, lastThinRef, lastFloodRef, musicDropsRef, bzSeedAtRef, liesSeedAtRef,
+    lastTimeRef, lastStampRef, lastThinRef, lastFloodRef, musicDropsRef, musicAirRef, bzSeedAtRef, liesSeedAtRef,
     magnetWalkAtRef, magnetHandRef, remoteHoldsRef, handoffRef, backLookRef,
     backDyesRef, backHandoffRef, emit, externalTiltRef, handTiltRef, inkTitleRef, journeyRef,
     flashRef, flashGainRef, fluidsRef, beatClockRef, heardKicksRef, audioDataRef, soundLearnRef,
@@ -202,6 +203,8 @@ export function makeClocks(refs: ClockRefs): Clocks {
     lastThinRef.current = -1e9;
     lastFloodRef.current = -1e9;
     musicDropsRef.current.length = 0;
+    musicAirRef.current.drive = 0;
+    musicAirRef.current.fired = false;
     bzSeedAtRef.current = 0;
     liesSeedAtRef.current = 0;
     magnetWalkAtRef.current = 0;

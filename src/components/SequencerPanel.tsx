@@ -37,7 +37,7 @@ interface SequencerPanelProps {
   presets?: Preset[];
   /** Save a sequence as a file / load one from a file. */
   onExport?: (seq: ShowSequence) => void;
-  onImportFile?: (file: File) => Promise<{ sequence: ShowSequence; presets: UserPreset[] } | void>;
+  onImportFile?: (file: File) => Promise<{ sequence: ShowSequence; presets: UserPreset[]; warnings?: string[] } | string[] | void>;
   /** The song playing now, and how to make a sequence for it. */
   currentSong?: SongRef | null;
   onBindSong?: (seq: ShowSequence, song: SongRef | null) => void;
@@ -75,16 +75,23 @@ export const SequencerPanel: React.FC<SequencerPanelProps> = ({
   const fileRef = useRef<HTMLInputElement>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [fileCredits, setFileCredits] = useState<MadeCreditEntry[]>([]);
+  const [fileWarnings, setFileWarnings] = useState<string[]>([]);
   const [editIndex, setEditIndex] = useState<number | null>(null);
   const isRunningThis = status.sequenceId === selected?.id;
+  const editable = selected && !selected.builtIn;
+  const stage = editable && editIndex !== null ? selected.stages[editIndex] : null;
 
-  const importSeq = async (f: File) => {
+  const handleImportFile = async (file: File) => {
     if (!onImportFile) return;
-    setFileError(null);
-    setFileCredits([]);
     try {
-      const parsed = await onImportFile(f);
-      if (parsed) {
+      setFileError(null);
+      setFileCredits([]);
+      setFileWarnings([]);
+      const parsed = await onImportFile(file);
+      if (Array.isArray(parsed)) {
+        setFileWarnings(parsed);
+      } else if (parsed) {
+        setFileWarnings(parsed.warnings ?? []);
         const credits: MadeCreditEntry[] = [];
         if (parsed.sequence.made && madeHasVisible(parsed.sequence.made)) credits.push({ label: parsed.sequence.name, made: parsed.sequence.made });
         for (const p of parsed.presets) if (p.made && madeHasVisible(p.made)) credits.push({ label: p.name, made: p.made });
@@ -94,8 +101,14 @@ export const SequencerPanel: React.FC<SequencerPanelProps> = ({
       setFileError(err instanceof Error ? err.message : 'Could not read that file');
     }
   };
-  const editable = selected && !selected.builtIn;
-  const stage = editable && editIndex !== null ? selected.stages[editIndex] : null;
+  const warningsNote = (space: string) => fileWarnings.length > 0 && (
+    <ul className={`${space} list-disc pl-4 text-[12px] leading-relaxed text-muted`} data-testid="seq-file-note">
+      {fileWarnings.slice(0, 8).map((line, i) => <li key={i}>{line}</li>)}
+      {fileWarnings.length > 8 && (
+        <li>{fileWarnings.slice(8).some(l => l.startsWith('and ')) ? 'and more like these' : `and ${fileWarnings.length - 8} more`}</li>
+      )}
+    </ul>
+  );
 
   const update = (mutate: (seq: ShowSequence) => ShowSequence) => {
     if (!selected || selected.builtIn) return;
@@ -185,10 +198,11 @@ export const SequencerPanel: React.FC<SequencerPanelProps> = ({
             onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = '';
-              if (f) void importSeq(f);
+              if (f) void handleImportFile(f);
             }}
           />
           {fileError && <p className="mt-2 text-[12px] text-red-300">{fileError}</p>}
+          {warningsNote('mt-2')}
           {fileCredits.length > 0 && <MadeCredits entries={fileCredits} className="mt-2 text-left" testId="seq-file-credits" />}
         </div>
       ) : (
@@ -290,11 +304,12 @@ export const SequencerPanel: React.FC<SequencerPanelProps> = ({
           onChange={(e) => {
             const f = e.target.files?.[0];
             e.target.value = '';
-            if (f) void importSeq(f);
+            if (f) void handleImportFile(f);
           }}
         />
       </div>
       {fileError && <p className="text-[12px] text-red-300 mb-3">{fileError}</p>}
+      {warningsNote('mb-3')}
       {fileCredits.length > 0 && <MadeCredits entries={fileCredits} className="mb-3" testId="seq-file-credits" />}
 
       {/* Sequence actions */}

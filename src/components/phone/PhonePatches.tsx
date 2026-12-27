@@ -28,7 +28,9 @@ const ROLE_NAMES: Record<MusicRole, string> = {
   swell: 'Swell',
   bottle: 'Bottle',
   dose: 'Dose',
+  air: 'Air',
   spin: 'Spin',
+  blow: 'Blow',
 };
 
 function sourceLabel(m: SceneMapping, settings: VisualizerSettings): string {

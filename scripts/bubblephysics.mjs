@@ -284,6 +284,9 @@ const still = () => [0, 0];
   // Time to empty once open: area falls at the steady π·bσ/(3μ), so ∝ R².
   const empty = (r) => {
     const h = new BubbleField(N);
+    // The steady speed, so the liquid's weight is left out (Bubble Wobble at 0, where it rests):
+    // what the weight does to the start is rimvent's to hold (PLAN 38h-16bc).
+    h.wobble = 0;
     const q = put(h, 96 + N / 2 - r - 0.5, 96, r);
     q.venting = true;
     let t = 0;
