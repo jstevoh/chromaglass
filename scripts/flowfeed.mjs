@@ -50,8 +50,8 @@
  * carry), so a reading with today's numbers written into it fails there.
  *
  * Not measured here: what the reading costs a frame, which wants a real GPU
- * (docs/plan/needs), and a gadget's half of `door`, since a page is told of a listener by
- * 61a-3 (`npm run devicelink`).
+ * (docs/plan/needs), and what the show server passes on to a gadget (`npm run devicelink`).
+ * Whether the page sends it anything to pass on is `door`'s.
  *
  * `handle` runs the plate's own `motionReport()` (src/engine/acts.ts) over
  * plates made here, whose mirror holds a stiff swirl: r ω everywhere, so the
@@ -257,23 +257,26 @@ async function doorRows(page) {
       import { createRoot } from 'react-dom/client';
       import { useShowFeed } from './src/app/useShowFeed';
       import { addonOff, addonOn, setAddonsLink } from './src/app/addonsNow';
+      import { putDevices } from './src/lib/devices';
       const said = [], motion = { speed: 0.03, turning: -1.5, driftX: 0.01, driftY: -0.02 };
-      const door = { asked: 0, said, answer: motion };
+      const door = { asked: 0, kicks: 0, beats: 0, said, answer: motion };
       const hear = { current: null };
-      const wall = { current: { layerReport: () => [{ index: 0, fill: 0.5, colour: '#3366cc' }], kicks: () => 0, motionReport: () => { door.asked++; return door.answer; } } };
-      const relay = { current: (m) => { if (m.type === 'lights') said.push(m); } }, dark = { current: false }, tempo = { current: null };
+      const wall = { current: { layerReport: () => [{ index: 0, fill: 0.5, colour: '#3366cc' }], kicks: () => door.kicks, motionReport: () => { door.asked++; return door.answer; } } };
+      const relay = { current: (m) => { if (m.type === 'lights') said.push(m); if (m.type === 'beat') door.beats++; } }, dark = { current: false }, tempo = { current: null };
       const deps = { connected: true, relaySendRef: relay, wallRef: wall, blackoutRef: dark, hear: () => null, tempoRef: tempo, oscOutHearRef: hear };
       function App() { useShowFeed(deps); return null; }
       createRoot(document.body.appendChild(document.createElement('div'))).render(createElement(App));
       door.osc = (on) => hear.current?.({ type: 'osc-out', on, pro: true, says: on ? 'on' : 'off', target: '127.0.0.1:7000' });
       // Asked for and not yet answered by the show server: on, as far as the page's feed goes, and no wall raised.
       door.addon = (on) => { setAddonsLink(on ? () => {} : null); if (on) addonOn({ id: 'one', name: 'One', source: '' }); else addonOff('one'); };
+      // As the show server's device-list says it (app/useRemote.ts): let in, and on the link or not.
+      door.gadget = (connected) => putDevices({ on: true, asks: [], devices: [{ id: 'k3v9', name: 'Strip', mode: 'listen', connected }] });
       window.door = door;` },
   });
   await page.addScriptTag({ content: outputFiles[0].text });
   const r = await page.evaluate(async () => {
     const d = window.door, wait = (ms) => new Promise((x) => setTimeout(x, ms));
-    const spell = async () => { await wait(150); d.said.length = 0; d.asked = 0; await wait(700); return { asked: d.asked, reports: d.said.length, moving: d.said.filter((m) => m.motion).length, last: d.said.at(-1)?.motion ?? null }; };
+    const spell = async () => { await wait(150); d.said.length = 0; d.asked = 0; d.beats = 0; for (let k = 0; k < 7; k++) { d.kicks++; await wait(100); } return { beats: d.beats, asked: d.asked, reports: d.said.length, moving: d.said.filter((m) => m.motion).length, last: d.said.at(-1)?.motion ?? null }; };
     const quiet = await spell();
     d.osc(true); const on = await spell();
     d.answer = null; const blind = await spell();
@@ -281,7 +284,10 @@ async function doorRows(page) {
     d.answer = { speed: 0.03, turning: -1.5, driftX: 0.01, driftY: -0.02 };
     d.addon(true); const addon = await spell();
     d.addon(false); const gone = await spell();
-    return { quiet, on, blind, again, addon, gone };
+    d.gadget(false); const known = await spell();
+    d.gadget(true); const gadget = await spell();
+    d.gadget(false); const left = await spell();
+    return { quiet, on, blind, again, addon, gone, known, gadget, left };
   });
   const rows = [
     ['with nobody listening the plate is not asked, and the report is as it was', r.quiet.reports > 5 && r.quiet.asked === 0 && r.quiet.moving === 0, `asked ${r.quiet.asked} times in ${r.quiet.reports} reports`],
@@ -291,6 +297,9 @@ async function doorRows(page) {
     ['switched off, it is asked no more', r.on.asked > 0 && r.again.reports > 5 && r.again.asked === 0, `asked ${r.again.asked} times in ${r.again.reports}`],
     ['an add-on on its own is told how the liquid moves, with OSC out off', r.addon.reports > 5 && r.addon.moving === r.addon.reports && r.addon.last?.turning === -1.5, `${r.addon.moving} of ${r.addon.reports}, the last ${four(r.addon.last)}`],
     ['and with it off the plate is asked no more', r.addon.asked > 0 && r.gone.reports > 5 && r.gone.asked === 0, `asked ${r.gone.asked} times in ${r.gone.reports}`],
+    // A lamp on a show with no VJ app is the usual one, and the server can only pass on what the page sends it.
+    ['a gadget on its own is sent how the liquid moves, and every beat', r.gadget.reports > 5 && r.gadget.moving === r.gadget.reports && r.gadget.last?.turning === -1.5 && r.gadget.beats === 7, `${r.gadget.moving} of ${r.gadget.reports}, ${r.gadget.beats} of 7 beats`],
+    ['one that is let in and not here, or has left, is sent for no more', [r.known, r.left].every((s) => s.reports > 5 && s.asked === 0 && s.beats === 0), `asked ${r.known.asked} and ${r.left.asked} times, ${r.known.beats} and ${r.left.beats} beats`],
   ];
   return { rows, asBefore: Object.values(r).every((s) => s.asked === 0 && s.moving === 0 && s.reports > 5) };
 }

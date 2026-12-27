@@ -22,6 +22,13 @@
  * choice. `aria-disabled` does not, since the slider under it still moves, nor does a cover that only
  * stops a finger, since a keyboard goes under it.
  *
+ * Two things there are no control a list can hold: Build a look's dish, a drawing that takes a tap on
+ * bare glass, and the camera tiller, a pad that takes a drag. Those are pressed for real, and what is
+ * counted is the settings that leave the phone: the socket is still open with the show gone, so a
+ * hand that is not switched off sends. The first form of this check listed controls only, and left
+ * each camera and tape at 0, where the dials past the first and the tiller are not drawn at all: a
+ * panel that forgot to switch those off passed. So they are turned up here, and the song has a lane.
+ *
  * `--owed=…` prints a line that is still red without failing the run, and fails it once that line
  * passes, so it comes out with the fix.
  */
@@ -52,8 +59,13 @@ const TITLE = 'Alpha';
 const SONG = {
   isrc: pseudoIsrc(ARTIST, TITLE), title: TITLE, artist: ARTIST, durationSec: 120, frameRate: FOLLOW_RATE, generatedAt: Date.now(),
   sections: [{ start: 0, end: 60, label: 'verse', energy: 0.5 }, { start: 60, end: 120, label: 'chorus', energy: 0.9 }],
+  automationLanes: [{ id: 'offline-lane', key: 'audioImpact', enabled: false, points: [{ x: 0, v: 0.5 }, { x: 1, v: 0.5 }] }],
   pitchCurve: new Array(Math.round(120 * FOLLOW_RATE)).fill(0), energyCurve: new Array(Math.round(120 * FOLLOW_RATE)).fill(0.5),
 };
+/** Every panel that draws its other dials only while it is up, turned up. */
+const UP = { cutGels: 0.5, slitScan: 0.5, feedback: 0.5, tape: 0.5, colorizer: 0.5, raster: 0.5 };
+/** One control of each that is drawn only then: not there, the lists below prove nothing about them. */
+const DEEP = ['phone-cutSpeed', 'phone-slitSpeed', 'phone-feedback-trap', 'phone-signal-tapeTear', 'phone-signal-colorizerBands', 'phone-signal-rasterLines'];
 /** The song's map, stored as `musicDb.ts` stores it (version 3 is its DB_VERSION; raised there, this open fails loudly). */
 const seed = (map) => new Promise((resolve, reject) => {
   const req = indexedDB.open('chromaglass-music', 3);
@@ -104,11 +116,18 @@ try {
   });
   browser = await launchChromium(chromium);
   const errors = [];
+  let kept = UP;
   const openDisplay = async (ctx) => {
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(`display: ${e.message}`));
     await page.goto(`${BASE}/?debug&look=comet&dpr=0.35&key=${KEY}`, { waitUntil: 'networkidle' });
-    await page.waitForFunction(() => typeof window.__tagSong === 'function');
+    await page.waitForFunction(() => typeof window.__tagSong === 'function' && typeof window.chromaglassSettings === 'function');
+    await page.evaluate((s) => { window.chromaglassSettings(s); }, kept);
+    // A browser holds the band back until somebody has touched the page, and a show that hears nothing for five
+    // seconds ends its song (useMusicIntelligence.ts): untouched, the score was off the phone before a busy machine
+    // had read it, on three runs in four side by side. So the show is touched once, and its band is heard to play.
+    await page.mouse.click(640, 400);
+    await page.waitForFunction(() => Number(/band\s+(\d+)%/.exec(document.body.innerText)?.[1]) > 5, null, { timeout: 20_000 });
     return page;
   };
   const desk = async () => {
@@ -117,11 +136,16 @@ try {
     return ctx;
   };
   const tag = (page) => page.evaluate(([a, t]) => window.__tagSong(a, t), [ARTIST, TITLE]);
+  const sent = [];
   const phone = async (view) => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     await ctx.addInitScript((v) => localStorage.setItem('chromaglass-remote-view', v), view);
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(`phone: ${e.message}`));
+    page.on('websocket', (ws) => ws.on('framesent', ({ payload }) => {
+      let m; try { m = JSON.parse(String(payload)); } catch { return; }
+      if (m.type === 'patch') sent.push(...Object.keys(m.settings));
+    }));
     await page.goto(`${BASE}/?remote=1&key=${KEY}`, { waitUntil: 'networkidle' });
     return page;
   };
@@ -129,7 +153,6 @@ try {
   const ctxA = await desk();
   let showA = await openDisplay(ctxA);
   await showA.evaluate(seed, SONG);
-  await tag(showA);
   const [controls, songs, draw] = await Promise.all([phone('controls'), phone('songs'), phone('draw')]);
 
   // What is folded away is opened first: a control nobody could see is no proof, and one that opens after the show has gone is the same fault.
@@ -137,13 +160,43 @@ try {
   await controls.getByTestId('phone-look-build-toggle').click();
   await controls.getByTestId('remote-mixer').evaluate((d) => { d.open = true; });
   for (const row of ['mark', 'film', 'back']) await controls.getByTestId(`remote-mixer-panel-${row}-open`).click();
-  await songs.getByTestId('remote-score').getByTestId('score-lane').waitFor({ timeout: 20_000 });
+  await Promise.all(DEEP.map((id) => controls.getByTestId(id).waitFor({ timeout: 20_000 })));
   const everywhere = async () => ({
     build: await read(controls, '[data-testid="phone-look-build"]'), looks: await read(controls, LOOKS), mixer: await read(controls, MIXER), hold: await read(controls, HOLD),
     rest: await read(controls, 'body', `${LOOKS}, ${MIXER}, ${HOLD}`), score: await read(songs, SCORE), songsRest: await read(songs, 'body', SCORE),
     banner: await controls.getByTestId('remote-link-banner').evaluateAll((b) => b.map((e) => e.dataset.phase).join()),
     draw: await draw.locator('[data-linked]').first().getAttribute('data-linked'), picture: await draw.getByTestId('draw-picture').filter({ visible: true }).count(),
   });
+  /** A tap on the dish's bare glass and a drag on the tiller, and which of the two sent the show anything. */
+  const hands = async () => {
+    const dish = controls.getByTestId('phone-build-dish'), tiller = controls.getByTestId('phone-feedback-tiller');
+    sent.length = 0;
+    await dish.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    const bare = await dish.evaluate((svg) => {
+      const b = svg.getBoundingClientRect();
+      for (let y = 0.2; y < 0.85; y += 0.05) for (let x = 0.2; x < 0.85; x += 0.05) {
+        const px = b.left + x * b.width, py = b.top + y * b.height, at = document.elementFromPoint(px, py);
+        if (at?.tagName === 'circle' && at.parentElement === svg) return { x: px, y: py };
+      }
+      return null;
+    });
+    if (!bare) throw new Error('no bare glass on the dish to tap');
+    await controls.mouse.click(bare.x, bare.y);
+    await tiller.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    const t = await tiller.boundingBox();
+    await controls.mouse.move(t.x + t.width * 0.5, t.y + t.height * 0.5);
+    await controls.mouse.down();
+    await controls.mouse.move(t.x + t.width * 0.7, t.y + t.height * 0.4, { steps: 3 });
+    await controls.mouse.up();
+    await new Promise((r) => setTimeout(r, 400));
+    return { dish: sent.filter((k) => k === 'lookAreas').length, tiller: sent.filter((k) => k === 'feedbackZoom' || k === 'feedbackTurn').length, all: [...new Set(sent)] };
+  };
+  const pressed = await hands();
+  // What the hands did stays on the display that comes back, so its lists are the same length.
+  kept = await showA.evaluate((keys) => Object.fromEntries(keys.map((k) => [k, window.chromaglassSettings()[k]])), [...Object.keys(UP), 'lookAreas', 'feedbackZoom', 'feedbackTurn']);
+  await tag(showA);
+  await songs.getByTestId('remote-score').getByTestId('score-lane').waitFor({ timeout: 20_000 });
+  await songs.getByTestId('automation-toggle-offline-lane').waitFor({ timeout: 20_000 });
   const linked = await until(everywhere, (v) => v.draw === 'true' && v.score.on.length > 3 && v.rest.on.length > 40);
   const PANELS = ['Cut Gels', 'Slit-Scan', 'Video Feedback', 'Worn Tape'];
   const slidersOf = (live) => controls.evaluate(([root, live]) => [...document.querySelectorAll(`${root} input`)].filter((e) => !live || !e.matches(':disabled')).map((e) => e.getAttribute('aria-label')), [LOOKS, live]);
@@ -160,6 +213,9 @@ try {
   check('control: the rest of the page is switched off, and still there', off.rest.on.length === 0 && off.rest.there >= linked.rest.there * 0.8 && off.songsRest.on.length === 0 && linked.songsRest.on.length > 0 && off.songsRest.there >= linked.songsRest.there * 0.8, `Controls ${names(off.rest)}; Songs ${names(off.songsRest)}`);
   const line = (id, name, was, now, missing = []) => owing(id, name, now.on.length === 0 && now.there >= was.there * 0.8 && !missing.length, `${names(now)} (${was.on.length} of ${was.there} with a show up)${missing.length ? `; no longer there: ${missing.join(', ')}` : ''}`, now.on.length > 0 && now.there > 0);
   line('looks', 'so are Build a look, the cut gels, the slit-scan, the video loop and the video signal (54r-6i)', linked.looks, off.looks, gone);
+  const pressedOff = await hands();
+  owing('looks', 'nor do Build a look\'s dish and the camera tiller send anything when they are pressed (54r-6i)', pressed.dish > 0 && pressed.tiller > 0 && pressedOff.all.length === 0,
+    `dish ${pressedOff.dish}, tiller ${pressedOff.tiller}${pressedOff.all.length ? ` (${pressedOff.all.join(', ')})` : ''}; with a show up, dish ${pressed.dish}, tiller ${pressed.tiller}`, pressed.dish > 0 && pressed.tiller > 0 && pressedOff.all.length > 0);
   line('mixer', 'and the mixer (54r-6i)', linked.mixer, off.mixer);
   line('hold', 'and Logo hold (54r-6i)', linked.hold, off.hold);
   line('score', 'and the song score on the Songs page (54r-6i)', linked.score, off.score);
@@ -169,14 +225,15 @@ try {
   const back = await until(everywhere, (v) => v.draw === 'true' && v.looks.on.length >= linked.looks.on.length && v.score.on.length >= linked.score.on.length && v.rest.on.length > 40, 20_000);
   check('the show comes back, and so does every one of them', !/offline/.test(back.banner) && back.draw === 'true' && back.looks.on.length === linked.looks.on.length && back.mixer.on.length === linked.mixer.on.length && back.hold.on.length === 1 && back.score.on.length === linked.score.on.length && back.rest.on.length > 40,
     `looks ${back.looks.on.length}, mixer ${back.mixer.on.length}, Logo hold ${back.hold.on.length}, score ${back.score.on.length}, the rest ${back.rest.on.length}`);
-  // Last, since a page that closes may take the song it was playing off the phone with it.
+  // The score is read here too: the song went off the phone in two runs of five when this was first written, and it
+  // was the silent show ending its own song, not the page that closed (54r-6j).
   const second = await openDisplay(ctxA);
   await new Promise((r) => setTimeout(r, 1500));
   await second.close();
   await new Promise((r) => setTimeout(r, 2500));
   const one = await everywhere();
-  check('one of two show pages closed: the phone is still linked and nothing on Controls is switched off', !/offline/.test(one.banner) && one.draw === 'true' && one.looks.on.length === linked.looks.on.length && one.mixer.on.length === linked.mixer.on.length && one.rest.on.length >= linked.rest.on.length - 3,
-    `banner "${one.banner}", looks ${one.looks.on.length}, mixer ${one.mixer.on.length}, the rest ${one.rest.on.length} of ${linked.rest.on.length}`);
+  check('one of two show pages closed: the phone is still linked, and nothing on Controls or the song score is switched off', !/offline/.test(one.banner) && one.draw === 'true' && one.looks.on.length === linked.looks.on.length && one.mixer.on.length === linked.mixer.on.length && one.score.on.length === linked.score.on.length && one.rest.on.length >= linked.rest.on.length - 3,
+    `banner "${one.banner}", looks ${one.looks.on.length}, mixer ${one.mixer.on.length}, score ${one.score.on.length}, the rest ${one.rest.on.length} of ${linked.rest.on.length}`);
   check('no page threw', errors.length === 0, errors.slice(0, 3).join(' | ') || 'none');
 } catch (e) {
   check('the run finished', false, String(e?.message ?? e).split('\n').slice(0, 4).join(' '));

@@ -78,19 +78,24 @@ const restBall = (field: BubbleField): number => (0.5 * field.gapMetres * field.
  * join in one and it is still no wider than the liquid is deep. A bubble
  * blown by hand counts: with a big one there, the look adds nothing. A bubble
  * the liquid let go does not, while Fizz is up: that air is asked for on its
- * own dial, and a fizzing dish must not leave a kick with nothing to do.
+ * own dial, and a fizzing dish must not leave a kick with nothing to do. Nor
+ * does what an air stone let go (lib/airStone.ts), which is held to a count of
+ * its own and goes back into the liquid: counted, twelve of them on a look that
+ * allows three left the kick 1 bubble in two minutes where it had 13. One of
+ * them that has joined the look's air counts for the air in it.
  *
  * The rim of a curved dish is narrower, and a ball that size is pressed a
  * little flat out there. Held to the rim's gap instead, the default dish
  * (half as deep at its rim) had room for one bubble and then never another.
  */
 export function airRoom(field: BubbleField, amount: number, fizz: number): boolean {
-  const laid = field.bubbles.length - (fizz > 0 ? field.bornCount : 0);
+  let laid = 0;
+  for (const b of field.bubbles) if (!(fizz > 0 && b.born) && b.co2 !== 1) laid++;
   if (laid >= airCount(amount)) return false;
   const open = airOpen(amount);
   if (open >= 1) return true;
   let air = 0;
-  for (const b of field.bubbles) if (!(fizz > 0 && b.born)) air += b.r * b.r + b.inject;
+  for (const b of field.bubbles) if (!(fizz > 0 && b.born)) air += (b.r * b.r + b.inject) * (1 - (b.co2 ?? 0));
   const ball = restBall(field);
   return air < (ball * ball) / 2 / (1 - open);
 }

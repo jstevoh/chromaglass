@@ -181,12 +181,12 @@ export function makeStepDish(refs: StepRefs) {
       const bubbles = bubblesRef.current;
       // The bubbles the liquid gives up of itself (lib/bubbleGas.ts): a look may have these and none of the music's.
       const fizz = c01(currentSettings.bubbleFizz ?? 0);
-      // A look with no bubbles of its own keeps the ones blown by hand.
+      // A look with no bubbles of its own keeps the ones blown by hand, and an air stone's (lib/airStone.ts), which go by themselves.
       if (bubbleAmt <= 0 && fizz <= 0) {
-        if (bubbles.anyBlown) bubbles.clearLooks();
+        if (bubbles.anyKept) bubbles.clearLooks();
         else if (bubbles.bubbles.length) bubbles.clear();
       }
-      if ((bubbleAmt > 0 || fizz > 0 || bubbles.anyBlown) && isActiveRef.current && drainFrameRef.current === 0) {
+      if ((bubbleAmt > 0 || fizz > 0 || bubbles.anyKept) && isActiveRef.current && drainFrameRef.current === 0) {
         // A few bubbles at a time, not a foam: one on a kick (usually),
         // the odd extra under sustained bass, and none once the plate
         // already carries as many as the setting allows.
