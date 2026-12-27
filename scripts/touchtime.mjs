@@ -27,12 +27,25 @@
  *   4. Source checks: `useRemoteLink.ts` threads `at` into `stampHand`,
  *      `PhonePlay.tsx` and `PhonePads.tsx` reuse `eventTime`, and
  *      `RemoteControl.tsx`'s pad handlers pass `e.timeStamp` / `at` to `send`.
+ *   5. A real show server (PLAN 54i-2d-osc): an OSC setting patch carries
+ *      `at` from its bundle's timetag (30 ms ago, loose, 120 ms ahead and
+ *      held), and an Art-Net setting patch carries its arrival, outside
+ *      `settings`, on the server's clock.
  *
  * `--break` drops `touchAt` so the 40 ms touch-time check must go red.
  */
 import { readFileSync } from 'node:fs';
 import { eventTime, makeRelayClock, stampHand, handAtOf, HAND_MESSAGES, RIDE_MESSAGES } from '../src/lib/relayClock.ts';
 import { makeHeldGestures } from '../src/engine/heldGestures.ts';
+import { spawn } from 'node:child_process';
+import { createSocket } from 'node:dgram';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import WebSocket from 'ws';
+import { encodeOsc, NTP_UNIX_OFFSET_S } from '../server/osc.js';
+import { ARTNET_PORT, encodeArtDmx } from '../server/artnet.js';
 
 const BREAK = process.argv.includes('--break');
 let fails = 0;
@@ -291,6 +304,171 @@ console.log('\n4. source wiring');
 
   const mutPatchSend = remoteSrc.replace(/send\(\{ type: 'patch', settings: partial \}(?:, [^)]+)?\)/, "socketSend({ type: 'patch', settings: partial })");
   control('(patch-send) RemoteControl patch bypasses send', mutPatchSend === remoteSrc, checkRemote(mutPatchSend).ok);
+}
+
+// ---------------------------------------------------------------- 5. OSC / Art-Net setting stamps (PLAN 54i-2d-osc)
+console.log('\n5. OSC / Art-Net setting stamps');
+{
+  // Real show server: OSC setting patches (tagged past, loose, future-held) and Art-Net setting patch.
+  const freeTcpPort = () => new Promise((ok, no) => {
+    const srv = createServer();
+    srv.on('error', no);
+    srv.listen(0, '127.0.0.1', () => { const p = srv.address().port; srv.close(() => ok(p)); });
+  });
+  const freeUdpPort = () => new Promise((ok, no) => {
+    const s = createSocket('udp4');
+    s.on('error', no);
+    s.bind(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); });
+  });
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const realNow = () => Number(process.hrtime.bigint()) / 1e6;
+  const tagOf = (unixMs) => {
+    let s = Math.floor(unixMs / 1000);
+    let f = Math.round(((unixMs - s * 1000) / 1000) * 2 ** 32);
+    if (f >= 2 ** 32) { s += 1; f = 0; }
+    return [s + NTP_UNIX_OFFSET_S, f];
+  };
+  const bundle = (unixMs, elements) => {
+    const head = Buffer.alloc(16);
+    head.write('#bundle\0', 0, 'ascii');
+    const [sec, frac] = tagOf(unixMs);
+    head.writeUInt32BE(sec >>> 0, 8);
+    head.writeUInt32BE(frac >>> 0, 12);
+    return Buffer.concat([head, ...elements.flatMap((e) => { const n = Buffer.alloc(4); n.writeInt32BE(e.length); return [n, e]; })]);
+  };
+
+  const SHOW_KEY = '35791357';
+  const ARTNET_UNIVERSE = 29;
+  const showPort = await freeTcpPort();
+  const oscPort = await freeUdpPort();
+  const dir = mkdtempSync(join(tmpdir(), 'touchtime-osc-'));
+  mkdirSync(join(dir, 'dist'), { recursive: true });
+  const modeFile = join(dir, 'assistant');
+  writeFileSync(modeFile, 'off\n');
+  const env = {
+    ...process.env,
+    REMOTE_DIST: join(dir, 'dist'),
+    PORT: String(showPort),
+    SHOW_KEY,
+    SHOW_KEY_FILE: join(dir, 'key'),
+    OSC_PORT: String(oscPort),
+    OSC_BIND: '127.0.0.1',
+    ARTNET_IN: '1:audioImpact',
+    ARTNET_IN_UNIVERSE: String(ARTNET_UNIVERSE),
+    CHROMAGLASS_ASSISTANT_FILE: modeFile,
+  };
+  delete env.CHROMAGLASS_ASSISTANT;
+  const proc = spawn(process.execPath, [resolve('server/remote-server.js')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let log = '';
+  proc.stdout.on('data', (d) => { log += d; });
+  proc.stderr.on('data', (d) => { log += d; });
+  const udp = createSocket('udp4');
+  let ws = null;
+  try {
+    let info = null;
+    for (let i = 0; i < 100 && !info?.displayKey; i++) {
+      await sleep(100);
+      try { info = await (await fetch(`http://127.0.0.1:${showPort}/remote-info.json`)).json(); } catch { /* not yet */ }
+    }
+    if (!info?.displayKey) throw new Error(`the show server did not start on ${showPort}:\n${log.slice(-600)}`);
+
+    const dc = makeRelayClock();
+    const got = [];
+    const pendingPings = new Map();
+    ws = await new Promise((ok, no) => {
+      const sock = new WebSocket(`ws://127.0.0.1:${showPort}/remote-ws`, { headers: { Host: `127.0.0.1:${showPort}` } });
+      sock.on('message', (d) => {
+        const rx = realNow();
+        let m;
+        try { m = JSON.parse(String(d)); } catch { return; }
+        if (m.type === 'clock-pong') {
+          const t0 = pendingPings.get(m.t0);
+          if (t0 !== undefined) { pendingPings.delete(m.t0); dc.sample(t0, m.t1, rx); }
+          return;
+        }
+        got.push({ ...m, _rx: rx });
+      });
+      sock.on('error', no);
+      sock.on('open', () => {
+        sock.send(JSON.stringify({ type: 'hello', role: 'display', key: info.displayKey }));
+        setTimeout(() => ok(sock), 200);
+      });
+    });
+
+    for (let i = 0; i < 6; i++) {
+      const t0 = realNow();
+      pendingPings.set(t0, t0);
+      ws.send(JSON.stringify({ type: 'clock-ping', t0 }));
+      await sleep(25);
+    }
+    const until = async (pred, ms = 1500) => {
+      for (let t = 0; t < ms; t += 15) {
+        const hit = got.find(pred);
+        if (hit) return hit;
+        await sleep(15);
+      }
+      return undefined;
+    };
+    const sendUdp = (buf, port) => new Promise((r) => udp.send(buf, port, '127.0.0.1', r));
+
+    // Past-tagged OSC setting (30 ms ago).
+    got.length = 0;
+    const taggedLocal = realNow();
+    await sendUdp(bundle(Date.now() - 30, [encodeOsc('/chromaglass/setting/audioImpact', [0.7])]), oscPort);
+    const oscPast = await until((m) => m.type === 'patch' && 'audioImpact' in (m.settings ?? {}));
+    const pastAt = oscPast && typeof oscPast.at === 'number' ? dc.toLocal(oscPast.at) : undefined;
+    const pastBar = 5 + dc.rtt / 2;
+    check('OSC setting in a bundle tagged 30 ms ago carries at ~30 ms before send, outside settings',
+      dc.known && oscPast && typeof oscPast.at === 'number' && Number.isFinite(oscPast.at) &&
+      !('at' in oscPast.settings) && pastAt !== undefined && Math.abs(pastAt - (taggedLocal - 30)) <= pastBar,
+      `at=${oscPast?.at}, mapped=${pastAt === undefined ? 'none' : (pastAt - taggedLocal).toFixed(2) + ' ms'} (want -30 +- ${pastBar.toFixed(2)})`);
+
+    // Loose OSC setting (stamped at arrival).
+    got.length = 0;
+    const looseLocal = realNow();
+    await sendUdp(encodeOsc('/chromaglass/setting/swirl', [0.4]), oscPort);
+    const oscLoose = await until((m) => m.type === 'patch' && 'swirl' in (m.settings ?? {}));
+    const looseAt = oscLoose && typeof oscLoose.at === 'number' ? dc.toLocal(oscLoose.at) : undefined;
+    const looseBar = 10 + dc.rtt / 2;
+    check('loose OSC setting carries arrival at outside settings',
+      dc.known && oscLoose && typeof oscLoose.at === 'number' && Number.isFinite(oscLoose.at) &&
+      !('at' in oscLoose.settings) && looseAt !== undefined && Math.abs(looseAt - looseLocal) <= looseBar,
+      `at=${oscLoose?.at}, mapped=${looseAt === undefined ? 'none' : (looseAt - looseLocal).toFixed(2) + ' ms'} (bar ${looseBar.toFixed(2)})`);
+
+    // Future-tagged OSC setting (120 ms ahead): held and stamped with due time.
+    got.length = 0;
+    const aheadLocal = realNow();
+    await sendUdp(bundle(Date.now() + 120, [encodeOsc('/chromaglass/setting/flow', [0.6])]), oscPort);
+    const oscAhead = await until((m) => m.type === 'patch' && 'flow' in (m.settings ?? {}));
+    const aheadAt = oscAhead && typeof oscAhead.at === 'number' ? dc.toLocal(oscAhead.at) : undefined;
+    const aheadHeld = oscAhead ? oscAhead._rx - aheadLocal : NaN;
+    const aheadBar = 5 + dc.rtt / 2;
+    check('OSC setting tagged 120 ms ahead is held and stamped with its due time outside settings',
+      dc.known && oscAhead && typeof oscAhead.at === 'number' && Number.isFinite(oscAhead.at) &&
+      !('at' in oscAhead.settings) && aheadHeld >= 110 && aheadHeld <= 270 &&
+      aheadAt !== undefined && Math.abs(aheadAt - (aheadLocal + 120)) <= aheadBar,
+      `held=${aheadHeld.toFixed(1)} ms, at=${oscAhead?.at}, mapped=${aheadAt === undefined ? 'none' : (aheadAt - aheadLocal).toFixed(2) + ' ms'}`);
+
+    // Art-Net setting: no timetag, stamped on arrival at the relay.
+    got.length = 0;
+    const frame = new Uint8Array(512);
+    frame[0] = 128;
+    const artLocal = realNow();
+    await sendUdp(encodeArtDmx(ARTNET_UNIVERSE, 1, frame), ARTNET_PORT);
+    const artPatch = await until((m) => m.type === 'patch' && 'audioImpact' in (m.settings ?? {}));
+    const artAt = artPatch && typeof artPatch.at === 'number' ? dc.toLocal(artPatch.at) : undefined;
+    const artBar = 5 + dc.rtt / 2;
+    check('Art-Net setting patch carries arrival at outside settings',
+      dc.known && artPatch && typeof artPatch.at === 'number' && Number.isFinite(artPatch.at) &&
+      !('at' in artPatch.settings) && artAt !== undefined &&
+      artAt >= artLocal - artBar && artAt <= artPatch._rx + artBar,
+      `at=${artPatch?.at}, mapped=${artAt === undefined ? 'none' : (artAt - artLocal).toFixed(2) + ' ms'}, rx=${artPatch ? (artPatch._rx - artLocal).toFixed(2) + ' ms' : 'none'}`);
+  } finally {
+    try { ws?.close(); } catch { /* closing */ }
+    try { udp.close(); } catch { /* closing */ }
+    proc.kill();
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 console.log(fails ? `\n${fails} FAIL` : '\nall ok');

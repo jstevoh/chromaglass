@@ -4,7 +4,7 @@
  *   npm run enginehelper                  the lane's logic, then the helper on Dawn with no screen (cloud: Mesa's Vulkan)
  *   npm run enginehelper -- --lane-only   the lane's logic alone (no GPU, a second)
  *   npm run enginehelper -- --grab-only   the lane's logic, then only the three grab/HDR/P3 helpers (6b-10, 6b-9, 6b-19; about a minute and a half)
- *   npm run enginehelper -- --size-only   the lane's logic, then only the page-sized helper, its resize (6b-14) and its stage (1h-2; about two minutes)
+ *   npm run enginehelper -- --size-only   the lane's logic, then only the page-sized helper, its resize (6b-14), its stage (1h-2) and its lowered rung (1h-2d; about three minutes)
  *   npm run enginehelper -- --lose-only   the lane's logic, then only the lost-device helper and its control (6b-11, 6b-17b; about a minute)
  *   npm run enginehelper -- --reveal-only the lane's logic, then only the Reveal logo helpers and their controls (37x-12e)
  *   npm run enginehelper -- --intro-only  the lane's logic, then only the two-engine helper's first-frame word (1h-13; about a minute)
@@ -74,8 +74,10 @@ import { join } from 'node:path';
 import { drawsLine, helperQuery } from './helperdraws.mjs';
 import { EngineLane, stepOver, gridOf, ENGINE_WIRE_VERSION } from './dawnplate-engine.ts';
 import { sizeRun, pixelsOf, sameShape, OPEN as SIZE_OPEN, TURN as SIZE_TURN } from './enginehelper-size.mjs';
-import { openFailRun, openFailBars } from './enginehelper-open.mjs';
+import { pictureRuns, pictureLines } from './enginehelper-pictures.mjs';
+import { openFailRun, openFailBars, openThrowRun, openThrowBars, QUIET_SECS } from './enginehelper-open.mjs';
 import { stageRun, BOX as STAGE_BOX, TURNED as STAGE_TURNED, STAGE } from './enginehelper-stage.mjs';
+import { rungRun, RUNG } from './enginehelper-rung.mjs';
 import { cellsApart, SHOT_CELLS } from './dawnplate-shot.ts';
 import { settingsAfter } from '../src/engine/inbox';
 import { PRESETS } from '../src/presets';
@@ -474,9 +476,9 @@ if (!args.includes('--lane-only')) {
    *
    * Two more controls, because either half of the path alone is what was
    * broken: the press with no logo sent must pour nothing (the engine has
-   * no logo to pour), and the logo with no press must pour nothing (a logo
-   * that arrives is kept, not shown: its watermark is not drawn from
-   * pixels). Both must match the bare run's frame as the six-frame control
+   * no logo to pour), and the logo with no press must pour nothing. Its
+   * watermark is turned down in all of these (`markMix` 0), so that what they
+   * read is the pour; enginehelper-pictures.mjs reads the watermark. Both must match the bare run's frame as the six-frame control
    * does.
    */
   const LOGO_W = 128, LOGO_H = 64, REVEAL_BAR = 20, HALVES_BAR = 4;
@@ -485,13 +487,15 @@ if (!args.includes('--lane-only')) {
     for (let y = 0; y < LOGO_H; y++) for (let x = 0; x < LOGO_W; x++) bytes.set((y < LOGO_H / 2) === redOnTop ? [216, 30, 40, 255] : [255, 255, 255, 255], (y * LOGO_W + x) * 4);
     return bytesToB64(bytes);
   };
+  const noMark = (at) => ({ type: 'settings', at: at(), source: 'desk', patch: { markMix: 0 } });
   const logoMark = (at, redOnTop = true) => ({ type: 'picture', at: at(), use: 'mark', picture: { kind: 'pixels', width: LOGO_W, height: LOGO_H, rgba: logoOf(redOnTop) } });
   const logoPress = (at) => ({ type: 'command', at: at(), source: 'desk', command: { op: 'logoReveal' } });
   const revealRuns = async () => ({
-    logo: await session((at) => [logoMark(at), logoPress(at)]),
-    logoFlipped: await session((at) => [logoMark(at, false), logoPress(at)]),
+    logo: await session((at) => [noMark(at), logoMark(at), logoPress(at)]),
+    logoFlipped: await session((at) => [noMark(at), logoMark(at, false), logoPress(at)]),
     logoPress: await session((at) => [logoPress(at)]),
-    logoMark: await session((at) => [logoMark(at)]),
+    logoMark: await session((at) => [noMark(at), logoMark(at)]),
+    ...await pictureRuns(session),
   });
   // Mean difference of two thumbnails over the blocks `inside` picks, in levels.
   const diffIn = (a, b, inside) => {
@@ -520,6 +524,7 @@ if (!args.includes('--lane-only')) {
     // A bare run that drew nothing would make both controls read 0 too, so the bare frame must be a look.
     line(isLook(bare.read) && mp <= 0.5 && mm <= 0.5 && r.logoPress.faults.length === 0 && r.logoMark.faults.length === 0,
       `control: the press with no logo sent, and the logo with no press, pour nothing: no block more than ${mp.toFixed(2)} and ${mm.toFixed(2)} levels from the bare run's (bar ≤ 0.5 each)`);
+    pictureLines({ line, isLook }, bare, r);
   }
   if (args.includes('--reveal-only')) {
     revealLines(await session(() => []), await revealRuns());
@@ -594,6 +599,9 @@ if (!args.includes('--lane-only')) {
     const to = performance.now();
     const o = openFailBars(await openFailRun({ root, cache, index, query: QUERY, wire: ENGINE_WIRE_VERSION, open: { settings: { ...classic, simResolution: N }, desk } }));
     line(o.ok, `an open the helper cannot finish says so, and only that does (${((performance.now() - to) / 1000).toFixed(0)} s): answers carrying \`opened\` ${o.words} (bar exactly 1), at answer ${o.wordAt} straight after the failed open's fault at ${o.failed} (bar the next answer), saying ${JSON.stringify(o.wordError)} (bar null with the import's error); a resize straight after it answered ${o.resizeSaid} (bar once, null, no engine to resize: the engine the failed open mounted is closed with it); the unknown message's fault before it at ${o.unknown} (bar said, and no word for it); \`ready\` ${o.readies} time(s) at ${o.ready} (bar once, after the word: the helper outlived the open); the device lost after it said its fault at ${o.lost} (bar after the ready) and ${o.drewAfter} frames drew on the new device (bar ≥ 2); the helper ended ${o.code} (bar 0)`);
+    const tt = performance.now();
+    const t = openThrowBars(await openThrowRun({ root, cache, index, query: QUERY, wire: ENGINE_WIRE_VERSION, open: { settings: { ...classic, simResolution: N }, desk } }));
+    line(t.ok, `an open the engine itself refuses after it started leaves no engine running (${((performance.now() - tt) / 1000).toFixed(0)} s): refused for its canvas format ${t.refused} (bar true), then ${t.after.length} messages from it in ${QUIET_SECS} s (bar 0)${t.after.length ? `: ${JSON.stringify(t.after)}` : ''}; the closed engine then tried to post ${JSON.stringify(t.late)} (bar {}), its close threw ${t.threw} (bar false); the helper still answered ${t.outlived} (bar true), ended ${t.code} (bar 0)`);
   }
   if (args.includes('--open-only')) {
     await openLine();
@@ -790,6 +798,57 @@ if (!args.includes('--lane-only')) {
     line(ds?.width === STAGE.width && ds?.height === STAGE.height && ds?.boxed === true
       && dl?.width === rb?.canvas?.width && dl?.height === rb?.canvas?.height && dl?.boxed === false && lag <= SHOT_CELLS,
       `the page is told the picture its touches land on: under the stage ${ds ? `${ds.width} × ${ds.height}, boxed ${ds.boxed}` : 'nothing'} (bar ${STAGE.width} × ${STAGE.height}, boxed); lifted ${dl ? `${dl.width} × ${dl.height}, boxed ${dl.boxed}` : 'nothing'} (bar ${rb?.canvas?.width ?? '?'} × ${rb?.canvas?.height ?? '?'}, not boxed); the camera told ${cams.length} times in ${st.frames} frames, ${lag.toFixed(2)} cells from the engine's own (bar ${SHOT_CELLS})`);
+  }
+  {
+    /* The lowered rung under a stage (13-native-1h-2d). Reported: on a wall the plate feeds, a rung the
+     * governor has lowered reaches the wall as a full-size surface the engine's last pass drew up from a
+     * smaller canvas (bilinear), where the wall's own scaler (MetalFX, in native/metal/CGMetalWall.mm,
+     * which already enlarges any uncropped frame smaller than its layer) would do it better. The app now
+     * makes the plate's surfaces at the lowered rung's size (the rule is PlateRung in the shell's core,
+     * barred in `npm run macshell`); this bar is the helper's half of that, on the real engine:
+     *
+     *   lowered   the before. The surfaces are the stage's and the canvas is half of it each way: the
+     *             engine fills the whole surface from the smaller canvas, so the read is still the
+     *             stage's pixels.
+     *   rung      the after. A resize that names the rung's pixels and says `rung`: the surfaces are the
+     *             canvas's own size, a quarter of the pixels, and the picture is still a look. That
+     *             surface is what the wall is handed to enlarge.
+     *   climbed   the governor climbing before the app has made larger surfaces: the canvas is past the
+     *             surface, which was a fault that ended the plate. Now every such frame is answered
+     *             kept and outgrew with the canvas's size, none is drawn into the surface (the same
+     *             surface read again has the same hash), and no fault is said.
+     *   held      the rung's resize sent again while the canvas is still past it (the app's line crossing
+     *             the governor's climb on the pipe): answered, not refused.
+     *   regrown   the stage's pixels again, on the same engine and device.
+     *   control   the same smaller pixels WITHOUT `rung` while the canvas is the stage's: the helper says
+     *             its fault in the words the stage bar reads (the resize itself is still answered, as
+     *             every misfit is: the fault is the helper's whole word on it), so the flag is what
+     *             lets the larger canvas stand, and a stage the engine outgrows is still a fault.
+     *
+     * No command sets the governor's rung (src/engine/messages.ts has none, and the software GPU here
+     * does not move it by itself in a run this short), so a smaller stage command sent with no resize
+     * stands in for the lowered rung: the same thing to the helper, a canvas of the stage's shape and
+     * smaller than the surfaces. What the governor itself does to the canvas under a wall is the Mac's
+     * reading (docs/plan/needs/13-native-1h-2d-mbp.md). */
+    const ts = performance.now();
+    const rg = await rungRun({ root, cache, index, query: QUERY, wire: ENGINE_WIRE_VERSION, open: { frames: before + after, settings: { ...classic, simResolution: N }, desk } });
+    const AGAIN = 6, read = (step) => rg.reads.find((r) => r.step === step), ans = (step) => rg.resized.find((r) => r.step === step);
+    const whole = read('whole'), lowered = read('lowered'), rung = read('rung'), again = read('climbed'), regrown = read('regrown');
+    const aw = ans('whole'), ar = ans('rung'), ah = ans('held'), ag = ans('regrown'), ac = ans('control'), lv = regrown?.lane?.lives;
+    const at = (r, size) => r?.width === size.width && r?.height === size.height;
+    const said = rg.control.map((m) => String(m.message ?? m.error ?? '')).find((t) => /the engine sized its canvas/.test(t));
+    const px = (r) => (r ? `${r.width} × ${r.height}` : 'nothing'), cv = (a) => (a?.resized?.canvas ? `${a.resized.canvas.width} × ${a.resized.canvas.height}` : `none (${a?.error ?? 'no answer'})`);
+    const sizes = Object.entries(rg.canvases).map(([step, by]) => `${step} ${Object.entries(by).map(([size, n]) => `${size} ${n}`).join(', ')}`).join('; ');
+    const c = rg.counts;
+    const ok = at(whole, STAGE) && isLook(whole) && aw?.resized?.canvas?.width === STAGE.width && aw?.resized?.canvas?.height === STAGE.height
+      && at(lowered, STAGE) && isLook(lowered) && c.lowered >= AGAIN
+      && at(ar?.resized, RUNG) && ar?.resized?.canvas?.width === RUNG.width && ar?.resized?.canvas?.height === RUNG.height && at(rung, RUNG) && isLook(rung) && c.rung >= AGAIN
+      && c.climbed >= AGAIN && rg.stray === 0 && at(again, RUNG) && !!rung?.hash && again?.hash === rung?.hash
+      && at(ah?.resized, RUNG) && ah?.resized?.canvas?.width === STAGE.width && ah?.resized?.canvas?.height === STAGE.height && c.held >= AGAIN
+      && at(ag?.resized, STAGE) && at(regrown, STAGE) && isLook(regrown) && c.regrown >= AGAIN
+      && lv?.opens === 1 && lv?.resizes === 4 && regrown?.lane?.app?.devices === 1 && rg.faults.length === 0
+      && !!ac && !!said;
+    line(ok, `a lowered rung on surfaces of its own size (${((performance.now() - ts) / 1000).toFixed(0)} s): the stage ${px(whole)}, canvas ${cv(aw)}, lit ${whole?.lit?.toFixed(2)}, ${whole?.colours} colours (bar ${STAGE.width} × ${STAGE.height}, a look); lowered, before: ${c.lowered} frames drawn at a canvas of ${RUNG.width} × ${RUNG.height} (bar ≥ ${AGAIN}) into a surface read ${px(lowered)}, lit ${lowered?.lit?.toFixed(2)}, ${lowered?.colours} colours (bar the stage's ${STAGE.width} × ${STAGE.height}: the engine's own enlargement); after the rung's resize: surfaces ${px(ar?.resized)}, canvas ${cv(ar)}, ${c.rung} frames drawn, read ${px(rung)}, lit ${rung?.lit?.toFixed(2)}, ${rung?.colours} colours (bar ${RUNG.width} × ${RUNG.height}, ≥ ${AGAIN} frames, a look: ${rung && lowered ? ((rung.width * rung.height) / (lowered.width * lowered.height)).toFixed(2) : '?'} of the pixels, bar 0.25, left for the wall's scaler to enlarge); the canvas climbed past them: ${c.climbed} frames kept as outgrown at ${STAGE.width} × ${STAGE.height}, ${rg.stray} drawn past the surface (bar ≥ ${AGAIN} and 0), the rung's surface read again ${px(again)} ${again?.hash === rung?.hash ? 'the same' : `CHANGED (${rung?.hash} → ${again?.hash})`} (bar the same); the rung's resize crossing the climb: ${ah?.resized ? `answered, surfaces ${px(ah.resized)}, canvas ${cv(ah)}` : `REFUSED (${ah?.error ?? 'no answer'})`}, then ${c.held} more kept (bar answered, canvas ${STAGE.width} × ${STAGE.height}, ≥ ${AGAIN}); regrown: surfaces ${px(ag?.resized)}, ${c.regrown} frames drawn, read ${px(regrown)}, lit ${regrown?.lit?.toFixed(2)}, ${regrown?.colours} colours (bar ${STAGE.width} × ${STAGE.height}, ≥ ${AGAIN}, a look); ${lv?.opens} open, ${lv?.resizes} resizes, ${regrown?.lane?.app?.devices} device, ${rg.faults.length} faults before the control${rg.faults.length ? ` (${JSON.stringify(rg.faults).slice(0, 300)})` : ''} (bar 1, 4, 1, 0); control, the same pixels with no rung flag: ${ac && said ? `a fault, "${said}"` : `NO fault said (${JSON.stringify(ac ?? rg.control).slice(0, 300)})`} (bar that fault); every canvas the frames answered, by step: ${sizes || 'none'}`);
   }
   if (args.includes('--size-only')) { console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0); }
   await openLine();

@@ -146,6 +146,16 @@ const BOOT_MS = 90_000;
 const EMAIL = 'check@example.com';
 
 const LIC_PORT = port(5283);
+// The hosted page the Mac app's browser tab goes through (23.17f-4): live it is
+// the site at its auth domain, a different origin from the app's own server, so
+// here it is a build and a port of its own. The build is made with Vite's base at
+// /latest/, as the deploy makes Latest. The root's build served under /latest/ was not
+// the same thing: in it the page's own address reads as /latest/, never as `/`, so
+// main.tsx's rule that `/` shows the webpage never ran. Every line here was green on
+// 2026-12-25 while the live page drew the webpage and sent nobody to Google.
+const HOSTED_PORT = port(5284);
+const HOSTED_BASE = '/latest/';
+const HOSTED_DIST = resolve(process.env.SIGNIN_HOSTED_DIST ?? 'dist-signin-hosted');
 const FIREBASE_ENV = {
   VITE_FIREBASE_API_KEY: 'demo-key',
   VITE_FIREBASE_AUTH_DOMAIN: `${PROJECT}.firebaseapp.com`,
@@ -154,20 +164,22 @@ const FIREBASE_ENV = {
   VITE_FIREBASE_AUTH_EMULATOR: EMU,
   // The licence Worker (14): the hosted site's build has its address too (deploy.yml).
   VITE_FIREBASE_LICENSES_URL: `http://127.0.0.1:${LIC_PORT}`,
+  VITE_SIGN_IN_PAGE: `http://127.0.0.1:${HOSTED_PORT}${HOSTED_BASE}`,
 };
 
 // ── the two builds ──────────────────────────────────────────────────────────
 // Each variable is set or removed explicitly: a developer's shell or a .env
 // carrying a real config must not turn the "off" build on.
-function build(outDir, on) {
+function build(outDir, on, base = '/') {
   if (process.env.SIGNIN_SKIP_BUILD) return;
   const env = { ...process.env };
   for (const k of Object.keys(FIREBASE_ENV)) delete env[k];
   if (on) Object.assign(env, FIREBASE_ENV);
-  execSync(`npx vite build --outDir ${outDir} --emptyOutDir`, { env, stdio: ['ignore', 'ignore', 'inherit'] });
+  execSync(`npx vite build --base ${base} --outDir ${outDir} --emptyOutDir`, { env, stdio: ['ignore', 'ignore', 'inherit'] });
 }
 build(OFF_DIST, false);
 build(ON_DIST, true);
+build(HOSTED_DIST, true, HOSTED_BASE);
 
 function jsFiles(dir) {
   const out = [];
@@ -213,14 +225,16 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 // mounts it, with the show server's own rule for who is the laptop
 // (server/laptop.js, imported, not copied).
 const handoff = createSignInHandoff();
-function serve(dist, port) {
+function serve(dist, port, base = '/') {
   const server = createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
     if (url.pathname === SIGNIN_HANDOFF_PATH) {
       void handoff.handleRequest(req, res, url, isLaptop(req));
       return;
     }
-    const path = decodeURIComponent(url.pathname);
+    // A build with a base is answered only under it, as Hosting answers Latest.
+    if (!url.pathname.startsWith(base)) { res.writeHead(404).end(); return; }
+    const path = decodeURIComponent(url.pathname.slice(base.length - 1));
     let file = join(dist, path);
     if (!file.startsWith(dist) || !existsSync(file) || statSync(file).isDirectory()) file = join(dist, 'index.html');
     res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
@@ -253,6 +267,13 @@ async function fileProKey(email) {
   licKV.set(`keys:${email}`, JSON.stringify([{ id: 'check-pro-1', tier: 'pro', email, token, issuedAt: now, maxMachines: 2, revoked: false }]));
 }
 const LICENSE_PUBLIC_INIT = `window.__cgTestLicensePublicKey = ${JSON.stringify(licPublic)};`;
+/**
+ * What the app's own server tells a browser tab, said on that server's pages and on no
+ * other. It was said on every page the tab opened, the hosted one with them, and a page
+ * that asks for a paid key never shows the webpage: so 25 and 25b went through a hosted
+ * page no real browser has, and passed on the build whose live page stopped there.
+ */
+const onAppServer = (js) => `if (location.origin === 'http://127.0.0.1:${ON_PORT}') { ${js} }`;
 function serveWorker(port) {
   const server = createServer(async (req, res) => {
     const chunks = [];
@@ -426,7 +447,7 @@ try {
   check('2. the entry and what it preloads carry no Firebase, and grow at most ' + ENTRY_GROWTH_MAX + ' B gzipped', onEntry && !frontFirebase.length && growth <= ENTRY_GROWTH_MAX, `${onFront.length} files up front, grew ${growth} B gzipped${frontFirebase.length ? '; Firebase in ' + frontFirebase.map((f) => f.slice(ON_DIST.length)).join(', ') : ''}`);
 
   if (!(await emuReady())) throw new Error('the Firebase Auth emulator did not start');
-  servers.push(await serve(ON_DIST, ON_PORT), await serve(OFF_DIST, OFF_PORT), await serveWorker(LIC_PORT));
+  servers.push(await serve(ON_DIST, ON_PORT), await serve(OFF_DIST, OFF_PORT), await serve(HOSTED_DIST, HOSTED_PORT, HOSTED_BASE), await serveWorker(LIC_PORT));
   // `?debug` is what makes the App hang its harness hooks on window
   // (App.tsx), `chromaglassSettings` among them: the sign of the App being up.
   const ORIGIN = `http://127.0.0.1:${ON_PORT}/`;
@@ -795,6 +816,94 @@ try {
       return true;
     }
 
+    /**
+     * The browser's side of a sign-in from the Mac app, walked as a person
+     * walks it, and what they met on the way (23.17f-4; the owner, 2026-12-25:
+     * "It opens up multiple login pages one after another"): how many windows
+     * the browser opened, whether ChromaGlass asked for the button to be
+     * pressed a second time, every address the tab was at, and what it said of
+     * the key. It answers whatever it is met with, a second form and a popup
+     * included, so on the code before it counts them (2 windows, 1 form) and
+     * still finishes. `back` is the person thinking better of it once: Back
+     * from the provider's page, then the tab's own "Try Google again".
+     */
+    async function browserTab(c, openedUrl, email, { back = false } = {}) {
+      const met = { windows: 0, forms: 0, addresses: [], keyFound: null, took: null, done: null, said: '', closed: false, show: false, stopped: null, provider: false };
+      c.on('page', () => { met.windows++; });
+      await c.exposeBinding('__cgMet', (_, what, value) => {
+        if (what === 'form') met.forms++;
+        else if (value) met[what] = value;
+      });
+      await c.addInitScript(() => {
+        let form = false;
+        const look = () => {
+          const at = (n) => document.querySelector(`[${n}]`)?.getAttribute(n) ?? null;
+          const shown = !!document.querySelector('[data-cg-signin-provider="google.com"]');
+          if (shown && !form) window.__cgMet('form', '1');
+          form = shown;
+          // The words on the tab once the app has it: read as they appear, since a
+          // browser that lets the tab close itself takes them away 1.5 s later.
+          if (at('data-cg-app-took') === 'yes') window.__cgMet('said', document.querySelector('[data-cg-app-took]')?.textContent ?? '');
+          for (const [what, name] of [['keyFound', 'data-cg-app-licence-found'], ['took', 'data-cg-app-took'], ['done', 'data-cg-app-licence-done'], ['stopped', 'data-cg-one-tab-stopped']]) {
+            const v = at(name);
+            if (v && window[`__cgLast_${what}`] !== v) { window[`__cgLast_${what}`] = v; window.__cgMet(what, v); }
+          }
+        };
+        new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true });
+      });
+      // Opened as the Mac opens it (`shell.openExternal`): a tab with one page
+      // of history, which a browser lets close itself. newPage then goto
+      // keeps Playwright's about:blank behind it, a tab no page may close.
+      const b = await c.newPage();
+      b.on('framenavigated', (f) => { if (f === b.mainFrame()) met.addresses.push(f.url()); });
+      await b.evaluate((u) => location.replace(u), openedUrl);
+      const atProvider = () => b.url().includes('/emulator/auth/handler');
+      const form = () => b.locator('[data-cg-signin-provider="google.com"]');
+      const answer = async (p) => {
+        await p.waitForSelector('#add-account-button', { timeout: 15_000 }).catch(() => {});
+        await p.click('#add-account-button button').catch(() => {});
+        await p.fill('#email-input', email).catch(() => {});
+        await p.click('#sign-in').catch(() => {});
+      };
+      await waitFor(async () => atProvider() || await form().count() > 0, 30_000);
+      if (back && atProvider()) {
+        await b.waitForSelector('#add-account-button', { timeout: 15_000 }).catch(() => {});
+        await b.goBack().catch(() => {});
+        await b.waitForSelector('[data-cg-one-tab-again]', { timeout: 30_000 }).catch(() => {});
+        if (process.env.SIGNIN_SHOTS) await b.screenshot({ path: `${process.env.SIGNIN_SHOTS}/25c-stopped.png` });
+        await b.click('[data-cg-one-tab-again]').catch(() => {});
+        await waitFor(atProvider, 30_000);
+      }
+      if (atProvider()) {
+        met.provider = true;
+        await answer(b);
+      } else if (await form().count()) {
+        const popup = answerGoogle(c, email);
+        await form().click();
+        await popup;
+      }
+      let shot = false;
+      await waitFor(async () => {
+        if (b.isClosed()) return true;
+        if (await appUp(b).catch(() => false)) met.show = true;
+        if (met.done && !shot && process.env.SIGNIN_SHOTS) { shot = true; await b.screenshot({ path: `${process.env.SIGNIN_SHOTS}/25-done.png` }).catch(() => {}); }
+        return met.took === 'yes' || met.took === 'no';
+      }, 45_000);
+      met.closed = await waitFor(() => b.isClosed(), 10_000);
+      return met;
+    }
+    /**
+     * The tab's last word: that it is done and can be left, or it is gone. It
+     * used to have to close itself. A browser refuses that once the tab has been
+     * to the provider's page, which is where one tab for the whole sign-in must
+     * go, and the owner settled it (2026-12-25): a finished tab may stay open on
+     * "Done". What it may not do is stay open saying anything else.
+     */
+    const saysDone = (m) => /^Done\..*signed in.*You can close this tab\./.test(m.said);
+    /** One step: one window, no form of ours asking again, the provider's page in that same window. */
+    const oneStep = (m) => m.windows === 1 && m.forms === 0 && m.provider;
+    const stepSaid = (m) => `${m.windows} browser window(s), ChromaGlass asked again ${m.forms} time(s), Google's page ${m.provider ? 'in the same tab' : 'NOT in the tab'}`;
+
     // 17. A sign-up on the desk, and the confirmation it waits on.
     {
       const E = 'pw-desk@example.com';
@@ -1097,33 +1206,19 @@ try {
       // 2026-11-10) and still offer the sign-in.
       const heldKey = await signLicenseKey({ id: 'check-pro-1', tier: 'pro', email: E, issuedAt: Date.now() }, licEnv.LICENSE_PRIVATE_KEY);
       const brCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-      await brCtx.addInitScript(LICENSE_PUBLIC_INIT + 'window.__CHROMAGLASS_NATIVE__ = { requireSignIn: true };' +
-        `try { localStorage.setItem('chromaglass:license-key', ${JSON.stringify(heldKey)}); } catch {}`);
-      let browserDone = null, keyFound = null, took = null, tabClosed = false;
-      if (openedUrl) {
-        // Opened as the Mac opens it (`shell.openExternal`): a tab with one page
-        // of history, which a browser lets close itself. newPage then goto
-        // keeps Playwright's about:blank behind it, a tab no page may close.
-        const b = await brCtx.newPage();
-        await b.evaluate((u) => location.replace(u), openedUrl);
-        await b.waitForURL(openedUrl).catch(() => {});
-        keyFound = await b.waitForSelector('[data-cg-app-licence-found]', { timeout: 30_000 }).then((el) => el.getAttribute('data-cg-app-licence-found'), () => null);
-        if (await b.waitForSelector('[data-cg-signin-provider="google.com"]', { timeout: 30_000 }).then(() => true, () => false)) {
-          const popup = answerGoogle(brCtx, E);
-          await b.click('[data-cg-signin-provider="google.com"]');
-          await popup;
-          await waitFor(async () => (await b.evaluate(() => document.querySelector('[data-cg-app-licence-done]')?.getAttribute('data-cg-app-licence-done')).catch(() => null)) != null, 45_000);
-          browserDone = await b.evaluate(() => document.querySelector('[data-cg-app-licence-done]')?.getAttribute('data-cg-app-licence-done') ?? null).catch(() => null);
-          // And then it does not stay up over the app (PLAN.md 23.17f-3; the
-          // owner, 2026-11-11: "it should just close the login window and go
-          // back to the app"): it waits for the window to take the sign-in,
-          // says so, and closes itself. Before, it said "go back to the app"
-          // and stayed, and nothing told it whether the app had it.
-          const tookAt = async () => b.evaluate(() => document.querySelector('[data-cg-app-took]')?.getAttribute('data-cg-app-took') ?? null).catch(() => null);
-          await waitFor(async () => { if (b.isClosed()) return true; const t = await tookAt(); if (t) took = t; return t === 'yes' || t === 'no'; }, 45_000);
-          tabClosed = await waitFor(() => b.isClosed(), 10_000);
-        }
-      }
+      await brCtx.addInitScript(LICENSE_PUBLIC_INIT + onAppServer('window.__CHROMAGLASS_NATIVE__ = { requireSignIn: true };' +
+        `try { localStorage.setItem('chromaglass:license-key', ${JSON.stringify(heldKey)}); } catch {}`));
+      // And then the tab does not stay in front of the app (PLAN.md 23.17f-3; the
+      // owner, 2026-11-11: "it should just close the login window and go back
+      // to the app"): it waits for the window to take the sign-in, says "Done",
+      // and the app comes forward over it (see saysDone).
+      const met = openedUrl ? await browserTab(brCtx, openedUrl, E) : null;
+      const { keyFound = null, done: browserDone = null, took = null, closed: tabClosed = false } = met ?? {};
+      // The provider's token comes back through addresses, which a browser
+      // keeps in its history: sealed to the tab that asked, never readable.
+      // (The emulator's own pages are its stand-in for Google, not ours.)
+      const ours = (met?.addresses ?? []).filter((u) => !u.startsWith(EMU));
+      const sealed = ours.some((u) => u.includes('#signin=')) && !ours.some((u) => /idToken|accessToken|mac-handoff/i.test(decodeURIComponent(u)));
 
       // The window: the door gone on the account's Pro key, and its sheet naming the account.
       const doorGone = await waitFor(async () => (await doorAt(a)) === null, 30_000);
@@ -1156,9 +1251,9 @@ try {
         req.on('error', () => ok(0));
         req.end();
       });
-      check('25. a Google sign-in from the Mac app: the button keeps its name, the browser tab says the Mac\'s key was found, signs in, sees the app take it and closes itself, and the app\'s window comes forward and signs in as the same account (its sheet names it), the code spent and the route closed to other sites and names',
-        signinShown && label.trim() === 'Continue with Google' && waiting === 'waiting' && !!code && keyFound === 'Pro' && browserDone === 'signed-in' && took === 'yes' && tabClosed && front >= 1 && up && named && spent && crossSite === 403 && crossPost === 403 && rebound === 403 && wired,
-        `sign-in ${signinShown}, button "${label.trim()}", window ${waiting ?? 'no waiting line'}, code ${code ? 'in the address' : 'none'}, tab says ${keyFound ? `the ${keyFound} key was found` : 'nothing of the key'}, browser ${browserDone ?? 'never finished'}, the app took it ${took ?? 'unsaid'}, tab ${tabClosed ? 'closed itself' : 'stayed open'}, window brought forward ${front}×, show ${up}, sheet names the account ${named}, spent ${spent}, cross-site GET ${crossSite} POST ${crossPost}, rebound ${rebound}, show server wired ${wired}`);
+      check('25. a Google sign-in from the Mac app: the button keeps its name, one browser tab does all of it (Google\'s page in that tab, no second form of ours, no popup), says the Mac\'s key was found, signs in, sees the app take it and says Done, and the app\'s window comes forward and signs in as the same account (its sheet names it), the code spent and the route closed to other sites and names',
+        signinShown && label.trim() === 'Continue with Google' && waiting === 'waiting' && !!code && !!met && oneStep(met) && sealed && keyFound === 'Pro' && browserDone === 'signed-in' && took === 'yes' && saysDone(met) && front >= 1 && up && named && spent && crossSite === 403 && crossPost === 403 && rebound === 403 && wired,
+        `sign-in ${signinShown}, button "${label.trim()}", window ${waiting ?? 'no waiting line'}, code ${code ? 'in the address' : 'none'}, ${met ? stepSaid(met) : 'no tab'}, the credential ${sealed ? 'sealed' : 'READABLE or absent'} in the addresses, tab says ${keyFound ? `the ${keyFound} key was found` : 'nothing of the key'}, browser ${browserDone ?? 'never finished'}, the app took it ${took ?? 'unsaid'}, tab said "${met?.said || 'nothing'}" and ${tabClosed ? 'closed itself' : 'stayed open on it'}, window brought forward ${front}×, show ${up}, sheet names the account ${named}, spent ${spent}, cross-site GET ${crossSite} POST ${crossPost}, rebound ${rebound}, show server wired ${wired}`);
       await brCtx.close();
       await appCtx.close();
     }
@@ -1169,7 +1264,7 @@ try {
     // the app"): the Mac holds a Pro key, so the show is up, signed out, and
     // the sign-in is the Account sheet's. 25 starts at the door instead. The
     // window's wait must outlive nothing here, but the sheet's form is the one
-    // pressed, and the tab must still close itself once the window has it.
+    // pressed, and the tab must still say it is done once the window has it.
     {
       const E = 'mac-sheet@example.com';
       await deleteAccount(E);
@@ -1192,36 +1287,77 @@ try {
       if (offered) await a.click('[data-cg-account] [data-cg-signin-provider="google.com"]').catch(() => {});
       const openedUrl = await waitFor(() => a.evaluate(() => window.__cgOpened ?? null).catch(() => null), 5000).then(() => a.evaluate(() => window.__cgOpened ?? null).catch(() => null));
       const brCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-      await brCtx.addInitScript(LICENSE_PUBLIC_INIT + 'window.__CHROMAGLASS_NATIVE__ = { requireSignIn: true };' + held);
-      let took = null, tabClosed = false, tabShow = false;
-      if (openedUrl) {
-        // Opened as the Mac opens it (`shell.openExternal`): a tab with one page
-        // of history, which a browser lets close itself. newPage then goto
-        // keeps Playwright's about:blank behind it, a tab no page may close.
-        const b = await brCtx.newPage();
-        await b.evaluate((u) => location.replace(u), openedUrl);
-        await b.waitForURL(openedUrl).catch(() => {});
-        if (await b.waitForSelector('[data-cg-signin-provider="google.com"]', { timeout: 30_000 }).then(() => true, () => false)) {
-          const popup = answerGoogle(brCtx, E);
-          await b.click('[data-cg-signin-provider="google.com"]');
-          await popup;
-          await waitFor(async () => {
-            if (b.isClosed()) return true;
-            if (await appUp(b)) tabShow = true;
-            const t = await b.evaluate(() => document.querySelector('[data-cg-app-took]')?.getAttribute('data-cg-app-took') ?? null).catch(() => null);
-            if (t) took = t;
-            return t === 'yes' || t === 'no';
-          }, 45_000);
-          tabClosed = await waitFor(() => b.isClosed(), 10_000);
-        }
-      }
+      await brCtx.addInitScript(LICENSE_PUBLIC_INIT + onAppServer('window.__CHROMAGLASS_NATIVE__ = { requireSignIn: true };' + held));
+      // The tab's person thinks better of it once here (Back, then "Try Google again").
+      const met = openedUrl ? await browserTab(brCtx, openedUrl, E, { back: true }) : null;
+      const { took = null, closed: tabClosed = false, show: tabShow = false, stopped = null } = met ?? {};
       const inAfter = await waitFor(async () => { const st = await statusOf(); return !!st && st.startsWith('signed-in') && st.includes(E); }, 20_000);
       const front = await a.evaluate(() => window.__cgFront ?? 0).catch(() => 0);
-      check('25b. on a Mac already holding a Pro key, Continue with Google in the Account sheet: the browser tab signs in without opening a show, sees the app take it and closes itself, and the window comes forward with the sheet naming the account',
-        showUp && outFirst && offered && !!openedUrl && !tabShow && took === 'yes' && tabClosed && front >= 1 && inAfter,
-        `show ${showUp}, sheet signed out first ${outFirst}, Google offered ${offered}, browser ${openedUrl ? 'opened with a code' : 'never opened'}, tab ${tabShow ? 'OPENED A SHOW' : 'no show'}, the app took it ${took ?? 'unsaid'}, tab ${tabClosed ? 'closed itself' : 'stayed open'}, window forward ${front}×, sheet names the account ${inAfter}`);
+      check('25b. on a Mac already holding a Pro key, Continue with Google in the Account sheet: one browser tab signs in (no second form, no popup, and Back from Google\'s page offers it again) without opening a show, sees the app take it and says Done, and the window comes forward with the sheet naming the account',
+        showUp && outFirst && offered && !!met && oneStep(met) && stopped === 'cancelled' && !tabShow && took === 'yes' && saysDone(met) && front >= 1 && inAfter,
+        `show ${showUp}, sheet signed out first ${outFirst}, Google offered ${offered}, browser ${openedUrl ? 'opened with a code' : 'never opened'}, ${met ? stepSaid(met) : 'no tab'}, after Back it said ${stopped ?? 'nothing'}, tab ${tabShow ? 'OPENED A SHOW' : 'no show'}, the app took it ${took ?? 'unsaid'}, tab said "${met?.said || 'nothing'}" and ${tabClosed ? 'closed itself' : 'stayed open on it'}, window forward ${front}×, sheet names the account ${inAfter}`);
       await brCtx.close();
       await appCtx.close();
+    }
+
+    // ── 26: the hosted page answers this Mac and nobody else ──────────────
+    // The page on the site that 25's tab passes through ends by sending a
+    // credential to the address it was given. Sealed or not, an address that
+    // is not this Mac's own is somebody else's page asking a person to sign in
+    // for it, so the page must refuse it before it goes anywhere near Google
+    // (PLAN.md 23.17f-4). The first row is the one it must accept, or a page
+    // that refused everything would pass.
+    {
+      const k = Buffer.from(await crypto.subtle.exportKey('raw', (await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])).publicKey)).toString('base64url');
+      const asks = [
+        ['this Mac', `p=google.com&k=${k}&r=${encodeURIComponent(ORIGIN.replace(/\/$/, ''))}`, true],
+        ['another site', `p=google.com&k=${k}&r=${encodeURIComponent('https://evil.example')}`, false],
+        ['a name that starts like it', `p=google.com&k=${k}&r=${encodeURIComponent('http://localhost.evil.example:5283')}`, false],
+        ['a name in the user part', `p=google.com&k=${k}&r=${encodeURIComponent('http://localhost@evil.example')}`, false],
+        ['a script address', `p=google.com&k=${k}&r=${encodeURIComponent('javascript:alert(1)//localhost')}`, false],
+        ['no key to seal to', `p=google.com&r=${encodeURIComponent(ORIGIN.replace(/\/$/, ''))}`, false],
+      ];
+      const said = [];
+      for (const [who, q, yes] of asks) {
+        const ctx = await browser.newContext();
+        const p = await ctx.newPage();
+        const went = [];
+        p.on('framenavigated', (f) => { if (f === p.mainFrame()) went.push(f.url()); });
+        // At the address the app itself opens, on a build made for that address.
+        await p.goto(`${FIREBASE_ENV.VITE_SIGN_IN_PAGE}?signInFor=mac&${q}`).catch(() => {});
+        const page = await p.waitForSelector('[data-cg-hosted-sign-in="none"]', { timeout: yes ? 4000 : 15_000 }).then(() => 'refused', () => 'not refused');
+        const left = await waitFor(() => went.some((u) => u.includes('/emulator/auth/handler')), yes ? 20_000 : 1500);
+        said.push([who, yes ? page === 'not refused' && !!left : page === 'refused' && !left, `${who} ${page}, ${left ? 'sent to Google' : 'stayed'}`]);
+        await ctx.close();
+      }
+      check('26. the page the Mac app\'s sign-in passes through takes only an address on this Mac to answer to: another site\'s, one dressed as this Mac\'s, and an ask with no key are refused before Google is opened',
+        said.every((r) => r[1]), said.map((r) => r[2]).join('; '));
+    }
+
+    // ── 27: the page a TV sends its owner to opens in both channels ───────
+    // `/?tvlink` is where a TV's screen tells a person to type its code
+    // (12-tv-signin). It is not the show, so no rule about the show's front
+    // page is for it, but `npm run tvlink` mounts the page by itself and never
+    // comes through main.tsx: on 2026-12-25 both live channels drew the webpage
+    // there instead, and nothing was red. The bare address is the other half,
+    // or a build with no webpage at all would pass.
+    {
+      const seen = [];
+      for (const [channel, root] of [['Stable', ORIGIN], ['Latest', FIREBASE_ENV.VITE_SIGN_IN_PAGE]]) {
+        for (const [q, want] of [['?tvlink', 'tv'], ['?tvlink=BDKMQXTZ', 'tv'], ['', 'webpage']]) {
+          const c = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+          await c.addInitScript(WATCH);
+          const p = await c.newPage();
+          await p.goto(root + q);
+          const read = () => p.evaluate(() => (window.__cgLandingSeen ? 'webpage' : document.querySelector('[data-cg-tvlink]') ? 'tv' : 'neither'));
+          await waitFor(async () => (await read()) !== 'neither', 20_000);
+          // A webpage that comes up over the TV's page a moment later counts too.
+          await p.waitForTimeout(1500);
+          seen.push({ ok: (await read()) === want, said: `${channel} /${q} ${await read()}` });
+          await c.close();
+        }
+      }
+      check('27. the page a TV sends its owner to (/?tvlink) opens, with a code in the address or without, in both channels, and the bare address is still the webpage', seen.every((s) => s.ok), seen.map((s) => s.said).join('; '));
     }
   }
 } catch (e) {

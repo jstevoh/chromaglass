@@ -30,6 +30,7 @@ coverage/
 dist-dev/
 dist-signin/
 dist-signin-off/
+dist-signin-hosted/
 dist-accountlink/
 dist-tiers/
 dist-landing/
@@ -56,6 +57,7 @@ desktop/vendor/
 server/.show-key
 server/.assistant
 server/.tvs.json
+server/.devices.json*
 server/.license.json
 
 # The show server's https certificate (PLAN 14m-https), made on its first launch.

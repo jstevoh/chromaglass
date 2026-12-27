@@ -204,15 +204,36 @@ export interface TippedPlate {
  * the whole way to the knobs' corner with the rock and hold: the dish now
  * substeps past SLOSH_LEAN (`sloshSteps`, `sloshAccelFast`, PLAN 18a-13o), so a
  * steep hand slops the dish as far as it tips it.
+ *
+ * `share` is the room's (Closest Viewers, lib/viewers.ts `viewerShare`: 1 at
+ * Far, a half at Middle, a quarter at Close; PLAN 59-57g). A held tip looks
+ * like the player's own business, as the Spin tool's hand is, and it was
+ * left alone at first for that reason. What it does to the picture says
+ * otherwise: `npm run viewers` holds one Tilt knob at its end, and half a
+ * second in 0.154 of the picture has changed, a second in 0.362, where the
+ * whole glass kicked by the beat changes 0.379. It is a slide of every pool
+ * one way at once, for as long as the hand holds it, which is the motion the
+ * rule is about. The Spin tool is different because the dish there follows
+ * the finger, and a finger that slid over the glass would feel broken; a
+ * knob or a tipped phone has no point on the picture to stay under.
+ *
+ * It scales the tip after the corner limit, not before: a film on a slope
+ * slides at a speed that goes as sinθ, and the hold is linear in this vector,
+ * so s of the limited tip is s of Far's slide at every setting, where a share
+ * taken first would let two knobs and a phone past the corner keep more than
+ * their share. The swing is not touched here, because `rockSwing` already
+ * brings it at the share; scaling the sum would soften it twice. The slosh's
+ * held tilt is the same tip, so it takes the same share.
  */
 const KNOB_CORNER = KNOB_REACH * Math.SQRT2;
-export function tipPlate(p: TippedPlate, h: Float64Array, swingX: number, swingY: number): void {
+export function tipPlate(p: TippedPlate, h: Float64Array, swingX: number, swingY: number, share = 1): void {
   const a = p.plateAngle;
   const c = Number.isFinite(a) ? Math.cos(a) : 1, s = Number.isFinite(a) ? Math.sin(a) : 0;
   const hx = h[PHONE_X] + h[REST_X] + h[0], hy = h[PHONE_Y] + h[REST_Y] + h[2];
   let x = hx * c + hy * s, y = -hx * s + hy * c;
   const l = hypot(x, y);
   if (l > KNOB_CORNER) { x *= KNOB_CORNER / l; y *= KNOB_CORNER / l; }
+  x *= share; y *= share;
   const rx = swingX * c + swingY * s, ry = -swingX * s + swingY * c;
   p.tiltX = rx * HOLD_TILT + x * 0.0045; p.tiltY = ry * HOLD_TILT + y * 0.0045;
   p.rockX = rx + x * PHONE_ROCK; p.rockY = ry + y * PHONE_ROCK;

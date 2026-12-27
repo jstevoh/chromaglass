@@ -497,7 +497,7 @@ const solveAt = (s) => s.profile(0.5, 0.5, MM.length, 0.002 / 0.2);
     past rest, to the dent's middle's (printed), and must differ: one share everywhere fails.
   */
   const nu = LIQUIDS['the default oil'], L = 64, sp = 0.01;
-  // And on a dome (Plate Shape −0.5), each cell's share read at its own rest, as the shader lays it (gapRest).
+  // And on a dome (Plate Shape −0.5), each cell's share read at its own rest, as the shader lays it (squeezeUpdate).
   const restAt = (x, y, curve) => Math.max(0.004, Math.min(0.06, 0.03 * (1 - curve * (Math.min(1, ((x - 0.5) ** 2 + (y - 0.5) ** 2) * 4) - 0.5) * 2)));
   const share = (d, rest) => (1 - sp) ** ((Math.min(2, Math.max(0.004, rest - d) / rest) / STEFAN_FILM) ** 3);
   let worst = 0, worstNode = 0, least = 1, most = 0;
@@ -653,7 +653,7 @@ if (!process.env.SHEET_NODE) {
       const N = 192, res = {};
       const app = { thinGap: 1, gapThickness: 0.45, dt: 0.003, advection: 0.45, gapSpring: 0.00048, turbDetail: 3, meanDensity: 0, maxCurrent: 0.75 / (0.003 * 0.45 * (N - 2)), currentDamp: 0.99 };
       const gapNow = async () => (await lab.squeeze()).gap;
-      // The gap's rest on Plate Shape `curve`, as the shader lays it (gapRest; lib/sheet.ts plateRest), at cell (i, j).
+      // The gap's rest on Plate Shape `curve`, as the shader lays it (squeezeUpdate; lib/sheet.ts plateRest), at cell (i, j).
       const restAt = (i, j, curve) => {
         const r2 = Math.min(1, (((i + 0.5) / N - 0.5) ** 2 + ((j + 0.5) / N - 0.5) ** 2) * 4);
         return Math.max(0.004, Math.min(0.06, 0.03 * (1 - curve * (r2 - 0.5) * 2)));

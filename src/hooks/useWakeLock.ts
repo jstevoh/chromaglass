@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { holdScreen, isIosApp } from '../lib/iosShell';
 
 /**
  * Keeping the screen on.
@@ -24,6 +25,10 @@ import { useEffect, useMemo, useState } from 'react';
  * display at `http://192.168.1.x:3000` does not. `supported` says which, so
  * the UI can tell the truth rather than promising something that never
  * happened.
+ *
+ * **The iPhone and iPad app needs neither.** It can hold the screen on itself,
+ * whatever the page's address, and it does so until told otherwise, so inside
+ * it the app is asked and the browser's lock is left alone (`lib/iosShell.ts`).
  */
 export interface WakeLockState {
   /** The API exists here and the context is secure enough to use it. */
@@ -54,9 +59,13 @@ const api = (): WakeLockLike | null =>
  */
 export function useWakeLock(want: boolean): WakeLockState {
   const [held, setHeld] = useState(false);
-  const supported = !!api();
+  const supported = isIosApp() || !!api();
 
   useEffect(() => {
+    if (isIosApp()) {
+      const letGo = holdScreen(want, setHeld);
+      return () => { letGo(); setHeld(false); };
+    }
     const wl = api();
     if (!want || !wl) { setHeld(false); return; }
     let alive = true;

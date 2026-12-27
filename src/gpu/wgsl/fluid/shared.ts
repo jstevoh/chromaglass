@@ -493,6 +493,44 @@ fn mean3(p: vec2i, n: i32) -> f32 {
   return t / 16.0;
 }
 `;
+/*
+  How far a face is inside the ferrofluid: 1 where everything the grid-scale
+  filter reads there (both cells' [1 2 1]² neighbourhoods; `least` is the
+  smallest share in the two) is ferrofluid, 0 where any of it is across the
+  drawn line at a half. phaseSeparate's filter and phaseGrid's go by it.
+
+  The filter takes out what the collocated projection cannot see: a pressure
+  that alternates from cell to cell, which the flow a magnet or the maze
+  drives then writes into the ferrofluid as a grid through solid black
+  (`npm run maze`, check 3). It moves the raw difference across a face less
+  the blurred one, and that is not only an alternation. It is a fourth
+  difference, −∇⁴c, and an interface has the largest one on the plate. So
+  every edge gave up liquid to the clear side of itself on every substep,
+  flow or no flow, faster than Cahn–Hilliard could pull it back: PLAN 9aa's
+  leak. It showed once the ferrofluid absorbed as a real one does (PR 2274),
+  because a film a fifth of the gap deep is then nearly black. Ferro Paint at
+  128², forty steps: cells between 0.05 and 0.6 of the gap grew from 38% of
+  the plate to 50% and its luminance fell from 0.198 to 0.013. Without the
+  filter they stayed at 38% and 0.135, which is how the filter was found,
+  but the maze then kept its grid (0.0128 at twenty steps against 0.0018).
+
+  Ferrofluid and the clear liquid do not mix, so the only place a share may
+  be evened out without moving a real liquid is inside one of them. That is
+  also where the grid it is for shows. So the filter works there, whole, and
+  stops at the edge: the maze's grid is 0.0018 as before, and Ferro Paint
+  holds 36% and 0.160.
+
+  A filter that acted everywhere on a strict alternation alone (a minmod of
+  three neighbouring differences) was tried first. It left the edges alone
+  too, but not the grid: 0.0104, since the noise is mostly two and three
+  cells wide, bent, and seldom three alternations in a row.
+
+  Both cells of a face read the same `least`, so what one gives the other
+  takes, and Σc (Σc·h in phaseGrid) is kept.
+*/
+export const PHASE_INSIDE = /* wgsl */ `
+fn insideFerro(least: f32) -> f32 { return smoothstep(0.5, 0.6, least); }
+`;
 export const W = '@compute @workgroup_size(8, 8)';
 
 /*

@@ -282,7 +282,7 @@ export class FluidFields extends FluidCore {
   private pressedKept: GPUBuffer | null = null;
 
   /** What a pressed carry binds after the textures it writes: the pressure, or a held carry's kept faces (null until pressedFaces is built). */
-  private pressSlot(pass: GPUComputePassEncoder, name: string, vel: GPUTexture, args: GPUBuffer): GPUBuffer | null {
+  protected pressSlot(pass: GPUComputePassEncoder, name: string, vel: GPUTexture, args: GPUBuffer): GPUBuffer | null {
     if (!FluidFields.KEPT_CARRIES.has(name)) return this.press;
     const pipe = this.pipeline('pressedFaces', 'r32float');
     if (!pipe) return null;
@@ -631,16 +631,15 @@ export class FluidFields extends FluidCore {
   }
 
   /**
-   * The bubbles, from the list. The third number was how much of a bubble's
-   * radius its edge faded over; every pocket is now laid with the wall
-   * surface tension gives it (wgsl/air.ts), so nothing reads the number and it
-   * stays only because every caller passes it (38h-16af).
+   * The bubbles, from the list. Every pocket is laid with the wall surface
+   * tension gives it (wgsl/air.ts), using half the live cover gap as a share
+   * of the dish width.
    */
-  setBubbles(packed: Float32Array, count: number, _soft = 0.25, finger?: Float32Array): void {
+  setBubbles(packed: Float32Array, count: number, finger?: Float32Array, shape?: Float32Array): void {
     if (count <= 0 && !this.air) return;
     const air = this.ensureAir();
     if (count > 0) this.airQuietSeconds = 0;
-    air.setBubbles(packed, count, 0.5 * this.coverGap * GAP_METRES / this.dishMetres, finger);
+    air.setBubbles(packed, count, 0.5 * this.coverGap * GAP_METRES / this.dishMetres, finger, shape);
   }
 
   /**
@@ -655,10 +654,10 @@ export class FluidFields extends FluidCore {
   /** The closeup's fine dye (PLAN 47a-1, fineDye.ts), made when the closeup first asks for it. */
   protected fine: FineDye | null = null;
 
-  /** Where the closeup looks and how much fine dye it shows, for the next step (plateUniforms.ts); null stops it. */
-  setCloseupWindow(w: CloseupWindow | null, amount: number): void {
+  /** Where the closeup looks, how much fine dye it shows and how sharp its edges are born (Fine Edges), for the next step (plateUniforms.ts); null stops it. */
+  setCloseupWindow(w: CloseupWindow | null, amount: number, edge = 0): void {
     if (w && !this.fine) this.fine = new FineDye(this.device);
-    this.fine?.setWindow(w, amount);
+    this.fine?.setWindow(w, amount, edge);
   }
 
   /** The window the fine detail is in, and how much the plate adds; null and 0 when there is none. */

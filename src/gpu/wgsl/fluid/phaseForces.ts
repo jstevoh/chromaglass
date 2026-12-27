@@ -8,7 +8,7 @@
  * the one table every pass is asked for by name.
  */
 
-import { BILERP_N, HEAD, MAGNET_WGSL, PHASE_MEAN3, PHASE_TOP, STAND_ASIDE, W } from './shared';
+import { BILERP_N, HEAD, MAGNET_WGSL, PHASE_INSIDE, PHASE_MEAN3, PHASE_TOP, STAND_ASIDE, W } from './shared';
 
 export const PHASE_FORCE_KERNELS: Record<string, string> = {
   /*
@@ -337,7 +337,17 @@ ${STAND_ASIDE}
   without a clamp (a quarter of that each way, over four neighbours).
 */
 fn raw(p: vec2i) -> f32 { return textureLoad(src, p, 0).r; }
-${PHASE_MEAN3}fn exchange(p: vec2i, q: vec2i, sp: f32, n: i32) -> f32 {
+${PHASE_MEAN3}
+${PHASE_INSIDE}
+// The least share in a cell's three by three (insideFerro).
+fn least3(p: vec2i, n: i32) -> f32 {
+  var t = 1.0;
+  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
+    t = min(t, raw(clamp(p + vec2i(i, j), vec2i(0), vec2i(n - 1))));
+  } }
+  return t;
+}
+fn exchange(p: vec2i, q: vec2i, sp: f32, lp: f32, n: i32) -> f32 {
   // What flows into p from its neighbour q.
   let a = raw(p);
   let b = raw(q);
@@ -350,8 +360,9 @@ ${PHASE_MEAN3}fn exchange(p: vec2i, q: vec2i, sp: f32, n: i32) -> f32 {
   // the blurred one. The collocated projection cannot see a checkerboard
   // pressure, so where the magnet crowds the ferrofluid the flow carries a
   // checkerboard into it, which the old clamp hid and this removes: at an
-  // eighth a pair, exactly one step's worth of a checkerboard.
-  let grid = 0.125 * ((b - a) - (sq - sp));
+  // eighth a pair, exactly one step's worth of a checkerboard. Only inside
+  // the ferrofluid: across an edge it moves liquid out (PHASE_INSIDE).
+  let grid = 0.125 * ((b - a) - (sq - sp)) * insideFerro(min(lp, least3(q, n)));
   return aside(p, q, S.n) * (toFuller + 0.125 * clamp(A.a.y, 0.0, 1.0) * (b - a) + grid);
 }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -360,11 +371,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let n = i32(S.n);
   let c = raw(p);
   let sp = mean3(p, n);
+  let lp = least3(p, n);
   var d = 0.0;
-  if (p.x > 0) { d += exchange(p, p - vec2i(1, 0), sp, n); }
-  if (p.x < n - 1) { d += exchange(p, p + vec2i(1, 0), sp, n); }
-  if (p.y > 0) { d += exchange(p, p - vec2i(0, 1), sp, n); }
-  if (p.y < n - 1) { d += exchange(p, p + vec2i(0, 1), sp, n); }
+  if (p.x > 0) { d += exchange(p, p - vec2i(1, 0), sp, lp, n); }
+  if (p.x < n - 1) { d += exchange(p, p + vec2i(1, 0), sp, lp, n); }
+  if (p.y > 0) { d += exchange(p, p - vec2i(0, 1), sp, lp, n); }
+  if (p.y < n - 1) { d += exchange(p, p + vec2i(0, 1), sp, lp, n); }
   let outVal = c + d;
   textureStore(dst, p, select(vec4f(0.0), vec4f(outVal, 0.0, 0.0, 0.0), finite1(outVal)));
 }`,
@@ -377,7 +389,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     Ferrofluid and the clear liquid do not mix: a real drop's edge is a
     molecule thick wherever the flow takes it, and the drop is carried as
     a body. On the grid the edge is three cells of grey, and the flux step
-    that carries it (phaseAdvect: MUSCL with a minmod slope, the most
+    that carries it (phaseAdvect: MUSCL, with a minmod slope when this was
+    written and superbee's since 9aa, see withheld below; minmod is the most
     diffusive of the limiters, which falls back to upwind at every
     extremum, and a drop a few cells across is all extremum) spreads it by
     about half a cell times the cells it moves: a numerical diffusion of
@@ -519,6 +532,17 @@ fn minmod(a: f32, b: f32) -> f32 { return select(0.0, select(max(a, b), min(a, b
 // side the flow comes from, so a smooth pool (r ≈ 1, nothing withheld) is not
 // sharpened and a drop's trailing edge (the slope behind each face the gentler,
 // half or more withheld) is.
+//
+// phaseAdvect has carried with superbee since PLAN 9aa, and this still reads
+// minmod, on purpose. Read here it is no longer the flux the carry dropped; it is
+// a measure of where an edge is uneven along the flow, which is where a grid
+// blurs a thin edge whichever limiter carried it. Reading superbee here instead
+// was tried: superbee's slope can exceed the face's own, so along a steep edge
+// the share withheld falls to nothing or below, and this step stops working (or
+// takes back what the carry kept) exactly where it is wanted. Ferro Paint's clear
+// dish at step 48 on 256 cells: 37.5% of the plate this way, 31.4% with superbee
+// in both, 30.0% with minmod in both. The amount stays bounded as before, by the
+// room between the two cells, so the pair cannot overshoot 0 or 1.
 fn withheld(p: vec2i, q: vec2i, e: vec2i, u: vec2f, n: i32) -> f32 {
   let df = rawc(q, n) - rawc(p, n);
   if (abs(df) < 1e-6) { return 0.0; }

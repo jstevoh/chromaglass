@@ -58,6 +58,9 @@
  *      keeps made is destroyed after it (54r-1n-k). It used to reject and
  *      the ring lost the moment. The control: the device destroyed instead
  *      gives none, and leaves nothing either
+ *  10. a keep that throws (no memory for its copy) is one moment missed: the
+ *      next lands, equal to a keep read alone, and nothing rejects uncaught
+ *      (54r-1n-t). It used to stop that layer being kept for the show
  *
  * What it is not: the app. Whether the show keeps the ring, lays it on its
  * new device and fades the plate in is `npm run crash`'s line 3 (on a device
@@ -279,6 +282,23 @@ try {
     !!midMove && midMove.pending > 0 && midMove.kept && midMove.fields >= 4 && midMove.same === midMove.fields && midMove.made >= 16 && midMove.left.length === 0 && midMove.errors === 0
       && !!midLoss && midLoss.pending > 0 && !midLoss.kept && midLoss.left.length === 0,
     `${tell(midMove)}; the control (the device gone): ${tell(midLoss)}`);
+
+  // ── 10. A keep that throws is followed by one that lands ─────────────
+  // PLAN 54r-1n-t. The ring marks a layer busy while its keep is read, and
+  // cleared the mark only when the read came back. One that threw (no memory
+  // for its copy) left the layer busy for the rest of the show: nothing kept
+  // after it, and a GPU lost an hour later would have come back an hour old.
+  // The second of four keeps is made to throw at its third field, really in
+  // the ring's own read; the first, third and fourth must land, the newest
+  // equal in every field to a keep read alone, with no rejection left loose
+  // and the failure told in the debug report.
+  await pour(384, { thinGap: 1 }, 4);
+  const thrown = await page.evaluate(() => keepLab.throwsOnce());
+  check('a keep that throws is followed by one that lands, and leaves no rejection uncaught',
+    thrown.threw === 1 && thrown.keeps.map((k) => k.landed).join() === 'true,false,true,true' && thrown.keeps.every((k) => k.asked && k.freed)
+      && thrown.held === 3 && thrown.fields >= 4 && thrown.same === thrown.fields && thrown.loose === 0
+      && thrown.failed === 1 && thrown.failedWith.includes('allocation failed'),
+    `throws ${thrown.threw}; keeps ${thrown.keeps.map((k) => (k.landed ? 'landed' : k.asked ? `lost${k.freed ? '' : ', layer left busy'}` : 'never asked')).join(' / ')}; held ${thrown.held}, newest ${thrown.same}/${thrown.fields} fields equal to a keep alone; ${thrown.loose} rejections uncaught; the report says ${thrown.failed} failed (${thrown.failedWith})`);
 } finally {
   await close();
 }

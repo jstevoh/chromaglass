@@ -9,6 +9,7 @@ open work. The tool is reelreader's `duel` (0.5.0, its R-270), run as `npm run d
 - **59-3** (S, Claude) The looks that open the launch show (54r-0b, 2027-01-19) at level 1: 50% or
   more against the real shows in the bar.
   - 2026-12-24, #2097: the first figure for looks of different kinds against real shows of their own kind is   44% (24% to 68%), six looks once each: Clock Glass and Soapy Mess won, Poster, 1969 was level,   Ferro Paint, Macro Bead and Soap Film lost. Level 1 needs each of the looks that open the show to   meet three or more real clips of its kind.
+  - 2026-12-24, #2332: the first figure for looks of different kinds against real shows of their own kind is   44% (24% to 68%), six looks once each: Clock Glass and Soapy Mess won, Poster, 1969 was level,   Ferro Paint, Macro Bead and Soap Film lost. Level 1 needs each of the looks that open the show to   meet three or more real clips of its kind.
 - **59-4** (S, the owner) The bar itself: the films that made the owner say wow, five or six
   named. The first bar is a guess made of real shows they marked 3 and 4 and macro films in the
   same vein.
@@ -27,35 +28,67 @@ open work. The tool is reelreader's `duel` (0.5.0, its R-270), run as `npm run d
   256² in the lab (not seen without oil). See whether the app shows it at its own size before a
   look with oil wears the grooves; the meniscus's pull at the channels' edges is the suspect.
   - 2026-12-24, #2157: may benefit from checking whether the 256² crosshatch was the same diverging thin   solve on grooved glass; not measured in the app here.
+  - 2026-12-24, #2332: may benefit from checking whether the 256² crosshatch was the same diverging thin   solve on grooved glass; not measured in the app here.
 
 - **59-37** (L, open): Lava Lamp, "pretty terrible", lost to Night Sea on colour and movement. The
   film also shows a grid-shaped speckle round the small drops, a little of it at the app's own grid
   of 512 and more at 768 and 1024, where the big blobs break into small ones too: the wax does not
   hold together the same way on a finer grid.
   - 2026-12-24, #2085: stills drawn in the cloud with a made-up band were read as proof that the mandalas held; the app's   films of the same commit showed they did not. A look is judged on the app's film.
-
-- **59-37b** (L, open): the wax's edge is toothed and the wax draws out into sheets with holes on the app's
-  512 grid. Thirty-six lab runs on the MacBook Pro (2026-12-24): the teeth are there in every variant of the
-  phase field and their size follows `SEALED_CELLS`, the cap on the capillary force in a sealed bottle (0.5: nearly
-  smooth but the blobs stretch, roundness 0.52 against 0.63; 2 and 4: gear teeth, 0.55 and 0.35). The cap is in
-  cells a step, so at 512 it cuts the force twice as hard as at 256 (roundness 0.43 against 0.63 on four small
-  bodies, 0.25 against 0.36 on the look's own lay). Roundness fell from 0.723 to 0.562 at 53-16 (#1808), which is
-  why `lavaround` has been red since (need 42a-10e). In work: the pull laid at the solve's faces, uncapped, as the
-  open plate has it (27f-9s), with the bottle's rim closed.
+  - 2026-12-24, #2332: the kick still turns up the bulb, less far, and now over 0.25 s (0.15 s at first). Read on the projector's   picture the same day: `24-lava-lamp-wall.md`.
+  - 2026-12-24, #2332: stills drawn in the cloud with a made-up band were read as proof that the mandalas held; the app's   films of the same commit showed they did not. A look is judged on the app's film.
+  - 2026-12-24, #2332: read on the projector's picture, need file gone. The kick turns the bulb up a tenth over a quarter second.   The owner has since set Lava Lamp aside for the shows ("we can come back to it later"); this is ready for when it returns.
 
 - **59-37c** (S, open): about twelve seconds in, a wide picture is nearly empty: the bodies laid warm have sunk
   and the pool's first bulb is not up yet, and the pool lies under the band a wide picture shows (0.22 to 0.78
   of the plate's height). To be set once 59-37b has settled how the wax moves.
+  - 2026-12-24, #2332: unchanged. The least wax in view is 7% at 10 s on the steady song and 3% at 13 to 14 s on the quiet.
 
 - **59-37d** (S, open): Zoom Tunnel is laid over the lamp as it was before 59-37: Sound Drive 0.35, the mids'
   stir and the drums' pours in a sealed bottle, Oil Beads and Hue Journey at their defaults, no Wax Glow. Not
   filmed. Either lay it from the lamp as it now is or give it another liquid.
+  - 2026-12-24, #2332: Zoom Tunnel stands at Gravity 1 over the lamp, so it is a bottle too now, and it is laid from the   lamp before its retune, so it keeps Oil Tension 1: the stiff wax the owner passed over. Still not filmed.
+
+- **59-37e** (M, open): why the pull the faces can carry falls with the step's length. At 512², 1/60 s holds 146
+  cells³ a step clean and 293 only with a spread wider than `CAP_REACH`; at 1/30 s 146 is at its limit (cog teeth)
+  and 73 holds. `bottleMost` writes those two numbers down; the law behind them is not known, so a 1024 grid or a
+  120 a second show is on a guess.
+
+- **59-37f** (S, open): the lamp's wax packs above a cell's fill at the pool's floor, more with the pull (1% of the
+  wax at 9 cells³ a step, 11 to 13% at 73). Not the solve's residual.
+
+- **59-37g** (S, open): a ripple on the wax's edge about eight cells long, fixed to the grid, its height going
+  with the tension: 3 to 4 pixels of the app's frame at the dial's top, 0.5 at 0.25, 0.2 at 0.12. A guess: the
+  two-cycle multigrid's residual.
+
+- **59-37h** (M, open): at the look's 0.18 the wax still tears. In the app's films: a toothed blob at 5 to 7 s, a
+  ragged column top at 18 to 20 s, a small torn scrap from 20 to 31 s, toothed tops and tails from 45 to 57 s on
+  the quiet song, and a few faint hairlines in the light at full size. It frays in its first seconds, where the
+  wax laid high falls through the water: likely the gap's own fingering, which the stiffer wax held down.
+
+- **59-37i** (S, open): `lavaround` line 9 counts blobs on the whole plate with no song. The film shows two thirds
+  of the plate's width and a third of its height, so columns joined below the picture read as separate bodies,
+  and the song's hands move the wax. A count in the camera's window, with a song, would ask what the owner sees.
+
+- **59-37j** (S, open): `classichand` is red on the MacBook Pro without this change (2 of 7, lines 2 and 7, on
+  the tree this branch started from) and reads the same with it.
+
+- **59-37k** (S, open): opened alone eight times on an M4, Lava Lamp with this change asked four times for sixteen
+  pipelines it had not waited for (`carryArea`, `mixBeadFold`, `mixBeadLay`, `divergence`, the `mg` set), once with
+  the opening's line put back and never on main's base; the longest frame gap was 0.10 s in all three. `carryArea`
+  is a grid change's, so a guess: the bottle's faces cost the first steps more and the grid steps down sooner.
+  The four face pipelines themselves: 8 of 8 without the opening's fix, 0 of 8 with it. `startup`'s line "no
+  pipeline was built on a frame" is green either way: it changes looks after everything is built and cannot see
+  an opening's own.
 
 - **59-38** (M, open): looks that move more on the beat, and on the clap as well as the kick. Asked of
   the Galaxy and Stardust Collapse pair and of Saffron Lace.
   - 2026-12-24, #2097: in five of the nine decided pairs of our own looks to a song, the owner ticked "fits   the music" or wrote about it. Slit Tunnel, Lace Mandala and Drifting Light are the looks named as   not answering it; Iron Mandala (twice), Worn Tape, Ferro Paint and Scan Relief won on it.
   - 2026-12-24, #2100: on the build after #2054 Galaxy's middle is black where the rated film had a dotted   disc, in the before and the after alike; the thread that owns #2054 has it.
   - 2026-12-24, #2124: nobody has judged this film by eye at playing speed.
+  - 2026-12-24, #2332: in five of the nine decided pairs of our own looks to a song, the owner ticked "fits   the music" or wrote about it. Slit Tunnel, Lace Mandala and Drifting Light are the looks named as   not answering it; Iron Mandala (twice), Worn Tape, Ferro Paint and Scan Relief won on it.
+  - 2026-12-24, #2332: on the build after #2054 Galaxy's middle is black where the rated film had a dotted   disc, in the before and the after alike; the thread that owns #2054 has it.
+  - 2026-12-24, #2332: nobody has judged this film by eye at playing speed.
 
 - **59-38a** (S, shipped here): Galaxy and Stardust Collapse carry a palm on the clap.
 
@@ -68,13 +101,12 @@ open work. The tool is reelreader's `duel` (0.5.0, its R-270), run as `npm run d
 - **59-38e** (S, open): a palm deeper than 0.6 needs a dial of its own, as Kick Bloom is for the
   bloom, because a look's own cord may not pass 0.6 (`npm run desk`). Films at depth 1 and 2 and
   at twice the width are listed, to see whether a dial is worth making.
+  - 2026-12-25, #2332: (2026-12-25, no code changed): blocked on the owner's eyes and decision that the item itself names — it asks for films at depth 1, depth 2, and twice the width to decide whether a dial is worth making before building one (and this feed does not film). On `origin/main` (`11bae14d7`), `CLAP_PRESS` sits at `0.6` (`src/presetsBeat.ts:213`, the ceiling of `npm run desk`'s `crossWorst <= 0.03` fade bar in `scripts/desk.mjs:447-448`), no check fails or asks for a palm dial, and adding a master like `kickBloom` would also widen the exported `CordMaster` union (`src/types.ts:285`). Stefan's squeeze-film closing (`stampedDepth`, `src/lib/sheet.ts:783`, `PRESS_DEPTH = 0.008`, `PRESS_MAX = 0.032`) already saturates (`0.6 → 0.00857`, `1.0 → 0.01139`, `2.0 → 0.01536` alone; `0.5+0.6 → 0.01194`, `0.5+1.0 → 0.01373`, `0.5+2.0 → 0.01658`, cap `0.01897` of `0.03`). Cleared by filming depth 1, depth 2, and 2× width on the Mac app, deciding whether the dial is worth making, and—if yes—naming the dial, range, default, `CordMaster` export change, and check.
 
 - **59-38f** (S, open): Howlround and Scan Relief with the palm, filmed, to say whether either
   should take it (Howlround in place of one of its three fast cords).
 
 - **59-39** (M, open): Moiré Garden's liquid is washed out beneath the moiré, and the look does little.
-
-- **59-40** (S, open): Bass Drop on two plates ("another plate"), as Soap Film now is (59-22).
 
 - **59-41** (M, open): simple looks need something to look into. Chemical Garden asks for extreme
   detail and shapes to focus on; Foam Light is "a little visually boring".
@@ -85,10 +117,13 @@ open work. The tool is reelreader's `duel` (0.5.0, its R-270), run as `npm run d
   - 2026-12-23, #2023: The three menu stills are the loop's real shaders over frames of the house looks' own takes, not `npm run   lookstills`, which the software renderer could not finish; made again on the Mac with 59-19e's reading.
   - 2026-12-23, #2097: The three menu stills are the loop's real shaders over frames of the house looks' own takes, not `npm run   lookstills`, which the software renderer could not finish; made again on the Mac with 59-19e's reading.
   - 2026-12-24, #2092: the lag is one more read of the ring a pixel, fourteen in all and 27 with the half mirror; the   reading on a real GPU is still owed.
+  - 2026-12-23, #2332: The three menu stills are the loop's real shaders over frames of the house looks' own takes, not `npm run   lookstills`, which the software renderer could not finish; made again on the Mac with 59-19e's reading.
+  - 2026-12-24, #2332: the lag is one more read of the ring a pixel, fourteen in all and 27 with the half mirror; the   reading on a real GPU is still owed.
 
 - **59-19f** (S, open): what the four machines cost a frame on a real GPU, read with 59-19e.
   - 2026-12-23, #2029: All seven menu stills (these four and 59-19a's three, which shipped as stand-ins) are the looks' own,   drawn by `lookstills-entry.ts` in Node on a software GPU. The loop's ninety trips film one drawn plate instead of   drawing it ninety times, which took a still from over 200 s without a picture to between 95 and 273 s.
   - 2026-12-23, #2097: All seven menu stills (these four and 59-19a's three, which shipped as stand-ins) are the looks' own,   drawn by `lookstills-entry.ts` in Node on a software GPU. The loop's ninety trips film one drawn plate instead of   drawing it ninety times, which took a still from over 200 s without a picture to between 95 and 273 s.
+  - 2026-12-23, #2332: All seven menu stills (these four and 59-19a's three, which shipped as stand-ins) are the looks' own,   drawn by `lookstills-entry.ts` in Node on a software GPU. The loop's ninety trips film one drawn plate instead of   drawing it ninety times, which took a still from over 200 s without a picture to between 95 and 273 s.
 
 - **59-20a** (S, open): a projector given one plate alone (`plateSources.ts`) shows neither. A
   source of its own would let a rig throw the gels from one projector and the liquid from another.
@@ -96,6 +131,7 @@ open work. The tool is reelreader's `duel` (0.5.0, its R-270), run as `npm run d
 - **59-20b** (S, open): the slit-scan film follows the song's level. It could follow the build
   itself (`songShape.ts`'s tension), once a cord can read it.
   - 2026-12-24, #2097: the owner's words on Slit Tunnel in the club: "A isn't reactive to the music".
+  - 2026-12-24, #2332: the owner's words on Slit Tunnel in the club: "A isn't reactive to the music".
 
 - **59-20c** (M, open): a piece of the performer's own: an SVG or a word cut from the gel or the card.
 
@@ -122,6 +158,10 @@ open work. The tool is reelreader's `duel` (0.5.0, its R-270), run as `npm run d
   - 2026-12-24, #2098: moving Soap Film into `src/presetsSoap.ts` left `npm run rig` red on main. Its line   'docs/osc.md: its presets are the app's built-in presets, every one and no other' read   `src/presets.ts` alone, so it counted 32 presets and called the page's `soap-film`, which is   right, a name the app does not have. The check runs on main only (the browser group), so no   pull request saw it; this one found it running the checks its own diff reaches. The line now   follows each sibling `presets…` file that `src/presets.ts` imports a constant from and lists   in `PRESETS`, whether the import brings one name or several. That turned up two more: the   foam looks (`FOAM_CELLS` and `FOAM_LIGHT`, `src/presetsFoam.ts`) were in the app and not on   the page, and the line had never seen them, so `docs/osc.md` now names `foam-cells` and   `foam-light`. Before: 'FAIL … 32 in src/presets.ts (32 ids in the file); not on the page:   none; not in the app: soap-film', 39 of 40. After: 'ok … 35 in src/presets.ts and   src/presetsFoam.ts and src/presetsSoap.ts (35 ids in them); not on the page: none; not in the   app: none', 40 of 40. Control: with `foam-light` taken off the page the line fails with 'not   on the page: foam-light'. Its bar (more than 20 presets, every id in those files counted,   nothing missing either way) is as it was. It still cannot see the 34 looks that code adds to   the list as the module loads: 35c-10 above.
   - 2026-12-24, #2097: round six waits for the fix list, and leaves the living room TV out. It shows as single   clips the seven looks that have a wow and no place on the map (Clock Glass, Soapy Mess, Cut Gels,   Black Card, Howlround, Worn Tape, Soap Film), with only the three live rooms to tick, and fills   the five thin live pairings: a dark club and a stage to slow and quiet music, a stage to a build   with a drop, and a gallery to a steady beat and to a build with a drop.
   - 2026-12-24, #2097: round five is the second round built as a map, and `docs/amazing.md` now holds the map   itself: for each room and kind of music, the looks the owner said yes to or picked. Eight of the   sixteen pairings have three looks or more; a living room TV to a build with a drop has none. Fizz   and Gel Tiles carry most of it. Round six should show as single clips the seven looks that have a   wow and no place on the map (Clock Glass, Soapy Mess, Cut Gels, Black Card, Howlround, Worn Tape,   Soap Film), and fill the television's thin pairings.
+  - 2026-12-23, #2332: 5 of its 20 questions, those to a live band's song, are still to be filmed and judged.
+  - 2026-12-24, #2332: moving Soap Film into `src/presetsSoap.ts` left `npm run rig` red on main. Its line   'docs/osc.md: its presets are the app's built-in presets, every one and no other' read   `src/presets.ts` alone, so it counted 32 presets and called the page's `soap-film`, which is   right, a name the app does not have. The check runs on main only (the browser group), so no   pull request saw it; this one found it running the checks its own diff reaches. The line now   follows each sibling `presets…` file that `src/presets.ts` imports a constant from and lists   in `PRESETS`, whether the import brings one name or several. That turned up two more: the   foam looks (`FOAM_CELLS` and `FOAM_LIGHT`, `src/presetsFoam.ts`) were in the app and not on   the page, and the line had never seen them, so `docs/osc.md` now names `foam-cells` and   `foam-light`. Before: 'FAIL … 32 in src/presets.ts (32 ids in the file); not on the page:   none; not in the app: soap-film', 39 of 40. After: 'ok … 35 in src/presets.ts and   src/presetsFoam.ts and src/presetsSoap.ts (35 ids in them); not on the page: none; not in the   app: none', 40 of 40. Control: with `foam-light` taken off the page the line fails with 'not   on the page: foam-light'. Its bar (more than 20 presets, every id in those files counted,   nothing missing either way) is as it was. It still cannot see the 34 looks that code adds to   the list as the module loads: 35c-10 above.
+  - 2026-12-24, #2332: round six waits for the fix list, and leaves the living room TV out. It shows as single   clips the seven looks that have a wow and no place on the map (Clock Glass, Soapy Mess, Cut Gels,   Black Card, Howlround, Worn Tape, Soap Film), with only the three live rooms to tick, and fills   the five thin live pairings: a dark club and a stage to slow and quiet music, a stage to a build   with a drop, and a gallery to a steady beat and to a build with a drop.
+  - 2026-12-24, #2332: round five is the second round built as a map, and `docs/amazing.md` now holds the map   itself: for each room and kind of music, the looks the owner said yes to or picked. Eight of the   sixteen pairings have three looks or more; a living room TV to a build with a drop has none. Fizz   and Gel Tiles carry most of it. Round six should show as single clips the seven looks that have a   wow and no place on the map (Clock Glass, Soapy Mess, Cut Gels, Black Card, Howlround, Worn Tape,   Soap Film), and fill the television's thin pairings.
 
 - **59-17** (M, open): the blocks across kinds. The second plate, the slosh and the speed that swells
   have been judged on Soap Film only. Each with and without, on looks of three other kinds.
@@ -136,13 +176,6 @@ open work. The tool is reelreader's `duel` (0.5.0, its R-270), run as `npm run d
 
 - **59-19** (L, open): video as a kind of visual. Video feedback fed by our own plate, then the scan
   lines, bands and smears of analogue video. 66 of the 359 collected films are one or the other.
-
-- **59-19i** (S, open): what else the films of 2026-12-23 show. Howlround's middle fills with a flat disc covered
-  in dots after about eight seconds; Mirror Loop shows the straight edges of the mirrored screen; Scan Relief's
-  lines turn rough where the liquid is fine-grained. Each to be fixed, filmed again on the MacBook Pro and looked
-  at, Screen Maze with them now that its loop is one picture.
-  - 2026-12-24, #2138: Mirror Loop's straight screen edges and Scan Relief's rough lines are still open; each waits on a   before and after film for the owner, since both looks were rated a wow as they are.
-  - 2026-12-24, #2143: the cures are dials now. What is left is the owner's yes: Mirror Loop with Loop Edge 0.6 and Scan   Relief with Relief Smooth up, each filmed in the Mac app on the MacBook Pro beside the look as it is   (`docs/plan/needs/59-19i-wow-looks-films.md`).
 
 - **59-19j** (S, open): `npm run appfilm` judges a film by one frame at 70%, so a film that alternates passes. Read
   a run of frames in every film (the next frame against the ones after, as `npm run videoloop` does) and call a
@@ -165,10 +198,22 @@ open work. The tool is reelreader's `duel` (0.5.0, its R-270), run as `npm run d
   carries the maze furthest a trip (the comb of 59-19h); beside the liquid it may be the lag's comet off a moving
   edge. Read both on the film's frames before touching a dial.
 
+- **59-19r** (S, open): `public/looks/mirror-loop.webp` and `public/looks/scan-relief.webp`, the looks' pictures
+  in the list, were drawn before the dials and show the rectangles and the zigzag. Draw both again from the
+  looks as they are (with 59-19n's, Screen Maze's).
+
+- **59-19s** (S, open): `appfilm`'s line names the engine by the live wall's label, read after the film is made:
+  `0.8x of the wall` for a take whose settings are the look's own and `1.0x` for one whose `set` turns a dial
+  (the figure is `governor.rung.dpr`, set in `src/engine/frame/grid.ts`, named by `engineLabel` in
+  `src/sim/stepping.ts`). A film is not drawn at that rung (`sizeCanvas` sizes its canvas to what was asked), so
+  the figure says nothing about the film and reads as if a before and an after were filmed at different
+  sharpness. Have `appfilm` print the film's own drawn size, which its record already holds, in its place.
+
 - **59-21** (L, open): magnetic field light (the threads a thin film of ferrofluid makes round a
   magnet), heat cells (48h) and a fractal dive.
   - 2026-12-23, #2035: the same rule: the fractal comes only from video feedback, not from a drawn dive.
   - 2026-12-23, #2097: the same rule: the fractal comes only from video feedback, not from a drawn dive.
+  - 2026-12-23, #2332: the same rule: the fractal comes only from video feedback, not from a drawn dive.
 
 - **59-34** (S, open): the mirror's control stops at 8 folds and the shader takes 12. A 12-way Saffron
   Lace was the finest of the stills.
@@ -194,15 +239,45 @@ open work. The tool is reelreader's `duel` (0.5.0, its R-270), run as `npm run d
   "isn't reactive to the music". Make the tunnel answer the song (59-20b) and show each as a single
   clip, asking what would make it worth using, before more is built on the slit.
 
+- **59-46a** (S, open): the film's way is not a dial. A look that wants the 1968 film's own way,
+  coming at you, cannot have it. A Slit Way choice (toward, away) beside Slit.
+
+- **59-46c** (S, open): the pink gel hardly shows on Slit Tunnel's green liquid (a gel only takes
+  light away); it is plain on Slit Gate's yellow. Goes with 59-46b.
+
+- **59-46d** (S, open): Slit Tunnel's take to the drop song is dark (mean 50 of 255, the steady
+  song's 69). The lamp could be turned up where the liquid is dark.
+
+- **59-46b** (S, open): the gel is one pink. A Slit Gel Hue dial, or a wheel of three gels that
+  turns one on for each hit.
+
+- **59-46e** (S, open): random picking favours no look it has not shown lately: the four looks on Neon Coral Reef's liquid
+  are each missing from about three shows in ten.
+
 - **59-47** (S, open): Lace Mandala lost clearly twice in round five, to Iron Mandala ("B reacts to
   the music better") and in the gallery to Scan Relief ("kinda boring and not reactive to the
   music"). Give it what Iron Mandala does to the song, or leave the kind to Iron Mandala.
   - 2026-12-24, #2124: Lace Mandala ("not reactive to the music") does not get its answer from this; it is   as it was.
+  - 2026-12-24, #2332: Lace Mandala ("not reactive to the music") does not get its answer from this; it is   as it was.
+  - 2026-12-25, #2332: why Lace Mandala does not answer the song, read off the look as laid. Every hand the music has   on it acts in Saffron Lace's soap pool (the kick's palm, `area` 1), which lies left of the dish's middle, at   about 190° from the mirror's axis. An eight-way mirror shows one 22.5° slice of the dish, starting on the   right over the lavender wash, and the rig turns once in 167 s: the slice reaches the soap pool about 75 s   in. Both of the round's films are that lavender star for their whole 20 s, with the music pressing a place   the mirror is not looking at (reelreader's `hits` read of the round's film: faint, 0.03% of the light). Iron   Mandala answers because Ferro Paint's magnet and press are at the dish's middle, which every slice holds.   Eight ways were filmed in the Mac app to the round's steady song (33 hits; `npm run beatlock`, the picture   carried after a hit over before, and reelreader's read of the picture on the sound's hits): as it is 1.12x   and faint (0.04% of the light), the round's own film 1.13x; the soap pool on the mirror's axis 1.28x at its   own width and 1.88x at a reach of 0.15 (72% of it a slide, strong, 0.47%); a palm at the middle with the dish   as it is 2.11x (strong, 0.88%) but soft in the middle after 14 s; soap dropped at the middle on the kick, Kick   Bloom back at 0.3, or the house look's pours all grow a dark green blob at the middle. The owner picked the   pool on the axis at the wider reach (2026-12-25). It is not written here: laid that way the soap pool   overlaps the lavender wash and the coral (`npm run plate` is red: 0.21 apart where 1.2 times the radii is   0.37), which the trial build did not run. The pools are moved apart and filmed once more before the look   changes, in its own PR.
 
-- **59-48** (S, open): Drifting Light would be used "with changes": "It doesn't change much", and
-  against False Colour on a living room TV it "has potential but needs to be a little more dynamic
-  and have a little more drift". The two takes filmed for the round barely move and look alike.
-  - 2026-12-24, #2097: Drifting Light was shown for a living room TV and a gallery. With the television set   aside it is judged for the gallery, to slow and quiet music, and comes after the looks for a club   and a stage.
+- **59-47b** (S, open): in every film of Lace Mandala, the look as it is included, the dark veins fade to plain
+  yellow with pale lines by about 16 s. The mandala takes no pour (`still`), so nothing renews the lace under
+  the mirror. Find what brings the veins back without the dark blob the kick's soap grows at the middle.
+
+- **59-48b** (S, open): every opening of Drifting Light is the same picture. The lumia's seconds start at 0
+  with the show, so two takes open on one arrangement of folds whatever the seed, which is half of "the two
+  takes look alike". Start the metal from the look's seed, with the still kept as the seed-0 picture; it
+  belongs with the openings that vary at startup (59-55).
+
+- **59-48c** (S, open): a look's still is drawn without the lumia's seconds. `scripts/lookstills-entry.ts`
+  builds its own view with neither `seconds` nor `lumiaSeconds`, so a still turns the metal by the look's slowed
+  clock and would not show a pace a look sets. Hand it both before Drifting Light takes one.
+
+- **59-48d** (S, open): `lumiaSeconds` has no tag among the display's words (`src/gpu/plate.ts`
+  `DISPLAY_WORD_TAGS`). It changes every frame the show runs, Lumia up or down, so a kept display pass may
+  never be found the same. Read from the code, not measured; older than this change. Tag it as `time` is and
+  measure the passes kept before and after.
 
 - **59-49** (M, open): Macro Bead is soft. It lost to a close-up film on detail alone: ours "is
   awesome - but needs more defined details - it's blurry". Find where the softness comes in (the
@@ -216,6 +291,7 @@ open work. The tool is reelreader's `duel` (0.5.0, its R-270), run as `npm run d
   the show too, clearly, with a wow for it, on colour and detail, and marked Soap Film 2 of 5 as a
   single clip.
   - 2026-12-24, #2147: the film's colour is fixed and live looks wear it; the row's contrast and shapes   are 59-50b.
+  - 2026-12-24, #2332: the film's colour is fixed and live looks wear it; the row's contrast and shapes   are 59-50b.
 
 - **59-50b** (L, open): Soap Film has no black and no fine shapes. What was tried and did not
   work, so it is not tried again: the film's light times 8 with the plate as it was (bright
@@ -230,11 +306,6 @@ open work. The tool is reelreader's `duel` (0.5.0, its R-270), run as `npm run d
 - **59-50c** (S, open): the two settings have no check of their own picture. A lab check that
   Film Lamp 40 with Thinner Film 200 reads four hues or more where the defaults read two would
   hold the look's colour.
-
-- **59-51** (M, open): a look that puts Black Card's liquid under Cut Gels' colours. The owner, on
-  that pair (A Cut Gels, B Black Card): "I like the liquid in B, but A has better overall colors. It
-  would be cool to combine the two".
-  - 2026-12-24, #2147: Black Card's liquid is now the rainbow film, which is nearer what the owner asked   for there (Cut Gels' colours with Black Card's liquid) and does not answer it.
 
 - **59-52** (S, open): a clip cut from a 60-frame film to 23.976, 24 or 25 frames a second loses
   frames unevenly (the movement between frames alternates at about 1.45 to 1; real shows' films keep
@@ -255,17 +326,11 @@ open work. The tool is reelreader's `duel` (0.5.0, its R-270), run as `npm run d
   kick, Far, Middle and Close side by side on one page), and judged at the 12-30 rehearsal from the nearest seat.
   The rule is geometry: nobody has yet sat at half a width and said that Close is right, too little or too much.
   Need `docs/plan/needs/59-57a-closest-viewers-film.md`.
-
-- **59-57b** (S, open, the owner's call): a hand's own Press and flick on the dish are not softened: the player
-  sees what the hand does and chose it. If a hand-pressed whole glass jars a near audience too, the Press tool's
-  largest size takes the same rule.
-
-- **59-57c** (S, open): Plate Rock (`kickRock`) and Bass Press are not softened. Plate Rock tilts the liquid, it
-  does not move the frame, and the slosh it makes is whole-picture flow; measure its change of picture per kick as
-  `viewers` does the press and scale it if it reads like the press's.
+  - 2026-12-25, #2332: the film of the three steps should now also show a held Press, a flick, Plate Rock and Bass Press   at each step; the need file `docs/plan/needs/59-57a-closest-viewers-film.md` is left as it is for the thread   that films, and `docs/plan/needs/59-57b-hand-press-near-seat.md` carries the four.
 
 - **59-57d** (S, open): the step could be read from the room instead of set by hand: the projector's picture width
   and the nearest seat's distance, typed once on show day, give the share directly (any value, not three steps).
+  - 2026-12-25, #2332: a share read from the room (any value, not three steps) reaches all of these through   `viewerShare`, the one place the step becomes a number.
 
 - **59-57e** (S, open): moving Closest Viewers while Auto Spin is locked to the tempo makes the dish hunt for a
   few seconds (0.27 to 1.52 of the speed asked, in the review's model of the lock) until the lock settles or re-anchors,
@@ -280,3 +345,50 @@ open work. The tool is reelreader's `duel` (0.5.0, its R-270), run as `npm run d
   fine grain by 4 to 8 s), and it is their liquids, not the music: Bead filmed with every hand off (no Evolve,
   rock, vibration, squeeze, Sound Drive or cords) still turns to grain, and both filmed on 53-16a's branch
   (#2080) hold their pattern for the whole twenty seconds. Film two takes of each again when 53-16a is merged.
+
+- **59-20j** (S, open): Pour Sweep moves only the fixed-depth film's flux. With Pool Depth up the film is moved by `layer.ts`, which carries all the colour; no look uses both today.
+
+- **59-54a** (S, Claude, open) the native Mac engine was not checked to take the five settings at
+  its lay; a look built by hand may open there as its origin does.
+
+- **59-54b** (S, Claude, open) a back plate with a look of its own reads its areas by id at the
+  handover, so two plates showing the same built-in with different hand-made areas share the
+  last one recorded.
+
+- **59-54c** (S, Claude, open) the pickers show a saved look's own parts from the page's tables;
+  with the plate in a worker a saved look applied there shows "none" for its own dyes until one is
+  picked.
+
+- **59-54d** (S, Claude, open) "Lay the plate now" is on the settings sheet only; the phone's
+  Looks sheet and the remote say to save the look and Go to it.
+
+- **59-54e** (S, Claude, open) on a sequencer stage change with a slow fade and no handover, the
+  old look's hand-picked parts stay under the new look until the fade switches its strings.
+
+- **59-55a** (S, Claude, open) twelve looks do not move with the dial because their dye is not
+  laid through blobs: Classic, Clock Glass, Splodascope and the looks made from them (the plain
+  and oil-crowd lays), Chemical Clock, Foam Cells, three of the moiré pack, Cut Gels, Broken
+  Signal. Three more (Drifting Light, Spark Field, Foam Light) lay no dye on the CPU's plate.
+  Send those lays through the same map (`sim/openingPicture.ts`), each with its own measure.
+
+- **59-55b** (S, Claude, open) Same Opening keeps one fixed opening per look, not the one on the
+  glass. "Keep this opening": store the seed the look was laid on with the look, which only the
+  page that draws the plate knows, so the phone and a pad have to ask it.
+
+- **59-55c** (S, Claude, open) the map moves a lay's dye and not the stirs and heat it sets beside
+  it (Galaxy's spin, Lace Run's bands, Boiling Point's heat), which are written straight to
+  their fields. Small against moves of a few percent; a mirror of the picture waits on it.
+
+- **59-55d** (S, either, open) no app film of a varied opening has been judged. Film three starts
+  of four looks on the MacBook Pro's app and look at them (`Need: mac`).
+
+- **59-55e** (S, Claude, open) a back plate's own look (Go to Back Plate, the back half of a
+  stack) is laid with no variety and no hold: `backDyesRef` does not carry the two settings. A
+  hold there must cover that plate's streams only, since the lay's, the palette's and the
+  liquids' are shared with the front.
+
+- **59-57h** (S, open): left alone on purpose, each local or the player's own: the Spin tool's hand on the dish
+  (the hand turns it at the hand's speed), the "light" act's burst (`engine/acts.ts`), a drop's crater
+  (`dropSplash.ts`) and the bubbles' squeeze (`speciesPoll.ts`). If one of them reads as whole-picture motion
+  from the near seat at the 12-30 rehearsal, it takes the same rule.
+  - 2026-12-25, #2345: stays open: the Spin tool's hand, the light act's burst, a drop's crater and the bubbles' squeeze are   local or the player's own. The 12-30 rehearsal says whether one of them reads as whole-picture motion.

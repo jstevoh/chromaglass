@@ -26,8 +26,8 @@
  * Where they are served from. Each master is 100 to 300 MB, the six well
  * over a gigabyte together, which is too much for the
  * repository (every clone would carry it forever) and too much for the site's
- * hosting to stream to every TV. So the files are a release of this
- * repository (`TV_FILMS_RELEASE`, a pre-release, so the Mac app's updater,
+ * hosting to stream to every TV. So the files are a release of the public
+ * downloads repository, `chromaglass-releases` (`TV_FILMS_RELEASE`, a pre-release, so the Mac app's updater,
  * which reads the latest release, never sees it), uploaded by `npm run
  * tvfilms` on the Mac that rendered them, and the site's address for each,
  * `https://chromaglass.art/films/<id>.mp4`, is a redirect to it

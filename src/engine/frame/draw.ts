@@ -46,6 +46,7 @@ import type { Guards } from '../guards';
 import type { WebGPUStage } from '../../gpu/stage';
 import { WebGPUFluid } from '../../gpu/fluid';
 import { type WebGPUPlate, pictureSize } from '../../gpu/plate';
+import { logoPicture } from '../../lib/logoMelt';
 import { fillPlateUniforms, type PlateContext, type PlateView } from '../../gpu/plateUniforms';
 import { WebGPUCamera, fillCameraUniforms } from '../../gpu/camera';
 import { WebGPUOutput, fillOutputUniforms } from '../../gpu/output';
@@ -166,11 +167,12 @@ export function makeDraw(
         // not upload the next sixty times either.
         mk.dirty = false;
         upload('mark', () => {
-          plate.setSource('mark', mk.source);
+          const pic = logoPicture(mk);
+        plate.setSource('mark', pic);
           // The chain's finish lays the mark over the frame when it is
           // the one finishing, so it needs the picture as well.
-          const [mw, mh] = pictureSize(mk.source);
-          gpu.chain?.setMark(mk.source, mw, mh);
+          const [mw, mh] = pic ? pictureSize(pic) : [0, 0];
+          gpu.chain?.setMark(pic, mw, mh);
         });
       }
       const film = view.film;
@@ -227,9 +229,10 @@ export function makeDraw(
         // A mark that arrived before the chain did: it is uploaded on
         // the frame it arrives and never again, so a chain built
         // later would finish every frame without it.
-        if (view.mark) {
-          const [mw, mh] = pictureSize(view.mark.source);
-          gpu.chain.setMark(view.mark.source, mw, mh);
+        const pic = view.mark && logoPicture(view.mark);
+        if (pic) {
+          const [mw, mh] = pictureSize(pic);
+          gpu.chain.setMark(pic, mw, mh);
         }
       } else if (!wantPost && gpu.chain) { gpu.chain.dispose(); gpu.chain = null; }
       const post = gpu.chain;

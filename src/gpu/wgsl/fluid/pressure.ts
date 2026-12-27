@@ -10,6 +10,14 @@
 
 import { HEAD, PACKED, W } from './shared';
 
+/**
+ * The most of a cell a bubble's air may take or give back in a second, as
+ * the projection's source sees it (the clamp in `divergence` below). Named
+ * because the old plate's carry sizes its substeps by the flow this lets a
+ * bubble drive (fluid/airCarry.ts `airSubsteps`), and the two must agree.
+ */
+export const AIR_RATE_MOST = 40;
+
 /*
   Order-free fixed-point accumulator for the projection's plate mean
   (PLAN 52-11b): 80-bit signed integer in four 20-bit limbs (vec4i), LSB 2^-48.
@@ -203,7 +211,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     A.b.x is that mean, which is how fast the plate's air fraction is
     changing, and the CPU has it from the bubble list for nothing.
   */
-  let rate = clamp((now - was) * A.a.y - A.b.x, -40.0, 40.0);
+  let rate = clamp((now - was) * A.a.y - A.b.x, -${AIR_RATE_MOST.toFixed(1)}, ${AIR_RATE_MOST.toFixed(1)});
   /*
     And the press, as mass conservation says it is: closing a gap of height h
     at a rate dh/dt pushes out −(1/h)(dh/dt) per unit area.

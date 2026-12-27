@@ -1,8 +1,11 @@
 /**
  * The Mac app's download, and what the app's updater found (PLAN.md 13-update).
  *
- * The download is the newest GitHub Release of this repo, which desktop.yml
- * publishes when the owner asks for a release. The .dmg has the same name in
+ * The download is the newest release of `chromaglass-releases`, a repository that
+ * holds the finished downloads and nothing else, so the link opens for anyone
+ * whether or not this repository's source is public (19ak-96). desktop.yml makes a
+ * release here when the owner asks for one, and that repository's own job copies it
+ * over, checking every file's SHA-256. The .dmg has the same name in
  * every release (dmg.artifactName in desktop/electron-builder.config.cjs), so
  * this one link always gives the newest, and a release never needs the site
  * deployed again to be found. The owner chose a public file (2026-10-25): the
@@ -14,8 +17,8 @@
 import { SHOW_PATH } from './showPath';
 import { getActiveLicenseInfo } from './tierGates';
 
-export const MAC_DOWNLOAD_URL = 'https://github.com/jstevoh/chromaglass/releases/latest/download/ChromaGlass-mac-arm64.dmg';
-export const MAC_RELEASES_URL = 'https://github.com/jstevoh/chromaglass/releases';
+export const MAC_DOWNLOAD_URL = 'https://github.com/jstevoh/chromaglass-releases/releases/latest/download/ChromaGlass-mac-arm64.dmg';
+export const MAC_RELEASES_URL = 'https://github.com/jstevoh/chromaglass-releases/releases';
 
 /**
  * Whether the download is signed with a Developer ID and notarised (13.1-sign).
@@ -136,6 +139,7 @@ export const MAC_SIGN_IN_PARAM = 'macSignIn';
 export const MAC_SIGN_IN_CODE_PARAM = 'h';
 export const MAC_SIGN_IN_PROVIDER_PARAM = 'p';
 export type HandoffProvider = 'google.com' | 'apple.com';
+export const isHandoffProvider = (p: unknown): p is HandoffProvider => p === 'google.com' || p === 'apple.com';
 const HANDOFF_CODE = /^[A-Za-z0-9_-]{22,64}$/;
 
 /** A fresh one-time code: 128 random bits, url-safe. */
@@ -152,7 +156,7 @@ export function handoffFromUrl(): { code: string; provider: HandoffProvider | nu
     const code = q.get(MAC_SIGN_IN_CODE_PARAM) ?? '';
     if (!HANDOFF_CODE.test(code)) return null;
     const p = q.get(MAC_SIGN_IN_PROVIDER_PARAM);
-    return { code, provider: p === 'google.com' || p === 'apple.com' ? p : null };
+    return { code, provider: isHandoffProvider(p) ? p : null };
   } catch {
     return null;
   }
@@ -187,7 +191,7 @@ export async function bringAppToFront(): Promise<boolean> {
  * The browser tab's end of the hand-off, after it filed its sign-in: did the
  * app's window take it? Asked of the app's server (`?status=1`, which answers
  * yes or no and never shows the credential) until it says yes or `ms` pass. Only
- * a yes lets the tab say "done" and close itself; a no means the window was not
+ * a yes lets the tab say "Done" (and close, where the browser allows it); a no means the window was not
  * watching (closed, or restarted since the button was pressed), and the tab
  * says so rather than "go back to the app" over an app still signed out.
  */

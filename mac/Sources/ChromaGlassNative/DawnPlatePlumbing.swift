@@ -82,16 +82,16 @@ extension DawnPlate {
         savedFolder ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
     }
 
-    /// A take into `url`, or why not. The surfaces' own size and format: a half-float
-    /// surface makes an HDR take. At the rate the
+    /// A take into `url`, or why not. The stage's size, or the surfaces' own with no stage
+    /// (`takeSize`), and their format: a half-float surface makes an HDR take. At the rate the
     /// plate is asked for frames: the fed wall's screen's while one asks, else its own.
     func startTake(to url: URL, withSound: Bool = true) -> String? {
         guard recorder == nil else { return "a take is already being made" }
-        guard let first = surfaces.first else { return "no surfaces" }
+        guard let size = takeSize() else { return "no surfaces" }
         let fps = askedRate()
         do {
             let stepped = options.filmStep > 0
-            recorder = try SurfaceRecorder(url: url, width: IOSurfaceGetWidth(first), height: IOSurfaceGetHeight(first), half: format == "rgba16float", p3: gamut == "p3", fps: stepped ? options.filmStep : max(30, fps), stepped: stepped, withSound: withSound)
+            recorder = try SurfaceRecorder(url: url, width: size.width, height: size.height, half: format == "rgba16float", p3: gamut == "p3", fps: stepped ? options.filmStep : max(30, fps), stepped: stepped, withSound: withSound)
             takeURL = url
             frames.async { [weak self] in self?.recording = true }
             return nil

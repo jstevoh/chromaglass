@@ -181,7 +181,7 @@ export function makeGestures(state: EngineState, inbox: EngineInbox, palette: Pi
     // Liquid laid on a pocket takes it (PLAN 38b). Nothing else here touches
     // the bubbles or the beads: they move because the hand moves the liquid
     // they sit in (PLAN 15g-17), through the forcing each tool does below.
-    if (layer === 0 && (settingsRef.current.bubbles ?? 0) > 0 && LAYING_TOOLS.has(g.tool)) {
+    if (layer === 0 && Math.max(settingsRef.current.bubbles ?? 0, settingsRef.current.bubbleFizz ?? 0) > 0 && LAYING_TOOLS.has(g.tool)) {
       bubblesRef.current.engulf(g.x * GRID_SIZE, g.y * GRID_SIZE, 3 * kSoftTool * GRID_SCALE);
     }
     const x = Math.max(1, Math.min(S - 2, Math.round(g.x * S)));

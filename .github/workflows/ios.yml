@@ -21,6 +21,7 @@ on:
       # package.json and on nothing else in this list.
       - 'package-lock.json'
       - 'src/lib/appLink.ts'
+      - 'src/lib/iosShell.ts'
       - 'src/main.tsx'
       - '.github/workflows/ios.yml'
 
@@ -126,4 +127,44 @@ jobs:
           -configuration Debug -destination 'generic/platform=iOS Simulator'
           -packageCachePath "$RUNNER_TEMP/spm-cache"
           -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm-packages"
+          -derivedDataPath "$RUNNER_TEMP/ios-build"
           CODE_SIGNING_ALLOWED=NO build
+      # Compiling said nothing about an iPad: until 2026-12-25 the project
+      # built for the iPhone alone, and an iPad ran it as a phone-sized window
+      # with black around it, which no build log mentions. So the app is put on
+      # a 13-inch iPad simulator and opened. Three things are held. The built
+      # app names the iPad among its devices; it is still running twenty
+      # seconds after it opens (a plugin that crashes as it registers dies at
+      # once); and the picture taken then is kept with the run, to be looked at
+      # by a person. What the picture shows is not judged here: the simulator's
+      # GPU is not an iPad's.
+      - name: Open it on an iPad
+        run: |
+          app="$RUNNER_TEMP/ios-build/Build/Products/Debug-iphonesimulator/App.app"
+          families=$(plutil -extract UIDeviceFamily json -o - "$app/Info.plist")
+          echo "devices the app is built for: $families (1 is iPhone, 2 is iPad)"
+          case "$families" in *2*) ;; *) echo "The app is not built for iPad"; exit 1;; esac
+          bundle=$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")
+          pad=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          found = [(d["name"], d["udid"]) for runtime, ds in sorted(json.load(sys.stdin)["devices"].items())
+                   if "iOS-26" in runtime for d in ds if "iPad Pro 13" in d["name"]]
+          print(found[-1][1] if found else "")')
+          if [ -z "$pad" ]; then echo "No 13-inch iPad Pro on iOS 26 here:"; xcrun simctl list devices available; exit 1; fi
+          xcrun simctl bootstatus "$pad" -b
+          xcrun simctl install "$pad" "$app"
+          pid=$(xcrun simctl launch "$pad" "$bundle" | sed 's/.*: //')
+          echo "opened as process $pid"
+          sleep 20
+          mkdir -p "$RUNNER_TEMP/ipad"
+          xcrun simctl io "$pad" screenshot "$RUNNER_TEMP/ipad/app-on-ipad.png"
+          if ! kill -0 "$pid" 2>/dev/null; then echo "The app was gone twenty seconds after it opened"; exit 1; fi
+          echo "still running after twenty seconds"
+      - name: Keep the picture
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-on-ipad
+          path: ${{ runner.temp }}/ipad
+          if-no-files-found: ignore
+          retention-days: 7

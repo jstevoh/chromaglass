@@ -215,6 +215,14 @@ export const SETUP_KEYS: ReadonlySet<keyof VisualizerSettings> = new Set<keyof V
 ]);
 
 /**
+ * Whether a setting is the room's: its brightness, its projector, its sound,
+ * its machine. What a file from outside may not move (PLAN 61b-1), asked of
+ * both lists so a key added to either is covered the day it is added.
+ */
+export const isRoomKey = (key: string): boolean =>
+  (RIG_KEYS as ReadonlySet<string>).has(key) || (SETUP_KEYS as ReadonlySet<string>).has(key);
+
+/**
  * One tick of a Back: the blend `t` of the way from the plate as it was when
  * Back was pressed to the plate as it was before the change, the room's levels
  * with it, over the machine's setup as it is now (`SETUP_KEYS`) and whatever

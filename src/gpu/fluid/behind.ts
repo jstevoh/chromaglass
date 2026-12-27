@@ -22,13 +22,6 @@
  *   at one temperature, so there is nothing to carry until the lamp has
  *   warmed a part of it, and the heat it does lay meanwhile stays where it
  *   was laid until the carry starts.
- * - The oil's own pull at its faces (`CAP_BUILDS`: `capFaces`, passes.ts). An
- *   edge moves under surface tension at σκ over the liquids' drag in the gap,
- *   so a body of radius R rounds up in about 12·μ·R³/(σ·h²): minutes for a
- *   centimetre, about a second for a bead of a millimetre. A fraction of a
- *   second without it, at the start of a pull that then runs for the whole
- *   show, only starts the same rounding that much later. `mixForce` is given
- *   no pull either meanwhile, so the rim's ring holds nothing it should not.
  * - The clamp on a face that asks more than its substeps can carry
  *   (`CLAMP_BUILDS`). Without it the asked sum stands, which holds a face
  *   tighter than it needs and never makes colour (`clampCarried`).
@@ -41,7 +34,12 @@
  * What is not here, and why: a part whose absence leaves a mark the plate
  * keeps (the colour's carry split by liquid would smear the oil's colour into
  * the water), one that would be seen to arrive (the bead's rings, the
- * bubbles), and the flash guard's probe, which must see the first frames.
+ * bubbles, and the oil's own pull at its faces: it waited here until PLAN
+ * 53-12d-4i, on the reasoning that a rounding begun a fraction of a second late
+ * is the same rounding; but a look at rest, Lava Pop, has no other motion, so
+ * every drop started at once when it came, 0 to 0.10 cells a step within three
+ * steps, and a drop is furthest from round, so pulls hardest, at its first),
+ * and the flash guard's probe, which must see the first frames.
  */
 import { kernel } from '../wgsl/fluid';
 import type { Opening } from '../opening';
@@ -59,9 +57,6 @@ const thin = (name: string): Builds => [[`${name}:thin`, kernel(name, 'rgba16flo
 
 /** The heat's own pack and its carry, in the velocity's format (`carryHeat`, passes.ts). */
 export const HEAT_BUILDS: Builds = [...thin('heatPack'), ...named([['bodyAdvectSub', VEL]])];
-export const CAP_BUILDS = named([['capCurve', RGBA32], ['capSpread', RGBA32], ['capVote', RGBA32], ['capFace', RGBA32]]);
-/** The same four as rows of `prepare`'s list: named there, waited for by nobody. */
-export const CAP_ROWS = CAP_BUILDS.map(([k]): [string, GPUTextureFormat[], boolean] => [k.split(':')[0], [RGBA32], false]);
 export const CLAMP_BUILDS = thin('carryClamped');
 export const READ_BUILDS = named([['downsample', RGBA32]]);
 export const KEEP_BUILDS = named([['carryArea', R32], ['carryArea', RGBA32], ['carryArea', VEL], ['mixBeadFold', RGBA32]]);

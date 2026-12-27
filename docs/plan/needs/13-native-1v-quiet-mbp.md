@@ -1,12 +1,13 @@
-# 13-native-1v: Show mode's Do Not Disturb, once its shortcut is on the MacBook Pro
+# 13-native-1v: Show mode takes over from another Focus, and that one comes back
 Need: mac
 Mac: mbp
 Item: 13-native-1v
 Run: npm run macshell -- --showmode --over-focus
-Waits: the current "ChromaGlass Show Mode" shortcut in place of the older copies on that Mac, and a turn on it
+Waits: a time when a Focus other than Do Not Disturb (Personal, Work) is already on, on that Mac
 Added: 2026-12-24
 
-macOS lets no app set a Focus, so the shortcut does it, and it can only be tried once a person has
-added it. The run asks it which Focus is on before, during and after. `--over-focus` lets it end a
-Focus of the owner's, who said yes to that on 12-24; it notes whether that one came back. Green when
-both "was off and Show mode turned it on" lines and both "is off again" lines pass. Before the rehearsal on 12-30.
+With no Focus on, this passed on 2026-12-25, 288 of 288: Do Not Disturb went on with Show mode and
+off again, by the switch and after a kill. Not yet seen for real is the same with another Focus on
+first. The owner said yes on 12-24 to a run that ends one of theirs. Do not turn one on for the
+test. The run notes whether the Focus came back; if it did not, tell the owner which one was on.
+Not needed before the rehearsal.

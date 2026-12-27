@@ -632,8 +632,11 @@ console.log('\nThe plate, in the lab\n');
         the same with the spring alone (0.09 against the lift's 0.075), not
         fingers. The dye inside was read here too, used by nothing, and threw
         once the palm was empty.
+        0.93 and 0.96 were added inside the same span (38w-19i): once the press
+        stopped driving its rim cells to the floor (38w-19e), the ring of dye on
+        the fast glass came to stand between 0.9 and 1.0, where no ring looked.
       */
-      const inside = [0.45, 0.6, 0.75], rim = [0.9, 1.0, 1.1];
+      const inside = [0.45, 0.6, 0.75], rim = [0.9, 0.93, 0.96, 1.0, 1.1];
       const held = { inside: await look(inside, 'gap'), rim: await look(rim, 'dye', true) };
       let liftSteps = 0, gapMost = 0;
       const sq0 = await lab.squeeze();

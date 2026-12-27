@@ -24,7 +24,7 @@
  *   8. the browser's own GPU process is crashed, which takes the adapter as well
  *      as the device, and the plate comes back from it with its liquid
  *      (54r-4d). `--worker` walks the same through the worker's loss path (54r-4e),
- *      and is red there on software WebGPU until 54r-4g: see the section.
+ *      where the plate comes back only on a new canvas (54r-4g): see the section.
  *
  * The comeback says how long the plate was dark and where the time went (54r-4b);
  * 3 and 8 hold that line, and `npm run lossdark` holds its arithmetic with no GPU.
@@ -531,8 +531,9 @@ try {
     && /\S/.test(await page.locator('[data-testid="crash-tail"]').innerText()));
   const sheetSays = await page.locator('[data-testid="crash-sheet"]').innerText().catch(() => '');
   check('and the sheet says the plate recovered', /The plate stopped, then recovered:/.test(sheetSays), sheetSays.split('\n').find((l) => /The plate stopped/.test(l))?.slice(0, 120) ?? 'no such line');
+  // Longer than a report waits for its picture (FRAME_PATIENCE_MS, lib/crashLog.ts).
   const [download] = await Promise.all([
-    page.waitForEvent('download', { timeout: 15_000 }).catch(() => null),
+    page.waitForEvent('download', { timeout: 25_000 }).catch(() => null),
     page.locator('[data-testid="crash-save"]').click(),
   ]);
   check('Save file downloads a report', !!download && /chromaglass-report-.*\.json$/.test(download.suggestedFilename()), download?.suggestedFilename() ?? 'no download');
@@ -540,7 +541,7 @@ try {
 
   // The corner dot: one click, no sheet, a report in Downloads with the whole ring.
   const [dotFile] = await Promise.all([
-    page.waitForEvent('download', { timeout: 15_000 }).catch(() => null),
+    page.waitForEvent('download', { timeout: 25_000 }).catch(() => null),
     page.locator('[data-testid="quick-report"]').click(),
   ]);
   let dotHistory = -1;
@@ -599,7 +600,7 @@ try {
 
   // ── 6. A GPU that stays gone (55-20) ─────────────────────────────
   // What was reported (docs/plan/55-ui-red-team.md, 55-20): after a loss the engine asks for a
-  // device eight times, backing off, for about two minutes (engine/start.ts), and when the last
+  // device nine times, backing off, for about two and a half minutes (engine/start.ts), and when the last
   // ask fails the plate fell to the page a first visitor gets on a browser without WebGPU:
   // "ChromaGlass needs WebGPU… runs in Chrome or Edge", with "Be the laptop's remote" offered on
   // the laptop itself. That page is right for somebody who has never seen the plate and wrong for
@@ -607,12 +608,12 @@ try {
   // way a dead GPU process does (every adapter request answers null, which is what Chrome hands
   // back then), loses the device, and reads what the screen says when the engine gives up.
   //
-  // The ladder's waits are 1, 2, 4, 8, 16, 30, 30 and 30 seconds. The four long ones are cut to
-  // two seconds here and nothing else is touched: the same eight asks in the same order, about
-  // 23 seconds instead of 121, which is still longer than the 20 seconds the heartbeat takes to
+  // The ladder's waits are 1, 2, 4, 8, 16, 30, 30, 30 and 30 seconds. The five long ones are cut to
+  // two seconds here and nothing else is touched: the same nine asks in the same order, about
+  // 25 seconds instead of 151, which is still longer than the 20 seconds the heartbeat takes to
   // call the stall fatal, so the button's words are read in the state a performer meets them
-  // in (lit for a stop, the plate not back). The waits below would also pass on the uncut ladder,
-  // slowly; the cut is only so that the check does not spend four minutes of the Mac's shard
+  // in (lit for a stop, the plate not back). The waits below would also pass on the uncut ladder
+  // (151 seconds of the page's 160), slowly; the cut is only so that the check does not spend four minutes of the Mac's shard
   // waiting on a timer. A timer of exactly 16 or 30 seconds that is somebody else's would fire
   // early while the GPU is held away: nothing this section reads hangs on one.
   //
@@ -648,11 +649,12 @@ try {
   // (public/looks/*.webp, 2026-12-25): the darkest, Chemical Garden, has 6.3 % of its pixels over
   // that. (The look on the plate here is the one a first visit opens on, whatever the address asks
   // for, and has no still of its own.) Asked again every three seconds, since the
-  // first frames after a new device are laid before the liquid is. The report gives its picture
-  // two seconds and then goes without (lib/crashLog.ts), and software WebGPU that presents takes
-  // about three to draw one frame in a cloud session, so there the answer was null every time
-  // (measured 2026-12-25: fourteen reports over 108 s of a healthy plate, no picture in any).
-  // Thirty seconds without one is taken as a bench that has none to give.
+  // first frames after a new device are laid before the liquid is. The report gave its picture
+  // two seconds and then went without, and software WebGPU that presents takes about three to
+  // draw one frame in a cloud session, so there the answer was null every time (measured
+  // 2026-12-25: fourteen reports over 108 s of a healthy plate, no picture in any). It waits
+  // twenty now (FRAME_PATIENCE_MS, lib/crashLog.ts, 55-20g). No ask is begun after thirty
+  // seconds without one, two asks at the least, and that is taken as a bench with none to give.
   let litShare = 0; // of the last picture opened
   const painted = async (p, ms = 90_000) => {
     litShare = 0;
@@ -686,8 +688,8 @@ try {
   // with no picture to give skips it by name rather than passing it.
   const paintedLine = async (p, name, came) => {
     const picture = came ? await painted(p) : false;
-    if (picture === null && process.platform !== 'darwin') skip(name, 'this bench\'s report carries no picture: its frame is not read back inside the report\'s two seconds');
-    else check(name, picture === true, picture === true ? `the report's frame is painted, ${(litShare * 100).toFixed(0)} % of it lit` : picture === null ? 'the report carried no picture in 30 s' : `no painted frame with light in it in 90 s (the last ${(litShare * 100).toFixed(1)} % lit)`);
+    if (picture === null && process.platform !== 'darwin') skip(name, 'this bench\'s report carries no picture: its frame is not read back inside the report\'s patience');
+    else check(name, picture === true, picture === true ? `the report's frame is painted, ${(litShare * 100).toFixed(0)} % of it lit` : picture === null ? 'no report carried a picture, asked for 30 s and more' : `no painted frame with light in it in 90 s (the last ${(litShare * 100).toFixed(1)} % lit)`);
   };
   // Where presenting was asked for (the Mac; software WebGPU with PW_PRESENT), a load that never
   // draws is a failure, not a reason to skip: a skip there would be green on the one bench that
@@ -703,17 +705,17 @@ try {
     await goneForGood(eng2);
     const text = await stoppedPage(page2);
     check('a GPU that stays gone ends on a page that says the GPU stopped', /The GPU stopped/.test(text ?? ''), says(text));
-    // Equal lines in a row are kept as one with a count (lib/crashLog.ts), so the three 30 s asks
-    // are one line with two repeats, unless the heartbeat's fatal lands between two of them and
-    // splits it. Each line is counted once and once more per repeat, so both read "30 30 30", and
-    // a ladder that gave up after six or seven tries reads one or two and is red: read as one
-    // "30" per line, six, seven and eight tries all looked the same (the check-skeptic's pass).
+    // Equal lines in a row are kept as one with a count (lib/crashLog.ts), so the four 30 s asks
+    // are one line with three repeats, unless the heartbeat's fatal lands between two of them and
+    // splits it. Each line is counted once and once more per repeat, so both read "30 30 30 30",
+    // and a ladder that gave up after seven or eight tries reads two or three and is red: read as one
+    // "30" per line, six tries and nine all looked the same (the check-skeptic's pass).
     // A device lost in its first five seconds is "short-lived" (engine/start.ts): the loss itself
     // waits the ladder's first second, with no line, and the lines begin at 2. This page's device
     // may be either, so both are the whole ladder.
     const ladder = await page2.evaluate(() => window.chromaglassDebug().crash.thisLoad().filter((e) => /no device yet after a loss/.test(e.msg))
       .flatMap((e) => Array(1 + (e.repeats ?? 0)).fill(/asking again in (\d+)s/.exec(e.msg)?.[1])).join(' '));
-    check('after the whole ladder, not before', /^(1 )?2 4 8 16 30 30 30$/.test(ladder), `asked again after ${ladder || 'nothing'} s`);
+    check('after the whole ladder, not before', /^(1 )?2 4 8 16 30 30 30 30$/.test(ladder), `asked again after ${ladder || 'nothing'} s`);
     const tryText = await page2.locator('[data-testid="gpu-retry"]').innerText({ timeout: 3000 }).catch(() => null);
     const reloadText = await page2.locator('[data-testid="gpu-reload"]').innerText({ timeout: 3000 }).catch(() => null);
     check('it offers Try again and Reload', tryText === 'Try again' && reloadText === 'Reload', `"${tryText}" and "${reloadText}"`);
@@ -831,20 +833,20 @@ try {
     The process ids are the control. Without them a crash that never happened
     would read as "no loss logged", and a loss from somewhere else as a pass.
     Under --worker this is the only line that walks the worker's own loss path
-    against a dead process: its canvas is handed over once and cannot be asked
-    for again, so a surface that did not come back would show here as no picture.
+    against a dead process, and it is the line that found what that path lacked.
 
-    And that is what it found (2026-12-25, PLAN 54r-4g). The liquid is laid, the line is logged,
-    three frames are drawn, and then the worker is given no animation frame again: watched for five
+    What it found (2026-12-25, PLAN 54r-4g). The liquid was laid, the line was logged, three
+    frames were drawn, and then the worker was given no animation frame again: watched for five
     minutes more, with its timers and its messages still answered. It is the browser's fault and
     not the engine's: a page with none of our code, a canvas transferred to a worker and cleared
     to a colour every frame, stops the same way 10 to 30 frames after the crash. Frames driven by
     a timer go on being drawn and never reach the screen, nor does a resize bring it back; a new
     canvas handed over does, at once. A device that is only destroyed (section 3) does not do it,
-    and neither does a canvas the page draws itself. So the lines about the loop and the page
-    under --worker are red where the browser does this, and stay so until the page hands the worker
-    a new canvas; the first read of the count, before the loop was asked to turn three times
-    more once the picture was back, passed on the frames drawn on the way down.
+    and neither does a canvas the page draws itself. So after every loss the worker now asks the
+    page for a new canvas and builds on that one (`canvasAsk` and `canvas` in
+    src/engine/workerLane.ts), and the lines below hold it: the loop turning again, and the page
+    painted. The first read of the count, before the loop was asked to turn three times more once
+    the picture was back, passed on the frames drawn on the way down.
   */
   await browser.close();
   crashed = await launchChromium(chromium, { headless: true });
@@ -866,6 +868,8 @@ try {
     const logOf = () => gpuPage.evaluate(() => window.chromaglassDebug().crash.thisLoad());
     const then = await logOf();
     const lossesThen = then.filter((e) => /device lost/.test(e.msg)).length, comebacksThen = then.filter((e) => e.source === 'recovery').length;
+    // The canvas the plate is on when the process dies, to say below whether it was replaced.
+    await gpuPage.evaluate(() => { window.__plateThen = document.getElementById('liquid-canvas'); });
     // Its promise is not waited on: the answer can go down with the process it was asked through.
     void cdp.send('Browser.crashGpuProcess').catch(() => {});
     const lost = await gpuPage.waitForFunction((n) => window.chromaglassDebug().crash.thisLoad().filter((e) => /device lost/.test(e.msg)).length > n, lossesThen, { timeout: 30_000 }).then(() => true).catch(() => false);
@@ -885,14 +889,28 @@ try {
     // third turn came 9 s after the wait had ended, on a plate that went on to draw seven frames in
     // the five minutes it was watched (measured on the page, 2026-12-25). Started at the picture
     // itself, a Mac would pass it on the 10 to 30 frames a browser still gives a worker before it
-    // stops (54r-4g, above): half a second's worth at its rate, so three seconds outlasts them.
+    // stops (54r-4g, above) on the canvas it had: half a second's worth at its rate, so three seconds outlasts them.
     await gpuPage.waitForTimeout(3000);
     const beatsThen = await gpuPage.evaluate(() => window.chromaglassDebug().crash.beats());
     const back = wordsIn && await gpuPage.waitForFunction((b) => window.chromaglassDebug().crash.beats() >= b + 3, beatsThen, { timeout: slow, polling: 500 }).then(() => true).catch(() => false);
+    const swapped = await gpuPage.evaluate(() => document.getElementById('liquid-canvas') !== window.__plateThen).catch(() => null);
     check('and the plate comes back from it with its liquid, taken by the new solver', kept && back && openedOn && /with its liquid/.test(words),
-      `${words || 'no recovery line in 150 s'}${kept ? '' : '; no liquid had been kept'}${back || !wordsIn ? '' : `; the loop did not turn again${engGpu.worker ? ' (54r-4g: this canvas gets no more frames in a worker after the crash)' : ''}`}${openedOn ? '' : '; the new solver did not open on the liquid'}`);
+      `${words || 'no recovery line in 150 s'}${kept ? '' : '; no liquid had been kept'}${back || !wordsIn ? '' : `; the loop did not turn again${engGpu.worker ? ` (54r-4g: a worker's canvas gets no more frames after the crash, and the page ${swapped ? 'did give it a new one' : 'never gave it a new one'})` : ''}`}${openedOn ? '' : '; the new solver did not open on the liquid'}`);
+    if (engGpu.worker) check('on a new canvas the page gave the engine for it (54r-4g)', swapped === true, swapped === null ? 'not read' : swapped ? '' : 'the element is the one from before the crash');
     check('without the "GPU stopped" page', back && await gpuPage.locator('[data-testid="gpu-stopped"]').count() === 0, back ? '' : 'not read: the plate did not come back');
     await paintedLine(gpuPage, 'and the frame it then draws is painted, after the crash', back);
+    // The canvas that replaced the one the worker lost is a new element (54r-4g), with none of the old one's listeners,
+    // so a plate can come back and take no hand. A press is held on it and read where the engine is. On the page the
+    // element is the same one and this is the control. Off the middle, clear of the desk's own bars.
+    const box = back ? await gpuPage.locator('#liquid-canvas').boundingBox() : null;
+    let pressed = false;
+    if (box) {
+      await gpuPage.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.4);
+      await gpuPage.mouse.down();
+      pressed = await engGpu.waitFor(() => window.chromaglassDebug().pointer?.()?.down === true, null, { timeout: slow, polling: 300 }).then(() => true).catch(() => false);
+      await gpuPage.mouse.up();
+    }
+    check('and a press on it reaches the engine, after the crash', pressed, pressed ? '' : box ? 'the press never arrived' : 'not read: the plate did not come back');
   } else if (mustDraw) {
     check('the plate draws in the browser whose GPU process is crashed', false, `no frame in ${drawWait / 1000} s`);
   } else {

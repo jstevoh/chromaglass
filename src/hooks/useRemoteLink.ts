@@ -17,6 +17,8 @@ import {
   type RelayClock,
 } from '../lib/relayClock';
 import { REMOTE_LINK_METER } from '../lib/linkMeter';
+import { createLinkWatch } from '../lib/linkWatch';
+import { loadId } from '../lib/crashLog';
 
 /**
  * 'denied' means the relay is there but this page's show key is wrong or missing.
@@ -66,6 +68,23 @@ interface UseRemoteLinkOptions {
 /** Reconnect backoff, milliseconds. */
 const RETRY_MIN = 500;
 const RETRY_MAX = 8000;
+/**
+ * A remote's own ceiling, and how long it lets one try hang. The remote is in a
+ * performer's hands and its laptop is in the same room, so when a cable or a
+ * Wi-Fi comes back the wait must not be the backoff's (at 8 s the hand waited
+ * up to 8 s more for a link that was already there). And a try made while the
+ * cable was out has nobody to refuse it: the browser holds it for a minute or
+ * more before giving up, with the link long back, so it is dropped and made
+ * again (PLAN 54n-4b).
+ *
+ * Six seconds is for a laptop in the room. A remote on a `wss:` socket came through
+ * the tunnel, where a name, a TLS handshake and a phone's own network can take
+ * that long on a bad night and still arrive, and dropping it at six would keep
+ * a slow phone from ever linking. No cable is pulled there, so it is given 20.
+ */
+const REMOTE_RETRY_MAX = 2000;
+const REMOTE_CONNECT_MS = 6000;
+const REMOTE_CONNECT_FAR_MS = 20_000;
 /** How often a display with no relay in sight looks again for one. */
 const PROBE_INTERVAL = 30000;
 
@@ -197,6 +216,11 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
       openSocket();
     };
 
+    const retryMax = role === 'controller' ? REMOTE_RETRY_MAX : RETRY_MAX;
+    const watch = createLinkWatch();
+    /** Ping now rather than in its turn, on the socket that is open; set by `onopen`. */
+    let pingNow = () => {};
+
     const openSocket = () => {
       if (closedRef.current) return;
       let socket: WebSocket;
@@ -208,8 +232,13 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
         return;
       }
       socketRef.current = socket;
+      const connectTimer = role !== 'controller' ? null : setTimeout(() => {
+        if (socketRef.current === socket && socket.readyState === WebSocket.CONNECTING) hangUp();
+      }, socket.url.startsWith('wss:') ? REMOTE_CONNECT_FAR_MS : REMOTE_CONNECT_MS);
 
       socket.onopen = () => {
+        if (connectTimer) clearTimeout(connectTimer);
+        watch.opened();
         retryRef.current = RETRY_MIN;
         setStatus('connected');
         const key = keyRef.current ?? undefined;
@@ -219,6 +248,10 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
           key,
           pair: !key && pairRef.current ? true : undefined,
           deltas: role === 'controller' ? true : undefined,
+          // The crash log's name for this page load, not a second one drawn here: it is
+          // already different on every load, a seeded one included, which is all the
+          // relay needs to know a page that came back from another phone.
+          page: role === 'controller' ? loadId : undefined,
         } satisfies RemoteMessage));
         if (role === 'display' && stateRef.current) {
           socket.send(JSON.stringify({ type: 'state', state: stateRef.current } satisfies RemoteMessage));
@@ -234,17 +267,26 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
             pingTimer.current = null;
             if (socketRef.current !== socket || socket.readyState !== WebSocket.OPEN) return;
             const t0 = performance.now();
+            // Nothing heard for several pings: the cable is out or the Wi-Fi is
+            // gone, and the socket will not say so for minutes (lib/linkWatch.ts).
+            if (role === 'controller' && watch.dead(t0)) { hangUp(); return; }
+            watch.sent(t0);
             socket.send(JSON.stringify({ type: 'clock-ping', t0 } satisfies RemoteMessage));
             // The phone's link meter counts the same pings (lib/linkMeter.ts, PLAN 54n-5).
             if (role === 'controller' && !document.hidden) REMOTE_LINK_METER.sent(t0);
             sent++;
             pingTimer.current = setTimeout(ping, sent < RELAY_PING_BURST ? RELAY_PING_BURST_MS : RELAY_PING_MS);
           };
+          pingNow = () => {
+            if (pingTimer.current) clearTimeout(pingTimer.current);
+            ping();
+          };
           ping();
         }
       };
 
       socket.onmessage = (event) => {
+        watch.heard();
         if (event.data instanceof ArrayBuffer) {
           onBinaryRef.current?.(event.data);
           return;
@@ -277,6 +319,7 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
         }
         if (message.type === 'clock-pong') {
           const t2 = performance.now();
+          watch.heard(true);
           clock.sample(message.t0, message.t1, t2);
           if (role === 'controller') REMOTE_LINK_METER.answered(message.t0, t2);
           return;
@@ -302,13 +345,27 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
         onMessageRef.current?.(message);
       };
 
-      socket.onclose = () => {
+      const lost = () => {
+        if (connectTimer) clearTimeout(connectTimer);
+        pingNow = () => {};
         socketRef.current = null;
         if (role === 'display' || role === 'controller') putGuests(null);
         if (pingTimer.current) { clearTimeout(pingTimer.current); pingTimer.current = null; }
         clock.reset();
         if (closedRef.current || lockedRef.current) return;   // refused, locked out, or torn down on purpose: keep that status
         scheduleRetry();
+      };
+      socket.onclose = lost;
+      /**
+       * Give this socket up without waiting for its close, which on a dead link
+       * only comes when the operating system stops trying.
+       */
+      const hangUp = () => {
+        socket.onclose = null;
+        socket.onmessage = null;
+        socket.onopen = null;
+        socket.close();
+        lost();
       };
 
       // An error is always followed by a close; let that path do the retrying.
@@ -319,7 +376,7 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
       if (closedRef.current) return;
       setStatus(role === 'controller' ? 'offline' : 'connecting');
       timerRef.current = setTimeout(connect, retryRef.current);
-      retryRef.current = Math.min(RETRY_MAX, retryRef.current * 2);
+      retryRef.current = Math.min(retryMax, retryRef.current * 2);
     };
 
     retryFnRef.current = () => {
@@ -348,11 +405,34 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
       a minute. So the meter starts its minute over whenever the page is hidden
       or shown, and counts no ping sent while it is hidden (PLAN 54n-5).
     */
-    const onVisibility = () => { if (role === 'controller') REMOTE_LINK_METER.reset(); };
+    const onVisibility = () => {
+      if (role !== 'controller') return;
+      REMOTE_LINK_METER.reset();
+      watch.woke();
+      if (!document.hidden) lookAgain();
+    };
+    /**
+     * The device says a network came up, or the page is back in front: find out
+     * now instead of when the timer comes round. Only a remote that is waiting
+     * between tries is moved on; one refused or locked out stays so. `online` is
+     * used as a nudge and never believed the other way: an iPad on a cable with
+     * its Wi-Fi off may well call itself offline.
+     */
+    const lookAgain = () => {
+      if (closedRef.current || lockedRef.current) return;
+      if (socketRef.current) { pingNow(); return; }
+      if (!timerRef.current) return;
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+      retryRef.current = RETRY_MIN;
+      connect();
+    };
     document.addEventListener('visibilitychange', onVisibility);
+    if (role === 'controller') window.addEventListener('online', lookAgain);
 
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('online', lookAgain);
       closedRef.current = true;
       if (role === 'display' || role === 'controller') putGuests(null);
       retryFnRef.current = () => {};

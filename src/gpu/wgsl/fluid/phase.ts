@@ -7,7 +7,7 @@
  * the one table every pass is asked for by name.
  */
 
-import { HEAD, PACKED, PHASE_MEAN3, PHASE_TOP, STAND_ASIDE, W, prebuiltFaceWith, thinFaceWith } from './shared';
+import { HEAD, PACKED, PHASE_INSIDE, PHASE_MEAN3, PHASE_TOP, STAND_ASIDE, W, prebuiltFaceWith, thinFaceWith } from './shared';
 import { DROP_FRAC_WGSL } from './dropDye';
 
 export const PHASE_KERNELS: Record<string, string> = {
@@ -79,6 +79,41 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
   /*
+    The laid pour as two liquids (PLAN 9aa). A.a = (the level of the poured sum
+    that becomes the line, how many cells the edge takes: PHASE_EDGE_CELLS).
+
+    phaseSplat lays soft discs, and where a hundred and eighty of them overlap
+    their skirts add up to a fifth to a half full over a third of the plate. No
+    such liquid exists: ferrofluid is oil-based and does not mix with what it
+    is poured on, so a poured drop has an edge and nothing thin beside it. Nor
+    does it go away once it is there. Separation (phaseSeparate) only sorts
+    what is past its own threshold, and a film that thin is under it, so it lay
+    there for the life of the look, and light really absorbed (38j) made it a
+    black veil.
+
+    So once, after the last drop, each cell asks how far it is from the level
+    in cells (its height over the slope there) and takes full, empty, or its
+    place on the short edge between. The level is the caller's, the one that
+    keeps the volume poured (phasePourLevel). The floor under the slope is for
+    the flat places: clear plate and the tops clamped at full, which are far
+    from the line whatever their slope says.
+  */
+  phaseSettle: `${HEAD}
+@group(0) @binding(2) var src: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<r32float, write>;
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let hi = vec2i(i32(S.n) - 1);
+  let at = textureLoad(src, p, 0).r;
+  let rise = 0.5 * vec2f(
+    textureLoad(src, min(p + vec2i(1, 0), hi), 0).r - textureLoad(src, max(p - vec2i(1, 0), vec2i(0)), 0).r,
+    textureLoad(src, min(p + vec2i(0, 1), hi), 0).r - textureLoad(src, max(p - vec2i(0, 1), vec2i(0)), 0).r);
+  let cells = (at - A.a.x) / max(length(rise), 1e-4);
+  textureStore(dst, p, vec4f(clamp(0.5 + cells / A.a.y, 0.0, 1.0), 0.0, 0.0, 0.0));
+}`,
+
+  /*
     The flow carries the ferrofluid, in flux form.
 
     Not a backtrace, as the dye's is: a backtrace through any divergence the
@@ -87,8 +122,32 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     step moves liquid across faces instead, each face's flux computed the
     same way from both sides, so what leaves a cell arrives next door and the
     plate's total is exact whatever the flow is doing. Second order (a
-    minmod-limited slope, MUSCL), so the edges stay sharp, and no flux
+    superbee-limited slope, MUSCL), so the edges stay sharp, and no flux
     through the walls.
+
+    Superbee and not minmod (PLAN 9aa), for the reason the oil's own share
+    has it (mixAdvect, 38w-27). The ferrofluid and the carrier do not mix:
+    their interface is molecularly thin, and nothing real widens it in a
+    show's length. Minmod gives back first-order upwind wherever the two
+    slopes at a face differ, which is all along an edge, and that is a
+    diffusion of ½|u|Δx(1 − |c|): each step left a little ferrofluid in the
+    clear liquid beside a pool, too thin for Cahn–Hilliard to collect
+    (below c ≈ 0.21 its well is convex, so thin film is stable against it),
+    and the film added up. Once the ferrofluid absorbs as the real one does
+    (38j), a film of a few per cent is dark: that was Ferro Paint going
+    near-black. Superbee is still TVD (no new extremum, no negative
+    ferrofluid) and the flux is still one number seen from both sides, so
+    the plate's total stays exact.
+
+    Measured on Ferro Paint: forty steps after its pour the clear part of the
+    dish had shrunk by 14.6% of the plate with minmod and by 8.0% with this
+    (npm run ferrofilter, its last line). In the running app, 25 seconds into
+    a song, the near-black part of the plate went from 79% to 46%. With no
+    carry at all the dish hardly darkens, which is what names this step. What
+    haze still grows is not from here: with superbee and the separation step
+    switched off, the clear part stays as it does with no carry (44% at step
+    48 on 256 cells, both), so the rest is Cahn–Hilliard working on the edge
+    this step hands it.
 
     A.b.y is the flow's displacement per unit velocity (uv), as advect's.
 
@@ -153,13 +212,17 @@ fn packDamp(a: vec2i, b: vec2i, dir: f32) -> f32 {
   return clamp(1.0 - max(ph(dst, i32(S.n)) - phaseTop(dst), 0.0) / 0.05, 0.0, 1.0);
 }
 fn ph(p: vec2i, n: i32) -> f32 { return textureLoad(src, clamp(p, vec2i(0), vec2i(n - 1)), 0).r; }
-fn minmod(a: f32, b: f32) -> f32 { return select(0.0, select(max(a, b), min(a, b), a > 0.0), a * b > 0.0); }
+// Superbee, the compressive limiter: the steeper of the two slopes, held to twice the gentler (why: above).
+fn superbee(a: f32, b: f32) -> f32 {
+  if (a * b <= 0.0) { return 0.0; }
+  return sign(a) * max(min(2.0 * abs(a), abs(b)), min(abs(a), 2.0 * abs(b)));
+}
 fn inside(a: vec2i, n: i32) -> bool { return a.x >= 0 && a.y >= 0 && a.x < n && a.y < n; }
 // The limited value of the field the flux through face a → a + e carries, c its Courant number.
 fn upwind(a: vec2i, e: vec2i, c: f32, n: i32) -> f32 {
   let b = a + e;
-  if (c >= 0.0) { return ph(a, n) + 0.5 * (1.0 - c) * minmod(ph(a, n) - ph(a - e, n), ph(b, n) - ph(a, n)); }
-  return ph(b, n) - 0.5 * (1.0 + c) * minmod(ph(b, n) - ph(a, n), ph(b + e, n) - ph(b, n));
+  if (c >= 0.0) { return ph(a, n) + 0.5 * (1.0 - c) * superbee(ph(a, n) - ph(a - e, n), ph(b, n) - ph(a, n)); }
+  return ph(b, n) - 0.5 * (1.0 + c) * superbee(ph(b, n) - ph(a, n), ph(b + e, n) - ph(b, n));
 }
 /*
   Under a standing layer (STAND_ASIDE) the water carries the layer as a
@@ -306,8 +369,8 @@ var<workgroup> tFY: array<f32, 72>;
 var<workgroup> tHasPh: atomic<u32>;
 var<workgroup> tHasFlag: u32;
 fn upwindTile(va: f32, vb: f32, vm: f32, vp: f32, c: f32) -> f32 {
-  if (c >= 0.0) { return va + 0.5 * (1.0 - c) * minmod(va - vm, vb - va); }
-  return vb - 0.5 * (1.0 + c) * minmod(vb - va, vp - vb);
+  if (c >= 0.0) { return va + 0.5 * (1.0 - c) * superbee(va - vm, vb - va); }
+  return vb - 0.5 * (1.0 + c) * superbee(vb - va, vp - vb);
 }
 fn tileFaceFlux(a: vec2i, b: vec2i, ia: i32, ib: i32, sa: i32, stepS: i32, velVal: f32, e: vec2i, t0: f32, disp: f32, n: i32) -> f32 {
   if (a.x < 0 || a.y < 0 || b.x >= n || b.y >= n || tOut[ia] != tOut[ib]) { return 0.0; }
@@ -865,11 +928,14 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 ${STAND_ASIDE}
 fn raw(p: vec2i) -> f32 { return textureLoad(src, p, 0).r; }
 ${PHASE_MEAN3}
+${PHASE_INSIDE}
 fn gapAt(q: vec2i, n: i32) -> f32 {
   return mix(max(gapSeen[q.x + q.y * n], 0.004), max(textureLoad(gapNow, q, 0).r, 0.004), A.a.x);
 }
 var<workgroup> tgSrc: array<f32, 144>;
 var<workgroup> tgM3: array<f32, 100>;
+// The least share in each cell's three by three (insideFerro).
+var<workgroup> tgLeast: array<f32, 100>;
 var<workgroup> tgGap: array<f32, 100>;
 var<workgroup> tgSt: array<f32, 100>;
 var<workgroup> tgOut: array<u32, 100>;
@@ -912,6 +978,11 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     let r1 = clamp(tgSrc[sc0 - 1], 0.0, 1.0) + 2.0 * clamp(tgSrc[sc0], 0.0, 1.0) + clamp(tgSrc[sc0 + 1], 0.0, 1.0);
     let r2 = clamp(tgSrc[sc0 + 11], 0.0, 1.0) + 2.0 * clamp(tgSrc[sc0 + 12], 0.0, 1.0) + clamp(tgSrc[sc0 + 13], 0.0, 1.0);
     tgM3[k] = (r0 + 2.0 * r1 + r2) / 16.0;
+    var least = 1.0;
+    for (var j = -12; j <= 12; j += 12) {
+      least = min(least, min(tgSrc[sc0 + j - 1], min(tgSrc[sc0 + j], tgSrc[sc0 + j + 1])));
+    }
+    tgLeast[k] = least;
   }
   workgroupBarrier();
   if (!inGrid(id)) { return; }
@@ -922,18 +993,19 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
   let hp = tgGap[ic];
   let po = tgOut[ic];
   let stp = tgSt[ic];
+  let lp = tgLeast[ic];
   var d = 0.0;
   if (p.x + 1 < n && po == tgOut[ic + 1]) {
-    d += (1.0 - max(stp, tgSt[ic + 1])) * 0.125 * ((tgSrc[sc + 1] - c) - (tgM3[ic + 1] - sp)) * min(hp, tgGap[ic + 1]);
+    d += insideFerro(min(lp, tgLeast[ic + 1])) * (1.0 - max(stp, tgSt[ic + 1])) * 0.125 * ((tgSrc[sc + 1] - c) - (tgM3[ic + 1] - sp)) * min(hp, tgGap[ic + 1]);
   }
   if (p.x > 0 && po == tgOut[ic - 1]) {
-    d += (1.0 - max(stp, tgSt[ic - 1])) * 0.125 * ((tgSrc[sc - 1] - c) - (tgM3[ic - 1] - sp)) * min(hp, tgGap[ic - 1]);
+    d += insideFerro(min(lp, tgLeast[ic - 1])) * (1.0 - max(stp, tgSt[ic - 1])) * 0.125 * ((tgSrc[sc - 1] - c) - (tgM3[ic - 1] - sp)) * min(hp, tgGap[ic - 1]);
   }
   if (p.y + 1 < n && po == tgOut[ic + 10]) {
-    d += (1.0 - max(stp, tgSt[ic + 10])) * 0.125 * ((tgSrc[sc + 12] - c) - (tgM3[ic + 10] - sp)) * min(hp, tgGap[ic + 10]);
+    d += insideFerro(min(lp, tgLeast[ic + 10])) * (1.0 - max(stp, tgSt[ic + 10])) * 0.125 * ((tgSrc[sc + 12] - c) - (tgM3[ic + 10] - sp)) * min(hp, tgGap[ic + 10]);
   }
   if (p.y > 0 && po == tgOut[ic - 10]) {
-    d += (1.0 - max(stp, tgSt[ic - 10])) * 0.125 * ((tgSrc[sc - 12] - c) - (tgM3[ic - 10] - sp)) * min(hp, tgGap[ic - 10]);
+    d += insideFerro(min(lp, tgLeast[ic - 10])) * (1.0 - max(stp, tgSt[ic - 10])) * 0.125 * ((tgSrc[sc - 12] - c) - (tgM3[ic - 10] - sp)) * min(hp, tgGap[ic - 10]);
   }
   let outVal = c + d / hp;
   textureStore(dst, p, select(vec4f(0.0), vec4f(outVal, 0.0, 0.0, 0.0), finite1(outVal)));

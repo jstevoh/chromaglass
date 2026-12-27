@@ -34,6 +34,7 @@ import { QualityGovernor, type StepMemo } from '../lib/governor';
 import { SOLVER_BUILD } from '../lib/appVersion';
 import { effectiveLadderTier, qualityLadder, type PlatformTier } from '../lib/platform';
 import { PINNED_RUNG } from '../sim/stepping';
+import { makeWallShare } from './wallShare';
 
 const STEP_MEMO_KEY = 'chromaglass-governor-steps';
 const MAX_MEMO_ENTRIES = 64;
@@ -188,10 +189,20 @@ export function makeGovernor(refs: GovernorRefs): GovernorFeed {
     it does not explain why the climb took over twenty seconds on the Mac
     where the model takes about ten; that is a reading for the Mac
     (docs/plan/needs/13-native-1h-2n-mbp.md).
+
+    One wall to another of a different size has a rule before "keep the
+    rung": the same rung is a share of fewer pixels there, and a plate that
+    had fallen to half of a 4K wall was drawn at a quarter of its pixels
+    when the projector changed to 1920x1080 (PLAN 13-native-1h-2o).
+    `wallShare.ts` says which rung keeps the pixels, and why. It is asked
+    before the early return, because two walls can differ in pixels and
+    share a ladder: 4K and 2560x1440 are both too large for the 1024² rung,
+    so their rungs are spelled alike and nothing here would have run.
   */
   let ladderKey = '';
   let ladderStaged = false;
   const leftOn = new Map<string, { grid: number; dpr: number }>();
+  const wallShare = makeWallShare();
   let currentGpu = '';
   let currentLook = livePresetRef?.current || 'classic';
   let launchedAt = -Infinity;
@@ -201,18 +212,23 @@ export function makeGovernor(refs: GovernorRefs): GovernorFeed {
     const ladderTier = effectiveLadderTier(tier);
     const ladder = qualityLadder(ladderTier, r.info.gpuClass, stageRef.current, gridCapRef.current);
     const key = ladder.rungs.map((x) => `${x.grid}@${x.dpr}`).join(' ');
-    if (!fresh && key === ladderKey && governorRef.current) return;
-    const staged = stageRef.current !== null;
+    const now = performance.now() * 0.001;
     const was = fresh ? null : governorRef.current?.rung;
-    if (fresh) leftOn.clear();
-    else if (was && ladderKey) leftOn.set(ladderKey, { grid: was.grid, dpr: was.dpr });
     const at = (rung: { grid: number; dpr: number } | null | undefined) =>
       rung ? ladder.rungs.findIndex((x) => x.grid === rung.grid && x.dpr === rung.dpr) : -1;
-    const back = at(was && staged !== ladderStaged ? leftOn.get(key) : null);
     const keep = at(was);
+    const fitted = PINNED_RUNG === null ? wallShare.open(stageRef.current, ladder.rungs, was, now) : -1;
+    if (was && key === ladderKey && (fitted < 0 || fitted === keep)) {
+      wallShare.settled(stageRef.current, was, now);
+      return;
+    }
+    const staged = stageRef.current !== null;
+    if (fresh) leftOn.clear();
+    else if (was && ladderKey) leftOn.set(ladderKey, { grid: was.grid, dpr: was.dpr });
+    const back = at(was && staged !== ladderStaged ? leftOn.get(key) : null);
     ladderKey = key;
     ladderStaged = staged;
-    const g = QualityGovernor.carry(fresh ? null : governorRef.current, ladder.rungs, PINNED_RUNG ?? (back >= 0 ? back : keep >= 0 ? keep : ladder.start), performance.now() * 0.001, PINNED_RUNG !== null);
+    const g = QualityGovernor.carry(fresh ? null : governorRef.current, ladder.rungs, PINNED_RUNG ?? (back >= 0 ? back : fitted >= 0 ? fitted : keep >= 0 ? keep : ladder.start), now, PINNED_RUNG !== null);
     governorRef.current = g;
     if (PINNED_RUNG === null && (fresh || !was)) {
       g.loadMemo(readStepMemo(currentGpu, currentLook));
@@ -223,6 +239,7 @@ export function makeGovernor(refs: GovernorRefs): GovernorFeed {
     }
     // Below whatever ran out of memory before.
     while (g.rung.grid > gridCapRef.current && g.failRung(performance.now() * 0.001)) { /* down a rung */ }
+    wallShare.settled(stageRef.current, g.rung, now);
   };
 
   const syncLook = () => {

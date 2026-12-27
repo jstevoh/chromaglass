@@ -241,7 +241,7 @@ final class DawnPlate: NSObject {
     private var carried: [UInt32] = []
     /// A second wall shown the same frames (PLAN 13-native-1h, `feedWall`), and that wall's
     /// own number for the frame each surface last carried. Both on `frames`.
-    private var feed: PlateFeed?
+    var feed: PlateFeed?
     private var fedCarried: [UInt32] = []
     /// Which link's refresh asks for a frame (13-native-1h-2h; the core's `PlateClock`). Only `frames` touches it.
     private var clock = PlateClock()
@@ -401,11 +401,13 @@ final class DawnPlate: NSObject {
     /// reports its size, and not again after it rebuilds its plate, while every new engine
     /// in the helper starts with none (src/engine/state.ts). `stageTold` is what the open
     /// engine has been told, the pixels or nil for none, and is forgotten at every open.
-    private var stage: (width: Int, height: Int)?
+    private(set) var stage: (width: Int, height: Int)?
     private var stageLine: [String: Any]?
     private var stageTold: (width: Int, height: Int)?
     /// The engine's canvas on the last frame drawn, as the helper said it with that frame. On `frames`.
     private var canvas: (width: Int, height: Int)?
+    /// The lowered rung the surfaces are made at (13-native-1h-2d, DawnPlateRung.swift). On `frames`.
+    var rung = PlateRung()
     /// `--film`'s player (13-native-6b-3), the helper's film counts from its last grab answer,
     /// and the page's own `film` lines held back while it plays (the page's desk has no film
     /// on, and its `kind: none` would close every frame this sends).
@@ -619,9 +621,10 @@ final class DawnPlate: NSObject {
     /// The frames a second asked for now (core `PlateClock.rate`).
     func askedRate() -> Double { frames.sync { clock.rate(own: wall.refreshRate, fed: feed?.rate(), at: CACurrentMediaTime()) } }
 
-    /// Whether the surfaces are already this size, and enough.
-    private func fits(_ px: (width: Int, height: Int)) -> Bool {
+    /// Whether the surfaces are already this size (or the rung's held under it), and enough.
+    private func fits(_ whole: (width: Int, height: Int)) -> Bool {
         guard let s = surfaces.first else { return false }
+        let px = atRung(whole)
         return IOSurfaceGetWidth(s) == px.width && IOSurfaceGetHeight(s) == px.height && surfaces.count >= pool
     }
 
@@ -703,13 +706,15 @@ final class DawnPlate: NSObject {
         let px = PlateStage.pixels(stage: stage, box: p.pixels(scale: pageDpr), inside: options.draft)
         guard again || !fits(px) else { if let line = stageOwed(px) { send(line) }; return }
         guard turn.mayAsk() else { return }
-        guard makeSurfaces(width: px.width, height: px.height) else { resizeFailed("no surfaces of \(px.width)×\(px.height)", sent: false); return }
+        let at = atRung(px)
+        guard makeSurfaces(width: at.width, height: at.height) else { resizeFailed("no surfaces of \(at.width)×\(at.height)", sent: false); return }
         turn.sent(surfaces)
         rescues.asked()
         frames.sync { resizing = true }
         if let line = stageOwed(px) { send(line) }
         var ask: [String: Any] = ["width": p.width, "height": p.height, "dpr": pageDpr, "surfaces": surfaces.map { IOSurfaceGetID($0) }]
-        if stage != nil { ask["pixels"] = [px.width, px.height] }
+        if stage != nil { ask["pixels"] = [at.width, at.height] }
+        if at != px { ask["rung"] = true }
         send(["resize": ask])
     }
 
@@ -731,6 +736,7 @@ final class DawnPlate: NSObject {
     /// The page's word for the stage (`fromPage`), or the wall's going (`feedWall`).
     private func staged(_ to: (width: Int, height: Int)?, by line: [String: Any]?) {
         stage = to
+        frames.sync { rung.stage(options.draft ? nil : to) }
         if let line { stageLine = line }
         fitToPlace()
     }
@@ -831,6 +837,7 @@ final class DawnPlate: NSObject {
             // stage the page said is kept, and this engine is told it at its `ready`.
             stageTold = nil
             frames.async { [weak self] in self?.asking = false }
+            frames.async { [weak self] in self?.rung.opened() }
             // Under the page the open waits for the canvas's box, which the page posts next.
             if options.under {
                 pageDpr = (m["dpr"] as? Double).map { $0.isFinite && $0 > 0 ? $0 : 2 } ?? 2
@@ -945,6 +952,7 @@ final class DawnPlate: NSObject {
         let px = heldOpen != nil ? p.pixels(scale: pageDpr) : PlateStage.pixels(stage: stage, box: p.pixels(scale: pageDpr), inside: options.draft)
         if var m = heldOpen {
             heldOpen = nil
+            frames.sync { rung.opened() }
             if !fits(px), !makeSurfaces(width: px.width, height: px.height) {
                 // The page has given its engine away and no open will go to the helper: given
                 // up as a failed open is (13-native-6b-29h), once this line of the page's is done.
@@ -1171,7 +1179,8 @@ final class DawnPlate: NSObject {
         if let e = m["encodeMs"] as? Double { keep(&encodes, e) }
         if let g = m["gpuGapMs"] as? Double { keep(&gpuGaps, g) }
         asked[i] = nil
-        // Not drawn at all (no engine, or its device lost): the surface may hold an older
+        tookRung(m)
+        // Not drawn at all (no engine, its device lost, a canvas past the surface): the surface may hold an older
         // frame than the wall's, so it is not put up; the wall keeps the one it has.
         if m["kept"] as? Bool == true {
             // A stepped film asks its next frame now all the same (stepAsk reads no count).
@@ -1492,7 +1501,7 @@ final class DawnPlate: NSObject {
             // beside `surfacePixels` it says whether the plate is drawn at the wall's size.
             "stage": stage.map { [$0.width, $0.height] as Any } ?? NSNull(),
             // The engine's canvas on the last frame drawn: a share of the stage when its governor
-            // has stepped the plate down, drawn up over the surface by the helper.
+            // has stepped the plate down; the surfaces follow once it holds (PlateRung).
             "canvas": drewAt.map { [$0.width, $0.height] as Any } ?? NSNull(),
             // The Preview's plate (6c-2): which plate these numbers are, and whether it is up.
             "draft": options.draft, "showing": under?.showing ?? false,

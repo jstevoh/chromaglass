@@ -47,6 +47,8 @@ import { WebSocket } from 'ws';
 import { launchChromium, port } from './chromium.mjs';
 import { readFileSync } from 'node:fs';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
+import { DEFAULT_LIQUID_TYPES } from '../src/bottles.ts';
+import { PALETTE } from '../src/constants.ts';
 import { VORTEX_ON_HOLD } from '../src/lib/vortexHold.ts';
 
 const PORT = port(4197, 'DRAW_PORT');
@@ -445,6 +447,110 @@ for (const [vw, vh, label] of [[1180, 820, 'iPad'], [820, 1180, 'iPad upright']]
     got = await during(() => d.tapAt(...wallPoint(w, 0.5, 0.5)));
     check('iPad: back to one plate, back to plate 1', got.find(m => m.type === 'drop')?.layer === 0);
   }
+  await d.ctx.close();
+}
+
+// ── The 13-inch iPad ────────────────────────────────────────────────
+/*
+  The owner runs a show from this one, and a control that has to be scrolled to
+  is one that is not there in the dark. So the whole bench is counted, not
+  sampled: every tool, bottle and dye must lie inside its own column AND be the
+  thing a finger at its middle would touch (elementFromPoint), because a tile
+  under the bottom bar still has a perfectly good box. The third and fourth
+  sizes are the same iPad with Safari's status, address and tab bars taken off
+  the height, which is how the web page is really used; the full sizes are the
+  page on the home screen.
+*/
+for (const [vw, vh, label] of [[1366, 1024, 'big iPad'], [1024, 1366, 'big iPad upright'], [1366, 915, 'big iPad in Safari'], [1024, 1257, 'big iPad upright in Safari']]) {
+  const d = await device(vw, vh);
+  const { page } = d;
+  await page.goto(`${BASE}/?remote=1&key=${KEY}`, { waitUntil: 'networkidle' });
+  check(`${label}: opens on Draw, linked`, await linked(page));
+  const w = await wallChecks(d, label);
+  for (const [what, sel, want] of [['tools', '[data-testid="draw-tools"] [data-testid^="draw-tool-"]', PHONE_TOOLS.length], ['bottles', '[data-testid^="draw-bottle-"]', DEFAULT_LIQUID_TYPES.length], ['dyes', '[data-testid="draw-dye"]', PALETTE.length]]) {
+    const seen = await page.$$eval(sel, els => els.map(e => {
+      const r = e.getBoundingClientRect();
+      const at = (x, y) => { const t = document.elementFromPoint(x, y); return !!t && (t === e || e.contains(t)); };
+      // A name is cut when something clips it (an ellipsis) or when its letters leave the button: asked of the
+      // text itself, so it does not depend on which class the page happens to cut names with.
+      const clipped = [...e.querySelectorAll('*')].some(c => c.clientWidth > 0 && c.scrollWidth > c.clientWidth);
+      const text = document.createRange();
+      text.selectNodeContents(e);
+      const outside = !!e.textContent.trim() && [...text.getClientRects()].some(t => t.left < r.left - 0.5 || t.right > r.right + 0.5 || t.top < r.top - 0.5 || t.bottom > r.bottom + 0.5);
+      return {
+        w: r.width, h: r.height,
+        reach: at(r.x + r.width / 2, r.y + 3) && at(r.x + r.width / 2, r.y + r.height / 2) && at(r.x + r.width / 2, r.y + r.height - 3),
+        cut: clipped || outside,
+      };
+    }));
+    const least = Math.min(...seen.map(b => Math.min(b.w, b.h)));
+    check(`${label}: all ${want} ${what} in reach with no scrolling, none under 44, no name cut`,
+      seen.length === want && seen.every(b => b.reach && !b.cut) && least >= 43.5,
+      `${seen.filter(b => b.reach).length}/${seen.length} in reach, ${seen.filter(b => b.cut).length} cut, least side ${least.toFixed(1)}`);
+  }
+  // The wall is what the page is for: it keeps most of the screen's width, whatever is put round it.
+  check(`${label}: the wall is at least 72% of the screen's width`, w.width >= 0.72 * vw, `${w.width.toFixed(0)} of ${vw}`);
+  await shoot(page, `draw-${label.replaceAll(' ', '-').toLowerCase()}`);
+  const mid = (await during(() => d.tapAt(...wallPoint(w, 0.5, 0.5)))).find(m => m.type === 'drop');
+  check(`${label}: the wall's middle is 0.5, 0.5`, mid && near(mid.x, 0.5) && near(mid.y, 0.5), JSON.stringify(mid));
+  const last = DEFAULT_LIQUID_TYPES[DEFAULT_LIQUID_TYPES.length - 1].id;
+  const box = (await boxes(page, `[data-testid="draw-bottle-${last}"]`))[0];
+  // A plain tap at the box's middle: Playwright's own tap would scroll to it first and hide the fault.
+  const got = box ? await during(() => d.tapAt(box.x + box.w / 2, box.y + box.h / 2)) : [];
+  check(`${label}: the last bottle, tapped where it lies, pours on the laptop`, got.some(m => m.type === 'liquid' && m.id === last));
+  await d.ctx.close();
+}
+
+// ── Controls on an iPad: the pinned column ───────────────────────────
+/*
+  The left column of Controls is pinned while the right one scrolls. It is
+  taller than the screen, so pinned alone it kept its lower half behind the
+  transport bar for the whole length of the page: the bottles and the dyes on
+  every iPad, the tools too on an 11-inch one. A finger is dragged up the
+  column itself, the way a person would look for more, with the page left
+  where it is.
+*/
+for (const [vw, vh, label] of [[1366, 1024, 'big iPad'], [1024, 1257, 'big iPad upright in Safari'], [1180, 820, 'iPad'], [820, 1180, 'iPad upright']]) {
+  const d = await device(vw, vh);
+  const { page } = d;
+  await page.goto(`${BASE}/?remote=1&key=${KEY}`, { waitUntil: 'networkidle' });
+  await linked(page);
+  await d.tap('draw-controls');
+  await page.getByTestId('remote-pad-column').waitFor();
+  const read = () => page.evaluate(() => {
+    const col = document.querySelector('[data-testid="remote-pad-column"]');
+    const buttons = [...col.querySelectorAll('button')].filter(b => b.getBoundingClientRect().width > 0);
+    return {
+      bottom: col.getBoundingClientRect().bottom,
+      bar: document.querySelector('[data-testid="remote-transport"]').getBoundingClientRect().top,
+      y: window.scrollY,
+      total: buttons.length,
+      tools: buttons.filter(b => /^remote-tool-/.test(b.dataset.testid ?? '') && b.getBoundingClientRect().bottom <= col.getBoundingClientRect().bottom).length,
+      seen: buttons.flatMap((b, i) => {
+        const r = b.getBoundingClientRect();
+        const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return t && (t === b || b.contains(t)) ? [i] : [];
+      }),
+    };
+  });
+  const before = await read();
+  const seen = new Set(before.seen);
+  let now = before;
+  // A finger's drag from low in the column, over whatever is there: a pad that filled the column would take it as paint.
+  for (let i = 0; i < 6; i += 1) {
+    const y = now.bottom - 40;
+    await d.touch('touchStart', [[100, y]]);
+    for (let up = 20; up <= 260; up += 20) { await d.touch('touchMove', [[100, y - up]]); await page.waitForTimeout(16); }
+    await d.touch('touchEnd', []);
+    await page.waitForTimeout(350);
+    now = await read();
+    now.seen.forEach(b => seen.add(b));
+  }
+  check(`${label}, Controls: the pinned column ends above the transport bar`, before.bottom <= before.bar, `${before.bottom.toFixed(0)} against ${before.bar.toFixed(0)}`);
+  check(`${label}, Controls: some of the tools are in sight under the pad before anything is scrolled`, before.tools > 0, `${before.tools} tools`);
+  check(`${label}, Controls: a finger up the column brings every one of its buttons in reach, and the page stays put`,
+    before.total > 40 && seen.size === before.total && now.y === before.y, `${before.seen.length} then ${seen.size} of ${before.total}, page at ${now.y}`);
+  await shoot(page, `controls-${label.replaceAll(' ', '-').toLowerCase()}`);
   await d.ctx.close();
 }
 

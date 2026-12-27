@@ -20,13 +20,24 @@
 // obvious fix, but it only catches the shapes it knows; an argument that is
 // never written cannot be printed in any shape.
 //
+// And whether a request failed is read from the status the server answered with,
+// not from curl's exit code. `-f` is meant to make an answer of 400 or over end
+// with exit 22, and on Linux it does. On the owner's Mac on 2026-12-26 the
+// curl macOS carries ended a 404 with exit 0, so `npm run ghapi` had three red
+// lines ("did not reject") and an expired log would have been read as its text.
+// So curl is asked for the status itself (`-w`, on its standard error, beside
+// what it says there), and 400 or over is a failure whatever the exit code.
+//
 // `node scripts/ghapi.mjs --selftest` (`npm run ghapi`) checks it against a
 // server of its own that answers 502, and checks that the old way leaks on
 // the same server, so the check can see a leak at all.
 
-import { spawn, execFileSync, execFile } from 'node:child_process';
+import { spawn, spawnSync, execFile } from 'node:child_process';
 import { inspect, promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 const tokens = () => [process.env.GH_TOKEN, process.env.GITHUB_TOKEN].filter((t) => t && t.length >= 8);
 
@@ -44,10 +55,28 @@ export function redact(text) {
     .replace(/\bbearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, 'Bearer [redacted]');
 }
 
+// The line curl adds to its standard error with the last answer's status.
+const STATUS = 'ghapi-status: ';
+
+/**
+ * What a finished curl means: null when it brought the page back, else the code
+ * and the words the error is built from. The status line is taken out of what
+ * curl said, and an answer of 400 or over that curl let through is put in
+ * curl's own words, which is what flakes.mjs reads an expired log by.
+ */
+function verdict(code, stderr) {
+  const said = String(stderr);
+  const status = Number(said.match(new RegExp(`^${STATUS}(\\d+)$`, 'm'))?.[1] ?? 0);
+  const words = said.replace(new RegExp(`\\n?^${STATUS}.*$\\n?`, 'm'), '');
+  if (code !== 0) return { code, stderr: words };
+  if (status >= 400) return { code: 22, stderr: `${words}curl: (22) The requested URL returned error: ${status}` };
+  return null;
+}
+
 /** curl's arguments and its standard input for one GET: the token only in the input. */
 export function curlCall(url) {
   const token = process.env.GH_TOKEN;
-  const args = ['-fsSL', '--retry', '3', '-H', 'Accept: application/vnd.github+json'];
+  const args = ['-fsSL', '--retry', '3', '-w', `%{stderr}\n${STATUS}%{http_code}\n`, '-H', 'Accept: application/vnd.github+json'];
   // `-K -` reads options from stdin. Without a token there is no stdin to
   // read, and curl is asked nothing it would wait on.
   if (token) args.push('-K', '-');
@@ -66,10 +95,10 @@ const failure = (url, code, stderr, clean = redact) => {
 };
 
 /** GET `url` through curl; resolves with the body, rejects with a redacted error. */
-export function ghCurl(url, { maxBuffer = 1 << 28, clean = redact } = {}) {
+export function ghCurl(url, { maxBuffer = 1 << 28, clean = redact, curl = 'curl' } = {}) {
   const { args, input } = curlCall(url);
   return new Promise((resolve, reject) => {
-    const child = spawn('curl', args, { stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(curl, args, { stdio: ['pipe', 'pipe', 'pipe'] });
     const out = [];
     let size = 0, err = '';
     child.stdout.on('data', (b) => {
@@ -80,8 +109,9 @@ export function ghCurl(url, { maxBuffer = 1 << 28, clean = redact } = {}) {
     child.stderr.on('data', (b) => { err += b; });
     child.on('error', (e) => reject(failure(url, e.code ?? 'spawn', e.message, clean)));
     child.on('close', (code) => {
+      const bad = verdict(code, err);
       if (size > maxBuffer) reject(failure(url, 'maxBuffer', `more than ${maxBuffer} bytes`, clean));
-      else if (code !== 0) reject(failure(url, code, err, clean));
+      else if (bad) reject(failure(url, bad.code, bad.stderr, clean));
       else resolve(Buffer.concat(out).toString());
     });
     child.stdin.end(input);
@@ -89,15 +119,16 @@ export function ghCurl(url, { maxBuffer = 1 << 28, clean = redact } = {}) {
 }
 
 /** The same, synchronously, for a script with no awaits (`macqueue.mjs`). */
-export function ghCurlSync(url, { maxBuffer = 1 << 28, clean = redact } = {}) {
+export function ghCurlSync(url, { maxBuffer = 1 << 28, clean = redact, curl = 'curl' } = {}) {
   const { args, input } = curlCall(url);
-  try {
-    return execFileSync('curl', args, { input, maxBuffer, stdio: ['pipe', 'pipe', 'pipe'] }).toString();
-  } catch (e) {
-    // execFileSync's error carries the arguments (`cmd`, `spawnargs`) and the
-    // raw output; none of it leaves, only the code and the stderr, redacted.
-    throw failure(url, e.status ?? e.code, e.stderr ?? e.message, clean);
-  }
+  // spawnSync and not execFileSync, which gives back the output alone: the
+  // status is on the standard error of a call that "worked".
+  const r = spawnSync(curl, args, { input, maxBuffer, stdio: ['pipe', 'pipe', 'pipe'] });
+  // Its error carries the arguments (`spawnargs`); only its code and words leave.
+  if (r.error) throw failure(url, r.error.code ?? 'spawn', r.error.message, clean);
+  const bad = verdict(r.status ?? r.signal, r.stderr);
+  if (bad) throw failure(url, bad.code, bad.stderr, clean);
+  return r.stdout.toString();
 }
 
 async function selftest() {
@@ -127,6 +158,7 @@ async function selftest() {
   });
   const base = `http://127.0.0.1:${port}`;
   const seen = async () => (await promisify(execFile)('curl', ['-fsS', `${base}/seen`])).stdout;
+  const dir = mkdtempSync(path.join(tmpdir(), 'ghapi-'));
   let failed = 0;
   const check = (name, ok, detail) => {
     console.log(`${ok ? ' ok  ' : ' FAIL'} ${name} — ${String(detail).replace(/\s+/g, ' ')}`);
@@ -161,6 +193,25 @@ async function selftest() {
     e = await caught(() => ghCurl(`${base}/gone`));
     check('a 404 still reads as one to flakes.mjs', e != null && /error: (404|410)\b/.test(e.stderr),
       e ? `stderr ${e.stderr.trim()}` : 'did not reject');
+
+    check('and the line this adds to curl\'s words is not in the error', e != null && !e.stderr.includes(STATUS.trim()),
+      e ? JSON.stringify(e.stderr) : 'did not reject');
+
+    // The owner's Mac's curl, on any machine: the real one, but an answer of
+    // 400 or over ends with exit 0 and no word about it. The control is that it
+    // really does, or the two lines after it would prove nothing.
+    const quiet = path.join(dir, 'curl');
+    writeFileSync(quiet, `#!/usr/bin/env bash\nerr=$(mktemp)\ncurl "$@" 2> "$err"; code=$?\ngrep -v '^curl: (22)' "$err" >&2; rm -f "$err"\n[ "$code" = 22 ] && exit 0\nexit "$code"\n`);
+    chmodSync(quiet, 0o755);
+    const mute = spawnSync(quiet, ['-fsS', `${base}/gone`]);
+    check('control: a curl that ends a 404 with exit 0, as the one on macOS did', mute.status === 0 && !/404/.test(String(mute.stderr)),
+      `exit ${mute.status}, stderr ${JSON.stringify(String(mute.stderr))}`);
+    const qa = await caught(() => ghCurl(`${base}/gone`, { curl: quiet }));
+    const qs = await caught(() => ghCurlSync(`${base}/gone`, { curl: quiet }));
+    check('its 404 is still an error that reads as one, both ways', [qa, qs].every((x) => x != null && fresh(x) && /error: 404\b/.test(x.stderr) && !leaks(printed(x))),
+      `async ${qa ? qa.stderr.trim() : 'did not reject'}, sync ${qs ? qs.stderr.trim() : 'did not throw'}`);
+    const good = [await ghCurl(`${base}/ok`, { curl: quiet }), ghCurlSync(`${base}/ok`, { curl: quiet })];
+    check('and its good answer still comes back whole', good.every((b) => JSON.parse(b).ok === true), good.join(' '));
 
     // A token in the URL, which goes into the message: only the redaction in
     // `failure` takes it out, and the same calls with it bypassed must leak,
@@ -197,6 +248,7 @@ async function selftest() {
     check('redact leaves an ordinary line alone', redact(plain) === plain, redact(plain));
   } finally {
     server.kill();
+    rmSync(dir, { recursive: true, force: true });
   }
   console.log(failed ? `\n${failed} FAIL` : '\nall ok');
   process.exit(failed ? 1 : 0);

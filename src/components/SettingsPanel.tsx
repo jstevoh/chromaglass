@@ -371,6 +371,15 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ setting
       title={scope === 'stage' ? 'Stage' : 'Settings'}
       onClose={onClose}
       docked={!phone}
+      /*
+        Not from just under the header: the desk's plate bar, between the
+        header and the plate, holds Record and Blackout at its right end, and
+        a drawer lying over them left a show with no Blackout on screen while
+        a dial was being turned (14ae-4b; `npm run soundwords` could not click
+        Record options with Settings open). usePreviewFrame says where the
+        plate's top is; with no desk the drawer stays under the header.
+      */
+      dockTop="var(--plate-hole-top, 56px)"
       width={phone ? (scope === 'stage' ? 720 : 1000) : (scope === 'stage' ? 560 : 632)}
       height={phone ? (scope === 'stage' ? 520 : 860) : 900}
       testId={scope === 'stage' ? 'stage-sheet' : 'settings-panel'}

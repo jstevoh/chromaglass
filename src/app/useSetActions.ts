@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef, type RefObject, type Dispatch, type SetStateAction } from 'react';
-import { type SetItemKind, setItemId, readSetListFile, withSavedSet, loadSavedSets, SETLIST_FILE_EXT, writeSetListFile, starterSet, moveItem, type SetList } from '../lib/setList';
+import { type SetItemKind, setItemId, readSetListFile, withSavedSet, loadSavedSets, SETLIST_FILE_EXT, writeSetListFile, starterSet, moveItem, type SetList, type SetListShow } from '../lib/setList';
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import type { SetAction, SetItemAction } from '../components/desk/deskProps';
 import { downloadText, parseSequenceFile, type UserPreset } from '../lib/userPresets';
@@ -8,6 +8,7 @@ import { APP_VERSION } from '../lib/appVersion';
 import { PRESETS } from '../presets';
 import type { ShowSequence } from '../lib/sequencer';
 import type { SongRef } from '../lib/songRef';
+import { fileText } from '../lib/strangerFile.ts';
 import type { useUserPresets } from '../hooks/useUserPresets';
 import type { useShowSequencer } from '../hooks/useShowSequencer';
 import { setEditDoor } from './editNow';
@@ -63,8 +64,8 @@ export function useSetActions({
   }, [changeSet]);
   /** A file into the set: a whole set list replaces it; a saved look or a sequence is one more item. */
   const importToSet = useCallback(async (file: File): Promise<{ summary: string; warnings: string[] }> => {
-    const known = (k: string) => k in DEFAULT_SETTINGS;
-    const read = readSetListFile(await file.text(), known);
+    const known = (k: string) => Object.hasOwn(DEFAULT_SETTINGS, k);
+    const read = readSetListFile(await fileText(file), known);
     for (const p of read.presets) userPresets.upsert(p);
     for (const q of read.sequences) sequencer.upsertSequence(q);
     const whole = read.list.items.length > 1 || /setlist/i.test(file.name);
@@ -121,7 +122,7 @@ export function useSetActions({
   };
 
   const importSequenceFile = async (file: File) => {
-    const parsed = parseSequenceFile(await file.text());
+    const parsed = parseSequenceFile(await fileText(file));
     for (const p of parsed.presets ?? []) userPresets.upsert(p);
     sequencer.upsertSequence(parsed.sequence);
     sequencer.setSelectedId(parsed.sequence.id);
@@ -153,6 +154,10 @@ export function useSetActions({
       setLive: (id) => setLiveItemId(id),
       capture: () => captureSetItemRides(live.current.rideKeys, settingsRef.current),
       room: (show) => updateSettings(show),
+      readRoom: () => ({
+        base: settingsRef.current,
+        show: { logoRevealKeep: settingsRef.current.logoRevealKeep } satisfies Required<SetListShow>,
+      }),
     });
     return () => setEditDoor(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps

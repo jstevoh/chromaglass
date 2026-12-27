@@ -173,7 +173,7 @@ export const PER_LAYER: ReadonlySet<string> = new Set([
   // The liquid under this plate's cover and the cover's weight (PLAN 38r-5).
   'liquidMl', 'coverWeight',
   // The liquids' own physics (docs/physics-plan.md): each plate's solver.
-  'vorticityConfinement', 'oilTension', 'oilBodies', 'filmHold', 'pourSweep', 'meniscus', 'oilWeight', 'oilThickness', 'surfactantFlow', 'soapBreakdown', 'alcoholBurst', 'solutalBuoyancy', 'plateUpright', 'tiltDirection', 'doubleDiffusion', 'ferroLabyrinth', 'mazeDetail', 'phaseDisplace', 'bzReaction', 'liesegang',
+  'vorticityConfinement', 'oilTension', 'oilBodies', 'filmHold', 'pourSweep', 'meniscus', 'filmStick', 'filmPop', 'foamCoarsen', 'oilWeight', 'oilThickness', 'surfactantFlow', 'soapBreakdown', 'alcoholBurst', 'solutalBuoyancy', 'plateUpright', 'tiltDirection', 'doubleDiffusion', 'ferroLabyrinth', 'mazeDetail', 'phaseDisplace', 'bzReaction', 'liesegang',
   // The clear film (PLAN §20b): the front plate's solver lays it; a back
   // plate is handed 0 until the display can draw one there (20b-5).
   'clearFilm',
@@ -409,9 +409,9 @@ export function cordReading(ctx: PatchContext, m: SceneMapping, now: number = pe
   return cordScratch.value * cordScratch.impact;
 }
 
-/** A cord the fold rides: aimed at a setting, not at an area (`AreaTarget`s are not settings). */
+/** A cord the fold rides: aimed at a setting, not at an area (`AreaTarget`s are not settings) or the motor's music cord (`role: 'spin'`, read by `frame/house.ts`). */
 const onSetting = (m: SceneMapping): m is SceneMapping & { setting: keyof VisualizerSettings } =>
-  m.area === undefined && !!SETTING_TRAVEL[m.setting as keyof VisualizerSettings];
+  m.area === undefined && !!SETTING_TRAVEL[m.setting as keyof VisualizerSettings] && m.role !== 'spin';
 
 interface BayCordState {
   source: PatchSource;

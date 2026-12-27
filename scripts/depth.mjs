@@ -180,7 +180,7 @@ try {
     26.6 to 28.6 s from the step starting to this read where the passes took
     21.8 to 24.8. `depth` is the first thing its shard runs, on a cold
     machine. The solver applies a new shape on its next step
-    (`gapReshape`, or `gapRest` on a solver the ladder has just rebuilt,
+    (`gapReshape`, or `layGapRest` on a solver the ladder has just rebuilt,
     src/gpu/fluid.ts), so the only way to read the old shape six seconds
     later is for the lead plate not to have taken that step on the solver
     being read: a stall, or a rung change that cleared the gap just before
@@ -285,7 +285,7 @@ try {
     On the solver the wait counted, and no other. A solver attached between
     the wait and this read has not stepped yet, and one that has not stepped
     reads exactly 0.0300 everywhere: both clears (its constructor's, and
-    `attachGpu`'s) lay the gap with `gapRest` before `writeSim` has ever
+    `attachGpu`'s) lay the gap with `layGapRest` before `writeSim` has ever
     put a curve in the uniform, so the curve they lay is zero. That is the
     failure's own signature, so a read that lands on one is retried on the
     new solver rather than measured.

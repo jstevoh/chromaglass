@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import path from 'path';
 import { defineConfig, loadEnv, type Plugin, type Rollup } from 'vite';
 import { APP_WORDS } from './src/lib/showPath';
-import { assistantSettingsText } from './scripts/assistantSettingsTable.mjs';
+import { assistantSettingsText, deviceDialsText } from './scripts/assistantSettingsTable.mjs';
 
 /**
  * The app's chunks, asked for by the page itself rather than by the entry.
@@ -67,7 +67,7 @@ function preloadApp(signIn: boolean): Plugin {
         const atLanding = signIn
           ? `const p=location.pathname;let w=(p==='/'||p===''||p===${JSON.stringify(base)}||p===${JSON.stringify(base.replace(/\/$/, ''))})&&!${JSON.stringify(APP_WORDS)}.some(k=>q.has(k))&&!(q.get('mode')==='signIn'&&q.get('oobCode'));try{if(sessionStorage.getItem('chromaglass-redirect-pending')==='1')w=false}catch{}`
           : 'const w=false;';
-        const script = `<script>(()=>{const q=new URLSearchParams(location.search);if(q.has('remote')||q.has('cast')||q.has('guest'))return;const add=h=>{const l=document.createElement('link');l.rel='modulepreload';l.crossOrigin='';l.href=h;document.head.appendChild(l)};let done=false;const app=()=>{if(done)return;done=true;for(const h of ${list})add(h)};${atLanding}if(!w)return app();for(const h of ${JSON.stringify([...own].map((f) => `${base}${f}`))})add(h);window.__cgPreloadApp=app})()</script>`;
+        const script = `<script>(()=>{const q=new URLSearchParams(location.search);if(q.has('remote')||q.has('cast')||q.has('guest')||q.has('signInFor'))return;const add=h=>{const l=document.createElement('link');l.rel='modulepreload';l.crossOrigin='';l.href=h;document.head.appendChild(l)};let done=false;const app=()=>{if(done)return;done=true;for(const h of ${list})add(h)};${atLanding}if(!w)return app();for(const h of ${JSON.stringify([...own].map((f) => `${base}${f}`))})add(h);window.__cgPreloadApp=app})()</script>`;
         // Before the stylesheet: a script after one waits for it to arrive,
         // and the first try, at the end of the head, asked for the chunks
         // only once the CSS was in (0.62 s, after the entry's 0.54 s).
@@ -228,10 +228,12 @@ function assistantSettings(): Plugin {
         logLevel: 'silent',
       });
       const mod = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
-      const outPath = path.resolve(root, 'mcp', 'assistant-settings.json');
-      const next = assistantSettingsText(mod);
-      if (!existsSync(outPath) || readFileSync(outPath, 'utf8') !== next) {
-        writeFileSync(outPath, next);
+      const roomKeys = JSON.parse(readFileSync(path.resolve(root, 'server', 'assistant-room-keys.json'), 'utf8'));
+      for (const [outPath, next] of [
+        [path.resolve(root, 'mcp', 'assistant-settings.json'), assistantSettingsText(mod)],
+        [path.resolve(root, 'server', 'device-dials.json'), deviceDialsText(mod, roomKeys)],
+      ]) {
+        if (!existsSync(outPath) || readFileSync(outPath, 'utf8') !== next) writeFileSync(outPath, next);
       }
     },
   };

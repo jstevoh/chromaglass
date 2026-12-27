@@ -161,6 +161,7 @@ export const GLIDES: [keyof VisualizerSettings, number][] = [
   ['soapFilmAngle', 1],
   ['soapFilmTilt', 1],
   ['soapFilmLamp', 1],
+  ['soapFilmElastic', 1],
   ['soapFilmThin', 10],
   ['glow', 0.05],
   ['glowShear', 1],
@@ -178,6 +179,9 @@ export const GLIDES: [keyof VisualizerSettings, number][] = [
   ['waxGlow', 0.05],
   ['backDepth', 0.05],
   ['meniscus', 0.05],
+  ['filmStick', 0.05],
+  ['filmPop', 0.05],
+  ['foamCoarsen', 0.05],
   ['satellites', 0.05],
   ['rheinberg', 0.05],
   ['rheinbergInner', 5],
@@ -296,18 +300,18 @@ export function builtInSequences(): ShowSequence[] {
       stages: [
         s('Opening — one dye', 60, {
           presetId: 'classic', paletteSize: 1, paletteLead: 0, transition: 4,
-          settings: { dyeBudget: 0.35, turbulenceScale: 0.15, audioImpact: 0.3, bubbles: 0.15, plateRock: 0.2, beatSqueeze: 0.2 },
+          settings: { dyeBudget: 0.35, turbulenceScale: 0.15, audioImpact: 0.3, bubbles: 0.05, plateRock: 0.2, beatSqueeze: 0.2 },
         }),
         // Classic carries six dyes (PLAN 18l): one, then three, then five of
         // them, so the blue arrives with the full set and the wheel turns
         // through all six.
         s('Second dye in', 60, {
           paletteSize: 3, paletteLead: 0, transition: 20,
-          settings: { dyeBudget: 0.6, turbulenceScale: 0.3, audioImpact: 0.45, bubbles: 0.35, plateRock: 0.35, beatSqueeze: 0.4 },
+          settings: { dyeBudget: 0.6, turbulenceScale: 0.3, audioImpact: 0.45, bubbles: 0.15, plateRock: 0.35, beatSqueeze: 0.4 },
         }),
         s('Full set', 90, {
           paletteSize: 5, paletteLead: 0, transition: 25,
-          settings: { dyeBudget: 0.85, turbulenceScale: 0.5, audioImpact: 0.6, bubbles: 0.5, plateRock: 0.45, beatSqueeze: 0.55 },
+          settings: { dyeBudget: 0.85, turbulenceScale: 0.5, audioImpact: 0.6, bubbles: 0.2, plateRock: 0.45, beatSqueeze: 0.55 },
         }),
         s('Turn the wheel', 90, {
           paletteSize: 5, paletteLead: 1, transition: 30,
@@ -315,7 +319,7 @@ export function builtInSequences(): ShowSequence[] {
         }),
         s('Settle', 60, {
           paletteSize: 3, paletteLead: 3, transition: 30,
-          settings: { dyeBudget: 0.55, turbulenceScale: 0.25, audioImpact: 0.4, bubbles: 0.25, plateRock: 0.25, beatSqueeze: 0.3 },
+          settings: { dyeBudget: 0.55, turbulenceScale: 0.25, audioImpact: 0.4, bubbles: 0.1, plateRock: 0.25, beatSqueeze: 0.3 },
         }),
       ],
     },
@@ -328,15 +332,15 @@ export function builtInSequences(): ShowSequence[] {
       stages: [
         s('Verse', 30, {
           advance: 'section', transition: 6, paletteSize: 2, paletteLead: 0,
-          settings: { dyeBudget: 0.6, turbulenceScale: 0.3, audioImpact: 0.45, plateRock: 0.3, beatSqueeze: 0.35, bubbles: 0.3 },
+          settings: { dyeBudget: 0.6, turbulenceScale: 0.3, audioImpact: 0.45, plateRock: 0.3, beatSqueeze: 0.35, bubbles: 0.1 },
         }),
         s('Chorus', 30, {
           advance: 'section', transition: 3, paletteSize: 3, paletteLead: 0,
-          settings: { dyeBudget: 0.95, turbulenceScale: 0.65, audioImpact: 0.8, plateRock: 0.6, beatSqueeze: 0.8, bubbles: 0.6 },
+          settings: { dyeBudget: 0.95, turbulenceScale: 0.65, audioImpact: 0.8, plateRock: 0.6, beatSqueeze: 0.8, bubbles: 0.2 },
         }),
         s('Verse again', 30, {
           advance: 'section', transition: 6, paletteSize: 2, paletteLead: 1,
-          settings: { dyeBudget: 0.6, turbulenceScale: 0.3, audioImpact: 0.45, plateRock: 0.3, beatSqueeze: 0.35, bubbles: 0.3 },
+          settings: { dyeBudget: 0.6, turbulenceScale: 0.3, audioImpact: 0.45, plateRock: 0.3, beatSqueeze: 0.35, bubbles: 0.1 },
         }),
         s('Bridge — close up', 30, {
           advance: 'section', transition: 4, macro: true, paletteSize: 3, paletteLead: 1,
@@ -344,7 +348,7 @@ export function builtInSequences(): ShowSequence[] {
         }),
         s('Last chorus', 30, {
           advance: 'section', transition: 3, macro: false, paletteSize: 3, paletteLead: 2,
-          settings: { dyeBudget: 1.0, turbulenceScale: 0.7, audioImpact: 0.85, plateRock: 0.65, beatSqueeze: 0.85, bubbles: 0.65 },
+          settings: { dyeBudget: 1.0, turbulenceScale: 0.7, audioImpact: 0.85, plateRock: 0.65, beatSqueeze: 0.85, bubbles: 0.25 },
         }),
       ],
     },
@@ -355,10 +359,10 @@ export function builtInSequences(): ShowSequence[] {
       loop: false,
       builtIn: true,
       stages: [
-        s('The wash', 40, { presetId: 'poster-1969', transition: 8, paletteSize: 3, paletteLead: 0, settings: { dyeBudget: 0.7, beads: 0.5, fingering: 0.3, beatSqueeze: 0.3, turbulenceScale: 0.2, dishSpread: 0.9 } }),
-        s('The dish comes in', 45, { advance: 'section', transition: 6, paletteSize: 4, paletteLead: 3, settings: { dyeBudget: 1.1, beads: 0.7, fingering: 0.7, beatSqueeze: 0.7, cells: 0.2, turbulenceScale: 0.3 } }),
-        s('Sunburst', 60, { advance: 'section', transition: 3, paletteSize: 6, paletteLead: 3, settings: { dyeBudget: 1.3, beads: 0.8, fingering: 1.0, beatSqueeze: 1.0, cells: 0.3, audioImpact: 0.85, lampHotspot: 0.8 } }),
-        s('Burn out', 45, { transition: 15, paletteSize: 3, paletteLead: 1, settings: { dyeBudget: 0.6, beads: 0.5, fingering: 0.4, beatSqueeze: 0.4, cells: 0.1, audioImpact: 0.5, turbulenceScale: 0.15 } }),
+        s('The wash', 40, { presetId: 'poster-1969', transition: 8, paletteSize: 3, paletteLead: 0, settings: { dyeBudget: 0.7, beads: 0.22, fingering: 0.3, beatSqueeze: 0.3, turbulenceScale: 0.2, dishSpread: 0.9 } }),
+        s('The dish comes in', 45, { advance: 'section', transition: 6, paletteSize: 4, paletteLead: 3, settings: { dyeBudget: 1.1, beads: 0.32, fingering: 0.7, beatSqueeze: 0.7, cells: 0.2, turbulenceScale: 0.3 } }),
+        s('Sunburst', 60, { advance: 'section', transition: 3, paletteSize: 6, paletteLead: 3, settings: { dyeBudget: 1.3, beads: 0.36, fingering: 1.0, beatSqueeze: 1.0, cells: 0.3, audioImpact: 0.85, lampHotspot: 0.8 } }),
+        s('Burn out', 45, { transition: 15, paletteSize: 3, paletteLead: 1, settings: { dyeBudget: 0.6, beads: 0.22, fingering: 0.4, beatSqueeze: 0.4, cells: 0.1, audioImpact: 0.5, turbulenceScale: 0.15 } }),
       ],
     },
     {

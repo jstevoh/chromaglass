@@ -150,17 +150,24 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
   const pictureSink = useRef<((m: PadPictureMessage) => void) | null>(null);
   /**
    * Whether the show itself is still talking: true from each state it sends,
-   * false once its page has gone or this phone's own link has dropped. The rest
-   * of the page keeps the last values through a drop on purpose, so a slider
-   * does not jump; the Ready list is a claim about right now, and a green one
-   * left standing over a closed laptop is the one thing it must not say.
+   * false once its last page has gone (`displays` count 0) or this phone's own
+   * link has dropped. The last `state` is kept on purpose so a slider does not
+   * jump across a brief reload or drop, while `connected` folds this in so the
+   * header, controls, wake lock and live status cards all agree the show is away
+   * (PLAN 54r-6a, 54r-6h).
    */
   const [showTalking, setShowTalking] = useState(false);
   const { status, send, retry } = useRemoteLink({
     role: 'controller',
     onMessage: (message) => {
       if (message.type === 'picture') { pictureSink.current?.(message); return; }
-      if (message.type === 'displays') { if (message.count === 0) setShowTalking(false); return; }
+      if (message.type === 'displays') {
+        if (message.count === 0) {
+          heldRef.current = { state: heldRef.current.state, v: null, awaitingFull: false };
+          setShowTalking(false);
+        }
+        return;
+      }
       if (message.type !== 'state') return;
       // A delta from a version this phone is not at cannot be laid on what
       // is held: the fold asks once for a whole one, and the next full
@@ -338,7 +345,8 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
     ].filter(g => g.presets.length > 0);
   }, [state?.presets]);
 
-  const connected = status === 'connected' && state !== null;
+  const connected = status === 'connected' && state !== null && showTalking;
+  const liveBar = connected && !!(state?.live || standbyOffer(state));
   const remotePadDoor = useMemo<PadDoor>(() => ({
     hit: (key, target, squeeze, at) => send({ type: 'pad-hold', do: 'hit', key, target, squeeze }, at),
     press: (key, squeeze) => send({ type: 'pad-hold', do: 'press', key, squeeze }),
@@ -647,10 +655,15 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
   */
   useEffect(() => { if (padLayer > layerCount - 1) setPadLayer(layerCount - 1); }, [padLayer, layerCount]);
 
+  /*
+    The wall's own 16 : 9 on a phone and on a tablet on its side; 4 : 3 on a tablet upright, where the column is
+    tall and narrow. On its side a 4 : 3 pad was 381 px of an 11-inch iPad's 516 px column, so the pad was all
+    there was to see of it, and a finger that wanted the tools below painted instead of scrolling.
+  */
   const padSurface = (
     <div
       ref={padRef}
-      className={`relative w-full select-none rounded-xl border border-dashed aspect-video md:aspect-[4/3] md:min-h-[360px] ${connected ? 'border-white/25 bg-black/40' : 'border-white/10 bg-black/20'}`}
+      className={`relative w-full select-none rounded-xl border border-dashed aspect-video md:portrait:aspect-[4/3] md:portrait:min-h-[360px] ${connected ? 'border-white/25 bg-black/40' : 'border-white/10 bg-black/20'}`}
       style={{ touchAction: 'none' }}
       onPointerDown={onPadDown}
       onPointerMove={onPadMove}
@@ -858,7 +871,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
       className="min-h-screen bg-[#0a0a0a] text-white"
       style={{
         paddingTop: 'env(safe-area-inset-top)',
-        paddingBottom: `calc(env(safe-area-inset-bottom) + ${6.5 + (state?.live || standbyOffer(state) ? 3.5 : 0) + (guestsOpen ? 3.75 : 0)}rem)`,   // clear of the fixed transport bar, and the live chip and the guests' kill on it
+        paddingBottom: `calc(env(safe-area-inset-bottom) + ${6.5 + (liveBar ? 3.5 : 0) + (guestsOpen ? 3.75 : 0)}rem)`,   // clear of the fixed transport bar, and the live chip and the guests' kill on it
         paddingLeft: 'env(safe-area-inset-left)',
         paddingRight: 'env(safe-area-inset-right)',
         touchAction: 'manipulation',
@@ -870,7 +883,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
       <header ref={headerRef} className="sticky top-0 z-20 flex flex-col gap-2 border-b border-white/10 bg-[#0a0a0a]/95 px-4 py-2.5 backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <RemoteNav view="controls" onSelect={selectView} compact />
-          {state?.trackName && (
+          {connected && state?.trackName && (
             <span className="hidden truncate text-[12px] text-dim md:inline">{state.trackName}</span>
           )}
         </div>
@@ -881,14 +894,27 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           detail={!connected ? linkDetail : null}
           action={changeLaptopAction}
         />
-        <RemotePlateLost lost={state?.plateLost} />
+        <RemotePlateLost lost={connected ? state?.plateLost : null} />
         <RemoteSectionJumper active={activeSection} onJump={jumpTo} />
       </header>
 
 
       <main className="px-5 pt-5 md:grid md:grid-cols-2 md:gap-8 md:px-8" data-testid="remote-main">
-        {/* Left on a tablet: the pad, kept in view while the right column scrolls */}
-        <section className="md:sticky md:top-44 md:self-start">
+        {/*
+          Left on a tablet: the pad, kept in view while the right column scrolls. The pad, the tools, the bottles
+          and the dyes together are some 1,150 px tall on an iPad and there are 516 to 1,062 between the header and the
+          transport bar, so a column that was only pinned kept its lower part behind the bar: at 1366 × 1024
+          every bottle and every dye, at 1180 × 820 the tools as well, and no scrolling of the page brought them
+          out until the other column had run all the way out, some 10,000 px down. So the column scrolls by itself.
+          Its height leaves the header (the 11rem of top-44) and the bar (81 px, plus the 33 px the column sits
+          lower before the page has scrolled at all), and its last rows fade, because an iPad shows no scroll bar
+          and a list that ends on a clean edge looks finished. A phone on its side is wide enough for the two columns
+          and far too short for this (86 px would be left), so it keeps the plain pinned column.
+        */}
+        <section
+          className="md:sticky md:top-44 md:self-start md:[@media(min-height:600px)]:max-h-[calc(100dvh_-_19rem_-_env(safe-area-inset-bottom))] md:[@media(min-height:600px)]:overflow-y-auto md:[@media(min-height:600px)]:overscroll-contain md:[@media(min-height:600px)]:pb-6 md:[@media(min-height:600px)]:[mask-image:linear-gradient(to_bottom,black_calc(100%_-_1.5rem),transparent)]"
+          data-testid="remote-pad-column"
+        >
           <div className="mb-6 rounded-2xl border border-white/10 bg-white/5 p-4" data-testid="remote-projectionist">
             <div className="mb-3 flex items-center justify-between">
               <span className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.2em] text-white/70">
@@ -953,6 +979,8 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             <Slider label="Lamp Ground" field="lampGround" step={0.05} value={value('lampGround') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Two Projectors" field="twoProjectors" step={1} value={(value('twoProjectors') ?? 0) as number} {...sliderProps} connected={connected} />
             <Slider label="Projector Focus" field="projectorFocus" step={0.05} value={value('projectorFocus') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Bubble Glow" field="bubbleGlow" step={0.05} value={value('bubbleGlow') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Bubble Tint" field="bubbleTint" step={0.05} value={value('bubbleTint') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Dye Index Boost" field="dyeIndexBoost" step={1} value={value('dyeIndexBoost') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Heat" field="heat" step={0.05} value={value('heat') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Light" field="lightModel" step={0.05} value={value('lightModel') as number | undefined} {...sliderProps} connected={connected} />
@@ -1033,6 +1061,9 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             {settings && <PhoneVideoSignal settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
             <Slider label="Meniscus" field="meniscus" step={0.05} value={value('meniscus') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Satellites" field="satellites" step={0.05} value={value('satellites') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Sticky Films" field="filmStick" step={0.05} value={value('filmStick') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Film Popping" field="filmPop" step={0.05} value={value('filmPop') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Foam Coarsening" field="foamCoarsen" step={0.05} value={value('foamCoarsen') as number | undefined} {...sliderProps} connected={connected} />
           </div>
 
           {/* Sound */}
@@ -1286,7 +1317,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 Test pattern
               </button>
             </div>
-            <RemoteReady report={showTalking ? state?.ready : null} />
+            <RemoteReady report={connected ? state?.ready : null} />
             {state?.sequencer && (
               <div className="mb-6 rounded-2xl border border-white/10 bg-white/5 p-4" data-testid="remote-sequencer">
                 <div className="mb-3 flex items-center justify-between">
@@ -1348,6 +1379,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 <Slider label="Film Angle" field="soapFilmAngle" step={1} value={value('soapFilmAngle') as number | undefined} {...sliderProps} connected={connected} />
                 <Slider label="Frame Tilt" field="soapFilmTilt" step={1} value={value('soapFilmTilt') as number | undefined} {...sliderProps} connected={connected} />
                 <Slider label="Film Lamp" field="soapFilmLamp" step={1} value={value('soapFilmLamp') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Film Stretch" field="soapFilmElastic" step={1} value={value('soapFilmElastic') as number | undefined} {...sliderProps} connected={connected} />
                 <Slider label="Thinner Film" field="soapFilmThin" step={10} value={value('soapFilmThin') as number | undefined} {...sliderProps} connected={connected} />
               </>
             )}
@@ -1427,12 +1459,12 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 0.75rem)' }}
         data-testid="remote-transport"
       >
-        {(state?.live || standbyOffer(state)) && (
+        {liveBar && (
           <div className="mx-auto mb-3 flex max-w-6xl">
             <LiveRemoteChip state={state} action={action} className="flex-1" />
           </div>
         )}
-        {state?.outputs?.ndi && (
+        {connected && state?.outputs?.ndi && (
           <div className="mx-auto mb-3 max-w-6xl">
             <NdiRemoteRow ndi={state.outputs.ndi} action={action} />
           </div>

@@ -14,7 +14,8 @@
 
   What is checked, every run of `npm run halves` (a check of its own beside
   `npm run wgsl`, which builds these lean displays whole; why it is its own
-  is told where `runWgsl` takes its `halves` argument, scripts/wgsl-entry.ts):
+  is told at `runHalves`, scripts/wgsl-entry.ts; the run itself is
+  scripts/wgsl-split-run.ts):
 
   1. Every lean display the check already compiles (every look's, each gate
      alone, every gate out) is cut at the best place this device can carry
@@ -23,15 +24,16 @@
      a wrong guess is a type error in one half or the other, which the
      module's own report names here in seconds.
 
-  2. The picture, for one lean display of each distinct list of carried
-     values (`displayHalves` below says why those). Both programs are drawn
-     on a small target from the same made-up inputs (every uniform, texture
-     and buffer the display binds, filled from a seeded generator, four
-     seeds) and the three outputs are read back as 32-bit floats and
-     compared value by value. The carry is 32-bit float too, so a value
+  2. The picture, for enough of the lean displays that everything the
+     splitter writes of its own is drawn at least once (`choose` in
+     wgsl-split-run.ts, which also holds the run as a whole to its bars).
+     Both programs are drawn on a small target from the same made-up inputs
+     (every uniform, texture and buffer the display binds, filled from a
+     seeded generator: four seeds, and two hands that open what noise leaves
+     shut, wgsl-split-inputs.ts) and the three outputs are read back as
+     32-bit floats and compared value by value. The carry is 32-bit float too, so a value
      crosses the cut exactly, and what is left to differ is only what two
-     compiles of the same arithmetic may round differently: measured, none
-     (all 34 distinct looks' displays, 24,576 values each, 0 differ). The
+     compiles of the same arithmetic may round differently: measured, none. The
      inputs are noise and not a plate: the claim is not that the picture is
      beautiful but that it is the same picture, and a picture that came out
      flat or all NaN would make "the same" mean nothing, so the run refuses
@@ -42,7 +44,7 @@
      drew the one-pass picture, the second half would not be reading what the
      first half computed at all, and (2) would be comparing the display with
      itself. It must change a tenth of a rich picture's values or more
-     (measured: 36% to 58%).
+     (measured: 31% at least).
 
   Why made-up inputs and not the lab's plate. The lab draws through
   `src/gpu/plate.ts`, which this PR leaves on the one display (the measured
@@ -65,53 +67,51 @@
   answers a round from the last (the 50e-4 trap: Metal's cache keys on the
   Metal source and survives the process). Two cuts are timed. The first is the
   best one this device can carry. The second is the most even cut there is,
-  which no device can carry (it sends 60 floats across where eight colour
-  targets of four channels hold 32), built with the splitter's `fold` so that
+  which no device can carry (it sends more floats across than the 32 that
+  eight colour targets of four channels hold), built with the splitter's `fold` so that
   it compiles all the same: its picture is wrong and it is never drawn, but
   its two halves are the size and shape an even split would have, which is
   the most the split could ever save.
 */
 import { CARRY_PER_TARGET, chooseCut, displayCuts, splitDisplayWgsl, type DisplaySplit } from '../src/gpu/displaySplit';
-import { PLATE_LAYOUT } from '../src/gpu/wgsl/plateFields';
+import { boundOf, Inputs, layoutEntry, NOISE, OPENED, SIDE, type Bound, type Hand } from './wgsl-split-inputs';
 
 /** The carry and the read-back are both 32-bit float: exact across the cut, and nothing rounded away before the compare. */
 const FLOAT_FORMAT: GPUTextureFormat = 'rgba32float';
 /** Bytes a pixel of one such target, which is what `maxColorAttachmentBytesPerSample` counts. */
 const FLOAT_BYTES = 16;
-/** The picture's side in pixels. Even, see above; small, because software WebGPU draws every pixel of a 90 KB function on a few cores. */
-const SIDE = 32;
 /** The display's three outputs: colour, the aux the lens pass reads, the focus share. */
-const FINALS = 3;
-/** Texels a side of each made-up input texture, and elements in each made-up buffer. */
-const INPUT_SIDE = 16;
-const INPUT_ELEMENTS = 4096;
+export const FINALS = 3;
 /**
- * The seeds of the made-up inputs, one picture each. Not every seed draws a picture worth comparing: the integers a seed deals the
- * plate's uniform choose its modes, and some hands leave most of the frame one colour. Measured on software WebGPU when this was
- * written, Classic's lean display, distinct values among the 4,096 of the one-pass colour: seed 0 3,072, seed 2 3,072, seed 4 302,
- * seed 6 3,070 (and 488 and 1,317 on seeds 8 and 10, which are not used). So every seed's picture must be the same in two passes as
- * in one, and at least `RICH_MIN` of the four must be rich: `DISTINCT_MIN` distinct colour values, a quarter of all there are, and
- * `FINITE_SHARE_MIN` of them finite. A flat or all-NaN picture has one or two distinct values and would make "the same" mean nothing.
+ * The made-up inputs a display is drawn over, one picture each: four of plain noise (`NOISE`) and two of noise with the doors it
+ * leaves shut held open (`OPENED`, wgsl-split-inputs.ts). Not every seed of noise draws a picture worth comparing: the integers it
+ * deals the plate's uniform choose the modes, and some hands leave most of the frame one colour. Measured on software WebGPU when
+ * this was written, Classic's lean display, distinct values among the 4,096 of the one-pass colour: seed 0 3,072, seed 2 3,072,
+ * seed 4 302, seed 6 3,070 (and 488 and 1,317 on seeds 8 and 10, which are not used). So every hand's picture must be the same in
+ * two passes as in one, and at least `RICH_MIN` of the four of noise must be rich (the opened hands do not count towards it):
+ * `DISTINCT_MIN` distinct colour values, a quarter of all there are, and `FINITE_SHARE_MIN` of them finite. A flat or all-NaN
+ * picture has one or two distinct values and would make "the same" mean nothing.
  */
-const SEEDS = [0, 2, 4, 6];
+export const HANDS: Hand[] = [...NOISE, ...OPENED];
 const RICH_MIN = 2;
 const FINITE_SHARE_MIN = 0.5;
 const DISTINCT_MIN = 1024;
 /**
  * The red control's bar: over a carry that was never written, the second half must change at least this share of a rich picture's
- * values. Measured on the same run: 4,909, 7,168 and 4,482 of 12,288 on Classic's three rich seeds (36% to 58%; the rest is the third
- * output, which these inputs leave flat, and pixels whose colour does not depend on what crossed the cut).
+ * values. Measured on Classic over the six hands: 31% at least, and 35% on Microscopic Chaos (the rest is the third output where a
+ * hand leaves the wall dark, and pixels whose colour does not depend on what crossed the cut).
  */
-const BLANK_SHARE_MIN = 0.1;
+export const BLANK_SHARE_MIN = 0.1;
 /**
- * The display's three outputs by name, and how many of them must take more than one value in at least one drawn picture. Two, not
- * three: a review of this check (2026-12-25) counted the third output as (0, 0, 0, 1) at every pixel of every seed, a third of the
- * "values compared" that could not have differed. `wallShare` is only written by `wallAdd`, and nothing these made-up inputs open
- * calls it. So the run says by name which outputs varied and which did not, and is red if fewer than this many do; raising it to
- * three waits on inputs that light the wall (PLAN 50e-7f).
+ * The display's three outputs by name, and how many of them must take more than one value in at least one drawn picture: all of
+ * them. It was two until PLAN 50e-7f: a review of this check (2026-12-25) counted the third output as (0, 0, 0, 1) at every pixel
+ * of every seed, a third of the "values compared" that could not have differed, because `wallAdd`, the only thing that writes
+ * `wallShare`, was behind three doors noise never opened at once. The hand `film behind` opens them.
  */
-const OUTPUTS = ['colour', 'aux', 'wall share'];
-const OUTPUTS_VARY_MIN = 2;
+export const OUTPUTS = ['colour', 'aux', 'wall share'];
+export const OUTPUTS_VARY_MIN = 3;
+/** And how many values "varies" is: a quarter of a thousand of a picture's 1,024 pixels. More than one was the first bar, which two stray pixels meet. The wall share, the flattest of the three, takes 998. */
+export const OUTPUT_DISTINCT_MIN = 256;
 
 export interface SplitRig {
   device: GPUDevice;
@@ -155,133 +155,9 @@ async function moduleErrors(device: GPUDevice, label: string, code: string): Pro
   return info.messages.filter((m) => m.type === 'error').map((m) => `${label}:${m.lineNum}:${m.linePos} ${m.message}`);
 }
 
-/** Part 1: cut one lean display and compile both halves as modules. Returns the split, or the errors as lines. */
-export async function halvesCompile(rig: SplitRig, label: string, code: string): Promise<DisplaySplit | string[]> {
-  let split: DisplaySplit;
-  try {
-    split = cutFor(code, rig.budget);
-  } catch (e) {
-    return [`${label} split: ${(e as Error).message}`];
-  }
-  const errors = [...await moduleErrors(rig.device, `${label} first half`, split.first), ...await moduleErrors(rig.device, `${label} second half`, split.second)];
-  return errors.length ? errors : split;
-}
-
-// ---- made-up inputs ----
-
-/** A seeded generator (Numerical Recipes' LCG), so a red run can be run again and be red at the same pixel. */
-function seeded(seed: number): () => number {
-  let s = (seed * 2654435761) >>> 0;
-  return () => {
-    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
-}
-
-interface Bound { binding: number; name: string; access: string; type: string }
-
-/**
- * The bindings of group 0 a text declares and uses. A layout written out from the text, not an automatic one, for two reasons: a bind
- * group must name exactly what its layout holds, which an automatic layout does not say; and the second half adds the carry to a
- * stage that already samples sixteen textures on the whole display, the most a default device allows a stage, so which of the
- * sixteen a half still reads is the difference between a half that builds and one that does not. "Uses" is the name appearing
- * anywhere past its own declaration, which is exact enough after `stripDeadWgsl` has removed the functions nothing calls.
- */
-function boundOf(code: string): Bound[] {
-  const out: Bound[] = [];
-  for (const m of code.matchAll(/@group\(0\)\s*@binding\((\d+)\)\s*var(?:<([^>]*)>)?\s+(\w+)\s*:\s*([^;]+);/g)) {
-    const name = m[3];
-    if ((code.match(new RegExp(`\\b${name}\\b`, 'g')) ?? []).length > 1) out.push({ binding: +m[1], name, access: m[2] ?? '', type: m[4].trim() });
-  }
-  return out;
-}
-
-function layoutEntry(b: Bound): GPUBindGroupLayoutEntry {
-  const base = { binding: b.binding, visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX };
-  if (b.access === 'uniform') return { ...base, buffer: { type: 'uniform' } };
-  if (b.access === 'storage, read') return { ...base, buffer: { type: 'read-only-storage' } };
-  if (b.type === 'sampler') return { ...base, sampler: { type: 'filtering' } };
-  if (b.type === 'texture_2d<f32>') return { ...base, texture: { sampleType: 'float' } };
-  if (b.type === 'texture_2d<u32>') return { ...base, texture: { sampleType: 'uint' } };
-  // A kind of binding this file has no input for is an error line, never a binding quietly left out of the picture.
-  throw new Error(`binding ${b.binding} ${b.name}: no made-up input for \`${b.access} ${b.type}\``);
-}
-
-/**
- * Something to bind for each of the display's inputs. Floats are noise between 0 and 1 (a second set at 0 to 3 was tried and dropped:
- * with every dial past its top the display drew one flat colour, two distinct values in the picture, and a flat picture cannot tell
- * two programs apart); integers are small (0 to 2), because the
- * display loops to counts it reads from them (bubbles, layers, a tile's beads) and a loop to four billion would never come back; a
- * struct's array (the beads' list) is zeros for the same reason, its counts being fields of it. The plate's own uniform is filled by
- * its layout, `PLATE_LAYOUT`, so an integer field is an integer whatever is added to it later, and `resolution` is the target's.
- */
-class Inputs {
-  private made = new Map<string, GPUBindingResource>();
-  constructor(private device: GPUDevice, private seed: number) {}
-
-  private buffer(usage: number, data: ArrayBuffer): GPUBindingResource {
-    const buffer = this.device.createBuffer({ size: data.byteLength, usage: usage | GPUBufferUsage.COPY_DST });
-    this.device.queue.writeBuffer(buffer, 0, data);
-    return { buffer };
-  }
-
-  private floats(n: number, seed: number): ArrayBuffer {
-    const next = seeded(seed);
-    return Float32Array.from({ length: n }, () => next()).buffer;
-  }
-
-  private ints(n: number, seed: number): ArrayBuffer {
-    const next = seeded(seed);
-    return Uint32Array.from({ length: n }, () => Math.floor(next() * 3)).buffer;
-  }
-
-  private plate(): ArrayBuffer {
-    const data = this.floats(Math.ceil(PLATE_LAYOUT.size / 16) * 4, 7 + this.seed);
-    const f = new Float32Array(data);
-    const i = new Int32Array(data);
-    const next = seeded(11 + this.seed);
-    for (const field of PLATE_LAYOUT.fields) {
-      if (field.type !== 'i32' && field.type !== 'u32') continue;
-      for (let k = 0; k < field.count; k++) i[field.offset / 4 + k] = Math.floor(next() * 3);
-    }
-    const resolution = PLATE_LAYOUT.byName.get('resolution');
-    if (!resolution) throw new Error('the plate uniform has no `resolution`');
-    f[resolution.offset / 4] = SIDE;
-    f[resolution.offset / 4 + 1] = SIDE;
-    return data;
-  }
-
-  private texture(format: GPUTextureFormat, data: ArrayBufferView, bytes: number): GPUBindingResource {
-    const texture = this.device.createTexture({ size: [INPUT_SIDE, INPUT_SIDE], format, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-    this.device.queue.writeTexture({ texture }, data, { bytesPerRow: INPUT_SIDE * bytes }, [INPUT_SIDE, INPUT_SIDE]);
-    return texture.createView();
-  }
-
-  of(b: Bound): GPUBindingResource {
-    const had = this.made.get(b.name);
-    if (had) return had;
-    const seed = 100 + b.binding * 2 + this.seed;
-    let made: GPUBindingResource;
-    if (b.type === 'sampler') made = this.device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
-    else if (b.type === 'texture_2d<f32>') {
-      const next = seeded(seed);
-      made = this.texture('rgba8unorm', Uint8Array.from({ length: INPUT_SIDE * INPUT_SIDE * 4 }, () => Math.floor(next() * 256)), 4);
-    } else if (b.type === 'texture_2d<u32>') made = this.texture('rgba32uint', new Uint32Array(this.ints(INPUT_SIDE * INPUT_SIDE * 4, seed)), 16);
-    else {
-      const usage = b.access === 'uniform' ? GPUBufferUsage.UNIFORM : GPUBufferUsage.STORAGE;
-      const sized = /^array<\s*(\w+)\s*(?:,\s*(\d+)\s*)?>$/.exec(b.type);
-      const element = sized?.[1] ?? '';
-      const width = /^vec4/.test(element) ? 4 : 1;
-      const n = (sized?.[2] ? +sized[2] : INPUT_ELEMENTS) * width;
-      if (b.name === 'U') made = this.buffer(usage, this.plate());
-      else if (element === 'f32' || element === 'vec4f') made = this.buffer(usage, this.floats(n, seed));
-      else if (element === 'u32' || element === 'vec4u') made = this.buffer(usage, this.ints(n, seed));
-      // A struct, alone or in an array (the beads' arguments and list): zeros, and room for any struct the display has today.
-      else made = this.buffer(usage, new ArrayBuffer(INPUT_ELEMENTS * 16));
-    }
-    this.made.set(b.name, made);
-    return made;
-  }
+/** Part 1: both halves of one cut display compiled as modules. Returns the errors as lines. */
+export async function halvesModules(rig: SplitRig, label: string, split: DisplaySplit): Promise<string[]> {
+  return [...await moduleErrors(rig.device, `${label} first half`, split.first), ...await moduleErrors(rig.device, `${label} second half`, split.second)];
 }
 
 // ---- drawing ----
@@ -292,7 +168,7 @@ interface Stage {
   layout: GPUBindGroupLayout;
 }
 
-async function stage(rig: SplitRig, code: string, targets: number, carry: boolean): Promise<Stage> {
+export async function stage(rig: SplitRig, code: string, targets: number, carry: boolean): Promise<Stage> {
   const { device } = rig;
   const bound = boundOf(code);
   const layout = device.createBindGroupLayout({ entries: bound.map(layoutEntry) });
@@ -359,7 +235,7 @@ function compare(a: Float32Array, b: Float32Array): Differ {
 
 /** A name for each carried scalar, in the order the targets hold them: `milkGap`, `fuv0.x`, a matrix's or a struct's `name[5]`. */
 function scalarNames(split: DisplaySplit): string[] {
-  return split.carried.flatMap((c) => Array.from({ length: c.floats }, (_, k) => (c.floats === 1 ? c.name : c.floats <= 4 ? `${c.name}.${'xyzw'[k]}` : `${c.name}[${k}]`)));
+  return split.carried.flatMap((c) => c.scalars);
 }
 
 /**
@@ -381,6 +257,46 @@ function crossedEcho(echo: string): string {
   return crossed;
 }
 
+/**
+ * The restores of one display without its picture: a carry of noughts and ones, each float of each pixel its own toss, sent through
+ * the echo once. Every channel then holds a pattern no other holds (1,024 tosses), so a restore that reads its neighbour's is seen
+ * whichever two were crossed; nought and one are what every carried type can hold, a bool among them. It costs a pipeline of a few
+ * lines, so every display is asked, where `pictureSame` turns each float alone over a real carry and only the drawn ones are. The
+ * crossed echo must get it wrong on this carry too, or the tosses told nothing.
+ */
+export async function echoRandom(rig: SplitRig, label: string, split: DisplaySplit, inputs: Inputs): Promise<string[]> {
+  const { device } = rig;
+  const errors: string[] = [];
+  device.pushErrorScope('validation');
+  try {
+    const carry = layers(device, split.targets), back = layers(device, split.targets);
+    const sent = new Float32Array(SIDE * SIDE * CARRY_PER_TARGET * split.targets);
+    const layerFloats = SIDE * SIDE * CARRY_PER_TARGET;
+    // Channels past the last carried float are written 0 by the packing, so they are sent 0.
+    for (let i = 0; i < sent.length; i++) {
+      const c = Math.floor(i / layerFloats) * CARRY_PER_TARGET + (i % CARRY_PER_TARGET);
+      sent[i] = c < split.floats && Math.random() < 0.5 ? 1 : 0;
+    }
+    device.queue.writeTexture({ texture: carry.texture }, sent, { bytesPerRow: SIDE * FLOAT_BYTES, rowsPerImage: SIDE }, [SIDE, SIDE, split.targets]);
+    const over = async (code: string) => {
+      const s = await stage(rig, code, split.targets, true);
+      const encoder = device.createCommandEncoder();
+      draw(rig, encoder, s, inputs, back.views, carry.texture);
+      device.queue.submit([encoder.finish()]);
+      return compare(sent, await read(device, back.texture, split.targets)).differ;
+    };
+    const wrong = await over(split.echo);
+    if (wrong) errors.push(`${label} restores: ${wrong} of ${sent.length} random carried values came back other than sent`);
+    if (!await over(crossedEcho(split.echo))) errors.push(`${label} control.restores: an echo with two channels crossed sent the random carry back as it was`);
+    for (const t of [carry, back]) t.texture.destroy();
+  } catch (e) {
+    errors.push(`${label} restores: ${(e as Error).message}`);
+  }
+  const refused = await device.popErrorScope();
+  if (refused) errors.push(`${label} restores: ${refused.message.split('\n')[0]}`);
+  return errors;
+}
+
 export interface PictureResult {
   /** Lines that are errors (any line fails the run). */
   errors: string[];
@@ -388,45 +304,53 @@ export interface PictureResult {
   said: string;
   /** The least share of a rich picture's values the blank-carry control changed: the control is good only at `BLANK_SHARE_MIN` or more. */
   blankShare: number;
-  /** Values compared between two passes and one, over every seed. */
+  /** Values compared between two passes and one, over every hand. */
   total: number;
-  /** The most distinct values any one channel of each of the three outputs took on any seed, in one pass. One means that output was never tested. */
+  /** The most distinct values any one channel of each of the three outputs took on any hand, in one pass. One means that output was never tested. */
   distinct: number[];
-  /** Carried floats asked of the echo, and how many came back as sent on every seed, alone and all together. */
+  /** Carried floats asked of the echo, and how many came back as sent on every hand, alone and all together. */
   floats: number;
   echoed: number;
-  /** The most values, on any seed, the echo with two channels crossed got wrong once the first float was turned: the echo's red control is good only above 0. */
+  /** The most values, on any hand, the echo with two channels crossed got wrong once the first float was turned: the echo's red control is good only above 0. */
   crossCaught: number;
+  /** The carried floats, by name, that change the picture on some hand when they alone are turned: on those the picture itself would catch the value left out. */
+  open: string[];
+  /** Those that change it on some hand only over a carry whose every other float is turned too: their reader runs, but not on any carry the first half wrote here, so the picture would not catch them. */
+  openTogether: string[];
 }
 
 /**
- * Parts 2 and 3 for one display: the one-pass picture, the two-pass picture and the second half over a blank carry, on each seed's
- * inputs; then the echo (see `DisplaySplit.echo`) over that seed's carry as the first half wrote it, over the same carry with one
+ * Parts 2 and 3 for one display: the one-pass picture, the two-pass picture and the second half over a blank carry, on each hand's
+ * inputs; then the echo (see `DisplaySplit.echo`) over that hand's carry as the first half wrote it, over the same carry with one
  * float turned into another number, for every float in turn, and, with the first float turned, through an echo that reads two
  * channels the wrong way round, which must be caught.
  *
- * Why the echo and not the picture for the carried floats one by one. The picture was tried first: turn one float of the carry,
- * draw the second half, ask whether any output changed. On the display with every gate shut, 13 of 29 floats changed nothing on
- * any seed (`fuv0.xy` and `glowFilter.xyz`, which go only into `coversOver`, a function this lean display has stripped to nothing;
- * `fluid0.xyz` and `normal0.z`, read where `U.mixPos.z` equals a whole number, which noise between 0 and 1 never is;
- * `dyeThrough.xyz`, read inside the bubble loop, over bubble lists these inputs fill with zeros; `milkGap`, read where there is
- * milk), and the same 13 of 32 on the display that fills the budget. Each of those was a restore that could have read the wrong
- * channel with the check green. Opening each of those paths with inputs made for it would tie this file to the shader's every
- * gate and still prove nothing of the next carried value someone adds; the echo asks the restores directly, needs no gate open,
- * and costs a small pipeline and some forty draws a seed. What it leaves, and what the pictures still only partly cover, is
- * whether the LIST of carried values is whole on a path the inputs keep shut (PLAN 50e-7f).
+ * Two questions are asked of each carried float, because neither answers the other.
+ *
+ * The echo asks whether the value ARRIVES: whether the second half's restore reads the channel the first half wrote. The picture was
+ * tried for this first, and could not do it. On four seeds of noise, 13 of the 29 floats the display with every gate shut then
+ * carried changed nothing when turned, each a restore that could have read the wrong channel with the check green. The echo needs
+ * no gate open and costs a small pipeline and some forty draws a hand.
+ *
+ * The picture asks whether the value is USED: turn one float, draw the second half, does any output change (`open`). A float no
+ * hand ever opens stands for code neither the one pass nor the two ever ran, and there the echo is no help: it proves every value
+ * the splitter chose to carry, and says nothing of one it wrongly left out (PLAN 50e-7f). Some of those thirteen are no longer
+ * carried at all (50e-7g: nothing past the cut reads them), and the opened hands reach the film's row, the bubbles and the milk.
+ * One display cannot open them all, since its gates may have stripped the reader, so the bar is on the whole run: REACH, in
+ * `sumHalves` (wgsl-split-run.ts).
  *
  * Everything the device objects to (a layout over a limit, a target of the wrong kind, a bind group that does not fit) is
  * caught in one error scope and comes back as an error line.
  */
-export async function pictureSame(rig: SplitRig, label: string, code: string, split: DisplaySplit): Promise<PictureResult> {
+export async function pictureSame(rig: SplitRig, label: string, code: string, split: DisplaySplit, within = 0): Promise<PictureResult> {
   const { device } = rig;
   const errors: string[] = [];
   const seen: string[] = [];
-  let blankShare = 1, total = 0, differ = 0, rich = 0, crossCaught = 0;
+  let blankShare = 1, total = 0, differ = 0, worst = 0, rich = 0, crossCaught = 0;
   const distinct = new Array<number>(FINALS).fill(0);
   const names = scalarNames(split);
   const failedBack = new Set<string>();
+  const open = new Set<string>(), together = new Set<string>();
   device.pushErrorScope('validation');
   try {
     const one = await stage(rig, code, FINALS, false);
@@ -434,8 +358,8 @@ export async function pictureSame(rig: SplitRig, label: string, code: string, sp
     const second = await stage(rig, split.second, FINALS, true);
     const echo = await stage(rig, split.echo, split.targets, true);
     const crossed = await stage(rig, crossedEcho(split.echo), split.targets, true);
-    for (const seed of SEEDS) {
-      const inputs = new Inputs(device, seed);
+    for (const hand of HANDS) {
+      const inputs = new Inputs(device, hand);
       const carry = layers(device, split.targets);
       const blank = layers(device, split.targets);
       const outs = [layers(device, FINALS), layers(device, FINALS), layers(device, FINALS)];
@@ -449,7 +373,8 @@ export async function pictureSame(rig: SplitRig, label: string, code: string, sp
       const same = compare(whole, halves);
       differ += same.differ;
       total += same.total;
-      if (same.differ) errors.push(`${label} picture, seed ${seed}: ${same.differ} of ${same.total} values differ between two passes and one, worst by ${same.worst}`);
+      worst = Math.max(worst, same.worst);
+      if (same.differ && same.worst > within) errors.push(`${label} picture, ${hand.name}: ${same.differ} of ${same.total} values differ between two passes and one, worst by ${same.worst}${within ? `, and ${within} is the most it may be` : ''}`);
       // Is this seed's one-pass colour (the first layer) a picture? Only a rich one is asked to tell the blank carry apart.
       const colour = whole.subarray(0, SIDE * SIDE * 4);
       const outputValues = SIDE * SIDE * 4;
@@ -465,20 +390,28 @@ export async function pictureSame(rig: SplitRig, label: string, code: string, sp
       const colours = new Set(finite).size;
       seen.push(`${colours}`);
       if (finite.length / colour.length >= FINITE_SHARE_MIN && colours >= DISTINCT_MIN) {
-        rich++;
+        if (NOISE.includes(hand)) rich++;
         blankShare = Math.min(blankShare, compare(whole, overBlank).differ / whole.length);
       }
       // The echo: this seed's carry sent straight back, as the first half wrote it, then with each float turned in turn.
       const sent = await read(device, carry.texture, split.targets);
       const back = layers(device, split.targets);
       const echoOver = async (s: Stage) => {
-        const again = device.createCommandEncoder();
-        draw(rig, again, s, inputs, back.views, carry.texture);
-        device.queue.submit([again.finish()]);
+        const encoder = device.createCommandEncoder();
+        draw(rig, encoder, s, inputs, back.views, carry.texture);
+        device.queue.submit([encoder.finish()]);
         return read(device, back.texture, split.targets);
       };
+      // The second half over the carry as it stands now, for asking whether a turned float changes the picture.
+      const again = layers(device, FINALS);
+      const redrawn = async () => {
+        const encoder = device.createCommandEncoder();
+        draw(rig, encoder, second, inputs, again.views, carry.texture);
+        device.queue.submit([encoder.finish()]);
+        return read(device, again.texture);
+      };
       const plain = compare(sent, await echoOver(echo));
-      if (plain.differ) errors.push(`${label} echo, seed ${seed}: ${plain.differ} of ${plain.total} carried values did not come back as the first half sent them, worst by ${plain.worst}`);
+      if (plain.differ) errors.push(`${label} echo, ${hand.name}: ${plain.differ} of ${plain.total} carried values did not come back as the first half sent them, worst by ${plain.worst}`);
       const layerFloats = SIDE * SIDE * CARRY_PER_TARGET;
       for (let c = 0; c < split.floats; c++) {
         const layer = Math.floor(c / CARRY_PER_TARGET);
@@ -496,113 +429,40 @@ export async function pictureSame(rig: SplitRig, label: string, code: string, sp
         const got = compare(want, await echoOver(echo));
         if (got.differ) {
           failedBack.add(names[c]);
-          errors.push(`${label} echo, seed ${seed}: with ${names[c]} turned into another number, ${got.differ} of ${got.total} carried values came back other than sent, worst by ${got.worst}`);
+          errors.push(`${label} echo, ${hand.name}: with ${names[c]} turned into another number, ${got.differ} of ${got.total} carried values came back other than sent, worst by ${got.worst}`);
         }
+        if (!open.has(names[c]) && compare(halves, await redrawn()).differ) open.add(names[c]);
         write(base);
       }
+      // A float that changed nothing alone may be hidden behind another (the gap over the milk, where there is no milk): asked again
+      // over a carry whose every other float is turned too. Kept apart from the others: no first half here wrote such a carry, so
+      // this says the statement that reads the float is there and runs, not that a picture of this run would miss the float.
+      const shut = names.map((_, c) => c).filter((c) => !open.has(names[c]));
+      if (shut.length) {
+        const every = sent.map(turn);
+        const writeAll = (data: Float32Array) => device.queue.writeTexture({ texture: carry.texture }, data, { bytesPerRow: SIDE * FLOAT_BYTES, rowsPerImage: SIDE }, [SIDE, SIDE, split.targets]);
+        writeAll(every);
+        const turnedAll = await redrawn();
+        for (const c of shut) {
+          const but = every.slice();
+          const layer = Math.floor(c / CARRY_PER_TARGET);
+          for (let i = layer * layerFloats + (c % CARRY_PER_TARGET); i < (layer + 1) * layerFloats; i += CARRY_PER_TARGET) but[i] = sent[i];
+          writeAll(but);
+          if (compare(turnedAll, await redrawn()).differ) together.add(names[c]);
+        }
+      }
       back.texture.destroy();
-      for (const t of [carry, blank, ...outs]) t.texture.destroy();
+      for (const t of [carry, blank, again, ...outs]) t.texture.destroy();
     }
-    if (rich < RICH_MIN) errors.push(`${label} picture: only ${rich} of ${SEEDS.length} seeds drew a one-pass colour of ${DISTINCT_MIN} distinct values, ${FINITE_SHARE_MIN * 100}% finite (distinct by seed: ${seen.join(', ')}); too flat to compare, want ${RICH_MIN}`);
+    if (rich < RICH_MIN) errors.push(`${label} picture: only ${rich} of ${NOISE.length} seeds drew a one-pass colour of ${DISTINCT_MIN} distinct values, ${FINITE_SHARE_MIN * 100}% finite (distinct by seed: ${seen.join(', ')}); too flat to compare, want ${RICH_MIN}`);
   } catch (e) {
     errors.push(`${label} picture: ${(e as Error).message}`);
   }
   const refused = await device.popErrorScope();
   if (refused) errors.push(`${label} picture: ${refused.message.split('\n')[0]}`);
   const echoed = split.floats - failedBack.size;
-  const said = `${label} at statement ${split.cut} of ${split.statements} (${split.floats} floats on ${split.targets} targets): ${total} values the same over ${SEEDS.length} seeds, ${differ} differ; distinct one-pass colour values by seed ${seen.join(', ')}; most distinct values in ${OUTPUTS.map((o, i) => `${o} ${distinct[i]}`).join(', ')}; a blank carry changes ${(blankShare * 100).toFixed(0)}% at least; ${echoed} of ${split.floats} carried floats came back as sent, each turned alone; a crossed restore, its first float turned, got ${crossCaught} values wrong`;
-  return { errors, said, blankShare: rich ? blankShare : 0, total, distinct, floats: split.floats, echoed, crossCaught };
-}
-
-/** Part 1's second step for a display that is not drawn: both halves as pipelines, on the layouts `pictureSame` draws with. Returns the refusals as lines. */
-async function halvesBuild(rig: SplitRig, label: string, split: DisplaySplit): Promise<string[]> {
-  const errors: string[] = [];
-  rig.device.pushErrorScope('validation');
-  try {
-    await stage(rig, split.first, split.targets, false);
-    await stage(rig, split.second, FINALS, true);
-  } catch (e) {
-    errors.push(`${label} halves as pipelines: ${(e as Error).message}`);
-  }
-  const refused = await rig.device.popErrorScope();
-  if (refused) errors.push(`${label} halves as pipelines: ${refused.message.split('\n')[0]}`);
-  return errors;
-}
-
-/** One display for `displayHalves`: its label, its text, and whether this rig can draw it in one pass (a lean display, yes; the whole one, no, see below). */
-export interface Shown { label: string; code: string; draw: boolean }
-
-/**
- * The regular run's three parts over every display it is given; the lines it returns are the check's own, so one that starts with
- * neither `display halves:` nor `control ok:` is an error and fails the run.
- *
- * Every display is cut, both halves compiled as modules and both built as pipelines on the layout a draw would use (the second
- * half's with the carry's group beside the display's own, so a half that needed a seventeenth sampled texture, or a target this
- * adapter does not grant, is refused here and not on a show machine). The first version of this check compiled the modules only
- * for the displays it did not draw, 63 of 74, and said "compile and build" of all of them; the review caught it.
- *
- * Which displays are drawn. A picture costs a display's two backend compiles over again (software WebGPU compiles a pipeline at
- * its first draw: 8 to 21 s a display measured here, 448 s for all 34 distinct looks' displays, every one the same in two passes
- * as in one), so the regular run draws one lean display for each distinct list of what crosses the cut, the first that has it:
- * the carried values by name and type, and how many statements the second half replays. That list is everything the splitter
- * writes of its own (the packing, the loads, the restores, the replays); the rest of both halves is the display's statements as
- * they stood. The echo's proof of the restores rests on exactly this key: two displays with the same carried names and types get
- * the same restore lines. What the key does NOT hold is where the cut falls in the statements that remain after a display's
- * gates are stripped, so two displays under one key can be cut around different text; their halves are compiled and built, not
- * drawn. One list fills the budget to its last float (32 on eight targets), the packing's edge and so the one most worth drawing.
- * The whole display (every gate in) is compiled and built in halves but not drawn: this rig's one-pass draw of it takes software
- * WebGPU's GPU process down some 13 s in (exit code 11, with all-zero inputs and with a 2 by 2 scissor too; no pixels drawn, it
- * survives), before any half is involved, and a comparison needs its one-pass side (PLAN 50e-7e).
- */
-export async function displayHalves(shown: Shown[]): Promise<string[]> {
-  const rig = await splitRig();
-  if (typeof rig === 'string') return [rig];
-  const out: string[] = [];
-  const cut: { shown: Shown; split: DisplaySplit; draw: boolean }[] = [];
-  const drawn = new Set<string>();
-  for (const d of shown) {
-    const split = await halvesCompile(rig, d.label, d.code);
-    if (Array.isArray(split)) { out.push(...split); continue; }
-    const key = `${split.replayed} replayed; ${split.carried.map((c) => `${c.name}: ${c.type}`).join(', ')}`;
-    const draw = d.draw && !drawn.has(key);
-    if (draw) drawn.add(key);
-    // A display that is drawn builds its pipelines there, inside the picture's own error scope; building them here too would
-    // only pay its two backend compiles twice.
-    const refused = draw ? [] : await halvesBuild(rig, d.label, split);
-    if (refused.length) out.push(...refused);
-    else cut.push({ shown: d, split, draw });
-  }
-  const span = (xs: number[]) => (Math.min(...xs) === Math.max(...xs) ? `${xs[0]}` : `${Math.min(...xs)} to ${Math.max(...xs)}`);
-  let pictures = 0, values = 0, blankLeast = 1, crossLeast = Infinity, floats = 0, echoed = 0;
-  const most = new Array<number>(FINALS).fill(0);
-  const said: string[] = [];
-  let built = cut.length;
-  for (const { shown: d, split, draw } of cut) {
-    if (!draw) continue;
-    const picture = await pictureSame(rig, d.label, d.code, split);
-    floats += picture.floats;
-    if (picture.errors.length) { out.push(...picture.errors); built--; continue; }
-    said.push(`display halves: picture ${picture.said}`);
-    pictures++;
-    values += picture.total;
-    echoed += picture.echoed;
-    blankLeast = Math.min(blankLeast, picture.blankShare);
-    crossLeast = Math.min(crossLeast, picture.crossCaught);
-    picture.distinct.forEach((n, o) => { most[o] = Math.max(most[o], n); });
-  }
-  if (built) out.push(`display halves: ${built} of ${shown.length} displays cut in two, both halves compiled and built as pipelines; this adapter grants ${rig.limits}, so a cut may carry ${rig.budget * CARRY_PER_TARGET} floats; the cuts carry ${span(cut.map((c) => c.split.floats))} floats on ${span(cut.map((c) => c.split.targets))} targets`);
-  out.push(...said);
-  const varied = OUTPUTS.filter((_, o) => most[o] > 1);
-  const flat = OUTPUTS.filter((_, o) => most[o] <= 1);
-  out.push(`display halves: ${pictures} of ${drawn.size} pictures the same in two passes as in one, ${values} values compared; ${varied.join(' and ') || 'no output'} varied${flat.length ? `; ${flat.join(' and ')} took one value in every picture and ${flat.length > 1 ? 'are' : 'is'} not tested` : ''}`);
-  if (varied.length < OUTPUTS_VARY_MIN) out.push(`outputs: only ${varied.length} of the display's ${FINALS} outputs took more than one value in any picture (${OUTPUTS.map((o, i) => `${o} ${most[i]}`).join(', ')}); want ${OUTPUTS_VARY_MIN}, or "the same" was said of constants`);
-  out.push(`display halves: ${echoed} of ${floats} carried floats came back through the restores as sent, each turned alone, over ${pictures} pictures`);
-  if (pictures && blankLeast >= BLANK_SHARE_MIN) out.push(`control ok: a second half over a carry never written draws another picture (${(blankLeast * 100).toFixed(0)}% of a picture's values change at least, against ${BLANK_SHARE_MIN * 100}%)`);
-  else out.push(`control.carry: a second half over a carry never written changed ${(blankLeast * 100).toFixed(0)}% of a picture's values at least, of ${pictures} pictures; want ${BLANK_SHARE_MIN * 100}%, or the halves were compared with nothing crossing the cut`);
-  if (pictures && crossLeast > 0) out.push(`control ok: a restore that reads two channels the wrong way round is caught in every picture, once the first carried float is turned (${crossLeast} carried values wrong at least)`);
-  else out.push(`control.restore: an echo with its first two channels crossed, the first carried float turned, came back as asked in one of ${pictures} pictures; the echo cannot tell a wrong restore from a right one`);
-  rig.device.destroy();
-  return out;
+  const said = `${label} at statement ${split.cut} of ${split.statements} (${split.floats} floats on ${split.targets} targets): ${total} values compared over ${HANDS.length} hands, ${differ} differ${within ? ` (worst by ${worst.toExponential(1)}, and up to ${within.toExponential(1)} is let pass on this one)` : ''}; distinct one-pass colour values by hand ${seen.join(', ')}; most distinct values in ${OUTPUTS.map((o, i) => `${o} ${distinct[i]}`).join(', ')}; a blank carry changes ${(blankShare * 100).toFixed(0)}% at least; ${echoed} of ${split.floats} carried floats came back as sent, each turned alone; a crossed restore, its first float turned, got ${crossCaught} values wrong; ${open.size} of ${split.floats} carried floats change the picture on some hand${open.size < split.floats ? `, not ${names.filter((n) => !open.has(n)).join(' ')}` : ''}`;
+  return { errors, said, blankShare: rich ? blankShare : 0, total, distinct, floats: split.floats, echoed, crossCaught, open: [...open], openTogether: [...together].filter((n) => !open.has(n)) };
 }
 
 // ---- timing ----

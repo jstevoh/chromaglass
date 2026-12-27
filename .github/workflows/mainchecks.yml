@@ -29,11 +29,11 @@ name: Main checks
 # Which checks: the node parts in full, and of the lab and browser checks those
 # the merges since the last answered suite reach, when they are a quarter of
 # them or fewer (reach.mjs's `CALL_MAIN`, PLAN.md 19ak-70a). The rest, and the
-# Mac shards, are the nightly sweep's (sweep.yml).
+# Mac shards, are the full sweep's (sweep.yml).
 #
 # Run it by hand (Actions, "Main checks", Run workflow) to have main's answer
 # now instead of at the next batch. For every check on main's head, run the
-# nightly sweep instead.
+# full sweep instead.
 
 on:
   workflow_dispatch:
@@ -68,7 +68,7 @@ jobs:
   # red on every run that ran them since the morning, parked as needs with no
   # thread owning them. Five were new that run, and nothing on the page said
   # which five. This job reads the checks jobs of main's last 40 runs (the
-  # nightly sweep's among them, and the deploys' from before the checks left
+  # full sweep's among them, and the deploys' from before the checks left
   # them) and writes, at the top of the run's summary, the reds that were green
   # the last time they ran, then the standing reds with how long each has stood
   # and where it was last green, then what went green. The new ones are where a
@@ -84,7 +84,7 @@ jobs:
     name: Which reds are new
     needs: [checks]
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.repository.private || github.repository_visibility == 'private') && vars.HOME_OFF != 'yes' && fromJSON('["self-hosted","home"]') || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:
       contents: read

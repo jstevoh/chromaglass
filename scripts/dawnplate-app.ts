@@ -282,8 +282,19 @@ export interface AppHost {
    * src/lib/platform.ts) and the last pass draws that up over the surface. A
    * reading that only knew the surface's size called such a wall sharp
    * (13-native-1h-2), so every frame says what it was drawn at.
+   *
+   * `outgrew` is the one frame that is not drawn into the surface at all
+   * (13-native-1h-2d). The app now makes the surfaces the size of a lowered
+   * rung and lets the wall's scaler enlarge them, so when the governor climbs
+   * back the canvas is, for the frames until the app's larger surfaces
+   * arrive, larger than the surface it was handed. The engine draws that
+   * frame into the helper's own texture instead (as it does a frame asked
+   * outside a helper frame), `drew` is false, and the host answers the frame
+   * `kept` with the canvas's size, which is the app's word to make the
+   * surfaces larger: the wall holds its last frame for those few refreshes
+   * rather than show one cut at the surface's edge.
    */
-  frame(texture: GPUTexture, ts: number): { drew: boolean; threw: string | null; encodeMs: number; display: string; canvas: [number, number] };
+  frame(texture: GPUTexture, ts: number): { drew: boolean; threw: string | null; encodeMs: number; display: string; canvas: [number, number]; outgrew: boolean };
   /**
    * The picture as the engine's `grabFrame` reads it (the crash report's
    * frame, the snapshot), drawn into the helper's own readable texture since
@@ -306,9 +317,14 @@ export interface AppHost {
    * canvas's backing size once the engine has heard it. `pixels` is the
    * surfaces' size when it is not the box's (13-native-1h-2: the engine holds
    * a stage, a projector's wall, and its canvas is that size whatever the box
-   * is); the canvas is checked against it then.
+   * is); the canvas is checked against it then. `rung` says those pixels are
+   * a lowered rung's and not the stage's (13-native-1h-2d): the governor may
+   * have climbed between the frame the app counted and this line, so a
+   * canvas past them is not a fault then, only a frame held (`outgrew`, on
+   * `frame`) until the app's larger surfaces arrive. A canvas of another
+   * shape is a fault either way.
    */
-  resize(width: number, height: number, dpr: number, pixels?: { width: number; height: number }): { width: number; height: number };
+  resize(width: number, height: number, dpr: number, pixels?: { width: number; height: number }, rung?: boolean): { width: number; height: number };
   /**
    * End the engine as the worker's `close` does (13-native-6b-13): its loops,
    * its stage and device, its ear. Its rAF asks are dropped from the queue,
@@ -345,7 +361,7 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
   /*
    * Whether the engine's canvas fits the surface it draws into. The engine
    * sizes its canvas from the page's box and its own dpr, which is the
-   * quality governor's rung (src/frame/grid.ts) and may sit below the screen's
+   * quality governor's rung (src/lib/governor.ts) and may sit below the screen's
    * scale, so the canvas can be smaller than the surface: the plate's last
    * pass draws the whole attachment it is handed (no viewport is set in
    * src/gpu), so a smaller canvas is the same picture scaled up, as the
@@ -353,10 +369,15 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
    * would be cut), and a different shape is the picture stretched, the touch
    * landing off its point: the shape may differ only by the one pixel either
    * side loses to rounding.
+   *
+   * `held` is the one case a larger canvas is not a fault (13-native-1h-2d):
+   * surfaces the app made the size of a lowered rung, which the governor has
+   * since climbed past. No frame is drawn into them while that lasts (see
+   * `getCurrentTexture` below), so nothing is cut; the shape is still checked.
    */
   let sized = pixels;
-  const misfit = (w: number, h: number): string | null => {
-    if (w > sized.width || h > sized.height) return `the engine sized its canvas ${w}×${h}, past the surface's ${sized.width}×${sized.height}`;
+  const misfit = (w: number, h: number, held = false): string | null => {
+    if (!held && (w > sized.width || h > sized.height)) return `the engine sized its canvas ${w}×${h}, past the surface's ${sized.width}×${sized.height}`;
     if (Math.abs(w / h - sized.width / sized.height) > 2 / Math.min(h, sized.height)) return `the engine sized its canvas ${w}×${h}, not the surface's shape ${sized.width}×${sized.height}`;
     return null;
   };
@@ -365,7 +386,7 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
   let device: GPUDevice | null = null;
   let config: GPUCanvasConfiguration | null = null;
   let current: GPUTexture | null = null;
-  let draws = 0, devices = 0, grabs = 0, nulls = 0;
+  let draws = 0, devices = 0, grabs = 0, nulls = 0, outgrown = 0;
   /*
    * The control for `npm run enginehelper`'s lost-device line (13-native-6b-17b).
    * Since #1769 the canvas stand-in below answers outside a helper frame with
@@ -470,6 +491,20 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
     configure(c: GPUCanvasConfiguration) { config = c; configured(c); },
     unconfigure() {},
     getCurrentTexture() {
+      /*
+       * A canvas larger than the surface it was handed (13-native-1h-2d). It
+       * could not happen while the surfaces were always the stage's size,
+       * since the governor's rungs only go down from there. Now the app makes
+       * them the size of a rung that has held, so the wall's scaler does the
+       * enlarging and not this pass's bilinear read, and the governor climbs
+       * back whenever the frame times allow, inside the engine's own frame
+       * and with no word to anyone. Until the app has seen that frame's
+       * `canvas` and sent larger surfaces, the engine's passes are sized for
+       * a target the surface is not: the frame goes to the helper's own
+       * texture, which is always the canvas's size, and is counted so the
+       * host can say the surface was left as it was.
+       */
+      if (current && (Number(canvas.width) > current.width || Number(canvas.height) > current.height)) { outgrown++; grabs++; return grabTexture(); }
       if (current && (!drewInto || readable(current))) { draws++; drewInto = true; return current; }
       if (OLD_CANVAS && !current) { nulls++; return null; }
       grabs++;
@@ -545,40 +580,79 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
     return threw;
   };
 
-  const until = performance.now() + waitMs;
-  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-  while (!device && !failure && performance.now() < until) await pause(50);
-  if (failure) throw new Error(`the engine found no GPU: ${failure}`);
-  if (!device) throw new Error(`the engine had no device after ${waitMs / 1000} s`);
-  const dev = device as GPUDevice;
-  const cfg = config as unknown as GPUCanvasConfiguration;
-  /*
-   * The app's surfaces are 8-bit BGRA on an SDR screen and half floats on an
-   * HDR one (DawnPlate.swift, 13-native-6b-9). The engine asks for the
-   * preferred canvas format, which is BGRA on a Mac and on Linux's Dawn, and
-   * for half floats when `(dynamic-range: high)` holds and its extended
-   * configuration reads back extended, which the facade's does. A query that
-   * holds the screen SDR by hand (`?screen=sdr`) still disagrees with half
-   * float surfaces, and that is said here rather than drawn wrong.
-   */
-  if (cfg.format !== want) throw new Error(`the engine configured ${cfg.format}; the app's surfaces are ${want}`);
-  faults = (e) => { if (closed) lateOne('gpuError'); else say({ type: 'fault', kind: 'gpuError', message: (e as GPUUncapturedErrorEvent).error.message.slice(0, 300) }); };
-  dev.addEventListener('uncapturederror', faults);
+  const end = () => {
+    if (closed) return;
+    engine({ type: 'close' });
+    closed = true;
+    // The engine cancelled its own asks as it unmounted; anything it left would run on the next engine's frame.
+    queue.clear();
+    // The crash log is one per process, not one per engine: workerHost points
+    // its carry (`carryTo`, src/lib/crashLog.ts) at the engine's post, and its
+    // half-second count keeps running after the engine closes. In a browser
+    // worker that never shows, since a closed engine ends its worker; here the
+    // process goes on, and the first reopen run found the count still
+    // arriving at the closed host half a second later (`late` {"crashLog":1}).
+    // Point it at nothing until the next engine's workerHost points it at its
+    // own post, so the closed host hears nothing, which `late` then proves.
+    carryTo(() => {});
+    try { grabTex?.destroy(); } catch { /* its device is gone */ }
+    grabTex = null;
+  };
 
-  const warm = dev.createTexture({ size: [pixels.width, pixels.height], format: cfg.format, usage: cfg.usage ?? GPUTextureUsage.RENDER_ATTACHMENT });
-  current = warm;
-  // The pipelines build as the first frames ask for them (about 18 s on software Vulkan); frames until two have drawn.
-  const start = draws;
-  while (draws - start < 2 && performance.now() < until) {
-    const threw = flush(performance.now());
-    if (threw) throw new Error(`the engine's warm frame threw: ${threw}`);
-    await dev.queue.onSubmittedWorkDone();
-    await pause(5);
+  /*
+   * From here to the return, an engine is running that nothing outside holds
+   * yet: the host gets its handle only from the return, so a throw on the way
+   * (no device in time, a canvas format the surfaces are not, a warm frame
+   * that threw) left it alive until the helper ended, with the solver's memory
+   * and its status and crash counts still arriving (13-native-6b-29k). It is
+   * closed here, as the app would close it, and then the refusal goes on.
+   */
+  let warm: GPUTexture | null = null;
+  let dev: GPUDevice;
+  let cfg: GPUCanvasConfiguration;
+  try {
+    const until = performance.now() + waitMs;
+    const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    while (!device && !failure && performance.now() < until) await pause(50);
+    if (failure) throw new Error(`the engine found no GPU: ${failure}`);
+    if (!device) throw new Error(`the engine had no device after ${waitMs / 1000} s`);
+    dev = device as GPUDevice;
+    cfg = config as unknown as GPUCanvasConfiguration;
+    /*
+     * The app's surfaces are 8-bit BGRA on an SDR screen and half floats on an
+     * HDR one (DawnPlate.swift, 13-native-6b-9). The engine asks for the
+     * preferred canvas format, which is BGRA on a Mac and on Linux's Dawn, and
+     * for half floats when `(dynamic-range: high)` holds and its extended
+     * configuration reads back extended, which the facade's does. A query that
+     * holds the screen SDR by hand (`?screen=sdr`) still disagrees with half
+     * float surfaces, and that is said here rather than drawn wrong.
+     */
+    if (cfg.format !== want) throw new Error(`the engine configured ${cfg.format}; the app's surfaces are ${want}`);
+    faults = (e) => { if (closed) lateOne('gpuError'); else say({ type: 'fault', kind: 'gpuError', message: (e as GPUUncapturedErrorEvent).error.message.slice(0, 300) }); };
+    dev.addEventListener('uncapturederror', faults);
+
+    warm = dev.createTexture({ size: [pixels.width, pixels.height], format: cfg.format, usage: cfg.usage ?? GPUTextureUsage.RENDER_ATTACHMENT });
+    current = warm;
+    // The pipelines build as the first frames ask for them (about 18 s on software Vulkan); frames until two have drawn.
+    const start = draws;
+    while (draws - start < 2 && performance.now() < until) {
+      const threw = flush(performance.now());
+      if (threw) throw new Error(`the engine's warm frame threw: ${threw}`);
+      await dev.queue.onSubmittedWorkDone();
+      await pause(5);
+    }
+    if (draws - start < 2) throw new Error(`the engine drew ${draws - start} warm frames in ${waitMs / 1000} s`);
+    fits(Number(canvas.width), Number(canvas.height));
+    current = null;
+    warm.destroy();
+  } catch (e) {
+    current = null;
+    // A close that throws must not take the refusal's place: the word the page hears is why the open failed.
+    try { warm?.destroy(); end(); } catch (c) { say({ type: 'fault', kind: 'gpuError', message: `closing the refused engine threw: ${String(c).slice(0, 300)}` }); }
+    // What the closed engine still tries to post is counted like any closed engine's, so the count goes out with
+    // the refusal: the host never holds a handle to ask, and `post` drops those words, so nobody would hear them.
+    throw Object.assign(e instanceof Error ? e : new Error(String(e)), { late });
   }
-  if (draws - start < 2) throw new Error(`the engine drew ${draws - start} warm frames in ${waitMs / 1000} s`);
-  fits(Number(canvas.width), Number(canvas.height));
-  current = null;
-  warm.destroy();
 
   let asks = 0;
   return {
@@ -595,38 +669,21 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
       return (await grabPlateFrame()) ?? null;
     },
     send(msg) { if (closed) lateOne(`ask ${msg.type}`); else { asks++; engine(msg); } },
-    resize(width, height, scale, named) {
+    resize(width, height, scale, named, rung) {
       if (closed) { lateOne('ask resize'); return { width: Number(canvas.width), height: Number(canvas.height) }; }
       const s = Number(scale) > 0 ? Number(scale) : 1;
       engine({ type: 'resize', width, height, dpr: s });
       engine({ type: 'rect', rect: { left: 0, top: 0, width, height } });
       sized = named ?? { width: Math.max(1, Math.round(width * s)), height: Math.max(1, Math.round(height * s)) };
       // workerHost runs the engine's resizers as it takes the line, so the canvas has its new size now.
-      const e = misfit(Number(canvas.width), Number(canvas.height));
+      const e = misfit(Number(canvas.width), Number(canvas.height), rung === true);
       if (e) say({ type: 'fault', kind: 'gpuError', message: e });
       return { width: Number(canvas.width), height: Number(canvas.height) };
     },
-    close() {
-      if (closed) return;
-      engine({ type: 'close' });
-      closed = true;
-      // The engine cancelled its own asks as it unmounted; anything it left would run on the next engine's frame.
-      queue.clear();
-      // The crash log is one per process, not one per engine: workerHost points
-      // its carry (`carryTo`, src/lib/crashLog.ts) at the engine's post, and its
-      // half-second count keeps running after the engine closes. In a browser
-      // worker that never shows, since a closed engine ends its worker; here the
-      // process goes on, and the first reopen run found the count still
-      // arriving at the closed host half a second later (`late` {"crashLog":1}).
-      // Point it at nothing until the next engine's workerHost points it at its
-      // own post, so the closed host hears nothing, which `late` then proves.
-      carryTo(() => {});
-      try { grabTex?.destroy(); } catch { /* its device is gone */ }
-      grabTex = null;
-    },
+    close: end,
     frame(texture, ts) {
       current = texture;
-      const before = draws, t0 = performance.now();
+      const before = draws, was = outgrown, t0 = performance.now();
       const threw = flush(ts);
       const encodeMs = performance.now() - t0;
       current = null;
@@ -634,7 +691,7 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
       // The camera, once a frame rather than on the engine's post, so one that stops inside the rule's gap still has its last place told.
       const seen = lastShot as ShotMsg | null;
       if (seen && tellShot(seen, performance.now())) say(seen);
-      return { drew: draws > before, threw, encodeMs, display: lastDisplayName(), canvas: [Number(canvas.width), Number(canvas.height)] };
+      return { drew: draws > before, threw, encodeMs, display: lastDisplayName(), canvas: [Number(canvas.width), Number(canvas.height)], outgrew: outgrown > was };
     },
     shot: () => lastShot,
     report() {

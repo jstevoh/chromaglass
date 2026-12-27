@@ -315,7 +315,7 @@ export function makeTick(refs: TickRefs) {
     // Followed while paused too, so a sequence stopped in the dark still
     // brings the light back up on a paused plate.
     paceNowRef.current = approachPace(paceNowRef.current, paceTargetRef.current, realDt);
-    frameBubblesRef.current = currentSettings.bubbles ?? 0;
+    frameBubblesRef.current = Math.max(currentSettings.bubbles ?? 0, currentSettings.bubbleFizz ?? 0);
     if (isActiveRef.current) {
       // The LFOs, on the bar rather than on the second: see `modulators.ts`.
       modRef.current.step(realDt, clockIsFixed() ? 0 : tempoRef?.current?.bpm ?? 0, currentSettings, currentAudioData?.features);

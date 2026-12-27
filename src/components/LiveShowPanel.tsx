@@ -10,6 +10,7 @@ import { probeVideoEncoders } from '../lib/liveStream';
 import { macDrawsPlate, onMacPlateBack } from '../lib/macApp';
 import { liveRates, type LiveEncodeRate } from '../lib/liveRate';
 import { TierLockBanner } from './TierLock';
+import { standbyWanted } from '../lib/liveStandby';
 import { useStandby } from '../hooks/useStandby';
 
 /**
@@ -235,7 +236,7 @@ export function LiveShowPanel() {
         One press, not two like Go: it is undone by the next press, and a
         viewer meets a card that says the show is coming, not a stream gone.
       */}
-      <Button height={32} full pressed={standby.on} onClick={() => { void setLiveStandby(!standby.on); }} testId="live-standby"
+      <Button height={32} full pressed={standby.on} onClick={() => { void setLiveStandby(!standbyWanted()); }} testId="live-standby"
         title={standby.on ? 'Back to the plate and the show\'s sound' : 'Put the stand-by card on the wall and on the stream, until pressed again: silent in the room, with its music on the stream'}>
         {standby.on ? 'On stand-by · back to the show' : 'Stand by'}
       </Button>

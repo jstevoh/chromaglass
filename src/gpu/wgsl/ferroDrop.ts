@@ -413,16 +413,25 @@ fn softbox(R: vec3f, d: vec3f, tu: f32, tv: f32) -> f32 {
   return box * (1.0 - 0.35 * clamp(max(u / tu, v / tv), 0.0, 1.0));
 }
 
-/* The room above the plate along R (in the air, z up), with the key and the strip in it. */
-fn studio(R: vec3f, key: vec3f) -> vec3f {
+/* The room above the plate along R (in the air, z up), split into ambient tent and bright softboxes. */
+fn studioParts(R: vec3f, key: vec3f) -> array<vec3f, 2> {
   let lens = 1.0 - smoothstep(0.9877, 0.9962, R.z);
-  var c = vec3f(${ROOM.top.toFixed(1)} + ${(ROOM.horizon - ROOM.top).toFixed(1)} * (1.0 - R.z)) * lens;
-  c += vec3f(1.0, 0.97, 0.92) * ${KEY.radiance.toFixed(1)} * softbox(R, key, ${KEY.tanU}, ${KEY.tanV});
+  let ambient = vec3f(${ROOM.top.toFixed(1)} + ${(ROOM.horizon - ROOM.top).toFixed(1)} * (1.0 - R.z)) * lens;
   let away = -normalize(key.xy);
   let strip = vec3f(away * ${Math.cos(STRIP.elevation)}, ${Math.sin(STRIP.elevation)});
-  c += vec3f(0.92, 0.96, 1.0) * ${STRIP.radiance.toFixed(1)} * softbox(R, strip, ${STRIP.tanU}, ${STRIP.tanV});
-  return c;
+  let lights = vec3f(1.0, 0.97, 0.92) * ${KEY.radiance.toFixed(1)} * softbox(R, key, ${KEY.tanU}, ${KEY.tanV})
+             + vec3f(0.92, 0.96, 1.0) * ${STRIP.radiance.toFixed(1)} * softbox(R, strip, ${STRIP.tanU}, ${STRIP.tanV});
+  return array<vec3f, 2>(ambient, lights);
 }
+
+fn studio(R: vec3f, key: vec3f) -> vec3f {
+  let p = studioParts(R, key);
+  return p[0] + p[1];
+}
+
+/* Specular key/strip softbox light separated out of ferroDropSeen when SPEC_OUT > 0.5 (PLAN 47d-2). */
+var<private> ferroDropSpec: vec3f = vec3f(0.0);
+var<private> ferroDropZ: f32 = 0.5;
 
 /*
   The light the dye column at uv lets through, one way across the whole gap:
@@ -506,9 +515,13 @@ fn ferroDropSeen(fuv: vec2f, key: vec3f, bg: vec3f, gapUnits: f32) -> vec3f {
   let dir = select(vec2f(0.0), Rw.xy / max(sinw, 1e-6), sinw > 1e-6);
   let above = max(gapLc - h, 0.0);
   var seen: vec3f;
+  var dropLights = vec3f(0.0);
   if (Rw.z > 0.0 && sinw * DROP_N_WATER < 1.0) {
     let sa = sinw * DROP_N_WATER;
-    seen = studio(vec3f(dir * sa, sqrt(1.0 - sa * sa)), key);
+    let sp = studioParts(vec3f(dir * sa, sqrt(1.0 - sa * sa)), key);
+    seen = sp[0];
+    dropLights = sp[1];
+    if (SPEC_OUT <= 0.5) { seen += dropLights; }
   } else if (Rw.z > 0.0) {
     let travel = sinw / Rw.z * (above + gapLc);
     seen = pow(max(plateSeen(fuv + dir * travel * LC_UV, bg), vec3f(0.0)), vec3f(2.2));
@@ -517,6 +530,8 @@ fn ferroDropSeen(fuv: vec2f, key: vec3f, bg: vec3f, gapUnits: f32) -> vec3f {
     seen = pow(max(plateSeen(fuv + dir * travel * LC_UV, bg), vec3f(0.0)), vec3f(2.2));
   }
   let dye = pow(dyeColumnAt(fuv), vec3f(2.0 * above / max(gapLc, 1e-3)));
+  ferroDropSpec = F * dropLights * dye;
+  ferroDropZ = clamp(h / max(gapLc, 1e-3), 0.1, 1.0);
   return pow(max(F * seen * dye, vec3f(0.0)), vec3f(1.0 / 2.2));
 }
 `;

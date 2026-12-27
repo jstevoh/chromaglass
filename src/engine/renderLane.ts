@@ -89,13 +89,22 @@ export interface RenderLane {
 }
 
 /**
- * `hold` is asked at every act and not kept: the mount writes the hold when
- * the stage comes up and clears it when it goes, and a rebuild (a lost
- * device, a new resolution) is a new mount with a new hold.
+ * `hold` is asked when a render begins, and the render keeps what it was
+ * given: the mount writes the hold when the stage comes up and clears it
+ * when it goes, and a rebuild (a lost device, a new resolution) is a new
+ * mount with a new hold. The page's renderer keeps its own the same way
+ * (`hooks/useSongRender.ts` takes `render()` once), and that is what makes a
+ * lost GPU say so: the old mount's hold answers "the GPU was lost during the
+ * render", for good. Asked for afresh at every act, as this was until
+ * 50d-5e-3c, a rebuild that finished between two frames put a hold in the box
+ * that had begun nothing: its `step` failed as "step with no render running",
+ * which tells the owner nothing, and its `settle` passed with half the song
+ * drawn. Only `end` asks again, as the page's does, for whichever plate is up
+ * now; a hold that began nothing takes an `end` as nothing to do.
  */
 export function makeRenderLane(hold: () => VisualizerRender | null): RenderLane {
-  /** The render that holds the clock: the seed to put back, and whether its first frame is drawn. */
-  let run: { seedBefore: number; stepped: boolean } | null = null;
+  /** The render that holds the clock: the plate it began on, the seed to put back, and whether its first frame is drawn. */
+  let run: { plate: VisualizerRender; seedBefore: number; stepped: boolean } | null = null;
   /** The last act taken, settled or not: the next waits for it (the header's "the order"). */
   let last: Promise<unknown> = Promise.resolve();
 
@@ -117,7 +126,7 @@ export function makeRenderLane(hold: () => VisualizerRender | null): RenderLane 
         const seedBefore = run ? run.seedBefore : showSeed();
         if (typeof a.seed === 'number') setShowSeed(a.seed);
         beginFixedClock(a.fps);
-        run = { seedBefore, stepped: false };
+        run = { plate, seedBefore, stepped: false };
         try {
           const laid = await plate.begin({ fps: a.fps, width: a.width, height: a.height, stepRate: a.stepRate, grid: a.grid, lookId: a.lookId, digest: a.digest });
           return { value: { what: 'renderBegun', grid: laid.grid, lookId: laid.lookId, stepRate: laid.stepRate }, transfer: [] };
@@ -129,21 +138,19 @@ export function makeRenderLane(hold: () => VisualizerRender | null): RenderLane 
         }
       }
       case 'step': {
-        const plate = hold();
-        if (!plate) throw new Error('the plate went away during the render');
         if (!run) throw new Error('step with no render running');
         // Frame 0 is drawn at the clock's start; every later frame is one tick on.
         if (run.stepped) tickFixedClock();
         run.stepped = true;
-        const frame = await plate.step(heardOf(a), a.timestampUs, a.durationUs);
+        const frame = await run.plate.step(heardOf(a), a.timestampUs, a.durationUs);
         return {
           value: { what: 'renderFrame', picture: { kind: 'bitmap', bitmap: frame, width: frame.displayWidth, height: frame.displayHeight } },
           transfer: [frame as unknown as Transferable],
         };
       }
       case 'settle': {
-        const plate = hold();
-        if (!plate) throw new Error('the plate went away during the render');
+        const plate = run?.plate ?? hold();
+        if (!plate) throw new Error('the plate is not up, so there is nothing to settle');
         await plate.settle();
         return { value: { what: 'done' }, transfer: [] };
       }

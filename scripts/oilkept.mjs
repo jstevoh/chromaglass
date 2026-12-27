@@ -155,7 +155,7 @@ const REST = 0.03;
   on the owner's Mac, deploy 2037, and here: 1.2778 of 0.03, the press down
   to 0.566 of REST). Flattening the check's dish back to 0 would hide what
   the app now ships, so the gap is read against the dome the solver lays,
-  the same line gapRest runs (wgsl/fluid/gap.ts):
+  the same line squeezeUpdate runs (wgsl/fluid/gap.ts):
 
     rest = clamp(cover − DISH_REST_GAP · curve · (r² − 0.5) · 2, floor, top)
 

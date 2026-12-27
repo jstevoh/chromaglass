@@ -32,6 +32,7 @@
   is sixteen times the pixels of the harness's other renders.
 */
 import { readWebm, readMp4 } from './media-read.mjs';
+import { engineSide } from './engineside.mjs';
 
 const PORTRAIT_FRAMES = 30;
 
@@ -81,9 +82,12 @@ export async function portraitLines({ browser, page, url, song, fps, seed, settl
 
   const free = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   try {
+    // `url` carries `engine=worker` when the run has the word, and then the engine is asked in its worker.
+    const side = engineSide(free);
     await free.goto(`${url}&tierGates=1`, { waitUntil: 'load' });
     await free.waitForTimeout(settleMs);
-    const engine = await free.evaluate(() => window.chromaglassDebug?.().engine ?? null);
+    await side.ready().catch((e) => console.log(`   the free page: ${e.message.split('\n')[0]}`));
+    const engine = await side.evaluate(() => window.chromaglassDebug?.()?.engine ?? null).catch(() => null);
     if (!isGpu(engine)) {
       check('8b. on the free site, a Portrait 1080 request (1080x1920) is a 720x1280 film with the mark', false, `the free page came up on ${engine ?? 'no engine'}`);
       return;

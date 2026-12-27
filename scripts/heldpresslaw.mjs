@@ -182,6 +182,13 @@ export const FAR_PER_CLOSING = 1.69e-4;
   an empty count. And the control passed with no press at all (nothing closing
   is a long way from Stefan's too), so it asks for the film as well.
 */
+/*
+  The dome a plate is asked for (plateRest in src/lib/sheet.ts), r the distance
+  from the middle over the half width. Written out here and not imported, so
+  that a plate is held to the shape and not to itself.
+*/
+export const domeRest = (i, j, n, curve) => { const x = (i + 0.5) / n - 0.5, y = (j + 0.5) / n - 0.5; return 0.03 * (1 - 2 * curve * (Math.min(1, 4 * (x * x + y * y)) - 0.5)); };
+
 export const thinDomeLines = ({ r, check, press, curve, spring, dt, settle, watch, drain }) => {
   const e = (x) => x.toExponential(2), end = settle + watch;
   if (!r.law || !r.film0 || !r.plate1 || !r.law.late || !(r.law.rest.length > 0)) { check('on the Thin Gap\'s 0.6 dome, the held press\'s film was read', false, 'the lab gave no squeeze film to read'); return; }
@@ -191,9 +198,7 @@ export const thinDomeLines = ({ r, check, press, curve, spring, dt, settle, watc
   const pc = (x) => `${(100 * x).toFixed(1)}%`;
   const lab0 = r.film0, lab1 = r.plate1, late = r.law.late;
   const mid = law.middle;
-  // The dome the plate is asked for (plateRest in src/lib/sheet.ts: 0.03·(1 − 2·curve·(r² − 0.5)), r the distance from the
-  // middle over the half width), written out here and not imported so that the plate is held to the shape and not to itself.
-  const dome = ([i, j]) => { const x = (i + 0.5) / r.law.n - 0.5, y = (j + 0.5) / r.law.n - 0.5; return 0.03 * (1 - 2 * curve * (Math.min(1, 4 * (x * x + y * y)) - 0.5)); };
+  const dome = ([i, j]) => domeRest(i, j, r.law.n, curve);
   const bent = Math.max(...r.law.rest.map((c) => off(c[2], dome(c)))), flat = Math.min(...r.law.rest.map((c) => off(0.03, dome(c))));
   check(`on the Thin Gap, the plate under the press is the ${curve} dome before the press comes down: every cell's rest gap within 1% of the dome's own, where a flat plate would be ${pc(flat)} off or more`,
     r.law.rest.every((c) => Number.isFinite(c[2])) && bent < 0.01 && flat > 0.05,
@@ -223,4 +228,54 @@ export const thinDomeLines = ({ r, check, press, curve, spring, dt, settle, watc
     ratios.every((x) => Number.isFinite(x[3]) && x[3] > 0) && hi / lo < 1.05 && ratios.every((x) => off(x[3], FAR_PER_CLOSING) < 0.1)
       && late.speed < 3e-4 && r.closing.speed > 20 * late.speed,
     `${ratios.map(([s, speed, all, q]) => `step ${s}: far ${e(speed)} over ${all.toFixed(4)} a second is ${q.toExponential(3)}`).join('; ')} (highest over lowest ${(hi / lo).toFixed(3)})`);
+};
+
+/*
+  Where a press on the old plate (Thin Gap off) comes to rest (PLAN 38w-19e).
+  The hands lay it as a hard disc on their own L texels, and the solver's
+  cells are finer, so a cell on the disc's edge is only partly under the
+  palm. Glass covers the share c of it and stands on the floor; the rest of
+  the cell keeps its own resting gap h0. The cell's gap is the mean over its
+  area, so the lowest it can go is
+
+      h = c·GAP_FLOOR + (1 − c)·h0
+
+  and there it stops. `palmShare` works c out from the disc that was asked
+  for and the two grids. It reads nothing from the solver, but it is the same
+  straight-line blend the solver carries a press across by, so it says how the
+  disc lands on the cells and not the true overlap of a circle with a square:
+  a solver that carries the disc some other way fails, and one whose blend is
+  a poor picture of a circle does not. What holds the blend itself is the
+  volume line in scripts/pressrim.mjs, which counts texels and blends nothing.
+  pressrim asks this law of every cell after a short hold; heldpress's rim
+  line asks it at the end of its long one.
+*/
+export const palmShare = (i, j, n, { L, at, radius }) => {
+  const X = (i + 0.5) * L / n - 0.5, Y = (j + 0.5) * L / n - 0.5;
+  const x0 = Math.floor(X), y0 = Math.floor(Y), fx = X - x0, fy = Y - y0;
+  let c = 0;
+  for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) {
+    if (Math.hypot(x0 + a - at[0], y0 + b - at[1]) < radius) c += (a ? fx : 1 - fx) * (b ? fy : 1 - fy);
+  }
+  return c;
+};
+export const palmRest = (c, h0) => c * GAP_FLOOR + (1 - c) * h0;
+
+/*
+  How far a held press's cells stand from that rest: `rest` and `held` are
+  heldpress's own lists of the cells about the palm, [i, j, gap], from the
+  same glass with no hand on it and from the end of the hold. Returns the
+  worst miss as a share of the law and how many cells were asked, whole and
+  part-covered apart, so a list with no edge in it cannot pass.
+*/
+export const palmStands = (rest, held, n, press) => {
+  let off = 0, whole = 0, part = 0;
+  if (!rest || !held || rest.length !== held.length) return { off: Infinity, whole, part };
+  held.forEach(([i, j, h], k) => {
+    const c = palmShare(i, j, n, press);
+    if (c <= 0) return;
+    if (c < 1) part++; else whole++;
+    off = Math.max(off, Math.abs(h / palmRest(c, rest[k][2]) - 1));
+  });
+  return { off, whole, part };
 };

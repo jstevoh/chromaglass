@@ -201,7 +201,7 @@ export function expNear0(z: number): number {
 
 /**
  * The gap's rest at plate fraction (x, y) under Plate Shape `curve`, as the
- * shader lays it (gapRest, squeezeUpdate: 0.03 bowed by the shape, between
+ * shader lays it (squeezeUpdate: 0.03 bowed by the shape, between
  * the floor and 0.06). Below zero the glasses touch in the middle.
  */
 export function plateRest(x: number, y: number, curve: number): number {

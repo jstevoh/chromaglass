@@ -190,7 +190,7 @@ const runIn = (page, kind, hold = 200) => page.evaluate(async ({ N, kind, hold }
   lab.dyeDisc(0.5, 0.5, 0.45, [1.2, 0.3, 0.8], 1.3);
   lab.flush();
   await lab.step(10);
-  const set = (B) => lab.solver().setBubbles(new Float32Array(B.flatMap(([u, v, c]) => [u, v, c / N, 1])), B.length, 0.25, new Float32Array(B.flatMap(() => [0, 0, 1, 0.5])));
+  const set = (B) => lab.solver().setBubbles(new Float32Array(B.flatMap(([u, v, c]) => [u, v, c / N, 1])), B.length, new Float32Array(B.flatMap(() => [0, 0, 1, 0.5])));
   /* The plate's total, and of the cells `inside` picks, their mean, least and
      most. The least, the most and the plate's deepest cell are taken channel
      by channel (the three absorbances and the density), each as a share of
@@ -313,7 +313,7 @@ const heldIn = (page) => page.evaluate(async ({ N, HELD_CELLS, RHO_UV }) => {
     const got = [];
     for (let k = 0; k < 12; k++) {
       const u = 0.5 + (k * 0.618034 % 1) / N, v = 0.5 + ((k + 0.5) / 12) / N;
-      lab.solver().setBubbles(new Float32Array([u, v, R / N, share]), 1, 0.25, new Float32Array([0, 0, 1, 0.5]));
+      lab.solver().setBubbles(new Float32Array([u, v, R / N, share]), 1, new Float32Array([0, 0, 1, 0.5]));
       await lab.step(1);
       const air = await lab.solver().readAir();
       if (!air) throw new Error('there is no air field to read');

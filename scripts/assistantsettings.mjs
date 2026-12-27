@@ -23,7 +23,7 @@ import { readFileSync } from 'fs';
 import { PIN_RANGE } from '../src/lib/deskPins.ts';
 import { LEARNABLE_SETTINGS, curveOf } from '../src/lib/midi.ts';
 import { helpFor } from '../src/lib/controlHelp.ts';
-import { assistantSettingsText } from './assistantSettingsTable.mjs';
+import { assistantSettingsText, deviceDialsText } from './assistantSettingsTable.mjs';
 
 const results = [];
 const check = (name, pass, detail = '') => {
@@ -62,6 +62,21 @@ const reworded = (k) => (k === key ? 'a different line' : helpFor(k));
 check(`control: a moved range (${key} max +1) or a reworded help line makes a different table, so the first line can fail`,
   assistantSettingsText({ ...app, PIN_RANGE: moved }) !== made && assistantSettingsText({ ...app, helpFor: reworded }) !== made,
   `${key} max ${PIN_RANGE.get(key).max} -> ${PIN_RANGE.get(key).max + 1}`);
+
+// The gadgets' dials (PLAN 61a-2): the same table without the room's settings, held to the app the same way.
+const roomKeys = JSON.parse(readFileSync('server/assistant-room-keys.json', 'utf8'));
+const dialsMade = deviceDialsText(app, roomKeys);
+const dialsFile = readFileSync('server/device-dials.json', 'utf8');
+check('server/device-dials.json is the table the app makes now (run `npm run build` and commit it if not)',
+  dialsMade === dialsFile, dialsMade === dialsFile ? `${dialsFile.length} bytes` : `differs at byte ${firstDiff(dialsMade, dialsFile)}`);
+const dials = Object.keys(JSON.parse(dialsFile));
+const roomIn = dials.filter((k) => roomKeys.includes(k));
+const left = keys.filter((k) => !roomKeys.includes(k) && !dials.includes(k));
+check("a gadget's dials are every pinnable setting but the room's", dials.length > 50 && roomIn.length === 0 && left.length === 0,
+  `${dials.length} dials, ${roomIn.length} of the room's ${roomKeys.length} among them, ${left.length} missing`);
+check('control: a moved range, or a dial made the room\'s, makes a different table',
+  deviceDialsText({ ...app, PIN_RANGE: moved }, []) !== deviceDialsText(app, []) && deviceDialsText(app, [...roomKeys, dials[0]]) !== dialsMade,
+  `${key} moved, ${dials[0]} taken out`);
 
 const passed = results.filter(Boolean).length;
 console.log(`\n${passed}/${results.length} checks passed`);

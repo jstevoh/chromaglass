@@ -681,14 +681,14 @@ export function surfacesCore({ check, probeSays, root }) {
   // guard's last condition is what hands a new scale under a stage to `fitToPlace`.
   const noResize = plate.includes('}elseifmoved,engineOpen,engineReady,!fits(px){fitToPlace()}elseifmoved,engineOpen,engineReady,stage!=nil{send(["type":"rect",');
   const noRescale = plate.includes('guardengineOpen,engineReady,!helperEnded,letp=place,letfirst=surfaces.first,') && plate.includes(',stage==nilelse{ifstage!=nil{fitToPlace()};return}');
-  const noStage = plate.includes('privatefuncstaged(_to:(width:Int,height:Int)?,byline:[String:Any]?){stage=toifletline{stageLine=line}fitToPlace()}');
+  const noStage = plate.includes('privatefuncstaged(_to:(width:Int,height:Int)?,byline:[String:Any]?){stage=toframes.sync{rung.stage(options.draft?nil:to)}ifletline{stageLine=line}fitToPlace()}');
   const oneFit = plate.includes('iftype=="ready",!engineReady{engineReady=trueturn=ResizeTurn()fitToPlace()')
     && plate.includes('funcfitToPlace(again:Bool=false){guardoptions.under,engineOpen,engineReady,!helperEnded,letp=placeelse{return}'
       + 'letpx=PlateStage.pixels(stage:stage,box:p.pixels(scale:pageDpr),inside:options.draft)guardagain||!fits(px)else{ifletline=stageOwed(px){send(line)};return}guardturn.mayAsk()else{return}'
-      + 'guardmakeSurfaces(width:px.width,height:px.height)else{resizeFailed("nosurfacesof\\(px.width)×\\(px.height)",sent:false);return}'
+      + 'letat=atRung(px)guardmakeSurfaces(width:at.width,height:at.height)else{resizeFailed("nosurfacesof\\(at.width)×\\(at.height)",sent:false);return}'
       + 'turn.sent(surfaces)rescues.asked()frames.sync{resizing=true}ifletline=stageOwed(px){send(line)}'
       + 'varask:[String:Any]=["width":p.width,"height":p.height,"dpr":pageDpr,"surfaces":surfaces.map{IOSurfaceGetID($0)}]'
-      + 'ifstage!=nil{ask["pixels"]=[px.width,px.height]}send(["resize":ask])}');
+      + 'ifstage!=nil{ask["pixels"]=[at.width,at.height]}ifat!=px{ask["rung"]=true}send(["resize":ask])}');
   // The three guards above are only the claim if they are the only ways in: the word is
   // set in one place (set at the open as well, every guard would pass at once), and the
   // file makes a set in four places and sends a resize in two, each read above or at the

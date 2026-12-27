@@ -14,10 +14,12 @@ import { SPIKES_WGSL, fieldOnAxis, SPIKE_ONSET, SPIKE_FULL, SPIKE_PITCH, SPIKE_B
 import { LIFT_ONSET } from '../src/gpu/wgsl/standing';
 import { magnetReach, magnetDepth } from '../src/lib/magnetSize';
 import { MAGNET_RADIUS } from '../src/gpu/wgsl/magnetDisc';
-import { BeadField, rasterDrops } from '../src/lib/beads';
+import { BeadField, beadPopulation, rasterDrops } from '../src/lib/beads';
+import { setShowSeed } from '../src/lib/rng';
 import { BeadPacker, packBytes } from '../src/lib/beadPack';
 import { fillPlateUniforms, magnetsOnPlate, type PlateView } from '../src/gpu/plateUniforms';
 import { sourceSettings } from '../src/lib/plateSources';
+import { builtInSequences } from '../src/lib/sequencer';
 import { WebGPUOutput, fillOutputUniforms } from '../src/gpu/output';
 import { speciesOf } from '../src/lib/liquidProps';
 import { DEFAULT_LIQUID_TYPES } from '../src/types';
@@ -27,7 +29,7 @@ import { DEFAULT_SETTINGS, type VisualizerSettings } from '../src/types';
 import type { GpuStepParams } from '../src/gpu/solverTypes';
 import { CELL_TRAVEL, advanceCellClock, stepDisplacement } from '../src/lib/detailFlow';
 import { carreau, carreauIndex, SHEAR_TIME_S, SHEAR_WALL, SHEAR_SETTLE_S } from '../src/lib/rheology';
-import { phasePour, type PhasePourShape } from '../src/lib/phasePour';
+import { phasePour, phasePourLevel, type PhasePourShape } from '../src/lib/phasePour';
 import { clockGlassBodies, clockGlassPours, clockGlassCell, splodascopeCell, splodascopeDiscs, classicDiscs, classicCell, LAVA_BODIES, lavaLampCell, foamSeeds, foamCell, FOAM_WASH, FOAM_CELL_DYE } from '../src/lib/oilLay';
 import { PRESETS } from '../src/presets';
 import { HELD_PRESETS } from '../src/lib/lavaHold';
@@ -39,6 +41,9 @@ import { layLift } from '../src/sim/pressLay';
 import { pourToGpu } from '../src/sim/pourLay';
 import { RhythmSheet, stampedVolume, kickRoom } from '../src/lib/sheet';
 import { GlassPress, glassDepth } from '../src/lib/glassPress';
+import { PopPiles } from '../src/lib/bubbleClose';
+import { layGaps, type GapPlate } from '../src/sim/gapLays';
+import { SheetGapSync } from '../src/sim/sheetGapSync';
 import { PRESS_RING, pressDye, pressGpuDye, pressOil, pressTake } from '../src/lib/pressRing';
 import { layFinger, handEdge } from '../src/lib/handSolid';
 import { STIR_BAR, createStirBar, holdStirBar, stepStirBar, stirRadius, stirHalfLength, type StirBar } from '../src/lib/stirBar';
@@ -416,14 +421,24 @@ const api = {
     l.glass.press(l.L, Math.round(x * l.L), Math.round(y * l.L), radii.map((r) => r * l.L / 128), depth, down);
     return depth;
   },
-  /** One step of the glass, its change laid for the next flush beside the sheet's, as the app's liftStep lays it. Returns the cells laid. */
+  /**
+   * One step of the glass, laid as the app lays it: on a thin gap through the
+   * app's own function (src/sim/gapLays.ts, what FluidSimulation.liftStep
+   * calls), so a fault in how that hands the glass to the solver is seen here
+   * and not only in the running app (PLAN 59-57m). It is called with the glass
+   * up as well, since that is when it tells the solver no dent is held. The
+   * sheet stays `sheetStep`'s, so the one handed over here is idle. A plate
+   * that has not stepped as a thin gap keeps no dent, and takes the change for
+   * the next flush beside the sheet's.
+   */
   glassStep(dt = 1 / 60, spring = BASE.gapSpring, curve = 0) {
-    const l = lab!;
-    if (!l.glass?.live) return 0;
-    const out = l.sheetGap ?? new Float32Array(l.L * l.L);
-    const cells = l.glass.step(l.L, dt, spring, out, curve);
-    if (cells > 0) l.sheetGap = out;
-    return cells;
+    const l = lab!, gap = () => l.sheetGap ??= new Float32Array(l.L * l.L);
+    if (!l.solver.thinGapLive) { if (l.glass?.live) l.glass.step(l.L, dt, spring, gap(), curve); return; }
+    layGaps({
+      size: l.L, gpu: l.solver, thinGap: true, dtSeconds: dt, lastStep: { ...BASE, gapSpring: spring, plateCurve: curve } as GpuStepParams,
+      glassPress: l.glass ?? new GlassPress(), popPiles: new PopPiles(), popsFrom: null, sheet: new RhythmSheet(),
+      pressedCells: {} as GapPlate['pressedCells'], pressedDepth: {} as GapPlate['pressedDepth'],
+    }, new SheetGapSync(), gap);
   },
   /** What the glass has pressed and laid: for the checks. */
   glassState() { const g = lab!.glass; return g ? { live: g.live, kicks: g.kicksPressed, steps: g.steps, laid: g.laid, closed: g.closed, opened: g.opened, deepest: g.deepest } : null; },
@@ -661,6 +676,8 @@ const api = {
   foamCellDye: FOAM_CELL_DYE,
   /** Every shipped look's id, for a check that asks something of all of them. */
   lookIds() { return PRESETS.map(p => p.id); },
+  /** Every stage of the shows the app ships, with what it lays over its look. */
+  showStages() { return builtInSequences().flatMap(q => q.stages.map(s => ({ show: q.name, stage: s.name, settings: s.settings ?? {} }))); },
   /** A palette colour as the app lays it: the dye's absorbance per unit (lib/dye.ts). */
   dyeOf(rgb: [number, number, number]) { return dyeAbsorbances(...rgb); },
   /** The film level and gain the app's frame settles on for a dye grid (`density`, size × size, one amount a cell), as sim/filmExposure.ts reads it (`npm run gelpool`). */
@@ -683,6 +700,7 @@ const api = {
   pour(shape: PhasePourShape, scale: number) {
     const drops = phasePour(shape, scale);
     for (const d of drops) lab!.solver.addPhase(d.x, d.y, d.r, d.amount);
+    lab!.solver.settlePhase(phasePourLevel(drops));
     return drops.length;
   },
   /** Ferro Pushes Dye's exchanges at full, as the engine runs them. */
@@ -1007,7 +1025,7 @@ const api = {
    */
   MAGNET_E, MAGNET_BS, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, NU_REF, FERRO_NU, LIQUID_DENSITY, REST_GAP, REST_GAP_METRES, GAP_METRES, PLATE_METRES, STEFAN_FILM,
   /** The oil beads and drops, to lay a field on the lab's plate (`cam.beadMask` below). */
-  BeadField, rasterDrops,
+  BeadField, beadPopulation, rasterDrops, setShowSeed,
   /** The beads' list and the plate's GPU drawing of it, for `npm run beadmask` (PLAN 14ab-6). */
   BeadPacker, packBytes,
   /**

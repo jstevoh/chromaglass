@@ -117,6 +117,10 @@ const ALLOW = {
     crypto: 1,
     why: 'the one-time code the Mac app\'s window files a browser sign-in under (PLAN 23.17f, newHandoffCode); it guards a credential, so it must be unguessable, and seeded it would be the same code on every ?seed= run; never drawn',
   },
+  'src/lib/oneTabSignIn.ts': {
+    crypto: 1,
+    why: 'the AES-GCM nonce a finished sign-in is sealed with on its way back to the Mac app (PLAN 23.17f-4, sealFor); a nonce must never repeat, and seeded it would on every ?seed= run; never drawn',
+  },
 };
 
 /** Every source of randomness in one file, by kind, with lines. */
@@ -483,7 +487,7 @@ if (process.argv.includes('--lab')) {
       for (const b of p.blobs) lab.dye(b.x, b.y, b.r, b.rgb, b.d);
       for (const k of p.kicks) lab.vel(k.x, k.y, 0.08, k.v);
       lab.flush();
-      lab.solver().setBubbles(new Float32Array(p.bubbles.packed), p.bubbles.count, 0.8, new Float32Array(p.bubbles.finger));
+      lab.solver().setBubbles(new Float32Array(p.bubbles.packed), p.bubbles.count, new Float32Array(p.bubbles.finger));
       await lab.step(90);
       const dye = await lab.field('dye');
       const px = await lab.render(160, {}, { bubbles: 0.8 });

@@ -34,7 +34,9 @@
  * setters and the closeup's hands on the host's lane. A rebuild (`glEpoch`,
  * a lost device or a new resolution) was React running the mount's effect
  * again: here it is the same unmount and mount, a task later, as React's
- * effect ran after the render that asked for it.
+ * effect ran after the render that asked for it. After a lost device it
+ * waits for one thing more, a new canvas from the page (`canvasAsk`, PLAN
+ * 54r-4g; see `rebuild` below).
  *
  *   - the pictures (`picture`, and the `film` command that says which film is
  *     on): the film's and the poured video's frames, a poured still and the
@@ -81,7 +83,7 @@ import { governorReading } from './governorReading';
 import { attachDebug } from './debug';
 import { isReportCall } from './reportParts';
 import { fitLayers, layersWanted } from './layers';
-import { sceneFromWire, type Ask, type AnswerValue, type Command } from './messages';
+import { pixelsFrom, sceneFromWire, type Ask, type AnswerValue, type Command } from './messages';
 import type { PlateSnapshot } from './handle';
 import type { PlateGesture } from './gesture';
 import type { installPageGlobals } from './workerGlobals';
@@ -129,8 +131,8 @@ export function runEngine(
   const pictures = makeWorkerPictures(state, acts, surface);
   // The ear's own port (PLAN 50d-5e-6): the worklet's readings laid over the page's last `ear` (`workerEar.ts`).
   const ear = makeWorkerEar(inbox.heard);
-  // A song render's acts, one at a time and answered by id (PLAN 50d-5c-2, `renderLane.ts`). The hold is asked for on
-  // each act, not kept: a remount makes a new one, and a render that outlives its plate is told so by an error.
+  // A song render's acts, one at a time and answered by id (PLAN 50d-5c-2, `renderLane.ts`). The hold is asked for when
+  // a render begins and kept by it: a remount makes a new one, and a render that outlives its plate is told so by the old one's error.
   const renderLane = makeRenderLane(() => acts.render());
   // The checks' read of the pour and the film (`npm run engineworker`, `lib/checkHooks.ts`), in this global as on the page's; and of the ear's port.
   if (new URLSearchParams((globalThis as unknown as { window: { location: URL } }).window.location.search).has('debug')) {
@@ -154,13 +156,14 @@ export function runEngine(
   */
   const target = open.target;
   if (target.kind !== 'canvas') throw new Error('the worker draws on a transferred canvas');
-  const canvas = target.canvas as OffscreenCanvas;
+  let canvas = target.canvas as OffscreenCanvas;
   let rect: PageRect = open.rect;
-  Object.defineProperties(canvas, {
+  const dress = (c: OffscreenCanvas) => Object.defineProperties(c, {
     clientWidth: { get: () => rect.width },
     clientHeight: { get: () => rect.height },
     getBoundingClientRect: { value: () => new DOMRect(rect.left, rect.top, rect.width, rect.height) },
   });
+  dress(canvas);
 
   // What the component lent from its props, made here (`MountLends`).
   const tempoRef: { current: TempoSource | null } = { current: null };
@@ -187,7 +190,7 @@ export function runEngine(
     emit,
     // The page's screens hear of the device in the lane's own words; the plate built again is this worker's to do
     // (PLAN 50d-5c-1), after the call that asked returns, since it unmounts the engine that is asking.
-    device: (word) => { if (word.type === 'rebuild') setTimeout(remount, 0); else post(word); },
+    device: (word) => { if (word.type === 'rebuild') rebuild(); else post(word); },
     /*
       The frame's ear: the last `ear` that arrived (PLAN 50d-5d-3), with the
       worklet's own reading laid over it while its port is hearing (50d-5e-6).
@@ -212,6 +215,24 @@ export function runEngine(
   function remount() {
     unmount();
     unmount = mountEngine(canvas as unknown as HTMLCanvasElement, state, inbox, plate, lends, host);
+  }
+  /*
+    The plate built again, on the same canvas for a new resolution and on a
+    new one after a lost device (PLAN 54r-4g). When the browser's GPU process
+    dies it takes a worker's WebGPU canvas with it: the device comes back,
+    the liquid is laid on it and the plate says it recovered, but this thread
+    is given no more animation frames for that canvas, so nothing was ever
+    drawn on it again and the wall stayed black. A canvas on the page does not
+    have this, and there is no telling from in here which kind of loss it was
+    (a device destroyed on its own leaves the canvas well), so every loss asks:
+    a new canvas costs the page one element, while the plate is dark anyway.
+    The build waits for it in `case 'canvas'`. The Mac app's helper draws on
+    the app's own surfaces and has no page canvas to be handed, so it builds
+    again in place as before.
+  */
+  function rebuild() {
+    if (state.glLostRef.current && !surface) post({ type: 'canvasAsk' });
+    else setTimeout(remount, 0);
   }
 
   // A fader's ride (see the header): what it lays over the look, or nothing.
@@ -240,8 +261,12 @@ export function runEngine(
       case 'stepDyes': acts.stepDyes(); break;
       case 'pace': acts.pace(c.sample); break;
       case 'pourText': {
-        const logo = c.logo && c.logo.picture.kind === 'bitmap'
-          ? { source: c.logo.picture.bitmap as ImageBitmap, aspect: c.logo.aspect } : undefined;
+        // A bitmap in a web worker, its pixels in the Mac app's helper (13-native-6c-4);
+        // pixels cut short on the way are no logo, and the words pour without it.
+        const p = c.logo?.picture;
+        const px = p?.kind === 'pixels' ? pixelsFrom(p) : null;
+        const logo = c.logo && p?.kind === 'bitmap' ? { source: p.bitmap as ImageBitmap, aspect: c.logo.aspect }
+          : c.logo && px ? { source: null, pixels: px, aspect: c.logo.aspect } : undefined;
         acts.pourText(c.rows, { colour: c.colour, logo });
         break;
       }
@@ -321,20 +346,24 @@ export function runEngine(
     sixtieth of a turn off on a shot one frame old, and three on one sent ten
     times a second. With it, when they change, the drawing buffer's size and
     the letterbox (`drawn`, the host's lane).
+
+    And after a frame the wall asked for (`draw` below): a projector over the
+    show's window stops this thread's animation frames while the wall goes on
+    asking, and a hand from the phone would be placed by the camera and the
+    dishes of the moment the window was covered (50d-5e-1e).
   */
   const { macroShotRef, rotationAnglesRef, layer1ViewRef, stageRef } = state;
   let shotFrame = 0, shotId = 0;
-  let sent: { cx: number; cy: number; zoom: number; whip: number; turns: number[]; dx: number; dy: number; vz: number } | null = null;
+  let sent: { cx: number; cy: number; zoom: number; whip: number; dishSpread?: number; turns: number[]; dx: number; dy: number; vz: number } | null = null;
   let drawnW = -1, drawnH = -1, drawnBoxed = false;
-  const shoot = () => {
-    shotFrame = requestAnimationFrame(shoot);
+  const tell = () => {
     const s = macroShotRef.current, turns = rotationAnglesRef.current, v = layer1ViewRef.current;
-    let same = !!sent && sent.cx === s.cx && sent.cy === s.cy && sent.zoom === s.zoom && sent.whip === s.whip
+    let same = !!sent && sent.cx === s.cx && sent.cy === s.cy && sent.zoom === s.zoom && sent.whip === s.whip && sent.dishSpread === s.dishSpread
       && sent.dx === v.dx && sent.dy === v.dy && sent.vz === v.zoom && sent.turns.length === turns.length;
     if (same) for (let i = 0; i < turns.length; i++) if (sent!.turns[i] !== turns[i]) { same = false; break; }
     if (!same) {
-      sent = { cx: s.cx, cy: s.cy, zoom: s.zoom, whip: s.whip, turns: turns.slice(), dx: v.dx, dy: v.dy, vz: v.zoom };
-      post({ type: 'shot', frame: ++shotId, at: performance.now(), cx: s.cx, cy: s.cy, zoom: s.zoom, whip: s.whip, turns: sent.turns, layer1View: { zoom: v.zoom, dx: v.dx, dy: v.dy } });
+      sent = { cx: s.cx, cy: s.cy, zoom: s.zoom, whip: s.whip, dishSpread: s.dishSpread, turns: turns.slice(), dx: v.dx, dy: v.dy, vz: v.zoom };
+      post({ type: 'shot', frame: ++shotId, at: performance.now(), cx: s.cx, cy: s.cy, zoom: s.zoom, whip: s.whip, dishSpread: s.dishSpread, turns: sent.turns, layer1View: { zoom: v.zoom, dx: v.dx, dy: v.dy } });
     }
     const boxed = !!stageRef.current || !!lends.frameRef.current;
     if (canvas.width !== drawnW || canvas.height !== drawnH || boxed !== drawnBoxed) {
@@ -342,6 +371,7 @@ export function runEngine(
       post({ type: 'drawn', width: drawnW, height: drawnH, boxed });
     }
   };
+  const shoot = () => { shotFrame = requestAnimationFrame(shoot); tell(); };
   shotFrame = requestAnimationFrame(shoot);
 
   return (m: ToWorker) => {
@@ -398,6 +428,17 @@ export function runEngine(
         for (const r of resizers) r();
         return;
       case 'rect': rect = m.rect; return;
+      // The page's answer to `canvasAsk` (see `rebuild`). This loop's own frame is asked for again too: the ask that was
+      // waiting went to the canvas that gets none.
+      case 'canvas':
+        canvas = m.canvas;
+        rect = m.rect;
+        dress(canvas);
+        drawnW = -1;
+        cancelAnimationFrame(shotFrame);
+        shotFrame = requestAnimationFrame(shoot);
+        remount();
+        return;
       case 'frame': lends.frameRef.current = m.frame; return;
       case 'calls': calls = m.calls; setCalls(); return;
       case 'hands': if (hands) for (const sample of m.samples) hands.take(sample); return;
@@ -409,7 +450,7 @@ export function runEngine(
         return;
       }
       case 'picture': pictures.picture(m); return;
-      case 'draw': frameAsk?.(m.ts); return;
+      case 'draw': frameAsk?.(m.ts); tell(); return;
       case 'earPort': ear.port(m.port); return;
       case 'handMark': ear.hand(m.at); return;
       case 'visibility': globals.visibility(m.visibility); return;
@@ -431,7 +472,7 @@ export function runEngine(
         state.glLostRef.current = true;
         post({ type: 'lost', lost: true });
         post({ type: 'failure', failure: null });
-        setTimeout(remount, 0);
+        rebuild();
         return;
       case 'close':
         clearInterval(reads);

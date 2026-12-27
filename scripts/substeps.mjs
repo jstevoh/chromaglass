@@ -129,7 +129,7 @@ const { KERNELS, THIN_FACE, PREBUILT_FACE, SURFACE_KERNELS, CARRY_COURANT, CARRY
 const BARS_CAP = carrySubstepsAt(N), CAP = CARRY_COURANT * BARS_CAP, CLAMPED = CARRY_CLAMP * BARS_CAP;
 // And the maze's sixths and their air's give, which run after carryCourant and read its faces too (PLAN 19ak-38d-2f).
 const PLANNED = ['bodyAdvectSub', 'bodyAdvectSubAir', 'bodyAdvectPairSub', 'bodyAdvectPairSubAir', 'mixAdvectSub', 'bodyAdvectSharpSub', 'bodyAdvectSharpSubAir',
-  'bodyAdvectSplitSub', 'bodyAdvectSplitOnSub', 'bodyAdvectSplitSubAir', 'bodyAdvectSplitOnSubAir', 'airGiveSub', 'bodyAdvectThin', 'bodyAdvectThinAir', 'airGiveThin'];
+  'bodyAdvectSplitSub', 'bodyAdvectSplitSubAir', 'airGiveSub', 'bodyAdvectThin', 'bodyAdvectThinAir', 'airGiveThin'];
 // What only the rebuild has: the cell's velocity from the solve's faces, and the ride read for the face.
 const REBUILDS = /fn tfCell\(|fn tfFlow\(/;
 /*

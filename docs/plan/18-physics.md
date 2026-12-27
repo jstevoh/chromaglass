@@ -284,6 +284,7 @@ its frame rate live. "Free" means no new passes or texture reads.
       - 2026-12-18, #1937: the second half (turning phone tilt and Plate Rock into the fluid frame) shipped as `18a-13e-2`. The first half (keeping the hand's Gravity apart from a look's, Evolve's, or a patch's Gravity before feeding `sloshAccel`) was left untouched and still waits on the owner.
       - 2026-12-18, #2006: the second half (turning phone tilt and Plate Rock into the fluid frame) shipped as `18a-13e-2`. The first half (keeping the hand's Gravity apart from a look's, Evolve's, or a patch's Gravity before feeding `sloshAccel`) was left untouched and still waits on the owner.
       - 2026-12-18, #2097: the second half (turning phone tilt and Plate Rock into the fluid frame) shipped as `18a-13e-2`. The first half (keeping the hand's Gravity apart from a look's, Evolve's, or a patch's Gravity before feeding `sloshAccel`) was left untouched and still waits on the owner.
+      - 2026-12-18, #2332: the second half (turning phone tilt and Plate Rock into the fluid frame) shipped as `18a-13e-2`. The first half (keeping the hand's Gravity apart from a look's, Evolve's, or a patch's Gravity before feeding `sloshAccel`) was left untouched and still waits on the owner.
     - **18a-13g. Lenses that move and pull back.** The dish reads where the oil is
       from the plate every frame and holds each lens at its capillary thickness: a
       lens has no inner wave and one stretched thinner does not dewet into droplets.
@@ -469,3 +470,11 @@ its frame rate live. "Free" means no new passes or texture reads.
   thinned for the lamp (Dye Budget, or the dish's own amounts), judged by the same rule,
   rather than the black ground keeping it: a look stays dark on a projector only by being
   deep dye (18b-2). One look at a time, `lamp-gallery` before and after.
+
+- **18f-5** (S, Claude, open): an even film of alcohol breaks an even film of oil into stripes one cell wide. On the thin gap
+  (`thinGap` 1), Soap Bursts 0, Alcohol Bursts 1, an even 0.05 of alcohol over an even 0.5 of oil
+  turns into a checkerboard of 0.9 and 0.09 within half a second, with 3.05 piled at the rim. Alcohol
+  leaves at the dish's edge and the pull starts there. A pattern at the size of the grid's own cells is
+  the solver's, not the liquid's. Seen in the lab at 64 and 128 cells, not yet looked for in the app.
+A trap for the next lab check: laying a field over the whole square loses 21.5% on the first step,
+because the dish is round. A check that counts a total steps once first.

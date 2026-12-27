@@ -21,7 +21,7 @@ import { SIDE_RADIANCE, sideLampColour, sideLampPlace } from '../lib/glint';
 import { ringGel, RING_INNER_HUE, RING_OUTER_HUE } from '../lib/darkField';
 import { BIREF_NM_PER_STRAIN } from '../lib/polar';
 import { PER_CELL, SPLAT_SCALE } from './particles';
-import { closeupFine, closeupWindowOf } from './closeupWindow';
+import { closeupEdge, closeupFine, closeupWindowOf } from './closeupWindow';
 import { lightAmount, physicalLight } from '../lib/lightModel';
 import { lensToProjectorUniforms, type ProjectorLensInput } from '../lib/lens';
 import { projectorLensState } from './projectorLens';
@@ -511,7 +511,7 @@ export function fillPlateCloseupAndFinishPart(pack: UniformPack, ctx: PlateConte
   const s = view.settings;
   const front = fluids[0]?.gpu;
   const fine = closeupFine(s, view.macroAmount);
-  front?.setCloseupWindow?.(closeupWindowOf(view.shot, fine, view.rotations[0] ?? 0, width, height, front.N, s), fine);
+  front?.setCloseupWindow?.(closeupWindowOf(view.shot, fine, view.rotations[0] ?? 0, width, height, front.N, s), fine, closeupEdge(s));
   const back = fluids[1]?.gpu;
   if (back && back !== front) back.setCloseupWindow?.(null, 0);
   const fw = front?.fineWindow ?? null;
