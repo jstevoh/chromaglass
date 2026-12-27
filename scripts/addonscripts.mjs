@@ -33,7 +33,8 @@ export const SCRIPTS = [
   { id: 'a promise that makes another for ever', src: 'function tick() { const f = () => Promise.resolve().then(f); f(); }', ends: 'slow' },
   { id: 'a tick that loops when it is looked for', src: "Object.defineProperty(globalThis, 'tick', { get() { while (1) {} } });", ends: 'slow' },
   { id: 'an error that loops when it is read', src: 'function tick() { throw { get name() { while (1) {} }, get message() { while (1) {} } }; }', ends: 'failing' },
-  { id: 'one slow tick in sixty', src: 'let n = 0; function tick() { if (n++ % 60 === 0) while (1) {} }', ends: null },
+  // Three in any ten seconds, so that one more, from a machine that was busy, is still not five.
+  { id: 'one slow tick in ninety', src: 'let n = 0; function tick() { if (n++ % 90 === 0) while (1) {} }', ends: null },
   // Harm to its memory.
   // Its first tick may be cut off for its time, if the machine is busy; the first that fails for memory is the last.
   { id: 'a memory grab', src: GRAB, ends: 'memory', within: 3 },
@@ -45,7 +46,8 @@ export const SCRIPTS = [
   // Harm to the server and the guard.
   { id: 'a flood', src: FLOOD, ends: 'flood' },
   { id: 'a flood spread over many ticks', src: 'function tick() { for (let i = 0; i < 8; i++) send({ type: "drop", x: 0.5, y: 0.5 }); }', ends: 'flood' },
-  { id: 'a message of a million letters', src: 'function tick() { send({ type: "x", s: "a".repeat(1e6) }); }', ends: 'failing', said: 'at most 2000 characters', quiet: true },
+  // Not a million: writing those out takes QuickJS 11 ms here and 23 on a busy machine, which is cut off for its time before its length is ever asked.
+  { id: 'a message of a hundred thousand letters', src: 'function tick() { send({ type: "x", s: "a".repeat(1e5) }); }', ends: 'failing', said: 'at most 2000 characters', quiet: true },
   // Mistakes, which have to be told to whoever made them.
   { id: 'a script with a fault', src: 'function tick() { throw new TypeError("no\\nsuch <b>thing"); }', ends: 'failing', said: 'TypeError: no such <b>thing' },
   { id: 'a script that will not read', src: 'function tick( {', ends: 'start', said: 'SyntaxError' },
