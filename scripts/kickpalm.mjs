@@ -97,6 +97,8 @@ function strokes(cord, look, strength) {
   const down = new Map();
   const out = { push: 0, flow: 0, seconds: 0, deepest: 0, count: 0, up: 0, left: 0 };
   let onset = null, frames = [];
+  // The off-beat (PLAN 57-34) is told by the bar, not by a drum. Here it is struck with the drums, by a bar that knows nothing else: what is judged is the palm's stroke, and `npm run accentlooks` holds when it comes.
+  const struck = { get offbeat() { return onset ?? { at: null }; }, weighAt: () => null, now: { period: 0 } };
   const read = () => {
     // Each spot the palm went down on since the hit, frame by frame.
     for (const spot of new Set(frames.flatMap(f => [...f.keys()]))) {
@@ -127,7 +129,7 @@ function strokes(cord, look, strength) {
       read();
       if (step <= EVERY * HITS) onset = { at: time, last: strength, strength };
     }
-    ear.update({ ...QUIET, onsets: { kick: onset ?? { at: null }, snare: onset ?? { at: null }, hats: { at: null } } }, time);
+    ear.update({ ...QUIET, onsets: { kick: onset ?? { at: null }, snare: onset ?? { at: null }, hats: { at: null } } }, time, struck);
     const ctx = { sound: QUIET, shape: null, room: null, film: null, hits: ear, roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 1, masters };
     hands.step([cord], areas, (m, band) => cordReading(ctx, m, 0, band), 1 / HZ, plate, masters);
     hands.lay(SINK, 192, 1 / HZ, () => ({ r: 1, g: 1, b: 1 }), 0, { pace: 1, dice: () => 0.5, plate });

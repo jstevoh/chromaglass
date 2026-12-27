@@ -1464,7 +1464,23 @@
         "on the half beat the low end lands hardest on, none taken for the end",
         "of a fill, and the phone's line naming it. The control weighs the same",
         "kicks from the one, as it was, and presses nothing in the two styles",
-        "that leave the one empty. About half a minute."
+        "that leave the one empty. And the off-beat (57-34): the hits that",
+        "answer the weight, on the style's own places and never on the weight,",
+        "where a hand on the snare comes down on it in every bar of a one-drop.",
+        "About half a minute."
+      ]
+    },
+    {
+      "name": "The looks land on the song's important beats",
+      "shard": "sound2",
+      "run": "npm run accentlooks",
+      "why": [
+        "The looks with Accent the One and the three with a second hand on the",
+        "off-beat (PLAN 57-34, src/presetsAccent.ts), played a one-drop, a",
+        "waltz and a rock song through the app's own ear and hands. A press is",
+        "the even one times its beat's weight, the same to the last bit with the",
+        "setting at 0; the second hand comes down once for each off-beat, on the",
+        "answer, in a place the kick has no hand. About five seconds."
       ]
     },
     {
