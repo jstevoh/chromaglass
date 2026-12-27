@@ -31,3 +31,5 @@ What it costs the picture: the lit foot round every body goes, so a frame that i
 - **47a-3f**: line 9 reads colour, but not a colour edge's width. Still open.
 - **47a-3g**: a plate that shows it exists now: the wide rim read 0.57 by sector with a reach of 4/256 and 0.69 with 5/256.
 - **47a-3e**: more to time now: the dial up also reads the grid sharp for the means and the fill, every step.
+
+Also here: `macturns`, new on main, was red about one run in six (2 of 12). A short Mac job's time was counted twice in the moment between its writing it to the turn's file and its lock going, so a waiter found the turn used up and the long job went early. The file names the hold it has counted now, and the check has a line for it; 0 red in 20 runs.

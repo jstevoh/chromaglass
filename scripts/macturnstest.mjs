@@ -19,7 +19,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { AGED_SEC, cleanLabel, countDead, LEAD_MS, nameNow, passes, SHORT_MAX_SEC, TURN_SEC, usedNow, wanted, watcher, writeTurn } from './macturns.mjs';
+import { AGED_SEC, cleanLabel, countDead, holdId, LEAD_MS, nameNow, passes, SHORT_MAX_SEC, TURN_SEC, usedNow, wanted, watcher, writeTurn } from './macturns.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const NEW = join(here, 'maclock.mjs');
@@ -144,6 +144,14 @@ try {
     const once = usedNow(lock, watcher(), null);
     countDead(lock, { ...dead, pid: 8, ageSec: 4000 }, watcher());
     ok(once === 190 && usedNow(lock, watcher(), null) === 490, 'a short job that died counts against the turn once, whoever finds it, and for no more than its limit', `100 s, then ${once}, then ${usedNow(lock, watcher(), null)}`);
+    // Its lock still stands for a moment after a short job has written its time.
+    const ending = { pid: 9, startedAt: new Date().toISOString(), passes: true, short: true, raw: 'pid: 9', ageSec: 200, timeoutSec: 300 };
+    writeTurn(lock, 100);
+    const running = usedNow(lock, watcher(), ending);
+    writeTurn(lock, 300, holdId(ending));
+    const between = usedNow(lock, watcher(), ending);
+    countDead(lock, ending, watcher());
+    ok(running === 300 && between === 300 && usedNow(lock, watcher(), null) === 300, 'a short job that ends is counted once while its lock still stands, and not again if it dies there', `${running} s running, ${between} s with its time written, ${usedNow(lock, watcher(), null)} s after`);
     ok(LEAD_MS.turn < 1e12 && LEAD_MS.aged > 5e11 && SHORT_MAX_SEC === 300 && TURN_SEC === 600 && AGED_SEC === 14400, 'the places lie between a show job\'s and a reading\'s; five minutes, ten minutes, four hours');
   }
 
@@ -226,13 +234,11 @@ try {
     async () => {
       // A lock's start is written in whole seconds, so a running job may read as
       // a second older than it is: nothing beside ten minutes, but the made-up
-      // turn has to be longer than one short job and that second, with room for a
-      // busy machine's starts between them: jobs of 1.8 s in a turn of 3.4 left
-      // 0.6 s for those, and a loaded runner took it (S1 then L2). Now 1.4 s.
-      const l = line('limit', { CG_TURN_SEC: '5.4' });
+      // turn has to be longer than one short job and that second.
+      const l = line('limit', { CG_TURN_SEC: '3.4' });
       await l.holder('L1', [1500]);
       await l.waiter('L2', [50]);
-      for (const s of ['S1', 'S2', 'S3', 'S4']) await l.waiter(s, [s < 'S3' ? 3000 : 50], short);
+      for (const s of ['S1', 'S2', 'S3', 'S4']) await l.waiter(s, [s < 'S3' ? 1800 : 50], short);
       await l.all();
       ok(l.order() === 'L1 S1 S2 L2 S3 S4' && l.clashes() === 0, 'a turn ends at its limit: the long job goes, then the short ones left', l.order());
     },

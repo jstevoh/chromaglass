@@ -564,7 +564,7 @@ export async function acquireFilmLock({
     const letGo = (ended) => {
       if (!lockTaken) return;
       const heldMs = Date.now() - takenMs;
-      if (turn?.passes) turns.writeTurn(lock, turn.usedSec + heldMs / 1000);
+      if (turn?.passes) turns.writeTurn(lock, turn.usedSec + heldMs / 1000, turns.holdId?.(parseLockText(lockBody, takenMs)));
       note(ended, heldMs);
       lockTaken = false;
       heldBeforeMs += heldMs;
