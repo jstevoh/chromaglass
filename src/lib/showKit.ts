@@ -59,13 +59,7 @@ import { downloadText } from './userPresets';
 import { isCustomLiquid, liquidToSpec } from './liquidFile';
 import type { LiquidType } from '../types';
 import {
-  type SongMap, type TrackEvolutionState, type SavedPerformance, type TrackFingerprint
-} from './musicTypes';
-import {
-  getAllSongMaps, putSongMap,
-  getAllTrackStates, putTrackState,
-  getAllPerformances, putPerformance,
-  getAllFingerprints, putFingerprint
+  readSongMemory, putSongMap, putTrackState, putPerformance, putFingerprint, type SongMemory
 } from './musicDb';
 
 export const SHOW_KIT_FORMAT = 'chromaglass-show';
@@ -157,12 +151,7 @@ export interface KeyStore {
   removeItem(key: string): void;
 }
 
-export interface MusicDump {
-  songMaps: SongMap[];
-  tracks: TrackEvolutionState[];
-  performances: SavedPerformance[];
-  fingerprints: TrackFingerprint[];
-}
+export type MusicDump = SongMemory;
 
 export interface ShowBackup {
   format: typeof SHOW_KIT_FORMAT;
@@ -323,13 +312,33 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * A song is `lost` when its map did not go in (or, for one the file has no map
  * of, its fingerprint). `part` counts the songs that are here without
  * everything the file had on them: the fingerprint, or how the look had grown
- * with the listens.
+ * with the listens. The names are the titles the file has for them, which may
+ * be fewer: a song learnt by ear alone can have none.
  */
-export interface MusicLost { songs: number; part: number; performances: number }
+export interface MusicLost { songs: number; part: number; performances: number; songNames?: string[]; partNames?: string[] }
 
 const isrcOf = (r: unknown): unknown => (r as { isrc?: string }).isrc;
 /** The songs a file remembers, each once, by map or by fingerprint. */
 const songsIn = (m: MusicDump): Set<unknown> => new Set([...m.songMaps, ...m.fingerprints].map(isrcOf));
+
+/** The titles a file has for these songs. They come out of a file, so one that is a page long, or has line breaks in it, is cut to a name's size. */
+function namesOf(ids: Iterable<unknown>, rows: readonly { isrc?: string; title?: string; artist?: string }[]): string[] {
+  const tidy = (s: unknown) => { const t = typeof s === 'string' ? s.slice(0, 200).replace(/\s+/g, ' ').trim() : ''; return t.length > 60 ? `${t.slice(0, 59)}…` : t; };
+  const names = new Map<unknown, string>();
+  for (const r of rows) {
+    const title = names.has(r.isrc) ? '' : tidy(r.title), by = tidy(r.artist);
+    if (title) names.set(r.isrc, by ? `${title} by ${by}` : title);
+  }
+  return [...ids].flatMap(id => names.get(id) ?? []);
+}
+const NAMES_SHOWN = 6;
+/** "A, B and 3 more" for `total` songs of which these have names; nothing when none has. */
+const listed = (names: readonly string[] | undefined, total: number): string => {
+  if (!names?.length) return '';
+  const shown = names.slice(0, NAMES_SHOWN), more = total - shown.length;
+  return `${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
+};
+const everyRow = (m: MusicDump) => [...m.songMaps, ...m.fingerprints, ...m.tracks];
 
 /** Counts it from the records the database would not keep. */
 export function musicLost(m: MusicDump, refused: ReadonlySet<unknown>): MusicLost {
@@ -337,7 +346,10 @@ export function musicLost(m: MusicDump, refused: ReadonlySet<unknown>): MusicLos
   const mapped = new Set(m.songMaps.map(isrcOf));
   const lost = gone([...m.songMaps, ...m.fingerprints.filter(f => !mapped.has(isrcOf(f)))]);
   const part = [...gone([...m.fingerprints, ...m.tracks])].filter(id => !lost.has(id));
-  return { songs: lost.size, part: part.length, performances: m.performances.filter(p => refused.has(p)).length };
+  return {
+    songs: lost.size, part: part.length, performances: m.performances.filter(p => refused.has(p)).length,
+    songNames: namesOf(lost, everyRow(m)), partNames: namesOf(part, everyRow(m)),
+  };
 }
 
 /** The loss in words, or null where there was none. */
@@ -347,7 +359,38 @@ export function lostWords(l: MusicLost): string | null {
     l.part ? `part of what was learnt about ${plural(l.part, l.songs ? 'other song' : 'song')}` : '',
     l.performances ? plural(l.performances, 'saved take') : '',
   ].filter(Boolean);
-  return parts.length ? `${parts.join(' and ')} could not be saved on this machine` : null;
+  if (!parts.length) return null;
+  const part = listed(l.partNames, l.part);
+  const names = [listed(l.songNames, l.songs), part && l.songs ? `in part: ${part}` : part].filter(Boolean).join('; ');
+  return `${parts.join(' and ')} could not be saved on this machine${names ? ` (${names})` : ''}`;
+}
+
+/**
+ * What a backup is without, because this machine's song memory would not be
+ * read, in words with what to do about it; null when all of it was
+ * (PLAN 54n-2h). The songs are named where another of the four stores still
+ * has their titles, and not counted: those stores need not know them all.
+ * Where none has a title, nobody can say whether there were any, and it says
+ * "any songs".
+ */
+export function unreadWords(m: MusicDump, unread: readonly (keyof MusicDump)[]): string | null {
+  if (!unread.length) return null;
+  const parts: string[] = [];
+  let names = '', many = true;
+  if (unread.includes('songMaps')) {
+    const known = new Set(everyRow(m).map(isrcOf));
+    parts.push(known.size ? 'what this show has learnt of its songs' : 'any songs this show has learnt');
+    many = !known.size;
+    const found = namesOf(known, everyRow(m));
+    names = found.length ? `among them ${listed(found, found.length)}` : '';
+  } else {
+    if (unread.includes('fingerprints')) parts.push('the fingerprints it knows its songs by');
+    if (unread.includes('tracks')) { parts.push('how the look has grown with each of its songs'); many = false; }
+  }
+  if (unread.includes('performances')) parts.push('any takes saved from your performances');
+  const what = parts.join(' and ');
+  return `${what[0].toUpperCase()}${what.slice(1)} could not be read, so ${many || parts.length > 1 ? 'they were' : 'it was'} left out of this file${names ? ` (${names})` : ''}. `
+    + 'The rest of the show is in it. Back up again. If it says this again, close ChromaGlass, open it and back up once more, before you rely on the file.';
 }
 
 /** What a file holds, in the words the desk and the phone show before and after an import; after one, `lost` is the songs that did not go in. */
@@ -370,20 +413,18 @@ export const backupFileName = (made: Date): string => `chromaglass-backup-${made
 
 // ── In the app: localStorage and IndexedDB ─────────────────────────
 
-async function readMusic(): Promise<MusicDump | null> {
-  try {
-    const [songMaps, tracks, performances, fingerprints] = await Promise.all([
-      getAllSongMaps(), getAllTrackStates(), getAllPerformances(), getAllFingerprints(),
-    ]);
-    return { songMaps, tracks, performances, fingerprints };
-  } catch { return null; /* a private window or a refused database: the rest still goes */ }
-}
-
-/** The show as one file's text, from this machine. */
-export async function exportShowKit(app: string): Promise<{ text: string; name: string; summary: string }> {
+/**
+ * The show as one file's text, from this machine. A private window or a
+ * refused database costs it the song memory and nothing else, and `missed`
+ * then says so (54n-2h); it is null when all of it was read.
+ */
+export async function exportShowKit(app: string): Promise<{ text: string; name: string; summary: string; missed: string | null }> {
   const made = new Date();
-  const b = backupOf(localStorage, await readMusic(), made, app);
-  return { text: JSON.stringify(b, null, 1), name: backupFileName(made), summary: backupSummary(b) };
+  const { music, unread } = await readSongMemory();
+  const b = backupOf(localStorage, music, made, app);
+  // With their maps unread the file remembers no songs, and how many there were is not known: `missed` says it, and no count does.
+  const counted = unread.includes('songMaps') ? { ...b, musicDb: undefined } : b;
+  return { text: JSON.stringify(b, null, 1), name: backupFileName(made), summary: backupSummary(counted), missed: unreadWords(music, unread) };
 }
 
 /**
@@ -413,11 +454,17 @@ export async function importShowKit(text: string): Promise<{ summary: string; mi
   return { summary: backupSummary(b, lost.songs), missed: lostWords(lost), result };
 }
 
-/** Back Up Everything: the file handed to the browser (the Mac apps put it in Downloads). */
-export async function backUpShow(app: string): Promise<string> {
-  const { text, name, summary } = await exportShowKit(app);
+/**
+ * Back Up Everything: the file handed to the browser (the Mac apps put it in
+ * Downloads), and the outcome in words. `ok` is false when the file is short of
+ * some of the song memory: the words then open with that, and whoever shows
+ * them has to see that they are read, since a file short of its songs looks
+ * like any other until it is opened on another machine (54n-2h).
+ */
+export async function backUpShow(app: string): Promise<{ text: string; ok: boolean }> {
+  const { text, name, summary, missed } = await exportShowKit(app);
   downloadText(name, text);
-  return `${name}: ${summary}.`;
+  return { text: `${missed ? `${missed}\n\n` : ''}${name}: ${summary}.`, ok: !missed };
 }
 
 /**

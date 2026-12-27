@@ -95,7 +95,9 @@ export function useSetActions({
       const list = setListRef.current;
       downloadText(`${list.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'set'}${SETLIST_FILE_EXT}`,
         writeSetListFile(list, userPresetsRef.current, sequencerRef.current?.sequences ?? []));
-    } else if (a === 'export-show') void backUpShow(APP_VERSION);
+    }
+    // A whole backup needs no box: the file arrives. One short of its songs, or none at all, does (54n-2h).
+    else if (a === 'export-show') void backUpShow(APP_VERSION).then(({ text, ok }) => { if (!ok) window.alert(text); }, err => window.alert(`The backup was not made: ${err instanceof Error ? err.message : String(err)}`));
     // The success needs no box: the page starts again with the show in it.
     else if (a === 'import-show') pickBackup((message, ok) => { if (!ok) window.alert(message); });
     else if (a === 'clear') { changeSet(starterSet(PRESETS.map(p => p.id))); setLiveItemId(null); }
