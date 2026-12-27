@@ -116,7 +116,7 @@ export function LiquidDesigner({ shelf, onShelve, onRemove, onPick }: LiquidDesi
       title: list.length === 1 ? `Export ${list[0].name}` : 'Export liquids',
       initial: list.length === 1 ? list[0].made : undefined,
       multi: list.length > 1,
-      note: list.length > 1 ? 'Non-empty fields apply to each exported liquid, keeping each liquid’s own id, version and maker key.' : undefined,
+      note: list.length > 1 ? 'What you type goes on each liquid that doesn’t say who made it. One that does keeps its own.' : undefined,
       onExport: (draft) => download('my.liquids.json', writeLiquidFile(applyMadeToMany(list, draft))),
     });
   };

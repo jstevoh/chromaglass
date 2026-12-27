@@ -21,7 +21,7 @@ export interface MadeExportRequest {
   note?: string;
   /** Pre-filled ONLY from the exported object's own `made` block — never from the account. */
   initial?: Made;
-  /** Multi-item mode: leaves blank fields untouched on each item instead of clearing them. */
+  /** Several things in one file: what is typed goes only on those that say nothing about their maker. */
   multi?: boolean;
   onExport: (draft: MadeDraft) => void;
 }
@@ -60,8 +60,8 @@ export function subscribeMadeExport(fn: () => void): () => void {
 /**
  * Apply an export dialog's draft to one or more items: a single item updates
  * its editable `by`/`about`/`terms` (keeping `id`, `version`, `maker`, and
- * omitting `made` when nothing remains), while a collection only writes
- * non-empty fields so other makers' credits are never wiped.
+ * omitting `made` when nothing remains), while in a collection only the items
+ * with no `made` block take it, so nobody's work goes out under another name.
  */
 export function applyMadeToMany<T extends { made?: Made }>(items: T[], draft?: MadeDraft): T[] {
   if (!draft) return items;

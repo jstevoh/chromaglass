@@ -276,17 +276,14 @@ export function withMade<T extends { made?: Made }>(item: T, made: Made | undefi
 }
 
 /**
- * Apply non-empty typed fields from a multi-item export dialog onto one item,
- * leaving untouched fields and the item's own `id`, `version` and `maker` as
- * they were so exporting a collection never wipes an existing maker's credit.
+ * What was typed when several things are saved to one file, put on one of them.
+ * Only a thing that says nothing about its maker takes it. A shelf holds liquids
+ * from other people beside your own, and "Save all" asks one question for the
+ * lot: a name written over a block that is already there would send somebody
+ * else's liquid out as yours, still carrying their id, their key and their terms.
+ * A block with no name in it is left alone too, since its id or its key says
+ * that it is somebody's.
  */
 export function patchMade<T extends { made?: Made }>(item: T, draft: { by: string; about: string; terms: string }): T {
-  const base = readMade(item.made);
-  const next = readMade({
-    ...(base ?? {}),
-    ...(draft.by.trim() ? { by: draft.by } : {}),
-    ...(draft.about.trim() ? { about: draft.about } : {}),
-    ...(draft.terms.trim() ? { terms: draft.terms } : {}),
-  });
-  return next ? { ...item, made: next } : item;
+  return readMade(item.made) ? item : withMade(item, madeFromInput(draft));
 }

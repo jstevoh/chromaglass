@@ -290,7 +290,7 @@ export const SongsPanel: React.FC<SongsPanelProps> = ({
                 title: shows.length === 1 ? 'Export song show' : 'Export song shows',
                 initial: shows.length === 1 ? shows[0].made : undefined,
                 multi: shows.length > 1,
-                note: shows.length > 1 ? 'Non-empty fields apply to each song show in this file, keeping each show’s own id, version and maker key.' : undefined,
+                note: shows.length > 1 ? 'What you type goes on each song show that doesn’t say who made it. One that does keeps its own.' : undefined,
                 onExport: (draft) => download('chromaglass-songs.json', exportShows(draft)),
               })} className={`${smallBtn} flex-1`} data-testid="songs-export"><Download size={12} /> Save file</button>
             )}
