@@ -428,7 +428,11 @@ export function rockSwing(rock: { x: number; y: number }, R: number, swayX: numb
   (as a Blow's breath), so a slow look's picture sloshes as far as a fast
   one's when the same hand rocks it.
 */
-export type CoverGlass = { x: number; y: number; vx: number; vy: number };
+export type CoverGlass = {
+  x: number; y: number; vx: number; vy: number;
+  /** How far it leans on the pool, the film's extra depth at the right and top rim as a share of its rest depth (lib/coverLean.ts); absent, level. */
+  leanX?: number; leanY?: number;
+};
 import { DISH_METRES, DISH_GAP_METRES, thicknessViscosity } from './turntable';
 import { hypot } from './hypot';
 import { viewerScaled } from './viewers';

@@ -244,6 +244,7 @@
  "rheinberg": {"min":0,"max":1},
  "rheinbergInner": {"min":0,"max":360},
  "rheinbergOuter": {"min":0,"max":360},
+ "rockDepth": {"min":0,"max":1},
  "rotationSpeed": {"min":0,"max":1.3},
  "satellites": {"min":0,"max":1},
  "saturationBoost": {"min":0,"max":3},

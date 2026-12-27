@@ -1370,7 +1370,10 @@
         "is small in the quiet, near level in the breakdown, winds up through the",
         "build on one axis and throws once on each drop, a sway and a swirl keep",
         "the bar, and the looks that may slide the picture slide it no more than",
-        "Bass Drop. Arithmetic only, about fifteen seconds."
+        "Bass Drop. Then how far the pool leans on every look with Rock Depth",
+        "(PLAN 57-30f): 0.25 to 0.6 at the rim in the strong moments, under a third",
+        "of the verse in the breakdown, never to the glass, and none on a look that",
+        "slides, folds or feeds back. Arithmetic only, about fifteen seconds."
       ]
     },
     {
@@ -8374,6 +8377,22 @@
         "edge (bar 0.1%) where the clamp it had, the control, put 62% of Pop Mandala there; nothing",
         "inside the frame moved; no seam; every wedge the same. On a Mac shard, since Linux runners",
         "have no Vulkan; a cloud session runs it on Mesa's software Vulkan in under a minute."
+      ]
+    },
+    {
+      "name": "The rock deepens the pool on the low side and moves nothing",
+      "shard": "fifth",
+      "run": "npm run rockdepth",
+      "timeout": 4,
+      "why": [
+        "Rock Depth (PLAN 57-30f, lib/coverLean.ts): a tip was seen only where one colour is",
+        "heavier than another. The top glass now leans on the pool: as fast as Reynolds' equation",
+        "lets the liquid run (within 1%), to a level surface, on the side the solver's heavy liquid",
+        "goes to. Then the real plate shader: level is the old picture to the byte; tipped, every",
+        "pixel is Beer's law at the pool's depth there within 3 steps of 255, drops' edges included,",
+        "where the same picture one pixel over is 48 out; the whole changes under 5%; a turned back",
+        "dish deepens with the front one. On a Mac shard, since Linux runners have no Vulkan; a cloud",
+        "session runs it on Mesa's software Vulkan in about 40 s."
       ]
     },
     {

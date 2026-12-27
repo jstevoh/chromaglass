@@ -179,6 +179,16 @@ export const TiltSection = ({ c }: { c: SectionCtx }) => {
           fill
           testId="rock-style"
         />
+        {/* How loosely the top glass sits (lib/coverLean.ts, PLAN 57-30f): the rock seen in an evenly coloured liquid. A tilt by hand shows it too, so it is never greyed. */}
+        <Slider
+          label="Rock Depth"
+          value={settings.rockDepth ?? 0}
+          min={0}
+          max={1}
+          step={0.01}
+          onChange={(v: number) => onUpdate({ rockDepth: v })}
+          settingKey="rockDepth"
+        />
         {/*
           The dish on a speaker (PLAN 48f, gpu/faraday.ts): Shaker is the
           drive's frequency (nought, no speaker), Shake how hard it shakes in
