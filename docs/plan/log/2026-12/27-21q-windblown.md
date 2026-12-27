@@ -51,6 +51,9 @@ away, so the plate holds as much dye as it began with (×1.02 after 1440 strokes
   opening to the next and the rooted clumps stay. As the brush repaints the plate the look's own arrangement comes back.
 - Side Light now lights the dye's own surface and not the flat glass under it, which is what shows a brush stroke's ridges.
   Spark Field is the one other look that ships with it up: its still is the same to the byte before and after.
+  Lava Pop's snare flashes the same lamp (38w-36, landed while this was in review). With the lamp held at the snare's full
+  depth its glints are where they were, and each drop now has a shaded flank away from the lamp: the picture's mean moves by
+  1.7 of 255 at most, one pixel by 38 at most.
 
 **Shortcuts, said plainly.** The air does not feel the plants. Each stem bends in its first shape only. Paint a stroke covers is
 gone, where on a canvas it would be underneath. The brush does not drag the liquid it crosses. A brush uses the dyes the look
