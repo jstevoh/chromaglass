@@ -9776,7 +9776,7 @@
     {
       "name": "A film poured on a turned dish lies level",
       "shard": "lab",
-      "run": "npm run turnedfilm -- --owed=film,flow,door,pass,passflow",
+      "run": "npm run turnedfilm",
       "minutes": 0.2,
       "timeout": 5,
       "env": {
