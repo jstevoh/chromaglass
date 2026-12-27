@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import path from 'path';
 import { defineConfig, loadEnv, type Plugin, type Rollup } from 'vite';
 import { APP_WORDS } from './src/lib/showPath';
-import { assistantSettingsText, deviceDialsText, kitDialsText } from './scripts/assistantSettingsTable.mjs';
+import { assistantSettingsText, deviceDialsText, kitDialsText, kitPasteText } from './scripts/assistantSettingsTable.mjs';
 import { fileFormatOutputs } from './scripts/fileFormatSchemas.mjs';
 
 /**
@@ -248,11 +248,13 @@ function assistantSettings(): Plugin {
       });
       const mod = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
       const roomKeys = JSON.parse(readFileSync(path.resolve(root, 'server', 'assistant-room-keys.json'), 'utf8'));
+      const linkDoc = readFileSync(path.resolve(root, 'docs', 'link.md'), 'utf8');
       const formatsDir = path.resolve(root, 'kit', 'formats');
       for (const [outPath, next] of [
         [path.resolve(root, 'mcp', 'assistant-settings.json'), assistantSettingsText(mod)],
         [path.resolve(root, 'server', 'device-dials.json'), deviceDialsText(mod, roomKeys)],
         [path.resolve(root, 'kit', 'dials.json'), kitDialsText(mod, roomKeys)],
+        [path.resolve(root, 'kit', 'paste.md'), kitPasteText(mod, roomKeys, linkDoc)],
         ...fileFormatOutputs(mod).map(([name, text]) => [path.resolve(formatsDir, name), text]),
       ]) {
         mkdirSync(path.dirname(outPath), { recursive: true });
