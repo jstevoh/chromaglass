@@ -41,7 +41,7 @@ fades out as UV Lamp or Firelight takes over.
 - **62-3d** (S, open): Night fades out as UV Lamp or Firelight comes up, so a sound patched to either of those takes Night with it.
   Neither is on the ear in any shipped look.
 
-- **19ak-96** (S, open): `docs/checks-map.md` is 31 bytes under the 100 KB a file may have, so the next row anybody adds fails `sizes`. It
+- **19ak-100** (S, open): `docs/checks-map.md` is 31 bytes under the 100 KB a file may have, so the next row anybody adds fails `sizes`. It
   wants a split by area as a pure move. Two rows were shortened here to make room.
 
 ## Notes
