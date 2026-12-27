@@ -1,5 +1,5 @@
-# lampzero draws Galaxy with the clear film that lights it
-Ships: none
+# lampzero draws Galaxy with the clear film that lights it, and reads Embers without its dark
+Ships: 62-2e
 
 `npm run lampzero` was red on main in two of its four lines, both for one look: Galaxy (59-60) came out black, on its
 own lamp and at Lamp Ground 0. The look is not at fault. Galaxy is lit in Dark Field, where the lamp sits outside the
@@ -25,14 +25,15 @@ none different from the plate before the lamp, where Galaxy failed both that lin
 lamp. Galaxy now moves by 9% there, over the 6% asked. Laid on no film, the check stops with an error; a look lit by its dye
 (Classic, 523) sent down this path stops it too.
 
-The run is 3 of 4, not 4: Embers (62-2), merged the same morning, is a new red in the last line, 2% against 6%. See below.
+That run was 3 of 4, not 4: Embers (62-2), merged the same morning, was a new red in the last line, 2% against 6%. The ground
+does reach it, and the look's own dark hides it: the difference is 1.9% as shipped, 9.3% with Black Water at 0, 16.6% with
+Firelight at 0 and 56% with both at 0 (Classic is 52%). The lab has no song, so the fire is at its lowest. The moiré sheets
+had the same fault (27f-9h) and are read through. So a look with either dial up is now read with both at 0, and the picture
+as shipped must still differ by something, so a ground that never reached it fails. The owner chose this too, the same day.
+Embers then reads 56%, and with its shipped difference set to nothing the line fails.
 
 ## Found
-- **62-2e** (S, open, waits on the owner): `lampzero` reads Embers 2% different on its lamp, where every look must pass 6%.
-  By the numbers the ground does reach it and the look's own dark hides it: the difference is 1.9% as shipped, 9.3% with Black
-  Water at 0, 16.6% with Firelight at 0 and 56% with both at 0. The lab has no song, so the fire is at its lowest. The moiré
-  sheets had the same fault (27f-9h) and are read with the sheets lifted off. Doing so for the fire and the ink changes
-  what the check draws, so it is the owner's to say.
+- **62-2e** (S, shipped here): `lampzero` asked Embers for a difference its black water and low fire hide.
 
 ## Notes
 - **59-60**: lampzero is green for Galaxy; the look did not change.

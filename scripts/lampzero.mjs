@@ -141,11 +141,15 @@ const everyLook = async (lab) => {
       // lifted off (Moiré ink 0), at 0 and as shipped, so the line below can read what the sheets
       // pass. See there.
       const sheeted = lg > 0 && (s.moireAmount ?? 0) > 0;
+      // A look lit by the fires, or standing in black ink, is drawn twice more with both at 0 (Embers,
+      // 62-2e): the pair the line below reads its difference from. See there.
+      const dim = lg > 0 && ((s.fireLamp ?? 0) > 0 || (s.inkWater ?? 0) > 0), lit = dim ? { fireLamp: 0, inkWater: 0 } : {};
       return [lg, await draw({ lampGround: 0 }), lg > 0 ? await draw({}) : null,
-        sheeted ? await draw({ lampGround: 0, moireAmount: 0 }) : null, sheeted ? await draw({ moireAmount: 0 }) : null];
+        sheeted ? await draw({ ...lit, lampGround: 0, moireAmount: 0 }) : null, sheeted ? await draw({ ...lit, moireAmount: 0 }) : null,
+        dim ? await draw({ ...lit, lampGround: 0 }) : null, dim ? await draw(lit) : null];
     }, [id, S]);
-    const [zero, own, bareZero, bareOwn] = pictures.map((t) => (t === null ? null : Buffer.from(t, 'base64')));
-    looks.push([id, lg, zero, own, bareZero && [bareZero, bareOwn], litByFilm(set)]);
+    const [zero, own, bareZero, bareOwn, litZero, litOwn] = pictures.map((t) => (t === null ? null : Buffer.from(t, 'base64')));
+    looks.push([id, lg, zero, own, bareZero && [bareZero, bareOwn], litByFilm(set), litZero && [litZero, litOwn]]);
   }
   return { drew: await lab.page.evaluate(() => lab.adapter()), looks };
 };
@@ -172,23 +176,24 @@ check('the control is another program: the plain lab reads Lamp Ground where the
   now.js !== then.js && reads(now.js) > reads(then.js), `${reads(now.js)} reads against ${reads(then.js)}`);
 
 const litOf = (px) => { let t = 0; for (let k = 0; k < px.length; k += 4) t += px[k] + px[k + 1] + px[k + 2]; return t / (px.length / 4); };
-const rows = looksNow.map(([id, lg, a, own, bare, onFilm], i) => {
+const rows = looksNow.map(([id, lg, a, own, bare, onFilm, lit], i) => {
   const [idThen, , b] = looksThen[i];
   if (idThen !== id || a.length !== S * S * 4 || b.length !== a.length) return { id, lg, worst: NaN, lit: 0 };
   let worst = 0;
   for (let k = 0; k < a.length; k++) { if (k % 4 !== 3) worst = Math.max(worst, Math.abs(a[k] - b[k])); }
-  let moved = 0;
-  if (own) for (let k = 0; k < a.length; k++) { if (k % 4 !== 3) moved += Math.abs(own[k] - a[k]); }
-  const share = own ? moved / (a.length * 0.75) / 255 : null;
+  const apart = (p, q) => { let t = 0; for (let k = 0; k < p.length; k++) { if (k % 4 !== 3) t += Math.abs(p[k] - q[k]); } return t / (p.length * 0.75) / 255; };
+  const shipped = own ? apart(own, a) : null;
+  // The pair the difference is read from: the look as shipped, or with its fires and black ink at 0.
+  const [at0, at1] = lit ?? [a, own];
+  const share = lit ? apart(at1, at0) : shipped;
   // What the sheets pass: the picture's light as printed over the same picture with the sheets
   // lifted off, at 0 and as shipped, and the larger of the two (the smaller correction). 1 for a
   // look with no sheets. A lifted picture with no light in it gives NaN or Infinity, and either
   // fails the line below (`!(NaN > 0.06)`, and a reach of 0), as it should: there is nothing to
   // read a share of.
-  const sheets = own && bare ? Math.max(litOf(a) / litOf(bare[0]), litOf(own) / litOf(bare[1])) : 1;
-  let lifted = 0;
-  if (own && bare) { for (let k = 0; k < a.length; k++) { if (k % 4 !== 3) lifted += Math.abs(bare[1][k] - bare[0][k]); } lifted = lifted / (a.length * 0.75) / 255; }
-  return { id, lg, onFilm, worst, lit: litOf(a), litOwn: own ? litOf(own) : null, moved: share, sheets, lifted, reach: own ? share / sheets : null };
+  const sheets = own && bare ? Math.max(litOf(at0) / litOf(bare[0]), litOf(at1) / litOf(bare[1])) : 1;
+  const lifted = own && bare ? apart(bare[1], bare[0]) : 0;
+  return { id, lg, onFilm, worst, lit: litOf(a), litOwn: own ? litOf(own) : null, moved: share, shipped, dim: !!lit, sheets, lifted, reach: own ? share / sheets : null };
 });
 const off = rows.filter(r => !(r.worst === 0));
 const dark = rows.filter(r => r.lit < 5);
@@ -244,12 +249,24 @@ check(`every look at Lamp Ground 0 draws the plate as it was before the lamp, by
 // holds the ink by the dye it leaves in the frame, and "none black" here still reads the printed
 // picture. How much of the lamp must show under the ink is `npm run lampink` (45a-15), which reads
 // the difference undivided.
+//
+// A look whose own dark stands over the plate is read with that dark at 0 (62-2e, the owner,
+// 2026-12-27). Embers puts the bulb out for three low fires and stands black ink in the dish, and both
+// take their share of whatever the ground sends up, as a sheet does: as shipped it differs by 1.9% (a
+// mean of 25 of 765, and the lab has no song to feed the fire), with the ink at 0 by 9.3%, with the
+// fire at 0 by 16.6%, and with both at 0 by 56%, beside Classic's 52%. It is not divided out as the
+// sheets are, because the ink is no even filter: it stands thickest where the glass is clear, just
+// where the ground shows, so the share of light it passes (0.12 at 0, 0.05 on the lamp) is not the
+// share of the difference it passes, and dividing gives 16%. What reading the lifted pair would stop
+// asking, whether the ground reaches the picture at all with the fire and ink up, is asked beside it:
+// the shipped pair may not be the same picture. "None black" still reads the picture as shipped.
 const up = rows.filter(r => r.lg > 0);
-const flat = up.filter(r => !(r.reach > 0.06) || r.litOwn < 5);
-const said = (r) => r.sheets === 1 ? `${r.id} ${(r.reach * 100).toFixed(0)}%`
-  : `${r.id} ${(r.reach * 100).toFixed(0)}% (${(r.moved * 100).toFixed(1)}% under sheets passing ${(r.sheets * 100).toFixed(0)}%; ${(r.lifted * 100).toFixed(0)}% with them lifted)`;
+const flat = up.filter(r => !(r.reach > 0.06) || !(r.shipped > 0) || r.litOwn < 5);
+const dimmed = (r) => r.dim ? ` (with its fires and black ink at 0; ${(r.shipped * 100).toFixed(1)}% as shipped)` : '';
+const said = (r) => r.sheets === 1 ? `${r.id} ${(r.reach * 100).toFixed(0)}%${dimmed(r)}`
+  : `${r.id} ${(r.reach * 100).toFixed(0)}% (${(r.moved * 100).toFixed(1)}% under sheets passing ${(r.sheets * 100).toFixed(0)}%; ${(r.lifted * 100).toFixed(0)}% with them lifted)${dimmed(r)}`;
 // At least one: with none on the lamp the line would pass on nothing.
-check(`the looks that ship on the lamp draw on it (${up.length}: each differs from itself at 0 by over 6%, read through its moiré sheets where it has them; none black)`,
+check(`the looks that ship on the lamp draw on it (${up.length}: each differs from itself at 0 by over 6%, read through its moiré sheets where it has them and with its fires and black ink at 0; none black)`,
   up.length > 0 && !flat.length,
   up.length ? up.map(said).join(', ') : 'none ship on the lamp');
 
