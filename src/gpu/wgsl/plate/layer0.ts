@@ -157,6 +157,15 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
       depthRatio = max(tex2(derived0, fuvBase).w / max(h0Rest * (nLayer - 1.0), 1e-6), 1e-4);
     }
   }
+  /*
+    The pool under a tipped top glass (Rock Depth, lib/coverLean.ts, PLAN
+    57-30f): deeper toward the low rim and shallower toward the high one, in
+    the plate's own frame, so it turns and zooms with the dish. A straight
+    slope across the plate and no other: nothing in the picture is moved by
+    it. The floor is the film both glasses keep where they touch, met only
+    past the rim, in the corners. Exactly 1 at a level glass.
+  */
+  depthRatio *= leanDepth(vec2f(U.leanX, U.leanY), fuvBase);
   gapScale = select(pow(depthRatio, clamp(U.thickOptics, 1.0, 3.0)), depthRatio, U.thickOptics <= 1.001);
   /*
     The clear film (§20b, 18b-6): the water's dye has the gap less the film,

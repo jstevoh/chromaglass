@@ -51,6 +51,13 @@
  *      a sway twice as fast in a build and a swirl no faster, and both throw a
  *      drop, follow the passage and lie down in silence.
  *
+ *   9. How far the pool leans under it (Rock Depth, PLAN 57-30f,
+ *      lib/coverLean.ts): every look that ships with it, over the whole song in
+ *      its own style, thickness and Plate Rock. A quarter to six tenths at the rim
+ *      in the song's strong moments, much less in the breakdown, never so far
+ *      that the glass touches; and none on a look that slides, folds or feeds
+ *      its picture back, where the deepening would be the whole wall's.
+ *
  * Pure Node arithmetic, ~15 seconds: the `sound` shard.
  */
 import { readFileSync } from 'node:fs';
@@ -68,6 +75,7 @@ import {
   HOLD_TILT, stepCover, coverDrag, coverRoom, lampRock, FRAME_MOVING_LOOKS,
   ROCK_LEVEL_AFTER, ROCK_LEVEL_MOVE,
 } from '../src/lib/plateRock.ts';
+import { LEAN_FLOOR, rockDepth, stepLean } from '../src/lib/coverLean.ts';
 import { PRESETS } from '../src/presets.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { viewerShare } from '../src/lib/viewers.ts';
@@ -750,6 +758,51 @@ for (const [what, tension, seconds] of [
   check('the looks that may slide the picture slide it no more than Bass Drop does, beat for beat and over the song, and a throw stays under what was turned off',
     rows.length > 1 && bar.beat > 0 && rows.every((r) => r.whole > 0 && r.beat <= bar.beat && r.whole <= bar.whole && r.most < sick.most),
     `% of the plate a frame, an ordinary beat / the song / the throw: ${rows.map((r) => say(r.id, r)).join('; ')}; ${say('turned off in 2026-10', sick)}`);
+}
+
+/*
+  How far the pool leans on each look that ships with Rock Depth. What is read
+  is the lean at the rim, a share of the pool's own depth, 19 frames in 20
+  below it: the song's strong moments, not its one hardest frame. Under 0.25 the
+  sides of the picture change by less than a tenth, which is where the rock
+  could not be seen in the first place; over 0.6 the high side goes thin and
+  pale. The control is the same look at the dial's middle, nature's own free
+  glass on that liquid: thick oil hardly leans in a beat there, and a thin dish
+  leans until it touches, which is why the looks are not all one number.
+*/
+{
+  const settings = (p) => ({ ...DEFAULT_SETTINGS, ...p.settings });
+  const at = (sorted, share) => sorted[Math.min(sorted.length - 1, Math.floor(share * sorted.length))];
+  const leans = (S, run, dial = S.rockDepth) => {
+    const nu = thicknessViscosity(S.gapThickness ?? 0.45), who = S.rockStyle ?? 'rock';
+    const hand = restingHand(), glass = { x: 0, y: 0, vx: 0, vy: 0 }, all = [];
+    for (const f of run.frames) {
+      hand.x = f[who][0]; hand.y = f[who][1];
+      const [sx, sy] = rockSwing(hand, S.plateRock, 0, 0);
+      stepLean(glass, plateSin(sx * HOLD_TILT, sx), plateSin(sy * HOLD_TILT, sy), rockDepth(dial), nu, DISH_GAP_METRES, DT);
+      all.push({ bar: f.bar, w: Math.hypot(glass.leanX, glass.leanY) });
+    }
+    const sorted = (a) => a.map((v) => v.w).sort((p, q) => p - q);
+    const whole = sorted(all), still = heardFrom(run, 'breakdown', 28, 36);
+    return {
+      loud: at(whole, 0.95), most: whole.at(-1),
+      verse: at(sorted(all.filter((v) => v.bar >= 6 && v.bar < 12)), 0.95),
+      still: at(sorted(all.filter((v) => v.bar >= still + 2 && v.bar < 36)), 0.95),
+    };
+  };
+  const worn = PRESETS.map((p) => ({ id: p.id, S: settings(p) })).filter(({ S }) => S.rockDepth > 0);
+  const run = songs[0][1];
+  const rows = worn.map(({ id, S }) => ({ id, ...leans(S, run), half: leans(S, run, 0.5).loud }));
+  const by = (k) => { const r = [...rows].sort((a, b) => a[k] - b[k]); return `${r[0].id} ${r[0][k].toFixed(2)} to ${r.at(-1).id} ${r.at(-1)[k].toFixed(2)}`; };
+  check(`every look with Rock Depth leans its pool 0.25 to 0.6 in the song's strong moments (${rows.length} looks)`,
+    rows.length >= 30 && rows.every((r) => r.loud > 0.25 && r.loud < 0.6),
+    `${by('loud')}; at the dial's middle, nature's glass, ${by('half')}${rows.filter((r) => !(r.loud > 0.25 && r.loud < 0.6)).map((r) => ` ! ${r.id} ${r.loud.toFixed(2)}`).join('')}`);
+  check('and lies near level in the breakdown, under a third of the verse, and the glass never touches',
+    rows.every((r) => r.still < r.verse / 3 && r.most < 1 - LEAN_FLOOR - 1e-6),
+    `verse ${by('verse')}; breakdown ${by('still')}; the song's hardest frame ${by('most')}`);
+  const one = PRESETS.map((p) => ({ id: p.id, S: settings(p) })).filter(({ id, S }) => FRAME_MOVING_LOOKS.has(id) || S.kaleidoscope > 0 || S.feedback > 0 || S.frameSway > 0);
+  check('no look that slides, folds or feeds back its picture has it: there the deepening is the whole wall\'s',
+    one.length > 5 && one.every(({ S }) => S.rockDepth === 0), `${one.length} such looks${one.filter(({ S }) => S.rockDepth !== 0).map((r) => ` ! ${r.id}`).join('')}`);
 }
 
 if (failed) { console.log(`\nrockbeat: ${failed} FAILED`); process.exit(1); }

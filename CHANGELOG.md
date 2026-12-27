@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Rock Depth, the rock seen in the liquid (PLAN 57-30f)
+
+- **Rock Depth** (Settings → Motion → Tilt & Rock under Rock Style, the remote, the phone's Motion sheet, MIDI): how loosely the top glass sits on the liquid. As the dish rocks with the song the pool gathers on the low side, so colour deepens there and pales on the other, and swaps with the beat. Nothing in the picture moves from its place
+- On in 35 looks, where the rock could hardly be seen before. 0 in the rest and in saved looks, which look as they did
+
 ### Added — Windblown, and the wind and the brush it is made of (PLAN 21q)
 
 - **Windblown**, a new look: thick paint in brush strokes, sky and meadow colours, with wind over it. Clumps rooted to the glass sway and come back while the open paint is carried along

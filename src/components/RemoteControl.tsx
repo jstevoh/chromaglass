@@ -1216,6 +1216,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 testId="remote-rock-style"
               />
             </div>
+            <Slider label="Rock Depth" field="rockDepth" step={0.01} value={(value('rockDepth') ?? 0) as number} {...sliderProps} connected={connected} />
             <Slider label="Slosh" field="slosh" step={0.05} value={value('slosh') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Tilt Left/Right" field="plateTiltX" step={0.01} value={(value('plateTiltX') ?? 0) as number} {...sliderProps} connected={connected} />
             <Slider label="Tilt Up/Down" field="plateTiltY" step={0.01} value={(value('plateTiltY') ?? 0) as number} {...sliderProps} connected={connected} />

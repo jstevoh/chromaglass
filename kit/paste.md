@@ -666,6 +666,7 @@ Every dial a gadget may turn (the same list as `kit/dials.json`), sorted by key.
 |`rheinberg`|Ring Colour|0 to 1|0|level|
 |`rheinbergInner`|Inner Hue|0 to 360|330|degrees|
 |`rheinbergOuter`|Outer Hue|0 to 360|205|degrees|
+|`rockDepth`|Rock Depth|0 to 1|0|level|
 |`rotationSpeed`|Rotation Speed|0 to 1.3|0|level|
 |`satellites`|Satellites|0 to 1|0|level|
 |`saturationBoost`|Saturation|0 to 3|1.45|level|

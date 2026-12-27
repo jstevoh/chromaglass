@@ -815,6 +815,8 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    * Each follows the passage. Optional: a look saved before it is the rock.
    */
   rockStyle?: RockStyle;
+  /** Rock Depth: how loosely the top glass sits, so the pool deepens and darkens on the low side of a rock (lib/coverLean.ts, PLAN 57-30f). 0, the default, clamped. */
+  rockDepth?: number;
   /**
    * How far the music may move the frame itself rather than the liquid
    * (lib/plateRock.ts): Plate Rock's cover glass sliding the whole picture,
@@ -1431,6 +1433,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   bubbleMelt: 0,            // nature's rate: a pocket between the glasses stays (PLAN 38b)
   plateRock: 0.45,
   rockStyle: 'rock',        // side to side on the one and three, as it was (lib/rockStyles.ts)
+  rockDepth: 0,             // the top glass clamped in its rim, the pool as deep everywhere (lib/coverLean.ts)
   frameSway: 0,             // the frame holds still; the music moves the liquid (lib/plateRock.ts)
   layerScaleVariety: 0.5,
   hueJourney: 3,

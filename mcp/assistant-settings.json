@@ -2545,6 +2545,14 @@
   "learnable": true,
   "help": "The colour only a steep curve reaches in dark field (205 is blue)."
  },
+ "rockDepth": {
+  "label": "Rock Depth",
+  "min": 0,
+  "max": 1,
+  "section": "tilt",
+  "learnable": true,
+  "help": "How loosely the top glass sits. Up, liquid gathers on the low side as the dish rocks, so colour deepens there and pales on the other."
+ },
  "rotationSpeed": {
   "label": "Rotation Speed",
   "min": 0,

@@ -87,6 +87,7 @@ const SECTION_OF: Record<string, string> = {
   dyeBudget: 'texture',
   turbulenceScale: 'texture',
   plateRock: 'tilt',
+  rockDepth: 'tilt',
   frameSway: 'look',
   slosh: 'tilt',
   plateTiltX: 'tilt',
