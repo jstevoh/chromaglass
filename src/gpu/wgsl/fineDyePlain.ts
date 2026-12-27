@@ -1,6 +1,6 @@
 /**
- * The closeup's fine dye with Fine Edges at 0 (PLAN 47a-3h): the means and the
- * detail as they were before that dial's faults were mended, kept apart so
+ * The closeup's fine dye with Fine Edges at 0 (PLAN 47a-3h): the carry, the means
+ * and the detail as they were before that dial's faults were mended, kept apart so
  * that a look which does not wear the dial draws the same bytes as before it.
  *
  * Why there are two of each. The dial's fields are held to the plate's dye
@@ -24,6 +24,47 @@
  * need a window that keeps its size (closeupWindow.ts, `closeupWindowOf`).
  */
 import { FINE_EPS, FINE_MOST, HEAD } from './fineDye';
+
+/**
+ * The fields carried a step by the flow. The dial's own carry
+ * (`FINE_ADVECT_WGSL`) takes a birth from a texture of the plate's dye it has
+ * just read; on paper that is the same number, and in the lab (lavapipe) it
+ * was the same bytes, but filmed on Metal the dial off then differed from the
+ * live picture by a quarter of 255 a pixel, 51 at most. So the carry is the
+ * old one too, reading the plate itself.
+ */
+export const FINE_ADVECT_PLAIN_WGSL = /* wgsl */ `${HEAD}
+@group(0) @binding(1) var src0: texture_2d<f32>;
+@group(0) @binding(2) var src1: texture_2d<f32>;
+@group(0) @binding(3) var dye: texture_2d<f32>;
+@group(0) @binding(4) var vel: texture_2d<f32>;
+@group(0) @binding(5) var dst0: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(6) var dst1: texture_storage_2d<rgba32float, write>;
+
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) id: vec3u) {
+  let size = U.newTurn.zw;
+  if (f32(id.x) >= size.x || f32(id.y) >= size.y) { return; }
+  let q = (vec2f(id.xy) + 0.5) / size;
+  let p = clamp(fromWin(q, U.newWin, U.newTurn.xy), vec2f(0.0), vec2f(1.0));
+  let v0 = bilerp(vel, p, U.grid).xy;
+  let mid = clamp(p - v0 * (U.disp * 0.5), vec2f(0.0), vec2f(1.0));
+  let v1 = bilerp(vel, mid, U.grid).xy;
+  let back = clamp(p - v1 * U.disp, vec2f(0.0), vec2f(1.0));
+  let sq = toWin(back, U.oldWin, U.oldTurn.xy);
+  let inside = all(sq >= vec2f(0.0)) && all(sq <= vec2f(1.0));
+  // Carried in from past the window: the grid's dye where it came from.
+  var a: vec4f;
+  var b: vec4f;
+  if (inside) { a = cr(src0, sq, size, true); b = cr(src1, sq, size, true); } else { a = plateRead(dye, back, U.grid); b = a; }
+  if (U.reseed0 > 0.5 || U.reseed1 > 0.5) {
+    let now = plateRead(dye, p, U.grid);
+    if (U.reseed0 > 0.5) { a = now; }
+    if (U.reseed1 > 0.5) { b = now; }
+  }
+  textureStore(dst0, id.xy, a);
+  textureStore(dst1, id.xy, b);
+}`;
 
 /** Both fields' and the plate's mean thickness over each solver cell's block: x the field's, y the plate's. */
 export const FINE_REDUCE_PLAIN_WGSL = /* wgsl */ `${HEAD}
