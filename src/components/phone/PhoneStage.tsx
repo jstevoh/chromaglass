@@ -11,7 +11,7 @@ import {
   Settings, MessageSquare, Clapperboard, Circle, Square, BookOpen, Monitor, ImagePlus, Keyboard,
   Smartphone, Undo2, Shuffle, RotateCw, Trash2, Waves, SlidersVertical, Lightbulb,
   Laptop, Save, Video, User, LogIn, Cable, FlaskConical, Sliders, Camera, Download,
-  Crosshair, LayoutGrid, Share2, Moon,
+  Crosshair, LayoutGrid, Share2, Moon, Tv,
 } from 'lucide-react';
 import { soundSourcesFor } from '../SoundPanel';
 import { isDesktopApp } from '../../lib/platform';
@@ -72,7 +72,8 @@ import { PanelGuard } from '../PanelGuard';
 import { FeedbackPane } from '../settings/FeedbackPane';
 import { VideoShelf, type VideoShelfProps } from '../VideoShelf';
 import { SongScore, type SongScoreProps } from '../SongScore';
-import { goRemote, isPhoneApp } from '../../lib/appLink';
+import { goRemote, goTvEar, isPhoneApp } from '../../lib/appLink';
+import { canUseTvNear } from '../../lib/tvNear';
 import { canShareClip, shareClip } from '../../lib/shareClip';
 import { PhoneStatusStrip } from './PhoneStatusStrip';
 import { buildStageStatus, type StageStatus } from '../desk/stageMode';
@@ -1670,6 +1671,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
                 laptop. Not on the website, whose https page cannot reach a
                 laptop's plain ws:// relay (lib/appLink.ts). */}
             {isPhoneApp() && <Tile icon={Laptop} label="Laptop remote" onPress={() => { close(); goRemote(); }} testId="phone-laptop-remote" />}
+            {canUseTvNear() && <Tile icon={Tv} label="Listen for a TV" onPress={() => { close(); goTvEar(); }} testId="tv-ear-open" />}
           </div>
           <PhoneDawBridge
             audioSource={p.audioSource}
@@ -1706,6 +1708,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             Full layout is the laptop's, for the rest of this visit. The phone's comes back next time.
             {p.onPlayScreen && ' Play is the plain one: the plate, the dyes and three hands.'}
             {isPhoneApp() && ' Laptop remote makes this phone the remote for a show running on the laptop; Play here brings it back.'}
+            {canUseTvNear() && ' Listen for a TV sends the room\'s sound to ChromaGlass on your TV over Wi-Fi.'}
           </p>
           </PanelGuard>
         </PhoneSheet>
