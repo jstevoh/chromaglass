@@ -123,6 +123,27 @@ const LAW_OFF = {
     });
   },
 };
+/*
+  KICK_TWICE: control for the doubled-step kick momentum check (PLAN 38h-16cy-6d).
+  Re-applies deltaVelTex right before half 2's thin-gap snapshot when deltasApplied
+  is true, simulating the fault of laying a once-per-step kick twice.
+*/
+const HALF2_LINE = 'if (doubled && half === 1) this.halves.beforeSecond(enc, this as unknown as HalfBuffers);';
+const KICK_TWICE = {
+  name: 'kick-twice',
+  setup(b) {
+    b.onLoad({ filter: /src[\\/]gpu[\\/]fluid\.ts$/ }, async (a) => {
+      const { readFileSync } = await import('node:fs');
+      const s = readFileSync(a.path, 'utf8');
+      const found = s.split(HALF2_LINE).length - 1;
+      if (found !== 1) throw new Error(`joinpace: found ${found} of 1 "${HALF2_LINE}" in gpu/fluid.ts`);
+      return {
+        contents: s.replace(HALF2_LINE, `${HALF2_LINE}\n      if (doubled && half === 1 && deltasApplied) { const kp = this.stage('thin gap keep'); this.run2(kp, 'deltaFold', this.scratchA, this.vel.write, list5(this.dye.read, this.vel.read, this.deltaDyeTex, this.deltaVelTex, this.deltaMulTex), this.arg8('kick twice ctl', 0, 0, 0, 0)); this.vel.swap(); }`),
+        loader: 'ts',
+      };
+    });
+  },
+};
 
 /** The oil of the plate this was measured on: 50 mm²/s, on the dial's own scale (log10 over 3). */
 const OIL = Math.log10(50) / 3;
@@ -186,9 +207,27 @@ const run = (page, which) => page.evaluate(async ({ N, R_CELLS, GAP, LONGEST, ST
       }
       return { joined, between, centres, most, held: sum(f) / all0, thin: s.thinGapLive, mix: s.mixLive };
     };
+    const kickMom = async (rate, steps) => {
+      const over = { ...lab.look('classic').settings, thinGap: 1, turbScale: 0, filmHold: 0, oilThickness: OIL, oilTension: 0.9 };
+      await lab.create(N, N);
+      const s = lab.solver();
+      const cx1 = 0.5 - (R_CELLS + GAP / 2) / N, cx2 = 0.5 + (R_CELLS + GAP / 2) / N;
+      s.layOil((x, y) => Math.max(0, Math.min(1, 0.5 - (Math.min(Math.hypot(x - cx1, y - 0.5), Math.hypot(x - cx2, y - 0.5)) * N - R_CELLS))));
+      await lab.step(1, over);
+      const per = { ...over, dt: 0.004 * 60 / rate, magnetSeconds: 1 / rate };
+      lab.vel(0.5, 0.5, 0.12, [0.5, 0, 0, 0]);
+      lab.flush(per.dt, { add: true });
+      await lab.step(1, per, true);
+      if (steps > 1) await lab.step(steps - 1, per, false);
+      const v = await s.readField('vel');
+      let px = 0;
+      for (let k = 0; k < N * N; k++) px += v[k * 4];
+      return px;
+    };
     const arms = {
       a60: () => arm(60), a30: () => arm(30), a120: () => arm(120),
       still: () => arm(60, { tension: 0 }), stepped: () => arm(30, { stepRate: 60, seconds: STEPPED_SECONDS }),
+      kick60x2: () => kickMom(60, 2), kick30: () => kickMom(30, 1),
     };
     const out = {};
     for (const k of which) out[k] = await arms[k]();
@@ -197,15 +236,21 @@ const run = (page, which) => page.evaluate(async ({ N, R_CELLS, GAP, LONGEST, ST
 
 const plain = await openLab();
 watchErrors(plain.page);
-let off, plainOpen = true;
+let off, twice, plainOpen = true, offOpen = false;
 try {
-  const r = await run(plain.page, ['a60', 'a30', 'a120', 'still', 'stepped']);
+  const r = await run(plain.page, ['a60', 'a30', 'a120', 'still', 'stepped', 'kick60x2', 'kick30']);
   // One browser at a time: the plain lab is shut before the law-off one opens.
   await plain.close();
   plainOpen = false;
   off = await openLab({ plugins: [LAW_OFF], tag: LAW_OFF.name });
+  offOpen = true;
   watchErrors(off.page);
   const lawOff = await run(off.page, ['a60', 'a30']);
+  await off.close();
+  offOpen = false;
+  twice = await openLab({ plugins: [KICK_TWICE], tag: KICK_TWICE.name });
+  watchErrors(twice.page);
+  const kickCtl = await run(twice.page, ['kick30']);
   const arms = [r.a60, r.a30, r.a120, r.still, r.stepped, lawOff.a60, lawOff.a30];
   const drift = Math.max(...arms.map((a) => Math.abs(a.held - 1)));
   check(`the plate is the one measured: a thin gap with the oil's mix live in every arm, oil past ${CENTRE_LEAST} at both discs' centres and under 0.1 between them, nothing wrong on the GPU, Σc within ${DRIFT_MOST * 100}%`,
@@ -231,9 +276,15 @@ try {
     off.js !== plain.js && lawOff.a60.joined > 0 && Math.abs(offSixty - 1) <= 0.01 && lawOff.a30.joined > 0 && !band(offSlow),
     off.js === plain.js ? 'the law-off bundle is the plain lab (the switch found nothing)'
       : `law off: 60 ${lawOff.a60.joined.toFixed(3)} s (${offSixty.toFixed(4)} of the plain lab's), 30 ${lawOff.a30.joined.toFixed(3)} s, ${offSlow.toFixed(3)} of 60's against ${slow30.toFixed(3)} with the law`);
+  const kickRatio = r.kick30 / r.kick60x2, twiceRatio = kickCtl.kick30 / r.kick60x2;
+  check('a kick laid in a doubled step gives the liquid the momentum of one kick, and a build that lays it twice fails (PLAN 38h-16cy-6d)',
+    twice.js !== plain.js && r.kick60x2 > 0 && Math.abs(kickRatio - 1) <= 0.10 && twiceRatio > 1.10,
+    twice.js === plain.js ? 'the kick-twice bundle is the plain lab (the switch found nothing)'
+      : `60×2: ${r.kick60x2.toFixed(2)}, doubled 30: ${r.kick30.toFixed(2)} (${kickRatio.toFixed(3)}×), control twice: ${kickCtl.kick30.toFixed(2)} (${twiceRatio.toFixed(3)}×)`);
 } finally {
   if (plainOpen) await plain.close();
-  if (off) await off.close();
+  if (offOpen) await off.close();
+  if (twice) await twice.close();
 }
 const failed = checks.filter((x) => !x).length;
 console.log(`\n${checks.length - failed}/${checks.length} checks passed`);
