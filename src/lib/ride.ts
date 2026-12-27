@@ -84,35 +84,38 @@ export const rideSlot = (): RideSlot => ({ base: null, version: -1, out: null })
  * 0 when it is unset or not a positive number, and 0 on a fixed clock, where a film or a
  * check steps time itself and a write must land in the frame it was made (the plate's own
  * line holds nothing there either, engine/heldGestures.ts). One rule, read by the class
- * for what it holds and by `rideOfPatch` for which door a phone's patch takes, so the two
- * cannot disagree about whether a delay is in force.
+ * for what it holds and by `app/useRemote.ts`'s `patch` case for whether a non-ride patch
+ * is held, so the two cannot disagree about whether a delay is in force.
  */
-function rideDelay(d: unknown): number {
+export function rideDelay(d: unknown): number {
   if (clockIsFixed()) return 0;
   return typeof d === 'number' && d > 0 ? Math.min(d, INPUT_DELAY_MAX_MS) : 0;
 }
 
 /**
  * Is this settings patch a ride, and if so which keys does it ride to which values?
- * (PLAN.md 54i-2d.) A phone's fader and xy pad reach the display as a `patch` message,
- * the same message its toggles, pickers and tiles send, and the display used to put all
- * of them through one 50 ms batch (app/useRemote.ts `queuePatch`): right for an edit,
- * but it means a fader ride lands when its packet arrived plus whatever was left of the
- * batch, the uneven lag the Input Delay exists to iron out. So when a delay is in force
- * a patch that is nothing but finite numbers is handed, key by key, to the ride's line
- * with the phone's stamp, and lands at its stamp plus the delay like a controller's
- * fader. This function is only the question; the caller owns the two doors.
+ * (PLAN.md 54i-2d, 54i-2d-batch.) A phone's fader and xy pad reach the display as a
+ * `patch` message, the same message its toggles, pickers and tiles send, and the display
+ * used to put all of them through one 50 ms batch (app/useRemote.ts `queuePatch`): right
+ * for an edit, but it meant a fader ride landed when its packet arrived plus whatever was
+ * left of the batch, both the uneven lag Input Delay exists to iron out and 50 ms of delay
+ * even when Input Delay is 0. So a patch that is nothing but finite numbers is handed, key
+ * by key, to the ride's line with the phone's stamp: at Input Delay 0 it lands on the plate
+ * at its next frame, and with Input Delay up it lands at its stamp plus the delay like a
+ * controller's fader. This function is only the question; the caller owns the two doors.
  *
- * Null (not a ride) when no delay is in force, so the default (Input Delay 0) keeps the
- * batch exactly as it was; when the clock is fixed; and when the patch is empty, is not
- * a plain object, or carries any value that is not a finite number. A mixed patch is
- * refused whole rather than split: one press that sets a number and a mode is one
- * intention, and landing its halves at two different times would show a state nobody
- * asked for. The values are returned as sent; the ride's door (App's `rideSetting`)
- * clamps each one as it clamps a controller's.
+ * Null (not a ride) on a fixed clock, where a film or a check steps time itself and
+ * nothing may ride; and when the patch is empty, is not a plain object, or carries any
+ * value that is not a finite number. A mixed patch is refused whole rather than split:
+ * one press that sets a number and a mode is one intention, and landing its halves at
+ * two different times would show a state nobody asked for (with Input Delay up,
+ * `app/useRemote.ts` holds the whole patch together until its stamp plus the delay,
+ * PLAN.md 54i-2d-mixed). The values are returned as sent; the ride's door (App's
+ * `rideSetting`) clamps each one as it clamps a controller's. The second parameter is kept
+ * for existing callers; `rideDelay` still governs whether a ride or a patch is held.
  */
-export function rideOfPatch(patch: unknown, delay: unknown): [string, number][] | null {
-  if (rideDelay(delay) === 0 || typeof patch !== 'object' || patch === null || Array.isArray(patch)) return null;
+export function rideOfPatch(patch: unknown, _delay?: unknown): [string, number][] | null {
+  if (clockIsFixed() || typeof patch !== 'object' || patch === null || Array.isArray(patch)) return null;
   const rides = Object.entries(patch);
   if (rides.length === 0) return null;
   for (const [, v] of rides) if (typeof v !== 'number' || !Number.isFinite(v)) return null;
