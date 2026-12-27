@@ -1049,6 +1049,12 @@ async function selftest() {
 
   // The runner: a green check, a red one with its FAIL line kept, a timeout
   // that ends a child the shell started, and the group header flakes.mjs reads.
+  // The sleep `lingers` leaves is this run's own, by this process's id in its
+  // length: it was 31.7 s in every run, and the look for it below is over the
+  // whole machine, so a second copy on one Mac found the first's and went red
+  // (50h-28). Padded, so no run's number is the start of another's.
+  const nap = `31.${String(process.pid).padStart(8, '0')}`;
+  const naps = () => { try { return execFileSync('pgrep', ['-f', `sleep ${nap}`], { encoding: 'utf8' }).trim(); } catch { return ''; } };
   const fake = parseManifest(JSON.stringify({
     shards: { measure: ['m'], mac: ['x'] },
     checks: [
@@ -1058,7 +1064,7 @@ async function selftest() {
       { name: 'env', shard: 'm', run: 'test "$CHECKS_SELFTEST" = yes', env: { CHECKS_SELFTEST: 'yes' } },
       // A server the check started and never stopped: the shell exits, the
       // pipes stay open. 'close' alone waited out the whole timeout.
-      { name: 'lingers', shard: 'm', run: 'sleep 31.7 & echo started', timeout: 5 },
+      { name: 'lingers', shard: 'm', run: `sleep ${nap} & echo started`, timeout: 5 },
       { name: 'other', shard: 'x', run: 'true' },
     ],
   }));
@@ -1083,9 +1089,14 @@ async function selftest() {
   say(/✓ env/.test(text), 'a check gets its own env');
   const lingered = /✓ lingers, (\d+) s/.exec(text);
   say(lingered && Number(lingered[1]) <= DRAIN_MS / 1000 + 2, `a grandchild holding the pipes does not hold the check (green after ${lingered?.[1]} s, not its 5-minute timeout)`);
-  let left = '';
-  try { left = execFileSync('pgrep', ['-f', 'sleep 31.7'], { encoding: 'utf8' }).trim(); } catch { /* none */ }
-  say(left === '', 'and it is ended with the check\'s group, so it holds no port for the next');
+  const left = naps();
+  // The control: one of these that is running is found, so "none" is not a
+  // `pgrep` that is missing or a length it does not match.
+  const nap1 = spawn('sleep', [nap], { stdio: 'ignore' });
+  await new Promise((r) => nap1.once('spawn', r));
+  const seen = naps();
+  nap1.kill('SIGKILL');
+  say(left === '' && seen === String(nap1.pid), `and it is ended with the check's group, so it holds no port for the next (left: ${left || 'none'}; one started here is seen: ${seen || 'no'})`);
   say(!/other/.test(text), 'only the shard asked for runs');
   say(!/^\S*\s*(ok|FAIL)\s+(green|red|slow)/m.test(text), 'the runner\'s own lines never read as a harness\'s ok or FAIL line to flakes.mjs');
 
