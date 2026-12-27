@@ -30,7 +30,7 @@
  */
 import type { Rng } from '../lib/rng';
 import type { BubbleField } from '../lib/bubbles';
-import { DISH_GAP_FIELD_METRES, DISH_GAP_RANGE, DISH_REST_GAP } from '../lib/turntable';
+import { bubbleGapAt, bubbleRadius, bubbleVolume } from '../lib/bubbleVolume';
 
 /** Up to here a look's air is a few small balls. The looks sit at 0.2, the built-in shows' loudest part at 0.25, a designed song's at 0.2, and Feeling Lucky stops short of it. */
 export const QUIET_AIR = 0.3;
@@ -54,15 +54,10 @@ export function airCount(amount: number): number {
   return Math.round(FULL_COUNT * Math.min(1, Math.max(0, amount)));
 }
 
-/** Half the live gap at (x, y), in cells: the radius of the largest ball that fits between the glasses there (the dish's rest gap and its curve, as `BubbleField.pack` reads them). */
+/** Half the live gap at (x, y), in cells: the radius of the largest ball that fits between the glasses there (`BubbleField`'s own gap reading). */
 export function halfGapCells(field: BubbleField, x: number, y: number): number {
-  const n = field.grid;
-  const fx = (2 * x) / n - 1;
-  const fy = (2 * y) / n - 1;
-  const r2 = Math.min(1, fx * fx + fy * fy);
-  const units = field.gapMetres / DISH_GAP_FIELD_METRES - DISH_REST_GAP * field.gapCurve * 2 * (r2 - 0.5);
-  const held = Math.min(DISH_GAP_RANGE[1], Math.max(DISH_GAP_RANGE[0], units));
-  return (0.5 * held * DISH_GAP_FIELD_METRES * n) / field.dishMetres;
+  const g = bubbleGapAt(x, y, field.grid, field.gapMetres, field.gapCurve, field.gapField, field.gapFieldSize);
+  return (0.5 * g * field.grid) / field.dishMetres;
 }
 
 /** The largest ball that fits at the dish's own gap, in cells, which is the gap halfway out on a curved dish: half the plate is wider than this, half narrower. */
@@ -95,7 +90,11 @@ export function airRoom(field: BubbleField, amount: number, fizz: number): boole
   const open = airOpen(amount);
   if (open >= 1) return true;
   let air = 0;
-  for (const b of field.bubbles) if (!(fizz > 0 && b.born)) air += (b.r * b.r + b.inject) * (1 - (b.co2 ?? 0));
+  for (const b of field.bubbles) if (!(fizz > 0 && b.born)) {
+    const rho = halfGapCells(field, b.x, b.y);
+    const rf = b.inject > 0 ? bubbleRadius(bubbleVolume(b.r, rho) + b.inject, rho) : b.r;
+    air += rf * rf * (1 - (b.co2 ?? 0));
+  }
   const ball = restBall(field);
   return air < (ball * ball) / 2 / (1 - open);
 }

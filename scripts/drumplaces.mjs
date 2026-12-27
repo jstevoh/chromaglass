@@ -27,12 +27,14 @@
  *     no place may be more than 9/16 of the radius from the middle, and no more than
  *     one drop in twelve may fall past that.
  *   - A look opened from a file keeps its places.
+ *   - A hand with no Spot on its row is not moved by one (57-24b): a cord keeps its
+ *     place when its control is changed, and a straw goes where the song puts it.
  *
  * What is not asked: that a look gets a hand on a drum it has none on (57-21 to
  * 57-29 hand those out, one kind to a look), and the looks in `AS_THEY_ARE`,
  * whose hands are where they are on purpose.
  */
-import { AreaHands, isHandCord, plateArea, routeHandCords } from '../src/lib/areaCords.ts';
+import { AreaHands, hasSpot, isHandCord, plateArea, routeHandCords } from '../src/lib/areaCords.ts';
 import { cordReading } from '../src/lib/sceneMap.ts';
 import { HitSource } from '../src/lib/hitSource.ts';
 import { setMasters } from '../src/lib/musicCords.ts';
@@ -192,6 +194,34 @@ const lost = asked.filter(p => {
   return back.length !== was.length || back.some((h, i) => !(dist(h.at, was[i].at) < 0.01));
 });
 check('a look opened from a file lands its drums where the look does', lost.length === 0, lost.length ? `not so: ${lost.map(p => p.id).join(', ')}` : `${asked.length} looks`);
+
+
+// ── A place on a hand that has none (57-24b) ─────────────────────────
+/**
+ * The mean place of everything a cord held open lays in twenty seconds. A small
+ * hand (`size` 0.3), so none of its reach is cut off at the rim: at full size
+ * a disc of dye put 0.36 to one side reads 0.24, the rest being past the dish.
+ */
+function held(setting, at) {
+  const hands = new AreaHands(), plate = plateArea(5), sum = { x: 0, y: 0, n: 0 };
+  const put = (x, y) => { sum.x += x; sum.y += y; sum.n++; };
+  const sink = { heat: put, dye: put, drop: put, liquid: put, paddle: put, stone: put, blow: put };
+  const cord = { source: 'sound', feature: 'bass', setting, depth: 0.5, size: 0.3, ...(at ? { at } : {}) };
+  for (let step = 0; step < 20 * HZ; step++) {
+    hands.step([cord], null, () => 1, 1 / HZ, plate);
+    hands.lay(sink, L, 1 / HZ, () => ({ r: 1, g: 1, b: 1 }), 0, { pace: 1, plate });
+    for (const p of hands.presses) put(p.x, p.y);
+  }
+  return { x: sum.x / sum.n / (L / 2), y: sum.y / sum.n / (L / 2), n: sum.n, spot: hasSpot(cord) };
+}
+const PLACE = [-0.35, -0.07];
+const shifts = ['areaBlow', 'areaStone', 'areaPress', 'areaHeat', 'areaPour', 'areaStir', 'areaNeedle'].map(setting => {
+  const a = held(setting), b = held(setting, PLACE);
+  return { setting, n: Math.min(a.n, b.n), spot: a.spot, d: Math.hypot(b.x - a.x, b.y - a.y) };
+});
+const said = shifts.map(s => `${s.setting} ${f(s.d)}`).join(', ');
+// The hands that do have one are the control: the same cord, the same place, and it must carry them the whole way.
+check('a place on a cord moves a hand whose row shows a Spot, and no other', shifts.every(s => s.n > 0 && (s.spot ? Math.abs(s.d - Math.hypot(...PLACE)) < 0.05 : s.d < 1e-9)) && shifts.filter(s => !s.spot).length === 2, said);
 
 console.log(failed ? `\n${failed} FAILED` : '\nall ok');
 process.exit(failed ? 1 : 0);

@@ -469,7 +469,7 @@ export class WebGPUPlate {
       ...prepareFilmRing(cache, open),
       ...prepareLumia(cache, open),
       cache.renderPrep('derive', deriveRecipe(device)),
-      ...BeadMask.prepare(cache),
+      ...BeadMask.prepare(cache, open),
     );
     // Passes active on the opening look (lens / focus) queue their lean scene
     // display and pass pipelines first behind the show before unused whole variants.

@@ -290,6 +290,19 @@
       ]
     },
     {
+      "name": "A look's bead mask is built before its show opens",
+      "shard": "logic",
+      "pr": "own",
+      "run": "npm run openbeads",
+      "why": [
+        "Beads became dyed drops by default (38h-16bq) and the opening still",
+        "waited for the rings' kernel, so every look built the drops' three on",
+        "its first frames. Only `npm run startup`, on a Mac, could say so. This",
+        "drives the app's own bead drawing for every look with no GPU and holds",
+        "what it asks for against what the opening has built ahead, both ways."
+      ]
+    },
+    {
       "name": "A saved copy behaves like its look",
       "shard": "logic",
       "run": "npm run savedcopy",
@@ -397,10 +410,11 @@
       "shard": "logic",
       "run": "npm run drumplaces",
       "why": [
-        "PLAN 57-24, owed: on a look with no areas every drum's hand works the middle of",
-        "the dish. Each drum's hand played on its own: two drums at least half the radius",
+        "PLAN 57-24: on a look with no areas every drum's hand worked the middle of the",
+        "dish. Each drum's hand played on its own: two drums at least half the radius",
         "apart, a drum in one place hit after hit, every place in the picture, and the",
-        "same from a saved look. The looks that place their hands on purpose stay."
+        "same from a saved look. The looks that place their hands on purpose stay. And a",
+        "hand with no Spot on its row is not moved by one left on its cord (57-24b)."
       ]
     },
     {
@@ -1532,6 +1546,28 @@
       ]
     },
     {
+      "name": "The groove is heard, or nothing is said",
+      "shard": "sound2",
+      "run": "npm run groove -- --owed=five,five-fast,seven,three,four,split,swing,feel,floor,strikes,phrase",
+      "why": [
+        "More kinds of bar and beat than three or four (PLAN 57-90): nineteen",
+        "made songs with known answers through the real ear. A bar of five",
+        "and of seven, each grouped both ways, a shuffle, a jazz ride, a",
+        "twelve-eight blues, six-eight, half-time at two speeds, a two-beat, four on the",
+        "floor, a tresillo, a song with no beat, and rock, funk, a one-drop and",
+        "a waltz for what must not be heard in them. Each answer held for 70 %",
+        "of the song, a wrong one for no more than 5 %, and what a song is not",
+        "said for no more than 2 %: an ear that says nothing passes those and",
+        "one that guesses does not. Three made ears show what the lines are",
+        "worth: one told the truth passes all, one that says nothing fails",
+        "every answer, one that always says the usual four fails in every group",
+        "and is caught on every unusual song. The groups named in --owed are",
+        "the ears not built yet (57-91 to 57-94); a group comes out of the list",
+        "in the pull request that builds it, and the run fails if it is left in.",
+        "About twenty seconds."
+      ]
+    },
+    {
       "name": "The looks land on the song's important beats",
       "shard": "sound2",
       "run": "npm run accentlooks",
@@ -1542,7 +1578,7 @@
         "the even one times its beat's weight, the same to the last bit with the",
         "setting at 0; the second hand comes down once for each off-beat, on the",
         "answer, in a place the kick has no hand and a wide picture shows, and it",
-        "pours no dye. About fifteen seconds."
+        "pours no dye and drags nothing. About fifteen seconds."
       ]
     },
     {
@@ -1808,7 +1844,7 @@
     {
       "name": "A bubble goes by the gap where it is",
       "shard": "logic",
-      "run": "npm run bubblegap -- --owed=volume,climb",
+      "run": "npm run bubblegap",
       "why": [
         "PLAN 38h-20c (scripts/bubblegap.mjs). The curved dish is 3 mm deep in the middle and 1 mm at",
         "the rim, and a bubble carried between them kept its radius: it held 1.56 times its air on the",
@@ -1820,7 +1856,7 @@
     {
       "name": "Bubbles against bubbles: a stretched one is as long as it is drawn",
       "shard": "logic",
-      "run": "npm run bubblecrowd -- --owed=length",
+      "run": "npm run bubblecrowd",
       "why": [
         "PLAN 38h-16ba, 38h-22b (scripts/bubblecrowd.mjs). A stretched bubble is drawn as an ellipse and",
         "touched its neighbors as a circle: overlapped at its end by a cell it did nothing, and a cell",
@@ -4046,7 +4082,7 @@
     {
       "name": "A film on the pool slows its levelling to the lowered tension's rate",
       "shard": "lab14",
-      "run": "npm run filmlevel -- --owed=film,soap",
+      "run": "npm run filmlevel",
       "minutes": 0.5,
       "timeout": 8,
       "why": [

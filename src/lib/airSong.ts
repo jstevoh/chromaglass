@@ -40,7 +40,7 @@
   heard in the last three bars and a half before the drop, so a straw that
   only answered snares lay still through the very bars that should lift. So
   through a build the look's own straw swells: one held breath, from
-  `AIR_SWELL_FROM` of its full speed to all of it, walked round the rim, and a
+  `AIR_SWELL_FROM` of its full speed to a little over it, walked round the rim, and a
   snare harder than the swell still lands as a puff. A breakdown is still,
   because the drums are gone and a hand that goes on blowing says they are
   not. A quiet passage has no rule here on purpose: the
@@ -83,19 +83,31 @@ import { DRAUGHT_TURN_S, GOLDEN, PUFF_ORBIT, PUFF_SKEW, RIM_ORBIT } from './area
 
 /*
   How hard, × the cord's own speed. The drag goes by the square, so a build
-  runs from a third of the look's usual push to half again as much.
+  runs from half of the look's usual push to half again as much.
 
   BUILD climbs as the rocking does, by the one reading they share
-  (songBuild.ts `windUp`): slow and then fast, over three bars.
+  (songBuild.ts `windUp`): slow and then fast, over three bars. That reading is
+  what the push should follow, and the push goes by the square of the speed, so
+  the speed climbs by the root of it. It climbed by the reading itself until
+  Comet River was filmed through a build (2026-12-27): the push then went by the
+  fourth power of the beats, a real build is often heard only two or three bars
+  before its drop, and its gusts came to 11% to 21% of a puff's push while the
+  snares fell to half of theirs: 2 of a build's 10 snares stood clear of the
+  river. By the root, 7 of the 10 do, and the last ones before the drop jump
+  twice as far as the first (21% to 23% of the picture's width a second against
+  10%). The river as a whole runs no faster for it: it speeds up through the
+  build by 37% with the air and 39% without, which is within what two takes of
+  one song differ by.
 
   The top is 1.25 and not more because the dent the air makes goes by the
   square too, and it is what drew the dark spot the owner saw (airDent.ts).
 */
-export const AIR_BUILD_FROM = 0.55;
+export const AIR_BUILD_FROM = 0.7;
 export const AIR_BUILD_TO = 1.25;
 export const AIR_DROP = 1.25;
-/** The build's held breath at its start, × the cord's full speed; it ends at 1. */
-export const AIR_SWELL_FROM = 0.35;
+/** The build's held breath at its start and at its end, × the cord's full speed. The end stays under a snare's of the same moment (AIR_BUILD_TO), so that snare is still heard to land. */
+export const AIR_SWELL_FROM = 0.45;
+export const AIR_SWELL_TO = 1.15;
 /** Seconds the breath takes to change with the passage: a chest, not a switch. */
 const GAIN_LAG_S = 0.35;
 /** A beat while the ear has none, seconds, for the rules that need a length. */
@@ -142,7 +154,7 @@ export class AirSong {
   readonly lean = new AirLean();
   /** × the speed of a look's own puffs in this passage. */
   gain = 0.5;
-  /** How hard a build's held breath is blowing now, 0 to 1: 0 outside a build. */
+  /** How hard a build's held breath is blowing now, × the cord's full speed: 0 outside a build. */
   swell = 0.5;
   /** How hard the drop's breath is blowing now, 0 to 1, and how far through it is. */
   breath = 0;
@@ -217,11 +229,11 @@ export class AirSong {
       ? Math.max(DRAUGHT_MIN_S, Math.min(DRAUGHT_MAX_S, DRAUGHT_BARS * this.barBeats * this.beat))
       : DRAUGHT_TURN_S;
 
-    const building = windUp(this.wind, shape, this.beat), wound = this.wind.wound ?? 0;
-    const want = shape.section === 'breakdown' ? 0 : building ? AIR_BUILD_FROM + (AIR_BUILD_TO - AIR_BUILD_FROM) * wound : 1;
+    const building = windUp(this.wind, shape, this.beat), climb = Math.sqrt(this.wind.wound ?? 0);
+    const want = shape.section === 'breakdown' ? 0 : building ? AIR_BUILD_FROM + (AIR_BUILD_TO - AIR_BUILD_FROM) * climb : 1;
     const lag = -Math.expm1(-step / GAIN_LAG_S);
     this.gain += (want - this.gain) * lag;
-    this.swell += ((building ? AIR_SWELL_FROM + (1 - AIR_SWELL_FROM) * wound : 0) - this.swell) * lag;
+    this.swell += ((building ? AIR_SWELL_FROM + (AIR_SWELL_TO - AIR_SWELL_FROM) * climb : 0) - this.swell) * lag;
 
     /*
       A breath belongs to the song it was drawn for. Nobody calls this while the

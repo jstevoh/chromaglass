@@ -17,6 +17,7 @@ import { hypot } from './hypot';
 import { liquidAtCell, type BubbleLiquid, type PouredLiquid, type SpeciesSnapshot } from './bubbleLiquid';
 import type { Bubble, BubbleEvent } from './bubbles';
 import { BubbleDriftWork } from './bubbleDrift';
+import { gapInto, injectInto, pairVolumesInto, radiusInto, resizeInto } from './bubbleVolume';
 
 /** Air's diffusivity in water, m²/s; in a thicker liquid by Stokes–Einstein, D ∝ 1/μ. */
 const D_AIR_WATER = 2e-9;
@@ -225,14 +226,16 @@ export class BubbleStepScratch {
   readonly strain = new Float64Array(8);
   /**
    * Scalar step parameters: dt, sinX, sinY, m, gap, rimR, cx0, cy0, breath, mu, sigma, rho,
-   * ostwald, dissolve, dish, wobble. Dish is the solver's dish in metres (PLAN 58-2b): the far
+   * ostwald, dissolve, dish, wobble, gapCurve. Dish is the solver's dish in metres (PLAN 58-2b): the far
    * radius of a dissolving bubble's diffusion field is half the dish, and a dish other than
    * the 0.2 m default (Macro's ~25 mm, 58-3) must bound it at its own rim. It rides here as
    * its own slot rather than as m * grid because that product need not round back to 0.2
    * exactly, and the default look is kept to the bit. Wobble scales the liquid's inertia on
    * rim venting (PLAN 38h-16bc), 0 at rest so the creeping law runs bit for bit.
    */
-  readonly params = new Float64Array(16);
+  readonly params = new Float64Array(17);
+  /** Scratch slots for `bubbleVolume.ts`'s void helpers so no float crosses an out-of-line boundary (PLAN 46j-4b, 46j-4c). */
+  readonly vol = new Float64Array(4);
   readonly plateL: BubbleLiquid = { mu: 0, sigma: 0, rho: 0 };
   readonly sampleL: BubbleLiquid = { mu: 0, sigma: 0, rho: 0 };
   readonly hereA: BubbleLiquid = { mu: 0, sigma: 0, rho: 0 };
@@ -252,6 +255,8 @@ export class BubbleStepScratch {
   grid = 0;
   snap: SpeciesSnapshot | null = null;
   poured: PouredLiquid | null = null;
+  gapField: Float32Array | null = null;
+  gapFieldSize = 0;
 }
 
 export interface BubbleStepHost {
@@ -346,7 +351,11 @@ export function stepBubbleMotions(
   const rimR = sp[5], cx0 = sp[6], cy0 = sp[7];
   const breath = sp[8];
   const pMu = sp[9], pSigma = sp[10], pRho = sp[11];
-  const ostwald = sp[12], dissolve = sp[13], dish = sp[14], wobble = sp[15];
+  const ostwald = sp[12], dissolve = sp[13], dish = sp[14], wobble = sp[15], gapCurve = sp[16];
+  const gapField = scratch.gapField;
+  const gapSide = scratch.gapFieldSize;
+  const hasLocalGap = (gapField !== null && gapSide > 0 && gapField.length === gapSide * gapSide) || gapCurve !== 0;
+  const vol = scratch.vol;
   const v = scratch.vel;
   const u = scratch.strain;
   const hereA = scratch.hereA;
@@ -358,17 +367,26 @@ export function stepBubbleMotions(
     const b = bs[i];
     if (!b.held) b.fing *= fingDecay;
     b.age += dt;
+    let gap0 = gap;
+    if (hasLocalGap) {
+      vol[0] = b.x; vol[1] = b.y; vol[2] = gap; vol[3] = gapCurve;
+      gapInto(vol, grid, gapField, gapSide);
+      gap0 = vol[0];
+    }
+    const rho0 = (0.5 * gap0) / m;
     if (b.inject > 0) {
       const add = Math.min(b.inject, breath * dt);
-      b.r = Math.sqrt(b.r * b.r + add);
+      vol[0] = b.r; vol[1] = add; vol[2] = rho0;
+      injectInto(vol);
+      b.r = vol[0];
       b.inject -= add;
     }
     if (b.held) { b.held = false; continue; }
 
     const lq = sampleRingLiquid(b, scratch, snap, poured, grid, pMu, pSigma, pRho, hereA);
     const mu = lq.mu, sigma = lq.sigma;
-    // Buoyancy on a tilted plate: Δρ·g·sinθ·b²/(12μ) (PLAN 38n).
-    const climb = (lq.rho * G * gap * gap) / (12 * mu) / m;
+    // Buoyancy on a tilted plate: Δρ·g·sinθ·b²/(12μ) using the gap under the bubble (PLAN 38n, 38h-20c).
+    const climb = (lq.rho * G * gap0 * gap0) / (12 * mu) / m;
     // Air's diffusivity in this liquid, and how far a pocket's depleted shell reaches (the plate).
     const D = D_AIR_WATER * (MU_WATER / mu);
 
@@ -400,6 +418,17 @@ export function stepBubbleMotions(
       b.y += dy * h;
       left -= h;
     }
+    let gapHere = gap;
+    if (hasLocalGap) {
+      vol[0] = b.x; vol[1] = b.y; vol[2] = gap; vol[3] = gapCurve;
+      gapInto(vol, grid, gapField, gapSide);
+      gapHere = vol[0];
+      if (gapHere !== gap0) {
+        vol[0] = b.r; vol[1] = rho0; vol[2] = (0.5 * gapHere) / m;
+        resizeInto(vol);
+        b.r = vol[0];
+      }
+    }
     const speed = Math.sqrt(dx * dx + dy * dy);
     const R = b.r * m;
 
@@ -413,7 +442,7 @@ export function stepBubbleMotions(
       the four velocity taps (2h out, one call site in a loop so V8 inlines
       the sampler, PLAN 46j) run only when τ₂ > 1e-3.
     */
-    const tau2 = (2 * mu * R * R * R) / (gap * gap * sigma);
+    const tau2 = (2 * mu * R * R * R) / (gapHere * gapHere * sigma);
     let eps = 0, half = 0, exy = 0;
     if (tau2 > 1e-3) {
       const h = Math.max(1, 2 * b.r);
@@ -440,11 +469,12 @@ export function stepBubbleMotions(
     // W and B of bubbleRing.ts, written out here: as calls they took this loop
     // past V8's inlining budget and boxed 31 B a bubble a step.
     b.ringPull = (6 * sigma) / (lq.rho * R * R * R);
-    b.ringDrag = (12 * mu) / (lq.rho * gap * gap) + (24 * mu) / (lq.rho * R * R);
+    b.ringDrag = (12 * mu) / (lq.rho * gapHere * gapHere) + (24 * mu) / (lq.rho * R * R);
 
-    // Dissolving at Henry's law rate scaled by `dissolve`, and venting at OPEN_RIM (PLAN 18g-1).
-    const dp = sigma * (2 / gap + 1 / Math.max(R, 1e-5)) / ATMOSPHERE;
-    const dA = (2 * Math.PI * D * ostwald * dp * dissolve) / Math.max(1, Math.log((dish / 2) / Math.max(R, 1e-5)));
+    // Dissolving at Henry's law rate scaled by `dissolve` (a ball's Laplace pressure is 2σ/R, 38h-16d), and venting at OPEN_RIM (PLAN 18g-1).
+    const rClamped = Math.max(R, 1e-5);
+    const dp = sigma * (R <= 0.5 * gapHere ? 2 / rClamped : 2 / gapHere + 1 / rClamped) / ATMOSPHERE;
+    const dA = (2 * Math.PI * D * ostwald * dp * dissolve) / Math.max(1, Math.log((dish / 2) / rClamped));
     b.r = Math.sqrt(Math.max(0, b.r * b.r - (dA / (Math.PI * m * m)) * dt));
 
     const rx = b.x - cx0, ry = b.y - cy0;
@@ -455,15 +485,15 @@ export function stepBubbleMotions(
       events.push({ kind: 'pop', x: b.x, y: b.y, r: b.r });
     }
     if (b.venting) {
-      const qS = (Math.PI * gap * sigma) / (3 * mu);
+      const qS = (Math.PI * gapHere * sigma) / (3 * mu);
       let q = qS;
       if (wobble < 1e-6) {
-        b.r = Math.sqrt(Math.max(0, b.r * b.r - ((gap * sigma) / (3 * mu)) / (m * m) * dt));
+        b.r = Math.sqrt(Math.max(0, b.r * b.r - ((gapHere * sigma) / (3 * mu)) / (m * m) * dt));
       } else {
         // The liquid running in starts from rest and has weight, so its speed climbs
         // toward qS as 1 − exp(−t/τ) with τ = k·ρ·b²/(12μ) (PLAN 38h-16bc). Solved
         // exactly over dt so a frame longer than τ never overshoots or grows the pocket.
-        const tau = (wobble * lq.rho * gap * gap) / (12 * mu);
+        const tau = (wobble * lq.rho * gapHere * gapHere) / (12 * mu);
         const q0 = b.ventQ ?? 0;
         const x = dt / tau;
         let e1: number, rem: number;
@@ -531,8 +561,13 @@ export function stepBubbleMerges(
   const poured = scratch.poured;
   const sp = scratch.params;
   const dt = sp[0];
-  const m = sp[3];
+  const m = sp[3], gap = sp[4], gapCurve = sp[16];
   const pMu = sp[9], pSigma = sp[10], pRho = sp[11];
+  const flatRho = (0.5 * gap) / m;
+  const gapField = scratch.gapField;
+  const gapSide = scratch.gapFieldSize;
+  const hasLocalGap = (gapField !== null && gapSide > 0 && gapField.length === gapSide * gapSide) || gapCurve !== 0;
+  const vol = scratch.vol;
   const hereA = scratch.hereA;
   const hereC = scratch.hereC;
   const held = scratch.held;
@@ -545,7 +580,9 @@ export function stepBubbleMerges(
       const a = bs[i], c = bs[j];
       const ddx = a.x - c.x, ddy = a.y - c.y;
       const dist = Math.sqrt(ddx * ddx + ddy * ddy);
-      if (a.inject > 0 || c.inject > 0 || dist >= pairReach(a, c) + CONTACT) continue;
+      if (a.inject > 0 || c.inject > 0) continue;
+      const reach = pairReach(a, c);
+      if (dist >= reach + CONTACT) continue;
       const lo = a.id < c.id ? a.id : c.id;
       const hi = a.id < c.id ? c.id : a.id;
       const Re = (a.r * c.r) / (a.r + c.r);
@@ -578,6 +615,19 @@ export function stepBubbleMerges(
         continue;
       }
       const wa = a.r * a.r, wc = c.r * c.r;
+      let rhoA = flatRho, rhoC = flatRho;
+      if (hasLocalGap) {
+        vol[0] = a.x; vol[1] = a.y; vol[2] = gap; vol[3] = gapCurve;
+        gapInto(vol, grid, gapField, gapSide);
+        rhoA = (0.5 * vol[0]) / m;
+        vol[0] = c.x; vol[1] = c.y; vol[2] = gap; vol[3] = gapCurve;
+        gapInto(vol, grid, gapField, gapSide);
+        rhoC = (0.5 * vol[0]) / m;
+      }
+      vol[0] = a.r; vol[1] = rhoA; vol[2] = c.r; vol[3] = rhoC;
+      pairVolumesInto(vol);
+      const va = vol[0], vcVol = vol[1];
+      const vw = va + vcVol;
       if (a.venting || c.venting) {
         // The liquid outside has weight, so what runs in toward the pair is what ran in
         // toward each, and the pile it leaves stands over both (PLAN 38h-16bc).
@@ -593,17 +643,28 @@ export function stepBubbleMerges(
         if (hb === c && !pin) pin = c;
       }
       const ex = dist > 1e-6 ? ddx / dist : 1, ey = dist > 1e-6 ? ddy / dist : 0;
-      const Rm = Math.sqrt(wa + wc);
-      // End to end the pair was dist + a.r + c.r long: an ellipse that long of the pair's area.
-      const s = Math.min(MAX_STRETCH, Math.max(0, (dist + a.r + c.r) / (2 * Rm) - 1));
-      a.x = pin ? pin.x : (a.x * wa + c.x * wc) / (wa + wc);
-      a.y = pin ? pin.y : (a.y * wa + c.y * wc) / (wa + wc);
+      const mx = pin ? pin.x : vw > 0 ? (a.x * va + c.x * vcVol) / vw : 0.5 * (a.x + c.x);
+      const my = pin ? pin.y : vw > 0 ? (a.y * va + c.y * vcVol) / vw : 0.5 * (a.y + c.y);
+      let rhoM = flatRho;
+      if (hasLocalGap) {
+        vol[0] = mx; vol[1] = my; vol[2] = gap; vol[3] = gapCurve;
+        gapInto(vol, grid, gapField, gapSide);
+        rhoM = (0.5 * vol[0]) / m;
+      }
+      vol[0] = vw; vol[1] = rhoM;
+      radiusInto(vol);
+      const Rm = vol[0];
+      // End to end the pair was dist + reach long (using the reach the contact test just worked out):
+      // an ellipse that long of the pair's air, keeping area unchanged so longer means narrower.
+      const s = Rm > 0 ? Math.min(MAX_STRETCH, Math.max(0, (dist + reach) / (2 * Rm) - 1)) : 0;
+      a.x = mx;
+      a.y = my;
       // Every bit of both: air leaves only by the rim, a drop or dissolving.
       a.r = Rm;
-      a.film = (a.film * wa + c.film * wc) / (wa + wc);
+      a.film = wa + wc > 0 ? (a.film * wa + c.film * wc) / (wa + wc) : 0;
       a.venting = a.venting || c.venting;
       if (c.straw) host.adoptStraw(a, c);
-      if (a.co2 || c.co2) a.co2 = ((a.co2 ?? 0) * wa + (c.co2 ?? 0) * wc) / (wa + wc);
+      if (a.co2 || c.co2) a.co2 = vw > 0 ? ((a.co2 ?? 0) * va + (c.co2 ?? 0) * vcVol) / vw : 0;
       a.age = Math.min(a.age, c.age);
       a.sx = ex * s;
       a.sy = ey * s;
