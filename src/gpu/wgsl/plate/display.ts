@@ -13,14 +13,24 @@ import { MIRRORS_WGSL } from './mirrors';
 import { WAX_WGSL } from './wax';
 import { BLACK_LIGHT_WGSL } from '../plateBlackLight';
 import { FIRE_LIGHT_WGSL } from '../plateFireLight';
+import { EDGE_LIGHT_WGSL } from '../plateEdgeLight';
 import { DISPLAY_LAYER1_WGSL } from './layer1';
 import { DISPLAY_BUBBLES_DROPS_WGSL } from './bubblesDrops';
 
 /** The display pass: the plate as it reaches the wall. */
-export const DISPLAY_MAIN = /* wgsl */ `${MIRRORS_WGSL}${WAX_WGSL}${BLACK_LIGHT_WGSL}${FIRE_LIGHT_WGSL}${DISPLAY_MIXER_WGSL}${DISPLAY_BENDAY_WGSL}${DISPLAY_LAYER0_WGSL}${DISPLAY_PHASE_CHEM_WGSL}${DISPLAY_LAYER1_WGSL}${DISPLAY_BUBBLES_DROPS_WGSL}
+export const DISPLAY_MAIN = /* wgsl */ `${MIRRORS_WGSL}${WAX_WGSL}${BLACK_LIGHT_WGSL}${FIRE_LIGHT_WGSL}${EDGE_LIGHT_WGSL}${DISPLAY_MIXER_WGSL}${DISPLAY_BENDAY_WGSL}${DISPLAY_LAYER0_WGSL}${DISPLAY_PHASE_CHEM_WGSL}${DISPLAY_LAYER1_WGSL}${DISPLAY_BUBBLES_DROPS_WGSL}
   // ── Black water in the dish, and the fires for a lamp (plateFireLight.ts, PLAN 62-2) ──
   if (U.inkWater > 0.001) { outColor = blackWaterOver(outColor, inkLeft(inkFront, max(view.oil, airCover))); }
   if (U.fireLamp > 0.001) { outColor = fireLightOver(outColor, uv); }
+  // ── The lamps round the dish: level places black, and what bends their light in (plateEdgeLight.ts, PLAN 62-4) ──
+  if (U.edgeLamp > 0.001) {
+    var bent = vec3f(0.0);
+    // A physical camera keeps a height in the derive pass's z, not a slope (derive.ts), so it has only the walls' light.
+    if (sharp0 && U.derivedOn > 0.5 && !(isCamera && U.cameraOn > 1)) {
+      bent = edgeLiquid(relief0.xy, oplTheta(near0.z, near0.xy, dyeNormal0));
+    }
+    outColor = edgeLightOver(outColor, bent, glowFilter * backFilt);
+  }
 
   // ── The black light: the lamp's picture put out, the dyes' own light laid in it (PLAN 62-1) ──
   if (U.uvLamp > 0.001) { outColor = blackLightOver(outColor, glowFilter); }

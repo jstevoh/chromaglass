@@ -195,6 +195,7 @@ export const CONTROL_HELP: Record<string, string> = {
   uvFade: 'How fast the glowing dyes bleach under the black light: 0 never, a quarter in about eight seconds, 1 in half a second.',
   fireLamp: 'Swaps the white lamp for a fire under the dish: three flames that rise and sink with the song over seconds, and flicker a little.',
   fireFlicker: 'How much the fire flickers by itself: 0 a steady glow, 1 like a real fire, 2 like one in a draught.',
+  edgeLamp: 'Lights the dish from its sides, so only the rims of drops and bubbles show. A drum sends a light once round one rim.',
   inkWater: 'Black ink in the water, so light only comes through where oil, air or colour has pushed it aside. Good with Firelight.',
   foamOptics: 'Draws a foam by its own light: clear domed bubbles mirroring the ring light, thin borders bending the lamp into two lines.',
   foamBorder: 'How wet the foam is: how far each bubble\'s corners round off and how wide the glassy borders stand between them.',

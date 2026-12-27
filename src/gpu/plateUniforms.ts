@@ -109,6 +109,8 @@ export interface PlateView {
   magnets?: readonly { x: number; y: number; height: number; strength: number; radius?: number }[];
   /** The fires under the dish (lib/fireLamp.ts), as the show walks them; left out, one burning low by itself. */
   fires?: { at: ArrayLike<number>; light: ArrayLike<number> };
+  /** The lamps round the dish and the drum's torches (lib/edgeLamp.ts); left out, the lamps where they are first set out. */
+  edges?: { at: ArrayLike<number>; light: ArrayLike<number> };
   gelAngle: number;
   /** The upper moiré sheet's spin, in turns (lib/stageClocks.ts); 0 where nothing turns it. */
   moireTurn?: number;
