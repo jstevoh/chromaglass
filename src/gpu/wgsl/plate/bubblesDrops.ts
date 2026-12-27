@@ -100,14 +100,28 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
     focus the lamp's cone through a point beside a bubble is partly the
     bubble's, so the liquid here is lit by what is left of it, and what it
     lost is what fills the bubble's own dark (bubbleSpill, below).
+
+    Both are the front projector's light alone. With two projectors B's beam
+    never meets the front plate, so a bubble there can neither shade it nor
+    tint it: B's share of the light (wallShare, wgsl/projectors.ts) is taken
+    out first and put back whole. Shaded with the rest, B's picture had a dark
+    ring where a bubble lay on a plate whose lamp was out: 41 levels at the
+    crossfade's B end, against none before the shade (npm run projectors).
+    The share is counted again at the end, because the focus pass splits the
+    finished picture by it and the front's part of it has just changed.
   */
   let landed = landedShare() * select(0.0, 1.0, U.bubbleStrength > 0.001) * (1.0 - dropCam) * (1.0 - clamp(U.darkField, 0.0, 1.0)) * U.lampGround;
   if (landed > 0.0) {
     let lit = landedAt(fuvAir);
     let lampHere = max(lampBg * backFilt * hotSpot, vec3f(1e-4));
-    let dyeHere = clamp(outColor / lampHere, vec3f(1e-4), vec3f(1.0));
+    let wallHere = lightOf(outColor);
+    let backHere = wallHere * wallShare;
+    let frontHere = wallHere - backHere;
+    let dyeHere = clamp(displayOf(frontHere) / lampHere, vec3f(1e-4), vec3f(1.0));
     let kept = 1.0 - ${LAMP_BULB_W.toFixed(6)} * landed * (1.0 - unshadedAt(fuvAir));
-    outColor = displayOf(lightOf(outColor) * kept + lightOf(lampHere * pow(dyeHere, vec3f(lit.y))) * ${LAMP_BULB_W.toFixed(6)} * lit.x * landed);
+    let wallNow = backHere + frontHere * kept + lightOf(lampHere * pow(dyeHere, vec3f(lit.y))) * ${LAMP_BULB_W.toFixed(6)} * lit.x * landed;
+    wallShare = backHere / max(wallNow, vec3f(1e-6));
+    outColor = displayOf(wallNow);
   }
   if (U.bubbleStrength > 0.001) {
     // A screen pixel in plate uv (uvToFluid, above).
