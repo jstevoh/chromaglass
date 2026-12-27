@@ -103,6 +103,11 @@ its oil where main keeps 13 (`classicdish`, 384²), and 1 of 81 where main keeps
   main and before this: 13 of 34 at 384², 11 of 81 at 512², against its bar of 75%.
 - **38h-16cy-7** (S, open): `lavaround` does not start, on main either: its control looks for a line
   (`let g = vec2f(-8.0, 8.0);`) that `oilDyeCarry` no longer has.
+- **38h-16cy-8** (S, open): `macturns`' line "a turn ends at its limit" went red once in CI on a change that does
+  not touch the lock (L1 S1 L2 S2 S3 S4). The made-up turn is 3.4 s and its first short job holds 1.8, read up
+  to a second older because a lock's start is in whole seconds, so 0.6 s is left for the machine. Holding that
+  job 0.7 s longer printed the same order in 1 of 3 runs; as written it passed 5 of 5 here, two of them with
+  every core busy. A longer turn, with the short jobs longer to match, would not depend on the machine's speed.
 
 ## Notes
 
