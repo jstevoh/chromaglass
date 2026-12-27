@@ -655,7 +655,7 @@ const render = () => createRoot(document.getElementById('root')!).render(
 */
 const macBridge = show ? (window as Window & { __CHROMAGLASS_NATIVE__?: HandoverBridge }).__CHROMAGLASS_NATIVE__ : undefined;
 if (macBridge && typeof macBridge.handoverKit === 'function') {
-  const taken = takeHandoverKit(macBridge, (text) => import('./lib/showKit').then((m) => m.importShowKit(text)));
+  const taken = takeHandoverKit(macBridge, (text) => import('./lib/showKit').then((m) => m.importShowKit(text)), (words) => window.alert(words));
   let drawn = false;
   const draw = () => { if (!drawn) { drawn = true; render(); } };
   setTimeout(draw, 3000);
