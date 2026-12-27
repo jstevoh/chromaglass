@@ -234,7 +234,7 @@
     {
       "name": "The pretend ChromaGlass and the examples a maker builds from",
       "shard": "browser4",
-      "run": "npm run kit -- --only=stand-in,examples --owed=examples",
+      "run": "npm run kit -- --only=stand-in,examples",
       "why": [
         "PLAN 61a-7 (scripts/kitstand.mjs, scripts/kitexamples.mjs, docs/link.md): the",
         "stand-in show answers a gadget in the contract's words, sends the song twenty",
