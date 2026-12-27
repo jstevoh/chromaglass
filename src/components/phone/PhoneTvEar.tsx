@@ -425,7 +425,7 @@ export default function PhoneTvEar(): React.ReactElement {
               <p className="text-xs leading-relaxed text-neutral-400">
                 {TV_NEAR_MESSAGES.privacy}
               </p>
-              {listening && (
+              {listening && clientRef.current?.hasNativeListening() && (
                 <p className="text-xs font-medium text-amber-200/90">
                   {platform === 'android' ? TV_NEAR_MESSAGES.screenOffAndroid : TV_NEAR_MESSAGES.screenOffIos}
                 </p>
