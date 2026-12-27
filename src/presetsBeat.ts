@@ -216,6 +216,19 @@ const FIXED_KICK_STIR: SceneMapping = onHit('kickHit', 'turbulenceScale', 0.18, 
 const CLAP_PRESS: SceneMapping = { ...onHit('snareHit', 'areaPress', 0.6, 0.12), attack: PRESS_ATTACK_S, size: 0.42, masters: ['audioImpact'] };
 
 /*
+  A drop of soap on the snare, the cord Soapy Mess and Louche carry (PLAN
+  57-21, `npm run soapdrop` has the physics and the bars). Solar Flare has it in
+  place of a puff of air (57-31): filmed twice on a real GPU, its plumes, its
+  slow turn and its pull to the middle are already moving everything the air
+  would move, so a puff there could not be told from the look. Soap does another
+  thing: it lowers the pull of the surface where it lands and the color runs out
+  from the spot, a dark round hole where the light was, which is a shape nothing
+  else in the look makes.
+*/
+const SOAP_DROP: SceneMapping =
+  { ...onHit('snareHit', 'areaPour', 0.45, 0.25), attack: 0.02, liquid: 'soap', size: 0.5, role: 'dose', masters: ['audioImpact'] };
+
+/*
   The breath on the snare (PLAN 57-20, 2026-12-27, lib/areaBreath.ts has the
   physics).
 
@@ -410,7 +423,7 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   louche: { add: [draught(0.35)] },
   comet: { add: [puff(0.6, 0.45, 1)] },
   'aurora-borealis': { add: [puff(0.32, 0.5, 1)] },
-  'solar-flare': { add: [puff(0.6, 0.4, 1)] },
+  'solar-flare': { add: [SOAP_DROP] },
   'foam-cells': { add: [stone(0.5, 1)] },
   splodascope: { add: [stone(0.4, 0.8)] },
   'clock-glass': { add: [stone(0.35, 0.5)] },
