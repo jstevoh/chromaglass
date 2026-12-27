@@ -704,6 +704,18 @@
       ]
     },
     {
+      "name": "A release reaches the public downloads",
+      "shard": "logic",
+      "run": "npm run downloads -- --selftest",
+      "why": [
+        "What is live here is sent to the repository people download from, against a",
+        "stand-in for the two on loopback (PLAN.md 19ak-96b). A file that breaks, an",
+        "upload that stops, a .zip nobody can fetch: each must be red with the feed",
+        "there still whole and on the version before. A mistake on the real road is one",
+        "installed Macs take. Each rule is then removed from a copy, and must turn red."
+      ]
+    },
+    {
       "name": "Where CI's keys can go",
       "shard": "logic",
       "run": "npm run cisecrets",

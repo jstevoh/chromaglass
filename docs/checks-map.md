@@ -180,6 +180,7 @@ the rows for the paths you touched: `grep -n '<path or word>' docs/checks-map.md
 | `scripts/sameapp.mjs`, `scripts/sameapp-nightly.sh`, the readings `scripts/bugbash.mjs` writes | `npm run sameapp -- --selftest`; a smoke run `BUGBASH_LIMIT=3 npm run sameapp -- --looks classic,roy --tabs 1` (a cloud session reads no plate, so it proves the plumbing, not the numbers) |
 | `scripts/unused.mjs`, `scripts/unused-fields.mjs` | `node scripts/unused.mjs --selftest`, `npm run unused` (a report, never a gate; PLAN 50g) |
 | any workflow's `runs-on:`, `scripts/homeruns.mjs`, `scripts/homelock.sh` | `npm run homeruns` (hosted while public, on the owner's Macs when private, back with `HOME_OFF`; a drawing job takes its turn), `npm run actionlint` |
+| `scripts/downloads.mjs`, `desktop.yml`'s `downloads` job | `npm run downloads -- --selftest` (a release reaching the public downloads repository, against a stand-in for both), `npm run cisecrets`, `npm run homeruns` |
 | `.github/workflows/deploy.yml`, `scripts/deploygate.sh` | `npm run deploygate -- --history 20` (which recent merges the deploy would have trusted), `npm run actionlint` |
 | `scripts/hostingspace.mjs` and `deploy.yml`'s `Free hosting space` job | `npm run hostingspace -- --selftest` (what a clean-up deletes and what it never may), `npm run actionlint` |
 | `.github/workflows/mainchecks.yml`, `scripts/mainchecksdue.mjs` | `npm run mainchecksdue -- --selftest` (when a suite starts, replayed on a day of merges), `npm run culprit -- --selftest`, `npm run mainhold -- --self-test`, `npm run actionlint` |
