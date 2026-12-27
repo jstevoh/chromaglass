@@ -52,7 +52,7 @@ export function leanChecks({ check, straws }) {
   // A band: a snare on two and four, a fill every fourth bar. The dish seen square on, on a 16:9 wall with the dish turned under it, and on an upright phone.
   const BAND = { bpm: 110, seed: 2, style: 'band', sections: [{ kind: 'verse', bars: 12 }, { kind: 'chorus', bars: 6 }] }, HALF = Math.round(0.5 * 60 / 110 * HZ);
   const wall = { viewHalfW: 0.5 / PLATE_SPAN, viewHalfH: 0.5 * 9 / 16 / PLATE_SPAN, plateAngle: 0.4 }, phone = { viewHalfW: 0.5 * 9 / 19.5 / PLATE_SPAN, viewHalfH: 0.5 / PLATE_SPAN, plateAngle: 0.4 };
-  const [deaf, walled, held, ...felt] = playSongs([cord], look, BAND, [{ rock: 'rock', felt: false }, { rock: 'rock', view: wall }, { rock: 'rock', view: phone }, ...STYLES.map(rock => ({ rock }))]);
+  const [deaf, walled, held, unturned, ...felt] = playSongs([cord], look, BAND, [{ rock: 'rock', felt: false }, { rock: 'rock', view: wall }, { rock: 'rock', view: phone }, { rock: 'rock', view: wall, opened: false }, ...STYLES.map(rock => ({ rock }))]);
   const along = (run, from = 0.5, turned = 0) => {
     const c = Math.cos(turned), s = Math.sin(turned);
     const ps = puffs(run, from, 18, HALF).filter(p => size(p.lean) > TILTED).map(p => cos({ dx: c * p.air.dx - s * p.air.dy, dy: s * p.air.dx + c * p.air.dy }, p.lean));
@@ -62,6 +62,29 @@ export function leanChecks({ check, straws }) {
   check('from the song\'s first bar every puff goes down the side the dish is tipping to, rocked, swayed or swirled', got.every(g => g.n >= 18 && g.with >= 0.95 * g.n) && was.with < 0.5 * was.n,
     `${got.map((g, i) => `${STYLES[i]} ${g.with} of ${g.n}`).join(', ')}; ${was.with} of ${was.n} by hands that cannot feel it, ${f2(was.mean)} along it on the whole`);
   check('and on a 16:9 wall and an upright phone with the dish turned under it, to within what fitting the picture bends it', [seen, upright].every(s => s.n >= 18 && s.with >= 0.95 * s.n), [seen, upright].map((s, i) => `${['wall', 'phone'][i]} ${s.with} of ${s.n}, the least ${f2(s.least)} along it`).join('; '));
+  /*
+    The opening (57-32e): how much of the push of a song's first two bars goes
+    the picture's long way, each step weighed by its air. Half is no way in
+    particular. Read on the wall, so the dish's own turn is taken off again.
+  */
+  const longWay = (run, view) => {
+    const c = Math.cos(view.plateAngle), s = Math.sin(view.plateAngle), tall = view.viewHalfH > view.viewHalfW;
+    let far = 0, all = 0;
+    for (const f of run.frames) {
+      const a = f.air[0];
+      if (!a || f.bar < 0 || f.bar >= 2) continue;
+      const x = Math.abs(c * a.dx - s * a.dy), y = Math.abs(s * a.dx + c * a.dy);
+      far += a.share * (tall ? y : x); all += a.share * (x + y);
+    }
+    return far / all;
+  };
+  const opens = [longWay(walled, wall), longWay(held, phone)], short = longWay(unturned, wall);
+  check('a show opens with its puffs along the long side of the picture, wide or upright', opens.every(v => v > 0.65) && short < 0.5,
+    `${opens.map((v, i) => `${['wall', 'phone'][i]} ${(100 * v).toFixed(0)}%`).join(', ')} of the push of the first two bars; ${(100 * short).toFixed(0)}% on the wall by a hand not turned to it`);
+  // A hand turned at every lean and not only until its first would rock one way all night: the steepest it ever leans the short way, by the lean itself and not the air.
+  const shortest = (run, k) => Math.max(...run.frames.filter(f => size(f.lean) > 0.5).map(f => Math.abs(f.lean[k]) / size(f.lean)));
+  const round = [shortest(walled, 1), shortest(held, 0)];
+  check('and from there the axis turns on, right round to the short side', round.every(v => v > 0.95), round.map((v, i) => `${['wall', 'phone'][i]} ${f2(v)} of a lean at most`).join(', '));
   // Bars with no fill, whose two and four both had a lean: where the ear missed a kick the dish lay level, and there is no pair to ask about.
   const across = (run) => {
     const at = (b, q) => {
