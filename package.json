@@ -477,6 +477,7 @@
     "stars": "node scripts/stars.mjs",
     "polar": "node scripts/polar.mjs",
     "darkfield": "node scripts/darkfield.mjs",
+    "uvlamp": "node scripts/uvlamp.mjs",
     "foamlight": "node scripts/foamlight.mjs",
     "foamoptics": "node scripts/foamoptics.mjs",
     "satellites": "node scripts/satellites.mjs",

@@ -174,6 +174,7 @@ export const GLIDES: [keyof VisualizerSettings, number][] = [
   ['sideLightAngle', 5],
   ['glassSmearAngle', 5],
   ['darkField', 0.05],
+  ['uvLamp', 0.05],
   ['foamOptics', 0.05],
   ['foamBorder', 0.05],
   ['waxGlow', 0.05],
