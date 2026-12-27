@@ -246,16 +246,17 @@
       "name": "A gadget on the show's network hears and plays only what it was let",
       "shard": "logic",
       "pr": "own",
-      "run": "npm run devicelink",
+      "run": "npm run devicelink -- --owed=hand",
       "timeout": 5,
       "why": [
         "PLAN 61a-1 (scripts/devicelink.mjs, docs/link.md): one scripted gadget, phone",
         "and laptop on the real show server: pairing, the key, what each mode may do,",
-        "the paces, the guard, the plan and a bad link (role, 61a-2). Then each of 32",
-        "rules is taken out of a copy of the server and has to fail its own line",
-        "(scripts/devicemutants.mjs). Owed: the feed's numbers, order and backlog",
-        "(feed, 61a-3). Its own on a pull request: it starts servers, and the whole",
-        "takes about 100 seconds, eight copies at a time."
+        "the paces, the guard, the plan and a bad link (role, 61a-2), and what the feed",
+        "says (feed, 61a-3). Then each rule is taken out of a copy of the server and has",
+        "to fail its own line (scripts/devicemutants.mjs). Owed: a performer's hand on a",
+        "dial inside a glide's way (hand, 61a-10, scripts/handrows.mjs). Its own on a pull",
+        "request: it starts servers, and the whole takes about 100 seconds, eight copies",
+        "at a time."
       ]
     },
     {
@@ -1968,7 +1969,7 @@
     {
       "name": "A stranger's MIDI map, lens file and backup have an end",
       "shard": "logic",
-      "run": "npm run strangerrest -- --owed=doors,counts,text,targets,lens,backup",
+      "run": "npm run strangerrest",
       "why": [
         "PLAN 61b-6 (scripts/strangerrest.mjs): the three files strangerfile does not open. A",
         "size asked before the file is read (doors), how many controls and how deep (counts),",
@@ -6031,6 +6032,18 @@
         "dial on a knob, a show that opens with every one off, and a set list that turns on",
         "the ones it was given. Whoever builds a part takes its id out of the list. While all",
         "are owed it opens no browser; built, it is about 75 s."
+      ]
+    },
+    {
+      "name": "A slider put somewhere on a gadget's glide stays where it was put",
+      "shard": "browser2",
+      "run": "npm run handglide -- --owed=desk,phone",
+      "why": [
+        "PLAN 61a-10 and 44d-4 (scripts/handglide.mjs, docs/link.md), written before the",
+        "page says it: the built app with a paired gadget gliding its dials, and a slider",
+        "on the desk, a knob on a controller and a slider on the app's phone layout moved",
+        "to a place the glide has yet to pass. While both are owed it opens no browser;",
+        "built, it is about 55 s. The show server's half is `hand` in `npm run devicelink`."
       ]
     },
     {

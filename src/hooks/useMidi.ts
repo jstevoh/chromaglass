@@ -22,6 +22,7 @@ import { padLayoutOf, steppedLayout, withPadLayout, type PadLayout } from '../li
 import { darkDeck } from '../lib/deckDissolve';
 import { trustStamp } from '../lib/inputStamp';
 import { DEFAULT_PORTS, readSavedPorts, settlePorts, withChosenPorts, type SavedPorts } from '../lib/midiPorts';
+import { fileText } from '../lib/strangerFile';
 
 // Two distinct palette hues rather than two brightnesses of one, so on/off and
 // which deck is dark read apart across a dark room (PLAN 51c-5, 30c-7).
@@ -862,7 +863,7 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
     downloadText(`${slug}${MIDI_FILE_EXT}`, serializeMidiMap(m));
   }, []);
   const importFile = useCallback(async (file: File) => {
-    const m = parseMidiMap(await file.text());
+    const m = parseMidiMap(await fileText(file));
     setMap(prev => withLoadedMap(prev, m));
     takeover.reset();
   }, [setMap, takeover]);
