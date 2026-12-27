@@ -3,6 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import type { VisualizerSettings } from '../../types';
 import { Slider, Toggle } from '../ui';
 import { PhoneLens } from './PhoneLens';
+import { PhoneKaleidoscope } from './PhoneKaleidoscope';
 import { PhoneMoire } from './PhoneMoire';
 import { PhoneCutGels } from './PhoneCutGels';
 import { PhoneLookBuild } from './PhoneLookBuild';
@@ -35,7 +36,7 @@ export interface PhoneLookControlsProps {
  * collapsed when the sheet opens so the looks themselves appear on the first
  * screen, and expands on tap to expose Lamp Ground, Moiré, Two Projectors,
  * Projector Focus, Lens Type, Dye Index Boost, Relief / 3D, Domain Size,
- * Drop Light, Heat, Fizz, Ben-Day Dots and Reaction.
+ * Drop Light, Heat, Fizz, Ben-Day Dots, Kaleidoscope and Reaction.
  */
 export function PhoneLookControls(p: PhoneLookControlsProps) {
   const [open, setOpen] = useState(false);
@@ -68,6 +69,7 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
           <PhoneCutGels settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
           <PhoneSlitScan settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
           <PhoneMoire settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
+          <PhoneKaleidoscope settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
           <PhoneVideoLoop settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
           <PhoneVideoSignal settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
           <div className="mt-3">
@@ -89,6 +91,12 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
             <Slider label="Bubble Tint" value={p.bubbleTint} {...pinSlider('bubbleTint', p.bubbleTint)} min={0} max={1} step={0.05} onChange={p.onBubbleTint}
               touch testId="phone-bubble-tint" />
             <p className="-mt-3 text-[12px] leading-snug text-dim">The liquid a bubble leaves on the glass: turned up, its white middle takes the colour around it.</p>
+          </div>
+          {/* The room's light (lib/nightLamp.ts): the phone is what is in the hand on a sofa when the picture is too bright. */}
+          <div className="mt-3">
+            <Slider label="Night" value={p.mixer.settings.night ?? 0} {...pinSlider('night', p.mixer.settings.night ?? 0)} step={0.05}
+              onChange={(v) => p.mixer.onSetting({ night: v })} touch testId="phone-night" />
+            <p className="-mt-3 text-[12px] leading-snug text-dim">For a dark room: less light and a warmer lamp, on every look until you turn it off.</p>
           </div>
           {/*
             The room's front row (lib/viewers.ts), beside the projector's own

@@ -28,6 +28,7 @@
 import type { RockHand } from './plateRock';
 import type { BarNow } from './barGrid';
 import type { SongShapeState } from './songShape';
+import { windUp } from './songBuild';
 
 /**
  * How the hand rocks:
@@ -77,7 +78,7 @@ export const ROCK_STYLE_OPTIONS: [RockStyle, string, undefined, string][] = [
   and 0.90, so a hand that wound up by tension alone fell to half its lean on
   two of the four and stayed there. They did agree on how long is left: 2.3 to
   6.7 seconds from being heard as a build to the drop. So each beat of a build
-  winds the hand on, all the way in WIND_BEATS (three bars), which is what a
+  winds the hand on, all the way in WIND_BEATS (three bars; songBuild.ts, which the air shares), which is what a
   person does who knows a drop is coming and not how loud it will be; and a
   riser that climbs faster than that takes the hand with it.
 
@@ -97,8 +98,6 @@ export const SIZE_BUILD_FROM = 0.5;
 export const SIZE_BUILD_TO = 1.1;
 export const SIZE_DROP = 1.35;
 const QUIET_AT = 0.25, FULL_AT = 0.6;
-const TENSION_FROM = 0.5;
-const WIND_BEATS = 12;
 
 const clamp01 = (x: number): number => (x > 0 ? (x < 1 ? x : 1) : 0);
 
@@ -135,18 +134,9 @@ export type RockCue = 'none' | 'throw' | 'carry';
  */
 export function hearSong(rock: RockHand, shape: Readonly<SongShapeState>, bar: Readonly<BarNow>, style: RockStyle): RockCue {
   rock.style = style;
-  const building = shape.section === 'build';
-  // By the beats since the build was heard or by how loud it has got, whichever is further on. The most it has reached:
-  // the tension wavers by a tenth from bar to bar, and a hand winding up does not wind down.
-  if (!building) { rock.wound = 0; rock.buildAt = undefined; }
-  else {
-    if (rock.buildAt === undefined) { rock.buildAt = shape.time; rock.buildFrom = shape.tension; }
-    const beats = (shape.time - rock.buildAt) / (bar.period > 0 ? bar.period : BEAT_GUESS);
-    const by = clamp01(beats / WIND_BEATS), from = Math.max(TENSION_FROM, rock.buildFrom ?? 0);
-    rock.wound = Math.max(rock.wound ?? 0, by * by, from < 1 ? clamp01((shape.tension - from) / (1 - from)) : 0);
-  }
+  const building = windUp(rock, shape, bar.period > 0 ? bar.period : BEAT_GUESS);
   rock.tight = building;
-  rock.size = rockSize(shape.section, shape.intensity, rock.wound);
+  rock.size = rockSize(shape.section, shape.intensity, rock.wound ?? 0);
 
   // Where the grid's beat is now: nought on the beat, to one. Unknown (−1) before there is a tempo.
   const known = bar.period > 0 && bar.beatAt !== null;

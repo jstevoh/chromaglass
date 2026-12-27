@@ -31,6 +31,7 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `PhoneVideoLoop.tsx`: `PhoneVideoLoop`, Video Feedback's dials, Trap/Release button and camera tiller on the Looks sheet and the remote, the controls past the first only while the loop is up (`disabled` when the remote is offline, PLAN 59-19, 59-19c, 54r-6i).
 - `PhoneTipOrTiller.tsx`: `PhoneTipOrTiller`, the Motion sheet's Tip pad (when Tilt is off) and, while Video Feedback is up, the camera tiller and Trap/Release button (PLAN 18a-13j, 59-19c).
 - `PhoneMoire.tsx`: `PhoneMoire`, the moiré pack's sheets on the Looks sheet (the desk's lists and try-it rule, PLAN 45a).
+- `PhoneKaleidoscope.tsx`: `PhoneKaleidoscope`, the mirror's Folds (Off, 2×–12× from `lib/kaleido.ts`), Kaleido Spin and Kaleido Zoom on the Looks sheet and the remote (`disabled` when the remote is offline, PLAN 59-34, 54r-6i).
 - `PhoneClearFilm.tsx`: `PhoneClearFilm` (its settings `ClearFilmDials`), the Dye sheet's Clear Film, its dye, and Film Arms, Film Pulse and Film Stars, each shown while the one it needs is up (PLAN 59-60).
 - `PhoneCutGels.tsx`: `PhoneCutGels`, Cut Gels on the Looks sheet and the remote: the pieces, how much of them, and their dials once they are down (`disabled` when the remote is offline, PLAN 59-20, 54r-6i).
 - `PhoneLookBuild.tsx`: `PhoneLookBuild`, Build a look on the Looks sheet and the remote: the sheet's own pickers (`settings/LookBuildPickers.tsx`) at thumb size behind one row (`disabled` switches off the pickers when the remote is offline while the fold stays openable, PLAN 59-54, 54r-6i).
@@ -43,7 +44,7 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `TurnPhoneNote.tsx`: `TurnPhoneNote`, warns when a phone is held sideways with Portrait 9:16 selected (`phone-record-turn`, `play-record-turn`), using `lib/clipFrame.ts` (`phoneTurnNote`, PLAN 34f-4).
 - `PhoneSoundEar.tsx`: `PhoneSoundEar`, the Sound sheet's Song Detection, Listen (with Title, Artist and Name it) and Recalibrate room through `app/earNow.ts` (`useEarNow`, `askEar`, PLAN 44k-10b).
 - `PhoneSaveForm.tsx`: `PhoneSaveForm`, shared mobile save form for `PhoneStage` and `PhonePlay` (overwrite, description, song binding, duplicate warning).
-- `PhoneRockStyle.tsx`: `PhoneRockStyle`, how the hand rocks the dish (Rock, Sway, Swirl) on the Motion sheet, under Slosh (PLAN 57-30).
+- `PhoneRockStyle.tsx`: `PhoneRockStyle`, how the hand rocks the dish (Rock, Sway, Swirl) and how far the pool deepens under it (Rock Depth, PLAN 57-30f) on the Motion sheet, under Slosh (PLAN 57-30).
 - `PhoneShaker.tsx`: `PhoneShaker`, the dish on a speaker on the phone's Sound sheet (Shaker, Shake, Second Tone, Second Shake, Rock, Wave Strength, Music Shake and Music Pitch, PLAN 48f, 48f-4, 48f-5).
 - `PhonePatches.tsx`: `PhonePatches`, every patch cord on the active look on the phone's Sound sheet (Depth, plus Size and Volume for hands; PLAN 38x-6).
 - `PhoneVortex.tsx`: `PhoneVortex`, the Vortex Rings on the phone's Sound sheet while the look has them on (Fire, Hold, Edge, Ring Speed, Collision Angle, Spin Light, Ring Dye A and B; PLAN 56-1b).

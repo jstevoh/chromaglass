@@ -73,6 +73,7 @@ const DIAL_UNITS = new Map(Object.entries({
   hertz: 'faradayHz faradayHz2 faradayRock',
   millilitres: 'liquidMl',
   nanometres: 'soapFilmThin',
+  millimetres: 'moireGap',
 }).flatMap(([unit, keys]) => keys.split(' ').map((k) => [k, unit])));
 
 function dialUnit(key, spec) {

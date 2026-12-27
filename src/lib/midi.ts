@@ -21,6 +21,7 @@ import { cleanPadTarget, PAD_TOOLS, padTargetLabel, type PadFamilyTarget } from 
 import { MIX_CONTROLS } from './mixer.ts';
 import { FADE_CONTROLS } from './mixFade.ts';
 import { LENS_TYPE_MAX } from './lensUi.ts';
+import { KALEIDO_FOLD_STEP, KALEIDO_MAX_FOLDS } from './kaleido.ts';
 import { PANEL_LEARNABLE } from './panelLearnable.ts';
 import { MOST, NAME_MOST, idIn, openFile, within, words } from './strangerFile.ts';
 
@@ -336,10 +337,12 @@ const PATCH_MASTERS: ReadonlySet<string> = new Set(['filmDrive', 'filmImpact', '
   'clearFilmDye', 'clearFilmArms',
   // Frame Sway is a hand's alone (the owner, 2026-10-11): a kick routed to it would slide the whole frame on the beat (lib/plateRock.ts).
   'frameSway',
+  // Rock Depth is how the glass sits, and the rock it shows hears the song already (lib/coverLean.ts).
+  'rockDepth',
   // Slosh is a hand's alone: the tilt is the owner's, never the room's (lib/slosh.ts).
   'slosh',
-  // Where the front row sits is set at the load-in, not ridden (lib/viewers.ts).
-  'closestViewers',
+  // Where the front row sits is set at the load-in, not ridden (lib/viewers.ts). Nor is how dark the room is (lib/nightLamp.ts).
+  'closestViewers', 'night',
   // So are the Tilt knobs: a kick routed to them would be the sound tipping the plate (lib/handTilt.ts).
   'plateTiltX', 'plateTiltY',
   // Tank is whether the picture is a tank or the dish (PLAN 47n): the whole frame, never the beat's (sceneMap NOT_A_TARGET).
@@ -582,6 +585,8 @@ export const MIDI_BANKS = 4;
  */
 export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string; min: number; max: number; step?: number; curve?: number; wanderSpan?: number }[] = [
   { key: 'dimmer',          label: 'Dimmer',           min: 0, max: 1 },
+  // The room at night (lib/nightLamp.ts): less light, a warmer lamp, on any look.
+  { key: 'night',           label: 'Night',            min: 0, max: 2, step: 0.05 },
   { key: 'stageMode',       label: 'Stage mode',       min: 0, max: 1, step: 1 },
   // Desk screen dimmer for dark rooms (PLAN 55-16): 25%..100%, never dims the plate.
   { key: 'deskBrightness',  label: 'Desk brightness',  min: 0.25, max: 1 },
@@ -610,6 +615,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'dyeBudget',       label: 'Dye Budget',       min: 0.1, max: 1.2 },
   { key: 'turbulenceScale', label: 'Turbulence',       min: 0, max: 1 },
   { key: 'plateRock',       label: 'Plate Rock',       min: 0, max: 3, curve: 2, wanderSpan: 1 },
+  { key: 'rockDepth',       label: 'Rock Depth',       min: 0, max: 1 },
   { key: 'frameSway',       label: 'Frame Sway',       min: 0, max: 1 },
   { key: 'slosh',           label: 'Slosh',            min: 0, max: 1 },
   // A hand's tip of the flat plate, on two knobs (lib/handTilt.ts, PLAN 18a-13m): the middle is level.
@@ -752,9 +758,9 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'rasterHeight', label: 'Relief Height', min: 0, max: 0.6 },
   { key: 'rasterSmooth', label: 'Relief Smooth', min: 0, max: 1 },
   // The mirror rig, which is the one optical trick people reach for mid-song.
-  // Folds is a stepped choice and rides a fader as one: the sheet's five
-  // buttons, Off, 2, 4, 6 and 8, each a fifth of the travel.
-  { key: 'kaleidoscope',   label: 'Kaleidoscope',     min: 0, max: 8, step: 2 },
+  // Folds is a stepped choice and rides a fader as one: the sheet's seven
+  // buttons, Off, 2, 4, 6, 8, 10 and 12, each a seventh of the travel.
+  { key: 'kaleidoscope',   label: 'Kaleidoscope',     min: 0, max: KALEIDO_MAX_FOLDS, step: KALEIDO_FOLD_STEP },
   { key: 'kaleidoSpin',    label: 'Kaleido Spin',     min: -0.5, max: 0.5 },
   { key: 'kaleidoZoom',    label: 'Kaleido Zoom',     min: 0.2, max: 1.6 },
   { key: 'beatLead',        label: 'Beat Lead (ms)',   min: 0, max: 250 },
@@ -823,6 +829,9 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'darkField',       label: 'Dark Field',       min: 0, max: 1 },
   { key: 'uvLamp',          label: 'UV Lamp',          min: 0, max: 3 },
   { key: 'uvFade',          label: 'Dye Fade',         min: 0, max: 1 },
+  { key: 'fireLamp',        label: 'Firelight',        min: 0, max: 2 },
+  { key: 'fireFlicker',     label: 'Flicker',          min: 0, max: 2 },
+  { key: 'inkWater',        label: 'Black Water',      min: 0, max: 2 },
   { key: 'foamOptics',      label: 'Foam Optics',      min: 0, max: 1 },
   { key: 'foamBorder',      label: 'Foam Border',      min: 0, max: 1 },
   { key: 'rheinberg',       label: 'Ring Colour',      min: 0, max: 1 },

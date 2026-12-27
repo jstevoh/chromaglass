@@ -428,7 +428,11 @@ export function rockSwing(rock: { x: number; y: number }, R: number, swayX: numb
   (as a Blow's breath), so a slow look's picture sloshes as far as a fast
   one's when the same hand rocks it.
 */
-export type CoverGlass = { x: number; y: number; vx: number; vy: number };
+export type CoverGlass = {
+  x: number; y: number; vx: number; vy: number;
+  /** How far it leans on the pool, the film's extra depth at the right and top rim as a share of its rest depth (lib/coverLean.ts); absent, level. */
+  leanX?: number; leanY?: number;
+};
 import { DISH_METRES, DISH_GAP_METRES, thicknessViscosity } from './turntable';
 import { hypot } from './hypot';
 import { viewerScaled } from './viewers';
@@ -610,6 +614,7 @@ export function roomSway(s: { frameSway?: number; closestViewers?: number }): nu
   slosh takes the rock only as far as Frame Sway (`rockAccel`, lib/slosh.ts).
   Its Frame Sway is small, and `npm run framesway` and `npm run rockbeat` hold
   its slide under Bass Drop's, the one the owner already lives with.
+  The owner watched its films and called it comfortable (57-30n).
 
   Three were filmed on a real record and two were left out. Crowd Plate's whole
   picture slid twice as fast as before from the first bar to the last (5% of

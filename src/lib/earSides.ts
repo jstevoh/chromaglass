@@ -38,6 +38,11 @@
  * the microphone itself: nothing changes for it.
  */
 
+import { HumWatch, HUM_FADE_S, HUM_NOTCH_COUNT, HUM_NOTCH_Q, HUM_READ_S, humWindowFor } from './earHum.ts';
+
+export { HumWatch } from './earHum.ts';
+export type { HumHz } from './earHum.ts';
+
 /** How long the sides are remembered, s, and how much sound has to be heard before the ear leans at all. */
 export const SIDES_TAU_S = 1;
 /** How far under the louder side the other is when the ear starts to lean, and when it has let it go, dB. */
@@ -167,6 +172,8 @@ export interface EarSides {
   readonly balance: SideBalance;
   /** Whether either side, as it arrives, is at full scale. */
   readonly clip: ClipWatch;
+  /** Whether either side carries a steady 50 or 60 Hz hum family (PLAN 14g-1f). */
+  readonly hum: HumWatch;
   /** Once a frame, `dt` seconds since the last: measures the sides now and then, and leans. */
   listen(dt: number): void;
   disconnect(): void;
@@ -183,34 +190,135 @@ export function connectSides(ctx: BaseAudioContext, source: AudioNode): EarSides
   pair.channelCountMode = 'explicit';
   pair.channelInterpretation = 'speakers';
   const split = ctx.createChannelSplitter(2);
-  const output = ctx.createGain();
-  output.channelCount = 1;
-  output.channelCountMode = 'explicit';
+  const mix = ctx.createGain();
+  mix.channelCount = 1;
+  mix.channelCountMode = 'explicit';
   source.connect(pair);
   pair.connect(split);
+
+  const sampleRate = typeof ctx.sampleRate === 'number' && ctx.sampleRate > 0 ? ctx.sampleRate : 0;
+  const meterSize = sampleRate > 0 ? humWindowFor(sampleRate) : SIDES_WINDOW;
   const sides = [0, 1].map((i) => {
     const gain = ctx.createGain(), meter = ctx.createAnalyser();
     gain.gain.value = 0.5;
-    meter.fftSize = SIDES_WINDOW;
+    meter.fftSize = meterSize;
     split.connect(gain, i);
     split.connect(meter, i);
-    gain.connect(output);
-    return { gain, meter, samples: new Float32Array(SIDES_WINDOW), aim: 0.5 };
+    gain.connect(mix);
+    return { gain, meter, samples: new Float32Array(meterSize), aim: 0.5 };
   });
+
+  // Optional notch bank (PLAN 14g-1f): only created where the context provides
+  // BiquadFilterNode (every browser; the node mock in `scripts/earsides.mjs`
+  // omits it and checks only the two side gains). When clean, dry is 1 and wet
+  // is 0, leaving the signal untouched. When hum is detected on the unfiltered
+  // meters above, the wet path notches only those detected steady lines and
+  // crossfades in over HUM_FADE_S so engaging never clicks or creates a hit.
+  let output: AudioNode = mix;
+  const extraNodes: AudioNode[] = [];
+  let dryGain: GainNode | null = null;
+  let wetGain: GainNode | null = null;
+  const notches: BiquadFilterNode[] = [];
+  if (typeof ctx.createBiquadFilter === 'function') {
+    const out = ctx.createGain();
+    out.channelCount = 1;
+    out.channelCountMode = 'explicit';
+    dryGain = ctx.createGain();
+    dryGain.gain.value = 1;
+    wetGain = ctx.createGain();
+    wetGain.gain.value = 0;
+    mix.connect(dryGain);
+    dryGain.connect(out);
+    let prev: AudioNode = mix;
+    for (let i = 0; i < HUM_NOTCH_COUNT; i++) {
+      const f = ctx.createBiquadFilter();
+      f.type = 'peaking';
+      f.Q.value = HUM_NOTCH_Q;
+      f.gain.value = 0;
+      prev.connect(f);
+      prev = f;
+      notches.push(f);
+    }
+    prev.connect(wetGain);
+    wetGain.connect(out);
+    output = out;
+    extraNodes.push(out, dryGain, wetGain, ...notches);
+  }
+
   const balance = new SideBalance();
   const clip = new ClipWatch();
+  const hum = new HumWatch(sampleRate);
   let since = 0;
+  // Stagger left and right by half a hum interval so each frame pays for at most one side (~0.11 ms).
+  const sinceHum: [number, number] = [0, HUM_READ_S / 2];
+  let wetOn = false;
+  let activeKey = '';
+  const syncNotches = () => {
+    if (!dryGain || !wetGain) return;
+    const t = ctx.currentTime;
+    const lines = hum.lines;
+    if (lines.length === 0) {
+      if (!wetOn) return;
+      wetOn = false;
+      activeKey = '';
+      dryGain.gain.cancelScheduledValues(t);
+      dryGain.gain.setTargetAtTime(1, t, HUM_FADE_S);
+      wetGain.gain.cancelScheduledValues(t);
+      wetGain.gain.setTargetAtTime(0, t, HUM_FADE_S);
+      return;
+    }
+    const key = lines.join(',');
+    if (key === activeKey) return;
+    for (let i = 0; i < notches.length; i++) {
+      const n = notches[i];
+      if (i < lines.length) {
+        n.type = 'notch';
+        n.Q.value = HUM_NOTCH_Q;
+        n.frequency.cancelScheduledValues(t);
+        n.frequency.setValueAtTime(lines[i], t);
+      } else {
+        n.type = 'peaking';
+        n.gain.cancelScheduledValues(t);
+        n.gain.setValueAtTime(0, t);
+      }
+    }
+    if (!wetOn) {
+      wetOn = true;
+      dryGain.gain.cancelScheduledValues(t);
+      dryGain.gain.setTargetAtTime(0, t, HUM_FADE_S);
+      wetGain.gain.cancelScheduledValues(t);
+      wetGain.gain.setTargetAtTime(1, t, HUM_FADE_S);
+    }
+    activeKey = key;
+  };
   return {
     output,
     balance,
     clip,
+    hum,
     listen(dt) {
       since += dt;
+      sinceHum[0] += dt;
+      sinceHum[1] += dt;
       if (since < SIDES_READ_S) return;
       for (const s of sides) s.meter.getFloatTimeDomainData(s.samples);
-      clip.hear(sides[0].samples, sides[1].samples, since);
-      const heard = balance.hear(sides[0].samples, sides[1].samples, since);
+      const tail = (s: Float32Array) => (s.length > SIDES_WINDOW ? s.subarray(s.length - SIDES_WINDOW) : s);
+      const lTail = tail(sides[0].samples);
+      const rTail = tail(sides[1].samples);
+      clip.hear(lTail, rTail, since);
+      const heard = balance.hear(lTail, rTail, since);
       since = 0;
+      if (sampleRate > 0) {
+        let updated = false;
+        for (const i of [0, 1] as const) {
+          if (sinceHum[i] >= HUM_READ_S) {
+            hum.hearSide(i, sides[i].samples, sinceHum[i]);
+            sinceHum[i] = 0;
+            updated = true;
+          }
+        }
+        if (updated) syncNotches();
+      }
       if (!heard) return;
       balance.gains.forEach((want, i) => {
         const s = sides[i];
@@ -224,7 +332,7 @@ export function connectSides(ctx: BaseAudioContext, source: AudioNode): EarSides
     },
     disconnect() {
       source.disconnect();
-      for (const n of [pair, split, output, ...sides.flatMap((s) => [s.gain, s.meter])]) n.disconnect();
+      for (const n of [pair, split, mix, ...extraNodes, ...sides.flatMap((s) => [s.gain, s.meter])]) n.disconnect();
     },
   };
 }

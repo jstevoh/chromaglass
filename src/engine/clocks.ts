@@ -52,6 +52,7 @@ import { showEpochS } from '../lib/showClock';
 import type { SongEvent, SongShape } from '../lib/songShape';
 import type { SoundLearn } from '../lib/soundLearn';
 import type { StageClocks } from '../lib/stageClocks';
+import { layFire } from '../lib/fireLamp';
 import type { StepClock } from '../lib/stepClock';
 
 /** The boxes the two resets write, each the component's ref of the same name, and the stage's clocks. */
@@ -318,6 +319,7 @@ export function makeClocks(refs: ClockRefs): Clocks {
     lampRef.current = { x: 0.5, y: 0.5, x2: 0.5, y2: 0.5 };
     clocks.gel = clocks.moire = clocks.cut = clocks.lumia = 0;
     clocks.cutPace = -1;
+    layFire(clocks.fire);
     setLamps(clocks.lamps, settingsRef.current);
     kaleidoPhaseRef.current = 0;
     filmLevelRef.current = 0.3;

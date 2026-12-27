@@ -8,7 +8,8 @@ import { TvFeedSender, setTvFeedSender } from '../lib/tvFeed';
 import { canUseHomeFeature } from '../lib/tierGates';
 import { useRemoteLink } from '../hooks/useRemoteLink';
 import { handAtOf } from '../lib/relayClock';
-import { rideOfPatch } from '../lib/ride';
+import { holdInput, makeInputDelay, releaseInputs, trustStamp } from '../lib/inputStamp';
+import { rideDelay, rideOfPatch } from '../lib/ride';
 import type { MixSource } from '../lib/mixer';
 import { unhandled } from '../lib/unhandled';
 import { laidColour } from '../lib/liquidColour';
@@ -244,6 +245,65 @@ export function useRemote({
       if (p) updateSettings(p);
     }, 50);
   };
+  // With Input Delay up, a patch that is not a ride (a toggle, a pick, or a
+  // tile mixing numbers with one) must land whole at its own stamp plus the
+  // delay rather than after a 50 ms batch counted from arrival (PLAN 54i-2d-mixed).
+  // Patches live in the same stamp-ordered ring as gestures and rides, with
+  // one timer pointed at the oldest entry so a later tile never pushes an
+  // earlier one back; lowering Input Delay lets due entries go at once.
+  const heldPatchesRef = useRef(makeInputDelay<Partial<VisualizerSettings>>());
+  const heldTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const updateSettingsRef = useRef(updateSettings);
+  updateSettingsRef.current = updateSettings;
+  const drainHeldPatches = useCallback(() => {
+    if (heldTimerRef.current) { clearTimeout(heldTimerRef.current); heldTimerRef.current = null; }
+    const line = heldPatchesRef.current;
+    if (line.count === 0) return;
+    const delay = rideDelay(snapshotDepsRef.current?.settings.inputDelay);
+    const now = performance.now();
+    const due: Partial<VisualizerSettings> = {};
+    let count = 0;
+    releaseInputs(line, now, delay, (patch) => {
+      Object.assign(due, patch);
+      count++;
+    });
+    if (count > 0) updateSettingsRef.current(due);
+    if (line.count > 0 && delay > 0) {
+      const wait = Math.ceil(Math.max(0, line.ats[line.head] + delay - performance.now()));
+      heldTimerRef.current = setTimeout(drainHeldPatches, wait);
+    }
+  }, []);
+  const holdPatch = (partial: Partial<VisualizerSettings>, at: number | undefined, delay: number) => {
+    const clean = sanitizePatch(partial);
+    if (Object.keys(clean).length === 0) return;
+    const now = performance.now();
+    const started = trustStamp(at, now);
+    const line = heldPatchesRef.current;
+    if (started + delay <= now && line.count === 0) {
+      updateSettingsRef.current(clean);
+      return;
+    }
+    const prevHeadAt = line.count > 0 ? line.ats[line.head] : Infinity;
+    if (!holdInput(line, started, clean)) {
+      const merged: Partial<VisualizerSettings> = {};
+      releaseInputs(line, now, 0, (patch) => {
+        Object.assign(merged, patch);
+      });
+      Object.assign(merged, clean);
+      updateSettingsRef.current(merged);
+      if (heldTimerRef.current) { clearTimeout(heldTimerRef.current); heldTimerRef.current = null; }
+      return;
+    }
+    if (started + delay <= now || started < prevHeadAt || !heldTimerRef.current) {
+      drainHeldPatches();
+    }
+  };
+  useEffect(() => {
+    if (heldPatchesRef.current.count > 0) drainHeldPatches();
+  }, [settings.inputDelay, drainHeldPatches]);
+  useEffect(() => () => {
+    if (heldTimerRef.current) { clearTimeout(heldTimerRef.current); heldTimerRef.current = null; }
+  }, []);
 
   /*
     A pad's point on the wall, as the plate's (PLAN 8-draw-a): the remote's
@@ -388,21 +448,22 @@ export function useRemote({
         case 'tv-pick':
           break;   // a TV's to the relay, which hands the display a `preset` (server/tv-remote.js)
         case 'patch': {
-          // A fader ride is a value over time, not an onset, so it is not a
-          // gesture and never went through the plate's held line: it landed
-          // when its patch arrived, up to 50 ms of batch later still (PLAN.md
-          // 54i-2d). With an Input Delay a patch that is only levels (every
-          // value a finite number: a fader, an xy pad) is a ride, and each
-          // key goes through the ride's own held line with the one stamp the
-          // phone put on the patch, to land the delay after the finger moved.
-          // Anything else (a mode, a palette, a mixed patch) is batched as it
-          // always was, and so is everything at no delay or on a fixed clock,
-          // where `rideOfPatch` says no. The delay read here is React's, which
-          // can trail a ride of Input Delay itself by a tenth of a second;
-          // that only picks the door, the ride's own line reads the newest
-          // value, and at 0 it lands a write at the plate's next frame.
-          const rides = rideOfPatch(message.settings, snapshotDepsRef.current?.settings.inputDelay);
+          // A patch of finite numbers only (a fader, an xy pad) goes straight
+          // to the ride's door on a live clock: at Input Delay 0 it is on the
+          // plate the next time it draws rather than waiting out the 50 ms
+          // batch (PLAN.md 54i-2d-batch), and with Input Delay up it lands at
+          // its stamp plus the delay while React still hears about it every
+          // RIDE_VIEW_MS (PLAN.md 54i-2d). A patch that carries anything else
+          // (a toggle, a pick, a mixed tile) is never split: with Input Delay
+          // up the whole patch waits until its own stamp plus the delay
+          // (PLAN.md 54i-2d-mixed), and at 0 or on a fixed clock it keeps the
+          // 50 ms batch as before. The delay read here is React's, which can
+          // trail a ride of Input Delay itself by a tenth of a second; that
+          // only picks the door, the ride's own line reads the newest value.
+          const delay = rideDelay(snapshotDepsRef.current?.settings.inputDelay);
+          const rides = rideOfPatch(message.settings, delay);
           if (rides) { const at = handAt(message); for (const [k, v] of rides) rideSetting(k as keyof VisualizerSettings, v, at); }
+          else if (delay > 0) holdPatch(message.settings, handAt(message), delay);
           else queuePatch(message.settings);
           break;
         }

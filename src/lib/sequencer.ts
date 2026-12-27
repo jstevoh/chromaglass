@@ -124,7 +124,7 @@ export const stageId = (): string => `st-${Date.now().toString(36)}-${(idCounter
  * to 0.3, Dye Budget reaching 1.5 where the solver stops at 1.2, the macro
  * zoom at 12 where the sheet goes to 16, and Sound Drive called Audio Impact.
  * A control that only takes whole steps takes the registry's step whatever is
- * written beside it, so the folds are the sheet's Off, 2, 4, 6 and 8.
+ * written beside it, so the folds are the sheet's Off, 2, 4, 6, 8, 10 and 12.
  */
 export const GLIDES: [keyof VisualizerSettings, number][] = [
   ['dyeBudget', 0.05],
@@ -180,6 +180,9 @@ export const GLIDES: [keyof VisualizerSettings, number][] = [
   ['darkField', 0.05],
   ['uvLamp', 0.05],
   ['uvFade', 0.01],
+  ['fireLamp', 0.05],
+  ['fireFlicker', 0.05],
+  ['inkWater', 0.05],
   ['foamOptics', 0.05],
   ['foamBorder', 0.05],
   ['waxGlow', 0.05],

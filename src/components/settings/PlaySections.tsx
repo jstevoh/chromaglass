@@ -53,6 +53,20 @@ export const MasterSection = ({ c }: { c: SectionCtx }) => {
           muted={blackout ? 'Blackout is on (B)' : false}
           settingKey="dimmer"
         />
+        {/*
+          Beside the dimmer because it is the other thing done to the whole
+          picture for the room it is in, and not with Lamp Warmth, which is the
+          look's own lamp: this one stays on from look to look (lib/nightLamp.ts).
+        */}
+        <Slider
+          label="Night"
+          value={settings.night ?? 0}
+          min={0}
+          max={2}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ night: v })}
+          settingKey="night"
+        />
         <Slider
           label="Desk brightness"
           value={settings.deskBrightness ?? 1}

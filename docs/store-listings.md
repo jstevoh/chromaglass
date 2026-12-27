@@ -201,11 +201,25 @@ Category: Music & Audio (the same as the phone app). Content rating (IARC):
 the questionnaire's category "All Other App Types", every answer No: Everyone /
 PEGI 3.
 
-Data safety: **no data collected, no data shared.** The app sends nothing
-about the person anywhere. The plate comes over the home network from the
-person's own Mac; the key the Mac hands the TV is kept on the TV; the sample
-film is a plain download of a public file from the website, with no account,
-identifier or analytics. No ads, no advertising ID, no sign-in.
+Data safety: one form covers every version anyone can install, so its answers
+follow the newest and the oldest of them together.
+
+- **Version 8 (1.0.8) and older: no data collected, no data shared.** The plate
+  comes over the home network from the person's own Mac; the key the Mac hands
+  the TV is kept on the TV; the sample film is a plain download of a public file
+  from the website, with no account, identifier or analytics.
+- **From version 17 on: two types, both collected and shared, both optional**,
+  because *Watch a sample film* opens YouTube's player inside the app
+  (12-tv-2h), and Google counts what a web page inside an app sends as the
+  app's own. *Device or other IDs*: YouTube keeps an identifier of its own on
+  the TV. *App interactions*: YouTube sees which films play. Purposes for both:
+  app functionality, analytics, personalisation, and advertising, since that is
+  what Google's own terms say YouTube may do with them. Not processed only for
+  a moment; encrypted in transit.
+
+No version asks for a name or an email address, signs anybody in, shows an ad or
+reads the advertising ID. The privacy page has its own Google TV item saying the
+same (`npm run privacy` holds the two together).
 
 App access (Play Console → App content → App access), for the reviewer:
 

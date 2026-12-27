@@ -768,6 +768,14 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    * it. Optional so a show saved before it reads as Far.
    */
   closestViewers?: number;
+  /**
+   * Night (lib/nightLamp.ts, PLAN 62-3): an amber gel and a grey glass over
+   * the projector's lens, for a dark club or a living room. 0 is none (the
+   * default: every look as it was made), 1 a third of the light at a flame's
+   * 2200 K, 2 a ninth at an ember's. A room setting like the one above: it
+   * stays on from look to look, and the liquid does not know it is there.
+   */
+  night?: number;
   automateRate: number;
 
   // Audio visual impact (0 = silent visuals, 1 = maximum reaction)
@@ -807,6 +815,8 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    * Each follows the passage. Optional: a look saved before it is the rock.
    */
   rockStyle?: RockStyle;
+  /** Rock Depth: how loosely the top glass sits, so the pool deepens and darkens on the low side of a rock (lib/coverLean.ts, PLAN 57-30f). 0, the default, clamped. */
+  rockDepth?: number;
   /**
    * How far the music may move the frame itself rather than the liquid
    * (lib/plateRock.ts): Plate Rock's cover glass sliding the whole picture,
@@ -1040,6 +1050,9 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   raysLamp: number;           // the rays' lamp: 0 bright field, 1 dark field (only bent light reaches the lens), 2 dark field under azure and rose gels
   darkField: number;          // the lamp moved from the bulb to a ring outside the lens's pupil, 0 (bright field) to 1: level liquid goes black and only bent light (rims, borders, fronts) reaches the wall (47b)
   uvLamp: number;             // a 365 nm black light under the dish: 0 the white lamp, 1 the tube alone (clear water black, dyes glow their own colours), to 3 tubes (62-1)
+  fireLamp: number;           // the dish lit by a fire: 0 the white lamp, 1 three flames and the coals under them, burning with the song, to 2 more fuel (lib/fireLamp.ts, 62-2)
+  fireFlicker: number;        // how much those flames flicker by themselves: 0 steady, 1 as a fire does, 2 in a draught (62-2)
+  inkWater: number;           // black ink in the dish's water, so light comes through only where something is poured: 0 none, 1 one part in a hundred through, 2 (62-2)
   uvFade: number;             // how fast the dyes bleach under it, 0 never to 1 half a second (lib/blackLight.ts, 62-1)
   meniscus: number;           // a drop's edge as the half-round wall it is in the gap, half the gap wide: 0 the phase field's outline (every look before 47b-7), 1 the real wall, so two cells pressed together are two curved lenses back to back with a clear core (the foam's Plateau borders)
   foamCoarsen: number;        // a foam ageing as a real one: gas passes through the films from the cells at higher pressure, so few-sided cells shrink away and the rest grow (von Neumann's law, a wet foam's), 0 off (53-21)
@@ -1387,6 +1400,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   pacing: 0,
   songFollow: 0,
   closestViewers: 0,        // Far: nothing is scaled, the picture as tuned (lib/viewers.ts)
+  night: 0,                 // Off: no glass over the lens (lib/nightLamp.ts)
   automateRate: 0.12,
   audioImpact: 0.6,
   turbulenceScale: 0.5,     // visible multi-scale ripples and filaments
@@ -1419,6 +1433,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   bubbleMelt: 0,            // nature's rate: a pocket between the glasses stays (PLAN 38b)
   plateRock: 0.45,
   rockStyle: 'rock',        // side to side on the one and three, as it was (lib/rockStyles.ts)
+  rockDepth: 0,             // the top glass clamped in its rim, the pool as deep everywhere (lib/coverLean.ts)
   frameSway: 0,             // the frame holds still; the music moves the liquid (lib/plateRock.ts)
   layerScaleVariety: 0.5,
   hueJourney: 3,
@@ -1480,6 +1495,9 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   darkField: 0,
   uvLamp: 0,
   uvFade: 0,
+  fireLamp: 0,
+  fireFlicker: 1,
+  inkWater: 0,
   meniscus: 0,
   foamCoarsen: 0,
   foamOptics: 0,

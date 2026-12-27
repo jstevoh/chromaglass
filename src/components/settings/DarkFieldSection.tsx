@@ -54,6 +54,18 @@ export const DarkFieldSection = ({ c }: { c: SectionCtx }) => {
             settingKey="uvFade"
           />
         )}
+        {/* A fire for a lamp (PLAN 62-2): crossfaded in by 1, more fuel past it; and the dish of black water it is seen through. */}
+        <Slider label="Firelight" value={settings.fireLamp ?? 0} min={0} max={2} step={0.05} onChange={(v: number) => onUpdate({ fireLamp: v })}
+          settingKey="fireLamp"
+        />
+        {(settings.fireLamp ?? 0) > 0.001 && (
+          <Slider label="Flicker" value={settings.fireFlicker ?? 1} min={0} max={2} step={0.05} onChange={(v: number) => onUpdate({ fireFlicker: v })}
+            settingKey="fireFlicker"
+          />
+        )}
+        <Slider label="Black Water" value={settings.inkWater ?? 0} min={0} max={2} step={0.05} onChange={(v: number) => onUpdate({ inkWater: v })}
+          settingKey="inkWater"
+        />
         {/* Foam Optics (PLAN 47b-12): a foam drawn by its own light, bubble caps
             mirroring the ring light and borders bending the dark-field ring;
             its Plateau radius while it is on. */}

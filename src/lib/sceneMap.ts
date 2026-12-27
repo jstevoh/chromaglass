@@ -99,6 +99,8 @@ const NOT_A_TARGET = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeIm
   'cutGels', 'slitScan', 'slitReach', 'slitAt', 'slitSweep', 'slitTurn',
   // A hand's alone (midi.ts PATCH_MASTERS): the room never moves the frame.
   'frameSway',
+  // How loosely the top glass sits (lib/coverLean.ts): set by a hand; the rock it shows already hears the song.
+  'rockDepth',
   // A hand's alone too: the tilt is the owner's, and a kick routed to Slosh would be the sound rocking the liquid (lib/slosh.ts).
   'slosh',
   // And the Tilt knobs (lib/handTilt.ts): the plate tipped on the beat is the sound moving the whole picture.
@@ -117,6 +119,8 @@ const NOT_A_TARGET = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeIm
   // Closest Viewers says where the room's front row sits (lib/viewers.ts): a fact
   // about the room, and a cord riding it would widen and narrow every press on the beat.
   'closestViewers',
+  // Night is how dark the room is (lib/nightLamp.ts), and a cord on it would pulse the whole picture's light on the beat.
+  'night',
   ...MIX_FADE_KEYS.map(String)]);
 
 export const PATCH_TARGETS = PINNABLE.filter(s =>

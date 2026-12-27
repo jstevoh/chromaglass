@@ -68,6 +68,7 @@
  * `npm run barweight` holds all three on made songs whose bars are known.
  */
 import type { AudioReading } from './audioFeatures.ts';
+import { OffbeatEar } from './offbeat.ts';
 
 /** `i` in 0..m-1, for any whole `i`. */
 export const mod = (i: number, m: number): number => ((i % m) + m) % m;
@@ -196,7 +197,12 @@ const THREE_ON = 0.08, THREE_OFF = 0;
 const HEFT_DECAY = 0.9965, HEFT_TOP = 8;
 const KICK = 1;
 const NOTES = 12;
-const STRIKES_AT = 2, NOTES_AT = STRIKES_AT + STRUCK.length, STRIDE = NOTES_AT + NOTES;
+/** The middle of the band, where an off-beat's chord or snare is heard (offbeat.ts): 800 Hz to 3.6 kHz. */
+const MIDDLE = [13, 14];
+const LOW_AT = 1, STRIKES_AT = 2, NOTES_AT = STRIKES_AT + STRUCK.length, MIDDLE_AT = NOTES_AT + NOTES, STRIDE = MIDDLE_AT + 1;
+
+/** A reading's amplitude in the middle of the band. */
+export const middleOf = (db: ArrayLike<number>): number => 10 ** (db[MIDDLE[0]] / 20) + 10 ** (db[MIDDLE[1]] / 20);
 
 export class BeatEar {
   /** Beats in the bar: 4 until 3 is heard. */
@@ -205,6 +211,8 @@ export class BeatEar {
   readonly heft4 = new BarFold(8, HEFT_DECAY);
   readonly heft3 = new BarFold(6, HEFT_DECAY);
   private heftMean = 0;
+  /** Where the song answers its own weight (offbeat.ts), told each half beat as the heft is. */
+  readonly offbeat = new OffbeatEar();
 
   // The recent frames, STRIDE numbers each: the time, the kick band's
   // amplitude, how far each struck band rose, and the twelve notes.
@@ -232,6 +240,7 @@ export class BeatEar {
     this.count = 0;
     this.was.fill(Infinity);
     this.forget();
+    this.offbeat.reset();
   }
 
   /** A new grid: what was heard on the old one's beats is let go. */
@@ -240,6 +249,7 @@ export class BeatEar {
     this.heft4.forget();
     this.heft3.forget();
     this.heftMean = 0;
+    this.offbeat.forget();
     this.struckAt.fill(-Infinity);
     this.dimSum.fill(0);
     this.dimSquares.fill(0);
@@ -253,13 +263,14 @@ export class BeatEar {
     if (this.count === this.cap) this.grow();
     const f = this.frames, o = this.at(this.count), db = reading.db, notes = reading.chroma;
     f[o] = time;
-    f[o + 1] = 10 ** (db[KICK] / 20);
+    f[o + LOW_AT] = 10 ** (db[KICK] / 20);
     for (let b = 0; b < STRUCK.length; b++) {
       const v = db[STRUCK[b]];
       f[o + STRIKES_AT + b] = v > this.was[b] ? v - this.was[b] : 0;
       this.was[b] = v;
     }
     for (let k = 0; k < NOTES; k++) f[o + NOTES_AT + k] = notes ? notes[k] : 0;
+    f[o + MIDDLE_AT] = middleOf(db);
     this.count++;
     while (this.count > 0 && time - f[this.head * STRIDE] > keep) { this.head = (this.head + 1) % this.cap; this.count--; }
   }
@@ -370,20 +381,27 @@ export class BeatEar {
 
   private likeAt(lag: number): number { return this.likes[lag] > 0 ? this.like[lag] / this.likes[lag] : 0; }
 
-  /** The low end's rise between two moments, over how low it stood at the first, folded as half beat `half`. */
-  private weigh(half: number, from: number, to: number): void {
+  /** How far one of a frame's amplitudes rises between two moments, over how low it stood at the first. */
+  private rise(what: number, from: number, to: number): number {
     const f = this.frames;
     let low = Infinity, rise = 0;
     for (let i = this.seek(from - 0.05); i < this.count; i++) {
       const o = this.at(i);
       if (f[o] > to) break;
-      if (f[o] < from + 0.02) low = Math.min(low, f[o + 1]);
-      if (f[o] >= from) rise = Math.max(rise, f[o + 1] - low);
+      if (f[o] < from + 0.02) low = Math.min(low, f[o + what]);
+      if (f[o] >= from) rise = Math.max(rise, f[o + what] - low);
     }
+    return rise;
+  }
+
+  /** The low end's rise between two moments, folded as half beat `half`; and the middle's, for the off-beat. */
+  private weigh(half: number, from: number, to: number): void {
+    const rise = this.rise(LOW_AT, from, to);
     // Against the usual rise, so a louder chorus does not outvote the verse.
     this.heftMean = this.heftMean > 0 ? 0.98 * this.heftMean + 0.02 * rise : rise;
     const x = this.heftMean > 0 ? Math.min(HEFT_TOP, rise / this.heftMean) : 0;
     this.heft4.add(half, x);
     this.heft3.add(half, x);
+    this.offbeat.learn(half, this.rise(MIDDLE_AT, from, to));
   }
 }

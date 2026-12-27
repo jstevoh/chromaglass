@@ -11,7 +11,7 @@
  * the onsets: a level is loud between hits too, so a patch that wanted the
  * accent, a bead thrown harder on a harder kick, had nothing to read.
  *
- * Six things, each 0..1:
+ * Among them, each 0..1:
  *
  *   - **kickHit**, **snareHit**, **hatsHit**: how hard that drum's last hit
  *     was, against its own hardest of late (the analyser's onset strength),
@@ -19,6 +19,10 @@
  *     is the beat (`reading.beat`, `pulseEar.ts`): the kick's own where a
  *     kick keeps time, the band's attack where none does;
  *   - **anyHit**: the kick's or the snare's, whichever is up;
+ *   - **offbeatHit**: how hard the band last answered the song's own weight:
+ *     reggae's chop, a rock song's snare, a waltz's two and three (PLAN 57-34).
+ *     Not a drum but a place in the bar, so it is told by the bar grid
+ *     (`offbeat.ts` has how it is heard), and is 0 while the bar is not known;
  *   - **pitch**: the note the analyser hears, low to high over five octaves
  *     (C1 to C6), glided between notes so a frame of a wrong octave is not
  *     heard, and let go to 0 when there is nothing to hear;
@@ -52,6 +56,7 @@
 
 import type { AudioReading } from './audioFeatures.ts';
 import { HarmonyEar } from './harmony.ts';
+import { Accent, type BarGrid } from './barGrid.ts';
 
 /**
  * When the reading's last beat began, seconds on the readings' clock: the
@@ -64,7 +69,7 @@ export function beatAt(reading: AudioReading | null | undefined): number | null 
   return (reading?.beat ?? reading?.onsets?.kick)?.at ?? null;
 }
 
-export const HIT_FEATURES = ['anyHit', 'kickHit', 'snareHit', 'hatsHit', 'pitch', 'noteClass', 'timbre', 'harmony', 'majorMinor', 'held'] as const;
+export const HIT_FEATURES = ['anyHit', 'kickHit', 'snareHit', 'hatsHit', 'offbeatHit', 'pitch', 'noteClass', 'timbre', 'harmony', 'majorMinor', 'held'] as const;
 export type HitFeature = typeof HIT_FEATURES[number];
 
 /*
@@ -105,6 +110,7 @@ export const HIT_FEATURE_LABELS: Record<HitFeature, string> = {
   kickHit: 'Kick hit',
   snareHit: 'Snare hit',
   hatsHit: 'Hats hit',
+  offbeatHit: 'Off-beat hit (the chop)',
   pitch: 'Pitch',
   noteClass: 'Note (C to B)',
   timbre: 'Timbre (brightness)',
@@ -153,17 +159,25 @@ const HELD_UP = 0.15, HELD_DOWN = 0.45;
 
 type DrumOnset = { at: number | null; last?: number; strength?: number } | undefined;
 
-const F_ANY = 0, F_KICK = 1, F_SNARE = 2, F_HATS = 3, F_PITCH = 4, F_NOTE = 5, F_TIMBRE = 6, F_HARMONY = 7, F_MAJOR_MINOR = 8, F_HELD = 9;
+const F_ANY = 0, F_KICK = 1, F_SNARE = 2, F_HATS = 3, F_PITCH = 4, F_NOTE = 5, F_TIMBRE = 6, F_HARMONY = 7, F_MAJOR_MINOR = 8, F_HELD = 9, F_OFFBEAT = 10;
 
 export class HitSource {
   // Held in Float64Arrays so per-frame float64 updates do not box HeapNumbers under pointer compression.
-  private readonly v = new Float64Array(10);
+  private readonly v = new Float64Array(11);
   /** The note being listened to before it is taken (a class 0..11; -1 when none), and for how long, in seconds. */
   private noteK = -1;
   private noteHeld = 0;
   /** The note being held (0..12, whatever its octave; -1 with none), for how long, and how long since it was last heard, seconds. */
   private readonly hold = new Float64Array([-1, 0, 0]);
-  private readonly hitAt = new Float64Array([NaN, NaN, NaN]);
+  private readonly hitAt = new Float64Array([NaN, NaN, NaN, NaN]);
+  /**
+   * The last kick's weight in the bar (Accent the One, barGrid.ts), for the
+   * press that is a cord on this kick (`setMasters`). Its own, and not the
+   * plate's: the plate's kick is the beat clock's, which may lead the drum
+   * (Beat Lead), and this one is the drum as it was heard, which is what
+   * opens the cord's gate.
+   */
+  readonly accent = new Accent();
   private pitchHeard = false;
   private last: number | null = null;
   private readonly harmonyEar = new HarmonyEar();
@@ -178,6 +192,7 @@ export class HitSource {
     this.pitchHeard = false;
     this.last = null;
     this.harmonyEar.reset();
+    this.accent.reset();
   }
 
   private applyDrumOnset(slot: number, featIdx: number, o: DrumOnset, time: number): void {
@@ -193,8 +208,8 @@ export class HitSource {
     }
   }
 
-  /** One frame: the analyser's reading (or null: nothing to hear), and its clock in seconds. */
-  update(reading: AudioReading | null, time: number): void {
+  /** One frame: the analyser's reading (or null: nothing to hear), its clock in seconds, and the bar grid that has heard it, for where in the bar it falls. */
+  update(reading: AudioReading | null, time: number, bar?: BarGrid): void {
     // A clock that jumped is a new stream: a hit timed on the old one is not a hit on this one.
     if (this.last !== null && (time < this.last - 0.5 || time > this.last + 5)) this.reset();
     const dt = this.last === null ? 0 : Math.min(0.25, Math.max(0, time - this.last));
@@ -204,13 +219,17 @@ export class HitSource {
     v[F_KICK] *= fall;
     v[F_SNARE] *= fall;
     v[F_HATS] *= fall;
+    v[F_OFFBEAT] *= fall;
     const onsets = reading?.onsets;
     if (onsets) {
       // Kick hit is the beat, whatever plays it (`pulseEar.ts`): on a record
       // with no kick drum the band's attack carries it, as the beat clock's.
-      this.applyDrumOnset(0, F_KICK, reading!.beat ?? onsets.kick, time);
+      const kick = reading!.beat ?? onsets.kick, was = this.hitAt[0];
+      this.applyDrumOnset(0, F_KICK, kick, time);
+      if (bar && kick && kick.at !== null && kick.at !== was) this.accent.hear(bar, kick.at);
       this.applyDrumOnset(1, F_SNARE, onsets.snare, time);
       this.applyDrumOnset(2, F_HATS, onsets.hats, time);
+      if (bar) this.applyDrumOnset(3, F_OFFBEAT, bar.offbeat, time);
     }
     v[F_ANY] = Math.max(v[F_KICK], v[F_SNARE]);
 
@@ -265,6 +284,7 @@ export class HitSource {
       case 'kickHit': return this.v[F_KICK];
       case 'snareHit': return this.v[F_SNARE];
       case 'hatsHit': return this.v[F_HATS];
+      case 'offbeatHit': return this.v[F_OFFBEAT];
       case 'pitch': return this.v[F_PITCH];
       case 'noteClass': return this.v[F_NOTE];
       case 'timbre': return this.v[F_TIMBRE];

@@ -109,8 +109,18 @@ fn markLayer(color: vec3f, uvScreen: vec2f, level: f32, markTex: texture_2d<f32>
   return color;
 }
 
+/*
+  Night (lib/nightLamp.ts, PLAN 62-3) is the last thing the light goes
+  through, over the logo too: the glass is on the lens, and a white logo left
+  at full over a picture a third as bright is the one thing in the room that
+  dazzles. It is after the exposure, which would otherwise open up and hand the
+  light back. (Classic with the camera on and no chain finishes in the plate's own pass,
+  so there the lens's bloom is of the darker picture, as it is for the dimmer.) A gain on the display's values is exactly a gain on
+  the light, since the two are a power apart (physDisplay), and at 1, 1, 1 it
+  is the picture to the bit.
+*/
 fn finishLight(color: vec3f, uvScreen: vec2f, markTex: texture_2d<f32>) -> vec3f {
-  return markLayer(color * U.dimmer, uvScreen, U.markOn, markTex);
+  return markLayer(color * U.dimmer, uvScreen, U.markOn, markTex) * U.nightLamp;
 }
 
 fn ditherOut(outColor: vec3f, fragGl: vec2f) -> vec4f {

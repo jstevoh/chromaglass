@@ -25,6 +25,7 @@ import { useGuests } from '../lib/guests';
 import { RemotePourText } from './RemotePourText';
 import { PhoneInkTitle } from './phone/PhoneInkTitle';
 import { PhoneCutGels } from './phone/PhoneCutGels';
+import { PhoneKaleidoscope } from './phone/PhoneKaleidoscope';
 import { PhoneLookBuild } from './phone/PhoneLookBuild';
 import { PhoneSlitScan } from './phone/PhoneSlitScan';
 import { PhoneVideoLoop } from './phone/PhoneVideoLoop';
@@ -1030,6 +1031,11 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             {(settings?.uvLamp ?? 0) > 0.001 && (
               <Slider label="Dye Fade" field="uvFade" step={0.01} value={value('uvFade') as number | undefined} {...sliderProps} connected={connected} />
             )}
+            <Slider label="Firelight" field="fireLamp" step={0.05} value={value('fireLamp') as number | undefined} {...sliderProps} connected={connected} />
+            {(settings?.fireLamp ?? 0) > 0.001 && (
+              <Slider label="Flicker" field="fireFlicker" step={0.05} value={value('fireFlicker') as number | undefined} {...sliderProps} connected={connected} />
+            )}
+            <Slider label="Black Water" field="inkWater" step={0.05} value={value('inkWater') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Foam Optics" field="foamOptics" step={0.05} value={value('foamOptics') as number | undefined} {...sliderProps} connected={connected} />
             {(settings?.foamOptics ?? 0) > 0.001 && (
               <Slider label="Foam Border" field="foamBorder" step={0.05} value={value('foamBorder') as number | undefined} {...sliderProps} connected={connected} />
@@ -1064,6 +1070,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             {settings && <PhoneSlitScan settings={settings as VisualizerSettings} onSetting={patchThrottled} all disabled={!connected} />}
             {settings && <PhoneVideoLoop settings={settings as VisualizerSettings} onSetting={patchThrottled} all disabled={!connected} />}
             {settings && <PhoneVideoSignal settings={settings as VisualizerSettings} onSetting={patchThrottled} all disabled={!connected} />}
+            {settings && <PhoneKaleidoscope settings={settings as VisualizerSettings} onSetting={patchThrottled} disabled={!connected} />}
             <Slider label="Meniscus" field="meniscus" step={0.05} value={value('meniscus') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Satellites" field="satellites" step={0.05} value={value('satellites') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Sticky Films" field="filmStick" step={0.05} value={value('filmStick') as number | undefined} {...sliderProps} connected={connected} />
@@ -1211,6 +1218,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 testId="remote-rock-style"
               />
             </div>
+            <Slider label="Rock Depth" field="rockDepth" step={0.01} value={(value('rockDepth') ?? 0) as number} {...sliderProps} connected={connected} />
             <Slider label="Slosh" field="slosh" step={0.05} value={value('slosh') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Tilt Left/Right" field="plateTiltX" step={0.01} value={(value('plateTiltX') ?? 0) as number} {...sliderProps} connected={connected} />
             <Slider label="Tilt Up/Down" field="plateTiltY" step={0.01} value={(value('plateTiltY') ?? 0) as number} {...sliderProps} connected={connected} />
@@ -1239,6 +1247,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           <div ref={(el) => { sectionRefs.current.mix = el; }} id="remote-sec-mix" data-testid="remote-sec-mix">
             <h2 className="mb-3 text-[12px] uppercase tracking-[0.25em] text-dim">Mix</h2>
             <Slider label="Dimmer" field="dimmer" step={0.01} value={value('dimmer') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Night" field="night" step={0.05} value={value('night') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Desk brightness" field="deskBrightness" step={0.01} value={value('deskBrightness') as number | undefined} {...sliderProps} connected={connected} />
             {/* Where the room's front row sits: Far, Middle, Close (lib/viewers.ts). */}
             <Slider label="Closest Viewers" field="closestViewers" step={1} value={value('closestViewers') as number | undefined} {...sliderProps} connected={connected} />

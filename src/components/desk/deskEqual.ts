@@ -130,6 +130,7 @@ export const PHONE_STAGE_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = A
   ...ROOM_EMBED_KEYS,
   'soapBreakdown', 'alcoholBurst', 'dryTime', 'filmRing',
   'moireSheetA', 'moireSheetB', 'moireAmount', 'moireAngle', 'moireSpin',
+  'kaleidoscope', 'kaleidoSpin', 'kaleidoZoom',
   'cutGels', 'cutKind', 'cutSpeed', 'cutCount', 'cutSize', 'cutHue', 'cutSpread', 'cutLiquid', 'cutLift', 'cutKick', 'cutSnare', 'cutHats',
   'slitScan', 'slitShape', 'slitSpeed', 'slitReach', 'slitAt', 'slitSweep', 'slitTurn', 'slitFlash', 'slitGel', 'slitShut',
   'feedback', 'feedbackZoom', 'feedbackTurn', 'feedbackKey',
@@ -143,7 +144,7 @@ export const PHONE_STAGE_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = A
   'automateRate', 'plateScale', 'macroZoom', 'spinRpm', 'spinBeats',
   'chemistryPattern', 'chemistryWidth', 'turingDrift', 'turingInk', 'turingPrint',
   'clearFilm', 'clearFilmDye', 'clearFilmArms', 'clearFilmPulse', 'clearFilmStars',
-  'deskBrightness', 'closestViewers',
+  'deskBrightness', 'closestViewers', 'night',
   'lensType', 'cameraShutter', 'lensFNumber', 'lensDistortion', 'lensDispersion', 'prismAngle',
   'stageMode',
   // These arrive as their own props too (`p.fingering`, `p.benDay`, ...), compared in

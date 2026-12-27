@@ -53,8 +53,9 @@ export const KaleidoscopeSection = ({ c }: { c: SectionCtx }) => {
             <div className="text-[13px] font-medium text-text">Folds</div>
             {pins && <PinChips settingKey="kaleidoscope" />}
           </div>
-          <div className="grid grid-cols-5 gap-1" role="radiogroup" aria-label="Folds" data-testid="kaleido-folds">
-            {[0, 2, 4, 6, 8].map((k) => (
+          {/* Literal list because scripts/panel.mjs scrapes it from source and asserts it equals PIN_RANGE.get('kaleidoscope') (derived from KALEIDO_MAX_FOLDS in lib/kaleido.ts). */}
+          <div className="grid grid-cols-7 gap-1" role="radiogroup" aria-label="Folds" data-testid="kaleido-folds">
+            {[0, 2, 4, 6, 8, 10, 12].map((k) => (
               <button
                 role="radio"
                 aria-checked={Math.round(settings.kaleidoscope ?? 0) === k}
@@ -178,6 +179,16 @@ export const TiltSection = ({ c }: { c: SectionCtx }) => {
           disabled={(settings.plateRock ?? 0.45) <= 0}
           fill
           testId="rock-style"
+        />
+        {/* How loosely the top glass sits (lib/coverLean.ts, PLAN 57-30f): the rock seen in an evenly coloured liquid. A tilt by hand shows it too, so it is never greyed. */}
+        <Slider
+          label="Rock Depth"
+          value={settings.rockDepth ?? 0}
+          min={0}
+          max={1}
+          step={0.01}
+          onChange={(v: number) => onUpdate({ rockDepth: v })}
+          settingKey="rockDepth"
         />
         {/*
           The dish on a speaker (PLAN 48f, gpu/faraday.ts): Shaker is the

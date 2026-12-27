@@ -20,7 +20,10 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
     if (closeup) {
       flow1 = fluidFlow(vel1, fuv1) * macroAmt;
     }
+    // The back dish stands on the same table and tips with the front one (Rock Depth, leanDepth), so its pool deepens the same way.
+    gapScale = leanDepth(vec2f(U.leanX1, U.leanY1), fuv1);
     var fluid1 = backFluid(fuv1, phasePx1, blurFluid, useBlur, dof);
+    gapScale = 1.0;
     let through1 = dyeThrough;
     let tint1 = fluid1.rgb;
     let alpha1 = fluid1.a;
@@ -45,7 +48,7 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
     var grainScale1 = 1.0;
     if (U.granulation > 0.002 && fluid1.a > 0.004) {
       let preGrain1 = fluid1.a;
-      let grain = max(0.0, 1.0 + U.granulation * pigmentGrain(grain1, fuv1) * 1.6);
+      let grain = grainAtLens(grain1, fuv1, bare1, vec2f(U.closeLens.y, U.closeLens.w));
       fluid1.a = min(1.0, fluid1.a * grainedDepth(bare1, grain));
       grainScale1 = fluid1.a / max(preGrain1, 1e-4);
       more1 *= grain;
@@ -206,7 +209,7 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
       let grad1 = clamp((1.0 - normal1.z) * 5.0, 0.0, 1.0);
       var camK1 = 0.0;
       if (sharp1 && U.derivedOn > 0.5 && U.macroRelief > 0.005) { camK1 = camLap(derived1, air1, fuv1, U.macroRelief * CAMERA_DEFOCUS); }
-      fluid1 = mix(fluid1, macroDetail(fluid1.rgb, fluid1.a, grain1, fuv1, flow1, normal1, grad1, dof, camK1), macroAmt);
+      fluid1 = mix(fluid1, macroDetail(fluid1.rgb, fluid1.a, grain1, fuv1, flow1, normal1, grad1, dof, camK1, vec2f(U.closeLens.y, U.closeLens.w)), macroAmt);
     }
 
     // The mixer's grade and level for the back plate, on its own picture.

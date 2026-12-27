@@ -35,7 +35,7 @@ export const VIDEO_LOOKS: readonly {
     description: 'A camera films the wall and its picture goes back on it: every arm of the dye trails a spiral of its own copies, smaller and further round the colour wheel each time. The bass turns the colours.',
     from: 'galaxy',
     settings: {
-      feedback: 1, feedbackZoom: 0.9, feedbackTurn: 9, feedbackDelay: 0.08, feedbackGain: 1.03, feedbackHue: 7, feedbackKey: 0.75,
+      feedback: 1, rockDepth: 0, feedbackZoom: 0.9, feedbackTurn: 9, feedbackDelay: 0.08, feedbackGain: 1.03, feedbackHue: 7, feedbackKey: 0.75,
       sceneMappings: [{ source: 'bands', feature: 'bass', setting: 'feedbackHue', depth: 0.12 }],
     },
     /*
@@ -79,7 +79,7 @@ export const VIDEO_LOOKS: readonly {
       // (0.08 to 0.23 at 0.75). The colour knob is up, since a line now stays where it grew and its age is all
       // that colours it (1° a trip, the wheel round in 12 s: the maze runs through the rainbow from the liquid
       // outwards; at 0.6° most of it stayed the liquid's red).
-      feedback: 1, feedbackZoom: 1.005, feedbackTurn: 0.1, feedbackDelay: 0.033, feedbackGain: 1.5, feedbackPeaking: 1.2,
+      feedback: 1, rockDepth: 0, feedbackZoom: 1.005, feedbackTurn: 0.1, feedbackDelay: 0.033, feedbackGain: 1.5, feedbackPeaking: 1.2,
       feedbackContrast: 0.3, feedbackFocus: 4, feedbackHue: 1, feedbackKey: 0.75,
       // Seen on the tube the camera films, or the maze's edges are drawn with a pen: a set's bandwidth, its lines and the colour running off them.
       tape: 1, tapeTear: 0, tapeSmear: 0.8, tapeSnow: 0.2, tapeLines: 0.6,
@@ -92,7 +92,7 @@ export const VIDEO_LOOKS: readonly {
     description: 'A half-silvered glass in front of the camera folds a mirrored view into every trip: each drop of dye becomes six, then thirty-six, down to a snowflake in the middle. The bass turns the colours.',
     from: 'neon-coral-reef',
     settings: {
-      feedback: 1, feedbackZoom: 0.78, feedbackTurn: 60, feedbackDelay: 0.13, feedbackGain: 1.05, feedbackContrast: 0.2, feedbackHue: 25,
+      feedback: 1, rockDepth: 0, feedbackZoom: 0.78, feedbackTurn: 60, feedbackDelay: 0.13, feedbackGain: 1.05, feedbackContrast: 0.2, feedbackHue: 25,
       feedbackKey: 0.6, feedbackGlass: 0.5, feedbackShiftX: 0.1,
       // The screen the camera films is seen smaller on every trip (zoom 0.78), so with a hard edge the look's films
       // showed the screen itself, copy inside copy: straight top, left and bottom edges, corners and slanted sides

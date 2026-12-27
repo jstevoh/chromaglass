@@ -1,5 +1,6 @@
 import { MIX_CONTROLS, MIX_GRADES, MIX_SOURCE_INFO, fadeKey, gradeKey, type MixGrade, type MixSource } from './mixer.ts';
 import { FADE_ROWS } from './mixFade.ts';
+import { KALEIDO_MAX_FOLDS, KALEIDO_MIN_FOLDS } from './kaleido.ts';
 
 /*
   What each knob and fader does, in one line, for the hover card on the desk
@@ -26,6 +27,7 @@ export const CONTROL_HELP: Record<string, string> = {
   // Master and sound
   dimmer: 'The house dimmer for the whole picture. Down is blackout.',
   stageMode: 'Darkens the desk and phone around the plate so the screen does not light your face.',
+  night: 'For a dark room: dims and warms the picture, and stays on from look to look. 1 is a third of the light, by a flame.',
   deskBrightness: 'Dims the desk controls for a dark room without changing the plate.',
   closestViewers: 'How near the front row sits. Nearer makes presses, flicks, rocks, tilts, sway and spin smaller; the liquid\'s own flow stays.',
   audioImpact: 'How hard the music moves the plate. At zero the plate ignores the sound.',
@@ -43,6 +45,7 @@ export const CONTROL_HELP: Record<string, string> = {
   turbulenceScale: 'Adds stirring to the flow: swirls at many sizes, from lazy to churning.',
   turbulenceDetail: 'How many sizes of swirl are stirred in, from broad eddies only to fine curls on top.',
   plateRock: 'A hand tips the dish with the song: small in the quiet, winding up in a build, one big tip on the drop.',
+  rockDepth: 'How loosely the top glass sits. Up, liquid gathers on the low side as the dish rocks, so colour deepens there and pales on the other.',
   frameSway: 'Lets the music move the whole frame, not just the liquid. Kept at zero unless you want the picture itself to move.',
   plateTiltX: 'A hand tipping the flat plate: up dips the right edge, so heavy colour runs right and light oil rises. The middle is level.',
   plateTiltY: 'A hand tipping the flat plate: up dips the top edge, so heavy colour runs up the screen. The middle is level.',
@@ -190,6 +193,9 @@ export const CONTROL_HELP: Record<string, string> = {
   darkField: 'Moves the lamp outside the lens: flat liquid goes black and only bent light glows, at bubble rims, foam borders and ink fronts.',
   uvLamp: 'Swaps the white lamp for a black light: clear water goes black and the dyes glow, yellow as green, pink as orange, blue as blue.',
   uvFade: 'How fast the glowing dyes bleach under the black light: 0 never, a quarter in about eight seconds, 1 in half a second.',
+  fireLamp: 'Swaps the white lamp for a fire under the dish: three flames that rise and sink with the song over seconds, and flicker a little.',
+  fireFlicker: 'How much the fire flickers by itself: 0 a steady glow, 1 like a real fire, 2 like one in a draught.',
+  inkWater: 'Black ink in the water, so light only comes through where oil, air or colour has pushed it aside. Good with Firelight.',
   foamOptics: 'Draws a foam by its own light: clear domed bubbles mirroring the ring light, thin borders bending the lamp into two lines.',
   foamBorder: 'How wet the foam is: how far each bubble\'s corners round off and how wide the glassy borders stand between them.',
   backDepth: 'Lays the back plate deeper under Dark Field: its borders glow softly through the black cells, as a deeper foam does.',
@@ -227,7 +233,7 @@ export const CONTROL_HELP: Record<string, string> = {
   dropLight: 'Turns the close-up ferrofluid drop\'s key light around the plate from upper left, keeping its height. Zero is the default light.',
 
   // Mirror rig
-  kaleidoscope: 'Mirrors the plate into 2 to 8 folds. Zero is off.',
+  kaleidoscope: `Mirrors the plate into ${KALEIDO_MIN_FOLDS} to ${KALEIDO_MAX_FOLDS} folds. Zero is off.`,
   kaleidoSpin: 'How fast the mirror rig turns, and which way. Zero holds it still.',
   kaleidoZoom: 'How much plate feeds each wedge. Low is a few huge shapes, high is fine and busy.',
 

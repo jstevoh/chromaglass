@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — The air and the rock are one pair of hands (PLAN 57-32)
+
+- On the looks with a **Blow** patch of their own (Comet River, Aurora Borealis, Solar Flare, Embers), the air is blown by the way the dish is leaning. A puff on the snare goes down the side the dish is tipping to, so the push and the slide go the same way. In a quiet passage it goes up the lean instead and turns the colour back. A build is blown in gusts, one with each lean and each harder than the last, and the drop's long breath sets out the way the dish is thrown
+- Nothing to set, and it is the same on the desk, the remote and the phone. With **Plate Rock** at 0 the air is as it was, and so is a Blow patch you add yourself
+
+### Added — Rock Depth, the rock seen in the liquid (PLAN 57-30f)
+
+- **Rock Depth** (Settings → Motion → Tilt & Rock under Rock Style, the remote, the phone's Motion sheet, MIDI): how loosely the top glass sits on the liquid. As the dish rocks with the song the pool gathers on the low side, so colour deepens there and pales on the other, and swaps with the beat. Nothing in the picture moves from its place
+- On in 35 looks, where the rock could hardly be seen before. 0 in the rest and in saved looks, which look as they did
+
 ### Added — Windblown, and the wind and the brush it is made of (PLAN 21q)
 
 - **Windblown**, a new look: thick paint in brush strokes, sky and meadow colours, with wind over it. Clumps rooted to the glass sway and come back while the open paint is carried along
